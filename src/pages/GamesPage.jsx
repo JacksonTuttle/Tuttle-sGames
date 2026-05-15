@@ -34,18 +34,18 @@ export default function GamesPage() {
 
           <button
             className="game-btn"
-            onClick={() => navigate("/games/golf/how-to-play")}
+            // onClick={() => navigate("/games/golf/how-to-play")}
           >
             How to Play
           </button>
 
           <button
             className="game-btn"
-            onClick={() =>
-              navigate("/games/golf/play-against-ai-setup", {
-                state: { expandGolf: true },
-              })
-            }
+            // onClick={() =>
+            //   navigate("/games/golf/play-against-ai-setup", {
+            //     state: { expandGolf: true },
+            //   })
+            // }
           >
             Play Against AI
           </button>
