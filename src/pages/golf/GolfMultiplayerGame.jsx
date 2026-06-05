@@ -2,7 +2,7 @@ import { useEffect, useState, useCallback } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { doc, onSnapshot, updateDoc, runTransaction } from 'firebase/firestore';
 import { db, auth } from '../../firebase';
-import { calcHandScore, isHandComplete, cardScore, createShuffledDeck } from './utils/gameLogic';
+import { calcHandScore, isHandComplete, cardScore, createShuffledDeck, liveHandScore } from './utils/gameLogic';
 import './css/Golf.css';
 
 const TOTAL_ROUNDS = 9;
@@ -49,7 +49,7 @@ function reshuffleIfNeeded(deck, discard) {
   if (deck.length > 0) return { deck, discard };
   if (discard.length <= 1) return { deck, discard };
   const top = discard[discard.length - 1];
-  const newDeck = createShuffledDeck();
+  const newDeck = createShuffledDeck(3);
   return { deck: newDeck, discard: [top] };
 }
 
@@ -193,34 +193,8 @@ export default function GolfMultiplayerGame() {
   const handleDiscardHeld = useCallback(async () => {
     if (!gs || !isMyTurn || gs.turnStep !== 'held' || gs.drawnFrom !== 'deck') return;
     const discard = [...gs.discard, { ...gs.drawnCard, faceUp: true }];
-    const hasFaceDown = gs.hands[myUid].some(c => !c.faceUp);
-    if (!hasFaceDown) {
-      const newGs = concludeTurn({ ...gs, discard, drawnCard: null, drawnFrom: null }, myUid, players, false);
-      await updateDoc(roomRef, { gameState: newGs });
-    } else {
-      await updateDoc(roomRef, {
-        gameState: { ...gs, discard, drawnCard: null, drawnFrom: null, turnStep: 'flipOrPass' },
-      });
-    }
-  }, [gs, isMyTurn, myUid, players, roomRef]);
-
-  // ── FLIP CARD AFTER DISCARD ────────────────────────────────────────
-  const handleFlipCard = useCallback(async (idx) => {
-    if (!gs || !isMyTurn || gs.turnStep !== 'flipOrPass') return;
-    if (gs.hands[myUid][idx].faceUp) return;
-    const newHand = gs.hands[myUid].map((c, i) => i === idx ? { ...c, faceUp: true } : c);
-    const complete = isHandComplete(newHand);
-    const newGs = concludeTurn(
-      { ...gs, hands: { ...gs.hands, [myUid]: newHand } },
-      myUid, players, complete
-    );
-    await updateDoc(roomRef, { gameState: newGs });
-  }, [gs, isMyTurn, myUid, players, roomRef]);
-
-  // ── PASS (skip flip) ───────────────────────────────────────────────
-  const handlePass = useCallback(async () => {
-    if (!gs || !isMyTurn || gs.turnStep !== 'flipOrPass') return;
-    const newGs = concludeTurn(gs, myUid, players, false);
+    // Discarding always ends the turn — no optional flip
+    const newGs = concludeTurn({ ...gs, discard, drawnCard: null, drawnFrom: null }, myUid, players, false);
     await updateDoc(roomRef, { gameState: newGs });
   }, [gs, isMyTurn, myUid, players, roomRef]);
 
@@ -235,7 +209,7 @@ export default function GolfMultiplayerGame() {
       return;
     }
 
-    const deck = createShuffledDeck();
+    const deck = createShuffledDeck(3);
     const hands = {};
     const setupFlips = {};
     for (const p of players) {
@@ -276,16 +250,12 @@ export default function GolfMultiplayerGame() {
       return myHand.map((c, i) => (!c.faceUp ? i : -1)).filter(i => i >= 0);
     }
     if (isMyTurn && myTurnStep === 'held') return [0, 1, 2, 3, 4, 5];
-    if (isMyTurn && myTurnStep === 'flipOrPass') {
-      return myHand.map((c, i) => (!c.faceUp ? i : -1)).filter(i => i >= 0);
-    }
     return [];
   })();
 
   const handleGridClick = (idx) => {
     if (isSetup) return handleSetupFlip(idx);
     if (isMyTurn && myTurnStep === 'held') return handleSwapCard(idx);
-    if (isMyTurn && myTurnStep === 'flipOrPass') return handleFlipCard(idx);
   };
 
   const deckClickable = isMyTurn && myTurnStep === 'draw';
@@ -300,7 +270,6 @@ export default function GolfMultiplayerGame() {
     if (isMyTurn) {
       if (myTurnStep === 'draw') return 'Your turn — draw from the deck or take the discard';
       if (myTurnStep === 'held') return `You have ${gs.drawnCard?.value}${gs.drawnCard?.suit} — swap or discard`;
-      if (myTurnStep === 'flipOrPass') return 'Flip a face-down card, or pass';
     }
     return `${currentPlayerName}'s turn...`;
   })();
@@ -316,13 +285,14 @@ export default function GolfMultiplayerGame() {
       <div className="golf-header">
         <button className="golf-back-btn" onClick={() => navigate('/home')}>&#8592;</button>
         <h2>Golf — Online</h2>
-        <span style={{ marginLeft: 'auto', fontSize: '0.82rem', color: 'rgba(255,255,255,0.5)' }}>
-          Round {gs.round}/{TOTAL_ROUNDS}
-        </span>
+        <div style={{ marginLeft: 'auto', textAlign: 'right' }}>
+          <div style={{ fontSize: '0.82rem', color: 'rgba(255,255,255,0.5)' }}>Round {gs.round}/{TOTAL_ROUNDS}</div>
+          <div style={{ fontSize: '0.7rem', color: 'rgba(255,255,255,0.35)', letterSpacing: '0.05em' }}>Code: {roomId}</div>
+        </div>
       </div>
 
       <div className="golf-scoreline">
-        <span>You: <strong>{myTotal}</strong></span>
+        <span>You: <strong>{myTotal}</strong>{gs.phase === 'playing' ? <small style={{ opacity: 0.55, marginLeft: 3 }}>(+{liveHandScore(myHand)})</small> : null}</span>
         {otherPlayers.map(p => (
           <span key={p.uid}>{p.name}: <strong>{(gs.scores[p.uid] || []).reduce((s, x) => s + x, 0)}</strong></span>
         ))}
@@ -349,18 +319,21 @@ export default function GolfMultiplayerGame() {
             />
             <span className="golf-pile-label">Deck ({gs.deck.length})</span>
           </div>
-          <div className="golf-pile-area">
-            {discardTop ? (
-              <GolfCard
-                card={{ ...discardTop, faceUp: true }}
-                selectable={discardClickable}
-                onClick={handleTakeDiscard}
-              />
-            ) : (
-              <div className="golf-card" style={{ background: 'rgba(255,255,255,0.04)', border: '2px dashed rgba(255,255,255,0.18)' }} />
-            )}
-            <span className="golf-pile-label">Discard</span>
-          </div>
+          {/* Hide discard while holding — reduces visual clutter */}
+          {!(isMyTurn && myTurnStep === 'held') && (
+            <div className="golf-pile-area">
+              {discardTop ? (
+                <GolfCard
+                  card={{ ...discardTop, faceUp: true }}
+                  selectable={discardClickable}
+                  onClick={handleTakeDiscard}
+                />
+              ) : (
+                <div className="golf-card" style={{ background: 'rgba(255,255,255,0.04)', border: '2px dashed rgba(255,255,255,0.18)' }} />
+              )}
+              <span className="golf-pile-label">Discard</span>
+            </div>
+          )}
         </div>
 
         {/* Held card */}
@@ -373,16 +346,6 @@ export default function GolfMultiplayerGame() {
                 <button className="golf-btn danger" onClick={handleDiscardHeld}>Discard It</button>
               )}
               <span style={{ fontSize: '0.8rem', color: 'rgba(255,255,255,0.4)' }}>← tap a card to swap</span>
-            </div>
-          </div>
-        )}
-
-        {isMyTurn && myTurnStep === 'flipOrPass' && !gs.drawnCard && (
-          <div className="golf-held-area">
-            <span className="golf-held-label">Flip a face-down card?</span>
-            <div className="golf-held-actions">
-              <span style={{ fontSize: '0.8rem', color: 'rgba(255,255,255,0.4)' }}>← tap to flip</span>
-              <button className="golf-btn" onClick={handlePass}>Pass</button>
             </div>
           </div>
         )}

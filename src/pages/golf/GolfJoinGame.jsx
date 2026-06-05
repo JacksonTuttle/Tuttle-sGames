@@ -33,8 +33,20 @@ export default function GolfJoinGame() {
 
       const data = snap.data();
 
+      if (data.status === 'playing') {
+        // Game in progress — only let existing players back in
+        const alreadyIn = data.players.some(p => p.uid === user.uid);
+        if (alreadyIn) {
+          navigate(`/golf/game/${trimmed}`);
+        } else {
+          setError('This game is already in progress.');
+          setLoading(false);
+        }
+        return;
+      }
+
       if (data.status !== 'waiting') {
-        setError('This game has already started or is no longer available.');
+        setError('This game is no longer available.');
         setLoading(false);
         return;
       }

@@ -52,10 +52,9 @@ export function initRound(numAI = 1, difficulty = 'medium') {
     const aiCards = [];
     for (let i = 0; i < 6; i++) aiCards.push({ ...deck.shift(), faceUp: false });
 
-    // Easy: peek 1 card. Medium: peek 2. Hard: peek 4 (knows more of their hand)
-    const peekCount = difficulty === 'easy' ? 1 : difficulty === 'hard' ? 4 : 2;
+    // AI always starts with exactly 2 cards flipped, regardless of difficulty
     const peekIndices = new Set();
-    while (peekIndices.size < peekCount) peekIndices.add(Math.floor(Math.random() * 6));
+    while (peekIndices.size < 2) peekIndices.add(Math.floor(Math.random() * 6));
     peekIndices.forEach(i => { aiCards[i].faceUp = true; });
 
     aiHands.push(aiCards);
@@ -129,6 +128,20 @@ export function reshuffleIfNeeded(deck, discard) {
   const top = discard[discard.length - 1];
   const newDeck = createShuffledDeck(3);
   return { deck: newDeck, discard: [top] };
+}
+
+// Score of visible (face-up) cards only — used for live in-round display
+export function liveHandScore(cards) {
+  let score = 0;
+  for (let col = 0; col < 3; col++) {
+    const top = cards[col];
+    const bot = cards[col + 3];
+    if (!top || !bot) continue;
+    if (top.faceUp && bot.faceUp && top.value === bot.value) continue; // pair cancels
+    if (top.faceUp) score += cardScore(top.value);
+    if (bot.faceUp) score += cardScore(bot.value);
+  }
+  return score;
 }
 
 export function generateRoomCode() {

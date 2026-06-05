@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { doc, setDoc, onSnapshot, updateDoc, serverTimestamp } from 'firebase/firestore';
 import { db, auth } from '../../firebase';
@@ -14,6 +14,7 @@ export default function GolfHostGame() {
 
   const user = auth.currentUser;
   const displayName = user?.displayName || user?.email?.split('@')[0] || 'Host';
+  const gameStartedRef = useRef(false);
 
   // Create the room on mount
   useEffect(() => {
@@ -35,8 +36,10 @@ export default function GolfHostGame() {
       .catch(() => setError('Failed to create room. Check your connection.'));
 
     return () => {
-      // Clean up room if host leaves before starting
-      updateDoc(roomRef, { status: 'cancelled' }).catch(() => {});
+      // Only cancel if the game never started — don't cancel on navigation to /golf/game
+      if (!gameStartedRef.current) {
+        updateDoc(roomRef, { status: 'cancelled' }).catch(() => {});
+      }
     };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -60,11 +63,13 @@ export default function GolfHostGame() {
     setStatus('starting');
     try {
       const gameState = buildInitialMultiplayerState(players);
+      gameStartedRef.current = true; // prevent cleanup from cancelling the room
       await updateDoc(doc(db, 'golfRooms', roomId), {
         status: 'playing',
         gameState,
       });
     } catch {
+      gameStartedRef.current = false;
       setError('Failed to start game. Try again.');
       setStatus('waiting');
     }

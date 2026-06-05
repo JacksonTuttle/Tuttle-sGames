@@ -1,6 +1,7 @@
 .games-page {
   width: 100%;
   padding: 20px;
+  padding-top: calc(20px + env(safe-area-inset-top));
   display: flex;
   flex-direction: column;
   gap: 20px;

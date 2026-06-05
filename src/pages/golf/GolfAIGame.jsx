@@ -7,7 +7,7 @@ import {
   calcHandScore,
   isHandComplete,
   reshuffleIfNeeded,
-  createShuffledDeck,
+  liveHandScore,
 } from './utils/gameLogic';
 
 const DIFFICULTY_DESC = {
@@ -288,30 +288,8 @@ export default function GolfAIGame() {
     setGs(prev => {
       if (prev.phase !== 'playing' || prev.currentPlayer !== 0 || prev.turnStep !== 'held' || prev.drawnFrom !== 'deck') return prev;
       const discard = [...prev.discard, { ...prev.drawnCard, faceUp: true }];
-      const hasFaceDown = prev.humanCards.some(c => !c.faceUp);
-      if (!hasFaceDown) {
-        const next = concludeTurn({ ...prev, discard, drawnCard: null, drawnFrom: null }, 0);
-        return addTurnMessage(next);
-      }
-      return { ...prev, discard, drawnCard: null, drawnFrom: null, turnStep: 'flipOrPass', message: 'Flip one of your face-down cards, or pass' };
-    });
-  };
-
-  // ── FLIP CARD AFTER DISCARDING ────────────────────────────────────────
-  const handleFlipCard = (idx) => {
-    setGs(prev => {
-      if (prev.phase !== 'playing' || prev.currentPlayer !== 0 || prev.turnStep !== 'flipOrPass' || prev.humanCards[idx].faceUp) return prev;
-      const humanCards = prev.humanCards.map((c, i) => i === idx ? { ...c, faceUp: true } : c);
-      const next = concludeTurn({ ...prev, humanCards }, 0);
-      return addTurnMessage(next);
-    });
-  };
-
-  // ── PASS ──────────────────────────────────────────────────────────────
-  const handlePass = () => {
-    setGs(prev => {
-      if (prev.phase !== 'playing' || prev.currentPlayer !== 0 || prev.turnStep !== 'flipOrPass') return prev;
-      const next = concludeTurn(prev, 0);
+      // Discarding always ends the turn — no optional flip
+      const next = concludeTurn({ ...prev, discard, drawnCard: null, drawnFrom: null }, 0);
       return addTurnMessage(next);
     });
   };
@@ -411,8 +389,6 @@ export default function GolfAIGame() {
     if (gs.phase === 'setup' && gs.setupFlipsLeft > 0)
       return gs.humanCards.map((c, i) => (!c.faceUp ? i : -1)).filter(i => i >= 0);
     if (isHumanTurn && gs.turnStep === 'held') return [0, 1, 2, 3, 4, 5];
-    if (isHumanTurn && gs.turnStep === 'flipOrPass')
-      return gs.humanCards.map((c, i) => (!c.faceUp ? i : -1)).filter(i => i >= 0);
     return [];
   })();
 
@@ -422,7 +398,6 @@ export default function GolfAIGame() {
   const handleGridClick = (idx) => {
     if (gs.phase === 'setup') return handleSetupFlip(idx);
     if (isHumanTurn && gs.turnStep === 'held') return handleSwapCard(idx);
-    if (isHumanTurn && gs.turnStep === 'flipOrPass') return handleFlipCard(idx);
   };
 
   const allScoresThisRound = [gs.roundScoreHuman, ...gs.roundScoreAIs];
@@ -450,7 +425,7 @@ export default function GolfAIGame() {
 
         {/* ── SCORE STRIP ── */}
         <div className="golf-table-scoreline">
-          <span>You: <strong>{humanTotal}</strong></span>
+          <span>You: <strong>{humanTotal}</strong>{gs.phase === 'playing' ? <small style={{ opacity: 0.55, marginLeft: 3 }}>(+{liveHandScore(gs.humanCards)})</small> : null}</span>
           {aiTotals.map((t, i) => (
             <span key={i}>AI {i + 1}: <strong>{t}</strong></span>
           ))}
@@ -490,18 +465,21 @@ export default function GolfAIGame() {
               <span className="golf-felt-pile-label">Deck ({gs.deck.length})</span>
             </div>
 
-            <div className="golf-felt-pile">
-              {discardTop ? (
-                <GolfCard
-                  card={{ ...discardTop, faceUp: true }}
-                  selectable={discardClickable}
-                  onClick={handleTakeDiscard}
-                />
-              ) : (
-                <div className="golf-card" style={{ background: 'rgba(255,255,255,0.04)', border: '2px dashed rgba(255,255,255,0.15)' }} />
-              )}
-              <span className="golf-felt-pile-label">Discard</span>
-            </div>
+            {/* Hide discard pile while holding a card — cleaner focus */}
+            {!(isHumanTurn && gs.turnStep === 'held') && (
+              <div className="golf-felt-pile">
+                {discardTop ? (
+                  <GolfCard
+                    card={{ ...discardTop, faceUp: true }}
+                    selectable={discardClickable}
+                    onClick={handleTakeDiscard}
+                  />
+                ) : (
+                  <div className="golf-card" style={{ background: 'rgba(255,255,255,0.04)', border: '2px dashed rgba(255,255,255,0.15)' }} />
+                )}
+                <span className="golf-felt-pile-label">Discard</span>
+              </div>
+            )}
 
             {/* Held card sits right next to the piles */}
             {gs.drawnCard && (
@@ -518,9 +496,6 @@ export default function GolfAIGame() {
               <button className="golf-btn danger" onClick={handleDiscardHeld}>
                 Discard It
               </button>
-            )}
-            {isHumanTurn && gs.turnStep === 'flipOrPass' && !gs.drawnCard && (
-              <button className="golf-btn" onClick={handlePass}>Pass</button>
             )}
           </div>
 
