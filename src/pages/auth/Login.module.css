@@ -1,20 +1,23 @@
 /* FULL PAGE WRAPPER */
 .wrapper {
   position: relative;
-  min-height: 100vh;
-  width: 100vw;
-  overflow: hidden;
-  /* background: #000; */
+  /* dvh collapses with iOS browser chrome; fall back gracefully */
+  min-height: 100dvh;
+  width: 100%;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: none;
 
   display: flex;
   justify-content: center;
   align-items: center;
-  padding: 30px 20px;
+  /* Safe-area padding so content never hides under notch or home bar */
+  padding: calc(30px + env(safe-area-inset-top)) 20px calc(30px + env(safe-area-inset-bottom));
 }
 
 /* VIDEO BACKGROUND */
 .video {
-  position: absolute;
+  position: fixed;
   top: 0;
   left: 0;
   width: 100%;
@@ -23,18 +26,18 @@
   z-index: -2;
 }
 
-/* DARK GRADIENT OVERLAY (for readability) */
+/* DARK GRADIENT OVERLAY */
 .overlay {
-  position: absolute;
+  position: fixed;
   top: 0;
   left: 0;
   width: 100%;
   height: 100%;
-  background: rgba(0, 0, 0, 0.45);  
-  backdrop-filter: blur(2px);        
+  background: rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(2px);
+  -webkit-backdrop-filter: blur(2px);
   z-index: -1;
 }
-
 
 /* LOGIN BOX */
 .loginBox {
@@ -44,6 +47,7 @@
   padding: 40px 30px;
   border-radius: 14px;
   backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
   box-shadow: 0 0 30px rgba(0,0,0,0.7);
   display: flex;
   flex-direction: column;
@@ -66,7 +70,7 @@
   color: #dddddd;
 }
 
-/* INPUTS */
+/* INPUTS — font-size 16px prevents iOS auto-zoom on focus */
 .input {
   width: 100%;
   padding: 14px;
@@ -75,6 +79,8 @@
   border-radius: 8px;
   color: white;
   font-size: 16px;
+  -webkit-appearance: none;
+  appearance: none;
 }
 
 .input:focus {
@@ -93,12 +99,15 @@
   color: white;
   cursor: pointer;
   font-weight: 700;
-  display: block;     
-  width: auto;         
-  margin-left: auto;   
-  margin-right: auto;  
+  display: block;
+  width: auto;
+  margin-left: auto;
+  margin-right: auto;
+  -webkit-appearance: none;
+  appearance: none;
+  /* Prevent double-tap zoom on button */
+  touch-action: manipulation;
 }
-
 
 .button:hover {
   background: #1e4ed8;
@@ -111,6 +120,9 @@
   font-size: 14px;
   color: #aabbee;
   text-decoration: none;
+  /* Larger touch target */
+  display: block;
+  padding: 6px 0;
 }
 
 .forgot:hover {
@@ -128,6 +140,7 @@
 .bottomText a {
   color: #4cd472;
   text-decoration: none;
+  padding: 4px 2px;
 }
 
 /* MOBILE */
@@ -142,13 +155,22 @@
 }
 
 .errorText {
-  color: #ff3b3b;       
-  font-weight: bold;    
-  margin: 4px 0 10px 0; 
-  font-size: 0.9rem;    
+  color: #ff4d4d;
+  font-size: 14px;
+  margin-bottom: 10px;
+  text-align: center;
+  font-weight: 600;
 }
 
-/* Password Strength Bar Container */
+.successText {
+  color: #4CAF50;
+  font-size: 14px;
+  margin-bottom: 10px;
+  text-align: center;
+  font-weight: 600;
+}
+
+/* Password Strength Bar */
 .strengthContainer {
   width: 100%;
   height: 8px;
@@ -159,30 +181,15 @@
   margin-bottom: 12px;
 }
 
-/* Base bar */
 .strengthBar {
   height: 100%;
   width: 0%;
   transition: width 0.4s ease, background-color 0.4s ease;
 }
 
-/* Weak = 33% width + red */
-.strengthWeak {
-  width: 33%;
-  background-color: #ff4c4c;
-}
-
-/* Medium = 66% width + orange */
-.strengthMedium {
-  width: 66%;
-  background-color: #ffa500;
-}
-
-/* Strong = 100% width + green */
-.strengthStrong {
-  width: 100%;
-  background-color: #4caf50;
-}
+.strengthWeak   { width: 33%; background-color: #ff4c4c; }
+.strengthMedium { width: 66%; background-color: #ffa500; }
+.strengthStrong { width: 100%; background-color: #4caf50; }
 
 /* Password input wrapper */
 .passwordInputContainer {
@@ -191,7 +198,7 @@
   margin-bottom: 8px;
 }
 
-/* Eye icon */
+/* Eye icon — large enough to tap comfortably */
 .eyeIcon {
   position: absolute;
   right: 12px;
@@ -202,26 +209,11 @@
   user-select: none;
   color: #ccc;
   transition: color 0.2s ease;
+  /* Minimum 44×44 touch target */
+  padding: 10px;
+  margin-right: -10px;
 }
 
 .eyeIcon:hover {
   color: white;
 }
-
-.successText {
-  color: #4CAF50; /* nice green */
-  font-size: 14px;
-  margin-bottom: 10px;
-  text-align: center;
-  font-weight: 600;
-}
-
-.errorText {
-  color: #ff4d4d; /* keep your existing red here */
-  font-size: 14px;
-  margin-bottom: 10px;
-  text-align: center;
-  font-weight: 600;
-}
-
-

@@ -1,0 +1,887 @@
+.golf-container {
+  min-height: 100dvh;
+  background: linear-gradient(160deg, #071428 0%, #0d2040 100%);
+  color: white;
+  /* Bottom padding = nav bar height + iPhone home indicator */
+  padding-bottom: calc(65px + env(safe-area-inset-bottom));
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: none;
+}
+
+/* ── HEADER ── */
+.golf-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  /* Top padding respects the notch */
+  padding: calc(14px + env(safe-area-inset-top)) 18px 14px;
+  border-bottom: 1px solid rgba(255,255,255,0.1);
+  background: rgba(0,0,0,0.35);
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  /* On pages loaded outside the home nav, still respect notch */
+  padding-top: max(14px, calc(14px + env(safe-area-inset-top)));
+}
+
+.golf-back-btn {
+  background: rgba(255,255,255,0.1);
+  border: 1px solid rgba(255,255,255,0.15);
+  color: white;
+  font-size: 18px;
+  cursor: pointer;
+  padding: 8px 14px;
+  border-radius: 8px;
+  line-height: 1;
+  -webkit-appearance: none;
+  appearance: none;
+  touch-action: manipulation;
+  /* 44px minimum touch target */
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+}
+
+.golf-header h2 {
+  margin: 0;
+  font-size: 1.2rem;
+  font-weight: 600;
+}
+
+/* ── PLAYING CARDS ── */
+.golf-card {
+  width: 58px;
+  height: 84px;
+  border-radius: 8px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 4px 5px;
+  font-weight: 700;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+  user-select: none;
+  -webkit-user-select: none;
+  position: relative;
+  flex-shrink: 0;
+  touch-action: manipulation;
+}
+
+.golf-card.face-up {
+  background: #fff;
+  color: #1a1a1a;
+  border: 1px solid rgba(0,0,0,0.15);
+  box-shadow: 0 2px 6px rgba(0,0,0,0.4);
+}
+
+.golf-card.face-up.red { color: #c53030; }
+
+.card-corner {
+  font-size: 11px;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+
+.card-corner.bottom {
+  align-self: flex-end;
+  transform: rotate(180deg);
+}
+
+.card-suit-center {
+  font-size: 24px;
+  text-align: center;
+  line-height: 1;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.golf-card.face-down {
+  background: linear-gradient(135deg, #1e3a5f 0%, #0d2040 100%);
+  border: 1px solid rgba(255,255,255,0.2);
+  box-shadow: 0 2px 6px rgba(0,0,0,0.5);
+}
+
+.golf-card.face-down::after {
+  content: '';
+  position: absolute;
+  inset: 5px;
+  border-radius: 4px;
+  border: 1px solid rgba(255,255,255,0.12);
+  background: repeating-linear-gradient(
+    45deg,
+    transparent,
+    transparent 4px,
+    rgba(255,255,255,0.04) 4px,
+    rgba(255,255,255,0.04) 8px
+  );
+}
+
+/* Selectable state: visible glow at rest (no hover needed on touch) */
+.golf-card.selectable {
+  cursor: pointer;
+  box-shadow: 0 0 0 2px #4fd1c5, 0 2px 8px rgba(79,209,197,0.3);
+}
+
+/* Active state fires on touch; hover only fires on mouse */
+.golf-card.selectable:active,
+.golf-card.selectable:hover {
+  transform: translateY(-6px);
+  box-shadow: 0 0 0 2px #4fd1c5, 0 8px 20px rgba(79,209,197,0.4);
+}
+
+/* ── CARD GRID ── */
+.golf-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 58px);
+  grid-template-rows: repeat(2, 84px);
+  gap: 8px;
+  justify-content: center;
+}
+
+/* ── GAME LAYOUT ── */
+.golf-game-area {
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.golf-scoreline {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 8px 18px;
+  background: rgba(0,0,0,0.3);
+  font-size: 0.85rem;
+  color: rgba(255,255,255,0.7);
+}
+
+.golf-scoreline strong {
+  color: #4fd1c5;
+  font-size: 1rem;
+}
+
+.golf-player-section {
+  background: rgba(255,255,255,0.04);
+  border-radius: 14px;
+  padding: 12px;
+  border: 1px solid rgba(255,255,255,0.08);
+}
+
+.golf-player-label {
+  font-size: 0.8rem;
+  color: rgba(255,255,255,0.5);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  margin-bottom: 10px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.score-chip {
+  background: rgba(79,209,197,0.15);
+  color: #4fd1c5;
+  padding: 2px 8px;
+  border-radius: 20px;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+/* ── TABLE (deck + discard) ── */
+.golf-table {
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 36px;
+  padding: 8px 0;
+}
+
+.golf-pile-area {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.golf-pile-label {
+  font-size: 0.72rem;
+  color: rgba(255,255,255,0.45);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+/* ── HELD CARD PANEL ── */
+.golf-held-area {
+  background: rgba(79,209,197,0.08);
+  border: 1px solid rgba(79,209,197,0.25);
+  border-radius: 14px;
+  padding: 12px 14px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.golf-held-label {
+  font-size: 0.82rem;
+  color: #4fd1c5;
+  font-weight: 600;
+  width: 100%;
+}
+
+.golf-held-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+/* ── MESSAGE ── */
+.golf-message {
+  text-align: center;
+  padding: 10px 14px;
+  background: rgba(0,0,0,0.25);
+  border-radius: 10px;
+  font-size: 0.88rem;
+  color: rgba(255,255,255,0.8);
+  line-height: 1.4;
+}
+
+.golf-message.ai-turn { color: #b794f4; }
+
+/* ── BUTTONS ── */
+.golf-btn {
+  padding: 11px 16px;
+  border-radius: 10px;
+  border: 1px solid rgba(255,255,255,0.2);
+  background: rgba(255,255,255,0.08);
+  color: white;
+  font-size: 0.88rem;
+  cursor: pointer;
+  transition: background 0.15s ease;
+  white-space: nowrap;
+  -webkit-appearance: none;
+  appearance: none;
+  touch-action: manipulation;
+  min-height: 44px;
+}
+
+.golf-btn:active,
+.golf-btn:hover { background: rgba(255,255,255,0.15); }
+
+.golf-btn.primary {
+  background: #4fd1c5;
+  color: #071428;
+  border-color: #4fd1c5;
+  font-weight: 700;
+}
+
+.golf-btn.primary:active,
+.golf-btn.primary:hover { background: #38b2ac; }
+
+.golf-btn.danger {
+  background: rgba(197,48,48,0.25);
+  border-color: rgba(197,48,48,0.4);
+  color: #fc8181;
+}
+
+.golf-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+/* ── MODALS ── */
+.golf-modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0,0,0,0.78);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 100;
+  padding: 20px;
+  /* Let long modals scroll without locking body */
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.golf-modal {
+  background: #0d2040;
+  border-radius: 20px;
+  padding: 22px 20px;
+  width: 100%;
+  max-width: 340px;
+  border: 1px solid rgba(255,255,255,0.12);
+  box-shadow: 0 24px 64px rgba(0,0,0,0.7);
+  /* Keep modal above home indicator */
+  margin-bottom: env(safe-area-inset-bottom);
+}
+
+.golf-modal h3 {
+  margin: 0 0 18px;
+  font-size: 1.3rem;
+  text-align: center;
+}
+
+.golf-score-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 9px 0;
+  border-bottom: 1px solid rgba(255,255,255,0.08);
+  font-size: 0.92rem;
+  gap: 8px;
+}
+
+.golf-score-row:last-of-type { border-bottom: none; }
+.golf-score-row.bold { font-weight: 700; font-size: 1rem; }
+
+.golf-modal-btn {
+  width: 100%;
+  padding: 14px;
+  border-radius: 12px;
+  border: none;
+  background: #4fd1c5;
+  color: #071428;
+  font-size: 1rem;
+  font-weight: 700;
+  cursor: pointer;
+  margin-top: 18px;
+  transition: background 0.15s;
+  -webkit-appearance: none;
+  appearance: none;
+  touch-action: manipulation;
+  min-height: 48px;
+}
+
+.golf-modal-btn:active,
+.golf-modal-btn:hover { background: #38b2ac; }
+
+/* ── HOW TO PLAY ── */
+.golf-howto {
+  padding: 18px 18px 30px;
+  line-height: 1.65;
+}
+
+.golf-howto h3 {
+  color: #4fd1c5;
+  margin: 22px 0 8px;
+  font-size: 1.05rem;
+}
+
+.golf-howto h3:first-child { margin-top: 0; }
+
+.golf-howto p, .golf-howto li {
+  color: rgba(255,255,255,0.82);
+  font-size: 0.93rem;
+  margin: 0 0 6px;
+}
+
+.golf-howto ul { padding-left: 18px; margin: 0 0 8px; }
+.golf-howto li { margin-bottom: 5px; }
+
+.golf-card-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 8px 0 14px;
+  font-size: 0.9rem;
+}
+
+.golf-card-table th {
+  background: rgba(79,209,197,0.18);
+  color: #4fd1c5;
+  padding: 8px 12px;
+  text-align: left;
+  font-weight: 600;
+}
+
+.golf-card-table td {
+  padding: 7px 12px;
+  border-bottom: 1px solid rgba(255,255,255,0.07);
+  color: rgba(255,255,255,0.82);
+}
+
+/* ── HOST / JOIN LOBBY ── */
+.golf-lobby {
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.golf-room-code {
+  text-align: center;
+  font-size: 2.8rem;
+  font-weight: 700;
+  letter-spacing: 0.25em;
+  color: #4fd1c5;
+  padding: 22px 10px;
+  background: rgba(79,209,197,0.08);
+  border-radius: 16px;
+  border: 1px solid rgba(79,209,197,0.25);
+  /* Allow long code to wrap on very small screens */
+  word-break: break-all;
+}
+
+.golf-input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 14px;
+  border-radius: 12px;
+  border: 1px solid rgba(255,255,255,0.2);
+  background: rgba(255,255,255,0.07);
+  color: white;
+  /* 16px prevents iOS auto-zoom */
+  font-size: 1.6rem;
+  text-align: center;
+  letter-spacing: 0.25em;
+  text-transform: uppercase;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.golf-input::placeholder {
+  color: rgba(255,255,255,0.25);
+  letter-spacing: 0.1em;
+}
+
+.golf-input:focus {
+  outline: none;
+  border-color: #4fd1c5;
+  box-shadow: 0 0 0 2px rgba(79,209,197,0.25);
+}
+
+.golf-player-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.golf-player-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 14px;
+  background: rgba(255,255,255,0.06);
+  border-radius: 10px;
+  border: 1px solid rgba(255,255,255,0.09);
+}
+
+.golf-player-avatar {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: #4fd1c5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #071428;
+  font-weight: 700;
+  font-size: 0.9rem;
+  flex-shrink: 0;
+}
+
+.golf-status-badge {
+  font-size: 0.72rem;
+  padding: 2px 8px;
+  border-radius: 20px;
+  background: rgba(79,209,197,0.15);
+  color: #4fd1c5;
+  margin-left: auto;
+}
+
+.golf-error {
+  background: rgba(197,48,48,0.18);
+  border: 1px solid rgba(197,48,48,0.35);
+  color: #fc8181;
+  padding: 11px 14px;
+  border-radius: 10px;
+  font-size: 0.88rem;
+}
+
+.golf-info {
+  background: rgba(79,209,197,0.08);
+  border: 1px solid rgba(79,209,197,0.2);
+  color: #81e6d9;
+  padding: 11px 14px;
+  border-radius: 10px;
+  font-size: 0.88rem;
+}
+
+.golf-section-label {
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: rgba(255,255,255,0.45);
+  margin-bottom: 4px;
+}
+
+/* ── SCOREBOARD ── */
+.golf-scoreboard {
+  margin: 0;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1px solid rgba(255,255,255,0.09);
+}
+
+.golf-scoreboard-header {
+  display: flex;
+  justify-content: space-between;
+  padding: 9px 14px;
+  background: rgba(79,209,197,0.12);
+  font-size: 0.78rem;
+  color: #4fd1c5;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.golf-scoreboard-row {
+  display: flex;
+  justify-content: space-between;
+  padding: 8px 14px;
+  font-size: 0.88rem;
+  border-bottom: 1px solid rgba(255,255,255,0.05);
+  color: rgba(255,255,255,0.8);
+}
+
+.golf-scoreboard-row:last-child { border-bottom: none; }
+.golf-scoreboard-row.total-row {
+  font-weight: 700;
+  color: white;
+  background: rgba(255,255,255,0.04);
+}
+
+.win-color  { color: #68d391; }
+.lose-color { color: #fc8181; }
+.tie-color  { color: #f6e05e; }
+
+/* ══════════════════════════════════════════
+   TABLE SCREEN — fixed height, no scroll
+   ══════════════════════════════════════════ */
+.golf-game-screen {
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: linear-gradient(160deg, #071428 0%, #0d2040 100%);
+  color: white;
+  padding-top: env(safe-area-inset-top);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+/* override padding-top on header since screen handles it */
+.golf-game-screen .golf-header {
+  padding-top: 14px;
+}
+
+.golf-table-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  min-height: 0;
+}
+
+/* slim score strip */
+.golf-table-scoreline {
+  display: flex;
+  justify-content: space-around;
+  align-items: center;
+  padding: 4px 12px;
+  background: rgba(0,0,0,0.35);
+  font-size: 0.75rem;
+  color: rgba(255,255,255,0.65);
+  flex-shrink: 0;
+  gap: 6px;
+  white-space: nowrap;
+  overflow-x: auto;
+}
+
+.golf-table-scoreline strong { color: #4fd1c5; }
+
+/* ── AI ZONE (top) ── */
+.golf-ai-zone {
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 8px 10px 4px;
+  flex-shrink: 0;
+  border-bottom: 1px solid rgba(255,255,255,0.06);
+}
+
+.golf-ai-seat {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  flex: 1;
+  min-width: 0;
+}
+
+.golf-ai-seat-label {
+  font-size: 0.66rem;
+  color: rgba(255,255,255,0.42);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+
+/* Rotate the card grid 180° so AI cards face the human player */
+.golf-ai-seat .golf-grid {
+  transform: rotate(180deg);
+}
+
+/* Active-turn highlight for the whole AI seat */
+.golf-ai-seat.active-seat .golf-grid {
+  filter: drop-shadow(0 0 6px rgba(183,148,244,0.5));
+}
+
+.golf-thinking-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #b794f4;
+  animation: pulse-dot 1s ease-in-out infinite;
+}
+
+@keyframes pulse-dot {
+  0%, 100% { opacity: 0.3; transform: scale(0.8); }
+  50%       { opacity: 1;   transform: scale(1.2); }
+}
+
+/* ── CENTER FELT ── */
+.golf-felt {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  min-height: 0;
+  background: radial-gradient(ellipse at center, rgba(6,42,22,0.55) 0%, transparent 72%);
+}
+
+.golf-felt-piles {
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  gap: 32px;
+}
+
+.golf-felt-pile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.golf-felt-pile-label {
+  font-size: 0.62rem;
+  color: rgba(255,255,255,0.38);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+/* held card + discard-it button, inline in the felt */
+.golf-held-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: rgba(79,209,197,0.08);
+  border: 1px solid rgba(79,209,197,0.22);
+  border-radius: 10px;
+  padding: 5px 10px;
+}
+
+.golf-held-row-label {
+  font-size: 0.7rem;
+  color: #4fd1c5;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* action row: pass / discard-it / hint */
+.golf-felt-actions {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* status message inside felt */
+.golf-felt-msg {
+  text-align: center;
+  font-size: 0.76rem;
+  color: rgba(255,255,255,0.7);
+  line-height: 1.35;
+  padding: 0 8px;
+  max-width: 300px;
+}
+
+.golf-felt-msg.ai-turn { color: #b794f4; }
+
+/* ── YOUR HAND (bottom) ── */
+.golf-you-zone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 10px 8px;
+  flex-shrink: 0;
+  border-top: 1px solid rgba(255,255,255,0.07);
+}
+
+.golf-you-zone.your-turn-glow {
+  border-top-color: rgba(79,209,197,0.35);
+}
+
+.golf-you-label {
+  font-size: 0.66rem;
+  color: rgba(255,255,255,0.42);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.golf-your-turn-badge {
+  font-size: 0.62rem;
+  padding: 1px 6px;
+  border-radius: 20px;
+  background: rgba(79,209,197,0.18);
+  color: #4fd1c5;
+  font-weight: 600;
+}
+
+/* ── SCALED CARD GRIDS ─────────────────────────
+   golf-grid-md: 2 AI opponents side-by-side
+   golf-grid-sm: 3 AI opponents side-by-side
+   ─────────────────────────────────────────── */
+.golf-grid.golf-grid-md {
+  grid-template-columns: repeat(3, 46px);
+  grid-template-rows: repeat(2, 67px);
+  gap: 6px;
+}
+.golf-grid.golf-grid-md .golf-card {
+  width: 46px;
+  height: 67px;
+}
+.golf-grid.golf-grid-md .card-corner  { font-size: 9px; }
+.golf-grid.golf-grid-md .card-suit-center { font-size: 19px; }
+
+.golf-grid.golf-grid-sm {
+  grid-template-columns: repeat(3, 38px);
+  grid-template-rows: repeat(2, 56px);
+  gap: 4px;
+}
+.golf-grid.golf-grid-sm .golf-card {
+  width: 38px;
+  height: 56px;
+}
+.golf-grid.golf-grid-sm .card-corner  { font-size: 8px; }
+.golf-grid.golf-grid-sm .card-suit-center { font-size: 15px; }
+
+/* ── SETUP LOBBY (AI game) ── */
+.golf-setup {
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+
+.golf-setup h2 {
+  font-size: 1.4rem;
+  font-weight: 700;
+  margin: 0;
+  text-align: center;
+}
+
+.golf-setup-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.golf-setup-group label {
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: rgba(255,255,255,0.5);
+}
+
+.golf-option-row {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.golf-option-btn {
+  flex: 1;
+  min-width: 60px;
+  padding: 12px 8px;
+  border-radius: 12px;
+  border: 1px solid rgba(255,255,255,0.15);
+  background: rgba(255,255,255,0.07);
+  color: rgba(255,255,255,0.7);
+  font-size: 0.95rem;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: center;
+  -webkit-appearance: none;
+  appearance: none;
+  touch-action: manipulation;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
+  min-height: 48px;
+}
+
+.golf-option-btn.selected {
+  background: rgba(79,209,197,0.18);
+  border-color: #4fd1c5;
+  color: #4fd1c5;
+}
+
+.golf-option-btn:active { opacity: 0.8; }
+
+.golf-difficulty-easy   { }
+.golf-difficulty-easy.selected   { background: rgba(104,211,145,0.18); border-color: #68d391; color: #68d391; }
+.golf-difficulty-medium.selected { background: rgba(246,224,94,0.18);  border-color: #f6e05e; color: #f6e05e; }
+.golf-difficulty-hard.selected   { background: rgba(252,129,129,0.18); border-color: #fc8181; color: #fc8181; }
+
+.golf-difficulty-desc {
+  font-size: 0.78rem;
+  color: rgba(255,255,255,0.4);
+  min-height: 18px;
+}
+
+.golf-start-btn {
+  width: 100%;
+  padding: 15px;
+  border-radius: 14px;
+  border: none;
+  background: #4fd1c5;
+  color: #071428;
+  font-size: 1.05rem;
+  font-weight: 700;
+  cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
+  touch-action: manipulation;
+  min-height: 52px;
+  margin-top: 4px;
+  transition: background 0.15s;
+}
+
+.golf-start-btn:active,
+.golf-start-btn:hover { background: #38b2ac; }
