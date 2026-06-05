@@ -87,7 +87,7 @@ function endRound(gs) {
     drawnCard: null,
     drawnFrom: null,
     turnStep: 'draw',
-    phase: 'roundEnd',
+    phase: 'roundReveal', // cards flip first; modal shows after delay
     roundScoreHuman,
     roundScoreAIs,
     message: 'Round over!',
@@ -345,7 +345,7 @@ export default function GolfAIGame() {
   }, []);
 
   function addTurnMessage(gs) {
-    if (gs.phase === 'roundEnd' || gs.phase === 'gameOver') return gs;
+    if (gs.phase === 'roundEnd' || gs.phase === 'roundReveal' || gs.phase === 'gameOver') return gs;
     if (gs.currentPlayer === 0) {
       const suffix = gs.lastRound && gs.lastRoundInitiator !== 0 ? ' (Final turn!)' : '';
       return { ...gs, message: `Your turn — draw from the deck or take the discard${suffix}` };
@@ -361,6 +361,15 @@ export default function GolfAIGame() {
     }
     return () => clearTimeout(aiTimer.current);
   }, [gs?.phase, gs?.currentPlayer, gs?.round, executeAITurn]);
+
+  // Flip all cards, wait 1.5s, then show the round-end modal
+  useEffect(() => {
+    if (gs?.phase !== 'roundReveal') return;
+    const t = setTimeout(() => {
+      setGs(prev => prev?.phase === 'roundReveal' ? { ...prev, phase: 'roundEnd' } : prev);
+    }, 1500);
+    return () => clearTimeout(t);
+  }, [gs?.phase]);
 
   // ── NEXT ROUND ────────────────────────────────────────────────────────
   const handleNextRound = () => {
@@ -439,7 +448,7 @@ export default function GolfAIGame() {
 
         {/* ── SCORE STRIP ── */}
         <div className="golf-table-scoreline">
-          <span>You: <strong>{humanTotal}</strong>{gs.phase === 'playing' ? <small style={{ opacity: 0.55, marginLeft: 3 }}>(+{liveHandScore(gs.humanCards)})</small> : null}</span>
+          <span>You: <strong>{humanTotal}</strong></span>
           {aiTotals.map((t, i) => (
             <span key={i}>AI {i + 1}: <strong>{t}</strong></span>
           ))}
@@ -454,7 +463,7 @@ export default function GolfAIGame() {
                 <div className="golf-ai-seat-label">
                   AI {i + 1}
                   {isThinking && <span className="golf-thinking-dot" />}
-                  <span style={{ color: '#4fd1c5' }}>{aiTotals[i] + liveHandScore(hand)}pt</span>
+                  <span style={{ color: '#4fd1c5' }}>{liveHandScore(hand)}pt</span>
                 </div>
                 <div className={`golf-grid${gridSizeClass ? ' ' + gridSizeClass : ''}`}>
                   {hand.map((card, idx) => (
@@ -526,7 +535,7 @@ export default function GolfAIGame() {
             {isHumanTurn && gs.phase === 'playing' && (
               <span className="golf-your-turn-badge">Your turn</span>
             )}
-            <span style={{ color: '#4fd1c5' }}>{humanTotal + liveHandScore(gs.humanCards)}pt</span>
+            <span style={{ color: '#4fd1c5' }}>{liveHandScore(gs.humanCards)}pt</span>
           </div>
           <CardGrid
             cards={gs.humanCards}

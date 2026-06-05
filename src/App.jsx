@@ -10,6 +10,7 @@ import GolfHostGame from "./pages/golf/GolfHostGame";
 import GolfJoinGame from "./pages/golf/GolfJoinGame";
 import GolfLobby from "./pages/golf/GolfLobby";
 import GolfMultiplayerGame from "./pages/golf/GolfMultiplayerGame";
+import EditProfile from "./pages/auth/EditProfile";
 
 export default function App() {
   return (
@@ -20,6 +21,7 @@ export default function App() {
         <Route path="/forgot-password" element={<ForgotPassword />} />
         <Route path="/home" element={<HomePage />} />
         <Route path="/reset-password" element={<ResetPassword />} />
+        <Route path="/edit-profile" element={<EditProfile />} />
 
         {/* Golf */}
         <Route path="/golf/how-to-play" element={<GolfHowToPlay />} />

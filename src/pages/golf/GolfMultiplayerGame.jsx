@@ -8,6 +8,12 @@ import {
 } from './utils/gameLogic';
 import './css/Golf.css';
 
+function shortName(fullName) {
+  const parts = (fullName || '').trim().split(/\s+/);
+  if (parts.length <= 1) return parts[0] || '?';
+  return `${parts[0]} ${parts[parts.length - 1][0].toUpperCase()}.`;
+}
+
 // ── CARD COMPONENTS ────────────────────────────────────────────────────────────
 
 function GolfCard({ card, selectable, onClick }) {
@@ -72,7 +78,7 @@ function endRoundGs(gs, players) {
     }
   }
 
-  return { ...gs, hands, drawnCard: null, drawnFrom: null, turnStep: 'draw', phase: 'roundEnd', roundScores };
+  return { ...gs, hands, drawnCard: null, drawnFrom: null, turnStep: 'draw', phase: 'roundReveal', roundScores };
 }
 
 function concludeTurn(gs, actingUid, players, handComplete) {
@@ -185,6 +191,17 @@ export default function GolfMultiplayerGame() {
     aiTimerRef.current = setTimeout(executeAITurn, 900);
     return () => clearTimeout(aiTimerRef.current);
   }, [gs?.currentPlayerUid, gs?.phase, gs?.round, isHost, executeAITurn, players]);
+
+  // Host transitions roundReveal → roundEnd after all cards are visible
+  useEffect(() => {
+    if (!isHost || !gs || gs.phase !== 'roundReveal') return;
+    const snapshot = gs;
+    const t = setTimeout(async () => {
+      try { await updateDoc(roomRef, { gameState: { ...snapshot, phase: 'roundEnd' } }); } catch {}
+    }, 1500);
+    return () => clearTimeout(t);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [gs?.phase, gs?.round, isHost]);
 
   // ── SETUP FLIP ────────────────────────────────────────────────────────────
   const handleSetupFlip = useCallback(async (idx) => {
@@ -324,13 +341,16 @@ export default function GolfMultiplayerGame() {
 
   const statusMessage = (() => {
     if (isSetup) return mySetupFlips < 2 ? `Tap ${2 - mySetupFlips} card${mySetupFlips === 1 ? '' : 's'} to peek` : 'Waiting for others...';
+    if (gs.phase === 'roundReveal') return 'Revealing cards...';
     if (gs.phase === 'roundEnd') return 'Round over!';
     if (gs.phase === 'gameOver') return 'Game over!';
     if (isMyTurn) {
       if (myTurnStep === 'draw') return 'Your turn — draw from deck or take discard';
       if (myTurnStep === 'held') return `You have ${gs.drawnCard?.value}${gs.drawnCard?.suit} — swap or discard`;
     }
-    return currentPlayer?.isAI ? `${currentPlayer.name} is thinking...` : `${currentPlayer?.name ?? 'Player'}'s turn...`;
+    return currentPlayer?.isAI
+      ? `${shortName(currentPlayer.name)} is thinking...`
+      : `${shortName(currentPlayer?.name ?? 'Player')}'s turn...`;
   })();
 
   const gridSizeClass = opponents.length >= 3 ? 'golf-grid-sm' : opponents.length === 2 ? 'golf-grid-md' : '';
@@ -353,9 +373,9 @@ export default function GolfMultiplayerGame() {
 
         {/* ── SCORE STRIP ── */}
         <div className="golf-table-scoreline">
-          <span>You: <strong>{myTotal + liveHandScore(myHand)}</strong></span>
+          <span>You: <strong>{myTotal}</strong></span>
           {opponents.map(p => (
-            <span key={p.uid}>{p.name}: <strong>{getTotal(p.uid) + liveHandScore(gs.hands[p.uid] || [])}</strong></span>
+            <span key={p.uid}>{shortName(p.name)}: <strong>{getTotal(p.uid)}</strong></span>
           ))}
         </div>
 
@@ -367,10 +387,10 @@ export default function GolfMultiplayerGame() {
             return (
               <div key={p.uid} className={`golf-ai-seat${isThinking ? ' active-seat' : ''}`}>
                 <div className="golf-ai-seat-label">
-                  {p.name}
+                  {shortName(p.name)}
                   {p.isAI && <span style={{ fontSize: '0.65rem', opacity: 0.5, marginLeft: 2 }}>AI</span>}
                   {isThinking && <span className="golf-thinking-dot" />}
-                  <span style={{ color: '#4fd1c5' }}>{getTotal(p.uid) + liveHandScore(pHand)}pt</span>
+                  <span style={{ color: '#4fd1c5' }}>{liveHandScore(pHand)}pt</span>
                 </div>
                 <div className={`golf-grid${gridSizeClass ? ' ' + gridSizeClass : ''}`}>
                   {pHand.map((card, idx) => (
@@ -428,7 +448,7 @@ export default function GolfMultiplayerGame() {
           <div className="golf-you-label">
             You
             {isMyTurn && gs.phase === 'playing' && <span className="golf-your-turn-badge">Your turn</span>}
-            <span style={{ color: '#4fd1c5' }}>{myTotal + liveHandScore(myHand)}pt</span>
+            <span style={{ color: '#4fd1c5' }}>{liveHandScore(myHand)}pt</span>
           </div>
           <CardGrid cards={myHand} selectableIndices={mySelectableIndices} onCardClick={handleGridClick} />
         </div>
@@ -445,7 +465,7 @@ export default function GolfMultiplayerGame() {
               const best = Math.min(...players.map(x => gs.roundScores[x.uid] ?? 0));
               return (
                 <div key={p.uid} className="golf-score-row">
-                  <span>{p.uid === myUid ? 'You' : p.name}</span>
+                  <span>{p.uid === myUid ? 'You' : shortName(p.name)}</span>
                   <span className={rs === best ? 'win-color' : 'lose-color'}>{rs}</span>
                 </div>
               );
@@ -454,7 +474,7 @@ export default function GolfMultiplayerGame() {
             <div className="golf-score-row bold"><span>Running Total</span></div>
             {players.map(p => (
               <div key={p.uid} className="golf-score-row">
-                <span>{p.uid === myUid ? 'You' : p.name}</span>
+                <span>{p.uid === myUid ? 'You' : shortName(p.name)}</span>
                 <span>{getTotal(p.uid) + (gs.roundScores[p.uid] ?? 0)}</span>
               </div>
             ))}
@@ -477,7 +497,7 @@ export default function GolfMultiplayerGame() {
             <div className="golf-scoreboard" style={{ marginBottom: 12 }}>
               <div className="golf-scoreboard-header">
                 <span>Hole</span>
-                {players.map(p => <span key={p.uid}>{p.uid === myUid ? 'You' : p.name}</span>)}
+                {players.map(p => <span key={p.uid}>{p.uid === myUid ? 'You' : shortName(p.name)}</span>)}
               </div>
               {Array.from({ length: gs.round }, (_, i) => (
                 <div key={i} className="golf-scoreboard-row">

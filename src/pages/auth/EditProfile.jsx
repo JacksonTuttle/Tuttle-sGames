@@ -1,0 +1,217 @@
+import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import {
+  updateProfile,
+  updatePassword,
+  reauthenticateWithCredential,
+  EmailAuthProvider,
+} from 'firebase/auth';
+import { auth } from '../../firebase';
+import AuthLayout from './AuthLayout';
+import styles from './Login.module.css';
+
+export default function EditProfile() {
+  const navigate = useNavigate();
+  const user = auth.currentUser;
+
+  // Parse stored displayName into first / rest-of-name
+  const nameParts = (user?.displayName || '').trim().split(/\s+/);
+  const [firstName, setFirstName] = useState(nameParts[0] || '');
+  const [lastName, setLastName] = useState(nameParts.slice(1).join(' ') || '');
+  const [profileSuccess, setProfileSuccess] = useState('');
+  const [profileError, setProfileError] = useState('');
+  const [profileSaving, setProfileSaving] = useState(false);
+
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [passwordSuccess, setPasswordSuccess] = useState('');
+  const [passwordError, setPasswordError] = useState('');
+  const [passwordSaving, setPasswordSaving] = useState(false);
+
+  const [showCurrentPw, setShowCurrentPw] = useState(false);
+  const [showNewPw, setShowNewPw] = useState(false);
+  const [showConfirmPw, setShowConfirmPw] = useState(false);
+
+  const handleSaveName = async () => {
+    setProfileError('');
+    setProfileSuccess('');
+    if (!firstName.trim()) {
+      setProfileError('First name is required.');
+      return;
+    }
+    setProfileSaving(true);
+    try {
+      const displayName = `${firstName.trim()} ${lastName.trim()}`.trim();
+      await updateProfile(user, { displayName });
+      setProfileSuccess('Name updated!');
+    } catch {
+      setProfileError('Failed to update name. Try again.');
+    } finally {
+      setProfileSaving(false);
+    }
+  };
+
+  const handleChangePassword = async () => {
+    setPasswordError('');
+    setPasswordSuccess('');
+
+    if (!currentPassword || !newPassword || !confirmPassword) {
+      setPasswordError('Fill in all password fields.');
+      return;
+    }
+    if (newPassword.length < 8) {
+      setPasswordError('New password must be at least 8 characters.');
+      return;
+    }
+    if (!/[!@#$%^&*(),.?":{}|<>]/.test(newPassword)) {
+      setPasswordError('New password must contain at least one special character.');
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setPasswordError('New passwords do not match.');
+      return;
+    }
+
+    setPasswordSaving(true);
+    try {
+      const credential = EmailAuthProvider.credential(user.email, currentPassword);
+      await reauthenticateWithCredential(user, credential);
+      await updatePassword(user, newPassword);
+      setPasswordSuccess('Password updated!');
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmPassword('');
+    } catch (err) {
+      if (err.code === 'auth/wrong-password' || err.code === 'auth/invalid-credential') {
+        setPasswordError('Current password is incorrect.');
+      } else if (err.code === 'auth/too-many-requests') {
+        setPasswordError('Too many attempts. Try again later.');
+      } else {
+        setPasswordError('Failed to update password. Try again.');
+      }
+    } finally {
+      setPasswordSaving(false);
+    }
+  };
+
+  return (
+    <AuthLayout>
+      <div className={styles.loginBox}>
+
+        {/* Header */}
+        <div style={{ display: 'flex', alignItems: 'center', marginBottom: 28 }}>
+          <button
+            onClick={() => navigate('/home')}
+            style={{ background: 'none', border: 'none', color: 'white', fontSize: 22, cursor: 'pointer', padding: '0 12px 0 0', lineHeight: 1 }}
+          >
+            &#8592;
+          </button>
+          <h1 className={styles.title} style={{ margin: 0, fontSize: 26 }}>Edit Profile</h1>
+        </div>
+
+        {/* ── NAME & EMAIL ──────────────────────────────────────── */}
+        <div style={{ borderBottom: '1px solid rgba(255,255,255,0.1)', paddingBottom: 24, marginBottom: 24 }}>
+
+          <label className={styles.label}>First Name</label>
+          <input
+            className={styles.input}
+            value={firstName}
+            onChange={e => setFirstName(e.target.value)}
+            placeholder="First Name"
+          />
+
+          <label className={styles.label}>Last Name</label>
+          <input
+            className={styles.input}
+            value={lastName}
+            onChange={e => setLastName(e.target.value)}
+            placeholder="Last Name"
+          />
+
+          <label className={styles.label}>Email</label>
+          <input
+            className={styles.input}
+            value={user?.email || ''}
+            readOnly
+            style={{ opacity: 0.55, cursor: 'default' }}
+          />
+
+          {profileError && <p className={styles.errorText} style={{ marginTop: 10 }}>{profileError}</p>}
+          {profileSuccess && <p className={styles.successText} style={{ marginTop: 10 }}>{profileSuccess}</p>}
+
+          <button
+            className={styles.button}
+            onClick={handleSaveName}
+            disabled={profileSaving}
+            style={{ opacity: profileSaving ? 0.6 : 1 }}
+          >
+            {profileSaving ? 'Saving...' : 'Save Name'}
+          </button>
+        </div>
+
+        {/* ── CHANGE PASSWORD ───────────────────────────────────── */}
+        <div>
+          <h2 style={{ color: 'white', fontSize: 20, fontWeight: 700, marginBottom: 2, marginTop: 0 }}>
+            Change Password
+          </h2>
+
+          <label className={styles.label}>Current Password</label>
+          <div className={styles.passwordInputContainer}>
+            <input
+              className={styles.input}
+              type={showCurrentPw ? 'text' : 'password'}
+              value={currentPassword}
+              onChange={e => setCurrentPassword(e.target.value)}
+              placeholder="Current password"
+            />
+            <span className={styles.eyeIcon} onClick={() => setShowCurrentPw(p => !p)}>
+              {showCurrentPw ? '🙈' : '👁️'}
+            </span>
+          </div>
+
+          <label className={styles.label}>New Password</label>
+          <div className={styles.passwordInputContainer}>
+            <input
+              className={styles.input}
+              type={showNewPw ? 'text' : 'password'}
+              value={newPassword}
+              onChange={e => setNewPassword(e.target.value)}
+              placeholder="New password (8+ chars, 1 special)"
+            />
+            <span className={styles.eyeIcon} onClick={() => setShowNewPw(p => !p)}>
+              {showNewPw ? '🙈' : '👁️'}
+            </span>
+          </div>
+
+          <label className={styles.label}>Confirm New Password</label>
+          <div className={styles.passwordInputContainer}>
+            <input
+              className={styles.input}
+              type={showConfirmPw ? 'text' : 'password'}
+              value={confirmPassword}
+              onChange={e => setConfirmPassword(e.target.value)}
+              placeholder="Confirm new password"
+            />
+            <span className={styles.eyeIcon} onClick={() => setShowConfirmPw(p => !p)}>
+              {showConfirmPw ? '🙈' : '👁️'}
+            </span>
+          </div>
+
+          {passwordError && <p className={styles.errorText} style={{ marginTop: 10 }}>{passwordError}</p>}
+          {passwordSuccess && <p className={styles.successText} style={{ marginTop: 10 }}>{passwordSuccess}</p>}
+
+          <button
+            className={styles.button}
+            onClick={handleChangePassword}
+            disabled={passwordSaving}
+            style={{ opacity: passwordSaving ? 0.6 : 1 }}
+          >
+            {passwordSaving ? 'Updating...' : 'Update Password'}
+          </button>
+        </div>
+
+      </div>
+    </AuthLayout>
+  );
+}

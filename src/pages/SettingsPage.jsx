@@ -19,11 +19,11 @@ export default function SettingsPage() {
     <div className="settings-container">
       <div className="settings-content">
         <h1 className="settings-title">Settings</h1>
-        <button 
-        className="settings-item"
-        // onClick={() => navigate("/edit-profile")}
+        <button
+          className="settings-item"
+          onClick={() => navigate("/edit-profile")}
         >
-        Edit Profile
+          Edit Profile
         </button>
       </div>
 
