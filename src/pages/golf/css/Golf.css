@@ -895,3 +895,64 @@
 
 .golf-start-btn:active,
 .golf-start-btn:hover { background: #38b2ac; }
+
+/* ── TOAST NOTIFICATION ── */
+.golf-toast {
+  position: fixed;
+  top: 72px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(13, 32, 64, 0.96);
+  border: 1px solid rgba(79, 209, 197, 0.45);
+  color: white;
+  padding: 11px 22px;
+  border-radius: 26px;
+  font-size: 0.95rem;
+  font-weight: 500;
+  z-index: 300;
+  white-space: nowrap;
+  pointer-events: none;
+  animation: golf-toast-in 0.25s ease;
+  box-shadow: 0 4px 20px rgba(0,0,0,0.4);
+}
+
+@keyframes golf-toast-in {
+  from { opacity: 0; transform: translateX(-50%) translateY(-8px); }
+  to   { opacity: 1; transform: translateX(-50%) translateY(0); }
+}
+
+/* ── RECONNECT BANNER ── */
+.golf-reconnect-banner {
+  position: sticky;
+  top: 57px; /* just below the header */
+  left: 0;
+  right: 0;
+  background: rgba(213, 140, 10, 0.18);
+  border-bottom: 1px solid rgba(246, 173, 85, 0.4);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 11px 18px;
+  z-index: 50;
+  font-size: 0.95rem;
+  color: #f6ad55;
+  font-weight: 500;
+}
+
+.golf-reconnect-banner button {
+  background: #f6ad55;
+  color: #1a202c;
+  border: none;
+  border-radius: 22px;
+  padding: 7px 20px;
+  font-size: 0.9rem;
+  font-weight: 700;
+  cursor: pointer;
+  -webkit-appearance: none;
+  touch-action: manipulation;
+  transition: background 0.15s;
+}
+
+.golf-reconnect-banner button:active,
+.golf-reconnect-banner button:hover { background: #ed8936; }

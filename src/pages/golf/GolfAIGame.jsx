@@ -244,6 +244,7 @@ export default function GolfAIGame() {
   const navigate = useNavigate();
   const [config, setConfig] = useState(null); // null = on setup screen
   const [gs, setGs] = useState(null);
+  const [showQuitModal, setShowQuitModal] = useState(false);
   const aiTimer = useRef(null);
 
   const handleStart = (cfg) => {
@@ -437,7 +438,7 @@ export default function GolfAIGame() {
 
       {/* ── HEADER ── */}
       <div className="golf-header">
-        <button className="golf-back-btn" onClick={() => { setGs(null); setConfig(null); }}>&#8592;</button>
+        <button className="golf-back-btn" onClick={() => setShowQuitModal(true)}>&#8592;</button>
         <h2>Golf vs AI</h2>
         <span style={{ marginLeft: 'auto', fontSize: '0.78rem', color: 'rgba(255,255,255,0.45)' }}>
           Hole {gs.round}/{gs.totalRounds}
@@ -573,6 +574,28 @@ export default function GolfAIGame() {
             ))}
             <button className="golf-modal-btn" onClick={handleNextRound}>
               {gs.round >= gs.totalRounds ? 'See Final Results' : `Start Hole ${gs.round + 1}`}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* ── QUIT CONFIRM MODAL ── */}
+      {showQuitModal && (
+        <div className="golf-modal-overlay">
+          <div className="golf-modal">
+            <h3>Quit Game?</h3>
+            <p style={{ color: 'rgba(255,255,255,0.65)', fontSize: '0.95rem', margin: '0 0 20px', lineHeight: 1.5 }}>
+              Your progress will be lost.
+            </p>
+            <button className="golf-modal-btn" onClick={() => navigate('/home')}>
+              Yes, Quit
+            </button>
+            <button
+              className="golf-btn"
+              style={{ width: '100%', marginTop: 10 }}
+              onClick={() => setShowQuitModal(false)}
+            >
+              Keep Playing
             </button>
           </div>
         </div>

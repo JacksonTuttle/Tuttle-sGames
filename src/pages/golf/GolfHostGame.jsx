@@ -80,8 +80,7 @@ export default function GolfHostGame() {
   };
 
   const handleStartGame = async () => {
-    const totalPlayers = players.length + numAI;
-    if (totalPlayers < 2) return;
+    if (players.length < 2) return; // require at least 1 other human
     setPhase('starting');
     try {
       const gameState = buildInitialMultiplayerState(players, { numAI, difficulty, totalRounds });
@@ -172,7 +171,7 @@ export default function GolfHostGame() {
 
   // ── LOBBY ────────────────────────────────────────────────────────────
   const totalPlayers = players.length + numAI;
-  const canStart = totalPlayers >= 2;
+  const canStart = players.length >= 2; // at least 1 other human must join
 
   return (
     <div className="golf-container">
@@ -213,8 +212,8 @@ export default function GolfHostGame() {
           </div>
         </div>
 
-        {!canStart && numAI === 0 && (
-          <div className="golf-info">Waiting for at least 1 more player to join...</div>
+        {!canStart && (
+          <div className="golf-info">Waiting for at least 1 more human player to join...</div>
         )}
 
         <button
