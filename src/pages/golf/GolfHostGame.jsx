@@ -5,75 +5,168 @@ import { db, auth } from '../../firebase';
 import { generateRoomCode, buildInitialMultiplayerState } from './utils/gameLogic';
 import './css/Golf.css';
 
+const DIFFICULTY_DESC = {
+  easy: 'Makes mistakes. Good for beginners.',
+  medium: 'Plays smart most of the time.',
+  hard: 'Near-optimal. Good luck.',
+};
+
 export default function GolfHostGame() {
   const navigate = useNavigate();
+
+  // Setup options (chosen before creating the room)
+  const [numAI, setNumAI] = useState(0);
+  const [difficulty, setDifficulty] = useState('medium');
+  const [totalRounds, setTotalRounds] = useState(9);
+
+  // Room state
+  const [phase, setPhase] = useState('setup'); // 'setup' | 'lobby' | 'starting'
   const [roomId, setRoomId] = useState(null);
   const [players, setPlayers] = useState([]);
-  const [status, setStatus] = useState('creating'); // creating | waiting | starting | error
   const [error, setError] = useState('');
+  const gameStartedRef = useRef(false);
 
   const user = auth.currentUser;
   const displayName = user?.displayName || user?.email?.split('@')[0] || 'Host';
-  const gameStartedRef = useRef(false);
 
-  // Create the room on mount
+  // Cancel room on unmount if game never started
   useEffect(() => {
-    const code = generateRoomCode();
-    const roomRef = doc(db, 'golfRooms', code);
-
-    setDoc(roomRef, {
-      code,
-      hostUid: user.uid,
-      status: 'waiting',
-      players: [{ uid: user.uid, name: displayName }],
-      gameState: null,
-      createdAt: serverTimestamp(),
-    })
-      .then(() => {
-        setRoomId(code);
-        setStatus('waiting');
-      })
-      .catch(() => setError('Failed to create room. Check your connection.'));
-
+    if (!roomId) return;
+    const roomRef = doc(db, 'golfRooms', roomId);
     return () => {
-      // Only cancel if the game never started — don't cancel on navigation to /golf/game
       if (!gameStartedRef.current) {
         updateDoc(roomRef, { status: 'cancelled' }).catch(() => {});
       }
     };
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [roomId]);
 
-  // Listen to room updates
+  // Listen for players joining and game start
   useEffect(() => {
     if (!roomId) return;
     const unsub = onSnapshot(doc(db, 'golfRooms', roomId), snap => {
       if (!snap.exists()) return;
       const data = snap.data();
       setPlayers(data.players || []);
-      if (data.status === 'playing') {
-        navigate(`/golf/game/${roomId}`);
-      }
+      if (data.status === 'playing') navigate(`/golf/game/${roomId}`);
     });
     return unsub;
   }, [roomId, navigate]);
 
-  const handleStartGame = async () => {
-    if (players.length < 2) return;
-    setStatus('starting');
+  const handleCreateRoom = async () => {
+    setError('');
+    const code = generateRoomCode();
     try {
-      const gameState = buildInitialMultiplayerState(players);
-      gameStartedRef.current = true; // prevent cleanup from cancelling the room
-      await updateDoc(doc(db, 'golfRooms', roomId), {
-        status: 'playing',
-        gameState,
+      await setDoc(doc(db, 'golfRooms', code), {
+        code,
+        hostUid: user.uid,
+        status: 'waiting',
+        players: [{ uid: user.uid, name: displayName }],
+        gameState: null,
+        settings: { numAI, difficulty, totalRounds },
+        maxHumanPlayers: 4 - numAI,
+        createdAt: serverTimestamp(),
       });
+      setRoomId(code);
+      setPhase('lobby');
+    } catch {
+      setError('Failed to create room. Check your connection.');
+    }
+  };
+
+  const handleStartGame = async () => {
+    const totalPlayers = players.length + numAI;
+    if (totalPlayers < 2) return;
+    setPhase('starting');
+    try {
+      const gameState = buildInitialMultiplayerState(players, { numAI, difficulty, totalRounds });
+      gameStartedRef.current = true;
+      await updateDoc(doc(db, 'golfRooms', roomId), { status: 'playing', gameState });
     } catch {
       gameStartedRef.current = false;
       setError('Failed to start game. Try again.');
-      setStatus('waiting');
+      setPhase('lobby');
     }
   };
+
+  // ── SETUP SCREEN ────────────────────────────────────────────────────
+  if (phase === 'setup') {
+    return (
+      <div className="golf-container">
+        <div className="golf-header">
+          <button className="golf-back-btn" onClick={() => navigate('/home')}>&#8592;</button>
+          <h2>Host Game</h2>
+        </div>
+
+        <div className="golf-setup">
+          <div className="golf-setup-group">
+            <label>AI Opponents (optional)</label>
+            <div className="golf-option-row">
+              {[0, 1, 2, 3].map(n => (
+                <button
+                  key={n}
+                  className={`golf-option-btn${numAI === n ? ' selected' : ''}`}
+                  onClick={() => setNumAI(n)}
+                >
+                  {n === 0 ? 'None' : `${n} AI`}
+                </button>
+              ))}
+            </div>
+            <span className="golf-difficulty-desc">
+              {numAI > 0
+                ? `${numAI} AI bot${numAI > 1 ? 's' : ''} · up to ${4 - numAI} human${4 - numAI > 1 ? 's' : ''} total`
+                : 'Up to 4 human players'}
+            </span>
+          </div>
+
+          {numAI > 0 && (
+            <div className="golf-setup-group">
+              <label>AI Difficulty</label>
+              <div className="golf-option-row">
+                {['easy', 'medium', 'hard'].map(d => (
+                  <button
+                    key={d}
+                    className={`golf-option-btn golf-difficulty-${d}${difficulty === d ? ' selected' : ''}`}
+                    onClick={() => setDifficulty(d)}
+                  >
+                    {d.charAt(0).toUpperCase() + d.slice(1)}
+                  </button>
+                ))}
+              </div>
+              <span className="golf-difficulty-desc">{DIFFICULTY_DESC[difficulty]}</span>
+            </div>
+          )}
+
+          <div className="golf-setup-group">
+            <label>Number of Rounds (Holes)</label>
+            <div className="golf-option-row">
+              {[3, 6, 9, 18].map(r => (
+                <button
+                  key={r}
+                  className={`golf-option-btn${totalRounds === r ? ' selected' : ''}`}
+                  onClick={() => setTotalRounds(r)}
+                >
+                  {r}
+                </button>
+              ))}
+            </div>
+            <span className="golf-difficulty-desc">
+              {totalRounds === 18 ? 'Full game' : totalRounds === 9 ? 'Standard game' : 'Quick game'}
+            </span>
+          </div>
+
+          {error && <div className="golf-error">{error}</div>}
+
+          <button className="golf-start-btn" onClick={handleCreateRoom}>
+            Create Room
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  // ── LOBBY ────────────────────────────────────────────────────────────
+  const totalPlayers = players.length + numAI;
+  const canStart = totalPlayers >= 2;
 
   return (
     <div className="golf-container">
@@ -85,43 +178,46 @@ export default function GolfHostGame() {
       <div className="golf-lobby">
         {error && <div className="golf-error">{error}</div>}
 
-        {status === 'creating' && (
-          <div className="golf-info">Creating room...</div>
-        )}
+        <div>
+          <div className="golf-section-label">Room Code — share with friends</div>
+          <div className="golf-room-code">{roomId}</div>
+        </div>
 
-        {(status === 'waiting' || status === 'starting') && roomId && (
-          <>
-            <div>
-              <div className="golf-section-label">Room Code — share this with friends</div>
-              <div className="golf-room-code">{roomId}</div>
-            </div>
-
-            <div>
-              <div className="golf-section-label">Players ({players.length}/4)</div>
-              <div className="golf-player-list">
-                {players.map((p, i) => (
-                  <div key={p.uid} className="golf-player-item">
-                    <div className="golf-player-avatar">{p.name[0].toUpperCase()}</div>
-                    <span>{p.name}</span>
-                    {i === 0 && <span className="golf-status-badge">Host</span>}
-                  </div>
-                ))}
+        <div>
+          <div className="golf-section-label">
+            Players ({totalPlayers}/{4}) &nbsp;·&nbsp; {totalRounds} holes
+          </div>
+          <div className="golf-player-list">
+            {players.map((p, i) => (
+              <div key={p.uid} className="golf-player-item">
+                <div className="golf-player-avatar">{p.name[0].toUpperCase()}</div>
+                <span>{p.name}</span>
+                {i === 0 && <span className="golf-status-badge">Host</span>}
               </div>
-            </div>
+            ))}
+            {Array.from({ length: numAI }, (_, i) => (
+              <div key={`ai_${i}`} className="golf-player-item">
+                <div className="golf-player-avatar" style={{ background: '#4fd1c5', color: '#1a202c' }}>A</div>
+                <span>AI {i + 1}</span>
+                <span className="golf-status-badge" style={{ background: 'rgba(79,209,197,0.15)', color: '#4fd1c5' }}>
+                  {difficulty}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
 
-            {players.length < 2 && (
-              <div className="golf-info">Waiting for at least 1 more player to join...</div>
-            )}
-
-            <button
-              className="golf-btn primary"
-              disabled={players.length < 2 || status === 'starting'}
-              onClick={handleStartGame}
-            >
-              {status === 'starting' ? 'Starting...' : `Start Game (${players.length} players)`}
-            </button>
-          </>
+        {!canStart && numAI === 0 && (
+          <div className="golf-info">Waiting for at least 1 more player to join...</div>
         )}
+
+        <button
+          className="golf-btn primary"
+          disabled={!canStart || phase === 'starting'}
+          onClick={handleStartGame}
+        >
+          {phase === 'starting' ? 'Starting...' : `Start Game (${totalPlayers} players)`}
+        </button>
       </div>
     </div>
   );

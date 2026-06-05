@@ -54,10 +54,10 @@ export default function GolfHowToPlay() {
             <tr><th>Card</th><th>Value</th></tr>
           </thead>
           <tbody>
-            <tr><td>King</td><td>0 pts</td></tr>
             <tr><td>Ace</td><td>1 pt</td></tr>
             <tr><td>2 – 10</td><td>Face value</td></tr>
-            <tr><td>Jack or Queen</td><td>10 pts</td></tr>
+            <tr><td>Jack or King</td><td>10 pts</td></tr>
+            <tr><td>Queen</td><td>13 pts</td></tr>
           </tbody>
         </table>
         <p>
@@ -73,8 +73,9 @@ export default function GolfHowToPlay() {
 
         <h3>Strategy Tips</h3>
         <ul>
-          <li>Kings are your best friend — swap them in whenever you can (0 points).</li>
-          <li>Try to match cards in the same column to cancel them out.</li>
+          <li>Aces are your best cards — keep them whenever possible (1 point).</li>
+          <li>Queens are the worst card at 13 pts — get rid of them fast.</li>
+          <li>Try to match cards in the same column to cancel them out (0 points).</li>
           <li>Keep track of the discard pile — you can see what your opponent takes.</li>
           <li>Don't knock too early; make sure your own hand is low first.</li>
         </ul>

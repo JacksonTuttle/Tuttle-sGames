@@ -254,7 +254,6 @@ export default function GolfAIGame() {
     setGs(prev => {
       if (prev.phase !== 'playing' || prev.currentPlayer !== 0 || prev.turnStep !== 'draw') return prev;
       const { deck, discard } = reshuffleIfNeeded(prev.deck, prev.discard);
-      if (!deck.length) return { ...prev, message: 'Deck is empty!' };
       const newDeck = [...deck];
       const drawnCard = newDeck.pop();
       return { ...prev, deck: newDeck, discard, drawnCard, drawnFrom: 'deck', turnStep: 'held', message: `You drew ${drawnCard.value}${drawnCard.suit} — swap it, or discard` };
@@ -440,7 +439,7 @@ export default function GolfAIGame() {
                 <div className="golf-ai-seat-label">
                   AI {i + 1}
                   {isThinking && <span className="golf-thinking-dot" />}
-                  <span style={{ color: '#4fd1c5' }}>{aiTotals[i]}pt</span>
+                  <span style={{ color: '#4fd1c5' }}>{aiTotals[i] + liveHandScore(hand)}pt</span>
                 </div>
                 <div className={`golf-grid${gridSizeClass ? ' ' + gridSizeClass : ''}`}>
                   {hand.map((card, idx) => (
@@ -512,7 +511,7 @@ export default function GolfAIGame() {
             {isHumanTurn && gs.phase === 'playing' && (
               <span className="golf-your-turn-badge">Your turn</span>
             )}
-            <span style={{ color: '#4fd1c5' }}>{humanTotal}pt</span>
+            <span style={{ color: '#4fd1c5' }}>{humanTotal + liveHandScore(gs.humanCards)}pt</span>
           </div>
           <CardGrid
             cards={gs.humanCards}

@@ -18,9 +18,10 @@ export function createShuffledDeck(numDecks = 3) {
 }
 
 export function cardScore(value) {
-  if (value === 'K') return 0;
+  if (value === 'Q') return 13;
+  if (value === 'K') return 10;
   if (value === 'A') return 1;
-  if (value === 'J' || value === 'Q') return 10;
+  if (value === 'J') return 10;
   return parseInt(value, 10);
 }
 
@@ -125,9 +126,14 @@ export function computeAIMove(aiCards, discard, deck, difficulty = 'medium') {
 export function reshuffleIfNeeded(deck, discard) {
   if (deck.length > 0) return { deck, discard };
   if (discard.length <= 1) return { deck, discard };
+  // Recycle the discard pile (minus the top card) into a new shuffled deck
   const top = discard[discard.length - 1];
-  const newDeck = createShuffledDeck(3);
-  return { deck: newDeck, discard: [top] };
+  const pile = discard.slice(0, -1).map(c => ({ ...c, faceUp: false }));
+  for (let i = pile.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [pile[i], pile[j]] = [pile[j], pile[i]];
+  }
+  return { deck: pile, discard: [top] };
 }
 
 // Score of visible (face-up) cards only — used for live in-round display
@@ -149,16 +155,30 @@ export function generateRoomCode() {
   return Array.from({ length: 6 }, () => chars[Math.floor(Math.random() * chars.length)]).join('');
 }
 
-export function buildInitialMultiplayerState(players) {
+export function buildInitialMultiplayerState(humanPlayers, { numAI = 0, difficulty = 'medium', totalRounds = 9 } = {}) {
+  const aiPlayers = Array.from({ length: numAI }, (_, i) => ({
+    uid: `ai_${i}`,
+    name: `AI ${i + 1}`,
+    isAI: true,
+    difficulty,
+  }));
+  const allPlayers = [...humanPlayers, ...aiPlayers];
+
   const deck = createShuffledDeck(3);
   const hands = {};
   const setupFlips = {};
 
-  for (const p of players) {
+  for (const p of allPlayers) {
     hands[p.uid] = [];
-    setupFlips[p.uid] = 0;
+    setupFlips[p.uid] = p.isAI ? 2 : 0; // AI skips the setup flip phase
     for (let i = 0; i < 6; i++) {
       hands[p.uid].push({ ...deck.shift(), faceUp: false });
+    }
+    if (p.isAI) {
+      // Auto-peek 2 random cards for AI (face-up like in the single-player game)
+      const peekIndices = new Set();
+      while (peekIndices.size < 2) peekIndices.add(Math.floor(Math.random() * 6));
+      peekIndices.forEach(i => { hands[p.uid][i] = { ...hands[p.uid][i], faceUp: true }; });
     }
   }
 
@@ -166,19 +186,22 @@ export function buildInitialMultiplayerState(players) {
 
   return {
     round: 1,
+    totalRounds,
+    difficulty,
     phase: 'setup',
     deck,
     discard: [firstDiscard],
     hands,
     setupFlips,
-    currentPlayerUid: players[0].uid,
+    players: allPlayers, // full list including AI — embedded so all clients see it
+    currentPlayerUid: allPlayers[0].uid,
     turnStep: 'draw',
     drawnCard: null,
     drawnFrom: null,
     lastRound: false,
     lastRoundInitiatorUid: null,
     finalTurnsLeft: 0,
-    scores: Object.fromEntries(players.map(p => [p.uid, []])),
+    scores: Object.fromEntries(allPlayers.map(p => [p.uid, []])),
     roundScores: null,
   };
 }
