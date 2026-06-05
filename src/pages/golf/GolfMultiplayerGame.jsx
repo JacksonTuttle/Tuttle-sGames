@@ -114,6 +114,7 @@ export default function GolfMultiplayerGame() {
   const roomDataRef = useRef(null);
   const gsRef = useRef(null);
   const prevPlayersRef = useRef(null);
+  const prevHostUidRef = useRef(null);
 
   const user = auth.currentUser;
   const myUid = user?.uid;
@@ -164,6 +165,20 @@ export default function GolfMultiplayerGame() {
     const t = setTimeout(() => setToast(null), 3500);
     return () => clearTimeout(t);
   }, [toast?.id]);
+
+  // ── HOST CHANGE NOTIFICATION ──────────────────────────────────────────────
+  useEffect(() => {
+    if (!roomData?.hostUid) return;
+    const prev = prevHostUidRef.current;
+    if (prev && prev !== roomData.hostUid) {
+      const newHost = (roomData.players || []).find(p => p.uid === roomData.hostUid);
+      if (newHost) {
+        const label = newHost.uid === myUid ? 'You are' : `${shortName(newHost.name)} is`;
+        setToast({ msg: `${label} now the host`, id: Date.now() });
+      }
+    }
+    prevHostUidRef.current = roomData.hostUid;
+  }, [roomData?.hostUid]);
 
   // ── AI TAKEOVER CHECK (host only, every 5s) ───────────────────────────────
   useEffect(() => {
@@ -397,8 +412,18 @@ export default function GolfMultiplayerGame() {
   // ── LEAVE / END GAME HANDLERS ─────────────────────────────────────────────
   const handleLeaveGame = async () => {
     setShowLeaveModal(false);
+
+    const updatedLeftMap = { ...(roomData?.leftPlayers || {}), [myUid]: true };
+    const remainingHumans = (roomData?.players || []).filter(p => !updatedLeftMap[p.uid]);
+
+    // If no humans remain, end the game for all
+    if (remainingHumans.length === 0) {
+      await updateDoc(roomRef, { status: 'cancelled', [`leftPlayers.${myUid}`]: true }).catch(() => {});
+      navigate('/home');
+      return;
+    }
+
     if (gs) {
-      // Immediately mark self as AI in game state
       const newPlayers = (gs.players || []).map(p =>
         p.uid === myUid ? { ...p, isAI: true, difficulty: 'hard', wasHuman: true } : p
       );
@@ -406,10 +431,9 @@ export default function GolfMultiplayerGame() {
         [`leftPlayers.${myUid}`]: true,
         gameState: { ...gs, players: newPlayers },
       };
-      // Transfer host role to next available human
+      // Transfer host to the first remaining human
       if (isHost) {
-        const leftMap = { ...(roomData?.leftPlayers || {}), [myUid]: true };
-        const nextHost = (roomData?.players || []).find(p => p.uid !== myUid && !leftMap[p.uid]);
+        const nextHost = remainingHumans[0];
         if (nextHost) updates.hostUid = nextHost.uid;
       }
       await updateDoc(roomRef, updates).catch(() => {});
@@ -495,11 +519,18 @@ export default function GolfMultiplayerGame() {
       {/* ── TOAST NOTIFICATION ── */}
       {toast && <div className="golf-toast">{toast.msg}</div>}
 
-      {/* ── RECONNECT BANNER (shown when AI has taken over your spot) ── */}
+      {/* ── RECONNECT OVERLAY (centered when AI has taken over your spot) ── */}
       {amReplacedByAI && (
-        <div className="golf-reconnect-banner">
-          <span>AI is playing for you</span>
-          <button onClick={handleReconnect}>Reconnect</button>
+        <div className="golf-reconnect-overlay">
+          <div className="golf-reconnect-box">
+            <div className="golf-reconnect-title">AI took your spot</div>
+            <p className="golf-reconnect-desc">
+              You were away too long. Tap below to take back control.
+            </p>
+            <button className="golf-modal-btn" style={{ marginTop: 0 }} onClick={handleReconnect}>
+              Reconnect
+            </button>
+          </div>
         </div>
       )}
 
@@ -688,13 +719,15 @@ export default function GolfMultiplayerGame() {
             >
               Leave — AI takes your spot
             </button>
-            <button
-              className="golf-btn danger"
-              style={{ width: '100%', marginTop: 10 }}
-              onClick={handleEndGameForAll}
-            >
-              End Game for Everyone
-            </button>
+            {isHost && (
+              <button
+                className="golf-btn danger"
+                style={{ width: '100%', marginTop: 10 }}
+                onClick={handleEndGameForAll}
+              >
+                End Game for Everyone
+              </button>
+            )}
           </div>
         </div>
       )}

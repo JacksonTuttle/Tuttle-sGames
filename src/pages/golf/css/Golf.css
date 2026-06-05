@@ -921,38 +921,39 @@
   to   { opacity: 1; transform: translateX(-50%) translateY(0); }
 }
 
-/* ── RECONNECT BANNER ── */
-.golf-reconnect-banner {
-  position: sticky;
-  top: 57px; /* just below the header */
-  left: 0;
-  right: 0;
-  background: rgba(213, 140, 10, 0.18);
-  border-bottom: 1px solid rgba(246, 173, 85, 0.4);
+/* ── RECONNECT CENTERED OVERLAY ── */
+.golf-reconnect-overlay {
+  position: fixed;
+  inset: 0;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 14px;
-  padding: 11px 18px;
-  z-index: 50;
-  font-size: 0.95rem;
-  color: #f6ad55;
-  font-weight: 500;
+  z-index: 150;
+  background: rgba(0, 0, 0, 0.55);
 }
 
-.golf-reconnect-banner button {
-  background: #f6ad55;
-  color: #1a202c;
-  border: none;
+.golf-reconnect-box {
+  background: rgba(7, 20, 40, 0.98);
+  border: 1px solid rgba(246, 173, 85, 0.5);
   border-radius: 22px;
-  padding: 7px 20px;
-  font-size: 0.9rem;
-  font-weight: 700;
-  cursor: pointer;
-  -webkit-appearance: none;
-  touch-action: manipulation;
-  transition: background 0.15s;
+  padding: 32px 28px 28px;
+  text-align: center;
+  width: 82%;
+  max-width: 300px;
+  box-shadow: 0 10px 48px rgba(0, 0, 0, 0.7);
+  animation: golf-toast-in 0.25s ease;
 }
 
-.golf-reconnect-banner button:active,
-.golf-reconnect-banner button:hover { background: #ed8936; }
+.golf-reconnect-title {
+  color: #f6ad55;
+  font-size: 1.2rem;
+  font-weight: 700;
+  margin-bottom: 10px;
+}
+
+.golf-reconnect-desc {
+  color: rgba(255, 255, 255, 0.65);
+  font-size: 0.92rem;
+  margin: 0 0 22px;
+  line-height: 1.55;
+}
