@@ -4,10 +4,17 @@ import { doc, onSnapshot } from 'firebase/firestore';
 import { db, auth } from '../../firebase';
 import './css/Golf.css';
 
+function shortName(fullName) {
+  const parts = (fullName || '').trim().split(/\s+/);
+  if (parts.length <= 1) return parts[0] || '?';
+  return `${parts[0]} ${parts[parts.length - 1][0].toUpperCase()}.`;
+}
+
 export default function GolfLobby() {
   const { roomId } = useParams();
   const navigate = useNavigate();
   const [players, setPlayers] = useState([]);
+  const [settings, setSettings] = useState(null);
   const [error, setError] = useState('');
 
   const user = auth.currentUser;
@@ -18,11 +25,17 @@ export default function GolfLobby() {
       if (!snap.exists()) { setError('Room not found.'); return; }
       const data = snap.data();
       setPlayers(data.players || []);
+      setSettings(data.settings || null);
       if (data.status === 'playing') navigate(`/golf/game/${roomId}`);
       if (data.status === 'cancelled') navigate('/home');
     });
     return unsub;
   }, [roomId, navigate]);
+
+  const numAI = settings?.numAI || 0;
+  const difficulty = settings?.difficulty || 'medium';
+  const totalRounds = settings?.totalRounds || 9;
+  const totalPlayers = players.length + numAI;
 
   return (
     <div className="golf-container">
@@ -40,13 +53,24 @@ export default function GolfLobby() {
         </div>
 
         <div>
-          <div className="golf-section-label">Players ({players.length}/4)</div>
+          <div className="golf-section-label">
+            Players ({totalPlayers}/4) &nbsp;·&nbsp; {totalRounds} holes
+          </div>
           <div className="golf-player-list">
             {players.map((p, i) => (
               <div key={p.uid} className="golf-player-item">
-                <div className="golf-player-avatar">{p.name[0].toUpperCase()}</div>
-                <span>{p.name} {p.uid === user?.uid ? '(You)' : ''}</span>
+                <div className="golf-player-avatar">{shortName(p.name)[0].toUpperCase()}</div>
+                <span>{shortName(p.name)}{p.uid === user?.uid ? ' (You)' : ''}</span>
                 {i === 0 && <span className="golf-status-badge">Host</span>}
+              </div>
+            ))}
+            {Array.from({ length: numAI }, (_, i) => (
+              <div key={`ai_${i}`} className="golf-player-item">
+                <div className="golf-player-avatar" style={{ background: '#4fd1c5', color: '#1a202c' }}>A</div>
+                <span>AI {i + 1}</span>
+                <span className="golf-status-badge" style={{ background: 'rgba(79,209,197,0.15)', color: '#4fd1c5' }}>
+                  {difficulty}
+                </span>
               </div>
             ))}
           </div>

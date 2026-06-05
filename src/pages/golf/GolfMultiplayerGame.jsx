@@ -61,6 +61,17 @@ function endRoundGs(gs, players) {
   for (const p of players) hands[p.uid] = gs.hands[p.uid].map(c => ({ ...c, faceUp: true }));
   const roundScores = {};
   for (const p of players) roundScores[p.uid] = calcHandScore(hands[p.uid]);
+
+  // Knock penalty: if the knocker is beaten by anyone else, +10 to their score
+  const knockerUid = gs.lastRoundInitiatorUid;
+  if (knockerUid) {
+    const knockerScore = roundScores[knockerUid];
+    const otherScores = players.filter(p => p.uid !== knockerUid).map(p => roundScores[p.uid]);
+    if (otherScores.length && Math.min(...otherScores) < knockerScore) {
+      roundScores[knockerUid] += 10;
+    }
+  }
+
   return { ...gs, hands, drawnCard: null, drawnFrom: null, turnStep: 'draw', phase: 'roundEnd', roundScores };
 }
 

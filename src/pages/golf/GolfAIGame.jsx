@@ -65,6 +65,21 @@ function nextPlayer(cur, numAI) {
 function endRound(gs) {
   const hFinal = gs.humanCards.map(c => ({ ...c, faceUp: true }));
   const aiFinals = gs.aiHands.map(hand => hand.map(c => ({ ...c, faceUp: true })));
+  let roundScoreHuman = calcHandScore(hFinal);
+  let roundScoreAIs = aiFinals.map(h => calcHandScore(h));
+
+  // Knock penalty: if the knocker is beaten by anyone else, +10 to their score
+  const knocker = gs.lastRoundInitiator; // 0=human, 1+=(AI index+1)
+  if (knocker >= 0) {
+    const allScores = [roundScoreHuman, ...roundScoreAIs];
+    const knockerScore = allScores[knocker];
+    const bestOtherScore = Math.min(...allScores.filter((_, i) => i !== knocker));
+    if (bestOtherScore < knockerScore) {
+      if (knocker === 0) roundScoreHuman += 10;
+      else roundScoreAIs[knocker - 1] += 10;
+    }
+  }
+
   return {
     ...gs,
     humanCards: hFinal,
@@ -73,8 +88,8 @@ function endRound(gs) {
     drawnFrom: null,
     turnStep: 'draw',
     phase: 'roundEnd',
-    roundScoreHuman: calcHandScore(hFinal),
-    roundScoreAIs: aiFinals.map(h => calcHandScore(h)),
+    roundScoreHuman,
+    roundScoreAIs,
     message: 'Round over!',
   };
 }

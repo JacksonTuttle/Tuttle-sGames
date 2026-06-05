@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { createUserWithEmailAndPassword, fetchSignInMethodsForEmail } from "firebase/auth";
+import { createUserWithEmailAndPassword, updateProfile, fetchSignInMethodsForEmail } from "firebase/auth";
 import { auth } from "../../firebase";
 import AuthLayout from "./AuthLayout";
 import styles from "./Login.module.css";
@@ -107,7 +107,10 @@ export default function CreateAccount() {
   if (!allFieldsFilled || !noErrors || emailInUse) return;
 
   try {
-    await createUserWithEmailAndPassword(auth, form.email, form.password);
+    const credential = await createUserWithEmailAndPassword(auth, form.email, form.password);
+    await updateProfile(credential.user, {
+      displayName: `${form.firstName.trim()} ${form.lastName.trim()}`,
+    });
     navigate("/");
   } catch (err) {
     console.error(err);

@@ -1,9 +1,6 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { 
-  sendPasswordResetEmail, 
-  fetchSignInMethodsForEmail 
-} from "firebase/auth";
+import { sendPasswordResetEmail } from "firebase/auth";
 import { auth } from "../../firebase";
 import AuthLayout from "./AuthLayout";
 import styles from "./Login.module.css";
@@ -25,14 +22,14 @@ export default function ForgotPassword() {
   }
 
   try {
-    // 2️⃣ If a provider exists, send reset
     await sendPasswordResetEmail(auth, cleanEmail);
     setMessage("Password reset link sent! Check your inbox.");
-
   } catch (err) {
     console.error(err);
 
-    if (err.code === "auth/invalid-email") {
+    if (err.code === "auth/user-not-found" || err.code === "auth/invalid-credential") {
+      setError("No account found with that email address.");
+    } else if (err.code === "auth/invalid-email") {
       setError("Enter a valid email address.");
     } else {
       setError("Unable to reset password. Try again later.");

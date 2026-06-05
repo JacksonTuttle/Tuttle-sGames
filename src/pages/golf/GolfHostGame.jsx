@@ -11,6 +11,12 @@ const DIFFICULTY_DESC = {
   hard: 'Near-optimal. Good luck.',
 };
 
+function shortName(fullName) {
+  const parts = (fullName || '').trim().split(/\s+/);
+  if (parts.length <= 1) return parts[0] || '?';
+  return `${parts[0]} ${parts[parts.length - 1][0].toUpperCase()}.`;
+}
+
 export default function GolfHostGame() {
   const navigate = useNavigate();
 
@@ -101,7 +107,7 @@ export default function GolfHostGame() {
           <div className="golf-setup-group">
             <label>AI Opponents (optional)</label>
             <div className="golf-option-row">
-              {[0, 1, 2, 3].map(n => (
+              {[0, 1, 2].map(n => (
                 <button
                   key={n}
                   className={`golf-option-btn${numAI === n ? ' selected' : ''}`}
@@ -190,8 +196,8 @@ export default function GolfHostGame() {
           <div className="golf-player-list">
             {players.map((p, i) => (
               <div key={p.uid} className="golf-player-item">
-                <div className="golf-player-avatar">{p.name[0].toUpperCase()}</div>
-                <span>{p.name}</span>
+                <div className="golf-player-avatar">{shortName(p.name)[0].toUpperCase()}</div>
+                <span>{shortName(p.name)}</span>
                 {i === 0 && <span className="golf-status-badge">Host</span>}
               </div>
             ))}
