@@ -604,6 +604,8 @@
   color: white;
   padding-top: env(safe-area-inset-top);
   padding-bottom: env(safe-area-inset-bottom);
+  max-width: 480px;
+  margin: 0 auto;
 }
 
 /* override padding-top on header since screen handles it */
@@ -636,36 +638,35 @@
 
 .golf-table-scoreline strong { color: #4fd1c5; font-size: 1rem; }
 
-/* ── AI ZONE (top) ── */
+/* ── AI ZONE (top) — single scrollable row, no wrapping ── */
 .golf-ai-zone {
   display: flex;
-  justify-content: center;
+  /* safe center: centers when seats fit, falls back to start when scrolling */
+  justify-content: safe center;
   align-items: flex-start;
   gap: 8px;
   padding: 8px 8px 6px;
   flex-shrink: 0;
   border-bottom: 1px solid rgba(255,255,255,0.06);
-  flex-wrap: wrap; /* allows 2-1 layout for 3 opponents */
+  /* Single row — 3+ opponents scroll horizontally instead of wrapping */
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
 }
+
+.golf-ai-zone::-webkit-scrollbar { display: none; }
 
 .golf-ai-seat {
   display: flex;
   flex-direction: column;
   align-items: center;
-  max-width: 220px;
+  flex-shrink: 0; /* never compress — scroll instead */
   gap: 0;
-  flex: 1;
-  min-width: 0;
   background: rgba(255,255,255,0.05);
   border: 1px solid rgba(255,255,255,0.1);
   border-radius: 12px;
   padding: 7px 8px 8px;
-}
-
-/* 3 opponents: each seat takes ~half width so they wrap 2+1 */
-.golf-ai-zone.three-up .golf-ai-seat {
-  flex-basis: calc(50% - 4px);
-  max-width: calc(50% - 4px);
 }
 
 .golf-ai-seat-label {

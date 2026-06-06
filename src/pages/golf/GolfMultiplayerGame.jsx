@@ -517,9 +517,9 @@ export default function GolfMultiplayerGame() {
       : `${shortName(currentPlayer?.name ?? 'Player')}'s turn...`;
   })();
 
-  // 3 opponents: wrap into 2-1 layout; 2+ opponents: use medium cards so they're still readable
-  const gridSizeClass = opponents.length >= 2 ? 'golf-grid-md' : '';
-  const zoneClass = `golf-ai-zone${opponents.length === 3 ? ' three-up' : ''}`;
+  // 2+ opponents: use small cards so all seats fit in the scrollable row
+  const gridSizeClass = opponents.length >= 2 ? 'golf-grid-sm' : '';
+  const zoneClass = 'golf-ai-zone';
 
   // ── RENDER ────────────────────────────────────────────────────────────────
   return (

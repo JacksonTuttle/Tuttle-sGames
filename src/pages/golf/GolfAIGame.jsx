@@ -437,9 +437,9 @@ export default function GolfAIGame() {
   const bestTotal = gs.phase === 'gameOver' ? Math.min(...allTotals) : null;
 
   // ── RENDER ────────────────────────────────────────────────────────────
-  // 3 AIs: wrap into 2-1 layout; 2+ AIs: medium cards for readability
-  const gridSizeClass = gs.numAI >= 2 ? 'golf-grid-md' : '';
-  const zoneClass = `golf-ai-zone${gs.numAI === 3 ? ' three-up' : ''}`;
+  // 2+ opponents: use small cards so all seats fit in the scrollable row
+  const gridSizeClass = gs.numAI >= 2 ? 'golf-grid-sm' : '';
+  const zoneClass = 'golf-ai-zone';
 
   return (
     <div className="golf-game-screen">
