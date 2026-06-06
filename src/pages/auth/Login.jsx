@@ -1,12 +1,20 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { signInWithEmailAndPassword } from "firebase/auth";
-import { auth } from "../../firebase"; 
+import { signInWithEmailAndPassword, onAuthStateChanged } from "firebase/auth";
+import { auth } from "../../firebase";
 import AuthLayout from "./AuthLayout";
 import styles from "./Login.module.css";
 
 export default function Login() {
   const navigate = useNavigate();
+
+  // If the user is already signed in, skip the login screen entirely
+  useEffect(() => {
+    const unsub = onAuthStateChanged(auth, user => {
+      if (user) navigate("/home", { replace: true });
+    });
+    return unsub;
+  }, [navigate]);
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
