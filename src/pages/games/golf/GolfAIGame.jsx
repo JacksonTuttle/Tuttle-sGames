@@ -1,6 +1,8 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import './css/Golf.css';
+import PlayingCard from '../../../components/PlayingCard';
+import CardGrid from '../../../components/CardGrid';
 import {
   initRound,
   computeAIMove,
@@ -15,46 +17,6 @@ const DIFFICULTY_DESC = {
   medium: 'Plays smart most of the time.',
   hard: 'Near-optimal. Good luck.',
 };
-
-// ── CARD COMPONENTS ────────────────────────────────────────────────────────────
-
-function GolfCard({ card, selectable, onClick }) {
-  if (!card) return <div className="golf-card face-down" />;
-  if (!card.faceUp) {
-    return (
-      <div
-        className={`golf-card face-down${selectable ? ' selectable' : ''}`}
-        onClick={selectable ? onClick : undefined}
-      />
-    );
-  }
-  const isRed = card.suit === '♥' || card.suit === '♦';
-  return (
-    <div
-      className={`golf-card face-up${isRed ? ' red' : ''}${selectable ? ' selectable' : ''}`}
-      onClick={selectable ? onClick : undefined}
-    >
-      <span className="card-corner">{card.value}{card.suit}</span>
-      <span className="card-suit-center">{card.suit}</span>
-      <span className="card-corner bottom">{card.value}{card.suit}</span>
-    </div>
-  );
-}
-
-function CardGrid({ cards, selectableIndices = [], onCardClick }) {
-  return (
-    <div className="golf-grid">
-      {cards.map((card, idx) => (
-        <GolfCard
-          key={`${idx}-${card?.faceUp}`}
-          card={card}
-          selectable={selectableIndices.includes(idx)}
-          onClick={() => onCardClick(idx)}
-        />
-      ))}
-    </div>
-  );
-}
 
 // ── HELPERS ────────────────────────────────────────────────────────────────────
 
@@ -474,11 +436,7 @@ export default function GolfAIGame() {
                   {isThinking && <span className="golf-thinking-dot" />}
                   <span style={{ color: '#4fd1c5' }}>{liveHandScore(hand)}pt</span>
                 </div>
-                <div className={`golf-grid${gridSizeClass ? ' ' + gridSizeClass : ''}`}>
-                  {hand.map((card, idx) => (
-                    <GolfCard key={`${idx}-${card?.faceUp}`} card={card} selectable={false} onClick={() => {}} />
-                  ))}
-                </div>
+                <CardGrid cards={hand} sizeClass={gridSizeClass} />
               </div>
             );
           })}
@@ -501,7 +459,7 @@ export default function GolfAIGame() {
             {!(isHumanTurn && gs.turnStep === 'held') && (
               <div className="golf-felt-pile">
                 {discardTop ? (
-                  <GolfCard
+                  <PlayingCard
                     key={`d-${discardTop.value}${discardTop.suit}`}
                     card={{ ...discardTop, faceUp: true }}
                     selectable={discardClickable}
@@ -517,7 +475,7 @@ export default function GolfAIGame() {
             {/* Held card sits right next to the piles */}
             {gs.drawnCard && (
               <div className="golf-felt-pile">
-                <GolfCard card={{ ...gs.drawnCard, faceUp: true }} />
+                <PlayingCard card={{ ...gs.drawnCard, faceUp: true }} />
                 <span className="golf-felt-pile-label">In Hand</span>
               </div>
             )}

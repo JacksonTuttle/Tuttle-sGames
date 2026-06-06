@@ -4,12 +4,12 @@ import CreateAccount from "./pages/auth/CreateAccount";
 import ForgotPassword from "./pages/auth/ForgotPassword";
 import HomePage from "./pages/HomePage";
 import ResetPassword from "./pages/auth/Resetpassword";
-import GolfHowToPlay from "./pages/golf/GolfHowToPlay";
-import GolfAIGame from "./pages/golf/GolfAIGame";
-import GolfHostGame from "./pages/golf/GolfHostGame";
-import GolfJoinGame from "./pages/golf/GolfJoinGame";
-import GolfLobby from "./pages/golf/GolfLobby";
-import GolfMultiplayerGame from "./pages/golf/GolfMultiplayerGame";
+import GolfHowToPlay from "./pages/games/golf/GolfHowToPlay";
+import GolfAIGame from "./pages/games/golf/GolfAIGame";
+import GolfHostGame from "./pages/games/golf/GolfHostGame";
+import GolfJoinGame from "./pages/games/golf/GolfJoinGame";
+import GolfLobby from "./pages/games/golf/GolfLobby";
+import GolfMultiplayerGame from "./pages/games/golf/GolfMultiplayerGame";
 import EditProfile from "./pages/auth/EditProfile";
 
 export default function App() {

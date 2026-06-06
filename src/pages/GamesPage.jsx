@@ -26,6 +26,8 @@ export default function GamesPage() {
           style={{
             maxHeight: golfOpen ? "300px" : "0px",
             opacity: golfOpen ? 1 : 0,
+            padding: golfOpen ? "15px 0" : "0",
+            pointerEvents: golfOpen ? "auto" : "none",
           }}
         >
           <button className="game-btn" onClick={() => navigate("/golf/host")}>

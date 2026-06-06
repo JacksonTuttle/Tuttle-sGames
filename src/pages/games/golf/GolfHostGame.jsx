@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { doc, setDoc, onSnapshot, updateDoc, serverTimestamp } from 'firebase/firestore';
-import { db, auth } from '../../firebase';
+import { db, auth } from '../../../firebase';
 import { generateRoomCode, buildInitialMultiplayerState } from './utils/gameLogic';
 import './css/Golf.css';
 

@@ -61,10 +61,10 @@
   flex-direction: column;
   gap: 12px;
   overflow: hidden;
-  transition: all 0.3s ease;
+  transition: max-height 0.3s ease, opacity 0.3s ease, padding 0.3s ease;
   margin-top: 12px;
-  padding: 15px 0;
   border-radius: 14px;
+  /* padding is controlled inline so it collapses to 0 and kills the click target */
 }
 
 /* BUTTONS */

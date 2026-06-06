@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { doc, onSnapshot } from 'firebase/firestore';
-import { db, auth } from '../../firebase';
+import { db, auth } from '../../../firebase';
 import './css/Golf.css';
 
 function shortName(fullName) {

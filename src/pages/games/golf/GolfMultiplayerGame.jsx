@@ -1,58 +1,15 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { doc, onSnapshot, updateDoc, runTransaction, deleteField } from 'firebase/firestore';
-import { db, auth } from '../../firebase';
+import { db, auth } from '../../../firebase';
 import {
   calcHandScore, isHandComplete, createShuffledDeck,
   liveHandScore, computeAIMove, reshuffleIfNeeded,
 } from './utils/gameLogic';
 import './css/Golf.css';
-
-function shortName(fullName) {
-  const parts = (fullName || '').trim().split(/\s+/);
-  if (parts.length <= 1) return parts[0] || '?';
-  return `${parts[0]} ${parts[parts.length - 1][0].toUpperCase()}.`;
-}
-
-// ── CARD COMPONENTS ────────────────────────────────────────────────────────────
-
-function GolfCard({ card, selectable, onClick }) {
-  if (!card) return <div className="golf-card face-down" />;
-  if (!card.faceUp) {
-    return (
-      <div
-        className={`golf-card face-down${selectable ? ' selectable' : ''}`}
-        onClick={selectable ? onClick : undefined}
-      />
-    );
-  }
-  const isRed = card.suit === '♥' || card.suit === '♦';
-  return (
-    <div
-      className={`golf-card face-up${isRed ? ' red' : ''}${selectable ? ' selectable' : ''}`}
-      onClick={selectable ? onClick : undefined}
-    >
-      <span className="card-corner">{card.value}{card.suit}</span>
-      <span className="card-suit-center">{card.suit}</span>
-      <span className="card-corner bottom">{card.value}{card.suit}</span>
-    </div>
-  );
-}
-
-function CardGrid({ cards, selectableIndices = [], onCardClick }) {
-  return (
-    <div className="golf-grid">
-      {cards.map((card, idx) => (
-        <GolfCard
-          key={`${idx}-${card?.faceUp}`}
-          card={card}
-          selectable={selectableIndices.includes(idx)}
-          onClick={() => onCardClick(idx)}
-        />
-      ))}
-    </div>
-  );
-}
+import PlayingCard from '../../../components/PlayingCard';
+import CardGrid from '../../../components/CardGrid';
+import { shortName } from '../../../utils/format';
 
 // ── GAME LOGIC HELPERS ────────────────────────────────────────────────────────
 
@@ -581,11 +538,7 @@ export default function GolfMultiplayerGame() {
                   {isThinking && <span className="golf-thinking-dot" />}
                   <span style={{ color: '#4fd1c5' }}>{liveHandScore(pHand)}pt</span>
                 </div>
-                <div className={`golf-grid${gridSizeClass ? ' ' + gridSizeClass : ''}`}>
-                  {pHand.map((card, idx) => (
-                    <GolfCard key={`${idx}-${card?.faceUp}`} card={card} selectable={false} onClick={() => {}} />
-                  ))}
-                </div>
+                <CardGrid cards={pHand} sizeClass={gridSizeClass} />
               </div>
             );
           })}
@@ -605,7 +558,7 @@ export default function GolfMultiplayerGame() {
             {!(isMyTurn && myTurnStep === 'held' && !amReplacedByAI) && (
               <div className="golf-felt-pile">
                 {discardTop ? (
-                  <GolfCard key={`d-${discardTop.value}${discardTop.suit}`} card={{ ...discardTop, faceUp: true }} selectable={discardClickable} onClick={handleTakeDiscard} />
+                  <PlayingCard key={`d-${discardTop.value}${discardTop.suit}`} card={{ ...discardTop, faceUp: true }} selectable={discardClickable} onClick={handleTakeDiscard} />
                 ) : (
                   <div className="golf-card" style={{ background: 'rgba(255,255,255,0.04)', border: '2px dashed rgba(255,255,255,0.15)' }} />
                 )}
@@ -615,7 +568,7 @@ export default function GolfMultiplayerGame() {
 
             {gs.drawnCard && isMyTurn && !amReplacedByAI && (
               <div className="golf-felt-pile">
-                <GolfCard card={{ ...gs.drawnCard, faceUp: true }} />
+                <PlayingCard card={{ ...gs.drawnCard, faceUp: true }} />
                 <span className="golf-felt-pile-label">In Hand</span>
               </div>
             )}
