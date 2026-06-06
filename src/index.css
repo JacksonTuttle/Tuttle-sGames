@@ -19,6 +19,8 @@ html, body, #root {
 body {
   /* Prevents overscroll rubber-banding revealing blank background */
   overscroll-behavior: none;
+  /* Dark fallback so no white gaps appear beside centered containers on desktop */
+  background: #071428;
 }
 
 /* Each page/container manages its own overflow.
