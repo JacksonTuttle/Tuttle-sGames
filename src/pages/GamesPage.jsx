@@ -10,6 +10,7 @@ export default function GamesPage() {
   const [golfOpen, setGolfOpen] = useState(
     location.state?.openGolf || location.state?.expandGolf || false
   );
+  const [fcOpen, setFcOpen] = useState(false);
 
   return (
     <div className="games-page">
@@ -43,6 +44,40 @@ export default function GamesPage() {
           </button>
 
           <button className="game-btn" onClick={() => navigate("/golf/ai")}>
+            Play Against AI
+          </button>
+        </div>
+      </div>
+
+      {/* FIVE CROWNS CARD */}
+      <div className="game-card">
+        <div className="game-header" onClick={() => setFcOpen(!fcOpen)}>
+          <h2>Five Crowns</h2>
+          {fcOpen ? <ChevronUp size={24} /> : <ChevronDown size={24} />}
+        </div>
+
+        <div
+          className="game-expand"
+          style={{
+            maxHeight: fcOpen ? "300px" : "0px",
+            opacity: fcOpen ? 1 : 0,
+            padding: fcOpen ? "15px 0" : "0",
+            pointerEvents: fcOpen ? "auto" : "none",
+          }}
+        >
+          <button className="game-btn" onClick={() => navigate("/fivecrowns/host")}>
+            Host Game
+          </button>
+
+          <button className="game-btn" onClick={() => navigate("/fivecrowns/join")}>
+            Join Game
+          </button>
+
+          <button className="game-btn" onClick={() => navigate("/fivecrowns/how-to-play")}>
+            How to Play
+          </button>
+
+          <button className="game-btn" onClick={() => navigate("/fivecrowns/ai")}>
             Play Against AI
           </button>
         </div>

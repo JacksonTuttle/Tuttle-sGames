@@ -1,0 +1,203 @@
+import { useState, useEffect, useRef } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { doc, setDoc, onSnapshot, updateDoc, serverTimestamp } from 'firebase/firestore';
+import { db, auth } from '../../../firebase';
+import { shortName } from '../../../utils/format';
+import { generateRoomCode, buildInitialFCState } from './utils/gameLogic';
+import '../golf/css/Golf.css';
+import './css/FiveCrowns.css';
+
+const DIFFICULTY_DESC = {
+  easy: 'Makes mistakes. Good for beginners.',
+  medium: 'Plays smart most of the time.',
+  hard: 'Near-optimal. Good luck.',
+};
+
+export default function FiveCrownsHostGame() {
+  const navigate = useNavigate();
+
+  const [numAI, setNumAI] = useState(0);
+  const [difficulty, setDifficulty] = useState('medium');
+  const [phase, setPhase] = useState('setup');
+  const [roomId, setRoomId] = useState(null);
+  const [players, setPlayers] = useState([]);
+  const [error, setError] = useState('');
+  const gameStartedRef = useRef(false);
+
+  const user = auth.currentUser;
+  const displayName = user?.displayName || user?.email?.split('@')[0] || 'Host';
+
+  useEffect(() => {
+    if (!roomId) return;
+    const roomRef = doc(db, 'fivecrownRooms', roomId);
+    return () => {
+      if (!gameStartedRef.current) {
+        updateDoc(roomRef, { status: 'cancelled' }).catch(() => {});
+      }
+    };
+  }, [roomId]);
+
+  useEffect(() => {
+    if (!roomId) return;
+    const unsub = onSnapshot(doc(db, 'fivecrownRooms', roomId), snap => {
+      if (!snap.exists()) return;
+      const data = snap.data();
+      setPlayers(data.players || []);
+      if (data.status === 'playing') navigate(`/fivecrowns/game/${roomId}`);
+    });
+    return unsub;
+  }, [roomId, navigate]);
+
+  const handleCreateRoom = async () => {
+    setError('');
+    const code = generateRoomCode();
+    try {
+      await setDoc(doc(db, 'fivecrownRooms', code), {
+        code,
+        hostUid: user.uid,
+        status: 'waiting',
+        players: [{ uid: user.uid, name: displayName }],
+        gameState: null,
+        settings: { numAI, difficulty },
+        maxHumanPlayers: 4 - numAI,
+        createdAt: serverTimestamp(),
+      });
+      setRoomId(code);
+      setPhase('lobby');
+    } catch {
+      setError('Failed to create room. Check your connection.');
+    }
+  };
+
+  const handleStartGame = async () => {
+    if (players.length < 2) return;
+    setPhase('starting');
+    try {
+      const gameState = buildInitialFCState(players, { numAI, difficulty });
+      gameStartedRef.current = true;
+      await updateDoc(doc(db, 'fivecrownRooms', roomId), { status: 'playing', gameState });
+    } catch {
+      gameStartedRef.current = false;
+      setError('Failed to start game. Try again.');
+      setPhase('lobby');
+    }
+  };
+
+  if (phase === 'setup') {
+    return (
+      <div className="golf-container fc-scope">
+        <div className="golf-header">
+          <button className="golf-back-btn" onClick={() => navigate('/home')}>&#8592;</button>
+          <h2>Host Five Crowns</h2>
+        </div>
+
+        <div className="golf-setup">
+          <div className="golf-setup-group">
+            <label>AI Opponents (optional)</label>
+            <div className="golf-option-row">
+              {[0, 1, 2].map(n => (
+                <button
+                  key={n}
+                  className={`golf-option-btn${numAI === n ? ' selected' : ''}`}
+                  onClick={() => setNumAI(n)}
+                >
+                  {n === 0 ? 'None' : `${n} AI`}
+                </button>
+              ))}
+            </div>
+            <span className="golf-difficulty-desc">
+              {numAI > 0
+                ? `${numAI} AI bot${numAI > 1 ? 's' : ''} · up to ${4 - numAI} human${4 - numAI > 1 ? 's' : ''} total`
+                : 'Up to 4 human players'}
+            </span>
+          </div>
+
+          {numAI > 0 && (
+            <div className="golf-setup-group">
+              <label>AI Difficulty</label>
+              <div className="golf-option-row">
+                {['easy', 'medium', 'hard'].map(d => (
+                  <button
+                    key={d}
+                    className={`golf-option-btn golf-difficulty-${d}${difficulty === d ? ' selected' : ''}`}
+                    onClick={() => setDifficulty(d)}
+                  >
+                    {d.charAt(0).toUpperCase() + d.slice(1)}
+                  </button>
+                ))}
+              </div>
+              <span className="golf-difficulty-desc">{DIFFICULTY_DESC[difficulty]}</span>
+            </div>
+          )}
+
+          <div style={{ background: 'rgba(255,255,255,0.04)', borderRadius: 14, padding: '14px 16px', border: '1px solid rgba(255,255,255,0.08)', fontSize: '0.85rem', color: 'rgba(255,255,255,0.6)', lineHeight: 1.6 }}>
+            <strong style={{ color: 'white' }}>Five Crowns</strong><br />
+            11 rounds · 3–13 cards per round · Wild rank changes each round<br />
+            Lowest total score wins.
+          </div>
+
+          {error && <div className="golf-error">{error}</div>}
+
+          <button className="golf-start-btn" onClick={handleCreateRoom}>
+            Create Room
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  const totalPlayers = players.length + numAI;
+  const canStart = players.length >= 2;
+
+  return (
+    <div className="golf-container fc-scope">
+      <div className="golf-header">
+        <button className="golf-back-btn" onClick={() => navigate('/home')}>&#8592;</button>
+        <h2>Host Five Crowns</h2>
+      </div>
+
+      <div className="golf-lobby">
+        {error && <div className="golf-error">{error}</div>}
+
+        <div>
+          <div className="golf-section-label">Room Code — share with friends</div>
+          <div className="golf-room-code">{roomId}</div>
+        </div>
+
+        <div>
+          <div className="golf-section-label">
+            Players ({totalPlayers}/4) &nbsp;·&nbsp; 11 Rounds
+          </div>
+          <div className="golf-player-list">
+            {players.map((p, i) => (
+              <div key={p.uid} className="golf-player-item">
+                <div className="golf-player-avatar">{shortName(p.name)[0].toUpperCase()}</div>
+                <span>{shortName(p.name)}</span>
+                {i === 0 && <span className="golf-status-badge">Host</span>}
+              </div>
+            ))}
+            {Array.from({ length: numAI }, (_, i) => (
+              <div key={`ai_${i}`} className="golf-player-item">
+                <div className="golf-player-avatar" style={{ background: '#f6ad55', color: '#1a202c' }}>A</div>
+                <span>AI {i + 1}</span>
+                <span className="golf-status-badge">{difficulty}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {!canStart && (
+          <div className="golf-info">Waiting for at least 1 more human player to join...</div>
+        )}
+
+        <button
+          className="golf-btn primary"
+          disabled={!canStart || phase === 'starting'}
+          onClick={handleStartGame}
+        >
+          {phase === 'starting' ? 'Starting...' : `Start Game (${totalPlayers} players)`}
+        </button>
+      </div>
+    </div>
+  );
+}

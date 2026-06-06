@@ -1,0 +1,286 @@
+/**
+ * gameLogic.js — Five Crowns game logic.
+ *
+ * Five Crowns: 116 cards (2×58), 5 suits, ranks 3-K, 6 Jokers.
+ * 11 rounds: round N deals N+2 cards. Wild rank = round + 2 (round 1 → 3s wild).
+ * Jokers always wild. Go out when entire hand forms valid books + runs.
+ * Lowest cumulative score after 11 rounds wins.
+ */
+
+export const FC_SUITS = ['★', '♥', '♠', '♣', '♦'];
+export const FC_VALUES = ['3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
+export const TOTAL_ROUNDS = 11;
+
+export function handSize(round) { return round + 2; }
+
+export function wildRank(round) { return FC_VALUES[round - 1]; }
+
+export function isWild(card, round) {
+  return card.value === 'JKR' || card.value === wildRank(round);
+}
+
+export function fcCardScore(card, round) {
+  if (card.value === 'JKR') return 50;
+  if (card.value === wildRank(round)) return 20;
+  if (card.value === 'J') return 11;
+  if (card.value === 'Q') return 12;
+  if (card.value === 'K') return 13;
+  return parseInt(card.value, 10);
+}
+
+export function createFCDeck() {
+  const cards = [];
+  for (let d = 0; d < 2; d++) {
+    for (const suit of FC_SUITS) {
+      for (const val of FC_VALUES) {
+        cards.push({ value: val, suit, faceUp: true });
+      }
+    }
+    for (let j = 0; j < 3; j++) {
+      cards.push({ value: 'JKR', suit: '🃏', faceUp: true });
+    }
+  }
+  for (let i = cards.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [cards[i], cards[j]] = [cards[j], cards[i]];
+  }
+  return cards;
+}
+
+// ── HAND VALIDATION ───────────────────────────────────────────────────────────
+
+function rankIdx(val) { return FC_VALUES.indexOf(val); }
+
+function isValidBook(cards, round) {
+  const nonWilds = cards.filter(c => !isWild(c, round));
+  if (nonWilds.length === 0) return cards.length >= 3;
+  const val = nonWilds[0].value;
+  return nonWilds.every(c => c.value === val);
+}
+
+function isValidRun(cards, round) {
+  const nonWilds = cards.filter(c => !isWild(c, round));
+  if (nonWilds.length === 0) return cards.length >= 3;
+  const suit = nonWilds[0].suit;
+  if (!nonWilds.every(c => c.suit === suit)) return false;
+  const indices = nonWilds.map(c => rankIdx(c.value)).sort((a, b) => a - b);
+  for (let i = 1; i < indices.length; i++) {
+    if (indices[i] === indices[i - 1]) return false; // duplicate rank
+  }
+  const wildsCount = cards.length - nonWilds.length;
+  const span = indices[indices.length - 1] - indices[0];
+  const gaps = span - (nonWilds.length - 1);
+  return gaps <= wildsCount && span <= cards.length - 1;
+}
+
+export function isValidSet(cards, round) {
+  if (cards.length < 3) return false;
+  return isValidBook(cards, round) || isValidRun(cards, round);
+}
+
+// Returns all size-k subarrays of arr (by element reference)
+function getCombinations(arr, k) {
+  if (k === 0) return [[]];
+  if (arr.length < k) return [];
+  const [first, ...rest] = arr;
+  return [
+    ...getCombinations(rest, k - 1).map(c => [first, ...c]),
+    ...getCombinations(rest, k),
+  ];
+}
+
+// Minimum unmatched card score over all valid partitions of hand into books/runs.
+// Score 0 means every card is in a valid set (i.e., the player can go out).
+function findMinScore(hand, round) {
+  if (hand.length === 0) return 0;
+  const n = hand.length;
+  const used = new Array(n).fill(false);
+  let minScore = hand.reduce((s, c) => s + fcCardScore(c, round), 0);
+
+  function bt(start, score) {
+    if (score >= minScore) return; // prune
+    let i = start;
+    while (i < n && used[i]) i++;
+    if (i === n) { minScore = score; return; }
+
+    // Leave card i unmatched
+    used[i] = true;
+    bt(i + 1, score + fcCardScore(hand[i], round));
+    used[i] = false;
+
+    // Try card i as start of a valid group
+    const available = [];
+    for (let j = i + 1; j < n; j++) if (!used[j]) available.push(j);
+    for (let size = 2; size <= available.length; size++) {
+      for (const combo of getCombinations(available, size)) {
+        const groupIdx = [i, ...combo];
+        const group = groupIdx.map(idx => hand[idx]);
+        if (isValidSet(group, round)) {
+          groupIdx.forEach(idx => { used[idx] = true; });
+          bt(i + 1, score);
+          groupIdx.forEach(idx => { used[idx] = false; });
+        }
+      }
+    }
+  }
+
+  bt(0, 0);
+  return minScore;
+}
+
+export function fcHandScore(hand, round) {
+  return findMinScore(hand, round);
+}
+
+export function canGoOut(hand, round) {
+  return findMinScore(hand, round) === 0;
+}
+
+// ── DECK MANAGEMENT ───────────────────────────────────────────────────────────
+
+export function reshuffleIfNeeded(deck, discard) {
+  if (deck.length > 0) return { deck, discard };
+  if (discard.length <= 1) return { deck, discard };
+  const top = discard[discard.length - 1];
+  const pile = discard.slice(0, -1);
+  for (let i = pile.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [pile[i], pile[j]] = [pile[j], pile[i]];
+  }
+  return { deck: pile, discard: [top] };
+}
+
+// ── AI DECISION ───────────────────────────────────────────────────────────────
+
+function worstCardIdx(hand, round) {
+  return hand.reduce((mi, c, i) =>
+    fcCardScore(c, round) > fcCardScore(hand[mi], round) ? i : mi, 0);
+}
+
+export function computeFCAIMove(hand, discard, deck, round, difficulty) {
+  const discardTop = discard[discard.length - 1];
+  const drawn = deck[deck.length - 1];
+
+  // Check: taking discard and going out?
+  const withDiscard = [...hand, discardTop];
+  for (let i = 0; i < withDiscard.length; i++) {
+    if (canGoOut(withDiscard.filter((_, j) => j !== i), round)) {
+      return { action: 'takeDiscard', discardIdx: i };
+    }
+  }
+
+  // Check: drawing from deck and going out?
+  if (drawn) {
+    const withDeck = [...hand, drawn];
+    for (let i = 0; i < withDeck.length; i++) {
+      if (canGoOut(withDeck.filter((_, j) => j !== i), round)) {
+        return { action: 'drawDeck', discardIdx: i };
+      }
+    }
+  }
+
+  // Easy: draw from deck, discard highest scorer
+  if (difficulty === 'easy' || !drawn) {
+    const ext = drawn ? [...hand, drawn] : [...hand, discardTop];
+    return {
+      action: drawn ? 'drawDeck' : 'takeDiscard',
+      discardIdx: worstCardIdx(ext, round),
+    };
+  }
+
+  // Medium / Hard: take discard if it's a wild or very low value
+  const discardScore = fcCardScore(discardTop, round);
+  if (isWild(discardTop, round) || discardScore <= 4) {
+    return { action: 'takeDiscard', discardIdx: worstCardIdx([...hand, discardTop], round) };
+  }
+
+  // Otherwise draw from deck, discard worst
+  return { action: 'drawDeck', discardIdx: worstCardIdx([...hand, drawn], round) };
+}
+
+// ── ROUND INITIALIZATION ──────────────────────────────────────────────────────
+
+export function initFCRound(round, numAI) {
+  const deck = createFCDeck();
+  const n = handSize(round);
+  const humanCards = [];
+  for (let i = 0; i < n; i++) humanCards.push({ ...deck.shift(), faceUp: true });
+  const aiHands = [];
+  for (let a = 0; a < numAI; a++) {
+    const aiCards = [];
+    for (let i = 0; i < n; i++) aiCards.push({ ...deck.shift(), faceUp: true });
+    aiHands.push(aiCards);
+  }
+  const firstDiscard = deck.shift();
+  return { deck, discard: [{ ...firstDiscard, faceUp: true }], humanCards, aiHands };
+}
+
+// ── MULTIPLAYER HELPERS ───────────────────────────────────────────────────────
+
+export function generateRoomCode() {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  return Array.from({ length: 6 }, () => chars[Math.floor(Math.random() * chars.length)]).join('');
+}
+
+function dealFCRound(allPlayers, round) {
+  const deck = createFCDeck();
+  const n = handSize(round);
+  const hands = {};
+  for (const p of allPlayers) {
+    hands[p.uid] = [];
+    for (let i = 0; i < n; i++) hands[p.uid].push({ ...deck.shift(), faceUp: true });
+  }
+  const firstDiscard = deck.shift();
+  return { deck, discard: [{ ...firstDiscard, faceUp: true }], hands };
+}
+
+export function buildInitialFCState(humanPlayers, { numAI = 0, difficulty = 'medium' } = {}) {
+  const aiPlayers = Array.from({ length: numAI }, (_, i) => ({
+    uid: `ai_${i}`,
+    name: `AI ${i + 1}`,
+    isAI: true,
+    difficulty,
+  }));
+  const allPlayers = [...humanPlayers, ...aiPlayers];
+  const round = 1;
+  const { deck, discard, hands } = dealFCRound(allPlayers, round);
+  return {
+    round,
+    phase: 'playing',
+    deck,
+    discard,
+    hands,
+    players: allPlayers,
+    currentPlayerUid: allPlayers[0].uid,
+    startingPlayerUid: allPlayers[0].uid,
+    turnStep: 'draw',
+    lastRound: false,
+    lastRoundInitiatorUid: null,
+    finalTurnsLeft: 0,
+    scores: Object.fromEntries(allPlayers.map(p => [p.uid, []])),
+    roundScores: null,
+  };
+}
+
+export function dealNextFCRound(gs, players) {
+  const round = gs.round + 1;
+  const { deck, discard, hands } = dealFCRound(players, round);
+  const curStartIdx = players.findIndex(p => p.uid === gs.startingPlayerUid);
+  const nextStartIdx = ((curStartIdx >= 0 ? curStartIdx : 0) + 1) % players.length;
+  const nextStartUid = players[nextStartIdx].uid;
+  return {
+    ...gs,
+    round,
+    phase: 'playing',
+    deck,
+    discard,
+    hands,
+    currentPlayerUid: nextStartUid,
+    startingPlayerUid: nextStartUid,
+    turnStep: 'draw',
+    lastRound: false,
+    lastRoundInitiatorUid: null,
+    finalTurnsLeft: 0,
+    roundScores: null,
+  };
+}

@@ -12,6 +12,12 @@ import GolfHostGame from "./pages/games/golf/GolfHostGame";
 import GolfJoinGame from "./pages/games/golf/GolfJoinGame";
 import GolfLobby from "./pages/games/golf/GolfLobby";
 import GolfMultiplayerGame from "./pages/games/golf/GolfMultiplayerGame";
+import FiveCrownsHowToPlay from "./pages/games/fivecrowns/FiveCrownsHowToPlay";
+import FiveCrownsAIGame from "./pages/games/fivecrowns/FiveCrownsAIGame";
+import FiveCrownsHostGame from "./pages/games/fivecrowns/FiveCrownsHostGame";
+import FiveCrownsJoinGame from "./pages/games/fivecrowns/FiveCrownsJoinGame";
+import FiveCrownsLobby from "./pages/games/fivecrowns/FiveCrownsLobby";
+import FiveCrownsMultiplayerGame from "./pages/games/fivecrowns/FiveCrownsMultiplayerGame";
 
 export default function App() {
   return (
@@ -36,6 +42,14 @@ export default function App() {
           <Route path="/golf/join" element={<GolfJoinGame />} />
           <Route path="/golf/lobby/:roomId" element={<GolfLobby />} />
           <Route path="/golf/game/:roomId" element={<GolfMultiplayerGame />} />
+
+          {/* Five Crowns */}
+          <Route path="/fivecrowns/how-to-play" element={<FiveCrownsHowToPlay />} />
+          <Route path="/fivecrowns/ai" element={<FiveCrownsAIGame />} />
+          <Route path="/fivecrowns/host" element={<FiveCrownsHostGame />} />
+          <Route path="/fivecrowns/join" element={<FiveCrownsJoinGame />} />
+          <Route path="/fivecrowns/lobby/:roomId" element={<FiveCrownsLobby />} />
+          <Route path="/fivecrowns/game/:roomId" element={<FiveCrownsMultiplayerGame />} />
         </Route>
 
       </Routes>
