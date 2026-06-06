@@ -30,6 +30,8 @@ export default function SettingsPage() {
       <button className="logout-btn" onClick={handleLogout}>
         Logout
       </button>
+
+      <p className="settings-version">v{__APP_VERSION__}</p>
     </div>
   );
 }

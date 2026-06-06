@@ -66,3 +66,11 @@
 .logout-btn:hover {
   background: rgba(197,48,48,0.9);
 }
+
+.settings-version {
+  text-align: center;
+  font-size: 0.78rem;
+  color: rgba(255, 255, 255, 0.25);
+  margin-top: 12px;
+  letter-spacing: 0.04em;
+}
