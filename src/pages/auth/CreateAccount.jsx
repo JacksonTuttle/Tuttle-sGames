@@ -111,7 +111,7 @@ export default function CreateAccount() {
     await updateProfile(credential.user, {
       displayName: `${form.firstName.trim()} ${form.lastName.trim()}`,
     });
-    navigate("/");
+    navigate("/home");
   } catch (err) {
     console.error(err);
 
