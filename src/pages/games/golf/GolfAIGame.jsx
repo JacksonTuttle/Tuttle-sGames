@@ -331,6 +331,13 @@ export default function GolfAIGame() {
     return () => clearTimeout(aiTimer.current);
   }, [gs?.phase, gs?.currentPlayer, gs?.round, executeAITurn]);
 
+  // Short haptic pulse when it becomes the human player's turn
+  useEffect(() => {
+    if (gs?.phase === 'playing' && gs?.currentPlayer === 0) {
+      navigator.vibrate?.(60);
+    }
+  }, [gs?.currentPlayer, gs?.phase]);
+
   // Flip all cards, wait 1.5s, then show the round-end modal
   useEffect(() => {
     if (gs?.phase !== 'roundReveal') return;

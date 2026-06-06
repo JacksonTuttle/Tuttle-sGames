@@ -252,6 +252,15 @@ export default function GolfMultiplayerGame() {
     return () => clearTimeout(aiTimerRef.current);
   }, [gs?.currentPlayerUid, gs?.phase, gs?.round, isHost, executeAITurn, players]);
 
+  // Short haptic pulse when it becomes this player's turn
+  useEffect(() => {
+    if (gs?.phase === 'playing' && gs?.currentPlayerUid === myUid && !amReplacedByAI) {
+      navigator.vibrate?.(60);
+    }
+  // amReplacedByAI is derived from gs, so gs?.currentPlayerUid covers the dependency
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [gs?.currentPlayerUid, gs?.phase]);
+
   // Host transitions roundReveal → roundEnd after cards are visible
   useEffect(() => {
     if (!isHost || !gs || gs.phase !== 'roundReveal') return;
