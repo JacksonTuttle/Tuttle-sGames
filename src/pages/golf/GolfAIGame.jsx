@@ -46,7 +46,7 @@ function CardGrid({ cards, selectableIndices = [], onCardClick }) {
     <div className="golf-grid">
       {cards.map((card, idx) => (
         <GolfCard
-          key={idx}
+          key={`${idx}-${card?.faceUp}`}
           card={card}
           selectable={selectableIndices.includes(idx)}
           onClick={() => onCardClick(idx)}
@@ -141,6 +141,7 @@ function buildGameState(config) {
     drawnCard: null,
     drawnFrom: null,
     currentPlayer: 0,
+    startingPlayer: 0,
     setupFlipsLeft: 2,
     lastRound: false,
     lastRoundInitiator: -1,
@@ -255,11 +256,16 @@ export default function GolfAIGame() {
   // ── SETUP FLIP ────────────────────────────────────────────────────────
   const handleSetupFlip = (idx) => {
     setGs(prev => {
-      if (prev.phase !== 'setup' || prev.humanCards[idx].faceUp) return prev;
+      // Double-tap guard: card already visible or no flips remaining
+      if (prev.phase !== 'setup' || prev.humanCards[idx].faceUp || prev.setupFlipsLeft <= 0) return prev;
       const humanCards = prev.humanCards.map((c, i) => i === idx ? { ...c, faceUp: true } : c);
       const flipsLeft = prev.setupFlipsLeft - 1;
       if (flipsLeft === 0) {
-        return { ...prev, humanCards, setupFlipsLeft: 0, phase: 'playing', currentPlayer: 0, turnStep: 'draw', message: 'Your turn — draw from the deck or take the discard' };
+        const sp = prev.startingPlayer ?? 0;
+        const startMsg = sp === 0
+          ? 'Your turn — draw from the deck or take the discard'
+          : `AI ${sp}'s turn…`;
+        return { ...prev, humanCards, setupFlipsLeft: 0, phase: 'playing', currentPlayer: sp, turnStep: 'draw', message: startMsg };
       }
       return { ...prev, humanCards, setupFlipsLeft: flipsLeft, message: 'Tap 1 more card to peek' };
     });
@@ -383,11 +389,12 @@ export default function GolfAIGame() {
       }
 
       const nextRound = initRound(prev.numAI, prev.difficulty);
+      const nextStart = ((prev.startingPlayer ?? 0) + 1) % (prev.numAI + 1);
       return {
         ...nextRound,
         phase: 'setup', turnStep: 'draw',
         drawnCard: null, drawnFrom: null,
-        currentPlayer: 0, setupFlipsLeft: 2,
+        currentPlayer: 0, startingPlayer: nextStart, setupFlipsLeft: 2,
         lastRound: false, lastRoundInitiator: -1, finalTurnsLeft: 0,
         humanScores, aiScores,
         roundScoreHuman: 0, roundScoreAIs: Array(prev.numAI).fill(0),
@@ -430,8 +437,9 @@ export default function GolfAIGame() {
   const bestTotal = gs.phase === 'gameOver' ? Math.min(...allTotals) : null;
 
   // ── RENDER ────────────────────────────────────────────────────────────
-  // Card grid size class: shrink when multiple AIs share the top row
-  const gridSizeClass = gs.numAI >= 3 ? 'golf-grid-sm' : gs.numAI === 2 ? 'golf-grid-md' : '';
+  // 3 AIs: wrap into 2-1 layout; 2+ AIs: medium cards for readability
+  const gridSizeClass = gs.numAI >= 2 ? 'golf-grid-md' : '';
+  const zoneClass = `golf-ai-zone${gs.numAI === 3 ? ' three-up' : ''}`;
 
   return (
     <div className="golf-game-screen">
@@ -456,7 +464,7 @@ export default function GolfAIGame() {
         </div>
 
         {/* ── AI ZONE (top — rotated to face the player) ── */}
-        <div className="golf-ai-zone">
+        <div className={zoneClass}>
           {gs.aiHands.map((hand, i) => {
             const isThinking = gs.currentPlayer === i + 1;
             return (
@@ -468,7 +476,7 @@ export default function GolfAIGame() {
                 </div>
                 <div className={`golf-grid${gridSizeClass ? ' ' + gridSizeClass : ''}`}>
                   {hand.map((card, idx) => (
-                    <GolfCard key={idx} card={card} selectable={false} onClick={() => {}} />
+                    <GolfCard key={`${idx}-${card?.faceUp}`} card={card} selectable={false} onClick={() => {}} />
                   ))}
                 </div>
               </div>
@@ -494,6 +502,7 @@ export default function GolfAIGame() {
               <div className="golf-felt-pile">
                 {discardTop ? (
                   <GolfCard
+                    key={`d-${discardTop.value}${discardTop.suit}`}
                     card={{ ...discardTop, faceUp: true }}
                     selectable={discardClickable}
                     onClick={handleTakeDiscard}

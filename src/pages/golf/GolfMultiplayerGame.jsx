@@ -44,7 +44,7 @@ function CardGrid({ cards, selectableIndices = [], onCardClick }) {
     <div className="golf-grid">
       {cards.map((card, idx) => (
         <GolfCard
-          key={idx}
+          key={`${idx}-${card?.faceUp}`}
           card={card}
           selectable={selectableIndices.includes(idx)}
           onClick={() => onCardClick(idx)}
@@ -315,6 +315,8 @@ export default function GolfMultiplayerGame() {
     await runTransaction(db, async (t) => {
       const snap = await t.get(roomRef);
       const cur = snap.data().gameState;
+      // Guard inside transaction: abort silently if already flipped or limit reached
+      if ((cur.setupFlips?.[myUid] || 0) >= 2 || cur.hands[myUid][idx].faceUp) return;
       const curPlayers = cur.players || players;
       const newHand = cur.hands[myUid].map((c, i) => i === idx ? { ...c, faceUp: true } : c);
       const myFlips = (cur.setupFlips?.[myUid] || 0) + 1;
@@ -396,12 +398,17 @@ export default function GolfMultiplayerGame() {
     }
     const firstDiscard = deck.shift();
 
+    const curStartIdx = players.findIndex(p => p.uid === (gs.startingPlayerUid || gs.currentPlayerUid || players[0].uid));
+    const nextStartIdx = ((curStartIdx >= 0 ? curStartIdx : 0) + 1) % players.length;
+    const nextStartUid = players[nextStartIdx].uid;
+
     await updateDoc(roomRef, {
       gameState: {
         ...gs,
         round: gs.round + 1, phase: 'setup',
         deck, discard: [firstDiscard], hands, setupFlips,
-        currentPlayerUid: players[0].uid,
+        currentPlayerUid: nextStartUid,
+        startingPlayerUid: nextStartUid,
         turnStep: 'draw', drawnCard: null, drawnFrom: null,
         lastRound: false, lastRoundInitiatorUid: null, finalTurnsLeft: 0,
         scores, roundScores: null,
@@ -510,7 +517,9 @@ export default function GolfMultiplayerGame() {
       : `${shortName(currentPlayer?.name ?? 'Player')}'s turn...`;
   })();
 
-  const gridSizeClass = opponents.length >= 3 ? 'golf-grid-sm' : opponents.length === 2 ? 'golf-grid-md' : '';
+  // 3 opponents: wrap into 2-1 layout; 2+ opponents: use medium cards so they're still readable
+  const gridSizeClass = opponents.length >= 2 ? 'golf-grid-md' : '';
+  const zoneClass = `golf-ai-zone${opponents.length === 3 ? ' three-up' : ''}`;
 
   // ── RENDER ────────────────────────────────────────────────────────────────
   return (
@@ -560,7 +569,7 @@ export default function GolfMultiplayerGame() {
         </div>
 
         {/* ── OPPONENTS ZONE ── */}
-        <div className="golf-ai-zone">
+        <div className={zoneClass}>
           {opponents.map(p => {
             const isThinking = gs.currentPlayerUid === p.uid;
             const pHand = gs.hands[p.uid] || [];
@@ -574,7 +583,7 @@ export default function GolfMultiplayerGame() {
                 </div>
                 <div className={`golf-grid${gridSizeClass ? ' ' + gridSizeClass : ''}`}>
                   {pHand.map((card, idx) => (
-                    <GolfCard key={idx} card={card} selectable={false} onClick={() => {}} />
+                    <GolfCard key={`${idx}-${card?.faceUp}`} card={card} selectable={false} onClick={() => {}} />
                   ))}
                 </div>
               </div>
@@ -596,7 +605,7 @@ export default function GolfMultiplayerGame() {
             {!(isMyTurn && myTurnStep === 'held' && !amReplacedByAI) && (
               <div className="golf-felt-pile">
                 {discardTop ? (
-                  <GolfCard card={{ ...discardTop, faceUp: true }} selectable={discardClickable} onClick={handleTakeDiscard} />
+                  <GolfCard key={`d-${discardTop.value}${discardTop.suit}`} card={{ ...discardTop, faceUp: true }} selectable={discardClickable} onClick={handleTakeDiscard} />
                 ) : (
                   <div className="golf-card" style={{ background: 'rgba(255,255,255,0.04)', border: '2px dashed rgba(255,255,255,0.15)' }} />
                 )}
