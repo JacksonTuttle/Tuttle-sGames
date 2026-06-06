@@ -16,18 +16,35 @@ const DIFFICULTY_DESC = {
 
 function nextPlayer(cur, numAI) { return (cur + 1) % (numAI + 1); }
 
+// Reveal a player's cards and record their score in the state
+function revealPlayer(gs, actingPlayer) {
+  const revealedPlayers = [...(gs.revealedPlayers || Array(gs.numAI + 1).fill(false))];
+  const revealedScores = [...(gs.revealedScores || Array(gs.numAI + 1).fill(null))];
+  let humanCards = gs.humanCards;
+  let aiHands = gs.aiHands.map(h => [...h]);
+
+  revealedPlayers[actingPlayer] = true;
+  if (actingPlayer === 0) {
+    revealedScores[0] = fcHandScore(humanCards, gs.round);
+    humanCards = humanCards.map(c => ({ ...c, faceUp: true }));
+  } else {
+    const i = actingPlayer - 1;
+    revealedScores[actingPlayer] = fcHandScore(aiHands[i], gs.round);
+    aiHands[i] = aiHands[i].map(c => ({ ...c, faceUp: true }));
+  }
+
+  return { ...gs, humanCards, aiHands, revealedPlayers, revealedScores };
+}
+
 function endRound(gs) {
-  const hFinal = gs.humanCards.map(c => ({ ...c, faceUp: true }));
-  const aiFinals = gs.aiHands.map(h => h.map(c => ({ ...c, faceUp: true })));
-  const round = gs.round;
-  const roundScoreHuman = fcHandScore(hFinal, round);
-  const roundScoreAIs = aiFinals.map(h => fcHandScore(h, round));
+  // Cards already revealed progressively — just pull the pre-computed scores
+  const revealedScores = gs.revealedScores || Array(gs.numAI + 1).fill(null);
+  const roundScoreHuman = revealedScores[0] ?? fcHandScore(gs.humanCards, gs.round);
+  const roundScoreAIs = gs.aiHands.map((h, i) => revealedScores[i + 1] ?? fcHandScore(h, gs.round));
   return {
     ...gs,
-    humanCards: hFinal,
-    aiHands: aiFinals,
     turnStep: 'draw',
-    phase: 'roundReveal',
+    phase: 'roundEnd',
     roundScoreHuman,
     roundScoreAIs,
     message: 'Round over!',
@@ -39,9 +56,11 @@ function concludeTurn(gs, actingPlayer) {
     ? canGoOut(gs.humanCards, gs.round)
     : canGoOut(gs.aiHands[actingPlayer - 1], gs.round);
 
+  // Going out → reveal this player immediately
   if (complete && !gs.lastRound) {
+    const revealed = revealPlayer(gs, actingPlayer);
     return {
-      ...gs,
+      ...revealed,
       lastRound: true,
       lastRoundInitiator: actingPlayer,
       finalTurnsLeft: gs.numAI,
@@ -50,11 +69,13 @@ function concludeTurn(gs, actingPlayer) {
     };
   }
 
+  // Final round: reveal this player after their last turn
   if (gs.lastRound) {
+    const revealed = revealPlayer(gs, actingPlayer);
     const turnsLeft = gs.finalTurnsLeft - 1;
-    if (turnsLeft <= 0) return endRound({ ...gs, finalTurnsLeft: 0 });
+    if (turnsLeft <= 0) return endRound({ ...revealed, finalTurnsLeft: 0 });
     return {
-      ...gs,
+      ...revealed,
       finalTurnsLeft: turnsLeft,
       currentPlayer: nextPlayer(actingPlayer, gs.numAI),
       turnStep: 'draw',
@@ -76,6 +97,8 @@ function buildGameState(cfg) {
     lastRound: false,
     lastRoundInitiator: -1,
     finalTurnsLeft: 0,
+    revealedPlayers: Array(numAI + 1).fill(false),
+    revealedScores: Array(numAI + 1).fill(null),
     humanScores: [],
     aiScores: Array.from({ length: numAI }, () => []),
     roundScoreHuman: 0,
@@ -191,14 +214,11 @@ export default function FiveCrownsAIGame() {
       const newDeck = [...deck];
       const drawn = newDeck.pop();
       const humanCards = [...prev.humanCards, { ...drawn, faceUp: true }];
-      const n = handSize(prev.round);
       const suffix = prev.lastRound && prev.lastRoundInitiator !== 0 ? ' (Final turn!)' : '';
       return {
         ...prev, deck: newDeck, discard, humanCards,
         turnStep: 'discard',
-        message: humanCards.length === n + 1
-          ? `You drew ${drawn.value}${drawn.suit} — tap a card to discard${suffix}`
-          : `Tap a card to discard${suffix}`,
+        message: `You drew ${drawn.value}${drawn.suit} — tap a card to discard${suffix}`,
       };
     });
   };
@@ -252,7 +272,6 @@ export default function FiveCrownsAIGame() {
         aiHand = [...aiHand, { ...drawn, faceUp: true }];
       }
 
-      // Discard the chosen card
       const discarded = aiHand[move.discardIdx];
       aiHand = aiHand.filter((_, i) => i !== move.discardIdx);
       discard = [...discard, { ...discarded, faceUp: true }];
@@ -264,7 +283,7 @@ export default function FiveCrownsAIGame() {
   }, []);
 
   function addTurnMessage(gs) {
-    if (gs.phase === 'roundReveal' || gs.phase === 'roundEnd' || gs.phase === 'gameOver') return gs;
+    if (gs.phase === 'roundEnd' || gs.phase === 'gameOver') return gs;
     if (gs.currentPlayer === 0) {
       const suffix = gs.lastRound && gs.lastRoundInitiator !== 0 ? ' (Final turn!)' : '';
       return { ...gs, message: `Your turn — draw from the deck or take the discard${suffix}` };
@@ -287,14 +306,6 @@ export default function FiveCrownsAIGame() {
     }
   }, [gs?.currentPlayer, gs?.phase]);
 
-  useEffect(() => {
-    if (gs?.phase !== 'roundReveal') return;
-    const t = setTimeout(() => {
-      setGs(prev => prev?.phase === 'roundReveal' ? { ...prev, phase: 'roundEnd' } : prev);
-    }, 1500);
-    return () => clearTimeout(t);
-  }, [gs?.phase]);
-
   // ── NEXT ROUND ────────────────────────────────────────────────────────────
   const handleNextRound = () => {
     setGs(prev => {
@@ -313,6 +324,8 @@ export default function FiveCrownsAIGame() {
         phase: 'playing', turnStep: 'draw',
         currentPlayer: nextStart, startingPlayer: nextStart,
         lastRound: false, lastRoundInitiator: -1, finalTurnsLeft: 0,
+        revealedPlayers: Array(prev.numAI + 1).fill(false),
+        revealedScores: Array(prev.numAI + 1).fill(null),
         humanScores, aiScores,
         roundScoreHuman: 0, roundScoreAIs: Array(prev.numAI).fill(0),
         round: nextR,
@@ -348,6 +361,9 @@ export default function FiveCrownsAIGame() {
 
   const opponentSizeClass = gs.numAI >= 2 ? 'fc-hand-sm' : '';
 
+  const humanRevealed = gs.revealedPlayers?.[0];
+  const humanRevealedScore = gs.revealedScores?.[0];
+
   return (
     <div className="golf-game-screen fc-scope">
 
@@ -367,7 +383,7 @@ export default function FiveCrownsAIGame() {
 
       <div className="golf-table-body">
 
-        {/* ── SCORE STRIP ── */}
+        {/* ── SCORE STRIP — running totals only, no live hand score ── */}
         <div className="golf-table-scoreline">
           <span>You: <strong style={{ color: '#f6ad55' }}>{humanTotal}</strong></span>
           {aiTotals.map((t, i) => (
@@ -379,18 +395,26 @@ export default function FiveCrownsAIGame() {
         <div className="golf-ai-zone">
           {gs.aiHands.map((hand, i) => {
             const isThinking = gs.currentPlayer === i + 1;
-            const faceDownHand = hand.map(c => ({ ...c, faceUp: false }));
-            const visibleHand = gs.phase === 'roundReveal' || gs.phase === 'roundEnd' || gs.phase === 'gameOver'
-              ? hand
-              : faceDownHand;
+            const isRevealed = gs.revealedPlayers?.[i + 1];
+            const revealedScore = gs.revealedScores?.[i + 1];
+            // Show actual cards only after revealed; otherwise face-down
+            const displayHand = isRevealed ? hand : hand.map(c => ({ ...c, faceUp: false }));
             return (
               <div key={i} className={`golf-ai-seat${isThinking ? ' active-seat' : ''}`}>
                 <div className="golf-ai-seat-label">
                   AI {i + 1}
                   {isThinking && <span className="golf-thinking-dot" />}
-                  <span style={{ color: '#f6ad55', fontSize: '0.75rem' }}>{fcHandScore(hand, gs.round)}pt</span>
+                  {isRevealed ? (
+                    <span style={{ color: '#f6ad55', fontSize: '0.75rem', fontWeight: 700 }}>
+                      {revealedScore}pt
+                    </span>
+                  ) : (
+                    <span style={{ fontSize: '0.7rem', color: 'rgba(255,255,255,0.3)' }}>
+                      {handSize(gs.round)}cd
+                    </span>
+                  )}
                 </div>
-                <HandRow cards={visibleHand} sizeClass={opponentSizeClass} onCardClick={() => {}} />
+                <HandRow cards={displayHand} sizeClass={opponentSizeClass} onCardClick={() => {}} />
               </div>
             );
           })}
@@ -399,7 +423,6 @@ export default function FiveCrownsAIGame() {
         {/* ── CENTER FELT ── */}
         <div className="golf-felt">
           <div className="golf-felt-piles">
-            {/* Deck */}
             <div className="golf-felt-pile">
               <div
                 className={`golf-card face-down${deckClickable ? ' selectable' : ''}`}
@@ -408,7 +431,6 @@ export default function FiveCrownsAIGame() {
               <span className="golf-felt-pile-label">Deck ({gs.deck.length})</span>
             </div>
 
-            {/* Discard */}
             <div className="golf-felt-pile">
               {discardTop ? (
                 <PlayingCard
@@ -439,7 +461,12 @@ export default function FiveCrownsAIGame() {
             {isHumanTurn && gs.turnStep === 'draw' && (
               <span className="golf-your-turn-badge">Your turn</span>
             )}
-            <span style={{ color: '#f6ad55', fontSize: '0.8rem' }}>{fcHandScore(gs.humanCards, gs.round)}pt</span>
+            {/* Show score only after you've gone out or finished your final turn */}
+            {humanRevealed && (
+              <span style={{ color: '#f6ad55', fontSize: '0.8rem', fontWeight: 700 }}>
+                {humanRevealedScore}pt
+              </span>
+            )}
           </div>
           <HandRow
             cards={gs.humanCards}

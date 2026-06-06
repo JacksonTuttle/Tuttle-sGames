@@ -259,6 +259,8 @@ export function buildInitialFCState(humanPlayers, { numAI = 0, difficulty = 'med
     finalTurnsLeft: 0,
     scores: Object.fromEntries(allPlayers.map(p => [p.uid, []])),
     roundScores: null,
+    revealedUids: {},
+    revealedScores: {},
   };
 }
 
@@ -282,5 +284,7 @@ export function dealNextFCRound(gs, players) {
     lastRoundInitiatorUid: null,
     finalTurnsLeft: 0,
     roundScores: null,
+    revealedUids: {},
+    revealedScores: {},
   };
 }

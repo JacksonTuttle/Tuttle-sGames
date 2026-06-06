@@ -18,22 +18,36 @@ function nextPlayerUid(players, currentUid) {
   return players[(idx + 1) % players.length].uid;
 }
 
+// Reveal a player's cards and record their score
+function revealPlayerUid(gs, uid) {
+  const revealedUids = { ...(gs.revealedUids || {}), [uid]: true };
+  const score = fcHandScore(gs.hands[uid], gs.round);
+  const revealedScores = { ...(gs.revealedScores || {}), [uid]: score };
+  const hands = {
+    ...gs.hands,
+    [uid]: gs.hands[uid].map(c => ({ ...c, faceUp: true })),
+  };
+  return { ...gs, revealedUids, revealedScores, hands };
+}
+
 function endRoundGs(gs, players) {
-  const hands = {};
+  // Cards are already progressively revealed — pull pre-computed scores
+  const revealedScores = gs.revealedScores || {};
   const roundScores = {};
   for (const p of players) {
-    hands[p.uid] = gs.hands[p.uid].map(c => ({ ...c, faceUp: true }));
-    roundScores[p.uid] = fcHandScore(hands[p.uid], gs.round);
+    roundScores[p.uid] = revealedScores[p.uid] ?? fcHandScore(gs.hands[p.uid], gs.round);
   }
-  return { ...gs, hands, roundScores, phase: 'roundReveal', turnStep: 'draw' };
+  return { ...gs, roundScores, phase: 'roundEnd', turnStep: 'draw' };
 }
 
 function concludeTurn(gs, actingUid, players) {
   const handComplete = canGoOut(gs.hands[actingUid], gs.round);
 
+  // Going out → reveal this player immediately
   if (handComplete && !gs.lastRound) {
+    const revealed = revealPlayerUid(gs, actingUid);
     return {
-      ...gs,
+      ...revealed,
       lastRound: true, lastRoundInitiatorUid: actingUid,
       finalTurnsLeft: players.length - 1,
       currentPlayerUid: nextPlayerUid(players, actingUid),
@@ -41,11 +55,13 @@ function concludeTurn(gs, actingUid, players) {
     };
   }
 
+  // Final round: reveal this player after their last turn
   if (gs.lastRound) {
+    const revealed = revealPlayerUid(gs, actingUid);
     const turnsLeft = gs.finalTurnsLeft - 1;
-    if (turnsLeft <= 0) return endRoundGs({ ...gs, finalTurnsLeft: 0 }, players);
+    if (turnsLeft <= 0) return endRoundGs({ ...revealed, finalTurnsLeft: 0 }, players);
     return {
-      ...gs, finalTurnsLeft: turnsLeft,
+      ...revealed, finalTurnsLeft: turnsLeft,
       currentPlayerUid: nextPlayerUid(players, actingUid),
       turnStep: 'draw',
     };
@@ -247,17 +263,6 @@ export default function FiveCrownsMultiplayerGame() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gs?.currentPlayerUid, gs?.phase]);
 
-  // roundReveal → roundEnd (host only)
-  useEffect(() => {
-    if (!isHost || !gs || gs.phase !== 'roundReveal') return;
-    const snapshot = gs;
-    const t = setTimeout(async () => {
-      try { await updateDoc(roomRef, { gameState: { ...snapshot, phase: 'roundEnd' } }); } catch {}
-    }, 1500);
-    return () => clearTimeout(t);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [gs?.phase, gs?.round, isHost]);
-
   // ── DRAW FROM DECK ────────────────────────────────────────────────────────
   const handleDrawDeck = useCallback(async () => {
     if (!gs || !isMyTurn || gs.turnStep !== 'draw') return;
@@ -378,7 +383,6 @@ export default function FiveCrownsMultiplayerGame() {
   const discardClickable = !amReplacedByAI && isMyTurn && gs.turnStep === 'draw' && gs.discard.length > 0;
 
   const statusMessage = (() => {
-    if (gs.phase === 'roundReveal') return 'Revealing cards...';
     if (gs.phase === 'roundEnd') return 'Round over!';
     if (gs.phase === 'gameOver') return 'Game over!';
     if (isMyTurn && !amReplacedByAI) {
@@ -391,6 +395,8 @@ export default function FiveCrownsMultiplayerGame() {
   })();
 
   const opponentSizeClass = opponents.length >= 2 ? 'fc-hand-sm' : '';
+  const myRevealed = gs.revealedUids?.[myUid];
+  const myRevealedScore = gs.revealedScores?.[myUid];
 
   // ── RENDER ────────────────────────────────────────────────────────────────
   return (
@@ -427,7 +433,7 @@ export default function FiveCrownsMultiplayerGame() {
 
       <div className="golf-table-body">
 
-        {/* ── SCORE STRIP ── */}
+        {/* ── SCORE STRIP — running totals only ── */}
         <div className="golf-table-scoreline">
           <span>You: <strong style={{ color: '#f6ad55' }}>{myTotal}</strong></span>
           {opponents.map(p => (
@@ -440,17 +446,25 @@ export default function FiveCrownsMultiplayerGame() {
           {opponents.map(p => {
             const isThinking = gs.currentPlayerUid === p.uid;
             const pHand = gs.hands[p.uid] || [];
-            const showFaceUp = gs.phase === 'roundReveal' || gs.phase === 'roundEnd' || gs.phase === 'gameOver';
-            const displayHand = showFaceUp ? pHand : pHand.map(c => ({ ...c, faceUp: false }));
+            const isRevealed = gs.revealedUids?.[p.uid];
+            const revealedScore = gs.revealedScores?.[p.uid];
+            // Show actual face-up cards only after player is revealed
+            const displayHand = isRevealed ? pHand : pHand.map(c => ({ ...c, faceUp: false }));
             return (
               <div key={p.uid} className={`golf-ai-seat${isThinking ? ' active-seat' : ''}`}>
                 <div className="golf-ai-seat-label">
                   {shortName(p.name)}
                   {p.isAI && <span style={{ fontSize: '0.65rem', opacity: 0.5, marginLeft: 2 }}>AI</span>}
                   {isThinking && <span className="golf-thinking-dot" />}
-                  <span style={{ color: '#f6ad55', fontSize: '0.75rem' }}>
-                    {showFaceUp ? `${fcHandScore(pHand, gs.round)}pt` : `${handSize(gs.round)}cd`}
-                  </span>
+                  {isRevealed ? (
+                    <span style={{ color: '#f6ad55', fontSize: '0.75rem', fontWeight: 700 }}>
+                      {revealedScore}pt
+                    </span>
+                  ) : (
+                    <span style={{ fontSize: '0.7rem', color: 'rgba(255,255,255,0.3)' }}>
+                      {handSize(gs.round)}cd
+                    </span>
+                  )}
                 </div>
                 <HandRow cards={displayHand} sizeClass={opponentSizeClass} onCardClick={() => {}} />
               </div>
@@ -498,7 +512,12 @@ export default function FiveCrownsMultiplayerGame() {
             {isMyTurn && gs.phase === 'playing' && !amReplacedByAI && gs.turnStep === 'draw' && (
               <span className="golf-your-turn-badge">Your turn</span>
             )}
-            <span style={{ color: '#f6ad55', fontSize: '0.8rem' }}>{fcHandScore(myHand, gs.round)}pt</span>
+            {/* Show your score only after you've gone out or finished your final turn */}
+            {myRevealed && (
+              <span style={{ color: '#f6ad55', fontSize: '0.8rem', fontWeight: 700 }}>
+                {myRevealedScore}pt
+              </span>
+            )}
           </div>
           <HandRow
             cards={myHand}
