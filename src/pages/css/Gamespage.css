@@ -7,9 +7,8 @@
   gap: 20px;
 }
 
-/* CARD — ADDED BACKGROUND IMAGE + OVERLAY */
+/* CARD — background-image set per-card via inline style in GamesPage.jsx */
 .game-card {
-  background-image: url('/golf.png'); /* <--- moved here */
   background-size: cover;
   background-position: center;
   background-repeat: no-repeat;

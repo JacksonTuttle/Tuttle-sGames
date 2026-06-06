@@ -16,7 +16,7 @@ export default function GamesPage() {
     <div className="games-page">
 
       {/* GOLF CARD */}
-      <div className="game-card">
+      <div className="game-card" style={{ backgroundImage: "url('/golf.png')" }}>
         <div className="game-header" onClick={() => setGolfOpen(!golfOpen)}>
           <h2>Golf</h2>
           {golfOpen ? <ChevronUp size={24} /> : <ChevronDown size={24} />}
@@ -50,7 +50,7 @@ export default function GamesPage() {
       </div>
 
       {/* FIVE CROWNS CARD */}
-      <div className="game-card">
+      <div className="game-card" style={{ backgroundImage: "url('/five-crowns.jpg')" }}>
         <div className="game-header" onClick={() => setFcOpen(!fcOpen)}>
           <h2>Five Crowns</h2>
           {fcOpen ? <ChevronUp size={24} /> : <ChevronDown size={24} />}
