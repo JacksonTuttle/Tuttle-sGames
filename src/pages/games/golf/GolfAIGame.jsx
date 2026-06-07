@@ -215,6 +215,7 @@ export default function GolfAIGame() {
   const [showQuitModal, setShowQuitModal] = useState(false);
   const [myPhotoURL] = useMyPhotoURL(auth.currentUser?.uid);
   const aiTimer = useRef(null);
+  const activeSeatRef = useRef(null);
 
   const handleStart = (cfg) => {
     setConfig(cfg);
@@ -344,6 +345,14 @@ export default function GolfAIGame() {
     }
   }, [gs?.currentPlayer, gs?.phase]);
 
+  // Scroll the active opponent's seat into the center of the AI zone so the
+  // user can always see whose turn it is without having to scroll manually.
+  useEffect(() => {
+    if (gs?.phase === 'playing' && gs.currentPlayer > 0) {
+      activeSeatRef.current?.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+    }
+  }, [gs?.currentPlayer, gs?.phase]);
+
   // Flip all cards, wait 1.5s, then show the round-end modal
   useEffect(() => {
     if (gs?.phase !== 'roundReveal') return;
@@ -457,7 +466,11 @@ export default function GolfAIGame() {
           {gs.aiHands.map((hand, i) => {
             const isThinking = gs.currentPlayer === i + 1;
             return (
-              <div key={i} className={`golf-ai-seat${isThinking ? ' active-seat' : ''}`}>
+              <div
+                key={i}
+                ref={isThinking ? activeSeatRef : null}
+                className={`golf-ai-seat${isThinking ? ' active-seat' : ''}`}
+              >
                 <div className="golf-ai-seat-label">
                   AI {i + 1}
                   {isThinking && <span className="golf-thinking-dot" />}

@@ -71,6 +71,7 @@ export default function GolfMultiplayerGame() {
   const [showLeaveModal, setShowLeaveModal] = useState(false);
   const [toast, setToast] = useState(null); // { msg, id }
   const aiTimerRef = useRef(null);
+  const activeSeatRef = useRef(null);
   const roomDataRef = useRef(null);
   const gsRef = useRef(null);
   const prevPlayersRef = useRef(null);
@@ -263,6 +264,14 @@ export default function GolfMultiplayerGame() {
   // amReplacedByAI is derived from gs, so gs?.currentPlayerUid covers the dependency
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gs?.currentPlayerUid, gs?.phase]);
+
+  // Scroll the active opponent's seat into the center of the AI zone so the
+  // user can always see whose turn it is without having to scroll manually.
+  useEffect(() => {
+    if (gs?.phase === 'playing' && gs?.currentPlayerUid && gs.currentPlayerUid !== myUid) {
+      activeSeatRef.current?.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+    }
+  }, [gs?.currentPlayerUid, gs?.phase, myUid]);
 
   // Host transitions roundReveal → roundEnd after cards are visible
   useEffect(() => {
@@ -555,7 +564,11 @@ export default function GolfMultiplayerGame() {
             const isThinking = gs.currentPlayerUid === p.uid;
             const pHand = gs.hands[p.uid] || [];
             return (
-              <div key={p.uid} className={`golf-ai-seat${isThinking ? ' active-seat' : ''}`}>
+              <div
+                key={p.uid}
+                ref={isThinking ? activeSeatRef : null}
+                className={`golf-ai-seat${isThinking ? ' active-seat' : ''}`}
+              >
                 <div className="golf-ai-seat-label">
                   {shortName(p.name)}
                   {p.isAI && <span style={{ fontSize: '0.65rem', opacity: 0.5, marginLeft: 2 }}>AI</span>}

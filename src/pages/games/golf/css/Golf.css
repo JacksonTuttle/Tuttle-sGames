@@ -624,7 +624,16 @@
   transform: rotate(180deg);
 }
 
-/* Active-turn highlight for the whole AI seat */
+/* Active-turn seat — stands out from the row so the user can spot whose turn
+   it is at a glance, even mid-scroll (the zone auto-centers it too). */
+.golf-ai-seat.active-seat {
+  background: rgba(183, 148, 244, 0.12);
+  border-color: rgba(183, 148, 244, 0.55);
+  box-shadow: 0 0 0 1px rgba(183, 148, 244, 0.35), 0 0 18px rgba(183, 148, 244, 0.35);
+  transform: scale(1.06);
+  transition: transform 0.25s ease, background 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease;
+}
+
 .golf-ai-seat.active-seat .golf-grid {
   filter: drop-shadow(0 0 6px rgba(183,148,244,0.5));
 }
