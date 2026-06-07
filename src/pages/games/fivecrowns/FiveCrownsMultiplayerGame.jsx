@@ -38,7 +38,7 @@ function endRoundGs(gs, players) {
   for (const p of players) {
     roundScores[p.uid] = revealedScores[p.uid] ?? fcHandScore(gs.hands[p.uid], gs.round);
   }
-  return { ...gs, roundScores, phase: 'roundEnd', turnStep: 'draw' };
+  return { ...gs, roundScores, phase: 'roundReveal', turnStep: 'draw' };
 }
 
 function concludeTurn(gs, actingUid, players) {
@@ -265,6 +265,17 @@ export default function FiveCrownsMultiplayerGame() {
     return () => clearTimeout(aiTimerRef.current);
   }, [gs?.currentPlayerUid, gs?.phase, gs?.round, isHost, executeAITurn, players]);
 
+  // Host transitions roundReveal → roundEnd after the final hand is visible
+  useEffect(() => {
+    if (!isHost || !gs || gs.phase !== 'roundReveal') return;
+    const snapshot = gs;
+    const t = setTimeout(async () => {
+      try { await updateDoc(roomRef, { gameState: { ...snapshot, phase: 'roundEnd' } }); } catch {}
+    }, 1500);
+    return () => clearTimeout(t);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [gs?.phase, gs?.round, isHost]);
+
   // Vibrate on human's turn
   useEffect(() => {
     const myPlayerEntry = (gs?.players || []).find(p => p.uid === myUid);
@@ -407,6 +418,7 @@ export default function FiveCrownsMultiplayerGame() {
   const discardClickable = !amReplacedByAI && isMyTurn && gs.turnStep === 'draw' && gs.discard.length > 0;
 
   const statusMessage = (() => {
+    if (gs.phase === 'roundReveal') return 'Revealing cards...';
     if (gs.phase === 'roundEnd') return 'Round over!';
     if (gs.phase === 'gameOver') return 'Game over!';
     if (isMyTurn && !amReplacedByAI) {

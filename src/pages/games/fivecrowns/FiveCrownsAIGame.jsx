@@ -47,7 +47,7 @@ function endRound(gs) {
   return {
     ...gs,
     turnStep: 'draw',
-    phase: 'roundEnd',
+    phase: 'roundReveal', // pause so the last hand can be seen before the modal appears
     roundScoreHuman,
     roundScoreAIs,
     message: 'Round over!',
@@ -303,7 +303,7 @@ export default function FiveCrownsAIGame() {
   }, []);
 
   function addTurnMessage(gs) {
-    if (gs.phase === 'roundEnd' || gs.phase === 'gameOver') return gs;
+    if (gs.phase === 'roundEnd' || gs.phase === 'roundReveal' || gs.phase === 'gameOver') return gs;
     if (gs.currentPlayer === 0) {
       const suffix = gs.lastRound && gs.lastRoundInitiator !== 0 ? ' (Final turn!)' : '';
       return { ...gs, message: `Your turn — draw from the deck or take the discard${suffix}` };
@@ -325,6 +325,15 @@ export default function FiveCrownsAIGame() {
       navigator.vibrate?.(60);
     }
   }, [gs?.currentPlayer, gs?.phase]);
+
+  // Pause on the final hand, then show the round-end modal
+  useEffect(() => {
+    if (gs?.phase !== 'roundReveal') return;
+    const t = setTimeout(() => {
+      setGs(prev => prev?.phase === 'roundReveal' ? { ...prev, phase: 'roundEnd' } : prev);
+    }, 1500);
+    return () => clearTimeout(t);
+  }, [gs?.phase]);
 
   // ── NEXT ROUND ────────────────────────────────────────────────────────────
   const handleNextRound = () => {

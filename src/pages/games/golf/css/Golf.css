@@ -243,7 +243,10 @@
   max-width: 340px;
   border: 1px solid rgba(255,255,255,0.12);
   box-shadow: 0 24px 64px rgba(0,0,0,0.7);
-  /* Keep modal above home indicator */
+  /* margin: auto (instead of the overlay's align-items: center) keeps the modal
+     centered when it fits, but lets it scroll fully into view — including the
+     top — when its content is taller than the screen */
+  margin: auto;
   margin-bottom: env(safe-area-inset-bottom);
 }
 
