@@ -267,6 +267,22 @@
 .golf-score-row:last-of-type { border-bottom: none; }
 .golf-score-row.bold { font-weight: 700; font-size: 1.05rem; }
 
+.golf-score-row-player {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.golf-score-row-rank {
+  width: 18px;
+  flex-shrink: 0;
+  text-align: center;
+  font-weight: 700;
+  color: rgba(255,255,255,0.45);
+  font-size: 0.85rem;
+}
+
 .golf-modal-btn {
   width: 100%;
   padding: 14px;

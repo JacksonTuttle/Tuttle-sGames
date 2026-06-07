@@ -9,6 +9,7 @@ import {
 import './css/Golf.css';
 import PlayingCard from '../../../components/PlayingCard';
 import CardGrid from '../../../components/CardGrid';
+import PlayerAvatar from '../../../components/PlayerAvatar';
 import { shortName } from '../../../utils/format';
 
 // ── GAME LOGIC HELPERS ────────────────────────────────────────────────────────
@@ -453,6 +454,18 @@ export default function GolfMultiplayerGame() {
   const myTotal = getTotal(myUid);
   const currentPlayer = players.find(p => p.uid === gs.currentPlayerUid);
 
+  // Standings — sorted so 1st place is first (lowest score wins in Golf)
+  const byRoundScore = gs.phase === 'roundEnd' && gs.roundScores
+    ? [...players].sort((a, b) => (gs.roundScores[a.uid] ?? 0) - (gs.roundScores[b.uid] ?? 0))
+    : [];
+  const byRunningTotal = gs.phase === 'roundEnd' && gs.roundScores
+    ? [...players].sort((a, b) =>
+        (getTotal(a.uid) + (gs.roundScores[a.uid] ?? 0)) - (getTotal(b.uid) + (gs.roundScores[b.uid] ?? 0)))
+    : [];
+  const finalStandings = gs.phase === 'gameOver'
+    ? [...players].sort((a, b) => getTotal(a.uid) - getTotal(b.uid))
+    : [];
+
   const mySelectableIndices = (() => {
     if (amReplacedByAI) return [];
     if (isSetup && mySetupFlips < 2) return myHand.map((c, i) => (!c.faceUp ? i : -1)).filter(i => i >= 0);
@@ -611,21 +624,27 @@ export default function GolfMultiplayerGame() {
         <div className="golf-modal-overlay">
           <div className="golf-modal">
             <h3>Hole {gs.round} Complete</h3>
-            {players.map(p => {
+            {byRoundScore.map(p => {
               const rs = gs.roundScores[p.uid] ?? 0;
               const best = Math.min(...players.map(x => gs.roundScores[x.uid] ?? 0));
               return (
                 <div key={p.uid} className="golf-score-row">
-                  <span>{p.uid === myUid ? 'You' : shortName(p.name)}</span>
+                  <span className="golf-score-row-player">
+                    <PlayerAvatar name={p.name} photoURL={p.photoURL} style={{ width: 30, height: 30, fontSize: '0.8rem' }} />
+                    <span>{p.uid === myUid ? 'You' : shortName(p.name)}</span>
+                  </span>
                   <span className={rs === best ? 'win-color' : 'lose-color'}>{rs}</span>
                 </div>
               );
             })}
             <div style={{ height: 1, background: 'rgba(255,255,255,0.1)', margin: '10px 0' }} />
             <div className="golf-score-row bold"><span>Running Total</span></div>
-            {players.map(p => (
+            {byRunningTotal.map(p => (
               <div key={p.uid} className="golf-score-row">
-                <span>{p.uid === myUid ? 'You' : shortName(p.name)}</span>
+                <span className="golf-score-row-player">
+                  <PlayerAvatar name={p.name} photoURL={p.photoURL} style={{ width: 30, height: 30, fontSize: '0.8rem' }} />
+                  <span>{p.uid === myUid ? 'You' : shortName(p.name)}</span>
+                </span>
                 <span>{getTotal(p.uid) + (gs.roundScores[p.uid] ?? 0)}</span>
               </div>
             ))}
@@ -645,6 +664,23 @@ export default function GolfMultiplayerGame() {
         <div className="golf-modal-overlay">
           <div className="golf-modal">
             <h3>Game Over!</h3>
+            <div className="golf-section-label">Final Standings</div>
+            <div style={{ marginBottom: 16 }}>
+              {finalStandings.map((p, i) => {
+                const tot = getTotal(p.uid);
+                const minTot = Math.min(...players.map(x => getTotal(x.uid)));
+                return (
+                  <div key={p.uid} className="golf-score-row">
+                    <span className="golf-score-row-player">
+                      <span className="golf-score-row-rank">{i + 1}</span>
+                      <PlayerAvatar name={p.name} photoURL={p.photoURL} style={{ width: 30, height: 30, fontSize: '0.8rem' }} />
+                      <span>{p.uid === myUid ? 'You' : shortName(p.name)}</span>
+                    </span>
+                    <span className={tot === minTot ? 'win-color' : 'lose-color'}>{tot}</span>
+                  </div>
+                );
+              })}
+            </div>
             <div className="golf-scoreboard" style={{ marginBottom: 12 }}>
               <div className="golf-scoreboard-header">
                 <span>Hole</span>
