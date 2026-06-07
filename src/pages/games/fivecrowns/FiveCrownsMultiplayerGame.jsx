@@ -524,6 +524,7 @@ export default function FiveCrownsMultiplayerGame() {
             selectableIndices={mySelectableIndices}
             onCardClick={handleDiscardCard}
             highlightLast={isMyTurn && gs.turnStep === 'discard' && !amReplacedByAI}
+            sizeClass="fc-hand-lg"
           />
         </div>
 

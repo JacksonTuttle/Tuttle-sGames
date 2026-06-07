@@ -473,6 +473,7 @@ export default function FiveCrownsAIGame() {
             selectableIndices={humanSelectableIndices}
             onCardClick={handleDiscardCard}
             highlightLast={isHumanTurn && gs.turnStep === 'discard'}
+            sizeClass="fc-hand-lg"
           />
         </div>
 

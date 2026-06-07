@@ -78,6 +78,13 @@
   --ch: calc(var(--cw) * 1.4483);
 }
 
+/* Larger hand for the player's own cards — easier to read, scrolls if needed */
+.fc-hand-lg {
+  --cw: clamp(54px, 15dvw, 78px);
+  --ch: calc(var(--cw) * 1.4483);
+  justify-content: safe flex-start;
+}
+
 /* Highlighted card (the one just drawn — sits at end of hand) */
 .fc-just-drawn {
   outline: 2px solid #f6ad55;
