@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { db, auth } from '../../../firebase';
+import PlayerAvatar from '../../../components/PlayerAvatar';
 import './css/Golf.css';
 
 function shortName(fullName) {
@@ -59,14 +60,14 @@ export default function GolfLobby() {
           <div className="golf-player-list">
             {players.map((p, i) => (
               <div key={p.uid} className="golf-player-item">
-                <div className="golf-player-avatar">{shortName(p.name)[0].toUpperCase()}</div>
+                <PlayerAvatar name={p.name} photoURL={p.photoURL} />
                 <span>{shortName(p.name)}{p.uid === user?.uid ? ' (You)' : ''}</span>
                 {i === 0 && <span className="golf-status-badge">Host</span>}
               </div>
             ))}
             {Array.from({ length: numAI }, (_, i) => (
               <div key={`ai_${i}`} className="golf-player-item">
-                <div className="golf-player-avatar" style={{ background: '#4fd1c5', color: '#1a202c' }}>A</div>
+                <PlayerAvatar name="AI" photoURL={null} style={{ background: '#4fd1c5', color: '#1a202c' }} />
                 <span>AI {i + 1}</span>
                 <span className="golf-status-badge" style={{ background: 'rgba(79,209,197,0.15)', color: '#4fd1c5' }}>
                   {difficulty}

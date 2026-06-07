@@ -3,6 +3,8 @@ import { useNavigate } from 'react-router-dom';
 import { doc, setDoc, onSnapshot, updateDoc, serverTimestamp } from 'firebase/firestore';
 import { db, auth } from '../../../firebase';
 import { generateRoomCode, buildInitialMultiplayerState } from './utils/gameLogic';
+import PlayerAvatar from '../../../components/PlayerAvatar';
+import { fetchUserPhotoURL } from '../../../utils/profilePhoto';
 import './css/Golf.css';
 
 const DIFFICULTY_DESC = {
@@ -62,11 +64,12 @@ export default function GolfHostGame() {
     setError('');
     const code = generateRoomCode();
     try {
+      const photoURL = await fetchUserPhotoURL(user.uid);
       await setDoc(doc(db, 'golfRooms', code), {
         code,
         hostUid: user.uid,
         status: 'waiting',
-        players: [{ uid: user.uid, name: displayName }],
+        players: [{ uid: user.uid, name: displayName, photoURL }],
         gameState: null,
         settings: { numAI, difficulty, totalRounds },
         maxHumanPlayers: 6 - numAI,
@@ -190,19 +193,19 @@ export default function GolfHostGame() {
 
         <div>
           <div className="golf-section-label">
-            Players ({totalPlayers}/{4}) &nbsp;·&nbsp; {totalRounds} holes
+            Players ({totalPlayers}/{6}) &nbsp;·&nbsp; {totalRounds} holes
           </div>
           <div className="golf-player-list">
             {players.map((p, i) => (
               <div key={p.uid} className="golf-player-item">
-                <div className="golf-player-avatar">{shortName(p.name)[0].toUpperCase()}</div>
+                <PlayerAvatar name={p.name} photoURL={p.photoURL} />
                 <span>{shortName(p.name)}</span>
                 {i === 0 && <span className="golf-status-badge">Host</span>}
               </div>
             ))}
             {Array.from({ length: numAI }, (_, i) => (
               <div key={`ai_${i}`} className="golf-player-item">
-                <div className="golf-player-avatar" style={{ background: '#4fd1c5', color: '#1a202c' }}>A</div>
+                <PlayerAvatar name="AI" photoURL={null} style={{ background: '#4fd1c5', color: '#1a202c' }} />
                 <span>AI {i + 1}</span>
                 <span className="golf-status-badge" style={{ background: 'rgba(79,209,197,0.15)', color: '#4fd1c5' }}>
                   {difficulty}

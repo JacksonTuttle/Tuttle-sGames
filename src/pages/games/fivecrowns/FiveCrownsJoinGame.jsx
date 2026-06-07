@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { doc, getDoc, updateDoc, arrayUnion } from 'firebase/firestore';
 import { db, auth } from '../../../firebase';
+import { fetchUserPhotoURL } from '../../../utils/profilePhoto';
 import '../golf/css/Golf.css';
 import './css/FiveCrowns.css';
 
@@ -60,8 +61,9 @@ export default function FiveCrownsJoinGame() {
 
       const alreadyIn = data.players.some(p => p.uid === user.uid);
       if (!alreadyIn) {
+        const photoURL = await fetchUserPhotoURL(user.uid);
         await updateDoc(roomRef, {
-          players: arrayUnion({ uid: user.uid, name: displayName }),
+          players: arrayUnion({ uid: user.uid, name: displayName, photoURL }),
         });
       }
 

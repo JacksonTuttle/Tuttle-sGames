@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   updateProfile,
@@ -9,6 +9,8 @@ import {
 import { auth } from '../../firebase';
 import AuthLayout from './AuthLayout';
 import styles from './Login.module.css';
+import PlayerAvatar from '../../components/PlayerAvatar';
+import { processAvatarFile, fetchUserPhotoURL, saveUserPhotoURL } from '../../utils/profilePhoto';
 
 export default function EditProfile() {
   const navigate = useNavigate();
@@ -21,6 +23,33 @@ export default function EditProfile() {
   const [profileSuccess, setProfileSuccess] = useState('');
   const [profileError, setProfileError] = useState('');
   const [profileSaving, setProfileSaving] = useState(false);
+
+  const [photoURL, setPhotoURL] = useState(null);
+  const [photoSaving, setPhotoSaving] = useState(false);
+  const [photoError, setPhotoError] = useState('');
+  const fileInputRef = useRef(null);
+
+  useEffect(() => {
+    if (!user) return;
+    fetchUserPhotoURL(user.uid).then(setPhotoURL);
+  }, [user]);
+
+  const handlePhotoChange = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = ''; // allow re-selecting the same file later
+    if (!file) return;
+    setPhotoError('');
+    setPhotoSaving(true);
+    try {
+      const dataUrl = await processAvatarFile(file);
+      await saveUserPhotoURL(user.uid, dataUrl);
+      setPhotoURL(dataUrl);
+    } catch (err) {
+      setPhotoError(err.message || 'Failed to update photo. Try again.');
+    } finally {
+      setPhotoSaving(false);
+    }
+  };
 
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -108,6 +137,33 @@ export default function EditProfile() {
             &#8592;
           </button>
           <h1 className={styles.title} style={{ margin: 0, fontSize: 26 }}>Edit Profile</h1>
+        </div>
+
+        {/* ── PROFILE PHOTO ─────────────────────────────────────── */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 16, marginBottom: 28 }}>
+          <PlayerAvatar
+            name={user?.displayName}
+            photoURL={photoURL}
+            style={{ width: 72, height: 72, fontSize: '1.6rem' }}
+          />
+          <div>
+            <button
+              className={styles.button}
+              style={{ width: 'auto', margin: 0, padding: '10px 18px', opacity: photoSaving ? 0.6 : 1 }}
+              onClick={() => fileInputRef.current?.click()}
+              disabled={photoSaving}
+            >
+              {photoSaving ? 'Uploading...' : photoURL ? 'Change Photo' : 'Add Photo'}
+            </button>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/*"
+              onChange={handlePhotoChange}
+              style={{ display: 'none' }}
+            />
+            {photoError && <p className={styles.errorText} style={{ marginTop: 8, marginBottom: 0 }}>{photoError}</p>}
+          </div>
         </div>
 
         {/* ── NAME & EMAIL ──────────────────────────────────────── */}

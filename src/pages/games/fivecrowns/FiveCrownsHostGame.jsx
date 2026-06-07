@@ -4,6 +4,8 @@ import { doc, setDoc, onSnapshot, updateDoc, serverTimestamp } from 'firebase/fi
 import { db, auth } from '../../../firebase';
 import { shortName } from '../../../utils/format';
 import { generateRoomCode, buildInitialFCState } from './utils/gameLogic';
+import PlayerAvatar from '../../../components/PlayerAvatar';
+import { fetchUserPhotoURL } from '../../../utils/profilePhoto';
 import '../golf/css/Golf.css';
 import './css/FiveCrowns.css';
 
@@ -52,11 +54,12 @@ export default function FiveCrownsHostGame() {
     setError('');
     const code = generateRoomCode();
     try {
+      const photoURL = await fetchUserPhotoURL(user.uid);
       await setDoc(doc(db, 'fivecrownRooms', code), {
         code,
         hostUid: user.uid,
         status: 'waiting',
-        players: [{ uid: user.uid, name: displayName }],
+        players: [{ uid: user.uid, name: displayName, photoURL }],
         gameState: null,
         settings: { numAI, difficulty },
         maxHumanPlayers: 6 - numAI,
@@ -171,14 +174,14 @@ export default function FiveCrownsHostGame() {
           <div className="golf-player-list">
             {players.map((p, i) => (
               <div key={p.uid} className="golf-player-item">
-                <div className="golf-player-avatar">{shortName(p.name)[0].toUpperCase()}</div>
+                <PlayerAvatar name={p.name} photoURL={p.photoURL} />
                 <span>{shortName(p.name)}</span>
                 {i === 0 && <span className="golf-status-badge">Host</span>}
               </div>
             ))}
             {Array.from({ length: numAI }, (_, i) => (
               <div key={`ai_${i}`} className="golf-player-item">
-                <div className="golf-player-avatar" style={{ background: '#f6ad55', color: '#1a202c' }}>A</div>
+                <PlayerAvatar name="AI" photoURL={null} style={{ background: '#f6ad55', color: '#1a202c' }} />
                 <span>AI {i + 1}</span>
                 <span className="golf-status-badge">{difficulty}</span>
               </div>

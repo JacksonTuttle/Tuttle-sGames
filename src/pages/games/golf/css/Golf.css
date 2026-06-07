@@ -414,6 +414,11 @@
   flex-shrink: 0;
 }
 
+.golf-player-avatar-img {
+  object-fit: cover;
+  background: rgba(255,255,255,0.08);
+}
+
 .golf-status-badge {
   font-size: 0.8rem;
   padding: 3px 10px;
