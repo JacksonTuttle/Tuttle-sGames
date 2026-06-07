@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   updateProfile,
@@ -10,7 +10,8 @@ import { auth } from '../../firebase';
 import AuthLayout from './AuthLayout';
 import styles from './Login.module.css';
 import PlayerAvatar from '../../components/PlayerAvatar';
-import { processAvatarFile, fetchUserPhotoURL, saveUserPhotoURL } from '../../utils/profilePhoto';
+import { processAvatarFile, saveUserPhotoURL } from '../../utils/profilePhoto';
+import { useMyPhotoURL } from '../../hooks/useMyPhotoURL';
 
 export default function EditProfile() {
   const navigate = useNavigate();
@@ -24,15 +25,10 @@ export default function EditProfile() {
   const [profileError, setProfileError] = useState('');
   const [profileSaving, setProfileSaving] = useState(false);
 
-  const [photoURL, setPhotoURL] = useState(null);
+  const [photoURL, setPhotoURL] = useMyPhotoURL(user?.uid);
   const [photoSaving, setPhotoSaving] = useState(false);
   const [photoError, setPhotoError] = useState('');
   const fileInputRef = useRef(null);
-
-  useEffect(() => {
-    if (!user) return;
-    fetchUserPhotoURL(user.uid).then(setPhotoURL);
-  }, [user]);
 
   const handlePhotoChange = async (e) => {
     const file = e.target.files?.[0];

@@ -2,10 +2,11 @@ import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { db, auth } from '../../../firebase';
-import { shortName } from '../../../utils/format';
-import PlayerAvatar from '../../../components/PlayerAvatar';
+import LobbyPlayerList from '../../../components/LobbyPlayerList';
 import '../golf/css/Golf.css';
 import './css/FiveCrowns.css';
+
+const AI_AVATAR_STYLE = { background: '#f6ad55', color: '#1a202c' };
 
 export default function FiveCrownsLobby() {
   const { roomId } = useParams();
@@ -52,22 +53,14 @@ export default function FiveCrownsLobby() {
           <div className="golf-section-label">
             Players ({totalPlayers}/6) &nbsp;·&nbsp; 11 Rounds
           </div>
-          <div className="golf-player-list">
-            {players.map((p, i) => (
-              <div key={p.uid} className="golf-player-item">
-                <PlayerAvatar name={p.name} photoURL={p.photoURL} />
-                <span>{shortName(p.name)}{p.uid === user?.uid ? ' (You)' : ''}</span>
-                {i === 0 && <span className="golf-status-badge">Host</span>}
-              </div>
-            ))}
-            {Array.from({ length: numAI }, (_, i) => (
-              <div key={`ai_${i}`} className="golf-player-item">
-                <PlayerAvatar name="AI" photoURL={null} style={{ background: '#f6ad55', color: '#1a202c' }} />
-                <span>AI {i + 1}</span>
-                <span className="golf-status-badge">{difficulty}</span>
-              </div>
-            ))}
-          </div>
+          <LobbyPlayerList
+            players={players}
+            numAI={numAI}
+            difficulty={difficulty}
+            currentUid={user?.uid}
+            showYou
+            aiAvatarStyle={AI_AVATAR_STYLE}
+          />
         </div>
 
         <div className="golf-info">Waiting for the host to start the game...</div>

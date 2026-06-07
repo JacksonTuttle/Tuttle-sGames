@@ -3,21 +3,18 @@ import { useNavigate } from 'react-router-dom';
 import { doc, setDoc, onSnapshot, updateDoc, serverTimestamp } from 'firebase/firestore';
 import { db, auth } from '../../../firebase';
 import { generateRoomCode, buildInitialMultiplayerState } from './utils/gameLogic';
-import PlayerAvatar from '../../../components/PlayerAvatar';
+import LobbyPlayerList from '../../../components/LobbyPlayerList';
 import { fetchUserPhotoURL } from '../../../utils/profilePhoto';
 import './css/Golf.css';
+
+const AI_AVATAR_STYLE = { background: '#4fd1c5', color: '#1a202c' };
+const AI_BADGE_STYLE = { background: 'rgba(79,209,197,0.15)', color: '#4fd1c5' };
 
 const DIFFICULTY_DESC = {
   easy: 'Makes mistakes. Good for beginners.',
   medium: 'Plays smart most of the time.',
   hard: 'Near-optimal. Good luck.',
 };
-
-function shortName(fullName) {
-  const parts = (fullName || '').trim().split(/\s+/);
-  if (parts.length <= 1) return parts[0] || '?';
-  return `${parts[0]} ${parts[parts.length - 1][0].toUpperCase()}.`;
-}
 
 export default function GolfHostGame() {
   const navigate = useNavigate();
@@ -195,24 +192,13 @@ export default function GolfHostGame() {
           <div className="golf-section-label">
             Players ({totalPlayers}/{6}) &nbsp;·&nbsp; {totalRounds} holes
           </div>
-          <div className="golf-player-list">
-            {players.map((p, i) => (
-              <div key={p.uid} className="golf-player-item">
-                <PlayerAvatar name={p.name} photoURL={p.photoURL} />
-                <span>{shortName(p.name)}</span>
-                {i === 0 && <span className="golf-status-badge">Host</span>}
-              </div>
-            ))}
-            {Array.from({ length: numAI }, (_, i) => (
-              <div key={`ai_${i}`} className="golf-player-item">
-                <PlayerAvatar name="AI" photoURL={null} style={{ background: '#4fd1c5', color: '#1a202c' }} />
-                <span>AI {i + 1}</span>
-                <span className="golf-status-badge" style={{ background: 'rgba(79,209,197,0.15)', color: '#4fd1c5' }}>
-                  {difficulty}
-                </span>
-              </div>
-            ))}
-          </div>
+          <LobbyPlayerList
+            players={players}
+            numAI={numAI}
+            difficulty={difficulty}
+            aiAvatarStyle={AI_AVATAR_STYLE}
+            aiBadgeStyle={AI_BADGE_STYLE}
+          />
         </div>
 
         {!canStart && (

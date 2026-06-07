@@ -2,14 +2,11 @@ import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { db, auth } from '../../../firebase';
-import PlayerAvatar from '../../../components/PlayerAvatar';
+import LobbyPlayerList from '../../../components/LobbyPlayerList';
 import './css/Golf.css';
 
-function shortName(fullName) {
-  const parts = (fullName || '').trim().split(/\s+/);
-  if (parts.length <= 1) return parts[0] || '?';
-  return `${parts[0]} ${parts[parts.length - 1][0].toUpperCase()}.`;
-}
+const AI_AVATAR_STYLE = { background: '#4fd1c5', color: '#1a202c' };
+const AI_BADGE_STYLE = { background: 'rgba(79,209,197,0.15)', color: '#4fd1c5' };
 
 export default function GolfLobby() {
   const { roomId } = useParams();
@@ -57,24 +54,15 @@ export default function GolfLobby() {
           <div className="golf-section-label">
             Players ({totalPlayers}/6) &nbsp;·&nbsp; {totalRounds} holes
           </div>
-          <div className="golf-player-list">
-            {players.map((p, i) => (
-              <div key={p.uid} className="golf-player-item">
-                <PlayerAvatar name={p.name} photoURL={p.photoURL} />
-                <span>{shortName(p.name)}{p.uid === user?.uid ? ' (You)' : ''}</span>
-                {i === 0 && <span className="golf-status-badge">Host</span>}
-              </div>
-            ))}
-            {Array.from({ length: numAI }, (_, i) => (
-              <div key={`ai_${i}`} className="golf-player-item">
-                <PlayerAvatar name="AI" photoURL={null} style={{ background: '#4fd1c5', color: '#1a202c' }} />
-                <span>AI {i + 1}</span>
-                <span className="golf-status-badge" style={{ background: 'rgba(79,209,197,0.15)', color: '#4fd1c5' }}>
-                  {difficulty}
-                </span>
-              </div>
-            ))}
-          </div>
+          <LobbyPlayerList
+            players={players}
+            numAI={numAI}
+            difficulty={difficulty}
+            currentUid={user?.uid}
+            showYou
+            aiAvatarStyle={AI_AVATAR_STYLE}
+            aiBadgeStyle={AI_BADGE_STYLE}
+          />
         </div>
 
         <div className="golf-info">

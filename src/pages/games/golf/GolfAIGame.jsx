@@ -4,8 +4,10 @@ import './css/Golf.css';
 import { auth } from '../../../firebase';
 import PlayingCard from '../../../components/PlayingCard';
 import CardGrid from '../../../components/CardGrid';
-import PlayerAvatar from '../../../components/PlayerAvatar';
-import { fetchUserPhotoURL } from '../../../utils/profilePhoto';
+import { DeckPile, DiscardPile } from '../../../components/FeltPiles';
+import PlayerStandingsList from '../../../components/PlayerStandingsList';
+import ConfirmModal from '../../../components/ConfirmModal';
+import { useMyPhotoURL } from '../../../hooks/useMyPhotoURL';
 import {
   initRound,
   computeAIMove,
@@ -211,13 +213,8 @@ export default function GolfAIGame() {
   const [config, setConfig] = useState(null); // null = on setup screen
   const [gs, setGs] = useState(null);
   const [showQuitModal, setShowQuitModal] = useState(false);
-  const [myPhotoURL, setMyPhotoURL] = useState(null);
+  const [myPhotoURL] = useMyPhotoURL(auth.currentUser?.uid);
   const aiTimer = useRef(null);
-
-  useEffect(() => {
-    const uid = auth.currentUser?.uid;
-    if (uid) fetchUserPhotoURL(uid).then(setMyPhotoURL);
-  }, []);
 
   const handleStart = (cfg) => {
     setConfig(cfg);
@@ -414,18 +411,19 @@ export default function GolfAIGame() {
   const allTotals = [humanTotal, ...aiTotals];
   const bestTotal = gs.phase === 'gameOver' ? Math.min(...allTotals) : null;
 
-  // Standings — sorted so 1st place is first (lowest score wins in Golf)
-  const roundStandings = gs.phase === 'roundEnd' ? [
-    { key: 'human', name: 'You', photoURL: myPhotoURL, score: gs.roundScoreHuman, total: humanTotal + gs.roundScoreHuman },
-    ...gs.roundScoreAIs.map((s, i) => ({ key: `ai${i}`, name: `AI ${i + 1}`, photoURL: null, score: s, total: aiTotals[i] + s })),
+  // Standings data for PlayerStandingsList — lowest score wins in Golf
+  const roundScoreEntries = gs.phase === 'roundEnd' ? [
+    { key: 'human', name: 'You', photoURL: myPhotoURL, value: gs.roundScoreHuman },
+    ...gs.roundScoreAIs.map((s, i) => ({ key: `ai${i}`, name: `AI ${i + 1}`, photoURL: null, value: s })),
   ] : [];
-  const byRoundScore = [...roundStandings].sort((a, b) => a.score - b.score);
-  const byRunningTotal = [...roundStandings].sort((a, b) => a.total - b.total);
-
-  const finalStandings = gs.phase === 'gameOver' ? [
-    { key: 'human', name: 'You', photoURL: myPhotoURL, total: humanTotal },
-    ...aiTotals.map((t, i) => ({ key: `ai${i}`, name: `AI ${i + 1}`, photoURL: null, total: t })),
-  ].sort((a, b) => a.total - b.total) : [];
+  const runningTotalEntries = gs.phase === 'roundEnd' ? [
+    { key: 'human', name: 'You', photoURL: myPhotoURL, value: humanTotal + gs.roundScoreHuman },
+    ...gs.roundScoreAIs.map((s, i) => ({ key: `ai${i}`, name: `AI ${i + 1}`, photoURL: null, value: aiTotals[i] + s })),
+  ] : [];
+  const finalStandingEntries = gs.phase === 'gameOver' ? [
+    { key: 'human', name: 'You', photoURL: myPhotoURL, value: humanTotal },
+    ...aiTotals.map((t, i) => ({ key: `ai${i}`, name: `AI ${i + 1}`, photoURL: null, value: t })),
+  ] : [];
 
   // ── RENDER ────────────────────────────────────────────────────────────
   // 2+ opponents: use small cards so all seats fit in the scrollable row
@@ -476,29 +474,11 @@ export default function GolfAIGame() {
 
           {/* Deck + discard side by side */}
           <div className="golf-felt-piles">
-            <div className="golf-felt-pile">
-              <div
-                className={`golf-card face-down${deckClickable ? ' selectable' : ''}`}
-                onClick={deckClickable ? handleDrawDeck : undefined}
-              />
-              <span className="golf-felt-pile-label">Deck ({gs.deck.length})</span>
-            </div>
+            <DeckPile count={gs.deck.length} clickable={deckClickable} onClick={handleDrawDeck} />
 
             {/* Hide discard pile while holding a card — cleaner focus */}
             {!(isHumanTurn && gs.turnStep === 'held') && (
-              <div className="golf-felt-pile">
-                {discardTop ? (
-                  <PlayingCard
-                    key={`d-${discardTop.value}${discardTop.suit}`}
-                    card={{ ...discardTop, faceUp: true }}
-                    selectable={discardClickable}
-                    onClick={handleTakeDiscard}
-                  />
-                ) : (
-                  <div className="golf-card" style={{ background: 'rgba(255,255,255,0.04)', border: '2px dashed rgba(255,255,255,0.15)' }} />
-                )}
-                <span className="golf-felt-pile-label">Discard</span>
-              </div>
+              <DiscardPile topCard={discardTop} clickable={discardClickable} onClick={handleTakeDiscard} />
             )}
 
             {/* Held card sits right next to the piles */}
@@ -548,26 +528,10 @@ export default function GolfAIGame() {
         <div className="golf-modal-overlay">
           <div className="golf-modal">
             <h3>Hole {gs.round} Complete</h3>
-            {byRoundScore.map(p => (
-              <div key={p.key} className="golf-score-row">
-                <span className="golf-score-row-player">
-                  <PlayerAvatar name={p.name} photoURL={p.photoURL} style={{ width: 30, height: 30, fontSize: '0.8rem' }} />
-                  <span>{p.name}</span>
-                </span>
-                <span className={p.score === bestThisRound ? 'win-color' : 'lose-color'}>{p.score}</span>
-              </div>
-            ))}
+            <PlayerStandingsList players={roundScoreEntries} highlightBest />
             <div style={{ height: 1, background: 'rgba(255,255,255,0.1)', margin: '10px 0' }} />
             <div className="golf-score-row bold"><span>Running Total</span></div>
-            {byRunningTotal.map(p => (
-              <div key={p.key} className="golf-score-row">
-                <span className="golf-score-row-player">
-                  <PlayerAvatar name={p.name} photoURL={p.photoURL} style={{ width: 30, height: 30, fontSize: '0.8rem' }} />
-                  <span>{p.name}</span>
-                </span>
-                <span>{p.total}</span>
-              </div>
-            ))}
+            <PlayerStandingsList players={runningTotalEntries} />
             <button className="golf-modal-btn" onClick={handleNextRound}>
               {gs.round >= gs.totalRounds ? 'See Final Results' : `Start Hole ${gs.round + 1}`}
             </button>
@@ -577,24 +541,14 @@ export default function GolfAIGame() {
 
       {/* ── QUIT CONFIRM MODAL ── */}
       {showQuitModal && (
-        <div className="golf-modal-overlay">
-          <div className="golf-modal">
-            <h3>Quit Game?</h3>
-            <p style={{ color: 'rgba(255,255,255,0.65)', fontSize: '0.95rem', margin: '0 0 20px', lineHeight: 1.5 }}>
-              Your progress will be lost.
-            </p>
-            <button className="golf-modal-btn" onClick={() => navigate('/home')}>
-              Yes, Quit
-            </button>
-            <button
-              className="golf-btn"
-              style={{ width: '100%', marginTop: 10 }}
-              onClick={() => setShowQuitModal(false)}
-            >
-              Keep Playing
-            </button>
-          </div>
-        </div>
+        <ConfirmModal
+          title="Quit Game?"
+          message="Your progress will be lost."
+          actions={[
+            { label: 'Yes, Quit', className: 'golf-modal-btn', onClick: () => navigate('/home') },
+            { label: 'Keep Playing', className: 'golf-btn', onClick: () => setShowQuitModal(false) },
+          ]}
+        />
       )}
 
       {/* ── GAME OVER MODAL ── */}
@@ -604,16 +558,7 @@ export default function GolfAIGame() {
             <h3>Game Over!</h3>
             <div className="golf-section-label">Final Standings</div>
             <div style={{ marginBottom: 16 }}>
-              {finalStandings.map((p, i) => (
-                <div key={p.key} className="golf-score-row">
-                  <span className="golf-score-row-player">
-                    <span className="golf-score-row-rank">{i + 1}</span>
-                    <PlayerAvatar name={p.name} photoURL={p.photoURL} style={{ width: 30, height: 30, fontSize: '0.8rem' }} />
-                    <span>{p.name}</span>
-                  </span>
-                  <span className={p.total === bestTotal ? 'win-color' : 'lose-color'}>{p.total}</span>
-                </div>
-              ))}
+              <PlayerStandingsList players={finalStandingEntries} showRank highlightBest />
             </div>
             <div className="golf-scoreboard" style={{ marginBottom: 12 }}>
               <div className="golf-scoreboard-header">

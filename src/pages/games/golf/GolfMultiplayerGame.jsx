@@ -9,7 +9,9 @@ import {
 import './css/Golf.css';
 import PlayingCard from '../../../components/PlayingCard';
 import CardGrid from '../../../components/CardGrid';
-import PlayerAvatar from '../../../components/PlayerAvatar';
+import { DeckPile, DiscardPile } from '../../../components/FeltPiles';
+import PlayerStandingsList from '../../../components/PlayerStandingsList';
+import ConfirmModal from '../../../components/ConfirmModal';
 import { shortName } from '../../../utils/format';
 
 // ── GAME LOGIC HELPERS ────────────────────────────────────────────────────────
@@ -454,16 +456,16 @@ export default function GolfMultiplayerGame() {
   const myTotal = getTotal(myUid);
   const currentPlayer = players.find(p => p.uid === gs.currentPlayerUid);
 
-  // Standings — sorted so 1st place is first (lowest score wins in Golf)
-  const byRoundScore = gs.phase === 'roundEnd' && gs.roundScores
-    ? [...players].sort((a, b) => (gs.roundScores[a.uid] ?? 0) - (gs.roundScores[b.uid] ?? 0))
+  // Standings data for PlayerStandingsList — lowest score wins in Golf
+  const playerLabel = (p) => (p.uid === myUid ? 'You' : shortName(p.name));
+  const roundScoreEntries = gs.phase === 'roundEnd' && gs.roundScores
+    ? players.map(p => ({ key: p.uid, name: playerLabel(p), photoURL: p.photoURL, value: gs.roundScores[p.uid] ?? 0 }))
     : [];
-  const byRunningTotal = gs.phase === 'roundEnd' && gs.roundScores
-    ? [...players].sort((a, b) =>
-        (getTotal(a.uid) + (gs.roundScores[a.uid] ?? 0)) - (getTotal(b.uid) + (gs.roundScores[b.uid] ?? 0)))
+  const runningTotalEntries = gs.phase === 'roundEnd' && gs.roundScores
+    ? players.map(p => ({ key: p.uid, name: playerLabel(p), photoURL: p.photoURL, value: getTotal(p.uid) + (gs.roundScores[p.uid] ?? 0) }))
     : [];
-  const finalStandings = gs.phase === 'gameOver'
-    ? [...players].sort((a, b) => getTotal(a.uid) - getTotal(b.uid))
+  const finalStandingEntries = gs.phase === 'gameOver'
+    ? players.map(p => ({ key: p.uid, name: playerLabel(p), photoURL: p.photoURL, value: getTotal(p.uid) }))
     : [];
 
   const mySelectableIndices = (() => {
@@ -569,23 +571,10 @@ export default function GolfMultiplayerGame() {
         {/* ── CENTER FELT ── */}
         <div className="golf-felt">
           <div className="golf-felt-piles">
-            <div className="golf-felt-pile">
-              <div
-                className={`golf-card face-down${deckClickable ? ' selectable' : ''}`}
-                onClick={deckClickable ? handleDrawDeck : undefined}
-              />
-              <span className="golf-felt-pile-label">Deck ({gs.deck.length})</span>
-            </div>
+            <DeckPile count={gs.deck.length} clickable={deckClickable} onClick={handleDrawDeck} />
 
             {!(isMyTurn && myTurnStep === 'held' && !amReplacedByAI) && (
-              <div className="golf-felt-pile">
-                {discardTop ? (
-                  <PlayingCard key={`d-${discardTop.value}${discardTop.suit}`} card={{ ...discardTop, faceUp: true }} selectable={discardClickable} onClick={handleTakeDiscard} />
-                ) : (
-                  <div className="golf-card" style={{ background: 'rgba(255,255,255,0.04)', border: '2px dashed rgba(255,255,255,0.15)' }} />
-                )}
-                <span className="golf-felt-pile-label">Discard</span>
-              </div>
+              <DiscardPile topCard={discardTop} clickable={discardClickable} onClick={handleTakeDiscard} />
             )}
 
             {gs.drawnCard && isMyTurn && !amReplacedByAI && (
@@ -624,30 +613,10 @@ export default function GolfMultiplayerGame() {
         <div className="golf-modal-overlay">
           <div className="golf-modal">
             <h3>Hole {gs.round} Complete</h3>
-            {byRoundScore.map(p => {
-              const rs = gs.roundScores[p.uid] ?? 0;
-              const best = Math.min(...players.map(x => gs.roundScores[x.uid] ?? 0));
-              return (
-                <div key={p.uid} className="golf-score-row">
-                  <span className="golf-score-row-player">
-                    <PlayerAvatar name={p.name} photoURL={p.photoURL} style={{ width: 30, height: 30, fontSize: '0.8rem' }} />
-                    <span>{p.uid === myUid ? 'You' : shortName(p.name)}</span>
-                  </span>
-                  <span className={rs === best ? 'win-color' : 'lose-color'}>{rs}</span>
-                </div>
-              );
-            })}
+            <PlayerStandingsList players={roundScoreEntries} highlightBest />
             <div style={{ height: 1, background: 'rgba(255,255,255,0.1)', margin: '10px 0' }} />
             <div className="golf-score-row bold"><span>Running Total</span></div>
-            {byRunningTotal.map(p => (
-              <div key={p.uid} className="golf-score-row">
-                <span className="golf-score-row-player">
-                  <PlayerAvatar name={p.name} photoURL={p.photoURL} style={{ width: 30, height: 30, fontSize: '0.8rem' }} />
-                  <span>{p.uid === myUid ? 'You' : shortName(p.name)}</span>
-                </span>
-                <span>{getTotal(p.uid) + (gs.roundScores[p.uid] ?? 0)}</span>
-              </div>
-            ))}
+            <PlayerStandingsList players={runningTotalEntries} />
             {isHost ? (
               <button className="golf-modal-btn" onClick={handleNextRound}>
                 {gs.round >= totalRounds ? 'See Final Results' : `Start Hole ${gs.round + 1}`}
@@ -666,20 +635,7 @@ export default function GolfMultiplayerGame() {
             <h3>Game Over!</h3>
             <div className="golf-section-label">Final Standings</div>
             <div style={{ marginBottom: 16 }}>
-              {finalStandings.map((p, i) => {
-                const tot = getTotal(p.uid);
-                const minTot = Math.min(...players.map(x => getTotal(x.uid)));
-                return (
-                  <div key={p.uid} className="golf-score-row">
-                    <span className="golf-score-row-player">
-                      <span className="golf-score-row-rank">{i + 1}</span>
-                      <PlayerAvatar name={p.name} photoURL={p.photoURL} style={{ width: 30, height: 30, fontSize: '0.8rem' }} />
-                      <span>{p.uid === myUid ? 'You' : shortName(p.name)}</span>
-                    </span>
-                    <span className={tot === minTot ? 'win-color' : 'lose-color'}>{tot}</span>
-                  </div>
-                );
-              })}
+              <PlayerStandingsList players={finalStandingEntries} showRank highlightBest />
             </div>
             <div className="golf-scoreboard" style={{ marginBottom: 12 }}>
               <div className="golf-scoreboard-header">
@@ -710,33 +666,15 @@ export default function GolfMultiplayerGame() {
 
       {/* ── LEAVE GAME MODAL ── */}
       {showLeaveModal && (
-        <div className="golf-modal-overlay">
-          <div className="golf-modal">
-            <h3>Leave Game?</h3>
-            <p style={{ color: 'rgba(255,255,255,0.65)', fontSize: '0.95rem', margin: '0 0 20px', lineHeight: 1.5 }}>
-              What would you like to do?
-            </p>
-            <button className="golf-modal-btn" onClick={() => setShowLeaveModal(false)}>
-              Stay in Game
-            </button>
-            <button
-              className="golf-btn"
-              style={{ width: '100%', marginTop: 10 }}
-              onClick={handleLeaveGame}
-            >
-              Leave — AI takes your spot
-            </button>
-            {isHost && (
-              <button
-                className="golf-btn danger"
-                style={{ width: '100%', marginTop: 10 }}
-                onClick={handleEndGameForAll}
-              >
-                End Game for Everyone
-              </button>
-            )}
-          </div>
-        </div>
+        <ConfirmModal
+          title="Leave Game?"
+          message="What would you like to do?"
+          actions={[
+            { label: 'Stay in Game', className: 'golf-modal-btn', onClick: () => setShowLeaveModal(false) },
+            { label: 'Leave — AI takes your spot', className: 'golf-btn', onClick: handleLeaveGame },
+            ...(isHost ? [{ label: 'End Game for Everyone', className: 'golf-btn danger', onClick: handleEndGameForAll }] : []),
+          ]}
+        />
       )}
 
     </div>
