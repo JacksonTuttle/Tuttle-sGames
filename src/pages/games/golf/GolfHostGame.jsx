@@ -69,7 +69,7 @@ export default function GolfHostGame() {
         players: [{ uid: user.uid, name: displayName }],
         gameState: null,
         settings: { numAI, difficulty, totalRounds },
-        maxHumanPlayers: 4 - numAI,
+        maxHumanPlayers: 6 - numAI,
         createdAt: serverTimestamp(),
       });
       setRoomId(code);
@@ -106,7 +106,7 @@ export default function GolfHostGame() {
           <div className="golf-setup-group">
             <label>AI Opponents (optional)</label>
             <div className="golf-option-row">
-              {[0, 1, 2].map(n => (
+              {[0, 1, 2, 3, 4, 5].map(n => (
                 <button
                   key={n}
                   className={`golf-option-btn${numAI === n ? ' selected' : ''}`}
@@ -118,8 +118,8 @@ export default function GolfHostGame() {
             </div>
             <span className="golf-difficulty-desc">
               {numAI > 0
-                ? `${numAI} AI bot${numAI > 1 ? 's' : ''} · up to ${4 - numAI} human${4 - numAI > 1 ? 's' : ''} total`
-                : 'Up to 4 human players'}
+                ? `${numAI} AI bot${numAI > 1 ? 's' : ''} · up to ${6 - numAI} human${6 - numAI > 1 ? 's' : ''} total`
+                : 'Up to 6 human players'}
             </span>
           </div>
 

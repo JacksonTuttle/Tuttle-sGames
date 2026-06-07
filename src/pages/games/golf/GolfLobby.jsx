@@ -54,7 +54,7 @@ export default function GolfLobby() {
 
         <div>
           <div className="golf-section-label">
-            Players ({totalPlayers}/4) &nbsp;·&nbsp; {totalRounds} holes
+            Players ({totalPlayers}/6) &nbsp;·&nbsp; {totalRounds} holes
           </div>
           <div className="golf-player-list">
             {players.map((p, i) => (

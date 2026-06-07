@@ -59,7 +59,7 @@ export default function FiveCrownsHostGame() {
         players: [{ uid: user.uid, name: displayName }],
         gameState: null,
         settings: { numAI, difficulty },
-        maxHumanPlayers: 4 - numAI,
+        maxHumanPlayers: 6 - numAI,
         createdAt: serverTimestamp(),
       });
       setRoomId(code);
@@ -95,7 +95,7 @@ export default function FiveCrownsHostGame() {
           <div className="golf-setup-group">
             <label>AI Opponents (optional)</label>
             <div className="golf-option-row">
-              {[0, 1, 2].map(n => (
+              {[0, 1, 2, 3, 4, 5].map(n => (
                 <button
                   key={n}
                   className={`golf-option-btn${numAI === n ? ' selected' : ''}`}
@@ -107,8 +107,8 @@ export default function FiveCrownsHostGame() {
             </div>
             <span className="golf-difficulty-desc">
               {numAI > 0
-                ? `${numAI} AI bot${numAI > 1 ? 's' : ''} · up to ${4 - numAI} human${4 - numAI > 1 ? 's' : ''} total`
-                : 'Up to 4 human players'}
+                ? `${numAI} AI bot${numAI > 1 ? 's' : ''} · up to ${6 - numAI} human${6 - numAI > 1 ? 's' : ''} total`
+                : 'Up to 6 human players'}
             </span>
           </div>
 
@@ -166,7 +166,7 @@ export default function FiveCrownsHostGame() {
 
         <div>
           <div className="golf-section-label">
-            Players ({totalPlayers}/4) &nbsp;·&nbsp; 11 Rounds
+            Players ({totalPlayers}/6) &nbsp;·&nbsp; 11 Rounds
           </div>
           <div className="golf-player-list">
             {players.map((p, i) => (

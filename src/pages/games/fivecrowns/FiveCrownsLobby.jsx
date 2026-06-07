@@ -49,7 +49,7 @@ export default function FiveCrownsLobby() {
 
         <div>
           <div className="golf-section-label">
-            Players ({totalPlayers}/4) &nbsp;·&nbsp; 11 Rounds
+            Players ({totalPlayers}/6) &nbsp;·&nbsp; 11 Rounds
           </div>
           <div className="golf-player-list">
             {players.map((p, i) => (

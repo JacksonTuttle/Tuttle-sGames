@@ -51,7 +51,7 @@ export default function FiveCrownsJoinGame() {
         return;
       }
 
-      const maxHumans = data.maxHumanPlayers || 4;
+      const maxHumans = data.maxHumanPlayers || 6;
       if (data.players.length >= maxHumans) {
         setError(`This room is full (${maxHumans} human player${maxHumans > 1 ? 's' : ''} max).`);
         setLoading(false);
