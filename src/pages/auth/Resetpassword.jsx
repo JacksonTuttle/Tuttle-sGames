@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
-import { confirmPasswordReset, verifyPasswordResetCode } from "firebase/auth";
+import { confirmPasswordReset, verifyPasswordResetCode, signInWithEmailAndPassword } from "firebase/auth";
 import { auth } from "../../firebase";
 import AuthLayout from "./AuthLayout";
 import styles from "./Login.module.css";
@@ -76,8 +76,9 @@ useEffect(() => {
 
     try {
       await confirmPasswordReset(auth, oobCode, password);
-      setSuccess("Password updated! Redirecting to login...");
-      setTimeout(() => navigate("/"), 2000);
+      setSuccess("Password updated! Signing you in...");
+      await signInWithEmailAndPassword(auth, firebaseEmail, password);
+      navigate("/home");
     } catch (err) {
       console.error(err);
       setError("Password reset failed. Try again.");

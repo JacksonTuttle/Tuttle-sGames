@@ -116,6 +116,7 @@ export default function FiveCrownsMultiplayerGame() {
   const [showLeaveModal, setShowLeaveModal] = useState(false);
   const [toast, setToast] = useState(null);
   const aiTimerRef = useRef(null);
+  const activeSeatRef = useRef(null);
   const roomDataRef = useRef(null);
   const gsRef = useRef(null);
   const prevPlayersRef = useRef(null);
@@ -287,6 +288,14 @@ export default function FiveCrownsMultiplayerGame() {
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gs?.currentPlayerUid, gs?.phase]);
+
+  // Scroll the active opponent's seat into the center of the AI zone so the
+  // user can always see whose turn it is without having to scroll manually.
+  useEffect(() => {
+    if (gs?.phase === 'playing' && gs?.currentPlayerUid && gs.currentPlayerUid !== myUid) {
+      activeSeatRef.current?.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+    }
+  }, [gs?.currentPlayerUid, gs?.phase, myUid]);
 
   // ── DRAW FROM DECK ────────────────────────────────────────────────────────
   const handleDrawDeck = useCallback(async () => {
@@ -489,7 +498,11 @@ export default function FiveCrownsMultiplayerGame() {
             // Show actual face-up cards only after player is revealed
             const displayHand = isRevealed ? pHand : pHand.map(c => ({ ...c, faceUp: false }));
             return (
-              <div key={p.uid} className={`golf-ai-seat${isThinking ? ' active-seat' : ''}`}>
+              <div
+                key={p.uid}
+                ref={isThinking ? activeSeatRef : null}
+                className={`golf-ai-seat${isThinking ? ' active-seat' : ''}`}
+              >
                 <div className="golf-ai-seat-label">
                   {shortName(p.name)}
                   {p.isAI && <span style={{ fontSize: '0.65rem', opacity: 0.5, marginLeft: 2 }}>AI</span>}
@@ -537,9 +550,13 @@ export default function FiveCrownsMultiplayerGame() {
               <span className="golf-your-turn-badge">Your turn</span>
             )}
             {/* Show your score only after you've gone out or finished your final turn */}
-            {myRevealed && (
+            {myRevealed ? (
               <span style={{ color: 'var(--fc-accent-bright)', fontSize: '0.8rem', fontWeight: 700 }}>
                 {myRevealedScore}pt
+              </span>
+            ) : (
+              <span style={{ color: 'var(--ink-dim)', fontSize: '0.74rem', fontWeight: 600 }}>
+                Sitting at: {fcHandScore(myHand, gs.round)}pt
               </span>
             )}
           </div>

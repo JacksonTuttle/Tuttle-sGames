@@ -217,6 +217,7 @@ export default function FiveCrownsAIGame() {
   const [showQuitModal, setShowQuitModal] = useState(false);
   const [myPhotoURL] = useMyPhotoURL(auth.currentUser?.uid);
   const aiTimer = useRef(null);
+  const activeSeatRef = useRef(null);
 
   const handleStart = (cfg) => {
     setConfig(cfg);
@@ -320,6 +321,14 @@ export default function FiveCrownsAIGame() {
   useEffect(() => {
     if (gs?.phase === 'playing' && gs?.currentPlayer === 0) {
       navigator.vibrate?.(60);
+    }
+  }, [gs?.currentPlayer, gs?.phase]);
+
+  // Scroll the active opponent's seat into the center of the AI zone so the
+  // user can always see whose turn it is without having to scroll manually.
+  useEffect(() => {
+    if (gs?.phase === 'playing' && gs.currentPlayer > 0) {
+      activeSeatRef.current?.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
     }
   }, [gs?.currentPlayer, gs?.phase]);
 
@@ -440,7 +449,11 @@ export default function FiveCrownsAIGame() {
             // Show actual cards only after revealed; otherwise face-down
             const displayHand = isRevealed ? hand : hand.map(c => ({ ...c, faceUp: false }));
             return (
-              <div key={i} className={`golf-ai-seat${isThinking ? ' active-seat' : ''}`}>
+              <div
+                key={i}
+                ref={isThinking ? activeSeatRef : null}
+                className={`golf-ai-seat${isThinking ? ' active-seat' : ''}`}
+              >
                 <div className="golf-ai-seat-label">
                   AI {i + 1}
                   {isThinking && <span className="golf-thinking-dot" />}
@@ -487,9 +500,13 @@ export default function FiveCrownsAIGame() {
               <span className="golf-your-turn-badge">Your turn</span>
             )}
             {/* Show score only after you've gone out or finished your final turn */}
-            {humanRevealed && (
+            {humanRevealed ? (
               <span style={{ color: 'var(--fc-accent-bright)', fontSize: '0.8rem', fontWeight: 700 }}>
                 {humanRevealedScore}pt
+              </span>
+            ) : (
+              <span style={{ color: 'var(--ink-dim)', fontSize: '0.74rem', fontWeight: 600 }}>
+                Sitting at: {fcHandScore(gs.humanCards, gs.round)}pt
               </span>
             )}
           </div>

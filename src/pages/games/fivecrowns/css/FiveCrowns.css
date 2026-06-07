@@ -55,7 +55,16 @@
 /* "Your turn" glow on the hand zone */
 .fc-scope .golf-you-zone.your-turn-glow { border-top-color: rgba(193, 85, 76, 0.6); background: rgba(193, 85, 76, 0.05); }
 
-/* AI thinking dot */
+/* Active-turn seat — stands out from the row so the user can spot whose turn
+   it is at a glance, even mid-scroll. */
+.fc-scope .golf-ai-seat.active-seat {
+  background: rgba(183, 148, 244, 0.12);
+  border-color: rgba(183, 148, 244, 0.55);
+  box-shadow: 0 0 0 1px rgba(183, 148, 244, 0.35), 0 0 18px rgba(183, 148, 244, 0.35);
+  transform: scale(1.06);
+  transition: transform 0.25s ease, background 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease;
+}
+
 .fc-scope .golf-ai-seat.active-seat .fc-hand { filter: drop-shadow(0 0 6px rgba(183,148,244,0.5)); }
 
 .fc-scope .golf-felt-msg.ai-turn { color: #d6bcfa; }

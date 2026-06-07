@@ -194,7 +194,19 @@ export function reshuffleIfNeeded(deck, discard) {
 
 // ── AI DECISION ───────────────────────────────────────────────────────────────
 
+// Picks the card to discard: the highest-scoring NON-WILD card. Wilds and
+// jokers carry a high point penalty (which is what makes them "risky" to be
+// stuck holding), but that's exactly what makes them valuable to keep — they
+// complete any book or run. Scoring them as "worst" would make the AI draw a
+// wild from the discard and immediately throw it right back.
 function worstCardIdx(hand, round) {
+  let idx = -1;
+  for (let i = 0; i < hand.length; i++) {
+    if (isWild(hand[i], round)) continue;
+    if (idx === -1 || fcCardScore(hand[i], round) > fcCardScore(hand[idx], round)) idx = i;
+  }
+  if (idx !== -1) return idx;
+  // Whole hand is wild/jokers — fall back to the highest-scoring card.
   return hand.reduce((mi, c, i) =>
     fcCardScore(c, round) > fcCardScore(hand[mi], round) ? i : mi, 0);
 }
