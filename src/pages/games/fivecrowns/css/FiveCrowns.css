@@ -60,6 +60,8 @@
   --cw: clamp(38px, 9dvw, 54px);
   --ch: calc(var(--cw) * 1.4483);
   display: flex;
+  width: 100%;
+  min-width: 0;
   gap: clamp(4px, 1.5dvw, 7px);
   overflow-x: auto;
   overflow-y: hidden;
@@ -68,6 +70,7 @@
   justify-content: safe center;
   scrollbar-width: none;
   -webkit-overflow-scrolling: touch;
+  touch-action: pan-x;
 }
 
 .fc-hand::-webkit-scrollbar { display: none; }
@@ -85,11 +88,30 @@
   justify-content: safe flex-start;
 }
 
-/* Highlighted card (the one just drawn — sits at end of hand) */
+/* Highlighted card — the one just drawn this turn */
 .fc-just-drawn {
-  outline: 2px solid #f6ad55;
+  outline: 3px solid #68d391;
   outline-offset: 2px;
   border-radius: max(5px, calc(var(--cw, 54px) * 0.14));
+  box-shadow: 0 0 10px rgba(104,211,145,0.6);
+  position: relative;
+  z-index: 2;
+}
+
+/* Visual gap + divider between grouped books/runs and leftover cards */
+.fc-group-end {
+  position: relative;
+  margin-right: clamp(10px, 3dvw, 18px);
+}
+.fc-group-end::after {
+  content: '';
+  position: absolute;
+  top: 12%;
+  bottom: 12%;
+  right: calc(-1 * clamp(7px, 1.7dvw, 11px));
+  width: 2px;
+  background: rgba(246,173,85,0.35);
+  border-radius: 2px;
 }
 
 /* ── ROUND BADGE ─────────────────────────────────────────────────────────── */

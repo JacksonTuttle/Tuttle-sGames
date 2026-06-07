@@ -89,23 +89,35 @@ function getCombinations(arr, k) {
   ];
 }
 
-// Minimum unmatched card score over all valid partitions of hand into books/runs.
-// Score 0 means every card is in a valid set (i.e., the player can go out).
-function findMinScore(hand, round) {
-  if (hand.length === 0) return 0;
+// Best partition of a hand into valid groups (books/runs) plus leftover unmatched
+// cards, minimizing the leftover score. Returns index arrays into `hand`.
+function bestPartition(hand, round) {
   const n = hand.length;
+  if (n === 0) return { groups: [], leftover: [] };
   const used = new Array(n).fill(false);
-  let minScore = hand.reduce((s, c) => s + fcCardScore(c, round), 0);
+  let bestScore = hand.reduce((s, c) => s + fcCardScore(c, round), 0);
+  let bestGroups = [];
+  let bestLeftover = hand.map((_, i) => i);
+
+  const groups = [];
+  const leftover = [];
 
   function bt(start, score) {
-    if (score >= minScore) return; // prune
+    if (score >= bestScore) return; // prune
     let i = start;
     while (i < n && used[i]) i++;
-    if (i === n) { minScore = score; return; }
+    if (i === n) {
+      bestScore = score;
+      bestGroups = groups.map(g => [...g]);
+      bestLeftover = [...leftover];
+      return;
+    }
 
     // Leave card i unmatched
     used[i] = true;
+    leftover.push(i);
     bt(i + 1, score + fcCardScore(hand[i], round));
+    leftover.pop();
     used[i] = false;
 
     // Try card i as start of a valid group
@@ -117,7 +129,9 @@ function findMinScore(hand, round) {
         const group = groupIdx.map(idx => hand[idx]);
         if (isValidSet(group, round)) {
           groupIdx.forEach(idx => { used[idx] = true; });
+          groups.push(groupIdx);
           bt(i + 1, score);
+          groups.pop();
           groupIdx.forEach(idx => { used[idx] = false; });
         }
       }
@@ -125,7 +139,15 @@ function findMinScore(hand, round) {
   }
 
   bt(0, 0);
-  return minScore;
+  return { groups: bestGroups, leftover: bestLeftover };
+}
+
+// Minimum unmatched card score over all valid partitions of hand into books/runs.
+// Score 0 means every card is in a valid set (i.e., the player can go out).
+function findMinScore(hand, round) {
+  if (hand.length === 0) return 0;
+  const { leftover } = bestPartition(hand, round);
+  return leftover.reduce((s, idx) => s + fcCardScore(hand[idx], round), 0);
 }
 
 export function fcHandScore(hand, round) {
@@ -134,6 +156,26 @@ export function fcHandScore(hand, round) {
 
 export function canGoOut(hand, round) {
   return findMinScore(hand, round) === 0;
+}
+
+// Orders a hand for display so books/runs sit together, with leftover cards
+// at the end. Returns original indices in display order plus the set of
+// display positions that end a group (used to draw a visual separator).
+export function groupHandForDisplay(hand, round) {
+  if (hand.length === 0) return { order: [], groupEnds: new Set() };
+  const { groups, leftover } = bestPartition(hand, round);
+  const order = [];
+  const groupEnds = new Set();
+  for (const g of groups) {
+    const wilds = g.filter(i => isWild(hand[i], round));
+    const nonWilds = g
+      .filter(i => !isWild(hand[i], round))
+      .sort((a, b) => rankIdx(hand[a].value) - rankIdx(hand[b].value));
+    order.push(...nonWilds, ...wilds);
+    groupEnds.add(order.length - 1);
+  }
+  order.push(...leftover);
+  return { order, groupEnds };
 }
 
 // ── DECK MANAGEMENT ───────────────────────────────────────────────────────────

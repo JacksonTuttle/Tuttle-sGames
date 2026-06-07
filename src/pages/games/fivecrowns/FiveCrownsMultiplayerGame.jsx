@@ -6,7 +6,7 @@ import { shortName } from '../../../utils/format';
 import PlayingCard from '../../../components/PlayingCard';
 import {
   fcHandScore, canGoOut, reshuffleIfNeeded, computeFCAIMove,
-  wildRank, handSize, TOTAL_ROUNDS, dealNextFCRound,
+  wildRank, handSize, TOTAL_ROUNDS, dealNextFCRound, groupHandForDisplay,
 } from './utils/gameLogic';
 import '../golf/css/Golf.css';
 import './css/FiveCrowns.css';
@@ -72,18 +72,29 @@ function concludeTurn(gs, actingUid, players) {
 
 // ── HAND DISPLAY ──────────────────────────────────────────────────────────────
 
-function HandRow({ cards, selectableIndices = [], onCardClick, sizeClass = '', highlightLast = false }) {
+function HandRow({ cards, selectableIndices = [], onCardClick, sizeClass = '', round = null }) {
+  let order = cards.map((_, i) => i);
+  let groupEnds = new Set();
+  if (round != null && cards.length > 0) {
+    const g = groupHandForDisplay(cards, round);
+    order = g.order;
+    groupEnds = g.groupEnds;
+  }
   return (
     <div className={`fc-hand ${sizeClass}`}>
-      {cards.map((card, idx) => {
-        const selectable = selectableIndices.includes(idx);
-        const isJustDrawn = highlightLast && idx === cards.length - 1;
+      {order.map((origIdx, pos) => {
+        const card = cards[origIdx];
+        const selectable = selectableIndices.includes(origIdx);
+        const classes = [
+          card.justDrawn ? 'fc-just-drawn' : '',
+          groupEnds.has(pos) ? 'fc-group-end' : '',
+        ].filter(Boolean).join(' ');
         return (
-          <div key={idx} className={isJustDrawn ? 'fc-just-drawn' : ''}>
+          <div key={origIdx} className={classes || undefined}>
             <PlayingCard
               card={card}
               selectable={selectable}
-              onClick={selectable ? () => onCardClick(idx) : undefined}
+              onClick={selectable ? () => onCardClick(origIdx) : undefined}
             />
           </div>
         );
@@ -270,7 +281,7 @@ export default function FiveCrownsMultiplayerGame() {
     if (!deck.length) return;
     const newDeck = [...deck];
     const drawn = newDeck.pop();
-    const newHand = [...myHand, { ...drawn, faceUp: true }];
+    const newHand = [...myHand, { ...drawn, faceUp: true, justDrawn: true }];
     await updateDoc(roomRef, {
       gameState: { ...gs, deck: newDeck, discard, hands: { ...gs.hands, [myUid]: newHand }, turnStep: 'discard' }
     });
@@ -281,7 +292,7 @@ export default function FiveCrownsMultiplayerGame() {
     if (!gs || !isMyTurn || gs.turnStep !== 'draw' || !gs.discard.length) return;
     const discard = [...gs.discard];
     const taken = discard.pop();
-    const newHand = [...myHand, { ...taken, faceUp: true }];
+    const newHand = [...myHand, { ...taken, faceUp: true, justDrawn: true }];
     await updateDoc(roomRef, {
       gameState: { ...gs, discard, hands: { ...gs.hands, [myUid]: newHand }, turnStep: 'discard' }
     });
@@ -290,8 +301,8 @@ export default function FiveCrownsMultiplayerGame() {
   // ── DISCARD A CARD ────────────────────────────────────────────────────────
   const handleDiscardCard = useCallback(async (idx) => {
     if (!gs || !isMyTurn || gs.turnStep !== 'discard') return;
-    const discarded = myHand[idx];
-    const newHand = myHand.filter((_, i) => i !== idx);
+    const { justDrawn, ...discarded } = myHand[idx];
+    const newHand = myHand.filter((_, i) => i !== idx).map(({ justDrawn, ...c }) => c);
     const discard = [...gs.discard, { ...discarded, faceUp: true }];
     const newGs = concludeTurn(
       { ...gs, hands: { ...gs.hands, [myUid]: newHand }, discard },
@@ -523,8 +534,8 @@ export default function FiveCrownsMultiplayerGame() {
             cards={myHand}
             selectableIndices={mySelectableIndices}
             onCardClick={handleDiscardCard}
-            highlightLast={isMyTurn && gs.turnStep === 'discard' && !amReplacedByAI}
             sizeClass="fc-hand-lg"
+            round={gs.round}
           />
         </div>
 

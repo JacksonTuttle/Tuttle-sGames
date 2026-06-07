@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import PlayingCard from '../../../components/PlayingCard';
 import {
   initFCRound, computeFCAIMove, reshuffleIfNeeded,
-  fcHandScore, canGoOut, wildRank, handSize, TOTAL_ROUNDS,
+  fcHandScore, canGoOut, wildRank, handSize, TOTAL_ROUNDS, groupHandForDisplay,
 } from './utils/gameLogic';
 import '../golf/css/Golf.css';
 import './css/FiveCrowns.css';
@@ -172,18 +172,29 @@ function SetupScreen({ onStart, onBack }) {
 
 // ── HAND DISPLAY ────────────────────────────────────────────────────────────────
 
-function HandRow({ cards, selectableIndices = [], onCardClick, sizeClass = '', highlightLast = false }) {
+function HandRow({ cards, selectableIndices = [], onCardClick, sizeClass = '', round = null }) {
+  let order = cards.map((_, i) => i);
+  let groupEnds = new Set();
+  if (round != null && cards.length > 0) {
+    const g = groupHandForDisplay(cards, round);
+    order = g.order;
+    groupEnds = g.groupEnds;
+  }
   return (
     <div className={`fc-hand ${sizeClass}`}>
-      {cards.map((card, idx) => {
-        const selectable = selectableIndices.includes(idx);
-        const isJustDrawn = highlightLast && idx === cards.length - 1;
+      {order.map((origIdx, pos) => {
+        const card = cards[origIdx];
+        const selectable = selectableIndices.includes(origIdx);
+        const classes = [
+          card.justDrawn ? 'fc-just-drawn' : '',
+          groupEnds.has(pos) ? 'fc-group-end' : '',
+        ].filter(Boolean).join(' ');
         return (
-          <div key={idx} className={isJustDrawn ? 'fc-just-drawn' : ''}>
+          <div key={origIdx} className={classes || undefined}>
             <PlayingCard
               card={card}
               selectable={selectable}
-              onClick={selectable ? () => onCardClick(idx) : undefined}
+              onClick={selectable ? () => onCardClick(origIdx) : undefined}
             />
           </div>
         );
@@ -213,7 +224,7 @@ export default function FiveCrownsAIGame() {
       const { deck, discard } = reshuffleIfNeeded(prev.deck, prev.discard);
       const newDeck = [...deck];
       const drawn = newDeck.pop();
-      const humanCards = [...prev.humanCards, { ...drawn, faceUp: true }];
+      const humanCards = [...prev.humanCards, { ...drawn, faceUp: true, justDrawn: true }];
       const suffix = prev.lastRound && prev.lastRoundInitiator !== 0 ? ' (Final turn!)' : '';
       return {
         ...prev, deck: newDeck, discard, humanCards,
@@ -229,7 +240,7 @@ export default function FiveCrownsAIGame() {
       if (prev.phase !== 'playing' || prev.currentPlayer !== 0 || prev.turnStep !== 'draw' || !prev.discard.length) return prev;
       const discard = [...prev.discard];
       const taken = discard.pop();
-      const humanCards = [...prev.humanCards, { ...taken, faceUp: true }];
+      const humanCards = [...prev.humanCards, { ...taken, faceUp: true, justDrawn: true }];
       const suffix = prev.lastRound && prev.lastRoundInitiator !== 0 ? ' (Final turn!)' : '';
       return {
         ...prev, discard, humanCards,
@@ -243,8 +254,8 @@ export default function FiveCrownsAIGame() {
   const handleDiscardCard = (idx) => {
     setGs(prev => {
       if (prev.phase !== 'playing' || prev.currentPlayer !== 0 || prev.turnStep !== 'discard') return prev;
-      const discarded = prev.humanCards[idx];
-      const humanCards = prev.humanCards.filter((_, i) => i !== idx);
+      const { justDrawn, ...discarded } = prev.humanCards[idx];
+      const humanCards = prev.humanCards.filter((_, i) => i !== idx).map(({ justDrawn, ...c }) => c);
       const discard = [...prev.discard, { ...discarded, faceUp: true }];
       const next = concludeTurn({ ...prev, humanCards, discard }, 0);
       return addTurnMessage(next);
@@ -472,8 +483,8 @@ export default function FiveCrownsAIGame() {
             cards={gs.humanCards}
             selectableIndices={humanSelectableIndices}
             onCardClick={handleDiscardCard}
-            highlightLast={isHumanTurn && gs.turnStep === 'discard'}
             sizeClass="fc-hand-lg"
+            round={gs.round}
           />
         </div>
 
