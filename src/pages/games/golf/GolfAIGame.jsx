@@ -461,7 +461,7 @@ export default function GolfAIGame() {
                 <div className="golf-ai-seat-label">
                   AI {i + 1}
                   {isThinking && <span className="golf-thinking-dot" />}
-                  <span style={{ color: '#4fd1c5' }}>{liveHandScore(hand)}pt</span>
+                  <span style={{ color: 'var(--gold)' }}>{liveHandScore(hand)}pt</span>
                 </div>
                 <CardGrid cards={hand} sizeClass={gridSizeClass} />
               </div>
@@ -512,7 +512,7 @@ export default function GolfAIGame() {
             {isHumanTurn && gs.phase === 'playing' && (
               <span className="golf-your-turn-badge">Your turn</span>
             )}
-            <span style={{ color: '#4fd1c5' }}>{liveHandScore(gs.humanCards)}pt</span>
+            <span style={{ color: 'var(--gold)' }}>{liveHandScore(gs.humanCards)}pt</span>
           </div>
           <CardGrid
             cards={gs.humanCards}

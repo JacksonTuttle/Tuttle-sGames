@@ -1,7 +1,10 @@
 .golf-container {
   min-height: 100dvh;
-  background: linear-gradient(160deg, #071428 0%, #0d2040 100%);
-  color: white;
+  background:
+    radial-gradient(120% 70% at 50% -10%, rgba(21, 85, 68, 0.45), transparent 60%),
+    linear-gradient(165deg, var(--felt) 0%, var(--felt-deep) 100%);
+  color: var(--ink);
+  font-family: var(--font-body);
   /* Bottom padding = nav bar height + iPhone home indicator */
   padding-bottom: calc(65px + env(safe-area-inset-bottom));
   overflow-y: auto;
@@ -47,8 +50,10 @@
 
 .golf-header h2 {
   margin: 0;
-  font-size: 1.2rem;
+  font-family: var(--font-display);
+  font-size: 1.3rem;
   font-weight: 600;
+  letter-spacing: 0.02em;
 }
 
 /* Card, grid, and card-flip-reveal animation styles are in
@@ -73,7 +78,7 @@
 }
 
 .golf-scoreline strong {
-  color: #4fd1c5;
+  color: var(--gold);
   font-size: 1rem;
 }
 
@@ -96,8 +101,8 @@
 }
 
 .score-chip {
-  background: rgba(79,209,197,0.15);
-  color: #4fd1c5;
+  background: rgba(212,175,106,0.15);
+  color: var(--gold);
   padding: 2px 8px;
   border-radius: 20px;
   font-size: 0.75rem;
@@ -129,8 +134,8 @@
 
 /* ── HELD CARD PANEL ── */
 .golf-held-area {
-  background: rgba(79,209,197,0.08);
-  border: 1px solid rgba(79,209,197,0.25);
+  background: rgba(212,175,106,0.08);
+  border: 1px solid rgba(212,175,106,0.25);
   border-radius: 14px;
   padding: 12px 14px;
   display: flex;
@@ -141,7 +146,7 @@
 
 .golf-held-label {
   font-size: 0.82rem;
-  color: #4fd1c5;
+  color: var(--gold);
   font-weight: 600;
   width: 100%;
 }
@@ -188,14 +193,14 @@
 .golf-btn:hover { background: rgba(255,255,255,0.15); }
 
 .golf-btn.primary {
-  background: #4fd1c5;
-  color: #071428;
-  border-color: #4fd1c5;
+  background: var(--gold);
+  color: var(--felt-deep);
+  border-color: var(--gold);
   font-weight: 700;
 }
 
 .golf-btn.primary:active,
-.golf-btn.primary:hover { background: #38b2ac; }
+.golf-btn.primary:hover { background: var(--gold-bright); }
 
 .golf-btn.danger {
   background: rgba(197,48,48,0.25);
@@ -236,7 +241,7 @@
 }
 
 .golf-modal {
-  background: #0d2040;
+  background: var(--felt);
   border-radius: 20px;
   padding: 22px 20px;
   width: 100%;
@@ -252,9 +257,11 @@
 
 .golf-modal h3 {
   margin: 0 0 18px;
-  font-size: 1.5rem;
+  font-family: var(--font-display);
+  font-size: 1.6rem;
   text-align: center;
-  font-weight: 700;
+  font-weight: 600;
+  color: var(--gold-bright);
 }
 
 .golf-score-row {
@@ -291,8 +298,8 @@
   padding: 14px;
   border-radius: 12px;
   border: none;
-  background: #4fd1c5;
-  color: #071428;
+  background: var(--gold);
+  color: var(--felt-deep);
   font-size: 1rem;
   font-weight: 700;
   cursor: pointer;
@@ -305,7 +312,7 @@
 }
 
 .golf-modal-btn:active,
-.golf-modal-btn:hover { background: #38b2ac; }
+.golf-modal-btn:hover { background: var(--gold-bright); }
 
 /* ── HOW TO PLAY ── */
 .golf-howto {
@@ -314,10 +321,11 @@
 }
 
 .golf-howto h3 {
-  color: #4fd1c5;
+  color: var(--gold-bright);
+  font-family: var(--font-display);
   margin: 22px 0 8px;
-  font-size: 1.1rem;
-  font-weight: 700;
+  font-size: 1.15rem;
+  font-weight: 600;
 }
 
 .golf-howto h3:first-child { margin-top: 0; }
@@ -339,8 +347,8 @@
 }
 
 .golf-card-table th {
-  background: rgba(79,209,197,0.18);
-  color: #4fd1c5;
+  background: rgba(212,175,106,0.18);
+  color: var(--gold);
   padding: 8px 12px;
   text-align: left;
   font-weight: 600;
@@ -362,14 +370,16 @@
 
 .golf-room-code {
   text-align: center;
+  font-family: var(--font-display);
   font-size: 2.8rem;
-  font-weight: 700;
+  font-weight: 600;
   letter-spacing: 0.25em;
-  color: #4fd1c5;
+  color: var(--gold-bright);
+  text-shadow: 0 0 24px var(--gold-dim);
   padding: 22px 10px;
-  background: rgba(79,209,197,0.08);
+  background: rgba(212,175,106,0.08);
   border-radius: 16px;
-  border: 1px solid rgba(79,209,197,0.25);
+  border: 1px solid rgba(212,175,106,0.25);
   /* Allow long code to wrap on very small screens */
   word-break: break-all;
 }
@@ -398,8 +408,8 @@
 
 .golf-input:focus {
   outline: none;
-  border-color: #4fd1c5;
-  box-shadow: 0 0 0 2px rgba(79,209,197,0.25);
+  border-color: var(--gold);
+  box-shadow: 0 0 0 2px rgba(212,175,106,0.25);
 }
 
 .golf-player-list {
@@ -423,11 +433,11 @@
   width: 42px;
   height: 42px;
   border-radius: 50%;
-  background: #4fd1c5;
+  background: var(--gold);
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #071428;
+  color: var(--felt-deep);
   font-weight: 700;
   font-size: 1rem;
   flex-shrink: 0;
@@ -442,8 +452,8 @@
   font-size: 0.8rem;
   padding: 3px 10px;
   border-radius: 20px;
-  background: rgba(79,209,197,0.18);
-  color: #4fd1c5;
+  background: rgba(212,175,106,0.18);
+  color: var(--gold);
   margin-left: auto;
   font-weight: 600;
 }
@@ -458,8 +468,8 @@
 }
 
 .golf-info {
-  background: rgba(79,209,197,0.08);
-  border: 1px solid rgba(79,209,197,0.2);
+  background: rgba(212,175,106,0.08);
+  border: 1px solid rgba(212,175,106,0.2);
   color: #81e6d9;
   padding: 13px 16px;
   border-radius: 12px;
@@ -487,9 +497,9 @@
   display: flex;
   justify-content: space-between;
   padding: 11px 16px;
-  background: rgba(79,209,197,0.14);
+  background: rgba(212,175,106,0.14);
   font-size: 0.85rem;
-  color: #4fd1c5;
+  color: var(--gold);
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.04em;
@@ -523,8 +533,11 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  background: linear-gradient(160deg, #071428 0%, #0d2040 100%);
-  color: white;
+  background:
+    radial-gradient(120% 70% at 50% -10%, rgba(21, 85, 68, 0.45), transparent 60%),
+    linear-gradient(165deg, var(--felt) 0%, var(--felt-deep) 100%);
+  color: var(--ink);
+  font-family: var(--font-body);
   padding-top: env(safe-area-inset-top);
   padding-bottom: env(safe-area-inset-bottom);
   max-width: 480px;
@@ -559,7 +572,7 @@
   overflow-x: auto;
 }
 
-.golf-table-scoreline strong { color: #4fd1c5; font-size: 1rem; }
+.golf-table-scoreline strong { color: var(--gold); font-size: 1rem; }
 
 /* ── AI ZONE (top) — single scrollable row, no wrapping ── */
 .golf-ai-zone {
@@ -670,15 +683,15 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  background: rgba(79,209,197,0.08);
-  border: 1px solid rgba(79,209,197,0.22);
+  background: rgba(212,175,106,0.08);
+  border: 1px solid rgba(212,175,106,0.22);
   border-radius: 10px;
   padding: 5px 10px;
 }
 
 .golf-held-row-label {
   font-size: 0.7rem;
-  color: #4fd1c5;
+  color: var(--gold);
   font-weight: 600;
   white-space: nowrap;
 }
@@ -719,8 +732,8 @@
 }
 
 .golf-you-zone.your-turn-glow {
-  border-top-color: rgba(79,209,197,0.6);
-  background: rgba(79,209,197,0.04);
+  border-top-color: rgba(212,175,106,0.6);
+  background: rgba(212,175,106,0.04);
 }
 
 .golf-you-label {
@@ -736,8 +749,8 @@
   font-size: 0.75rem;
   padding: 2px 9px;
   border-radius: 20px;
-  background: rgba(79,209,197,0.22);
-  color: #4fd1c5;
+  background: rgba(212,175,106,0.22);
+  color: var(--gold);
   font-weight: 700;
 }
 
@@ -753,8 +766,11 @@
 }
 
 .golf-setup h2 {
-  font-size: 1.4rem;
-  font-weight: 700;
+  font-family: var(--font-display);
+  font-size: 1.5rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--gold-bright);
   margin: 0;
   text-align: center;
 }
@@ -799,9 +815,9 @@
 }
 
 .golf-option-btn.selected {
-  background: rgba(79,209,197,0.18);
-  border-color: #4fd1c5;
-  color: #4fd1c5;
+  background: rgba(212,175,106,0.18);
+  border-color: var(--gold);
+  color: var(--gold);
 }
 
 .golf-option-btn:active { opacity: 0.8; }
@@ -822,8 +838,8 @@
   padding: 15px;
   border-radius: 14px;
   border: none;
-  background: #4fd1c5;
-  color: #071428;
+  background: var(--gold);
+  color: var(--felt-deep);
   font-size: 1.05rem;
   font-weight: 700;
   cursor: pointer;
@@ -836,7 +852,7 @@
 }
 
 .golf-start-btn:active,
-.golf-start-btn:hover { background: #38b2ac; }
+.golf-start-btn:hover { background: var(--gold-bright); }
 
 /* ── TOAST NOTIFICATION ── */
 .golf-toast {
@@ -844,9 +860,9 @@
   top: 72px;
   left: 50%;
   transform: translateX(-50%);
-  background: rgba(13, 32, 64, 0.96);
-  border: 1px solid rgba(79, 209, 197, 0.45);
-  color: white;
+  background: rgba(7, 33, 26, 0.95);
+  border: 1px solid var(--gold-dim);
+  color: var(--ink);
   padding: 11px 22px;
   border-radius: 26px;
   font-size: 0.95rem;
@@ -875,8 +891,8 @@
 }
 
 .golf-reconnect-box {
-  background: rgba(7, 20, 40, 0.98);
-  border: 1px solid rgba(246, 173, 85, 0.5);
+  background: rgba(7, 33, 26, 0.97);
+  border: 1px solid rgba(212, 175, 106, 0.4);
   border-radius: 22px;
   padding: 32px 28px 28px;
   text-align: center;
@@ -887,9 +903,10 @@
 }
 
 .golf-reconnect-title {
-  color: #f6ad55;
-  font-size: 1.2rem;
-  font-weight: 700;
+  color: var(--gold-bright);
+  font-family: var(--font-display);
+  font-size: 1.25rem;
+  font-weight: 600;
   margin-bottom: 10px;
 }
 

@@ -560,7 +560,7 @@ export default function GolfMultiplayerGame() {
                   {shortName(p.name)}
                   {p.isAI && <span style={{ fontSize: '0.65rem', opacity: 0.5, marginLeft: 2 }}>AI</span>}
                   {isThinking && <span className="golf-thinking-dot" />}
-                  <span style={{ color: '#4fd1c5' }}>{liveHandScore(pHand)}pt</span>
+                  <span style={{ color: 'var(--gold)' }}>{liveHandScore(pHand)}pt</span>
                 </div>
                 <CardGrid cards={pHand} sizeClass={gridSizeClass} />
               </div>
@@ -601,7 +601,7 @@ export default function GolfMultiplayerGame() {
           <div className="golf-you-label">
             You
             {isMyTurn && gs.phase === 'playing' && !amReplacedByAI && <span className="golf-your-turn-badge">Your turn</span>}
-            <span style={{ color: '#4fd1c5' }}>{liveHandScore(myHand)}pt</span>
+            <span style={{ color: 'var(--gold)' }}>{liveHandScore(myHand)}pt</span>
           </div>
           <CardGrid cards={myHand} selectableIndices={mySelectableIndices} onCardClick={handleGridClick} />
         </div>

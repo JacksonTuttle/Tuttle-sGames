@@ -463,7 +463,7 @@ export default function FiveCrownsMultiplayerGame() {
           <div style={{ fontSize: '0.82rem', color: 'rgba(255,255,255,0.5)' }}>
             Round {gs.round}/{TOTAL_ROUNDS}
           </div>
-          <div style={{ fontSize: '0.7rem', color: '#f6ad55' }}>
+          <div style={{ fontSize: '0.7rem', color: 'var(--fc-accent-bright)' }}>
             Wild: {wr}s · Code: {roomId}
           </div>
         </div>
@@ -473,9 +473,9 @@ export default function FiveCrownsMultiplayerGame() {
 
         {/* ── SCORE STRIP — running totals only ── */}
         <div className="golf-table-scoreline">
-          <span>You: <strong style={{ color: '#f6ad55' }}>{myTotal}</strong></span>
+          <span>You: <strong style={{ color: 'var(--fc-accent-bright)' }}>{myTotal}</strong></span>
           {opponents.map(p => (
-            <span key={p.uid}>{shortName(p.name)}: <strong style={{ color: '#f6ad55' }}>{getTotal(p.uid)}</strong></span>
+            <span key={p.uid}>{shortName(p.name)}: <strong style={{ color: 'var(--fc-accent-bright)' }}>{getTotal(p.uid)}</strong></span>
           ))}
         </div>
 
@@ -495,7 +495,7 @@ export default function FiveCrownsMultiplayerGame() {
                   {p.isAI && <span style={{ fontSize: '0.65rem', opacity: 0.5, marginLeft: 2 }}>AI</span>}
                   {isThinking && <span className="golf-thinking-dot" />}
                   {isRevealed ? (
-                    <span style={{ color: '#f6ad55', fontSize: '0.75rem', fontWeight: 700 }}>
+                    <span style={{ color: 'var(--fc-accent-bright)', fontSize: '0.75rem', fontWeight: 700 }}>
                       {revealedScore}pt
                     </span>
                   ) : (
@@ -538,7 +538,7 @@ export default function FiveCrownsMultiplayerGame() {
             )}
             {/* Show your score only after you've gone out or finished your final turn */}
             {myRevealed && (
-              <span style={{ color: '#f6ad55', fontSize: '0.8rem', fontWeight: 700 }}>
+              <span style={{ color: 'var(--fc-accent-bright)', fontSize: '0.8rem', fontWeight: 700 }}>
                 {myRevealedScore}pt
               </span>
             )}
@@ -559,7 +559,7 @@ export default function FiveCrownsMultiplayerGame() {
         <div className="golf-modal-overlay">
           <div className="golf-modal">
             <h3>Round {gs.round} Complete</h3>
-            <div style={{ fontSize: '0.8rem', color: '#f6ad55', textAlign: 'center', marginBottom: 12 }}>
+            <div style={{ fontSize: '0.8rem', color: 'var(--fc-accent-bright)', textAlign: 'center', marginBottom: 12 }}>
               Wild was: {wr}s · {handSize(gs.round)} cards
             </div>
             <PlayerStandingsList players={roundScoreEntries} highlightBest />

@@ -1,57 +1,69 @@
 /* FiveCrowns.css — Five Crowns specific styles.
-   Five Crowns components also import Golf.css for structural base styles.
-   These rules add the hand display and override the accent to gold. */
+   Five Crowns components also import Golf.css for structural base styles
+   (the shared "Midnight Card Lounge" felt + gold theme).
+   These rules layer in a regal garnet/crimson accent so Five Crowns reads
+   as its own jewel-toned table within the same lounge — crowns call for rubies. */
 
-/* ── ACCENT COLOR OVERRIDES ─────────────────────────────────────────────────
-   Golf uses teal (#4fd1c5). Five Crowns uses gold (#f6ad55). */
+:root {
+  --fc-accent: #c1554c;
+  --fc-accent-bright: #e08980;
+  --fc-rgb: 193, 85, 76;
+}
 
 /* Buttons */
 .fc-scope .golf-btn.primary,
 .fc-scope .golf-btn.primary:active,
-.fc-scope .golf-btn.primary:hover { background: #f6ad55; border-color: #f6ad55; color: #071428; }
+.fc-scope .golf-btn.primary:hover { background: var(--fc-accent); border-color: var(--fc-accent); color: var(--ink); }
 .fc-scope .golf-btn.primary:active,
-.fc-scope .golf-btn.primary:hover { background: #ed8936; }
+.fc-scope .golf-btn.primary:hover { background: var(--fc-accent-bright); }
 
 .fc-scope .golf-start-btn,
 .fc-scope .golf-start-btn:active,
-.fc-scope .golf-start-btn:hover { background: #f6ad55; }
+.fc-scope .golf-start-btn:hover { background: var(--fc-accent); color: var(--ink); }
 .fc-scope .golf-start-btn:active,
-.fc-scope .golf-start-btn:hover { background: #ed8936; }
+.fc-scope .golf-start-btn:hover { background: var(--fc-accent-bright); }
 
-.fc-scope .golf-modal-btn { background: #f6ad55; color: #071428; }
+.fc-scope .golf-modal-btn { background: var(--fc-accent); color: var(--ink); }
 .fc-scope .golf-modal-btn:active,
-.fc-scope .golf-modal-btn:hover { background: #ed8936; }
+.fc-scope .golf-modal-btn:hover { background: var(--fc-accent-bright); }
 
-.fc-scope .golf-option-btn.selected { background: rgba(246,173,85,0.18); border-color: #f6ad55; color: #f6ad55; }
+.fc-scope .golf-modal h3 { color: var(--fc-accent-bright); }
+
+.fc-scope .golf-option-btn.selected { background: rgba(var(--fc-rgb), 0.18); border-color: var(--fc-accent); color: var(--fc-accent-bright); }
 
 /* Room code, input focus */
-.fc-scope .golf-room-code { color: #f6ad55; background: rgba(246,173,85,0.08); border-color: rgba(246,173,85,0.25); }
-.fc-scope .golf-input:focus { border-color: #f6ad55; box-shadow: 0 0 0 2px rgba(246,173,85,0.25); }
+.fc-scope .golf-room-code { color: var(--fc-accent-bright); background: rgba(var(--fc-rgb), 0.08); border-color: rgba(var(--fc-rgb), 0.3); text-shadow: 0 0 24px rgba(var(--fc-rgb), 0.35); }
+.fc-scope .golf-input:focus { border-color: var(--fc-accent); box-shadow: 0 0 0 2px rgba(var(--fc-rgb), 0.25); }
 
 /* Status badge, player avatar */
-.fc-scope .golf-status-badge { background: rgba(246,173,85,0.18); color: #f6ad55; }
-.fc-scope .golf-player-avatar { background: #f6ad55; }
-.fc-scope .golf-info { background: rgba(246,173,85,0.08); border-color: rgba(246,173,85,0.2); color: #fbd38d; }
-.fc-scope .golf-section-label { color: rgba(255,255,255,0.65); }
+.fc-scope .golf-status-badge { background: rgba(var(--fc-rgb), 0.18); color: var(--fc-accent-bright); }
+.fc-scope .golf-player-avatar { background: var(--fc-accent); color: var(--ink); }
+.fc-scope .golf-info { background: rgba(var(--fc-rgb), 0.1); border-color: rgba(var(--fc-rgb), 0.3); color: var(--fc-accent-bright); }
+.fc-scope .golf-section-label { color: var(--ink-dim); }
 
 /* Score colors */
-.fc-scope .golf-scoreboard-header { background: rgba(246,173,85,0.14); color: #f6ad55; }
-.fc-scope .golf-table-scoreline strong { color: #f6ad55; }
-.fc-scope .golf-your-turn-badge { background: rgba(246,173,85,0.22); color: #f6ad55; }
-.fc-scope .golf-toast { border-color: rgba(246,173,85,0.45); }
+.fc-scope .golf-scoreboard-header { background: rgba(var(--fc-rgb), 0.16); color: var(--fc-accent-bright); }
+.fc-scope .golf-table-scoreline strong { color: var(--fc-accent-bright); }
+.fc-scope .golf-your-turn-badge { background: rgba(var(--fc-rgb), 0.22); color: var(--fc-accent-bright); }
+.fc-scope .golf-toast { border-color: rgba(var(--fc-rgb), 0.45); }
 
 /* Selectable card glow */
-.fc-scope .golf-card.selectable { box-shadow: 0 0 0 2px #f6ad55, 0 2px 8px rgba(246,173,85,0.3); }
+.fc-scope .golf-card.selectable { box-shadow: 0 0 0 2px var(--fc-accent), 0 2px 8px rgba(var(--fc-rgb), 0.3); }
 .fc-scope .golf-card.selectable:active,
-.fc-scope .golf-card.selectable:hover { box-shadow: 0 0 0 2px #f6ad55, 0 8px 20px rgba(246,173,85,0.4); }
+.fc-scope .golf-card.selectable:hover { box-shadow: 0 0 0 2px var(--fc-accent), 0 8px 20px rgba(var(--fc-rgb), 0.4); }
 
 /* "Your turn" glow on the hand zone */
-.fc-scope .golf-you-zone.your-turn-glow { border-top-color: rgba(246,173,85,0.6); background: rgba(246,173,85,0.04); }
+.fc-scope .golf-you-zone.your-turn-glow { border-top-color: rgba(193, 85, 76, 0.6); background: rgba(193, 85, 76, 0.05); }
 
 /* AI thinking dot */
 .fc-scope .golf-ai-seat.active-seat .fc-hand { filter: drop-shadow(0 0 6px rgba(183,148,244,0.5)); }
 
 .fc-scope .golf-felt-msg.ai-turn { color: #d6bcfa; }
+
+/* Headings pick up the display serif within the FC scope, accented in crimson */
+.fc-scope .golf-header h2,
+.fc-scope .golf-setup h2,
+.fc-scope .golf-reconnect-title { color: var(--fc-accent-bright); }
 
 /* ── HAND DISPLAY ───────────────────────────────────────────────────────────
    Cards in a scrollable horizontal row instead of the Golf 3×2 grid. */
@@ -110,7 +122,7 @@
   bottom: 12%;
   right: calc(-1 * clamp(7px, 1.7dvw, 11px));
   width: 2px;
-  background: rgba(246,173,85,0.35);
+  background: rgba(var(--fc-rgb), 0.4);
   border-radius: 2px;
 }
 
@@ -119,28 +131,26 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  background: rgba(246,173,85,0.12);
-  border: 1px solid rgba(246,173,85,0.3);
+  background: rgba(var(--fc-rgb), 0.12);
+  border: 1px solid rgba(var(--fc-rgb), 0.3);
   border-radius: 20px;
   padding: 4px 12px;
-  font-size: 0.82rem;
-  color: #f6ad55;
-  font-weight: 700;
+  font-family: var(--font-display);
+  font-size: 0.84rem;
+  color: var(--fc-accent-bright);
+  font-weight: 600;
   white-space: nowrap;
 }
 
 /* ── WILD INDICATOR ─────────────────────────────────────────────────────── */
 .fc-wild-info {
   font-size: 0.78rem;
-  color: rgba(255,255,255,0.55);
+  color: var(--ink-dim);
   text-align: center;
   padding: 3px 0;
 }
 
-.fc-wild-highlight { color: #f6ad55; font-weight: 700; }
-
-/* ── SCORE PT COLOR (override teal) ──────────────────────────────────────── */
-.fc-scope [style*="color: #4fd1c5"] { color: #f6ad55 !important; }
+.fc-wild-highlight { color: var(--fc-accent-bright); font-weight: 700; }
 
 /* ── DESKTOP ─────────────────────────────────────────────────────────────── */
 @media (min-width: 640px) {

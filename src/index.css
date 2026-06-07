@@ -1,3 +1,24 @@
+/* ============================================================
+   "Midnight Card Lounge" — art-deco casino theme
+   Deep emerald felt + brass/gold foil + warm ivory ink,
+   set in a Fraunces/Manrope display-serif & geometric-sans pairing.
+   ============================================================ */
+:root {
+  --felt: #0e3b2e;
+  --felt-deep: #07211a;
+  --felt-light: #155544;
+  --ink: #f4ecd8;
+  --ink-dim: rgba(244, 236, 216, 0.62);
+  --ink-faint: rgba(244, 236, 216, 0.32);
+  --gold: #d4af6a;
+  --gold-bright: #f0cf8c;
+  --gold-dim: rgba(212, 175, 106, 0.35);
+  --ruby: #b3473f;
+
+  --font-display: "Fraunces", "Iowan Old Style", Georgia, serif;
+  --font-body: "Manrope", -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
 * {
   margin: 0;
   padding: 0;
@@ -19,8 +40,18 @@ html, body, #root {
 body {
   /* Prevents overscroll rubber-banding revealing blank background */
   overscroll-behavior: none;
-  /* Dark fallback so no white gaps appear beside centered containers on desktop */
-  background: #071428;
+  font-family: var(--font-body);
+  color: var(--ink);
+  /* Dark emerald felt with a faint vignette so no flat gaps show beside centered containers */
+  background:
+    radial-gradient(120% 90% at 50% -10%, rgba(21, 85, 68, 0.55), transparent 60%),
+    radial-gradient(140% 100% at 50% 110%, rgba(7, 33, 26, 0.9), transparent 55%),
+    var(--felt-deep);
+}
+
+h1, h2, h3, h4 {
+  font-family: var(--font-display);
+  letter-spacing: 0.01em;
 }
 
 /* Each page/container manages its own overflow.

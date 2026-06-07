@@ -4,8 +4,8 @@
   /* dvh collapses with iOS browser chrome; subtract bottom nav + home indicator */
   height: calc(100dvh - 65px - env(safe-area-inset-bottom));
   /* top inset keeps the title clear of the notch/camera cutout */
-  padding: calc(24px + env(safe-area-inset-top)) 20px 20px;
-  color: white;
+  padding: calc(28px + env(safe-area-inset-top)) 20px 20px;
+  color: var(--ink);
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
 }
@@ -15,10 +15,13 @@
 }
 
 .settings-title {
-  font-size: 30px;
-  font-weight: 700;
-  margin-bottom: 24px;
-  letter-spacing: -0.01em;
+  font-family: var(--font-display);
+  font-size: 32px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  margin-bottom: 26px;
+  color: var(--gold-bright);
+  text-shadow: 0 0 20px var(--gold-dim);
 }
 
 .settings-section {
@@ -29,20 +32,22 @@
   font-size: 0.76rem;
   font-weight: 700;
   text-transform: uppercase;
-  letter-spacing: 0.09em;
-  color: rgba(255, 255, 255, 0.4);
+  letter-spacing: 0.14em;
+  color: var(--ink-faint);
   margin: 0 0 10px 4px;
 }
 
 .settings-item {
   width: 100%;
   padding: 17px 18px;
-  background: rgba(255,255,255,0.08);
-  color: white;
-  border-radius: 14px;
-  border: 1px solid rgba(255,255,255,0.14);
-  font-size: 1.05rem;
+  background: rgba(244, 236, 216, 0.05);
+  color: var(--ink);
+  border-radius: 2px;
+  border: 1px solid var(--gold-dim);
+  font-family: var(--font-body);
+  font-size: 1.02rem;
   font-weight: 500;
+  letter-spacing: 0.01em;
   margin-bottom: 14px;
   text-align: left;
   cursor: pointer;
@@ -50,41 +55,46 @@
   appearance: none;
   touch-action: manipulation;
   min-height: 52px;
-  transition: background 0.15s;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
 }
 
 .settings-item:active,
 .settings-item:hover {
-  background: rgba(255,255,255,0.13);
+  background: rgba(212, 175, 106, 0.12);
+  border-color: var(--gold);
+  color: var(--gold-bright);
 }
 
 .logout-btn {
   width: 100%;
   padding: 17px;
-  background: rgba(229,62,62,0.85);
-  border: 1px solid rgba(229,62,62,0.5);
-  border-radius: 14px;
-  font-size: 1.05rem;
+  background: rgba(179, 71, 63, 0.18);
+  border: 1px solid rgba(179, 71, 63, 0.55);
+  border-radius: 2px;
+  font-family: var(--font-body);
+  font-size: 1.02rem;
   font-weight: 700;
-  color: white;
+  letter-spacing: 0.02em;
+  color: #e8a39d;
   cursor: pointer;
   margin-bottom: 10px;
   -webkit-appearance: none;
   appearance: none;
   touch-action: manipulation;
   min-height: 52px;
-  transition: background 0.15s;
+  transition: background 0.15s, color 0.15s;
 }
 
 .logout-btn:active,
 .logout-btn:hover {
-  background: rgba(197,48,48,0.9);
+  background: rgba(179, 71, 63, 0.32);
+  color: #ffffff;
 }
 
 .settings-version {
   text-align: center;
   font-size: 0.78rem;
-  color: rgba(255, 255, 255, 0.25);
+  color: var(--ink-faint);
   margin-top: 12px;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.06em;
 }

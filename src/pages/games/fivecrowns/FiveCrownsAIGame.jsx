@@ -415,7 +415,7 @@ export default function FiveCrownsAIGame() {
           <div style={{ fontSize: '0.78rem', color: 'rgba(255,255,255,0.45)' }}>
             Round {gs.round}/{TOTAL_ROUNDS}
           </div>
-          <div style={{ fontSize: '0.7rem', color: '#f6ad55' }}>
+          <div style={{ fontSize: '0.7rem', color: 'var(--fc-accent-bright)' }}>
             Wild: {wr}s
           </div>
         </div>
@@ -425,9 +425,9 @@ export default function FiveCrownsAIGame() {
 
         {/* ── SCORE STRIP — running totals only, no live hand score ── */}
         <div className="golf-table-scoreline">
-          <span>You: <strong style={{ color: '#f6ad55' }}>{humanTotal}</strong></span>
+          <span>You: <strong style={{ color: 'var(--fc-accent-bright)' }}>{humanTotal}</strong></span>
           {aiTotals.map((t, i) => (
-            <span key={i}>AI {i + 1}: <strong style={{ color: '#f6ad55' }}>{t}</strong></span>
+            <span key={i}>AI {i + 1}: <strong style={{ color: 'var(--fc-accent-bright)' }}>{t}</strong></span>
           ))}
         </div>
 
@@ -445,7 +445,7 @@ export default function FiveCrownsAIGame() {
                   AI {i + 1}
                   {isThinking && <span className="golf-thinking-dot" />}
                   {isRevealed ? (
-                    <span style={{ color: '#f6ad55', fontSize: '0.75rem', fontWeight: 700 }}>
+                    <span style={{ color: 'var(--fc-accent-bright)', fontSize: '0.75rem', fontWeight: 700 }}>
                       {revealedScore}pt
                     </span>
                   ) : (
@@ -488,7 +488,7 @@ export default function FiveCrownsAIGame() {
             )}
             {/* Show score only after you've gone out or finished your final turn */}
             {humanRevealed && (
-              <span style={{ color: '#f6ad55', fontSize: '0.8rem', fontWeight: 700 }}>
+              <span style={{ color: 'var(--fc-accent-bright)', fontSize: '0.8rem', fontWeight: 700 }}>
                 {humanRevealedScore}pt
               </span>
             )}
@@ -509,7 +509,7 @@ export default function FiveCrownsAIGame() {
         <div className="golf-modal-overlay">
           <div className="golf-modal">
             <h3>Round {gs.round} Complete</h3>
-            <div style={{ fontSize: '0.8rem', color: '#f6ad55', textAlign: 'center', marginBottom: 12 }}>
+            <div style={{ fontSize: '0.8rem', color: 'var(--fc-accent-bright)', textAlign: 'center', marginBottom: 12 }}>
               Wild was: {wr}s · {handSize(gs.round)} cards
             </div>
             <PlayerStandingsList players={roundScoreEntries} highlightBest />

@@ -7,8 +7,8 @@ import LobbyPlayerList from '../../../components/LobbyPlayerList';
 import { fetchUserPhotoURL } from '../../../utils/profilePhoto';
 import './css/Golf.css';
 
-const AI_AVATAR_STYLE = { background: '#4fd1c5', color: '#1a202c' };
-const AI_BADGE_STYLE = { background: 'rgba(79,209,197,0.15)', color: '#4fd1c5' };
+const AI_AVATAR_STYLE = { background: 'var(--gold)', color: 'var(--felt-deep)' };
+const AI_BADGE_STYLE = { background: 'rgba(212,175,106,0.15)', color: 'var(--gold)' };
 
 const DIFFICULTY_DESC = {
   easy: 'Makes mistakes. Good for beginners.',

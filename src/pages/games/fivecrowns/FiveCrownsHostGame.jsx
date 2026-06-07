@@ -8,7 +8,7 @@ import { fetchUserPhotoURL } from '../../../utils/profilePhoto';
 import '../golf/css/Golf.css';
 import './css/FiveCrowns.css';
 
-const AI_AVATAR_STYLE = { background: '#f6ad55', color: '#1a202c' };
+const AI_AVATAR_STYLE = { background: 'var(--fc-accent)', color: 'var(--ink)' };
 
 const DIFFICULTY_DESC = {
   easy: 'Makes mistakes. Good for beginners.',
