@@ -4,6 +4,7 @@ import { doc, setDoc, onSnapshot, updateDoc, serverTimestamp } from 'firebase/fi
 import { db, auth } from '../../../firebase';
 import { generateRoomCode, buildInitialMultiplayerState } from './utils/gameLogic';
 import LobbyPlayerList from '../../../components/LobbyPlayerList';
+import ShareCodeButton from '../../../components/ShareCodeButton';
 import { fetchUserPhotoURL } from '../../../utils/profilePhoto';
 import './css/Golf.css';
 
@@ -186,6 +187,7 @@ export default function GolfHostGame() {
         <div>
           <div className="golf-section-label">Room Code — share with friends</div>
           <div className="golf-room-code">{roomId}</div>
+          <ShareCodeButton roomId={roomId} gameName="Golf" />
         </div>
 
         <div>

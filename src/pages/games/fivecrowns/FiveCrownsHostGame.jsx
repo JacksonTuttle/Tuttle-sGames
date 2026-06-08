@@ -4,6 +4,7 @@ import { doc, setDoc, onSnapshot, updateDoc, serverTimestamp } from 'firebase/fi
 import { db, auth } from '../../../firebase';
 import { generateRoomCode, buildInitialFCState } from './utils/gameLogic';
 import LobbyPlayerList from '../../../components/LobbyPlayerList';
+import ShareCodeButton from '../../../components/ShareCodeButton';
 import { fetchUserPhotoURL } from '../../../utils/profilePhoto';
 import '../golf/css/Golf.css';
 import './css/FiveCrowns.css';
@@ -166,6 +167,7 @@ export default function FiveCrownsHostGame() {
         <div>
           <div className="golf-section-label">Room Code — share with friends</div>
           <div className="golf-room-code">{roomId}</div>
+          <ShareCodeButton roomId={roomId} gameName="Five Crowns" />
         </div>
 
         <div>
