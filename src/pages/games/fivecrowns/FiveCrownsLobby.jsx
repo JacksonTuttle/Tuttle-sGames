@@ -4,6 +4,8 @@ import { doc, onSnapshot } from 'firebase/firestore';
 import { db, auth } from '../../../firebase';
 import LobbyPlayerList from '../../../components/LobbyPlayerList';
 import ShareCodeButton from '../../../components/ShareCodeButton';
+import InviteFriendButton from '../../../components/InviteFriendButton';
+import { setActiveGame, clearActiveGame } from '../../../utils/friends';
 import '../golf/css/Golf.css';
 import './css/FiveCrowns.css';
 
@@ -17,6 +19,13 @@ export default function FiveCrownsLobby() {
   const [error, setError] = useState('');
 
   const user = auth.currentUser;
+
+  // Track this user's active lobby so friends can see and join
+  useEffect(() => {
+    if (!roomId || !user?.uid) return;
+    setActiveGame(user.uid, { game: 'fivecrowns', roomCode: roomId, status: 'lobby' });
+    return () => { clearActiveGame(user.uid); };
+  }, [roomId, user?.uid]);
 
   useEffect(() => {
     if (!roomId) return;
@@ -64,6 +73,8 @@ export default function FiveCrownsLobby() {
             aiAvatarStyle={AI_AVATAR_STYLE}
           />
         </div>
+
+        <InviteFriendButton game="fivecrowns" gameLabel="Five Crowns" roomCode={roomId} />
 
         <div className="golf-info">Waiting for the host to start the game...</div>
       </div>

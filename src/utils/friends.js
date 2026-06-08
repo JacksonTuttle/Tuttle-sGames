@@ -1,0 +1,166 @@
+/**
+ * friends.js — Firestore helpers for the Friends system.
+ *
+ * Data model (see plan for full rationale): every document is designed so it
+ * only ever needs to be written by one of the two users it names — no
+ * cross-user-document writes — so the Firestore security rules can stay simple
+ * ("allow if your uid is one of the named parties").
+ *
+ *   users/{uid}.friendCode   — persistent 6-char code, lazily generated
+ *   users/{uid}.displayName  — kept in sync (self-write) so friends can be listed by name
+ *   users/{uid}.lastSeen     — global presence heartbeat (see usePresence)
+ *   users/{uid}.activeGame   — { game, roomCode, status } | null, self-written on lobby/game enter+exit
+ *   friendCodes/{code}       — { uid } lookup table for "search by code"
+ *   friendRequests/{id}      — { fromUid, toUid, status: 'pending', ... }
+ *   friendships/{uidA_uidB}  — { uids: [uidA, uidB] }, doc id is the sorted pair
+ *   gameInvites/{id}         — { fromUid, toUid, game, roomCode, status: 'pending' }
+ */
+import {
+  collection, doc, getDoc, getDocs, setDoc, deleteDoc, addDoc,
+  query, where, documentId, onSnapshot, serverTimestamp,
+} from 'firebase/firestore';
+import { db } from '../firebase';
+
+const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const FRIEND_CODE_ATTEMPTS = 5;
+
+function generateFriendCode() {
+  return Array.from({ length: 6 }, () => CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)]).join('');
+}
+
+function pairId(uidA, uidB) {
+  return [uidA, uidB].sort().join('_');
+}
+
+/** Splits an array into chunks for Firestore's 10-item `in` query limit. */
+function chunk(arr, size) {
+  const out = [];
+  for (let i = 0; i < arr.length; i += size) out.push(arr.slice(i, i + size));
+  return out;
+}
+
+/**
+ * Returns the user's persistent friend code, generating and claiming a unique
+ * one on first use. Also keeps `displayName` in sync on the user's own doc
+ * (self-write) so other users can see their name in lists/requests.
+ */
+export async function fetchOrCreateFriendCode(uid, { displayName } = {}) {
+  if (!uid) return null;
+  const userRef = doc(db, 'users', uid);
+  const snap = await getDoc(userRef);
+  const data = snap.exists() ? snap.data() : {};
+
+  if (displayName && displayName !== data.displayName) {
+    await setDoc(userRef, { displayName }, { merge: true });
+  }
+
+  if (data.friendCode) return data.friendCode;
+
+  for (let attempt = 0; attempt < FRIEND_CODE_ATTEMPTS; attempt++) {
+    const code = generateFriendCode();
+    const codeRef = doc(db, 'friendCodes', code);
+    const codeSnap = await getDoc(codeRef);
+    if (!codeSnap.exists()) {
+      await setDoc(codeRef, { uid });
+      await setDoc(userRef, { friendCode: code }, { merge: true });
+      return code;
+    }
+  }
+  return null;
+}
+
+/** Looks up a uid from a friend code, or null if no one has claimed it. */
+export async function findUidByFriendCode(code) {
+  const trimmed = (code || '').trim().toUpperCase();
+  if (trimmed.length !== 6) return null;
+  const snap = await getDoc(doc(db, 'friendCodes', trimmed));
+  return snap.exists() ? snap.data().uid : null;
+}
+
+export async function sendFriendRequest({ fromUid, fromName, fromPhotoURL, toUid, toName, toPhotoURL }) {
+  await addDoc(collection(db, 'friendRequests'), {
+    fromUid, fromName, fromPhotoURL: fromPhotoURL || null,
+    toUid, toName: toName || 'Player', toPhotoURL: toPhotoURL || null,
+    status: 'pending',
+    createdAt: serverTimestamp(),
+  });
+}
+
+export async function cancelFriendRequest(requestId) {
+  await deleteDoc(doc(db, 'friendRequests', requestId));
+}
+
+/** Accepting creates the mutual friendship doc; declining just removes the request. */
+export async function respondToFriendRequest(request, accept) {
+  if (accept) {
+    await setDoc(doc(db, 'friendships', pairId(request.fromUid, request.toUid)), {
+      uids: [request.fromUid, request.toUid].sort(),
+      createdAt: serverTimestamp(),
+    });
+  }
+  await deleteDoc(doc(db, 'friendRequests', request.id));
+}
+
+export async function removeFriend(myUid, friendUid) {
+  await deleteDoc(doc(db, 'friendships', pairId(myUid, friendUid)));
+}
+
+export function listenIncomingRequests(uid, callback) {
+  if (!uid) return () => {};
+  const q = query(collection(db, 'friendRequests'), where('toUid', '==', uid), where('status', '==', 'pending'));
+  return onSnapshot(q, snap => callback(snap.docs.map(d => ({ id: d.id, ...d.data() }))), () => callback([]));
+}
+
+export function listenOutgoingRequests(uid, callback) {
+  if (!uid) return () => {};
+  const q = query(collection(db, 'friendRequests'), where('fromUid', '==', uid), where('status', '==', 'pending'));
+  return onSnapshot(q, snap => callback(snap.docs.map(d => ({ id: d.id, ...d.data() }))), () => callback([]));
+}
+
+/** Streams the list of friend uids (the "other" uid in each friendship doc). */
+export function listenFriendUids(uid, callback) {
+  if (!uid) return () => {};
+  const q = query(collection(db, 'friendships'), where('uids', 'array-contains', uid));
+  return onSnapshot(q, snap => callback(
+    snap.docs.map(d => d.data().uids.find(u => u !== uid)).filter(Boolean)
+  ), () => callback([]));
+}
+
+/** Batch-fetches `users/{uid}` profiles (chunks of 10 to respect the `in` query limit). */
+export async function fetchUserProfiles(uids) {
+  const unique = [...new Set(uids)].filter(Boolean);
+  if (unique.length === 0) return [];
+  const results = await Promise.all(chunk(unique, 10).map(async ids => {
+    const snap = await getDocs(query(collection(db, 'users'), where(documentId(), 'in', ids)));
+    return snap.docs.map(d => ({ uid: d.id, ...d.data() }));
+  }));
+  return results.flat();
+}
+
+export async function setActiveGame(uid, info) {
+  if (!uid) return;
+  try { await setDoc(doc(db, 'users', uid), { activeGame: info }, { merge: true }); } catch {}
+}
+
+export async function clearActiveGame(uid) {
+  if (!uid) return;
+  try { await setDoc(doc(db, 'users', uid), { activeGame: null }, { merge: true }); } catch {}
+}
+
+export async function sendGameInvite({ fromUid, fromName, toUid, game, roomCode }) {
+  await addDoc(collection(db, 'gameInvites'), {
+    fromUid, fromName, toUid, game, roomCode,
+    status: 'pending',
+    createdAt: serverTimestamp(),
+  });
+}
+
+export async function dismissGameInvite(inviteId) {
+  await deleteDoc(doc(db, 'gameInvites', inviteId));
+}
+
+export function listenGameInvites(uid, callback) {
+  if (!uid) return () => {};
+  const q = query(collection(db, 'gameInvites'), where('toUid', '==', uid), where('status', '==', 'pending'));
+  return onSnapshot(q, snap => callback(snap.docs.map(d => ({ id: d.id, ...d.data() }))), () => callback([]));
+}

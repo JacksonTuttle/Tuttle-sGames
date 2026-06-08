@@ -1,8 +1,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { doc, getDoc, updateDoc, arrayUnion } from 'firebase/firestore';
-import { db, auth } from '../firebase';
-import { fetchUserPhotoURL } from '../utils/profilePhoto';
+import { auth } from '../firebase';
+import { joinRoomByCode } from '../utils/joinRoom';
 
 /**
  * Shared "enter a room code to join" screen for Golf and Five Crowns
@@ -28,53 +27,10 @@ export default function JoinGamePage({ roomCollection, gameRoute, title, contain
     setLoading(true);
     setError('');
     try {
-      const roomRef = doc(db, roomCollection, trimmed);
-      const snap = await getDoc(roomRef);
-
-      if (!snap.exists()) {
-        setError('Room not found. Check the code and try again.');
-        setLoading(false);
-        return;
-      }
-
-      const data = snap.data();
-
-      if (data.status === 'playing') {
-        // Game in progress — only let existing players back in
-        const alreadyIn = data.players.some(p => p.uid === user.uid);
-        if (alreadyIn) {
-          navigate(`${gameRoute}/game/${trimmed}`);
-        } else {
-          setError('This game is already in progress.');
-          setLoading(false);
-        }
-        return;
-      }
-
-      if (data.status !== 'waiting') {
-        setError('This game is no longer available.');
-        setLoading(false);
-        return;
-      }
-
-      const maxHumans = data.maxHumanPlayers || 6;
-      if (data.players.length >= maxHumans) {
-        setError(`This room is full (${maxHumans} human player${maxHumans > 1 ? 's' : ''} max).`);
-        setLoading(false);
-        return;
-      }
-
-      const alreadyIn = data.players.some(p => p.uid === user.uid);
-      if (!alreadyIn) {
-        const photoURL = await fetchUserPhotoURL(user.uid);
-        await updateDoc(roomRef, {
-          players: arrayUnion({ uid: user.uid, name: displayName, photoURL }),
-        });
-      }
-
-      navigate(`${gameRoute}/lobby/${trimmed}`);
-    } catch {
-      setError('Something went wrong. Please try again.');
+      const route = await joinRoomByCode({ roomCollection, gameRoute, code: trimmed, user, displayName });
+      navigate(route);
+    } catch (err) {
+      setError(err.message || 'Something went wrong. Please try again.');
       setLoading(false);
     }
   };

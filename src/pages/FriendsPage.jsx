@@ -1,0 +1,310 @@
+import { useState, useEffect, useCallback } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { auth } from '../firebase';
+import PlayerAvatar from '../components/PlayerAvatar';
+import ShareCodeButton from '../components/ShareCodeButton';
+import { shortName, formatLastSeen, isOnline } from '../utils/format';
+import { joinRoomByCode } from '../utils/joinRoom';
+import {
+  fetchOrCreateFriendCode, findUidByFriendCode, sendFriendRequest, cancelFriendRequest,
+  respondToFriendRequest, removeFriend, listenIncomingRequests, listenOutgoingRequests,
+  listenFriendUids, fetchUserProfiles, listenGameInvites, dismissGameInvite,
+} from '../utils/friends';
+import './css/FriendsPage.css';
+
+const GAME_INFO = {
+  golf: { label: 'Golf', collection: 'golfRooms', route: '/golf' },
+  fivecrowns: { label: 'Five Crowns', collection: 'fivecrownRooms', route: '/fivecrowns' },
+};
+
+const PROFILE_REFRESH_MS = 30_000;
+
+const SUB_TABS = [
+  { key: 'friends', label: 'Friends' },
+  { key: 'add', label: 'Add' },
+  { key: 'requests', label: 'Requests' },
+];
+
+export default function FriendsPage() {
+  const navigate = useNavigate();
+  const user = auth.currentUser;
+  const myUid = user?.uid;
+  const myName = user?.displayName || user?.email?.split('@')[0] || 'Player';
+
+  const [subTab, setSubTab] = useState('friends');
+  const [myCode, setMyCode] = useState(null);
+
+  const [friendUids, setFriendUids] = useState([]);
+  const [friends, setFriends] = useState([]);
+  const [incoming, setIncoming] = useState([]);
+  const [outgoing, setOutgoing] = useState([]);
+  const [invites, setInvites] = useState([]);
+
+  const [searchCode, setSearchCode] = useState('');
+  const [searchBusy, setSearchBusy] = useState(false);
+  const [searchError, setSearchError] = useState('');
+  const [searchSent, setSearchSent] = useState(false);
+
+  const [actionError, setActionError] = useState('');
+
+  // Lazily generate/fetch this user's friend code (also syncs displayName)
+  useEffect(() => {
+    if (!myUid) return;
+    let cancelled = false;
+    fetchOrCreateFriendCode(myUid, { displayName: myName }).then(code => {
+      if (!cancelled) setMyCode(code);
+    });
+    return () => { cancelled = true; };
+  }, [myUid, myName]);
+
+  // Live listeners for friendships, requests, and invites
+  useEffect(() => {
+    if (!myUid) return;
+    const unsubs = [
+      listenFriendUids(myUid, setFriendUids),
+      listenIncomingRequests(myUid, setIncoming),
+      listenOutgoingRequests(myUid, setOutgoing),
+      listenGameInvites(myUid, setInvites),
+    ];
+    return () => unsubs.forEach(u => u());
+  }, [myUid]);
+
+  // Friend profiles (name, photo, online status, active game) — refetched
+  // whenever the friend list changes, and periodically so status stays fresh
+  const refreshProfiles = useCallback(() => {
+    if (friendUids.length === 0) { setFriends([]); return; }
+    fetchUserProfiles(friendUids).then(setFriends);
+  }, [friendUids]);
+
+  useEffect(() => {
+    refreshProfiles();
+    const id = setInterval(refreshProfiles, PROFILE_REFRESH_MS);
+    return () => clearInterval(id);
+  }, [refreshProfiles]);
+
+  const pendingUidSet = new Set([
+    ...incoming.map(r => r.fromUid),
+    ...outgoing.map(r => r.toUid),
+  ]);
+
+  const handleSendRequest = async () => {
+    const trimmed = searchCode.trim().toUpperCase();
+    if (trimmed.length !== 6) {
+      setSearchError('Enter the full 6-character friend code.');
+      return;
+    }
+    setSearchBusy(true);
+    setSearchError('');
+    setSearchSent(false);
+    try {
+      const targetUid = await findUidByFriendCode(trimmed);
+      if (!targetUid) { setSearchError('No one has that friend code.'); return; }
+      if (targetUid === myUid) { setSearchError("That's your own code!"); return; }
+      if (friendUids.includes(targetUid)) { setSearchError('You are already friends.'); return; }
+      if (pendingUidSet.has(targetUid)) { setSearchError('A friend request is already pending.'); return; }
+
+      const [target] = await fetchUserProfiles([targetUid]);
+      await sendFriendRequest({
+        fromUid: myUid, fromName: myName, fromPhotoURL: user?.photoURL || null,
+        toUid: targetUid, toName: target?.displayName, toPhotoURL: target?.photoURL,
+      });
+      setSearchSent(true);
+      setSearchCode('');
+    } catch {
+      setSearchError('Something went wrong. Please try again.');
+    } finally {
+      setSearchBusy(false);
+    }
+  };
+
+  const handleAccept = (request) => respondToFriendRequest(request, true).catch(() => {});
+  const handleDecline = (request) => respondToFriendRequest(request, false).catch(() => {});
+  const handleCancel = (request) => cancelFriendRequest(request.id).catch(() => {});
+  const handleRemoveFriend = (friendUid) => {
+    if (!window.confirm('Remove this friend?')) return;
+    removeFriend(myUid, friendUid).catch(() => {});
+  };
+
+  const goToRoom = async (game, roomCode) => {
+    const info = GAME_INFO[game];
+    if (!info) return;
+    setActionError('');
+    try {
+      const route = await joinRoomByCode({
+        roomCollection: info.collection, gameRoute: info.route,
+        code: roomCode, user, displayName: myName,
+      });
+      navigate(route);
+    } catch (err) {
+      setActionError(err.message || 'Could not join that game.');
+    }
+  };
+
+  const handleJoinFriend = (friend) => goToRoom(friend.activeGame.game, friend.activeGame.roomCode);
+
+  const handleAcceptInvite = async (invite) => {
+    await goToRoom(invite.game, invite.roomCode);
+    dismissGameInvite(invite.id).catch(() => {});
+  };
+  const handleDismissInvite = (invite) => dismissGameInvite(invite.id).catch(() => {});
+
+  const requestCount = incoming.length;
+
+  return (
+    <div className="settings-container friends-page">
+      <div className="settings-content">
+        <h1 className="settings-title">Friends</h1>
+
+        {invites.length > 0 && (
+          <div className="settings-section">
+            <h2 className="settings-section-label">Game Invites</h2>
+            <div className="golf-player-list">
+              {invites.map(invite => (
+                <div key={invite.id} className="golf-player-item friend-invite-item">
+                  <PlayerAvatar name={invite.fromName} photoURL={null} />
+                  <span>
+                    <strong>{shortName(invite.fromName)}</strong> invited you to {GAME_INFO[invite.game]?.label || invite.game}
+                  </span>
+                  <div className="friend-row-actions">
+                    <button className="golf-btn primary small" onClick={() => handleAcceptInvite(invite)}>Join</button>
+                    <button className="golf-btn small" onClick={() => handleDismissInvite(invite)}>Dismiss</button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {actionError && <div className="golf-error">{actionError}</div>}
+
+        <div className="friends-subtabs">
+          {SUB_TABS.map(t => (
+            <button
+              key={t.key}
+              className={`friends-subtab-btn${subTab === t.key ? ' selected' : ''}`}
+              onClick={() => setSubTab(t.key)}
+            >
+              {t.label}
+              {t.key === 'requests' && requestCount > 0 && <span className="friends-badge">{requestCount}</span>}
+            </button>
+          ))}
+        </div>
+
+        {subTab === 'friends' && (
+          <div className="settings-section">
+            {friends.length === 0 ? (
+              <div className="golf-info">
+                You haven't added any friends yet. Switch to the "Add" tab to find them by friend code.
+              </div>
+            ) : (
+              <div className="golf-player-list">
+                {friends.map(friend => {
+                  const online = isOnline(friend.lastSeen);
+                  const joinable = friend.activeGame?.status === 'lobby' && GAME_INFO[friend.activeGame.game];
+                  return (
+                    <div key={friend.uid} className="golf-player-item friend-row">
+                      <span className={`friend-status-dot${online ? ' online' : ''}`} />
+                      <PlayerAvatar name={friend.displayName || 'Player'} photoURL={friend.photoURL} />
+                      <span className="friend-row-info">
+                        <span className="friend-row-name">{shortName(friend.displayName || 'Player')}</span>
+                        <span className="friend-row-status">{formatLastSeen(friend.lastSeen)}</span>
+                      </span>
+                      <div className="friend-row-actions">
+                        {joinable && (
+                          <button className="golf-btn primary small" onClick={() => handleJoinFriend(friend)}>
+                            Join {GAME_INFO[friend.activeGame.game].label}
+                          </button>
+                        )}
+                        <button className="golf-btn small danger" onClick={() => handleRemoveFriend(friend.uid)}>Remove</button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+
+        {subTab === 'add' && (
+          <div className="settings-section">
+            <h2 className="settings-section-label">Your Friend Code</h2>
+            {myCode ? (
+              <>
+                <div className="golf-room-code friend-code-display">{myCode}</div>
+                <ShareCodeButton roomId={myCode} gameName="me on TuttlesGames — friend code" />
+              </>
+            ) : (
+              <div className="golf-info">Generating your friend code...</div>
+            )}
+
+            <h2 className="settings-section-label friend-add-label">Add a Friend</h2>
+            <input
+              className="golf-input"
+              maxLength={6}
+              placeholder="ABC123"
+              value={searchCode}
+              onChange={e => { setSearchCode(e.target.value.toUpperCase()); setSearchError(''); setSearchSent(false); }}
+              onKeyDown={e => e.key === 'Enter' && handleSendRequest()}
+            />
+            {searchError && <div className="golf-error">{searchError}</div>}
+            {searchSent && <div className="golf-info">Friend request sent!</div>}
+            <button
+              className="golf-btn primary"
+              disabled={searchBusy || searchCode.trim().length < 6}
+              onClick={handleSendRequest}
+            >
+              {searchBusy ? 'Searching...' : 'Send Friend Request'}
+            </button>
+            <div className="golf-info">
+              Ask a friend for their friend code (shown above on their device) to add them.
+            </div>
+          </div>
+        )}
+
+        {subTab === 'requests' && (
+          <div className="settings-section">
+            <h2 className="settings-section-label">Incoming</h2>
+            {incoming.length === 0 ? (
+              <div className="golf-info">No incoming requests.</div>
+            ) : (
+              <div className="golf-player-list">
+                {incoming.map(req => (
+                  <div key={req.id} className="golf-player-item friend-row">
+                    <PlayerAvatar name={req.fromName} photoURL={req.fromPhotoURL} />
+                    <span className="friend-row-info">
+                      <span className="friend-row-name">{shortName(req.fromName)}</span>
+                    </span>
+                    <div className="friend-row-actions">
+                      <button className="golf-btn primary small" onClick={() => handleAccept(req)}>Accept</button>
+                      <button className="golf-btn small" onClick={() => handleDecline(req)}>Decline</button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <h2 className="settings-section-label friend-add-label">Outgoing</h2>
+            {outgoing.length === 0 ? (
+              <div className="golf-info">No outgoing requests.</div>
+            ) : (
+              <div className="golf-player-list">
+                {outgoing.map(req => (
+                  <div key={req.id} className="golf-player-item friend-row">
+                    <PlayerAvatar name={req.toName} photoURL={req.toPhotoURL} />
+                    <span className="friend-row-info">
+                      <span className="friend-row-name">{shortName(req.toName)}</span>
+                      <span className="friend-row-status">Pending</span>
+                    </span>
+                    <div className="friend-row-actions">
+                      <button className="golf-btn small" onClick={() => handleCancel(req)}>Cancel</button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

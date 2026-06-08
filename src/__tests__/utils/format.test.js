@@ -1,5 +1,5 @@
-import { describe, it, expect } from 'vitest';
-import { shortName } from '../../utils/format';
+import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
+import { shortName, formatLastSeen, isOnline } from '../../utils/format';
 
 describe('shortName', () => {
   it('shortens a two-word name to "First L."', () => {
@@ -20,5 +20,60 @@ describe('shortName', () => {
 
   it('handles extra whitespace', () => {
     expect(shortName('  Bob  Smith  ')).toBe('Bob S.');
+  });
+});
+
+describe('isOnline', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  const makeTimestamp = (msAgo) => ({
+    toDate: () => new Date(Date.now() - msAgo),
+  });
+
+  it('returns true when lastSeen is less than 2 minutes ago', () => {
+    expect(isOnline(makeTimestamp(60_000))).toBe(true);
+  });
+
+  it('returns false when lastSeen is more than 2 minutes ago', () => {
+    expect(isOnline(makeTimestamp(3 * 60_000))).toBe(false);
+  });
+
+  it('returns false for null/undefined', () => {
+    expect(isOnline(null)).toBe(false);
+    expect(isOnline(undefined)).toBe(false);
+  });
+});
+
+describe('formatLastSeen', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  const makeTimestamp = (msAgo) => ({
+    toDate: () => new Date(Date.now() - msAgo),
+  });
+
+  it('returns "Online" within 2 minutes', () => {
+    expect(formatLastSeen(makeTimestamp(30_000))).toBe('Online');
+  });
+
+  it('returns minutes ago between 2-60 minutes', () => {
+    expect(formatLastSeen(makeTimestamp(5 * 60_000))).toBe('5m ago');
+  });
+
+  it('returns hours ago between 1-24 hours', () => {
+    expect(formatLastSeen(makeTimestamp(3 * 60 * 60_000))).toBe('3h ago');
+  });
+
+  it('returns days ago between 1-7 days', () => {
+    expect(formatLastSeen(makeTimestamp(2 * 24 * 60 * 60_000))).toBe('2d ago');
+  });
+
+  it('returns "A while ago" beyond 7 days', () => {
+    expect(formatLastSeen(makeTimestamp(10 * 24 * 60 * 60_000))).toBe('A while ago');
+  });
+
+  it('returns "Offline" for null', () => {
+    expect(formatLastSeen(null)).toBe('Offline');
   });
 });

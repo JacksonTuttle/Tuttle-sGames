@@ -5,7 +5,9 @@ import { db, auth } from '../../../firebase';
 import { generateRoomCode, buildInitialMultiplayerState } from './utils/gameLogic';
 import LobbyPlayerList from '../../../components/LobbyPlayerList';
 import ShareCodeButton from '../../../components/ShareCodeButton';
+import InviteFriendButton from '../../../components/InviteFriendButton';
 import { fetchUserPhotoURL } from '../../../utils/profilePhoto';
+import { setActiveGame, clearActiveGame } from '../../../utils/friends';
 import './css/Golf.css';
 
 const AI_AVATAR_STYLE = { background: 'var(--gold)', color: 'var(--felt-deep)' };
@@ -45,6 +47,13 @@ export default function GolfHostGame() {
       }
     };
   }, [roomId]);
+
+  // Track this user's active lobby so friends can see and join
+  useEffect(() => {
+    if (!roomId || !user?.uid) return;
+    setActiveGame(user.uid, { game: 'golf', roomCode: roomId, status: 'lobby' });
+    return () => { clearActiveGame(user.uid); };
+  }, [roomId, user?.uid]);
 
   // Listen for players joining and game start
   useEffect(() => {
@@ -202,6 +211,8 @@ export default function GolfHostGame() {
             aiBadgeStyle={AI_BADGE_STYLE}
           />
         </div>
+
+        <InviteFriendButton game="golf" gameLabel="Golf" roomCode={roomId} />
 
         {!canStart && (
           <div className="golf-info">Waiting for at least 1 more human player to join...</div>

@@ -208,6 +208,14 @@
   color: #fc8181;
 }
 
+/* Compact variant for inline row actions (friends list, invite panel, etc.) */
+.golf-btn.small {
+  padding: 9px 14px;
+  min-height: 38px;
+  font-size: 0.85rem;
+  white-space: nowrap;
+}
+
 .golf-btn:disabled {
   opacity: 0.4;
   cursor: not-allowed;

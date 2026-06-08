@@ -26,7 +26,7 @@ import { groupHandForDisplay } from '../../pages/games/fivecrowns/utils/gameLogi
 import { useManualHandOrder } from '../../hooks/useManualHandOrder';
 
 const DOUBLE_TAP_MS = 400;
-const ARM_TIMEOUT_MS = 900;
+const ARM_TIMEOUT_MS = 2000;
 
 function useDoubleTap(onConfirm) {
   const [armedIdx, setArmedIdx] = useState(null);
@@ -165,24 +165,25 @@ function ManualHandRow({ cards, selectableIndices, onCardClick, sizeClass }) {
           </span>
         ))}
       </div>
-      {selectedIdx != null && (
-        <div className="fc-move-bar">
-          <button
-            type="button"
-            className="fc-move-btn"
-            disabled={selectedPos <= 0}
-            onClick={() => move(-1)}
-            aria-label="Move selected card left"
-          >‹ Move</button>
-          <button
-            type="button"
-            className="fc-move-btn"
-            disabled={selectedPos === -1 || selectedPos >= order.length - 1}
-            onClick={() => move(1)}
-            aria-label="Move selected card right"
-          >Move ›</button>
-        </div>
-      )}
+      {/* Always rendered so the bar's height is always reserved — prevents
+          the layout from shifting when a card is selected/deselected, which
+          would cause jitter mid-double-tap. */}
+      <div className="fc-move-bar" style={{ visibility: selectedIdx != null ? 'visible' : 'hidden' }}>
+        <button
+          type="button"
+          className="fc-move-btn"
+          disabled={selectedPos <= 0}
+          onClick={() => move(-1)}
+          aria-label="Move selected card left"
+        >‹ Move</button>
+        <button
+          type="button"
+          className="fc-move-btn"
+          disabled={selectedPos === -1 || selectedPos >= order.length - 1}
+          onClick={() => move(1)}
+          aria-label="Move selected card right"
+        >Move ›</button>
+      </div>
     </div>
   );
 }

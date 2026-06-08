@@ -4,6 +4,8 @@ import { doc, onSnapshot } from 'firebase/firestore';
 import { db, auth } from '../../../firebase';
 import LobbyPlayerList from '../../../components/LobbyPlayerList';
 import ShareCodeButton from '../../../components/ShareCodeButton';
+import InviteFriendButton from '../../../components/InviteFriendButton';
+import { setActiveGame, clearActiveGame } from '../../../utils/friends';
 import './css/Golf.css';
 
 const AI_AVATAR_STYLE = { background: 'var(--gold)', color: 'var(--felt-deep)' };
@@ -17,6 +19,13 @@ export default function GolfLobby() {
   const [error, setError] = useState('');
 
   const user = auth.currentUser;
+
+  // Track this user's active lobby so friends can see and join
+  useEffect(() => {
+    if (!roomId || !user?.uid) return;
+    setActiveGame(user.uid, { game: 'golf', roomCode: roomId, status: 'lobby' });
+    return () => { clearActiveGame(user.uid); };
+  }, [roomId, user?.uid]);
 
   useEffect(() => {
     if (!roomId) return;
@@ -66,6 +75,8 @@ export default function GolfLobby() {
             aiBadgeStyle={AI_BADGE_STYLE}
           />
         </div>
+
+        <InviteFriendButton game="golf" gameLabel="Golf" roomCode={roomId} />
 
         <div className="golf-info">
           Waiting for the host to start the game...

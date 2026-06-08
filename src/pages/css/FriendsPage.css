@@ -1,0 +1,109 @@
+/* =============================================================================
+   FriendsPage.css — Friends list, requests, and add-by-code UI.
+   Layered on top of the shared .settings-* and .golf-* classes (see
+   SettingsPage.css / Golf.css) so the page matches the app's visual language;
+   this file only adds the friend-specific bits those don't cover.
+   ============================================================================= */
+
+.friends-subtabs {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 22px;
+}
+
+.friends-subtab-btn {
+  flex: 1;
+  position: relative;
+  padding: 12px 8px;
+  border-radius: 2px;
+  border: 1px solid var(--gold-dim);
+  background: rgba(244, 236, 216, 0.05);
+  color: var(--ink-faint);
+  font-family: var(--font-body);
+  font-size: 0.92rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
+  touch-action: manipulation;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+
+.friends-subtab-btn.selected {
+  background: rgba(212, 175, 106, 0.16);
+  border-color: var(--gold);
+  color: var(--gold-bright);
+}
+
+.friends-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  margin-left: 6px;
+  border-radius: 9px;
+  background: var(--gold);
+  color: var(--felt-deep);
+  font-size: 0.72rem;
+  font-weight: 800;
+  vertical-align: middle;
+}
+
+.friend-add-label {
+  margin-top: 26px;
+}
+
+.friend-code-display {
+  margin-bottom: 12px;
+}
+
+.friend-row {
+  gap: 12px;
+}
+
+.friend-row-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.friend-row-name {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.friend-row-status {
+  font-size: 0.78rem;
+  color: rgba(255,255,255,0.55);
+}
+
+.friend-row-actions {
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+.friend-invite-item {
+  align-items: center;
+}
+
+/* Online/offline presence dot */
+.friend-status-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: rgba(255,255,255,0.25);
+  flex-shrink: 0;
+}
+
+.friend-status-dot.online {
+  background: #68d391;
+  box-shadow: 0 0 8px rgba(104, 211, 145, 0.7);
+}

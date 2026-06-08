@@ -39,27 +39,35 @@ describe('useManualHandOrder', () => {
     expect(result.current.separators.has(1)).toBe(false);
   });
 
-  it('resets order and separators whenever the hand length changes', () => {
+  it('preserves the existing order when a card is drawn (+1 length), appending the new card at the end', () => {
     const { result, rerender } = renderHook(({ len }) => useManualHandOrder(len), {
       initialProps: { len: 4 },
     });
 
     act(() => {
-      result.current.moveCard(0, 3);
+      result.current.moveCard(0, 3); // rearrange: [1, 2, 3, 0]
       result.current.toggleSeparator(2);
     });
     expect(result.current.order).toEqual([1, 2, 3, 0]);
     expect(result.current.separators.has(2)).toBe(true);
 
-    rerender({ len: 5 }); // a card was drawn
-    expect(result.current.order).toEqual([0, 1, 2, 3, 4]);
-    expect(result.current.separators.size).toBe(0);
+    rerender({ len: 5 }); // draw a card — new card is at original index 4
+    expect(result.current.order).toEqual([1, 2, 3, 0, 4]); // existing order preserved, new card appended
+    expect(result.current.separators.has(2)).toBe(true);   // separators preserved too
+  });
+
+  it('resets order and separators when a card is discarded (-1 length)', () => {
+    const { result, rerender } = renderHook(({ len }) => useManualHandOrder(len), {
+      initialProps: { len: 5 },
+    });
 
     act(() => {
       result.current.moveCard(0, 4);
-      result.current.toggleSeparator(0);
+      result.current.toggleSeparator(1);
     });
-    rerender({ len: 4 }); // and then discarded
+    expect(result.current.order).toEqual([1, 2, 3, 4, 0]);
+
+    rerender({ len: 4 }); // discard
     expect(result.current.order).toEqual([0, 1, 2, 3]);
     expect(result.current.separators.size).toBe(0);
   });

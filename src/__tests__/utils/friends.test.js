@@ -1,0 +1,183 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import * as friendsModule from '../../utils/friends';
+
+// ── Shared mock setup ─────────────────────────────────────────────────────────
+
+vi.mock('../../firebase', () => ({ db: {} }));
+
+// We mock firebase/firestore functions that friends.js calls, replacing them
+// per-test via vi.mocked / mockResolvedValue / mockImplementation.
+const mockGetDoc = vi.fn();
+const mockSetDoc = vi.fn();
+const mockAddDoc = vi.fn();
+const mockDeleteDoc = vi.fn();
+const mockDocs = vi.fn();
+const mockOnSnapshot = vi.fn();
+
+vi.mock('firebase/firestore', () => ({
+  doc: vi.fn((_db, col, id) => ({ _col: col, _id: id })),
+  collection: vi.fn((_db, col) => ({ _col: col })),
+  getDoc: (...args) => mockGetDoc(...args),
+  getDocs: (...args) => mockDocs(...args),
+  setDoc: (...args) => mockSetDoc(...args),
+  addDoc: (...args) => mockAddDoc(...args),
+  deleteDoc: (...args) => mockDeleteDoc(...args),
+  onSnapshot: (...args) => mockOnSnapshot(...args),
+  query: vi.fn(q => q),
+  where: vi.fn(),
+  documentId: vi.fn(),
+  serverTimestamp: vi.fn(() => 'SERVER_TS'),
+}));
+
+beforeEach(() => vi.clearAllMocks());
+afterEach(() => vi.restoreAllMocks());
+
+// ── findUidByFriendCode ────────────────────────────────────────────────────────
+
+describe('findUidByFriendCode', () => {
+  it('returns the uid when a matching code exists', async () => {
+    mockGetDoc.mockResolvedValue({ exists: () => true, data: () => ({ uid: 'abc123' }) });
+    const uid = await friendsModule.findUidByFriendCode('ABC123');
+    expect(uid).toBe('abc123');
+  });
+
+  it('returns null when the code has no owner', async () => {
+    mockGetDoc.mockResolvedValue({ exists: () => false });
+    const uid = await friendsModule.findUidByFriendCode('XXXXXX');
+    expect(uid).toBeNull();
+  });
+
+  it('returns null for codes shorter than 6 characters', async () => {
+    const uid = await friendsModule.findUidByFriendCode('AB');
+    expect(uid).toBeNull();
+    expect(mockGetDoc).not.toHaveBeenCalled();
+  });
+
+  it('trims whitespace and uppercases before lookup', async () => {
+    mockGetDoc.mockResolvedValue({ exists: () => true, data: () => ({ uid: 'u1' }) });
+    await friendsModule.findUidByFriendCode('  abc123  ');
+    const ref = mockGetDoc.mock.calls[0][0];
+    expect(ref._id).toBe('ABC123');
+  });
+});
+
+// ── fetchOrCreateFriendCode ───────────────────────────────────────────────────
+
+describe('fetchOrCreateFriendCode', () => {
+  it('returns an existing friend code without creating a new one', async () => {
+    mockGetDoc.mockResolvedValue({
+      exists: () => true,
+      data: () => ({ friendCode: 'EXIST1', displayName: 'Alice' }),
+    });
+    const code = await friendsModule.fetchOrCreateFriendCode('uid1', { displayName: 'Alice' });
+    expect(code).toBe('EXIST1');
+    expect(mockSetDoc).not.toHaveBeenCalled();
+  });
+
+  it('generates and claims a new code when none exists', async () => {
+    // First getDoc = user doc (no friendCode), second = friendCodes lookup (not taken)
+    mockGetDoc
+      .mockResolvedValueOnce({ exists: () => true, data: () => ({}) })
+      .mockResolvedValueOnce({ exists: () => false });
+    mockSetDoc.mockResolvedValue();
+
+    const code = await friendsModule.fetchOrCreateFriendCode('uid1', { displayName: 'Bob' });
+
+    expect(typeof code).toBe('string');
+    expect(code).toHaveLength(6);
+    // displayName sync + friendCodes/{code} claim + users/uid1 friendCode write
+    expect(mockSetDoc).toHaveBeenCalledTimes(3);
+  });
+
+  it('retries when the first code candidate is already taken', async () => {
+    mockGetDoc
+      .mockResolvedValueOnce({ exists: () => true, data: () => ({}) }) // user doc: no friendCode
+      .mockResolvedValueOnce({ exists: () => true })   // first candidate: taken
+      .mockResolvedValueOnce({ exists: () => false });  // second candidate: free
+    mockSetDoc.mockResolvedValue();
+
+    const code = await friendsModule.fetchOrCreateFriendCode('uid2');
+    expect(typeof code).toBe('string');
+    expect(code).toHaveLength(6);
+  });
+});
+
+// ── sendFriendRequest ─────────────────────────────────────────────────────────
+
+describe('sendFriendRequest', () => {
+  it('creates a friendRequests document with the correct fields', async () => {
+    mockAddDoc.mockResolvedValue({ id: 'req1' });
+    await friendsModule.sendFriendRequest({
+      fromUid: 'a', fromName: 'Alice', fromPhotoURL: null,
+      toUid: 'b', toName: 'Bob', toPhotoURL: null,
+    });
+    const [, data] = mockAddDoc.mock.calls[0];
+    expect(data.fromUid).toBe('a');
+    expect(data.toUid).toBe('b');
+    expect(data.status).toBe('pending');
+    expect(data.createdAt).toBe('SERVER_TS');
+  });
+});
+
+// ── respondToFriendRequest ────────────────────────────────────────────────────
+
+describe('respondToFriendRequest', () => {
+  it('creates a sorted friendship doc and deletes the request on accept', async () => {
+    mockSetDoc.mockResolvedValue();
+    mockDeleteDoc.mockResolvedValue();
+
+    const request = { id: 'req1', fromUid: 'z', toUid: 'a' };
+    await friendsModule.respondToFriendRequest(request, true);
+
+    // friendship doc id should be sorted uids joined by _
+    const friendshipRef = mockSetDoc.mock.calls[0][0];
+    expect(friendshipRef._id).toBe('a_z'); // sorted: a < z
+
+    expect(mockDeleteDoc).toHaveBeenCalledTimes(1);
+  });
+
+  it('only deletes the request on decline (no friendship doc)', async () => {
+    mockDeleteDoc.mockResolvedValue();
+
+    await friendsModule.respondToFriendRequest({ id: 'req2', fromUid: 'a', toUid: 'b' }, false);
+
+    expect(mockSetDoc).not.toHaveBeenCalled();
+    expect(mockDeleteDoc).toHaveBeenCalledTimes(1);
+  });
+});
+
+// ── removeFriend ──────────────────────────────────────────────────────────────
+
+describe('removeFriend', () => {
+  it('deletes the correct sorted-pair friendship doc', async () => {
+    mockDeleteDoc.mockResolvedValue();
+    await friendsModule.removeFriend('z', 'a');
+    const ref = mockDeleteDoc.mock.calls[0][0];
+    expect(ref._id).toBe('a_z');
+  });
+});
+
+// ── setActiveGame / clearActiveGame ───────────────────────────────────────────
+
+describe('setActiveGame / clearActiveGame', () => {
+  it('merges activeGame info onto the user doc', async () => {
+    mockSetDoc.mockResolvedValue();
+    await friendsModule.setActiveGame('uid1', { game: 'golf', roomCode: 'ABC123', status: 'lobby' });
+    const [, data, opts] = mockSetDoc.mock.calls[0];
+    expect(data.activeGame.game).toBe('golf');
+    expect(opts).toEqual({ merge: true });
+  });
+
+  it('clears activeGame to null', async () => {
+    mockSetDoc.mockResolvedValue();
+    await friendsModule.clearActiveGame('uid1');
+    const [, data] = mockSetDoc.mock.calls[0];
+    expect(data.activeGame).toBeNull();
+  });
+
+  it('is a no-op when uid is falsy', async () => {
+    await friendsModule.setActiveGame(null, {});
+    await friendsModule.clearActiveGame(undefined);
+    expect(mockSetDoc).not.toHaveBeenCalled();
+  });
+});

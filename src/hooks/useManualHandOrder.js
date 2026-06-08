@@ -23,11 +23,23 @@ export function useManualHandOrder(handLength) {
     separators: new Set(),
   }));
 
-  // Reset synchronously during render (not in an effect) when the hand's
-  // length changes — an effect would commit one render too late, leaving
-  // `order` holding now-out-of-range indices and crashing the card lookup.
+  // Update synchronously during render when the hand's length changes — an
+  // effect would commit one render too late, leaving `order` holding
+  // now-out-of-range indices and crashing the card lookup.
   if (state.length !== handLength) {
-    setState({ length: handLength, order: identityOrder(handLength), separators: new Set() });
+    // Drawing a card appends exactly one card to the end of the hand array,
+    // so we can preserve the player's existing arrangement and just append the
+    // new card's index at the end — no reset needed.
+    if (handLength === state.length + 1) {
+      setState(prev => ({
+        length: handLength,
+        order: [...prev.order, handLength - 1],
+        separators: prev.separators,
+      }));
+    } else {
+      // Hand shrank (discard) or jumped by more than 1: full reset.
+      setState({ length: handLength, order: identityOrder(handLength), separators: new Set() });
+    }
   }
 
   const { order, separators } = state;

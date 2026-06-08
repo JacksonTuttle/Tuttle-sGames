@@ -5,7 +5,9 @@ import { db, auth } from '../../../firebase';
 import { generateRoomCode, buildInitialFCState } from './utils/gameLogic';
 import LobbyPlayerList from '../../../components/LobbyPlayerList';
 import ShareCodeButton from '../../../components/ShareCodeButton';
+import InviteFriendButton from '../../../components/InviteFriendButton';
 import { fetchUserPhotoURL } from '../../../utils/profilePhoto';
+import { setActiveGame, clearActiveGame } from '../../../utils/friends';
 import '../golf/css/Golf.css';
 import './css/FiveCrowns.css';
 
@@ -41,6 +43,13 @@ export default function FiveCrownsHostGame() {
       }
     };
   }, [roomId]);
+
+  // Track this user's active lobby so friends can see and join
+  useEffect(() => {
+    if (!roomId || !user?.uid) return;
+    setActiveGame(user.uid, { game: 'fivecrowns', roomCode: roomId, status: 'lobby' });
+    return () => { clearActiveGame(user.uid); };
+  }, [roomId, user?.uid]);
 
   useEffect(() => {
     if (!roomId) return;
@@ -205,6 +214,8 @@ export default function FiveCrownsHostGame() {
             aiAvatarStyle={AI_AVATAR_STYLE}
           />
         </div>
+
+        <InviteFriendButton game="fivecrowns" gameLabel="Five Crowns" roomCode={roomId} />
 
         {!canStart && (
           <div className="golf-info">Waiting for at least 1 more human player to join...</div>

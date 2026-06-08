@@ -17,3 +17,37 @@ export function shortName(fullName) {
   if (parts.length <= 1) return parts[0] || '?';
   return `${parts[0]} ${parts[parts.length - 1][0].toUpperCase()}.`;
 }
+
+const ONLINE_WINDOW_MS = 2 * 60 * 1000;
+
+function toDate(timestamp) {
+  if (!timestamp) return null;
+  return typeof timestamp.toDate === 'function' ? timestamp.toDate() : new Date(timestamp);
+}
+
+/** True when a Firestore `lastSeen` timestamp falls within the "online" window. */
+export function isOnline(timestamp) {
+  const date = toDate(timestamp);
+  if (!date) return false;
+  return Date.now() - date.getTime() < ONLINE_WINDOW_MS;
+}
+
+/**
+ * Formats a Firestore `lastSeen` timestamp as a friend-list status string.
+ *
+ * @example formatLastSeen(recentTimestamp) // "Online"
+ * @example formatLastSeen(olderTimestamp)  // "2h ago"
+ */
+export function formatLastSeen(timestamp) {
+  const date = toDate(timestamp);
+  if (!date) return 'Offline';
+  if (isOnline(timestamp)) return 'Online';
+
+  const diffMin = Math.floor((Date.now() - date.getTime()) / 60_000);
+  if (diffMin < 60) return `${diffMin}m ago`;
+  const diffHr = Math.floor(diffMin / 60);
+  if (diffHr < 24) return `${diffHr}h ago`;
+  const diffDay = Math.floor(diffHr / 24);
+  if (diffDay < 7) return `${diffDay}d ago`;
+  return 'A while ago';
+}
