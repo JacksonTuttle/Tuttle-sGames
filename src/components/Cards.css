@@ -87,8 +87,9 @@
   box-shadow: 0 0 0 2px #4fd1c5, 0 2px 8px rgba(79, 209, 197, 0.3);
 }
 
-/* Active fires on touch; hover fires on mouse */
-.golf-card.selectable:active,
+/* Lift on hover only (mouse) — :active also fires on touch-press, and
+   shifting the card right as a finger lands on it threw off the second tap
+   of a double-tap (the card had moved out from under the player's finger). */
 .golf-card.selectable:hover {
   transform: translateY(-6px);
   box-shadow: 0 0 0 2px #4fd1c5, 0 8px 20px rgba(79, 209, 197, 0.4);
