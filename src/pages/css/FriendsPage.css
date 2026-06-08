@@ -8,7 +8,7 @@
 .friends-subtabs {
   display: flex;
   gap: 8px;
-  margin-bottom: 22px;
+  margin-bottom: 32px;
 }
 
 .friends-subtab-btn {
@@ -53,11 +53,16 @@
 }
 
 .friend-add-label {
-  margin-top: 26px;
+  margin-top: 44px;
 }
 
 .friend-code-display {
-  margin-bottom: 12px;
+  margin-bottom: 18px;
+}
+
+/* Extra breathing room between all section labels and what follows them */
+.friends-page .settings-section-label {
+  margin-bottom: 14px;
 }
 
 .friend-row {

@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { auth } from '../firebase';
 import PlayerAvatar from '../components/PlayerAvatar';
 import ShareCodeButton from '../components/ShareCodeButton';
+import ConfirmModal from '../components/ConfirmModal';
 import { shortName, formatLastSeen, isOnline } from '../utils/format';
 import { joinRoomByCode } from '../utils/joinRoom';
 import {
@@ -46,6 +47,7 @@ export default function FriendsPage() {
   const [searchSent, setSearchSent] = useState(false);
 
   const [actionError, setActionError] = useState('');
+  const [removePending, setRemovePending] = useState(null); // { uid, name }
 
   // Lazily generate/fetch this user's friend code (also syncs displayName)
   useEffect(() => {
@@ -120,9 +122,13 @@ export default function FriendsPage() {
   const handleAccept = (request) => respondToFriendRequest(request, true).catch(() => {});
   const handleDecline = (request) => respondToFriendRequest(request, false).catch(() => {});
   const handleCancel = (request) => cancelFriendRequest(request.id).catch(() => {});
-  const handleRemoveFriend = (friendUid) => {
-    if (!window.confirm('Remove this friend?')) return;
-    removeFriend(myUid, friendUid).catch(() => {});
+  const handleRemoveFriend = (friendUid, friendName) => {
+    setRemovePending({ uid: friendUid, name: friendName });
+  };
+
+  const confirmRemove = () => {
+    removeFriend(myUid, removePending.uid).catch(() => {});
+    setRemovePending(null);
   };
 
   const goToRoom = async (game, roomCode) => {
@@ -215,7 +221,7 @@ export default function FriendsPage() {
                             Join {GAME_INFO[friend.activeGame.game].label}
                           </button>
                         )}
-                        <button className="golf-btn small danger" onClick={() => handleRemoveFriend(friend.uid)}>Remove</button>
+                        <button className="golf-btn small danger" onClick={() => handleRemoveFriend(friend.uid, friend.displayName || 'this friend')}>Remove</button>
                       </div>
                     </div>
                   );
@@ -231,7 +237,11 @@ export default function FriendsPage() {
             {myCode ? (
               <>
                 <div className="golf-room-code friend-code-display">{myCode}</div>
-                <ShareCodeButton roomId={myCode} gameName="me on TuttlesGames — friend code" />
+                <ShareCodeButton
+                  roomId={myCode}
+                  gameName="TuttlesGames"
+                  shareText={`Add me on TuttlesGames! My friend code is ${myCode}`}
+                />
               </>
             ) : (
               <div className="golf-info">Generating your friend code...</div>
@@ -305,6 +315,17 @@ export default function FriendsPage() {
           </div>
         )}
       </div>
+
+      {removePending && (
+        <ConfirmModal
+          title="Remove Friend"
+          message={`Remove ${shortName(removePending.name)} from your friends list?`}
+          actions={[
+            { label: 'Remove', className: 'golf-btn danger', onClick: confirmRemove },
+            { label: 'Cancel', className: 'golf-btn', onClick: () => setRemovePending(null) },
+          ]}
+        />
+      )}
     </div>
   );
 }
