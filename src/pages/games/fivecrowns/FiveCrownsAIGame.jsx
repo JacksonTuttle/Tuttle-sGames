@@ -150,6 +150,13 @@ export default function FiveCrownsAIGame() {
 
   useTurnAlert(gs?.phase === 'playing' && gs?.currentPlayer === 0);
 
+  // Confetti when the human wins (must run unconditionally — before the setup-screen early return)
+  {
+    const humanTotalForWin = gs?.humanScores?.reduce((s, x) => s + x, 0) ?? 0;
+    const aiTotalsForWin = (gs?.aiScores ?? []).map(arr => arr.reduce((s, x) => s + x, 0));
+    useWinConfetti(!!gs && gs.phase === 'gameOver' && humanTotalForWin === Math.min(humanTotalForWin, ...aiTotalsForWin));
+  }
+
   // Scroll the active opponent's seat into the center of the AI zone so the
   // user can always see whose turn it is without having to scroll manually.
   useActiveSeatScroll(activeSeatRef, gs?.phase === 'playing' && gs?.currentPlayer > 0, [gs?.currentPlayer]);
@@ -212,7 +219,6 @@ export default function FiveCrownsAIGame() {
   const bestThisRound = gs.phase === 'roundEnd' ? Math.min(...allScoresThisRound) : null;
   const allTotals = [humanTotal, ...aiTotals];
   const bestTotal = gs.phase === 'gameOver' ? Math.min(...allTotals) : null;
-  useWinConfetti(gs.phase === 'gameOver' && humanTotal === bestTotal);
 
   // Standings data for PlayerStandingsList — lowest score wins in Five Crowns
   const roundScoreEntries = gs.phase === 'roundEnd' ? [

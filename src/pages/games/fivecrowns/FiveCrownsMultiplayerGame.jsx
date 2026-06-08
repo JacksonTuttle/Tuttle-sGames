@@ -227,6 +227,17 @@ export default function FiveCrownsMultiplayerGame() {
   // Vibrate on human's turn
   useTurnAlert(gs?.phase === 'playing' && gs?.currentPlayerUid === myUid && !amReplacedByAI);
 
+  // Confetti + win-streak recording (must run unconditionally — before the loading/setup early returns)
+  const iWon = !!gs && gs.phase === 'gameOver'
+    && (gs.scores?.[myUid] || []).reduce((s, x) => s + x, 0)
+       === Math.min(...(gs.players || []).map(p => (gs.scores?.[p.uid] || []).reduce((s, x) => s + x, 0)));
+  useWinConfetti(iWon);
+  useEffect(() => {
+    if (!gs || gs.phase !== 'gameOver' || !myUid || recordedResultRef.current) return;
+    recordedResultRef.current = true;
+    recordGameResult(myUid, iWon);
+  }, [gs?.phase, myUid, iWon]);
+
   // Scroll the active opponent's seat into the center of the AI zone so the
   // user can always see whose turn it is without having to scroll manually.
   useActiveSeatScroll(
@@ -354,16 +365,6 @@ export default function FiveCrownsMultiplayerGame() {
   const finalStandingEntries = gs.phase === 'gameOver'
     ? players.map(p => ({ key: p.uid, name: playerLabel(p), photoURL: p.photoURL, value: getTotal(p.uid) }))
     : [];
-
-  const iWon = gs.phase === 'gameOver' && myTotal === Math.min(...players.map(p => getTotal(p.uid)));
-  useWinConfetti(iWon);
-
-  // ── RECORD WIN STREAK (once per game-over) ───────────────────────────────
-  useEffect(() => {
-    if (gs?.phase !== 'gameOver' || !myUid || recordedResultRef.current) return;
-    recordedResultRef.current = true;
-    recordGameResult(myUid, iWon);
-  }, [gs?.phase, myUid, iWon]);
 
   const wr = wildRank(gs.round);
 
