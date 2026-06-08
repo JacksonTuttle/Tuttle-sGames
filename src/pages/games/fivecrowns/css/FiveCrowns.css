@@ -123,6 +123,20 @@
   z-index: 2;
 }
 
+/* "Lifted" card — shown once a long-press has registered and the card is
+   actively being dragged, so the player gets a clear "now it's grabbed" cue
+   distinct from a passing scroll gesture. */
+.fc-card-lifted {
+  position: relative;
+  z-index: 5;
+  /* Scale rides on the element's inline `transform` (set in HandRow.jsx)
+     alongside dnd-kit's slide offset — can't be set here, an inline
+     transform would override whatever this class declares. */
+  border-radius: max(5px, calc(var(--cw, 54px) * 0.14));
+  box-shadow: 0 0 0 2px rgba(255, 209, 102, 0.7), 0 12px 26px rgba(0, 0, 0, 0.5), 0 0 16px rgba(255, 209, 102, 0.45);
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+
 /* Visual gap + divider between grouped books/runs and leftover cards */
 .fc-group-end {
   position: relative;

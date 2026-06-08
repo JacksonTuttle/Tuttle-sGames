@@ -86,19 +86,25 @@ function SortableCardSlot({ origIdx, card, selectable, armed, onTap }) {
   // Lock the slide to the horizontal axis — .fc-hand clips vertical overflow
   // (overflow-y: hidden, for the horizontal scroller), and dnd-kit's sortable
   // transform can include a small vertical component that gets clipped.
+  const slideTransform = transform ? CSS.Transform.toString({ ...transform, y: 0, scaleY: 1 }) : '';
   const style = {
-    transform: transform ? CSS.Transform.toString({ ...transform, y: 0, scaleY: 1 }) : undefined,
+    // The "lift" scale has to ride along on the same transform property as
+    // dnd-kit's slide offset — an inline transform always wins over the
+    // .fc-card-lifted class's, so a separate `transform: scale(...)` there
+    // would simply be discarded.
+    transform: [slideTransform, isDragging ? 'scale(1.08)' : ''].filter(Boolean).join(' ') || undefined,
     transition,
-    opacity: isDragging ? 0.5 : 1,
     // Allow native horizontal panning to pass through (matches .fc-hand) —
     // a 'none' value here would swallow quick scroll swipes as drags.
     touchAction: 'pan-x',
   };
+  const classes = [cardSlotClasses(card, { justDrawn: true, armed }), isDragging ? 'fc-card-lifted' : '']
+    .filter(Boolean).join(' ') || undefined;
   return (
     <div
       ref={setNodeRef}
       style={style}
-      className={cardSlotClasses(card, { justDrawn: true, armed }) || undefined}
+      className={classes}
       {...attributes}
       {...listeners}
     >
@@ -114,10 +120,12 @@ function SortableCardSlot({ origIdx, card, selectable, armed, onTap }) {
 function ManualHandRow({ cards, selectableIndices, onCardClick, sizeClass }) {
   const { order, separators, moveCard, toggleSeparator } = useManualHandOrder(cards.length);
   const { armedIdx, handleTap } = useDoubleTap(onCardClick);
-  // Press-and-hold to start a drag (rather than activating on the first
-  // sub-pixel of movement) — lets a quick horizontal swipe scroll the hand
-  // instead of being hijacked into a reorder.
-  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { delay: 200, tolerance: 8 } }));
+  // Long-press to "pick up" a card before it becomes draggable (rather than
+  // activating on the first sub-pixel of movement) — a quick horizontal swipe
+  // just scrolls the hand. The held card lifts with a glow (.fc-card-lifted)
+  // once the press registers, so the player gets a clear "now it's grabbed"
+  // cue instead of guessing whether the gesture took.
+  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { delay: 350, tolerance: 6 } }));
 
   const handleDragEnd = ({ active, over }) => {
     if (!over || active.id === over.id) return;
