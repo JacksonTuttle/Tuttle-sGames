@@ -107,7 +107,7 @@ export default function GolfHostGame() {
           <div className="golf-setup-group">
             <label>AI Opponents (optional)</label>
             <div className="golf-option-row">
-              {[0, 1, 2, 3, 4, 5].map(n => (
+              {[0, 1, 2, 3, 4].map(n => (
                 <button
                   key={n}
                   className={`golf-option-btn${numAI === n ? ' selected' : ''}`}

@@ -283,8 +283,10 @@ export default function GolfAIGame() {
   ] : [];
 
   // ── RENDER ────────────────────────────────────────────────────────────
-  // 2+ opponents: use small cards so all seats fit in the scrollable row
-  const gridSizeClass = gs.numAI >= 2 ? 'golf-grid-sm' : '';
+  // 2+ opponents: small cards so all seats fit in the scrollable row.
+  // Exactly 1 opponent: medium — the full-size grid makes that lone seat
+  // tall enough to overlap/clip against the felt area below it.
+  const gridSizeClass = gs.numAI >= 2 ? 'golf-grid-sm' : gs.numAI === 1 ? 'golf-grid-md' : '';
   const zoneClass = 'golf-ai-zone';
 
   return (
