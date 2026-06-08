@@ -5,6 +5,14 @@
  * 11 rounds: round N deals N+2 cards. Wild rank = round + 2 (round 1 → 3s wild).
  * Jokers always wild. Go out when entire hand forms valid books + runs.
  * Lowest cumulative score after 11 rounds wins.
+ *
+ * Turn-flow state machine — shared pure logic for the vs-AI screen
+ * (array-indexed: 0 = human, 1+ = AI) and the multiplayer screen (uid-keyed):
+ *   nextPlayer / nextPlayerUid       — whose turn is next
+ *   revealPlayer / revealPlayerUid   — flip a player's hand face-up & record their score
+ *   endRound / endRoundGs            — pull recorded scores and pause for round-reveal
+ *   concludeTurn / concludeTurnUid   — advance turn, detect going-out & last round
+ *   buildGameState                   — initial local state for a new vs-AI game
  */
 
 export const FC_SUITS = ['★', '♥', '♠', '♣', '♦'];
@@ -316,6 +324,166 @@ export function buildInitialFCState(humanPlayers, { numAI = 0, difficulty = 'med
     revealedUids: {},
     revealedScores: {},
   };
+}
+
+// ── TURN-FLOW STATE MACHINE — AI MODE (array-indexed: 0 = human, 1+ = AI) ─────
+
+export function nextPlayer(cur, numAI) { return (cur + 1) % (numAI + 1); }
+
+/** Reveals a player's cards face-up and records their score in the state. */
+export function revealPlayer(gs, actingPlayer) {
+  const revealedPlayers = [...(gs.revealedPlayers || Array(gs.numAI + 1).fill(false))];
+  const revealedScores = [...(gs.revealedScores || Array(gs.numAI + 1).fill(null))];
+  let humanCards = gs.humanCards;
+  let aiHands = gs.aiHands.map(h => [...h]);
+
+  revealedPlayers[actingPlayer] = true;
+  if (actingPlayer === 0) {
+    revealedScores[0] = fcHandScore(humanCards, gs.round);
+    humanCards = humanCards.map(c => ({ ...c, faceUp: true }));
+  } else {
+    const i = actingPlayer - 1;
+    revealedScores[actingPlayer] = fcHandScore(aiHands[i], gs.round);
+    aiHands[i] = aiHands[i].map(c => ({ ...c, faceUp: true }));
+  }
+
+  return { ...gs, humanCards, aiHands, revealedPlayers, revealedScores };
+}
+
+/** Pulls the pre-computed (progressively revealed) scores and pauses for the round-reveal. */
+export function endRound(gs) {
+  const revealedScores = gs.revealedScores || Array(gs.numAI + 1).fill(null);
+  const roundScoreHuman = revealedScores[0] ?? fcHandScore(gs.humanCards, gs.round);
+  const roundScoreAIs = gs.aiHands.map((h, i) => revealedScores[i + 1] ?? fcHandScore(h, gs.round));
+  return {
+    ...gs,
+    turnStep: 'draw',
+    phase: 'roundReveal', // pause so the last hand can be seen before the modal appears
+    roundScoreHuman,
+    roundScoreAIs,
+    message: 'Round over!',
+  };
+}
+
+/** Advances the turn, revealing a player who goes out and tracking the last-round countdown. */
+export function concludeTurn(gs, actingPlayer) {
+  const complete = actingPlayer === 0
+    ? canGoOut(gs.humanCards, gs.round)
+    : canGoOut(gs.aiHands[actingPlayer - 1], gs.round);
+
+  // Going out → reveal this player immediately
+  if (complete && !gs.lastRound) {
+    const revealed = revealPlayer(gs, actingPlayer);
+    return {
+      ...revealed,
+      lastRound: true,
+      lastRoundInitiator: actingPlayer,
+      finalTurnsLeft: gs.numAI,
+      currentPlayer: nextPlayer(actingPlayer, gs.numAI),
+      turnStep: 'draw',
+    };
+  }
+
+  // Final round: reveal this player after their last turn
+  if (gs.lastRound) {
+    const revealed = revealPlayer(gs, actingPlayer);
+    const turnsLeft = gs.finalTurnsLeft - 1;
+    if (turnsLeft <= 0) return endRound({ ...revealed, finalTurnsLeft: 0 });
+    return {
+      ...revealed,
+      finalTurnsLeft: turnsLeft,
+      currentPlayer: nextPlayer(actingPlayer, gs.numAI),
+      turnStep: 'draw',
+    };
+  }
+
+  return { ...gs, currentPlayer: nextPlayer(actingPlayer, gs.numAI), turnStep: 'draw' };
+}
+
+/** Builds the initial local game state for a new vs-AI game. */
+export function buildGameState(cfg) {
+  const { numAI, difficulty } = cfg;
+  const round = initFCRound(1, numAI);
+  return {
+    ...round,
+    phase: 'playing',
+    turnStep: 'draw',
+    currentPlayer: 0,
+    startingPlayer: 0,
+    lastRound: false,
+    lastRoundInitiator: -1,
+    finalTurnsLeft: 0,
+    revealedPlayers: Array(numAI + 1).fill(false),
+    revealedScores: Array(numAI + 1).fill(null),
+    humanScores: [],
+    aiScores: Array.from({ length: numAI }, () => []),
+    roundScoreHuman: 0,
+    roundScoreAIs: Array(numAI).fill(0),
+    round: 1,
+    numAI,
+    difficulty,
+    message: 'Your turn — draw from the deck or take the discard',
+  };
+}
+
+// ── TURN-FLOW STATE MACHINE — MULTIPLAYER MODE (uid-keyed) ───────────────────
+
+export function nextPlayerUid(players, currentUid) {
+  const idx = players.findIndex(p => p.uid === currentUid);
+  return players[(idx + 1) % players.length].uid;
+}
+
+/** Reveals a player's cards face-up and records their score in the state. */
+export function revealPlayerUid(gs, uid) {
+  const revealedUids = { ...(gs.revealedUids || {}), [uid]: true };
+  const score = fcHandScore(gs.hands[uid], gs.round);
+  const revealedScores = { ...(gs.revealedScores || {}), [uid]: score };
+  const hands = {
+    ...gs.hands,
+    [uid]: gs.hands[uid].map(c => ({ ...c, faceUp: true })),
+  };
+  return { ...gs, revealedUids, revealedScores, hands };
+}
+
+/** Pulls the pre-computed (progressively revealed) scores and pauses for the round-reveal. */
+export function endRoundGs(gs, players) {
+  const revealedScores = gs.revealedScores || {};
+  const roundScores = {};
+  for (const p of players) {
+    roundScores[p.uid] = revealedScores[p.uid] ?? fcHandScore(gs.hands[p.uid], gs.round);
+  }
+  return { ...gs, roundScores, phase: 'roundReveal', turnStep: 'draw' };
+}
+
+/** Advances the turn, revealing a player who goes out and tracking the last-round countdown. */
+export function concludeTurnUid(gs, actingUid, players) {
+  const handComplete = canGoOut(gs.hands[actingUid], gs.round);
+
+  // Going out → reveal this player immediately
+  if (handComplete && !gs.lastRound) {
+    const revealed = revealPlayerUid(gs, actingUid);
+    return {
+      ...revealed,
+      lastRound: true, lastRoundInitiatorUid: actingUid,
+      finalTurnsLeft: players.length - 1,
+      currentPlayerUid: nextPlayerUid(players, actingUid),
+      turnStep: 'draw',
+    };
+  }
+
+  // Final round: reveal this player after their last turn
+  if (gs.lastRound) {
+    const revealed = revealPlayerUid(gs, actingUid);
+    const turnsLeft = gs.finalTurnsLeft - 1;
+    if (turnsLeft <= 0) return endRoundGs({ ...revealed, finalTurnsLeft: 0 }, players);
+    return {
+      ...revealed, finalTurnsLeft: turnsLeft,
+      currentPlayerUid: nextPlayerUid(players, actingUid),
+      turnStep: 'draw',
+    };
+  }
+
+  return { ...gs, currentPlayerUid: nextPlayerUid(players, actingUid), turnStep: 'draw' };
 }
 
 export function dealNextFCRound(gs, players) {

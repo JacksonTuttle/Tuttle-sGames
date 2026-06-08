@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useRef, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import './css/Golf.css';
 import { auth } from '../../../firebase';
@@ -8,203 +8,21 @@ import { DeckPile, DiscardPile } from '../../../components/FeltPiles';
 import PlayerStandingsList from '../../../components/PlayerStandingsList';
 import ConfirmModal from '../../../components/ConfirmModal';
 import { useMyPhotoURL } from '../../../hooks/useMyPhotoURL';
+import { useAITurnTimer } from '../../../hooks/useAITurnTimer';
+import { useActiveSeatScroll } from '../../../hooks/useActiveSeatScroll';
+import { useVibrateOnMyTurn } from '../../../hooks/useVibrateOnMyTurn';
+import { useRoundRevealTransition } from '../../../hooks/useRoundRevealTransition';
+import GolfSetupScreen from './GolfSetupScreen';
 import {
   initRound,
   computeAIMove,
-  calcHandScore,
-  isHandComplete,
   reshuffleIfNeeded,
   liveHandScore,
+  nextPlayer,
+  endRound,
+  concludeTurn,
+  buildGameState,
 } from './utils/gameLogic';
-
-const DIFFICULTY_DESC = {
-  easy: 'Makes mistakes. Good for beginners.',
-  medium: 'Plays smart most of the time.',
-  hard: 'Near-optimal. Good luck.',
-};
-
-// ── HELPERS ────────────────────────────────────────────────────────────────────
-
-function nextPlayer(cur, numAI) {
-  return (cur + 1) % (numAI + 1);
-}
-
-function endRound(gs) {
-  const hFinal = gs.humanCards.map(c => ({ ...c, faceUp: true }));
-  const aiFinals = gs.aiHands.map(hand => hand.map(c => ({ ...c, faceUp: true })));
-  let roundScoreHuman = calcHandScore(hFinal);
-  let roundScoreAIs = aiFinals.map(h => calcHandScore(h));
-
-  // Knock penalty: if the knocker is beaten by anyone else, +10 to their score
-  const knocker = gs.lastRoundInitiator; // 0=human, 1+=(AI index+1)
-  if (knocker >= 0) {
-    const allScores = [roundScoreHuman, ...roundScoreAIs];
-    const knockerScore = allScores[knocker];
-    const bestOtherScore = Math.min(...allScores.filter((_, i) => i !== knocker));
-    if (bestOtherScore < knockerScore) {
-      if (knocker === 0) roundScoreHuman += 10;
-      else roundScoreAIs[knocker - 1] += 10;
-    }
-  }
-
-  return {
-    ...gs,
-    humanCards: hFinal,
-    aiHands: aiFinals,
-    drawnCard: null,
-    drawnFrom: null,
-    turnStep: 'draw',
-    phase: 'roundReveal', // cards flip first; modal shows after delay
-    roundScoreHuman,
-    roundScoreAIs,
-    message: 'Round over!',
-  };
-}
-
-function concludeTurn(gs, actingPlayer) {
-  const complete = actingPlayer === 0
-    ? isHandComplete(gs.humanCards)
-    : isHandComplete(gs.aiHands[actingPlayer - 1]);
-
-  const base = { ...gs, drawnCard: null, drawnFrom: null };
-
-  if (complete && !gs.lastRound) {
-    const finalTurnsLeft = gs.numAI; // every other player gets one more turn
-    return {
-      ...base,
-      lastRound: true,
-      lastRoundInitiator: actingPlayer,
-      finalTurnsLeft,
-      currentPlayer: nextPlayer(actingPlayer, gs.numAI),
-      turnStep: 'draw',
-    };
-  }
-
-  if (gs.lastRound) {
-    const turnsLeft = gs.finalTurnsLeft - 1;
-    if (turnsLeft <= 0) return endRound({ ...base, finalTurnsLeft: 0 });
-    return {
-      ...base,
-      finalTurnsLeft: turnsLeft,
-      currentPlayer: nextPlayer(actingPlayer, gs.numAI),
-      turnStep: 'draw',
-    };
-  }
-
-  return {
-    ...base,
-    currentPlayer: nextPlayer(actingPlayer, gs.numAI),
-    turnStep: 'draw',
-  };
-}
-
-function buildGameState(config) {
-  const { numAI, difficulty, totalRounds } = config;
-  const round = initRound(numAI, difficulty);
-  return {
-    ...round,
-    phase: 'setup',
-    turnStep: 'draw',
-    drawnCard: null,
-    drawnFrom: null,
-    currentPlayer: 0,
-    startingPlayer: 0,
-    setupFlipsLeft: 2,
-    lastRound: false,
-    lastRoundInitiator: -1,
-    finalTurnsLeft: 0,
-    humanScores: [],
-    aiScores: Array.from({ length: numAI }, () => []),
-    roundScoreHuman: 0,
-    roundScoreAIs: Array(numAI).fill(0),
-    round: 1,
-    totalRounds,
-    numAI,
-    difficulty,
-    message: 'Tap 2 of your cards to peek at them',
-  };
-}
-
-// ── SETUP SCREEN ───────────────────────────────────────────────────────────────
-
-function SetupScreen({ onStart, onBack }) {
-  const [numAI, setNumAI] = useState(1);
-  const [difficulty, setDifficulty] = useState('medium');
-  const [totalRounds, setTotalRounds] = useState(9);
-
-  return (
-    <div className="golf-container">
-      <div className="golf-header">
-        <button className="golf-back-btn" onClick={onBack}>&#8592;</button>
-        <h2>Play Against AI</h2>
-      </div>
-
-      <div className="golf-setup">
-        <div className="golf-setup-group">
-          <label>Number of AI Opponents</label>
-          <div className="golf-option-row">
-            {[1, 2, 3, 4, 5].map(n => (
-              <button
-                key={n}
-                className={`golf-option-btn${numAI === n ? ' selected' : ''}`}
-                onClick={() => setNumAI(n)}
-              >
-                {n} {n === 1 ? 'AI' : 'AIs'}
-              </button>
-            ))}
-          </div>
-          <span className="golf-difficulty-desc">
-            {numAI + 1} players total at the table
-          </span>
-        </div>
-
-        <div className="golf-setup-group">
-          <label>Difficulty</label>
-          <div className="golf-option-row">
-            {['easy', 'medium', 'hard'].map(d => (
-              <button
-                key={d}
-                className={`golf-option-btn golf-difficulty-${d}${difficulty === d ? ' selected' : ''}`}
-                onClick={() => setDifficulty(d)}
-              >
-                {d.charAt(0).toUpperCase() + d.slice(1)}
-              </button>
-            ))}
-          </div>
-          <span className="golf-difficulty-desc">{DIFFICULTY_DESC[difficulty]}</span>
-        </div>
-
-        <div className="golf-setup-group">
-          <label>Number of Rounds (Holes)</label>
-          <div className="golf-option-row">
-            {[3, 6, 9, 18].map(r => (
-              <button
-                key={r}
-                className={`golf-option-btn${totalRounds === r ? ' selected' : ''}`}
-                onClick={() => setTotalRounds(r)}
-              >
-                {r}
-              </button>
-            ))}
-          </div>
-          <span className="golf-difficulty-desc">
-            {totalRounds === 9 ? 'Standard game' : totalRounds === 18 ? 'Full game' : totalRounds < 9 ? 'Quick game' : ''}
-          </span>
-        </div>
-
-        <div style={{ background: 'rgba(255,255,255,0.04)', borderRadius: 14, padding: '14px 16px', border: '1px solid rgba(255,255,255,0.08)', fontSize: '0.85rem', color: 'rgba(255,255,255,0.6)', lineHeight: 1.6 }}>
-          <strong style={{ color: 'white' }}>Table</strong><br />
-          You + {numAI} AI &nbsp;·&nbsp; {totalRounds} holes &nbsp;·&nbsp; 3 decks shuffled together<br />
-          Lowest total score wins.
-        </div>
-
-        <button className="golf-start-btn" onClick={() => onStart({ numAI, difficulty, totalRounds })}>
-          Start Game
-        </button>
-      </div>
-    </div>
-  );
-}
 
 // ── MAIN GAME ──────────────────────────────────────────────────────────────────
 
@@ -214,7 +32,6 @@ export default function GolfAIGame() {
   const [gs, setGs] = useState(null);
   const [showQuitModal, setShowQuitModal] = useState(false);
   const [myPhotoURL] = useMyPhotoURL(auth.currentUser?.uid);
-  const aiTimer = useRef(null);
   const activeSeatRef = useRef(null);
 
   const handleStart = (cfg) => {
@@ -331,36 +148,24 @@ export default function GolfAIGame() {
     return { ...gs, message: `AI ${aiNum}'s turn...${suffix}` };
   }
 
-  useEffect(() => {
-    if (gs?.phase === 'playing' && gs.currentPlayer > 0) {
-      aiTimer.current = setTimeout(executeAITurn, 900);
-    }
-    return () => clearTimeout(aiTimer.current);
-  }, [gs?.phase, gs?.currentPlayer, gs?.round, executeAITurn]);
+  useAITurnTimer(
+    gs?.phase === 'playing' && gs?.currentPlayer > 0,
+    executeAITurn,
+    [gs?.currentPlayer, gs?.round],
+  );
 
   // Short haptic pulse when it becomes the human player's turn
-  useEffect(() => {
-    if (gs?.phase === 'playing' && gs?.currentPlayer === 0) {
-      navigator.vibrate?.(60);
-    }
-  }, [gs?.currentPlayer, gs?.phase]);
+  useVibrateOnMyTurn(gs?.phase === 'playing' && gs?.currentPlayer === 0);
 
   // Scroll the active opponent's seat into the center of the AI zone so the
   // user can always see whose turn it is without having to scroll manually.
-  useEffect(() => {
-    if (gs?.phase === 'playing' && gs.currentPlayer > 0) {
-      activeSeatRef.current?.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
-    }
-  }, [gs?.currentPlayer, gs?.phase]);
+  useActiveSeatScroll(activeSeatRef, gs?.phase === 'playing' && gs?.currentPlayer > 0, [gs?.currentPlayer]);
 
   // Flip all cards, wait 1.5s, then show the round-end modal
-  useEffect(() => {
-    if (gs?.phase !== 'roundReveal') return;
-    const t = setTimeout(() => {
-      setGs(prev => prev?.phase === 'roundReveal' ? { ...prev, phase: 'roundEnd' } : prev);
-    }, 1500);
-    return () => clearTimeout(t);
-  }, [gs?.phase]);
+  useRoundRevealTransition(
+    gs?.phase === 'roundReveal',
+    () => setGs(prev => prev?.phase === 'roundReveal' ? { ...prev, phase: 'roundEnd' } : prev),
+  );
 
   // ── NEXT ROUND ────────────────────────────────────────────────────────
   const handleNextRound = () => {
@@ -392,7 +197,7 @@ export default function GolfAIGame() {
   };
 
   // ── SETUP SCREEN ──────────────────────────────────────────────────────
-  if (!gs) return <SetupScreen onStart={handleStart} onBack={() => navigate('/home')} />;
+  if (!gs) return <GolfSetupScreen onStart={handleStart} onBack={() => navigate('/home')} />;
 
   // ── DERIVED ───────────────────────────────────────────────────────────
   const humanTotal = gs.humanScores.reduce((s, x) => s + x, 0);

@@ -13,6 +13,13 @@
  *   liveHandScore          — score of visible cards only (used during play)
  *   generateRoomCode       — random 6-char alphanumeric code
  *   buildInitialMultiplayerState — full Firestore game state for a new game
+ *
+ * Turn-flow state machine — shared pure logic for the vs-AI screen
+ * (array-indexed: 0 = human, 1+ = AI) and the multiplayer screen (uid-keyed):
+ *   nextPlayer / nextPlayerUid   — whose turn is next
+ *   endRound / endRoundGs        — flip hands, score, apply knock penalty
+ *   concludeTurn / concludeTurnUid — advance turn, detect knock & last round
+ *   buildGameState               — initial local state for a new vs-AI game
  */
 
 // Re-export shared utilities so game components can keep their existing imports
@@ -235,4 +242,158 @@ export function buildInitialMultiplayerState(humanPlayers, { numAI = 0, difficul
     scores: Object.fromEntries(allPlayers.map(p => [p.uid, []])),
     roundScores: null,
   };
+}
+
+// ── TURN-FLOW STATE MACHINE — AI MODE (array-indexed: 0 = human, 1+ = AI) ─────
+
+export function nextPlayer(cur, numAI) {
+  return (cur + 1) % (numAI + 1);
+}
+
+/** Flips every hand face-up, scores the round, and applies the +10 knock penalty. */
+export function endRound(gs) {
+  const hFinal = gs.humanCards.map(c => ({ ...c, faceUp: true }));
+  const aiFinals = gs.aiHands.map(hand => hand.map(c => ({ ...c, faceUp: true })));
+  let roundScoreHuman = calcHandScore(hFinal);
+  let roundScoreAIs = aiFinals.map(h => calcHandScore(h));
+
+  // Knock penalty: if the knocker is beaten by anyone else, +10 to their score
+  const knocker = gs.lastRoundInitiator; // 0=human, 1+=(AI index+1)
+  if (knocker >= 0) {
+    const allScores = [roundScoreHuman, ...roundScoreAIs];
+    const knockerScore = allScores[knocker];
+    const bestOtherScore = Math.min(...allScores.filter((_, i) => i !== knocker));
+    if (bestOtherScore < knockerScore) {
+      if (knocker === 0) roundScoreHuman += 10;
+      else roundScoreAIs[knocker - 1] += 10;
+    }
+  }
+
+  return {
+    ...gs,
+    humanCards: hFinal,
+    aiHands: aiFinals,
+    drawnCard: null,
+    drawnFrom: null,
+    turnStep: 'draw',
+    phase: 'roundReveal', // cards flip first; modal shows after delay
+    roundScoreHuman,
+    roundScoreAIs,
+    message: 'Round over!',
+  };
+}
+
+/** Advances the turn, detecting hand-completion (knock) and the last-round countdown. */
+export function concludeTurn(gs, actingPlayer) {
+  const complete = actingPlayer === 0
+    ? isHandComplete(gs.humanCards)
+    : isHandComplete(gs.aiHands[actingPlayer - 1]);
+
+  const base = { ...gs, drawnCard: null, drawnFrom: null };
+
+  if (complete && !gs.lastRound) {
+    const finalTurnsLeft = gs.numAI; // every other player gets one more turn
+    return {
+      ...base,
+      lastRound: true,
+      lastRoundInitiator: actingPlayer,
+      finalTurnsLeft,
+      currentPlayer: nextPlayer(actingPlayer, gs.numAI),
+      turnStep: 'draw',
+    };
+  }
+
+  if (gs.lastRound) {
+    const turnsLeft = gs.finalTurnsLeft - 1;
+    if (turnsLeft <= 0) return endRound({ ...base, finalTurnsLeft: 0 });
+    return {
+      ...base,
+      finalTurnsLeft: turnsLeft,
+      currentPlayer: nextPlayer(actingPlayer, gs.numAI),
+      turnStep: 'draw',
+    };
+  }
+
+  return {
+    ...base,
+    currentPlayer: nextPlayer(actingPlayer, gs.numAI),
+    turnStep: 'draw',
+  };
+}
+
+/** Builds the initial local game state for a new vs-AI game. */
+export function buildGameState(config) {
+  const { numAI, difficulty, totalRounds } = config;
+  const round = initRound(numAI, difficulty);
+  return {
+    ...round,
+    phase: 'setup',
+    turnStep: 'draw',
+    drawnCard: null,
+    drawnFrom: null,
+    currentPlayer: 0,
+    startingPlayer: 0,
+    setupFlipsLeft: 2,
+    lastRound: false,
+    lastRoundInitiator: -1,
+    finalTurnsLeft: 0,
+    humanScores: [],
+    aiScores: Array.from({ length: numAI }, () => []),
+    roundScoreHuman: 0,
+    roundScoreAIs: Array(numAI).fill(0),
+    round: 1,
+    totalRounds,
+    numAI,
+    difficulty,
+    message: 'Tap 2 of your cards to peek at them',
+  };
+}
+
+// ── TURN-FLOW STATE MACHINE — MULTIPLAYER MODE (uid-keyed) ───────────────────
+
+export function nextPlayerUid(players, currentUid) {
+  const idx = players.findIndex(p => p.uid === currentUid);
+  return players[(idx + 1) % players.length].uid;
+}
+
+/** Flips every hand face-up, scores the round, and applies the +10 knock penalty. */
+export function endRoundGs(gs, players) {
+  const hands = {};
+  for (const p of players) hands[p.uid] = gs.hands[p.uid].map(c => ({ ...c, faceUp: true }));
+  const roundScores = {};
+  for (const p of players) roundScores[p.uid] = calcHandScore(hands[p.uid]);
+
+  const knockerUid = gs.lastRoundInitiatorUid;
+  if (knockerUid) {
+    const knockerScore = roundScores[knockerUid];
+    const otherScores = players.filter(p => p.uid !== knockerUid).map(p => roundScores[p.uid]);
+    if (otherScores.length && Math.min(...otherScores) < knockerScore) {
+      roundScores[knockerUid] += 10;
+    }
+  }
+
+  return { ...gs, hands, drawnCard: null, drawnFrom: null, turnStep: 'draw', phase: 'roundReveal', roundScores };
+}
+
+/** Advances the turn, detecting hand-completion (knock) and the last-round countdown. */
+export function concludeTurnUid(gs, actingUid, players, handComplete) {
+  if (handComplete && !gs.lastRound) {
+    return {
+      ...gs,
+      lastRound: true, lastRoundInitiatorUid: actingUid,
+      finalTurnsLeft: players.length - 1,
+      currentPlayerUid: nextPlayerUid(players, actingUid),
+      turnStep: 'draw', drawnCard: null, drawnFrom: null,
+    };
+  }
+  if (gs.lastRound && actingUid !== gs.lastRoundInitiatorUid) {
+    const turnsLeft = gs.finalTurnsLeft - 1;
+    if (turnsLeft <= 0) return endRoundGs({ ...gs, finalTurnsLeft: 0 }, players);
+    return {
+      ...gs, finalTurnsLeft: turnsLeft,
+      currentPlayerUid: nextPlayerUid(players, actingUid),
+      turnStep: 'draw', drawnCard: null, drawnFrom: null,
+    };
+  }
+  return { ...gs, currentPlayerUid: nextPlayerUid(players, actingUid), turnStep: 'draw', drawnCard: null, drawnFrom: null };
 }

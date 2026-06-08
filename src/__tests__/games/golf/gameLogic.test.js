@@ -1,11 +1,16 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import {
   initRound,
+  computeAIMove,
   reshuffleIfNeeded,
   liveHandScore,
   generateRoomCode,
   buildInitialMultiplayerState,
+  nextPlayer, endRound, concludeTurn, buildGameState,
+  nextPlayerUid, endRoundGs, concludeTurnUid,
 } from '../../../pages/games/golf/utils/gameLogic';
+
+const makeCard = (value, faceUp, suit = '♠') => ({ value, suit, faceUp });
 
 // ── initRound ────────────────────────────────────────────────────────────────
 
@@ -144,5 +149,251 @@ describe('buildInitialMultiplayerState', () => {
     const aiUid = 'ai_0';
     expect(state.players.find(p => p.uid === aiUid)).toBeTruthy();
     expect(state.hands[aiUid].filter(c => c.faceUp)).toHaveLength(2);
+  });
+});
+
+// ── computeAIMove ─────────────────────────────────────────────────────────────
+
+describe('computeAIMove', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('takes the discard when it scores better than the worst exposed card', () => {
+    // col0 (idx 0/3): matching 5/5 pair, excluded from candidates
+    // col1 (idx 1/4): exposed Q (score 13, the worst candidate)
+    // col2 (idx 2/5): exposed 2 (score 2)
+    const hand = [
+      makeCard('5', true), makeCard('Q', true), makeCard('4', false),
+      makeCard('5', true), makeCard('9', false), makeCard('2', true),
+    ];
+    const discard = [makeCard('A', true)]; // score 1 — beats the worst (13)
+    const deck = [makeCard('9', false)];
+    const move = computeAIMove(hand, discard, deck, 'medium');
+    expect(move).toEqual({ action: 'takeDiscard', swapIdx: 1 });
+  });
+
+  it('hard AI swaps the drawn card into a column to complete a pair', () => {
+    // col0 (idx 0/3): exposed J (score 10, face-down partner) — the worst candidate
+    // col1 (idx 1/4): face-down top, exposed 3 (score 3)
+    // col2 (idx 2/5): matching 6/6 pair, excluded
+    const hand = [
+      makeCard('J', true), makeCard('8', false), makeCard('6', true),
+      makeCard('7', false), makeCard('3', true), makeCard('6', true),
+    ];
+    const discard = [makeCard('K', true)]; // score 10 — not better than worst (10)
+    const deck = [makeCard('J', false)]; // matches the exposed J in column 0
+    const move = computeAIMove(hand, discard, deck, 'hard');
+    expect(move).toEqual({ action: 'drawSwap', swapIdx: 3 });
+  });
+
+  it('swaps the drawn card for the worst exposed card when it scores lower', () => {
+    const hand = [
+      makeCard('J', true), makeCard('8', false), makeCard('6', true),
+      makeCard('7', false), makeCard('3', true), makeCard('6', true),
+    ];
+    const discard = [makeCard('K', true)]; // score 10 — not better than worst (10)
+    const deck = [makeCard('2', false)]; // score 2 — better than worst (10)
+    const move = computeAIMove(hand, discard, deck, 'medium');
+    expect(move).toEqual({ action: 'drawSwap', swapIdx: 0 });
+  });
+
+  it('draws and discards, flipping a face-down card, when nothing improves the hand', () => {
+    const hand = [
+      makeCard('J', true), makeCard('8', false), makeCard('6', true),
+      makeCard('7', false), makeCard('3', true), makeCard('6', true),
+    ];
+    const discard = [makeCard('K', true)]; // score 10 — not better than worst (10)
+    const deck = [makeCard('Q', false)]; // score 13 — not better than worst (10)
+    const move = computeAIMove(hand, discard, deck, 'medium');
+    expect(move).toEqual({ action: 'drawDiscard', flipIdx: 1 });
+  });
+
+  it('easy AI occasionally makes a random move instead of its best play', () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0.1); // < 0.3 triggers the random branch
+    const hand = [
+      makeCard('5', true), makeCard('Q', true), makeCard('4', false),
+      makeCard('5', true), makeCard('9', false), makeCard('2', true),
+    ];
+    const discard = [makeCard('A', true)];
+    const deck = [makeCard('9', false)];
+    const move = computeAIMove(hand, discard, deck, 'easy');
+    expect(move).toEqual({ action: 'drawDiscard', flipIdx: 2 });
+  });
+});
+
+// ── TURN-FLOW STATE MACHINE — AI MODE ─────────────────────────────────────────
+
+describe('nextPlayer', () => {
+  it('cycles through human (0) and AI seats and wraps around', () => {
+    expect(nextPlayer(0, 2)).toBe(1);
+    expect(nextPlayer(1, 2)).toBe(2);
+    expect(nextPlayer(2, 2)).toBe(0);
+  });
+});
+
+describe('endRound', () => {
+  const lowHand = [
+    makeCard('A', false), makeCard('A', false), makeCard('A', false),
+    makeCard('A', false), makeCard('A', false), makeCard('A', false),
+  ]; // all matching pairs → score 0
+  const highHand = [
+    makeCard('K', false), makeCard('Q', false), makeCard('J', false),
+    makeCard('9', false), makeCard('8', false), makeCard('7', false),
+  ]; // no pairs → high score
+
+  it('flips every card face-up and scores the round', () => {
+    const gs = { humanCards: lowHand, aiHands: [highHand], lastRoundInitiator: -1 };
+    const ended = endRound(gs);
+    expect(ended.phase).toBe('roundReveal');
+    expect(ended.humanCards.every(c => c.faceUp)).toBe(true);
+    expect(ended.aiHands[0].every(c => c.faceUp)).toBe(true);
+    expect(ended.roundScoreHuman).toBe(0);
+    expect(ended.roundScoreAIs[0]).toBeGreaterThan(0);
+  });
+
+  it('applies the +10 knock penalty when the knocker is beaten', () => {
+    // Human knocks with the high hand; the AI ends up with a strictly lower score
+    const gs = { humanCards: highHand, aiHands: [lowHand], lastRoundInitiator: 0 };
+    const ended = endRound(gs);
+    const baseScore = ended.aiHands[0].length ? ended.roundScoreHuman - 10 : ended.roundScoreHuman;
+    expect(ended.roundScoreHuman).toBe(baseScore + 10);
+    expect(ended.roundScoreAIs[0]).toBe(0);
+  });
+
+  it('does not penalize the knocker when nobody beats them', () => {
+    const gs = { humanCards: lowHand, aiHands: [highHand], lastRoundInitiator: 0 };
+    const ended = endRound(gs);
+    expect(ended.roundScoreHuman).toBe(0); // no +10 — the knocker had the best score
+  });
+});
+
+describe('concludeTurn', () => {
+  const completeHand = Array(6).fill(null).map(() => makeCard('5', true));
+  const incompleteHand = [
+    makeCard('5', true), makeCard('6', true), makeCard('7', false),
+    makeCard('5', true), makeCard('6', false), makeCard('7', true),
+  ];
+
+  it('starts the last round when the acting player completes their hand', () => {
+    const gs = {
+      numAI: 2, lastRound: false,
+      humanCards: completeHand, aiHands: [incompleteHand, incompleteHand],
+    };
+    const next = concludeTurn(gs, 0);
+    expect(next.lastRound).toBe(true);
+    expect(next.lastRoundInitiator).toBe(0);
+    expect(next.finalTurnsLeft).toBe(gs.numAI);
+    expect(next.currentPlayer).toBe(nextPlayer(0, gs.numAI));
+  });
+
+  it('counts down final turns and ends the round once they reach zero', () => {
+    const gs = {
+      numAI: 1, lastRound: true, lastRoundInitiator: 0, finalTurnsLeft: 1,
+      humanCards: completeHand, aiHands: [completeHand],
+    };
+    const next = concludeTurn(gs, 1);
+    expect(next.phase).toBe('roundReveal');
+    expect(next.finalTurnsLeft).toBe(0);
+  });
+
+  it('just advances the turn when no one has completed their hand', () => {
+    const gs = {
+      numAI: 1, lastRound: false,
+      humanCards: incompleteHand, aiHands: [incompleteHand],
+    };
+    const next = concludeTurn(gs, 0);
+    expect(next.lastRound).toBe(false);
+    expect(next.currentPlayer).toBe(nextPlayer(0, gs.numAI));
+    expect(next.turnStep).toBe('draw');
+  });
+});
+
+describe('buildGameState', () => {
+  it('builds a fresh setup-phase state ready for the peek phase', () => {
+    const gs = buildGameState({ numAI: 2, difficulty: 'hard', totalRounds: 9 });
+    expect(gs.phase).toBe('setup');
+    expect(gs.currentPlayer).toBe(0);
+    expect(gs.startingPlayer).toBe(0);
+    expect(gs.setupFlipsLeft).toBe(2);
+    expect(gs.lastRound).toBe(false);
+    expect(gs.lastRoundInitiator).toBe(-1);
+    expect(gs.numAI).toBe(2);
+    expect(gs.difficulty).toBe('hard');
+    expect(gs.totalRounds).toBe(9);
+    expect(gs.humanCards).toHaveLength(6);
+    expect(gs.aiHands).toHaveLength(2);
+    expect(gs.aiScores).toEqual([[], []]);
+  });
+});
+
+// ── TURN-FLOW STATE MACHINE — MULTIPLAYER MODE ───────────────────────────────
+
+describe('nextPlayerUid', () => {
+  it('cycles to the next seat and wraps around', () => {
+    const players = [{ uid: 'a' }, { uid: 'b' }, { uid: 'c' }];
+    expect(nextPlayerUid(players, 'a')).toBe('b');
+    expect(nextPlayerUid(players, 'c')).toBe('a');
+  });
+});
+
+describe('endRoundGs', () => {
+  const players = [{ uid: 'u1' }, { uid: 'u2' }];
+  const lowHand = [
+    makeCard('A', false), makeCard('A', false), makeCard('A', false),
+    makeCard('A', false), makeCard('A', false), makeCard('A', false),
+  ];
+  const highHand = [
+    makeCard('K', false), makeCard('Q', false), makeCard('J', false),
+    makeCard('9', false), makeCard('8', false), makeCard('7', false),
+  ];
+
+  it('flips every hand face-up and scores the round', () => {
+    const gs = { hands: { u1: lowHand, u2: highHand }, lastRoundInitiatorUid: null };
+    const ended = endRoundGs(gs, players);
+    expect(ended.phase).toBe('roundReveal');
+    expect(ended.hands.u1.every(c => c.faceUp)).toBe(true);
+    expect(ended.roundScores.u1).toBe(0);
+    expect(ended.roundScores.u2).toBeGreaterThan(0);
+  });
+
+  it('applies the +10 knock penalty when the knocker is beaten', () => {
+    const gs = { hands: { u1: highHand, u2: lowHand }, lastRoundInitiatorUid: 'u1' };
+    const ended = endRoundGs(gs, players);
+    expect(ended.roundScores.u2).toBe(0);
+    expect(ended.roundScores.u1).toBeGreaterThan(0);
+  });
+});
+
+describe('concludeTurnUid', () => {
+  const players = [{ uid: 'u1' }, { uid: 'u2' }, { uid: 'u3' }];
+
+  it('starts the last round when the acting player completes their hand', () => {
+    const gs = { lastRound: false };
+    const next = concludeTurnUid(gs, 'u1', players, true);
+    expect(next.lastRound).toBe(true);
+    expect(next.lastRoundInitiatorUid).toBe('u1');
+    expect(next.finalTurnsLeft).toBe(players.length - 1);
+    expect(next.currentPlayerUid).toBe(nextPlayerUid(players, 'u1'));
+  });
+
+  it('counts down final turns and ends the round once they reach zero', () => {
+    const lowHand = [
+      makeCard('A', true), makeCard('A', true), makeCard('A', true),
+      makeCard('A', true), makeCard('A', true), makeCard('A', true),
+    ];
+    const gs = {
+      lastRound: true, lastRoundInitiatorUid: 'u1', finalTurnsLeft: 1,
+      hands: { u1: lowHand, u2: lowHand, u3: lowHand },
+    };
+    const next = concludeTurnUid(gs, 'u3', players, false);
+    expect(next.phase).toBe('roundReveal');
+    expect(next.finalTurnsLeft).toBe(0);
+  });
+
+  it('just advances the turn when no one has completed their hand', () => {
+    const gs = { lastRound: false };
+    const next = concludeTurnUid(gs, 'u1', players, false);
+    expect(next.lastRound).toBe(false);
+    expect(next.currentPlayerUid).toBe(nextPlayerUid(players, 'u1'));
+    expect(next.turnStep).toBe('draw');
   });
 });

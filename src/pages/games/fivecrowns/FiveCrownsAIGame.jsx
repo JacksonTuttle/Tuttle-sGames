@@ -1,212 +1,23 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useRef, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { auth } from '../../../firebase';
-import PlayingCard from '../../../components/PlayingCard';
 import { DeckPile, DiscardPile } from '../../../components/FeltPiles';
 import PlayerStandingsList from '../../../components/PlayerStandingsList';
 import ConfirmModal from '../../../components/ConfirmModal';
 import { useMyPhotoURL } from '../../../hooks/useMyPhotoURL';
+import { useAITurnTimer } from '../../../hooks/useAITurnTimer';
+import { useActiveSeatScroll } from '../../../hooks/useActiveSeatScroll';
+import { useVibrateOnMyTurn } from '../../../hooks/useVibrateOnMyTurn';
+import { useRoundRevealTransition } from '../../../hooks/useRoundRevealTransition';
 import {
   initFCRound, computeFCAIMove, reshuffleIfNeeded,
-  fcHandScore, canGoOut, wildRank, handSize, TOTAL_ROUNDS, groupHandForDisplay,
+  fcHandScore, canGoOut, wildRank, handSize, TOTAL_ROUNDS,
+  nextPlayer, revealPlayer, endRound, concludeTurn, buildGameState,
 } from './utils/gameLogic';
 import '../golf/css/Golf.css';
 import './css/FiveCrowns.css';
-
-const DIFFICULTY_DESC = {
-  easy: 'Makes mistakes. Good for beginners.',
-  medium: 'Plays smart most of the time.',
-  hard: 'Near-optimal. Good luck.',
-};
-
-function nextPlayer(cur, numAI) { return (cur + 1) % (numAI + 1); }
-
-// Reveal a player's cards and record their score in the state
-function revealPlayer(gs, actingPlayer) {
-  const revealedPlayers = [...(gs.revealedPlayers || Array(gs.numAI + 1).fill(false))];
-  const revealedScores = [...(gs.revealedScores || Array(gs.numAI + 1).fill(null))];
-  let humanCards = gs.humanCards;
-  let aiHands = gs.aiHands.map(h => [...h]);
-
-  revealedPlayers[actingPlayer] = true;
-  if (actingPlayer === 0) {
-    revealedScores[0] = fcHandScore(humanCards, gs.round);
-    humanCards = humanCards.map(c => ({ ...c, faceUp: true }));
-  } else {
-    const i = actingPlayer - 1;
-    revealedScores[actingPlayer] = fcHandScore(aiHands[i], gs.round);
-    aiHands[i] = aiHands[i].map(c => ({ ...c, faceUp: true }));
-  }
-
-  return { ...gs, humanCards, aiHands, revealedPlayers, revealedScores };
-}
-
-function endRound(gs) {
-  // Cards already revealed progressively — just pull the pre-computed scores
-  const revealedScores = gs.revealedScores || Array(gs.numAI + 1).fill(null);
-  const roundScoreHuman = revealedScores[0] ?? fcHandScore(gs.humanCards, gs.round);
-  const roundScoreAIs = gs.aiHands.map((h, i) => revealedScores[i + 1] ?? fcHandScore(h, gs.round));
-  return {
-    ...gs,
-    turnStep: 'draw',
-    phase: 'roundReveal', // pause so the last hand can be seen before the modal appears
-    roundScoreHuman,
-    roundScoreAIs,
-    message: 'Round over!',
-  };
-}
-
-function concludeTurn(gs, actingPlayer) {
-  const complete = actingPlayer === 0
-    ? canGoOut(gs.humanCards, gs.round)
-    : canGoOut(gs.aiHands[actingPlayer - 1], gs.round);
-
-  // Going out → reveal this player immediately
-  if (complete && !gs.lastRound) {
-    const revealed = revealPlayer(gs, actingPlayer);
-    return {
-      ...revealed,
-      lastRound: true,
-      lastRoundInitiator: actingPlayer,
-      finalTurnsLeft: gs.numAI,
-      currentPlayer: nextPlayer(actingPlayer, gs.numAI),
-      turnStep: 'draw',
-    };
-  }
-
-  // Final round: reveal this player after their last turn
-  if (gs.lastRound) {
-    const revealed = revealPlayer(gs, actingPlayer);
-    const turnsLeft = gs.finalTurnsLeft - 1;
-    if (turnsLeft <= 0) return endRound({ ...revealed, finalTurnsLeft: 0 });
-    return {
-      ...revealed,
-      finalTurnsLeft: turnsLeft,
-      currentPlayer: nextPlayer(actingPlayer, gs.numAI),
-      turnStep: 'draw',
-    };
-  }
-
-  return { ...gs, currentPlayer: nextPlayer(actingPlayer, gs.numAI), turnStep: 'draw' };
-}
-
-function buildGameState(cfg) {
-  const { numAI, difficulty } = cfg;
-  const round = initFCRound(1, numAI);
-  return {
-    ...round,
-    phase: 'playing',
-    turnStep: 'draw',
-    currentPlayer: 0,
-    startingPlayer: 0,
-    lastRound: false,
-    lastRoundInitiator: -1,
-    finalTurnsLeft: 0,
-    revealedPlayers: Array(numAI + 1).fill(false),
-    revealedScores: Array(numAI + 1).fill(null),
-    humanScores: [],
-    aiScores: Array.from({ length: numAI }, () => []),
-    roundScoreHuman: 0,
-    roundScoreAIs: Array(numAI).fill(0),
-    round: 1,
-    numAI,
-    difficulty,
-    message: 'Your turn — draw from the deck or take the discard',
-  };
-}
-
-// ── SETUP SCREEN ───────────────────────────────────────────────────────────────
-
-function SetupScreen({ onStart, onBack }) {
-  const [numAI, setNumAI] = useState(1);
-  const [difficulty, setDifficulty] = useState('medium');
-
-  return (
-    <div className="golf-container fc-scope">
-      <div className="golf-header">
-        <button className="golf-back-btn" onClick={onBack}>&#8592;</button>
-        <h2>Five Crowns vs AI</h2>
-      </div>
-
-      <div className="golf-setup">
-        <div className="golf-setup-group">
-          <label>Number of AI Opponents</label>
-          <div className="golf-option-row">
-            {[1, 2, 3, 4, 5].map(n => (
-              <button
-                key={n}
-                className={`golf-option-btn${numAI === n ? ' selected' : ''}`}
-                onClick={() => setNumAI(n)}
-              >
-                {n} {n === 1 ? 'AI' : 'AIs'}
-              </button>
-            ))}
-          </div>
-          <span className="golf-difficulty-desc">{numAI + 1} players total</span>
-        </div>
-
-        <div className="golf-setup-group">
-          <label>Difficulty</label>
-          <div className="golf-option-row">
-            {['easy', 'medium', 'hard'].map(d => (
-              <button
-                key={d}
-                className={`golf-option-btn golf-difficulty-${d}${difficulty === d ? ' selected' : ''}`}
-                onClick={() => setDifficulty(d)}
-              >
-                {d.charAt(0).toUpperCase() + d.slice(1)}
-              </button>
-            ))}
-          </div>
-          <span className="golf-difficulty-desc">{DIFFICULTY_DESC[difficulty]}</span>
-        </div>
-
-        <div style={{ background: 'rgba(255,255,255,0.04)', borderRadius: 14, padding: '14px 16px', border: '1px solid rgba(255,255,255,0.08)', fontSize: '0.85rem', color: 'rgba(255,255,255,0.6)', lineHeight: 1.6 }}>
-          <strong style={{ color: 'white' }}>Five Crowns</strong><br />
-          11 rounds · cards per round grows from 3 to 13<br />
-          Wild rank changes each round · Lowest score wins.
-        </div>
-
-        <button className="golf-start-btn" onClick={() => onStart({ numAI, difficulty })}>
-          Start Game
-        </button>
-      </div>
-    </div>
-  );
-}
-
-// ── HAND DISPLAY ────────────────────────────────────────────────────────────────
-
-function HandRow({ cards, selectableIndices = [], onCardClick, sizeClass = '', round = null }) {
-  let order = cards.map((_, i) => i);
-  let groupEnds = new Set();
-  if (round != null && cards.length > 0) {
-    const g = groupHandForDisplay(cards, round);
-    order = g.order;
-    groupEnds = g.groupEnds;
-  }
-  return (
-    <div className={`fc-hand ${sizeClass}`}>
-      {order.map((origIdx, pos) => {
-        const card = cards[origIdx];
-        const selectable = selectableIndices.includes(origIdx);
-        const classes = [
-          card.justDrawn ? 'fc-just-drawn' : '',
-          groupEnds.has(pos) ? 'fc-group-end' : '',
-        ].filter(Boolean).join(' ');
-        return (
-          <div key={origIdx} className={classes || undefined}>
-            <PlayingCard
-              card={card}
-              selectable={selectable}
-              onClick={selectable ? () => onCardClick(origIdx) : undefined}
-            />
-          </div>
-        );
-      })}
-    </div>
-  );
-}
+import FiveCrownsSetupScreen from './FiveCrownsSetupScreen';
+import HandRow from '../../../components/game/HandRow';
 
 // ── MAIN GAME ──────────────────────────────────────────────────────────────────
 
@@ -216,7 +27,6 @@ export default function FiveCrownsAIGame() {
   const [gs, setGs] = useState(null);
   const [showQuitModal, setShowQuitModal] = useState(false);
   const [myPhotoURL] = useMyPhotoURL(auth.currentUser?.uid);
-  const aiTimer = useRef(null);
   const activeSeatRef = useRef(null);
 
   const handleStart = (cfg) => {
@@ -311,35 +121,23 @@ export default function FiveCrownsAIGame() {
     return { ...gs, message: `AI ${aiNum}'s turn...${suffix}` };
   }
 
-  useEffect(() => {
-    if (gs?.phase === 'playing' && gs.currentPlayer > 0) {
-      aiTimer.current = setTimeout(executeAITurn, 900);
-    }
-    return () => clearTimeout(aiTimer.current);
-  }, [gs?.phase, gs?.currentPlayer, gs?.round, executeAITurn]);
+  useAITurnTimer(
+    gs?.phase === 'playing' && gs?.currentPlayer > 0,
+    executeAITurn,
+    [gs?.currentPlayer, gs?.round],
+  );
 
-  useEffect(() => {
-    if (gs?.phase === 'playing' && gs?.currentPlayer === 0) {
-      navigator.vibrate?.(60);
-    }
-  }, [gs?.currentPlayer, gs?.phase]);
+  useVibrateOnMyTurn(gs?.phase === 'playing' && gs?.currentPlayer === 0);
 
   // Scroll the active opponent's seat into the center of the AI zone so the
   // user can always see whose turn it is without having to scroll manually.
-  useEffect(() => {
-    if (gs?.phase === 'playing' && gs.currentPlayer > 0) {
-      activeSeatRef.current?.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
-    }
-  }, [gs?.currentPlayer, gs?.phase]);
+  useActiveSeatScroll(activeSeatRef, gs?.phase === 'playing' && gs?.currentPlayer > 0, [gs?.currentPlayer]);
 
   // Pause on the final hand, then show the round-end modal
-  useEffect(() => {
-    if (gs?.phase !== 'roundReveal') return;
-    const t = setTimeout(() => {
-      setGs(prev => prev?.phase === 'roundReveal' ? { ...prev, phase: 'roundEnd' } : prev);
-    }, 1500);
-    return () => clearTimeout(t);
-  }, [gs?.phase]);
+  useRoundRevealTransition(
+    gs?.phase === 'roundReveal',
+    () => setGs(prev => prev?.phase === 'roundReveal' ? { ...prev, phase: 'roundEnd' } : prev),
+  );
 
   // ── NEXT ROUND ────────────────────────────────────────────────────────────
   const handleNextRound = () => {
@@ -373,7 +171,7 @@ export default function FiveCrownsAIGame() {
   };
 
   // ── SETUP SCREEN ──────────────────────────────────────────────────────────
-  if (!gs) return <SetupScreen onStart={handleStart} onBack={() => navigate('/home')} />;
+  if (!gs) return <FiveCrownsSetupScreen onStart={handleStart} onBack={() => navigate('/home')} />;
 
   // ── DERIVED ───────────────────────────────────────────────────────────────
   const humanTotal = gs.humanScores.reduce((s, x) => s + x, 0);

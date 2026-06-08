@@ -3,108 +3,22 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { doc, onSnapshot, updateDoc, deleteField } from 'firebase/firestore';
 import { db, auth } from '../../../firebase';
 import { shortName } from '../../../utils/format';
-import PlayingCard from '../../../components/PlayingCard';
+import { useAITurnTimer } from '../../../hooks/useAITurnTimer';
+import { useActiveSeatScroll } from '../../../hooks/useActiveSeatScroll';
+import { useVibrateOnMyTurn } from '../../../hooks/useVibrateOnMyTurn';
+import { useRoundRevealTransition } from '../../../hooks/useRoundRevealTransition';
 import { DeckPile, DiscardPile } from '../../../components/FeltPiles';
 import PlayerStandingsList from '../../../components/PlayerStandingsList';
 import ConfirmModal from '../../../components/ConfirmModal';
+import HandRow from '../../../components/game/HandRow';
+import ReconnectOverlay from '../../../components/game/ReconnectOverlay';
 import {
-  fcHandScore, canGoOut, reshuffleIfNeeded, computeFCAIMove,
-  wildRank, handSize, TOTAL_ROUNDS, dealNextFCRound, groupHandForDisplay,
+  fcHandScore, reshuffleIfNeeded, computeFCAIMove,
+  wildRank, handSize, TOTAL_ROUNDS, dealNextFCRound,
+  nextPlayerUid, revealPlayerUid, endRoundGs, concludeTurnUid,
 } from './utils/gameLogic';
 import '../golf/css/Golf.css';
 import './css/FiveCrowns.css';
-
-// ── HELPERS ───────────────────────────────────────────────────────────────────
-
-function nextPlayerUid(players, currentUid) {
-  const idx = players.findIndex(p => p.uid === currentUid);
-  return players[(idx + 1) % players.length].uid;
-}
-
-// Reveal a player's cards and record their score
-function revealPlayerUid(gs, uid) {
-  const revealedUids = { ...(gs.revealedUids || {}), [uid]: true };
-  const score = fcHandScore(gs.hands[uid], gs.round);
-  const revealedScores = { ...(gs.revealedScores || {}), [uid]: score };
-  const hands = {
-    ...gs.hands,
-    [uid]: gs.hands[uid].map(c => ({ ...c, faceUp: true })),
-  };
-  return { ...gs, revealedUids, revealedScores, hands };
-}
-
-function endRoundGs(gs, players) {
-  // Cards are already progressively revealed — pull pre-computed scores
-  const revealedScores = gs.revealedScores || {};
-  const roundScores = {};
-  for (const p of players) {
-    roundScores[p.uid] = revealedScores[p.uid] ?? fcHandScore(gs.hands[p.uid], gs.round);
-  }
-  return { ...gs, roundScores, phase: 'roundReveal', turnStep: 'draw' };
-}
-
-function concludeTurn(gs, actingUid, players) {
-  const handComplete = canGoOut(gs.hands[actingUid], gs.round);
-
-  // Going out → reveal this player immediately
-  if (handComplete && !gs.lastRound) {
-    const revealed = revealPlayerUid(gs, actingUid);
-    return {
-      ...revealed,
-      lastRound: true, lastRoundInitiatorUid: actingUid,
-      finalTurnsLeft: players.length - 1,
-      currentPlayerUid: nextPlayerUid(players, actingUid),
-      turnStep: 'draw',
-    };
-  }
-
-  // Final round: reveal this player after their last turn
-  if (gs.lastRound) {
-    const revealed = revealPlayerUid(gs, actingUid);
-    const turnsLeft = gs.finalTurnsLeft - 1;
-    if (turnsLeft <= 0) return endRoundGs({ ...revealed, finalTurnsLeft: 0 }, players);
-    return {
-      ...revealed, finalTurnsLeft: turnsLeft,
-      currentPlayerUid: nextPlayerUid(players, actingUid),
-      turnStep: 'draw',
-    };
-  }
-
-  return { ...gs, currentPlayerUid: nextPlayerUid(players, actingUid), turnStep: 'draw' };
-}
-
-// ── HAND DISPLAY ──────────────────────────────────────────────────────────────
-
-function HandRow({ cards, selectableIndices = [], onCardClick, sizeClass = '', round = null }) {
-  let order = cards.map((_, i) => i);
-  let groupEnds = new Set();
-  if (round != null && cards.length > 0) {
-    const g = groupHandForDisplay(cards, round);
-    order = g.order;
-    groupEnds = g.groupEnds;
-  }
-  return (
-    <div className={`fc-hand ${sizeClass}`}>
-      {order.map((origIdx, pos) => {
-        const card = cards[origIdx];
-        const selectable = selectableIndices.includes(origIdx);
-        const classes = [
-          card.justDrawn ? 'fc-just-drawn' : '',
-          groupEnds.has(pos) ? 'fc-group-end' : '',
-        ].filter(Boolean).join(' ');
-        return (
-          <div key={origIdx} className={classes || undefined}>
-            <PlayingCard
-              card={card}
-              selectable={selectable}
-              onClick={selectable ? () => onCardClick(origIdx) : undefined}
-            />
-          </div>
-        );
-      })}
-    </div>
-  );
-}
 
 // ── MAIN COMPONENT ────────────────────────────────────────────────────────────
 
@@ -115,7 +29,6 @@ export default function FiveCrownsMultiplayerGame() {
   const [loading, setLoading] = useState(true);
   const [showLeaveModal, setShowLeaveModal] = useState(false);
   const [toast, setToast] = useState(null);
-  const aiTimerRef = useRef(null);
   const activeSeatRef = useRef(null);
   const roomDataRef = useRef(null);
   const gsRef = useRef(null);
@@ -144,6 +57,8 @@ export default function FiveCrownsMultiplayerGame() {
 
   const gs = roomData?.gameState;
   const players = gs?.players || roomData?.players || [];
+  const myPlayerEntry = players.find(p => p.uid === myUid);
+  const amReplacedByAI = myPlayerEntry?.isAI === true && myPlayerEntry?.wasHuman === true;
   const isMyTurn = gs?.currentPlayerUid === myUid;
   const myHand = gs?.hands?.[myUid] || [];
   const discardTop = gs?.discard?.[gs.discard.length - 1];
@@ -256,46 +171,32 @@ export default function FiveCrownsMultiplayerGame() {
     discard = [...discard, { ...discarded, faceUp: true }];
     hands[gs.currentPlayerUid] = hand;
 
-    const newGs = concludeTurn({ ...gs, hands, deck, discard }, gs.currentPlayerUid, players);
+    const newGs = concludeTurnUid({ ...gs, hands, deck, discard }, gs.currentPlayerUid, players);
     try { await updateDoc(roomRef, { gameState: newGs }); } catch {}
   }, [gs, players, roomRef]);
 
-  useEffect(() => {
-    if (!isHost || !gs || gs.phase !== 'playing') return;
-    const cur = players.find(p => p.uid === gs.currentPlayerUid);
-    if (!cur?.isAI) return;
-    aiTimerRef.current = setTimeout(executeAITurn, 900);
-    return () => clearTimeout(aiTimerRef.current);
-  }, [gs?.currentPlayerUid, gs?.phase, gs?.round, isHost, executeAITurn, players]);
+  useAITurnTimer(
+    isHost && gs?.phase === 'playing' && !!players.find(p => p.uid === gs?.currentPlayerUid)?.isAI,
+    executeAITurn,
+    [gs?.currentPlayerUid, gs?.round, players],
+  );
 
   // Host transitions roundReveal → roundEnd after the final hand is visible
-  useEffect(() => {
-    if (!isHost || !gs || gs.phase !== 'roundReveal') return;
-    const snapshot = gs;
-    const t = setTimeout(async () => {
-      try { await updateDoc(roomRef, { gameState: { ...snapshot, phase: 'roundEnd' } }); } catch {}
-    }, 1500);
-    return () => clearTimeout(t);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [gs?.phase, gs?.round, isHost]);
+  useRoundRevealTransition(
+    isHost && gs?.phase === 'roundReveal',
+    () => { updateDoc(roomRef, { gameState: { ...gs, phase: 'roundEnd' } }).catch(() => {}); },
+  );
 
   // Vibrate on human's turn
-  useEffect(() => {
-    const myPlayerEntry = (gs?.players || []).find(p => p.uid === myUid);
-    const amReplacedByAI = myPlayerEntry?.isAI === true && myPlayerEntry?.wasHuman === true;
-    if (gs?.phase === 'playing' && gs?.currentPlayerUid === myUid && !amReplacedByAI) {
-      navigator.vibrate?.(60);
-    }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [gs?.currentPlayerUid, gs?.phase]);
+  useVibrateOnMyTurn(gs?.phase === 'playing' && gs?.currentPlayerUid === myUid && !amReplacedByAI);
 
   // Scroll the active opponent's seat into the center of the AI zone so the
   // user can always see whose turn it is without having to scroll manually.
-  useEffect(() => {
-    if (gs?.phase === 'playing' && gs?.currentPlayerUid && gs.currentPlayerUid !== myUid) {
-      activeSeatRef.current?.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
-    }
-  }, [gs?.currentPlayerUid, gs?.phase, myUid]);
+  useActiveSeatScroll(
+    activeSeatRef,
+    gs?.phase === 'playing' && gs?.currentPlayerUid && gs.currentPlayerUid !== myUid,
+    [gs?.currentPlayerUid],
+  );
 
   // ── DRAW FROM DECK ────────────────────────────────────────────────────────
   const handleDrawDeck = useCallback(async () => {
@@ -327,7 +228,7 @@ export default function FiveCrownsMultiplayerGame() {
     const { justDrawn, ...discarded } = myHand[idx];
     const newHand = myHand.filter((_, i) => i !== idx).map(({ justDrawn, ...c }) => c);
     const discard = [...gs.discard, { ...discarded, faceUp: true }];
-    const newGs = concludeTurn(
+    const newGs = concludeTurnUid(
       { ...gs, hands: { ...gs.hands, [myUid]: newHand }, discard },
       myUid, players
     );
@@ -400,9 +301,6 @@ export default function FiveCrownsMultiplayerGame() {
   }
   if (!gs || !gs.hands?.[myUid]) return null;
 
-  // ── DERIVED ───────────────────────────────────────────────────────────────
-  const myPlayerEntry = (gs.players || []).find(p => p.uid === myUid);
-  const amReplacedByAI = myPlayerEntry?.isAI === true && myPlayerEntry?.wasHuman === true;
   const opponents = players.filter(p => p.uid !== myUid);
   const getTotal = (uid) => (gs.scores[uid] || []).reduce((s, x) => s + x, 0);
   const myTotal = getTotal(myUid);
@@ -451,15 +349,7 @@ export default function FiveCrownsMultiplayerGame() {
 
       {toast && <div className="golf-toast">{toast.msg}</div>}
 
-      {amReplacedByAI && (
-        <div className="golf-reconnect-overlay">
-          <div className="golf-reconnect-box">
-            <div className="golf-reconnect-title">AI took your spot</div>
-            <p className="golf-reconnect-desc">You were away too long. Tap below to take back control.</p>
-            <button className="golf-modal-btn" style={{ marginTop: 0 }} onClick={handleReconnect}>Reconnect</button>
-          </div>
-        </div>
-      )}
+      {amReplacedByAI && <ReconnectOverlay onReconnect={handleReconnect} />}
 
       {/* ── HEADER ── */}
       <div className="golf-header">

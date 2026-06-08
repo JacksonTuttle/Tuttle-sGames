@@ -2,9 +2,15 @@ import { useEffect, useState, useCallback, useRef } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { doc, onSnapshot, updateDoc, runTransaction, deleteField } from 'firebase/firestore';
 import { db, auth } from '../../../firebase';
+import { useAITurnTimer } from '../../../hooks/useAITurnTimer';
+import { useActiveSeatScroll } from '../../../hooks/useActiveSeatScroll';
+import { useVibrateOnMyTurn } from '../../../hooks/useVibrateOnMyTurn';
+import { useRoundRevealTransition } from '../../../hooks/useRoundRevealTransition';
+import ReconnectOverlay from '../../../components/game/ReconnectOverlay';
 import {
-  calcHandScore, isHandComplete, createShuffledDeck,
+  isHandComplete, createShuffledDeck,
   liveHandScore, computeAIMove, reshuffleIfNeeded,
+  nextPlayerUid, endRoundGs, concludeTurnUid,
 } from './utils/gameLogic';
 import './css/Golf.css';
 import PlayingCard from '../../../components/PlayingCard';
@@ -13,53 +19,6 @@ import { DeckPile, DiscardPile } from '../../../components/FeltPiles';
 import PlayerStandingsList from '../../../components/PlayerStandingsList';
 import ConfirmModal from '../../../components/ConfirmModal';
 import { shortName } from '../../../utils/format';
-
-// ── GAME LOGIC HELPERS ────────────────────────────────────────────────────────
-
-function nextPlayerUid(players, currentUid) {
-  const idx = players.findIndex(p => p.uid === currentUid);
-  return players[(idx + 1) % players.length].uid;
-}
-
-function endRoundGs(gs, players) {
-  const hands = {};
-  for (const p of players) hands[p.uid] = gs.hands[p.uid].map(c => ({ ...c, faceUp: true }));
-  const roundScores = {};
-  for (const p of players) roundScores[p.uid] = calcHandScore(hands[p.uid]);
-
-  const knockerUid = gs.lastRoundInitiatorUid;
-  if (knockerUid) {
-    const knockerScore = roundScores[knockerUid];
-    const otherScores = players.filter(p => p.uid !== knockerUid).map(p => roundScores[p.uid]);
-    if (otherScores.length && Math.min(...otherScores) < knockerScore) {
-      roundScores[knockerUid] += 10;
-    }
-  }
-
-  return { ...gs, hands, drawnCard: null, drawnFrom: null, turnStep: 'draw', phase: 'roundReveal', roundScores };
-}
-
-function concludeTurn(gs, actingUid, players, handComplete) {
-  if (handComplete && !gs.lastRound) {
-    return {
-      ...gs,
-      lastRound: true, lastRoundInitiatorUid: actingUid,
-      finalTurnsLeft: players.length - 1,
-      currentPlayerUid: nextPlayerUid(players, actingUid),
-      turnStep: 'draw', drawnCard: null, drawnFrom: null,
-    };
-  }
-  if (gs.lastRound && actingUid !== gs.lastRoundInitiatorUid) {
-    const turnsLeft = gs.finalTurnsLeft - 1;
-    if (turnsLeft <= 0) return endRoundGs({ ...gs, finalTurnsLeft: 0 }, players);
-    return {
-      ...gs, finalTurnsLeft: turnsLeft,
-      currentPlayerUid: nextPlayerUid(players, actingUid),
-      turnStep: 'draw', drawnCard: null, drawnFrom: null,
-    };
-  }
-  return { ...gs, currentPlayerUid: nextPlayerUid(players, actingUid), turnStep: 'draw', drawnCard: null, drawnFrom: null };
-}
 
 // ── MAIN COMPONENT ────────────────────────────────────────────────────────────
 
@@ -70,7 +29,6 @@ export default function GolfMultiplayerGame() {
   const [loading, setLoading] = useState(true);
   const [showLeaveModal, setShowLeaveModal] = useState(false);
   const [toast, setToast] = useState(null); // { msg, id }
-  const aiTimerRef = useRef(null);
   const activeSeatRef = useRef(null);
   const roomDataRef = useRef(null);
   const gsRef = useRef(null);
@@ -99,6 +57,8 @@ export default function GolfMultiplayerGame() {
   const roomRef = doc(db, 'golfRooms', roomId);
   const gs = roomData?.gameState;
   const players = gs?.players || roomData?.players || [];
+  const myPlayerEntry = players.find(p => p.uid === myUid);
+  const amReplacedByAI = myPlayerEntry?.isAI === true && myPlayerEntry?.wasHuman === true;
   const isMyTurn = gs?.currentPlayerUid === myUid;
   const myHand = gs?.hands?.[myUid] || [];
   const discardTop = gs?.discard?.[gs.discard.length - 1];
@@ -241,48 +201,35 @@ export default function GolfMultiplayerGame() {
     }
 
     const complete = isHandComplete(hands[gs.currentPlayerUid]);
-    const newGs = concludeTurn(
+    const newGs = concludeTurnUid(
       { ...gs, hands, deck, discard, drawnCard: null, drawnFrom: null },
       gs.currentPlayerUid, players, complete
     );
     try { await updateDoc(roomRef, { gameState: newGs }); } catch {}
   }, [gs, players, roomRef]);
 
-  useEffect(() => {
-    if (!isHost || !gs || gs.phase !== 'playing') return;
-    const cur = players.find(p => p.uid === gs.currentPlayerUid);
-    if (!cur?.isAI) return;
-    aiTimerRef.current = setTimeout(executeAITurn, 900);
-    return () => clearTimeout(aiTimerRef.current);
-  }, [gs?.currentPlayerUid, gs?.phase, gs?.round, isHost, executeAITurn, players]);
+  useAITurnTimer(
+    isHost && gs?.phase === 'playing' && !!players.find(p => p.uid === gs?.currentPlayerUid)?.isAI,
+    executeAITurn,
+    [gs?.currentPlayerUid, gs?.round, players],
+  );
 
   // Short haptic pulse when it becomes this player's turn
-  useEffect(() => {
-    if (gs?.phase === 'playing' && gs?.currentPlayerUid === myUid && !amReplacedByAI) {
-      navigator.vibrate?.(60);
-    }
-  // amReplacedByAI is derived from gs, so gs?.currentPlayerUid covers the dependency
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [gs?.currentPlayerUid, gs?.phase]);
+  useVibrateOnMyTurn(gs?.phase === 'playing' && gs?.currentPlayerUid === myUid && !amReplacedByAI);
 
   // Scroll the active opponent's seat into the center of the AI zone so the
   // user can always see whose turn it is without having to scroll manually.
-  useEffect(() => {
-    if (gs?.phase === 'playing' && gs?.currentPlayerUid && gs.currentPlayerUid !== myUid) {
-      activeSeatRef.current?.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
-    }
-  }, [gs?.currentPlayerUid, gs?.phase, myUid]);
+  useActiveSeatScroll(
+    activeSeatRef,
+    gs?.phase === 'playing' && gs?.currentPlayerUid && gs.currentPlayerUid !== myUid,
+    [gs?.currentPlayerUid],
+  );
 
   // Host transitions roundReveal → roundEnd after cards are visible
-  useEffect(() => {
-    if (!isHost || !gs || gs.phase !== 'roundReveal') return;
-    const snapshot = gs;
-    const t = setTimeout(async () => {
-      try { await updateDoc(roomRef, { gameState: { ...snapshot, phase: 'roundEnd' } }); } catch {}
-    }, 1500);
-    return () => clearTimeout(t);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [gs?.phase, gs?.round, isHost]);
+  useRoundRevealTransition(
+    isHost && gs?.phase === 'roundReveal',
+    () => { updateDoc(roomRef, { gameState: { ...gs, phase: 'roundEnd' } }).catch(() => {}); },
+  );
 
   // ── SETUP FLIP ────────────────────────────────────────────────────────────
   const handleSetupFlip = useCallback(async (idx) => {
@@ -335,7 +282,7 @@ export default function GolfMultiplayerGame() {
     const newHand = gs.hands[myUid].map((c, i) => i === idx ? { ...gs.drawnCard, faceUp: true } : c);
     const oldCard = gs.hands[myUid][idx];
     const discard = [...gs.discard, { ...oldCard, faceUp: true }];
-    const newGs = concludeTurn(
+    const newGs = concludeTurnUid(
       { ...gs, hands: { ...gs.hands, [myUid]: newHand }, discard, drawnCard: null, drawnFrom: null },
       myUid, players, isHandComplete(newHand)
     );
@@ -346,7 +293,7 @@ export default function GolfMultiplayerGame() {
   const handleDiscardHeld = useCallback(async () => {
     if (!gs || !isMyTurn || gs.turnStep !== 'held' || gs.drawnFrom !== 'deck') return;
     const discard = [...gs.discard, { ...gs.drawnCard, faceUp: true }];
-    const newGs = concludeTurn({ ...gs, discard, drawnCard: null, drawnFrom: null }, myUid, players, false);
+    const newGs = concludeTurnUid({ ...gs, discard, drawnCard: null, drawnFrom: null }, myUid, players, false);
     await updateDoc(roomRef, { gameState: newGs });
   }, [gs, isMyTurn, myUid, players, roomRef]);
 
@@ -453,9 +400,6 @@ export default function GolfMultiplayerGame() {
   }
   if (!gs || !gs.hands?.[myUid]) return null;
 
-  // ── DERIVED VALUES ────────────────────────────────────────────────────────
-  const myPlayerEntry = (gs.players || []).find(p => p.uid === myUid);
-  const amReplacedByAI = myPlayerEntry?.isAI === true && myPlayerEntry?.wasHuman === true;
 
   const mySetupFlips = gs.setupFlips?.[myUid] || 0;
   const myTurnStep = gs.turnStep;
@@ -519,19 +463,7 @@ export default function GolfMultiplayerGame() {
       {toast && <div className="golf-toast">{toast.msg}</div>}
 
       {/* ── RECONNECT OVERLAY (centered when AI has taken over your spot) ── */}
-      {amReplacedByAI && (
-        <div className="golf-reconnect-overlay">
-          <div className="golf-reconnect-box">
-            <div className="golf-reconnect-title">AI took your spot</div>
-            <p className="golf-reconnect-desc">
-              You were away too long. Tap below to take back control.
-            </p>
-            <button className="golf-modal-btn" style={{ marginTop: 0 }} onClick={handleReconnect}>
-              Reconnect
-            </button>
-          </div>
-        </div>
-      )}
+      {amReplacedByAI && <ReconnectOverlay onReconnect={handleReconnect} />}
 
       {/* ── HEADER ── */}
       <div className="golf-header">
