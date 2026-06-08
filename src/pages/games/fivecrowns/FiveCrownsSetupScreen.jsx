@@ -11,6 +11,7 @@ const DIFFICULTY_DESC = {
 export default function FiveCrownsSetupScreen({ onStart, onBack }) {
   const [numAI, setNumAI] = useState(1);
   const [difficulty, setDifficulty] = useState('medium');
+  const [manualGrouping, setManualGrouping] = useState(false);
 
   return (
     <div className="golf-container fc-scope">
@@ -52,13 +53,36 @@ export default function FiveCrownsSetupScreen({ onStart, onBack }) {
           <span className="golf-difficulty-desc">{DIFFICULTY_DESC[difficulty]}</span>
         </div>
 
+        <div className="golf-setup-group">
+          <label>Hand Grouping</label>
+          <div className="golf-option-row">
+            <button
+              className={`golf-option-btn${!manualGrouping ? ' selected' : ''}`}
+              onClick={() => setManualGrouping(false)}
+            >
+              Auto
+            </button>
+            <button
+              className={`golf-option-btn${manualGrouping ? ' selected' : ''}`}
+              onClick={() => setManualGrouping(true)}
+            >
+              Manual
+            </button>
+          </div>
+          <span className="golf-difficulty-desc">
+            {manualGrouping
+              ? 'Drag your cards to arrange your own groups and add dividers.'
+              : 'Your hand is grouped into runs and books for you.'}
+          </span>
+        </div>
+
         <div style={{ background: 'rgba(255,255,255,0.04)', borderRadius: 14, padding: '14px 16px', border: '1px solid rgba(255,255,255,0.08)', fontSize: '0.85rem', color: 'rgba(255,255,255,0.6)', lineHeight: 1.6 }}>
           <strong style={{ color: 'white' }}>Five Crowns</strong><br />
           11 rounds · cards per round grows from 3 to 13<br />
           Wild rank changes each round · Lowest score wins.
         </div>
 
-        <button className="golf-start-btn" onClick={() => onStart({ numAI, difficulty })}>
+        <button className="golf-start-btn" onClick={() => onStart({ numAI, difficulty, manualGrouping })}>
           Start Game
         </button>
       </div>

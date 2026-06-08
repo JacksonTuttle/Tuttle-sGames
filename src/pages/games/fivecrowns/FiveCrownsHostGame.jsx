@@ -22,6 +22,7 @@ export default function FiveCrownsHostGame() {
 
   const [numAI, setNumAI] = useState(0);
   const [difficulty, setDifficulty] = useState('medium');
+  const [manualGrouping, setManualGrouping] = useState(false);
   const [phase, setPhase] = useState('setup');
   const [roomId, setRoomId] = useState(null);
   const [players, setPlayers] = useState([]);
@@ -63,7 +64,7 @@ export default function FiveCrownsHostGame() {
         status: 'waiting',
         players: [{ uid: user.uid, name: displayName, photoURL }],
         gameState: null,
-        settings: { numAI, difficulty },
+        settings: { numAI, difficulty, manualGrouping },
         maxHumanPlayers: 6 - numAI,
         createdAt: serverTimestamp(),
       });
@@ -78,7 +79,7 @@ export default function FiveCrownsHostGame() {
     if (players.length < 2) return;
     setPhase('starting');
     try {
-      const gameState = buildInitialFCState(players, { numAI, difficulty });
+      const gameState = buildInitialFCState(players, { numAI, difficulty, manualGrouping });
       gameStartedRef.current = true;
       await updateDoc(doc(db, 'fivecrownRooms', roomId), { status: 'playing', gameState });
     } catch {
@@ -134,6 +135,29 @@ export default function FiveCrownsHostGame() {
               <span className="golf-difficulty-desc">{DIFFICULTY_DESC[difficulty]}</span>
             </div>
           )}
+
+          <div className="golf-setup-group">
+            <label>Hand Grouping</label>
+            <div className="golf-option-row">
+              <button
+                className={`golf-option-btn${!manualGrouping ? ' selected' : ''}`}
+                onClick={() => setManualGrouping(false)}
+              >
+                Auto
+              </button>
+              <button
+                className={`golf-option-btn${manualGrouping ? ' selected' : ''}`}
+                onClick={() => setManualGrouping(true)}
+              >
+                Manual
+              </button>
+            </div>
+            <span className="golf-difficulty-desc">
+              {manualGrouping
+                ? 'Players can drag their cards to arrange their own groups and add dividers.'
+                : 'Hands are grouped into runs and books automatically.'}
+            </span>
+          </div>
 
           <div style={{ background: 'rgba(255,255,255,0.04)', borderRadius: 14, padding: '14px 16px', border: '1px solid rgba(255,255,255,0.08)', fontSize: '0.85rem', color: 'rgba(255,255,255,0.6)', lineHeight: 1.6 }}>
             <strong style={{ color: 'white' }}>Five Crowns</strong><br />

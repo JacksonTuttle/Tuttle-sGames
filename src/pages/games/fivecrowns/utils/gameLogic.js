@@ -306,7 +306,7 @@ function dealFCRound(allPlayers, round) {
   return { deck, discard: [{ ...firstDiscard, faceUp: true }], hands };
 }
 
-export function buildInitialFCState(humanPlayers, { numAI = 0, difficulty = 'medium' } = {}) {
+export function buildInitialFCState(humanPlayers, { numAI = 0, difficulty = 'medium', manualGrouping = false } = {}) {
   const aiPlayers = Array.from({ length: numAI }, (_, i) => ({
     uid: `ai_${i}`,
     name: `AI ${i + 1}`,
@@ -319,6 +319,7 @@ export function buildInitialFCState(humanPlayers, { numAI = 0, difficulty = 'med
   return {
     round,
     phase: 'playing',
+    manualGrouping,
     deck,
     discard,
     hands,
@@ -412,7 +413,7 @@ export function concludeTurn(gs, actingPlayer) {
 
 /** Builds the initial local game state for a new vs-AI game. */
 export function buildGameState(cfg) {
-  const { numAI, difficulty } = cfg;
+  const { numAI, difficulty, manualGrouping = false } = cfg;
   const round = initFCRound(1, numAI);
   return {
     ...round,
@@ -432,6 +433,7 @@ export function buildGameState(cfg) {
     round: 1,
     numAI,
     difficulty,
+    manualGrouping,
     message: 'Your turn — draw from the deck or take the discard',
   };
 }

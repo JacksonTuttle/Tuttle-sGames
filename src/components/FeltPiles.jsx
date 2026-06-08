@@ -3,7 +3,7 @@ import PlayingCard from './PlayingCard';
 const EMPTY_PILE_STYLE = { background: 'rgba(255,255,255,0.04)', border: '2px dashed rgba(255,255,255,0.15)' };
 
 /** Face-down draw pile shown on the felt in Golf and Five Crowns. */
-export function DeckPile({ count, clickable, onClick }) {
+export function DeckPile({ count, clickable, onClick, overlay = null }) {
   return (
     <div className="golf-felt-pile">
       <div
@@ -11,12 +11,13 @@ export function DeckPile({ count, clickable, onClick }) {
         onClick={clickable ? onClick : undefined}
       />
       <span className="golf-felt-pile-label">Deck ({count})</span>
+      {overlay}
     </div>
   );
 }
 
 /** Discard pile — shows the top card face-up, or an empty placeholder slot. */
-export function DiscardPile({ topCard, clickable, onClick, label = 'Discard' }) {
+export function DiscardPile({ topCard, clickable, onClick, label = 'Discard', overlay = null }) {
   return (
     <div className="golf-felt-pile">
       {topCard ? (
@@ -30,6 +31,7 @@ export function DiscardPile({ topCard, clickable, onClick, label = 'Discard' }) 
         <div className="golf-card" style={EMPTY_PILE_STYLE} />
       )}
       <span className="golf-felt-pile-label">{label}</span>
+      {overlay}
     </div>
   );
 }

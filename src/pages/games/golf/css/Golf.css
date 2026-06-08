@@ -700,6 +700,7 @@
   align-items: center;
   gap: 4px;
   perspective: 600px;
+  position: relative;
 }
 
 .golf-felt-pile-label {

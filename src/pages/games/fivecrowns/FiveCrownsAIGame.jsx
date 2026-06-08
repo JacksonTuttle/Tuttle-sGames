@@ -19,6 +19,9 @@ import '../golf/css/Golf.css';
 import './css/FiveCrowns.css';
 import FiveCrownsSetupScreen from './FiveCrownsSetupScreen';
 import HandRow from '../../../components/game/HandRow';
+import DrawRevealOverlay from '../../../components/game/DrawRevealOverlay';
+
+const DRAW_REVEAL_MS = 900;
 
 // ── MAIN GAME ──────────────────────────────────────────────────────────────────
 
@@ -28,9 +31,11 @@ export default function FiveCrownsAIGame() {
   const [gs, setGs] = useState(null);
   const [showQuitModal, setShowQuitModal] = useState(false);
   const [toast, setToast] = useState(null); // { msg, id }
+  const [revealCard, setRevealCard] = useState(null); // { card, source: 'deck' | 'discard' }
   const [myPhotoURL] = useMyPhotoURL(auth.currentUser?.uid);
   const activeSeatRef = useRef(null);
   const prevLastRoundRef = useRef(false);
+  const revealTimeoutRef = useRef(null);
 
   // ── TOAST AUTO-DISMISS ────────────────────────────────────────────────────
   useEffect(() => {
@@ -38,6 +43,14 @@ export default function FiveCrownsAIGame() {
     const t = setTimeout(() => setToast(null), 3500);
     return () => clearTimeout(t);
   }, [toast?.id]);
+
+  // ── DRAW-CARD REVEAL ──────────────────────────────────────────────────────
+  useEffect(() => () => clearTimeout(revealTimeoutRef.current), []);
+  const showDrawReveal = (card, source) => {
+    clearTimeout(revealTimeoutRef.current);
+    setRevealCard({ card, source });
+    revealTimeoutRef.current = setTimeout(() => setRevealCard(null), DRAW_REVEAL_MS);
+  };
 
   // ── "PLAYER WENT OUT" NOTIFICATION ────────────────────────────────────────
   useEffect(() => {
@@ -62,12 +75,13 @@ export default function FiveCrownsAIGame() {
       const { deck, discard } = reshuffleIfNeeded(prev.deck, prev.discard);
       const newDeck = [...deck];
       const drawn = newDeck.pop();
+      showDrawReveal(drawn, 'deck');
       const humanCards = [...prev.humanCards, { ...drawn, faceUp: true, justDrawn: true }];
       const suffix = prev.lastRound && prev.lastRoundInitiator !== 0 ? ' (Final turn!)' : '';
       return {
         ...prev, deck: newDeck, discard, humanCards,
         turnStep: 'discard',
-        message: `You drew ${drawn.value}${drawn.suit} — tap a card to discard${suffix}`,
+        message: `You drew ${drawn.value}${drawn.suit} — double-tap a card to discard${suffix}`,
       };
     });
   };
@@ -78,12 +92,13 @@ export default function FiveCrownsAIGame() {
       if (prev.phase !== 'playing' || prev.currentPlayer !== 0 || prev.turnStep !== 'draw' || !prev.discard.length) return prev;
       const discard = [...prev.discard];
       const taken = discard.pop();
+      showDrawReveal(taken, 'discard');
       const humanCards = [...prev.humanCards, { ...taken, faceUp: true, justDrawn: true }];
       const suffix = prev.lastRound && prev.lastRoundInitiator !== 0 ? ' (Final turn!)' : '';
       return {
         ...prev, discard, humanCards,
         turnStep: 'discard',
-        message: `You took ${taken.value}${taken.suit} — tap a card to discard${suffix}`,
+        message: `You took ${taken.value}${taken.suit} — double-tap a card to discard${suffix}`,
       };
     });
   };
@@ -304,11 +319,17 @@ export default function FiveCrownsAIGame() {
         {/* ── CENTER FELT ── */}
         <div className="golf-felt">
           <div className="golf-felt-piles">
-            <DeckPile count={gs.deck.length} clickable={deckClickable} onClick={handleDrawDeck} />
+            <DeckPile
+              count={gs.deck.length}
+              clickable={deckClickable}
+              onClick={handleDrawDeck}
+              overlay={revealCard?.source === 'deck' ? <DrawRevealOverlay card={revealCard.card} /> : null}
+            />
             <DiscardPile
               topCard={discardTop}
               clickable={discardClickable}
               onClick={discardClickable ? handleTakeDiscard : undefined}
+              overlay={revealCard?.source === 'discard' ? <DrawRevealOverlay card={revealCard.card} /> : null}
             />
           </div>
 
@@ -322,7 +343,7 @@ export default function FiveCrownsAIGame() {
           <div className="golf-you-label">
             You
             {isHumanTurn && gs.turnStep === 'discard' && (
-              <span className="golf-your-turn-badge">Tap a card to discard</span>
+              <span className="golf-your-turn-badge">Double-tap a card to discard</span>
             )}
             {isHumanTurn && gs.turnStep === 'draw' && (
               <span className="golf-your-turn-badge">Your turn</span>
@@ -349,6 +370,7 @@ export default function FiveCrownsAIGame() {
             onCardClick={handleDiscardCard}
             sizeClass="fc-hand-lg"
             round={gs.round}
+            manualGrouping={!!gs?.manualGrouping}
           />
         </div>
 
