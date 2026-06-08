@@ -1,5 +1,6 @@
 import PlayerAvatar from './PlayerAvatar';
 import { shortName } from '../utils/format';
+import { useWinStreaks } from '../hooks/useWinStreaks';
 
 /**
  * Renders the joined-players + AI-placeholder list shown on Host and Lobby
@@ -10,12 +11,14 @@ import { shortName } from '../utils/format';
  * Five Crowns uses orange/default badge styling) without duplicating markup.
  */
 export default function LobbyPlayerList({ players, numAI, difficulty, currentUid, showYou = false, aiAvatarStyle, aiBadgeStyle }) {
+  const streaks = useWinStreaks(players);
   return (
     <div className="golf-player-list">
       {players.map((p, i) => (
         <div key={p.uid} className="golf-player-item">
           <PlayerAvatar name={p.name} photoURL={p.photoURL} />
           <span>{shortName(p.name)}{showYou && p.uid === currentUid ? ' (You)' : ''}</span>
+          {streaks[p.uid] >= 1 && <span className="golf-status-badge win-streak-badge">🔥{streaks[p.uid]}</span>}
           {i === 0 && <span className="golf-status-badge">Host</span>}
         </div>
       ))}

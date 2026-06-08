@@ -1,4 +1,4 @@
-import { useState, useRef, useCallback } from 'react';
+import { useState, useRef, useCallback, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import './css/Golf.css';
 import { auth } from '../../../firebase';
@@ -10,7 +10,8 @@ import ConfirmModal from '../../../components/ConfirmModal';
 import { useMyPhotoURL } from '../../../hooks/useMyPhotoURL';
 import { useAITurnTimer } from '../../../hooks/useAITurnTimer';
 import { useActiveSeatScroll } from '../../../hooks/useActiveSeatScroll';
-import { useVibrateOnMyTurn } from '../../../hooks/useVibrateOnMyTurn';
+import { useTurnAlert } from '../../../hooks/useTurnAlert';
+import { useWinConfetti } from '../../../hooks/useWinConfetti';
 import { useRoundRevealTransition } from '../../../hooks/useRoundRevealTransition';
 import GolfSetupScreen from './GolfSetupScreen';
 import {
@@ -31,8 +32,28 @@ export default function GolfAIGame() {
   const [config, setConfig] = useState(null); // null = on setup screen
   const [gs, setGs] = useState(null);
   const [showQuitModal, setShowQuitModal] = useState(false);
+  const [toast, setToast] = useState(null); // { msg, id }
   const [myPhotoURL] = useMyPhotoURL(auth.currentUser?.uid);
   const activeSeatRef = useRef(null);
+  const prevLastRoundRef = useRef(false);
+
+  // ── TOAST AUTO-DISMISS ────────────────────────────────────────────────────
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(null), 3500);
+    return () => clearTimeout(t);
+  }, [toast?.id]);
+
+  // ── "PLAYER KNOCKED" NOTIFICATION ─────────────────────────────────────────
+  useEffect(() => {
+    if (!gs) return;
+    if (gs.lastRound && !prevLastRoundRef.current) {
+      const knocker = gs.lastRoundInitiator;
+      const label = knocker === 0 ? 'You' : `AI ${knocker}`;
+      setToast({ msg: `${label} knocked — final turn for everyone!`, id: Date.now() });
+    }
+    prevLastRoundRef.current = !!gs?.lastRound;
+  }, [gs?.lastRound, gs?.lastRoundInitiator]);
 
   const handleStart = (cfg) => {
     setConfig(cfg);
@@ -155,7 +176,7 @@ export default function GolfAIGame() {
   );
 
   // Short haptic pulse when it becomes the human player's turn
-  useVibrateOnMyTurn(gs?.phase === 'playing' && gs?.currentPlayer === 0);
+  useTurnAlert(gs?.phase === 'playing' && gs?.currentPlayer === 0);
 
   // Scroll the active opponent's seat into the center of the AI zone so the
   // user can always see whose turn it is without having to scroll manually.
@@ -224,6 +245,7 @@ export default function GolfAIGame() {
   const bestThisRound = gs.phase === 'roundEnd' ? Math.min(...allScoresThisRound) : null;
   const allTotals = [humanTotal, ...aiTotals];
   const bestTotal = gs.phase === 'gameOver' ? Math.min(...allTotals) : null;
+  useWinConfetti(gs.phase === 'gameOver' && humanTotal === bestTotal);
 
   // Standings data for PlayerStandingsList — lowest score wins in Golf
   const roundScoreEntries = gs.phase === 'roundEnd' ? [
@@ -246,6 +268,8 @@ export default function GolfAIGame() {
 
   return (
     <div className="golf-game-screen">
+
+      {toast && <div className="golf-toast">{toast.msg}</div>}
 
       {/* ── HEADER ── */}
       <div className="golf-header">

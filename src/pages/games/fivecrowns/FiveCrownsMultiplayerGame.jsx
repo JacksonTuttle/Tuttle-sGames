@@ -5,7 +5,10 @@ import { db, auth } from '../../../firebase';
 import { shortName } from '../../../utils/format';
 import { useAITurnTimer } from '../../../hooks/useAITurnTimer';
 import { useActiveSeatScroll } from '../../../hooks/useActiveSeatScroll';
-import { useVibrateOnMyTurn } from '../../../hooks/useVibrateOnMyTurn';
+import { useTurnAlert } from '../../../hooks/useTurnAlert';
+import { useWinConfetti } from '../../../hooks/useWinConfetti';
+import { recordGameResult } from '../../../utils/winStreak';
+import { useAFKCountdown } from '../../../hooks/useAFKCountdown';
 import { useRoundRevealTransition } from '../../../hooks/useRoundRevealTransition';
 import { DeckPile, DiscardPile } from '../../../components/FeltPiles';
 import PlayerStandingsList from '../../../components/PlayerStandingsList';
@@ -13,7 +16,7 @@ import ConfirmModal from '../../../components/ConfirmModal';
 import HandRow from '../../../components/game/HandRow';
 import ReconnectOverlay from '../../../components/game/ReconnectOverlay';
 import {
-  fcHandScore, reshuffleIfNeeded, computeFCAIMove,
+  fcHandScore, reshuffleIfNeeded, computeFCAIMove, canGoOutByDiscarding,
   wildRank, handSize, TOTAL_ROUNDS, dealNextFCRound,
   nextPlayerUid, revealPlayerUid, endRoundGs, concludeTurnUid,
 } from './utils/gameLogic';
@@ -34,6 +37,8 @@ export default function FiveCrownsMultiplayerGame() {
   const gsRef = useRef(null);
   const prevPlayersRef = useRef(null);
   const prevHostUidRef = useRef(null);
+  const prevLastRoundRef = useRef(false);
+  const recordedResultRef = useRef(false);
 
   const user = auth.currentUser;
   const myUid = user?.uid;
@@ -124,6 +129,25 @@ export default function FiveCrownsMultiplayerGame() {
     return () => clearInterval(id);
   }, [isHost, myUid, roomId]);
 
+  // ── AFK TAKEOVER (host only — fires when a present player stalls on their turn)
+  const handleAFKTakeover = useCallback(async (uid) => {
+    const currentGs = gsRef.current;
+    if (!currentGs) return;
+    const newPlayers = (currentGs.players || []).map(p =>
+      p.uid === uid ? { ...p, isAI: true, difficulty: 'hard', wasHuman: true } : p
+    );
+    await updateDoc(doc(db, 'fivecrownRooms', roomId), {
+      gameState: { ...currentGs, players: newPlayers },
+    }).catch(() => {});
+  }, [roomId]);
+
+  const { showCountdown: afkShowCountdown, secondsLeft: afkSecondsLeft, afkUid } = useAFKCountdown({
+    currentUid: gs?.currentPlayerUid,
+    players,
+    isHost,
+    onTakeover: handleAFKTakeover,
+  });
+
   // ── PLAYER STATUS TOAST ───────────────────────────────────────────────────
   useEffect(() => {
     if (!gs?.players) return;
@@ -142,6 +166,19 @@ export default function FiveCrownsMultiplayerGame() {
     prevPlayersRef.current = gs.players;
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [playersStatusKey]);
+
+  // ── "PLAYER WENT OUT" NOTIFICATION ────────────────────────────────────────
+  useEffect(() => {
+    if (!gs) return;
+    if (gs.lastRound && !prevLastRoundRef.current) {
+      const goneOut = (gs.players || []).find(p => p.uid === gs.lastRoundInitiatorUid);
+      if (goneOut) {
+        const label = goneOut.uid === myUid ? 'You' : shortName(goneOut.name);
+        setToast({ msg: `${label} went out — final turn for everyone!`, id: Date.now() });
+      }
+    }
+    prevLastRoundRef.current = !!gs.lastRound;
+  }, [gs?.lastRound, gs?.lastRoundInitiatorUid]);
 
   // ── AI TURN (host only) ───────────────────────────────────────────────────
   const executeAITurn = useCallback(async () => {
@@ -188,7 +225,7 @@ export default function FiveCrownsMultiplayerGame() {
   );
 
   // Vibrate on human's turn
-  useVibrateOnMyTurn(gs?.phase === 'playing' && gs?.currentPlayerUid === myUid && !amReplacedByAI);
+  useTurnAlert(gs?.phase === 'playing' && gs?.currentPlayerUid === myUid && !amReplacedByAI);
 
   // Scroll the active opponent's seat into the center of the AI zone so the
   // user can always see whose turn it is without having to scroll manually.
@@ -317,6 +354,17 @@ export default function FiveCrownsMultiplayerGame() {
   const finalStandingEntries = gs.phase === 'gameOver'
     ? players.map(p => ({ key: p.uid, name: playerLabel(p), photoURL: p.photoURL, value: getTotal(p.uid) }))
     : [];
+
+  const iWon = gs.phase === 'gameOver' && myTotal === Math.min(...players.map(p => getTotal(p.uid)));
+  useWinConfetti(iWon);
+
+  // ── RECORD WIN STREAK (once per game-over) ───────────────────────────────
+  useEffect(() => {
+    if (gs?.phase !== 'gameOver' || !myUid || recordedResultRef.current) return;
+    recordedResultRef.current = true;
+    recordGameResult(myUid, iWon);
+  }, [gs?.phase, myUid, iWon]);
+
   const wr = wildRank(gs.round);
 
   const mySelectableIndices = (!amReplacedByAI && isMyTurn && gs.turnStep === 'discard')
@@ -369,6 +417,17 @@ export default function FiveCrownsMultiplayerGame() {
       </div>
 
       <div className="golf-table-body">
+
+        {/* ── AFK COUNTDOWN BANNER ── */}
+        {afkShowCountdown && afkUid && (() => {
+          const afkPlayer = players.find(p => p.uid === afkUid);
+          const label = afkUid === myUid ? 'You are' : `${shortName(afkPlayer?.name ?? 'Player')} is`;
+          return (
+            <div className="afk-banner">
+              {label} taking a while… AI takes over in {afkSecondsLeft}s
+            </div>
+          );
+        })()}
 
         {/* ── SCORE STRIP — running totals only ── */}
         <div className="golf-table-scoreline">
@@ -450,6 +509,12 @@ export default function FiveCrownsMultiplayerGame() {
               </span>
             )}
           </div>
+          {isMyTurn && gs.phase === 'playing' && !amReplacedByAI && gs.turnStep === 'discard'
+            && canGoOutByDiscarding(myHand, gs.round) && (
+            <div style={{ color: 'var(--fc-accent-bright)', fontSize: '0.8rem', fontWeight: 700, textAlign: 'center', marginBottom: 6 }}>
+              You can go out this turn! 🎉
+            </div>
+          )}
           <HandRow
             cards={myHand}
             selectableIndices={mySelectableIndices}

@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   FC_VALUES, TOTAL_ROUNDS,
   handSize, wildRank, isWild, fcCardScore,
-  isValidSet, fcHandScore, canGoOut, groupHandForDisplay,
+  isValidSet, fcHandScore, canGoOut, canGoOutByDiscarding, groupHandForDisplay,
   reshuffleIfNeeded, computeFCAIMove,
   initFCRound, generateRoomCode, buildInitialFCState, dealNextFCRound,
   nextPlayer, revealPlayer, endRound, concludeTurn, buildGameState,
@@ -159,6 +159,26 @@ describe('fcHandScore / canGoOut', () => {
   it('returns 0 for an empty hand', () => {
     expect(fcHandScore([], round)).toBe(0);
     expect(canGoOut([], round)).toBe(true);
+  });
+});
+
+// ── canGoOutByDiscarding ──────────────────────────────────────────────────────
+
+describe('canGoOutByDiscarding', () => {
+  const round = 5; // wild rank = '7'
+
+  it('returns true when discarding one card leaves a zero-score hand', () => {
+    const hand = [card('8', '♠'), card('9', '♠'), card('10', '♠'), card('K', '♥')];
+    expect(canGoOutByDiscarding(hand, round)).toBe(true);
+  });
+
+  it('returns false when no single discard yields a zero-score hand', () => {
+    const hand = [card('5', '♠'), card('6', '♠'), card('8', '♠'), card('K', '♥')];
+    expect(canGoOutByDiscarding(hand, round)).toBe(false);
+  });
+
+  it('returns false for an empty hand (nothing to discard)', () => {
+    expect(canGoOutByDiscarding([], round)).toBe(false);
   });
 });
 

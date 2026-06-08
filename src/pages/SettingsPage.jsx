@@ -1,6 +1,8 @@
+import { useState } from "react";
 import { signOut } from "firebase/auth";
 import { auth } from "../firebase";
 import { useNavigate } from "react-router-dom";
+import { getTurnAlertEnabled, setTurnAlertEnabled } from "../utils/preferences";
 import "./css/SettingsPage.css";
 
 const FEEDBACK_EMAIL = "jacksontuttlemail@gmail.com";
@@ -9,6 +11,13 @@ const FEEDBACK_BODY = "Hey Jackson,\n\n";
 
 export default function SettingsPage() {
   const navigate = useNavigate();
+  const [turnAlertOn, setTurnAlertOn] = useState(getTurnAlertEnabled());
+
+  const handleToggleTurnAlert = () => {
+    const next = !turnAlertOn;
+    setTurnAlertOn(next);
+    setTurnAlertEnabled(next);
+  };
 
   const handleLogout = async () => {
     try {
@@ -38,6 +47,23 @@ export default function SettingsPage() {
           >
             Edit Profile
           </button>
+        </div>
+
+        <div className="settings-section">
+          <h2 className="settings-section-label">Gameplay</h2>
+          <label className="settings-toggle-row" htmlFor="turn-alert-toggle">
+            <span>
+              <span className="settings-toggle-label">Turn alert</span>
+              <span className="settings-toggle-hint">Vibrate &amp; play a sound when it's your turn</span>
+            </span>
+            <input
+              id="turn-alert-toggle"
+              type="checkbox"
+              className="settings-toggle-switch"
+              checked={turnAlertOn}
+              onChange={handleToggleTurnAlert}
+            />
+          </label>
         </div>
 
         <div className="settings-section">

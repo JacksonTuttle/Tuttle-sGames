@@ -3,6 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { db, auth } from '../../../firebase';
 import LobbyPlayerList from '../../../components/LobbyPlayerList';
+import ShareCodeButton from '../../../components/ShareCodeButton';
 import '../golf/css/Golf.css';
 import './css/FiveCrowns.css';
 
@@ -47,6 +48,7 @@ export default function FiveCrownsLobby() {
         <div>
           <div className="golf-section-label">Room Code</div>
           <div className="golf-room-code">{roomId}</div>
+          <ShareCodeButton roomId={roomId} gameName="Five Crowns" />
         </div>
 
         <div>

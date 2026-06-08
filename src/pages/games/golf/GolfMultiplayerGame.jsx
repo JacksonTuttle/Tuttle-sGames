@@ -4,7 +4,10 @@ import { doc, onSnapshot, updateDoc, runTransaction, deleteField } from 'firebas
 import { db, auth } from '../../../firebase';
 import { useAITurnTimer } from '../../../hooks/useAITurnTimer';
 import { useActiveSeatScroll } from '../../../hooks/useActiveSeatScroll';
-import { useVibrateOnMyTurn } from '../../../hooks/useVibrateOnMyTurn';
+import { useTurnAlert } from '../../../hooks/useTurnAlert';
+import { useWinConfetti } from '../../../hooks/useWinConfetti';
+import { recordGameResult } from '../../../utils/winStreak';
+import { useAFKCountdown } from '../../../hooks/useAFKCountdown';
 import { useRoundRevealTransition } from '../../../hooks/useRoundRevealTransition';
 import ReconnectOverlay from '../../../components/game/ReconnectOverlay';
 import {
@@ -34,6 +37,8 @@ export default function GolfMultiplayerGame() {
   const gsRef = useRef(null);
   const prevPlayersRef = useRef(null);
   const prevHostUidRef = useRef(null);
+  const prevLastRoundRef = useRef(false);
+  const recordedResultRef = useRef(false);
 
   const user = auth.currentUser;
   const myUid = user?.uid;
@@ -133,6 +138,25 @@ export default function GolfMultiplayerGame() {
     return () => clearInterval(id);
   }, [isHost, myUid, roomId]);
 
+  // ── AFK TAKEOVER (host only — fires when a present player stalls on their turn)
+  const handleAFKTakeover = useCallback(async (uid) => {
+    const currentGs = gsRef.current;
+    if (!currentGs) return;
+    const newPlayers = (currentGs.players || []).map(p =>
+      p.uid === uid ? { ...p, isAI: true, difficulty: 'hard', wasHuman: true } : p
+    );
+    await updateDoc(doc(db, 'golfRooms', roomId), {
+      gameState: { ...currentGs, players: newPlayers },
+    }).catch(() => {});
+  }, [roomId]);
+
+  const { showCountdown: afkShowCountdown, secondsLeft: afkSecondsLeft, afkUid } = useAFKCountdown({
+    currentUid: gs?.currentPlayerUid,
+    players,
+    isHost,
+    onTakeover: handleAFKTakeover,
+  });
+
   // ── TOAST ON PLAYER STATUS CHANGES ────────────────────────────────────────
   useEffect(() => {
     if (!gs?.players) return;
@@ -161,6 +185,19 @@ export default function GolfMultiplayerGame() {
     prevPlayersRef.current = gs.players;
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [playersStatusKey]);
+
+  // ── "PLAYER KNOCKED" NOTIFICATION ─────────────────────────────────────────
+  useEffect(() => {
+    if (!gs) return;
+    if (gs.lastRound && !prevLastRoundRef.current) {
+      const knocker = (gs.players || []).find(p => p.uid === gs.lastRoundInitiatorUid);
+      if (knocker) {
+        const label = knocker.uid === myUid ? 'You' : shortName(knocker.name);
+        setToast({ msg: `${label} knocked — final turn for everyone!`, id: Date.now() });
+      }
+    }
+    prevLastRoundRef.current = !!gs.lastRound;
+  }, [gs?.lastRound, gs?.lastRoundInitiatorUid]);
 
   // ── AI TURN EXECUTION (host only) ─────────────────────────────────────────
   const executeAITurn = useCallback(async () => {
@@ -215,7 +252,7 @@ export default function GolfMultiplayerGame() {
   );
 
   // Short haptic pulse when it becomes this player's turn
-  useVibrateOnMyTurn(gs?.phase === 'playing' && gs?.currentPlayerUid === myUid && !amReplacedByAI);
+  useTurnAlert(gs?.phase === 'playing' && gs?.currentPlayerUid === myUid && !amReplacedByAI);
 
   // Scroll the active opponent's seat into the center of the AI zone so the
   // user can always see whose turn it is without having to scroll manually.
@@ -421,6 +458,16 @@ export default function GolfMultiplayerGame() {
     ? players.map(p => ({ key: p.uid, name: playerLabel(p), photoURL: p.photoURL, value: getTotal(p.uid) }))
     : [];
 
+  const iWon = gs.phase === 'gameOver' && myTotal === Math.min(...players.map(p => getTotal(p.uid)));
+  useWinConfetti(iWon);
+
+  // ── RECORD WIN STREAK (once per game-over) ───────────────────────────────
+  useEffect(() => {
+    if (gs?.phase !== 'gameOver' || !myUid || recordedResultRef.current) return;
+    recordedResultRef.current = true;
+    recordGameResult(myUid, iWon);
+  }, [gs?.phase, myUid, iWon]);
+
   const mySelectableIndices = (() => {
     if (amReplacedByAI) return [];
     if (isSetup && mySetupFlips < 2) return myHand.map((c, i) => (!c.faceUp ? i : -1)).filter(i => i >= 0);
@@ -481,6 +528,17 @@ export default function GolfMultiplayerGame() {
       </div>
 
       <div className="golf-table-body">
+
+        {/* ── AFK COUNTDOWN BANNER ── */}
+        {afkShowCountdown && afkUid && (() => {
+          const afkPlayer = players.find(p => p.uid === afkUid);
+          const label = afkUid === myUid ? 'You are' : `${shortName(afkPlayer?.name ?? 'Player')} is`;
+          return (
+            <div className="afk-banner">
+              {label} taking a while… AI takes over in {afkSecondsLeft}s
+            </div>
+          );
+        })()}
 
         {/* ── SCORE STRIP ── */}
         <div className="golf-table-scoreline">

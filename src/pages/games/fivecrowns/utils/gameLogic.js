@@ -166,6 +166,16 @@ export function canGoOut(hand, round) {
   return findMinScore(hand, round) === 0;
 }
 
+// True if discarding any single card from `hand` would leave a zero-point hand —
+// used to hint a player that they're able to go out this turn.
+export function canGoOutByDiscarding(hand, round) {
+  for (let i = 0; i < hand.length; i++) {
+    const remaining = hand.filter((_, idx) => idx !== i);
+    if (canGoOut(remaining, round)) return true;
+  }
+  return false;
+}
+
 // Orders a hand for display so books/runs sit together, with leftover cards
 // at the end. Returns original indices in display order plus the set of
 // display positions that end a group (used to draw a visual separator).

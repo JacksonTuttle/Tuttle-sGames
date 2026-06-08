@@ -458,6 +458,28 @@
   font-weight: 600;
 }
 
+.afk-banner {
+  text-align: center;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--gold-bright);
+  background: rgba(212, 175, 106, 0.1);
+  border: 1px solid rgba(212, 175, 106, 0.3);
+  border-radius: 12px;
+  padding: 8px 14px;
+  margin: 0 0 10px;
+}
+
+.win-streak-badge {
+  margin-left: 8px;
+  background: rgba(255, 142, 60, 0.16);
+  color: #ffb066;
+}
+
+.win-streak-badge + .golf-status-badge {
+  margin-left: auto;
+}
+
 .golf-error {
   background: rgba(197,48,48,0.18);
   border: 1px solid rgba(197,48,48,0.35);

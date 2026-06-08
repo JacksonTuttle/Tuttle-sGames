@@ -1,4 +1,4 @@
-import { useState, useRef, useCallback } from 'react';
+import { useState, useRef, useCallback, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { auth } from '../../../firebase';
 import { DeckPile, DiscardPile } from '../../../components/FeltPiles';
@@ -7,11 +7,12 @@ import ConfirmModal from '../../../components/ConfirmModal';
 import { useMyPhotoURL } from '../../../hooks/useMyPhotoURL';
 import { useAITurnTimer } from '../../../hooks/useAITurnTimer';
 import { useActiveSeatScroll } from '../../../hooks/useActiveSeatScroll';
-import { useVibrateOnMyTurn } from '../../../hooks/useVibrateOnMyTurn';
+import { useTurnAlert } from '../../../hooks/useTurnAlert';
+import { useWinConfetti } from '../../../hooks/useWinConfetti';
 import { useRoundRevealTransition } from '../../../hooks/useRoundRevealTransition';
 import {
   initFCRound, computeFCAIMove, reshuffleIfNeeded,
-  fcHandScore, canGoOut, wildRank, handSize, TOTAL_ROUNDS,
+  fcHandScore, canGoOut, canGoOutByDiscarding, wildRank, handSize, TOTAL_ROUNDS,
   nextPlayer, revealPlayer, endRound, concludeTurn, buildGameState,
 } from './utils/gameLogic';
 import '../golf/css/Golf.css';
@@ -26,8 +27,28 @@ export default function FiveCrownsAIGame() {
   const [config, setConfig] = useState(null);
   const [gs, setGs] = useState(null);
   const [showQuitModal, setShowQuitModal] = useState(false);
+  const [toast, setToast] = useState(null); // { msg, id }
   const [myPhotoURL] = useMyPhotoURL(auth.currentUser?.uid);
   const activeSeatRef = useRef(null);
+  const prevLastRoundRef = useRef(false);
+
+  // ── TOAST AUTO-DISMISS ────────────────────────────────────────────────────
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(null), 3500);
+    return () => clearTimeout(t);
+  }, [toast?.id]);
+
+  // ── "PLAYER WENT OUT" NOTIFICATION ────────────────────────────────────────
+  useEffect(() => {
+    if (!gs) return;
+    if (gs.lastRound && !prevLastRoundRef.current) {
+      const goneOut = gs.lastRoundInitiator;
+      const label = goneOut === 0 ? 'You' : `AI ${goneOut}`;
+      setToast({ msg: `${label} went out — final turn for everyone!`, id: Date.now() });
+    }
+    prevLastRoundRef.current = !!gs?.lastRound;
+  }, [gs?.lastRound, gs?.lastRoundInitiator]);
 
   const handleStart = (cfg) => {
     setConfig(cfg);
@@ -127,7 +148,7 @@ export default function FiveCrownsAIGame() {
     [gs?.currentPlayer, gs?.round],
   );
 
-  useVibrateOnMyTurn(gs?.phase === 'playing' && gs?.currentPlayer === 0);
+  useTurnAlert(gs?.phase === 'playing' && gs?.currentPlayer === 0);
 
   // Scroll the active opponent's seat into the center of the AI zone so the
   // user can always see whose turn it is without having to scroll manually.
@@ -191,6 +212,7 @@ export default function FiveCrownsAIGame() {
   const bestThisRound = gs.phase === 'roundEnd' ? Math.min(...allScoresThisRound) : null;
   const allTotals = [humanTotal, ...aiTotals];
   const bestTotal = gs.phase === 'gameOver' ? Math.min(...allTotals) : null;
+  useWinConfetti(gs.phase === 'gameOver' && humanTotal === bestTotal);
 
   // Standings data for PlayerStandingsList — lowest score wins in Five Crowns
   const roundScoreEntries = gs.phase === 'roundEnd' ? [
@@ -213,6 +235,8 @@ export default function FiveCrownsAIGame() {
 
   return (
     <div className="golf-game-screen fc-scope">
+
+      {toast && <div className="golf-toast">{toast.msg}</div>}
 
       {/* ── HEADER ── */}
       <div className="golf-header">
@@ -308,6 +332,11 @@ export default function FiveCrownsAIGame() {
               </span>
             )}
           </div>
+          {isHumanTurn && gs.turnStep === 'discard' && canGoOutByDiscarding(gs.humanCards, gs.round) && (
+            <div style={{ color: 'var(--fc-accent-bright)', fontSize: '0.8rem', fontWeight: 700, textAlign: 'center', marginBottom: 6 }}>
+              You can go out this turn! 🎉
+            </div>
+          )}
           <HandRow
             cards={gs.humanCards}
             selectableIndices={humanSelectableIndices}
