@@ -123,18 +123,40 @@
   z-index: 2;
 }
 
-/* "Lifted" card — shown once a long-press has registered and the card is
-   actively being dragged, so the player gets a clear "now it's grabbed" cue
-   distinct from a passing scroll gesture. */
-.fc-card-lifted {
-  position: relative;
-  z-index: 5;
-  /* Scale rides on the element's inline `transform` (set in HandRow.jsx)
-     alongside dnd-kit's slide offset — can't be set here, an inline
-     transform would override whatever this class declares. */
-  border-radius: max(5px, calc(var(--cw, 54px) * 0.14));
-  box-shadow: 0 0 0 2px rgba(255, 209, 102, 0.7), 0 12px 26px rgba(0, 0, 0, 0.5), 0 0 16px rgba(255, 209, 102, 0.45);
-  transition: transform 0.12s ease, box-shadow 0.12s ease;
+/* ── MANUAL-GROUPING MOVE CONTROLS ──────────────────────────────────────────
+   Tapping a card selects it (pulses via .fc-tap-armed) and reveals this bar
+   below the hand so it can be nudged left/right one slot at a time — taps +
+   buttons rather than dragging, since a drag gesture is indistinguishable
+   from a horizontal scroll swipe on touch. */
+.fc-manual-hand {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-width: 0;
+}
+.fc-move-bar {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  padding: 6px 0 2px;
+}
+.fc-move-btn {
+  border: 1px solid rgba(var(--fc-rgb), 0.4);
+  border-radius: 8px;
+  background: rgba(var(--fc-rgb), 0.14);
+  color: var(--fc-accent-bright);
+  font-family: var(--font-display);
+  font-size: 0.82rem;
+  font-weight: 600;
+  padding: 6px 16px;
+  cursor: pointer;
+}
+.fc-move-btn:active:not(:disabled) {
+  background: rgba(var(--fc-rgb), 0.3);
+}
+.fc-move-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
 }
 
 /* Visual gap + divider between grouped books/runs and leftover cards */

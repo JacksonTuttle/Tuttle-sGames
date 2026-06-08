@@ -137,6 +137,50 @@ describe('HandRow', () => {
       expect(onCardClick).toHaveBeenCalledWith(0);
     });
 
+    it('selecting a card reveals a move bar that nudges it left and right', () => {
+      const cards = [card('5'), card('6'), card('7'), card('8')];
+      const { getAllByTestId, getByRole, queryByRole } = render(
+        <HandRow cards={cards} onCardClick={() => {}} round={5} manualGrouping />
+      );
+
+      // No move bar until a card is selected
+      expect(queryByRole('button', { name: /move selected card/i })).not.toBeInTheDocument();
+
+      const rendered = getAllByTestId('playing-card');
+      fireEvent.click(rendered[1]); // select '6' (currently at position 1)
+
+      const left = getByRole('button', { name: /move selected card left/i });
+      const right = getByRole('button', { name: /move selected card right/i });
+      expect(left).not.toBeDisabled();
+      expect(right).not.toBeDisabled();
+
+      fireEvent.click(left);
+      let values = getAllByTestId('playing-card').map(el => el.dataset.value);
+      expect(values).toEqual(['6', '5', '7', '8']);
+
+      // '6' is now first — the left nudge disables, right stays enabled
+      expect(getByRole('button', { name: /move selected card left/i })).toBeDisabled();
+      fireEvent.click(getByRole('button', { name: /move selected card right/i }));
+      values = getAllByTestId('playing-card').map(el => el.dataset.value);
+      expect(values).toEqual(['5', '6', '7', '8']);
+    });
+
+    it('selecting a different card replaces the selection instead of moving the old one', () => {
+      const cards = [card('5'), card('6'), card('7')];
+      const { getAllByTestId, getByRole } = render(
+        <HandRow cards={cards} onCardClick={() => {}} round={5} manualGrouping />
+      );
+      const rendered = getAllByTestId('playing-card');
+
+      fireEvent.click(rendered[0]); // select '5'
+      fireEvent.click(rendered[2]); // select '7' instead
+
+      fireEvent.click(getByRole('button', { name: /move selected card left/i }));
+      const values = getAllByTestId('playing-card').map(el => el.dataset.value);
+      // '7' (the active selection) moved left, not '5'
+      expect(values).toEqual(['5', '7', '6']);
+    });
+
     it('does not crash when a card is discarded (hand shrinks) right after a reorder', () => {
       // Regression: useManualHandOrder used to reset its order in an effect,
       // committing one render too late — the in-between render indexed the

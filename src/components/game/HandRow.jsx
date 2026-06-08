@@ -12,19 +12,15 @@
  * window confirms it.
  *
  * When `manualGrouping` is on (and this is the player's own hand), the
- * auto-grouper is bypassed in favor of a player-controlled order: cards can
- * be dragged to reorder, and tapping a gap between cards toggles a divider.
- * This is purely visual — see `useManualHandOrder`.
+ * auto-grouper is bypassed in favor of a player-controlled order: tapping a
+ * card selects it (showing a "‹ Move / Move ›" bar below the hand) so it can
+ * be nudged one slot at a time, and tapping a gap between cards toggles a
+ * divider. Reordering is done via tap + buttons rather than dragging because
+ * a drag gesture is indistinguishable from a horizontal scroll swipe on
+ * touch — this is purely visual; see `useManualHandOrder`.
  */
 
 import { useEffect, useRef, useState } from 'react';
-import {
-  DndContext, closestCenter, PointerSensor, useSensor, useSensors,
-} from '@dnd-kit/core';
-import {
-  SortableContext, horizontalListSortingStrategy, useSortable,
-} from '@dnd-kit/sortable';
-import { CSS } from '@dnd-kit/utilities';
 import PlayingCard from '../PlayingCard';
 import { groupHandForDisplay } from '../../pages/games/fivecrowns/utils/gameLogic';
 import { useManualHandOrder } from '../../hooks/useManualHandOrder';
@@ -81,81 +77,113 @@ function GapToggle({ active, onToggle }) {
   );
 }
 
-function SortableCardSlot({ origIdx, card, selectable, armed, onTap }) {
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: origIdx });
-  // Lock the slide to the horizontal axis — .fc-hand clips vertical overflow
-  // (overflow-y: hidden, for the horizontal scroller), and dnd-kit's sortable
-  // transform can include a small vertical component that gets clipped.
-  const slideTransform = transform ? CSS.Transform.toString({ ...transform, y: 0, scaleY: 1 }) : '';
-  const style = {
-    // The "lift" scale has to ride along on the same transform property as
-    // dnd-kit's slide offset — an inline transform always wins over the
-    // .fc-card-lifted class's, so a separate `transform: scale(...)` there
-    // would simply be discarded.
-    transform: [slideTransform, isDragging ? 'scale(1.08)' : ''].filter(Boolean).join(' ') || undefined,
-    transition,
-    // Allow native horizontal panning to pass through (matches .fc-hand) —
-    // a 'none' value here would swallow quick scroll swipes as drags.
-    touchAction: 'pan-x',
-  };
-  const classes = [cardSlotClasses(card, { justDrawn: true, armed }), isDragging ? 'fc-card-lifted' : '']
-    .filter(Boolean).join(' ') || undefined;
+function ManualCardSlot({ origIdx, card, discardable, selected, onTap }) {
   return (
     <div
-      ref={setNodeRef}
-      style={style}
-      className={classes}
-      {...attributes}
-      {...listeners}
+      className={cardSlotClasses(card, { justDrawn: true, armed: selected })}
+      onClick={() => onTap(origIdx)}
     >
-      <PlayingCard
-        card={card}
-        selectable={selectable}
-        onClick={selectable ? () => onTap(origIdx) : undefined}
-      />
+      <PlayingCard card={card} selectable={discardable} />
     </div>
   );
 }
 
+// Tap a card to select it (shows a "‹ Move / Move ›" bar below the hand);
+// tapping the *same* selectable card again within the double-tap window
+// confirms the discard — same rule as the auto-grouped hand. Selecting any
+// other card (or letting the timeout lapse) clears the selection. A drag
+// gesture would be indistinguishable from a horizontal scroll swipe on
+// touch, so reordering goes through tap + nudge buttons instead.
+function useManualSelection(selectableIndices, onConfirm) {
+  const [selectedIdx, setSelectedIdx] = useState(null);
+  const lastTapRef = useRef({ idx: null, time: 0 });
+  const clearTimeoutRef = useRef(null);
+
+  useEffect(() => () => clearTimeout(clearTimeoutRef.current), []);
+
+  const armClearTimer = () => {
+    clearTimeout(clearTimeoutRef.current);
+    clearTimeoutRef.current = setTimeout(() => {
+      lastTapRef.current = { idx: null, time: 0 };
+      setSelectedIdx(null);
+    }, ARM_TIMEOUT_MS);
+  };
+
+  const handleTap = (origIdx) => {
+    const now = Date.now();
+    const last = lastTapRef.current;
+    if (last.idx === origIdx && now - last.time <= DOUBLE_TAP_MS && selectableIndices.includes(origIdx)) {
+      clearTimeout(clearTimeoutRef.current);
+      lastTapRef.current = { idx: null, time: 0 };
+      setSelectedIdx(null);
+      onConfirm(origIdx);
+      return;
+    }
+    lastTapRef.current = { idx: origIdx, time: now };
+    setSelectedIdx(origIdx);
+    armClearTimer();
+  };
+
+  // After a move-button tap, keep the same card selected (so it can be
+  // nudged again) without arming it for a same-card discard-confirm.
+  const keepSelectionAlive = () => {
+    lastTapRef.current = { idx: null, time: 0 };
+    armClearTimer();
+  };
+
+  return { selectedIdx, handleTap, keepSelectionAlive };
+}
+
 function ManualHandRow({ cards, selectableIndices, onCardClick, sizeClass }) {
   const { order, separators, moveCard, toggleSeparator } = useManualHandOrder(cards.length);
-  const { armedIdx, handleTap } = useDoubleTap(onCardClick);
-  // Long-press to "pick up" a card before it becomes draggable (rather than
-  // activating on the first sub-pixel of movement) — a quick horizontal swipe
-  // just scrolls the hand. The held card lifts with a glow (.fc-card-lifted)
-  // once the press registers, so the player gets a clear "now it's grabbed"
-  // cue instead of guessing whether the gesture took.
-  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { delay: 350, tolerance: 6 } }));
+  const { selectedIdx, handleTap, keepSelectionAlive } = useManualSelection(selectableIndices, onCardClick);
 
-  const handleDragEnd = ({ active, over }) => {
-    if (!over || active.id === over.id) return;
-    const from = order.indexOf(active.id);
-    const to = order.indexOf(over.id);
-    if (from === -1 || to === -1) return;
-    moveCard(from, to);
+  const selectedPos = selectedIdx == null ? -1 : order.indexOf(selectedIdx);
+
+  const move = (direction) => {
+    const to = selectedPos + direction;
+    if (selectedPos === -1 || to < 0 || to >= order.length) return;
+    moveCard(selectedPos, to);
+    keepSelectionAlive();
   };
 
   return (
-    <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
-      <SortableContext items={order} strategy={horizontalListSortingStrategy}>
-        <div className={`fc-hand ${sizeClass}`}>
-          {order.map((origIdx, pos) => (
-            <span key={origIdx} style={{ display: 'contents' }}>
-              {pos > 0 && (
-                <GapToggle active={separators.has(pos - 1)} onToggle={() => toggleSeparator(pos - 1)} />
-              )}
-              <SortableCardSlot
-                origIdx={origIdx}
-                card={cards[origIdx]}
-                selectable={selectableIndices.includes(origIdx)}
-                armed={selectableIndices.includes(origIdx) && armedIdx === origIdx}
-                onTap={handleTap}
-              />
-            </span>
-          ))}
+    <div className="fc-manual-hand">
+      <div className={`fc-hand ${sizeClass}`}>
+        {order.map((origIdx, pos) => (
+          <span key={origIdx} style={{ display: 'contents' }}>
+            {pos > 0 && (
+              <GapToggle active={separators.has(pos - 1)} onToggle={() => toggleSeparator(pos - 1)} />
+            )}
+            <ManualCardSlot
+              origIdx={origIdx}
+              card={cards[origIdx]}
+              discardable={selectableIndices.includes(origIdx)}
+              selected={selectedIdx === origIdx}
+              onTap={handleTap}
+            />
+          </span>
+        ))}
+      </div>
+      {selectedIdx != null && (
+        <div className="fc-move-bar">
+          <button
+            type="button"
+            className="fc-move-btn"
+            disabled={selectedPos <= 0}
+            onClick={() => move(-1)}
+            aria-label="Move selected card left"
+          >‹ Move</button>
+          <button
+            type="button"
+            className="fc-move-btn"
+            disabled={selectedPos === -1 || selectedPos >= order.length - 1}
+            onClick={() => move(1)}
+            aria-label="Move selected card right"
+          >Move ›</button>
         </div>
-      </SortableContext>
-    </DndContext>
+      )}
+    </div>
   );
 }
 
