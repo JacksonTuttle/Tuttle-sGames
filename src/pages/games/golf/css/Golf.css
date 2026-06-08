@@ -710,6 +710,28 @@
   letter-spacing: 0.04em;
 }
 
+/* Drawn-card reveal — a ghost card that flips face-up and hovers over the
+   pile briefly so the player can register what they picked up before it
+   settles (shared by Golf and Five Crowns; see DrawRevealOverlay.jsx). */
+.golf-draw-reveal {
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  z-index: 6;
+  pointer-events: none;
+  transform-origin: center bottom;
+  animation: golf-draw-reveal 1.4s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+.golf-draw-reveal .golf-card {
+  box-shadow: 0 0 16px rgba(104, 211, 145, 0.65), 0 8px 24px rgba(0,0,0,0.45);
+}
+@keyframes golf-draw-reveal {
+  0%   { transform: translateX(-50%) translateY(8px) rotateY(75deg) scale(0.82); opacity: 0; }
+  14%  { transform: translateX(-50%) translateY(-10px) rotateY(0deg) scale(1.06); opacity: 1; }
+  80%  { transform: translateX(-50%) translateY(-10px) rotateY(0deg) scale(1.06); opacity: 1; }
+  100% { transform: translateX(-50%) translateY(-22px) rotateY(0deg) scale(0.94); opacity: 0; }
+}
+
 /* held card + discard-it button, inline in the felt */
 .golf-held-row {
   display: flex;

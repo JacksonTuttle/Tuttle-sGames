@@ -14,6 +14,7 @@ import { useTurnAlert } from '../../../hooks/useTurnAlert';
 import { useWinConfetti } from '../../../hooks/useWinConfetti';
 import { useRoundRevealTransition } from '../../../hooks/useRoundRevealTransition';
 import GolfSetupScreen from './GolfSetupScreen';
+import DrawRevealOverlay from '../../../components/game/DrawRevealOverlay';
 import {
   initRound,
   computeAIMove,
@@ -25,6 +26,8 @@ import {
   buildGameState,
 } from './utils/gameLogic';
 
+const DRAW_REVEAL_MS = 1400;
+
 // ── MAIN GAME ──────────────────────────────────────────────────────────────────
 
 export default function GolfAIGame() {
@@ -33,9 +36,11 @@ export default function GolfAIGame() {
   const [gs, setGs] = useState(null);
   const [showQuitModal, setShowQuitModal] = useState(false);
   const [toast, setToast] = useState(null); // { msg, id }
+  const [revealCard, setRevealCard] = useState(null); // { card, source: 'deck' | 'discard' }
   const [myPhotoURL] = useMyPhotoURL(auth.currentUser?.uid);
   const activeSeatRef = useRef(null);
   const prevLastRoundRef = useRef(false);
+  const revealTimeoutRef = useRef(null);
 
   // ── TOAST AUTO-DISMISS ────────────────────────────────────────────────────
   useEffect(() => {
@@ -43,6 +48,14 @@ export default function GolfAIGame() {
     const t = setTimeout(() => setToast(null), 3500);
     return () => clearTimeout(t);
   }, [toast?.id]);
+
+  // ── DRAW-CARD REVEAL ──────────────────────────────────────────────────────
+  useEffect(() => () => clearTimeout(revealTimeoutRef.current), []);
+  const showDrawReveal = (card, source) => {
+    clearTimeout(revealTimeoutRef.current);
+    setRevealCard({ card, source });
+    revealTimeoutRef.current = setTimeout(() => setRevealCard(null), DRAW_REVEAL_MS);
+  };
 
   // ── "PLAYER KNOCKED" NOTIFICATION ─────────────────────────────────────────
   useEffect(() => {
@@ -85,6 +98,7 @@ export default function GolfAIGame() {
       const { deck, discard } = reshuffleIfNeeded(prev.deck, prev.discard);
       const newDeck = [...deck];
       const drawnCard = newDeck.pop();
+      showDrawReveal(drawnCard, 'deck');
       return { ...prev, deck: newDeck, discard, drawnCard, drawnFrom: 'deck', turnStep: 'held', message: `You drew ${drawnCard.value}${drawnCard.suit} — swap it, or discard` };
     });
   };
@@ -95,6 +109,7 @@ export default function GolfAIGame() {
       if (prev.phase !== 'playing' || prev.currentPlayer !== 0 || prev.turnStep !== 'draw' || !prev.discard.length) return prev;
       const discard = [...prev.discard];
       const drawnCard = discard.pop();
+      showDrawReveal(drawnCard, 'discard');
       return { ...prev, discard, drawnCard, drawnFrom: 'discard', turnStep: 'held', message: `You took ${drawnCard.value}${drawnCard.suit} — swap it with one of your cards` };
     });
   };
@@ -322,11 +337,21 @@ export default function GolfAIGame() {
 
           {/* Deck + discard side by side */}
           <div className="golf-felt-piles">
-            <DeckPile count={gs.deck.length} clickable={deckClickable} onClick={handleDrawDeck} />
+            <DeckPile
+              count={gs.deck.length}
+              clickable={deckClickable}
+              onClick={handleDrawDeck}
+              overlay={revealCard?.source === 'deck' ? <DrawRevealOverlay card={revealCard.card} /> : null}
+            />
 
             {/* Hide discard pile while holding a card — cleaner focus */}
             {!(isHumanTurn && gs.turnStep === 'held') && (
-              <DiscardPile topCard={discardTop} clickable={discardClickable} onClick={handleTakeDiscard} />
+              <DiscardPile
+                topCard={discardTop}
+                clickable={discardClickable}
+                onClick={handleTakeDiscard}
+                overlay={revealCard?.source === 'discard' ? <DrawRevealOverlay card={revealCard.card} /> : null}
+              />
             )}
 
             {/* Held card sits right next to the piles */}

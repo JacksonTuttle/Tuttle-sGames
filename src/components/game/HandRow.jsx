@@ -90,7 +90,9 @@ function SortableCardSlot({ origIdx, card, selectable, armed, onTap }) {
     transform: transform ? CSS.Transform.toString({ ...transform, y: 0, scaleY: 1 }) : undefined,
     transition,
     opacity: isDragging ? 0.5 : 1,
-    touchAction: 'none',
+    // Allow native horizontal panning to pass through (matches .fc-hand) —
+    // a 'none' value here would swallow quick scroll swipes as drags.
+    touchAction: 'pan-x',
   };
   return (
     <div
@@ -112,7 +114,10 @@ function SortableCardSlot({ origIdx, card, selectable, armed, onTap }) {
 function ManualHandRow({ cards, selectableIndices, onCardClick, sizeClass }) {
   const { order, separators, moveCard, toggleSeparator } = useManualHandOrder(cards.length);
   const { armedIdx, handleTap } = useDoubleTap(onCardClick);
-  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
+  // Press-and-hold to start a drag (rather than activating on the first
+  // sub-pixel of movement) — lets a quick horizontal swipe scroll the hand
+  // instead of being hijacked into a reorder.
+  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { delay: 200, tolerance: 8 } }));
 
   const handleDragEnd = ({ active, over }) => {
     if (!over || active.id === over.id) return;

@@ -10,6 +10,7 @@ import { recordGameResult } from '../../../utils/winStreak';
 import { useAFKCountdown } from '../../../hooks/useAFKCountdown';
 import { useRoundRevealTransition } from '../../../hooks/useRoundRevealTransition';
 import ReconnectOverlay from '../../../components/game/ReconnectOverlay';
+import DrawRevealOverlay from '../../../components/game/DrawRevealOverlay';
 import {
   isHandComplete, createShuffledDeck,
   liveHandScore, computeAIMove, reshuffleIfNeeded,
@@ -23,6 +24,8 @@ import PlayerStandingsList from '../../../components/PlayerStandingsList';
 import ConfirmModal from '../../../components/ConfirmModal';
 import { shortName } from '../../../utils/format';
 
+const DRAW_REVEAL_MS = 1400;
+
 // ── MAIN COMPONENT ────────────────────────────────────────────────────────────
 
 export default function GolfMultiplayerGame() {
@@ -32,6 +35,7 @@ export default function GolfMultiplayerGame() {
   const [loading, setLoading] = useState(true);
   const [showLeaveModal, setShowLeaveModal] = useState(false);
   const [toast, setToast] = useState(null); // { msg, id }
+  const [revealCard, setRevealCard] = useState(null); // { card, source: 'deck' | 'discard' }
   const activeSeatRef = useRef(null);
   const roomDataRef = useRef(null);
   const gsRef = useRef(null);
@@ -39,6 +43,15 @@ export default function GolfMultiplayerGame() {
   const prevHostUidRef = useRef(null);
   const prevLastRoundRef = useRef(false);
   const recordedResultRef = useRef(false);
+  const revealTimeoutRef = useRef(null);
+
+  // ── DRAW-CARD REVEAL ──────────────────────────────────────────────────────
+  useEffect(() => () => clearTimeout(revealTimeoutRef.current), []);
+  const showDrawReveal = useCallback((card, source) => {
+    clearTimeout(revealTimeoutRef.current);
+    setRevealCard({ card, source });
+    revealTimeoutRef.current = setTimeout(() => setRevealCard(null), DRAW_REVEAL_MS);
+  }, []);
 
   const user = auth.currentUser;
   const myUid = user?.uid;
@@ -313,16 +326,18 @@ export default function GolfMultiplayerGame() {
     if (!deck.length) return;
     const newDeck = [...deck];
     const drawnCard = newDeck.pop();
+    showDrawReveal(drawnCard, 'deck');
     await updateDoc(roomRef, { gameState: { ...gs, deck: newDeck, discard, drawnCard, drawnFrom: 'deck', turnStep: 'held' } });
-  }, [gs, isMyTurn, roomRef]);
+  }, [gs, isMyTurn, roomRef, showDrawReveal]);
 
   // ── TAKE FROM DISCARD ─────────────────────────────────────────────────────
   const handleTakeDiscard = useCallback(async () => {
     if (!gs || !isMyTurn || gs.turnStep !== 'draw' || !gs.discard.length) return;
     const discard = [...gs.discard];
     const drawnCard = discard.pop();
+    showDrawReveal(drawnCard, 'discard');
     await updateDoc(roomRef, { gameState: { ...gs, discard, drawnCard, drawnFrom: 'discard', turnStep: 'held' } });
-  }, [gs, isMyTurn, roomRef]);
+  }, [gs, isMyTurn, roomRef, showDrawReveal]);
 
   // ── SWAP HELD CARD ────────────────────────────────────────────────────────
   const handleSwapCard = useCallback(async (idx) => {
@@ -575,10 +590,20 @@ export default function GolfMultiplayerGame() {
         {/* ── CENTER FELT ── */}
         <div className="golf-felt">
           <div className="golf-felt-piles">
-            <DeckPile count={gs.deck.length} clickable={deckClickable} onClick={handleDrawDeck} />
+            <DeckPile
+              count={gs.deck.length}
+              clickable={deckClickable}
+              onClick={handleDrawDeck}
+              overlay={revealCard?.source === 'deck' ? <DrawRevealOverlay card={revealCard.card} /> : null}
+            />
 
             {!(isMyTurn && myTurnStep === 'held' && !amReplacedByAI) && (
-              <DiscardPile topCard={discardTop} clickable={discardClickable} onClick={handleTakeDiscard} />
+              <DiscardPile
+                topCard={discardTop}
+                clickable={discardClickable}
+                onClick={handleTakeDiscard}
+                overlay={revealCard?.source === 'discard' ? <DrawRevealOverlay card={revealCard.card} /> : null}
+              />
             )}
 
             {gs.drawnCard && isMyTurn && !amReplacedByAI && (
