@@ -205,7 +205,7 @@ export default function FiveCrownsAIGame() {
         humanScores, aiScores,
         roundScoreHuman: 0, roundScoreAIs: Array(prev.numAI).fill(0),
         round: nextR,
-        numAI: prev.numAI, difficulty: prev.difficulty,
+        numAI: prev.numAI, difficulty: prev.difficulty, manualGrouping: prev.manualGrouping,
         message: nextStart === 0
           ? 'Your turn — draw from the deck or take the discard'
           : `AI ${nextStart}'s turn…`,
