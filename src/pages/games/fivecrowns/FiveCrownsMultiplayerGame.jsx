@@ -24,7 +24,7 @@ import {
 import '../golf/css/Golf.css';
 import './css/FiveCrowns.css';
 
-const DRAW_REVEAL_MS = 900;
+const DRAW_REVEAL_MS = 1400;
 
 // ── MAIN COMPONENT ────────────────────────────────────────────────────────────
 

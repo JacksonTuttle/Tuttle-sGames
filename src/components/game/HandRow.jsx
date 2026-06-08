@@ -83,8 +83,11 @@ function GapToggle({ active, onToggle }) {
 
 function SortableCardSlot({ origIdx, card, selectable, armed, onTap }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: origIdx });
+  // Lock the slide to the horizontal axis — .fc-hand clips vertical overflow
+  // (overflow-y: hidden, for the horizontal scroller), and dnd-kit's sortable
+  // transform can include a small vertical component that gets clipped.
   const style = {
-    transform: CSS.Transform.toString(transform),
+    transform: transform ? CSS.Transform.toString({ ...transform, y: 0, scaleY: 1 }) : undefined,
     transition,
     opacity: isDragging ? 0.5 : 1,
     touchAction: 'none',

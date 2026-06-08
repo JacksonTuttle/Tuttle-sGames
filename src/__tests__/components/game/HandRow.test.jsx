@@ -136,6 +136,25 @@ describe('HandRow', () => {
       fireEvent.click(target);
       expect(onCardClick).toHaveBeenCalledWith(0);
     });
+
+    it('does not crash when a card is discarded (hand shrinks) right after a reorder', () => {
+      // Regression: useManualHandOrder used to reset its order in an effect,
+      // committing one render too late — the in-between render indexed the
+      // shorter `cards` array with a now-out-of-range original index and threw.
+      const cards = [card('5'), card('6'), card('7'), card('8')];
+      const onCardClick = vi.fn();
+      const { getAllByTestId, rerender } = render(
+        <HandRow cards={cards} selectableIndices={[0, 1, 2, 3]} onCardClick={onCardClick} round={5} manualGrouping />
+      );
+
+      const shorter = [card('6'), card('7'), card('8')];
+      expect(() => rerender(
+        <HandRow cards={shorter} selectableIndices={[0, 1, 2]} onCardClick={onCardClick} round={5} manualGrouping />
+      )).not.toThrow();
+
+      const rendered = getAllByTestId('playing-card');
+      expect(rendered.map(el => el.dataset.value)).toEqual(['6', '7', '8']);
+    });
   });
 
   it('applies the sizeClass to the row container', () => {

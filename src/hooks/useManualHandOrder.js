@@ -10,42 +10,46 @@
  * actual cards.
  */
 
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 
 function identityOrder(length) {
   return Array.from({ length }, (_, i) => i);
 }
 
 export function useManualHandOrder(handLength) {
-  const [order, setOrder] = useState(() => identityOrder(handLength));
-  const [separators, setSeparators] = useState(() => new Set());
-  const lastLengthRef = useRef(handLength);
+  const [state, setState] = useState(() => ({
+    length: handLength,
+    order: identityOrder(handLength),
+    separators: new Set(),
+  }));
 
-  useEffect(() => {
-    if (handLength !== lastLengthRef.current) {
-      lastLengthRef.current = handLength;
-      setOrder(identityOrder(handLength));
-      setSeparators(new Set());
-    }
-  }, [handLength]);
+  // Reset synchronously during render (not in an effect) when the hand's
+  // length changes — an effect would commit one render too late, leaving
+  // `order` holding now-out-of-range indices and crashing the card lookup.
+  if (state.length !== handLength) {
+    setState({ length: handLength, order: identityOrder(handLength), separators: new Set() });
+  }
+
+  const { order, separators } = state;
 
   const moveCard = (fromPos, toPos) => {
     if (fromPos === toPos) return;
-    setOrder(prev => {
-      if (fromPos < 0 || toPos < 0 || fromPos >= prev.length || toPos >= prev.length) return prev;
-      const next = [...prev];
+    setState(prev => {
+      const { order } = prev;
+      if (fromPos < 0 || toPos < 0 || fromPos >= order.length || toPos >= order.length) return prev;
+      const next = [...order];
       const [moved] = next.splice(fromPos, 1);
       next.splice(toPos, 0, moved);
-      return next;
+      return { ...prev, order: next };
     });
   };
 
   const toggleSeparator = (gapPos) => {
-    setSeparators(prev => {
-      const next = new Set(prev);
+    setState(prev => {
+      const next = new Set(prev.separators);
       if (next.has(gapPos)) next.delete(gapPos);
       else next.add(gapPos);
-      return next;
+      return { ...prev, separators: next };
     });
   };
 

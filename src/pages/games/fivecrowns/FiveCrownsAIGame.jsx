@@ -21,7 +21,7 @@ import FiveCrownsSetupScreen from './FiveCrownsSetupScreen';
 import HandRow from '../../../components/game/HandRow';
 import DrawRevealOverlay from '../../../components/game/DrawRevealOverlay';
 
-const DRAW_REVEAL_MS = 900;
+const DRAW_REVEAL_MS = 1400;
 
 // ── MAIN GAME ──────────────────────────────────────────────────────────────────
 
