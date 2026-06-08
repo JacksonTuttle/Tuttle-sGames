@@ -52,17 +52,29 @@
   vertical-align: middle;
 }
 
+/* Every section is a flex column — gives consistent spacing between all
+   child elements (labels, inputs, buttons, info boxes, player lists, etc.)
+   without needing per-element margins. */
+.friends-page .settings-section {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* Zero out the default bottom-margin on section labels so the parent gap
+   alone controls vertical rhythm — avoids double-spacing. */
+.friends-page .settings-section-label {
+  margin-bottom: 0;
+}
+
+/* Extra top separation before sub-headers that split a section into two
+   groups (e.g. "Your Friend Code" → "Add a Friend", "Incoming" → "Outgoing"). */
 .friend-add-label {
-  margin-top: 44px;
+  margin-top: 18px;
 }
 
 .friend-code-display {
-  margin-bottom: 18px;
-}
-
-/* Extra breathing room between all section labels and what follows them */
-.friends-page .settings-section-label {
-  margin-bottom: 14px;
+  margin-bottom: 4px;
 }
 
 .friend-row {
