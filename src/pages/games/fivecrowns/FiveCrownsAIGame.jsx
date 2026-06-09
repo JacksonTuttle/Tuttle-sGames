@@ -15,7 +15,7 @@ import {
   fcHandScore, canGoOut, canGoOutByDiscarding, wildRank, handSize, TOTAL_ROUNDS,
   nextPlayer, revealPlayer, endRound, concludeTurn, buildGameState,
 } from './utils/gameLogic';
-import { playGoingOutSound, playWinSound, playRoundStartSound, playRoundEndSound } from '../../../utils/sound';
+import { playGoingOutSound, playWinSound, playRoundStartSound, playRoundEndSound, playCardDrawSound, playCardPlaceSound, playOtherTurnSound } from '../../../utils/sound';
 import '../golf/css/Golf.css';
 import './css/FiveCrowns.css';
 import FiveCrownsSetupScreen from './FiveCrownsSetupScreen';
@@ -100,6 +100,7 @@ export default function FiveCrownsAIGame() {
       const newDeck = [...deck];
       const drawn = newDeck.pop();
       showDrawReveal(drawn, 'deck');
+      playCardDrawSound();
       const humanCards = [...prev.humanCards, { ...drawn, faceUp: true, justDrawn: true }];
       const suffix = prev.lastRound && prev.lastRoundInitiator !== 0 ? ' (Final turn!)' : '';
       return {
@@ -117,6 +118,7 @@ export default function FiveCrownsAIGame() {
       const discard = [...prev.discard];
       const taken = discard.pop();
       showDrawReveal(taken, 'discard');
+      playCardDrawSound();
       const humanCards = [...prev.humanCards, { ...taken, faceUp: true, justDrawn: true }];
       const suffix = prev.lastRound && prev.lastRoundInitiator !== 0 ? ' (Final turn!)' : '';
       return {
@@ -134,6 +136,7 @@ export default function FiveCrownsAIGame() {
       const { justDrawn, ...discarded } = prev.humanCards[idx];
       const humanCards = prev.humanCards.filter((_, i) => i !== idx).map(({ justDrawn, ...c }) => c);
       const discard = [...prev.discard, { ...discarded, faceUp: true }];
+      playCardPlaceSound();
       const next = concludeTurn({ ...prev, humanCards, discard }, 0);
       return addTurnMessage(next);
     });
@@ -188,6 +191,16 @@ export default function FiveCrownsAIGame() {
   );
 
   useTurnAlert(gs?.phase === 'playing' && gs?.currentPlayer === 0);
+
+  // Soft chime when a different (AI) player's turn begins
+  const prevCurrentPlayerRef = useRef(null);
+  useEffect(() => {
+    if (!gs || gs.phase !== 'playing') return;
+    if (prevCurrentPlayerRef.current !== null && gs.currentPlayer !== prevCurrentPlayerRef.current && gs.currentPlayer !== 0) {
+      playOtherTurnSound();
+    }
+    prevCurrentPlayerRef.current = gs.currentPlayer;
+  }, [gs?.currentPlayer, gs?.phase]);
 
   // Confetti + win sound when the human wins
   {

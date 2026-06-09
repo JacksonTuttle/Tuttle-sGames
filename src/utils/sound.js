@@ -27,6 +27,80 @@ async function ensureCtx() {
   return ctx;
 }
 
+/** Quick descending sweep — played when the human picks up a card. */
+export async function playCardDrawSound() {
+  try {
+    const ctx = await ensureCtx();
+    if (!ctx) return;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(700, ctx.currentTime);
+    osc.frequency.exponentialRampToValueAtTime(220, ctx.currentTime + 0.09);
+    osc.connect(gain).connect(ctx.destination);
+    gain.gain.setValueAtTime(0, ctx.currentTime);
+    gain.gain.linearRampToValueAtTime(0.11, ctx.currentTime + 0.01);
+    gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.12);
+    osc.start();
+    osc.stop(ctx.currentTime + 0.12);
+  } catch { /* audio unavailable — silently skip */ }
+}
+
+/** Soft low thud — played when the human places or discards a card. */
+export async function playCardPlaceSound() {
+  try {
+    const ctx = await ensureCtx();
+    if (!ctx) return;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(280, ctx.currentTime);
+    osc.frequency.exponentialRampToValueAtTime(120, ctx.currentTime + 0.07);
+    osc.connect(gain).connect(ctx.destination);
+    gain.gain.setValueAtTime(0, ctx.currentTime);
+    gain.gain.linearRampToValueAtTime(0.13, ctx.currentTime + 0.008);
+    gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.1);
+    osc.start();
+    osc.stop(ctx.currentTime + 0.1);
+  } catch { /* audio unavailable — silently skip */ }
+}
+
+/** Soft single note — played when a different player's turn begins. */
+export async function playOtherTurnSound() {
+  try {
+    const ctx = await ensureCtx();
+    if (!ctx) return;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.value = 528; // C5 — quieter and lower than the 880 Hz turn chime
+    osc.connect(gain).connect(ctx.destination);
+    gain.gain.setValueAtTime(0, ctx.currentTime);
+    gain.gain.linearRampToValueAtTime(0.08, ctx.currentTime + 0.03);
+    gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.4);
+    osc.start();
+    osc.stop(ctx.currentTime + 0.4);
+  } catch { /* audio unavailable — silently skip */ }
+}
+
+/** Gentle bell tone — played periodically while waiting in the lobby. */
+export async function playLobbyPing() {
+  try {
+    const ctx = await ensureCtx();
+    if (!ctx) return;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.value = 440; // A4
+    osc.connect(gain).connect(ctx.destination);
+    gain.gain.setValueAtTime(0, ctx.currentTime);
+    gain.gain.linearRampToValueAtTime(0.06, ctx.currentTime + 0.04);
+    gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 1.5);
+    osc.start();
+    osc.stop(ctx.currentTime + 1.5);
+  } catch { /* audio unavailable — silently skip */ }
+}
+
 /** Short rising chime — "it's your turn". */
 export async function playTurnChime() {
   try {

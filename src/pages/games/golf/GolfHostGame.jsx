@@ -8,6 +8,7 @@ import ShareCodeButton from '../../../components/ShareCodeButton';
 import InviteFriendButton from '../../../components/InviteFriendButton';
 import { fetchUserPhotoURL } from '../../../utils/profilePhoto';
 import { setActiveGame, clearActiveGame } from '../../../utils/friends';
+import { playLobbyPing } from '../../../utils/sound';
 import './css/Golf.css';
 
 const AI_AVATAR_STYLE = { background: 'var(--gold)', color: 'var(--felt-deep)' };
@@ -54,6 +55,13 @@ export default function GolfHostGame() {
     setActiveGame(user.uid, { game: 'golf', roomCode: roomId, status: 'lobby' });
     return () => { clearActiveGame(user.uid); };
   }, [roomId, user?.uid]);
+
+  // Gentle periodic ping while waiting in the lobby
+  useEffect(() => {
+    if (phase !== 'lobby') return;
+    const id = setInterval(() => playLobbyPing(), 7000);
+    return () => clearInterval(id);
+  }, [phase]);
 
   // Listen for players joining and game start
   useEffect(() => {

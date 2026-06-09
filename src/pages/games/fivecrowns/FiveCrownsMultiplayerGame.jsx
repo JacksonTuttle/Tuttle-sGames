@@ -21,7 +21,7 @@ import {
   wildRank, handSize, TOTAL_ROUNDS, dealNextFCRound,
   nextPlayerUid, revealPlayerUid, endRoundGs, concludeTurnUid,
 } from './utils/gameLogic';
-import { playGoingOutSound, playWinSound, playRoundStartSound, playRoundEndSound } from '../../../utils/sound';
+import { playGoingOutSound, playWinSound, playRoundStartSound, playRoundEndSound, playCardDrawSound, playCardPlaceSound, playOtherTurnSound } from '../../../utils/sound';
 import '../golf/css/Golf.css';
 import './css/FiveCrowns.css';
 
@@ -264,6 +264,16 @@ export default function FiveCrownsMultiplayerGame() {
   // Vibrate on human's turn
   useTurnAlert(gs?.phase === 'playing' && gs?.currentPlayerUid === myUid && !amReplacedByAI);
 
+  // Soft chime when a different player's turn begins
+  const prevCurrentPlayerUidRef = useRef(null);
+  useEffect(() => {
+    if (!gs || gs.phase !== 'playing') return;
+    if (prevCurrentPlayerUidRef.current !== null && gs.currentPlayerUid !== prevCurrentPlayerUidRef.current && gs.currentPlayerUid !== myUid) {
+      playOtherTurnSound();
+    }
+    prevCurrentPlayerUidRef.current = gs.currentPlayerUid;
+  }, [gs?.currentPlayerUid, gs?.phase]);
+
   // Confetti + win-streak recording (must run unconditionally — before the loading/setup early returns)
   const iWon = !!gs && gs.phase === 'gameOver'
     && (gs.scores?.[myUid] || []).reduce((s, x) => s + x, 0)
@@ -292,6 +302,7 @@ export default function FiveCrownsMultiplayerGame() {
     const newDeck = [...deck];
     const drawn = newDeck.pop();
     showDrawReveal(drawn, 'deck');
+    playCardDrawSound();
     const newHand = [...myHand, { ...drawn, faceUp: true, justDrawn: true }];
     await updateDoc(roomRef, {
       gameState: { ...gs, deck: newDeck, discard, hands: { ...gs.hands, [myUid]: newHand }, turnStep: 'discard' }
@@ -304,6 +315,7 @@ export default function FiveCrownsMultiplayerGame() {
     const discard = [...gs.discard];
     const taken = discard.pop();
     showDrawReveal(taken, 'discard');
+    playCardDrawSound();
     const newHand = [...myHand, { ...taken, faceUp: true, justDrawn: true }];
     await updateDoc(roomRef, {
       gameState: { ...gs, discard, hands: { ...gs.hands, [myUid]: newHand }, turnStep: 'discard' }
@@ -316,6 +328,7 @@ export default function FiveCrownsMultiplayerGame() {
     const { justDrawn, ...discarded } = myHand[idx];
     const newHand = myHand.filter((_, i) => i !== idx).map(({ justDrawn, ...c }) => c);
     const discard = [...gs.discard, { ...discarded, faceUp: true }];
+    playCardPlaceSound();
     const newGs = concludeTurnUid(
       { ...gs, hands: { ...gs.hands, [myUid]: newHand }, discard },
       myUid, players
@@ -341,30 +354,33 @@ export default function FiveCrownsMultiplayerGame() {
   // ── LEAVE / END GAME ──────────────────────────────────────────────────────
   const handleLeaveGame = async () => {
     setShowLeaveModal(false);
+
+    // Host quitting disbands the game for everyone.
+    if (isHost) {
+      await updateDoc(roomRef, { status: 'cancelled' }).catch(() => {});
+      navigate('/home');
+      return;
+    }
+
     const updatedLeftMap = { ...(roomData?.leftPlayers || {}), [myUid]: true };
     const remainingHumans = (roomData?.players || []).filter(p => !updatedLeftMap[p.uid]);
+
+    // Last human out — cancel the room.
     if (remainingHumans.length === 0) {
       await updateDoc(roomRef, { status: 'cancelled', [`leftPlayers.${myUid}`]: true }).catch(() => {});
       navigate('/home');
       return;
     }
+
     if (gs) {
       const newPlayers = (gs.players || []).map(p =>
         p.uid === myUid ? { ...p, isAI: true, difficulty: 'hard', wasHuman: true } : p
       );
-      const updates = { [`leftPlayers.${myUid}`]: true, gameState: { ...gs, players: newPlayers } };
-      if (isHost) {
-        const nextHost = remainingHumans[0];
-        if (nextHost) updates.hostUid = nextHost.uid;
-      }
-      await updateDoc(roomRef, updates).catch(() => {});
+      await updateDoc(roomRef, {
+        [`leftPlayers.${myUid}`]: true,
+        gameState: { ...gs, players: newPlayers },
+      }).catch(() => {});
     }
-    navigate('/home');
-  };
-
-  const handleEndGameForAll = async () => {
-    setShowLeaveModal(false);
-    await updateDoc(roomRef, { status: 'cancelled' }).catch(() => {});
     navigate('/home');
   };
 
@@ -647,11 +663,14 @@ export default function FiveCrownsMultiplayerGame() {
       {showLeaveModal && (
         <ConfirmModal
           title="Leave Game?"
-          message="What would you like to do?"
+          message={isHost ? 'You created this game. Leaving will end it for everyone.' : 'What would you like to do?'}
           actions={[
             { label: 'Stay in Game', className: 'golf-modal-btn', onClick: () => setShowLeaveModal(false) },
-            { label: 'Leave — AI takes your spot', className: 'golf-btn', onClick: handleLeaveGame },
-            ...(isHost ? [{ label: 'End Game for Everyone', className: 'golf-btn danger', onClick: handleEndGameForAll }] : []),
+            {
+              label: isHost ? 'End Game for Everyone' : 'Leave — AI takes your spot',
+              className: isHost ? 'golf-btn danger' : 'golf-btn',
+              onClick: handleLeaveGame,
+            },
           ]}
         />
       )}

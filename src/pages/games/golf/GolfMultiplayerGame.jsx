@@ -23,7 +23,7 @@ import { DeckPile, DiscardPile } from '../../../components/FeltPiles';
 import PlayerStandingsList from '../../../components/PlayerStandingsList';
 import ConfirmModal from '../../../components/ConfirmModal';
 import { shortName } from '../../../utils/format';
-import { playGoingOutSound, playRoundStartSound, playRoundEndSound, playWinSound } from '../../../utils/sound';
+import { playGoingOutSound, playRoundStartSound, playRoundEndSound, playWinSound, playCardDrawSound, playCardPlaceSound, playOtherTurnSound } from '../../../utils/sound';
 
 const DRAW_REVEAL_MS = 1400;
 
@@ -291,6 +291,16 @@ export default function GolfMultiplayerGame() {
   // Short haptic pulse when it becomes this player's turn
   useTurnAlert(gs?.phase === 'playing' && gs?.currentPlayerUid === myUid && !amReplacedByAI);
 
+  // Soft chime when a different player's turn begins
+  const prevCurrentPlayerUidRef = useRef(null);
+  useEffect(() => {
+    if (!gs || gs.phase !== 'playing') return;
+    if (prevCurrentPlayerUidRef.current !== null && gs.currentPlayerUid !== prevCurrentPlayerUidRef.current && gs.currentPlayerUid !== myUid) {
+      playOtherTurnSound();
+    }
+    prevCurrentPlayerUidRef.current = gs.currentPlayerUid;
+  }, [gs?.currentPlayerUid, gs?.phase]);
+
   // Confetti + win-streak recording (must run unconditionally — before the loading/setup early returns)
   const iWon = !!gs && gs.phase === 'gameOver'
     && (gs.scores?.[myUid] || []).reduce((s, x) => s + x, 0)
@@ -352,6 +362,7 @@ export default function GolfMultiplayerGame() {
     const newDeck = [...deck];
     const drawnCard = newDeck.pop();
     showDrawReveal(drawnCard, 'deck');
+    playCardDrawSound();
     await updateDoc(roomRef, { gameState: { ...gs, deck: newDeck, discard, drawnCard, drawnFrom: 'deck', turnStep: 'held' } });
   }, [gs, isMyTurn, roomRef, showDrawReveal]);
 
@@ -361,6 +372,7 @@ export default function GolfMultiplayerGame() {
     const discard = [...gs.discard];
     const drawnCard = discard.pop();
     showDrawReveal(drawnCard, 'discard');
+    playCardDrawSound();
     await updateDoc(roomRef, { gameState: { ...gs, discard, drawnCard, drawnFrom: 'discard', turnStep: 'held' } });
   }, [gs, isMyTurn, roomRef, showDrawReveal]);
 
@@ -370,6 +382,7 @@ export default function GolfMultiplayerGame() {
     const newHand = gs.hands[myUid].map((c, i) => i === idx ? { ...gs.drawnCard, faceUp: true } : c);
     const oldCard = gs.hands[myUid][idx];
     const discard = [...gs.discard, { ...oldCard, faceUp: true }];
+    playCardPlaceSound();
     const newGs = concludeTurnUid(
       { ...gs, hands: { ...gs.hands, [myUid]: newHand }, discard, drawnCard: null, drawnFrom: null },
       myUid, players, isHandComplete(newHand)
@@ -381,6 +394,7 @@ export default function GolfMultiplayerGame() {
   const handleDiscardHeld = useCallback(async () => {
     if (!gs || !isMyTurn || gs.turnStep !== 'held' || gs.drawnFrom !== 'deck') return;
     const discard = [...gs.discard, { ...gs.drawnCard, faceUp: true }];
+    playCardPlaceSound();
     const newGs = concludeTurnUid({ ...gs, discard, drawnCard: null, drawnFrom: null }, myUid, players, false);
     await updateDoc(roomRef, { gameState: newGs });
   }, [gs, isMyTurn, myUid, players, roomRef]);
@@ -433,10 +447,17 @@ export default function GolfMultiplayerGame() {
   const handleLeaveGame = async () => {
     setShowLeaveModal(false);
 
+    // Host quitting disbands the game for everyone.
+    if (isHost) {
+      await updateDoc(roomRef, { status: 'cancelled' }).catch(() => {});
+      navigate('/home');
+      return;
+    }
+
     const updatedLeftMap = { ...(roomData?.leftPlayers || {}), [myUid]: true };
     const remainingHumans = (roomData?.players || []).filter(p => !updatedLeftMap[p.uid]);
 
-    // If no humans remain, end the game for all
+    // Last human out — cancel the room.
     if (remainingHumans.length === 0) {
       await updateDoc(roomRef, { status: 'cancelled', [`leftPlayers.${myUid}`]: true }).catch(() => {});
       navigate('/home');
@@ -447,23 +468,11 @@ export default function GolfMultiplayerGame() {
       const newPlayers = (gs.players || []).map(p =>
         p.uid === myUid ? { ...p, isAI: true, difficulty: 'hard', wasHuman: true } : p
       );
-      const updates = {
+      await updateDoc(roomRef, {
         [`leftPlayers.${myUid}`]: true,
         gameState: { ...gs, players: newPlayers },
-      };
-      // Transfer host to the first remaining human
-      if (isHost) {
-        const nextHost = remainingHumans[0];
-        if (nextHost) updates.hostUid = nextHost.uid;
-      }
-      await updateDoc(roomRef, updates).catch(() => {});
+      }).catch(() => {});
     }
-    navigate('/home');
-  };
-
-  const handleEndGameForAll = async () => {
-    setShowLeaveModal(false);
-    await updateDoc(roomRef, { status: 'cancelled' }).catch(() => {});
     navigate('/home');
   };
 
@@ -729,11 +738,14 @@ export default function GolfMultiplayerGame() {
       {showLeaveModal && (
         <ConfirmModal
           title="Leave Game?"
-          message="What would you like to do?"
+          message={isHost ? 'You created this game. Leaving will end it for everyone.' : 'What would you like to do?'}
           actions={[
             { label: 'Stay in Game', className: 'golf-modal-btn', onClick: () => setShowLeaveModal(false) },
-            { label: 'Leave — AI takes your spot', className: 'golf-btn', onClick: handleLeaveGame },
-            ...(isHost ? [{ label: 'End Game for Everyone', className: 'golf-btn danger', onClick: handleEndGameForAll }] : []),
+            {
+              label: isHost ? 'End Game for Everyone' : 'Leave — AI takes your spot',
+              className: isHost ? 'golf-btn danger' : 'golf-btn',
+              onClick: handleLeaveGame,
+            },
           ]}
         />
       )}

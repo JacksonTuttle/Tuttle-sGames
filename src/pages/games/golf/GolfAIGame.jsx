@@ -1,6 +1,6 @@
 import { useState, useRef, useCallback, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { playGoingOutSound, playRoundStartSound, playRoundEndSound, playWinSound } from '../../../utils/sound';
+import { playGoingOutSound, playRoundStartSound, playRoundEndSound, playWinSound, playCardDrawSound, playCardPlaceSound, playOtherTurnSound } from '../../../utils/sound';
 import './css/Golf.css';
 import { auth } from '../../../firebase';
 import PlayingCard from '../../../components/PlayingCard';
@@ -115,6 +115,7 @@ export default function GolfAIGame() {
       const newDeck = [...deck];
       const drawnCard = newDeck.pop();
       showDrawReveal(drawnCard, 'deck');
+      playCardDrawSound();
       return { ...prev, deck: newDeck, discard, drawnCard, drawnFrom: 'deck', turnStep: 'held', message: `You drew ${drawnCard.value}${drawnCard.suit} — swap it, or discard` };
     });
   };
@@ -126,6 +127,7 @@ export default function GolfAIGame() {
       const discard = [...prev.discard];
       const drawnCard = discard.pop();
       showDrawReveal(drawnCard, 'discard');
+      playCardDrawSound();
       return { ...prev, discard, drawnCard, drawnFrom: 'discard', turnStep: 'held', message: `You took ${drawnCard.value}${drawnCard.suit} — swap it with one of your cards` };
     });
   };
@@ -137,6 +139,7 @@ export default function GolfAIGame() {
       const humanCards = prev.humanCards.map((c, i) => i === idx ? { ...prev.drawnCard, faceUp: true } : c);
       const oldCard = prev.humanCards[idx];
       const discard = [...prev.discard, { ...oldCard, faceUp: true }];
+      playCardPlaceSound();
       const next = concludeTurn({ ...prev, humanCards, discard }, 0);
       return addTurnMessage(next);
     });
@@ -147,7 +150,7 @@ export default function GolfAIGame() {
     setGs(prev => {
       if (prev.phase !== 'playing' || prev.currentPlayer !== 0 || prev.turnStep !== 'held' || prev.drawnFrom !== 'deck') return prev;
       const discard = [...prev.discard, { ...prev.drawnCard, faceUp: true }];
-      // Discarding always ends the turn — no optional flip
+      playCardPlaceSound();
       const next = concludeTurn({ ...prev, discard, drawnCard: null, drawnFrom: null }, 0);
       return addTurnMessage(next);
     });
@@ -208,6 +211,16 @@ export default function GolfAIGame() {
 
   // Short haptic pulse when it becomes the human player's turn
   useTurnAlert(gs?.phase === 'playing' && gs?.currentPlayer === 0);
+
+  // Soft chime when a different (AI) player's turn begins
+  const prevCurrentPlayerRef = useRef(null);
+  useEffect(() => {
+    if (!gs || gs.phase !== 'playing') return;
+    if (prevCurrentPlayerRef.current !== null && gs.currentPlayer !== prevCurrentPlayerRef.current && gs.currentPlayer !== 0) {
+      playOtherTurnSound();
+    }
+    prevCurrentPlayerRef.current = gs.currentPlayer;
+  }, [gs?.currentPlayer, gs?.phase]);
 
   // Confetti when the human wins (must run unconditionally — before the setup-screen early return)
   {

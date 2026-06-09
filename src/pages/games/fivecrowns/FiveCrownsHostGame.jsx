@@ -8,6 +8,7 @@ import ShareCodeButton from '../../../components/ShareCodeButton';
 import InviteFriendButton from '../../../components/InviteFriendButton';
 import { fetchUserPhotoURL } from '../../../utils/profilePhoto';
 import { setActiveGame, clearActiveGame } from '../../../utils/friends';
+import { playLobbyPing } from '../../../utils/sound';
 import '../golf/css/Golf.css';
 import './css/FiveCrowns.css';
 
@@ -50,6 +51,13 @@ export default function FiveCrownsHostGame() {
     setActiveGame(user.uid, { game: 'fivecrowns', roomCode: roomId, status: 'lobby' });
     return () => { clearActiveGame(user.uid); };
   }, [roomId, user?.uid]);
+
+  // Gentle periodic ping while waiting in the lobby
+  useEffect(() => {
+    if (phase !== 'lobby') return;
+    const id = setInterval(() => playLobbyPing(), 7000);
+    return () => clearInterval(id);
+  }, [phase]);
 
   useEffect(() => {
     if (!roomId) return;
