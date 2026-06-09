@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { auth } from '../firebase';
 import PlayerAvatar from './PlayerAvatar';
-import { shortName } from '../utils/format';
+import { shortName, isOnline } from '../utils/format';
 import { listenFriendUids, fetchUserProfiles, sendGameInvite } from '../utils/friends';
 
 /**
@@ -50,20 +50,27 @@ export default function InviteFriendButton({ game, gameLabel, roomCode }) {
         <div className="golf-info">Add some friends from the Friends tab to invite them here.</div>
       ) : (
         <div className="golf-player-list">
-          {friends.map(f => (
-            <div key={f.uid} className="golf-player-item">
-              <PlayerAvatar name={f.displayName || 'Player'} photoURL={f.photoURL} />
-              <span>{shortName(f.displayName || 'Player')}</span>
-              <button
-                className="golf-btn primary small"
-                style={{ marginLeft: 'auto' }}
-                disabled={sentTo.has(f.uid)}
-                onClick={() => handleInvite(f)}
-              >
-                {sentTo.has(f.uid) ? 'Invited' : 'Invite'}
-              </button>
-            </div>
-          ))}
+          {friends.map(f => {
+            const online = isOnline(f.lastSeen);
+            const sent = sentTo.has(f.uid);
+            return (
+              <div key={f.uid} className="golf-player-item">
+                <span className={`friend-status-dot${online ? ' online' : ''}`} />
+                <PlayerAvatar name={f.displayName || 'Player'} photoURL={f.photoURL} />
+                <span style={{ flex: 1 }}>
+                  <span style={{ display: 'block' }}>{shortName(f.displayName || 'Player')}</span>
+                  {!online && <span style={{ fontSize: '0.75rem', opacity: 0.5 }}>Offline</span>}
+                </span>
+                <button
+                  className="golf-btn primary small"
+                  disabled={!online || sent}
+                  onClick={() => handleInvite(f)}
+                >
+                  {sent ? 'Invited' : 'Invite'}
+                </button>
+              </div>
+            );
+          })}
         </div>
       )}
       <button className="golf-btn" onClick={() => setOpen(false)} style={{ marginTop: 12 }}>
