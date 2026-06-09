@@ -21,7 +21,7 @@ import {
   wildRank, handSize, TOTAL_ROUNDS, dealNextFCRound,
   nextPlayerUid, revealPlayerUid, endRoundGs, concludeTurnUid,
 } from './utils/gameLogic';
-import { playGoingOutSound, playWinSound } from '../../../utils/sound';
+import { playGoingOutSound, playWinSound, playRoundStartSound, playRoundEndSound } from '../../../utils/sound';
 import '../golf/css/Golf.css';
 import './css/FiveCrowns.css';
 
@@ -202,6 +202,20 @@ export default function FiveCrownsMultiplayerGame() {
     }
     prevLastRoundRef.current = !!gs.lastRound;
   }, [gs?.lastRound, gs?.lastRoundInitiatorUid]);
+
+  // ── ROUND TRANSITION SOUNDS ────────────────────────────────────────────────
+  const prevRoundRef = useRef(null);
+  useEffect(() => {
+    if (!gs?.round) return;
+    if (prevRoundRef.current !== null && gs.round !== prevRoundRef.current) {
+      playRoundStartSound();
+    }
+    prevRoundRef.current = gs.round;
+  }, [gs?.round]);
+
+  useEffect(() => {
+    if (gs?.phase === 'roundEnd') playRoundEndSound();
+  }, [gs?.phase]);
 
   // ── AI TURN (host only) ───────────────────────────────────────────────────
   const executeAITurn = useCallback(async () => {

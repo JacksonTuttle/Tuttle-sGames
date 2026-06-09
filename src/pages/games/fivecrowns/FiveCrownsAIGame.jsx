@@ -15,7 +15,7 @@ import {
   fcHandScore, canGoOut, canGoOutByDiscarding, wildRank, handSize, TOTAL_ROUNDS,
   nextPlayer, revealPlayer, endRound, concludeTurn, buildGameState,
 } from './utils/gameLogic';
-import { playGoingOutSound, playWinSound } from '../../../utils/sound';
+import { playGoingOutSound, playWinSound, playRoundStartSound, playRoundEndSound } from '../../../utils/sound';
 import '../golf/css/Golf.css';
 import './css/FiveCrowns.css';
 import FiveCrownsSetupScreen from './FiveCrownsSetupScreen';
@@ -72,6 +72,20 @@ export default function FiveCrownsAIGame() {
     }
     prevLastRoundRef.current = !!gs?.lastRound;
   }, [gs?.lastRound, gs?.lastRoundInitiator]);
+
+  // ── ROUND TRANSITION SOUNDS ────────────────────────────────────────────────
+  const prevRoundRef = useRef(null);
+  useEffect(() => {
+    if (!gs?.round) return;
+    if (prevRoundRef.current !== null && gs.round !== prevRoundRef.current) {
+      playRoundStartSound();
+    }
+    prevRoundRef.current = gs.round;
+  }, [gs?.round]);
+
+  useEffect(() => {
+    if (gs?.phase === 'roundEnd') playRoundEndSound();
+  }, [gs?.phase]);
 
   const handleStart = (cfg) => {
     setConfig(cfg);

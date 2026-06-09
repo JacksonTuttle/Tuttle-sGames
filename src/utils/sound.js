@@ -43,6 +43,52 @@ export async function playTurnChime() {
   } catch { /* audio unavailable — silently skip */ }
 }
 
+/** Soft two-note rising chime — played when a new round/hole begins. */
+export async function playRoundStartSound() {
+  try {
+    const ctx = await ensureCtx();
+    if (!ctx) return;
+    const notes = [392, 523.25]; // G4 → C5
+    const now = ctx.currentTime;
+    notes.forEach((freq, i) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.value = freq;
+      osc.connect(gain).connect(ctx.destination);
+      const t = now + i * 0.18;
+      gain.gain.setValueAtTime(0, t);
+      gain.gain.linearRampToValueAtTime(0.14, t + 0.05);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.5);
+      osc.start(t);
+      osc.stop(t + 0.5);
+    });
+  } catch { /* audio unavailable — silently skip */ }
+}
+
+/** Soft three-note descending figure — played when a round/hole ends. */
+export async function playRoundEndSound() {
+  try {
+    const ctx = await ensureCtx();
+    if (!ctx) return;
+    const notes = [783.99, 659.25, 523.25]; // G5 → E5 → C5
+    const now = ctx.currentTime;
+    notes.forEach((freq, i) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.value = freq;
+      osc.connect(gain).connect(ctx.destination);
+      const t = now + i * 0.16;
+      gain.gain.setValueAtTime(0, t);
+      gain.gain.linearRampToValueAtTime(0.13, t + 0.05);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.45);
+      osc.start(t);
+      osc.stop(t + 0.45);
+    });
+  } catch { /* audio unavailable — silently skip */ }
+}
+
 /**
  * Triumphant three-note rising figure — played when someone goes out
  * ("Final turn for everyone!").  Intentionally brief so it doesn't

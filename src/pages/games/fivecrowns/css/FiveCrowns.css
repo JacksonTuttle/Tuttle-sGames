@@ -96,7 +96,9 @@
 }
 
 /* Larger hand for the player's own cards — wraps to a second row instead of
-   scrolling so every card is always visible without horizontal swipe. */
+   scrolling so every card is always visible without horizontal swipe.
+   touch-action overrides the base pan-x so vertical page scroll still works
+   through the hand area when cards sit in two rows. */
 .fc-hand-lg {
   --cw: clamp(44px, 12dvw, 82px);
   --ch: calc(var(--cw) * 1.4483);
@@ -105,6 +107,7 @@
   row-gap: 6px;
   justify-content: flex-start;
   align-content: flex-start;
+  touch-action: pan-y;
 }
 
 /* "Armed" card — first tap registered, tap again to discard it */
@@ -143,6 +146,7 @@
 .fc-drag-mode {
   cursor: grabbing;
   user-select: none;
+  touch-action: none;
 }
 
 /* Lifted appearance for the card being dragged */

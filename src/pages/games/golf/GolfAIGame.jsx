@@ -1,5 +1,6 @@
 import { useState, useRef, useCallback, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { playGoingOutSound, playRoundStartSound, playRoundEndSound, playWinSound } from '../../../utils/sound';
 import './css/Golf.css';
 import { auth } from '../../../firebase';
 import PlayingCard from '../../../components/PlayingCard';
@@ -35,19 +36,20 @@ export default function GolfAIGame() {
   const [config, setConfig] = useState(null); // null = on setup screen
   const [gs, setGs] = useState(null);
   const [showQuitModal, setShowQuitModal] = useState(false);
-  const [toast, setToast] = useState(null); // { msg, id }
+  const [alertBanner, setAlertBanner] = useState(null); // { msg, id }
   const [revealCard, setRevealCard] = useState(null); // { card, source: 'deck' | 'discard' }
   const [myPhotoURL] = useMyPhotoURL(auth.currentUser?.uid);
   const activeSeatRef = useRef(null);
   const prevLastRoundRef = useRef(false);
+  const prevRoundRef = useRef(null);
   const revealTimeoutRef = useRef(null);
 
-  // ── TOAST AUTO-DISMISS ────────────────────────────────────────────────────
+  // ── ALERT BANNER AUTO-DISMISS ─────────────────────────────────────────────
   useEffect(() => {
-    if (!toast) return;
-    const t = setTimeout(() => setToast(null), 3500);
+    if (!alertBanner) return;
+    const t = setTimeout(() => setAlertBanner(null), 2800);
     return () => clearTimeout(t);
-  }, [toast?.id]);
+  }, [alertBanner?.id]);
 
   // ── DRAW-CARD REVEAL ──────────────────────────────────────────────────────
   useEffect(() => () => clearTimeout(revealTimeoutRef.current), []);
@@ -63,10 +65,24 @@ export default function GolfAIGame() {
     if (gs.lastRound && !prevLastRoundRef.current) {
       const knocker = gs.lastRoundInitiator;
       const label = knocker === 0 ? 'You' : `AI ${knocker}`;
-      setToast({ msg: `${label} knocked — final turn for everyone!`, id: Date.now() });
+      setAlertBanner({ msg: `${label} knocked!\nFinal turn for everyone`, id: Date.now() });
+      playGoingOutSound();
     }
     prevLastRoundRef.current = !!gs?.lastRound;
   }, [gs?.lastRound, gs?.lastRoundInitiator]);
+
+  // ── ROUND TRANSITION SOUNDS ────────────────────────────────────────────────
+  useEffect(() => {
+    if (!gs?.round) return;
+    if (prevRoundRef.current !== null && gs.round !== prevRoundRef.current) {
+      playRoundStartSound();
+    }
+    prevRoundRef.current = gs.round;
+  }, [gs?.round]);
+
+  useEffect(() => {
+    if (gs?.phase === 'roundEnd') playRoundEndSound();
+  }, [gs?.phase]);
 
   const handleStart = (cfg) => {
     setConfig(cfg);
@@ -200,6 +216,13 @@ export default function GolfAIGame() {
     useWinConfetti(!!gs && gs.phase === 'gameOver' && humanTotalForWin === Math.min(humanTotalForWin, ...aiTotalsForWin));
   }
 
+  useEffect(() => {
+    if (!gs || gs.phase !== 'gameOver') return;
+    const hTotal = gs.humanScores.reduce((s, x) => s + x, 0);
+    const aiMin = gs.aiScores.reduce((min, arr) => Math.min(min, arr.reduce((s, x) => s + x, 0)), Infinity);
+    if (hTotal <= aiMin) playWinSound();
+  }, [gs?.phase]);
+
   // Scroll the active opponent's seat into the center of the AI zone so the
   // user can always see whose turn it is without having to scroll manually.
   useActiveSeatScroll(activeSeatRef, gs?.phase === 'playing' && gs?.currentPlayer > 0, [gs?.currentPlayer]);
@@ -292,7 +315,11 @@ export default function GolfAIGame() {
   return (
     <div className="golf-game-screen">
 
-      {toast && <div className="golf-toast">{toast.msg}</div>}
+      {alertBanner && (
+        <div className="golf-alert-banner">
+          {alertBanner.msg.split('\n').map((line, i) => <div key={i}>{line}</div>)}
+        </div>
+      )}
 
       {/* ── HEADER ── */}
       <div className="golf-header">

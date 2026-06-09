@@ -23,6 +23,7 @@ import { DeckPile, DiscardPile } from '../../../components/FeltPiles';
 import PlayerStandingsList from '../../../components/PlayerStandingsList';
 import ConfirmModal from '../../../components/ConfirmModal';
 import { shortName } from '../../../utils/format';
+import { playGoingOutSound, playRoundStartSound, playRoundEndSound, playWinSound } from '../../../utils/sound';
 
 const DRAW_REVEAL_MS = 1400;
 
@@ -34,7 +35,8 @@ export default function GolfMultiplayerGame() {
   const [roomData, setRoomData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [showLeaveModal, setShowLeaveModal] = useState(false);
-  const [toast, setToast] = useState(null); // { msg, id }
+  const [toast, setToast] = useState(null); // { msg, id } — minor notifications
+  const [alertBanner, setAlertBanner] = useState(null); // { msg, id } — prominent center banner
   const [revealCard, setRevealCard] = useState(null); // { card, source: 'deck' | 'discard' }
   const activeSeatRef = useRef(null);
   const roomDataRef = useRef(null);
@@ -42,6 +44,7 @@ export default function GolfMultiplayerGame() {
   const prevPlayersRef = useRef(null);
   const prevHostUidRef = useRef(null);
   const prevLastRoundRef = useRef(false);
+  const prevRoundRef = useRef(null);
   const recordedResultRef = useRef(false);
   const revealTimeoutRef = useRef(null);
 
@@ -104,6 +107,13 @@ export default function GolfMultiplayerGame() {
     const t = setTimeout(() => setToast(null), 3500);
     return () => clearTimeout(t);
   }, [toast?.id]);
+
+  // ── ALERT BANNER AUTO-DISMISS ─────────────────────────────────────────────
+  useEffect(() => {
+    if (!alertBanner) return;
+    const t = setTimeout(() => setAlertBanner(null), 2800);
+    return () => clearTimeout(t);
+  }, [alertBanner?.id]);
 
   // ── HOST CHANGE NOTIFICATION ──────────────────────────────────────────────
   useEffect(() => {
@@ -206,11 +216,25 @@ export default function GolfMultiplayerGame() {
       const knocker = (gs.players || []).find(p => p.uid === gs.lastRoundInitiatorUid);
       if (knocker) {
         const label = knocker.uid === myUid ? 'You' : shortName(knocker.name);
-        setToast({ msg: `${label} knocked — final turn for everyone!`, id: Date.now() });
+        setAlertBanner({ msg: `${label} knocked!\nFinal turn for everyone`, id: Date.now() });
+        playGoingOutSound();
       }
     }
     prevLastRoundRef.current = !!gs.lastRound;
   }, [gs?.lastRound, gs?.lastRoundInitiatorUid]);
+
+  // ── ROUND TRANSITION SOUNDS ────────────────────────────────────────────────
+  useEffect(() => {
+    if (!gs?.round) return;
+    if (prevRoundRef.current !== null && gs.round !== prevRoundRef.current) {
+      playRoundStartSound();
+    }
+    prevRoundRef.current = gs.round;
+  }, [gs?.round]);
+
+  useEffect(() => {
+    if (gs?.phase === 'roundEnd') playRoundEndSound();
+  }, [gs?.phase]);
 
   // ── AI TURN EXECUTION (host only) ─────────────────────────────────────────
   const executeAITurn = useCallback(async () => {
@@ -272,6 +296,7 @@ export default function GolfMultiplayerGame() {
     && (gs.scores?.[myUid] || []).reduce((s, x) => s + x, 0)
        === Math.min(...(gs.players || []).map(p => (gs.scores?.[p.uid] || []).reduce((s, x) => s + x, 0)));
   useWinConfetti(iWon);
+  useEffect(() => { if (iWon) playWinSound(); }, [iWon]);
   useEffect(() => {
     if (!gs || gs.phase !== 'gameOver' || !myUid || recordedResultRef.current) return;
     recordedResultRef.current = true;
@@ -526,6 +551,11 @@ export default function GolfMultiplayerGame() {
 
       {/* ── TOAST NOTIFICATION ── */}
       {toast && <div className="golf-toast">{toast.msg}</div>}
+      {alertBanner && (
+        <div className="golf-alert-banner">
+          {alertBanner.msg.split('\n').map((line, i) => <div key={i}>{line}</div>)}
+        </div>
+      )}
 
       {/* ── RECONNECT OVERLAY (centered when AI has taken over your spot) ── */}
       {amReplacedByAI && <ReconnectOverlay onReconnect={handleReconnect} />}
