@@ -21,6 +21,7 @@ import {
   wildRank, handSize, TOTAL_ROUNDS, dealNextFCRound,
   nextPlayerUid, revealPlayerUid, endRoundGs, concludeTurnUid,
 } from './utils/gameLogic';
+import { playGoingOutSound, playWinSound } from '../../../utils/sound';
 import '../golf/css/Golf.css';
 import './css/FiveCrowns.css';
 
@@ -35,6 +36,7 @@ export default function FiveCrownsMultiplayerGame() {
   const [loading, setLoading] = useState(true);
   const [showLeaveModal, setShowLeaveModal] = useState(false);
   const [toast, setToast] = useState(null);
+  const [alertBanner, setAlertBanner] = useState(null); // { msg, id }
   const [revealCard, setRevealCard] = useState(null); // { card, source: 'deck' | 'discard' }
   const activeSeatRef = useRef(null);
   const roomDataRef = useRef(null);
@@ -99,6 +101,13 @@ export default function FiveCrownsMultiplayerGame() {
     const t = setTimeout(() => setToast(null), 3500);
     return () => clearTimeout(t);
   }, [toast?.id]);
+
+  // Alert banner auto-dismiss
+  useEffect(() => {
+    if (!alertBanner) return;
+    const t = setTimeout(() => setAlertBanner(null), 2800);
+    return () => clearTimeout(t);
+  }, [alertBanner?.id]);
 
   // ── HOST CHANGE TOAST ─────────────────────────────────────────────────────
   useEffect(() => {
@@ -187,7 +196,8 @@ export default function FiveCrownsMultiplayerGame() {
       const goneOut = (gs.players || []).find(p => p.uid === gs.lastRoundInitiatorUid);
       if (goneOut) {
         const label = goneOut.uid === myUid ? 'You' : shortName(goneOut.name);
-        setToast({ msg: `${label} went out — final turn for everyone!`, id: Date.now() });
+        setAlertBanner({ msg: `${label} went out!\nFinal turn for everyone`, id: Date.now() });
+        playGoingOutSound();
       }
     }
     prevLastRoundRef.current = !!gs.lastRound;
@@ -245,6 +255,7 @@ export default function FiveCrownsMultiplayerGame() {
     && (gs.scores?.[myUid] || []).reduce((s, x) => s + x, 0)
        === Math.min(...(gs.players || []).map(p => (gs.scores?.[p.uid] || []).reduce((s, x) => s + x, 0)));
   useWinConfetti(iWon);
+  useEffect(() => { if (iWon) playWinSound(); }, [iWon]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!gs || gs.phase !== 'gameOver' || !myUid || recordedResultRef.current) return;
     recordedResultRef.current = true;
@@ -412,6 +423,13 @@ export default function FiveCrownsMultiplayerGame() {
     <div className="golf-game-screen fc-scope">
 
       {toast && <div className="golf-toast">{toast.msg}</div>}
+      {alertBanner && (
+        <div className="golf-alert-banner" key={alertBanner.id}>
+          {alertBanner.msg.split('\n').map((line, i) => (
+            <div key={i} style={i > 0 ? { fontSize: '0.85rem', opacity: 0.8, marginTop: 4 } : undefined}>{line}</div>
+          ))}
+        </div>
+      )}
 
       {amReplacedByAI && <ReconnectOverlay onReconnect={handleReconnect} />}
 
@@ -426,8 +444,8 @@ export default function FiveCrownsMultiplayerGame() {
           <div style={{ fontSize: '0.82rem', color: 'rgba(255,255,255,0.5)' }}>
             Round {gs.round}/{TOTAL_ROUNDS}
           </div>
-          <div style={{ fontSize: '0.7rem', color: 'var(--fc-accent-bright)' }}>
-            Wild: {wr}s · Code: {roomId}
+          <div style={{ fontSize: '0.7rem', color: 'rgba(255,255,255,0.35)' }}>
+            Code: {roomId}
           </div>
         </div>
       </div>
@@ -490,6 +508,9 @@ export default function FiveCrownsMultiplayerGame() {
 
         {/* ── CENTER FELT ── */}
         <div className="golf-felt">
+          <div className="fc-wild-info" style={{ marginBottom: 6 }}>
+            <span className="fc-wild-highlight">{wr}s</span> are wild this round
+          </div>
           <div className="golf-felt-piles">
             <DeckPile
               count={gs.deck.length}

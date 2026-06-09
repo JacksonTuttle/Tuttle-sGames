@@ -46,6 +46,7 @@
 .fc-scope .golf-table-scoreline strong { color: var(--fc-accent-bright); }
 .fc-scope .golf-your-turn-badge { background: rgba(var(--fc-rgb), 0.22); color: var(--fc-accent-bright); }
 .fc-scope .golf-toast { border-color: rgba(var(--fc-rgb), 0.45); }
+.fc-scope .golf-alert-banner { border-color: var(--fc-accent-bright); box-shadow: 0 8px 40px rgba(0,0,0,0.6), 0 0 0 1px rgba(var(--fc-rgb), 0.35), 0 0 24px rgba(var(--fc-rgb), 0.3); }
 
 /* Selectable card glow */
 .fc-scope .golf-card.selectable { box-shadow: 0 0 0 2px var(--fc-accent), 0 2px 8px rgba(var(--fc-rgb), 0.3); }
@@ -94,11 +95,16 @@
   --ch: calc(var(--cw) * 1.4483);
 }
 
-/* Larger hand for the player's own cards — easier to read, scrolls if needed */
+/* Larger hand for the player's own cards — wraps to a second row instead of
+   scrolling so every card is always visible without horizontal swipe. */
 .fc-hand-lg {
-  --cw: clamp(54px, 15dvw, 78px);
+  --cw: clamp(34px, 10dvw, 68px);
   --ch: calc(var(--cw) * 1.4483);
-  justify-content: safe flex-start;
+  overflow-x: hidden;
+  flex-wrap: wrap;
+  row-gap: 6px;
+  justify-content: flex-start;
+  align-content: flex-start;
 }
 
 /* "Armed" card — first tap registered, tap again to discard it */
@@ -123,40 +129,35 @@
   z-index: 2;
 }
 
-/* ── MANUAL-GROUPING MOVE CONTROLS ──────────────────────────────────────────
-   Tapping a card selects it (pulses via .fc-tap-armed) and reveals this bar
-   below the hand so it can be nudged left/right one slot at a time — taps +
-   buttons rather than dragging, since a drag gesture is indistinguishable
-   from a horizontal scroll swipe on touch. */
+/* ── MANUAL-GROUPING DRAG CONTROLS ──────────────────────────────────────────
+   Press and hold a card for ~400 ms to enter drag mode; slide left/right to
+   reposition it.  The container gets .fc-drag-mode while dragging so cursor
+   and touch-action can be updated in one place. */
 .fc-manual-hand {
   display: flex;
   flex-direction: column;
   width: 100%;
   min-width: 0;
 }
-.fc-move-bar {
-  display: flex;
-  justify-content: center;
-  gap: 10px;
-  padding: 6px 0 2px;
+
+.fc-drag-mode {
+  cursor: grabbing;
+  user-select: none;
 }
-.fc-move-btn {
-  border: 1px solid rgba(var(--fc-rgb), 0.4);
-  border-radius: 8px;
-  background: rgba(var(--fc-rgb), 0.14);
-  color: var(--fc-accent-bright);
-  font-family: var(--font-display);
-  font-size: 0.82rem;
-  font-weight: 600;
-  padding: 6px 16px;
-  cursor: pointer;
+
+/* Lifted appearance for the card being dragged */
+.fc-drag-card {
+  position: relative;
+  z-index: 4;
+  border-radius: max(5px, calc(var(--cw, 54px) * 0.14));
+  box-shadow: 0 0 0 2px var(--fc-accent-bright),
+              0 8px 24px rgba(var(--fc-rgb), 0.55);
+  transform: scale(1.08);
+  animation: fc-drag-card-pulse 0.8s ease-in-out infinite;
 }
-.fc-move-btn:active:not(:disabled) {
-  background: rgba(var(--fc-rgb), 0.3);
-}
-.fc-move-btn:disabled {
-  opacity: 0.35;
-  cursor: default;
+@keyframes fc-drag-card-pulse {
+  0%, 100% { box-shadow: 0 0 0 2px var(--fc-accent-bright), 0 8px 24px rgba(var(--fc-rgb), 0.5); }
+  50%       { box-shadow: 0 0 0 3px var(--fc-accent-bright), 0 12px 32px rgba(var(--fc-rgb), 0.8); }
 }
 
 /* Visual gap + divider between grouped books/runs and leftover cards */

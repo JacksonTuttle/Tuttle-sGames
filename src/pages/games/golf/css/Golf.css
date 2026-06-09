@@ -718,26 +718,31 @@
   letter-spacing: 0.04em;
 }
 
-/* Drawn-card reveal — a ghost card that flips face-up and hovers over the
-   pile briefly so the player can register what they picked up before it
-   settles (shared by Golf and Five Crowns; see DrawRevealOverlay.jsx). */
+/* Drawn-card reveal — appears below the pile, flips face-up so the player
+   can register the card before it settles into the hand.
+   (shared by Golf and Five Crowns; see DrawRevealOverlay.jsx). */
 .golf-draw-reveal {
   position: absolute;
-  bottom: 100%;
+  top: 100%;
   left: 50%;
+  margin-top: 10px;
   z-index: 6;
   pointer-events: none;
-  transform-origin: center bottom;
+  transform-origin: center center;
   animation: golf-draw-reveal 1.4s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 .golf-draw-reveal .golf-card {
   box-shadow: 0 0 16px rgba(104, 211, 145, 0.65), 0 8px 24px rgba(0,0,0,0.45);
 }
 @keyframes golf-draw-reveal {
-  0%   { transform: translateX(-50%) translateY(8px) rotateY(75deg) scale(0.82); opacity: 0; }
-  14%  { transform: translateX(-50%) translateY(-10px) rotateY(0deg) scale(1.06); opacity: 1; }
-  80%  { transform: translateX(-50%) translateY(-10px) rotateY(0deg) scale(1.06); opacity: 1; }
-  100% { transform: translateX(-50%) translateY(-22px) rotateY(0deg) scale(0.94); opacity: 0; }
+  /* Starts rotated 90° — looks like the face-down deck card lifting off */
+  0%   { transform: translateX(-50%) rotateY(90deg)  scale(0.88); opacity: 0.5; }
+  /* Flips to face-up and settles */
+  22%  { transform: translateX(-50%) rotateY(0deg)   scale(1.08); opacity: 1;   }
+  /* Holds so the player can read the card */
+  78%  { transform: translateX(-50%) rotateY(0deg)   scale(1.08); opacity: 1;   }
+  /* Drifts down and fades out */
+  100% { transform: translateX(-50%) rotateY(0deg)   scale(0.94); opacity: 0;   }
 }
 
 /* held card + discard-it button, inline in the felt */
@@ -939,6 +944,32 @@
 @keyframes golf-toast-in {
   from { opacity: 0; transform: translateX(-50%) translateY(-8px); }
   to   { opacity: 1; transform: translateX(-50%) translateY(0); }
+}
+
+/* Centered, larger banner for high-importance events (e.g. "someone went out") */
+.golf-alert-banner {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translateX(-50%) translateY(-50%);
+  background: rgba(7, 33, 26, 0.97);
+  border: 1px solid var(--gold);
+  color: var(--ink);
+  padding: 18px 28px;
+  border-radius: 18px;
+  font-size: 1.05rem;
+  font-weight: 600;
+  text-align: center;
+  z-index: 320;
+  pointer-events: none;
+  box-shadow: 0 8px 40px rgba(0,0,0,0.6), 0 0 0 1px rgba(212,175,106,0.2);
+  animation: golf-alert-banner-in 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+  max-width: 80vw;
+}
+
+@keyframes golf-alert-banner-in {
+  from { opacity: 0; transform: translateX(-50%) translateY(-50%) scale(0.88); }
+  to   { opacity: 1; transform: translateX(-50%) translateY(-50%) scale(1); }
 }
 
 /* ── RECONNECT CENTERED OVERLAY ── */

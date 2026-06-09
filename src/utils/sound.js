@@ -1,11 +1,14 @@
 /**
- * sound.js — Tiny synthesized sound effects via the Web Audio API.
+ * sound.js — Synthesized sound effects via the Web Audio API.
  *
- * No audio asset files are involved — tones are generated with an oscillator.
- * This keeps the bundle small and sidesteps licensing concerns. iOS Safari
- * requires the AudioContext to be created/resumed from a user-gesture handler;
- * the games already require a tap to act, so the lazily-created shared context
- * gets unlocked naturally on first use.
+ * No audio asset files — tones are generated with oscillators and gain
+ * envelopes.  The AudioContext is created lazily on first use; iOS Safari
+ * requires it to be created/resumed inside a user-gesture handler, but the
+ * games already need a tap to act so the context gets unlocked naturally.
+ *
+ * The context can be suspended by the browser (page hidden, idle, etc.).
+ * Every exported function awaits ctx.resume() so that sounds reliably play
+ * even after a long pause.
  */
 
 let sharedCtx = null;
@@ -17,13 +20,18 @@ function getAudioContext() {
   return sharedCtx;
 }
 
-/** Short rising chime used to signal "it's your turn". */
-export function playTurnChime() {
-  try {
-    const ctx = getAudioContext();
-    if (!ctx) return;
-    if (ctx.state === 'suspended') ctx.resume();
+async function ensureCtx() {
+  const ctx = getAudioContext();
+  if (!ctx) return null;
+  if (ctx.state === 'suspended') await ctx.resume();
+  return ctx;
+}
 
+/** Short rising chime — "it's your turn". */
+export async function playTurnChime() {
+  try {
+    const ctx = await ensureCtx();
+    if (!ctx) return;
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.frequency.value = 880; // A5
@@ -32,7 +40,60 @@ export function playTurnChime() {
     gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.3);
     osc.start();
     osc.stop(ctx.currentTime + 0.3);
-  } catch {
-    // Audio unavailable or blocked — silently skip
-  }
+  } catch { /* audio unavailable — silently skip */ }
+}
+
+/**
+ * Triumphant three-note rising figure — played when someone goes out
+ * ("Final turn for everyone!").  Intentionally brief so it doesn't
+ * compete with the toast animation.
+ */
+export async function playGoingOutSound() {
+  try {
+    const ctx = await ensureCtx();
+    if (!ctx) return;
+    const notes = [523.25, 659.25, 783.99]; // C5 E5 G5
+    const now = ctx.currentTime;
+    notes.forEach((freq, i) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.value = freq;
+      osc.connect(gain).connect(ctx.destination);
+      const t = now + i * 0.13;
+      gain.gain.setValueAtTime(0, t);
+      gain.gain.linearRampToValueAtTime(0.18, t + 0.04);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.35);
+      osc.start(t);
+      osc.stop(t + 0.35);
+    });
+  } catch { /* audio unavailable — silently skip */ }
+}
+
+/**
+ * Victory fanfare — four ascending notes with a brief pause, played when
+ * the player wins the game.
+ */
+export async function playWinSound() {
+  try {
+    const ctx = await ensureCtx();
+    if (!ctx) return;
+    // C5 E5 G5 C6 — major arpeggio landing on the octave
+    const notes = [523.25, 659.25, 783.99, 1046.5];
+    const now = ctx.currentTime;
+    notes.forEach((freq, i) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.value = freq;
+      osc.connect(gain).connect(ctx.destination);
+      const t = now + i * 0.16;
+      const isLast = i === notes.length - 1;
+      gain.gain.setValueAtTime(0, t);
+      gain.gain.linearRampToValueAtTime(isLast ? 0.25 : 0.18, t + 0.04);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + (isLast ? 0.75 : 0.32));
+      osc.start(t);
+      osc.stop(t + (isLast ? 0.75 : 0.32));
+    });
+  } catch { /* audio unavailable — silently skip */ }
 }

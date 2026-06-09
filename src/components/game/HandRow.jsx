@@ -1,23 +1,20 @@
 /**
- * HandRow.jsx — Horizontal scrollable row of cards for Five Crowns hands.
+ * HandRow.jsx — Card row for Five Crowns player and opponent hands.
  *
- * When `round` is given, cards are reordered into books/runs/leftovers via
- * `groupHandForDisplay` and a divider (`fc-group-end`) is drawn after each
- * group; otherwise cards render in their given order (used for opponents'
- * face-down hands, where grouping would leak information).
+ * Three rendering modes:
+ *  1. Plain (no round): cards in given order, no grouping, no interaction.
+ *  2. Auto-grouped (round given, manualGrouping=false): groupHandForDisplay
+ *     reorders into books/runs/leftovers; double-tap a selectable card to discard.
+ *  3. Manual-grouping (manualGrouping=true): player controls order via long-press
+ *     drag; tap gap toggles between cards to add/remove visual group dividers;
+ *     double-tap a selectable card to discard.
  *
- * Selectable cards require a double-tap to act on (`onCardClick`) — a single
- * tap "arms" the card with a brief highlight so a player scrolling the hand
- * doesn't discard by accident; a second tap on the same card within the
- * window confirms it.
- *
- * When `manualGrouping` is on (and this is the player's own hand), the
- * auto-grouper is bypassed in favor of a player-controlled order: tapping a
- * card selects it (showing a "‹ Move / Move ›" bar below the hand) so it can
- * be nudged one slot at a time, and tapping a gap between cards toggles a
- * divider. Reordering is done via tap + buttons rather than dragging because
- * a drag gesture is indistinguishable from a horizontal scroll swipe on
- * touch — this is purely visual; see `useManualHandOrder`.
+ * Press-and-hold drag (manual mode only):
+ *  Hold a card for ~400 ms without moving (the long-press window).  The card
+ *  lifts with a glow and can be dragged horizontally to a new slot.  Because a
+ *  drag gesture is indistinguishable from a horizontal scroll swipe, the hand
+ *  container's touchmove is set to non-passive so we can call preventDefault
+ *  only while a drag is active — normal swipe-to-scroll works fine otherwise.
  */
 
 import { useEffect, useRef, useState } from 'react';
@@ -27,6 +24,10 @@ import { useManualHandOrder } from '../../hooks/useManualHandOrder';
 
 const DOUBLE_TAP_MS = 400;
 const ARM_TIMEOUT_MS = 2000;
+const LONG_PRESS_MS = 400;
+const DRAG_CANCEL_PX = 8; // cancel long-press if finger moves this far first
+
+// ── Double-tap to confirm ────────────────────────────────────────────────────
 
 function useDoubleTap(onConfirm) {
   const [armedIdx, setArmedIdx] = useState(null);
@@ -57,13 +58,17 @@ function useDoubleTap(onConfirm) {
   return { armedIdx, handleTap };
 }
 
+// ── Slot class builder ───────────────────────────────────────────────────────
+
 function cardSlotClasses(card, { justDrawn, groupEnd, armed }) {
   return [
-    justDrawn && card.justDrawn ? 'fc-just-drawn' : '',
+    justDrawn && card?.justDrawn ? 'fc-just-drawn' : '',
     groupEnd ? 'fc-group-end' : '',
     armed ? 'fc-tap-armed' : '',
   ].filter(Boolean).join(' ') || undefined;
 }
+
+// ── Gap toggle ───────────────────────────────────────────────────────────────
 
 function GapToggle({ active, onToggle }) {
   return (
@@ -77,116 +82,182 @@ function GapToggle({ active, onToggle }) {
   );
 }
 
-function ManualCardSlot({ origIdx, card, discardable, selected, onTap }) {
-  return (
-    <div
-      className={cardSlotClasses(card, { justDrawn: true, armed: selected })}
-      onClick={() => onTap(origIdx)}
-    >
-      <PlayingCard card={card} selectable={discardable} />
-    </div>
-  );
-}
-
-// Tap a card to select it (shows a "‹ Move / Move ›" bar below the hand);
-// tapping the *same* selectable card again within the double-tap window
-// confirms the discard — same rule as the auto-grouped hand. Selecting any
-// other card (or letting the timeout lapse) clears the selection. A drag
-// gesture would be indistinguishable from a horizontal scroll swipe on
-// touch, so reordering goes through tap + nudge buttons instead.
-function useManualSelection(selectableIndices, onConfirm) {
-  const [selectedIdx, setSelectedIdx] = useState(null);
-  const lastTapRef = useRef({ idx: null, time: 0 });
-  const clearTimeoutRef = useRef(null);
-
-  useEffect(() => () => clearTimeout(clearTimeoutRef.current), []);
-
-  const armClearTimer = () => {
-    clearTimeout(clearTimeoutRef.current);
-    clearTimeoutRef.current = setTimeout(() => {
-      lastTapRef.current = { idx: null, time: 0 };
-      setSelectedIdx(null);
-    }, ARM_TIMEOUT_MS);
-  };
-
-  const handleTap = (origIdx) => {
-    const now = Date.now();
-    const last = lastTapRef.current;
-    if (last.idx === origIdx && now - last.time <= DOUBLE_TAP_MS && selectableIndices.includes(origIdx)) {
-      clearTimeout(clearTimeoutRef.current);
-      lastTapRef.current = { idx: null, time: 0 };
-      setSelectedIdx(null);
-      onConfirm(origIdx);
-      return;
-    }
-    lastTapRef.current = { idx: origIdx, time: now };
-    setSelectedIdx(origIdx);
-    armClearTimer();
-  };
-
-  // After a move-button tap, keep the same card selected (so it can be
-  // nudged again) without arming it for a same-card discard-confirm.
-  const keepSelectionAlive = () => {
-    lastTapRef.current = { idx: null, time: 0 };
-    armClearTimer();
-  };
-
-  return { selectedIdx, handleTap, keepSelectionAlive };
-}
+// ── Manual hand with long-press drag ────────────────────────────────────────
 
 function ManualHandRow({ cards, selectableIndices, onCardClick, sizeClass }) {
-  const { order, separators, moveCard, toggleSeparator } = useManualHandOrder(cards.length);
-  const { selectedIdx, handleTap, keepSelectionAlive } = useManualSelection(selectableIndices, onCardClick);
+  const { order, separators, moveCard, toggleSeparator, removeCard } = useManualHandOrder(cards.length);
 
-  const selectedPos = selectedIdx == null ? -1 : order.indexOf(selectedIdx);
+  // Double-tap to discard: call removeCard first so our order/separators stay
+  // in sync with the new (shorter) hand array in the same React batch.
+  const { armedIdx, handleTap } = useDoubleTap((origIdx) => {
+    removeCard(origIdx);
+    onCardClick(origIdx);
+  });
 
-  const move = (direction) => {
-    const to = selectedPos + direction;
-    if (selectedPos === -1 || to < 0 || to >= order.length) return;
-    moveCard(selectedPos, to);
-    keepSelectionAlive();
+  const handRef = useRef(null);
+  const longPressRef = useRef(null);
+  const dragRef = useRef(null); // { fromPos, origIdx, startX, cardStep, orderLen, toPos }
+  const suppressClickRef = useRef(false);
+
+  const [dragFromPos, setDragFromPos] = useState(-1);
+  const [dragToPos, setDragToPos] = useState(-1);
+  const isDragging = dragFromPos >= 0;
+
+  // Gap toggles clutter the display for large hands (≥ 9 cards) and also
+  // cause awkward row-wrap boundary rendering, so hide them there.
+  const showGapToggles = cards.length <= 8;
+
+  // Non-passive touchmove handler so we can preventDefault during drag only.
+  useEffect(() => {
+    const el = handRef.current;
+    if (!el) return;
+    const onTouchMove = (e) => {
+      if (dragRef.current) e.preventDefault();
+    };
+    el.addEventListener('touchmove', onTouchMove, { passive: false });
+    return () => el.removeEventListener('touchmove', onTouchMove);
+  }, []);
+
+  // Global pointermove / pointerup for drag tracking.
+  useEffect(() => {
+    const onMove = (e) => {
+      const ds = dragRef.current;
+      if (!ds) return;
+      const dx = e.clientX - ds.startX;
+
+      if (!ds.active) {
+        // Pre-drag: cancel if finger moved too far (user is scrolling)
+        if (Math.abs(dx) > DRAG_CANCEL_PX) {
+          clearTimeout(longPressRef.current);
+          dragRef.current = null;
+        }
+        return;
+      }
+
+      // Active drag: snap to nearest slot
+      const raw = Math.round(ds.fromPos + dx / ds.cardStep);
+      const newToPos = Math.max(0, Math.min(ds.orderLen - 1, raw));
+      if (newToPos !== ds.toPos) {
+        ds.toPos = newToPos;
+        setDragToPos(newToPos);
+      }
+    };
+
+    const onUp = () => {
+      clearTimeout(longPressRef.current);
+      const ds = dragRef.current;
+      dragRef.current = null;
+      if (!ds) return;
+
+      if (ds.active) {
+        if (ds.fromPos !== ds.toPos) moveCard(ds.fromPos, ds.toPos);
+        setDragFromPos(-1);
+        setDragToPos(-1);
+        // Prevent the tap that fires right after pointerup from arming a discard
+        suppressClickRef.current = true;
+        setTimeout(() => { suppressClickRef.current = false; }, 100);
+      }
+    };
+
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
+    return () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
+    };
+  }, [moveCard]);
+
+  // Estimate card-slot width from DOM at the moment the long press fires.
+  const getCardStep = () => {
+    const el = handRef.current;
+    if (!el) return 50;
+    const slots = el.querySelectorAll('[data-card-slot]');
+    if (slots.length < 2) return slots[0] ? slots[0].getBoundingClientRect().width + 6 : 50;
+    const r0 = slots[0].getBoundingClientRect();
+    const r1 = slots[1].getBoundingClientRect();
+    return r1.left - r0.left;
   };
 
+  const handlePointerDown = (origIdx, pos, e) => {
+    if (e.button !== undefined && e.button !== 0) return;
+    if (dragRef.current) return;
+
+    dragRef.current = { fromPos: pos, origIdx, startX: e.clientX, active: false, toPos: pos, cardStep: 50, orderLen: order.length };
+
+    longPressRef.current = setTimeout(() => {
+      const ds = dragRef.current;
+      if (!ds) return;
+      ds.active = true;
+      ds.cardStep = getCardStep();
+      ds.orderLen = order.length;
+      setDragFromPos(pos);
+      setDragToPos(pos);
+    }, LONG_PRESS_MS);
+  };
+
+  const handleCardClick = (origIdx) => {
+    if (suppressClickRef.current || isDragging) return;
+    handleTap(origIdx);
+  };
+
+  // Visual preview: render order as if the drag has already been committed.
+  const displayOrder = isDragging
+    ? (() => {
+        const arr = [...order];
+        const [moved] = arr.splice(dragFromPos, 1);
+        arr.splice(dragToPos, 0, moved);
+        return arr;
+      })()
+    : order;
+
+  // The origIdx of the card currently being dragged (for styling)
+  const draggedOrigIdx = isDragging ? order[dragFromPos] : -1;
+
   return (
-    <div className="fc-manual-hand">
+    <div className={`fc-manual-hand${isDragging ? ' fc-drag-mode' : ''}`} ref={handRef}>
       <div className={`fc-hand ${sizeClass}`}>
-        {order.map((origIdx, pos) => (
-          <span key={origIdx} style={{ display: 'contents' }}>
-            {pos > 0 && (
-              <GapToggle active={separators.has(pos - 1)} onToggle={() => toggleSeparator(pos - 1)} />
-            )}
-            <ManualCardSlot
-              origIdx={origIdx}
-              card={cards[origIdx]}
-              discardable={selectableIndices.includes(origIdx)}
-              selected={selectedIdx === origIdx}
-              onTap={handleTap}
-            />
-          </span>
-        ))}
-      </div>
-      {/* Always rendered so the bar's height is always reserved — prevents
-          the layout from shifting when a card is selected/deselected, which
-          would cause jitter mid-double-tap. */}
-      <div className="fc-move-bar" style={{ visibility: selectedIdx != null ? 'visible' : 'hidden' }}>
-        <button
-          type="button"
-          className="fc-move-btn"
-          disabled={selectedPos <= 0}
-          onClick={() => move(-1)}
-          aria-label="Move selected card left"
-        >‹ Move</button>
-        <button
-          type="button"
-          className="fc-move-btn"
-          disabled={selectedPos === -1 || selectedPos >= order.length - 1}
-          onClick={() => move(1)}
-          aria-label="Move selected card right"
-        >Move ›</button>
+        {displayOrder.map((origIdx, pos) => {
+          const card = cards[origIdx];
+          // Guard: during the single render pass where the hook's order array
+          // still contains an index that the new (shorter) cards prop doesn't
+          // have, skip that slot — the hook will reset on the next render.
+          if (!card) return null;
+          const isDraggedCard = origIdx === draggedOrigIdx;
+          const slotClass = [
+            cardSlotClasses(card, { justDrawn: true, armed: !isDragging && armedIdx === origIdx }),
+            isDraggedCard ? 'fc-drag-card' : '',
+          ].filter(Boolean).join(' ') || undefined;
+
+          return (
+            <span key={origIdx} style={{ display: 'contents' }}>
+              {pos > 0 && showGapToggles && !isDragging && (
+                <GapToggle
+                  active={separators.has(pos - 1)}
+                  onToggle={() => toggleSeparator(pos - 1)}
+                />
+              )}
+              <div
+                data-card-slot
+                className={slotClass}
+                onPointerDown={(e) => handlePointerDown(origIdx, pos, e)}
+                onClick={() => handleCardClick(origIdx)}
+              >
+                <PlayingCard
+                  card={card}
+                  selectable={!isDragging && selectableIndices.includes(origIdx)}
+                />
+              </div>
+            </span>
+          );
+        })}
       </div>
     </div>
   );
 }
+
+// ── Public HandRow ───────────────────────────────────────────────────────────
 
 export default function HandRow({
   cards, selectableIndices = [], onCardClick, sizeClass = '', round = null, manualGrouping = false,

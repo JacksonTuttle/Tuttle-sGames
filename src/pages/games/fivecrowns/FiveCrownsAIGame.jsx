@@ -15,6 +15,7 @@ import {
   fcHandScore, canGoOut, canGoOutByDiscarding, wildRank, handSize, TOTAL_ROUNDS,
   nextPlayer, revealPlayer, endRound, concludeTurn, buildGameState,
 } from './utils/gameLogic';
+import { playGoingOutSound, playWinSound } from '../../../utils/sound';
 import '../golf/css/Golf.css';
 import './css/FiveCrowns.css';
 import FiveCrownsSetupScreen from './FiveCrownsSetupScreen';
@@ -31,6 +32,7 @@ export default function FiveCrownsAIGame() {
   const [gs, setGs] = useState(null);
   const [showQuitModal, setShowQuitModal] = useState(false);
   const [toast, setToast] = useState(null); // { msg, id }
+  const [alertBanner, setAlertBanner] = useState(null); // { msg, id }
   const [revealCard, setRevealCard] = useState(null); // { card, source: 'deck' | 'discard' }
   const [myPhotoURL] = useMyPhotoURL(auth.currentUser?.uid);
   const activeSeatRef = useRef(null);
@@ -43,6 +45,13 @@ export default function FiveCrownsAIGame() {
     const t = setTimeout(() => setToast(null), 3500);
     return () => clearTimeout(t);
   }, [toast?.id]);
+
+  // Alert banner auto-dismiss (shorter display time — it's prominent)
+  useEffect(() => {
+    if (!alertBanner) return;
+    const t = setTimeout(() => setAlertBanner(null), 2800);
+    return () => clearTimeout(t);
+  }, [alertBanner?.id]);
 
   // ── DRAW-CARD REVEAL ──────────────────────────────────────────────────────
   useEffect(() => () => clearTimeout(revealTimeoutRef.current), []);
@@ -58,7 +67,8 @@ export default function FiveCrownsAIGame() {
     if (gs.lastRound && !prevLastRoundRef.current) {
       const goneOut = gs.lastRoundInitiator;
       const label = goneOut === 0 ? 'You' : `AI ${goneOut}`;
-      setToast({ msg: `${label} went out — final turn for everyone!`, id: Date.now() });
+      setAlertBanner({ msg: `${label} went out!\nFinal turn for everyone`, id: Date.now() });
+      playGoingOutSound();
     }
     prevLastRoundRef.current = !!gs?.lastRound;
   }, [gs?.lastRound, gs?.lastRoundInitiator]);
@@ -165,11 +175,13 @@ export default function FiveCrownsAIGame() {
 
   useTurnAlert(gs?.phase === 'playing' && gs?.currentPlayer === 0);
 
-  // Confetti when the human wins (must run unconditionally — before the setup-screen early return)
+  // Confetti + win sound when the human wins
   {
     const humanTotalForWin = gs?.humanScores?.reduce((s, x) => s + x, 0) ?? 0;
     const aiTotalsForWin = (gs?.aiScores ?? []).map(arr => arr.reduce((s, x) => s + x, 0));
-    useWinConfetti(!!gs && gs.phase === 'gameOver' && humanTotalForWin === Math.min(humanTotalForWin, ...aiTotalsForWin));
+    const didWin = !!gs && gs.phase === 'gameOver' && humanTotalForWin === Math.min(humanTotalForWin, ...aiTotalsForWin);
+    useWinConfetti(didWin);
+    useEffect(() => { if (didWin) playWinSound(); }, [didWin]); // eslint-disable-line react-hooks/exhaustive-deps
   }
 
   // Scroll the active opponent's seat into the center of the AI zone so the
@@ -258,18 +270,20 @@ export default function FiveCrownsAIGame() {
     <div className="golf-game-screen fc-scope">
 
       {toast && <div className="golf-toast">{toast.msg}</div>}
+      {alertBanner && (
+        <div className="golf-alert-banner" key={alertBanner.id}>
+          {alertBanner.msg.split('\n').map((line, i) => (
+            <div key={i} style={i > 0 ? { fontSize: '0.85rem', opacity: 0.8, marginTop: 4 } : undefined}>{line}</div>
+          ))}
+        </div>
+      )}
 
       {/* ── HEADER ── */}
       <div className="golf-header">
         <button className="golf-back-btn" onClick={() => setShowQuitModal(true)}>&#8592;</button>
         <h2>Five Crowns</h2>
-        <div style={{ marginLeft: 'auto', textAlign: 'right' }}>
-          <div style={{ fontSize: '0.78rem', color: 'rgba(255,255,255,0.45)' }}>
-            Round {gs.round}/{TOTAL_ROUNDS}
-          </div>
-          <div style={{ fontSize: '0.7rem', color: 'var(--fc-accent-bright)' }}>
-            Wild: {wr}s
-          </div>
+        <div style={{ marginLeft: 'auto', fontSize: '0.78rem', color: 'rgba(255,255,255,0.45)' }}>
+          Round {gs.round}/{TOTAL_ROUNDS}
         </div>
       </div>
 
@@ -318,6 +332,9 @@ export default function FiveCrownsAIGame() {
 
         {/* ── CENTER FELT ── */}
         <div className="golf-felt">
+          <div className="fc-wild-info" style={{ marginBottom: 6 }}>
+            <span className="fc-wild-highlight">{wr}s</span> are wild this round
+          </div>
           <div className="golf-felt-piles">
             <DeckPile
               count={gs.deck.length}
