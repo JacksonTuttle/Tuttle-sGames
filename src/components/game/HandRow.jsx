@@ -107,12 +107,13 @@ function ManualHandRow({ cards, selectableIndices, onCardClick, sizeClass }) {
   // cause awkward row-wrap boundary rendering, so hide them there.
   const showGapToggles = cards.length <= 8;
 
-  // Non-passive touchmove handler so we can preventDefault during drag only.
+  // Non-passive touchmove handler — only preventDefault once drag is active so
+  // the browser can still handle vertical page-scroll during the long-press window.
   useEffect(() => {
     const el = handRef.current;
     if (!el) return;
     const onTouchMove = (e) => {
-      if (dragRef.current) e.preventDefault();
+      if (dragRef.current?.active) e.preventDefault();
     };
     el.addEventListener('touchmove', onTouchMove, { passive: false });
     return () => el.removeEventListener('touchmove', onTouchMove);
@@ -124,19 +125,27 @@ function ManualHandRow({ cards, selectableIndices, onCardClick, sizeClass }) {
       const ds = dragRef.current;
       if (!ds) return;
       const dx = e.clientX - ds.startX;
+      const dy = e.clientY - ds.startY;
 
       if (!ds.active) {
-        // Pre-drag: cancel if finger moved too far (user is scrolling)
-        if (Math.abs(dx) > DRAG_CANCEL_PX) {
+        // Pre-drag: cancel long-press if finger moves (user is scrolling)
+        if (Math.abs(dx) > DRAG_CANCEL_PX || Math.abs(dy) > DRAG_CANCEL_PX) {
           clearTimeout(longPressRef.current);
           dragRef.current = null;
         }
         return;
       }
 
-      // Active drag: snap to nearest slot
-      const raw = Math.round(ds.fromPos + dx / ds.cardStep);
-      const newToPos = Math.max(0, Math.min(ds.orderLen - 1, raw));
+      // Active drag: 2D snap — compute target row + column from displacement
+      const fromRow = Math.floor(ds.fromPos / ds.cardsPerRow);
+      const fromCol = ds.fromPos % ds.cardsPerRow;
+      const numRows = Math.ceil(ds.orderLen / ds.cardsPerRow);
+      const targetRow = Math.max(0, Math.min(numRows - 1, Math.round(fromRow + dy / ds.rowHeight)));
+      const cardsInRow = targetRow === numRows - 1
+        ? ds.orderLen - targetRow * ds.cardsPerRow
+        : ds.cardsPerRow;
+      const targetCol = Math.max(0, Math.min(cardsInRow - 1, Math.round(fromCol + dx / ds.cardStep)));
+      const newToPos = Math.min(ds.orderLen - 1, targetRow * ds.cardsPerRow + targetCol);
       if (newToPos !== ds.toPos) {
         ds.toPos = newToPos;
         setDragToPos(newToPos);
@@ -169,28 +178,43 @@ function ManualHandRow({ cards, selectableIndices, onCardClick, sizeClass }) {
     };
   }, [moveCard]);
 
-  // Estimate card-slot width from DOM at the moment the long press fires.
-  const getCardStep = () => {
+  // Measure card-slot width, row height, and cards-per-row from the DOM.
+  const measureGrid = () => {
     const el = handRef.current;
-    if (!el) return 50;
+    if (!el) return { cardStep: 50, rowHeight: 70, cardsPerRow: order.length || 1 };
     const slots = el.querySelectorAll('[data-card-slot]');
-    if (slots.length < 2) return slots[0] ? slots[0].getBoundingClientRect().width + 6 : 50;
-    const r0 = slots[0].getBoundingClientRect();
-    const r1 = slots[1].getBoundingClientRect();
-    return r1.left - r0.left;
+    if (slots.length < 2) {
+      const w = slots[0] ? slots[0].getBoundingClientRect().width + 6 : 50;
+      return { cardStep: w, rowHeight: 70, cardsPerRow: slots.length || 1 };
+    }
+    const rects = Array.from(slots).map(s => s.getBoundingClientRect());
+    const cardStep = rects[1].left - rects[0].left;
+    const rowBreak = rects.findIndex((r, i) => i > 0 && r.top > rects[0].top + rects[0].height * 0.5);
+    const cardsPerRow = rowBreak === -1 ? rects.length : rowBreak;
+    const rowHeight = rowBreak === -1 ? rects[0].height + 8 : rects[rowBreak].top - rects[0].top;
+    return { cardStep, rowHeight, cardsPerRow };
   };
 
   const handlePointerDown = (origIdx, pos, e) => {
     if (e.button !== undefined && e.button !== 0) return;
     if (dragRef.current) return;
 
-    dragRef.current = { fromPos: pos, origIdx, startX: e.clientX, active: false, toPos: pos, cardStep: 50, orderLen: order.length };
+    dragRef.current = {
+      fromPos: pos, origIdx,
+      startX: e.clientX, startY: e.clientY,
+      active: false, toPos: pos,
+      cardStep: 50, rowHeight: 70, cardsPerRow: order.length || 1,
+      orderLen: order.length,
+    };
 
     longPressRef.current = setTimeout(() => {
       const ds = dragRef.current;
       if (!ds) return;
+      const { cardStep, rowHeight, cardsPerRow } = measureGrid();
       ds.active = true;
-      ds.cardStep = getCardStep();
+      ds.cardStep = cardStep;
+      ds.rowHeight = rowHeight;
+      ds.cardsPerRow = cardsPerRow;
       ds.orderLen = order.length;
       setDragFromPos(pos);
       setDragToPos(pos);

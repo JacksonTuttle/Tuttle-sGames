@@ -10,7 +10,7 @@
  * @param {any[]} [deps=[]] - Extra values that should re-arm the timer (e.g. the
  *   acting player's id and the round number — `shouldFire` alone can stay `true`
  *   across consecutive AI turns, so callers must list whatever changes between them).
- * @param {number} [delayMs=900]
+ * @param {number} [delayMs=1500]
  */
 
 import { useEffect, useRef } from 'react';

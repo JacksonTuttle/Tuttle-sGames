@@ -30,13 +30,21 @@ export function useManualHandOrder(handLength) {
           separators: s.separators,
         }));
       } else {
-        setState({ length: handLength, order: identityOrder(handLength), separators: new Set() });
+        setState(s => ({
+          length: handLength,
+          order: identityOrder(handLength),
+          separators: new Set([...s.separators].filter(p => p < handLength - 1)),
+        }));
       }
     } else if (handLength < prev) {
       // handLength genuinely shrank.  removeCard should have already updated
       // state.length; if the lengths still mismatch the state is stale → reset.
       if (handLength !== state.length) {
-        setState({ length: handLength, order: identityOrder(handLength), separators: new Set() });
+        setState(s => ({
+          length: handLength,
+          order: identityOrder(handLength),
+          separators: new Set([...s.separators].filter(p => p < handLength - 1)),
+        }));
       }
       // If state.length === handLength the game state caught up after removeCard
       // — no action needed.

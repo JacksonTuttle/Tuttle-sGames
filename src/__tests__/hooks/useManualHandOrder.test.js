@@ -69,7 +69,9 @@ describe('useManualHandOrder', () => {
 
     rerender({ len: 4 }); // length shrinks without removeCard → fallback reset
     expect(result.current.order).toEqual([0, 1, 2, 3]);
-    expect(result.current.separators.size).toBe(0);
+    // Separators are preserved (filtered to valid positions) across a reset
+    // so a player's grouping survives round transitions.
+    expect(result.current.separators.has(1)).toBe(true);
   });
 
   describe('removeCard', () => {

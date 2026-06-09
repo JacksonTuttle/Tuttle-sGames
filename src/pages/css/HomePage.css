@@ -70,3 +70,31 @@
   background: var(--gold);
   border-radius: 2px;
 }
+
+/* Notification toast — shown for incoming friend requests / game invites */
+.home-toast {
+  position: fixed;
+  top: calc(env(safe-area-inset-top) + 14px);
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(7, 33, 26, 0.95);
+  border: 1px solid var(--gold-dim);
+  color: var(--ink);
+  padding: 11px 22px;
+  border-radius: 26px;
+  font-size: 0.9rem;
+  font-weight: 500;
+  z-index: 300;
+  white-space: nowrap;
+  max-width: 88vw;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+  animation: home-toast-in 0.25s ease;
+  box-shadow: 0 4px 20px rgba(0,0,0,0.4);
+}
+
+@keyframes home-toast-in {
+  from { opacity: 0; transform: translateX(-50%) translateY(-8px); }
+  to   { opacity: 1; transform: translateX(-50%) translateY(0); }
+}
