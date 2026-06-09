@@ -1,5 +1,7 @@
+import { useEffect } from "react";
 import { HashRouter as Router, Routes, Route } from "react-router-dom";
 import ProtectedRoute from "./pages/auth/ProtectedRoute";
+import { playClickSound } from "./utils/sound";
 import Login from "./pages/auth/Login";
 import CreateAccount from "./pages/auth/CreateAccount";
 import ForgotPassword from "./pages/auth/ForgotPassword";
@@ -20,6 +22,16 @@ import FiveCrownsLobby from "./pages/games/fivecrowns/FiveCrownsLobby";
 import FiveCrownsMultiplayerGame from "./pages/games/fivecrowns/FiveCrownsMultiplayerGame";
 
 export default function App() {
+  useEffect(() => {
+    const handleClick = (e) => {
+      const el = e.target.closest('button, a[href]');
+      if (!el || el.disabled || el.getAttribute('aria-disabled') === 'true') return;
+      playClickSound();
+    };
+    document.addEventListener('click', handleClick);
+    return () => document.removeEventListener('click', handleClick);
+  }, []);
+
   return (
     <Router>
       <Routes>

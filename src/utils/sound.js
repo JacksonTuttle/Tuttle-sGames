@@ -27,6 +27,24 @@ async function ensureCtx() {
   return ctx;
 }
 
+/** Crisp short tick — played on every button / link click across the app. */
+export async function playClickSound() {
+  try {
+    const ctx = await ensureCtx();
+    if (!ctx) return;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(1400, ctx.currentTime);
+    osc.frequency.exponentialRampToValueAtTime(600, ctx.currentTime + 0.035);
+    osc.connect(gain).connect(ctx.destination);
+    gain.gain.setValueAtTime(0.07, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.045);
+    osc.start();
+    osc.stop(ctx.currentTime + 0.045);
+  } catch { /* audio unavailable — silently skip */ }
+}
+
 /** Quick descending sweep — played when the human picks up a card. */
 export async function playCardDrawSound() {
   try {
