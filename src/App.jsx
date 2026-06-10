@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { HashRouter as Router, Routes, Route } from "react-router-dom";
 import ProtectedRoute from "./pages/auth/ProtectedRoute";
+import GameGate from "./pages/games/GameGate";
 import { playClickSound } from "./utils/sound";
 import Login from "./pages/auth/Login";
 import CreateAccount from "./pages/auth/CreateAccount";
@@ -48,20 +49,24 @@ export default function App() {
           <Route path="/edit-profile" element={<EditProfile />} />
 
           {/* Golf */}
-          <Route path="/golf/how-to-play" element={<GolfHowToPlay />} />
-          <Route path="/golf/ai" element={<GolfAIGame />} />
-          <Route path="/golf/host" element={<GolfHostGame />} />
-          <Route path="/golf/join" element={<GolfJoinGame />} />
-          <Route path="/golf/lobby/:roomId" element={<GolfLobby />} />
-          <Route path="/golf/game/:roomId" element={<GolfMultiplayerGame />} />
+          <Route element={<GameGate game="golf" />}>
+            <Route path="/golf/how-to-play" element={<GolfHowToPlay />} />
+            <Route path="/golf/ai" element={<GolfAIGame />} />
+            <Route path="/golf/host" element={<GolfHostGame />} />
+            <Route path="/golf/join" element={<GolfJoinGame />} />
+            <Route path="/golf/lobby/:roomId" element={<GolfLobby />} />
+            <Route path="/golf/game/:roomId" element={<GolfMultiplayerGame />} />
+          </Route>
 
           {/* Five Crowns */}
-          <Route path="/fivecrowns/how-to-play" element={<FiveCrownsHowToPlay />} />
-          <Route path="/fivecrowns/ai" element={<FiveCrownsAIGame />} />
-          <Route path="/fivecrowns/host" element={<FiveCrownsHostGame />} />
-          <Route path="/fivecrowns/join" element={<FiveCrownsJoinGame />} />
-          <Route path="/fivecrowns/lobby/:roomId" element={<FiveCrownsLobby />} />
-          <Route path="/fivecrowns/game/:roomId" element={<FiveCrownsMultiplayerGame />} />
+          <Route element={<GameGate game="fivecrowns" />}>
+            <Route path="/fivecrowns/how-to-play" element={<FiveCrownsHowToPlay />} />
+            <Route path="/fivecrowns/ai" element={<FiveCrownsAIGame />} />
+            <Route path="/fivecrowns/host" element={<FiveCrownsHostGame />} />
+            <Route path="/fivecrowns/join" element={<FiveCrownsJoinGame />} />
+            <Route path="/fivecrowns/lobby/:roomId" element={<FiveCrownsLobby />} />
+            <Route path="/fivecrowns/game/:roomId" element={<FiveCrownsMultiplayerGame />} />
+          </Route>
         </Route>
 
       </Routes>

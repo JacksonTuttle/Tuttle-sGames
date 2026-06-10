@@ -1,9 +1,17 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { signOut } from "firebase/auth";
 import { auth } from "../firebase";
 import { useNavigate } from "react-router-dom";
 import { getTurnAlertEnabled, setTurnAlertEnabled } from "../utils/preferences";
+import { isAdmin, listenGameStatus, setGameStatus, statusFor, GAME_STATUSES } from "../utils/admin";
 import "./css/SettingsPage.css";
+
+const ADMIN_GAMES = [
+  { key: "golf", label: "Golf" },
+  { key: "fivecrowns", label: "Five Crowns" },
+];
+
+const STATUS_LABELS = { enabled: "Enabled", test: "Test Mode", disabled: "Disabled" };
 
 const GITHUB_REPO_URL = "https://github.com/JacksonTuttle/Tuttle-sGames";
 const FEEDBACK_EMAIL = "jacksontuttlemail@gmail.com";
@@ -13,6 +21,17 @@ const FEEDBACK_BODY = "Hey Jackson,\n\n";
 export default function SettingsPage() {
   const navigate = useNavigate();
   const [turnAlertOn, setTurnAlertOn] = useState(getTurnAlertEnabled());
+  const admin = isAdmin(auth.currentUser);
+  const [gameStatus, setGameStatusState] = useState({});
+
+  useEffect(() => {
+    if (!admin) return;
+    return listenGameStatus(setGameStatusState);
+  }, [admin]);
+
+  const handleSetGameStatus = (game, status) => {
+    setGameStatus(game, status).catch(() => {});
+  };
 
   const handleToggleTurnAlert = () => {
     const next = !turnAlertOn;
@@ -66,6 +85,33 @@ export default function SettingsPage() {
             />
           </label>
         </div>
+
+        {admin && (
+          <div className="settings-section">
+            <h2 className="settings-section-label">Admin</h2>
+            {ADMIN_GAMES.map(({ key, label }) => (
+              <div key={key} className="settings-toggle-row admin-game-row">
+                <span>
+                  <span className="settings-toggle-label">{label}</span>
+                  <span className="settings-toggle-hint">
+                    Enabled: everyone can play. Test Mode: only you can see &amp; play it. Disabled: off for everyone.
+                  </span>
+                </span>
+                <div className="admin-status-row">
+                  {GAME_STATUSES.map(status => (
+                    <button
+                      key={status}
+                      className={`admin-status-btn${statusFor(gameStatus, key) === status ? ' selected' : ''} ${status}`}
+                      onClick={() => handleSetGameStatus(key, status)}
+                    >
+                      {STATUS_LABELS[status]}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
 
         <div className="settings-section">
           <h2 className="settings-section-label">About</h2>

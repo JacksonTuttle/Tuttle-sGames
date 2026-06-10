@@ -138,6 +138,55 @@ a.settings-item {
   background: var(--gold-bright);
 }
 
+.admin-game-row {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+}
+
+.admin-status-row {
+  display: flex;
+  gap: 8px;
+}
+
+.admin-status-btn {
+  flex: 1;
+  padding: 10px 8px;
+  border-radius: 12px;
+  border: 1px solid rgba(255,255,255,0.15);
+  background: rgba(255,255,255,0.07);
+  color: rgba(255,255,255,0.7);
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: center;
+  -webkit-appearance: none;
+  appearance: none;
+  touch-action: manipulation;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
+  min-height: 44px;
+}
+
+.admin-status-btn:active { opacity: 0.8; }
+
+.admin-status-btn.selected.enabled {
+  background: rgba(104,211,145,0.18);
+  border-color: #68d391;
+  color: #68d391;
+}
+
+.admin-status-btn.selected.test {
+  background: rgba(246,224,94,0.18);
+  border-color: #f6e05e;
+  color: #f6e05e;
+}
+
+.admin-status-btn.selected.disabled {
+  background: rgba(179,71,63,0.18);
+  border-color: #e8a39d;
+  color: #e8a39d;
+}
+
 .logout-btn {
   width: 100%;
   padding: 17px;
