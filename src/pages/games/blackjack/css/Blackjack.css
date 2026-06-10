@@ -1,0 +1,253 @@
+/* Blackjack — persistent shared table */
+
+.bj-scope.golf-container {
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.bj-coins {
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--gold-bright);
+}
+
+.bj-bonus-countdown {
+  font-size: 0.7rem;
+  color: rgba(255,255,255,0.45);
+  margin-top: 4px;
+}
+
+.bj-table-body {
+  flex: 1;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  padding: 10px 12px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.bj-dealer {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.bj-dealer-label {
+  font-family: var(--font-display);
+  font-size: 1rem;
+  color: var(--gold-bright);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.bj-card-row {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.bj-phase-msg {
+  text-align: center;
+  font-size: 0.9rem;
+  color: rgba(255,255,255,0.7);
+  font-weight: 600;
+}
+
+.bj-seats {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+}
+
+.bj-seat {
+  background: rgba(255,255,255,0.05);
+  border: 1px solid rgba(255,255,255,0.12);
+  border-radius: 14px;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  min-height: 110px;
+}
+
+.bj-seat-empty {
+  background: rgba(255,255,255,0.02);
+  border: 1px dashed rgba(255,255,255,0.1);
+}
+
+.bj-seat.active {
+  border-color: rgba(183, 148, 244, 0.55);
+  box-shadow: 0 0 0 1px rgba(183, 148, 244, 0.35), 0 0 18px rgba(183, 148, 244, 0.35);
+}
+
+.bj-seat.mine {
+  border-color: var(--gold-dim);
+}
+
+.bj-seat-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.bj-seat-avatar {
+  width: 28px;
+  height: 28px;
+  font-size: 0.8rem;
+}
+
+.bj-seat-name {
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+.bj-bet-chip {
+  font-size: 0.75rem;
+  color: var(--gold-bright);
+  font-weight: 700;
+}
+
+.bj-hand {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+.bj-hand.active-hand {
+  outline: 2px solid var(--gold);
+  border-radius: 10px;
+  padding: 2px;
+}
+
+.bj-hand-info {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.8rem;
+}
+
+.bj-hand-value {
+  color: rgba(255,255,255,0.75);
+  font-weight: 700;
+}
+
+.bj-tag {
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 8px;
+}
+
+.bj-tag.win { background: rgba(72, 187, 120, 0.2); color: #68d391; }
+.bj-tag.lose { background: rgba(197, 48, 48, 0.2); color: #fc8181; }
+.bj-tag.push { background: rgba(255,255,255,0.12); color: rgba(255,255,255,0.7); }
+
+.bj-side-results {
+  font-size: 0.68rem;
+  color: rgba(255,255,255,0.6);
+  text-align: center;
+}
+
+.bj-side-result { line-height: 1.4; }
+
+.bj-action-panel {
+  border-top: 1px solid rgba(255,255,255,0.1);
+  padding: 10px 14px calc(10px + env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  background: rgba(7, 33, 26, 0.92);
+}
+
+.bj-countdown {
+  text-align: center;
+  font-size: 0.78rem;
+  color: rgba(255,255,255,0.5);
+}
+
+.bj-info {
+  text-align: center;
+  font-size: 0.85rem;
+  color: rgba(255,255,255,0.7);
+}
+
+.bj-bet-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+
+.bj-bet-label {
+  font-size: 0.85rem;
+  color: rgba(255,255,255,0.6);
+}
+
+.bj-bet-amount {
+  font-family: var(--font-display);
+  font-size: 1.3rem;
+  font-weight: 700;
+  color: var(--gold-bright);
+}
+
+.bj-chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: center;
+}
+
+.bj-chip {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 2px dashed rgba(212,175,106,0.5);
+  background: rgba(212,175,106,0.12);
+  color: var(--gold-bright);
+  font-weight: 700;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.bj-chip:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.bj-side-bets {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 0.8rem;
+  color: rgba(255,255,255,0.7);
+}
+
+.bj-side-bet {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.bj-side-bet span {
+  flex: 1;
+}
+
+.bj-action-row {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+
+.bj-action-row .golf-btn {
+  flex: 1;
+  min-width: 70px;
+}

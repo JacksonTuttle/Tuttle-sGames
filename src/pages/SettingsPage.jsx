@@ -9,6 +9,7 @@ import "./css/SettingsPage.css";
 const ADMIN_GAMES = [
   { key: "golf", label: "Golf" },
   { key: "fivecrowns", label: "Five Crowns" },
+  { key: "blackjack", label: "Blackjack" },
 ];
 
 const STATUS_LABELS = {

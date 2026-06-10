@@ -38,17 +38,17 @@ describe('listenGameStatus', () => {
     });
     const callback = vi.fn();
     adminModule.listenGameStatus(callback);
-    expect(callback).toHaveBeenCalledWith({ golf: 'disabled' });
+    expect(callback).toHaveBeenCalledWith(expect.objectContaining({ golf: 'disabled' }));
   });
 
-  it('returns an empty status object when the doc does not exist', () => {
+  it('returns the default status object when the doc does not exist', () => {
     mockOnSnapshot.mockImplementation((_ref, onNext) => {
       onNext({ exists: () => false });
       return () => {};
     });
     const callback = vi.fn();
     adminModule.listenGameStatus(callback);
-    expect(callback).toHaveBeenCalledWith({});
+    expect(callback).toHaveBeenCalledWith({ blackjack: 'test-admin' });
   });
 });
 

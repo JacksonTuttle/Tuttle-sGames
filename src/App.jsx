@@ -21,6 +21,8 @@ import FiveCrownsHostGame from "./pages/games/fivecrowns/FiveCrownsHostGame";
 import FiveCrownsJoinGame from "./pages/games/fivecrowns/FiveCrownsJoinGame";
 import FiveCrownsLobby from "./pages/games/fivecrowns/FiveCrownsLobby";
 import FiveCrownsMultiplayerGame from "./pages/games/fivecrowns/FiveCrownsMultiplayerGame";
+import BlackjackTable from "./pages/games/blackjack/BlackjackTable";
+import BlackjackHowToPlay from "./pages/games/blackjack/BlackjackHowToPlay";
 
 export default function App() {
   useEffect(() => {
@@ -66,6 +68,12 @@ export default function App() {
             <Route path="/fivecrowns/join" element={<FiveCrownsJoinGame />} />
             <Route path="/fivecrowns/lobby/:roomId" element={<FiveCrownsLobby />} />
             <Route path="/fivecrowns/game/:roomId" element={<FiveCrownsMultiplayerGame />} />
+          </Route>
+
+          {/* Blackjack */}
+          <Route element={<GameGate game="blackjack" />}>
+            <Route path="/blackjack/table" element={<BlackjackTable />} />
+            <Route path="/blackjack/how-to-play" element={<BlackjackHowToPlay />} />
           </Route>
         </Route>
 

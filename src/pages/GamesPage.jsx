@@ -24,13 +24,16 @@ export default function GamesPage() {
     location.state?.openGolf || location.state?.expandGolf || false
   );
   const [fcOpen, setFcOpen] = useState(false);
+  const [bjOpen, setBjOpen] = useState(false);
 
   const golfStatus = statusFor(gameStatus, "golf");
   const fcStatus = statusFor(gameStatus, "fivecrowns");
+  const bjStatus = statusFor(gameStatus, "blackjack");
 
   // Non-admins can't see games marked test-admin / disabled at all.
   const showGolf = admin || !HIDDEN_FOR_NON_ADMIN.includes(golfStatus);
   const showFC = admin || !HIDDEN_FOR_NON_ADMIN.includes(fcStatus);
+  const showBj = admin || !HIDDEN_FOR_NON_ADMIN.includes(bjStatus);
 
   return (
     <div className="games-page">
@@ -120,6 +123,43 @@ export default function GamesPage() {
 
             <button className="game-btn" onClick={() => navigate("/fivecrowns/ai")}>
               Play Against AI
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* BLACKJACK CARD */}
+      {showBj && (
+        <div className="game-card" style={{ backgroundImage: "url('/blackjack.jpg')" }}>
+          <div className="game-header" onClick={() => setBjOpen(!bjOpen)}>
+            <h2>
+              Blackjack
+              {admin && bjStatus !== "enabled" && (
+                <span className={`game-status-badge ${bjStatus}`}>{ADMIN_BADGE_LABELS[bjStatus]}</span>
+              )}
+            </h2>
+            {bjOpen ? <ChevronUp size={24} /> : <ChevronDown size={24} />}
+          </div>
+
+          {bjStatus === "test-all" && (
+            <div className="game-test-note">This game is in test mode — you may run into bugs.</div>
+          )}
+
+          <div
+            className="game-expand"
+            style={{
+              maxHeight: bjOpen ? "300px" : "0px",
+              opacity: bjOpen ? 1 : 0,
+              padding: bjOpen ? "15px 0" : "0",
+              pointerEvents: bjOpen ? "auto" : "none",
+            }}
+          >
+            <button className="game-btn" onClick={() => navigate("/blackjack/table")}>
+              Join Table
+            </button>
+
+            <button className="game-btn" onClick={() => navigate("/blackjack/how-to-play")}>
+              How to Play
             </button>
           </div>
         </div>
