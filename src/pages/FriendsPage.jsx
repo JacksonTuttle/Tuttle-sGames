@@ -206,7 +206,10 @@ export default function FriendsPage() {
               <div className="golf-player-list">
                 {friends.map(friend => {
                   const online = isOnline(friend.lastSeen);
-                  const joinable = friend.activeGame?.status === 'lobby' && GAME_INFO[friend.activeGame.game];
+                  // Require the friend to currently be online too — if they
+                  // closed the app without the activeGame cleanup running,
+                  // a stale "lobby" status shouldn't still offer a Join button.
+                  const joinable = online && friend.activeGame?.status === 'lobby' && GAME_INFO[friend.activeGame.game];
                   return (
                     <div key={friend.uid} className="golf-player-item friend-row">
                       <span className={`friend-status-dot${online ? ' online' : ''}`} />

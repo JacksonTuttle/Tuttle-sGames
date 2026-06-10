@@ -5,6 +5,7 @@ import { db, auth } from '../../../firebase';
 import LobbyPlayerList from '../../../components/LobbyPlayerList';
 import ShareCodeButton from '../../../components/ShareCodeButton';
 import InviteFriendButton from '../../../components/InviteFriendButton';
+import ConfirmModal from '../../../components/ConfirmModal';
 import { setActiveGame, clearActiveGame } from '../../../utils/friends';
 import './css/Golf.css';
 
@@ -17,6 +18,7 @@ export default function GolfLobby() {
   const [players, setPlayers] = useState([]);
   const [settings, setSettings] = useState(null);
   const [error, setError] = useState('');
+  const [showLeaveConfirm, setShowLeaveConfirm] = useState(false);
 
   const user = auth.currentUser;
 
@@ -48,7 +50,7 @@ export default function GolfLobby() {
   return (
     <div className="golf-container">
       <div className="golf-header">
-        <button className="golf-back-btn" onClick={() => navigate('/home')}>&#8592;</button>
+        <button className="golf-back-btn" onClick={() => setShowLeaveConfirm(true)}>&#8592;</button>
         <h2>Waiting Room</h2>
       </div>
 
@@ -82,6 +84,17 @@ export default function GolfLobby() {
           Waiting for the host to start the game...
         </div>
       </div>
+
+      {showLeaveConfirm && (
+        <ConfirmModal
+          title="Leave Lobby"
+          message="Leave this waiting room?"
+          actions={[
+            { label: 'Leave', className: 'golf-btn danger', onClick: () => navigate('/home') },
+            { label: 'Cancel', className: 'golf-btn', onClick: () => setShowLeaveConfirm(false) },
+          ]}
+        />
+      )}
     </div>
   );
 }

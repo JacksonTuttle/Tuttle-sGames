@@ -223,6 +223,7 @@ function ManualHandRow({ cards, selectableIndices, onCardClick, sizeClass }) {
 
   const handleCardClick = (origIdx) => {
     if (suppressClickRef.current || isDragging) return;
+    if (!selectableIndices.includes(origIdx)) return;
     handleTap(origIdx);
   };
 
