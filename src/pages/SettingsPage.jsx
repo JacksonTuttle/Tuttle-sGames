@@ -11,7 +11,12 @@ const ADMIN_GAMES = [
   { key: "fivecrowns", label: "Five Crowns" },
 ];
 
-const STATUS_LABELS = { enabled: "Enabled", test: "Test Mode", disabled: "Disabled" };
+const STATUS_LABELS = {
+  enabled: "Enabled",
+  "test-all": "Test Mode for All Users",
+  "test-admin": "Test Mode for Only Admin",
+  disabled: "Disable",
+};
 
 const GITHUB_REPO_URL = "https://github.com/JacksonTuttle/Tuttle-sGames";
 const FEEDBACK_EMAIL = "jacksontuttlemail@gmail.com";
@@ -94,7 +99,8 @@ export default function SettingsPage() {
                 <span>
                   <span className="settings-toggle-label">{label}</span>
                   <span className="settings-toggle-hint">
-                    Enabled: everyone can play. Test Mode: only you can see &amp; play it. Disabled: off for everyone.
+                    Test Mode for All Users shows everyone the game with a test note. Test Mode for Only
+                    Admin and Disable hide the game from everyone but you.
                   </span>
                 </span>
                 <div className="admin-status-row">

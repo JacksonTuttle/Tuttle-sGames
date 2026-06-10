@@ -1,20 +1,24 @@
 /**
  * admin.js — Admin-only game-availability controls.
  *
- *   appConfig/games — { golf: 'enabled'|'test'|'disabled', fivecrowns: ... }
+ *   appConfig/games — { golf: <status>, fivecrowns: <status> }
  *
  * Statuses:
- *   enabled  — everyone can play
- *   test     — hidden from everyone except the admin, who can play it
- *   disabled — shown to everyone but unplayable (including the admin's own
- *              "off switch" for maintenance)
+ *   enabled     — everyone can see & play
+ *   test-all    — everyone can see & play, with a "Test Mode" note shown to all
+ *   test-admin  — hidden from everyone except the admin, who can play it
+ *   disabled    — hidden from everyone except the admin (off for everyone else)
  */
 import { doc, onSnapshot, setDoc } from 'firebase/firestore';
 import { db } from '../firebase';
 
 export const ADMIN_EMAIL = 'admin@gmail.com';
 
-export const GAME_STATUSES = ['enabled', 'test', 'disabled'];
+export const GAME_STATUSES = ['enabled', 'test-all', 'test-admin', 'disabled'];
+
+// Statuses where non-admins can't see the game at all.
+export const HIDDEN_FOR_NON_ADMIN = ['test-admin', 'disabled'];
+
 const DEFAULT_STATUS = {};
 
 export function isAdmin(user) {
