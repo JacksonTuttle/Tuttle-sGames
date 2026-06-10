@@ -176,6 +176,35 @@ export function canGoOutByDiscarding(hand, round) {
   return false;
 }
 
+// Orders the indices of a single book/run group for display, greatest to
+// least value. Books have no inherent order (every card is the same rank),
+// so wilds simply trail the non-wilds. Runs slot each wild into the gap it's
+// covering (e.g. 8-[wild]-6 when the 7 is missing); any wilds left over after
+// filling gaps extend the run and trail at the end.
+function orderGroupForDisplay(g, hand, round) {
+  const wilds = g.filter(i => isWild(hand[i], round));
+  const nonWilds = g
+    .filter(i => !isWild(hand[i], round))
+    .sort((a, b) => rankIdx(hand[b].value) - rankIdx(hand[a].value));
+
+  if (nonWilds.length < 2) return [...nonWilds, ...wilds];
+
+  const isBook = nonWilds.every(i => hand[i].value === hand[nonWilds[0]].value);
+  if (isBook) return [...nonWilds, ...wilds];
+
+  const remainingWilds = [...wilds];
+  const order = [nonWilds[0]];
+  for (let k = 1; k < nonWilds.length; k++) {
+    const gap = rankIdx(hand[nonWilds[k - 1]].value) - rankIdx(hand[nonWilds[k]].value) - 1;
+    for (let j = 0; j < gap && remainingWilds.length > 0; j++) {
+      order.push(remainingWilds.shift());
+    }
+    order.push(nonWilds[k]);
+  }
+  order.push(...remainingWilds);
+  return order;
+}
+
 // Orders a hand for display so books/runs sit together, with leftover cards
 // at the end. Returns original indices in display order plus the set of
 // display positions that end a group (used to draw a visual separator).
@@ -185,11 +214,7 @@ export function groupHandForDisplay(hand, round) {
   const order = [];
   const groupEnds = new Set();
   for (const g of groups) {
-    const wilds = g.filter(i => isWild(hand[i], round));
-    const nonWilds = g
-      .filter(i => !isWild(hand[i], round))
-      .sort((a, b) => rankIdx(hand[b].value) - rankIdx(hand[a].value));
-    order.push(...nonWilds, ...wilds);
+    order.push(...orderGroupForDisplay(g, hand, round));
     groupEnds.add(order.length - 1);
   }
   order.push(...[...leftover].sort((a, b) => fcCardScore(hand[b], round) - fcCardScore(hand[a], round)));
