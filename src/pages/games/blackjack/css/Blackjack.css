@@ -29,6 +29,54 @@
   gap: 10px;
 }
 
+.bj-felt {
+  background:
+    radial-gradient(120% 90% at 50% 0%, rgba(255,255,255,0.04), transparent 55%),
+    radial-gradient(140% 110% at 50% -10%, #1f6e54 0%, #0e3b2e 55%, #061b14 100%);
+  border: 3px solid var(--gold-dim);
+  border-radius: 18px 18px 90px 90px / 18px 18px 50px 50px;
+  padding: 14px 12px 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  box-shadow: inset 0 0 40px rgba(0,0,0,0.5), 0 6px 18px rgba(0,0,0,0.35);
+}
+
+.bj-felt-banner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+
+.bj-felt-title {
+  font-family: var(--font-display);
+  color: var(--gold-bright);
+  font-size: 1.05rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.bj-felt-sub {
+  font-size: 0.68rem;
+  color: rgba(255,255,255,0.5);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  margin-top: 2px;
+}
+
+.bj-insurance-line {
+  text-align: center;
+  font-size: 0.7rem;
+  color: var(--gold-dim);
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  border-top: 1px solid rgba(212,175,106,0.25);
+  border-bottom: 1px solid rgba(212,175,106,0.25);
+  padding: 4px 0;
+}
+
 .bj-dealer {
   display: flex;
   flex-direction: column;
@@ -66,7 +114,7 @@
 }
 
 .bj-seat {
-  background: rgba(255,255,255,0.05);
+  background: rgba(0,0,0,0.18);
   border: 1px solid rgba(255,255,255,0.12);
   border-radius: 14px;
   padding: 8px;
@@ -78,8 +126,19 @@
 }
 
 .bj-seat-empty {
-  background: rgba(255,255,255,0.02);
-  border: 1px dashed rgba(255,255,255,0.1);
+  background: transparent;
+  border: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.bj-seat-empty::after {
+  content: '';
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  border: 2px dashed rgba(212,175,106,0.3);
 }
 
 .bj-seat.active {
@@ -106,6 +165,25 @@
 .bj-seat-name {
   font-size: 0.82rem;
   font-weight: 600;
+}
+
+/* Casino-chip styling for a seat's current bet, echoing the felt's printed
+   betting circles. */
+.bj-chip {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+  font-size: 0.7rem;
+  color: #fff;
+  background:
+    repeating-conic-gradient(#b91c1c 0deg 30deg, #fff 30deg 60deg);
+  border: 2px solid rgba(255,255,255,0.7);
+  box-shadow: 0 2px 6px rgba(0,0,0,0.45), inset 0 0 0 4px rgba(0,0,0,0.35);
+  text-shadow: 0 1px 2px rgba(0,0,0,0.6);
 }
 
 .bj-bet-chip {
@@ -205,7 +283,7 @@
   justify-content: center;
 }
 
-.bj-chip {
+.bj-denom-chip {
   width: 44px;
   height: 44px;
   border-radius: 50%;
@@ -217,7 +295,7 @@
   cursor: pointer;
 }
 
-.bj-chip:disabled {
+.bj-denom-chip:disabled {
   opacity: 0.35;
   cursor: not-allowed;
 }

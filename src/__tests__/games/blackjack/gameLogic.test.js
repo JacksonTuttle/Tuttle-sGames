@@ -289,7 +289,9 @@ describe('applyPlayerAction', () => {
 
   it('busts on hit when value exceeds 21', () => {
     let table = dealtTable();
-    // Force a hand that will bust on the next card.
+    // Force a hand that will bust on the next card (overriding any natural
+    // dealer blackjack that would have skipped straight to dealerTurn).
+    table.phase = 'playerTurns';
     table.seats[0].hands[0].cards = [card('K'), card('9')];
     table.seats[0].hands[0].status = 'playing';
     table.activeSeat = 0;

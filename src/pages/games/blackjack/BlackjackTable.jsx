@@ -231,35 +231,44 @@ export default function BlackjackTable() {
       </div>
 
       <div className="bj-table-body">
-        {/* ── DEALER ── */}
-        <div className="bj-dealer">
-          <div className="bj-dealer-label">
-            Dealer {dealerValue !== null && <span className="bj-hand-value">{dealerValue}</span>}
+        <div className="bj-felt">
+          <div className="bj-felt-banner">
+            <span className="bj-felt-title">Blackjack Pays 3 to 2</span>
+            <span className="bj-felt-sub">Dealer Must Stand on All 17s</span>
           </div>
-          <div className="bj-card-row">
-            {table.dealer.cards.map((c, i) => <PlayingCard key={i} card={c} />)}
+
+          {/* ── DEALER ── */}
+          <div className="bj-dealer">
+            <div className="bj-dealer-label">
+              Dealer {dealerValue !== null && <span className="bj-hand-value">{dealerValue}</span>}
+            </div>
+            <div className="bj-card-row">
+              {table.dealer.cards.map((c, i) => <PlayingCard key={i} card={c} />)}
+            </div>
           </div>
-        </div>
 
-        <div className="bj-phase-msg">{phaseMessage(table, mySeatIndex)}</div>
+          <div className="bj-insurance-line">Insurance Pays 2 to 1</div>
 
-        {/* ── SEATS ── */}
-        <div className="bj-seats">
-          {table.seats.map((seat, i) => (
-            <SeatView
-              key={i}
-              seat={seat}
-              seatIndex={i}
-              isMe={i === mySeatIndex}
-              isActive={table.phase === 'playerTurns' && table.activeSeat === i}
-              activeHand={table.activeHand}
-              phase={table.phase}
-              canSit={seat.isAI && table.phase === 'betting' && mySeatIndex === -1}
-              canStand={i === mySeatIndex}
-              onSit={() => handleSit(i)}
-              onStand={() => handleStand(i)}
-            />
-          ))}
+          <div className="bj-phase-msg">{phaseMessage(table, mySeatIndex)}</div>
+
+          {/* ── SEATS ── */}
+          <div className="bj-seats">
+            {table.seats.map((seat, i) => (
+              <SeatView
+                key={i}
+                seat={seat}
+                seatIndex={i}
+                isMe={i === mySeatIndex}
+                isActive={table.phase === 'playerTurns' && table.activeSeat === i}
+                activeHand={table.activeHand}
+                phase={table.phase}
+                canSit={seat.isAI && table.phase === 'betting' && mySeatIndex === -1}
+                canStand={i === mySeatIndex}
+                onSit={() => handleSit(i)}
+                onStand={() => handleStand(i)}
+              />
+            ))}
+          </div>
         </div>
       </div>
 
@@ -278,7 +287,7 @@ export default function BlackjackTable() {
               </div>
               <div className="bj-chip-row">
                 {BET_DENOMINATIONS.map(d => (
-                  <button key={d} className="bj-chip"
+                  <button key={d} className="bj-denom-chip"
                     disabled={betAmount + ppBet + tpBet + d > coinsData.coins}
                     onClick={() => setBetAmount(b => b + d)}>
                     {d}
@@ -359,7 +368,7 @@ function SeatView({ seat, seatIndex, isMe, isActive, activeHand, phase, canSit, 
         <span className="bj-seat-name">{shortName(seat.name)}{seat.isAI ? ' (AI)' : ''}</span>
       </div>
 
-      {seat.bet > 0 && <div className="bj-bet-chip">Bet: {seat.bet}</div>}
+      {seat.bet > 0 && <div className="bj-chip" title={`Bet: ${seat.bet}`}>{seat.bet}</div>}
 
       {seat.hands.map((hand, hi) => {
         const { value, soft } = handValue(hand.cards);

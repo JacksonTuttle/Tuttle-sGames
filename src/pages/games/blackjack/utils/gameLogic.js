@@ -18,7 +18,7 @@ export const BET_DENOMINATIONS = [1, 5, 10, 25, 50, 100, 500, 1000];
 
 export const BETTING_DURATION_MS = 15000;
 export const TURN_DURATION_MS = 20000;
-export const PAYOUT_DURATION_MS = 4000;
+export const PAYOUT_DURATION_MS = 5000;
 export const DEALER_STEP_DELAY_MS = 900;
 export const AI_ACTION_DELAY_MS = 1100;
 
