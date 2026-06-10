@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { auth } from '../firebase';
 import PlayerAvatar from '../components/PlayerAvatar';
@@ -9,7 +9,7 @@ import { joinRoomByCode } from '../utils/joinRoom';
 import {
   fetchOrCreateFriendCode, findUidByFriendCode, sendFriendRequest, cancelFriendRequest,
   respondToFriendRequest, removeFriend, listenIncomingRequests, listenOutgoingRequests,
-  listenFriendUids, fetchUserProfiles, listenGameInvites, dismissGameInvite,
+  listenFriendUids, fetchUserProfiles, listenUserProfiles, listenGameInvites, dismissGameInvite,
 } from '../utils/friends';
 import './css/FriendsPage.css';
 
@@ -17,8 +17,6 @@ const GAME_INFO = {
   golf: { label: 'Golf', collection: 'golfRooms', route: '/golf' },
   fivecrowns: { label: 'Five Crowns', collection: 'fivecrownRooms', route: '/fivecrowns' },
 };
-
-const PROFILE_REFRESH_MS = 30_000;
 
 const SUB_TABS = [
   { key: 'friends', label: 'Friends' },
@@ -71,18 +69,13 @@ export default function FriendsPage() {
     return () => unsubs.forEach(u => u());
   }, [myUid]);
 
-  // Friend profiles (name, photo, online status, active game) — refetched
-  // whenever the friend list changes, and periodically so status stays fresh
-  const refreshProfiles = useCallback(() => {
-    if (friendUids.length === 0) { setFriends([]); return; }
-    fetchUserProfiles(friendUids).then(setFriends);
-  }, [friendUids]);
-
+  // Friend profiles (name, photo, online status, active game) — streamed live
+  // so a friend's lastSeen heartbeat or activeGame clearing (e.g. leaving a
+  // lobby) is reflected immediately instead of waiting on a poll.
   useEffect(() => {
-    refreshProfiles();
-    const id = setInterval(refreshProfiles, PROFILE_REFRESH_MS);
-    return () => clearInterval(id);
-  }, [refreshProfiles]);
+    if (friendUids.length === 0) { setFriends([]); return; }
+    return listenUserProfiles(friendUids, setFriends);
+  }, [friendUids]);
 
   const pendingUidSet = new Set([
     ...incoming.map(r => r.fromUid),

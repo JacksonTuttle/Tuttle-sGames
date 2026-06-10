@@ -137,6 +137,27 @@ export async function fetchUserProfiles(uids) {
   return results.flat();
 }
 
+/**
+ * Streams `users/{uid}` profiles (chunks of 10) so changes — like a friend's
+ * `lastSeen` heartbeat or `activeGame` clearing when they leave a lobby —
+ * are reflected immediately instead of waiting on a polling interval.
+ */
+export function listenUserProfiles(uids, callback) {
+  const unique = [...new Set(uids)].filter(Boolean);
+  if (unique.length === 0) { callback([]); return () => {}; }
+
+  const profiles = new Map();
+  const unsubs = chunk(unique, 10).map(ids => {
+    const q = query(collection(db, 'users'), where(documentId(), 'in', ids));
+    return onSnapshot(q, snap => {
+      for (const d of snap.docs) profiles.set(d.id, { uid: d.id, ...d.data() });
+      callback([...profiles.values()]);
+    }, () => {});
+  });
+
+  return () => unsubs.forEach(u => u());
+}
+
 export async function setActiveGame(uid, info) {
   if (!uid) return;
   try { await setDoc(doc(db, 'users', uid), { activeGame: info }, { merge: true }); } catch {}
