@@ -188,11 +188,11 @@ export function groupHandForDisplay(hand, round) {
     const wilds = g.filter(i => isWild(hand[i], round));
     const nonWilds = g
       .filter(i => !isWild(hand[i], round))
-      .sort((a, b) => rankIdx(hand[a].value) - rankIdx(hand[b].value));
+      .sort((a, b) => rankIdx(hand[b].value) - rankIdx(hand[a].value));
     order.push(...nonWilds, ...wilds);
     groupEnds.add(order.length - 1);
   }
-  order.push(...leftover);
+  order.push(...[...leftover].sort((a, b) => fcCardScore(hand[b], round) - fcCardScore(hand[a], round)));
   return { order, groupEnds };
 }
 
