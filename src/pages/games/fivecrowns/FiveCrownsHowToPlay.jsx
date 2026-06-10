@@ -65,12 +65,12 @@ export default function FiveCrownsHowToPlay() {
         <table className="golf-card-table">
           <thead><tr><th>Card</th><th>Points</th></tr></thead>
           <tbody>
-            <tr><td>3 – 10</td><td>Face value (3 – 10 pts)</td></tr>
-            <tr><td>Jack</td><td>11 pts</td></tr>
-            <tr><td>Queen</td><td>12 pts</td></tr>
-            <tr><td>King</td><td>13 pts</td></tr>
-            <tr><td>Wild-rank card</td><td>20 pts</td></tr>
             <tr><td>Joker</td><td>50 pts</td></tr>
+            <tr><td>Wild-rank card</td><td>20 pts</td></tr>
+            <tr><td>King</td><td>13 pts</td></tr>
+            <tr><td>Queen</td><td>12 pts</td></tr>
+            <tr><td>Jack</td><td>11 pts</td></tr>
+            <tr><td>3 – 10</td><td>Face value (3 – 10 pts)</td></tr>
           </tbody>
         </table>
         <p>

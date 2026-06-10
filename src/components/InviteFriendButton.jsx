@@ -21,7 +21,9 @@ export default function InviteFriendButton({ game, gameLabel, roomCode }) {
     if (!open || !user?.uid) return;
     let cancelled = false;
     const unsub = listenFriendUids(user.uid, uids => {
-      fetchUserProfiles(uids).then(profiles => { if (!cancelled) setFriends(profiles); });
+      fetchUserProfiles(uids).then(profiles => {
+        if (!cancelled) setFriends(profiles.filter(f => isOnline(f.lastSeen)));
+      });
     });
     return () => { cancelled = true; unsub(); };
   }, [open, user?.uid]);
@@ -47,23 +49,21 @@ export default function InviteFriendButton({ game, gameLabel, roomCode }) {
     <div>
       <div className="golf-section-label">Invite a Friend to {gameLabel}</div>
       {friends.length === 0 ? (
-        <div className="golf-info">Add some friends from the Friends tab to invite them here.</div>
+        <div className="golf-info">None of your friends are online right now.</div>
       ) : (
         <div className="golf-player-list">
           {friends.map(f => {
-            const online = isOnline(f.lastSeen);
             const sent = sentTo.has(f.uid);
             return (
               <div key={f.uid} className="golf-player-item">
-                <span className={`friend-status-dot${online ? ' online' : ''}`} />
+                <span className="friend-status-dot online" />
                 <PlayerAvatar name={f.displayName || 'Player'} photoURL={f.photoURL} />
                 <span style={{ flex: 1 }}>
                   <span style={{ display: 'block' }}>{shortName(f.displayName || 'Player')}</span>
-                  {!online && <span style={{ fontSize: '0.75rem', opacity: 0.5 }}>Offline</span>}
                 </span>
                 <button
                   className="golf-btn primary small"
-                  disabled={!online || sent}
+                  disabled={sent}
                   onClick={() => handleInvite(f)}
                 >
                   {sent ? 'Invited' : 'Invite'}
