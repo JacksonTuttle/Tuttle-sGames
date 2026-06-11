@@ -523,14 +523,27 @@ export default function BlackjackTable() {
               );
             })}
           </div>
-          <div className="bj-action-row">
-            <button className="golf-btn primary" onClick={() => handleAction('hit')}>Hit</button>
-            <button className="golf-btn" onClick={() => handleAction('stand')}>Stand</button>
+          <div className="bj-decision-label">Make Your Decision</div>
+          <div className="bj-decision-row">
             {canDouble && canAffordExtra && (
-              <button className="golf-btn" onClick={() => handleAction('double')}>Double</button>
+              <button className="bj-decision-btn double" onClick={() => handleAction('double')}>
+                <span className="bj-decision-icon">×2</span>
+                <span className="bj-decision-text">Double</span>
+              </button>
             )}
+            <button className="bj-decision-btn hit" onClick={() => handleAction('hit')}>
+              <span className="bj-decision-icon">+</span>
+              <span className="bj-decision-text">Hit</span>
+            </button>
+            <button className="bj-decision-btn stand" onClick={() => handleAction('stand')}>
+              <span className="bj-decision-icon">✋</span>
+              <span className="bj-decision-text">Stand</span>
+            </button>
             {canSplit && canAffordExtra && (
-              <button className="golf-btn" onClick={() => handleAction('split')}>Split</button>
+              <button className="bj-decision-btn split" onClick={() => handleAction('split')}>
+                <span className="bj-decision-icon">⑂</span>
+                <span className="bj-decision-text">Split</span>
+              </button>
             )}
           </div>
         </div>

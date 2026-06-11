@@ -31,15 +31,15 @@
 
 .bj-felt {
   background:
-    radial-gradient(120% 90% at 50% 0%, rgba(255,255,255,0.04), transparent 55%),
-    radial-gradient(140% 110% at 50% -10%, #1f6e54 0%, #0e3b2e 55%, #061b14 100%);
-  border: 3px solid var(--gold-dim);
+    radial-gradient(120% 90% at 50% 0%, rgba(255,255,255,0.05), transparent 55%),
+    radial-gradient(140% 120% at 50% -10%, #1a5c47 0%, #0c3a2c 50%, #03110d 100%);
+  border: 4px solid var(--gold-dim);
   border-radius: 18px 18px 90px 90px / 18px 18px 50px 50px;
   padding: 14px 12px 22px;
   display: flex;
   flex-direction: column;
   gap: 10px;
-  box-shadow: inset 0 0 40px rgba(0,0,0,0.5), 0 6px 18px rgba(0,0,0,0.35);
+  box-shadow: inset 0 0 60px rgba(0,0,0,0.65), 0 8px 24px rgba(0,0,0,0.5);
 }
 
 .bj-felt-banner {
@@ -91,6 +91,11 @@
   display: flex;
   align-items: center;
   gap: 8px;
+}
+
+.bj-dealer .golf-card {
+  --cw: 48px;
+  --ch: 70px;
 }
 
 .bj-card-row {
@@ -210,7 +215,7 @@
   background:
     repeating-conic-gradient(var(--chip-color, #b91c1c) 0deg 30deg, #fff 30deg 60deg);
   border: 2px solid rgba(255,255,255,0.7);
-  box-shadow: 0 2px 6px rgba(0,0,0,0.45), inset 0 0 0 4px rgba(0,0,0,0.35);
+  box-shadow: 0 2px 6px rgba(0,0,0,0.45), inset 0 0 0 4px rgba(0,0,0,0.35), 0 0 0 3px rgba(212,175,106,0.45);
   text-shadow: 0 1px 2px rgba(0,0,0,0.6);
 }
 
@@ -260,9 +265,17 @@
   font-size: 0.8rem;
 }
 
+/* Hand-value pill, echoing the green "16" / "10" badges shown next to a
+   live dealer's cards and the player's hand. */
 .bj-hand-value {
-  color: rgba(255,255,255,0.75);
-  font-weight: 700;
+  background: linear-gradient(180deg, #34a853, #1f7a3a);
+  color: #fff;
+  font-weight: 800;
+  font-size: 0.72rem;
+  padding: 1px 8px;
+  border-radius: 999px;
+  box-shadow: 0 1px 4px rgba(0,0,0,0.4);
+  line-height: 1.4;
 }
 
 .bj-tag {
@@ -443,9 +456,14 @@
   gap: 6px;
 }
 
+/* An empty betting spot looks like the circle painted on a real felt,
+   waiting for chips to be placed on it. */
 .bj-bet-spot-empty {
   width: 28px;
   height: 28px;
+  border-radius: 50%;
+  border: 2px dashed rgba(212,175,106,0.35);
+  box-sizing: border-box;
 }
 
 .bj-chip.side {
@@ -503,6 +521,65 @@
   flex: 1;
   min-width: 70px;
 }
+
+/* "Make Your Decision" — large circular action buttons, like a live-dealer
+   table's Hit (green) / Stand (red) / Double & Split (blue) controls. */
+.bj-decision-label {
+  text-align: center;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 0.78rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--gold-bright);
+}
+
+.bj-decision-row {
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.bj-decision-btn {
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  border: 2px solid rgba(255,255,255,0.25);
+  cursor: pointer;
+  color: #fff;
+  box-shadow: 0 4px 10px rgba(0,0,0,0.45);
+  transition: transform 0.1s ease;
+  flex-shrink: 0;
+}
+
+.bj-decision-btn:active {
+  transform: scale(0.92);
+}
+
+.bj-decision-icon {
+  font-size: 1.3rem;
+  line-height: 1;
+  font-weight: 800;
+}
+
+.bj-decision-text {
+  font-size: 0.62rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.bj-decision-btn.hit { background: radial-gradient(circle at 32% 28%, #4ade80, #15803d); }
+.bj-decision-btn.stand { background: radial-gradient(circle at 32% 28%, #f87171, #b91c1c); }
+.bj-decision-btn.double,
+.bj-decision-btn.split { background: radial-gradient(circle at 32% 28%, #60a5fa, #1d4ed8); }
 
 /* ── ANIMATIONS ─────────────────────────────────────────────────────────── */
 
