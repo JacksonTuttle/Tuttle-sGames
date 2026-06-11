@@ -52,8 +52,8 @@ function chipTextColorForAmount(amount) {
 // The three places a clicked chip can land — like the Main/PP/21+3 betting
 // spots painted on a real blackjack felt.
 const BET_TARGETS = [
-  { key: 'main', label: 'Main Bet' },
   { key: 'pp', label: 'Perfect Pairs' },
+  { key: 'main', label: 'Main Bet' },
   { key: 'tp', label: '21+3' },
 ];
 
