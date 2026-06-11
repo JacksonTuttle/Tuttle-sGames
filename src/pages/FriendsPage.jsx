@@ -1,10 +1,10 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { auth } from '../firebase';
 import PlayerAvatar from '../components/PlayerAvatar';
 import ShareCodeButton from '../components/ShareCodeButton';
 import ConfirmModal from '../components/ConfirmModal';
-import { shortName, formatLastSeen, isOnline } from '../utils/format';
+import { shortName, formatLastSeen, isOnline, lastSeenMillis } from '../utils/format';
 import { joinRoomByCode } from '../utils/joinRoom';
 import {
   fetchOrCreateFriendCode, findUidByFriendCode, sendFriendRequest, cancelFriendRequest,
@@ -76,6 +76,12 @@ export default function FriendsPage() {
     if (friendUids.length === 0) { setFriends([]); return; }
     return listenUserProfiles(friendUids, setFriends);
   }, [friendUids]);
+
+  // Online friends first, then most-recently-seen to longest-ago.
+  const sortedFriends = useMemo(
+    () => [...friends].sort((a, b) => lastSeenMillis(b.lastSeen) - lastSeenMillis(a.lastSeen)),
+    [friends]
+  );
 
   const pendingUidSet = new Set([
     ...incoming.map(r => r.fromUid),
@@ -197,7 +203,7 @@ export default function FriendsPage() {
               </div>
             ) : (
               <div className="golf-player-list">
-                {friends.map(friend => {
+                {sortedFriends.map(friend => {
                   const online = isOnline(friend.lastSeen);
                   // Require the friend to currently be online too — if they
                   // closed the app without the activeGame cleanup running,

@@ -9,30 +9,83 @@ import { listenUserCoins, claimDailyBonus, canClaimDailyBonus, nextBonusAt, STAR
 import {
   createInitialTable, dealRound, applyPlayerAction, advanceAfterAction, playAITurn,
   runDealerTurn, startBettingPhase, sitDown, standUp, placeBet, handValue,
-  BET_DENOMINATIONS,
+  placeInsurance, resolveInsurancePhase,
+  BET_DENOMINATIONS, NUM_SEATS,
 } from './utils/gameLogic';
 import '../golf/css/Golf.css';
 import './css/Blackjack.css';
 
 const TABLE_REF = doc(db, 'blackjackTables', 'main');
 
-// Oval seating: seats 1 & 6 at the outer edges, 2 & 5 a row in,
-// 3 & 4 innermost at the bottom-center.
-const SEAT_ROWS = [
-  { indices: [0, 5], className: 'bj-row-outer' },
-  { indices: [1, 4], className: 'bj-row-mid' },
-  { indices: [2, 3], className: 'bj-row-inner' },
-];
+// Casino-chip colors per denomination, used for both the chip selector and
+// the chip stacks rendered on the felt.
+export const CHIP_COLORS = {
+  1: '#e5e7eb',
+  5: '#dc2626',
+  10: '#2563eb',
+  25: '#16a34a',
+  50: '#ea580c',
+  100: '#1f2937',
+  500: '#7c3aed',
+  1000: '#d4af6a',
+};
+
+// Light chip colors need dark text for contrast.
+const CHIP_TEXT_COLORS = { 1: '#1f2937' };
+
+function largestChipDenomination(amount) {
+  let chosen = BET_DENOMINATIONS[0];
+  for (const d of BET_DENOMINATIONS) {
+    if (d <= amount) chosen = d;
+  }
+  return chosen;
+}
+
+function chipColorForAmount(amount) {
+  return CHIP_COLORS[largestChipDenomination(amount)];
+}
+
+function chipTextColorForAmount(amount) {
+  return CHIP_TEXT_COLORS[largestChipDenomination(amount)] || '#fff';
+}
+
+// Going around the oval table: outer-left -> mid-left -> inner-left
+// (closest to the viewer) -> inner-right -> mid-right -> outer-right -> ...
+const POSITIONS_CYCLE = ['outerLeft', 'midLeft', 'innerLeft', 'innerRight', 'midRight', 'outerRight'];
+const MY_SEAT_POSITION_INDEX = POSITIONS_CYCLE.indexOf('innerLeft');
+
+/** Rotates the seating order so "my" seat always appears in the front-row
+ *  (inner) position closest to the action panel — like sitting at the table. */
+function buildSeatRows(mySeatIndex) {
+  const m = mySeatIndex === -1 ? MY_SEAT_POSITION_INDEX : mySeatIndex;
+  const posToSeat = {};
+  for (let i = 0; i < NUM_SEATS; i++) {
+    const pos = POSITIONS_CYCLE[(i - m + MY_SEAT_POSITION_INDEX + POSITIONS_CYCLE.length) % POSITIONS_CYCLE.length];
+    posToSeat[pos] = i;
+  }
+  return [
+    { indices: [posToSeat.outerLeft, posToSeat.outerRight], className: 'bj-row-outer' },
+    { indices: [posToSeat.midLeft, posToSeat.midRight], className: 'bj-row-mid' },
+    { indices: [posToSeat.innerLeft, posToSeat.innerRight], className: 'bj-row-inner' },
+  ];
+}
 
 export default function BlackjackTable() {
   const navigate = useNavigate();
   const [table, setTable] = useState(null);
   const [loading, setLoading] = useState(true);
   const [now, setNow] = useState(Date.now());
-  const [betAmount, setBetAmount] = useState(0);
+  const [chipStack, setChipStack] = useState([]);
   const [ppBet, setPpBet] = useState(0);
   const [tpBet, setTpBet] = useState(0);
-  const [insuranceOptIn, setInsuranceOptIn] = useState(false);
+  const betAmount = chipStack.reduce((sum, d) => sum + d, 0);
+
+  // Reset the chip stack and side bets at the start of each new round.
+  useEffect(() => {
+    setChipStack([]);
+    setPpBet(0);
+    setTpBet(0);
+  }, [table?.roundNumber]);
 
   const user = auth.currentUser;
   const myUid = user?.uid;
@@ -81,6 +134,11 @@ export default function BlackjackTable() {
 
         if (t.phase === 'betting') {
           if (time >= t.bettingEndsAt) tx.set(TABLE_REF, dealRound(t));
+          return;
+        }
+
+        if (t.phase === 'insurance') {
+          if (time >= t.insuranceEndsAt) tx.set(TABLE_REF, resolveInsurancePhase(t));
           return;
         }
 
@@ -163,11 +221,32 @@ export default function BlackjackTable() {
         tx.set(TABLE_REF, placeBet(t, seatIndex, betAmount, {
           perfectPairs: ppBet,
           twentyOnePlusThree: tpBet,
-          insuranceOptIn,
         }));
       });
     } catch { /* ignore */ }
-  }, [myUid, betAmount, ppBet, tpBet, insuranceOptIn]);
+  }, [myUid, betAmount, ppBet, tpBet]);
+
+  const handleInsurance = useCallback(async (takeInsurance) => {
+    if (!myUid) return;
+    const userRef = doc(db, 'users', myUid);
+    try {
+      await runTransaction(db, async tx => {
+        const snap = await tx.get(TABLE_REF);
+        if (!snap.exists()) return;
+        const t = snap.data();
+        if (t.phase !== 'insurance') return;
+        const seatIndex = t.seats.findIndex(s => s.uid === myUid);
+        if (seatIndex === -1) return;
+        if (takeInsurance) {
+          const userSnap = await tx.get(userRef);
+          const coins = userSnap.exists() && typeof userSnap.data().coins === 'number' ? userSnap.data().coins : STARTING_COINS;
+          const cost = Math.floor(t.seats[seatIndex].bet / 2);
+          if (coins < cost) return;
+        }
+        tx.set(TABLE_REF, placeInsurance(t, seatIndex, takeInsurance));
+      });
+    } catch { /* ignore */ }
+  }, [myUid]);
 
   const handleAction = useCallback(async (action) => {
     if (!myUid) return;
@@ -223,6 +302,12 @@ export default function BlackjackTable() {
   const claimable = canClaimDailyBonus(coinsData.lastDailyBonusAt);
   const bonusSeconds = claimable ? 0 : Math.max(0, Math.ceil((nextBonusAt(coinsData.lastDailyBonusAt) - now) / 1000));
 
+  const seatRows = buildSeatRows(mySeatIndex);
+
+  const insuranceCost = mySeat ? Math.floor(mySeat.bet / 2) : 0;
+  const showInsurancePrompt = table.phase === 'insurance' && mySeat
+    && mySeat.hands.length > 0 && !mySeat.sideBets.insuranceDecided;
+
   return (
     <div className="golf-container bj-scope">
       <div className="golf-header">
@@ -255,13 +340,13 @@ export default function BlackjackTable() {
             </div>
           </div>
 
-          <div className="bj-insurance-line">Insurance Pays 2 to 1</div>
+          {table.phase === 'insurance' && <div className="bj-insurance-line">Insurance Pays 2 to 1</div>}
 
           <div className="bj-phase-msg">{phaseMessage(table, mySeatIndex)}</div>
 
           {/* ── SEATS ── */}
           <div className="bj-seats">
-            {SEAT_ROWS.map(({ indices, className }) => (
+            {seatRows.map(({ indices, className }) => (
               <div key={className} className={`bj-seat-row ${className}`}>
                 {indices.map(i => (
                   <div key={i} className="bj-seat-wrap">
@@ -276,6 +361,7 @@ export default function BlackjackTable() {
                       canStand={i === mySeatIndex}
                       onSit={() => handleSit(i)}
                       onStand={() => handleStand(i)}
+                      pendingChips={i === mySeatIndex && table.phase === 'betting' && table.seats[i].bet === 0 ? chipStack : null}
                     />
                   </div>
                 ))}
@@ -296,13 +382,27 @@ export default function BlackjackTable() {
               <div className="bj-bet-row">
                 <span className="bj-bet-label">Bet:</span>
                 <span className="bj-bet-amount">{betAmount}</span>
-                <button className="golf-btn small" onClick={() => setBetAmount(0)}>Clear</button>
+                <button className="golf-btn small" onClick={() => setChipStack([])}>Clear</button>
+              </div>
+              <div className="bj-chip-stack-row">
+                {chipStack.length === 0 ? (
+                  <span className="bj-chip-stack-hint">Tap a chip to place it on the table</span>
+                ) : (
+                  chipStack.map((d, i) => (
+                    <button key={i} className="bj-stack-chip" style={{ '--chip-color': CHIP_COLORS[d], color: CHIP_TEXT_COLORS[d] || '#fff' }}
+                      title="Click to remove this chip"
+                      onClick={() => setChipStack(s => s.filter((_, idx) => idx !== i))}>
+                      {d}
+                    </button>
+                  ))
+                )}
               </div>
               <div className="bj-chip-row">
                 {BET_DENOMINATIONS.map(d => (
                   <button key={d} className="bj-denom-chip"
+                    style={{ '--chip-color': CHIP_COLORS[d], color: CHIP_TEXT_COLORS[d] || '#fff' }}
                     disabled={betAmount + ppBet + tpBet + d > coinsData.coins}
-                    onClick={() => setBetAmount(b => b + d)}>
+                    onClick={() => setChipStack(s => [...s, d])}>
                     {d}
                   </button>
                 ))}
@@ -321,10 +421,6 @@ export default function BlackjackTable() {
                     disabled={betAmount + ppBet + tpBet + 5 > coinsData.coins}>+5</button>
                   <button className="golf-btn small" onClick={() => setTpBet(0)}>Clear</button>
                 </div>
-                <label className="bj-side-bet">
-                  <input type="checkbox" checked={insuranceOptIn} onChange={e => setInsuranceOptIn(e.target.checked)} />
-                  <span>Insurance (if dealer shows Ace)</span>
-                </label>
               </div>
 
               <button className="golf-btn primary" disabled={betAmount <= 0} onClick={handlePlaceBet} style={{ width: '100%' }}>
@@ -332,6 +428,20 @@ export default function BlackjackTable() {
               </button>
             </>
           )}
+        </div>
+      )}
+
+      {/* ── INSURANCE PROMPT (only when the dealer shows an Ace) ── */}
+      {showInsurancePrompt && (
+        <div className="bj-action-panel">
+          <div className="bj-countdown">Insurance closes in {secondsLeft(table.insuranceEndsAt)}s</div>
+          <div className="bj-info">Dealer shows an Ace. Insurance costs {insuranceCost} and pays 2:1 if the dealer has Blackjack.</div>
+          <div className="bj-action-row">
+            <button className="golf-btn primary" onClick={() => handleInsurance(true)} disabled={coinsData.coins < insuranceCost}>
+              Take Insurance ({insuranceCost})
+            </button>
+            <button className="golf-btn" onClick={() => handleInsurance(false)}>No Insurance</button>
+          </div>
         </div>
       )}
 
@@ -358,6 +468,7 @@ export default function BlackjackTable() {
 function phaseMessage(table, mySeatIndex) {
   switch (table.phase) {
     case 'betting': return 'Place your bets!';
+    case 'insurance': return 'Dealer shows an Ace — Insurance?';
     case 'playerTurns': {
       const seat = table.seats[table.activeSeat];
       if (table.activeSeat === mySeatIndex) return 'Your turn!';
@@ -369,7 +480,7 @@ function phaseMessage(table, mySeatIndex) {
   }
 }
 
-function SeatView({ seat, seatIndex, isMe, isActive, activeHand, phase, canSit, canStand, onSit, onStand }) {
+function SeatView({ seat, seatIndex, isMe, isActive, activeHand, phase, canSit, canStand, onSit, onStand, pendingChips }) {
   if (!seat.occupied) {
     return <div className="bj-seat bj-seat-empty" />;
   }
@@ -381,7 +492,18 @@ function SeatView({ seat, seatIndex, isMe, isActive, activeHand, phase, canSit, 
         <span className="bj-seat-name">{shortName(seat.name)}{seat.isAI ? ' (AI)' : ''}</span>
       </div>
 
-      {seat.bet > 0 && <div className="bj-chip" title={`Bet: ${seat.bet}`}>{seat.bet}</div>}
+      {seat.bet > 0 && (
+        <div className="bj-chip"
+          style={{ '--chip-color': chipColorForAmount(seat.bet), color: chipTextColorForAmount(seat.bet) }}
+          title={`Bet: ${seat.bet}`}>{seat.bet}</div>
+      )}
+      {seat.bet === 0 && pendingChips && pendingChips.length > 0 && (
+        <div className="bj-pending-chips">
+          {pendingChips.map((d, i) => (
+            <div key={i} className="bj-mini-chip" style={{ '--chip-color': CHIP_COLORS[d] }} />
+          ))}
+        </div>
+      )}
 
       {seat.hands.map((hand, hi) => {
         const { value, soft } = handValue(hand.cards);

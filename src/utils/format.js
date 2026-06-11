@@ -32,6 +32,12 @@ export function isOnline(timestamp) {
   return Date.now() - date.getTime() < ONLINE_WINDOW_MS;
 }
 
+/** Converts a Firestore `lastSeen` timestamp to epoch ms, or 0 if absent. */
+export function lastSeenMillis(timestamp) {
+  const date = toDate(timestamp);
+  return date ? date.getTime() : 0;
+}
+
 /**
  * Formats a Firestore `lastSeen` timestamp as a friend-list status string.
  *

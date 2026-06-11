@@ -4,6 +4,7 @@ import {
   evaluatePerfectPairs, evaluate21Plus3, createShoe, createInitialTable,
   dealRound, applyPlayerAction, advanceAfterAction, runDealerTurn, settleRound,
   startBettingPhase, sitDown, standUp, placeBet, playAITurn,
+  placeInsurance, resolveInsurancePhase,
   NUM_SEATS, BET_DENOMINATIONS,
 } from '../../../pages/games/blackjack/utils/gameLogic';
 
@@ -178,8 +179,14 @@ describe('full round transition', () => {
     table = dealRound(table);
     expect(table.seats.every(s => s.bet > 0)).toBe(true);
     expect(table.seats.every(s => s.hands.length >= 1)).toBe(true);
-    // Phase is 'playerTurns' unless the dealer was dealt a natural blackjack,
-    // in which case dealRound skips straight to 'dealerTurn'.
+    // Phase is 'playerTurns' unless the dealer shows an Ace (insurance offered
+    // first) or was dealt a natural blackjack (skips straight to 'dealerTurn').
+    expect(['playerTurns', 'insurance', 'dealerTurn']).toContain(table.phase);
+
+    // Resolve the insurance window, if offered.
+    if (table.phase === 'insurance') {
+      table = resolveInsurancePhase(table);
+    }
     expect(['playerTurns', 'dealerTurn']).toContain(table.phase);
 
     // Drive AI turns to completion.
@@ -238,6 +245,55 @@ describe('full round transition', () => {
     expect(settled.phase).toBe('payout');
     expect(settled.seats[0].hands[0].result).toBe('push');
     expect(settled.seats[0].hands[0].payout).toBe(0);
+  });
+});
+
+describe('insurance', () => {
+  function tableShowingAce() {
+    let table = createInitialTable();
+    table = sitDown(table, 0, 'uid1', 'Alice');
+    table = placeBet(table, 0, 10, {});
+    table = { ...table, bettingEndsAt: 0 };
+    table = dealRound(table);
+    // Force the dealer's up-card to an Ace so the insurance window opens,
+    // regardless of what was actually dealt.
+    table.dealer.cards[0] = card('A');
+    table.dealer.cards[1] = { ...card('9'), faceUp: false };
+    table.phase = 'insurance';
+    table.insuranceEndsAt = Date.now() + 8000;
+    return table;
+  }
+
+  it('records a side bet of half the main bet when insurance is taken', () => {
+    let table = tableShowingAce();
+    table = placeInsurance(table, 0, true);
+    expect(table.seats[0].sideBets.insurance).toBe(5);
+    expect(table.seats[0].sideBets.insuranceOptIn).toBe(true);
+    expect(table.seats[0].sideBets.insuranceDecided).toBe(true);
+  });
+
+  it('records a decision of zero when insurance is declined', () => {
+    let table = tableShowingAce();
+    table = placeInsurance(table, 0, false);
+    expect(table.seats[0].sideBets.insurance).toBe(0);
+    expect(table.seats[0].sideBets.insuranceOptIn).toBe(false);
+    expect(table.seats[0].sideBets.insuranceDecided).toBe(true);
+  });
+
+  it('moves to playerTurns once the insurance window resolves (no dealer blackjack)', () => {
+    let table = tableShowingAce();
+    table.dealer.cards[1] = { ...card('9'), faceUp: false };
+    table = resolveInsurancePhase(table);
+    expect(table.phase).toBe('playerTurns');
+    expect(table.insuranceEndsAt).toBeNull();
+  });
+
+  it('reveals and settles immediately on a dealer blackjack', () => {
+    let table = tableShowingAce();
+    table.dealer.cards[1] = { ...card('K'), faceUp: false };
+    table = resolveInsurancePhase(table);
+    expect(table.phase).toBe('dealerTurn');
+    expect(table.dealer.cards.every(c => c.faceUp)).toBe(true);
   });
 });
 

@@ -17,6 +17,7 @@ export const RESHUFFLE_THRESHOLD = 52; // reshuffle when shoe drops below one de
 export const BET_DENOMINATIONS = [1, 5, 10, 25, 50, 100, 500, 1000];
 
 export const BETTING_DURATION_MS = 15000;
+export const INSURANCE_DURATION_MS = 8000;
 export const TURN_DURATION_MS = 20000;
 export const PAYOUT_DURATION_MS = 5000;
 export const DEALER_STEP_DELAY_MS = 900;
@@ -179,7 +180,7 @@ export function computeAIBet(bankroll) {
 // ── SEAT / TABLE FACTORIES ───────────────────────────────────────────────────
 
 function emptySideBets() {
-  return { perfectPairs: 0, twentyOnePlusThree: 0, insurance: 0, insuranceOptIn: false };
+  return { perfectPairs: 0, twentyOnePlusThree: 0, insurance: 0, insuranceOptIn: false, insuranceDecided: false };
 }
 
 function createAISeat(name) {
@@ -208,6 +209,7 @@ export function createInitialTable() {
     activeHand: 0,
     bettingEndsAt: Date.now() + BETTING_DURATION_MS,
     turnDeadline: null,
+    insuranceEndsAt: null,
     payoutEndsAt: null,
     roundNumber: 1,
   };
@@ -360,13 +362,39 @@ export function dealRound(table) {
     activeSeat: null,
     activeHand: 0,
     turnDeadline: null,
+    insuranceEndsAt: null,
   };
+
+  if (dealerHasAce) {
+    return { ...table2, phase: 'insurance', insuranceEndsAt: Date.now() + INSURANCE_DURATION_MS };
+  }
 
   if (isBlackjack(dealerCards)) {
     return revealDealerHole(table2);
   }
 
   return placeActiveSeat(table2, findNextActiveHand(seats, 0, -1));
+}
+
+/** Records a human seat's insurance decision while the dealer shows an Ace. */
+export function placeInsurance(table, seatIndex, takeInsurance) {
+  if (table.phase !== 'insurance') return table;
+  const seats = table.seats.map((s, i) => {
+    if (i !== seatIndex || !s.hands.length) return s;
+    const insurance = takeInsurance ? Math.floor(s.bet / 2) : 0;
+    return { ...s, sideBets: { ...s.sideBets, insurance, insuranceOptIn: takeInsurance, insuranceDecided: true } };
+  });
+  return { ...table, seats };
+}
+
+/** Ends the insurance window: settle immediately on a dealer blackjack, else begin player turns. */
+export function resolveInsurancePhase(table) {
+  if (table.phase !== 'insurance') return table;
+  const table2 = { ...table, insuranceEndsAt: null };
+  if (isBlackjack(table.dealer.cards)) {
+    return revealDealerHole(table2);
+  }
+  return placeActiveSeat({ ...table2, phase: 'playerTurns' }, findNextActiveHand(table2.seats, 0, -1));
 }
 
 // ── PLAYER ACTIONS ───────────────────────────────────────────────────────────
@@ -604,6 +632,7 @@ export function startBettingPhase(table) {
     activeHand: 0,
     bettingEndsAt: Date.now() + BETTING_DURATION_MS,
     turnDeadline: null,
+    insuranceEndsAt: null,
     payoutEndsAt: null,
     roundNumber: table.roundNumber + 1,
   };

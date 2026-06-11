@@ -196,7 +196,7 @@
 }
 
 /* Casino-chip styling for a seat's current bet, echoing the felt's printed
-   betting circles. */
+   betting circles. Color reflects the largest denomination in the bet. */
 .bj-chip {
   width: 38px;
   height: 38px;
@@ -208,7 +208,7 @@
   font-size: 0.7rem;
   color: #fff;
   background:
-    repeating-conic-gradient(#b91c1c 0deg 30deg, #fff 30deg 60deg);
+    repeating-conic-gradient(var(--chip-color, #b91c1c) 0deg 30deg, #fff 30deg 60deg);
   border: 2px solid rgba(255,255,255,0.7);
   box-shadow: 0 2px 6px rgba(0,0,0,0.45), inset 0 0 0 4px rgba(0,0,0,0.35);
   text-shadow: 0 1px 2px rgba(0,0,0,0.6);
@@ -218,6 +218,26 @@
   font-size: 0.75rem;
   color: var(--gold-bright);
   font-weight: 700;
+}
+
+/* Live preview of chips clicked during betting, before "Place Bet". */
+.bj-pending-chips {
+  display: flex;
+  justify-content: center;
+}
+
+.bj-mini-chip {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: repeating-conic-gradient(var(--chip-color, #b91c1c) 0deg 30deg, #fff 30deg 60deg);
+  border: 1.5px solid rgba(255,255,255,0.7);
+  box-shadow: 0 1px 3px rgba(0,0,0,0.45);
+  margin-left: -7px;
+}
+
+.bj-mini-chip:first-child {
+  margin-left: 0;
 }
 
 .bj-hand {
@@ -315,17 +335,64 @@
   width: 44px;
   height: 44px;
   border-radius: 50%;
-  border: 2px dashed rgba(212,175,106,0.5);
-  background: rgba(212,175,106,0.12);
-  color: var(--gold-bright);
-  font-weight: 700;
-  font-size: 0.8rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: repeating-conic-gradient(var(--chip-color, #d4af6a) 0deg 30deg, #fff 30deg 60deg);
+  border: 2px solid rgba(255,255,255,0.7);
+  box-shadow: 0 2px 6px rgba(0,0,0,0.45), inset 0 0 0 4px rgba(0,0,0,0.35);
+  color: #fff;
+  font-weight: 800;
+  font-size: 0.7rem;
+  text-shadow: 0 1px 2px rgba(0,0,0,0.6);
   cursor: pointer;
+  transition: transform 0.1s ease;
+}
+
+.bj-denom-chip:active {
+  transform: translateY(2px) scale(0.95);
 }
 
 .bj-denom-chip:disabled {
   opacity: 0.35;
   cursor: not-allowed;
+}
+
+/* Chips clicked into the bet, shown as an overlapping stack — click one to
+   take it back off the table. */
+.bj-chip-stack-row {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 34px;
+}
+
+.bj-chip-stack-hint {
+  font-size: 0.75rem;
+  color: rgba(255,255,255,0.4);
+  font-style: italic;
+}
+
+.bj-stack-chip {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: repeating-conic-gradient(var(--chip-color, #d4af6a) 0deg 30deg, #fff 30deg 60deg);
+  border: 2px solid rgba(255,255,255,0.7);
+  box-shadow: 0 2px 4px rgba(0,0,0,0.45), inset 0 0 0 3px rgba(0,0,0,0.35);
+  color: #fff;
+  font-weight: 800;
+  font-size: 0.65rem;
+  text-shadow: 0 1px 2px rgba(0,0,0,0.6);
+  cursor: pointer;
+  margin-left: -14px;
+}
+
+.bj-stack-chip:first-child {
+  margin-left: 0;
 }
 
 .bj-side-bets {
