@@ -254,19 +254,20 @@ export default function BlackjackTable() {
           {/* ── SEATS ── */}
           <div className="bj-seats">
             {table.seats.map((seat, i) => (
-              <SeatView
-                key={i}
-                seat={seat}
-                seatIndex={i}
-                isMe={i === mySeatIndex}
-                isActive={table.phase === 'playerTurns' && table.activeSeat === i}
-                activeHand={table.activeHand}
-                phase={table.phase}
-                canSit={seat.isAI && table.phase === 'betting' && mySeatIndex === -1}
-                canStand={i === mySeatIndex}
-                onSit={() => handleSit(i)}
-                onStand={() => handleStand(i)}
-              />
+              <div key={i} className={`bj-seat-wrap bj-pos-${i}`}>
+                <SeatView
+                  seat={seat}
+                  seatIndex={i}
+                  isMe={i === mySeatIndex}
+                  isActive={table.phase === 'playerTurns' && table.activeSeat === i}
+                  activeHand={table.activeHand}
+                  phase={table.phase}
+                  canSit={seat.isAI && table.phase === 'betting' && mySeatIndex === -1}
+                  canStand={i === mySeatIndex}
+                  onSit={() => handleSit(i)}
+                  onStand={() => handleStand(i)}
+                />
+              </div>
             ))}
           </div>
         </div>

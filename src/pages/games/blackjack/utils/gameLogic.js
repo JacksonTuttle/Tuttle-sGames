@@ -582,7 +582,7 @@ export function startBettingPhase(table) {
         hands: [],
         activeHandIndex: 0,
         sideBetResults: {},
-        lastNetChange: undefined,
+        lastNetChange: null,
       };
     }
     return {
@@ -592,7 +592,7 @@ export function startBettingPhase(table) {
       hands: [],
       activeHandIndex: 0,
       sideBetResults: {},
-      lastNetChange: undefined,
+      lastNetChange: null,
     };
   });
 
