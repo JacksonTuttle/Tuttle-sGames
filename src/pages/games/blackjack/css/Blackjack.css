@@ -395,22 +395,101 @@
   margin-left: 0;
 }
 
-.bj-side-bets {
+/* Bet-target tabs (Main Bet / Perfect Pairs / 21+3) — pick which felt spot
+   the chip-denomination row currently adds chips to. */
+.bj-bet-targets {
+  display: flex;
+  gap: 6px;
+}
+
+.bj-bet-target {
+  flex: 1;
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  font-size: 0.8rem;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 4px;
+  border-radius: 10px;
+  border: 1px solid rgba(255,255,255,0.15);
+  background: rgba(0,0,0,0.2);
   color: rgba(255,255,255,0.7);
+  cursor: pointer;
 }
 
-.bj-side-bet {
+.bj-bet-target.selected {
+  border-color: var(--gold-dim);
+  background: rgba(212,175,106,0.15);
+  color: var(--gold-bright);
+}
+
+.bj-bet-target-label {
+  font-size: 0.68rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.bj-bet-target-amount {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 1rem;
+}
+
+/* Felt betting spots: Perfect Pairs (left) — Main Bet (center) — 21+3 (right),
+   mirroring the painted circles on a real blackjack table. */
+.bj-bet-spots {
   display: flex;
   align-items: center;
-  gap: 8px;
+  justify-content: center;
+  gap: 6px;
 }
 
-.bj-side-bet span {
-  flex: 1;
+.bj-bet-spot-empty {
+  width: 28px;
+  height: 28px;
+}
+
+.bj-chip.side {
+  width: 28px;
+  height: 28px;
+  font-size: 0.55rem;
+  flex-direction: column;
+  gap: 0;
+}
+
+.bj-chip-label {
+  display: block;
+  font-size: 0.5rem;
+  line-height: 1;
+}
+
+/* Enlarged view of the active player's hand(s), shown above the action
+   buttons during their turn so the cards are easy to read on mobile. */
+.bj-myhand-panel {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.bj-myhand {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 12px;
+  opacity: 0.55;
+  transition: opacity 0.2s ease;
+}
+
+.bj-myhand.active {
+  opacity: 1;
+  outline: 2px solid var(--gold);
+}
+
+.bj-card-row.big .golf-card {
+  --cw: 64px;
+  --ch: 94px;
 }
 
 .bj-action-row {
@@ -423,4 +502,63 @@
 .bj-action-row .golf-btn {
   flex: 1;
   min-width: 70px;
+}
+
+/* ── ANIMATIONS ─────────────────────────────────────────────────────────── */
+
+@keyframes bj-deal-in {
+  from { opacity: 0; transform: translateY(-18px) scale(0.8); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+/* Cards animate in as they're dealt onto the felt or into the big-hand view. */
+.bj-card-row .golf-card {
+  animation: bj-deal-in 0.32s ease-out;
+}
+
+@keyframes bj-chip-drop {
+  from { opacity: 0; transform: translateY(-14px) scale(0.5); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+/* Chips pop onto the felt when a bet is placed or previewed. */
+.bj-chip, .bj-mini-chip, .bj-stack-chip {
+  animation: bj-chip-drop 0.25s ease-out;
+}
+
+@keyframes bj-active-glow {
+  0%, 100% { box-shadow: 0 0 0 1px rgba(183, 148, 244, 0.35), 0 0 14px rgba(183, 148, 244, 0.3); }
+  50% { box-shadow: 0 0 0 1px rgba(183, 148, 244, 0.6), 0 0 22px rgba(183, 148, 244, 0.55); }
+}
+
+/* The seat whose turn it is pulses gently to draw the eye. */
+.bj-seat.active {
+  animation: bj-active-glow 1.6s ease-in-out infinite;
+}
+
+@keyframes bj-tag-pop {
+  from { opacity: 0; transform: scale(0.5); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+.bj-tag {
+  animation: bj-tag-pop 0.25s ease-out;
+}
+
+@keyframes bj-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.bj-phase-msg, .bj-insurance-line {
+  animation: bj-fade-in 0.4s ease-out;
+}
+
+@keyframes bj-banner-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.6; }
+}
+
+.bj-insurance-line {
+  animation: bj-banner-pulse 1.6s ease-in-out infinite;
 }

@@ -199,6 +199,32 @@ function createAISeat(name) {
   };
 }
 
+function createHumanSeat(uid, name) {
+  return {
+    occupied: true,
+    uid,
+    name,
+    isAI: false,
+    bankroll: 0,
+    bet: 0,
+    sideBets: emptySideBets(),
+    hands: [],
+    activeHandIndex: 0,
+    sideBetResults: {},
+    leavingAfterRound: false,
+  };
+}
+
+// Fills a seat that's about to become vacant: the next person waiting in the
+// queue takes it, otherwise it reverts to an AI bot.
+function fillVacantSeat(queue, fallbackAIName) {
+  if (queue.length > 0) {
+    const [next, ...rest] = queue;
+    return { seat: createHumanSeat(next.uid, next.name), queue: rest };
+  }
+  return { seat: createAISeat(fallbackAIName), queue };
+}
+
 export function createInitialTable() {
   return {
     phase: 'betting',
@@ -212,6 +238,7 @@ export function createInitialTable() {
     insuranceEndsAt: null,
     payoutEndsAt: null,
     roundNumber: 1,
+    queue: [],
   };
 }
 
@@ -220,35 +247,44 @@ export function createInitialTable() {
 export function sitDown(table, seatIndex, uid, name) {
   const seat = table.seats[seatIndex];
   if (table.phase !== 'betting' || !seat.isAI) return table;
-  const seats = table.seats.map((s, i) => {
-    if (i !== seatIndex) return s;
-    return {
-      occupied: true,
-      uid,
-      name,
-      isAI: false,
-      bankroll: 0,
-      bet: 0,
-      sideBets: emptySideBets(),
-      hands: [],
-      activeHandIndex: 0,
-      sideBetResults: {},
-      leavingAfterRound: false,
-    };
-  });
-  return { ...table, seats };
+  if (table.seats.some(s => s.uid === uid)) return table;
+  const seats = table.seats.map((s, i) => (i === seatIndex ? createHumanSeat(uid, name) : s));
+  const queue = (table.queue || []).filter(q => q.uid !== uid);
+  return { ...table, seats, queue };
 }
 
 export function standUp(table, seatIndex) {
   const seat = table.seats[seatIndex];
   if (seat.isAI) return table;
   if (table.phase === 'betting' && seat.hands.length === 0) {
-    const seats = table.seats.map((s, i) => (i === seatIndex ? createAISeat(seat.name + ' (AI)') : s));
-    return { ...table, seats };
+    const { seat: replacement, queue } = fillVacantSeat(table.queue || [], seat.name + ' (AI)');
+    const seats = table.seats.map((s, i) => (i === seatIndex ? replacement : s));
+    return { ...table, seats, queue };
   }
-  // Mid-round: revert to AI once the round finishes
+  // Mid-round: revert to AI (or seat the next queued player) once the round finishes
   const seats = table.seats.map((s, i) => (i === seatIndex ? { ...s, leavingAfterRound: true } : s));
   return { ...table, seats };
+}
+
+// Lets a spectator wait for a seat: if an AI seat is currently open during
+// betting, they take it immediately; otherwise they're added to the queue
+// and will be seated automatically as soon as a spot frees up.
+export function joinQueue(table, uid, name) {
+  if (table.seats.some(s => s.uid === uid)) return table;
+  const queue = table.queue || [];
+  if (queue.some(q => q.uid === uid)) return table;
+
+  if (table.phase === 'betting') {
+    const aiSeatIndex = table.seats.findIndex(s => s.isAI);
+    if (aiSeatIndex !== -1) {
+      return sitDown(table, aiSeatIndex, uid, name);
+    }
+  }
+  return { ...table, queue: [...queue, { uid, name }] };
+}
+
+export function leaveQueue(table, uid) {
+  return { ...table, queue: (table.queue || []).filter(q => q.uid !== uid) };
 }
 
 // ── BETTING ──────────────────────────────────────────────────────────────────
@@ -303,8 +339,21 @@ export function dealRound(table) {
   let shoe = table.shoe.length < RESHUFFLE_THRESHOLD ? createShoe() : [...table.shoe];
   const draw = () => ({ ...shoe.pop(), faceUp: true });
 
-  // AI seats with no bet yet place one now.
+  // Human seats that didn't place a bet this round lose their seat — the
+  // next player in the queue (or an AI bot) takes over, and they'll need to
+  // queue/sit down again to play.
+  let queue = table.queue || [];
   let seats = table.seats.map(s => {
+    if (!s.isAI && s.occupied && s.bet <= 0) {
+      const filled = fillVacantSeat(queue, s.name + ' (AI)');
+      queue = filled.queue;
+      return filled.seat;
+    }
+    return s;
+  });
+
+  // AI seats with no bet yet place one now.
+  seats = seats.map(s => {
     if (s.isAI && s.bet <= 0) {
       return { ...s, bet: computeAIBet(s.bankroll) };
     }
@@ -356,6 +405,7 @@ export function dealRound(table) {
   let table2 = {
     ...table,
     shoe,
+    queue,
     dealer: { cards: dealerCards },
     seats,
     phase: 'playerTurns',
@@ -596,9 +646,12 @@ export function settleRound(table) {
 // ── NEXT ROUND ───────────────────────────────────────────────────────────────
 
 export function startBettingPhase(table) {
+  let queue = table.queue || [];
   const seats = table.seats.map(seat => {
     if (seat.leavingAfterRound) {
-      return createAISeat(seat.name.replace(/ \(AI\)$/, '') + ' (AI)');
+      const filled = fillVacantSeat(queue, seat.name.replace(/ \(AI\)$/, '') + ' (AI)');
+      queue = filled.queue;
+      return filled.seat;
     }
     if (seat.isAI) {
       const bankroll = seat.bankroll <= 0 ? STARTING_AI_BANKROLL : seat.bankroll;
@@ -627,6 +680,7 @@ export function startBettingPhase(table) {
   return {
     ...table,
     seats,
+    queue,
     phase: 'betting',
     activeSeat: null,
     activeHand: 0,
