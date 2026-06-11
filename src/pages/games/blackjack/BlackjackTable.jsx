@@ -16,6 +16,14 @@ import './css/Blackjack.css';
 
 const TABLE_REF = doc(db, 'blackjackTables', 'main');
 
+// Oval seating: seats 1 & 6 at the outer edges, 2 & 5 a row in,
+// 3 & 4 innermost at the bottom-center.
+const SEAT_ROWS = [
+  { indices: [0, 5], className: 'bj-row-outer' },
+  { indices: [1, 4], className: 'bj-row-mid' },
+  { indices: [2, 3], className: 'bj-row-inner' },
+];
+
 export default function BlackjackTable() {
   const navigate = useNavigate();
   const [table, setTable] = useState(null);
@@ -253,20 +261,24 @@ export default function BlackjackTable() {
 
           {/* ── SEATS ── */}
           <div className="bj-seats">
-            {table.seats.map((seat, i) => (
-              <div key={i} className={`bj-seat-wrap bj-pos-${i}`}>
-                <SeatView
-                  seat={seat}
-                  seatIndex={i}
-                  isMe={i === mySeatIndex}
-                  isActive={table.phase === 'playerTurns' && table.activeSeat === i}
-                  activeHand={table.activeHand}
-                  phase={table.phase}
-                  canSit={seat.isAI && table.phase === 'betting' && mySeatIndex === -1}
-                  canStand={i === mySeatIndex}
-                  onSit={() => handleSit(i)}
-                  onStand={() => handleStand(i)}
-                />
+            {SEAT_ROWS.map(({ indices, className }) => (
+              <div key={className} className={`bj-seat-row ${className}`}>
+                {indices.map(i => (
+                  <div key={i} className="bj-seat-wrap">
+                    <SeatView
+                      seat={table.seats[i]}
+                      seatIndex={i}
+                      isMe={i === mySeatIndex}
+                      isActive={table.phase === 'playerTurns' && table.activeSeat === i}
+                      activeHand={table.activeHand}
+                      phase={table.phase}
+                      canSit={table.seats[i].isAI && table.phase === 'betting' && mySeatIndex === -1}
+                      canStand={i === mySeatIndex}
+                      onSit={() => handleSit(i)}
+                      onStand={() => handleStand(i)}
+                    />
+                  </div>
+                ))}
               </div>
             ))}
           </div>
