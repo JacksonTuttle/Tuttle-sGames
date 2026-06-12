@@ -2,7 +2,8 @@ import { useState, useMemo, useEffect, useRef } from "react";
 import { doc } from "firebase/firestore";
 import { db, auth } from "../firebase";
 import { usePresence } from "../hooks/usePresence";
-import { listenIncomingRequests, listenGameInvites } from "../utils/friends";
+import { listenIncomingRequests } from "../utils/friends";
+import { useGameInvites } from "../hooks/useGameInvites";
 import { shortName } from "../utils/format";
 import { playLobbyPing } from "../utils/sound";
 import FriendsPage from "./FriendsPage";
@@ -20,10 +21,14 @@ const INVITE_GAME_LABELS = { golf: "Golf", fivecrowns: "Five Crowns" };
 export default function HomePage() {
   const [tab, setTab] = useState("games");
   const [toast, setToast] = useState(null); // { msg, id }
+  const [incomingRequestCount, setIncomingRequestCount] = useState(0);
 
   const uid = auth.currentUser?.uid;
   const userDocRef = useMemo(() => (uid ? doc(db, "users", uid) : null), [uid]);
   usePresence(userDocRef, PRESENCE_INTERVAL_MS);
+
+  const invites = useGameInvites(uid);
+  const mailCount = incomingRequestCount + invites.length;
 
   useEffect(() => {
     if (!toast) return;
@@ -40,6 +45,7 @@ export default function HomePage() {
   useEffect(() => {
     if (!uid) return;
     const unsubRequests = listenIncomingRequests(uid, (requests) => {
+      setIncomingRequestCount(requests.length);
       const ids = new Set(requests.map(r => r.id));
       if (seenRequestIds.current) {
         for (const r of requests) {
@@ -52,22 +58,23 @@ export default function HomePage() {
       seenRequestIds.current = ids;
     });
 
-    const unsubInvites = listenGameInvites(uid, (invites) => {
-      const ids = new Set(invites.map(i => i.id));
-      if (seenInviteIds.current) {
-        for (const inv of invites) {
-          if (!seenInviteIds.current.has(inv.id)) {
-            const label = INVITE_GAME_LABELS[inv.game] || inv.game;
-            setToast({ msg: `${shortName(inv.fromName)} invited you to ${label}`, id: Date.now() });
-            playLobbyPing();
-          }
+    return () => { unsubRequests(); };
+  }, [uid]);
+
+  // Pop a toast for any newly-arrived (and still valid) game invite.
+  useEffect(() => {
+    const ids = new Set(invites.map(i => i.id));
+    if (seenInviteIds.current) {
+      for (const inv of invites) {
+        if (!seenInviteIds.current.has(inv.id)) {
+          const label = INVITE_GAME_LABELS[inv.game] || inv.game;
+          setToast({ msg: `${shortName(inv.fromName)} invited you to ${label}`, id: Date.now() });
+          playLobbyPing();
         }
       }
-      seenInviteIds.current = ids;
-    });
-
-    return () => { unsubRequests(); unsubInvites(); };
-  }, [uid]);
+    }
+    seenInviteIds.current = ids;
+  }, [invites]);
 
   return (
     <div className="home-container">
@@ -85,6 +92,7 @@ export default function HomePage() {
           onClick={() => setTab("friends")}
         >
           👥 Friends
+          {mailCount > 0 && <span className="nav-mail-badge">{mailCount > 9 ? '9+' : mailCount}</span>}
         </button>
 
         <button

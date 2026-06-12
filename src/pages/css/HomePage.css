@@ -43,6 +43,7 @@
 }
 
 .nav-btn {
+  position: relative;
   background: none;
   border: none;
   color: var(--ink-dim);
@@ -55,6 +56,24 @@
   /* Remove default iOS button styling */
   -webkit-appearance: none;
   appearance: none;
+}
+
+.nav-mail-badge {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: #e0473e;
+  color: white;
+  font-size: 0.7rem;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
 }
 
 .nav-btn.active {

@@ -7,6 +7,7 @@ import LobbyPlayerList from '../../../components/LobbyPlayerList';
 import ShareCodeButton from '../../../components/ShareCodeButton';
 import InviteFriendButton from '../../../components/InviteFriendButton';
 import ConfirmModal from '../../../components/ConfirmModal';
+import RoomChat from '../../../components/RoomChat';
 import { fetchUserPhotoURL } from '../../../utils/profilePhoto';
 import { setActiveGame, clearActiveGame } from '../../../utils/friends';
 import { playLobbyPing } from '../../../utils/sound';
@@ -256,6 +257,8 @@ export default function FiveCrownsHostGame() {
           ]}
         />
       )}
+
+      <RoomChat roomCollection="fivecrownRooms" roomId={roomId} />
     </div>
   );
 }

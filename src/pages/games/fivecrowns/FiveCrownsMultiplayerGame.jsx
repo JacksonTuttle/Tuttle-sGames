@@ -17,6 +17,7 @@ import HandRow from '../../../components/game/HandRow';
 import ReconnectOverlay from '../../../components/game/ReconnectOverlay';
 import DrawRevealOverlay from '../../../components/game/DrawRevealOverlay';
 import PlayerAvatar from '../../../components/PlayerAvatar';
+import RoomChat from '../../../components/RoomChat';
 import { aiAvatarEmoji } from '../../../utils/aiAvatars';
 import {
   fcHandScore, reshuffleIfNeeded, computeFCAIMove, canGoOutByDiscarding,
@@ -716,6 +717,7 @@ export default function FiveCrownsMultiplayerGame() {
         />
       )}
 
+      <RoomChat roomCollection="fivecrownRooms" roomId={roomId} />
     </div>
   );
 }

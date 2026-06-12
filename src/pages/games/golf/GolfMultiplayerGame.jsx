@@ -23,6 +23,7 @@ import CardGrid from '../../../components/CardGrid';
 import { DeckPile, DiscardPile } from '../../../components/FeltPiles';
 import PlayerStandingsList from '../../../components/PlayerStandingsList';
 import ConfirmModal from '../../../components/ConfirmModal';
+import RoomChat from '../../../components/RoomChat';
 import PlayerAvatar from '../../../components/PlayerAvatar';
 import { aiAvatarEmoji } from '../../../utils/aiAvatars';
 import { shortName } from '../../../utils/format';
@@ -792,6 +793,7 @@ export default function GolfMultiplayerGame() {
         />
       )}
 
+      <RoomChat roomCollection="golfRooms" roomId={roomId} />
     </div>
   );
 }

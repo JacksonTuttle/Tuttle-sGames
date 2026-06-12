@@ -7,10 +7,11 @@ import ConfirmModal from '../components/ConfirmModal';
 import { shortName, formatLastSeen, isOnline, lastSeenMillis } from '../utils/format';
 import { joinRoomByCode } from '../utils/joinRoom';
 import { GAME_INFO } from '../utils/gameInfo';
+import { useGameInvites } from '../hooks/useGameInvites';
 import {
   fetchOrCreateFriendCode, findUidByFriendCode, sendFriendRequest, cancelFriendRequest,
   respondToFriendRequest, removeFriend, listenIncomingRequests, listenOutgoingRequests,
-  listenFriendUids, fetchUserProfiles, listenUserProfiles, listenGameInvites, dismissGameInvite,
+  listenFriendUids, fetchUserProfiles, listenUserProfiles, dismissGameInvite,
 } from '../utils/friends';
 import './css/FriendsPage.css';
 
@@ -33,7 +34,7 @@ export default function FriendsPage() {
   const [friends, setFriends] = useState([]);
   const [incoming, setIncoming] = useState([]);
   const [outgoing, setOutgoing] = useState([]);
-  const [invites, setInvites] = useState([]);
+  const invites = useGameInvites(myUid);
 
   const [searchCode, setSearchCode] = useState('');
   const [searchBusy, setSearchBusy] = useState(false);
@@ -60,7 +61,6 @@ export default function FriendsPage() {
       listenFriendUids(myUid, setFriendUids),
       listenIncomingRequests(myUid, setIncoming),
       listenOutgoingRequests(myUid, setOutgoing),
-      listenGameInvites(myUid, setInvites),
     ];
     return () => unsubs.forEach(u => u());
   }, [myUid]);
@@ -158,7 +158,7 @@ export default function FriendsPage() {
 
         {invites.length > 0 && (
           <div className="settings-section">
-            <h2 className="settings-section-label">Game Invites</h2>
+            <h2 className="settings-section-label">📬 Mailbox — Game Invites</h2>
             <div className="golf-player-list">
               {invites.map(invite => (
                 <div key={invite.id} className="golf-player-item friend-invite-item">
