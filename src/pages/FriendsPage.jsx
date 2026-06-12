@@ -6,17 +6,13 @@ import ShareCodeButton from '../components/ShareCodeButton';
 import ConfirmModal from '../components/ConfirmModal';
 import { shortName, formatLastSeen, isOnline, lastSeenMillis } from '../utils/format';
 import { joinRoomByCode } from '../utils/joinRoom';
+import { GAME_INFO } from '../utils/gameInfo';
 import {
   fetchOrCreateFriendCode, findUidByFriendCode, sendFriendRequest, cancelFriendRequest,
   respondToFriendRequest, removeFriend, listenIncomingRequests, listenOutgoingRequests,
   listenFriendUids, fetchUserProfiles, listenUserProfiles, listenGameInvites, dismissGameInvite,
 } from '../utils/friends';
 import './css/FriendsPage.css';
-
-const GAME_INFO = {
-  golf: { label: 'Golf', collection: 'golfRooms', route: '/golf' },
-  fivecrowns: { label: 'Five Crowns', collection: 'fivecrownRooms', route: '/fivecrowns' },
-};
 
 const SUB_TABS = [
   { key: 'friends', label: 'Friends' },

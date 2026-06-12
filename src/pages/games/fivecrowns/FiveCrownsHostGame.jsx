@@ -210,7 +210,11 @@ export default function FiveCrownsHostGame() {
         <div>
           <div className="golf-section-label">Room Code — share with friends</div>
           <div className="golf-room-code">{roomId}</div>
-          <ShareCodeButton roomId={roomId} gameName="Five Crowns" />
+          <ShareCodeButton
+            roomId={roomId}
+            gameName="Five Crowns"
+            shareText={`Join me for Five Crowns — room code ${roomId} — or just tap this link: ${window.location.origin}${window.location.pathname}#/join/fivecrowns/${roomId}`}
+          />
         </div>
 
         <div>

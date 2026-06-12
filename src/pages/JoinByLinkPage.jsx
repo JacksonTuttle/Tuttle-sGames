@@ -1,0 +1,54 @@
+import { useState, useEffect } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
+import { auth } from '../firebase';
+import { joinRoomByCode } from '../utils/joinRoom';
+import { GAME_INFO } from '../utils/gameInfo';
+import './css/FriendsPage.css';
+
+// Landing page for a shared room-code link (e.g. .../#/join/golf/ABC123) —
+// joins the room with one tap instead of typing the code in manually.
+export default function JoinByLinkPage() {
+  const { game, code } = useParams();
+  const navigate = useNavigate();
+  const user = auth.currentUser;
+  const displayName = user?.displayName || user?.email?.split('@')[0] || 'Player';
+
+  const [error, setError] = useState('');
+  const info = GAME_INFO[game];
+
+  useEffect(() => {
+    if (!info) { setError('Unknown game.'); return; }
+    let cancelled = false;
+    (async () => {
+      try {
+        const route = await joinRoomByCode({
+          roomCollection: info.collection, gameRoute: info.route, code, user, displayName,
+        });
+        if (!cancelled) navigate(route, { replace: true });
+      } catch (err) {
+        if (!cancelled) setError(err.message || 'Could not join that game.');
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [game, code]);
+
+  return (
+    <div className="settings-container friends-page">
+      <div className="settings-content">
+        <h1 className="settings-title">Join Game</h1>
+        <div className="settings-section">
+          {error ? (
+            <>
+              <div className="golf-error">{error}</div>
+              <button className="golf-btn" style={{ width: '100%', marginTop: 12 }} onClick={() => navigate('/home')}>
+                Back to Home
+              </button>
+            </>
+          ) : (
+            <div className="golf-info">Joining {info?.label || game} — room code {code}...</div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
