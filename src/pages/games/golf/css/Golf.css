@@ -456,6 +456,13 @@
   background: rgba(255,255,255,0.08);
 }
 
+/* Small avatar shown inline with a seat label during play */
+.golf-seat-avatar {
+  width: 20px;
+  height: 20px;
+  font-size: 0.7rem;
+}
+
 .golf-status-badge {
   font-size: 0.8rem;
   padding: 3px 10px;

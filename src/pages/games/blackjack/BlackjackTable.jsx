@@ -6,6 +6,7 @@ import PlayingCard from '../../../components/PlayingCard';
 import PlayerAvatar from '../../../components/PlayerAvatar';
 import { shortName } from '../../../utils/format';
 import { listenUserCoins, claimDailyBonus, canClaimDailyBonus, nextBonusAt, STARTING_COINS } from '../../../utils/coins';
+import { aiAvatarEmojiByIndex } from '../../../utils/aiAvatars';
 import {
   createInitialTable, dealRound, applyPlayerAction, advanceAfterAction, playAITurn,
   runDealerTurn, startBettingPhase, sitDown, standUp, placeBet, handValue,
@@ -578,7 +579,12 @@ function SeatView({ seat, seatIndex, isMe, isActive, activeHand, phase, canSit, 
   return (
     <div className={`bj-seat${isActive ? ' active' : ''}${isMe ? ' mine' : ''}`}>
       <div className="bj-seat-header">
-        <PlayerAvatar name={seat.name} className="bj-seat-avatar" />
+        <PlayerAvatar
+          name={seat.name}
+          photoURL={seat.photoURL}
+          emoji={seat.isAI ? aiAvatarEmojiByIndex(seatIndex) : undefined}
+          className="bj-seat-avatar"
+        />
         <span className="bj-seat-name">{shortName(seat.name)}{seat.isAI ? ' (AI)' : ''}</span>
       </div>
 

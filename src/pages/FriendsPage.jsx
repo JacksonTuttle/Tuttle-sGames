@@ -242,7 +242,7 @@ export default function FriendsPage() {
                 <ShareCodeButton
                   roomId={myCode}
                   gameName="TuttlesGames"
-                  shareText={`Add me on TuttlesGames! My friend code is ${myCode}`}
+                  shareText={`Add me on TuttlesGames! My friend code is ${myCode} — or just tap this link: ${window.location.origin}${window.location.pathname}#/addfriend/${myCode}`}
                 />
               </>
             ) : (

@@ -15,6 +15,7 @@ import {
   isHandComplete, createShuffledDeck,
   liveHandScore, computeAIMove, reshuffleIfNeeded,
   nextPlayerUid, endRoundGs, concludeTurnUid,
+  buildInitialMultiplayerState,
 } from './utils/gameLogic';
 import './css/Golf.css';
 import PlayingCard from '../../../components/PlayingCard';
@@ -22,6 +23,8 @@ import CardGrid from '../../../components/CardGrid';
 import { DeckPile, DiscardPile } from '../../../components/FeltPiles';
 import PlayerStandingsList from '../../../components/PlayerStandingsList';
 import ConfirmModal from '../../../components/ConfirmModal';
+import PlayerAvatar from '../../../components/PlayerAvatar';
+import { aiAvatarEmoji } from '../../../utils/aiAvatars';
 import { shortName } from '../../../utils/format';
 import { playGoingOutSound, playRoundStartSound, playRoundEndSound, playWinSound, playCardDrawSound, playCardPlaceSound, playOtherTurnSound } from '../../../utils/sound';
 
@@ -312,6 +315,25 @@ export default function GolfMultiplayerGame() {
     recordedResultRef.current = true;
     recordGameResult(myUid, iWon);
   }, [gs?.phase, myUid, iWon]);
+  // Allow the result to be recorded again after a rematch starts a new game.
+  useEffect(() => {
+    if (gs && gs.phase !== 'gameOver') recordedResultRef.current = false;
+  }, [gs?.phase]);
+
+  // ── REMATCH ───────────────────────────────────────────────────────────────
+  const handleRematch = useCallback(async () => {
+    if (!gs || gs.phase !== 'gameOver' || !isHost) return;
+    // Keep the same lineup: anyone replaced by AI mid-game returns as human,
+    // and the original AI seat count is preserved.
+    const humanPlayersForRematch = players
+      .filter(p => !p.isAI || p.wasHuman)
+      .map(p => ({ uid: p.uid, name: p.name, photoURL: p.photoURL ?? null }));
+    const numAIForRematch = players.filter(p => p.isAI && !p.wasHuman).length;
+    const newGameState = buildInitialMultiplayerState(humanPlayersForRematch, {
+      numAI: numAIForRematch, difficulty: gs.difficulty, totalRounds,
+    });
+    await updateDoc(roomRef, { gameState: newGameState });
+  }, [gs, isHost, players, roomRef, totalRounds]);
 
   // Scroll the active opponent's seat into the center of the AI zone so the
   // user can always see whose turn it is without having to scroll manually.
@@ -501,7 +523,10 @@ export default function GolfMultiplayerGame() {
   const mySetupFlips = gs.setupFlips?.[myUid] || 0;
   const myTurnStep = gs.turnStep;
   const isSetup = gs.phase === 'setup';
-  const opponents = players.filter(p => p.uid !== myUid);
+  // Order opponents starting with whoever plays after me, wrapping around —
+  // so the seat order on screen matches the actual turn sequence.
+  const myIdx = Math.max(0, players.findIndex(p => p.uid === myUid));
+  const opponents = [...players.slice(myIdx + 1), ...players.slice(0, myIdx)];
   const getTotal = (uid) => (gs.scores[uid] || []).reduce((s, x) => s + x, 0);
   const myTotal = getTotal(myUid);
   const currentPlayer = players.find(p => p.uid === gs.currentPlayerUid);
@@ -608,7 +633,9 @@ export default function GolfMultiplayerGame() {
         {/* ── OPPONENTS ZONE ── */}
         <div className={zoneClass}>
           {opponents.map(p => {
-            const isThinking = gs.currentPlayerUid === p.uid;
+            // During setup everyone flips peek cards at once — no "current
+            // turn" yet, so don't highlight the host as if play has started.
+            const isThinking = !isSetup && gs.currentPlayerUid === p.uid;
             const pHand = gs.hands[p.uid] || [];
             return (
               <div
@@ -617,6 +644,12 @@ export default function GolfMultiplayerGame() {
                 className={`golf-ai-seat${isThinking ? ' active-seat' : ''}`}
               >
                 <div className="golf-ai-seat-label">
+                  <PlayerAvatar
+                    name={p.name}
+                    photoURL={p.photoURL}
+                    emoji={p.isAI ? aiAvatarEmoji(p.uid) : undefined}
+                    className="golf-seat-avatar"
+                  />
                   {shortName(p.name)}
                   {p.isAI && <span style={{ fontSize: '0.65rem', opacity: 0.5, marginLeft: 2 }}>AI</span>}
                   {isThinking && <span className="golf-thinking-dot" />}
@@ -727,7 +760,16 @@ export default function GolfMultiplayerGame() {
                 })}
               </div>
             </div>
-            <button className="golf-btn primary" style={{ width: '100%', marginTop: 8 }} onClick={() => navigate('/home')}>
+            {isHost ? (
+              <button className="golf-btn primary" style={{ width: '100%', marginTop: 8 }} onClick={handleRematch}>
+                Rematch
+              </button>
+            ) : (
+              <div className="golf-section-label" style={{ textAlign: 'center', marginTop: 8 }}>
+                Waiting for host to start a rematch…
+              </div>
+            )}
+            <button className="golf-btn" style={{ width: '100%', marginTop: 8 }} onClick={() => navigate('/home')}>
               Back to Home
             </button>
           </div>

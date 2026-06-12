@@ -9,6 +9,7 @@ import ForgotPassword from "./pages/auth/ForgotPassword";
 import ResetPassword from "./pages/auth/Resetpassword";
 import HomePage from "./pages/HomePage";
 import EditProfile from "./pages/auth/EditProfile";
+import AddFriendPage from "./pages/AddFriendPage";
 import GolfHowToPlay from "./pages/games/golf/GolfHowToPlay";
 import GolfAIGame from "./pages/games/golf/GolfAIGame";
 import GolfHostGame from "./pages/games/golf/GolfHostGame";
@@ -49,6 +50,7 @@ export default function App() {
         <Route element={<ProtectedRoute />}>
           <Route path="/home" element={<HomePage />} />
           <Route path="/edit-profile" element={<EditProfile />} />
+          <Route path="/addfriend/:code" element={<AddFriendPage />} />
 
           {/* Golf */}
           <Route element={<GameGate game="golf" />}>

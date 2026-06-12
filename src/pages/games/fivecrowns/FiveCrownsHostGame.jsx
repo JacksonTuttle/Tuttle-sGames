@@ -221,6 +221,8 @@ export default function FiveCrownsHostGame() {
             players={players}
             numAI={numAI}
             difficulty={difficulty}
+            currentUid={user?.uid}
+            showYou
             aiAvatarStyle={AI_AVATAR_STYLE}
           />
         </div>

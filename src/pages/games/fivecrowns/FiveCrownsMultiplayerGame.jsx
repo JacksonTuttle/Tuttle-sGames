@@ -16,10 +16,13 @@ import ConfirmModal from '../../../components/ConfirmModal';
 import HandRow from '../../../components/game/HandRow';
 import ReconnectOverlay from '../../../components/game/ReconnectOverlay';
 import DrawRevealOverlay from '../../../components/game/DrawRevealOverlay';
+import PlayerAvatar from '../../../components/PlayerAvatar';
+import { aiAvatarEmoji } from '../../../utils/aiAvatars';
 import {
   fcHandScore, reshuffleIfNeeded, computeFCAIMove, canGoOutByDiscarding,
   wildRank, handSize, TOTAL_ROUNDS, dealNextFCRound,
   nextPlayerUid, revealPlayerUid, endRoundGs, concludeTurnUid,
+  buildInitialFCState,
 } from './utils/gameLogic';
 import { playGoingOutSound, playWinSound, playRoundStartSound, playRoundEndSound, playCardDrawSound, playCardPlaceSound, playOtherTurnSound } from '../../../utils/sound';
 import '../golf/css/Golf.css';
@@ -285,6 +288,26 @@ export default function FiveCrownsMultiplayerGame() {
     recordedResultRef.current = true;
     recordGameResult(myUid, iWon);
   }, [gs?.phase, myUid, iWon]);
+  // Allow the result to be recorded again after a rematch starts a new game.
+  useEffect(() => {
+    if (gs && gs.phase !== 'gameOver') recordedResultRef.current = false;
+  }, [gs?.phase]);
+
+  // ── REMATCH ───────────────────────────────────────────────────────────────
+  const handleRematch = useCallback(async () => {
+    if (!gs || gs.phase !== 'gameOver' || !isHost) return;
+    // Keep the same lineup: anyone replaced by AI mid-game returns as human,
+    // and the original AI seat count/difficulty is preserved.
+    const humanPlayersForRematch = players
+      .filter(p => !p.isAI || p.wasHuman)
+      .map(p => ({ uid: p.uid, name: p.name, photoURL: p.photoURL ?? null }));
+    const aiPlayers = players.filter(p => p.isAI && !p.wasHuman);
+    const difficulty = aiPlayers[0]?.difficulty || 'medium';
+    const newGameState = buildInitialFCState(humanPlayersForRematch, {
+      numAI: aiPlayers.length, difficulty, manualGrouping: gs.manualGrouping,
+    });
+    await updateDoc(roomRef, { gameState: newGameState });
+  }, [gs, isHost, players, roomRef]);
 
   // Scroll the active opponent's seat into the center of the AI zone so the
   // user can always see whose turn it is without having to scroll manually.
@@ -405,7 +428,10 @@ export default function FiveCrownsMultiplayerGame() {
   }
   if (!gs || !gs.hands?.[myUid]) return null;
 
-  const opponents = players.filter(p => p.uid !== myUid);
+  // Order opponents starting with whoever plays after me, wrapping around —
+  // so the seat order on screen matches the actual turn sequence.
+  const myIdx = Math.max(0, players.findIndex(p => p.uid === myUid));
+  const opponents = [...players.slice(myIdx + 1), ...players.slice(0, myIdx)];
   const getTotal = (uid) => (gs.scores[uid] || []).reduce((s, x) => s + x, 0);
   const myTotal = getTotal(myUid);
   const currentPlayer = players.find(p => p.uid === gs.currentPlayerUid);
@@ -517,6 +543,12 @@ export default function FiveCrownsMultiplayerGame() {
                 className={`golf-ai-seat${isThinking ? ' active-seat' : ''}`}
               >
                 <div className="golf-ai-seat-label">
+                  <PlayerAvatar
+                    name={p.name}
+                    photoURL={p.photoURL}
+                    emoji={p.isAI ? aiAvatarEmoji(p.uid) : undefined}
+                    className="golf-seat-avatar"
+                  />
                   {shortName(p.name)}
                   {p.isAI && <span style={{ fontSize: '0.65rem', opacity: 0.5, marginLeft: 2 }}>AI</span>}
                   {isThinking && <span className="golf-thinking-dot" />}
@@ -652,7 +684,16 @@ export default function FiveCrownsMultiplayerGame() {
                 })}
               </div>
             </div>
-            <button className="golf-btn primary" style={{ width: '100%', marginTop: 8 }} onClick={() => navigate('/home')}>
+            {isHost ? (
+              <button className="golf-btn primary" style={{ width: '100%', marginTop: 8 }} onClick={handleRematch}>
+                Rematch
+              </button>
+            ) : (
+              <div className="golf-section-label" style={{ textAlign: 'center', marginTop: 8 }}>
+                Waiting for host to start a rematch…
+              </div>
+            )}
+            <button className="golf-btn" style={{ width: '100%', marginTop: 8 }} onClick={() => navigate('/home')}>
               Back to Home
             </button>
           </div>
