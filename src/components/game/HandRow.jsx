@@ -68,6 +68,50 @@ function cardSlotClasses(card, { justDrawn, groupEnd, armed }) {
   ].filter(Boolean).join(' ') || undefined;
 }
 
+// ── Balanced row-wrap ────────────────────────────────────────────────────────
+//
+// .fc-hand-lg wraps the player's hand to extra rows once it's too wide for one
+// line. Left to the browser, the last row can end up with just 1-2 cards (e.g.
+// 7 cards -> 6 + 1). This hook measures how many cards naturally fit per row
+// and, if the hand needs more than one row, picks a cards-per-row count that
+// splits the hand as evenly as possible (e.g. 7 -> 4 + 3). A `.fc-row-break`
+// element is then inserted after every `perRow`-th card to force the wrap.
+
+function useBalancedRowBreak(containerRef, cardCount, enabled) {
+  const [perRow, setPerRow] = useState(null);
+
+  useEffect(() => {
+    if (!enabled) { setPerRow(null); return; }
+    const el = containerRef.current;
+    if (!el) return;
+
+    const recompute = () => {
+      const containerWidth = el.clientWidth;
+      const slot = el.querySelector('.golf-card');
+      if (!containerWidth || !slot || cardCount === 0) { setPerRow(null); return; }
+      const cardWidth = slot.getBoundingClientRect().width;
+      if (!cardWidth) return;
+      const gap = parseFloat(getComputedStyle(el).columnGap) || 0;
+      const maxPerRow = Math.max(1, Math.floor((containerWidth + gap) / (cardWidth + gap)));
+
+      if (cardCount <= maxPerRow) { setPerRow(null); return; }
+      const numRows = Math.ceil(cardCount / maxPerRow);
+      setPerRow(Math.ceil(cardCount / numRows));
+    };
+
+    recompute();
+    const ro = new ResizeObserver(recompute);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [cardCount, enabled]);
+
+  return perRow;
+}
+
+function RowBreak() {
+  return <div className="fc-row-break" aria-hidden="true" />;
+}
+
 // ── Gap toggle ───────────────────────────────────────────────────────────────
 
 function GapToggle({ active, onToggle }) {
@@ -95,6 +139,8 @@ function ManualHandRow({ cards, selectableIndices, onCardClick, sizeClass }) {
   });
 
   const handRef = useRef(null);
+  const gridRef = useRef(null);
+  const perRow = useBalancedRowBreak(gridRef, cards.length, sizeClass === 'fc-hand-lg');
   const longPressRef = useRef(null);
   const dragRef = useRef(null); // { fromPos, origIdx, startX, cardStep, orderLen, toPos }
   const suppressClickRef = useRef(false);
@@ -242,7 +288,7 @@ function ManualHandRow({ cards, selectableIndices, onCardClick, sizeClass }) {
 
   return (
     <div className={`fc-manual-hand${isDragging ? ' fc-drag-mode' : ''}`} ref={handRef}>
-      <div className={`fc-hand ${sizeClass}`}>
+      <div className={`fc-hand ${sizeClass}`} ref={gridRef}>
         {displayOrder.map((origIdx, pos) => {
           const card = cards[origIdx];
           // Guard: during the single render pass where the hook's order array
@@ -274,6 +320,7 @@ function ManualHandRow({ cards, selectableIndices, onCardClick, sizeClass }) {
                   selectable={!isDragging && selectableIndices.includes(origIdx)}
                 />
               </div>
+              {perRow && !isDragging && (pos + 1) % perRow === 0 && pos !== displayOrder.length - 1 && <RowBreak />}
             </span>
           );
         })}
@@ -288,6 +335,8 @@ export default function HandRow({
   cards, selectableIndices = [], onCardClick, sizeClass = '', round = null, manualGrouping = false,
 }) {
   const { armedIdx, handleTap } = useDoubleTap(onCardClick);
+  const gridRef = useRef(null);
+  const perRow = useBalancedRowBreak(gridRef, cards.length, sizeClass === 'fc-hand-lg');
 
   if (manualGrouping && round != null && cards.length > 0) {
     return (
@@ -308,25 +357,27 @@ export default function HandRow({
     groupEnds = g.groupEnds;
   }
   return (
-    <div className={`fc-hand ${sizeClass}`}>
+    <div className={`fc-hand ${sizeClass}`} ref={gridRef}>
       {order.map((origIdx, pos) => {
         const card = cards[origIdx];
         const selectable = selectableIndices.includes(origIdx);
         return (
-          <div
-            key={origIdx}
-            className={cardSlotClasses(card, {
-              justDrawn: true,
-              groupEnd: groupEnds.has(pos),
-              armed: selectable && armedIdx === origIdx,
-            })}
-          >
-            <PlayingCard
-              card={card}
-              selectable={selectable}
-              onClick={selectable ? () => handleTap(origIdx) : undefined}
-            />
-          </div>
+          <span key={origIdx} style={{ display: 'contents' }}>
+            <div
+              className={cardSlotClasses(card, {
+                justDrawn: true,
+                groupEnd: groupEnds.has(pos),
+                armed: selectable && armedIdx === origIdx,
+              })}
+            >
+              <PlayingCard
+                card={card}
+                selectable={selectable}
+                onClick={selectable ? () => handleTap(origIdx) : undefined}
+              />
+            </div>
+            {perRow && (pos + 1) % perRow === 0 && pos !== order.length - 1 && <RowBreak />}
+          </span>
         );
       })}
     </div>

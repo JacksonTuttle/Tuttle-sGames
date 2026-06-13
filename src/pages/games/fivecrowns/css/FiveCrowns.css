@@ -105,9 +105,17 @@
   overflow-x: hidden;
   flex-wrap: wrap;
   row-gap: 6px;
-  justify-content: flex-start;
+  justify-content: center;
   align-content: flex-start;
   touch-action: pan-y;
+}
+
+/* Forces a hand row to wrap at a specific card, used to balance the number of
+   cards per row instead of leaving a sparse final row. */
+.fc-row-break {
+  flex-basis: 100%;
+  width: 0;
+  height: 0;
 }
 
 /* "Armed" card — first tap registered, tap again to discard it */

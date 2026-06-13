@@ -45,9 +45,10 @@ export default function RoomChat({ roomCollection, roomId }) {
       return;
     }
     if (!open) {
-      setUnread(messages.length - lastSeenCountRef.current);
+      const newMessages = messages.slice(lastSeenCountRef.current);
+      setUnread(newMessages.filter(m => m.uid !== myUid).length);
     }
-  }, [messages, open]);
+  }, [messages, open, myUid]);
 
   // Reset unread count and scroll to bottom when the panel opens
   useEffect(() => {
