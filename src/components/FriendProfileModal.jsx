@@ -2,15 +2,21 @@ import { useState, useEffect } from 'react';
 import PlayerAvatar from './PlayerAvatar';
 import ShareCodeButton from './ShareCodeButton';
 import { shortName, splitName, formatLastSeen } from '../utils/format';
-import { fetchFriendUids, fetchUserProfiles } from '../utils/friends';
+import { fetchFriendUids, fetchUserProfiles, sendFriendRequest } from '../utils/friends';
 
 /**
  * Modal showing a friend's profile: full name, win streak, last-seen status,
  * and the list of people they're friends with.
+ *
+ * `me` describes the signed-in viewer ({ uid, name, photoURL }), and
+ * `relatedUids` is the set of uids the viewer is already friends with or has
+ * a pending request with — used to decide which "Add Friend" buttons to show
+ * in the friend's friends list below.
  */
-export default function FriendProfileModal({ friend, onClose }) {
+export default function FriendProfileModal({ friend, me, relatedUids, onClose }) {
   const [mutualFriends, setMutualFriends] = useState(null); // null = loading
   const [loadError, setLoadError] = useState(false);
+  const [sentUids, setSentUids] = useState(new Set());
   const { first, last } = splitName(friend.displayName || 'Player');
 
   useEffect(() => {
@@ -28,6 +34,15 @@ export default function FriendProfileModal({ friend, onClose }) {
     })();
     return () => { cancelled = true; };
   }, [friend.uid]);
+
+  const handleAddFriend = (target) => {
+    if (!me?.uid) return;
+    setSentUids(prev => new Set(prev).add(target.uid));
+    sendFriendRequest({
+      fromUid: me.uid, fromName: me.name, fromPhotoURL: me.photoURL || null,
+      toUid: target.uid, toName: target.displayName, toPhotoURL: target.photoURL || null,
+    }).catch(() => {});
+  };
 
   return (
     <div className="golf-modal-overlay" onClick={onClose}>
@@ -71,14 +86,29 @@ export default function FriendProfileModal({ friend, onClose }) {
           <div className="golf-info">{first} hasn't added any friends yet.</div>
         ) : (
           <div className="golf-player-list">
-            {mutualFriends.map(f => (
-              <div key={f.uid} className="golf-player-item friend-row">
-                <PlayerAvatar name={f.displayName || 'Player'} photoURL={f.photoURL} />
-                <span className="friend-row-info">
-                  <span className="friend-row-name">{shortName(f.displayName || 'Player')}</span>
-                </span>
-              </div>
-            ))}
+            {mutualFriends.map(f => {
+              const isMe = f.uid === me?.uid;
+              const alreadyRelated = relatedUids?.has(f.uid) || sentUids.has(f.uid);
+              return (
+                <div key={f.uid} className="golf-player-item friend-row">
+                  <PlayerAvatar name={f.displayName || 'Player'} photoURL={f.photoURL} />
+                  <span className="friend-row-info">
+                    <span className="friend-row-name">{shortName(f.displayName || 'Player')}</span>
+                  </span>
+                  {!isMe && (
+                    <div className="friend-row-actions">
+                      {alreadyRelated ? (
+                        sentUids.has(f.uid) && !relatedUids?.has(f.uid) && (
+                          <span className="friend-row-status">Sent</span>
+                        )
+                      ) : (
+                        <button className="golf-btn primary small" onClick={() => handleAddFriend(f)}>Add</button>
+                      )}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
           </div>
         )}
 

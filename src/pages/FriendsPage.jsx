@@ -332,7 +332,12 @@ export default function FriendsPage() {
       )}
 
       {viewedFriend && (
-        <FriendProfileModal friend={viewedFriend} onClose={() => setViewedFriend(null)} />
+        <FriendProfileModal
+          friend={viewedFriend}
+          me={{ uid: myUid, name: myName, photoURL: user?.photoURL }}
+          relatedUids={new Set([myUid, ...friendUids, ...pendingUidSet])}
+          onClose={() => setViewedFriend(null)}
+        />
       )}
     </div>
   );
