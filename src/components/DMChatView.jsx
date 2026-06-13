@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import { auth } from '../firebase';
 import PlayerAvatar from './PlayerAvatar';
 import { isOnline } from '../utils/format';
@@ -48,7 +49,7 @@ export default function DMChatView({ friend, onClose }) {
 
   const online = isOnline(friend.lastSeen);
 
-  return (
+  return createPortal((
     <div className="dm-chat-overlay" onClick={onClose}>
       <div className="dm-chat-view" onClick={e => e.stopPropagation()}>
         <div className="dm-chat-header">
@@ -84,5 +85,5 @@ export default function DMChatView({ friend, onClose }) {
         </form>
       </div>
     </div>
-  );
+  ), document.body);
 }
