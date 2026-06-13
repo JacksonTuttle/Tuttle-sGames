@@ -17,7 +17,7 @@
  * Turn-flow state machine — shared pure logic for the vs-AI screen
  * (array-indexed: 0 = human, 1+ = AI) and the multiplayer screen (uid-keyed):
  *   nextPlayer / nextPlayerUid   — whose turn is next
- *   endRound / endRoundGs        — flip hands, score, apply knock penalty
+ *   endRound / endRoundGs        — flip hands, score, apply the Curt Rule
  *   concludeTurn / concludeTurnUid — advance turn, detect knock & last round
  *   buildGameState               — initial local state for a new vs-AI game
  */
@@ -250,22 +250,29 @@ export function nextPlayer(cur, numAI) {
   return (cur + 1) % (numAI + 1);
 }
 
-/** Flips every hand face-up, scores the round, and applies the +10 knock penalty. */
+/**
+ * Flips every hand face-up, scores the round, and applies the Curt Rule:
+ * if the knocker is beaten by other players, they get +10 per player who
+ * beat them (so being beaten by 2 players is +20, by 3 is +30, etc.).
+ */
 export function endRound(gs) {
   const hFinal = gs.humanCards.map(c => ({ ...c, faceUp: true }));
   const aiFinals = gs.aiHands.map(hand => hand.map(c => ({ ...c, faceUp: true })));
   let roundScoreHuman = calcHandScore(hFinal);
   let roundScoreAIs = aiFinals.map(h => calcHandScore(h));
 
-  // Knock penalty: if the knocker is beaten by anyone else, +10 to their score
+  // Curt Rule: knocker gets +10 for every other player who beat their score
   const knocker = gs.lastRoundInitiator; // 0=human, 1+=(AI index+1)
+  let curtRule = null;
   if (knocker >= 0) {
     const allScores = [roundScoreHuman, ...roundScoreAIs];
     const knockerScore = allScores[knocker];
-    const bestOtherScore = Math.min(...allScores.filter((_, i) => i !== knocker));
-    if (bestOtherScore < knockerScore) {
-      if (knocker === 0) roundScoreHuman += 10;
-      else roundScoreAIs[knocker - 1] += 10;
+    const beatCount = allScores.filter((s, i) => i !== knocker && s < knockerScore).length;
+    if (beatCount > 0) {
+      const penalty = beatCount * 10;
+      if (knocker === 0) roundScoreHuman += penalty;
+      else roundScoreAIs[knocker - 1] += penalty;
+      curtRule = { player: knocker, count: beatCount, penalty };
     }
   }
 
@@ -279,6 +286,7 @@ export function endRound(gs) {
     phase: 'roundReveal', // cards flip first; modal shows after delay
     roundScoreHuman,
     roundScoreAIs,
+    curtRule,
     message: 'Round over!',
   };
 }
@@ -356,7 +364,11 @@ export function nextPlayerUid(players, currentUid) {
   return players[(idx + 1) % players.length].uid;
 }
 
-/** Flips every hand face-up, scores the round, and applies the +10 knock penalty. */
+/**
+ * Flips every hand face-up, scores the round, and applies the Curt Rule:
+ * if the knocker is beaten by other players, they get +10 per player who
+ * beat them (so being beaten by 2 players is +20, by 3 is +30, etc.).
+ */
 export function endRoundGs(gs, players) {
   const hands = {};
   for (const p of players) hands[p.uid] = gs.hands[p.uid].map(c => ({ ...c, faceUp: true }));
@@ -364,15 +376,18 @@ export function endRoundGs(gs, players) {
   for (const p of players) roundScores[p.uid] = calcHandScore(hands[p.uid]);
 
   const knockerUid = gs.lastRoundInitiatorUid;
+  let curtRule = null;
   if (knockerUid) {
     const knockerScore = roundScores[knockerUid];
-    const otherScores = players.filter(p => p.uid !== knockerUid).map(p => roundScores[p.uid]);
-    if (otherScores.length && Math.min(...otherScores) < knockerScore) {
-      roundScores[knockerUid] += 10;
+    const beatCount = players.filter(p => p.uid !== knockerUid && roundScores[p.uid] < knockerScore).length;
+    if (beatCount > 0) {
+      const penalty = beatCount * 10;
+      roundScores[knockerUid] += penalty;
+      curtRule = { uid: knockerUid, count: beatCount, penalty };
     }
   }
 
-  return { ...gs, hands, drawnCard: null, drawnFrom: null, turnStep: 'draw', phase: 'roundReveal', roundScores };
+  return { ...gs, hands, drawnCard: null, drawnFrom: null, turnStep: 'draw', phase: 'roundReveal', roundScores, curtRule };
 }
 
 /** Advances the turn, detecting hand-completion (knock) and the last-round countdown. */

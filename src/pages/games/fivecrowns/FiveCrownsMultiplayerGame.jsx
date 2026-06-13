@@ -21,7 +21,7 @@ import RoomChat from '../../../components/RoomChat';
 import { aiAvatarEmoji } from '../../../utils/aiAvatars';
 import {
   fcHandScore, reshuffleIfNeeded, computeFCAIMove, canGoOutByDiscarding,
-  wildRank, handSize, TOTAL_ROUNDS, dealNextFCRound,
+  wildRank, handSize, CLASSIC_ROUNDS, dealNextFCRound,
   nextPlayerUid, revealPlayerUid, endRoundGs, concludeTurnUid,
   buildInitialFCState,
 } from './utils/gameLogic';
@@ -81,6 +81,9 @@ export default function FiveCrownsMultiplayerGame() {
 
   const gs = roomData?.gameState;
   const players = gs?.players || roomData?.players || [];
+  const roundSequence = gs?.roundSequence || CLASSIC_ROUNDS;
+  const roundIndex = gs ? (gs.roundIndex ?? (gs.round - 1)) : 0;
+  const totalRounds = roundSequence.length;
   const myPlayerEntry = players.find(p => p.uid === myUid);
   const amReplacedByAI = myPlayerEntry?.isAI === true && myPlayerEntry?.wasHuman === true;
   const isMyTurn = gs?.currentPlayerUid === myUid;
@@ -306,6 +309,7 @@ export default function FiveCrownsMultiplayerGame() {
     const difficulty = aiPlayers[0]?.difficulty || 'medium';
     const newGameState = buildInitialFCState(humanPlayersForRematch, {
       numAI: aiPlayers.length, difficulty, manualGrouping: gs.manualGrouping,
+      gameMode: gs.gameMode || 'classic',
     });
     await updateDoc(roomRef, { gameState: newGameState });
   }, [gs, isHost, players, roomRef]);
@@ -366,7 +370,7 @@ export default function FiveCrownsMultiplayerGame() {
     const scores = { ...gs.scores };
     for (const p of players) scores[p.uid] = [...(gs.scores[p.uid] || []), gs.roundScores[p.uid]];
 
-    if (gs.round >= TOTAL_ROUNDS) {
+    if (roundIndex >= totalRounds - 1) {
       await updateDoc(roomRef, { gameState: { ...gs, scores, phase: 'gameOver' } });
       return;
     }
@@ -499,7 +503,7 @@ export default function FiveCrownsMultiplayerGame() {
         <h2>Five Crowns</h2>
         <div style={{ marginLeft: 'auto', textAlign: 'right' }}>
           <div style={{ fontSize: '0.82rem', color: 'rgba(255,255,255,0.5)' }}>
-            Round {gs.round}/{TOTAL_ROUNDS}
+            Round {roundIndex + 1}/{totalRounds}
           </div>
           <div style={{ fontSize: '0.7rem', color: 'rgba(255,255,255,0.35)' }}>
             Code: {roomId}
@@ -647,7 +651,7 @@ export default function FiveCrownsMultiplayerGame() {
             <PlayerStandingsList players={runningTotalEntries} />
             {isHost ? (
               <button className="golf-modal-btn" onClick={handleNextRound}>
-                {gs.round >= TOTAL_ROUNDS ? 'See Final Results' : `Start Round ${gs.round + 1}`}
+                {roundIndex >= totalRounds - 1 ? 'See Final Results' : `Start Round ${roundIndex + 2}`}
               </button>
             ) : (
               <div className="golf-info" style={{ marginTop: 16 }}>Waiting for host to continue...</div>

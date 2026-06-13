@@ -1,9 +1,12 @@
 import { useState, useMemo, useEffect, useRef } from "react";
+import { useNavigate } from "react-router-dom";
 import { doc } from "firebase/firestore";
 import { db, auth } from "../firebase";
 import { usePresence } from "../hooks/usePresence";
-import { listenIncomingRequests } from "../utils/friends";
+import { listenIncomingRequests, respondToFriendRequest, dismissGameInvite } from "../utils/friends";
 import { useGameInvites } from "../hooks/useGameInvites";
+import { joinRoomByCode } from "../utils/joinRoom";
+import { GAME_INFO } from "../utils/gameInfo";
 import { shortName } from "../utils/format";
 import { playLobbyPing } from "../utils/sound";
 import FriendsPage from "./FriendsPage";
@@ -19,11 +22,14 @@ const PRESENCE_INTERVAL_MS = 45_000;
 const INVITE_GAME_LABELS = { golf: "Golf", fivecrowns: "Five Crowns" };
 
 export default function HomePage() {
+  const navigate = useNavigate();
   const [tab, setTab] = useState("games");
-  const [toast, setToast] = useState(null); // { msg, id }
+  const [toast, setToast] = useState(null); // { msg, id, type?: 'request'|'invite', data? }
   const [incomingRequestCount, setIncomingRequestCount] = useState(0);
 
-  const uid = auth.currentUser?.uid;
+  const user = auth.currentUser;
+  const uid = user?.uid;
+  const displayName = user?.displayName || user?.email?.split('@')[0] || 'Player';
   const userDocRef = useMemo(() => (uid ? doc(db, "users", uid) : null), [uid]);
   usePresence(userDocRef, PRESENCE_INTERVAL_MS);
 
@@ -32,7 +38,9 @@ export default function HomePage() {
 
   useEffect(() => {
     if (!toast) return;
-    const t = setTimeout(() => setToast(null), 3500);
+    // Give actionable toasts (friend requests / game invites) more time to respond to.
+    const duration = toast.type ? 8000 : 3500;
+    const t = setTimeout(() => setToast(null), duration);
     return () => clearTimeout(t);
   }, [toast?.id]);
 
@@ -50,7 +58,7 @@ export default function HomePage() {
       if (seenRequestIds.current) {
         for (const r of requests) {
           if (!seenRequestIds.current.has(r.id)) {
-            setToast({ msg: `${shortName(r.fromName)} sent you a friend request`, id: Date.now() });
+            setToast({ msg: `${shortName(r.fromName)} sent you a friend request`, id: Date.now(), type: 'request', data: r });
             playLobbyPing();
           }
         }
@@ -68,7 +76,7 @@ export default function HomePage() {
       for (const inv of invites) {
         if (!seenInviteIds.current.has(inv.id)) {
           const label = INVITE_GAME_LABELS[inv.game] || inv.game;
-          setToast({ msg: `${shortName(inv.fromName)} invited you to ${label}`, id: Date.now() });
+          setToast({ msg: `${shortName(inv.fromName)} invited you to ${label}`, id: Date.now(), type: 'invite', data: inv });
           playLobbyPing();
         }
       }
@@ -76,9 +84,56 @@ export default function HomePage() {
     seenInviteIds.current = ids;
   }, [invites]);
 
+  const handleAcceptRequest = (request) => {
+    respondToFriendRequest(request, true).catch(() => {});
+    setToast(null);
+  };
+
+  const handleDeclineRequest = (request) => {
+    respondToFriendRequest(request, false).catch(() => {});
+    setToast(null);
+  };
+
+  const handleAcceptInvite = async (invite) => {
+    const info = GAME_INFO[invite.game];
+    if (!info) { setToast(null); return; }
+    try {
+      const route = await joinRoomByCode({
+        roomCollection: info.collection, gameRoute: info.route,
+        code: invite.roomCode, user, displayName,
+      });
+      dismissGameInvite(invite.id).catch(() => {});
+      setToast(null);
+      navigate(route);
+    } catch {
+      setToast(null);
+    }
+  };
+
+  const handleDismissInvite = (invite) => {
+    dismissGameInvite(invite.id).catch(() => {});
+    setToast(null);
+  };
+
   return (
     <div className="home-container">
-      {toast && <div className="home-toast">{toast.msg}</div>}
+      {toast && (
+        <div className="home-toast">
+          <span className="home-toast-msg">{toast.msg}</span>
+          {toast.type === 'request' && (
+            <div className="home-toast-actions">
+              <button className="home-toast-btn primary" onClick={() => handleAcceptRequest(toast.data)}>Accept</button>
+              <button className="home-toast-btn" onClick={() => handleDeclineRequest(toast.data)}>Decline</button>
+            </div>
+          )}
+          {toast.type === 'invite' && (
+            <div className="home-toast-actions">
+              <button className="home-toast-btn primary" onClick={() => handleAcceptInvite(toast.data)}>Join</button>
+              <button className="home-toast-btn" onClick={() => handleDismissInvite(toast.data)}>Dismiss</button>
+            </div>
+          )}
+        </div>
+      )}
       <div className="page-content">
         {tab === "friends" && <FriendsPage />}
         {tab === "games" && <GamesPage />}

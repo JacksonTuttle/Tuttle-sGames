@@ -47,6 +47,12 @@ export default function GolfHowToPlay() {
           Every other player gets <strong>one final turn</strong>, then the round ends and all
           remaining face-down cards are flipped over.
         </p>
+        <p>
+          <strong>The Curt Rule:</strong> if anyone ends up with a <strong>lower</strong> score than
+          the player who knocked, the knocker gets a <strong>+10 penalty</strong> added to their
+          score for the round. This penalty <strong>stacks</strong> — if 2 players beat the knocker's
+          score, they get +20; if 3 players beat it, +30; and so on.
+        </p>
 
         <h3>Scoring</h3>
         <table className="golf-card-table">

@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { doc, setDoc, onSnapshot, updateDoc, serverTimestamp } from 'firebase/firestore';
 import { db, auth } from '../../../firebase';
-import { generateRoomCode, buildInitialFCState } from './utils/gameLogic';
+import { generateRoomCode, buildInitialFCState, roundSequenceForMode } from './utils/gameLogic';
 import LobbyPlayerList from '../../../components/LobbyPlayerList';
 import ShareCodeButton from '../../../components/ShareCodeButton';
 import InviteFriendButton from '../../../components/InviteFriendButton';
@@ -28,6 +28,7 @@ export default function FiveCrownsHostGame() {
   const [numAI, setNumAI] = useState(0);
   const [difficulty, setDifficulty] = useState('medium');
   const [manualGrouping, setManualGrouping] = useState(false);
+  const [gameMode, setGameMode] = useState('classic');
   const [phase, setPhase] = useState('setup');
   const [roomId, setRoomId] = useState(null);
   const [players, setPlayers] = useState([]);
@@ -84,7 +85,7 @@ export default function FiveCrownsHostGame() {
         status: 'waiting',
         players: [{ uid: user.uid, name: displayName, photoURL }],
         gameState: null,
-        settings: { numAI, difficulty, manualGrouping },
+        settings: { numAI, difficulty, manualGrouping, gameMode },
         maxHumanPlayers: 6 - numAI,
         createdAt: serverTimestamp(),
       });
@@ -99,7 +100,7 @@ export default function FiveCrownsHostGame() {
     if (players.length < 2) return;
     setPhase('starting');
     try {
-      const gameState = buildInitialFCState(players, { numAI, difficulty, manualGrouping });
+      const gameState = buildInitialFCState(players, { numAI, difficulty, manualGrouping, gameMode });
       gameStartedRef.current = true;
       await updateDoc(doc(db, 'fivecrownRooms', roomId), { status: 'playing', gameState });
     } catch {
@@ -179,10 +180,35 @@ export default function FiveCrownsHostGame() {
             </span>
           </div>
 
+          <div className="golf-setup-group">
+            <label>Game Length</label>
+            <div className="golf-option-row">
+              <button
+                className={`golf-option-btn${gameMode === 'classic' ? ' selected' : ''}`}
+                onClick={() => setGameMode('classic')}
+              >
+                Classic
+              </button>
+              <button
+                className={`golf-option-btn${gameMode === 'speed' ? ' selected' : ''}`}
+                onClick={() => setGameMode('speed')}
+              >
+                Speed
+              </button>
+            </div>
+            <span className="golf-difficulty-desc">
+              {gameMode === 'speed'
+                ? '5 rounds — hands of 3, 6, 9, 11, 13 cards.'
+                : '11 rounds — hands grow from 3 to 13 cards.'}
+            </span>
+          </div>
+
           <div style={{ background: 'rgba(255,255,255,0.04)', borderRadius: 14, padding: '14px 16px', border: '1px solid rgba(255,255,255,0.08)', fontSize: '0.85rem', color: 'rgba(255,255,255,0.6)', lineHeight: 1.6 }}>
             <strong style={{ color: 'white' }}>Five Crowns</strong><br />
-            11 rounds · 3–13 cards per round · Wild rank changes each round<br />
-            Lowest total score wins.
+            {gameMode === 'speed'
+              ? <>5 rounds · hand sizes 3, 6, 9, 11, 13<br /></>
+              : <>11 rounds · 3–13 cards per round<br /></>}
+            Wild rank changes each round · Lowest total score wins.
           </div>
 
           {error && <div className="golf-error">{error}</div>}
@@ -197,6 +223,7 @@ export default function FiveCrownsHostGame() {
 
   const totalPlayers = players.length + numAI;
   const canStart = players.length >= 2;
+  const totalRounds = roundSequenceForMode(gameMode).length;
 
   return (
     <div className="golf-container fc-scope">
@@ -220,7 +247,7 @@ export default function FiveCrownsHostGame() {
 
         <div>
           <div className="golf-section-label">
-            Players ({totalPlayers}/6) &nbsp;·&nbsp; 11 Rounds
+            Players ({totalPlayers}/6) &nbsp;·&nbsp; {totalRounds} Rounds
           </div>
           <LobbyPlayerList
             players={players}

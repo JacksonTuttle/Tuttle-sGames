@@ -4,6 +4,7 @@ import { auth } from '../firebase';
 import PlayerAvatar from '../components/PlayerAvatar';
 import ShareCodeButton from '../components/ShareCodeButton';
 import ConfirmModal from '../components/ConfirmModal';
+import FriendProfileModal from '../components/FriendProfileModal';
 import { shortName, formatLastSeen, isOnline, lastSeenMillis } from '../utils/format';
 import { joinRoomByCode } from '../utils/joinRoom';
 import { GAME_INFO } from '../utils/gameInfo';
@@ -43,6 +44,7 @@ export default function FriendsPage() {
 
   const [actionError, setActionError] = useState('');
   const [removePending, setRemovePending] = useState(null); // { uid, name }
+  const [viewedFriend, setViewedFriend] = useState(null);
 
   // Lazily generate/fetch this user's friend code (also syncs displayName)
   useEffect(() => {
@@ -206,14 +208,18 @@ export default function FriendsPage() {
                   // a stale "lobby" status shouldn't still offer a Join button.
                   const joinable = online && friend.activeGame?.status === 'lobby' && GAME_INFO[friend.activeGame.game];
                   return (
-                    <div key={friend.uid} className="golf-player-item friend-row">
+                    <div
+                      key={friend.uid}
+                      className="golf-player-item friend-row friend-row-clickable"
+                      onClick={() => setViewedFriend(friend)}
+                    >
                       <span className={`friend-status-dot${online ? ' online' : ''}`} />
                       <PlayerAvatar name={friend.displayName || 'Player'} photoURL={friend.photoURL} />
                       <span className="friend-row-info">
                         <span className="friend-row-name">{shortName(friend.displayName || 'Player')}</span>
                         <span className="friend-row-status">{formatLastSeen(friend.lastSeen)}</span>
                       </span>
-                      <div className="friend-row-actions">
+                      <div className="friend-row-actions" onClick={e => e.stopPropagation()}>
                         {joinable && (
                           <button className="golf-btn primary small" onClick={() => handleJoinFriend(friend)}>
                             Join {GAME_INFO[friend.activeGame.game].label}
@@ -323,6 +329,10 @@ export default function FriendsPage() {
             { label: 'Cancel', className: 'golf-btn', onClick: () => setRemovePending(null) },
           ]}
         />
+      )}
+
+      {viewedFriend && (
+        <FriendProfileModal friend={viewedFriend} onClose={() => setViewedFriend(null)} />
       )}
     </div>
   );

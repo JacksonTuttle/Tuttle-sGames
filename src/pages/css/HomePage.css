@@ -104,18 +104,47 @@
   background: rgba(7, 33, 26, 0.95);
   border: 1px solid var(--gold-dim);
   color: var(--ink);
-  padding: 11px 22px;
-  border-radius: 26px;
+  padding: 11px 18px;
+  border-radius: 18px;
   font-size: 0.9rem;
   font-weight: 500;
   z-index: 300;
-  white-space: nowrap;
   max-width: 88vw;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  pointer-events: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
   animation: home-toast-in 0.25s ease;
   box-shadow: 0 4px 20px rgba(0,0,0,0.4);
+}
+
+.home-toast-msg {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.home-toast-actions {
+  display: flex;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.home-toast-btn {
+  background: rgba(255,255,255,0.08);
+  border: 1px solid var(--gold-dim);
+  color: var(--ink);
+  padding: 5px 12px;
+  border-radius: 14px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.home-toast-btn.primary {
+  background: var(--gold);
+  border-color: var(--gold);
+  color: var(--felt-deep);
 }
 
 @keyframes home-toast-in {

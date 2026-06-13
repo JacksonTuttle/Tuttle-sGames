@@ -126,6 +126,14 @@ export function listenFriendUids(uid, callback) {
   ), () => callback([]));
 }
 
+/** One-shot fetch of a user's friend uids (the "other" uid in each friendship doc). */
+export async function fetchFriendUids(uid) {
+  if (!uid) return [];
+  const q = query(collection(db, 'friendships'), where('uids', 'array-contains', uid));
+  const snap = await getDocs(q);
+  return snap.docs.map(d => d.data().uids.find(u => u !== uid)).filter(Boolean);
+}
+
 /** Batch-fetches `users/{uid}` profiles (chunks of 10 to respect the `in` query limit). */
 export async function fetchUserProfiles(uids) {
   const unique = [...new Set(uids)].filter(Boolean);

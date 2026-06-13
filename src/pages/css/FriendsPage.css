@@ -107,6 +107,21 @@
   flex-shrink: 0;
 }
 
+.friend-row-clickable {
+  cursor: pointer;
+}
+
+.friend-row-clickable:hover {
+  background: rgba(255,255,255,0.04);
+}
+
+.friend-profile-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
 .friend-invite-item {
   align-items: center;
 }

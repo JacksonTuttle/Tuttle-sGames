@@ -444,6 +444,12 @@ export default function GolfAIGame() {
           <div className="golf-modal">
             <h3>Hole {gs.round} Complete</h3>
             <PlayerStandingsList players={roundScoreEntries} highlightBest />
+            {gs.curtRule && (
+              <div className="golf-curt-rule-note">
+                Curt Rule: {gs.curtRule.player === 0 ? 'You were' : `AI ${gs.curtRule.player} was`} beaten by{' '}
+                {gs.curtRule.count} player{gs.curtRule.count > 1 ? 's' : ''} (+{gs.curtRule.penalty})
+              </div>
+            )}
             <div style={{ height: 1, background: 'rgba(255,255,255,0.1)', margin: '10px 0' }} />
             <div className="golf-score-row bold"><span>Running Total</span></div>
             <PlayerStandingsList players={runningTotalEntries} />

@@ -8,6 +8,7 @@ import InviteFriendButton from '../../../components/InviteFriendButton';
 import ConfirmModal from '../../../components/ConfirmModal';
 import RoomChat from '../../../components/RoomChat';
 import { setActiveGame, clearActiveGame } from '../../../utils/friends';
+import { roundSequenceForMode } from './utils/gameLogic';
 import '../golf/css/Golf.css';
 import './css/FiveCrowns.css';
 
@@ -46,6 +47,7 @@ export default function FiveCrownsLobby() {
   const numAI = settings?.numAI || 0;
   const difficulty = settings?.difficulty || 'medium';
   const totalPlayers = players.length + numAI;
+  const totalRounds = roundSequenceForMode(settings?.gameMode).length;
 
   return (
     <div className="golf-container fc-scope">
@@ -69,7 +71,7 @@ export default function FiveCrownsLobby() {
 
         <div>
           <div className="golf-section-label">
-            Players ({totalPlayers}/6) &nbsp;·&nbsp; 11 Rounds
+            Players ({totalPlayers}/6) &nbsp;·&nbsp; {totalRounds} Rounds
           </div>
           <LobbyPlayerList
             players={players}

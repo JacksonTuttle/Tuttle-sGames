@@ -12,7 +12,7 @@ import { useWinConfetti } from '../../../hooks/useWinConfetti';
 import { useRoundRevealTransition } from '../../../hooks/useRoundRevealTransition';
 import {
   initFCRound, computeFCAIMove, reshuffleIfNeeded,
-  fcHandScore, canGoOut, canGoOutByDiscarding, wildRank, handSize, TOTAL_ROUNDS,
+  fcHandScore, canGoOut, canGoOutByDiscarding, wildRank, handSize, CLASSIC_ROUNDS,
   nextPlayer, revealPlayer, endRound, concludeTurn, buildGameState,
 } from './utils/gameLogic';
 import { playGoingOutSound, playWinSound, playRoundStartSound, playRoundEndSound, playCardDrawSound, playCardPlaceSound, playOtherTurnSound } from '../../../utils/sound';
@@ -227,11 +227,14 @@ export default function FiveCrownsAIGame() {
       const humanScores = [...prev.humanScores, prev.roundScoreHuman];
       const aiScores = prev.aiScores.map((arr, i) => [...arr, prev.roundScoreAIs[i]]);
 
-      if (prev.round >= TOTAL_ROUNDS) {
+      const roundSequence = prev.roundSequence || CLASSIC_ROUNDS;
+      const roundIndex = (prev.roundIndex ?? (prev.round - 1)) + 1;
+
+      if (roundIndex >= roundSequence.length) {
         return { ...prev, humanScores, aiScores, phase: 'gameOver', message: 'Game over!' };
       }
 
-      const nextR = prev.round + 1;
+      const nextR = roundSequence[roundIndex];
       const nextStart = (prev.startingPlayer + 1) % (prev.numAI + 1);
       const round = initFCRound(nextR, prev.numAI);
       return {
@@ -244,6 +247,9 @@ export default function FiveCrownsAIGame() {
         humanScores, aiScores,
         roundScoreHuman: 0, roundScoreAIs: Array(prev.numAI).fill(0),
         round: nextR,
+        roundIndex,
+        roundSequence,
+        gameMode: prev.gameMode,
         numAI: prev.numAI, difficulty: prev.difficulty, manualGrouping: prev.manualGrouping,
         message: nextStart === 0
           ? 'Your turn — draw from the deck or take the discard'
@@ -256,6 +262,9 @@ export default function FiveCrownsAIGame() {
   if (!gs) return <FiveCrownsSetupScreen onStart={handleStart} onBack={() => navigate('/home')} />;
 
   // ── DERIVED ───────────────────────────────────────────────────────────────
+  const roundSequence = gs.roundSequence || CLASSIC_ROUNDS;
+  const roundIndex = gs.roundIndex ?? (gs.round - 1);
+  const totalRounds = roundSequence.length;
   const humanTotal = gs.humanScores.reduce((s, x) => s + x, 0);
   const aiTotals = gs.aiScores.map(arr => arr.reduce((s, x) => s + x, 0));
   const discardTop = gs.discard[gs.discard.length - 1];
@@ -310,7 +319,7 @@ export default function FiveCrownsAIGame() {
         <button className="golf-back-btn" onClick={() => setShowQuitModal(true)}>&#8592;</button>
         <h2>Five Crowns</h2>
         <div style={{ marginLeft: 'auto', fontSize: '0.78rem', color: 'rgba(255,255,255,0.45)' }}>
-          Round {gs.round}/{TOTAL_ROUNDS}
+          Round {roundIndex + 1}/{totalRounds}
         </div>
       </div>
 
@@ -433,7 +442,7 @@ export default function FiveCrownsAIGame() {
             <div className="golf-score-row bold"><span>Running Total</span></div>
             <PlayerStandingsList players={runningTotalEntries} />
             <button className="golf-modal-btn" onClick={handleNextRound}>
-              {gs.round >= TOTAL_ROUNDS ? 'See Final Results' : `Start Round ${gs.round + 1}`}
+              {roundIndex >= totalRounds - 1 ? 'See Final Results' : `Start Round ${roundIndex + 2}`}
             </button>
           </div>
         </div>

@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useState, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { auth } from '../firebase';
 import { joinRoomByCode } from '../utils/joinRoom';
+import ConfirmModal from './ConfirmModal';
 
 /**
  * Shared "enter a room code to join" screen for Golf and Five Crowns
@@ -14,9 +15,22 @@ export default function JoinGamePage({ roomCollection, gameRoute, title, contain
   const [code, setCode] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [showRejoinConfirm, setShowRejoinConfirm] = useState(false);
+  const rejoinResolveRef = useRef(null);
 
   const user = auth.currentUser;
   const displayName = user?.displayName || user?.email?.split('@')[0] || 'Player';
+
+  const confirmRejoin = () => new Promise(resolve => {
+    rejoinResolveRef.current = resolve;
+    setShowRejoinConfirm(true);
+  });
+
+  const resolveRejoin = (rejoin) => {
+    setShowRejoinConfirm(false);
+    rejoinResolveRef.current?.(rejoin);
+    rejoinResolveRef.current = null;
+  };
 
   const handleJoin = async () => {
     const trimmed = code.trim().toUpperCase();
@@ -27,7 +41,7 @@ export default function JoinGamePage({ roomCollection, gameRoute, title, contain
     setLoading(true);
     setError('');
     try {
-      const route = await joinRoomByCode({ roomCollection, gameRoute, code: trimmed, user, displayName });
+      const route = await joinRoomByCode({ roomCollection, gameRoute, code: trimmed, user, displayName, confirmRejoin });
       navigate(route);
     } catch (err) {
       setError(err.message || 'Something went wrong. Please try again.');
@@ -69,6 +83,17 @@ export default function JoinGamePage({ roomCollection, gameRoute, title, contain
           Ask the host for their 6-character room code to join their game.
         </div>
       </div>
+
+      {showRejoinConfirm && (
+        <ConfirmModal
+          title="Game in Progress"
+          message="You have a game in progress with this code. Do you want to rejoin it?"
+          actions={[
+            { label: 'Rejoin', className: 'golf-btn primary', onClick: () => resolveRejoin(true) },
+            { label: 'Not Now', className: 'golf-btn', onClick: () => resolveRejoin(false) },
+          ]}
+        />
+      )}
     </div>
   );
 }

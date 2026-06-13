@@ -19,6 +19,15 @@ export const FC_SUITS = ['★', '♥', '♠', '♣', '♦'];
 export const FC_VALUES = ['3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
 export const TOTAL_ROUNDS = 11;
 
+// 'classic' plays all 11 rounds (3-13 cards). 'speed' skips ahead through
+// hand sizes 3, 6, 9, 11, 13 for a much shorter game.
+export const CLASSIC_ROUNDS = Array.from({ length: TOTAL_ROUNDS }, (_, i) => i + 1);
+export const SPEED_ROUNDS = [1, 4, 7, 9, 11];
+
+export function roundSequenceForMode(gameMode) {
+  return gameMode === 'speed' ? SPEED_ROUNDS : CLASSIC_ROUNDS;
+}
+
 export function handSize(round) { return round + 2; }
 
 export function wildRank(round) { return FC_VALUES[round - 1]; }
@@ -331,7 +340,7 @@ function dealFCRound(allPlayers, round) {
   return { deck, discard: [{ ...firstDiscard, faceUp: true }], hands };
 }
 
-export function buildInitialFCState(humanPlayers, { numAI = 0, difficulty = 'medium', manualGrouping = false } = {}) {
+export function buildInitialFCState(humanPlayers, { numAI = 0, difficulty = 'medium', manualGrouping = false, gameMode = 'classic' } = {}) {
   const aiPlayers = Array.from({ length: numAI }, (_, i) => ({
     uid: `ai_${i}`,
     name: `AI ${i + 1}`,
@@ -339,10 +348,14 @@ export function buildInitialFCState(humanPlayers, { numAI = 0, difficulty = 'med
     difficulty,
   }));
   const allPlayers = [...humanPlayers, ...aiPlayers];
-  const round = 1;
+  const roundSequence = roundSequenceForMode(gameMode);
+  const round = roundSequence[0];
   const { deck, discard, hands } = dealFCRound(allPlayers, round);
   return {
     round,
+    roundIndex: 0,
+    roundSequence,
+    gameMode,
     phase: 'playing',
     manualGrouping,
     deck,
@@ -438,8 +451,10 @@ export function concludeTurn(gs, actingPlayer) {
 
 /** Builds the initial local game state for a new vs-AI game. */
 export function buildGameState(cfg) {
-  const { numAI, difficulty, manualGrouping = false } = cfg;
-  const round = initFCRound(1, numAI);
+  const { numAI, difficulty, manualGrouping = false, gameMode = 'classic' } = cfg;
+  const roundSequence = roundSequenceForMode(gameMode);
+  const firstRound = roundSequence[0];
+  const round = initFCRound(firstRound, numAI);
   return {
     ...round,
     phase: 'playing',
@@ -455,7 +470,10 @@ export function buildGameState(cfg) {
     aiScores: Array.from({ length: numAI }, () => []),
     roundScoreHuman: 0,
     roundScoreAIs: Array(numAI).fill(0),
-    round: 1,
+    round: firstRound,
+    roundIndex: 0,
+    roundSequence,
+    gameMode,
     numAI,
     difficulty,
     manualGrouping,
@@ -524,7 +542,9 @@ export function concludeTurnUid(gs, actingUid, players) {
 }
 
 export function dealNextFCRound(gs, players) {
-  const round = gs.round + 1;
+  const roundSequence = gs.roundSequence || CLASSIC_ROUNDS;
+  const roundIndex = (gs.roundIndex ?? (gs.round - 1)) + 1;
+  const round = roundSequence[roundIndex];
   const { deck, discard, hands } = dealFCRound(players, round);
   const curStartIdx = players.findIndex(p => p.uid === gs.startingPlayerUid);
   const nextStartIdx = ((curStartIdx >= 0 ? curStartIdx : 0) + 1) % players.length;
@@ -532,6 +552,8 @@ export function dealNextFCRound(gs, players) {
   return {
     ...gs,
     round,
+    roundIndex,
+    roundSequence,
     phase: 'playing',
     deck,
     discard,

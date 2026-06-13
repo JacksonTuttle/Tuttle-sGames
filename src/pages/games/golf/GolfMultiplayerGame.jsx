@@ -718,6 +718,15 @@ export default function GolfMultiplayerGame() {
           <div className="golf-modal">
             <h3>Hole {gs.round} Complete</h3>
             <PlayerStandingsList players={roundScoreEntries} highlightBest />
+            {gs.curtRule && (() => {
+              const knocker = players.find(p => p.uid === gs.curtRule.uid);
+              const label = gs.curtRule.uid === myUid ? 'You were' : `${shortName(knocker?.name)} was`;
+              return (
+                <div className="golf-curt-rule-note">
+                  Curt Rule: {label} beaten by {gs.curtRule.count} player{gs.curtRule.count > 1 ? 's' : ''} (+{gs.curtRule.penalty})
+                </div>
+              );
+            })()}
             <div style={{ height: 1, background: 'rgba(255,255,255,0.1)', margin: '10px 0' }} />
             <div className="golf-score-row bold"><span>Running Total</span></div>
             <PlayerStandingsList players={runningTotalEntries} />

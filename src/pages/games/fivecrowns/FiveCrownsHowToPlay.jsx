@@ -45,6 +45,11 @@ export default function FiveCrownsHowToPlay() {
           </tbody>
         </table>
 
+        <p>
+          <strong>Speed mode</strong> plays a shorter 5-round game using just the 3, 6, 9, 11,
+          and 13-card hands above (skipping the rest) — same rules, faster finish.
+        </p>
+
         <h3>Taking a Turn</h3>
         <ol>
           <li><strong>Draw</strong> one card from the deck or the top of the discard pile.</li>

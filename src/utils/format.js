@@ -18,6 +18,18 @@ export function shortName(fullName) {
   return `${parts[0]} ${parts[parts.length - 1][0].toUpperCase()}.`;
 }
 
+/**
+ * Splits a full name into first and last name parts for display.
+ *
+ * @example splitName("Jackson Tuttle") // { first: "Jackson", last: "Tuttle" }
+ * @example splitName("Alice")          // { first: "Alice", last: "" }
+ */
+export function splitName(fullName) {
+  const parts = (fullName || '').trim().split(/\s+/);
+  if (parts.length <= 1) return { first: parts[0] || '', last: '' };
+  return { first: parts[0], last: parts.slice(1).join(' ') };
+}
+
 const ONLINE_WINDOW_MS = 2 * 60 * 1000;
 
 function toDate(timestamp) {
