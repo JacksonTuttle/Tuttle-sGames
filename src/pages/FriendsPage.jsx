@@ -5,10 +5,12 @@ import PlayerAvatar from '../components/PlayerAvatar';
 import ShareCodeButton from '../components/ShareCodeButton';
 import ConfirmModal from '../components/ConfirmModal';
 import FriendProfileModal from '../components/FriendProfileModal';
+import DMChatView from '../components/DMChatView';
 import { shortName, formatLastSeen, isOnline, lastSeenMillis } from '../utils/format';
 import { joinRoomByCode } from '../utils/joinRoom';
 import { GAME_INFO } from '../utils/gameInfo';
 import { useGameInvites } from '../hooks/useGameInvites';
+import { dmThreadId, listenDMThreads } from '../utils/dms';
 import {
   fetchOrCreateFriendCode, findUidByFriendCode, sendFriendRequest, cancelFriendRequest,
   respondToFriendRequest, removeFriend, listenIncomingRequests, listenOutgoingRequests,
@@ -45,6 +47,8 @@ export default function FriendsPage() {
   const [actionError, setActionError] = useState('');
   const [removePending, setRemovePending] = useState(null); // { uid, name }
   const [viewedFriend, setViewedFriend] = useState(null);
+  const [chatFriend, setChatFriend] = useState(null);
+  const [dmThreads, setDmThreads] = useState([]);
 
   // Lazily generate/fetch this user's friend code (also syncs displayName)
   useEffect(() => {
@@ -74,6 +78,21 @@ export default function FriendsPage() {
     if (friendUids.length === 0) { setFriends([]); return; }
     return listenUserProfiles(friendUids, setFriends);
   }, [friendUids]);
+
+  // DM threads, for per-friend unread badges on the chat button.
+  useEffect(() => {
+    if (!myUid) return;
+    return listenDMThreads(myUid, setDmThreads);
+  }, [myUid]);
+
+  const dmUnreadByUid = useMemo(() => {
+    const map = new Map();
+    for (const friend of friends) {
+      const thread = dmThreads.find(t => t.id === dmThreadId(myUid, friend.uid));
+      map.set(friend.uid, thread?.unread?.[myUid] || 0);
+    }
+    return map;
+  }, [friends, dmThreads, myUid]);
 
   // Online friends first, then most-recently-seen to longest-ago.
   const sortedFriends = useMemo(
@@ -214,6 +233,12 @@ export default function FriendsPage() {
                         <span className="friend-row-status">{formatLastSeen(friend.lastSeen)}</span>
                       </span>
                       <div className="friend-row-actions" onClick={e => e.stopPropagation()}>
+                        <button className="friend-row-chat-btn" onClick={() => setChatFriend(friend)} aria-label={`Message ${shortName(friend.displayName || 'Player')}`}>
+                          💬
+                          {dmUnreadByUid.get(friend.uid) > 0 && (
+                            <span className="friend-row-chat-badge">{dmUnreadByUid.get(friend.uid) > 9 ? '9+' : dmUnreadByUid.get(friend.uid)}</span>
+                          )}
+                        </button>
                         <button className="golf-btn small danger" onClick={() => handleRemoveFriend(friend.uid, friend.displayName || 'this friend')}>Remove</button>
                       </div>
                     </div>
@@ -327,6 +352,10 @@ export default function FriendsPage() {
           relatedUids={new Set([myUid, ...friendUids, ...pendingUidSet])}
           onClose={() => setViewedFriend(null)}
         />
+      )}
+
+      {chatFriend && (
+        <DMChatView friend={chatFriend} onClose={() => setChatFriend(null)} />
       )}
     </div>
   );

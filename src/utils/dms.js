@@ -31,12 +31,10 @@ export async function sendDM({ fromUid, toUid, text }) {
   if (!trimmed || !fromUid || !toUid) return;
   const threadId = dmThreadId(fromUid, toUid);
 
-  await addDoc(collection(db, 'dmThreads', threadId, 'messages'), {
-    uid: fromUid,
-    text: trimmed,
-    createdAt: serverTimestamp(),
-  });
-
+  // Create/update the thread doc first so its `uids` field exists before the
+  // message is written — security rules check the thread's `uids` to decide
+  // whether a message create is allowed, which would fail on the very first
+  // message if the thread doc didn't exist yet.
   await setDoc(doc(db, 'dmThreads', threadId), {
     uids: [fromUid, toUid].sort(),
     lastMessage: trimmed,
@@ -44,6 +42,12 @@ export async function sendDM({ fromUid, toUid, text }) {
     lastSenderUid: fromUid,
     unread: { [toUid]: increment(1), [fromUid]: 0 },
   }, { merge: true });
+
+  await addDoc(collection(db, 'dmThreads', threadId, 'messages'), {
+    uid: fromUid,
+    text: trimmed,
+    createdAt: serverTimestamp(),
+  });
 }
 
 /** Streams all DM threads the given uid is a party to. */

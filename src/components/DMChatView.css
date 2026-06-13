@@ -1,49 +1,11 @@
-/* =============================================================================
-   MessagesPage.css — DM inbox list + full-page conversation view.
-   Layered on top of the shared .settings-* and .golf-* classes (see
-   SettingsPage.css / Golf.css / FriendsPage.css).
-   ============================================================================= */
+/* ── DM CHAT OVERLAY ── */
 
-.dm-preview {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.dm-row-meta {
+.dm-chat-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0,0,0,0.78);
   display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 4px;
-  margin-left: auto;
-  flex-shrink: 0;
-}
-
-.dm-row-time {
-  font-size: 0.75rem;
-  color: var(--ink-faint);
-}
-
-.dm-row-badge {
-  min-width: 20px;
-  height: 20px;
-  padding: 0 5px;
-  border-radius: 10px;
-  background: #e0473e;
-  color: white;
-  font-size: 0.7rem;
-  font-weight: 700;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  line-height: 1;
-}
-
-/* ── Full-page chat view ── */
-
-.messages-page {
-  display: flex;
-  flex-direction: column;
+  z-index: 220;
 }
 
 .dm-chat-view {
@@ -51,6 +13,8 @@
   min-height: 0;
   display: flex;
   flex-direction: column;
+  background: var(--felt);
+  padding: calc(16px + env(safe-area-inset-top)) 16px calc(16px + env(safe-area-inset-bottom));
 }
 
 .dm-chat-header {
@@ -183,4 +147,46 @@
 .dm-chat-send:disabled {
   opacity: 0.5;
   cursor: default;
+}
+
+/* ── Friend row chat button + unread badge ── */
+
+.friend-row-chat-btn {
+  position: relative;
+  background: none;
+  border: 1px solid rgba(255,255,255,0.12);
+  border-radius: 10px;
+  width: 38px;
+  height: 38px;
+  font-size: 1.05rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  color: var(--ink);
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.friend-row-chat-btn:hover,
+.friend-row-chat-btn:active {
+  background: rgba(255,255,255,0.06);
+}
+
+.friend-row-chat-badge {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: 9px;
+  background: #e0473e;
+  color: white;
+  font-size: 0.68rem;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
 }
