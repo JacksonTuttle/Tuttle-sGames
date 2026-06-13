@@ -12,7 +12,7 @@ import { useGameInvites } from '../hooks/useGameInvites';
 import {
   fetchOrCreateFriendCode, findUidByFriendCode, sendFriendRequest, cancelFriendRequest,
   respondToFriendRequest, removeFriend, listenIncomingRequests, listenOutgoingRequests,
-  listenFriendUids, fetchUserProfiles, listenUserProfiles, dismissGameInvite,
+  listenFriendUids, fetchUserProfiles, listenUserProfiles, dismissGameInvite, syncFriendUids,
 } from '../utils/friends';
 import './css/FriendsPage.css';
 
@@ -60,7 +60,7 @@ export default function FriendsPage() {
   useEffect(() => {
     if (!myUid) return;
     const unsubs = [
-      listenFriendUids(myUid, setFriendUids),
+      listenFriendUids(myUid, uids => { setFriendUids(uids); syncFriendUids(myUid, uids); }),
       listenIncomingRequests(myUid, setIncoming),
       listenOutgoingRequests(myUid, setOutgoing),
     ];

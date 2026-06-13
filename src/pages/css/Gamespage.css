@@ -19,6 +19,22 @@
   margin-bottom: 4px;
 }
 
+.games-streak-banner {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 10px 14px;
+  border-radius: 4px;
+  background: rgba(212, 175, 106, 0.1);
+  border: 1px solid var(--gold-dim);
+  color: var(--gold-bright);
+  font-size: 0.95rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  margin-top: -8px;
+}
+
 /* CARD — background-image set per-card via inline style in GamesPage.jsx */
 .game-card {
   background-size: cover;

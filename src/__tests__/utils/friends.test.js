@@ -9,6 +9,7 @@ vi.mock('../../firebase', () => ({ db: {} }));
 // per-test via vi.mocked / mockResolvedValue / mockImplementation.
 const mockGetDoc = vi.fn();
 const mockSetDoc = vi.fn();
+const mockUpdateDoc = vi.fn();
 const mockAddDoc = vi.fn();
 const mockDeleteDoc = vi.fn();
 const mockDocs = vi.fn();
@@ -20,6 +21,7 @@ vi.mock('firebase/firestore', () => ({
   getDoc: (...args) => mockGetDoc(...args),
   getDocs: (...args) => mockDocs(...args),
   setDoc: (...args) => mockSetDoc(...args),
+  updateDoc: (...args) => mockUpdateDoc(...args),
   addDoc: (...args) => mockAddDoc(...args),
   deleteDoc: (...args) => mockDeleteDoc(...args),
   onSnapshot: (...args) => mockOnSnapshot(...args),
@@ -27,6 +29,8 @@ vi.mock('firebase/firestore', () => ({
   where: vi.fn(),
   documentId: vi.fn(),
   serverTimestamp: vi.fn(() => 'SERVER_TS'),
+  arrayUnion: vi.fn(v => ({ __arrayUnion: v })),
+  arrayRemove: vi.fn(v => ({ __arrayRemove: v })),
 }));
 
 beforeEach(() => vi.clearAllMocks());

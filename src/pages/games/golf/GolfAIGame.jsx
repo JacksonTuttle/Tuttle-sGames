@@ -8,6 +8,8 @@ import CardGrid from '../../../components/CardGrid';
 import { DeckPile, DiscardPile } from '../../../components/FeltPiles';
 import PlayerStandingsList from '../../../components/PlayerStandingsList';
 import ConfirmModal from '../../../components/ConfirmModal';
+import PlayerAvatar from '../../../components/PlayerAvatar';
+import { aiAvatarEmoji } from '../../../utils/aiAvatars';
 import { useMyPhotoURL } from '../../../hooks/useMyPhotoURL';
 import { useAITurnTimer } from '../../../hooks/useAITurnTimer';
 import { useActiveSeatScroll } from '../../../hooks/useActiveSeatScroll';
@@ -364,6 +366,7 @@ export default function GolfAIGame() {
                 className={`golf-ai-seat${isThinking ? ' active-seat' : ''}`}
               >
                 <div className="golf-ai-seat-label">
+                  <PlayerAvatar name={`AI ${i + 1}`} emoji={aiAvatarEmoji(`ai_${i}`)} className="golf-seat-avatar" />
                   AI {i + 1}
                   {isThinking && <span className="golf-thinking-dot" />}
                   <span style={{ color: 'var(--gold)' }}>{liveHandScore(hand)}pt</span>
@@ -423,6 +426,7 @@ export default function GolfAIGame() {
         {/* ── YOUR HAND (bottom) ── */}
         <div className={`golf-you-zone${isHumanTurn ? ' your-turn-glow' : ''}`}>
           <div className="golf-you-label">
+            <PlayerAvatar name="You" photoURL={myPhotoURL} className="golf-seat-avatar" />
             You
             {isHumanTurn && gs.phase === 'playing' && (
               <span className="golf-your-turn-badge">Your turn</span>

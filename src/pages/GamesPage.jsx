@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { ChevronDown, ChevronUp } from "lucide-react";
 import { auth } from "../firebase";
 import { isAdmin, listenGameStatus, statusFor, HIDDEN_FOR_NON_ADMIN } from "../utils/admin";
+import { fetchWinStreak } from "../utils/winStreak";
 import "./css/GamesPage.css";
 
 const ADMIN_BADGE_LABELS = {
@@ -17,8 +18,17 @@ export default function GamesPage() {
   const admin = isAdmin(auth.currentUser);
 
   const [gameStatus, setGameStatus] = useState({});
+  const [winStreak, setWinStreak] = useState(0);
 
   useEffect(() => listenGameStatus(setGameStatus), []);
+
+  useEffect(() => {
+    const uid = auth.currentUser?.uid;
+    if (!uid) return;
+    let cancelled = false;
+    fetchWinStreak(uid).then(streak => { if (!cancelled) setWinStreak(streak); });
+    return () => { cancelled = true; };
+  }, []);
 
   const [golfOpen, setGolfOpen] = useState(
     location.state?.openGolf || location.state?.expandGolf || false
@@ -37,6 +47,12 @@ export default function GamesPage() {
 
   return (
     <div className="games-page">
+
+      {winStreak > 0 && (
+        <div className="games-streak-banner">
+          🔥 Win Streak: <strong>{winStreak}</strong>
+        </div>
+      )}
 
       {/* GOLF CARD */}
       {showGolf && (

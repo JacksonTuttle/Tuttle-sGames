@@ -16,8 +16,8 @@
  *   gameInvites/{id}         — { fromUid, toUid, game, roomCode, status: 'pending' }
  */
 import {
-  collection, doc, getDoc, getDocs, setDoc, deleteDoc, addDoc,
-  query, where, documentId, onSnapshot, serverTimestamp,
+  collection, doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc, addDoc,
+  query, where, documentId, onSnapshot, serverTimestamp, arrayUnion, arrayRemove,
 } from 'firebase/firestore';
 import { db } from '../firebase';
 
@@ -97,12 +97,38 @@ export async function respondToFriendRequest(request, accept) {
       uids: [request.fromUid, request.toUid].sort(),
       createdAt: serverTimestamp(),
     });
+    // Denormalized friendUids on each user's own doc, so a friend's friend
+    // list can be read without querying friendships docs you're not part of.
+    await setDoc(doc(db, 'users', request.toUid), { friendUids: arrayUnion(request.fromUid) }, { merge: true });
+    try {
+      await updateDoc(doc(db, 'users', request.fromUid), { friendUids: arrayUnion(request.toUid) });
+    } catch {
+      // Best-effort cross-user write — fromUid will self-heal next time they
+      // load their friend list (see syncFriendUids).
+    }
   }
   await deleteDoc(doc(db, 'friendRequests', request.id));
 }
 
 export async function removeFriend(myUid, friendUid) {
   await deleteDoc(doc(db, 'friendships', pairId(myUid, friendUid)));
+  await setDoc(doc(db, 'users', myUid), { friendUids: arrayRemove(friendUid) }, { merge: true });
+  try {
+    await updateDoc(doc(db, 'users', friendUid), { friendUids: arrayRemove(myUid) });
+  } catch {
+    // Best-effort cross-user write — friendUid will self-heal next time they
+    // load their friend list (see syncFriendUids).
+  }
+}
+
+/**
+ * Self-write helper: keeps `users/{uid}.friendUids` in sync with the live
+ * friendships list. Called whenever the live friend list updates, so it
+ * also backfills the field for friendships created before this existed.
+ */
+export async function syncFriendUids(uid, friendUids) {
+  if (!uid) return;
+  try { await setDoc(doc(db, 'users', uid), { friendUids }, { merge: true }); } catch {}
 }
 
 export function listenIncomingRequests(uid, callback) {
@@ -126,12 +152,16 @@ export function listenFriendUids(uid, callback) {
   ), () => callback([]));
 }
 
-/** One-shot fetch of a user's friend uids (the "other" uid in each friendship doc). */
+/**
+ * One-shot fetch of a user's friend uids, via the denormalized `friendUids`
+ * field on their `users/{uid}` doc (readable by any signed-in user) — lets
+ * us show a friend's friend list without querying friendships docs we're
+ * not a participant in.
+ */
 export async function fetchFriendUids(uid) {
   if (!uid) return [];
-  const q = query(collection(db, 'friendships'), where('uids', 'array-contains', uid));
-  const snap = await getDocs(q);
-  return snap.docs.map(d => d.data().uids.find(u => u !== uid)).filter(Boolean);
+  const snap = await getDoc(doc(db, 'users', uid));
+  return snap.exists() ? (snap.data().friendUids || []) : [];
 }
 
 /** Batch-fetches `users/{uid}` profiles (chunks of 10 to respect the `in` query limit). */
