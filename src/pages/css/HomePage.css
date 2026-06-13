@@ -95,6 +95,35 @@
   border-radius: 2px;
 }
 
+/* "Game in Progress" rejoin button — shown when the user has an active
+   in-progress game they left without finishing */
+.home-rejoin-btn {
+  position: relative;
+  z-index: 1;
+  width: calc(100% - 40px);
+  margin: 14px 20px 0;
+  padding: 14px;
+  border-radius: 4px;
+  background: rgba(212, 175, 106, 0.14);
+  border: 1px solid var(--gold);
+  color: var(--gold-bright);
+  font-family: var(--font-body);
+  font-size: 1rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  cursor: pointer;
+  transition: 0.2s ease;
+  -webkit-appearance: none;
+  appearance: none;
+  touch-action: manipulation;
+}
+
+.home-rejoin-btn:active,
+.home-rejoin-btn:hover {
+  background: rgba(212, 175, 106, 0.24);
+  transform: translateY(-2px);
+}
+
 /* Notification toast — shown for incoming friend requests / game invites */
 .home-toast {
   position: fixed;

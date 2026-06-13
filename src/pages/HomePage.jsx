@@ -9,7 +9,6 @@ import { joinRoomByCode } from "../utils/joinRoom";
 import { GAME_INFO } from "../utils/gameInfo";
 import { shortName } from "../utils/format";
 import { playLobbyPing } from "../utils/sound";
-import ConfirmModal from "../components/ConfirmModal";
 import FriendsPage from "./FriendsPage";
 import GamesPage from "./GamesPage";
 import SettingsPage from "./SettingsPage";
@@ -148,14 +147,9 @@ export default function HomePage() {
   return (
     <div className="home-container">
       {rejoinGame && (
-        <ConfirmModal
-          title="Game in Progress"
-          message={`You have a ${rejoinGame.label} game in progress. Rejoin?`}
-          actions={[
-            { label: 'Rejoin', className: 'golf-btn primary', onClick: () => navigate(rejoinGame.route) },
-            { label: 'Not Now', className: 'golf-btn', onClick: () => setRejoinGame(null) },
-          ]}
-        />
+        <button className="home-rejoin-btn" onClick={() => navigate(rejoinGame.route)}>
+          🔄 Rejoin {rejoinGame.label} Game
+        </button>
       )}
       {toast && (
         <div className="home-toast">
