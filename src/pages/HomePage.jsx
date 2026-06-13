@@ -54,7 +54,9 @@ export default function HomePage() {
 
         const roomSnap = await getDoc(doc(db, info.collection, activeGame.roomCode));
         const roomData = roomSnap.exists() ? roomSnap.data() : null;
-        const stillInProgress = roomData?.status === "playing" && roomData.players?.some(p => p.uid === uid);
+        const stillInProgress = roomData?.status === "playing"
+          && roomData.gameState?.phase !== "gameOver"
+          && roomData.players?.some(p => p.uid === uid);
 
         if (stillInProgress) {
           setRejoinGame({ label: info.label, route: `${info.route}/game/${activeGame.roomCode}` });

@@ -66,11 +66,11 @@ export default function FiveCrownsMultiplayerGame() {
   const roomRef = doc(db, 'fivecrownRooms', roomId);
 
   // Track this game as the user's active in-progress game, so the Home
-  // screen can offer to rejoin it if they close the app mid-game.
+  // screen can offer to rejoin it if they close the app — or hit "Leave"
+  // and have AI take over — before the game finishes.
   useEffect(() => {
     if (!roomId || !myUid) return;
     setActiveGame(myUid, { game: 'fivecrowns', roomCode: roomId, status: 'playing' });
-    return () => { clearActiveGame(myUid); };
   }, [roomId, myUid]);
 
   // ── FIRESTORE LISTENER ────────────────────────────────────────────────────
@@ -395,6 +395,7 @@ export default function FiveCrownsMultiplayerGame() {
     // Host quitting disbands the game for everyone.
     if (isHost) {
       await updateDoc(roomRef, { status: 'cancelled' }).catch(() => {});
+      clearActiveGame(myUid);
       navigate('/home');
       return;
     }
@@ -405,6 +406,7 @@ export default function FiveCrownsMultiplayerGame() {
     // Last human out — cancel the room.
     if (remainingHumans.length === 0) {
       await updateDoc(roomRef, { status: 'cancelled', [`leftPlayers.${myUid}`]: true }).catch(() => {});
+      clearActiveGame(myUid);
       navigate('/home');
       return;
     }
@@ -506,7 +508,10 @@ export default function FiveCrownsMultiplayerGame() {
       {/* ── HEADER ── */}
       <div className="golf-header">
         <button className="golf-back-btn"
-          onClick={() => gs.phase === 'gameOver' ? navigate('/home') : setShowLeaveModal(true)}>
+          onClick={() => {
+            if (gs.phase === 'gameOver') { clearActiveGame(myUid); navigate('/home'); }
+            else setShowLeaveModal(true);
+          }}>
           &#8592;
         </button>
         <h2>Five Crowns</h2>
@@ -707,7 +712,7 @@ export default function FiveCrownsMultiplayerGame() {
                 Waiting for host to start a rematch…
               </div>
             )}
-            <button className="golf-btn" style={{ width: '100%', marginTop: 8 }} onClick={() => navigate('/home')}>
+            <button className="golf-btn" style={{ width: '100%', marginTop: 8 }} onClick={() => { clearActiveGame(myUid); navigate('/home'); }}>
               Back to Home
             </button>
           </div>
