@@ -143,8 +143,6 @@ export default function FriendsPage() {
     }
   };
 
-  const handleJoinFriend = (friend) => goToRoom(friend.activeGame.game, friend.activeGame.roomCode);
-
   const handleAcceptInvite = async (invite) => {
     await goToRoom(invite.game, invite.roomCode);
     dismissGameInvite(invite.id).catch(() => {});
@@ -203,10 +201,6 @@ export default function FriendsPage() {
               <div className="golf-player-list">
                 {sortedFriends.map(friend => {
                   const online = isOnline(friend.lastSeen);
-                  // Require the friend to currently be online too — if they
-                  // closed the app without the activeGame cleanup running,
-                  // a stale "lobby" status shouldn't still offer a Join button.
-                  const joinable = online && friend.activeGame?.status === 'lobby' && GAME_INFO[friend.activeGame.game];
                   return (
                     <div
                       key={friend.uid}
@@ -220,11 +214,6 @@ export default function FriendsPage() {
                         <span className="friend-row-status">{formatLastSeen(friend.lastSeen)}</span>
                       </span>
                       <div className="friend-row-actions" onClick={e => e.stopPropagation()}>
-                        {joinable && (
-                          <button className="golf-btn primary small" onClick={() => handleJoinFriend(friend)}>
-                            Join {GAME_INFO[friend.activeGame.game].label}
-                          </button>
-                        )}
                         <button className="golf-btn small danger" onClick={() => handleRemoveFriend(friend.uid, friend.displayName || 'this friend')}>Remove</button>
                       </div>
                     </div>

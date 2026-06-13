@@ -8,6 +8,7 @@ import { useActiveSeatScroll } from '../../../hooks/useActiveSeatScroll';
 import { useTurnAlert } from '../../../hooks/useTurnAlert';
 import { useWinConfetti } from '../../../hooks/useWinConfetti';
 import { recordGameResult } from '../../../utils/winStreak';
+import { setActiveGame, clearActiveGame } from '../../../utils/friends';
 import { useAFKCountdown } from '../../../hooks/useAFKCountdown';
 import { useRoundRevealTransition } from '../../../hooks/useRoundRevealTransition';
 import { DeckPile, DiscardPile } from '../../../components/FeltPiles';
@@ -63,6 +64,14 @@ export default function FiveCrownsMultiplayerGame() {
   const myUid = user?.uid;
 
   const roomRef = doc(db, 'fivecrownRooms', roomId);
+
+  // Track this game as the user's active in-progress game, so the Home
+  // screen can offer to rejoin it if they close the app mid-game.
+  useEffect(() => {
+    if (!roomId || !myUid) return;
+    setActiveGame(myUid, { game: 'fivecrowns', roomCode: roomId, status: 'playing' });
+    return () => { clearActiveGame(myUid); };
+  }, [roomId, myUid]);
 
   // ── FIRESTORE LISTENER ────────────────────────────────────────────────────
   useEffect(() => {

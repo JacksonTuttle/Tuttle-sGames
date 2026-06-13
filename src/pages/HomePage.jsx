@@ -1,14 +1,15 @@
 import { useState, useMemo, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
-import { doc } from "firebase/firestore";
+import { doc, getDoc } from "firebase/firestore";
 import { db, auth } from "../firebase";
 import { usePresence } from "../hooks/usePresence";
-import { listenIncomingRequests, respondToFriendRequest, dismissGameInvite } from "../utils/friends";
+import { listenIncomingRequests, respondToFriendRequest, dismissGameInvite, clearActiveGame } from "../utils/friends";
 import { useGameInvites } from "../hooks/useGameInvites";
 import { joinRoomByCode } from "../utils/joinRoom";
 import { GAME_INFO } from "../utils/gameInfo";
 import { shortName } from "../utils/format";
 import { playLobbyPing } from "../utils/sound";
+import ConfirmModal from "../components/ConfirmModal";
 import FriendsPage from "./FriendsPage";
 import GamesPage from "./GamesPage";
 import SettingsPage from "./SettingsPage";
@@ -35,6 +36,35 @@ export default function HomePage() {
 
   const invites = useGameInvites(uid);
   const mailCount = incomingRequestCount + invites.length;
+
+  const [rejoinGame, setRejoinGame] = useState(null); // { label, route } | null
+
+  // If the user closed the app mid-game, check whether that game is still
+  // in progress and, if so, offer a one-tap way back in without making them
+  // dig up the room code.
+  useEffect(() => {
+    if (!uid) return;
+    (async () => {
+      try {
+        const userSnap = await getDoc(doc(db, "users", uid));
+        const activeGame = userSnap.exists() ? userSnap.data().activeGame : null;
+        if (!activeGame || activeGame.status !== "playing") return;
+
+        const info = GAME_INFO[activeGame.game];
+        if (!info) { clearActiveGame(uid); return; }
+
+        const roomSnap = await getDoc(doc(db, info.collection, activeGame.roomCode));
+        const roomData = roomSnap.exists() ? roomSnap.data() : null;
+        const stillInProgress = roomData?.status === "playing" && roomData.players?.some(p => p.uid === uid);
+
+        if (stillInProgress) {
+          setRejoinGame({ label: info.label, route: `${info.route}/game/${activeGame.roomCode}` });
+        } else {
+          clearActiveGame(uid);
+        }
+      } catch {}
+    })();
+  }, [uid]);
 
   useEffect(() => {
     if (!toast) return;
@@ -117,6 +147,16 @@ export default function HomePage() {
 
   return (
     <div className="home-container">
+      {rejoinGame && (
+        <ConfirmModal
+          title="Game in Progress"
+          message={`You have a ${rejoinGame.label} game in progress. Rejoin?`}
+          actions={[
+            { label: 'Rejoin', className: 'golf-btn primary', onClick: () => navigate(rejoinGame.route) },
+            { label: 'Not Now', className: 'golf-btn', onClick: () => setRejoinGame(null) },
+          ]}
+        />
+      )}
       {toast && (
         <div className="home-toast">
           <span className="home-toast-msg">{toast.msg}</span>

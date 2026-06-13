@@ -7,6 +7,7 @@ import { useActiveSeatScroll } from '../../../hooks/useActiveSeatScroll';
 import { useTurnAlert } from '../../../hooks/useTurnAlert';
 import { useWinConfetti } from '../../../hooks/useWinConfetti';
 import { recordGameResult } from '../../../utils/winStreak';
+import { setActiveGame, clearActiveGame } from '../../../utils/friends';
 import { useAFKCountdown } from '../../../hooks/useAFKCountdown';
 import { useRoundRevealTransition } from '../../../hooks/useRoundRevealTransition';
 import ReconnectOverlay from '../../../components/game/ReconnectOverlay';
@@ -62,6 +63,14 @@ export default function GolfMultiplayerGame() {
 
   const user = auth.currentUser;
   const myUid = user?.uid;
+
+  // Track this game as the user's active in-progress game, so the Home
+  // screen can offer to rejoin it if they close the app mid-game.
+  useEffect(() => {
+    if (!roomId || !myUid) return;
+    setActiveGame(myUid, { game: 'golf', roomCode: roomId, status: 'playing' });
+    return () => { clearActiveGame(myUid); };
+  }, [roomId, myUid]);
 
   // ── FIRESTORE LISTENER ────────────────────────────────────────────────────
   useEffect(() => {
