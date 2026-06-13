@@ -78,7 +78,13 @@ export default function GolfMultiplayerGame() {
     const unsub = onSnapshot(doc(db, 'golfRooms', roomId), snap => {
       if (!snap.exists()) { navigate('/home'); return; }
       const data = snap.data();
-      if (data.status === 'cancelled') { navigate('/home'); return; }
+      if (data.status === 'cancelled') {
+        if (data.hostUid !== myUid) {
+          sessionStorage.setItem('homeToast', 'The host ended the game.');
+        }
+        navigate('/home');
+        return;
+      }
       // Keep refs fresh synchronously before the re-render
       roomDataRef.current = data;
       gsRef.current = data.gameState;
@@ -86,7 +92,7 @@ export default function GolfMultiplayerGame() {
       setLoading(false);
     });
     return unsub;
-  }, [roomId, navigate]);
+  }, [roomId, navigate, myUid]);
 
   const roomRef = doc(db, 'golfRooms', roomId);
   const gs = roomData?.gameState;

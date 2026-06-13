@@ -79,14 +79,20 @@ export default function FiveCrownsMultiplayerGame() {
     const unsub = onSnapshot(doc(db, 'fivecrownRooms', roomId), snap => {
       if (!snap.exists()) { navigate('/home'); return; }
       const data = snap.data();
-      if (data.status === 'cancelled') { navigate('/home'); return; }
+      if (data.status === 'cancelled') {
+        if (data.hostUid !== myUid) {
+          sessionStorage.setItem('homeToast', 'The host ended the game.');
+        }
+        navigate('/home');
+        return;
+      }
       roomDataRef.current = data;
       gsRef.current = data.gameState;
       setRoomData(data);
       setLoading(false);
     });
     return unsub;
-  }, [roomId, navigate]);
+  }, [roomId, navigate, myUid]);
 
   const gs = roomData?.gameState;
   const players = gs?.players || roomData?.players || [];

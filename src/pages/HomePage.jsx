@@ -38,6 +38,16 @@ export default function HomePage() {
 
   const [rejoinGame, setRejoinGame] = useState(null); // { label, route } | null
 
+  // Pick up a one-shot message left by a game screen before it redirected
+  // here — e.g. "The host ended the game."
+  useEffect(() => {
+    const msg = sessionStorage.getItem('homeToast');
+    if (msg) {
+      sessionStorage.removeItem('homeToast');
+      setToast({ msg, id: Date.now() });
+    }
+  }, []);
+
   // If the user closed the app mid-game, check whether that game is still
   // in progress and, if so, offer a one-tap way back in without making them
   // dig up the room code.
