@@ -227,6 +227,7 @@ export function buildInitialMultiplayerState(humanPlayers, { numAI = 0, difficul
     totalRounds,
     difficulty,
     phase: 'setup',
+    setupStartedAt: Date.now(),
     deck,
     discard: [firstDiscard],
     hands,
@@ -242,6 +243,29 @@ export function buildInitialMultiplayerState(humanPlayers, { numAI = 0, difficul
     scores: Object.fromEntries(allPlayers.map(p => [p.uid, []])),
     roundScores: null,
   };
+}
+
+/**
+ * Randomly flips face-down cards for `uid` until they've peeked at 2 cards
+ * (or all 6, if fewer than 2 remain face-down). Used to auto-complete the
+ * setup peek for a player who doesn't flip in time.
+ */
+export function autoFlipPlayerCards(gs, uid) {
+  const hand = gs.hands[uid];
+  const flipsNeeded = 2 - (gs.setupFlips?.[uid] || 0);
+  if (!hand || flipsNeeded <= 0) return gs;
+
+  const faceDownIdx = hand.map((c, i) => (!c.faceUp ? i : -1)).filter(i => i >= 0);
+  for (let i = faceDownIdx.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [faceDownIdx[i], faceDownIdx[j]] = [faceDownIdx[j], faceDownIdx[i]];
+  }
+  const toFlip = new Set(faceDownIdx.slice(0, flipsNeeded));
+  if (toFlip.size === 0) return gs;
+
+  const newHand = hand.map((c, i) => (toFlip.has(i) ? { ...c, faceUp: true } : c));
+  const newFlips = { ...gs.setupFlips, [uid]: (gs.setupFlips?.[uid] || 0) + toFlip.size };
+  return { ...gs, hands: { ...gs.hands, [uid]: newHand }, setupFlips: newFlips };
 }
 
 // ── TURN-FLOW STATE MACHINE — AI MODE (array-indexed: 0 = human, 1+ = AI) ─────

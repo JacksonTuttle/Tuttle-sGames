@@ -14,14 +14,14 @@
  * @param {{ uid: string, isAI?: boolean, name?: string }[]} opts.players
  * @param {boolean} opts.isHost - Only the host actually performs the takeover mutation.
  * @param {(uid: string) => void} opts.onTakeover - Called once, host-only, when the countdown reaches zero.
- * @param {number} [opts.warnAfterMs=90000] - How long to wait before showing the countdown.
+ * @param {number} [opts.warnAfterMs=30000] - How long to wait before showing the countdown.
  * @param {number} [opts.countdownMs=15000] - Length of the visible countdown.
  * @returns {{ showCountdown: boolean, secondsLeft: number, afkUid: string|null }}
  */
 
 import { useEffect, useRef, useState } from 'react';
 
-export function useAFKCountdown({ currentUid, players, isHost, onTakeover, warnAfterMs = 90000, countdownMs = 15000 }) {
+export function useAFKCountdown({ currentUid, players, isHost, onTakeover, warnAfterMs = 30000, countdownMs = 15000 }) {
   const [now, setNow] = useState(Date.now());
   const turnStartedAtRef = useRef(Date.now());
   const takenOverRef = useRef(false);

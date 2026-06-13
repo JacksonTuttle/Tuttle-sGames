@@ -16,7 +16,7 @@ import {
   isHandComplete, createShuffledDeck,
   liveHandScore, computeAIMove, reshuffleIfNeeded,
   nextPlayerUid, endRoundGs, concludeTurnUid,
-  buildInitialMultiplayerState,
+  buildInitialMultiplayerState, autoFlipPlayerCards,
 } from './utils/gameLogic';
 import './css/Golf.css';
 import PlayingCard from '../../../components/PlayingCard';
@@ -31,6 +31,8 @@ import { shortName } from '../../../utils/format';
 import { playGoingOutSound, playRoundStartSound, playRoundEndSound, playWinSound, playCardDrawSound, playCardPlaceSound, playOtherTurnSound } from '../../../utils/sound';
 
 const DRAW_REVEAL_MS = 1400;
+const SETUP_FLIP_MS = 10000;
+const PRESENCE_STALE_MS = 20000;
 
 // ── MAIN COMPONENT ────────────────────────────────────────────────────────────
 
@@ -79,7 +81,9 @@ export default function GolfMultiplayerGame() {
       if (!snap.exists()) { navigate('/home'); return; }
       const data = snap.data();
       if (data.status === 'cancelled') {
-        if (data.hostUid !== myUid) {
+        if (data.cancelReason === 'allAI') {
+          sessionStorage.setItem('homeToast', 'Everyone left — the game ended.');
+        } else if (data.hostUid !== myUid) {
           sessionStorage.setItem('homeToast', 'The host ended the game.');
         }
         navigate('/home');
@@ -148,9 +152,13 @@ export default function GolfMultiplayerGame() {
     prevHostUidRef.current = roomData.hostUid;
   }, [roomData?.hostUid]);
 
-  // ── AI TAKEOVER CHECK (host only, every 5s) ───────────────────────────────
+  // ── ROOM MAINTENANCE (every 5s) ───────────────────────────────────────────
+  // Normally only the host runs this: AFK players (no presence heartbeat for
+  // 20s) are converted to AI so the game keeps moving. If the HOST is the one
+  // who's gone stale, any other connected player picks up host duties (and
+  // converts the old host to AI) so the game doesn't stall forever. If every
+  // seat ends up AI-controlled (everyone left), the room is disbanded.
   useEffect(() => {
-    if (!isHost) return;
     const id = setInterval(async () => {
       const rd = roomDataRef.current;
       const currentGs = gsRef.current;
@@ -158,27 +166,79 @@ export default function GolfMultiplayerGame() {
 
       const presence = rd.presence || {};
       const now = Date.now();
-      let changed = false;
+      const hostStale = now - (presence[rd.hostUid] || 0) > PRESENCE_STALE_MS;
 
+      if (!isHost && !hostStale) return;
+
+      let changed = false;
       const newPlayers = (currentGs.players || []).map(p => {
         if (p.isAI || p.uid === myUid) return p;
         const lastSeen = presence[p.uid] || 0;
-        // Only replace if we've seen them before AND they've gone quiet for 20s
-        if (lastSeen > 0 && now - lastSeen > 20000) {
+        if (lastSeen > 0 && now - lastSeen > PRESENCE_STALE_MS) {
           changed = true;
           return { ...p, isAI: true, difficulty: 'hard', wasHuman: true };
         }
         return p;
       });
 
-      if (changed) {
-        await updateDoc(doc(db, 'golfRooms', roomId), {
-          gameState: { ...currentGs, players: newPlayers },
-        }).catch(() => {});
+      const updates = {};
+      if (changed) updates.gameState = { ...currentGs, players: newPlayers };
+
+      if (hostStale && rd.hostUid !== myUid) {
+        const me = newPlayers.find(p => p.uid === myUid);
+        if (me && !me.isAI) updates.hostUid = myUid;
+      }
+
+      if (newPlayers.length > 0 && newPlayers.every(p => p.isAI)) {
+        updates.status = 'cancelled';
+        updates.cancelReason = 'allAI';
+      }
+
+      if (Object.keys(updates).length > 0) {
+        await updateDoc(roomRef, updates).catch(() => {});
       }
     }, 5000);
     return () => clearInterval(id);
-  }, [isHost, myUid, roomId]);
+  }, [isHost, myUid, roomRef]);
+
+  // ── SETUP AUTO-FLIP (10s) ──────────────────────────────────────────────────
+  // If a player hasn't peeked at their 2 starting cards within 10 seconds of
+  // the round starting, flip random face-down cards for them so the game
+  // isn't stuck waiting.
+  const runSetupAutoFlip = useCallback(async (targetUid) => {
+    await runTransaction(db, async (t) => {
+      const snap = await t.get(roomRef);
+      const cur = snap.data().gameState;
+      if (cur.phase !== 'setup') return;
+      if ((cur.setupFlips?.[targetUid] || 0) >= 2) return;
+      const newGs = autoFlipPlayerCards(cur, targetUid);
+      const curPlayers = cur.players || players;
+      const allDone = curPlayers.every(p => (newGs.setupFlips[p.uid] || 0) >= 2);
+      t.update(roomRef, { gameState: { ...newGs, phase: allDone ? 'playing' : 'setup' } });
+    });
+  }, [roomRef, players]);
+
+  useEffect(() => {
+    if (!gs || gs.phase !== 'setup' || !gs.setupStartedAt) return;
+    if ((gs.setupFlips?.[myUid] || 0) >= 2) return;
+    const remaining = SETUP_FLIP_MS - (Date.now() - gs.setupStartedAt);
+    const t = setTimeout(() => { runSetupAutoFlip(myUid).catch(() => {}); }, Math.max(0, remaining));
+    return () => clearTimeout(t);
+  }, [gs?.phase, gs?.setupStartedAt, gs?.setupFlips, myUid, runSetupAutoFlip]);
+
+  // Host-side safety net: sweep any player (AFK or disconnected) who still
+  // hasn't completed their setup peek 10s after the round started.
+  useEffect(() => {
+    if (!isHost) return;
+    const id = setInterval(() => {
+      const currentGs = gsRef.current;
+      if (!currentGs || currentGs.phase !== 'setup' || !currentGs.setupStartedAt) return;
+      if (Date.now() - currentGs.setupStartedAt <= SETUP_FLIP_MS) return;
+      const need = (currentGs.players || []).find(p => (currentGs.setupFlips?.[p.uid] || 0) < 2);
+      if (need) runSetupAutoFlip(need.uid).catch(() => {});
+    }, 5000);
+    return () => clearInterval(id);
+  }, [isHost, runSetupAutoFlip]);
 
   // ── AFK TAKEOVER (host only — fires when a present player stalls on their turn)
   const handleAFKTakeover = useCallback(async (uid) => {
@@ -470,7 +530,7 @@ export default function GolfMultiplayerGame() {
     await updateDoc(roomRef, {
       gameState: {
         ...gs,
-        round: gs.round + 1, phase: 'setup',
+        round: gs.round + 1, phase: 'setup', setupStartedAt: Date.now(),
         deck, discard: [firstDiscard], hands, setupFlips,
         currentPlayerUid: nextStartUid,
         startingPlayerUid: nextStartUid,
