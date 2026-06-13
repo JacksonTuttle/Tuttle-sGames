@@ -4,12 +4,14 @@ import { doc, getDoc } from "firebase/firestore";
 import { db, auth } from "../firebase";
 import { usePresence } from "../hooks/usePresence";
 import { listenIncomingRequests, respondToFriendRequest, dismissGameInvite, clearActiveGame } from "../utils/friends";
+import { listenDMUnreadTotal } from "../utils/dms";
 import { useGameInvites } from "../hooks/useGameInvites";
 import { joinRoomByCode } from "../utils/joinRoom";
 import { GAME_INFO } from "../utils/gameInfo";
 import { shortName } from "../utils/format";
 import { playLobbyPing } from "../utils/sound";
 import FriendsPage from "./FriendsPage";
+import MessagesPage from "./MessagesPage";
 import GamesPage from "./GamesPage";
 import SettingsPage from "./SettingsPage";
 import "./css/HomePage.css";
@@ -26,6 +28,7 @@ export default function HomePage() {
   const [tab, setTab] = useState("games");
   const [toast, setToast] = useState(null); // { msg, id, type?: 'request'|'invite', data? }
   const [incomingRequestCount, setIncomingRequestCount] = useState(0);
+  const [dmUnreadCount, setDmUnreadCount] = useState(0);
 
   const user = auth.currentUser;
   const uid = user?.uid;
@@ -35,6 +38,11 @@ export default function HomePage() {
 
   const invites = useGameInvites(uid);
   const mailCount = incomingRequestCount + invites.length;
+
+  useEffect(() => {
+    if (!uid) return;
+    return listenDMUnreadTotal(uid, setDmUnreadCount);
+  }, [uid]);
 
   const [rejoinGame, setRejoinGame] = useState(null); // { label, route } | null
 
@@ -182,6 +190,7 @@ export default function HomePage() {
       )}
       <div className="page-content">
         {tab === "friends" && <FriendsPage />}
+        {tab === "messages" && <MessagesPage />}
         {tab === "games" && <GamesPage />}
         {tab === "settings" && <SettingsPage />}
       </div>
@@ -194,6 +203,14 @@ export default function HomePage() {
         >
           👥 Friends
           {mailCount > 0 && <span className="nav-mail-badge">{mailCount > 9 ? '9+' : mailCount}</span>}
+        </button>
+
+        <button
+          className={tab === "messages" ? "nav-btn active" : "nav-btn"}
+          onClick={() => setTab("messages")}
+        >
+          ✉️ Messages
+          {dmUnreadCount > 0 && <span className="nav-mail-badge">{dmUnreadCount > 9 ? '9+' : dmUnreadCount}</span>}
         </button>
 
         <button

@@ -31,7 +31,7 @@ import { shortName } from '../../../utils/format';
 import { playGoingOutSound, playRoundStartSound, playRoundEndSound, playWinSound, playCardDrawSound, playCardPlaceSound, playOtherTurnSound } from '../../../utils/sound';
 
 const DRAW_REVEAL_MS = 1400;
-const SETUP_FLIP_MS = 10000;
+const SETUP_FLIP_MS = 45000;
 const PRESENCE_STALE_MS = 20000;
 
 // ── MAIN COMPONENT ────────────────────────────────────────────────────────────
@@ -201,18 +201,22 @@ export default function GolfMultiplayerGame() {
     return () => clearInterval(id);
   }, [isHost, myUid, roomRef]);
 
-  // ── SETUP AUTO-FLIP (10s) ──────────────────────────────────────────────────
-  // If a player hasn't peeked at their 2 starting cards within 10 seconds of
-  // the round starting, flip random face-down cards for them so the game
-  // isn't stuck waiting.
+  // ── SETUP AUTO-FLIP / AI TAKEOVER (45s) ────────────────────────────────────
+  // If a player hasn't peeked at their 2 starting cards within 45 seconds of
+  // the round starting, flip random face-down cards for them and hand their
+  // seat over to AI so the game isn't stuck waiting.
   const runSetupAutoFlip = useCallback(async (targetUid) => {
     await runTransaction(db, async (t) => {
       const snap = await t.get(roomRef);
       const cur = snap.data().gameState;
       if (cur.phase !== 'setup') return;
       if ((cur.setupFlips?.[targetUid] || 0) >= 2) return;
-      const newGs = autoFlipPlayerCards(cur, targetUid);
+      const flippedGs = autoFlipPlayerCards(cur, targetUid);
       const curPlayers = cur.players || players;
+      const newPlayers = curPlayers.map(p =>
+        p.uid === targetUid && !p.isAI ? { ...p, isAI: true, difficulty: 'hard', wasHuman: true } : p
+      );
+      const newGs = { ...flippedGs, players: newPlayers };
       const allDone = curPlayers.every(p => (newGs.setupFlips[p.uid] || 0) >= 2);
       t.update(roomRef, { gameState: { ...newGs, phase: allDone ? 'playing' : 'setup' } });
     });
@@ -227,7 +231,7 @@ export default function GolfMultiplayerGame() {
   }, [gs?.phase, gs?.setupStartedAt, gs?.setupFlips, myUid, runSetupAutoFlip]);
 
   // Host-side safety net: sweep any player (AFK or disconnected) who still
-  // hasn't completed their setup peek 10s after the round started.
+  // hasn't completed their setup peek 45s after the round started.
   useEffect(() => {
     if (!isHost) return;
     const id = setInterval(() => {
@@ -307,9 +311,12 @@ export default function GolfMultiplayerGame() {
     if (!gs?.round) return;
     if (prevRoundRef.current !== null && gs.round !== prevRoundRef.current) {
       playRoundStartSound();
+      if (gs.round === totalRounds && totalRounds > 1) {
+        setAlertBanner({ msg: 'Final Hole!\nMake it count', id: Date.now() });
+      }
     }
     prevRoundRef.current = gs.round;
-  }, [gs?.round]);
+  }, [gs?.round, totalRounds]);
 
   useEffect(() => {
     if (gs?.phase === 'roundEnd') playRoundEndSound();

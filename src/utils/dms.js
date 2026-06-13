@@ -1,0 +1,80 @@
+/**
+ * dms.js — Firestore helpers for direct messages between friends.
+ *
+ * Follows the same "named-parties-only" write pattern as friends.js
+ * (see that file's header): every dmThreads/{pairId} doc is keyed by the
+ * sorted pair of uids, so either party can write to it without touching a
+ * document they aren't named in.
+ *
+ *   dmThreads/{pairId}                — { uids: [uidA, uidB], lastMessage,
+ *                                          lastMessageAt, lastSenderUid,
+ *                                          unread: { [uid]: count } }
+ *   dmThreads/{pairId}/messages/{id}  — { uid, text, createdAt }
+ */
+import {
+  collection, doc, addDoc, setDoc,
+  query, where, orderBy, limit, onSnapshot, serverTimestamp, increment,
+} from 'firebase/firestore';
+import { db } from '../firebase';
+
+const MESSAGE_LIMIT = 50;
+const MESSAGE_MAX_LENGTH = 500;
+
+/** Deterministic doc id for a DM thread between two users (sorted pair). */
+export function dmThreadId(uidA, uidB) {
+  return [uidA, uidB].sort().join('_');
+}
+
+/** Sends a DM, creating the thread doc on first message. */
+export async function sendDM({ fromUid, toUid, text }) {
+  const trimmed = (text || '').trim().slice(0, MESSAGE_MAX_LENGTH);
+  if (!trimmed || !fromUid || !toUid) return;
+  const threadId = dmThreadId(fromUid, toUid);
+
+  await addDoc(collection(db, 'dmThreads', threadId, 'messages'), {
+    uid: fromUid,
+    text: trimmed,
+    createdAt: serverTimestamp(),
+  });
+
+  await setDoc(doc(db, 'dmThreads', threadId), {
+    uids: [fromUid, toUid].sort(),
+    lastMessage: trimmed,
+    lastMessageAt: serverTimestamp(),
+    lastSenderUid: fromUid,
+    unread: { [toUid]: increment(1), [fromUid]: 0 },
+  }, { merge: true });
+}
+
+/** Streams all DM threads the given uid is a party to. */
+export function listenDMThreads(uid, callback) {
+  if (!uid) return () => {};
+  const q = query(collection(db, 'dmThreads'), where('uids', 'array-contains', uid));
+  return onSnapshot(q, snap => callback(snap.docs.map(d => ({ id: d.id, ...d.data() }))), () => callback([]));
+}
+
+/** Streams the most recent messages in a thread, oldest first. */
+export function listenDMMessages(threadId, callback) {
+  if (!threadId) return () => {};
+  const q = query(collection(db, 'dmThreads', threadId, 'messages'), orderBy('createdAt', 'asc'), limit(MESSAGE_LIMIT));
+  return onSnapshot(q, snap => callback(snap.docs.map(d => ({ id: d.id, ...d.data() }))), () => callback([]));
+}
+
+/** Self-write: clears the caller's unread count for a thread. */
+export async function markDMRead(threadId, uid) {
+  if (!threadId || !uid) return;
+  try {
+    await setDoc(doc(db, 'dmThreads', threadId), { unread: { [uid]: 0 } }, { merge: true });
+  } catch {}
+}
+
+/** Streams the total unread DM count across all of a user's threads. */
+export function listenDMUnreadTotal(uid, callback) {
+  if (!uid) return () => {};
+  const q = query(collection(db, 'dmThreads'), where('uids', 'array-contains', uid));
+  return onSnapshot(q, snap => {
+    let total = 0;
+    snap.forEach(d => { total += d.data().unread?.[uid] || 0; });
+    callback(total);
+  }, () => callback(0));
+}

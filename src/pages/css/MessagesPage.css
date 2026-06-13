@@ -1,0 +1,186 @@
+/* =============================================================================
+   MessagesPage.css — DM inbox list + full-page conversation view.
+   Layered on top of the shared .settings-* and .golf-* classes (see
+   SettingsPage.css / Golf.css / FriendsPage.css).
+   ============================================================================= */
+
+.dm-preview {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dm-row-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+.dm-row-time {
+  font-size: 0.75rem;
+  color: var(--ink-faint);
+}
+
+.dm-row-badge {
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 10px;
+  background: #e0473e;
+  color: white;
+  font-size: 0.7rem;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+}
+
+/* ── Full-page chat view ── */
+
+.messages-page {
+  display: flex;
+  flex-direction: column;
+}
+
+.dm-chat-view {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.dm-chat-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid rgba(255,255,255,0.08);
+  margin-bottom: 12px;
+}
+
+.dm-chat-back {
+  background: none;
+  border: none;
+  color: var(--gold);
+  font-size: 1.4rem;
+  line-height: 1;
+  cursor: pointer;
+  padding: 4px 8px 4px 0;
+}
+
+.dm-chat-header-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.dm-chat-header-name {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dm-chat-header-status {
+  font-size: 0.78rem;
+  color: rgba(255,255,255,0.55);
+}
+
+.dm-chat-header-status.online {
+  color: #68d391;
+}
+
+.dm-chat-messages {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 4px 2px;
+}
+
+.dm-chat-empty {
+  color: var(--ink-faint);
+  font-size: 0.85rem;
+  text-align: center;
+  margin: auto 0;
+}
+
+.dm-chat-msg {
+  display: flex;
+  max-width: 85%;
+}
+
+.dm-chat-msg.mine {
+  align-self: flex-end;
+}
+
+.dm-chat-bubble {
+  background: rgba(255,255,255,0.06);
+  border-radius: 12px;
+  padding: 8px 12px;
+  min-width: 0;
+}
+
+.dm-chat-msg.mine .dm-chat-bubble {
+  background: var(--gold-dim);
+}
+
+.dm-chat-text {
+  font-size: 0.92rem;
+  color: var(--ink);
+  word-break: break-word;
+  white-space: pre-wrap;
+}
+
+.dm-chat-input-row {
+  display: flex;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(255,255,255,0.08);
+}
+
+.dm-chat-input {
+  flex: 1;
+  background: rgba(255,255,255,0.06);
+  border: 1px solid rgba(255,255,255,0.12);
+  border-radius: 10px;
+  padding: 10px 12px;
+  color: var(--ink);
+  font-size: 0.9rem;
+  min-width: 0;
+}
+
+.dm-chat-input:focus {
+  outline: none;
+  border-color: var(--gold);
+}
+
+.dm-chat-send {
+  border: none;
+  border-radius: 10px;
+  padding: 0 16px;
+  background: var(--gold);
+  color: var(--felt-deep);
+  font-weight: 700;
+  font-size: 0.88rem;
+  cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
+  touch-action: manipulation;
+}
+
+.dm-chat-send:active,
+.dm-chat-send:hover { background: var(--gold-bright); }
+
+.dm-chat-send:disabled {
+  opacity: 0.5;
+  cursor: default;
+}

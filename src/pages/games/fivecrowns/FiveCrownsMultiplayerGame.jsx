@@ -231,9 +231,12 @@ export default function FiveCrownsMultiplayerGame() {
     if (!gs?.round) return;
     if (prevRoundRef.current !== null && gs.round !== prevRoundRef.current) {
       playRoundStartSound();
+      if (roundIndex === totalRounds - 1 && totalRounds > 1) {
+        setAlertBanner({ msg: 'Final Round!\nMake it count', id: Date.now() });
+      }
     }
     prevRoundRef.current = gs.round;
-  }, [gs?.round]);
+  }, [gs?.round, roundIndex, totalRounds]);
 
   useEffect(() => {
     if (gs?.phase === 'roundEnd') playRoundEndSound();
