@@ -459,7 +459,7 @@ export default function FiveCrownsAIGame() {
             onCardClick={handleDiscardCard}
             sizeClass="fc-hand-lg"
             round={gs.round}
-            manualGrouping={!!gs?.manualGrouping}
+            manualGrouping={!!gs?.manualGrouping && !humanRevealed}
           />
         </div>
 
