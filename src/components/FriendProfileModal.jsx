@@ -60,6 +60,10 @@ export default function FriendProfileModal({ friend, me, relatedUids, onClose })
           <span><strong>{friend.winStreak || 0}</strong></span>
         </div>
         <div className="golf-score-row">
+          <span>🏆 Longest Streak</span>
+          <span><strong>{friend.longestWinStreak || 0}</strong></span>
+        </div>
+        <div className="golf-score-row">
           <span>Last Online</span>
           <span><strong>{formatLastSeen(friend.lastSeen)}</strong></span>
         </div>

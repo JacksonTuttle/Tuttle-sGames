@@ -73,6 +73,12 @@ export default function SettingsPage() {
           >
             Edit Profile
           </button>
+          <button
+            className="settings-item"
+            onClick={() => navigate("/my-stats")}
+          >
+            My Stats
+          </button>
         </div>
 
         <div className="settings-section">

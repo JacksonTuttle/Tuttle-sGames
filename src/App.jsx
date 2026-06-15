@@ -9,6 +9,7 @@ import ForgotPassword from "./pages/auth/ForgotPassword";
 import ResetPassword from "./pages/auth/Resetpassword";
 import HomePage from "./pages/HomePage";
 import EditProfile from "./pages/auth/EditProfile";
+import MyStatsPage from "./pages/MyStatsPage";
 import AddFriendPage from "./pages/AddFriendPage";
 import JoinByLinkPage from "./pages/JoinByLinkPage";
 import GolfHowToPlay from "./pages/games/golf/GolfHowToPlay";
@@ -51,6 +52,7 @@ export default function App() {
         <Route element={<ProtectedRoute />}>
           <Route path="/home" element={<HomePage />} />
           <Route path="/edit-profile" element={<EditProfile />} />
+          <Route path="/my-stats" element={<MyStatsPage />} />
           <Route path="/addfriend/:code" element={<AddFriendPage />} />
           <Route path="/join/:game/:code" element={<JoinByLinkPage />} />
 

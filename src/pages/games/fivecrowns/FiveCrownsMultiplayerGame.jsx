@@ -354,7 +354,7 @@ export default function FiveCrownsMultiplayerGame() {
   useEffect(() => {
     if (!gs || gs.phase !== 'gameOver' || !myUid || recordedResultRef.current) return;
     recordedResultRef.current = true;
-    recordGameResult(myUid, iWon);
+    recordGameResult(myUid, iWon, 'fivecrowns');
   }, [gs?.phase, myUid, iWon]);
   // Allow the result to be recorded again after a rematch starts a new game.
   useEffect(() => {
