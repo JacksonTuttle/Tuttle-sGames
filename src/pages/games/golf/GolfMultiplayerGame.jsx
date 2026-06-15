@@ -12,6 +12,7 @@ import { useAFKCountdown } from '../../../hooks/useAFKCountdown';
 import { useRoundRevealTransition } from '../../../hooks/useRoundRevealTransition';
 import ReconnectOverlay from '../../../components/game/ReconnectOverlay';
 import DrawRevealOverlay from '../../../components/game/DrawRevealOverlay';
+import LoadingDots from '../../../components/LoadingDots';
 import {
   isHandComplete, createShuffledDeck,
   liveHandScore, computeAIMove, reshuffleIfNeeded,
@@ -598,7 +599,7 @@ export default function GolfMultiplayerGame() {
   if (loading) {
     return (
       <div className="golf-container">
-        <div className="golf-header"><h2>Loading game...</h2></div>
+        <div className="golf-header"><h2><LoadingDots label="Loading game" /></h2></div>
       </div>
     );
   }

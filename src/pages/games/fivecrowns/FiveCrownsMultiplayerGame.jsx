@@ -19,6 +19,7 @@ import ReconnectOverlay from '../../../components/game/ReconnectOverlay';
 import DrawRevealOverlay from '../../../components/game/DrawRevealOverlay';
 import PlayerAvatar from '../../../components/PlayerAvatar';
 import RoomChat from '../../../components/RoomChat';
+import LoadingDots from '../../../components/LoadingDots';
 import { aiAvatarEmoji } from '../../../utils/aiAvatars';
 import {
   fcHandScore, reshuffleIfNeeded, computeFCAIMove, canGoOutByDiscarding,
@@ -31,6 +32,7 @@ import '../golf/css/Golf.css';
 import './css/FiveCrowns.css';
 
 const DRAW_REVEAL_MS = 1400;
+const PRESENCE_STALE_MS = 20000;
 
 // ── MAIN COMPONENT ────────────────────────────────────────────────────────────
 
@@ -145,33 +147,54 @@ export default function FiveCrownsMultiplayerGame() {
     prevHostUidRef.current = roomData.hostUid;
   }, [roomData?.hostUid]);
 
-  // ── AI TAKEOVER CHECK ─────────────────────────────────────────────────────
+  // ── ROOM MAINTENANCE (every 5s) ───────────────────────────────────────────
+  // Normally only the host runs this: AFK players (no presence heartbeat for
+  // 20s) are converted to AI so the game keeps moving. If the HOST is the one
+  // who's gone stale, any other connected player picks up host duties (and
+  // converts the old host to AI) so the game doesn't stall forever. If every
+  // seat ends up AI-controlled (everyone left), the room is disbanded.
   useEffect(() => {
-    if (!isHost) return;
     const id = setInterval(async () => {
       const rd = roomDataRef.current;
       const currentGs = gsRef.current;
       if (!rd || !currentGs || currentGs.phase === 'gameOver') return;
+
       const presence = rd.presence || {};
       const now = Date.now();
+      const hostStale = now - (presence[rd.hostUid] || 0) > PRESENCE_STALE_MS;
+
+      if (!isHost && !hostStale) return;
+
       let changed = false;
       const newPlayers = (currentGs.players || []).map(p => {
         if (p.isAI || p.uid === myUid) return p;
         const lastSeen = presence[p.uid] || 0;
-        if (lastSeen > 0 && now - lastSeen > 20000) {
+        if (lastSeen > 0 && now - lastSeen > PRESENCE_STALE_MS) {
           changed = true;
           return { ...p, isAI: true, difficulty: 'hard', wasHuman: true };
         }
         return p;
       });
-      if (changed) {
-        await updateDoc(doc(db, 'fivecrownRooms', roomId), {
-          gameState: { ...currentGs, players: newPlayers },
-        }).catch(() => {});
+
+      const updates = {};
+      if (changed) updates.gameState = { ...currentGs, players: newPlayers };
+
+      if (hostStale && rd.hostUid !== myUid) {
+        const me = newPlayers.find(p => p.uid === myUid);
+        if (me && !me.isAI) updates.hostUid = myUid;
+      }
+
+      if (newPlayers.length > 0 && newPlayers.every(p => p.isAI)) {
+        updates.status = 'cancelled';
+        updates.cancelReason = 'allAI';
+      }
+
+      if (Object.keys(updates).length > 0) {
+        await updateDoc(roomRef, updates).catch(() => {});
       }
     }, 5000);
     return () => clearInterval(id);
-  }, [isHost, myUid, roomId]);
+  }, [isHost, myUid, roomRef]);
 
   // ── AFK TAKEOVER (host only — fires when a present player stalls on their turn)
   const handleAFKTakeover = useCallback(async (uid) => {
@@ -448,7 +471,7 @@ export default function FiveCrownsMultiplayerGame() {
   if (loading) {
     return (
       <div className="golf-container fc-scope">
-        <div className="golf-header"><h2>Loading game...</h2></div>
+        <div className="golf-header"><h2><LoadingDots label="Loading game" /></h2></div>
       </div>
     );
   }

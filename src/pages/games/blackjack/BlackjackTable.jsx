@@ -4,6 +4,7 @@ import { doc, onSnapshot, runTransaction } from 'firebase/firestore';
 import { db, auth } from '../../../firebase';
 import PlayingCard from '../../../components/PlayingCard';
 import PlayerAvatar from '../../../components/PlayerAvatar';
+import LoadingDots from '../../../components/LoadingDots';
 import { shortName } from '../../../utils/format';
 import { listenUserCoins, claimDailyBonus, canClaimDailyBonus, nextBonusAt, STARTING_COINS } from '../../../utils/coins';
 import { aiAvatarEmojiByIndex } from '../../../utils/aiAvatars';
@@ -319,7 +320,7 @@ export default function BlackjackTable() {
   if (loading || !table) {
     return (
       <div className="golf-container bj-scope">
-        <div className="golf-header"><h2>Loading table...</h2></div>
+        <div className="golf-header"><h2><LoadingDots label="Loading table" /></h2></div>
       </div>
     );
   }

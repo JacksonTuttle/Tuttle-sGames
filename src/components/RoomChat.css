@@ -21,11 +21,20 @@
   z-index: 190;
   -webkit-appearance: none;
   appearance: none;
-  touch-action: manipulation;
+  /* Draggable: press-and-drag to reposition the FAB anywhere on screen.
+     touch-action: none lets us handle the gesture ourselves instead of the
+     browser treating it as a scroll. */
+  touch-action: none;
 }
 
 .room-chat-fab:active,
 .room-chat-fab:hover { background: var(--gold-bright); }
+
+.room-chat-fab.dragging {
+  opacity: 0.85;
+  box-shadow: 0 12px 32px rgba(0,0,0,0.55);
+  transition: none;
+}
 
 .room-chat-badge {
   position: absolute;

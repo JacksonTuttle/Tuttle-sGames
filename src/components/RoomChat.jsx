@@ -6,6 +6,28 @@ import { shortName } from '../utils/format';
 import './RoomChat.css';
 
 const MESSAGE_LIMIT = 50;
+const FAB_SIZE = 46;
+const DRAG_THRESHOLD_PX = 6;
+const POS_STORAGE_KEY = 'roomChatFabPos';
+
+function loadFabPos() {
+  try {
+    const raw = localStorage.getItem(POS_STORAGE_KEY);
+    if (!raw) return null;
+    const pos = JSON.parse(raw);
+    if (typeof pos?.x === 'number' && typeof pos?.y === 'number') return pos;
+  } catch {}
+  return null;
+}
+
+function clampFabPos(pos) {
+  const maxX = window.innerWidth - FAB_SIZE;
+  const maxY = window.innerHeight - FAB_SIZE;
+  return {
+    x: Math.min(Math.max(pos.x, 0), Math.max(0, maxX)),
+    y: Math.min(Math.max(pos.y, 0), Math.max(0, maxY)),
+  };
+}
 
 /**
  * Floating chat button + slide-up panel for a game room (lobby or in-game).
@@ -19,6 +41,69 @@ export default function RoomChat({ roomCollection, roomId }) {
   const listRef = useRef(null);
   const lastSeenCountRef = useRef(0);
   const initializedRef = useRef(false);
+
+  // Draggable FAB position — lets the player move the chat button out of the
+  // way of their cards. Persisted across games via localStorage.
+  const [fabPos, setFabPos] = useState(loadFabPos);
+  const [dragging, setDragging] = useState(false);
+  const dragRef = useRef(null); // { startX, startY, baseX, baseY, moved }
+  const suppressClickRef = useRef(false);
+
+  // Keep a custom position within bounds if the viewport size changes
+  // (e.g. rotation) after it was set.
+  useEffect(() => {
+    const onResize = () => setFabPos(p => (p ? clampFabPos(p) : p));
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+
+  useEffect(() => {
+    const onMove = (e) => {
+      const ds = dragRef.current;
+      if (!ds) return;
+      const dx = e.clientX - ds.startX;
+      const dy = e.clientY - ds.startY;
+      if (!ds.moved && Math.hypot(dx, dy) < DRAG_THRESHOLD_PX) return;
+      ds.moved = true;
+      setDragging(true);
+      setFabPos(clampFabPos({ x: ds.baseX + dx, y: ds.baseY + dy }));
+    };
+
+    const onUp = () => {
+      const ds = dragRef.current;
+      dragRef.current = null;
+      if (!ds) return;
+      setDragging(false);
+      if (ds.moved) {
+        suppressClickRef.current = true;
+        setTimeout(() => { suppressClickRef.current = false; }, 50);
+        setFabPos(p => {
+          if (p) { try { localStorage.setItem(POS_STORAGE_KEY, JSON.stringify(p)); } catch {} }
+          return p;
+        });
+      }
+    };
+
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
+    return () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
+    };
+  }, []);
+
+  const handleFabPointerDown = (e) => {
+    if (e.button !== undefined && e.button !== 0) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    dragRef.current = { startX: e.clientX, startY: e.clientY, baseX: rect.left, baseY: rect.top, moved: false };
+  };
+
+  const handleFabClick = () => {
+    if (suppressClickRef.current) return;
+    setOpen(o => !o);
+  };
 
   const user = auth.currentUser;
   const myUid = user?.uid;
@@ -84,7 +169,13 @@ export default function RoomChat({ roomCollection, roomId }) {
 
   return (
     <>
-      <button className="room-chat-fab" onClick={() => setOpen(o => !o)} aria-label="Toggle chat">
+      <button
+        className={`room-chat-fab${dragging ? ' dragging' : ''}`}
+        style={fabPos ? { left: fabPos.x, top: fabPos.y, right: 'auto', bottom: 'auto' } : undefined}
+        onPointerDown={handleFabPointerDown}
+        onClick={handleFabClick}
+        aria-label="Toggle chat"
+      >
         💬
         {unread > 0 && <span className="room-chat-badge">{unread > 9 ? '9+' : unread}</span>}
       </button>

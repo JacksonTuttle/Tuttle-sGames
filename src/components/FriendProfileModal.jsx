@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import PlayerAvatar from './PlayerAvatar';
+import LoadingDots from './LoadingDots';
 import ShareCodeButton from './ShareCodeButton';
 import { shortName, splitName, formatLastSeen } from '../utils/format';
 import { fetchFriendUids, fetchUserProfiles, sendFriendRequest } from '../utils/friends';
@@ -79,7 +80,7 @@ export default function FriendProfileModal({ friend, me, relatedUids, onClose })
           Friends{!loadError && mutualFriends !== null ? ` (${mutualFriends.length})` : ''}
         </h2>
         {mutualFriends === null ? (
-          <div className="golf-info">Loading...</div>
+          <div className="golf-info"><LoadingDots /></div>
         ) : loadError ? (
           <div className="golf-info">{first}'s friend list isn't available to view.</div>
         ) : mutualFriends.length === 0 ? (

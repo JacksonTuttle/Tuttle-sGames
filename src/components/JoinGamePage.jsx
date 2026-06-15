@@ -81,6 +81,8 @@ export default function JoinGamePage({ roomCollection, gameRoute, title, contain
 
         <div className="golf-info">
           Ask the host for their 6-character room code to join their game.
+          A room must be created first — if no one has hosted a game yet,
+          have a friend tap "Host Game" to create one and share the code.
         </div>
       </div>
 

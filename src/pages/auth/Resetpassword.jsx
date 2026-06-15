@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { confirmPasswordReset, verifyPasswordResetCode, signInWithEmailAndPassword } from "firebase/auth";
 import { auth } from "../../firebase";
 import AuthLayout from "./AuthLayout";
+import LoadingDots from "../../components/LoadingDots";
 import styles from "./Login.module.css";
 
 export default function ResetPassword() {
@@ -85,7 +86,7 @@ useEffect(() => {
     }
   };
 
-  if (loading) return <p style={{ color: "white" }}>Loading...</p>;
+  if (loading) return <p style={{ color: "white" }}><LoadingDots /></p>;
 
   return (
     <AuthLayout>
