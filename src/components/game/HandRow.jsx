@@ -11,10 +11,12 @@
  *
  * Press-and-hold drag (manual mode only):
  *  Hold a card for ~400 ms without moving (the long-press window).  The card
- *  lifts with a glow and can be dragged horizontally to a new slot.  Because a
- *  drag gesture is indistinguishable from a horizontal scroll swipe, the hand
- *  container's touchmove is set to non-passive so we can call preventDefault
- *  only while a drag is active — normal swipe-to-scroll works fine otherwise.
+ *  lifts with a glow and can be dragged to a new slot in any row.  The manual
+ *  hand wrapper has touch-action: none (see FiveCrowns.css .fc-manual-hand) so
+ *  iOS Safari never claims a touch on a card as its own pan/scroll gesture —
+ *  every touch here is interpreted by this component (tap, double-tap, or
+ *  long-press-drag). The non-passive touchmove + preventDefault below is a
+ *  belt-and-suspenders backstop for browsers that don't fully honor touch-action.
  */
 
 import { useEffect, useRef, useState } from 'react';
@@ -105,8 +107,9 @@ function ManualHandRow({ cards, selectableIndices, onCardClick, sizeClass, round
   const [dragToPos, setDragToPos] = useState(-1);
   const isDragging = dragFromPos >= 0;
 
-  // Non-passive touchmove handler — only preventDefault once drag is active so
-  // the browser can still handle vertical page-scroll during the long-press window.
+  // Non-passive touchmove backstop — touch-action: none on .fc-manual-hand
+  // already stops native scroll/zoom, but preventDefault here covers browsers
+  // that don't fully honor it once a drag is active.
   useEffect(() => {
     const el = handRef.current;
     if (!el) return;

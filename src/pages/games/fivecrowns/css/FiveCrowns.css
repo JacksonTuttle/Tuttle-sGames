@@ -145,17 +145,25 @@
    Press and hold a card for ~400 ms to enter drag mode; slide left/right to
    reposition it.  The container gets .fc-drag-mode while dragging so cursor
    and touch-action can be updated in one place. */
+/* touch-action: none on the whole manual-hand wrapper (not just while
+   .fc-drag-mode is active) so the browser never starts its own pan/scroll
+   gesture from a touch that begins on a card — on iOS Safari, touch-action
+   is decided at the start of the gesture, so by the time our 400ms long-press
+   timer fires and JS marks the drag "active" it's too late: a pan-y hand
+   (two-row layout) has already been claimed as a vertical scroll and the
+   card drop is released. With this set, every touch on the hand is ours to
+   interpret (tap, double-tap, long-press-drag) and nothing scrolls instead. */
 .fc-manual-hand {
   display: flex;
   flex-direction: column;
   width: 100%;
   min-width: 0;
+  touch-action: none;
 }
 
 .fc-drag-mode {
   cursor: grabbing;
   user-select: none;
-  touch-action: none;
 }
 
 /* Empty placeholder left behind in the hand at the card's current preview
