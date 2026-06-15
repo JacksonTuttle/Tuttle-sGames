@@ -92,7 +92,13 @@ function useBalancedRowBreak(containerRef, cardCount, enabled) {
       const cardWidth = slot.getBoundingClientRect().width;
       if (!cardWidth) return;
       const gap = parseFloat(getComputedStyle(el).columnGap) || 0;
-      const maxPerRow = Math.max(1, Math.floor((containerWidth + gap) / (cardWidth + gap)));
+      // In manual-grouping mode each card is preceded by a gap-toggle divider,
+      // which also takes up row width — fold its width in so perRow reflects
+      // how many cards (+ their toggles) actually fit per row.
+      const gapToggle = el.querySelector('.fc-gap-toggle');
+      const gapToggleWidth = gapToggle ? gapToggle.getBoundingClientRect().width : 0;
+      const slotWidth = cardWidth + gapToggleWidth;
+      const maxPerRow = Math.max(1, Math.floor((containerWidth + gap) / (slotWidth + gap)));
 
       if (cardCount <= maxPerRow) { setPerRow(null); return; }
       const numRows = Math.ceil(cardCount / maxPerRow);
@@ -148,10 +154,6 @@ function ManualHandRow({ cards, selectableIndices, onCardClick, sizeClass, round
   const [dragFromPos, setDragFromPos] = useState(-1);
   const [dragToPos, setDragToPos] = useState(-1);
   const isDragging = dragFromPos >= 0;
-
-  // Gap toggles clutter the display for large hands (≥ 9 cards) and also
-  // cause awkward row-wrap boundary rendering, so hide them there.
-  const showGapToggles = cards.length <= 8;
 
   // Non-passive touchmove handler — only preventDefault once drag is active so
   // the browser can still handle vertical page-scroll during the long-press window.
@@ -303,7 +305,7 @@ function ManualHandRow({ cards, selectableIndices, onCardClick, sizeClass, round
 
           return (
             <span key={origIdx} style={{ display: 'contents' }}>
-              {pos > 0 && showGapToggles && !isDragging && (
+              {pos > 0 && !isDragging && (
                 <GapToggle
                   active={separators.has(pos - 1)}
                   onToggle={() => toggleSeparator(pos - 1)}
@@ -336,7 +338,7 @@ export default function HandRow({
 }) {
   const { armedIdx, handleTap } = useDoubleTap(onCardClick);
   const gridRef = useRef(null);
-  const perRow = useBalancedRowBreak(gridRef, cards.length, sizeClass === 'fc-hand-lg');
+  const perRow = useBalancedRowBreak(gridRef, cards.length, sizeClass === 'fc-hand-lg' || sizeClass === 'fc-hand-sm');
 
   if (manualGrouping && round != null && cards.length > 0) {
     return (

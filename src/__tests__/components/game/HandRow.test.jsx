@@ -137,12 +137,12 @@ describe('HandRow', () => {
       expect(onCardClick).toHaveBeenCalledWith(0);
     });
 
-    it('hides gap toggles when hand has more than 8 cards', () => {
+    it('still shows gap toggles when hand has more than 8 cards', () => {
       const cards = Array.from({ length: 9 }, (_, i) => card(String(i + 3)));
       const { queryAllByRole } = render(
         <HandRow cards={cards} onCardClick={() => {}} round={9} manualGrouping />
       );
-      expect(queryAllByRole('button', { name: /group divider/i })).toHaveLength(0);
+      expect(queryAllByRole('button', { name: /group divider/i })).toHaveLength(8);
     });
 
     it('does not crash when a card is discarded (hand shrinks) right after a reorder', () => {

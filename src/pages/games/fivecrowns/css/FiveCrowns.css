@@ -89,10 +89,19 @@
 
 .fc-hand::-webkit-scrollbar { display: none; }
 
-/* Smaller hand for opponent seats (similar to golf-grid-sm) */
+/* Smaller hand for opponent seats (similar to golf-grid-sm). Capped to a
+   max-width and wrapped so a big hand (late rounds) wraps to extra rows
+   instead of growing the seat wider and wider in a single scrolling line. */
 .fc-hand-sm {
   --cw: clamp(32px, 7.5dvw, 46px);
   --ch: calc(var(--cw) * 1.4483);
+  max-width: min(78vw, 320px);
+  overflow-x: hidden;
+  flex-wrap: wrap;
+  row-gap: 4px;
+  justify-content: center;
+  align-content: flex-start;
+  touch-action: pan-y;
 }
 
 /* Larger hand for the player's own cards — wraps to a second row instead of
