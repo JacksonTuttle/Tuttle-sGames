@@ -81,13 +81,14 @@ export default function FiveCrownsAIGame() {
     if (!gs?.round) return;
     if (prevRoundRef.current !== null && gs.round !== prevRoundRef.current) {
       playRoundStartSound();
-      const totalRounds = (gs.roundSequence || CLASSIC_ROUNDS).length;
-      if (gs.round === totalRounds && totalRounds > 1) {
+      const roundSequence = gs.roundSequence || CLASSIC_ROUNDS;
+      const roundIndex = gs.roundIndex ?? (gs.round - 1);
+      if (roundIndex === roundSequence.length - 1 && roundSequence.length > 1) {
         setAlertBanner({ msg: 'Final Round!\nMake it count', id: Date.now() });
       }
     }
     prevRoundRef.current = gs.round;
-  }, [gs?.round, gs?.roundSequence]);
+  }, [gs?.round, gs?.roundIndex, gs?.roundSequence]);
 
   useEffect(() => {
     if (gs?.phase === 'roundEnd') playRoundEndSound();

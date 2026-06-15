@@ -17,7 +17,7 @@
  *  only while a drag is active — normal swipe-to-scroll works fine otherwise.
  */
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import PlayingCard from '../PlayingCard';
 import { groupHandForDisplay } from '../../pages/games/fivecrowns/utils/gameLogic';
 import { useManualHandOrder } from '../../hooks/useManualHandOrder';
@@ -70,46 +70,57 @@ function cardSlotClasses(card, { justDrawn, groupEnd, armed }) {
 
 // ── Balanced row-wrap ────────────────────────────────────────────────────────
 //
-// .fc-hand-lg wraps the player's hand to extra rows once it's too wide for one
-// line. Left to the browser, the last row can end up with just 1-2 cards (e.g.
-// 7 cards -> 6 + 1). This hook measures how many cards naturally fit per row
-// and, if the hand needs more than one row, picks a cards-per-row count that
-// splits the hand as evenly as possible (e.g. 7 -> 4 + 3). A `.fc-row-break`
-// element is then inserted after every `perRow`-th card to force the wrap.
+// .fc-hand-lg / .fc-hand-sm wrap the hand to extra rows once it's too wide for
+// one line. Left to the browser, the last row can end up with just 1-2 cards
+// (e.g. 7 cards -> 6 + 1), and group dividers (.fc-group-end / .fc-gap-toggle)
+// add extra margin that makes a pure width/card-size calculation unreliable.
+// Instead, this hook lets the browser do a natural (unforced) wrap, measures
+// how many cards actually landed in the first row from their rendered
+// positions, and — if the hand needs more than one row — picks a cards-per-row
+// count that splits the hand as evenly as possible (e.g. 7 -> 4 + 3) while
+// never exceeding what naturally fits. A `.fc-row-break` element is then
+// inserted after every `perRow`-th card to force the wrap.
 
 function useBalancedRowBreak(containerRef, cardCount, enabled) {
   const [perRow, setPerRow] = useState(null);
 
+  // Whenever the hand size (or enabled state) changes, drop back to an
+  // unforced natural layout so the next pass measures real wrap points
+  // rather than ones constrained by a stale perRow.
+  useLayoutEffect(() => {
+    setPerRow(null);
+  }, [cardCount, enabled]);
+
+  // Measure the natural layout and compute a balanced perRow from it.
+  useLayoutEffect(() => {
+    if (!enabled || perRow !== null) return;
+    const el = containerRef.current;
+    if (!el || cardCount === 0) return;
+
+    const slots = el.querySelectorAll('.golf-card');
+    if (slots.length < cardCount) return;
+
+    const firstTop = slots[0].getBoundingClientRect().top;
+    let naturalPerRow = 0;
+    for (const s of slots) {
+      if (Math.abs(s.getBoundingClientRect().top - firstTop) < 1) naturalPerRow++;
+      else break;
+    }
+    if (naturalPerRow <= 0 || cardCount <= naturalPerRow) return;
+
+    const numRows = Math.ceil(cardCount / naturalPerRow);
+    setPerRow(Math.ceil(cardCount / numRows));
+  }, [cardCount, enabled, perRow]);
+
+  // Re-measure from scratch on container resize (rotation, window resize, etc).
   useEffect(() => {
-    if (!enabled) { setPerRow(null); return; }
+    if (!enabled) return;
     const el = containerRef.current;
     if (!el) return;
-
-    const recompute = () => {
-      const containerWidth = el.clientWidth;
-      const slot = el.querySelector('.golf-card');
-      if (!containerWidth || !slot || cardCount === 0) { setPerRow(null); return; }
-      const cardWidth = slot.getBoundingClientRect().width;
-      if (!cardWidth) return;
-      const gap = parseFloat(getComputedStyle(el).columnGap) || 0;
-      // In manual-grouping mode each card is preceded by a gap-toggle divider,
-      // which also takes up row width — fold its width in so perRow reflects
-      // how many cards (+ their toggles) actually fit per row.
-      const gapToggle = el.querySelector('.fc-gap-toggle');
-      const gapToggleWidth = gapToggle ? gapToggle.getBoundingClientRect().width : 0;
-      const slotWidth = cardWidth + gapToggleWidth;
-      const maxPerRow = Math.max(1, Math.floor((containerWidth + gap) / (slotWidth + gap)));
-
-      if (cardCount <= maxPerRow) { setPerRow(null); return; }
-      const numRows = Math.ceil(cardCount / maxPerRow);
-      setPerRow(Math.ceil(cardCount / numRows));
-    };
-
-    recompute();
-    const ro = new ResizeObserver(recompute);
+    const ro = new ResizeObserver(() => setPerRow(null));
     ro.observe(el);
     return () => ro.disconnect();
-  }, [cardCount, enabled]);
+  }, [enabled]);
 
   return perRow;
 }

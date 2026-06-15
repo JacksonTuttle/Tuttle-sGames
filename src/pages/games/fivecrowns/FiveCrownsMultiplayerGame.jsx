@@ -150,9 +150,12 @@ export default function FiveCrownsMultiplayerGame() {
   // ── ROOM MAINTENANCE (every 5s) ───────────────────────────────────────────
   // Normally only the host runs this: AFK players (no presence heartbeat for
   // 20s) are converted to AI so the game keeps moving. If the HOST is the one
-  // who's gone stale, any other connected player picks up host duties (and
-  // converts the old host to AI) so the game doesn't stall forever. If every
-  // seat ends up AI-controlled (everyone left), the room is disbanded.
+  // who's gone stale, any other connected player claims host duties by
+  // updating just `hostUid` (never `gameState` — multiple non-host clients
+  // could otherwise race to overwrite the whole game state with stale
+  // copies). The AFK→AI conversion below then runs on the next tick, once
+  // that client is the host and has a fresh `currentGs`. If every seat ends
+  // up AI-controlled (everyone left), the room is disbanded.
   useEffect(() => {
     const id = setInterval(async () => {
       const rd = roomDataRef.current;
@@ -163,7 +166,15 @@ export default function FiveCrownsMultiplayerGame() {
       const now = Date.now();
       const hostStale = now - (presence[rd.hostUid] || 0) > PRESENCE_STALE_MS;
 
-      if (!isHost && !hostStale) return;
+      if (hostStale && rd.hostUid !== myUid) {
+        const me = (currentGs.players || []).find(p => p.uid === myUid);
+        if (me && !me.isAI) {
+          await updateDoc(roomRef, { hostUid: myUid }).catch(() => {});
+        }
+        return;
+      }
+
+      if (!isHost) return;
 
       let changed = false;
       const newPlayers = (currentGs.players || []).map(p => {
@@ -177,12 +188,11 @@ export default function FiveCrownsMultiplayerGame() {
       });
 
       const updates = {};
-      if (changed) updates.gameState = { ...currentGs, players: newPlayers };
-
-      if (hostStale && rd.hostUid !== myUid) {
-        const me = newPlayers.find(p => p.uid === myUid);
-        if (me && !me.isAI) updates.hostUid = myUid;
-      }
+      // Write only the `players` field, not the whole gameState — currentGs
+      // can be a tick stale relative to the server, and overwriting the full
+      // object would clobber concurrent progress (e.g. revert `round`/`phase`,
+      // making the game appear to "auto advance" once the real update lands).
+      if (changed) updates['gameState.players'] = newPlayers;
 
       if (newPlayers.length > 0 && newPlayers.every(p => p.isAI)) {
         updates.status = 'cancelled';
