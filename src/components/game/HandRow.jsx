@@ -68,70 +68,6 @@ function cardSlotClasses(card, { justDrawn, groupEnd, armed }) {
   ].filter(Boolean).join(' ') || undefined;
 }
 
-// ── Balanced row-wrap ────────────────────────────────────────────────────────
-//
-// .fc-hand-lg / .fc-hand-sm wrap the hand to extra rows once it's too wide for
-// one line. Left to the browser, the last row can end up with just 1-2 cards
-// (e.g. 7 cards -> 6 + 1). This hook measures the container/card widths and
-// picks a cards-per-row count that splits the hand as evenly as possible
-// (e.g. 7 -> 4 + 3). A `.fc-row-break` element is then inserted after every
-// `perRow`-th card to force the wrap.
-//
-// The measurement is intrinsic (container width / card width / divider width)
-// rather than based on the *current* rendered row layout, so recomputing it
-// after a `.fc-row-break` changes the row count always yields the same
-// answer — no feedback loop with the ResizeObserver below.
-
-function useBalancedRowBreak(containerRef, cardCount, enabled) {
-  const [perRow, setPerRow] = useState(null);
-
-  useEffect(() => {
-    if (!enabled) { setPerRow(null); return; }
-    const el = containerRef.current;
-    if (!el) return;
-
-    const recompute = () => {
-      const containerWidth = el.clientWidth;
-      const slot = el.querySelector('.golf-card');
-      if (!containerWidth || !slot || cardCount === 0) { setPerRow(null); return; }
-      const cardWidth = slot.getBoundingClientRect().width;
-      if (!cardWidth) return;
-      const gap = parseFloat(getComputedStyle(el).columnGap) || 0;
-      // In manual-grouping mode each card is preceded by a gap-toggle divider,
-      // which also takes up row width — fold its width in so perRow reflects
-      // how many cards (+ their toggles) actually fit per row.
-      const gapToggle = el.querySelector('.fc-gap-toggle');
-      const gapToggleWidth = gapToggle ? gapToggle.getBoundingClientRect().width : 0;
-      const slotWidth = cardWidth + gapToggleWidth;
-      // Auto-grouped hands add a `.fc-group-end` divider margin between
-      // groups, which can land inside what JS thinks is one row. Reserve its
-      // width as slack so a forced row-break never lands one card past where
-      // CSS's own divider margin would already have wrapped (the cause of an
-      // unwanted extra row, e.g. a 7-card hand rendering as 5/1/5).
-      const groupEnd = el.querySelector('.fc-group-end');
-      const groupEndBuffer = groupEnd
-        ? parseFloat(getComputedStyle(groupEnd).marginRight) || 0
-        : 0;
-      const maxPerRow = Math.max(1, Math.floor((containerWidth + gap - groupEndBuffer) / (slotWidth + gap)));
-
-      if (cardCount <= maxPerRow) { setPerRow(null); return; }
-      const numRows = Math.ceil(cardCount / maxPerRow);
-      setPerRow(Math.ceil(cardCount / numRows));
-    };
-
-    recompute();
-    const ro = new ResizeObserver(recompute);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [cardCount, enabled]);
-
-  return perRow;
-}
-
-function RowBreak() {
-  return <div className="fc-row-break" aria-hidden="true" />;
-}
-
 // ── Gap toggle ───────────────────────────────────────────────────────────────
 
 function GapToggle({ active, onToggle }) {
@@ -160,7 +96,6 @@ function ManualHandRow({ cards, selectableIndices, onCardClick, sizeClass, round
 
   const handRef = useRef(null);
   const gridRef = useRef(null);
-  const perRow = useBalancedRowBreak(gridRef, cards.length, sizeClass === 'fc-hand-lg');
   const longPressRef = useRef(null);
   const dragRef = useRef(null); // { fromPos, origIdx, startX, cardStep, orderLen, toPos }
   const suppressClickRef = useRef(false);
@@ -336,7 +271,6 @@ function ManualHandRow({ cards, selectableIndices, onCardClick, sizeClass, round
                   selectable={!isDragging && selectableIndices.includes(origIdx)}
                 />
               </div>
-              {perRow && !isDragging && (pos + 1) % perRow === 0 && pos !== displayOrder.length - 1 && <RowBreak />}
             </span>
           );
         })}
@@ -352,7 +286,6 @@ export default function HandRow({
 }) {
   const { armedIdx, handleTap } = useDoubleTap(onCardClick);
   const gridRef = useRef(null);
-  const perRow = useBalancedRowBreak(gridRef, cards.length, sizeClass === 'fc-hand-lg' || sizeClass === 'fc-hand-sm');
 
   if (manualGrouping && round != null && cards.length > 0) {
     return (
@@ -393,7 +326,6 @@ export default function HandRow({
                 onClick={selectable ? () => handleTap(origIdx) : undefined}
               />
             </div>
-            {perRow && (pos + 1) % perRow === 0 && pos !== order.length - 1 && <RowBreak />}
           </span>
         );
       })}
