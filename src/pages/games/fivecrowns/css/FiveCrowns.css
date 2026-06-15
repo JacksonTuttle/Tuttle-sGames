@@ -158,14 +158,32 @@
   touch-action: none;
 }
 
-/* Lifted appearance for the card being dragged */
-.fc-drag-card {
-  position: relative;
-  z-index: 4;
-  border-radius: max(5px, calc(var(--cw, 54px) * 0.14));
+/* Empty placeholder left behind in the hand at the card's current preview
+   slot while it's being dragged — marks where it'll land on release. */
+.fc-drag-gap {
+  width: var(--cw, 58px);
+  height: var(--ch, 84px);
+  flex-shrink: 0;
+  border: 2px dashed rgba(var(--fc-rgb), 0.5);
+  border-radius: max(5px, calc(var(--cw, 58px) * 0.14));
+  background: rgba(var(--fc-rgb), 0.08);
+}
+
+/* Floating enlarged copy of the dragged card, follows the pointer */
+.fc-drag-floating {
+  position: fixed;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+  z-index: 999;
+  display: none;
+}
+.fc-drag-floating .golf-card {
+  width: 100%;
+  height: 100%;
+  transform: scale(1.18);
   box-shadow: 0 0 0 2px var(--fc-accent-bright),
-              0 8px 24px rgba(var(--fc-rgb), 0.55);
-  transform: scale(1.08);
+              0 12px 28px rgba(var(--fc-rgb), 0.6);
   animation: fc-drag-card-pulse 0.8s ease-in-out infinite;
 }
 @keyframes fc-drag-card-pulse {

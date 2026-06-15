@@ -96,6 +96,7 @@ function ManualHandRow({ cards, selectableIndices, onCardClick, sizeClass, round
 
   const handRef = useRef(null);
   const gridRef = useRef(null);
+  const floatRef = useRef(null);
   const longPressRef = useRef(null);
   const dragRef = useRef(null); // { fromPos, origIdx, startX, cardStep, orderLen, toPos }
   const suppressClickRef = useRef(false);
@@ -133,6 +134,13 @@ function ManualHandRow({ cards, selectableIndices, onCardClick, sizeClass, round
         return;
       }
 
+      // Make the enlarged floating card follow the pointer directly (no
+      // React re-render needed for smooth 60fps tracking).
+      if (floatRef.current) {
+        floatRef.current.style.left = `${e.clientX - ds.offsetX}px`;
+        floatRef.current.style.top = `${e.clientY - ds.offsetY}px`;
+      }
+
       // Active drag: 2D snap — compute target row + column from displacement
       const fromRow = Math.floor(ds.fromPos / ds.cardsPerRow);
       const fromCol = ds.fromPos % ds.cardsPerRow;
@@ -156,6 +164,7 @@ function ManualHandRow({ cards, selectableIndices, onCardClick, sizeClass, round
       if (!ds) return;
 
       if (ds.active) {
+        if (floatRef.current) floatRef.current.style.display = 'none';
         if (ds.fromPos !== ds.toPos) moveCard(ds.fromPos, ds.toPos);
         setDragFromPos(-1);
         setDragToPos(-1);
@@ -202,6 +211,7 @@ function ManualHandRow({ cards, selectableIndices, onCardClick, sizeClass, round
       active: false, toPos: pos,
       cardStep: 50, rowHeight: 70, cardsPerRow: order.length || 1,
       orderLen: order.length,
+      rect: e.currentTarget.getBoundingClientRect(),
     };
 
     longPressRef.current = setTimeout(() => {
@@ -213,6 +223,15 @@ function ManualHandRow({ cards, selectableIndices, onCardClick, sizeClass, round
       ds.rowHeight = rowHeight;
       ds.cardsPerRow = cardsPerRow;
       ds.orderLen = order.length;
+      ds.offsetX = ds.startX - ds.rect.left;
+      ds.offsetY = ds.startY - ds.rect.top;
+      if (floatRef.current) {
+        floatRef.current.style.width = `${ds.rect.width}px`;
+        floatRef.current.style.height = `${ds.rect.height}px`;
+        floatRef.current.style.left = `${ds.rect.left}px`;
+        floatRef.current.style.top = `${ds.rect.top}px`;
+        floatRef.current.style.display = 'block';
+      }
       setDragFromPos(pos);
       setDragToPos(pos);
     }, LONG_PRESS_MS);
@@ -247,10 +266,7 @@ function ManualHandRow({ cards, selectableIndices, onCardClick, sizeClass, round
           // have, skip that slot — the hook will reset on the next render.
           if (!card) return null;
           const isDraggedCard = origIdx === draggedOrigIdx;
-          const slotClass = [
-            cardSlotClasses(card, { justDrawn: true, armed: !isDragging && armedIdx === origIdx }),
-            isDraggedCard ? 'fc-drag-card' : '',
-          ].filter(Boolean).join(' ') || undefined;
+          const slotClass = cardSlotClasses(card, { justDrawn: true, armed: !isDragging && armedIdx === origIdx });
 
           return (
             <span key={origIdx} style={{ display: 'contents' }}>
@@ -260,20 +276,27 @@ function ManualHandRow({ cards, selectableIndices, onCardClick, sizeClass, round
                   onToggle={() => toggleSeparator(pos - 1)}
                 />
               )}
-              <div
-                data-card-slot
-                className={slotClass}
-                onPointerDown={(e) => handlePointerDown(origIdx, pos, e)}
-                onClick={() => handleCardClick(origIdx)}
-              >
-                <PlayingCard
-                  card={card}
-                  selectable={!isDragging && selectableIndices.includes(origIdx)}
-                />
-              </div>
+              {isDraggedCard && isDragging ? (
+                <div className="fc-drag-gap" aria-hidden="true" />
+              ) : (
+                <div
+                  data-card-slot
+                  className={slotClass}
+                  onPointerDown={(e) => handlePointerDown(origIdx, pos, e)}
+                  onClick={() => handleCardClick(origIdx)}
+                >
+                  <PlayingCard
+                    card={card}
+                    selectable={!isDragging && selectableIndices.includes(origIdx)}
+                  />
+                </div>
+              )}
             </span>
           );
         })}
+      </div>
+      <div className="fc-drag-floating" ref={floatRef}>
+        {draggedOrigIdx >= 0 && <PlayingCard card={cards[draggedOrigIdx]} />}
       </div>
     </div>
   );
