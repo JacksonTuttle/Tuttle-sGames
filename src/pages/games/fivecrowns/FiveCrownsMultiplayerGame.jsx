@@ -530,6 +530,7 @@ export default function FiveCrownsMultiplayerGame() {
   })();
 
   const opponentSizeClass = opponents.length >= 2 ? 'fc-hand-sm' : '';
+  const MAX_OPPONENT_CARDS = 5;
   const myRevealed = gs.revealedUids?.[myUid];
   const myRevealedScore = gs.revealedScores?.[myUid];
 
@@ -597,7 +598,9 @@ export default function FiveCrownsMultiplayerGame() {
             const isRevealed = gs.revealedUids?.[p.uid];
             const revealedScore = gs.revealedScores?.[p.uid];
             // Show actual face-up cards only after player is revealed
-            const displayHand = isRevealed ? pHand : pHand.map(c => ({ ...c, faceUp: false }));
+            const fullHand = isRevealed ? pHand : pHand.map(c => ({ ...c, faceUp: false }));
+            const displayHand = fullHand.slice(0, MAX_OPPONENT_CARDS);
+            const hiddenCount = fullHand.length - displayHand.length;
             return (
               <div
                 key={p.uid}
@@ -625,6 +628,11 @@ export default function FiveCrownsMultiplayerGame() {
                   )}
                 </div>
                 <HandRow cards={displayHand} sizeClass={opponentSizeClass} onCardClick={() => {}} />
+                {hiddenCount > 0 && (
+                  <div style={{ fontSize: '0.7rem', color: 'rgba(255,255,255,0.3)', textAlign: 'center' }}>
+                    +{hiddenCount} more
+                  </div>
+                )}
               </div>
             );
           })}

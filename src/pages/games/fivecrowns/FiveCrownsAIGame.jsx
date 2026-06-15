@@ -305,6 +305,10 @@ export default function FiveCrownsAIGame() {
   ] : [];
 
   const opponentSizeClass = gs.numAI >= 2 ? 'fc-hand-sm' : '';
+  // Opponent hands can grow to 11+ cards in late rounds; showing all of them
+  // wraps to several rows and pushes the layout around. The "Xcd" / score
+  // label already conveys the count, so cap what's actually rendered.
+  const MAX_OPPONENT_CARDS = 5;
 
   const humanRevealed = gs.revealedPlayers?.[0];
   const humanRevealedScore = gs.revealedScores?.[0];
@@ -347,7 +351,9 @@ export default function FiveCrownsAIGame() {
             const isRevealed = gs.revealedPlayers?.[i + 1];
             const revealedScore = gs.revealedScores?.[i + 1];
             // Show actual cards only after revealed; otherwise face-down
-            const displayHand = isRevealed ? hand : hand.map(c => ({ ...c, faceUp: false }));
+            const fullHand = isRevealed ? hand : hand.map(c => ({ ...c, faceUp: false }));
+            const displayHand = fullHand.slice(0, MAX_OPPONENT_CARDS);
+            const hiddenCount = fullHand.length - displayHand.length;
             return (
               <div
                 key={i}
@@ -369,6 +375,11 @@ export default function FiveCrownsAIGame() {
                   )}
                 </div>
                 <HandRow cards={displayHand} sizeClass={opponentSizeClass} onCardClick={() => {}} />
+                {hiddenCount > 0 && (
+                  <div style={{ fontSize: '0.7rem', color: 'rgba(255,255,255,0.3)', textAlign: 'center' }}>
+                    +{hiddenCount} more
+                  </div>
+                )}
               </div>
             );
           })}
