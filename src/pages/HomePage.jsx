@@ -3,12 +3,12 @@ import { useNavigate } from "react-router-dom";
 import { doc, getDoc } from "firebase/firestore";
 import { db, auth } from "../firebase";
 import { usePresence } from "../hooks/usePresence";
-import { listenIncomingRequests, respondToFriendRequest, dismissGameInvite, clearActiveGame, fetchUserProfiles } from "../utils/friends";
+import { listenIncomingRequests, respondToFriendRequest, dismissGameInvite, clearActiveGame, fetchUserProfiles, listenFriendUids, listenUserProfiles } from "../utils/friends";
 import { listenDMThreads } from "../utils/dms";
 import { useGameInvites } from "../hooks/useGameInvites";
 import { joinRoomByCode } from "../utils/joinRoom";
 import { GAME_INFO } from "../utils/gameInfo";
-import { shortName } from "../utils/format";
+import { shortName, isOnline } from "../utils/format";
 import { playLobbyPing } from "../utils/sound";
 import FriendsPage from "./FriendsPage";
 import GamesPage from "./GamesPage";
@@ -167,6 +167,42 @@ export default function HomePage() {
       seenDmUnreadRef.current = counts;
     });
   }, [uid]);
+
+  // Pop a toast when a friend's presence heartbeat (lastSeen) transitions
+  // into the "online" window — i.e. they just opened the app. The baseline
+  // snapshot (whoever's already online when we start listening) is recorded
+  // without a toast so we only notify on offline→online transitions.
+  const [friendUids, setFriendUids] = useState([]);
+  const seenOnlineRef = useRef(null);
+
+  useEffect(() => {
+    if (!uid) return;
+    return listenFriendUids(uid, (uids) => {
+      setFriendUids(prev => {
+        const a = [...prev].sort().join(',');
+        const b = [...uids].sort().join(',');
+        return a === b ? prev : uids;
+      });
+    });
+  }, [uid]);
+
+  useEffect(() => {
+    if (!uid || friendUids.length === 0) return;
+    seenOnlineRef.current = null;
+    return listenUserProfiles(friendUids, (profiles) => {
+      const prev = seenOnlineRef.current;
+      const next = new Map();
+      for (const p of profiles) {
+        const online = isOnline(p.lastSeen);
+        next.set(p.uid, online);
+        if (prev && online && !prev.get(p.uid)) {
+          setToast({ msg: `${shortName(p.displayName || 'A friend')} is now online`, id: Date.now() });
+          playLobbyPing();
+        }
+      }
+      seenOnlineRef.current = next;
+    });
+  }, [uid, friendUids]);
 
   const handleAcceptRequest = (request) => {
     respondToFriendRequest(request, true).catch(() => {});
