@@ -76,12 +76,32 @@ export function useManualHandOrder(handLength, round = null) {
   const moveCard = (fromPos, toPos) => {
     if (fromPos === toPos) return;
     setState(prev => {
-      const { order } = prev;
+      const { order, separators } = prev;
       if (fromPos < 0 || toPos < 0 || fromPos >= order.length || toPos >= order.length) return prev;
+
+      // Separators are stored as gap positions (between display positions
+      // gapPos and gapPos+1), but a reorder shifts which cards sit at each
+      // position. Convert to the origIdx pairs each divider sits between
+      // first, so it "travels" with its two cards rather than staying
+      // pinned to a numeric gap that now falls between different cards.
+      const pairs = new Set();
+      for (const gapPos of separators) {
+        const a = order[gapPos], b = order[gapPos + 1];
+        if (a !== undefined && b !== undefined) pairs.add(a < b ? `${a}_${b}` : `${b}_${a}`);
+      }
+
       const next = [...order];
       const [moved] = next.splice(fromPos, 1);
       next.splice(toPos, 0, moved);
-      return { ...prev, order: next };
+
+      const newSeparators = new Set();
+      for (let gapPos = 0; gapPos < next.length - 1; gapPos++) {
+        const a = next[gapPos], b = next[gapPos + 1];
+        const key = a < b ? `${a}_${b}` : `${b}_${a}`;
+        if (pairs.has(key)) newSeparators.add(gapPos);
+      }
+
+      return { ...prev, order: next, separators: newSeparators };
     });
   };
 
