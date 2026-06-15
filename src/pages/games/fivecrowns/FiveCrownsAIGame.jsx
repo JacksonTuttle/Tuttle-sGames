@@ -37,9 +37,21 @@ export default function FiveCrownsAIGame() {
   const [alertBanner, setAlertBanner] = useState(null); // { msg, id }
   const [revealCard, setRevealCard] = useState(null); // { card, source: 'deck' | 'discard' }
   const [myPhotoURL] = useMyPhotoURL(auth.currentUser?.uid);
+  const [expandedOpponent, setExpandedOpponent] = useState(null);
   const activeSeatRef = useRef(null);
   const prevLastRoundRef = useRef(false);
   const revealTimeoutRef = useRef(null);
+  const opponentZoneRef = useRef(null);
+
+  // ── COLLAPSE EXPANDED OPPONENT HAND ON OUTSIDE CLICK ──────────────────────
+  useEffect(() => {
+    if (expandedOpponent === null) return;
+    const onPointerDown = (e) => {
+      if (!opponentZoneRef.current?.contains(e.target)) setExpandedOpponent(null);
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    return () => document.removeEventListener('pointerdown', onPointerDown);
+  }, [expandedOpponent]);
 
   // ── TOAST AUTO-DISMISS ────────────────────────────────────────────────────
   useEffect(() => {
@@ -345,20 +357,23 @@ export default function FiveCrownsAIGame() {
         </div>
 
         {/* ── OPPONENT ZONE ── */}
-        <div className="golf-ai-zone">
+        <div className="golf-ai-zone" ref={opponentZoneRef}>
           {gs.aiHands.map((hand, i) => {
             const isThinking = gs.currentPlayer === i + 1;
             const isRevealed = gs.revealedPlayers?.[i + 1];
             const revealedScore = gs.revealedScores?.[i + 1];
+            const isExpanded = expandedOpponent === i;
             // Show actual cards only after revealed; otherwise face-down
             const fullHand = isRevealed ? hand : hand.map(c => ({ ...c, faceUp: false }));
-            const displayHand = fullHand.slice(0, MAX_OPPONENT_CARDS);
+            const displayHand = isExpanded ? fullHand : fullHand.slice(0, MAX_OPPONENT_CARDS);
             const hiddenCount = fullHand.length - displayHand.length;
             return (
               <div
                 key={i}
                 ref={isThinking ? activeSeatRef : null}
                 className={`golf-ai-seat${isThinking ? ' active-seat' : ''}`}
+                onClick={() => setExpandedOpponent(prev => (prev === i ? null : i))}
+                style={{ cursor: 'pointer' }}
               >
                 <div className="golf-ai-seat-label">
                   <PlayerAvatar name={`AI ${i + 1}`} emoji={aiAvatarEmoji(`ai_${i}`)} className="golf-seat-avatar" />

@@ -45,6 +45,7 @@ export default function FiveCrownsMultiplayerGame() {
   const [toast, setToast] = useState(null);
   const [alertBanner, setAlertBanner] = useState(null); // { msg, id }
   const [revealCard, setRevealCard] = useState(null); // { card, source: 'deck' | 'discard' }
+  const [expandedOpponent, setExpandedOpponent] = useState(null);
   const activeSeatRef = useRef(null);
   const roomDataRef = useRef(null);
   const gsRef = useRef(null);
@@ -53,6 +54,17 @@ export default function FiveCrownsMultiplayerGame() {
   const prevLastRoundRef = useRef(false);
   const recordedResultRef = useRef(false);
   const revealTimeoutRef = useRef(null);
+  const opponentZoneRef = useRef(null);
+
+  // ── COLLAPSE EXPANDED OPPONENT HAND ON OUTSIDE CLICK ──────────────────────
+  useEffect(() => {
+    if (expandedOpponent === null) return;
+    const onPointerDown = (e) => {
+      if (!opponentZoneRef.current?.contains(e.target)) setExpandedOpponent(null);
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    return () => document.removeEventListener('pointerdown', onPointerDown);
+  }, [expandedOpponent]);
 
   // ── DRAW-CARD REVEAL ──────────────────────────────────────────────────────
   useEffect(() => () => clearTimeout(revealTimeoutRef.current), []);
@@ -591,21 +603,24 @@ export default function FiveCrownsMultiplayerGame() {
         </div>
 
         {/* ── OPPONENTS ── */}
-        <div className="golf-ai-zone">
+        <div className="golf-ai-zone" ref={opponentZoneRef}>
           {opponents.map(p => {
             const isThinking = gs.currentPlayerUid === p.uid;
             const pHand = gs.hands[p.uid] || [];
             const isRevealed = gs.revealedUids?.[p.uid];
             const revealedScore = gs.revealedScores?.[p.uid];
+            const isExpanded = expandedOpponent === p.uid;
             // Show actual face-up cards only after player is revealed
             const fullHand = isRevealed ? pHand : pHand.map(c => ({ ...c, faceUp: false }));
-            const displayHand = fullHand.slice(0, MAX_OPPONENT_CARDS);
+            const displayHand = isExpanded ? fullHand : fullHand.slice(0, MAX_OPPONENT_CARDS);
             const hiddenCount = fullHand.length - displayHand.length;
             return (
               <div
                 key={p.uid}
                 ref={isThinking ? activeSeatRef : null}
                 className={`golf-ai-seat${isThinking ? ' active-seat' : ''}`}
+                onClick={() => setExpandedOpponent(prev => (prev === p.uid ? null : p.uid))}
+                style={{ cursor: 'pointer' }}
               >
                 <div className="golf-ai-seat-label">
                   <PlayerAvatar
