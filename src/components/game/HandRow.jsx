@@ -83,6 +83,10 @@ function cardSlotClasses(card, { justDrawn, groupEnd, armed }) {
 
 function useBalancedRowBreak(containerRef, cardCount, enabled) {
   const [perRow, setPerRow] = useState(null);
+  // Bumped on every resize so the measurement effect re-runs even if perRow
+  // is already null (e.g. a prior attempt bailed out due to a zero-width
+  // container and setPerRow(null) alone wouldn't trigger a re-run).
+  const [retryTick, setRetryTick] = useState(0);
 
   // Whenever the hand size (or enabled state) changes, drop back to an
   // unforced natural layout so the next pass measures real wrap points
@@ -100,6 +104,13 @@ function useBalancedRowBreak(containerRef, cardCount, enabled) {
     const slots = el.querySelectorAll('.golf-card');
     if (slots.length < cardCount) return;
 
+    // If the container hasn't been given real width yet (e.g. mid-mount,
+    // before its flex/grid ancestors have sized it), every card overflows
+    // its own "row" and naturalPerRow measures as 1 — which would then get
+    // locked in as a forced one-card-per-row layout. Bail and let the
+    // ResizeObserver below retry once the container has a real size.
+    if (el.getBoundingClientRect().width === 0) return;
+
     const firstTop = slots[0].getBoundingClientRect().top;
     let naturalPerRow = 0;
     for (const s of slots) {
@@ -110,14 +121,17 @@ function useBalancedRowBreak(containerRef, cardCount, enabled) {
 
     const numRows = Math.ceil(cardCount / naturalPerRow);
     setPerRow(Math.ceil(cardCount / numRows));
-  }, [cardCount, enabled, perRow]);
+  }, [cardCount, enabled, perRow, retryTick]);
 
   // Re-measure from scratch on container resize (rotation, window resize, etc).
   useEffect(() => {
     if (!enabled) return;
     const el = containerRef.current;
     if (!el) return;
-    const ro = new ResizeObserver(() => setPerRow(null));
+    const ro = new ResizeObserver(() => {
+      setPerRow(null);
+      setRetryTick(t => t + 1);
+    });
     ro.observe(el);
     return () => ro.disconnect();
   }, [enabled]);

@@ -12,7 +12,7 @@
 import { doc, onSnapshot, setDoc } from 'firebase/firestore';
 import { db } from '../firebase';
 
-export const ADMIN_EMAIL = 'admin@gmail.com';
+export const ADMIN_EMAILS = ['admin@gmail.com', 'jacksontuttlemail@gmail.com'];
 
 export const GAME_STATUSES = ['enabled', 'test-all', 'test-admin', 'disabled'];
 
@@ -22,7 +22,7 @@ export const HIDDEN_FOR_NON_ADMIN = ['test-admin', 'disabled'];
 const DEFAULT_STATUS = { blackjack: 'test-admin' };
 
 export function isAdmin(user) {
-  return !!user && user.email === ADMIN_EMAIL;
+  return !!user && ADMIN_EMAILS.includes(user.email);
 }
 
 /** Streams the per-game status doc, defaulting any missing game to 'enabled'. */
