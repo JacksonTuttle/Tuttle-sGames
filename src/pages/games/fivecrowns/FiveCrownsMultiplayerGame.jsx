@@ -667,7 +667,7 @@ export default function FiveCrownsMultiplayerGame() {
             )}
           </div>
           {isMyTurn && gs.phase === 'playing' && !amReplacedByAI && gs.turnStep === 'discard'
-            && canGoOutByDiscarding(myHand, gs.round) && (
+            && !gs?.manualGrouping && canGoOutByDiscarding(myHand, gs.round) && (
             <div style={{ color: 'var(--fc-accent-bright)', fontSize: '0.8rem', fontWeight: 700, textAlign: 'center', marginBottom: 6 }}>
               You can go out this turn! 🎉
             </div>

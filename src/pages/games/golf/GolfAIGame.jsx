@@ -78,9 +78,12 @@ export default function GolfAIGame() {
     if (!gs?.round) return;
     if (prevRoundRef.current !== null && gs.round !== prevRoundRef.current) {
       playRoundStartSound();
+      if (gs.round === gs.totalRounds && gs.totalRounds > 1) {
+        setAlertBanner({ msg: 'Final Hole!\nMake it count', id: Date.now() });
+      }
     }
     prevRoundRef.current = gs.round;
-  }, [gs?.round]);
+  }, [gs?.round, gs?.totalRounds]);
 
   useEffect(() => {
     if (gs?.phase === 'roundEnd') playRoundEndSound();

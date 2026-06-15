@@ -20,12 +20,44 @@ function loadFabPos() {
   return null;
 }
 
+// Cached safe-area-inset readings (notch/camera cutout, home indicator, etc.)
+// so the FAB can never be dragged underneath them. Invalidated on resize /
+// orientation change since the insets can move from one edge to another.
+let cachedSafeAreaInsets = null;
+
+function getSafeAreaInsets() {
+  if (cachedSafeAreaInsets) return cachedSafeAreaInsets;
+  const probe = document.createElement('div');
+  probe.style.position = 'fixed';
+  probe.style.top = '0';
+  probe.style.left = '0';
+  probe.style.visibility = 'hidden';
+  probe.style.pointerEvents = 'none';
+  probe.style.paddingTop = 'env(safe-area-inset-top, 0px)';
+  probe.style.paddingRight = 'env(safe-area-inset-right, 0px)';
+  probe.style.paddingBottom = 'env(safe-area-inset-bottom, 0px)';
+  probe.style.paddingLeft = 'env(safe-area-inset-left, 0px)';
+  document.body.appendChild(probe);
+  const cs = getComputedStyle(probe);
+  cachedSafeAreaInsets = {
+    top: parseFloat(cs.paddingTop) || 0,
+    right: parseFloat(cs.paddingRight) || 0,
+    bottom: parseFloat(cs.paddingBottom) || 0,
+    left: parseFloat(cs.paddingLeft) || 0,
+  };
+  probe.remove();
+  return cachedSafeAreaInsets;
+}
+
 function clampFabPos(pos) {
-  const maxX = window.innerWidth - FAB_SIZE;
-  const maxY = window.innerHeight - FAB_SIZE;
+  const insets = getSafeAreaInsets();
+  const minX = insets.left;
+  const minY = insets.top;
+  const maxX = window.innerWidth - FAB_SIZE - insets.right;
+  const maxY = window.innerHeight - FAB_SIZE - insets.bottom;
   return {
-    x: Math.min(Math.max(pos.x, 0), Math.max(0, maxX)),
-    y: Math.min(Math.max(pos.y, 0), Math.max(0, maxY)),
+    x: Math.min(Math.max(pos.x, minX), Math.max(minX, maxX)),
+    y: Math.min(Math.max(pos.y, minY), Math.max(minY, maxY)),
   };
 }
 
@@ -52,7 +84,10 @@ export default function RoomChat({ roomCollection, roomId }) {
   // Keep a custom position within bounds if the viewport size changes
   // (e.g. rotation) after it was set.
   useEffect(() => {
-    const onResize = () => setFabPos(p => (p ? clampFabPos(p) : p));
+    const onResize = () => {
+      cachedSafeAreaInsets = null;
+      setFabPos(p => (p ? clampFabPos(p) : p));
+    };
     window.addEventListener('resize', onResize);
     return () => window.removeEventListener('resize', onResize);
   }, []);

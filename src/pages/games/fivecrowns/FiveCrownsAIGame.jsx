@@ -81,9 +81,13 @@ export default function FiveCrownsAIGame() {
     if (!gs?.round) return;
     if (prevRoundRef.current !== null && gs.round !== prevRoundRef.current) {
       playRoundStartSound();
+      const totalRounds = (gs.roundSequence || CLASSIC_ROUNDS).length;
+      if (gs.round === totalRounds && totalRounds > 1) {
+        setAlertBanner({ msg: 'Final Round!\nMake it count', id: Date.now() });
+      }
     }
     prevRoundRef.current = gs.round;
-  }, [gs?.round]);
+  }, [gs?.round, gs?.roundSequence]);
 
   useEffect(() => {
     if (gs?.phase === 'roundEnd') playRoundEndSound();
@@ -416,7 +420,8 @@ export default function FiveCrownsAIGame() {
               </span>
             )}
           </div>
-          {isHumanTurn && gs.turnStep === 'discard' && canGoOutByDiscarding(gs.humanCards, gs.round) && (
+          {isHumanTurn && gs.turnStep === 'discard' && !gs?.manualGrouping
+            && canGoOutByDiscarding(gs.humanCards, gs.round) && (
             <div style={{ color: 'var(--fc-accent-bright)', fontSize: '0.8rem', fontWeight: 700, textAlign: 'center', marginBottom: 6 }}>
               You can go out this turn! 🎉
             </div>
