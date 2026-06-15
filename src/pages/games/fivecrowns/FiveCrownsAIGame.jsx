@@ -441,11 +441,11 @@ export default function FiveCrownsAIGame() {
               <span style={{ color: 'var(--fc-accent-bright)', fontSize: '0.8rem', fontWeight: 700 }}>
                 {humanRevealedScore}pt
               </span>
-            ) : (
+            ) : !gs?.manualGrouping ? (
               <span style={{ color: 'var(--ink-dim)', fontSize: '0.74rem', fontWeight: 600 }}>
                 Sitting at: {fcHandScore(gs.humanCards, gs.round)}pt
               </span>
-            )}
+            ) : null}
           </div>
           {isHumanTurn && gs.turnStep === 'discard' && !gs?.manualGrouping
             && canGoOutByDiscarding(gs.humanCards, gs.round) && (

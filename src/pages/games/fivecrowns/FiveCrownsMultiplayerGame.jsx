@@ -693,11 +693,11 @@ export default function FiveCrownsMultiplayerGame() {
               <span style={{ color: 'var(--fc-accent-bright)', fontSize: '0.8rem', fontWeight: 700 }}>
                 {myRevealedScore}pt
               </span>
-            ) : (
+            ) : !gs?.manualGrouping ? (
               <span style={{ color: 'var(--ink-dim)', fontSize: '0.74rem', fontWeight: 600 }}>
                 Sitting at: {fcHandScore(myHand, gs.round)}pt
               </span>
-            )}
+            ) : null}
           </div>
           {isMyTurn && gs.phase === 'playing' && !amReplacedByAI && gs.turnStep === 'discard'
             && !gs?.manualGrouping && canGoOutByDiscarding(myHand, gs.round) && (
