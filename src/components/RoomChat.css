@@ -1,21 +1,24 @@
-/* ── ROOM CHAT ── */
+/* ── ROOM CHAT ──
+   Anchored below the header on the right edge (rather than bottom-right)
+   so the FAB and its panel never sit on top of the player's hand/action
+   buttons during gameplay. */
 .room-chat-fab {
   position: fixed;
-  right: 16px;
-  bottom: calc(16px + env(safe-area-inset-bottom));
-  width: 52px;
-  height: 52px;
+  right: 12px;
+  top: calc(64px + env(safe-area-inset-top));
+  width: 46px;
+  height: 46px;
   border-radius: 50%;
   border: 1px solid rgba(255,255,255,0.12);
   background: var(--gold);
   color: var(--felt-deep);
-  font-size: 1.4rem;
+  font-size: 1.25rem;
   display: flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
   box-shadow: 0 8px 24px rgba(0,0,0,0.4);
-  z-index: 200;
+  z-index: 190;
   -webkit-appearance: none;
   appearance: none;
   touch-action: manipulation;
@@ -44,12 +47,12 @@
 
 .room-chat-panel {
   position: fixed;
-  right: 16px;
-  bottom: calc(80px + env(safe-area-inset-bottom));
-  left: 16px;
+  right: 12px;
+  top: calc(116px + env(safe-area-inset-top));
+  left: 12px;
   max-width: 380px;
   margin-left: auto;
-  height: min(420px, 60vh);
+  height: min(420px, 55vh);
   background: var(--felt);
   border: 1px solid rgba(255,255,255,0.12);
   border-radius: 16px;

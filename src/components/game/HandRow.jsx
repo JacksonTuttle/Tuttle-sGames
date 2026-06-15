@@ -128,8 +128,8 @@ function GapToggle({ active, onToggle }) {
 
 // ── Manual hand with long-press drag ────────────────────────────────────────
 
-function ManualHandRow({ cards, selectableIndices, onCardClick, sizeClass }) {
-  const { order, separators, moveCard, toggleSeparator, removeCard } = useManualHandOrder(cards.length);
+function ManualHandRow({ cards, selectableIndices, onCardClick, sizeClass, round }) {
+  const { order, separators, moveCard, toggleSeparator, removeCard } = useManualHandOrder(cards.length, round);
 
   // Double-tap to discard: call removeCard first so our order/separators stay
   // in sync with the new (shorter) hand array in the same React batch.
@@ -345,6 +345,7 @@ export default function HandRow({
         selectableIndices={selectableIndices}
         onCardClick={onCardClick}
         sizeClass={sizeClass}
+        round={round}
       />
     );
   }

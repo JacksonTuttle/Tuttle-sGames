@@ -3,8 +3,8 @@ import { useNavigate } from "react-router-dom";
 import { doc, getDoc } from "firebase/firestore";
 import { db, auth } from "../firebase";
 import { usePresence } from "../hooks/usePresence";
-import { listenIncomingRequests, respondToFriendRequest, dismissGameInvite, clearActiveGame } from "../utils/friends";
-import { listenDMUnreadTotal } from "../utils/dms";
+import { listenIncomingRequests, respondToFriendRequest, dismissGameInvite, clearActiveGame, fetchUserProfiles } from "../utils/friends";
+import { listenDMThreads } from "../utils/dms";
 import { useGameInvites } from "../hooks/useGameInvites";
 import { joinRoomByCode } from "../utils/joinRoom";
 import { GAME_INFO } from "../utils/gameInfo";
@@ -37,11 +37,6 @@ export default function HomePage() {
 
   const invites = useGameInvites(uid);
   const mailCount = incomingRequestCount + invites.length + dmUnreadCount;
-
-  useEffect(() => {
-    if (!uid) return;
-    return listenDMUnreadTotal(uid, setDmUnreadCount);
-  }, [uid]);
 
   const [rejoinGame, setRejoinGame] = useState(null); // { label, route } | null
 
@@ -132,6 +127,47 @@ export default function HomePage() {
     seenInviteIds.current = ids;
   }, [invites]);
 
+  // Track DM unread totals for the Friends-tab badge, and pop a toast for any
+  // newly-arrived DM (per-thread unread count going up for an incoming message).
+  const seenDmUnreadRef = useRef(null);
+
+  useEffect(() => {
+    if (!uid) return;
+    return listenDMThreads(uid, (threads) => {
+      let total = 0;
+      const counts = new Map();
+      for (const t of threads) {
+        const count = t.unread?.[uid] || 0;
+        total += count;
+        counts.set(t.id, count);
+      }
+      setDmUnreadCount(total);
+
+      if (seenDmUnreadRef.current) {
+        for (const t of threads) {
+          const prevCount = seenDmUnreadRef.current.get(t.id) || 0;
+          const curCount = counts.get(t.id) || 0;
+          if (curCount > prevCount && t.lastSenderUid && t.lastSenderUid !== uid) {
+            const otherUid = (t.uids || []).find(u => u !== uid);
+            if (otherUid) {
+              fetchUserProfiles([otherUid]).then(([profile]) => {
+                const preview = (t.lastMessage || '').slice(0, 60);
+                setToast({
+                  msg: `${shortName(profile?.displayName || 'Someone')}: ${preview}`,
+                  id: Date.now(),
+                  type: 'dm',
+                  data: { uid: otherUid },
+                });
+                playLobbyPing();
+              }).catch(() => {});
+            }
+          }
+        }
+      }
+      seenDmUnreadRef.current = counts;
+    });
+  }, [uid]);
+
   const handleAcceptRequest = (request) => {
     respondToFriendRequest(request, true).catch(() => {});
     setToast(null);
@@ -163,6 +199,12 @@ export default function HomePage() {
     setToast(null);
   };
 
+  const handleViewDM = (data) => {
+    sessionStorage.setItem('openDMUid', data.uid);
+    setTab('friends');
+    setToast(null);
+  };
+
   return (
     <div className="home-container">
       {rejoinGame && (
@@ -183,6 +225,12 @@ export default function HomePage() {
             <div className="home-toast-actions">
               <button className="home-toast-btn primary" onClick={() => handleAcceptInvite(toast.data)}>Join</button>
               <button className="home-toast-btn" onClick={() => handleDismissInvite(toast.data)}>Dismiss</button>
+            </div>
+          )}
+          {toast.type === 'dm' && (
+            <div className="home-toast-actions">
+              <button className="home-toast-btn primary" onClick={() => handleViewDM(toast.data)}>View</button>
+              <button className="home-toast-btn" onClick={() => setToast(null)}>Dismiss</button>
             </div>
           )}
         </div>

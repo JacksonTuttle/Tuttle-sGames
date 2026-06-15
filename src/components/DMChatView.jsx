@@ -14,6 +14,11 @@ export default function DMChatView({ friend, onClose }) {
   const myUid = user?.uid;
 
   const [messages, setMessages] = useState([]);
+  // Outgoing messages we've sent but that haven't shown up in the listener
+  // snapshot yet — Firestore's onSnapshot can lag a moment behind a fresh
+  // serverTimestamp() write, so show these immediately and drop them once
+  // the real message arrives.
+  const [pending, setPending] = useState([]);
   const [text, setText] = useState('');
   const listRef = useRef(null);
 
@@ -24,6 +29,13 @@ export default function DMChatView({ friend, onClose }) {
     return listenDMMessages(threadId, setMessages);
   }, [threadId]);
 
+  useEffect(() => {
+    if (pending.length === 0) return;
+    setPending(p => p.filter(pm => !messages.some(m => m.uid === pm.uid && m.text === pm.text)));
+  }, [messages]);
+
+  const allMessages = useMemo(() => [...messages, ...pending], [messages, pending]);
+
   // Mark as read on open, and again whenever new messages arrive while open.
   useEffect(() => {
     markDMRead(threadId, myUid);
@@ -33,17 +45,19 @@ export default function DMChatView({ friend, onClose }) {
     if (listRef.current) {
       listRef.current.scrollTop = listRef.current.scrollHeight;
     }
-  }, [messages]);
+  }, [allMessages.length]);
 
   const handleSend = async (e) => {
     e.preventDefault();
     const trimmed = text.trim();
     if (!trimmed || !myUid) return;
     setText('');
+    setPending(p => [...p, { id: `pending-${Date.now()}`, uid: myUid, text: trimmed }]);
     try {
       await sendDM({ fromUid: myUid, toUid: friend.uid, text: trimmed });
     } catch {
       setText(trimmed);
+      setPending(p => p.filter(pm => pm.text !== trimmed));
     }
   };
 
@@ -62,8 +76,8 @@ export default function DMChatView({ friend, onClose }) {
         </div>
 
         <div className="dm-chat-messages" ref={listRef}>
-          {messages.length === 0 && <div className="dm-chat-empty">No messages yet. Say hi!</div>}
-          {messages.map(m => (
+          {allMessages.length === 0 && <div className="dm-chat-empty">No messages yet. Say hi!</div>}
+          {allMessages.map(m => (
             <div key={m.id} className={`dm-chat-msg${m.uid === myUid ? ' mine' : ''}`}>
               <div className="dm-chat-bubble">
                 <div className="dm-chat-text">{m.text}</div>

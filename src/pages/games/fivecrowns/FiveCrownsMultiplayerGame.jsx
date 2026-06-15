@@ -190,6 +190,7 @@ export default function FiveCrownsMultiplayerGame() {
     players,
     isHost,
     onTakeover: handleAFKTakeover,
+    warnAfterMs: 90000,
   });
 
   // ── PLAYER STATUS TOAST ───────────────────────────────────────────────────

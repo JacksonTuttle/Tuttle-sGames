@@ -85,6 +85,18 @@ export default function FriendsPage() {
     return listenDMThreads(myUid, setDmThreads);
   }, [myUid]);
 
+  // If the user got here via "View" on a DM notification toast, jump straight
+  // into that conversation once the friend's profile has loaded.
+  useEffect(() => {
+    const targetUid = sessionStorage.getItem('openDMUid');
+    if (!targetUid) return;
+    const friend = friends.find(f => f.uid === targetUid);
+    if (friend) {
+      setChatFriend(friend);
+      sessionStorage.removeItem('openDMUid');
+    }
+  }, [friends]);
+
   const dmUnreadByUid = useMemo(() => {
     const map = new Map();
     for (const friend of friends) {

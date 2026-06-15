@@ -4,7 +4,7 @@ function identityOrder(length) {
   return Array.from({ length }, (_, i) => i);
 }
 
-export function useManualHandOrder(handLength) {
+export function useManualHandOrder(handLength, round = null) {
   const [state, setState] = useState(() => ({
     length: handLength,
     order: identityOrder(handLength),
@@ -17,7 +17,23 @@ export function useManualHandOrder(handLength) {
   // yet" (which looks like handLength grew by +1 from state's perspective).
   const prevHandLengthRef = useRef(handLength);
 
-  if (state.length !== handLength) {
+  // Track the round seen on the previous render. A new round deals a fresh
+  // hand that is also +1 longer than the previous round's hand (round N deals
+  // N+2 cards), which has the exact same length-delta signature as a mid-round
+  // draw. Without this check, a round change gets misclassified as a draw and
+  // the old round's order/separators carry over onto the brand-new hand.
+  const prevRoundRef = useRef(round);
+
+  let effective = state;
+
+  if (round !== prevRoundRef.current) {
+    prevRoundRef.current = round;
+    effective = { length: handLength, order: identityOrder(handLength), separators: new Set() };
+    if (state.length !== handLength || state.order.length !== handLength || state.separators.size > 0) {
+      setState(effective);
+    }
+    prevHandLengthRef.current = handLength;
+  } else if (state.length !== handLength) {
     const prev = prevHandLengthRef.current;
 
     if (handLength > prev) {
@@ -55,7 +71,7 @@ export function useManualHandOrder(handLength) {
 
   prevHandLengthRef.current = handLength;
 
-  const { order, separators } = state;
+  const { order, separators } = effective;
 
   const moveCard = (fromPos, toPos) => {
     if (fromPos === toPos) return;
