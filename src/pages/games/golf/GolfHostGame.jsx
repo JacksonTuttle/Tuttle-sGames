@@ -34,6 +34,7 @@ export default function GolfHostGame() {
   const [phase, setPhase] = useState('setup'); // 'setup' | 'lobby' | 'starting'
   const [roomId, setRoomId] = useState(null);
   const [players, setPlayers] = useState([]);
+  const [ready, setReady] = useState({});
   const [error, setError] = useState('');
   const [showLeaveConfirm, setShowLeaveConfirm] = useState(false);
   const gameStartedRef = useRef(false);
@@ -73,6 +74,7 @@ export default function GolfHostGame() {
       if (!snap.exists()) return;
       const data = snap.data();
       setPlayers(data.players || []);
+      setReady(data.ready || {});
       if (data.status === 'playing') navigate(`/golf/game/${roomId}`);
     });
     return unsub;
@@ -88,6 +90,7 @@ export default function GolfHostGame() {
         hostUid: user.uid,
         status: 'waiting',
         players: [{ uid: user.uid, name: displayName, photoURL }],
+        ready: { [user.uid]: true },
         gameState: null,
         settings: { numAI, difficulty, totalRounds },
         maxHumanPlayers: 6 - numAI,
@@ -192,7 +195,9 @@ export default function GolfHostGame() {
 
   // ── LOBBY ────────────────────────────────────────────────────────────
   const totalPlayers = players.length + numAI;
-  const canStart = players.length >= 2; // at least 1 other human must join
+  const nonHostPlayers = players.slice(1);
+  const allNonHostReady = nonHostPlayers.length > 0 && nonHostPlayers.every(p => ready[p.uid]);
+  const canStart = players.length >= 2 && allNonHostReady;
 
   return (
     <div className="golf-container">
@@ -226,13 +231,17 @@ export default function GolfHostGame() {
             showYou
             aiAvatarStyle={AI_AVATAR_STYLE}
             aiBadgeStyle={AI_BADGE_STYLE}
+            ready={ready}
           />
         </div>
 
         <InviteFriendButton game="golf" gameLabel="Golf" roomCode={roomId} />
 
-        {!canStart && (
-          <div className="golf-info">Waiting for at least 1 more human player to join...</div>
+        {players.length < 2 && (
+          <div className="golf-info">Waiting for at least 1 more player to join...</div>
+        )}
+        {players.length >= 2 && !allNonHostReady && (
+          <div className="golf-info">Waiting for all players to ready up...</div>
         )}
 
         <button

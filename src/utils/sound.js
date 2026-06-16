@@ -101,6 +101,29 @@ export async function playOtherTurnSound() {
   } catch { /* audio unavailable — silently skip */ }
 }
 
+/** Quick two-note bleep — played when a DM arrives (mimics a text notification). */
+export async function playDMSound() {
+  try {
+    const ctx = await ensureCtx();
+    if (!ctx) return;
+    const notes = [660, 880]; // E5 → A5
+    const now = ctx.currentTime;
+    notes.forEach((freq, i) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.value = freq;
+      osc.connect(gain).connect(ctx.destination);
+      const t = now + i * 0.13;
+      gain.gain.setValueAtTime(0, t);
+      gain.gain.linearRampToValueAtTime(0.12, t + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.18);
+      osc.start(t);
+      osc.stop(t + 0.18);
+    });
+  } catch { /* audio unavailable — silently skip */ }
+}
+
 /** Gentle bell tone — played periodically while waiting in the lobby. */
 export async function playLobbyPing() {
   try {

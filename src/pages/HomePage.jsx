@@ -9,7 +9,7 @@ import { useGameInvites } from "../hooks/useGameInvites";
 import { joinRoomByCode } from "../utils/joinRoom";
 import { GAME_INFO } from "../utils/gameInfo";
 import { shortName, isOnline } from "../utils/format";
-import { playLobbyPing } from "../utils/sound";
+import { playLobbyPing, playDMSound } from "../utils/sound";
 import FriendsPage from "./FriendsPage";
 import GamesPage from "./GamesPage";
 import SettingsPage from "./SettingsPage";
@@ -158,7 +158,7 @@ export default function HomePage() {
                   type: 'dm',
                   data: { uid: otherUid },
                 });
-                playLobbyPing();
+                playDMSound();
               }).catch(() => {});
             }
           }

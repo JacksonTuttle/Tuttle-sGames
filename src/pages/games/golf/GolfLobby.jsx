@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { doc, onSnapshot } from 'firebase/firestore';
+import { doc, onSnapshot, updateDoc } from 'firebase/firestore';
 import { db, auth } from '../../../firebase';
 import LobbyPlayerList from '../../../components/LobbyPlayerList';
 import ShareCodeButton from '../../../components/ShareCodeButton';
@@ -18,6 +18,8 @@ export default function GolfLobby() {
   const navigate = useNavigate();
   const [players, setPlayers] = useState([]);
   const [settings, setSettings] = useState(null);
+  const [ready, setReady] = useState({});
+  const [hostUid, setHostUid] = useState(null);
   const [error, setError] = useState('');
   const [showLeaveConfirm, setShowLeaveConfirm] = useState(false);
 
@@ -37,6 +39,8 @@ export default function GolfLobby() {
       const data = snap.data();
       setPlayers(data.players || []);
       setSettings(data.settings || null);
+      setReady(data.ready || {});
+      setHostUid(data.hostUid || null);
       if (data.status === 'playing') navigate(`/golf/game/${roomId}`);
       if (data.status === 'cancelled') navigate('/home');
     });
@@ -47,6 +51,15 @@ export default function GolfLobby() {
   const difficulty = settings?.difficulty || 'medium';
   const totalRounds = settings?.totalRounds || 9;
   const totalPlayers = players.length + numAI;
+  const isHost = user?.uid === hostUid;
+  const isReady = ready[user?.uid] || false;
+
+  const handleToggleReady = async () => {
+    if (!user?.uid || !roomId) return;
+    try {
+      await updateDoc(doc(db, 'golfRooms', roomId), { [`ready.${user.uid}`]: !isReady });
+    } catch {}
+  };
 
   return (
     <div className="golf-container">
@@ -80,13 +93,23 @@ export default function GolfLobby() {
             showYou
             aiAvatarStyle={AI_AVATAR_STYLE}
             aiBadgeStyle={AI_BADGE_STYLE}
+            ready={ready}
           />
         </div>
 
         <InviteFriendButton game="golf" gameLabel="Golf" roomCode={roomId} />
 
+        {!isHost && (
+          <button
+            className={`golf-btn${isReady ? '' : ' primary'}`}
+            onClick={handleToggleReady}
+          >
+            {isReady ? 'Not Ready' : 'Ready Up'}
+          </button>
+        )}
+
         <div className="golf-info">
-          Waiting for the host to start the game...
+          {isReady ? 'Waiting for the host to start the game...' : 'Press Ready Up when you\'re ready to play!'}
         </div>
       </div>
 
