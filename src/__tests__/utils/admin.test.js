@@ -48,7 +48,7 @@ describe('listenGameStatus', () => {
     });
     const callback = vi.fn();
     adminModule.listenGameStatus(callback);
-    expect(callback).toHaveBeenCalledWith({ blackjack: 'test-admin' });
+    expect(callback).toHaveBeenCalledWith({ blackjack: 'test-admin', coffeeGolf: 'test-admin' });
   });
 });
 

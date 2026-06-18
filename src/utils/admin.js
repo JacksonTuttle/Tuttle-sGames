@@ -19,7 +19,7 @@ export const GAME_STATUSES = ['enabled', 'test-all', 'test-admin', 'disabled'];
 // Statuses where non-admins can't see the game at all.
 export const HIDDEN_FOR_NON_ADMIN = ['test-admin', 'disabled'];
 
-const DEFAULT_STATUS = { blackjack: 'test-admin' };
+const DEFAULT_STATUS = { blackjack: 'test-admin', coffeeGolf: 'test-admin' };
 
 export function isAdmin(user) {
   return !!user && ADMIN_EMAILS.includes(user.email);
