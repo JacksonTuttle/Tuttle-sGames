@@ -16,9 +16,9 @@ import './css/DailyGolf.css';
 
 const LOGICAL_W   = 320;
 const LOGICAL_H   = 580;
-const Y_COMPRESS  = 0.58;   // vertical compression creates tilt angle
-const Z_SCALE     = 4.2;   // ball lift per z-unit
-const PERSP       = 0.26;  // perspective X narrowing toward horizon
+const Y_COMPRESS  = 0.44;   // steep camera angle (reference-style)
+const Z_SCALE     = 5.5;   // ball lifts visibly into the air
+const PERSP       = 0.42;  // strong perspective — horizon narrows 42%
 const GRAVITY     = 0.12;
 const BOUNCE_REST = 0.38;
 const LAND_FRIC   = 0.85;
@@ -111,10 +111,9 @@ function updateFlying(gs) {
     const { x, y } = gs.ball;
 
     if (!inAnySegment(x, y, gs.hole.segments)) {
-      if (inWater(x, y, gs.hole.water))      { gs.phase = 'water'; return; }
-      if (inTrees(x, y, gs.hole.trees))      { gs.phase = 'trees'; return; }
-      gs.phase = 'oob';
-      return;
+      if (inWater(x, y, gs.hole.water)) { gs.phase = 'water'; return; }
+      if (inTrees(x, y, gs.hole.trees)) { gs.phase = 'trees'; return; }
+      // Ball landed on rough — just roll from here, no penalty
     }
 
     // Determine landing surface modifiers
@@ -172,7 +171,8 @@ function updateRolling(gs) {
   if (inAnySegment(nx, ny, gs.hole.segments)) { gs.ball.x = nx; gs.ball.y = ny; return; }
   if (inAnySegment(nx, gs.ball.y, gs.hole.segments)) { gs.ball.x = nx; gs.vy = 0; return; }
   if (inAnySegment(gs.ball.x, ny, gs.hole.segments)) { gs.ball.y = ny; gs.vx = 0; return; }
-  gs.phase = 'oob';
+  // Rolled off fairway onto rough — allow movement, no OOB penalty
+  gs.ball.x = nx; gs.ball.y = ny;
 }
 
 function checkCup(gs) {
@@ -207,6 +207,67 @@ function checkCup(gs) {
 
 // ── CANVAS DRAWING ────────────────────────────────────────────────────────────
 
+// Draw a 3D conical tree at world position (wx, wy)
+function draw3DTree(ctx, wx2, wy2, radius) {
+  const cx  = wsx(wx2, wy2);
+  const cy  = wsy(wy2);
+  const ps  = pscale(wy2);
+  const tw  = radius * ps * 0.95;   // base half-width
+  const th  = radius * 2.0;         // tree height in screen px
+
+  // Ground shadow
+  ctx.fillStyle = 'rgba(0,0,0,0.22)';
+  ctx.beginPath();
+  ctx.ellipse(cx + 5, cy + 4, tw * 0.88, tw * 0.26, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Trunk
+  ctx.fillStyle = '#6b3e18';
+  ctx.beginPath();
+  ctx.moveTo(cx - 5*ps, cy + 3);
+  ctx.lineTo(cx + 5*ps, cy + 3);
+  ctx.lineTo(cx + 4*ps, cy - th * 0.20);
+  ctx.lineTo(cx - 4*ps, cy - th * 0.20);
+  ctx.closePath();
+  ctx.fill();
+
+  // Bottom layer — largest, darkest
+  ctx.fillStyle = '#145214';
+  ctx.beginPath();
+  ctx.moveTo(cx,        cy - th * 0.15);
+  ctx.lineTo(cx + tw,   cy + 3);
+  ctx.lineTo(cx - tw,   cy + 3);
+  ctx.closePath();
+  ctx.fill();
+
+  // Middle layer
+  ctx.fillStyle = '#1c721c';
+  ctx.beginPath();
+  ctx.moveTo(cx,           cy - th * 0.54);
+  ctx.lineTo(cx + tw*0.70, cy - th * 0.12);
+  ctx.lineTo(cx - tw*0.70, cy - th * 0.12);
+  ctx.closePath();
+  ctx.fill();
+
+  // Top layer — lightest
+  ctx.fillStyle = '#278a27';
+  ctx.beginPath();
+  ctx.moveTo(cx,           cy - th * 1.00);
+  ctx.lineTo(cx + tw*0.40, cy - th * 0.50);
+  ctx.lineTo(cx - tw*0.40, cy - th * 0.50);
+  ctx.closePath();
+  ctx.fill();
+
+  // Sun highlight on top-left
+  ctx.fillStyle = 'rgba(100,220,100,0.28)';
+  ctx.beginPath();
+  ctx.moveTo(cx,           cy - th * 0.98);
+  ctx.lineTo(cx + tw*0.16, cy - th * 0.72);
+  ctx.lineTo(cx - tw*0.30, cy - th * 0.70);
+  ctx.closePath();
+  ctx.fill();
+}
+
 function drawCanvas(canvas, gs, viewRef) {
   if (!canvas || !gs) return;
   const ctx = canvas.getContext('2d');
@@ -217,167 +278,111 @@ function drawCanvas(canvas, gs, viewRef) {
   ctx.translate(ox, oy);
   ctx.scale(scale, scale);
 
-  // ── Background rough / ground ─────────────────────────────────────────────
-  const bgGrad = ctx.createLinearGradient(0, 0, 0, LOGICAL_H * Y_COMPRESS);
-  bgGrad.addColorStop(0.0,  '#0c1f0c');
-  bgGrad.addColorStop(0.12, '#152b15');
-  bgGrad.addColorStop(1.0,  '#1e3a1e');
-  ctx.fillStyle = bgGrad;
-  ctx.fillRect(-ox / scale, -oy / scale, cw / scale, ch / scale);
+  // Sky + ground base
+  const totalScrH = LOGICAL_H * Y_COMPRESS;
+  const horizonY  = totalScrH * 0.10;
+  const skyG = ctx.createLinearGradient(0, 0, 0, horizonY);
+  skyG.addColorStop(0, '#62b8e8');
+  skyG.addColorStop(1, '#a8d8f0');
+  ctx.fillStyle = skyG;
+  ctx.fillRect(-ox/scale, -oy/scale, cw/scale, horizonY + 2);
+  const gndG = ctx.createLinearGradient(0, horizonY, 0, totalScrH);
+  gndG.addColorStop(0,   '#2d5e1a');
+  gndG.addColorStop(0.5, '#2a5518');
+  gndG.addColorStop(1,   '#243d14');
+  ctx.fillStyle = gndG;
+  ctx.fillRect(-ox/scale, horizonY, cw/scale, totalScrH - horizonY + 20);
 
   const segsOrdered = [...gs.hole.segments].sort((a, b) => a.y - b.y);
 
-  // ── Trees (far → near order, included in segsOrdered implicitly at this layer) ──
-  gs.hole.trees?.forEach(t => {
-    const tcx = wsx(t.cx, t.cy);
-    const tcy2 = wsy(t.cy);
-    const trx = t.r * pscale(t.cy);
-    const try2 = t.r * Y_COMPRESS * 0.78;
+  // Build painter-order draw list: segments + trees sorted by world Y
+  const drawList = [];
+  segsOrdered.forEach(seg => drawList.push({ type: 'seg', y: seg.y, data: seg }));
+  gs.hole.trees?.forEach(t => drawList.push({ type: 'tree', y: t.cy, data: t }));
+  drawList.sort((a, b) => a.y - b.y);
 
-    // Drop shadow
-    ctx.fillStyle = 'rgba(0,0,0,0.28)';
-    ctx.beginPath();
-    ctx.ellipse(tcx + 5, tcy2 + 6, trx * 0.88, try2 * 0.45, 0, 0, Math.PI * 2);
-    ctx.fill();
-    // Forest floor
-    ctx.fillStyle = '#14532d';
-    ctx.beginPath();
-    ctx.ellipse(tcx, tcy2, trx, try2, 0, 0, Math.PI * 2);
-    ctx.fill();
-    // Mid canopy
-    ctx.fillStyle = '#166534';
-    ctx.beginPath();
-    ctx.ellipse(tcx - trx * 0.14, tcy2 - try2 * 0.24, trx * 0.70, try2 * 0.62, 0, 0, Math.PI * 2);
-    ctx.fill();
-    // Highlight
-    ctx.fillStyle = 'rgba(74,222,128,0.17)';
-    ctx.beginPath();
-    ctx.ellipse(tcx - trx * 0.30, tcy2 - try2 * 0.40, trx * 0.30, try2 * 0.26, 0, 0, Math.PI * 2);
-    ctx.fill();
-  });
-
-  // ── Water hazards ─────────────────────────────────────────────────────────
+  // Water (always behind fairways)
   gs.hole.water.forEach(w => {
     const wl = w.x, wr = w.x + w.w, wt = w.y, wb = w.y + w.h;
     trapPath(ctx, wl, wt, wr, wb);
-    const wg = ctx.createLinearGradient(wsx(wl, wt), wsy(wt), wsx(wl, wb), wsy(wb));
-    wg.addColorStop(0, '#1d4ed8');
+    const wg = ctx.createLinearGradient(0, wsy(wt), 0, wsy(wb));
+    wg.addColorStop(0, '#2563eb');
     wg.addColorStop(1, '#1e40af');
     ctx.fillStyle = wg;
     ctx.fill();
-    // Wave lines
-    ctx.strokeStyle = 'rgba(147,197,253,0.22)';
-    ctx.lineWidth = 1.2;
-    const steps = Math.floor(w.h / 22);
+    ctx.strokeStyle = 'rgba(147,197,253,0.28)';
+    ctx.lineWidth = 1.1;
+    const steps = Math.floor(w.h / 20);
     for (let i = 1; i < steps; i++) {
       const wy2 = wt + (w.h * i) / steps;
-      const lx  = wsx(wl + 6, wy2);
-      const rx  = wsx(wr - 6, wy2);
-      const sy2 = wsy(wy2);
+      const lx = wsx(wl + 6, wy2), rx = wsx(wr - 6, wy2), sy2 = wsy(wy2);
       ctx.beginPath();
       ctx.moveTo(lx, sy2);
-      ctx.bezierCurveTo(lx + (rx - lx) * 0.33, sy2 - 3, lx + (rx - lx) * 0.66, sy2 + 3, rx, sy2);
+      ctx.bezierCurveTo(lx + (rx-lx)*0.3, sy2 - 2, lx + (rx-lx)*0.7, sy2 + 2, rx, sy2);
       ctx.stroke();
     }
   });
 
-  // ── Rough fringe pad (slightly wider than fairway, drawn first) ───────────
-  const ROUGH_PAD = 12;
-  segsOrdered.forEach(seg => {
-    const x1 = seg.x - seg.w / 2 - ROUGH_PAD;
-    const y1 = seg.y - seg.h / 2 - ROUGH_PAD;
-    const x2 = seg.x + seg.w / 2 + ROUGH_PAD;
-    const y2 = seg.y + seg.h / 2 + ROUGH_PAD;
-    ctx.fillStyle = '#1e4d1e';
-    trapPath(ctx, x1, y1, x2, y2);
+  // Fairways + trees in painter order
+  drawList.forEach(item => {
+    if (item.type === 'tree') {
+      draw3DTree(ctx, item.data.cx, item.data.cy, item.data.r);
+      return;
+    }
+    const seg = item.data;
+    const x1 = seg.x - seg.w/2, y1 = seg.y - seg.h/2;
+    const x2 = seg.x + seg.w/2, y2 = seg.y + seg.h/2;
+    const fy1 = wsy(y1), fy2 = wsy(y2);
+
+    // Rough border
+    ctx.fillStyle = '#3a7022';
+    trapPath(ctx, x1 - 14, y1 - 14, x2 + 14, y2 + 14);
     ctx.fill();
-  });
 
-  // ── Fairway segments ──────────────────────────────────────────────────────
-  segsOrdered.forEach(seg => {
-    const x1 = seg.x - seg.w / 2, y1 = seg.y - seg.h / 2;
-    const x2 = seg.x + seg.w / 2, y2 = seg.y + seg.h / 2;
-
+    // Fairway surface
     trapPath(ctx, x1, y1, x2, y2);
-    const fg = ctx.createLinearGradient(wsx(x1, y1), wsy(y1), wsx(x1, y2), wsy(y2));
-    fg.addColorStop(0.0, '#3db83d');
-    fg.addColorStop(0.5, '#38a838');
-    fg.addColorStop(1.0, '#2d962d');
+    const fg = ctx.createLinearGradient(0, fy1, 0, fy2);
+    fg.addColorStop(0,   '#4ec44e');
+    fg.addColorStop(0.5, '#46b846');
+    fg.addColorStop(1,   '#38a038');
     ctx.fillStyle = fg;
     ctx.fill();
-    ctx.strokeStyle = 'rgba(0,0,0,0.12)';
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
 
-    // Diagonal mow stripes (clipped to trapezoid)
+    // Mow stripes (clipped)
     ctx.save();
     trapPath(ctx, x1, y1, x2, y2);
     ctx.clip();
-    ctx.strokeStyle = 'rgba(255,255,255,0.038)';
-    ctx.lineWidth = 10;
-    const scrH = wsy(y2) - wsy(y1);
-    const minSX = wsx(x1, y2) - Math.abs(scrH);
-    const maxSX = wsx(x2, y2) + Math.abs(scrH);
-    for (let s = minSX; s < maxSX; s += 30) {
+    ctx.strokeStyle = 'rgba(255,255,255,0.045)';
+    ctx.lineWidth = 12;
+    const scrH  = fy2 - fy1;
+    const startX = wsx(x1, y2) - Math.abs(scrH);
+    const endX   = wsx(x2, y2) + Math.abs(scrH);
+    for (let sx = startX; sx < endX; sx += 34) {
       ctx.beginPath();
-      ctx.moveTo(s, wsy(y1));
-      ctx.lineTo(s - scrH * 0.35, wsy(y2));
+      ctx.moveTo(sx, fy1);
+      ctx.lineTo(sx - scrH * 0.22, fy2);
       ctx.stroke();
     }
     ctx.restore();
-
-    // Organic grass edge tufts along the sides (purely decorative)
-    ctx.fillStyle = 'rgba(52,160,52,0.55)';
-    const tufts = Math.floor(seg.h / 28);
-    for (let i = 0; i <= tufts; i++) {
-      const wy2 = y1 + (seg.h * i) / tufts;
-      const edgeL = wsx(x1, wy2);
-      const edgeR = wsx(x2, wy2);
-      const ey    = wsy(wy2);
-      const size  = 3.5 + Math.sin(i * 2.3 + seg.x) * 1.5;
-      ctx.beginPath();
-      ctx.arc(edgeL - size * 0.4, ey, size * 0.6, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.beginPath();
-      ctx.arc(edgeR + size * 0.4, ey, size * 0.6, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    // Front (near) wall — 3-D depth face
-    const wbL = wsx(x1 + 3, y2), wbR = wsx(x2 - 3, y2), wby = wsy(y2);
-    ctx.fillStyle = '#1a6a1a';
-    ctx.beginPath();
-    ctx.moveTo(wbL, wby);
-    ctx.lineTo(wbR, wby);
-    ctx.lineTo(wbR, wby + WALL_H);
-    ctx.lineTo(wbL, wby + WALL_H);
-    ctx.closePath();
-    ctx.fill();
-    ctx.fillStyle = 'rgba(0,0,0,0.28)';
-    ctx.fillRect(wbL, wby + WALL_H - 3, wbR - wbL, 3);
   });
 
   // ── Bunkers ───────────────────────────────────────────────────────────────
   gs.hole.bunkers.forEach(b => {
-    const bcx = wsx(b.cx, b.cy);
-    const bcy2 = wsy(b.cy);
-    const brx = b.r * pscale(b.cy);
-    const bry = b.r * Y_COMPRESS * 0.76;
-
-    const bg = ctx.createRadialGradient(bcx - brx * 0.25, bcy2 - bry * 0.3, 2, bcx, bcy2, Math.max(brx, bry));
-    bg.addColorStop(0, '#fde68a');
-    bg.addColorStop(0.7, '#d97706');
-    bg.addColorStop(1, '#b45309');
+    const bcx = wsx(b.cx, b.cy), bcy2 = wsy(b.cy);
+    const brx = b.r * pscale(b.cy) * 0.96;
+    const bry = b.r * Y_COMPRESS * 0.68;
+    const bg = ctx.createRadialGradient(bcx - brx*0.28, bcy2 - bry*0.28, 1, bcx, bcy2, Math.max(brx, bry));
+    bg.addColorStop(0,   '#f8e08a');
+    bg.addColorStop(0.6, '#d4960a');
+    bg.addColorStop(1,   '#a06400');
     ctx.fillStyle = bg;
     ctx.beginPath();
     ctx.ellipse(bcx, bcy2, brx, bry, 0, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = 'rgba(161,120,0,0.16)';
-    for (let i = 0; i < 14; i++) {
-      const ddx = (Math.sin(i * 1.9) * brx * 0.62) | 0;
-      const ddy = (Math.cos(i * 2.3) * bry * 0.62) | 0;
+    ctx.fillStyle = 'rgba(180,130,0,0.16)';
+    for (let i = 0; i < 12; i++) {
       ctx.beginPath();
-      ctx.arc(bcx + ddx, bcy2 + ddy, 2.5, 0, Math.PI * 2);
+      ctx.arc(bcx + Math.sin(i*1.9)*brx*0.58, bcy2 + Math.cos(i*2.3)*bry*0.58, 2, 0, Math.PI*2);
       ctx.fill();
     }
   });
@@ -385,32 +390,30 @@ function drawCanvas(canvas, gs, viewRef) {
   // ── Green + fringe ────────────────────────────────────────────────────────
   if (gs.hole.green) {
     const { cx, cy, r } = gs.hole.green;
-    const gcx = wsx(cx, cy);
-    const gcy2 = wsy(cy);
-    const grx = r * pscale(cy);
-    const gry = r * Y_COMPRESS * 0.80;
+    const gcx = wsx(cx, cy), gcy2 = wsy(cy);
+    const grx = r * pscale(cy),  gry = r * Y_COMPRESS * 0.70;
     const frx = (r + FRINGE_PAD) * pscale(cy);
-    const fry = (r + FRINGE_PAD) * Y_COMPRESS * 0.80;
+    const fry = (r + FRINGE_PAD) * Y_COMPRESS * 0.70;
 
-    ctx.fillStyle = '#86efac';
+    ctx.fillStyle = '#7ee87e';
     ctx.beginPath();
     ctx.ellipse(gcx, gcy2, frx, fry, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    const gg = ctx.createRadialGradient(gcx - grx * 0.2, gcy2 - gry * 0.2, 2, gcx, gcy2, Math.max(grx, gry) * 1.1);
-    gg.addColorStop(0, '#4ade80');
-    gg.addColorStop(0.6, '#22c55e');
-    gg.addColorStop(1, '#16a34a');
+    const gg = ctx.createRadialGradient(gcx - grx*0.22, gcy2 - gry*0.22, 1, gcx, gcy2, Math.max(grx,gry)*1.1);
+    gg.addColorStop(0,   '#5ce880');
+    gg.addColorStop(0.6, '#2ac862');
+    gg.addColorStop(1,   '#1aaa48');
     ctx.fillStyle = gg;
     ctx.beginPath();
     ctx.ellipse(gcx, gcy2, grx, gry, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.strokeStyle = 'rgba(255,255,255,0.07)';
-    ctx.lineWidth = 3;
-    for (let rr = 0.35; rr < 1; rr += 0.32) {
+    ctx.strokeStyle = 'rgba(255,255,255,0.09)';
+    ctx.lineWidth = 2.5;
+    for (let rr = 0.38; rr < 0.95; rr += 0.30) {
       ctx.beginPath();
-      ctx.ellipse(gcx, gcy2, grx * rr, gry * rr, 0, 0, Math.PI * 2);
+      ctx.ellipse(gcx, gcy2, grx*rr, gry*rr, 0, 0, Math.PI * 2);
       ctx.stroke();
     }
   }
@@ -420,135 +423,109 @@ function drawCanvas(canvas, gs, viewRef) {
   const cupSY = wsy(gs.hole.cup.y);
   ctx.save();
   ctx.shadowColor = 'rgba(0,0,0,0.9)';
-  ctx.shadowBlur  = 8;
-  ctx.fillStyle   = '#030303';
+  ctx.shadowBlur  = 9;
+  ctx.fillStyle   = '#020202';
   ctx.beginPath();
-  ctx.ellipse(cupSX, cupSY, CUP_RADIUS * pscale(gs.hole.cup.y), CUP_RADIUS * Y_COMPRESS * 0.80, 0, 0, Math.PI * 2);
+  ctx.ellipse(cupSX, cupSY, CUP_RADIUS * pscale(gs.hole.cup.y), CUP_RADIUS * Y_COMPRESS * 0.70, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
 
-  ctx.strokeStyle = 'rgba(255,255,255,0.92)';
-  ctx.lineWidth   = 1.8;
+  ctx.strokeStyle = 'rgba(255,255,255,0.95)';
+  ctx.lineWidth   = 2;
   ctx.lineCap     = 'round';
   ctx.beginPath();
   ctx.moveTo(cupSX, cupSY - 2);
-  ctx.lineTo(cupSX, cupSY - 40);
+  ctx.lineTo(cupSX, cupSY - 44);
   ctx.stroke();
-  ctx.fillStyle = '#ef4444';
+  ctx.fillStyle = '#dc2626';
   ctx.beginPath();
-  ctx.moveTo(cupSX,      cupSY - 40);
-  ctx.lineTo(cupSX + 22, cupSY - 32);
-  ctx.lineTo(cupSX,      cupSY - 24);
+  ctx.moveTo(cupSX,      cupSY - 44);
+  ctx.lineTo(cupSX + 24, cupSY - 36);
+  ctx.lineTo(cupSX,      cupSY - 28);
   ctx.closePath();
   ctx.fill();
 
-  // ── Tee box ───────────────────────────────────────────────────────────────
+  // ── Tee markers ───────────────────────────────────────────────────────────
   if (gs.strokes === 0 && gs.phase !== 'scored') {
     const { x: tx, y: ty } = gs.hole.tee;
-    ctx.fillStyle   = '#15803d';
-    ctx.strokeStyle = 'rgba(255,255,255,0.50)';
+    ctx.fillStyle   = '#16a34a';
+    ctx.strokeStyle = 'rgba(255,255,255,0.55)';
     ctx.lineWidth   = 1.5;
     trapPath(ctx, tx - 18, ty - 9, tx + 18, ty + 9);
     ctx.fill();
     ctx.stroke();
-
     [-9, 9].forEach(offX => {
-      const px = wsx(tx + offX, ty);
-      const py = wsy(ty);
-      ctx.strokeStyle = 'rgba(255,255,255,0.75)';
+      const px = wsx(tx + offX, ty), py = wsy(ty);
+      ctx.strokeStyle = 'rgba(255,255,255,0.80)';
       ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.moveTo(px, py + 5);
-      ctx.lineTo(px, py - 12);
-      ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(px, py + 5); ctx.lineTo(px, py - 14); ctx.stroke();
       ctx.fillStyle = '#fef08a';
-      ctx.beginPath();
-      ctx.arc(px, py - 12, 3, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.beginPath(); ctx.arc(px, py - 14, 3.5, 0, Math.PI * 2); ctx.fill();
     });
   }
 
-  // ── Aim slingshot line ────────────────────────────────────────────────────
+  // ── Aim slingshot ─────────────────────────────────────────────────────────
   if (gs.phase === 'aiming' && gs.drag) {
     const bsx  = wsx(gs.ball.x, gs.ball.y);
     const bsy2 = wsy(gs.ball.y, gs.ball.z);
     const dsx  = wsx(gs.drag.current.x, gs.drag.current.y);
     const dsy2 = wsy(gs.drag.current.y);
-    const screenDist = Math.hypot(bsx - dsx, bsy2 - dsy2);
-    const pow  = Math.min(screenDist, MAX_DRAG_PX) / MAX_DRAG_PX;
-
-    if (screenDist > 3) {
+    const sDist = Math.hypot(bsx - dsx, bsy2 - dsy2);
+    const pow   = Math.min(sDist, MAX_DRAG_PX) / MAX_DRAG_PX;
+    if (sDist > 3) {
       const ang = Math.atan2(bsy2 - dsy2, bsx - dsx);
-      ctx.strokeStyle = `rgba(255,255,255,${0.28 + pow * 0.5})`;
-      ctx.lineWidth   = 2;
+      ctx.strokeStyle = `rgba(255,255,255,${0.30 + pow * 0.50})`;
+      ctx.lineWidth = 2;
       ctx.setLineDash([6, 7]);
       ctx.beginPath();
       ctx.moveTo(bsx, bsy2);
-      ctx.lineTo(bsx + Math.cos(ang) * pow * 115, bsy2 + Math.sin(ang) * pow * 115);
+      ctx.lineTo(bsx + Math.cos(ang)*pow*115, bsy2 + Math.sin(ang)*pow*115);
       ctx.stroke();
       ctx.setLineDash([]);
-
-      ctx.strokeStyle = 'rgba(255,255,255,0.08)';
-      ctx.lineWidth   = 1;
-      ctx.beginPath();
-      ctx.arc(bsx, bsy2, MAX_DRAG_PX * 0.8, 0, Math.PI * 2);
-      ctx.stroke();
-
-      ctx.fillStyle = 'rgba(255,255,255,0.22)';
-      ctx.beginPath();
-      ctx.arc(dsx, dsy2, 11, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.24)';
+      ctx.beginPath(); ctx.arc(dsx, dsy2, 11, 0, Math.PI*2); ctx.fill();
     }
   }
 
   // ── Flight trail ──────────────────────────────────────────────────────────
-  if (gs.trail.length > 1) {
-    gs.trail.forEach((pt, i) => {
-      ctx.fillStyle = `rgba(255,255,255,${(i / gs.trail.length) * 0.55})`;
-      ctx.beginPath();
-      ctx.arc(wsx(pt.x, pt.y), wsy(pt.y, pt.z), BALL_RADIUS * 0.34, 0, Math.PI * 2);
-      ctx.fill();
-    });
-  }
+  gs.trail.forEach((pt, i) => {
+    ctx.fillStyle = `rgba(255,255,255,${(i / gs.trail.length) * 0.50})`;
+    ctx.beginPath();
+    ctx.arc(wsx(pt.x, pt.y), wsy(pt.y, pt.z), BALL_RADIUS * 0.30, 0, Math.PI * 2);
+    ctx.fill();
+  });
 
   // ── Ball ─────────────────────────────────────────────────────────────────
   if (gs.phase !== 'scored') {
-    const bsx     = wsx(gs.ball.x, gs.ball.y);
-    const bsy2    = wsy(gs.ball.y, gs.ball.z);
-    const groundY = wsy(gs.ball.y, 0);
+    const bsx  = wsx(gs.ball.x, gs.ball.y);
+    const bsy2 = wsy(gs.ball.y, gs.ball.z);
+    const gndY = wsy(gs.ball.y, 0);
 
     if (gs.ball.z > 0.5) {
-      ctx.strokeStyle = 'rgba(0,0,0,0.32)';
-      ctx.lineWidth   = 1.5;
+      ctx.strokeStyle = 'rgba(0,0,0,0.30)';
+      ctx.lineWidth = 1.5;
       ctx.setLineDash([3, 3]);
-      ctx.beginPath();
-      ctx.moveTo(bsx, groundY);
-      ctx.lineTo(bsx, bsy2);
-      ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(bsx, gndY); ctx.lineTo(bsx, bsy2); ctx.stroke();
       ctx.setLineDash([]);
     }
 
-    const shadowA = Math.max(0.04, 0.30 * (1 - Math.min(gs.ball.z, 40) / 40));
-    ctx.fillStyle = `rgba(0,0,0,${shadowA})`;
+    const shA = Math.max(0.05, 0.30 * (1 - Math.min(gs.ball.z, 40)/40));
+    ctx.fillStyle = `rgba(0,0,0,${shA})`;
     ctx.beginPath();
-    ctx.ellipse(bsx + 2, groundY + 3, BALL_RADIUS * 0.88, BALL_RADIUS * 0.42 * Y_COMPRESS, 0, 0, Math.PI * 2);
+    ctx.ellipse(bsx + 2, gndY + 3, BALL_RADIUS*0.9, BALL_RADIUS*0.35*Y_COMPRESS, 0, 0, Math.PI*2);
     ctx.fill();
 
     const br  = BALL_RADIUS + gs.ball.z * 0.05;
-    const bg2 = ctx.createRadialGradient(bsx - br * 0.3, bsy2 - br * 0.35, 0.5, bsx, bsy2, br);
-    bg2.addColorStop(0, '#ffffff');
-    bg2.addColorStop(0.55, '#ebebeb');
-    bg2.addColorStop(1, '#aaaaaa');
-    ctx.fillStyle = bg2;
-    ctx.beginPath();
-    ctx.arc(bsx, bsy2, br, 0, Math.PI * 2);
-    ctx.fill();
+    const bgl = ctx.createRadialGradient(bsx - br*0.30, bsy2 - br*0.35, 0.5, bsx, bsy2, br);
+    bgl.addColorStop(0,    '#ffffff');
+    bgl.addColorStop(0.55, '#ececec');
+    bgl.addColorStop(1,    '#aaaaaa');
+    ctx.fillStyle = bgl;
+    ctx.beginPath(); ctx.arc(bsx, bsy2, br, 0, Math.PI*2); ctx.fill();
   } else {
     ctx.globalAlpha = 0.40;
-    ctx.fillStyle   = '#ccc';
-    ctx.beginPath();
-    ctx.arc(cupSX, cupSY, BALL_RADIUS * 0.5, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.fillStyle = '#ccc';
+    ctx.beginPath(); ctx.arc(cupSX, cupSY, BALL_RADIUS*0.5, 0, Math.PI*2); ctx.fill();
     ctx.globalAlpha = 1;
   }
 
@@ -767,7 +744,7 @@ export default function DailyGolfGame() {
             setTimeout(() => setShowHoleResult(true), 700);
           }
 
-          if (gs.phase === 'water' || gs.phase === 'oob' || gs.phase === 'trees') {
+          if (gs.phase === 'water' || gs.phase === 'trees') {
             gs.strokes += 1;
             setUiStrokes(gs.strokes);
             gs.ball  = { ...gs.prevBall, z: 0 };
@@ -1009,7 +986,6 @@ export default function DailyGolfGame() {
             </span>
           )}
           {uiPhase === 'water' && <span className="dg-penalty-tag">+1 Water</span>}
-          {uiPhase === 'oob'   && <span className="dg-penalty-tag">+1 OOB</span>}
           {uiPhase === 'trees' && <span className="dg-penalty-tag">+1 Trees</span>}
         </div>
       </div>
