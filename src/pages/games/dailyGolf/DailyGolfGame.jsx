@@ -8,7 +8,7 @@ import ConfirmModal from '../../../components/ConfirmModal';
 import { HOLES } from './utils/courses';
 import {
   todayDateStr, getDailyHoles,
-  fetchTodayScore, submitDailyGolfScore, resetDailyGolfScore, listenDailyLeaderboard,
+  fetchTodayScore, submitDailyGolfScore, resetAllDailyGolfScores, listenDailyLeaderboard,
 } from '../../../utils/dailyGolf';
 import './css/DailyGolf.css';
 
@@ -31,9 +31,9 @@ const GREEN_FRIC    = 0.9880;   // smooth rolling on green
 const FRINGE_PAD    = 18;       // px outside green radius = fringe
 
 const CLUBS = {
-  driver: { label: 'D', maxPower: 8.0, loft: 30, gFriction: 0.989, color: '#4ade80' },
-  wood:   { label: 'W', maxPower: 6.0, loft: 22, gFriction: 0.984, color: '#facc15' },
-  putter: { label: 'P', maxPower: 3.0, loft:  0, gFriction: 0.972, color: '#60a5fa' },
+  driver: { label: 'D', maxPower: 6.5, loft: 30, gFriction: 0.989, color: '#4ade80', name: 'Driver' },
+  iron:   { label: 'I', maxPower: 6.0, loft: 22, gFriction: 0.984, color: '#facc15', name: 'Iron'   },
+  putter: { label: 'P', maxPower: 4.0, loft:  0, gFriction: 0.975, color: '#60a5fa', name: 'Putter' },
 };
 
 function wy(worldY, z = 0) {
@@ -86,15 +86,9 @@ function updateFlying(gs) {
     gs.ball.z = 0;
     const { x, y } = gs.ball;
 
-    if (inWater(x, y, gs.hole.water)) {
-      gs.phase = 'water';
-      return;
-    }
-    if (inTrees(x, y, gs.hole.trees)) {
-      gs.phase = 'trees';
-      return;
-    }
     if (!inAnySegment(x, y, gs.hole.segments)) {
+      if (inWater(x, y, gs.hole.water))      { gs.phase = 'water'; return; }
+      if (inTrees(x, y, gs.hole.trees))      { gs.phase = 'trees'; return; }
       gs.phase = 'oob';
       return;
     }
@@ -152,10 +146,9 @@ function updateRolling(gs) {
     gs.phase = 'water'; return;
   }
   if (inAnySegment(nx, ny, gs.hole.segments)) { gs.ball.x = nx; gs.ball.y = ny; return; }
-  if (inAnySegment(nx, gs.ball.y, gs.hole.segments)) { gs.ball.x = nx; gs.vy = -gs.vy * 0.55; return; }
-  if (inAnySegment(gs.ball.x, ny, gs.hole.segments)) { gs.ball.y = ny; gs.vx = -gs.vx * 0.55; return; }
-  gs.vx = -gs.vx * 0.35;
-  gs.vy = -gs.vy * 0.35;
+  if (inAnySegment(nx, gs.ball.y, gs.hole.segments)) { gs.ball.x = nx; gs.vy = 0; return; }
+  if (inAnySegment(gs.ball.x, ny, gs.hole.segments)) { gs.ball.y = ny; gs.vx = 0; return; }
+  gs.phase = 'oob';
 }
 
 function checkCup(gs) {
@@ -432,59 +425,6 @@ function drawCanvas(canvas, gs, viewRef) {
     });
   }
 
-  // ── Landing predictor (lofted clubs, during aiming) ───────────────────────
-  if (gs.phase === 'aiming' && gs.drag && CLUBS[gs.club].loft > 0) {
-    const ballSX = gs.ball.x;
-    const ballSY = wy(gs.ball.y);
-    const dsx    = gs.drag.current.x;
-    const dsy    = gs.drag.current.y;
-    const dx_s   = ballSX - dsx;
-    const dy_s   = ballSY - dsy;
-    const rawDist = Math.hypot(dx_s, dy_s);
-
-    if (rawDist > 3) {
-      const dy_w    = dy_s / Y_COMPRESS;
-      const clamped = Math.min(rawDist, MAX_DRAG_PX);
-      const power   = (clamped / MAX_DRAG_PX) * CLUBS[gs.club].maxPower;
-      const angle   = Math.atan2(dy_w, dx_s);
-      const loftRad = CLUBS[gs.club].loft * Math.PI / 180;
-      const hSpeed  = power * Math.cos(loftRad);
-      const initVz  = power * Math.sin(loftRad);
-      const T       = (2 * initVz) / GRAVITY;
-
-      // Account for wind in predicted landing
-      const windDx = gs.hole.wind ? gs.hole.wind.dx * T * T * 0.5 : 0;
-      const windDy = gs.hole.wind ? gs.hole.wind.dy * T * T * 0.5 : 0;
-
-      const landX   = gs.ball.x + Math.cos(angle) * hSpeed * T + windDx;
-      const landY   = gs.ball.y + Math.sin(angle) * hSpeed * T + windDy;
-      const landSY  = wy(landY);
-
-      const onSeg  = inAnySegment(landX, landY, gs.hole.segments);
-      const onWatr = inWater(landX, landY, gs.hole.water);
-      const onTree = inTrees(landX, landY, gs.hole.trees);
-      const safe   = onSeg && !onWatr && !onTree;
-
-      const col = safe ? 'rgba(74,222,128,' : 'rgba(239,68,68,';
-      const peakX  = gs.ball.x + Math.cos(angle) * hSpeed * T * 0.5;
-      const peakSY = wy((gs.ball.y + landY) * 0.5) - initVz * (T * 0.5) * Z_SCALE * 0.6;
-
-      ctx.strokeStyle = col + '0.35)';
-      ctx.lineWidth   = 1.5;
-      ctx.setLineDash([4, 6]);
-      ctx.beginPath();
-      ctx.moveTo(gs.ball.x, wy(gs.ball.y));
-      ctx.quadraticCurveTo(peakX, peakSY, landX, landSY);
-      ctx.stroke();
-      ctx.setLineDash([]);
-
-      ctx.fillStyle = col + '0.88)';
-      ctx.beginPath();
-      ctx.arc(landX, landSY, 6, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  }
-
   // ── Aim slingshot line ────────────────────────────────────────────────────
   if (gs.phase === 'aiming' && gs.drag) {
     const bsx  = gs.ball.x;
@@ -654,7 +594,7 @@ export default function DailyGolfGame() {
   const [uiStrokes, setUiStrokes] = useState(0);
   const [uiHoleIdx, setUiHoleIdx] = useState(0);
   const [uiPhase,   setUiPhase]   = useState('idle');
-  const [club,      setClub]      = useState('wood');
+  const [club,      setClub]      = useState('iron');
 
   const [holeStrokes,    setHoleStrokes]    = useState([]);
   const [showHoleResult, setShowHoleResult] = useState(false);
@@ -668,7 +608,8 @@ export default function DailyGolfGame() {
   const gsRef     = useRef(null);
   const viewRef   = useRef({ w: 1, h: 1, scale: 1, ox: 0, oy: 0 });
   const rafRef    = useRef(null);
-  const dateStr   = useRef(todayDateStr());
+  const dateStr          = useRef(todayDateStr());
+  const courseVersionRef = useRef(0);
 
   // ── BOOT ───────────────────────────────────────────────────────────────────
   useEffect(() => {
@@ -688,6 +629,7 @@ export default function DailyGolfGame() {
   // ── INIT HOLE ──────────────────────────────────────────────────────────────
   const initHole = useCallback((holes, idx) => {
     const hole = holes[idx];
+    const defaultClub = hole.par >= 4 ? 'driver' : 'iron';
     gsRef.current = {
       ball:     { ...hole.tee, z: 0 },
       vx: 0, vy: 0, vz: 0,
@@ -697,27 +639,31 @@ export default function DailyGolfGame() {
       prevBall: { ...hole.tee, z: 0 },
       strokes:  0,
       hole,
-      club:     'wood',
+      club:     defaultClub,
       lipout:   0,
     };
     setUiStrokes(0);
     setUiHoleIdx(idx);
     setUiPhase('idle');
-    setClub('wood');
+    setClub(defaultClub);
   }, []);
 
   // ── ADMIN RESET ────────────────────────────────────────────────────────────
   const handleAdminReset = useCallback(async () => {
     if (!user) return;
-    await resetDailyGolfScore(user.uid);
+    await resetAllDailyGolfScores();
+    courseVersionRef.current += 1;
+    const newSeed  = `${dateStr.current}_v${courseVersionRef.current}`;
+    const newHoles = getDailyHoles(newSeed, HOLES);
+    setTodayHoles(newHoles);
     setHoleStrokes([]);
     setShowGameOver(false);
     setShowHoleResult(false);
     setSubmitted(false);
     setSubmitError(false);
-    initHole(todayHoles, 0);
+    initHole(newHoles, 0);
     setBootState('done');
-  }, [user, todayHoles, initHole]);
+  }, [user, initHole]);
 
   // ── CANVAS RESIZE ──────────────────────────────────────────────────────────
   useEffect(() => {
@@ -1013,7 +959,7 @@ export default function DailyGolfGame() {
             disabled={inMotion}
           >
             <span className="dg-club-icon">{c.label}</span>
-            <span className="dg-club-name">{key === 'driver' ? 'Driver' : key === 'wood' ? 'Wood' : 'Putter'}</span>
+            <span className="dg-club-name">{c.name}</span>
           </button>
         ))}
       </div>

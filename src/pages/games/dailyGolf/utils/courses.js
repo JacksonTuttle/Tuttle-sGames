@@ -3,185 +3,214 @@
  * Logical coordinate space: 320 × 580 (width × height), origin top-left.
  *
  * Segment format: { x: centerX, y: centerY, w: width, h: height }
- * Bunker  format: { cx, cy, r }  — circular sand trap
- * Water   format: { x: left, y: top, w, h } — rectangular water hazard
- * Green   format: { cx, cy, r }  — circular green (smooth rolling, distinct visual)
- * Trees   format: [{ cx, cy, r }] — circular penalty zones outside fairway
- * Wind    format: { dx, dy, label } — per-frame velocity added during flight
+ * Bunker  format: { cx, cy, r }
+ * Water   format: { x: left, y: top, w, h }
+ * Green   format: { cx, cy, r }  — circle (smooth rolling, distinct visual)
+ * Trees   format: [{ cx, cy, r }] — circular penalty / OB zones
+ * Wind    format: { dx, dy, label }
  */
 
 export const HOLES = [
-  // ── 1: STRAIGHT SHOT ─────────────────────────────────────────────────────
+  // ── 1: THE CHUTE ─────────────────────────────────────────────────────────
+  // Short par-2 (~260px): driver gets you most of the way, then putt
   {
-    name: 'Fairway',
+    name: 'The Chute',
     par: 2,
-    tee:  { x: 160, y: 520 },
-    cup:  { x: 160, y: 65 },
+    tee:  { x: 160, y: 438 },
+    cup:  { x: 160, y: 178 },
     segments: [
-      { x: 160, y: 292, w: 100, h: 524 },
+      { x: 160, y: 308, w: 70, h: 340 },
     ],
-    green:   { cx: 160, cy: 65,  r: 38 },
-    bunkers: [],
-    water:   [],
+    green:   { cx: 160, cy: 178, r: 50 },
+    bunkers: [
+      { cx: 148, cy: 330, r: 22 },
+      { cx: 174, cy: 248, r: 20 },
+    ],
+    water: [],
     trees: [
-      { cx:  70, cy: 180, r: 28 },
-      { cx: 250, cy: 180, r: 28 },
-      { cx:  75, cy: 400, r: 24 },
-      { cx: 248, cy: 400, r: 24 },
+      { cx:  70, cy: 200, r: 52 }, { cx:  68, cy: 330, r: 54 }, { cx:  72, cy: 452, r: 46 },
+      { cx:  18, cy: 268, r: 36 },
+      { cx: 250, cy: 200, r: 52 }, { cx: 252, cy: 330, r: 54 }, { cx: 248, cy: 452, r: 46 },
+      { cx: 302, cy: 268, r: 36 },
+    ],
+    wind: { dx: 0.015, dy: 0, label: 'E 2' },
+  },
+
+  // ── 2: POND RIGHT ─────────────────────────────────────────────────────────
+  {
+    name: 'Pond Right',
+    par: 3,
+    tee:  { x: 94,  y: 518 },
+    cup:  { x: 256, y: 190 },
+    segments: [
+      { x: 94,  y: 358, w: 78,  h: 360 },   // shaft x:55-133, y:178-538
+      { x: 220, y: 216, w: 172, h: 78  },   // arm   x:134-306, y:177-255
+    ],
+    green:   { cx: 256, cy: 190, r: 46 },
+    bunkers: [
+      { cx: 240, cy: 216, r: 24 },
+    ],
+    water: [
+      { x: 0,   y: 0,   w: 50,  h: 580 },   // left border
+      { x: 138, y: 258, w: 182, h: 110 },   // inside corner
+    ],
+    trees: [
+      { cx:  12, cy: 200, r: 36 }, { cx:  14, cy: 385, r: 40 },
+      { cx:  14, cy: 515, r: 36 },
+      { cx: 308, cy:  80, r: 38 }, { cx: 305, cy: 280, r: 36 },
+    ],
+    wind: { dx: -0.018, dy: 0.010, label: 'SW 2' },
+  },
+
+  // ── 3: POND LEFT ──────────────────────────────────────────────────────────
+  {
+    name: 'Pond Left',
+    par: 3,
+    tee:  { x: 226, y: 518 },
+    cup:  { x: 64,  y: 190 },
+    segments: [
+      { x: 226, y: 358, w: 78,  h: 360 },   // shaft x:187-265
+      { x: 100, y: 216, w: 172, h: 78  },   // arm   x:14-186
+    ],
+    green:   { cx: 64, cy: 190, r: 46 },
+    bunkers: [
+      { cx: 80, cy: 216, r: 24 },
+    ],
+    water: [
+      { x: 270, y: 0,   w: 50,  h: 580 },   // right border
+      { x: 0,   y: 258, w: 182, h: 110 },   // inside corner
+    ],
+    trees: [
+      { cx: 308, cy: 200, r: 36 }, { cx: 306, cy: 385, r: 40 },
+      { cx: 306, cy: 515, r: 36 },
+      { cx:  12, cy:  80, r: 38 }, { cx:  15, cy: 280, r: 36 },
     ],
     wind: { dx: 0.018, dy: 0, label: 'E 2' },
   },
 
-  // ── 2: DOGLEG RIGHT ───────────────────────────────────────────────────────
+  // ── 4: BUNKER ALLEY ───────────────────────────────────────────────────────
   {
-    name: 'Dogleg Right',
-    par: 3,
-    tee:  { x: 100, y: 520 },
-    cup:  { x: 250, y: 175 },
-    segments: [
-      { x: 100, y: 360, w: 110, h: 360 },   // vertical shaft
-      { x: 215, y: 225, w: 200, h: 110 },   // horizontal arm
-    ],
-    green:   { cx: 250, cy: 175, r: 35 },
-    bunkers: [],
-    water:   [],
-    trees: [
-      { cx: 180, cy: 490, r: 22 },
-      { cx:  28, cy: 350, r: 26 },
-      { cx:  28, cy: 200, r: 22 },
-    ],
-    wind: { dx: -0.015, dy: 0.012, label: 'SW 2' },
-  },
-
-  // ── 3: DOGLEG LEFT ────────────────────────────────────────────────────────
-  {
-    name: 'Dogleg Left',
-    par: 3,
-    tee:  { x: 220, y: 520 },
-    cup:  { x: 70,  y: 175 },
-    segments: [
-      { x: 220, y: 360, w: 110, h: 360 },   // vertical shaft
-      { x: 105, y: 225, w: 200, h: 110 },   // horizontal arm
-    ],
-    green:   { cx: 70,  cy: 175, r: 35 },
-    bunkers: [],
-    water:   [],
-    trees: [
-      { cx: 140, cy: 490, r: 22 },
-      { cx: 295, cy: 350, r: 26 },
-      { cx: 295, cy: 200, r: 22 },
-    ],
-    wind: { dx: 0.020, dy: 0, label: 'E 2' },
-  },
-
-  // ── 4: WIDE OPEN WITH BUNKERS ─────────────────────────────────────────────
-  {
-    name: 'Sand Trap',
+    name: 'Bunker Alley',
     par: 3,
     tee:  { x: 160, y: 520 },
-    cup:  { x: 160, y: 70 },
+    cup:  { x: 160, y: 66 },
     segments: [
-      { x: 160, y: 295, w: 230, h: 550 },
+      { x: 160, y: 293, w: 90, h: 524 },
     ],
-    green:   { cx: 160, cy: 70, r: 40 },
+    green:   { cx: 160, cy: 66, r: 50 },
     bunkers: [
-      { cx: 115, cy: 340, r: 34 },
-      { cx: 215, cy: 240, r: 30 },
+      { cx: 144, cy: 432, r: 24 },
+      { cx: 179, cy: 345, r: 23 },
+      { cx: 143, cy: 262, r: 22 },
+      { cx: 177, cy: 178, r: 21 },
     ],
     water: [],
-    trees: [],
+    trees: [
+      { cx:  50, cy: 130, r: 50 }, { cx:  46, cy: 305, r: 54 }, { cx:  52, cy: 475, r: 50 },
+      { cx: 270, cy: 130, r: 50 }, { cx: 274, cy: 305, r: 54 }, { cx: 268, cy: 475, r: 50 },
+    ],
     wind: { dx: 0.025, dy: 0.010, label: 'SE 3' },
   },
 
-  // ── 5: NARROW CORRIDOR ───────────────────────────────────────────────────
+  // ── 5: FOREST ────────────────────────────────────────────────────────────
+  // Short par-2 (~262px): tight tree tunnel, driver just reaches green
   {
-    name: 'Narrow',
+    name: 'Forest',
     par: 2,
-    tee:  { x: 160, y: 530 },
-    cup:  { x: 160, y: 55 },
+    tee:  { x: 160, y: 432 },
+    cup:  { x: 160, y: 170 },
     segments: [
-      { x: 160, y: 292, w: 58, h: 524 },
+      { x: 160, y: 301, w: 56, h: 324 },
     ],
-    green:   { cx: 160, cy: 55, r: 24 },
+    green:   { cx: 160, cy: 170, r: 36 },
     bunkers: [],
     water:   [],
     trees: [
-      { cx:  75, cy: 160, r: 46 },
-      { cx: 245, cy: 160, r: 46 },
-      { cx:  72, cy: 350, r: 44 },
-      { cx: 248, cy: 350, r: 44 },
-      { cx:  70, cy: 500, r: 30 },
-      { cx: 250, cy: 500, r: 30 },
+      { cx:  58, cy: 188, r: 60 }, { cx:  62, cy: 312, r: 62 }, { cx:  60, cy: 432, r: 56 },
+      { cx: 262, cy: 188, r: 60 }, { cx: 258, cy: 312, r: 62 }, { cx: 260, cy: 432, r: 56 },
+      { cx:   8, cy: 248, r: 32 }, { cx: 312, cy: 248, r: 32 },
     ],
-    wind: { dx: 0.040, dy: 0, label: 'E 4' },
+    wind: { dx: 0.038, dy: 0, label: 'E 4' },
   },
 
-  // ── 6: S-CURVE ────────────────────────────────────────────────────────────
+  // ── 6: THE RIVER ─────────────────────────────────────────────────────────
   {
-    name: 'S-Curve',
+    name: 'The River',
     par: 4,
-    tee:  { x: 100, y: 525 },
-    cup:  { x: 228, y: 110 },
+    tee:  { x: 95,  y: 525 },
+    cup:  { x: 228, y: 105 },
     segments: [
-      { x: 100, y: 440, w: 110, h: 200 },   // bottom
-      { x: 170, y: 330, w: 210, h: 100 },   // middle bridge
-      { x: 230, y: 200, w: 110, h: 200 },   // top
+      { x: 95,  y: 440, w: 78,  h: 200 },   // bottom x:56-134, y:340-540
+      { x: 166, y: 328, w: 184, h: 80  },   // bridge x:74-258, y:288-368
+      { x: 228, y: 195, w: 78,  h: 200 },   // top    x:189-267, y:95-295
     ],
-    green:   { cx: 228, cy: 110, r: 34 },
-    bunkers: [],
-    water:   [],
+    green:   { cx: 228, cy: 105, r: 46 },
+    bunkers: [
+      { cx: 150, cy: 328, r: 22 },
+      { cx: 218, cy: 195, r: 20 },
+    ],
+    water: [
+      { x: 138, y: 340, w: 182, h: 168 },   // outside bottom turn
+      { x: 0,   y: 95,  w: 185, h: 190 },   // outside top turn
+    ],
     trees: [
-      { cx:  30, cy: 350, r: 26 },
-      { cx:  30, cy: 480, r: 24 },
-      { cx: 290, cy: 250, r: 26 },
-      { cx: 290, cy: 140, r: 24 },
+      { cx:  28, cy: 425, r: 42 }, { cx:  26, cy: 545, r: 38 },
+      { cx: 290, cy: 185, r: 42 }, { cx: 292, cy:  75, r: 38 },
     ],
     wind: { dx: -0.020, dy: 0.015, label: 'SW 2' },
   },
 
-  // ── 7: Z-SHAPE ────────────────────────────────────────────────────────────
+  // ── 7: THUNDER ALLEY ─────────────────────────────────────────────────────
   {
-    name: 'Zigzag',
+    name: 'Thunder Alley',
     par: 4,
-    tee:  { x: 240, y: 520 },
-    cup:  { x: 82,  y: 110 },
+    tee:  { x: 242, y: 520 },
+    cup:  { x: 80,  y: 108 },
     segments: [
-      { x: 240, y: 440, w: 110, h: 200 },   // bottom right
-      { x: 160, y: 320, w: 220, h: 100 },   // middle bridge
-      { x: 82,  y: 185, w: 110, h: 210 },   // top left
+      { x: 242, y: 440, w: 78,  h: 200 },   // bottom right x:203-281
+      { x: 158, y: 318, w: 222, h: 80  },   // bridge       x:47-269
+      { x: 80,  y: 185, w: 78,  h: 210 },   // top left     x:41-119
     ],
-    green:   { cx: 82, cy: 110, r: 34 },
-    bunkers: [],
-    water:   [],
+    green:   { cx: 80, cy: 108, r: 46 },
+    bunkers: [
+      { cx: 250, cy: 335, r: 22 },
+      { cx:  92, cy: 230, r: 20 },
+    ],
+    water: [
+      { x: 0,   y: 0,   w: 38,  h: 345 },   // left of bridge / top
+      { x: 284, y: 200, w: 36,  h: 380 },   // right of bottom / bridge
+    ],
     trees: [
-      { cx: 310, cy: 260, r: 26 },
-      { cx: 310, cy: 490, r: 24 },
-      { cx:  12, cy: 280, r: 26 },
-      { cx:  12, cy: 160, r: 24 },
+      { cx:  10, cy: 405, r: 34 }, { cx:  12, cy: 520, r: 30 },
+      { cx: 310, cy:  80, r: 34 }, { cx: 308, cy:  55, r: 28 },
+      { cx: 162, cy: 548, r: 36 },
     ],
-    wind: { dx: 0.025, dy: 0, label: 'E 3' },
+    wind: { dx: 0.022, dy: 0, label: 'E 3' },
   },
 
-  // ── 8: WATER HAZARD ──────────────────────────────────────────────────────
+  // ── 8: OVER WATER ────────────────────────────────────────────────────────
   {
-    name: 'Water',
+    name: 'Over Water',
     par: 3,
-    tee:  { x: 160, y: 525 },
-    cup:  { x: 160, y: 100 },
+    tee:  { x: 160, y: 520 },
+    cup:  { x: 160, y: 112 },
     segments: [
-      { x: 160, y: 460, w: 100, h: 180 },   // bottom
-      { x: 160, y: 170, w: 100, h: 180 },   // top
+      { x: 160, y: 470, w: 160, h: 140 },   // tee platform   x:80-240, y:400-540
+      { x: 160, y: 130, w: 160, h: 140 },   // green platform x:80-240, y:60-200
     ],
-    green:   { cx: 160, cy: 100, r: 32 },
-    bunkers: [],
+    green:   { cx: 160, cy: 112, r: 50 },
+    bunkers: [
+      { cx: 136, cy: 458, r: 20 },
+      { cx: 184, cy: 458, r: 20 },
+    ],
     water: [
-      { x: 110, y: 260, w: 100, h: 110 },   // gap
+      { x: 0, y: 200, w: 320, h: 200 },     // wide water gap in the middle
     ],
     trees: [
-      { cx:  70, cy: 310, r: 22 },
-      { cx: 250, cy: 310, r: 22 },
+      { cx:  24, cy: 470, r: 46 }, { cx: 296, cy: 470, r: 46 },
+      { cx:  24, cy: 120, r: 44 }, { cx: 296, cy: 120, r: 44 },
     ],
-    wind: { dx: 0, dy: -0.020, label: 'N 2' },
+    wind: { dx: 0, dy: -0.025, label: 'N 3' },
   },
 
   // ── 9: FUNNEL ─────────────────────────────────────────────────────────────
@@ -189,17 +218,23 @@ export const HOLES = [
     name: 'Funnel',
     par: 3,
     tee:  { x: 160, y: 520 },
-    cup:  { x: 160, y: 75 },
+    cup:  { x: 160, y: 73 },
     segments: [
-      { x: 160, y: 410, w: 220, h: 260 },   // wide bottom
-      { x: 160, y: 195, w: 80,  h: 270 },   // narrow top
+      { x: 160, y: 410, w: 200, h: 260 },   // wide bottom y:280-540
+      { x: 160, y: 193, w: 70,  h: 260 },   // narrow top  y:63-323
     ],
-    green:   { cx: 160, cy: 75, r: 30 },
-    bunkers: [],
+    green:   { cx: 160, cy: 73, r: 46 },
+    bunkers: [
+      { cx: 108, cy: 400, r: 24 },
+      { cx: 212, cy: 400, r: 24 },
+      { cx: 130, cy: 305, r: 20 },
+      { cx: 190, cy: 305, r: 20 },
+    ],
     water:   [],
     trees: [
-      { cx:  78, cy: 240, r: 28 },
-      { cx: 242, cy: 240, r: 28 },
+      { cx:  40, cy: 490, r: 46 }, { cx:  34, cy: 345, r: 48 },
+      { cx: 280, cy: 490, r: 46 }, { cx: 286, cy: 345, r: 48 },
+      { cx:  58, cy: 198, r: 38 }, { cx: 262, cy: 198, r: 38 },
     ],
     wind: { dx: 0.030, dy: -0.010, label: 'NE 3' },
   },
@@ -211,59 +246,68 @@ export const HOLES = [
     tee:  { x: 160, y: 525 },
     cup:  { x: 160, y: 120 },
     segments: [
-      { x: 160, y: 445, w: 200, h: 210 },   // tee area
-      { x: 160, y: 290, w: 50,  h: 130 },   // bridge
-      { x: 160, y: 145, w: 160, h: 120 },   // island green
+      { x: 160, y: 445, w: 200, h: 210 },   // tee area   x:60-260, y:340-550
+      { x: 160, y: 290, w: 50,  h: 130 },   // bridge     x:135-185
+      { x: 160, y: 145, w: 170, h: 110 },   // island     x:75-245, y:90-200
     ],
-    green:   { cx: 160, cy: 120, r: 42 },
+    green:   { cx: 160, cy: 120, r: 56 },
     bunkers: [],
     water: [
-      { x: 60,  y: 215, w: 75,  h: 145 },   // left of bridge
-      { x: 185, y: 215, w: 75,  h: 145 },   // right of bridge
+      { x:  60, y: 215, w:  72, h: 132 },   // left of bridge
+      { x: 188, y: 215, w:  72, h: 132 },   // right of bridge
     ],
-    trees: [],
-    wind: { dx: -0.030, dy: 0.020, label: 'SW 3' },
+    trees: [
+      { cx:  22, cy: 455, r: 44 }, { cx: 298, cy: 455, r: 44 },
+      { cx:  26, cy: 128, r: 38 }, { cx: 294, cy: 128, r: 38 },
+    ],
+    wind: { dx: -0.028, dy: 0.018, label: 'SW 3' },
   },
 
-  // ── 11: TRIPLE CORNER ────────────────────────────────────────────────────
+  // ── 11: THE BEND ──────────────────────────────────────────────────────────
   {
-    name: 'Corner',
+    name: 'The Bend',
     par: 4,
-    tee:  { x: 258, y: 525 },
-    cup:  { x: 62,  y: 100 },
+    tee:  { x: 260, y: 525 },
+    cup:  { x: 60,  y: 98 },
     segments: [
-      { x: 258, y: 400, w: 100, h: 300 },   // right column
-      { x: 155, y: 258, w: 210, h: 100 },   // horizontal
-      { x: 62,  y: 148, w: 100, h: 200 },   // left column
+      { x: 260, y: 400, w: 80,  h: 300 },   // right column x:220-300, y:250-550
+      { x: 152, y: 256, w: 216, h: 80  },   // horizontal   x:44-260,  y:216-296
+      { x: 60,  y: 148, w: 80,  h: 200 },   // left column  x:20-100,  y:48-248
     ],
-    green:   { cx: 62, cy: 100, r: 34 },
+    green:   { cx: 60, cy: 98, r: 46 },
     bunkers: [
-      { cx: 160, cy: 258, r: 26 },           // at the bend
+      { cx: 152, cy: 256, r: 28 },
+      { cx: 260, cy: 340, r: 22 },
     ],
-    water: [],
+    water: [
+      { x: 0, y: 305, w: 215, h: 245 },     // bottom-left open (outside bend)
+    ],
     trees: [
-      { cx: 310, cy: 400, r: 26 },
-      { cx: 158, cy: 480, r: 22 },
-      { cx:  10, cy: 320, r: 22 },
+      { cx: 308, cy: 178, r: 38 }, { cx: 310, cy: 380, r: 36 },
+      { cx:  12, cy: 380, r: 36 }, { cx:  14, cy: 175, r: 34 },
+      { cx: 162, cy: 548, r: 36 },
     ],
     wind: { dx: 0.020, dy: -0.015, label: 'NE 2' },
   },
 
-  // ── 12: WIDE WITH CENTRAL BUNKER ─────────────────────────────────────────
+  // ── 12: THE GAUNTLET ─────────────────────────────────────────────────────
   {
-    name: 'Obstacle',
+    name: 'Gauntlet',
     par: 3,
     tee:  { x: 160, y: 520 },
     cup:  { x: 160, y: 65 },
     segments: [
-      { x: 160, y: 295, w: 240, h: 550 },
+      { x: 160, y: 293, w: 200, h: 524 },
     ],
-    green:   { cx: 160, cy: 65, r: 40 },
+    green:   { cx: 160, cy: 65, r: 52 },
     bunkers: [
-      { cx: 160, cy: 295, r: 58 },           // large central bunker
+      { cx: 160, cy: 310, r: 68 },           // enormous central bunker
     ],
-    water: [],
-    trees: [],
-    wind: { dx: -0.025, dy: 0, label: 'W 3' },
+    water:   [],
+    trees: [
+      { cx:  42, cy: 148, r: 50 }, { cx:  38, cy: 332, r: 52 }, { cx:  44, cy: 502, r: 48 },
+      { cx: 278, cy: 148, r: 50 }, { cx: 282, cy: 332, r: 52 }, { cx: 276, cy: 502, r: 48 },
+    ],
+    wind: { dx: -0.030, dy: 0, label: 'W 4' },
   },
 ];

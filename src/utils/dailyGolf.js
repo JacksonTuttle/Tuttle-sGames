@@ -1,4 +1,4 @@
-import { collection, doc, setDoc, getDoc, deleteDoc, query, where, orderBy, limit, onSnapshot } from 'firebase/firestore';
+import { collection, doc, setDoc, getDoc, deleteDoc, getDocs, writeBatch, query, where, orderBy, limit, onSnapshot } from 'firebase/firestore';
 import { db } from '../firebase';
 
 // ── SEEDED RNG ─────────────────────────────────────────────────────────────────
@@ -58,6 +58,17 @@ export async function submitDailyGolfScore({ uid, name, photoURL, totalStrokes, 
 export async function resetDailyGolfScore(uid) {
   try {
     await deleteDoc(doc(db, 'dailyGolfScores', `${todayDateStr()}_${uid}`));
+    return true;
+  } catch { return false; }
+}
+
+export async function resetAllDailyGolfScores() {
+  try {
+    const dateStr = todayDateStr();
+    const snap    = await getDocs(query(collection(db, 'dailyGolfScores'), where('date', '==', dateStr)));
+    const batch   = writeBatch(db);
+    snap.docs.forEach(d => batch.delete(d.ref));
+    await batch.commit();
     return true;
   } catch { return false; }
 }
