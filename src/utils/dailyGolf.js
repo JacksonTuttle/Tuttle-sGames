@@ -1,4 +1,4 @@
-import { collection, doc, setDoc, getDoc, query, where, orderBy, limit, onSnapshot } from 'firebase/firestore';
+import { collection, doc, setDoc, getDoc, deleteDoc, query, where, orderBy, limit, onSnapshot } from 'firebase/firestore';
 import { db } from '../firebase';
 
 // ── SEEDED RNG ─────────────────────────────────────────────────────────────────
@@ -53,6 +53,13 @@ export async function submitDailyGolfScore({ uid, name, photoURL, totalStrokes, 
     scoreToPar: totalStrokes - totalPar,
     completedAt: Date.now(),
   });
+}
+
+export async function resetDailyGolfScore(uid) {
+  try {
+    await deleteDoc(doc(db, 'dailyGolfScores', `${todayDateStr()}_${uid}`));
+    return true;
+  } catch { return false; }
 }
 
 export function listenDailyLeaderboard(dateStr, callback) {
