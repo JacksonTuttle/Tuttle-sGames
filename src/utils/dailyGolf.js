@@ -1,0 +1,66 @@
+import { collection, doc, setDoc, getDoc, query, where, orderBy, limit, onSnapshot } from 'firebase/firestore';
+import { db } from '../firebase';
+
+// ── SEEDED RNG ─────────────────────────────────────────────────────────────────
+
+function seedFromStr(str) {
+  let h = 0xdeadbeef;
+  for (let i = 0; i < str.length; i++) h = Math.imul(h ^ str.charCodeAt(i), 2654435761);
+  return (h ^ (h >>> 16)) >>> 0;
+}
+
+function mulberry32(seed) {
+  return () => {
+    seed = (seed + 0x6D2B79F5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+export function todayDateStr() {
+  return new Date().toISOString().slice(0, 10);
+}
+
+// Pick 6 unique holes seeded from the date string
+export function getDailyHoles(dateStr, allHoles) {
+  const rng = mulberry32(seedFromStr(dateStr));
+  const pool = [...allHoles];
+  for (let i = pool.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [pool[i], pool[j]] = [pool[j], pool[i]];
+  }
+  return pool.slice(0, 6);
+}
+
+// ── FIRESTORE ──────────────────────────────────────────────────────────────────
+
+export async function fetchTodayScore(uid) {
+  try {
+    const snap = await getDoc(doc(db, 'dailyGolfScores', `${todayDateStr()}_${uid}`));
+    return snap.exists() ? snap.data() : null;
+  } catch { return null; }
+}
+
+export async function submitDailyGolfScore({ uid, name, photoURL, totalStrokes, holeStrokes, totalPar }) {
+  const dateStr = todayDateStr();
+  await setDoc(doc(db, 'dailyGolfScores', `${dateStr}_${uid}`), {
+    date: dateStr, uid, name,
+    photoURL: photoURL || null,
+    totalStrokes,
+    holeStrokes,
+    totalPar,
+    scoreToPar: totalStrokes - totalPar,
+    completedAt: Date.now(),
+  });
+}
+
+export function listenDailyLeaderboard(dateStr, callback) {
+  const q = query(
+    collection(db, 'dailyGolfScores'),
+    where('date', '==', dateStr),
+    orderBy('totalStrokes', 'asc'),
+    limit(20)
+  );
+  return onSnapshot(q, snap => callback(snap.docs.map(d => d.data())), () => callback([]));
+}

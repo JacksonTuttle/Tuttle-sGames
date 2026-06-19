@@ -35,18 +35,18 @@ export default function GamesPage() {
   );
   const [fcOpen, setFcOpen] = useState(false);
   const [bjOpen, setBjOpen] = useState(false);
-  const [cgOpen, setCgOpen] = useState(false);
+  const [dgOpen, setDgOpen] = useState(false);
 
   const golfStatus = statusFor(gameStatus, "golf");
   const fcStatus = statusFor(gameStatus, "fivecrowns");
   const bjStatus = statusFor(gameStatus, "blackjack");
-  const cgStatus = statusFor(gameStatus, "coffeeGolf");
+  const dgStatus = statusFor(gameStatus, "dailyGolf");
 
   // Non-admins can't see games marked test-admin / disabled at all.
   const showGolf = admin || !HIDDEN_FOR_NON_ADMIN.includes(golfStatus);
   const showFC = admin || !HIDDEN_FOR_NON_ADMIN.includes(fcStatus);
   const showBj = admin || !HIDDEN_FOR_NON_ADMIN.includes(bjStatus);
-  const showCg = admin || !HIDDEN_FOR_NON_ADMIN.includes(cgStatus);
+  const showDg = admin || !HIDDEN_FOR_NON_ADMIN.includes(dgStatus);
 
   return (
     <div className="games-page">
@@ -184,36 +184,36 @@ export default function GamesPage() {
         </div>
       )}
 
-      {/* COFFEE GOLF CARD */}
-      {showCg && (
-        <div className="game-card" style={{ backgroundImage: "url('/golf.png')", filter: "sepia(0.4)" }}>
-          <div className="game-header" onClick={() => setCgOpen(!cgOpen)}>
+      {/* DAILY GOLF CARD */}
+      {showDg && (
+        <div className="game-card" style={{ backgroundImage: "url('/golf.png')" }}>
+          <div className="game-header" onClick={() => setDgOpen(!dgOpen)}>
             <h2>
-              Coffee Golf
-              {admin && cgStatus !== "enabled" && (
-                <span className={`game-status-badge ${cgStatus}`}>{ADMIN_BADGE_LABELS[cgStatus]}</span>
+              Daily Golf
+              {admin && dgStatus !== "enabled" && (
+                <span className={`game-status-badge ${dgStatus}`}>{ADMIN_BADGE_LABELS[dgStatus]}</span>
               )}
             </h2>
-            {cgOpen ? <ChevronUp size={24} /> : <ChevronDown size={24} />}
+            {dgOpen ? <ChevronUp size={24} /> : <ChevronDown size={24} />}
           </div>
 
-          {cgStatus === "test-all" && (
+          {dgStatus === "test-all" && (
             <div className="game-test-note">This game is in test mode — you may run into bugs.</div>
           )}
 
           <div
             className="game-expand"
             style={{
-              maxHeight: cgOpen ? "300px" : "0px",
-              opacity: cgOpen ? 1 : 0,
-              padding: cgOpen ? "15px 0" : "0",
-              pointerEvents: cgOpen ? "auto" : "none",
+              maxHeight: dgOpen ? "300px" : "0px",
+              opacity: dgOpen ? 1 : 0,
+              padding: dgOpen ? "15px 0" : "0",
+              pointerEvents: dgOpen ? "auto" : "none",
             }}
           >
             <div style={{ padding: "0 0 10px", fontSize: "0.85rem", color: "rgba(255,255,255,0.6)", lineHeight: 1.5 }}>
               A new 6-hole course every day. One attempt — post your score on the daily leaderboard!
             </div>
-            <button className="game-btn" onClick={() => navigate("/coffee-golf")}>
+            <button className="game-btn" onClick={() => navigate("/daily-golf")}>
               Play Today's Course
             </button>
           </div>

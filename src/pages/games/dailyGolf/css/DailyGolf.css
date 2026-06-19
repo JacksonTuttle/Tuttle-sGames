@@ -1,0 +1,374 @@
+/* Daily Golf — full-screen canvas game */
+
+.dg-screen {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  background: #111;
+  color: #fff;
+  overflow: hidden;
+}
+
+/* ── HEADER ── */
+.dg-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 14px;
+  height: 52px;
+  flex-shrink: 0;
+  background: linear-gradient(135deg, #0a1a0a 0%, #172817 100%);
+  border-bottom: 1px solid rgba(100, 200, 100, 0.12);
+}
+
+.dg-back-btn {
+  background: none;
+  border: none;
+  color: rgba(255,255,255,0.75);
+  font-size: 1.3rem;
+  cursor: pointer;
+  padding: 6px 8px 6px 0;
+  line-height: 1;
+}
+
+.dg-header h2 {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+}
+
+.dg-header-right {
+  margin-left: auto;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+
+.dg-hole-label {
+  font-size: 0.78rem;
+  color: rgba(255,255,255,0.5);
+}
+
+.dg-par-label {
+  font-size: 0.78rem;
+  background: rgba(74,222,128,0.15);
+  color: #4ade80;
+  padding: 2px 8px;
+  border-radius: 20px;
+  font-weight: 600;
+}
+
+.dg-date {
+  margin-left: auto;
+  font-size: 0.72rem;
+  color: rgba(255,255,255,0.35);
+}
+
+/* ── SCORE STRIP ── */
+.dg-score-strip {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 6px 16px;
+  background: rgba(0,0,0,0.35);
+  flex-shrink: 0;
+  font-size: 0.85rem;
+}
+
+.dg-penalty-tag {
+  margin-left: auto;
+  background: rgba(239,68,68,0.18);
+  color: #f87171;
+  font-size: 0.75rem;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 20px;
+  animation: dg-blink 0.7s ease-in-out 2;
+}
+
+@keyframes dg-blink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+
+/* ── CANVAS ── */
+.dg-canvas-wrap {
+  flex: 1;
+  position: relative;
+  overflow: hidden;
+  background: #0d1f0d;
+}
+
+.dg-hint {
+  position: absolute;
+  bottom: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 0.78rem;
+  color: rgba(255,255,255,0.4);
+  white-space: nowrap;
+  pointer-events: none;
+  animation: dg-fadehint 3s ease-out forwards;
+}
+
+@keyframes dg-fadehint {
+  0%   { opacity: 0.8; }
+  70%  { opacity: 0.8; }
+  100% { opacity: 0; }
+}
+
+/* ── CLUB BAR ── */
+.dg-club-bar {
+  display: flex;
+  gap: 10px;
+  padding: 10px 16px 14px;
+  background: rgba(0,0,0,0.5);
+  flex-shrink: 0;
+  border-top: 1px solid rgba(255,255,255,0.07);
+}
+
+.dg-club-btn {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 8px 4px;
+  background: rgba(255,255,255,0.07);
+  border: 1.5px solid rgba(255,255,255,0.12);
+  border-radius: 12px;
+  color: rgba(255,255,255,0.55);
+  cursor: pointer;
+  transition: all 0.15s;
+}
+
+.dg-club-btn.active {
+  background: rgba(255,255,255,0.13);
+}
+
+.dg-club-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.dg-club-icon {
+  font-size: 1.1rem;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.dg-club-name {
+  font-size: 0.62rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+/* ── MODALS ── */
+.dg-modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0,0,0,0.72);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 100;
+  padding: 20px;
+}
+
+.dg-modal {
+  background: #1a2a1a;
+  border: 1px solid rgba(100,200,100,0.18);
+  border-radius: 20px;
+  padding: 28px 24px 24px;
+  width: 100%;
+  max-width: 340px;
+  text-align: center;
+}
+
+.dg-modal h3 {
+  margin: 0 0 12px;
+  font-size: 1.1rem;
+  font-weight: 700;
+}
+
+.dg-result-row {
+  display: flex;
+  justify-content: space-between;
+  color: rgba(255,255,255,0.5);
+  font-size: 0.85rem;
+  margin-bottom: 6px;
+}
+
+.dg-strokes-big {
+  font-size: 3.5rem;
+  font-weight: 800;
+  line-height: 1;
+  margin: 8px 0 4px;
+}
+
+.dg-score-label {
+  font-size: 1rem;
+  font-weight: 700;
+  margin-bottom: 4px;
+}
+.dg-score-label.under { color: #4ade80; }
+.dg-score-label.even  { color: #facc15; }
+.dg-score-label.over  { color: #f87171; }
+
+/* ── BUTTONS ── */
+.dg-btn {
+  width: 100%;
+  padding: 14px;
+  border: none;
+  border-radius: 12px;
+  font-size: 1rem;
+  font-weight: 700;
+  cursor: pointer;
+  background: rgba(255,255,255,0.1);
+  color: #fff;
+}
+
+.dg-btn.primary {
+  background: #4ade80;
+  color: #0a1a0a;
+}
+
+/* ── RESULT SCREENS ── */
+.dg-scroll {
+  flex: 1;
+  overflow-y: auto;
+  padding: 16px 16px 40px;
+}
+
+.dg-loading {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: rgba(255,255,255,0.4);
+  font-size: 0.9rem;
+}
+
+.dg-result-card {
+  background: rgba(255,255,255,0.05);
+  border: 1px solid rgba(255,255,255,0.08);
+  border-radius: 18px;
+  padding: 24px 20px;
+  margin-bottom: 20px;
+  text-align: center;
+}
+
+.dg-result-title {
+  font-size: 0.85rem;
+  color: rgba(255,255,255,0.5);
+  margin-bottom: 6px;
+}
+
+.dg-big-score {
+  font-size: 4rem;
+  font-weight: 800;
+  line-height: 1;
+  color: #4ade80;
+}
+
+.dg-big-rel {
+  font-size: 0.95rem;
+  color: rgba(255,255,255,0.5);
+  margin-bottom: 16px;
+}
+
+.dg-hole-scores {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: center;
+  margin-bottom: 16px;
+}
+
+.dg-hole-chip {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  background: rgba(255,255,255,0.07);
+  border-radius: 8px;
+  padding: 5px 10px;
+  min-width: 36px;
+}
+
+.dg-hole-num {
+  font-size: 0.62rem;
+  color: rgba(255,255,255,0.4);
+}
+
+.dg-hole-val {
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.dg-comeback {
+  font-size: 0.78rem;
+  color: rgba(255,255,255,0.35);
+  margin-top: 8px;
+}
+
+.dg-saving    { font-size: 0.8rem; color: rgba(255,255,255,0.4); }
+.dg-saved     { font-size: 0.8rem; color: #4ade80; }
+.dg-save-error { font-size: 0.8rem; color: #f87171; }
+
+/* ── LEADERBOARD ── */
+.dg-leaderboard { display: flex; flex-direction: column; gap: 6px; }
+
+.dg-lb-empty {
+  text-align: center;
+  color: rgba(255,255,255,0.3);
+  font-size: 0.85rem;
+  padding: 16px 0;
+}
+
+.dg-lb-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: rgba(255,255,255,0.04);
+}
+
+.dg-lb-row.dg-lb-me {
+  background: rgba(74,222,128,0.12);
+  border: 1px solid rgba(74,222,128,0.24);
+}
+
+.dg-lb-rank {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: rgba(255,255,255,0.4);
+  width: 28px;
+  flex-shrink: 0;
+}
+
+.dg-lb-avatar { width: 28px !important; height: 28px !important; font-size: 0.7rem !important; }
+
+.dg-lb-name {
+  flex: 1;
+  font-size: 0.88rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dg-lb-strokes {
+  font-size: 0.95rem;
+  font-weight: 700;
+}
+
+.dg-lb-rel {
+  font-size: 0.78rem;
+  font-weight: 700;
+  min-width: 28px;
+  text-align: right;
+}
+.dg-lb-rel.under { color: #4ade80; }
+.dg-lb-rel.even  { color: #facc15; }
+.dg-lb-rel.over  { color: #f87171; }

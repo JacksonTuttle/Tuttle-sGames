@@ -26,7 +26,7 @@ import FiveCrownsLobby from "./pages/games/fivecrowns/FiveCrownsLobby";
 import FiveCrownsMultiplayerGame from "./pages/games/fivecrowns/FiveCrownsMultiplayerGame";
 import BlackjackTable from "./pages/games/blackjack/BlackjackTable";
 import BlackjackHowToPlay from "./pages/games/blackjack/BlackjackHowToPlay";
-import CoffeeGolfGame from "./pages/games/coffeeGolf/CoffeeGolfGame";
+import DailyGolfGame from "./pages/games/dailyGolf/DailyGolfGame";
 
 export default function App() {
   useEffect(() => {
@@ -83,10 +83,11 @@ export default function App() {
             <Route path="/blackjack/how-to-play" element={<BlackjackHowToPlay />} />
           </Route>
 
-          {/* Coffee Golf */}
-          <Route element={<GameGate game="coffeeGolf" />}>
-            <Route path="/coffee-golf" element={<CoffeeGolfGame />} />
+          {/* Daily Golf */}
+          <Route element={<GameGate game="dailyGolf" />}>
+            <Route path="/daily-golf" element={<DailyGolfGame />} />
           </Route>
+
         </Route>
 
       </Routes>
