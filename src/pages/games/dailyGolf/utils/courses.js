@@ -310,4 +310,163 @@ export const HOLES = [
     ],
     wind: { dx: -0.030, dy: 0, label: 'W 4' },
   },
+
+  // ── 13: SHORT CUT ─────────────────────────────────────────────────────────
+  // Short dogleg left, par 3 — can you cut the corner?
+  {
+    name: 'Short Cut',
+    par: 3,
+    tee:  { x: 228, y: 510 },
+    cup:  { x: 68,  y: 150 },
+    segments: [
+      { x: 228, y: 390, w: 74, h: 280 },   // bottom shaft x:191-265
+      { x: 136, y: 162, w: 210, h: 78  },   // top arm      x:31-241
+    ],
+    green:   { cx: 68, cy: 150, r: 44 },
+    bunkers: [
+      { cx: 220, cy: 165, r: 22 },
+      { cx: 78,  cy: 200, r: 20 },
+    ],
+    water: [
+      { x: 0,   y: 0,   w: 28,  h: 580 },   // far-left wall
+      { x: 0,   y: 245, w: 185, h: 280 },   // inside corner
+    ],
+    trees: [
+      { cx: 308, cy: 160, r: 36 }, { cx: 310, cy: 350, r: 40 },
+      { cx: 306, cy: 510, r: 38 },
+      { cx:  80, cy: 430, r: 44 },
+    ],
+    wind: { dx: 0.022, dy: -0.012, label: 'NE 3' },
+  },
+
+  // ── 14: THE CANYON ────────────────────────────────────────────────────────
+  // Very narrow fairway, water on both sides all the way up
+  {
+    name: 'The Canyon',
+    par: 3,
+    tee:  { x: 160, y: 518 },
+    cup:  { x: 160, y: 72 },
+    segments: [
+      { x: 160, y: 295, w: 62, h: 524 },
+    ],
+    green:   { cx: 160, cy: 72, r: 44 },
+    bunkers: [
+      { cx: 155, cy: 380, r: 18 },
+      { cx: 165, cy: 220, r: 18 },
+    ],
+    water: [
+      { x: 0,   y: 0, w: 100, h: 580 },   // left canyon wall
+      { x: 220, y: 0, w: 100, h: 580 },   // right canyon wall
+    ],
+    trees: [],
+    wind: { dx: 0, dy: -0.035, label: 'N 4' },
+  },
+
+  // ── 15: DOGLEG DOWN-RIGHT ─────────────────────────────────────────────────
+  {
+    name: 'Dog Leg',
+    par: 3,
+    tee:  { x: 80,  y: 505 },
+    cup:  { x: 252, y: 145 },
+    segments: [
+      { x: 80,  y: 370, w: 76,  h: 300 },   // bottom shaft
+      { x: 182, y: 152, w: 218, h: 76  },   // top arm
+    ],
+    green:   { cx: 252, cy: 145, r: 46 },
+    bunkers: [
+      { cx: 178, cy: 152, r: 22 },
+      { cx: 252, cy: 200, r: 20 },
+    ],
+    water: [
+      { x: 292, y: 0,   w: 28,  h: 580 },
+      { x: 90,  y: 235, w: 195, h: 255 },
+    ],
+    trees: [
+      { cx:  10, cy: 300, r: 38 }, { cx:  12, cy: 488, r: 38 },
+      { cx: 310, cy: 300, r: 34 },
+    ],
+    wind: { dx: -0.025, dy: 0, label: 'W 3' },
+  },
+
+  // ── 16: THE VOLCANO ───────────────────────────────────────────────────────
+  // Wide open hole — giant bunker dead center. Aim around it.
+  {
+    name: 'The Volcano',
+    par: 3,
+    tee:  { x: 160, y: 518 },
+    cup:  { x: 160, y: 68 },
+    segments: [
+      { x: 160, y: 293, w: 220, h: 524 },
+    ],
+    green:   { cx: 160, cy: 68, r: 48 },
+    bunkers: [
+      { cx: 160, cy: 290, r: 56 },   // central volcano bunker
+      { cx: 116, cy: 410, r: 22 },
+      { cx: 204, cy: 410, r: 22 },
+      { cx: 118, cy: 172, r: 20 },
+      { cx: 202, cy: 172, r: 20 },
+    ],
+    water: [],
+    trees: [
+      { cx:  30, cy: 200, r: 44 }, { cx:  28, cy: 380, r: 46 }, { cx:  32, cy: 510, r: 42 },
+      { cx: 290, cy: 200, r: 44 }, { cx: 292, cy: 380, r: 46 }, { cx: 288, cy: 510, r: 42 },
+    ],
+    wind: { dx: 0.015, dy: -0.020, label: 'NW 2' },
+  },
+
+  // ── 17: THE SQUEEZE ───────────────────────────────────────────────────────
+  // Wide near the tee, squeeze to a narrow neck, wide again at the green
+  {
+    name: 'The Squeeze',
+    par: 4,
+    tee:  { x: 160, y: 520 },
+    cup:  { x: 160, y: 80 },
+    segments: [
+      { x: 160, y: 450, w: 180, h: 180 },   // wide tee area  y:360-540
+      { x: 160, y: 300, w: 54,  h: 180 },   // narrow neck    y:210-390
+      { x: 160, y: 135, w: 170, h: 150 },   // wide green area y:60-210
+    ],
+    green:   { cx: 160, cy: 80, r: 50 },
+    bunkers: [
+      { cx: 115, cy: 450, r: 26 },
+      { cx: 205, cy: 450, r: 26 },
+      { cx: 108, cy: 148, r: 22 },
+      { cx: 212, cy: 148, r: 22 },
+    ],
+    water: [],
+    trees: [
+      { cx:  50, cy: 490, r: 44 }, { cx:  46, cy: 370, r: 42 },
+      { cx: 270, cy: 490, r: 44 }, { cx: 274, cy: 370, r: 42 },
+      { cx:  50, cy: 140, r: 40 }, { cx: 270, cy: 140, r: 40 },
+    ],
+    wind: { dx: -0.018, dy: -0.012, label: 'NW 2' },
+  },
+
+  // ── 18: THE CAPE ──────────────────────────────────────────────────────────
+  // Classic cape hole — tee on a peninsula, green on another. Carry the water.
+  {
+    name: 'The Cape',
+    par: 3,
+    tee:  { x: 76,  y: 510 },
+    cup:  { x: 244, y: 100 },
+    segments: [
+      { x: 76,  y: 465, w: 130, h: 130 },   // tee peninsula
+      { x: 244, y: 125, w: 130, h: 130 },   // green peninsula
+    ],
+    green:   { cx: 244, cy: 100, r: 52 },
+    bunkers: [
+      { cx: 206, cy: 140, r: 24 },
+      { cx: 280, cy: 140, r: 22 },
+    ],
+    water: [
+      { x: 0, y: 0, w: 320, h: 580 },   // entire background is water — islands only
+    ],
+    trees: [
+      { cx:  20, cy: 460, r: 38 }, { cx:  22, cy: 520, r: 32 },
+      { cx: 130, cy: 460, r: 38 }, { cx: 132, cy: 520, r: 32 },
+      { cx: 178, cy: 120, r: 36 }, { cx: 180, cy:  72, r: 28 },
+      { cx: 310, cy: 120, r: 36 }, { cx: 308, cy:  72, r: 28 },
+    ],
+    wind: { dx: 0.030, dy: -0.020, label: 'NE 4' },
+  },
 ];

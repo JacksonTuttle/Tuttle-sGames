@@ -59,7 +59,7 @@ export default function GamesPage() {
 
       {/* GOLF CARD */}
       {showGolf && (
-        <div className="game-card" style={{ backgroundImage: "url('/golf.png')" }}>
+        <div className="game-card" style={{ backgroundImage: "url('/golfthecardgame.png')" }}>
           <div className="game-header" onClick={() => setGolfOpen(!golfOpen)}>
             <h2>
               Golf

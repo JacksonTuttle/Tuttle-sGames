@@ -19,7 +19,8 @@ function mulberry32(seed) {
 }
 
 export function todayDateStr() {
-  return new Date().toISOString().slice(0, 10);
+  // Midnight Central Time (America/Chicago handles CST/CDT automatically)
+  return new Date().toLocaleDateString('en-CA', { timeZone: 'America/Chicago' });
 }
 
 // Pick 6 unique holes seeded from the date string

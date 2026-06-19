@@ -16,8 +16,9 @@ import './css/DailyGolf.css';
 
 const LOGICAL_W   = 320;
 const LOGICAL_H   = 580;
-const Y_COMPRESS  = 0.70;
-const Z_SCALE     = 3.5;
+const Y_COMPRESS  = 0.58;   // vertical compression creates tilt angle
+const Z_SCALE     = 4.2;   // ball lift per z-unit
+const PERSP       = 0.26;  // perspective X narrowing toward horizon
 const GRAVITY     = 0.12;
 const BOUNCE_REST = 0.38;
 const LAND_FRIC   = 0.85;
@@ -36,8 +37,31 @@ const CLUBS = {
   putter: { label: 'P', maxPower: 4.0, loft:  0, gFriction: 0.975, color: '#60a5fa', name: 'Putter' },
 };
 
-function wy(worldY, z = 0) {
-  return worldY * Y_COMPRESS - z * Z_SCALE;
+// ── COORDINATE TRANSFORM (world → screen, with perspective) ──────────────────
+
+// Perspective scale factor at a given world-Y (0=far/top → narrower, LOGICAL_H=near/bottom → full)
+function pscale(worldY) {
+  return 1 - PERSP * (1 - Math.max(0, Math.min(LOGICAL_H, worldY)) / LOGICAL_H);
+}
+
+// World X → screen X (perspective narrows toward top)
+function wsx(worldX, worldY) {
+  return LOGICAL_W / 2 + (worldX - LOGICAL_W / 2) * pscale(worldY);
+}
+
+// World Y → screen Y (uniform vertical compression + z-lift)
+function wsy(worldY, wz = 0) {
+  return worldY * Y_COMPRESS - wz * Z_SCALE;
+}
+
+// Build a perspective trapezoid path from a world-space rect
+function trapPath(ctx, wx1, wy1, wx2, wy2) {
+  ctx.beginPath();
+  ctx.moveTo(wsx(wx1, wy1), wsy(wy1));
+  ctx.lineTo(wsx(wx2, wy1), wsy(wy1));
+  ctx.lineTo(wsx(wx2, wy2), wsy(wy2));
+  ctx.lineTo(wsx(wx1, wy2), wsy(wy2));
+  ctx.closePath();
 }
 
 function windArrow({ dx, dy }) {
@@ -183,21 +207,6 @@ function checkCup(gs) {
 
 // ── CANVAS DRAWING ────────────────────────────────────────────────────────────
 
-function rrect(ctx, x, y, w, h, r) {
-  const rad = Math.min(r, w / 2, h / 2);
-  ctx.beginPath();
-  ctx.moveTo(x + rad, y);
-  ctx.lineTo(x + w - rad, y);
-  ctx.quadraticCurveTo(x + w, y, x + w, y + rad);
-  ctx.lineTo(x + w, y + h - rad);
-  ctx.quadraticCurveTo(x + w, y + h, x + w - rad, y + h);
-  ctx.lineTo(x + rad, y + h);
-  ctx.quadraticCurveTo(x, y + h, x, y + h - rad);
-  ctx.lineTo(x, y + rad);
-  ctx.quadraticCurveTo(x, y, x + rad, y);
-  ctx.closePath();
-}
-
 function drawCanvas(canvas, gs, viewRef) {
   if (!canvas || !gs) return;
   const ctx = canvas.getContext('2d');
@@ -208,133 +217,167 @@ function drawCanvas(canvas, gs, viewRef) {
   ctx.translate(ox, oy);
   ctx.scale(scale, scale);
 
-  // ── Rough background ─────────────────────────────────────────────────────
+  // ── Background rough / ground ─────────────────────────────────────────────
   const bgGrad = ctx.createLinearGradient(0, 0, 0, LOGICAL_H * Y_COMPRESS);
-  bgGrad.addColorStop(0, '#152b15');
-  bgGrad.addColorStop(1, '#1e3a1e');
+  bgGrad.addColorStop(0.0,  '#0c1f0c');
+  bgGrad.addColorStop(0.12, '#152b15');
+  bgGrad.addColorStop(1.0,  '#1e3a1e');
   ctx.fillStyle = bgGrad;
   ctx.fillRect(-ox / scale, -oy / scale, cw / scale, ch / scale);
 
   const segsOrdered = [...gs.hole.segments].sort((a, b) => a.y - b.y);
 
-  // ── Trees ─────────────────────────────────────────────────────────────────
+  // ── Trees (far → near order, included in segsOrdered implicitly at this layer) ──
   gs.hole.trees?.forEach(t => {
-    const tsy = wy(t.cy);
-    const tsry = t.r * Y_COMPRESS;
-    // Shadow
-    ctx.fillStyle = 'rgba(0,0,0,0.22)';
+    const tcx = wsx(t.cx, t.cy);
+    const tcy2 = wsy(t.cy);
+    const trx = t.r * pscale(t.cy);
+    const try2 = t.r * Y_COMPRESS * 0.78;
+
+    // Drop shadow
+    ctx.fillStyle = 'rgba(0,0,0,0.28)';
     ctx.beginPath();
-    ctx.ellipse(t.cx + 4, tsy + 6, t.r * 0.9, tsry * 0.5, 0, 0, Math.PI * 2);
+    ctx.ellipse(tcx + 5, tcy2 + 6, trx * 0.88, try2 * 0.45, 0, 0, Math.PI * 2);
     ctx.fill();
-    // Base (dark forest)
+    // Forest floor
     ctx.fillStyle = '#14532d';
     ctx.beginPath();
-    ctx.ellipse(t.cx, tsy, t.r, tsry, 0, 0, Math.PI * 2);
+    ctx.ellipse(tcx, tcy2, trx, try2, 0, 0, Math.PI * 2);
     ctx.fill();
-    // Mid highlight
+    // Mid canopy
     ctx.fillStyle = '#166534';
     ctx.beginPath();
-    ctx.ellipse(t.cx - t.r * 0.18, tsy - tsry * 0.22, t.r * 0.68, tsry * 0.60, 0, 0, Math.PI * 2);
+    ctx.ellipse(tcx - trx * 0.14, tcy2 - try2 * 0.24, trx * 0.70, try2 * 0.62, 0, 0, Math.PI * 2);
     ctx.fill();
-    // Top highlight
-    ctx.fillStyle = 'rgba(74,222,128,0.18)';
+    // Highlight
+    ctx.fillStyle = 'rgba(74,222,128,0.17)';
     ctx.beginPath();
-    ctx.ellipse(t.cx - t.r * 0.28, tsy - tsry * 0.35, t.r * 0.32, tsry * 0.28, 0, 0, Math.PI * 2);
+    ctx.ellipse(tcx - trx * 0.30, tcy2 - try2 * 0.40, trx * 0.30, try2 * 0.26, 0, 0, Math.PI * 2);
     ctx.fill();
   });
 
   // ── Water hazards ─────────────────────────────────────────────────────────
   gs.hole.water.forEach(w => {
-    const sy = wy(w.y);
-    const sh = w.h * Y_COMPRESS;
-    const wg = ctx.createLinearGradient(w.x, sy, w.x, sy + sh);
+    const wl = w.x, wr = w.x + w.w, wt = w.y, wb = w.y + w.h;
+    trapPath(ctx, wl, wt, wr, wb);
+    const wg = ctx.createLinearGradient(wsx(wl, wt), wsy(wt), wsx(wl, wb), wsy(wb));
     wg.addColorStop(0, '#1d4ed8');
     wg.addColorStop(1, '#1e40af');
     ctx.fillStyle = wg;
-    ctx.fillRect(w.x, sy, w.w, sh);
-    ctx.strokeStyle = 'rgba(147,197,253,0.20)';
+    ctx.fill();
+    // Wave lines
+    ctx.strokeStyle = 'rgba(147,197,253,0.22)';
     ctx.lineWidth = 1.2;
-    for (let ry = sy + 10; ry < sy + sh - 4; ry += 18) {
+    const steps = Math.floor(w.h / 22);
+    for (let i = 1; i < steps; i++) {
+      const wy2 = wt + (w.h * i) / steps;
+      const lx  = wsx(wl + 6, wy2);
+      const rx  = wsx(wr - 6, wy2);
+      const sy2 = wsy(wy2);
       ctx.beginPath();
-      ctx.moveTo(w.x + 6, ry);
-      ctx.bezierCurveTo(w.x + w.w * 0.33, ry - 4, w.x + w.w * 0.66, ry + 4, w.x + w.w - 6, ry);
+      ctx.moveTo(lx, sy2);
+      ctx.bezierCurveTo(lx + (rx - lx) * 0.33, sy2 - 3, lx + (rx - lx) * 0.66, sy2 + 3, rx, sy2);
       ctx.stroke();
     }
   });
 
-  // ── Rough fringe around each segment (pass 1) ─────────────────────────────
-  const ROUGH_PAD = 10;
+  // ── Rough fringe pad (slightly wider than fairway, drawn first) ───────────
+  const ROUGH_PAD = 12;
   segsOrdered.forEach(seg => {
-    const sx  = seg.x - seg.w / 2 - ROUGH_PAD;
-    const syW = wy(seg.y - seg.h / 2) - ROUGH_PAD * Y_COMPRESS;
-    const sw  = seg.w + ROUGH_PAD * 2;
-    const sh  = seg.h * Y_COMPRESS + ROUGH_PAD * Y_COMPRESS * 2;
+    const x1 = seg.x - seg.w / 2 - ROUGH_PAD;
+    const y1 = seg.y - seg.h / 2 - ROUGH_PAD;
+    const x2 = seg.x + seg.w / 2 + ROUGH_PAD;
+    const y2 = seg.y + seg.h / 2 + ROUGH_PAD;
     ctx.fillStyle = '#1e4d1e';
-    rrect(ctx, sx, syW, sw, sh, 16);
+    trapPath(ctx, x1, y1, x2, y2);
     ctx.fill();
   });
 
-  // ── Fairway segments (pass 2) ─────────────────────────────────────────────
+  // ── Fairway segments ──────────────────────────────────────────────────────
   segsOrdered.forEach(seg => {
-    const sx  = seg.x - seg.w / 2;
-    const syW = wy(seg.y - seg.h / 2);
-    const shW = seg.h * Y_COMPRESS;
+    const x1 = seg.x - seg.w / 2, y1 = seg.y - seg.h / 2;
+    const x2 = seg.x + seg.w / 2, y2 = seg.y + seg.h / 2;
 
-    const fg = ctx.createLinearGradient(sx, syW, sx + seg.w, syW + shW);
-    fg.addColorStop(0, '#3db83d');
+    trapPath(ctx, x1, y1, x2, y2);
+    const fg = ctx.createLinearGradient(wsx(x1, y1), wsy(y1), wsx(x1, y2), wsy(y2));
+    fg.addColorStop(0.0, '#3db83d');
     fg.addColorStop(0.5, '#38a838');
-    fg.addColorStop(1, '#2d962d');
+    fg.addColorStop(1.0, '#2d962d');
     ctx.fillStyle = fg;
-    rrect(ctx, sx, syW, seg.w, shW, 14);
     ctx.fill();
-
-    ctx.strokeStyle = 'rgba(0,0,0,0.14)';
+    ctx.strokeStyle = 'rgba(0,0,0,0.12)';
     ctx.lineWidth = 1.5;
     ctx.stroke();
 
-    // Subtle diagonal stripe texture
+    // Diagonal mow stripes (clipped to trapezoid)
     ctx.save();
+    trapPath(ctx, x1, y1, x2, y2);
     ctx.clip();
-    ctx.strokeStyle = 'rgba(255,255,255,0.035)';
-    ctx.lineWidth = 9;
-    for (let s = -shW; s < seg.w + shW; s += 30) {
+    ctx.strokeStyle = 'rgba(255,255,255,0.038)';
+    ctx.lineWidth = 10;
+    const scrH = wsy(y2) - wsy(y1);
+    const minSX = wsx(x1, y2) - Math.abs(scrH);
+    const maxSX = wsx(x2, y2) + Math.abs(scrH);
+    for (let s = minSX; s < maxSX; s += 30) {
       ctx.beginPath();
-      ctx.moveTo(sx + s, syW);
-      ctx.lineTo(sx + s - shW, syW + shW);
+      ctx.moveTo(s, wsy(y1));
+      ctx.lineTo(s - scrH * 0.35, wsy(y2));
       ctx.stroke();
     }
     ctx.restore();
 
-    // Front wall — pseudo-3D depth face
-    const frontY = wy(seg.y + seg.h / 2);
-    ctx.fillStyle = '#1c6b1c';
+    // Organic grass edge tufts along the sides (purely decorative)
+    ctx.fillStyle = 'rgba(52,160,52,0.55)';
+    const tufts = Math.floor(seg.h / 28);
+    for (let i = 0; i <= tufts; i++) {
+      const wy2 = y1 + (seg.h * i) / tufts;
+      const edgeL = wsx(x1, wy2);
+      const edgeR = wsx(x2, wy2);
+      const ey    = wsy(wy2);
+      const size  = 3.5 + Math.sin(i * 2.3 + seg.x) * 1.5;
+      ctx.beginPath();
+      ctx.arc(edgeL - size * 0.4, ey, size * 0.6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(edgeR + size * 0.4, ey, size * 0.6, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Front (near) wall — 3-D depth face
+    const wbL = wsx(x1 + 3, y2), wbR = wsx(x2 - 3, y2), wby = wsy(y2);
+    ctx.fillStyle = '#1a6a1a';
     ctx.beginPath();
-    ctx.rect(sx + 3, frontY, seg.w - 6, WALL_H);
+    ctx.moveTo(wbL, wby);
+    ctx.lineTo(wbR, wby);
+    ctx.lineTo(wbR, wby + WALL_H);
+    ctx.lineTo(wbL, wby + WALL_H);
+    ctx.closePath();
     ctx.fill();
-    // Bottom edge shadow
-    ctx.fillStyle = 'rgba(0,0,0,0.25)';
-    ctx.fillRect(sx + 3, frontY + WALL_H - 3, seg.w - 6, 3);
+    ctx.fillStyle = 'rgba(0,0,0,0.28)';
+    ctx.fillRect(wbL, wby + WALL_H - 3, wbR - wbL, 3);
   });
 
   // ── Bunkers ───────────────────────────────────────────────────────────────
   gs.hole.bunkers.forEach(b => {
-    const bsy = wy(b.cy);
-    const bsr = b.r * Y_COMPRESS;
-    const bg = ctx.createRadialGradient(b.cx - b.r * 0.25, bsy - bsr * 0.3, 2, b.cx, bsy, Math.max(b.r, bsr));
+    const bcx = wsx(b.cx, b.cy);
+    const bcy2 = wsy(b.cy);
+    const brx = b.r * pscale(b.cy);
+    const bry = b.r * Y_COMPRESS * 0.76;
+
+    const bg = ctx.createRadialGradient(bcx - brx * 0.25, bcy2 - bry * 0.3, 2, bcx, bcy2, Math.max(brx, bry));
     bg.addColorStop(0, '#fde68a');
     bg.addColorStop(0.7, '#d97706');
     bg.addColorStop(1, '#b45309');
     ctx.fillStyle = bg;
     ctx.beginPath();
-    ctx.ellipse(b.cx, bsy, b.r, bsr, 0, 0, Math.PI * 2);
+    ctx.ellipse(bcx, bcy2, brx, bry, 0, 0, Math.PI * 2);
     ctx.fill();
-    // Sand texture specks
     ctx.fillStyle = 'rgba(161,120,0,0.16)';
     for (let i = 0; i < 14; i++) {
-      const ddx = (Math.sin(i * 1.9) * b.r * 0.62) | 0;
-      const ddy = (Math.cos(i * 2.3) * bsr * 0.62) | 0;
+      const ddx = (Math.sin(i * 1.9) * brx * 0.62) | 0;
+      const ddy = (Math.cos(i * 2.3) * bry * 0.62) | 0;
       ctx.beginPath();
-      ctx.arc(b.cx + ddx, bsy + ddy, 2.5, 0, Math.PI * 2);
+      ctx.arc(bcx + ddx, bcy2 + ddy, 2.5, 0, Math.PI * 2);
       ctx.fill();
     }
   });
@@ -342,43 +385,45 @@ function drawCanvas(canvas, gs, viewRef) {
   // ── Green + fringe ────────────────────────────────────────────────────────
   if (gs.hole.green) {
     const { cx, cy, r } = gs.hole.green;
-    const gsy = wy(cy);
-    const gsry = r * Y_COMPRESS;
+    const gcx = wsx(cx, cy);
+    const gcy2 = wsy(cy);
+    const grx = r * pscale(cy);
+    const gry = r * Y_COMPRESS * 0.80;
+    const frx = (r + FRINGE_PAD) * pscale(cy);
+    const fry = (r + FRINGE_PAD) * Y_COMPRESS * 0.80;
 
-    // Fringe ring (slightly wider, yellow-green)
     ctx.fillStyle = '#86efac';
     ctx.beginPath();
-    ctx.ellipse(cx, gsy, r + FRINGE_PAD, (r + FRINGE_PAD) * Y_COMPRESS, 0, 0, Math.PI * 2);
+    ctx.ellipse(gcx, gcy2, frx, fry, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Green surface
-    const gg = ctx.createRadialGradient(cx - r * 0.2, gsy - gsry * 0.2, 2, cx, gsy, r * 1.1);
+    const gg = ctx.createRadialGradient(gcx - grx * 0.2, gcy2 - gry * 0.2, 2, gcx, gcy2, Math.max(grx, gry) * 1.1);
     gg.addColorStop(0, '#4ade80');
     gg.addColorStop(0.6, '#22c55e');
     gg.addColorStop(1, '#16a34a');
     ctx.fillStyle = gg;
     ctx.beginPath();
-    ctx.ellipse(cx, gsy, r, gsry, 0, 0, Math.PI * 2);
+    ctx.ellipse(gcx, gcy2, grx, gry, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Subtle mow-line rings
     ctx.strokeStyle = 'rgba(255,255,255,0.07)';
     ctx.lineWidth = 3;
-    for (let rr = r * 0.35; rr < r; rr += r * 0.32) {
+    for (let rr = 0.35; rr < 1; rr += 0.32) {
       ctx.beginPath();
-      ctx.ellipse(cx, gsy, rr, rr * Y_COMPRESS, 0, 0, Math.PI * 2);
+      ctx.ellipse(gcx, gcy2, grx * rr, gry * rr, 0, 0, Math.PI * 2);
       ctx.stroke();
     }
   }
 
   // ── Cup ───────────────────────────────────────────────────────────────────
-  const cupSY = wy(gs.hole.cup.y);
+  const cupSX = wsx(gs.hole.cup.x, gs.hole.cup.y);
+  const cupSY = wsy(gs.hole.cup.y);
   ctx.save();
-  ctx.shadowColor = 'rgba(0,0,0,0.8)';
-  ctx.shadowBlur  = 7;
-  ctx.fillStyle   = '#050505';
+  ctx.shadowColor = 'rgba(0,0,0,0.9)';
+  ctx.shadowBlur  = 8;
+  ctx.fillStyle   = '#030303';
   ctx.beginPath();
-  ctx.ellipse(gs.hole.cup.x, cupSY, CUP_RADIUS, CUP_RADIUS * Y_COMPRESS, 0, 0, Math.PI * 2);
+  ctx.ellipse(cupSX, cupSY, CUP_RADIUS * pscale(gs.hole.cup.y), CUP_RADIUS * Y_COMPRESS * 0.80, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
 
@@ -386,74 +431,72 @@ function drawCanvas(canvas, gs, viewRef) {
   ctx.lineWidth   = 1.8;
   ctx.lineCap     = 'round';
   ctx.beginPath();
-  ctx.moveTo(gs.hole.cup.x, cupSY - 2);
-  ctx.lineTo(gs.hole.cup.x, cupSY - 38);
+  ctx.moveTo(cupSX, cupSY - 2);
+  ctx.lineTo(cupSX, cupSY - 40);
   ctx.stroke();
   ctx.fillStyle = '#ef4444';
   ctx.beginPath();
-  ctx.moveTo(gs.hole.cup.x, cupSY - 38);
-  ctx.lineTo(gs.hole.cup.x + 20, cupSY - 30);
-  ctx.lineTo(gs.hole.cup.x, cupSY - 22);
+  ctx.moveTo(cupSX,      cupSY - 40);
+  ctx.lineTo(cupSX + 22, cupSY - 32);
+  ctx.lineTo(cupSX,      cupSY - 24);
   ctx.closePath();
   ctx.fill();
 
   // ── Tee box ───────────────────────────────────────────────────────────────
   if (gs.strokes === 0 && gs.phase !== 'scored') {
     const { x: tx, y: ty } = gs.hole.tee;
-    const tsy = wy(ty);
-
-    // Tee mat
-    ctx.fillStyle = '#15803d';
+    ctx.fillStyle   = '#15803d';
     ctx.strokeStyle = 'rgba(255,255,255,0.50)';
     ctx.lineWidth   = 1.5;
-    rrect(ctx, tx - 18, tsy - 9 * Y_COMPRESS, 36, 18 * Y_COMPRESS, 5);
+    trapPath(ctx, tx - 18, ty - 9, tx + 18, ty + 9);
     ctx.fill();
     ctx.stroke();
 
-    // Two tee pegs
-    [-9, 9].forEach(ox2 => {
+    [-9, 9].forEach(offX => {
+      const px = wsx(tx + offX, ty);
+      const py = wsy(ty);
       ctx.strokeStyle = 'rgba(255,255,255,0.75)';
       ctx.lineWidth = 1.5;
       ctx.beginPath();
-      ctx.moveTo(tx + ox2, tsy + 5 * Y_COMPRESS);
-      ctx.lineTo(tx + ox2, tsy - 11 * Y_COMPRESS);
+      ctx.moveTo(px, py + 5);
+      ctx.lineTo(px, py - 12);
       ctx.stroke();
       ctx.fillStyle = '#fef08a';
       ctx.beginPath();
-      ctx.arc(tx + ox2, tsy - 11 * Y_COMPRESS, 3, 0, Math.PI * 2);
+      ctx.arc(px, py - 12, 3, 0, Math.PI * 2);
       ctx.fill();
     });
   }
 
   // ── Aim slingshot line ────────────────────────────────────────────────────
   if (gs.phase === 'aiming' && gs.drag) {
-    const bsx  = gs.ball.x;
-    const bsy  = wy(gs.ball.y, gs.ball.z);
-    const dsx  = gs.drag.current.x;
-    const dsy  = gs.drag.current.y;
-    const dist = Math.hypot(bsx - dsx, bsy - dsy);
-    const pow  = Math.min(dist, MAX_DRAG_PX) / MAX_DRAG_PX;
+    const bsx  = wsx(gs.ball.x, gs.ball.y);
+    const bsy2 = wsy(gs.ball.y, gs.ball.z);
+    const dsx  = wsx(gs.drag.current.x, gs.drag.current.y);
+    const dsy2 = wsy(gs.drag.current.y);
+    const screenDist = Math.hypot(bsx - dsx, bsy2 - dsy2);
+    const pow  = Math.min(screenDist, MAX_DRAG_PX) / MAX_DRAG_PX;
 
-    if (dist > 3) {
-      const ang = Math.atan2(bsy - dsy, bsx - dsx);
+    if (screenDist > 3) {
+      const ang = Math.atan2(bsy2 - dsy2, bsx - dsx);
       ctx.strokeStyle = `rgba(255,255,255,${0.28 + pow * 0.5})`;
       ctx.lineWidth   = 2;
       ctx.setLineDash([6, 7]);
       ctx.beginPath();
-      ctx.moveTo(bsx, bsy);
-      ctx.lineTo(bsx + Math.cos(ang) * pow * 115, bsy + Math.sin(ang) * pow * 115);
+      ctx.moveTo(bsx, bsy2);
+      ctx.lineTo(bsx + Math.cos(ang) * pow * 115, bsy2 + Math.sin(ang) * pow * 115);
       ctx.stroke();
       ctx.setLineDash([]);
 
       ctx.strokeStyle = 'rgba(255,255,255,0.08)';
       ctx.lineWidth   = 1;
       ctx.beginPath();
-      ctx.arc(bsx, bsy, MAX_DRAG_PX * 0.8, 0, Math.PI * 2);
+      ctx.arc(bsx, bsy2, MAX_DRAG_PX * 0.8, 0, Math.PI * 2);
       ctx.stroke();
 
-      ctx.fillStyle = 'rgba(255,255,255,0.20)';
+      ctx.fillStyle = 'rgba(255,255,255,0.22)';
       ctx.beginPath();
-      ctx.arc(dsx, dsy, 11, 0, Math.PI * 2);
+      ctx.arc(dsx, dsy2, 11, 0, Math.PI * 2);
       ctx.fill();
     }
   }
@@ -463,52 +506,48 @@ function drawCanvas(canvas, gs, viewRef) {
     gs.trail.forEach((pt, i) => {
       ctx.fillStyle = `rgba(255,255,255,${(i / gs.trail.length) * 0.55})`;
       ctx.beginPath();
-      ctx.arc(pt.x, wy(pt.y, pt.z), BALL_RADIUS * 0.34, 0, Math.PI * 2);
+      ctx.arc(wsx(pt.x, pt.y), wsy(pt.y, pt.z), BALL_RADIUS * 0.34, 0, Math.PI * 2);
       ctx.fill();
     });
   }
 
   // ── Ball ─────────────────────────────────────────────────────────────────
   if (gs.phase !== 'scored') {
-    const bsx     = gs.ball.x;
-    const bsy     = wy(gs.ball.y, gs.ball.z);
-    const groundY = wy(gs.ball.y, 0);
+    const bsx     = wsx(gs.ball.x, gs.ball.y);
+    const bsy2    = wsy(gs.ball.y, gs.ball.z);
+    const groundY = wsy(gs.ball.y, 0);
 
-    // Height indicator
     if (gs.ball.z > 0.5) {
       ctx.strokeStyle = 'rgba(0,0,0,0.32)';
       ctx.lineWidth   = 1.5;
       ctx.setLineDash([3, 3]);
       ctx.beginPath();
       ctx.moveTo(bsx, groundY);
-      ctx.lineTo(bsx, bsy);
+      ctx.lineTo(bsx, bsy2);
       ctx.stroke();
       ctx.setLineDash([]);
     }
 
-    // Ground shadow
-    const shadowA = Math.max(0.04, 0.28 * (1 - Math.min(gs.ball.z, 40) / 40));
+    const shadowA = Math.max(0.04, 0.30 * (1 - Math.min(gs.ball.z, 40) / 40));
     ctx.fillStyle = `rgba(0,0,0,${shadowA})`;
     ctx.beginPath();
-    ctx.ellipse(bsx + 2, groundY + 3, BALL_RADIUS * 0.85, BALL_RADIUS * 0.45 * Y_COMPRESS, 0, 0, Math.PI * 2);
+    ctx.ellipse(bsx + 2, groundY + 3, BALL_RADIUS * 0.88, BALL_RADIUS * 0.42 * Y_COMPRESS, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Ball sphere
     const br  = BALL_RADIUS + gs.ball.z * 0.05;
-    const bg2 = ctx.createRadialGradient(bsx - br * 0.3, bsy - br * 0.3, 0.5, bsx, bsy, br);
+    const bg2 = ctx.createRadialGradient(bsx - br * 0.3, bsy2 - br * 0.35, 0.5, bsx, bsy2, br);
     bg2.addColorStop(0, '#ffffff');
     bg2.addColorStop(0.55, '#ebebeb');
     bg2.addColorStop(1, '#aaaaaa');
     ctx.fillStyle = bg2;
     ctx.beginPath();
-    ctx.arc(bsx, bsy, br, 0, Math.PI * 2);
+    ctx.arc(bsx, bsy2, br, 0, Math.PI * 2);
     ctx.fill();
   } else {
-    // In-hole: shrunken faded ball
     ctx.globalAlpha = 0.40;
     ctx.fillStyle   = '#ccc';
     ctx.beginPath();
-    ctx.arc(gs.hole.cup.x, cupSY, BALL_RADIUS * 0.5, 0, Math.PI * 2);
+    ctx.arc(cupSX, cupSY, BALL_RADIUS * 0.5, 0, Math.PI * 2);
     ctx.fill();
     ctx.globalAlpha = 1;
   }
@@ -579,6 +618,18 @@ function AlreadyPlayedScreen({ score, leaderboard, myUid, onBack, onAdminReset }
   );
 }
 
+// ── PROGRESS SAVE / RESTORE ───────────────────────────────────────────────────
+
+function saveProgress(date, holeIdx, holeStrokes) {
+  try { localStorage.setItem(`dg_save_${date}`, JSON.stringify({ holeIdx, holeStrokes })); } catch {}
+}
+function loadProgress(date) {
+  try { const v = localStorage.getItem(`dg_save_${date}`); return v ? JSON.parse(v) : null; } catch { return null; }
+}
+function clearProgress(date) {
+  try { localStorage.removeItem(`dg_save_${date}`); } catch {}
+}
+
 // ── MAIN GAME ─────────────────────────────────────────────────────────────────
 
 export default function DailyGolfGame() {
@@ -616,8 +667,19 @@ export default function DailyGolfGame() {
     const holes = getDailyHoles(dateStr.current, HOLES);
     setTodayHoles(holes);
     fetchTodayScore(user?.uid).then(score => {
-      if (score) { setTodayScore(score); setBootState('already_played'); }
-      else        { initHole(holes, 0);   setBootState('done'); }
+      if (score) {
+        setTodayScore(score);
+        setBootState('already_played');
+      } else {
+        const saved = loadProgress(dateStr.current);
+        if (saved && saved.holeIdx < holes.length) {
+          setHoleStrokes(saved.holeStrokes);
+          initHole(holes, saved.holeIdx);
+        } else {
+          initHole(holes, 0);
+        }
+        setBootState('done');
+      }
     });
   }, []);
 
@@ -735,22 +797,31 @@ export default function DailyGolfGame() {
     const canvas = canvasRef.current;
     if (!canvas) return;
 
-    const toScreen = (cx, cy) => {
+    // Convert client touch/mouse → world coordinates (inverse of perspective transform)
+    const toWorld = (clientX, clientY) => {
       const rect = canvas.getBoundingClientRect();
-      const px   = (cx - rect.left) * (canvas.width  / rect.width);
-      const py   = (cy - rect.top)  * (canvas.height / rect.height);
+      const px   = (clientX - rect.left) * (canvas.width  / rect.width);
+      const py   = (clientY - rect.top)  * (canvas.height / rect.height);
       const { scale, ox, oy } = viewRef.current;
-      return { x: (px - ox) / scale, y: (py - oy) / scale };
+      const lx = (px - ox) / scale;  // logical screen X
+      const ly = (py - oy) / scale;  // logical screen Y
+
+      // Inverse Y compress: screen Y → world Y
+      const worldY = ly / Y_COMPRESS;
+      // Inverse perspective: screen X → world X
+      const t      = Math.max(0, Math.min(1, worldY / LOGICAL_H));
+      const xFactor = 1 - PERSP * (1 - t);
+      const worldX  = LOGICAL_W / 2 + (lx - LOGICAL_W / 2) / xFactor;
+      return { x: worldX, y: worldY };
     };
 
     const onStart = (cx, cy) => {
       const gs = gsRef.current;
       if (!gs || gs.phase !== 'idle') return;
-      const sp   = toScreen(cx, cy);
-      const bsx  = gs.ball.x;
-      const bsy  = wy(gs.ball.y, 0);
-      if (Math.hypot(sp.x - bsx, sp.y - bsy) < 40) {
-        gs.drag  = { current: sp };
+      const wp = toWorld(cx, cy);
+      // proximity check in world space (generous 55px radius)
+      if (Math.hypot(wp.x - gs.ball.x, wp.y - gs.ball.y) < 55) {
+        gs.drag  = { current: wp };
         gs.phase = 'aiming';
         setUiPhase('aiming');
       }
@@ -759,25 +830,27 @@ export default function DailyGolfGame() {
     const onMove = (cx, cy) => {
       const gs = gsRef.current;
       if (!gs || gs.phase !== 'aiming') return;
-      gs.drag.current = toScreen(cx, cy);
+      gs.drag.current = toWorld(cx, cy);
     };
 
     const onEnd = () => {
       const gs = gsRef.current;
       if (!gs || gs.phase !== 'aiming') return;
 
-      const bsx  = gs.ball.x;
-      const bsy  = gs.ball.y * Y_COMPRESS;
-      const dsx  = gs.drag.current.x;
-      const dsy  = gs.drag.current.y;
-      const dx_s = bsx - dsx;
-      const dy_s = bsy - dsy;
-      const rawDist = Math.hypot(dx_s, dy_s);
+      // Direction in world space (no compression correction needed — both in world coords)
+      const dx_w = gs.ball.x - gs.drag.current.x;
+      const dy_w = gs.ball.y - gs.drag.current.y;
+
+      // Power from screen-space drag distance for consistent feel
+      const bScrX = wsx(gs.ball.x,          gs.ball.y);
+      const bScrY = wsy(gs.ball.y,           0);
+      const dScrX = wsx(gs.drag.current.x,   gs.drag.current.y);
+      const dScrY = wsy(gs.drag.current.y,   0);
+      const rawDist = Math.hypot(bScrX - dScrX, bScrY - dScrY);
 
       if (rawDist < 5) { gs.phase = 'idle'; gs.drag = null; setUiPhase('idle'); return; }
 
-      const dy_w    = dy_s / Y_COMPRESS;
-      const angle   = Math.atan2(dy_w, dx_s);
+      const angle   = Math.atan2(dy_w, dx_w);
       const clamped = Math.min(rawDist, MAX_DRAG_PX);
       const power   = (clamped / MAX_DRAG_PX) * CLUBS[gs.club].maxPower;
       const loftRad = CLUBS[gs.club].loft * Math.PI / 180;
@@ -830,6 +903,7 @@ export default function DailyGolfGame() {
 
     const nextIdx = uiHoleIdx + 1;
     if (nextIdx >= todayHoles.length) {
+      clearProgress(dateStr.current);
       setShowGameOver(true);
       const totalStrokes = completed.reduce((a, b) => a + b, 0);
       const totalPar     = todayHoles.reduce((a, h) => a + h.par, 0);
@@ -840,6 +914,7 @@ export default function DailyGolfGame() {
         totalStrokes, holeStrokes: completed, totalPar,
       }).then(() => setSubmitted(true)).catch(() => setSubmitError(true));
     } else {
+      saveProgress(dateStr.current, nextIdx, completed);
       initHole(todayHoles, nextIdx);
     }
   };
