@@ -227,18 +227,12 @@ function checkCup(gs) {
 
 // ── CAMERA HELPER ────────────────────────────────────────────────────────────
 
-// Compute camera angle (rotate canvas so cup is "above" ball) and zoom (fit both on screen).
+// Compute zoom so the cup appears near the top and the ball at the bottom.
+// No rotation — camera is always axis-aligned so the pseudo-3D perspective stays intact.
 function computeCamera(ball, cup, ch, scale) {
-  const ballLogX = wsx(ball.x, ball.y);
-  const ballLogY = wsy(ball.y, 0);
-  const cupLogX  = wsx(cup.x, cup.y);
-  const cupLogY  = wsy(cup.y, 0);
-  const dx = cupLogX - ballLogX;
-  const dy = cupLogY - ballLogY;       // negative: cup is above ball on screen
-  const angle = Math.atan2(dx, -dy);   // rotate so cup appears directly above ball
-  const dist  = Math.hypot(dx, dy);
-  const zoom  = dist > 0 ? Math.min(2.5, Math.max(0.85, (ch * 0.65) / (dist * scale))) : 1;
-  return { angle, zoom };
+  const dy = wsy(ball.y, 0) - wsy(cup.y, 0);  // vertical logical-screen distance (positive)
+  const zoom = dy > 0 ? Math.min(3.0, Math.max(0.85, (ch * 0.50) / (dy * scale))) : 1;
+  return { zoom };
 }
 
 // ── CANVAS DRAWING ────────────────────────────────────────────────────────────
@@ -308,27 +302,28 @@ function drawCanvas(canvas, gs, viewRef) {
   if (!canvas || !gs) return;
   const ctx = canvas.getContext('2d');
   const { w: cw, h: ch, scale } = viewRef.current;
-  const angle    = viewRef.current.angle ?? 0;
-  const zoom     = viewRef.current.zoom  ?? 1;
+  const zoom     = viewRef.current.zoom ?? 1;
   const effScale = scale * zoom;
 
   ctx.clearRect(0, 0, cw, ch);
 
-  // Dark rough fills anything outside the drawn course
+  // Dark rough background
   ctx.fillStyle = '#1a3a0a';
   ctx.fillRect(0, 0, cw, ch);
 
   ctx.save();
 
-  // Camera: ball anchored at 50%×80% of canvas, rotated so cup is above
+  // Camera: no rotation — zoom + pan only so pseudo-3D perspective stays intact.
+  // Ball at 80% from top; horizontally centered on the midpoint between ball and cup.
   const ballLogX = wsx(gs.ball.x, gs.ball.y);
   const ballLogY = wsy(gs.ball.y, 0);
-  ctx.translate(cw * 0.50, ch * 0.80);
-  ctx.rotate(angle);
+  const cupLogX  = wsx(gs.hole.cup.x, gs.hole.cup.y);
+  const ox = cw * 0.50 - ((ballLogX + cupLogX) / 2) * effScale;
+  const oy = ch * 0.80 - ballLogY * effScale;
+  ctx.translate(ox, oy);
   ctx.scale(effScale, effScale);
-  ctx.translate(-ballLogX, -ballLogY);
 
-  // Large sky above cup, ground below (in logical screen space — rotates with camera)
+  // Sky above cup, rough below (fixed logical-space rects, no rotation needed)
   const cupLY = wsy(gs.hole.cup.y, 0);
   ctx.fillStyle = '#3d8ab5';
   ctx.fillRect(-1000, -1000, 2000, 1000 + cupLY);
@@ -810,14 +805,11 @@ export default function DailyGolfGame() {
       canvas.height = ch;
       const scale = Math.min(cw / LOGICAL_W, ch / (LOGICAL_H * Y_COMPRESS));
       const gs = gsRef.current;
-      let angle = viewRef.current?.angle ?? 0;
-      let zoom  = viewRef.current?.zoom  ?? 1;
+      let zoom = viewRef.current?.zoom ?? 1;
       if (gs && !gs.needsCameraReset) {
-        const cam = computeCamera(gs.ball, gs.hole.cup, ch, scale);
-        angle = cam.angle;
-        zoom  = cam.zoom;
+        zoom = computeCamera(gs.ball, gs.hole.cup, ch, scale).zoom;
       }
-      viewRef.current = { w: cw, h: ch, scale, angle, zoom };
+      viewRef.current = { w: cw, h: ch, scale, zoom };
     };
     resize();
     window.addEventListener('resize', resize);
@@ -857,9 +849,7 @@ export default function DailyGolfGame() {
                 const { h: ch, scale } = viewRef.current;
                 if (ch && scale) {
                   const b = gsRef.current.ball, cup = gsRef.current.hole.cup;
-                  const cam = computeCamera(b, cup, ch, scale);
-                  viewRef.current.targetAngle = cam.angle;
-                  viewRef.current.targetZoom  = cam.zoom;
+                  viewRef.current.targetZoom = computeCamera(b, cup, ch, scale).zoom;
                 }
               }
             }, 900);
@@ -872,36 +862,20 @@ export default function DailyGolfGame() {
           gs.needsCameraReset = false;
           const { h: ch, scale } = viewRef.current;
           if (ch && scale) {
-            const cam = computeCamera(gs.ball, gs.hole.cup, ch, scale);
-            viewRef.current.angle = cam.angle;
-            viewRef.current.zoom  = cam.zoom;
-            delete viewRef.current.targetAngle;
+            viewRef.current.zoom = computeCamera(gs.ball, gs.hole.cup, ch, scale).zoom;
             delete viewRef.current.targetZoom;
           }
         }
 
-        // Continuous camera tracking — runs every frame so cup is always above ball
+        // Continuous camera tracking — keep cup above ball every frame
         if (gs.phase !== 'scored') {
           const { h: ch, scale } = viewRef.current;
           if (ch && scale) {
-            const cam = computeCamera(gs.ball, gs.hole.cup, ch, scale);
-            viewRef.current.targetAngle = cam.angle;
-            viewRef.current.targetZoom  = cam.zoom;
+            viewRef.current.targetZoom = computeCamera(gs.ball, gs.hole.cup, ch, scale).zoom;
           }
         }
 
-        // Smooth camera lerp toward targets
-        if (viewRef.current.targetAngle !== undefined) {
-          let diff = viewRef.current.targetAngle - viewRef.current.angle;
-          while (diff > Math.PI)  diff -= 2 * Math.PI;
-          while (diff < -Math.PI) diff += 2 * Math.PI;
-          if (Math.abs(diff) < 0.005) {
-            viewRef.current.angle = viewRef.current.targetAngle;
-            delete viewRef.current.targetAngle;
-          } else {
-            viewRef.current.angle += diff * 0.09;
-          }
-        }
+        // Smooth zoom lerp
         if (viewRef.current.targetZoom !== undefined) {
           const diff = viewRef.current.targetZoom - viewRef.current.zoom;
           if (Math.abs(diff) < 0.002) {
@@ -932,19 +906,18 @@ export default function DailyGolfGame() {
       const px   = (clientX - rect.left) * (canvas.width  / rect.width);
       const py   = (clientY - rect.top)  * (canvas.height / rect.height);
       const { w: cw, h: ch, scale } = viewRef.current;
-      const angle    = viewRef.current.angle ?? 0;
-      const zoom     = viewRef.current.zoom  ?? 1;
+      const zoom     = viewRef.current.zoom ?? 1;
       const effScale = scale * zoom;
       const gs0      = gsRef.current;
 
       // Undo camera transform: canvas pixel → logical screen coords
-      const dx0 = px - cw * 0.50;
-      const dy0 = py - ch * 0.80;
-      const ca  = Math.cos(-angle), sa = Math.sin(-angle);
-      const rx  = (dx0 * ca - dy0 * sa) / effScale;
-      const ry  = (dx0 * sa + dy0 * ca) / effScale;
-      const lx  = rx + wsx(gs0.ball.x, gs0.ball.y);
-      const ly  = ry + wsy(gs0.ball.y, 0);
+      const ballLogX = wsx(gs0.ball.x, gs0.ball.y);
+      const ballLogY = wsy(gs0.ball.y, 0);
+      const cupLogX  = wsx(gs0.hole.cup.x, gs0.hole.cup.y);
+      const ox = cw * 0.50 - ((ballLogX + cupLogX) / 2) * effScale;
+      const oy = ch * 0.80 - ballLogY * effScale;
+      const lx = (px - ox) / effScale;
+      const ly = (py - oy) / effScale;
 
       // Inverse Y compress: screen Y → world Y
       const worldY = ly / Y_COMPRESS;
