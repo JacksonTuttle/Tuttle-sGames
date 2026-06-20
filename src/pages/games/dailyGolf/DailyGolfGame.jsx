@@ -227,20 +227,25 @@ function checkCup(gs) {
 
 // ── CAMERA HELPER ────────────────────────────────────────────────────────────
 
-function getCameraOy(ballWorldY, ch, scale) {
-  const courseH  = LOGICAL_H * Y_COMPRESS * scale;
+// Cup stays near top (~10%), ball stays visible below it.
+function getCameraOy(ballWorldY, cupWorldY, ch, scale) {
+  const cupLogY  = cupWorldY  * Y_COMPRESS * scale;
   const ballLogY = ballWorldY * Y_COMPRESS * scale;
-  const raw = ch * 0.76 - ballLogY;
-  if (courseH <= ch) {
-    return Math.max(-(courseH * 0.05), Math.min(ch - courseH * 0.95, raw));
+  // Anchor cup to 10% from the top
+  let oy = ch * 0.10 - cupLogY;
+  // If ball would fall below 92% of screen, pull camera down to keep ball visible
+  if (oy + ballLogY > ch * 0.92) {
+    oy = ch * 0.92 - ballLogY;
   }
-  return Math.max(ch - courseH - ch * 0.05, Math.min(ch * 0.08, raw));
+  return oy;
 }
 
-function getCameraOx(ballWorldX, ballWorldY, cw, scale) {
-  // Logical X of the ball on screen (accounts for perspective)
+// Horizontally center the midpoint between ball and cup so the shot line
+// runs up the middle of the screen.
+function getCameraOx(ballWorldX, ballWorldY, cupWorldX, cupWorldY, cw, scale) {
   const ballLogX = (LOGICAL_W / 2 + (ballWorldX - LOGICAL_W / 2) * pscale(ballWorldY)) * scale;
-  return cw / 2 - ballLogX;
+  const cupLogX  = (LOGICAL_W / 2 + (cupWorldX  - LOGICAL_W / 2) * pscale(cupWorldY))  * scale;
+  return cw / 2 - (ballLogX + cupLogX) / 2;
 }
 
 // ── CANVAS DRAWING ────────────────────────────────────────────────────────────
@@ -810,8 +815,8 @@ export default function DailyGolfGame() {
       // Reapply ball-based camera position if mid-game
       const gs = gsRef.current;
       if (gs && !gs.needsCameraReset) {
-        oy = getCameraOy(gs.ball.y, ch, scale);
-        ox = getCameraOx(gs.ball.x, gs.ball.y, cw, scale);
+        oy = getCameraOy(gs.ball.y, gs.hole.cup.y, ch, scale);
+        ox = getCameraOx(gs.ball.x, gs.ball.y, gs.hole.cup.x, gs.hole.cup.y, cw, scale);
       }
       viewRef.current = { w: cw, h: ch, scale, ox, oy };
     };
@@ -852,8 +857,9 @@ export default function DailyGolfGame() {
                 setUiPhase('idle');
                 const { w: cw, h: ch, scale } = viewRef.current;
                 if (ch && scale) {
-                  viewRef.current.targetOy = getCameraOy(gsRef.current.ball.y, ch, scale);
-                  viewRef.current.targetOx = getCameraOx(gsRef.current.ball.x, gsRef.current.ball.y, cw, scale);
+                  const b = gsRef.current.ball, cup = gsRef.current.hole.cup;
+                  viewRef.current.targetOy = getCameraOy(b.y, cup.y, ch, scale);
+                  viewRef.current.targetOx = getCameraOx(b.x, b.y, cup.x, cup.y, cw, scale);
                 }
               }
             }, 900);
@@ -863,8 +869,8 @@ export default function DailyGolfGame() {
           if (gs.phase === 'idle' && (wasPhase === 'rolling' || wasPhase === 'flying')) {
             const { w: cw, h: ch, scale } = viewRef.current;
             if (ch && scale) {
-              viewRef.current.targetOy = getCameraOy(gs.ball.y, ch, scale);
-              viewRef.current.targetOx = getCameraOx(gs.ball.x, gs.ball.y, cw, scale);
+              viewRef.current.targetOy = getCameraOy(gs.ball.y, gs.hole.cup.y, ch, scale);
+              viewRef.current.targetOx = getCameraOx(gs.ball.x, gs.ball.y, gs.hole.cup.x, gs.hole.cup.y, cw, scale);
             }
           }
         }
@@ -874,8 +880,8 @@ export default function DailyGolfGame() {
           gs.needsCameraReset = false;
           const { w: cw, h: ch, scale } = viewRef.current;
           if (ch && scale) {
-            viewRef.current.oy = getCameraOy(gs.ball.y, ch, scale);
-            viewRef.current.ox = getCameraOx(gs.ball.x, gs.ball.y, cw, scale);
+            viewRef.current.oy = getCameraOy(gs.ball.y, gs.hole.cup.y, ch, scale);
+            viewRef.current.ox = getCameraOx(gs.ball.x, gs.ball.y, gs.hole.cup.x, gs.hole.cup.y, cw, scale);
             delete viewRef.current.targetOy;
             delete viewRef.current.targetOx;
           }
