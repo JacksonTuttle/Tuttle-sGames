@@ -865,15 +865,6 @@ export default function DailyGolfGame() {
             }, 900);
           }
 
-          // After shot lands, smoothly pan ball to bottom-center of screen
-          if (gs.phase === 'idle' && (wasPhase === 'rolling' || wasPhase === 'flying')) {
-            const { h: ch, scale } = viewRef.current;
-            if (ch && scale) {
-              const cam = computeCamera(gs.ball, gs.hole.cup, ch, scale);
-              viewRef.current.targetAngle = cam.angle;
-              viewRef.current.targetZoom  = cam.zoom;
-            }
-          }
         }
 
         // Instant camera reset at hole start (no animation)
@@ -886,6 +877,16 @@ export default function DailyGolfGame() {
             viewRef.current.zoom  = cam.zoom;
             delete viewRef.current.targetAngle;
             delete viewRef.current.targetZoom;
+          }
+        }
+
+        // Continuous camera tracking — runs every frame so cup is always above ball
+        if (gs.phase !== 'scored') {
+          const { h: ch, scale } = viewRef.current;
+          if (ch && scale) {
+            const cam = computeCamera(gs.ball, gs.hole.cup, ch, scale);
+            viewRef.current.targetAngle = cam.angle;
+            viewRef.current.targetZoom  = cam.zoom;
           }
         }
 
