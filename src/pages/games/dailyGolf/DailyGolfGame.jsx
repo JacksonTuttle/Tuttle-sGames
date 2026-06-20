@@ -228,16 +228,19 @@ function checkCup(gs) {
 // ── CAMERA HELPER ────────────────────────────────────────────────────────────
 
 function getCameraOy(ballWorldY, ch, scale) {
-  const courseH = LOGICAL_H * Y_COMPRESS * scale;
+  const courseH  = LOGICAL_H * Y_COMPRESS * scale;
   const ballLogY = ballWorldY * Y_COMPRESS * scale;
-  // Place ball at 76% down the screen
   const raw = ch * 0.76 - ballLogY;
   if (courseH <= ch) {
-    // Whole course fits — clamp so neither end flies off screen
     return Math.max(-(courseH * 0.05), Math.min(ch - courseH * 0.95, raw));
   }
-  // Course taller than screen — normal pan with edge guards
   return Math.max(ch - courseH - ch * 0.05, Math.min(ch * 0.08, raw));
+}
+
+function getCameraOx(ballWorldX, ballWorldY, cw, scale) {
+  // Logical X of the ball on screen (accounts for perspective)
+  const ballLogX = (LOGICAL_W / 2 + (ballWorldX - LOGICAL_W / 2) * pscale(ballWorldY)) * scale;
+  return cw / 2 - ballLogX;
 }
 
 // ── CANVAS DRAWING ────────────────────────────────────────────────────────────
@@ -804,10 +807,11 @@ export default function DailyGolfGame() {
       const scale = Math.min(cw / LOGICAL_W, ch / (LOGICAL_H * Y_COMPRESS));
       const ox    = (cw - LOGICAL_W * scale)           / 2;
       const oy    = (ch - LOGICAL_H * Y_COMPRESS * scale) / 2;
-      // Preserve camera position if mid-game; else use centered default
+      // Reapply ball-based camera position if mid-game
       const gs = gsRef.current;
       if (gs && !gs.needsCameraReset) {
         oy = getCameraOy(gs.ball.y, ch, scale);
+        ox = getCameraOx(gs.ball.x, gs.ball.y, cw, scale);
       }
       viewRef.current = { w: cw, h: ch, scale, ox, oy };
     };
@@ -846,31 +850,38 @@ export default function DailyGolfGame() {
               if (gsRef.current?.phase === stuck) {
                 gsRef.current.phase = 'idle';
                 setUiPhase('idle');
-                // Pan camera to restored ball position
-                const { ch, scale } = viewRef.current;
-                if (ch && scale) viewRef.current.targetOy = getCameraOy(gsRef.current.ball.y, ch, scale);
+                const { w: cw, h: ch, scale } = viewRef.current;
+                if (ch && scale) {
+                  viewRef.current.targetOy = getCameraOy(gsRef.current.ball.y, ch, scale);
+                  viewRef.current.targetOx = getCameraOx(gsRef.current.ball.x, gsRef.current.ball.y, cw, scale);
+                }
               }
             }, 900);
           }
 
-          // After shot lands, smoothly pan ball to bottom of screen
+          // After shot lands, smoothly pan ball to bottom-center of screen
           if (gs.phase === 'idle' && (wasPhase === 'rolling' || wasPhase === 'flying')) {
-            const { ch, scale } = viewRef.current;
-            if (ch && scale) viewRef.current.targetOy = getCameraOy(gs.ball.y, ch, scale);
+            const { w: cw, h: ch, scale } = viewRef.current;
+            if (ch && scale) {
+              viewRef.current.targetOy = getCameraOy(gs.ball.y, ch, scale);
+              viewRef.current.targetOx = getCameraOx(gs.ball.x, gs.ball.y, cw, scale);
+            }
           }
         }
 
         // Instant camera reset at hole start (no animation)
         if (gs.needsCameraReset) {
           gs.needsCameraReset = false;
-          const { ch, scale } = viewRef.current;
+          const { w: cw, h: ch, scale } = viewRef.current;
           if (ch && scale) {
             viewRef.current.oy = getCameraOy(gs.ball.y, ch, scale);
+            viewRef.current.ox = getCameraOx(gs.ball.x, gs.ball.y, cw, scale);
             delete viewRef.current.targetOy;
+            delete viewRef.current.targetOx;
           }
         }
 
-        // Smooth camera lerp toward target
+        // Smooth camera lerp toward targets
         if (viewRef.current.targetOy !== undefined) {
           const diff = viewRef.current.targetOy - viewRef.current.oy;
           if (Math.abs(diff) < 0.5) {
@@ -878,6 +889,15 @@ export default function DailyGolfGame() {
             delete viewRef.current.targetOy;
           } else {
             viewRef.current.oy += diff * 0.09;
+          }
+        }
+        if (viewRef.current.targetOx !== undefined) {
+          const diff = viewRef.current.targetOx - viewRef.current.ox;
+          if (Math.abs(diff) < 0.5) {
+            viewRef.current.ox = viewRef.current.targetOx;
+            delete viewRef.current.targetOx;
+          } else {
+            viewRef.current.ox += diff * 0.09;
           }
         }
 
