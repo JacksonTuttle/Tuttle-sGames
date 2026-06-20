@@ -227,25 +227,18 @@ function checkCup(gs) {
 
 // ── CAMERA HELPER ────────────────────────────────────────────────────────────
 
-// Cup stays near top (~10%), ball stays visible below it.
-function getCameraOy(ballWorldY, cupWorldY, ch, scale) {
-  const cupLogY  = cupWorldY  * Y_COMPRESS * scale;
-  const ballLogY = ballWorldY * Y_COMPRESS * scale;
-  // Anchor cup to 10% from the top
-  let oy = ch * 0.10 - cupLogY;
-  // If ball would fall below 92% of screen, pull camera down to keep ball visible
-  if (oy + ballLogY > ch * 0.92) {
-    oy = ch * 0.92 - ballLogY;
-  }
-  return oy;
-}
-
-// Horizontally center the midpoint between ball and cup so the shot line
-// runs up the middle of the screen.
-function getCameraOx(ballWorldX, ballWorldY, cupWorldX, cupWorldY, cw, scale) {
-  const ballLogX = (LOGICAL_W / 2 + (ballWorldX - LOGICAL_W / 2) * pscale(ballWorldY)) * scale;
-  const cupLogX  = (LOGICAL_W / 2 + (cupWorldX  - LOGICAL_W / 2) * pscale(cupWorldY))  * scale;
-  return cw / 2 - (ballLogX + cupLogX) / 2;
+// Compute camera angle (rotate canvas so cup is "above" ball) and zoom (fit both on screen).
+function computeCamera(ball, cup, ch, scale) {
+  const ballLogX = wsx(ball.x, ball.y);
+  const ballLogY = wsy(ball.y, 0);
+  const cupLogX  = wsx(cup.x, cup.y);
+  const cupLogY  = wsy(cup.y, 0);
+  const dx = cupLogX - ballLogX;
+  const dy = cupLogY - ballLogY;       // negative: cup is above ball on screen
+  const angle = Math.atan2(dx, -dy);   // rotate so cup appears directly above ball
+  const dist  = Math.hypot(dx, dy);
+  const zoom  = dist > 0 ? Math.min(2.5, Math.max(0.85, (ch * 0.65) / (dist * scale))) : 1;
+  return { angle, zoom };
 }
 
 // ── CANVAS DRAWING ────────────────────────────────────────────────────────────
@@ -314,27 +307,33 @@ function draw3DTree(ctx, wx2, wy2, radius) {
 function drawCanvas(canvas, gs, viewRef) {
   if (!canvas || !gs) return;
   const ctx = canvas.getContext('2d');
-  const { w: cw, h: ch, scale, ox, oy } = viewRef.current;
+  const { w: cw, h: ch, scale } = viewRef.current;
+  const angle    = viewRef.current.angle ?? 0;
+  const zoom     = viewRef.current.zoom  ?? 1;
+  const effScale = scale * zoom;
+
   ctx.clearRect(0, 0, cw, ch);
 
-  ctx.save();
-  ctx.translate(ox, oy);
-  ctx.scale(scale, scale);
+  // Dark rough fills anything outside the drawn course
+  ctx.fillStyle = '#1a3a0a';
+  ctx.fillRect(0, 0, cw, ch);
 
-  // Sky + ground base
-  const totalScrH = LOGICAL_H * Y_COMPRESS;
-  const horizonY  = totalScrH * 0.10;
-  const skyG = ctx.createLinearGradient(0, 0, 0, horizonY);
-  skyG.addColorStop(0, '#62b8e8');
-  skyG.addColorStop(1, '#a8d8f0');
-  ctx.fillStyle = skyG;
-  ctx.fillRect(-ox/scale, -oy/scale, cw/scale, horizonY + 2);
-  const gndG = ctx.createLinearGradient(0, horizonY, 0, totalScrH);
-  gndG.addColorStop(0,   '#2d5e1a');
-  gndG.addColorStop(0.5, '#2a5518');
-  gndG.addColorStop(1,   '#243d14');
-  ctx.fillStyle = gndG;
-  ctx.fillRect(-ox/scale, horizonY, cw/scale, totalScrH - horizonY + 20);
+  ctx.save();
+
+  // Camera: ball anchored at 50%×80% of canvas, rotated so cup is above
+  const ballLogX = wsx(gs.ball.x, gs.ball.y);
+  const ballLogY = wsy(gs.ball.y, 0);
+  ctx.translate(cw * 0.50, ch * 0.80);
+  ctx.rotate(angle);
+  ctx.scale(effScale, effScale);
+  ctx.translate(-ballLogX, -ballLogY);
+
+  // Large sky above cup, ground below (in logical screen space — rotates with camera)
+  const cupLY = wsy(gs.hole.cup.y, 0);
+  ctx.fillStyle = '#3d8ab5';
+  ctx.fillRect(-1000, -1000, 2000, 1000 + cupLY);
+  ctx.fillStyle = '#1e380e';
+  ctx.fillRect(-1000, cupLY, 2000, 1000);
 
   const segsOrdered = [...gs.hole.segments].sort((a, b) => a.y - b.y);
 
@@ -810,15 +809,15 @@ export default function DailyGolfGame() {
       canvas.width  = cw;
       canvas.height = ch;
       const scale = Math.min(cw / LOGICAL_W, ch / (LOGICAL_H * Y_COMPRESS));
-      const ox    = (cw - LOGICAL_W * scale)           / 2;
-      const oy    = (ch - LOGICAL_H * Y_COMPRESS * scale) / 2;
-      // Reapply ball-based camera position if mid-game
       const gs = gsRef.current;
+      let angle = viewRef.current?.angle ?? 0;
+      let zoom  = viewRef.current?.zoom  ?? 1;
       if (gs && !gs.needsCameraReset) {
-        oy = getCameraOy(gs.ball.y, gs.hole.cup.y, ch, scale);
-        ox = getCameraOx(gs.ball.x, gs.ball.y, gs.hole.cup.x, gs.hole.cup.y, cw, scale);
+        const cam = computeCamera(gs.ball, gs.hole.cup, ch, scale);
+        angle = cam.angle;
+        zoom  = cam.zoom;
       }
-      viewRef.current = { w: cw, h: ch, scale, ox, oy };
+      viewRef.current = { w: cw, h: ch, scale, angle, zoom };
     };
     resize();
     window.addEventListener('resize', resize);
@@ -855,11 +854,12 @@ export default function DailyGolfGame() {
               if (gsRef.current?.phase === stuck) {
                 gsRef.current.phase = 'idle';
                 setUiPhase('idle');
-                const { w: cw, h: ch, scale } = viewRef.current;
+                const { h: ch, scale } = viewRef.current;
                 if (ch && scale) {
                   const b = gsRef.current.ball, cup = gsRef.current.hole.cup;
-                  viewRef.current.targetOy = getCameraOy(b.y, cup.y, ch, scale);
-                  viewRef.current.targetOx = getCameraOx(b.x, b.y, cup.x, cup.y, cw, scale);
+                  const cam = computeCamera(b, cup, ch, scale);
+                  viewRef.current.targetAngle = cam.angle;
+                  viewRef.current.targetZoom  = cam.zoom;
                 }
               }
             }, 900);
@@ -867,10 +867,11 @@ export default function DailyGolfGame() {
 
           // After shot lands, smoothly pan ball to bottom-center of screen
           if (gs.phase === 'idle' && (wasPhase === 'rolling' || wasPhase === 'flying')) {
-            const { w: cw, h: ch, scale } = viewRef.current;
+            const { h: ch, scale } = viewRef.current;
             if (ch && scale) {
-              viewRef.current.targetOy = getCameraOy(gs.ball.y, gs.hole.cup.y, ch, scale);
-              viewRef.current.targetOx = getCameraOx(gs.ball.x, gs.ball.y, gs.hole.cup.x, gs.hole.cup.y, cw, scale);
+              const cam = computeCamera(gs.ball, gs.hole.cup, ch, scale);
+              viewRef.current.targetAngle = cam.angle;
+              viewRef.current.targetZoom  = cam.zoom;
             }
           }
         }
@@ -878,32 +879,35 @@ export default function DailyGolfGame() {
         // Instant camera reset at hole start (no animation)
         if (gs.needsCameraReset) {
           gs.needsCameraReset = false;
-          const { w: cw, h: ch, scale } = viewRef.current;
+          const { h: ch, scale } = viewRef.current;
           if (ch && scale) {
-            viewRef.current.oy = getCameraOy(gs.ball.y, gs.hole.cup.y, ch, scale);
-            viewRef.current.ox = getCameraOx(gs.ball.x, gs.ball.y, gs.hole.cup.x, gs.hole.cup.y, cw, scale);
-            delete viewRef.current.targetOy;
-            delete viewRef.current.targetOx;
+            const cam = computeCamera(gs.ball, gs.hole.cup, ch, scale);
+            viewRef.current.angle = cam.angle;
+            viewRef.current.zoom  = cam.zoom;
+            delete viewRef.current.targetAngle;
+            delete viewRef.current.targetZoom;
           }
         }
 
         // Smooth camera lerp toward targets
-        if (viewRef.current.targetOy !== undefined) {
-          const diff = viewRef.current.targetOy - viewRef.current.oy;
-          if (Math.abs(diff) < 0.5) {
-            viewRef.current.oy = viewRef.current.targetOy;
-            delete viewRef.current.targetOy;
+        if (viewRef.current.targetAngle !== undefined) {
+          let diff = viewRef.current.targetAngle - viewRef.current.angle;
+          while (diff > Math.PI)  diff -= 2 * Math.PI;
+          while (diff < -Math.PI) diff += 2 * Math.PI;
+          if (Math.abs(diff) < 0.005) {
+            viewRef.current.angle = viewRef.current.targetAngle;
+            delete viewRef.current.targetAngle;
           } else {
-            viewRef.current.oy += diff * 0.09;
+            viewRef.current.angle += diff * 0.09;
           }
         }
-        if (viewRef.current.targetOx !== undefined) {
-          const diff = viewRef.current.targetOx - viewRef.current.ox;
-          if (Math.abs(diff) < 0.5) {
-            viewRef.current.ox = viewRef.current.targetOx;
-            delete viewRef.current.targetOx;
+        if (viewRef.current.targetZoom !== undefined) {
+          const diff = viewRef.current.targetZoom - viewRef.current.zoom;
+          if (Math.abs(diff) < 0.002) {
+            viewRef.current.zoom = viewRef.current.targetZoom;
+            delete viewRef.current.targetZoom;
           } else {
-            viewRef.current.ox += diff * 0.09;
+            viewRef.current.zoom += diff * 0.09;
           }
         }
 
@@ -926,9 +930,20 @@ export default function DailyGolfGame() {
       const rect = canvas.getBoundingClientRect();
       const px   = (clientX - rect.left) * (canvas.width  / rect.width);
       const py   = (clientY - rect.top)  * (canvas.height / rect.height);
-      const { scale, ox, oy } = viewRef.current;
-      const lx = (px - ox) / scale;  // logical screen X
-      const ly = (py - oy) / scale;  // logical screen Y
+      const { w: cw, h: ch, scale } = viewRef.current;
+      const angle    = viewRef.current.angle ?? 0;
+      const zoom     = viewRef.current.zoom  ?? 1;
+      const effScale = scale * zoom;
+      const gs0      = gsRef.current;
+
+      // Undo camera transform: canvas pixel → logical screen coords
+      const dx0 = px - cw * 0.50;
+      const dy0 = py - ch * 0.80;
+      const ca  = Math.cos(-angle), sa = Math.sin(-angle);
+      const rx  = (dx0 * ca - dy0 * sa) / effScale;
+      const ry  = (dx0 * sa + dy0 * ca) / effScale;
+      const lx  = rx + wsx(gs0.ball.x, gs0.ball.y);
+      const ly  = ry + wsy(gs0.ball.y, 0);
 
       // Inverse Y compress: screen Y → world Y
       const worldY = ly / Y_COMPRESS;
