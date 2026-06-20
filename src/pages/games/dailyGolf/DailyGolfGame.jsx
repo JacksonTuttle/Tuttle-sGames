@@ -32,9 +32,9 @@ const GREEN_FRIC    = 0.9880;   // smooth rolling on green
 const FRINGE_PAD    = 18;       // px outside green radius = fringe
 
 const CLUBS = {
-  driver: { label: 'D', maxPower: 6.5, loft: 30, gFriction: 0.989, color: '#4ade80', name: 'Driver' },
-  iron:   { label: 'I', maxPower: 6.0, loft: 22, gFriction: 0.984, color: '#facc15', name: 'Iron'   },
-  putter: { label: 'P', maxPower: 4.0, loft:  0, gFriction: 0.975, color: '#60a5fa', name: 'Putter' },
+  driver: { label: 'D', maxPower: 6.5, loft: 30, gFriction: 0.989, color: '#4ade80', name: 'Driver', range: 'Long' },
+  iron:   { label: 'I', maxPower: 6.0, loft: 22, gFriction: 0.984, color: '#facc15', name: 'Iron',   range: 'Mid'  },
+  putter: { label: 'P', maxPower: 4.0, loft:  0, gFriction: 0.975, color: '#60a5fa', name: 'Putter', range: 'Short'},
 };
 
 // ── COORDINATE TRANSFORM (world → screen, with perspective) ──────────────────
@@ -67,6 +67,26 @@ function trapPath(ctx, wx1, wy1, wx2, wy2) {
 function windArrow({ dx, dy }) {
   const deg = ((Math.atan2(dy, dx) * 180 / Math.PI) + 360) % 360;
   return ['→', '↘', '↓', '↙', '←', '↖', '↑', '↗'][Math.round(deg / 45) % 8];
+}
+
+function chipClass(strokes, par) {
+  const d = strokes - par;
+  if (d <= -2) return 'eagle';
+  if (d === -1) return 'birdie';
+  if (d ===  0) return 'par';
+  if (d ===  1) return 'bogey';
+  return 'double';
+}
+
+function roundWord(rel) {
+  if (rel <= -4) return 'Incredible!';
+  if (rel === -3) return 'Amazing round!';
+  if (rel === -2) return 'Great round!';
+  if (rel === -1) return 'Solid round!';
+  if (rel ===  0) return 'Even par!';
+  if (rel ===  1) return 'Just over par';
+  if (rel <=  3)  return 'Good effort!';
+  return 'Keep at it!';
 }
 
 // ── PHYSICS HELPERS ───────────────────────────────────────────────────────────
@@ -464,7 +484,30 @@ function drawCanvas(canvas, gs, viewRef) {
     });
   }
 
-  // ── Aim slingshot ─────────────────────────────────────────────────────────
+  // ── Distance to cup (shown when idle or aiming) ──────────────────────────
+  if ((gs.phase === 'idle' || gs.phase === 'aiming') && gs.phase !== 'scored') {
+    const ballGX = wsx(gs.ball.x, gs.ball.y);
+    const ballGY = wsy(gs.ball.y, 0);
+    const wDist  = Math.hypot(gs.ball.x - gs.hole.cup.x, gs.ball.y - gs.hole.cup.y);
+    const yds    = Math.round(wDist * 0.85);
+    ctx.save();
+    ctx.strokeStyle = 'rgba(255,255,255,0.10)';
+    ctx.lineWidth = 1;
+    ctx.setLineDash([5, 10]);
+    ctx.beginPath();
+    ctx.moveTo(ballGX, ballGY);
+    ctx.lineTo(cupSX, cupSY);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = 'rgba(255,255,255,0.50)';
+    ctx.font = 'bold 11px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(`${yds}`, (ballGX + cupSX) / 2, (ballGY + cupSY) / 2 - 7);
+    ctx.restore();
+  }
+
+  // ── Aim: power arc + direction line ──────────────────────────────────────
   if (gs.phase === 'aiming' && gs.drag) {
     const bsx  = wsx(gs.ball.x, gs.ball.y);
     const bsy2 = wsy(gs.ball.y, gs.ball.z);
@@ -473,17 +516,44 @@ function drawCanvas(canvas, gs, viewRef) {
     const sDist = Math.hypot(bsx - dsx, bsy2 - dsy2);
     const pow   = Math.min(sDist, MAX_DRAG_PX) / MAX_DRAG_PX;
     if (sDist > 3) {
-      const ang = Math.atan2(bsy2 - dsy2, bsx - dsx);
-      ctx.strokeStyle = `rgba(255,255,255,${0.30 + pow * 0.50})`;
-      ctx.lineWidth = 2;
-      ctx.setLineDash([6, 7]);
+      const shotAng = Math.atan2(bsy2 - dsy2, bsx - dsx);
+      const arcR    = 26;
+
+      // Background ring
+      ctx.lineWidth = 5;
+      ctx.strokeStyle = 'rgba(255,255,255,0.12)';
+      ctx.lineCap = 'round';
       ctx.beginPath();
-      ctx.moveTo(bsx, bsy2);
-      ctx.lineTo(bsx + Math.cos(ang)*pow*115, bsy2 + Math.sin(ang)*pow*115);
+      ctx.arc(bsx, bsy2, arcR, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Power fill arc: green → yellow → red
+      const r = Math.round(Math.min(1, pow * 2) * 255);
+      const g = Math.round(Math.max(0, 1 - (pow - 0.5) * 2) * 220);
+      ctx.strokeStyle = `rgba(${r},${g},30,0.92)`;
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.arc(bsx, bsy2, arcR, -Math.PI / 2, -Math.PI / 2 + pow * Math.PI * 2);
+      ctx.stroke();
+      ctx.lineCap = 'butt';
+
+      // Direction dotted line starting just outside the arc
+      ctx.strokeStyle = `rgba(255,255,255,${0.35 + pow * 0.45})`;
+      ctx.lineWidth = 2;
+      ctx.setLineDash([5, 7]);
+      const lineStart = arcR + 6;
+      ctx.beginPath();
+      ctx.moveTo(bsx + Math.cos(shotAng) * lineStart, bsy2 + Math.sin(shotAng) * lineStart);
+      ctx.lineTo(bsx + Math.cos(shotAng) * (lineStart + pow * 65), bsy2 + Math.sin(shotAng) * (lineStart + pow * 65));
       ctx.stroke();
       ctx.setLineDash([]);
-      ctx.fillStyle = 'rgba(255,255,255,0.24)';
-      ctx.beginPath(); ctx.arc(dsx, dsy2, 11, 0, Math.PI*2); ctx.fill();
+
+      // Finger handle
+      ctx.fillStyle = 'rgba(255,255,255,0.18)';
+      ctx.beginPath(); ctx.arc(dsx, dsy2, 13, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,0.38)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.arc(dsx, dsy2, 13, 0, Math.PI * 2); ctx.stroke();
     }
   }
 
@@ -931,21 +1001,27 @@ export default function DailyGolfGame() {
         </div>
         <div className="dg-scroll">
           <div className="dg-result-card">
-            <div className="dg-result-title">Course Complete!</div>
-            <div className="dg-big-score">{total}</div>
-            <div className="dg-big-rel">{relStr} (par {par})</div>
+            <div className="dg-result-title">Course Complete</div>
+            <div className={`dg-big-score ${rel < 0 ? 'under' : rel === 0 ? 'even' : 'over'}`}>{relStr}</div>
+            <div className="dg-big-rel">{total} strokes · par {par}</div>
+            <div className="dg-celebration-word">{roundWord(rel)}</div>
             <div className="dg-hole-scores">
-              {holeStrokes.map((s, i) => (
-                <div key={i} className="dg-hole-chip">
-                  <span className="dg-hole-num">{i + 1}</span>
-                  <span className="dg-hole-val">{s}</span>
-                </div>
-              ))}
+              {holeStrokes.map((s, i) => {
+                const holePar = todayHoles[i]?.par ?? 3;
+                const cc = chipClass(s, holePar);
+                return (
+                  <div key={i} className={`dg-hole-chip ${cc}`}>
+                    <span className="dg-hole-num">H{i + 1}</span>
+                    <span className={`dg-hole-val ${cc}`}>{s}</span>
+                    <span className="dg-hole-par">p{holePar}</span>
+                  </div>
+                );
+              })}
             </div>
             {!submitted && !submitError && <p className="dg-saving">Saving score…</p>}
             {submitError && <p className="dg-save-error">Failed to save. Check connection.</p>}
             {submitted   && <p className="dg-saved">Score saved!</p>}
-            <p className="dg-comeback">Come back tomorrow for a new course!</p>
+            <p className="dg-comeback">New course tomorrow at midnight CT</p>
             <button className="dg-btn primary" style={{ marginTop: 12 }} onClick={() => navigate('/home')}>Home</button>
             {admin && (
               <button className="dg-btn" style={{ marginTop: 8, background: 'rgba(239,68,68,0.18)', color: '#f87171', border: '1px solid rgba(239,68,68,0.3)' }} onClick={handleAdminReset}>
@@ -969,26 +1045,41 @@ export default function DailyGolfGame() {
     <div className="dg-screen">
       <div className="dg-header">
         <button className="dg-back-btn" onClick={() => setShowQuit(true)}>&#8592;</button>
-        <h2>Daily Golf</h2>
+        <div className="dg-header-title">
+          <span className="dg-header-game">Daily Golf</span>
+          <span className="dg-header-holename">{hole?.name || ''}</span>
+        </div>
         <div className="dg-header-right">
           <span className="dg-hole-label">Hole {uiHoleIdx + 1}/6</span>
           <span className="dg-par-label">Par {hole?.par}</span>
         </div>
       </div>
 
-      <div className="dg-score-strip">
-        <span>Strokes: <strong>{uiStrokes}</strong></span>
-        <span style={{ opacity: 0.55, fontSize: '0.8rem' }}>Total: {totalStrokesNow}</span>
-        <div style={{ marginLeft: 'auto', display: 'flex', gap: 8, alignItems: 'center' }}>
-          {hole?.wind && (
-            <span style={{ fontSize: '0.75rem', color: 'rgba(255,255,255,0.60)' }}>
-              {windArrow(hole.wind)} {hole.wind.label}
-            </span>
-          )}
-          {uiPhase === 'water' && <span className="dg-penalty-tag">+1 Water</span>}
-          {uiPhase === 'trees' && <span className="dg-penalty-tag">+1 Trees</span>}
-        </div>
-      </div>
+      {(() => {
+        const completedPar     = todayHoles.slice(0, uiHoleIdx).reduce((a, h) => a + h.par, 0);
+        const completedStrokes = holeStrokes.reduce((a, b) => a + b, 0);
+        const diff = completedStrokes - completedPar;
+        const relStr = diff === 0 ? 'E' : diff > 0 ? `+${diff}` : `${diff}`;
+        const relCls = diff < 0 ? 'under' : diff === 0 ? 'even' : 'over';
+        return (
+          <div className="dg-score-strip">
+            <div className="dg-hud-shots">
+              <span className="dg-shots-num">{uiStrokes}</span>
+              <span className="dg-shots-lbl">shots</span>
+            </div>
+            <div className="dg-hud-div" />
+            <div className="dg-hud-round">
+              <span className={`dg-round-val ${relCls}`}>{relStr}</span>
+              <span className="dg-round-lbl">round</span>
+            </div>
+            <div style={{ marginLeft: 'auto', display: 'flex', gap: 8, alignItems: 'center' }}>
+              {hole?.wind && <span className="dg-wind-lbl">{windArrow(hole.wind)} {hole.wind.label}</span>}
+              {uiPhase === 'water' && <span className="dg-penalty-tag">+1 Water</span>}
+              {uiPhase === 'trees' && <span className="dg-penalty-tag">+1 Trees</span>}
+            </div>
+          </div>
+        );
+      })()}
 
       <div className="dg-canvas-wrap">
         <canvas
@@ -1005,41 +1096,36 @@ export default function DailyGolfGame() {
           <button
             key={key}
             className={`dg-club-btn${club === key ? ' active' : ''}`}
-            style={club === key ? { borderColor: c.color, color: c.color } : {}}
+            style={club === key ? { borderColor: c.color, color: c.color, background: `${c.color}18` } : {}}
             onClick={() => setClub(key)}
             disabled={inMotion}
           >
             <span className="dg-club-icon">{c.label}</span>
             <span className="dg-club-name">{c.name}</span>
+            <span className="dg-club-range">{c.range}</span>
           </button>
         ))}
       </div>
 
-      {showHoleResult && hole && (
-        <div className="dg-modal-overlay">
-          <div className="dg-modal">
-            <h3>{hole.name}</h3>
-            <div className="dg-result-row">
-              <span>Hole {uiHoleIdx + 1}</span>
-              <span>Par {hole.par}</span>
+      {showHoleResult && hole && (() => {
+        const diff  = uiStrokes - hole.par;
+        const label = diff <= -2 ? 'Eagle' : diff === -1 ? 'Birdie' : diff === 0 ? 'Par'
+                    : diff === 1 ? 'Bogey' : diff === 2 ? 'Double Bogey' : `+${diff}`;
+        const cls   = diff < 0 ? 'under' : diff === 0 ? 'even' : 'over';
+        return (
+          <div className="dg-modal-overlay">
+            <div className="dg-modal">
+              <div className="dg-modal-hole-tag">Hole {uiHoleIdx + 1} · Par {hole.par}</div>
+              <h3 className="dg-modal-hole-name">{hole.name}</h3>
+              <div className={`dg-strokes-big ${cls}`}>{uiStrokes}</div>
+              <div className={`dg-score-label ${cls}`}>{label}</div>
+              <button className="dg-btn primary" style={{ marginTop: 20 }} onClick={handleHoleNext}>
+                {uiHoleIdx + 1 >= todayHoles.length ? 'See Results' : `Next: Hole ${uiHoleIdx + 2} →`}
+              </button>
             </div>
-            <div className="dg-strokes-big">{uiStrokes}</div>
-            {(() => {
-              const diff  = uiStrokes - hole.par;
-              const label = diff < -1 ? 'Eagle' : diff === -1 ? 'Birdie' : diff === 0 ? 'Par'
-                          : diff === 1 ? 'Bogey' : diff === 2 ? 'Double Bogey' : `+${diff}`;
-              return (
-                <div className={`dg-score-label ${diff < 0 ? 'under' : diff === 0 ? 'even' : 'over'}`}>
-                  {label}
-                </div>
-              );
-            })()}
-            <button className="dg-btn primary" style={{ marginTop: 16 }} onClick={handleHoleNext}>
-              {uiHoleIdx + 1 >= todayHoles.length ? 'See Results' : `Hole ${uiHoleIdx + 2} →`}
-            </button>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {showQuit && (
         <ConfirmModal
