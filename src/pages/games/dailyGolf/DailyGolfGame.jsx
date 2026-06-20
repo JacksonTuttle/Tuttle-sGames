@@ -225,6 +225,21 @@ function checkCup(gs) {
   }
 }
 
+// ── CAMERA HELPER ────────────────────────────────────────────────────────────
+
+function getCameraOy(ballWorldY, ch, scale) {
+  const courseH = LOGICAL_H * Y_COMPRESS * scale;
+  const ballLogY = ballWorldY * Y_COMPRESS * scale;
+  // Place ball at 76% down the screen
+  const raw = ch * 0.76 - ballLogY;
+  if (courseH <= ch) {
+    // Whole course fits — clamp so neither end flies off screen
+    return Math.max(-(courseH * 0.05), Math.min(ch - courseH * 0.95, raw));
+  }
+  // Course taller than screen — normal pan with edge guards
+  return Math.max(ch - courseH - ch * 0.05, Math.min(ch * 0.08, raw));
+}
+
 // ── CANVAS DRAWING ────────────────────────────────────────────────────────────
 
 // Draw a 3D conical tree at world position (wx, wy)
@@ -750,6 +765,7 @@ export default function DailyGolfGame() {
       hole,
       club:     defaultClub,
       lipout:   0,
+      needsCameraReset: true,
     };
     setUiStrokes(0);
     setUiHoleIdx(idx);
@@ -788,6 +804,11 @@ export default function DailyGolfGame() {
       const scale = Math.min(cw / LOGICAL_W, ch / (LOGICAL_H * Y_COMPRESS));
       const ox    = (cw - LOGICAL_W * scale)           / 2;
       const oy    = (ch - LOGICAL_H * Y_COMPRESS * scale) / 2;
+      // Preserve camera position if mid-game; else use centered default
+      const gs = gsRef.current;
+      if (gs && !gs.needsCameraReset) {
+        oy = getCameraOy(gs.ball.y, ch, scale);
+      }
       viewRef.current = { w: cw, h: ch, scale, ox, oy };
     };
     resize();
@@ -825,8 +846,38 @@ export default function DailyGolfGame() {
               if (gsRef.current?.phase === stuck) {
                 gsRef.current.phase = 'idle';
                 setUiPhase('idle');
+                // Pan camera to restored ball position
+                const { ch, scale } = viewRef.current;
+                if (ch && scale) viewRef.current.targetOy = getCameraOy(gsRef.current.ball.y, ch, scale);
               }
             }, 900);
+          }
+
+          // After shot lands, smoothly pan ball to bottom of screen
+          if (gs.phase === 'idle' && (wasPhase === 'rolling' || wasPhase === 'flying')) {
+            const { ch, scale } = viewRef.current;
+            if (ch && scale) viewRef.current.targetOy = getCameraOy(gs.ball.y, ch, scale);
+          }
+        }
+
+        // Instant camera reset at hole start (no animation)
+        if (gs.needsCameraReset) {
+          gs.needsCameraReset = false;
+          const { ch, scale } = viewRef.current;
+          if (ch && scale) {
+            viewRef.current.oy = getCameraOy(gs.ball.y, ch, scale);
+            delete viewRef.current.targetOy;
+          }
+        }
+
+        // Smooth camera lerp toward target
+        if (viewRef.current.targetOy !== undefined) {
+          const diff = viewRef.current.targetOy - viewRef.current.oy;
+          if (Math.abs(diff) < 0.5) {
+            viewRef.current.oy = viewRef.current.targetOy;
+            delete viewRef.current.targetOy;
+          } else {
+            viewRef.current.oy += diff * 0.09;
           }
         }
 
