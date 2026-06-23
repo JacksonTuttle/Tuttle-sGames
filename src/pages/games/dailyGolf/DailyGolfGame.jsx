@@ -318,8 +318,8 @@ function drawCanvas(canvas, gs, viewRef) {
   const ballLogX = wsx(gs.ball.x, gs.ball.y);
   const ballLogY = wsy(gs.ball.y, 0);
   const cupLogX  = wsx(gs.hole.cup.x, gs.hole.cup.y);
-  const ox = cw * 0.50 - ((ballLogX + cupLogX) / 2) * effScale;
-  const oy = ch * 0.80 - ballLogY * effScale;
+  const ox = cw * 0.50 - ((ballLogX + cupLogX) / 2) * effScale + (viewRef.current.panX || 0);
+  const oy = ch * 0.80 - ballLogY * effScale + (viewRef.current.panY || 0);
   ctx.translate(ox, oy);
   ctx.scale(effScale, effScale);
 
@@ -851,6 +851,8 @@ export default function DailyGolfGame() {
                   const b = gsRef.current.ball, cup = gsRef.current.hole.cup;
                   viewRef.current.targetZoom = computeCamera(b, cup, ch, scale).zoom;
                 }
+                viewRef.current.targetPanX = 0;
+                viewRef.current.targetPanY = 0;
               }
             }, 900);
           }
@@ -860,6 +862,8 @@ export default function DailyGolfGame() {
         // Instant camera reset at hole start (no animation)
         if (gs.needsCameraReset) {
           gs.needsCameraReset = false;
+          viewRef.current.panX = 0; viewRef.current.panY = 0;
+          delete viewRef.current.targetPanX; delete viewRef.current.targetPanY;
           const { h: ch, scale } = viewRef.current;
           if (ch && scale) {
             viewRef.current.zoom = computeCamera(gs.ball, gs.hole.cup, ch, scale).zoom;
@@ -867,8 +871,8 @@ export default function DailyGolfGame() {
           }
         }
 
-        // Continuous camera tracking — keep cup above ball every frame
-        if (gs.phase !== 'scored') {
+        // Auto-zoom during flight to keep ball + cup in frame (idle zoom left to user)
+        if (gs.phase === 'flying' || gs.phase === 'rolling') {
           const { h: ch, scale } = viewRef.current;
           if (ch && scale) {
             viewRef.current.targetZoom = computeCamera(gs.ball, gs.hole.cup, ch, scale).zoom;
@@ -886,6 +890,21 @@ export default function DailyGolfGame() {
           }
         }
 
+        // Smooth pan lerp (animates back to default after each shot)
+        const tpx = viewRef.current.targetPanX;
+        const tpy = viewRef.current.targetPanY;
+        if (tpx !== undefined && tpy !== undefined) {
+          const pdx = tpx - (viewRef.current.panX || 0);
+          const pdy = tpy - (viewRef.current.panY || 0);
+          if (Math.abs(pdx) < 0.5 && Math.abs(pdy) < 0.5) {
+            viewRef.current.panX = tpx; viewRef.current.panY = tpy;
+            delete viewRef.current.targetPanX; delete viewRef.current.targetPanY;
+          } else {
+            viewRef.current.panX = (viewRef.current.panX || 0) + pdx * 0.10;
+            viewRef.current.panY = (viewRef.current.panY || 0) + pdy * 0.10;
+          }
+        }
+
         drawCanvas(canvasRef.current, gs, viewRef);
       }
       rafRef.current = requestAnimationFrame(loop);
@@ -900,65 +919,69 @@ export default function DailyGolfGame() {
     const canvas = canvasRef.current;
     if (!canvas) return;
 
-    // Convert client touch/mouse → world coordinates (inverse of perspective transform)
+    // Convert client touch/mouse → world coordinates (inverse of perspective + pan transform)
     const toWorld = (clientX, clientY) => {
       const rect = canvas.getBoundingClientRect();
       const px   = (clientX - rect.left) * (canvas.width  / rect.width);
       const py   = (clientY - rect.top)  * (canvas.height / rect.height);
       const { w: cw, h: ch, scale } = viewRef.current;
-      const zoom     = viewRef.current.zoom ?? 1;
-      const effScale = scale * zoom;
-      const gs0      = gsRef.current;
-
-      // Undo camera transform: canvas pixel → logical screen coords
+      const effScale = scale * (viewRef.current.zoom ?? 1);
+      const gs0  = gsRef.current;
       const ballLogX = wsx(gs0.ball.x, gs0.ball.y);
       const ballLogY = wsy(gs0.ball.y, 0);
       const cupLogX  = wsx(gs0.hole.cup.x, gs0.hole.cup.y);
-      const ox = cw * 0.50 - ((ballLogX + cupLogX) / 2) * effScale;
-      const oy = ch * 0.80 - ballLogY * effScale;
+      const ox = cw * 0.50 - ((ballLogX + cupLogX) / 2) * effScale + (viewRef.current.panX || 0);
+      const oy = ch * 0.80 - ballLogY * effScale + (viewRef.current.panY || 0);
       const lx = (px - ox) / effScale;
       const ly = (py - oy) / effScale;
-
-      // Inverse Y compress: screen Y → world Y
-      const worldY = ly / Y_COMPRESS;
-      // Inverse perspective: screen X → world X
-      const t      = Math.max(0, Math.min(1, worldY / LOGICAL_H));
+      const worldY  = ly / Y_COMPRESS;
+      const t       = Math.max(0, Math.min(1, worldY / LOGICAL_H));
       const xFactor = 1 - PERSP * (1 - t);
       const worldX  = LOGICAL_W / 2 + (lx - LOGICAL_W / 2) / xFactor;
       return { x: worldX, y: worldY };
     };
 
-    const onStart = (cx, cy) => {
-      const gs = gsRef.current;
-      if (!gs || gs.phase !== 'idle') return;
-      const wp = toWorld(cx, cy);
-      // proximity check in world space (generous 55px radius)
-      if (Math.hypot(wp.x - gs.ball.x, wp.y - gs.ball.y) < 55) {
-        gs.drag  = { current: wp };
-        gs.phase = 'aiming';
-        setUiPhase('aiming');
-      }
+    const canvasPx = (clientX, clientY) => {
+      const rect = canvas.getBoundingClientRect();
+      return {
+        px: (clientX - rect.left) * (canvas.width  / rect.width),
+        py: (clientY - rect.top)  * (canvas.height / rect.height),
+      };
     };
 
-    const onMove = (cx, cy) => {
+    const touchDist = (touches) =>
+      Math.hypot(touches[0].clientX - touches[1].clientX, touches[0].clientY - touches[1].clientY);
+
+    // ── Aim ──────────────────────────────────────────────────────────────────
+    const tryAimStart = (cx, cy) => {
+      const gs = gsRef.current;
+      if (!gs || gs.phase !== 'idle') return false;
+      const wp = toWorld(cx, cy);
+      if (Math.hypot(wp.x - gs.ball.x, wp.y - gs.ball.y) < 55) {
+        gs.drag = { current: wp };
+        gs.phase = 'aiming';
+        setUiPhase('aiming');
+        return true;
+      }
+      return false;
+    };
+
+    const aimMove = (cx, cy) => {
       const gs = gsRef.current;
       if (!gs || gs.phase !== 'aiming') return;
       gs.drag.current = toWorld(cx, cy);
     };
 
-    const onEnd = () => {
+    const aimEnd = () => {
       const gs = gsRef.current;
       if (!gs || gs.phase !== 'aiming') return;
 
-      // Direction in world space (no compression correction needed — both in world coords)
       const dx_w = gs.ball.x - gs.drag.current.x;
       const dy_w = gs.ball.y - gs.drag.current.y;
-
-      // Power from screen-space drag distance for consistent feel
-      const bScrX = wsx(gs.ball.x,          gs.ball.y);
-      const bScrY = wsy(gs.ball.y,           0);
-      const dScrX = wsx(gs.drag.current.x,   gs.drag.current.y);
-      const dScrY = wsy(gs.drag.current.y,   0);
+      const bScrX = wsx(gs.ball.x,         gs.ball.y);
+      const bScrY = wsy(gs.ball.y,         0);
+      const dScrX = wsx(gs.drag.current.x, gs.drag.current.y);
+      const dScrY = wsy(gs.drag.current.y, 0);
       const rawDist = Math.hypot(bScrX - dScrX, bScrY - dScrY);
 
       if (rawDist < 5) { gs.phase = 'idle'; gs.drag = null; setUiPhase('idle'); return; }
@@ -970,38 +993,115 @@ export default function DailyGolfGame() {
       const hSpeed  = power * Math.cos(loftRad);
       const initVz  = power * Math.sin(loftRad);
 
-      gs.vx       = Math.cos(angle) * hSpeed;
-      gs.vy       = Math.sin(angle) * hSpeed;
-      gs.vz       = initVz;
+      gs.vx = Math.cos(angle) * hSpeed;
+      gs.vy = Math.sin(angle) * hSpeed;
+      gs.vz = initVz;
       gs.prevBall = { ...gs.ball };
       gs.strokes += 1;
       setUiStrokes(gs.strokes);
-      gs.trail    = [];
-      gs.lipout   = 0;
-      gs.phase    = initVz > 0.01 ? 'flying' : 'rolling';
-      gs.drag     = null;
+      gs.trail  = [];
+      gs.lipout = 0;
+      gs.phase  = initVz > 0.01 ? 'flying' : 'rolling';
+      gs.drag   = null;
       setUiPhase(gs.phase);
+
+      // Animate pan back to default so ball + cup re-centre after the shot
+      viewRef.current.targetPanX = 0;
+      viewRef.current.targetPanY = 0;
     };
 
-    const ts = e => { e.preventDefault(); onStart(e.touches[0].clientX, e.touches[0].clientY); };
-    const tm = e => { e.preventDefault(); onMove(e.touches[0].clientX,  e.touches[0].clientY); };
-    const te = e => { e.preventDefault(); onEnd(); };
-    const md = e => onStart(e.clientX, e.clientY);
-    const mm = e => onMove(e.clientX,  e.clientY);
+    // ── Pan (drag anywhere that isn't the ball) ───────────────────────────────
+    const panStart = (cx, cy) => {
+      const gs = gsRef.current;
+      if (!gs || gs.phase !== 'idle') return;
+      const { px, py } = canvasPx(cx, cy);
+      viewRef.current.isPanning  = true;
+      viewRef.current.panStartPx = px;
+      viewRef.current.panStartPy = py;
+      viewRef.current.panStartX  = viewRef.current.panX || 0;
+      viewRef.current.panStartY  = viewRef.current.panY || 0;
+    };
+
+    const panMove = (cx, cy) => {
+      if (!viewRef.current.isPanning) return;
+      const { px, py } = canvasPx(cx, cy);
+      viewRef.current.panX = viewRef.current.panStartX + (px - viewRef.current.panStartPx);
+      viewRef.current.panY = viewRef.current.panStartY + (py - viewRef.current.panStartPy);
+      delete viewRef.current.targetPanX;
+      delete viewRef.current.targetPanY;
+    };
+
+    const panEnd = () => { viewRef.current.isPanning = false; };
+
+    // ── Touch events ──────────────────────────────────────────────────────────
+    const ts = e => {
+      e.preventDefault();
+      if (e.touches.length === 2) {
+        viewRef.current.isPinching     = true;
+        viewRef.current.isPanning      = false;
+        viewRef.current.pinchStartDist = touchDist(e.touches);
+        viewRef.current.pinchStartZoom = viewRef.current.zoom ?? 1;
+        const gs = gsRef.current;
+        if (gs?.phase === 'aiming') { gs.phase = 'idle'; gs.drag = null; setUiPhase('idle'); }
+      } else if (e.touches.length === 1) {
+        viewRef.current.isPinching = false;
+        if (!tryAimStart(e.touches[0].clientX, e.touches[0].clientY))
+          panStart(e.touches[0].clientX, e.touches[0].clientY);
+      }
+    };
+
+    const tm = e => {
+      e.preventDefault();
+      if (e.touches.length === 2 && viewRef.current.isPinching) {
+        const ratio = touchDist(e.touches) / viewRef.current.pinchStartDist;
+        viewRef.current.zoom = Math.max(0.7, Math.min(3.5, viewRef.current.pinchStartZoom * ratio));
+        delete viewRef.current.targetZoom;
+      } else if (e.touches.length === 1) {
+        aimMove(e.touches[0].clientX, e.touches[0].clientY);
+        panMove(e.touches[0].clientX, e.touches[0].clientY);
+      }
+    };
+
+    const te = e => {
+      e.preventDefault();
+      if (e.touches.length === 0) {
+        viewRef.current.isPinching = false;
+        panEnd();
+        aimEnd();
+      }
+    };
+
+    // ── Mouse events ──────────────────────────────────────────────────────────
+    const md = e => {
+      if (!tryAimStart(e.clientX, e.clientY))
+        panStart(e.clientX, e.clientY);
+    };
+    const mm = e => { aimMove(e.clientX, e.clientY); panMove(e.clientX, e.clientY); };
+    const mu = () => { panEnd(); aimEnd(); };
+
+    // ── Scroll-wheel zoom (desktop) ────────────────────────────────────────────
+    const onWheel = e => {
+      e.preventDefault();
+      const factor = e.deltaY > 0 ? 0.92 : 1.08;
+      viewRef.current.zoom = Math.max(0.7, Math.min(3.5, (viewRef.current.zoom ?? 1) * factor));
+      delete viewRef.current.targetZoom;
+    };
 
     canvas.addEventListener('touchstart', ts, { passive: false });
     canvas.addEventListener('touchmove',  tm, { passive: false });
     canvas.addEventListener('touchend',   te, { passive: false });
     canvas.addEventListener('mousedown',  md);
     canvas.addEventListener('mousemove',  mm);
-    window.addEventListener('mouseup',    onEnd);
+    canvas.addEventListener('wheel', onWheel, { passive: false });
+    window.addEventListener('mouseup', mu);
     return () => {
       canvas.removeEventListener('touchstart', ts);
       canvas.removeEventListener('touchmove',  tm);
       canvas.removeEventListener('touchend',   te);
       canvas.removeEventListener('mousedown',  md);
       canvas.removeEventListener('mousemove',  mm);
-      window.removeEventListener('mouseup',    onEnd);
+      canvas.removeEventListener('wheel', onWheel);
+      window.removeEventListener('mouseup', mu);
     };
   }, [bootState]);
 
@@ -1152,8 +1252,27 @@ export default function DailyGolfGame() {
           ref={canvasRef}
           style={{ width: '100%', height: '100%', touchAction: 'none', display: 'block' }}
         />
+        {uiPhase === 'idle' && (
+          <button
+            className="dg-cam-reset-btn"
+            onMouseDown={e => e.stopPropagation()}
+            onClick={() => {
+              viewRef.current.targetPanX = 0;
+              viewRef.current.targetPanY = 0;
+              const gs = gsRef.current;
+              if (gs) {
+                const { h: ch, scale } = viewRef.current;
+                if (ch && scale)
+                  viewRef.current.targetZoom = computeCamera(gs.ball, gs.hole.cup, ch, scale).zoom;
+              }
+            }}
+            title="Reset camera"
+          >
+            &#8982;
+          </button>
+        )}
         {uiPhase === 'idle' && uiStrokes === 0 && (
-          <div className="dg-hint">Drag from the ball to aim &amp; shoot</div>
+          <div className="dg-hint">Drag ball to aim · Drag elsewhere to pan</div>
         )}
       </div>
 

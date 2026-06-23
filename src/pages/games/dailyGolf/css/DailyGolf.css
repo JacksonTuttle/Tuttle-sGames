@@ -101,6 +101,30 @@
   background: #0d1f0d;
 }
 
+.dg-cam-reset-btn {
+  position: absolute;
+  bottom: 12px;
+  right: 12px;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: rgba(0,0,0,0.50);
+  border: 1.5px solid rgba(255,255,255,0.22);
+  color: rgba(255,255,255,0.75);
+  font-size: 17px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  z-index: 5;
+  line-height: 1;
+  padding: 0;
+  transition: background 0.15s;
+}
+.dg-cam-reset-btn:active {
+  background: rgba(255,255,255,0.15);
+}
+
 .dg-hint {
   position: absolute;
   bottom: 14px;
