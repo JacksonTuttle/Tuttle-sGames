@@ -265,7 +265,7 @@ export default function FiveCrownsHostGame() {
           />
         </div>
 
-        <InviteFriendButton game="fivecrowns" gameLabel="Five Crowns" roomCode={roomId} />
+        <InviteFriendButton game="fivecrowns" gameLabel="Five Crowns" roomCode={roomId} players={players} />
 
         {players.length < 2 && (
           <div className="golf-info">Waiting for at least 1 more player to join...</div>

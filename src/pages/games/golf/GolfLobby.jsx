@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { doc, onSnapshot, updateDoc } from 'firebase/firestore';
+import { doc, getDoc, onSnapshot, updateDoc } from 'firebase/firestore';
 import { db, auth } from '../../../firebase';
 import LobbyPlayerList from '../../../components/LobbyPlayerList';
 import ShareCodeButton from '../../../components/ShareCodeButton';
@@ -61,6 +61,22 @@ export default function GolfLobby() {
     } catch {}
   };
 
+  const handleLeave = async () => {
+    setShowLeaveConfirm(false);
+    try {
+      const roomRef = doc(db, 'golfRooms', roomId);
+      const snap = await getDoc(roomRef);
+      if (snap.exists()) {
+        const data = snap.data();
+        const newPlayers = (data.players || []).filter(p => p.uid !== user.uid);
+        const newReady = Object.fromEntries(Object.entries(data.ready || {}).filter(([k]) => k !== user.uid));
+        await updateDoc(roomRef, { players: newPlayers, ready: newReady });
+      }
+    } catch {}
+    clearActiveGame(user.uid);
+    navigate('/home');
+  };
+
   return (
     <div className="golf-container">
       <div className="golf-header">
@@ -111,7 +127,7 @@ export default function GolfLobby() {
           />
         </div>
 
-        <InviteFriendButton game="golf" gameLabel="Golf" roomCode={roomId} />
+        <InviteFriendButton game="golf" gameLabel="Golf" roomCode={roomId} players={players} />
       </div>
 
       {showLeaveConfirm && (
@@ -119,7 +135,7 @@ export default function GolfLobby() {
           title="Leave Lobby"
           message="Leave this waiting room?"
           actions={[
-            { label: 'Leave', className: 'golf-btn danger', onClick: () => navigate('/home') },
+            { label: 'Leave', className: 'golf-btn danger', onClick: handleLeave },
             { label: 'Cancel', className: 'golf-btn', onClick: () => setShowLeaveConfirm(false) },
           ]}
         />
