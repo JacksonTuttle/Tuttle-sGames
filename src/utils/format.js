@@ -77,7 +77,7 @@ const GAME_LABELS = { golf: 'Golf', fivecrowns: 'Five Crowns' };
  * Pass `friend.lastSeen` and `friend.activeGame` from the user profile doc.
  */
 export function formatUserStatus(lastSeen, activeGame) {
-  if (activeGame?.game) {
+  if (isOnline(lastSeen) && activeGame?.game) {
     const label = GAME_LABELS[activeGame.game] || activeGame.game;
     return activeGame.status === 'playing' ? `Playing ${label}` : `In ${label} lobby`;
   }
