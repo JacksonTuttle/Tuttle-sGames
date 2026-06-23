@@ -49,7 +49,7 @@ export default function GolfLobby() {
 
   const numAI = settings?.numAI || 0;
   const difficulty = settings?.difficulty || 'medium';
-  const totalRounds = settings?.totalRounds || 9;
+  const totalRounds = settings?.totalRounds || 3;
   const totalPlayers = players.length + numAI;
   const isHost = user?.uid === hostUid;
   const isReady = ready[user?.uid] || false;
@@ -70,6 +70,20 @@ export default function GolfLobby() {
 
       <div className="golf-lobby">
         {error && <div className="golf-error">{error}</div>}
+
+        {!isHost && (
+          <div className="lobby-ready-area">
+            <button
+              className={`golf-btn ${isReady ? 'lobby-not-ready-btn' : 'lobby-ready-btn'}`}
+              onClick={handleToggleReady}
+            >
+              {isReady ? 'Not Ready' : 'Ready Up'}
+            </button>
+            <div className="golf-info" style={{ margin: 0 }}>
+              {isReady ? 'Waiting for the host to start the game...' : 'Tap Ready Up when you\'re ready to play!'}
+            </div>
+          </div>
+        )}
 
         <div>
           <div className="golf-section-label">Room Code</div>
@@ -98,19 +112,6 @@ export default function GolfLobby() {
         </div>
 
         <InviteFriendButton game="golf" gameLabel="Golf" roomCode={roomId} />
-
-        {!isHost && (
-          <button
-            className={`golf-btn${isReady ? '' : ' primary'}`}
-            onClick={handleToggleReady}
-          >
-            {isReady ? 'Not Ready' : 'Ready Up'}
-          </button>
-        )}
-
-        <div className="golf-info">
-          {isReady ? 'Waiting for the host to start the game...' : 'Press Ready Up when you\'re ready to play!'}
-        </div>
       </div>
 
       {showLeaveConfirm && (

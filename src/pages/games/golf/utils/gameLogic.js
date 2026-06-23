@@ -194,7 +194,7 @@ export function generateRoomCode() {
  * @param {{ uid: string, name: string }[]} humanPlayers - Authenticated human players
  * @param {{ numAI?: number, difficulty?: string, totalRounds?: number }} [opts]
  */
-export function buildInitialMultiplayerState(humanPlayers, { numAI = 0, difficulty = 'medium', totalRounds = 9 } = {}) {
+export function buildInitialMultiplayerState(humanPlayers, { numAI = 0, difficulty = 'medium', totalRounds = 3 } = {}) {
   const aiPlayers = Array.from({ length: numAI }, (_, i) => ({
     uid: `ai_${i}`,
     name: `AI ${i + 1}`,
@@ -222,6 +222,8 @@ export function buildInitialMultiplayerState(humanPlayers, { numAI = 0, difficul
 
   const firstDiscard = deck.shift();
 
+  const startingPlayerUid = allPlayers[Math.floor(Math.random() * allPlayers.length)].uid;
+
   return {
     round: 1,
     totalRounds,
@@ -233,7 +235,8 @@ export function buildInitialMultiplayerState(humanPlayers, { numAI = 0, difficul
     hands,
     setupFlips,
     players: allPlayers,
-    currentPlayerUid: allPlayers[0].uid,
+    currentPlayerUid: startingPlayerUid,
+    startingPlayerUid,
     turnStep: 'draw',
     drawnCard: null,
     drawnFrom: null,

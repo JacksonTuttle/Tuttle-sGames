@@ -69,3 +69,17 @@ export function formatLastSeen(timestamp) {
   if (diffDay < 7) return `${diffDay}d ago`;
   return 'A while ago';
 }
+
+const GAME_LABELS = { golf: 'Golf', fivecrowns: 'Five Crowns' };
+
+/**
+ * Shows what game a friend is currently in, falling back to last-seen time.
+ * Pass `friend.lastSeen` and `friend.activeGame` from the user profile doc.
+ */
+export function formatUserStatus(lastSeen, activeGame) {
+  if (activeGame?.game) {
+    const label = GAME_LABELS[activeGame.game] || activeGame.game;
+    return activeGame.status === 'playing' ? `Playing ${label}` : `In ${label} lobby`;
+  }
+  return formatLastSeen(lastSeen);
+}

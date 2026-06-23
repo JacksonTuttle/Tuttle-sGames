@@ -10,7 +10,7 @@ const DIFFICULTY_DESC = {
 export default function GolfSetupScreen({ onStart, onBack }) {
   const [numAI, setNumAI] = useState(1);
   const [difficulty, setDifficulty] = useState('medium');
-  const [totalRounds, setTotalRounds] = useState(9);
+  const [totalRounds, setTotalRounds] = useState(3);
 
   return (
     <div className="golf-container">

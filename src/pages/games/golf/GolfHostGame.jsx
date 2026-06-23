@@ -28,7 +28,7 @@ export default function GolfHostGame() {
   // Setup options (chosen before creating the room)
   const [numAI, setNumAI] = useState(0);
   const [difficulty, setDifficulty] = useState('medium');
-  const [totalRounds, setTotalRounds] = useState(9);
+  const [totalRounds, setTotalRounds] = useState(3);
 
   // Room state
   const [phase, setPhase] = useState('setup'); // 'setup' | 'lobby' | 'starting'

@@ -6,7 +6,7 @@ import ShareCodeButton from '../components/ShareCodeButton';
 import ConfirmModal from '../components/ConfirmModal';
 import FriendProfileModal from '../components/FriendProfileModal';
 import DMChatView from '../components/DMChatView';
-import { shortName, formatLastSeen, isOnline, lastSeenMillis } from '../utils/format';
+import { shortName, formatLastSeen, formatUserStatus, isOnline, lastSeenMillis } from '../utils/format';
 import { joinRoomByCode } from '../utils/joinRoom';
 import { GAME_INFO } from '../utils/gameInfo';
 import { useGameInvites } from '../hooks/useGameInvites';
@@ -242,7 +242,7 @@ export default function FriendsPage() {
                       <PlayerAvatar name={friend.displayName || 'Player'} photoURL={friend.photoURL} />
                       <span className="friend-row-info">
                         <span className="friend-row-name">{shortName(friend.displayName || 'Player')}</span>
-                        <span className="friend-row-status">{formatLastSeen(friend.lastSeen)}</span>
+                        <span className="friend-row-status">{formatUserStatus(friend.lastSeen, friend.activeGame)}</span>
                       </span>
                       <div className="friend-row-actions" onClick={e => e.stopPropagation()}>
                         <button className="friend-row-chat-btn" onClick={() => setChatFriend(friend)} aria-label={`Message ${shortName(friend.displayName || 'Player')}`}>

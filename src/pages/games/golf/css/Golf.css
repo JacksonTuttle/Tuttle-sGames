@@ -221,6 +221,38 @@
   cursor: not-allowed;
 }
 
+/* ── LOBBY READY BUTTON ── */
+.lobby-ready-area {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.lobby-ready-btn {
+  background: #22863a;
+  border-color: #2ea043;
+  color: white;
+  font-weight: 700;
+  font-size: 1.05rem;
+  min-height: 52px;
+  width: 100%;
+}
+
+.lobby-ready-btn:active,
+.lobby-ready-btn:hover { background: #2ea043; }
+
+.lobby-not-ready-btn {
+  background: rgba(197,100,48,0.3);
+  border-color: rgba(220,120,60,0.5);
+  color: #ffa07a;
+  font-weight: 600;
+  min-height: 52px;
+  width: 100%;
+}
+
+.lobby-not-ready-btn:active,
+.lobby-not-ready-btn:hover { background: rgba(197,100,48,0.45); }
+
 /* ── CARD ANIMATIONS ── */
 
 /* Discard pile: new card landing (golf-specific — Cards.css handles the hand flip) */

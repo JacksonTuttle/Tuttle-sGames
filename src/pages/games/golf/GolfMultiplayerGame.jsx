@@ -107,7 +107,7 @@ export default function GolfMultiplayerGame() {
   const isMyTurn = gs?.currentPlayerUid === myUid;
   const myHand = gs?.hands?.[myUid] || [];
   const discardTop = gs?.discard?.[gs.discard.length - 1];
-  const totalRounds = gs?.totalRounds || 9;
+  const totalRounds = gs?.totalRounds || 3;
 
   // Host = player whose uid matches roomData.hostUid (can change if original host leaves)
   const isHost = roomData?.hostUid === myUid;

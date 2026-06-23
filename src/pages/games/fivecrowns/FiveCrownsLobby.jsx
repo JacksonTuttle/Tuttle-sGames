@@ -72,6 +72,20 @@ export default function FiveCrownsLobby() {
       <div className="golf-lobby">
         {error && <div className="golf-error">{error}</div>}
 
+        {!isHost && (
+          <div className="lobby-ready-area">
+            <button
+              className={`golf-btn ${isReady ? 'lobby-not-ready-btn' : 'lobby-ready-btn'}`}
+              onClick={handleToggleReady}
+            >
+              {isReady ? 'Not Ready' : 'Ready Up'}
+            </button>
+            <div className="golf-info" style={{ margin: 0 }}>
+              {isReady ? 'Waiting for the host to start the game...' : 'Tap Ready Up when you\'re ready to play!'}
+            </div>
+          </div>
+        )}
+
         <div>
           <div className="golf-section-label">Room Code</div>
           <div className="golf-room-code">{roomId}</div>
@@ -98,19 +112,6 @@ export default function FiveCrownsLobby() {
         </div>
 
         <InviteFriendButton game="fivecrowns" gameLabel="Five Crowns" roomCode={roomId} />
-
-        {!isHost && (
-          <button
-            className={`golf-btn${isReady ? '' : ' primary'}`}
-            onClick={handleToggleReady}
-          >
-            {isReady ? 'Not Ready' : 'Ready Up'}
-          </button>
-        )}
-
-        <div className="golf-info">
-          {isReady ? 'Waiting for the host to start the game...' : 'Press Ready Up when you\'re ready to play!'}
-        </div>
       </div>
 
       {showLeaveConfirm && (

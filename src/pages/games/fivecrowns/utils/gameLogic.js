@@ -351,6 +351,7 @@ export function buildInitialFCState(humanPlayers, { numAI = 0, difficulty = 'med
   const roundSequence = roundSequenceForMode(gameMode);
   const round = roundSequence[0];
   const { deck, discard, hands } = dealFCRound(allPlayers, round);
+  const startingPlayerUid = allPlayers[Math.floor(Math.random() * allPlayers.length)].uid;
   return {
     round,
     roundIndex: 0,
@@ -362,8 +363,8 @@ export function buildInitialFCState(humanPlayers, { numAI = 0, difficulty = 'med
     discard,
     hands,
     players: allPlayers,
-    currentPlayerUid: allPlayers[0].uid,
-    startingPlayerUid: allPlayers[0].uid,
+    currentPlayerUid: startingPlayerUid,
+    startingPlayerUid,
     turnStep: 'draw',
     lastRound: false,
     lastRoundInitiatorUid: null,
