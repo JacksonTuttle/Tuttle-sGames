@@ -114,7 +114,7 @@ export default function FiveCrownsLobby() {
 
         <div>
           <div className="golf-section-label">
-            Players ({totalPlayers}/6) &nbsp;·&nbsp; {totalRounds} Rounds
+            Players ({totalPlayers}/8) &nbsp;·&nbsp; {totalRounds} Rounds
           </div>
           <LobbyPlayerList
             players={players}

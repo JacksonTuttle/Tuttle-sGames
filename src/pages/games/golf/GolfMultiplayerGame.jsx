@@ -219,13 +219,20 @@ export default function GolfMultiplayerGame() {
   const runSetupAutoFlip = useCallback(async (targetUid) => {
     await runTransaction(db, async (t) => {
       const snap = await t.get(roomRef);
-      const cur = snap.data().gameState;
+      const roomDoc = snap.data();
+      const cur = roomDoc.gameState;
       if (cur.phase !== 'setup') return;
       if ((cur.setupFlips?.[targetUid] || 0) >= 2) return;
       const flippedGs = autoFlipPlayerCards(cur, targetUid);
       const curPlayers = cur.players || players;
+      // Only convert to AI if the player has truly gone stale (no presence heartbeat).
+      // If they're still connected but just slow, flip their cards and let them keep playing.
+      const lastPresence = roomDoc.presence?.[targetUid] || 0;
+      const isStale = Date.now() - lastPresence > PRESENCE_STALE_MS;
       const newPlayers = curPlayers.map(p =>
-        p.uid === targetUid && !p.isAI ? { ...p, isAI: true, difficulty: 'hard', wasHuman: true } : p
+        p.uid === targetUid && !p.isAI && isStale
+          ? { ...p, isAI: true, difficulty: 'hard', wasHuman: true }
+          : p
       );
       const newGs = { ...flippedGs, players: newPlayers };
       const allDone = curPlayers.every(p => (newGs.setupFlips[p.uid] || 0) >= 2);

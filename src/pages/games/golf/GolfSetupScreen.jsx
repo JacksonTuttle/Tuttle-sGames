@@ -23,7 +23,7 @@ export default function GolfSetupScreen({ onStart, onBack }) {
         <div className="golf-setup-group">
           <label>Number of AI Opponents</label>
           <div className="golf-option-row">
-            {[1, 2, 3, 4, 5].map(n => (
+            {[1, 2, 3, 4, 5, 6, 7].map(n => (
               <button
                 key={n}
                 className={`golf-option-btn${numAI === n ? ' selected' : ''}`}

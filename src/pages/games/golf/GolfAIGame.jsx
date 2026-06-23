@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { playGoingOutSound, playRoundStartSound, playRoundEndSound, playWinSound, playCardDrawSound, playCardPlaceSound, playOtherTurnSound } from '../../../utils/sound';
 import './css/Golf.css';
 import { auth } from '../../../firebase';
+import { recordGameResult } from '../../../utils/winStreak';
 import PlayingCard from '../../../components/PlayingCard';
 import CardGrid from '../../../components/CardGrid';
 import { DeckPile, DiscardPile } from '../../../components/FeltPiles';
@@ -234,11 +235,17 @@ export default function GolfAIGame() {
     useWinConfetti(!!gs && gs.phase === 'gameOver' && humanTotalForWin === Math.min(humanTotalForWin, ...aiTotalsForWin));
   }
 
+  const recordedResultRef = useRef(false);
   useEffect(() => {
-    if (!gs || gs.phase !== 'gameOver') return;
+    if (!gs || gs.phase !== 'gameOver') { recordedResultRef.current = false; return; }
+    if (recordedResultRef.current) return;
+    recordedResultRef.current = true;
+    const uid = auth.currentUser?.uid;
     const hTotal = gs.humanScores.reduce((s, x) => s + x, 0);
     const aiMin = gs.aiScores.reduce((min, arr) => Math.min(min, arr.reduce((s, x) => s + x, 0)), Infinity);
-    if (hTotal <= aiMin) playWinSound();
+    const won = hTotal <= aiMin;
+    if (won) playWinSound();
+    if (uid) recordGameResult(uid, won, 'golf');
   }, [gs?.phase]);
 
   // Scroll the active opponent's seat into the center of the AI zone so the

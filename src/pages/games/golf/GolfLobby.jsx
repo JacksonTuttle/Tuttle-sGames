@@ -113,7 +113,7 @@ export default function GolfLobby() {
 
         <div>
           <div className="golf-section-label">
-            Players ({totalPlayers}/6) &nbsp;·&nbsp; {totalRounds} holes
+            Players ({totalPlayers}/8) &nbsp;·&nbsp; {totalRounds} holes
           </div>
           <LobbyPlayerList
             players={players}

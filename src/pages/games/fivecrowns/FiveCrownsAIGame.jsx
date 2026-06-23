@@ -1,6 +1,7 @@
 import { useState, useRef, useCallback, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { auth } from '../../../firebase';
+import { recordGameResult } from '../../../utils/winStreak';
 import { DeckPile, DiscardPile } from '../../../components/FeltPiles';
 import PlayerStandingsList from '../../../components/PlayerStandingsList';
 import ConfirmModal from '../../../components/ConfirmModal';
@@ -221,13 +222,21 @@ export default function FiveCrownsAIGame() {
     prevCurrentPlayerRef.current = gs.currentPlayer;
   }, [gs?.currentPlayer, gs?.phase]);
 
-  // Confetti + win sound when the human wins
+  // Confetti + win sound + stats when the human wins
   {
     const humanTotalForWin = gs?.humanScores?.reduce((s, x) => s + x, 0) ?? 0;
     const aiTotalsForWin = (gs?.aiScores ?? []).map(arr => arr.reduce((s, x) => s + x, 0));
     const didWin = !!gs && gs.phase === 'gameOver' && humanTotalForWin === Math.min(humanTotalForWin, ...aiTotalsForWin);
     useWinConfetti(didWin);
-    useEffect(() => { if (didWin) playWinSound(); }, [didWin]); // eslint-disable-line react-hooks/exhaustive-deps
+    const recordedResultRef = useRef(false); // eslint-disable-line react-hooks/rules-of-hooks
+    useEffect(() => { // eslint-disable-line react-hooks/rules-of-hooks
+      if (!gs || gs.phase !== 'gameOver') { recordedResultRef.current = false; return; }
+      if (recordedResultRef.current) return;
+      recordedResultRef.current = true;
+      if (didWin) playWinSound();
+      const uid = auth.currentUser?.uid;
+      if (uid) recordGameResult(uid, didWin, 'fivecrowns');
+    }, [gs?.phase]); // eslint-disable-line react-hooks/exhaustive-deps
   }
 
   // Scroll the active opponent's seat into the center of the AI zone so the

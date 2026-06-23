@@ -63,27 +63,25 @@ export default function InviteFriendButton({ game, gameLabel, roomCode, players 
   return (
     <div>
       <div className="golf-section-label">Invite a Friend to {gameLabel}</div>
-      {friends.length === 0 ? (
+      {friends.filter(f => !players.some(p => p.uid === f.uid)).length === 0 ? (
         <div className="golf-info">None of your friends are online right now.</div>
       ) : (
         <div className="golf-player-list">
-          {friends.map(f => {
+          {friends.filter(f => !players.some(p => p.uid === f.uid)).map(f => {
             const sent = sentTo.has(f.uid);
-            const joined = players.some(p => p.uid === f.uid);
             return (
               <div key={f.uid} className="golf-player-item">
                 <span className="friend-status-dot online" />
                 <PlayerAvatar name={f.displayName || 'Player'} photoURL={f.photoURL} />
                 <span style={{ flex: 1 }}>
                   <span style={{ display: 'block' }}>{shortName(f.displayName || 'Player')}</span>
-                  {joined && <span style={{ fontSize: '0.75rem', color: '#4ade80' }}>In lobby</span>}
                 </span>
                 <button
                   className="golf-btn primary small"
-                  disabled={sent || joined}
+                  disabled={sent}
                   onClick={() => handleInvite(f)}
                 >
-                  {joined ? 'Joined!' : sent ? 'Invited' : 'Invite'}
+                  {sent ? 'Invited' : 'Invite'}
                 </button>
               </div>
             );

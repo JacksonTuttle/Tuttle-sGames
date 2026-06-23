@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { doc, setDoc, onSnapshot, updateDoc, serverTimestamp } from 'firebase/firestore';
+import { doc, getDoc, setDoc, onSnapshot, updateDoc, serverTimestamp } from 'firebase/firestore';
 import { db, auth } from '../../../firebase';
 import { generateRoomCode, buildInitialFCState, roundSequenceForMode } from './utils/gameLogic';
 import LobbyPlayerList from '../../../components/LobbyPlayerList';
@@ -89,7 +89,7 @@ export default function FiveCrownsHostGame() {
         ready: { [user.uid]: true },
         gameState: null,
         settings: { numAI, difficulty, manualGrouping, gameMode },
-        maxHumanPlayers: 6 - numAI,
+        maxHumanPlayers: 8 - numAI,
         createdAt: serverTimestamp(),
       });
       setRoomId(code);
@@ -113,6 +113,21 @@ export default function FiveCrownsHostGame() {
     }
   };
 
+  const handleKick = async (uid) => {
+    if (!roomId) return;
+    try {
+      const roomRef = doc(db, 'fivecrownRooms', roomId);
+      const snap = await getDoc(roomRef);
+      if (snap.exists()) {
+        const data = snap.data();
+        const newPlayers = (data.players || []).filter(p => p.uid !== uid);
+        const newReady = Object.fromEntries(Object.entries(data.ready || {}).filter(([k]) => k !== uid));
+        await updateDoc(roomRef, { players: newPlayers, ready: newReady });
+      }
+      clearActiveGame(uid);
+    } catch {}
+  };
+
   if (phase === 'setup') {
     return (
       <div className="golf-container fc-scope">
@@ -125,7 +140,7 @@ export default function FiveCrownsHostGame() {
           <div className="golf-setup-group">
             <label>AI Opponents (optional)</label>
             <div className="golf-option-row">
-              {[0, 1, 2, 3, 4].map(n => (
+              {[0, 1, 2, 3, 4, 5, 6, 7].map(n => (
                 <button
                   key={n}
                   className={`golf-option-btn${numAI === n ? ' selected' : ''}`}
@@ -137,8 +152,8 @@ export default function FiveCrownsHostGame() {
             </div>
             <span className="golf-difficulty-desc">
               {numAI > 0
-                ? `${numAI} AI bot${numAI > 1 ? 's' : ''} · up to ${6 - numAI} human${6 - numAI > 1 ? 's' : ''} total`
-                : 'Up to 6 human players'}
+                ? `${numAI} AI bot${numAI > 1 ? 's' : ''} · up to ${8 - numAI} human${8 - numAI > 1 ? 's' : ''} total`
+                : 'Up to 8 human players'}
             </span>
           </div>
 
@@ -252,7 +267,7 @@ export default function FiveCrownsHostGame() {
 
         <div>
           <div className="golf-section-label">
-            Players ({totalPlayers}/6) &nbsp;·&nbsp; {totalRounds} Rounds
+            Players ({totalPlayers}/8) &nbsp;·&nbsp; {totalRounds} Rounds
           </div>
           <LobbyPlayerList
             players={players}
@@ -262,6 +277,7 @@ export default function FiveCrownsHostGame() {
             showYou
             aiAvatarStyle={AI_AVATAR_STYLE}
             ready={ready}
+            onKick={handleKick}
           />
         </div>
 
