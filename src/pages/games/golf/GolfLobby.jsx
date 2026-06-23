@@ -43,9 +43,14 @@ export default function GolfLobby() {
       setHostUid(data.hostUid || null);
       if (data.status === 'playing') navigate(`/golf/game/${roomId}`);
       if (data.status === 'cancelled') navigate('/home');
+      // Detect kick: still waiting but this user is no longer in the players list
+      if (data.status === 'waiting' && user?.uid && !(data.players || []).some(p => p.uid === user.uid)) {
+        sessionStorage.setItem('homeToast', 'You were removed from the lobby.');
+        navigate('/home');
+      }
     });
     return unsub;
-  }, [roomId, navigate]);
+  }, [roomId, navigate, user?.uid]);
 
   const numAI = settings?.numAI || 0;
   const difficulty = settings?.difficulty || 'medium';

@@ -7,7 +7,7 @@
  *   longestWinStreak — the highest winStreak ever reached
  *   stats.{game}    — { wins, losses } per game key (e.g. 'golf', 'fivecrowns')
  */
-import { doc, getDoc, setDoc, increment } from 'firebase/firestore';
+import { doc, getDoc, setDoc, updateDoc, increment } from 'firebase/firestore';
 import { db } from '../firebase';
 
 export async function fetchWinStreak(uid) {
@@ -53,9 +53,15 @@ export async function recordGameResult(uid, won, game) {
       longestWinStreak: Math.max(data.longestWinStreak || 0, newStreak),
     };
     if (game) {
+      // updateDoc correctly interprets "stats.golf.wins" as a nested path.
+      // setDoc (even with merge:true) treats dotted keys as literal field names.
       updates[`stats.${game}.${won ? 'wins' : 'losses'}`] = increment(1);
     }
-    await setDoc(ref, updates, { merge: true });
+    if (snap.exists()) {
+      await updateDoc(ref, updates);
+    } else {
+      await setDoc(ref, updates, { merge: true });
+    }
   } catch {
     // Best-effort — a failed write just means the streak/stats don't update this time
   }
