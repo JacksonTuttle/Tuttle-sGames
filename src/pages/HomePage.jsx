@@ -192,12 +192,24 @@ export default function HomePage() {
     return listenUserProfiles(friendUids, (profiles) => {
       const prev = seenOnlineRef.current;
       const next = new Map();
+      let notified = null; // lazy-loaded from sessionStorage
       for (const p of profiles) {
         const online = isOnline(p.lastSeen);
         next.set(p.uid, online);
-        if (prev && online && !prev.get(p.uid)) {
-          setToast({ msg: `${shortName(p.displayName || 'A friend')} is now online`, id: Date.now() });
-          playLobbyPing();
+        // Only fire the toast when the friend transitions offline→online AND we
+        // haven't already notified for them this session (prevents re-firing every
+        // time the component remounts due to Firestore's cached→server two-shot).
+        if (prev !== null && online && !prev.get(p.uid)) {
+          if (!notified) {
+            try { notified = new Set(JSON.parse(sessionStorage.getItem('onlineToasted') || '[]')); }
+            catch { notified = new Set(); }
+          }
+          if (!notified.has(p.uid)) {
+            setToast({ msg: `${shortName(p.displayName || 'A friend')} is now online`, id: Date.now() });
+            playLobbyPing();
+            notified.add(p.uid);
+            try { sessionStorage.setItem('onlineToasted', JSON.stringify([...notified])); } catch {}
+          }
         }
       }
       seenOnlineRef.current = next;

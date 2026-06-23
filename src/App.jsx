@@ -27,6 +27,7 @@ import FiveCrownsMultiplayerGame from "./pages/games/fivecrowns/FiveCrownsMultip
 import BlackjackTable from "./pages/games/blackjack/BlackjackTable";
 import BlackjackHowToPlay from "./pages/games/blackjack/BlackjackHowToPlay";
 import DailyGolfGame from "./pages/games/dailyGolf/DailyGolfGame";
+import GlobalDMToast from "./components/GlobalDMToast";
 
 export default function App() {
   useEffect(() => {
@@ -41,6 +42,7 @@ export default function App() {
 
   return (
     <Router>
+      <GlobalDMToast />
       <Routes>
 
         {/* ── PUBLIC (no login required) ── */}
