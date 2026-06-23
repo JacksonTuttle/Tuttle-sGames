@@ -16,9 +16,9 @@ import './css/DailyGolf.css';
 
 const LOGICAL_W   = 320;
 const LOGICAL_H   = 580;
-const Y_COMPRESS  = 0.44;   // steep camera angle (reference-style)
+const Y_COMPRESS  = 0.30;   // low side-on camera angle (putt.day style)
 const Z_SCALE     = 5.5;   // ball lifts visibly into the air
-const PERSP       = 0.42;  // strong perspective — horizon narrows 42%
+const PERSP       = 0.36;  // moderate perspective
 const GRAVITY     = 0.12;
 const BOUNCE_REST = 0.38;
 const LAND_FRIC   = 0.85;
@@ -237,11 +237,11 @@ function computeCamera(ball, cup, ch, scale) {
 
 // ── CANVAS DRAWING ────────────────────────────────────────────────────────────
 
-// Draw a 3D conical tree at world position (wx, wy)
-function draw3DTree(ctx, wx2, wy2, radius) {
-  const cx  = wsx(wx2, wy2);
-  const cy  = wsy(wy2);
-  const ps  = pscale(wy2);
+// Draw a 3D conical tree — accepts rotation-aware screen-coord helpers
+function draw3DTree(ctx, wx2, wy2, radius, rvsx, rvsy, rpscale) {
+  const cx  = rvsx(wx2, wy2);
+  const cy  = rvsy(wx2, wy2);
+  const ps  = rpscale(wx2, wy2);
   const tw  = radius * ps * 0.95;   // base half-width
   const th  = radius * 2.0;         // tree height in screen px
 
@@ -305,57 +305,77 @@ function drawCanvas(canvas, gs, viewRef) {
   const zoom     = viewRef.current.zoom ?? 1;
   const effScale = scale * zoom;
 
-  ctx.clearRect(0, 0, cw, ch);
+  // ── Camera rotation helpers ───────────────────────────────────────────────
+  const angle = viewRef.current.cameraAngle || 0;
+  const cosA  = Math.cos(angle), sinA = Math.sin(angle);
+  const pivX  = (gs.ball.x + gs.hole.cup.x) / 2;
+  const pivY  = (gs.ball.y + gs.hole.cup.y) / 2;
+  const rw = (wx, wy) => {
+    const dx = wx - pivX, dy = wy - pivY;
+    return { x: cosA * dx - sinA * dy + pivX, y: sinA * dx + cosA * dy + pivY };
+  };
+  const rvsx    = (wx, wy)       => { const p = rw(wx, wy); return wsx(p.x, p.y); };
+  const rvsy    = (wx, wy, wz=0) => { const p = rw(wx, wy); return wsy(p.y, wz); };
+  const rpscale = (wx, wy)       => { const p = rw(wx, wy); return pscale(p.y); };
+  const rtrap   = (wx1, wy1, wx2, wy2) => {
+    ctx.beginPath();
+    ctx.moveTo(rvsx(wx1, wy1), rvsy(wx1, wy1));
+    ctx.lineTo(rvsx(wx2, wy1), rvsy(wx2, wy1));
+    ctx.lineTo(rvsx(wx2, wy2), rvsy(wx2, wy2));
+    ctx.lineTo(rvsx(wx1, wy2), rvsy(wx1, wy2));
+    ctx.closePath();
+  };
 
-  // Dark rough background
-  ctx.fillStyle = '#1a3a0a';
+  ctx.clearRect(0, 0, cw, ch);
+  ctx.fillStyle = '#16103a';
   ctx.fillRect(0, 0, cw, ch);
 
   ctx.save();
 
-  // Camera: no rotation — zoom + pan only so pseudo-3D perspective stays intact.
-  // Ball at 80% from top; horizontally centered on the midpoint between ball and cup.
-  const ballLogX = wsx(gs.ball.x, gs.ball.y);
-  const ballLogY = wsy(gs.ball.y, 0);
-  const cupLogX  = wsx(gs.hole.cup.x, gs.hole.cup.y);
-  const ox = cw * 0.50 - ((ballLogX + cupLogX) / 2) * effScale + (viewRef.current.panX || 0);
-  const oy = ch * 0.80 - ballLogY * effScale + (viewRef.current.panY || 0);
+  // Camera: centre on rotated ball+cup midpoint, ball near bottom
+  const ballRot  = rw(gs.ball.x, gs.ball.y);
+  const cupRot   = rw(gs.hole.cup.x, gs.hole.cup.y);
+  const ballLogX = wsx(ballRot.x, ballRot.y);
+  const ballLogY = wsy(ballRot.y, 0);
+  const cupLogX  = wsx(cupRot.x,  cupRot.y);
+  const ox = cw * 0.50 - ((ballLogX + cupLogX) / 2) * effScale;
+  const oy = ch * 0.80 - ballLogY * effScale;
   ctx.translate(ox, oy);
   ctx.scale(effScale, effScale);
 
-  // Sky above cup, rough below (fixed logical-space rects, no rotation needed)
-  const cupLY = wsy(gs.hole.cup.y, 0);
-  ctx.fillStyle = '#3d8ab5';
+  // Sky above cup, dark below
+  const cupLY = wsy(cupRot.y, 0);
+  ctx.fillStyle = '#231654';
   ctx.fillRect(-1000, -1000, 2000, 1000 + cupLY);
-  ctx.fillStyle = '#1e380e';
+  ctx.fillStyle = '#0d0a1e';
   ctx.fillRect(-1000, cupLY, 2000, 1000);
 
-  const segsOrdered = [...gs.hole.segments].sort((a, b) => a.y - b.y);
-
-  // Build painter-order draw list: segments + trees sorted by world Y
+  // Painter order: sort by rotated depth (far → near)
+  const depthOf = (wx, wy) => rw(wx, wy).y;
+  const segsOrdered = [...gs.hole.segments].sort((a, b) => depthOf(a.x, a.y) - depthOf(b.x, b.y));
   const drawList = [];
-  segsOrdered.forEach(seg => drawList.push({ type: 'seg', y: seg.y, data: seg }));
-  gs.hole.trees?.forEach(t => drawList.push({ type: 'tree', y: t.cy, data: t }));
-  drawList.sort((a, b) => a.y - b.y);
+  segsOrdered.forEach(seg => drawList.push({ type: 'seg',  depth: depthOf(seg.x, seg.y),    data: seg }));
+  gs.hole.trees?.forEach(t  => drawList.push({ type: 'tree', depth: depthOf(t.cx, t.cy),     data: t   }));
+  drawList.sort((a, b) => a.depth - b.depth);
 
-  // Water (always behind fairways)
+  // Wall drop height in logical pixels
+  const WALL_DROP = 12;
+
+  // Water
   gs.hole.water.forEach(w => {
     const wl = w.x, wr = w.x + w.w, wt = w.y, wb = w.y + w.h;
-    trapPath(ctx, wl, wt, wr, wb);
-    const wg = ctx.createLinearGradient(0, wsy(wt), 0, wsy(wb));
-    wg.addColorStop(0, '#2563eb');
-    wg.addColorStop(1, '#1e40af');
-    ctx.fillStyle = wg;
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(147,197,253,0.28)';
-    ctx.lineWidth = 1.1;
+    rtrap(wl, wt, wr, wb);
+    const wg = ctx.createLinearGradient(0, rvsy(wl, wt), 0, rvsy(wl, wb));
+    wg.addColorStop(0, '#2563eb'); wg.addColorStop(1, '#1e40af');
+    ctx.fillStyle = wg; ctx.fill();
+    ctx.strokeStyle = 'rgba(147,197,253,0.28)'; ctx.lineWidth = 1.1;
     const steps = Math.floor(w.h / 20);
     for (let i = 1; i < steps; i++) {
       const wy2 = wt + (w.h * i) / steps;
-      const lx = wsx(wl + 6, wy2), rx = wsx(wr - 6, wy2), sy2 = wsy(wy2);
+      const lx2 = rvsx(wl + 6, wy2), rx2 = rvsx(wr - 6, wy2), sy2 = rvsy(wl, wy2);
       ctx.beginPath();
-      ctx.moveTo(lx, sy2);
-      ctx.bezierCurveTo(lx + (rx-lx)*0.3, sy2 - 2, lx + (rx-lx)*0.7, sy2 + 2, rx, sy2);
+      ctx.moveTo(lx2, sy2);
+      ctx.bezierCurveTo(lx2+(rx2-lx2)*0.3, sy2-2, lx2+(rx2-lx2)*0.7, sy2+2, rx2, sy2);
       ctx.stroke();
     }
   });
@@ -363,59 +383,72 @@ function drawCanvas(canvas, gs, viewRef) {
   // Fairways + trees in painter order
   drawList.forEach(item => {
     if (item.type === 'tree') {
-      draw3DTree(ctx, item.data.cx, item.data.cy, item.data.r);
+      draw3DTree(ctx, item.data.cx, item.data.cy, item.data.r, rvsx, rvsy, rpscale);
       return;
     }
     const seg = item.data;
     const x1 = seg.x - seg.w/2, y1 = seg.y - seg.h/2;
     const x2 = seg.x + seg.w/2, y2 = seg.y + seg.h/2;
-    const fy1 = wsy(y1), fy2 = wsy(y2);
+
+    // Platform front wall (y2 = nearest edge)
+    ctx.fillStyle = '#7B3811';
+    ctx.beginPath();
+    ctx.moveTo(rvsx(x1, y2), rvsy(x1, y2));
+    ctx.lineTo(rvsx(x2, y2), rvsy(x2, y2));
+    ctx.lineTo(rvsx(x2, y2), rvsy(x2, y2) + WALL_DROP);
+    ctx.lineTo(rvsx(x1, y2), rvsy(x1, y2) + WALL_DROP);
+    ctx.closePath(); ctx.fill();
+
+    // Platform right wall (x2 edge)
+    ctx.fillStyle = '#5a2508';
+    ctx.beginPath();
+    ctx.moveTo(rvsx(x2, y1), rvsy(x2, y1));
+    ctx.lineTo(rvsx(x2, y2), rvsy(x2, y2));
+    ctx.lineTo(rvsx(x2, y2), rvsy(x2, y2) + WALL_DROP);
+    ctx.lineTo(rvsx(x2, y1), rvsy(x2, y1) + WALL_DROP);
+    ctx.closePath(); ctx.fill();
+
+    // Platform left wall (x1 edge)
+    ctx.beginPath();
+    ctx.moveTo(rvsx(x1, y1), rvsy(x1, y1));
+    ctx.lineTo(rvsx(x1, y2), rvsy(x1, y2));
+    ctx.lineTo(rvsx(x1, y2), rvsy(x1, y2) + WALL_DROP);
+    ctx.lineTo(rvsx(x1, y1), rvsy(x1, y1) + WALL_DROP);
+    ctx.closePath(); ctx.fill();
 
     // Rough border
     ctx.fillStyle = '#3a7022';
-    trapPath(ctx, x1 - 14, y1 - 14, x2 + 14, y2 + 14);
-    ctx.fill();
+    rtrap(x1 - 10, y1 - 10, x2 + 10, y2 + 10); ctx.fill();
 
     // Fairway surface
-    trapPath(ctx, x1, y1, x2, y2);
+    rtrap(x1, y1, x2, y2);
+    const fy1 = rvsy(x1, y1), fy2 = rvsy(x1, y2);
     const fg = ctx.createLinearGradient(0, fy1, 0, fy2);
-    fg.addColorStop(0,   '#4ec44e');
-    fg.addColorStop(0.5, '#46b846');
-    fg.addColorStop(1,   '#38a038');
-    ctx.fillStyle = fg;
-    ctx.fill();
+    fg.addColorStop(0, '#4ec44e'); fg.addColorStop(0.5, '#46b846'); fg.addColorStop(1, '#38a038');
+    ctx.fillStyle = fg; ctx.fill();
 
     // Mow stripes (clipped)
     ctx.save();
-    trapPath(ctx, x1, y1, x2, y2);
-    ctx.clip();
-    ctx.strokeStyle = 'rgba(255,255,255,0.045)';
-    ctx.lineWidth = 12;
+    rtrap(x1, y1, x2, y2); ctx.clip();
+    ctx.strokeStyle = 'rgba(255,255,255,0.045)'; ctx.lineWidth = 12;
     const scrH  = fy2 - fy1;
-    const startX = wsx(x1, y2) - Math.abs(scrH);
-    const endX   = wsx(x2, y2) + Math.abs(scrH);
+    const startX = rvsx(x1, y2) - Math.abs(scrH);
+    const endX   = rvsx(x2, y2) + Math.abs(scrH);
     for (let sx = startX; sx < endX; sx += 34) {
-      ctx.beginPath();
-      ctx.moveTo(sx, fy1);
-      ctx.lineTo(sx - scrH * 0.22, fy2);
-      ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(sx, fy1); ctx.lineTo(sx - scrH * 0.22, fy2); ctx.stroke();
     }
     ctx.restore();
   });
 
-  // ── Bunkers ───────────────────────────────────────────────────────────────
+  // Bunkers
   gs.hole.bunkers.forEach(b => {
-    const bcx = wsx(b.cx, b.cy), bcy2 = wsy(b.cy);
-    const brx = b.r * pscale(b.cy) * 0.96;
+    const bcx = rvsx(b.cx, b.cy), bcy2 = rvsy(b.cx, b.cy);
+    const brx = b.r * rpscale(b.cx, b.cy) * 0.96;
     const bry = b.r * Y_COMPRESS * 0.68;
-    const bg = ctx.createRadialGradient(bcx - brx*0.28, bcy2 - bry*0.28, 1, bcx, bcy2, Math.max(brx, bry));
-    bg.addColorStop(0,   '#f8e08a');
-    bg.addColorStop(0.6, '#d4960a');
-    bg.addColorStop(1,   '#a06400');
+    const bg = ctx.createRadialGradient(bcx-brx*0.28, bcy2-bry*0.28, 1, bcx, bcy2, Math.max(brx,bry));
+    bg.addColorStop(0, '#f8e08a'); bg.addColorStop(0.6, '#d4960a'); bg.addColorStop(1, '#a06400');
     ctx.fillStyle = bg;
-    ctx.beginPath();
-    ctx.ellipse(bcx, bcy2, brx, bry, 0, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.beginPath(); ctx.ellipse(bcx, bcy2, brx, bry, 0, 0, Math.PI*2); ctx.fill();
     ctx.fillStyle = 'rgba(180,130,0,0.16)';
     for (let i = 0; i < 12; i++) {
       ctx.beginPath();
@@ -424,194 +457,124 @@ function drawCanvas(canvas, gs, viewRef) {
     }
   });
 
-  // ── Green + fringe ────────────────────────────────────────────────────────
+  // Green + fringe
   if (gs.hole.green) {
     const { cx, cy, r } = gs.hole.green;
-    const gcx = wsx(cx, cy), gcy2 = wsy(cy);
-    const grx = r * pscale(cy),  gry = r * Y_COMPRESS * 0.70;
-    const frx = (r + FRINGE_PAD) * pscale(cy);
-    const fry = (r + FRINGE_PAD) * Y_COMPRESS * 0.70;
-
+    const gcx = rvsx(cx, cy), gcy2 = rvsy(cx, cy);
+    const grx = r * rpscale(cx, cy),              gry = r * Y_COMPRESS * 0.70;
+    const frx = (r + FRINGE_PAD) * rpscale(cx, cy), fry = (r + FRINGE_PAD) * Y_COMPRESS * 0.70;
     ctx.fillStyle = '#7ee87e';
-    ctx.beginPath();
-    ctx.ellipse(gcx, gcy2, frx, fry, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    const gg = ctx.createRadialGradient(gcx - grx*0.22, gcy2 - gry*0.22, 1, gcx, gcy2, Math.max(grx,gry)*1.1);
-    gg.addColorStop(0,   '#5ce880');
-    gg.addColorStop(0.6, '#2ac862');
-    gg.addColorStop(1,   '#1aaa48');
+    ctx.beginPath(); ctx.ellipse(gcx, gcy2, frx, fry, 0, 0, Math.PI*2); ctx.fill();
+    const gg = ctx.createRadialGradient(gcx-grx*0.22, gcy2-gry*0.22, 1, gcx, gcy2, Math.max(grx,gry)*1.1);
+    gg.addColorStop(0, '#5ce880'); gg.addColorStop(0.6, '#2ac862'); gg.addColorStop(1, '#1aaa48');
     ctx.fillStyle = gg;
-    ctx.beginPath();
-    ctx.ellipse(gcx, gcy2, grx, gry, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.strokeStyle = 'rgba(255,255,255,0.09)';
-    ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.ellipse(gcx, gcy2, grx, gry, 0, 0, Math.PI*2); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.09)'; ctx.lineWidth = 2.5;
     for (let rr = 0.38; rr < 0.95; rr += 0.30) {
-      ctx.beginPath();
-      ctx.ellipse(gcx, gcy2, grx*rr, gry*rr, 0, 0, Math.PI * 2);
-      ctx.stroke();
+      ctx.beginPath(); ctx.ellipse(gcx, gcy2, grx*rr, gry*rr, 0, 0, Math.PI*2); ctx.stroke();
     }
   }
 
-  // ── Cup ───────────────────────────────────────────────────────────────────
-  const cupSX = wsx(gs.hole.cup.x, gs.hole.cup.y);
-  const cupSY = wsy(gs.hole.cup.y);
+  // Cup
+  const cupSX = rvsx(gs.hole.cup.x, gs.hole.cup.y);
+  const cupSY = rvsy(gs.hole.cup.x, gs.hole.cup.y);
   ctx.save();
-  ctx.shadowColor = 'rgba(0,0,0,0.9)';
-  ctx.shadowBlur  = 9;
-  ctx.fillStyle   = '#020202';
+  ctx.shadowColor = 'rgba(0,0,0,0.9)'; ctx.shadowBlur = 9; ctx.fillStyle = '#020202';
   ctx.beginPath();
-  ctx.ellipse(cupSX, cupSY, CUP_RADIUS * pscale(gs.hole.cup.y), CUP_RADIUS * Y_COMPRESS * 0.70, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
-
-  ctx.strokeStyle = 'rgba(255,255,255,0.95)';
-  ctx.lineWidth   = 2;
-  ctx.lineCap     = 'round';
-  ctx.beginPath();
-  ctx.moveTo(cupSX, cupSY - 2);
-  ctx.lineTo(cupSX, cupSY - 44);
-  ctx.stroke();
+  ctx.ellipse(cupSX, cupSY, CUP_RADIUS*rpscale(gs.hole.cup.x,gs.hole.cup.y), CUP_RADIUS*Y_COMPRESS*0.70, 0, 0, Math.PI*2);
+  ctx.fill(); ctx.restore();
+  ctx.strokeStyle = 'rgba(255,255,255,0.95)'; ctx.lineWidth = 2; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(cupSX, cupSY-2); ctx.lineTo(cupSX, cupSY-44); ctx.stroke();
   ctx.fillStyle = '#dc2626';
   ctx.beginPath();
-  ctx.moveTo(cupSX,      cupSY - 44);
-  ctx.lineTo(cupSX + 24, cupSY - 36);
-  ctx.lineTo(cupSX,      cupSY - 28);
-  ctx.closePath();
-  ctx.fill();
+  ctx.moveTo(cupSX, cupSY-44); ctx.lineTo(cupSX+24, cupSY-36); ctx.lineTo(cupSX, cupSY-28);
+  ctx.closePath(); ctx.fill();
 
-  // ── Tee markers ───────────────────────────────────────────────────────────
+  // Tee markers
   if (gs.strokes === 0 && gs.phase !== 'scored') {
     const { x: tx, y: ty } = gs.hole.tee;
-    ctx.fillStyle   = '#16a34a';
-    ctx.strokeStyle = 'rgba(255,255,255,0.55)';
-    ctx.lineWidth   = 1.5;
-    trapPath(ctx, tx - 18, ty - 9, tx + 18, ty + 9);
-    ctx.fill();
-    ctx.stroke();
+    ctx.fillStyle = '#16a34a'; ctx.strokeStyle = 'rgba(255,255,255,0.55)'; ctx.lineWidth = 1.5;
+    rtrap(tx-18, ty-9, tx+18, ty+9); ctx.fill(); ctx.stroke();
     [-9, 9].forEach(offX => {
-      const px = wsx(tx + offX, ty), py = wsy(ty);
-      ctx.strokeStyle = 'rgba(255,255,255,0.80)';
-      ctx.lineWidth = 1.5;
-      ctx.beginPath(); ctx.moveTo(px, py + 5); ctx.lineTo(px, py - 14); ctx.stroke();
+      const px2 = rvsx(tx+offX, ty), py2 = rvsy(tx+offX, ty);
+      ctx.strokeStyle = 'rgba(255,255,255,0.80)'; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(px2, py2+5); ctx.lineTo(px2, py2-14); ctx.stroke();
       ctx.fillStyle = '#fef08a';
-      ctx.beginPath(); ctx.arc(px, py - 14, 3.5, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(px2, py2-14, 3.5, 0, Math.PI*2); ctx.fill();
     });
   }
 
-  // ── Distance to cup (shown when idle or aiming) ──────────────────────────
+  // Distance to cup
   if ((gs.phase === 'idle' || gs.phase === 'aiming') && gs.phase !== 'scored') {
-    const ballGX = wsx(gs.ball.x, gs.ball.y);
-    const ballGY = wsy(gs.ball.y, 0);
+    const ballGX = rvsx(gs.ball.x, gs.ball.y);
+    const ballGY = rvsy(gs.ball.x, gs.ball.y, 0);
     const wDist  = Math.hypot(gs.ball.x - gs.hole.cup.x, gs.ball.y - gs.hole.cup.y);
     const yds    = Math.round(wDist * 0.85);
     ctx.save();
-    ctx.strokeStyle = 'rgba(255,255,255,0.10)';
-    ctx.lineWidth = 1;
-    ctx.setLineDash([5, 10]);
-    ctx.beginPath();
-    ctx.moveTo(ballGX, ballGY);
-    ctx.lineTo(cupSX, cupSY);
-    ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,255,255,0.10)'; ctx.lineWidth = 1; ctx.setLineDash([5,10]);
+    ctx.beginPath(); ctx.moveTo(ballGX, ballGY); ctx.lineTo(cupSX, cupSY); ctx.stroke();
     ctx.setLineDash([]);
-    ctx.fillStyle = 'rgba(255,255,255,0.50)';
-    ctx.font = 'bold 11px system-ui, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(`${yds}`, (ballGX + cupSX) / 2, (ballGY + cupSY) / 2 - 7);
+    ctx.fillStyle = 'rgba(255,255,255,0.50)'; ctx.font = 'bold 11px system-ui,sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(`${yds}`, (ballGX+cupSX)/2, (ballGY+cupSY)/2-7);
     ctx.restore();
   }
 
-  // ── Aim: power arc + direction line ──────────────────────────────────────
+  // Aim arc + direction line
   if (gs.phase === 'aiming' && gs.drag) {
-    const bsx  = wsx(gs.ball.x, gs.ball.y);
-    const bsy2 = wsy(gs.ball.y, gs.ball.z);
-    const dsx  = wsx(gs.drag.current.x, gs.drag.current.y);
-    const dsy2 = wsy(gs.drag.current.y);
-    const sDist = Math.hypot(bsx - dsx, bsy2 - dsy2);
+    const bsx  = rvsx(gs.ball.x, gs.ball.y);
+    const bsy2 = rvsy(gs.ball.x, gs.ball.y, gs.ball.z);
+    const dsx  = rvsx(gs.drag.current.x, gs.drag.current.y);
+    const dsy2 = rvsy(gs.drag.current.x, gs.drag.current.y);
+    const sDist = Math.hypot(bsx-dsx, bsy2-dsy2);
     const pow   = Math.min(sDist, MAX_DRAG_PX) / MAX_DRAG_PX;
     if (sDist > 3) {
-      const shotAng = Math.atan2(bsy2 - dsy2, bsx - dsx);
-      const arcR    = 26;
-
-      // Background ring
-      ctx.lineWidth = 5;
-      ctx.strokeStyle = 'rgba(255,255,255,0.12)';
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.arc(bsx, bsy2, arcR, 0, Math.PI * 2);
-      ctx.stroke();
-
-      // Power fill arc: green → yellow → red
-      const r = Math.round(Math.min(1, pow * 2) * 255);
-      const g = Math.round(Math.max(0, 1 - (pow - 0.5) * 2) * 220);
-      ctx.strokeStyle = `rgba(${r},${g},30,0.92)`;
-      ctx.lineWidth = 5;
-      ctx.beginPath();
-      ctx.arc(bsx, bsy2, arcR, -Math.PI / 2, -Math.PI / 2 + pow * Math.PI * 2);
-      ctx.stroke();
+      const shotAng = Math.atan2(bsy2-dsy2, bsx-dsx);
+      const arcR = 26;
+      ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(255,255,255,0.12)'; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.arc(bsx, bsy2, arcR, 0, Math.PI*2); ctx.stroke();
+      const r = Math.round(Math.min(1,pow*2)*255);
+      const g2 = Math.round(Math.max(0,1-(pow-0.5)*2)*220);
+      ctx.strokeStyle = `rgba(${r},${g2},30,0.92)`; ctx.lineWidth = 5;
+      ctx.beginPath(); ctx.arc(bsx, bsy2, arcR, -Math.PI/2, -Math.PI/2+pow*Math.PI*2); ctx.stroke();
       ctx.lineCap = 'butt';
-
-      // Direction dotted line starting just outside the arc
-      ctx.strokeStyle = `rgba(255,255,255,${0.35 + pow * 0.45})`;
-      ctx.lineWidth = 2;
-      ctx.setLineDash([5, 7]);
-      const lineStart = arcR + 6;
+      ctx.strokeStyle = `rgba(255,255,255,${0.35+pow*0.45})`; ctx.lineWidth = 2; ctx.setLineDash([5,7]);
+      const ls = arcR+6;
       ctx.beginPath();
-      ctx.moveTo(bsx + Math.cos(shotAng) * lineStart, bsy2 + Math.sin(shotAng) * lineStart);
-      ctx.lineTo(bsx + Math.cos(shotAng) * (lineStart + pow * 65), bsy2 + Math.sin(shotAng) * (lineStart + pow * 65));
-      ctx.stroke();
-      ctx.setLineDash([]);
-
-      // Finger handle
+      ctx.moveTo(bsx+Math.cos(shotAng)*ls, bsy2+Math.sin(shotAng)*ls);
+      ctx.lineTo(bsx+Math.cos(shotAng)*(ls+pow*65), bsy2+Math.sin(shotAng)*(ls+pow*65));
+      ctx.stroke(); ctx.setLineDash([]);
       ctx.fillStyle = 'rgba(255,255,255,0.18)';
-      ctx.beginPath(); ctx.arc(dsx, dsy2, 13, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = 'rgba(255,255,255,0.38)';
-      ctx.lineWidth = 1.5;
-      ctx.beginPath(); ctx.arc(dsx, dsy2, 13, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.arc(dsx, dsy2, 13, 0, Math.PI*2); ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,0.38)'; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.arc(dsx, dsy2, 13, 0, Math.PI*2); ctx.stroke();
     }
   }
 
-  // ── Flight trail ──────────────────────────────────────────────────────────
+  // Flight trail
   gs.trail.forEach((pt, i) => {
-    ctx.fillStyle = `rgba(255,255,255,${(i / gs.trail.length) * 0.50})`;
-    ctx.beginPath();
-    ctx.arc(wsx(pt.x, pt.y), wsy(pt.y, pt.z), BALL_RADIUS * 0.30, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.fillStyle = `rgba(255,255,255,${(i/gs.trail.length)*0.50})`;
+    ctx.beginPath(); ctx.arc(rvsx(pt.x,pt.y), rvsy(pt.x,pt.y,pt.z), BALL_RADIUS*0.30, 0, Math.PI*2); ctx.fill();
   });
 
-  // ── Ball ─────────────────────────────────────────────────────────────────
+  // Ball
   if (gs.phase !== 'scored') {
-    const bsx  = wsx(gs.ball.x, gs.ball.y);
-    const bsy2 = wsy(gs.ball.y, gs.ball.z);
-    const gndY = wsy(gs.ball.y, 0);
-
+    const bsx  = rvsx(gs.ball.x, gs.ball.y);
+    const bsy2 = rvsy(gs.ball.x, gs.ball.y, gs.ball.z);
+    const gndY = rvsy(gs.ball.x, gs.ball.y, 0);
     if (gs.ball.z > 0.5) {
-      ctx.strokeStyle = 'rgba(0,0,0,0.30)';
-      ctx.lineWidth = 1.5;
-      ctx.setLineDash([3, 3]);
-      ctx.beginPath(); ctx.moveTo(bsx, gndY); ctx.lineTo(bsx, bsy2); ctx.stroke();
-      ctx.setLineDash([]);
+      ctx.strokeStyle = 'rgba(0,0,0,0.30)'; ctx.lineWidth = 1.5; ctx.setLineDash([3,3]);
+      ctx.beginPath(); ctx.moveTo(bsx, gndY); ctx.lineTo(bsx, bsy2); ctx.stroke(); ctx.setLineDash([]);
     }
-
-    const shA = Math.max(0.05, 0.30 * (1 - Math.min(gs.ball.z, 40)/40));
+    const shA = Math.max(0.05, 0.30*(1-Math.min(gs.ball.z,40)/40));
     ctx.fillStyle = `rgba(0,0,0,${shA})`;
-    ctx.beginPath();
-    ctx.ellipse(bsx + 2, gndY + 3, BALL_RADIUS*0.9, BALL_RADIUS*0.35*Y_COMPRESS, 0, 0, Math.PI*2);
-    ctx.fill();
-
-    const br  = BALL_RADIUS + gs.ball.z * 0.05;
-    const bgl = ctx.createRadialGradient(bsx - br*0.30, bsy2 - br*0.35, 0.5, bsx, bsy2, br);
-    bgl.addColorStop(0,    '#ffffff');
-    bgl.addColorStop(0.55, '#ececec');
-    bgl.addColorStop(1,    '#aaaaaa');
-    ctx.fillStyle = bgl;
-    ctx.beginPath(); ctx.arc(bsx, bsy2, br, 0, Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(bsx+2, gndY+3, BALL_RADIUS*0.9, BALL_RADIUS*0.35*Y_COMPRESS, 0, 0, Math.PI*2); ctx.fill();
+    const br  = BALL_RADIUS + gs.ball.z*0.05;
+    const bgl = ctx.createRadialGradient(bsx-br*0.30, bsy2-br*0.35, 0.5, bsx, bsy2, br);
+    bgl.addColorStop(0,'#ffffff'); bgl.addColorStop(0.55,'#ececec'); bgl.addColorStop(1,'#aaaaaa');
+    ctx.fillStyle = bgl; ctx.beginPath(); ctx.arc(bsx, bsy2, br, 0, Math.PI*2); ctx.fill();
   } else {
-    ctx.globalAlpha = 0.40;
-    ctx.fillStyle = '#ccc';
+    ctx.globalAlpha = 0.40; ctx.fillStyle = '#ccc';
     ctx.beginPath(); ctx.arc(cupSX, cupSY, BALL_RADIUS*0.5, 0, Math.PI*2); ctx.fill();
     ctx.globalAlpha = 1;
   }
@@ -728,7 +691,7 @@ export default function DailyGolfGame() {
 
   // ── BOOT ───────────────────────────────────────────────────────────────────
   useEffect(() => {
-    const holes = getDailyHoles(dateStr.current, HOLES);
+    const holes = getDailyHoles(dateStr.current, HOLES).slice(0, 3);
     setTodayHoles(holes);
     fetchTodayScore(user?.uid).then(score => {
       if (score) {
@@ -781,7 +744,7 @@ export default function DailyGolfGame() {
     await resetAllDailyGolfScores();
     courseVersionRef.current += 1;
     const newSeed  = `${dateStr.current}_v${courseVersionRef.current}`;
-    const newHoles = getDailyHoles(newSeed, HOLES);
+    const newHoles = getDailyHoles(newSeed, HOLES).slice(0, 3);
     setTodayHoles(newHoles);
     setHoleStrokes([]);
     setShowGameOver(false);
@@ -851,8 +814,7 @@ export default function DailyGolfGame() {
                   const b = gsRef.current.ball, cup = gsRef.current.hole.cup;
                   viewRef.current.targetZoom = computeCamera(b, cup, ch, scale).zoom;
                 }
-                viewRef.current.targetPanX = 0;
-                viewRef.current.targetPanY = 0;
+                viewRef.current.targetCameraAngle = 0;
               }
             }, 900);
           }
@@ -862,8 +824,8 @@ export default function DailyGolfGame() {
         // Instant camera reset at hole start (no animation)
         if (gs.needsCameraReset) {
           gs.needsCameraReset = false;
-          viewRef.current.panX = 0; viewRef.current.panY = 0;
-          delete viewRef.current.targetPanX; delete viewRef.current.targetPanY;
+          viewRef.current.cameraAngle = 0;
+          delete viewRef.current.targetCameraAngle;
           const { h: ch, scale } = viewRef.current;
           if (ch && scale) {
             viewRef.current.zoom = computeCamera(gs.ball, gs.hole.cup, ch, scale).zoom;
@@ -890,18 +852,15 @@ export default function DailyGolfGame() {
           }
         }
 
-        // Smooth pan lerp (animates back to default after each shot)
-        const tpx = viewRef.current.targetPanX;
-        const tpy = viewRef.current.targetPanY;
-        if (tpx !== undefined && tpy !== undefined) {
-          const pdx = tpx - (viewRef.current.panX || 0);
-          const pdy = tpy - (viewRef.current.panY || 0);
-          if (Math.abs(pdx) < 0.5 && Math.abs(pdy) < 0.5) {
-            viewRef.current.panX = tpx; viewRef.current.panY = tpy;
-            delete viewRef.current.targetPanX; delete viewRef.current.targetPanY;
+        // Smooth camera angle lerp (animates back to 0 after each shot)
+        const tca = viewRef.current.targetCameraAngle;
+        if (tca !== undefined) {
+          const diff = tca - (viewRef.current.cameraAngle || 0);
+          if (Math.abs(diff) < 0.002) {
+            viewRef.current.cameraAngle = tca;
+            delete viewRef.current.targetCameraAngle;
           } else {
-            viewRef.current.panX = (viewRef.current.panX || 0) + pdx * 0.10;
-            viewRef.current.panY = (viewRef.current.panY || 0) + pdy * 0.10;
+            viewRef.current.cameraAngle = (viewRef.current.cameraAngle || 0) + diff * 0.10;
           }
         }
 
@@ -919,7 +878,7 @@ export default function DailyGolfGame() {
     const canvas = canvasRef.current;
     if (!canvas) return;
 
-    // Convert client touch/mouse → world coordinates (inverse of perspective + pan transform)
+    // Convert client touch/mouse → world coordinates (inverse of perspective + rotation transform)
     const toWorld = (clientX, clientY) => {
       const rect = canvas.getBoundingClientRect();
       const px   = (clientX - rect.left) * (canvas.width  / rect.width);
@@ -927,18 +886,28 @@ export default function DailyGolfGame() {
       const { w: cw, h: ch, scale } = viewRef.current;
       const effScale = scale * (viewRef.current.zoom ?? 1);
       const gs0  = gsRef.current;
-      const ballLogX = wsx(gs0.ball.x, gs0.ball.y);
-      const ballLogY = wsy(gs0.ball.y, 0);
-      const cupLogX  = wsx(gs0.hole.cup.x, gs0.hole.cup.y);
-      const ox = cw * 0.50 - ((ballLogX + cupLogX) / 2) * effScale + (viewRef.current.panX || 0);
-      const oy = ch * 0.80 - ballLogY * effScale + (viewRef.current.panY || 0);
+      const angle = viewRef.current.cameraAngle || 0;
+      const cosA = Math.cos(angle), sinA = Math.sin(angle);
+      const pivX  = (gs0.ball.x + gs0.hole.cup.x) / 2;
+      const pivY  = (gs0.ball.y + gs0.hole.cup.y) / 2;
+      const bRot  = { x: cosA*(gs0.ball.x-pivX) - sinA*(gs0.ball.y-pivY) + pivX,
+                      y: sinA*(gs0.ball.x-pivX) + cosA*(gs0.ball.y-pivY) + pivY };
+      const cRot  = { x: cosA*(gs0.hole.cup.x-pivX) - sinA*(gs0.hole.cup.y-pivY) + pivX,
+                      y: sinA*(gs0.hole.cup.x-pivX) + cosA*(gs0.hole.cup.y-pivY) + pivY };
+      const ballLogX = wsx(bRot.x, bRot.y);
+      const ballLogY = wsy(bRot.y, 0);
+      const cupLogX  = wsx(cRot.x, cRot.y);
+      const ox = cw * 0.50 - ((ballLogX + cupLogX) / 2) * effScale;
+      const oy = ch * 0.80 - ballLogY * effScale;
       const lx = (px - ox) / effScale;
       const ly = (py - oy) / effScale;
       const worldY  = ly / Y_COMPRESS;
       const t       = Math.max(0, Math.min(1, worldY / LOGICAL_H));
       const xFactor = 1 - PERSP * (1 - t);
-      const worldX  = LOGICAL_W / 2 + (lx - LOGICAL_W / 2) / xFactor;
-      return { x: worldX, y: worldY };
+      const worldXR = LOGICAL_W / 2 + (lx - LOGICAL_W / 2) / xFactor;
+      // Un-rotate from camera space back to world space
+      const dx = worldXR - pivX, dy = worldY - pivY;
+      return { x: cosA*dx + sinA*dy + pivX, y: -sinA*dx + cosA*dy + pivY };
     };
 
     const canvasPx = (clientX, clientY) => {
@@ -1005,40 +974,37 @@ export default function DailyGolfGame() {
       gs.drag   = null;
       setUiPhase(gs.phase);
 
-      // Animate pan back to default so ball + cup re-centre after the shot
-      viewRef.current.targetPanX = 0;
-      viewRef.current.targetPanY = 0;
+      // Animate rotation back to 0 so ball + cup re-centre after the shot
+      viewRef.current.targetCameraAngle = 0;
     };
 
-    // ── Pan (drag anywhere that isn't the ball) ───────────────────────────────
-    const panStart = (cx, cy) => {
+    // ── Rotate (drag anywhere that isn't the ball) ────────────────────────────
+    const rotateStart = (cx, cy) => {
       const gs = gsRef.current;
       if (!gs || gs.phase !== 'idle') return;
-      const { px, py } = canvasPx(cx, cy);
-      viewRef.current.isPanning  = true;
-      viewRef.current.panStartPx = px;
-      viewRef.current.panStartPy = py;
-      viewRef.current.panStartX  = viewRef.current.panX || 0;
-      viewRef.current.panStartY  = viewRef.current.panY || 0;
+      const { px } = canvasPx(cx, cy);
+      viewRef.current.isRotating       = true;
+      viewRef.current.rotateStartPx    = px;
+      viewRef.current.rotateStartAngle = viewRef.current.cameraAngle || 0;
     };
 
-    const panMove = (cx, cy) => {
-      if (!viewRef.current.isPanning) return;
-      const { px, py } = canvasPx(cx, cy);
-      viewRef.current.panX = viewRef.current.panStartX + (px - viewRef.current.panStartPx);
-      viewRef.current.panY = viewRef.current.panStartY + (py - viewRef.current.panStartPy);
-      delete viewRef.current.targetPanX;
-      delete viewRef.current.targetPanY;
+    const rotateMove = (cx, cy) => {
+      if (!viewRef.current.isRotating) return;
+      const { px } = canvasPx(cx, cy);
+      const { w: cw } = viewRef.current;
+      const delta = (px - viewRef.current.rotateStartPx) / cw * 2;
+      viewRef.current.cameraAngle = Math.max(-1.1, Math.min(1.1, viewRef.current.rotateStartAngle + delta));
+      delete viewRef.current.targetCameraAngle;
     };
 
-    const panEnd = () => { viewRef.current.isPanning = false; };
+    const rotateEnd = () => { viewRef.current.isRotating = false; };
 
     // ── Touch events ──────────────────────────────────────────────────────────
     const ts = e => {
       e.preventDefault();
       if (e.touches.length === 2) {
         viewRef.current.isPinching     = true;
-        viewRef.current.isPanning      = false;
+        viewRef.current.isRotating     = false;
         viewRef.current.pinchStartDist = touchDist(e.touches);
         viewRef.current.pinchStartZoom = viewRef.current.zoom ?? 1;
         const gs = gsRef.current;
@@ -1046,7 +1012,7 @@ export default function DailyGolfGame() {
       } else if (e.touches.length === 1) {
         viewRef.current.isPinching = false;
         if (!tryAimStart(e.touches[0].clientX, e.touches[0].clientY))
-          panStart(e.touches[0].clientX, e.touches[0].clientY);
+          rotateStart(e.touches[0].clientX, e.touches[0].clientY);
       }
     };
 
@@ -1058,7 +1024,7 @@ export default function DailyGolfGame() {
         delete viewRef.current.targetZoom;
       } else if (e.touches.length === 1) {
         aimMove(e.touches[0].clientX, e.touches[0].clientY);
-        panMove(e.touches[0].clientX, e.touches[0].clientY);
+        rotateMove(e.touches[0].clientX, e.touches[0].clientY);
       }
     };
 
@@ -1066,7 +1032,7 @@ export default function DailyGolfGame() {
       e.preventDefault();
       if (e.touches.length === 0) {
         viewRef.current.isPinching = false;
-        panEnd();
+        rotateEnd();
         aimEnd();
       }
     };
@@ -1074,10 +1040,10 @@ export default function DailyGolfGame() {
     // ── Mouse events ──────────────────────────────────────────────────────────
     const md = e => {
       if (!tryAimStart(e.clientX, e.clientY))
-        panStart(e.clientX, e.clientY);
+        rotateStart(e.clientX, e.clientY);
     };
-    const mm = e => { aimMove(e.clientX, e.clientY); panMove(e.clientX, e.clientY); };
-    const mu = () => { panEnd(); aimEnd(); };
+    const mm = e => { aimMove(e.clientX, e.clientY); rotateMove(e.clientX, e.clientY); };
+    const mu = () => { rotateEnd(); aimEnd(); };
 
     // ── Scroll-wheel zoom (desktop) ────────────────────────────────────────────
     const onWheel = e => {
@@ -1216,7 +1182,7 @@ export default function DailyGolfGame() {
           <span className="dg-header-holename">{hole?.name || ''}</span>
         </div>
         <div className="dg-header-right">
-          <span className="dg-hole-label">Hole {uiHoleIdx + 1}/6</span>
+          <span className="dg-hole-label">Hole {uiHoleIdx + 1}/{todayHoles.length}</span>
           <span className="dg-par-label">Par {hole?.par}</span>
         </div>
       </div>
@@ -1257,8 +1223,7 @@ export default function DailyGolfGame() {
             className="dg-cam-reset-btn"
             onMouseDown={e => e.stopPropagation()}
             onClick={() => {
-              viewRef.current.targetPanX = 0;
-              viewRef.current.targetPanY = 0;
+              viewRef.current.targetCameraAngle = 0;
               const gs = gsRef.current;
               if (gs) {
                 const { h: ch, scale } = viewRef.current;
@@ -1272,7 +1237,7 @@ export default function DailyGolfGame() {
           </button>
         )}
         {uiPhase === 'idle' && uiStrokes === 0 && (
-          <div className="dg-hint">Drag ball to aim · Drag elsewhere to pan</div>
+          <div className="dg-hint">Drag ball to aim · Drag elsewhere to rotate</div>
         )}
       </div>
 
