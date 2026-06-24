@@ -140,9 +140,9 @@ export const HOLES = [
     tee:  { x: 95,  y: 525 },
     cup:  { x: 228, y: 105 },
     segments: [
-      { x: 95,  y: 440, w: 78,  h: 200 },   // bottom x:56-134, y:340-540
-      { x: 166, y: 328, w: 184, h: 80  },   // bridge x:74-258, y:288-368
-      { x: 228, y: 195, w: 78,  h: 200 },   // top    x:189-267, y:95-295
+      { x: 95,  y: 440, w: 78,  h: 200 },              // bottom x:56-134, y:340-540
+      { x: 166, y: 328, w: 184, h: 80  },              // bridge x:74-258, y:288-368
+      { x: 228, y: 195, w: 78,  h: 200, elev: 14 },   // elevated top x:189-267, y:95-295
     ],
     green:   { cx: 228, cy: 105, r: 46 },
     bunkers: [
@@ -195,8 +195,8 @@ export const HOLES = [
     tee:  { x: 160, y: 520 },
     cup:  { x: 160, y: 112 },
     segments: [
-      { x: 160, y: 470, w: 160, h: 140 },   // tee platform   x:80-240, y:400-540
-      { x: 160, y: 130, w: 160, h: 140 },   // green platform x:80-240, y:60-200
+      { x: 160, y: 470, w: 160, h: 140 },              // tee platform   x:80-240, y:400-540
+      { x: 160, y: 130, w: 160, h: 140, elev: 16 },    // elevated green x:80-240, y:60-200
     ],
     green:   { cx: 160, cy: 112, r: 50 },
     bunkers: [
