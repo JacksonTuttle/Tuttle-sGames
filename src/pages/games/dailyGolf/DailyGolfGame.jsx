@@ -209,8 +209,9 @@ function checkCup(gs) {
 
 // ── LEADERBOARD ───────────────────────────────────────────────────────────────
 
-function Leaderboard({ entries, myUid }) {
-  if (!entries.length) return <p className="dg-lb-empty">Leaderboard loading…</p>;
+function Leaderboard({ entries, myUid, loaded }) {
+  if (!loaded) return <p className="dg-lb-empty">Loading…</p>;
+  if (!entries.length) return <p className="dg-lb-empty">No one has posted a score yet!</p>;
   return (
     <div className="dg-leaderboard">
       {entries.map((e, i) => {
@@ -270,7 +271,7 @@ function AlreadyPlayedScreen({ score, leaderboard, myUid, onBack, onAdminResetSc
           )}
         </div>
         <div className="golf-section-label" style={{ marginBottom: 8 }}>Today's Leaderboard</div>
-        <Leaderboard entries={leaderboard} myUid={myUid} />
+        <Leaderboard entries={leaderboard} myUid={myUid} loaded={lbLoaded} />
       </div>
     </div>
   );
@@ -309,6 +310,7 @@ export default function DailyGolfGame() {
   const [showHoleResult, setShowHoleResult] = useState(false);
   const [showGameOver,   setShowGameOver]   = useState(false);
   const [leaderboard,    setLeaderboard]    = useState([]);
+  const [lbLoaded,       setLbLoaded]       = useState(false);
   const [submitted,      setSubmitted]      = useState(false);
   const [submitError,    setSubmitError]    = useState(false);
   const [showQuit,       setShowQuit]       = useState(false);
@@ -335,7 +337,11 @@ export default function DailyGolfGame() {
 
   useEffect(() => {
     if (bootState !== 'already_played' && bootState !== 'leaderboard' && !showGameOver) return;
-    return listenDailyLeaderboard(dateStr.current, setLeaderboard);
+    setLbLoaded(false);
+    return listenDailyLeaderboard(dateStr.current, (entries) => {
+      setLeaderboard(entries);
+      setLbLoaded(true);
+    });
   }, [bootState, showGameOver]);
 
   // ── INIT HOLE ──────────────────────────────────────────────────────────────
@@ -371,13 +377,15 @@ export default function DailyGolfGame() {
     setSubmitted(false);
     setSubmitError(false);
     setLeaderboard([]);
+    setLbLoaded(false);
     setBootState('menu');
   }, [user]);
 
   // ── ADMIN: change course + reset scores ────────────────────────────────────
   const handleAdminChangeCourse = useCallback(async () => {
     if (!user) return;
-    await resetAllDailyGolfScores();
+    const ok = await resetAllDailyGolfScores();
+    if (!ok) { alert('Reset failed — check Firestore rules.'); return; }
     courseVersionRef.current += 1;
     const newSeed  = `${dateStr.current}_v${courseVersionRef.current}`;
     const excludeNames = todayHoles.map(h => h.name);
@@ -391,9 +399,9 @@ export default function DailyGolfGame() {
     setSubmitted(false);
     setSubmitError(false);
     setLeaderboard([]);
-    initHole(newHoles, 0);
-    setBootState('done');
-  }, [user, initHole, todayHoles]);
+    setLbLoaded(false);
+    setBootState('menu');
+  }, [user, todayHoles]);
 
   // ── PLAY: start or resume course ───────────────────────────────────────────
   const handlePlay = useCallback(() => {
@@ -504,7 +512,7 @@ export default function DailyGolfGame() {
         </div>
         <div className="dg-scroll">
           <div className="golf-section-label" style={{ marginBottom: 8 }}>Today's Leaderboard</div>
-          <Leaderboard entries={leaderboard} myUid={user?.uid} />
+          <Leaderboard entries={leaderboard} myUid={user?.uid} loaded={lbLoaded} />
           {admin && (
             <button className="dg-btn" style={{ marginTop: 16, background: 'rgba(239,68,68,0.18)', color: '#f87171', border: '1px solid rgba(239,68,68,0.3)' }} onClick={handleAdminResetScores}>
               Admin: Reset Scores
@@ -572,7 +580,7 @@ export default function DailyGolfGame() {
             </>)}
           </div>
           <div className="golf-section-label" style={{ marginBottom: 8 }}>Today's Leaderboard</div>
-          <Leaderboard entries={leaderboard} myUid={user?.uid} />
+          <Leaderboard entries={leaderboard} myUid={user?.uid} loaded={lbLoaded} />
         </div>
       </div>
     );
