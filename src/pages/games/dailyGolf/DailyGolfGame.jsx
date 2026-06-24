@@ -164,9 +164,13 @@ function updateRolling(gs) {
     gs.phase = 'water'; return;
   }
   if (inAnySegment(nx, ny, gs.hole.segments)) { gs.ball.x = nx; gs.ball.y = ny; return; }
-  if (inAnySegment(nx, gs.ball.y, gs.hole.segments)) { gs.ball.x = nx; gs.vy = 0; return; }
-  if (inAnySegment(gs.ball.x, ny, gs.hole.segments)) { gs.ball.y = ny; gs.vx = 0; return; }
-  // Rolled completely off the platform into the void — penalty
+  if (inAnySegment(nx, gs.ball.y, gs.hole.segments)) { gs.ball.x = nx; gs.vy *= -0.45; return; }
+  if (inAnySegment(gs.ball.x, ny, gs.hole.segments)) { gs.ball.y = ny; gs.vx *= -0.45; return; }
+  // Corner: both axes blocked — bounce straight back so ball stays on platform
+  if (inAnySegment(gs.ball.x, gs.ball.y, gs.hole.segments)) {
+    gs.vx *= -0.45; gs.vy *= -0.45; return;
+  }
+  // Ball has rolled completely off into the void — penalty
   gs.phase = 'water';
 }
 

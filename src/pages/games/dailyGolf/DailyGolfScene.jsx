@@ -377,10 +377,11 @@ function SceneContent({
     const teeX = wx(hole.tee.x), teeZ = wz(hole.tee.y);
     const cupX = wx(hole.cup.x), cupZ = wz(hole.cup.y);
 
-    controlsRef.current.target.set(teeX, teeElevY, teeZ);
+    // Target at a low point so the camera looks nearly horizontally across the walls
+    controlsRef.current.target.set(teeX, teeElevY + 0.2, teeZ);
     const back = new THREE.Vector3(teeX - cupX, 0, teeZ - cupZ).normalize();
-    // Low eye-level camera: walls fill the side view just like putt.day
-    camera.position.set(teeX + back.x * 7.0, teeElevY + 2.8, teeZ + back.z * 7.0);
+    // Camera at fairway level + a small lift — walls fill the lower half of the frame
+    camera.position.set(teeX + back.x * 4.5, teeElevY + FAIRWAY_Y + 0.3, teeZ + back.z * 4.5);
     camera.fov = 90;
     camera.updateProjectionMatrix();
     controlsRef.current.update();
@@ -533,7 +534,7 @@ function SceneContent({
     // Camera: during flight/roll, translate both camera + target so ball stays in frame
     if (gs.phase === 'flying' || gs.phase === 'rolling') {
       const segElevY = gs._segElevY || 0;
-      vecBall.current.set(wx(gs.ball.x), segElevY, wz(gs.ball.y));
+      vecBall.current.set(wx(gs.ball.x), segElevY + 0.2, wz(gs.ball.y));
       const oldTarget = controlsRef.current.target.clone();
       controlsRef.current.target.lerp(vecBall.current, 0.07);
       const delta = controlsRef.current.target.clone().sub(oldTarget);
@@ -544,7 +545,7 @@ function SceneContent({
     // Camera: during idle, gently re-centre if ball has drifted far
     if (gs.phase === 'idle' || gs.phase === 'aiming') {
       const segElevY = gs._segElevY || 0;
-      vecBall.current.set(wx(gs.ball.x), segElevY, wz(gs.ball.y));
+      vecBall.current.set(wx(gs.ball.x), segElevY + 0.2, wz(gs.ball.y));
       const dist = controlsRef.current.target.distanceTo(vecBall.current);
       if (dist > 3.0) {
         const oldTarget = controlsRef.current.target.clone();
