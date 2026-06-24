@@ -22,6 +22,7 @@ const zw = (tz)    => tz / S + 290;
 
 const MAX_DRAG_3D = 2.8;
 const BALL_W      = 9;               // world-unit tolerance when finding a segment
+const WALL_ABOVE  = 0.55;            // wall height above fairway surface (camera at 1.23, walls to 1.48)
 
 // Returns the Three.js Y elevation of whichever segment contains world point (x,y)
 function segElevAt(x, y, segments) {
@@ -34,22 +35,42 @@ function segElevAt(x, y, segments) {
 
 // ── PLATFORM ─────────────────────────────────────────────────────────────────
 // seg.elev (optional, world units) lifts the entire platform on the Y axis.
-// Orange body sides are the prominent "walls".  Fairway sits on top.
+// Raised wall strips above the fairway sit at camera eye-level so they're always visible.
 function Platform({ seg }) {
   const fw    = seg.w * S;
   const fd    = seg.h * S;
   const elevY = (seg.elev || 0) * S;
+  const ww    = ROUGH;                      // wall thickness (horizontal)
+  const wh    = WALL_ABOVE;                 // wall height above fairway
+  const wy    = FAIRWAY_Y + wh / 2;        // wall center Y in group space
   return (
     <group position={[wx(seg.x), elevY, wz(seg.y)]}>
-      {/* Orange body — sides are the walls, clearly visible from eye level */}
+      {/* Orange body base — provides depth & the floor below the fairway */}
       <mesh receiveShadow castShadow>
-        <boxGeometry args={[fw + ROUGH * 2, PH, fd + ROUGH * 2]} />
+        <boxGeometry args={[fw + ww * 2, PH, fd + ww * 2]} />
         <meshLambertMaterial color="#c05828" />
       </mesh>
-      {/* Bright fairway surface on top — narrower, creates visible orange rim */}
+      {/* Green fairway surface */}
       <mesh position={[0, FAIRWAY_Y, 0]} receiveShadow>
         <boxGeometry args={[fw, 0.05, fd]} />
         <meshLambertMaterial color="#58d858" />
+      </mesh>
+      {/* Walls rising above fairway — camera is at Y=1.23, tops reach Y=1.48 */}
+      <mesh position={[-(fw / 2 + ww / 2), wy, 0]} castShadow>
+        <boxGeometry args={[ww, wh, fd + ww * 2]} />
+        <meshLambertMaterial color="#e06030" />
+      </mesh>
+      <mesh position={[fw / 2 + ww / 2, wy, 0]} castShadow>
+        <boxGeometry args={[ww, wh, fd + ww * 2]} />
+        <meshLambertMaterial color="#e06030" />
+      </mesh>
+      <mesh position={[0, wy, -(fd / 2 + ww / 2)]} castShadow>
+        <boxGeometry args={[fw + ww * 2, wh, ww]} />
+        <meshLambertMaterial color="#e06030" />
+      </mesh>
+      <mesh position={[0, wy, fd / 2 + ww / 2]} castShadow>
+        <boxGeometry args={[fw + ww * 2, wh, ww]} />
+        <meshLambertMaterial color="#e06030" />
       </mesh>
     </group>
   );
@@ -394,8 +415,13 @@ function SceneContent({
     const ny   = -((clientY - rect.top)  / rect.height) * 2 + 1;
     raycaster.current.setFromCamera({ x: nx, y: ny }, camera);
     const pt  = new THREE.Vector3();
-    const hit = raycaster.current.ray.intersectPlane(groundPlane.current, pt);
-    return hit ? pt : null;
+    // Primary: intersect the dynamic ground plane at current fairway height
+    if (raycaster.current.ray.intersectPlane(groundPlane.current, pt)) return pt;
+    // Fallback: horizontal plane just below camera — always intersects downward-ish rays
+    // (needed when camera is very low and ray barely slopes above the ground plane)
+    const fallback = new THREE.Plane(new THREE.Vector3(0, 1, 0), -(camera.position.y - 0.15));
+    if (raycaster.current.ray.intersectPlane(fallback, pt)) return pt;
+    return null;
   }, [camera, gl]);
 
   // ── ball pointer down → begin aiming ────────────────────────────────────
@@ -410,7 +436,11 @@ function SceneContent({
     const cx = e.clientX ?? e.nativeEvent?.clientX;
     const cy = e.clientY ?? e.nativeEvent?.clientY;
     const pt = getGroundPoint(cx, cy);
-    if (pt) { dragRef.current = pt.clone(); gs.drag = { current: { x: xw(pt.x), y: zw(pt.z) } }; }
+    // Always initialize dragRef — fallback to ball's current ground position so
+    // the aim indicator becomes active the moment the player starts dragging.
+    const usePt = pt ?? new THREE.Vector3(wx(gs.ball.x), (gs._segElevY || 0) + FAIRWAY_Y, wz(gs.ball.y));
+    dragRef.current = usePt.clone();
+    gs.drag = { current: { x: xw(usePt.x), y: zw(usePt.z) } };
   }, [gsRef, controlsRef, onPhaseChange, getGroundPoint]);
 
   // ── native pointer events ────────────────────────────────────────────────

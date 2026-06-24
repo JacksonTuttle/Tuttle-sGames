@@ -232,9 +232,10 @@ function Leaderboard({ entries, myUid }) {
 
 // ── ALREADY PLAYED SCREEN ─────────────────────────────────────────────────────
 
-function AlreadyPlayedScreen({ score, leaderboard, myUid, onBack, onAdminReset }) {
+function AlreadyPlayedScreen({ score, leaderboard, myUid, onBack, onAdminResetScores, onAdminChangeCourse }) {
   const rel    = score.scoreToPar;
   const relStr = rel === 0 ? 'Even' : rel > 0 ? `+${rel}` : `${rel}`;
+  const adminBtnStyle = { marginTop: 8, background: 'rgba(239,68,68,0.18)', color: '#f87171', border: '1px solid rgba(239,68,68,0.3)' };
   return (
     <div className="dg-screen">
       <div className="dg-header">
@@ -256,9 +257,14 @@ function AlreadyPlayedScreen({ score, leaderboard, myUid, onBack, onAdminReset }
             ))}
           </div>
           <p className="dg-comeback">Come back tomorrow for a new course!</p>
-          {onAdminReset && (
-            <button className="dg-btn" style={{ marginTop: 12, background: 'rgba(239,68,68,0.18)', color: '#f87171', border: '1px solid rgba(239,68,68,0.3)' }} onClick={onAdminReset}>
-              Admin: Reset &amp; Replay
+          {onAdminResetScores && (
+            <button className="dg-btn" style={{ marginTop: 12, ...adminBtnStyle }} onClick={onAdminResetScores}>
+              Admin: Reset Scores
+            </button>
+          )}
+          {onAdminChangeCourse && (
+            <button className="dg-btn" style={adminBtnStyle} onClick={onAdminChangeCourse}>
+              Admin: Change Course
             </button>
           )}
         </div>
@@ -359,14 +365,29 @@ export default function DailyGolfGame() {
     setClub(defaultClub);
   }, []);
 
-  // ── ADMIN RESET ────────────────────────────────────────────────────────────
-  const handleAdminReset = useCallback(async () => {
+  // ── ADMIN: reset scores only (same course) ─────────────────────────────────
+  const handleAdminResetScores = useCallback(async () => {
+    if (!user) return;
+    await resetAllDailyGolfScores();
+    clearProgress(dateStr.current);
+    setHoleStrokes([]);
+    setShowGameOver(false);
+    setShowHoleResult(false);
+    setSubmitted(false);
+    setSubmitError(false);
+    initHole(todayHoles, 0);
+    setBootState('done');
+  }, [user, initHole, todayHoles]);
+
+  // ── ADMIN: change course + reset scores ────────────────────────────────────
+  const handleAdminChangeCourse = useCallback(async () => {
     if (!user) return;
     await resetAllDailyGolfScores();
     courseVersionRef.current += 1;
     const newSeed  = `${dateStr.current}_v${courseVersionRef.current}`;
     const newHoles = getDailyHoles(newSeed, HOLES).slice(0, 3);
     setTodayHoles(newHoles);
+    clearProgress(dateStr.current);
     setHoleStrokes([]);
     setShowGameOver(false);
     setShowHoleResult(false);
@@ -425,7 +446,8 @@ export default function DailyGolfGame() {
       leaderboard={leaderboard}
       myUid={user?.uid}
       onBack={() => navigate('/home')}
-      onAdminReset={admin ? handleAdminReset : null}
+      onAdminResetScores={admin ? handleAdminResetScores : null}
+      onAdminChangeCourse={admin ? handleAdminChangeCourse : null}
     />
   );
 
@@ -465,11 +487,14 @@ export default function DailyGolfGame() {
             {submitted   && <p className="dg-saved">Score saved!</p>}
             <p className="dg-comeback">New course tomorrow at midnight CT</p>
             <button className="dg-btn primary" style={{ marginTop: 12 }} onClick={() => navigate('/home')}>Home</button>
-            {admin && (
-              <button className="dg-btn" style={{ marginTop: 8, background: 'rgba(239,68,68,0.18)', color: '#f87171', border: '1px solid rgba(239,68,68,0.3)' }} onClick={handleAdminReset}>
-                Admin: Reset &amp; Replay
+            {admin && (<>
+              <button className="dg-btn" style={{ marginTop: 8, background: 'rgba(239,68,68,0.18)', color: '#f87171', border: '1px solid rgba(239,68,68,0.3)' }} onClick={handleAdminResetScores}>
+                Admin: Reset Scores
               </button>
-            )}
+              <button className="dg-btn" style={{ marginTop: 6, background: 'rgba(239,68,68,0.18)', color: '#f87171', border: '1px solid rgba(239,68,68,0.3)' }} onClick={handleAdminChangeCourse}>
+                Admin: Change Course
+              </button>
+            </>)}
           </div>
           <div className="golf-section-label" style={{ marginBottom: 8 }}>Today's Leaderboard</div>
           <Leaderboard entries={leaderboard} myUid={user?.uid} />
