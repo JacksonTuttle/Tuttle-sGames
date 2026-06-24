@@ -16,9 +16,9 @@ import './css/DailyGolf.css';
 
 const LOGICAL_W   = 320;
 const LOGICAL_H   = 580;
-const Y_COMPRESS  = 0.30;   // low side-on camera angle (putt.day style)
-const Z_SCALE     = 5.5;   // ball lifts visibly into the air
-const PERSP       = 0.36;  // moderate perspective
+const Y_COMPRESS  = 0.20;   // low side-on camera angle (putt.day style)
+const Z_SCALE     = 4.5;   // ball lifts visibly into the air
+const PERSP       = 0.42;  // moderate perspective
 const GRAVITY     = 0.12;
 const BOUNCE_REST = 0.38;
 const LAND_FRIC   = 0.85;
@@ -231,7 +231,7 @@ function checkCup(gs) {
 // No rotation — camera is always axis-aligned so the pseudo-3D perspective stays intact.
 function computeCamera(ball, cup, ch, scale) {
   const dy = wsy(ball.y, 0) - wsy(cup.y, 0);  // vertical logical-screen distance (positive)
-  const zoom = dy > 0 ? Math.min(3.0, Math.max(0.85, (ch * 0.50) / (dy * scale))) : 1;
+  const zoom = dy > 0 ? Math.min(3.5, Math.max(1.2, (ch * 0.42) / (dy * scale))) : 1.6;
   return { zoom };
 }
 
@@ -332,14 +332,18 @@ function drawCanvas(canvas, gs, viewRef) {
 
   ctx.save();
 
-  // Camera: centre on rotated ball+cup midpoint, ball near bottom
+  // Camera: during flight focus on cup (putt.day style); otherwise midpoint of ball+cup
   const ballRot  = rw(gs.ball.x, gs.ball.y);
   const cupRot   = rw(gs.hole.cup.x, gs.hole.cup.y);
   const ballLogX = wsx(ballRot.x, ballRot.y);
   const ballLogY = wsy(ballRot.y, 0);
   const cupLogX  = wsx(cupRot.x,  cupRot.y);
-  const ox = cw * 0.50 - ((ballLogX + cupLogX) / 2) * effScale;
-  const oy = ch * 0.80 - ballLogY * effScale;
+  const cupLogY  = wsy(cupRot.y, 0);
+  const inFlight = gs.phase === 'flying' || gs.phase === 'rolling';
+  const camX = inFlight ? cupLogX : (ballLogX + cupLogX) / 2;
+  const camY = inFlight ? cupLogY : ballLogY;
+  const ox = cw * 0.50 - camX * effScale;
+  const oy = ch * 0.65 - camY * effScale;
   ctx.translate(ox, oy);
   ctx.scale(effScale, effScale);
 
@@ -833,13 +837,7 @@ export default function DailyGolfGame() {
           }
         }
 
-        // Auto-zoom during flight to keep ball + cup in frame (idle zoom left to user)
-        if (gs.phase === 'flying' || gs.phase === 'rolling') {
-          const { h: ch, scale } = viewRef.current;
-          if (ch && scale) {
-            viewRef.current.targetZoom = computeCamera(gs.ball, gs.hole.cup, ch, scale).zoom;
-          }
-        }
+        // During flight, zoom stays fixed (camera stays on cup — no zoom-out to chase ball)
 
         // Smooth zoom lerp
         if (viewRef.current.targetZoom !== undefined) {
@@ -898,7 +896,7 @@ export default function DailyGolfGame() {
       const ballLogY = wsy(bRot.y, 0);
       const cupLogX  = wsx(cRot.x, cRot.y);
       const ox = cw * 0.50 - ((ballLogX + cupLogX) / 2) * effScale;
-      const oy = ch * 0.80 - ballLogY * effScale;
+      const oy = ch * 0.65 - ballLogY * effScale;
       const lx = (px - ox) / effScale;
       const ly = (py - oy) / effScale;
       const worldY  = ly / Y_COMPRESS;
