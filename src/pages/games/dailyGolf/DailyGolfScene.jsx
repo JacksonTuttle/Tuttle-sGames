@@ -6,7 +6,7 @@ import * as THREE from 'three';
 // ── World → Three.js coordinate helpers ──────────────────────────────────────
 const S        = 0.055;
 const PH       = 1.8;                // platform height
-const ROUGH    = 0.28;               // orange border width beyond fairway
+const ROUGH    = 0.55;               // orange border width beyond fairway
 const BALL_R   = 5 * S;
 const CUP_R    = 11 * S;
 const NUM_DOTS = 8;
@@ -40,38 +40,45 @@ function Platform({ seg }) {
   const fw    = seg.w * S;
   const fd    = seg.h * S;
   const elevY = (seg.elev || 0) * S;
-  const ww    = ROUGH;                      // wall thickness (horizontal)
-  const wh    = WALL_ABOVE;                 // wall height above fairway
-  const wy    = FAIRWAY_Y + wh / 2;        // wall center Y in group space
+  const ww    = ROUGH;
+  const wh    = WALL_ABOVE;
+  const wy    = FAIRWAY_Y + wh / 2;
+  // Only render walls on the long sides of each segment. Adjacent segments sharing
+  // a short-side connection won't produce interior junction walls this way.
+  const tallSeg = seg.h >= seg.w;
   return (
     <group position={[wx(seg.x), elevY, wz(seg.y)]}>
-      {/* Orange body base — provides depth & the floor below the fairway */}
       <mesh receiveShadow castShadow>
         <boxGeometry args={[fw + ww * 2, PH, fd + ww * 2]} />
         <meshLambertMaterial color="#c05828" />
       </mesh>
-      {/* Green fairway surface */}
       <mesh position={[0, FAIRWAY_Y, 0]} receiveShadow>
         <boxGeometry args={[fw, 0.05, fd]} />
         <meshLambertMaterial color="#58d858" />
       </mesh>
-      {/* Walls rising above fairway — camera is at Y=1.23, tops reach Y=1.48 */}
-      <mesh position={[-(fw / 2 + ww / 2), wy, 0]} castShadow>
-        <boxGeometry args={[ww, wh, fd + ww * 2]} />
-        <meshLambertMaterial color="#e06030" />
-      </mesh>
-      <mesh position={[fw / 2 + ww / 2, wy, 0]} castShadow>
-        <boxGeometry args={[ww, wh, fd + ww * 2]} />
-        <meshLambertMaterial color="#e06030" />
-      </mesh>
-      <mesh position={[0, wy, -(fd / 2 + ww / 2)]} castShadow>
-        <boxGeometry args={[fw + ww * 2, wh, ww]} />
-        <meshLambertMaterial color="#e06030" />
-      </mesh>
-      <mesh position={[0, wy, fd / 2 + ww / 2]} castShadow>
-        <boxGeometry args={[fw + ww * 2, wh, ww]} />
-        <meshLambertMaterial color="#e06030" />
-      </mesh>
+      {tallSeg ? (
+        <>
+          <mesh position={[-(fw / 2 + ww / 2), wy, 0]} castShadow>
+            <boxGeometry args={[ww, wh, fd + ww * 2]} />
+            <meshLambertMaterial color="#e06030" />
+          </mesh>
+          <mesh position={[fw / 2 + ww / 2, wy, 0]} castShadow>
+            <boxGeometry args={[ww, wh, fd + ww * 2]} />
+            <meshLambertMaterial color="#e06030" />
+          </mesh>
+        </>
+      ) : (
+        <>
+          <mesh position={[0, wy, -(fd / 2 + ww / 2)]} castShadow>
+            <boxGeometry args={[fw + ww * 2, wh, ww]} />
+            <meshLambertMaterial color="#e06030" />
+          </mesh>
+          <mesh position={[0, wy, fd / 2 + ww / 2]} castShadow>
+            <boxGeometry args={[fw + ww * 2, wh, ww]} />
+            <meshLambertMaterial color="#e06030" />
+          </mesh>
+        </>
+      )}
     </group>
   );
 }
@@ -401,8 +408,16 @@ function SceneContent({
     // Target at a low point so the camera looks nearly horizontally across the walls
     controlsRef.current.target.set(teeX, teeElevY + 0.2, teeZ);
     const back = new THREE.Vector3(teeX - cupX, 0, teeZ - cupZ).normalize();
-    // Camera at fairway level + a small lift — walls fill the lower half of the frame
-    camera.position.set(teeX + back.x * 4.5, teeElevY + FAIRWAY_Y + 0.3, teeZ + back.z * 4.5);
+    // Clamp back-distance so the camera stays inside the tee segment
+    let camDist = 2.5;
+    if (teeSeg) {
+      const segCX = wx(teeSeg.x), segCZ = wz(teeSeg.y);
+      const segHW = (teeSeg.w * S) / 2, segHD = (teeSeg.h * S) / 2;
+      const dX = Math.abs(back.x) > 0.01 ? (segHW - Math.abs(teeX - segCX)) / Math.abs(back.x) : Infinity;
+      const dZ = Math.abs(back.z) > 0.01 ? (segHD - Math.abs(teeZ - segCZ)) / Math.abs(back.z) : Infinity;
+      camDist = Math.max(0.5, Math.min(dX, dZ, 2.5) - 0.4);
+    }
+    camera.position.set(teeX + back.x * camDist, teeElevY + FAIRWAY_Y + 0.3, teeZ + back.z * camDist);
     camera.fov = 90;
     camera.updateProjectionMatrix();
     controlsRef.current.update();

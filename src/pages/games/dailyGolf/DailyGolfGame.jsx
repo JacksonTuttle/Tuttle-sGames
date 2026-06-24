@@ -24,7 +24,7 @@ const GRAVITY     = 0.12;
 const BOUNCE_REST = 0.38;
 const LAND_FRIC   = 0.85;
 const WALL_H      = 14;
-const BALL_RADIUS = 7;
+const BALL_RADIUS = 5;
 const CUP_RADIUS  = 11;
 const MAX_CUP_SPEED = 3.5;
 const MAX_DRAG_PX   = 65;
@@ -312,10 +312,11 @@ export default function DailyGolfGame() {
   const [submitError,    setSubmitError]    = useState(false);
   const [showQuit,       setShowQuit]       = useState(false);
 
-  const gsRef          = useRef(null);
-  const clubDefRef     = useRef(CLUBS[club]);
-  const dateStr        = useRef(todayDateStr());
+  const gsRef            = useRef(null);
+  const clubDefRef       = useRef(CLUBS[club]);
+  const dateStr          = useRef(todayDateStr());
   const courseVersionRef = useRef(0);
+  const savedProgressRef = useRef(null);
 
   // ── BOOT ───────────────────────────────────────────────────────────────────
   useEffect(() => {
@@ -324,22 +325,15 @@ export default function DailyGolfGame() {
     fetchTodayScore(user?.uid).then(score => {
       if (score) {
         setTodayScore(score);
-        setBootState('already_played');
       } else {
-        const saved = loadProgress(dateStr.current);
-        if (saved && saved.holeIdx < holes.length) {
-          setHoleStrokes(saved.holeStrokes);
-          initHole(holes, saved.holeIdx);
-        } else {
-          initHole(holes, 0);
-        }
-        setBootState('done');
+        savedProgressRef.current = loadProgress(dateStr.current);
       }
+      setBootState('menu');
     });
   }, []);
 
   useEffect(() => {
-    if (bootState !== 'already_played' && !showGameOver) return;
+    if (bootState !== 'already_played' && bootState !== 'leaderboard' && !showGameOver) return;
     return listenDailyLeaderboard(dateStr.current, setLeaderboard);
   }, [bootState, showGameOver]);
 
@@ -365,19 +359,17 @@ export default function DailyGolfGame() {
     setClub(defaultClub);
   }, []);
 
-  // ── ADMIN: reset scores only (same course) ─────────────────────────────────
+  // ── ADMIN: reset scores only — stays on menu, no game navigation ──────────
   const handleAdminResetScores = useCallback(async () => {
     if (!user) return;
     await resetAllDailyGolfScores();
-    clearProgress(dateStr.current);
-    setHoleStrokes([]);
+    setTodayScore(null);
     setShowGameOver(false);
-    setShowHoleResult(false);
+    setHoleStrokes([]);
     setSubmitted(false);
     setSubmitError(false);
-    initHole(todayHoles, 0);
-    setBootState('done');
-  }, [user, initHole, todayHoles]);
+    setBootState('menu');
+  }, [user]);
 
   // ── ADMIN: change course + reset scores ────────────────────────────────────
   const handleAdminChangeCourse = useCallback(async () => {
@@ -387,6 +379,7 @@ export default function DailyGolfGame() {
     const newSeed  = `${dateStr.current}_v${courseVersionRef.current}`;
     const newHoles = getDailyHoles(newSeed, HOLES).slice(0, 3);
     setTodayHoles(newHoles);
+    setTodayScore(null);
     clearProgress(dateStr.current);
     setHoleStrokes([]);
     setShowGameOver(false);
@@ -396,6 +389,19 @@ export default function DailyGolfGame() {
     initHole(newHoles, 0);
     setBootState('done');
   }, [user, initHole]);
+
+  // ── PLAY: start or resume course ───────────────────────────────────────────
+  const handlePlay = useCallback(() => {
+    if (todayScore) { setBootState('already_played'); return; }
+    const saved = savedProgressRef.current;
+    if (saved && saved.holeIdx < todayHoles.length) {
+      setHoleStrokes(saved.holeStrokes);
+      initHole(todayHoles, saved.holeIdx);
+    } else {
+      initHole(todayHoles, 0);
+    }
+    setBootState('done');
+  }, [todayScore, todayHoles, initHole]);
 
   // keep club def ref in sync for shot calculations
   useEffect(() => {
@@ -439,6 +445,70 @@ export default function DailyGolfGame() {
       <div className="dg-loading">Loading today's course…</div>
     </div>
   );
+
+  if (bootState === 'menu') {
+    const totalPar = todayHoles.reduce((a, h) => a + h.par, 0);
+    const adminBtnStyle = { background: 'rgba(239,68,68,0.18)', color: '#f87171', border: '1px solid rgba(239,68,68,0.3)' };
+    return (
+      <div className="dg-screen">
+        <div className="dg-header">
+          <button className="dg-back-btn" onClick={() => navigate('/home')}>&#8592;</button>
+          <h2>Daily Golf</h2>
+          <span className="dg-date">{dateStr.current}</span>
+        </div>
+        <div className="dg-scroll">
+          <div className="dg-result-card" style={{ marginBottom: 16 }}>
+            <div className="dg-result-title">Today's Course</div>
+            <div style={{ fontSize: '1.1rem', fontWeight: 700, margin: '4px 0 14px', color: '#4ade80' }}>
+              {todayHoles.length} Holes · Par {totalPar}
+            </div>
+            {todayHoles.map((h, i) => (
+              <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '7px 0', borderBottom: i < todayHoles.length - 1 ? '1px solid rgba(255,255,255,0.06)' : 'none' }}>
+                <span style={{ fontSize: '0.72rem', color: 'rgba(255,255,255,0.38)', width: 24 }}>H{i+1}</span>
+                <span style={{ flex: 1, fontSize: '0.92rem', fontWeight: 600, textAlign: 'left' }}>{h.name}</span>
+                <span style={{ fontSize: '0.78rem', color: 'rgba(255,255,255,0.45)' }}>Par {h.par}</span>
+              </div>
+            ))}
+          </div>
+          <button className="dg-btn primary" style={{ marginBottom: 10 }} onClick={handlePlay}>
+            {todayScore ? 'View Your Score' : 'Play Today\'s Course'}
+          </button>
+          <button className="dg-btn" onClick={() => setBootState('leaderboard')}>
+            View Leaderboard
+          </button>
+          {admin && <>
+            <button className="dg-btn" style={{ marginTop: 10, ...adminBtnStyle }} onClick={handleAdminChangeCourse}>
+              Admin: Change Course
+            </button>
+            <button className="dg-btn" style={{ marginTop: 6, ...adminBtnStyle }} onClick={handleAdminResetScores}>
+              Admin: Reset Scores
+            </button>
+          </>}
+        </div>
+      </div>
+    );
+  }
+
+  if (bootState === 'leaderboard') {
+    return (
+      <div className="dg-screen">
+        <div className="dg-header">
+          <button className="dg-back-btn" onClick={() => setBootState('menu')}>&#8592;</button>
+          <h2>Daily Golf</h2>
+          <span className="dg-date">{dateStr.current}</span>
+        </div>
+        <div className="dg-scroll">
+          <div className="golf-section-label" style={{ marginBottom: 8 }}>Today's Leaderboard</div>
+          <Leaderboard entries={leaderboard} myUid={user?.uid} />
+          {admin && (
+            <button className="dg-btn" style={{ marginTop: 16, background: 'rgba(239,68,68,0.18)', color: '#f87171', border: '1px solid rgba(239,68,68,0.3)' }} onClick={handleAdminResetScores}>
+              Admin: Reset Scores
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  }
 
   if (bootState === 'already_played') return (
     <AlreadyPlayedScreen
