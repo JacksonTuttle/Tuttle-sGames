@@ -20,7 +20,7 @@ const wh = (worldZ) => worldZ * S * 1.8;
 const xw = (tx)    => tx / S + 160;
 const zw = (tz)    => tz / S + 290;
 
-const MAX_DRAG_3D = 2.8;
+const MAX_DRAG_3D = 5.0;
 const BALL_W      = 9;               // world-unit tolerance when finding a segment
 const WALL_ABOVE  = 0.55;            // wall height above fairway surface (camera at 1.23, walls to 1.48)
 
@@ -370,7 +370,7 @@ const AIM_CANCEL_PX = 32;  // px of fast swipe that cancels pending aim entirely
 function SceneContent({
   gsRef, hole, controlsRef, clubDef,
   updateFlying, updateRolling, checkCup,
-  onPhaseChange, onStrokesChange, onShowHoleResult, onWallBounce, onPowerChange,
+  onPhaseChange, onStrokesChange, onShowHoleResult, onWallBounce, onPowerChange, cancelRef,
 }) {
   const { camera, gl } = useThree();
   const isAimingRef    = useRef(false);
@@ -379,6 +379,22 @@ function SceneContent({
   const pendingAimRef  = useRef(null);
   const fallingRef     = useRef(null);
   const raycaster      = useRef(new THREE.Raycaster());
+
+  // Expose imperative cancel function so the overlay button can cancel aiming
+  useEffect(() => {
+    if (!cancelRef) return;
+    cancelRef.current = () => {
+      const gs = gsRef.current;
+      if (gs?.phase === 'aiming') { gs.phase = 'idle'; gs.drag = null; }
+      isAimingRef.current  = false;
+      dragRef.current      = null;
+      powerRef.current     = 0;
+      pendingAimRef.current = null;
+      if (controlsRef.current) controlsRef.current.enabled = true;
+      onPhaseChange('idle');
+      onPowerChange?.(0);
+    };
+  }, [cancelRef, gsRef, controlsRef, onPhaseChange, onPowerChange]);
   const vecBall        = useRef(new THREE.Vector3());
   // Dynamic ground plane; constant updated each frame based on current elevation
   const groundPlane    = useRef(new THREE.Plane(new THREE.Vector3(0, 1, 0), -FAIRWAY_Y));
@@ -661,7 +677,7 @@ function SceneContent({
 export default function DailyGolfScene({
   gsRef, hole, clubDef,
   updateFlying, updateRolling, checkCup,
-  onPhaseChange, onStrokesChange, onShowHoleResult, onWallBounce, onPowerChange,
+  onPhaseChange, onStrokesChange, onShowHoleResult, onWallBounce, onPowerChange, cancelRef,
 }) {
   const controlsRef = useRef();
 
@@ -708,6 +724,7 @@ export default function DailyGolfScene({
         onShowHoleResult={onShowHoleResult}
         onWallBounce={onWallBounce}
         onPowerChange={onPowerChange}
+        cancelRef={cancelRef}
       />
 
       <OrbitControls

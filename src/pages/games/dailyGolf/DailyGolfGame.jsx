@@ -156,19 +156,36 @@ function updateRolling(gs) {
     return;
   }
 
-  const nx = gs.ball.x + gs.vx;
-  const ny = gs.ball.y + gs.vy;
+  // Sub-step to prevent tunneling through walls at high speed.
+  // Each sub-step moves the ball at most BALL_RADIUS * 0.8 units so the
+  // collision check can never skip past a wall in a single frame.
+  const speed = Math.hypot(gs.vx, gs.vy);
+  const steps = Math.max(1, Math.ceil(speed / (BALL_RADIUS * 0.8)));
+  const svx = gs.vx / steps;
+  const svy = gs.vy / steps;
 
-  // (water hazard check removed — off-platform void handles OB)
-  if (inAnySegment(nx, ny, gs.hole.segments)) { gs.ball.x = nx; gs.ball.y = ny; return; }
-  if (inAnySegment(nx, gs.ball.y, gs.hole.segments)) { gs.ball.x = nx; gs.vy *= -0.45; return; }
-  if (inAnySegment(gs.ball.x, ny, gs.hole.segments)) { gs.ball.y = ny; gs.vx *= -0.45; return; }
-  // Corner: both axes blocked — bounce straight back so ball stays on platform
-  if (inAnySegment(gs.ball.x, gs.ball.y, gs.hole.segments)) {
-    gs.vx *= -0.45; gs.vy *= -0.45; return;
+  for (let s = 0; s < steps; s++) {
+    const nx = gs.ball.x + svx;
+    const ny = gs.ball.y + svy;
+
+    if (inAnySegment(nx, ny, gs.hole.segments)) {
+      gs.ball.x = nx; gs.ball.y = ny;
+    } else if (inAnySegment(nx, gs.ball.y, gs.hole.segments)) {
+      gs.ball.x = nx; gs.vy *= -0.45;
+      break;
+    } else if (inAnySegment(gs.ball.x, ny, gs.hole.segments)) {
+      gs.ball.y = ny; gs.vx *= -0.45;
+      break;
+    } else if (inAnySegment(gs.ball.x, gs.ball.y, gs.hole.segments)) {
+      // Corner hit — bounce straight back
+      gs.vx *= -0.45; gs.vy *= -0.45;
+      break;
+    } else {
+      // Ball has rolled completely off into the void — penalty
+      gs.phase = 'water';
+      return;
+    }
   }
-  // Ball has rolled completely off into the void — penalty
-  gs.phase = 'water';
 }
 
 function checkCup(gs) {
@@ -314,6 +331,7 @@ export default function DailyGolfGame() {
   const gsRef            = useRef(null);
   const clubDefRef       = useRef(CLUBS[club]);
   const powerFillRef     = useRef(null);
+  const cancelAimRef     = useRef(null);
   const handlePowerChange = useCallback((power) => {
     if (!powerFillRef.current) return;
     const pct = Math.round(power * 100);
@@ -654,14 +672,23 @@ export default function DailyGolfGame() {
           onShowHoleResult={() => setShowHoleResult(true)}
           onWallBounce={playGolfWallSound}
           onPowerChange={handlePowerChange}
+          cancelRef={cancelAimRef}
         />
         {uiPhase === 'aiming' && (
-          <div className="dg-power-wrap">
-            <div className="dg-power-track">
-              <div className="dg-power-fill" ref={powerFillRef} />
+          <>
+            <div className="dg-power-wrap">
+              <div className="dg-power-track">
+                <div className="dg-power-fill" ref={powerFillRef} />
+              </div>
+              <span className="dg-power-label">PWR</span>
             </div>
-            <span className="dg-power-label">PWR</span>
-          </div>
+            <button
+              className="dg-cancel-aim-btn"
+              onPointerDown={e => { e.stopPropagation(); cancelAimRef.current?.(); }}
+            >
+              ✕ Cancel
+            </button>
+          </>
         )}
         {uiPhase === 'idle' && uiStrokes === 0 && (
           <div className="dg-hint">Tap &amp; drag ball to aim · Drag elsewhere to orbit</div>
