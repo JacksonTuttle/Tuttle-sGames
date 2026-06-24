@@ -4,16 +4,15 @@ import { OrbitControls } from '@react-three/drei';
 import * as THREE from 'three';
 
 // ── World → Three.js coordinate helpers ──────────────────────────────────────
-const S      = 0.055;         // world units → Three.js units
-const PH     = 1.4;           // platform height (thick walls)
-const BALL_R = 7 * S;
+const S      = 0.055;
+const PH     = 1.4;           // platform height
+const BALL_R = 5 * S;         // smaller ball
 const CUP_R  = 11 * S;
-const ROUGH  = 0.22;          // rough border around fairway on each side
+const ROUGH  = 0.22;          // terracotta border beyond fairway
 
 const wx = (worldX) => (worldX - 160) * S;
 const wz = (worldY) => (worldY - 290) * S;
 const wh = (worldZ) => worldZ * S * 1.8;
-
 const xw = (tx) => tx / S + 160;
 const zw = (tz) => tz / S + 290;
 
@@ -26,42 +25,42 @@ function Platform({ seg }) {
   const fd = seg.h * S;
   return (
     <group position={[wx(seg.x), 0, wz(seg.y)]}>
-      {/* Terracotta body — wider so sides are visible */}
+      {/* Terracotta body — sides are the visible "walls" */}
       <mesh receiveShadow castShadow>
         <boxGeometry args={[fw + ROUGH * 2, PH, fd + ROUGH * 2]} />
-        <meshLambertMaterial color="#8B4513" />
+        <meshLambertMaterial color="#7a3b10" />
       </mesh>
-      {/* Dark rough border on top */}
-      <mesh position={[0, PH / 2 + 0.01, 0]} receiveShadow>
-        <boxGeometry args={[fw + ROUGH * 1.2, 0.06, fd + ROUGH * 1.2]} />
-        <meshLambertMaterial color="#2d6e2d" />
+      {/* Dark rough strip on top */}
+      <mesh position={[0, PH / 2 + 0.012, 0]} receiveShadow>
+        <boxGeometry args={[fw + ROUGH * 1.1, 0.06, fd + ROUGH * 1.1]} />
+        <meshLambertMaterial color="#246020" />
       </mesh>
-      {/* Bright fairway */}
-      <mesh position={[0, PH / 2 + 0.04, 0]} receiveShadow>
+      {/* Bright fairway surface */}
+      <mesh position={[0, PH / 2 + 0.045, 0]} receiveShadow>
         <boxGeometry args={[fw, 0.05, fd]} />
-        <meshLambertMaterial color="#50c850" />
+        <meshLambertMaterial color="#56d456" />
       </mesh>
     </group>
   );
 }
 
-// ── WATER ────────────────────────────────────────────────────────────────────
+// ── WATER (at platform-base level — looks like a pond below the fairways) ────
 function WaterHazard({ water }) {
   const cx = wx(water.x + water.w / 2);
   const cz = wz(water.y + water.h / 2);
   return (
-    <mesh position={[cx, PH / 2 - 0.10, cz]}>
-      <boxGeometry args={[water.w * S, 0.28, water.h * S]} />
-      <meshLambertMaterial color="#1a5fb4" transparent opacity={0.90} />
+    <mesh position={[cx, -PH / 2 + 0.05, cz]}>
+      <boxGeometry args={[water.w * S, 0.22, water.h * S]} />
+      <meshLambertMaterial color="#1455b0" transparent opacity={0.92} />
     </mesh>
   );
 }
 
-// ── BUNKER ───────────────────────────────────────────────────────────────────
+// ── BUNKER (raised above fairway to avoid z-fighting) ─────────────────────────
 function Bunker({ bunker }) {
   return (
     <mesh
-      position={[wx(bunker.cx), PH / 2 + 0.045, wz(bunker.cy)]}
+      position={[wx(bunker.cx), PH / 2 + 0.07, wz(bunker.cy)]}
       rotation={[-Math.PI / 2, 0, 0]}
     >
       <circleGeometry args={[bunker.r * S, 24]} />
@@ -70,37 +69,18 @@ function Bunker({ bunker }) {
   );
 }
 
-// ── GREEN ────────────────────────────────────────────────────────────────────
-function Green({ green }) {
-  const cx = wx(green.cx), cz = wz(green.cy);
-  const r  = green.r * S;
-  const fr = (green.r + 20) * S;
-  return (
-    <group position={[cx, PH / 2 + 0.045, cz]}>
-      <mesh rotation={[-Math.PI / 2, 0, 0]}>
-        <circleGeometry args={[fr, 32]} />
-        <meshLambertMaterial color="#5ee05e" />
-      </mesh>
-      <mesh position={[0, 0.01, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-        <circleGeometry args={[r, 32]} />
-        <meshLambertMaterial color="#22c55e" />
-      </mesh>
-    </group>
-  );
-}
-
 // ── CUP ──────────────────────────────────────────────────────────────────────
 function Cup({ cup }) {
   const cx = wx(cup.x), cz = wz(cup.y);
-  const y  = PH / 2 + 0.055;
+  const y  = PH / 2 + 0.09;
   return (
     <group position={[cx, y, cz]}>
-      {/* Gold ring — visible target indicator */}
+      {/* Gold ring — clearly visible target indicator */}
       <mesh rotation={[-Math.PI / 2, 0, 0]}>
-        <ringGeometry args={[CUP_R, CUP_R * 1.55, 24]} />
+        <ringGeometry args={[CUP_R, CUP_R * 1.6, 24]} />
         <meshBasicMaterial color="#f59e0b" side={THREE.DoubleSide} />
       </mesh>
-      {/* Black hole */}
+      {/* Black hole center */}
       <mesh position={[0, 0.01, 0]} rotation={[-Math.PI / 2, 0, 0]}>
         <circleGeometry args={[CUP_R, 20]} />
         <meshBasicMaterial color="#050505" />
@@ -132,31 +112,26 @@ function Flag({ cup }) {
   );
 }
 
-// ── TREE (scaled to not dominate the scene) ──────────────────────────────────
+// ── TREE ─────────────────────────────────────────────────────────────────────
 function Tree({ tree }) {
   const r  = tree.r * S;
   const cx = wx(tree.cx), cz = wz(tree.cy);
-  // Keep trees visually proportional — not taller than platforms look tall
-  const tH = r * 0.55;   // trunk height
-  const cH = r * 1.6;    // total cone stack height
+  const tH = r * 0.55;
+  const cH = r * 1.6;
   return (
     <group position={[cx, PH / 2, cz]}>
-      {/* Trunk */}
       <mesh position={[0, tH / 2, 0]} castShadow>
         <cylinderGeometry args={[r * 0.14, r * 0.18, tH, 6]} />
-        <meshLambertMaterial color="#6b3e18" />
+        <meshLambertMaterial color="#5c2f0a" />
       </mesh>
-      {/* Bottom cone */}
       <mesh position={[0, tH + cH * 0.26, 0]} castShadow>
         <coneGeometry args={[r * 0.80, cH * 0.48, 7]} />
         <meshLambertMaterial color="#145214" />
       </mesh>
-      {/* Middle cone */}
       <mesh position={[0, tH + cH * 0.56, 0]} castShadow>
         <coneGeometry args={[r * 0.56, cH * 0.40, 7]} />
         <meshLambertMaterial color="#1c721c" />
       </mesh>
-      {/* Top cone */}
       <mesh position={[0, tH + cH * 0.82, 0]} castShadow>
         <coneGeometry args={[r * 0.32, cH * 0.28, 7]} />
         <meshLambertMaterial color="#278a27" />
@@ -179,12 +154,12 @@ function TeeMarkers({ gsRef }) {
     <group ref={groupRef}>
       {[-9, 9].map((dx, i) => (
         <group key={i} position={[dx * S, 0, 0]}>
-          <mesh position={[0, 0.32, 0]}>
-            <cylinderGeometry args={[0.02, 0.02, 0.64, 5]} />
+          <mesh position={[0, 0.30, 0]}>
+            <cylinderGeometry args={[0.02, 0.02, 0.60, 5]} />
             <meshLambertMaterial color="#ffffff" />
           </mesh>
-          <mesh position={[0, 0.66, 0]}>
-            <sphereGeometry args={[0.07, 8, 8]} />
+          <mesh position={[0, 0.62, 0]}>
+            <sphereGeometry args={[0.065, 8, 8]} />
             <meshLambertMaterial color="#fef08a" />
           </mesh>
         </group>
@@ -194,25 +169,45 @@ function TeeMarkers({ gsRef }) {
 }
 
 // ── BALL ─────────────────────────────────────────────────────────────────────
-function Ball({ gsRef, onDown }) {
+// fallingRef = { startTime, startX, startY, startZ } while OOB fall animation plays
+function Ball({ gsRef, onDown, fallingRef }) {
   const ballRef    = useRef();
   const hitZoneRef = useRef();
+
   useFrame(() => {
     const gs = gsRef.current;
-    if (!gs) return;
-    const bx = wx(gs.ball.x), by = PH / 2 + wh(gs.ball.z) + BALL_R, bz = wz(gs.ball.y);
-    if (ballRef.current)    ballRef.current.position.set(bx, by, bz);
-    if (hitZoneRef.current) hitZoneRef.current.position.set(bx, by, bz);
-    if (ballRef.current)    ballRef.current.visible = gs.phase !== 'scored';
+    if (!gs || !ballRef.current) return;
+
+    if (fallingRef.current) {
+      // Ball falls off the edge with gravity
+      const elapsed = (Date.now() - fallingRef.current.startTime) / 1000;
+      const fallY   = fallingRef.current.startY - elapsed * elapsed * 22;
+      ballRef.current.position.set(
+        fallingRef.current.startX,
+        Math.max(fallY, -6),
+        fallingRef.current.startZ,
+      );
+      if (hitZoneRef.current) hitZoneRef.current.position.copy(ballRef.current.position);
+      ballRef.current.visible = true;
+    } else {
+      const bx = wx(gs.ball.x);
+      const by = PH / 2 + wh(gs.ball.z) + BALL_R;
+      const bz = wz(gs.ball.y);
+      ballRef.current.position.set(bx, by, bz);
+      if (hitZoneRef.current) hitZoneRef.current.position.set(bx, by, bz);
+      ballRef.current.visible = gs.phase !== 'scored';
+    }
   });
+
   return (
     <>
       <mesh ref={ballRef} castShadow>
         <sphereGeometry args={[BALL_R, 20, 20]} />
         <meshLambertMaterial color="#f8fafc" />
       </mesh>
+      {/* Large invisible hit zone for easy mobile tapping */}
       <mesh ref={hitZoneRef} onPointerDown={onDown}>
-        <sphereGeometry args={[BALL_R * 5, 8, 8]} />
+        <sphereGeometry args={[BALL_R * 5.5, 8, 8]} />
         <meshBasicMaterial transparent opacity={0} depthWrite={false} />
       </mesh>
     </>
@@ -244,7 +239,7 @@ function Trail({ gsRef }) {
       <bufferGeometry>
         <bufferAttribute attach="attributes-position" args={[new Float32Array(maxPts * 3), 3]} />
       </bufferGeometry>
-      <pointsMaterial color="white" size={0.06} transparent opacity={0.45} sizeAttenuation />
+      <pointsMaterial color="white" size={0.06} transparent opacity={0.40} sizeAttenuation />
     </points>
   );
 }
@@ -289,7 +284,7 @@ function HoleObjects({ hole }) {
       {hole.segments.map((seg, i) => <Platform key={i} seg={seg} />)}
       {hole.water.map((w, i)       => <WaterHazard key={i} water={w} />)}
       {hole.bunkers.map((b, i)     => <Bunker key={i} bunker={b} />)}
-      {hole.green && <Green green={hole.green} />}
+      {/* No separate Green component — avoids z-fighting with fairway surface */}
       <Cup cup={hole.cup} />
       <Flag cup={hole.cup} />
       {hole.trees?.map((t, i)      => <Tree key={i} tree={t} />)}
@@ -297,32 +292,36 @@ function HoleObjects({ hole }) {
   );
 }
 
-// ── SCENE CONTENT ────────────────────────────────────────────────────────────
+// ── SCENE CONTENT ─────────────────────────────────────────────────────────────
 function SceneContent({
   gsRef, hole, controlsRef, clubDef,
   updateFlying, updateRolling, checkCup,
   onPhaseChange, onStrokesChange, onShowHoleResult,
 }) {
   const { camera, gl } = useThree();
-  const isAimingRef = useRef(false);
-  const dragRef     = useRef(null);
-  const powerRef    = useRef(0);
-  const raycaster   = useRef(new THREE.Raycaster());
-  const vecBall     = useRef(new THREE.Vector3());
+  const isAimingRef  = useRef(false);
+  const dragRef      = useRef(null);
+  const powerRef     = useRef(0);
+  const fallingRef   = useRef(null);
+  const raycaster    = useRef(new THREE.Raycaster());
+  const vecBall      = useRef(new THREE.Vector3());
 
-  // ── camera reset on hole change ──────────────────────────────────────────
+  // ── camera reset on hole change: start BEHIND THE BALL so it's always visible
   useEffect(() => {
     if (!hole || !controlsRef.current) return;
     const teeX = wx(hole.tee.x), teeZ = wz(hole.tee.y);
     const cupX = wx(hole.cup.x), cupZ = wz(hole.cup.y);
-    controlsRef.current.target.set(cupX, 0, cupZ);
+
+    // Target = tee/ball position so ball is centred in frame
+    controlsRef.current.target.set(teeX, 0, teeZ);
+
+    // Camera behind the tee, low angle, looking toward cup
     const back = new THREE.Vector3(teeX - cupX, 0, teeZ - cupZ).normalize();
-    // Low angle, moderately close — like putt.day
-    camera.position.set(cupX + back.x * 10, 6.5, cupZ + back.z * 10);
+    camera.position.set(teeX + back.x * 5.5, 5.0, teeZ + back.z * 5.5);
     controlsRef.current.update();
   }, [hole]);
 
-  // ── raycast to platform surface ──────────────────────────────────────────
+  // ── raycast helpers ───────────────────────────────────────────────────────
   const getGroundPoint = useCallback((clientX, clientY) => {
     const rect = gl.domElement.getBoundingClientRect();
     const nx   =  ((clientX - rect.left) / rect.width)  * 2 - 1;
@@ -333,10 +332,10 @@ function SceneContent({
     return hit ? pt : null;
   }, [camera, gl]);
 
-  // ── ball pointer down → begin aiming ────────────────────────────────────
+  // ── ball pointer down → begin aiming ─────────────────────────────────────
   const handleBallDown = useCallback((e) => {
     const gs = gsRef.current;
-    if (!gs || gs.phase !== 'idle') return;
+    if (!gs || gs.phase !== 'idle' || fallingRef.current) return;
     e.stopPropagation();
     if (controlsRef.current) controlsRef.current.enabled = false;
     isAimingRef.current = true;
@@ -348,7 +347,7 @@ function SceneContent({
     if (pt) { dragRef.current = pt.clone(); gs.drag = { current: { x: xw(pt.x), y: zw(pt.z) } }; }
   }, [gsRef, controlsRef, onPhaseChange, getGroundPoint]);
 
-  // ── native pointer events for drag tracking ──────────────────────────────
+  // ── native pointer events for drag + release ──────────────────────────────
   useEffect(() => {
     const canvas = gl.domElement;
 
@@ -383,9 +382,8 @@ function SceneContent({
         dragRef.current = null; powerRef.current = 0;
         return;
       }
-      // Slingshot: direction = ball pos − drag pos (in world coords)
-      const dx_w = (wx(gs.ball.x) - dragRef.current.x) / S;
-      const dy_w = (wz(gs.ball.y) - dragRef.current.z) / S;
+      const dx_w  = (wx(gs.ball.x) - dragRef.current.x) / S;
+      const dy_w  = (wz(gs.ball.y) - dragRef.current.z) / S;
       const clamped = Math.min(dist, MAX_DRAG_3D);
       const power   = (clamped / MAX_DRAG_3D) * clubDef.current.maxPower;
       const angle   = Math.atan2(dy_w, dx_w);
@@ -417,10 +415,13 @@ function SceneContent({
     };
   }, [gl, gsRef, controlsRef, getGroundPoint, onPhaseChange, onStrokesChange, clubDef]);
 
-  // ── game loop ────────────────────────────────────────────────────────────
+  // ── game loop ─────────────────────────────────────────────────────────────
   useFrame(() => {
     const gs = gsRef.current;
-    if (!gs) return;
+    if (!gs || !controlsRef.current) return;
+
+    // Pause physics while fall animation plays
+    if (fallingRef.current) return;
 
     const wasPhase = gs.phase;
     if (gs.phase === 'flying')  { updateFlying(gs);  checkCup(gs); }
@@ -428,40 +429,64 @@ function SceneContent({
 
     if (gs.phase !== wasPhase) {
       onPhaseChange(gs.phase);
-      if (gs.phase === 'scored') setTimeout(() => onShowHoleResult(), 700);
+
+      if (gs.phase === 'scored') {
+        setTimeout(() => onShowHoleResult(), 700);
+      }
+
       if (gs.phase === 'water' || gs.phase === 'trees') {
-        gs.strokes += 1;
-        onStrokesChange(gs.strokes);
-        gs.ball = { ...gs.prevBall, z: 0 };
-        gs.vx = 0; gs.vy = 0; gs.vz = 0;
-        gs.trail = [];
-        const stuck = gs.phase;
+        // Capture ball position then start fall animation
+        fallingRef.current = {
+          startTime: Date.now(),
+          startX:    wx(gs.ball.x),
+          startY:    PH / 2 + wh(gs.ball.z || 0) + BALL_R,
+          startZ:    wz(gs.ball.y),
+        };
+        // After ~750ms apply penalty + respawn
         setTimeout(() => {
-          if (gsRef.current?.phase === stuck) {
-            gsRef.current.phase = 'idle';
-            onPhaseChange('idle');
-          }
-        }, 900);
+          fallingRef.current = null;
+          const g = gsRef.current;
+          if (!g) return;
+          g.strokes += 1;
+          onStrokesChange(g.strokes);
+          g.ball  = { ...g.prevBall, z: 0 };
+          g.vx = 0; g.vy = 0; g.vz = 0;
+          g.trail = [];
+          g.phase = 'idle';
+          onPhaseChange('idle');
+        }, 750);
       }
     }
 
-    // Camera: during flight, translate BOTH target AND camera together so
-    // the ball stays in frame without the view flipping.
-    if ((gs.phase === 'flying' || gs.phase === 'rolling') && controlsRef.current) {
-      const ballX = wx(gs.ball.x), ballZ = wz(gs.ball.y);
-      vecBall.current.set(ballX, 0, ballZ);
+    // Camera: during flight translate both position + target so ball stays in frame
+    if (gs.phase === 'flying' || gs.phase === 'rolling') {
+      vecBall.current.set(wx(gs.ball.x), 0, wz(gs.ball.y));
       const oldTarget = controlsRef.current.target.clone();
       controlsRef.current.target.lerp(vecBall.current, 0.07);
       const delta = controlsRef.current.target.clone().sub(oldTarget);
       camera.position.add(delta);
       controlsRef.current.update();
     }
+
+    // Camera: during idle, gently re-centre on ball if it drifted far (> 3 units)
+    // Uses same translate-both approach so user's orbit angle is preserved
+    if (gs.phase === 'idle' || gs.phase === 'aiming') {
+      vecBall.current.set(wx(gs.ball.x), 0, wz(gs.ball.y));
+      const dist = controlsRef.current.target.distanceTo(vecBall.current);
+      if (dist > 3.0) {
+        const oldTarget = controlsRef.current.target.clone();
+        controlsRef.current.target.lerp(vecBall.current, 0.025);
+        const delta = controlsRef.current.target.clone().sub(oldTarget);
+        camera.position.add(delta);
+        controlsRef.current.update();
+      }
+    }
   });
 
   return (
     <>
       <HoleObjects hole={hole} />
-      <Ball gsRef={gsRef} onDown={handleBallDown} />
+      <Ball gsRef={gsRef} onDown={handleBallDown} fallingRef={fallingRef} />
       <Trail gsRef={gsRef} />
       <TeeMarkers gsRef={gsRef} />
       <AimLine gsRef={gsRef} dragRef={dragRef} powerRef={powerRef} />
@@ -469,7 +494,7 @@ function SceneContent({
   );
 }
 
-// ── EXPORTED SCENE ───────────────────────────────────────────────────────────
+// ── EXPORTED SCENE ────────────────────────────────────────────────────────────
 export default function DailyGolfScene({
   gsRef, hole, clubDef,
   updateFlying, updateRolling, checkCup,
@@ -485,8 +510,7 @@ export default function DailyGolfScene({
     >
       <color attach="background" args={['#07061a']} />
 
-      {/* Lighting */}
-      <ambientLight intensity={0.65} />
+      <ambientLight intensity={0.68} />
       <directionalLight
         position={[10, 18, 6]}
         intensity={1.4}
@@ -501,8 +525,8 @@ export default function DailyGolfScene({
       />
       <hemisphereLight skyColor="#2a1060" groundColor="#060412" intensity={0.4} />
 
-      {/* Dark ocean/ground below all platforms */}
-      <mesh position={[0, -PH / 2 - 0.4, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+      {/* Dark ocean floor below all platforms */}
+      <mesh position={[0, -PH / 2 - 0.35, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
         <planeGeometry args={[300, 300]} />
         <meshLambertMaterial color="#0a0820" />
       </mesh>
