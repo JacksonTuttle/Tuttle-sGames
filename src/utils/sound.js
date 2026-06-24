@@ -231,6 +231,123 @@ export async function playGoingOutSound() {
   } catch { /* audio unavailable — silently skip */ }
 }
 
+// ── DAILY GOLF SOUNDS ─────────────────────────────────────────────────────────
+
+/** Solid thwack — ball is struck by the club. */
+export async function playGolfHitSound() {
+  try {
+    const ctx = await ensureCtx();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    // Low-frequency thump (body of impact)
+    const thump = ctx.createOscillator();
+    const tGain = ctx.createGain();
+    thump.type = 'sine';
+    thump.frequency.setValueAtTime(180, now);
+    thump.frequency.exponentialRampToValueAtTime(60, now + 0.08);
+    thump.connect(tGain).connect(ctx.destination);
+    tGain.gain.setValueAtTime(0.55, now);
+    tGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.12);
+    thump.start(now); thump.stop(now + 0.12);
+    // High-frequency crack (sharp contact)
+    const crack = ctx.createOscillator();
+    const cGain = ctx.createGain();
+    crack.type = 'sawtooth';
+    crack.frequency.setValueAtTime(2200, now);
+    crack.frequency.exponentialRampToValueAtTime(400, now + 0.04);
+    crack.connect(cGain).connect(ctx.destination);
+    cGain.gain.setValueAtTime(0.18, now);
+    cGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.05);
+    crack.start(now); crack.stop(now + 0.05);
+  } catch { /* skip */ }
+}
+
+/** Hollow thud + brief rattle — ball hits a wall or the flag pin. */
+export async function playGolfWallSound() {
+  try {
+    const ctx = await ensureCtx();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const osc  = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(320, now);
+    osc.frequency.exponentialRampToValueAtTime(140, now + 0.06);
+    osc.connect(gain).connect(ctx.destination);
+    gain.gain.setValueAtTime(0.28, now);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.09);
+    osc.start(now); osc.stop(now + 0.09);
+  } catch { /* skip */ }
+}
+
+/** Bubbly splash — ball lands in water / OB penalty. */
+export async function playGolfSplashSound() {
+  try {
+    const ctx = await ensureCtx();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    // White-noise burst (splash body)
+    const bufSize = ctx.sampleRate * 0.35;
+    const buf     = ctx.createBuffer(1, bufSize, ctx.sampleRate);
+    const data    = buf.getChannelData(0);
+    for (let i = 0; i < bufSize; i++) data[i] = (Math.random() * 2 - 1);
+    const src  = ctx.createBufferSource();
+    src.buffer = buf;
+    const bpf  = ctx.createBiquadFilter();
+    bpf.type      = 'bandpass';
+    bpf.frequency.setValueAtTime(800, now);
+    bpf.frequency.exponentialRampToValueAtTime(200, now + 0.3);
+    bpf.Q.value   = 1.2;
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.5, now);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.35);
+    src.connect(bpf).connect(gain).connect(ctx.destination);
+    src.start(now); src.stop(now + 0.35);
+    // Descending plop tone
+    const osc  = ctx.createOscillator();
+    const oGain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(600, now);
+    osc.frequency.exponentialRampToValueAtTime(80, now + 0.18);
+    osc.connect(oGain).connect(ctx.destination);
+    oGain.gain.setValueAtTime(0.22, now);
+    oGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.22);
+    osc.start(now); osc.stop(now + 0.22);
+  } catch { /* skip */ }
+}
+
+/** Triumphant jingle — ball sinks into the cup. */
+export async function playGolfCupSound() {
+  try {
+    const ctx = await ensureCtx();
+    if (!ctx) return;
+    const now   = ctx.currentTime;
+    // Metallic clink
+    const clink = ctx.createOscillator();
+    const cGain = ctx.createGain();
+    clink.type = 'sine';
+    clink.frequency.setValueAtTime(1800, now);
+    clink.frequency.exponentialRampToValueAtTime(900, now + 0.05);
+    clink.connect(cGain).connect(ctx.destination);
+    cGain.gain.setValueAtTime(0.3, now);
+    cGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.15);
+    clink.start(now); clink.stop(now + 0.15);
+    // Celebratory three-note riff  C5 E5 G5
+    [523.25, 659.25, 783.99].forEach((freq, i) => {
+      const osc  = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.value = freq;
+      osc.connect(gain).connect(ctx.destination);
+      const t = now + 0.08 + i * 0.14;
+      gain.gain.setValueAtTime(0, t);
+      gain.gain.linearRampToValueAtTime(0.22, t + 0.04);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.4);
+      osc.start(t); osc.stop(t + 0.4);
+    });
+  } catch { /* skip */ }
+}
+
 /**
  * Victory fanfare — four ascending notes with a brief pause, played when
  * the player wins the game.

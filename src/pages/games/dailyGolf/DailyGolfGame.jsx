@@ -11,6 +11,7 @@ import {
   fetchTodayScore, submitDailyGolfScore, resetAllDailyGolfScores, listenDailyLeaderboard,
 } from '../../../utils/dailyGolf';
 import DailyGolfScene from './DailyGolfScene';
+import { playGolfHitSound, playGolfSplashSound, playGolfCupSound, playGolfWallSound } from '../../../utils/sound';
 import './css/DailyGolf.css';
 
 // ── CONSTANTS ─────────────────────────────────────────────────────────────────
@@ -368,6 +369,7 @@ export default function DailyGolfGame() {
     setHoleStrokes([]);
     setSubmitted(false);
     setSubmitError(false);
+    setLeaderboard([]);
     setBootState('menu');
   }, [user]);
 
@@ -377,7 +379,8 @@ export default function DailyGolfGame() {
     await resetAllDailyGolfScores();
     courseVersionRef.current += 1;
     const newSeed  = `${dateStr.current}_v${courseVersionRef.current}`;
-    const newHoles = getDailyHoles(newSeed, HOLES).slice(0, 3);
+    const excludeNames = todayHoles.map(h => h.name);
+    const newHoles = getDailyHoles(newSeed, HOLES, excludeNames).slice(0, 3);
     setTodayHoles(newHoles);
     setTodayScore(null);
     clearProgress(dateStr.current);
@@ -386,9 +389,10 @@ export default function DailyGolfGame() {
     setShowHoleResult(false);
     setSubmitted(false);
     setSubmitError(false);
+    setLeaderboard([]);
     initHole(newHoles, 0);
     setBootState('done');
-  }, [user, initHole]);
+  }, [user, initHole, todayHoles]);
 
   // ── PLAY: start or resume course ───────────────────────────────────────────
   const handlePlay = useCallback(() => {
@@ -626,9 +630,15 @@ export default function DailyGolfGame() {
           updateFlying={updateFlying}
           updateRolling={updateRolling}
           checkCup={checkCup}
-          onPhaseChange={setUiPhase}
+          onPhaseChange={(phase) => {
+            setUiPhase(phase);
+            if (phase === 'flying' || phase === 'rolling') playGolfHitSound();
+            if (phase === 'water' || phase === 'trees')   playGolfSplashSound();
+            if (phase === 'scored')                       playGolfCupSound();
+          }}
           onStrokesChange={setUiStrokes}
           onShowHoleResult={() => setShowHoleResult(true)}
+          onWallBounce={playGolfWallSound}
         />
         {uiPhase === 'idle' && uiStrokes === 0 && (
           <div className="dg-hint">Tap ball to aim · Drag to orbit · Pinch to zoom</div>

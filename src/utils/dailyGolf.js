@@ -23,15 +23,18 @@ export function todayDateStr() {
   return new Date().toLocaleDateString('en-CA', { timeZone: 'America/Chicago' });
 }
 
-// Pick 6 unique holes seeded from the date string
-export function getDailyHoles(dateStr, allHoles) {
-  const rng = mulberry32(seedFromStr(dateStr));
-  const pool = [...allHoles];
-  for (let i = pool.length - 1; i > 0; i--) {
+// Pick 6 unique holes seeded from the date string, optionally excluding specific hole names
+export function getDailyHoles(dateStr, allHoles, excludeNames = []) {
+  const rng  = mulberry32(seedFromStr(dateStr));
+  const excl = new Set(excludeNames);
+  const pool = [...allHoles].filter(h => !excl.has(h.name));
+  // Fallback: if exclusion leaves fewer than 3, use the full pool
+  const src  = pool.length >= 3 ? pool : [...allHoles];
+  for (let i = src.length - 1; i > 0; i--) {
     const j = Math.floor(rng() * (i + 1));
-    [pool[i], pool[j]] = [pool[j], pool[i]];
+    [src[i], src[j]] = [src[j], src[i]];
   }
-  return pool.slice(0, 6);
+  return src.slice(0, 6);
 }
 
 // ── FIRESTORE ──────────────────────────────────────────────────────────────────

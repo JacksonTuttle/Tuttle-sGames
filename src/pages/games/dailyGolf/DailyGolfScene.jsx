@@ -209,45 +209,34 @@ function TeeMarkers({ gsRef }) {
 }
 
 // ── BALL ──────────────────────────────────────────────────────────────────────
-function Ball({ gsRef, onDown, fallingRef }) {
-  const ballRef    = useRef();
-  const hitZoneRef = useRef();
+function Ball({ gsRef, fallingRef }) {
+  const ballRef = useRef();
 
   useFrame(() => {
     const gs = gsRef.current;
     if (!gs || !ballRef.current) return;
-
     if (fallingRef.current) {
       const elapsed = (Date.now() - fallingRef.current.startTime) / 1000;
       const fallY   = fallingRef.current.startY - elapsed * elapsed * 22;
       ballRef.current.position.set(
         fallingRef.current.startX, Math.max(fallY, -6), fallingRef.current.startZ,
       );
-      if (hitZoneRef.current) hitZoneRef.current.position.copy(ballRef.current.position);
       ballRef.current.visible = true;
     } else {
-      // Use _segElevY stored by SceneContent (correct elevation for the segment we're on)
       const segElevY = gs._segElevY || 0;
       const bx = wx(gs.ball.x);
       const by = segElevY + FAIRWAY_Y + wh(gs.ball.z) + BALL_R;
       const bz = wz(gs.ball.y);
       ballRef.current.position.set(bx, by, bz);
-      if (hitZoneRef.current) hitZoneRef.current.position.set(bx, by, bz);
       ballRef.current.visible = gs.phase !== 'scored';
     }
   });
 
   return (
-    <>
-      <mesh ref={ballRef} castShadow>
-        <sphereGeometry args={[BALL_R, 20, 20]} />
-        <meshLambertMaterial color="#f8fafc" />
-      </mesh>
-      <mesh ref={hitZoneRef} onPointerDown={onDown}>
-        <sphereGeometry args={[BALL_R * 5.5, 8, 8]} />
-        <meshBasicMaterial transparent opacity={0} depthWrite={false} />
-      </mesh>
-    </>
+    <mesh ref={ballRef} castShadow>
+      <sphereGeometry args={[BALL_R, 20, 20]} />
+      <meshLambertMaterial color="#f8fafc" />
+    </mesh>
   );
 }
 
@@ -379,7 +368,7 @@ function HoleObjects({ hole }) {
 function SceneContent({
   gsRef, hole, controlsRef, clubDef,
   updateFlying, updateRolling, checkCup,
-  onPhaseChange, onStrokesChange, onShowHoleResult,
+  onPhaseChange, onStrokesChange, onShowHoleResult, onWallBounce,
 }) {
   const { camera, gl } = useThree();
   const isAimingRef    = useRef(false);
@@ -408,16 +397,16 @@ function SceneContent({
     // Target at a low point so the camera looks nearly horizontally across the walls
     controlsRef.current.target.set(teeX, teeElevY + 0.2, teeZ);
     const back = new THREE.Vector3(teeX - cupX, 0, teeZ - cupZ).normalize();
-    // Clamp back-distance so the camera stays inside the tee segment
-    let camDist = 2.5;
+    // Compute max distance so camera stays inside the tee segment (plus ROUGH body margin)
+    let camDist = 3.5;
     if (teeSeg) {
       const segCX = wx(teeSeg.x), segCZ = wz(teeSeg.y);
-      const segHW = (teeSeg.w * S) / 2, segHD = (teeSeg.h * S) / 2;
+      const segHW = (teeSeg.w * S) / 2 + ROUGH, segHD = (teeSeg.h * S) / 2 + ROUGH;
       const dX = Math.abs(back.x) > 0.01 ? (segHW - Math.abs(teeX - segCX)) / Math.abs(back.x) : Infinity;
       const dZ = Math.abs(back.z) > 0.01 ? (segHD - Math.abs(teeZ - segCZ)) / Math.abs(back.z) : Infinity;
-      camDist = Math.max(0.5, Math.min(dX, dZ, 2.5) - 0.4);
+      camDist = Math.max(1.5, Math.min(dX, dZ, 3.5) - 0.2);
     }
-    camera.position.set(teeX + back.x * camDist, teeElevY + FAIRWAY_Y + 0.3, teeZ + back.z * camDist);
+    camera.position.set(teeX + back.x * camDist, teeElevY + FAIRWAY_Y + 0.6, teeZ + back.z * camDist);
     camera.fov = 90;
     camera.updateProjectionMatrix();
     controlsRef.current.update();
@@ -439,28 +428,43 @@ function SceneContent({
     return null;
   }, [camera, gl]);
 
-  // ── ball pointer down → begin aiming ────────────────────────────────────
-  const handleBallDown = useCallback((e) => {
+  // ── canvas-level ball tap detection ─────────────────────────────────────
+  // Projects the ball to screen space and starts aiming when user taps within
+  // TAP_PX pixels, regardless of which shot number it is.
+  const TAP_PX = 90; // generous screen-space hit radius (px)
+  const tmpVec  = useRef(new THREE.Vector3());
+  const startAiming = useCallback((clientX, clientY) => {
     const gs = gsRef.current;
-    if (!gs || gs.phase !== 'idle' || fallingRef.current) return;
-    e.stopPropagation();
+    if (!gs || gs.phase !== 'idle' || fallingRef.current) return false;
+    // Project ball world position to screen
+    const segElevY = gs._segElevY || 0;
+    tmpVec.current.set(wx(gs.ball.x), segElevY + FAIRWAY_Y + BALL_R, wz(gs.ball.y));
+    tmpVec.current.project(camera);
+    const rect = gl.domElement.getBoundingClientRect();
+    const bsx  = (tmpVec.current.x  + 1) / 2 * rect.width;
+    const bsy  = (-tmpVec.current.y + 1) / 2 * rect.height;
+    if (Math.hypot(clientX - rect.left - bsx, clientY - rect.top - bsy) > TAP_PX) return false;
+    // Within tap radius — begin aiming
     if (controlsRef.current) controlsRef.current.enabled = false;
     isAimingRef.current = true;
     gs.phase = 'aiming';
     onPhaseChange('aiming');
-    const cx = e.clientX ?? e.nativeEvent?.clientX;
-    const cy = e.clientY ?? e.nativeEvent?.clientY;
-    const pt = getGroundPoint(cx, cy);
-    // Always initialize dragRef — fallback to ball's current ground position so
-    // the aim indicator becomes active the moment the player starts dragging.
-    const usePt = pt ?? new THREE.Vector3(wx(gs.ball.x), (gs._segElevY || 0) + FAIRWAY_Y, wz(gs.ball.y));
+    const pt    = getGroundPoint(clientX, clientY);
+    const usePt = pt ?? new THREE.Vector3(wx(gs.ball.x), segElevY + FAIRWAY_Y, wz(gs.ball.y));
     dragRef.current = usePt.clone();
     gs.drag = { current: { x: xw(usePt.x), y: zw(usePt.z) } };
-  }, [gsRef, controlsRef, onPhaseChange, getGroundPoint]);
+    return true;
+  }, [gsRef, controlsRef, onPhaseChange, getGroundPoint, camera, gl]);
 
   // ── native pointer events ────────────────────────────────────────────────
   useEffect(() => {
     const canvas = gl.domElement;
+
+    const onDown = (e) => {
+      const cx = e.touches ? e.touches[0].clientX : e.clientX;
+      const cy = e.touches ? e.touches[0].clientY : e.clientY;
+      startAiming(cx, cy);
+    };
 
     const onMove = (e) => {
       if (!isAimingRef.current) return;
@@ -514,17 +518,21 @@ function SceneContent({
       powerRef.current = 0;
     };
 
-    canvas.addEventListener('pointermove', onMove, { passive: true });
-    canvas.addEventListener('pointerup',   onUp);
-    canvas.addEventListener('touchmove',   onMove, { passive: true });
-    canvas.addEventListener('touchend',    onUp);
+    canvas.addEventListener('pointerdown',  onDown, { passive: true });
+    canvas.addEventListener('touchstart',   onDown, { passive: true });
+    canvas.addEventListener('pointermove',  onMove, { passive: true });
+    canvas.addEventListener('pointerup',    onUp);
+    canvas.addEventListener('touchmove',    onMove, { passive: true });
+    canvas.addEventListener('touchend',     onUp);
     return () => {
-      canvas.removeEventListener('pointermove', onMove);
-      canvas.removeEventListener('pointerup',   onUp);
-      canvas.removeEventListener('touchmove',   onMove);
-      canvas.removeEventListener('touchend',    onUp);
+      canvas.removeEventListener('pointerdown',  onDown);
+      canvas.removeEventListener('touchstart',   onDown);
+      canvas.removeEventListener('pointermove',  onMove);
+      canvas.removeEventListener('pointerup',    onUp);
+      canvas.removeEventListener('touchmove',    onMove);
+      canvas.removeEventListener('touchend',     onUp);
     };
-  }, [gl, gsRef, controlsRef, getGroundPoint, onPhaseChange, onStrokesChange, clubDef]);
+  }, [gl, gsRef, controlsRef, getGroundPoint, onPhaseChange, onStrokesChange, clubDef, startAiming]);
 
   // ── game loop ────────────────────────────────────────────────────────────
   useFrame(() => {
@@ -544,8 +552,16 @@ function SceneContent({
     if (fallingRef.current) return; // physics paused during fall animation
 
     const wasPhase = gs.phase;
+    const prevVx = gs.vx, prevVy = gs.vy;
     if (gs.phase === 'flying')  { updateFlying(gs);  checkCup(gs); }
-    if (gs.phase === 'rolling') { updateRolling(gs); checkCup(gs); }
+    if (gs.phase === 'rolling') {
+      updateRolling(gs); checkCup(gs);
+      // Detect wall bounce: velocity sign flipped on one axis while still rolling
+      if (gs.phase === 'rolling' && onWallBounce &&
+          (Math.sign(gs.vx) !== Math.sign(prevVx) || Math.sign(gs.vy) !== Math.sign(prevVy))) {
+        onWallBounce();
+      }
+    }
 
     if (gs.phase !== wasPhase) {
       onPhaseChange(gs.phase);
@@ -605,7 +621,7 @@ function SceneContent({
   return (
     <>
       <HoleObjects hole={hole} />
-      <Ball gsRef={gsRef} onDown={handleBallDown} fallingRef={fallingRef} />
+      <Ball gsRef={gsRef} fallingRef={fallingRef} />
       <Trail gsRef={gsRef} />
       <TeeMarkers gsRef={gsRef} />
       <AimIndicators gsRef={gsRef} dragRef={dragRef} powerRef={powerRef} />
@@ -617,7 +633,7 @@ function SceneContent({
 export default function DailyGolfScene({
   gsRef, hole, clubDef,
   updateFlying, updateRolling, checkCup,
-  onPhaseChange, onStrokesChange, onShowHoleResult,
+  onPhaseChange, onStrokesChange, onShowHoleResult, onWallBounce,
 }) {
   const controlsRef = useRef();
 
@@ -662,12 +678,13 @@ export default function DailyGolfScene({
         onPhaseChange={onPhaseChange}
         onStrokesChange={onStrokesChange}
         onShowHoleResult={onShowHoleResult}
+        onWallBounce={onWallBounce}
       />
 
       <OrbitControls
         ref={controlsRef}
         enablePan={false}
-        minDistance={3}
+        minDistance={1.2}
         maxDistance={24}
         minPolarAngle={0.08}
         maxPolarAngle={Math.PI * 0.48}

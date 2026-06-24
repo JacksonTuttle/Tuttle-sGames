@@ -152,6 +152,27 @@
   text-align: center;
 }
 
+/* SECTION LABEL DIVIDER */
+.games-section-label {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: rgba(212,175,106,0.55);
+  margin-top: -4px;
+  margin-bottom: -8px;
+}
+.games-section-label::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: rgba(212,175,106,0.18);
+}
+
 /* EXPAND CONTAINER */
 .game-expand {
   display: flex;

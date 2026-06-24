@@ -3,7 +3,7 @@ import { signOut } from "firebase/auth";
 import { auth } from "../firebase";
 import { useNavigate } from "react-router-dom";
 import { getTurnAlertEnabled, setTurnAlertEnabled } from "../utils/preferences";
-import { isAdmin, listenGameStatus, setGameStatus, statusFor, GAME_STATUSES } from "../utils/admin";
+import { isAdmin, listenGameStatus, setGameStatus, statusFor, GAME_STATUSES, listenBetaEmails, setBetaEmails } from "../utils/admin";
 import "./css/SettingsPage.css";
 
 const ADMIN_GAMES = [
@@ -30,10 +30,17 @@ export default function SettingsPage() {
   const [turnAlertOn, setTurnAlertOn] = useState(getTurnAlertEnabled());
   const admin = isAdmin(auth.currentUser);
   const [gameStatus, setGameStatusState] = useState({});
+  const [betaEmails, setBetaEmailsState] = useState([]);
+  const [betaInput, setBetaInput] = useState('');
 
   useEffect(() => {
     if (!admin) return;
     return listenGameStatus(setGameStatusState);
+  }, [admin]);
+
+  useEffect(() => {
+    if (!admin) return;
+    return listenBetaEmails(list => { setBetaEmailsState(list); setBetaInput(list.join('\n')); });
   }, [admin]);
 
   const handleSetGameStatus = (game, status) => {
@@ -101,7 +108,37 @@ export default function SettingsPage() {
 
         {admin && (
           <div className="settings-section">
-            <h2 className="settings-section-label">Admin</h2>
+            <h2 className="settings-section-label">Admin — Beta Users</h2>
+            <div className="settings-toggle-row" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 8 }}>
+              <span className="settings-toggle-hint">
+                Beta users can see games set to "Test Mode for Only Admin". One email per line.
+              </span>
+              <textarea
+                value={betaInput}
+                onChange={e => setBetaInput(e.target.value)}
+                rows={4}
+                placeholder="user@example.com"
+                style={{ background: 'rgba(255,255,255,0.07)', border: '1px solid rgba(255,255,255,0.15)', borderRadius: 8, color: '#fff', padding: '8px 10px', fontSize: '0.85rem', resize: 'vertical' }}
+              />
+              <button
+                className="admin-status-btn selected"
+                onClick={() => {
+                  const emails = betaInput.split('\n').map(e => e.trim()).filter(Boolean);
+                  setBetaEmails(emails).catch(() => {});
+                }}
+              >
+                Save Beta Users
+              </button>
+              {betaEmails.length > 0 && (
+                <span className="settings-toggle-hint">{betaEmails.length} beta user{betaEmails.length !== 1 ? 's' : ''} currently active</span>
+              )}
+            </div>
+          </div>
+        )}
+
+        {admin && (
+          <div className="settings-section">
+            <h2 className="settings-section-label">Admin — Game Status</h2>
             {ADMIN_GAMES.map(({ key, label }) => (
               <div key={key} className="settings-toggle-row admin-game-row">
                 <span>

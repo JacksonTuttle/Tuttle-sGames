@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { ChevronDown, ChevronUp } from "lucide-react";
 import { auth } from "../firebase";
-import { isAdmin, listenGameStatus, statusFor, HIDDEN_FOR_NON_ADMIN } from "../utils/admin";
+import { isAdmin, isBetaEmail, listenGameStatus, listenBetaEmails, statusFor, HIDDEN_FOR_NON_ADMIN, HIDDEN_FOR_BETA } from "../utils/admin";
 import { fetchWinStreak } from "../utils/winStreak";
 import "./css/GamesPage.css";
 
@@ -16,11 +16,14 @@ export default function GamesPage() {
   const location = useLocation();
   const navigate = useNavigate();
   const admin = isAdmin(auth.currentUser);
+  const beta  = isBetaEmail(auth.currentUser?.email, betaEmails);
 
   const [gameStatus, setGameStatus] = useState({});
   const [winStreak, setWinStreak] = useState(0);
+  const [betaEmails, setBetaEmailsState] = useState([]);
 
   useEffect(() => listenGameStatus(setGameStatus), []);
+  useEffect(() => listenBetaEmails(setBetaEmailsState), []);
 
   useEffect(() => {
     const uid = auth.currentUser?.uid;
@@ -42,11 +45,12 @@ export default function GamesPage() {
   const bjStatus = statusFor(gameStatus, "blackjack");
   const dgStatus = statusFor(gameStatus, "dailyGolf");
 
-  // Non-admins can't see games marked test-admin / disabled at all.
-  const showGolf = admin || !HIDDEN_FOR_NON_ADMIN.includes(golfStatus);
-  const showFC = admin || !HIDDEN_FOR_NON_ADMIN.includes(fcStatus);
-  const showBj = admin || !HIDDEN_FOR_NON_ADMIN.includes(bjStatus);
-  const showDg = admin || !HIDDEN_FOR_NON_ADMIN.includes(dgStatus);
+  const canSee = (status) =>
+    admin || (beta && !HIDDEN_FOR_BETA.includes(status)) || !HIDDEN_FOR_NON_ADMIN.includes(status);
+  const showGolf = canSee(golfStatus);
+  const showFC   = canSee(fcStatus);
+  const showBj   = canSee(bjStatus);
+  const showDg   = canSee(dgStatus);
 
   return (
     <div className="games-page">
@@ -56,6 +60,8 @@ export default function GamesPage() {
           🔥 Win Streak: <strong>{winStreak}</strong>
         </div>
       )}
+
+      <div className="games-section-label">Card Games</div>
 
       {/* GOLF CARD */}
       {showGolf && (
@@ -147,6 +153,46 @@ export default function GamesPage() {
         </div>
       )}
 
+      <div className="games-section-label">Daily Games</div>
+
+      {/* DAILY GOLF CARD */}
+      {showDg && (
+        <div className="game-card" style={{ backgroundImage: "url('/golf.png')" }}>
+          <div className="game-header" onClick={() => setDgOpen(!dgOpen)}>
+            <h2>
+              Daily Golf
+              {admin && dgStatus !== "enabled" && (
+                <span className={`game-status-badge ${dgStatus}`}>{ADMIN_BADGE_LABELS[dgStatus]}</span>
+              )}
+            </h2>
+            {dgOpen ? <ChevronUp size={24} /> : <ChevronDown size={24} />}
+          </div>
+
+          {dgStatus === "test-all" && (
+            <div className="game-test-note">This game is in test mode — you may run into bugs.</div>
+          )}
+
+          <div
+            className="game-expand"
+            style={{
+              maxHeight: dgOpen ? "300px" : "0px",
+              opacity: dgOpen ? 1 : 0,
+              padding: dgOpen ? "15px 0" : "0",
+              pointerEvents: dgOpen ? "auto" : "none",
+            }}
+          >
+            <div style={{ padding: "0 0 10px", fontSize: "0.85rem", color: "rgba(255,255,255,0.6)", lineHeight: 1.5 }}>
+              A new 3-hole course every day. One attempt — post your score on the daily leaderboard!
+            </div>
+            <button className="game-btn" onClick={() => navigate("/daily-golf")}>
+              Play Today's Course
+            </button>
+          </div>
+        </div>
+      )}
+
+      <div className="games-section-label">Casino Games</div>
+
       {/* BLACKJACK CARD */}
       {showBj && (
         <div className="game-card" style={{ backgroundImage: "url('/blackjack.jpg')" }}>
@@ -184,41 +230,6 @@ export default function GamesPage() {
         </div>
       )}
 
-      {/* DAILY GOLF CARD */}
-      {showDg && (
-        <div className="game-card" style={{ backgroundImage: "url('/golf.png')" }}>
-          <div className="game-header" onClick={() => setDgOpen(!dgOpen)}>
-            <h2>
-              Daily Golf
-              {admin && dgStatus !== "enabled" && (
-                <span className={`game-status-badge ${dgStatus}`}>{ADMIN_BADGE_LABELS[dgStatus]}</span>
-              )}
-            </h2>
-            {dgOpen ? <ChevronUp size={24} /> : <ChevronDown size={24} />}
-          </div>
-
-          {dgStatus === "test-all" && (
-            <div className="game-test-note">This game is in test mode — you may run into bugs.</div>
-          )}
-
-          <div
-            className="game-expand"
-            style={{
-              maxHeight: dgOpen ? "300px" : "0px",
-              opacity: dgOpen ? 1 : 0,
-              padding: dgOpen ? "15px 0" : "0",
-              pointerEvents: dgOpen ? "auto" : "none",
-            }}
-          >
-            <div style={{ padding: "0 0 10px", fontSize: "0.85rem", color: "rgba(255,255,255,0.6)", lineHeight: 1.5 }}>
-              A new 3-hole course every day. One attempt — post your score on the daily leaderboard!
-            </div>
-            <button className="game-btn" onClick={() => navigate("/daily-golf")}>
-              Play Today's Course
-            </button>
-          </div>
-        </div>
-      )}
 
     </div>
   );
