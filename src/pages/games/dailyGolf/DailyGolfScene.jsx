@@ -394,19 +394,12 @@ function SceneContent({
     const teeX = wx(hole.tee.x), teeZ = wz(hole.tee.y);
     const cupX = wx(hole.cup.x), cupZ = wz(hole.cup.y);
 
-    // Target at a low point so the camera looks nearly horizontally across the walls
-    controlsRef.current.target.set(teeX, teeElevY + 0.2, teeZ);
+    // Pull camera back behind the tee, elevated enough to show the full hole
     const back = new THREE.Vector3(teeX - cupX, 0, teeZ - cupZ).normalize();
-    // Compute max distance so camera stays inside the tee segment (plus ROUGH body margin)
-    let camDist = 3.5;
-    if (teeSeg) {
-      const segCX = wx(teeSeg.x), segCZ = wz(teeSeg.y);
-      const segHW = (teeSeg.w * S) / 2 + ROUGH, segHD = (teeSeg.h * S) / 2 + ROUGH;
-      const dX = Math.abs(back.x) > 0.01 ? (segHW - Math.abs(teeX - segCX)) / Math.abs(back.x) : Infinity;
-      const dZ = Math.abs(back.z) > 0.01 ? (segHD - Math.abs(teeZ - segCZ)) / Math.abs(back.z) : Infinity;
-      camDist = Math.max(1.5, Math.min(dX, dZ, 3.5) - 0.2);
-    }
-    camera.position.set(teeX + back.x * camDist, teeElevY + FAIRWAY_Y + 0.6, teeZ + back.z * camDist);
+    const camDist = 7.0;
+    const midX = (teeX + cupX) / 2, midZ = (teeZ + cupZ) / 2;
+    controlsRef.current.target.set(midX, teeElevY + 0.5, midZ);
+    camera.position.set(teeX + back.x * camDist, teeElevY + FAIRWAY_Y + 4.0, teeZ + back.z * camDist);
     camera.fov = 90;
     camera.updateProjectionMatrix();
     controlsRef.current.update();

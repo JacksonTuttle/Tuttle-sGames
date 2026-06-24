@@ -363,7 +363,8 @@ export default function DailyGolfGame() {
   // ── ADMIN: reset scores only — stays on menu, no game navigation ──────────
   const handleAdminResetScores = useCallback(async () => {
     if (!user) return;
-    await resetAllDailyGolfScores();
+    const ok = await resetAllDailyGolfScores();
+    if (!ok) { alert('Reset failed — check Firestore rules (admin must be able to delete all dailyGolfScores docs).'); return; }
     setTodayScore(null);
     setShowGameOver(false);
     setHoleStrokes([]);
