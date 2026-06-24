@@ -106,10 +106,8 @@ function updateFlying(gs) {
     const { x, y } = gs.ball;
 
     if (!inAnySegment(x, y, gs.hole.segments)) {
-      if (inWater(x, y, gs.hole.water)) { gs.phase = 'water'; return; }
       if (inTrees(x, y, gs.hole.trees)) { gs.phase = 'trees'; return; }
-      // Ball landed in the void (off platform) — same penalty as water
-      gs.phase = 'water'; return;
+      gs.phase = 'water'; return; // off platform = OB penalty
     }
 
     // Determine landing surface modifiers
@@ -161,9 +159,7 @@ function updateRolling(gs) {
   const nx = gs.ball.x + gs.vx;
   const ny = gs.ball.y + gs.vy;
 
-  if (!inAnySegment(nx, ny, gs.hole.segments) && inWater(nx, ny, gs.hole.water)) {
-    gs.phase = 'water'; return;
-  }
+  // (water hazard check removed — off-platform void handles OB)
   if (inAnySegment(nx, ny, gs.hole.segments)) { gs.ball.x = nx; gs.ball.y = ny; return; }
   if (inAnySegment(nx, gs.ball.y, gs.hole.segments)) { gs.ball.x = nx; gs.vy *= -0.45; return; }
   if (inAnySegment(gs.ball.x, ny, gs.hole.segments)) { gs.ball.y = ny; gs.vx *= -0.45; return; }
@@ -317,6 +313,14 @@ export default function DailyGolfGame() {
 
   const gsRef            = useRef(null);
   const clubDefRef       = useRef(CLUBS[club]);
+  const powerFillRef     = useRef(null);
+  const handlePowerChange = useCallback((power) => {
+    if (!powerFillRef.current) return;
+    const pct = Math.round(power * 100);
+    powerFillRef.current.style.height = `${pct}%`;
+    powerFillRef.current.style.background =
+      power < 0.4 ? '#4ade80' : power < 0.75 ? '#facc15' : '#f87171';
+  }, []);
   const dateStr          = useRef(todayDateStr());
   const courseVersionRef = useRef(0);
   const savedProgressRef = useRef(null);
@@ -393,6 +397,7 @@ export default function DailyGolfGame() {
     setTodayHoles(newHoles);
     setTodayScore(null);
     clearProgress(dateStr.current);
+    savedProgressRef.current = null;
     setHoleStrokes([]);
     setShowGameOver(false);
     setShowHoleResult(false);
@@ -624,7 +629,7 @@ export default function DailyGolfGame() {
             </div>
             <div style={{ marginLeft: 'auto', display: 'flex', gap: 8, alignItems: 'center' }}>
               {hole?.wind && <span className="dg-wind-lbl">{windArrow(hole.wind)} {hole.wind.label}</span>}
-              {uiPhase === 'water' && <span className="dg-penalty-tag">+1 Water</span>}
+              {uiPhase === 'water' && <span className="dg-penalty-tag">+1 OB</span>}
               {uiPhase === 'trees' && <span className="dg-penalty-tag">+1 Trees</span>}
             </div>
           </div>
@@ -648,9 +653,18 @@ export default function DailyGolfGame() {
           onStrokesChange={setUiStrokes}
           onShowHoleResult={() => setShowHoleResult(true)}
           onWallBounce={playGolfWallSound}
+          onPowerChange={handlePowerChange}
         />
+        {uiPhase === 'aiming' && (
+          <div className="dg-power-wrap">
+            <div className="dg-power-track">
+              <div className="dg-power-fill" ref={powerFillRef} />
+            </div>
+            <span className="dg-power-label">PWR</span>
+          </div>
+        )}
         {uiPhase === 'idle' && uiStrokes === 0 && (
-          <div className="dg-hint">Tap ball to aim · Drag to orbit · Pinch to zoom</div>
+          <div className="dg-hint">Tap &amp; drag ball to aim · Drag elsewhere to orbit</div>
         )}
       </div>
 

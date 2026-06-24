@@ -355,7 +355,6 @@ function HoleObjects({ hole }) {
   return (
     <>
       {hole.segments.map((seg, i) => <Platform key={i} seg={seg} />)}
-      {hole.water.map((w, i)       => <WaterHazard key={i} water={w} />)}
       {hole.bunkers.map((b, i)     => <Bunker key={i} bunker={b} elevY={getElevY(b.cx, b.cy)} />)}
       <Cup  cup={hole.cup} elevY={cupElevY} />
       <Flag cup={hole.cup} elevY={cupElevY} />
@@ -365,15 +364,19 @@ function HoleObjects({ hole }) {
 }
 
 // ── SCENE CONTENT ─────────────────────────────────────────────────────────────
+const AIM_COMMIT_PX = 8;   // px of drag before we commit to aiming (vs camera orbit)
+const AIM_CANCEL_PX = 32;  // px of fast swipe that cancels pending aim entirely
+
 function SceneContent({
   gsRef, hole, controlsRef, clubDef,
   updateFlying, updateRolling, checkCup,
-  onPhaseChange, onStrokesChange, onShowHoleResult, onWallBounce,
+  onPhaseChange, onStrokesChange, onShowHoleResult, onWallBounce, onPowerChange,
 }) {
   const { camera, gl } = useThree();
   const isAimingRef    = useRef(false);
   const dragRef        = useRef(null);
   const powerRef       = useRef(0);
+  const pendingAimRef  = useRef(null);
   const fallingRef     = useRef(null);
   const raycaster      = useRef(new THREE.Raycaster());
   const vecBall        = useRef(new THREE.Vector3());
@@ -453,31 +456,63 @@ function SceneContent({
   useEffect(() => {
     const canvas = gl.domElement;
 
+    // On touch/click near the ball: set a pending aim rather than immediately
+    // entering aiming mode. Only commit to aiming after a deliberate small drag
+    // (AIM_COMMIT_PX). Fast swipes (AIM_CANCEL_PX) are camera orbits.
     const onDown = (e) => {
+      if (e.touches?.length > 1) return; // multitouch = zoom, skip
       const cx = e.touches ? e.touches[0].clientX : e.clientX;
       const cy = e.touches ? e.touches[0].clientY : e.clientY;
-      startAiming(cx, cy);
+      const gs = gsRef.current;
+      if (!gs || gs.phase !== 'idle' || fallingRef.current) return;
+      tmpVec.current.set(wx(gs.ball.x), (gs._segElevY || 0) + FAIRWAY_Y + BALL_R, wz(gs.ball.y));
+      tmpVec.current.project(camera);
+      const rect = gl.domElement.getBoundingClientRect();
+      const bsx  = (tmpVec.current.x  + 1) / 2 * rect.width;
+      const bsy  = (-tmpVec.current.y + 1) / 2 * rect.height;
+      if (Math.hypot(cx - rect.left - bsx, cy - rect.top - bsy) > TAP_PX) return;
+      pendingAimRef.current = { cx, cy };
     };
 
     const onMove = (e) => {
+      const cx = e.touches ? e.touches[0].clientX : e.clientX;
+      const cy = e.touches ? e.touches[0].clientY : e.clientY;
+
+      // Resolve pending aim: commit after small drag, cancel after fast swipe
+      if (pendingAimRef.current && !isAimingRef.current) {
+        const moved = Math.hypot(cx - pendingAimRef.current.cx, cy - pendingAimRef.current.cy);
+        if (moved > AIM_CANCEL_PX) {
+          pendingAimRef.current = null; // fast swipe = camera orbit
+          return;
+        }
+        if (moved > AIM_COMMIT_PX) {
+          startAiming(pendingAimRef.current.cx, pendingAimRef.current.cy);
+          pendingAimRef.current = null;
+          // fall through to update drag to current finger position
+        } else {
+          return; // still pending — let OrbitControls handle tiny movement
+        }
+      }
+
       if (!isAimingRef.current) return;
       const gs = gsRef.current;
       if (!gs || gs.phase !== 'aiming') return;
-      const cx = e.touches ? e.touches[0].clientX : e.clientX;
-      const cy = e.touches ? e.touches[0].clientY : e.clientY;
       const pt = getGroundPoint(cx, cy);
       if (!pt) return;
       dragRef.current = pt.clone();
       gs.drag = { current: { x: xw(pt.x), y: zw(pt.z) } };
       const dist = Math.hypot(wx(gs.ball.x) - pt.x, wz(gs.ball.y) - pt.z);
       powerRef.current = Math.min(dist, MAX_DRAG_3D) / MAX_DRAG_3D;
+      onPowerChange?.(powerRef.current);
     };
 
     const onUp = () => {
+      pendingAimRef.current = null;
       if (!isAimingRef.current) return;
       isAimingRef.current = false;
       if (controlsRef.current) controlsRef.current.enabled = true;
       const gs = gsRef.current;
+      onPowerChange?.(0);
       if (!gs || gs.phase !== 'aiming' || !dragRef.current) {
         if (gs?.phase === 'aiming') { gs.phase = 'idle'; onPhaseChange('idle'); }
         dragRef.current = null; powerRef.current = 0;
@@ -525,7 +560,7 @@ function SceneContent({
       canvas.removeEventListener('touchmove',    onMove);
       canvas.removeEventListener('touchend',     onUp);
     };
-  }, [gl, gsRef, controlsRef, getGroundPoint, onPhaseChange, onStrokesChange, clubDef, startAiming]);
+  }, [gl, gsRef, controlsRef, getGroundPoint, onPhaseChange, onStrokesChange, clubDef, startAiming, onPowerChange, camera]);
 
   // ── game loop ────────────────────────────────────────────────────────────
   useFrame(() => {
@@ -626,7 +661,7 @@ function SceneContent({
 export default function DailyGolfScene({
   gsRef, hole, clubDef,
   updateFlying, updateRolling, checkCup,
-  onPhaseChange, onStrokesChange, onShowHoleResult, onWallBounce,
+  onPhaseChange, onStrokesChange, onShowHoleResult, onWallBounce, onPowerChange,
 }) {
   const controlsRef = useRef();
 
@@ -672,6 +707,7 @@ export default function DailyGolfScene({
         onStrokesChange={onStrokesChange}
         onShowHoleResult={onShowHoleResult}
         onWallBounce={onWallBounce}
+        onPowerChange={onPowerChange}
       />
 
       <OrbitControls
