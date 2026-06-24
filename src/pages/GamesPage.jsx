@@ -16,11 +16,12 @@ export default function GamesPage() {
   const location = useLocation();
   const navigate = useNavigate();
   const admin = isAdmin(auth.currentUser);
-  const beta  = isBetaEmail(auth.currentUser?.email, betaEmails);
 
   const [gameStatus, setGameStatus] = useState({});
   const [winStreak, setWinStreak] = useState(0);
   const [betaEmails, setBetaEmailsState] = useState([]);
+
+  const beta = isBetaEmail(auth.currentUser?.email, betaEmails);
 
   useEffect(() => listenGameStatus(setGameStatus), []);
   useEffect(() => listenBetaEmails(setBetaEmailsState), []);
