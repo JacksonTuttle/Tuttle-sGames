@@ -26,6 +26,7 @@ const BOUNCE_REST = 0.38;
 const LAND_FRIC   = 0.85;
 const WALL_H      = 14;
 const BALL_RADIUS = 5;
+const SEG_TOL     = 1;  // segment boundary tolerance; 1 game unit bridges the 1-unit gap between adjacent segments
 const CUP_RADIUS  = 11;
 const MAX_CUP_SPEED = 3.5;
 const MAX_DRAG_PX   = 65;
@@ -68,10 +69,10 @@ function roundWord(rel) {
 
 function inSegment(x, y, seg) {
   return (
-    x >= seg.x - seg.w / 2 - BALL_RADIUS &&
-    x <= seg.x + seg.w / 2 + BALL_RADIUS &&
-    y >= seg.y - seg.h / 2 - BALL_RADIUS &&
-    y <= seg.y + seg.h / 2 + BALL_RADIUS
+    x >= seg.x - seg.w / 2 - SEG_TOL &&
+    x <= seg.x + seg.w / 2 + SEG_TOL &&
+    y >= seg.y - seg.h / 2 - SEG_TOL &&
+    y <= seg.y + seg.h / 2 + SEG_TOL
   );
 }
 function inAnySegment(x, y, segs) { return segs.some(s => inSegment(x, y, s)); }
@@ -290,6 +291,15 @@ function AlreadyPlayedScreen({ score, leaderboard, myUid, onBack, onAdminResetSc
   );
 }
 
+// ── COURSE SAVE / RESTORE (admin Change Course persists across navigation) ────
+
+function saveCourse(date, holes) {
+  try { localStorage.setItem(`dg_course_${date}`, JSON.stringify(holes)); } catch {}
+}
+function loadCourse(date) {
+  try { const v = localStorage.getItem(`dg_course_${date}`); return v ? JSON.parse(v) : null; } catch { return null; }
+}
+
 // ── PROGRESS SAVE / RESTORE ───────────────────────────────────────────────────
 
 function saveProgress(date, holeIdx, holeStrokes) {
@@ -345,7 +355,8 @@ export default function DailyGolfGame() {
 
   // ── BOOT ───────────────────────────────────────────────────────────────────
   useEffect(() => {
-    const holes = getDailyHoles(dateStr.current, HOLES).slice(0, 3);
+    const savedCourse = loadCourse(dateStr.current);
+    const holes = savedCourse || getDailyHoles(dateStr.current, HOLES).slice(0, 3);
     setTodayHoles(holes);
     fetchTodayScore(user?.uid).then(score => {
       if (score) {
@@ -412,6 +423,7 @@ export default function DailyGolfGame() {
     const newSeed  = `${dateStr.current}_v${courseVersionRef.current}`;
     const excludeNames = todayHoles.map(h => h.name);
     const newHoles = getDailyHoles(newSeed, HOLES, excludeNames).slice(0, 3);
+    saveCourse(dateStr.current, newHoles);
     setTodayHoles(newHoles);
     setTodayScore(null);
     clearProgress(dateStr.current);
@@ -675,23 +687,15 @@ export default function DailyGolfGame() {
           cancelRef={cancelAimRef}
         />
         {uiPhase === 'aiming' && (
-          <>
-            <div className="dg-power-wrap">
-              <div className="dg-power-track">
-                <div className="dg-power-fill" ref={powerFillRef} />
-              </div>
-              <span className="dg-power-label">PWR</span>
+          <div className="dg-power-wrap">
+            <div className="dg-power-track">
+              <div className="dg-power-fill" ref={powerFillRef} />
             </div>
-            <button
-              className="dg-cancel-aim-btn"
-              onPointerDown={e => { e.stopPropagation(); cancelAimRef.current?.(); }}
-            >
-              ✕ Cancel
-            </button>
-          </>
+            <span className="dg-power-label">PWR</span>
+          </div>
         )}
         {uiPhase === 'idle' && uiStrokes === 0 && (
-          <div className="dg-hint">Tap &amp; drag ball to aim · Drag elsewhere to orbit</div>
+          <div className="dg-hint">Tap &amp; drag ball to aim · Drag back to cancel · Drag elsewhere to orbit</div>
         )}
       </div>
 

@@ -515,9 +515,22 @@ function SceneContent({
       if (!gs || gs.phase !== 'aiming') return;
       const pt = getGroundPoint(cx, cy);
       if (!pt) return;
+      const dist = Math.hypot(wx(gs.ball.x) - pt.x, wz(gs.ball.y) - pt.z);
+
+      // Dragged back to near-ball origin → auto-cancel (no button needed)
+      if (dist < 0.2) {
+        gs.phase = 'idle'; gs.drag = null;
+        isAimingRef.current = false;
+        dragRef.current = null; powerRef.current = 0;
+        pendingAimRef.current = null;
+        if (controlsRef.current) controlsRef.current.enabled = true;
+        onPhaseChange('idle');
+        onPowerChange?.(0);
+        return;
+      }
+
       dragRef.current = pt.clone();
       gs.drag = { current: { x: xw(pt.x), y: zw(pt.z) } };
-      const dist = Math.hypot(wx(gs.ball.x) - pt.x, wz(gs.ball.y) - pt.z);
       powerRef.current = Math.min(dist, MAX_DRAG_3D) / MAX_DRAG_3D;
       onPowerChange?.(powerRef.current);
     };
