@@ -5,7 +5,7 @@ import * as THREE from 'three';
 
 // ── World → Three.js coordinate helpers ──────────────────────────────────────
 const S      = 0.055;
-const PH     = 1.4;           // platform height
+const PH     = 1.8;           // platform height — tall enough to see walls clearly
 const BALL_R = 5 * S;         // smaller ball
 const CUP_R  = 11 * S;
 const ROUGH  = 0.22;          // terracotta border beyond fairway
@@ -17,6 +17,7 @@ const xw = (tx) => tx / S + 160;
 const zw = (tz) => tz / S + 290;
 
 const MAX_DRAG_3D  = 2.8;
+const NUM_DOTS     = 8;
 const GROUND_PLANE = new THREE.Plane(new THREE.Vector3(0, 1, 0), -(PH / 2));
 
 // ── PLATFORM ─────────────────────────────────────────────────────────────────
@@ -244,35 +245,75 @@ function Trail({ gsRef }) {
   );
 }
 
-// ── AIM LINE ─────────────────────────────────────────────────────────────────
-function AimLine({ gsRef, dragRef, powerRef }) {
-  const lineRef = useRef();
+// ── AIM INDICATORS (slingshot line + power dots) ─────────────────────────────
+function AimIndicators({ gsRef, dragRef, powerRef }) {
+  const slingRef = useRef(); // line: drag point → ball
+  const dotsRef  = useRef(); // dots: ball → shot direction
+
   useFrame(() => {
-    if (!lineRef.current) return;
-    const gs = gsRef.current;
+    const gs     = gsRef.current;
     const active = gs?.phase === 'aiming' && dragRef.current;
-    lineRef.current.visible = !!active;
+    if (slingRef.current) slingRef.current.visible = !!active;
+    if (dotsRef.current)  dotsRef.current.visible  = !!active;
     if (!active) return;
-    const bx = wx(gs.ball.x), by = PH / 2 + BALL_R + 0.05, bz = wz(gs.ball.y);
-    const dx = bx - dragRef.current.x, dz = bz - dragRef.current.z;
+
+    const bx = wx(gs.ball.x), by = PH / 2 + BALL_R + 0.07, bz = wz(gs.ball.y);
+    const dx  = bx - dragRef.current.x;
+    const dz  = bz - dragRef.current.z;
     const len = Math.hypot(dx, dz);
     if (len < 0.05) return;
-    const pow = powerRef.current;
-    const nx = dx / len, nz = dz / len;
-    const arr = new Float32Array([bx, by, bz, bx + nx * pow * 3.5, by, bz + nz * pow * 3.5]);
-    lineRef.current.geometry.setAttribute('position', new THREE.BufferAttribute(arr, 3));
-    lineRef.current.geometry.attributes.position.needsUpdate = true;
-    const r = Math.round(Math.min(1, pow * 2) * 255);
-    const g = Math.round(Math.max(0, 1 - (pow - 0.5) * 2) * 210);
-    lineRef.current.material.color.setRGB(r / 255, g / 255, 0.05);
+
+    const pow = powerRef.current; // 0..1
+    const nx  = dx / len, nz = dz / len;
+
+    // Slingshot rubber-band line: from finger position back to ball
+    if (slingRef.current) {
+      const arr = new Float32Array([
+        dragRef.current.x, by, dragRef.current.z,
+        bx, by, bz,
+      ]);
+      slingRef.current.geometry.setAttribute('position', new THREE.BufferAttribute(arr, 3));
+      slingRef.current.geometry.attributes.position.needsUpdate = true;
+    }
+
+    // Power dots projected forward in shot direction
+    if (dotsRef.current) {
+      const arr = new Float32Array(NUM_DOTS * 3);
+      for (let i = 0; i < NUM_DOTS; i++) {
+        const t   = (i + 1) / NUM_DOTS;
+        // Quadratic spacing: dots spread apart with distance (shows arc)
+        const gap = pow * 5.5 * (t * t);
+        arr[i * 3]     = bx + nx * gap;
+        arr[i * 3 + 1] = by;
+        arr[i * 3 + 2] = bz + nz * gap;
+      }
+      dotsRef.current.geometry.setAttribute('position', new THREE.BufferAttribute(arr, 3));
+      dotsRef.current.geometry.attributes.position.needsUpdate = true;
+      // Green → yellow → red as power increases
+      const r = Math.min(1, pow * 2.2);
+      const g = Math.max(0, 1 - (pow - 0.3) * 2.2);
+      dotsRef.current.material.color.setRGB(r, g, 0.05);
+      dotsRef.current.material.size = 0.07 + pow * 0.10;
+    }
   });
+
   return (
-    <line ref={lineRef} visible={false}>
-      <bufferGeometry>
-        <bufferAttribute attach="attributes-position" args={[new Float32Array(6), 3]} />
-      </bufferGeometry>
-      <lineBasicMaterial color="white" linewidth={2} />
-    </line>
+    <>
+      {/* Slingshot pull-back line */}
+      <line ref={slingRef} visible={false}>
+        <bufferGeometry>
+          <bufferAttribute attach="attributes-position" args={[new Float32Array(6), 3]} />
+        </bufferGeometry>
+        <lineBasicMaterial color="#ffffff" transparent opacity={0.55} />
+      </line>
+      {/* Forward power dots */}
+      <points ref={dotsRef} visible={false}>
+        <bufferGeometry>
+          <bufferAttribute attach="attributes-position" args={[new Float32Array(NUM_DOTS * 3), 3]} />
+        </bufferGeometry>
+        <pointsMaterial color="white" size={0.10} sizeAttenuation transparent opacity={0.95} />
+      </points>
+    </>
   );
 }
 
@@ -315,9 +356,9 @@ function SceneContent({
     // Target = tee/ball position so ball is centred in frame
     controlsRef.current.target.set(teeX, 0, teeZ);
 
-    // Camera behind the tee, low angle, looking toward cup
+    // Camera behind the tee at golf-eye-level — walls are clearly visible
     const back = new THREE.Vector3(teeX - cupX, 0, teeZ - cupZ).normalize();
-    camera.position.set(teeX + back.x * 5.5, 5.0, teeZ + back.z * 5.5);
+    camera.position.set(teeX + back.x * 7.0, 2.8, teeZ + back.z * 7.0);
     controlsRef.current.update();
   }, [hole]);
 
@@ -489,7 +530,7 @@ function SceneContent({
       <Ball gsRef={gsRef} onDown={handleBallDown} fallingRef={fallingRef} />
       <Trail gsRef={gsRef} />
       <TeeMarkers gsRef={gsRef} />
-      <AimLine gsRef={gsRef} dragRef={dragRef} powerRef={powerRef} />
+      <AimIndicators gsRef={gsRef} dragRef={dragRef} powerRef={powerRef} />
     </>
   );
 }

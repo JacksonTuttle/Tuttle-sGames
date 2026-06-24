@@ -107,7 +107,8 @@ function updateFlying(gs) {
     if (!inAnySegment(x, y, gs.hole.segments)) {
       if (inWater(x, y, gs.hole.water)) { gs.phase = 'water'; return; }
       if (inTrees(x, y, gs.hole.trees)) { gs.phase = 'trees'; return; }
-      // Ball landed on rough — just roll from here, no penalty
+      // Ball landed in the void (off platform) — same penalty as water
+      gs.phase = 'water'; return;
     }
 
     // Determine landing surface modifiers
@@ -165,8 +166,8 @@ function updateRolling(gs) {
   if (inAnySegment(nx, ny, gs.hole.segments)) { gs.ball.x = nx; gs.ball.y = ny; return; }
   if (inAnySegment(nx, gs.ball.y, gs.hole.segments)) { gs.ball.x = nx; gs.vy = 0; return; }
   if (inAnySegment(gs.ball.x, ny, gs.hole.segments)) { gs.ball.y = ny; gs.vx = 0; return; }
-  // Rolled off fairway onto rough — allow movement, no OOB penalty
-  gs.ball.x = nx; gs.ball.y = ny;
+  // Rolled completely off the platform into the void — penalty
+  gs.phase = 'water';
 }
 
 function checkCup(gs) {
