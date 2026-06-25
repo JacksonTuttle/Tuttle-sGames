@@ -366,7 +366,7 @@ function AimIndicators({ gsRef, dragRef, powerRef, clubDef }) {
         let avx = nx * speedH, avy = nz * speedH, avz = speedZ;
         const G = 0.12, BOUNCE = 0.38;
         let dotIdx = 0;
-        const SAMPLE = 8; // take a dot every 8 physics frames
+        const SAMPLE = 4; // take a dot every 4 physics frames
 
         for (let step = 1; step <= NUM_DOTS * SAMPLE + 40 && dotIdx < NUM_DOTS; step++) {
           ax += avx; ay += avy; az += avz;
@@ -467,6 +467,7 @@ function SceneContent({
   const pendingAimRef  = useRef(null);
   const fallingRef     = useRef(null);
   const raycaster      = useRef(new THREE.Raycaster());
+  const activePointers = useRef(new Set());
 
   // Expose imperative cancel function so the overlay button can cancel aiming
   useEffect(() => {
@@ -560,11 +561,24 @@ function SceneContent({
   useEffect(() => {
     const canvas = gl.domElement;
 
+    const cancelAim = () => {
+      pendingAimRef.current = null;
+      if (!isAimingRef.current) return;
+      isAimingRef.current = false;
+      if (controlsRef.current) controlsRef.current.enabled = true;
+      const gs = gsRef.current;
+      if (gs?.phase === 'aiming') { gs.phase = 'idle'; onPhaseChange('idle'); }
+      dragRef.current = null; powerRef.current = 0;
+      onPowerChange?.(0);
+    };
+
     // On touch/click near the ball: set a pending aim rather than immediately
     // entering aiming mode. Only commit to aiming after a deliberate small drag
     // (AIM_COMMIT_PX). Fast swipes (AIM_CANCEL_PX) are camera orbits.
     const onDown = (e) => {
-      if (e.touches?.length > 1) return; // multitouch = zoom, skip
+      if (e.pointerId != null) activePointers.current.add(e.pointerId);
+      // Multi-touch (pinch zoom) — cancel any pending/active aim immediately
+      if ((e.touches?.length > 1) || activePointers.current.size > 1) { cancelAim(); return; }
       const cx = e.touches ? e.touches[0].clientX : e.clientX;
       const cy = e.touches ? e.touches[0].clientY : e.clientY;
       const gs = gsRef.current;
@@ -579,6 +593,8 @@ function SceneContent({
     };
 
     const onMove = (e) => {
+      // Multi-touch (pinch zoom) — cancel pending aim so it doesn't commit
+      if ((e.touches?.length > 1) || activePointers.current.size > 1) { cancelAim(); return; }
       const cx = e.touches ? e.touches[0].clientX : e.clientX;
       const cy = e.touches ? e.touches[0].clientY : e.clientY;
 
@@ -623,7 +639,8 @@ function SceneContent({
       onPowerChange?.(powerRef.current);
     };
 
-    const onUp = () => {
+    const onUp = (e) => {
+      if (e?.pointerId != null) activePointers.current.delete(e.pointerId);
       pendingAimRef.current = null;
       if (!isAimingRef.current) return;
       isAimingRef.current = false;
@@ -663,19 +680,23 @@ function SceneContent({
       powerRef.current = 0;
     };
 
-    canvas.addEventListener('pointerdown',  onDown, { passive: true });
-    canvas.addEventListener('touchstart',   onDown, { passive: true });
-    canvas.addEventListener('pointermove',  onMove, { passive: true });
-    canvas.addEventListener('pointerup',    onUp);
-    canvas.addEventListener('touchmove',    onMove, { passive: true });
-    canvas.addEventListener('touchend',     onUp);
+    const onCancel = (e) => { if (e?.pointerId != null) activePointers.current.delete(e.pointerId); cancelAim(); };
+
+    canvas.addEventListener('pointerdown',   onDown,   { passive: true });
+    canvas.addEventListener('touchstart',    onDown,   { passive: true });
+    canvas.addEventListener('pointermove',   onMove,   { passive: true });
+    canvas.addEventListener('pointerup',     onUp);
+    canvas.addEventListener('pointercancel', onCancel, { passive: true });
+    canvas.addEventListener('touchmove',     onMove,   { passive: true });
+    canvas.addEventListener('touchend',      onUp);
     return () => {
-      canvas.removeEventListener('pointerdown',  onDown);
-      canvas.removeEventListener('touchstart',   onDown);
-      canvas.removeEventListener('pointermove',  onMove);
-      canvas.removeEventListener('pointerup',    onUp);
-      canvas.removeEventListener('touchmove',    onMove);
-      canvas.removeEventListener('touchend',     onUp);
+      canvas.removeEventListener('pointerdown',   onDown);
+      canvas.removeEventListener('touchstart',    onDown);
+      canvas.removeEventListener('pointermove',   onMove);
+      canvas.removeEventListener('pointerup',     onUp);
+      canvas.removeEventListener('pointercancel', onCancel);
+      canvas.removeEventListener('touchmove',     onMove);
+      canvas.removeEventListener('touchend',      onUp);
     };
   }, [gl, gsRef, controlsRef, getGroundPoint, onPhaseChange, onStrokesChange, clubDef, startAiming, onPowerChange, camera]);
 

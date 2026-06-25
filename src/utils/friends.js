@@ -78,6 +78,18 @@ export async function findUidByFriendCode(code) {
 }
 
 export async function sendFriendRequest({ fromUid, fromName, fromPhotoURL, toUid, toName, toPhotoURL }) {
+  // If the other person already sent us a request, auto-accept instead of creating a duplicate.
+  const reverseSnap = await getDocs(query(
+    collection(db, 'friendRequests'),
+    where('fromUid', '==', toUid),
+    where('toUid', '==', fromUid),
+    where('status', '==', 'pending'),
+  ));
+  if (!reverseSnap.empty) {
+    const existing = { id: reverseSnap.docs[0].id, ...reverseSnap.docs[0].data() };
+    await respondToFriendRequest(existing, true);
+    return;
+  }
   await addDoc(collection(db, 'friendRequests'), {
     fromUid, fromName, fromPhotoURL: fromPhotoURL || null,
     toUid, toName: toName || 'Player', toPhotoURL: toPhotoURL || null,

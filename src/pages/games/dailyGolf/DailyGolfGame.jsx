@@ -33,13 +33,13 @@ const CUP_RADIUS  = 11;
 const MAX_CUP_SPEED = 3.5;
 const MAX_DRAG_PX   = 65;
 const MAX_TRAIL     = 24;
-const GREEN_FRIC    = 0.9880;   // smooth rolling on green
+const GREEN_FRIC    = 0.984;    // smooth rolling on green (slightly more friction for putter control)
 const FRINGE_PAD    = 18;       // px outside green radius = fringe
 
 const CLUBS = {
   driver: { label: 'D', maxPower: 6.5, loft: 30, gFriction: 0.989, color: '#4ade80', name: 'Driver', range: 'Long' },
   iron:   { label: 'I', maxPower: 6.0, loft: 22, gFriction: 0.984, color: '#facc15', name: 'Iron',   range: 'Mid'  },
-  putter: { label: 'P', maxPower: 4.0, loft:  0, gFriction: 0.975, color: '#60a5fa', name: 'Putter', range: 'Short'},
+  putter: { label: 'P', maxPower: 2.5, loft:  0, gFriction: 0.975, color: '#60a5fa', name: 'Putter', range: 'Short'},
 };
 
 function windArrow({ dx, dy }) {
