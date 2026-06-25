@@ -372,8 +372,7 @@ function AimIndicators({ gsRef, dragRef, powerRef, clubDef }) {
           ax += avx; ay += avy; az += avz;
           avz -= G;
           if (az < 0) {
-            az = 0; avz = -avz * BOUNCE; avx *= 0.85; avy *= 0.85;
-            if (Math.abs(avz) < 0.4) avz = 0;
+            az = 0; avz = 0; avx *= 0.85; avy *= 0.85;
           }
           if (step % SAMPLE === 0) {
             arr[dotIdx*3]   = wx(ax);
@@ -532,7 +531,7 @@ function SceneContent({
   // ── canvas-level ball tap detection ─────────────────────────────────────
   // Projects the ball to screen space and starts aiming when user taps within
   // TAP_PX pixels, regardless of which shot number it is.
-  const TAP_PX = 90; // generous screen-space hit radius (px)
+  const TAP_PX = 55; // screen-space hit radius (px)
   const tmpVec  = useRef(new THREE.Vector3());
   const startAiming = useCallback((clientX, clientY) => {
     const gs = gsRef.current;
@@ -790,9 +789,10 @@ export default function DailyGolfScene({
       camera={{ fov: 90 }}
       style={{ width: '100%', height: '100%', display: 'block' }}
     >
-      <color attach="background" args={['#07061a']} />
+      <color attach="background" args={['#0d1a2e']} />
+      <fog attach="fog" args={['#0d1a2e', 18, 70]} />
 
-      <ambientLight intensity={0.70} />
+      <ambientLight intensity={0.72} />
       <directionalLight
         position={[10, 18, 6]}
         intensity={1.45}
@@ -805,12 +805,12 @@ export default function DailyGolfScene({
         shadow-camera-top={30}
         shadow-camera-bottom={-30}
       />
-      <hemisphereLight skyColor="#2a1060" groundColor="#060412" intensity={0.4} />
+      <hemisphereLight skyColor="#1a3a6e" groundColor="#050e1a" intensity={0.55} />
 
-      {/* Dark ocean floor below all platforms */}
+      {/* Ground plane — fades into fog at distance */}
       <mesh position={[0, -PH / 2 - 0.35, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
         <planeGeometry args={[300, 300]} />
-        <meshLambertMaterial color="#0a0820" />
+        <meshLambertMaterial color="#070f1c" />
       </mesh>
 
       <SceneContent

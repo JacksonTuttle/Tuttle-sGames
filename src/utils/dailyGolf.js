@@ -77,6 +77,23 @@ export async function resetAllDailyGolfScores() {
   } catch { return false; }
 }
 
+export async function updateGolfStats(uid, { totalStrokes, scoreToPar, dateStr: ds }) {
+  try {
+    const userRef = doc(db, 'users', uid);
+    const snap = await getDoc(userRef);
+    const data = snap.exists() ? snap.data() : {};
+    const currentBest = data.golfBestScore ?? null;
+    const isNewBest = currentBest === null || totalStrokes < currentBest;
+    const updates = { golfPlayed: (data.golfPlayed ?? 0) + 1 };
+    if (isNewBest) {
+      updates.golfBestScore = totalStrokes;
+      updates.golfBestScoreToPar = scoreToPar;
+      updates.golfBestDate = ds;
+    }
+    await setDoc(userRef, updates, { merge: true });
+  } catch {}
+}
+
 export function listenDailyLeaderboard(dateStr, callback) {
   const q = query(
     collection(db, 'dailyGolfScores'),

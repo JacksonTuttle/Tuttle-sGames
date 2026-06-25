@@ -9,7 +9,9 @@ import { HOLES } from './utils/courses';
 import {
   todayDateStr, getDailyHoles,
   fetchTodayScore, submitDailyGolfScore, resetAllDailyGolfScores, listenDailyLeaderboard,
+  updateGolfStats,
 } from '../../../utils/dailyGolf';
+import { sendFriendRequest } from '../../../utils/friends';
 import DailyGolfScene from './DailyGolfScene';
 import { playGolfHitSound, playGolfSplashSound, playGolfCupSound, playGolfWallSound } from '../../../utils/sound';
 import './css/DailyGolf.css';
@@ -123,19 +125,12 @@ function updateFlying(gs) {
       gs.trail = [];
       gs.phase = 'rolling';
     } else {
-      const localBounce = onGreen ? BOUNCE_REST * 0.55 : BOUNCE_REST;
-      const localFric   = onGreen ? LAND_FRIC   * 0.92 : LAND_FRIC;
-      if (Math.abs(gs.vz) * localBounce > 0.4) {
-        gs.vz  = -gs.vz * localBounce;
-        gs.vx *= localFric;
-        gs.vy *= localFric;
-      } else {
-        gs.vz = 0;
-        gs.vx *= localFric;
-        gs.vy *= localFric;
-        gs.trail = [];
-        gs.phase = 'rolling';
-      }
+      const localFric = onGreen ? LAND_FRIC * 0.92 : LAND_FRIC;
+      gs.vz = 0;
+      gs.vx *= localFric;
+      gs.vy *= localFric;
+      gs.trail = [];
+      gs.phase = 'rolling';
     }
   }
 }
@@ -232,22 +227,78 @@ function autoSelectClub(gs) {
 
 // ── LEADERBOARD ───────────────────────────────────────────────────────────────
 
-function Leaderboard({ entries, myUid, loaded }) {
+function Leaderboard({ entries, myUid, loaded, todayHoles }) {
+  const [expandedUid, setExpandedUid] = useState(null);
+  const [sentRequests, setSentRequests] = useState(new Set());
+
   if (!loaded) return <p className="dg-lb-empty">Loading…</p>;
-  if (!entries.length) return <p className="dg-lb-empty">No one has posted a score yet!</p>;
+  if (!entries.length) return <p className="dg-lb-empty">No scores yet — be the first!</p>;
+
+  const handleAddFriend = async (ev, e) => {
+    ev.stopPropagation();
+    if (sentRequests.has(e.uid)) return;
+    const me = auth.currentUser;
+    if (!me) return;
+    try {
+      await sendFriendRequest({
+        fromUid: me.uid,
+        fromName: me.displayName || 'Player',
+        fromPhotoURL: me.photoURL || null,
+        toUid: e.uid,
+        toName: e.name,
+        toPhotoURL: e.photoURL || null,
+      });
+      setSentRequests(prev => new Set([...prev, e.uid]));
+    } catch {}
+  };
+
+  const medals = ['🥇', '🥈', '🥉'];
+
   return (
     <div className="dg-leaderboard">
       {entries.map((e, i) => {
-        const rel = e.scoreToPar >= 0 ? `+${e.scoreToPar}` : `${e.scoreToPar}`;
+        const rel = e.scoreToPar === 0 ? 'E' : e.scoreToPar > 0 ? `+${e.scoreToPar}` : `${e.scoreToPar}`;
+        const isMe = e.uid === myUid;
+        const isExpanded = expandedUid === e.uid;
+        const reqSent = sentRequests.has(e.uid);
         return (
-          <div key={e.uid} className={`dg-lb-row${e.uid === myUid ? ' dg-lb-me' : ''}`}>
-            <span className="dg-lb-rank">#{i + 1}</span>
-            <PlayerAvatar name={e.name} photoURL={e.photoURL} className="dg-lb-avatar" />
-            <span className="dg-lb-name">{e.name}</span>
-            <span className="dg-lb-strokes">{e.totalStrokes}</span>
-            <span className={`dg-lb-rel ${e.scoreToPar < 0 ? 'under' : e.scoreToPar === 0 ? 'even' : 'over'}`}>
-              {e.scoreToPar === 0 ? 'E' : rel}
-            </span>
+          <div key={e.uid} className="dg-lb-entry">
+            <div
+              className={`dg-lb-row${isMe ? ' dg-lb-me' : ''}`}
+              onClick={() => setExpandedUid(isExpanded ? null : e.uid)}
+            >
+              <span className="dg-lb-rank">{medals[i] ?? `#${i + 1}`}</span>
+              <PlayerAvatar name={e.name} photoURL={e.photoURL} className="dg-lb-avatar" />
+              <span className="dg-lb-name">{e.name}</span>
+              {!isMe && (
+                <button
+                  className={`dg-lb-add${reqSent ? ' sent' : ''}`}
+                  onClick={(ev) => handleAddFriend(ev, e)}
+                  title={reqSent ? 'Request sent' : 'Add friend'}
+                >
+                  {reqSent ? '✓' : '+'}
+                </button>
+              )}
+              <span className="dg-lb-strokes">{e.totalStrokes}</span>
+              <span className={`dg-lb-rel ${e.scoreToPar < 0 ? 'under' : e.scoreToPar === 0 ? 'even' : 'over'}`}>
+                {rel}
+              </span>
+              <span className="dg-lb-chevron">{isExpanded ? '▲' : '▼'}</span>
+            </div>
+            {isExpanded && e.holeStrokes && (
+              <div className="dg-lb-breakdown">
+                {e.holeStrokes.map((s, hi) => {
+                  const par = todayHoles?.[hi]?.par ?? 3;
+                  const cc = chipClass(s, par);
+                  return (
+                    <div key={hi} className={`dg-lb-hole-chip ${cc}`}>
+                      <span className="dg-lb-hole-num">H{hi + 1}</span>
+                      <span className="dg-lb-hole-val">{s}</span>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
         );
       })}
@@ -257,7 +308,7 @@ function Leaderboard({ entries, myUid, loaded }) {
 
 // ── ALREADY PLAYED SCREEN ─────────────────────────────────────────────────────
 
-function AlreadyPlayedScreen({ score, leaderboard, lbLoaded, myUid, onBack, onPractice, onAdminResetScores, onAdminChangeCourse }) {
+function AlreadyPlayedScreen({ score, leaderboard, lbLoaded, myUid, todayHoles, shareToast, onShare, onBack, onPractice, onAdminResetScores, onAdminChangeCourse }) {
   const rel    = score.scoreToPar;
   const relStr = rel === 0 ? 'Even' : rel > 0 ? `+${rel}` : `${rel}`;
   const adminBtnStyle = { marginTop: 8, background: 'rgba(239,68,68,0.18)', color: '#f87171', border: '1px solid rgba(239,68,68,0.3)' };
@@ -274,15 +325,22 @@ function AlreadyPlayedScreen({ score, leaderboard, lbLoaded, myUid, onBack, onPr
           <div className="dg-big-score">{score.totalStrokes}</div>
           <div className="dg-big-rel">{relStr} (par {score.totalPar})</div>
           <div className="dg-hole-scores">
-            {score.holeStrokes.map((s, i) => (
-              <div key={i} className="dg-hole-chip">
-                <span className="dg-hole-num">{i + 1}</span>
-                <span className="dg-hole-val">{s}</span>
-              </div>
-            ))}
+            {score.holeStrokes.map((s, i) => {
+              const par = todayHoles?.[i]?.par ?? 3;
+              const cc = chipClass(s, par);
+              return (
+                <div key={i} className={`dg-hole-chip ${cc}`}>
+                  <span className="dg-hole-num">{i + 1}</span>
+                  <span className={`dg-hole-val ${cc}`}>{s}</span>
+                </div>
+              );
+            })}
           </div>
           <p className="dg-comeback">Come back tomorrow for a new course!</p>
-          <button className="dg-btn" style={{ marginTop: 12 }} onClick={onPractice}>
+          <button className="dg-btn dg-share-btn" style={{ marginTop: 12 }} onClick={() => onShare(score.holeStrokes, todayHoles)}>
+            Share Score
+          </button>
+          <button className="dg-btn" style={{ marginTop: 8 }} onClick={onPractice}>
             Practice Round
           </button>
           {onAdminResetScores && (
@@ -296,9 +354,10 @@ function AlreadyPlayedScreen({ score, leaderboard, lbLoaded, myUid, onBack, onPr
             </button>
           )}
         </div>
-        <div className="golf-section-label" style={{ marginBottom: 8 }}>Today's Leaderboard</div>
-        <Leaderboard entries={leaderboard} myUid={myUid} loaded={lbLoaded} />
+        <div className="golf-section-label" style={{ marginBottom: 8 }}>Global Leaderboard</div>
+        <Leaderboard entries={leaderboard} myUid={myUid} loaded={lbLoaded} todayHoles={todayHoles} />
       </div>
+      {shareToast && <div className="dg-share-toast">Copied to clipboard!</div>}
     </div>
   );
 }
@@ -349,6 +408,7 @@ export default function DailyGolfGame() {
   const [submitted,      setSubmitted]      = useState(false);
   const [submitError,    setSubmitError]    = useState(false);
   const [showQuit,       setShowQuit]       = useState(false);
+  const [shareToast,     setShareToast]     = useState(false);
 
   const gsRef            = useRef(null);
   const uiHoleIdxRef     = useRef(0);
@@ -364,6 +424,26 @@ export default function DailyGolfGame() {
       power < 0.4 ? '#4ade80' : power < 0.75 ? '#facc15' : '#f87171';
   }, []);
   const dateStr          = useRef(todayDateStr());
+
+  const handleShare = useCallback((holeStrokesArr, holesArr) => {
+    const totalPar = holesArr.reduce((a, h) => a + h.par, 0);
+    const total    = holeStrokesArr.reduce((a, b) => a + b, 0);
+    const rel      = total - totalPar;
+    const relStr   = rel === 0 ? 'E' : rel > 0 ? `+${rel}` : `${rel}`;
+    const emojis   = holeStrokesArr.map((s, i) => {
+      const d = s - (holesArr[i]?.par ?? 3);
+      return d <= -2 ? '🦅' : d === -1 ? '🐦' : d === 0 ? '⛳' : d === 1 ? '🟠' : '🔴';
+    }).join('');
+    const text = `Daily Golf ${dateStr.current}\n${relStr} (${total} strokes · par ${totalPar})\n${emojis}\ntuttlesgames.com`;
+    if (navigator.share) {
+      navigator.share({ title: 'Daily Golf', text }).catch(() => {});
+    } else {
+      navigator.clipboard?.writeText(text).then(() => {
+        setShareToast(true);
+        setTimeout(() => setShareToast(false), 2200);
+      });
+    }
+  }, []);
   const courseVersionRef = useRef(0);
   const savedProgressRef = useRef(null);
   const isPracticeRef    = useRef(false);
@@ -494,12 +574,16 @@ export default function DailyGolfGame() {
       if (!isPracticeRef.current) {
         const totalStrokes = completed.reduce((a, b) => a + b, 0);
         const totalPar     = todayHoles.reduce((a, h) => a + h.par, 0);
+        const scoreToPar = totalStrokes - totalPar;
         submitDailyGolfScore({
           uid: user.uid,
           name: user.displayName || 'Player',
           photoURL: myPhotoURL || user.photoURL || null,
           totalStrokes, holeStrokes: completed, totalPar,
-        }).then(() => setSubmitted(true)).catch(() => setSubmitError(true));
+        }).then(() => {
+          setSubmitted(true);
+          updateGolfStats(user.uid, { totalStrokes, scoreToPar, dateStr: dateStr.current });
+        }).catch(() => setSubmitError(true));
       } else {
         setSubmitted(true); // practice mode — no submission needed
       }
@@ -572,8 +656,8 @@ export default function DailyGolfGame() {
           <span className="dg-date">{dateStr.current}</span>
         </div>
         <div className="dg-scroll">
-          <div className="golf-section-label" style={{ marginBottom: 8 }}>Today's Leaderboard</div>
-          <Leaderboard entries={leaderboard} myUid={user?.uid} loaded={lbLoaded} />
+          <div className="golf-section-label" style={{ marginBottom: 8 }}>Global Leaderboard</div>
+          <Leaderboard entries={leaderboard} myUid={user?.uid} loaded={lbLoaded} todayHoles={todayHoles} />
           {admin && (
             <button className="dg-btn" style={{ marginTop: 16, background: 'rgba(239,68,68,0.18)', color: '#f87171', border: '1px solid rgba(239,68,68,0.3)' }} onClick={handleAdminResetScores}>
               Admin: Reset Scores
@@ -590,6 +674,9 @@ export default function DailyGolfGame() {
       leaderboard={leaderboard}
       lbLoaded={lbLoaded}
       myUid={user?.uid}
+      todayHoles={todayHoles}
+      shareToast={shareToast}
+      onShare={handleShare}
       onBack={() => navigate('/home')}
       onPractice={() => { isPracticeRef.current = true; initHole(todayHoles, 0); setHoleStrokes([]); setBootState('done'); }}
       onAdminResetScores={admin ? handleAdminResetScores : null}
@@ -632,7 +719,10 @@ export default function DailyGolfGame() {
             {submitError && <p className="dg-save-error">Failed to save. Check connection.</p>}
             {submitted   && <p className="dg-saved">Score saved!</p>}
             <p className="dg-comeback">New course tomorrow at midnight CT</p>
-            <button className="dg-btn primary" style={{ marginTop: 12 }} onClick={() => navigate('/home')}>Home</button>
+            <button className="dg-btn dg-share-btn" style={{ marginTop: 10 }} onClick={() => handleShare(holeStrokes, todayHoles)}>
+              Share Score
+            </button>
+            <button className="dg-btn primary" style={{ marginTop: 8 }} onClick={() => navigate('/home')}>Home</button>
             {admin && (<>
               <button className="dg-btn" style={{ marginTop: 8, background: 'rgba(239,68,68,0.18)', color: '#f87171', border: '1px solid rgba(239,68,68,0.3)' }} onClick={handleAdminResetScores}>
                 Admin: Reset Scores
@@ -642,8 +732,9 @@ export default function DailyGolfGame() {
               </button>
             </>)}
           </div>
-          <div className="golf-section-label" style={{ marginBottom: 8 }}>Today's Leaderboard</div>
-          <Leaderboard entries={leaderboard} myUid={user?.uid} loaded={lbLoaded} />
+          {shareToast && <div className="dg-share-toast">Copied to clipboard!</div>}
+          <div className="golf-section-label" style={{ marginBottom: 8 }}>Global Leaderboard</div>
+          <Leaderboard entries={leaderboard} myUid={user?.uid} loaded={lbLoaded} todayHoles={todayHoles} />
         </div>
       </div>
     );
@@ -695,6 +786,17 @@ export default function DailyGolfGame() {
       })()}
 
       <div className="dg-canvas-wrap">
+        {hole?.wind && (
+          <div className="dg-wind-overlay" aria-hidden="true">
+            {[0, 1, 2, 3].map(i => (
+              <div
+                key={i}
+                className={`dg-wind-particle ${(hole.wind.dx ?? 0) >= 0 ? 'dg-wind-right' : 'dg-wind-left'}`}
+                style={{ '--delay': `${i * 0.6}s`, '--row': `${16 + i * 20}%` }}
+              />
+            ))}
+          </div>
+        )}
         <DailyGolfScene
           gsRef={gsRef}
           hole={todayHoles[uiHoleIdx]}
