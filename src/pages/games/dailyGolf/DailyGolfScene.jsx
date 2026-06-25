@@ -34,51 +34,103 @@ function segElevAt(x, y, segments) {
 }
 
 // ── PLATFORM ─────────────────────────────────────────────────────────────────
-// seg.elev (optional, world units) lifts the entire platform on the Y axis.
-// Raised wall strips above the fairway sit at camera eye-level so they're always visible.
-function Platform({ seg }) {
+// Renders walls only on the EXPOSED portions of each side — portions covered by
+// an adjacent segment's fairway are suppressed to eliminate phantom wall strips.
+const ROUGH_W = ROUGH / S; // rough width in world units = 10
+
+function Platform({ seg, allSegs }) {
   const fw    = seg.w * S;
   const fd    = seg.h * S;
   const elevY = (seg.elev || 0) * S;
-  const ww    = ROUGH;
-  const wh    = WALL_ABOVE;
-  const wy    = FAIRWAY_Y + wh / 2;
-  // Only render walls on the long sides of each segment. Adjacent segments sharing
-  // a short-side connection won't produce interior junction walls this way.
-  const tallSeg = seg.h >= seg.w;
+  const wallH = WALL_ABOVE;
+  const wy    = FAIRWAY_Y + wallH / 2;
+
+  const xMin = seg.x - seg.w / 2;
+  const xMax = seg.x + seg.w / 2;
+  const yMin = seg.y - seg.h / 2;
+  const yMax = seg.y + seg.h / 2;
+
+  const others = allSegs ? allSegs.filter(s => s !== seg) : [];
+
+  // Returns y-ranges covered by other segs whose fairway overlaps the wall strip
+  function coveredY(wallXMin, wallXMax) {
+    const covered = [];
+    for (const s of others) {
+      const sxMin = s.x - s.w / 2, sxMax = s.x + s.w / 2;
+      if (sxMax <= wallXMin || sxMin >= wallXMax) continue;
+      const lo = Math.max(s.y - s.h / 2, yMin);
+      const hi = Math.min(s.y + s.h / 2, yMax);
+      if (lo < hi) covered.push([lo, hi]);
+    }
+    return covered;
+  }
+
+  // Returns x-ranges covered by other segs whose fairway overlaps the wall strip
+  function coveredX(wallYMin, wallYMax) {
+    const covered = [];
+    for (const s of others) {
+      const syMin = s.y - s.h / 2, syMax = s.y + s.h / 2;
+      if (syMax <= wallYMin || syMin >= wallYMax) continue;
+      const lo = Math.max(s.x - s.w / 2, xMin);
+      const hi = Math.min(s.x + s.w / 2, xMax);
+      if (lo < hi) covered.push([lo, hi]);
+    }
+    return covered;
+  }
+
+  function subtract(fullMin, fullMax, covers) {
+    let exposed = [[fullMin, fullMax]];
+    for (const [cLo, cHi] of covers) {
+      exposed = exposed.flatMap(([a, b]) => {
+        if (cHi <= a || cLo >= b) return [[a, b]];
+        const res = [];
+        if (cLo > a) res.push([a, cLo]);
+        if (cHi < b) res.push([cHi, b]);
+        return res;
+      });
+    }
+    return exposed.filter(([a, b]) => b - a > 1);
+  }
+
+  const leftExp  = subtract(yMin, yMax, coveredY(xMin - ROUGH_W, xMin));
+  const rightExp = subtract(yMin, yMax, coveredY(xMax, xMax + ROUGH_W));
+  const topExp   = subtract(xMin, xMax, coveredX(yMin - ROUGH_W, yMin));
+  const botExp   = subtract(xMin, xMax, coveredX(yMax, yMax + ROUGH_W));
+
   return (
     <group position={[wx(seg.x), elevY, wz(seg.y)]}>
       <mesh receiveShadow castShadow>
-        <boxGeometry args={[fw + ww * 2, PH, fd + ww * 2]} />
+        <boxGeometry args={[fw + ROUGH * 2, PH, fd + ROUGH * 2]} />
         <meshLambertMaterial color="#c05828" />
       </mesh>
       <mesh position={[0, FAIRWAY_Y, 0]} receiveShadow>
         <boxGeometry args={[fw, 0.05, fd]} />
         <meshLambertMaterial color="#58d858" />
       </mesh>
-      {tallSeg ? (
-        <>
-          <mesh position={[-(fw / 2 + ww / 2), wy, 0]} castShadow>
-            <boxGeometry args={[ww, wh, fd + ww * 2]} />
-            <meshLambertMaterial color="#e06030" />
-          </mesh>
-          <mesh position={[fw / 2 + ww / 2, wy, 0]} castShadow>
-            <boxGeometry args={[ww, wh, fd + ww * 2]} />
-            <meshLambertMaterial color="#e06030" />
-          </mesh>
-        </>
-      ) : (
-        <>
-          <mesh position={[0, wy, -(fd / 2 + ww / 2)]} castShadow>
-            <boxGeometry args={[fw + ww * 2, wh, ww]} />
-            <meshLambertMaterial color="#e06030" />
-          </mesh>
-          <mesh position={[0, wy, fd / 2 + ww / 2]} castShadow>
-            <boxGeometry args={[fw + ww * 2, wh, ww]} />
-            <meshLambertMaterial color="#e06030" />
-          </mesh>
-        </>
-      )}
+      {leftExp.map(([a, b], i) => (
+        <mesh key={`l${i}`} position={[-(fw/2 + ROUGH/2), wy, ((a+b)/2 - seg.y)*S]} castShadow>
+          <boxGeometry args={[ROUGH, wallH, (b-a)*S]} />
+          <meshLambertMaterial color="#e06030" />
+        </mesh>
+      ))}
+      {rightExp.map(([a, b], i) => (
+        <mesh key={`r${i}`} position={[fw/2 + ROUGH/2, wy, ((a+b)/2 - seg.y)*S]} castShadow>
+          <boxGeometry args={[ROUGH, wallH, (b-a)*S]} />
+          <meshLambertMaterial color="#e06030" />
+        </mesh>
+      ))}
+      {topExp.map(([a, b], i) => (
+        <mesh key={`t${i}`} position={[((a+b)/2 - seg.x)*S, wy, -(fd/2 + ROUGH/2)]} castShadow>
+          <boxGeometry args={[(b-a)*S, wallH, ROUGH]} />
+          <meshLambertMaterial color="#e06030" />
+        </mesh>
+      ))}
+      {botExp.map(([a, b], i) => (
+        <mesh key={`b${i}`} position={[((a+b)/2 - seg.x)*S, wy, fd/2 + ROUGH/2]} castShadow>
+          <boxGeometry args={[(b-a)*S, wallH, ROUGH]} />
+          <meshLambertMaterial color="#e06030" />
+        </mesh>
+      ))}
     </group>
   );
 }
@@ -391,7 +443,7 @@ function HoleObjects({ hole }) {
 
   return (
     <>
-      {hole.segments.map((seg, i) => <Platform key={i} seg={seg} />)}
+      {hole.segments.map((seg, i) => <Platform key={i} seg={seg} allSegs={hole.segments} />)}
       {hole.bunkers.map((b, i)     => <Bunker key={i} bunker={b} elevY={getElevY(b.cx, b.cy)} />)}
       <Cup  cup={hole.cup} elevY={cupElevY} />
       <Flag cup={hole.cup} elevY={cupElevY} />
