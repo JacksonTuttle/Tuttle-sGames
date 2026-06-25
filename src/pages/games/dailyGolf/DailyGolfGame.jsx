@@ -727,7 +727,7 @@ export default function DailyGolfGame() {
             {submitError && <p className="dg-save-error">Failed to save. Check connection.</p>}
             {submitted   && <p className="dg-saved">Score saved!</p>}
             <p className="dg-comeback">New course tomorrow at midnight CT</p>
-            <button className="dg-btn dg-share-btn" style={{ marginTop: 10 }} onClick={() => handleShare(holeStrokes, todayHoles)}>
+            <button className="dg-btn dg-share-btn" style={{ marginTop: 10 }} onClick={() => handleShare(isPracticeRef.current ? (todayScore?.holeStrokes ?? holeStrokes) : holeStrokes, todayHoles)}>
               Share Score
             </button>
             <button className="dg-btn primary" style={{ marginTop: 8 }} onClick={() => navigate('/home')}>Home</button>
