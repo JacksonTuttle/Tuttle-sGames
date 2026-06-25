@@ -446,26 +446,28 @@
 
 .dg-lb-add {
   flex-shrink: 0;
-  width: 24px;
   height: 24px;
-  border-radius: 50%;
+  padding: 0 9px;
+  border-radius: 20px;
   border: 1.5px solid rgba(99,102,241,0.5);
   background: rgba(99,102,241,0.12);
   color: #a5b4fc;
-  font-size: 0.9rem;
+  font-size: 0.72rem;
   font-weight: 700;
+  letter-spacing: 0.02em;
   cursor: pointer;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 0;
   line-height: 1;
   transition: background 0.12s;
 }
-.dg-lb-add.sent {
-  border-color: rgba(74,222,128,0.5);
-  background: rgba(74,222,128,0.12);
+.dg-lb-add.sent,
+.dg-lb-add:disabled {
+  border-color: rgba(74,222,128,0.4);
+  background: rgba(74,222,128,0.10);
   color: #4ade80;
+  cursor: default;
 }
 
 .dg-lb-strokes {

@@ -11,7 +11,7 @@ import {
   fetchTodayScore, submitDailyGolfScore, resetAllDailyGolfScores, listenDailyLeaderboard,
   updateGolfStats,
 } from '../../../utils/dailyGolf';
-import { sendFriendRequest } from '../../../utils/friends';
+import { sendFriendRequest, listenFriendUids, listenOutgoingRequests } from '../../../utils/friends';
 import DailyGolfScene from './DailyGolfScene';
 import { playGolfHitSound, playGolfSplashSound, playGolfCupSound, playGolfWallSound } from '../../../utils/sound';
 import './css/DailyGolf.css';
@@ -229,14 +229,21 @@ function autoSelectClub(gs) {
 
 function Leaderboard({ entries, myUid, loaded, todayHoles }) {
   const [expandedUid, setExpandedUid] = useState(null);
-  const [sentRequests, setSentRequests] = useState(new Set());
+  const [friendUids,  setFriendUids]  = useState([]);
+  const [pendingUids, setPendingUids] = useState([]);
+
+  useEffect(() => {
+    if (!myUid) return;
+    const unsubF = listenFriendUids(myUid, setFriendUids);
+    const unsubP = listenOutgoingRequests(myUid, reqs => setPendingUids(reqs.map(r => r.toUid)));
+    return () => { unsubF(); unsubP(); };
+  }, [myUid]);
 
   if (!loaded) return <p className="dg-lb-empty">Loading…</p>;
   if (!entries.length) return <p className="dg-lb-empty">No scores yet — be the first!</p>;
 
   const handleAddFriend = async (ev, e) => {
     ev.stopPropagation();
-    if (sentRequests.has(e.uid)) return;
     const me = auth.currentUser;
     if (!me) return;
     try {
@@ -248,7 +255,6 @@ function Leaderboard({ entries, myUid, loaded, todayHoles }) {
         toName: e.name,
         toPhotoURL: e.photoURL || null,
       });
-      setSentRequests(prev => new Set([...prev, e.uid]));
     } catch {}
   };
 
@@ -258,9 +264,10 @@ function Leaderboard({ entries, myUid, loaded, todayHoles }) {
     <div className="dg-leaderboard">
       {entries.map((e, i) => {
         const rel = e.scoreToPar === 0 ? 'E' : e.scoreToPar > 0 ? `+${e.scoreToPar}` : `${e.scoreToPar}`;
-        const isMe = e.uid === myUid;
+        const isMe       = e.uid === myUid;
+        const isFriend   = friendUids.includes(e.uid);
+        const isPending  = pendingUids.includes(e.uid);
         const isExpanded = expandedUid === e.uid;
-        const reqSent = sentRequests.has(e.uid);
         return (
           <div key={e.uid} className="dg-lb-entry">
             <div
@@ -270,13 +277,14 @@ function Leaderboard({ entries, myUid, loaded, todayHoles }) {
               <span className="dg-lb-rank">{medals[i] ?? `#${i + 1}`}</span>
               <PlayerAvatar name={e.name} photoURL={e.photoURL} className="dg-lb-avatar" />
               <span className="dg-lb-name">{e.name}</span>
-              {!isMe && (
+              {!isMe && !isFriend && (
                 <button
-                  className={`dg-lb-add${reqSent ? ' sent' : ''}`}
+                  className={`dg-lb-add${isPending ? ' sent' : ''}`}
                   onClick={(ev) => handleAddFriend(ev, e)}
-                  title={reqSent ? 'Request sent' : 'Add friend'}
+                  disabled={isPending}
+                  title={isPending ? 'Request sent' : 'Add friend'}
                 >
-                  {reqSent ? '✓' : '+'}
+                  {isPending ? 'Sent' : 'Add'}
                 </button>
               )}
               <span className="dg-lb-strokes">{e.totalStrokes}</span>
