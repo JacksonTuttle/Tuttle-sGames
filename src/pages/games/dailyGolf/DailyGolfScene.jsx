@@ -9,7 +9,7 @@ const PH       = 1.8;                // platform height
 const ROUGH    = 0.55;               // orange border width beyond fairway
 const BALL_R   = 5 * S;
 const CUP_R    = 11 * S;
-const NUM_DOTS = 8;
+const NUM_DOTS = 20;
 // Fairway sits on top of the body; FAIRWAY_Y is where the fairway surface is
 // relative to the platform group center (elevY).
 const FAIRWAY_Y = PH / 2 + 0.03;    // = 0.93  (just above body top)
@@ -272,7 +272,7 @@ function Trail({ gsRef }) {
 }
 
 // ── AIM INDICATORS ────────────────────────────────────────────────────────────
-function AimIndicators({ gsRef, dragRef, powerRef }) {
+function AimIndicators({ gsRef, dragRef, powerRef, clubDef }) {
   const slingRef = useRef();
   const dotsRef  = useRef();
 
@@ -300,22 +300,59 @@ function AimIndicators({ gsRef, dragRef, powerRef }) {
       slingRef.current.geometry.attributes.position.needsUpdate = true;
     }
 
-    // Power dots forward in shot direction
     if (dotsRef.current) {
-      const arr = new Float32Array(NUM_DOTS * 3);
-      for (let i = 0; i < NUM_DOTS; i++) {
-        const t   = (i + 1) / NUM_DOTS;
-        const gap = pow * 5.5 * (t * t);
-        arr[i*3]   = bx + nx * gap;
-        arr[i*3+1] = by;
-        arr[i*3+2] = bz + nz * gap;
+      const arr  = new Float32Array(NUM_DOTS * 3);
+      const club = clubDef?.current;
+      const loftRad = (club?.loft ?? 0) * Math.PI / 180;
+      const speed   = pow * (club?.maxPower ?? 5);
+      const speedH  = speed * Math.cos(loftRad);
+      const speedZ  = speed * Math.sin(loftRad);
+
+      if (loftRad > 0) {
+        // Simulate the ballistic arc in game coords → convert each point to 3D
+        let ax = gs.ball.x, ay = gs.ball.y, az = 0;
+        let avx = nx * speedH, avy = nz * speedH, avz = speedZ;
+        const G = 0.12, BOUNCE = 0.38;
+        let dotIdx = 0;
+        const SAMPLE = 8; // take a dot every 8 physics frames
+
+        for (let step = 1; step <= NUM_DOTS * SAMPLE + 40 && dotIdx < NUM_DOTS; step++) {
+          ax += avx; ay += avy; az += avz;
+          avz -= G;
+          if (az < 0) {
+            az = 0; avz = -avz * BOUNCE; avx *= 0.85; avy *= 0.85;
+            if (Math.abs(avz) < 0.4) avz = 0;
+          }
+          if (step % SAMPLE === 0) {
+            arr[dotIdx*3]   = wx(ax);
+            arr[dotIdx*3+1] = segElevY + FAIRWAY_Y + az * S * 1.8 + BALL_R;
+            arr[dotIdx*3+2] = wz(ay);
+            dotIdx++;
+          }
+          if (az === 0 && Math.hypot(avx, avy) < 0.15) break;
+        }
+        // Pad any unfilled dots at the last known position
+        const lx = dotIdx > 0 ? arr[(dotIdx-1)*3]   : bx;
+        const ly = dotIdx > 0 ? arr[(dotIdx-1)*3+1] : by;
+        const lz = dotIdx > 0 ? arr[(dotIdx-1)*3+2] : bz;
+        while (dotIdx < NUM_DOTS) { arr[dotIdx*3] = lx; arr[dotIdx*3+1] = ly; arr[dotIdx*3+2] = lz; dotIdx++; }
+      } else {
+        // Putter: evenly-spaced dots on the ground along the aim line
+        for (let i = 0; i < NUM_DOTS; i++) {
+          const t   = (i + 1) / NUM_DOTS;
+          const gap = pow * 9.0 * (t * t);
+          arr[i*3]   = bx + nx * gap;
+          arr[i*3+1] = by;
+          arr[i*3+2] = bz + nz * gap;
+        }
       }
+
       dotsRef.current.geometry.setAttribute('position', new THREE.BufferAttribute(arr, 3));
       dotsRef.current.geometry.attributes.position.needsUpdate = true;
       const r = Math.min(1, pow * 2.2);
       const g = Math.max(0, 1 - (pow - 0.3) * 2.2);
       dotsRef.current.material.color.setRGB(r, g, 0.05);
-      dotsRef.current.material.size = 0.07 + pow * 0.10;
+      dotsRef.current.material.size = 0.12 + pow * 0.06;
     }
   });
 
@@ -331,7 +368,7 @@ function AimIndicators({ gsRef, dragRef, powerRef }) {
         <bufferGeometry>
           <bufferAttribute attach="attributes-position" args={[new Float32Array(NUM_DOTS * 3), 3]} />
         </bufferGeometry>
-        <pointsMaterial color="white" size={0.10} sizeAttenuation transparent opacity={0.95} />
+        <pointsMaterial color="white" size={0.13} sizeAttenuation transparent opacity={0.95} />
       </points>
     </>
   );
@@ -548,7 +585,7 @@ function SceneContent({
         return;
       }
       const dist = Math.hypot(wx(gs.ball.x) - dragRef.current.x, wz(gs.ball.y) - dragRef.current.z);
-      if (dist < 0.12) {
+      if (dist < MAX_DRAG_3D * 0.15) {
         gs.phase = 'idle'; gs.drag = null;
         onPhaseChange('idle');
         dragRef.current = null; powerRef.current = 0;
@@ -681,7 +718,7 @@ function SceneContent({
       <Ball gsRef={gsRef} fallingRef={fallingRef} />
       <Trail gsRef={gsRef} />
       <TeeMarkers gsRef={gsRef} />
-      <AimIndicators gsRef={gsRef} dragRef={dragRef} powerRef={powerRef} />
+      <AimIndicators gsRef={gsRef} dragRef={dragRef} powerRef={powerRef} clubDef={clubDef} />
     </>
   );
 }

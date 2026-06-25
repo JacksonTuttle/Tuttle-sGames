@@ -219,6 +219,15 @@ function checkCup(gs) {
   }
 }
 
+function autoSelectClub(gs) {
+  if (!gs) return null;
+  if (gs.strokes === 0) return 'driver';
+  const distToCup = Math.hypot(gs.ball.x - gs.hole.cup.x, gs.ball.y - gs.hole.cup.y);
+  if (distToCup < 80)  return 'putter';
+  if (distToCup < 230) return 'iron';
+  return 'driver';
+}
+
 // (draw3DTree and drawCanvas removed — rendering is now handled by DailyGolfScene.jsx using Three.js)
 
 // ── LEADERBOARD ───────────────────────────────────────────────────────────────
@@ -248,7 +257,7 @@ function Leaderboard({ entries, myUid, loaded }) {
 
 // ── ALREADY PLAYED SCREEN ─────────────────────────────────────────────────────
 
-function AlreadyPlayedScreen({ score, leaderboard, myUid, onBack, onAdminResetScores, onAdminChangeCourse }) {
+function AlreadyPlayedScreen({ score, leaderboard, lbLoaded, myUid, onBack, onPractice, onAdminResetScores, onAdminChangeCourse }) {
   const rel    = score.scoreToPar;
   const relStr = rel === 0 ? 'Even' : rel > 0 ? `+${rel}` : `${rel}`;
   const adminBtnStyle = { marginTop: 8, background: 'rgba(239,68,68,0.18)', color: '#f87171', border: '1px solid rgba(239,68,68,0.3)' };
@@ -273,8 +282,11 @@ function AlreadyPlayedScreen({ score, leaderboard, myUid, onBack, onAdminResetSc
             ))}
           </div>
           <p className="dg-comeback">Come back tomorrow for a new course!</p>
+          <button className="dg-btn" style={{ marginTop: 12 }} onClick={onPractice}>
+            Practice Round
+          </button>
           {onAdminResetScores && (
-            <button className="dg-btn" style={{ marginTop: 12, ...adminBtnStyle }} onClick={onAdminResetScores}>
+            <button className="dg-btn" style={{ marginTop: 8, ...adminBtnStyle }} onClick={onAdminResetScores}>
               Admin: Reset Scores
             </button>
           )}
@@ -302,8 +314,8 @@ function loadCourse(date) {
 
 // ── PROGRESS SAVE / RESTORE ───────────────────────────────────────────────────
 
-function saveProgress(date, holeIdx, holeStrokes) {
-  try { localStorage.setItem(`dg_save_${date}`, JSON.stringify({ holeIdx, holeStrokes })); } catch {}
+function saveProgress(date, holeIdx, holeStrokes, ballState = null) {
+  try { localStorage.setItem(`dg_save_${date}`, JSON.stringify({ holeIdx, holeStrokes, ballState })); } catch {}
 }
 function loadProgress(date) {
   try { const v = localStorage.getItem(`dg_save_${date}`); return v ? JSON.parse(v) : null; } catch { return null; }
@@ -339,6 +351,8 @@ export default function DailyGolfGame() {
   const [showQuit,       setShowQuit]       = useState(false);
 
   const gsRef            = useRef(null);
+  const uiHoleIdxRef     = useRef(0);
+  const holeStrokesRef   = useRef([]);
   const clubDefRef       = useRef(CLUBS[club]);
   const powerFillRef     = useRef(null);
   const cancelAimRef     = useRef(null);
@@ -352,6 +366,7 @@ export default function DailyGolfGame() {
   const dateStr          = useRef(todayDateStr());
   const courseVersionRef = useRef(0);
   const savedProgressRef = useRef(null);
+  const isPracticeRef    = useRef(false);
 
   // ── BOOT ───────────────────────────────────────────────────────────────────
   useEffect(() => {
@@ -378,22 +393,25 @@ export default function DailyGolfGame() {
   }, [bootState, showGameOver]);
 
   // ── INIT HOLE ──────────────────────────────────────────────────────────────
-  const initHole = useCallback((holes, idx) => {
+  const initHole = useCallback((holes, idx, ballState = null) => {
     const hole = holes[idx];
-    const defaultClub = hole.par >= 4 ? 'driver' : 'iron';
+    const initBall    = ballState ? { x: ballState.x, y: ballState.y, z: 0 } : { ...hole.tee, z: 0 };
+    const initStrokes = ballState?.strokes ?? 0;
+    const fakeGs = { ball: initBall, strokes: initStrokes, hole };
+    const defaultClub = autoSelectClub(fakeGs) || 'driver';
     gsRef.current = {
-      ball:     { ...hole.tee, z: 0 },
+      ball:     { ...initBall },
       vx: 0, vy: 0, vz: 0,
       trail:    [],
       phase:    'idle',
       drag:     null,
-      prevBall: { ...hole.tee, z: 0 },
-      strokes:  0,
+      prevBall: { ...initBall },
+      strokes:  initStrokes,
       hole,
       club:     defaultClub,
       lipout:   0,
     };
-    setUiStrokes(0);
+    setUiStrokes(initStrokes);
     setUiHoleIdx(idx);
     setUiPhase('idle');
     setClub(defaultClub);
@@ -441,10 +459,11 @@ export default function DailyGolfGame() {
   // ── PLAY: start or resume course ───────────────────────────────────────────
   const handlePlay = useCallback(() => {
     if (todayScore) { setBootState('already_played'); return; }
+    isPracticeRef.current = false;
     const saved = savedProgressRef.current;
     if (saved && saved.holeIdx < todayHoles.length) {
       setHoleStrokes(saved.holeStrokes);
-      initHole(todayHoles, saved.holeIdx);
+      initHole(todayHoles, saved.holeIdx, saved.ballState || null);
     } else {
       initHole(todayHoles, 0);
     }
@@ -456,6 +475,9 @@ export default function DailyGolfGame() {
     clubDefRef.current = CLUBS[club];
     if (gsRef.current) gsRef.current.club = club;
   }, [club]);
+
+  useEffect(() => { uiHoleIdxRef.current  = uiHoleIdx;   }, [uiHoleIdx]);
+  useEffect(() => { holeStrokesRef.current = holeStrokes; }, [holeStrokes]);
 
 
   // ── HOLE RESULT → ADVANCE ─────────────────────────────────────────────────
@@ -469,14 +491,18 @@ export default function DailyGolfGame() {
     if (nextIdx >= todayHoles.length) {
       clearProgress(dateStr.current);
       setShowGameOver(true);
-      const totalStrokes = completed.reduce((a, b) => a + b, 0);
-      const totalPar     = todayHoles.reduce((a, h) => a + h.par, 0);
-      submitDailyGolfScore({
-        uid: user.uid,
-        name: user.displayName || 'Player',
-        photoURL: myPhotoURL || user.photoURL || null,
-        totalStrokes, holeStrokes: completed, totalPar,
-      }).then(() => setSubmitted(true)).catch(() => setSubmitError(true));
+      if (!isPracticeRef.current) {
+        const totalStrokes = completed.reduce((a, b) => a + b, 0);
+        const totalPar     = todayHoles.reduce((a, h) => a + h.par, 0);
+        submitDailyGolfScore({
+          uid: user.uid,
+          name: user.displayName || 'Player',
+          photoURL: myPhotoURL || user.photoURL || null,
+          totalStrokes, holeStrokes: completed, totalPar,
+        }).then(() => setSubmitted(true)).catch(() => setSubmitError(true));
+      } else {
+        setSubmitted(true); // practice mode — no submission needed
+      }
     } else {
       saveProgress(dateStr.current, nextIdx, completed);
       initHole(todayHoles, nextIdx);
@@ -519,7 +545,7 @@ export default function DailyGolfGame() {
             ))}
           </div>
           <button className="dg-btn primary" style={{ marginBottom: 10 }} onClick={handlePlay}>
-            {todayScore ? 'View Your Score' : 'Play Today\'s Course'}
+            {todayScore ? 'View Your Score' : savedProgressRef.current ? 'Resume Round' : "Play Today's Course"}
           </button>
           <button className="dg-btn" onClick={() => setBootState('leaderboard')}>
             View Leaderboard
@@ -562,8 +588,10 @@ export default function DailyGolfGame() {
     <AlreadyPlayedScreen
       score={todayScore}
       leaderboard={leaderboard}
+      lbLoaded={lbLoaded}
       myUid={user?.uid}
       onBack={() => navigate('/home')}
+      onPractice={() => { isPracticeRef.current = true; initHole(todayHoles, 0); setHoleStrokes([]); setBootState('done'); }}
       onAdminResetScores={admin ? handleAdminResetScores : null}
       onAdminChangeCourse={admin ? handleAdminChangeCourse : null}
     />
@@ -583,7 +611,7 @@ export default function DailyGolfGame() {
         </div>
         <div className="dg-scroll">
           <div className="dg-result-card">
-            <div className="dg-result-title">Course Complete</div>
+            <div className="dg-result-title">{isPracticeRef.current ? 'Practice Complete' : 'Course Complete'}</div>
             <div className={`dg-big-score ${rel < 0 ? 'under' : rel === 0 ? 'even' : 'over'}`}>{relStr}</div>
             <div className="dg-big-rel">{total} strokes · par {par}</div>
             <div className="dg-celebration-word">{roundWord(rel)}</div>
@@ -679,6 +707,16 @@ export default function DailyGolfGame() {
             if (phase === 'flying' || phase === 'rolling') playGolfHitSound();
             if (phase === 'water' || phase === 'trees')   playGolfSplashSound();
             if (phase === 'scored')                       playGolfCupSound();
+            // Auto-save and auto-club when ball comes to rest after a shot
+            if (phase === 'idle') {
+              const gs = gsRef.current;
+              if (gs && gs.strokes > 0) {
+                saveProgress(dateStr.current, uiHoleIdxRef.current, holeStrokesRef.current,
+                  { x: gs.ball.x, y: gs.ball.y, strokes: gs.strokes });
+                const next = autoSelectClub(gs);
+                if (next) setClub(next);
+              }
+            }
           }}
           onStrokesChange={setUiStrokes}
           onShowHoleResult={() => setShowHoleResult(true)}
@@ -737,10 +775,10 @@ export default function DailyGolfGame() {
 
       {showQuit && (
         <ConfirmModal
-          title="Quit Game?"
-          message="If you quit, you won't be able to play today's Daily Golf again."
+          title="Leave Game?"
+          message="Your progress is saved. Resume from the menu when you're ready."
           actions={[
-            { label: 'Yes, Quit',    className: 'golf-modal-btn', onClick: () => navigate('/home') },
+            { label: 'Leave',        className: 'golf-modal-btn', onClick: () => navigate('/home') },
             { label: 'Keep Playing', className: 'golf-btn',       onClick: () => setShowQuit(false) },
           ]}
         />
