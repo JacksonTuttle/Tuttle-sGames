@@ -522,11 +522,13 @@ function SceneContent({
     const pt  = new THREE.Vector3();
     // Primary: intersect the dynamic ground plane at current fairway height
     if (raycaster.current.ray.intersectPlane(groundPlane.current, pt)) return pt;
-    // Fallback: horizontal plane just below camera — always intersects downward-ish rays
-    // (needed when camera is very low and ray barely slopes above the ground plane)
-    const fallback = new THREE.Plane(new THREE.Vector3(0, 1, 0), -(camera.position.y - 0.15));
-    if (raycaster.current.ray.intersectPlane(fallback, pt)) return pt;
-    return null;
+    // Fallback for upward-pointing rays (dragging toward far end on long/diagonal holes):
+    // march the ray to a point far in front and project it down to the fairway surface.
+    const fairwayY = -groundPlane.current.constant;
+    const marchDist = Math.max(8, (camera.position.y - fairwayY) * 2.5);
+    raycaster.current.ray.at(marchDist, pt);
+    pt.y = fairwayY;
+    return pt;
   }, [camera, gl]);
 
   // ── canvas-level ball tap detection ─────────────────────────────────────
