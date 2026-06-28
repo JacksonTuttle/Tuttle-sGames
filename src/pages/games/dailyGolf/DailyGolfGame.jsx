@@ -166,6 +166,20 @@ function updateRolling(gs) {
 
     if (inAnySegment(nx, ny, gs.hole.segments)) {
       gs.ball.x = nx; gs.ball.y = ny;
+      // Clamp to the actual (no-tolerance) segment boundary so the ball
+      // never visually overlaps the orange wall geometry.
+      let bestSeg = null, bestDist = Infinity;
+      for (const seg of gs.hole.segments) {
+        if (!inSegment(gs.ball.x, gs.ball.y, seg)) continue;
+        const ex = Math.max(0, Math.abs(gs.ball.x - seg.x) - seg.w / 2);
+        const ey = Math.max(0, Math.abs(gs.ball.y - seg.y) - seg.h / 2);
+        const d  = ex + ey;
+        if (d < bestDist) { bestDist = d; bestSeg = seg; }
+      }
+      if (bestSeg) {
+        gs.ball.x = Math.max(bestSeg.x - bestSeg.w / 2, Math.min(bestSeg.x + bestSeg.w / 2, gs.ball.x));
+        gs.ball.y = Math.max(bestSeg.y - bestSeg.h / 2, Math.min(bestSeg.y + bestSeg.h / 2, gs.ball.y));
+      }
     } else if (inAnySegment(nx, gs.ball.y, gs.hole.segments)) {
       // Y-axis wall: keep current x (no slide into wall), reverse vy
       gs.vy *= -0.45;

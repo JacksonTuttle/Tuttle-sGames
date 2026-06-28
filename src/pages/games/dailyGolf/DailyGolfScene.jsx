@@ -400,6 +400,7 @@ function AimIndicators({ gsRef, dragRef, powerRef, clubDef }) {
 
       dotsRef.current.geometry.setAttribute('position', new THREE.BufferAttribute(arr, 3));
       dotsRef.current.geometry.attributes.position.needsUpdate = true;
+      dotsRef.current.geometry.computeBoundingSphere();
       const r = Math.min(1, pow * 2.2);
       const g = Math.max(0, 1 - (pow - 0.3) * 2.2);
       dotsRef.current.material.color.setRGB(r, g, 0.05);
@@ -409,13 +410,13 @@ function AimIndicators({ gsRef, dragRef, powerRef, clubDef }) {
 
   return (
     <>
-      <line ref={slingRef} visible={false}>
+      <line ref={slingRef} visible={false} frustumCulled={false}>
         <bufferGeometry>
           <bufferAttribute attach="attributes-position" args={[new Float32Array(6), 3]} />
         </bufferGeometry>
         <lineBasicMaterial color="#ffffff" transparent opacity={0.55} />
       </line>
-      <points ref={dotsRef} visible={false}>
+      <points ref={dotsRef} visible={false} frustumCulled={false}>
         <bufferGeometry>
           <bufferAttribute attach="attributes-position" args={[new Float32Array(NUM_DOTS * 3), 3]} />
         </bufferGeometry>
@@ -429,12 +430,22 @@ function AimIndicators({ gsRef, dragRef, powerRef, clubDef }) {
 function HoleObjects({ hole }) {
   if (!hole) return null;
 
-  // Compute the elevation Y (Three.js) for a world point based on its segment
+  // Compute the elevation Y (Three.js) for a world point based on its segment.
+  // Falls back to nearest segment so bunkers/trees at junction edges get correct elevation.
   const getElevY = (cx, cy) => {
-    const seg = hole.segments.find(s =>
+    let seg = hole.segments.find(s =>
       cx >= s.x - s.w / 2 && cx <= s.x + s.w / 2 &&
       cy >= s.y - s.h / 2 && cy <= s.y + s.h / 2,
     );
+    if (!seg) {
+      let minDist = Infinity;
+      for (const s of hole.segments) {
+        const ex = Math.max(0, Math.abs(cx - s.x) - s.w / 2);
+        const ey = Math.max(0, Math.abs(cy - s.y) - s.h / 2);
+        const d  = Math.hypot(ex, ey);
+        if (d < minDist) { minDist = d; seg = s; }
+      }
+    }
     return (seg?.elev || 0) * S;
   };
 
@@ -452,7 +463,7 @@ function HoleObjects({ hole }) {
 }
 
 // ── SCENE CONTENT ─────────────────────────────────────────────────────────────
-const AIM_COMMIT_PX = 8;   // px of drag before we commit to aiming (vs camera orbit)
+const AIM_COMMIT_PX = 14;  // px of drag before we commit to aiming (vs camera orbit)
 const AIM_CANCEL_PX = 32;  // px of fast swipe that cancels pending aim entirely
 
 function SceneContent({
