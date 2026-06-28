@@ -33,6 +33,7 @@ import './css/FiveCrowns.css';
 
 const DRAW_REVEAL_MS = 1400;
 const PRESENCE_STALE_MS = 20000;
+const ABANDON_MS = 5 * 60 * 1000; // 5 min of no game actions → disband
 
 // ── MAIN COMPONENT ────────────────────────────────────────────────────────────
 
@@ -176,6 +177,15 @@ export default function FiveCrownsMultiplayerGame() {
 
       const presence = rd.presence || {};
       const now = Date.now();
+
+      // If the whole game has been idle for 5 minutes, disband it. This runs on
+      // any connected client so it catches the case where everyone left at once
+      // and no host remained to do cleanup.
+      if (rd.lastActivityAt && now - rd.lastActivityAt > ABANDON_MS) {
+        await updateDoc(roomRef, { status: 'cancelled', cancelReason: 'abandoned' }).catch(() => {});
+        return;
+      }
+
       const hostStale = now - (presence[rd.hostUid] || 0) > PRESENCE_STALE_MS;
 
       if (hostStale && rd.hostUid !== myUid) {
@@ -317,7 +327,7 @@ export default function FiveCrownsMultiplayerGame() {
     hands[gs.currentPlayerUid] = hand;
 
     const newGs = concludeTurnUid({ ...gs, hands, deck, discard }, gs.currentPlayerUid, players);
-    try { await updateDoc(roomRef, { gameState: newGs }); } catch {}
+    try { await updateDoc(roomRef, { lastActivityAt: Date.now(), gameState: newGs }); } catch {}
   }, [gs, players, roomRef]);
 
   useAITurnTimer(
@@ -397,6 +407,7 @@ export default function FiveCrownsMultiplayerGame() {
     playCardDrawSound();
     const newHand = [...myHand, { ...drawn, faceUp: true, justDrawn: true }];
     await updateDoc(roomRef, {
+      lastActivityAt: Date.now(),
       gameState: { ...gs, deck: newDeck, discard, hands: { ...gs.hands, [myUid]: newHand }, turnStep: 'discard' }
     });
   }, [gs, isMyTurn, myHand, myUid, roomRef, showDrawReveal]);
@@ -410,6 +421,7 @@ export default function FiveCrownsMultiplayerGame() {
     playCardDrawSound();
     const newHand = [...myHand, { ...taken, faceUp: true, justDrawn: true }];
     await updateDoc(roomRef, {
+      lastActivityAt: Date.now(),
       gameState: { ...gs, discard, hands: { ...gs.hands, [myUid]: newHand }, turnStep: 'discard' }
     });
   }, [gs, isMyTurn, myHand, myUid, roomRef, showDrawReveal]);
@@ -425,7 +437,7 @@ export default function FiveCrownsMultiplayerGame() {
       { ...gs, hands: { ...gs.hands, [myUid]: newHand }, discard },
       myUid, players
     );
-    await updateDoc(roomRef, { gameState: newGs });
+    await updateDoc(roomRef, { lastActivityAt: Date.now(), gameState: newGs });
   }, [gs, isMyTurn, myHand, myUid, players, roomRef]);
 
   // ── NEXT ROUND ────────────────────────────────────────────────────────────
@@ -435,12 +447,12 @@ export default function FiveCrownsMultiplayerGame() {
     for (const p of players) scores[p.uid] = [...(gs.scores[p.uid] || []), gs.roundScores[p.uid]];
 
     if (roundIndex >= totalRounds - 1) {
-      await updateDoc(roomRef, { gameState: { ...gs, scores, phase: 'gameOver' } });
+      await updateDoc(roomRef, { lastActivityAt: Date.now(), gameState: { ...gs, scores, phase: 'gameOver' } });
       return;
     }
 
     const newGs = dealNextFCRound({ ...gs, scores }, players);
-    await updateDoc(roomRef, { gameState: newGs });
+    await updateDoc(roomRef, { lastActivityAt: Date.now(), gameState: newGs });
   }, [gs, players, roomRef]);
 
   // ── LEAVE / END GAME ──────────────────────────────────────────────────────

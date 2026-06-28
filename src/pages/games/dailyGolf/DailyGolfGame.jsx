@@ -686,9 +686,15 @@ export default function DailyGolfGame() {
           <button className="dg-btn primary" style={{ marginBottom: 10 }} onClick={handlePlay}>
             {todayScore ? 'View Your Score' : savedProgressRef.current ? 'Resume Round' : "Play Today's Course"}
           </button>
-          <button className="dg-btn" style={{ marginBottom: 10 }} onClick={() => { isPracticeRef.current = true; initHole(todayHoles, 0); setHoleStrokes([]); setBootState('done'); }}>
+          <button
+            className="dg-btn"
+            style={{ marginBottom: todayScore ? 10 : 2, ...(todayScore ? {} : { opacity: 0.4, cursor: 'not-allowed' }) }}
+            disabled={!todayScore}
+            onClick={() => { isPracticeRef.current = true; initHole(todayHoles, 0); setHoleStrokes([]); setBootState('done'); }}
+          >
             Practice Round
           </button>
+          {!todayScore && <p style={{ fontSize: '0.72rem', color: 'rgba(255,255,255,0.35)', textAlign: 'center', marginBottom: 10, marginTop: 0 }}>Complete today's course first</p>}
           <button className="dg-btn" onClick={() => setBootState('leaderboard')}>
             View Leaderboard
           </button>

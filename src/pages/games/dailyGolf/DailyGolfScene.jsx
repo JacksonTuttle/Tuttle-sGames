@@ -101,11 +101,11 @@ function Platform({ seg, allSegs }) {
     <group position={[wx(seg.x), elevY, wz(seg.y)]}>
       <mesh receiveShadow castShadow>
         <boxGeometry args={[fw + ROUGH * 2, PH, fd + ROUGH * 2]} />
-        <meshLambertMaterial color="#c05828" />
+        <meshLambertMaterial color="#0d3d1c" />
       </mesh>
       <mesh position={[0, FAIRWAY_Y, 0]} receiveShadow>
         <boxGeometry args={[fw, 0.05, fd]} />
-        <meshLambertMaterial color="#58d858" />
+        <meshLambertMaterial color="#22a348" />
       </mesh>
       {leftExp.map(([a, b], i) => (
         <mesh key={`l${i}`} position={[-(fw/2 + ROUGH/2), wy, ((a+b)/2 - seg.y)*S]} castShadow>
@@ -166,6 +166,11 @@ function Cup({ cup, elevY = 0 }) {
   const y  = elevY + FAIRWAY_Y + 0.06;
   return (
     <group position={[cx, y, cz]}>
+      {/* Putting green — lighter than fairway, rendered just below the cup marker */}
+      <mesh position={[0, -0.04, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+        <circleGeometry args={[CUP_R * 5, 40]} />
+        <meshLambertMaterial color="#5be87a" />
+      </mesh>
       <mesh rotation={[-Math.PI / 2, 0, 0]}>
         <ringGeometry args={[CUP_R, CUP_R * 1.6, 24]} />
         <meshBasicMaterial color="#f59e0b" side={THREE.DoubleSide} />
@@ -659,8 +664,8 @@ function SceneContent({
       if (!pt) return;
       const dist = Math.hypot(wx(gs.ball.x) - pt.x, wz(gs.ball.y) - pt.z);
 
-      // Dragged back to near-ball origin → auto-cancel (no button needed)
-      if (dist < 0.2) {
+      // Dragged back within 2× ball radius of origin → auto-cancel (slingshot released)
+      if (dist < BALL_R * 2) {
         gs.phase = 'idle'; gs.drag = null;
         isAimingRef.current = false;
         dragRef.current = null; powerRef.current = 0;
