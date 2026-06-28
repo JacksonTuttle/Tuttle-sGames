@@ -78,6 +78,17 @@ function inSegment(x, y, seg) {
   );
 }
 function inAnySegment(x, y, segs) { return segs.some(s => inSegment(x, y, s)); }
+
+// Inset boundary: ball center must be at least BALL_RADIUS inside each edge so
+// the ball sphere never visually overlaps the wall geometry.
+function inSegmentInset(x, y, seg) {
+  const r = BALL_RADIUS;
+  return (
+    x >= seg.x - seg.w / 2 + r && x <= seg.x + seg.w / 2 - r &&
+    y >= seg.y - seg.h / 2 + r && y <= seg.y + seg.h / 2 - r
+  );
+}
+function inAnySegmentInset(x, y, segs) { return segs.some(s => inSegmentInset(x, y, s)); }
 function inBunker(x, y, bunkers)  { return bunkers.some(b => Math.hypot(x - b.cx, y - b.cy) < b.r - BALL_RADIUS * 0.5); }
 function inWater(x, y, water)     { return water.some(w => x >= w.x && x <= w.x + w.w && y >= w.y && y <= w.y + w.h); }
 function inTrees(x, y, trees)     { return Array.isArray(trees) && trees.some(t => Math.hypot(x - t.cx, y - t.cy) < t.r); }
@@ -163,25 +174,35 @@ function updateRolling(gs) {
   for (let s = 0; s < steps; s++) {
     const nx = gs.ball.x + svx;
     const ny = gs.ball.y + svy;
+    const segs = gs.hole.segments;
 
-    if (inAnySegment(nx, ny, gs.hole.segments)) {
+    if (inAnySegmentInset(nx, ny, segs)) {
+      // Ball fits cleanly — sphere stays clear of all walls
       gs.ball.x = nx; gs.ball.y = ny;
-    } else if (inAnySegment(nx, gs.ball.y, gs.hole.segments)) {
-      // Top/bottom wall: slide in x, reflect y velocity
-      gs.ball.x = nx; gs.vy *= -0.65;
-      break;
-    } else if (inAnySegment(gs.ball.x, ny, gs.hole.segments)) {
-      // Left/right wall: slide in y, reflect x velocity
-      gs.ball.y = ny; gs.vx *= -0.65;
-      break;
-    } else if (inAnySegment(gs.ball.x, gs.ball.y, gs.hole.segments)) {
-      // Corner hit — reflect both
-      gs.vx *= -0.65; gs.vy *= -0.65;
-      break;
+    } else if (inAnySegment(nx, ny, segs) &&
+               segs.filter(sg => inSegment(nx, ny, sg)).length >= 2) {
+      // Ball is in a junction gap between 2+ segments — bridge it
+      gs.ball.x = nx; gs.ball.y = ny;
     } else {
-      // Ball has rolled completely off into the void — penalty
-      gs.phase = 'water';
-      return;
+      // Ball sphere would touch or cross a wall — reflect velocity.
+      // Determine which axis is blocked by checking inset clearance per axis.
+      const xClear = inAnySegmentInset(nx, gs.ball.y, segs) ||
+        (inAnySegment(nx, gs.ball.y, segs) &&
+         segs.filter(sg => inSegment(nx, gs.ball.y, sg)).length >= 2);
+      const yClear = inAnySegmentInset(gs.ball.x, ny, segs) ||
+        (inAnySegment(gs.ball.x, ny, segs) &&
+         segs.filter(sg => inSegment(gs.ball.x, ny, sg)).length >= 2);
+
+      if (xClear && !yClear) {
+        gs.ball.x = nx; gs.vy *= -0.65; // slide x, bounce y
+      } else if (!xClear && yClear) {
+        gs.ball.y = ny; gs.vx *= -0.65; // slide y, bounce x
+      } else if (inAnySegment(gs.ball.x, gs.ball.y, segs)) {
+        gs.vx *= -0.65; gs.vy *= -0.65; // corner — bounce both
+      } else {
+        gs.phase = 'water'; return;
+      }
+      break;
     }
   }
 }
