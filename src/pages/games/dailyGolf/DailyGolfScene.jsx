@@ -276,9 +276,28 @@ function Ball({ gsRef, fallingRef }) {
       ballRef.current.visible = true;
     } else {
       const segElevY = gs._segElevY || 0;
-      const bx = wx(gs.ball.x);
+      // Visual-only clamp: keep ball sphere inside the hard segment boundary.
+      // Physics still uses SEG_TOL so wall-bounces work; this is render-only.
+      const BALL_WR = 5; // ball radius in game world units
+      let vx = gs.ball.x, vy = gs.ball.y;
+      const segs = gs.hole?.segments;
+      if (segs) {
+        let bestSeg = null, bestD = Infinity;
+        for (const s of segs) {
+          const ex = Math.max(0, Math.abs(vx - s.x) - s.w / 2);
+          const ey = Math.max(0, Math.abs(vy - s.y) - s.h / 2);
+          if (ex + ey < bestD) { bestD = ex + ey; bestSeg = s; }
+        }
+        if (bestSeg) {
+          const hw = Math.max(bestSeg.w / 2 - BALL_WR, 0);
+          const hh = Math.max(bestSeg.h / 2 - BALL_WR, 0);
+          vx = Math.max(bestSeg.x - hw, Math.min(bestSeg.x + hw, vx));
+          vy = Math.max(bestSeg.y - hh, Math.min(bestSeg.y + hh, vy));
+        }
+      }
+      const bx = wx(vx);
       const by = segElevY + FAIRWAY_Y + wh(gs.ball.z) + BALL_R;
-      const bz = wz(gs.ball.y);
+      const bz = wz(vy);
       ballRef.current.position.set(bx, by, bz);
       ballRef.current.visible = gs.phase !== 'scored';
     }
