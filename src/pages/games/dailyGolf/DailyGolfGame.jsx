@@ -89,6 +89,19 @@ function inSegmentInset(x, y, seg) {
   );
 }
 function inAnySegmentInset(x, y, segs) { return segs.some(s => inSegmentInset(x, y, s)); }
+
+// Manhattan distance outside the inset zone — 0 if inside, positive if outside.
+// Used to detect when a ball trapped in the wall zone is moving back toward the fairway.
+function insetExcess(x, y, segs) {
+  let best = Infinity;
+  for (const s of segs) {
+    const r  = BALL_RADIUS;
+    const ex = Math.max(0, Math.abs(x - s.x) - (s.w / 2 - r));
+    const ey = Math.max(0, Math.abs(y - s.y) - (s.h / 2 - r));
+    if (ex + ey < best) best = ex + ey;
+  }
+  return best;
+}
 function inBunker(x, y, bunkers)  { return bunkers.some(b => Math.hypot(x - b.cx, y - b.cy) < b.r - BALL_RADIUS * 0.5); }
 function inWater(x, y, water)     { return water.some(w => x >= w.x && x <= w.x + w.w && y >= w.y && y <= w.y + w.h); }
 function inTrees(x, y, trees)     { return Array.isArray(trees) && trees.some(t => Math.hypot(x - t.cx, y - t.cy) < t.r); }
@@ -179,30 +192,39 @@ function updateRolling(gs) {
     if (inAnySegmentInset(nx, ny, segs)) {
       // Ball fits cleanly — sphere stays clear of all walls
       gs.ball.x = nx; gs.ball.y = ny;
-    } else if (inAnySegment(nx, ny, segs) &&
-               segs.filter(sg => inSegment(nx, ny, sg)).length >= 2) {
-      // Ball is in a junction gap between 2+ segments — bridge it
-      gs.ball.x = nx; gs.ball.y = ny;
     } else {
-      // Ball sphere would touch or cross a wall — reflect velocity.
-      // Determine which axis is blocked by checking inset clearance per axis.
-      const xClear = inAnySegmentInset(nx, gs.ball.y, segs) ||
-        (inAnySegment(nx, gs.ball.y, segs) &&
-         segs.filter(sg => inSegment(nx, gs.ball.y, sg)).length >= 2);
-      const yClear = inAnySegmentInset(gs.ball.x, ny, segs) ||
-        (inAnySegment(gs.ball.x, ny, segs) &&
-         segs.filter(sg => inSegment(gs.ball.x, ny, sg)).length >= 2);
-
-      if (xClear && !yClear) {
-        gs.ball.x = nx; gs.vy *= -0.65; // slide x, bounce y
-      } else if (!xClear && yClear) {
-        gs.ball.y = ny; gs.vx *= -0.65; // slide y, bounce x
-      } else if (inAnySegment(gs.ball.x, gs.ball.y, segs)) {
-        gs.vx *= -0.65; gs.vy *= -0.65; // corner — bounce both
+      // If ball is already in the wall zone (past inset boundary) and this move
+      // reduces the excess distance, allow it so the ball can escape back to the
+      // fairway instead of bouncing repeatedly and getting stuck.
+      const currExcess = insetExcess(gs.ball.x, gs.ball.y, segs);
+      const nextExcess = insetExcess(nx, ny, segs);
+      if (currExcess > 0 && nextExcess < currExcess && inAnySegment(nx, ny, segs)) {
+        gs.ball.x = nx; gs.ball.y = ny;
+      } else if (inAnySegment(nx, ny, segs) &&
+                 segs.filter(sg => inSegment(nx, ny, sg)).length >= 2) {
+        // Ball is in a junction gap between 2+ segments — bridge it
+        gs.ball.x = nx; gs.ball.y = ny;
       } else {
-        gs.phase = 'water'; return;
+        // Ball sphere would touch or cross a wall — reflect velocity.
+        // Determine which axis is blocked by checking inset clearance per axis.
+        const xClear = inAnySegmentInset(nx, gs.ball.y, segs) ||
+          (inAnySegment(nx, gs.ball.y, segs) &&
+           segs.filter(sg => inSegment(nx, gs.ball.y, sg)).length >= 2);
+        const yClear = inAnySegmentInset(gs.ball.x, ny, segs) ||
+          (inAnySegment(gs.ball.x, ny, segs) &&
+           segs.filter(sg => inSegment(gs.ball.x, ny, sg)).length >= 2);
+
+        if (xClear && !yClear) {
+          gs.ball.x = nx; gs.vy *= -0.65; // slide x, bounce y
+        } else if (!xClear && yClear) {
+          gs.ball.y = ny; gs.vx *= -0.65; // slide y, bounce x
+        } else if (inAnySegment(gs.ball.x, gs.ball.y, segs)) {
+          gs.vx *= -0.65; gs.vy *= -0.65; // corner — bounce both
+        } else {
+          gs.phase = 'water'; return;
+        }
+        break;
       }
-      break;
     }
   }
 }
@@ -447,6 +469,7 @@ export default function DailyGolfGame() {
   const clubDefRef       = useRef(CLUBS[club]);
   const powerFillRef     = useRef(null);
   const cancelAimRef     = useRef(null);
+  const windArrowSpanRef = useRef(null);
   const handlePowerChange = useCallback((power) => {
     if (!powerFillRef.current) return;
     const pct = Math.round(power * 100);
@@ -811,7 +834,7 @@ export default function DailyGolfGame() {
               <span className="dg-round-lbl">round</span>
             </div>
             <div style={{ marginLeft: 'auto', display: 'flex', gap: 8, alignItems: 'center' }}>
-              {hole?.wind && <span className="dg-wind-lbl">{windArrow(hole.wind)} {hole.wind.label}</span>}
+              {hole?.wind && <span className="dg-wind-lbl"><span ref={windArrowSpanRef}>{windArrow(hole.wind)}</span> {hole.wind.label}</span>}
               {uiPhase === 'water' && <span className="dg-penalty-tag">+1 OB</span>}
               {uiPhase === 'trees' && <span className="dg-penalty-tag">+1 Trees</span>}
             </div>
@@ -859,6 +882,7 @@ export default function DailyGolfGame() {
           onWallBounce={playGolfWallSound}
           onPowerChange={handlePowerChange}
           cancelRef={cancelAimRef}
+          windArrowRef={windArrowSpanRef}
         />
         {uiPhase === 'aiming' && (
           <div className="dg-power-wrap">

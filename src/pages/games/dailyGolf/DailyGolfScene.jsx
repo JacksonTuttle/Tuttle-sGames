@@ -494,6 +494,7 @@ function SceneContent({
   gsRef, hole, controlsRef, clubDef,
   updateFlying, updateRolling, checkCup,
   onPhaseChange, onStrokesChange, onShowHoleResult, onWallBounce, onPowerChange, cancelRef,
+  windArrowRef,
 }) {
   const { camera, gl } = useThree();
   const isAimingRef    = useRef(false);
@@ -819,6 +820,26 @@ function SceneContent({
         controlsRef.current.update();
       }
     }
+
+    // Wind arrow: update to reflect current camera orientation so the arrow
+    // always points in the visual direction the wind blows on screen.
+    if (windArrowRef?.current && gs.hole?.wind) {
+      const wind = gs.hole.wind;
+      // Camera's right and forward directions projected onto the horizontal plane
+      const camRight = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
+      camRight.y = 0; camRight.normalize();
+      // Column 2 of matrixWorld = camera local +Z in world = direction AWAY from scene.
+      // Negate to get the direction the camera looks toward.
+      const camFwd = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 2).negate();
+      camFwd.y = 0;
+      if (camFwd.length() > 0.001) camFwd.normalize();
+      // Wind in Three.js world space: game dx → Three.js x, game dy → Three.js z
+      const screenR =  wind.dx * camRight.x + wind.dy * camRight.z;
+      const screenD = -(wind.dx * camFwd.x   + wind.dy * camFwd.z); // positive = screen down
+      const deg     = ((Math.atan2(screenD, screenR) * 180 / Math.PI) + 360) % 360;
+      const arrows  = ['→', '↘', '↓', '↙', '←', '↖', '↑', '↗'];
+      windArrowRef.current.textContent = arrows[Math.round(deg / 45) % 8];
+    }
   });
 
   return (
@@ -837,6 +858,7 @@ export default function DailyGolfScene({
   gsRef, hole, clubDef,
   updateFlying, updateRolling, checkCup,
   onPhaseChange, onStrokesChange, onShowHoleResult, onWallBounce, onPowerChange, cancelRef,
+  windArrowRef,
 }) {
   const controlsRef = useRef();
 
@@ -885,6 +907,7 @@ export default function DailyGolfScene({
         onWallBounce={onWallBounce}
         onPowerChange={onPowerChange}
         cancelRef={cancelRef}
+        windArrowRef={windArrowRef}
       />
 
       <OrbitControls
