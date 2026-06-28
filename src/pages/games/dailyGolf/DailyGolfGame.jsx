@@ -167,12 +167,12 @@ function updateRolling(gs) {
     if (inAnySegment(nx, ny, gs.hole.segments)) {
       gs.ball.x = nx; gs.ball.y = ny;
     } else if (inAnySegment(nx, gs.ball.y, gs.hole.segments)) {
-      // Y-axis wall: keep current x (no slide into wall), reverse vy
-      gs.vy *= -0.45;
+      // Top/bottom wall: slide in x, bounce y velocity
+      gs.ball.x = nx; gs.vy *= -0.45;
       break;
     } else if (inAnySegment(gs.ball.x, ny, gs.hole.segments)) {
-      // X-axis wall: keep current y (no slide into wall), reverse vx
-      gs.vx *= -0.45;
+      // Left/right wall: slide in y, bounce x velocity
+      gs.ball.y = ny; gs.vx *= -0.45;
       break;
     } else if (inAnySegment(gs.ball.x, gs.ball.y, gs.hole.segments)) {
       // Corner hit — bounce straight back
