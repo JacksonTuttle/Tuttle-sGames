@@ -161,14 +161,14 @@ function Bunker({ bunker, elevY = 0 }) {
 }
 
 // ── CUP ───────────────────────────────────────────────────────────────────────
-function Cup({ cup, elevY = 0 }) {
+function Cup({ cup, elevY = 0, greenR = CUP_R * 5 }) {
   const cx = wx(cup.x), cz = wz(cup.y);
   const y  = elevY + FAIRWAY_Y + 0.06;
   return (
     <group position={[cx, y, cz]}>
-      {/* Putting green — lighter than fairway, rendered just below the cup marker */}
+      {/* Putting green — lighter than fairway, clamped to the fairway width */}
       <mesh position={[0, -0.04, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-        <circleGeometry args={[CUP_R * 5, 40]} />
+        <circleGeometry args={[greenR, 40]} />
         <meshLambertMaterial color="#5be87a" />
       </mesh>
       <mesh rotation={[-Math.PI / 2, 0, 0]}>
@@ -480,11 +480,18 @@ function HoleObjects({ hole }) {
 
   const cupElevY = getElevY(hole.cup.x, hole.cup.y);
 
+  // Clamp the putting green radius so it never overflows the containing fairway.
+  const cupSeg = hole.segments.find(s =>
+    hole.cup.x >= s.x - s.w / 2 && hole.cup.x <= s.x + s.w / 2 &&
+    hole.cup.y >= s.y - s.h / 2 && hole.cup.y <= s.y + s.h / 2,
+  ) || hole.segments[0];
+  const cupGreenR = Math.min(CUP_R * 5, Math.min(cupSeg.w, cupSeg.h) / 2 * S * 0.82);
+
   return (
     <>
       {hole.segments.map((seg, i) => <Platform key={i} seg={seg} allSegs={hole.segments} />)}
       {hole.bunkers.map((b, i)     => <Bunker key={i} bunker={b} elevY={getElevY(b.cx, b.cy)} />)}
-      <Cup  cup={hole.cup} elevY={cupElevY} />
+      <Cup  cup={hole.cup} elevY={cupElevY} greenR={cupGreenR} />
       <Flag cup={hole.cup} elevY={cupElevY} />
       {hole.trees?.map((t, i)      => <Tree key={i} tree={t} elevY={getElevY(t.cx, t.cy)} />)}
     </>
