@@ -469,7 +469,8 @@ export default function DailyGolfGame() {
   const clubDefRef       = useRef(CLUBS[club]);
   const powerFillRef     = useRef(null);
   const cancelAimRef     = useRef(null);
-  const windArrowSpanRef = useRef(null);
+  const windArrowSpanRef  = useRef(null);
+  const windOverlayRef    = useRef(null);
   const handlePowerChange = useCallback((power) => {
     if (!powerFillRef.current) return;
     const pct = Math.round(power * 100);
@@ -844,11 +845,11 @@ export default function DailyGolfGame() {
 
       <div className="dg-canvas-wrap">
         {hole?.wind && (
-          <div className="dg-wind-overlay" aria-hidden="true">
+          <div className="dg-wind-overlay" ref={windOverlayRef} aria-hidden="true">
             {[0, 1, 2, 3].map(i => (
               <div
                 key={i}
-                className={`dg-wind-particle ${(hole.wind.dx ?? 0) >= 0 ? 'dg-wind-right' : 'dg-wind-left'}`}
+                className="dg-wind-particle dg-wind-right"
                 style={{ '--delay': `${i * 0.6}s`, '--row': `${16 + i * 20}%` }}
               />
             ))}
@@ -883,6 +884,7 @@ export default function DailyGolfGame() {
           onPowerChange={handlePowerChange}
           cancelRef={cancelAimRef}
           windArrowRef={windArrowSpanRef}
+          windOverlayRef={windOverlayRef}
         />
         {uiPhase === 'aiming' && (
           <div className="dg-power-wrap">

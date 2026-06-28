@@ -494,7 +494,7 @@ function SceneContent({
   gsRef, hole, controlsRef, clubDef,
   updateFlying, updateRolling, checkCup,
   onPhaseChange, onStrokesChange, onShowHoleResult, onWallBounce, onPowerChange, cancelRef,
-  windArrowRef,
+  windArrowRef, windOverlayRef,
 }) {
   const { camera, gl } = useThree();
   const isAimingRef    = useRef(false);
@@ -839,6 +839,9 @@ function SceneContent({
       const deg     = ((Math.atan2(screenD, screenR) * 180 / Math.PI) + 360) % 360;
       const arrows  = ['→', '↘', '↓', '↙', '←', '↖', '↑', '↗'];
       windArrowRef.current.textContent = arrows[Math.round(deg / 45) % 8];
+      if (windOverlayRef?.current) {
+        windOverlayRef.current.style.transform = `rotate(${deg}deg)`;
+      }
     }
   });
 
@@ -859,6 +862,7 @@ export default function DailyGolfScene({
   updateFlying, updateRolling, checkCup,
   onPhaseChange, onStrokesChange, onShowHoleResult, onWallBounce, onPowerChange, cancelRef,
   windArrowRef,
+  windOverlayRef,
 }) {
   const controlsRef = useRef();
 
@@ -908,6 +912,7 @@ export default function DailyGolfScene({
         onPowerChange={onPowerChange}
         cancelRef={cancelRef}
         windArrowRef={windArrowRef}
+        windOverlayRef={windOverlayRef}
       />
 
       <OrbitControls
