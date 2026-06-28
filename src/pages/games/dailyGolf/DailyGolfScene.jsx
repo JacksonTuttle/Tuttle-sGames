@@ -276,10 +276,10 @@ function Ball({ gsRef, fallingRef }) {
       ballRef.current.visible = true;
     } else {
       const segElevY = gs._segElevY || 0;
-      // Visual-only clamp: when rolling, keep ball sphere inside the hard segment
-      // boundary so it never overlaps the orange wall. Skip when airborne — ball
-      // can legitimately fly over walls and should render at its true position.
-      const BALL_WR = 5; // ball radius in game world units
+      // Visual-only clamp: when rolling, snap ball center to the hard segment edge
+      // so it never renders inside the orange wall. Clamped to the exact hard boundary
+      // (no inset padding) so the player can see the ball reach the wall before it
+      // bounces back. Skip when airborne — flying balls can pass over walls.
       let vx = gs.ball.x, vy = gs.ball.y;
       if (gs.ball.z <= 0) {
         const segs = gs.hole?.segments;
@@ -291,10 +291,8 @@ function Ball({ gsRef, fallingRef }) {
             if (ex + ey < bestD) { bestD = ex + ey; bestSeg = s; }
           }
           if (bestSeg) {
-            const hw = Math.max(bestSeg.w / 2 - BALL_WR, 0);
-            const hh = Math.max(bestSeg.h / 2 - BALL_WR, 0);
-            vx = Math.max(bestSeg.x - hw, Math.min(bestSeg.x + hw, vx));
-            vy = Math.max(bestSeg.y - hh, Math.min(bestSeg.y + hh, vy));
+            vx = Math.max(bestSeg.x - bestSeg.w / 2, Math.min(bestSeg.x + bestSeg.w / 2, vx));
+            vy = Math.max(bestSeg.y - bestSeg.h / 2, Math.min(bestSeg.y + bestSeg.h / 2, vy));
           }
         }
       }

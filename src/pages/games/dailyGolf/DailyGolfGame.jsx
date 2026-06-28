@@ -167,16 +167,16 @@ function updateRolling(gs) {
     if (inAnySegment(nx, ny, gs.hole.segments)) {
       gs.ball.x = nx; gs.ball.y = ny;
     } else if (inAnySegment(nx, gs.ball.y, gs.hole.segments)) {
-      // Top/bottom wall: slide in x, bounce y velocity
-      gs.ball.x = nx; gs.vy *= -0.45;
+      // Top/bottom wall: slide in x, reflect y velocity
+      gs.ball.x = nx; gs.vy *= -0.65;
       break;
     } else if (inAnySegment(gs.ball.x, ny, gs.hole.segments)) {
-      // Left/right wall: slide in y, bounce x velocity
-      gs.ball.y = ny; gs.vx *= -0.45;
+      // Left/right wall: slide in y, reflect x velocity
+      gs.ball.y = ny; gs.vx *= -0.65;
       break;
     } else if (inAnySegment(gs.ball.x, gs.ball.y, gs.hole.segments)) {
-      // Corner hit — bounce straight back
-      gs.vx *= -0.45; gs.vy *= -0.45;
+      // Corner hit — reflect both
+      gs.vx *= -0.65; gs.vy *= -0.65;
       break;
     } else {
       // Ball has rolled completely off into the void — penalty
