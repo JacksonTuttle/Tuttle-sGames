@@ -105,7 +105,7 @@ function Platform({ seg, allSegs }) {
       </mesh>
       <mesh position={[0, FAIRWAY_Y, 0]} receiveShadow>
         <boxGeometry args={[fw, 0.05, fd]} />
-        <meshLambertMaterial color="#22a348" />
+        <meshLambertMaterial color="#48d868" />
       </mesh>
       {leftExp.map(([a, b], i) => (
         <mesh key={`l${i}`} position={[-(fw/2 + ROUGH/2), wy, ((a+b)/2 - seg.y)*S]} castShadow>
@@ -169,7 +169,7 @@ function Cup({ cup, elevY = 0, greenR = CUP_R * 5 }) {
       {/* Putting green — lighter than fairway, clamped to the fairway width */}
       <mesh position={[0, -0.04, 0]} rotation={[-Math.PI / 2, 0, 0]}>
         <circleGeometry args={[greenR, 40]} />
-        <meshLambertMaterial color="#5be87a" />
+        <meshLambertMaterial color="#a7f3c0" />
       </mesh>
       <mesh rotation={[-Math.PI / 2, 0, 0]}>
         <ringGeometry args={[CUP_R, CUP_R * 1.6, 24]} />
