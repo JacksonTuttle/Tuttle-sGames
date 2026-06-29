@@ -104,14 +104,15 @@ function Platform({ seg, allSegs }) {
         <boxGeometry args={[fw + ROUGH * 2, PH, fd + ROUGH * 2]} />
         <meshLambertMaterial color="#0d3d1c" />
       </mesh>
-      {/* Rough surface — sits at fairway level, wider than fairway by ROUGH on each side */}
-      <mesh position={[0, FAIRWAY_Y - 0.008, 0]} receiveShadow>
+      {/* Rough surface — unlit so the dark color isn't washed out by scene lighting */}
+      <mesh position={[0, FAIRWAY_Y - 0.008, 0]}>
         <boxGeometry args={[fw + ROUGH * 2, 0.04, fd + ROUGH * 2]} />
-        <meshLambertMaterial color="#1a7a32" />
+        <meshBasicMaterial color="#1e5c28" />
       </mesh>
+      {/* Fairway — lit so it appears bright and contrasts with the rough */}
       <mesh position={[0, FAIRWAY_Y, 0]} receiveShadow>
         <boxGeometry args={[fw, 0.05, fd]} />
-        <meshLambertMaterial color="#48d868" />
+        <meshLambertMaterial color="#4cd666" />
       </mesh>
       {leftExp.map(([a, b], i) => (
         <mesh key={`l${i}`} position={[-(fw/2 + ROUGH - WALL_T/2), wy, ((a+b)/2 - seg.y)*S]} castShadow>
