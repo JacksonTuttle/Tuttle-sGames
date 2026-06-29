@@ -22,7 +22,8 @@ const zw = (tz)    => tz / S + 290;
 
 const MAX_DRAG_3D = 5.0;
 const BALL_W      = 9;               // world-unit tolerance when finding a segment
-const WALL_ABOVE  = 0.55;            // wall height above fairway surface (camera at 1.23, walls to 1.48)
+const WALL_ABOVE  = 0.55;            // wall height above fairway surface
+const WALL_T      = 0.14;            // visual wall thickness (thin lip at outer edge of rough)
 
 // Returns the Three.js Y elevation of whichever segment contains world point (x,y)
 function segElevAt(x, y, segments) {
@@ -113,26 +114,26 @@ function Platform({ seg, allSegs }) {
         <meshLambertMaterial color="#48d868" />
       </mesh>
       {leftExp.map(([a, b], i) => (
-        <mesh key={`l${i}`} position={[-(fw/2 + ROUGH/2), wy, ((a+b)/2 - seg.y)*S]} castShadow>
-          <boxGeometry args={[ROUGH, wallH, (b-a)*S]} />
+        <mesh key={`l${i}`} position={[-(fw/2 + ROUGH - WALL_T/2), wy, ((a+b)/2 - seg.y)*S]} castShadow>
+          <boxGeometry args={[WALL_T, wallH, (b-a)*S]} />
           <meshLambertMaterial color="#e06030" />
         </mesh>
       ))}
       {rightExp.map(([a, b], i) => (
-        <mesh key={`r${i}`} position={[fw/2 + ROUGH/2, wy, ((a+b)/2 - seg.y)*S]} castShadow>
-          <boxGeometry args={[ROUGH, wallH, (b-a)*S]} />
+        <mesh key={`r${i}`} position={[fw/2 + ROUGH - WALL_T/2, wy, ((a+b)/2 - seg.y)*S]} castShadow>
+          <boxGeometry args={[WALL_T, wallH, (b-a)*S]} />
           <meshLambertMaterial color="#e06030" />
         </mesh>
       ))}
       {topExp.map(([a, b], i) => (
-        <mesh key={`t${i}`} position={[((a+b)/2 - seg.x)*S, wy, -(fd/2 + ROUGH/2)]} castShadow>
-          <boxGeometry args={[(b-a)*S, wallH, ROUGH]} />
+        <mesh key={`t${i}`} position={[((a+b)/2 - seg.x)*S, wy, -(fd/2 + ROUGH - WALL_T/2)]} castShadow>
+          <boxGeometry args={[(b-a)*S, wallH, WALL_T]} />
           <meshLambertMaterial color="#e06030" />
         </mesh>
       ))}
       {botExp.map(([a, b], i) => (
-        <mesh key={`b${i}`} position={[((a+b)/2 - seg.x)*S, wy, fd/2 + ROUGH/2]} castShadow>
-          <boxGeometry args={[(b-a)*S, wallH, ROUGH]} />
+        <mesh key={`b${i}`} position={[((a+b)/2 - seg.x)*S, wy, fd/2 + ROUGH - WALL_T/2]} castShadow>
+          <boxGeometry args={[(b-a)*S, wallH, WALL_T]} />
           <meshLambertMaterial color="#e06030" />
         </mesh>
       ))}
