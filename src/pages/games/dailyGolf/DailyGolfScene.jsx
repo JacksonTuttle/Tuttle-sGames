@@ -103,6 +103,11 @@ function Platform({ seg, allSegs }) {
         <boxGeometry args={[fw + ROUGH * 2, PH, fd + ROUGH * 2]} />
         <meshLambertMaterial color="#0d3d1c" />
       </mesh>
+      {/* Rough surface — sits at fairway level, wider than fairway by ROUGH on each side */}
+      <mesh position={[0, FAIRWAY_Y - 0.008, 0]} receiveShadow>
+        <boxGeometry args={[fw + ROUGH * 2, 0.04, fd + ROUGH * 2]} />
+        <meshLambertMaterial color="#1a7a32" />
+      </mesh>
       <mesh position={[0, FAIRWAY_Y, 0]} receiveShadow>
         <boxGeometry args={[fw, 0.05, fd]} />
         <meshLambertMaterial color="#48d868" />
@@ -490,7 +495,13 @@ function HoleObjects({ hole }) {
   return (
     <>
       {hole.segments.map((seg, i) => <Platform key={i} seg={seg} allSegs={hole.segments} />)}
-      {hole.bunkers.map((b, i)     => <Bunker key={i} bunker={b} elevY={getElevY(b.cx, b.cy)} />)}
+      {hole.bunkers.filter(b =>
+        hole.segments.some(s => {
+          const ex = Math.max(0, Math.abs(b.cx - s.x) - s.w / 2);
+          const ey = Math.max(0, Math.abs(b.cy - s.y) - s.h / 2);
+          return Math.hypot(ex, ey) <= ROUGH_W * 1.5;
+        })
+      ).map((b, i) => <Bunker key={i} bunker={b} elevY={getElevY(b.cx, b.cy)} />)}
       <Cup  cup={hole.cup} elevY={cupElevY} greenR={cupGreenR} />
       <Flag cup={hole.cup} elevY={cupElevY} />
       {hole.trees?.map((t, i)      => <Tree key={i} tree={t} elevY={getElevY(t.cx, t.cy)} />)}
