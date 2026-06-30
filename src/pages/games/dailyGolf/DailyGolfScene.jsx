@@ -23,7 +23,7 @@ const zw = (tz)    => tz / S + 290;
 const MAX_DRAG_3D = 5.0;
 const BALL_W      = 9;               // world-unit tolerance when finding a segment
 const WALL_ABOVE  = 0.55;            // wall height above fairway surface
-const WALL_T      = 0.14;            // visual wall thickness (thin lip at outer edge of rough)
+const WALL_T      = 0.30;            // visual wall thickness (lip at outer edge of rough)
 
 // Returns the Three.js Y elevation of whichever segment contains world point (x,y)
 function segElevAt(x, y, segments) {
@@ -104,15 +104,15 @@ function Platform({ seg, allSegs }) {
         <boxGeometry args={[fw + ROUGH * 2, PH, fd + ROUGH * 2]} />
         <meshLambertMaterial color="#0d3d1c" />
       </mesh>
-      {/* Rough surface — unlit so the dark color isn't washed out by scene lighting */}
-      <mesh position={[0, FAIRWAY_Y - 0.008, 0]}>
-        <boxGeometry args={[fw + ROUGH * 2, 0.04, fd + ROUGH * 2]} />
-        <meshBasicMaterial color="#1e5c28" />
+      {/* Rough — fills the strip between fairway edge and wall inner edge, same height as fairway */}
+      <mesh position={[0, FAIRWAY_Y, 0]}>
+        <boxGeometry args={[fw + (ROUGH - WALL_T) * 2, 0.03, fd + (ROUGH - WALL_T) * 2]} />
+        <meshBasicMaterial color="#2d6b3a" />
       </mesh>
-      {/* Fairway — lit so it appears bright and contrasts with the rough */}
-      <mesh position={[0, FAIRWAY_Y, 0]} receiveShadow>
-        <boxGeometry args={[fw, 0.05, fd]} />
-        <meshLambertMaterial color="#4cd666" />
+      {/* Fairway — 0.001 above rough to prevent Z-fighting, no visible step */}
+      <mesh position={[0, FAIRWAY_Y + 0.001, 0]}>
+        <boxGeometry args={[fw, 0.03, fd]} />
+        <meshBasicMaterial color="#52d46e" />
       </mesh>
       {leftExp.map(([a, b], i) => (
         <mesh key={`l${i}`} position={[-(fw/2 + ROUGH - WALL_T/2), wy, ((a+b)/2 - seg.y)*S]} castShadow>
@@ -173,10 +173,10 @@ function Cup({ cup, elevY = 0, greenR = CUP_R * 5 }) {
   const y  = elevY + FAIRWAY_Y + 0.06;
   return (
     <group position={[cx, y, cz]}>
-      {/* Putting green — lighter than fairway, clamped to the fairway width */}
+      {/* Putting green — unlit so the light color isn't blown out */}
       <mesh position={[0, -0.04, 0]} rotation={[-Math.PI / 2, 0, 0]}>
         <circleGeometry args={[greenR, 40]} />
-        <meshLambertMaterial color="#a7f3c0" />
+        <meshBasicMaterial color="#a8f0c0" />
       </mesh>
       <mesh rotation={[-Math.PI / 2, 0, 0]}>
         <ringGeometry args={[CUP_R, CUP_R * 1.6, 24]} />
