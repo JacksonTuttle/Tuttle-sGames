@@ -98,6 +98,25 @@ function Platform({ seg, allSegs }) {
   const topExp   = subtract(xMin, xMax, coveredX(yMin - ROUGH_W, yMin));
   const botExp   = subtract(xMin, xMax, coveredX(yMax, yMax + ROUGH_W));
 
+  // Corner pieces fill the gap between left/right walls and top/bottom walls.
+  // A corner is exposed when both adjacent wall lists have a segment reaching that corner.
+  const CT = 2;
+  const leftTop   = leftExp.some(r  => r[0]  - yMin < CT);
+  const leftBot   = leftExp.some(r  => yMax  - r[1] < CT);
+  const rightTop  = rightExp.some(r => r[0]  - yMin < CT);
+  const rightBot  = rightExp.some(r => yMax  - r[1] < CT);
+  const topLeft   = topExp.some(r   => r[0]  - xMin < CT);
+  const topRight  = topExp.some(r   => xMax  - r[1] < CT);
+  const botLeft   = botExp.some(r   => r[0]  - xMin < CT);
+  const botRight  = botExp.some(r   => xMax  - r[1] < CT);
+
+  const cornerGeom = [WALL_T, wallH, WALL_T];
+  const cornerMat  = <meshLambertMaterial color="#e06030" />;
+  const lx = -(fw / 2 + ROUGH - WALL_T / 2);
+  const rx =   fw / 2 + ROUGH - WALL_T / 2;
+  const tz = -(fd / 2 + ROUGH - WALL_T / 2);
+  const bz =   fd / 2 + ROUGH - WALL_T / 2;
+
   return (
     <group position={[wx(seg.x), elevY, wz(seg.y)]}>
       <mesh receiveShadow castShadow>
@@ -115,29 +134,34 @@ function Platform({ seg, allSegs }) {
         <meshBasicMaterial color="#52d46e" />
       </mesh>
       {leftExp.map(([a, b], i) => (
-        <mesh key={`l${i}`} position={[-(fw/2 + ROUGH - WALL_T/2), wy, ((a+b)/2 - seg.y)*S]} castShadow>
-          <boxGeometry args={[WALL_T, wallH, (b-a)*S]} />
-          <meshLambertMaterial color="#e06030" />
+        <mesh key={`l${i}`} position={[lx, wy, ((a + b) / 2 - seg.y) * S]} castShadow>
+          <boxGeometry args={[WALL_T, wallH, (b - a) * S]} />
+          {cornerMat}
         </mesh>
       ))}
       {rightExp.map(([a, b], i) => (
-        <mesh key={`r${i}`} position={[fw/2 + ROUGH - WALL_T/2, wy, ((a+b)/2 - seg.y)*S]} castShadow>
-          <boxGeometry args={[WALL_T, wallH, (b-a)*S]} />
-          <meshLambertMaterial color="#e06030" />
+        <mesh key={`r${i}`} position={[rx, wy, ((a + b) / 2 - seg.y) * S]} castShadow>
+          <boxGeometry args={[WALL_T, wallH, (b - a) * S]} />
+          {cornerMat}
         </mesh>
       ))}
       {topExp.map(([a, b], i) => (
-        <mesh key={`t${i}`} position={[((a+b)/2 - seg.x)*S, wy, -(fd/2 + ROUGH - WALL_T/2)]} castShadow>
-          <boxGeometry args={[(b-a)*S, wallH, WALL_T]} />
-          <meshLambertMaterial color="#e06030" />
+        <mesh key={`t${i}`} position={[((a + b) / 2 - seg.x) * S, wy, tz]} castShadow>
+          <boxGeometry args={[(b - a) * S, wallH, WALL_T]} />
+          {cornerMat}
         </mesh>
       ))}
       {botExp.map(([a, b], i) => (
-        <mesh key={`b${i}`} position={[((a+b)/2 - seg.x)*S, wy, fd/2 + ROUGH - WALL_T/2]} castShadow>
-          <boxGeometry args={[(b-a)*S, wallH, WALL_T]} />
-          <meshLambertMaterial color="#e06030" />
+        <mesh key={`b${i}`} position={[((a + b) / 2 - seg.x) * S, wy, bz]} castShadow>
+          <boxGeometry args={[(b - a) * S, wallH, WALL_T]} />
+          {cornerMat}
         </mesh>
       ))}
+      {/* Corner pieces — fill the square gap where adjacent wall sides would otherwise leave a hole */}
+      {leftTop  && topLeft  && <mesh key="c-tl" position={[lx, wy, tz]} castShadow><boxGeometry args={cornerGeom} />{cornerMat}</mesh>}
+      {rightTop && topRight && <mesh key="c-tr" position={[rx, wy, tz]} castShadow><boxGeometry args={cornerGeom} />{cornerMat}</mesh>}
+      {leftBot  && botLeft  && <mesh key="c-bl" position={[lx, wy, bz]} castShadow><boxGeometry args={cornerGeom} />{cornerMat}</mesh>}
+      {rightBot && botRight && <mesh key="c-br" position={[rx, wy, bz]} castShadow><boxGeometry args={cornerGeom} />{cornerMat}</mesh>}
     </group>
   );
 }
@@ -178,10 +202,7 @@ function Cup({ cup, elevY = 0, greenR = CUP_R * 5 }) {
         <circleGeometry args={[greenR, 40]} />
         <meshBasicMaterial color="#a8f0c0" />
       </mesh>
-      <mesh rotation={[-Math.PI / 2, 0, 0]}>
-        <ringGeometry args={[CUP_R, CUP_R * 1.6, 24]} />
-        <meshBasicMaterial color="#f59e0b" side={THREE.DoubleSide} />
-      </mesh>
+
       <mesh position={[0, 0.01, 0]} rotation={[-Math.PI / 2, 0, 0]}>
         <circleGeometry args={[CUP_R, 20]} />
         <meshBasicMaterial color="#050505" />
@@ -492,7 +513,15 @@ function HoleObjects({ hole }) {
     hole.cup.x >= s.x - s.w / 2 && hole.cup.x <= s.x + s.w / 2 &&
     hole.cup.y >= s.y - s.h / 2 && hole.cup.y <= s.y + s.h / 2,
   ) || hole.segments[0];
-  const cupGreenR = Math.min(CUP_R * 5, Math.min(cupSeg.w, cupSeg.h) / 2 * S * 0.82);
+  // Clamp green radius to 80% of the cup's distance to the nearest fairway edge
+  // so the circle never visually overflows the segment walls.
+  const cupDistToEdge = Math.min(
+    hole.cup.x - (cupSeg.x - cupSeg.w / 2),
+    (cupSeg.x + cupSeg.w / 2) - hole.cup.x,
+    hole.cup.y - (cupSeg.y - cupSeg.h / 2),
+    (cupSeg.y + cupSeg.h / 2) - hole.cup.y,
+  ) * S;
+  const cupGreenR = Math.min(CUP_R * 5, cupDistToEdge * 0.80);
 
   return (
     <>
