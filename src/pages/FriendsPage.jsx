@@ -147,8 +147,22 @@ export default function FriendsPage() {
     }
   };
 
-  const handleAccept = (request) => respondToFriendRequest(request, true).catch(() => {});
-  const handleDecline = (request) => respondToFriendRequest(request, false).catch(() => {});
+  const handleAccept = async (request) => {
+    try {
+      await respondToFriendRequest(request, true);
+    } catch (err) {
+      console.error('Accept friend request failed:', err);
+      setActionError('Could not accept request — check your connection and try again.');
+    }
+  };
+  const handleDecline = async (request) => {
+    try {
+      await respondToFriendRequest(request, false);
+    } catch (err) {
+      console.error('Decline friend request failed:', err);
+      setActionError('Could not decline request — check your connection and try again.');
+    }
+  };
   const handleCancel = (request) => cancelFriendRequest(request.id).catch(() => {});
   const handleRemoveFriend = (friendUid, friendName) => {
     setRemovePending({ uid: friendUid, name: friendName });
