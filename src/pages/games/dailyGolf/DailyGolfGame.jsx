@@ -944,9 +944,14 @@ export default function DailyGolfGame() {
       {showQuit && (
         <ConfirmModal
           title="Leave Game?"
-          message="Your progress is saved. Resume from the menu when you're ready."
+          message={isPracticeRef.current ? 'Exit or restart your practice round.' : 'Your progress is saved. Resume from the menu when you\'re ready.'}
           actions={[
             { label: 'Leave',        className: 'golf-modal-btn', onClick: () => navigate('/home') },
+            ...(isPracticeRef.current ? [{
+              label: 'Restart',
+              className: 'golf-btn',
+              onClick: () => { initHole(todayHoles, 0); setHoleStrokes([]); setShowQuit(false); },
+            }] : []),
             { label: 'Keep Playing', className: 'golf-btn',       onClick: () => setShowQuit(false) },
           ]}
         />

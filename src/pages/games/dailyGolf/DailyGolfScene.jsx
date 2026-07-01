@@ -1,4 +1,4 @@
-import { useRef, useEffect, useCallback } from 'react';
+import { useRef, useEffect, useCallback, useMemo } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { OrbitControls } from '@react-three/drei';
 import * as THREE from 'three';
@@ -483,6 +483,100 @@ function AimIndicators({ gsRef, dragRef, powerRef, clubDef }) {
   );
 }
 
+// ── GRASS FIELD ───────────────────────────────────────────────────────────────
+const GRASS_VERT = /* glsl */`
+#ifdef USE_INSTANCING
+  attribute mat4 instanceMatrix;
+#endif
+uniform float uTime;
+uniform vec2  uWind;
+attribute float aPhase;
+varying float vH;
+void main() {
+  vec3 pos = position;
+  vH = clamp(pos.y * 3.58, 0.0, 1.0);
+  float sway = sin(uTime * 2.8 + aPhase) * vH * vH;
+  pos.x += uWind.x * sway;
+  pos.z += uWind.y * sway;
+  #ifdef USE_INSTANCING
+    gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(pos, 1.0);
+  #else
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(pos, 1.0);
+  #endif
+}
+`;
+
+const GRASS_FRAG = /* glsl */`
+varying float vH;
+void main() {
+  vec3 col = mix(vec3(0.04, 0.17, 0.03), vec3(0.13, 0.38, 0.07), vH);
+  gl_FragColor = vec4(col, 1.0);
+}
+`;
+
+const GRASS_COUNT    = 450;
+const GRASS_GROUND_Y = -PH / 2 - 0.35;
+
+function GrassField({ gsRef }) {
+  const meshRef = useRef();
+  const matRef  = useRef();
+
+  const [bladeGeom, bladeMat] = useMemo(() => {
+    const g = new THREE.PlaneGeometry(0.07, 0.28, 1, 3);
+    g.translate(0, 0.14, 0); // pivot at root so bottom edge sits on ground
+
+    const phases = new Float32Array(GRASS_COUNT);
+    for (let i = 0; i < GRASS_COUNT; i++) phases[i] = Math.random() * Math.PI * 2;
+    g.setAttribute('aPhase', new THREE.InstancedBufferAttribute(phases, 1));
+
+    const m = new THREE.ShaderMaterial({
+      vertexShader:   GRASS_VERT,
+      fragmentShader: GRASS_FRAG,
+      uniforms: {
+        uTime: { value: 0 },
+        uWind: { value: new THREE.Vector2(0.05, 0.02) },
+      },
+      side: THREE.DoubleSide,
+    });
+    return [g, m];
+  }, []);
+
+  useEffect(() => {
+    const mesh = meshRef.current;
+    if (!mesh) return;
+    const dummy = new THREE.Object3D();
+    let placed = 0, tries = 0;
+    while (placed < GRASS_COUNT && tries < GRASS_COUNT * 12) {
+      tries++;
+      const x = (Math.random() - 0.5) * 44;
+      const z = (Math.random() - 0.5) * 44;
+      if (Math.abs(x) < 7 && Math.abs(z) < 7) continue;
+      dummy.position.set(x, GRASS_GROUND_Y, z);
+      dummy.rotation.y = Math.random() * Math.PI;
+      dummy.scale.setScalar(0.5 + Math.random() * 0.9);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(placed++, dummy.matrix);
+    }
+    mesh.instanceMatrix.needsUpdate = true;
+  }, []);
+
+  useFrame(({ clock }) => {
+    if (!matRef.current) return;
+    matRef.current.uniforms.uTime.value = clock.elapsedTime;
+    const wind = gsRef?.current?.hole?.wind;
+    matRef.current.uniforms.uWind.value.set(
+      (wind?.dx ?? 0.012) * 5.5,
+      (wind?.dy ?? 0.006) * 5.5,
+    );
+  });
+
+  return (
+    <instancedMesh ref={meshRef} args={[bladeGeom, bladeMat, GRASS_COUNT]} frustumCulled={false}>
+      <primitive object={bladeMat} ref={matRef} attach="material" />
+    </instancedMesh>
+  );
+}
+
 // ── HOLE OBJECTS ──────────────────────────────────────────────────────────────
 function HoleObjects({ hole }) {
   if (!hole) return null;
@@ -592,13 +686,13 @@ function SceneContent({
     const teeX = wx(hole.tee.x), teeZ = wz(hole.tee.y);
     const cupX = wx(hole.cup.x), cupZ = wz(hole.cup.y);
 
-    // Pull camera back behind the tee, elevated enough to show the full hole
+    // Pull camera back behind the tee, tilted for a clear overhead-ish view
     const back = new THREE.Vector3(teeX - cupX, 0, teeZ - cupZ).normalize();
-    const camDist = 7.0;
+    const camDist = 5.0;
     const midX = (teeX + cupX) / 2, midZ = (teeZ + cupZ) / 2;
-    controlsRef.current.target.set(midX, teeElevY + 0.5, midZ);
-    camera.position.set(teeX + back.x * camDist, teeElevY + FAIRWAY_Y + 4.0, teeZ + back.z * camDist);
-    camera.fov = 90;
+    controlsRef.current.target.set(midX, teeElevY + 0.8, midZ);
+    camera.position.set(teeX + back.x * camDist, teeElevY + FAIRWAY_Y + 5.5, teeZ + back.z * camDist);
+    camera.fov = 65;
     camera.updateProjectionMatrix();
     controlsRef.current.update();
   }, [hole]);
@@ -910,6 +1004,7 @@ function SceneContent({
 
   return (
     <>
+      <GrassField gsRef={gsRef} />
       <HoleObjects hole={hole} />
       <Ball gsRef={gsRef} fallingRef={fallingRef} />
       <Trail gsRef={gsRef} />
@@ -933,7 +1028,7 @@ export default function DailyGolfScene({
     <Canvas
       shadows
       gl={{ antialias: true }}
-      camera={{ fov: 90 }}
+      camera={{ fov: 65 }}
       style={{ width: '100%', height: '100%', display: 'block' }}
     >
       <color attach="background" args={['#0d1a2e']} />
@@ -981,7 +1076,7 @@ export default function DailyGolfScene({
       <OrbitControls
         ref={controlsRef}
         enablePan={false}
-        minDistance={1.2}
+        minDistance={0.4}
         maxDistance={24}
         minPolarAngle={0.08}
         maxPolarAngle={Math.PI * 0.48}
