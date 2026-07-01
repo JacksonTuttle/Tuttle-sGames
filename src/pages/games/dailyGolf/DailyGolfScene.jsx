@@ -9,7 +9,7 @@ const PH       = 1.8;                // platform height
 const ROUGH    = 0.55;               // orange border width beyond fairway
 const BALL_R   = 5 * S;
 const CUP_R    = 11 * S;
-const NUM_DOTS = 20;
+const NUM_ARC = 60; // vertices in trajectory line
 // Fairway sits on top of the body; FAIRWAY_Y is where the fairway surface is
 // relative to the platform group center (elevY).
 const FAIRWAY_Y = PH / 2 + 0.03;    // = 0.93  (just above body top)
@@ -382,103 +382,125 @@ function Trail({ gsRef }) {
 
 // ── AIM INDICATORS ────────────────────────────────────────────────────────────
 function AimIndicators({ gsRef, dragRef, powerRef, clubDef }) {
-  const slingRef = useRef();
-  const dotsRef  = useRef();
+  const arcRef  = useRef(); // dashed line — lofted shots
+  const puttRef = useRef(); // dashed line — putter
+  const landRef = useRef(); // ring mesh  — first landing spot
 
   useFrame(() => {
     const gs     = gsRef.current;
     const active = gs?.phase === 'aiming' && dragRef.current;
-    if (slingRef.current) slingRef.current.visible = !!active;
-    if (dotsRef.current)  dotsRef.current.visible  = !!active;
+    if (arcRef.current)  arcRef.current.visible  = false;
+    if (puttRef.current) puttRef.current.visible  = false;
+    if (landRef.current) landRef.current.visible  = false;
     if (!active) return;
 
     const segElevY = gs._segElevY || 0;
-    const bx  = wx(gs.ball.x), by = segElevY + FAIRWAY_Y + BALL_R + 0.07, bz = wz(gs.ball.y);
-    const dx  = bx - dragRef.current.x;
-    const dz  = bz - dragRef.current.z;
+    const bx = wx(gs.ball.x);
+    const by = segElevY + FAIRWAY_Y + BALL_R * 0.4;
+    const bz = wz(gs.ball.y);
+    const dx = bx - dragRef.current.x;
+    const dz = bz - dragRef.current.z;
     const len = Math.hypot(dx, dz);
     if (len < 0.05) return;
 
-    const pow = powerRef.current;
-    const nx  = dx / len, nz = dz / len;
+    const pow     = powerRef.current;
+    const nx      = dx / len;
+    const nz      = dz / len;
+    const club    = clubDef?.current;
+    const loftRad = (club?.loft ?? 0) * Math.PI / 180;
+    const speed   = pow * (club?.maxPower ?? 5);
 
-    // Slingshot rubber-band: drag point → ball
-    if (slingRef.current) {
-      const arr = new Float32Array([dragRef.current.x, by, dragRef.current.z, bx, by, bz]);
-      slingRef.current.geometry.setAttribute('position', new THREE.BufferAttribute(arr, 3));
-      slingRef.current.geometry.attributes.position.needsUpdate = true;
-    }
+    if (loftRad > 0) {
+      // ── Lofted arc (driver / iron) ──────────────────────────────────────
+      arcRef.current.visible = true;
 
-    if (dotsRef.current) {
-      const arr  = new Float32Array(NUM_DOTS * 3);
-      const club = clubDef?.current;
-      const loftRad = (club?.loft ?? 0) * Math.PI / 180;
-      const speed   = pow * (club?.maxPower ?? 5);
-      const speedH  = speed * Math.cos(loftRad);
-      const speedZ  = speed * Math.sin(loftRad);
+      const speedH = speed * Math.cos(loftRad);
+      const speedZ = speed * Math.sin(loftRad);
+      const G = 0.12, BOUNCE = 0.38, FRIC = 0.85;
 
-      if (loftRad > 0) {
-        // Simulate the ballistic arc in game coords → convert each point to 3D
-        let ax = gs.ball.x, ay = gs.ball.y, az = 0;
-        let avx = nx * speedH, avy = nz * speedH, avz = speedZ;
-        const G = 0.12, BOUNCE = 0.38;
-        let dotIdx = 0;
-        const SAMPLE = 4; // take a dot every 4 physics frames
+      const pts = new Float32Array(NUM_ARC * 3);
+      let ax = gs.ball.x, ay = gs.ball.y, az = 0;
+      let avx = nx * speedH, avy = nz * speedH, avz = speedZ;
+      let dotIdx = 0;
+      let landX = null, landY = null;
 
-        for (let step = 1; step <= NUM_DOTS * SAMPLE + 40 && dotIdx < NUM_DOTS; step++) {
-          ax += avx; ay += avy; az += avz;
-          avz -= G;
-          if (az < 0) {
-            az = 0; avz = 0; avx *= 0.85; avy *= 0.85;
-          }
-          if (step % SAMPLE === 0) {
-            arr[dotIdx*3]   = wx(ax);
-            arr[dotIdx*3+1] = segElevY + FAIRWAY_Y + az * S * 1.8 + BALL_R;
-            arr[dotIdx*3+2] = wz(ay);
-            dotIdx++;
-          }
-          if (az === 0 && Math.hypot(avx, avy) < 0.15) break;
+      for (let step = 0; step < NUM_ARC * 6 + 400 && dotIdx < NUM_ARC; step++) {
+        ax += avx; ay += avy; az += avz;
+        avz -= G;
+        if (az <= 0 && avz < 0) {
+          if (landX === null) { landX = ax; landY = ay; }
+          az = 0; avz = -avz * BOUNCE;
+          avx *= FRIC; avy *= FRIC;
+          if (avz < 0.3) avz = 0;
         }
-        // Pad any unfilled dots at the last known position
-        const lx = dotIdx > 0 ? arr[(dotIdx-1)*3]   : bx;
-        const ly = dotIdx > 0 ? arr[(dotIdx-1)*3+1] : by;
-        const lz = dotIdx > 0 ? arr[(dotIdx-1)*3+2] : bz;
-        while (dotIdx < NUM_DOTS) { arr[dotIdx*3] = lx; arr[dotIdx*3+1] = ly; arr[dotIdx*3+2] = lz; dotIdx++; }
-      } else {
-        // Putter: evenly-spaced dots on the ground along the aim line
-        for (let i = 0; i < NUM_DOTS; i++) {
-          const t   = (i + 1) / NUM_DOTS;
-          const gap = pow * 9.0 * (t * t);
-          arr[i*3]   = bx + nx * gap;
-          arr[i*3+1] = by;
-          arr[i*3+2] = bz + nz * gap;
+        if (step % 6 === 0) {
+          pts[dotIdx * 3]     = wx(ax);
+          pts[dotIdx * 3 + 1] = segElevY + FAIRWAY_Y + Math.max(0, az) * S * 1.8 + BALL_R * 0.2;
+          pts[dotIdx * 3 + 2] = wz(ay);
+          dotIdx++;
         }
+        if (az === 0 && avz === 0 && Math.hypot(avx, avy) < 0.05) break;
+      }
+      const lx = dotIdx > 0 ? pts[(dotIdx-1)*3]   : bx;
+      const ly = dotIdx > 0 ? pts[(dotIdx-1)*3+1] : by;
+      const lz = dotIdx > 0 ? pts[(dotIdx-1)*3+2] : bz;
+      for (let i = dotIdx; i < NUM_ARC; i++) { pts[i*3]=lx; pts[i*3+1]=ly; pts[i*3+2]=lz; }
+
+      const geo = arcRef.current.geometry;
+      geo.setAttribute('position', new THREE.BufferAttribute(pts, 3));
+      geo.computeLineDistances();
+      geo.computeBoundingSphere();
+      arcRef.current.material.opacity = 0.5 + pow * 0.45;
+
+      if (landX !== null && landRef.current) {
+        landRef.current.visible = true;
+        landRef.current.position.set(wx(landX), segElevY + FAIRWAY_Y + 0.015, wz(landY));
+        landRef.current.material.opacity = 0.4 + pow * 0.5;
+      }
+    } else {
+      // ── Putter guide line ────────────────────────────────────────────────
+      puttRef.current.visible = true;
+
+      const dist = pow * 8.5;
+      const pts  = new Float32Array(NUM_ARC * 3);
+      for (let i = 0; i < NUM_ARC; i++) {
+        const t = i / (NUM_ARC - 1);
+        pts[i*3]     = bx + nx * dist * t;
+        pts[i*3 + 1] = by - BALL_R * 0.2;
+        pts[i*3 + 2] = bz + nz * dist * t;
       }
 
-      dotsRef.current.geometry.setAttribute('position', new THREE.BufferAttribute(arr, 3));
-      dotsRef.current.geometry.attributes.position.needsUpdate = true;
-      dotsRef.current.geometry.computeBoundingSphere();
-      const r = Math.min(1, pow * 2.2);
-      const g = Math.max(0, 1 - (pow - 0.3) * 2.2);
-      dotsRef.current.material.color.setRGB(r, g, 0.05);
-      dotsRef.current.material.size = 0.12 + pow * 0.06;
+      const geo = puttRef.current.geometry;
+      geo.setAttribute('position', new THREE.BufferAttribute(pts, 3));
+      geo.computeLineDistances();
+      geo.computeBoundingSphere();
+      puttRef.current.material.opacity = 0.5 + pow * 0.45;
     }
   });
 
   return (
     <>
-      <line ref={slingRef} visible={false} frustumCulled={false}>
+      {/* Ballistic arc for driver / iron */}
+      <line ref={arcRef} visible={false} frustumCulled={false}>
         <bufferGeometry>
-          <bufferAttribute attach="attributes-position" args={[new Float32Array(6), 3]} />
+          <bufferAttribute attach="attributes-position" args={[new Float32Array(NUM_ARC * 3), 3]} />
         </bufferGeometry>
-        <lineBasicMaterial color="#ffffff" transparent opacity={0.55} />
+        <lineDashedMaterial color="#ffffff" dashSize={0.18} gapSize={0.10} transparent opacity={0.85} />
       </line>
-      <points ref={dotsRef} visible={false} frustumCulled={false}>
+
+      {/* Guide line for putter */}
+      <line ref={puttRef} visible={false} frustumCulled={false}>
         <bufferGeometry>
-          <bufferAttribute attach="attributes-position" args={[new Float32Array(NUM_DOTS * 3), 3]} />
+          <bufferAttribute attach="attributes-position" args={[new Float32Array(NUM_ARC * 3), 3]} />
         </bufferGeometry>
-        <pointsMaterial color="white" size={0.13} sizeAttenuation transparent opacity={0.95} />
-      </points>
+        <lineDashedMaterial color="#7df5a5" dashSize={0.12} gapSize={0.09} transparent opacity={0.85} />
+      </line>
+
+      {/* Landing spot ring — shows where ball first touches down */}
+      <mesh ref={landRef} visible={false} rotation={[-Math.PI / 2, 0, 0]}>
+        <ringGeometry args={[0.14, 0.22, 24]} />
+        <meshBasicMaterial color="#ffffff" transparent opacity={0.75} />
+      </mesh>
     </>
   );
 }
