@@ -479,20 +479,20 @@ function AimIndicators({ gsRef, dragRef, powerRef, clubDef }) {
   return (
     <>
       {/* Ballistic arc for driver / iron */}
-      <line ref={arcRef} visible={false} frustumCulled={false}>
+      <points ref={arcRef} visible={false} frustumCulled={false}>
         <bufferGeometry>
           <bufferAttribute attach="attributes-position" args={[new Float32Array(NUM_ARC * 3), 3]} />
         </bufferGeometry>
-        <lineBasicMaterial color="#ffffff" transparent opacity={0.85} />
-      </line>
+        <pointsMaterial color="#ffffff" size={0.22} sizeAttenuation transparent opacity={0.9} />
+      </points>
 
       {/* Guide line for putter */}
-      <line ref={puttRef} visible={false} frustumCulled={false}>
+      <points ref={puttRef} visible={false} frustumCulled={false}>
         <bufferGeometry>
           <bufferAttribute attach="attributes-position" args={[new Float32Array(NUM_ARC * 3), 3]} />
         </bufferGeometry>
-        <lineBasicMaterial color="#7df5a5" transparent opacity={0.85} />
-      </line>
+        <pointsMaterial color="#7df5a5" size={0.22} sizeAttenuation transparent opacity={0.9} />
+      </points>
 
       {/* Landing spot ring — shows where ball first touches down */}
       <mesh ref={landRef} visible={false} rotation={[-Math.PI / 2, 0, 0]}>
