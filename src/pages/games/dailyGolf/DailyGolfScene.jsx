@@ -448,7 +448,6 @@ function AimIndicators({ gsRef, dragRef, powerRef, clubDef }) {
 
       const geo = arcRef.current.geometry;
       geo.setAttribute('position', new THREE.BufferAttribute(pts, 3));
-      geo.computeLineDistances();
       geo.computeBoundingSphere();
       arcRef.current.material.opacity = 0.5 + pow * 0.45;
 
@@ -472,7 +471,6 @@ function AimIndicators({ gsRef, dragRef, powerRef, clubDef }) {
 
       const geo = puttRef.current.geometry;
       geo.setAttribute('position', new THREE.BufferAttribute(pts, 3));
-      geo.computeLineDistances();
       geo.computeBoundingSphere();
       puttRef.current.material.opacity = 0.5 + pow * 0.45;
     }
@@ -485,7 +483,7 @@ function AimIndicators({ gsRef, dragRef, powerRef, clubDef }) {
         <bufferGeometry>
           <bufferAttribute attach="attributes-position" args={[new Float32Array(NUM_ARC * 3), 3]} />
         </bufferGeometry>
-        <lineDashedMaterial color="#ffffff" dashSize={0.18} gapSize={0.10} transparent opacity={0.85} />
+        <lineBasicMaterial color="#ffffff" transparent opacity={0.85} />
       </line>
 
       {/* Guide line for putter */}
@@ -493,7 +491,7 @@ function AimIndicators({ gsRef, dragRef, powerRef, clubDef }) {
         <bufferGeometry>
           <bufferAttribute attach="attributes-position" args={[new Float32Array(NUM_ARC * 3), 3]} />
         </bufferGeometry>
-        <lineDashedMaterial color="#7df5a5" dashSize={0.12} gapSize={0.09} transparent opacity={0.85} />
+        <lineBasicMaterial color="#7df5a5" transparent opacity={0.85} />
       </line>
 
       {/* Landing spot ring — shows where ball first touches down */}
