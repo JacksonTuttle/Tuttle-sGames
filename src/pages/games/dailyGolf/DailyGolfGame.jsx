@@ -9,7 +9,7 @@ import { HOLES } from './utils/courses';
 import {
   todayDateStr, getDailyHoles,
   fetchTodayScore, submitDailyGolfScore, resetAllDailyGolfScores, listenDailyLeaderboard,
-  updateGolfStats,
+  setDailyGolfComment, updateGolfStats,
 } from '../../../utils/dailyGolf';
 import { sendFriendRequest, listenFriendUids, listenOutgoingRequests } from '../../../utils/friends';
 import DailyGolfScene from './DailyGolfScene';
@@ -270,6 +270,52 @@ function autoSelectClub(gs) {
 
 // (draw3DTree and drawCanvas removed — rendering is now handled by DailyGolfScene.jsx using Three.js)
 
+// ── COMMENT BOX ───────────────────────────────────────────────────────────────
+
+const MAX_COMMENT = 120;
+
+function CommentBox({ uid, dateStr, initialComment }) {
+  const [text,   setText]   = useState(initialComment ?? '');
+  const [status, setStatus] = useState(initialComment ? 'saved' : 'idle');
+
+  const handlePost = async () => {
+    if (!text.trim()) return;
+    setStatus('saving');
+    try {
+      await setDailyGolfComment(uid, dateStr, text.trim());
+      setStatus('saved');
+    } catch {
+      setStatus('error');
+    }
+  };
+
+  return (
+    <div className="dg-comment-box">
+      <div className="dg-comment-label">Leave a message on the leaderboard</div>
+      <div className="dg-comment-input-row">
+        <input
+          className="dg-comment-input"
+          maxLength={MAX_COMMENT}
+          placeholder="Oh no way y'all are beating that! 🔥"
+          value={text}
+          onChange={e => { setText(e.target.value); setStatus('idle'); }}
+          onKeyDown={e => e.key === 'Enter' && handlePost()}
+        />
+        <button
+          className="dg-btn primary"
+          style={{ width: 'auto', padding: '10px 16px', flexShrink: 0 }}
+          onClick={handlePost}
+          disabled={status === 'saving' || !text.trim()}
+        >
+          {status === 'saving' ? '…' : status === 'saved' ? 'Update' : 'Post'}
+        </button>
+      </div>
+      {status === 'saved' && <p className="dg-saved"   style={{ margin: '2px 0 0' }}>Comment posted!</p>}
+      {status === 'error' && <p className="dg-save-error" style={{ margin: '2px 0 0' }}>Failed to post — check your connection.</p>}
+    </div>
+  );
+}
+
 // ── LEADERBOARD ───────────────────────────────────────────────────────────────
 
 function Leaderboard({ entries, myUid, loaded, todayHoles }) {
@@ -338,9 +384,9 @@ function Leaderboard({ entries, myUid, loaded, todayHoles }) {
               </span>
               <span className="dg-lb-chevron">{isExpanded ? '▲' : '▼'}</span>
             </div>
-            {isExpanded && e.holeStrokes && (
+            {isExpanded && (
               <div className="dg-lb-breakdown">
-                {e.holeStrokes.map((s, hi) => {
+                {e.holeStrokes?.map((s, hi) => {
                   const par = todayHoles?.[hi]?.par ?? 3;
                   const cc = chipClass(s, par);
                   return (
@@ -350,6 +396,12 @@ function Leaderboard({ entries, myUid, loaded, todayHoles }) {
                     </div>
                   );
                 })}
+                {e.comment && (
+                  <div className="dg-lb-comment">
+                    <span className="dg-lb-comment-icon">💬</span>
+                    <span className="dg-lb-comment-text">{e.comment}</span>
+                  </div>
+                )}
               </div>
             )}
           </div>
@@ -389,6 +441,7 @@ function AlreadyPlayedScreen({ score, leaderboard, lbLoaded, myUid, todayHoles, 
               );
             })}
           </div>
+          <CommentBox uid={score.uid} dateStr={score.date} initialComment={score.comment ?? null} />
           <p className="dg-comeback">Come back tomorrow for a new course!</p>
           <button className="dg-btn dg-share-btn" style={{ marginTop: 12 }} onClick={() => onShare(score.holeStrokes, todayHoles)}>
             Share Score
@@ -782,6 +835,9 @@ export default function DailyGolfGame() {
             {!submitted && !submitError && <p className="dg-saving">Saving score…</p>}
             {submitError && <p className="dg-save-error">Failed to save. Check connection.</p>}
             {submitted   && <p className="dg-saved">Score saved!</p>}
+            {submitted && !isPracticeRef.current && (
+              <CommentBox uid={user?.uid} dateStr={dateStr.current} initialComment={null} />
+            )}
             <p className="dg-comeback">New course tomorrow at midnight CT</p>
             <button className="dg-btn dg-share-btn" style={{ marginTop: 10 }} onClick={() => handleShare(isPracticeRef.current ? (todayScore?.holeStrokes ?? holeStrokes) : holeStrokes, todayHoles)}>
               Share Score

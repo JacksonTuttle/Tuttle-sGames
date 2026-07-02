@@ -94,6 +94,14 @@ export async function updateGolfStats(uid, { totalStrokes, scoreToPar, dateStr: 
   } catch {}
 }
 
+export async function setDailyGolfComment(uid, dateStr, comment) {
+  await setDoc(
+    doc(db, 'dailyGolfScores', `${dateStr}_${uid}`),
+    { comment },
+    { merge: true },
+  );
+}
+
 export function listenDailyLeaderboard(dateStr, callback) {
   const q = query(
     collection(db, 'dailyGolfScores'),
