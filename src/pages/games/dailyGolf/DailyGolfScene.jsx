@@ -640,13 +640,15 @@ function HoleObjects({ hole }) {
   return (
     <>
       {hole.segments.map((seg, i) => <Platform key={i} seg={seg} allSegs={hole.segments} />)}
-      {hole.bunkers.filter(b =>
-        hole.segments.some(s => {
+      {hole.bunkers.filter(b => {
+        const distToCup = Math.hypot(b.cx - hole.cup.x, b.cy - hole.cup.y);
+        if (distToCup < cupGreenR / S + (b.r ?? 8)) return false;
+        return hole.segments.some(s => {
           const ex = Math.max(0, Math.abs(b.cx - s.x) - s.w / 2);
           const ey = Math.max(0, Math.abs(b.cy - s.y) - s.h / 2);
           return Math.hypot(ex, ey) <= ROUGH_W * 1.5;
-        })
-      ).map((b, i) => <Bunker key={i} bunker={b} elevY={getElevY(b.cx, b.cy)} />)}
+        });
+      }).map((b, i) => <Bunker key={i} bunker={b} elevY={getElevY(b.cx, b.cy)} />)}
       <Cup  cup={hole.cup} elevY={cupElevY} greenR={cupGreenR} />
       <Flag cup={hole.cup} elevY={cupElevY} />
       {hole.trees?.map((t, i)      => <Tree key={i} tree={t} elevY={getElevY(t.cx, t.cy)} />)}
