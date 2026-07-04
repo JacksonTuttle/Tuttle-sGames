@@ -726,6 +726,46 @@ export default function DailyGolfGame() {
     </div>
   );
 
+  // ── ADMIN HOLE PICKER — must be before menu so it takes priority ────────
+  if (showHolePicker) {
+    const parColors = { 3:'#4ade80', 4:'#facc15', 5:'#60a5fa', 6:'#f97316', 7:'#f87171', 8:'#c084fc', 9:'#f472b6', 10:'#fb923c', 11:'#a78bfa', 12:'#34d399' };
+    return (
+      <div className="dg-screen">
+        <div className="dg-header">
+          <button className="dg-back-btn" onClick={() => setShowHolePicker(false)}>&#8592;</button>
+          <h2>Pick a Hole</h2>
+          <span className="dg-date" style={{ color: '#f87171' }}>Admin</span>
+        </div>
+        <div className="dg-scroll">
+          <p style={{ fontSize: '0.78rem', color: 'rgba(255,255,255,0.4)', textAlign: 'center', margin: '0 0 12px' }}>
+            Plays as a practice round — score is not submitted.
+          </p>
+          {HOLES.map((h, i) => (
+            <button
+              key={i}
+              onClick={() => handleAdminPlayHole(h)}
+              style={{
+                display: 'flex', alignItems: 'center', gap: 12,
+                width: '100%', background: 'rgba(255,255,255,0.04)',
+                border: '1px solid rgba(255,255,255,0.08)', borderRadius: 10,
+                padding: '10px 14px', marginBottom: 6, cursor: 'pointer',
+                textAlign: 'left', color: '#fff',
+              }}
+            >
+              <span style={{ fontSize: '0.68rem', color: 'rgba(255,255,255,0.3)', width: 28, flexShrink: 0 }}>#{i + 1}</span>
+              <span style={{ flex: 1, fontSize: '0.92rem', fontWeight: 600 }}>{h.name}</span>
+              <span style={{
+                fontSize: '0.78rem', fontWeight: 700, padding: '2px 8px',
+                borderRadius: 6, background: 'rgba(255,255,255,0.08)',
+                color: parColors[h.par] ?? '#fff',
+              }}>Par {h.par}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
   if (bootState === 'menu') {
     const totalPar = todayHoles.reduce((a, h) => a + h.par, 0);
     const adminBtnStyle = { background: 'rgba(239,68,68,0.18)', color: '#f87171', border: '1px solid rgba(239,68,68,0.3)' };
@@ -776,46 +816,6 @@ export default function DailyGolfGame() {
               Admin: Play Any Hole
             </button>
           </>}
-        </div>
-      </div>
-    );
-  }
-
-  // ── ADMIN HOLE PICKER ─────────────────────────────────────────────────────
-  if (showHolePicker) {
-    const parColors = { 3:'#4ade80', 4:'#facc15', 5:'#60a5fa', 6:'#f97316', 7:'#f87171', 8:'#c084fc', 9:'#f472b6', 10:'#fb923c', 11:'#a78bfa', 12:'#34d399' };
-    return (
-      <div className="dg-screen">
-        <div className="dg-header">
-          <button className="dg-back-btn" onClick={() => setShowHolePicker(false)}>&#8592;</button>
-          <h2>Pick a Hole</h2>
-          <span className="dg-date" style={{ color: '#f87171' }}>Admin</span>
-        </div>
-        <div className="dg-scroll">
-          <p style={{ fontSize: '0.78rem', color: 'rgba(255,255,255,0.4)', textAlign: 'center', margin: '0 0 12px' }}>
-            Plays as a practice round — score is not submitted.
-          </p>
-          {HOLES.map((h, i) => (
-            <button
-              key={i}
-              onClick={() => handleAdminPlayHole(h)}
-              style={{
-                display: 'flex', alignItems: 'center', gap: 12,
-                width: '100%', background: 'rgba(255,255,255,0.04)',
-                border: '1px solid rgba(255,255,255,0.08)', borderRadius: 10,
-                padding: '10px 14px', marginBottom: 6, cursor: 'pointer',
-                textAlign: 'left', color: '#fff',
-              }}
-            >
-              <span style={{ fontSize: '0.68rem', color: 'rgba(255,255,255,0.3)', width: 28, flexShrink: 0 }}>#{i + 1}</span>
-              <span style={{ flex: 1, fontSize: '0.92rem', fontWeight: 600 }}>{h.name}</span>
-              <span style={{
-                fontSize: '0.78rem', fontWeight: 700, padding: '2px 8px',
-                borderRadius: 6, background: 'rgba(255,255,255,0.08)',
-                color: parColors[h.par] ?? '#fff',
-              }}>Par {h.par}</span>
-            </button>
-          ))}
         </div>
       </div>
     );
