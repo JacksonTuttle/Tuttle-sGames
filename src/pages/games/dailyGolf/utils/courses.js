@@ -2823,4 +2823,132 @@ export const HOLES = [
     ],
     wind: { dx: -0.06, dy: -0.06, label: 'NW 9' },
   },
+
+  // ── 149: TRIPLE ISLAND ───────────────────────────────────────────────────────
+  // Par 5 island chain. Three platforms — player must hop each one in order.
+  // Cannot skip: Tee→Island2 = 349 units (over 300 max flight); Island1→Cup = 336.
+  // Wind pushes ball right off the small targets.
+  {
+    name: 'Triple Island',
+    par: 5,
+    tee: { x: 160, y: 510 },
+    cup: { x: 280, y: 50 },
+    segments: [
+      { x: 160, y: 510, w: 90,  h: 80  },  // tee island
+      { x: 80,  y: 320, w: 75,  h: 75  },  // island 1  (206 units from tee)
+      { x: 240, y: 170, w: 75,  h: 75  },  // island 2  (219 units from island 1)
+      { x: 280, y: 50,  w: 70,  h: 65  },  // cup island (131 units from island 2)
+    ],
+    green:   { cx: 280, cy: 50, r: 28 },
+    bunkers: [
+      { cx: 74,  cy: 313, r: 14 },  // edge bunker island 1
+      { cx: 248, cy: 163, r: 14 },  // edge bunker island 2
+      { cx: 280, cy: 46,  r: 16 },  // bunker on cup island — must land clean
+    ],
+    water: [{ x: 0, y: 0, w: 320, h: 580 }],
+    trees: [],
+    wind: { dx: 0.025, dy: 0, label: 'E 5' },
+  },
+
+  // ── 150: SKY WALK ────────────────────────────────────────────────────────────
+  // Par 4, two small islands with fierce crosswind. Tee→Cup skip is 403 units —
+  // impossible. Both intermediate platforms are tiny (62×62) with central bunkers.
+  {
+    name: 'Sky Walk',
+    par: 4,
+    tee: { x: 160, y: 510 },
+    cup: { x: 240, y: 115 },
+    segments: [
+      { x: 160, y: 510, w: 90,  h: 80  },  // tee island
+      { x: 80,  y: 300, w: 62,  h: 62  },  // island 1  (225 units from tee)
+      { x: 240, y: 115, w: 65,  h: 60  },  // cup island (245 units from island 1)
+    ],
+    green:   { cx: 240, cy: 115, r: 24 },
+    bunkers: [
+      { cx: 80,  cy: 300, r: 18 },  // nearly fills island 1 — must land on edge
+      { cx: 240, cy: 115, r: 16 },  // bunker guards the cup
+    ],
+    water: [{ x: 0, y: 0, w: 320, h: 580 }],
+    trees: [],
+    wind: { dx: 0.040, dy: 0, label: 'E 7' },
+  },
+
+  // ── 151: PINHOLE ─────────────────────────────────────────────────────────────
+  // Par 3 — the cup island is only 52×52. One shot to reach it, then putt.
+  // Strong crosswind punishes anything but a perfectly compensated aim line.
+  {
+    name: 'Pinhole',
+    par: 3,
+    tee: { x: 160, y: 490 },
+    cup: { x: 70,  y: 355 },
+    segments: [
+      { x: 160, y: 490, w: 90,  h: 80  },  // tee island
+      { x: 70,  y: 355, w: 52,  h: 52  },  // cup island — tiny target (162 units away)
+    ],
+    green:   { cx: 70, cy: 355, r: 20 },
+    bunkers: [
+      { cx: 70,  cy: 355, r: 15 },  // bunker covers most of the landing area
+    ],
+    water: [{ x: 0, y: 0, w: 320, h: 580 }],
+    trees: [],
+    wind: { dx: 0.038, dy: 0, label: 'E 6' },
+  },
+
+  // ── 152: THE STAIRCASE ───────────────────────────────────────────────────────
+  // Par 6 — four-island diagonal staircase. Each hop is 160-230 units.
+  // NW wind fights the diagonal shots, requiring heavy compensation each step.
+  {
+    name: 'The Staircase',
+    par: 6,
+    tee: { x: 160, y: 510 },
+    cup: { x: 120, y: 45 },
+    segments: [
+      { x: 160, y: 510, w: 90,  h: 80  },  // tee
+      { x: 265, y: 385, w: 72,  h: 72  },  // island 1  (163 units from tee)
+      { x: 70,  y: 265, w: 72,  h: 72  },  // island 2  (229 units from island 1)
+      { x: 250, y: 185, w: 72,  h: 72  },  // island 3  (197 units from island 2)
+      { x: 120, y: 45,  w: 70,  h: 65  },  // cup island (191 units from island 3)
+    ],
+    green:   { cx: 120, cy: 45, r: 26 },
+    bunkers: [
+      { cx: 265, cy: 380, r: 16 },
+      { cx: 70,  cy: 260, r: 16 },
+      { cx: 250, cy: 180, r: 16 },
+      { cx: 120, cy: 42,  r: 18 },
+    ],
+    water: [{ x: 0, y: 0, w: 320, h: 580 }],
+    trees: [],
+    wind: { dx: -0.028, dy: -0.014, label: 'NW 5' },
+  },
+
+  // ── 153: THE SERPENTINE ──────────────────────────────────────────────────────
+  // Par 8 — the hardest island hole. Six mandatory hops in a tight zigzag.
+  // Each platform is only 70×70. Even one mis-hit means OB and losing a stroke.
+  {
+    name: 'The Serpentine',
+    par: 8,
+    tee: { x: 160, y: 510 },
+    cup: { x: 130, y: 30 },
+    segments: [
+      { x: 160, y: 510, w: 90,  h: 80  },  // tee
+      { x: 260, y: 385, w: 70,  h: 70  },  // hop 1  (160 units from tee)
+      { x: 60,  y: 280, w: 70,  h: 70  },  // hop 2  (226 units from hop 1)
+      { x: 250, y: 185, w: 70,  h: 70  },  // hop 3  (212 units from hop 2)
+      { x: 75,  y: 100, w: 70,  h: 70  },  // hop 4  (195 units from hop 3)
+      { x: 255, y: 50,  w: 70,  h: 70  },  // hop 5  (187 units from hop 4)
+      { x: 130, y: 30,  w: 70,  h: 65  },  // cup island (127 units from hop 5)
+    ],
+    green:   { cx: 130, cy: 30, r: 26 },
+    bunkers: [
+      { cx: 260, cy: 382, r: 14 },
+      { cx: 60,  cy: 277, r: 14 },
+      { cx: 250, cy: 182, r: 14 },
+      { cx: 75,  cy: 97,  r: 14 },
+      { cx: 255, cy: 47,  r: 14 },
+      { cx: 130, cy: 28,  r: 16 },
+    ],
+    water: [{ x: 0, y: 0, w: 320, h: 580 }],
+    trees: [],
+    wind: { dx: 0.028, dy: 0, label: 'E 5' },
+  },
 ];
