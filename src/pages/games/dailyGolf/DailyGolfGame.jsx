@@ -716,17 +716,7 @@ export default function DailyGolfGame() {
   };
 
   // ── SCREENS ────────────────────────────────────────────────────────────────
-  if (bootState === 'loading') return (
-    <div className="dg-screen">
-      <div className="dg-header">
-        <button className="dg-back-btn" onClick={() => navigate('/home')}>&#8592;</button>
-        <h2>Daily Golf</h2>
-      </div>
-      <div className="dg-loading">Loading today's course…</div>
-    </div>
-  );
-
-  // ── ADMIN HOLE PICKER — must be before menu so it takes priority ────────
+  // ── ADMIN HOLE PICKER — checked first so it overrides every other screen ──
   if (showHolePicker) {
     const parColors = { 3:'#4ade80', 4:'#facc15', 5:'#60a5fa', 6:'#f97316', 7:'#f87171', 8:'#c084fc', 9:'#f472b6', 10:'#fb923c', 11:'#a78bfa', 12:'#34d399' };
     return (
@@ -765,6 +755,16 @@ export default function DailyGolfGame() {
       </div>
     );
   }
+
+  if (bootState === 'loading') return (
+    <div className="dg-screen">
+      <div className="dg-header">
+        <button className="dg-back-btn" onClick={() => navigate('/home')}>&#8592;</button>
+        <h2>Daily Golf</h2>
+      </div>
+      <div className="dg-loading">Loading today's course…</div>
+    </div>
+  );
 
   if (bootState === 'menu') {
     const totalPar = todayHoles.reduce((a, h) => a + h.par, 0);
