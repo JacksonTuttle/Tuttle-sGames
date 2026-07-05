@@ -49,7 +49,9 @@ function windArrow({ dx, dy }) {
 
 function chipClass(strokes, par) {
   const d = strokes - par;
-  if (d <= -2) return 'eagle';
+  if (d <= -4) return 'condor';
+  if (d === -3) return 'albatross';
+  if (d === -2) return 'eagle';
   if (d === -1) return 'birdie';
   if (d ===  0) return 'par';
   if (d ===  1) return 'bogey';
@@ -1036,7 +1038,8 @@ export default function DailyGolfGame() {
 
       {showHoleResult && hole && (() => {
         const diff  = uiStrokes - hole.par;
-        const label = diff <= -2 ? 'Eagle' : diff === -1 ? 'Birdie' : diff === 0 ? 'Par'
+        const label = diff <= -4 ? 'Condor' : diff === -3 ? 'Albatross' : diff === -2 ? 'Eagle'
+                    : diff === -1 ? 'Birdie' : diff === 0 ? 'Par'
                     : diff === 1 ? 'Bogey' : diff === 2 ? 'Double Bogey' : `+${diff}`;
         const cls   = diff < 0 ? 'under' : diff === 0 ? 'even' : 'over';
         return (

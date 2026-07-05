@@ -518,6 +518,8 @@
   padding: 4px 8px;
   min-width: 36px;
 }
+.dg-lb-hole-chip.condor    { background: rgba(34,211,238,0.22);  border-color: rgba(34,211,238,0.35); }
+.dg-lb-hole-chip.albatross { background: rgba(192,132,252,0.20); border-color: rgba(192,132,252,0.32); }
 .dg-lb-hole-chip.eagle  { background: rgba(250,204,21,0.20); border-color: rgba(250,204,21,0.30); }
 .dg-lb-hole-chip.birdie { background: rgba(74,222,128,0.16); border-color: rgba(74,222,128,0.28); }
 .dg-lb-hole-chip.bogey  { background: rgba(251,146,60,0.16); border-color: rgba(251,146,60,0.28); }
@@ -533,6 +535,8 @@
   font-weight: 700;
   line-height: 1.2;
 }
+.dg-lb-hole-chip.condor    .dg-lb-hole-val { color: #67e8f9; }
+.dg-lb-hole-chip.albatross .dg-lb-hole-val { color: #d8b4fe; }
 .dg-lb-hole-chip.eagle  .dg-lb-hole-val { color: #fde047; }
 .dg-lb-hole-chip.birdie .dg-lb-hole-val { color: #4ade80; }
 .dg-lb-hole-chip.bogey  .dg-lb-hole-val { color: #fb923c; }
@@ -712,12 +716,16 @@
 }
 
 /* ── SCORECARD CHIP COLORS ───────────────────────────────────────────────── */
+.dg-hole-chip.condor    { background: rgba(34,211,238,0.24);  border: 1px solid rgba(34,211,238,0.38); }
+.dg-hole-chip.albatross { background: rgba(192,132,252,0.22); border: 1px solid rgba(192,132,252,0.35); }
 .dg-hole-chip.eagle  { background: rgba(250,204,21,0.22); border: 1px solid rgba(250,204,21,0.35); }
 .dg-hole-chip.birdie { background: rgba(74,222,128,0.18); border: 1px solid rgba(74,222,128,0.30); }
 .dg-hole-chip.par    { background: rgba(255,255,255,0.07); border: 1px solid rgba(255,255,255,0.12); }
 .dg-hole-chip.bogey  { background: rgba(251,146,60,0.18);  border: 1px solid rgba(251,146,60,0.30); }
 .dg-hole-chip.double { background: rgba(239,68,68,0.18);   border: 1px solid rgba(239,68,68,0.30); }
 
+.dg-hole-val.condor    { color: #67e8f9; }
+.dg-hole-val.albatross { color: #d8b4fe; }
 .dg-hole-val.eagle  { color: #fde047; }
 .dg-hole-val.birdie { color: #4ade80; }
 .dg-hole-val.par    { color: #e2e8f0; }

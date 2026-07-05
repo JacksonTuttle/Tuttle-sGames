@@ -88,19 +88,20 @@ export const HOLES = [
     wind: { dx: 0.042, dy: 0, label: 'E 7' },
   },
 
-  // ── PINHOLE ── tiny 52×52 island green, one precise carry then putt.
+  // ── PINHOLE ── tiny 52×52 island green, one precise 269-unit carry in a
+  // heavy crosswind, then putt out of the sand-ringed pin.
   {
     name: 'Pinhole',
     par: 3,
-    tee: { x: 160, y: 490 },
-    cup: { x: 70,  y: 355 },
+    tee: { x: 160, y: 505 },
+    cup: { x: 60,  y: 255 },
     segments: [
-      { x: 160, y: 490, w: 90,  h: 80  },  // tee island
-      { x: 70,  y: 355, w: 52,  h: 52  },  // cup island — tiny target (162 units away)
+      { x: 160, y: 505, w: 90,  h: 80  },  // tee island
+      { x: 60,  y: 255, w: 52,  h: 52  },  // cup island — tiny target (269 units away)
     ],
-    green:   { cx: 70, cy: 355, r: 20 },
+    green:   { cx: 60, cy: 255, r: 20 },
     bunkers: [
-      { cx: 70,  cy: 355, r: 15 },  // bunker covers most of the landing area
+      { cx: 60,  cy: 255, r: 15 },  // bunker covers most of the landing area
     ],
     water: [{ x: 0, y: 0, w: 320, h: 580 }],
     trees: [],
@@ -252,7 +253,9 @@ export const HOLES = [
       { cx: 131, cy: 425, r: 15 }, { cx: 172, cy: 427, r: 15 },  // gap right
       { cx: 150, cy: 335, r: 15 }, { cx: 190, cy: 333, r: 15 },  // gap left
       { cx: 131, cy: 245, r: 15 }, { cx: 170, cy: 247, r: 15 },  // gap right
-      { cx: 140, cy: 168, r: 13 }, { cx: 178, cy: 166, r: 12 },  // green guards
+      // Sealed belt across the full corridor width — a max drive lands at
+      // y≥210 and any roll north dies here. No hole-in-one by rolling up.
+      { cx: 133, cy: 186, r: 15 }, { cx: 160, cy: 184, r: 15 }, { cx: 187, cy: 186, r: 15 },
     ],
     water: [],
     trees: [
@@ -340,7 +343,9 @@ export const HOLES = [
     ],
     green:   { cx: 160, cy: 118, r: 24 },
     bunkers: [
-      { cx: 160, cy: 205, r: 15 },  // bridge exit brake
+      // Sealed brake across the full bridge width — a max drive lands at
+      // y≥200 (in or before the sand) so the ball can never roll to the cup.
+      { cx: 149, cy: 205, r: 13 }, { cx: 171, cy: 205, r: 13 },
       { cx: 138, cy: 152, r: 11 }, { cx: 183, cy: 150, r: 11 },
     ],
     water: [
@@ -352,18 +357,19 @@ export const HOLES = [
   },
 
   // ── PLATEAU ── the green island is wide but only 50 deep, into a headwind.
-  // Depth control decides everything. Skipping needs a 305 carry — max power.
+  // Depth control decides everything. Reaching it from the tee needs a 317+
+  // carry into a headwind — beyond max power. Two shots, no exceptions.
   {
     name: 'Plateau',
     par: 4,
     tee: { x: 160, y: 520 },
-    cup: { x: 160, y: 208 },
+    cup: { x: 160, y: 172 },
     segments: [
       { x: 160, y: 520, w: 90,  h: 72 },  // tee island
-      { x: 160, y: 395, w: 70,  h: 62 },  // mid island (125 from tee)
-      { x: 160, y: 215, w: 110, h: 50 },  // the plateau — 50 deep! (180 from mid)
+      { x: 160, y: 380, w: 70,  h: 62 },  // mid island (140 from tee)
+      { x: 160, y: 178, w: 110, h: 50 },  // the plateau — 50 deep! (202 from mid)
     ],
-    green:   { cx: 160, cy: 208, r: 22 },
+    green:   { cx: 160, cy: 172, r: 20 },
     bunkers: [],
     water: [{ x: 0, y: 0, w: 320, h: 580 }],
     trees: [],
@@ -775,27 +781,27 @@ export const HOLES = [
     wind: { dx: 0.028, dy: 0, label: 'E 5' },
   },
 
-  // ── ARCHIPELAGO RUN ── climb three collinear islands (skips 320+, blocked),
-  // then descend the right edge where the E6 wind shoves overhit shots OB.
+  // ── ARCHIPELAGO RUN ── six slalom hops along the full diagonal. The cup is
+  // 543 units from the tee — no shot in the game gets anywhere near it.
   {
     name: 'Archipelago Run',
     par: 8,
     tee: { x: 60,  y: 542 },
-    cup: { x: 272, y: 465 },
+    cup: { x: 280, y: 45 },
     segments: [
       { x: 60,  y: 542, w: 88, h: 72 },   // tee island
-      { x: 110, y: 388, w: 60, h: 54 },   // isle 1 (162)
-      { x: 160, y: 234, w: 60, h: 54 },   // isle 2 (162)
-      { x: 210, y: 80,  w: 60, h: 54 },   // isle 3 (162)
-      { x: 288, y: 190, w: 54, h: 48 },   // isle 4 (135) — the turn
-      { x: 282, y: 330, w: 54, h: 48 },   // isle 5 (140)
-      { x: 272, y: 468, w: 60, h: 54 },   // cup island (138)
+      { x: 140, y: 470, w: 54, h: 48 },   // isle 1 (108)
+      { x: 80,  y: 370, w: 54, h: 48 },   // isle 2 (117)
+      { x: 170, y: 290, w: 54, h: 48 },   // isle 3 (120)
+      { x: 110, y: 185, w: 54, h: 48 },   // isle 4 (121)
+      { x: 200, y: 110, w: 54, h: 48 },   // isle 5 (117)
+      { x: 280, y: 48,  w: 58, h: 52 },   // cup island (103)
     ],
-    green:   { cx: 272, cy: 465, r: 19 },
+    green:   { cx: 280, cy: 45, r: 19 },
     bunkers: [],
     water: [{ x: 0, y: 0, w: 320, h: 580 }],
     trees: [],
-    wind: { dx: 0.036, dy: 0, label: 'E 6' },
+    wind: { dx: 0.03, dy: 0, label: 'E 5' },
   },
 
   // ── DANTE'S DESCENT ── start at the top, six short hops down through a W7
@@ -823,24 +829,24 @@ export const HOLES = [
 
   // ═══════════════════════════ PAR 9 (2 holes) ═══════════════════════════════
 
-  // ── NINE LIVES ── seven big 135-152 unit hops around the horseshoe. In-run
-  // double-skips sit right at ~300 — max-power gambles onto 54-wide islands.
+  // ── NINE LIVES ── seven zigzag hops from bottom-right to top-left. The cup
+  // sits 538 units from the tee, far beyond any single shot.
   {
     name: 'Nine Lives',
     par: 9,
-    tee: { x: 60,  y: 542 },
-    cup: { x: 272, y: 465 },
+    tee: { x: 260, y: 545 },
+    cup: { x: 60,  y: 45 },
     segments: [
-      { x: 60,  y: 542, w: 86, h: 72 },   // tee island
-      { x: 80,  y: 392, w: 58, h: 52 },   // life 1 (151)
-      { x: 60,  y: 242, w: 58, h: 52 },   // life 2 (151)
-      { x: 85,  y: 92,  w: 58, h: 52 },   // life 3 (152)
-      { x: 220, y: 58,  w: 54, h: 48 },   // life 4 (139)
-      { x: 276, y: 182, w: 54, h: 48 },   // life 5 (136)
-      { x: 262, y: 328, w: 54, h: 48 },   // life 6 (147)
-      { x: 272, y: 468, w: 58, h: 52 },   // cup island (140)
+      { x: 260, y: 545, w: 86, h: 64 },   // tee island
+      { x: 175, y: 475, w: 54, h: 48 },   // life 1 (110)
+      { x: 245, y: 385, w: 54, h: 48 },   // life 2 (114)
+      { x: 155, y: 315, w: 54, h: 48 },   // life 3 (114)
+      { x: 220, y: 220, w: 54, h: 48 },   // life 4 (115)
+      { x: 135, y: 150, w: 54, h: 48 },   // life 5 (110)
+      { x: 200, y: 62,  w: 54, h: 48 },   // life 6 (109)
+      { x: 60,  y: 48,  w: 58, h: 52 },   // cup island (141)
     ],
-    green:   { cx: 272, cy: 465, r: 18 },
+    green:   { cx: 60, cy: 45, r: 18 },
     bunkers: [],
     water: [{ x: 0, y: 0, w: 320, h: 580 }],
     trees: [],
@@ -849,22 +855,23 @@ export const HOLES = [
 
   // ── THE LONG GOODBYE ── seven short hops... in an E9 gale that drifts
   // every shot ~25 units. Miss one compensation and say goodbye to a stroke.
+  // Cup is 509 units out, tucked by the right edge where overdrift drowns.
   {
     name: 'The Long Goodbye',
     par: 9,
     tee: { x: 160, y: 548 },
-    cup: { x: 278, y: 259 },
+    cup: { x: 285, y: 55 },
     segments: [
       { x: 160, y: 548, w: 86, h: 64 },   // tee island
       { x: 60,  y: 458, w: 52, h: 46 },   // hop 1 (135)
       { x: 66,  y: 348, w: 52, h: 46 },   // hop 2 (110)
       { x: 58,  y: 238, w: 52, h: 46 },   // hop 3 (110)
       { x: 66,  y: 128, w: 52, h: 46 },   // hop 4 (110)
-      { x: 176, y: 76,  w: 52, h: 46 },   // hop 5 (122)
-      { x: 272, y: 148, w: 52, h: 46 },   // hop 6 (120)
-      { x: 278, y: 262, w: 56, h: 50 },   // cup island (114)
+      { x: 140, y: 58,  w: 52, h: 46 },   // hop 5 (102)
+      { x: 215, y: 90,  w: 52, h: 46 },   // hop 6 (82)
+      { x: 285, y: 58,  w: 54, h: 48 },   // cup island (77)
     ],
-    green:   { cx: 278, cy: 259, r: 17 },
+    green:   { cx: 285, cy: 55, r: 17 },
     bunkers: [],
     water: [{ x: 0, y: 0, w: 320, h: 580 }],
     trees: [],
@@ -873,25 +880,25 @@ export const HOLES = [
 
   // ═══════════════════════════ PAR 10 ═════════════════════════════════════════
 
-  // ── THE ODYSSEY ── eight legs: up the west coast, across the top, down the
-  // east coast in an E8 wind that blows long shots off the right edge.
+  // ── THE ODYSSEY ── eight slalom legs weaving up the full diagonal in an E8
+  // wind. The cup waits 551 units from the tee — over half the map away.
   {
     name: 'The Odyssey',
     par: 10,
-    tee: { x: 60,  y: 548 },
-    cup: { x: 272, y: 502 },
+    tee: { x: 50,  y: 548 },
+    cup: { x: 285, y: 50 },
     segments: [
-      { x: 60,  y: 548, w: 84, h: 64 },   // tee island
-      { x: 62,  y: 408, w: 54, h: 48 },   // leg 1 (140)
-      { x: 58,  y: 268, w: 54, h: 48 },   // leg 2 (140)
-      { x: 64,  y: 128, w: 54, h: 48 },   // leg 3 (140)
-      { x: 172, y: 58,  w: 52, h: 46 },   // leg 4 (129)
-      { x: 282, y: 92,  w: 52, h: 46 },   // leg 5 (115)
-      { x: 274, y: 228, w: 52, h: 46 },   // leg 6 (136)
-      { x: 282, y: 368, w: 52, h: 46 },   // leg 7 (141)
-      { x: 272, y: 505, w: 58, h: 50 },   // cup island (137)
+      { x: 50,  y: 548, w: 84, h: 64 },   // tee island
+      { x: 122, y: 506, w: 52, h: 46 },   // leg 1 (83)
+      { x: 65,  y: 404, w: 52, h: 46 },   // leg 2 (117)
+      { x: 180, y: 382, w: 52, h: 46 },   // leg 3 (117)
+      { x: 124, y: 280, w: 52, h: 46 },   // leg 4 (116)
+      { x: 239, y: 258, w: 52, h: 46 },   // leg 5 (117)
+      { x: 182, y: 156, w: 52, h: 46 },   // leg 6 (117)
+      { x: 288, y: 134, w: 52, h: 46 },   // leg 7 (110)
+      { x: 285, y: 52,  w: 56, h: 50 },   // cup island (82)
     ],
-    green:   { cx: 272, cy: 502, r: 17 },
+    green:   { cx: 285, cy: 50, r: 17 },
     bunkers: [],
     water: [{ x: 0, y: 0, w: 320, h: 580 }],
     trees: [],
@@ -900,55 +907,56 @@ export const HOLES = [
 
   // ═══════════════════════════ PAR 11 ═════════════════════════════════════════
 
-  // ── POSEIDON'S TRIAL ── nine crossings against a W9 tempest. The 212-unit
-  // tee→cup wager exists — Poseidon collects from almost everyone who tries.
+  // ── POSEIDON'S TRIAL ── nine crossings zigzagging bottom-right to top-left
+  // against an E9 tempest. The cup is 553 units out — no wager exists.
   {
     name: "Poseidon's Trial",
     par: 11,
-    tee: { x: 268, y: 548 },
-    cup: { x: 62,  y: 479 },
+    tee: { x: 270, y: 548 },
+    cup: { x: 40,  y: 45 },
     segments: [
-      { x: 268, y: 548, w: 84, h: 64 },   // tee island (bottom right)
-      { x: 262, y: 428, w: 52, h: 46 },   // trial 1 (120)
-      { x: 270, y: 308, w: 52, h: 46 },   // trial 2 (120)
-      { x: 258, y: 188, w: 52, h: 46 },   // trial 3 (121)
-      { x: 266, y: 68,  w: 52, h: 46 },   // trial 4 (121)
-      { x: 150, y: 50,  w: 50, h: 44 },   // trial 5 (117)
-      { x: 52,  y: 120, w: 50, h: 44 },   // trial 6 (120)
-      { x: 60,  y: 240, w: 50, h: 44 },   // trial 7 (120)
-      { x: 50,  y: 360, w: 50, h: 44 },   // trial 8 (120)
-      { x: 62,  y: 482, w: 56, h: 50 },   // cup island (123)
+      { x: 270, y: 548, w: 84, h: 64 },   // tee island (bottom right)
+      { x: 200, y: 505, w: 50, h: 44 },   // trial 1 (82)
+      { x: 255, y: 420, w: 50, h: 44 },   // trial 2 (101)
+      { x: 150, y: 390, w: 50, h: 44 },   // trial 3 (109)
+      { x: 210, y: 300, w: 50, h: 44 },   // trial 4 (108)
+      { x: 105, y: 270, w: 50, h: 44 },   // trial 5 (109)
+      { x: 165, y: 180, w: 50, h: 44 },   // trial 6 (108)
+      { x: 60,  y: 150, w: 50, h: 44 },   // trial 7 (109)
+      { x: 120, y: 62,  w: 50, h: 44 },   // trial 8 (106)
+      { x: 42,  y: 48,  w: 56, h: 50 },   // cup island (79)
     ],
-    green:   { cx: 62, cy: 479, r: 17 },
+    green:   { cx: 40, cy: 45, r: 17 },
     bunkers: [],
     water: [{ x: 0, y: 0, w: 320, h: 580 }],
     trees: [],
-    wind: { dx: -0.054, dy: 0, label: 'W 9' },
+    wind: { dx: 0.054, dy: 0, label: 'E 9' },
   },
 
   // ═══════════════════════════ PAR 12 ═════════════════════════════════════════
 
-  // ── MOUNT OLYMPUS ── the summit climb: ten stations on 48-wide ledges in an
-  // E10 hurricane. Par here is a badge of honor. Under par is legend.
+  // ── MOUNT OLYMPUS ── the summit climb: ten stations on 46-wide ledges in an
+  // E10 hurricane, zigzagging 564 units corner to corner. Par is a badge of
+  // honor. Under par is legend.
   {
     name: 'Mount Olympus',
     par: 12,
-    tee: { x: 60,  y: 550 },
-    cup: { x: 276, y: 535 },
+    tee: { x: 45,  y: 552 },
+    cup: { x: 285, y: 42 },
     segments: [
-      { x: 60,  y: 550, w: 84, h: 60 },   // base camp
-      { x: 66,  y: 438, w: 50, h: 44 },   // station 1 (112)
-      { x: 56,  y: 326, w: 50, h: 44 },   // station 2 (112)
-      { x: 66,  y: 214, w: 50, h: 44 },   // station 3 (112)
-      { x: 58,  y: 102, w: 50, h: 44 },   // station 4 (112)
-      { x: 168, y: 42,  w: 48, h: 42 },   // the summit (125)
-      { x: 276, y: 88,  w: 48, h: 42 },   // station 6 (117)
-      { x: 268, y: 200, w: 48, h: 42 },   // station 7 (112)
-      { x: 278, y: 312, w: 48, h: 42 },   // station 8 (112)
-      { x: 270, y: 424, w: 48, h: 42 },   // station 9 (112)
-      { x: 276, y: 538, w: 54, h: 48 },   // cup island (114)
+      { x: 45,  y: 552, w: 84, h: 56 },   // base camp (bottom left)
+      { x: 140, y: 505, w: 46, h: 42 },   // station 1 (106)
+      { x: 65,  y: 435, w: 46, h: 42 },   // station 2 (103)
+      { x: 160, y: 380, w: 46, h: 42 },   // station 3 (110)
+      { x: 80,  y: 310, w: 46, h: 42 },   // station 4 (106)
+      { x: 175, y: 255, w: 46, h: 42 },   // station 5 (110)
+      { x: 95,  y: 185, w: 46, h: 42 },   // station 6 (106)
+      { x: 190, y: 130, w: 46, h: 42 },   // station 7 (110)
+      { x: 115, y: 60,  w: 46, h: 42 },   // station 8 (103)
+      { x: 215, y: 45,  w: 46, h: 42 },   // station 9 (101)
+      { x: 283, y: 45,  w: 54, h: 48 },   // cup island — the far summit (68)
     ],
-    green:   { cx: 276, cy: 535, r: 16 },
+    green:   { cx: 285, cy: 42, r: 16 },
     bunkers: [],
     water: [{ x: 0, y: 0, w: 320, h: 580 }],
     trees: [],
