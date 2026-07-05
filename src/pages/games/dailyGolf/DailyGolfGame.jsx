@@ -58,6 +58,11 @@ function chipClass(strokes, par) {
   return 'double';
 }
 
+// 1 game unit ≈ 1 yard — straight-line tee→cup distance for the scorecard
+function holeYards(h) {
+  return Math.round(Math.hypot(h.cup.x - h.tee.x, h.cup.y - h.tee.y));
+}
+
 function roundWord(rel) {
   if (rel <= -4) return 'Incredible!';
   if (rel === -3) return 'Amazing round!';
@@ -514,6 +519,7 @@ export default function DailyGolfGame() {
   const [leaderboard,    setLeaderboard]    = useState([]);
   const [lbLoaded,       setLbLoaded]       = useState(false);
   const [showHolePicker, setShowHolePicker] = useState(false);
+  const [uiDist,         setUiDist]         = useState(0);
   const [submitted,      setSubmitted]      = useState(false);
   const [submitError,    setSubmitError]    = useState(false);
   const [showQuit,       setShowQuit]       = useState(false);
@@ -606,6 +612,7 @@ export default function DailyGolfGame() {
     setUiHoleIdx(idx);
     setUiPhase('idle');
     setClub(defaultClub);
+    setUiDist(Math.round(Math.hypot(initBall.x - hole.cup.x, initBall.y - hole.cup.y)));
   }, []);
 
   // ── ADMIN: reset scores only — stays on menu, no game navigation ──────────
@@ -746,6 +753,7 @@ export default function DailyGolfGame() {
             >
               <span style={{ fontSize: '0.68rem', color: 'rgba(255,255,255,0.3)', width: 28, flexShrink: 0 }}>#{i + 1}</span>
               <span style={{ flex: 1, fontSize: '0.92rem', fontWeight: 600 }}>{h.name}</span>
+              <span style={{ fontSize: '0.72rem', color: 'rgba(255,255,255,0.4)', flexShrink: 0 }}>{holeYards(h)} yd</span>
               <span style={{
                 fontSize: '0.78rem', fontWeight: 700, padding: '2px 8px',
                 borderRadius: 6, background: 'rgba(255,255,255,0.08)',
@@ -788,7 +796,7 @@ export default function DailyGolfGame() {
               <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '7px 0', borderBottom: i < todayHoles.length - 1 ? '1px solid rgba(255,255,255,0.06)' : 'none' }}>
                 <span style={{ fontSize: '0.72rem', color: 'rgba(255,255,255,0.38)', width: 24 }}>H{i+1}</span>
                 <span style={{ flex: 1, fontSize: '0.92rem', fontWeight: 600, textAlign: 'left' }}>{h.name}</span>
-                <span style={{ fontSize: '0.78rem', color: 'rgba(255,255,255,0.45)' }}>Par {h.par}</span>
+                <span style={{ fontSize: '0.78rem', color: 'rgba(255,255,255,0.45)' }}>Par {h.par} · {holeYards(h)} yd</span>
               </div>
             ))}
           </div>
@@ -934,7 +942,7 @@ export default function DailyGolfGame() {
         </div>
         <div className="dg-header-right">
           <span className="dg-hole-label">Hole {uiHoleIdx + 1}/{todayHoles.length}</span>
-          <span className="dg-par-label">Par {hole?.par}</span>
+          <span className="dg-par-label">Par {hole?.par} · {hole ? holeYards(hole) : 0} yd</span>
         </div>
       </div>
 
@@ -954,6 +962,11 @@ export default function DailyGolfGame() {
             <div className="dg-hud-round">
               <span className={`dg-round-val ${relCls}`}>{relStr}</span>
               <span className="dg-round-lbl">round</span>
+            </div>
+            <div className="dg-hud-div" />
+            <div className="dg-hud-round">
+              <span className="dg-round-val even">{uiDist}</span>
+              <span className="dg-round-lbl">yd to pin</span>
             </div>
             <div style={{ marginLeft: 'auto', display: 'flex', gap: 8, alignItems: 'center' }}>
               {hole?.wind && <span className="dg-wind-lbl"><span ref={windArrowSpanRef}>{windArrow(hole.wind)}</span> {hole.wind.label}</span>}
@@ -987,10 +1000,11 @@ export default function DailyGolfGame() {
             setUiPhase(phase);
             if (phase === 'flying' || phase === 'rolling') playGolfHitSound();
             if (phase === 'water' || phase === 'trees')   playGolfSplashSound();
-            if (phase === 'scored')                       playGolfCupSound();
+            if (phase === 'scored') { playGolfCupSound(); setUiDist(0); }
             // Auto-save and auto-club when ball comes to rest after a shot
             if (phase === 'idle') {
               const gs = gsRef.current;
+              if (gs) setUiDist(Math.round(Math.hypot(gs.ball.x - gs.hole.cup.x, gs.ball.y - gs.hole.cup.y)));
               if (gs && gs.strokes > 0) {
                 saveProgress(dateStr.current, uiHoleIdxRef.current, holeStrokesRef.current,
                   { x: gs.ball.x, y: gs.ball.y, strokes: gs.strokes });
@@ -1015,7 +1029,7 @@ export default function DailyGolfGame() {
             <span className="dg-power-label">PWR</span>
           </div>
         )}
-        {uiPhase === 'idle' && uiStrokes === 0 && (
+        {(uiPhase === 'idle' || uiPhase === 'aiming') && (
           <div className="dg-hint">Tap &amp; drag ball to aim · Drag back to cancel · Drag elsewhere to orbit</div>
         )}
       </div>
