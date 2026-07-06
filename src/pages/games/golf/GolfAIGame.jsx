@@ -5,6 +5,8 @@ import './css/Golf.css';
 import { auth } from '../../../firebase';
 import { recordGameResult } from '../../../utils/winStreak';
 import PlayingCard from '../../../components/PlayingCard';
+import RulesButton from '../../../components/RulesButton';
+import { GolfRules } from './GolfHowToPlay';
 import CardGrid from '../../../components/CardGrid';
 import { DeckPile, DiscardPile } from '../../../components/FeltPiles';
 import PlayerStandingsList from '../../../components/PlayerStandingsList';
@@ -352,6 +354,9 @@ export default function GolfAIGame() {
         <h2>Golf vs AI</h2>
         <span style={{ marginLeft: 'auto', fontSize: '0.78rem', color: 'rgba(255,255,255,0.45)' }}>
           Hole {gs.round}/{gs.totalRounds}
+        </span>
+        <span style={{ marginLeft: 10 }}>
+          <RulesButton title="How to Play Golf"><GolfRules /></RulesButton>
         </span>
       </div>
 

@@ -8,7 +8,7 @@ describe('useTurnAlert', () => {
   afterEach(() => vi.restoreAllMocks());
 
   it('vibrates and plays a chime when it is the player\'s turn and the preference is on', () => {
-    vi.spyOn(preferences, 'getTurnAlertEnabled').mockReturnValue(true);
+    vi.spyOn(preferences, 'getSoundEnabled').mockReturnValue(true);
     const playTurnChime = vi.spyOn(sound, 'playTurnChime').mockImplementation(() => {});
     const vibrate = vi.fn();
     vi.stubGlobal('navigator', { ...navigator, vibrate });
@@ -20,7 +20,7 @@ describe('useTurnAlert', () => {
   });
 
   it('stays silent when the preference is turned off', () => {
-    vi.spyOn(preferences, 'getTurnAlertEnabled').mockReturnValue(false);
+    vi.spyOn(preferences, 'getSoundEnabled').mockReturnValue(false);
     const playTurnChime = vi.spyOn(sound, 'playTurnChime').mockImplementation(() => {});
     const vibrate = vi.fn();
     vi.stubGlobal('navigator', { ...navigator, vibrate });
@@ -32,7 +32,7 @@ describe('useTurnAlert', () => {
   });
 
   it('stays silent when it is not the player\'s turn', () => {
-    vi.spyOn(preferences, 'getTurnAlertEnabled').mockReturnValue(true);
+    vi.spyOn(preferences, 'getSoundEnabled').mockReturnValue(true);
     const playTurnChime = vi.spyOn(sound, 'playTurnChime').mockImplementation(() => {});
     const vibrate = vi.fn();
     vi.stubGlobal('navigator', { ...navigator, vibrate });

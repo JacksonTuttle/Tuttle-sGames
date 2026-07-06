@@ -1,17 +1,10 @@
 import { useNavigate } from 'react-router-dom';
 import './css/Golf.css';
 
-export default function GolfHowToPlay() {
-  const navigate = useNavigate();
-
+// Reusable rules body — rendered by this page AND the in-game "?" modal.
+export function GolfRules() {
   return (
-    <div className="golf-container">
-      <div className="golf-header">
-        <button className="golf-back-btn" onClick={() => navigate('/home')}>&#8592;</button>
-        <h2>How to Play Golf</h2>
-      </div>
-
-      <div className="golf-howto">
+    <div className="golf-howto">
         <h3>Goal</h3>
         <p>
           Have the <strong>lowest score</strong> after 9 rounds — just like the sport of golf.
@@ -85,7 +78,20 @@ export default function GolfHowToPlay() {
           <li>Keep track of the discard pile — you can see what your opponent takes.</li>
           <li>Don't knock too early; make sure your own hand is low first.</li>
         </ul>
+    </div>
+  );
+}
+
+export default function GolfHowToPlay() {
+  const navigate = useNavigate();
+
+  return (
+    <div className="golf-container">
+      <div className="golf-header">
+        <button className="golf-back-btn" onClick={() => navigate('/home')}>&#8592;</button>
+        <h2>How to Play Golf</h2>
       </div>
+      <GolfRules />
     </div>
   );
 }

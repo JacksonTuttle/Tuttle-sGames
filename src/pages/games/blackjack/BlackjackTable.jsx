@@ -5,6 +5,8 @@ import { db, auth } from '../../../firebase';
 import PlayingCard from '../../../components/PlayingCard';
 import PlayerAvatar from '../../../components/PlayerAvatar';
 import LoadingDots from '../../../components/LoadingDots';
+import RulesButton from '../../../components/RulesButton';
+import { BlackjackRules } from './BlackjackHowToPlay';
 import { shortName } from '../../../utils/format';
 import { listenUserCoins, claimDailyBonus, canClaimDailyBonus, nextBonusAt, STARTING_COINS } from '../../../utils/coins';
 import { aiAvatarEmojiByIndex } from '../../../utils/aiAvatars';
@@ -355,7 +357,10 @@ export default function BlackjackTable() {
       <div className="golf-header">
         <button className="golf-back-btn" onClick={() => navigate('/home')}>&#8592;</button>
         <h2>Blackjack</h2>
-        <div style={{ marginLeft: 'auto', textAlign: 'right' }}>
+        <span style={{ marginLeft: 'auto', marginRight: 10 }}>
+          <RulesButton title="How to Play Blackjack"><BlackjackRules /></RulesButton>
+        </span>
+        <div style={{ textAlign: 'right' }}>
           <div className="bj-coins">🪙 {coinsData.coins}</div>
           {claimable ? (
             <button className="golf-btn small primary" onClick={handleClaimBonus}>Claim +{100} Bonus</button>

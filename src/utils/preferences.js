@@ -5,20 +5,21 @@
  * this device alerts the player — there's nothing to share across devices.
  */
 
-const TURN_ALERT_KEY = 'turnAlertEnabled';
+const SOUND_KEY = 'soundEnabled';
 
-export function getTurnAlertEnabled() {
+/** App-wide sound switch — gates every sound effect and the turn alert. */
+export function getSoundEnabled() {
   try {
-    const stored = localStorage.getItem(TURN_ALERT_KEY);
+    const stored = localStorage.getItem(SOUND_KEY);
     return stored === null ? true : stored === 'true';
   } catch {
     return true;
   }
 }
 
-export function setTurnAlertEnabled(enabled) {
+export function setSoundEnabled(enabled) {
   try {
-    localStorage.setItem(TURN_ALERT_KEY, String(enabled));
+    localStorage.setItem(SOUND_KEY, String(enabled));
   } catch {
     // localStorage unavailable (e.g. private browsing) — setting just won't persist
   }

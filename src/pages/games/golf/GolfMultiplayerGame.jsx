@@ -13,6 +13,8 @@ import { useRoundRevealTransition } from '../../../hooks/useRoundRevealTransitio
 import ReconnectOverlay from '../../../components/game/ReconnectOverlay';
 import DrawRevealOverlay from '../../../components/game/DrawRevealOverlay';
 import LoadingDots from '../../../components/LoadingDots';
+import RulesButton from '../../../components/RulesButton';
+import { GolfRules } from './GolfHowToPlay';
 import {
   isHandComplete, createShuffledDeck,
   liveHandScore, computeAIMove, reshuffleIfNeeded,
@@ -713,6 +715,9 @@ export default function GolfMultiplayerGame() {
           <div style={{ fontSize: '0.82rem', color: 'rgba(255,255,255,0.5)' }}>Hole {gs.round}/{totalRounds}</div>
           <div style={{ fontSize: '0.7rem', color: 'rgba(255,255,255,0.35)', letterSpacing: '0.05em' }}>Code: {roomId}</div>
         </div>
+        <span style={{ marginLeft: 10 }}>
+          <RulesButton title="How to Play Golf"><GolfRules /></RulesButton>
+        </span>
       </div>
 
       <div className="golf-table-body">

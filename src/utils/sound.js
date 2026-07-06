@@ -11,6 +11,8 @@
  * even after a long pause.
  */
 
+import { getSoundEnabled } from './preferences';
+
 let sharedCtx = null;
 
 function getAudioContext() {
@@ -21,6 +23,8 @@ function getAudioContext() {
 }
 
 async function ensureCtx() {
+  // Single gate for every sound in the app — the Settings "Sound" toggle.
+  if (!getSoundEnabled()) return null;
   const ctx = getAudioContext();
   if (!ctx) return null;
   if (ctx.state === 'suspended') await ctx.resume();

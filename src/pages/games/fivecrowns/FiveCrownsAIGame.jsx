@@ -5,6 +5,8 @@ import { recordGameResult } from '../../../utils/winStreak';
 import { DeckPile, DiscardPile } from '../../../components/FeltPiles';
 import PlayerStandingsList from '../../../components/PlayerStandingsList';
 import ConfirmModal from '../../../components/ConfirmModal';
+import RulesButton from '../../../components/RulesButton';
+import { FiveCrownsRules } from './FiveCrownsHowToPlay';
 import PlayerAvatar from '../../../components/PlayerAvatar';
 import { aiAvatarEmoji } from '../../../utils/aiAvatars';
 import { useMyPhotoURL } from '../../../hooks/useMyPhotoURL';
@@ -353,6 +355,9 @@ export default function FiveCrownsAIGame() {
         <div style={{ marginLeft: 'auto', fontSize: '0.78rem', color: 'rgba(255,255,255,0.45)' }}>
           Round {roundIndex + 1}/{totalRounds}
         </div>
+        <span style={{ marginLeft: 10 }}>
+          <RulesButton title="How to Play Five Crowns"><FiveCrownsRules /></RulesButton>
+        </span>
       </div>
 
       <div className="golf-table-body">

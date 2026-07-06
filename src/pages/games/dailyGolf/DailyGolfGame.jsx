@@ -13,6 +13,8 @@ import {
 } from '../../../utils/dailyGolf';
 import { sendFriendRequest, listenFriendUids, listenOutgoingRequests } from '../../../utils/friends';
 import DailyGolfScene from './DailyGolfScene';
+import DailyGolfRules from './DailyGolfRules';
+import RulesButton from '../../../components/RulesButton';
 import { playGolfHitSound, playGolfSplashSound, playGolfCupSound, playGolfWallSound } from '../../../utils/sound';
 import './css/DailyGolf.css';
 
@@ -944,6 +946,9 @@ export default function DailyGolfGame() {
           <span className="dg-hole-label">Hole {uiHoleIdx + 1}/{todayHoles.length}</span>
           <span className="dg-par-label">Par {hole?.par} · {hole ? holeYards(hole) : 0} yd</span>
         </div>
+        <span style={{ marginLeft: 8 }}>
+          <RulesButton title="How to Play Daily Golf"><DailyGolfRules /></RulesButton>
+        </span>
       </div>
 
       {(() => {

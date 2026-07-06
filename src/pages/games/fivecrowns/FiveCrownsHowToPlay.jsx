@@ -2,16 +2,9 @@ import { useNavigate } from 'react-router-dom';
 import '../golf/css/Golf.css';
 import './css/FiveCrowns.css';
 
-export default function FiveCrownsHowToPlay() {
-  const navigate = useNavigate();
-
+// Reusable rules body — rendered by this page AND the in-game "?" modal.
+export function FiveCrownsRules() {
   return (
-    <div className="golf-container fc-scope">
-      <div className="golf-header">
-        <button className="golf-back-btn" onClick={() => navigate('/home')}>&#8592;</button>
-        <h2>How to Play Five Crowns</h2>
-      </div>
-
       <div className="golf-howto">
         <h3>Goal</h3>
         <p>
@@ -97,6 +90,19 @@ export default function FiveCrownsHowToPlay() {
           <li>In later rounds (9+ cards) the wilds become more valuable; plan around them.</li>
         </ul>
       </div>
+  );
+}
+
+export default function FiveCrownsHowToPlay() {
+  const navigate = useNavigate();
+
+  return (
+    <div className="golf-container fc-scope">
+      <div className="golf-header">
+        <button className="golf-back-btn" onClick={() => navigate('/home')}>&#8592;</button>
+        <h2>How to Play Five Crowns</h2>
+      </div>
+      <FiveCrownsRules />
     </div>
   );
 }

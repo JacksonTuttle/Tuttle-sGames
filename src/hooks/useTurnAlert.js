@@ -1,6 +1,6 @@
 /**
  * useTurnAlert.js — Vibration + sound cue when it becomes the player's turn,
- * gated by the user's "Turn alert" preference (Settings page).
+ * gated by the app-wide "Sound" preference (Settings page).
  *
  * Combines the existing `useVibrateOnMyTurn` primitive with a synthesized
  * chime (`playTurnChime`) so all four card-game screens get both cues from
@@ -12,11 +12,11 @@
 
 import { useEffect } from 'react';
 import { useVibrateOnMyTurn } from './useVibrateOnMyTurn';
-import { getTurnAlertEnabled } from '../utils/preferences';
+import { getSoundEnabled } from '../utils/preferences';
 import { playTurnChime } from '../utils/sound';
 
 export function useTurnAlert(shouldAlert, deps = []) {
-  const enabled = getTurnAlertEnabled();
+  const enabled = getSoundEnabled();
 
   useVibrateOnMyTurn(shouldAlert && enabled, deps);
 

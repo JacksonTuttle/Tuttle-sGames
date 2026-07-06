@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { signOut } from "firebase/auth";
 import { auth } from "../firebase";
 import { useNavigate } from "react-router-dom";
-import { getTurnAlertEnabled, setTurnAlertEnabled } from "../utils/preferences";
+import { getSoundEnabled, setSoundEnabled } from "../utils/preferences";
 import { isAdmin, listenGameStatus, setGameStatus, statusFor, GAME_STATUSES, listenBetaEmails, setBetaEmails } from "../utils/admin";
 import "./css/SettingsPage.css";
 
@@ -27,7 +27,7 @@ const FEEDBACK_BODY = "Hey Jackson,\n\n";
 
 export default function SettingsPage() {
   const navigate = useNavigate();
-  const [turnAlertOn, setTurnAlertOn] = useState(getTurnAlertEnabled());
+  const [soundOn, setSoundOn] = useState(getSoundEnabled());
   const admin = isAdmin(auth.currentUser);
   const [gameStatus, setGameStatusState] = useState({});
   const [betaEmails, setBetaEmailsState] = useState([]);
@@ -47,10 +47,10 @@ export default function SettingsPage() {
     setGameStatus(game, status).catch(() => {});
   };
 
-  const handleToggleTurnAlert = () => {
-    const next = !turnAlertOn;
-    setTurnAlertOn(next);
-    setTurnAlertEnabled(next);
+  const handleToggleSound = () => {
+    const next = !soundOn;
+    setSoundOn(next);
+    setSoundEnabled(next);
   };
 
   const handleLogout = async () => {
@@ -91,17 +91,17 @@ export default function SettingsPage() {
 
         <div className="settings-section">
           <h2 className="settings-section-label">Gameplay</h2>
-          <label className="settings-toggle-row" htmlFor="turn-alert-toggle">
+          <label className="settings-toggle-row" htmlFor="sound-toggle">
             <span>
-              <span className="settings-toggle-label">Turn alert</span>
-              <span className="settings-toggle-hint">Vibrate &amp; play a sound when it's your turn</span>
+              <span className="settings-toggle-label">Sound</span>
+              <span className="settings-toggle-hint">Play sounds across the whole app — clicks, cards, golf shots &amp; turn alerts</span>
             </span>
             <input
-              id="turn-alert-toggle"
+              id="sound-toggle"
               type="checkbox"
               className="settings-toggle-switch"
-              checked={turnAlertOn}
-              onChange={handleToggleTurnAlert}
+              checked={soundOn}
+              onChange={handleToggleSound}
             />
           </label>
         </div>

@@ -2,16 +2,9 @@ import { useNavigate } from 'react-router-dom';
 import '../golf/css/Golf.css';
 import './css/Blackjack.css';
 
-export default function BlackjackHowToPlay() {
-  const navigate = useNavigate();
-
+// Reusable rules body — rendered by this page AND the in-game "?" modal.
+export function BlackjackRules() {
   return (
-    <div className="golf-container bj-scope">
-      <div className="golf-header">
-        <button className="golf-back-btn" onClick={() => navigate('/home')}>&#8592;</button>
-        <h2>How to Play Blackjack</h2>
-      </div>
-
       <div className="golf-howto">
         <h3>The Table</h3>
         <p>
@@ -75,6 +68,19 @@ export default function BlackjackHowToPlay() {
           <li><strong>Bust or lose</strong> forfeits your bet.</li>
         </ul>
       </div>
+  );
+}
+
+export default function BlackjackHowToPlay() {
+  const navigate = useNavigate();
+
+  return (
+    <div className="golf-container bj-scope">
+      <div className="golf-header">
+        <button className="golf-back-btn" onClick={() => navigate('/home')}>&#8592;</button>
+        <h2>How to Play Blackjack</h2>
+      </div>
+      <BlackjackRules />
     </div>
   );
 }

@@ -20,6 +20,8 @@ import DrawRevealOverlay from '../../../components/game/DrawRevealOverlay';
 import PlayerAvatar from '../../../components/PlayerAvatar';
 import RoomChat from '../../../components/RoomChat';
 import LoadingDots from '../../../components/LoadingDots';
+import RulesButton from '../../../components/RulesButton';
+import { FiveCrownsRules } from './FiveCrownsHowToPlay';
 import { aiAvatarEmoji } from '../../../utils/aiAvatars';
 import {
   fcHandScore, reshuffleIfNeeded, computeFCAIMove, canGoOutByDiscarding,
@@ -583,7 +585,10 @@ export default function FiveCrownsMultiplayerGame() {
           &#8592;
         </button>
         <h2>Five Crowns</h2>
-        <div style={{ marginLeft: 'auto', textAlign: 'right' }}>
+        <span style={{ marginLeft: 'auto', marginRight: 10 }}>
+          <RulesButton title="How to Play Five Crowns"><FiveCrownsRules /></RulesButton>
+        </span>
+        <div style={{ textAlign: 'right' }}>
           <div style={{ fontSize: '0.82rem', color: 'rgba(255,255,255,0.5)' }}>
             Round {roundIndex + 1}/{totalRounds}
           </div>
