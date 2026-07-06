@@ -50,7 +50,9 @@ export async function fetchOrCreateFriendCode(uid, { displayName } = {}) {
   const snap = await getDoc(userRef);
   const data = snap.exists() ? snap.data() : {};
 
-  if (displayName && displayName !== data.displayName) {
+  // Skip the auth-name auto-sync if an admin has overridden this user's name —
+  // otherwise opening the friends page would revert the admin's correction.
+  if (displayName && !data.adminRenamed && displayName !== data.displayName) {
     await setDoc(userRef, { displayName }, { merge: true });
   }
 

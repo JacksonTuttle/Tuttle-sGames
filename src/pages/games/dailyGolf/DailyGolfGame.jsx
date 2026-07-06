@@ -2,7 +2,7 @@ import { useState, useRef, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { doc, getDoc } from 'firebase/firestore';
 import { auth, db } from '../../../firebase';
-import { isAdmin } from '../../../utils/admin';
+import { isAdmin, adminSetUserName } from '../../../utils/admin';
 import { useMyPhotoURL } from '../../../hooks/useMyPhotoURL';
 import PlayerAvatar from '../../../components/PlayerAvatar';
 import ConfirmModal from '../../../components/ConfirmModal';
@@ -392,6 +392,21 @@ function Leaderboard({ entries, myUid, loaded, todayHoles }) {
     </button>
   );
 
+  const amAdmin = isAdmin(auth.currentUser);
+
+  const handleAdminRename = async (ev, e) => {
+    ev.stopPropagation();
+    const current = profiles[e.uid]?.displayName || e.name;
+    const next = window.prompt(`Admin: new name for ${current}`, current);
+    if (!next || !next.trim() || next.trim() === current) return;
+    try {
+      await adminSetUserName(e.uid, next.trim());
+      setProfiles(prev => ({ ...prev, [e.uid]: { ...prev[e.uid], displayName: next.trim() } }));
+    } catch {
+      alert('Rename failed — make sure Firestore rules allow admin updates to users docs.');
+    }
+  };
+
   const handleAddFriend = async (ev, e) => {
     ev.stopPropagation();
     const me = auth.currentUser;
@@ -452,6 +467,15 @@ function Leaderboard({ entries, myUid, loaded, todayHoles }) {
                     background: 'rgba(250,204,21,0.18)', border: '1px solid rgba(250,204,21,0.45)',
                     color: '#fde047', verticalAlign: 'middle',
                   }}>FOUNDER</span>
+                )}
+                {amAdmin && (
+                  <button
+                    onClick={(ev) => handleAdminRename(ev, e)}
+                    title="Admin: rename player"
+                    style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: '0.72rem', padding: '0 4px', opacity: 0.55 }}
+                  >
+                    ✏️
+                  </button>
                 )}
               </span>
               {!isMe && !isFriend && (

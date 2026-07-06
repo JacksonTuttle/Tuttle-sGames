@@ -29,6 +29,13 @@ export async function syncFounderFlag(user) {
   try { await setDoc(doc(db, 'users', user.uid), { founder: true }, { merge: true }); } catch {}
 }
 
+/** Admin: overwrite another user's display name. `adminRenamed` stops the
+ *  friends-page auth-name auto-sync from reverting it. Requires the
+ *  admin-update clause on users/{uid} in the Firestore rules. */
+export async function adminSetUserName(uid, displayName) {
+  await setDoc(doc(db, 'users', uid), { displayName, adminRenamed: true }, { merge: true });
+}
+
 export const GAME_STATUSES = ['enabled', 'test-all', 'test-admin', 'disabled'];
 
 // Hidden from normal users (non-beta, non-admin)
