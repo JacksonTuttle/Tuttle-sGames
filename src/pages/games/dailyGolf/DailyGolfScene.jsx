@@ -191,14 +191,21 @@ const getHazardTex = () => (hazardTex ??= makeWaterTexture(2));
 const getOceanTex  = () => (oceanTex  ??= makeWaterTexture(26));
 
 // Drifts both water textures — mounted once at scene root so every water
-// surface gently shimmers.
-function WaterAnimator() {
+// surface gently shimmers. The drift runs DOWNWIND: direction follows the
+// hole's wind vector and speed scales with wind strength (calm = slow drift).
+function WaterAnimator({ wind }) {
   useFrame((_, dt) => {
-    const d = Math.min(dt, 0.05);
-    getHazardTex().offset.x += d * 0.010;
-    getHazardTex().offset.y += d * 0.006;
-    getOceanTex().offset.x  += d * 0.012;
-    getOceanTex().offset.y  += d * 0.007;
+    const d  = Math.min(dt, 0.05);
+    const dx = wind?.dx ?? 0, dy = wind?.dy ?? 0;
+    const windy = Math.hypot(dx, dy) > 0.001;
+    // Texture offsets move opposite to apparent motion; the ocean plane's V
+    // axis maps to world -Z — signs below make waves visually travel downwind.
+    const vx = windy ? -dx * 2.4 : -0.010;
+    const vy = windy ?  dy * 2.4 + 0.002 : 0.006;
+    getHazardTex().offset.x += vx * d;
+    getHazardTex().offset.y += vy * d;
+    getOceanTex().offset.x  += vx * d * 1.25;
+    getOceanTex().offset.y  += vy * d * 1.25;
   });
   return null;
 }
@@ -1206,7 +1213,7 @@ export default function DailyGolfScene({
 
       {/* Ground plane — endless shimmering ocean on island holes, dark grassy
           night ground on land holes */}
-      <WaterAnimator />
+      <WaterAnimator wind={hole?.wind} />
       {isIslandHole ? (
         <mesh position={[0, -PH / 2 - 0.02, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
           <planeGeometry args={[300, 300]} />
