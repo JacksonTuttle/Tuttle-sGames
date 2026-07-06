@@ -80,6 +80,12 @@ export async function findUidByFriendCode(code) {
 }
 
 export async function sendFriendRequest({ fromUid, fromName, fromPhotoURL, toUid, toName, toPhotoURL }) {
+  if (!fromUid || !toUid || fromUid === toUid) return;
+
+  // Already friends? Nothing to send.
+  const friendship = await getDoc(doc(db, 'friendships', pairId(fromUid, toUid)));
+  if (friendship.exists()) return;
+
   // If the other person already sent us a request, auto-accept instead of creating a duplicate.
   const reverseSnap = await getDocs(query(
     collection(db, 'friendRequests'),
@@ -92,7 +98,10 @@ export async function sendFriendRequest({ fromUid, fromName, fromPhotoURL, toUid
     await respondToFriendRequest(existing, true);
     return;
   }
-  await addDoc(collection(db, 'friendRequests'), {
+
+  // Deterministic doc id (fromUid_toUid): re-sending just overwrites the same
+  // request doc, so duplicate requests to the same person are impossible.
+  await setDoc(doc(db, 'friendRequests', `${fromUid}_${toUid}`), {
     fromUid, fromName, fromPhotoURL: fromPhotoURL || null,
     toUid, toName: toName || 'Player', toPhotoURL: toPhotoURL || null,
     status: 'pending',
@@ -121,7 +130,17 @@ export async function respondToFriendRequest(request, accept) {
       // load their friend list (see syncFriendUids).
     }
   }
-  await deleteDoc(doc(db, 'friendRequests', request.id));
+  // Delete the request — plus any legacy duplicates between the same two
+  // users (from before request ids were deterministic).
+  try {
+    const dupSnap = await getDocs(query(
+      collection(db, 'friendRequests'),
+      where('fromUid', '==', request.fromUid),
+      where('toUid', '==', request.toUid),
+    ));
+    await Promise.all(dupSnap.docs.map(d => deleteDoc(d.ref)));
+  } catch {}
+  await deleteDoc(doc(db, 'friendRequests', request.id)).catch(() => {});
 }
 
 export async function removeFriend(myUid, friendUid) {
@@ -145,16 +164,27 @@ export async function syncFriendUids(uid, friendUids) {
   try { await setDoc(doc(db, 'users', uid), { friendUids }, { merge: true }); } catch {}
 }
 
+/** Keeps only the first request per other-party uid — hides any legacy
+ *  duplicate docs that predate deterministic request ids. */
+function uniqueByUid(reqs, keyField) {
+  const seen = new Set();
+  return reqs.filter(r => {
+    if (seen.has(r[keyField])) return false;
+    seen.add(r[keyField]);
+    return true;
+  });
+}
+
 export function listenIncomingRequests(uid, callback) {
   if (!uid) return () => {};
   const q = query(collection(db, 'friendRequests'), where('toUid', '==', uid), where('status', '==', 'pending'));
-  return onSnapshot(q, snap => callback(snap.docs.map(d => ({ id: d.id, ...d.data() }))), () => callback([]));
+  return onSnapshot(q, snap => callback(uniqueByUid(snap.docs.map(d => ({ id: d.id, ...d.data() })), 'fromUid')), () => callback([]));
 }
 
 export function listenOutgoingRequests(uid, callback) {
   if (!uid) return () => {};
   const q = query(collection(db, 'friendRequests'), where('fromUid', '==', uid), where('status', '==', 'pending'));
-  return onSnapshot(q, snap => callback(snap.docs.map(d => ({ id: d.id, ...d.data() }))), () => callback([]));
+  return onSnapshot(q, snap => callback(uniqueByUid(snap.docs.map(d => ({ id: d.id, ...d.data() })), 'toUid')), () => callback([]));
 }
 
 /** Streams the list of friend uids (the "other" uid in each friendship doc). */

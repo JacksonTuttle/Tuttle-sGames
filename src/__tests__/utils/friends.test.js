@@ -109,17 +109,29 @@ describe('fetchOrCreateFriendCode', () => {
 // ── sendFriendRequest ─────────────────────────────────────────────────────────
 
 describe('sendFriendRequest', () => {
-  it('creates a friendRequests document with the correct fields', async () => {
-    mockAddDoc.mockResolvedValue({ id: 'req1' });
+  it('creates a deterministic friendRequests doc with the correct fields', async () => {
+    mockGetDoc.mockResolvedValue({ exists: () => false });     // not already friends
+    mockDocs.mockResolvedValue({ empty: true, docs: [] });     // no reverse request
+    mockSetDoc.mockResolvedValue();
+
     await friendsModule.sendFriendRequest({
       fromUid: 'a', fromName: 'Alice', fromPhotoURL: null,
       toUid: 'b', toName: 'Bob', toPhotoURL: null,
     });
-    const [, data] = mockAddDoc.mock.calls[0];
+
+    const [ref, data] = mockSetDoc.mock.calls[0];
+    expect(ref._id).toBe('a_b');   // deterministic id — duplicate sends overwrite, never multiply
     expect(data.fromUid).toBe('a');
     expect(data.toUid).toBe('b');
     expect(data.status).toBe('pending');
     expect(data.createdAt).toBe('SERVER_TS');
+  });
+
+  it('does nothing when the two users are already friends', async () => {
+    mockGetDoc.mockResolvedValue({ exists: () => true });      // friendship doc exists
+    await friendsModule.sendFriendRequest({ fromUid: 'a', toUid: 'b' });
+    expect(mockSetDoc).not.toHaveBeenCalled();
+    expect(mockAddDoc).not.toHaveBeenCalled();
   });
 });
 
