@@ -173,16 +173,10 @@
   left: 50%;
   transform: translateX(-50%);
   font-size: 0.78rem;
-  color: rgba(255,255,255,0.4);
+  color: rgba(255,255,255,0.45);
   white-space: nowrap;
   pointer-events: none;
-  animation: dg-fadehint 3s ease-out forwards;
-}
-
-@keyframes dg-fadehint {
-  0%   { opacity: 0.8; }
-  70%  { opacity: 0.8; }
-  100% { opacity: 0; }
+  opacity: 0.8;
 }
 
 /* ── CLUB BAR ── */
