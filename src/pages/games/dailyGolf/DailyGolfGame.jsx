@@ -177,7 +177,49 @@ function updateFlying(gs) {
   }
 }
 
+// ── SPECIAL PADS ──────────────────────────────────────────────────────────────
+// Teleporters, speed boosts and bounce pads act on the ROLLING ball only
+// (classic mini-golf rules — flying shots pass straight over them).
+function applyPads(gs) {
+  const h = gs.hole;
+
+  // Teleporter: entering the pad warps the ball to the exit, velocity intact.
+  for (const t of (h.teleporters || [])) {
+    if (Math.hypot(gs.ball.x - t.from.x, gs.ball.y - t.from.y) < (t.from.r ?? 14)) {
+      gs.ball.x = t.to.x;
+      gs.ball.y = t.to.y;
+      gs.prevBall = { x: t.to.x, y: t.to.y };  // OB after a warp replays from the exit
+      break;
+    }
+  }
+
+  // Speed boost: conveyor-style push while the ball is on the pad.
+  for (const b of (h.boosts || [])) {
+    if (Math.hypot(gs.ball.x - b.x, gs.ball.y - b.y) < (b.r ?? 15)) {
+      gs.vx += b.dx || 0;
+      gs.vy += b.dy || 0;
+      const sp = Math.hypot(gs.vx, gs.vy);
+      if (sp > 7) { gs.vx *= 7 / sp; gs.vy *= 7 / sp; }
+    }
+  }
+
+  // Bounce pad: launches a moving ball into the air along its current line.
+  for (const p of (h.bouncers || [])) {
+    if (Math.hypot(gs.ball.x - p.x, gs.ball.y - p.y) < (p.r ?? 14)) {
+      if (Math.hypot(gs.vx, gs.vy) >= 0.5) {   // a near-stopped ball just rests on it
+        gs.vz = p.power ?? 2.4;
+        gs.trail = [];
+        gs.phase = 'flying';
+        return;
+      }
+    }
+  }
+}
+
 function updateRolling(gs) {
+  applyPads(gs);
+  if (gs.phase === 'flying') return;  // a bounce pad just launched the ball
+
   const clubFr = CLUBS[gs.club].gFriction;
   const fr = getTerrainFriction(gs.ball, gs.hole, clubFr);
   gs.vx *= fr;

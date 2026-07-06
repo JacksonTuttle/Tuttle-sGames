@@ -2,12 +2,18 @@
  * Course definitions for Daily Golf — FULL REDESIGN (par 3-5 only).
  * Logical coordinate space: 320 × 580 (width × height), origin top-left.
  *
- * Segment format: { x: centerX, y: centerY, w: width, h: height }
+ * Segment format: { x: centerX, y: centerY, w: width, h: height, elev? }
+ *                  elev raises the platform visually (game units, ~8-30)
  * Bunker  format: { cx, cy, r }
  * Water   format: { x: left, y: top, w, h }
  * Green   format: { cx, cy, r }  — circle (smooth rolling, distinct visual)
  * Trees   format: [{ cx, cy, r }] — circular penalty / OB zones (landing only)
  * Wind    format: { dx, dy, label }
+ *
+ * SPECIAL PADS (act on the rolling ball only — flying shots pass over):
+ * Teleporters: [{ from: {x, y, r}, to: {x, y} }] — one-way warp, keeps velocity
+ * Boosts:      [{ x, y, r, dx, dy }] — conveyor push per frame while on pad
+ * Bouncers:    [{ x, y, r, power }] — launches a moving ball into the air
  *
  * ── PHYSICS THE DESIGNS ARE BUILT ON ─────────────────────────────────────────
  * Max driver carry ≈ 305 units (P6.5, 30° loft, g=0.12). Iron ≈ 208. The putter
@@ -2268,5 +2274,236 @@ export const HOLES = [
     ],
     trees: [],
     wind: { dx: -0.045, dy: 0, label: "W 8" },
+  },
+
+  // ═══════════════ GIMMICK BATCH — teleporters, boosts, bouncers, elevation ═══
+
+  // ── PORTAL PASSAGE ── the cup island is 458 units out — unreachable. Land on
+  // the portal island and the wormhole does the rest. Then just putt.
+  {
+    name: 'Portal Passage',
+    par: 3,
+    tee: { x: 160, y: 540 },
+    cup: { x: 160, y: 82 },
+    segments: [
+      { x: 160, y: 540, w: 90, h: 72 },   // tee island
+      { x: 160, y: 340, w: 70, h: 64 },   // portal island (200 carry)
+      { x: 160, y: 90,  w: 86, h: 74 },   // cup island — portal exit lands here
+    ],
+    green:   { cx: 160, cy: 82, r: 25 },
+    bunkers: [],
+    teleporters: [{ from: { x: 160, y: 340, r: 15 }, to: { x: 160, y: 112 } }],
+    water: [{ x: 0, y: 0, w: 320, h: 580 }],
+    trees: [],
+    wind: { dx: 0.018, dy: 0, label: 'E 3' },
+  },
+
+  // ── BOOST ALLEY ── two conveyor pads fling your roll up the fairway; the
+  // sand belt before the green stops greedy bombers cold.
+  {
+    name: 'Boost Alley',
+    par: 4,
+    tee: { x: 160, y: 520 },
+    cup: { x: 160, y: 120 },
+    segments: [
+      { x: 160, y: 320, w: 80, h: 450 },  // y:95-545
+    ],
+    green:   { cx: 160, cy: 120, r: 26 },
+    bunkers: [
+      { cx: 135, cy: 186, r: 15 }, { cx: 161, cy: 184, r: 15 }, { cx: 186, cy: 186, r: 14 },
+    ],
+    boosts: [
+      { x: 160, y: 430, r: 15, dx: 0, dy: -0.12 },
+      { x: 160, y: 300, r: 15, dx: 0, dy: -0.12 },
+    ],
+    water: [
+      { x: 0,   y: 90, w: 105, h: 470 },
+      { x: 215, y: 90, w: 105, h: 470 },
+    ],
+    trees: [],
+    wind: { dx: 0, dy: 0.012, label: 'N 2' },
+  },
+
+  // ── TRAMPOLINE BAY ── roll through the bounce pad and it launches your ball
+  // over the strait — your rolling speed picks how far you fly.
+  {
+    name: 'Trampoline Bay',
+    par: 3,
+    tee: { x: 160, y: 545 },
+    cup: { x: 160, y: 195 },
+    segments: [
+      { x: 160, y: 545, w: 90, h: 70 },   // tee island
+      { x: 160, y: 355, w: 74, h: 66 },   // springboard island
+      { x: 160, y: 205, w: 90, h: 80 },   // cup island
+    ],
+    green:   { cx: 160, cy: 195, r: 26 },
+    bunkers: [],
+    bouncers: [{ x: 160, y: 350, r: 15, power: 2.5 }],
+    water: [{ x: 0, y: 0, w: 320, h: 580 }],
+    trees: [],
+    wind: { dx: -0.012, dy: 0, label: 'W 2' },
+  },
+
+  // ── THE LIFT ── three rising terraces to an elevated green plateau, with a
+  // sealed sand belt guarding the top step.
+  {
+    name: 'The Lift',
+    par: 4,
+    tee: { x: 160, y: 520 },
+    cup: { x: 160, y: 80 },
+    segments: [
+      { x: 160, y: 450, w: 84, h: 190 },            // ground floor y:355-545
+      { x: 160, y: 270, w: 84, h: 180, elev: 12 },  // mid terrace  y:180-360
+      { x: 160, y: 105, w: 90, h: 150, elev: 24 },  // top plateau  y:30-180
+    ],
+    green:   { cx: 160, cy: 80, r: 24 },
+    bunkers: [
+      { cx: 136, cy: 150, r: 14 }, { cx: 161, cy: 148, r: 14 }, { cx: 185, cy: 150, r: 13 },
+    ],
+    water: [
+      { x: 0,   y: 60, w: 100, h: 470 },
+      { x: 220, y: 60, w: 100, h: 470 },
+    ],
+    trees: [],
+    wind: { dx: -0.024, dy: 0, label: 'W 4' },
+  },
+
+  // ── WORMHOLE ONE-TWO ── hop to the purple portal, warp across the map, then
+  // fire the long diagonal to the cup island.
+  {
+    name: 'Wormhole One-Two',
+    par: 4,
+    tee: { x: 60,  y: 540 },
+    cup: { x: 265, y: 72 },
+    segments: [
+      { x: 60,  y: 540, w: 88, h: 70 },   // tee island
+      { x: 200, y: 430, w: 70, h: 62 },   // portal entry (178 hop)
+      { x: 85,  y: 215, w: 70, h: 62 },   // portal exit island
+      { x: 265, y: 80,  w: 72, h: 64 },   // cup island (225 from exit)
+    ],
+    green:   { cx: 265, cy: 72, r: 22 },
+    bunkers: [],
+    teleporters: [{ from: { x: 200, y: 430, r: 14 }, to: { x: 85, y: 230 } }],
+    water: [{ x: 0, y: 0, w: 320, h: 580 }],
+    trees: [],
+    wind: { dx: 0.024, dy: 0, label: 'E 4' },
+  },
+
+  // ── CONVEYOR CANYON ── an S-canyon with an eastbound conveyor on the cross
+  // corridor — ride it toward the far leg or fight across it.
+  {
+    name: 'Conveyor Canyon',
+    par: 5,
+    tee: { x: 75,  y: 520 },
+    cup: { x: 245, y: 150 },
+    segments: [
+      { x: 75,  y: 460, w: 66,  h: 180 },  // y:370-550
+      { x: 160, y: 365, w: 240, h: 62  },  // x:40-280
+      { x: 245, y: 235, w: 66,  h: 204 },  // y:133-337
+    ],
+    green:   { cx: 245, cy: 150, r: 23 },
+    bunkers: [
+      { cx: 243, cy: 300, r: 14 },
+      { cx: 246, cy: 205, r: 13 },
+    ],
+    boosts: [{ x: 150, y: 365, r: 16, dx: 0.12, dy: 0 }],
+    water: [
+      { x: 141, y: 420, w: 179, h: 160 },
+      { x: 0,   y: 60,  w: 170, h: 240 },
+    ],
+    trees: [],
+    wind: { dx: 0, dy: 0.024, label: 'N 4' },
+  },
+
+  // ── SPRINGBOARD STRAITS ── two shores, two straits, two springboards. Bounce
+  // your roll across the water — or lay up and carry it the old way.
+  {
+    name: 'Springboard Straits',
+    par: 4,
+    tee: { x: 160, y: 515 },
+    cup: { x: 160, y: 95 },
+    segments: [
+      { x: 160, y: 470, w: 180, h: 150 },  // south shore y:395-545
+      { x: 160, y: 300, w: 120, h: 70  },  // mid isle    y:265-335
+      { x: 160, y: 130, w: 160, h: 140 },  // north shore y:60-200
+    ],
+    green:   { cx: 160, cy: 95, r: 24 },
+    bunkers: [
+      { cx: 140, cy: 120, r: 12 }, { cx: 182, cy: 118, r: 12 },
+    ],
+    bouncers: [
+      { x: 160, y: 410, r: 15, power: 2.6 },
+      { x: 160, y: 300, r: 14, power: 2.4 },
+    ],
+    water: [
+      { x: 30, y: 338, w: 260, h: 55 },
+      { x: 30, y: 203, w: 260, h: 60 },
+      { x: 0,  y: 60,  w: 60,  h: 480 },
+      { x: 260, y: 60, w: 60,  h: 480 },
+    ],
+    trees: [],
+    wind: { dx: -0.018, dy: 0, label: 'W 3' },
+  },
+
+  // ── SKYLINE STEPS ── a floating staircase — each stone hovers higher than
+  // the last, ending on a summit green 30 units up in the sky.
+  {
+    name: 'Skyline Steps',
+    par: 5,
+    tee: { x: 160, y: 538 },
+    cup: { x: 160, y: 56 },
+    segments: [
+      { x: 160, y: 538, w: 90, h: 70 },            // tee island
+      { x: 160, y: 378, w: 64, h: 58, elev: 10 },  // step 1 (160)
+      { x: 160, y: 218, w: 64, h: 58, elev: 20 },  // step 2 (160)
+      { x: 160, y: 62,  w: 68, h: 62, elev: 30 },  // summit green (156)
+    ],
+    green:   { cx: 160, cy: 56, r: 21 },
+    bunkers: [],
+    water: [{ x: 0, y: 0, w: 320, h: 580 }],
+    trees: [],
+    wind: { dx: 0.03, dy: 0, label: 'E 5' },
+  },
+
+  // ── THE ACCELERATOR ── one big carry to a wide island whose conveyor feeds
+  // straight toward the pin. Land short and let the pad do the putting.
+  {
+    name: 'The Accelerator',
+    par: 3,
+    tee: { x: 160, y: 510 },
+    cup: { x: 160, y: 205 },
+    segments: [
+      { x: 160, y: 510, w: 90,  h: 74 },  // tee island
+      { x: 160, y: 235, w: 110, h: 96 },  // landing island (275 carry)
+    ],
+    green:   { cx: 160, cy: 205, r: 24 },
+    bunkers: [],
+    boosts: [{ x: 160, y: 258, r: 16, dx: 0, dy: -0.10 }],
+    water: [{ x: 0, y: 0, w: 320, h: 580 }],
+    trees: [],
+    wind: { dx: 0, dy: -0.008, label: 'S 1' },
+  },
+
+  // ── VORTEX SUMMIT ── the grand tour: hop to the portal, warp to the high
+  // plateau, then climb stone to floating stone up to the summit green.
+  {
+    name: 'Vortex Summit',
+    par: 5,
+    tee: { x: 60,  y: 540 },
+    cup: { x: 280, y: 68 },
+    segments: [
+      { x: 60,  y: 540, w: 88, h: 68 },            // tee island
+      { x: 230, y: 435, w: 72, h: 64, elev: 8 },   // portal entry (200 hop)
+      { x: 60,  y: 255, w: 80, h: 70, elev: 26 },  // portal exit plateau
+      { x: 185, y: 175, w: 64, h: 56, elev: 18 },  // way stone (148)
+      { x: 280, y: 75,  w: 74, h: 64, elev: 30 },  // summit green (138)
+    ],
+    green:   { cx: 280, cy: 68, r: 22 },
+    bunkers: [],
+    teleporters: [{ from: { x: 230, y: 435, r: 14 }, to: { x: 60, y: 262 } }],
+    bouncers: [{ x: 185, y: 170, r: 13, power: 2.3 }],
+    water: [{ x: 0, y: 0, w: 320, h: 580 }],
+    trees: [],
+    wind: { dx: -0.03, dy: 0, label: 'W 5' },
   },
 ];
