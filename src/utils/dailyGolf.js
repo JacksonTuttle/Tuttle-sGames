@@ -92,6 +92,50 @@ export async function resetAllDailyGolfScores() {
   } catch { return false; }
 }
 
+// ── PLACEMENT STATS ────────────────────────────────────────────────────────────
+// Final standings only settle once a day is over. Each user settles their OWN
+// past days on load (rules only allow self-writes on users/{uid}): find every
+// day they played that hasn't been counted yet, compute their final rank on
+// that day's board, and bump golfWins / golfRunnerUps / golfThirds.
+export async function settleDailyPlacements(uid) {
+  try {
+    if (!uid) return;
+    const userRef = doc(db, 'users', uid);
+    const uSnap = await getDoc(userRef);
+    const data = uSnap.exists() ? uSnap.data() : {};
+    const settledThrough = data.golfPlacementsThrough ?? '';
+    const today = todayDateStr();
+
+    const mine = await getDocs(query(collection(db, 'dailyGolfScores'), where('uid', '==', uid)));
+    const days = mine.docs.map(d => d.data().date)
+      .filter(ds => ds && ds < today && ds > settledThrough)
+      .sort()
+      .slice(-14);   // bound the catch-up work
+    if (!days.length) return;
+
+    let wins   = data.golfWins       ?? 0;
+    let second = data.golfRunnerUps  ?? 0;
+    let third  = data.golfThirds     ?? 0;
+    for (const ds of days) {
+      const snap = await getDocs(query(
+        collection(db, 'dailyGolfScores'),
+        where('date', '==', ds), orderBy('totalStrokes', 'asc'), limit(100)));
+      const rows = snap.docs.map(d => d.data());
+      const me = rows.find(r => r.uid === uid);
+      if (!me) continue;
+      // Ties share the better rank (two lowest scores = two wins)
+      const rank = 1 + rows.filter(r => r.totalStrokes < me.totalStrokes).length;
+      if (rank === 1) wins++;
+      else if (rank === 2) second++;
+      else if (rank === 3) third++;
+    }
+    await setDoc(userRef, {
+      golfWins: wins, golfRunnerUps: second, golfThirds: third,
+      golfPlacementsThrough: days[days.length - 1],
+    }, { merge: true });
+  } catch {}
+}
+
 export async function updateGolfStats(uid, { totalStrokes, scoreToPar, dateStr: ds }) {
   try {
     const userRef = doc(db, 'users', uid);

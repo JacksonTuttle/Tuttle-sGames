@@ -434,7 +434,7 @@ export const HOLES = [
     segments: [
       { x: 75,  y: 470, w: 64,  h: 200 },  // y:370-570
       { x: 160, y: 370, w: 234, h: 58  },  // x:43-277
-      { x: 245, y: 250, w: 64,  h: 180 },  // y:160-340
+      { x: 245, y: 250, w: 64,  h: 186 },  // y:157-343 — overlaps both cross-corridors
       { x: 160, y: 130, w: 234, h: 58  },  // x:43-277
     ],
     green:   { cx: 75, cy: 130, r: 22 },
@@ -669,8 +669,8 @@ export const HOLES = [
       { x: 80,  y: 390, w: 64, h: 58 },   // station 1 (153)
       { x: 100, y: 238, w: 64, h: 58 },   // station 2 (153)
       { x: 120, y: 86,  w: 64, h: 58 },   // station 3 (153)
-      { x: 200, y: 55,  w: 60, h: 54 },   // station 4 (86)
-      { x: 290, y: 118, w: 56, h: 50 },   // cup island (110)
+      { x: 212, y: 42,  w: 60, h: 54 },   // station 4 (102)
+      { x: 290, y: 118, w: 56, h: 50 },   // cup island (107)
     ],
     green:   { cx: 290, cy: 115, r: 18 },
     bunkers: [],
@@ -766,7 +766,7 @@ export const HOLES = [
       { x: 260, y: 385, w: 70,  h: 70  },  // hop 1  (160 units from tee)
       { x: 60,  y: 280, w: 70,  h: 70  },  // hop 2  (226 units from hop 1)
       { x: 250, y: 185, w: 70,  h: 70  },  // hop 3  (212 units from hop 2)
-      { x: 75,  y: 100, w: 70,  h: 70  },  // hop 4  (195 units from hop 3)
+      { x: 70,  y: 125, w: 70,  h: 70  },  // hop 4  (190 units from hop 3)
       { x: 255, y: 50,  w: 70,  h: 70  },  // hop 5  (187 units from hop 4)
       { x: 130, y: 30,  w: 70,  h: 65  },  // cup island (127 units from hop 5)
     ],
@@ -775,7 +775,7 @@ export const HOLES = [
       { cx: 260, cy: 382, r: 14 },
       { cx: 60,  cy: 277, r: 14 },
       { cx: 250, cy: 182, r: 14 },
-      { cx: 75,  cy: 97,  r: 14 },
+      { cx: 70,  cy: 122, r: 14 },
       { cx: 255, cy: 47,  r: 14 },
       { cx: 130, cy: 28,  r: 16 },
     ],
@@ -793,7 +793,7 @@ export const HOLES = [
     cup: { x: 280, y: 45 },
     segments: [
       { x: 60,  y: 542, w: 88, h: 72 },   // tee island
-      { x: 140, y: 470, w: 54, h: 48 },   // isle 1 (108)
+      { x: 155, y: 455, w: 54, h: 48 },   // isle 1 (129)
       { x: 80,  y: 370, w: 54, h: 48 },   // isle 2 (117)
       { x: 170, y: 290, w: 54, h: 48 },   // isle 3 (120)
       { x: 110, y: 185, w: 54, h: 48 },   // isle 4 (121)
@@ -841,7 +841,7 @@ export const HOLES = [
     cup: { x: 60,  y: 45 },
     segments: [
       { x: 260, y: 545, w: 86, h: 64 },   // tee island
-      { x: 175, y: 475, w: 54, h: 48 },   // life 1 (110)
+      { x: 160, y: 462, w: 54, h: 48 },   // life 1 (130)
       { x: 245, y: 385, w: 54, h: 48 },   // life 2 (114)
       { x: 155, y: 315, w: 54, h: 48 },   // life 3 (114)
       { x: 220, y: 220, w: 54, h: 48 },   // life 4 (115)
@@ -870,9 +870,9 @@ export const HOLES = [
       { x: 66,  y: 348, w: 52, h: 46 },   // hop 2 (110)
       { x: 58,  y: 238, w: 52, h: 46 },   // hop 3 (110)
       { x: 66,  y: 128, w: 52, h: 46 },   // hop 4 (110)
-      { x: 140, y: 58,  w: 52, h: 46 },   // hop 5 (102)
-      { x: 215, y: 90,  w: 52, h: 46 },   // hop 6 (82)
-      { x: 285, y: 58,  w: 54, h: 48 },   // cup island (77)
+      { x: 140, y: 52,  w: 52, h: 46 },   // hop 5 (106)
+      { x: 218, y: 135, w: 52, h: 46 },   // hop 6 (114)
+      { x: 285, y: 58,  w: 54, h: 48 },   // cup island (102)
     ],
     green:   { cx: 285, cy: 55, r: 17 },
     bunkers: [],
@@ -892,7 +892,7 @@ export const HOLES = [
     cup: { x: 285, y: 50 },
     segments: [
       { x: 50,  y: 548, w: 84, h: 64 },   // tee island
-      { x: 122, y: 506, w: 52, h: 46 },   // leg 1 (83)
+      { x: 160, y: 490, w: 52, h: 46 },   // leg 1 (124)
       { x: 65,  y: 404, w: 52, h: 46 },   // leg 2 (117)
       { x: 180, y: 382, w: 52, h: 46 },   // leg 3 (117)
       { x: 124, y: 280, w: 52, h: 46 },   // leg 4 (116)
@@ -919,7 +919,7 @@ export const HOLES = [
     cup: { x: 40,  y: 45 },
     segments: [
       { x: 270, y: 548, w: 84, h: 64 },   // tee island (bottom right)
-      { x: 200, y: 505, w: 50, h: 44 },   // trial 1 (82)
+      { x: 172, y: 500, w: 50, h: 44 },   // trial 1 (109)
       { x: 255, y: 420, w: 50, h: 44 },   // trial 2 (101)
       { x: 150, y: 390, w: 50, h: 44 },   // trial 3 (109)
       { x: 210, y: 300, w: 50, h: 44 },   // trial 4 (108)
@@ -956,7 +956,7 @@ export const HOLES = [
       { x: 95,  y: 185, w: 46, h: 42 },   // station 6 (106)
       { x: 190, y: 130, w: 46, h: 42 },   // station 7 (110)
       { x: 115, y: 60,  w: 46, h: 42 },   // station 8 (103)
-      { x: 215, y: 45,  w: 46, h: 42 },   // station 9 (101)
+      { x: 205, y: 58,  w: 46, h: 42 },   // station 9 (90)
       { x: 283, y: 45,  w: 54, h: 48 },   // cup island — the far summit (68)
     ],
     green:   { cx: 285, cy: 42, r: 16 },
@@ -965,6 +965,7 @@ export const HOLES = [
     trees: [],
     wind: { dx: 0.06, dy: 0, label: 'E 10' },
   },
+
 
   // ═══════════════ GENERATED BATCH 2 — 60 more holes ═════════════════════════
 
@@ -1990,9 +1991,9 @@ export const HOLES = [
     cup: { x: 272, y: 47 },
     segments: [
       { x: 60, y: 545, w: 86, h: 64 },
-      { x: 153, y: 438, w: 58, h: 52 },
-      { x: 119, y: 277, w: 58, h: 52 },
-      { x: 269, y: 194, w: 58, h: 52 },
+      { x: 164, y: 442, w: 58, h: 52 },
+      { x: 122, y: 275, w: 58, h: 52 },
+      { x: 272, y: 189, w: 58, h: 52 },
       { x: 272, y: 49, w: 64, h: 58 },
     ],
     green: { cx: 272, cy: 47, r: 20 },
@@ -2001,219 +2002,121 @@ export const HOLES = [
       { x: 0, y: 0, w: 320, h: 580 },
     ],
     trees: [],
-    wind: { dx: 0.059, dy: 0, label: "E 10" },
+    wind: { dx: -0.048, dy: 0, label: "W 8" },
   },
 
-  // ── THE PIPELINE ── marathon: 5 forced hops, tee→cup 542
+  // ── THE PIPELINE ── marathon: 5 forced hops, tee→cup 545
   {
     name: "The Pipeline",
     par: 5,
     tee: { x: 260, y: 545 },
-    cup: { x: 45, y: 45 },
+    cup: { x: 44, y: 43 },
     segments: [
       { x: 260, y: 545, w: 86, h: 64 },
-      { x: 257, y: 428, w: 56, h: 50 },
-      { x: 135, y: 363, w: 56, h: 50 },
-      { x: 172, y: 228, w: 56, h: 50 },
-      { x: 46, y: 165, w: 56, h: 50 },
-      { x: 45, y: 47, w: 62, h: 56 },
+      { x: 255, y: 395, w: 56, h: 50 },
+      { x: 120, y: 350, w: 56, h: 50 },
+      { x: 175, y: 223, w: 56, h: 50 },
+      { x: 45, y: 176, w: 56, h: 50 },
+      { x: 44, y: 45, w: 62, h: 56 },
     ],
-    green: { cx: 45, cy: 45, r: 19 },
+    green: { cx: 44, cy: 43, r: 19 },
     bunkers: [],
     water: [
       { x: 0, y: 0, w: 320, h: 580 },
     ],
     trees: [],
-    wind: { dx: 0.053, dy: 0, label: "E 9" },
+    wind: { dx: -0.046, dy: 0, label: "W 8" },
   },
 
-  // ── MONSOON ── marathon: 6 forced hops, tee→cup 539
+  // ── MONSOON ── marathon: 6 forced hops, tee→cup 537
   {
     name: "Monsoon",
     par: 5,
     tee: { x: 60, y: 545 },
-    cup: { x: 271, y: 47 },
+    cup: { x: 267, y: 47 },
     segments: [
       { x: 60, y: 545, w: 86, h: 64 },
-      { x: 135, y: 479, w: 52, h: 46 },
-      { x: 89, y: 362, w: 52, h: 46 },
-      { x: 208, y: 315, w: 52, h: 46 },
-      { x: 155, y: 195, w: 52, h: 46 },
-      { x: 276, y: 149, w: 52, h: 46 },
-      { x: 271, y: 49, w: 58, h: 52 },
+      { x: 158, y: 437, w: 52, h: 46 },
+      { x: 93, y: 336, w: 52, h: 46 },
+      { x: 210, y: 311, w: 52, h: 46 },
+      { x: 152, y: 213, w: 52, h: 46 },
+      { x: 257, y: 184, w: 52, h: 46 },
+      { x: 267, y: 49, w: 58, h: 52 },
     ],
-    green: { cx: 271, cy: 47, r: 18 },
+    green: { cx: 267, cy: 47, r: 18 },
     bunkers: [],
     water: [
       { x: 0, y: 0, w: 320, h: 580 },
     ],
     trees: [],
-    wind: { dx: 0.052, dy: 0, label: "E 9" },
+    wind: { dx: -0.045, dy: 0, label: "W 8" },
   },
 
-  // ── THE TREK ── marathon: 7 forced hops, tee→cup 539
+  // ── THE TREK ── marathon: 7 forced hops, tee→cup 537
   {
     name: "The Trek",
     par: 5,
     tee: { x: 260, y: 545 },
-    cup: { x: 52, y: 46 },
+    cup: { x: 52, y: 48 },
     segments: [
       { x: 260, y: 545, w: 86, h: 64 },
-      { x: 270, y: 457, w: 50, h: 44 },
-      { x: 161, y: 420, w: 50, h: 44 },
-      { x: 213, y: 314, w: 50, h: 44 },
-      { x: 101, y: 278, w: 50, h: 44 },
-      { x: 158, y: 171, w: 50, h: 44 },
-      { x: 34, y: 139, w: 50, h: 44 },
-      { x: 52, y: 48, w: 56, h: 50 },
+      { x: 243, y: 394, w: 50, h: 44 },
+      { x: 143, y: 377, w: 50, h: 44 },
+      { x: 201, y: 293, w: 50, h: 44 },
+      { x: 92, y: 279, w: 50, h: 44 },
+      { x: 169, y: 187, w: 50, h: 44 },
+      { x: 51, y: 177, w: 50, h: 44 },
+      { x: 52, y: 50, w: 56, h: 50 },
     ],
-    green: { cx: 52, cy: 46, r: 17 },
+    green: { cx: 52, cy: 48, r: 17 },
     bunkers: [],
     water: [
       { x: 0, y: 0, w: 320, h: 580 },
     ],
     trees: [],
-    wind: { dx: 0.044, dy: 0, label: "E 7" },
+    wind: { dx: -0.044, dy: 0, label: "W 7" },
   },
 
-  // ── CASTAWAY ── marathon: 8 forced hops, tee→cup 541
+  // ── CASTAWAY ── marathon: 8 forced hops, tee→cup 540
   {
     name: "Castaway",
     par: 5,
     tee: { x: 60, y: 545 },
-    cup: { x: 263, y: 42 },
+    cup: { x: 272, y: 46 },
     segments: [
       { x: 60, y: 545, w: 86, h: 64 },
-      { x: 125, y: 499, w: 48, h: 42 },
-      { x: 63, y: 400, w: 48, h: 42 },
-      { x: 186, y: 377, w: 48, h: 42 },
-      { x: 116, y: 276, w: 48, h: 42 },
-      { x: 228, y: 248, w: 48, h: 42 },
-      { x: 172, y: 153, w: 48, h: 42 },
-      { x: 284, y: 125, w: 48, h: 42 },
-      { x: 263, y: 44, w: 54, h: 48 },
+      { x: 166, y: 426, w: 48, h: 42 },
+      { x: 92, y: 345, w: 48, h: 42 },
+      { x: 202, y: 343, w: 48, h: 42 },
+      { x: 132, y: 265, w: 48, h: 42 },
+      { x: 232, y: 258, w: 48, h: 42 },
+      { x: 158, y: 178, w: 48, h: 42 },
+      { x: 275, y: 179, w: 48, h: 42 },
+      { x: 272, y: 48, w: 54, h: 48 },
     ],
-    green: { cx: 263, cy: 42, r: 16 },
+    green: { cx: 272, cy: 46, r: 16 },
     bunkers: [],
     water: [
       { x: 0, y: 0, w: 320, h: 580 },
     ],
     trees: [],
-    wind: { dx: 0.056, dy: 0, label: "E 9" },
+    wind: { dx: -0.044, dy: 0, label: "W 7" },
   },
 
-  // ── THE CROSSING ── marathon: 4 forced hops, tee→cup 541
+  // ── THE CROSSING ── marathon: 4 forced hops, tee→cup 543
   {
     name: "The Crossing",
     par: 5,
     tee: { x: 260, y: 545 },
-    cup: { x: 45, y: 47 },
+    cup: { x: 47, y: 44 },
     segments: [
       { x: 260, y: 545, w: 86, h: 64 },
-      { x: 250, y: 402, w: 58, h: 52 },
-      { x: 106, y: 317, w: 58, h: 52 },
-      { x: 139, y: 156, w: 58, h: 52 },
-      { x: 45, y: 49, w: 64, h: 58 },
+      { x: 249, y: 397, w: 58, h: 52 },
+      { x: 105, y: 310, w: 58, h: 52 },
+      { x: 137, y: 148, w: 58, h: 52 },
+      { x: 47, y: 46, w: 64, h: 58 },
     ],
-    green: { cx: 45, cy: 47, r: 20 },
-    bunkers: [],
-    water: [
-      { x: 0, y: 0, w: 320, h: 580 },
-    ],
-    trees: [],
-    wind: { dx: -0.058, dy: 0, label: "W 10" },
-  },
-
-  // ── TYPHOON ALLEY ── marathon: 5 forced hops, tee→cup 543
-  {
-    name: "Typhoon Alley",
-    par: 5,
-    tee: { x: 60, y: 545 },
-    cup: { x: 275, y: 44 },
-    segments: [
-      { x: 60, y: 545, w: 86, h: 64 },
-      { x: 143, y: 463, w: 56, h: 50 },
-      { x: 104, y: 327, w: 56, h: 50 },
-      { x: 231, y: 264, w: 56, h: 50 },
-      { x: 191, y: 128, w: 56, h: 50 },
-      { x: 275, y: 46, w: 62, h: 56 },
-    ],
-    green: { cx: 275, cy: 44, r: 19 },
-    bunkers: [],
-    water: [
-      { x: 0, y: 0, w: 320, h: 580 },
-    ],
-    trees: [],
-    wind: { dx: 0.049, dy: 0, label: "E 8" },
-  },
-
-  // ── THE PROCESSION ── marathon: 6 forced hops, tee→cup 543
-  {
-    name: "The Procession",
-    par: 5,
-    tee: { x: 260, y: 545 },
-    cup: { x: 51, y: 42 },
-    segments: [
-      { x: 260, y: 545, w: 86, h: 64 },
-      { x: 267, y: 444, w: 52, h: 46 },
-      { x: 146, y: 396, w: 52, h: 46 },
-      { x: 196, y: 278, w: 52, h: 46 },
-      { x: 70, y: 232, w: 52, h: 46 },
-      { x: 130, y: 109, w: 52, h: 46 },
-      { x: 51, y: 44, w: 58, h: 52 },
-    ],
-    green: { cx: 51, cy: 42, r: 18 },
-    bunkers: [],
-    water: [
-      { x: 0, y: 0, w: 320, h: 580 },
-    ],
-    trees: [],
-    wind: { dx: -0.049, dy: 0, label: "W 8" },
-  },
-
-  // ── DRIFTWOOD ── marathon: 7 forced hops, tee→cup 540
-  {
-    name: "Driftwood",
-    par: 5,
-    tee: { x: 60, y: 545 },
-    cup: { x: 277, y: 48 },
-    segments: [
-      { x: 60, y: 545, w: 86, h: 64 },
-      { x: 130, y: 492, w: 50, h: 44 },
-      { x: 78, y: 384, w: 50, h: 44 },
-      { x: 194, y: 351, w: 50, h: 44 },
-      { x: 134, y: 240, w: 50, h: 44 },
-      { x: 262, y: 212, w: 50, h: 44 },
-      { x: 197, y: 99, w: 50, h: 44 },
-      { x: 277, y: 50, w: 56, h: 50 },
-    ],
-    green: { cx: 277, cy: 48, r: 17 },
-    bunkers: [],
-    water: [
-      { x: 0, y: 0, w: 320, h: 580 },
-    ],
-    trees: [],
-    wind: { dx: -0.051, dy: 0, label: "W 9" },
-  },
-
-  // ── ENDLESS SUMMER ── marathon: 8 forced hops, tee→cup 544
-  {
-    name: "Endless Summer",
-    par: 5,
-    tee: { x: 260, y: 545 },
-    cup: { x: 44, y: 44 },
-    segments: [
-      { x: 260, y: 545, w: 86, h: 64 },
-      { x: 282, y: 462, w: 48, h: 42 },
-      { x: 166, y: 438, w: 48, h: 42 },
-      { x: 226, y: 338, w: 48, h: 42 },
-      { x: 113, y: 312, w: 48, h: 42 },
-      { x: 168, y: 214, w: 48, h: 42 },
-      { x: 53, y: 190, w: 48, h: 42 },
-      { x: 116, y: 89, w: 48, h: 42 },
-      { x: 44, y: 46, w: 54, h: 48 },
-    ],
-    green: { cx: 44, cy: 44, r: 16 },
+    green: { cx: 47, cy: 44, r: 20 },
     bunkers: [],
     water: [
       { x: 0, y: 0, w: 320, h: 580 },
@@ -2222,27 +2125,125 @@ export const HOLES = [
     wind: { dx: -0.051, dy: 0, label: "W 8" },
   },
 
-  // ── THE ARMADA ── marathon: 5 forced hops, tee→cup 543
+  // ── TYPHOON ALLEY ── marathon: 5 forced hops, tee→cup 534
   {
-    name: "The Armada",
+    name: "Typhoon Alley",
     par: 5,
     tee: { x: 60, y: 545 },
-    cup: { x: 272, y: 43 },
+    cup: { x: 264, y: 50 },
     segments: [
       { x: 60, y: 545, w: 86, h: 64 },
-      { x: 149, y: 465, w: 56, h: 50 },
-      { x: 94, y: 324, w: 56, h: 50 },
-      { x: 234, y: 265, w: 56, h: 50 },
-      { x: 187, y: 127, w: 56, h: 50 },
-      { x: 272, y: 45, w: 62, h: 56 },
+      { x: 160, y: 429, w: 56, h: 50 },
+      { x: 99, y: 306, w: 56, h: 50 },
+      { x: 234, y: 263, w: 56, h: 50 },
+      { x: 179, y: 141, w: 56, h: 50 },
+      { x: 264, y: 52, w: 62, h: 56 },
     ],
-    green: { cx: 272, cy: 43, r: 19 },
+    green: { cx: 264, cy: 50, r: 19 },
+    bunkers: [],
+    water: [
+      { x: 0, y: 0, w: 320, h: 580 },
+    ],
+    trees: [],
+    wind: { dx: -0.046, dy: 0, label: "W 8" },
+  },
+
+  // ── THE PROCESSION ── marathon: 6 forced hops, tee→cup 536
+  {
+    name: "The Procession",
+    par: 5,
+    tee: { x: 260, y: 545 },
+    cup: { x: 58, y: 47 },
+    segments: [
+      { x: 260, y: 545, w: 86, h: 64 },
+      { x: 247, y: 384, w: 52, h: 46 },
+      { x: 136, y: 358, w: 52, h: 46 },
+      { x: 195, y: 263, w: 52, h: 46 },
+      { x: 78, y: 240, w: 52, h: 46 },
+      { x: 144, y: 143, w: 52, h: 46 },
+      { x: 58, y: 49, w: 58, h: 52 },
+    ],
+    green: { cx: 58, cy: 47, r: 18 },
     bunkers: [],
     water: [
       { x: 0, y: 0, w: 320, h: 580 },
     ],
     trees: [],
     wind: { dx: 0.043, dy: 0, label: "E 7" },
+  },
+
+  // ── DRIFTWOOD ── marathon: 7 forced hops, tee→cup 539
+  {
+    name: "Driftwood",
+    par: 5,
+    tee: { x: 60, y: 545 },
+    cup: { x: 268, y: 46 },
+    segments: [
+      { x: 60, y: 545, w: 86, h: 64 },
+      { x: 162, y: 429, w: 50, h: 44 },
+      { x: 90, y: 341, w: 50, h: 44 },
+      { x: 200, y: 328, w: 50, h: 44 },
+      { x: 131, y: 241, w: 50, h: 44 },
+      { x: 250, y: 232, w: 50, h: 44 },
+      { x: 173, y: 142, w: 50, h: 44 },
+      { x: 268, y: 48, w: 56, h: 50 },
+    ],
+    green: { cx: 268, cy: 46, r: 17 },
+    bunkers: [],
+    water: [
+      { x: 0, y: 0, w: 320, h: 580 },
+    ],
+    trees: [],
+    wind: { dx: -0.059, dy: 0, label: "W 10" },
+  },
+
+  // ── ENDLESS SUMMER ── marathon: 8 forced hops, tee→cup 545
+  {
+    name: "Endless Summer",
+    par: 5,
+    tee: { x: 260, y: 545 },
+    cup: { x: 43, y: 43 },
+    segments: [
+      { x: 260, y: 545, w: 86, h: 64 },
+      { x: 246, y: 387, w: 48, h: 42 },
+      { x: 141, y: 384, w: 48, h: 42 },
+      { x: 212, y: 306, w: 48, h: 42 },
+      { x: 97, y: 308, w: 48, h: 42 },
+      { x: 169, y: 229, w: 48, h: 42 },
+      { x: 68, y: 225, w: 48, h: 42 },
+      { x: 143, y: 144, w: 48, h: 42 },
+      { x: 43, y: 45, w: 54, h: 48 },
+    ],
+    green: { cx: 43, cy: 43, r: 16 },
+    bunkers: [],
+    water: [
+      { x: 0, y: 0, w: 320, h: 580 },
+    ],
+    trees: [],
+    wind: { dx: -0.055, dy: 0, label: "W 9" },
+  },
+
+  // ── THE ARMADA ── marathon: 5 forced hops, tee→cup 539
+  {
+    name: "The Armada",
+    par: 5,
+    tee: { x: 60, y: 545 },
+    cup: { x: 273, y: 48 },
+    segments: [
+      { x: 60, y: 545, w: 86, h: 64 },
+      { x: 169, y: 434, w: 56, h: 50 },
+      { x: 104, y: 308, w: 56, h: 50 },
+      { x: 237, y: 267, w: 56, h: 50 },
+      { x: 182, y: 145, w: 56, h: 50 },
+      { x: 273, y: 50, w: 62, h: 56 },
+    ],
+    green: { cx: 273, cy: 48, r: 19 },
+    bunkers: [],
+    water: [
+      { x: 0, y: 0, w: 320, h: 580 },
+    ],
+    trees: [],
+    wind: { dx: 0.057, dy: 0, label: "E 10" },
   },
 
   // ── MARATHON MAN ── marathon: 6 forced hops, tee→cup 540
@@ -2253,11 +2254,11 @@ export const HOLES = [
     cup: { x: 43, y: 49 },
     segments: [
       { x: 260, y: 545, w: 86, h: 64 },
-      { x: 272, y: 441, w: 52, h: 46 },
-      { x: 142, y: 400, w: 52, h: 46 },
-      { x: 193, y: 280, w: 52, h: 46 },
-      { x: 70, y: 236, w: 52, h: 46 },
-      { x: 129, y: 112, w: 52, h: 46 },
+      { x: 242, y: 388, w: 52, h: 46 },
+      { x: 133, y: 361, w: 52, h: 46 },
+      { x: 190, y: 261, w: 52, h: 46 },
+      { x: 74, y: 238, w: 52, h: 46 },
+      { x: 139, y: 135, w: 52, h: 46 },
       { x: 43, y: 51, w: 58, h: 52 },
     ],
     green: { cx: 43, cy: 49, r: 18 },
@@ -2266,6 +2267,6 @@ export const HOLES = [
       { x: 0, y: 0, w: 320, h: 580 },
     ],
     trees: [],
-    wind: { dx: -0.051, dy: 0, label: "W 8" },
+    wind: { dx: -0.045, dy: 0, label: "W 8" },
   },
 ];

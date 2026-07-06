@@ -10,7 +10,7 @@ import {
   todayDateStr, getDailyHoles,
   fetchTodayScore, submitDailyGolfScore, resetAllDailyGolfScores, listenDailyLeaderboard,
   setDailyGolfComment, updateGolfStats,
-  fetchCourseOverride, setCourseOverride,
+  fetchCourseOverride, setCourseOverride, settleDailyPlacements,
 } from '../../../utils/dailyGolf';
 import { sendFriendRequest, listenFriendUids, listenOutgoingRequests } from '../../../utils/friends';
 import DailyGolfScene from './DailyGolfScene';
@@ -64,6 +64,13 @@ function chipClass(strokes, par) {
 // 1 game unit ≈ 1 yard — straight-line tee→cup distance for the scorecard
 function holeYards(h) {
   return Math.round(Math.hypot(h.cup.x - h.tee.x, h.cup.y - h.tee.y));
+}
+
+// Shift a YYYY-MM-DD date string by whole days (noon anchor avoids DST edges)
+function shiftDate(ds, delta) {
+  const d = new Date(`${ds}T12:00:00`);
+  d.setDate(d.getDate() + delta);
+  return d.toLocaleDateString('en-CA');
 }
 
 function roundWord(rel) {
@@ -348,6 +355,12 @@ function Leaderboard({ entries, myUid, loaded, todayHoles }) {
     ? entries.filter(e => e.uid === myUid || friendUids.includes(e.uid))
     : entries;
 
+  // Tour-style ranks: tied stroke totals share a rank, shown as T1, T2, ...
+  const ranks = shown.map((e, i) =>
+    i > 0 && e.totalStrokes === shown[i - 1].totalStrokes ? null : i + 1);
+  for (let i = 1; i < ranks.length; i++) if (ranks[i] === null) ranks[i] = ranks[i - 1];
+  const rankCounts = ranks.reduce((m, r) => { m[r] = (m[r] ?? 0) + 1; return m; }, {});
+
   const tabBtn = (key, label) => (
     <button
       onClick={() => setLbTab(key)}
@@ -402,7 +415,13 @@ function Leaderboard({ entries, myUid, loaded, todayHoles }) {
               className={`dg-lb-row${isMe ? ' dg-lb-me' : ''}`}
               onClick={() => setExpandedUid(isExpanded ? null : e.uid)}
             >
-              <span className="dg-lb-rank">{medals[i] ?? `#${i + 1}`}</span>
+              <span className="dg-lb-rank">
+                {(() => {
+                  const r = ranks[i], tied = rankCounts[r] > 1;
+                  if (r <= 3) return <>{medals[r - 1]}{tied && <small style={{ fontSize: '0.6em', marginLeft: 1 }}>T{r}</small>}</>;
+                  return tied ? `T${r}` : `#${r}`;
+                })()}
+              </span>
               <PlayerAvatar name={e.name} photoURL={e.photoURL} className="dg-lb-avatar" />
               <span className="dg-lb-name">{e.name}</span>
               {!isMe && !isFriend && (
@@ -542,6 +561,8 @@ export default function DailyGolfGame() {
   const [lbLoaded,       setLbLoaded]       = useState(false);
   const [showHolePicker, setShowHolePicker] = useState(false);
   const [uiDist,         setUiDist]         = useState(0);
+  const [lbDate,         setLbDate]         = useState(todayDateStr());
+  const [lbDayHoles,     setLbDayHoles]     = useState(null);
   const [submitted,      setSubmitted]      = useState(false);
   const [submitError,    setSubmitError]    = useState(false);
   const [showQuit,       setShowQuit]       = useState(false);
@@ -589,6 +610,7 @@ export default function DailyGolfGame() {
 
   // ── BOOT ───────────────────────────────────────────────────────────────────
   useEffect(() => {
+    if (user?.uid) settleDailyPlacements(user.uid);  // count finished days toward Win/2nd/3rd stats
     (async () => {
       // Firestore override first — set when an admin changes the course, so
       // every player sees the same holes. Falls back to the daily seed.
@@ -620,12 +642,33 @@ export default function DailyGolfGame() {
 
   useEffect(() => {
     if (bootState !== 'already_played' && bootState !== 'leaderboard' && !showGameOver) return;
+    // The leaderboard screen can browse past days; other views always show today
+    const viewDate = bootState === 'leaderboard' ? lbDate : dateStr.current;
     setLbLoaded(false);
-    return listenDailyLeaderboard(dateStr.current, (entries) => {
+    return listenDailyLeaderboard(viewDate, (entries) => {
       setLeaderboard(entries);
       setLbLoaded(true);
     });
-  }, [bootState, showGameOver]);
+  }, [bootState, showGameOver, lbDate]);
+
+  // Load the viewed day's course (for per-hole pars in the breakdown) — checks
+  // the admin override first, then falls back to that day's seeded course.
+  useEffect(() => {
+    if (bootState !== 'leaderboard' || lbDate === dateStr.current) { setLbDayHoles(null); return; }
+    let alive = true;
+    (async () => {
+      const ov = await fetchCourseOverride(lbDate);
+      let holes = null;
+      if (ov?.holeNames?.length) {
+        const byName = new Map(HOLES.map(h => [h.name, h]));
+        const mapped = ov.holeNames.map(n => byName.get(n)).filter(Boolean);
+        if (mapped.length === ov.holeNames.length) holes = mapped;
+      }
+      if (!holes) holes = getDailyHoles(lbDate, HOLES).slice(0, 3);
+      if (alive) setLbDayHoles(holes);
+    })();
+    return () => { alive = false; };
+  }, [bootState, lbDate]);
 
   // ── INIT HOLE ──────────────────────────────────────────────────────────────
   const initHole = useCallback((holes, idx, ballState = null) => {
@@ -781,11 +824,11 @@ export default function DailyGolfGame() {
         </div>
         <div className="dg-scroll">
           <p style={{ fontSize: '0.78rem', color: 'rgba(255,255,255,0.4)', textAlign: 'center', margin: '0 0 12px' }}>
-            Plays as a practice round — score is not submitted.
+            Plays as a practice round — score is not submitted. Sorted by par, then length.
           </p>
-          {HOLES.map((h, i) => (
+          {[...HOLES].sort((a, b) => a.par - b.par || holeYards(a) - holeYards(b) || a.name.localeCompare(b.name)).map((h, i) => (
             <button
-              key={i}
+              key={h.name}
               onClick={() => handleAdminPlayHole(h)}
               style={{
                 display: 'flex', alignItems: 'center', gap: 12,
@@ -856,7 +899,7 @@ export default function DailyGolfGame() {
             Practice Round
           </button>
           {!todayScore && <p style={{ fontSize: '0.72rem', color: 'rgba(255,255,255,0.35)', textAlign: 'center', marginBottom: 10, marginTop: 0 }}>Complete today's course first</p>}
-          <button className="dg-btn" onClick={() => setBootState('leaderboard')}>
+          <button className="dg-btn" onClick={() => { setLbDate(todayDateStr()); setBootState('leaderboard'); }}>
             View Leaderboard
           </button>
           {admin && <>
@@ -876,6 +919,20 @@ export default function DailyGolfGame() {
   }
 
   if (bootState === 'leaderboard') {
+    const isToday   = lbDate === dateStr.current;
+    const navBtn = (dir, disabled) => (
+      <button
+        onClick={() => setLbDate(shiftDate(lbDate, dir))}
+        disabled={disabled}
+        style={{
+          width: 34, height: 34, borderRadius: 8, cursor: disabled ? 'default' : 'pointer',
+          background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.12)',
+          color: disabled ? 'rgba(255,255,255,0.2)' : '#fff', fontSize: '1rem',
+        }}
+      >
+        {dir < 0 ? '‹' : '›'}
+      </button>
+    );
     return (
       <div className="dg-screen">
         <div className="dg-header">
@@ -884,8 +941,15 @@ export default function DailyGolfGame() {
           <span className="dg-date">{dateStr.current}</span>
         </div>
         <div className="dg-scroll">
-          <div className="golf-section-label" style={{ marginBottom: 8 }}>Global Leaderboard</div>
-          <Leaderboard entries={leaderboard} myUid={user?.uid} loaded={lbLoaded} todayHoles={todayHoles} />
+          <div className="golf-section-label" style={{ marginBottom: 8 }}>Leaderboard</div>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 12, marginBottom: 10 }}>
+            {navBtn(-1, false)}
+            <span style={{ fontSize: '0.9rem', fontWeight: 700, minWidth: 110, textAlign: 'center' }}>
+              {isToday ? 'Today' : lbDate}
+            </span>
+            {navBtn(1, isToday)}
+          </div>
+          <Leaderboard entries={leaderboard} myUid={user?.uid} loaded={lbLoaded} todayHoles={lbDayHoles ?? todayHoles} />
           {admin && (
             <button className="dg-btn" style={{ marginTop: 16, background: 'rgba(239,68,68,0.18)', color: '#f87171', border: '1px solid rgba(239,68,68,0.3)' }} onClick={handleAdminResetScores}>
               Admin: Reset Scores
@@ -1076,9 +1140,7 @@ export default function DailyGolfGame() {
             <span className="dg-power-label">PWR</span>
           </div>
         )}
-        {(uiPhase === 'idle' || uiPhase === 'aiming') && (
-          <div className="dg-hint">Tap &amp; drag ball to aim · Drag back to cancel · Drag elsewhere to orbit</div>
-        )}
+        <div className="dg-hint">Tap &amp; drag ball to aim · Drag back to cancel · Drag elsewhere to orbit</div>
       </div>
 
       <div className="dg-club-bar">

@@ -30,6 +30,14 @@ export async function fetchStats(uid) {
       winStreak: data.winStreak || 0,
       longestWinStreak: data.longestWinStreak || 0,
       games: data.stats || {},
+      dailyGolf: {
+        played:    data.golfPlayed         || 0,
+        best:      data.golfBestScore      ?? null,
+        bestToPar: data.golfBestScoreToPar ?? null,
+        wins:      data.golfWins           || 0,
+        runnerUps: data.golfRunnerUps      || 0,
+        thirds:    data.golfThirds         || 0,
+      },
     };
   } catch {
     return { winStreak: 0, longestWinStreak: 0, games: {} };

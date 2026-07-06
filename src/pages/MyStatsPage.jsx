@@ -88,6 +88,36 @@ export default function MyStatsPage() {
                 ))}
               </div>
             )}
+
+            {stats.dailyGolf && stats.dailyGolf.played > 0 && (
+              <div className="settings-section">
+                <h2 className="settings-section-label">Daily Golf</h2>
+                <div className="golf-score-row">
+                  <span>Rounds Played</span>
+                  <span><strong>{stats.dailyGolf.played}</strong></span>
+                </div>
+                {stats.dailyGolf.best !== null && (
+                  <div className="golf-score-row">
+                    <span>Best Round</span>
+                    <span><strong>{stats.dailyGolf.best}</strong>{typeof stats.dailyGolf.bestToPar === 'number' && (
+                      <> ({stats.dailyGolf.bestToPar === 0 ? 'E' : stats.dailyGolf.bestToPar > 0 ? `+${stats.dailyGolf.bestToPar}` : stats.dailyGolf.bestToPar})</>
+                    )}</span>
+                  </div>
+                )}
+                <div className="golf-score-row">
+                  <span>🥇 Daily Wins</span>
+                  <span><strong>{stats.dailyGolf.wins}</strong></span>
+                </div>
+                <div className="golf-score-row">
+                  <span>🥈 Runner-ups</span>
+                  <span><strong>{stats.dailyGolf.runnerUps}</strong></span>
+                </div>
+                <div className="golf-score-row">
+                  <span>🥉 Third Places</span>
+                  <span><strong>{stats.dailyGolf.thirds}</strong></span>
+                </div>
+              </div>
+            )}
           </>
         )}
       </div>

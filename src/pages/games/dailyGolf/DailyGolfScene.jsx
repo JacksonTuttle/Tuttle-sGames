@@ -167,15 +167,107 @@ function Platform({ seg, allSegs }) {
 }
 
 // ── WATER ─────────────────────────────────────────────────────────────────────
+// Shared shimmer texture — soft light streaks on blue, animated by drifting the
+// texture offset each frame (one texture for hazards, one for the open ocean).
+function makeWaterTexture(repeat) {
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const g = c.getContext('2d');
+  g.fillStyle = '#1455b0';
+  g.fillRect(0, 0, 128, 128);
+  for (let i = 0; i < 70; i++) {
+    g.fillStyle = `rgba(255,255,255,${0.025 + Math.random() * 0.05})`;
+    g.beginPath();
+    g.ellipse(Math.random() * 128, Math.random() * 128, 5 + Math.random() * 15, 1.5 + Math.random() * 3.5, Math.random() * Math.PI, 0, Math.PI * 2);
+    g.fill();
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(repeat, repeat);
+  return tex;
+}
+let hazardTex = null, oceanTex = null;
+const getHazardTex = () => (hazardTex ??= makeWaterTexture(2));
+const getOceanTex  = () => (oceanTex  ??= makeWaterTexture(26));
+
+// Drifts both water textures — mounted once at scene root so every water
+// surface gently shimmers.
+function WaterAnimator() {
+  useFrame((_, dt) => {
+    const d = Math.min(dt, 0.05);
+    getHazardTex().offset.x += d * 0.010;
+    getHazardTex().offset.y += d * 0.006;
+    getOceanTex().offset.x  += d * 0.012;
+    getOceanTex().offset.y  += d * 0.007;
+  });
+  return null;
+}
+
 function WaterHazard({ water }) {
   const cx = wx(water.x + water.w / 2);
   const cz = wz(water.y + water.h / 2);
   return (
     <mesh position={[cx, -PH / 2 + 0.05, cz]}>
       <boxGeometry args={[water.w * S, 0.24, water.h * S]} />
-      <meshLambertMaterial color="#1455b0" transparent opacity={0.92} />
+      <meshLambertMaterial map={getHazardTex()} color="#3a7bd6" transparent opacity={0.94} />
     </mesh>
   );
+}
+
+// ── ISLAND DECOR ──────────────────────────────────────────────────────────────
+// Small palms and rocks on the rough ring of larger islands — purely cosmetic
+// (kept tiny so they read as scenery, unlike the big OB tree hazards).
+function PalmTree({ pos }) {
+  return (
+    <group position={pos}>
+      <mesh position={[0.03, 0.26, 0]} rotation={[0, 0, -0.14]} castShadow>
+        <cylinderGeometry args={[0.03, 0.045, 0.52, 5]} />
+        <meshLambertMaterial color="#7c4a24" />
+      </mesh>
+      <mesh position={[0.08, 0.56, 0]} castShadow>
+        <coneGeometry args={[0.24, 0.16, 6]} />
+        <meshLambertMaterial color="#2c8f3f" />
+      </mesh>
+      <mesh position={[0.08, 0.65, 0]}>
+        <coneGeometry args={[0.15, 0.13, 6]} />
+        <meshLambertMaterial color="#39a84e" />
+      </mesh>
+    </group>
+  );
+}
+function Rock({ pos }) {
+  return (
+    <mesh position={pos} scale={[1, 0.65, 1]} castShadow>
+      <icosahedronGeometry args={[0.11, 0]} />
+      <meshLambertMaterial color="#6b7280" flatShading />
+    </mesh>
+  );
+}
+function IslandDecor({ hole }) {
+  const decs = useMemo(() => {
+    const out = [];
+    hole.segments.forEach((s, i) => {
+      if (s.w * s.h < 3800) return;                       // only roomy islands
+      const cupOn = hole.cup.x >= s.x - s.w / 2 && hole.cup.x <= s.x + s.w / 2 &&
+                    hole.cup.y >= s.y - s.h / 2 && hole.cup.y <= s.y + s.h / 2;
+      if (cupOn) return;                                  // keep the green clean
+      const h4 = Math.abs(Math.round(s.x * 31 + s.y * 17 + i * 7)) % 4;
+      const [sx, sy] = [[1, 1], [1, -1], [-1, 1], [-1, -1]][h4];
+      const gx = s.x + sx * (s.w / 2 + 4);                // on the rough ring
+      const gy = s.y + sy * (s.h / 2 + 4);
+      const type = Math.abs(Math.round(s.x + s.y + i)) % 3;
+      out.push({
+        pos: [wx(gx), (s.elev || 0) * S + FAIRWAY_Y, wz(gy)],
+        palm: type !== 2,
+        key: `${i}-${gx}-${gy}`,
+      });
+    });
+    return out;
+  }, [hole]);
+
+  return decs.map(d => d.palm
+    ? <PalmTree key={d.key} pos={d.pos} />
+    : <Rock key={d.key} pos={d.pos} />);
 }
 
 // ── BUNKER ────────────────────────────────────────────────────────────────────
@@ -212,10 +304,30 @@ function Cup({ cup, elevY = 0, greenR = CUP_R * 5 }) {
 }
 
 // ── FLAG ──────────────────────────────────────────────────────────────────────
-function Flag({ cup, elevY = 0 }) {
+// Waves harder in stronger wind, points downwind, and a soft beacon rises from
+// the cup so distant pins are easy to spot.
+function Flag({ cup, elevY = 0, wind }) {
   const poleH  = 2.4;
   const cx = wx(cup.x), cz = wz(cup.y);
   const baseY  = elevY + FAIRWAY_Y;
+  const flagRef = useRef();
+  const beamRef = useRef();
+  const windMag = Math.hypot(wind?.dx ?? 0, wind?.dy ?? 0);
+  const windAng = (wind?.dx || wind?.dy) ? Math.atan2(-(wind.dy ?? 0), wind.dx) : 0;
+
+  useFrame(({ clock }) => {
+    const t = clock.elapsedTime;
+    if (flagRef.current) {
+      const amp  = Math.min(0.55, 0.05 + windMag * 8);   // wave amplitude ∝ wind
+      const freq = 1.6 + windMag * 55;                   // flutter speed ∝ wind
+      flagRef.current.rotation.y = windAng + Math.sin(t * freq) * amp;
+      flagRef.current.scale.x    = 1 + Math.sin(t * freq * 1.7) * amp * 0.18;
+    }
+    if (beamRef.current) {
+      beamRef.current.material.opacity = 0.10 + (Math.sin(t * 2.2) + 1) * 0.05;
+    }
+  });
+
   const flagShape = new THREE.Shape();
   flagShape.moveTo(0,    0);
   flagShape.lineTo(0.66, -0.28);
@@ -227,9 +339,19 @@ function Flag({ cup, elevY = 0 }) {
         <cylinderGeometry args={[0.025, 0.025, poleH, 6]} />
         <meshLambertMaterial color="#f8fafc" />
       </mesh>
-      <mesh position={[cx, baseY + poleH - 0.28, cz]}>
-        <shapeGeometry args={[flagShape]} />
-        <meshBasicMaterial color="#dc2626" side={THREE.DoubleSide} />
+      <group ref={flagRef} position={[cx, baseY + poleH - 0.28, cz]}>
+        <mesh>
+          <shapeGeometry args={[flagShape]} />
+          <meshBasicMaterial color="#dc2626" side={THREE.DoubleSide} />
+        </mesh>
+      </group>
+      {/* Cup beacon — gentle pulsing light column visible from across the map */}
+      <mesh ref={beamRef} position={[cx, baseY + 1.5, cz]}>
+        <cylinderGeometry args={[0.07, 0.15, 3.0, 10, 1, true]} />
+        <meshBasicMaterial
+          color="#7dffb0" transparent opacity={0.14} depthWrite={false}
+          side={THREE.DoubleSide} blending={THREE.AdditiveBlending}
+        />
       </mesh>
     </group>
   );
@@ -534,7 +656,7 @@ void main() {
 }
 `;
 
-const GRASS_COUNT    = 450;
+const GRASS_COUNT    = 680;
 const GRASS_GROUND_Y = -PH / 2 - 0.35;
 
 function GrassField({ gsRef }) {
@@ -573,7 +695,7 @@ function GrassField({ gsRef }) {
       if (Math.abs(x) < 7 && Math.abs(z) < 7) continue;
       dummy.position.set(x, GRASS_GROUND_Y, z);
       dummy.rotation.y = Math.random() * Math.PI;
-      dummy.scale.setScalar(0.5 + Math.random() * 0.9);
+      dummy.scale.setScalar(0.8 + Math.random() * 1.5);   // long grass
       dummy.updateMatrix();
       mesh.setMatrixAt(placed++, dummy.matrix);
     }
@@ -650,7 +772,7 @@ function HoleObjects({ hole }) {
         });
       }).map((b, i) => <Bunker key={i} bunker={b} elevY={getElevY(b.cx, b.cy)} />)}
       <Cup  cup={hole.cup} elevY={cupElevY} greenR={cupGreenR} />
-      <Flag cup={hole.cup} elevY={cupElevY} />
+      <Flag cup={hole.cup} elevY={cupElevY} wind={hole.wind} />
       {hole.trees?.map((t, i)      => <Tree key={i} tree={t} elevY={getElevY(t.cx, t.cy)} />)}
     </>
   );
@@ -1024,9 +1146,13 @@ function SceneContent({
     }
   });
 
+  // Long grass belongs on land holes only — on island holes the ocean covers
+  // the ground plane and grass tips would poke out of the open water.
+  const grassy = !hole?.water?.some(w => w.x <= 0 && w.y <= 0 && w.w >= 320 && w.h >= 580);
+
   return (
     <>
-      <GrassField gsRef={gsRef} />
+      {grassy && <GrassField gsRef={gsRef} />}
       <HoleObjects hole={hole} />
       <Ball gsRef={gsRef} fallingRef={fallingRef} />
       <Trail gsRef={gsRef} />
@@ -1078,11 +1204,21 @@ export default function DailyGolfScene({
       />
       <hemisphereLight skyColor="#1a3a6e" groundColor="#050e1a" intensity={0.55} />
 
-      {/* Ground plane — endless ocean on island holes, dark night ground on land */}
-      <mesh position={[0, -PH / 2 - (isIslandHole ? 0.02 : 0.35), 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
-        <planeGeometry args={[300, 300]} />
-        <meshLambertMaterial color={isIslandHole ? '#0f4a8f' : '#070f1c'} />
-      </mesh>
+      {/* Ground plane — endless shimmering ocean on island holes, dark grassy
+          night ground on land holes */}
+      <WaterAnimator />
+      {isIslandHole ? (
+        <mesh position={[0, -PH / 2 - 0.02, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+          <planeGeometry args={[300, 300]} />
+          <meshLambertMaterial map={getOceanTex()} color="#2f6fc4" />
+        </mesh>
+      ) : (
+        <mesh position={[0, -PH / 2 - 0.35, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+          <planeGeometry args={[300, 300]} />
+          <meshLambertMaterial color="#0a1a10" />
+        </mesh>
+      )}
+      {isIslandHole && hole && <IslandDecor hole={hole} />}
 
       <SceneContent
         gsRef={gsRef}
