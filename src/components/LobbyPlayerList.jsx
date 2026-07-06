@@ -18,7 +18,7 @@ import { sendFriendRequest } from '../utils/friends';
  * Players who aren't friends (and don't have a pending request) get an
  * "Add Friend" button so you don't have to leave the lobby to add them.
  */
-export default function LobbyPlayerList({ players, numAI, difficulty, currentUid, showYou = false, aiAvatarStyle, aiBadgeStyle, ready = {}, onKick }) {
+export default function LobbyPlayerList({ players, numAI, difficulty, currentUid, showYou = false, aiAvatarStyle, aiBadgeStyle, ready = {}, onKick, onKickAI }) {
   const streaks = useWinStreaks(players);
   const { friendUids, pendingUids } = useFriendStatus(currentUid);
   const [sentUids, setSentUids] = useState(new Set());
@@ -72,6 +72,9 @@ export default function LobbyPlayerList({ players, numAI, difficulty, currentUid
           <PlayerAvatar name="AI" photoURL={null} emoji={aiAvatarEmoji(`ai_${i}`)} style={aiAvatarStyle} />
           <span>AI {i + 1}</span>
           <span className="golf-status-badge" style={aiBadgeStyle}>{difficulty}</span>
+          {onKickAI && (
+            <button className="golf-btn small danger" onClick={() => onKickAI(i)}>Kick</button>
+          )}
         </div>
       ))}
     </div>

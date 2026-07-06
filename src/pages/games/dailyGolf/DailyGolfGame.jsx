@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { auth } from '../../../firebase';
+import { doc, getDoc } from 'firebase/firestore';
+import { auth, db } from '../../../firebase';
 import { isAdmin } from '../../../utils/admin';
 import { useMyPhotoURL } from '../../../hooks/useMyPhotoURL';
 import PlayerAvatar from '../../../components/PlayerAvatar';
@@ -340,6 +341,7 @@ function Leaderboard({ entries, myUid, loaded, todayHoles }) {
   const [friendUids,  setFriendUids]  = useState([]);
   const [pendingUids, setPendingUids] = useState([]);
   const [lbTab,       setLbTab]       = useState('global');
+  const [profiles,    setProfiles]    = useState({});
 
   useEffect(() => {
     if (!myUid) return;
@@ -347,6 +349,20 @@ function Leaderboard({ entries, myUid, loaded, todayHoles }) {
     const unsubP = listenOutgoingRequests(myUid, reqs => setPendingUids(reqs.map(r => r.toUid)));
     return () => { unsubF(); unsubP(); };
   }, [myUid]);
+
+  // Resolve fresh profiles from users/{uid} — score docs freeze name/photo at
+  // submit time, so renames and new pictures wouldn't show otherwise. Also
+  // carries the founder flag for the badge.
+  useEffect(() => {
+    let alive = true;
+    Promise.all(entries.map(async e => {
+      try {
+        const s = await getDoc(doc(db, 'users', e.uid));
+        return [e.uid, s.exists() ? s.data() : {}];
+      } catch { return [e.uid, {}]; }
+    })).then(pairs => { if (alive) setProfiles(Object.fromEntries(pairs)); });
+    return () => { alive = false; };
+  }, [entries]);
 
   if (!loaded) return <p className="dg-lb-empty">Loading…</p>;
   if (!entries.length) return <p className="dg-lb-empty">No scores yet — be the first!</p>;
@@ -422,8 +438,22 @@ function Leaderboard({ entries, myUid, loaded, todayHoles }) {
                   return tied ? `T${r}` : `#${r}`;
                 })()}
               </span>
-              <PlayerAvatar name={e.name} photoURL={e.photoURL} className="dg-lb-avatar" />
-              <span className="dg-lb-name">{e.name}</span>
+              <PlayerAvatar
+                name={profiles[e.uid]?.displayName || e.name}
+                photoURL={profiles[e.uid]?.photoURL ?? e.photoURL}
+                className="dg-lb-avatar"
+              />
+              <span className="dg-lb-name">
+                {profiles[e.uid]?.displayName || e.name}
+                {profiles[e.uid]?.founder && (
+                  <span style={{
+                    marginLeft: 6, padding: '1px 6px', borderRadius: 5,
+                    fontSize: '0.55rem', fontWeight: 800, letterSpacing: '0.06em',
+                    background: 'rgba(250,204,21,0.18)', border: '1px solid rgba(250,204,21,0.45)',
+                    color: '#fde047', verticalAlign: 'middle',
+                  }}>FOUNDER</span>
+                )}
+              </span>
               {!isMe && !isFriend && (
                 <button
                   className={`dg-lb-add${isPending ? ' sent' : ''}`}
@@ -969,7 +999,7 @@ export default function DailyGolfGame() {
       todayHoles={todayHoles}
       shareToast={shareToast}
       onShare={handleShare}
-      onBack={() => navigate('/home')}
+      onBack={() => setBootState('menu')}
       onPractice={() => { isPracticeRef.current = true; initHole(todayHoles, 0); setHoleStrokes([]); setBootState('done'); }}
       onAdminResetScores={admin ? handleAdminResetScores : null}
       onAdminChangeCourse={admin ? handleAdminChangeCourse : null}
@@ -1185,7 +1215,7 @@ export default function DailyGolfGame() {
           title="Leave Game?"
           message={isPracticeRef.current ? 'Exit or restart your practice round.' : 'Your progress is saved. Resume from the menu when you\'re ready.'}
           actions={[
-            { label: 'Leave',        className: 'golf-modal-btn', onClick: () => navigate('/home') },
+            { label: 'Leave',        className: 'golf-modal-btn', onClick: () => { setShowQuit(false); setBootState('menu'); } },
             ...(isPracticeRef.current ? [{
               label: 'Restart',
               className: 'golf-btn',

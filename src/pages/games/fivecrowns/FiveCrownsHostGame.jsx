@@ -113,6 +113,19 @@ export default function FiveCrownsHostGame() {
     }
   };
 
+  // Host removes an AI seat while waiting — frees the seat for another human
+  const handleKickAI = async () => {
+    if (!roomId || numAI <= 0) return;
+    const next = numAI - 1;
+    setNumAI(next);
+    try {
+      await updateDoc(doc(db, 'fivecrownRooms', roomId), {
+        'settings.numAI': next,
+        maxHumanPlayers: 8 - next,
+      });
+    } catch {}
+  };
+
   const handleKick = async (uid) => {
     if (!roomId) return;
     try {
@@ -140,7 +153,7 @@ export default function FiveCrownsHostGame() {
           <div className="golf-setup-group">
             <label>AI Opponents (optional)</label>
             <div className="golf-option-row">
-              {[0, 1, 2, 3, 4, 5, 6, 7].map(n => (
+              {[0, 1, 2, 3, 4, 5, 6].map(n => (
                 <button
                   key={n}
                   className={`golf-option-btn${numAI === n ? ' selected' : ''}`}
@@ -278,6 +291,7 @@ export default function FiveCrownsHostGame() {
             aiAvatarStyle={AI_AVATAR_STYLE}
             ready={ready}
             onKick={handleKick}
+            onKickAI={handleKickAI}
           />
         </div>
 

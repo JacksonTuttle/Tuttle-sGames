@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Navigate, Outlet } from 'react-router-dom';
 import { onAuthStateChanged } from 'firebase/auth';
 import { auth } from '../../firebase';
+import { syncFounderFlag } from '../../utils/admin';
 
 /**
  * ProtectedRoute — layout route that guards all private pages.
@@ -23,6 +24,7 @@ export default function ProtectedRoute() {
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, user => {
       setAuthState(user ? 'in' : 'out');
+      if (user) syncFounderFlag(user);  // stamp founder:true on the founder's users doc
     });
     return unsub;
   }, []);

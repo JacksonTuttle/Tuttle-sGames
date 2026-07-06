@@ -16,6 +16,18 @@ import { doc, onSnapshot, setDoc } from 'firebase/firestore';
 import { db } from '../firebase';
 
 export const ADMIN_EMAILS = ['admin@gmail.com', 'jacksontuttlemail@gmail.com'];
+export const FOUNDER_EMAIL = 'jacksontuttlemail@gmail.com';
+
+export function isFounder(user) {
+  return !!user && user.email === FOUNDER_EMAIL;
+}
+
+/** Stamp founder:true on the founder's own users doc so every screen that
+ *  resolves profiles from users/{uid} can render the Founder badge. */
+export async function syncFounderFlag(user) {
+  if (!isFounder(user)) return;
+  try { await setDoc(doc(db, 'users', user.uid), { founder: true }, { merge: true }); } catch {}
+}
 
 export const GAME_STATUSES = ['enabled', 'test-all', 'test-admin', 'disabled'];
 

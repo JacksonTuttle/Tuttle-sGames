@@ -6,7 +6,9 @@ import {
   reauthenticateWithCredential,
   EmailAuthProvider,
 } from 'firebase/auth';
-import { auth } from '../../firebase';
+import { doc, getDoc, setDoc } from 'firebase/firestore';
+import { auth, db } from '../../firebase';
+import { todayDateStr } from '../../utils/dailyGolf';
 import AuthLayout from './AuthLayout';
 import styles from './Login.module.css';
 import PlayerAvatar from '../../components/PlayerAvatar';
@@ -69,6 +71,15 @@ export default function EditProfile() {
     try {
       const displayName = `${firstName.trim()} ${lastName.trim()}`.trim();
       await updateProfile(user, { displayName });
+      // Sync to the shared users doc so OTHER players see the new name
+      // (leaderboards, friends lists, etc. resolve names from users/{uid})
+      await setDoc(doc(db, 'users', user.uid), { displayName }, { merge: true });
+      // If they already posted today's golf score, refresh the name on it too
+      try {
+        const scoreRef = doc(db, 'dailyGolfScores', `${todayDateStr()}_${user.uid}`);
+        const snap = await getDoc(scoreRef);
+        if (snap.exists()) await setDoc(scoreRef, { name: displayName }, { merge: true });
+      } catch {}
       setProfileSuccess('Name updated!');
     } catch {
       setProfileError('Failed to update name. Try again.');
