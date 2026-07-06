@@ -315,8 +315,11 @@ describe('buildInitialFCState', () => {
     expect(state.players[1].isAI).toBe(true);
     expect(state.players[1].difficulty).toBe('hard');
     expect(state.round).toBe(1);
-    expect(state.currentPlayerUid).toBe('u1');
-    expect(state.startingPlayerUid).toBe('u1');
+    // The starting player is chosen at random - assert it's a real seat and
+    // that the current player matches it.
+    const uids = state.players.map(p => p.uid);
+    expect(uids).toContain(state.startingPlayerUid);
+    expect(state.currentPlayerUid).toBe(state.startingPlayerUid);
     expect(Object.keys(state.hands)).toHaveLength(3);
     expect(state.hands['u1']).toHaveLength(handSize(1));
   });

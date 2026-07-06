@@ -134,9 +134,10 @@ describe('buildInitialMultiplayerState', () => {
     expect(state.scores['u2']).toEqual([]);
   });
 
-  it('sets the first player as current', () => {
+  it('starts with a randomly chosen seated player as current', () => {
     const state = buildInitialMultiplayerState(players);
-    expect(state.currentPlayerUid).toBe('u1');
+    // Starting player is random by design - it must be one of the seats.
+    expect(state.players.map(p => p.uid)).toContain(state.currentPlayerUid);
   });
 
   it('respects totalRounds option', () => {

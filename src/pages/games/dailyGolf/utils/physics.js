@@ -1,0 +1,280 @@
+/**
+ * physics.js — the complete Daily Golf ball-physics engine, as pure functions
+ * over a mutable game-state object (gs). Extracted from DailyGolfGame.jsx so
+ * the simulation is unit-testable without React.
+ *
+ * gs shape: { ball: {x,y,z}, vx, vy, vz, trail[], phase, prevBall, strokes,
+ *             hole, club, lipout }
+ * Phases: idle | aiming | flying | rolling | water | trees | scored
+ */
+
+// ── CONSTANTS ─────────────────────────────────────────────────────────────────
+
+export const GRAVITY       = 0.12;
+export const BOUNCE_REST   = 0.38;
+export const LAND_FRIC     = 0.85;
+export const BALL_RADIUS   = 5;
+export const SEG_TOL       = 3;   // segment boundary tolerance; bridges junction gaps
+export const CUP_RADIUS    = 11;
+export const MAX_CUP_SPEED = 3.5;
+export const MAX_TRAIL     = 24;
+export const GREEN_FRIC    = 0.984; // smooth rolling on green
+export const FRINGE_PAD    = 18;    // units outside green radius = fringe
+
+export const CLUBS = {
+  driver: { label: 'D', maxPower: 6.5, loft: 30, gFriction: 0.989, color: '#4ade80', name: 'Driver', range: 'Long' },
+  iron:   { label: 'I', maxPower: 6.0, loft: 22, gFriction: 0.984, color: '#facc15', name: 'Iron',   range: 'Mid'  },
+  putter: { label: 'P', maxPower: 2.5, loft:  0, gFriction: 0.975, color: '#60a5fa', name: 'Putter', range: 'Short'},
+};
+
+// ── GEOMETRY HELPERS ──────────────────────────────────────────────────────────
+
+export function inSegment(x, y, seg) {
+  return (
+    x >= seg.x - seg.w / 2 - SEG_TOL &&
+    x <= seg.x + seg.w / 2 + SEG_TOL &&
+    y >= seg.y - seg.h / 2 - SEG_TOL &&
+    y <= seg.y + seg.h / 2 + SEG_TOL
+  );
+}
+export function inAnySegment(x, y, segs) { return segs.some(s => inSegment(x, y, s)); }
+
+// Inset boundary: ball center must be at least BALL_RADIUS inside each edge so
+// the ball sphere never visually overlaps the wall geometry.
+function inSegmentInset(x, y, seg) {
+  const r = BALL_RADIUS;
+  return (
+    x >= seg.x - seg.w / 2 + r && x <= seg.x + seg.w / 2 - r &&
+    y >= seg.y - seg.h / 2 + r && y <= seg.y + seg.h / 2 - r
+  );
+}
+function inAnySegmentInset(x, y, segs) { return segs.some(s => inSegmentInset(x, y, s)); }
+
+// Manhattan distance outside the inset zone — 0 if inside, positive if outside.
+// Used to detect when a ball trapped in the wall zone is moving back toward the fairway.
+function insetExcess(x, y, segs) {
+  let best = Infinity;
+  for (const s of segs) {
+    const r  = BALL_RADIUS;
+    const ex = Math.max(0, Math.abs(x - s.x) - (s.w / 2 - r));
+    const ey = Math.max(0, Math.abs(y - s.y) - (s.h / 2 - r));
+    if (ex + ey < best) best = ex + ey;
+  }
+  return best;
+}
+
+export function inBunker(x, y, bunkers) { return bunkers.some(b => Math.hypot(x - b.cx, y - b.cy) < b.r - BALL_RADIUS * 0.5); }
+export function inWater(x, y, water)    { return water.some(w => x >= w.x && x <= w.x + w.w && y >= w.y && y <= w.y + w.h); }
+export function inTrees(x, y, trees)    { return Array.isArray(trees) && trees.some(t => Math.hypot(x - t.cx, y - t.cy) < t.r); }
+
+function getTerrainFriction(ball, hole, clubFr) {
+  if (hole.green) {
+    const d = Math.hypot(ball.x - hole.green.cx, ball.y - hole.green.cy);
+    if (d < hole.green.r)              return Math.max(clubFr, GREEN_FRIC);
+    if (d < hole.green.r + FRINGE_PAD) return Math.max(clubFr, 0.9800);
+  }
+  return clubFr;
+}
+
+// ── FLIGHT ────────────────────────────────────────────────────────────────────
+
+export function updateFlying(gs) {
+  if (gs.hole.wind) {
+    gs.vx += gs.hole.wind.dx;
+    gs.vy += gs.hole.wind.dy;
+  }
+  gs.vz -= GRAVITY;
+  gs.ball.x += gs.vx;
+  gs.ball.y += gs.vy;
+  gs.ball.z += gs.vz;
+
+  gs.trail.push({ x: gs.ball.x, y: gs.ball.y, z: gs.ball.z });
+  if (gs.trail.length > MAX_TRAIL) gs.trail.shift();
+
+  if (gs.ball.z <= 0) {
+    gs.ball.z = 0;
+    const { x, y } = gs.ball;
+
+    if (!inAnySegment(x, y, gs.hole.segments)) {
+      if (inTrees(x, y, gs.hole.trees)) { gs.phase = 'trees'; return; }
+      gs.phase = 'water'; return; // off platform = OB penalty
+    }
+
+    // Determine landing surface modifiers
+    const onGreen  = gs.hole.green && Math.hypot(x - gs.hole.green.cx, y - gs.hole.green.cy) < gs.hole.green.r;
+    const onBunker = inBunker(x, y, gs.hole.bunkers);
+
+    if (onBunker) {
+      // Ball buries in sand — no bounce
+      gs.vz = 0;
+      gs.vx *= 0.55;
+      gs.vy *= 0.55;
+      gs.trail = [];
+      gs.phase = 'rolling';
+    } else {
+      const localFric = onGreen ? LAND_FRIC * 0.92 : LAND_FRIC;
+      gs.vz = 0;
+      gs.vx *= localFric;
+      gs.vy *= localFric;
+      gs.trail = [];
+      gs.phase = 'rolling';
+    }
+  }
+}
+
+// ── SPECIAL PADS ──────────────────────────────────────────────────────────────
+// Teleporters, speed boosts and bounce pads act on the ROLLING ball only
+// (classic mini-golf rules — flying shots pass straight over them).
+export function applyPads(gs) {
+  const h = gs.hole;
+
+  // Teleporter: entering the pad warps the ball to the exit, velocity intact.
+  for (const t of (h.teleporters || [])) {
+    if (Math.hypot(gs.ball.x - t.from.x, gs.ball.y - t.from.y) < (t.from.r ?? 14)) {
+      gs.ball.x = t.to.x;
+      gs.ball.y = t.to.y;
+      gs.prevBall = { x: t.to.x, y: t.to.y };  // OB after a warp replays from the exit
+      break;
+    }
+  }
+
+  // Speed boost: conveyor-style push while the ball is on the pad.
+  for (const b of (h.boosts || [])) {
+    if (Math.hypot(gs.ball.x - b.x, gs.ball.y - b.y) < (b.r ?? 15)) {
+      gs.vx += b.dx || 0;
+      gs.vy += b.dy || 0;
+      const sp = Math.hypot(gs.vx, gs.vy);
+      if (sp > 7) { gs.vx *= 7 / sp; gs.vy *= 7 / sp; }
+    }
+  }
+
+  // Bounce pad: launches a moving ball into the air along its current line.
+  for (const p of (h.bouncers || [])) {
+    if (Math.hypot(gs.ball.x - p.x, gs.ball.y - p.y) < (p.r ?? 14)) {
+      if (Math.hypot(gs.vx, gs.vy) >= 0.5) {   // a near-stopped ball just rests on it
+        gs.vz = p.power ?? 2.4;
+        gs.trail = [];
+        gs.phase = 'flying';
+        return;
+      }
+    }
+  }
+}
+
+// ── ROLLING ───────────────────────────────────────────────────────────────────
+
+export function updateRolling(gs) {
+  applyPads(gs);
+  if (gs.phase === 'flying') return;  // a bounce pad just launched the ball
+
+  const clubFr = CLUBS[gs.club].gFriction;
+  const fr = getTerrainFriction(gs.ball, gs.hole, clubFr);
+  gs.vx *= fr;
+  gs.vy *= fr;
+
+  if (inBunker(gs.ball.x, gs.ball.y, gs.hole.bunkers)) {
+    gs.vx *= 0.90;
+    gs.vy *= 0.90;
+  }
+
+  if (Math.hypot(gs.vx, gs.vy) < 0.12) {
+    gs.vx = 0; gs.vy = 0;
+    gs.phase = 'idle';
+    return;
+  }
+
+  // Sub-step to prevent tunneling through walls at high speed.
+  // Each sub-step moves the ball at most BALL_RADIUS * 0.8 units so the
+  // collision check can never skip past a wall in a single frame.
+  const speed = Math.hypot(gs.vx, gs.vy);
+  const steps = Math.max(1, Math.ceil(speed / (BALL_RADIUS * 0.8)));
+  const svx = gs.vx / steps;
+  const svy = gs.vy / steps;
+
+  for (let s = 0; s < steps; s++) {
+    const nx = gs.ball.x + svx;
+    const ny = gs.ball.y + svy;
+    const segs = gs.hole.segments;
+
+    if (inAnySegmentInset(nx, ny, segs)) {
+      // Ball fits cleanly — sphere stays clear of all walls
+      gs.ball.x = nx; gs.ball.y = ny;
+    } else {
+      // If ball is already in the wall zone (past inset boundary) and this move
+      // reduces the excess distance, allow it so the ball can escape back to the
+      // fairway instead of bouncing repeatedly and getting stuck.
+      const currExcess = insetExcess(gs.ball.x, gs.ball.y, segs);
+      const nextExcess = insetExcess(nx, ny, segs);
+      if (currExcess > 0 && nextExcess < currExcess && inAnySegment(nx, ny, segs)) {
+        gs.ball.x = nx; gs.ball.y = ny;
+      } else if (inAnySegment(nx, ny, segs) &&
+                 segs.filter(sg => inSegment(nx, ny, sg)).length >= 2) {
+        // Ball is in a junction gap between 2+ segments — bridge it
+        gs.ball.x = nx; gs.ball.y = ny;
+      } else {
+        // Ball sphere would touch or cross a wall — reflect velocity.
+        // Determine which axis is blocked by checking inset clearance per axis.
+        const xClear = inAnySegmentInset(nx, gs.ball.y, segs) ||
+          (inAnySegment(nx, gs.ball.y, segs) &&
+           segs.filter(sg => inSegment(nx, gs.ball.y, sg)).length >= 2);
+        const yClear = inAnySegmentInset(gs.ball.x, ny, segs) ||
+          (inAnySegment(gs.ball.x, ny, segs) &&
+           segs.filter(sg => inSegment(gs.ball.x, ny, sg)).length >= 2);
+
+        if (xClear && !yClear) {
+          gs.ball.x = nx; gs.vy *= -0.65; // slide x, bounce y
+        } else if (!xClear && yClear) {
+          gs.ball.y = ny; gs.vx *= -0.65; // slide y, bounce x
+        } else if (inAnySegment(gs.ball.x, gs.ball.y, segs)) {
+          gs.vx *= -0.65; gs.vy *= -0.65; // corner — bounce both
+        } else {
+          gs.phase = 'water'; return;
+        }
+        break;
+      }
+    }
+  }
+}
+
+// ── CUP ───────────────────────────────────────────────────────────────────────
+
+export function checkCup(gs) {
+  if (gs.ball.z > 0.5) return;
+  const d     = Math.hypot(gs.ball.x - gs.hole.cup.x, gs.ball.y - gs.hole.cup.y);
+  const speed = Math.hypot(gs.vx, gs.vy);
+
+  if (d < CUP_RADIUS) {
+    if (speed < MAX_CUP_SPEED) {
+      // Sinks in
+      gs.ball = { x: gs.hole.cup.x, y: gs.hole.cup.y, z: 0 };
+      gs.vx = 0; gs.vy = 0; gs.vz = 0;
+      gs.phase = 'scored';
+    } else if (speed < MAX_CUP_SPEED * 2.8) {
+      // Lip-out: redirect tangentially around the rim
+      const ang = Math.atan2(gs.ball.y - gs.hole.cup.y, gs.ball.x - gs.hole.cup.x);
+      gs.ball.x = gs.hole.cup.x + Math.cos(ang) * (CUP_RADIUS + BALL_RADIUS);
+      gs.ball.y = gs.hole.cup.y + Math.sin(ang) * (CUP_RADIUS + BALL_RADIUS);
+      // Pick the tangent that matches the ball's current direction of travel
+      const tang1 = ang + Math.PI * 0.5;
+      const tang2 = ang - Math.PI * 0.5;
+      const dot1  = gs.vx * Math.cos(tang1) + gs.vy * Math.sin(tang1);
+      const tangent = dot1 >= 0 ? tang1 : tang2;
+      const lipSpeed = speed * 0.52;
+      gs.vx = Math.cos(tangent) * lipSpeed;
+      gs.vy = Math.sin(tangent) * lipSpeed;
+      gs.lipout = (gs.lipout || 0) + 1;  // count lip-outs for optional UI feedback
+    }
+    // above 2.8× MAX_CUP_SPEED: ball burns through, no interaction
+  }
+}
+
+// ── CLUB SELECTION ────────────────────────────────────────────────────────────
+
+export function autoSelectClub(gs) {
+  if (!gs) return null;
+  if (gs.strokes === 0) return 'driver';
+  const distToCup = Math.hypot(gs.ball.x - gs.hole.cup.x, gs.ball.y - gs.hole.cup.y);
+  if (distToCup < 80)  return 'putter';
+  if (distToCup < 230) return 'iron';
+  return 'driver';
+}

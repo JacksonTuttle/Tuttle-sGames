@@ -1,4 +1,14 @@
 /* ============================================================
+   Tailwind v4 — utilities only. Preflight (the base reset) is
+   deliberately NOT imported so the hand-built game CSS below and
+   in each game's stylesheet keeps rendering exactly as designed.
+   Use Tailwind utility classes freely in components.
+   ============================================================ */
+@layer theme, base, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities);
+
+/* ============================================================
    "Midnight Card Lounge" — art-deco casino theme
    Deep emerald felt + brass/gold foil + warm ivory ink,
    set in a Fraunces/Manrope display-serif & geometric-sans pairing.

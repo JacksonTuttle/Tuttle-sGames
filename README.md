@@ -1,134 +1,181 @@
 # TuttlesGames
 
-A mobile-first multiplayer card game platform built with React and Firebase. Play against friends in real time or challenge an AI opponent — all from your phone.
+A mobile-first multiplayer game platform built with React, Three.js and Firebase.
+Play card games against friends in real time, challenge an AI, or grind the
+brutal 3D **Daily Golf** course — all from your phone at
+[tuttlesgames.com](https://tuttlesgames.com).
 
 ## Games
 
-### Golf (Card Game)
-A 6-card game where the goal is the **lowest score**. Each player's 6 cards are arranged in a 3×2 grid. Cards in the same column that match cancel each other out (worth 0 points). After 9 holes the player with the lowest total wins.
+### Daily Golf (3D)
+A daily mini-golf challenge rendered in Three.js. Everyone plays the **same 3
+holes each day** (seeded by the date); one official round per day, then the
+global leaderboard settles it.
 
-**Modes**
-- **Play vs AI** — 1–3 AI opponents at Easy / Medium / Hard difficulty, 3–18 holes
-- **Multiplayer** — host a room with a 6-character code, friends join from anywhere
+- **110-hole course pool**, par 3–5 only, tuned to the real ball physics: max
+  driver carry is ~305 units, so par-4+ cups are provably unreachable in one
+  shot (a test suite enforces this for every hole)
+- **Hazards & gimmicks** — water, bunkers, OB trees, wind that curves flight,
+  one-way **teleporters**, conveyor **speed boosts**, **bounce pads**, and
+  floating **elevated platforms**
+- **Scoring** — full tour vocabulary from Condor (−4) to Double Bogey, with
+  tour-style tie ranks (T1, T2, …) on the leaderboard
+- **Leaderboards** — Global and Friends tabs, browsable back through previous
+  days, with live-resolved names/photos and a Founder badge
+- **Stats** — rounds played, best round, daily Wins / Runner-ups / Thirds
+- Admins can swap the day's course (synced to all players via Firestore),
+  reset scores, play any hole, and rename players
 
-### Five Crowns (Card Game)
-An 11-round rummy-style game played with a 116-card deck (5 suits, ranks 3–K, plus Jokers). Each round deals more cards (round *N* deals *N + 2*) and a different rank goes wild — Jokers are always wild. Build your hand into books (matching rank) and runs (consecutive same-suit cards), then go out by the time your hand is fully arranged. Lowest cumulative score after 11 rounds wins.
+### Golf (card game)
+A 6-card game where the goal is the **lowest score**. Cards sit in a 3×2 grid;
+matching cards in a column cancel to zero. Knocking ends the round — but the
+**Curt Rule** stacks +10 penalties on a knocker who gets beaten.
 
-**Modes**
-- **Play vs AI** — 1–3 AI opponents at Easy / Medium / Hard difficulty
-- **Multiplayer** — host a room with a 6-character code, friends join from anywhere
+### Five Crowns (card game)
+An 11-round rummy variant on a 116-card, 5-suit deck. Each round deals more
+cards and shifts the wild rank; build books and runs and go out cheap. A live
+"Sitting at" readout shows what your hand would score right now.
 
-**In-game extras**
-- A live "Sitting at: _N_pt" readout shows only you what your hand would score if the round ended right now
-- The active opponent's seat is automatically scrolled to the center of the row and highlighted, so you always know whose turn it is
+### Blackjack *(test mode)*
+A single persistent 6-seat table, AI-filled until humans sit down. Coin
+economy with a daily bonus, chip betting, and Perfect Pairs / 21+3 /
+Insurance side bets. The table drives itself transactionally — no host needed.
 
 **Shared multiplayer features (Golf & Five Crowns)**
-- Real-time updates via Firestore (no polling)
-- Disconnected players are automatically replaced by an AI and can reconnect mid-game
-- Host migration — if the host leaves, the next human player takes over seamlessly
-- Starting player rotates each round (like a dealer button)
+- Real-time rooms over Firestore snapshots (no polling), 6-character join codes
+- Up to 8 players; host can add up to 6 AI opponents (Easy/Medium/Hard) and
+  kick AI seats from the lobby to free them for humans
+- Disconnected players are replaced by AI and can reconnect mid-game;
+  host migration if the host leaves
+- Lobby chat, friend invites, ready-up flow, win streaks
+
+**Platform features**
+- Friends system (6-char friend codes, requests, DMs, game invites)
+- Per-game rules available in-game via the "?" button
+- App-wide sound toggle (synthesized Web Audio effects — no audio files)
+- Admin controls: per-game rollout status (enabled / test / hidden), beta users
 
 ## Tech Stack
 
 | Layer | Library |
 |---|---|
 | UI | React 19 + Vite 7 |
+| 3D | Three.js via @react-three/fiber + drei |
 | Routing | React Router 7 |
 | Auth | Firebase Auth |
 | Database | Cloud Firestore |
-| Styling | Plain CSS (no framework) |
-| Testing | Vitest + Testing Library |
+| Styling | Hand-built CSS design system + Tailwind CSS v4 utilities |
+| Testing | Vitest + Testing Library (jsdom) |
 | Icons | Lucide React |
 | Deploy | GitHub Pages via `gh-pages` |
+
+**Tailwind note:** Tailwind v4 runs in utilities-only mode — Preflight (the
+base reset) is deliberately not imported, so the hand-built "Midnight Card
+Lounge" design system keeps full control of base styles. Use Tailwind utility
+classes freely in components; they compose cleanly on top of the game CSS.
 
 ## Getting Started
 
 ```bash
-# Install dependencies
 npm install
-
-# Start the dev server
-npm run dev
-
-# Run tests
-npm test
-
-# Build for production
-npm run build
-
-# Deploy to GitHub Pages
-npm run deploy
+npm run dev        # vite dev server
+npm run test:run   # full vitest suite
+npm run build      # production build (version injected from package.json)
 ```
+
+## Deploying
+
+```bash
+git add . && git commit -m "..." && git push   # commit source first
+npm run deploy                                  # build + publish to gh-pages
+```
+
+GitHub Pages serves the `gh-pages` branch at tuttlesgames.com (CNAME in
+`public/`). GitHub's automatic "pages build and deployment" workflow
+occasionally fails with *"Deployment failed, try again later"* — re-running
+`npm run deploy` (or re-running the failed job in the Actions tab) sorts it out.
 
 ## Project Structure
 
 ```
 src/
-├── components/
-│   ├── Cards.css          # Shared playing card & grid styles
-│   ├── PlayingCard.jsx    # Single card renderer (face-up / face-down / selectable)
-│   └── CardGrid.jsx       # 3×2 card grid used by all game screens
-│
-├── hooks/
-│   ├── usePresence.js     # Firebase heartbeat — detects disconnected players
-│   └── useToast.js        # Auto-dismiss toast notifications
-│
-├── utils/
-│   ├── deck.js            # Generic deck utilities (shuffle, score, hand complete)
-│   └── format.js          # Shared string helpers (shortName)
-│
+├── components/          # shared UI: PlayingCard, CardGrid, RulesButton,
+│                        #   LobbyPlayerList, PlayerAvatar, ConfirmModal, …
+├── hooks/               # shared hooks: presence, turn alerts, win streaks, …
+├── utils/               # shared logic: deck, friends, dailyGolf (Firestore),
+│                        #   admin/roles, preferences, synthesized sound, …
 ├── pages/
-│   ├── auth/              # Login, create account, forgot/reset password, edit profile
+│   ├── auth/            # login, signup, profile, ProtectedRoute guard
 │   ├── games/
-│   │   ├── golf/
-│   │   │   ├── GolfAIGame.jsx          # Single-player vs AI
-│   │   │   ├── GolfMultiplayerGame.jsx # Real-time multiplayer game screen
-│   │   │   ├── GolfHostGame.jsx        # Create a multiplayer room
-│   │   │   ├── GolfJoinGame.jsx        # Join by room code
-│   │   │   ├── GolfLobby.jsx           # Pre-game lobby
-│   │   │   ├── GolfHowToPlay.jsx       # Rules screen
-│   │   │   ├── css/Golf.css            # Golf-specific layout styles (shared "Midnight Card Lounge" theme base)
-│   │   │   └── utils/gameLogic.js      # Golf game logic & AI
-│   │   └── fivecrowns/
-│   │       ├── FiveCrownsAIGame.jsx          # Single-player vs AI
-│   │       ├── FiveCrownsMultiplayerGame.jsx # Real-time multiplayer game screen
-│   │       ├── FiveCrownsHostGame.jsx        # Create a multiplayer room
-│   │       ├── FiveCrownsJoinGame.jsx        # Join by room code
-│   │       ├── FiveCrownsLobby.jsx           # Pre-game lobby
-│   │       ├── FiveCrownsHowToPlay.jsx       # Rules screen
-│   │       ├── css/FiveCrowns.css            # Five Crowns garnet/crimson accent theme
-│   │       └── utils/gameLogic.js            # Five Crowns game logic & AI
-│   ├── GamesPage.jsx      # Game selection / home screen
-│   ├── SettingsPage.jsx   # User settings
-│   └── HomePage.jsx       # Tab shell (Games / Settings)
+│   │   ├── golf/        # card golf: AI + multiplayer + lobby + rules + logic
+│   │   ├── fivecrowns/  # five crowns: AI + multiplayer + lobby + rules + logic
+│   │   ├── blackjack/   # persistent table + rules + logic
+│   │   └── dailyGolf/
+│   │       ├── DailyGolfGame.jsx    # game controller + screens + HUD
+│   │       ├── DailyGolfScene.jsx   # Three.js scene: input, ball, camera, aim
+│   │       ├── scene/               # scene modules:
+│   │       │   ├── constants.js     #   world scale + coordinate helpers
+│   │       │   ├── Platform.jsx     #   segments, rough, seamless walls
+│   │       │   ├── water.jsx        #   shimmer textures + downwind drift
+│   │       │   ├── decor.jsx        #   palms, rocks, shader grass field
+│   │       │   ├── pads.jsx         #   teleporter/boost/bounce visuals
+│   │       │   └── objects.jsx      #   bunkers, cup, waving flag, trees
+│   │       ├── components/          # Leaderboard (+CommentBox),
+│   │       │                        #   AlreadyPlayedScreen
+│   │       └── utils/
+│   │           ├── physics.js       # the ball engine (pure, unit-tested)
+│   │           ├── scoring.js       # chip classes, yardage, date helpers
+│   │           ├── persistence.js   # localStorage round progress
+│   │           └── courses.js       # the 110-hole course pool
+│   ├── GamesPage.jsx    # game selection / home
+│   ├── MyStatsPage.jsx  # win streaks, records, Daily Golf placements
+│   └── SettingsPage.jsx # sound toggle + admin rollout controls
 │
-└── __tests__/             # Vitest test suites (51 tests)
-    ├── utils/
-    ├── components/
-    └── games/golf/
+└── __tests__/           # mirrors src/ — includes a course validator that
+                         #   checks all 110 holes against the physics rules
 ```
 
 ## Architecture Notes
 
-**Shared card components** — `PlayingCard` and `CardGrid` are game-agnostic. Adding a new card game means importing these instead of rebuilding card rendering from scratch.
+**Daily Golf physics as pure functions** — the entire ball simulation
+(`utils/physics.js`) mutates a plain game-state object and knows nothing about
+React or Three.js. The scene calls `updateFlying`/`updateRolling`/`checkCup`
+per frame; tests drive the same functions headlessly.
 
-**Dynamic card sizing** — card dimensions use CSS custom properties (`--cw`, `--ch`) driven by `clamp()` and `dvw` units. All font sizes and border radii derive from these variables, so cards scale proportionally across every screen size with no media queries.
+**Course design rules are executable** — `courses.test.js` validates every
+hole: par 3–5 only, tee→cup distance scaling with par (≥ 260/340/400), par-4+
+cups beyond a single wind-assisted max flight (~305 units + drift), islands
+either exactly connected or ≥ 24 units apart (closer breaks wall rendering and
+lets the ball bridge the gap), all hops flyable, and every special pad on a
+platform.
 
-**Card flip animation** — triggered by React's key-change remount trick: `key={idx + '-' + card.faceUp}`. When a card flips, the key changes, the component remounts, and the CSS `@keyframes card-flip-reveal` animation fires automatically.
+**Shared card components** — `PlayingCard` and `CardGrid` are game-agnostic.
+Adding a new card game means importing these instead of rebuilding card
+rendering from scratch.
 
-**Multiplayer sync** — all game state lives in a single Firestore document (`golfRooms/{roomId}/gameState` or `fivecrownRooms/{roomId}/gameState`). Every client subscribes via `onSnapshot`. The host is the only client that writes AI moves and round transitions, preventing race conditions.
+**Multiplayer sync** — all card-game state lives in a single Firestore
+document per room. Every client subscribes via `onSnapshot`; the host is the
+only client that writes AI moves and round transitions. Blackjack instead uses
+`runTransaction` so any connected client can safely drive the shared table.
 
-**"Midnight Card Lounge" theme** — a shared art-deco felt-and-gold visual identity (`--felt`, `--ink`, `--gold` custom properties in `index.css`) underlies every game screen. Each game then layers in its own accent: Golf uses the base gold palette, Five Crowns adds a garnet/crimson accent (`--fc-accent` in `FiveCrowns.css`) scoped under `.fc-scope`.
+**Profiles resolve live** — score docs and room seats freeze a copy of
+name/photo at write time, but display surfaces resolve fresh values from
+`users/{uid}` so renames and new pictures propagate. Friend requests use
+deterministic `fromUid_toUid` doc ids so duplicates are structurally impossible.
 
-## Firebase Setup
+**"Midnight Card Lounge" theme** — a shared art-deco felt-and-gold visual
+identity (`--felt`, `--ink`, `--gold` custom properties in `index.css`)
+underlies every screen; each game layers its own accent on top (e.g. Five
+Crowns' garnet `.fc-scope` overrides).
 
-Create a `.env` file (or set environment variables) with your Firebase project credentials:
+## Firestore
 
-```
-VITE_FIREBASE_API_KEY=...
-VITE_FIREBASE_AUTH_DOMAIN=...
-VITE_FIREBASE_PROJECT_ID=...
-VITE_FIREBASE_STORAGE_BUCKET=...
-VITE_FIREBASE_MESSAGING_SENDER_ID=...
-VITE_FIREBASE_APP_ID=...
-```
+Collections: `golfRooms`, `fivecrownRooms`, `blackjackTables`, `users`,
+`friendCodes`, `friendRequests`, `friendships`, `gameInvites`, `dmThreads`,
+`dailyGolfScores`, `dailyGolfCourses`, `appConfig`.
+
+Security rules live in the Firebase console. Key invariants:
+- every doc is writable only by the user(s) it names — no cross-user writes,
+  with a narrow `friendUids` exception and admin-email overrides
+- `dailyGolfCourses` and `appConfig` are admin-write only
+- daily scores are self-write; admins may delete for daily resets
