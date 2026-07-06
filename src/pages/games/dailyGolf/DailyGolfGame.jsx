@@ -10,6 +10,7 @@ import {
   todayDateStr, getDailyHoles,
   fetchTodayScore, submitDailyGolfScore, resetAllDailyGolfScores, listenDailyLeaderboard,
   setDailyGolfComment, updateGolfStats,
+  fetchCourseOverride, setCourseOverride,
 } from '../../../utils/dailyGolf';
 import { sendFriendRequest, listenFriendUids, listenOutgoingRequests } from '../../../utils/friends';
 import DailyGolfScene from './DailyGolfScene';
@@ -331,6 +332,7 @@ function Leaderboard({ entries, myUid, loaded, todayHoles }) {
   const [expandedUid, setExpandedUid] = useState(null);
   const [friendUids,  setFriendUids]  = useState([]);
   const [pendingUids, setPendingUids] = useState([]);
+  const [lbTab,       setLbTab]       = useState('global');
 
   useEffect(() => {
     if (!myUid) return;
@@ -341,6 +343,25 @@ function Leaderboard({ entries, myUid, loaded, todayHoles }) {
 
   if (!loaded) return <p className="dg-lb-empty">Loading…</p>;
   if (!entries.length) return <p className="dg-lb-empty">No scores yet — be the first!</p>;
+
+  const shown = lbTab === 'friends'
+    ? entries.filter(e => e.uid === myUid || friendUids.includes(e.uid))
+    : entries;
+
+  const tabBtn = (key, label) => (
+    <button
+      onClick={() => setLbTab(key)}
+      style={{
+        flex: 1, padding: '8px 0', borderRadius: 8, cursor: 'pointer',
+        fontSize: '0.82rem', fontWeight: 700,
+        background: lbTab === key ? 'rgba(74,222,128,0.16)' : 'rgba(255,255,255,0.05)',
+        border: `1px solid ${lbTab === key ? 'rgba(74,222,128,0.4)' : 'rgba(255,255,255,0.1)'}`,
+        color: lbTab === key ? '#4ade80' : 'rgba(255,255,255,0.55)',
+      }}
+    >
+      {label}
+    </button>
+  );
 
   const handleAddFriend = async (ev, e) => {
     ev.stopPropagation();
@@ -362,7 +383,14 @@ function Leaderboard({ entries, myUid, loaded, todayHoles }) {
 
   return (
     <div className="dg-leaderboard">
-      {entries.map((e, i) => {
+      <div style={{ display: 'flex', gap: 8, marginBottom: 10 }}>
+        {tabBtn('global', 'Global')}
+        {tabBtn('friends', 'Friends')}
+      </div>
+      {lbTab === 'friends' && !shown.length && (
+        <p className="dg-lb-empty">No friends on the board yet — add some from the Global tab!</p>
+      )}
+      {shown.map((e, i) => {
         const rel = e.scoreToPar === 0 ? 'E' : e.scoreToPar > 0 ? `+${e.scoreToPar}` : `${e.scoreToPar}`;
         const isMe       = e.uid === myUid;
         const isFriend   = friendUids.includes(e.uid);
@@ -477,19 +505,11 @@ function AlreadyPlayedScreen({ score, leaderboard, lbLoaded, myUid, todayHoles, 
   );
 }
 
-// ── COURSE SAVE / RESTORE (admin Change Course persists across navigation) ────
-
-function saveCourse(date, holes) {
-  try { localStorage.setItem(`dg_course_${date}`, JSON.stringify(holes)); } catch {}
-}
-function loadCourse(date) {
-  try { const v = localStorage.getItem(`dg_course_${date}`); return v ? JSON.parse(v) : null; } catch { return null; }
-}
-
 // ── PROGRESS SAVE / RESTORE ───────────────────────────────────────────────────
+// (Course overrides live in Firestore now — see fetchCourseOverride.)
 
-function saveProgress(date, holeIdx, holeStrokes, ballState = null) {
-  try { localStorage.setItem(`dg_save_${date}`, JSON.stringify({ holeIdx, holeStrokes, ballState })); } catch {}
+function saveProgress(date, holeIdx, holeStrokes, ballState = null, courseVersion = 0) {
+  try { localStorage.setItem(`dg_save_${date}`, JSON.stringify({ holeIdx, holeStrokes, ballState, courseVersion })); } catch {}
 }
 function loadProgress(date) {
   try { const v = localStorage.getItem(`dg_save_${date}`); return v ? JSON.parse(v) : null; } catch { return null; }
@@ -569,17 +589,33 @@ export default function DailyGolfGame() {
 
   // ── BOOT ───────────────────────────────────────────────────────────────────
   useEffect(() => {
-    const savedCourse = loadCourse(dateStr.current);
-    const holes = savedCourse || getDailyHoles(dateStr.current, HOLES).slice(0, 3);
-    setTodayHoles(holes);
-    fetchTodayScore(user?.uid).then(score => {
+    (async () => {
+      // Firestore override first — set when an admin changes the course, so
+      // every player sees the same holes. Falls back to the daily seed.
+      let holes = null;
+      const override = await fetchCourseOverride(dateStr.current);
+      if (override?.holeNames?.length) {
+        const byName = new Map(HOLES.map(h => [h.name, h]));
+        const mapped = override.holeNames.map(n => byName.get(n)).filter(Boolean);
+        if (mapped.length === override.holeNames.length) {
+          holes = mapped;
+          courseVersionRef.current = override.version ?? 1;
+        }
+      }
+      if (!holes) holes = getDailyHoles(dateStr.current, HOLES).slice(0, 3);
+      setTodayHoles(holes);
+
+      const score = await fetchTodayScore(user?.uid);
       if (score) {
         setTodayScore(score);
       } else {
-        savedProgressRef.current = loadProgress(dateStr.current);
+        const saved = loadProgress(dateStr.current);
+        // Discard in-round progress from before an admin course swap
+        savedProgressRef.current =
+          saved && (saved.courseVersion ?? 0) === courseVersionRef.current ? saved : null;
       }
       setBootState('menu');
-    });
+    })();
   }, []);
 
   useEffect(() => {
@@ -654,7 +690,13 @@ export default function DailyGolfGame() {
     const newSeed  = `${dateStr.current}_v${courseVersionRef.current}`;
     const excludeNames = todayHoles.map(h => h.name);
     const newHoles = getDailyHoles(newSeed, HOLES, excludeNames).slice(0, 3);
-    saveCourse(dateStr.current, newHoles);
+    try {
+      // Publish to Firestore so ALL players get the new course, not just this device
+      await setCourseOverride(dateStr.current, newHoles.map(h => h.name), courseVersionRef.current);
+    } catch {
+      alert('Course change failed — add a Firestore rule allowing writes to dailyGolfCourses.');
+      return;
+    }
     setTodayHoles(newHoles);
     setTodayScore(null);
     clearProgress(dateStr.current);
@@ -721,7 +763,7 @@ export default function DailyGolfGame() {
         setSubmitted(true); // practice mode — no submission needed
       }
     } else {
-      saveProgress(dateStr.current, nextIdx, completed);
+      saveProgress(dateStr.current, nextIdx, completed, null, courseVersionRef.current);
       initHole(todayHoles, nextIdx);
     }
   };
@@ -1012,7 +1054,7 @@ export default function DailyGolfGame() {
               if (gs) setUiDist(Math.round(Math.hypot(gs.ball.x - gs.hole.cup.x, gs.ball.y - gs.hole.cup.y)));
               if (gs && gs.strokes > 0) {
                 saveProgress(dateStr.current, uiHoleIdxRef.current, holeStrokesRef.current,
-                  { x: gs.ball.x, y: gs.ball.y, strokes: gs.strokes });
+                  { x: gs.ball.x, y: gs.ball.y, strokes: gs.strokes }, courseVersionRef.current);
                 const next = autoSelectClub(gs);
                 if (next) setClub(next);
               }

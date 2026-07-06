@@ -39,6 +39,21 @@ export function getDailyHoles(dateStr, allHoles, excludeNames = []) {
 
 // ── FIRESTORE ──────────────────────────────────────────────────────────────────
 
+// Admin course override — stored in Firestore so EVERY player gets the same
+// course when an admin swaps it (localStorage would only change this device).
+export async function fetchCourseOverride(dateStr) {
+  try {
+    const snap = await getDoc(doc(db, 'dailyGolfCourses', dateStr));
+    return snap.exists() ? snap.data() : null;
+  } catch { return null; }
+}
+
+export async function setCourseOverride(dateStr, holeNames, version) {
+  await setDoc(doc(db, 'dailyGolfCourses', dateStr), {
+    date: dateStr, holeNames, version, updatedAt: Date.now(),
+  });
+}
+
 export async function fetchTodayScore(uid) {
   try {
     const snap = await getDoc(doc(db, 'dailyGolfScores', `${todayDateStr()}_${uid}`));
@@ -107,7 +122,7 @@ export function listenDailyLeaderboard(dateStr, callback) {
     collection(db, 'dailyGolfScores'),
     where('date', '==', dateStr),
     orderBy('totalStrokes', 'asc'),
-    limit(20)
+    limit(100)
   );
   return onSnapshot(q, snap => callback(snap.docs.map(d => d.data())), () => callback([]));
 }

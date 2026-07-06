@@ -1,6 +1,6 @@
 import { useRef, useEffect, useCallback, useMemo } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { OrbitControls } from '@react-three/drei';
+import { OrbitControls, Stars } from '@react-three/drei';
 import * as THREE from 'three';
 
 // ── World → Three.js coordinate helpers ──────────────────────────────────────
@@ -111,7 +111,7 @@ function Platform({ seg, allSegs }) {
   const botRight  = botExp.some(r   => xMax  - r[1] < CT);
 
   const cornerGeom = [WALL_T, wallH, WALL_T];
-  const cornerMat  = <meshLambertMaterial color="#e06030" />;
+  const cornerMat  = <meshLambertMaterial color="#b5713d" />;
   const lx = -(fw / 2 + ROUGH - WALL_T / 2);
   const rx =   fw / 2 + ROUGH - WALL_T / 2;
   const tz = -(fd / 2 + ROUGH - WALL_T / 2);
@@ -1046,6 +1046,11 @@ export default function DailyGolfScene({
 }) {
   const controlsRef = useRef();
 
+  // Island holes (water covers the whole logical canvas) float on an endless
+  // ocean instead of a black void; land holes keep the dark night ground.
+  const isIslandHole = !!hole?.water?.some(w => w.x <= 0 && w.y <= 0 && w.w >= 320 && w.h >= 580);
+  const skyColor = isIslandHole ? '#0c2440' : '#0d1a2e';
+
   return (
     <Canvas
       shadows
@@ -1053,8 +1058,10 @@ export default function DailyGolfScene({
       camera={{ fov: 65 }}
       style={{ width: '100%', height: '100%', display: 'block' }}
     >
-      <color attach="background" args={['#0d1a2e']} />
-      <fog attach="fog" args={['#0d1a2e', 18, 70]} />
+      <color attach="background" args={[skyColor]} />
+      <fog attach="fog" args={[skyColor, 18, 70]} />
+
+      <Stars radius={90} depth={35} count={1800} factor={3.2} saturation={0} fade speed={0.6} />
 
       <ambientLight intensity={0.72} />
       <directionalLight
@@ -1071,10 +1078,10 @@ export default function DailyGolfScene({
       />
       <hemisphereLight skyColor="#1a3a6e" groundColor="#050e1a" intensity={0.55} />
 
-      {/* Ground plane — fades into fog at distance */}
-      <mesh position={[0, -PH / 2 - 0.35, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+      {/* Ground plane — endless ocean on island holes, dark night ground on land */}
+      <mesh position={[0, -PH / 2 - (isIslandHole ? 0.02 : 0.35), 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
         <planeGeometry args={[300, 300]} />
-        <meshLambertMaterial color="#070f1c" />
+        <meshLambertMaterial color={isIslandHole ? '#0f4a8f' : '#070f1c'} />
       </mesh>
 
       <SceneContent
