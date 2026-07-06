@@ -43,15 +43,16 @@ export function CommentBox({ uid, dateStr, initialComment }) {
           onKeyDown={e => e.key === 'Enter' && handlePost()}
         />
         <button
-          className="dg-btn primary w-auto shrink-0 px-4 py-2.5"
+          className="dg-btn primary"
+          style={{ width: 'auto', padding: '10px 16px', flexShrink: 0 }}
           onClick={handlePost}
           disabled={status === 'saving' || !text.trim()}
         >
           {status === 'saving' ? '…' : status === 'saved' ? 'Update' : 'Post'}
         </button>
       </div>
-      {status === 'saved' && <p className="dg-saved mt-0.5 mb-0">Comment posted!</p>}
-      {status === 'error' && <p className="dg-save-error mt-0.5 mb-0">Failed to post — check your connection.</p>}
+      {status === 'saved' && <p className="dg-saved"   style={{ margin: '2px 0 0' }}>Comment posted!</p>}
+      {status === 'error' && <p className="dg-save-error" style={{ margin: '2px 0 0' }}>Failed to post — check your connection.</p>}
     </div>
   );
 }
@@ -100,11 +101,13 @@ export default function Leaderboard({ entries, myUid, loaded, todayHoles }) {
   const tabBtn = (key, label) => (
     <button
       onClick={() => setLbTab(key)}
-      className={`flex-1 py-2 rounded-lg cursor-pointer text-[0.82rem] font-bold border ${
-        lbTab === key
-          ? 'bg-green-400/15 border-green-400/40 text-green-400'
-          : 'bg-white/5 border-white/10 text-white/55'
-      }`}
+      style={{
+        flex: 1, padding: '8px 0', borderRadius: 8, cursor: 'pointer',
+        fontSize: '0.82rem', fontWeight: 700,
+        background: lbTab === key ? 'rgba(74,222,128,0.16)' : 'rgba(255,255,255,0.05)',
+        border: `1px solid ${lbTab === key ? 'rgba(74,222,128,0.4)' : 'rgba(255,255,255,0.1)'}`,
+        color: lbTab === key ? '#4ade80' : 'rgba(255,255,255,0.55)',
+      }}
     >
       {label}
     </button>
@@ -145,7 +148,7 @@ export default function Leaderboard({ entries, myUid, loaded, todayHoles }) {
 
   return (
     <div className="dg-leaderboard">
-      <div className="flex gap-2 mb-2.5">
+      <div style={{ display: 'flex', gap: 8, marginBottom: 10 }}>
         {tabBtn('global', 'Global')}
         {tabBtn('friends', 'Friends')}
       </div>
@@ -167,7 +170,7 @@ export default function Leaderboard({ entries, myUid, loaded, todayHoles }) {
               <span className="dg-lb-rank">
                 {(() => {
                   const r = ranks[i], tied = rankCounts[r] > 1;
-                  if (r <= 3) return <>{medals[r - 1]}{tied && <small className="text-[0.6em] ml-px">T{r}</small>}</>;
+                  if (r <= 3) return <>{medals[r - 1]}{tied && <small style={{ fontSize: '0.6em', marginLeft: 1 }}>T{r}</small>}</>;
                   return tied ? `T${r}` : `#${r}`;
                 })()}
               </span>
@@ -179,15 +182,18 @@ export default function Leaderboard({ entries, myUid, loaded, todayHoles }) {
               <span className="dg-lb-name">
                 {profiles[e.uid]?.displayName || e.name}
                 {profiles[e.uid]?.founder && (
-                  <span className="ml-1.5 px-1.5 rounded-[5px] text-[0.55rem] font-extrabold tracking-[0.06em] bg-yellow-300/20 border border-yellow-300/45 text-yellow-300 align-middle">
-                    FOUNDER
-                  </span>
+                  <span style={{
+                    marginLeft: 6, padding: '1px 6px', borderRadius: 5,
+                    fontSize: '0.55rem', fontWeight: 800, letterSpacing: '0.06em',
+                    background: 'rgba(250,204,21,0.18)', border: '1px solid rgba(250,204,21,0.45)',
+                    color: '#fde047', verticalAlign: 'middle',
+                  }}>FOUNDER</span>
                 )}
                 {amAdmin && (
                   <button
                     onClick={(ev) => handleAdminRename(ev, e)}
                     title="Admin: rename player"
-                    className="bg-transparent border-0 cursor-pointer text-[0.72rem] px-1 opacity-55"
+                    style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: '0.72rem', padding: '0 4px', opacity: 0.55 }}
                   >
                     ✏️
                   </button>

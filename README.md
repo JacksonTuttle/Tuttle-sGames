@@ -71,8 +71,12 @@ Insurance side bets. The table drives itself transactionally — no host needed.
 
 **Tailwind note:** Tailwind v4 runs in utilities-only mode — Preflight (the
 base reset) is deliberately not imported, so the hand-built "Midnight Card
-Lounge" design system keeps full control of base styles. Use Tailwind utility
-classes freely in components; they compose cleanly on top of the game CSS.
+Lounge" design system keeps full control of base styles. One caveat: Tailwind
+emits utilities inside `@layer utilities`, and the legacy game CSS is
+unlayered — unlayered CSS always wins over layered CSS. So use Tailwind
+freely on **new** elements, but when overriding a legacy class (e.g. width or
+padding on `.dg-btn`), use an inline `style` — a utility class will silently
+lose that fight.
 
 ## Getting Started
 

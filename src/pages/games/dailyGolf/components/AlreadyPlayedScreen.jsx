@@ -11,7 +11,7 @@ export default function AlreadyPlayedScreen({
 }) {
   const rel    = score.scoreToPar;
   const relStr = rel === 0 ? 'Even' : rel > 0 ? `+${rel}` : `${rel}`;
-  const adminBtn = 'dg-btn mt-2 bg-red-500/20 text-red-400 border border-red-500/30';
+  const adminBtnStyle = { marginTop: 8, background: 'rgba(239,68,68,0.18)', color: '#f87171', border: '1px solid rgba(239,68,68,0.3)' };
   return (
     <div className="dg-screen">
       <div className="dg-header">
@@ -38,24 +38,24 @@ export default function AlreadyPlayedScreen({
           </div>
           <CommentBox uid={score.uid} dateStr={score.date} initialComment={score.comment ?? null} />
           <p className="dg-comeback">Come back tomorrow for a new course!</p>
-          <button className="dg-btn dg-share-btn mt-3" onClick={() => onShare(score.holeStrokes, todayHoles)}>
+          <button className="dg-btn dg-share-btn" style={{ marginTop: 12 }} onClick={() => onShare(score.holeStrokes, todayHoles)}>
             Share Score
           </button>
-          <button className="dg-btn mt-2" onClick={onPractice}>
+          <button className="dg-btn" style={{ marginTop: 8 }} onClick={onPractice}>
             Practice Round
           </button>
           {onAdminResetScores && (
-            <button className={adminBtn} onClick={onAdminResetScores}>
+            <button className="dg-btn" style={adminBtnStyle} onClick={onAdminResetScores}>
               Admin: Reset Scores
             </button>
           )}
           {onAdminChangeCourse && (
-            <button className={adminBtn} onClick={onAdminChangeCourse}>
+            <button className="dg-btn" style={adminBtnStyle} onClick={onAdminChangeCourse}>
               Admin: Change Course
             </button>
           )}
         </div>
-        <div className="golf-section-label mb-2">Global Leaderboard</div>
+        <div className="golf-section-label" style={{ marginBottom: 8 }}>Global Leaderboard</div>
         <Leaderboard entries={leaderboard} myUid={myUid} loaded={lbLoaded} todayHoles={todayHoles} />
       </div>
       {shareToast && <div className="dg-share-toast">Copied to clipboard!</div>}
