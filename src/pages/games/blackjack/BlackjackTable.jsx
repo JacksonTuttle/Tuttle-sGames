@@ -12,6 +12,7 @@ import { shortName } from '../../../utils/format';
 import { listenUserCoins, claimDailyBonus, canClaimDailyBonus, secondsUntilNextBonus, DAILY_BONUS_AMOUNT, STARTING_COINS } from '../../../utils/coins';
 import { aiAvatarEmojiByIndex } from '../../../utils/aiAvatars';
 import { setActiveGame, clearActiveGame } from '../../../utils/friends';
+import { playTurnChime, playBJWinSound, playBJLoseSound } from '../../../utils/sound';
 import {
   createInitialTable, dealRound, applyPlayerAction, advanceAfterAction, playAITurn,
   runDealerTurn, startBettingPhase, sitDown, standUp, placeBet, handValue,
@@ -215,7 +216,12 @@ export default function BlackjackTable() {
       await runTransaction(db, async tx => {
         const snap = await tx.get(TABLE_REF);
         if (!snap.exists()) return;
-        tx.set(TABLE_REF, sitDown(snap.data(), seatIndex, myUid, myName));
+        const tbl = snap.data();
+        // Mid-round the seat can't change hands — reserve it via the queue and
+        // the auto-seater places you the moment the round ends.
+        tx.set(TABLE_REF, tbl.phase === 'betting'
+          ? sitDown(tbl, seatIndex, myUid, myName)
+          : joinQueue(tbl, myUid, myName));
       });
     } catch { /* ignore */ }
   }, [myUid, myName]);
@@ -365,6 +371,18 @@ export default function BlackjackTable() {
   const [flash, setFlash] = useState(null); // { kind, title, sub, id }
   const flashedHandRef = useRef('');
   const payoutFlashRef = useRef(0);
+  const turnChimeRef = useRef('');
+
+  // Ding when it becomes YOUR turn
+  useEffect(() => {
+    if (table?.phase !== 'playerTurns' || table.activeSeat == null) return;
+    const seat = table.seats[table.activeSeat];
+    if (seat?.uid !== myUid) return;
+    const key = `${table.roundNumber}-${table.activeSeat}-${table.activeHand}`;
+    if (turnChimeRef.current === key) return;
+    turnChimeRef.current = key;
+    playTurnChime();
+  }, [table?.phase, table?.activeSeat, table?.activeHand, table?.roundNumber, myUid]);
 
   const mySeatLive = table?.seats?.find(s => s.uid === myUid);
   const myActiveHand = mySeatLive && table?.phase === 'playerTurns'
@@ -377,8 +395,13 @@ export default function BlackjackTable() {
     if (flashedHandRef.current === key || myActiveHand.cards.length < 3) return;
     flashedHandRef.current = key;
     const { value } = handValue(myActiveHand.cards);
-    if (value > 21)        setFlash({ kind: 'bust', title: 'BUST', sub: `${value} — over 21`, id: Date.now() });
-    else if (value === 21) setFlash({ kind: 'twentyone', title: '21!', sub: 'Right on the number', id: Date.now() });
+    if (value > 21) {
+      setFlash({ kind: 'bust', title: 'BUST', sub: `${value} — over 21`, id: Date.now() });
+      playBJLoseSound();
+    } else if (value === 21) {
+      setFlash({ kind: 'twentyone', title: '21!', sub: 'Right on the number', id: Date.now() });
+      playBJWinSound();
+    }
   }, [myActiveHand?.cards?.length]);
 
   useEffect(() => {
@@ -389,17 +412,43 @@ export default function BlackjackTable() {
     const net = seat.lastNetChange;
     const natural = seat.hands?.length === 1 && seat.hands[0]?.cards?.length === 2
       && handValue(seat.hands[0].cards).value === 21;
-    if (net > 0)      setFlash({ kind: 'win', title: natural ? 'BLACKJACK!' : 'YOU WIN', sub: `+${net} 🪙`, id: Date.now() });
-    else if (net < 0) setFlash({ kind: 'lose', title: 'DEALER WINS', sub: `${net} 🪙`, id: Date.now() });
-    else if ((seat.hands?.length || 0) > 0)
+    if (net > 0) {
+      setFlash({ kind: 'win', title: natural ? 'BLACKJACK!' : 'YOU WIN', sub: `+${net} 🪙`, id: Date.now() });
+      playBJWinSound();
+    } else if (net < 0) {
+      setFlash({ kind: 'lose', title: 'DEALER WINS', sub: `${net} 🪙`, id: Date.now() });
+      playBJLoseSound();
+    } else if ((seat.hands?.length || 0) > 0) {
       setFlash({ kind: 'push', title: 'PUSH', sub: 'Bet returned', id: Date.now() });
+    }
   }, [table?.phase, table?.roundNumber]);
 
   useEffect(() => {
     if (!flash) return;
-    const t = setTimeout(() => setFlash(null), 2200);
+    // 21/BUST linger longer so you actually see the cards that did it
+    const ms = flash.kind === 'bust' || flash.kind === 'twentyone' ? 3400 : 2600;
+    const t = setTimeout(() => setFlash(null), ms);
     return () => clearTimeout(t);
   }, [flash?.id]);
+
+  // ── AUTO-REBET: quietly repeat last hand's bet every round ────────────────
+  const [autoRebet, setAutoRebet] = useState(() => {
+    try { return localStorage.getItem('bjAutoRebet') === '1'; } catch { return false; }
+  });
+  const toggleAutoRebet = (on) => {
+    setAutoRebet(on);
+    try { localStorage.setItem('bjAutoRebet', on ? '1' : '0'); } catch {}
+  };
+
+  useEffect(() => {
+    if (!autoRebet || table?.phase !== 'betting') return;
+    const seat = table.seats.find(s => s.uid === myUid);
+    if (!seat || seat.bet > 0 || !seat.lastBet?.main) return;
+    const total = seat.lastBet.main + (seat.lastBet.pp || 0) + (seat.lastBet.tp || 0);
+    if (coinsData.coins < total) return;
+    const timer = setTimeout(() => handleRebet(), 900);
+    return () => clearTimeout(timer);
+  }, [autoRebet, table?.phase, table?.roundNumber, coinsData.coins, myUid]);
 
   const handleClaimBonus = useCallback(async () => {
     if (!myUid) return;
@@ -439,7 +488,7 @@ export default function BlackjackTable() {
     : -1;
 
   const myQueuePosition = (table.queue || []).findIndex(q => q.uid === myUid);
-  const hasOpenAISeat = table.seats.some(s => s.isAI) && table.phase === 'betting';
+  const hasOpenAISeat = table.seats.some(s => s.isAI);
 
   const insuranceCost = mySeat ? Math.floor(mySeat.bet / 2) : 0;
   const showInsurancePrompt = table.phase === 'insurance' && mySeat
@@ -455,22 +504,13 @@ export default function BlackjackTable() {
           &#8592;
         </button>
         <h2>Blackjack</h2>
-        <span style={{ marginLeft: 'auto', marginRight: 8, display: 'flex', gap: 8, alignItems: 'center' }}>
-          {mySeatIndex !== -1 && (
-            <button className="bj-leave-btn" onClick={() => setShowLeaveConfirm(true)}>
-              Stand Up
-            </button>
-          )}
+        <span style={{ marginLeft: 'auto', marginRight: 8 }}>
           <RulesButton title="How to Play Blackjack"><BlackjackRules /></RulesButton>
         </span>
         <div style={{ textAlign: 'right' }}>
           <div className="bj-coins">🪙 {coinsData.coins}</div>
-          {claimable ? (
-            <button className="golf-btn small primary" onClick={handleClaimBonus}>Claim +{DAILY_BONUS_AMOUNT} Bonus</button>
-          ) : (
-            <div className="bj-bonus-countdown">
-              Next +{DAILY_BONUS_AMOUNT} at midnight · {Math.floor(bonusSeconds / 3600)}h {Math.floor((bonusSeconds % 3600) / 60)}m
-            </div>
+          {claimable && (
+            <button className="golf-btn small primary" onClick={handleClaimBonus}>Claim +{DAILY_BONUS_AMOUNT}</button>
           )}
         </div>
       </div>
@@ -530,7 +570,7 @@ export default function BlackjackTable() {
                       isActive={table.phase === 'playerTurns' && table.activeSeat === i}
                       activeHand={table.activeHand}
                       phase={table.phase}
-                      canSit={table.seats[i].isAI && table.phase === 'betting' && mySeatIndex === -1}
+                      canSit={table.seats[i].isAI && mySeatIndex === -1}
                       canStand={i === mySeatIndex}
                       onSit={() => handleSit(i)}
                       onStand={() => handleStand(i)}
@@ -558,7 +598,10 @@ export default function BlackjackTable() {
               <button className="golf-btn" onClick={handleLeaveQueue} style={{ width: '100%' }}>Leave Queue</button>
             </>
           ) : hasOpenAISeat ? (
-            <div className="bj-info">Tap "Sit Down" on any bot's seat to take their chair.</div>
+            <div className="bj-info">
+              Tap "Sit Down" on any bot's seat — if a hand is running, you'll take the chair
+              as soon as it finishes.
+            </div>
           ) : (
             <>
               <div className="bj-info">Every chair is taken. Get in line and you'll be seated automatically next round.</div>
@@ -580,6 +623,16 @@ export default function BlackjackTable() {
                 <button className="golf-btn primary" style={{ width: '100%' }} onClick={handleRebet}>
                   Rebet {mySeat.lastBet.main + (mySeat.lastBet.pp || 0) + (mySeat.lastBet.tp || 0)} 🪙 — same as last hand
                 </button>
+              )}
+              {mySeat.lastBet?.main > 0 && (
+                <label className="bj-autorebet">
+                  <input
+                    type="checkbox"
+                    checked={autoRebet}
+                    onChange={e => toggleAutoRebet(e.target.checked)}
+                  />
+                  Auto-rebet every round
+                </label>
               )}
               <div className="bj-bet-targets">
                 {BET_TARGETS.map(t => (

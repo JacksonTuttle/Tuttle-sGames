@@ -82,9 +82,13 @@ export async function findUidByFriendCode(code) {
 export async function sendFriendRequest({ fromUid, fromName, fromPhotoURL, toUid, toName, toPhotoURL }) {
   if (!fromUid || !toUid || fromUid === toUid) return;
 
-  // Already friends? Nothing to send.
-  const friendship = await getDoc(doc(db, 'friendships', pairId(fromUid, toUid)));
-  if (friendship.exists()) return;
+  // Already friends? Nothing to send. NOTE: the rules only let us read
+  // friendship docs we're a party to — for a non-friend the read is DENIED,
+  // which is itself the answer ("not friends"), so treat errors as absence.
+  try {
+    const friendship = await getDoc(doc(db, 'friendships', pairId(fromUid, toUid)));
+    if (friendship.exists()) return;
+  } catch { /* permission denied ⇒ not friends — proceed */ }
 
   // If the other person already sent us a request, auto-accept instead of creating a duplicate.
   const reverseSnap = await getDocs(query(

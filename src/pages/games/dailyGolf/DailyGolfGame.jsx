@@ -192,7 +192,7 @@ export default function DailyGolfGame() {
   }, []);
 
   // ── ADMIN: reset scores only — stays on menu, no game navigation ──────────
-  const handleAdminResetScores = useCallback(async () => {
+  const doAdminResetScores = useCallback(async () => {
     if (!user) return;
     const ok = await resetAllDailyGolfScores();
     if (!ok) { alert('Reset failed — check Firestore rules (admin must be able to delete all dailyGolfScores docs).'); return; }
@@ -220,7 +220,7 @@ export default function DailyGolfGame() {
   }, [initHole]);
 
   // ── ADMIN: change course + reset scores ────────────────────────────────────
-  const handleAdminChangeCourse = useCallback(async () => {
+  const doAdminChangeCourse = useCallback(async () => {
     if (!user) return;
     const ok = await resetAllDailyGolfScores();
     if (!ok) { alert('Reset failed — check Firestore rules.'); return; }
@@ -248,6 +248,32 @@ export default function DailyGolfGame() {
     setLbLoaded(false);
     setBootState('menu');
   }, [user, todayHoles]);
+
+  // Destructive admin actions confirm first — they hit EVERY player's day
+  const [adminConfirm, setAdminConfirm] = useState(null); // 'reset' | 'course'
+  const handleAdminResetScores  = useCallback(() => setAdminConfirm('reset'), []);
+  const handleAdminChangeCourse = useCallback(() => setAdminConfirm('course'), []);
+
+  const adminConfirmModal = adminConfirm ? (
+    <ConfirmModal
+      title={adminConfirm === 'reset' ? 'Reset All Scores?' : "Change Today's Course?"}
+      message={adminConfirm === 'reset'
+        ? "This deletes EVERY player's score for today. It can't be undone."
+        : "This resets today's scores and gives ALL players a brand-new 3-hole course."}
+      actions={[
+        {
+          label: adminConfirm === 'reset' ? 'Yes, Reset Scores' : 'Yes, Change Course',
+          className: 'golf-btn danger',
+          onClick: () => {
+            const kind = adminConfirm;
+            setAdminConfirm(null);
+            (kind === 'reset' ? doAdminResetScores : doAdminChangeCourse)();
+          },
+        },
+        { label: 'Cancel', className: 'golf-btn', onClick: () => setAdminConfirm(null) },
+      ]}
+    />
+  ) : null;
 
   // ── PLAY: start or resume course ───────────────────────────────────────────
   const handlePlay = useCallback(() => {
@@ -409,6 +435,7 @@ export default function DailyGolfGame() {
             </button>
           </>}
         </div>
+        {adminConfirmModal}
       </div>
     );
   }
@@ -451,11 +478,13 @@ export default function DailyGolfGame() {
             </button>
           )}
         </div>
+        {adminConfirmModal}
       </div>
     );
   }
 
   if (bootState === 'already_played') return (
+    <>
     <AlreadyPlayedScreen
       score={todayScore}
       leaderboard={leaderboard}
@@ -469,6 +498,8 @@ export default function DailyGolfGame() {
       onAdminResetScores={admin ? handleAdminResetScores : null}
       onAdminChangeCourse={admin ? handleAdminChangeCourse : null}
     />
+    {adminConfirmModal}
+    </>
   );
 
   if (showGameOver) {
@@ -521,6 +552,7 @@ export default function DailyGolfGame() {
                 Admin: Change Course
               </button>
             </>)}
+            {adminConfirmModal}
           </div>
           {shareToast && <div className="dg-share-toast">Copied to clipboard!</div>}
           <div className="golf-section-label" style={{ marginBottom: 8 }}>Global Leaderboard</div>

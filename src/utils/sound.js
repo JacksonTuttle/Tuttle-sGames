@@ -379,3 +379,45 @@ export async function playWinSound() {
     });
   } catch { /* audio unavailable — silently skip */ }
 }
+
+
+/** Bright two-note "cha-ching" — winning a blackjack hand (or hitting 21). */
+export async function playBJWinSound() {
+  try {
+    const ctx = await ensureCtx();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    [523.25, 783.99].forEach((freq, i) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.value = freq;
+      osc.connect(gain).connect(ctx.destination);
+      const t = now + i * 0.11;
+      gain.gain.setValueAtTime(0, t);
+      gain.gain.linearRampToValueAtTime(0.22, t + 0.03);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.5);
+      osc.start(t);
+      osc.stop(t + 0.5);
+    });
+  } catch { /* audio unavailable — silently skip */ }
+}
+
+/** Low descending "womp" — busting or losing a blackjack hand. */
+export async function playBJLoseSound() {
+  try {
+    const ctx = await ensureCtx();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(220, now);
+    osc.frequency.exponentialRampToValueAtTime(82, now + 0.5);
+    osc.connect(gain).connect(ctx.destination);
+    gain.gain.setValueAtTime(0.14, now);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.55);
+    osc.start(now);
+    osc.stop(now + 0.55);
+  } catch { /* audio unavailable — silently skip */ }
+}

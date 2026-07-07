@@ -16,10 +16,10 @@ export const RESHUFFLE_THRESHOLD = 52; // reshuffle when shoe drops below one de
 
 export const BET_DENOMINATIONS = [1, 5, 10, 25, 50, 100, 500, 1000];
 
-export const BETTING_DURATION_MS = 15000;
+export const BETTING_DURATION_MS = 25000;
 export const INSURANCE_DURATION_MS = 8000;
 export const TURN_DURATION_MS = 20000;
-export const PAYOUT_DURATION_MS = 5000;
+export const PAYOUT_DURATION_MS = 8000;
 export const DEALER_STEP_DELAY_MS = 900;
 export const AI_ACTION_DELAY_MS = 1100;
 
@@ -296,6 +296,7 @@ export function placeBet(table, seatIndex, betAmount, sideBets = {}) {
     if (i !== seatIndex || !s.occupied) return s;
     return {
       ...s,
+      idleRounds: 0,
       // Remembered for the "Rebet" button next round
       lastBet: {
         main: betAmount,
@@ -346,15 +347,19 @@ export function dealRound(table) {
   let shoe = table.shoe.length < RESHUFFLE_THRESHOLD ? createShoe() : [...table.shoe];
   const draw = () => ({ ...shoe.pop(), faceUp: true });
 
-  // Human seats that didn't place a bet this round lose their seat — the
-  // next player in the queue (or an AI bot) takes over, and they'll need to
-  // queue/sit down again to play.
+  // Humans who didn't bet simply sit the round out — like at a real table.
+  // Only after 3 consecutive idle rounds is the seat handed to the queue
+  // (or back to a bot), so slow bettors aren't punished.
   let queue = table.queue || [];
   let seats = table.seats.map((s, i) => {
     if (!s.isAI && s.occupied && s.bet <= 0) {
-      const filled = fillVacantSeat(queue, i);
-      queue = filled.queue;
-      return filled.seat;
+      const idleRounds = (s.idleRounds || 0) + 1;
+      if (idleRounds >= 3) {
+        const filled = fillVacantSeat(queue, i);
+        queue = filled.queue;
+        return filled.seat;
+      }
+      return { ...s, idleRounds, hands: [], sideBets: emptySideBets(), sideBetResults: {}, lastNetChange: null };
     }
     return s;
   });

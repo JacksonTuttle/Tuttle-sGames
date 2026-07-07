@@ -925,3 +925,32 @@
   padding: 5px 8px;
   font-size: 0.66rem;
 }
+
+
+/* ── BIGGER DEALER CARDS — the dealer's hand is the one everyone reads ── */
+.bj-dealer .golf-card { --cw: 58px; --ch: 84px; }
+.bj-dealer .bj-card-row .golf-card { margin-left: -12px; }
+@media (max-height: 780px), (max-width: 400px) {
+  .bj-dealer .golf-card { --cw: 50px; --ch: 72px; }
+}
+@media (max-height: 700px) {
+  .bj-dealer .golf-card { --cw: 44px; --ch: 64px; }
+}
+
+/* ── AUTO-REBET TOGGLE ── */
+.bj-autorebet {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: 0.78rem;
+  color: rgba(255,255,255,0.65);
+  cursor: pointer;
+  user-select: none;
+}
+
+.bj-autorebet input {
+  accent-color: var(--gold);
+  width: 16px;
+  height: 16px;
+}
