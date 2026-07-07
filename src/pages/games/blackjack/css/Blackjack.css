@@ -891,3 +891,37 @@
   .bj-denom-chip { width: 34px; height: 34px; }
   .bj-action-panel { gap: 4px; }
 }
+
+
+/* ── SLIM HEADER — every pixel goes to the felt, not the chrome ── */
+.bj-scope .golf-header {
+  padding: max(8px, calc(6px + env(safe-area-inset-top))) 12px 8px;
+  gap: 8px;
+}
+
+.bj-scope .golf-header h2 {
+  font-size: 1.05rem;
+}
+
+.bj-scope .golf-back-btn {
+  width: 34px;
+  height: 34px;
+  font-size: 1rem;
+}
+
+/* Coins + countdown share one compact line instead of stacking */
+.bj-coins {
+  font-size: 0.88rem;
+  line-height: 1.1;
+}
+
+.bj-bonus-countdown {
+  font-size: 0.58rem;
+  margin-top: 1px;
+  white-space: nowrap;
+}
+
+.bj-leave-btn {
+  padding: 5px 8px;
+  font-size: 0.66rem;
+}
