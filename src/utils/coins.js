@@ -1,14 +1,21 @@
 /**
- * coins.js — Tracks each user's Blackjack chip balance and daily coin bonus,
- * stored as `coins` / `lastDailyBonusAt` on their existing `users/{uid}`
- * Firestore doc (alongside `winStreak` — see winStreak.js).
+ * coins.js — the app-wide play-money currency (no real value), stored as
+ * `coins` / `lastBonusDate` on each user's `users/{uid}` Firestore doc.
+ *
+ * Every day at midnight Central Time a fresh +100 bonus unlocks (same clock
+ * as the Daily Golf course rollover). Coins are spent in Blackjack today and
+ * any future games that want a wager.
  */
 import { doc, getDoc, onSnapshot, setDoc, serverTimestamp } from 'firebase/firestore';
 import { db } from '../firebase';
 
 export const STARTING_COINS = 100;
 export const DAILY_BONUS_AMOUNT = 100;
-export const BONUS_INTERVAL_MS = 24 * 60 * 60 * 1000;
+
+/** Today's date string (YYYY-MM-DD) in Central Time — bonus resets at midnight CT. */
+export function bonusDateStr() {
+  return new Date().toLocaleDateString('en-CA', { timeZone: 'America/Chicago' });
+}
 
 /** Reads (and lazily initializes) a user's coin balance. */
 export async function getOrInitUserCoins(uid) {
@@ -22,35 +29,40 @@ export async function getOrInitUserCoins(uid) {
   return STARTING_COINS;
 }
 
-/** Streams `{ coins, lastDailyBonusAt }`, defaulting coins to STARTING_COINS. */
+/** Streams `{ coins, lastBonusDate }`, defaulting coins to STARTING_COINS. */
 export function listenUserCoins(uid, callback) {
-  if (!uid) { callback({ coins: STARTING_COINS, lastDailyBonusAt: null }); return () => {}; }
+  if (!uid) { callback({ coins: STARTING_COINS, lastBonusDate: null }); return () => {}; }
   return onSnapshot(
     doc(db, 'users', uid),
     snap => {
       const data = snap.exists() ? snap.data() : {};
       callback({
         coins: typeof data.coins === 'number' ? data.coins : STARTING_COINS,
-        lastDailyBonusAt: data.lastDailyBonusAt || null,
+        lastBonusDate: data.lastBonusDate || null,
       });
     },
-    () => callback({ coins: STARTING_COINS, lastDailyBonusAt: null })
+    () => callback({ coins: STARTING_COINS, lastBonusDate: null })
   );
 }
 
-/** Timestamp (ms) when the next daily bonus becomes available. */
-export function nextBonusAt(lastDailyBonusAt) {
-  if (!lastDailyBonusAt) return 0;
-  const last = lastDailyBonusAt.toMillis ? lastDailyBonusAt.toMillis() : lastDailyBonusAt;
-  return last + BONUS_INTERVAL_MS;
+/** True when today's (midnight-CT) bonus hasn't been claimed yet. */
+export function canClaimDailyBonus(lastBonusDate) {
+  return lastBonusDate !== bonusDateStr();
 }
 
-export function canClaimDailyBonus(lastDailyBonusAt) {
-  return Date.now() >= nextBonusAt(lastDailyBonusAt);
+/** Seconds until the next midnight in Central Time (when the bonus resets). */
+export function secondsUntilNextBonus() {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'America/Chicago', hour12: false,
+    hour: '2-digit', minute: '2-digit', second: '2-digit',
+  }).formatToParts(new Date());
+  const get = t => Number(parts.find(p => p.type === t)?.value ?? 0);
+  const elapsed = (get('hour') % 24) * 3600 + get('minute') * 60 + get('second');
+  return 86400 - elapsed;
 }
 
 /**
- * Claims the daily +100 coin bonus if the 24h cooldown has elapsed.
+ * Claims today's +100 coin bonus if it hasn't been claimed since midnight CT.
  * Returns `{ claimed: boolean, coins }`.
  */
 export async function claimDailyBonus(uid) {
@@ -60,12 +72,16 @@ export async function claimDailyBonus(uid) {
   const data = snap.exists() ? snap.data() : {};
   const current = typeof data.coins === 'number' ? data.coins : STARTING_COINS;
 
-  if (!canClaimDailyBonus(data.lastDailyBonusAt)) {
+  if (!canClaimDailyBonus(data.lastBonusDate)) {
     return { claimed: false, coins: current };
   }
 
   const coins = current + DAILY_BONUS_AMOUNT;
-  await setDoc(ref, { coins, lastDailyBonusAt: serverTimestamp() }, { merge: true });
+  await setDoc(ref, {
+    coins,
+    lastBonusDate: bonusDateStr(),
+    lastDailyBonusAt: serverTimestamp(),
+  }, { merge: true });
   return { claimed: true, coins };
 }
 

@@ -4,6 +4,7 @@ import { ChevronDown, ChevronUp } from "lucide-react";
 import { auth } from "../firebase";
 import { isAdmin, isBetaEmail, listenGameStatus, listenBetaEmails, statusFor, HIDDEN_FOR_NON_ADMIN, HIDDEN_FOR_BETA } from "../utils/admin";
 import { fetchWinStreak } from "../utils/winStreak";
+import { listenUserCoins, claimDailyBonus, canClaimDailyBonus, DAILY_BONUS_AMOUNT } from "../utils/coins";
 import "./css/GamesPage.css";
 
 const ADMIN_BADGE_LABELS = {
@@ -34,6 +35,27 @@ export default function GamesPage() {
     return () => { cancelled = true; };
   }, []);
 
+  // ── Daily coin bonus — resets at midnight CT, claimable right from here ───
+  const [coinsData, setCoinsData] = useState({ coins: 0, lastBonusDate: undefined });
+  const [justClaimed, setJustClaimed] = useState(false);
+  useEffect(() => {
+    const uid = auth.currentUser?.uid;
+    if (!uid) return;
+    return listenUserCoins(uid, setCoinsData);
+  }, []);
+
+  const bonusReady = coinsData.lastBonusDate !== undefined && canClaimDailyBonus(coinsData.lastBonusDate);
+
+  const handleClaimBonus = async () => {
+    const uid = auth.currentUser?.uid;
+    if (!uid) return;
+    const res = await claimDailyBonus(uid);
+    if (res.claimed) {
+      setJustClaimed(true);
+      setTimeout(() => setJustClaimed(false), 5000);
+    }
+  };
+
   const [golfOpen, setGolfOpen] = useState(
     location.state?.openGolf || location.state?.expandGolf || false
   );
@@ -55,6 +77,17 @@ export default function GamesPage() {
 
   return (
     <div className="games-page">
+
+      {bonusReady && (
+        <button className="games-bonus-banner" onClick={handleClaimBonus}>
+          🪙 Your daily <strong>+{DAILY_BONUS_AMOUNT} coins</strong> are ready — tap to claim!
+        </button>
+      )}
+      {justClaimed && !bonusReady && (
+        <div className="games-bonus-banner claimed">
+          🪙 +{DAILY_BONUS_AMOUNT} claimed! Balance: <strong>{coinsData.coins}</strong> coins
+        </div>
+      )}
 
       {winStreak > 0 && (
         <div className="games-streak-banner">

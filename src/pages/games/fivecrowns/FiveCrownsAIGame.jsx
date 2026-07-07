@@ -1,6 +1,7 @@
 import { useState, useRef, useCallback, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { auth } from '../../../firebase';
+import { setActiveGame, clearActiveGame } from '../../../utils/friends';
 import { recordGameResult } from '../../../utils/winStreak';
 import { DeckPile, DiscardPile } from '../../../components/FeltPiles';
 import PlayerStandingsList from '../../../components/PlayerStandingsList';
@@ -32,6 +33,14 @@ const DRAW_REVEAL_MS = 1400;
 // ── MAIN GAME ──────────────────────────────────────────────────────────────────
 
 export default function FiveCrownsAIGame() {
+  // Friends see "Playing Five Crowns (vs AI)" while this screen is open
+  useEffect(() => {
+    const uid = auth.currentUser?.uid;
+    if (!uid) return;
+    setActiveGame(uid, { game: 'fivecrowns', status: 'playing', vsAI: true });
+    return () => { clearActiveGame(uid); };
+  }, []);
+
   const navigate = useNavigate();
   const [config, setConfig] = useState(null);
   const [gs, setGs] = useState(null);

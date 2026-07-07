@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { playGoingOutSound, playRoundStartSound, playRoundEndSound, playWinSound, playCardDrawSound, playCardPlaceSound, playOtherTurnSound } from '../../../utils/sound';
 import './css/Golf.css';
 import { auth } from '../../../firebase';
+import { setActiveGame, clearActiveGame } from '../../../utils/friends';
 import { recordGameResult } from '../../../utils/winStreak';
 import PlayingCard from '../../../components/PlayingCard';
 import RulesButton from '../../../components/RulesButton';
@@ -37,6 +38,14 @@ const DRAW_REVEAL_MS = 1400;
 // ── MAIN GAME ──────────────────────────────────────────────────────────────────
 
 export default function GolfAIGame() {
+  // Friends see "Playing Golf (vs AI)" while this screen is open
+  useEffect(() => {
+    const uid = auth.currentUser?.uid;
+    if (!uid) return;
+    setActiveGame(uid, { game: 'golf', status: 'playing', vsAI: true });
+    return () => { clearActiveGame(uid); };
+  }, []);
+
   const navigate = useNavigate();
   const [config, setConfig] = useState(null); // null = on setup screen
   const [gs, setGs] = useState(null);

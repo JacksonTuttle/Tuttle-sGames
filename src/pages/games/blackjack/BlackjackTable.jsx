@@ -8,8 +8,9 @@ import LoadingDots from '../../../components/LoadingDots';
 import RulesButton from '../../../components/RulesButton';
 import { BlackjackRules } from './BlackjackHowToPlay';
 import { shortName } from '../../../utils/format';
-import { listenUserCoins, claimDailyBonus, canClaimDailyBonus, nextBonusAt, STARTING_COINS } from '../../../utils/coins';
+import { listenUserCoins, claimDailyBonus, canClaimDailyBonus, secondsUntilNextBonus, DAILY_BONUS_AMOUNT, STARTING_COINS } from '../../../utils/coins';
 import { aiAvatarEmojiByIndex } from '../../../utils/aiAvatars';
+import { setActiveGame, clearActiveGame } from '../../../utils/friends';
 import {
   createInitialTable, dealRound, applyPlayerAction, advanceAfterAction, playAITurn,
   runDealerTurn, startBettingPhase, sitDown, standUp, placeBet, handValue,
@@ -112,11 +113,19 @@ export default function BlackjackTable() {
   const myUid = user?.uid;
   const myName = user?.displayName || user?.email?.split('@')[0] || 'Player';
 
-  const [coinsData, setCoinsData] = useState({ coins: STARTING_COINS, lastDailyBonusAt: null });
+  const [coinsData, setCoinsData] = useState({ coins: STARTING_COINS, lastBonusDate: null });
   useEffect(() => {
     if (!myUid) return undefined;
     return listenUserCoins(myUid, setCoinsData);
   }, [myUid]);
+
+  // Friends see "Playing Blackjack" when seated, "Watching Blackjack" otherwise
+  const seatedNow = !!table?.seats?.some(s => s.uid === myUid);
+  useEffect(() => {
+    if (!myUid) return;
+    setActiveGame(myUid, { game: 'blackjack', status: seatedNow ? 'playing' : 'watching' });
+    return () => { clearActiveGame(myUid); };
+  }, [myUid, seatedNow]);
 
   // ── TABLE LISTENER (creates the table if it doesn't exist yet) ──────────────
   useEffect(() => {
@@ -340,8 +349,8 @@ export default function BlackjackTable() {
 
   const secondsLeft = (deadline) => Math.max(0, Math.ceil(((deadline || 0) - now) / 1000));
 
-  const claimable = canClaimDailyBonus(coinsData.lastDailyBonusAt);
-  const bonusSeconds = claimable ? 0 : Math.max(0, Math.ceil((nextBonusAt(coinsData.lastDailyBonusAt) - now) / 1000));
+  const claimable = canClaimDailyBonus(coinsData.lastBonusDate);
+  const bonusSeconds = claimable ? 0 : secondsUntilNextBonus();
 
   const seatRows = buildSeatRows(mySeatIndex);
 
@@ -363,9 +372,11 @@ export default function BlackjackTable() {
         <div style={{ textAlign: 'right' }}>
           <div className="bj-coins">🪙 {coinsData.coins}</div>
           {claimable ? (
-            <button className="golf-btn small primary" onClick={handleClaimBonus}>Claim +{100} Bonus</button>
+            <button className="golf-btn small primary" onClick={handleClaimBonus}>Claim +{DAILY_BONUS_AMOUNT} Bonus</button>
           ) : (
-            <div className="bj-bonus-countdown">Bonus in {Math.floor(bonusSeconds / 3600)}h {Math.floor((bonusSeconds % 3600) / 60)}m</div>
+            <div className="bj-bonus-countdown">
+              Next +{DAILY_BONUS_AMOUNT} at midnight · {Math.floor(bonusSeconds / 3600)}h {Math.floor((bonusSeconds % 3600) / 60)}m
+            </div>
           )}
         </div>
       </div>

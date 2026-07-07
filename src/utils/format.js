@@ -70,16 +70,25 @@ export function formatLastSeen(timestamp) {
   return 'A while ago';
 }
 
-const GAME_LABELS = { golf: 'Golf', fivecrowns: 'Five Crowns' };
+const GAME_LABELS = {
+  golf: 'Golf',
+  fivecrowns: 'Five Crowns',
+  blackjack: 'Blackjack',
+  dailyGolf: 'Daily Golf',
+};
 
 /**
- * Shows what game a friend is currently in, falling back to last-seen time.
- * Pass `friend.lastSeen` and `friend.activeGame` from the user profile doc.
+ * Shows what a friend is currently doing, falling back to last-seen time:
+ * "Playing Five Crowns", "Playing Golf (vs AI)", "In Golf lobby",
+ * "Watching Blackjack", or plain "Online" when they're just browsing.
  */
 export function formatUserStatus(lastSeen, activeGame) {
   if (isOnline(lastSeen) && activeGame?.game) {
     const label = GAME_LABELS[activeGame.game] || activeGame.game;
-    return activeGame.status === 'playing' ? `Playing ${label}` : `In ${label} lobby`;
+    const ai = activeGame.vsAI ? ' (vs AI)' : '';
+    if (activeGame.status === 'playing')  return `Playing ${label}${ai}`;
+    if (activeGame.status === 'watching') return `Watching ${label}`;
+    return `In ${label} lobby`;
   }
   return formatLastSeen(lastSeen);
 }

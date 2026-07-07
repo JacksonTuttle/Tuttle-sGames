@@ -11,6 +11,7 @@ import {
   updateGolfStats,
   fetchCourseOverride, setCourseOverride, settleDailyPlacements,
 } from '../../../utils/dailyGolf';
+import { setActiveGame, clearActiveGame } from '../../../utils/friends';
 import DailyGolfScene from './DailyGolfScene';
 import DailyGolfRules from './DailyGolfRules';
 import RulesButton from '../../../components/RulesButton';
@@ -92,6 +93,15 @@ export default function DailyGolfGame() {
   const courseVersionRef = useRef(0);
   const savedProgressRef = useRef(null);
   const isPracticeRef    = useRef(false);
+
+  // Friends see "Playing Daily Golf" while a round is actually in progress
+  useEffect(() => {
+    const uid = user?.uid;
+    if (!uid) return;
+    if (bootState === 'done') setActiveGame(uid, { game: 'dailyGolf', status: 'playing' });
+    else clearActiveGame(uid);
+    return () => { clearActiveGame(uid); };
+  }, [bootState]);
 
   // ── BOOT ───────────────────────────────────────────────────────────────────
   useEffect(() => {

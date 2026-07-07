@@ -15,8 +15,10 @@ export function BlackjackRules() {
 
         <h3>Coins &amp; Daily Bonus</h3>
         <p>
-          Everyone starts with <strong>100 coins</strong>. Once every 24 hours you can claim a
-          <strong> +100 coin bonus</strong> from the button at the top of the table.
+          Everyone starts with <strong>100 coins</strong> (play money — no real value).
+          Every day at <strong>midnight Central Time</strong> a fresh <strong>+100 coin
+          bonus</strong> unlocks — claim it from the banner on the Games page or the button
+          at the top of the table. Coins carry over between games.
         </p>
 
         <h3>Goal</h3>

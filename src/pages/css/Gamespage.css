@@ -35,6 +35,38 @@
   margin-top: -8px;
 }
 
+/* DAILY COIN BONUS — gold call-to-action shown until claimed each day */
+.games-bonus-banner {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  padding: 12px 14px;
+  border-radius: 4px;
+  background: linear-gradient(135deg, rgba(212, 175, 106, 0.28), rgba(212, 175, 106, 0.12));
+  border: 1px solid var(--gold);
+  color: var(--gold-bright);
+  font-size: 0.95rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  margin-top: -8px;
+  cursor: pointer;
+  font-family: inherit;
+  animation: bonus-glow 2.2s ease-in-out infinite;
+}
+.games-bonus-banner.claimed {
+  cursor: default;
+  animation: none;
+  background: rgba(74, 222, 128, 0.12);
+  border-color: rgba(74, 222, 128, 0.4);
+  color: #4ade80;
+}
+@keyframes bonus-glow {
+  0%, 100% { box-shadow: 0 0 0 rgba(212, 175, 106, 0); }
+  50%      { box-shadow: 0 0 14px rgba(212, 175, 106, 0.35); }
+}
+
 /* CARD — background-image set per-card via inline style in GamesPage.jsx */
 .game-card {
   background-size: cover;

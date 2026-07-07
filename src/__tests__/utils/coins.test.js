@@ -33,41 +33,42 @@ describe('getOrInitUserCoins', () => {
   });
 });
 
-describe('canClaimDailyBonus / nextBonusAt', () => {
+describe('canClaimDailyBonus / secondsUntilNextBonus', () => {
   it('allows claiming when no bonus has ever been claimed', () => {
     expect(coins.canClaimDailyBonus(null)).toBe(true);
-    expect(coins.nextBonusAt(null)).toBe(0);
+    expect(coins.canClaimDailyBonus(undefined)).toBe(true);
   });
 
-  it('blocks claiming within the 24h window', () => {
-    const now = Date.now();
-    const lastDailyBonusAt = { toMillis: () => now };
-    expect(coins.canClaimDailyBonus(lastDailyBonusAt)).toBe(false);
-    expect(coins.nextBonusAt(lastDailyBonusAt)).toBe(now + coins.BONUS_INTERVAL_MS);
+  it('blocks claiming again on the same Central-Time day', () => {
+    expect(coins.canClaimDailyBonus(coins.bonusDateStr())).toBe(false);
   });
 
-  it('allows claiming after the 24h window has passed', () => {
-    const past = Date.now() - coins.BONUS_INTERVAL_MS - 1000;
-    expect(coins.canClaimDailyBonus({ toMillis: () => past })).toBe(true);
+  it('allows claiming when the stored date is a previous day', () => {
+    expect(coins.canClaimDailyBonus('2020-01-01')).toBe(true);
+  });
+
+  it('counts down to the next midnight CT', () => {
+    const s = coins.secondsUntilNextBonus();
+    expect(s).toBeGreaterThan(0);
+    expect(s).toBeLessThanOrEqual(86400);
   });
 });
 
 describe('claimDailyBonus', () => {
-  it('credits +100 coins and stamps lastDailyBonusAt when off cooldown', async () => {
-    mockGetDoc.mockResolvedValue({ exists: () => true, data: () => ({ coins: 100, lastDailyBonusAt: null }) });
+  it('credits +100 and stamps today when unclaimed today', async () => {
+    mockGetDoc.mockResolvedValue({ exists: () => true, data: () => ({ coins: 100, lastBonusDate: '2020-01-01' }) });
     mockSetDoc.mockResolvedValue();
     const result = await coins.claimDailyBonus('uid1');
     expect(result).toEqual({ claimed: true, coins: 200 });
     expect(mockSetDoc).toHaveBeenCalledWith(
       expect.anything(),
-      { coins: 200, lastDailyBonusAt: 'SERVER_TS' },
+      { coins: 200, lastBonusDate: coins.bonusDateStr(), lastDailyBonusAt: 'SERVER_TS' },
       { merge: true }
     );
   });
 
-  it('does not credit when still on cooldown', async () => {
-    const lastDailyBonusAt = { toMillis: () => Date.now() };
-    mockGetDoc.mockResolvedValue({ exists: () => true, data: () => ({ coins: 100, lastDailyBonusAt }) });
+  it('does not credit twice on the same day', async () => {
+    mockGetDoc.mockResolvedValue({ exists: () => true, data: () => ({ coins: 100, lastBonusDate: coins.bonusDateStr() }) });
     const result = await coins.claimDailyBonus('uid1');
     expect(result).toEqual({ claimed: false, coins: 100 });
     expect(mockSetDoc).not.toHaveBeenCalled();
