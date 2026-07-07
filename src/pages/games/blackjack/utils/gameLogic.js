@@ -705,6 +705,7 @@ export function startBettingPhase(table) {
 
   return {
     ...table,
+    dealer: { cards: [] },   // old hand off the felt — fresh 'Place your bets' table
     seats: seated,
     queue,
     phase: 'betting',

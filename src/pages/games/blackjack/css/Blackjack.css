@@ -954,3 +954,49 @@
   width: 16px;
   height: 16px;
 }
+
+
+/* ── CARDS INSIDE THE BUST / 21 FLASH — see exactly what you drew ── */
+.bj-flash.with-cards {
+  background: rgba(3, 17, 13, 0.82);
+  border: 1px solid rgba(212, 175, 106, 0.35);
+  border-radius: 16px;
+  padding: 14px 22px 12px;
+  box-shadow: 0 10px 40px rgba(0,0,0,0.6);
+}
+
+.bj-flash-cards {
+  display: flex;
+  justify-content: center;
+  gap: 0;
+  margin-top: 8px;
+}
+
+.bj-flash-cards .golf-card {
+  --cw: 46px;
+  --ch: 66px;
+  margin-left: -12px;
+  box-shadow: 0 3px 10px rgba(0,0,0,0.6);
+}
+
+.bj-flash-cards .golf-card:first-child { margin-left: 0; }
+
+
+/* ── FLOATING AUTO-BET PILL — always in reach while auto-rebet is armed ── */
+.bj-autobet-pill {
+  position: fixed;
+  top: calc(env(safe-area-inset-top) + 56px);
+  right: 10px;
+  z-index: 850;
+  background: rgba(3, 17, 13, 0.88);
+  border: 1px solid rgba(212, 175, 106, 0.5);
+  color: var(--gold-bright);
+  border-radius: 999px;
+  padding: 7px 12px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  cursor: pointer;
+  font-family: inherit;
+  box-shadow: 0 4px 14px rgba(0,0,0,0.5);
+}

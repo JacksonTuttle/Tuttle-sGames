@@ -12,7 +12,7 @@ import { shortName } from '../../../utils/format';
 import { listenUserCoins, claimDailyBonus, canClaimDailyBonus, secondsUntilNextBonus, DAILY_BONUS_AMOUNT, STARTING_COINS } from '../../../utils/coins';
 import { aiAvatarEmojiByIndex } from '../../../utils/aiAvatars';
 import { setActiveGame, clearActiveGame } from '../../../utils/friends';
-import { playTurnChime, playBJWinSound, playBJLoseSound } from '../../../utils/sound';
+import { playTurnChime, playBJWinSound, playBJLoseSound, playCardDrawSound } from '../../../utils/sound';
 import {
   createInitialTable, dealRound, applyPlayerAction, advanceAfterAction, playAITurn,
   runDealerTurn, startBettingPhase, sitDown, standUp, placeBet, handValue,
@@ -368,8 +368,8 @@ export default function BlackjackTable() {
   }, [myUid]);
 
   // ── BIG PERSONAL MOMENTS: 21! / BUST / YOU WIN / PUSH ─────────────────────
-  const [flash, setFlash] = useState(null); // { kind, title, sub, id }
-  const flashedHandRef = useRef('');
+  const [flash, setFlash] = useState(null); // { kind, title, sub, cards, id }
+  const flashedHandRef = useRef(new Set());
   const payoutFlashRef = useRef(0);
   const turnChimeRef = useRef('');
 
@@ -385,24 +385,45 @@ export default function BlackjackTable() {
   }, [table?.phase, table?.activeSeat, table?.activeHand, table?.roundNumber, myUid]);
 
   const mySeatLive = table?.seats?.find(s => s.uid === myUid);
-  const myActiveHand = mySeatLive && table?.phase === 'playerTurns'
-    && table.activeSeat === table.seats.indexOf(mySeatLive)
-    ? mySeatLive.hands?.[table.activeHand] : null;
+  const myHandsKey = mySeatLive?.hands?.map(h => h.cards?.length || 0).join(',') || '';
 
+  // Fires the INSTANT one of my hands busts or hits 21 — even if the turn
+  // already advanced in the same table update.
   useEffect(() => {
-    if (!myActiveHand?.cards?.length) return;
-    const key = `${table.roundNumber}-${table.activeHand}-${myActiveHand.cards.length}`;
-    if (flashedHandRef.current === key || myActiveHand.cards.length < 3) return;
-    flashedHandRef.current = key;
-    const { value } = handValue(myActiveHand.cards);
-    if (value > 21) {
-      setFlash({ kind: 'bust', title: 'BUST', sub: `${value} — over 21`, id: Date.now() });
-      playBJLoseSound();
-    } else if (value === 21) {
-      setFlash({ kind: 'twentyone', title: '21!', sub: 'Right on the number', id: Date.now() });
-      playBJWinSound();
+    if (table?.phase !== 'playerTurns' || !mySeatLive?.hands?.length) return;
+    mySeatLive.hands.forEach((h, hi) => {
+      if ((h.cards?.length || 0) < 3) return;   // a dealt 21 is BLACKJACK! at payout
+      const key = `${table.roundNumber}-${hi}-${h.cards.length}`;
+      if (flashedHandRef.current.has(key)) return;
+      const { value } = handValue(h.cards);
+      if (value < 21) return;
+      flashedHandRef.current.add(key);
+      const cards = [...h.cards];
+      if (value > 21) {
+        setFlash({ kind: 'bust', title: 'BUSTED!', sub: `${value} — over 21`, cards, id: Date.now() });
+        playBJLoseSound();
+      } else {
+        setFlash({ kind: 'twentyone', title: '21!', sub: 'Right on the number', cards, id: Date.now() });
+        playBJWinSound();
+      }
+    });
+  }, [myHandsKey, table?.phase]);
+
+  // Card-dealing sounds — any new card on the felt (mine, others', dealer's)
+  const totalCards = table
+    ? (table.dealer?.cards?.length || 0)
+      + table.seats.reduce((n, s) => n + (s.hands || []).reduce((m, h) => m + (h.cards?.length || 0), 0), 0)
+    : 0;
+  const prevCardsRef = useRef(null);
+  useEffect(() => {
+    const prev = prevCardsRef.current;
+    prevCardsRef.current = totalCards;
+    if (prev === null) return;                 // first snapshot after load
+    if (totalCards > prev) {
+      playCardDrawSound();
+      if (totalCards - prev > 1) setTimeout(() => playCardDrawSound(), 150);
     }
-  }, [myActiveHand?.cards?.length]);
+  }, [totalCards]);
 
   useEffect(() => {
     if (table?.phase !== 'payout' || payoutFlashRef.current === table.roundNumber) return;
@@ -416,7 +437,14 @@ export default function BlackjackTable() {
       setFlash({ kind: 'win', title: natural ? 'BLACKJACK!' : 'YOU WIN', sub: `+${net} 🪙`, id: Date.now() });
       playBJWinSound();
     } else if (net < 0) {
-      setFlash({ kind: 'lose', title: 'DEALER WINS', sub: `${net} 🪙`, id: Date.now() });
+      const allBusted = (seat.hands?.length || 0) > 0
+        && seat.hands.every(h => handValue(h.cards).value > 21);
+      setFlash({
+        kind: 'lose',
+        title: allBusted ? 'BUSTED!' : 'DEALER WINS',
+        sub: `${net} 🪙`,
+        id: Date.now(),
+      });
       playBJLoseSound();
     } else if ((seat.hands?.length || 0) > 0) {
       setFlash({ kind: 'push', title: 'PUSH', sub: 'Bet returned', id: Date.now() });
@@ -529,10 +557,21 @@ export default function BlackjackTable() {
       )}
 
       {flash && (
-        <div className={`bj-flash ${flash.kind}`} key={flash.id}>
+        <div className={`bj-flash ${flash.kind}${flash.cards ? ' with-cards' : ''}`} key={flash.id}>
           <div className="bj-flash-title">{flash.title}</div>
+          {flash.cards && (
+            <div className="bj-flash-cards">
+              {flash.cards.map((c, i) => <PlayingCard key={i} card={c} />)}
+            </div>
+          )}
           {flash.sub && <div className="bj-flash-sub">{flash.sub}</div>}
         </div>
+      )}
+
+      {autoRebet && mySeatIndex !== -1 && (
+        <button className="bj-autobet-pill" onClick={() => toggleAutoRebet(false)}>
+          🔁 Auto-bet on · tap to stop
+        </button>
       )}
 
       <div className="bj-table-body">
