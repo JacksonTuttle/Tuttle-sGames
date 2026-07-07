@@ -711,3 +711,105 @@
 .bj-insurance-line {
   animation: bj-banner-pulse 1.6s ease-in-out infinite;
 }
+
+
+/* ── FILL THE SCREEN: the felt stretches to use all available height, with
+   the seats anchored toward the bottom rail like a real table ── */
+.bj-felt { flex: 1; }
+.bj-seats { margin-top: auto; }
+
+/* ── SEAT ORDER BADGES ── */
+.bj-seat { position: relative; }
+
+.bj-seat-num {
+  position: absolute;
+  top: -7px;
+  left: -5px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: linear-gradient(180deg, #6b4423, #4a2e15);
+  border: 1px solid rgba(212, 175, 106, 0.55);
+  color: var(--gold-bright);
+  font-size: 0.62rem;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 2px 5px rgba(0,0,0,0.5);
+  z-index: 1;
+}
+
+.bj-you-tag, .bj-next-tag {
+  position: absolute;
+  top: -8px;
+  right: -4px;
+  font-size: 0.52rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  padding: 2px 7px;
+  border-radius: 999px;
+  z-index: 1;
+  box-shadow: 0 2px 5px rgba(0,0,0,0.5);
+}
+
+.bj-you-tag {
+  background: linear-gradient(180deg, var(--gold-bright), var(--gold));
+  color: #241505;
+}
+
+.bj-next-tag {
+  background: rgba(183, 148, 244, 0.25);
+  border: 1px solid rgba(183, 148, 244, 0.6);
+  color: #d6bcfa;
+  animation: bj-banner-pulse 1.4s ease-in-out infinite;
+}
+
+/* ── PERSONAL RESULT FLASH: BUST / 21! / YOU WIN / PUSH ── */
+.bj-flash {
+  position: fixed;
+  top: 38%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 900;
+  text-align: center;
+  pointer-events: none;
+  animation: bj-flash-in 2.2s ease-out forwards;
+}
+
+.bj-flash-title {
+  font-family: var(--font-display);
+  font-size: 3rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  line-height: 1.05;
+  text-shadow: 0 4px 24px rgba(0,0,0,0.85), 0 1px 2px rgba(0,0,0,0.9);
+}
+
+.bj-flash-sub {
+  font-size: 1.05rem;
+  font-weight: 700;
+  margin-top: 4px;
+  color: rgba(255,255,255,0.92);
+  text-shadow: 0 2px 10px rgba(0,0,0,0.85);
+}
+
+.bj-flash.win .bj-flash-title,
+.bj-flash.twentyone .bj-flash-title {
+  color: var(--gold-bright);
+  text-shadow: 0 0 26px rgba(212,175,106,0.85), 0 4px 24px rgba(0,0,0,0.85);
+}
+.bj-flash.bust .bj-flash-title,
+.bj-flash.lose .bj-flash-title {
+  color: #fc8181;
+  text-shadow: 0 0 22px rgba(197,48,48,0.7), 0 4px 24px rgba(0,0,0,0.85);
+}
+.bj-flash.push .bj-flash-title { color: rgba(255,255,255,0.9); }
+
+@keyframes bj-flash-in {
+  0%   { opacity: 0; transform: translate(-50%, -50%) scale(0.4); }
+  12%  { opacity: 1; transform: translate(-50%, -50%) scale(1.12); }
+  20%  { transform: translate(-50%, -50%) scale(1); }
+  80%  { opacity: 1; }
+  100% { opacity: 0; transform: translate(-50%, -56%) scale(1); }
+}

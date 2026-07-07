@@ -78,14 +78,27 @@ export default function GamesPage() {
   return (
     <div className="games-page">
 
+      {/* ── DAILY BONUS: must be claimed before anything else ── */}
       {bonusReady && (
-        <button className="games-bonus-banner" onClick={handleClaimBonus}>
-          🪙 Your daily <strong>+{DAILY_BONUS_AMOUNT} coins</strong> are ready — tap to claim!
-        </button>
+        <div className="games-bonus-overlay">
+          <div className="games-bonus-modal">
+            <div className="games-bonus-icon">🪙</div>
+            <h2 className="games-bonus-title">Daily Bonus</h2>
+            <p className="games-bonus-text">
+              Your daily <strong>+{DAILY_BONUS_AMOUNT} coins</strong> are ready.
+              <br />New bonus every day at midnight.
+            </p>
+            <button className="games-bonus-claim" onClick={handleClaimBonus}>
+              Claim {DAILY_BONUS_AMOUNT} Coins
+            </button>
+          </div>
+        </div>
       )}
-      {justClaimed && !bonusReady && (
-        <div className="games-bonus-banner claimed">
-          🪙 +{DAILY_BONUS_AMOUNT} claimed! Balance: <strong>{coinsData.coins}</strong> coins
+
+      {coinsData.lastBonusDate !== undefined && (
+        <div className="games-coins-chip">
+          🪙 <strong>{coinsData.coins}</strong> coins
+          {justClaimed && <span className="games-coins-just"> +{DAILY_BONUS_AMOUNT} claimed!</span>}
         </div>
       )}
 

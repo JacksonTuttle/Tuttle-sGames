@@ -296,6 +296,12 @@ export function placeBet(table, seatIndex, betAmount, sideBets = {}) {
     if (i !== seatIndex || !s.occupied) return s;
     return {
       ...s,
+      // Remembered for the "Rebet" button next round
+      lastBet: {
+        main: betAmount,
+        pp: sideBets.perfectPairs || 0,
+        tp: sideBets.twentyOnePlusThree || 0,
+      },
       bet: betAmount,
       sideBets: {
         perfectPairs: sideBets.perfectPairs || 0,
@@ -658,6 +664,9 @@ export function startBettingPhase(table) {
       const bankroll = seat.bankroll <= 0 ? STARTING_AI_BANKROLL : seat.bankroll;
       return {
         ...seat,
+        // Self-heal old data: any bot carrying a leftover player name gets a
+        // proper bot identity.
+        name: AI_NAMES.includes(seat.name) ? seat.name : AI_NAMES[i % AI_NAMES.length],
         bankroll,
         bet: 0,
         sideBets: emptySideBets(),

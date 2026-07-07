@@ -69,17 +69,13 @@ const MY_SEAT_POSITION_INDEX = POSITIONS_CYCLE.indexOf('innerLeft');
 
 /** Rotates the seating order so "my" seat always appears in the front-row
  *  (inner) position closest to the action panel — like sitting at the table. */
-function buildSeatRows(mySeatIndex) {
-  const m = mySeatIndex === -1 ? MY_SEAT_POSITION_INDEX : mySeatIndex;
-  const posToSeat = {};
-  for (let i = 0; i < NUM_SEATS; i++) {
-    const pos = POSITIONS_CYCLE[(i - m + MY_SEAT_POSITION_INDEX + POSITIONS_CYCLE.length) % POSITIONS_CYCLE.length];
-    posToSeat[pos] = i;
-  }
+// Seats are shown in PLAY ORDER — seat 1 acts first, seat 6 last, reading
+// top-left → bottom-right — so it's always obvious whose turn comes next.
+function buildSeatRows() {
   return [
-    { indices: [posToSeat.outerLeft, posToSeat.outerRight], className: 'bj-row-outer' },
-    { indices: [posToSeat.midLeft, posToSeat.midRight], className: 'bj-row-mid' },
-    { indices: [posToSeat.innerLeft, posToSeat.innerRight], className: 'bj-row-inner' },
+    { indices: [0, 1], className: 'bj-row-outer' },
+    { indices: [2, 3], className: 'bj-row-mid' },
+    { indices: [4, 5], className: 'bj-row-inner' },
   ];
 }
 
@@ -276,6 +272,31 @@ export default function BlackjackTable() {
     } catch { /* ignore */ }
   }, [myUid, betAmount, ppBet, tpBet]);
 
+  // One tap re-places exactly last hand's bet (main + side bets)
+  const handleRebet = useCallback(async () => {
+    const lb = table?.seats?.find(s => s.uid === myUid)?.lastBet;
+    if (!myUid || !lb?.main) return;
+    const userRef = doc(db, 'users', myUid);
+    try {
+      await runTransaction(db, async tx => {
+        const snap = await tx.get(TABLE_REF);
+        const userSnap = await tx.get(userRef);
+        if (!snap.exists()) return;
+        const t = snap.data();
+        if (t.phase !== 'betting') return;
+        const seatIndex = t.seats.findIndex(s => s.uid === myUid);
+        if (seatIndex === -1) return;
+        const coins = userSnap.exists() && typeof userSnap.data().coins === 'number' ? userSnap.data().coins : STARTING_COINS;
+        const total = lb.main + (lb.pp || 0) + (lb.tp || 0);
+        if (total > coins) return;
+        tx.set(TABLE_REF, placeBet(t, seatIndex, lb.main, {
+          perfectPairs: lb.pp || 0,
+          twentyOnePlusThree: lb.tp || 0,
+        }));
+      });
+    } catch { /* ignore */ }
+  }, [myUid, table]);
+
   const handleInsurance = useCallback(async (takeInsurance) => {
     if (!myUid) return;
     const userRef = doc(db, 'users', myUid);
@@ -322,6 +343,46 @@ export default function BlackjackTable() {
     } catch { /* ignore */ }
   }, [myUid]);
 
+  // ── BIG PERSONAL MOMENTS: 21! / BUST / YOU WIN / PUSH ─────────────────────
+  const [flash, setFlash] = useState(null); // { kind, title, sub, id }
+  const flashedHandRef = useRef('');
+  const payoutFlashRef = useRef(0);
+
+  const mySeatLive = table?.seats?.find(s => s.uid === myUid);
+  const myActiveHand = mySeatLive && table?.phase === 'playerTurns'
+    && table.activeSeat === table.seats.indexOf(mySeatLive)
+    ? mySeatLive.hands?.[table.activeHand] : null;
+
+  useEffect(() => {
+    if (!myActiveHand?.cards?.length) return;
+    const key = `${table.roundNumber}-${table.activeHand}-${myActiveHand.cards.length}`;
+    if (flashedHandRef.current === key || myActiveHand.cards.length < 3) return;
+    flashedHandRef.current = key;
+    const { value } = handValue(myActiveHand.cards);
+    if (value > 21)        setFlash({ kind: 'bust', title: 'BUST', sub: `${value} — over 21`, id: Date.now() });
+    else if (value === 21) setFlash({ kind: 'twentyone', title: '21!', sub: 'Right on the number', id: Date.now() });
+  }, [myActiveHand?.cards?.length]);
+
+  useEffect(() => {
+    if (table?.phase !== 'payout' || payoutFlashRef.current === table.roundNumber) return;
+    payoutFlashRef.current = table.roundNumber;
+    const seat = table.seats.find(s => s.uid === myUid);
+    if (!seat || typeof seat.lastNetChange !== 'number') return;
+    const net = seat.lastNetChange;
+    const natural = seat.hands?.length === 1 && seat.hands[0]?.cards?.length === 2
+      && handValue(seat.hands[0].cards).value === 21;
+    if (net > 0)      setFlash({ kind: 'win', title: natural ? 'BLACKJACK!' : 'YOU WIN', sub: `+${net} 🪙`, id: Date.now() });
+    else if (net < 0) setFlash({ kind: 'lose', title: 'DEALER WINS', sub: `${net} 🪙`, id: Date.now() });
+    else if ((seat.hands?.length || 0) > 0)
+      setFlash({ kind: 'push', title: 'PUSH', sub: 'Bet returned', id: Date.now() });
+  }, [table?.phase, table?.roundNumber]);
+
+  useEffect(() => {
+    if (!flash) return;
+    const t = setTimeout(() => setFlash(null), 2200);
+    return () => clearTimeout(t);
+  }, [flash?.id]);
+
   const handleClaimBonus = useCallback(async () => {
     if (!myUid) return;
     await claimDailyBonus(myUid);
@@ -352,7 +413,12 @@ export default function BlackjackTable() {
   const claimable = canClaimDailyBonus(coinsData.lastBonusDate);
   const bonusSeconds = claimable ? 0 : secondsUntilNextBonus();
 
-  const seatRows = buildSeatRows(mySeatIndex);
+  const seatRows = buildSeatRows();
+
+  // Who acts after the current seat — for the "NEXT" tag
+  const nextSeatIndex = table.phase === 'playerTurns' && table.activeSeat != null
+    ? table.seats.findIndex((s, i) => i > table.activeSeat && s.occupied && (s.hands?.length || 0) > 0)
+    : -1;
 
   const myQueuePosition = (table.queue || []).findIndex(q => q.uid === myUid);
   const hasOpenAISeat = table.seats.some(s => s.isAI) && table.phase === 'betting';
@@ -380,6 +446,13 @@ export default function BlackjackTable() {
           )}
         </div>
       </div>
+
+      {flash && (
+        <div className={`bj-flash ${flash.kind}`} key={flash.id}>
+          <div className="bj-flash-title">{flash.title}</div>
+          {flash.sub && <div className="bj-flash-sub">{flash.sub}</div>}
+        </div>
+      )}
 
       <div className="bj-table-body">
         <div className="bj-felt">
@@ -412,6 +485,7 @@ export default function BlackjackTable() {
                       seat={table.seats[i]}
                       seatIndex={i}
                       isMe={i === mySeatIndex}
+                      isNext={i === nextSeatIndex}
                       isActive={table.phase === 'playerTurns' && table.activeSeat === i}
                       activeHand={table.activeHand}
                       phase={table.phase}
@@ -461,6 +535,11 @@ export default function BlackjackTable() {
             <div className="bj-info">Bet placed: {mySeat.bet} coins. Waiting for next round...</div>
           ) : (
             <>
+              {mySeat.lastBet?.main > 0 && (
+                <button className="golf-btn primary" style={{ width: '100%' }} onClick={handleRebet}>
+                  Rebet {mySeat.lastBet.main + (mySeat.lastBet.pp || 0) + (mySeat.lastBet.tp || 0)} 🪙 — same as last hand
+                </button>
+              )}
               <div className="bj-bet-targets">
                 {BET_TARGETS.map(t => (
                   <button key={t.key}
@@ -588,7 +667,7 @@ function phaseMessage(table, mySeatIndex) {
   }
 }
 
-function SeatView({ seat, seatIndex, isMe, isActive, activeHand, phase, canSit, canStand, onSit, onStand, pendingChips, pendingPP, pendingTP }) {
+function SeatView({ seat, seatIndex, isMe, isNext, isActive, activeHand, phase, canSit, canStand, onSit, onStand, pendingChips, pendingPP, pendingTP }) {
   if (!seat.occupied) {
     return <div className="bj-seat bj-seat-empty" />;
   }
@@ -598,6 +677,9 @@ function SeatView({ seat, seatIndex, isMe, isActive, activeHand, phase, canSit, 
 
   return (
     <div className={`bj-seat${isActive ? ' active' : ''}${isMe ? ' mine' : ''}`}>
+      <span className="bj-seat-num">{seatIndex + 1}</span>
+      {isMe && <span className="bj-you-tag">YOU</span>}
+      {isNext && !isActive && <span className="bj-next-tag">NEXT</span>}
       <div className="bj-seat-header">
         <PlayerAvatar
           name={seat.name}

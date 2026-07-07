@@ -244,3 +244,94 @@
   color: var(--gold-bright);
   transform: translateY(-2px);
 }
+
+
+/* ── DAILY BONUS MODAL — blocks the page until the coins are claimed ── */
+.games-bonus-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1600;
+  background: rgba(3, 14, 10, 0.82);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  animation: bonus-fade-in 0.3s ease-out;
+}
+
+.games-bonus-modal {
+  width: 100%;
+  max-width: 320px;
+  text-align: center;
+  background: linear-gradient(180deg, #143f31, #0a271e);
+  border: 1px solid var(--gold);
+  border-radius: 18px;
+  padding: 28px 22px 24px;
+  box-shadow: 0 0 40px rgba(212, 175, 106, 0.25), 0 18px 50px rgba(0,0,0,0.6);
+}
+
+.games-bonus-icon {
+  font-size: 3rem;
+  line-height: 1;
+  animation: bonus-coin-bounce 1.6s ease-in-out infinite;
+}
+
+.games-bonus-title {
+  font-family: var(--font-display);
+  color: var(--gold-bright);
+  font-size: 1.5rem;
+  margin: 10px 0 4px;
+}
+
+.games-bonus-text {
+  color: var(--ink-dim);
+  font-size: 0.92rem;
+  line-height: 1.5;
+  margin: 0 0 18px;
+}
+
+.games-bonus-claim {
+  width: 100%;
+  padding: 14px;
+  border-radius: 12px;
+  border: none;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 1rem;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  color: #241505;
+  background: linear-gradient(180deg, var(--gold-bright), var(--gold));
+  box-shadow: 0 4px 14px rgba(212, 175, 106, 0.4);
+}
+
+.games-bonus-claim:active { transform: translateY(1px); }
+
+@keyframes bonus-fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes bonus-coin-bounce {
+  0%, 100% { transform: translateY(0); }
+  50%      { transform: translateY(-7px); }
+}
+
+/* ── COIN BALANCE CHIP — always visible on the Games page ── */
+.games-coins-chip {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 9px 14px;
+  border-radius: 4px;
+  background: rgba(212, 175, 106, 0.1);
+  border: 1px solid var(--gold-dim);
+  color: var(--gold-bright);
+  font-size: 0.92rem;
+  font-weight: 600;
+  margin-top: -8px;
+}
+
+.games-coins-just {
+  color: #4ade80;
+  font-weight: 700;
+  animation: bonus-fade-in 0.4s ease-out;
+}
