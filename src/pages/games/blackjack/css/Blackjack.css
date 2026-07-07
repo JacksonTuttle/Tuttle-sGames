@@ -1000,3 +1000,20 @@
   font-family: inherit;
   box-shadow: 0 4px 14px rgba(0,0,0,0.5);
 }
+
+
+/* Auto-bet pill lives in the header now — compact, never covers the felt */
+.bj-autobet-pill {
+  position: static;
+  top: auto;
+  right: auto;
+  padding: 5px 9px;
+  font-size: 0.62rem;
+  box-shadow: none;
+}
+
+/* Neutral gold flash for double-down results */
+.bj-flash.info .bj-flash-title {
+  color: var(--ink);
+  text-shadow: 0 4px 24px rgba(0,0,0,0.85), 0 1px 2px rgba(0,0,0,0.9);
+}

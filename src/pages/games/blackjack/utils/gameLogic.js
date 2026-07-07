@@ -660,7 +660,7 @@ export function settleRound(table) {
 export function startBettingPhase(table) {
   let queue = table.queue || [];
   const seats = table.seats.map((seat, i) => {
-    if (seat.leavingAfterRound) {
+    if (seat.leavingAfterRound || (!seat.isAI && (seat.idleRounds || 0) >= 3)) {
       const filled = fillVacantSeat(queue, i);
       queue = filled.queue;
       return filled.seat;

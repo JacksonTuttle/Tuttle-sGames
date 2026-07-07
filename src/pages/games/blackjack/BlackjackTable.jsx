@@ -387,24 +387,37 @@ export default function BlackjackTable() {
   const mySeatLive = table?.seats?.find(s => s.uid === myUid);
   const myHandsKey = mySeatLive?.hands?.map(h => h.cards?.length || 0).join(',') || '';
 
-  // Fires the INSTANT one of my hands busts or hits 21 — even if the turn
-  // already advanced in the same table update.
+  // Fires the INSTANT one of my hands busts, hits 21, doubles, or is a dealt
+  // BLACKJACK — even if the turn already advanced in the same table update.
   useEffect(() => {
-    if (table?.phase !== 'playerTurns' || !mySeatLive?.hands?.length) return;
+    const inPlay = table?.phase === 'playerTurns' || table?.phase === 'insurance';
+    if (!inPlay || !mySeatLive?.hands?.length) return;
     mySeatLive.hands.forEach((h, hi) => {
-      if ((h.cards?.length || 0) < 3) return;   // a dealt 21 is BLACKJACK! at payout
-      const key = `${table.roundNumber}-${hi}-${h.cards.length}`;
-      if (flashedHandRef.current.has(key)) return;
+      const len = h.cards?.length || 0;
+      const key = `${table.roundNumber}-${hi}-${len}`;
+      if (len < 2 || flashedHandRef.current.has(key)) return;
       const { value } = handValue(h.cards);
-      if (value < 21) return;
-      flashedHandRef.current.add(key);
       const cards = [...h.cards];
+
+      // Natural 21 on the deal — celebrate immediately, not at payout
+      if (len === 2 && value === 21 && !h.fromSplit) {
+        flashedHandRef.current.add(key);
+        setFlash({ kind: 'win', title: 'BLACKJACK!', sub: 'Pays 3 to 2', cards, id: Date.now() });
+        playBJWinSound();
+        return;
+      }
+      if (len < 3) return;
+
+      flashedHandRef.current.add(key);
       if (value > 21) {
         setFlash({ kind: 'bust', title: 'BUSTED!', sub: `${value} — over 21`, cards, id: Date.now() });
         playBJLoseSound();
-      } else {
+      } else if (value === 21) {
         setFlash({ kind: 'twentyone', title: '21!', sub: 'Right on the number', cards, id: Date.now() });
         playBJWinSound();
+      } else if (h.doubled && len === 3) {
+        // Show what the double-down drew — bet is locked, one card, done
+        setFlash({ kind: 'info', title: `${value}`, sub: `Doubled down — bet is now ${h.bet} 🪙`, cards, id: Date.now() });
       }
     });
   }, [myHandsKey, table?.phase]);
@@ -434,7 +447,7 @@ export default function BlackjackTable() {
     const natural = seat.hands?.length === 1 && seat.hands[0]?.cards?.length === 2
       && handValue(seat.hands[0].cards).value === 21;
     if (net > 0) {
-      setFlash({ kind: 'win', title: natural ? 'BLACKJACK!' : 'YOU WIN', sub: `+${net} 🪙`, id: Date.now() });
+      setFlash({ kind: 'win', title: natural ? 'BLACKJACK PAYS' : 'YOU WIN', sub: `+${net} 🪙`, id: Date.now() });
       playBJWinSound();
     } else if (net < 0) {
       // If every hand busted, the instant BUSTED! flash already told the
@@ -531,6 +544,11 @@ export default function BlackjackTable() {
           &#8592;
         </button>
         <h2>Blackjack</h2>
+        {autoRebet && mySeatIndex !== -1 && (
+          <button className="bj-autobet-pill" onClick={() => toggleAutoRebet(false)}>
+            🔁 Stop auto-bet
+          </button>
+        )}
         <span style={{ marginLeft: 'auto', marginRight: 8 }}>
           <RulesButton title="How to Play Blackjack"><BlackjackRules /></RulesButton>
         </span>
@@ -565,12 +583,6 @@ export default function BlackjackTable() {
           )}
           {flash.sub && <div className="bj-flash-sub">{flash.sub}</div>}
         </div>
-      )}
-
-      {autoRebet && mySeatIndex !== -1 && (
-        <button className="bj-autobet-pill" onClick={() => toggleAutoRebet(false)}>
-          🔁 Auto-bet on · tap to stop
-        </button>
       )}
 
       <div className="bj-table-body">
@@ -655,7 +667,16 @@ export default function BlackjackTable() {
         <div className="bj-action-panel">
           <div className="bj-countdown">Betting closes in {secondsLeft(table.bettingEndsAt)}s</div>
           {mySeat.bet > 0 ? (
-            <div className="bj-info">Bet placed: {mySeat.bet} coins. Waiting for next round...</div>
+            <div className="bj-info">
+              Bet placed: <strong>{mySeat.bet + (mySeat.sideBets?.perfectPairs || 0) + (mySeat.sideBets?.twentyOnePlusThree || 0)}</strong> coins
+              {(mySeat.sideBets?.perfectPairs > 0 || mySeat.sideBets?.twentyOnePlusThree > 0) && (
+                <span style={{ opacity: 0.7 }}>
+                  {' '}({mySeat.bet} main
+                  {mySeat.sideBets?.perfectPairs > 0 && `, ${mySeat.sideBets.perfectPairs} PP`}
+                  {mySeat.sideBets?.twentyOnePlusThree > 0 && `, ${mySeat.sideBets.twentyOnePlusThree} 21+3`})
+                </span>
+              )}. Waiting for the deal...
+            </div>
           ) : (
             <>
               {mySeat.lastBet?.main > 0 && (
@@ -805,6 +826,11 @@ function SeatView({ seat, seatIndex, isMe, isNext, isActive, activeHand, phase, 
     return <div className="bj-seat bj-seat-empty" />;
   }
 
+  // Live total: doubles and splits raise the hands' bets mid-round
+  const displayBet = seat.hands?.length
+    ? seat.hands.reduce((n, h) => n + (h.bet || 0), 0)
+    : seat.bet;
+
   const pendingPPTotal = pendingPP ? pendingPP.reduce((sum, d) => sum + d, 0) : 0;
   const pendingTPTotal = pendingTP ? pendingTP.reduce((sum, d) => sum + d, 0) : 0;
 
@@ -825,7 +851,7 @@ function SeatView({ seat, seatIndex, isMe, isNext, isActive, activeHand, phase, 
       </div>
 
       {/* ── BETTING SPOTS: main bet circle + Perfect Pairs / 21+3 spots beside it ── */}
-      {(seat.bet > 0 || seat.sideBets?.perfectPairs > 0 || seat.sideBets?.twentyOnePlusThree > 0
+      {(displayBet > 0 || seat.sideBets?.perfectPairs > 0 || seat.sideBets?.twentyOnePlusThree > 0
         || pendingChips?.length > 0 || pendingPPTotal > 0 || pendingTPTotal > 0) && (
         <div className="bj-bet-spots">
           {seat.sideBets?.perfectPairs > 0 ? (
@@ -841,10 +867,10 @@ function SeatView({ seat, seatIndex, isMe, isNext, isActive, activeHand, phase, 
             </div>
           ) : <div className="bj-bet-spot-empty" />}
 
-          {seat.bet > 0 ? (
+          {displayBet > 0 ? (
             <div className="bj-chip"
-              style={{ '--chip-color': chipColorForAmount(seat.bet), color: chipTextColorForAmount(seat.bet) }}
-              title={`Bet: ${seat.bet}`}>{seat.bet}</div>
+              style={{ '--chip-color': chipColorForAmount(displayBet), color: chipTextColorForAmount(displayBet) }}
+              title={`Bet: ${displayBet}`}>{displayBet}</div>
           ) : pendingChips?.length > 0 ? (
             <div className="bj-pending-chips" title={`Bet: ${pendingChips.reduce((s, d) => s + d, 0)}`}>
               {pendingChips.map((d, i) => <div key={i} className="bj-mini-chip" style={{ '--chip-color': CHIP_COLORS[d] }} />)}

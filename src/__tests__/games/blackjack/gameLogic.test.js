@@ -365,3 +365,29 @@ describe('applyPlayerAction', () => {
     expect(JSON.stringify(result.seats[0])).toBe(before);
   });
 });
+
+
+describe('idle seats', () => {
+  it('hands a no-bet human seat back to a bot after 3 idle rounds', () => {
+    let t = createInitialTable();
+    t = sitDown(t, 0, 'u1', 'Idle Human');
+    for (let i = 0; i < 3; i++) {
+      t = dealRound(t);          // human never bets
+      t = startBettingPhase(t);  // next round begins
+    }
+    expect(t.seats[0].isAI).toBe(true);
+    expect(t.seats[0].uid).toBeFalsy();
+  });
+
+  it('keeps a betting human seated indefinitely', () => {
+    let t = createInitialTable();
+    t = sitDown(t, 0, 'u1', 'Regular');
+    for (let i = 0; i < 5; i++) {
+      t = placeBet(t, 0, 10);
+      t = dealRound(t);
+      t = startBettingPhase(t);
+    }
+    expect(t.seats[0].uid).toBe('u1');
+    expect(t.seats[0].isAI).toBe(false);
+  });
+});
