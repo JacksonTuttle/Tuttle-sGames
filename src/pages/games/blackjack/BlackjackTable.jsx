@@ -437,15 +437,14 @@ export default function BlackjackTable() {
       setFlash({ kind: 'win', title: natural ? 'BLACKJACK!' : 'YOU WIN', sub: `+${net} 🪙`, id: Date.now() });
       playBJWinSound();
     } else if (net < 0) {
+      // If every hand busted, the instant BUSTED! flash already told the
+      // story — don't repeat it at payout.
       const allBusted = (seat.hands?.length || 0) > 0
         && seat.hands.every(h => handValue(h.cards).value > 21);
-      setFlash({
-        kind: 'lose',
-        title: allBusted ? 'BUSTED!' : 'DEALER WINS',
-        sub: `${net} 🪙`,
-        id: Date.now(),
-      });
-      playBJLoseSound();
+      if (!allBusted) {
+        setFlash({ kind: 'lose', title: 'DEALER WINS', sub: `${net} 🪙`, id: Date.now() });
+        playBJLoseSound();
+      }
     } else if ((seat.hands?.length || 0) > 0) {
       setFlash({ kind: 'push', title: 'PUSH', sub: 'Bet returned', id: Date.now() });
     }
