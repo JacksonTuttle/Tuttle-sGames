@@ -570,7 +570,7 @@ export default function BlackjackTable() {
                       isActive={table.phase === 'playerTurns' && table.activeSeat === i}
                       activeHand={table.activeHand}
                       phase={table.phase}
-                      canSit={table.seats[i].isAI && mySeatIndex === -1}
+                      canSit={false}
                       canStand={i === mySeatIndex}
                       onSit={() => handleSit(i)}
                       onStand={() => handleStand(i)}
@@ -593,19 +593,20 @@ export default function BlackjackTable() {
             <>
               <div className="bj-info">
                 You're <strong>#{myQueuePosition + 1} in line</strong> — you'll be seated automatically
-                as soon as a chair opens up. No need to do anything.
+                as soon as a chair opens up.
               </div>
               <button className="golf-btn" onClick={handleLeaveQueue} style={{ width: '100%' }}>Leave Queue</button>
             </>
-          ) : hasOpenAISeat ? (
-            <div className="bj-info">
-              Tap "Sit Down" on any bot's seat — if a hand is running, you'll take the chair
-              as soon as it finishes.
-            </div>
           ) : (
             <>
-              <div className="bj-info">Every chair is taken. Get in line and you'll be seated automatically next round.</div>
-              <button className="golf-btn primary" onClick={handleJoinQueue} style={{ width: '100%' }}>Get in Line</button>
+              <div className="bj-info">
+                {hasOpenAISeat
+                  ? 'Take a seat — the next open chair is yours.'
+                  : 'Every chair is taken — get in line and the next open chair is yours.'}
+              </div>
+              <button className="golf-btn primary" onClick={handleJoinQueue} style={{ width: '100%' }}>
+                {hasOpenAISeat ? 'Take a Seat' : 'Get in Line'}
+              </button>
             </>
           )}
         </div>
