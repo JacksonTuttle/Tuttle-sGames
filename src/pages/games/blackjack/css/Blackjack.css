@@ -5,6 +5,9 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  /* golf-container reserves space for the home screen's bottom nav — there is
+     no nav here, so reclaim it. The action panel handles the safe area itself. */
+  padding-bottom: 0;
 }
 
 .bj-coins {
