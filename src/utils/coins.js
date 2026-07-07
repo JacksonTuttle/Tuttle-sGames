@@ -6,7 +6,7 @@
  * as the Daily Golf course rollover). Coins are spent in Blackjack today and
  * any future games that want a wager.
  */
-import { doc, getDoc, onSnapshot, setDoc, serverTimestamp } from 'firebase/firestore';
+import { doc, getDoc, getDocs, onSnapshot, setDoc, serverTimestamp, collection, query, limit } from 'firebase/firestore';
 import { db } from '../firebase';
 
 export const STARTING_COINS = 100;
@@ -83,6 +83,32 @@ export async function claimDailyBonus(uid) {
     lastDailyBonusAt: serverTimestamp(),
   }, { merge: true });
   return { claimed: true, coins };
+}
+
+// ── ADMIN TOOLS ───────────────────────────────────────────────────────────────
+// (Writes to other users' docs require the admin-update clause in the rules.)
+
+/** Admin: list users for the coin-management panel (sorted by name). */
+export async function adminListUsers(max = 100) {
+  const snap = await getDocs(query(collection(db, 'users'), limit(max)));
+  return snap.docs
+    .map(d => ({ uid: d.id, ...d.data() }))
+    .sort((a, b) => (a.displayName || '').localeCompare(b.displayName || ''));
+}
+
+/** Admin: grant (or deduct) coins on any user's balance, clamped at 0. */
+export async function adminGrantCoins(uid, amount) {
+  const ref = doc(db, 'users', uid);
+  const snap = await getDoc(ref);
+  const current = snap.exists() && typeof snap.data().coins === 'number' ? snap.data().coins : STARTING_COINS;
+  const coins = Math.max(0, current + amount);
+  await setDoc(ref, { coins }, { merge: true });
+  return coins;
+}
+
+/** Admin: reset a user's daily bonus so they can claim again right now. */
+export async function adminResetBonus(uid) {
+  await setDoc(doc(db, 'users', uid), { lastBonusDate: null }, { merge: true });
 }
 
 /** Adds (or subtracts, with a negative amount) coins, clamped at 0. */

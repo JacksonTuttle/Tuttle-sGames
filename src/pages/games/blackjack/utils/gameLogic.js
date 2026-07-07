@@ -217,12 +217,13 @@ function createHumanSeat(uid, name) {
 
 // Fills a seat that's about to become vacant: the next person waiting in the
 // queue takes it, otherwise it reverts to an AI bot.
-function fillVacantSeat(queue, fallbackAIName) {
+function fillVacantSeat(queue, seatIndex) {
   if (queue.length > 0) {
     const [next, ...rest] = queue;
     return { seat: createHumanSeat(next.uid, next.name), queue: rest };
   }
-  return { seat: createAISeat(fallbackAIName), queue };
+  // Vacant with nobody waiting — a fresh named bot takes the chair
+  return { seat: createAISeat(AI_NAMES[seatIndex % AI_NAMES.length]), queue };
 }
 
 export function createInitialTable() {
@@ -257,7 +258,7 @@ export function standUp(table, seatIndex) {
   const seat = table.seats[seatIndex];
   if (seat.isAI) return table;
   if (table.phase === 'betting' && seat.hands.length === 0) {
-    const { seat: replacement, queue } = fillVacantSeat(table.queue || [], seat.name + ' (AI)');
+    const { seat: replacement, queue } = fillVacantSeat(table.queue || [], seatIndex);
     const seats = table.seats.map((s, i) => (i === seatIndex ? replacement : s));
     return { ...table, seats, queue };
   }
@@ -343,9 +344,9 @@ export function dealRound(table) {
   // next player in the queue (or an AI bot) takes over, and they'll need to
   // queue/sit down again to play.
   let queue = table.queue || [];
-  let seats = table.seats.map(s => {
+  let seats = table.seats.map((s, i) => {
     if (!s.isAI && s.occupied && s.bet <= 0) {
-      const filled = fillVacantSeat(queue, s.name + ' (AI)');
+      const filled = fillVacantSeat(queue, i);
       queue = filled.queue;
       return filled.seat;
     }
@@ -647,9 +648,9 @@ export function settleRound(table) {
 
 export function startBettingPhase(table) {
   let queue = table.queue || [];
-  const seats = table.seats.map(seat => {
+  const seats = table.seats.map((seat, i) => {
     if (seat.leavingAfterRound) {
-      const filled = fillVacantSeat(queue, seat.name.replace(/ \(AI\)$/, '') + ' (AI)');
+      const filled = fillVacantSeat(queue, i);
       queue = filled.queue;
       return filled.seat;
     }
@@ -677,9 +678,20 @@ export function startBettingPhase(table) {
     };
   });
 
+  // Anyone waiting in line automatically takes over a bot seat — no tapping
+  // required. First in line, first seated.
+  const seated = [...seats];
+  while (queue.length > 0) {
+    const idx = seated.findIndex(s => s.isAI);
+    if (idx === -1) break;
+    const [next, ...rest] = queue;
+    seated[idx] = createHumanSeat(next.uid, next.name);
+    queue = rest;
+  }
+
   return {
     ...table,
-    seats,
+    seats: seated,
     queue,
     phase: 'betting',
     activeSeat: null,

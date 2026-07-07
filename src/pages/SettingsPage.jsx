@@ -3,6 +3,7 @@ import { signOut } from "firebase/auth";
 import { auth } from "../firebase";
 import { useNavigate } from "react-router-dom";
 import { getSoundEnabled, setSoundEnabled } from "../utils/preferences";
+import { adminListUsers, adminGrantCoins, adminResetBonus, canClaimDailyBonus } from "../utils/coins";
 import { isAdmin, listenGameStatus, setGameStatus, statusFor, GAME_STATUSES, listenBetaEmails, setBetaEmails } from "../utils/admin";
 import "./css/SettingsPage.css";
 
@@ -51,6 +52,32 @@ export default function SettingsPage() {
     const next = !soundOn;
     setSoundOn(next);
     setSoundEnabled(next);
+  };
+
+  // ── Admin: coin management ─────────────────────────────────────────────────
+  const [coinUsers, setCoinUsers] = useState(null);   // null until loaded
+  const [coinBusy, setCoinBusy] = useState(null);     // uid being updated
+
+  const loadCoinUsers = async () => {
+    try { setCoinUsers(await adminListUsers()); } catch { setCoinUsers([]); }
+  };
+
+  const handleGrant = async (uid, amount) => {
+    setCoinBusy(uid);
+    try {
+      const coins = await adminGrantCoins(uid, amount);
+      setCoinUsers(users => users.map(u => (u.uid === uid ? { ...u, coins } : u)));
+    } catch { alert('Grant failed — check Firestore admin rules.'); }
+    setCoinBusy(null);
+  };
+
+  const handleResetBonus = async (uid) => {
+    setCoinBusy(uid);
+    try {
+      await adminResetBonus(uid);
+      setCoinUsers(users => users.map(u => (u.uid === uid ? { ...u, lastBonusDate: null } : u)));
+    } catch { alert('Reset failed — check Firestore admin rules.'); }
+    setCoinBusy(null);
   };
 
   const handleLogout = async () => {
@@ -132,6 +159,45 @@ export default function SettingsPage() {
               {betaEmails.length > 0 && (
                 <span className="settings-toggle-hint">{betaEmails.length} beta user{betaEmails.length !== 1 ? 's' : ''} currently active</span>
               )}
+            </div>
+          </div>
+        )}
+
+        {admin && (
+          <div className="settings-section">
+            <h2 className="settings-section-label">Admin — Coins</h2>
+            <div className="settings-toggle-row" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 8 }}>
+              <span className="settings-toggle-hint">
+                Grant coins to any player or reset their daily bonus so they can claim +100 again today.
+              </span>
+              {coinUsers === null ? (
+                <button className="admin-status-btn" onClick={loadCoinUsers}>Load Players</button>
+              ) : coinUsers.length === 0 ? (
+                <span className="settings-toggle-hint">No players found.</span>
+              ) : coinUsers.map(u => (
+                <div key={u.uid} style={{
+                  display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap',
+                  padding: '6px 8px', borderRadius: 8, background: 'rgba(255,255,255,0.04)',
+                  opacity: coinBusy === u.uid ? 0.5 : 1,
+                }}>
+                  <span style={{ flex: 1, minWidth: 90, fontSize: '0.85rem', fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    {u.displayName || u.uid.slice(0, 8)}
+                  </span>
+                  <span style={{ fontSize: '0.8rem', color: 'var(--gold-bright, #f0cf8c)', fontWeight: 700 }}>
+                    🪙 {typeof u.coins === 'number' ? u.coins : '—'}
+                  </span>
+                  <button className="admin-status-btn" disabled={coinBusy === u.uid} onClick={() => handleGrant(u.uid, 100)}>+100</button>
+                  <button className="admin-status-btn" disabled={coinBusy === u.uid} onClick={() => handleGrant(u.uid, 1000)}>+1000</button>
+                  <button
+                    className="admin-status-btn"
+                    disabled={coinBusy === u.uid || canClaimDailyBonus(u.lastBonusDate)}
+                    title={canClaimDailyBonus(u.lastBonusDate) ? 'Bonus already available' : 'Let them claim +100 again today'}
+                    onClick={() => handleResetBonus(u.uid)}
+                  >
+                    Reset Bonus
+                  </button>
+                </div>
+              ))}
             </div>
           </div>
         )}

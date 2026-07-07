@@ -30,16 +30,36 @@
 }
 
 .bj-felt {
+  position: relative;
   background:
-    radial-gradient(120% 90% at 50% 0%, rgba(255,255,255,0.05), transparent 55%),
-    radial-gradient(140% 120% at 50% -10%, #1a5c47 0%, #0c3a2c 50%, #03110d 100%);
-  border: 4px solid var(--gold-dim);
-  border-radius: 18px 18px 90px 90px / 18px 18px 50px 50px;
-  padding: 14px 12px 22px;
+    radial-gradient(120% 90% at 50% 0%, rgba(255,255,255,0.06), transparent 55%),
+    repeating-linear-gradient(45deg, rgba(255,255,255,0.012) 0 2px, transparent 2px 4px),
+    radial-gradient(140% 120% at 50% -10%, #1d6650 0%, #0d3f30 48%, #041710 100%);
+  border: 3px solid rgba(212, 175, 106, 0.55);
+  border-radius: 18px 18px 110px 110px / 18px 18px 64px 64px;
+  padding: 16px 14px 30px;
   display: flex;
   flex-direction: column;
   gap: 10px;
-  box-shadow: inset 0 0 60px rgba(0,0,0,0.65), 0 8px 24px rgba(0,0,0,0.5);
+  box-shadow:
+    inset 0 0 70px rgba(0,0,0,0.7),
+    0 0 0 7px #4a2e15,
+    0 0 0 9px rgba(212, 175, 106, 0.35),
+    0 14px 34px rgba(0,0,0,0.65);
+}
+
+/* Printed arc across the felt — the classic painted line behind the seats */
+.bj-felt::after {
+  content: '';
+  position: absolute;
+  left: 6%;
+  right: 6%;
+  top: 118px;
+  height: 70px;
+  border: 1.5px solid rgba(212, 175, 106, 0.22);
+  border-top: none;
+  border-radius: 0 0 50% 50% / 0 0 100% 100%;
+  pointer-events: none;
 }
 
 .bj-felt-banner {
@@ -86,12 +106,22 @@
 
 .bj-dealer-label {
   font-family: var(--font-display);
-  font-size: 1rem;
+  font-size: 0.85rem;
+  font-weight: 700;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
   color: var(--gold-bright);
   display: flex;
   align-items: center;
   gap: 8px;
+  padding: 2px 16px;
+  border-top: 1px solid rgba(212,175,106,0.35);
+  border-bottom: 1px solid rgba(212,175,106,0.35);
 }
+
+.bj-dealer .bj-card-row .golf-card { margin-left: -10px; }
+.bj-dealer .bj-card-row .golf-card:first-child { margin-left: 0; }
+.bj-dealer .bj-card-row { flex-wrap: nowrap; gap: 0; }
 
 .bj-dealer .golf-card {
   --cw: 48px;
@@ -107,9 +137,12 @@
 
 .bj-phase-msg {
   text-align: center;
-  font-size: 0.9rem;
-  color: rgba(255,255,255,0.7);
+  font-family: var(--font-display);
+  font-size: 0.92rem;
+  font-style: italic;
+  color: rgba(244, 236, 216, 0.75);
   font-weight: 600;
+  letter-spacing: 0.02em;
 }
 
 /* Oval seating arrangement: dealer at top-center, seats 1 & 6 at the
@@ -141,8 +174,8 @@
 }
 
 .bj-seat {
-  background: rgba(0,0,0,0.18);
-  border: 1px solid rgba(255,255,255,0.12);
+  background: radial-gradient(120% 100% at 50% 0%, rgba(0,0,0,0.28), rgba(0,0,0,0.12));
+  border: 1.5px solid rgba(212, 175, 106, 0.22);
   border-radius: 14px;
   padding: 6px;
   display: flex;
@@ -151,12 +184,26 @@
   gap: 4px;
   min-height: 90px;
   height: 100%;
+  box-shadow: inset 0 1px 8px rgba(0,0,0,0.35);
 }
 
 .bj-seat .golf-card {
   --cw: 34px;
   --ch: 50px;
+  box-shadow: 0 2px 5px rgba(0,0,0,0.5);
 }
+
+.bj-seat .bj-card-row {
+  flex-wrap: nowrap;
+  gap: 0;
+}
+
+.bj-seat .bj-card-row .golf-card { margin-left: -14px; }
+.bj-seat .bj-card-row .golf-card:first-child { margin-left: 0; }
+.bj-seat .bj-card-row .golf-card:nth-child(2) { transform: rotate(3deg) translateY(1px); }
+.bj-seat .bj-card-row .golf-card:nth-child(3) { transform: rotate(6deg) translateY(3px); }
+.bj-seat .bj-card-row .golf-card:nth-child(4) { transform: rotate(9deg) translateY(6px); }
+.bj-seat .bj-card-row .golf-card:nth-child(n+5) { transform: rotate(12deg) translateY(9px); }
 
 .bj-seat-empty {
   background: transparent;
@@ -196,8 +243,26 @@
 }
 
 .bj-seat-name {
-  font-size: 0.82rem;
-  font-weight: 600;
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 92px;
+}
+
+.bj-bot-badge {
+  font-size: 0.5rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  color: rgba(255,255,255,0.55);
+  background: rgba(255,255,255,0.08);
+  border: 1px solid rgba(255,255,255,0.18);
+  border-radius: 4px;
+  padding: 1px 4px;
+  flex-shrink: 0;
 }
 
 /* Casino-chip styling for a seat's current bet, echoing the felt's printed
@@ -285,9 +350,14 @@
   border-radius: 8px;
 }
 
-.bj-tag.win { background: rgba(72, 187, 120, 0.2); color: #68d391; }
-.bj-tag.lose { background: rgba(197, 48, 48, 0.2); color: #fc8181; }
-.bj-tag.push { background: rgba(255,255,255,0.12); color: rgba(255,255,255,0.7); }
+.bj-tag.win {
+  background: linear-gradient(180deg, rgba(212,175,106,0.35), rgba(212,175,106,0.15));
+  color: var(--gold-bright);
+  border: 1px solid rgba(212,175,106,0.5);
+  box-shadow: 0 0 10px rgba(212,175,106,0.35);
+}
+.bj-tag.lose { background: rgba(197, 48, 48, 0.2); color: #fc8181; border: 1px solid rgba(197,48,48,0.35); }
+.bj-tag.push { background: rgba(255,255,255,0.12); color: rgba(255,255,255,0.7); border: 1px solid rgba(255,255,255,0.18); }
 
 .bj-side-results {
   font-size: 0.68rem;
@@ -298,12 +368,14 @@
 .bj-side-result { line-height: 1.4; }
 
 .bj-action-panel {
-  border-top: 1px solid rgba(255,255,255,0.1);
+  border-top: 1px solid rgba(212, 175, 106, 0.3);
   padding: 10px 14px calc(10px + env(safe-area-inset-bottom));
   display: flex;
   flex-direction: column;
   gap: 8px;
-  background: rgba(7, 33, 26, 0.92);
+  background: linear-gradient(180deg, rgba(7, 33, 26, 0.97), rgba(4, 20, 15, 0.99));
+  backdrop-filter: blur(6px);
+  box-shadow: 0 -8px 24px rgba(0,0,0,0.45);
 }
 
 .bj-countdown {

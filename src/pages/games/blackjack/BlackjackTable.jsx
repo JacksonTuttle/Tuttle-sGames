@@ -436,15 +436,18 @@ export default function BlackjackTable() {
         <div className="bj-action-panel">
           {myQueuePosition !== -1 ? (
             <>
-              <div className="bj-info">You're #{myQueuePosition + 1} in line for the next open seat.</div>
+              <div className="bj-info">
+                You're <strong>#{myQueuePosition + 1} in line</strong> — you'll be seated automatically
+                as soon as a chair opens up. No need to do anything.
+              </div>
               <button className="golf-btn" onClick={handleLeaveQueue} style={{ width: '100%' }}>Leave Queue</button>
             </>
           ) : hasOpenAISeat ? (
-            <div className="bj-info">Tap "Sit Down" on an open seat to join the table.</div>
+            <div className="bj-info">Tap "Sit Down" on any bot's seat to take their chair.</div>
           ) : (
             <>
-              <div className="bj-info">All seats are taken. Join the queue to take the next open seat.</div>
-              <button className="golf-btn primary" onClick={handleJoinQueue} style={{ width: '100%' }}>Join Queue</button>
+              <div className="bj-info">Every chair is taken. Get in line and you'll be seated automatically next round.</div>
+              <button className="golf-btn primary" onClick={handleJoinQueue} style={{ width: '100%' }}>Get in Line</button>
             </>
           )}
         </div>
@@ -602,7 +605,8 @@ function SeatView({ seat, seatIndex, isMe, isActive, activeHand, phase, canSit, 
           emoji={seat.isAI ? aiAvatarEmojiByIndex(seatIndex) : undefined}
           className="bj-seat-avatar"
         />
-        <span className="bj-seat-name">{shortName(seat.name)}{seat.isAI ? ' (AI)' : ''}</span>
+        <span className="bj-seat-name">{shortName(seat.name)}</span>
+        {seat.isAI && <span className="bj-bot-badge">BOT</span>}
       </div>
 
       {/* ── BETTING SPOTS: main bet circle + Perfect Pairs / 21+3 spots beside it ── */}
