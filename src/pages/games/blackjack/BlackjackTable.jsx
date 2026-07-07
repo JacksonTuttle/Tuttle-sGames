@@ -5,6 +5,7 @@ import { db, auth } from '../../../firebase';
 import PlayingCard from '../../../components/PlayingCard';
 import PlayerAvatar from '../../../components/PlayerAvatar';
 import LoadingDots from '../../../components/LoadingDots';
+import ConfirmModal from '../../../components/ConfirmModal';
 import RulesButton from '../../../components/RulesButton';
 import { BlackjackRules } from './BlackjackHowToPlay';
 import { shortName } from '../../../utils/format';
@@ -219,6 +220,23 @@ export default function BlackjackTable() {
     } catch { /* ignore */ }
   }, [myUid, myName]);
 
+  const [showLeaveConfirm, setShowLeaveConfirm] = useState(false);
+
+  // Stand up (if seated) and head back to the Games page in one motion
+  const handleLeaveTable = useCallback(async () => {
+    setShowLeaveConfirm(false);
+    try {
+      await runTransaction(db, async tx => {
+        const snap = await tx.get(TABLE_REF);
+        if (!snap.exists()) return;
+        const t = snap.data();
+        const seatIndex = t.seats.findIndex(s => s.uid === myUid);
+        if (seatIndex !== -1) tx.set(TABLE_REF, standUp(t, seatIndex));
+      });
+    } catch { /* ignore */ }
+    navigate('/home');
+  }, [myUid, navigate]);
+
   const handleStand = useCallback(async (seatIndex) => {
     try {
       await runTransaction(db, async tx => {
@@ -430,9 +448,19 @@ export default function BlackjackTable() {
   return (
     <div className="golf-container bj-scope">
       <div className="golf-header">
-        <button className="golf-back-btn" onClick={() => navigate('/home')}>&#8592;</button>
+        <button
+          className="golf-back-btn"
+          onClick={() => (mySeatIndex !== -1 ? setShowLeaveConfirm(true) : navigate('/home'))}
+        >
+          &#8592;
+        </button>
         <h2>Blackjack</h2>
-        <span style={{ marginLeft: 'auto', marginRight: 10 }}>
+        <span style={{ marginLeft: 'auto', marginRight: 8, display: 'flex', gap: 8, alignItems: 'center' }}>
+          {mySeatIndex !== -1 && (
+            <button className="bj-leave-btn" onClick={() => setShowLeaveConfirm(true)}>
+              Stand Up
+            </button>
+          )}
           <RulesButton title="How to Play Blackjack"><BlackjackRules /></RulesButton>
         </span>
         <div style={{ textAlign: 'right' }}>
@@ -446,6 +474,19 @@ export default function BlackjackTable() {
           )}
         </div>
       </div>
+
+      {showLeaveConfirm && (
+        <ConfirmModal
+          title="Leave the Table?"
+          message={table?.phase !== 'betting' && (table?.seats?.[mySeatIndex]?.hands?.length || 0) > 0
+            ? 'A hand is in progress — a bot will finish it for you, then your seat opens up.'
+            : "You'll give up your seat (your coins are safe)."}
+          actions={[
+            { label: 'Stand Up & Leave', className: 'golf-btn danger', onClick: handleLeaveTable },
+            { label: 'Keep Playing', className: 'golf-btn', onClick: () => setShowLeaveConfirm(false) },
+          ]}
+        />
+      )}
 
       {flash && (
         <div className={`bj-flash ${flash.kind}`} key={flash.id}>

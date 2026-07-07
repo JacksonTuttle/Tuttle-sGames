@@ -813,3 +813,78 @@
   80%  { opacity: 1; }
   100% { opacity: 0; transform: translate(-50%, -56%) scale(1); }
 }
+
+
+/* ── HEADER STAND-UP BUTTON ── */
+.bj-leave-btn {
+  background: rgba(197, 48, 48, 0.16);
+  border: 1px solid rgba(197, 48, 48, 0.4);
+  color: #fc8181;
+  border-radius: 8px;
+  padding: 6px 10px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  font-family: inherit;
+  white-space: nowrap;
+}
+
+/* ── COMPACT PHONE LAYOUT — the whole table fits without scrolling ── */
+@media (max-height: 780px), (max-width: 400px) {
+  .bj-table-body { padding: 6px 8px 8px; gap: 6px; }
+  .bj-felt { padding: 10px 8px 18px; gap: 6px; }
+  .bj-felt-title { font-size: 0.85rem; }
+  .bj-felt-sub { font-size: 0.56rem; }
+  .bj-felt::after { top: 96px; height: 52px; }
+
+  .bj-dealer .golf-card { --cw: 40px; --ch: 58px; }
+  .bj-dealer-label { font-size: 0.72rem; padding: 1px 12px; }
+
+  .bj-phase-msg { font-size: 0.78rem; }
+  .bj-insurance-line { font-size: 0.6rem; padding: 2px 0; }
+
+  .bj-seats { gap: 5px; }
+  .bj-seat-row { gap: 5px; }
+  .bj-seat { min-height: 68px; padding: 4px 3px; gap: 2px; }
+  .bj-seat .golf-card { --cw: 27px; --ch: 40px; }
+  .bj-seat .bj-card-row .golf-card { margin-left: -11px; }
+  .bj-seat-avatar { width: 20px; height: 20px; font-size: 0.6rem; }
+  .bj-seat-name { font-size: 0.66rem; max-width: 70px; }
+  .bj-bot-badge { font-size: 0.44rem; padding: 1px 3px; }
+  .bj-seat-num { width: 16px; height: 16px; font-size: 0.54rem; top: -6px; left: -4px; }
+  .bj-you-tag, .bj-next-tag { font-size: 0.46rem; padding: 1px 5px; top: -7px; }
+  .bj-hand-value { font-size: 0.6rem; padding: 0 6px; }
+  .bj-tag { font-size: 0.6rem; }
+  .bj-chip { width: 30px; height: 30px; font-size: 0.58rem; }
+  .bj-chip.side { width: 22px; height: 22px; font-size: 0.46rem; }
+  .bj-bet-spot-empty { width: 22px; height: 22px; }
+  .bj-seat-empty::after { width: 36px; height: 36px; }
+
+  .bj-action-panel { padding: 8px 10px calc(8px + env(safe-area-inset-bottom)); gap: 6px; }
+  .bj-card-row.big .golf-card { --cw: 52px; --ch: 76px; }
+  .bj-decision-btn { width: 56px; height: 56px; }
+  .bj-decision-icon { font-size: 1.1rem; }
+  .bj-denom-chip { width: 38px; height: 38px; font-size: 0.62rem; }
+  .bj-countdown { font-size: 0.7rem; }
+  .bj-info { font-size: 0.78rem; }
+}
+
+
+/* ── EXTRA-TIGHT TIER — small iPhones (SE, mini) and short viewports ── */
+@media (max-height: 700px) {
+  .bj-felt-banner { display: none; }        /* the printed slogan gives way to cards */
+  .bj-felt::after { display: none; }
+  .bj-felt { padding: 8px 6px 14px; gap: 4px; }
+
+  .bj-dealer .golf-card { --cw: 36px; --ch: 52px; }
+  .bj-seat { min-height: 60px; }
+  .bj-seat .golf-card { --cw: 24px; --ch: 36px; }
+  .bj-seat .bj-card-row .golf-card { margin-left: -10px; }
+
+  .bj-card-row.big .golf-card { --cw: 46px; --ch: 66px; }
+  .bj-decision-btn { width: 50px; height: 50px; }
+  .bj-decision-label { font-size: 0.62rem; }
+  .bj-denom-chip { width: 34px; height: 34px; }
+  .bj-action-panel { gap: 4px; }
+}
