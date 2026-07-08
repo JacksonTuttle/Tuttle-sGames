@@ -151,9 +151,9 @@ export default function DailyRacerGame() {
   useEffect(() => () => clearCountdownTimers(), []);
 
   const handleShare = useCallback((timeMs, trackName) => {
-    const text = `Daily Racer ${dateStr.current}\n${formatRaceTime(timeMs)} on ${trackName}\ntuttlesgames.com`;
+    const text = `🏎️💨 Daily Racer ${dateStr.current}\n🏁 ${formatRaceTime(timeMs)} on ${trackName}\ntuttlesgames.com`;
     if (navigator.share) {
-      navigator.share({ title: 'Daily Racer', text }).catch(() => {});
+      navigator.share({ title: '🏎️ Daily Racer', text }).catch(() => {});
     } else {
       navigator.clipboard?.writeText(text).then(() => {
         setShareToast(true);
@@ -412,7 +412,7 @@ export default function DailyRacerGame() {
                 style={{ marginTop: 10 }}
                 onClick={() => handleShare(todayTime.timeMs, track?.name)}
               >
-                Share Time
+                🏁 Share Time
               </button>
             )}
           </div>
@@ -529,7 +529,7 @@ export default function DailyRacerGame() {
                 style={{ marginTop: 10 }}
                 onClick={() => handleShare(finalMs, runTrack?.name)}
               >
-                Share Time
+                🏁 Share Time
               </button>
               <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
                 {(isPracticeRef.current || todayTime) && (
