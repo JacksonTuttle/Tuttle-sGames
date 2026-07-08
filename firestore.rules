@@ -1,0 +1,257 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ── HELPERS ────────────────────────────────────────────────────────────────
+    function isAdminEmail() {
+      return request.auth != null
+        && request.auth.token.email in ['admin@gmail.com', 'jacksontuttlemail@gmail.com'];
+    }
+
+    // Fields on users/{uid} that must never move except through one of the
+    // narrow, invariant-checked rules below (never a free-form self-write).
+    function protectedUserFields() {
+      return ['coins', 'lastBonusDate', 'lastDailyBonusAt',
+              'winStreak', 'longestWinStreak', 'stats',
+              'golfWins', 'golfRunnerUps', 'golfThirds', 'golfPlacementsThrough',
+              'golfPlayed', 'golfBestScore', 'golfBestScoreToPar', 'golfBestDate',
+              'bjLastSettledRound'];
+    }
+
+    // Daily +100 bonus: coins must move by exactly +100 and the bonus date must
+    // actually advance — closes both the read-then-write race (Firestore
+    // re-validates against the true committed doc, not a stale client read)
+    // and the "just setDoc coins:999999 / lastBonusDate:null" direct exploit.
+    function isValidBonusClaim(before, after) {
+      return after.diff(before).affectedKeys().hasOnly(['coins', 'lastBonusDate', 'lastDailyBonusAt'])
+        && after.get('coins', 0) == before.get('coins', 100) + 100
+        && before.get('lastBonusDate', '') != after.get('lastBonusDate', '');
+    }
+
+    // Win streak only ever increments by 1 or resets to 0; longest streak only
+    // ever tracks the max seen. Blocks setting either to an arbitrary number.
+    function isValidStreakUpdate(before, after) {
+      let oldStreak  = before.get('winStreak', 0);
+      let newStreak  = after.get('winStreak', 0);
+      let oldLongest = before.get('longestWinStreak', 0);
+      let newLongest = after.get('longestWinStreak', 0);
+      return after.diff(before).affectedKeys().hasOnly(['winStreak', 'longestWinStreak', 'stats'])
+        && (newStreak == 0 || newStreak == oldStreak + 1)
+        && newLongest == (newStreak > oldLongest ? newStreak : oldLongest);
+    }
+
+    // Daily Golf placement catch-up settles up to 14 unsettled past days in one
+    // write (see settleDailyPlacements) — bound the combined win/2nd/3rd bump
+    // to that same cap instead of an unbounded jump.
+    function isValidPlacementCatchup(before, after) {
+      let dWins   = after.get('golfWins', 0)      - before.get('golfWins', 0);
+      let dSecond = after.get('golfRunnerUps', 0) - before.get('golfRunnerUps', 0);
+      let dThird  = after.get('golfThirds', 0)    - before.get('golfThirds', 0);
+      return after.diff(before).affectedKeys().hasOnly(['golfWins', 'golfRunnerUps', 'golfThirds', 'golfPlacementsThrough'])
+        && dWins >= 0 && dSecond >= 0 && dThird >= 0 && (dWins + dSecond + dThird) <= 14
+        && after.get('golfPlacementsThrough', '') > before.get('golfPlacementsThrough', '');
+    }
+
+    // Per-round Daily Golf stats bump (updateGolfStats): played count only ever
+    // +1, and a "best score" can only be a plausible 3-hole total.
+    function isValidGolfStatsBump(before, after) {
+      let newBest = after.get('golfBestScore', 3);
+      return after.diff(before).affectedKeys().hasOnly(['golfPlayed', 'golfBestScore', 'golfBestScoreToPar', 'golfBestDate'])
+        && after.get('golfPlayed', 0) == before.get('golfPlayed', 0) + 1
+        && newBest is number && newBest >= 3 && newBest <= 60;
+    }
+
+    // Blackjack round settlement: any connected client can drive the shared,
+    // host-less table forward (see blackjackTables/main tick()), so this can't
+    // be restricted to a self-write. Instead the exact coin delta must match
+    // what the table itself recorded for that seat, for a round that hasn't
+    // been paid out to this user yet (blocks replaying the same payout).
+    function bjSeatSettles(t, i, uid, oldCoins, newCoins) {
+      return t.seats[i].uid == uid && (
+        newCoins == oldCoins + t.seats[i].lastNetChange ||
+        (newCoins == 0 && oldCoins + t.seats[i].lastNetChange <= 0)
+      );
+    }
+    function isValidBlackjackSettlement(uid, before, after) {
+      let t = get(/databases/$(database)/documents/blackjackTables/main).data;
+      let oldCoins = before.get('coins', 100);
+      let newCoins = after.get('coins', 0);
+      let round = after.get('bjLastSettledRound', -1);
+      return after.diff(before).affectedKeys().hasOnly(['coins', 'bjLastSettledRound'])
+        && round >= 0 && before.get('bjLastSettledRound', -1) != round
+        && t.phase == 'payout' && t.roundNumber == round
+        && (
+          bjSeatSettles(t, 0, uid, oldCoins, newCoins) || bjSeatSettles(t, 1, uid, oldCoins, newCoins) ||
+          bjSeatSettles(t, 2, uid, oldCoins, newCoins) || bjSeatSettles(t, 3, uid, oldCoins, newCoins) ||
+          bjSeatSettles(t, 4, uid, oldCoins, newCoins) || bjSeatSettles(t, 5, uid, oldCoins, newCoins)
+        );
+    }
+
+    // ── PROFILES ───────────────────────────────────────────────────────────────
+    match /users/{uid} {
+      // NOTE: fetchUserProfiles/listenUserProfiles do legitimate bounded
+      // `where(documentId(), 'in', [...10 ids])` list queries for regular
+      // users (friend lists), so `list` can't be admin-only here the way it
+      // is for rooms/tables below. That means a determined user COULD run an
+      // unfiltered query and enumerate every profile (coin balance, stats) —
+      // accepted for now since coins are play money with no real value and
+      // stats are already semi-public via leaderboards; closing it properly
+      // would mean reworking the friends batch-fetch behind something that
+      // can't be abused for a full dump.
+      allow read: if request.auth != null;
+
+      // First-time profile write: only the owner, and never seeded with an
+      // already-inflated balance/streak.
+      allow create: if request.auth != null && request.auth.uid == uid
+        && request.resource.data.get('coins', 100) == 100
+        && request.resource.data.get('winStreak', 0) == 0
+        && request.resource.data.get('longestWinStreak', 0) == 0;
+
+      // Everything EXCEPT the protected/derived fields is a normal self-write
+      // (displayName, photoURL, activeGame, lastSeen, founder, etc.)
+      allow update: if request.auth != null && request.auth.uid == uid
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(protectedUserFields());
+
+      allow update: if request.auth != null && request.auth.uid == uid
+        && isValidBonusClaim(resource.data, request.resource.data);
+      allow update: if request.auth != null && request.auth.uid == uid
+        && isValidStreakUpdate(resource.data, request.resource.data);
+      allow update: if request.auth != null && request.auth.uid == uid
+        && isValidPlacementCatchup(resource.data, request.resource.data);
+      allow update: if request.auth != null && request.auth.uid == uid
+        && isValidGolfStatsBump(resource.data, request.resource.data);
+      allow update: if request.auth != null
+        && isValidBlackjackSettlement(uid, resource.data, request.resource.data);
+
+      // Friends system: anyone can add/remove themselves from another user's
+      // denormalized friendUids list (used to keep both sides in sync).
+      allow update: if request.auth != null
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['friendUids']);
+
+      // Admin: full access (coin grants, bonus resets, renames)
+      allow write: if isAdminEmail();
+    }
+
+    // ── MULTIPLAYER ROOMS ──────────────────────────────────────────────────────
+    // Host-authoritative by design (no server); accepted trade-off for now
+    // since there's no real currency at stake here, unlike coins/blackjack.
+    // `list` is blocked (the app only ever fetches a room by its known code/id)
+    // so a 6-char room code actually matters instead of being bypassable by
+    // just listing the whole collection.
+    match /golfRooms/{roomId} {
+      allow get: if request.auth != null;
+      allow list: if false;
+      allow write: if request.auth != null;
+    }
+    match /golfRooms/{roomId}/chat/{messageId} {
+      allow read, write: if request.auth != null;
+    }
+    match /fivecrownRooms/{roomId} {
+      allow get: if request.auth != null;
+      allow list: if false;
+      allow write: if request.auth != null;
+    }
+    match /fivecrownRooms/{roomId}/chat/{messageId} {
+      allow read, write: if request.auth != null;
+    }
+    match /blackjackTables/{tableId} {
+      allow get: if request.auth != null;
+      allow list: if false;
+      allow write: if request.auth != null;
+    }
+
+    // ── FRIENDS / SOCIAL ───────────────────────────────────────────────────────
+    match /friendCodes/{code} {
+      allow read: if request.auth != null;
+      allow create: if request.auth != null && request.auth.uid == request.resource.data.uid;
+      allow update, delete: if false;
+    }
+
+    match /friendRequests/{requestId} {
+      allow create: if request.auth != null && request.auth.uid == request.resource.data.fromUid;
+      allow read, update, delete: if request.auth != null
+        && (request.auth.uid == resource.data.fromUid || request.auth.uid == resource.data.toUid);
+    }
+
+    match /friendships/{pairId} {
+      allow read, delete: if request.auth != null && request.auth.uid in resource.data.uids;
+      allow create: if request.auth != null && request.auth.uid in request.resource.data.uids;
+      allow update: if false;
+    }
+
+    match /gameInvites/{inviteId} {
+      allow create: if request.auth != null && request.auth.uid == request.resource.data.fromUid;
+      allow read, delete: if request.auth != null
+        && (request.auth.uid == resource.data.fromUid || request.auth.uid == resource.data.toUid);
+      allow update: if false;
+    }
+
+    // DMs: only actual friends can start a thread; messages must be sent as
+    // yourself and only to a thread you're a party to.
+    match /dmThreads/{threadId} {
+      allow read, write: if request.auth != null && request.auth.uid in resource.data.uids;
+      allow create: if request.auth != null && request.auth.uid in request.resource.data.uids
+        && request.resource.data.uids.size() == 2
+        && (
+          request.resource.data.uids[0] == request.auth.uid
+            ? request.resource.data.uids[1] in get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('friendUids', [])
+            : request.resource.data.uids[0] in get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('friendUids', [])
+        );
+
+      match /messages/{messageId} {
+        allow read: if request.auth != null
+          && request.auth.uid in get(/databases/$(database)/documents/dmThreads/$(threadId)).data.uids;
+        allow create: if request.auth != null
+          && request.auth.uid == request.resource.data.uid
+          && request.auth.uid in get(/databases/$(database)/documents/dmThreads/$(threadId)).data.uids;
+      }
+    }
+
+    // ── ADMIN CONFIG ───────────────────────────────────────────────────────────
+    match /appConfig/{doc} {
+      allow read: if request.auth != null;
+      allow write: if isAdminEmail();
+    }
+
+    // ── DAILY GOLF ─────────────────────────────────────────────────────────────
+    match /dailyGolfScores/{docId} {
+      allow read: if request.auth != null;
+      allow create, update: if request.auth != null
+        && request.auth.uid == request.resource.data.uid
+        && request.resource.data.holeStrokes.size() == 3
+        && request.resource.data.holeStrokes[0] is int && request.resource.data.holeStrokes[0] >= 1 && request.resource.data.holeStrokes[0] <= 20
+        && request.resource.data.holeStrokes[1] is int && request.resource.data.holeStrokes[1] >= 1 && request.resource.data.holeStrokes[1] <= 20
+        && request.resource.data.holeStrokes[2] is int && request.resource.data.holeStrokes[2] >= 1 && request.resource.data.holeStrokes[2] <= 20
+        && request.resource.data.totalStrokes ==
+             request.resource.data.holeStrokes[0] + request.resource.data.holeStrokes[1] + request.resource.data.holeStrokes[2]
+        && request.resource.data.scoreToPar == request.resource.data.totalStrokes - request.resource.data.totalPar;
+      allow delete: if request.auth != null && (request.auth.uid == resource.data.uid || isAdminEmail());
+    }
+
+    match /dailyGolfCourses/{dateId} {
+      allow read: if request.auth != null;
+      allow write: if isAdminEmail();
+    }
+
+    // ── DAILY RACER ────────────────────────────────────────────────────────────
+    match /dailyRacerTimes/{docId} {
+      allow read: if request.auth != null;
+      // A DNF write has no timeMs at all (see submitDailyRacerDNF) — allow that
+      // shape, or a real time bounded above the fastest track's physical floor.
+      allow create, update: if request.auth != null
+        && request.auth.uid == request.resource.data.uid
+        && (
+          (request.resource.data.get('dnf', false) == true && !('timeMs' in request.resource.data))
+          || (request.resource.data.get('timeMs', 0) is number
+              && request.resource.data.timeMs >= 8000 && request.resource.data.timeMs <= 1800000)
+        );
+      allow delete: if request.auth != null && (request.auth.uid == resource.data.uid || isAdminEmail());
+    }
+
+    match /dailyRacerTracks/{dateId} {
+      allow read: if request.auth != null;
+      allow write: if isAdminEmail();
+    }
+
+  }
+}

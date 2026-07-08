@@ -13,6 +13,10 @@ vi.mock('firebase/firestore', () => ({
   setDoc: (...args) => mockSetDoc(...args),
   onSnapshot: (...args) => mockOnSnapshot(...args),
   serverTimestamp: vi.fn(() => 'SERVER_TS'),
+  runTransaction: (_db, fn) => fn({
+    get: (...args) => mockGetDoc(...args),
+    set: (...args) => mockSetDoc(...args),
+  }),
 }));
 
 beforeEach(() => vi.clearAllMocks());

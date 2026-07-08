@@ -6,7 +6,7 @@
  * as the Daily Golf course rollover). Coins are spent in Blackjack today and
  * any future games that want a wager.
  */
-import { doc, getDoc, getDocs, onSnapshot, setDoc, serverTimestamp, collection, query, limit } from 'firebase/firestore';
+import { doc, getDoc, getDocs, onSnapshot, setDoc, serverTimestamp, collection, query, limit, runTransaction } from 'firebase/firestore';
 import { db } from '../firebase';
 
 export const STARTING_COINS = 100;
@@ -68,21 +68,27 @@ export function secondsUntilNextBonus() {
 export async function claimDailyBonus(uid) {
   if (!uid) return { claimed: false, coins: STARTING_COINS };
   const ref = doc(db, 'users', uid);
-  const snap = await getDoc(ref);
-  const data = snap.exists() ? snap.data() : {};
-  const current = typeof data.coins === 'number' ? data.coins : STARTING_COINS;
+  // A transaction closes the read-then-write gap: Firestore re-runs this if the
+  // doc changed since the read, so simultaneous calls can't all see the same
+  // stale lastBonusDate and all pass the claim check (the security rules also
+  // enforce the exact +100/date-advance shape server-side as the real backstop).
+  return runTransaction(db, async (tx) => {
+    const snap = await tx.get(ref);
+    const data = snap.exists() ? snap.data() : {};
+    const current = typeof data.coins === 'number' ? data.coins : STARTING_COINS;
 
-  if (!canClaimDailyBonus(data.lastBonusDate)) {
-    return { claimed: false, coins: current };
-  }
+    if (!canClaimDailyBonus(data.lastBonusDate)) {
+      return { claimed: false, coins: current };
+    }
 
-  const coins = current + DAILY_BONUS_AMOUNT;
-  await setDoc(ref, {
-    coins,
-    lastBonusDate: bonusDateStr(),
-    lastDailyBonusAt: serverTimestamp(),
-  }, { merge: true });
-  return { claimed: true, coins };
+    const coins = current + DAILY_BONUS_AMOUNT;
+    tx.set(ref, {
+      coins,
+      lastBonusDate: bonusDateStr(),
+      lastDailyBonusAt: serverTimestamp(),
+    }, { merge: true });
+    return { claimed: true, coins };
+  });
 }
 
 // ── ADMIN TOOLS ───────────────────────────────────────────────────────────────

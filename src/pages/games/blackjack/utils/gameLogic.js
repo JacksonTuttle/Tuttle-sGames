@@ -254,9 +254,12 @@ export function sitDown(table, seatIndex, uid, name) {
   return { ...table, seats, queue };
 }
 
-export function standUp(table, seatIndex) {
+export function standUp(table, seatIndex, callerUid = null) {
   const seat = table.seats[seatIndex];
   if (seat.isAI) return table;
+  // callerUid is null only for system-driven stand-ups (e.g. leaving the whole
+  // page); every human-initiated call must own the seat it's trying to vacate.
+  if (callerUid != null && seat.uid !== callerUid) return table;
   if (table.phase === 'betting' && seat.hands.length === 0) {
     const { seat: replacement, queue } = fillVacantSeat(table.queue || [], seatIndex);
     const seats = table.seats.map((s, i) => (i === seatIndex ? replacement : s));
@@ -461,9 +464,12 @@ export function resolveInsurancePhase(table) {
 
 // ── PLAYER ACTIONS ───────────────────────────────────────────────────────────
 
-export function applyPlayerAction(table, seatIndex, action) {
+export function applyPlayerAction(table, seatIndex, action, callerUid = null) {
   if (table.phase !== 'playerTurns' || table.activeSeat !== seatIndex) return table;
   const seat = table.seats[seatIndex];
+  // callerUid is null only for the system's own auto-stand-on-timeout/AI turns;
+  // a human-initiated action must own the seat it's acting for.
+  if (callerUid != null && seat.uid !== callerUid) return table;
   const handIndex = table.activeHand;
   const hand = seat.hands[handIndex];
   if (!hand || hand.status !== 'playing') return table;

@@ -194,8 +194,12 @@ export default function BlackjackTable() {
             userSnaps.push({ seat, userRef, snap: await tx.get(userRef) });
           }
           for (const { seat, userRef, snap: us } of userSnaps) {
+            if (us.exists() && us.data().bjLastSettledRound === t.roundNumber) continue; // already paid
             const current = us.exists() && typeof us.data().coins === 'number' ? us.data().coins : STARTING_COINS;
-            tx.set(userRef, { coins: Math.max(0, current + seat.lastNetChange) }, { merge: true });
+            tx.set(userRef, {
+              coins: Math.max(0, current + seat.lastNetChange),
+              bjLastSettledRound: t.roundNumber,
+            }, { merge: true });
           }
           tx.set(TABLE_REF, startBettingPhase(t));
         }
@@ -237,21 +241,22 @@ export default function BlackjackTable() {
         if (!snap.exists()) return;
         const t = snap.data();
         const seatIndex = t.seats.findIndex(s => s.uid === myUid);
-        if (seatIndex !== -1) tx.set(TABLE_REF, standUp(t, seatIndex));
+        if (seatIndex !== -1) tx.set(TABLE_REF, standUp(t, seatIndex, myUid));
       });
     } catch { /* ignore */ }
     navigate('/home');
   }, [myUid, navigate]);
 
   const handleStand = useCallback(async (seatIndex) => {
+    if (!myUid) return;
     try {
       await runTransaction(db, async tx => {
         const snap = await tx.get(TABLE_REF);
         if (!snap.exists()) return;
-        tx.set(TABLE_REF, standUp(snap.data(), seatIndex));
+        tx.set(TABLE_REF, standUp(snap.data(), seatIndex, myUid));
       });
     } catch { /* ignore */ }
-  }, []);
+  }, [myUid]);
 
   const handleJoinQueue = useCallback(async () => {
     try {
@@ -362,7 +367,7 @@ export default function BlackjackTable() {
           if (coins < hand.bet) return;
         }
 
-        tx.set(TABLE_REF, applyPlayerAction(t, seatIndex, action));
+        tx.set(TABLE_REF, applyPlayerAction(t, seatIndex, action, myUid));
       });
     } catch { /* ignore */ }
   }, [myUid]);
