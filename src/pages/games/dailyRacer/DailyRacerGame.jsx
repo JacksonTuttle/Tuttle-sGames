@@ -21,10 +21,11 @@ import {
   fetchTodayTime, submitDailyRacerTime, submitDailyRacerDNF, resetAllDailyRacerTimes,
   listenRacerLeaderboard, fetchTrackOverride, setTrackOverride,
 } from '../../../utils/dailyRacer';
+import { shiftDate } from '../dailyGolf/utils/scoring';
 import { TRACKS } from './utils/tracks';
 import { createRaceState, formatRaceTime, MAX_SPEED } from './utils/physics';
 import DailyRacerScene from './DailyRacerScene';
-import RacerLeaderboard from './components/RacerLeaderboard';
+import RacerLeaderboard, { CommentBox } from './components/RacerLeaderboard';
 import DailyRacerRules from './DailyRacerRules';
 import '../dailyGolf/css/DailyGolf.css';
 import './css/DailyRacer.css';
@@ -45,6 +46,7 @@ export default function DailyRacerGame() {
   const [showPicker, setShowPicker] = useState(false);
   const [adminConfirm, setAdminConfirm] = useState(null); // 'reset' | 'track'
   const [leaveConfirm, setLeaveConfirm] = useState(false);
+  const [lbDate, setLbDate] = useState(todayDateStr());
 
   // Race-run state
   const rsRef = useRef(null);
@@ -95,13 +97,15 @@ export default function DailyRacerGame() {
 
   useEffect(() => {
     if (bootState !== 'leaderboard' && !(runPhase === 'finished' && !isPracticeRef.current)) return;
+    // The leaderboard screen can browse past days; other views always show today
+    const viewDate = bootState === 'leaderboard' ? lbDate : dateStr.current;
     setLbLoaded(false);
-    return listenRacerLeaderboard(dateStr.current, (entries, err) => {
+    return listenRacerLeaderboard(viewDate, (entries, err) => {
       setLeaderboard(entries);
       setLbLoaded(true);
       setLbError(!!err);
     });
-  }, [bootState, runPhase]);
+  }, [bootState, runPhase, lbDate]);
 
   // ── START A RUN ─────────────────────────────────────────────────────────────
   const clearCountdownTimers = () => {
@@ -456,7 +460,7 @@ export default function DailyRacerGame() {
               One official run — make it count. Practice unlocks after.
             </p>
           )}
-          <button className="dg-btn" onClick={() => setBootState('leaderboard')}>
+          <button className="dg-btn" onClick={() => { setLbDate(todayDateStr()); setBootState('leaderboard'); }}>
             View Leaderboard
           </button>
           {admin && <>
@@ -478,6 +482,20 @@ export default function DailyRacerGame() {
   }
 
   if (bootState === 'leaderboard') {
+    const isToday = lbDate === dateStr.current;
+    const navBtn = (dir, disabled) => (
+      <button
+        onClick={() => setLbDate(shiftDate(lbDate, dir))}
+        disabled={disabled}
+        style={{
+          width: 34, height: 34, borderRadius: 8, cursor: disabled ? 'default' : 'pointer',
+          background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.12)',
+          color: disabled ? 'rgba(255,255,255,0.2)' : '#fff', fontSize: '1rem',
+        }}
+      >
+        {dir < 0 ? '‹' : '›'}
+      </button>
+    );
     return (
       <div className="dg-screen">
         <div className="dg-header">
@@ -486,7 +504,14 @@ export default function DailyRacerGame() {
           <span className="dg-date">{dateStr.current}</span>
         </div>
         <div className="dg-scroll">
-          <div className="golf-section-label" style={{ marginBottom: 8 }}>Today's Fastest</div>
+          <div className="golf-section-label" style={{ marginBottom: 8 }}>Fastest Times</div>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 12, marginBottom: 10 }}>
+            {navBtn(-1, false)}
+            <span style={{ fontSize: '0.9rem', fontWeight: 700, minWidth: 110, textAlign: 'center' }}>
+              {isToday ? 'Today' : lbDate}
+            </span>
+            {navBtn(1, isToday)}
+          </div>
           {lbError && (
             <p className="dg-lb-empty" style={{ color: '#f87171' }}>
               Leaderboard unavailable — the Firestore index or rules for dailyRacerTimes
@@ -494,6 +519,9 @@ export default function DailyRacerGame() {
             </p>
           )}
           <RacerLeaderboard entries={leaderboard} myUid={user?.uid} loaded={lbLoaded} />
+          {isToday && todayTime && !todayTime.dnf && (
+            <CommentBox uid={user.uid} dateStr={dateStr.current} initialComment={todayTime.comment ?? null} />
+          )}
         </div>
         {adminConfirmModal}
       </div>
@@ -560,7 +588,10 @@ export default function DailyRacerGame() {
                 {(isPracticeRef.current || todayTime) && (
                   <button className="dg-btn" onClick={() => startRun(runTrack, true)}>Run Again</button>
                 )}
-                <button className="dg-btn primary" onClick={() => setBootState(isPracticeRef.current ? 'menu' : 'leaderboard')}>
+                <button className="dg-btn primary" onClick={() => {
+                  if (!isPracticeRef.current) setLbDate(todayDateStr());
+                  setBootState(isPracticeRef.current ? 'menu' : 'leaderboard');
+                }}>
                   {isPracticeRef.current ? 'Menu' : 'Leaderboard'}
                 </button>
               </div>

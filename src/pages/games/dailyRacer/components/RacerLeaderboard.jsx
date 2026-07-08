@@ -9,9 +9,55 @@ import { auth, db } from '../../../../firebase';
 import PlayerAvatar from '../../../../components/PlayerAvatar';
 import { isAdmin, adminSetUserName } from '../../../../utils/admin';
 import { sendFriendRequest, listenFriendUids, listenOutgoingRequests } from '../../../../utils/friends';
+import { setDailyRacerComment } from '../../../../utils/dailyRacer';
 import { formatRaceTime } from '../utils/physics';
 
+const MAX_COMMENT = 120;
+
+export function CommentBox({ uid, dateStr, initialComment }) {
+  const [text,   setText]   = useState(initialComment ?? '');
+  const [status, setStatus] = useState(initialComment ? 'saved' : 'idle');
+
+  const handlePost = async () => {
+    if (!text.trim()) return;
+    setStatus('saving');
+    try {
+      await setDailyRacerComment(uid, dateStr, text.trim());
+      setStatus('saved');
+    } catch {
+      setStatus('error');
+    }
+  };
+
+  return (
+    <div className="dg-comment-box">
+      <div className="dg-comment-label">Leave a message on the leaderboard</div>
+      <div className="dg-comment-input-row">
+        <input
+          className="dg-comment-input"
+          maxLength={MAX_COMMENT}
+          placeholder="Try and catch me! 🏎️"
+          value={text}
+          onChange={e => { setText(e.target.value); setStatus('idle'); }}
+          onKeyDown={e => e.key === 'Enter' && handlePost()}
+        />
+        <button
+          className="dg-btn primary"
+          style={{ width: 'auto', padding: '10px 16px', flexShrink: 0 }}
+          onClick={handlePost}
+          disabled={status === 'saving' || !text.trim()}
+        >
+          {status === 'saving' ? '…' : status === 'saved' ? 'Update' : 'Post'}
+        </button>
+      </div>
+      {status === 'saved' && <p className="dg-saved"   style={{ margin: '2px 0 0' }}>Comment posted!</p>}
+      {status === 'error' && <p className="dg-save-error" style={{ margin: '2px 0 0' }}>Failed to post — check your connection.</p>}
+    </div>
+  );
+}
+
 export default function RacerLeaderboard({ entries, myUid, loaded }) {
+  const [expandedUid, setExpandedUid] = useState(null);
   const [friendUids,  setFriendUids]  = useState([]);
   const [pendingUids, setPendingUids] = useState([]);
   const [lbTab,       setLbTab]       = useState('global');
@@ -102,13 +148,19 @@ export default function RacerLeaderboard({ entries, myUid, loaded }) {
         <p className="dg-lb-empty">No friends on the board yet — add some from the Global tab!</p>
       )}
       {shown.map((e, i) => {
-        const isMe      = e.uid === myUid;
-        const isFriend  = friendUids.includes(e.uid);
-        const isPending = pendingUids.includes(e.uid);
+        const isMe       = e.uid === myUid;
+        const isFriend   = friendUids.includes(e.uid);
+        const isPending  = pendingUids.includes(e.uid);
         const r = ranks[i], tied = rankCounts[r] > 1;
+        const hasComment = !!e.comment;
+        const isExpanded = expandedUid === e.uid;
         return (
           <div key={e.uid} className="dg-lb-entry">
-            <div className={`dg-lb-row${isMe ? ' dg-lb-me' : ''}`}>
+            <div
+              className={`dg-lb-row${isMe ? ' dg-lb-me' : ''}`}
+              onClick={hasComment ? () => setExpandedUid(isExpanded ? null : e.uid) : undefined}
+              style={hasComment ? { cursor: 'pointer' } : undefined}
+            >
               <span className="dg-lb-rank">
                 {r <= 3
                   ? <>{medals[r - 1]}{tied && <small style={{ fontSize: '0.6em', marginLeft: 1 }}>T{r}</small>}</>
@@ -151,7 +203,16 @@ export default function RacerLeaderboard({ entries, myUid, loaded }) {
               <span className="dg-lb-strokes" style={{ fontVariantNumeric: 'tabular-nums' }}>
                 {formatRaceTime(e.timeMs)}
               </span>
+              {hasComment && <span className="dg-lb-chevron">{isExpanded ? '▲' : '▼'}</span>}
             </div>
+            {isExpanded && hasComment && (
+              <div className="dg-lb-breakdown">
+                <div className="dg-lb-comment">
+                  <span className="dg-lb-comment-icon">💬</span>
+                  <span className="dg-lb-comment-text">{e.comment}</span>
+                </div>
+              </div>
+            )}
           </div>
         );
       })}

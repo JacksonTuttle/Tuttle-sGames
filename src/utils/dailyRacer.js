@@ -73,6 +73,14 @@ export async function submitDailyRacerDNF({ uid, name, photoURL, trackName }) {
   });
 }
 
+export async function setDailyRacerComment(uid, dateStr, comment) {
+  await setDoc(
+    doc(db, 'dailyRacerTimes', `${dateStr}_${uid}`),
+    { comment },
+    { merge: true },
+  );
+}
+
 export async function resetAllDailyRacerTimes() {
   try {
     const dateStr = todayDateStr();
