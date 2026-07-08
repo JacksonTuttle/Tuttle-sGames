@@ -421,3 +421,37 @@ export async function playBJLoseSound() {
     osc.stop(now + 0.55);
   } catch { /* audio unavailable — silently skip */ }
 }
+
+/** Short low beep — one of the five red start lights coming on. */
+export async function playRaceBeep() {
+  try {
+    const ctx = await ensureCtx();
+    if (!ctx) return;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'square';
+    osc.frequency.value = 440;
+    osc.connect(gain).connect(ctx.destination);
+    gain.gain.setValueAtTime(0.09, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.18);
+    osc.start();
+    osc.stop(ctx.currentTime + 0.18);
+  } catch { /* audio unavailable — silently skip */ }
+}
+
+/** Higher sustained tone — lights out, GO! */
+export async function playRaceGo() {
+  try {
+    const ctx = await ensureCtx();
+    if (!ctx) return;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'square';
+    osc.frequency.value = 880;
+    osc.connect(gain).connect(ctx.destination);
+    gain.gain.setValueAtTime(0.12, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.55);
+    osc.start();
+    osc.stop(ctx.currentTime + 0.55);
+  } catch { /* audio unavailable — silently skip */ }
+}

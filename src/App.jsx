@@ -27,6 +27,7 @@ import FiveCrownsMultiplayerGame from "./pages/games/fivecrowns/FiveCrownsMultip
 import BlackjackTable from "./pages/games/blackjack/BlackjackTable";
 import BlackjackHowToPlay from "./pages/games/blackjack/BlackjackHowToPlay";
 import DailyGolfGame from "./pages/games/dailyGolf/DailyGolfGame";
+import DailyRacerGame from "./pages/games/dailyRacer/DailyRacerGame";
 import GlobalDMToast from "./components/GlobalDMToast";
 
 export default function App() {
@@ -88,6 +89,9 @@ export default function App() {
           {/* Daily Golf */}
           <Route element={<GameGate game="dailyGolf" />}>
             <Route path="/daily-golf" element={<DailyGolfGame />} />
+          </Route>
+          <Route element={<GameGate game="dailyRacer" />}>
+            <Route path="/daily-racer" element={<DailyRacerGame />} />
           </Route>
 
         </Route>

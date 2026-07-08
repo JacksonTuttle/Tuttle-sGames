@@ -62,11 +62,13 @@ export default function GamesPage() {
   const [fcOpen, setFcOpen] = useState(false);
   const [bjOpen, setBjOpen] = useState(false);
   const [dgOpen, setDgOpen] = useState(false);
+  const [drOpen, setDrOpen] = useState(false);
 
   const golfStatus = statusFor(gameStatus, "golf");
   const fcStatus = statusFor(gameStatus, "fivecrowns");
   const bjStatus = statusFor(gameStatus, "blackjack");
   const dgStatus = statusFor(gameStatus, "dailyGolf");
+  const drStatus = statusFor(gameStatus, "dailyRacer");
 
   const canSee = (status) =>
     admin || (beta && !HIDDEN_FOR_BETA.includes(status)) || !HIDDEN_FOR_NON_ADMIN.includes(status);
@@ -74,6 +76,7 @@ export default function GamesPage() {
   const showFC   = canSee(fcStatus);
   const showBj   = canSee(bjStatus);
   const showDg   = canSee(dgStatus);
+  const showDr   = canSee(drStatus);
 
   return (
     <div className="games-page">
@@ -233,6 +236,42 @@ export default function GamesPage() {
             </div>
             <button className="game-btn" onClick={() => navigate("/daily-golf")}>
               Play Today's Course
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* DAILY RACER CARD */}
+      {showDr && (
+        <div className="game-card" style={{ backgroundImage: "url('/golf.png')" }}>
+          <div className="game-header" onClick={() => setDrOpen(!drOpen)}>
+            <h2>
+              Daily Racer
+              {admin && drStatus !== "enabled" && (
+                <span className={`game-status-badge ${drStatus}`}>{ADMIN_BADGE_LABELS[drStatus]}</span>
+              )}
+            </h2>
+            {drOpen ? <ChevronUp size={24} /> : <ChevronDown size={24} />}
+          </div>
+
+          {drStatus === "test-all" && (
+            <div className="game-test-note">This game is in test mode — you may run into bugs.</div>
+          )}
+
+          <div
+            className="game-expand"
+            style={{
+              maxHeight: drOpen ? "300px" : "0px",
+              opacity: drOpen ? 1 : 0,
+              padding: drOpen ? "15px 0" : "0",
+              pointerEvents: drOpen ? "auto" : "none",
+            }}
+          >
+            <div style={{ padding: "0 0 10px", fontSize: "0.85rem", color: "rgba(255,255,255,0.6)", lineHeight: 1.5 }}>
+              A new track every day. F1 start lights, one shot at the clock — fastest time takes the crown!
+            </div>
+            <button className="game-btn" onClick={() => navigate("/daily-racer")}>
+              Race Today's Track
             </button>
           </div>
         </div>

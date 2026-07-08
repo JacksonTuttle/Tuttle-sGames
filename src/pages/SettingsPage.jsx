@@ -12,6 +12,7 @@ const ADMIN_GAMES = [
   { key: "fivecrowns", label: "Five Crowns" },
   { key: "blackjack", label: "Blackjack" },
   { key: "dailyGolf", label: "Daily Golf" },
+  { key: "dailyRacer", label: "Daily Racer" },
 ];
 
 const STATUS_LABELS = {

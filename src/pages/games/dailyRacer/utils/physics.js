@@ -1,0 +1,124 @@
+/**
+ * physics.js — Daily Racer car simulation as pure functions over a mutable
+ * race-state object (rs). React-free and unit-testable, mirroring the Daily
+ * Golf physics module.
+ *
+ * rs shape: {
+ *   car: { x, z, heading, speed },
+ *   phase: 'prestart' | 'countdown' | 'racing' | 'finished',
+ *   throttle: bool, steer: -1..1,
+ *   track, nearestIdx, cpNext, offRoad,
+ *   startedAt, finishedAt, timeMs,
+ * }
+ *
+ * Units: game units & seconds. Top speed ~92 u/s → tracks run 20-45s.
+ */
+import { TRACK_WIDTH, SHOULDER } from './tracks';
+
+export const MAX_SPEED    = 92;
+export const REVERSE_MAX  = 22;     // backing up is slow, like it should be
+export const ACCEL        = 0.9;    // throttle approach rate (per second, exponential)
+export const BRAKE        = 3.2;    // hard decel when pulling back at speed
+export const COAST_DRAG   = 0.6;    // no-throttle decel factor per second
+export const GRASS_DRAG   = 1.9;    // heavy off-road slowdown per second
+export const GRASS_MAX    = 34;     // grass also caps your speed
+export const STEER_RATE   = 2.1;    // rad/s at full steer, full grip
+export const CP_RADIUS    = TRACK_WIDTH + 6;
+
+export function createRaceState(track) {
+  const h0 = track.headings[0];
+  return {
+    car: { x: track.points[0].x, z: track.points[0].z, heading: h0, speed: 0 },
+    phase: 'prestart',
+    throttle: 0,       // joystick Y: 1 = full gas, -1 = brake/reverse
+    steer: 0,          // joystick X: -1 = left, 1 = right
+    track,
+    nearestIdx: 0,
+    cpNext: 0,          // index into track.checkpoints
+    offRoad: false,
+    startedAt: null,
+    finishedAt: null,
+    timeMs: null,
+  };
+}
+
+/** Distance from (x,z) to the closest point on the centerline near idx —
+ *  searches a window around the last known index so it's O(1) per frame. */
+export function nearestOnTrack(track, x, z, fromIdx) {
+  const pts = track.points;
+  let best = Infinity, bestIdx = fromIdx;
+  const lo = Math.max(0, fromIdx - 6);
+  const hi = Math.min(pts.length - 1, fromIdx + 14);
+  for (let i = lo; i <= hi; i++) {
+    const d = Math.hypot(pts[i].x - x, pts[i].z - z);
+    if (d < best) { best = d; bestIdx = i; }
+  }
+  return { dist: best, idx: bestIdx };
+}
+
+/**
+ * Advances the car by dt seconds. Only moves while phase === 'racing' — which
+ * is what makes jump-starts impossible: pressing before the lights go out
+ * does nothing because the phase hasn't flipped yet.
+ */
+export function stepCar(rs, dt) {
+  if (rs.phase !== 'racing') return;
+  const car = rs.car;
+  const th = Math.max(-1, Math.min(1, rs.throttle || 0));
+
+  // Joystick Y: forward gas, or brake-then-reverse when pulled back
+  if (th > 0.05) {
+    const cap = (rs.offRoad ? GRASS_MAX : MAX_SPEED) * th;
+    car.speed += (cap - car.speed) * Math.min(1, ACCEL * dt);
+  } else if (th < -0.05) {
+    if (car.speed > 1) {
+      car.speed *= Math.max(0, 1 - BRAKE * dt);           // braking
+    } else {
+      const cap = -REVERSE_MAX * -th;                      // slow reverse
+      car.speed += (cap - car.speed) * Math.min(1, ACCEL * 1.4 * dt);
+    }
+  } else {
+    car.speed *= Math.max(0, 1 - COAST_DRAG * dt);
+  }
+  if (rs.offRoad) car.speed *= Math.max(0, 1 - GRASS_DRAG * dt);
+  if (Math.abs(car.speed) < 0.05 && Math.abs(th) < 0.05) car.speed = 0;
+
+  // Steering — slightly reduced grip at very high speed for that RL drift feel
+  const absSpeed = Math.abs(car.speed);
+  const grip = 1 - 0.35 * Math.min(1, absSpeed / MAX_SPEED);
+  car.heading += rs.steer * STEER_RATE * grip * dt * Math.min(1, absSpeed / 12);
+
+  // Move (speed is signed — negative backs up)
+  car.x += Math.sin(car.heading) * car.speed * dt;
+  car.z += -Math.cos(car.heading) * car.speed * dt;
+
+  // Track relationship
+  const { dist, idx } = nearestOnTrack(rs.track, car.x, car.z, rs.nearestIdx);
+  rs.nearestIdx = idx;
+  rs.offRoad = dist > TRACK_WIDTH / 2 + SHOULDER;
+
+  // Checkpoints (ordered — prevents corner cutting)
+  const cps = rs.track.checkpoints;
+  if (rs.cpNext < cps.length) {
+    const cp = rs.track.points[cps[rs.cpNext]];
+    if (Math.hypot(cp.x - car.x, cp.z - car.z) < CP_RADIUS) rs.cpNext += 1;
+  } else {
+    // All checkpoints collected — look for the finish line
+    const fin = rs.track.points[rs.track.finishIdx];
+    if (Math.hypot(fin.x - car.x, fin.z - car.z) < CP_RADIUS) {
+      rs.phase = 'finished';
+      rs.finishedAt = performance.now();
+      rs.timeMs = Math.max(1, Math.round(rs.finishedAt - rs.startedAt));
+      car.speed = 0;
+    }
+  }
+}
+
+/** Formats milliseconds as m:ss.mmm (Trackmania style). */
+export function formatRaceTime(ms) {
+  if (ms == null) return '—';
+  const m = Math.floor(ms / 60000);
+  const s = Math.floor((ms % 60000) / 1000);
+  const t = Math.floor(ms % 1000);
+  return `${m}:${String(s).padStart(2, '0')}.${String(t).padStart(3, '0')}`;
+}

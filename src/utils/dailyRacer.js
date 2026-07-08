@@ -1,0 +1,96 @@
+/**
+ * dailyRacer.js — Firestore + daily-selection helpers for Daily Racer.
+ * Mirrors utils/dailyGolf.js: one official run per day, times leaderboard,
+ * admin track override synced to all players.
+ *
+ * Collections:
+ *   dailyRacerTimes/{date}_{uid}   — { date, uid, name, photoURL, timeMs, ... }
+ *   dailyRacerTracks/{date}        — { trackName, version } admin override
+ */
+import { collection, doc, setDoc, getDoc, getDocs, writeBatch, query, where, orderBy, limit, onSnapshot } from 'firebase/firestore';
+import { db } from '../firebase';
+import { todayDateStr } from './dailyGolf';
+
+export { todayDateStr };
+
+// ── SEEDED DAILY TRACK ─────────────────────────────────────────────────────────
+
+function seedFromStr(str) {
+  let h = 0xdeadbeef;
+  for (let i = 0; i < str.length; i++) h = Math.imul(h ^ str.charCodeAt(i), 2654435761);
+  return (h ^ (h >>> 16)) >>> 0;
+}
+
+function mulberry32(seed) {
+  return () => {
+    seed = (seed + 0x6D2B79F5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** Picks today's track from the pool, seeded by the date string. */
+export function getDailyTrack(dateStr, tracks, excludeNames = []) {
+  const rng  = mulberry32(seedFromStr(`racer_${dateStr}`));
+  const excl = new Set(excludeNames);
+  const pool = tracks.filter(t => !excl.has(t.name));
+  const src  = pool.length > 0 ? pool : tracks;
+  return src[Math.floor(rng() * src.length)];
+}
+
+// ── FIRESTORE ──────────────────────────────────────────────────────────────────
+
+export async function fetchTodayTime(uid) {
+  if (!uid) return null;
+  try {
+    const snap = await getDoc(doc(db, 'dailyRacerTimes', `${todayDateStr()}_${uid}`));
+    return snap.exists() ? snap.data() : null;
+  } catch { return null; }
+}
+
+export async function submitDailyRacerTime({ uid, name, photoURL, timeMs, trackName }) {
+  const dateStr = todayDateStr();
+  await setDoc(doc(db, 'dailyRacerTimes', `${dateStr}_${uid}`), {
+    date: dateStr, uid, name,
+    photoURL: photoURL || null,
+    timeMs,
+    trackName,
+    completedAt: Date.now(),
+  });
+}
+
+export async function resetAllDailyRacerTimes() {
+  try {
+    const dateStr = todayDateStr();
+    const snap    = await getDocs(query(collection(db, 'dailyRacerTimes'), where('date', '==', dateStr)));
+    const batch   = writeBatch(db);
+    snap.docs.forEach(d => batch.delete(d.ref));
+    await batch.commit();
+    return true;
+  } catch { return false; }
+}
+
+export function listenRacerLeaderboard(dateStr, callback) {
+  const q = query(
+    collection(db, 'dailyRacerTimes'),
+    where('date', '==', dateStr),
+    orderBy('timeMs', 'asc'),
+    limit(100)
+  );
+  return onSnapshot(q, snap => callback(snap.docs.map(d => d.data())), () => callback([]));
+}
+
+// Admin track override — Firestore so EVERY player races the same track
+export async function fetchTrackOverride(dateStr) {
+  try {
+    const snap = await getDoc(doc(db, 'dailyRacerTracks', dateStr));
+    return snap.exists() ? snap.data() : null;
+  } catch { return null; }
+}
+
+export async function setTrackOverride(dateStr, trackName, version) {
+  await setDoc(doc(db, 'dailyRacerTracks', dateStr), {
+    date: dateStr, trackName, version, updatedAt: Date.now(),
+  });
+}

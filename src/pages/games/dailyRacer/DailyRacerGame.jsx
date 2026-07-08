@@ -1,0 +1,493 @@
+/**
+ * DailyRacerGame — the daily time-trial shell.
+ *
+ * Flow: menu → (Play) → countdown (five red lights, random hold, lights out)
+ * → racing (joystick throttle/steer) → finish → submit official time →
+ * leaderboard. One official run per day; practice unlocked after. Admins can
+ * swap the day's track for everyone (Firestore override), reset times, and
+ * practice any track.
+ */
+import { useState, useRef, useEffect, useCallback } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { auth } from '../../../firebase';
+import { isAdmin } from '../../../utils/admin';
+import { useMyPhotoURL } from '../../../hooks/useMyPhotoURL';
+import ConfirmModal from '../../../components/ConfirmModal';
+import RulesButton from '../../../components/RulesButton';
+import { setActiveGame, clearActiveGame } from '../../../utils/friends';
+import { playRaceBeep, playRaceGo, playBJWinSound } from '../../../utils/sound';
+import {
+  todayDateStr, getDailyTrack,
+  fetchTodayTime, submitDailyRacerTime, resetAllDailyRacerTimes,
+  listenRacerLeaderboard, fetchTrackOverride, setTrackOverride,
+} from '../../../utils/dailyRacer';
+import { TRACKS } from './utils/tracks';
+import { createRaceState, formatRaceTime, MAX_SPEED } from './utils/physics';
+import DailyRacerScene from './DailyRacerScene';
+import RacerLeaderboard from './components/RacerLeaderboard';
+import DailyRacerRules from './DailyRacerRules';
+import '../dailyGolf/css/DailyGolf.css';
+import './css/DailyRacer.css';
+
+const LIGHT_INTERVAL_MS = 700;
+
+export default function DailyRacerGame() {
+  const navigate = useNavigate();
+  const user = auth.currentUser;
+  const [myPhotoURL] = useMyPhotoURL(user?.uid);
+  const admin = isAdmin(user);
+
+  const [bootState, setBootState] = useState('loading'); // loading | menu | leaderboard | racing
+  const [track, setTrack] = useState(null);
+  const [todayTime, setTodayTime] = useState(null);
+  const [leaderboard, setLeaderboard] = useState([]);
+  const [lbLoaded, setLbLoaded] = useState(false);
+  const [showPicker, setShowPicker] = useState(false);
+  const [adminConfirm, setAdminConfirm] = useState(null); // 'reset' | 'track'
+
+  // Race-run state
+  const rsRef = useRef(null);
+  const lightsRef = useRef({ lit: 0, out: false });
+  const [runPhase, setRunPhase] = useState('prestart'); // prestart|countdown|racing|finished
+  const [hudTime, setHudTime] = useState(0);
+  const [hudSpeed, setHudSpeed] = useState(0);
+  const [hudCp, setHudCp] = useState(0);
+  const [finalMs, setFinalMs] = useState(null);
+  const [submitState, setSubmitState] = useState('idle'); // idle|saving|saved|error
+  const isPracticeRef = useRef(false);
+  const raceTrackRef = useRef(null);
+  const countdownTimersRef = useRef([]);
+  const wrapRef = useRef(null);
+
+  const dateStr = useRef(todayDateStr());
+  const trackVersionRef = useRef(0);
+
+  // Friends see "Playing Daily Racer" while actually racing
+  useEffect(() => {
+    const uid = user?.uid;
+    if (!uid) return;
+    if (bootState === 'racing') setActiveGame(uid, { game: 'dailyRacer', status: 'playing' });
+    else clearActiveGame(uid);
+    return () => { clearActiveGame(uid); };
+  }, [bootState]);
+
+  // ── BOOT ───────────────────────────────────────────────────────────────────
+  useEffect(() => {
+    (async () => {
+      let t = null;
+      const override = await fetchTrackOverride(dateStr.current);
+      if (override?.trackName) {
+        t = TRACKS.find(x => x.name === override.trackName) || null;
+        if (t) trackVersionRef.current = override.version ?? 1;
+      }
+      if (!t) t = getDailyTrack(dateStr.current, TRACKS);
+      setTrack(t);
+      const time = await fetchTodayTime(user?.uid);
+      if (time) setTodayTime(time);
+      setBootState('menu');
+    })();
+  }, []);
+
+  useEffect(() => {
+    if (bootState !== 'leaderboard' && !(runPhase === 'finished' && !isPracticeRef.current)) return;
+    setLbLoaded(false);
+    return listenRacerLeaderboard(dateStr.current, entries => {
+      setLeaderboard(entries);
+      setLbLoaded(true);
+    });
+  }, [bootState, runPhase]);
+
+  // ── START A RUN ─────────────────────────────────────────────────────────────
+  const clearCountdownTimers = () => {
+    countdownTimersRef.current.forEach(clearTimeout);
+    countdownTimersRef.current = [];
+  };
+
+  const startRun = useCallback((runTrack, practice) => {
+    clearCountdownTimers();
+    isPracticeRef.current = practice;
+    raceTrackRef.current = runTrack;
+    rsRef.current = createRaceState(runTrack);
+    lightsRef.current = { lit: 0, out: false };
+    setRunPhase('prestart');
+    setHudTime(0); setHudSpeed(0); setHudCp(0);
+    setFinalMs(null);
+    setSubmitState('idle');
+    setBootState('racing');
+
+    // F1 sequence: five lights at a steady beat…
+    rsRef.current.phase = 'countdown';
+    setRunPhase('countdown');
+    for (let i = 1; i <= 5; i++) {
+      countdownTimersRef.current.push(setTimeout(() => {
+        lightsRef.current = { lit: i, out: false };
+        playRaceBeep();
+      }, 600 + i * LIGHT_INTERVAL_MS));
+    }
+    // …then a RANDOM hold before they all go out — that's the start
+    const holdMs = 700 + Math.random() * 1800;
+    countdownTimersRef.current.push(setTimeout(() => {
+      lightsRef.current = { lit: 5, out: true };
+      rsRef.current.startedAt = performance.now();
+      rsRef.current.phase = 'racing';
+      setRunPhase('racing');
+      playRaceGo();
+    }, 600 + 5 * LIGHT_INTERVAL_MS + holdMs));
+  }, []);
+
+  useEffect(() => () => clearCountdownTimers(), []);
+
+  // HUD ticker while racing
+  useEffect(() => {
+    if (runPhase !== 'racing') return;
+    const id = setInterval(() => {
+      const rs = rsRef.current;
+      if (!rs || rs.phase !== 'racing') return;
+      setHudTime(performance.now() - rs.startedAt);
+      setHudSpeed(Math.round(Math.abs(rs.car.speed) * 2.4)); // display "km/h"
+    }, 50);
+    return () => clearInterval(id);
+  }, [runPhase]);
+
+  // ── SCENE EVENTS ────────────────────────────────────────────────────────────
+  const handlePhaseEvent = useCallback((ev) => {
+    if (ev.type === 'checkpoint') {
+      setHudCp(ev.n);
+      playRaceBeep();
+      return;
+    }
+    if (ev.type === 'phase' && ev.phase === 'finished') {
+      setRunPhase('finished');
+      setFinalMs(ev.timeMs);
+      playBJWinSound();
+      if (!isPracticeRef.current && user) {
+        setSubmitState('saving');
+        submitDailyRacerTime({
+          uid: user.uid,
+          name: user.displayName || 'Player',
+          photoURL: myPhotoURL || user.photoURL || null,
+          timeMs: ev.timeMs,
+          trackName: raceTrackRef.current?.name,
+        }).then(() => {
+          setSubmitState('saved');
+          setTodayTime({ timeMs: ev.timeMs, date: dateStr.current });
+        }).catch(() => setSubmitState('error'));
+      }
+    }
+  }, [user, myPhotoURL]);
+
+  // ── JOYSTICK (drag anywhere: up = gas, down = brake/reverse, x = steer) ────
+  const joyBaseRef = useRef(null);
+  const joyKnobRef = useRef(null);
+  const joyOriginRef = useRef(null);
+  const JOY_R = 58;
+
+  useEffect(() => {
+    if (bootState !== 'racing') return;
+    const el = wrapRef.current;
+    if (!el) return;
+
+    const apply = (dx, dy) => {
+      const len = Math.hypot(dx, dy);
+      const k = len > JOY_R ? JOY_R / len : 1;
+      const cx = dx * k, cy = dy * k;
+      if (joyKnobRef.current) joyKnobRef.current.style.transform = `translate(${cx}px, ${cy}px)`;
+      if (rsRef.current) {
+        rsRef.current.steer = Math.max(-1, Math.min(1, cx / JOY_R));
+        rsRef.current.throttle = Math.max(-1, Math.min(1, -cy / JOY_R));
+      }
+    };
+    const down = (e) => {
+      const x = e.clientX, y = e.clientY;
+      joyOriginRef.current = { x, y };
+      if (joyBaseRef.current) {
+        joyBaseRef.current.style.display = 'flex';
+        joyBaseRef.current.style.left = `${x}px`;
+        joyBaseRef.current.style.top = `${y}px`;
+      }
+      apply(0, 0);
+    };
+    const move = (e) => {
+      const o = joyOriginRef.current;
+      if (!o) return;
+      apply(e.clientX - o.x, e.clientY - o.y);
+    };
+    const up = () => {
+      joyOriginRef.current = null;
+      if (joyBaseRef.current) joyBaseRef.current.style.display = 'none';
+      if (rsRef.current) { rsRef.current.steer = 0; rsRef.current.throttle = 0; }
+    };
+
+    el.addEventListener('pointerdown', down);
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
+
+    // Desktop keys as a bonus
+    const keys = { l: false, r: false, u: false, d: false };
+    const key = (e, on) => {
+      if (e.code === 'ArrowUp' || e.code === 'KeyW') keys.u = on;
+      if (e.code === 'ArrowDown' || e.code === 'KeyS') keys.d = on;
+      if (e.code === 'ArrowLeft' || e.code === 'KeyA') keys.l = on;
+      if (e.code === 'ArrowRight' || e.code === 'KeyD') keys.r = on;
+      if (rsRef.current) {
+        rsRef.current.throttle = (keys.u ? 1 : 0) - (keys.d ? 1 : 0);
+        rsRef.current.steer = (keys.r ? 1 : 0) - (keys.l ? 1 : 0);
+      }
+    };
+    const kd = (e) => key(e, true);
+    const ku = (e) => key(e, false);
+    window.addEventListener('keydown', kd);
+    window.addEventListener('keyup', ku);
+
+    return () => {
+      el.removeEventListener('pointerdown', down);
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', up);
+      window.removeEventListener('keydown', kd);
+      window.removeEventListener('keyup', ku);
+    };
+  }, [bootState]);
+
+  // ── ADMIN ──────────────────────────────────────────────────────────────────
+  const doAdminResetTimes = useCallback(async () => {
+    const ok = await resetAllDailyRacerTimes();
+    if (!ok) { alert('Reset failed — check Firestore rules for dailyRacerTimes.'); return; }
+    setTodayTime(null);
+    setLeaderboard([]);
+    setBootState('menu');
+  }, []);
+
+  const doAdminChangeTrack = useCallback(async () => {
+    const ok = await resetAllDailyRacerTimes();
+    if (!ok) { alert('Reset failed — check Firestore rules.'); return; }
+    trackVersionRef.current += 1;
+    const next = getDailyTrack(`${dateStr.current}_v${trackVersionRef.current}`, TRACKS, [track?.name]);
+    try {
+      await setTrackOverride(dateStr.current, next.name, trackVersionRef.current);
+    } catch {
+      alert('Track change failed — add a Firestore rule allowing admin writes to dailyRacerTracks.');
+      return;
+    }
+    setTrack(next);
+    setTodayTime(null);
+    setBootState('menu');
+  }, [track]);
+
+  const adminConfirmModal = adminConfirm ? (
+    <ConfirmModal
+      title={adminConfirm === 'reset' ? 'Reset All Times?' : "Change Today's Track?"}
+      message={adminConfirm === 'reset'
+        ? "This deletes EVERY player's time for today. It can't be undone."
+        : "This resets today's times and gives ALL players a different track."}
+      actions={[
+        {
+          label: adminConfirm === 'reset' ? 'Yes, Reset Times' : 'Yes, Change Track',
+          className: 'golf-btn danger',
+          onClick: () => {
+            const kind = adminConfirm;
+            setAdminConfirm(null);
+            (kind === 'reset' ? doAdminResetTimes : doAdminChangeTrack)();
+          },
+        },
+        { label: 'Cancel', className: 'golf-btn', onClick: () => setAdminConfirm(null) },
+      ]}
+    />
+  ) : null;
+
+  // ── SCREENS ─────────────────────────────────────────────────────────────────
+  if (bootState === 'loading') return (
+    <div className="dg-screen">
+      <div className="dg-header">
+        <button className="dg-back-btn" onClick={() => navigate('/home')}>&#8592;</button>
+        <h2>Daily Racer</h2>
+      </div>
+      <div className="dg-loading">Loading today's track…</div>
+    </div>
+  );
+
+  if (showPicker) {
+    return (
+      <div className="dg-screen">
+        <div className="dg-header">
+          <button className="dg-back-btn" onClick={() => setShowPicker(false)}>&#8592;</button>
+          <h2>Pick a Track</h2>
+          <span className="dg-date" style={{ color: '#f87171' }}>Admin</span>
+        </div>
+        <div className="dg-scroll">
+          <p style={{ fontSize: '0.78rem', color: 'rgba(255,255,255,0.4)', textAlign: 'center', margin: '0 0 12px' }}>
+            Runs as practice — time is not submitted.
+          </p>
+          {[...TRACKS].sort((a, b) => a.length - b.length).map(t => (
+            <button
+              key={t.name}
+              onClick={() => { setShowPicker(false); startRun(t, true); }}
+              style={{
+                display: 'flex', alignItems: 'center', gap: 12, width: '100%',
+                background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)',
+                borderRadius: 10, padding: '10px 14px', marginBottom: 6, cursor: 'pointer',
+                textAlign: 'left', color: '#fff',
+              }}
+            >
+              <span style={{ flex: 1, fontSize: '0.92rem', fontWeight: 600 }}>{t.name}</span>
+              <span style={{ fontSize: '0.72rem', color: 'rgba(255,255,255,0.4)' }}>{t.length}m</span>
+              <span style={{
+                fontSize: '0.72rem', fontWeight: 700, padding: '2px 8px', borderRadius: 6,
+                background: 'rgba(255,255,255,0.08)',
+                color: t.difficulty === 'Easy' ? '#4ade80' : t.difficulty === 'Medium' ? '#facc15' : '#f87171',
+              }}>{t.difficulty}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  if (bootState === 'menu') {
+    const adminBtnStyle = { background: 'rgba(239,68,68,0.18)', color: '#f87171', border: '1px solid rgba(239,68,68,0.3)' };
+    return (
+      <div className="dg-screen">
+        <div className="dg-header">
+          <button className="dg-back-btn" onClick={() => navigate('/home')}>&#8592;</button>
+          <h2>Daily Racer</h2>
+          <span className="dg-date">{dateStr.current}</span>
+          <span style={{ marginLeft: 8 }}>
+            <RulesButton title="How to Play Daily Racer"><DailyRacerRules /></RulesButton>
+          </span>
+        </div>
+        <div className="dg-scroll">
+          <div className="dg-result-card" style={{ marginBottom: 16 }}>
+            <div className="dg-result-title">Today's Track</div>
+            <div style={{ fontSize: '1.25rem', fontWeight: 800, margin: '6px 0 2px', color: '#4ade80' }}>
+              {track?.name}
+            </div>
+            <div style={{ fontSize: '0.82rem', color: 'rgba(255,255,255,0.5)', marginBottom: 10 }}>
+              {track?.length}m · {track?.difficulty} · 2 checkpoints
+            </div>
+            {todayTime && (
+              <div style={{ fontSize: '0.95rem', color: '#fde047', fontWeight: 700 }}>
+                Your time: {formatRaceTime(todayTime.timeMs)}
+              </div>
+            )}
+          </div>
+          <button
+            className="dg-btn primary"
+            style={{ marginBottom: 10 }}
+            onClick={() => (todayTime ? startRun(track, true) : startRun(track, false))}
+          >
+            {todayTime ? 'Practice Run' : "Race Today's Track"}
+          </button>
+          {!todayTime && (
+            <p style={{ fontSize: '0.72rem', color: 'rgba(255,255,255,0.35)', textAlign: 'center', margin: '0 0 10px' }}>
+              One official run — make it count. Practice unlocks after.
+            </p>
+          )}
+          <button className="dg-btn" onClick={() => setBootState('leaderboard')}>
+            View Leaderboard
+          </button>
+          {admin && <>
+            <button className="dg-btn" style={{ marginTop: 10, ...adminBtnStyle }} onClick={() => setAdminConfirm('track')}>
+              Admin: Change Track
+            </button>
+            <button className="dg-btn" style={{ marginTop: 6, ...adminBtnStyle }} onClick={() => setAdminConfirm('reset')}>
+              Admin: Reset Times
+            </button>
+            <button className="dg-btn" style={{ marginTop: 6, ...adminBtnStyle }} onClick={() => setShowPicker(true)}>
+              Admin: Race Any Track
+            </button>
+          </>}
+        </div>
+        {adminConfirmModal}
+      </div>
+    );
+  }
+
+  if (bootState === 'leaderboard') {
+    return (
+      <div className="dg-screen">
+        <div className="dg-header">
+          <button className="dg-back-btn" onClick={() => setBootState('menu')}>&#8592;</button>
+          <h2>Daily Racer</h2>
+          <span className="dg-date">{dateStr.current}</span>
+        </div>
+        <div className="dg-scroll">
+          <div className="golf-section-label" style={{ marginBottom: 8 }}>Today's Fastest</div>
+          <RacerLeaderboard entries={leaderboard} myUid={user?.uid} loaded={lbLoaded} />
+        </div>
+        {adminConfirmModal}
+      </div>
+    );
+  }
+
+  // ── RACING SCREEN ───────────────────────────────────────────────────────────
+  const runTrack = raceTrackRef.current || track;
+  return (
+    <div className="dg-screen dr-screen">
+      <div className="dg-header dr-header">
+        <button
+          className="dg-back-btn"
+          onClick={() => { clearCountdownTimers(); setBootState('menu'); }}
+        >
+          &#8592;
+        </button>
+        <div className="dg-header-title">
+          <span className="dg-header-game">Daily Racer{isPracticeRef.current ? ' · Practice' : ''}</span>
+          <span className="dg-header-holename">{runTrack?.name}</span>
+        </div>
+        <span className="dr-cp-chip">CP {Math.min(hudCp, 2)}/2</span>
+      </div>
+
+      <div className="dr-canvas-wrap" ref={wrapRef}>
+        <DailyRacerScene
+          rsRef={rsRef}
+          track={runTrack}
+          lightsRef={lightsRef}
+          onPhaseEvent={handlePhaseEvent}
+        />
+
+        {/* HUD */}
+        <div className="dr-timer">{formatRaceTime(runPhase === 'finished' ? finalMs : hudTime)}</div>
+        <div className="dr-speed">{hudSpeed} <span>km/h</span></div>
+
+        {runPhase === 'countdown' && (
+          <div className="dr-countdown-hint">Lights out means GO — touching early does nothing!</div>
+        )}
+
+        {runPhase === 'finished' && (
+          <div className="dr-finish-overlay">
+            <div className="dr-finish-card">
+              <div className="dr-finish-title">FINISH!</div>
+              <div className="dr-finish-time">{formatRaceTime(finalMs)}</div>
+              {!isPracticeRef.current && (
+                <div className="dr-finish-sub">
+                  {submitState === 'saving' && 'Saving your official time…'}
+                  {submitState === 'saved' && 'Official time saved!'}
+                  {submitState === 'error' && 'Failed to save — check your connection.'}
+                </div>
+              )}
+              {isPracticeRef.current && <div className="dr-finish-sub">Practice run — not submitted</div>}
+              <div style={{ display: 'flex', gap: 8, marginTop: 14 }}>
+                {(isPracticeRef.current || todayTime) && (
+                  <button className="dg-btn" onClick={() => startRun(runTrack, true)}>Run Again</button>
+                )}
+                <button className="dg-btn primary" onClick={() => setBootState(isPracticeRef.current ? 'menu' : 'leaderboard')}>
+                  {isPracticeRef.current ? 'Menu' : 'Leaderboard'}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Virtual joystick (appears where you touch) */}
+        <div className="dr-joystick" ref={joyBaseRef}>
+          <div className="dr-joy-knob" ref={joyKnobRef} />
+        </div>
+
+        {runPhase === 'racing' && hudTime < 4000 && (
+          <div className="dr-hint">Drag up to accelerate · sideways to steer · down to brake</div>
+        )}
+      </div>
+    </div>
+  );
+}
