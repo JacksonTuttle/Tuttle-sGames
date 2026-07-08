@@ -8,7 +8,7 @@
  *   dailyRacerBests/{date}_{uid}   — best time today incl. practice attempts
  *   dailyRacerTracks/{date}        — { trackName, version } admin override
  */
-import { collection, doc, setDoc, getDoc, getDocs, writeBatch, query, where, orderBy, limit, onSnapshot } from 'firebase/firestore';
+import { collection, doc, setDoc, getDoc, getDocs, deleteDoc, writeBatch, query, where, orderBy, limit, onSnapshot } from 'firebase/firestore';
 import { db } from '../firebase';
 import { todayDateStr } from './dailyGolf';
 
@@ -81,6 +81,14 @@ export async function setDailyRacerComment(uid, dateStr, comment) {
     { comment },
     { merge: true },
   );
+}
+
+/** Admin: clear one player's time for today so they can race again. */
+export async function resetDailyRacerTime(uid) {
+  try {
+    await deleteDoc(doc(db, 'dailyRacerTimes', `${todayDateStr()}_${uid}`));
+    return true;
+  } catch { return false; }
 }
 
 export async function resetAllDailyRacerTimes() {

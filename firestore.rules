@@ -247,30 +247,50 @@ service cloud.firestore {
       );
     }
 
+    // Per-track physical floor: length / MAX_SPEED(92 u/s) * 1000, i.e. the
+    // fastest a car could EVER cover that track at top speed with zero time
+    // spent accelerating or cornering — no real run can beat it, so anything
+    // under it is provably fabricated. A flat "8000ms for any track" floor
+    // let a forged 8001ms time pass on every track; this doesn't.
+    // NOTE: when a new track is added to tracks.js, its floor must be added
+    // here too, or real times on that track will be rejected.
+    function racerTrackMins() {
+      return {
+        'Sunrise Speedway': 17369, 'Hairpin Heights': 14467, 'Chicane Canyon': 11195,
+        'The Snail': 16619, 'Boulevard Blast': 16673, 'Serpent Pass': 13413,
+        'Grand Loop': 18836, 'Switchback Summit': 14369, 'Velocity Vale': 18434,
+        'The Corkscrew': 14630, 'Twin Rivers': 16228, 'Apex Alley': 12217,
+        'Coastal Cruise': 17152, 'Thunder Road': 16858, 'The Gauntlet Run': 14663
+      };
+    }
+    function isPlausibleRacerTime(data, field) {
+      let floor = racerTrackMins().get(data.get('trackName', ''), -1);
+      let val = data.get(field, 0);
+      return floor >= 0 && val is number && val >= floor && val <= 1800000;
+    }
+
     match /dailyRacerTimes/{docId} {
       allow read: if request.auth != null;
       // A DNF write has no timeMs at all (see submitDailyRacerDNF) — allow that
-      // shape, or a real time bounded above the fastest track's physical floor.
+      // shape, or a real time bounded by that track's own physical floor.
       allow create, update: if request.auth != null
         && request.auth.uid == request.resource.data.uid
         && isValidSectorMs(request.resource.data)
         && (
           (request.resource.data.get('dnf', false) == true && !('timeMs' in request.resource.data))
-          || (request.resource.data.get('timeMs', 0) is number
-              && request.resource.data.timeMs >= 8000 && request.resource.data.timeMs <= 1800000)
+          || isPlausibleRacerTime(request.resource.data, 'timeMs')
         );
       allow delete: if request.auth != null && (request.auth.uid == resource.data.uid || isAdminEmail());
     }
 
-    // "Best time today incl. practice" — same physical-floor bound as the
-    // official leaderboard, just keyed off bestMs instead of timeMs.
+    // "Best time today incl. practice" — same per-track floor, keyed off
+    // bestMs instead of timeMs.
     match /dailyRacerBests/{docId} {
       allow read: if request.auth != null;
       allow create, update: if request.auth != null
         && request.auth.uid == request.resource.data.uid
         && isValidSectorMs(request.resource.data)
-        && request.resource.data.bestMs is number
-        && request.resource.data.bestMs >= 8000 && request.resource.data.bestMs <= 1800000;
+        && isPlausibleRacerTime(request.resource.data, 'bestMs');
       allow delete: if request.auth != null && (request.auth.uid == resource.data.uid || isAdminEmail());
     }
 

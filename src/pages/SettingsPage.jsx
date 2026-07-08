@@ -5,6 +5,8 @@ import { useNavigate } from "react-router-dom";
 import { getSoundEnabled, setSoundEnabled } from "../utils/preferences";
 import { adminListUsers, adminGrantCoins, adminResetBonus, adminResetCoins, canClaimDailyBonus } from "../utils/coins";
 import { isAdmin, listenGameStatus, setGameStatus, statusFor, GAME_STATUSES, listenBetaEmails, setBetaEmails } from "../utils/admin";
+import { resetDailyGolfScore } from "../utils/dailyGolf";
+import { resetDailyRacerTime } from "../utils/dailyRacer";
 import "./css/SettingsPage.css";
 
 const ADMIN_GAMES = [
@@ -88,6 +90,22 @@ export default function SettingsPage() {
       const coins = await adminResetCoins(uid);
       setCoinUsers(users => users.map(u => (u.uid === uid ? { ...u, coins } : u)));
     } catch { alert('Reset failed — check Firestore admin rules.'); }
+    setCoinBusy(null);
+  };
+
+  const handleResetGolfScore = async (uid, name) => {
+    if (!window.confirm(`Delete ${name || 'this player'}'s Daily Golf score for today? They'll be able to play again.`)) return;
+    setCoinBusy(uid);
+    const ok = await resetDailyGolfScore(uid);
+    if (!ok) alert('Reset failed — check Firestore admin rules.');
+    setCoinBusy(null);
+  };
+
+  const handleResetRacerTime = async (uid, name) => {
+    if (!window.confirm(`Delete ${name || 'this player'}'s Daily Racer time for today? They'll be able to race again.`)) return;
+    setCoinBusy(uid);
+    const ok = await resetDailyRacerTime(uid);
+    if (!ok) alert('Reset failed — check Firestore admin rules.');
     setCoinBusy(null);
   };
 
@@ -176,11 +194,11 @@ export default function SettingsPage() {
 
         {admin && (
           <div className="settings-section">
-            <h2 className="settings-section-label">Admin — Coins</h2>
+            <h2 className="settings-section-label">Admin — Coins &amp; Daily Scores</h2>
             <div className="settings-toggle-row" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 8 }}>
               <span className="settings-toggle-hint">
-                Grant coins to any player, reset their daily bonus so they can claim +100 again today,
-                or reset their balance back to 100.
+                Grant coins, reset a daily bonus, reset a balance back to 100, or clear an
+                individual player's today's Daily Golf score / Daily Racer time so they can replay.
               </span>
               {coinUsers === null ? (
                 <button className="admin-status-btn" onClick={loadCoinUsers}>Load Players</button>
@@ -215,6 +233,22 @@ export default function SettingsPage() {
                     onClick={() => handleResetCoins(u.uid, u.displayName)}
                   >
                     Reset Coins
+                  </button>
+                  <button
+                    className="admin-status-btn"
+                    disabled={coinBusy === u.uid}
+                    title="Delete their Daily Golf score for today"
+                    onClick={() => handleResetGolfScore(u.uid, u.displayName)}
+                  >
+                    Reset Golf Score
+                  </button>
+                  <button
+                    className="admin-status-btn"
+                    disabled={coinBusy === u.uid}
+                    title="Delete their Daily Racer time for today"
+                    onClick={() => handleResetRacerTime(u.uid, u.displayName)}
+                  >
+                    Reset Racer Time
                   </button>
                 </div>
               ))}
