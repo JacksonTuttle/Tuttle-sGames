@@ -60,6 +60,19 @@ export async function submitDailyRacerTime({ uid, name, photoURL, timeMs, trackN
   });
 }
 
+/** Backing out of an official run mid-race forfeits the day — no timeMs means
+ *  the leaderboard's orderBy('timeMs') query naturally excludes this doc. */
+export async function submitDailyRacerDNF({ uid, name, photoURL, trackName }) {
+  const dateStr = todayDateStr();
+  await setDoc(doc(db, 'dailyRacerTimes', `${dateStr}_${uid}`), {
+    date: dateStr, uid, name,
+    photoURL: photoURL || null,
+    dnf: true,
+    trackName,
+    completedAt: Date.now(),
+  });
+}
+
 export async function resetAllDailyRacerTimes() {
   try {
     const dateStr = todayDateStr();

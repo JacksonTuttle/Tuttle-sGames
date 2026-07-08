@@ -18,7 +18,7 @@ import { setActiveGame, clearActiveGame } from '../../../utils/friends';
 import { playRaceBeep, playRaceGo, playBJWinSound, playGolfWallSound } from '../../../utils/sound';
 import {
   todayDateStr, getDailyTrack,
-  fetchTodayTime, submitDailyRacerTime, resetAllDailyRacerTimes,
+  fetchTodayTime, submitDailyRacerTime, submitDailyRacerDNF, resetAllDailyRacerTimes,
   listenRacerLeaderboard, fetchTrackOverride, setTrackOverride,
 } from '../../../utils/dailyRacer';
 import { TRACKS } from './utils/tracks';
@@ -44,6 +44,7 @@ export default function DailyRacerGame() {
   const [lbLoaded, setLbLoaded] = useState(false);
   const [showPicker, setShowPicker] = useState(false);
   const [adminConfirm, setAdminConfirm] = useState(null); // 'reset' | 'track'
+  const [leaveConfirm, setLeaveConfirm] = useState(false);
 
   // Race-run state
   const rsRef = useRef(null);
@@ -161,6 +162,33 @@ export default function DailyRacerGame() {
       });
     }
   }, []);
+
+  // Backing out mid-run: official runs need a confirm (it forfeits the day),
+  // practice runs and already-finished runs can just leave.
+  const handleBackFromRace = useCallback(() => {
+    if (!isPracticeRef.current && runPhase !== 'finished') {
+      setLeaveConfirm(true);
+      return;
+    }
+    clearCountdownTimers();
+    setBootState('menu');
+  }, [runPhase]);
+
+  const confirmLeaveDNF = useCallback(() => {
+    setLeaveConfirm(false);
+    clearCountdownTimers();
+    const trackName = raceTrackRef.current?.name;
+    setTodayTime({ date: dateStr.current, dnf: true, trackName });
+    setBootState('menu');
+    if (user) {
+      submitDailyRacerDNF({
+        uid: user.uid,
+        name: user.displayName || 'Player',
+        photoURL: myPhotoURL || user.photoURL || null,
+        trackName,
+      }).catch(() => {});
+    }
+  }, [user, myPhotoURL]);
 
   // HUD ticker while racing
   useEffect(() => {
@@ -402,11 +430,11 @@ export default function DailyRacerGame() {
               {track?.length}m · {track?.difficulty} · 2 checkpoints
             </div>
             {todayTime && (
-              <div style={{ fontSize: '0.95rem', color: '#fde047', fontWeight: 700 }}>
-                Your time: {formatRaceTime(todayTime.timeMs)}
+              <div style={{ fontSize: '0.95rem', color: todayTime.dnf ? '#f87171' : '#fde047', fontWeight: 700 }}>
+                {todayTime.dnf ? "Today's result: DNF" : `Your time: ${formatRaceTime(todayTime.timeMs)}`}
               </div>
             )}
-            {todayTime && (
+            {todayTime && !todayTime.dnf && (
               <button
                 className="dg-btn dg-share-btn"
                 style={{ marginTop: 10 }}
@@ -477,10 +505,7 @@ export default function DailyRacerGame() {
   return (
     <div className="dg-screen dr-screen">
       <div className="dg-header dr-header">
-        <button
-          className="dg-back-btn"
-          onClick={() => { clearCountdownTimers(); setBootState('menu'); }}
-        >
+        <button className="dg-back-btn" onClick={handleBackFromRace}>
           &#8592;
         </button>
         <div className="dg-header-title">
@@ -553,6 +578,16 @@ export default function DailyRacerGame() {
           <div className="dr-hint">Drag up to accelerate · sideways to steer · down to brake</div>
         )}
       </div>
+      {leaveConfirm && (
+        <ConfirmModal
+          title="Leave the race?"
+          message="Backing out now forfeits today's official run — it counts as a DNF and you won't be able to retry until tomorrow."
+          actions={[
+            { label: 'Yes, Leave (DNF)', className: 'golf-btn danger', onClick: confirmLeaveDNF },
+            { label: 'Keep Racing', className: 'golf-btn', onClick: () => setLeaveConfirm(false) },
+          ]}
+        />
+      )}
     </div>
   );
 }
