@@ -4,7 +4,7 @@ import { playGoingOutSound, playRoundStartSound, playRoundEndSound, playWinSound
 import './css/Golf.css';
 import { auth } from '../../../firebase';
 import { setActiveGame, clearActiveGame } from '../../../utils/friends';
-import { recordGameResult } from '../../../utils/winStreak';
+import { recordGameResult, AI_WIN_COINS } from '../../../utils/winStreak';
 import PlayingCard from '../../../components/PlayingCard';
 import RulesButton from '../../../components/RulesButton';
 import { GolfRules } from './GolfHowToPlay';
@@ -256,7 +256,7 @@ export default function GolfAIGame() {
     const aiMin = gs.aiScores.reduce((min, arr) => Math.min(min, arr.reduce((s, x) => s + x, 0)), Infinity);
     const won = hTotal <= aiMin;
     if (won) playWinSound();
-    if (uid) recordGameResult(uid, won, 'golf');
+    if (uid) recordGameResult(uid, won, 'golf', won ? AI_WIN_COINS : 0);
   }, [gs?.phase]);
 
   // Scroll the active opponent's seat into the center of the AI zone so the

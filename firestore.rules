@@ -11,10 +11,11 @@ service cloud.firestore {
     // Fields on users/{uid} that must never move except through one of the
     // narrow, invariant-checked rules below (never a free-form self-write).
     function protectedUserFields() {
-      return ['coins', 'lastBonusDate', 'lastDailyBonusAt',
+      return ['coins', 'lastBonusDate', 'lastDailyBonusAt', 'lastWinAt',
               'winStreak', 'longestWinStreak', 'stats',
               'golfWins', 'golfRunnerUps', 'golfThirds', 'golfPlacementsThrough',
               'golfPlayed', 'golfBestScore', 'golfBestScoreToPar', 'golfBestDate',
+              'racerWins', 'racerRunnerUps', 'racerThirds', 'racerPlacementsThrough',
               'bjLastSettledRound'];
     }
 
@@ -29,27 +30,54 @@ service cloud.firestore {
     }
 
     // Win streak only ever increments by 1 or resets to 0; longest streak only
-    // ever tracks the max seen. Blocks setting either to an arbitrary number.
+    // ever tracks the max seen. A win may also credit AI_WIN_COINS(10) or
+    // HUMAN_WIN_COINS(50) (see recordGameResult) — the coin write MUST stamp
+    // lastWinAt to the server's OWN commit time (unforgeable, unlike a
+    // client-chosen value) and that time must be >60s past the previous
+    // stamped win, throttling how fast a client can farm wins by calling this
+    // directly instead of actually playing games.
     function isValidStreakUpdate(before, after) {
       let oldStreak  = before.get('winStreak', 0);
       let newStreak  = after.get('winStreak', 0);
       let oldLongest = before.get('longestWinStreak', 0);
       let newLongest = after.get('longestWinStreak', 0);
-      return after.diff(before).affectedKeys().hasOnly(['winStreak', 'longestWinStreak', 'stats'])
-        && (newStreak == 0 || newStreak == oldStreak + 1)
-        && newLongest == (newStreak > oldLongest ? newStreak : oldLongest);
+      let dCoins     = after.get('coins', 100) - before.get('coins', 100);
+      let isWin      = newStreak == oldStreak + 1;
+      let prevWinAt  = before.get('lastWinAt', timestamp.date(1970, 1, 1));
+      let cooledDown = request.time == after.get('lastWinAt', timestamp.date(1970, 1, 1))
+        && request.time > prevWinAt + duration.value(60, 's');
+      return after.diff(before).affectedKeys().hasOnly(['winStreak', 'longestWinStreak', 'stats', 'coins', 'lastWinAt'])
+        && (newStreak == 0 || isWin)
+        && newLongest == (newStreak > oldLongest ? newStreak : oldLongest)
+        && (dCoins == 0 || (isWin && (dCoins == 10 || dCoins == 50) && cooledDown));
     }
 
     // Daily Golf placement catch-up settles up to 14 unsettled past days in one
     // write (see settleDailyPlacements) — bound the combined win/2nd/3rd bump
-    // to that same cap instead of an unbounded jump.
+    // to that same cap instead of an unbounded jump, and require any coins
+    // credited to exactly match the standard 500/250/100 payout for that mix.
     function isValidPlacementCatchup(before, after) {
       let dWins   = after.get('golfWins', 0)      - before.get('golfWins', 0);
       let dSecond = after.get('golfRunnerUps', 0) - before.get('golfRunnerUps', 0);
       let dThird  = after.get('golfThirds', 0)    - before.get('golfThirds', 0);
-      return after.diff(before).affectedKeys().hasOnly(['golfWins', 'golfRunnerUps', 'golfThirds', 'golfPlacementsThrough'])
+      let dCoins  = after.get('coins', 100) - before.get('coins', 100);
+      return after.diff(before).affectedKeys().hasOnly(['golfWins', 'golfRunnerUps', 'golfThirds', 'golfPlacementsThrough', 'coins'])
         && dWins >= 0 && dSecond >= 0 && dThird >= 0 && (dWins + dSecond + dThird) <= 14
+        && dCoins == dWins * 500 + dSecond * 250 + dThird * 100
         && after.get('golfPlacementsThrough', '') > before.get('golfPlacementsThrough', '');
+    }
+
+    // Daily Racer placement catch-up — same shape as Golf's, keyed off the
+    // racer* fields (see settleDailyRacerPlacements).
+    function isValidRacerPlacementCatchup(before, after) {
+      let dWins   = after.get('racerWins', 0)      - before.get('racerWins', 0);
+      let dSecond = after.get('racerRunnerUps', 0) - before.get('racerRunnerUps', 0);
+      let dThird  = after.get('racerThirds', 0)    - before.get('racerThirds', 0);
+      let dCoins  = after.get('coins', 100) - before.get('coins', 100);
+      return after.diff(before).affectedKeys().hasOnly(['racerWins', 'racerRunnerUps', 'racerThirds', 'racerPlacementsThrough', 'coins'])
+        && dWins >= 0 && dSecond >= 0 && dThird >= 0 && (dWins + dSecond + dThird) <= 14
+        && dCoins == dWins * 500 + dSecond * 250 + dThird * 100
+        && after.get('racerPlacementsThrough', '') > before.get('racerPlacementsThrough', '');
     }
 
     // Per-round Daily Golf stats bump (updateGolfStats): played count only ever
@@ -118,6 +146,8 @@ service cloud.firestore {
         && isValidStreakUpdate(resource.data, request.resource.data);
       allow update: if request.auth != null && request.auth.uid == uid
         && isValidPlacementCatchup(resource.data, request.resource.data);
+      allow update: if request.auth != null && request.auth.uid == uid
+        && isValidRacerPlacementCatchup(resource.data, request.resource.data);
       allow update: if request.auth != null && request.auth.uid == uid
         && isValidGolfStatsBump(resource.data, request.resource.data);
       allow update: if request.auth != null

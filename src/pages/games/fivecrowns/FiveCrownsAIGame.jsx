@@ -2,7 +2,7 @@ import { useState, useRef, useCallback, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { auth } from '../../../firebase';
 import { setActiveGame, clearActiveGame } from '../../../utils/friends';
-import { recordGameResult } from '../../../utils/winStreak';
+import { recordGameResult, AI_WIN_COINS } from '../../../utils/winStreak';
 import { DeckPile, DiscardPile } from '../../../components/FeltPiles';
 import PlayerStandingsList from '../../../components/PlayerStandingsList';
 import ConfirmModal from '../../../components/ConfirmModal';
@@ -246,7 +246,7 @@ export default function FiveCrownsAIGame() {
       recordedResultRef.current = true;
       if (didWin) playWinSound();
       const uid = auth.currentUser?.uid;
-      if (uid) recordGameResult(uid, didWin, 'fivecrowns');
+      if (uid) recordGameResult(uid, didWin, 'fivecrowns', didWin ? AI_WIN_COINS : 0);
     }, [gs?.phase]); // eslint-disable-line react-hooks/exhaustive-deps
   }
 

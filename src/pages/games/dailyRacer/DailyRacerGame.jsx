@@ -20,7 +20,7 @@ import {
   todayDateStr, getDailyTrack,
   fetchTodayTime, submitDailyRacerTime, submitDailyRacerDNF, resetAllDailyRacerTimes,
   listenRacerLeaderboard, listenRacerBestTimes, updateRacerBestIfImproved,
-  fetchTrackOverride, setTrackOverride,
+  settleDailyRacerPlacements, fetchTrackOverride, setTrackOverride,
 } from '../../../utils/dailyRacer';
 import { shiftDate } from '../dailyGolf/utils/scoring';
 import { TRACKS } from './utils/tracks';
@@ -89,6 +89,7 @@ export default function DailyRacerGame() {
 
   // ── BOOT ───────────────────────────────────────────────────────────────────
   useEffect(() => {
+    if (user?.uid) settleDailyRacerPlacements(user.uid);  // count finished days toward Win/2nd/3rd + coins
     (async () => {
       let t = null;
       const override = await fetchTrackOverride(dateStr.current);

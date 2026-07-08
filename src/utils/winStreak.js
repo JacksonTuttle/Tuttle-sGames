@@ -7,8 +7,13 @@
  *   longestWinStreak — the highest winStreak ever reached
  *   stats.{game}    — { wins, losses } per game key (e.g. 'golf', 'fivecrowns')
  */
-import { doc, getDoc, setDoc, updateDoc, increment } from 'firebase/firestore';
+import { doc, getDoc, setDoc, updateDoc, increment, serverTimestamp } from 'firebase/firestore';
 import { db } from '../firebase';
+import { STARTING_COINS } from './coins';
+
+// Card-game win payouts: AI opponents are worth less than beating a human.
+export const AI_WIN_COINS = 10;
+export const HUMAN_WIN_COINS = 50;
 
 export async function fetchWinStreak(uid) {
   if (!uid) return 0;
@@ -46,10 +51,13 @@ export async function fetchStats(uid) {
 
 /**
  * Records a game result: increments or resets `winStreak`, raises
- * `longestWinStreak` if the new streak is a new record, and (when `game` is
- * given) increments that game's win/loss count under `stats.{game}`.
+ * `longestWinStreak` if the new streak is a new record, (when `game` is
+ * given) increments that game's win/loss count under `stats.{game}`, and on
+ * a win with `coinAward` set, credits that many coins in the same write
+ * (AI_WIN_COINS or HUMAN_WIN_COINS — see call sites). `lastWinAt` stamps a
+ * server timestamp the security rules use to throttle repeat claims.
  */
-export async function recordGameResult(uid, won, game) {
+export async function recordGameResult(uid, won, game, coinAward = 0) {
   if (!uid) return;
   try {
     const ref = doc(db, 'users', uid);
@@ -65,12 +73,17 @@ export async function recordGameResult(uid, won, game) {
       // setDoc (even with merge:true) treats dotted keys as literal field names.
       updates[`stats.${game}.${won ? 'wins' : 'losses'}`] = increment(1);
     }
+    if (won && coinAward > 0) {
+      const currentCoins = typeof data.coins === 'number' ? data.coins : STARTING_COINS;
+      updates.coins = currentCoins + coinAward;
+      updates.lastWinAt = serverTimestamp();
+    }
     if (snap.exists()) {
       await updateDoc(ref, updates);
     } else {
       await setDoc(ref, updates, { merge: true });
     }
   } catch {
-    // Best-effort — a failed write just means the streak/stats don't update this time
+    // Best-effort — a failed write just means the streak/stats/coins don't update this time
   }
 }

@@ -10,7 +10,8 @@
  */
 import { collection, doc, setDoc, getDoc, getDocs, deleteDoc, writeBatch, query, where, orderBy, limit, onSnapshot } from 'firebase/firestore';
 import { db } from '../firebase';
-import { todayDateStr } from './dailyGolf';
+import { todayDateStr, PLACEMENT_COINS } from './dailyGolf';
+import { STARTING_COINS } from './coins';
 
 export { todayDateStr };
 
@@ -100,6 +101,51 @@ export async function resetAllDailyRacerTimes() {
     await batch.commit();
     return true;
   } catch { return false; }
+}
+
+// ── PLACEMENT STATS ────────────────────────────────────────────────────────────
+// Mirrors settleDailyPlacements in dailyGolf.js: each user settles their OWN
+// finished past days on load, ranking strictly off the OFFICIAL dailyRacerTimes
+// board (never dailyRacerBests — a practice-only lap should never itself earn
+// a placement payout), and credits PLACEMENT_COINS in the same write.
+export async function settleDailyRacerPlacements(uid) {
+  try {
+    if (!uid) return;
+    const userRef = doc(db, 'users', uid);
+    const uSnap = await getDoc(userRef);
+    const data = uSnap.exists() ? uSnap.data() : {};
+    const settledThrough = data.racerPlacementsThrough ?? '';
+    const today = todayDateStr();
+
+    const mine = await getDocs(query(collection(db, 'dailyRacerTimes'), where('uid', '==', uid)));
+    const days = mine.docs.map(d => d.data().date)
+      .filter(ds => ds && ds < today && ds > settledThrough)
+      .sort()
+      .slice(-14);   // bound the catch-up work
+    if (!days.length) return;
+
+    let wins   = data.racerWins      ?? 0;
+    let second = data.racerRunnerUps ?? 0;
+    let third  = data.racerThirds    ?? 0;
+    let coins  = typeof data.coins === 'number' ? data.coins : STARTING_COINS;
+    for (const ds of days) {
+      const snap = await getDocs(query(
+        collection(db, 'dailyRacerTimes'),
+        where('date', '==', ds), orderBy('timeMs', 'asc'), limit(100)));
+      const rows = snap.docs.map(d => d.data());
+      const me = rows.find(r => r.uid === uid);
+      if (!me || typeof me.timeMs !== 'number') continue;   // DNF has no timeMs
+      // Ties share the better rank (two fastest times = two wins)
+      const rank = 1 + rows.filter(r => typeof r.timeMs === 'number' && r.timeMs < me.timeMs).length;
+      if (rank === 1) { wins++; coins += PLACEMENT_COINS[1]; }
+      else if (rank === 2) { second++; coins += PLACEMENT_COINS[2]; }
+      else if (rank === 3) { third++; coins += PLACEMENT_COINS[3]; }
+    }
+    await setDoc(userRef, {
+      racerWins: wins, racerRunnerUps: second, racerThirds: third, coins,
+      racerPlacementsThrough: days[days.length - 1],
+    }, { merge: true });
+  } catch {}
 }
 
 /** Records a personal best for today (practice OR official — whichever is

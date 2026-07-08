@@ -7,7 +7,7 @@ import { useAITurnTimer } from '../../../hooks/useAITurnTimer';
 import { useActiveSeatScroll } from '../../../hooks/useActiveSeatScroll';
 import { useTurnAlert } from '../../../hooks/useTurnAlert';
 import { useWinConfetti } from '../../../hooks/useWinConfetti';
-import { recordGameResult } from '../../../utils/winStreak';
+import { recordGameResult, AI_WIN_COINS, HUMAN_WIN_COINS } from '../../../utils/winStreak';
 import { setActiveGame, clearActiveGame } from '../../../utils/friends';
 import { useAFKCountdown } from '../../../hooks/useAFKCountdown';
 import { useRoundRevealTransition } from '../../../hooks/useRoundRevealTransition';
@@ -366,8 +366,9 @@ export default function FiveCrownsMultiplayerGame() {
   useEffect(() => {
     if (!gs || gs.phase !== 'gameOver' || !myUid || recordedResultRef.current) return;
     recordedResultRef.current = true;
-    recordGameResult(myUid, iWon, 'fivecrowns');
-  }, [gs?.phase, myUid, iWon]);
+    const vsHuman = players.some(p => !p.isAI && p.uid !== myUid);
+    recordGameResult(myUid, iWon, 'fivecrowns', iWon ? (vsHuman ? HUMAN_WIN_COINS : AI_WIN_COINS) : 0);
+  }, [gs?.phase, myUid, iWon, players]);
   // Allow the result to be recorded again after a rematch starts a new game.
   useEffect(() => {
     if (gs && gs.phase !== 'gameOver') recordedResultRef.current = false;

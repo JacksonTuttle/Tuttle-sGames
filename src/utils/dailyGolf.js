@@ -1,5 +1,10 @@
 import { collection, doc, setDoc, getDoc, deleteDoc, getDocs, writeBatch, query, where, orderBy, limit, onSnapshot } from 'firebase/firestore';
 import { db } from '../firebase';
+import { STARTING_COINS } from './coins';
+
+// Daily placement payout: 1st/2nd/3rd on the day's leaderboard earns coins
+// once that day is over (see settleDailyPlacements below).
+export const PLACEMENT_COINS = { 1: 500, 2: 250, 3: 100 };
 
 // ── SEEDED RNG ─────────────────────────────────────────────────────────────────
 
@@ -96,7 +101,8 @@ export async function resetAllDailyGolfScores() {
 // Final standings only settle once a day is over. Each user settles their OWN
 // past days on load (rules only allow self-writes on users/{uid}): find every
 // day they played that hasn't been counted yet, compute their final rank on
-// that day's board, and bump golfWins / golfRunnerUps / golfThirds.
+// that day's board, bump golfWins / golfRunnerUps / golfThirds, and credit
+// the matching PLACEMENT_COINS payout in the same write.
 export async function settleDailyPlacements(uid) {
   try {
     if (!uid) return;
@@ -116,6 +122,7 @@ export async function settleDailyPlacements(uid) {
     let wins   = data.golfWins       ?? 0;
     let second = data.golfRunnerUps  ?? 0;
     let third  = data.golfThirds     ?? 0;
+    let coins  = typeof data.coins === 'number' ? data.coins : STARTING_COINS;
     for (const ds of days) {
       const snap = await getDocs(query(
         collection(db, 'dailyGolfScores'),
@@ -125,12 +132,12 @@ export async function settleDailyPlacements(uid) {
       if (!me) continue;
       // Ties share the better rank (two lowest scores = two wins)
       const rank = 1 + rows.filter(r => r.totalStrokes < me.totalStrokes).length;
-      if (rank === 1) wins++;
-      else if (rank === 2) second++;
-      else if (rank === 3) third++;
+      if (rank === 1) { wins++; coins += PLACEMENT_COINS[1]; }
+      else if (rank === 2) { second++; coins += PLACEMENT_COINS[2]; }
+      else if (rank === 3) { third++; coins += PLACEMENT_COINS[3]; }
     }
     await setDoc(userRef, {
-      golfWins: wins, golfRunnerUps: second, golfThirds: third,
+      golfWins: wins, golfRunnerUps: second, golfThirds: third, coins,
       golfPlacementsThrough: days[days.length - 1],
     }, { merge: true });
   } catch {}
