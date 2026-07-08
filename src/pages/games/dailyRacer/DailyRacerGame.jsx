@@ -55,6 +55,7 @@ export default function DailyRacerGame() {
   const [finalMs, setFinalMs] = useState(null);
   const [jumpMsg, setJumpMsg] = useState(false);
   const [lbError, setLbError] = useState(false);
+  const [shareToast, setShareToast] = useState(false);
   const joyValidRef = useRef(false);
   const [submitState, setSubmitState] = useState('idle'); // idle|saving|saved|error
   const isPracticeRef = useRef(false);
@@ -148,6 +149,18 @@ export default function DailyRacerGame() {
   }, []);
 
   useEffect(() => () => clearCountdownTimers(), []);
+
+  const handleShare = useCallback((timeMs, trackName) => {
+    const text = `Daily Racer ${dateStr.current}\n${formatRaceTime(timeMs)} on ${trackName}\ntuttlesgames.com`;
+    if (navigator.share) {
+      navigator.share({ title: 'Daily Racer', text }).catch(() => {});
+    } else {
+      navigator.clipboard?.writeText(text).then(() => {
+        setShareToast(true);
+        setTimeout(() => setShareToast(false), 2200);
+      });
+    }
+  }, []);
 
   // HUD ticker while racing
   useEffect(() => {
@@ -393,6 +406,15 @@ export default function DailyRacerGame() {
                 Your time: {formatRaceTime(todayTime.timeMs)}
               </div>
             )}
+            {todayTime && (
+              <button
+                className="dg-btn dg-share-btn"
+                style={{ marginTop: 10 }}
+                onClick={() => handleShare(todayTime.timeMs, track?.name)}
+              >
+                Share Time
+              </button>
+            )}
           </div>
           <button
             className="dg-btn primary"
@@ -421,6 +443,7 @@ export default function DailyRacerGame() {
             </button>
           </>}
         </div>
+        {shareToast && <div className="dg-share-toast">Copied to clipboard!</div>}
         {adminConfirmModal}
       </div>
     );
@@ -501,7 +524,14 @@ export default function DailyRacerGame() {
                 </div>
               )}
               {isPracticeRef.current && <div className="dr-finish-sub">Practice run — not submitted</div>}
-              <div style={{ display: 'flex', gap: 8, marginTop: 14 }}>
+              <button
+                className="dg-btn dg-share-btn"
+                style={{ marginTop: 10 }}
+                onClick={() => handleShare(finalMs, runTrack?.name)}
+              >
+                Share Time
+              </button>
+              <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
                 {(isPracticeRef.current || todayTime) && (
                   <button className="dg-btn" onClick={() => startRun(runTrack, true)}>Run Again</button>
                 )}
@@ -509,6 +539,7 @@ export default function DailyRacerGame() {
                   {isPracticeRef.current ? 'Menu' : 'Leaderboard'}
                 </button>
               </div>
+              {shareToast && <div className="dg-share-toast">Copied to clipboard!</div>}
             </div>
           </div>
         )}
