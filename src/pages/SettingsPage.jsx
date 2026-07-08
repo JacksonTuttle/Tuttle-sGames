@@ -3,7 +3,7 @@ import { signOut } from "firebase/auth";
 import { auth } from "../firebase";
 import { useNavigate } from "react-router-dom";
 import { getSoundEnabled, setSoundEnabled } from "../utils/preferences";
-import { adminListUsers, adminGrantCoins, adminResetBonus, canClaimDailyBonus } from "../utils/coins";
+import { adminListUsers, adminGrantCoins, adminResetBonus, adminResetCoins, canClaimDailyBonus } from "../utils/coins";
 import { isAdmin, listenGameStatus, setGameStatus, statusFor, GAME_STATUSES, listenBetaEmails, setBetaEmails } from "../utils/admin";
 import "./css/SettingsPage.css";
 
@@ -77,6 +77,16 @@ export default function SettingsPage() {
     try {
       await adminResetBonus(uid);
       setCoinUsers(users => users.map(u => (u.uid === uid ? { ...u, lastBonusDate: null } : u)));
+    } catch { alert('Reset failed — check Firestore admin rules.'); }
+    setCoinBusy(null);
+  };
+
+  const handleResetCoins = async (uid, name) => {
+    if (!window.confirm(`Reset ${name || 'this player'}'s coins back to 100?`)) return;
+    setCoinBusy(uid);
+    try {
+      const coins = await adminResetCoins(uid);
+      setCoinUsers(users => users.map(u => (u.uid === uid ? { ...u, coins } : u)));
     } catch { alert('Reset failed — check Firestore admin rules.'); }
     setCoinBusy(null);
   };
@@ -169,7 +179,8 @@ export default function SettingsPage() {
             <h2 className="settings-section-label">Admin — Coins</h2>
             <div className="settings-toggle-row" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 8 }}>
               <span className="settings-toggle-hint">
-                Grant coins to any player or reset their daily bonus so they can claim +100 again today.
+                Grant coins to any player, reset their daily bonus so they can claim +100 again today,
+                or reset their balance back to 100.
               </span>
               {coinUsers === null ? (
                 <button className="admin-status-btn" onClick={loadCoinUsers}>Load Players</button>
@@ -196,6 +207,14 @@ export default function SettingsPage() {
                     onClick={() => handleResetBonus(u.uid)}
                   >
                     Reset Bonus
+                  </button>
+                  <button
+                    className="admin-status-btn"
+                    disabled={coinBusy === u.uid}
+                    title="Reset their coin balance back to 100"
+                    onClick={() => handleResetCoins(u.uid, u.displayName)}
+                  >
+                    Reset Coins
                   </button>
                 </div>
               ))}

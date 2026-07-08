@@ -117,6 +117,12 @@ export async function adminResetBonus(uid) {
   await setDoc(doc(db, 'users', uid), { lastBonusDate: null }, { merge: true });
 }
 
+/** Admin: reset a user's coin balance back to the starting amount (100). */
+export async function adminResetCoins(uid) {
+  await setDoc(doc(db, 'users', uid), { coins: STARTING_COINS }, { merge: true });
+  return STARTING_COINS;
+}
+
 /** Adds (or subtracts, with a negative amount) coins, clamped at 0. */
 export async function adjustUserCoins(uid, delta) {
   if (!uid || !delta) return;
