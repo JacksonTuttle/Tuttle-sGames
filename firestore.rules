@@ -234,17 +234,43 @@ service cloud.firestore {
     }
 
     // ── DAILY RACER ────────────────────────────────────────────────────────────
+    // Sector splits are optional on both dailyRacerTimes and dailyRacerBests;
+    // when present they must be 3 positive numbers that actually sum to the
+    // recorded time (whichever field that collection uses).
+    function isValidSectorMs(data) {
+      return !('sectorMs' in data) || data.sectorMs == null || (
+        data.sectorMs is list && data.sectorMs.size() == 3 &&
+        data.sectorMs[0] is number && data.sectorMs[0] > 0 &&
+        data.sectorMs[1] is number && data.sectorMs[1] > 0 &&
+        data.sectorMs[2] is number && data.sectorMs[2] > 0 &&
+        data.sectorMs[0] + data.sectorMs[1] + data.sectorMs[2] == data.get('timeMs', data.get('bestMs', 0))
+      );
+    }
+
     match /dailyRacerTimes/{docId} {
       allow read: if request.auth != null;
       // A DNF write has no timeMs at all (see submitDailyRacerDNF) — allow that
       // shape, or a real time bounded above the fastest track's physical floor.
       allow create, update: if request.auth != null
         && request.auth.uid == request.resource.data.uid
+        && isValidSectorMs(request.resource.data)
         && (
           (request.resource.data.get('dnf', false) == true && !('timeMs' in request.resource.data))
           || (request.resource.data.get('timeMs', 0) is number
               && request.resource.data.timeMs >= 8000 && request.resource.data.timeMs <= 1800000)
         );
+      allow delete: if request.auth != null && (request.auth.uid == resource.data.uid || isAdminEmail());
+    }
+
+    // "Best time today incl. practice" — same physical-floor bound as the
+    // official leaderboard, just keyed off bestMs instead of timeMs.
+    match /dailyRacerBests/{docId} {
+      allow read: if request.auth != null;
+      allow create, update: if request.auth != null
+        && request.auth.uid == request.resource.data.uid
+        && isValidSectorMs(request.resource.data)
+        && request.resource.data.bestMs is number
+        && request.resource.data.bestMs >= 8000 && request.resource.data.bestMs <= 1800000;
       allow delete: if request.auth != null && (request.auth.uid == resource.data.uid || isAdminEmail());
     }
 

@@ -43,7 +43,13 @@ export function createRaceState(track) {
     startedAt: null,
     finishedAt: null,
     timeMs: null,
+    sectorTimes: [],    // cumulative ms at each checkpoint + finish (F1-style splits)
   };
+}
+
+/** Converts cumulative sector-crossing timestamps into per-sector durations. */
+export function sectorDurations(cumulative) {
+  return cumulative.map((t, i) => (i === 0 ? t : t - cumulative[i - 1]));
 }
 
 /** Distance from (x,z) to the closest point on the centerline near idx —
@@ -117,11 +123,16 @@ export function stepCar(rs, dt) {
     rs.touchingWall = false;
   }
 
-  // Checkpoints (ordered — prevents corner cutting)
+  // Checkpoints (ordered — prevents corner cutting). Each crossing (plus the
+  // finish) stamps a cumulative sector time, so the run ends up with one split
+  // per sector: start→CP1, CP1→CP2, CP2→finish.
   const cps = rs.track.checkpoints;
   if (rs.cpNext < cps.length) {
     const cp = rs.track.points[cps[rs.cpNext]];
-    if (Math.hypot(cp.x - car.x, cp.z - car.z) < CP_RADIUS) rs.cpNext += 1;
+    if (Math.hypot(cp.x - car.x, cp.z - car.z) < CP_RADIUS) {
+      rs.cpNext += 1;
+      rs.sectorTimes.push(Math.round(performance.now() - rs.startedAt));
+    }
   } else {
     // All checkpoints collected — look for the finish line
     const fin = rs.track.points[rs.track.finishIdx];
@@ -129,6 +140,7 @@ export function stepCar(rs, dt) {
       rs.phase = 'finished';
       rs.finishedAt = performance.now();
       rs.timeMs = Math.max(1, Math.round(rs.finishedAt - rs.startedAt));
+      rs.sectorTimes.push(rs.timeMs);
       car.speed = 0;
     }
   }

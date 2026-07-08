@@ -5,6 +5,7 @@
  *
  * Collections:
  *   dailyRacerTimes/{date}_{uid}   — { date, uid, name, photoURL, timeMs, ... }
+ *   dailyRacerBests/{date}_{uid}   — best time today incl. practice attempts
  *   dailyRacerTracks/{date}        — { trackName, version } admin override
  */
 import { collection, doc, setDoc, getDoc, getDocs, writeBatch, query, where, orderBy, limit, onSnapshot } from 'firebase/firestore';
@@ -49,13 +50,14 @@ export async function fetchTodayTime(uid) {
   } catch { return null; }
 }
 
-export async function submitDailyRacerTime({ uid, name, photoURL, timeMs, trackName }) {
+export async function submitDailyRacerTime({ uid, name, photoURL, timeMs, trackName, sectorMs }) {
   const dateStr = todayDateStr();
   await setDoc(doc(db, 'dailyRacerTimes', `${dateStr}_${uid}`), {
     date: dateStr, uid, name,
     photoURL: photoURL || null,
     timeMs,
     trackName,
+    sectorMs: sectorMs || null,
     completedAt: Date.now(),
   });
 }
@@ -90,6 +92,42 @@ export async function resetAllDailyRacerTimes() {
     await batch.commit();
     return true;
   } catch { return false; }
+}
+
+/** Records a personal best for today (practice OR official — whichever is
+ *  fastest), so "Best Times" can show who's actually quickest even if their
+ *  fastest lap wasn't their one official run. */
+export async function updateRacerBestIfImproved({ uid, name, photoURL, timeMs, trackName, sectorMs }) {
+  if (!uid) return;
+  const dateStr = todayDateStr();
+  const ref = doc(db, 'dailyRacerBests', `${dateStr}_${uid}`);
+  try {
+    const snap = await getDoc(ref);
+    const existing = snap.exists() ? snap.data().bestMs : null;
+    if (typeof existing === 'number' && timeMs >= existing) return;
+    await setDoc(ref, {
+      date: dateStr, uid, name,
+      photoURL: photoURL || null,
+      bestMs: timeMs,
+      trackName,
+      sectorMs: sectorMs || null,
+      updatedAt: Date.now(),
+    });
+  } catch { /* best-effort — a missed update just means this run isn't reflected */ }
+}
+
+export function listenRacerBestTimes(dateStr, callback) {
+  const q = query(
+    collection(db, 'dailyRacerBests'),
+    where('date', '==', dateStr),
+    orderBy('bestMs', 'asc'),
+    limit(100)
+  );
+  return onSnapshot(
+    q,
+    snap => callback(snap.docs.map(d => d.data()), null),
+    err => callback([], err)
+  );
 }
 
 export function listenRacerLeaderboard(dateStr, callback) {

@@ -56,7 +56,7 @@ export function CommentBox({ uid, dateStr, initialComment }) {
   );
 }
 
-export default function RacerLeaderboard({ entries, myUid, loaded }) {
+export default function RacerLeaderboard({ entries, myUid, loaded, timeField = 'timeMs' }) {
   const [expandedUid, setExpandedUid] = useState(null);
   const [friendUids,  setFriendUids]  = useState([]);
   const [pendingUids, setPendingUids] = useState([]);
@@ -88,8 +88,18 @@ export default function RacerLeaderboard({ entries, myUid, loaded }) {
     ? entries.filter(e => e.uid === myUid || friendUids.includes(e.uid))
     : entries;
 
+  // Purple sector = fastest recorded for that sector across the WHOLE field
+  // (not just the friends-filtered view), F1-timing-screen style.
+  const fieldBestSectors = [0, 1, 2].map(i => {
+    const vals = entries.map(e => e.sectorMs?.[i]).filter(v => typeof v === 'number');
+    return vals.length ? Math.min(...vals) : null;
+  });
+  const bestPossibleMs = fieldBestSectors.every(v => v != null)
+    ? fieldBestSectors.reduce((a, b) => a + b, 0)
+    : null;
+
   const ranks = shown.map((e, i) =>
-    i > 0 && e.timeMs === shown[i - 1].timeMs ? null : i + 1);
+    i > 0 && e[timeField] === shown[i - 1][timeField] ? null : i + 1);
   for (let i = 1; i < ranks.length; i++) if (ranks[i] === null) ranks[i] = ranks[i - 1];
   const rankCounts = ranks.reduce((m, r) => { m[r] = (m[r] ?? 0) + 1; return m; }, {});
 
@@ -140,6 +150,14 @@ export default function RacerLeaderboard({ entries, myUid, loaded }) {
 
   return (
     <div className="dg-leaderboard">
+      {bestPossibleMs != null && (
+        <div style={{
+          textAlign: 'center', fontSize: '0.78rem', color: 'rgba(255,255,255,0.55)',
+          marginBottom: 10, padding: '6px 10px', borderRadius: 8, background: 'rgba(178,102,255,0.08)',
+        }}>
+          Best Possible Lap (today's fastest sectors combined): <strong style={{ color: '#c084fc' }}>{formatRaceTime(bestPossibleMs)}</strong>
+        </div>
+      )}
       <div style={{ display: 'flex', gap: 8, marginBottom: 10 }}>
         {tabBtn('global', 'Global')}
         {tabBtn('friends', 'Friends')}
@@ -153,13 +171,15 @@ export default function RacerLeaderboard({ entries, myUid, loaded }) {
         const isPending  = pendingUids.includes(e.uid);
         const r = ranks[i], tied = rankCounts[r] > 1;
         const hasComment = !!e.comment;
+        const hasSectors = Array.isArray(e.sectorMs) && e.sectorMs.length === 3;
+        const canExpand = hasComment || hasSectors;
         const isExpanded = expandedUid === e.uid;
         return (
           <div key={e.uid} className="dg-lb-entry">
             <div
               className={`dg-lb-row${isMe ? ' dg-lb-me' : ''}`}
-              onClick={hasComment ? () => setExpandedUid(isExpanded ? null : e.uid) : undefined}
-              style={hasComment ? { cursor: 'pointer' } : undefined}
+              onClick={canExpand ? () => setExpandedUid(isExpanded ? null : e.uid) : undefined}
+              style={canExpand ? { cursor: 'pointer' } : undefined}
             >
               <span className="dg-lb-rank">
                 {r <= 3
@@ -201,16 +221,36 @@ export default function RacerLeaderboard({ entries, myUid, loaded }) {
                 </button>
               )}
               <span className="dg-lb-strokes" style={{ fontVariantNumeric: 'tabular-nums' }}>
-                {formatRaceTime(e.timeMs)}
+                {formatRaceTime(e[timeField])}
               </span>
-              {hasComment && <span className="dg-lb-chevron">{isExpanded ? '▲' : '▼'}</span>}
+              {canExpand && <span className="dg-lb-chevron">{isExpanded ? '▲' : '▼'}</span>}
             </div>
-            {isExpanded && hasComment && (
+            {isExpanded && (
               <div className="dg-lb-breakdown">
-                <div className="dg-lb-comment">
-                  <span className="dg-lb-comment-icon">💬</span>
-                  <span className="dg-lb-comment-text">{e.comment}</span>
-                </div>
+                {hasSectors && (
+                  <div style={{ display: 'flex', gap: 10, marginBottom: hasComment ? 8 : 0 }}>
+                    {e.sectorMs.map((ms, si) => {
+                      const isPurple = fieldBestSectors[si] != null && ms <= fieldBestSectors[si];
+                      return (
+                        <div key={si} style={{ textAlign: 'center' }}>
+                          <div style={{ fontSize: '0.62rem', color: 'rgba(255,255,255,0.4)', fontWeight: 700 }}>S{si + 1}</div>
+                          <div style={{
+                            fontSize: '0.8rem', fontWeight: 700, fontVariantNumeric: 'tabular-nums',
+                            color: isPurple ? '#c084fc' : 'rgba(255,255,255,0.75)',
+                          }}>
+                            {formatRaceTime(ms)}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+                {hasComment && (
+                  <div className="dg-lb-comment">
+                    <span className="dg-lb-comment-icon">💬</span>
+                    <span className="dg-lb-comment-text">{e.comment}</span>
+                  </div>
+                )}
               </div>
             )}
           </div>

@@ -19,11 +19,12 @@ import { playRaceBeep, playRaceGo, playBJWinSound, playGolfWallSound } from '../
 import {
   todayDateStr, getDailyTrack,
   fetchTodayTime, submitDailyRacerTime, submitDailyRacerDNF, resetAllDailyRacerTimes,
-  listenRacerLeaderboard, fetchTrackOverride, setTrackOverride,
+  listenRacerLeaderboard, listenRacerBestTimes, updateRacerBestIfImproved,
+  fetchTrackOverride, setTrackOverride,
 } from '../../../utils/dailyRacer';
 import { shiftDate } from '../dailyGolf/utils/scoring';
 import { TRACKS } from './utils/tracks';
-import { createRaceState, formatRaceTime, MAX_SPEED } from './utils/physics';
+import { createRaceState, formatRaceTime, MAX_SPEED, sectorDurations } from './utils/physics';
 import DailyRacerScene from './DailyRacerScene';
 import RacerLeaderboard, { CommentBox } from './components/RacerLeaderboard';
 import DailyRacerRules from './DailyRacerRules';
@@ -47,6 +48,14 @@ export default function DailyRacerGame() {
   const [adminConfirm, setAdminConfirm] = useState(null); // 'reset' | 'track'
   const [leaveConfirm, setLeaveConfirm] = useState(false);
   const [lbDate, setLbDate] = useState(todayDateStr());
+  const [lbBoard, setLbBoard] = useState('official'); // 'official' | 'best'
+  const [bestEntries, setBestEntries] = useState([]);
+  const [bestLoaded, setBestLoaded] = useState(false);
+  const [bestError, setBestError] = useState(false);
+  const [practiceCount, setPracticeCount] = useState(0);
+  const [lastSectors, setLastSectors] = useState(null);
+  const [lastSectorColors, setLastSectorColors] = useState(null);
+  const myBestSectorsRef = useRef([null, null, null]);
 
   // Race-run state
   const rsRef = useRef(null);
@@ -95,9 +104,11 @@ export default function DailyRacerGame() {
     })();
   }, []);
 
+  // Kept live from mount (not just on the leaderboard screen) so sector-best
+  // comparisons are available the moment any run — practice or official —
+  // finishes. The leaderboard screen can browse past days; other views
+  // always show today's.
   useEffect(() => {
-    if (bootState !== 'leaderboard' && !(runPhase === 'finished' && !isPracticeRef.current)) return;
-    // The leaderboard screen can browse past days; other views always show today
     const viewDate = bootState === 'leaderboard' ? lbDate : dateStr.current;
     setLbLoaded(false);
     return listenRacerLeaderboard(viewDate, (entries, err) => {
@@ -105,7 +116,17 @@ export default function DailyRacerGame() {
       setLbLoaded(true);
       setLbError(!!err);
     });
-  }, [bootState, runPhase, lbDate]);
+  }, [bootState, lbDate]);
+
+  useEffect(() => {
+    const viewDate = bootState === 'leaderboard' ? lbDate : dateStr.current;
+    setBestLoaded(false);
+    return listenRacerBestTimes(viewDate, (entries, err) => {
+      setBestEntries(entries);
+      setBestLoaded(true);
+      setBestError(!!err);
+    });
+  }, [bootState, lbDate]);
 
   // ── START A RUN ─────────────────────────────────────────────────────────────
   const clearCountdownTimers = () => {
@@ -122,6 +143,8 @@ export default function DailyRacerGame() {
     setRunPhase('prestart');
     setHudTime(0); setHudSpeed(0); setHudCp(0);
     setFinalMs(null);
+    setLastSectors(null);
+    setLastSectorColors(null);
     setSubmitState('idle');
     setBootState('racing');
 
@@ -221,6 +244,41 @@ export default function DailyRacerGame() {
       setRunPhase('finished');
       setFinalMs(ev.timeMs);
       playBJWinSound();
+
+      // Sector splits, F1-style: purple beats the whole field's best for that
+      // sector, green beats your own earlier best today, otherwise yellow.
+      const cumulative = rsRef.current?.sectorTimes || [];
+      const sectorMs = cumulative.length === 3 ? sectorDurations(cumulative) : null;
+      let sectorColors = null;
+      if (sectorMs) {
+        const fieldBest = [0, 1, 2].map(i => {
+          const vals = leaderboard.map(e => e.sectorMs?.[i]).filter(v => typeof v === 'number');
+          return vals.length ? Math.min(...vals) : null;
+        });
+        sectorColors = sectorMs.map((ms, i) => {
+          const isPurple = fieldBest[i] != null && ms <= fieldBest[i];
+          const priorBest = myBestSectorsRef.current[i];
+          const isGreen = !isPurple && (priorBest == null || ms <= priorBest);
+          return isPurple ? 'purple' : isGreen ? 'green' : 'yellow';
+        });
+        myBestSectorsRef.current = myBestSectorsRef.current.map((b, i) => (b == null || sectorMs[i] < b ? sectorMs[i] : b));
+      }
+      setLastSectors(sectorMs);
+      setLastSectorColors(sectorColors);
+
+      if (isPracticeRef.current) setPracticeCount(c => c + 1);
+
+      if (user) {
+        updateRacerBestIfImproved({
+          uid: user.uid,
+          name: user.displayName || 'Player',
+          photoURL: myPhotoURL || user.photoURL || null,
+          timeMs: ev.timeMs,
+          trackName: raceTrackRef.current?.name,
+          sectorMs,
+        });
+      }
+
       if (!isPracticeRef.current && user) {
         setSubmitState('saving');
         submitDailyRacerTime({
@@ -229,13 +287,14 @@ export default function DailyRacerGame() {
           photoURL: myPhotoURL || user.photoURL || null,
           timeMs: ev.timeMs,
           trackName: raceTrackRef.current?.name,
+          sectorMs,
         }).then(() => {
           setSubmitState('saved');
-          setTodayTime({ timeMs: ev.timeMs, date: dateStr.current });
+          setTodayTime({ timeMs: ev.timeMs, date: dateStr.current, sectorMs });
         }).catch(() => setSubmitState('error'));
       }
     }
-  }, [user, myPhotoURL]);
+  }, [user, myPhotoURL, leaderboard]);
 
   // ── JOYSTICK (drag anywhere: up = gas, down = brake/reverse, x = steer) ────
   const joyBaseRef = useRef(null);
@@ -448,17 +507,27 @@ export default function DailyRacerGame() {
               </button>
             )}
           </div>
-          <button
-            className="dg-btn primary"
-            style={{ marginBottom: 10 }}
-            onClick={() => (todayTime ? startRun(track, true) : startRun(track, false))}
-          >
-            {todayTime ? 'Practice Run' : "Race Today's Track"}
-          </button>
-          {!todayTime && (
-            <p style={{ fontSize: '0.72rem', color: 'rgba(255,255,255,0.35)', textAlign: 'center', margin: '0 0 10px' }}>
-              One official run — make it count. Practice unlocks after.
-            </p>
+          {todayTime ? (
+            <button className="dg-btn primary" style={{ marginBottom: 10 }} onClick={() => startRun(track, true)}>
+              Practice Run
+            </button>
+          ) : (
+            <>
+              <button className="dg-btn primary" style={{ marginBottom: 10 }} onClick={() => startRun(track, false)}>
+                Race Today's Track
+              </button>
+              <button
+                className="dg-btn"
+                style={{ marginBottom: 10 }}
+                disabled={practiceCount >= 3}
+                onClick={() => startRun(track, true)}
+              >
+                {practiceCount >= 3 ? 'Practice Attempts Used' : `Practice Run (${3 - practiceCount} left)`}
+              </button>
+              <p style={{ fontSize: '0.72rem', color: 'rgba(255,255,255,0.35)', textAlign: 'center', margin: '0 0 10px' }}>
+                Practice is optional — race for real whenever you're ready. One official run per day; unlimited practice after.
+              </p>
+            </>
           )}
           <button className="dg-btn" onClick={() => { setLbDate(todayDateStr()); setBootState('leaderboard'); }}>
             View Leaderboard
@@ -512,14 +581,48 @@ export default function DailyRacerGame() {
             </span>
             {navBtn(1, isToday)}
           </div>
-          {lbError && (
+          <div style={{ display: 'flex', gap: 8, marginBottom: 10 }}>
+            <button
+              onClick={() => setLbBoard('official')}
+              style={{
+                flex: 1, padding: '8px 0', borderRadius: 8, cursor: 'pointer', fontSize: '0.82rem', fontWeight: 700,
+                background: lbBoard === 'official' ? 'rgba(74,222,128,0.16)' : 'rgba(255,255,255,0.05)',
+                border: `1px solid ${lbBoard === 'official' ? 'rgba(74,222,128,0.4)' : 'rgba(255,255,255,0.1)'}`,
+                color: lbBoard === 'official' ? '#4ade80' : 'rgba(255,255,255,0.55)',
+              }}
+            >
+              Official
+            </button>
+            <button
+              onClick={() => setLbBoard('best')}
+              style={{
+                flex: 1, padding: '8px 0', borderRadius: 8, cursor: 'pointer', fontSize: '0.82rem', fontWeight: 700,
+                background: lbBoard === 'best' ? 'rgba(74,222,128,0.16)' : 'rgba(255,255,255,0.05)',
+                border: `1px solid ${lbBoard === 'best' ? 'rgba(74,222,128,0.4)' : 'rgba(255,255,255,0.1)'}`,
+                color: lbBoard === 'best' ? '#4ade80' : 'rgba(255,255,255,0.55)',
+              }}
+            >
+              Best (incl. Practice)
+            </button>
+          </div>
+          {lbBoard === 'official' && lbError && (
             <p className="dg-lb-empty" style={{ color: '#f87171' }}>
               Leaderboard unavailable — the Firestore index or rules for dailyRacerTimes
               are missing (admin: check the browser console for the create-index link).
             </p>
           )}
-          <RacerLeaderboard entries={leaderboard} myUid={user?.uid} loaded={lbLoaded} />
-          {isToday && todayTime && !todayTime.dnf && (
+          {lbBoard === 'best' && bestError && (
+            <p className="dg-lb-empty" style={{ color: '#f87171' }}>
+              Best-times board unavailable — the Firestore index or rules for dailyRacerBests
+              are missing (admin: check the browser console for the create-index link).
+            </p>
+          )}
+          {lbBoard === 'official' ? (
+            <RacerLeaderboard entries={leaderboard} myUid={user?.uid} loaded={lbLoaded} timeField="timeMs" />
+          ) : (
+            <RacerLeaderboard entries={bestEntries} myUid={user?.uid} loaded={bestLoaded} timeField="bestMs" />
+          )}
+          {isToday && lbBoard === 'official' && todayTime && !todayTime.dnf && (
             <CommentBox uid={user.uid} dateStr={dateStr.current} initialComment={todayTime.comment ?? null} />
           )}
         </div>
@@ -556,7 +659,7 @@ export default function DailyRacerGame() {
         <div className="dr-speed">{hudSpeed} <span>km/h</span></div>
 
         {runPhase === 'countdown' && (
-          <div className="dr-countdown-hint">Wait for lights out — then TAP to launch. Early holds don't count!</div>
+          <div className="dr-countdown-hint">Wait for lights out — then press &amp; drag up to launch. Holding early doesn't count!</div>
         )}
         {jumpMsg && (
           <div className="dr-countdown-hint" style={{ top: 52, color: '#f87171', fontWeight: 700 }}>
@@ -569,6 +672,22 @@ export default function DailyRacerGame() {
             <div className="dr-finish-card">
               <div className="dr-finish-title">FINISH!</div>
               <div className="dr-finish-time">{formatRaceTime(finalMs)}</div>
+              {lastSectors && (
+                <div style={{ display: 'flex', justifyContent: 'center', gap: 16, margin: '8px 0' }}>
+                  {lastSectors.map((ms, i) => (
+                    <div key={i} style={{ textAlign: 'center' }}>
+                      <div style={{ fontSize: '0.62rem', color: 'rgba(255,255,255,0.45)', fontWeight: 700 }}>SECTOR {i + 1}</div>
+                      <div style={{
+                        fontSize: '0.92rem', fontWeight: 800, fontVariantNumeric: 'tabular-nums',
+                        color: lastSectorColors?.[i] === 'purple' ? '#c084fc'
+                          : lastSectorColors?.[i] === 'green' ? '#4ade80' : '#facc15',
+                      }}>
+                        {formatRaceTime(ms)}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
               {!isPracticeRef.current && (
                 <div className="dr-finish-sub">
                   {submitState === 'saving' && 'Saving your official time…'}

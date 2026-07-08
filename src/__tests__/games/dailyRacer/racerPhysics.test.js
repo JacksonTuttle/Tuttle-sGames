@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { TRACKS, buildTrack } from '../../../pages/games/dailyRacer/utils/tracks';
 import {
   createRaceState, stepCar, formatRaceTime, nearestOnTrack,
-  MAX_SPEED, WALL_LIMIT, WALL_HIT_KEEP,
+  MAX_SPEED, WALL_LIMIT, WALL_HIT_KEEP, sectorDurations,
 } from '../../../pages/games/dailyRacer/utils/physics';
 
 const track = TRACKS[0];
@@ -98,6 +98,32 @@ describe('checkpoints & finish', () => {
     stepCar(rs, 1 / 60);
     expect(rs.phase).toBe('finished');
     expect(rs.timeMs).toBeGreaterThan(0);
+  });
+
+  it('stamps one cumulative sector time per checkpoint plus the finish', () => {
+    const rs = createRaceState(track);
+    rs.phase = 'racing';
+    rs.startedAt = performance.now();
+    for (const cpIdx of track.checkpoints) {
+      const cp = track.points[cpIdx];
+      rs.car.x = cp.x; rs.car.z = cp.z;
+      rs.nearestIdx = cpIdx;
+      stepCar(rs, 1 / 60);
+    }
+    const fin = track.points[track.finishIdx];
+    rs.car.x = fin.x; rs.car.z = fin.z;
+    rs.nearestIdx = track.finishIdx - 2;
+    stepCar(rs, 1 / 60);
+
+    expect(rs.sectorTimes).toHaveLength(3);
+    expect(rs.sectorTimes[2]).toBe(rs.timeMs);
+    expect(rs.sectorTimes[0]).toBeLessThanOrEqual(rs.sectorTimes[1]);
+    expect(rs.sectorTimes[1]).toBeLessThanOrEqual(rs.sectorTimes[2]);
+
+    const durations = sectorDurations(rs.sectorTimes);
+    expect(durations).toHaveLength(3);
+    expect(durations.every(d => d >= 0)).toBe(true);
+    expect(durations[0] + durations[1] + durations[2]).toBe(rs.timeMs);
   });
 });
 
