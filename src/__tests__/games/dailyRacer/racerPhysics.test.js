@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { TRACKS, buildTrack } from '../../../pages/games/dailyRacer/utils/tracks';
 import {
   createRaceState, stepCar, formatRaceTime, nearestOnTrack,
-  MAX_SPEED, GRASS_MAX,
+  MAX_SPEED, WALL_LIMIT, WALL_HIT_KEEP,
 } from '../../../pages/games/dailyRacer/utils/physics';
 
 const track = TRACKS[0];
@@ -46,16 +46,31 @@ describe('driving', () => {
     expect(rs.car.speed).toBeLessThan(0);                // now reversing
   });
 
-  it('gets slowed and capped on the grass', () => {
-    const rs = createRaceState(track);
+  it('scrubs speed and clamps position on wall contact', () => {
+    const rs = createRaceState(straight);
     rs.phase = 'racing';
     rs.startedAt = performance.now();
-    rs.offRoad = true;
-    // Park the car far off the road so it stays off-road while accelerating
-    rs.car.x += 200;
-    rs.throttle = 1;
-    for (let i = 0; i < 60 * 6; i++) stepCar(rs, 1 / 60);
-    expect(Math.abs(rs.car.speed)).toBeLessThanOrEqual(GRASS_MAX + 2);
+    rs.car.speed = 40;
+    rs.car.x = straight.points[0].x + WALL_LIMIT + 10; // way past the barrier
+    rs.throttle = 0;
+    stepCar(rs, 1 / 60);
+
+    expect(rs.wallHits).toBe(1);
+    expect(rs.touchingWall).toBe(true);
+    expect(Math.abs(rs.car.speed)).toBeCloseTo(40 * WALL_HIT_KEEP, 0);
+
+    // Position gets clamped back to the wall line, not left past it
+    const np = straight.points[rs.nearestIdx];
+    const nh = straight.headings[rs.nearestIdx];
+    const px = Math.cos(nh), pz = Math.sin(nh);
+    const lateral = (rs.car.x - np.x) * px + (rs.car.z - np.z) * pz;
+    expect(Math.abs(lateral)).toBeCloseTo(WALL_LIMIT, 5);
+
+    // Continuing to grind the wall keeps draining speed but only counts one hit
+    const afterImpact = rs.car.speed;
+    stepCar(rs, 1 / 60);
+    expect(rs.wallHits).toBe(1);
+    expect(Math.abs(rs.car.speed)).toBeLessThan(Math.abs(afterImpact));
   });
 });
 

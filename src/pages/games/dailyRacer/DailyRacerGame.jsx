@@ -15,7 +15,7 @@ import { useMyPhotoURL } from '../../../hooks/useMyPhotoURL';
 import ConfirmModal from '../../../components/ConfirmModal';
 import RulesButton from '../../../components/RulesButton';
 import { setActiveGame, clearActiveGame } from '../../../utils/friends';
-import { playRaceBeep, playRaceGo, playBJWinSound } from '../../../utils/sound';
+import { playRaceBeep, playRaceGo, playBJWinSound, playGolfWallSound } from '../../../utils/sound';
 import {
   todayDateStr, getDailyTrack,
   fetchTodayTime, submitDailyRacerTime, resetAllDailyRacerTimes,
@@ -53,6 +53,9 @@ export default function DailyRacerGame() {
   const [hudSpeed, setHudSpeed] = useState(0);
   const [hudCp, setHudCp] = useState(0);
   const [finalMs, setFinalMs] = useState(null);
+  const [jumpMsg, setJumpMsg] = useState(false);
+  const [lbError, setLbError] = useState(false);
+  const joyValidRef = useRef(false);
   const [submitState, setSubmitState] = useState('idle'); // idle|saving|saved|error
   const isPracticeRef = useRef(false);
   const raceTrackRef = useRef(null);
@@ -91,9 +94,10 @@ export default function DailyRacerGame() {
   useEffect(() => {
     if (bootState !== 'leaderboard' && !(runPhase === 'finished' && !isPracticeRef.current)) return;
     setLbLoaded(false);
-    return listenRacerLeaderboard(dateStr.current, entries => {
+    return listenRacerLeaderboard(dateStr.current, (entries, err) => {
       setLeaderboard(entries);
       setLbLoaded(true);
+      setLbError(!!err);
     });
   }, [bootState, runPhase]);
 
@@ -128,6 +132,14 @@ export default function DailyRacerGame() {
     const holdMs = 700 + Math.random() * 1800;
     countdownTimersRef.current.push(setTimeout(() => {
       lightsRef.current = { lit: 5, out: true };
+      // Anyone holding early gets NOTHING — inputs are wiped and a fresh
+      // press is required (joyValidRef only arms on a post-lights pointerdown)
+      rsRef.current.throttle = 0;
+      rsRef.current.steer = 0;
+      if (joyOriginRef.current) {
+        setJumpMsg(true);
+        setTimeout(() => setJumpMsg(false), 2400);
+      }
       rsRef.current.startedAt = performance.now();
       rsRef.current.phase = 'racing';
       setRunPhase('racing');
@@ -151,6 +163,10 @@ export default function DailyRacerGame() {
 
   // ── SCENE EVENTS ────────────────────────────────────────────────────────────
   const handlePhaseEvent = useCallback((ev) => {
+    if (ev.type === 'wall') {
+      playGolfWallSound();
+      return;
+    }
     if (ev.type === 'checkpoint') {
       setHudCp(ev.n);
       playRaceBeep();
@@ -192,7 +208,7 @@ export default function DailyRacerGame() {
       const k = len > JOY_R ? JOY_R / len : 1;
       const cx = dx * k, cy = dy * k;
       if (joyKnobRef.current) joyKnobRef.current.style.transform = `translate(${cx}px, ${cy}px)`;
-      if (rsRef.current) {
+      if (rsRef.current && joyValidRef.current) {
         rsRef.current.steer = Math.max(-1, Math.min(1, cx / JOY_R));
         rsRef.current.throttle = Math.max(-1, Math.min(1, -cy / JOY_R));
       }
@@ -200,6 +216,8 @@ export default function DailyRacerGame() {
     const down = (e) => {
       const x = e.clientX, y = e.clientY;
       joyOriginRef.current = { x, y };
+      // Presses made before lights-out never count — release and press again
+      joyValidRef.current = rsRef.current?.phase === 'racing' || rsRef.current?.phase === 'finished';
       if (joyBaseRef.current) {
         joyBaseRef.current.style.display = 'flex';
         joyBaseRef.current.style.left = `${x}px`;
@@ -214,6 +232,7 @@ export default function DailyRacerGame() {
     };
     const up = () => {
       joyOriginRef.current = null;
+      joyValidRef.current = false;
       if (joyBaseRef.current) joyBaseRef.current.style.display = 'none';
       if (rsRef.current) { rsRef.current.steer = 0; rsRef.current.throttle = 0; }
     };
@@ -225,7 +244,11 @@ export default function DailyRacerGame() {
 
     // Desktop keys as a bonus
     const keys = { l: false, r: false, u: false, d: false };
+    const earlyKeys = new Set();
     const key = (e, on) => {
+      if (on && rsRef.current?.phase !== 'racing') { earlyKeys.add(e.code); return; }
+      if (on && earlyKeys.has(e.code)) return;     // held through the lights
+      if (!on) earlyKeys.delete(e.code);
       if (e.code === 'ArrowUp' || e.code === 'KeyW') keys.u = on;
       if (e.code === 'ArrowDown' || e.code === 'KeyS') keys.d = on;
       if (e.code === 'ArrowLeft' || e.code === 'KeyA') keys.l = on;
@@ -413,6 +436,12 @@ export default function DailyRacerGame() {
         </div>
         <div className="dg-scroll">
           <div className="golf-section-label" style={{ marginBottom: 8 }}>Today's Fastest</div>
+          {lbError && (
+            <p className="dg-lb-empty" style={{ color: '#f87171' }}>
+              Leaderboard unavailable — the Firestore index or rules for dailyRacerTimes
+              are missing (admin: check the browser console for the create-index link).
+            </p>
+          )}
           <RacerLeaderboard entries={leaderboard} myUid={user?.uid} loaded={lbLoaded} />
         </div>
         {adminConfirmModal}
@@ -451,7 +480,12 @@ export default function DailyRacerGame() {
         <div className="dr-speed">{hudSpeed} <span>km/h</span></div>
 
         {runPhase === 'countdown' && (
-          <div className="dr-countdown-hint">Lights out means GO — touching early does nothing!</div>
+          <div className="dr-countdown-hint">Wait for lights out — then TAP to launch. Early holds don't count!</div>
+        )}
+        {jumpMsg && (
+          <div className="dr-countdown-hint" style={{ top: 52, color: '#f87171', fontWeight: 700 }}>
+            ❌ Held too early — release and press again!
+          </div>
         )}
 
         {runPhase === 'finished' && (

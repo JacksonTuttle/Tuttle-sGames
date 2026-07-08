@@ -20,10 +20,13 @@ export const REVERSE_MAX  = 22;     // backing up is slow, like it should be
 export const ACCEL        = 0.9;    // throttle approach rate (per second, exponential)
 export const BRAKE        = 3.2;    // hard decel when pulling back at speed
 export const COAST_DRAG   = 0.6;    // no-throttle decel factor per second
-export const GRASS_DRAG   = 1.9;    // heavy off-road slowdown per second
-export const GRASS_MAX    = 34;     // grass also caps your speed
 export const STEER_RATE   = 2.1;    // rad/s at full steer, full grip
 export const CP_RADIUS    = TRACK_WIDTH + 6;
+
+// Barrier walls line both edges of the road — hitting one costs real speed
+export const WALL_LIMIT   = TRACK_WIDTH / 2 + 0.8;  // max lateral offset
+export const WALL_HIT_KEEP = 0.4;   // impact keeps only 40% of your speed
+export const WALL_SCRAPE  = 1.4;    // extra drag per second while grinding
 
 export function createRaceState(track) {
   const h0 = track.headings[0];
@@ -35,7 +38,8 @@ export function createRaceState(track) {
     track,
     nearestIdx: 0,
     cpNext: 0,          // index into track.checkpoints
-    offRoad: false,
+    touchingWall: false,
+    wallHits: 0,
     startedAt: null,
     finishedAt: null,
     timeMs: null,
@@ -68,7 +72,7 @@ export function stepCar(rs, dt) {
 
   // Joystick Y: forward gas, or brake-then-reverse when pulled back
   if (th > 0.05) {
-    const cap = (rs.offRoad ? GRASS_MAX : MAX_SPEED) * th;
+    const cap = MAX_SPEED * th;
     car.speed += (cap - car.speed) * Math.min(1, ACCEL * dt);
   } else if (th < -0.05) {
     if (car.speed > 1) {
@@ -80,7 +84,7 @@ export function stepCar(rs, dt) {
   } else {
     car.speed *= Math.max(0, 1 - COAST_DRAG * dt);
   }
-  if (rs.offRoad) car.speed *= Math.max(0, 1 - GRASS_DRAG * dt);
+  if (rs.touchingWall) car.speed *= Math.max(0, 1 - WALL_SCRAPE * dt);
   if (Math.abs(car.speed) < 0.05 && Math.abs(th) < 0.05) car.speed = 0;
 
   // Steering — slightly reduced grip at very high speed for that RL drift feel
@@ -92,10 +96,26 @@ export function stepCar(rs, dt) {
   car.x += Math.sin(car.heading) * car.speed * dt;
   car.z += -Math.cos(car.heading) * car.speed * dt;
 
-  // Track relationship
-  const { dist, idx } = nearestOnTrack(rs.track, car.x, car.z, rs.nearestIdx);
+  // Track relationship — barrier walls keep the car on the road. Crossing the
+  // limit clamps you back to the wall line and scrubs most of your speed.
+  const { idx } = nearestOnTrack(rs.track, car.x, car.z, rs.nearestIdx);
   rs.nearestIdx = idx;
-  rs.offRoad = dist > TRACK_WIDTH / 2 + SHOULDER;
+  const np = rs.track.points[idx];
+  const nh = rs.track.headings[idx];
+  const px = Math.cos(nh), pz = Math.sin(nh);
+  const lateral = (car.x - np.x) * px + (car.z - np.z) * pz;
+  if (Math.abs(lateral) > WALL_LIMIT) {
+    const clamped = Math.sign(lateral) * WALL_LIMIT;
+    car.x = np.x + px * clamped;
+    car.z = np.z + pz * clamped;
+    if (!rs.touchingWall) {
+      car.speed *= WALL_HIT_KEEP;     // the hit itself
+      rs.wallHits += 1;
+    }
+    rs.touchingWall = true;
+  } else if (Math.abs(lateral) < WALL_LIMIT - 0.6) {
+    rs.touchingWall = false;
+  }
 
   // Checkpoints (ordered — prevents corner cutting)
   const cps = rs.track.checkpoints;

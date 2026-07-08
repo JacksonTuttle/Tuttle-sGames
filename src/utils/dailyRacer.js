@@ -78,7 +78,11 @@ export function listenRacerLeaderboard(dateStr, callback) {
     orderBy('timeMs', 'asc'),
     limit(100)
   );
-  return onSnapshot(q, snap => callback(snap.docs.map(d => d.data())), () => callback([]));
+  return onSnapshot(
+    q,
+    snap => callback(snap.docs.map(d => d.data()), null),
+    err => callback([], err)
+  );
 }
 
 // Admin track override — Firestore so EVERY player races the same track

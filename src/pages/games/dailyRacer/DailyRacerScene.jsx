@@ -51,6 +51,43 @@ function RoadMesh({ track }) {
   );
 }
 
+// Barrier walls lining both edges — Trackmania-style light rails
+function WallMeshes({ track }) {
+  const geoms = useMemo(() => {
+    const pts = track.points;
+    const off = TRACK_WIDTH / 2 + 1.0;
+    const H = 1.5;
+    const makeSide = (sign) => {
+      const verts = [];
+      for (let i = 0; i < pts.length; i++) {
+        const h = track.headings[i];
+        const px = Math.cos(h), pz = Math.sin(h);
+        const x = pts[i].x + sign * px * off;
+        const z = pts[i].z + sign * pz * off;
+        verts.push(x, 0, z, x, H, z);
+      }
+      const idx = [];
+      for (let i = 0; i < pts.length - 1; i++) {
+        const a = i * 2, b = i * 2 + 1, c = i * 2 + 2, d = i * 2 + 3;
+        idx.push(a, b, c, b, d, c);
+      }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+      g.setIndex(idx);
+      g.computeVertexNormals();
+      return g;
+    };
+    return [makeSide(-1), makeSide(1)];
+  }, [track]);
+
+  return (
+    <>
+      <mesh geometry={geoms[0]} castShadow><meshLambertMaterial color="#dde1e8" side={THREE.DoubleSide} /></mesh>
+      <mesh geometry={geoms[1]} castShadow><meshLambertMaterial color="#dde1e8" side={THREE.DoubleSide} /></mesh>
+    </>
+  );
+}
+
 // White edge lines along both sides of the road
 function EdgeLines({ track }) {
   const geom = useMemo(() => {
@@ -224,7 +261,9 @@ function ChaseRig({ rsRef, onPhaseEvent }) {
     const rs = rsRef.current;
     if (!rs) return;
 
+    const wallsBefore = rs.wallHits || 0;
     stepCar(rs, Math.min(dt, 0.05));
+    if ((rs.wallHits || 0) > wallsBefore) onPhaseEvent?.({ type: 'wall' });
 
     // Surface phase changes / checkpoint passes to the game shell
     if (rs.phase !== lastPhaseRef.current) {
@@ -307,6 +346,7 @@ export default function DailyRacerScene({ rsRef, track, lightsRef, onPhaseEvent 
 
       <RoadMesh track={track} />
       <EdgeLines track={track} />
+      <WallMeshes track={track} />
       <TrackMarkers track={track} />
       <StartGantry track={track} lightsRef={lightsRef} />
       <Car rsRef={rsRef} />

@@ -243,7 +243,7 @@ export default function GamesPage() {
 
       {/* DAILY RACER CARD */}
       {showDr && (
-        <div className="game-card" style={{ backgroundImage: "url('/golf.png')" }}>
+        <div className="game-card" style={{ backgroundImage: "url('/dailyracing.jpg')" }}>
           <div className="game-header" onClick={() => setDrOpen(!drOpen)}>
             <h2>
               Daily Racer
