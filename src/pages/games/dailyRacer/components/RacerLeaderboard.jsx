@@ -56,7 +56,10 @@ export function CommentBox({ uid, dateStr, initialComment }) {
   );
 }
 
-export default function RacerLeaderboard({ entries, myUid, loaded, timeField = 'timeMs' }) {
+export default function RacerLeaderboard({
+  entries, myUid, loaded, timeField = 'timeMs',
+  fieldBestSectors: fieldBestSectorsProp, bestPossibleMs: bestPossibleMsProp,
+}) {
   const [expandedUid, setExpandedUid] = useState(null);
   const [friendUids,  setFriendUids]  = useState([]);
   const [pendingUids, setPendingUids] = useState([]);
@@ -89,14 +92,17 @@ export default function RacerLeaderboard({ entries, myUid, loaded, timeField = '
     : entries;
 
   // Purple sector = fastest recorded for that sector across the WHOLE field
-  // (not just the friends-filtered view), F1-timing-screen style.
-  const fieldBestSectors = [0, 1, 2].map(i => {
+  // (not just the friends-filtered view), F1-timing-screen style. When the
+  // caller passes combined official+practice bests (so the numbers don't
+  // change depending on which board you're viewing), use those instead of
+  // computing from just this board's own entries.
+  const fieldBestSectors = fieldBestSectorsProp ?? [0, 1, 2].map(i => {
     const vals = entries.map(e => e.sectorMs?.[i]).filter(v => typeof v === 'number');
     return vals.length ? Math.min(...vals) : null;
   });
-  const bestPossibleMs = fieldBestSectors.every(v => v != null)
-    ? fieldBestSectors.reduce((a, b) => a + b, 0)
-    : null;
+  const bestPossibleMs = bestPossibleMsProp !== undefined
+    ? bestPossibleMsProp
+    : (fieldBestSectors.every(v => v != null) ? fieldBestSectors.reduce((a, b) => a + b, 0) : null);
 
   const ranks = shown.map((e, i) =>
     i > 0 && e[timeField] === shown[i - 1][timeField] ? null : i + 1);

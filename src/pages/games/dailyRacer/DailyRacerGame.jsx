@@ -178,10 +178,13 @@ export default function DailyRacerGame() {
 
   useEffect(() => () => clearCountdownTimers(), []);
 
-  const handleShare = useCallback((timeMs, trackName) => {
-    const text = `🏎️💨 Daily Racer ${dateStr.current}\n🏁 ${formatRaceTime(timeMs)} on ${trackName}\ntuttlesgames.com`;
+  const handleShare = useCallback((timeMs, trackName, isPractice) => {
+    const text = isPractice
+      ? `🛠️ Daily Racer — PRACTICE (not official)\n⏱️ ${formatRaceTime(timeMs)} on ${trackName}\ntuttlesgames.com`
+      : `🏎️💨 Daily Racer ${dateStr.current}\n🏁 ${formatRaceTime(timeMs)} on ${trackName}\ntuttlesgames.com`;
+    const title = isPractice ? '🛠️ Daily Racer (Practice)' : '🏎️ Daily Racer';
     if (navigator.share) {
-      navigator.share({ title: '🏎️ Daily Racer', text }).catch(() => {});
+      navigator.share({ title, text }).catch(() => {});
     } else {
       navigator.clipboard?.writeText(text).then(() => {
         setShareToast(true);
@@ -252,7 +255,7 @@ export default function DailyRacerGame() {
       let sectorColors = null;
       if (sectorMs) {
         const fieldBest = [0, 1, 2].map(i => {
-          const vals = leaderboard.map(e => e.sectorMs?.[i]).filter(v => typeof v === 'number');
+          const vals = [...leaderboard, ...bestEntries].map(e => e.sectorMs?.[i]).filter(v => typeof v === 'number');
           return vals.length ? Math.min(...vals) : null;
         });
         sectorColors = sectorMs.map((ms, i) => {
@@ -294,7 +297,7 @@ export default function DailyRacerGame() {
         }).catch(() => setSubmitState('error'));
       }
     }
-  }, [user, myPhotoURL, leaderboard]);
+  }, [user, myPhotoURL, leaderboard, bestEntries]);
 
   // ── JOYSTICK (drag anywhere: up = gas, down = brake/reverse, x = steer) ────
   const joyBaseRef = useRef(null);
@@ -565,6 +568,16 @@ export default function DailyRacerGame() {
         {dir < 0 ? '‹' : '›'}
       </button>
     );
+    // Best Possible Lap shouldn't depend on which tab you're looking at —
+    // combine sector data from BOTH the official and best-incl-practice
+    // boards so the number (and purple highlighting) is the same either way.
+    const combinedFieldBestSectors = [0, 1, 2].map(i => {
+      const vals = [...leaderboard, ...bestEntries].map(e => e.sectorMs?.[i]).filter(v => typeof v === 'number');
+      return vals.length ? Math.min(...vals) : null;
+    });
+    const combinedBestPossibleMs = combinedFieldBestSectors.every(v => v != null)
+      ? combinedFieldBestSectors.reduce((a, b) => a + b, 0)
+      : null;
     return (
       <div className="dg-screen">
         <div className="dg-header">
@@ -618,9 +631,15 @@ export default function DailyRacerGame() {
             </p>
           )}
           {lbBoard === 'official' ? (
-            <RacerLeaderboard entries={leaderboard} myUid={user?.uid} loaded={lbLoaded} timeField="timeMs" />
+            <RacerLeaderboard
+              entries={leaderboard} myUid={user?.uid} loaded={lbLoaded} timeField="timeMs"
+              fieldBestSectors={combinedFieldBestSectors} bestPossibleMs={combinedBestPossibleMs}
+            />
           ) : (
-            <RacerLeaderboard entries={bestEntries} myUid={user?.uid} loaded={bestLoaded} timeField="bestMs" />
+            <RacerLeaderboard
+              entries={bestEntries} myUid={user?.uid} loaded={bestLoaded} timeField="bestMs"
+              fieldBestSectors={combinedFieldBestSectors} bestPossibleMs={combinedBestPossibleMs}
+            />
           )}
           {isToday && lbBoard === 'official' && todayTime && !todayTime.dnf && (
             <CommentBox uid={user.uid} dateStr={dateStr.current} initialComment={todayTime.comment ?? null} />
@@ -698,10 +717,12 @@ export default function DailyRacerGame() {
               {isPracticeRef.current && <div className="dr-finish-sub">Practice run — not submitted</div>}
               <button
                 className="dg-btn dg-share-btn"
-                style={{ marginTop: 10 }}
-                onClick={() => handleShare(finalMs, runTrack?.name)}
+                style={isPracticeRef.current
+                  ? { marginTop: 10, background: 'rgba(148,163,184,0.18)', borderColor: 'rgba(148,163,184,0.35)', color: '#cbd5e1' }
+                  : { marginTop: 10 }}
+                onClick={() => handleShare(finalMs, runTrack?.name, isPracticeRef.current)}
               >
-                🏁 Share Time
+                {isPracticeRef.current ? '🛠️ Share Practice Time' : '🏁 Share Time'}
               </button>
               <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
                 {(isPracticeRef.current || todayTime) && (
