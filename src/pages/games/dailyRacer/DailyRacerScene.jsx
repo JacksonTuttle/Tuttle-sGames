@@ -248,11 +248,126 @@ function Car({ rsRef }) {
   );
 }
 
+// ── GHOST CAR — replays today's fastest real lap during practice ─────────────
+function GhostCar({ rsRef, trajectory }) {
+  const groupRef = useRef();
+  const idxRef = useRef(0);
+
+  useFrame(() => {
+    const rs = rsRef.current;
+    const g = groupRef.current;
+    if (!rs || !g) return;
+    if (!trajectory || trajectory.length < 2 || (rs.phase !== 'racing' && rs.phase !== 'finished')) {
+      g.visible = false;
+      return;
+    }
+    g.visible = true;
+
+    const elapsed = performance.now() - rs.startedAt;
+    if (elapsed < trajectory[idxRef.current]?.t) idxRef.current = 0; // fresh run
+    let i = idxRef.current;
+    while (i < trajectory.length - 2 && trajectory[i + 1].t <= elapsed) i++;
+    idxRef.current = i;
+
+    const last = trajectory[trajectory.length - 1];
+    if (elapsed >= last.t) {
+      g.position.set(last.x, 0, last.z);
+      g.rotation.y = -last.h;
+      return;
+    }
+
+    const a = trajectory[i], b = trajectory[i + 1];
+    const span = b.t - a.t;
+    const frac = span > 0 ? Math.max(0, Math.min(1, (elapsed - a.t) / span)) : 0;
+    let dh = b.h - a.h;
+    while (dh > Math.PI) dh -= Math.PI * 2;
+    while (dh < -Math.PI) dh += Math.PI * 2;
+
+    g.position.set(a.x + (b.x - a.x) * frac, 0, a.z + (b.z - a.z) * frac);
+    g.rotation.y = -(a.h + dh * frac);
+  });
+
+  return (
+    <group ref={groupRef} visible={false}>
+      <mesh position={[0, 0.75, 0]}>
+        <boxGeometry args={[2.0, 0.65, 4.0]} />
+        <meshBasicMaterial color="#60a5fa" transparent opacity={0.4} depthWrite={false} />
+      </mesh>
+      <mesh position={[0, 1.22, 0.25]}>
+        <boxGeometry args={[1.35, 0.5, 1.7]} />
+        <meshBasicMaterial color="#93c5fd" transparent opacity={0.35} depthWrite={false} />
+      </mesh>
+    </group>
+  );
+}
+
+// ── EXPLOSION — high-speed wall crash (see CRASH_SPEED in physics.js) ────────
+const EXPLOSION_PARTICLES = 14;
+const EXPLOSION_DURATION = 0.9; // seconds
+function Explosion({ crashInfoRef }) {
+  const groupRef = useRef();
+  const shownIdRef = useRef(0);
+  const startRef = useRef(0);
+  const particlesRef = useRef([]);
+
+  useFrame(() => {
+    const info = crashInfoRef.current;
+    const g = groupRef.current;
+    if (!g || !info) return;
+
+    if (info.id !== shownIdRef.current) {
+      // A new crash just happened — (re)roll the debris burst
+      shownIdRef.current = info.id;
+      startRef.current = performance.now();
+      particlesRef.current = Array.from({ length: EXPLOSION_PARTICLES }, () => {
+        const a = Math.random() * Math.PI * 2;
+        const el = Math.random() * Math.PI * 0.5;
+        const speed = 4 + Math.random() * 5;
+        return {
+          vx: Math.cos(a) * Math.cos(el) * speed,
+          vy: Math.sin(el) * speed * 1.4 + 2,
+          vz: Math.sin(a) * Math.cos(el) * speed,
+          baseScale: 0.5 + Math.random() * 0.5,
+        };
+      });
+    }
+
+    const t = (performance.now() - startRef.current) / 1000;
+    if (t > EXPLOSION_DURATION) { g.visible = false; return; }
+    g.visible = true;
+    g.position.set(info.x, 0.8, info.z);
+    const fade = Math.max(0, 1 - t / EXPLOSION_DURATION);
+    g.children.forEach((mesh, i) => {
+      const p = particlesRef.current[i];
+      if (!p) return;
+      mesh.position.set(p.vx * t, p.vy * t - 4 * t * t, p.vz * t);
+      mesh.scale.setScalar(fade * p.baseScale);
+      if (mesh.material) mesh.material.opacity = fade;
+    });
+  });
+
+  return (
+    <group ref={groupRef} visible={false}>
+      {Array.from({ length: EXPLOSION_PARTICLES }, (_, i) => (
+        <mesh key={i}>
+          <boxGeometry args={[0.35, 0.35, 0.35]} />
+          <meshBasicMaterial
+            color={i % 3 === 0 ? '#ff8c1a' : i % 3 === 1 ? '#ffcf4d' : '#8a8f99'}
+            transparent
+            opacity={1}
+          />
+        </mesh>
+      ))}
+    </group>
+  );
+}
+
 // ── CHASE CAMERA + SIM LOOP ───────────────────────────────────────────────────
-function ChaseRig({ rsRef, onPhaseEvent }) {
+function ChaseRig({ rsRef, onPhaseEvent, crashInfoRef }) {
   const { camera } = useThree();
   const lastPhaseRef = useRef('prestart');
   const lastCpRef = useRef(0);
+  const lastCrashCountRef = useRef(0);
   const camPos = useRef(new THREE.Vector3());
   const lookAt = useRef(new THREE.Vector3());
   const initRef = useRef(false);
@@ -264,6 +379,11 @@ function ChaseRig({ rsRef, onPhaseEvent }) {
     const wallsBefore = rs.wallHits || 0;
     stepCar(rs, Math.min(dt, 0.05));
     if ((rs.wallHits || 0) > wallsBefore) onPhaseEvent?.({ type: 'wall' });
+
+    if ((rs.crashCount || 0) > lastCrashCountRef.current) {
+      lastCrashCountRef.current = rs.crashCount;
+      crashInfoRef.current = { id: rs.crashCount, ...rs.lastCrash };
+    }
 
     // Surface phase changes / checkpoint passes to the game shell
     if (rs.phase !== lastPhaseRef.current) {
@@ -313,7 +433,8 @@ function ChaseRig({ rsRef, onPhaseEvent }) {
 // ── EXPORTED SCENE ────────────────────────────────────────────────────────────
 // Input lives in the game shell (virtual joystick + keyboard) — the scene just
 // renders and advances the simulation.
-export default function DailyRacerScene({ rsRef, track, lightsRef, onPhaseEvent }) {
+export default function DailyRacerScene({ rsRef, track, lightsRef, onPhaseEvent, ghostTrajectory }) {
+  const crashInfoRef = useRef(null);
   return (
     <Canvas
       shadows
@@ -349,8 +470,10 @@ export default function DailyRacerScene({ rsRef, track, lightsRef, onPhaseEvent 
       <WallMeshes track={track} />
       <TrackMarkers track={track} />
       <StartGantry track={track} lightsRef={lightsRef} />
+      <GhostCar rsRef={rsRef} trajectory={ghostTrajectory} />
       <Car rsRef={rsRef} />
-      <ChaseRig rsRef={rsRef} onPhaseEvent={onPhaseEvent} />
+      <Explosion crashInfoRef={crashInfoRef} />
+      <ChaseRig rsRef={rsRef} onPhaseEvent={onPhaseEvent} crashInfoRef={crashInfoRef} />
     </Canvas>
   );
 }

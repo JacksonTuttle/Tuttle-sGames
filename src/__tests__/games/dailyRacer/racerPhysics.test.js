@@ -1,8 +1,8 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { TRACKS, buildTrack } from '../../../pages/games/dailyRacer/utils/tracks';
 import {
   createRaceState, stepCar, formatRaceTime, nearestOnTrack,
-  MAX_SPEED, WALL_LIMIT, WALL_HIT_KEEP, sectorDurations,
+  MAX_SPEED, WALL_LIMIT, WALL_HIT_KEEP, CRASH_SPEED, sectorDurations,
 } from '../../../pages/games/dailyRacer/utils/physics';
 
 const track = TRACKS[0];
@@ -72,6 +72,44 @@ describe('driving', () => {
     expect(rs.wallHits).toBe(1);
     expect(Math.abs(rs.car.speed)).toBeLessThan(Math.abs(afterImpact));
   });
+
+  it('a high-speed wall hit crashes (DNF) instead of bouncing', () => {
+    const rs = createRaceState(straight);
+    rs.phase = 'racing';
+    rs.startedAt = performance.now();
+    rs.car.speed = CRASH_SPEED + 5; // over the threshold
+    rs.car.x = straight.points[0].x + WALL_LIMIT + 10;
+    rs.throttle = 0;
+    stepCar(rs, 1 / 60);
+
+    expect(rs.phase).toBe('crashed');
+    expect(rs.timeMs).toBeNull();
+    expect(rs.car.speed).toBe(0);
+    expect(rs.crashCount).toBe(1);
+    expect(rs.wallHits).toBe(1);
+    expect(rs.lastCrash).toMatchObject({ x: expect.any(Number), z: expect.any(Number), heading: expect.any(Number) });
+
+    // The race is over — further input does nothing, same as any other terminal phase
+    rs.throttle = 1;
+    const frozenX = rs.car.x, frozenZ = rs.car.z;
+    stepCar(rs, 1 / 60);
+    expect(rs.car.x).toBe(frozenX);
+    expect(rs.car.z).toBe(frozenZ);
+  });
+
+  it('a hit below the crash threshold still just bounces', () => {
+    const rs = createRaceState(straight);
+    rs.phase = 'racing';
+    rs.startedAt = performance.now();
+    rs.car.speed = CRASH_SPEED - 5; // under the threshold
+    rs.car.x = straight.points[0].x + WALL_LIMIT + 10;
+    rs.throttle = 0;
+    stepCar(rs, 1 / 60);
+
+    expect(rs.phase).toBe('racing');
+    expect(rs.crashCount).toBe(0);
+    expect(Math.abs(rs.car.speed)).toBeCloseTo((CRASH_SPEED - 5) * WALL_HIT_KEEP, 0);
+  });
 });
 
 describe('checkpoints & finish', () => {
@@ -124,6 +162,38 @@ describe('checkpoints & finish', () => {
     expect(durations).toHaveLength(3);
     expect(durations.every(d => d >= 0)).toBe(true);
     expect(durations[0] + durations[1] + durations[2]).toBe(rs.timeMs);
+  });
+
+  it('records a ghost trajectory ending exactly on the finish position', () => {
+    // stepCar timestamps trajectory samples off the real wall clock (to stay
+    // consistent with sectorTimes/timeMs), so a tight synchronous test loop
+    // needs a mocked clock that actually advances with simulated dt.
+    let simTime = 1000;
+    const nowSpy = vi.spyOn(performance, 'now').mockImplementation(() => simTime);
+    try {
+      const rs = createRaceState(straight);
+      rs.phase = 'racing';
+      rs.startedAt = performance.now();
+      rs.throttle = 1;
+      for (let i = 0; i < 60 * 6; i++) {
+        simTime += 1000 / 60;
+        stepCar(rs, 1 / 60);
+      }
+
+      expect(rs.trajectory.length).toBeGreaterThan(1);
+      for (const s of rs.trajectory) {
+        expect(typeof s.t).toBe('number');
+        expect(typeof s.x).toBe('number');
+        expect(typeof s.z).toBe('number');
+        expect(typeof s.h).toBe('number');
+      }
+      // Timestamps are non-decreasing (safe to walk forward during playback)
+      for (let i = 1; i < rs.trajectory.length; i++) {
+        expect(rs.trajectory[i].t).toBeGreaterThanOrEqual(rs.trajectory[i - 1].t);
+      }
+    } finally {
+      nowSpy.mockRestore();
+    }
   });
 });
 

@@ -33,8 +33,10 @@ export default function DailyRacerRules() {
 
       <h3>The Track</h3>
       <ul>
-        <li>Barrier walls line both edges — clipping one <strong>scrubs your speed hard</strong>,
-          so stay off them.</li>
+        <li>Barrier walls line both edges — clipping one below <strong>150 km/h</strong>
+          bounces you off and scrubs your speed hard.</li>
+        <li>Hit a wall <strong>above 150 km/h</strong> and the car blows up — 💥
+          <strong> instant DNF</strong>, so brake before the barrier, not into it.</li>
         <li>Pass both blue <strong>checkpoint arches in order</strong> — cutting the course
           means the finish won't count until you do.</li>
         <li>Cross the gold finish arch to stop the clock.</li>
@@ -51,6 +53,16 @@ export default function DailyRacerRules() {
           sectors added together, even if no single run hit all three.</li>
         <li>"Official" is your one submitted run; "Best (incl. Practice)" shows everyone's
           fastest lap of the day, practice included.</li>
+      </ul>
+
+      <h3>Ghost Car &amp; Delta</h3>
+      <ul>
+        <li>During practice, a translucent 👻 <strong>ghost car</strong> drives today's
+          fastest recorded real lap alongside you — a genuine racing line someone actually
+          drove, not a synthetic composite.</li>
+        <li>A <strong>delta</strong> readout (top-left) shows how far ahead/behind your own
+          best-today pace you are, updating live as you drive.</li>
+        <li>Beat the current ghost and yours takes over for everyone else's practice runs.</li>
       </ul>
 
       <h3>Tips</h3>

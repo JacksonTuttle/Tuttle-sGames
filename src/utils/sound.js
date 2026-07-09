@@ -455,3 +455,40 @@ export async function playRaceGo() {
     osc.stop(ctx.currentTime + 0.55);
   } catch { /* audio unavailable — silently skip */ }
 }
+
+/** Big low boom + rumble — a high-speed wall slam that blows the car up. */
+export async function playRaceCrashSound() {
+  try {
+    const ctx = await ensureCtx();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+
+    // Rumble body: low-passed noise burst
+    const bufSize = ctx.sampleRate * 0.5;
+    const buf  = ctx.createBuffer(1, bufSize, ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < bufSize; i++) data[i] = Math.random() * 2 - 1;
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    const lpf = ctx.createBiquadFilter();
+    lpf.type = 'lowpass';
+    lpf.frequency.setValueAtTime(1200, now);
+    lpf.frequency.exponentialRampToValueAtTime(120, now + 0.45);
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.55, now);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.5);
+    src.connect(lpf).connect(gain).connect(ctx.destination);
+    src.start(now); src.stop(now + 0.5);
+
+    // Sub-bass thump underneath
+    const osc  = ctx.createOscillator();
+    const oGain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(110, now);
+    osc.frequency.exponentialRampToValueAtTime(35, now + 0.25);
+    osc.connect(oGain).connect(ctx.destination);
+    oGain.gain.setValueAtTime(0.5, now);
+    oGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.3);
+    osc.start(now); osc.stop(now + 0.3);
+  } catch { /* audio unavailable — silently skip */ }
+}

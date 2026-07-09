@@ -324,6 +324,31 @@ service cloud.firestore {
       allow delete: if request.auth != null && (request.auth.uid == resource.data.uid || isAdminEmail());
     }
 
+    // Ghost car: the recorded trajectory of today's fastest real lap. Anyone
+    // can claim it, but only by beating the currently-stored time (checked
+    // server-side against the live doc, not a stale client read) — and only
+    // as their own uid, with a plausible time and a bounded sample count so a
+    // client can't upload a multi-megabyte or hours-long "trajectory".
+    match /dailyRacerGhosts/{dateId} {
+      allow read: if request.auth != null;
+      allow create: if request.auth != null
+        && request.auth.uid == request.resource.data.uid
+        && isValidSectorMs(request.resource.data)
+        && isPlausibleRacerTime(request.resource.data, 'timeMs')
+        && request.resource.data.samples is list
+        && request.resource.data.samples.size() >= 2
+        && request.resource.data.samples.size() <= 2000;
+      allow update: if request.auth != null
+        && request.auth.uid == request.resource.data.uid
+        && isValidSectorMs(request.resource.data)
+        && isPlausibleRacerTime(request.resource.data, 'timeMs')
+        && request.resource.data.samples is list
+        && request.resource.data.samples.size() >= 2
+        && request.resource.data.samples.size() <= 2000
+        && request.resource.data.timeMs < resource.data.get('timeMs', 1800001);
+      allow delete: if isAdminEmail();
+    }
+
     match /dailyRacerTracks/{dateId} {
       allow read: if request.auth != null;
       allow write: if isAdminEmail();

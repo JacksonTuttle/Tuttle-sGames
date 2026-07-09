@@ -15,12 +15,13 @@ import { useMyPhotoURL } from '../../../hooks/useMyPhotoURL';
 import ConfirmModal from '../../../components/ConfirmModal';
 import RulesButton from '../../../components/RulesButton';
 import { setActiveGame, clearActiveGame } from '../../../utils/friends';
-import { playRaceBeep, playRaceGo, playBJWinSound, playGolfWallSound } from '../../../utils/sound';
+import { playRaceBeep, playRaceGo, playBJWinSound, playGolfWallSound, playRaceCrashSound } from '../../../utils/sound';
 import {
   todayDateStr, getDailyTrack,
   fetchTodayTime, submitDailyRacerTime, submitDailyRacerDNF, resetAllDailyRacerTimes,
   listenRacerLeaderboard, listenRacerBestTimes, updateRacerBestIfImproved,
   settleDailyRacerPlacements, fetchTrackOverride, setTrackOverride,
+  fetchRacerGhost, updateRacerGhostIfFaster, resetRacerGhost,
 } from '../../../utils/dailyRacer';
 import { shiftDate } from '../dailyGolf/utils/scoring';
 import { TRACKS } from './utils/tracks';
@@ -60,6 +61,8 @@ export default function DailyRacerGame() {
   const [practiceBestSectors, setPracticeBestSectors] = useState([null, null, null]);
   const deltaRefRef = useRef(null); // { cum: [s1, s1+s2, s1+s2+s3] } from your own best-today, practice runs only
   const [deltaMs, setDeltaMs] = useState(null);
+  const [ghost, setGhost] = useState(null); // today's fastest real lap — { uid, name, timeMs, samples } | null
+  const [ghostTrajectory, setGhostTrajectory] = useState(null); // samples shown during practice only
 
   // Race-run state
   const rsRef = useRef(null);
@@ -105,6 +108,8 @@ export default function DailyRacerGame() {
       setTrack(t);
       const time = await fetchTodayTime(user?.uid);
       if (time) setTodayTime(time);
+      const g = await fetchRacerGhost(dateStr.current);
+      if (g) setGhost(g);
       setBootState('menu');
     })();
   }, []);
@@ -163,6 +168,9 @@ export default function DailyRacerGame() {
     } else {
       deltaRefRef.current = null;
     }
+    // Ghost car (practice only): today's fastest real recorded lap, if any
+    // and it's for the track being raced right now.
+    setGhostTrajectory(practice && ghost?.trackName === runTrack?.name ? ghost.samples : null);
     setBootState('racing');
 
     // F1 sequence: five lights at a steady beat…
@@ -192,7 +200,7 @@ export default function DailyRacerGame() {
       setRunPhase('racing');
       playRaceGo();
     }, 600 + 5 * LIGHT_INTERVAL_MS + holdMs));
-  }, [bestEntries, user]);
+  }, [bestEntries, user, ghost]);
 
   useEffect(() => () => clearCountdownTimers(), []);
 
@@ -325,6 +333,14 @@ export default function DailyRacerGame() {
           trackName: raceTrackRef.current?.name,
           sectorMs,
         });
+        updateRacerGhostIfFaster({
+          uid: user.uid,
+          name: user.displayName || 'Player',
+          timeMs: ev.timeMs,
+          trackName: raceTrackRef.current?.name,
+          sectorMs,
+          trajectory: rsRef.current?.trajectory,
+        }).then(() => fetchRacerGhost(dateStr.current).then(g => { if (g) setGhost(g); }));
       }
 
       if (!isPracticeRef.current && user) {
@@ -339,6 +355,25 @@ export default function DailyRacerGame() {
         }).then(() => {
           setSubmitState('saved');
           setTodayTime({ timeMs: ev.timeMs, date: dateStr.current, sectorMs });
+        }).catch(() => setSubmitState('error'));
+      }
+    }
+
+    if (ev.type === 'phase' && ev.phase === 'crashed') {
+      setRunPhase('crashed');
+      playRaceCrashSound();
+      if (isPracticeRef.current) {
+        setPracticeCount(c => c + 1);
+      } else if (user) {
+        setSubmitState('saving');
+        submitDailyRacerDNF({
+          uid: user.uid,
+          name: user.displayName || 'Player',
+          photoURL: myPhotoURL || user.photoURL || null,
+          trackName: raceTrackRef.current?.name,
+        }).then(() => {
+          setSubmitState('saved');
+          setTodayTime({ date: dateStr.current, dnf: true, trackName: raceTrackRef.current?.name });
         }).catch(() => setSubmitState('error'));
       }
     }
@@ -429,6 +464,8 @@ export default function DailyRacerGame() {
   const doAdminResetTimes = useCallback(async () => {
     const ok = await resetAllDailyRacerTimes();
     if (!ok) { alert('Reset failed — check Firestore rules for dailyRacerTimes.'); return; }
+    resetRacerGhost(dateStr.current);
+    setGhost(null);
     setTodayTime(null);
     setLeaderboard([]);
     setBootState('menu');
@@ -445,6 +482,8 @@ export default function DailyRacerGame() {
       alert('Track change failed — add a Firestore rule allowing admin writes to dailyRacerTracks.');
       return;
     }
+    resetRacerGhost(dateStr.current); // a ghost recorded on the old layout would be meaningless now
+    setGhost(null);
     setTrack(next);
     setTodayTime(null);
     setBootState('menu');
@@ -741,6 +780,11 @@ export default function DailyRacerGame() {
         <div className="dg-header-title">
           <span className="dg-header-game">Daily Racer{isPracticeRef.current ? ' · Practice' : ''}</span>
           <span className="dg-header-holename">{runTrack?.name}</span>
+          {ghostTrajectory && (
+            <span style={{ fontSize: '0.62rem', color: '#60a5fa', fontWeight: 700 }}>
+              👻 vs {ghost?.name || 'ghost'} ({formatRaceTime(ghost?.timeMs)})
+            </span>
+          )}
         </div>
         <span className="dr-cp-chip">CP {Math.min(hudCp, 2)}/2</span>
       </div>
@@ -751,6 +795,7 @@ export default function DailyRacerGame() {
           track={runTrack}
           lightsRef={lightsRef}
           onPhaseEvent={handlePhaseEvent}
+          ghostTrajectory={ghostTrajectory}
         />
 
         {/* HUD */}
@@ -826,6 +871,37 @@ export default function DailyRacerGame() {
                 </button>
               </div>
               {shareToast && <div className="dg-share-toast">Copied to clipboard!</div>}
+            </div>
+          </div>
+        )}
+
+        {runPhase === 'crashed' && (
+          <div className="dr-finish-overlay">
+            <div className="dr-finish-card" style={{ borderColor: '#f87171', boxShadow: '0 0 40px rgba(248,113,113,0.3), 0 18px 50px rgba(0,0,0,0.6)' }}>
+              <div className="dr-finish-title" style={{ color: '#f87171' }}>💥 CRASHED!</div>
+              <div className="dr-finish-time" style={{ color: '#f87171', fontSize: '1.5rem' }}>DNF</div>
+              <div className="dr-finish-sub">
+                {isPracticeRef.current
+                  ? 'Too fast into that wall — practice run not submitted.'
+                  : (submitState === 'saving' ? 'Recording your DNF…'
+                    : "Official run forfeited — you're done for today.")}
+              </div>
+              {isPracticeRef.current && !todayTime && practiceCount >= 3 && (
+                <div className="dr-finish-sub" style={{ color: '#facc15' }}>
+                  Practice attempts used — ready to race for real?
+                </div>
+              )}
+              <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
+                {isPracticeRef.current && !(!todayTime && practiceCount >= 3) && (
+                  <button className="dg-btn" onClick={() => startRun(runTrack, true)}>Run Again</button>
+                )}
+                <button className="dg-btn primary" onClick={() => {
+                  if (!isPracticeRef.current) setLbDate(todayDateStr());
+                  setBootState(isPracticeRef.current ? 'menu' : 'leaderboard');
+                }}>
+                  {isPracticeRef.current ? 'Menu' : 'Leaderboard'}
+                </button>
+              </div>
             </div>
           </div>
         )}

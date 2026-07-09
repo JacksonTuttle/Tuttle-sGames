@@ -6,6 +6,9 @@
  * Collections:
  *   dailyRacerTimes/{date}_{uid}   — { date, uid, name, photoURL, timeMs, ... }
  *   dailyRacerBests/{date}_{uid}   — best time today incl. practice attempts
+ *   dailyRacerGhosts/{date}        — recorded trajectory of TODAY's fastest
+ *                                     real lap (official or practice), for
+ *                                     the ghost car shown during practice
  *   dailyRacerTracks/{date}        — { trackName, version } admin override
  */
 import { collection, doc, setDoc, getDoc, getDocs, deleteDoc, writeBatch, query, where, orderBy, limit, onSnapshot } from 'firebase/firestore';
@@ -92,6 +95,15 @@ export async function resetDailyRacerTime(uid) {
   } catch { return false; }
 }
 
+/** Admin: clear today's ghost (e.g. when swapping the track mid-day, since a
+ *  ghost recorded on the old track layout would be meaningless on the new one). */
+export async function resetRacerGhost(dateStr) {
+  try {
+    await deleteDoc(doc(db, 'dailyRacerGhosts', dateStr));
+    return true;
+  } catch { return false; }
+}
+
 export async function resetAllDailyRacerTimes() {
   try {
     const dateStr = todayDateStr();
@@ -168,6 +180,36 @@ export async function updateRacerBestIfImproved({ uid, name, photoURL, timeMs, t
       updatedAt: Date.now(),
     });
   } catch { /* best-effort — a missed update just means this run isn't reflected */ }
+}
+
+/** Fetches today's ghost — the recorded trajectory of the current fastest
+ *  real lap (official or practice) — for practice runs to race against. */
+export async function fetchRacerGhost(dateStr) {
+  try {
+    const snap = await getDoc(doc(db, 'dailyRacerGhosts', dateStr));
+    return snap.exists() ? snap.data() : null;
+  } catch { return null; }
+}
+
+/** Uploads this run's recorded trajectory as the new ghost, but only if it's
+ *  actually faster than whatever ghost is currently stored (checked again by
+ *  the security rules, since a race with another client's upload is possible). */
+export async function updateRacerGhostIfFaster({ uid, name, timeMs, trackName, sectorMs, trajectory }) {
+  if (!uid || !Array.isArray(trajectory) || trajectory.length < 2) return;
+  const dateStr = todayDateStr();
+  const ref = doc(db, 'dailyRacerGhosts', dateStr);
+  try {
+    const snap = await getDoc(ref);
+    const existing = snap.exists() ? snap.data().timeMs : null;
+    if (typeof existing === 'number' && timeMs >= existing) return;
+    await setDoc(ref, {
+      date: dateStr, uid, name,
+      timeMs, trackName,
+      sectorMs: sectorMs || null,
+      samples: trajectory,
+      updatedAt: Date.now(),
+    });
+  } catch { /* best-effort — a missed upload just means no ghost update this time */ }
 }
 
 export function listenRacerBestTimes(dateStr, callback) {

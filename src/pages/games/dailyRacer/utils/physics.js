@@ -23,10 +23,23 @@ export const COAST_DRAG   = 0.6;    // no-throttle decel factor per second
 export const STEER_RATE   = 2.1;    // rad/s at full steer, full grip
 export const CP_RADIUS    = TRACK_WIDTH + 6;
 
-// Barrier walls line both edges of the road — hitting one costs real speed
-export const WALL_LIMIT   = TRACK_WIDTH / 2 + 0.8;  // max lateral offset
-export const WALL_HIT_KEEP = 0.4;   // impact keeps only 40% of your speed
+// Barrier walls line both edges of the road — hitting one costs real speed.
+// The wall mesh's face sits at TRACK_WIDTH/2 + 1.0 from centerline (see
+// WallMeshes in DailyRacerScene.jsx); the car body is 2 units wide (1 unit
+// half-width), so the car's CENTER can only reach TRACK_WIDTH/2 or its outer
+// edge would visually poke through the wall.
+export const WALL_LIMIT   = TRACK_WIDTH / 2 - 0.05;  // max lateral offset
+export const WALL_HIT_KEEP = 0.4;   // a slow hit keeps 40% of your speed (bounce)
 export const WALL_SCRAPE  = 1.4;    // extra drag per second while grinding
+
+// A hard enough impact blows the car up (dead stop, instant DNF) instead of
+// just bouncing it off.
+export const CRASH_SPEED_KMH = 150;                    // display-speed threshold
+export const CRASH_SPEED     = CRASH_SPEED_KMH / 2.4;  // → internal units/s
+
+// Ghost trajectory sampling — sparse enough to keep the recorded path small
+// (a ~30s lap is ~300 samples), dense enough to interpolate smoothly.
+export const GHOST_SAMPLE_MS = 100;
 
 export function createRaceState(track) {
   const h0 = track.headings[0];
@@ -40,10 +53,14 @@ export function createRaceState(track) {
     cpNext: 0,          // index into track.checkpoints
     touchingWall: false,
     wallHits: 0,
+    crashCount: 0,
+    lastCrash: null,    // { x, z, heading } of the most recent high-speed impact
     startedAt: null,
     finishedAt: null,
     timeMs: null,
     sectorTimes: [],    // cumulative ms at each checkpoint + finish (F1-style splits)
+    trajectory: [],     // sampled {t,x,z,h} for ghost-car replay
+    lastSampleAt: -Infinity,
   };
 }
 
@@ -115,8 +132,20 @@ export function stepCar(rs, dt) {
     car.x = np.x + px * clamped;
     car.z = np.z + pz * clamped;
     if (!rs.touchingWall) {
-      car.speed *= WALL_HIT_KEEP;     // the hit itself
+      // Hit hard enough (over CRASH_SPEED) and the car blows up — a dead
+      // stop and an immediate DNF — instead of bouncing off.
+      const isCrash = Math.abs(car.speed) > CRASH_SPEED;
       rs.wallHits += 1;
+      if (isCrash) {
+        rs.crashCount += 1;
+        rs.lastCrash = { x: car.x, z: car.z, heading: car.heading };
+        rs.phase = 'crashed';
+        rs.finishedAt = performance.now();
+        rs.timeMs = null;
+        car.speed = 0;
+      } else {
+        car.speed *= WALL_HIT_KEEP;
+      }
     }
     rs.touchingWall = true;
   } else if (Math.abs(lateral) < WALL_LIMIT - 0.6) {
@@ -125,8 +154,12 @@ export function stepCar(rs, dt) {
 
   // Checkpoints (ordered — prevents corner cutting). Each crossing (plus the
   // finish) stamps a cumulative sector time, so the run ends up with one split
-  // per sector: start→CP1, CP1→CP2, CP2→finish.
+  // per sector: start→CP1, CP1→CP2, CP2→finish. Skipped entirely if the wall
+  // collision above just crashed the car this same tick — a crash can't
+  // also count as crossing the finish line.
+  if (rs.phase !== 'racing') return;
   const cps = rs.track.checkpoints;
+  let justFinished = false;
   if (rs.cpNext < cps.length) {
     const cp = rs.track.points[cps[rs.cpNext]];
     if (Math.hypot(cp.x - car.x, cp.z - car.z) < CP_RADIUS) {
@@ -142,7 +175,21 @@ export function stepCar(rs, dt) {
       rs.timeMs = Math.max(1, Math.round(rs.finishedAt - rs.startedAt));
       rs.sectorTimes.push(rs.timeMs);
       car.speed = 0;
+      justFinished = true;
     }
+  }
+
+  // Ghost trajectory sample — throttled to GHOST_SAMPLE_MS, plus always one
+  // final sample right at the finish line so playback ends exactly on it.
+  const nowT = performance.now() - rs.startedAt;
+  if (justFinished || nowT - rs.lastSampleAt >= GHOST_SAMPLE_MS) {
+    rs.trajectory.push({
+      t: Math.round(nowT),
+      x: Math.round(car.x * 100) / 100,
+      z: Math.round(car.z * 100) / 100,
+      h: Math.round(car.heading * 1000) / 1000,
+    });
+    rs.lastSampleAt = nowT;
   }
 }
 
