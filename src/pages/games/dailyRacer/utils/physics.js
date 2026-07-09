@@ -13,7 +13,7 @@
  *
  * Units: game units & seconds. Top speed ~92 u/s → tracks run 20-45s.
  */
-import { TRACK_WIDTH, SHOULDER } from './tracks';
+import { TRACK_WIDTH, SHOULDER, WALL_GAP } from './tracks';
 
 export const MAX_SPEED    = 92;
 export const REVERSE_MAX  = 22;     // backing up is slow, like it should be
@@ -24,11 +24,20 @@ export const STEER_RATE   = 2.1;    // rad/s at full steer, full grip
 export const CP_RADIUS    = TRACK_WIDTH + 6;
 
 // Barrier walls line both edges of the road — hitting one costs real speed.
-// The wall mesh's face sits at TRACK_WIDTH/2 + 1.0 from centerline (see
-// WallMeshes in DailyRacerScene.jsx); the car body is 2 units wide (1 unit
-// half-width), so the car's CENTER can only reach TRACK_WIDTH/2 or its outer
-// edge would visually poke through the wall.
-export const WALL_LIMIT   = TRACK_WIDTH / 2 - 0.05;  // max lateral offset
+// The wall mesh's face sits at width/2 + wallGap from centerline (see
+// WallMeshes in DailyRacerScene.jsx, both now per-point); the car body is 2
+// units wide (1 unit half-width), so the car's CENTER can only reach
+// width/2 + wallGap - CAR_HALF_WIDTH or its outer edge would visually poke
+// through the wall. Tracks can vary width/wallGap per segment (see
+// tracks.js) — tight, wall-hugging sections vs. wide sections with a big
+// grass margin before the wall — so this is computed per-point, not fixed.
+export const CAR_HALF_WIDTH = 1.0;
+export const WALL_LIMIT = TRACK_WIDTH / 2 + WALL_GAP - CAR_HALF_WIDTH - 0.05;  // default/reference
+export function wallLimitAt(track, idx) {
+  const width = track.widths?.[idx] ?? TRACK_WIDTH;
+  const gap   = track.wallGaps?.[idx] ?? WALL_GAP;
+  return width / 2 + gap - CAR_HALF_WIDTH - 0.05;
+}
 export const WALL_HIT_KEEP = 0.4;   // a slow hit keeps 40% of your speed (bounce)
 export const WALL_SCRAPE  = 1.4;    // extra drag per second while grinding
 
@@ -127,8 +136,9 @@ export function stepCar(rs, dt) {
   const nh = rs.track.headings[idx];
   const px = Math.cos(nh), pz = Math.sin(nh);
   const lateral = (car.x - np.x) * px + (car.z - np.z) * pz;
-  if (Math.abs(lateral) > WALL_LIMIT) {
-    const clamped = Math.sign(lateral) * WALL_LIMIT;
+  const wallLimit = wallLimitAt(rs.track, idx);
+  if (Math.abs(lateral) > wallLimit) {
+    const clamped = Math.sign(lateral) * wallLimit;
     car.x = np.x + px * clamped;
     car.z = np.z + pz * clamped;
     if (!rs.touchingWall) {
@@ -148,7 +158,7 @@ export function stepCar(rs, dt) {
       }
     }
     rs.touchingWall = true;
-  } else if (Math.abs(lateral) < WALL_LIMIT - 0.6) {
+  } else if (Math.abs(lateral) < wallLimit - 0.6) {
     rs.touchingWall = false;
   }
 

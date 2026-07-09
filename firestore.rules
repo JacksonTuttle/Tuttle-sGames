@@ -290,7 +290,8 @@ service cloud.firestore {
         'The Snail': 16619, 'Boulevard Blast': 16673, 'Serpent Pass': 13413,
         'Grand Loop': 18836, 'Switchback Summit': 14369, 'Velocity Vale': 18434,
         'The Corkscrew': 14630, 'Twin Rivers': 16228, 'Apex Alley': 12217,
-        'Coastal Cruise': 17152, 'Thunder Road': 16858, 'The Gauntlet Run': 14663
+        'Coastal Cruise': 17152, 'Thunder Road': 16858, 'The Gauntlet Run': 14663,
+        'Red Bull Ring': 21336
       };
     }
     function isPlausibleRacerTime(data, field) {

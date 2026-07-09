@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { TRACKS, buildTrack } from '../../../pages/games/dailyRacer/utils/tracks';
 import {
   createRaceState, stepCar, formatRaceTime, nearestOnTrack,
-  MAX_SPEED, WALL_LIMIT, WALL_HIT_KEEP, CRASH_SPEED, sectorDurations,
+  MAX_SPEED, WALL_LIMIT, WALL_HIT_KEEP, CRASH_SPEED, sectorDurations, wallLimitAt,
 } from '../../../pages/games/dailyRacer/utils/physics';
 
 const track = TRACKS[0];
@@ -109,6 +109,25 @@ describe('driving', () => {
     expect(rs.phase).toBe('racing');
     expect(rs.crashCount).toBe(0);
     expect(Math.abs(rs.car.speed)).toBeCloseTo((CRASH_SPEED - 5) * WALL_HIT_KEEP, 0);
+  });
+
+  it('a wide section with a big grass gap lets you wander much farther before the wall', () => {
+    const wide = buildTrack({
+      name: 'Test Wide', difficulty: 'Easy',
+      segments: [{ type: 'straight', len: 600, width: 20, wallGap: 8 }],
+    });
+    // Far enough along the straight that the width/wallGap ramp has settled
+    const idx = wide.points.length - 5;
+    expect(wallLimitAt(wide, idx)).toBeGreaterThan(WALL_LIMIT + 5);
+  });
+
+  it('a narrow, tight-wall section has a much smaller wall limit', () => {
+    const tight = buildTrack({
+      name: 'Test Tight', difficulty: 'Hard',
+      segments: [{ type: 'straight', len: 600, width: 10, wallGap: 0.2 }],
+    });
+    const idx = tight.points.length - 5;
+    expect(wallLimitAt(tight, idx)).toBeLessThan(WALL_LIMIT - 3);
   });
 });
 

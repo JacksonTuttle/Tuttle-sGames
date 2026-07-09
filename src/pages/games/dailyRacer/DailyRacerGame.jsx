@@ -46,6 +46,7 @@ export default function DailyRacerGame() {
   const [leaderboard, setLeaderboard] = useState([]);
   const [lbLoaded, setLbLoaded] = useState(false);
   const [showPicker, setShowPicker] = useState(false);
+  const [trackSort, setTrackSort] = useState('name'); // 'name' | 'length' | 'difficulty' — admin track picker
   const [adminConfirm, setAdminConfirm] = useState(null); // 'reset' | 'track'
   const [leaveConfirm, setLeaveConfirm] = useState(false);
   const [lbDate, setLbDate] = useState(todayDateStr());
@@ -522,6 +523,25 @@ export default function DailyRacerGame() {
   );
 
   if (showPicker) {
+    const DIFFICULTY_ORDER = { Easy: 0, Medium: 1, Hard: 2 };
+    const SORTERS = {
+      name: (a, b) => a.name.localeCompare(b.name),
+      length: (a, b) => a.length - b.length,
+      difficulty: (a, b) => DIFFICULTY_ORDER[a.difficulty] - DIFFICULTY_ORDER[b.difficulty] || a.name.localeCompare(b.name),
+    };
+    const sortBtn = (key, label) => (
+      <button
+        onClick={() => setTrackSort(key)}
+        style={{
+          flex: 1, padding: '7px 0', borderRadius: 8, cursor: 'pointer', fontSize: '0.76rem', fontWeight: 700,
+          background: trackSort === key ? 'rgba(74,222,128,0.16)' : 'rgba(255,255,255,0.05)',
+          border: `1px solid ${trackSort === key ? 'rgba(74,222,128,0.4)' : 'rgba(255,255,255,0.1)'}`,
+          color: trackSort === key ? '#4ade80' : 'rgba(255,255,255,0.55)',
+        }}
+      >
+        {label}
+      </button>
+    );
     return (
       <div className="dg-screen">
         <div className="dg-header">
@@ -533,7 +553,12 @@ export default function DailyRacerGame() {
           <p style={{ fontSize: '0.78rem', color: 'rgba(255,255,255,0.4)', textAlign: 'center', margin: '0 0 12px' }}>
             Runs as practice — time is not submitted.
           </p>
-          {[...TRACKS].sort((a, b) => a.length - b.length).map(t => (
+          <div style={{ display: 'flex', gap: 6, marginBottom: 10 }}>
+            {sortBtn('name', 'Name')}
+            {sortBtn('length', 'Length')}
+            {sortBtn('difficulty', 'Difficulty')}
+          </div>
+          {[...TRACKS].sort(SORTERS[trackSort]).map(t => (
             <button
               key={t.name}
               onClick={() => { setShowPicker(false); startRun(t, true); }}

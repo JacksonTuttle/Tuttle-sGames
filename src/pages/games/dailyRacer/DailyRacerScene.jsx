@@ -12,7 +12,7 @@
 import { useRef, useMemo, useEffect } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
-import { TRACK_WIDTH } from './utils/tracks';
+import { TRACK_WIDTH, WALL_GAP } from './utils/tracks';
 import { stepCar, MAX_SPEED } from './utils/physics';
 
 const ROAD_Y = 0.02;
@@ -21,11 +21,11 @@ const ROAD_Y = 0.02;
 function RoadMesh({ track }) {
   const geom = useMemo(() => {
     const pts = track.points;
-    const half = TRACK_WIDTH / 2;
     const verts = [];
     const uvs = [];
     for (let i = 0; i < pts.length; i++) {
       const h = track.headings[i];
+      const half = (track.widths?.[i] ?? TRACK_WIDTH) / 2;
       const px = Math.cos(h), pz = Math.sin(h);   // perpendicular (right side)
       verts.push(pts[i].x - px * half, ROAD_Y, pts[i].z - pz * half);
       verts.push(pts[i].x + px * half, ROAD_Y, pts[i].z + pz * half);
@@ -55,12 +55,12 @@ function RoadMesh({ track }) {
 function WallMeshes({ track }) {
   const geoms = useMemo(() => {
     const pts = track.points;
-    const off = TRACK_WIDTH / 2 + 1.0;
     const H = 1.5;
     const makeSide = (sign) => {
       const verts = [];
       for (let i = 0; i < pts.length; i++) {
         const h = track.headings[i];
+        const off = (track.widths?.[i] ?? TRACK_WIDTH) / 2 + (track.wallGaps?.[i] ?? WALL_GAP);
         const px = Math.cos(h), pz = Math.sin(h);
         const x = pts[i].x + sign * px * off;
         const z = pts[i].z + sign * pz * off;
@@ -92,11 +92,11 @@ function WallMeshes({ track }) {
 function EdgeLines({ track }) {
   const geom = useMemo(() => {
     const pts = track.points;
-    const half = TRACK_WIDTH / 2;
     const makeSide = (sign) => {
       const v = [];
       for (let i = 0; i < pts.length; i++) {
         const h = track.headings[i];
+        const half = (track.widths?.[i] ?? TRACK_WIDTH) / 2;
         const px = Math.cos(h), pz = Math.sin(h);
         v.push(new THREE.Vector3(pts[i].x + sign * px * (half - 0.5), ROAD_Y + 0.02, pts[i].z + sign * pz * (half - 0.5)));
       }
@@ -119,7 +119,7 @@ function TrackMarkers({ track }) {
     const make = (idx) => {
       const p = track.points[idx];
       const h = track.headings[idx];
-      return { x: p.x, z: p.z, rotY: -h };
+      return { x: p.x, z: p.z, rotY: -h, width: track.widths?.[idx] ?? TRACK_WIDTH };
     };
     return {
       cps: track.checkpoints.map(make),
@@ -131,13 +131,13 @@ function TrackMarkers({ track }) {
   const arch = (m, color, key) => (
     <group key={key} position={[m.x, 0, m.z]} rotation={[0, m.rotY, 0]}>
       {[-1, 1].map(s => (
-        <mesh key={s} position={[s * (TRACK_WIDTH / 2 + 1), 3, 0]} castShadow>
+        <mesh key={s} position={[s * (m.width / 2 + 1), 3, 0]} castShadow>
           <boxGeometry args={[0.7, 6, 0.7]} />
           <meshLambertMaterial color="#d8dce4" />
         </mesh>
       ))}
       <mesh position={[0, 6.2, 0]}>
-        <boxGeometry args={[TRACK_WIDTH + 3.4, 0.9, 0.9]} />
+        <boxGeometry args={[m.width + 3.4, 0.9, 0.9]} />
         <meshLambertMaterial color={color} />
       </mesh>
     </group>
@@ -150,8 +150,8 @@ function TrackMarkers({ track }) {
       {/* Checkered strip on the road at the finish */}
       <group position={[markers.finish.x, ROAD_Y + 0.03, markers.finish.z]} rotation={[0, markers.finish.rotY, 0]}>
         {Array.from({ length: 8 }, (_, i) => (
-          <mesh key={i} position={[-TRACK_WIDTH / 2 + (i + 0.5) * (TRACK_WIDTH / 8), 0, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-            <planeGeometry args={[TRACK_WIDTH / 8, 3]} />
+          <mesh key={i} position={[-markers.finish.width / 2 + (i + 0.5) * (markers.finish.width / 8), 0, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+            <planeGeometry args={[markers.finish.width / 8, 3]} />
             <meshBasicMaterial color={i % 2 ? '#111' : '#f4f4f4'} />
           </mesh>
         ))}
@@ -163,8 +163,10 @@ function TrackMarkers({ track }) {
 // ── F1 START GANTRY — five red lights over the start line ────────────────────
 function StartGantry({ track, lightsRef }) {
   const bulbRefs = useRef([]);
-  const p = track.points[2] ?? track.points[0];
-  const h = track.headings[2] ?? track.headings[0];
+  const gantryIdx = track.points[2] ? 2 : 0;
+  const p = track.points[gantryIdx];
+  const h = track.headings[gantryIdx];
+  const width = track.widths?.[gantryIdx] ?? TRACK_WIDTH;
 
   useFrame(() => {
     const lit = lightsRef.current?.lit ?? 0;
@@ -180,13 +182,13 @@ function StartGantry({ track, lightsRef }) {
   return (
     <group position={[p.x, 0, p.z]} rotation={[0, -h, 0]}>
       {[-1, 1].map(s => (
-        <mesh key={s} position={[s * (TRACK_WIDTH / 2 + 1.4), 4, 0]} castShadow>
+        <mesh key={s} position={[s * (width / 2 + 1.4), 4, 0]} castShadow>
           <boxGeometry args={[0.8, 8, 0.8]} />
           <meshLambertMaterial color="#c8ccd4" />
         </mesh>
       ))}
       <mesh position={[0, 8.2, 0]} castShadow>
-        <boxGeometry args={[TRACK_WIDTH + 4.6, 1.6, 1.2]} />
+        <boxGeometry args={[width + 4.6, 1.6, 1.2]} />
         <meshLambertMaterial color="#15181e" />
       </mesh>
       {[0, 1, 2, 3, 4].map(i => (
