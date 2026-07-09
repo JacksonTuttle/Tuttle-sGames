@@ -252,6 +252,7 @@ function Car({ rsRef }) {
 function GhostCar({ rsRef, trajectory }) {
   const groupRef = useRef();
   const idxRef = useRef(0);
+  const cabinEdges = useMemo(() => new THREE.EdgesGeometry(new THREE.BoxGeometry(1.35, 0.5, 1.7)), []);
 
   useFrame(() => {
     const rs = rsRef.current;
@@ -289,14 +290,39 @@ function GhostCar({ rsRef, trajectory }) {
 
   return (
     <group ref={groupRef} visible={false}>
+      {/* body */}
       <mesh position={[0, 0.75, 0]}>
         <boxGeometry args={[2.0, 0.65, 4.0]} />
-        <meshBasicMaterial color="#60a5fa" transparent opacity={0.4} depthWrite={false} />
+        <meshBasicMaterial color="#60a5fa" transparent opacity={0.38} depthWrite={false} />
       </mesh>
+      {/* cabin */}
       <mesh position={[0, 1.22, 0.25]}>
         <boxGeometry args={[1.35, 0.5, 1.7]} />
-        <meshBasicMaterial color="#93c5fd" transparent opacity={0.35} depthWrite={false} />
+        <meshBasicMaterial color="#93c5fd" transparent opacity={0.34} depthWrite={false} />
       </mesh>
+      {/* spoiler */}
+      <mesh position={[0, 1.35, 1.85]}>
+        <boxGeometry args={[2.15, 0.14, 0.55]} />
+        <meshBasicMaterial color="#60a5fa" transparent opacity={0.34} depthWrite={false} />
+      </mesh>
+      {/* wheels */}
+      {[[-1.05, -1.3], [1.05, -1.3], [-1.05, 1.35], [1.05, 1.35]].map(([wx, wz], i) => (
+        <mesh key={i} position={[wx, 0.42, wz]} rotation={[0, 0, Math.PI / 2]}>
+          <cylinderGeometry args={[0.42, 0.42, 0.4, 12]} />
+          <meshBasicMaterial color="#1e3a5f" transparent opacity={0.4} depthWrite={false} />
+        </mesh>
+      ))}
+      {/* tail lights */}
+      {[-0.7, 0.7].map((wx, i) => (
+        <mesh key={i} position={[wx, 0.8, 2.02]}>
+          <boxGeometry args={[0.34, 0.2, 0.06]} />
+          <meshBasicMaterial color="#bfe0ff" transparent opacity={0.6} depthWrite={false} />
+        </mesh>
+      ))}
+      {/* thin bright outline along the roofline so the silhouette reads at a glance */}
+      <lineSegments position={[0, 1.22, 0.25]} geometry={cabinEdges}>
+        <lineBasicMaterial color="#bfe0ff" transparent opacity={0.55} />
+      </lineSegments>
     </group>
   );
 }
