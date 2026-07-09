@@ -35,7 +35,7 @@
 /* ── HUD ── */
 .dr-timer {
   position: absolute;
-  bottom: 18px;
+  top: 14px;
   left: 50%;
   transform: translateX(-50%);
   font-family: var(--font-display);
@@ -49,7 +49,7 @@
 
 .dr-speed {
   position: absolute;
-  bottom: 20px;
+  top: 18px;
   right: 16px;
   font-size: 1.15rem;
   font-weight: 800;
@@ -65,18 +65,34 @@
   opacity: 0.7;
 }
 
+.dr-delta {
+  position: absolute;
+  top: 18px;
+  left: 16px;
+  font-size: 1.05rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 2px 10px rgba(0,0,0,0.8);
+  pointer-events: none;
+}
+.dr-delta.ahead  { color: #4ade80; }
+.dr-delta.behind { color: #f87171; }
+
 .dr-countdown-hint,
 .dr-hint {
   position: absolute;
-  top: 14px;
+  top: 62px;
   left: 50%;
   transform: translateX(-50%);
   font-size: 0.78rem;
   color: rgba(255,255,255,0.85);
   background: rgba(0,0,0,0.45);
-  border-radius: 999px;
-  padding: 6px 14px;
-  white-space: nowrap;
+  border-radius: 12px;
+  padding: 8px 16px;
+  max-width: min(88vw, 360px);
+  text-align: center;
+  white-space: normal;
+  line-height: 1.35;
   pointer-events: none;
 }
 

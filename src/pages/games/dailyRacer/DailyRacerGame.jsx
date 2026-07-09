@@ -56,6 +56,10 @@ export default function DailyRacerGame() {
   const [lastSectors, setLastSectors] = useState(null);
   const [lastSectorColors, setLastSectorColors] = useState(null);
   const myBestSectorsRef = useRef([null, null, null]);
+  const practiceBestSectorsRef = useRef([null, null, null]);
+  const [practiceBestSectors, setPracticeBestSectors] = useState([null, null, null]);
+  const deltaRefRef = useRef(null); // { cum: [s1, s1+s2, s1+s2+s3] } from your own best-today, practice runs only
+  const [deltaMs, setDeltaMs] = useState(null);
 
   // Race-run state
   const rsRef = useRef(null);
@@ -147,6 +151,18 @@ export default function DailyRacerGame() {
     setLastSectors(null);
     setLastSectorColors(null);
     setSubmitState('idle');
+    setDeltaMs(null);
+    // Delta (practice only): compare against your own best-today sectors,
+    // reconstructed from stored durations into cumulative checkpoints.
+    if (practice) {
+      const myBest = bestEntries.find(e => e.uid === user?.uid);
+      const s = myBest?.sectorMs;
+      deltaRefRef.current = (Array.isArray(s) && s.length === 3)
+        ? { cum: [s[0], s[0] + s[1], s[0] + s[1] + s[2]] }
+        : null;
+    } else {
+      deltaRefRef.current = null;
+    }
     setBootState('racing');
 
     // F1 sequence: five lights at a steady beat…
@@ -158,8 +174,9 @@ export default function DailyRacerGame() {
         playRaceBeep();
       }, 600 + i * LIGHT_INTERVAL_MS));
     }
-    // …then a RANDOM hold before they all go out — that's the start
-    const holdMs = 700 + Math.random() * 1800;
+    // …then a RANDOM hold before they all go out — anywhere from half a
+    // second to five, so the jump can't be timed/predicted.
+    const holdMs = 500 + Math.random() * 4500;
     countdownTimersRef.current.push(setTimeout(() => {
       lightsRef.current = { lit: 5, out: true };
       // Anyone holding early gets NOTHING — inputs are wiped and a fresh
@@ -175,7 +192,7 @@ export default function DailyRacerGame() {
       setRunPhase('racing');
       playRaceGo();
     }, 600 + 5 * LIGHT_INTERVAL_MS + holdMs));
-  }, []);
+  }, [bestEntries, user]);
 
   useEffect(() => () => clearCountdownTimers(), []);
 
@@ -227,8 +244,31 @@ export default function DailyRacerGame() {
     const id = setInterval(() => {
       const rs = rsRef.current;
       if (!rs || rs.phase !== 'racing') return;
-      setHudTime(performance.now() - rs.startedAt);
+      const elapsed = performance.now() - rs.startedAt;
+      setHudTime(elapsed);
       setHudSpeed(Math.round(Math.abs(rs.car.speed) * 2.4)); // display "km/h"
+
+      // Delta (practice only): interpolate the reference lap's cumulative
+      // sector time at the car's current position along the track.
+      const ref = deltaRefRef.current;
+      if (isPracticeRef.current && ref) {
+        const track = rs.track;
+        const cps = track.checkpoints;
+        let legStartIdx, legEndIdx, legStartTime, legEndTime;
+        if (rs.cpNext === 0) {
+          legStartIdx = 0; legEndIdx = cps[0]; legStartTime = 0; legEndTime = ref.cum[0];
+        } else if (rs.cpNext === 1) {
+          legStartIdx = cps[0]; legEndIdx = cps[1]; legStartTime = ref.cum[0]; legEndTime = ref.cum[1];
+        } else {
+          legStartIdx = cps[1]; legEndIdx = track.finishIdx; legStartTime = ref.cum[1]; legEndTime = ref.cum[2];
+        }
+        const span = legEndIdx - legStartIdx;
+        const frac = span > 0 ? Math.max(0, Math.min(1, (rs.nearestIdx - legStartIdx) / span)) : 0;
+        const refTime = legStartTime + frac * (legEndTime - legStartTime);
+        setDeltaMs(Math.round(elapsed - refTime));
+      } else {
+        setDeltaMs(null);
+      }
     }, 50);
     return () => clearInterval(id);
   }, [runPhase]);
@@ -266,6 +306,10 @@ export default function DailyRacerGame() {
           return isPurple ? 'purple' : isGreen ? 'green' : 'yellow';
         });
         myBestSectorsRef.current = myBestSectorsRef.current.map((b, i) => (b == null || sectorMs[i] < b ? sectorMs[i] : b));
+        if (isPracticeRef.current) {
+          practiceBestSectorsRef.current = practiceBestSectorsRef.current.map((b, i) => (b == null || sectorMs[i] < b ? sectorMs[i] : b));
+          setPracticeBestSectors([...practiceBestSectorsRef.current]);
+        }
       }
       setLastSectors(sectorMs);
       setLastSectorColors(sectorColors);
@@ -511,6 +555,33 @@ export default function DailyRacerGame() {
               </button>
             )}
           </div>
+          {(todayTime?.sectorMs || practiceBestSectors.some(v => v != null)) && (
+            <div className="dg-result-card" style={{ marginBottom: 16 }}>
+              <div className="dg-result-title">Your Best Sectors</div>
+              <div style={{ display: 'flex', gap: 20, marginTop: 8 }}>
+                <div style={{ flex: 1 }}>
+                  <div style={{ fontSize: '0.65rem', color: 'rgba(255,255,255,0.4)', fontWeight: 700, marginBottom: 4, letterSpacing: '0.04em' }}>
+                    OFFICIAL
+                  </div>
+                  {(todayTime?.sectorMs || [null, null, null]).map((ms, i) => (
+                    <div key={i} style={{ fontSize: '0.8rem', fontVariantNumeric: 'tabular-nums', color: 'rgba(255,255,255,0.85)' }}>
+                      S{i + 1}: {ms != null ? formatRaceTime(ms) : '—'}
+                    </div>
+                  ))}
+                </div>
+                <div style={{ flex: 1 }}>
+                  <div style={{ fontSize: '0.65rem', color: 'rgba(255,255,255,0.4)', fontWeight: 700, marginBottom: 4, letterSpacing: '0.04em' }}>
+                    PRACTICE (best)
+                  </div>
+                  {practiceBestSectors.map((ms, i) => (
+                    <div key={i} style={{ fontSize: '0.8rem', fontVariantNumeric: 'tabular-nums', color: 'rgba(255,255,255,0.85)' }}>
+                      S{i + 1}: {ms != null ? formatRaceTime(ms) : '—'}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
           {todayTime ? (
             <button className="dg-btn primary" style={{ marginBottom: 10 }} onClick={() => startRun(track, true)}>
               Practice Run
@@ -572,10 +643,16 @@ export default function DailyRacerGame() {
     // Best Possible Lap shouldn't depend on which tab you're looking at —
     // combine sector data from BOTH the official and best-incl-practice
     // boards so the number (and purple highlighting) is the same either way.
-    const combinedFieldBestSectors = [0, 1, 2].map(i => {
-      const vals = [...leaderboard, ...bestEntries].map(e => e.sectorMs?.[i]).filter(v => typeof v === 'number');
-      return vals.length ? Math.min(...vals) : null;
+    // Also track WHO set each fastest sector, for the click-to-expand detail.
+    const combinedFieldBestHolders = [0, 1, 2].map(i => {
+      let best = null;
+      for (const e of [...leaderboard, ...bestEntries]) {
+        const ms = e.sectorMs?.[i];
+        if (typeof ms === 'number' && (best == null || ms < best.ms)) best = { ms, name: e.name, uid: e.uid };
+      }
+      return best;
     });
+    const combinedFieldBestSectors = combinedFieldBestHolders.map(h => h?.ms ?? null);
     const combinedBestPossibleMs = combinedFieldBestSectors.every(v => v != null)
       ? combinedFieldBestSectors.reduce((a, b) => a + b, 0)
       : null;
@@ -635,11 +712,13 @@ export default function DailyRacerGame() {
             <RacerLeaderboard
               entries={leaderboard} myUid={user?.uid} loaded={lbLoaded} timeField="timeMs"
               fieldBestSectors={combinedFieldBestSectors} bestPossibleMs={combinedBestPossibleMs}
+              fieldBestHolders={combinedFieldBestHolders}
             />
           ) : (
             <RacerLeaderboard
               entries={bestEntries} myUid={user?.uid} loaded={bestLoaded} timeField="bestMs"
               fieldBestSectors={combinedFieldBestSectors} bestPossibleMs={combinedBestPossibleMs}
+              fieldBestHolders={combinedFieldBestHolders}
             />
           )}
           {isToday && lbBoard === 'official' && todayTime && !todayTime.dnf && (
@@ -677,12 +756,17 @@ export default function DailyRacerGame() {
         {/* HUD */}
         <div className="dr-timer">{formatRaceTime(runPhase === 'finished' ? finalMs : hudTime)}</div>
         <div className="dr-speed">{hudSpeed} <span>km/h</span></div>
+        {runPhase === 'racing' && isPracticeRef.current && deltaMs != null && (
+          <div className={`dr-delta ${deltaMs <= 0 ? 'ahead' : 'behind'}`}>
+            {deltaMs <= 0 ? '−' : '+'}{(Math.abs(deltaMs) / 1000).toFixed(2)}
+          </div>
+        )}
 
         {runPhase === 'countdown' && (
           <div className="dr-countdown-hint">Wait for lights out — then press &amp; drag up to launch. Holding early doesn't count!</div>
         )}
         {jumpMsg && (
-          <div className="dr-countdown-hint" style={{ top: 52, color: '#f87171', fontWeight: 700 }}>
+          <div className="dr-countdown-hint" style={{ color: '#f87171', fontWeight: 700 }}>
             ❌ Held too early — release and press again!
           </div>
         )}
@@ -725,8 +809,13 @@ export default function DailyRacerGame() {
               >
                 {isPracticeRef.current ? '🛠️ Share Practice Time' : '🏁 Share Time'}
               </button>
+              {isPracticeRef.current && !todayTime && practiceCount >= 3 && (
+                <div className="dr-finish-sub" style={{ color: '#facc15' }}>
+                  Practice attempts used — ready to race for real?
+                </div>
+              )}
               <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
-                {(isPracticeRef.current || todayTime) && (
+                {(isPracticeRef.current || todayTime) && !(isPracticeRef.current && !todayTime && practiceCount >= 3) && (
                   <button className="dg-btn" onClick={() => startRun(runTrack, true)}>Run Again</button>
                 )}
                 <button className="dg-btn primary" onClick={() => {

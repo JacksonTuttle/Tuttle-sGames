@@ -58,9 +58,10 @@ export function CommentBox({ uid, dateStr, initialComment }) {
 
 export default function RacerLeaderboard({
   entries, myUid, loaded, timeField = 'timeMs',
-  fieldBestSectors: fieldBestSectorsProp, bestPossibleMs: bestPossibleMsProp,
+  fieldBestSectors: fieldBestSectorsProp, bestPossibleMs: bestPossibleMsProp, fieldBestHolders,
 }) {
   const [expandedUid, setExpandedUid] = useState(null);
+  const [bestLapExpanded, setBestLapExpanded] = useState(false);
   const [friendUids,  setFriendUids]  = useState([]);
   const [pendingUids, setPendingUids] = useState([]);
   const [lbTab,       setLbTab]       = useState('global');
@@ -157,11 +158,31 @@ export default function RacerLeaderboard({
   return (
     <div className="dg-leaderboard">
       {bestPossibleMs != null && (
-        <div style={{
-          textAlign: 'center', fontSize: '0.78rem', color: 'rgba(255,255,255,0.55)',
-          marginBottom: 10, padding: '6px 10px', borderRadius: 8, background: 'rgba(178,102,255,0.08)',
-        }}>
+        <div
+          onClick={() => setBestLapExpanded(v => !v)}
+          style={{
+            textAlign: 'center', fontSize: '0.78rem', color: 'rgba(255,255,255,0.55)',
+            marginBottom: 10, padding: '6px 10px', borderRadius: 8, background: 'rgba(178,102,255,0.08)',
+            cursor: fieldBestHolders ? 'pointer' : 'default',
+          }}
+        >
           Best Possible Lap (today's fastest sectors combined): <strong style={{ color: '#c084fc' }}>{formatRaceTime(bestPossibleMs)}</strong>
+          {fieldBestHolders && <span style={{ marginLeft: 6, opacity: 0.6 }}>{bestLapExpanded ? '▲' : '▼'}</span>}
+          {bestLapExpanded && fieldBestHolders && (
+            <div style={{ display: 'flex', justifyContent: 'center', gap: 18, marginTop: 8, cursor: 'default' }} onClick={e => e.stopPropagation()}>
+              {fieldBestHolders.map((h, i) => (
+                <div key={i} style={{ textAlign: 'center' }}>
+                  <div style={{ fontSize: '0.62rem', color: 'rgba(255,255,255,0.4)', fontWeight: 700 }}>SECTOR {i + 1}</div>
+                  <div style={{ fontSize: '0.85rem', fontWeight: 800, color: '#c084fc', fontVariantNumeric: 'tabular-nums' }}>
+                    {h ? formatRaceTime(h.ms) : '—'}
+                  </div>
+                  <div style={{ fontSize: '0.68rem', color: 'rgba(255,255,255,0.55)', marginTop: 2 }}>
+                    {h ? h.name : '—'}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
       <div style={{ display: 'flex', gap: 8, marginBottom: 10 }}>
