@@ -60,6 +60,7 @@ export function createRaceState(track) {
     track,
     nearestIdx: 0,
     cpNext: 0,          // index into track.checkpoints
+    finishAlongPrev: null,   // signed distance past the finish line last frame — for crossing detection
     touchingWall: false,
     wallHits: 0,
     crashCount: 0,
@@ -177,9 +178,23 @@ export function stepCar(rs, dt) {
       rs.sectorTimes.push(Math.round(performance.now() - rs.startedAt));
     }
   } else {
-    // All checkpoints collected — look for the finish line
+    // All checkpoints collected — the clock only stops once the car has
+    // actually crossed the finish line's plane (not just gotten near the
+    // point), so a fast approach can't stop the timer early. "along" is the
+    // car's signed position past the line along the track's own forward
+    // direction there; crossing means it flips from behind (<=0) to ahead
+    // (>0) between two frames, while still roughly on the road (so cutting
+    // across the extended line far off to the side doesn't count).
     const fin = rs.track.points[rs.track.finishIdx];
-    if (Math.hypot(fin.x - car.x, fin.z - car.z) < CP_RADIUS) {
+    const finH = rs.track.headings[rs.track.finishIdx];
+    const fdx = Math.sin(finH), fdz = -Math.cos(finH);   // forward direction at the line
+    const pdx = Math.cos(finH), pdz = Math.sin(finH);    // perpendicular (lateral) direction
+    const dx = car.x - fin.x, dz = car.z - fin.z;
+    const along = dx * fdx + dz * fdz;
+    const lateral = dx * pdx + dz * pdz;
+    const finWidth = rs.track.widths?.[rs.track.finishIdx] ?? TRACK_WIDTH;
+    if (rs.finishAlongPrev == null) rs.finishAlongPrev = along;
+    if (rs.finishAlongPrev <= 0 && along > 0 && Math.abs(lateral) < finWidth / 2 + 4) {
       rs.phase = 'finished';
       rs.finishedAt = performance.now();
       rs.timeMs = Math.max(1, Math.round(rs.finishedAt - rs.startedAt));
@@ -187,6 +202,7 @@ export function stepCar(rs, dt) {
       car.speed = 0;
       justFinished = true;
     }
+    rs.finishAlongPrev = along;
   }
 
   // Ghost trajectory sample — throttled to GHOST_SAMPLE_MS, plus always one

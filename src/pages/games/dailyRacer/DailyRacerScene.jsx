@@ -9,7 +9,7 @@
  *   (arrow keys / WASD on desktop). Input only moves the car once the game
  *   phase is 'racing' — jump starts are physically impossible.
  */
-import { useRef, useMemo, useEffect } from 'react';
+import { useRef, useMemo, useLayoutEffect } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { TRACK_WIDTH, WALL_GAP } from './utils/tracks';
@@ -313,7 +313,11 @@ function GrandstandCrowd({ tierCount, standLength, dir, width, seed }) {
     }));
   }, [tierCount, standLength, seed]);
 
-  useEffect(() => {
+  // Layout effect (not a plain effect) — runs before the first paint, so the
+  // very first frame never shows instances sitting at their default identity
+  // transform (bunched at the world origin, i.e. the start line) before
+  // snapping to their real seats a frame later.
+  useLayoutEffect(() => {
     const mesh = ref.current;
     if (!mesh) return;
     const m = new THREE.Matrix4();
@@ -468,7 +472,9 @@ function Trees({ track }) {
   const trunkRef = useRef();
   const foliageRef = useRef();
 
-  useEffect(() => {
+  // Layout effect — see the same note in GrandstandCrowd: this must land
+  // before the first paint so trees don't flash at the world origin first.
+  useLayoutEffect(() => {
     const trunk = trunkRef.current, foliage = foliageRef.current;
     if (!trunk || !foliage) return;
     const m = new THREE.Matrix4();

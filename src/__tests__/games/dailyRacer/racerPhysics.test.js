@@ -133,6 +133,22 @@ describe('driving', () => {
 });
 
 describe('checkpoints & finish', () => {
+  // Finish position helpers — the clock only stops once the car has actually
+  // crossed the finish line's plane (see stepCar in physics.js), not just
+  // gotten near the point, so tests drive the car from just behind the line
+  // to just past it rather than teleporting straight onto it.
+  const finHeadingVec = (t) => {
+    const h = t.headings[t.finishIdx];
+    return { x: Math.sin(h), z: -Math.cos(h) };
+  };
+  const placeAtFinish = (rs, t, along) => {
+    const fin = t.points[t.finishIdx];
+    const fv = finHeadingVec(t);
+    rs.car.x = fin.x + fv.x * along;
+    rs.car.z = fin.z + fv.z * along;
+    rs.nearestIdx = t.finishIdx;
+  };
+
   it('requires checkpoints in order before the finish counts', () => {
     const rs = createRaceState(track);
     rs.phase = 'racing';
@@ -144,15 +160,17 @@ describe('checkpoints & finish', () => {
     stepCar(rs, 1 / 60);
     expect(rs.phase).toBe('racing');
 
-    // Now collect both checkpoints, then the finish works
+    // Now collect both checkpoints, then crossing the finish line works
     for (const cpIdx of track.checkpoints) {
       const cp = track.points[cpIdx];
       rs.car.x = cp.x; rs.car.z = cp.z;
       rs.nearestIdx = cpIdx;
       stepCar(rs, 1 / 60);
     }
-    rs.car.x = fin.x; rs.car.z = fin.z;
-    rs.nearestIdx = track.finishIdx - 2;
+    placeAtFinish(rs, track, -2);
+    stepCar(rs, 1 / 60);
+    expect(rs.phase).toBe('racing');   // still behind the line
+    placeAtFinish(rs, track, 2);
     stepCar(rs, 1 / 60);
     expect(rs.phase).toBe('finished');
     expect(rs.timeMs).toBeGreaterThan(0);
@@ -168,9 +186,9 @@ describe('checkpoints & finish', () => {
       rs.nearestIdx = cpIdx;
       stepCar(rs, 1 / 60);
     }
-    const fin = track.points[track.finishIdx];
-    rs.car.x = fin.x; rs.car.z = fin.z;
-    rs.nearestIdx = track.finishIdx - 2;
+    placeAtFinish(rs, track, -2);
+    stepCar(rs, 1 / 60);
+    placeAtFinish(rs, track, 2);
     stepCar(rs, 1 / 60);
 
     expect(rs.sectorTimes).toHaveLength(3);
