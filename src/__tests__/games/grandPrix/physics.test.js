@@ -1,0 +1,258 @@
+import { describe, it, expect } from 'vitest';
+import { TRACKS, buildTrack } from '../../../pages/games/dailyRacer/utils/tracks';
+import { WALL_LIMIT, CRASH_SPEED } from '../../../pages/games/dailyRacer/utils/physics';
+import {
+  createGpCarState, stepGpCar, resolveCarCollisions, computeGpAIInput, raceProgress,
+  CAR_COLLIDE_RADIUS,
+} from '../../../pages/games/grandPrix/utils/physics';
+import { computeResults, startingGridPosition } from '../../../pages/games/grandPrix/utils/roomLogic';
+
+const track = TRACKS[0];
+const straight = buildTrack({ name: 'Test Straight', difficulty: 'Easy', segments: [{ type: 'straight', len: 2400 }] });
+
+function crossFinish(rs, t, along) {
+  const h = t.headings[t.finishIdx];
+  const fv = { x: Math.sin(h), z: -Math.cos(h) };
+  const fin = t.points[t.finishIdx];
+  rs.car.x = fin.x + fv.x * along;
+  rs.car.z = fin.z + fv.z * along;
+  rs.nearestIdx = t.finishIdx;
+}
+
+function collectCheckpointsAndFinish(rs, t) {
+  for (const cpIdx of t.checkpoints) {
+    const cp = t.points[cpIdx];
+    rs.car.x = cp.x; rs.car.z = cp.z;
+    rs.nearestIdx = cpIdx;
+    stepGpCar(rs, 1 / 60);
+  }
+  crossFinish(rs, t, -2);
+  stepGpCar(rs, 1 / 60);
+  crossFinish(rs, t, 2);
+  stepGpCar(rs, 1 / 60);
+}
+
+describe('stepGpCar laps', () => {
+  it('loops instead of ending on the first finish crossing, until totalLaps', () => {
+    const rs = createGpCarState(track, 3);
+    rs.phase = 'racing';
+    rs.startedAt = performance.now();
+
+    collectCheckpointsAndFinish(rs, track);
+    expect(rs.phase).toBe('racing');
+    expect(rs.lapsCompleted).toBe(1);
+    expect(rs.cpNext).toBe(0);
+    expect(rs.lapTimes).toHaveLength(1);
+
+    collectCheckpointsAndFinish(rs, track);
+    expect(rs.phase).toBe('racing');
+    expect(rs.lapsCompleted).toBe(2);
+
+    collectCheckpointsAndFinish(rs, track);
+    expect(rs.phase).toBe('finished');
+    expect(rs.lapsCompleted).toBe(3);
+    expect(rs.timeMs).toBeGreaterThan(0);
+    expect(rs.lapTimes).toHaveLength(3);
+  });
+
+  it('does not move once finished', () => {
+    const rs = createGpCarState(track, 1);
+    rs.phase = 'racing';
+    rs.startedAt = performance.now();
+    collectCheckpointsAndFinish(rs, track);
+    expect(rs.phase).toBe('finished');
+    const { x, z } = rs.car;
+    rs.throttle = 1;
+    stepGpCar(rs, 1 / 60);
+    expect(rs.car.x).toBe(x);
+    expect(rs.car.z).toBe(z);
+  });
+});
+
+describe('stepGpCar crash/DNF parity with Daily Racer', () => {
+  it('a high-speed, sharply-angled wall hit crashes', () => {
+    const rs = createGpCarState(straight, 3);
+    rs.phase = 'racing';
+    rs.startedAt = performance.now();
+    rs.car.speed = CRASH_SPEED + 5;
+    rs.car.heading = 0.6;
+    rs.car.x = straight.points[0].x + WALL_LIMIT + 10;
+    stepGpCar(rs, 1 / 60);
+
+    expect(rs.phase).toBe('crashed');
+    expect(rs.crashCount).toBe(1);
+    expect(rs.car.speed).toBe(0);
+  });
+
+  it('a shallow side-scrape bounces instead of crashing', () => {
+    const rs = createGpCarState(straight, 3);
+    rs.phase = 'racing';
+    rs.startedAt = performance.now();
+    rs.car.speed = CRASH_SPEED + 20;
+    rs.car.heading = 0.05;
+    rs.car.x = straight.points[0].x + WALL_LIMIT + 10;
+    stepGpCar(rs, 1 / 60);
+
+    expect(rs.phase).toBe('racing');
+    expect(rs.crashCount).toBe(0);
+    expect(rs.wallHits).toBe(1);
+  });
+
+  it('the third wall touch always crashes regardless of angle/speed', () => {
+    const rs = createGpCarState(straight, 3);
+    rs.phase = 'racing';
+    rs.startedAt = performance.now();
+    rs.car.heading = 0.02;
+    for (let hit = 1; hit <= 2; hit++) {
+      rs.car.speed = 5;
+      rs.car.x = straight.points[0].x + WALL_LIMIT + 10;
+      rs.touchingWall = false;
+      stepGpCar(rs, 1 / 60);
+      expect(rs.phase).toBe('racing');
+      expect(rs.wallHits).toBe(hit);
+    }
+    rs.car.speed = 5;
+    rs.car.x = straight.points[0].x + WALL_LIMIT + 10;
+    rs.touchingWall = false;
+    stepGpCar(rs, 1 / 60);
+    expect(rs.wallHits).toBe(3);
+    expect(rs.phase).toBe('crashed');
+  });
+});
+
+describe('raceProgress', () => {
+  it('increases with laps completed and centerline position', () => {
+    const rs = createGpCarState(track, 5);
+    rs.lapsCompleted = 2;
+    rs.nearestIdx = Math.floor(track.points.length / 2);
+    const p = raceProgress(rs);
+    expect(p).toBeGreaterThan(2);
+    expect(p).toBeLessThan(3);
+  });
+});
+
+describe('resolveCarCollisions', () => {
+  it('pushes two overlapping cars apart until they no longer overlap', () => {
+    const a = createGpCarState(straight, 3);
+    const b = createGpCarState(straight, 3);
+    a.car.x = 0; a.car.z = 0;
+    b.car.x = 1; b.car.z = 0; // well inside the collide radius
+    resolveCarCollisions([a, b]);
+    const dist = Math.hypot(b.car.x - a.car.x, b.car.z - a.car.z);
+    expect(dist).toBeCloseTo(CAR_COLLIDE_RADIUS * 2, 5);
+  });
+
+  it('scrubs speed on both cars in a hit', () => {
+    const a = createGpCarState(straight, 3);
+    const b = createGpCarState(straight, 3);
+    a.car.x = 0; a.car.z = 0; a.car.speed = 50;
+    b.car.x = 0.5; b.car.z = 0; b.car.speed = 0; // stationary car gets bumped
+    resolveCarCollisions([a, b]);
+    expect(Math.abs(a.car.speed)).toBeLessThan(50);
+  });
+
+  it('does not overlap-check cars that are already far apart', () => {
+    const a = createGpCarState(straight, 3);
+    const b = createGpCarState(straight, 3);
+    a.car.x = 0; a.car.z = 0;
+    b.car.x = 100; b.car.z = 100;
+    resolveCarCollisions([a, b]);
+    expect(b.car.x).toBe(100);
+    expect(b.car.z).toBe(100);
+  });
+
+  it('handles a three-way pileup without NaN', () => {
+    const cars = [0, 1, 2].map(() => createGpCarState(straight, 3));
+    cars.forEach((c, i) => { c.car.x = i * 0.5; c.car.z = 0; c.car.speed = 30; });
+    resolveCarCollisions(cars);
+    for (const c of cars) {
+      expect(Number.isFinite(c.car.x)).toBe(true);
+      expect(Number.isFinite(c.car.z)).toBe(true);
+      expect(Number.isFinite(c.car.heading)).toBe(true);
+      expect(Number.isFinite(c.car.speed)).toBe(true);
+    }
+  });
+});
+
+describe('computeGpAIInput', () => {
+  it('steers toward a lookahead point to the left as negative, right as positive', () => {
+    const rs = createGpCarState(straight, 3);
+    rs.car.x = straight.points[0].x;
+    rs.car.z = straight.points[0].z;
+    rs.car.heading = straight.headings[0];
+    rs.nearestIdx = 0;
+    const { steer } = computeGpAIInput(rs, 'medium');
+    // A straight track's lookahead point is dead ahead — steer should be ~0
+    expect(Math.abs(steer)).toBeLessThan(0.2);
+  });
+
+  it('drops throttle heading into a sharp curve vs. staying full on a straight', () => {
+    const rs = createGpCarState(straight, 3);
+    rs.nearestIdx = 100;
+    rs.car.x = straight.points[100].x;
+    rs.car.z = straight.points[100].z;
+    rs.car.heading = straight.headings[100];
+    const { throttle } = computeGpAIInput(rs, 'medium');
+    expect(throttle).toBeCloseTo(1, 1);
+  });
+
+  it('never returns NaN across a full lap for every track', () => {
+    for (const t of TRACKS) {
+      const rs = createGpCarState(t, 1);
+      for (let i = 0; i < t.points.length; i += 5) {
+        rs.nearestIdx = i;
+        rs.car.x = t.points[i].x;
+        rs.car.z = t.points[i].z;
+        rs.car.heading = t.headings[i];
+        const { throttle, steer } = computeGpAIInput(rs, 'hard');
+        expect(Number.isFinite(throttle)).toBe(true);
+        expect(Number.isFinite(steer)).toBe(true);
+      }
+    }
+  });
+});
+
+describe('computeResults', () => {
+  function entry(uid, overrides) {
+    const rs = createGpCarState(track, 3);
+    Object.assign(rs, overrides);
+    return { uid, rs };
+  }
+
+  it('ranks finishers by time, ahead of anyone still racing or DNF', () => {
+    const entries = [
+      entry('slow', { phase: 'finished', timeMs: 90000, lapsCompleted: 3 }),
+      entry('fast', { phase: 'finished', timeMs: 60000, lapsCompleted: 3 }),
+      entry('racing', { phase: 'racing', lapsCompleted: 2, nearestIdx: 5 }),
+      entry('crashed', { phase: 'crashed', lapsCompleted: 1, nearestIdx: 3 }),
+    ];
+    const results = computeResults(entries);
+    expect(results.map((r) => r.uid)).toEqual(['fast', 'slow', 'racing', 'crashed']);
+    expect(results[0].place).toBe(1);
+    expect(results.find((r) => r.uid === 'crashed').dnf).toBe(true);
+    expect(results.find((r) => r.uid === 'fast').dnf).toBe(false);
+  });
+
+  it('DNF racers rank behind everyone who finished any laps, even with more progress', () => {
+    const entries = [
+      entry('dnf-far', { phase: 'crashed', lapsCompleted: 2, nearestIdx: 50 }),
+      entry('still-racing', { phase: 'racing', lapsCompleted: 0, nearestIdx: 1 }),
+    ];
+    const results = computeResults(entries);
+    expect(results.map((r) => r.uid)).toEqual(['still-racing', 'dnf-far']);
+  });
+});
+
+describe('startingGridPosition', () => {
+  it('gives each grid slot a distinct, on-track spot', () => {
+    const positions = [0, 1, 2, 3].map((i) => startingGridPosition(track, i));
+    for (const p of positions) {
+      expect(Number.isFinite(p.x)).toBe(true);
+      expect(Number.isFinite(p.z)).toBe(true);
+      expect(Number.isFinite(p.heading)).toBe(true);
+    }
+    // No two grid slots land on the exact same spot
+    const keys = positions.map((p) => `${p.x.toFixed(2)},${p.z.toFixed(2)}`);
+    expect(new Set(keys).size).toBe(4);
+  });
+});

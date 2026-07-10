@@ -71,6 +71,7 @@ export default function GamesPage() {
   const crapsStatus = statusFor(gameStatus, "craps");
   const dgStatus = statusFor(gameStatus, "dailyGolf");
   const drStatus = statusFor(gameStatus, "dailyRacer");
+  const gpStatus = statusFor(gameStatus, "grandPrix");
 
   const canSee = (status) =>
     admin || (beta && !HIDDEN_FOR_BETA.includes(status)) || !HIDDEN_FOR_NON_ADMIN.includes(status);
@@ -80,6 +81,7 @@ export default function GamesPage() {
   const showCraps = canSee(crapsStatus);
   const showDg   = canSee(dgStatus);
   const showDr   = canSee(drStatus);
+  const showGrandPrix = canSee(gpStatus);
 
   return (
     <div className="games-page">
@@ -244,38 +246,64 @@ export default function GamesPage() {
         </div>
       )}
 
-      {/* DAILY RACER CARD */}
-      {showDr && (
+      {/* RACING CARD — Daily Time Trial + Grand Prix, one card, independent gating */}
+      {(showDr || showGrandPrix) && (
         <div className="game-card" style={{ backgroundImage: "url('/dailyracing.jpg')" }}>
           <div className="game-header" onClick={() => setDrOpen(!drOpen)}>
             <h2>
-              Daily Racer
-              {admin && drStatus !== "enabled" && (
-                <span className={`game-status-badge ${drStatus}`}>{ADMIN_BADGE_LABELS[drStatus]}</span>
+              Racing
+              {admin && showDr && drStatus !== "enabled" && (
+                <span className={`game-status-badge ${drStatus}`}>Time Trial: {ADMIN_BADGE_LABELS[drStatus]}</span>
+              )}
+              {admin && showGrandPrix && gpStatus !== "enabled" && (
+                <span className={`game-status-badge ${gpStatus}`}>Grand Prix: {ADMIN_BADGE_LABELS[gpStatus]}</span>
               )}
             </h2>
             {drOpen ? <ChevronUp size={24} /> : <ChevronDown size={24} />}
           </div>
 
-          {drStatus === "test-all" && (
+          {(drStatus === "test-all" || gpStatus === "test-all") && (
             <div className="game-test-note">This game is in test mode — you may run into bugs.</div>
           )}
 
           <div
             className="game-expand"
             style={{
-              maxHeight: drOpen ? "300px" : "0px",
+              maxHeight: drOpen ? "400px" : "0px",
               opacity: drOpen ? 1 : 0,
               padding: drOpen ? "15px 0" : "0",
               pointerEvents: drOpen ? "auto" : "none",
             }}
           >
             <div style={{ padding: "0 0 10px", fontSize: "0.85rem", color: "rgba(255,255,255,0.6)", lineHeight: 1.5 }}>
-              A new track every day. F1 start lights, one shot at the clock — fastest time takes the crown!
+              A new track every day, or race your friends head-to-head in a Grand Prix — bump and all.
             </div>
-            <button className="game-btn" onClick={() => navigate("/daily-racer")}>
-              Race Today's Track
-            </button>
+            {showDr && (
+              <button className="game-btn" onClick={() => navigate("/daily-racer")}>
+                Daily Time Trial
+              </button>
+            )}
+            {showGrandPrix && (
+              <>
+                <button className="game-btn" onClick={() => navigate("/grand-prix/host")}>
+                  Host a Grand Prix
+                </button>
+                <button className="game-btn" onClick={() => navigate("/grand-prix/join")}>
+                  Join a Grand Prix
+                </button>
+                <button className="game-btn" onClick={() => navigate("/grand-prix/ai")}>
+                  Play Against AI
+                </button>
+              </>
+            )}
+            {(showDr || showGrandPrix) && (
+              <button
+                className="game-btn"
+                onClick={() => navigate(showGrandPrix ? "/grand-prix/how-to-play" : "/daily-racer")}
+              >
+                How to Play
+              </button>
+            )}
           </div>
         </div>
       )}

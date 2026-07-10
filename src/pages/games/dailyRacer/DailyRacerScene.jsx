@@ -18,7 +18,12 @@ import { stepCar, MAX_SPEED } from './utils/physics';
 const ROAD_Y = 0.02;
 
 // ── ROAD RIBBON ───────────────────────────────────────────────────────────────
-function RoadMesh({ track }) {
+// A handful of these building-block components (marked `export`) are reused
+// as-is by GrandPrixScene.jsx for multiplayer racing on the same tracks —
+// track/scenery rendering doesn't need to change for that, only the car(s)
+// and camera rig do. Left otherwise untouched so Daily Racer itself can't
+// regress from that reuse.
+export function RoadMesh({ track }) {
   const geom = useMemo(() => {
     const pts = track.points;
     const verts = [];
@@ -52,7 +57,7 @@ function RoadMesh({ track }) {
 }
 
 // Barrier walls lining both edges — Trackmania-style light rails
-function WallMeshes({ track }) {
+export function WallMeshes({ track }) {
   const geoms = useMemo(() => {
     const pts = track.points;
     const H = 1.5;
@@ -89,7 +94,7 @@ function WallMeshes({ track }) {
 }
 
 // White edge lines along both sides of the road
-function EdgeLines({ track }) {
+export function EdgeLines({ track }) {
   const geom = useMemo(() => {
     const pts = track.points;
     const makeSide = (sign) => {
@@ -114,7 +119,7 @@ function EdgeLines({ track }) {
 }
 
 // Checkpoint arches + checkered finish strip
-function TrackMarkers({ track }) {
+export function TrackMarkers({ track }) {
   const markers = useMemo(() => {
     const make = (idx) => {
       const p = track.points[idx];
@@ -197,7 +202,7 @@ function useFinishSignTexture() {
     return tex;
   }, []);
 }
-function FinishAheadSign({ track }) {
+export function FinishAheadSign({ track }) {
   const tex = useFinishSignTexture();
   const m = useMemo(() => {
     const idx = Math.max(0, track.finishIdx - 15);
@@ -257,7 +262,7 @@ function trackClearance(track, x, z) {
 }
 
 // A ring of low-poly peaks well outside the walls — a mountain backdrop.
-function Mountains({ track }) {
+export function Mountains({ track }) {
   const peaks = useMemo(() => {
     const rand = seededRand(trackSeed(track.name, 0x9e3779b9));
     const xs = track.points.map(p => p.x), zs = track.points.map(p => p.z);
@@ -398,7 +403,7 @@ function standClearance(track, idx, dir, width) {
   return worst;
 }
 
-function Grandstands({ track }) {
+export function Grandstands({ track }) {
   const stands = useMemo(() => {
     const n = track.points.length;
     const rand = seededRand(trackSeed(track.name, 0x1234abcd));
@@ -445,7 +450,7 @@ function Grandstands({ track }) {
 
 // Sparse pine trees along both edges of the track, outside the wall — two
 // instanced draw calls (trunks + foliage) no matter how many trees there are.
-function Trees({ track }) {
+export function Trees({ track }) {
   const trees = useMemo(() => {
     const rand = seededRand(trackSeed(track.name, 0x51ed270b));
     const pts = track.points;
@@ -515,7 +520,7 @@ function Trees({ track }) {
 }
 
 // ── F1 START GANTRY — five red lights over the start line ────────────────────
-function StartGantry({ track, lightsRef }) {
+export function StartGantry({ track, lightsRef }) {
   const bulbRefs = useRef([]);
   const gantryIdx = track.points[2] ? 2 : 0;
   const p = track.points[gantryIdx];
@@ -560,7 +565,9 @@ function StartGantry({ track, lightsRef }) {
 }
 
 // ── CAR ───────────────────────────────────────────────────────────────────────
-function Car({ rsRef }) {
+// `bodyColor` lets GrandPrixScene.jsx render multiple visually-distinct cars
+// from this same component; Daily Racer's single car keeps its default gold.
+export function Car({ rsRef, bodyColor = '#d4af6a' }) {
   const groupRef = useRef();
 
   useFrame(() => {
@@ -575,7 +582,7 @@ function Car({ rsRef }) {
       {/* body */}
       <mesh position={[0, 0.75, 0]} castShadow>
         <boxGeometry args={[2.0, 0.65, 4.0]} />
-        <meshLambertMaterial color="#d4af6a" />
+        <meshLambertMaterial color={bodyColor} />
       </mesh>
       <mesh position={[0, 1.22, 0.25]} castShadow>
         <boxGeometry args={[1.35, 0.5, 1.7]} />
@@ -686,7 +693,7 @@ function GhostCar({ rsRef, trajectory }) {
 // ── EXPLOSION — high-speed wall crash (see CRASH_SPEED in physics.js) ────────
 const EXPLOSION_PARTICLES = 14;
 const EXPLOSION_DURATION = 0.9; // seconds
-function Explosion({ crashInfoRef }) {
+export function Explosion({ crashInfoRef }) {
   const groupRef = useRef();
   const shownIdRef = useRef(0);
   const startRef = useRef(0);

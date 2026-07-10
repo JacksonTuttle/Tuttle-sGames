@@ -16,6 +16,7 @@ const ADMIN_GAMES = [
   { key: "craps", label: "Craps" },
   { key: "dailyGolf", label: "Daily Golf" },
   { key: "dailyRacer", label: "Daily Racer" },
+  { key: "grandPrix", label: "Grand Prix" },
 ];
 
 const STATUS_LABELS = {

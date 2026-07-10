@@ -1,0 +1,419 @@
+/**
+ * GrandPrixAIGame — solo Grand Prix against AI opponents. No room, no
+ * Firestore networking at all — everything (your car + every AI car +
+ * collisions) is simulated locally in one rAF loop, same relationship to
+ * GrandPrixRace.jsx that GolfAIGame.jsx has to GolfMultiplayerGame.jsx.
+ */
+import { useState, useRef, useEffect, useCallback } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { auth } from '../../../firebase';
+import { setActiveGame, clearActiveGame } from '../../../utils/friends';
+import { playRaceBeep, playRaceGo, playBJWinSound, playGolfWallSound, playRaceCrashSound } from '../../../utils/sound';
+import { TRACKS } from '../dailyRacer/utils/tracks';
+import { formatRaceTime } from '../dailyRacer/utils/physics';
+import { createGpCarState, stepGpCar, resolveCarCollisions, computeGpAIInput } from './utils/physics';
+import { startingGridPosition, computeResults } from './utils/roomLogic';
+import GrandPrixScene from './GrandPrixScene';
+import ConfirmModal from '../../../components/ConfirmModal';
+import '../dailyGolf/css/DailyGolf.css';
+import '../dailyRacer/css/DailyRacer.css';
+import './css/GrandPrix.css';
+
+const LIGHT_INTERVAL_MS = 700;
+const FINISH_GRACE_MS = 12000;
+const CAR_COLORS = ['#d4af6a', '#60a5fa', '#f87171', '#4ade80'];
+const MY_UID = 'you';
+
+const DIFFICULTY_ORDER = { Easy: 0, Medium: 1, Hard: 2 };
+const SORTERS = {
+  name: (a, b) => a.name.localeCompare(b.name),
+  length: (a, b) => a.length - b.length,
+  difficulty: (a, b) => DIFFICULTY_ORDER[a.difficulty] - DIFFICULTY_ORDER[b.difficulty] || a.name.localeCompare(b.name),
+};
+
+export default function GrandPrixAIGame() {
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    const uid = auth.currentUser?.uid;
+    if (!uid) return;
+    setActiveGame(uid, { game: 'grandPrix', status: 'playing', vsAI: true });
+    return () => { clearActiveGame(uid); };
+  }, []);
+
+  const [phase, setPhase] = useState('setup'); // setup | racing
+  const [trackName, setTrackName] = useState(TRACKS[0].name);
+  const [trackSort, setTrackSort] = useState('name');
+  const [showTrackPicker, setShowTrackPicker] = useState(false);
+  const [laps, setLaps] = useState(3);
+  const [numAI, setNumAI] = useState(3);
+  const [difficulty, setDifficulty] = useState('medium');
+
+  const [racePhase, setRacePhase] = useState('countdown');
+  const [hudTime, setHudTime] = useState(0);
+  const [hudSpeed, setHudSpeed] = useState(0);
+  const [hudLap, setHudLap] = useState(0);
+  const [results, setResults] = useState(null);
+  const [showQuitModal, setShowQuitModal] = useState(false);
+
+  const track = TRACKS.find((t) => t.name === trackName) || TRACKS[0];
+  const carsRef = useRef({});
+  const playersRef = useRef([]);
+  const lightsRef = useRef({ lit: 0, out: false });
+  const crashInfoRef = useRef(null);
+  const countdownTimersRef = useRef([]);
+  const wrapRef = useRef(null);
+  const lastCrashCountRef = useRef(0);
+  const finishGraceRef = useRef(null);
+  const raceEndedRef = useRef(false);
+
+  useEffect(() => () => countdownTimersRef.current.forEach(clearTimeout), []);
+
+  const handleStart = () => {
+    const t = track;
+    const players = [
+      { uid: MY_UID, name: 'You' },
+      ...Array.from({ length: numAI }, (_, i) => ({ uid: `ai-${i + 1}`, name: `AI ${i + 1}`, isAI: true, difficulty })),
+    ];
+    playersRef.current = players;
+    carsRef.current = {};
+    players.forEach((p, i) => {
+      const rs = createGpCarState(t, laps);
+      const grid = startingGridPosition(t, i);
+      rs.car.x = grid.x; rs.car.z = grid.z; rs.car.heading = grid.heading;
+      carsRef.current[p.uid] = rs;
+    });
+    lastCrashCountRef.current = 0;
+    finishGraceRef.current = null;
+    raceEndedRef.current = false;
+    setResults(null);
+    setHudTime(0); setHudSpeed(0); setHudLap(0);
+    lightsRef.current = { lit: 0, out: false };
+    setRacePhase('countdown');
+    setPhase('racing');
+
+    for (let i = 1; i <= 5; i++) {
+      countdownTimersRef.current.push(setTimeout(() => {
+        lightsRef.current = { lit: i, out: false };
+        playRaceBeep();
+      }, 600 + i * LIGHT_INTERVAL_MS));
+    }
+    const holdMs = 500 + Math.random() * 2500;
+    countdownTimersRef.current.push(setTimeout(() => {
+      lightsRef.current = { lit: 5, out: true };
+      playRaceGo();
+      const now = performance.now();
+      Object.values(carsRef.current).forEach((rs) => { rs.phase = 'racing'; rs.startedAt = now; rs.lapStartedAt = now; });
+      setRacePhase('racing');
+    }, 600 + 5 * LIGHT_INTERVAL_MS + holdMs));
+  };
+
+  // ── HUD TICKER ────────────────────────────────────────────────────────
+  useEffect(() => {
+    if (phase !== 'racing' || racePhase !== 'racing') return;
+    const id = setInterval(() => {
+      const rs = carsRef.current[MY_UID];
+      if (!rs) return;
+      setHudTime(rs.startedAt ? performance.now() - rs.startedAt : 0);
+      setHudSpeed(Math.round(Math.abs(rs.car.speed) * 2.4));
+      setHudLap(rs.lapsCompleted);
+    }, 100);
+    return () => clearInterval(id);
+  }, [phase, racePhase]);
+
+  // ── JOYSTICK ──────────────────────────────────────────────────────────
+  const joyBaseRef = useRef(null);
+  const joyKnobRef = useRef(null);
+  const joyOriginRef = useRef(null);
+  const joyValidRef = useRef(false);
+  const JOY_R = 58;
+
+  useEffect(() => {
+    if (phase !== 'racing') return;
+    const el = wrapRef.current;
+    if (!el) return;
+    const apply = (dx, dy) => {
+      const len = Math.hypot(dx, dy);
+      const k = len > JOY_R ? JOY_R / len : 1;
+      const cx = dx * k, cy = dy * k;
+      if (joyKnobRef.current) joyKnobRef.current.style.transform = `translate(${cx}px, ${cy}px)`;
+      const rs = carsRef.current[MY_UID];
+      if (rs && joyValidRef.current) {
+        rs.steer = Math.max(-1, Math.min(1, cx / JOY_R));
+        rs.throttle = Math.max(-1, Math.min(1, -cy / JOY_R));
+      }
+    };
+    const down = (e) => {
+      joyOriginRef.current = { x: e.clientX, y: e.clientY };
+      const rs = carsRef.current[MY_UID];
+      joyValidRef.current = rs?.phase === 'racing' || rs?.phase === 'finished';
+      if (joyBaseRef.current) {
+        joyBaseRef.current.style.display = 'flex';
+        joyBaseRef.current.style.left = `${e.clientX}px`;
+        joyBaseRef.current.style.top = `${e.clientY}px`;
+      }
+      apply(0, 0);
+    };
+    const move = (e) => {
+      const o = joyOriginRef.current;
+      if (!o) return;
+      apply(e.clientX - o.x, e.clientY - o.y);
+    };
+    const up = () => {
+      joyOriginRef.current = null;
+      joyValidRef.current = false;
+      if (joyBaseRef.current) joyBaseRef.current.style.display = 'none';
+      const rs = carsRef.current[MY_UID];
+      if (rs) { rs.steer = 0; rs.throttle = 0; }
+    };
+    el.addEventListener('pointerdown', down);
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
+
+    const keys = { l: false, r: false, u: false, d: false };
+    const key = (e, on) => {
+      if (e.code === 'ArrowUp' || e.code === 'KeyW') keys.u = on;
+      if (e.code === 'ArrowDown' || e.code === 'KeyS') keys.d = on;
+      if (e.code === 'ArrowLeft' || e.code === 'KeyA') keys.l = on;
+      if (e.code === 'ArrowRight' || e.code === 'KeyD') keys.r = on;
+      const rs = carsRef.current[MY_UID];
+      if (rs) {
+        rs.throttle = (keys.u ? 1 : 0) - (keys.d ? 1 : 0);
+        rs.steer = (keys.r ? 1 : 0) - (keys.l ? 1 : 0);
+      }
+    };
+    const kd = (e) => key(e, true);
+    const ku = (e) => key(e, false);
+    window.addEventListener('keydown', kd);
+    window.addEventListener('keyup', ku);
+
+    return () => {
+      el.removeEventListener('pointerdown', down);
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', up);
+      window.removeEventListener('keydown', kd);
+      window.removeEventListener('keyup', ku);
+    };
+  }, [phase]);
+
+  // ── PER-FRAME SIM (fully local — I'm always "host" of my own race) ─────
+  const handleFrame = useCallback((dt) => {
+    if (raceEndedRef.current) return;
+    const cars = carsRef.current;
+    const myRs = cars[MY_UID];
+    if (!myRs) return;
+
+    const wallsBefore = myRs.wallHits || 0;
+    stepGpCar(myRs, dt);
+    if ((myRs.wallHits || 0) > wallsBefore) playGolfWallSound();
+    if ((myRs.crashCount || 0) > lastCrashCountRef.current) {
+      lastCrashCountRef.current = myRs.crashCount;
+      crashInfoRef.current = { id: myRs.crashCount, ...myRs.lastCrash };
+      playRaceCrashSound();
+    }
+    if (myRs.phase === 'finished' && !myRs._announcedFinish) {
+      myRs._announcedFinish = true;
+      playBJWinSound();
+    }
+
+    for (const p of playersRef.current) {
+      if (p.uid === MY_UID) continue;
+      const rs = cars[p.uid];
+      if (!rs) continue;
+      const { throttle, steer } = computeGpAIInput(rs, p.difficulty || 'medium');
+      rs.throttle = throttle; rs.steer = steer;
+      stepGpCar(rs, dt);
+    }
+    resolveCarCollisions(Object.values(cars));
+
+    const anyoneFinished = Object.values(cars).some((rs) => rs.phase === 'finished');
+    if (anyoneFinished && finishGraceRef.current == null) {
+      finishGraceRef.current = performance.now() + FINISH_GRACE_MS;
+    }
+    const allDone = Object.values(cars).every((rs) => rs.phase === 'finished' || rs.phase === 'crashed');
+    if ((finishGraceRef.current != null && performance.now() >= finishGraceRef.current) || allDone) {
+      raceEndedRef.current = true;
+      const entries = playersRef.current.map((p) => ({ uid: p.uid, rs: cars[p.uid] }));
+      setResults(computeResults(entries));
+    }
+  }, []);
+
+  // ── SETUP SCREEN ──────────────────────────────────────────────────────
+  if (phase === 'setup') {
+    if (showTrackPicker) {
+      return (
+        <div className="golf-container">
+          <div className="golf-header">
+            <button className="golf-back-btn" onClick={() => setShowTrackPicker(false)}>&#8592;</button>
+            <h2>Pick a Track</h2>
+          </div>
+          <div className="golf-lobby">
+            <div style={{ display: 'flex', gap: 6, marginBottom: 4 }}>
+              {[['name', 'Name'], ['length', 'Length'], ['difficulty', 'Difficulty']].map(([key, label]) => (
+                <button
+                  key={key}
+                  className={`golf-option-btn${trackSort === key ? ' selected' : ''}`}
+                  style={{ flex: 1 }}
+                  onClick={() => setTrackSort(key)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            {[...TRACKS].sort(SORTERS[trackSort]).map((t) => (
+              <button
+                key={t.name}
+                className="gp-track-row"
+                onClick={() => { setTrackName(t.name); setShowTrackPicker(false); }}
+              >
+                <span style={{ flex: 1, fontWeight: 600 }}>{t.name}</span>
+                <span style={{ fontSize: '0.72rem', opacity: 0.6 }}>{t.length}m</span>
+                <span className={`gp-difficulty-chip gp-diff-${t.difficulty.toLowerCase()}`}>{t.difficulty}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      );
+    }
+
+    return (
+      <div className="golf-container">
+        <div className="golf-header">
+          <button className="golf-back-btn" onClick={() => navigate('/home')}>&#8592;</button>
+          <h2>Grand Prix vs AI</h2>
+        </div>
+
+        <div className="golf-setup">
+          <div className="golf-setup-group">
+            <label>Track</label>
+            <button className="gp-track-row gp-track-selected" onClick={() => setShowTrackPicker(true)}>
+              <span style={{ flex: 1, fontWeight: 700 }}>{track.name}</span>
+              <span style={{ fontSize: '0.72rem', opacity: 0.6 }}>{track.length}m</span>
+              <span className={`gp-difficulty-chip gp-diff-${track.difficulty.toLowerCase()}`}>{track.difficulty}</span>
+            </button>
+          </div>
+
+          <div className="golf-setup-group">
+            <label>Laps</label>
+            <div className="golf-option-row">
+              {[3, 4, 5, 6, 7, 8, 9, 10].map((n) => (
+                <button key={n} className={`golf-option-btn${laps === n ? ' selected' : ''}`} onClick={() => setLaps(n)}>
+                  {n}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="golf-setup-group">
+            <label>AI Opponents</label>
+            <div className="golf-option-row">
+              {[1, 2, 3].map((n) => (
+                <button key={n} className={`golf-option-btn${numAI === n ? ' selected' : ''}`} onClick={() => setNumAI(n)}>
+                  {n} AI
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="golf-setup-group">
+            <label>AI Difficulty</label>
+            <div className="golf-option-row">
+              {['easy', 'medium', 'hard'].map((d) => (
+                <button
+                  key={d}
+                  className={`golf-option-btn golf-difficulty-${d}${difficulty === d ? ' selected' : ''}`}
+                  onClick={() => setDifficulty(d)}
+                >
+                  {d.charAt(0).toUpperCase() + d.slice(1)}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <button className="golf-start-btn" onClick={handleStart}>
+            Start Race
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  // ── RACE SCREEN ────────────────────────────────────────────────────────
+  const carPlayers = playersRef.current.map((p, i) => ({ uid: p.uid, bodyColor: CAR_COLORS[i % CAR_COLORS.length] }));
+  const totalLaps = laps;
+
+  return (
+    <div className="dg-screen dr-screen">
+      <div className="dg-header dr-header">
+        <button className="dg-back-btn" onClick={() => setShowQuitModal(true)}>&#8592;</button>
+        <div className="dg-header-title">
+          <span className="dg-header-game">Grand Prix · vs AI</span>
+          <span className="dg-header-holename">{track.name}</span>
+        </div>
+        <span className="dr-cp-chip">Lap {Math.min(hudLap + 1, totalLaps)}/{totalLaps}</span>
+      </div>
+
+      <div className="dr-canvas-wrap" ref={wrapRef}>
+        <GrandPrixScene
+          carsRef={carsRef}
+          players={carPlayers}
+          myUid={MY_UID}
+          track={track}
+          lightsRef={lightsRef}
+          crashInfoRef={crashInfoRef}
+          onFrame={handleFrame}
+        />
+
+        <div className="dr-timer">{formatRaceTime(hudTime)}</div>
+        <div className="dr-speed">{hudSpeed} <span>km/h</span></div>
+
+        {racePhase === 'countdown' && (
+          <div className="dr-countdown-hint">Wait for lights out — then press &amp; drag up to launch. Holding early doesn't count!</div>
+        )}
+
+        <div className="dr-joystick" ref={joyBaseRef}>
+          <div className="dr-joy-knob" ref={joyKnobRef} />
+        </div>
+
+        {results && (
+          <div className="dr-finish-overlay">
+            <div className="dr-finish-card">
+              <div className="dr-finish-title">RACE COMPLETE!</div>
+              <div className="gp-results-list">
+                {results.map((r) => {
+                  const p = playersRef.current.find((x) => x.uid === r.uid);
+                  return (
+                    <div key={r.uid} className={`gp-results-row${r.uid === MY_UID ? ' me' : ''}`}>
+                      <span className="gp-results-place">{r.place}</span>
+                      <span className="gp-results-name">{r.uid === MY_UID ? 'You' : p?.name}</span>
+                      <span className="gp-results-time">
+                        {r.dnf ? 'DNF' : r.timeMs != null ? formatRaceTime(r.timeMs) : `${r.lapsCompleted} laps`}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+              <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
+                <button className="dg-btn" onClick={() => setPhase('setup')}>Race Again</button>
+                <button className="dg-btn primary" onClick={() => navigate('/home')}>Home</button>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {showQuitModal && (
+        <ConfirmModal
+          title="Quit Race?"
+          message="Your progress will be lost."
+          actions={[
+            { label: 'Yes, Quit', className: 'golf-modal-btn', onClick: () => navigate('/home') },
+            { label: 'Keep Racing', className: 'golf-btn', onClick: () => setShowQuitModal(false) },
+          ]}
+        />
+      )}
+    </div>
+  );
+}

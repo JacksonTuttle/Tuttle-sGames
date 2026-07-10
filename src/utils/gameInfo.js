@@ -4,4 +4,5 @@
 export const GAME_INFO = {
   golf: { label: 'Golf', collection: 'golfRooms', route: '/golf' },
   fivecrowns: { label: 'Five Crowns', collection: 'fivecrownRooms', route: '/fivecrowns' },
+  grandPrix: { label: 'Grand Prix', collection: 'grandPrixRooms', route: '/grand-prix' },
 };

@@ -1,0 +1,370 @@
+import { useState, useEffect, useRef } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { doc, getDoc, setDoc, onSnapshot, updateDoc, serverTimestamp } from 'firebase/firestore';
+import { db, auth } from '../../../firebase';
+import { generateRoomCode } from './utils/roomLogic';
+import { TRACKS } from '../dailyRacer/utils/tracks';
+import LobbyPlayerList from '../../../components/LobbyPlayerList';
+import ShareCodeButton from '../../../components/ShareCodeButton';
+import InviteFriendButton from '../../../components/InviteFriendButton';
+import ConfirmModal from '../../../components/ConfirmModal';
+import RoomChat from '../../../components/RoomChat';
+import { fetchUserPhotoURL } from '../../../utils/profilePhoto';
+import { setActiveGame, clearActiveGame } from '../../../utils/friends';
+import { playLobbyPing } from '../../../utils/sound';
+import '../golf/css/Golf.css';
+import './css/GrandPrix.css';
+
+const AI_AVATAR_STYLE = { background: '#60a5fa', color: '#0b1220' };
+const AI_BADGE_STYLE = { background: 'rgba(96,165,250,0.15)', color: '#60a5fa' };
+const MAX_RACERS = 4;
+const START_COUNTDOWN_MS = 5000;
+
+const DIFFICULTY_DESC = {
+  easy: 'Loose line, brakes early. Good for beginners.',
+  medium: 'Solid pace, occasional mistakes.',
+  hard: 'Tight line, late braking. Good luck.',
+};
+
+const DIFFICULTY_ORDER = { Easy: 0, Medium: 1, Hard: 2 };
+const SORTERS = {
+  name: (a, b) => a.name.localeCompare(b.name),
+  length: (a, b) => a.length - b.length,
+  difficulty: (a, b) => DIFFICULTY_ORDER[a.difficulty] - DIFFICULTY_ORDER[b.difficulty] || a.name.localeCompare(b.name),
+};
+
+export default function GrandPrixHostGame() {
+  const navigate = useNavigate();
+
+  const [trackName, setTrackName] = useState(TRACKS[0].name);
+  const [trackSort, setTrackSort] = useState('name');
+  const [showTrackPicker, setShowTrackPicker] = useState(false);
+  const [laps, setLaps] = useState(3);
+  const [numAI, setNumAI] = useState(0);
+  const [difficulty, setDifficulty] = useState('medium');
+
+  const [phase, setPhase] = useState('setup'); // 'setup' | 'lobby' | 'starting'
+  const [roomId, setRoomId] = useState(null);
+  const [players, setPlayers] = useState([]);
+  const [ready, setReady] = useState({});
+  const [error, setError] = useState('');
+  const [showLeaveConfirm, setShowLeaveConfirm] = useState(false);
+  const gameStartedRef = useRef(false);
+
+  const user = auth.currentUser;
+  const displayName = user?.displayName || user?.email?.split('@')[0] || 'Host';
+  const selectedTrack = TRACKS.find((t) => t.name === trackName) || TRACKS[0];
+
+  useEffect(() => {
+    if (!roomId) return;
+    const roomRef = doc(db, 'grandPrixRooms', roomId);
+    return () => {
+      if (!gameStartedRef.current) {
+        updateDoc(roomRef, { status: 'cancelled' }).catch(() => {});
+      }
+    };
+  }, [roomId]);
+
+  useEffect(() => {
+    if (!roomId || !user?.uid) return;
+    setActiveGame(user.uid, { game: 'grandPrix', roomCode: roomId, status: 'lobby' });
+    return () => { clearActiveGame(user.uid); };
+  }, [roomId, user?.uid]);
+
+  useEffect(() => {
+    if (phase !== 'lobby') return;
+    const id = setInterval(() => playLobbyPing(), 7000);
+    return () => clearInterval(id);
+  }, [phase]);
+
+  useEffect(() => {
+    if (!roomId) return;
+    const unsub = onSnapshot(doc(db, 'grandPrixRooms', roomId), (snap) => {
+      if (!snap.exists()) return;
+      const data = snap.data();
+      setPlayers(data.players || []);
+      setReady(data.ready || {});
+      if (data.status === 'playing') navigate(`/grand-prix/race/${roomId}`);
+    });
+    return unsub;
+  }, [roomId, navigate]);
+
+  const handleCreateRoom = async () => {
+    setError('');
+    const code = generateRoomCode();
+    try {
+      const photoURL = await fetchUserPhotoURL(user.uid);
+      await setDoc(doc(db, 'grandPrixRooms', code), {
+        code,
+        hostUid: user.uid,
+        status: 'waiting',
+        players: [{ uid: user.uid, name: displayName, photoURL }],
+        ready: { [user.uid]: true },
+        presence: { [user.uid]: Date.now() },
+        settings: { trackName, laps, numAI, difficulty },
+        maxHumanPlayers: MAX_RACERS - numAI,
+        positions: null,
+        inputs: null,
+        results: null,
+        raceStartAt: null,
+        createdAt: serverTimestamp(),
+      });
+      setRoomId(code);
+      setPhase('lobby');
+    } catch {
+      setError('Failed to create room. Check your connection.');
+    }
+  };
+
+  const handleStartRace = async () => {
+    const startAI = Math.max(0, Math.min(numAI, MAX_RACERS - players.length));
+    if (players.length + startAI < 2) return;
+    setPhase('starting');
+    try {
+      const track = TRACKS.find((t) => t.name === trackName) || TRACKS[0];
+      const allPlayers = [
+        ...players.map((p) => ({ uid: p.uid, name: p.name, photoURL: p.photoURL ?? null })),
+        ...Array.from({ length: startAI }, (_, i) => ({ uid: `ai-${i + 1}`, name: `AI ${i + 1}`, isAI: true, difficulty })),
+      ];
+      gameStartedRef.current = true;
+      await updateDoc(doc(db, 'grandPrixRooms', roomId), {
+        status: 'playing',
+        players: allPlayers,
+        settings: { trackName: track.name, laps, numAI: startAI, difficulty },
+        raceStartAt: Date.now() + START_COUNTDOWN_MS,
+        results: null,
+      });
+    } catch {
+      gameStartedRef.current = false;
+      setError('Failed to start race. Try again.');
+      setPhase('lobby');
+    }
+  };
+
+  const handleKickAI = async () => {
+    if (!roomId || numAI <= 0) return;
+    const next = numAI - 1;
+    setNumAI(next);
+    try {
+      await updateDoc(doc(db, 'grandPrixRooms', roomId), {
+        'settings.numAI': next,
+        maxHumanPlayers: MAX_RACERS - next,
+      });
+    } catch {}
+  };
+
+  const handleKick = async (uid) => {
+    if (!roomId) return;
+    try {
+      const roomRef = doc(db, 'grandPrixRooms', roomId);
+      const snap = await getDoc(roomRef);
+      if (snap.exists()) {
+        const data = snap.data();
+        const newPlayers = (data.players || []).filter((p) => p.uid !== uid);
+        const newReady = Object.fromEntries(Object.entries(data.ready || {}).filter(([k]) => k !== uid));
+        await updateDoc(roomRef, { players: newPlayers, ready: newReady });
+      }
+      clearActiveGame(uid);
+    } catch {}
+  };
+
+  // ── SETUP SCREEN ────────────────────────────────────────────────────────
+  if (phase === 'setup') {
+    if (showTrackPicker) {
+      return (
+        <div className="golf-container">
+          <div className="golf-header">
+            <button className="golf-back-btn" onClick={() => setShowTrackPicker(false)}>&#8592;</button>
+            <h2>Pick a Track</h2>
+          </div>
+          <div className="golf-lobby">
+            <div style={{ display: 'flex', gap: 6, marginBottom: 4 }}>
+              {[['name', 'Name'], ['length', 'Length'], ['difficulty', 'Difficulty']].map(([key, label]) => (
+                <button
+                  key={key}
+                  className={`golf-option-btn${trackSort === key ? ' selected' : ''}`}
+                  style={{ flex: 1 }}
+                  onClick={() => setTrackSort(key)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            {[...TRACKS].sort(SORTERS[trackSort]).map((t) => (
+              <button
+                key={t.name}
+                className="gp-track-row"
+                onClick={() => { setTrackName(t.name); setShowTrackPicker(false); }}
+              >
+                <span style={{ flex: 1, fontWeight: 600 }}>{t.name}</span>
+                <span style={{ fontSize: '0.72rem', opacity: 0.6 }}>{t.length}m</span>
+                <span className={`gp-difficulty-chip gp-diff-${t.difficulty.toLowerCase()}`}>{t.difficulty}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      );
+    }
+
+    const maxAI = MAX_RACERS - 1;
+    return (
+      <div className="golf-container">
+        <div className="golf-header">
+          <button className="golf-back-btn" onClick={() => navigate('/home')}>&#8592;</button>
+          <h2>Host Grand Prix</h2>
+        </div>
+
+        <div className="golf-setup">
+          <div className="golf-setup-group">
+            <label>Track</label>
+            <button className="gp-track-row gp-track-selected" onClick={() => setShowTrackPicker(true)}>
+              <span style={{ flex: 1, fontWeight: 700 }}>{selectedTrack.name}</span>
+              <span style={{ fontSize: '0.72rem', opacity: 0.6 }}>{selectedTrack.length}m</span>
+              <span className={`gp-difficulty-chip gp-diff-${selectedTrack.difficulty.toLowerCase()}`}>{selectedTrack.difficulty}</span>
+            </button>
+          </div>
+
+          <div className="golf-setup-group">
+            <label>Laps</label>
+            <div className="golf-option-row">
+              {[3, 4, 5, 6, 7, 8, 9, 10].map((n) => (
+                <button
+                  key={n}
+                  className={`golf-option-btn${laps === n ? ' selected' : ''}`}
+                  onClick={() => setLaps(n)}
+                >
+                  {n}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="golf-setup-group">
+            <label>AI Opponents (optional)</label>
+            <div className="golf-option-row">
+              {Array.from({ length: maxAI + 1 }, (_, n) => n).map((n) => (
+                <button
+                  key={n}
+                  className={`golf-option-btn${numAI === n ? ' selected' : ''}`}
+                  onClick={() => setNumAI(n)}
+                >
+                  {n === 0 ? 'None' : `${n} AI`}
+                </button>
+              ))}
+            </div>
+            <span className="golf-difficulty-desc">
+              {numAI > 0
+                ? `${numAI} AI car${numAI > 1 ? 's' : ''} · up to ${MAX_RACERS - numAI} human${MAX_RACERS - numAI > 1 ? 's' : ''} total`
+                : `Up to ${MAX_RACERS} human players`}
+            </span>
+          </div>
+
+          {numAI > 0 && (
+            <div className="golf-setup-group">
+              <label>AI Difficulty</label>
+              <div className="golf-option-row">
+                {['easy', 'medium', 'hard'].map((d) => (
+                  <button
+                    key={d}
+                    className={`golf-option-btn golf-difficulty-${d}${difficulty === d ? ' selected' : ''}`}
+                    onClick={() => setDifficulty(d)}
+                  >
+                    {d.charAt(0).toUpperCase() + d.slice(1)}
+                  </button>
+                ))}
+              </div>
+              <span className="golf-difficulty-desc">{DIFFICULTY_DESC[difficulty]}</span>
+            </div>
+          )}
+
+          {error && <div className="golf-error">{error}</div>}
+
+          <button className="golf-start-btn" onClick={handleCreateRoom}>
+            Create Room
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  // ── LOBBY ────────────────────────────────────────────────────────────────
+  // If more humans join than the setup screen's AI pick leaves room for,
+  // shrink the effective AI count here rather than syncing state back — the
+  // real cap is enforced in handleStartRace regardless.
+  const effectiveNumAI = Math.max(0, Math.min(numAI, MAX_RACERS - players.length));
+  const totalPlayers = players.length + effectiveNumAI;
+  const nonHostPlayers = players.slice(1);
+  const allNonHostReady = nonHostPlayers.length > 0 && nonHostPlayers.every((p) => ready[p.uid]);
+  const canStart = totalPlayers >= 2 && (nonHostPlayers.length === 0 || allNonHostReady);
+
+  return (
+    <div className="golf-container">
+      <div className="golf-header">
+        <button className="golf-back-btn" onClick={() => setShowLeaveConfirm(true)}>&#8592;</button>
+        <h2>Host Grand Prix</h2>
+      </div>
+
+      <div className="golf-lobby">
+        {error && <div className="golf-error">{error}</div>}
+
+        <div>
+          <div className="golf-section-label">Room Code — share with friends</div>
+          <div className="golf-room-code">{roomId}</div>
+          <ShareCodeButton
+            roomId={roomId}
+            gameName="Grand Prix"
+            shareText={`Race me in Grand Prix — room code ${roomId} — or just tap this link: ${window.location.origin}${window.location.pathname}#/join/grandPrix/${roomId}`}
+          />
+        </div>
+
+        <div>
+          <div className="golf-section-label">
+            Racers ({totalPlayers}/{MAX_RACERS}) &nbsp;·&nbsp; {selectedTrack.name} &nbsp;·&nbsp; {laps} laps
+          </div>
+          <LobbyPlayerList
+            players={players}
+            numAI={effectiveNumAI}
+            difficulty={difficulty}
+            currentUid={user?.uid}
+            showYou
+            aiAvatarStyle={AI_AVATAR_STYLE}
+            aiBadgeStyle={AI_BADGE_STYLE}
+            ready={ready}
+            onKick={handleKick}
+            onKickAI={handleKickAI}
+          />
+        </div>
+
+        <InviteFriendButton game="grandPrix" gameLabel="Grand Prix" roomCode={roomId} players={players} />
+
+        {totalPlayers < 2 && (
+          <div className="golf-info">Waiting for at least 1 more racer to join, or add AI opponents...</div>
+        )}
+        {totalPlayers >= 2 && nonHostPlayers.length > 0 && !allNonHostReady && (
+          <div className="golf-info">Waiting for all players to ready up...</div>
+        )}
+
+        <button
+          className="golf-btn primary"
+          disabled={!canStart || phase === 'starting'}
+          onClick={handleStartRace}
+        >
+          {phase === 'starting' ? 'Starting...' : `Start Race (${totalPlayers} racers)`}
+        </button>
+      </div>
+
+      {showLeaveConfirm && (
+        <ConfirmModal
+          title="Cancel Race"
+          message="Leaving will cancel this room for everyone who joined. Continue?"
+          actions={[
+            { label: 'Leave', className: 'golf-btn danger', onClick: () => navigate('/home') },
+            { label: 'Cancel', className: 'golf-btn', onClick: () => setShowLeaveConfirm(false) },
+          ]}
+        />
+      )}
+
+      <RoomChat roomCollection="grandPrixRooms" roomId={roomId} />
+    </div>
+  );
+}

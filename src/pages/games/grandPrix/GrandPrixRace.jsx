@@ -1,0 +1,508 @@
+/**
+ * GrandPrixRace — the live multiplayer race screen.
+ *
+ * Host-authoritative simulation + client-side prediction (see the Grand Prix
+ * plan): the host's browser steps EVERY car (human inputs + AI) 60fps
+ * locally, resolves car-to-car collisions, and broadcasts a `positions` map
+ * to the room doc ~10x/second. Every other client steps its OWN car locally
+ * every frame for responsive controls (prediction), gently reconciling
+ * toward the host's broadcast for that uid, and renders every other car by
+ * interpolating between the last two broadcast snapshots. Host disconnect
+ * is handled by the same presence-heartbeat + migration trick Golf uses.
+ */
+import { useState, useRef, useEffect, useCallback } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
+import { doc, onSnapshot, updateDoc } from 'firebase/firestore';
+import { db, auth } from '../../../firebase';
+import { TRACKS } from '../dailyRacer/utils/tracks';
+import { formatRaceTime } from '../dailyRacer/utils/physics';
+import {
+  createGpCarState, stepGpCar, resolveCarCollisions, computeGpAIInput, raceProgress,
+} from './utils/physics';
+import { startingGridPosition, computeResults } from './utils/roomLogic';
+import GrandPrixScene from './GrandPrixScene';
+import ConfirmModal from '../../../components/ConfirmModal';
+import RoomChat from '../../../components/RoomChat';
+import { setActiveGame, clearActiveGame } from '../../../utils/friends';
+import { playRaceBeep, playRaceGo, playBJWinSound, playGolfWallSound, playRaceCrashSound } from '../../../utils/sound';
+import { shortName } from '../../../utils/format';
+import LoadingDots from '../../../components/LoadingDots';
+import '../dailyGolf/css/DailyGolf.css';
+import '../dailyRacer/css/DailyRacer.css';
+import './css/GrandPrix.css';
+
+const LIGHT_INTERVAL_MS = 700;
+const COUNTDOWN_LIGHTS_MS = 5 * LIGHT_INTERVAL_MS;
+const BROADCAST_INTERVAL_MS = 100; // ~10Hz
+const PRESENCE_STALE_MS = 20000;
+const FINISH_GRACE_MS = 12000;
+const CAR_COLORS = ['#d4af6a', '#60a5fa', '#f87171', '#4ade80'];
+
+export default function GrandPrixRace() {
+  const { roomId } = useParams();
+  const navigate = useNavigate();
+  const user = auth.currentUser;
+  const myUid = user?.uid;
+
+  const [roomData, setRoomData] = useState(null);
+  const [track, setTrack] = useState(null);
+  const [racePhase, setRacePhase] = useState('countdown'); // countdown|racing
+  const [hudTime, setHudTime] = useState(0);
+  const [hudSpeed, setHudSpeed] = useState(0);
+  const [hudLap, setHudLap] = useState(0);
+  const [showLeaveConfirm, setShowLeaveConfirm] = useState(false);
+
+  const carsRef = useRef({});
+  const roomDataRef = useRef(null);
+  const remoteHistoryRef = useRef({});
+  const lightsRef = useRef({ lit: 0, out: false });
+  const crashInfoRef = useRef(null);
+  const lastBroadcastRef = useRef(0);
+  const lastInputBroadcastRef = useRef(0);
+  const lastCrashCountRef = useRef(0);
+  const wrapRef = useRef(null);
+  const startedRef = useRef(false);
+  const finishGraceRef = useRef(null);
+  const raceEndedRef = useRef(false);
+  const roomRef = doc(db, 'grandPrixRooms', roomId);
+
+  const isHost = roomData?.hostUid === myUid;
+  const players = roomData?.players || [];
+
+  // ── FIRESTORE LISTENER ────────────────────────────────────────────────────
+  useEffect(() => {
+    if (!roomId) return;
+    const unsub = onSnapshot(doc(db, 'grandPrixRooms', roomId), (snap) => {
+      if (!snap.exists()) { navigate('/home'); return; }
+      const data = snap.data();
+      if (data.status === 'cancelled') {
+        sessionStorage.setItem('homeToast', 'The race was cancelled.');
+        navigate('/home');
+        return;
+      }
+      roomDataRef.current = data;
+      setRoomData(data);
+    });
+    return unsub;
+  }, [roomId, navigate]);
+
+  useEffect(() => {
+    if (!roomId || !myUid) return;
+    setActiveGame(myUid, { game: 'grandPrix', roomCode: roomId, status: 'playing' });
+    return () => clearActiveGame(myUid);
+  }, [roomId, myUid]);
+
+  // ── PRESENCE HEARTBEAT ────────────────────────────────────────────────────
+  useEffect(() => {
+    if (!myUid || !roomId) return;
+    const ping = () => updateDoc(doc(db, 'grandPrixRooms', roomId), { [`presence.${myUid}`]: Date.now() }).catch(() => {});
+    ping();
+    const id = setInterval(ping, 8000);
+    return () => clearInterval(id);
+  }, [myUid, roomId]);
+
+  // ── HOST MIGRATION SWEEP ──────────────────────────────────────────────────
+  useEffect(() => {
+    if (!roomId || !myUid) return;
+    const id = setInterval(() => {
+      const rd = roomDataRef.current;
+      if (!rd || rd.status !== 'playing') return;
+      const presence = rd.presence || {};
+      const now = Date.now();
+      const hostStale = now - (presence[rd.hostUid] || 0) > PRESENCE_STALE_MS;
+      if (hostStale && rd.hostUid !== myUid) {
+        const me = (rd.players || []).find((p) => p.uid === myUid);
+        if (me && !me.isAI) updateDoc(roomRef, { hostUid: myUid }).catch(() => {});
+      }
+    }, 5000);
+    return () => clearInterval(id);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [roomId, myUid]);
+
+  // ── BUILD LOCAL CAR STATE (once, when players/track are first known) ─────
+  useEffect(() => {
+    if (!roomData?.players?.length || !roomData?.settings?.trackName) return;
+    if (Object.keys(carsRef.current).length > 0) return;
+    const t = TRACKS.find((x) => x.name === roomData.settings.trackName);
+    if (!t) return;
+    setTrack(t);
+    roomData.players.forEach((p, i) => {
+      const rs = createGpCarState(t, roomData.settings.laps || 3);
+      const grid = startingGridPosition(t, i);
+      rs.car.x = grid.x; rs.car.z = grid.z; rs.car.heading = grid.heading;
+      carsRef.current[p.uid] = rs;
+    });
+  }, [roomData?.players, roomData?.settings]);
+
+  // ── SYNCHRONIZED START-LIGHT COUNTDOWN ────────────────────────────────────
+  useEffect(() => {
+    if (!roomData?.raceStartAt || startedRef.current) return;
+    startedRef.current = true;
+    const lightsStartAt = roomData.raceStartAt - COUNTDOWN_LIGHTS_MS;
+    const timers = [];
+    for (let i = 1; i <= 5; i++) {
+      const delay = lightsStartAt + i * LIGHT_INTERVAL_MS - Date.now();
+      timers.push(setTimeout(() => { lightsRef.current = { lit: i, out: false }; playRaceBeep(); }, Math.max(0, delay)));
+    }
+    timers.push(setTimeout(() => {
+      lightsRef.current = { lit: 5, out: true };
+      playRaceGo();
+      const now = performance.now();
+      Object.values(carsRef.current).forEach((rs) => { rs.phase = 'racing'; rs.startedAt = now; rs.lapStartedAt = now; });
+      setRacePhase('racing');
+    }, Math.max(0, roomData.raceStartAt - Date.now())));
+    return () => timers.forEach(clearTimeout);
+  }, [roomData?.raceStartAt]);
+
+  // ── REMOTE POSITION HISTORY (for interpolating cars we don't simulate) ───
+  useEffect(() => {
+    const positions = roomData?.positions;
+    if (!positions) return;
+    for (const [uid, snap] of Object.entries(positions)) {
+      if (isHost && uid === myUid) continue; // host's own car is authoritative locally
+      const hist = remoteHistoryRef.current[uid];
+      if (!hist || !hist.next || snap.t > hist.next.t) {
+        remoteHistoryRef.current[uid] = { prev: hist?.next ?? snap, next: snap };
+      }
+    }
+  }, [roomData?.positions, myUid, isHost]);
+
+  // ── RECONCILE MY OWN CAR AGAINST THE HOST'S BROADCAST (non-host only) ────
+  useEffect(() => {
+    if (isHost || !myUid) return;
+    const target = roomData?.positions?.[myUid];
+    const rs = carsRef.current[myUid];
+    if (!target || !rs) return;
+    const dx = target.x - rs.car.x, dz = target.z - rs.car.z;
+    const dist = Math.hypot(dx, dz);
+    if (dist > 4) {
+      rs.car.x = target.x; rs.car.z = target.z; rs.car.heading = target.heading; rs.car.speed = target.speed;
+    } else if (dist > 0.02) {
+      rs.car.x += dx * 0.15; rs.car.z += dz * 0.15;
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [roomData?.positions?.[myUid]?.t, isHost, myUid]);
+
+  // ── RACE RESULTS NAVIGATION HANDLING (all clients just watch status) ─────
+  useEffect(() => {
+    if (roomData?.status === 'finished') raceEndedRef.current = true;
+  }, [roomData?.status]);
+
+  // ── JOYSTICK INPUT (same feel as Daily Racer) ─────────────────────────────
+  const joyBaseRef = useRef(null);
+  const joyKnobRef = useRef(null);
+  const joyOriginRef = useRef(null);
+  const joyValidRef = useRef(false);
+  const JOY_R = 58;
+
+  useEffect(() => {
+    const el = wrapRef.current;
+    if (!el || !myUid) return;
+    const apply = (dx, dy) => {
+      const len = Math.hypot(dx, dy);
+      const k = len > JOY_R ? JOY_R / len : 1;
+      const cx = dx * k, cy = dy * k;
+      if (joyKnobRef.current) joyKnobRef.current.style.transform = `translate(${cx}px, ${cy}px)`;
+      const rs = carsRef.current[myUid];
+      if (rs && joyValidRef.current) {
+        rs.steer = Math.max(-1, Math.min(1, cx / JOY_R));
+        rs.throttle = Math.max(-1, Math.min(1, -cy / JOY_R));
+      }
+    };
+    const down = (e) => {
+      joyOriginRef.current = { x: e.clientX, y: e.clientY };
+      const rs = carsRef.current[myUid];
+      joyValidRef.current = rs?.phase === 'racing' || rs?.phase === 'finished';
+      if (joyBaseRef.current) {
+        joyBaseRef.current.style.display = 'flex';
+        joyBaseRef.current.style.left = `${e.clientX}px`;
+        joyBaseRef.current.style.top = `${e.clientY}px`;
+      }
+      apply(0, 0);
+    };
+    const move = (e) => {
+      const o = joyOriginRef.current;
+      if (!o) return;
+      apply(e.clientX - o.x, e.clientY - o.y);
+    };
+    const up = () => {
+      joyOriginRef.current = null;
+      joyValidRef.current = false;
+      if (joyBaseRef.current) joyBaseRef.current.style.display = 'none';
+      const rs = carsRef.current[myUid];
+      if (rs) { rs.steer = 0; rs.throttle = 0; }
+    };
+    el.addEventListener('pointerdown', down);
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
+
+    const keys = { l: false, r: false, u: false, d: false };
+    const key = (e, on) => {
+      if (e.code === 'ArrowUp' || e.code === 'KeyW') keys.u = on;
+      if (e.code === 'ArrowDown' || e.code === 'KeyS') keys.d = on;
+      if (e.code === 'ArrowLeft' || e.code === 'KeyA') keys.l = on;
+      if (e.code === 'ArrowRight' || e.code === 'KeyD') keys.r = on;
+      const rs = carsRef.current[myUid];
+      if (rs) {
+        rs.throttle = (keys.u ? 1 : 0) - (keys.d ? 1 : 0);
+        rs.steer = (keys.r ? 1 : 0) - (keys.l ? 1 : 0);
+      }
+    };
+    const kd = (e) => key(e, true);
+    const ku = (e) => key(e, false);
+    window.addEventListener('keydown', kd);
+    window.addEventListener('keyup', ku);
+
+    return () => {
+      el.removeEventListener('pointerdown', down);
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', up);
+      window.removeEventListener('keydown', kd);
+      window.removeEventListener('keyup', ku);
+    };
+  }, [myUid]);
+
+  // ── HUD TICKER ─────────────────────────────────────────────────────────
+  useEffect(() => {
+    if (racePhase !== 'racing') return;
+    const id = setInterval(() => {
+      const rs = carsRef.current[myUid];
+      if (!rs) return;
+      setHudTime(rs.startedAt ? performance.now() - rs.startedAt : 0);
+      setHudSpeed(Math.round(Math.abs(rs.car.speed) * 2.4));
+      setHudLap(rs.lapsCompleted);
+    }, 100);
+    return () => clearInterval(id);
+  }, [racePhase, myUid]);
+
+  // ── PER-FRAME SIM/RENDER DRIVER ───────────────────────────────────────────
+  const handleFrame = useCallback((dt) => {
+    const cars = carsRef.current;
+    const myRs = cars[myUid];
+    if (!myRs) return;
+
+    const wallsBefore = myRs.wallHits || 0;
+    stepGpCar(myRs, dt);
+    if ((myRs.wallHits || 0) > wallsBefore) playGolfWallSound();
+    if ((myRs.crashCount || 0) > lastCrashCountRef.current) {
+      lastCrashCountRef.current = myRs.crashCount;
+      crashInfoRef.current = { id: myRs.crashCount, ...myRs.lastCrash };
+      playRaceCrashSound();
+    }
+    if (myRs.phase === 'finished' && !myRs._announcedFinish) {
+      myRs._announcedFinish = true;
+      playBJWinSound();
+    }
+
+    if (isHost) {
+      for (const p of players) {
+        if (p.uid === myUid) continue;
+        const rs = cars[p.uid];
+        if (!rs) continue;
+        if (p.isAI) {
+          const { throttle, steer } = computeGpAIInput(rs, p.difficulty || 'medium');
+          rs.throttle = throttle; rs.steer = steer;
+        } else {
+          const inp = roomDataRef.current?.inputs?.[p.uid];
+          rs.throttle = inp?.throttle ?? 0;
+          rs.steer = inp?.steer ?? 0;
+        }
+        stepGpCar(rs, dt);
+      }
+      resolveCarCollisions(Object.values(cars));
+
+      if (!raceEndedRef.current) {
+        const anyoneFinished = Object.values(cars).some((rs) => rs.phase === 'finished');
+        if (anyoneFinished && finishGraceRef.current == null) {
+          finishGraceRef.current = performance.now() + FINISH_GRACE_MS;
+        }
+        const allDone = Object.values(cars).every((rs) => rs.phase === 'finished' || rs.phase === 'crashed');
+        if ((finishGraceRef.current != null && performance.now() >= finishGraceRef.current) || allDone) {
+          raceEndedRef.current = true;
+          const entries = players.map((p) => ({ uid: p.uid, rs: cars[p.uid] }));
+          const results = computeResults(entries);
+          updateDoc(roomRef, { status: 'finished', results }).catch(() => {});
+        }
+      }
+
+      const now = Date.now();
+      if (now - lastBroadcastRef.current >= BROADCAST_INTERVAL_MS) {
+        lastBroadcastRef.current = now;
+        const positions = {};
+        for (const p of players) {
+          const rs = cars[p.uid];
+          if (!rs) continue;
+          positions[p.uid] = {
+            x: Math.round(rs.car.x * 100) / 100,
+            z: Math.round(rs.car.z * 100) / 100,
+            heading: Math.round(rs.car.heading * 1000) / 1000,
+            speed: Math.round(rs.car.speed * 100) / 100,
+            lap: rs.lapsCompleted,
+            progress: raceProgress(rs) - rs.lapsCompleted,
+            phase: rs.phase,
+            finishedAt: rs.finishedAt,
+            t: now,
+          };
+        }
+        updateDoc(roomRef, { positions }).catch(() => {});
+      }
+    } else {
+      const now = Date.now();
+      for (const p of players) {
+        if (p.uid === myUid) continue;
+        const rs = cars[p.uid];
+        const hist = remoteHistoryRef.current[p.uid];
+        if (!rs || !hist?.next) continue;
+        const { prev, next } = hist;
+        if (!prev || prev.t === next.t) {
+          rs.car.x = next.x; rs.car.z = next.z; rs.car.heading = next.heading;
+        } else {
+          const span = next.t - prev.t;
+          const frac = span > 0 ? Math.max(0, Math.min(1, (now - prev.t) / span)) : 1;
+          let dh = next.heading - prev.heading;
+          while (dh > Math.PI) dh -= Math.PI * 2;
+          while (dh < -Math.PI) dh += Math.PI * 2;
+          rs.car.x = prev.x + (next.x - prev.x) * frac;
+          rs.car.z = prev.z + (next.z - prev.z) * frac;
+          rs.car.heading = prev.heading + dh * frac;
+        }
+      }
+
+      if (now - lastInputBroadcastRef.current >= BROADCAST_INTERVAL_MS) {
+        lastInputBroadcastRef.current = now;
+        updateDoc(roomRef, {
+          [`inputs.${myUid}`]: { throttle: myRs.throttle || 0, steer: myRs.steer || 0, t: now },
+        }).catch(() => {});
+      }
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isHost, myUid, players, roomId]);
+
+  // ── LEAVE ──────────────────────────────────────────────────────────────
+  const handleLeave = () => {
+    setShowLeaveConfirm(false);
+    clearActiveGame(myUid);
+    navigate('/home');
+  };
+
+  if (!roomData || !track || Object.keys(carsRef.current).length === 0) {
+    return (
+      <div className="dg-screen">
+        <div className="dg-header"><h2><LoadingDots label="Loading race" /></h2></div>
+      </div>
+    );
+  }
+
+  const carPlayers = players.map((p, i) => ({ uid: p.uid, bodyColor: CAR_COLORS[i % CAR_COLORS.length] }));
+
+  const standings = players.map((p, i) => {
+    const pos = roomData.positions?.[p.uid];
+    return {
+      uid: p.uid,
+      name: p.name,
+      color: CAR_COLORS[i % CAR_COLORS.length],
+      lap: pos?.lap ?? 0,
+      progress: pos?.progress ?? 0,
+      phase: pos?.phase ?? 'prestart',
+      finishedAt: pos?.finishedAt ?? null,
+    };
+  }).sort((a, b) => {
+    if (a.phase === 'finished' && b.phase === 'finished') return (a.finishedAt ?? 0) - (b.finishedAt ?? 0);
+    if (a.phase === 'finished') return -1;
+    if (b.phase === 'finished') return 1;
+    return (b.lap + b.progress) - (a.lap + a.progress);
+  });
+
+  const totalLaps = roomData.settings?.laps || 3;
+  const finished = roomData.status === 'finished';
+
+  return (
+    <div className="dg-screen dr-screen">
+      <div className="dg-header dr-header">
+        <button className="dg-back-btn" onClick={() => setShowLeaveConfirm(true)}>&#8592;</button>
+        <div className="dg-header-title">
+          <span className="dg-header-game">Grand Prix</span>
+          <span className="dg-header-holename">{track.name}</span>
+        </div>
+        <span className="dr-cp-chip">Lap {Math.min(hudLap + 1, totalLaps)}/{totalLaps}</span>
+      </div>
+
+      <div className="dr-canvas-wrap" ref={wrapRef}>
+        <GrandPrixScene
+          carsRef={carsRef}
+          players={carPlayers}
+          myUid={myUid}
+          track={track}
+          lightsRef={lightsRef}
+          crashInfoRef={crashInfoRef}
+          onFrame={handleFrame}
+        />
+
+        <div className="dr-timer">{formatRaceTime(hudTime)}</div>
+        <div className="dr-speed">{hudSpeed} <span>km/h</span></div>
+
+        <div className="gp-standings">
+          {standings.map((s, i) => (
+            <div key={s.uid} className={`gp-standing-row${s.uid === myUid ? ' me' : ''}`}>
+              <span className="gp-standing-pos">{i + 1}</span>
+              <span className="gp-standing-dot" style={{ background: s.color }} />
+              <span className="gp-standing-name">{s.uid === myUid ? 'You' : shortName(s.name)}</span>
+              <span className="gp-standing-lap">
+                {s.phase === 'finished' ? 'FIN' : s.phase === 'crashed' ? 'DNF' : `L${s.lap + 1}`}
+              </span>
+            </div>
+          ))}
+        </div>
+
+        {racePhase === 'countdown' && (
+          <div className="dr-countdown-hint">Wait for lights out — then press &amp; drag up to launch!</div>
+        )}
+
+        {/* Virtual joystick */}
+        <div className="dr-joystick" ref={joyBaseRef}>
+          <div className="dr-joy-knob" ref={joyKnobRef} />
+        </div>
+
+        {finished && (
+          <div className="dr-finish-overlay">
+            <div className="dr-finish-card">
+              <div className="dr-finish-title">RACE COMPLETE!</div>
+              <div className="gp-results-list">
+                {(roomData.results || []).map((r) => {
+                  const p = players.find((x) => x.uid === r.uid);
+                  return (
+                    <div key={r.uid} className={`gp-results-row${r.uid === myUid ? ' me' : ''}`}>
+                      <span className="gp-results-place">{r.place}</span>
+                      <span className="gp-results-name">{r.uid === myUid ? 'You' : shortName(p?.name || 'Racer')}</span>
+                      <span className="gp-results-time">
+                        {r.dnf ? 'DNF' : r.timeMs != null ? formatRaceTime(r.timeMs) : `${r.lapsCompleted} laps`}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+              <button className="dg-btn primary" style={{ marginTop: 12 }} onClick={handleLeave}>
+                Back to Home
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {showLeaveConfirm && !finished && (
+        <ConfirmModal
+          title="Leave the race?"
+          message="Your car will coast to a stop, but the race continues for everyone else."
+          actions={[
+            { label: 'Leave', className: 'golf-btn danger', onClick: handleLeave },
+            { label: 'Keep Racing', className: 'golf-btn', onClick: () => setShowLeaveConfirm(false) },
+          ]}
+        />
+      )}
+
+      <RoomChat roomCollection="grandPrixRooms" roomId={roomId} />
+    </div>
+  );
+}

@@ -31,6 +31,12 @@ import CrapsGame from "./pages/games/craps/CrapsGame";
 import CrapsHowToPlay from "./pages/games/craps/CrapsHowToPlay";
 import DailyGolfGame from "./pages/games/dailyGolf/DailyGolfGame";
 import DailyRacerGame from "./pages/games/dailyRacer/DailyRacerGame";
+import GrandPrixHostGame from "./pages/games/grandPrix/GrandPrixHostGame";
+import GrandPrixJoinGame from "./pages/games/grandPrix/GrandPrixJoinGame";
+import GrandPrixLobby from "./pages/games/grandPrix/GrandPrixLobby";
+import GrandPrixRace from "./pages/games/grandPrix/GrandPrixRace";
+import GrandPrixAIGame from "./pages/games/grandPrix/GrandPrixAIGame";
+import GrandPrixHowToPlay from "./pages/games/grandPrix/GrandPrixHowToPlay";
 import GlobalDMToast from "./components/GlobalDMToast";
 
 export default function App() {
@@ -103,6 +109,16 @@ export default function App() {
           </Route>
           <Route element={<GameGate game="dailyRacer" />}>
             <Route path="/daily-racer" element={<DailyRacerGame />} />
+          </Route>
+
+          {/* Grand Prix */}
+          <Route element={<GameGate game="grandPrix" />}>
+            <Route path="/grand-prix/host" element={<GrandPrixHostGame />} />
+            <Route path="/grand-prix/join" element={<GrandPrixJoinGame />} />
+            <Route path="/grand-prix/lobby/:roomId" element={<GrandPrixLobby />} />
+            <Route path="/grand-prix/race/:roomId" element={<GrandPrixRace />} />
+            <Route path="/grand-prix/ai" element={<GrandPrixAIGame />} />
+            <Route path="/grand-prix/how-to-play" element={<GrandPrixHowToPlay />} />
           </Route>
 
         </Route>
