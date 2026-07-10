@@ -22,7 +22,6 @@ import {
 import { startingGridPosition, computeResults } from './utils/roomLogic';
 import GrandPrixScene from './GrandPrixScene';
 import ConfirmModal from '../../../components/ConfirmModal';
-import RoomChat from '../../../components/RoomChat';
 import { setActiveGame, clearActiveGame } from '../../../utils/friends';
 import { playRaceBeep, playRaceGo, playBJWinSound, playGolfWallSound } from '../../../utils/sound';
 import { shortName } from '../../../utils/format';
@@ -167,17 +166,27 @@ export default function GrandPrixRace() {
   }, [roomData?.positions, myUid, isHost]);
 
   // ── RECONCILE MY OWN CAR AGAINST THE HOST'S BROADCAST (non-host only) ────
+  // The host's copy of this car lags local prediction by the input+broadcast
+  // round trip (~200-300ms — 15-25 units at speed), so the raw broadcast
+  // position is always "behind" a moving car. Dead-reckon the snapshot
+  // forward by its age before comparing, then only nudge gently; a hard snap
+  // is reserved for genuine desyncs. (The original hard-snap-at-4-units
+  // version yanked cars back to the start line every broadcast — racing felt
+  // impossible for everyone but the host.)
   useEffect(() => {
     if (isHost || !myUid) return;
     const target = roomData?.positions?.[myUid];
     const rs = carsRef.current[myUid];
-    if (!target || !rs) return;
-    const dx = target.x - rs.car.x, dz = target.z - rs.car.z;
+    if (!target || !rs || rs.phase !== 'racing') return;
+    const age = Math.min(0.5, Math.max(0, (Date.now() - target.t) / 1000));
+    const tx = target.x + Math.sin(target.heading) * target.speed * age;
+    const tz = target.z - Math.cos(target.heading) * target.speed * age;
+    const dx = tx - rs.car.x, dz = tz - rs.car.z;
     const dist = Math.hypot(dx, dz);
-    if (dist > 4) {
-      rs.car.x = target.x; rs.car.z = target.z; rs.car.heading = target.heading; rs.car.speed = target.speed;
-    } else if (dist > 0.02) {
-      rs.car.x += dx * 0.15; rs.car.z += dz * 0.15;
+    if (dist > 40) {
+      rs.car.x = tx; rs.car.z = tz; rs.car.heading = target.heading; rs.car.speed = target.speed;
+    } else if (dist > 3) {
+      rs.car.x += dx * 0.08; rs.car.z += dz * 0.08;
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [roomData?.positions?.[myUid]?.t, isHost, myUid]);
@@ -194,6 +203,9 @@ export default function GrandPrixRace() {
   const joyValidRef = useRef(false);
   const JOY_R = 58;
 
+  // NOTE: `track` in the deps is load-bearing — the wrapper div doesn't
+  // exist until loading finishes, so this must re-run once the race screen
+  // actually renders or the controls never attach at all.
   useEffect(() => {
     const el = wrapRef.current;
     if (!el || !myUid) return;
@@ -261,7 +273,7 @@ export default function GrandPrixRace() {
       window.removeEventListener('keydown', kd);
       window.removeEventListener('keyup', ku);
     };
-  }, [myUid]);
+  }, [myUid, track]);
 
   // ── HUD TICKER ─────────────────────────────────────────────────────────
   useEffect(() => {
@@ -496,7 +508,6 @@ export default function GrandPrixRace() {
         />
       )}
 
-      <RoomChat roomCollection="grandPrixRooms" roomId={roomId} />
     </div>
   );
 }
