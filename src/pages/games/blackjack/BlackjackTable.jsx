@@ -10,11 +10,11 @@ import RulesButton from '../../../components/RulesButton';
 import { BlackjackRules } from './BlackjackHowToPlay';
 import { shortName } from '../../../utils/format';
 import { listenUserCoins, claimDailyBonus, canClaimDailyBonus, secondsUntilNextBonus, DAILY_BONUS_AMOUNT, STARTING_COINS } from '../../../utils/coins';
-import { aiAvatarEmojiByIndex } from '../../../utils/aiAvatars';
+import { useMyPhotoURL } from '../../../hooks/useMyPhotoURL';
 import { setActiveGame, clearActiveGame } from '../../../utils/friends';
 import { playTurnChime, playBJWinSound, playBJLoseSound, playCardDrawSound } from '../../../utils/sound';
 import {
-  createInitialTable, dealRound, applyPlayerAction, advanceAfterAction, playAITurn,
+  createInitialTable, dealRound, applyPlayerAction, advanceAfterAction,
   runDealerTurn, startBettingPhase, sitDown, standUp, placeBet, handValue,
   placeInsurance, resolveInsurancePhase, joinQueue, leaveQueue,
   BET_DENOMINATIONS, NUM_SEATS,
@@ -110,6 +110,7 @@ export default function BlackjackTable() {
   const user = auth.currentUser;
   const myUid = user?.uid;
   const myName = user?.displayName || user?.email?.split('@')[0] || 'Player';
+  const [myPhotoURL] = useMyPhotoURL(myUid);
 
   const [coinsData, setCoinsData] = useState({ coins: STARTING_COINS, lastBonusDate: null });
   useEffect(() => {
@@ -172,11 +173,8 @@ export default function BlackjackTable() {
 
         if (t.phase === 'playerTurns') {
           if (t.activeSeat === null || time < t.turnDeadline) return;
-          const seat = t.seats[t.activeSeat];
-          const next = seat.isAI
-            ? playAITurn(t)
-            : advanceAfterAction(applyPlayerAction(t, t.activeSeat, 'stand'));
-          tx.set(TABLE_REF, next);
+          // Ran out of time — auto-stand, whether they're still there or not.
+          tx.set(TABLE_REF, advanceAfterAction(applyPlayerAction(t, t.activeSeat, 'stand')));
           return;
         }
 
@@ -187,7 +185,7 @@ export default function BlackjackTable() {
 
         if (t.phase === 'payout') {
           if (time < t.payoutEndsAt) return;
-          const humanSeats = t.seats.filter(s => !s.isAI && s.uid && s.lastNetChange);
+          const humanSeats = t.seats.filter(s => s.uid && s.lastNetChange);
           const userSnaps = [];
           for (const seat of humanSeats) {
             const userRef = doc(db, 'users', seat.uid);
@@ -224,11 +222,11 @@ export default function BlackjackTable() {
         // Mid-round the seat can't change hands — reserve it via the queue and
         // the auto-seater places you the moment the round ends.
         tx.set(TABLE_REF, tbl.phase === 'betting'
-          ? sitDown(tbl, seatIndex, myUid, myName)
-          : joinQueue(tbl, myUid, myName));
+          ? sitDown(tbl, seatIndex, myUid, myName, myPhotoURL)
+          : joinQueue(tbl, myUid, myName, myPhotoURL));
       });
     } catch { /* ignore */ }
-  }, [myUid, myName]);
+  }, [myUid, myName, myPhotoURL]);
 
   const [showLeaveConfirm, setShowLeaveConfirm] = useState(false);
 
@@ -263,10 +261,10 @@ export default function BlackjackTable() {
       await runTransaction(db, async tx => {
         const snap = await tx.get(TABLE_REF);
         if (!snap.exists()) return;
-        tx.set(TABLE_REF, joinQueue(snap.data(), myUid, myName));
+        tx.set(TABLE_REF, joinQueue(snap.data(), myUid, myName, myPhotoURL));
       });
     } catch { /* ignore */ }
-  }, [myUid, myName]);
+  }, [myUid, myName, myPhotoURL]);
 
   const handleLeaveQueue = useCallback(async () => {
     try {
@@ -533,7 +531,7 @@ export default function BlackjackTable() {
     : -1;
 
   const myQueuePosition = (table.queue || []).findIndex(q => q.uid === myUid);
-  const hasOpenAISeat = table.seats.some(s => s.isAI);
+  const hasOpenSeat = table.seats.some(s => !s.occupied);
 
   const insuranceCost = mySeat ? Math.floor(mySeat.bet / 2) : 0;
   const showInsurancePrompt = table.phase === 'insurance' && mySeat
@@ -569,7 +567,7 @@ export default function BlackjackTable() {
         <ConfirmModal
           title="Leave the Table?"
           message={table?.phase !== 'betting' && (table?.seats?.[mySeatIndex]?.hands?.length || 0) > 0
-            ? 'A hand is in progress — a bot will finish it for you, then your seat opens up.'
+            ? "A hand is in progress — you'll be auto-stood on any remaining decisions, then your seat opens up."
             : "You'll give up your seat (your coins are safe)."}
           actions={[
             { label: 'Stand Up & Leave', className: 'golf-btn danger', onClick: handleLeaveTable },
@@ -655,12 +653,12 @@ export default function BlackjackTable() {
           ) : (
             <>
               <div className="bj-info">
-                {hasOpenAISeat
+                {hasOpenSeat
                   ? 'Take a seat — the next open chair is yours.'
                   : 'Every chair is taken — get in line and the next open chair is yours.'}
               </div>
               <button className="golf-btn primary" onClick={handleJoinQueue} style={{ width: '100%' }}>
-                {hasOpenAISeat ? 'Take a Seat' : 'Get in Line'}
+                {hasOpenSeat ? 'Take a Seat' : 'Get in Line'}
               </button>
             </>
           )}
@@ -848,11 +846,9 @@ function SeatView({ seat, seatIndex, isMe, isNext, isActive, activeHand, phase, 
         <PlayerAvatar
           name={seat.name}
           photoURL={seat.photoURL}
-          emoji={seat.isAI ? aiAvatarEmojiByIndex(seatIndex) : undefined}
           className="bj-seat-avatar"
         />
         <span className="bj-seat-name">{shortName(seat.name)}</span>
-        {seat.isAI && <span className="bj-bot-badge">BOT</span>}
       </div>
 
       {/* ── BETTING SPOTS: main bet circle + Perfect Pairs / 21+3 spots beside it ── */}

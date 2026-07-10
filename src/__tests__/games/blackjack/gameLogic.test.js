@@ -1,9 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import {
-  handValue, isBlackjack, dealerShouldHit, computeBJAction, computeAIBet,
+  handValue, isBlackjack, dealerShouldHit,
   evaluatePerfectPairs, evaluate21Plus3, createShoe, createInitialTable,
-  dealRound, applyPlayerAction, advanceAfterAction, runDealerTurn, settleRound,
-  startBettingPhase, sitDown, standUp, placeBet, playAITurn,
+  dealRound, applyPlayerAction, advanceAfterAction, runDealerTurn,
+  startBettingPhase, sitDown, standUp, placeBet, joinQueue, leaveQueue,
   placeInsurance, resolveInsurancePhase,
   NUM_SEATS, BET_DENOMINATIONS,
 } from '../../../pages/games/blackjack/utils/gameLogic';
@@ -99,61 +99,6 @@ describe('side bets', () => {
   });
 });
 
-describe('computeBJAction (basic strategy)', () => {
-  it('always splits aces', () => {
-    expect(computeBJAction([card('A'), card('A')], card('6'), true, true)).toBe('split');
-  });
-
-  it('always splits 8s', () => {
-    expect(computeBJAction([card('8'), card('8')], card('10'), true, true)).toBe('split');
-  });
-
-  it('doubles hard 11 against a low dealer card', () => {
-    expect(computeBJAction([card('6'), card('5')], card('6'), true, false)).toBe('double');
-  });
-
-  it('hits hard 11 when doubling is unavailable', () => {
-    expect(computeBJAction([card('6'), card('5')], card('6'), false, false)).toBe('hit');
-  });
-
-  it('stands on hard 17+', () => {
-    expect(computeBJAction([card('10'), card('7')], card('6'), false, false)).toBe('stand');
-  });
-
-  it('stands on hard 12-16 vs dealer 2-6', () => {
-    expect(computeBJAction([card('10'), card('4')], card('5'), false, false)).toBe('stand');
-  });
-
-  it('hits hard 12-16 vs dealer 7+', () => {
-    expect(computeBJAction([card('10'), card('4')], card('9'), false, false)).toBe('hit');
-  });
-
-  it('hits low hard totals', () => {
-    expect(computeBJAction([card('2'), card('3')], card('9'), false, false)).toBe('hit');
-  });
-
-  it('stands on soft 19+', () => {
-    expect(computeBJAction([card('A'), card('8')], card('6'), false, false)).toBe('stand');
-  });
-});
-
-describe('computeAIBet', () => {
-  it('returns 0 for an empty bankroll', () => {
-    expect(computeAIBet(0)).toBe(0);
-  });
-
-  it('returns a valid chip denomination capped by bankroll', () => {
-    const bet = computeAIBet(100);
-    expect(BET_DENOMINATIONS).toContain(bet);
-    expect(bet).toBeLessThanOrEqual(100);
-    expect(bet).toBeGreaterThan(0);
-  });
-
-  it('never bets more than the bankroll for small bankrolls', () => {
-    expect(computeAIBet(3)).toBeLessThanOrEqual(3);
-  });
-});
-
 describe('createShoe', () => {
   it('builds a shoe with the right number of cards', () => {
     const shoe = createShoe(6);
@@ -162,23 +107,50 @@ describe('createShoe', () => {
 });
 
 describe('createInitialTable', () => {
-  it('creates 6 AI seats in the betting phase', () => {
+  it('creates 6 empty seats in the betting phase — humans only, no bots', () => {
     const table = createInitialTable();
     expect(table.phase).toBe('betting');
     expect(table.seats).toHaveLength(NUM_SEATS);
-    expect(table.seats.every(s => s.isAI && s.occupied)).toBe(true);
+    expect(table.seats.every(s => !s.occupied)).toBe(true);
+  });
+});
+
+describe('dealRound with nobody seated/betting', () => {
+  it('never deals — just keeps the betting window open', () => {
+    let table = createInitialTable();
+    table = { ...table, bettingEndsAt: 0 };
+    const before = table.bettingEndsAt;
+    table = dealRound(table);
+    expect(table.phase).toBe('betting');
+    expect(table.bettingEndsAt).toBeGreaterThan(before);
+    expect(table.seats.every(s => s.hands.length === 0)).toBe(true);
+  });
+
+  it('still refuses to deal if seats are occupied but nobody bet', () => {
+    let table = createInitialTable();
+    table = sitDown(table, 0, 'u1', 'Alice');
+    table = sitDown(table, 1, 'u2', 'Bob');
+    table = { ...table, bettingEndsAt: 0 };
+    table = dealRound(table);
+    expect(table.phase).toBe('betting');
+    expect(table.seats.every(s => s.hands.length === 0)).toBe(true);
   });
 });
 
 describe('full round transition', () => {
   it('plays a full round: deal -> player turns -> dealer -> settle -> next betting phase', () => {
     let table = createInitialTable();
+    table = sitDown(table, 0, 'u1', 'Alice');
+    table = sitDown(table, 1, 'u2', 'Bob');
+    table = placeBet(table, 0, 10, {});
+    table = placeBet(table, 1, 25, {});
     table = { ...table, bettingEndsAt: 0 };
 
-    // Deal — AI seats place bets automatically.
     table = dealRound(table);
-    expect(table.seats.every(s => s.bet > 0)).toBe(true);
-    expect(table.seats.every(s => s.hands.length >= 1)).toBe(true);
+    expect(table.seats[0].hands.length).toBeGreaterThanOrEqual(1);
+    expect(table.seats[1].hands.length).toBeGreaterThanOrEqual(1);
+    // Unseated/unbet seats never got a hand.
+    expect(table.seats.slice(2).every(s => s.hands.length === 0)).toBe(true);
     // Phase is 'playerTurns' unless the dealer shows an Ace (insurance offered
     // first) or was dealt a natural blackjack (skips straight to 'dealerTurn').
     expect(['playerTurns', 'insurance', 'dealerTurn']).toContain(table.phase);
@@ -189,11 +161,10 @@ describe('full round transition', () => {
     }
     expect(['playerTurns', 'dealerTurn']).toContain(table.phase);
 
-    // Drive AI turns to completion.
+    // Drive every human turn to completion by standing.
     let guard = 0;
     while (table.phase === 'playerTurns' && guard < 200) {
-      table = playAITurn(table);
-      table = advanceAfterAction(table);
+      table = advanceAfterAction(applyPlayerAction(table, table.activeSeat, 'stand'));
       guard++;
     }
     expect(guard).toBeLessThan(200);
@@ -207,8 +178,8 @@ describe('full round transition', () => {
     }
     expect(table.phase).toBe('payout');
 
-    // Every seat should have a settled result for each hand.
-    for (const seat of table.seats) {
+    // Every seated hand should have a settled result.
+    for (const seat of [table.seats[0], table.seats[1]]) {
       for (const hand of seat.hands) {
         expect(['win', 'lose', 'push', 'blackjack']).toContain(hand.result);
         expect(typeof hand.payout).toBe('number');
@@ -221,25 +192,20 @@ describe('full round transition', () => {
     expect(table.phase).toBe('betting');
     expect(table.roundNumber).toBe(2);
     expect(table.seats.every(s => s.hands.length === 0)).toBe(true);
+    // Both players are still seated for the next round.
+    expect(table.seats[0].uid).toBe('u1');
+    expect(table.seats[1].uid).toBe('u2');
   });
 
   it('handles a dealer blackjack by skipping straight to settlement', () => {
     let table = createInitialTable();
-    // Force a small shoe where the dealer's first two cards make a blackjack.
-    table.shoe = [
-      ...createShoe(6),
-    ];
-    // Put a dealer-blackjack-producing pair at the top of the shoe (drawn last-first).
-    // Shoe is drawn via pop(), so push the dealer's hole card, then up card, etc.
-    // We just deal normally and assert structure either way (statistically rare,
-    // so instead directly test settleRound's blackjack-vs-blackjack push path).
     const t = {
       ...table,
       phase: 'dealerTurn',
       dealer: { cards: [card('A'), card('K')] },
       seats: table.seats.map((s, i) => i === 0
-        ? { ...s, bet: 10, sideBets: { perfectPairs: 0, twentyOnePlusThree: 0, insurance: 0, insuranceOptIn: false }, hands: [{ cards: [card('A'), card('Q')], bet: 10, doubled: false, fromSplit: false, status: 'blackjack', result: null, payout: 0 }], sideBetResults: {} }
-        : { ...s, bet: 0, hands: [], sideBetResults: {} }),
+        ? { ...s, occupied: true, uid: 'u1', bet: 10, sideBets: { perfectPairs: 0, twentyOnePlusThree: 0, insurance: 0, insuranceOptIn: false }, hands: [{ cards: [card('A'), card('Q')], bet: 10, doubled: false, fromSplit: false, status: 'blackjack', result: null, payout: 0 }], sideBetResults: {} }
+        : s),
     };
     const settled = runDealerTurn(t);
     expect(settled.phase).toBe('payout');
@@ -298,19 +264,61 @@ describe('insurance', () => {
 });
 
 describe('sit / stand', () => {
-  it('lets a human take over an AI seat during betting', () => {
+  it('lets a human take an open seat during betting, carrying their photo', () => {
+    let table = createInitialTable();
+    table = sitDown(table, 0, 'uid1', 'Alice', 'https://example.com/alice.jpg');
+    expect(table.seats[0].occupied).toBe(true);
+    expect(table.seats[0].uid).toBe('uid1');
+    expect(table.seats[0].photoURL).toBe('https://example.com/alice.jpg');
+  });
+
+  it('refuses to sit in an already-occupied seat', () => {
     let table = createInitialTable();
     table = sitDown(table, 0, 'uid1', 'Alice');
-    expect(table.seats[0].isAI).toBe(false);
+    table = sitDown(table, 0, 'uid2', 'Bob');
     expect(table.seats[0].uid).toBe('uid1');
   });
 
-  it('reverts to AI immediately when standing during betting with no bet placed', () => {
+  it('leaves the chair empty when standing during betting with no bet placed', () => {
     let table = createInitialTable();
     table = sitDown(table, 0, 'uid1', 'Alice');
     table = standUp(table, 0);
-    expect(table.seats[0].isAI).toBe(true);
+    expect(table.seats[0].occupied).toBe(false);
     expect(table.seats[0].uid).toBeNull();
+  });
+
+  it('seats the next queued player into a vacated chair', () => {
+    let table = createInitialTable();
+    table = sitDown(table, 0, 'uid1', 'Alice');
+    table = { ...table, queue: [{ uid: 'uid2', name: 'Bob', photoURL: 'https://example.com/bob.jpg' }] };
+    table = standUp(table, 0);
+    expect(table.seats[0].occupied).toBe(true);
+    expect(table.seats[0].uid).toBe('uid2');
+    expect(table.seats[0].photoURL).toBe('https://example.com/bob.jpg');
+    expect(table.queue).toHaveLength(0);
+  });
+});
+
+describe('joinQueue / leaveQueue', () => {
+  it('seats a spectator immediately if a chair is open during betting', () => {
+    let table = createInitialTable();
+    table = joinQueue(table, 'uid1', 'Alice');
+    expect(table.seats.some(s => s.uid === 'uid1')).toBe(true);
+    expect(table.queue).toHaveLength(0);
+  });
+
+  it('queues a spectator when every chair is taken', () => {
+    let table = createInitialTable();
+    table = { ...table, seats: table.seats.map((s, i) => ({ ...s, occupied: true, uid: `u${i}` })) };
+    table = joinQueue(table, 'uid-new', 'Newcomer');
+    expect(table.queue).toEqual([{ uid: 'uid-new', name: 'Newcomer', photoURL: null }]);
+  });
+
+  it('removes a uid from the queue', () => {
+    let table = createInitialTable();
+    table = { ...table, queue: [{ uid: 'u1', name: 'A' }, { uid: 'u2', name: 'B' }] };
+    table = leaveQueue(table, 'u1');
+    expect(table.queue).toEqual([{ uid: 'u2', name: 'B' }]);
   });
 });
 
@@ -366,16 +374,18 @@ describe('applyPlayerAction', () => {
   });
 });
 
-
 describe('idle seats', () => {
-  it('hands a no-bet human seat back to a bot after 3 idle rounds', () => {
+  it('opens up a no-bet human seat after 3 idle rounds (no bot takes over)', () => {
     let t = createInitialTable();
     t = sitDown(t, 0, 'u1', 'Idle Human');
+    t = sitDown(t, 1, 'u2', 'Better'); // keeps the table dealing each round
     for (let i = 0; i < 3; i++) {
-      t = dealRound(t);          // human never bets
+      t = placeBet(t, 1, 10);
+      t = { ...t, bettingEndsAt: 0 };
+      t = dealRound(t);          // seat 0 never bets
       t = startBettingPhase(t);  // next round begins
     }
-    expect(t.seats[0].isAI).toBe(true);
+    expect(t.seats[0].occupied).toBe(false);
     expect(t.seats[0].uid).toBeFalsy();
   });
 
@@ -384,10 +394,11 @@ describe('idle seats', () => {
     t = sitDown(t, 0, 'u1', 'Regular');
     for (let i = 0; i < 5; i++) {
       t = placeBet(t, 0, 10);
+      t = { ...t, bettingEndsAt: 0 };
       t = dealRound(t);
       t = startBettingPhase(t);
     }
     expect(t.seats[0].uid).toBe('u1');
-    expect(t.seats[0].isAI).toBe(false);
+    expect(t.seats[0].occupied).toBe(true);
   });
 });

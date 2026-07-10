@@ -73,8 +73,11 @@ export default function DailyRacerGame() {
   const [lastSectorColors, setLastSectorColors] = useState(null);
   // Personal-best sectors: the fastest split you've ever posted for each
   // sector today, whether it came from your official run or any practice
-  // attempt — just "your best," no official/practice split.
-  const [personalBestSectors, setPersonalBestSectors] = useState(() => loadDailyRacerLocal(todayDateStr())?.bestSectors ?? [null, null, null]);
+  // attempt — just "your best," no official/practice split. Always starts
+  // null and is derived fresh from Firestore (todayTime/bestEntries, both
+  // queried by today's date — see the merge effects below) rather than
+  // localStorage, so it can never show a stale day's numbers.
+  const [personalBestSectors, setPersonalBestSectors] = useState([null, null, null]);
   const personalBestSectorsRef = useRef(personalBestSectors);
   const deltaRefRef = useRef(null); // { cum: [s1, s1+s2, s1+s2+s3] } from your own best-today, practice runs only
   const [deltaMs, setDeltaMs] = useState(null);
@@ -148,19 +151,20 @@ export default function DailyRacerGame() {
     })();
   }, []);
 
-  // Persist practice-attempt count + personal-best sectors so navigating away
-  // and back (or a refresh) doesn't reset today's progress.
+  // Persist the practice-attempt count so navigating away and back (or a
+  // refresh) doesn't reset today's progress. Sectors are NOT persisted here —
+  // they're derived fresh from Firestore every mount (see the merge effects
+  // above/below), so a stale localStorage entry can never show the wrong day.
   useEffect(() => {
-    saveDailyRacerLocal(dateStr.current, { practiceCount, bestSectors: personalBestSectors });
-  }, [practiceCount, personalBestSectors]);
+    saveDailyRacerLocal(dateStr.current, { practiceCount });
+  }, [practiceCount]);
 
   // If the tab is left open across midnight, dateStr.current (fixed at mount)
-  // silently goes stale — the track, times, leaderboard, and "your best
-  // sectors" would all keep showing YESTERDAY's data since nothing re-fetches
-  // on its own. Reload once the real calendar date moves past it, so
-  // everything (including the localStorage-backed sectors, keyed by date)
-  // picks up the new day's track from a clean mount. Deferred while actually
-  // racing so it can't interrupt a run.
+  // silently goes stale — the track, times, and leaderboard would all keep
+  // showing YESTERDAY's data since nothing re-fetches on its own. Reload once
+  // the real calendar date moves past it, so everything picks up the new
+  // day's track from a clean mount. Deferred while actually racing so it
+  // can't interrupt a run.
   useEffect(() => {
     const checkRollover = () => {
       if (todayDateStr() !== dateStr.current && bootState !== 'racing') {

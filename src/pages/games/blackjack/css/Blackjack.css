@@ -256,18 +256,6 @@
   max-width: 92px;
 }
 
-.bj-bot-badge {
-  font-size: 0.5rem;
-  font-weight: 800;
-  letter-spacing: 0.1em;
-  color: rgba(255,255,255,0.55);
-  background: rgba(255,255,255,0.08);
-  border: 1px solid rgba(255,255,255,0.18);
-  border-radius: 4px;
-  padding: 1px 4px;
-  flex-shrink: 0;
-}
-
 /* Casino-chip styling for a seat's current bet, echoing the felt's printed
    betting circles. Color reflects the largest denomination in the bet. */
 .bj-chip {
@@ -854,7 +842,6 @@
   .bj-seat .bj-card-row .golf-card { margin-left: -11px; }
   .bj-seat-avatar { width: 20px; height: 20px; font-size: 0.6rem; }
   .bj-seat-name { font-size: 0.66rem; max-width: 70px; }
-  .bj-bot-badge { font-size: 0.44rem; padding: 1px 3px; }
   .bj-seat-num { width: 16px; height: 16px; font-size: 0.54rem; top: -6px; left: -4px; }
   .bj-you-tag, .bj-next-tag { font-size: 0.46rem; padding: 1px 5px; top: -7px; }
   .bj-hand-value { font-size: 0.6rem; padding: 0 6px; }

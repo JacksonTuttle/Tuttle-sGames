@@ -8,9 +8,9 @@ export function BlackjackRules() {
       <div className="golf-howto">
         <h3>The Table</h3>
         <p>
-          Blackjack is a single shared table with <strong>6 seats</strong>. Every empty seat is
-          filled by an AI bot — sit down to take over a seat, and stand up to give it back to the AI.
-          The table runs continuously: betting, dealing, and payouts repeat in a loop.
+          Blackjack is a single shared table with <strong>6 seats</strong>, humans only — sit down
+          in any open chair, and stand up to free it for someone else. The table runs continuously:
+          betting, dealing, and payouts repeat in a loop as long as at least one seat is filled.
         </p>
 
         <h3>Coins &amp; Daily Bonus</h3>

@@ -21,10 +21,6 @@ export const INSURANCE_DURATION_MS = 8000;
 export const TURN_DURATION_MS = 20000;
 export const PAYOUT_DURATION_MS = 8000;
 export const DEALER_STEP_DELAY_MS = 900;
-export const AI_ACTION_DELAY_MS = 1100;
-
-export const STARTING_AI_BANKROLL = 100;
-export const AI_NAMES = ['Ace Bot', 'Bella Bot', 'Carlos Bot', 'Dana Bot', 'Eli Bot', 'Fiona Bot'];
 
 // ── DECK / SHOE ─────────────────────────────────────────────────────────────
 
@@ -121,75 +117,18 @@ export function evaluate21Plus3(playerCards, dealerUpcard) {
   return null;
 }
 
-// ── BASIC STRATEGY (AI) ──────────────────────────────────────────────────────
-
-/** Returns 'hit' | 'stand' | 'double' | 'split'. */
-export function computeBJAction(cards, dealerUpcard, canDouble, canSplit) {
-  const upRank = bjRankValue(dealerUpcard.value); // 2-11 (A=14 -> treat as 11 below)
-  const up = upRank === 14 ? 11 : upRank;
-
-  if (canSplit && cards.length === 2 && cards[0].value === cards[1].value) {
-    const v = cards[0].value;
-    if (v === 'A' || v === '8') return 'split';
-    if (v === '9') {
-      if (up === 7 || up === 10 || up === 11) return 'stand';
-      return 'split';
-    }
-    if (v === '7') return up <= 7 ? 'split' : 'hit';
-    if (v === '6') return up <= 6 ? 'split' : 'hit';
-    if (v === '4') return up === 5 || up === 6 ? 'split' : 'hit';
-    if (v === '2' || v === '3') return up <= 7 ? 'split' : 'hit';
-    // 5s and 10-value pairs fall through to hard-total logic
-  }
-
-  const { value, soft } = handValue(cards);
-
-  if (soft) {
-    if (value >= 19) return 'stand';
-    if (value === 18) {
-      if (up >= 9) return 'hit';
-      if (up >= 3 && up <= 6 && canDouble) return 'double';
-      return 'stand';
-    }
-    if (value === 17) return canDouble && up >= 3 && up <= 6 ? 'double' : 'hit';
-    if (value === 15 || value === 16) return canDouble && up >= 4 && up <= 6 ? 'double' : 'hit';
-    return canDouble && up >= 5 && up <= 6 ? 'double' : 'hit'; // soft 13/14
-  }
-
-  if (value >= 17) return 'stand';
-  if (value >= 13) return up <= 6 ? 'stand' : 'hit';
-  if (value === 12) return up >= 4 && up <= 6 ? 'stand' : 'hit';
-  if (value === 11) return canDouble ? 'double' : 'hit';
-  if (value === 10) return canDouble && up <= 9 ? 'double' : 'hit';
-  if (value === 9) return canDouble && up >= 3 && up <= 6 ? 'double' : 'hit';
-  return 'hit';
-}
-
-/** AI bet sizing — roughly 5% of bankroll, rounded down to a chip denomination. */
-export function computeAIBet(bankroll) {
-  if (bankroll <= 0) return 0;
-  const target = Math.max(1, Math.floor(bankroll * 0.05));
-  let bet = 0;
-  for (const d of BET_DENOMINATIONS) {
-    if (d <= bankroll && d <= target) bet = d;
-  }
-  if (bet === 0 && bankroll >= BET_DENOMINATIONS[0]) bet = BET_DENOMINATIONS[0];
-  return Math.min(bet, bankroll);
-}
-
 // ── SEAT / TABLE FACTORIES ───────────────────────────────────────────────────
 
 function emptySideBets() {
   return { perfectPairs: 0, twentyOnePlusThree: 0, insurance: 0, insuranceOptIn: false, insuranceDecided: false };
 }
 
-function createAISeat(name) {
+function createEmptySeat() {
   return {
-    occupied: true,
+    occupied: false,
     uid: null,
-    name,
-    isAI: true,
-    bankroll: STARTING_AI_BANKROLL,
+    name: null,
+    photoURL: null,
     bet: 0,
     sideBets: emptySideBets(),
     hands: [],
@@ -199,13 +138,12 @@ function createAISeat(name) {
   };
 }
 
-function createHumanSeat(uid, name) {
+function createHumanSeat(uid, name, photoURL = null) {
   return {
     occupied: true,
     uid,
     name,
-    isAI: false,
-    bankroll: 0,
+    photoURL,
     bet: 0,
     sideBets: emptySideBets(),
     hands: [],
@@ -216,14 +154,13 @@ function createHumanSeat(uid, name) {
 }
 
 // Fills a seat that's about to become vacant: the next person waiting in the
-// queue takes it, otherwise it reverts to an AI bot.
-function fillVacantSeat(queue, seatIndex) {
+// queue takes it, otherwise the chair just sits empty.
+function fillVacantSeat(queue) {
   if (queue.length > 0) {
     const [next, ...rest] = queue;
-    return { seat: createHumanSeat(next.uid, next.name), queue: rest };
+    return { seat: createHumanSeat(next.uid, next.name, next.photoURL), queue: rest };
   }
-  // Vacant with nobody waiting — a fresh named bot takes the chair
-  return { seat: createAISeat(AI_NAMES[seatIndex % AI_NAMES.length]), queue };
+  return { seat: createEmptySeat(), queue };
 }
 
 export function createInitialTable() {
@@ -231,7 +168,7 @@ export function createInitialTable() {
     phase: 'betting',
     shoe: createShoe(),
     dealer: { cards: [] },
-    seats: AI_NAMES.slice(0, NUM_SEATS).map(createAISeat),
+    seats: Array.from({ length: NUM_SEATS }, createEmptySeat),
     activeSeat: null,
     activeHand: 0,
     bettingEndsAt: Date.now() + BETTING_DURATION_MS,
@@ -245,46 +182,47 @@ export function createInitialTable() {
 
 // ── SIT / STAND ──────────────────────────────────────────────────────────────
 
-export function sitDown(table, seatIndex, uid, name) {
+export function sitDown(table, seatIndex, uid, name, photoURL = null) {
   const seat = table.seats[seatIndex];
-  if (table.phase !== 'betting' || !seat.isAI) return table;
+  if (table.phase !== 'betting' || seat.occupied) return table;
   if (table.seats.some(s => s.uid === uid)) return table;
-  const seats = table.seats.map((s, i) => (i === seatIndex ? createHumanSeat(uid, name) : s));
+  const seats = table.seats.map((s, i) => (i === seatIndex ? createHumanSeat(uid, name, photoURL) : s));
   const queue = (table.queue || []).filter(q => q.uid !== uid);
   return { ...table, seats, queue };
 }
 
 export function standUp(table, seatIndex, callerUid = null) {
   const seat = table.seats[seatIndex];
-  if (seat.isAI) return table;
+  if (!seat.occupied) return table;
   // callerUid is null only for system-driven stand-ups (e.g. leaving the whole
   // page); every human-initiated call must own the seat it's trying to vacate.
   if (callerUid != null && seat.uid !== callerUid) return table;
   if (table.phase === 'betting' && seat.hands.length === 0) {
-    const { seat: replacement, queue } = fillVacantSeat(table.queue || [], seatIndex);
+    const { seat: replacement, queue } = fillVacantSeat(table.queue || []);
     const seats = table.seats.map((s, i) => (i === seatIndex ? replacement : s));
     return { ...table, seats, queue };
   }
-  // Mid-round: revert to AI (or seat the next queued player) once the round finishes
+  // Mid-round: the seat plays out (auto-stood if you don't respond in time —
+  // see the table's phase-transition tick) and opens up once the round ends.
   const seats = table.seats.map((s, i) => (i === seatIndex ? { ...s, leavingAfterRound: true } : s));
   return { ...table, seats };
 }
 
-// Lets a spectator wait for a seat: if an AI seat is currently open during
-// betting, they take it immediately; otherwise they're added to the queue
-// and will be seated automatically as soon as a spot frees up.
-export function joinQueue(table, uid, name) {
+// Lets a spectator wait for a seat: if a chair is open during betting, they
+// take it immediately; otherwise they're added to the queue and will be
+// seated automatically as soon as a spot frees up.
+export function joinQueue(table, uid, name, photoURL = null) {
   if (table.seats.some(s => s.uid === uid)) return table;
   const queue = table.queue || [];
   if (queue.some(q => q.uid === uid)) return table;
 
   if (table.phase === 'betting') {
-    const aiSeatIndex = table.seats.findIndex(s => s.isAI);
-    if (aiSeatIndex !== -1) {
-      return sitDown(table, aiSeatIndex, uid, name);
+    const openSeatIndex = table.seats.findIndex(s => !s.occupied);
+    if (openSeatIndex !== -1) {
+      return sitDown(table, openSeatIndex, uid, name, photoURL);
     }
   }
-  return { ...table, queue: [...queue, { uid, name }] };
+  return { ...table, queue: [...queue, { uid, name, photoURL }] };
 }
 
 export function leaveQueue(table, uid) {
@@ -334,43 +272,39 @@ function findNextActiveHand(seats, afterSeat, afterHand) {
 
 function placeActiveSeat(table, next) {
   if (!next) return revealDealerHole(table);
-  const seat = table.seats[next.seatIndex];
-  const delay = seat.isAI ? AI_ACTION_DELAY_MS : TURN_DURATION_MS;
   return {
     ...table,
     activeSeat: next.seatIndex,
     activeHand: next.handIndex,
-    turnDeadline: Date.now() + delay,
+    turnDeadline: Date.now() + TURN_DURATION_MS,
   };
 }
 
 export function dealRound(table) {
   if (table.phase !== 'betting') return table;
 
+  // Nobody's actually bet — nothing to deal. Just keep the betting window
+  // open instead of running a round with an empty table.
+  if (!table.seats.some(s => s.occupied && s.bet > 0)) {
+    return { ...table, bettingEndsAt: Date.now() + BETTING_DURATION_MS };
+  }
+
   let shoe = table.shoe.length < RESHUFFLE_THRESHOLD ? createShoe() : [...table.shoe];
   const draw = () => ({ ...shoe.pop(), faceUp: true });
 
-  // Humans who didn't bet simply sit the round out — like at a real table.
-  // Only after 3 consecutive idle rounds is the seat handed to the queue
-  // (or back to a bot), so slow bettors aren't punished.
+  // Players who didn't bet simply sit the round out — like at a real table.
+  // Only after 3 consecutive idle rounds is the seat handed to the queue (or
+  // left empty), so slow bettors aren't punished.
   let queue = table.queue || [];
-  let seats = table.seats.map((s, i) => {
-    if (!s.isAI && s.occupied && s.bet <= 0) {
+  let seats = table.seats.map(s => {
+    if (s.occupied && s.bet <= 0) {
       const idleRounds = (s.idleRounds || 0) + 1;
       if (idleRounds >= 3) {
-        const filled = fillVacantSeat(queue, i);
+        const filled = fillVacantSeat(queue);
         queue = filled.queue;
         return filled.seat;
       }
       return { ...s, idleRounds, hands: [], sideBets: emptySideBets(), sideBetResults: {}, lastNetChange: null };
-    }
-    return s;
-  });
-
-  // AI seats with no bet yet place one now.
-  seats = seats.map(s => {
-    if (s.isAI && s.bet <= 0) {
-      return { ...s, bet: computeAIBet(s.bankroll) };
     }
     return s;
   });
@@ -467,7 +401,7 @@ export function resolveInsurancePhase(table) {
 export function applyPlayerAction(table, seatIndex, action, callerUid = null) {
   if (table.phase !== 'playerTurns' || table.activeSeat !== seatIndex) return table;
   const seat = table.seats[seatIndex];
-  // callerUid is null only for the system's own auto-stand-on-timeout/AI turns;
+  // callerUid is null only for the system's own auto-stand-on-timeout;
   // a human-initiated action must own the seat it's acting for.
   if (callerUid != null && seat.uid !== callerUid) return table;
   const handIndex = table.activeHand;
@@ -530,19 +464,6 @@ export function advanceAfterAction(table) {
 
   const next = findNextActiveHand(table.seats, table.activeSeat, table.activeHand);
   return placeActiveSeat(table, next);
-}
-
-/** Plays one AI action for the currently active seat, if it's an AI's turn. */
-export function playAITurn(table) {
-  if (table.phase !== 'playerTurns' || table.activeSeat === null) return table;
-  const seat = table.seats[table.activeSeat];
-  if (!seat.isAI) return table;
-  const hand = seat.hands[table.activeHand];
-  const dealerUpcard = table.dealer.cards[0];
-  const canDouble = hand.cards.length === 2 && !hand.fromSplit;
-  const canSplit = hand.cards.length === 2 && !hand.fromSplit && hand.cards[0].value === hand.cards[1].value;
-  const action = computeBJAction(hand.cards, dealerUpcard, canDouble, canSplit);
-  return applyPlayerAction(table, table.activeSeat, action);
 }
 
 // ── DEALER TURN ──────────────────────────────────────────────────────────────
@@ -646,9 +567,7 @@ export function settleRound(table) {
       sideBetResults.insurance = { bet: seat.sideBets.insurance, win };
     }
 
-    const bankroll = seat.isAI ? Math.max(0, seat.bankroll + net) : seat.bankroll;
-
-    return { ...seat, hands, sideBetResults, bankroll, lastNetChange: net };
+    return { ...seat, hands, sideBetResults, lastNetChange: net };
   });
 
   return {
@@ -665,27 +584,11 @@ export function settleRound(table) {
 
 export function startBettingPhase(table) {
   let queue = table.queue || [];
-  const seats = table.seats.map((seat, i) => {
-    if (seat.leavingAfterRound || (!seat.isAI && (seat.idleRounds || 0) >= 3)) {
-      const filled = fillVacantSeat(queue, i);
+  const seats = table.seats.map(seat => {
+    if (seat.leavingAfterRound || (seat.occupied && (seat.idleRounds || 0) >= 3)) {
+      const filled = fillVacantSeat(queue);
       queue = filled.queue;
       return filled.seat;
-    }
-    if (seat.isAI) {
-      const bankroll = seat.bankroll <= 0 ? STARTING_AI_BANKROLL : seat.bankroll;
-      return {
-        ...seat,
-        // Self-heal old data: any bot carrying a leftover player name gets a
-        // proper bot identity.
-        name: AI_NAMES.includes(seat.name) ? seat.name : AI_NAMES[i % AI_NAMES.length],
-        bankroll,
-        bet: 0,
-        sideBets: emptySideBets(),
-        hands: [],
-        activeHandIndex: 0,
-        sideBetResults: {},
-        lastNetChange: null,
-      };
     }
     return {
       ...seat,
@@ -698,14 +601,14 @@ export function startBettingPhase(table) {
     };
   });
 
-  // Anyone waiting in line automatically takes over a bot seat — no tapping
-  // required. First in line, first seated.
+  // Anyone waiting in line automatically takes over an open chair — no
+  // tapping required. First in line, first seated.
   const seated = [...seats];
   while (queue.length > 0) {
-    const idx = seated.findIndex(s => s.isAI);
+    const idx = seated.findIndex(s => !s.occupied);
     if (idx === -1) break;
     const [next, ...rest] = queue;
-    seated[idx] = createHumanSeat(next.uid, next.name);
+    seated[idx] = createHumanSeat(next.uid, next.name, next.photoURL);
     queue = rest;
   }
 
