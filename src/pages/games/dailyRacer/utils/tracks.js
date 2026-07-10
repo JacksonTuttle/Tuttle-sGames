@@ -27,8 +27,8 @@
  * finish is the start, like an actual racetrack. No hand-balancing turns to
  * land back on (0,0) when authoring a recipe.
  *
- * Car speed tops out ~92 u/s, so 2000-4000-unit closed-loop tracks run
- * ~22-43 seconds.
+ * Car speed tops out ~92 u/s, so 1700-3400-unit closed-loop tracks run
+ * ~19-37 seconds.
  */
 
 export const TRACK_WIDTH = 15;          // default drivable asphalt width
@@ -108,37 +108,30 @@ export function buildTrack(def) {
 
   // Close the loop: connect wherever the recipe ended (x, z, h) back to the
   // start (0, 0, heading 0), ramping width/wallGap back to the track's
-  // starting values along the way. Routed via an outward "bulge" waypoint
-  // well outside the track's own footprint (rather than a direct curve
-  // straight back to the start) so the connector goes AROUND the lap instead
-  // of cutting back across it.
+  // starting values along the way. Tries the shortest option first (a direct
+  // curve straight back to the start) and only detours via an outward
+  // waypoint — with the smallest margin that actually clears — when the
+  // direct route would clip the track's own earlier road. This keeps most
+  // connectors short and proportionate instead of always taking a huge
+  // detour "just in case."
   {
+    // Exclude a window at each end of the body from the clearance check —
+    // the connector legitimately starts/ends right at those points (that's
+    // the whole point), so comparing against them would always "fail"
+    // trivially at zero distance. STEP-spaced points, ~8 = ~48 units of
+    // slack either side, comfortably past the connector's own ramp-in/out.
+    const SEAM_BUF = 8;
+    const bodyPts = points.slice(SEAM_BUF, Math.max(SEAM_BUF, points.length - SEAM_BUF));
+    let bodyMaxFootprint = 0;
+    for (let i = 0; i < points.length; i++) {
+      bodyMaxFootprint = Math.max(bodyMaxFootprint, (widths[i] ?? TRACK_WIDTH) / 2 + (wallGaps[i] ?? WALL_GAP));
+    }
+    const minClear = bodyMaxFootprint + 8;
+
     const P1 = { x, z }, T1 = { x: Math.sin(h), z: -Math.cos(h) };
     const P2 = { x: 0, z: 0 }, T2 = { x: 0, z: -1 };   // heading 0 → (sin 0, -cos 0)
 
-    let cx = 0, cz = 0;
-    for (const p of points) { cx += p.x; cz += p.z; }
-    cx /= points.length; cz /= points.length;
-    let rMax = 0;
-    for (const p of points) rMax = Math.max(rMax, Math.hypot(p.x - cx, p.z - cz));
-
-    const midX = (P1.x + P2.x) / 2, midZ = (P1.z + P2.z) / 2;
-    let dirX = midX - cx, dirZ = midZ - cz;
-    let dirLen = Math.hypot(dirX, dirZ);
-    if (dirLen < 1) { dirX = 1; dirZ = 0; dirLen = 1; }   // degenerate — pick an arbitrary outward side
-    dirX /= dirLen; dirZ /= dirLen;
-    const orbitR = rMax + 160;
-    const W = { x: cx + dirX * orbitR, z: cz + dirZ * orbitR };
-
-    let twx = P2.x - P1.x, twz = P2.z - P1.z;
-    const twLen = Math.hypot(twx, twz) || 1;
-    twx /= twLen; twz /= twLen;
-    const TW = { x: twx, z: twz };   // shared "through" tangent at the waypoint — no kink there
-
-    const targetWidth = def.width ?? TRACK_WIDTH;
-    const targetGap = def.wallGap ?? WALL_GAP;
-
-    const emitLeg = (A, TA, B, TB, snapHeadingAtEnd) => {
+    const sampleLeg = (A, TA, B, TB) => {
       const dist = Math.hypot(B.x - A.x, B.z - A.z);
       const L = Math.max(dist * 0.5, 30);
       const M1 = { x: TA.x * L, z: TA.z * L }, M2 = { x: TB.x * L, z: TB.z * L };
@@ -150,19 +143,82 @@ export function buildTrack(def) {
         prev = cur;
       }
       const steps = Math.min(300, Math.max(6, Math.round(approxLen / STEP)));
+      const pts = [];
       for (let i = 1; i <= steps; i++) {
         const s = i / steps;
         const p = hermitePoint(A, M1, B, M2, s);
         const d = hermiteDeriv(A, M1, B, M2, s);
-        x = p.x; z = p.z;
-        h = (snapHeadingAtEnd && i === steps) ? 0 : Math.atan2(d.x, -d.z);
+        pts.push({ x: p.x, z: p.z, hdg: Math.atan2(d.x, -d.z) });
+      }
+      return pts;
+    };
+    const clearsBody = (legPts) => {
+      for (const c of legPts) {
+        for (const b of bodyPts) {
+          if (Math.hypot(c.x - b.x, c.z - b.z) < minClear) return false;
+        }
+      }
+      return true;
+    };
+
+    let legs = null;
+
+    // 1) Direct — shortest and most natural-feeling, works for most tracks.
+    const direct = sampleLeg(P1, T1, P2, T2);
+    if (clearsBody(direct)) legs = [direct];
+
+    // 2) Otherwise detour around an outward waypoint, escalating the margin
+    //    only as far as actually needed to clear the existing road.
+    if (!legs) {
+      let cx = 0, cz = 0;
+      for (const p of bodyPts) { cx += p.x; cz += p.z; }
+      cx /= bodyPts.length; cz /= bodyPts.length;
+      let rMax = 0;
+      for (const p of bodyPts) rMax = Math.max(rMax, Math.hypot(p.x - cx, p.z - cz));
+
+      const midX = (P1.x + P2.x) / 2, midZ = (P1.z + P2.z) / 2;
+      let dirX = midX - cx, dirZ = midZ - cz;
+      let dirLen = Math.hypot(dirX, dirZ);
+      if (dirLen < 1) { dirX = 1; dirZ = 0; dirLen = 1; }   // degenerate — pick an arbitrary outward side
+      dirX /= dirLen; dirZ /= dirLen;
+
+      let twx = P2.x - P1.x, twz = P2.z - P1.z;
+      const twLen = Math.hypot(twx, twz) || 1;
+      twx /= twLen; twz /= twLen;
+      const TW = { x: twx, z: twz };   // shared "through" tangent at the waypoint — no kink there
+
+      const margins = [0.25, 0.5, 0.85, 1.3, 2.0];
+      for (const mf of margins) {
+        const orbitR = rMax * mf + 60;
+        const W = { x: cx + dirX * orbitR, z: cz + dirZ * orbitR };
+        const leg1 = sampleLeg(P1, T1, W, TW);
+        const leg2 = sampleLeg(W, TW, P2, T2);
+        if (clearsBody(leg1.concat(leg2))) { legs = [leg1, leg2]; break; }
+      }
+      if (!legs) {
+        // Every margin tried still grazed — use the widest anyway rather
+        // than fail to compile the track (none of the current 16 tracks hit
+        // this in practice; verified by scripted check).
+        const orbitR = rMax * margins[margins.length - 1] + 60;
+        const W = { x: cx + dirX * orbitR, z: cz + dirZ * orbitR };
+        legs = [sampleLeg(P1, T1, W, TW), sampleLeg(W, TW, P2, T2)];
+      }
+    }
+
+    const targetWidth = def.width ?? TRACK_WIDTH;
+    const targetGap = def.wallGap ?? WALL_GAP;
+    for (let li = 0; li < legs.length; li++) {
+      const leg = legs[li];
+      const isLastLeg = li === legs.length - 1;
+      for (let i = 0; i < leg.length; i++) {
+        const isVeryLast = isLastLeg && i === leg.length - 1;
+        x = leg[i].x; z = leg[i].z;
+        h = isVeryLast ? 0 : leg[i].hdg;
         width += (targetWidth - width) * RAMP;
         wallGap += (targetGap - wallGap) * RAMP;
         emit();
       }
-    };
-    emitLeg(P1, T1, W, TW, false);
-    emitLeg(W, TW, P2, T2, true);
+    }
 
     // Snap the very last sample exactly onto the start line — the spline
     // lands there mathematically already, this just kills any floating-point

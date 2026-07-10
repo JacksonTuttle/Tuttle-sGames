@@ -23,8 +23,8 @@ describe.each(TRACKS.map(t => [t.name, t]))('%s', (_name, t) => {
   });
 
   it('is a raceable length (20-50s at race pace)', () => {
-    expect(t.length).toBeGreaterThanOrEqual(1800);
-    expect(t.length).toBeLessThanOrEqual(4400);
+    expect(t.length).toBeGreaterThanOrEqual(1600);
+    expect(t.length).toBeLessThanOrEqual(3600);
   });
 
   it('spaces its centerline evenly enough for the nearest-point search', () => {

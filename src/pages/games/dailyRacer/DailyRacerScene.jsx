@@ -239,6 +239,23 @@ function trackSeed(name, salt) {
   return (h ^ (h >>> 16)) >>> 0;
 }
 
+// How far (x, z) is from the nearest wall ANYWHERE along the track — not
+// just at the point it was offset from. Now that tracks loop back to the
+// start, a spot that's clear of its own local segment can still be close to
+// (or inside) a completely different part of the lap, which is why trees and
+// grandstands could end up sitting on the road. Positive = clear everywhere.
+function trackClearance(track, x, z) {
+  let best = Infinity;
+  const pts = track.points, widths = track.widths, gaps = track.wallGaps;
+  for (let i = 0; i < pts.length; i++) {
+    const d = Math.hypot(pts[i].x - x, pts[i].z - z);
+    const footprint = (widths?.[i] ?? TRACK_WIDTH) / 2 + (gaps?.[i] ?? WALL_GAP);
+    const c = d - footprint;
+    if (c < best) best = c;
+  }
+  return best;
+}
+
 // A ring of low-poly peaks well outside the walls — a mountain backdrop.
 function Mountains({ track }) {
   const peaks = useMemo(() => {
@@ -352,20 +369,63 @@ function Grandstand({ point, heading, width, standLength = 26, dir = 1, seed = 1
   );
 }
 
+const STAND_LENGTH = 26;
+
+// Worst-case clearance across the stand's whole footprint (both ends of its
+// length, at the nearest AND farthest tier) — not just its anchor point.
+function standClearance(track, idx, dir, width) {
+  const p = track.points[idx], heading = track.headings[idx];
+  // Matches the Grandstand group's own transform: position at p, rotated by
+  // rotY = -heading — i.e. local (lx, lz) maps to world via +heading here.
+  const cosH = Math.cos(heading), sinH = Math.sin(heading);
+  const toWorld = (lx, lz) => ({
+    x: p.x + lx * cosH - lz * sinH,
+    z: p.z + lx * sinH + lz * cosH,
+  });
+  const nearOff = dir * (width / 2 + 5);
+  const farOff = dir * (width / 2 + 5 + 5 * 1.7);
+  let worst = Infinity;
+  for (const off of [nearOff, farOff]) {
+    for (const lz of [-STAND_LENGTH / 2, 0, STAND_LENGTH / 2]) {
+      const w = toWorld(off, lz);
+      worst = Math.min(worst, trackClearance(track, w.x, w.z));
+    }
+  }
+  return worst;
+}
+
 function Grandstands({ track }) {
   const stands = useMemo(() => {
     const n = track.points.length;
     const rand = seededRand(trackSeed(track.name, 0x1234abcd));
-    return [0.03, 0.32, 0.68].map((f, i) => {
-      const idx = Math.min(n - 1, Math.round(f * n));
-      const p = track.points[idx];
-      return {
-        point: p, heading: track.headings[idx],
-        width: track.widths?.[idx] ?? TRACK_WIDTH,
-        dir: i % 2 === 0 ? 1 : -1,
+    const out = [];
+    [0.03, 0.32, 0.68].forEach((f, i) => {
+      const center = Math.min(n - 1, Math.round(f * n));
+      // Search a window around the target spot, trying both sides, for the
+      // first placement whose whole footprint stays clear of every part of
+      // the (now looped) track — not just the point it's anchored to.
+      let best = null;
+      for (let d = 0; d <= 24 && !best; d += 4) {
+        for (const off of d === 0 ? [0] : [-d, d]) {
+          const idx = Math.min(n - 1, Math.max(0, center + off));
+          for (const dir of [1, -1]) {
+            if (standClearance(track, idx, dir, track.widths?.[idx] ?? TRACK_WIDTH) > 3) {
+              best = { idx, dir };
+              break;
+            }
+          }
+          if (best) break;
+        }
+      }
+      if (!best) return;   // no clear spot found near this target — just skip it
+      out.push({
+        point: track.points[best.idx], heading: track.headings[best.idx],
+        width: track.widths?.[best.idx] ?? TRACK_WIDTH,
+        dir: best.dir,
         seed: Math.floor(rand() * 1e6) + i * 777,
-      };
+      });
     });
+    return out;
   }, [track]);
 
   return (
@@ -393,9 +453,10 @@ function Trees({ track }) {
       for (const side of [-1, 1]) {
         if (rand() < 0.6) continue; // sparse — not a solid wall of trees
         const dist = half + gap + 6 + rand() * 24;
+        const tx = pts[i].x + side * px * dist, tz = pts[i].z + side * pz * dist;
+        if (trackClearance(track, tx, tz) < 1) continue;   // clips another part of the loop — skip it
         out.push({
-          x: pts[i].x + side * px * dist,
-          z: pts[i].z + side * pz * dist,
+          x: tx, z: tz,
           s: 0.7 + rand() * 0.9,
           tint: 0.8 + rand() * 0.4,
         });
