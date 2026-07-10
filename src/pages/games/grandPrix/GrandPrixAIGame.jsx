@@ -8,7 +8,7 @@ import { useState, useRef, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { auth } from '../../../firebase';
 import { setActiveGame, clearActiveGame } from '../../../utils/friends';
-import { playRaceBeep, playRaceGo, playBJWinSound, playGolfWallSound, playRaceCrashSound } from '../../../utils/sound';
+import { playRaceBeep, playRaceGo, playBJWinSound, playGolfWallSound } from '../../../utils/sound';
 import { TRACKS } from '../dailyRacer/utils/tracks';
 import { formatRaceTime } from '../dailyRacer/utils/physics';
 import { createGpCarState, stepGpCar, resolveCarCollisions, computeGpAIInput } from './utils/physics';
@@ -60,10 +60,9 @@ export default function GrandPrixAIGame() {
   const carsRef = useRef({});
   const playersRef = useRef([]);
   const lightsRef = useRef({ lit: 0, out: false });
-  const crashInfoRef = useRef(null);
+  const crashInfoRef = useRef(null); // unused — GP has no crashes, but the shared Explosion component expects it
   const countdownTimersRef = useRef([]);
   const wrapRef = useRef(null);
-  const lastCrashCountRef = useRef(0);
   const finishGraceRef = useRef(null);
   const raceEndedRef = useRef(false);
 
@@ -83,7 +82,6 @@ export default function GrandPrixAIGame() {
       rs.car.x = grid.x; rs.car.z = grid.z; rs.car.heading = grid.heading;
       carsRef.current[p.uid] = rs;
     });
-    lastCrashCountRef.current = 0;
     finishGraceRef.current = null;
     raceEndedRef.current = false;
     setResults(null);
@@ -208,11 +206,6 @@ export default function GrandPrixAIGame() {
     const wallsBefore = myRs.wallHits || 0;
     stepGpCar(myRs, dt);
     if ((myRs.wallHits || 0) > wallsBefore) playGolfWallSound();
-    if ((myRs.crashCount || 0) > lastCrashCountRef.current) {
-      lastCrashCountRef.current = myRs.crashCount;
-      crashInfoRef.current = { id: myRs.crashCount, ...myRs.lastCrash };
-      playRaceCrashSound();
-    }
     if (myRs.phase === 'finished' && !myRs._announcedFinish) {
       myRs._announcedFinish = true;
       playBJWinSound();
@@ -232,7 +225,7 @@ export default function GrandPrixAIGame() {
     if (anyoneFinished && finishGraceRef.current == null) {
       finishGraceRef.current = performance.now() + FINISH_GRACE_MS;
     }
-    const allDone = Object.values(cars).every((rs) => rs.phase === 'finished' || rs.phase === 'crashed');
+    const allDone = Object.values(cars).every((rs) => rs.phase === 'finished');
     if ((finishGraceRef.current != null && performance.now() >= finishGraceRef.current) || allDone) {
       raceEndedRef.current = true;
       const entries = playersRef.current.map((p) => ({ uid: p.uid, rs: cars[p.uid] }));
@@ -389,7 +382,7 @@ export default function GrandPrixAIGame() {
                       <span className="gp-results-place">{r.place}</span>
                       <span className="gp-results-name">{r.uid === MY_UID ? 'You' : p?.name}</span>
                       <span className="gp-results-time">
-                        {r.dnf ? 'DNF' : r.timeMs != null ? formatRaceTime(r.timeMs) : `${r.lapsCompleted} laps`}
+                        {r.timeMs != null ? formatRaceTime(r.timeMs) : `${r.lapsCompleted} laps`}
                       </span>
                     </div>
                   );

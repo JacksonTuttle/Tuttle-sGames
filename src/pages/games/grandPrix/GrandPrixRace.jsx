@@ -24,7 +24,7 @@ import GrandPrixScene from './GrandPrixScene';
 import ConfirmModal from '../../../components/ConfirmModal';
 import RoomChat from '../../../components/RoomChat';
 import { setActiveGame, clearActiveGame } from '../../../utils/friends';
-import { playRaceBeep, playRaceGo, playBJWinSound, playGolfWallSound, playRaceCrashSound } from '../../../utils/sound';
+import { playRaceBeep, playRaceGo, playBJWinSound, playGolfWallSound } from '../../../utils/sound';
 import { shortName } from '../../../utils/format';
 import LoadingDots from '../../../components/LoadingDots';
 import '../dailyGolf/css/DailyGolf.css';
@@ -56,10 +56,9 @@ export default function GrandPrixRace() {
   const roomDataRef = useRef(null);
   const remoteHistoryRef = useRef({});
   const lightsRef = useRef({ lit: 0, out: false });
-  const crashInfoRef = useRef(null);
+  const crashInfoRef = useRef(null); // unused — GP has no crashes, but the shared Explosion component expects it
   const lastBroadcastRef = useRef(0);
   const lastInputBroadcastRef = useRef(0);
-  const lastCrashCountRef = useRef(0);
   const wrapRef = useRef(null);
   const startedRef = useRef(false);
   const finishGraceRef = useRef(null);
@@ -286,11 +285,6 @@ export default function GrandPrixRace() {
     const wallsBefore = myRs.wallHits || 0;
     stepGpCar(myRs, dt);
     if ((myRs.wallHits || 0) > wallsBefore) playGolfWallSound();
-    if ((myRs.crashCount || 0) > lastCrashCountRef.current) {
-      lastCrashCountRef.current = myRs.crashCount;
-      crashInfoRef.current = { id: myRs.crashCount, ...myRs.lastCrash };
-      playRaceCrashSound();
-    }
     if (myRs.phase === 'finished' && !myRs._announcedFinish) {
       myRs._announcedFinish = true;
       playBJWinSound();
@@ -318,7 +312,7 @@ export default function GrandPrixRace() {
         if (anyoneFinished && finishGraceRef.current == null) {
           finishGraceRef.current = performance.now() + FINISH_GRACE_MS;
         }
-        const allDone = Object.values(cars).every((rs) => rs.phase === 'finished' || rs.phase === 'crashed');
+        const allDone = Object.values(cars).every((rs) => rs.phase === 'finished');
         if ((finishGraceRef.current != null && performance.now() >= finishGraceRef.current) || allDone) {
           raceEndedRef.current = true;
           const entries = players.map((p) => ({ uid: p.uid, rs: cars[p.uid] }));
@@ -450,7 +444,7 @@ export default function GrandPrixRace() {
               <span className="gp-standing-dot" style={{ background: s.color }} />
               <span className="gp-standing-name">{s.uid === myUid ? 'You' : shortName(s.name)}</span>
               <span className="gp-standing-lap">
-                {s.phase === 'finished' ? 'FIN' : s.phase === 'crashed' ? 'DNF' : `L${s.lap + 1}`}
+                {s.phase === 'finished' ? 'FIN' : `L${s.lap + 1}`}
               </span>
             </div>
           ))}
@@ -477,7 +471,7 @@ export default function GrandPrixRace() {
                       <span className="gp-results-place">{r.place}</span>
                       <span className="gp-results-name">{r.uid === myUid ? 'You' : shortName(p?.name || 'Racer')}</span>
                       <span className="gp-results-time">
-                        {r.dnf ? 'DNF' : r.timeMs != null ? formatRaceTime(r.timeMs) : `${r.lapsCompleted} laps`}
+                        {r.timeMs != null ? formatRaceTime(r.timeMs) : `${r.lapsCompleted} laps`}
                       </span>
                     </div>
                   );

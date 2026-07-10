@@ -18,6 +18,7 @@ import './css/GrandPrix.css';
 const AI_AVATAR_STYLE = { background: '#60a5fa', color: '#0b1220' };
 const AI_BADGE_STYLE = { background: 'rgba(96,165,250,0.15)', color: '#60a5fa' };
 const MAX_RACERS = 4;
+const MAX_AI = 2;
 const START_COUNTDOWN_MS = 5000;
 
 const DIFFICULTY_DESC = {
@@ -206,7 +207,6 @@ export default function GrandPrixHostGame() {
       );
     }
 
-    const maxAI = MAX_RACERS - 1;
     return (
       <div className="golf-container">
         <div className="golf-header">
@@ -242,7 +242,7 @@ export default function GrandPrixHostGame() {
           <div className="golf-setup-group">
             <label>AI Opponents (optional)</label>
             <div className="golf-option-row">
-              {Array.from({ length: maxAI + 1 }, (_, n) => n).map((n) => (
+              {Array.from({ length: MAX_AI + 1 }, (_, n) => n).map((n) => (
                 <button
                   key={n}
                   className={`golf-option-btn${numAI === n ? ' selected' : ''}`}

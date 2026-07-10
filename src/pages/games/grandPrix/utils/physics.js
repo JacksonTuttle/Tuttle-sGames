@@ -5,26 +5,26 @@
  * race needs on top: lap counting instead of a single finish, car-to-car
  * "bump" collisions, and a pure-pursuit AI driver.
  *
+ * There is no crash/DNF in Grand Prix — wall hits always bounce (see
+ * stepGpCar), so 'crashed' never occurs and every car races to the end.
+ *
  * rs shape: {
  *   car: { x, z, heading, speed },
- *   phase: 'prestart' | 'racing' | 'finished' | 'crashed',
+ *   phase: 'prestart' | 'racing' | 'finished',
  *   throttle: -1..1, steer: -1..1,
  *   track, totalLaps, lapsCompleted, lapTimes, lapStartedAt,
- *   nearestIdx, cpNext, finishAlongPrev, touchingWall, wallHits, crashCount,
- *   lastCrash, startedAt, finishedAt, timeMs,
+ *   nearestIdx, cpNext, finishAlongPrev, touchingWall, wallHits,
+ *   startedAt, finishedAt, timeMs,
  * }
  */
 import {
   MAX_SPEED, REVERSE_MAX, ACCEL, BRAKE, COAST_DRAG, STEER_RATE, CP_RADIUS,
-  wallLimitAt, nearestOnTrack, angleIntoWall,
-  CRASH_SPEED, CRASH_MIN_ANGLE_DEG, MAX_WALL_HITS_BEFORE_CRASH,
+  wallLimitAt, nearestOnTrack,
   WALL_HIT_KEEP, WALL_SCRAPE,
 } from '../../dailyRacer/utils/physics';
 import { TRACK_WIDTH } from '../../dailyRacer/utils/tracks';
 
 export { MAX_SPEED, wallLimitAt, nearestOnTrack };
-
-const CRASH_MIN_ANGLE_RAD = CRASH_MIN_ANGLE_DEG * Math.PI / 180;
 
 // Cars bump each other like bumper cars, not brick walls — a hit knocks both
 // cars around (lose some speed, get spun a bit off-line) rather than one
@@ -50,8 +50,6 @@ export function createGpCarState(track, totalLaps) {
     finishAlongPrev: null,
     touchingWall: false,
     wallHits: 0,
-    crashCount: 0,
-    lastCrash: null,
     startedAt: null,
     finishedAt: null,
     timeMs: null,
@@ -103,32 +101,31 @@ export function stepGpCar(rs, dt) {
   const px = Math.cos(nh), pz = Math.sin(nh);
   const lateral = (car.x - np.x) * px + (car.z - np.z) * pz;
   const wallLimit = wallLimitAt(rs.track, idx);
+  // Unlike Daily Racer, Grand Prix has NO crash/DNF: every wall hit — any
+  // speed, any angle, human or AI — bounces (scrubbing most of your speed)
+  // and the race goes on. The heading is mirrored across the wall's own
+  // direction so the car actually comes OFF the wall instead of staying
+  // pinned against it pointed into the barrier (near-zero speed means
+  // near-zero steering, which is what made a hard hit feel like being
+  // stuck in the wall). Getting bumped into a wall costs time and
+  // position, never the whole race.
   if (Math.abs(lateral) > wallLimit) {
     const clamped = Math.sign(lateral) * wallLimit;
     car.x = np.x + px * clamped;
     car.z = np.z + pz * clamped;
     if (!rs.touchingWall) {
       rs.wallHits += 1;
-      const intoWallAngle = angleIntoWall(car.heading, nh);
-      const isCrash = (Math.abs(car.speed) > CRASH_SPEED && intoWallAngle > CRASH_MIN_ANGLE_RAD)
-        || rs.wallHits >= MAX_WALL_HITS_BEFORE_CRASH;
-      if (isCrash) {
-        rs.crashCount += 1;
-        rs.lastCrash = { x: car.x, z: car.z, heading: car.heading };
-        rs.phase = 'crashed';
-        rs.finishedAt = performance.now();
-        rs.timeMs = null;
-        car.speed = 0;
-      } else {
-        car.speed *= WALL_HIT_KEEP;
-      }
+      car.speed *= WALL_HIT_KEEP;
+      let rel = car.heading - nh;
+      while (rel > Math.PI) rel -= Math.PI * 2;
+      while (rel < -Math.PI) rel += Math.PI * 2;
+      car.heading = nh - rel;
     }
     rs.touchingWall = true;
   } else if (Math.abs(lateral) < wallLimit - 0.6) {
     rs.touchingWall = false;
   }
 
-  if (rs.phase !== 'racing') return;
   const cps = rs.track.checkpoints;
   if (rs.cpNext < cps.length) {
     const cp = rs.track.points[cps[rs.cpNext]];
@@ -168,7 +165,7 @@ export function stepGpCar(rs, dt) {
  *  between their centers and each gets a speed scrub + a small heading kick
  *  away from the point of impact, so a hit can knock you off your line or
  *  into a wall — the whole point of "bump into each other to win". Cars of
- *  any phase (including crashed/finished) still act as solid obstacles. */
+ *  any phase (including already-finished ones) still act as solid obstacles. */
 export function resolveCarCollisions(cars) {
   const minDist = CAR_COLLIDE_RADIUS * 2;
   for (let i = 0; i < cars.length; i++) {

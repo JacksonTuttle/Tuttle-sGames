@@ -69,54 +69,63 @@ describe('stepGpCar laps', () => {
   });
 });
 
-describe('stepGpCar crash/DNF parity with Daily Racer', () => {
-  it('a high-speed, sharply-angled wall hit crashes', () => {
+describe('stepGpCar walls — no crashes, ever', () => {
+  it('a high-speed, sharply-angled wall hit bounces instead of crashing', () => {
     const rs = createGpCarState(straight, 3);
     rs.phase = 'racing';
     rs.startedAt = performance.now();
-    rs.car.speed = CRASH_SPEED + 5;
+    rs.car.speed = CRASH_SPEED + 5; // would be a DNF in Daily Racer
     rs.car.heading = 0.6;
     rs.car.x = straight.points[0].x + WALL_LIMIT + 10;
     stepGpCar(rs, 1 / 60);
 
-    expect(rs.phase).toBe('crashed');
-    expect(rs.crashCount).toBe(1);
-    expect(rs.car.speed).toBe(0);
+    expect(rs.phase).toBe('racing');
+    expect(rs.wallHits).toBe(1);
+    expect(Math.abs(rs.car.speed)).toBeGreaterThan(0); // still moving
   });
 
-  it('a shallow side-scrape bounces instead of crashing', () => {
+  it('mirrors the heading off the wall so the car is not left pointed into it', () => {
     const rs = createGpCarState(straight, 3);
     rs.phase = 'racing';
     rs.startedAt = performance.now();
-    rs.car.speed = CRASH_SPEED + 20;
-    rs.car.heading = 0.05;
+    rs.car.speed = 60;
+    rs.car.heading = 0.6;   // angled toward the +x wall on a straight (track heading 0)
     rs.car.x = straight.points[0].x + WALL_LIMIT + 10;
     stepGpCar(rs, 1 / 60);
 
-    expect(rs.phase).toBe('racing');
-    expect(rs.crashCount).toBe(0);
-    expect(rs.wallHits).toBe(1);
+    // Reflection across the wall tangent flips the into-wall component
+    expect(rs.car.heading).toBeCloseTo(-0.6, 1);
   });
 
-  it('the third wall touch always crashes regardless of angle/speed', () => {
+  it('many repeated wall touches never end the run', () => {
     const rs = createGpCarState(straight, 3);
     rs.phase = 'racing';
     rs.startedAt = performance.now();
-    rs.car.heading = 0.02;
-    for (let hit = 1; hit <= 2; hit++) {
-      rs.car.speed = 5;
+    for (let hit = 1; hit <= 10; hit++) {
+      rs.car.speed = CRASH_SPEED + 10;
+      rs.car.heading = 0.5;
       rs.car.x = straight.points[0].x + WALL_LIMIT + 10;
       rs.touchingWall = false;
       stepGpCar(rs, 1 / 60);
       expect(rs.phase).toBe('racing');
-      expect(rs.wallHits).toBe(hit);
     }
-    rs.car.speed = 5;
+    expect(rs.wallHits).toBe(10);
+  });
+
+  it('escapes the wall after a hard hit instead of staying pinned', () => {
+    const rs = createGpCarState(straight, 3);
+    rs.phase = 'racing';
+    rs.startedAt = performance.now();
+    rs.car.speed = 80;
+    rs.car.heading = 0.7;
     rs.car.x = straight.points[0].x + WALL_LIMIT + 10;
-    rs.touchingWall = false;
-    stepGpCar(rs, 1 / 60);
-    expect(rs.wallHits).toBe(3);
-    expect(rs.phase).toBe('crashed');
+    rs.throttle = 1;
+    // First step: hit + bounce. Then keep driving for a second.
+    for (let i = 0; i < 60; i++) stepGpCar(rs, 1 / 60);
+
+    // The car should have come off the wall (not still grinding it)
+    expect(rs.touchingWall).toBe(false);
+    expect(Math.abs(rs.car.speed)).toBeGreaterThan(5);
   });
 });
 
@@ -219,27 +228,27 @@ describe('computeResults', () => {
     return { uid, rs };
   }
 
-  it('ranks finishers by time, ahead of anyone still racing or DNF', () => {
+  it('ranks finishers by time, ahead of anyone still racing', () => {
     const entries = [
       entry('slow', { phase: 'finished', timeMs: 90000, lapsCompleted: 3 }),
       entry('fast', { phase: 'finished', timeMs: 60000, lapsCompleted: 3 }),
       entry('racing', { phase: 'racing', lapsCompleted: 2, nearestIdx: 5 }),
-      entry('crashed', { phase: 'crashed', lapsCompleted: 1, nearestIdx: 3 }),
+      entry('behind', { phase: 'racing', lapsCompleted: 1, nearestIdx: 3 }),
     ];
     const results = computeResults(entries);
-    expect(results.map((r) => r.uid)).toEqual(['fast', 'slow', 'racing', 'crashed']);
+    expect(results.map((r) => r.uid)).toEqual(['fast', 'slow', 'racing', 'behind']);
     expect(results[0].place).toBe(1);
-    expect(results.find((r) => r.uid === 'crashed').dnf).toBe(true);
-    expect(results.find((r) => r.uid === 'fast').dnf).toBe(false);
+    expect(results.find((r) => r.uid === 'racing').timeMs).toBeNull();
   });
 
-  it('DNF racers rank behind everyone who finished any laps, even with more progress', () => {
+  it('ranks unfinished racers by laps then progress along the current lap', () => {
     const entries = [
-      entry('dnf-far', { phase: 'crashed', lapsCompleted: 2, nearestIdx: 50 }),
-      entry('still-racing', { phase: 'racing', lapsCompleted: 0, nearestIdx: 1 }),
+      entry('further', { phase: 'racing', lapsCompleted: 1, nearestIdx: 50 }),
+      entry('closer', { phase: 'racing', lapsCompleted: 1, nearestIdx: 10 }),
+      entry('lapped', { phase: 'racing', lapsCompleted: 0, nearestIdx: 90 }),
     ];
     const results = computeResults(entries);
-    expect(results.map((r) => r.uid)).toEqual(['still-racing', 'dnf-far']);
+    expect(results.map((r) => r.uid)).toEqual(['further', 'closer', 'lapped']);
   });
 });
 

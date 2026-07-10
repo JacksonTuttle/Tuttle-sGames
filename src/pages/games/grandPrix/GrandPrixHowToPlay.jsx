@@ -30,26 +30,26 @@ export function GrandPrixRules() {
         it's a fair, synchronized start for every racer in the room.
       </p>
 
-      <h3>Bumping</h3>
+      <h3>Bumping &amp; Walls</h3>
       <ul>
         <li>Cars are <strong>solid</strong> — clip another racer and you'll both get knocked off
           your line, losing speed and control for a moment.</li>
         <li>Use it to defend a position on a corner, or to spoil someone else's line — just
           watch out for the wall behind you.</li>
-        <li>Crashed or finished cars stay on track as obstacles, so the race isn't over just
-          because you crossed the line first.</li>
+        <li><strong>No crashes in Grand Prix</strong> — unlike Daily Racer, hitting a wall never
+          ends your race. Any wall hit just bounces you off and scrubs most of your speed, so
+          it costs you time and position, never the whole race.</li>
+        <li>Finished cars stay on track as obstacles, so the race isn't over just because
+          someone crossed the line first.</li>
       </ul>
 
       <h3>Laps &amp; Finishing</h3>
       <ul>
         <li>Complete both checkpoints and the finish line each lap to have it count — same
           corner-cutting rules as Daily Racer.</li>
-        <li>Crash hard into a wall (same rules as Daily Racer: fast + sharply angled, or a 3rd
-          wall touch) and you're out for the rest of the race — a DNF, not a restart.</li>
         <li>Once the leader finishes all laps, everyone else gets a short grace window to cross
           the line too before final results are locked in.</li>
-        <li>Results rank finishers by time, then anyone still racing by laps/progress, then any
-          DNFs last.</li>
+        <li>Results rank finishers by time, then anyone still racing by laps/progress.</li>
       </ul>
     </div>
   );

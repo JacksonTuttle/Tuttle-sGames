@@ -37,25 +37,22 @@ export function startingGridPosition(track, gridIndex) {
 
 /**
  * Ranks race entries into final results: finished racers first (by time),
- * then anyone still racing when the race was called (by progress), then
- * DNFs (crashed out) last, also by progress as a tiebreak.
+ * then anyone still on track when the race was called (by laps + progress).
+ * Grand Prix has no crash/DNF — every car is either finished or still racing.
  *
  * @param {{ uid: string, rs: object }[]} entries
- * @returns {{ uid, place, lapsCompleted, timeMs, dnf }[]}
+ * @returns {{ uid, place, lapsCompleted, timeMs }[]}
  */
 export function computeResults(entries) {
   const finished = entries.filter((e) => e.rs.phase === 'finished')
     .sort((a, b) => a.rs.timeMs - b.rs.timeMs);
-  const racing = entries.filter((e) => e.rs.phase !== 'finished' && e.rs.phase !== 'crashed')
-    .sort((a, b) => raceProgress(b.rs) - raceProgress(a.rs));
-  const dnf = entries.filter((e) => e.rs.phase === 'crashed')
+  const racing = entries.filter((e) => e.rs.phase !== 'finished')
     .sort((a, b) => raceProgress(b.rs) - raceProgress(a.rs));
 
-  return [...finished, ...racing, ...dnf].map((e, i) => ({
+  return [...finished, ...racing].map((e, i) => ({
     uid: e.uid,
     place: i + 1,
     lapsCompleted: e.rs.lapsCompleted,
     timeMs: e.rs.phase === 'finished' ? e.rs.timeMs : null,
-    dnf: e.rs.phase === 'crashed',
   }));
 }
