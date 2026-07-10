@@ -3,7 +3,7 @@ import { TRACKS, buildTrack } from '../../../pages/games/dailyRacer/utils/tracks
 import { WALL_LIMIT, CRASH_SPEED } from '../../../pages/games/dailyRacer/utils/physics';
 import {
   createGpCarState, stepGpCar, resolveCarCollisions, computeGpAIInput, raceProgress,
-  CAR_COLLIDE_RADIUS,
+  nearestOnTrackLooped, CAR_COLLIDE_RADIUS,
 } from '../../../pages/games/grandPrix/utils/physics';
 import { computeResults, startingGridPosition } from '../../../pages/games/grandPrix/utils/roomLogic';
 
@@ -126,6 +126,56 @@ describe('stepGpCar walls — no crashes, ever', () => {
     // The car should have come off the wall (not still grinding it)
     expect(rs.touchingWall).toBe(false);
     expect(Math.abs(rs.car.speed)).toBeGreaterThan(5);
+  });
+});
+
+describe('lap wrap-around (multi-lap loop tracking)', () => {
+  it('nearestOnTrackLooped wraps past the finish instead of pinning at the last point', () => {
+    // Car has just crossed the line: physically near points[2], but its
+    // tracked index is still at the very end of the loop from last lap.
+    const n = track.points.length;
+    const p = track.points[2];
+    const { idx } = nearestOnTrackLooped(track, p.x, p.z, n - 2);
+    expect(idx).toBeLessThan(20); // wrapped to the start of the loop, not stuck at n-1
+  });
+
+  it('starting a new lap does not teleport the car back to the end of the lap', () => {
+    // Regression: with the unwrapped search, the wall clamp measured the car
+    // against the pinned last point and snapped it back to the start/finish
+    // area ("ghost wall") on the first wall math after completing a lap.
+    const n = track.points.length;
+    const rs = createGpCarState(track, 3);
+    rs.phase = 'racing';
+    rs.startedAt = performance.now();
+    rs.lapStartedAt = performance.now();
+    rs.nearestIdx = n - 2;             // stale index from the previous lap
+    rs.car.x = track.points[3].x;      // physically well into the new lap
+    rs.car.z = track.points[3].z;
+    rs.car.heading = track.headings[3];
+    rs.car.speed = 50;
+    stepGpCar(rs, 1 / 60);
+
+    const dist = Math.hypot(rs.car.x - track.points[3].x, rs.car.z - track.points[3].z);
+    expect(dist).toBeLessThan(5);      // still where it was driving, not snapped away
+    expect(rs.nearestIdx).toBeLessThan(20);
+    expect(rs.wallHits).toBe(0);       // centerline driving — no phantom wall hit
+  });
+
+  it('AI lookahead wraps at the end of the loop so the target is ahead, not behind', () => {
+    const n = track.points.length;
+    const rs = createGpCarState(track, 3);
+    rs.nearestIdx = n - 1;
+    rs.car.x = track.points[n - 1].x;
+    rs.car.z = track.points[n - 1].z;
+    rs.car.heading = track.headings[n - 1];
+    const { throttle, steer } = computeGpAIInput(rs, 'medium');
+    expect(Number.isFinite(throttle)).toBe(true);
+    expect(Number.isFinite(steer)).toBe(true);
+    expect(throttle).toBeGreaterThan(0);
+    // The loop closes smoothly (position + heading match at the seam), so the
+    // wrapped lookahead target should be roughly straight ahead — near-zero
+    // steer — instead of the hard swerve a pinned-behind target produces.
+    expect(Math.abs(steer)).toBeLessThan(0.9);
   });
 });
 

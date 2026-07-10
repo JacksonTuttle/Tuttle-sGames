@@ -19,12 +19,32 @@
  */
 import {
   MAX_SPEED, REVERSE_MAX, ACCEL, BRAKE, COAST_DRAG, STEER_RATE, CP_RADIUS,
-  wallLimitAt, nearestOnTrack,
+  wallLimitAt,
   WALL_HIT_KEEP, WALL_SCRAPE,
 } from '../../dailyRacer/utils/physics';
 import { TRACK_WIDTH } from '../../dailyRacer/utils/tracks';
 
-export { MAX_SPEED, wallLimitAt, nearestOnTrack };
+export { MAX_SPEED, wallLimitAt };
+
+/** Loop-aware version of Daily Racer's nearestOnTrack. Daily Racer's search
+ *  window never wraps past the last centerline point because a time-trial
+ *  run ENDS at the finish line — but Grand Prix cars keep going for the next
+ *  lap. Without wrapping, the tracked index stays pinned at the end of the
+ *  loop after lap 1, the wall clamp measures the car against the wrong part
+ *  of the track (an invisible "ghost wall" right past the start/finish), and
+ *  AI cars stall against it because their lookahead target ends up behind
+ *  them. Searching modulo the point count makes the loop seamless. */
+export function nearestOnTrackLooped(track, x, z, fromIdx) {
+  const pts = track.points;
+  const n = pts.length;
+  let best = Infinity, bestIdx = fromIdx;
+  for (let off = -6; off <= 14; off++) {
+    const i = ((fromIdx + off) % n + n) % n;
+    const d = Math.hypot(pts[i].x - x, pts[i].z - z);
+    if (d < best) { best = d; bestIdx = i; }
+  }
+  return { dist: best, idx: bestIdx };
+}
 
 // Cars bump each other like bumper cars, not brick walls — a hit knocks both
 // cars around (lose some speed, get spun a bit off-line) rather than one
@@ -94,7 +114,7 @@ export function stepGpCar(rs, dt) {
   car.x += Math.sin(car.heading) * car.speed * dt;
   car.z += -Math.cos(car.heading) * car.speed * dt;
 
-  const { idx } = nearestOnTrack(rs.track, car.x, car.z, rs.nearestIdx);
+  const { idx } = nearestOnTrackLooped(rs.track, car.x, car.z, rs.nearestIdx);
   rs.nearestIdx = idx;
   const np = rs.track.points[idx];
   const nh = rs.track.headings[idx];
@@ -207,7 +227,11 @@ export function computeGpAIInput(rs, difficulty = 'medium') {
   const profile = AI_PROFILES[difficulty] || AI_PROFILES.medium;
   const track = rs.track;
   const pts = track.points;
-  const lookIdx = Math.min(pts.length - 1, rs.nearestIdx + profile.lookahead);
+  const n = pts.length;
+  // Lookahead wraps around the loop (multi-lap racing) — clamping at the
+  // last point instead would leave the target BEHIND the car right after
+  // the start/finish line, stalling the AI there between laps.
+  const lookIdx = (rs.nearestIdx + profile.lookahead) % n;
   const target = pts[lookIdx];
   const car = rs.car;
 
@@ -217,7 +241,7 @@ export function computeGpAIInput(rs, difficulty = 'medium') {
   while (diff < -Math.PI) diff += Math.PI * 2;
   const steer = Math.max(-1, Math.min(1, diff * 2));
 
-  const curveIdx = Math.min(pts.length - 1, rs.nearestIdx + Math.round(profile.lookahead / 2));
+  const curveIdx = (rs.nearestIdx + Math.round(profile.lookahead / 2)) % n;
   const hNear = track.headings[rs.nearestIdx] ?? car.heading;
   const hFar = track.headings[curveIdx] ?? hNear;
   let curveDiff = hFar - hNear;
