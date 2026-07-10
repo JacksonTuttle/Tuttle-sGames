@@ -105,10 +105,14 @@ export default function RacerLeaderboard({
     ? bestPossibleMsProp
     : (fieldBestSectors.every(v => v != null) ? fieldBestSectors.reduce((a, b) => a + b, 0) : null);
 
-  const ranks = shown.map((e, i) =>
-    i > 0 && e[timeField] === shown[i - 1][timeField] ? null : i + 1);
-  for (let i = 1; i < ranks.length; i++) if (ranks[i] === null) ranks[i] = ranks[i - 1];
-  const rankCounts = ranks.reduce((m, r) => { m[r] = (m[r] ?? 0) + 1; return m; }, {});
+  // DNFs sort to the bottom (their timeMs is a sentinel, see RACER_DNF_SENTINEL_MS
+  // in dailyRacer.js) and never get a competitive rank — just a "DNF" badge.
+  const ranks = shown.map((e, i) => {
+    if (e.dnf) return null;
+    return (i > 0 && !shown[i - 1].dnf && e[timeField] === shown[i - 1][timeField]) ? null : i + 1;
+  });
+  for (let i = 1; i < ranks.length; i++) if (ranks[i] === null && !shown[i].dnf) ranks[i] = ranks[i - 1];
+  const rankCounts = ranks.reduce((m, r) => { if (r != null) m[r] = (m[r] ?? 0) + 1; return m; }, {});
 
   const amAdmin = isAdmin(auth.currentUser);
   const medals = ['🥇', '🥈', '🥉'];
@@ -196,7 +200,8 @@ export default function RacerLeaderboard({
         const isMe       = e.uid === myUid;
         const isFriend   = friendUids.includes(e.uid);
         const isPending  = pendingUids.includes(e.uid);
-        const r = ranks[i], tied = rankCounts[r] > 1;
+        const isDnf      = !!e.dnf;
+        const r = ranks[i], tied = !isDnf && rankCounts[r] > 1;
         const hasComment = !!e.comment;
         const hasSectors = Array.isArray(e.sectorMs) && e.sectorMs.length === 3;
         const canExpand = hasComment || hasSectors;
@@ -209,9 +214,11 @@ export default function RacerLeaderboard({
               style={canExpand ? { cursor: 'pointer' } : undefined}
             >
               <span className="dg-lb-rank">
-                {r <= 3
-                  ? <>{medals[r - 1]}{tied && <small style={{ fontSize: '0.6em', marginLeft: 1 }}>T{r}</small>}</>
-                  : (tied ? `T${r}` : `#${r}`)}
+                {isDnf
+                  ? <span style={{ color: '#f87171', fontWeight: 800, fontSize: '0.8em' }}>DNF</span>
+                  : r <= 3
+                    ? <>{medals[r - 1]}{tied && <small style={{ fontSize: '0.6em', marginLeft: 1 }}>T{r}</small>}</>
+                    : (tied ? `T${r}` : `#${r}`)}
               </span>
               <PlayerAvatar
                 name={profiles[e.uid]?.displayName || e.name}
@@ -247,8 +254,8 @@ export default function RacerLeaderboard({
                   {isPending ? 'Sent' : 'Add'}
                 </button>
               )}
-              <span className="dg-lb-strokes" style={{ fontVariantNumeric: 'tabular-nums' }}>
-                {formatRaceTime(e[timeField])}
+              <span className="dg-lb-strokes" style={{ fontVariantNumeric: 'tabular-nums', color: isDnf ? '#f87171' : undefined }}>
+                {isDnf ? 'DNF' : formatRaceTime(e[timeField])}
               </span>
               {canExpand && <span className="dg-lb-chevron">{isExpanded ? '▲' : '▼'}</span>}
             </div>

@@ -66,14 +66,22 @@ export async function submitDailyRacerTime({ uid, name, photoURL, timeMs, trackN
   });
 }
 
-/** Backing out of an official run mid-race forfeits the day — no timeMs means
- *  the leaderboard's orderBy('timeMs') query naturally excludes this doc. */
+// DNF rows still need a numeric timeMs so Firestore's orderBy('timeMs') query
+// on the leaderboard actually includes them (a missing field is excluded from
+// range/order queries entirely) — this sentinel sorts after every real time
+// (which is capped at 1,800,000ms by isPlausibleRacerTime in firestore.rules)
+// so DNFs always land at the bottom of the board without a real rank.
+export const RACER_DNF_SENTINEL_MS = 1800001;
+
+/** Backing out of an official run mid-race forfeits the day — still shows up
+ *  on the leaderboard (as DNF, no rank) via the sentinel timeMs above. */
 export async function submitDailyRacerDNF({ uid, name, photoURL, trackName }) {
   const dateStr = todayDateStr();
   await setDoc(doc(db, 'dailyRacerTimes', `${dateStr}_${uid}`), {
     date: dateStr, uid, name,
     photoURL: photoURL || null,
     dnf: true,
+    timeMs: RACER_DNF_SENTINEL_MS,
     trackName,
     completedAt: Date.now(),
   });
@@ -146,7 +154,7 @@ export async function settleDailyRacerPlacements(uid) {
         where('date', '==', ds), orderBy('timeMs', 'asc'), limit(100)));
       const rows = snap.docs.map(d => d.data());
       const me = rows.find(r => r.uid === uid);
-      if (!me || typeof me.timeMs !== 'number') continue;   // DNF has no timeMs
+      if (!me || me.dnf || typeof me.timeMs !== 'number') continue;   // DNFs don't place
       // Ties share the better rank (two fastest times = two wins)
       const rank = 1 + rows.filter(r => typeof r.timeMs === 'number' && r.timeMs < me.timeMs).length;
       if (rank === 1) { wins++; coins += PLACEMENT_COINS[1]; }

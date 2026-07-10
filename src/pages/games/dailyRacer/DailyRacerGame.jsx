@@ -90,6 +90,7 @@ export default function DailyRacerGame() {
   const [hudCp, setHudCp] = useState(0);
   const [finalMs, setFinalMs] = useState(null);
   const [jumpMsg, setJumpMsg] = useState(false);
+  const [finishAheadMsg, setFinishAheadMsg] = useState(false);
   const [lbError, setLbError] = useState(false);
   const [shareToast, setShareToast] = useState(false);
   const joyValidRef = useRef(false);
@@ -336,6 +337,10 @@ export default function DailyRacerGame() {
     if (ev.type === 'checkpoint') {
       setHudCp(ev.n);
       playRaceBeep();
+      if (ev.n >= 2) {
+        setFinishAheadMsg(true);
+        setTimeout(() => setFinishAheadMsg(false), 2200);
+      }
       return;
     }
     if (ev.type === 'phase' && ev.phase === 'finished') {
@@ -871,6 +876,11 @@ export default function DailyRacerGame() {
 
         {runPhase === 'countdown' && (
           <div className="dr-countdown-hint">Wait for lights out — then press &amp; drag up to launch. Holding early doesn't count!</div>
+        )}
+        {runPhase === 'racing' && finishAheadMsg && (
+          <div className="dr-countdown-hint" style={{ color: '#fbbf24', fontWeight: 700 }}>
+            🏁 Final Stretch — Finish Line Ahead!
+          </div>
         )}
         {jumpMsg && (
           <div className="dr-countdown-hint" style={{ color: '#f87171', fontWeight: 700 }}>

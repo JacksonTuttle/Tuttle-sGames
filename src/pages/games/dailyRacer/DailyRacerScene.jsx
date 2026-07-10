@@ -160,7 +160,67 @@ function TrackMarkers({ track }) {
   );
 }
 
-// ── ALPINE SCENERY (Red Bull Ring: mountains + grandstands, not flat grass) ──
+// A roadside "FINISH" warning board (yellow/black caution stripes, like a
+// real corner-warning board) planted a bit before the finish line, so
+// there's a visible heads-up before you're actually on top of it.
+function useFinishSignTexture() {
+  return useMemo(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 256; canvas.height = 128;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#fbbf24';
+    ctx.fillRect(0, 0, 256, 128);
+    ctx.fillStyle = '#15181e';
+    const stripeBand = (top) => {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, top, 256, 26);
+      ctx.clip();
+      for (let sx = -40; sx < 296; sx += 26) {
+        ctx.save();
+        ctx.translate(sx, top + 13);
+        ctx.rotate(Math.PI / 5);
+        ctx.fillRect(-7, -40, 14, 80);
+        ctx.restore();
+      }
+      ctx.restore();
+    };
+    stripeBand(0);
+    stripeBand(102);
+    ctx.fillStyle = '#15181e';
+    ctx.font = 'bold 44px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('FINISH', 128, 65);
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.needsUpdate = true;
+    return tex;
+  }, []);
+}
+function FinishAheadSign({ track }) {
+  const tex = useFinishSignTexture();
+  const m = useMemo(() => {
+    const idx = Math.max(0, track.finishIdx - 15);
+    const p = track.points[idx];
+    const h = track.headings[idx];
+    return { x: p.x, z: p.z, rotY: -h, width: track.widths?.[idx] ?? TRACK_WIDTH };
+  }, [track]);
+
+  return (
+    <group position={[m.x, 0, m.z]} rotation={[0, m.rotY, 0]}>
+      <mesh position={[m.width / 2 + 2.4, 2, 0]} castShadow>
+        <cylinderGeometry args={[0.14, 0.14, 4, 8]} />
+        <meshLambertMaterial color="#2c2f36" />
+      </mesh>
+      <mesh position={[m.width / 2 + 2.4, 3.6, 0]} rotation={[0, -0.55, 0]} castShadow>
+        <planeGeometry args={[2.6, 1.3]} />
+        <meshBasicMaterial map={tex} side={THREE.DoubleSide} />
+      </mesh>
+    </group>
+  );
+}
+
+// ── SCENERY — mountains, grandstands and trees instead of flat grass ─────────
 function seededRand(seed) {
   let s = seed >>> 0;
   return () => {
@@ -171,10 +231,18 @@ function seededRand(seed) {
   };
 }
 
-// A ring of low-poly peaks well outside the walls — the Styrian Alps backdrop.
+// Deterministic per-track seed so every track gets its own scenery layout
+// instead of all sharing the exact same arrangement.
+function trackSeed(name, salt) {
+  let h = salt >>> 0;
+  for (let i = 0; i < name.length; i++) h = Math.imul(h ^ name.charCodeAt(i), 2654435761);
+  return (h ^ (h >>> 16)) >>> 0;
+}
+
+// A ring of low-poly peaks well outside the walls — a mountain backdrop.
 function Mountains({ track }) {
   const peaks = useMemo(() => {
-    const rand = seededRand(9001);
+    const rand = seededRand(trackSeed(track.name, 0x9e3779b9));
     const xs = track.points.map(p => p.x), zs = track.points.map(p => p.z);
     const cx = (Math.min(...xs) + Math.max(...xs)) / 2;
     const cz = (Math.min(...zs) + Math.max(...zs)) / 2;
@@ -287,6 +355,7 @@ function Grandstand({ point, heading, width, standLength = 26, dir = 1, seed = 1
 function Grandstands({ track }) {
   const stands = useMemo(() => {
     const n = track.points.length;
+    const rand = seededRand(trackSeed(track.name, 0x1234abcd));
     return [0.03, 0.32, 0.68].map((f, i) => {
       const idx = Math.min(n - 1, Math.round(f * n));
       const p = track.points[idx];
@@ -294,7 +363,7 @@ function Grandstands({ track }) {
         point: p, heading: track.headings[idx],
         width: track.widths?.[idx] ?? TRACK_WIDTH,
         dir: i % 2 === 0 ? 1 : -1,
-        seed: 4000 + i * 777,
+        seed: Math.floor(rand() * 1e6) + i * 777,
       };
     });
   }, [track]);
@@ -304,6 +373,74 @@ function Grandstands({ track }) {
       {stands.map((s, i) => (
         <Grandstand key={i} point={s.point} heading={s.heading} width={s.width} dir={s.dir} seed={s.seed} />
       ))}
+    </>
+  );
+}
+
+// Sparse pine trees along both edges of the track, outside the wall — two
+// instanced draw calls (trunks + foliage) no matter how many trees there are.
+function Trees({ track }) {
+  const trees = useMemo(() => {
+    const rand = seededRand(trackSeed(track.name, 0x51ed270b));
+    const pts = track.points;
+    const step = 3;
+    const out = [];
+    for (let i = 6; i < pts.length - 6; i += step) {
+      const h = track.headings[i];
+      const px = Math.cos(h), pz = Math.sin(h);
+      const half = (track.widths?.[i] ?? TRACK_WIDTH) / 2;
+      const gap = track.wallGaps?.[i] ?? WALL_GAP;
+      for (const side of [-1, 1]) {
+        if (rand() < 0.6) continue; // sparse — not a solid wall of trees
+        const dist = half + gap + 6 + rand() * 24;
+        out.push({
+          x: pts[i].x + side * px * dist,
+          z: pts[i].z + side * pz * dist,
+          s: 0.7 + rand() * 0.9,
+          tint: 0.8 + rand() * 0.4,
+        });
+      }
+    }
+    return out;
+  }, [track]);
+
+  const trunkRef = useRef();
+  const foliageRef = useRef();
+
+  useEffect(() => {
+    const trunk = trunkRef.current, foliage = foliageRef.current;
+    if (!trunk || !foliage) return;
+    const m = new THREE.Matrix4();
+    trees.forEach((t, i) => {
+      m.compose(
+        new THREE.Vector3(t.x, 1.1 * t.s, t.z),
+        new THREE.Quaternion(),
+        new THREE.Vector3(t.s, t.s, t.s),
+      );
+      trunk.setMatrixAt(i, m);
+      m.compose(
+        new THREE.Vector3(t.x, 3.2 * t.s, t.z),
+        new THREE.Quaternion(),
+        new THREE.Vector3(t.s, t.s, t.s),
+      );
+      foliage.setMatrixAt(i, m);
+      foliage.setColorAt(i, new THREE.Color(0.15 * t.tint, 0.36 * t.tint, 0.18 * t.tint));
+    });
+    trunk.instanceMatrix.needsUpdate = true;
+    foliage.instanceMatrix.needsUpdate = true;
+    if (foliage.instanceColor) foliage.instanceColor.needsUpdate = true;
+  }, [trees]);
+
+  return (
+    <>
+      <instancedMesh ref={trunkRef} args={[null, null, trees.length]} castShadow>
+        <cylinderGeometry args={[0.22, 0.28, 2.2, 6]} />
+        <meshLambertMaterial color="#5b4630" />
+      </instancedMesh>
+      <instancedMesh ref={foliageRef} args={[null, null, trees.length]} castShadow>
+        <coneGeometry args={[1.5, 3.6, 7]} />
+        <meshLambertMaterial />
+      </instancedMesh>
     </>
   );
 }
@@ -611,9 +748,6 @@ function ChaseRig({ rsRef, onPhaseEvent, crashInfoRef }) {
 // renders and advances the simulation.
 export default function DailyRacerScene({ rsRef, track, lightsRef, onPhaseEvent, ghostTrajectory }) {
   const crashInfoRef = useRef(null);
-  const alpine = track.theme === 'alpine';
-  const skyColor = alpine ? '#a9c6dd' : '#87b5e0';
-  const groundColor = alpine ? '#4a6b3f' : '#4c7a3d';
 
   return (
     <Canvas
@@ -622,8 +756,8 @@ export default function DailyRacerScene({ rsRef, track, lightsRef, onPhaseEvent,
       camera={{ fov: 62, near: 0.5, far: 900 }}
       style={{ width: '100%', height: '100%', display: 'block' }}
     >
-      <color attach="background" args={[skyColor]} />
-      <fog attach="fog" args={[skyColor, alpine ? 260 : 180, alpine ? 900 : 620]} />
+      <color attach="background" args={['#a9c6dd']} />
+      <fog attach="fog" args={['#a9c6dd', 260, 900]} />
 
       <hemisphereLight skyColor="#bcd8f5" groundColor="#3f5e35" intensity={0.85} />
       <directionalLight
@@ -642,16 +776,18 @@ export default function DailyRacerScene({ rsRef, track, lightsRef, onPhaseEvent,
       {/* Grass world */}
       <mesh position={[0, -0.02, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
         <planeGeometry args={[2600, 2600]} />
-        <meshLambertMaterial color={groundColor} />
+        <meshLambertMaterial color="#4a6b3f" />
       </mesh>
 
-      {alpine && <Mountains track={track} />}
-      {alpine && <Grandstands track={track} />}
+      <Mountains track={track} />
+      <Grandstands track={track} />
+      <Trees track={track} />
 
       <RoadMesh track={track} />
       <EdgeLines track={track} />
       <WallMeshes track={track} />
       <TrackMarkers track={track} />
+      <FinishAheadSign track={track} />
       <StartGantry track={track} lightsRef={lightsRef} />
       <GhostCar rsRef={rsRef} trajectory={ghostTrajectory} />
       <Car rsRef={rsRef} />

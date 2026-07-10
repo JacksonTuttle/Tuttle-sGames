@@ -20,7 +20,15 @@
  *   checkpoints [idx]       ordered indices the car must pass (anti-cutting)
  *   finishIdx   last index — crossing it (after all CPs) stops the clock
  *
- * Car speed tops out ~92 u/s, so 1300-2400-unit tracks run ~20-45 seconds.
+ * A recipe only has to describe the lap — buildTrack() always appends a
+ * smooth closing connector (a cubic Hermite curve, exactly matching both
+ * position AND heading at each end) from wherever the last segment lands
+ * back to the start line, so every track is a real closed circuit: the
+ * finish is the start, like an actual racetrack. No hand-balancing turns to
+ * land back on (0,0) when authoring a recipe.
+ *
+ * Car speed tops out ~92 u/s, so 2000-4000-unit closed-loop tracks run
+ * ~22-43 seconds.
  */
 
 export const TRACK_WIDTH = 15;          // default drivable asphalt width
@@ -28,6 +36,30 @@ export const SHOULDER    = 2;           // painted edge — still on-road
 export const WALL_GAP    = 1;           // default grass gap between road edge and wall
 const STEP = 6;                          // centerline sampling distance
 const RAMP = 0.15;                       // per-step blend rate toward a new width/wallGap
+
+// Cubic Hermite basis — used to close the loop (see buildTrack). P1/M1 are
+// the starting point/tangent, P2/M2 the ending point/tangent; both position
+// AND derivative match exactly at s=0 and s=1, so the connector attaches to
+// the track with no kink and lands exactly on the start with the start's
+// exact heading.
+function hermitePoint(P1, M1, P2, M2, s) {
+  const s2 = s * s, s3 = s2 * s;
+  const h00 = 2 * s3 - 3 * s2 + 1, h10 = s3 - 2 * s2 + s;
+  const h01 = -2 * s3 + 3 * s2, h11 = s3 - s2;
+  return {
+    x: h00 * P1.x + h10 * M1.x + h01 * P2.x + h11 * M2.x,
+    z: h00 * P1.z + h10 * M1.z + h01 * P2.z + h11 * M2.z,
+  };
+}
+function hermiteDeriv(P1, M1, P2, M2, s) {
+  const s2 = s * s;
+  const h00d = 6 * s2 - 6 * s, h10d = 3 * s2 - 4 * s + 1;
+  const h01d = -6 * s2 + 6 * s, h11d = 3 * s2 - 2 * s;
+  return {
+    x: h00d * P1.x + h10d * M1.x + h01d * P2.x + h11d * M2.x,
+    z: h00d * P1.z + h10d * M1.z + h01d * P2.z + h11d * M2.z,
+  };
+}
 
 export function buildTrack(def) {
   const points = [{ x: 0, z: 0 }];
@@ -74,6 +106,73 @@ export function buildTrack(def) {
     wallGap = targetGap;
   }
 
+  // Close the loop: connect wherever the recipe ended (x, z, h) back to the
+  // start (0, 0, heading 0), ramping width/wallGap back to the track's
+  // starting values along the way. Routed via an outward "bulge" waypoint
+  // well outside the track's own footprint (rather than a direct curve
+  // straight back to the start) so the connector goes AROUND the lap instead
+  // of cutting back across it.
+  {
+    const P1 = { x, z }, T1 = { x: Math.sin(h), z: -Math.cos(h) };
+    const P2 = { x: 0, z: 0 }, T2 = { x: 0, z: -1 };   // heading 0 → (sin 0, -cos 0)
+
+    let cx = 0, cz = 0;
+    for (const p of points) { cx += p.x; cz += p.z; }
+    cx /= points.length; cz /= points.length;
+    let rMax = 0;
+    for (const p of points) rMax = Math.max(rMax, Math.hypot(p.x - cx, p.z - cz));
+
+    const midX = (P1.x + P2.x) / 2, midZ = (P1.z + P2.z) / 2;
+    let dirX = midX - cx, dirZ = midZ - cz;
+    let dirLen = Math.hypot(dirX, dirZ);
+    if (dirLen < 1) { dirX = 1; dirZ = 0; dirLen = 1; }   // degenerate — pick an arbitrary outward side
+    dirX /= dirLen; dirZ /= dirLen;
+    const orbitR = rMax + 160;
+    const W = { x: cx + dirX * orbitR, z: cz + dirZ * orbitR };
+
+    let twx = P2.x - P1.x, twz = P2.z - P1.z;
+    const twLen = Math.hypot(twx, twz) || 1;
+    twx /= twLen; twz /= twLen;
+    const TW = { x: twx, z: twz };   // shared "through" tangent at the waypoint — no kink there
+
+    const targetWidth = def.width ?? TRACK_WIDTH;
+    const targetGap = def.wallGap ?? WALL_GAP;
+
+    const emitLeg = (A, TA, B, TB, snapHeadingAtEnd) => {
+      const dist = Math.hypot(B.x - A.x, B.z - A.z);
+      const L = Math.max(dist * 0.5, 30);
+      const M1 = { x: TA.x * L, z: TA.z * L }, M2 = { x: TB.x * L, z: TB.z * L };
+      const COARSE = 24;
+      let approxLen = 0, prev = A;
+      for (let i = 1; i <= COARSE; i++) {
+        const cur = hermitePoint(A, M1, B, M2, i / COARSE);
+        approxLen += Math.hypot(cur.x - prev.x, cur.z - prev.z);
+        prev = cur;
+      }
+      const steps = Math.min(300, Math.max(6, Math.round(approxLen / STEP)));
+      for (let i = 1; i <= steps; i++) {
+        const s = i / steps;
+        const p = hermitePoint(A, M1, B, M2, s);
+        const d = hermiteDeriv(A, M1, B, M2, s);
+        x = p.x; z = p.z;
+        h = (snapHeadingAtEnd && i === steps) ? 0 : Math.atan2(d.x, -d.z);
+        width += (targetWidth - width) * RAMP;
+        wallGap += (targetGap - wallGap) * RAMP;
+        emit();
+      }
+    };
+    emitLeg(P1, T1, W, TW, false);
+    emitLeg(W, TW, P2, T2, true);
+
+    // Snap the very last sample exactly onto the start line — the spline
+    // lands there mathematically already, this just kills any floating-point
+    // hairline gap so the loop is exact.
+    points[points.length - 1] = { x: 0, z: 0 };
+    headings[points.length - 1] = 0;
+    widths[points.length - 1] = targetWidth;
+    wallGaps[points.length - 1] = targetGap;
+  }
+
   let length = 0;
   for (let i = 1; i < points.length; i++) {
     length += Math.hypot(points[i].x - points[i - 1].x, points[i].z - points[i - 1].z);
@@ -86,7 +185,6 @@ export function buildTrack(def) {
   return {
     name: def.name,
     difficulty: def.difficulty,
-    theme: def.theme,
     points,
     headings,
     widths,
@@ -268,8 +366,8 @@ const DEFS = [
       { type: 'straight', len: 460 },
       { type: 'turn', dir: 1, r: 48, deg: 150 },
       { type: 'straight', len: 380 },
-      { type: 'turn', dir: -1, r: 48, deg: 150 },
-      { type: 'straight', len: 460 },
+      { type: 'turn', dir: -1, r: 48, deg: 128 },
+      { type: 'straight', len: 220 },
     ],
   },
   {
@@ -296,7 +394,6 @@ const DEFS = [
     // purpose: tight and wall-hugging through the braking zones and infield,
     // wide with a big grass margin on the two long straights.
     name: 'Red Bull Ring', difficulty: 'Hard',
-    theme: 'alpine', // Styrian Alps backdrop + grandstands instead of flat grass
     segments: [
       { type: 'straight', len: 180 },                                     // pit straight
       { type: 'turn', dir: 1, r: 45, deg: 100, width: 12, wallGap: 0.3 },  // T1 — tight braking zone, wall right there

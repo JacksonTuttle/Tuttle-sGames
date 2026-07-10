@@ -3,7 +3,7 @@
  * geometry, no NaN, checkpoints ordered and on-route, raceable lengths.
  */
 import { describe, it, expect } from 'vitest';
-import { TRACKS, buildTrack, TRACK_WIDTH } from '../../../pages/games/dailyRacer/utils/tracks';
+import { TRACKS, buildTrack } from '../../../pages/games/dailyRacer/utils/tracks';
 
 describe('track pool', () => {
   it('has a healthy pool with unique names', () => {
@@ -23,8 +23,8 @@ describe.each(TRACKS.map(t => [t.name, t]))('%s', (_name, t) => {
   });
 
   it('is a raceable length (20-50s at race pace)', () => {
-    expect(t.length).toBeGreaterThanOrEqual(1000);
-    expect(t.length).toBeLessThanOrEqual(2600);
+    expect(t.length).toBeGreaterThanOrEqual(1800);
+    expect(t.length).toBeLessThanOrEqual(4400);
   });
 
   it('spaces its centerline evenly enough for the nearest-point search', () => {
@@ -41,10 +41,13 @@ describe.each(TRACKS.map(t => [t.name, t]))('%s', (_name, t) => {
     expect(t.checkpoints[1]).toBeLessThan(t.finishIdx);
   });
 
-  it('keeps the start and finish well separated', () => {
+  it('closes into a loop — the finish line is exactly the start line', () => {
     const a = t.points[0], b = t.points[t.finishIdx];
-    // finish must be far enough that the finish-radius can't trigger at the start
-    expect(Math.hypot(a.x - b.x, a.z - b.z)).toBeGreaterThan(TRACK_WIDTH * 3);
+    // The finish check only ever evaluates after both checkpoints are
+    // crossed (see stepCar in physics.js), so coinciding with the start is
+    // safe — it can't false-trigger a finish at the starting line.
+    expect(Math.hypot(a.x - b.x, a.z - b.z)).toBeLessThan(0.01);
+    expect(Math.abs(t.headings[0] - t.headings[t.finishIdx])).toBeLessThan(0.01);
   });
 });
 

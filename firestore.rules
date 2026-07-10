@@ -286,12 +286,12 @@ service cloud.firestore {
     // here too, or real times on that track will be rejected.
     function racerTrackMins() {
       return {
-        'Sunrise Speedway': 17369, 'Hairpin Heights': 14467, 'Chicane Canyon': 11195,
-        'The Snail': 16619, 'Boulevard Blast': 16673, 'Serpent Pass': 13413,
-        'Grand Loop': 18836, 'Switchback Summit': 14369, 'Velocity Vale': 18434,
-        'The Corkscrew': 14630, 'Twin Rivers': 16228, 'Apex Alley': 12217,
-        'Coastal Cruise': 17152, 'Thunder Road': 16858, 'The Gauntlet Run': 14663,
-        'Red Bull Ring': 21336
+        'Sunrise Speedway': 31054, 'Hairpin Heights': 26924, 'Chicane Canyon': 30348,
+        'The Snail': 29196, 'Boulevard Blast': 40370, 'Serpent Pass': 30326,
+        'Grand Loop': 26522, 'Switchback Summit': 26924, 'Velocity Vale': 42870,
+        'The Corkscrew': 22609, 'Twin Rivers': 30587, 'Apex Alley': 29783,
+        'Coastal Cruise': 39424, 'Thunder Road': 24652, 'The Gauntlet Run': 29391,
+        'Red Bull Ring': 28957
       };
     }
     function isPlausibleRacerTime(data, field) {
@@ -302,13 +302,17 @@ service cloud.firestore {
 
     match /dailyRacerTimes/{docId} {
       allow read: if request.auth != null;
-      // A DNF write has no timeMs at all (see submitDailyRacerDNF) — allow that
-      // shape, or a real time bounded by that track's own physical floor.
+      // A DNF write carries the fixed sentinel timeMs 1800001 (RACER_DNF_SENTINEL_MS
+      // in dailyRacer.js) instead of no timeMs at all — a missing field would be
+      // silently excluded from the leaderboard's orderBy('timeMs') query, hiding
+      // DNFs from the board entirely. The sentinel sorts after every real time
+      // (capped at 1800000 by isPlausibleRacerTime below) so DNFs always land at
+      // the bottom with no real rank.
       allow create, update: if request.auth != null
         && request.auth.uid == request.resource.data.uid
         && isValidSectorMs(request.resource.data)
         && (
-          (request.resource.data.get('dnf', false) == true && !('timeMs' in request.resource.data))
+          (request.resource.data.get('dnf', false) == true && request.resource.data.get('timeMs', 0) == 1800001)
           || isPlausibleRacerTime(request.resource.data, 'timeMs')
         );
       allow delete: if request.auth != null && (request.auth.uid == resource.data.uid || isAdminEmail());

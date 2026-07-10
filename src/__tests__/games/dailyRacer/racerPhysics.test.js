@@ -116,8 +116,9 @@ describe('driving', () => {
       name: 'Test Wide', difficulty: 'Easy',
       segments: [{ type: 'straight', len: 600, width: 20, wallGap: 8 }],
     });
-    // Far enough along the straight that the width/wallGap ramp has settled
-    const idx = wide.points.length - 5;
+    // Well into the authored straight (before buildTrack's auto-closer back
+    // to the start takes over and ramps width/wallGap back toward default).
+    const idx = 50;
     expect(wallLimitAt(wide, idx)).toBeGreaterThan(WALL_LIMIT + 5);
   });
 
@@ -126,7 +127,7 @@ describe('driving', () => {
       name: 'Test Tight', difficulty: 'Hard',
       segments: [{ type: 'straight', len: 600, width: 10, wallGap: 0.2 }],
     });
-    const idx = tight.points.length - 5;
+    const idx = 50;
     expect(wallLimitAt(tight, idx)).toBeLessThan(WALL_LIMIT - 3);
   });
 });
