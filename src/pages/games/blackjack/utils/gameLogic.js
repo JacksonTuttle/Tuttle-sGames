@@ -16,7 +16,7 @@ export const RESHUFFLE_THRESHOLD = 52; // reshuffle when shoe drops below one de
 
 export const BET_DENOMINATIONS = [1, 5, 10, 25, 50, 100, 500, 1000];
 
-export const BETTING_DURATION_MS = 25000;
+export const BETTING_DURATION_MS = 10000;
 export const INSURANCE_DURATION_MS = 8000;
 export const TURN_DURATION_MS = 20000;
 export const PAYOUT_DURATION_MS = 8000;

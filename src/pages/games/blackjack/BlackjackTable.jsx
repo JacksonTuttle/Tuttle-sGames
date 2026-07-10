@@ -475,13 +475,10 @@ export default function BlackjackTable() {
   }, [flash?.id]);
 
   // ── AUTO-REBET: quietly repeat last hand's bet every round ────────────────
-  const [autoRebet, setAutoRebet] = useState(() => {
-    try { return localStorage.getItem('bjAutoRebet') === '1'; } catch { return false; }
-  });
-  const toggleAutoRebet = (on) => {
-    setAutoRebet(on);
-    try { localStorage.setItem('bjAutoRebet', on ? '1' : '0'); } catch {}
-  };
+  // Session-only, never persisted — always starts off on a fresh visit, so
+  // it can't show "Stop auto-bet" from a toggle left on in an earlier visit.
+  const [autoRebet, setAutoRebet] = useState(false);
+  const toggleAutoRebet = (on) => setAutoRebet(on);
 
   useEffect(() => {
     if (!autoRebet || table?.phase !== 'betting') return;
