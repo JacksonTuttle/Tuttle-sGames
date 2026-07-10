@@ -137,6 +137,49 @@ describe('dealRound with nobody seated/betting', () => {
   });
 });
 
+// A table saved before bots were removed has seats tagged occupied:true with
+// no uid (the old AI seats) — every code path that decides whether a seat is
+// "free" must treat that as open, or a leftover bot table would never let a
+// real human sit down anywhere.
+describe('legacy bot-seat data self-heals', () => {
+  function legacyBotTable() {
+    const table = createInitialTable();
+    return {
+      ...table,
+      seats: table.seats.map(s => ({ ...s, occupied: true, uid: null, name: 'Ace Bot' })),
+    };
+  }
+
+  it('lets a human sit into a seat that looks occupied but has no uid', () => {
+    let table = legacyBotTable();
+    table = sitDown(table, 0, 'u1', 'Alice');
+    expect(table.seats[0].uid).toBe('u1');
+    expect(table.seats[0].name).toBe('Alice');
+  });
+
+  it('lets joinQueue seat someone immediately instead of queuing them', () => {
+    let table = legacyBotTable();
+    table = joinQueue(table, 'u1', 'Alice');
+    expect(table.seats.some(s => s.uid === 'u1')).toBe(true);
+    expect(table.queue).toHaveLength(0);
+  });
+
+  it('dealRound drains the queue into legacy seats instead of getting stuck forever', () => {
+    let table = legacyBotTable();
+    table = { ...table, bettingEndsAt: 0, queue: [{ uid: 'u1', name: 'Alice', photoURL: null }] };
+    table = dealRound(table);
+    expect(table.phase).toBe('betting');
+    expect(table.seats.some(s => s.uid === 'u1')).toBe(true);
+    expect(table.queue).toHaveLength(0);
+  });
+
+  it('startBettingPhase cleans up any remaining legacy seats', () => {
+    let table = legacyBotTable();
+    table = startBettingPhase(table);
+    expect(table.seats.every(s => !s.occupied)).toBe(true);
+  });
+});
+
 describe('full round transition', () => {
   it('plays a full round: deal -> player turns -> dealer -> settle -> next betting phase', () => {
     let table = createInitialTable();

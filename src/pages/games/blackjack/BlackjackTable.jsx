@@ -531,7 +531,10 @@ export default function BlackjackTable() {
     : -1;
 
   const myQueuePosition = (table.queue || []).findIndex(q => q.uid === myUid);
-  const hasOpenSeat = table.seats.some(s => !s.occupied);
+  // A seat tagged occupied with no uid is leftover data from the old
+  // bot-filled table (every real seat always carries a uid) — treat it as
+  // open, same as gameLogic.js's isSeatFree.
+  const hasOpenSeat = table.seats.some(s => !s.occupied || !s.uid);
 
   const insuranceCost = mySeat ? Math.floor(mySeat.bet / 2) : 0;
   const showInsurancePrompt = table.phase === 'insurance' && mySeat
@@ -825,7 +828,9 @@ function phaseMessage(table, mySeatIndex) {
 }
 
 function SeatView({ seat, seatIndex, isMe, isNext, isActive, activeHand, phase, canSit, canStand, onSit, onStand, pendingChips, pendingPP, pendingTP }) {
-  if (!seat.occupied) {
+  // Leftover data from the old bot-filled table shows as occupied but has no
+  // uid (every real seat always carries one) — treat it as empty.
+  if (!seat.occupied || !seat.uid) {
     return <div className="bj-seat bj-seat-empty" />;
   }
 

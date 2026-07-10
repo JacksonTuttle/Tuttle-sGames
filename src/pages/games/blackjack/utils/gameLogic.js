@@ -153,6 +153,16 @@ function createHumanSeat(uid, name, photoURL = null) {
   };
 }
 
+// A seat is actually available if it's not occupied — OR if it's tagged
+// occupied but has no uid, which can only mean it's leftover data from the
+// old bot-filled table (every real human seat always carries a uid). This
+// lets a table that still has old bot records sitting in Firestore
+// self-heal into open chairs the moment anyone tries to sit in them, rather
+// than staying permanently "full" of bots nobody can ever displace.
+function isSeatFree(seat) {
+  return !seat.occupied || !seat.uid;
+}
+
 // Fills a seat that's about to become vacant: the next person waiting in the
 // queue takes it, otherwise the chair just sits empty.
 function fillVacantSeat(queue) {
@@ -184,7 +194,7 @@ export function createInitialTable() {
 
 export function sitDown(table, seatIndex, uid, name, photoURL = null) {
   const seat = table.seats[seatIndex];
-  if (table.phase !== 'betting' || seat.occupied) return table;
+  if (table.phase !== 'betting' || !isSeatFree(seat)) return table;
   if (table.seats.some(s => s.uid === uid)) return table;
   const seats = table.seats.map((s, i) => (i === seatIndex ? createHumanSeat(uid, name, photoURL) : s));
   const queue = (table.queue || []).filter(q => q.uid !== uid);
@@ -217,7 +227,7 @@ export function joinQueue(table, uid, name, photoURL = null) {
   if (queue.some(q => q.uid === uid)) return table;
 
   if (table.phase === 'betting') {
-    const openSeatIndex = table.seats.findIndex(s => !s.occupied);
+    const openSeatIndex = table.seats.findIndex(isSeatFree);
     if (openSeatIndex !== -1) {
       return sitDown(table, openSeatIndex, uid, name, photoURL);
     }
@@ -283,10 +293,22 @@ function placeActiveSeat(table, next) {
 export function dealRound(table) {
   if (table.phase !== 'betting') return table;
 
-  // Nobody's actually bet — nothing to deal. Just keep the betting window
+  // Nobody's actually bet — nothing to deal. Auto-seat anyone waiting in the
+  // queue into a free chair first (a table that never reaches 'payout' would
+  // otherwise never run startBettingPhase's own queue-fill, leaving a
+  // waiting player stuck indefinitely), then just keep the betting window
   // open instead of running a round with an empty table.
-  if (!table.seats.some(s => s.occupied && s.bet > 0)) {
-    return { ...table, bettingEndsAt: Date.now() + BETTING_DURATION_MS };
+  if (!table.seats.some(s => s.occupied && s.uid && s.bet > 0)) {
+    let queue = table.queue || [];
+    const seats = [...table.seats];
+    while (queue.length > 0) {
+      const idx = seats.findIndex(isSeatFree);
+      if (idx === -1) break;
+      const [next, ...rest] = queue;
+      seats[idx] = createHumanSeat(next.uid, next.name, next.photoURL);
+      queue = rest;
+    }
+    return { ...table, seats, queue, bettingEndsAt: Date.now() + BETTING_DURATION_MS };
   }
 
   let shoe = table.shoe.length < RESHUFFLE_THRESHOLD ? createShoe() : [...table.shoe];
@@ -297,6 +319,13 @@ export function dealRound(table) {
   // left empty), so slow bettors aren't punished.
   let queue = table.queue || [];
   let seats = table.seats.map(s => {
+    if (s.occupied && !s.uid) {
+      // Legacy bot seat — clean up immediately rather than waiting out an
+      // idle-round timeout that will never apply to it.
+      const filled = fillVacantSeat(queue);
+      queue = filled.queue;
+      return filled.seat;
+    }
     if (s.occupied && s.bet <= 0) {
       const idleRounds = (s.idleRounds || 0) + 1;
       if (idleRounds >= 3) {
@@ -585,7 +614,11 @@ export function settleRound(table) {
 export function startBettingPhase(table) {
   let queue = table.queue || [];
   const seats = table.seats.map(seat => {
-    if (seat.leavingAfterRound || (seat.occupied && (seat.idleRounds || 0) >= 3)) {
+    // A legacy bot seat (occupied with no uid — see isSeatFree) is cleaned
+    // up immediately rather than waiting out an idle-round timeout that
+    // will never apply to it.
+    const legacyBotSeat = seat.occupied && !seat.uid;
+    if (seat.leavingAfterRound || legacyBotSeat || (seat.occupied && seat.uid && (seat.idleRounds || 0) >= 3)) {
       const filled = fillVacantSeat(queue);
       queue = filled.queue;
       return filled.seat;
@@ -605,7 +638,7 @@ export function startBettingPhase(table) {
   // tapping required. First in line, first seated.
   const seated = [...seats];
   while (queue.length > 0) {
-    const idx = seated.findIndex(s => !s.occupied);
+    const idx = seated.findIndex(isSeatFree);
     if (idx === -1) break;
     const [next, ...rest] = queue;
     seated[idx] = createHumanSeat(next.uid, next.name, next.photoURL);
