@@ -84,7 +84,7 @@ describe('stepGpCar walls — no crashes, ever', () => {
     expect(Math.abs(rs.car.speed)).toBeGreaterThan(0); // still moving
   });
 
-  it('mirrors the heading off the wall so the car is not left pointed into it', () => {
+  it('slides along the wall instead of bouncing across the track', () => {
     const rs = createGpCarState(straight, 3);
     rs.phase = 'racing';
     rs.startedAt = performance.now();
@@ -93,8 +93,11 @@ describe('stepGpCar walls — no crashes, ever', () => {
     rs.car.x = straight.points[0].x + WALL_LIMIT + 10;
     stepGpCar(rs, 1 / 60);
 
-    // Reflection across the wall tangent flips the into-wall component
-    expect(rs.car.heading).toBeCloseTo(-0.6, 1);
+    // No mirror bounce: the into-wall component is removed, leaving the car
+    // roughly wall-parallel with only a slight inward tilt — never still
+    // pointed into the wall, never flung across the track.
+    expect(rs.car.heading).toBeLessThanOrEqual(0);
+    expect(Math.abs(rs.car.heading)).toBeLessThan(0.25);
   });
 
   it('many repeated wall touches never end the run', () => {

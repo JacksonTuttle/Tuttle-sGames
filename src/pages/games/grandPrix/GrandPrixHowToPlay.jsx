@@ -37,8 +37,8 @@ export function GrandPrixRules() {
         <li>Use it to defend a position on a corner, or to spoil someone else's line — just
           watch out for the wall behind you.</li>
         <li><strong>No crashes in Grand Prix</strong> — unlike Daily Racer, hitting a wall never
-          ends your race. Any wall hit just bounces you off and scrubs most of your speed, so
-          it costs you time and position, never the whole race.</li>
+          ends your race. A wall hit just scrubs most of your speed and slides you along the
+          barrier, so it costs you time and position, never the whole race.</li>
         <li>Finished cars stay on track as obstacles, so the race isn't over just because
           someone crossed the line first.</li>
       </ul>

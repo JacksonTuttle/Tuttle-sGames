@@ -5,7 +5,7 @@
  * race needs on top: lap counting instead of a single finish, car-to-car
  * "bump" collisions, and a pure-pursuit AI driver.
  *
- * There is no crash/DNF in Grand Prix — wall hits always bounce (see
+ * There is no crash/DNF in Grand Prix — wall hits just slow the car (see
  * stepGpCar), so 'crashed' never occurs and every car races to the end.
  *
  * rs shape: {
@@ -122,13 +122,14 @@ export function stepGpCar(rs, dt) {
   const lateral = (car.x - np.x) * px + (car.z - np.z) * pz;
   const wallLimit = wallLimitAt(rs.track, idx);
   // Unlike Daily Racer, Grand Prix has NO crash/DNF: every wall hit — any
-  // speed, any angle, human or AI — bounces (scrubbing most of your speed)
-  // and the race goes on. The heading is mirrored across the wall's own
-  // direction so the car actually comes OFF the wall instead of staying
-  // pinned against it pointed into the barrier (near-zero speed means
-  // near-zero steering, which is what made a hard hit feel like being
-  // stuck in the wall). Getting bumped into a wall costs time and
-  // position, never the whole race.
+  // speed, any angle, human or AI — just slows the car and the race goes
+  // on. Instead of bouncing (mirroring the heading threw cars right across
+  // the track, and could leave a slow car rotated nose-into-wall with no
+  // steering authority to recover — the "AI just stops racing" bug), the
+  // into-wall heading component is removed so the car SLIDES along the
+  // wall, with a slight inward tilt so it drifts back onto the road on its
+  // own. Runs every contact frame, not just the first touch, so a car can
+  // never end up pointed into the barrier.
   if (Math.abs(lateral) > wallLimit) {
     const clamped = Math.sign(lateral) * wallLimit;
     car.x = np.x + px * clamped;
@@ -136,11 +137,14 @@ export function stepGpCar(rs, dt) {
     if (!rs.touchingWall) {
       rs.wallHits += 1;
       car.speed *= WALL_HIT_KEEP;
-      let rel = car.heading - nh;
-      while (rel > Math.PI) rel -= Math.PI * 2;
-      while (rel < -Math.PI) rel += Math.PI * 2;
-      car.heading = nh - rel;
     }
+    let rel = car.heading - nh;
+    while (rel > Math.PI) rel -= Math.PI * 2;
+    while (rel < -Math.PI) rel += Math.PI * 2;
+    const alongSign = Math.abs(rel) <= Math.PI / 2 ? 1 : -1;
+    const along = alongSign === 1 ? nh : nh + Math.PI;
+    const speedSign = car.speed >= 0 ? 1 : -1;
+    car.heading = along - Math.sign(lateral) * speedSign * alongSign * 0.12;
     rs.touchingWall = true;
   } else if (Math.abs(lateral) < wallLimit - 0.6) {
     rs.touchingWall = false;
