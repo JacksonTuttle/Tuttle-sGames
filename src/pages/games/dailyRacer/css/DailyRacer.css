@@ -81,7 +81,7 @@
 .dr-countdown-hint,
 .dr-hint {
   position: absolute;
-  top: 62px;
+  bottom: 110px;
   left: 50%;
   transform: translateX(-50%);
   font-size: 0.78rem;

@@ -403,16 +403,18 @@ function Grandstands({ track }) {
     const n = track.points.length;
     const rand = seededRand(trackSeed(track.name, 0x1234abcd));
     const out = [];
-    [0.03, 0.32, 0.68].forEach((f, i) => {
+    [0.04, 0.18, 0.32, 0.46, 0.60, 0.74, 0.88].forEach((f, i) => {
       const center = Math.min(n - 1, Math.round(f * n));
       // Search a window around the target spot, trying both sides, for the
       // first placement whose whole footprint stays clear of every part of
       // the (now looped) track — not just the point it's anchored to.
       let best = null;
-      for (let d = 0; d <= 24 && !best; d += 4) {
+      for (let d = 0; d <= 28 && !best; d += 4) {
         for (const off of d === 0 ? [0] : [-d, d]) {
           const idx = Math.min(n - 1, Math.max(0, center + off));
-          for (const dir of [1, -1]) {
+          // Alternate which side each stand prefers so they don't all pile
+          // up on the same side of the track when both sides are clear.
+          for (const dir of i % 2 === 0 ? [1, -1] : [-1, 1]) {
             if (standClearance(track, idx, dir, track.widths?.[idx] ?? TRACK_WIDTH) > 3) {
               best = { idx, dir };
               break;
@@ -775,11 +777,17 @@ function ChaseRig({ rsRef, onPhaseEvent, crashInfoRef }) {
       onPhaseEvent?.({ type: 'checkpoint', n: rs.cpNext });
     }
 
-    // Rocket League-style chase: behind + above, looking through the car
+    // Rocket League-style chase: behind + above, looking through the car.
+    // Before the lights go out, the close/low racing framing clips the top
+    // of the start gantry (the lights sit up around y=8-9) — pull back and
+    // aim higher so the whole gantry is comfortably in frame instead.
     const sinH = Math.sin(rs.car.heading), cosH = Math.cos(rs.car.heading);
     const speedT = Math.min(1, rs.car.speed / MAX_SPEED);
-    const back = 9 + speedT * 2.5;
-    const up = 3.4 + speedT * 0.6;
+    const preRace = rs.phase === 'prestart' || rs.phase === 'countdown';
+    const back = preRace ? 16 : 9 + speedT * 2.5;
+    const up = preRace ? 6 : 3.4 + speedT * 0.6;
+    const lookAhead = preRace ? 10 : 7;
+    const lookHeight = preRace ? 4.5 : 1.1;
 
     const targetPos = new THREE.Vector3(
       rs.car.x - sinH * back,
@@ -787,9 +795,9 @@ function ChaseRig({ rsRef, onPhaseEvent, crashInfoRef }) {
       rs.car.z + cosH * back,
     );
     const targetLook = new THREE.Vector3(
-      rs.car.x + sinH * 7,
-      1.1,
-      rs.car.z - cosH * 7,
+      rs.car.x + sinH * lookAhead,
+      lookHeight,
+      rs.car.z - cosH * lookAhead,
     );
 
     if (!initRef.current) {
