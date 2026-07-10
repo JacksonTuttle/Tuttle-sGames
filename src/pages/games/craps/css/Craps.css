@@ -1,0 +1,337 @@
+/* Craps (Bubble Craps) — solo felt layout */
+
+.craps-scope.golf-container {
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding-bottom: 0;
+}
+
+.craps-scope .golf-header h2 { color: var(--gold-bright); }
+
+.craps-coins {
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--gold-bright);
+}
+
+.craps-body {
+  flex: 1;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  padding: 10px 12px 16px;
+}
+
+/* ── FELT ── */
+.craps-felt {
+  position: relative;
+  background:
+    radial-gradient(120% 90% at 50% 0%, rgba(255,255,255,0.06), transparent 55%),
+    repeating-linear-gradient(45deg, rgba(255,255,255,0.012) 0 2px, transparent 2px 4px),
+    radial-gradient(140% 120% at 50% -10%, #1d6650 0%, #0d3f30 48%, #041710 100%);
+  border: 3px solid rgba(212, 175, 106, 0.55);
+  border-radius: 18px;
+  padding: 14px 12px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  box-shadow:
+    inset 0 0 70px rgba(0,0,0,0.7),
+    0 0 0 7px #4a2e15,
+    0 0 0 9px rgba(212, 175, 106, 0.35),
+    0 14px 34px rgba(0,0,0,0.65);
+}
+
+.craps-felt-banner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+
+.craps-felt-title {
+  font-family: var(--font-display);
+  color: var(--gold-bright);
+  font-size: 1.05rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.craps-felt-sub {
+  font-size: 0.7rem;
+  color: rgba(255,255,255,0.55);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  margin-top: 2px;
+}
+
+/* ── DICE + HISTORY ── */
+.craps-dice-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.craps-history {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  flex: 1;
+}
+
+.craps-history-chip {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.62rem;
+  font-weight: 700;
+  background: rgba(255,255,255,0.08);
+  border: 1px solid rgba(212,175,106,0.35);
+  color: rgba(255,255,255,0.7);
+}
+
+.craps-history-chip.seven {
+  background: rgba(224, 71, 62, 0.25);
+  border-color: rgba(224, 71, 62, 0.6);
+  color: #ff8a80;
+}
+
+.craps-dice {
+  display: flex;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.craps-die {
+  width: 46px;
+  height: 46px;
+  border-radius: 8px;
+  background: #f4ecd8;
+  box-shadow: 0 3px 8px rgba(0,0,0,0.5), inset 0 0 0 1px rgba(0,0,0,0.15);
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  grid-template-rows: repeat(3, 1fr);
+  padding: 6px;
+  gap: 2px;
+}
+
+.craps-pip {
+  border-radius: 50%;
+}
+
+.craps-pip.on {
+  background: #15181e;
+}
+
+/* ── BET SPOTS (shared look for hardways/place/come/pass) ── */
+.craps-hardways-row,
+.craps-place-row,
+.craps-come-row,
+.craps-passline-row {
+  display: grid;
+  gap: 6px;
+}
+
+.craps-hardways-row { grid-template-columns: repeat(4, 1fr); }
+.craps-place-row { grid-template-columns: repeat(6, 1fr); }
+.craps-come-row,
+.craps-passline-row { grid-template-columns: repeat(2, 1fr); }
+
+.craps-spot {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-height: 52px;
+  padding: 6px 4px;
+  border-radius: 8px;
+  background: rgba(255,255,255,0.05);
+  border: 1px solid rgba(212,175,106,0.3);
+  color: var(--ink);
+  cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.craps-spot:active { transform: translateY(1px); }
+.craps-spot:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.craps-spot.highlight {
+  border-color: var(--gold-bright);
+  box-shadow: 0 0 0 1px var(--gold-bright), 0 0 12px rgba(212,175,106,0.4);
+}
+
+.craps-spot-label {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 0.82rem;
+  color: var(--gold-bright);
+}
+
+.craps-spot-sub {
+  font-size: 0.58rem;
+  color: rgba(255,255,255,0.45);
+  letter-spacing: 0.04em;
+}
+
+/* ── FIELD ── */
+.craps-field-row {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 10px 8px;
+  border-radius: 8px;
+  background: rgba(255,255,255,0.05);
+  border: 1px solid rgba(212,175,106,0.3);
+  color: var(--ink);
+  cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.craps-field-row:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.craps-field-nums {
+  font-size: 0.72rem;
+  color: rgba(255,255,255,0.55);
+  letter-spacing: 0.06em;
+}
+
+.craps-field-label {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 0.9rem;
+  color: var(--gold-bright);
+  letter-spacing: 0.12em;
+}
+
+/* ── COME/DON'T COME live points ── */
+.craps-come-points {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: center;
+}
+
+.craps-come-point {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: rgba(96, 165, 250, 0.14);
+  border: 1px solid rgba(96, 165, 250, 0.4);
+  color: var(--ink);
+  cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.craps-come-point.dont {
+  background: rgba(224, 71, 62, 0.14);
+  border-color: rgba(224, 71, 62, 0.4);
+}
+
+.craps-come-point-num {
+  font-weight: 800;
+  font-size: 0.8rem;
+  color: var(--gold-bright);
+}
+
+.craps-odds-tag {
+  font-size: 0.6rem;
+  color: rgba(255,255,255,0.6);
+}
+
+.craps-odds-row {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+}
+
+/* ── CHIP (bet-amount pill shown on a spot) ── */
+.craps-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 5px;
+  border-radius: 50%;
+  background: repeating-conic-gradient(var(--chip-color, #d4af6a) 0deg 30deg, #fff 30deg 60deg);
+  border: 2px solid rgba(255,255,255,0.7);
+  box-shadow: 0 2px 5px rgba(0,0,0,0.45), inset 0 0 0 3px rgba(0,0,0,0.35);
+  font-weight: 800;
+  font-size: 0.64rem;
+  text-shadow: 0 1px 2px rgba(0,0,0,0.6);
+}
+
+/* ── ACTION PANEL / CHIP SELECTOR ── */
+.craps-action-panel {
+  border-top: 1px solid rgba(212, 175, 106, 0.3);
+  padding: 10px 14px calc(10px + env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  background: linear-gradient(180deg, rgba(7, 33, 26, 0.97), rgba(4, 20, 15, 0.99));
+  backdrop-filter: blur(6px);
+  box-shadow: 0 -8px 24px rgba(0,0,0,0.45);
+}
+
+.craps-chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: center;
+}
+
+.craps-denom-chip {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: repeating-conic-gradient(var(--chip-color, #d4af6a) 0deg 30deg, #fff 30deg 60deg);
+  border: 2px solid rgba(255,255,255,0.4);
+  box-shadow: 0 2px 6px rgba(0,0,0,0.45), inset 0 0 0 4px rgba(0,0,0,0.35);
+  font-weight: 800;
+  font-size: 0.68rem;
+  text-shadow: 0 1px 2px rgba(0,0,0,0.6);
+  cursor: pointer;
+  transition: transform 0.1s ease;
+}
+
+.craps-denom-chip.selected {
+  border-color: var(--gold-bright);
+  box-shadow: 0 0 0 2px var(--gold-bright), 0 2px 6px rgba(0,0,0,0.45);
+  transform: translateY(-2px);
+}
+
+.craps-denom-chip:active { transform: translateY(2px) scale(0.95); }
+
+/* ── EVENT LOG ── */
+.craps-log {
+  max-height: 110px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 2px;
+  font-size: 0.72rem;
+  border-top: 1px solid rgba(212,175,106,0.15);
+  padding-top: 6px;
+}
+
+.craps-log-row { color: rgba(255,255,255,0.6); }
+.craps-log-row.win { color: #4ade80; }
+.craps-log-row.lose { color: #f87171; }

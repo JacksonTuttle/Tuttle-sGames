@@ -74,6 +74,7 @@ const GAME_LABELS = {
   golf: 'Golf',
   fivecrowns: 'Five Crowns',
   blackjack: 'Blackjack',
+  craps: 'Craps',
   dailyGolf: 'Daily Golf',
   dailyRacer: 'Daily Racer',
 };

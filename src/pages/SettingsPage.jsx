@@ -13,6 +13,7 @@ const ADMIN_GAMES = [
   { key: "golf", label: "Golf" },
   { key: "fivecrowns", label: "Five Crowns" },
   { key: "blackjack", label: "Blackjack" },
+  { key: "craps", label: "Craps" },
   { key: "dailyGolf", label: "Daily Golf" },
   { key: "dailyRacer", label: "Daily Racer" },
 ];

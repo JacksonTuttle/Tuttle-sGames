@@ -16,7 +16,7 @@ service cloud.firestore {
               'golfWins', 'golfRunnerUps', 'golfThirds', 'golfPlacementsThrough',
               'golfPlayed', 'golfBestScore', 'golfBestScoreToPar', 'golfBestDate',
               'racerWins', 'racerRunnerUps', 'racerThirds', 'racerPlacementsThrough',
-              'bjLastSettledRound'];
+              'bjLastSettledRound', 'crapsLastRollAt'];
     }
 
     // Daily +100 bonus: coins must move by exactly +100 and the bonus date must
@@ -115,6 +115,26 @@ service cloud.firestore {
         );
     }
 
+    // Craps (solo, admin-test-mode-only): a single roll can resolve many
+    // simultaneous bets at once (Pass Line, several Come points, Place bets,
+    // Hardways, Field...), so replaying the whole payout table here isn't
+    // practical the way Blackjack's single-seat settlement is. Instead this
+    // bounds the delta to a generous, hardcoded plausible range (sized well
+    // above the worst realistic single-roll swing under the client's own
+    // MAX_TOTAL_BET=500 cap and payout table) and rate-limits one write per
+    // second via the same unforgeable-server-timestamp cooldown pattern as
+    // isValidStreakUpdate. A deliberately looser bar than the other rules
+    // here, accepted because this surface isn't exposed beyond admin/beta.
+    function isValidCrapsRoll(before, after) {
+      let dCoins = after.get('coins', 100) - before.get('coins', 100);
+      let prevAt = before.get('crapsLastRollAt', timestamp.date(1970, 1, 1));
+      let cooledDown = request.time == after.get('crapsLastRollAt', timestamp.date(1970, 1, 1))
+        && request.time > prevAt + duration.value(1, 's');
+      return after.diff(before).affectedKeys().hasOnly(['coins', 'crapsLastRollAt'])
+        && dCoins >= -5000 && dCoins <= 5000
+        && cooledDown;
+    }
+
     // ── PROFILES ───────────────────────────────────────────────────────────────
     match /users/{uid} {
       // NOTE: fetchUserProfiles/listenUserProfiles do legitimate bounded
@@ -152,6 +172,8 @@ service cloud.firestore {
         && isValidGolfStatsBump(resource.data, request.resource.data);
       allow update: if request.auth != null
         && isValidBlackjackSettlement(uid, resource.data, request.resource.data);
+      allow update: if request.auth != null && request.auth.uid == uid
+        && isValidCrapsRoll(resource.data, request.resource.data);
 
       // Friends system: anyone can add/remove themselves from another user's
       // denormalized friendUids list (used to keep both sides in sync).

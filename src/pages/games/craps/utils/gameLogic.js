@@ -1,0 +1,305 @@
+/**
+ * gameLogic.js — Crapless Craps ("Bubble Craps") pure-function engine.
+ *
+ * Unlike Blackjack's shared table, this is a solo game: one player, one
+ * shooter, no `runTransaction`-driven multi-client state machine. All bets
+ * and the come-out/point cycle live in a single state object the caller
+ * (CrapsGame.jsx) keeps in React state; only the net coin delta per roll
+ * touches Firestore.
+ *
+ * "Crapless" rule: only a 7 ends the come-out roll. Every other total —
+ * 2, 3, 4, 5, 6, 8, 9, 10, 11, 12 — becomes the point (11 included; in
+ * standard craps 11 is an instant Pass Line winner, but not here). Once a
+ * point is up, rolling it again wins for Pass Line; a 7 first ("seven-out")
+ * loses for Pass Line and clears every other bet on the table (Come/Don't
+ * Come points, Place bets, Hardways).
+ *
+ * Coin accounting mirrors Blackjack's settlement pattern: placing a bet only
+ * updates local state (the stake is never removed from the real balance);
+ * resolving a roll returns one net delta — winning bets contribute their
+ * PAYOUT only (not stake + payout, since the stake was never deducted),
+ * losing bets contribute -stake, standing bets contribute nothing.
+ *
+ * Simplifications (documented, not bugs):
+ *  - Odds are fixed at 1x the flat bet — no 3x-4x-5x style variable odds.
+ *  - Place bets and Hardways are always "working," including come-out rolls
+ *    (real tables often default them "off" until a point is up).
+ *  - No Buy/Lay bets or one-roll propositions (Any 7, Any Craps, Horn, C&E,
+ *    Hop bets) yet — a deliberate phase-1 scope cut.
+ */
+
+export const PLACE_NUMBERS = [4, 5, 6, 8, 9, 10];
+export const HARDWAY_NUMBERS = [4, 6, 8, 10];
+// Every non-7 total is a valid point in crapless craps — including 2, 3, 11,
+// 12, which can never be points in standard craps.
+export const CRAPLESS_POINTS = [2, 3, 4, 5, 6, 8, 9, 10, 11, 12];
+
+// True odds behind Pass Line / Come (and their crapless-only 2/3/11/12
+// entries); Don't Pass / Don't Come lay the inverse of these.
+export const POINT_ODDS = {
+  2: [6, 1], 3: [3, 1], 4: [2, 1], 5: [3, 2], 6: [6, 5],
+  8: [6, 5], 9: [3, 2], 10: [2, 1], 11: [3, 1], 12: [6, 1],
+};
+export const PLACE_ODDS = { 4: [9, 5], 5: [7, 5], 6: [7, 6], 8: [7, 6], 9: [7, 5], 10: [9, 5] };
+export const HARDWAY_ODDS = { 4: [7, 1], 6: [9, 1], 8: [9, 1], 10: [7, 1] };
+// Field: 5/6/7/8 lose (absent from this table); 2 and 12 pay extra.
+export const FIELD_PAYOUT = { 2: [2, 1], 3: [1, 1], 4: [1, 1], 9: [1, 1], 10: [1, 1], 11: [1, 1], 12: [3, 1] };
+
+export const MAX_TOTAL_BET = 500; // client-enforced cap — see firestore.rules isValidCrapsRoll
+
+export function rollDice() {
+  const d1 = 1 + Math.floor(Math.random() * 6);
+  const d2 = 1 + Math.floor(Math.random() * 6);
+  return { d1, d2, total: d1 + d2 };
+}
+
+function emptyLineBet() {
+  return { amount: 0, odds: 0 };
+}
+
+export function createInitialState() {
+  return {
+    phase: 'comeOut',   // 'comeOut' | 'point'
+    point: null,
+    bets: {
+      passLine: emptyLineBet(),
+      dontPass: emptyLineBet(),
+      come: [],       // { point: null|number, amount, odds }
+      dontCome: [],
+      field: 0,
+      place: { 4: 0, 5: 0, 6: 0, 8: 0, 9: 0, 10: 0 },
+      hardways: { 4: 0, 6: 0, 8: 0, 10: 0 },
+    },
+    history: [],       // recent { d1, d2, total }, most recent last
+  };
+}
+
+/** Total coins currently at risk across every live bet — for affordability checks. */
+export function totalAtRisk(state) {
+  const b = state.bets;
+  let total = b.passLine.amount + b.passLine.odds + b.dontPass.amount + b.dontPass.odds + b.field;
+  for (const e of b.come) total += e.amount + (e.odds || 0);
+  for (const e of b.dontCome) total += e.amount + (e.odds || 0);
+  for (const n of PLACE_NUMBERS) total += b.place[n];
+  for (const n of HARDWAY_NUMBERS) total += b.hardways[n];
+  return total;
+}
+
+/** Places a new flat bet. `key` is only used for place/hardways (the number). */
+export function placeBet(state, betType, amount, key) {
+  if (!(amount > 0)) return state;
+  const bets = { ...state.bets };
+  if (betType === 'passLine' || betType === 'dontPass') {
+    bets[betType] = { ...bets[betType], amount: bets[betType].amount + amount };
+  } else if (betType === 'come' || betType === 'dontCome') {
+    bets[betType] = [...bets[betType], { point: null, amount, odds: 0 }];
+  } else if (betType === 'field') {
+    bets.field = bets.field + amount;
+  } else if (betType === 'place') {
+    bets.place = { ...bets.place, [key]: bets.place[key] + amount };
+  } else if (betType === 'hardways') {
+    bets.hardways = { ...bets.hardways, [key]: bets.hardways[key] + amount };
+  } else {
+    return state;
+  }
+  return { ...state, bets };
+}
+
+/**
+ * Adds odds behind Pass Line / Don't Pass (only once a point is up) or a
+ * specific live Come/Don't Come point (`key` = that bet's point number).
+ */
+export function addOdds(state, betType, amount, key) {
+  if (!(amount > 0)) return state;
+  const bets = { ...state.bets };
+  if (betType === 'passLine' || betType === 'dontPass') {
+    if (state.phase !== 'point' || bets[betType].amount <= 0) return state;
+    bets[betType] = { ...bets[betType], odds: bets[betType].odds + amount };
+  } else if (betType === 'come' || betType === 'dontCome') {
+    const idx = bets[betType].findIndex(e => e.point === key);
+    if (idx === -1) return state;
+    const arr = [...bets[betType]];
+    arr[idx] = { ...arr[idx], odds: arr[idx].odds + amount };
+    bets[betType] = arr;
+  } else {
+    return state;
+  }
+  return { ...state, bets };
+}
+
+/** Clears every live bet (a fresh start) — does not touch phase/point/history. */
+export function clearAllBets(state) {
+  return { ...state, bets: createInitialState().bets };
+}
+
+function payoutFor(amount, ratio) {
+  return Math.floor((amount * ratio[0]) / ratio[1]);
+}
+
+/**
+ * Resolves one dice roll against the current state: settles every affected
+ * bet, advances the come-out/point cycle, and returns the new state plus a
+ * log of what happened and the net coin change for this roll.
+ */
+export function resolveRoll(prevState, d1, d2) {
+  const total = d1 + d2;
+  const isHard = d1 === d2;
+  const events = [];
+  let net = 0;
+
+  const win = (type, key, amount, ratio) => {
+    const payout = payoutFor(amount, ratio);
+    events.push({ type, key, result: 'win', amount: payout });
+    net += payout;
+  };
+  const lose = (type, key, amount) => {
+    if (amount <= 0) return;
+    events.push({ type, key, result: 'lose', amount });
+    net -= amount;
+  };
+
+  const bets = {
+    ...prevState.bets,
+    come: [...prevState.bets.come],
+    dontCome: [...prevState.bets.dontCome],
+    place: { ...prevState.bets.place },
+    hardways: { ...prevState.bets.hardways },
+  };
+  let { phase, point } = prevState;
+
+  // 1) Field — one-roll bet, always resolves and clears.
+  if (bets.field > 0) {
+    if (FIELD_PAYOUT[total]) win('field', null, bets.field, FIELD_PAYOUT[total]);
+    else lose('field', null, bets.field);
+    bets.field = 0;
+  }
+
+  // 2) Hardways — a 7 always kills every live hardway; the number itself
+  // wins if rolled hard, loses if rolled easy; anything else leaves it standing.
+  for (const n of HARDWAY_NUMBERS) {
+    const amt = bets.hardways[n];
+    if (amt <= 0) continue;
+    if (total === 7) {
+      lose('hardway', n, amt);
+      bets.hardways[n] = 0;
+    } else if (total === n) {
+      if (isHard) win('hardway', n, amt, HARDWAY_ODDS[n]);
+      else lose('hardway', n, amt);
+      bets.hardways[n] = 0;
+    }
+  }
+
+  // 3) Come / Don't Come — a fresh entry (point: null) treats THIS roll as
+  // its own come-out; an established entry resolves against its own point
+  // or a 7, independently of the main Pass Line's phase/point.
+  const resolveComeArray = (arr, isDont) => {
+    const kept = [];
+    for (const entry of arr) {
+      if (entry.point == null) {
+        if (total === 7) {
+          // Mirrors Pass Line/Don't Pass: 7 on come-out wins Come, loses Don't Come.
+          if (isDont) lose('dontCome', null, entry.amount);
+          else win('come', null, entry.amount, [1, 1]);
+        } else {
+          kept.push({ ...entry, point: total });
+        }
+      } else if (total === entry.point) {
+        if (isDont) {
+          lose('dontCome', entry.point, entry.amount + (entry.odds || 0));
+        } else {
+          win('come', entry.point, entry.amount, [1, 1]);
+          if (entry.odds > 0) win('come-odds', entry.point, entry.odds, POINT_ODDS[entry.point]);
+        }
+      } else if (total === 7) {
+        if (isDont) {
+          win('dontCome', entry.point, entry.amount, [1, 1]);
+          if (entry.odds > 0) {
+            const [n, d] = POINT_ODDS[entry.point];
+            win('dontCome-odds', entry.point, entry.odds, [d, n]); // lay odds = inverse of true odds
+          }
+        } else {
+          lose('come', entry.point, entry.amount + (entry.odds || 0));
+        }
+      } else {
+        kept.push(entry);
+      }
+    }
+    return kept;
+  };
+  bets.come = resolveComeArray(bets.come, false);
+  bets.dontCome = resolveComeArray(bets.dontCome, true);
+
+  // 4) Place bets — a 7 always kills them; the number itself wins and stays
+  // "up" for the next roll; anything else leaves it standing.
+  for (const n of PLACE_NUMBERS) {
+    const amt = bets.place[n];
+    if (amt <= 0) continue;
+    if (total === 7) {
+      lose('place', n, amt);
+      bets.place[n] = 0;
+    } else if (total === n) {
+      win('place', n, amt, PLACE_ODDS[n]);
+    }
+  }
+
+  // 5) Pass Line / Don't Pass — the come-out/point cycle itself.
+  if (phase === 'comeOut') {
+    if (total === 7) {
+      if (bets.passLine.amount > 0) {
+        win('passLine', null, bets.passLine.amount, [1, 1]);
+        bets.passLine = emptyLineBet();
+      }
+      if (bets.dontPass.amount > 0) {
+        lose('dontPass', null, bets.dontPass.amount);
+        bets.dontPass = emptyLineBet();
+      }
+      // phase/point unchanged — still comeOut, still no point
+    } else {
+      point = total;
+      phase = 'point';
+      events.push({ type: 'pointEstablished', key: total, result: null, amount: 0 });
+    }
+  } else {
+    if (total === point) {
+      if (bets.passLine.amount > 0) {
+        win('passLine', point, bets.passLine.amount, [1, 1]);
+        if (bets.passLine.odds > 0) win('passLine-odds', point, bets.passLine.odds, POINT_ODDS[point]);
+        bets.passLine = emptyLineBet();
+      }
+      if (bets.dontPass.amount > 0) {
+        lose('dontPass', point, bets.dontPass.amount + bets.dontPass.odds);
+        bets.dontPass = emptyLineBet();
+      }
+      phase = 'comeOut';
+      point = null;
+    } else if (total === 7) {
+      if (bets.passLine.amount > 0) {
+        lose('passLine', point, bets.passLine.amount + bets.passLine.odds);
+        bets.passLine = emptyLineBet();
+      }
+      if (bets.dontPass.amount > 0) {
+        win('dontPass', point, bets.dontPass.amount, [1, 1]);
+        if (bets.dontPass.odds > 0) {
+          const [n, d] = POINT_ODDS[point];
+          win('dontPass-odds', point, bets.dontPass.odds, [d, n]);
+        }
+        bets.dontPass = emptyLineBet();
+      }
+      events.push({ type: 'sevenOut', key: null, result: null, amount: 0 });
+      phase = 'comeOut';
+      point = null;
+    }
+    // else: total matched neither the point nor 7 — everything stands
+  }
+
+  return {
+    state: {
+      phase,
+      point,
+      bets,
+      history: [...prevState.history, { d1, d2, total }].slice(-20),
+    },
+    events,
+    netPayout: net,
+  };
+}
