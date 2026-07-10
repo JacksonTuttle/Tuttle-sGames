@@ -3,6 +3,7 @@ import { HashRouter as Router, Routes, Route } from "react-router-dom";
 import ProtectedRoute from "./pages/auth/ProtectedRoute";
 import GameGate from "./pages/games/GameGate";
 import { playClickSound } from "./utils/sound";
+import { usePlaytimeTracker } from "./hooks/usePlaytimeTracker";
 import Login from "./pages/auth/Login";
 import CreateAccount from "./pages/auth/CreateAccount";
 import ForgotPassword from "./pages/auth/ForgotPassword";
@@ -31,6 +32,8 @@ import DailyRacerGame from "./pages/games/dailyRacer/DailyRacerGame";
 import GlobalDMToast from "./components/GlobalDMToast";
 
 export default function App() {
+  usePlaytimeTracker();
+
   useEffect(() => {
     const handleClick = (e) => {
       const el = e.target.closest('button, a[href]');

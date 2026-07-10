@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
-import { shortName, formatLastSeen, isOnline } from '../../utils/format';
+import { shortName, formatLastSeen, isOnline, formatPlaytime } from '../../utils/format';
 
 describe('shortName', () => {
   it('shortens a two-word name to "First L."', () => {
@@ -75,5 +75,28 @@ describe('formatLastSeen', () => {
 
   it('returns "Offline" for null', () => {
     expect(formatLastSeen(null)).toBe('Offline');
+  });
+});
+
+describe('formatPlaytime', () => {
+  it('returns "< 1m" for under a minute', () => {
+    expect(formatPlaytime(45)).toBe('< 1m');
+    expect(formatPlaytime(0)).toBe('< 1m');
+    expect(formatPlaytime(null)).toBe('< 1m');
+  });
+
+  it('returns minutes under an hour', () => {
+    expect(formatPlaytime(65)).toBe('1m');
+    expect(formatPlaytime(59 * 60)).toBe('59m');
+  });
+
+  it('returns hours and minutes under a day', () => {
+    expect(formatPlaytime(90 * 60)).toBe('1h 30m');
+    expect(formatPlaytime(23 * 3600 + 59 * 60)).toBe('23h 59m');
+  });
+
+  it('returns days and hours at a day or more', () => {
+    expect(formatPlaytime(26 * 3600)).toBe('1d 2h');
+    expect(formatPlaytime(3 * 24 * 3600)).toBe('3d 0h');
   });
 });

@@ -104,6 +104,13 @@
   white-space: pre-wrap;
 }
 
+.dm-chat-time {
+  font-size: 0.66rem;
+  color: var(--ink-faint);
+  margin-top: 3px;
+  text-align: right;
+}
+
 .dm-chat-input-row {
   display: flex;
   gap: 8px;

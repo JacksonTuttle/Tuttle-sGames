@@ -27,13 +27,14 @@ export async function fetchWinStreak(uid) {
 
 /** Fetches the win-streak summary and per-game win/loss record for "My Stats". */
 export async function fetchStats(uid) {
-  if (!uid) return { winStreak: 0, longestWinStreak: 0, games: {} };
+  if (!uid) return { winStreak: 0, longestWinStreak: 0, totalPlaySeconds: 0, games: {} };
   try {
     const snap = await getDoc(doc(db, 'users', uid));
     const data = snap.exists() ? snap.data() : {};
     return {
       winStreak: data.winStreak || 0,
       longestWinStreak: data.longestWinStreak || 0,
+      totalPlaySeconds: data.totalPlaySeconds || 0,
       games: data.stats || {},
       dailyGolf: {
         played:    data.golfPlayed         || 0,
@@ -45,7 +46,7 @@ export async function fetchStats(uid) {
       },
     };
   } catch {
-    return { winStreak: 0, longestWinStreak: 0, games: {} };
+    return { winStreak: 0, longestWinStreak: 0, totalPlaySeconds: 0, games: {} };
   }
 }
 

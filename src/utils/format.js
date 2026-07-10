@@ -93,3 +93,38 @@ export function formatUserStatus(lastSeen, activeGame) {
   }
   return formatLastSeen(lastSeen);
 }
+
+/**
+ * Formats a DM message's `createdAt` timestamp for display under a chat
+ * bubble — just the time for a message sent today, otherwise a short
+ * weekday + time.
+ *
+ * @example formatMessageTime(todayTimestamp)     // "3:45 PM"
+ * @example formatMessageTime(yesterdayTimestamp) // "Mon, 3:45 PM"
+ */
+export function formatMessageTime(timestamp) {
+  const date = toDate(timestamp);
+  if (!date) return '';
+  const time = date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  if (date.toDateString() === new Date().toDateString()) return time;
+  return `${date.toLocaleDateString([], { weekday: 'short' })}, ${time}`;
+}
+
+/**
+ * Formats accumulated playtime seconds as a compact "Xd Yh", "Xh Ym", or
+ * "Xm" string — whichever two largest units apply — for profile/stats display.
+ *
+ * @example formatPlaytime(65)      // "1m"
+ * @example formatPlaytime(5400)    // "1h 30m"
+ * @example formatPlaytime(266400)  // "3d 2h"
+ */
+export function formatPlaytime(totalSeconds) {
+  const s = Math.max(0, Math.floor(totalSeconds || 0));
+  if (s < 60) return '< 1m';
+  const mins = Math.floor(s / 60);
+  const hrs = Math.floor(mins / 60);
+  const days = Math.floor(hrs / 24);
+  if (days > 0) return `${days}d ${hrs % 24}h`;
+  if (hrs > 0) return `${hrs}h ${mins % 60}m`;
+  return `${mins}m`;
+}

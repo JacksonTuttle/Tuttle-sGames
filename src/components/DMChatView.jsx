@@ -2,7 +2,7 @@ import { useState, useEffect, useRef, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { auth } from '../firebase';
 import PlayerAvatar from './PlayerAvatar';
-import { isOnline } from '../utils/format';
+import { isOnline, formatMessageTime } from '../utils/format';
 import { dmThreadId, sendDM, listenDMMessages, markDMRead } from '../utils/dms';
 import './DMChatView.css';
 
@@ -81,6 +81,7 @@ export default function DMChatView({ friend, onClose }) {
             <div key={m.id} className={`dm-chat-msg${m.uid === myUid ? ' mine' : ''}`}>
               <div className="dm-chat-bubble">
                 <div className="dm-chat-text">{m.text}</div>
+                {m.createdAt && <div className="dm-chat-time">{formatMessageTime(m.createdAt)}</div>}
               </div>
             </div>
           ))}

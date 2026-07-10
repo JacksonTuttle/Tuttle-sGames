@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import PlayerAvatar from './PlayerAvatar';
 import LoadingDots from './LoadingDots';
 import ShareCodeButton from './ShareCodeButton';
-import { shortName, splitName, formatUserStatus } from '../utils/format';
+import { shortName, splitName, formatUserStatus, formatPlaytime } from '../utils/format';
 import { fetchFriendUids, fetchUserProfiles, sendFriendRequest } from '../utils/friends';
 
 /**
@@ -66,6 +66,10 @@ export default function FriendProfileModal({ friend, me, relatedUids, onClose })
         <div className="golf-score-row">
           <span>Status</span>
           <span><strong>{formatUserStatus(friend.lastSeen, friend.activeGame)}</strong></span>
+        </div>
+        <div className="golf-score-row">
+          <span>⏱️ Time Played</span>
+          <span><strong>{formatPlaytime(friend.totalPlaySeconds)}</strong></span>
         </div>
 
         {friend.friendCode && (

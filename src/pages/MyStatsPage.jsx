@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { auth } from '../firebase';
 import { fetchStats } from '../utils/winStreak';
+import { formatPlaytime } from '../utils/format';
 import LoadingDots from '../components/LoadingDots';
 import './css/SettingsPage.css';
 
@@ -54,6 +55,10 @@ export default function MyStatsPage() {
               <div className="golf-score-row">
                 <span>🏆 Longest Streak</span>
                 <span><strong>{stats.longestWinStreak}</strong></span>
+              </div>
+              <div className="golf-score-row">
+                <span>⏱️ Time Played</span>
+                <span><strong>{formatPlaytime(stats.totalPlaySeconds)}</strong></span>
               </div>
             </div>
 
