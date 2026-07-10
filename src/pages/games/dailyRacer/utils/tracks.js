@@ -86,6 +86,7 @@ export function buildTrack(def) {
   return {
     name: def.name,
     difficulty: def.difficulty,
+    theme: def.theme,
     points,
     headings,
     widths,
@@ -295,6 +296,7 @@ const DEFS = [
     // purpose: tight and wall-hugging through the braking zones and infield,
     // wide with a big grass margin on the two long straights.
     name: 'Red Bull Ring', difficulty: 'Hard',
+    theme: 'alpine', // Styrian Alps backdrop + grandstands instead of flat grass
     segments: [
       { type: 'straight', len: 180 },                                     // pit straight
       { type: 'turn', dir: 1, r: 45, deg: 100, width: 12, wallGap: 0.3 },  // T1 — tight braking zone, wall right there

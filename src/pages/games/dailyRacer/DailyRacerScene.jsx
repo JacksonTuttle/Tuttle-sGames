@@ -160,6 +160,154 @@ function TrackMarkers({ track }) {
   );
 }
 
+// ── ALPINE SCENERY (Red Bull Ring: mountains + grandstands, not flat grass) ──
+function seededRand(seed) {
+  let s = seed >>> 0;
+  return () => {
+    s = (s + 0x6D2B79F5) | 0;
+    let t = Math.imul(s ^ (s >>> 15), 1 | s);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+// A ring of low-poly peaks well outside the walls — the Styrian Alps backdrop.
+function Mountains({ track }) {
+  const peaks = useMemo(() => {
+    const rand = seededRand(9001);
+    const xs = track.points.map(p => p.x), zs = track.points.map(p => p.z);
+    const cx = (Math.min(...xs) + Math.max(...xs)) / 2;
+    const cz = (Math.min(...zs) + Math.max(...zs)) / 2;
+    const spread = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...zs) - Math.min(...zs));
+    const radius = spread * 0.7 + 220;
+    const count = 30;
+    return Array.from({ length: count }, (_, i) => {
+      const a = (i / count) * Math.PI * 2 + rand() * 0.35;
+      const r = radius + rand() * 260;
+      const h = 55 + rand() * 130;
+      const tint = 0.85 + rand() * 0.3;
+      return {
+        x: cx + Math.cos(a) * r, z: cz + Math.sin(a) * r,
+        h, r: h * (0.55 + rand() * 0.25),
+        snow: h > 120, tint,
+      };
+    });
+  }, [track]);
+
+  return (
+    <group>
+      {peaks.map((p, i) => (
+        <group key={i} position={[p.x, 0, p.z]}>
+          <mesh position={[0, p.h / 2, 0]}>
+            <coneGeometry args={[p.r, p.h, 6]} />
+            <meshLambertMaterial color={new THREE.Color(0.32 * p.tint, 0.37 * p.tint, 0.33 * p.tint)} />
+          </mesh>
+          {p.snow && (
+            <mesh position={[0, p.h * 0.86, 0]}>
+              <coneGeometry args={[p.r * 0.32, p.h * 0.3, 6]} />
+              <meshLambertMaterial color="#eef3f8" />
+            </mesh>
+          )}
+        </group>
+      ))}
+    </group>
+  );
+}
+
+// Instanced crowd blocks scattered across a grandstand's tiers.
+function GrandstandCrowd({ tierCount, standLength, dir, width, seed }) {
+  const ref = useRef();
+  const count = 26;
+  const data = useMemo(() => {
+    const rand = seededRand(seed);
+    const colors = ['#1e3a8a', '#dc2626', '#f8fafc', '#fbbf24'];
+    return Array.from({ length: count }, () => ({
+      t: Math.floor(rand() * tierCount),
+      s: (rand() - 0.5) * (standLength - 2),
+      c: colors[Math.floor(rand() * colors.length)],
+    }));
+  }, [tierCount, standLength, seed]);
+
+  useEffect(() => {
+    const mesh = ref.current;
+    if (!mesh) return;
+    const m = new THREE.Matrix4();
+    data.forEach((d, i) => {
+      const off = dir * (width / 2 + 5 + d.t * 1.7);
+      const y = 1.7 + d.t * 1.5;
+      m.makeTranslation(off, y, d.s);
+      mesh.setMatrixAt(i, m);
+      mesh.setColorAt(i, new THREE.Color(d.c));
+    });
+    mesh.instanceMatrix.needsUpdate = true;
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+  }, [data, dir, width]);
+
+  return (
+    <instancedMesh ref={ref} args={[null, null, count]}>
+      <boxGeometry args={[0.42, 0.5, 0.42]} />
+      <meshBasicMaterial />
+    </instancedMesh>
+  );
+}
+
+// A single tiered grandstand facing the track, offset outside the wall.
+function Grandstand({ point, heading, width, standLength = 26, dir = 1, seed = 1 }) {
+  const rotY = -heading;
+  const tierCount = 5;
+  const tiers = Array.from({ length: tierCount }, (_, t) => t);
+  const roofY = 0.8 + tierCount * 1.5 + 1.6;
+  const roofOff = dir * (width / 2 + 5 + tierCount * 1.7 - 0.5);
+
+  return (
+    <group position={[point.x, 0, point.z]} rotation={[0, rotY, 0]}>
+      {tiers.map(t => (
+        <mesh key={t} position={[dir * (width / 2 + 5 + t * 1.7), 0.8 + t * 1.5, 0]} castShadow receiveShadow>
+          <boxGeometry args={[2.0, 1.6, standLength]} />
+          <meshLambertMaterial color={t % 2 ? '#7d848f' : '#9aa1ac'} />
+        </mesh>
+      ))}
+      <GrandstandCrowd tierCount={tierCount} standLength={standLength} dir={dir} width={width} seed={seed} />
+      {/* roof canopy */}
+      <mesh position={[roofOff, roofY, 0]} rotation={[dir * 0.22, 0, 0]} castShadow>
+        <boxGeometry args={[3.4, 0.3, standLength + 2]} />
+        <meshLambertMaterial color="#0f1e4d" />
+      </mesh>
+      {/* support poles */}
+      {[-1, 1].map(s => (
+        <mesh key={s} position={[roofOff - dir * 1.0, roofY / 2, s * (standLength / 2 - 1.5)]} castShadow>
+          <cylinderGeometry args={[0.18, 0.18, roofY, 6]} />
+          <meshLambertMaterial color="#20242c" />
+        </mesh>
+      ))}
+    </group>
+  );
+}
+
+function Grandstands({ track }) {
+  const stands = useMemo(() => {
+    const n = track.points.length;
+    return [0.03, 0.32, 0.68].map((f, i) => {
+      const idx = Math.min(n - 1, Math.round(f * n));
+      const p = track.points[idx];
+      return {
+        point: p, heading: track.headings[idx],
+        width: track.widths?.[idx] ?? TRACK_WIDTH,
+        dir: i % 2 === 0 ? 1 : -1,
+        seed: 4000 + i * 777,
+      };
+    });
+  }, [track]);
+
+  return (
+    <>
+      {stands.map((s, i) => (
+        <Grandstand key={i} point={s.point} heading={s.heading} width={s.width} dir={s.dir} seed={s.seed} />
+      ))}
+    </>
+  );
+}
+
 // ── F1 START GANTRY — five red lights over the start line ────────────────────
 function StartGantry({ track, lightsRef }) {
   const bulbRefs = useRef([]);
@@ -463,6 +611,10 @@ function ChaseRig({ rsRef, onPhaseEvent, crashInfoRef }) {
 // renders and advances the simulation.
 export default function DailyRacerScene({ rsRef, track, lightsRef, onPhaseEvent, ghostTrajectory }) {
   const crashInfoRef = useRef(null);
+  const alpine = track.theme === 'alpine';
+  const skyColor = alpine ? '#a9c6dd' : '#87b5e0';
+  const groundColor = alpine ? '#4a6b3f' : '#4c7a3d';
+
   return (
     <Canvas
       shadows
@@ -470,8 +622,8 @@ export default function DailyRacerScene({ rsRef, track, lightsRef, onPhaseEvent,
       camera={{ fov: 62, near: 0.5, far: 900 }}
       style={{ width: '100%', height: '100%', display: 'block' }}
     >
-      <color attach="background" args={['#87b5e0']} />
-      <fog attach="fog" args={['#87b5e0', 180, 620]} />
+      <color attach="background" args={[skyColor]} />
+      <fog attach="fog" args={[skyColor, alpine ? 260 : 180, alpine ? 900 : 620]} />
 
       <hemisphereLight skyColor="#bcd8f5" groundColor="#3f5e35" intensity={0.85} />
       <directionalLight
@@ -490,8 +642,11 @@ export default function DailyRacerScene({ rsRef, track, lightsRef, onPhaseEvent,
       {/* Grass world */}
       <mesh position={[0, -0.02, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
         <planeGeometry args={[2600, 2600]} />
-        <meshLambertMaterial color="#4c7a3d" />
+        <meshLambertMaterial color={groundColor} />
       </mesh>
+
+      {alpine && <Mountains track={track} />}
+      {alpine && <Grandstands track={track} />}
 
       <RoadMesh track={track} />
       <EdgeLines track={track} />

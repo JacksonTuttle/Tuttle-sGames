@@ -34,6 +34,20 @@ import './css/DailyRacer.css';
 
 const LIGHT_INTERVAL_MS = 700;
 
+// Practice-attempt count and personal-best sectors are per-calendar-day and
+// must survive leaving/re-entering the game (navigating back to the games
+// home screen and back in) — component state alone resets on remount, which
+// let players dodge the 3-practice cap just by backing out and back in.
+function loadDailyRacerLocal(dateStr) {
+  try {
+    const raw = localStorage.getItem(`dailyRacer_${dateStr}`);
+    return raw ? JSON.parse(raw) : null;
+  } catch { return null; }
+}
+function saveDailyRacerLocal(dateStr, data) {
+  try { localStorage.setItem(`dailyRacer_${dateStr}`, JSON.stringify(data)); } catch { /* best-effort — private browsing, quota, etc. */ }
+}
+
 export default function DailyRacerGame() {
   const navigate = useNavigate();
   const user = auth.currentUser;
@@ -54,12 +68,14 @@ export default function DailyRacerGame() {
   const [bestEntries, setBestEntries] = useState([]);
   const [bestLoaded, setBestLoaded] = useState(false);
   const [bestError, setBestError] = useState(false);
-  const [practiceCount, setPracticeCount] = useState(0);
+  const [practiceCount, setPracticeCount] = useState(() => loadDailyRacerLocal(todayDateStr())?.practiceCount ?? 0);
   const [lastSectors, setLastSectors] = useState(null);
   const [lastSectorColors, setLastSectorColors] = useState(null);
-  const myBestSectorsRef = useRef([null, null, null]);
-  const practiceBestSectorsRef = useRef([null, null, null]);
-  const [practiceBestSectors, setPracticeBestSectors] = useState([null, null, null]);
+  // Personal-best sectors: the fastest split you've ever posted for each
+  // sector today, whether it came from your official run or any practice
+  // attempt — just "your best," no official/practice split.
+  const [personalBestSectors, setPersonalBestSectors] = useState(() => loadDailyRacerLocal(todayDateStr())?.bestSectors ?? [null, null, null]);
+  const personalBestSectorsRef = useRef(personalBestSectors);
   const deltaRefRef = useRef(null); // { cum: [s1, s1+s2, s1+s2+s3] } from your own best-today, practice runs only
   const [deltaMs, setDeltaMs] = useState(null);
   const [ghost, setGhost] = useState(null); // today's fastest real lap — { uid, name, timeMs, samples } | null
@@ -95,6 +111,19 @@ export default function DailyRacerGame() {
     return () => { clearActiveGame(uid); };
   }, [bootState]);
 
+  // Folds a set of sector splits into the running personal best (lowest per
+  // sector wins). Used for live run results AND to backfill from Firestore
+  // (today's official time / best-times entry) in case localStorage is empty
+  // — e.g. a different device, or a browser profile switch mid-day.
+  const mergeBestSectors = useCallback((sectorMs) => {
+    if (!Array.isArray(sectorMs) || sectorMs.length !== 3) return;
+    const merged = personalBestSectorsRef.current.map((b, i) => (
+      b == null || (typeof sectorMs[i] === 'number' && sectorMs[i] < b) ? sectorMs[i] : b
+    ));
+    personalBestSectorsRef.current = merged;
+    setPersonalBestSectors(merged);
+  }, []);
+
   // ── BOOT ───────────────────────────────────────────────────────────────────
   useEffect(() => {
     if (user?.uid) settleDailyRacerPlacements(user.uid);  // count finished days toward Win/2nd/3rd + coins
@@ -108,12 +137,28 @@ export default function DailyRacerGame() {
       if (!t) t = getDailyTrack(dateStr.current, TRACKS);
       setTrack(t);
       const time = await fetchTodayTime(user?.uid);
-      if (time) setTodayTime(time);
+      if (time) {
+        setTodayTime(time);
+        if (time.sectorMs) mergeBestSectors(time.sectorMs);
+      }
       const g = await fetchRacerGhost(dateStr.current);
       if (g) setGhost(g);
       setBootState('menu');
     })();
   }, []);
+
+  // Persist practice-attempt count + personal-best sectors so navigating away
+  // and back (or a refresh) doesn't reset today's progress.
+  useEffect(() => {
+    saveDailyRacerLocal(dateStr.current, { practiceCount, bestSectors: personalBestSectors });
+  }, [practiceCount, personalBestSectors]);
+
+  // Backfill from the "best incl. practice" board once it loads, in case this
+  // session started without localStorage data for today.
+  useEffect(() => {
+    const mine = bestEntries.find(e => e.uid === user?.uid);
+    if (mine?.sectorMs) mergeBestSectors(mine.sectorMs);
+  }, [bestEntries, user, mergeBestSectors]);
 
   // Kept live from mount (not just on the leaderboard screen) so sector-best
   // comparisons are available the moment any run — practice or official —
@@ -310,15 +355,11 @@ export default function DailyRacerGame() {
         });
         sectorColors = sectorMs.map((ms, i) => {
           const isPurple = fieldBest[i] != null && ms <= fieldBest[i];
-          const priorBest = myBestSectorsRef.current[i];
+          const priorBest = personalBestSectorsRef.current[i];
           const isGreen = !isPurple && (priorBest == null || ms <= priorBest);
           return isPurple ? 'purple' : isGreen ? 'green' : 'yellow';
         });
-        myBestSectorsRef.current = myBestSectorsRef.current.map((b, i) => (b == null || sectorMs[i] < b ? sectorMs[i] : b));
-        if (isPracticeRef.current) {
-          practiceBestSectorsRef.current = practiceBestSectorsRef.current.map((b, i) => (b == null || sectorMs[i] < b ? sectorMs[i] : b));
-          setPracticeBestSectors([...practiceBestSectorsRef.current]);
-        }
+        mergeBestSectors(sectorMs);
       }
       setLastSectors(sectorMs);
       setLastSectorColors(sectorColors);
@@ -378,7 +419,7 @@ export default function DailyRacerGame() {
         }).catch(() => setSubmitState('error'));
       }
     }
-  }, [user, myPhotoURL, leaderboard, bestEntries]);
+  }, [user, myPhotoURL, leaderboard, bestEntries, mergeBestSectors]);
 
   // ── JOYSTICK (drag anywhere: up = gas, down = brake/reverse, x = steer) ────
   const joyBaseRef = useRef(null);
@@ -469,6 +510,9 @@ export default function DailyRacerGame() {
     setGhost(null);
     setTodayTime(null);
     setLeaderboard([]);
+    setPracticeCount(0);
+    personalBestSectorsRef.current = [null, null, null];
+    setPersonalBestSectors([null, null, null]);
     setBootState('menu');
   }, []);
 
@@ -487,6 +531,9 @@ export default function DailyRacerGame() {
     setGhost(null);
     setTrack(next);
     setTodayTime(null);
+    setPracticeCount(0);
+    personalBestSectorsRef.current = [null, null, null];
+    setPersonalBestSectors([null, null, null]);
     setBootState('menu');
   }, [track]);
 
@@ -619,30 +666,20 @@ export default function DailyRacerGame() {
               </button>
             )}
           </div>
-          {(todayTime?.sectorMs || practiceBestSectors.some(v => v != null)) && (
+          {personalBestSectors.some(v => v != null) && (
             <div className="dg-result-card" style={{ marginBottom: 16 }}>
               <div className="dg-result-title">Your Best Sectors</div>
               <div style={{ display: 'flex', gap: 20, marginTop: 8 }}>
-                <div style={{ flex: 1 }}>
-                  <div style={{ fontSize: '0.65rem', color: 'rgba(255,255,255,0.4)', fontWeight: 700, marginBottom: 4, letterSpacing: '0.04em' }}>
-                    OFFICIAL
-                  </div>
-                  {(todayTime?.sectorMs || [null, null, null]).map((ms, i) => (
-                    <div key={i} style={{ fontSize: '0.8rem', fontVariantNumeric: 'tabular-nums', color: 'rgba(255,255,255,0.85)' }}>
-                      S{i + 1}: {ms != null ? formatRaceTime(ms) : '—'}
+                {personalBestSectors.map((ms, i) => (
+                  <div key={i} style={{ flex: 1, textAlign: 'center' }}>
+                    <div style={{ fontSize: '0.65rem', color: 'rgba(255,255,255,0.4)', fontWeight: 700, marginBottom: 4, letterSpacing: '0.04em' }}>
+                      SECTOR {i + 1}
                     </div>
-                  ))}
-                </div>
-                <div style={{ flex: 1 }}>
-                  <div style={{ fontSize: '0.65rem', color: 'rgba(255,255,255,0.4)', fontWeight: 700, marginBottom: 4, letterSpacing: '0.04em' }}>
-                    PRACTICE (best)
-                  </div>
-                  {practiceBestSectors.map((ms, i) => (
-                    <div key={i} style={{ fontSize: '0.8rem', fontVariantNumeric: 'tabular-nums', color: 'rgba(255,255,255,0.85)' }}>
-                      S{i + 1}: {ms != null ? formatRaceTime(ms) : '—'}
+                    <div style={{ fontSize: '0.85rem', fontWeight: 700, fontVariantNumeric: 'tabular-nums', color: '#fff' }}>
+                      {ms != null ? formatRaceTime(ms) : '—'}
                     </div>
-                  ))}
-                </div>
+                  </div>
+                ))}
               </div>
             </div>
           )}
