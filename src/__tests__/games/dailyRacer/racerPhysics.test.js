@@ -78,6 +78,7 @@ describe('driving', () => {
     rs.phase = 'racing';
     rs.startedAt = performance.now();
     rs.car.speed = CRASH_SPEED + 5; // over the threshold
+    rs.car.heading = 0.6;           // ~34° into the wall, well past the graze allowance
     rs.car.x = straight.points[0].x + WALL_LIMIT + 10;
     rs.throttle = 0;
     stepCar(rs, 1 / 60);
@@ -109,6 +110,48 @@ describe('driving', () => {
     expect(rs.phase).toBe('racing');
     expect(rs.crashCount).toBe(0);
     expect(Math.abs(rs.car.speed)).toBeCloseTo((CRASH_SPEED - 5) * WALL_HIT_KEEP, 0);
+  });
+
+  it('a fast but shallow side-scrape (nearly parallel to the wall) never crashes', () => {
+    const rs = createRaceState(straight);
+    rs.phase = 'racing';
+    rs.startedAt = performance.now();
+    rs.car.speed = CRASH_SPEED + 20;   // well over the speed threshold
+    rs.car.heading = 0.05;             // ~3° off parallel — a graze, not an impact
+    rs.car.x = straight.points[0].x + WALL_LIMIT + 10;
+    rs.throttle = 0;
+    stepCar(rs, 1 / 60);
+
+    expect(rs.phase).toBe('racing');
+    expect(rs.crashCount).toBe(0);
+    expect(rs.wallHits).toBe(1);
+    // Still slows you down, just doesn't end the run
+    expect(Math.abs(rs.car.speed)).toBeCloseTo((CRASH_SPEED + 20) * WALL_HIT_KEEP, 0);
+  });
+
+  it('the third wall touch always ends the run, even slow shallow scrapes', () => {
+    const rs = createRaceState(straight);
+    rs.phase = 'racing';
+    rs.startedAt = performance.now();
+    rs.car.heading = 0.02;   // barely angled — would never crash on its own
+    rs.throttle = 0;
+
+    for (let hit = 1; hit <= 2; hit++) {
+      rs.car.speed = 5;       // slow — nowhere near CRASH_SPEED
+      rs.car.x = straight.points[0].x + WALL_LIMIT + 10;
+      rs.touchingWall = false;   // simulate leaving the wall between touches
+      stepCar(rs, 1 / 60);
+      expect(rs.phase).toBe('racing');
+      expect(rs.wallHits).toBe(hit);
+    }
+
+    rs.car.speed = 5;
+    rs.car.x = straight.points[0].x + WALL_LIMIT + 10;
+    rs.touchingWall = false;
+    stepCar(rs, 1 / 60);
+    expect(rs.wallHits).toBe(3);
+    expect(rs.phase).toBe('crashed');
+    expect(rs.crashCount).toBe(1);
   });
 
   it('a wide section with a big grass gap lets you wander much farther before the wall', () => {

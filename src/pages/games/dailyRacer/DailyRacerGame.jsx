@@ -154,6 +154,27 @@ export default function DailyRacerGame() {
     saveDailyRacerLocal(dateStr.current, { practiceCount, bestSectors: personalBestSectors });
   }, [practiceCount, personalBestSectors]);
 
+  // If the tab is left open across midnight, dateStr.current (fixed at mount)
+  // silently goes stale — the track, times, leaderboard, and "your best
+  // sectors" would all keep showing YESTERDAY's data since nothing re-fetches
+  // on its own. Reload once the real calendar date moves past it, so
+  // everything (including the localStorage-backed sectors, keyed by date)
+  // picks up the new day's track from a clean mount. Deferred while actually
+  // racing so it can't interrupt a run.
+  useEffect(() => {
+    const checkRollover = () => {
+      if (todayDateStr() !== dateStr.current && bootState !== 'racing') {
+        window.location.reload();
+      }
+    };
+    const id = setInterval(checkRollover, 60_000);
+    document.addEventListener('visibilitychange', checkRollover);
+    return () => {
+      clearInterval(id);
+      document.removeEventListener('visibilitychange', checkRollover);
+    };
+  }, [bootState]);
+
   // Backfill from the "best incl. practice" board once it loads, in case this
   // session started without localStorage data for today.
   useEffect(() => {
@@ -204,11 +225,15 @@ export default function DailyRacerGame() {
     setLastSectorColors(null);
     setSubmitState('idle');
     setDeltaMs(null);
-    // Delta (practice only): compare against your own best-today sectors,
-    // reconstructed from stored durations into cumulative checkpoints.
-    if (practice) {
-      const myBest = bestEntries.find(e => e.uid === user?.uid);
-      const s = myBest?.sectorMs;
+    // Delta (practice only): compare against the SAME reference the ghost car
+    // races — today's fastest real lap — reconstructed from stored sector
+    // durations into cumulative checkpoints. Negative = ahead of the ghost
+    // (faster), positive = behind it — matches what you see on screen instead
+    // of a separate, invisible "your own best" number that could disagree
+    // with whether you're actually catching the ghost car or not.
+    const ghostForThisTrack = ghost?.trackName === runTrack?.name ? ghost : null;
+    if (practice && ghostForThisTrack?.sectorMs) {
+      const s = ghostForThisTrack.sectorMs;
       deltaRefRef.current = (Array.isArray(s) && s.length === 3)
         ? { cum: [s[0], s[0] + s[1], s[0] + s[1] + s[2]] }
         : null;
@@ -217,7 +242,7 @@ export default function DailyRacerGame() {
     }
     // Ghost car (practice only): today's fastest real recorded lap, if any
     // and it's for the track being raced right now.
-    setGhostTrajectory(practice && ghost?.trackName === runTrack?.name ? ghost.samples : null);
+    setGhostTrajectory(practice ? ghostForThisTrack?.samples ?? null : null);
     setBootState('racing');
 
     // F1 sequence: five lights at a steady beat…
@@ -247,7 +272,7 @@ export default function DailyRacerGame() {
       setRunPhase('racing');
       playRaceGo();
     }, 600 + 5 * LIGHT_INTERVAL_MS + holdMs));
-  }, [bestEntries, user, ghost]);
+  }, [ghost]);
 
   useEffect(() => () => clearCountdownTimers(), []);
 

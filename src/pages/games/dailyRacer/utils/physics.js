@@ -42,9 +42,28 @@ export const WALL_HIT_KEEP = 0.4;   // a slow hit keeps 40% of your speed (bounc
 export const WALL_SCRAPE  = 1.4;    // extra drag per second while grinding
 
 // A hard enough impact blows the car up (dead stop, instant DNF) instead of
-// just bouncing it off.
+// just bouncing it off — but only when the car is actually angled INTO the
+// wall, not just grazing along it. A fast but shallow side-scrape (e.g.
+// clipping a wall on a straight while barely off-line) always just bounces,
+// however fast you're going; extra WALL_SCRAPE drag while touching the wall
+// still slows you down either way.
 export const CRASH_SPEED_KMH = 150;                    // display-speed threshold
 export const CRASH_SPEED     = CRASH_SPEED_KMH / 2.4;  // → internal units/s
+export const CRASH_MIN_ANGLE_DEG = 15;                 // must be at least this angled into the wall to crash
+const CRASH_MIN_ANGLE_RAD = CRASH_MIN_ANGLE_DEG * Math.PI / 180;
+// Even a harmless graze can't go on forever — the 3rd wall touch of a run
+// always ends it, angle/speed aside, so scraping along a wall the whole lap
+// isn't a viable (or safe-feeling) strategy.
+export const MAX_WALL_HITS_BEFORE_CRASH = 3;
+
+/** Angle (radians, 0..PI/2) between the car's heading and the wall's own
+ *  direction — 0 means driving parallel to the wall (a graze), PI/2 means
+ *  hitting it dead-on. Symmetric to driving either direction along the wall. */
+export function angleIntoWall(carHeading, wallHeading) {
+  let diff = (carHeading - wallHeading) % Math.PI;
+  if (diff < 0) diff += Math.PI;
+  return Math.min(diff, Math.PI - diff);
+}
 
 // Ghost trajectory sampling — sparse enough to keep the recorded path small
 // (a ~30s lap is ~300 samples), dense enough to interpolate smoothly.
@@ -143,10 +162,14 @@ export function stepCar(rs, dt) {
     car.x = np.x + px * clamped;
     car.z = np.z + pz * clamped;
     if (!rs.touchingWall) {
-      // Hit hard enough (over CRASH_SPEED) and the car blows up — a dead
-      // stop and an immediate DNF — instead of bouncing off.
-      const isCrash = Math.abs(car.speed) > CRASH_SPEED;
+      // Hit hard enough (over CRASH_SPEED) AND angled far enough into the
+      // wall (not just a shallow graze) blows the car up — a dead stop and
+      // an immediate DNF — instead of bouncing off. Whatever the angle or
+      // speed, a 3rd wall touch always ends it too.
       rs.wallHits += 1;
+      const intoWallAngle = angleIntoWall(car.heading, nh);
+      const isCrash = (Math.abs(car.speed) > CRASH_SPEED && intoWallAngle > CRASH_MIN_ANGLE_RAD)
+        || rs.wallHits >= MAX_WALL_HITS_BEFORE_CRASH;
       if (isCrash) {
         rs.crashCount += 1;
         rs.lastCrash = { x: car.x, z: car.z, heading: car.heading };
