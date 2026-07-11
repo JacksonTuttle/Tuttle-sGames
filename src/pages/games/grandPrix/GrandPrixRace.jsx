@@ -27,7 +27,7 @@ import { db, auth } from '../../../firebase';
 import { TRACKS } from '../dailyRacer/utils/tracks';
 import { formatRaceTime } from '../dailyRacer/utils/physics';
 import {
-  createGpCarState, stepGpCar, resolveCarCollisions, computeGpAIInput, raceProgress,
+  createGpCarState, stepGpCar, resolveCarCollisions, computeGpAIInput, raceProgress, updateDraftBoosts,
 } from './utils/physics';
 import { startingGridPosition, formatGap } from './utils/roomLogic';
 import GrandPrixScene from './GrandPrixScene';
@@ -63,6 +63,7 @@ export default function GrandPrixRace() {
   const [banner, setBanner] = useState(null); // { msg, id } — lap/final-lap alerts
   const [wrongWay, setWrongWay] = useState(false);
   const [finishCountdown, setFinishCountdown] = useState(null); // seconds left to finish once the leader has
+  const [inSlipstream, setInSlipstream] = useState(false);
   const [showLeaveConfirm, setShowLeaveConfirm] = useState(false);
 
   const carsRef = useRef({});
@@ -295,6 +296,7 @@ export default function GrandPrixRace() {
         : (rs.startedAt ? performance.now() - rs.startedAt : 0));
       setHudSpeed(Math.round(Math.abs(rs.car.speed) * 2.4));
       setHudLap(rs.lapsCompleted);
+      setInSlipstream(rs.phase === 'racing' && (rs.draftBoost || 0) > 0);
 
       // Finish window: the first time ANY car (mine, an AI's, or a remote
       // racer's) is seen finished, everyone still racing gets a visible
@@ -371,7 +373,10 @@ export default function GrandPrixRace() {
     if (!myRs) return;
     const host = roomDataRef.current?.hostUid === myUid;
 
-    // 1) Step every car THIS client simulates (own car; AI too if host)
+    // 1) Step every car THIS client simulates (own car; AI too if host).
+    //    Slipstream first: mark who's in a tow using everyone's current
+    //    on-screen positions (last frame's interpolation for remote cars).
+    updateDraftBoosts(players.map((p) => cars[p.uid]).filter(Boolean));
     const wallsBefore = myRs.wallHits || 0;
     stepGpCar(myRs, dt);
     if ((myRs.wallHits || 0) > wallsBefore) playGolfWallSound();
@@ -460,29 +465,35 @@ export default function GrandPrixRace() {
 
     // 5) Host declares the finish: grace window after the leader crosses,
     //    then results ranked finishers-by-time, everyone else by progress.
+    //    The race also ends the moment every HUMAN has finished — nobody
+    //    sits around watching the AI drive out their laps.
     if (host && !raceEndedRef.current && roomDataRef.current?.status === 'playing') {
       const entries = players.map((p) => {
         if (simulatedByMe(p.uid)) {
           const rs = cars[p.uid];
-          return { uid: p.uid, phase: rs.phase, timeMs: rs.timeMs ?? null, score: raceProgress(rs), laps: rs.lapsCompleted };
+          return { uid: p.uid, isAI: !!p.isAI, phase: rs.phase, timeMs: rs.timeMs ?? null, score: raceProgress(rs), laps: rs.lapsCompleted };
         }
         const buf = remoteHistoryRef.current[p.uid];
         const s = buf?.[buf.length - 1];
-        return { uid: p.uid, phase: s?.phase ?? 'prestart', timeMs: s?.timeMs ?? null, score: (s?.lap ?? 0) + (s?.progress ?? 0), laps: s?.lap ?? 0 };
+        return { uid: p.uid, isAI: !!p.isAI, phase: s?.phase ?? 'prestart', timeMs: s?.timeMs ?? null, score: (s?.lap ?? 0) + (s?.progress ?? 0), laps: s?.lap ?? 0 };
       });
       const anyFinished = entries.some((e) => e.phase === 'finished');
       if (anyFinished && finishGraceRef.current == null) {
         finishGraceRef.current = performance.now() + FINISH_GRACE_MS;
       }
       const allDone = entries.every((e) => e.phase === 'finished');
-      if ((finishGraceRef.current != null && performance.now() >= finishGraceRef.current) || allDone) {
+      const humans = entries.filter((e) => !e.isAI);
+      const allHumansDone = humans.length > 0 && humans.every((e) => e.phase === 'finished');
+      if ((finishGraceRef.current != null && performance.now() >= finishGraceRef.current) || allDone || allHumansDone) {
         raceEndedRef.current = true;
         const fin = entries.filter((e) => e.phase === 'finished' && e.timeMs != null).sort((a, b) => a.timeMs - b.timeMs);
         const rest = entries.filter((e) => !(e.phase === 'finished' && e.timeMs != null)).sort((a, b) => b.score - a.score);
         const results = [...fin, ...rest].map((e, i) => ({
           uid: e.uid, place: i + 1, lapsCompleted: e.laps,
           timeMs: e.phase === 'finished' ? e.timeMs : null,
-          dnf: e.phase !== 'finished',   // didn't make the finish window
+          // DNF is for humans who missed the finish window — an AI cut short
+          // because all humans were already done just ranks by its progress.
+          dnf: e.phase !== 'finished' && !e.isAI,
         }));
         updateDoc(roomRef, { status: 'finished', results }).catch(() => {});
       }
@@ -562,6 +573,7 @@ export default function GrandPrixRace() {
 
         <div className="dr-timer">{formatRaceTime(hudTime)}</div>
         <div className="dr-speed">{hudSpeed} <span>km/h</span></div>
+        {inSlipstream && <div className="gp-slipstream">⚡ SLIPSTREAM</div>}
 
         <div className="gp-standings">
           {standings.map((s, i) => (

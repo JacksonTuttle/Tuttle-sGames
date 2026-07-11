@@ -3,7 +3,7 @@ import { TRACKS, buildTrack } from '../../../pages/games/dailyRacer/utils/tracks
 import { WALL_LIMIT, CRASH_SPEED } from '../../../pages/games/dailyRacer/utils/physics';
 import {
   createGpCarState, stepGpCar, resolveCarCollisions, computeGpAIInput, raceProgress,
-  nearestOnTrackLooped, CAR_COLLIDE_RADIUS,
+  nearestOnTrackLooped, updateDraftBoosts, CAR_COLLIDE_RADIUS, MAX_SPEED, DRAFT_BOOST,
 } from '../../../pages/games/grandPrix/utils/physics';
 import { computeResults, startingGridPosition, formatGap } from '../../../pages/games/grandPrix/utils/roomLogic';
 
@@ -367,6 +367,71 @@ describe('computeResults', () => {
     ];
     const results = computeResults(entries);
     expect(results.map((r) => r.uid)).toEqual(['further', 'closer', 'lapped']);
+  });
+});
+
+describe('slipstream', () => {
+  function racingPair(gapAhead, lateral = 0) {
+    const rear = createGpCarState(straight, 3);
+    const front = createGpCarState(straight, 3);
+    rear.phase = front.phase = 'racing';
+    rear.car.speed = front.car.speed = 70;
+    rear.nearestIdx = front.nearestIdx = 50;
+    rear.car.x = straight.points[50].x;
+    rear.car.z = straight.points[50].z;
+    rear.car.heading = straight.headings[50];
+    front.car.x = rear.car.x + Math.sin(rear.car.heading) * gapAhead + Math.cos(rear.car.heading) * lateral;
+    front.car.z = rear.car.z - Math.cos(rear.car.heading) * gapAhead + Math.sin(rear.car.heading) * lateral;
+    front.car.heading = rear.car.heading;
+    return { rear, front };
+  }
+
+  it('the car tucked in behind gets the tow; the car ahead does not', () => {
+    const { rear, front } = racingPair(15);
+    updateDraftBoosts([rear, front]);
+    expect(rear.draftBoost).toBe(1);
+    expect(front.draftBoost).toBe(0);
+  });
+
+  it('no tow when too far behind or too far off-line', () => {
+    const far = racingPair(60);
+    updateDraftBoosts([far.rear, far.front]);
+    expect(far.rear.draftBoost).toBe(0);
+
+    const offset = racingPair(15, 8);
+    updateDraftBoosts([offset.rear, offset.front]);
+    expect(offset.rear.draftBoost).toBe(0);
+  });
+
+  it('no tow in a corner — straights only', () => {
+    const bendy = buildTrack({
+      name: 'Test Bend', difficulty: 'Easy',
+      segments: [{ type: 'straight', len: 120 }, { type: 'turn', dir: 1, r: 45, deg: 120 }, { type: 'straight', len: 300 }],
+    });
+    const rear = createGpCarState(bendy, 3);
+    const front = createGpCarState(bendy, 3);
+    rear.phase = front.phase = 'racing';
+    rear.car.speed = front.car.speed = 60;
+    const idx = 25; // in the middle of the turn
+    rear.nearestIdx = idx;
+    rear.car.x = bendy.points[idx].x; rear.car.z = bendy.points[idx].z;
+    rear.car.heading = bendy.headings[idx];
+    front.car.x = rear.car.x + Math.sin(rear.car.heading) * 12;
+    front.car.z = rear.car.z - Math.cos(rear.car.heading) * 12;
+    updateDraftBoosts([rear, front]);
+    expect(rear.draftBoost).toBe(0);
+  });
+
+  it('the tow raises top speed past the normal cap', () => {
+    const rs = createGpCarState(straight, 3);
+    rs.phase = 'racing';
+    rs.startedAt = performance.now();
+    rs.throttle = 1;
+    rs.car.speed = MAX_SPEED - 1;
+    rs.draftBoost = 1;
+    for (let i = 0; i < 60 * 4; i++) stepGpCar(rs, 1 / 60);
+    expect(rs.car.speed).toBeGreaterThan(MAX_SPEED + 2);
+    expect(rs.car.speed).toBeLessThanOrEqual(MAX_SPEED * (1 + DRAFT_BOOST) + 1);
   });
 });
 

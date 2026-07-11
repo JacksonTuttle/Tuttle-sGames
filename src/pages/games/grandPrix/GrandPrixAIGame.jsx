@@ -11,7 +11,7 @@ import { setActiveGame, clearActiveGame } from '../../../utils/friends';
 import { playRaceBeep, playRaceGo, playBJWinSound, playGolfWallSound, playGoingOutSound } from '../../../utils/sound';
 import { TRACKS } from '../dailyRacer/utils/tracks';
 import { formatRaceTime } from '../dailyRacer/utils/physics';
-import { createGpCarState, stepGpCar, resolveCarCollisions, computeGpAIInput, raceProgress } from './utils/physics';
+import { createGpCarState, stepGpCar, resolveCarCollisions, computeGpAIInput, raceProgress, updateDraftBoosts } from './utils/physics';
 import { startingGridPosition, computeResults, formatGap } from './utils/roomLogic';
 import GrandPrixScene from './GrandPrixScene';
 import ConfirmModal from '../../../components/ConfirmModal';
@@ -56,6 +56,7 @@ export default function GrandPrixAIGame() {
   const [banner, setBanner] = useState(null); // { msg, id } — lap/final-lap alerts
   const [wrongWay, setWrongWay] = useState(false);
   const [finishCountdown, setFinishCountdown] = useState(null); // seconds left to finish once the leader has
+  const [inSlipstream, setInSlipstream] = useState(false);
   const [standings, setStandings] = useState([]);
   const [results, setResults] = useState(null);
   const [showQuitModal, setShowQuitModal] = useState(false);
@@ -128,6 +129,7 @@ export default function GrandPrixAIGame() {
         : (rs.startedAt ? performance.now() - rs.startedAt : 0));
       setHudSpeed(Math.round(Math.abs(rs.car.speed) * 2.4));
       setHudLap(rs.lapsCompleted);
+      setInSlipstream(rs.phase === 'racing' && (rs.draftBoost || 0) > 0);
 
       // Finish window countdown once anyone (player or AI) has finished
       if (finishGraceRef.current != null && rs.phase === 'racing' && !raceEndedRef.current) {
@@ -270,6 +272,7 @@ export default function GrandPrixAIGame() {
     const myRs = cars[MY_UID];
     if (!myRs) return;
 
+    updateDraftBoosts(Object.values(cars));
     const wallsBefore = myRs.wallHits || 0;
     stepGpCar(myRs, dt);
     if ((myRs.wallHits || 0) > wallsBefore) playGolfWallSound();
@@ -293,11 +296,14 @@ export default function GrandPrixAIGame() {
       finishGraceRef.current = performance.now() + FINISH_GRACE_MS;
     }
     const allDone = Object.values(cars).every((rs) => rs.phase === 'finished');
-    if ((finishGraceRef.current != null && performance.now() >= finishGraceRef.current) || allDone) {
+    // The race ends the moment YOU finish — no waiting around while the AI
+    // drive out their remaining laps (they just rank by progress).
+    if ((finishGraceRef.current != null && performance.now() >= finishGraceRef.current) || allDone || myRs.phase === 'finished') {
       raceEndedRef.current = true;
       const entries = playersRef.current.map((p) => ({ uid: p.uid, rs: cars[p.uid] }));
-      // Anyone without a finish time when the window closes is a DNF
-      setResults(computeResults(entries).map((r) => ({ ...r, dnf: r.timeMs == null })));
+      // Only the human can DNF (by missing the finish window) — unfinished
+      // AI just show their laps.
+      setResults(computeResults(entries).map((r) => ({ ...r, dnf: r.uid === MY_UID && r.timeMs == null })));
     }
   }, []);
 
@@ -429,6 +435,7 @@ export default function GrandPrixAIGame() {
 
         <div className="dr-timer">{formatRaceTime(hudTime)}</div>
         <div className="dr-speed">{hudSpeed} <span>km/h</span></div>
+        {inSlipstream && <div className="gp-slipstream">⚡ SLIPSTREAM</div>}
 
         <div className="gp-standings">
           {standings.map((s, i) => (

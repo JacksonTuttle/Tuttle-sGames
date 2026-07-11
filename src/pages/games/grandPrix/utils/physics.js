@@ -53,6 +53,47 @@ export const CAR_COLLIDE_RADIUS = 1.6;
 export const BUMP_SPEED_SCRUB   = 0.8;   // fraction of speed kept after any bump
 export const BUMP_HEADING_KICK  = 0.35;  // max heading nudge (radians) from a hard hit
 
+// Slipstream: tuck in close behind another car on a STRAIGHT and the tow
+// raises your top speed, letting you reel them in and set up a pass.
+export const DRAFT_RANGE   = 32;    // how far behind the tow reaches (units)
+export const DRAFT_LATERAL = 4;     // how directly behind you must be (units)
+export const DRAFT_BOOST   = 0.15;  // +15% top speed while in the tow
+const DRAFT_MIN_SPEED = 30;         // no tow at parade pace
+const DRAFT_MAX_CURVE = 0.12;       // rad of road bend over ~24 units — beyond this it's a corner
+
+/** Marks each car's `draftBoost` (0 or 1) for this frame: 1 when it's close
+ *  behind another car on a straight. Call once per frame with every car on
+ *  track (interpolated remote cars count — the tow doesn't care who's
+ *  simulating the car ahead), before stepping the cars you simulate. */
+export function updateDraftBoosts(rsList) {
+  for (const rs of rsList) {
+    rs.draftBoost = 0;
+    if (rs.phase !== 'racing') continue;
+    const car = rs.car;
+    if (Math.abs(car.speed) < DRAFT_MIN_SPEED) continue;
+    // Straights only: how much does the road bend just ahead of this car?
+    const track = rs.track;
+    const n = track.points.length;
+    const iAhead = ((rs.nearestIdx || 0) + 4) % n;
+    let dh = (track.headings[iAhead] ?? 0) - (track.headings[rs.nearestIdx || 0] ?? 0);
+    while (dh > Math.PI) dh -= Math.PI * 2;
+    while (dh < -Math.PI) dh += Math.PI * 2;
+    if (Math.abs(dh) > DRAFT_MAX_CURVE) continue;
+
+    const fx = Math.sin(car.heading), fz = -Math.cos(car.heading);
+    for (const other of rsList) {
+      if (other === rs) continue;
+      const dx = other.car.x - car.x, dz = other.car.z - car.z;
+      const ahead = dx * fx + dz * fz;
+      if (ahead < 4 || ahead > DRAFT_RANGE) continue;
+      const lat = dx * Math.cos(car.heading) + dz * Math.sin(car.heading);
+      if (Math.abs(lat) > DRAFT_LATERAL) continue;
+      rs.draftBoost = 1;
+      break;
+    }
+  }
+}
+
 export function createGpCarState(track, totalLaps) {
   const h0 = track.headings[0];
   return {
@@ -71,6 +112,7 @@ export function createGpCarState(track, totalLaps) {
     touchingWall: false,
     wallHits: 0,
     wallContactSec: 0,
+    draftBoost: 0,
     startedAt: null,
     finishedAt: null,
     timeMs: null,
@@ -93,7 +135,8 @@ export function stepGpCar(rs, dt) {
   const th = Math.max(-1, Math.min(1, rs.throttle || 0));
 
   if (th > 0.05) {
-    const cap = MAX_SPEED * th;
+    // A slipstream tow (see updateDraftBoosts) raises the speed cap
+    const cap = MAX_SPEED * th * (1 + DRAFT_BOOST * (rs.draftBoost || 0));
     car.speed += (cap - car.speed) * Math.min(1, ACCEL * dt);
   } else if (th < -0.05) {
     if (car.speed > 1) {
