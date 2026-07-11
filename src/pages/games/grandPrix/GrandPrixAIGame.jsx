@@ -8,11 +8,11 @@ import { useState, useRef, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { auth } from '../../../firebase';
 import { setActiveGame, clearActiveGame } from '../../../utils/friends';
-import { playRaceBeep, playRaceGo, playBJWinSound, playGolfWallSound } from '../../../utils/sound';
+import { playRaceBeep, playRaceGo, playBJWinSound, playGolfWallSound, playGoingOutSound } from '../../../utils/sound';
 import { TRACKS } from '../dailyRacer/utils/tracks';
 import { formatRaceTime } from '../dailyRacer/utils/physics';
-import { createGpCarState, stepGpCar, resolveCarCollisions, computeGpAIInput } from './utils/physics';
-import { startingGridPosition, computeResults } from './utils/roomLogic';
+import { createGpCarState, stepGpCar, resolveCarCollisions, computeGpAIInput, raceProgress } from './utils/physics';
+import { startingGridPosition, computeResults, formatGap } from './utils/roomLogic';
 import GrandPrixScene from './GrandPrixScene';
 import ConfirmModal from '../../../components/ConfirmModal';
 import '../dailyGolf/css/DailyGolf.css';
@@ -53,6 +53,9 @@ export default function GrandPrixAIGame() {
   const [hudTime, setHudTime] = useState(0);
   const [hudSpeed, setHudSpeed] = useState(0);
   const [hudLap, setHudLap] = useState(0);
+  const [banner, setBanner] = useState(null); // { msg, id } — lap/final-lap alerts
+  const [wrongWay, setWrongWay] = useState(false);
+  const [standings, setStandings] = useState([]);
   const [results, setResults] = useState(null);
   const [showQuitModal, setShowQuitModal] = useState(false);
 
@@ -63,6 +66,7 @@ export default function GrandPrixAIGame() {
   const crashInfoRef = useRef(null); // unused — GP has no crashes, but the shared Explosion component expects it
   const countdownTimersRef = useRef([]);
   const wrapRef = useRef(null);
+  const lastLapRef = useRef(0);
   const finishGraceRef = useRef(null);
   const raceEndedRef = useRef(false);
 
@@ -84,7 +88,11 @@ export default function GrandPrixAIGame() {
     });
     finishGraceRef.current = null;
     raceEndedRef.current = false;
+    lastLapRef.current = 0;
     setResults(null);
+    setBanner(null);
+    setWrongWay(false);
+    setStandings([]);
     setHudTime(0); setHudSpeed(0); setHudLap(0);
     lightsRef.current = { lit: 0, out: false };
     setRacePhase('countdown');
@@ -106,7 +114,7 @@ export default function GrandPrixAIGame() {
     }, 600 + 5 * LIGHT_INTERVAL_MS + holdMs));
   };
 
-  // ── HUD TICKER ────────────────────────────────────────────────────────
+  // ── HUD TICKER (time/speed/lap + lap alerts + wrong-way + standings) ──
   useEffect(() => {
     if (phase !== 'racing' || racePhase !== 'racing') return;
     const id = setInterval(() => {
@@ -115,9 +123,55 @@ export default function GrandPrixAIGame() {
       setHudTime(rs.startedAt ? performance.now() - rs.startedAt : 0);
       setHudSpeed(Math.round(Math.abs(rs.car.speed) * 2.4));
       setHudLap(rs.lapsCompleted);
+
+      if (rs.lapsCompleted !== lastLapRef.current) {
+        if (rs.lapsCompleted > lastLapRef.current && rs.phase === 'racing') {
+          if (rs.lapsCompleted === rs.totalLaps - 1) {
+            setBanner({ msg: 'FINAL LAP!', id: Date.now() });
+            playGoingOutSound();
+          } else {
+            setBanner({ msg: `Lap ${rs.lapsCompleted + 1}/${rs.totalLaps}`, id: Date.now() });
+            playRaceGo();
+          }
+        }
+        lastLapRef.current = rs.lapsCompleted;
+      }
+
+      const nh = rs.track.headings[rs.nearestIdx] ?? rs.car.heading;
+      let rel = rs.car.heading - nh;
+      while (rel > Math.PI) rel -= Math.PI * 2;
+      while (rel < -Math.PI) rel += Math.PI * 2;
+      setWrongWay(rs.phase === 'racing' && Math.cos(rel) * rs.car.speed < -6);
+
+      // Live standings straight off the local sim (no broadcasts solo)
+      const rows = playersRef.current.map((p) => {
+        const prs = carsRef.current[p.uid];
+        return {
+          uid: p.uid,
+          name: p.name,
+          lap: prs.lapsCompleted,
+          progress: raceProgress(prs) - prs.lapsCompleted,
+          speed: prs.car.speed,
+          phase: prs.phase,
+          finishedAt: prs.finishedAt,
+        };
+      }).sort((a, b) => {
+        if (a.phase === 'finished' && b.phase === 'finished') return (a.finishedAt ?? 0) - (b.finishedAt ?? 0);
+        if (a.phase === 'finished') return -1;
+        if (b.phase === 'finished') return 1;
+        return (b.lap + b.progress) - (a.lap + a.progress);
+      });
+      setStandings(rows);
     }, 100);
     return () => clearInterval(id);
   }, [phase, racePhase]);
+
+  // Banner auto-dismiss
+  useEffect(() => {
+    if (!banner) return;
+    const t = setTimeout(() => setBanner(null), 2800);
+    return () => clearTimeout(t);
+  }, [banner?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── JOYSTICK ──────────────────────────────────────────────────────────
   const joyBaseRef = useRef(null);
@@ -361,6 +415,23 @@ export default function GrandPrixAIGame() {
 
         <div className="dr-timer">{formatRaceTime(hudTime)}</div>
         <div className="dr-speed">{hudSpeed} <span>km/h</span></div>
+
+        <div className="gp-standings">
+          {standings.map((s, i) => (
+            <div key={s.uid} className={`gp-standing-row${s.uid === MY_UID ? ' me' : ''}`}>
+              <span className="gp-standing-pos">{i + 1}</span>
+              <span className="gp-standing-dot" style={{ background: CAR_COLORS[playersRef.current.findIndex((p) => p.uid === s.uid) % CAR_COLORS.length] }} />
+              <span className="gp-standing-name">{s.uid === MY_UID ? 'You' : s.name}</span>
+              <span className="gp-standing-delta">{i === 0 ? '' : formatGap(standings[0], s, track.length)}</span>
+              <span className="gp-standing-lap">
+                {s.phase === 'finished' ? 'FIN' : `L${s.lap + 1}`}
+              </span>
+            </div>
+          ))}
+        </div>
+
+        {banner && <div className="gp-alert-banner">{banner.msg}</div>}
+        {wrongWay && <div className="gp-wrongway">⚠ WRONG WAY</div>}
 
         {racePhase === 'countdown' && (
           <div className="dr-countdown-hint">Wait for lights out — then press &amp; drag up to launch. Holding early doesn't count!</div>

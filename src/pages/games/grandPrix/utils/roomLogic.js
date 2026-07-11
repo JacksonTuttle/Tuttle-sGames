@@ -36,6 +36,29 @@ export function startingGridPosition(track, gridIndex) {
 }
 
 /**
+ * Live standings gap for the in-race HUD: how far `racer` is behind
+ * `leader`, as a display string. Whole laps read "+N lap(s)"; sub-lap gaps
+ * are converted from track distance to a rough seconds estimate using the
+ * chasing car's current pace (an F1-style delta, not a precise split —
+ * plenty for "how close is everyone" at a glance). Both args take the
+ * broadcast-position shape { lap, progress, speed, phase, finishedAt }.
+ */
+export function formatGap(leader, racer, trackLength) {
+  if (leader.phase === 'finished' && racer.phase === 'finished'
+      && leader.finishedAt != null && racer.finishedAt != null) {
+    return `+${((racer.finishedAt - leader.finishedAt) / 1000).toFixed(1)}s`;
+  }
+  const gap = (leader.lap + leader.progress) - (racer.lap + racer.progress);
+  if (gap >= 1) {
+    const laps = Math.floor(gap);
+    return `+${laps} lap${laps > 1 ? 's' : ''}`;
+  }
+  if (gap <= 0) return '+0.0s';
+  const pace = Math.max(25, Math.abs(racer.speed ?? 0));
+  return `+${((gap * trackLength) / pace).toFixed(1)}s`;
+}
+
+/**
  * Ranks race entries into final results: finished racers first (by time),
  * then anyone still on track when the race was called (by laps + progress).
  * Grand Prix has no crash/DNF — every car is either finished or still racing.

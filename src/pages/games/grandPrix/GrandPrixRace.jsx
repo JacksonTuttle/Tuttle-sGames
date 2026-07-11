@@ -19,11 +19,11 @@ import { formatRaceTime } from '../dailyRacer/utils/physics';
 import {
   createGpCarState, stepGpCar, resolveCarCollisions, computeGpAIInput, raceProgress,
 } from './utils/physics';
-import { startingGridPosition, computeResults } from './utils/roomLogic';
+import { startingGridPosition, computeResults, formatGap } from './utils/roomLogic';
 import GrandPrixScene from './GrandPrixScene';
 import ConfirmModal from '../../../components/ConfirmModal';
 import { setActiveGame, clearActiveGame } from '../../../utils/friends';
-import { playRaceBeep, playRaceGo, playBJWinSound, playGolfWallSound } from '../../../utils/sound';
+import { playRaceBeep, playRaceGo, playBJWinSound, playGolfWallSound, playGoingOutSound } from '../../../utils/sound';
 import { shortName } from '../../../utils/format';
 import LoadingDots from '../../../components/LoadingDots';
 import '../dailyGolf/css/DailyGolf.css';
@@ -49,6 +49,8 @@ export default function GrandPrixRace() {
   const [hudTime, setHudTime] = useState(0);
   const [hudSpeed, setHudSpeed] = useState(0);
   const [hudLap, setHudLap] = useState(0);
+  const [banner, setBanner] = useState(null); // { msg, id } — lap/final-lap alerts
+  const [wrongWay, setWrongWay] = useState(false);
   const [showLeaveConfirm, setShowLeaveConfirm] = useState(false);
 
   const carsRef = useRef({});
@@ -59,6 +61,7 @@ export default function GrandPrixRace() {
   const lastBroadcastRef = useRef(0);
   const lastInputBroadcastRef = useRef(0);
   const wrapRef = useRef(null);
+  const lastLapRef = useRef(0);
   const startedRef = useRef(false);
   const finishGraceRef = useRef(null);
   const raceEndedRef = useRef(false);
@@ -275,7 +278,7 @@ export default function GrandPrixRace() {
     };
   }, [myUid, track]);
 
-  // ── HUD TICKER ─────────────────────────────────────────────────────────
+  // ── HUD TICKER (time/speed/lap + lap alerts + wrong-way detection) ──────
   useEffect(() => {
     if (racePhase !== 'racing') return;
     const id = setInterval(() => {
@@ -284,9 +287,38 @@ export default function GrandPrixRace() {
       setHudTime(rs.startedAt ? performance.now() - rs.startedAt : 0);
       setHudSpeed(Math.round(Math.abs(rs.car.speed) * 2.4));
       setHudLap(rs.lapsCompleted);
+
+      // Lap crossings: a chime per lap, and a louder heads-up on the final one
+      if (rs.lapsCompleted !== lastLapRef.current) {
+        if (rs.lapsCompleted > lastLapRef.current && rs.phase === 'racing') {
+          if (rs.lapsCompleted === rs.totalLaps - 1) {
+            setBanner({ msg: 'FINAL LAP!', id: Date.now() });
+            playGoingOutSound();
+          } else {
+            setBanner({ msg: `Lap ${rs.lapsCompleted + 1}/${rs.totalLaps}`, id: Date.now() });
+            playRaceGo();
+          }
+        }
+        lastLapRef.current = rs.lapsCompleted;
+      }
+
+      // Wrong way: actually driving against the track direction (not just a
+      // slow reversing nudge after a wall)
+      const nh = rs.track.headings[rs.nearestIdx] ?? rs.car.heading;
+      let rel = rs.car.heading - nh;
+      while (rel > Math.PI) rel -= Math.PI * 2;
+      while (rel < -Math.PI) rel += Math.PI * 2;
+      setWrongWay(rs.phase === 'racing' && Math.cos(rel) * rs.car.speed < -6);
     }, 100);
     return () => clearInterval(id);
   }, [racePhase, myUid]);
+
+  // Banner auto-dismiss
+  useEffect(() => {
+    if (!banner) return;
+    const t = setTimeout(() => setBanner(null), 2800);
+    return () => clearTimeout(t);
+  }, [banner?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── PER-FRAME SIM/RENDER DRIVER ───────────────────────────────────────────
   const handleFrame = useCallback((dt) => {
@@ -411,6 +443,7 @@ export default function GrandPrixRace() {
       color: CAR_COLORS[i % CAR_COLORS.length],
       lap: pos?.lap ?? 0,
       progress: pos?.progress ?? 0,
+      speed: pos?.speed ?? 0,
       phase: pos?.phase ?? 'prestart',
       finishedAt: pos?.finishedAt ?? null,
     };
@@ -455,12 +488,16 @@ export default function GrandPrixRace() {
               <span className="gp-standing-pos">{i + 1}</span>
               <span className="gp-standing-dot" style={{ background: s.color }} />
               <span className="gp-standing-name">{s.uid === myUid ? 'You' : shortName(s.name)}</span>
+              <span className="gp-standing-delta">{i === 0 ? '' : formatGap(standings[0], s, track.length)}</span>
               <span className="gp-standing-lap">
                 {s.phase === 'finished' ? 'FIN' : `L${s.lap + 1}`}
               </span>
             </div>
           ))}
         </div>
+
+        {banner && <div className="gp-alert-banner">{banner.msg}</div>}
+        {wrongWay && <div className="gp-wrongway">⚠ WRONG WAY</div>}
 
         {racePhase === 'countdown' && (
           <div className="dr-countdown-hint">Wait for lights out — then press &amp; drag up to launch!</div>

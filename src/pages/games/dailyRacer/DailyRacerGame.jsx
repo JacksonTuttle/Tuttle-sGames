@@ -183,7 +183,8 @@ export default function DailyRacerGame() {
   // session started without localStorage data for today.
   useEffect(() => {
     const mine = bestEntries.find(e => e.uid === user?.uid);
-    if (mine?.sectorMs) mergeBestSectors(mine.sectorMs);
+    const sectors = mine?.bestSectorMs ?? mine?.sectorMs;
+    if (sectors) mergeBestSectors(sectors);
   }, [bestEntries, user, mergeBestSectors]);
 
   // Kept live from mount (not just on the leaderboard screen) so sector-best
@@ -384,7 +385,7 @@ export default function DailyRacerGame() {
       let sectorColors = null;
       if (sectorMs) {
         const fieldBest = [0, 1, 2].map(i => {
-          const vals = [...leaderboard, ...bestEntries].map(e => e.sectorMs?.[i]).filter(v => typeof v === 'number');
+          const vals = [...leaderboard, ...bestEntries].map(e => (e.bestSectorMs ?? e.sectorMs)?.[i]).filter(v => typeof v === 'number');
           return vals.length ? Math.min(...vals) : null;
         });
         sectorColors = sectorMs.map((ms, i) => {
@@ -715,6 +716,14 @@ export default function DailyRacerGame() {
                   </div>
                 ))}
               </div>
+              {personalBestSectors.every(v => v != null) && (
+                <div style={{ marginTop: 10, paddingTop: 8, borderTop: '1px solid rgba(255,255,255,0.08)', fontSize: '0.8rem', color: 'rgba(255,255,255,0.55)' }}>
+                  Your Best Possible Lap:{' '}
+                  <span style={{ fontWeight: 800, fontVariantNumeric: 'tabular-nums', color: '#4ade80' }}>
+                    {formatRaceTime(personalBestSectors[0] + personalBestSectors[1] + personalBestSectors[2])}
+                  </span>
+                </div>
+              )}
             </div>
           )}
           {todayTime ? (
@@ -782,7 +791,7 @@ export default function DailyRacerGame() {
     const combinedFieldBestHolders = [0, 1, 2].map(i => {
       let best = null;
       for (const e of [...leaderboard, ...bestEntries]) {
-        const ms = e.sectorMs?.[i];
+        const ms = (e.bestSectorMs ?? e.sectorMs)?.[i];
         if (typeof ms === 'number' && (best == null || ms < best.ms)) best = { ms, name: e.name, uid: e.uid };
       }
       return best;

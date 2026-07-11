@@ -170,21 +170,40 @@ export async function settleDailyRacerPlacements(uid) {
 
 /** Records a personal best for today (practice OR official — whichever is
  *  fastest), so "Best Times" can show who's actually quickest even if their
- *  fastest lap wasn't their one official run. */
+ *  fastest lap wasn't their one official run.
+ *
+ *  Separately from the single fastest lap, `bestSectorMs` accumulates the
+ *  fastest split for EACH sector across every run — a lap can be slower
+ *  overall yet still set your (or the field's) fastest sector 1, and that
+ *  split must count toward the "Best Possible Lap" numbers. */
 export async function updateRacerBestIfImproved({ uid, name, photoURL, timeMs, trackName, sectorMs }) {
   if (!uid) return;
   const dateStr = todayDateStr();
   const ref = doc(db, 'dailyRacerBests', `${dateStr}_${uid}`);
   try {
     const snap = await getDoc(ref);
-    const existing = snap.exists() ? snap.data().bestMs : null;
-    if (typeof existing === 'number' && timeMs >= existing) return;
+    const data = snap.exists() ? snap.data() : null;
+    const existing = data?.bestMs ?? null;
+    const prevSectors = Array.isArray(data?.bestSectorMs) ? data.bestSectorMs
+      : Array.isArray(data?.sectorMs) ? data.sectorMs
+      : [null, null, null];
+    const mergedSectors = Array.isArray(sectorMs) && sectorMs.length === 3
+      ? prevSectors.map((b, i) => (b == null || (typeof sectorMs[i] === 'number' && sectorMs[i] < b) ? sectorMs[i] : b))
+      : prevSectors;
+    if (typeof existing === 'number' && timeMs >= existing) {
+      // Overall lap not improved — still persist any improved sector splits
+      if (mergedSectors.some((v, i) => v !== prevSectors[i])) {
+        await setDoc(ref, { bestSectorMs: mergedSectors }, { merge: true });
+      }
+      return;
+    }
     await setDoc(ref, {
       date: dateStr, uid, name,
       photoURL: photoURL || null,
       bestMs: timeMs,
       trackName,
       sectorMs: sectorMs || null,
+      bestSectorMs: mergedSectors,
       updatedAt: Date.now(),
     });
   } catch { /* best-effort — a missed update just means this run isn't reflected */ }

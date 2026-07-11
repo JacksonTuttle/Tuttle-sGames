@@ -5,7 +5,7 @@ import {
   createGpCarState, stepGpCar, resolveCarCollisions, computeGpAIInput, raceProgress,
   nearestOnTrackLooped, CAR_COLLIDE_RADIUS,
 } from '../../../pages/games/grandPrix/utils/physics';
-import { computeResults, startingGridPosition } from '../../../pages/games/grandPrix/utils/roomLogic';
+import { computeResults, startingGridPosition, formatGap } from '../../../pages/games/grandPrix/utils/roomLogic';
 
 const track = TRACKS[0];
 const straight = buildTrack({ name: 'Test Straight', difficulty: 'Easy', segments: [{ type: 'straight', len: 2400 }] });
@@ -302,6 +302,30 @@ describe('computeResults', () => {
     ];
     const results = computeResults(entries);
     expect(results.map((r) => r.uid)).toEqual(['further', 'closer', 'lapped']);
+  });
+});
+
+describe('formatGap', () => {
+  const racing = (lap, progress, speed = 60) => ({ lap, progress, speed, phase: 'racing', finishedAt: null });
+
+  it('shows a whole-lap gap as +N lap(s)', () => {
+    expect(formatGap(racing(3, 0.2), racing(2, 0.1), 2000)).toBe('+1 lap');
+    expect(formatGap(racing(4, 0.5), racing(1, 0.4), 2000)).toBe('+3 laps');
+  });
+
+  it('estimates a sub-lap gap in seconds from track distance and pace', () => {
+    // 0.3 of a 2000-unit track = 600 units at 60 u/s -> ~10s
+    expect(formatGap(racing(2, 0.5), racing(2, 0.2), 2000)).toBe('+10.0s');
+  });
+
+  it('shows the exact time gap between two finishers', () => {
+    const leader = { lap: 3, progress: 0, speed: 0, phase: 'finished', finishedAt: 100000 };
+    const second = { lap: 3, progress: 0, speed: 0, phase: 'finished', finishedAt: 103450 };
+    expect(formatGap(leader, second, 2000)).toBe('+3.5s');
+  });
+
+  it('clamps a tied/ahead-on-broadcast-jitter racer to +0.0s', () => {
+    expect(formatGap(racing(2, 0.3), racing(2, 0.3), 2000)).toBe('+0.0s');
   });
 });
 

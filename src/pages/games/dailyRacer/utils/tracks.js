@@ -37,28 +37,92 @@ export const WALL_GAP    = 1;           // default grass gap between road edge a
 const STEP = 6;                          // centerline sampling distance
 const RAMP = 0.15;                       // per-step blend rate toward a new width/wallGap
 
-// Cubic Hermite basis — used to close the loop (see buildTrack). P1/M1 are
-// the starting point/tangent, P2/M2 the ending point/tangent; both position
-// AND derivative match exactly at s=0 and s=1, so the connector attaches to
-// the track with no kink and lands exactly on the start with the start's
-// exact heading.
-function hermitePoint(P1, M1, P2, M2, s) {
-  const s2 = s * s, s3 = s2 * s;
-  const h00 = 2 * s3 - 3 * s2 + 1, h10 = s3 - 2 * s2 + s;
-  const h01 = -2 * s3 + 3 * s2, h11 = s3 - s2;
-  return {
-    x: h00 * P1.x + h10 * M1.x + h01 * P2.x + h11 * M2.x,
-    z: h00 * P1.z + h10 * M1.z + h01 * P2.z + h11 * M2.z,
-  };
+// ── DUBINS PATHS — used to close the loop (see buildTrack) ───────────────────
+// A Dubins path is the classic shortest route between two poses (position +
+// heading) with a bounded turn radius: turn-straight-turn. Unlike a spline,
+// it can NEVER kink or curl tighter than its radius — which is what used to
+// fold the auto-generated closing connector's road/walls over the start
+// area on several tracks ("ghost walls" at the seam).
+//
+// Heading convention matches the rest of this module: direction(θ) =
+// (sin θ, -cos θ), θ increasing = a right turn. A right-turn circle's
+// center sits at p + R·(cos θ, sin θ); a left-turn's at p − R·(cos θ, sin θ).
+const mod2pi = (a) => { let r = a % (Math.PI * 2); if (r < 0) r += Math.PI * 2; return r; };
+
+/** All CSC Dubins candidates (RSR, LSL, RSL, LSR) from pose (p1,h1) to pose
+ *  (p2,h2) at turn radius R. Each: { length, segs } where segs sample into
+ *  {x,z,hdg} points via dubinsSample. */
+function dubinsCandidates(p1, h1, p2, h2, R) {
+  const out = [];
+  const cR1 = { x: p1.x + R * Math.cos(h1), z: p1.z + R * Math.sin(h1) };
+  const cL1 = { x: p1.x - R * Math.cos(h1), z: p1.z - R * Math.sin(h1) };
+  const cR2 = { x: p2.x + R * Math.cos(h2), z: p2.z + R * Math.sin(h2) };
+  const cL2 = { x: p2.x - R * Math.cos(h2), z: p2.z - R * Math.sin(h2) };
+  const headingOf = (vx, vz) => Math.atan2(vx, -vz);
+
+  // RSR / LSL — external tangent, always exists
+  for (const [c1, c2, turn] of [[cR1, cR2, 1], [cL1, cL2, -1]]) {
+    const dx = c2.x - c1.x, dz = c2.z - c1.z;
+    const d = Math.hypot(dx, dz);
+    if (d < 1e-9) continue;
+    const hT = headingOf(dx / d, dz / d);
+    const a1 = turn === 1 ? mod2pi(hT - h1) : mod2pi(h1 - hT);
+    const a2 = turn === 1 ? mod2pi(h2 - hT) : mod2pi(hT - h2);
+    out.push({ length: R * (a1 + a2) + d, segs: [
+      { type: 'arc', c: c1, turn, h0: h1, sweep: a1, R },
+      { type: 'line', from: null, hdg: hT, len: d },
+      { type: 'arc', c: c2, turn, h0: hT, sweep: a2, R },
+    ] });
+  }
+
+  // RSL / LSR — internal tangent, exists when the circles are far enough apart
+  for (const [c1, c2, turn1] of [[cR1, cL2, 1], [cL1, cR2, -1]]) {
+    const dx = c2.x - c1.x, dz = c2.z - c1.z;
+    const d = Math.hypot(dx, dz);
+    if (d < 2 * R + 1e-9) continue;
+    const phi = headingOf(dx / d, dz / d);
+    const hT = turn1 === 1 ? phi + Math.asin(2 * R / d) : phi - Math.asin(2 * R / d);
+    const L = Math.sqrt(d * d - 4 * R * R);
+    const a1 = turn1 === 1 ? mod2pi(hT - h1) : mod2pi(h1 - hT);
+    const a2 = turn1 === 1 ? mod2pi(hT - h2) : mod2pi(h2 - hT);
+    out.push({ length: R * (a1 + a2) + L, segs: [
+      { type: 'arc', c: c1, turn: turn1, h0: h1, sweep: a1, R },
+      { type: 'line', from: null, hdg: hT, len: L },
+      { type: 'arc', c: c2, turn: -turn1, h0: hT, sweep: a2, R },
+    ] });
+  }
+  return out;
 }
-function hermiteDeriv(P1, M1, P2, M2, s) {
-  const s2 = s * s;
-  const h00d = 6 * s2 - 6 * s, h10d = 3 * s2 - 4 * s + 1;
-  const h01d = -6 * s2 + 6 * s, h11d = 3 * s2 - 2 * s;
-  return {
-    x: h00d * P1.x + h10d * M1.x + h01d * P2.x + h11d * M2.x,
-    z: h00d * P1.z + h10d * M1.z + h01d * P2.z + h11d * M2.z,
-  };
+
+/** Samples a Dubins candidate into ~step-spaced {x,z,hdg} points, starting
+ *  just after (p1,h1) and ending exactly on the target pose. */
+function dubinsSample(p1, cand, step) {
+  const pts = [];
+  let cur = { x: p1.x, z: p1.z };
+  for (const seg of cand.segs) {
+    if (seg.type === 'arc') {
+      const n = Math.max(1, Math.round((seg.R * seg.sweep) / step));
+      for (let i = 1; i <= n; i++) {
+        const hh = seg.h0 + seg.turn * seg.sweep * (i / n);
+        // point on the circle whose travel heading is hh
+        const x = seg.c.x - seg.turn * seg.R * Math.cos(hh);
+        const z = seg.c.z - seg.turn * seg.R * Math.sin(hh);
+        pts.push({ x, z, hdg: hh });
+        cur = { x, z };
+      }
+    } else {
+      const dirx = Math.sin(seg.hdg), dirz = -Math.cos(seg.hdg);
+      const n = Math.max(1, Math.round(seg.len / step));
+      const sx = cur.x, sz = cur.z;
+      for (let i = 1; i <= n; i++) {
+        const x = sx + dirx * (seg.len * i / n);
+        const z = sz + dirz * (seg.len * i / n);
+        pts.push({ x, z, hdg: seg.hdg });
+        cur = { x, z };
+      }
+    }
+  }
+  return pts;
 }
 
 export function buildTrack(def) {
@@ -131,27 +195,16 @@ export function buildTrack(def) {
     const P1 = { x, z }, T1 = { x: Math.sin(h), z: -Math.cos(h) };
     const P2 = { x: 0, z: 0 }, T2 = { x: 0, z: -1 };   // heading 0 → (sin 0, -cos 0)
 
-    const sampleLeg = (A, TA, B, TB) => {
-      const dist = Math.hypot(B.x - A.x, B.z - A.z);
-      const L = Math.max(dist * 0.5, 30);
-      const M1 = { x: TA.x * L, z: TA.z * L }, M2 = { x: TB.x * L, z: TB.z * L };
-      const COARSE = 24;
-      let approxLen = 0, prev = A;
-      for (let i = 1; i <= COARSE; i++) {
-        const cur = hermitePoint(A, M1, B, M2, i / COARSE);
-        approxLen += Math.hypot(cur.x - prev.x, cur.z - prev.z);
-        prev = cur;
-      }
-      const steps = Math.min(300, Math.max(6, Math.round(approxLen / STEP)));
-      const pts = [];
-      for (let i = 1; i <= steps; i++) {
-        const s = i / steps;
-        const p = hermitePoint(A, M1, B, M2, s);
-        const d = hermiteDeriv(A, M1, B, M2, s);
-        pts.push({ x: p.x, z: p.z, hdg: Math.atan2(d.x, -d.z) });
-      }
-      return pts;
-    };
+    // Both ends of the connector get a mandatory dead-straight "runway" so
+    // the seam itself can never kink: the spline's curvature is pushed out
+    // into the guarded middle instead of curling right where it attaches —
+    // which is exactly where the fold checks below must NOT look (the
+    // connector legitimately hugs the seam road there), and where the
+    // remaining ghost walls lived after the first pass of this fix.
+    const RUNWAY = 36;
+    const P1r = { x: P1.x + T1.x * RUNWAY, z: P1.z + T1.z * RUNWAY };
+    const P2r = { x: P2.x - T2.x * RUNWAY, z: P2.z - T2.z * RUNWAY };
+
     const clearsBody = (legPts) => {
       for (const c of legPts) {
         for (const b of bodyPts) {
@@ -161,14 +214,52 @@ export function buildTrack(def) {
       return true;
     };
 
+    // Dubins connectors can't fold, but they can still legitimately pass
+    // close to the seam-adjacent road that clearsBody deliberately excludes
+    // — keep a proximity check for that specific zone.
+    const FOLD_CLEAR = 16;   // centerline separation that keeps walls off the road
+    const APPROACH_ARC = 26; // arc-length at each end that legitimately hugs the seam
+    const seamZone = points.slice(0, SEAM_BUF + 1)
+      .concat(points.slice(Math.max(0, points.length - SEAM_BUF - 1)));
+    const noSeamFold = (legPts) => {
+      const arc = [0];
+      for (let i = 1; i < legPts.length; i++) {
+        arc.push(arc[i - 1] + Math.hypot(legPts[i].x - legPts[i - 1].x, legPts[i].z - legPts[i - 1].z));
+      }
+      const total = arc[arc.length - 1];
+      for (let i = 0; i < legPts.length; i++) {
+        // interior only — the ends necessarily touch the seam road
+        if (arc[i] < APPROACH_ARC || total - arc[i] < APPROACH_ARC) continue;
+        const c = legPts[i];
+        for (const b of seamZone) {
+          if (Math.hypot(c.x - b.x, c.z - b.z) < FOLD_CLEAR) return false;
+        }
+      }
+      return true;
+    };
+
+    // Turn-radius candidates: bigger radii make sweeping, natural-looking
+    // connectors; smaller ones squeeze through tighter gaps. Everything ≥ 28
+    // keeps walls comfortably off the road however sharp the direction
+    // change is.
+    const h1 = h, h2 = 0;
+    const RADII = [80, 60, 45, 34, 28];
+    const all = [];
+    for (const R of RADII) {
+      for (const cand of dubinsCandidates(P1r, h1, P2r, h2, R)) {
+        all.push({ ...cand, pts: dubinsSample(P1r, cand, STEP) });
+      }
+    }
+    all.sort((a, b) => a.length - b.length);
+
     let legs = null;
+    const directPick = all.find((c) => clearsBody(c.pts) && noSeamFold(c.pts));
+    if (directPick) legs = [directPick.pts];
 
-    // 1) Direct — shortest and most natural-feeling, works for most tracks.
-    const direct = sampleLeg(P1, T1, P2, T2);
-    if (clearsBody(direct)) legs = [direct];
-
-    // 2) Otherwise detour around an outward waypoint, escalating the margin
-    //    only as far as actually needed to clear the existing road.
+    // No direct route clears the existing road — detour via an outward
+    // waypoint (two chained Dubins legs sharing a through-heading at the
+    // waypoint, so there's no kink there), escalating the margin only as
+    // far as actually needed.
     if (!legs) {
       let cx = 0, cz = 0;
       for (const p of bodyPts) { cx += p.x; cz += p.z; }
@@ -176,48 +267,63 @@ export function buildTrack(def) {
       let rMax = 0;
       for (const p of bodyPts) rMax = Math.max(rMax, Math.hypot(p.x - cx, p.z - cz));
 
-      const midX = (P1.x + P2.x) / 2, midZ = (P1.z + P2.z) / 2;
+      const midX = (P1r.x + P2r.x) / 2, midZ = (P1r.z + P2r.z) / 2;
       let dirX = midX - cx, dirZ = midZ - cz;
-      let dirLen = Math.hypot(dirX, dirZ);
-      if (dirLen < 1) { dirX = 1; dirZ = 0; dirLen = 1; }   // degenerate — pick an arbitrary outward side
-      dirX /= dirLen; dirZ /= dirLen;
+      const dirLen = Math.hypot(dirX, dirZ);
+      if (dirLen < 1) { dirX = 1; dirZ = 0; } else { dirX /= dirLen; dirZ /= dirLen; }
 
-      let twx = P2.x - P1.x, twz = P2.z - P1.z;
-      const twLen = Math.hypot(twx, twz) || 1;
-      twx /= twLen; twz /= twLen;
-      const TW = { x: twx, z: twz };   // shared "through" tangent at the waypoint — no kink there
+      const twx = P2r.x - P1r.x, twz = P2r.z - P1r.z;
+      const hW = Math.atan2(twx, -twz);   // through-heading at the waypoint
 
-      const margins = [0.25, 0.5, 0.85, 1.3, 2.0];
-      for (const mf of margins) {
+      outer:
+      for (const mf of [0.25, 0.5, 0.85, 1.3, 2.0]) {
         const orbitR = rMax * mf + 60;
         const W = { x: cx + dirX * orbitR, z: cz + dirZ * orbitR };
-        const leg1 = sampleLeg(P1, T1, W, TW);
-        const leg2 = sampleLeg(W, TW, P2, T2);
-        if (clearsBody(leg1.concat(leg2))) { legs = [leg1, leg2]; break; }
+        for (const R of RADII) {
+          const c1s = dubinsCandidates(P1r, h1, W, hW, R).sort((a, b) => a.length - b.length);
+          const c2s = dubinsCandidates(W, hW, P2r, h2, R).sort((a, b) => a.length - b.length);
+          for (const c1 of c1s) {
+            const pts1 = dubinsSample(P1r, c1, STEP);
+            for (const c2 of c2s) {
+              const pts2 = dubinsSample(W, c2, STEP);
+              const both = pts1.concat(pts2);
+              if (clearsBody(both) && noSeamFold(both)) { legs = [pts1, pts2]; break outer; }
+            }
+          }
+        }
       }
-      if (!legs) {
-        // Every margin tried still grazed — use the widest anyway rather
-        // than fail to compile the track (none of the current 16 tracks hit
-        // this in practice; verified by scripted check).
-        const orbitR = rMax * margins[margins.length - 1] + 60;
-        const W = { x: cx + dirX * orbitR, z: cz + dirZ * orbitR };
-        legs = [sampleLeg(P1, T1, W, TW), sampleLeg(W, TW, P2, T2)];
-      }
+    }
+
+    // Last resort: shortest direct candidate that at least keeps the seam
+    // clean, or the shortest overall — curvature is bounded either way, so
+    // the road can never fold, only graze the body road somewhere.
+    if (!legs) {
+      const fallback = all.find((c) => noSeamFold(c.pts)) || all[0];
+      legs = [fallback.pts];
+    }
+
+    // Assemble the full route: departure runway → Dubins curve → arrival
+    // runway landing exactly on the start line at exactly heading 0.
+    const route = [];
+    const rSteps = Math.max(1, Math.round(RUNWAY / STEP));
+    for (let i = 1; i <= rSteps; i++) {
+      const d = (RUNWAY * i) / rSteps;
+      route.push({ x: P1.x + T1.x * d, z: P1.z + T1.z * d, hdg: h });
+    }
+    for (const leg of legs) for (const p of leg) route.push(p);
+    for (let i = 1; i <= rSteps; i++) {
+      const d = RUNWAY - (RUNWAY * i) / rSteps;
+      route.push({ x: P2.x - T2.x * d, z: P2.z - T2.z * d, hdg: 0 });
     }
 
     const targetWidth = def.width ?? TRACK_WIDTH;
     const targetGap = def.wallGap ?? WALL_GAP;
-    for (let li = 0; li < legs.length; li++) {
-      const leg = legs[li];
-      const isLastLeg = li === legs.length - 1;
-      for (let i = 0; i < leg.length; i++) {
-        const isVeryLast = isLastLeg && i === leg.length - 1;
-        x = leg[i].x; z = leg[i].z;
-        h = isVeryLast ? 0 : leg[i].hdg;
-        width += (targetWidth - width) * RAMP;
-        wallGap += (targetGap - wallGap) * RAMP;
-        emit();
-      }
+    for (let i = 0; i < route.length; i++) {
+      x = route[i].x; z = route[i].z;
+      h = route[i].hdg;
+      width += (targetWidth - width) * RAMP;
+      wallGap += (targetGap - wallGap) * RAMP;
+      emit();
     }
 
     // Snap the very last sample exactly onto the start line — the spline

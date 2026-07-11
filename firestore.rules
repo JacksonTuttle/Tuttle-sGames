@@ -316,12 +316,12 @@ service cloud.firestore {
     // here too, or real times on that track will be rejected.
     function racerTrackMins() {
       return {
-        'Sunrise Speedway': 26728, 'Hairpin Heights': 23663, 'Chicane Canyon': 23174,
-        'The Snail': 25946, 'Boulevard Blast': 36370, 'Serpent Pass': 24859,
-        'Grand Loop': 23120, 'Switchback Summit': 22500, 'Velocity Vale': 35478,
-        'The Corkscrew': 19109, 'Twin Rivers': 25870, 'Apex Alley': 26174,
-        'Coastal Cruise': 31957, 'Thunder Road': 23609, 'The Gauntlet Run': 24478,
-        'Red Bull Ring': 23652
+        'Sunrise Speedway': 28152, 'Hairpin Heights': 25445, 'Chicane Canyon': 25500,
+        'The Snail': 28565, 'Boulevard Blast': 38304, 'Serpent Pass': 26326,
+        'Grand Loop': 24554, 'Switchback Summit': 24336, 'Velocity Vale': 36543,
+        'The Corkscrew': 20478, 'Twin Rivers': 28532, 'Apex Alley': 29217,
+        'Coastal Cruise': 34684, 'Thunder Road': 26586, 'The Gauntlet Run': 27913,
+        'Red Bull Ring': 23891
       };
     }
     function isPlausibleRacerTime(data, field) {
