@@ -156,43 +156,51 @@ export default function GrandPrixRace() {
   }, [roomData?.raceStartAt]);
 
   // ── REMOTE POSITION HISTORY (for interpolating cars we don't simulate) ───
+  // Each broadcast is stamped with performance.now() ON ARRIVAL — the host's
+  // own `t` is only a sequence id for dedup. Comparing the host's Date.now()
+  // against this machine's clock is what originally made remote cars teleport
+  // 10x/second: any clock skew between the two machines (routinely hundreds
+  // of ms) pinned the interpolation fraction at 0 or 1 permanently.
   useEffect(() => {
     const positions = roomData?.positions;
     if (!positions) return;
+    const now = performance.now();
     for (const [uid, snap] of Object.entries(positions)) {
       if (isHost && uid === myUid) continue; // host's own car is authoritative locally
-      const hist = remoteHistoryRef.current[uid];
-      if (!hist || !hist.next || snap.t > hist.next.t) {
-        remoteHistoryRef.current[uid] = { prev: hist?.next ?? snap, next: snap };
+      const buf = remoteHistoryRef.current[uid] || (remoteHistoryRef.current[uid] = []);
+      const last = buf[buf.length - 1];
+      if (!last || snap.t !== last.t) {
+        buf.push({ ...snap, tArrive: now });
+        if (buf.length > 12) buf.shift();
       }
     }
   }, [roomData?.positions, myUid, isHost]);
 
   // ── RECONCILE MY OWN CAR AGAINST THE HOST'S BROADCAST (non-host only) ────
   // The host's copy of this car lags local prediction by the input+broadcast
-  // round trip (~200-300ms — 15-25 units at speed), so the raw broadcast
-  // position is always "behind" a moving car. Dead-reckon the snapshot
-  // forward by its age before comparing, then only nudge gently; a hard snap
-  // is reserved for genuine desyncs. (The original hard-snap-at-4-units
-  // version yanked cars back to the start line every broadcast — racing felt
-  // impossible for everyone but the host.)
+  // round trip, so the raw broadcast position is always "behind" a moving
+  // car. Dead-reckon the snapshot forward by a FIXED latency estimate plus
+  // time-since-arrival (both on this machine's own clock — never compare
+  // clocks across machines), then only nudge gently; a hard snap is reserved
+  // for genuine desyncs.
   useEffect(() => {
     if (isHost || !myUid) return;
-    const target = roomData?.positions?.[myUid];
+    const buf = remoteHistoryRef.current[myUid];
+    const target = buf?.[buf.length - 1];
     const rs = carsRef.current[myUid];
     if (!target || !rs || rs.phase !== 'racing') return;
-    const age = Math.min(0.5, Math.max(0, (Date.now() - target.t) / 1000));
+    const age = 0.15 + Math.min(0.35, (performance.now() - target.tArrive) / 1000);
     const tx = target.x + Math.sin(target.heading) * target.speed * age;
     const tz = target.z - Math.cos(target.heading) * target.speed * age;
     const dx = tx - rs.car.x, dz = tz - rs.car.z;
     const dist = Math.hypot(dx, dz);
-    if (dist > 40) {
+    if (dist > 60) {
       rs.car.x = tx; rs.car.z = tz; rs.car.heading = target.heading; rs.car.speed = target.speed;
-    } else if (dist > 3) {
+    } else if (dist > 5) {
       rs.car.x += dx * 0.08; rs.car.z += dz * 0.08;
     }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [roomData?.positions?.[myUid]?.t, isHost, myUid]);
+   
+  }, [roomData?.positions, isHost, myUid]);
 
   // ── RACE RESULTS NAVIGATION HANDLING (all clients just watch status) ─────
   useEffect(() => {
@@ -387,27 +395,47 @@ export default function GrandPrixRace() {
         updateDoc(roomRef, { positions }).catch(() => {});
       }
     } else {
-      const now = Date.now();
+      // Other players' cars render ~150ms in the past on THIS machine's
+      // clock (arrival timestamps) — a small jitter buffer that turns the
+      // 10Hz broadcast into smooth motion regardless of network hiccups or
+      // any clock difference between machines. If a broadcast is late, the
+      // car dead-reckons forward briefly instead of freezing.
+      const renderT = performance.now() - 150;
       for (const p of players) {
         if (p.uid === myUid) continue;
         const rs = cars[p.uid];
-        const hist = remoteHistoryRef.current[p.uid];
-        if (!rs || !hist?.next) continue;
-        const { prev, next } = hist;
-        if (!prev || prev.t === next.t) {
-          rs.car.x = next.x; rs.car.z = next.z; rs.car.heading = next.heading;
+        const buf = remoteHistoryRef.current[p.uid];
+        if (!rs || !buf || buf.length === 0) continue;
+
+        let b = null;
+        for (let k = 0; k < buf.length; k++) {
+          if (buf[k].tArrive > renderT) { b = k; break; }
+        }
+        if (b === 0) {
+          // haven't reached the first sample yet — hold it
+          const s = buf[0];
+          rs.car.x = s.x; rs.car.z = s.z; rs.car.heading = s.heading;
+        } else if (b === null) {
+          // past the newest sample — extrapolate briefly along its motion
+          const s = buf[buf.length - 1];
+          const dt = Math.min(0.25, (renderT - s.tArrive) / 1000);
+          rs.car.x = s.x + Math.sin(s.heading) * s.speed * dt;
+          rs.car.z = s.z - Math.cos(s.heading) * s.speed * dt;
+          rs.car.heading = s.heading;
         } else {
-          const span = next.t - prev.t;
-          const frac = span > 0 ? Math.max(0, Math.min(1, (now - prev.t) / span)) : 1;
-          let dh = next.heading - prev.heading;
+          const s0 = buf[b - 1], s1 = buf[b];
+          const span = s1.tArrive - s0.tArrive;
+          const frac = span > 0 ? Math.max(0, Math.min(1, (renderT - s0.tArrive) / span)) : 1;
+          let dh = s1.heading - s0.heading;
           while (dh > Math.PI) dh -= Math.PI * 2;
           while (dh < -Math.PI) dh += Math.PI * 2;
-          rs.car.x = prev.x + (next.x - prev.x) * frac;
-          rs.car.z = prev.z + (next.z - prev.z) * frac;
-          rs.car.heading = prev.heading + dh * frac;
+          rs.car.x = s0.x + (s1.x - s0.x) * frac;
+          rs.car.z = s0.z + (s1.z - s0.z) * frac;
+          rs.car.heading = s0.heading + dh * frac;
         }
       }
 
+      const now = Date.now();
       if (now - lastInputBroadcastRef.current >= BROADCAST_INTERVAL_MS) {
         lastInputBroadcastRef.current = now;
         updateDoc(roomRef, {
