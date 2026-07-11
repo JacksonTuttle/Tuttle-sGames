@@ -448,6 +448,22 @@ describe('slipstream', () => {
     expect(rear.draftBoost).toBe(0);
   });
 
+  it('the tow lingers briefly after pulling out to pass', () => {
+    const { rear, front } = racingPair(15);
+    updateDraftBoosts([rear, front]);
+    expect(rear.draftBoost).toBe(1);
+    // Pull way off the leader's line — the tow itself is gone, but the
+    // linger keeps the boost so the pass can be completed
+    rear.car.x += Math.cos(rear.car.heading) * 8;
+    rear.car.z += Math.sin(rear.car.heading) * 8;
+    updateDraftBoosts([rear, front]);
+    expect(rear.draftBoost).toBe(1);
+    // Once the linger window has expired, the boost drops
+    rear.draftLingerUntil = performance.now() - 1;
+    updateDraftBoosts([rear, front]);
+    expect(rear.draftBoost).toBe(0);
+  });
+
   it('the tow raises top speed past the normal cap', () => {
     const rs = createGpCarState(straight, 3);
     rs.phase = 'racing';

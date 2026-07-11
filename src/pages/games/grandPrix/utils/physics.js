@@ -58,17 +58,22 @@ export const BUMP_HEADING_KICK  = 0.35;  // max heading nudge (radians) from a h
 export const DRAFT_RANGE   = 32;    // how far behind the tow reaches (units)
 export const DRAFT_LATERAL = 4;     // how directly behind you must be (units)
 export const DRAFT_BOOST   = 0.15;  // +15% top speed while in the tow
+export const DRAFT_LINGER_MS = 1200; // the tow carries this long after pulling out — enough to complete a pass
 const DRAFT_MIN_SPEED = 30;         // no tow at parade pace
 const DRAFT_MAX_CURVE = 0.12;       // rad of road bend over ~24 units — beyond this it's a corner
 
 /** Marks each car's `draftBoost` (0 or 1) for this frame: 1 when it's close
- *  behind another car on a straight. Call once per frame with every car on
- *  track (interpolated remote cars count — the tow doesn't care who's
- *  simulating the car ahead), before stepping the cars you simulate. */
+ *  behind another car on a straight — and for a short LINGER after leaving
+ *  the tow, so pulling out to overtake keeps the boost through the pass
+ *  instead of cutting it the instant you move off the leader's line. Call
+ *  once per frame with every car on track (interpolated remote cars count —
+ *  the tow doesn't care who's simulating the car ahead), before stepping
+ *  the cars you simulate. */
 export function updateDraftBoosts(rsList) {
+  const now = performance.now();
   for (const rs of rsList) {
-    rs.draftBoost = 0;
-    if (rs.phase !== 'racing') continue;
+    rs.draftBoost = now < (rs.draftLingerUntil || 0) ? 1 : 0;
+    if (rs.phase !== 'racing') { rs.draftBoost = 0; continue; }
     const car = rs.car;
     if (Math.abs(car.speed) < DRAFT_MIN_SPEED) continue;
     // Straights only: how much does the road bend just ahead of this car?
@@ -89,6 +94,7 @@ export function updateDraftBoosts(rsList) {
       const lat = dx * Math.cos(car.heading) + dz * Math.sin(car.heading);
       if (Math.abs(lat) > DRAFT_LATERAL) continue;
       rs.draftBoost = 1;
+      rs.draftLingerUntil = now + DRAFT_LINGER_MS;
       break;
     }
   }
@@ -113,6 +119,7 @@ export function createGpCarState(track, totalLaps) {
     wallHits: 0,
     wallContactSec: 0,
     draftBoost: 0,
+    draftLingerUntil: 0,
     startedAt: null,
     finishedAt: null,
     timeMs: null,
@@ -370,7 +377,9 @@ export function computeGpAIInput(rs, difficulty = 'medium', others = []) {
       if (sideBlocked(side)) {
         boxedIn = true;                  // nowhere to go — hold station
       } else {
-        desiredLat = Math.max(-roomLimit, Math.min(roomLimit, leadLat + side * 5.5));
+        // 7.5 units center-to-center leaves real air between the cars
+        // (bodies touch at ~3.2) so a pass doesn't scrape their sides
+        desiredLat = Math.max(-roomLimit, Math.min(roomLimit, leadLat + side * 7.5));
       }
     }
   }
