@@ -275,9 +275,9 @@ export function resolveCarCollisions(cars) {
 }
 
 const AI_PROFILES = {
-  easy:   { lookahead: 8,  maxThrottleTurn: 0.55, brakeAngleThresh: 0.25 },
-  medium: { lookahead: 12, maxThrottleTurn: 0.72, brakeAngleThresh: 0.35 },
-  hard:   { lookahead: 18, maxThrottleTurn: 0.85, brakeAngleThresh: 0.50 },
+  easy:   { lookahead: 8,  maxThrottleTurn: 0.60, brakeAngleThresh: 0.25 },
+  medium: { lookahead: 12, maxThrottleTurn: 0.78, brakeAngleThresh: 0.35 },
+  hard:   { lookahead: 18, maxThrottleTurn: 0.90, brakeAngleThresh: 0.50 },
 };
 
 /** AI driver. Steering is Stanley-style centerline tracking — align with the
@@ -387,24 +387,28 @@ export function computeGpAIInput(rs, difficulty = 'medium', others = []) {
   const crossPull = Math.atan2(-1.4 * (latOff - desiredLat), Math.max(10, Math.abs(car.speed)));
   const steer = Math.max(-1, Math.min(1, steerFF + (headingErr + crossPull) * 1.6));
 
-  // Hard braking: find the tightest arc between here and the lookahead and
-  // compare against the speed the car can physically corner at (turn rate
-  // maxes out at STEER_RATE × grip, so radius r caps speed near r×STEER_RATE
-  // — the 0.62 keeps ~20% margin for tracking error). Without this the AI
-  // entered corners faster than the car could possibly turn and speared
-  // straight into the wall, whatever the steering did.
-  let maxDh = 0;
+  // Late, physics-precise braking. For each point in the lookahead, the arc
+  // there caps speed at ~radius × STEER_RATE (0.7 leaves a modest tracking
+  // margin), and braking decays speed at BRAKE/s — so the car may carry
+  // exactly `cornerSpeed + BRAKE × distance` right now and still make the
+  // corner. Braking only fires when that bound is actually violated, so the
+  // AI stays flat-out until the real braking point instead of crawling the
+  // last hundred units into every turn (which made it trivially easy to
+  // out-brake and pass).
+  let allowedNow = Infinity;
   for (let k = 1; k <= profile.lookahead; k++) {
     const i0 = (rs.nearestIdx + k - 1) % n;
     const i1 = (rs.nearestIdx + k) % n;
     let d = track.headings[i1] - track.headings[i0];
     while (d > Math.PI) d -= Math.PI * 2;
     while (d < -Math.PI) d += Math.PI * 2;
-    maxDh = Math.max(maxDh, Math.abs(d));
+    if (Math.abs(d) < 1e-4) continue;
+    const radius = 6 / Math.abs(d);                       // points are ~6 units apart
+    const cornerSpeed = Math.max(18, radius * STEER_RATE * 0.7);
+    const dist = Math.max(0, (k - 1) * 6 - 8);            // brake a touch before the arc
+    allowedNow = Math.min(allowedNow, cornerSpeed + BRAKE * dist);
   }
-  const minRadiusAhead = maxDh > 1e-4 ? 6 / maxDh : Infinity; // points are ~6 units apart
-  const cornerSpeed = Math.max(18, minRadiusAhead * STEER_RATE * 0.62);
-  if (Math.abs(car.speed) > cornerSpeed) {
+  if (Math.abs(car.speed) > allowedNow) {
     return { throttle: -1, steer };
   }
 
