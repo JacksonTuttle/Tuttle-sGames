@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { TRACKS, buildTrack } from '../../../pages/games/dailyRacer/utils/tracks';
 import {
   createRaceState, stepCar, formatRaceTime, nearestOnTrack,
-  MAX_SPEED, WALL_LIMIT, WALL_HIT_KEEP, CRASH_SPEED, sectorDurations, wallLimitAt,
+  MAX_SPEED, WALL_LIMIT, WALL_HIT_KEEP, sectorDurations, wallLimitAt,
 } from '../../../pages/games/dailyRacer/utils/physics';
 
 const track = TRACKS[0];
@@ -73,51 +73,12 @@ describe('driving', () => {
     expect(Math.abs(rs.car.speed)).toBeLessThan(Math.abs(afterImpact));
   });
 
-  it('a high-speed wall hit crashes (DNF) instead of bouncing', () => {
+  it('even a flat-out wall hit just bounces — speed does not crash the car', () => {
     const rs = createRaceState(straight);
     rs.phase = 'racing';
     rs.startedAt = performance.now();
-    rs.car.speed = CRASH_SPEED + 5; // over the threshold
-    rs.car.heading = 0.6;           // ~34° into the wall, well past the graze allowance
-    rs.car.x = straight.points[0].x + WALL_LIMIT + 10;
-    rs.throttle = 0;
-    stepCar(rs, 1 / 60);
-
-    expect(rs.phase).toBe('crashed');
-    expect(rs.timeMs).toBeNull();
-    expect(rs.car.speed).toBe(0);
-    expect(rs.crashCount).toBe(1);
-    expect(rs.wallHits).toBe(1);
-    expect(rs.lastCrash).toMatchObject({ x: expect.any(Number), z: expect.any(Number), heading: expect.any(Number) });
-
-    // The race is over — further input does nothing, same as any other terminal phase
-    rs.throttle = 1;
-    const frozenX = rs.car.x, frozenZ = rs.car.z;
-    stepCar(rs, 1 / 60);
-    expect(rs.car.x).toBe(frozenX);
-    expect(rs.car.z).toBe(frozenZ);
-  });
-
-  it('a hit below the crash threshold still just bounces', () => {
-    const rs = createRaceState(straight);
-    rs.phase = 'racing';
-    rs.startedAt = performance.now();
-    rs.car.speed = CRASH_SPEED - 5; // under the threshold
-    rs.car.x = straight.points[0].x + WALL_LIMIT + 10;
-    rs.throttle = 0;
-    stepCar(rs, 1 / 60);
-
-    expect(rs.phase).toBe('racing');
-    expect(rs.crashCount).toBe(0);
-    expect(Math.abs(rs.car.speed)).toBeCloseTo((CRASH_SPEED - 5) * WALL_HIT_KEEP, 0);
-  });
-
-  it('a fast but shallow side-scrape (nearly parallel to the wall) never crashes', () => {
-    const rs = createRaceState(straight);
-    rs.phase = 'racing';
-    rs.startedAt = performance.now();
-    rs.car.speed = CRASH_SPEED + 20;   // well over the speed threshold
-    rs.car.heading = 0.05;             // ~3° off parallel — a graze, not an impact
+    rs.car.speed = MAX_SPEED;       // as fast as the car goes
+    rs.car.heading = 0.6;           // ~34° into the wall — a proper impact
     rs.car.x = straight.points[0].x + WALL_LIMIT + 10;
     rs.throttle = 0;
     stepCar(rs, 1 / 60);
@@ -125,19 +86,18 @@ describe('driving', () => {
     expect(rs.phase).toBe('racing');
     expect(rs.crashCount).toBe(0);
     expect(rs.wallHits).toBe(1);
-    // Still slows you down, just doesn't end the run
-    expect(Math.abs(rs.car.speed)).toBeCloseTo((CRASH_SPEED + 20) * WALL_HIT_KEEP, 0);
+    expect(Math.abs(rs.car.speed)).toBeCloseTo(MAX_SPEED * WALL_HIT_KEEP, 0);
   });
 
-  it('the third wall touch always ends the run, even slow shallow scrapes', () => {
+  it('the fourth wall hit breaks the car — DNF, whatever the speed', () => {
     const rs = createRaceState(straight);
     rs.phase = 'racing';
     rs.startedAt = performance.now();
-    rs.car.heading = 0.02;   // barely angled — would never crash on its own
+    rs.car.heading = 0.02;
     rs.throttle = 0;
 
-    for (let hit = 1; hit <= 2; hit++) {
-      rs.car.speed = 5;       // slow — nowhere near CRASH_SPEED
+    for (let hit = 1; hit <= 3; hit++) {
+      rs.car.speed = 5;          // slow taps — still count as damage
       rs.car.x = straight.points[0].x + WALL_LIMIT + 10;
       rs.touchingWall = false;   // simulate leaving the wall between touches
       stepCar(rs, 1 / 60);
@@ -149,9 +109,19 @@ describe('driving', () => {
     rs.car.x = straight.points[0].x + WALL_LIMIT + 10;
     rs.touchingWall = false;
     stepCar(rs, 1 / 60);
-    expect(rs.wallHits).toBe(3);
+    expect(rs.wallHits).toBe(4);
     expect(rs.phase).toBe('crashed');
     expect(rs.crashCount).toBe(1);
+    expect(rs.timeMs).toBeNull();
+    expect(rs.car.speed).toBe(0);
+    expect(rs.lastCrash).toMatchObject({ x: expect.any(Number), z: expect.any(Number), heading: expect.any(Number) });
+
+    // The race is over — further input does nothing
+    rs.throttle = 1;
+    const frozenX = rs.car.x, frozenZ = rs.car.z;
+    stepCar(rs, 1 / 60);
+    expect(rs.car.x).toBe(frozenX);
+    expect(rs.car.z).toBe(frozenZ);
   });
 
   it('a wide section with a big grass gap lets you wander much farther before the wall', () => {

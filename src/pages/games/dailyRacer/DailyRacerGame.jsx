@@ -92,6 +92,7 @@ export default function DailyRacerGame() {
   const [hudTime, setHudTime] = useState(0);
   const [hudSpeed, setHudSpeed] = useState(0);
   const [hudCp, setHudCp] = useState(0);
+  const [hudHits, setHudHits] = useState(0); // wall hits this run — 3 free, the 4th breaks the car
   const [finalMs, setFinalMs] = useState(null);
   const [jumpMsg, setJumpMsg] = useState(false);
   const [finishAheadMsg, setFinishAheadMsg] = useState(false);
@@ -225,7 +226,7 @@ export default function DailyRacerGame() {
     rsRef.current = createRaceState(runTrack);
     lightsRef.current = { lit: 0, out: false };
     setRunPhase('prestart');
-    setHudTime(0); setHudSpeed(0); setHudCp(0);
+    setHudTime(0); setHudSpeed(0); setHudCp(0); setHudHits(0);
     setFinalMs(null);
     setLastSectors(null);
     setLastSectorColors(null);
@@ -363,6 +364,7 @@ export default function DailyRacerGame() {
   const handlePhaseEvent = useCallback((ev) => {
     if (ev.type === 'wall') {
       playGolfWallSound();
+      setHudHits((h) => h + 1);
       return;
     }
     if (ev.type === 'checkpoint') {
@@ -915,6 +917,11 @@ export default function DailyRacerGame() {
         {/* HUD */}
         <div className="dr-timer">{formatRaceTime(runPhase === 'finished' ? finalMs : hudTime)}</div>
         <div className="dr-speed">{hudSpeed} <span>km/h</span></div>
+        {hudHits > 0 && runPhase === 'racing' && (
+          <div className="dr-damage" style={{ color: hudHits >= 3 ? '#f87171' : '#facc15' }}>
+            🔧 Damage {Math.min(hudHits, 3)}/3{hudHits >= 3 ? ' — one more breaks the car!' : ''}
+          </div>
+        )}
         {runPhase === 'racing' && isPracticeRef.current && deltaMs != null && (
           <div className={`dr-delta ${deltaMs <= 0 ? 'ahead' : 'behind'}`}>
             {deltaMs <= 0 ? '−' : '+'}{(Math.abs(deltaMs) / 1000).toFixed(2)}
@@ -1000,8 +1007,9 @@ export default function DailyRacerGame() {
               <div className="dr-finish-title" style={{ color: '#f87171' }}>💥 CRASHED!</div>
               <div className="dr-finish-time" style={{ color: '#f87171', fontSize: '1.5rem' }}>DNF</div>
               <div className="dr-finish-sub">
+                You have damaged and broke the car!{' '}
                 {isPracticeRef.current
-                  ? 'Too fast into that wall — practice run not submitted.'
+                  ? 'Practice run not submitted.'
                   : (submitState === 'saving' ? 'Recording your DNF…'
                     : "Official run forfeited — you're done for today.")}
               </div>

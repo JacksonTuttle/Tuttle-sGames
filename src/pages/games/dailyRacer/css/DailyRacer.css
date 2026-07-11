@@ -78,6 +78,20 @@
 .dr-delta.ahead  { color: #4ade80; }
 .dr-delta.behind { color: #f87171; }
 
+/* Wall-damage tally — 3 free hits, the 4th breaks the car */
+.dr-damage {
+  position: absolute;
+  top: 44px;
+  left: 16px;
+  font-size: 0.8rem;
+  font-weight: 800;
+  text-shadow: 0 2px 10px rgba(0,0,0,0.8);
+  background: rgba(0,0,0,0.4);
+  border-radius: 999px;
+  padding: 4px 12px;
+  pointer-events: none;
+}
+
 .dr-countdown-hint,
 .dr-hint {
   position: absolute;

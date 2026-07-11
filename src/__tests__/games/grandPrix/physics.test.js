@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { TRACKS, buildTrack } from '../../../pages/games/dailyRacer/utils/tracks';
-import { WALL_LIMIT, CRASH_SPEED } from '../../../pages/games/dailyRacer/utils/physics';
+import { WALL_LIMIT } from '../../../pages/games/dailyRacer/utils/physics';
 import {
   createGpCarState, stepGpCar, resolveCarCollisions, computeGpAIInput, raceProgress,
   nearestOnTrackLooped, updateDraftBoosts, CAR_COLLIDE_RADIUS, MAX_SPEED, DRAFT_BOOST,
@@ -74,7 +74,7 @@ describe('stepGpCar walls — no crashes, ever', () => {
     const rs = createGpCarState(straight, 3);
     rs.phase = 'racing';
     rs.startedAt = performance.now();
-    rs.car.speed = CRASH_SPEED + 5; // would be a DNF in Daily Racer
+    rs.car.speed = 80; // a hard, fast impact
     rs.car.heading = 0.6;
     rs.car.x = straight.points[0].x + WALL_LIMIT + 10;
     stepGpCar(rs, 1 / 60);
@@ -105,7 +105,7 @@ describe('stepGpCar walls — no crashes, ever', () => {
     rs.phase = 'racing';
     rs.startedAt = performance.now();
     for (let hit = 1; hit <= 10; hit++) {
-      rs.car.speed = CRASH_SPEED + 10;
+      rs.car.speed = 80;
       rs.car.heading = 0.5;
       rs.car.x = straight.points[0].x + WALL_LIMIT + 10;
       rs.touchingWall = false;

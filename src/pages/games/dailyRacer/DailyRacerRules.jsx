@@ -31,12 +31,12 @@ export default function DailyRacerRules() {
         <li>On desktop: <strong>WASD / arrow keys</strong> work too.</li>
       </ul>
 
-      <h3>The Track</h3>
+      <h3>The Track &amp; Car Damage</h3>
       <ul>
-        <li>Barrier walls line both edges — clipping one below <strong>150 km/h</strong>
-          bounces you off and scrubs your speed hard.</li>
-        <li>Hit a wall <strong>above 150 km/h</strong> and the car blows up — 💥
-          <strong> instant DNF</strong>, so brake before the barrier, not into it.</li>
+        <li>Barrier walls line both edges — hitting one at any speed bounces you off and
+          scrubs your speed hard. Speed doesn't matter; <strong>damage adds up</strong>.</li>
+        <li>The car survives <strong>3 wall hits</strong>. The <strong>4th hit breaks it</strong> —
+          💥 dead stop, instant DNF. A damage counter appears after your first hit.</li>
         <li>Pass both blue <strong>checkpoint arches in order</strong> — cutting the course
           means the finish won't count until you do.</li>
         <li>Cross the gold finish arch to stop the clock.</li>
