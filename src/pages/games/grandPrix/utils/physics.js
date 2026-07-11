@@ -70,6 +70,7 @@ export function createGpCarState(track, totalLaps) {
     finishAlongPrev: null,
     touchingWall: false,
     wallHits: 0,
+    wallContactSec: 0,
     startedAt: null,
     finishedAt: null,
     timeMs: null,
@@ -144,10 +145,17 @@ export function stepGpCar(rs, dt) {
     const alongSign = Math.abs(rel) <= Math.PI / 2 ? 1 : -1;
     const along = alongSign === 1 ? nh : nh + Math.PI;
     const speedSign = car.speed >= 0 ? 1 : -1;
-    car.heading = along - Math.sign(lateral) * speedSign * alongSign * 0.12;
+    // The inward tilt grows the longer contact lasts — a quick graze barely
+    // deflects, but a car pinned on the outside of a curving wall (where the
+    // wall keeps bending back INTO its slide path — this made AI cars grind
+    // a whole corner) gets peeled off harder every frame until it's free.
+    rs.wallContactSec = (rs.wallContactSec || 0) + dt;
+    const tilt = 0.12 + Math.min(0.45, rs.wallContactSec * 0.9);
+    car.heading = along - Math.sign(lateral) * speedSign * alongSign * tilt;
     rs.touchingWall = true;
   } else if (Math.abs(lateral) < wallLimit - 0.6) {
     rs.touchingWall = false;
+    rs.wallContactSec = 0;
   }
 
   const cps = rs.track.checkpoints;
@@ -244,6 +252,14 @@ export function computeGpAIInput(rs, difficulty = 'medium') {
   while (diff > Math.PI) diff -= Math.PI * 2;
   while (diff < -Math.PI) diff += Math.PI * 2;
   const steer = Math.max(-1, Math.min(1, diff * 2));
+
+  // Wall recovery: while grinding a wall, forget corner braking — steer hard
+  // at the lookahead point and floor it so the escalating peel-off tilt in
+  // stepGpCar has speed to work with. Without this, an AI pinned mid-corner
+  // crawled along the barrier for the whole turn.
+  if (rs.touchingWall) {
+    return { throttle: 1, steer: Math.max(-1, Math.min(1, diff * 3)) };
+  }
 
   const curveIdx = (rs.nearestIdx + Math.round(profile.lookahead / 2)) % n;
   const hNear = track.headings[rs.nearestIdx] ?? car.heading;

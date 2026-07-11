@@ -115,6 +115,30 @@ describe('stepGpCar walls — no crashes, ever', () => {
     expect(rs.wallHits).toBe(10);
   });
 
+  it('an AI car pinned against the wall recovers within a second', () => {
+    // Regression: AI cars could grind a curving barrier for a whole corner.
+    // With the escalating peel-off tilt + AI recovery input, sustained wall
+    // contact must end fast.
+    const rs = createGpCarState(straight, 3);
+    rs.phase = 'racing';
+    rs.startedAt = performance.now();
+    rs.car.speed = 30;
+    rs.car.heading = 0.4;
+    rs.car.x = straight.points[0].x + WALL_LIMIT + 10; // slam into the wall
+    stepGpCar(rs, 1 / 60);
+    expect(rs.touchingWall).toBe(true);
+
+    let freeAt = null;
+    for (let i = 0; i < 60 && freeAt == null; i++) {
+      const { throttle, steer } = computeGpAIInput(rs, 'medium');
+      rs.throttle = throttle; rs.steer = steer;
+      stepGpCar(rs, 1 / 60);
+      if (!rs.touchingWall) freeAt = i;
+    }
+    expect(freeAt).not.toBeNull();      // off the wall within 60 frames (1s)
+    expect(Math.abs(rs.car.speed)).toBeGreaterThan(5); // and still moving
+  });
+
   it('escapes the wall after a hard hit instead of staying pinned', () => {
     const rs = createGpCarState(straight, 3);
     rs.phase = 'racing';

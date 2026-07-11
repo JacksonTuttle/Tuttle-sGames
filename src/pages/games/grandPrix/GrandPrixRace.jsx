@@ -1,25 +1,35 @@
 /**
  * GrandPrixRace — the live multiplayer race screen.
  *
- * Host-authoritative simulation + client-side prediction (see the Grand Prix
- * plan): the host's browser steps EVERY car (human inputs + AI) 60fps
- * locally, resolves car-to-car collisions, and broadcasts a `positions` map
- * to the room doc ~10x/second. Every other client steps its OWN car locally
- * every frame for responsive controls (prediction), gently reconciling
- * toward the host's broadcast for that uid, and renders every other car by
- * interpolating between the last two broadcast snapshots. Host disconnect
- * is handled by the same presence-heartbeat + migration trick Golf uses.
+ * Peer-authoritative netcode: EVERY racer simulates their OWN car locally at
+ * 60fps (perfectly responsive, never rubber-bands) and publishes its state
+ * ~7x/second to their OWN doc under grandPrixRooms/{code}/live/{uid}. Other
+ * cars render through a small jitter buffer (interpolating on this machine's
+ * arrival clock — never comparing clocks across machines). Car-to-car bumps
+ * are resolved locally against the interpolated ghosts, so a hit knocks YOUR
+ * car on your screen and THEIR car on theirs.
+ *
+ * Why one doc per writer: the earlier host-authoritative version funneled
+ * every client's 10Hz writes into the single room doc — Firestore's
+ * per-document write throughput made latency balloon to seconds under that
+ * contention ("super laggy, jumping around everywhere"). One single-writer
+ * doc per racer sidesteps the contention entirely.
+ *
+ * The host's remaining jobs: simulating + publishing the AI cars, and
+ * declaring the race finished (grace window after the leader finishes, then
+ * results written to the room doc). Host disconnect is handled by the same
+ * presence-heartbeat + migration trick Golf uses.
  */
 import { useState, useRef, useEffect, useCallback } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { doc, onSnapshot, updateDoc } from 'firebase/firestore';
+import { doc, collection, onSnapshot, updateDoc, setDoc } from 'firebase/firestore';
 import { db, auth } from '../../../firebase';
 import { TRACKS } from '../dailyRacer/utils/tracks';
 import { formatRaceTime } from '../dailyRacer/utils/physics';
 import {
   createGpCarState, stepGpCar, resolveCarCollisions, computeGpAIInput, raceProgress,
 } from './utils/physics';
-import { startingGridPosition, computeResults, formatGap } from './utils/roomLogic';
+import { startingGridPosition, formatGap } from './utils/roomLogic';
 import GrandPrixScene from './GrandPrixScene';
 import ConfirmModal from '../../../components/ConfirmModal';
 import { setActiveGame, clearActiveGame } from '../../../utils/friends';
@@ -32,7 +42,8 @@ import './css/GrandPrix.css';
 
 const LIGHT_INTERVAL_MS = 700;
 const COUNTDOWN_LIGHTS_MS = 5 * LIGHT_INTERVAL_MS;
-const BROADCAST_INTERVAL_MS = 100; // ~10Hz
+const PUB_INTERVAL_MS = 150;    // ~7Hz per racer, each to their own doc
+const INTERP_DELAY_MS = 200;    // remote cars render this far in the past (jitter buffer)
 const PRESENCE_STALE_MS = 20000;
 const FINISH_GRACE_MS = 12000;
 const CAR_COLORS = ['#d4af6a', '#60a5fa', '#f87171', '#4ade80'];
@@ -58,8 +69,8 @@ export default function GrandPrixRace() {
   const remoteHistoryRef = useRef({});
   const lightsRef = useRef({ lit: 0, out: false });
   const crashInfoRef = useRef(null); // unused — GP has no crashes, but the shared Explosion component expects it
-  const lastBroadcastRef = useRef(0);
-  const lastInputBroadcastRef = useRef(0);
+  const lastPublishRef = useRef(0);
+  const seqRef = useRef(0);
   const wrapRef = useRef(null);
   const lastLapRef = useRef(0);
   const startedRef = useRef(false);
@@ -67,10 +78,16 @@ export default function GrandPrixRace() {
   const raceEndedRef = useRef(false);
   const roomRef = doc(db, 'grandPrixRooms', roomId);
 
-  const isHost = roomData?.hostUid === myUid;
   const players = roomData?.players || [];
 
-  // ── FIRESTORE LISTENER ────────────────────────────────────────────────────
+  // Which uids THIS client simulates (vs renders from the network): always
+  // its own car, plus the AI cars if it's the host.
+  const simulatedByMe = useCallback((uid) => {
+    const host = roomDataRef.current?.hostUid === myUid;
+    return uid === myUid || (host && uid.startsWith('ai-'));
+  }, [myUid]);
+
+  // ── ROOM LISTENER (lobby data, status, results — low write rate) ─────────
   useEffect(() => {
     if (!roomId) return;
     const unsub = onSnapshot(doc(db, 'grandPrixRooms', roomId), (snap) => {
@@ -155,54 +172,32 @@ export default function GrandPrixRace() {
     return () => timers.forEach(clearTimeout);
   }, [roomData?.raceStartAt]);
 
-  // ── REMOTE POSITION HISTORY (for interpolating cars we don't simulate) ───
-  // Each broadcast is stamped with performance.now() ON ARRIVAL — the host's
-  // own `t` is only a sequence id for dedup. Comparing the host's Date.now()
-  // against this machine's clock is what originally made remote cars teleport
-  // 10x/second: any clock skew between the two machines (routinely hundreds
-  // of ms) pinned the interpolation fraction at 0 or 1 permanently.
+  // ── LIVE FEED LISTENER (one doc per racer — no shared-doc contention) ────
+  // Samples are stamped with performance.now() ON ARRIVAL; the writer's seq
+  // only dedupes. Cross-machine clocks are never compared (clock skew is
+  // what originally made everything teleport).
   useEffect(() => {
-    const positions = roomData?.positions;
-    if (!positions) return;
-    const now = performance.now();
-    for (const [uid, snap] of Object.entries(positions)) {
-      if (isHost && uid === myUid) continue; // host's own car is authoritative locally
-      const buf = remoteHistoryRef.current[uid] || (remoteHistoryRef.current[uid] = []);
-      const last = buf[buf.length - 1];
-      if (!last || snap.t !== last.t) {
-        buf.push({ ...snap, tArrive: now });
-        if (buf.length > 12) buf.shift();
-      }
-    }
-  }, [roomData?.positions, myUid, isHost]);
+    if (!roomId || !myUid) return;
+    const unsub = onSnapshot(collection(db, 'grandPrixRooms', roomId, 'live'), (snap) => {
+      const now = performance.now();
+      snap.docChanges().forEach((ch) => {
+        const uid = ch.doc.id;
+        if (simulatedByMe(uid)) return;
+        const data = ch.doc.data();
+        const startAt = roomDataRef.current?.raceStartAt;
+        if (startAt && data.startAt !== startAt) return; // stale doc from an older race
+        const buf = remoteHistoryRef.current[uid] || (remoteHistoryRef.current[uid] = []);
+        const last = buf[buf.length - 1];
+        if (!last || data.seq !== last.seq) {
+          buf.push({ ...data, tArrive: now });
+          if (buf.length > 12) buf.shift();
+        }
+      });
+    });
+    return unsub;
+  }, [roomId, myUid, simulatedByMe]);
 
-  // ── RECONCILE MY OWN CAR AGAINST THE HOST'S BROADCAST (non-host only) ────
-  // The host's copy of this car lags local prediction by the input+broadcast
-  // round trip, so the raw broadcast position is always "behind" a moving
-  // car. Dead-reckon the snapshot forward by a FIXED latency estimate plus
-  // time-since-arrival (both on this machine's own clock — never compare
-  // clocks across machines), then only nudge gently; a hard snap is reserved
-  // for genuine desyncs.
-  useEffect(() => {
-    if (isHost || !myUid) return;
-    const buf = remoteHistoryRef.current[myUid];
-    const target = buf?.[buf.length - 1];
-    const rs = carsRef.current[myUid];
-    if (!target || !rs || rs.phase !== 'racing') return;
-    const age = 0.15 + Math.min(0.35, (performance.now() - target.tArrive) / 1000);
-    const tx = target.x + Math.sin(target.heading) * target.speed * age;
-    const tz = target.z - Math.cos(target.heading) * target.speed * age;
-    const dx = tx - rs.car.x, dz = tz - rs.car.z;
-    const dist = Math.hypot(dx, dz);
-    if (dist > 60) {
-      rs.car.x = tx; rs.car.z = tz; rs.car.heading = target.heading; rs.car.speed = target.speed;
-    } else if (dist > 5) {
-      rs.car.x += dx * 0.08; rs.car.z += dz * 0.08;
-    }
-   
-  }, [roomData?.positions, isHost, myUid]);
-
-  // ── RACE RESULTS NAVIGATION HANDLING (all clients just watch status) ─────
+  // ── RACE END FLAG (all clients just watch status) ─────────────────────────
   useEffect(() => {
     if (roomData?.status === 'finished') raceEndedRef.current = true;
   }, [roomData?.status]);
@@ -328,12 +323,26 @@ export default function GrandPrixRace() {
     return () => clearTimeout(t);
   }, [banner?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Live snapshot of a car I simulate — same shape as a published sample.
+  const sampleOfRs = useCallback((rs) => ({
+    x: Math.round(rs.car.x * 100) / 100,
+    z: Math.round(rs.car.z * 100) / 100,
+    heading: Math.round(rs.car.heading * 1000) / 1000,
+    speed: Math.round(rs.car.speed * 100) / 100,
+    lap: rs.lapsCompleted,
+    progress: raceProgress(rs) - rs.lapsCompleted,
+    phase: rs.phase,
+    timeMs: rs.timeMs ?? null,
+  }), []);
+
   // ── PER-FRAME SIM/RENDER DRIVER ───────────────────────────────────────────
   const handleFrame = useCallback((dt) => {
     const cars = carsRef.current;
     const myRs = cars[myUid];
     if (!myRs) return;
+    const host = roomDataRef.current?.hostUid === myUid;
 
+    // 1) Step every car THIS client simulates (own car; AI too if host)
     const wallsBefore = myRs.wallHits || 0;
     stepGpCar(myRs, dt);
     if ((myRs.wallHits || 0) > wallsBefore) playGolfWallSound();
@@ -341,110 +350,115 @@ export default function GrandPrixRace() {
       myRs._announcedFinish = true;
       playBJWinSound();
     }
-
-    if (isHost) {
+    if (host) {
       for (const p of players) {
-        if (p.uid === myUid) continue;
+        if (!p.isAI) continue;
         const rs = cars[p.uid];
         if (!rs) continue;
-        if (p.isAI) {
-          const { throttle, steer } = computeGpAIInput(rs, p.difficulty || 'medium');
-          rs.throttle = throttle; rs.steer = steer;
-        } else {
-          const inp = roomDataRef.current?.inputs?.[p.uid];
-          rs.throttle = inp?.throttle ?? 0;
-          rs.steer = inp?.steer ?? 0;
-        }
+        const { throttle, steer } = computeGpAIInput(rs, p.difficulty || 'medium');
+        rs.throttle = throttle; rs.steer = steer;
         stepGpCar(rs, dt);
       }
-      resolveCarCollisions(Object.values(cars));
+    }
 
-      if (!raceEndedRef.current) {
-        const anyoneFinished = Object.values(cars).some((rs) => rs.phase === 'finished');
-        if (anyoneFinished && finishGraceRef.current == null) {
-          finishGraceRef.current = performance.now() + FINISH_GRACE_MS;
-        }
-        const allDone = Object.values(cars).every((rs) => rs.phase === 'finished');
-        if ((finishGraceRef.current != null && performance.now() >= finishGraceRef.current) || allDone) {
-          raceEndedRef.current = true;
-          const entries = players.map((p) => ({ uid: p.uid, rs: cars[p.uid] }));
-          const results = computeResults(entries);
-          updateDoc(roomRef, { status: 'finished', results }).catch(() => {});
-        }
+    // 2) Render network-driven cars ~INTERP_DELAY_MS in the past on THIS
+    //    machine's clock — smooth motion regardless of network jitter. If a
+    //    sample is late, dead-reckon forward briefly instead of freezing.
+    const renderT = performance.now() - INTERP_DELAY_MS;
+    for (const p of players) {
+      if (simulatedByMe(p.uid)) continue;
+      const rs = cars[p.uid];
+      const buf = remoteHistoryRef.current[p.uid];
+      if (!rs || !buf || buf.length === 0) continue;
+
+      let b = null;
+      for (let k = 0; k < buf.length; k++) {
+        if (buf[k].tArrive > renderT) { b = k; break; }
       }
+      if (b === 0) {
+        const s = buf[0];
+        rs.car.x = s.x; rs.car.z = s.z; rs.car.heading = s.heading; rs.car.speed = s.speed;
+      } else if (b === null) {
+        const s = buf[buf.length - 1];
+        const ex = Math.min(0.4, (renderT - s.tArrive) / 1000);
+        rs.car.x = s.x + Math.sin(s.heading) * s.speed * ex;
+        rs.car.z = s.z - Math.cos(s.heading) * s.speed * ex;
+        rs.car.heading = s.heading; rs.car.speed = s.speed;
+      } else {
+        const s0 = buf[b - 1], s1 = buf[b];
+        const span = s1.tArrive - s0.tArrive;
+        const frac = span > 0 ? Math.max(0, Math.min(1, (renderT - s0.tArrive) / span)) : 1;
+        let dh = s1.heading - s0.heading;
+        while (dh > Math.PI) dh -= Math.PI * 2;
+        while (dh < -Math.PI) dh += Math.PI * 2;
+        rs.car.x = s0.x + (s1.x - s0.x) * frac;
+        rs.car.z = s0.z + (s1.z - s0.z) * frac;
+        rs.car.heading = s0.heading + dh * frac;
+        rs.car.speed = s1.speed;
+      }
+    }
 
-      const now = Date.now();
-      if (now - lastBroadcastRef.current >= BROADCAST_INTERVAL_MS) {
-        lastBroadcastRef.current = now;
-        const positions = {};
+    // 3) Bumps, resolved locally: my simulated car(s) against everyone's
+    //    current on-screen positions. Ghost cars get nudged too but are
+    //    re-interpolated next frame — only the cars I simulate keep the
+    //    knock, and the other player's own screen mirrors the same event
+    //    from their side.
+    if (myRs.phase === 'racing' || myRs.phase === 'finished') {
+      resolveCarCollisions(players.map((p) => cars[p.uid]).filter(Boolean));
+    }
+
+    // 4) Publish the car(s) I simulate — each to its own doc (single writer,
+    //    no contention).
+    const nowMs = performance.now();
+    const startAt = roomDataRef.current?.raceStartAt;
+    if (startAt && nowMs - lastPublishRef.current >= PUB_INTERVAL_MS) {
+      lastPublishRef.current = nowMs;
+      seqRef.current += 1;
+      setDoc(doc(db, 'grandPrixRooms', roomId, 'live', myUid), {
+        ...sampleOfRs(myRs), seq: seqRef.current, startAt,
+      }).catch(() => {});
+      if (host) {
         for (const p of players) {
+          if (!p.isAI) continue;
           const rs = cars[p.uid];
           if (!rs) continue;
-          positions[p.uid] = {
-            x: Math.round(rs.car.x * 100) / 100,
-            z: Math.round(rs.car.z * 100) / 100,
-            heading: Math.round(rs.car.heading * 1000) / 1000,
-            speed: Math.round(rs.car.speed * 100) / 100,
-            lap: rs.lapsCompleted,
-            progress: raceProgress(rs) - rs.lapsCompleted,
-            phase: rs.phase,
-            finishedAt: rs.finishedAt,
-            t: now,
-          };
+          setDoc(doc(db, 'grandPrixRooms', roomId, 'live', p.uid), {
+            ...sampleOfRs(rs), seq: seqRef.current, startAt,
+          }).catch(() => {});
         }
-        updateDoc(roomRef, { positions }).catch(() => {});
       }
-    } else {
-      // Other players' cars render ~150ms in the past on THIS machine's
-      // clock (arrival timestamps) — a small jitter buffer that turns the
-      // 10Hz broadcast into smooth motion regardless of network hiccups or
-      // any clock difference between machines. If a broadcast is late, the
-      // car dead-reckons forward briefly instead of freezing.
-      const renderT = performance.now() - 150;
-      for (const p of players) {
-        if (p.uid === myUid) continue;
-        const rs = cars[p.uid];
+    }
+
+    // 5) Host declares the finish: grace window after the leader crosses,
+    //    then results ranked finishers-by-time, everyone else by progress.
+    if (host && !raceEndedRef.current && roomDataRef.current?.status === 'playing') {
+      const entries = players.map((p) => {
+        if (simulatedByMe(p.uid)) {
+          const rs = cars[p.uid];
+          return { uid: p.uid, phase: rs.phase, timeMs: rs.timeMs ?? null, score: raceProgress(rs), laps: rs.lapsCompleted };
+        }
         const buf = remoteHistoryRef.current[p.uid];
-        if (!rs || !buf || buf.length === 0) continue;
-
-        let b = null;
-        for (let k = 0; k < buf.length; k++) {
-          if (buf[k].tArrive > renderT) { b = k; break; }
-        }
-        if (b === 0) {
-          // haven't reached the first sample yet — hold it
-          const s = buf[0];
-          rs.car.x = s.x; rs.car.z = s.z; rs.car.heading = s.heading;
-        } else if (b === null) {
-          // past the newest sample — extrapolate briefly along its motion
-          const s = buf[buf.length - 1];
-          const dt = Math.min(0.25, (renderT - s.tArrive) / 1000);
-          rs.car.x = s.x + Math.sin(s.heading) * s.speed * dt;
-          rs.car.z = s.z - Math.cos(s.heading) * s.speed * dt;
-          rs.car.heading = s.heading;
-        } else {
-          const s0 = buf[b - 1], s1 = buf[b];
-          const span = s1.tArrive - s0.tArrive;
-          const frac = span > 0 ? Math.max(0, Math.min(1, (renderT - s0.tArrive) / span)) : 1;
-          let dh = s1.heading - s0.heading;
-          while (dh > Math.PI) dh -= Math.PI * 2;
-          while (dh < -Math.PI) dh += Math.PI * 2;
-          rs.car.x = s0.x + (s1.x - s0.x) * frac;
-          rs.car.z = s0.z + (s1.z - s0.z) * frac;
-          rs.car.heading = s0.heading + dh * frac;
-        }
+        const s = buf?.[buf.length - 1];
+        return { uid: p.uid, phase: s?.phase ?? 'prestart', timeMs: s?.timeMs ?? null, score: (s?.lap ?? 0) + (s?.progress ?? 0), laps: s?.lap ?? 0 };
+      });
+      const anyFinished = entries.some((e) => e.phase === 'finished');
+      if (anyFinished && finishGraceRef.current == null) {
+        finishGraceRef.current = performance.now() + FINISH_GRACE_MS;
       }
-
-      const now = Date.now();
-      if (now - lastInputBroadcastRef.current >= BROADCAST_INTERVAL_MS) {
-        lastInputBroadcastRef.current = now;
-        updateDoc(roomRef, {
-          [`inputs.${myUid}`]: { throttle: myRs.throttle || 0, steer: myRs.steer || 0, t: now },
-        }).catch(() => {});
+      const allDone = entries.every((e) => e.phase === 'finished');
+      if ((finishGraceRef.current != null && performance.now() >= finishGraceRef.current) || allDone) {
+        raceEndedRef.current = true;
+        const fin = entries.filter((e) => e.phase === 'finished' && e.timeMs != null).sort((a, b) => a.timeMs - b.timeMs);
+        const rest = entries.filter((e) => !(e.phase === 'finished' && e.timeMs != null)).sort((a, b) => b.score - a.score);
+        const results = [...fin, ...rest].map((e, i) => ({
+          uid: e.uid, place: i + 1, lapsCompleted: e.laps,
+          timeMs: e.phase === 'finished' ? e.timeMs : null,
+        }));
+        updateDoc(roomRef, { status: 'finished', results }).catch(() => {});
       }
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isHost, myUid, players, roomId]);
+  }, [myUid, players, roomId, simulatedByMe, sampleOfRs]);
 
   // ── LEAVE ──────────────────────────────────────────────────────────────
   const handleLeave = () => {
@@ -463,17 +477,26 @@ export default function GrandPrixRace() {
 
   const carPlayers = players.map((p, i) => ({ uid: p.uid, bodyColor: CAR_COLORS[i % CAR_COLORS.length] }));
 
+  // Standings from the freshest data available: my own sim for cars I run,
+  // the newest live sample for everyone else. (Re-rendered by the 10Hz HUD
+  // ticker.)
   const standings = players.map((p, i) => {
-    const pos = roomData.positions?.[p.uid];
+    let s;
+    if (simulatedByMe(p.uid) && carsRef.current[p.uid]) {
+      s = sampleOfRs(carsRef.current[p.uid]);
+    } else {
+      const buf = remoteHistoryRef.current[p.uid];
+      s = buf?.[buf.length - 1];
+    }
     return {
       uid: p.uid,
       name: p.name,
       color: CAR_COLORS[i % CAR_COLORS.length],
-      lap: pos?.lap ?? 0,
-      progress: pos?.progress ?? 0,
-      speed: pos?.speed ?? 0,
-      phase: pos?.phase ?? 'prestart',
-      finishedAt: pos?.finishedAt ?? null,
+      lap: s?.lap ?? 0,
+      progress: s?.progress ?? 0,
+      speed: s?.speed ?? 0,
+      phase: s?.phase ?? 'prestart',
+      finishedAt: s?.timeMs ?? null,   // race-relative — comparable across machines
     };
   }).sort((a, b) => {
     if (a.phase === 'finished' && b.phase === 'finished') return (a.finishedAt ?? 0) - (b.finishedAt ?? 0);
@@ -565,7 +588,7 @@ export default function GrandPrixRace() {
       {showLeaveConfirm && !finished && (
         <ConfirmModal
           title="Leave the race?"
-          message="Your car will coast to a stop, but the race continues for everyone else."
+          message="Your car will stop where it is, but the race continues for everyone else."
           actions={[
             { label: 'Leave', className: 'golf-btn danger', onClick: handleLeave },
             { label: 'Keep Racing', className: 'golf-btn', onClick: () => setShowLeaveConfirm(false) },
