@@ -226,32 +226,35 @@ export function resolveCarCollisions(cars) {
 
 const AI_PROFILES = {
   easy:   { lookahead: 8,  maxThrottleTurn: 0.55, brakeAngleThresh: 0.25 },
-  medium: { lookahead: 12, maxThrottleTurn: 0.75, brakeAngleThresh: 0.35 },
-  hard:   { lookahead: 18, maxThrottleTurn: 0.92, brakeAngleThresh: 0.50 },
+  medium: { lookahead: 12, maxThrottleTurn: 0.72, brakeAngleThresh: 0.35 },
+  hard:   { lookahead: 18, maxThrottleTurn: 0.85, brakeAngleThresh: 0.50 },
 };
 
-/** Pure-pursuit AI driver: steer toward a lookahead point on the track
- *  centerline, throttle down proportional to how sharply the track curves
- *  between here and there. `difficulty` tunes how far ahead it looks and
- *  how hard it's willing to brake for a corner (easy = short lookahead,
- *  brakes early and hard; hard = long lookahead, barely lifts). */
+/** AI driver. Steering is Stanley-style centerline tracking — align with the
+ *  road's direction at the nearest point plus a cross-track correction — so
+ *  the AI physically CANNOT cut a corner: it follows the road's arc instead
+ *  of aiming straight at a point around the bend (the old pure-pursuit
+ *  approach chorded corners and drove head-first into the inside wall).
+ *  The lookahead is still used for two things: braking (slow down when the
+ *  road curves sharply ahead) and wall recovery (aim back at the racing
+ *  line). `difficulty` tunes how far ahead it looks and how hard it's
+ *  willing to stay on the throttle through a corner. */
 export function computeGpAIInput(rs, difficulty = 'medium') {
   const profile = AI_PROFILES[difficulty] || AI_PROFILES.medium;
   const track = rs.track;
   const pts = track.points;
   const n = pts.length;
+  const car = rs.car;
   // Lookahead wraps around the loop (multi-lap racing) — clamping at the
   // last point instead would leave the target BEHIND the car right after
   // the start/finish line, stalling the AI there between laps.
   const lookIdx = (rs.nearestIdx + profile.lookahead) % n;
   const target = pts[lookIdx];
-  const car = rs.car;
 
   const toTargetHeading = Math.atan2(target.x - car.x, -(target.z - car.z));
   let diff = toTargetHeading - car.heading;
   while (diff > Math.PI) diff -= Math.PI * 2;
   while (diff < -Math.PI) diff += Math.PI * 2;
-  const steer = Math.max(-1, Math.min(1, diff * 2));
 
   // Wall recovery: while grinding a wall, forget corner braking — steer hard
   // at the lookahead point and floor it so the escalating peel-off tilt in
@@ -261,10 +264,56 @@ export function computeGpAIInput(rs, difficulty = 'medium') {
     return { throttle: 1, steer: Math.max(-1, Math.min(1, diff * 3)) };
   }
 
-  const curveIdx = (rs.nearestIdx + Math.round(profile.lookahead / 2)) % n;
-  const hNear = track.headings[rs.nearestIdx] ?? car.heading;
-  const hFar = track.headings[curveIdx] ?? hNear;
-  let curveDiff = hFar - hNear;
+  // Steering = feedforward + feedback. The feedforward term applies exactly
+  // the steer a corner's curvature demands at the current speed (pure
+  // feedback alone only steers in proportion to error ALREADY accumulated —
+  // at speed the car drifted way off-line before the correction grew strong
+  // enough, and met the outside wall first). Stanley-style feedback then
+  // trims heading/lateral residuals, so the AI hugs the centerline through
+  // corners instead of chording into a wall.
+  const nh = track.headings[rs.nearestIdx] ?? car.heading;
+  const iAhead = (rs.nearestIdx + 3) % n;
+  let dhAhead = (track.headings[iAhead] ?? nh) - nh;
+  while (dhAhead > Math.PI) dhAhead -= Math.PI * 2;
+  while (dhAhead < -Math.PI) dhAhead += Math.PI * 2;
+  const kappa = dhAhead / 18;                       // road curvature (rad/unit, ~3 points × 6 units)
+  const grip = 1 - 0.35 * Math.min(1, Math.abs(car.speed) / MAX_SPEED);
+  const effRate = STEER_RATE * grip * Math.min(1, Math.abs(car.speed) / 12);
+  const steerFF = effRate > 1e-4 ? (car.speed * kappa) / effRate : 0;
+
+  let headingErr = nh - car.heading;
+  while (headingErr > Math.PI) headingErr -= Math.PI * 2;
+  while (headingErr < -Math.PI) headingErr += Math.PI * 2;
+  const np = pts[rs.nearestIdx];
+  const latOff = (car.x - np.x) * Math.cos(nh) + (car.z - np.z) * Math.sin(nh);
+  const crossPull = Math.atan2(-1.4 * latOff, Math.max(10, Math.abs(car.speed)));
+  const steer = Math.max(-1, Math.min(1, steerFF + (headingErr + crossPull) * 1.6));
+
+  // Hard braking: find the tightest arc between here and the lookahead and
+  // compare against the speed the car can physically corner at (turn rate
+  // maxes out at STEER_RATE × grip, so radius r caps speed near r×STEER_RATE
+  // — the 0.62 keeps ~20% margin for tracking error). Without this the AI
+  // entered corners faster than the car could possibly turn and speared
+  // straight into the wall, whatever the steering did.
+  let maxDh = 0;
+  for (let k = 1; k <= profile.lookahead; k++) {
+    const i0 = (rs.nearestIdx + k - 1) % n;
+    const i1 = (rs.nearestIdx + k) % n;
+    let d = track.headings[i1] - track.headings[i0];
+    while (d > Math.PI) d -= Math.PI * 2;
+    while (d < -Math.PI) d += Math.PI * 2;
+    maxDh = Math.max(maxDh, Math.abs(d));
+  }
+  const minRadiusAhead = maxDh > 1e-4 ? 6 / maxDh : Infinity; // points are ~6 units apart
+  const cornerSpeed = Math.max(18, minRadiusAhead * STEER_RATE * 0.62);
+  if (Math.abs(car.speed) > cornerSpeed) {
+    return { throttle: -1, steer };
+  }
+
+  // Otherwise: how sharply does the road bend between here and the
+  // lookahead? Ease off proportionally (difficulty tunes how much).
+  const hFar = track.headings[lookIdx] ?? nh;
+  let curveDiff = hFar - nh;
   while (curveDiff > Math.PI) curveDiff -= Math.PI * 2;
   while (curveDiff < -Math.PI) curveDiff += Math.PI * 2;
   const curveSeverity = Math.min(1, Math.abs(curveDiff) / profile.brakeAngleThresh);

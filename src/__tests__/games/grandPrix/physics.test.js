@@ -282,6 +282,47 @@ describe('computeGpAIInput', () => {
     expect(throttle).toBeCloseTo(1, 1);
   });
 
+  it('drives a clean lap without hitting walls (no corner-cutting)', () => {
+    // Regression: pure-pursuit steering aimed straight at a point around the
+    // bend, chording corners into the inside wall. Stanley centerline
+    // tracking must lap a real track wall-free. Fully deterministic — no
+    // randomness anywhere in the sim.
+    const t = TRACKS[0]; // Sunrise Speedway
+    const rs = createGpCarState(t, 2);
+    rs.phase = 'racing';
+    rs.startedAt = performance.now();
+    rs.lapStartedAt = performance.now();
+    for (let i = 0; i < 60 * 90 && rs.lapsCompleted < 1; i++) {
+      const { throttle, steer } = computeGpAIInput(rs, 'medium');
+      rs.throttle = throttle; rs.steer = steer;
+      stepGpCar(rs, 1 / 60);
+    }
+    expect(rs.lapsCompleted).toBeGreaterThanOrEqual(1);
+    expect(rs.wallHits).toBe(0);
+  });
+
+  it('hard AI survives a tight hairpin without smashing the wall head-on', () => {
+    const hairpin = buildTrack({
+      name: 'Test Hairpin', difficulty: 'Hard',
+      segments: [
+        { type: 'straight', len: 400 },
+        { type: 'turn', dir: 1, r: 45, deg: 150 },
+        { type: 'straight', len: 400 },
+      ],
+    });
+    const rs = createGpCarState(hairpin, 2);
+    rs.phase = 'racing';
+    rs.startedAt = performance.now();
+    rs.lapStartedAt = performance.now();
+    for (let i = 0; i < 60 * 90 && rs.lapsCompleted < 1; i++) {
+      const { throttle, steer } = computeGpAIInput(rs, 'hard');
+      rs.throttle = throttle; rs.steer = steer;
+      stepGpCar(rs, 1 / 60);
+    }
+    expect(rs.lapsCompleted).toBeGreaterThanOrEqual(1);
+    expect(rs.wallHits).toBe(0); // feedforward steering + physics-aware braking: no wall contact at all
+  });
+
   it('never returns NaN across a full lap for every track', () => {
     for (const t of TRACKS) {
       const rs = createGpCarState(t, 1);
