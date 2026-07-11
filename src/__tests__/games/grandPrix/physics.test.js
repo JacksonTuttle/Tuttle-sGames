@@ -323,6 +323,32 @@ describe('computeGpAIInput', () => {
     expect(rs.wallHits).toBe(0); // feedforward steering + physics-aware braking: no wall contact at all
   });
 
+  it('offsets to the open side to overtake instead of ramming the car ahead', () => {
+    const rs = createGpCarState(straight, 3);
+    rs.phase = 'racing';
+    rs.nearestIdx = 50;
+    rs.car.x = straight.points[50].x;
+    rs.car.z = straight.points[50].z;
+    rs.car.heading = straight.headings[50];
+    rs.car.speed = 70;
+
+    const lead = createGpCarState(straight, 3);
+    lead.phase = 'racing';
+    lead.nearestIdx = 52;
+    // 12 units dead ahead, sitting slightly RIGHT of center
+    lead.car.x = rs.car.x + Math.sin(rs.car.heading) * 12 + Math.cos(rs.car.heading) * 1.5;
+    lead.car.z = rs.car.z - Math.cos(rs.car.heading) * 12 + Math.sin(rs.car.heading) * 1.5;
+    lead.car.heading = rs.car.heading;
+    lead.car.speed = 60;
+
+    // Without traffic awareness: dead-center target, near-zero steer
+    const solo = computeGpAIInput(rs, 'medium');
+    expect(Math.abs(solo.steer)).toBeLessThan(0.05);
+    // With the leader in the way: steer LEFT (negative) toward the open side
+    const traffic = computeGpAIInput(rs, 'medium', [rs, lead]);
+    expect(traffic.steer).toBeLessThan(-0.08);
+  });
+
   it('never returns NaN across a full lap for every track', () => {
     for (const t of TRACKS) {
       const rs = createGpCarState(t, 1);

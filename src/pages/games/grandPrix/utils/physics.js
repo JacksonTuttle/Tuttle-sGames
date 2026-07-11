@@ -281,8 +281,12 @@ const AI_PROFILES = {
  *  The lookahead is still used for two things: braking (slow down when the
  *  road curves sharply ahead) and wall recovery (aim back at the racing
  *  line). `difficulty` tunes how far ahead it looks and how hard it's
- *  willing to stay on the throttle through a corner. */
-export function computeGpAIInput(rs, difficulty = 'medium') {
+ *  willing to stay on the throttle through a corner.
+ *
+ *  Pass every car on track as `others` and the AI also OVERTAKES: with a
+ *  car in its path ahead it offsets its target line to whichever side is
+ *  open instead of driving into the back of them. */
+export function computeGpAIInput(rs, difficulty = 'medium', others = []) {
   const profile = AI_PROFILES[difficulty] || AI_PROFILES.medium;
   const track = rs.track;
   const pts = track.points;
@@ -329,7 +333,49 @@ export function computeGpAIInput(rs, difficulty = 'medium') {
   while (headingErr < -Math.PI) headingErr += Math.PI * 2;
   const np = pts[rs.nearestIdx];
   const latOff = (car.x - np.x) * Math.cos(nh) + (car.z - np.z) * Math.sin(nh);
-  const crossPull = Math.atan2(-1.4 * latOff, Math.max(10, Math.abs(car.speed)));
+
+  // Overtaking: if another car sits in this AI's path just ahead, don't
+  // drive into its gearbox — track a line offset to whichever side of it is
+  // open (away from its side of the road, flipping if a third car blocks
+  // that side, staying clear of the walls). If BOTH sides are blocked, lift
+  // slightly and hold position.
+  let desiredLat = 0;
+  let boxedIn = false;
+  if (others && others.length > 1) {
+    const fx = Math.sin(car.heading), fz = -Math.cos(car.heading);
+    const rx = Math.cos(car.heading), rz = Math.sin(car.heading);
+    let leadCar = null, leadAhead = Infinity;
+    for (const o of others) {
+      const oc = o.car || o;
+      if (oc === car) continue;
+      const dx = oc.x - car.x, dz = oc.z - car.z;
+      const ahead = dx * fx + dz * fz;
+      if (ahead < 3 || ahead > 30) continue;
+      if (Math.abs(dx * rx + dz * rz) > 4) continue;   // not actually in my path
+      if (ahead < leadAhead) { leadAhead = ahead; leadCar = oc; }
+    }
+    if (leadCar) {
+      const leadLat = (leadCar.x - np.x) * Math.cos(nh) + (leadCar.z - np.z) * Math.sin(nh);
+      const roomLimit = wallLimitAt(track, rs.nearestIdx) - 3;
+      const sideBlocked = (s) => others.some((o2) => {
+        const c2 = o2.car || o2;
+        if (c2 === car || c2 === leadCar) return false;
+        const dx2 = c2.x - car.x, dz2 = c2.z - car.z;
+        const ah2 = dx2 * fx + dz2 * fz;
+        const sd2 = dx2 * rx + dz2 * rz;
+        return ah2 > -6 && ah2 < 26 && Math.sign(sd2) === s && Math.abs(sd2) < 7;
+      });
+      let side = leadLat > 0 ? -1 : 1;   // pass on the emptier half of the road
+      if (sideBlocked(side)) side = -side;
+      if (sideBlocked(side)) {
+        boxedIn = true;                  // nowhere to go — hold station
+      } else {
+        desiredLat = Math.max(-roomLimit, Math.min(roomLimit, leadLat + side * 5.5));
+      }
+    }
+  }
+
+  const crossPull = Math.atan2(-1.4 * (latOff - desiredLat), Math.max(10, Math.abs(car.speed)));
   const steer = Math.max(-1, Math.min(1, steerFF + (headingErr + crossPull) * 1.6));
 
   // Hard braking: find the tightest arc between here and the lookahead and
@@ -360,7 +406,8 @@ export function computeGpAIInput(rs, difficulty = 'medium') {
   while (curveDiff > Math.PI) curveDiff -= Math.PI * 2;
   while (curveDiff < -Math.PI) curveDiff += Math.PI * 2;
   const curveSeverity = Math.min(1, Math.abs(curveDiff) / profile.brakeAngleThresh);
-  const throttle = 1 - curveSeverity * (1 - profile.maxThrottleTurn);
+  let throttle = 1 - curveSeverity * (1 - profile.maxThrottleTurn);
+  if (boxedIn) throttle = Math.min(throttle, 0.8);   // traffic ahead on both sides — lift a touch
 
   return { throttle, steer };
 }

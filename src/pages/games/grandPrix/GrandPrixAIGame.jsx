@@ -281,11 +281,12 @@ export default function GrandPrixAIGame() {
       playBJWinSound();
     }
 
+    const allCars = Object.values(cars);
     for (const p of playersRef.current) {
       if (p.uid === MY_UID) continue;
       const rs = cars[p.uid];
       if (!rs) continue;
-      const { throttle, steer } = computeGpAIInput(rs, p.difficulty || 'medium');
+      const { throttle, steer } = computeGpAIInput(rs, p.difficulty || 'medium', allCars);
       rs.throttle = throttle; rs.steer = steer;
       stepGpCar(rs, dt);
     }
