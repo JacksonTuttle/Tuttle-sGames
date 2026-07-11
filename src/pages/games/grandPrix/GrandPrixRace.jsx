@@ -45,7 +45,7 @@ const COUNTDOWN_LIGHTS_MS = 5 * LIGHT_INTERVAL_MS;
 const PUB_INTERVAL_MS = 150;    // ~7Hz per racer, each to their own doc
 const INTERP_DELAY_MS = 200;    // remote cars render this far in the past (jitter buffer)
 const PRESENCE_STALE_MS = 20000;
-const FINISH_GRACE_MS = 12000;
+const FINISH_GRACE_MS = 20000;  // once the leader finishes, everyone else has this long or DNFs
 const CAR_COLORS = ['#d4af6a', '#60a5fa', '#f87171', '#4ade80'];
 
 export default function GrandPrixRace() {
@@ -62,6 +62,7 @@ export default function GrandPrixRace() {
   const [hudLap, setHudLap] = useState(0);
   const [banner, setBanner] = useState(null); // { msg, id } — lap/final-lap alerts
   const [wrongWay, setWrongWay] = useState(false);
+  const [finishCountdown, setFinishCountdown] = useState(null); // seconds left to finish once the leader has
   const [showLeaveConfirm, setShowLeaveConfirm] = useState(false);
 
   const carsRef = useRef({});
@@ -75,6 +76,7 @@ export default function GrandPrixRace() {
   const lastLapRef = useRef(0);
   const startedRef = useRef(false);
   const finishGraceRef = useRef(null);
+  const leaderFinishedAtRef = useRef(null); // performance.now() when this client first SAW a finisher
   const raceEndedRef = useRef(false);
   const roomRef = doc(db, 'grandPrixRooms', roomId);
 
@@ -287,9 +289,36 @@ export default function GrandPrixRace() {
     const id = setInterval(() => {
       const rs = carsRef.current[myUid];
       if (!rs) return;
-      setHudTime(rs.startedAt ? performance.now() - rs.startedAt : 0);
+      // Timer freezes at YOUR final time the moment you cross the line
+      setHudTime(rs.phase === 'finished' && rs.timeMs != null
+        ? rs.timeMs
+        : (rs.startedAt ? performance.now() - rs.startedAt : 0));
       setHudSpeed(Math.round(Math.abs(rs.car.speed) * 2.4));
       setHudLap(rs.lapsCompleted);
+
+      // Finish window: the first time ANY car (mine, an AI's, or a remote
+      // racer's) is seen finished, everyone still racing gets a visible
+      // countdown to cross before the host calls it a DNF.
+      if (leaderFinishedAtRef.current == null) {
+        let anyFinished = rs.phase === 'finished';
+        if (!anyFinished) {
+          for (const p of roomDataRef.current?.players || []) {
+            if (simulatedByMe(p.uid)) {
+              if (carsRef.current[p.uid]?.phase === 'finished') { anyFinished = true; break; }
+            } else {
+              const buf = remoteHistoryRef.current[p.uid];
+              if (buf?.[buf.length - 1]?.phase === 'finished') { anyFinished = true; break; }
+            }
+          }
+        }
+        if (anyFinished) leaderFinishedAtRef.current = performance.now();
+      }
+      if (leaderFinishedAtRef.current != null && rs.phase === 'racing' && roomDataRef.current?.status === 'playing') {
+        const left = Math.max(0, Math.ceil((FINISH_GRACE_MS - (performance.now() - leaderFinishedAtRef.current)) / 1000));
+        setFinishCountdown(left);
+      } else {
+        setFinishCountdown(null);
+      }
 
       // Lap crossings: a chime per lap, and a louder heads-up on the final one
       if (rs.lapsCompleted !== lastLapRef.current) {
@@ -314,7 +343,7 @@ export default function GrandPrixRace() {
       setWrongWay(rs.phase === 'racing' && Math.cos(rel) * rs.car.speed < -6);
     }, 100);
     return () => clearInterval(id);
-  }, [racePhase, myUid]);
+  }, [racePhase, myUid, simulatedByMe]);
 
   // Banner auto-dismiss
   useEffect(() => {
@@ -453,6 +482,7 @@ export default function GrandPrixRace() {
         const results = [...fin, ...rest].map((e, i) => ({
           uid: e.uid, place: i + 1, lapsCompleted: e.laps,
           timeMs: e.phase === 'finished' ? e.timeMs : null,
+          dnf: e.phase !== 'finished',   // didn't make the finish window
         }));
         updateDoc(roomRef, { status: 'finished', results }).catch(() => {});
       }
@@ -549,6 +579,9 @@ export default function GrandPrixRace() {
 
         {banner && <div className="gp-alert-banner">{banner.msg}</div>}
         {wrongWay && <div className="gp-wrongway">⚠ WRONG WAY</div>}
+        {finishCountdown != null && !finished && (
+          <div className="gp-finish-countdown">🏁 Finish in {finishCountdown}s or DNF!</div>
+        )}
 
         {racePhase === 'countdown' && (
           <div className="dr-countdown-hint">Wait for lights out — then press &amp; drag up to launch!</div>
@@ -571,7 +604,7 @@ export default function GrandPrixRace() {
                       <span className="gp-results-place">{r.place}</span>
                       <span className="gp-results-name">{r.uid === myUid ? 'You' : shortName(p?.name || 'Racer')}</span>
                       <span className="gp-results-time">
-                        {r.timeMs != null ? formatRaceTime(r.timeMs) : `${r.lapsCompleted} laps`}
+                        {r.dnf ? 'DNF' : r.timeMs != null ? formatRaceTime(r.timeMs) : `${r.lapsCompleted} laps`}
                       </span>
                     </div>
                   );

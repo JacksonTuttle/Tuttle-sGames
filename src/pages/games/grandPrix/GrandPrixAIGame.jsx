@@ -20,7 +20,7 @@ import '../dailyRacer/css/DailyRacer.css';
 import './css/GrandPrix.css';
 
 const LIGHT_INTERVAL_MS = 700;
-const FINISH_GRACE_MS = 12000;
+const FINISH_GRACE_MS = 20000;  // once the leader finishes, everyone else has this long or DNFs
 const CAR_COLORS = ['#d4af6a', '#60a5fa', '#f87171', '#4ade80'];
 const MY_UID = 'you';
 
@@ -55,6 +55,7 @@ export default function GrandPrixAIGame() {
   const [hudLap, setHudLap] = useState(0);
   const [banner, setBanner] = useState(null); // { msg, id } — lap/final-lap alerts
   const [wrongWay, setWrongWay] = useState(false);
+  const [finishCountdown, setFinishCountdown] = useState(null); // seconds left to finish once the leader has
   const [standings, setStandings] = useState([]);
   const [results, setResults] = useState(null);
   const [showQuitModal, setShowQuitModal] = useState(false);
@@ -92,6 +93,7 @@ export default function GrandPrixAIGame() {
     setResults(null);
     setBanner(null);
     setWrongWay(false);
+    setFinishCountdown(null);
     setStandings([]);
     setHudTime(0); setHudSpeed(0); setHudLap(0);
     lightsRef.current = { lit: 0, out: false };
@@ -120,9 +122,20 @@ export default function GrandPrixAIGame() {
     const id = setInterval(() => {
       const rs = carsRef.current[MY_UID];
       if (!rs) return;
-      setHudTime(rs.startedAt ? performance.now() - rs.startedAt : 0);
+      // Timer freezes at YOUR final time the moment you cross the line
+      setHudTime(rs.phase === 'finished' && rs.timeMs != null
+        ? rs.timeMs
+        : (rs.startedAt ? performance.now() - rs.startedAt : 0));
       setHudSpeed(Math.round(Math.abs(rs.car.speed) * 2.4));
       setHudLap(rs.lapsCompleted);
+
+      // Finish window countdown once anyone (player or AI) has finished
+      if (finishGraceRef.current != null && rs.phase === 'racing' && !raceEndedRef.current) {
+        const leftMs = finishGraceRef.current - performance.now();
+        setFinishCountdown(Math.max(0, Math.ceil(leftMs / 1000)));
+      } else {
+        setFinishCountdown(null);
+      }
 
       if (rs.lapsCompleted !== lastLapRef.current) {
         if (rs.lapsCompleted > lastLapRef.current && rs.phase === 'racing') {
@@ -283,7 +296,8 @@ export default function GrandPrixAIGame() {
     if ((finishGraceRef.current != null && performance.now() >= finishGraceRef.current) || allDone) {
       raceEndedRef.current = true;
       const entries = playersRef.current.map((p) => ({ uid: p.uid, rs: cars[p.uid] }));
-      setResults(computeResults(entries));
+      // Anyone without a finish time when the window closes is a DNF
+      setResults(computeResults(entries).map((r) => ({ ...r, dnf: r.timeMs == null })));
     }
   }, []);
 
@@ -432,6 +446,9 @@ export default function GrandPrixAIGame() {
 
         {banner && <div className="gp-alert-banner">{banner.msg}</div>}
         {wrongWay && <div className="gp-wrongway">⚠ WRONG WAY</div>}
+        {finishCountdown != null && !results && (
+          <div className="gp-finish-countdown">🏁 Finish in {finishCountdown}s or DNF!</div>
+        )}
 
         {racePhase === 'countdown' && (
           <div className="dr-countdown-hint">Wait for lights out — then press &amp; drag up to launch. Holding early doesn't count!</div>
@@ -453,7 +470,7 @@ export default function GrandPrixAIGame() {
                       <span className="gp-results-place">{r.place}</span>
                       <span className="gp-results-name">{r.uid === MY_UID ? 'You' : p?.name}</span>
                       <span className="gp-results-time">
-                        {r.timeMs != null ? formatRaceTime(r.timeMs) : `${r.lapsCompleted} laps`}
+                        {r.dnf ? 'DNF' : r.timeMs != null ? formatRaceTime(r.timeMs) : `${r.lapsCompleted} laps`}
                       </span>
                     </div>
                   );
