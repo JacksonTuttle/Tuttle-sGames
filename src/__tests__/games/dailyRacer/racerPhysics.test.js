@@ -89,14 +89,14 @@ describe('driving', () => {
     expect(Math.abs(rs.car.speed)).toBeCloseTo(MAX_SPEED * WALL_HIT_KEEP, 0);
   });
 
-  it('the fourth wall hit breaks the car — DNF, whatever the speed', () => {
+  it('the sixth wall hit breaks the car — DNF, whatever the speed', () => {
     const rs = createRaceState(straight);
     rs.phase = 'racing';
     rs.startedAt = performance.now();
     rs.car.heading = 0.02;
     rs.throttle = 0;
 
-    for (let hit = 1; hit <= 3; hit++) {
+    for (let hit = 1; hit <= 5; hit++) {
       rs.car.speed = 5;          // slow taps — still count as damage
       rs.car.x = straight.points[0].x + WALL_LIMIT + 10;
       rs.touchingWall = false;   // simulate leaving the wall between touches
@@ -109,7 +109,7 @@ describe('driving', () => {
     rs.car.x = straight.points[0].x + WALL_LIMIT + 10;
     rs.touchingWall = false;
     stepCar(rs, 1 / 60);
-    expect(rs.wallHits).toBe(4);
+    expect(rs.wallHits).toBe(6);
     expect(rs.phase).toBe('crashed');
     expect(rs.crashCount).toBe(1);
     expect(rs.timeMs).toBeNull();

@@ -35,7 +35,7 @@ export default function DailyRacerRules() {
       <ul>
         <li>Barrier walls line both edges — hitting one at any speed bounces you off and
           scrubs your speed hard. Speed doesn't matter; <strong>damage adds up</strong>.</li>
-        <li>The car survives <strong>3 wall hits</strong>. The <strong>4th hit breaks it</strong> —
+        <li>The car survives <strong>5 wall hits</strong>. The <strong>6th hit breaks it</strong> —
           💥 dead stop, instant DNF. A damage counter appears after your first hit.</li>
         <li>Pass both blue <strong>checkpoint arches in order</strong> — cutting the course
           means the finish won't count until you do.</li>

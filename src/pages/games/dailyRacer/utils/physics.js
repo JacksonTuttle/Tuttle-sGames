@@ -44,9 +44,9 @@ export const WALL_SCRAPE  = 1.4;    // extra drag per second while grinding
 // Wall hits are about ACCUMULATED DAMAGE, not impact speed: every hit —
 // however fast or slow, whatever the angle — just bounces the car (keeping
 // WALL_HIT_KEEP of its speed, plus WALL_SCRAPE drag while grinding). But
-// the car only takes so much: the 4th wall hit of a run breaks it — a dead
-// stop and an instant DNF. Three free hits, then you're done.
-export const MAX_WALL_HITS_BEFORE_CRASH = 4;
+// the car only takes so much: the 6th wall hit of a run breaks it — a dead
+// stop and an instant DNF. Five free hits, then you're done.
+export const MAX_WALL_HITS_BEFORE_CRASH = 6;
 
 /** Angle (radians, 0..PI/2) between the car's heading and the wall's own
  *  direction — 0 means driving parallel to the wall (a graze), PI/2 means
@@ -154,7 +154,7 @@ export function stepCar(rs, dt) {
     car.x = np.x + px * clamped;
     car.z = np.z + pz * clamped;
     if (!rs.touchingWall) {
-      // Speed doesn't matter — every hit bounces, but the 4th one breaks
+      // Speed doesn't matter — every hit bounces, but the 6th one breaks
       // the car: dead stop, immediate DNF.
       rs.wallHits += 1;
       const isCrash = rs.wallHits >= MAX_WALL_HITS_BEFORE_CRASH;

@@ -92,7 +92,7 @@ export default function DailyRacerGame() {
   const [hudTime, setHudTime] = useState(0);
   const [hudSpeed, setHudSpeed] = useState(0);
   const [hudCp, setHudCp] = useState(0);
-  const [hudHits, setHudHits] = useState(0); // wall hits this run — 3 free, the 4th breaks the car
+  const [hudHits, setHudHits] = useState(0); // wall hits this run — 5 free, the 6th breaks the car
   const [finalMs, setFinalMs] = useState(null);
   const [jumpMsg, setJumpMsg] = useState(false);
   const [finishAheadMsg, setFinishAheadMsg] = useState(false);
@@ -918,8 +918,8 @@ export default function DailyRacerGame() {
         <div className="dr-timer">{formatRaceTime(runPhase === 'finished' ? finalMs : hudTime)}</div>
         <div className="dr-speed">{hudSpeed} <span>km/h</span></div>
         {hudHits > 0 && runPhase === 'racing' && (
-          <div className="dr-damage" style={{ color: hudHits >= 3 ? '#f87171' : '#facc15' }}>
-            🔧 Damage {Math.min(hudHits, 3)}/3{hudHits >= 3 ? ' — one more breaks the car!' : ''}
+          <div className="dr-damage" style={{ color: hudHits >= 5 ? '#f87171' : '#facc15' }}>
+            🔧 Damage {Math.min(hudHits, 5)}/5{hudHits >= 5 ? ' — one more breaks the car!' : ''}
           </div>
         )}
         {runPhase === 'racing' && isPracticeRef.current && deltaMs != null && (
