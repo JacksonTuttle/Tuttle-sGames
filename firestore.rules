@@ -328,7 +328,7 @@ service cloud.firestore {
         'Grand Loop': 24554, 'Switchback Summit': 24336, 'Velocity Vale': 36543,
         'The Corkscrew': 20478, 'Twin Rivers': 28532, 'Apex Alley': 29217,
         'Coastal Cruise': 34684, 'Thunder Road': 26586, 'The Gauntlet Run': 27913,
-        'Red Bull Ring': 23891
+        'F1 Redbull Ring': 23891, 'F1 Canada': 25239
       };
     }
     function isPlausibleRacerTime(data, field) {

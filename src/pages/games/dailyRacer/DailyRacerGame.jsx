@@ -60,8 +60,9 @@ export default function DailyRacerGame() {
   const [leaderboard, setLeaderboard] = useState([]);
   const [lbLoaded, setLbLoaded] = useState(false);
   const [showPicker, setShowPicker] = useState(false);
+  const [pickerMode, setPickerMode] = useState('practice'); // 'practice' | 'setDaily' — what selecting a track does
   const [trackSort, setTrackSort] = useState('name'); // 'name' | 'length' | 'difficulty' — admin track picker
-  const [adminConfirm, setAdminConfirm] = useState(null); // 'reset' | 'track'
+  const [adminConfirm, setAdminConfirm] = useState(null); // { type: 'reset' } | { type: 'track', track }
   const [leaveConfirm, setLeaveConfirm] = useState(false);
   const [lbDate, setLbDate] = useState(todayDateStr());
   const [lbBoard, setLbBoard] = useState('official'); // 'official' | 'best'
@@ -551,11 +552,12 @@ export default function DailyRacerGame() {
     setBootState('menu');
   }, []);
 
-  const doAdminChangeTrack = useCallback(async () => {
+  // Admin picks the replacement track explicitly (from the same picker used
+  // for practice-any-track) — resets everyone's times and ghost for today.
+  const doAdminChangeTrack = useCallback(async (next) => {
     const ok = await resetAllDailyRacerTimes();
-    if (!ok) { alert('Reset failed — check Firestore rules.'); return; }
+    if (!ok) { alert('Reset failed — check Firestore rules for dailyRacerTimes.'); return; }
     trackVersionRef.current += 1;
-    const next = getDailyTrack(`${dateStr.current}_v${trackVersionRef.current}`, TRACKS, [track?.name]);
     try {
       await setTrackOverride(dateStr.current, next.name, trackVersionRef.current);
     } catch {
@@ -570,22 +572,23 @@ export default function DailyRacerGame() {
     personalBestSectorsRef.current = [null, null, null];
     setPersonalBestSectors([null, null, null]);
     setBootState('menu');
-  }, [track]);
+  }, []);
 
   const adminConfirmModal = adminConfirm ? (
     <ConfirmModal
-      title={adminConfirm === 'reset' ? 'Reset All Times?' : "Change Today's Track?"}
-      message={adminConfirm === 'reset'
+      title={adminConfirm.type === 'reset' ? 'Reset All Times?' : `Set Today's Track to ${adminConfirm.track?.name}?`}
+      message={adminConfirm.type === 'reset'
         ? "This deletes EVERY player's time for today. It can't be undone."
-        : "This resets today's times and gives ALL players a different track."}
+        : `This resets today's times and gives ALL players ${adminConfirm.track?.name} as today's track.`}
       actions={[
         {
-          label: adminConfirm === 'reset' ? 'Yes, Reset Times' : 'Yes, Change Track',
+          label: adminConfirm.type === 'reset' ? 'Yes, Reset Times' : `Yes, Set ${adminConfirm.track?.name}`,
           className: 'golf-btn danger',
           onClick: () => {
-            const kind = adminConfirm;
+            const pending = adminConfirm;
             setAdminConfirm(null);
-            (kind === 'reset' ? doAdminResetTimes : doAdminChangeTrack)();
+            if (pending.type === 'reset') doAdminResetTimes();
+            else doAdminChangeTrack(pending.track);
           },
         },
         { label: 'Cancel', className: 'golf-btn', onClick: () => setAdminConfirm(null) },
@@ -628,12 +631,14 @@ export default function DailyRacerGame() {
       <div className="dg-screen">
         <div className="dg-header">
           <button className="dg-back-btn" onClick={() => setShowPicker(false)}>&#8592;</button>
-          <h2>Pick a Track</h2>
+          <h2>{pickerMode === 'setDaily' ? "Set Today's Track" : 'Pick a Track'}</h2>
           <span className="dg-date" style={{ color: '#f87171' }}>Admin</span>
         </div>
         <div className="dg-scroll">
           <p style={{ fontSize: '0.78rem', color: 'rgba(255,255,255,0.4)', textAlign: 'center', margin: '0 0 12px' }}>
-            Runs as practice — time is not submitted.
+            {pickerMode === 'setDaily'
+              ? "The selected track replaces today's track for ALL players and resets today's times."
+              : 'Runs as practice — time is not submitted.'}
           </p>
           <div style={{ display: 'flex', gap: 6, marginBottom: 10 }}>
             {sortBtn('name', 'Name')}
@@ -643,7 +648,11 @@ export default function DailyRacerGame() {
           {[...TRACKS].sort(SORTERS[trackSort]).map(t => (
             <button
               key={t.name}
-              onClick={() => { setShowPicker(false); startRun(t, true); }}
+              onClick={() => {
+                setShowPicker(false);
+                if (pickerMode === 'setDaily') setAdminConfirm({ type: 'track', track: t });
+                else startRun(t, true);
+              }}
               style={{
                 display: 'flex', alignItems: 'center', gap: 12, width: '100%',
                 background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)',
@@ -752,13 +761,13 @@ export default function DailyRacerGame() {
             View Leaderboard
           </button>
           {admin && <>
-            <button className="dg-btn" style={{ marginTop: 10, ...adminBtnStyle }} onClick={() => setAdminConfirm('track')}>
-              Admin: Change Track
+            <button className="dg-btn" style={{ marginTop: 10, ...adminBtnStyle }} onClick={() => { setPickerMode('setDaily'); setShowPicker(true); }}>
+              Admin: Set Today's Track
             </button>
-            <button className="dg-btn" style={{ marginTop: 6, ...adminBtnStyle }} onClick={() => setAdminConfirm('reset')}>
+            <button className="dg-btn" style={{ marginTop: 6, ...adminBtnStyle }} onClick={() => setAdminConfirm({ type: 'reset' })}>
               Admin: Reset Times
             </button>
-            <button className="dg-btn" style={{ marginTop: 6, ...adminBtnStyle }} onClick={() => setShowPicker(true)}>
+            <button className="dg-btn" style={{ marginTop: 6, ...adminBtnStyle }} onClick={() => { setPickerMode('practice'); setShowPicker(true); }}>
               Admin: Race Any Track
             </button>
           </>}

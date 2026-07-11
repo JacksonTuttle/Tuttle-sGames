@@ -555,7 +555,7 @@ const DEFS = [
     // segment builder here has no elevation. Width/wallGap vary a lot on
     // purpose: tight and wall-hugging through the braking zones and infield,
     // wide with a big grass margin on the two long straights.
-    name: 'Red Bull Ring', difficulty: 'Hard',
+    name: 'F1 Redbull Ring', difficulty: 'Hard',
     segments: [
       { type: 'straight', len: 180 },                                     // pit straight
       { type: 'turn', dir: 1, r: 45, deg: 100, width: 12, wallGap: 0.3 },  // T1 — tight braking zone, wall right there
@@ -574,6 +574,38 @@ const DEFS = [
       { type: 'straight', len: 60 },
       { type: 'turn', dir: 1, r: 55, deg: 70 },                           // T10 — final corner
       { type: 'straight', len: 180, width: 15, wallGap: 1 },              // back to the pit straight
+    ],
+  },
+  {
+    // Circuit Gilles Villeneuve, Montréal — the F1 Canadian GP layout,
+    // scaled to this game's engine: the Senna S right after the start, three
+    // rhythm chicanes, L'Épingle (the far hairpin), the long Casino straight,
+    // and the final chicane past the Wall of Champions. Not a literal 1:1
+    // survey — a homage that keeps the lap's shape and character.
+    name: 'F1 Canada', difficulty: 'Medium',
+    segments: [
+      { type: 'straight', len: 150 },                                     // start/finish straight
+      { type: 'turn', dir: -1, r: 55, deg: 35 },                          // T1 — left flick into the Senna S
+      { type: 'turn', dir: 1, r: 38, deg: 160, width: 13, wallGap: 0.5 }, // T2 — tight right wrap
+      { type: 'straight', len: 90 },
+      { type: 'turn', dir: 1, r: 45, deg: 55 },                           // T3 — onto the back side
+      { type: 'straight', len: 120 },
+      { type: 'turn', dir: -1, r: 45, deg: 40 },                          // T4 — chicane
+      { type: 'turn', dir: 1, r: 45, deg: 40 },                           // T5
+      { type: 'straight', len: 130 },
+      { type: 'turn', dir: -1, r: 42, deg: 45 },                          // T6 — chicane
+      { type: 'turn', dir: 1, r: 42, deg: 45 },                           // T7
+      { type: 'straight', len: 200 },
+      { type: 'turn', dir: -1, r: 42, deg: 40 },                          // T8 — chicane
+      { type: 'turn', dir: 1, r: 42, deg: 40 },                           // T9
+      { type: 'straight', len: 300 },
+      { type: 'turn', dir: 1, r: 32, deg: 170, width: 14, wallGap: 1 },   // T10 — L'Épingle hairpin
+      { type: 'straight', len: 450, width: 19, wallGap: 6 },              // Casino straight — wide, flat out
+      { type: 'turn', dir: 1, r: 90, deg: 10 },                           // T12 — flat kink
+      { type: 'straight', len: 100, width: 15, wallGap: 1 },
+      { type: 'turn', dir: 1, r: 40, deg: 50, width: 12, wallGap: 0.3 },  // T13 — final chicane…
+      { type: 'turn', dir: -1, r: 40, deg: 50, width: 12, wallGap: 0.3 }, // T14 — …Wall of Champions on exit
+      { type: 'straight', len: 40 },
     ],
   },
 ];
