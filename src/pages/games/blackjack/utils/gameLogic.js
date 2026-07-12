@@ -21,6 +21,7 @@ export const INSURANCE_DURATION_MS = 8000;
 export const TURN_DURATION_MS = 20000;
 export const PAYOUT_DURATION_MS = 8000;
 export const DEALER_STEP_DELAY_MS = 900;
+export const SEAT_PRESENCE_STALE_MS = 2 * 60 * 1000; // 2 minutes
 
 // ── DECK / SHOE ─────────────────────────────────────────────────────────────
 
@@ -187,6 +188,7 @@ export function createInitialTable() {
     payoutEndsAt: null,
     roundNumber: 1,
     queue: [],
+    presence: {},
   };
 }
 
@@ -237,6 +239,29 @@ export function joinQueue(table, uid, name, photoURL = null) {
 
 export function leaveQueue(table, uid) {
   return { ...table, queue: (table.queue || []).filter(q => q.uid !== uid) };
+}
+
+// Frees any occupied seat whose player hasn't heartbeated recently (see the
+// `presence.{uid}` writes in BlackjackTable.jsx) — closing the tab, or just
+// losing connection, otherwise leaves a seat nobody will ever act on. That's
+// worse than it sounds: if EVERY occupied seat is stuck like this, dealRound's
+// "nobody's actually bet" branch fires every round and returns early without
+// ever touching idleRounds, so the existing 3-idle-rounds eviction never even
+// starts counting — the table (and anyone queued behind it) is stuck forever.
+// A seat with NO presence entry at all (e.g. one that went stale before this
+// feature shipped) counts as maximally stale, so already-stuck seats self-heal
+// on the very first sweep after deploy. Reuses standUp() — the same "leave"
+// path a human uses — so a betting-phase seat with no hand vacates (or hands
+// to the queue) immediately, and a seat mid-round finishes the round first.
+export function sweepStaleSeats(table, now = Date.now(), staleMs = SEAT_PRESENCE_STALE_MS) {
+  const presence = table.presence || {};
+  let next = table;
+  table.seats.forEach((seat, i) => {
+    if (!seat.occupied || !seat.uid || seat.leavingAfterRound) return;
+    const lastSeen = presence[seat.uid] || 0;
+    if (now - lastSeen > staleMs) next = standUp(next, i, null);
+  });
+  return next;
 }
 
 // ── BETTING ──────────────────────────────────────────────────────────────────

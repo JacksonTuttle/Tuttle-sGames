@@ -276,10 +276,13 @@ export function resolveCarCollisions(cars) {
   }
 }
 
+// topSpeedFrac caps the AI's straight-line top speed as a fraction of
+// MAX_SPEED (the fastest a human can drive): hard drives flat out — the same
+// ceiling a human has — medium is held back a bit, easy more so.
 const AI_PROFILES = {
-  easy:   { lookahead: 8,  maxThrottleTurn: 0.60, brakeAngleThresh: 0.25, reactionSec: 1.0 },
-  medium: { lookahead: 12, maxThrottleTurn: 0.78, brakeAngleThresh: 0.35, reactionSec: 0.45 },
-  hard:   { lookahead: 18, maxThrottleTurn: 0.90, brakeAngleThresh: 0.50, reactionSec: 0 },
+  easy:   { lookahead: 8,  maxThrottleTurn: 0.60, brakeAngleThresh: 0.25, reactionSec: 1.0,  topSpeedFrac: 0.72 },
+  medium: { lookahead: 12, maxThrottleTurn: 0.78, brakeAngleThresh: 0.35, reactionSec: 0.45, topSpeedFrac: 0.86 },
+  hard:   { lookahead: 18, maxThrottleTurn: 0.90, brakeAngleThresh: 0.50, reactionSec: 0,    topSpeedFrac: 1.0 },
 };
 
 /** AI driver. Steering is Stanley-style centerline tracking — align with the
@@ -429,7 +432,7 @@ export function computeGpAIInput(rs, difficulty = 'medium', others = []) {
   while (curveDiff > Math.PI) curveDiff -= Math.PI * 2;
   while (curveDiff < -Math.PI) curveDiff += Math.PI * 2;
   const curveSeverity = Math.min(1, Math.abs(curveDiff) / profile.brakeAngleThresh);
-  let throttle = 1 - curveSeverity * (1 - profile.maxThrottleTurn);
+  let throttle = profile.topSpeedFrac * (1 - curveSeverity * (1 - profile.maxThrottleTurn));
   if (boxedIn) throttle = Math.min(throttle, 0.8);   // traffic ahead on both sides — lift a touch
 
   return { throttle, steer };

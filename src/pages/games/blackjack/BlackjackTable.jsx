@@ -1,6 +1,6 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { doc, onSnapshot, runTransaction } from 'firebase/firestore';
+import { doc, onSnapshot, runTransaction, updateDoc } from 'firebase/firestore';
 import { db, auth } from '../../../firebase';
 import PlayingCard from '../../../components/PlayingCard';
 import PlayerAvatar from '../../../components/PlayerAvatar';
@@ -16,7 +16,7 @@ import { playTurnChime, playBJWinSound, playBJLoseSound, playCardDrawSound } fro
 import {
   createInitialTable, dealRound, applyPlayerAction, advanceAfterAction,
   runDealerTurn, startBettingPhase, sitDown, standUp, placeBet, handValue,
-  placeInsurance, resolveInsurancePhase, joinQueue, leaveQueue,
+  placeInsurance, resolveInsurancePhase, joinQueue, leaveQueue, sweepStaleSeats,
   BET_DENOMINATIONS, NUM_SEATS,
 } from './utils/gameLogic';
 import '../golf/css/Golf.css';
@@ -152,6 +152,23 @@ export default function BlackjackTable() {
     return () => clearInterval(id);
   }, []);
 
+  // ── PRESENCE HEARTBEAT (while seated) ────────────────────────────────────
+  // Lets any client's tick notice a seat whose player closed the tab (or lost
+  // connection) and free it — see sweepStaleSeats. Only written while
+  // actually seated; spectators/queued players don't hold up anything.
+  const isSeatedRef = useRef(false);
+  isSeatedRef.current = !!table?.seats?.some(s => s.uid === myUid);
+  useEffect(() => {
+    if (!myUid) return;
+    const ping = () => {
+      if (!isSeatedRef.current) return;
+      updateDoc(TABLE_REF, { [`presence.${myUid}`]: Date.now() }).catch(() => {});
+    };
+    ping();
+    const id = setInterval(ping, 8000);
+    return () => clearInterval(id);
+  }, [myUid]);
+
   // ── PHASE TRANSITION TICK (any client can drive the table forward) ──────────
   const tick = useCallback(async () => {
     try {
@@ -160,6 +177,16 @@ export default function BlackjackTable() {
         if (!snap.exists()) return;
         const t = snap.data();
         const time = Date.now();
+
+        // Free any seat whose player went stale (closed the tab, lost
+        // connection) before doing anything phase-specific this tick — a
+        // seat nobody will ever act on can otherwise block the table (and
+        // anyone queued behind it) forever. See sweepStaleSeats.
+        const swept = sweepStaleSeats(t, time);
+        if (swept !== t) {
+          tx.set(TABLE_REF, swept);
+          return; // let the next tick handle whatever phase transition follows
+        }
 
         if (t.phase === 'betting') {
           if (time >= t.bettingEndsAt) tx.set(TABLE_REF, dealRound(t));
@@ -499,7 +526,10 @@ export default function BlackjackTable() {
   if (loading || !table) {
     return (
       <div className="golf-container bj-scope">
-        <div className="golf-header"><h2><LoadingDots label="Loading table" /></h2></div>
+        <div className="golf-header">
+          <button className="golf-back-btn" onClick={() => navigate('/home')}>&#8592;</button>
+          <h2><LoadingDots label="Loading table" /></h2>
+        </div>
       </div>
     );
   }

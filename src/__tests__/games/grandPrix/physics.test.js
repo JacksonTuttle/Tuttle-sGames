@@ -280,7 +280,9 @@ describe('computeGpAIInput', () => {
     rs.car.x = straight.points[100].x;
     rs.car.z = straight.points[100].z;
     rs.car.heading = straight.headings[100];
-    const { throttle } = computeGpAIInput(rs, 'medium');
+    // 'hard' has no top-speed cap (see the difficulty speed-cap tests below),
+    // so a straight should still read as literally full throttle.
+    const { throttle } = computeGpAIInput(rs, 'hard');
     expect(throttle).toBeCloseTo(1, 1);
   });
 
@@ -343,6 +345,24 @@ describe('computeGpAIInput', () => {
     const mid = mk();
     mid.raceTimeSec = 0.5;
     expect(computeGpAIInput(mid, 'medium').throttle).toBeGreaterThan(0);
+  });
+
+  it('top speed on a straight: hard = max (a human\'s ceiling), medium < hard, easy < medium', () => {
+    const mk = () => {
+      const rs = createGpCarState(straight, 3);
+      rs.raceTimeSec = 30; // past every difficulty's start-reaction window
+      rs.nearestIdx = 100;
+      rs.car.x = straight.points[100].x;
+      rs.car.z = straight.points[100].z;
+      rs.car.heading = straight.headings[100];
+      return rs;
+    };
+    const hard = computeGpAIInput(mk(), 'hard').throttle;
+    const medium = computeGpAIInput(mk(), 'medium').throttle;
+    const easy = computeGpAIInput(mk(), 'easy').throttle;
+    expect(hard).toBeCloseTo(1, 1);       // no cap — the same ceiling a human has
+    expect(medium).toBeLessThan(hard);
+    expect(easy).toBeLessThan(medium);
   });
 
   it('offsets to the open side to overtake instead of ramming the car ahead', () => {

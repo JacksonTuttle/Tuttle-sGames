@@ -4,7 +4,7 @@ import {
   evaluatePerfectPairs, evaluate21Plus3, createShoe, createInitialTable,
   dealRound, applyPlayerAction, advanceAfterAction, runDealerTurn,
   startBettingPhase, sitDown, standUp, placeBet, joinQueue, leaveQueue,
-  placeInsurance, resolveInsurancePhase,
+  placeInsurance, resolveInsurancePhase, sweepStaleSeats, SEAT_PRESENCE_STALE_MS,
   NUM_SEATS, BET_DENOMINATIONS,
 } from '../../../pages/games/blackjack/utils/gameLogic';
 
@@ -339,6 +339,61 @@ describe('sit / stand', () => {
     expect(table.seats[0].uid).toBe('uid2');
     expect(table.seats[0].photoURL).toBe('https://example.com/bob.jpg');
     expect(table.queue).toHaveLength(0);
+  });
+});
+
+describe('sweepStaleSeats', () => {
+  const now = 1_000_000;
+
+  it('leaves a seat alone whose presence heartbeat is recent', () => {
+    let table = createInitialTable();
+    table = sitDown(table, 0, 'uid1', 'Alice');
+    table = { ...table, presence: { uid1: now - 5000 } };
+    const swept = sweepStaleSeats(table, now);
+    expect(swept.seats[0].uid).toBe('uid1');
+  });
+
+  it('frees a betting-phase seat whose presence is older than the stale window', () => {
+    let table = createInitialTable();
+    table = sitDown(table, 0, 'uid1', 'Alice');
+    table = { ...table, presence: { uid1: now - SEAT_PRESENCE_STALE_MS - 1 } };
+    const swept = sweepStaleSeats(table, now);
+    expect(swept.seats[0].occupied).toBe(false);
+  });
+
+  it('treats a seat with NO presence entry at all as maximally stale', () => {
+    // Covers seats that went stale before this feature existed, or a
+    // heartbeat that's never fired for any reason — must self-heal, not
+    // get a free pass just because the field is missing.
+    let table = createInitialTable();
+    table = sitDown(table, 0, 'uid1', 'Alice');
+    expect(table.presence?.uid1).toBeUndefined();
+    const swept = sweepStaleSeats(table, now);
+    expect(swept.seats[0].occupied).toBe(false);
+  });
+
+  it('flags a stale mid-round seat leavingAfterRound instead of yanking it mid-hand', () => {
+    let table = createInitialTable();
+    table = sitDown(table, 0, 'uid1', 'Alice');
+    table = placeBet(table, 0, 10);
+    table = dealRound(table);
+    table = { ...table, presence: { uid1: now - SEAT_PRESENCE_STALE_MS - 1 } };
+    const swept = sweepStaleSeats(table, now);
+    expect(swept.seats[0].occupied).toBe(true);
+    expect(swept.seats[0].leavingAfterRound).toBe(true);
+  });
+
+  it('is a no-op (same object) when nothing is stale', () => {
+    let table = createInitialTable();
+    table = sitDown(table, 0, 'uid1', 'Alice');
+    table = { ...table, presence: { uid1: now } };
+    expect(sweepStaleSeats(table, now)).toBe(table);
+  });
+
+  it('ignores empty seats and legacy no-uid occupied seats', () => {
+    const table = createInitialTable();
+    table.seats[2] = { ...table.seats[2], occupied: true, uid: null, name: 'Ghost' };
+    expect(sweepStaleSeats(table, now)).toBe(table);
   });
 });
 
