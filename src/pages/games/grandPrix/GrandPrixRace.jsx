@@ -33,6 +33,7 @@ import { startingGridPosition, formatGap } from './utils/roomLogic';
 import GrandPrixScene from './GrandPrixScene';
 import ConfirmModal from '../../../components/ConfirmModal';
 import { setActiveGame, clearActiveGame } from '../../../utils/friends';
+import { recordGrandPrixResult } from '../../../utils/grandPrix';
 import { playRaceBeep, playRaceGo, playBJWinSound, playGolfWallSound, playGoingOutSound } from '../../../utils/sound';
 import { shortName } from '../../../utils/format';
 import LoadingDots from '../../../components/LoadingDots';
@@ -201,9 +202,19 @@ export default function GrandPrixRace() {
   }, [roomId, myUid, simulatedByMe]);
 
   // ── RACE END FLAG (all clients just watch status) ─────────────────────────
+  const recordedStatsRef = useRef(false);
   useEffect(() => {
-    if (roomData?.status === 'finished') raceEndedRef.current = true;
-  }, [roomData?.status]);
+    if (roomData?.status !== 'finished') return;
+    raceEndedRef.current = true;
+    // Career stats: each player records their own final placement once
+    if (!recordedStatsRef.current && myUid) {
+      const mine = (roomData.results || []).find((r) => r.uid === myUid);
+      if (mine) {
+        recordedStatsRef.current = true;
+        recordGrandPrixResult(myUid, mine.place);
+      }
+    }
+  }, [roomData?.status, roomData?.results, myUid]);
 
   // ── JOYSTICK INPUT (same feel as Daily Racer) ─────────────────────────────
   const joyBaseRef = useRef(null);

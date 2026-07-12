@@ -44,6 +44,16 @@ export async function fetchStats(uid) {
         runnerUps: data.golfRunnerUps      || 0,
         thirds:    data.golfThirds         || 0,
       },
+      dailyRacer: {
+        wins:      data.racerWins      || 0,
+        runnerUps: data.racerRunnerUps || 0,
+        thirds:    data.racerThirds    || 0,
+      },
+      grandPrix: {
+        races:   data.gpRaces   || 0,
+        wins:    data.gpWins    || 0,
+        podiums: data.gpPodiums || 0,
+      },
     };
   } catch {
     return { winStreak: 0, longestWinStreak: 0, totalPlaySeconds: 0, games: {} };

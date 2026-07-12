@@ -123,6 +123,46 @@ export default function MyStatsPage() {
                 </div>
               </div>
             )}
+
+            {stats.dailyRacer && (stats.dailyRacer.wins + stats.dailyRacer.runnerUps + stats.dailyRacer.thirds) > 0 && (
+              <div className="settings-section">
+                <h2 className="settings-section-label">Daily Time Trial</h2>
+                <div className="golf-score-row">
+                  <span>🥇 Daily Wins</span>
+                  <span><strong>{stats.dailyRacer.wins}</strong></span>
+                </div>
+                <div className="golf-score-row">
+                  <span>🥈 Runner-ups</span>
+                  <span><strong>{stats.dailyRacer.runnerUps}</strong></span>
+                </div>
+                <div className="golf-score-row">
+                  <span>🥉 Third Places</span>
+                  <span><strong>{stats.dailyRacer.thirds}</strong></span>
+                </div>
+              </div>
+            )}
+
+            {stats.grandPrix && stats.grandPrix.races > 0 && (
+              <div className="settings-section">
+                <h2 className="settings-section-label">Grand Prix</h2>
+                <div className="golf-score-row">
+                  <span>🏁 Races</span>
+                  <span><strong>{stats.grandPrix.races}</strong></span>
+                </div>
+                <div className="golf-score-row">
+                  <span>🥇 Wins</span>
+                  <span><strong>{stats.grandPrix.wins}</strong></span>
+                </div>
+                <div className="golf-score-row">
+                  <span>🏆 Podiums (Top 3)</span>
+                  <span><strong>{stats.grandPrix.podiums}</strong></span>
+                </div>
+                <div className="golf-score-row">
+                  <span>Win Rate</span>
+                  <span><strong>{Math.round((stats.grandPrix.wins / stats.grandPrix.races) * 100)}%</strong></span>
+                </div>
+              </div>
+            )}
           </>
         )}
       </div>

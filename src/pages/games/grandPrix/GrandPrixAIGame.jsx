@@ -8,6 +8,7 @@ import { useState, useRef, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { auth } from '../../../firebase';
 import { setActiveGame, clearActiveGame } from '../../../utils/friends';
+import { recordGrandPrixResult } from '../../../utils/grandPrix';
 import { playRaceBeep, playRaceGo, playBJWinSound, playGolfWallSound, playGoingOutSound } from '../../../utils/sound';
 import { TRACKS } from '../dailyRacer/utils/tracks';
 import { formatRaceTime } from '../dailyRacer/utils/physics';
@@ -304,7 +305,11 @@ export default function GrandPrixAIGame() {
       const entries = playersRef.current.map((p) => ({ uid: p.uid, rs: cars[p.uid] }));
       // Only the human can DNF (by missing the finish window) — unfinished
       // AI just show their laps.
-      setResults(computeResults(entries).map((r) => ({ ...r, dnf: r.uid === MY_UID && r.timeMs == null })));
+      const res = computeResults(entries).map((r) => ({ ...r, dnf: r.uid === MY_UID && r.timeMs == null }));
+      setResults(res);
+      // Career stats: solo races count too
+      const mine = res.find((r) => r.uid === MY_UID);
+      if (mine) recordGrandPrixResult(auth.currentUser?.uid, mine.place);
     }
   }, []);
 
