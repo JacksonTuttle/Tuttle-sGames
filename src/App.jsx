@@ -1,8 +1,11 @@
 import { useEffect } from "react";
 import { HashRouter as Router, Routes, Route } from "react-router-dom";
+import { onAuthStateChanged } from "firebase/auth";
+import { auth } from "./firebase";
 import ProtectedRoute from "./pages/auth/ProtectedRoute";
 import GameGate from "./pages/games/GameGate";
 import { playClickSound } from "./utils/sound";
+import { syncDisplayName } from "./utils/friends";
 import { usePlaytimeTracker } from "./hooks/usePlaytimeTracker";
 import Login from "./pages/auth/Login";
 import CreateAccount from "./pages/auth/CreateAccount";
@@ -41,6 +44,10 @@ import GlobalDMToast from "./components/GlobalDMToast";
 
 export default function App() {
   usePlaytimeTracker();
+
+  // Keep every signed-in user's displayName mirrored onto their profile doc
+  // — not just when they happen to open the Friends page (see syncDisplayName).
+  useEffect(() => onAuthStateChanged(auth, (user) => { if (user) syncDisplayName(user); }), []);
 
   useEffect(() => {
     const handleClick = (e) => {

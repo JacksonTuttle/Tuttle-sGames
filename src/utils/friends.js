@@ -71,6 +71,28 @@ export async function fetchOrCreateFriendCode(uid, { displayName } = {}) {
   return null;
 }
 
+/**
+ * Mirrors the auth displayName onto users/{uid} (self-write, best-effort).
+ * Called at app start for every signed-in user — previously this only
+ * happened when someone opened the Friends page, so users who never visited
+ * that tab had no name on their profile doc and showed up as "Player" in
+ * everyone's friend lists.
+ */
+export async function syncDisplayName(user) {
+  if (!user?.uid) return;
+  const name = user.displayName || user.email?.split('@')[0];
+  if (!name) return;
+  try {
+    const ref = doc(db, 'users', user.uid);
+    const snap = await getDoc(ref);
+    const data = snap.exists() ? snap.data() : {};
+    // Never fight an admin rename (same guard as the Friends-page sync)
+    if (!data.adminRenamed && data.displayName !== name) {
+      await setDoc(ref, { displayName: name }, { merge: true });
+    }
+  } catch { /* best-effort — retried next app start */ }
+}
+
 /** Looks up a uid from a friend code, or null if no one has claimed it. */
 export async function findUidByFriendCode(code) {
   const trimmed = (code || '').trim().toUpperCase();

@@ -29,24 +29,36 @@ export async function getOrInitUserCoins(uid) {
   return STARTING_COINS;
 }
 
-/** Streams `{ coins, lastBonusDate }`, defaulting coins to STARTING_COINS. */
+/** Streams `{ coins, lastBonusDate }`, defaulting coins to STARTING_COINS.
+ *
+ *  Errors do NOT report fake data and do NOT kill the stream: a Firestore
+ *  listener error is terminal, and the classic trigger is attaching right
+ *  after login before the auth token is ready — which used to leave the
+ *  whole session showing 100 coins ("logging back in reset my coins") and
+ *  popping the daily-bonus modal for people who'd claimed. On error this
+ *  now just re-attaches after a short delay, keeping whatever data was last
+ *  reported. */
 export function listenUserCoins(uid, callback) {
   if (!uid) { callback({ coins: STARTING_COINS, lastBonusDate: null }); return () => {}; }
-  return onSnapshot(
-    doc(db, 'users', uid),
-    snap => {
-      const data = snap.exists() ? snap.data() : {};
-      callback({
-        coins: typeof data.coins === 'number' ? data.coins : STARTING_COINS,
-        lastBonusDate: data.lastBonusDate || null,
-      });
-    },
-    // On a listener ERROR the claim state is UNKNOWN — report undefined, not
-    // null: null means "definitely unclaimed" and made the daily-bonus modal
-    // pop back up for users who had already claimed (whose clicks then
-    // correctly did nothing — the server refuses a double claim).
-    () => callback({ coins: STARTING_COINS, lastBonusDate: undefined })
-  );
+  let unsub = () => {};
+  let retryTimer = null;
+  let stopped = false;
+  const attach = () => {
+    if (stopped) return;
+    unsub = onSnapshot(
+      doc(db, 'users', uid),
+      snap => {
+        const data = snap.exists() ? snap.data() : {};
+        callback({
+          coins: typeof data.coins === 'number' ? data.coins : STARTING_COINS,
+          lastBonusDate: data.lastBonusDate || null,
+        });
+      },
+      () => { retryTimer = setTimeout(attach, 1500); }
+    );
+  };
+  attach();
+  return () => { stopped = true; clearTimeout(retryTimer); unsub(); };
 }
 
 /** True when today's (midnight-CT) bonus hasn't been claimed yet. */
