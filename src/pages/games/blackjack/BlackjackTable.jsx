@@ -419,8 +419,20 @@ export default function BlackjackTable() {
 
   // Fires the INSTANT one of my hands busts, hits 21, doubles, or is a dealt
   // BLACKJACK — even if the turn already advanced in the same table update.
+  // That's not just theoretical: when you're the LAST seat left to act (the
+  // only human at the table, or simply the last one still playing),
+  // applyPlayerAction's advanceAfterAction finds no next hand and calls
+  // revealDealerHole in that SAME write — so the very first snapshot the
+  // client ever sees already has phase 'dealerTurn' (or, if the dealer
+  // resolves instantly, 'payout'). Restricting this to 'playerTurns' only
+  // meant that exact case — hitting into 21/a bust, or doubling — never
+  // flashed at all. Hand cards themselves are untouched by dealerTurn/
+  // payout (only dealer cards and result/payout fields change), so it's
+  // safe to still catch them here; the flashedHandRef key (below) already
+  // prevents any double-fire once the round moves on.
   useEffect(() => {
-    const inPlay = table?.phase === 'playerTurns' || table?.phase === 'insurance';
+    const inPlay = table?.phase === 'playerTurns' || table?.phase === 'insurance'
+      || table?.phase === 'dealerTurn' || table?.phase === 'payout';
     if (!inPlay || !mySeatLive?.hands?.length) return;
     mySeatLive.hands.forEach((h, hi) => {
       const len = h.cards?.length || 0;
