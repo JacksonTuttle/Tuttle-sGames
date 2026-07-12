@@ -41,7 +41,11 @@ export function listenUserCoins(uid, callback) {
         lastBonusDate: data.lastBonusDate || null,
       });
     },
-    () => callback({ coins: STARTING_COINS, lastBonusDate: null })
+    // On a listener ERROR the claim state is UNKNOWN — report undefined, not
+    // null: null means "definitely unclaimed" and made the daily-bonus modal
+    // pop back up for users who had already claimed (whose clicks then
+    // correctly did nothing — the server refuses a double claim).
+    () => callback({ coins: STARTING_COINS, lastBonusDate: undefined })
   );
 }
 
@@ -63,18 +67,28 @@ export function secondsUntilNextBonus() {
 
 /**
  * Claims today's +100 coin bonus if it hasn't been claimed since midnight CT.
- * Returns `{ claimed: boolean, coins }`.
+ * Returns `{ claimed: boolean, coins }`. Throws on write failure (rules
+ * rejection / network) so callers can surface an error instead of silently
+ * doing nothing.
  */
-export async function claimDailyBonus(uid) {
+export async function claimDailyBonus(uid, _retried = false) {
   if (!uid) return { claimed: false, coins: STARTING_COINS };
   const ref = doc(db, 'users', uid);
   // A transaction closes the read-then-write gap: Firestore re-runs this if the
   // doc changed since the read, so simultaneous calls can't all see the same
   // stale lastBonusDate and all pass the claim check (the security rules also
   // enforce the exact +100/date-advance shape server-side as the real backstop).
-  return runTransaction(db, async (tx) => {
+  const result = await runTransaction(db, async (tx) => {
     const snap = await tx.get(ref);
-    const data = snap.exists() ? snap.data() : {};
+    // No profile doc yet: a claim write here would be a CREATE with
+    // coins=200, which the security rules reject (creates must start at
+    // exactly 100 coins). Create the plain starting doc first, then retry
+    // the claim as a normal update.
+    if (!snap.exists()) {
+      tx.set(ref, { coins: STARTING_COINS });
+      return { claimed: false, coins: STARTING_COINS, needsRetry: true };
+    }
+    const data = snap.data();
     const current = typeof data.coins === 'number' ? data.coins : STARTING_COINS;
 
     if (!canClaimDailyBonus(data.lastBonusDate)) {
@@ -89,6 +103,8 @@ export async function claimDailyBonus(uid) {
     }, { merge: true });
     return { claimed: true, coins };
   });
+  if (result.needsRetry && !_retried) return claimDailyBonus(uid, true);
+  return result;
 }
 
 // ── ADMIN TOOLS ───────────────────────────────────────────────────────────────

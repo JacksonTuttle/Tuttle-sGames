@@ -4,7 +4,7 @@ import { ChevronDown, ChevronUp } from "lucide-react";
 import { auth } from "../firebase";
 import { isAdmin, isBetaEmail, listenGameStatus, listenBetaEmails, statusFor, HIDDEN_FOR_NON_ADMIN, HIDDEN_FOR_BETA } from "../utils/admin";
 import { fetchWinStreak } from "../utils/winStreak";
-import { listenUserCoins, claimDailyBonus, canClaimDailyBonus, DAILY_BONUS_AMOUNT } from "../utils/coins";
+import { listenUserCoins, claimDailyBonus, canClaimDailyBonus, bonusDateStr, DAILY_BONUS_AMOUNT } from "../utils/coins";
 import "./css/GamesPage.css";
 
 const ADMIN_BADGE_LABELS = {
@@ -38,21 +38,41 @@ export default function GamesPage() {
   // ── Daily coin bonus — resets at midnight CT, claimable right from here ───
   const [coinsData, setCoinsData] = useState({ coins: 0, lastBonusDate: undefined });
   const [justClaimed, setJustClaimed] = useState(false);
+  const [claimBusy, setClaimBusy] = useState(false);
+  const [claimError, setClaimError] = useState('');
+  // Local record of "handled today" — the modal must close on ANY click
+  // outcome (claimed now, or already claimed elsewhere) without waiting on
+  // the Firestore listener, which is what left users staring at a modal
+  // whose button "did nothing".
+  const [claimHandledFor, setClaimHandledFor] = useState(null);
   useEffect(() => {
     const uid = auth.currentUser?.uid;
     if (!uid) return;
     return listenUserCoins(uid, setCoinsData);
   }, []);
 
-  const bonusReady = coinsData.lastBonusDate !== undefined && canClaimDailyBonus(coinsData.lastBonusDate);
+  const bonusReady = claimHandledFor !== bonusDateStr()
+    && coinsData.lastBonusDate !== undefined
+    && canClaimDailyBonus(coinsData.lastBonusDate);
 
   const handleClaimBonus = async () => {
     const uid = auth.currentUser?.uid;
-    if (!uid) return;
-    const res = await claimDailyBonus(uid);
-    if (res.claimed) {
-      setJustClaimed(true);
-      setTimeout(() => setJustClaimed(false), 5000);
+    if (!uid || claimBusy) return;
+    setClaimBusy(true);
+    setClaimError('');
+    try {
+      const res = await claimDailyBonus(uid);
+      // Either we just claimed it, or it was already claimed (another
+      // device/tab) — both mean this modal is done for today.
+      setClaimHandledFor(bonusDateStr());
+      if (res.claimed) {
+        setJustClaimed(true);
+        setTimeout(() => setJustClaimed(false), 5000);
+      }
+    } catch {
+      setClaimError("Couldn't claim the bonus — check your connection and tap again.");
+    } finally {
+      setClaimBusy(false);
     }
   };
 
@@ -96,9 +116,14 @@ export default function GamesPage() {
               Your daily <strong>+{DAILY_BONUS_AMOUNT} coins</strong> are ready.
               <br />New bonus every day at midnight.
             </p>
-            <button className="games-bonus-claim" onClick={handleClaimBonus}>
-              Claim {DAILY_BONUS_AMOUNT} Coins
+            <button className="games-bonus-claim" onClick={handleClaimBonus} disabled={claimBusy}>
+              {claimBusy ? 'Claiming…' : `Claim ${DAILY_BONUS_AMOUNT} Coins`}
             </button>
+            {claimError && (
+              <p style={{ color: '#f87171', fontSize: '0.82rem', marginTop: 10, marginBottom: 0 }}>
+                {claimError}
+              </p>
+            )}
           </div>
         </div>
       )}
