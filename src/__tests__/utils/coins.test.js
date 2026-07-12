@@ -5,18 +5,17 @@ vi.mock('../../firebase', () => ({ db: {} }));
 
 const mockGetDoc = vi.fn();
 const mockSetDoc = vi.fn();
+const mockUpdateDoc = vi.fn();
 const mockOnSnapshot = vi.fn();
 
 vi.mock('firebase/firestore', () => ({
   doc: vi.fn((_db, col, id) => ({ _col: col, _id: id })),
   getDoc: (...args) => mockGetDoc(...args),
   setDoc: (...args) => mockSetDoc(...args),
+  updateDoc: (...args) => mockUpdateDoc(...args),
+  increment: vi.fn((n) => ({ _increment: n })),
   onSnapshot: (...args) => mockOnSnapshot(...args),
   serverTimestamp: vi.fn(() => 'SERVER_TS'),
-  runTransaction: (_db, fn) => fn({
-    get: (...args) => mockGetDoc(...args),
-    set: (...args) => mockSetDoc(...args),
-  }),
 }));
 
 beforeEach(() => vi.clearAllMocks());
@@ -59,23 +58,40 @@ describe('canClaimDailyBonus / secondsUntilNextBonus', () => {
 });
 
 describe('claimDailyBonus', () => {
-  it('credits +100 and stamps today when unclaimed today', async () => {
-    mockGetDoc.mockResolvedValue({ exists: () => true, data: () => ({ coins: 100, lastBonusDate: '2020-01-01' }) });
-    mockSetDoc.mockResolvedValue();
+  it('claims via a blind server-side increment (+100) with today stamped', async () => {
+    mockUpdateDoc.mockResolvedValue();
     const result = await coins.claimDailyBonus('uid1');
-    expect(result).toEqual({ claimed: true, coins: 200 });
-    expect(mockSetDoc).toHaveBeenCalledWith(
+    expect(result).toEqual({ claimed: true });
+    expect(mockUpdateDoc).toHaveBeenCalledWith(
       expect.anything(),
-      { coins: 200, lastBonusDate: coins.bonusDateStr(), lastDailyBonusAt: 'SERVER_TS' },
-      { merge: true }
+      {
+        coins: { _increment: coins.DAILY_BONUS_AMOUNT },
+        lastBonusDate: coins.bonusDateStr(),
+        lastDailyBonusAt: 'SERVER_TS',
+      }
     );
   });
 
-  it('does not credit twice on the same day', async () => {
-    mockGetDoc.mockResolvedValue({ exists: () => true, data: () => ({ coins: 100, lastBonusDate: coins.bonusDateStr() }) });
+  it('treats a rules rejection (already claimed today) as claimed:false, not an error', async () => {
+    mockUpdateDoc.mockRejectedValue({ code: 'permission-denied' });
     const result = await coins.claimDailyBonus('uid1');
-    expect(result).toEqual({ claimed: false, coins: 100 });
-    expect(mockSetDoc).not.toHaveBeenCalled();
+    expect(result).toEqual({ claimed: false });
+  });
+
+  it('creates the starting profile doc then retries when no doc exists', async () => {
+    mockUpdateDoc
+      .mockRejectedValueOnce({ code: 'not-found' })
+      .mockResolvedValueOnce();
+    mockSetDoc.mockResolvedValue();
+    const result = await coins.claimDailyBonus('uid1');
+    expect(result).toEqual({ claimed: true });
+    expect(mockSetDoc).toHaveBeenCalledWith(expect.anything(), { coins: coins.STARTING_COINS }, { merge: true });
+    expect(mockUpdateDoc).toHaveBeenCalledTimes(2);
+  });
+
+  it('rethrows genuine failures so the UI can show a retry message', async () => {
+    mockUpdateDoc.mockRejectedValue({ code: 'unavailable' });
+    await expect(coins.claimDailyBonus('uid1')).rejects.toMatchObject({ code: 'unavailable' });
   });
 });
 

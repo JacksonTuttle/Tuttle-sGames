@@ -116,7 +116,7 @@ export default function CrapsGame() {
 
   const handleClaimBonus = useCallback(async () => {
     if (!myUid) return;
-    await claimDailyBonus(myUid);
+    await claimDailyBonus(myUid).catch(() => {}); // listener reflects the result; errors just leave the button available
   }, [myUid]);
 
   const handleRoll = useCallback(() => {

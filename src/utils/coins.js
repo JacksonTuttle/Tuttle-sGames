@@ -6,7 +6,7 @@
  * as the Daily Golf course rollover). Coins are spent in Blackjack today and
  * any future games that want a wager.
  */
-import { doc, getDoc, getDocs, onSnapshot, setDoc, serverTimestamp, collection, query, limit, runTransaction } from 'firebase/firestore';
+import { doc, getDoc, getDocs, onSnapshot, setDoc, updateDoc, increment, serverTimestamp, collection, query, limit } from 'firebase/firestore';
 import { db } from '../firebase';
 
 export const STARTING_COINS = 100;
@@ -79,44 +79,41 @@ export function secondsUntilNextBonus() {
 
 /**
  * Claims today's +100 coin bonus if it hasn't been claimed since midnight CT.
- * Returns `{ claimed: boolean, coins }`. Throws on write failure (rules
- * rejection / network) so callers can surface an error instead of silently
- * doing nothing.
+ * Returns `{ claimed: boolean }`. Throws only on genuine failures (network
+ * etc.) so callers can surface a retry message.
+ *
+ * Implementation note: this is a blind `increment(+100)` — no read, no
+ * transaction. The server applies the increment to the REAL balance, so the
+ * security rules' exact-+100 check always matches (the old read-then-write
+ * transaction could race other app writes and get rejected server-side,
+ * which surfaced as "check your connection" errors on perfectly good
+ * connections). Idempotency comes from the rules themselves: they require
+ * lastBonusDate to actually CHANGE, so a second claim on the same CT day is
+ * rejected as permission-denied — which we translate to { claimed: false },
+ * not an error.
  */
 export async function claimDailyBonus(uid, _retried = false) {
-  if (!uid) return { claimed: false, coins: STARTING_COINS };
+  if (!uid) return { claimed: false };
   const ref = doc(db, 'users', uid);
-  // A transaction closes the read-then-write gap: Firestore re-runs this if the
-  // doc changed since the read, so simultaneous calls can't all see the same
-  // stale lastBonusDate and all pass the claim check (the security rules also
-  // enforce the exact +100/date-advance shape server-side as the real backstop).
-  const result = await runTransaction(db, async (tx) => {
-    const snap = await tx.get(ref);
-    // No profile doc yet: a claim write here would be a CREATE with
-    // coins=200, which the security rules reject (creates must start at
-    // exactly 100 coins). Create the plain starting doc first, then retry
-    // the claim as a normal update.
-    if (!snap.exists()) {
-      tx.set(ref, { coins: STARTING_COINS });
-      return { claimed: false, coins: STARTING_COINS, needsRetry: true };
-    }
-    const data = snap.data();
-    const current = typeof data.coins === 'number' ? data.coins : STARTING_COINS;
-
-    if (!canClaimDailyBonus(data.lastBonusDate)) {
-      return { claimed: false, coins: current };
-    }
-
-    const coins = current + DAILY_BONUS_AMOUNT;
-    tx.set(ref, {
-      coins,
+  try {
+    await updateDoc(ref, {
+      coins: increment(DAILY_BONUS_AMOUNT),
       lastBonusDate: bonusDateStr(),
       lastDailyBonusAt: serverTimestamp(),
-    }, { merge: true });
-    return { claimed: true, coins };
-  });
-  if (result.needsRetry && !_retried) return claimDailyBonus(uid, true);
-  return result;
+    });
+    return { claimed: true };
+  } catch (err) {
+    // Already claimed today (the rules refuse a same-date rewrite) — done.
+    if (err?.code === 'permission-denied') return { claimed: false };
+    // No profile doc yet: an update can't create one, and a claim-create
+    // would violate the "new accounts start at exactly 100 coins" rule.
+    // Create the plain starting doc, then retry the claim once.
+    if (err?.code === 'not-found' && !_retried) {
+      await setDoc(ref, { coins: STARTING_COINS }, { merge: true });
+      return claimDailyBonus(uid, true);
+    }
+    throw err;
+  }
 }
 
 // ── ADMIN TOOLS ───────────────────────────────────────────────────────────────
