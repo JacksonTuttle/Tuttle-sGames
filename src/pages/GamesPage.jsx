@@ -43,13 +43,32 @@ export default function GamesPage() {
   // Local record of "handled today" — the modal must close on ANY click
   // outcome (claimed now, or already claimed elsewhere) without waiting on
   // the Firestore listener, which is what left users staring at a modal
-  // whose button "did nothing".
-  const [claimHandledFor, setClaimHandledFor] = useState(null);
+  // whose button "did nothing". Persisted in localStorage because this
+  // component remounts every time the user switches tabs (Friends ⇄ Games),
+  // and plain state reset let the popup reappear after a claim.
+  const [claimHandledFor, setClaimHandledFor] = useState(() => {
+    try { return localStorage.getItem(`dailyBonusHandled_${auth.currentUser?.uid}`) || null; } catch { return null; }
+  });
+  const markBonusHandled = () => {
+    const today = bonusDateStr();
+    setClaimHandledFor(today);
+    try { localStorage.setItem(`dailyBonusHandled_${auth.currentUser?.uid}`, today); } catch { /* best-effort */ }
+  };
   useEffect(() => {
     const uid = auth.currentUser?.uid;
     if (!uid) return;
     return listenUserCoins(uid, setCoinsData);
   }, []);
+
+  // Whenever Firestore confirms today's bonus is claimed (this device or
+  // any other), remember it locally too — belt and suspenders against the
+  // popup ever re-showing on a remount.
+  useEffect(() => {
+    if (coinsData.lastBonusDate === bonusDateStr() && claimHandledFor !== bonusDateStr()) {
+      markBonusHandled();
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [coinsData.lastBonusDate]);
 
   const bonusReady = claimHandledFor !== bonusDateStr()
     && coinsData.lastBonusDate !== undefined
@@ -64,7 +83,7 @@ export default function GamesPage() {
       const res = await claimDailyBonus(uid);
       // Either we just claimed it, or it was already claimed (another
       // device/tab) — both mean this modal is done for today.
-      setClaimHandledFor(bonusDateStr());
+      markBonusHandled();
       if (res.claimed) {
         setJustClaimed(true);
         setTimeout(() => setJustClaimed(false), 5000);
