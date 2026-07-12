@@ -112,6 +112,7 @@ export function createGpCarState(track, totalLaps) {
     lapsCompleted: 0,
     lapTimes: [],
     lapStartedAt: null,
+    raceTimeSec: 0,     // simulated seconds since lights-out (drives AI reaction delays)
     nearestIdx: 0,
     cpNext: 0,
     finishAlongPrev: null,
@@ -138,6 +139,7 @@ export function raceProgress(rs) {
  *  the lap instead of ending the run on the first finish-line crossing. */
 export function stepGpCar(rs, dt) {
   if (rs.phase !== 'racing') return;
+  rs.raceTimeSec = (rs.raceTimeSec || 0) + dt;
   const car = rs.car;
   const th = Math.max(-1, Math.min(1, rs.throttle || 0));
 
@@ -275,9 +277,9 @@ export function resolveCarCollisions(cars) {
 }
 
 const AI_PROFILES = {
-  easy:   { lookahead: 8,  maxThrottleTurn: 0.60, brakeAngleThresh: 0.25 },
-  medium: { lookahead: 12, maxThrottleTurn: 0.78, brakeAngleThresh: 0.35 },
-  hard:   { lookahead: 18, maxThrottleTurn: 0.90, brakeAngleThresh: 0.50 },
+  easy:   { lookahead: 8,  maxThrottleTurn: 0.60, brakeAngleThresh: 0.25, reactionSec: 1.0 },
+  medium: { lookahead: 12, maxThrottleTurn: 0.78, brakeAngleThresh: 0.35, reactionSec: 0.45 },
+  hard:   { lookahead: 18, maxThrottleTurn: 0.90, brakeAngleThresh: 0.50, reactionSec: 0 },
 };
 
 /** AI driver. Steering is Stanley-style centerline tracking — align with the
@@ -295,6 +297,14 @@ const AI_PROFILES = {
  *  open instead of driving into the back of them. */
 export function computeGpAIInput(rs, difficulty = 'medium', others = []) {
   const profile = AI_PROFILES[difficulty] || AI_PROFILES.medium;
+
+  // Start reaction: hard launches the instant the lights go out, medium
+  // hesitates a beat, easy is caught napping — human racers with a sharp
+  // launch gain real ground off the line.
+  if ((rs.raceTimeSec || 0) < profile.reactionSec) {
+    return { throttle: 0, steer: 0 };
+  }
+
   const track = rs.track;
   const pts = track.points;
   const n = pts.length;

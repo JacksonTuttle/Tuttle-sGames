@@ -191,6 +191,7 @@ describe('lap wrap-around (multi-lap loop tracking)', () => {
   it('AI lookahead wraps at the end of the loop so the target is ahead, not behind', () => {
     const n = track.points.length;
     const rs = createGpCarState(track, 3);
+    rs.raceTimeSec = 30;  // mid-race — past the start-reaction window
     rs.nearestIdx = n - 1;
     rs.car.x = track.points[n - 1].x;
     rs.car.z = track.points[n - 1].z;
@@ -274,6 +275,7 @@ describe('computeGpAIInput', () => {
 
   it('drops throttle heading into a sharp curve vs. staying full on a straight', () => {
     const rs = createGpCarState(straight, 3);
+    rs.raceTimeSec = 30;  // mid-race — past the start-reaction window
     rs.nearestIdx = 100;
     rs.car.x = straight.points[100].x;
     rs.car.z = straight.points[100].z;
@@ -323,9 +325,30 @@ describe('computeGpAIInput', () => {
     expect(rs.wallHits).toBe(0); // feedforward steering + physics-aware braking: no wall contact at all
   });
 
+  it('start reaction: hard launches instantly, easy sleeps at the lights', () => {
+    const mk = () => {
+      const rs = createGpCarState(straight, 3);
+      rs.phase = 'racing';
+      rs.startedAt = performance.now();
+      return rs;
+    };
+    // At lights-out (raceTimeSec 0): hard goes, easy and medium hold
+    expect(computeGpAIInput(mk(), 'hard').throttle).toBeGreaterThan(0);
+    expect(computeGpAIInput(mk(), 'medium').throttle).toBe(0);
+    expect(computeGpAIInput(mk(), 'easy').throttle).toBe(0);
+    // After a second of race time, everyone is going
+    const late = mk();
+    late.raceTimeSec = 1.1;
+    expect(computeGpAIInput(late, 'easy').throttle).toBeGreaterThan(0);
+    const mid = mk();
+    mid.raceTimeSec = 0.5;
+    expect(computeGpAIInput(mid, 'medium').throttle).toBeGreaterThan(0);
+  });
+
   it('offsets to the open side to overtake instead of ramming the car ahead', () => {
     const rs = createGpCarState(straight, 3);
     rs.phase = 'racing';
+    rs.raceTimeSec = 30;  // mid-race — past the start-reaction window
     rs.nearestIdx = 50;
     rs.car.x = straight.points[50].x;
     rs.car.z = straight.points[50].z;
