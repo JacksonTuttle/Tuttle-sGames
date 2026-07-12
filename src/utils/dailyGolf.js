@@ -103,9 +103,11 @@ export async function resetAllDailyGolfScores() {
 // day they played that hasn't been counted yet, compute their final rank on
 // that day's board, bump golfWins / golfRunnerUps / golfThirds, and credit
 // the matching PLACEMENT_COINS payout in the same write.
+// Returns a summary of what was just credited (so the UI can tell the player)
+// or null when there was nothing to settle.
 export async function settleDailyPlacements(uid) {
   try {
-    if (!uid) return;
+    if (!uid) return null;
     const userRef = doc(db, 'users', uid);
     const uSnap = await getDoc(userRef);
     const data = uSnap.exists() ? uSnap.data() : {};
@@ -117,12 +119,13 @@ export async function settleDailyPlacements(uid) {
       .filter(ds => ds && ds < today && ds > settledThrough)
       .sort()
       .slice(-14);   // bound the catch-up work
-    if (!days.length) return;
+    if (!days.length) return null;
 
     let wins   = data.golfWins       ?? 0;
     let second = data.golfRunnerUps  ?? 0;
     let third  = data.golfThirds     ?? 0;
     let coins  = typeof data.coins === 'number' ? data.coins : STARTING_COINS;
+    const earned = { wins: 0, seconds: 0, thirds: 0, coins: 0 };
     for (const ds of days) {
       const snap = await getDocs(query(
         collection(db, 'dailyGolfScores'),
@@ -132,15 +135,16 @@ export async function settleDailyPlacements(uid) {
       if (!me) continue;
       // Ties share the better rank (two lowest scores = two wins)
       const rank = 1 + rows.filter(r => r.totalStrokes < me.totalStrokes).length;
-      if (rank === 1) { wins++; coins += PLACEMENT_COINS[1]; }
-      else if (rank === 2) { second++; coins += PLACEMENT_COINS[2]; }
-      else if (rank === 3) { third++; coins += PLACEMENT_COINS[3]; }
+      if (rank === 1) { wins++; coins += PLACEMENT_COINS[1]; earned.wins++; earned.coins += PLACEMENT_COINS[1]; }
+      else if (rank === 2) { second++; coins += PLACEMENT_COINS[2]; earned.seconds++; earned.coins += PLACEMENT_COINS[2]; }
+      else if (rank === 3) { third++; coins += PLACEMENT_COINS[3]; earned.thirds++; earned.coins += PLACEMENT_COINS[3]; }
     }
     await setDoc(userRef, {
       golfWins: wins, golfRunnerUps: second, golfThirds: third, coins,
       golfPlacementsThrough: days[days.length - 1],
     }, { merge: true });
-  } catch {}
+    return earned.coins > 0 ? earned : null;
+  } catch { return null; }
 }
 
 export async function updateGolfStats(uid, { totalStrokes, scoreToPar, dateStr: ds }) {

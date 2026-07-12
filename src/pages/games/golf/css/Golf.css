@@ -557,6 +557,18 @@
   font-size: 0.95rem;
 }
 
+/* "+N coins" callout on game-over screens */
+.golf-coins-earned {
+  background: rgba(250, 204, 21, 0.12);
+  border: 1px solid rgba(250, 204, 21, 0.35);
+  color: #fde047;
+  padding: 10px 14px;
+  border-radius: 10px;
+  font-size: 0.95rem;
+  margin: 10px 0;
+  text-align: center;
+}
+
 .golf-curt-rule-note {
   background: rgba(229,62,62,0.12);
   border: 1px solid rgba(229,62,62,0.3);

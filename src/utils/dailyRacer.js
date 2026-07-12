@@ -128,9 +128,11 @@ export async function resetAllDailyRacerTimes() {
 // finished past days on load, ranking strictly off the OFFICIAL dailyRacerTimes
 // board (never dailyRacerBests — a practice-only lap should never itself earn
 // a placement payout), and credits PLACEMENT_COINS in the same write.
+// Returns a summary of what was just credited (so the UI can tell the player)
+// or null when there was nothing to settle.
 export async function settleDailyRacerPlacements(uid) {
   try {
-    if (!uid) return;
+    if (!uid) return null;
     const userRef = doc(db, 'users', uid);
     const uSnap = await getDoc(userRef);
     const data = uSnap.exists() ? uSnap.data() : {};
@@ -142,12 +144,13 @@ export async function settleDailyRacerPlacements(uid) {
       .filter(ds => ds && ds < today && ds > settledThrough)
       .sort()
       .slice(-14);   // bound the catch-up work
-    if (!days.length) return;
+    if (!days.length) return null;
 
     let wins   = data.racerWins      ?? 0;
     let second = data.racerRunnerUps ?? 0;
     let third  = data.racerThirds    ?? 0;
     let coins  = typeof data.coins === 'number' ? data.coins : STARTING_COINS;
+    const earned = { wins: 0, seconds: 0, thirds: 0, coins: 0 };
     for (const ds of days) {
       const snap = await getDocs(query(
         collection(db, 'dailyRacerTimes'),
@@ -157,15 +160,16 @@ export async function settleDailyRacerPlacements(uid) {
       if (!me || me.dnf || typeof me.timeMs !== 'number') continue;   // DNFs don't place
       // Ties share the better rank (two fastest times = two wins)
       const rank = 1 + rows.filter(r => typeof r.timeMs === 'number' && r.timeMs < me.timeMs).length;
-      if (rank === 1) { wins++; coins += PLACEMENT_COINS[1]; }
-      else if (rank === 2) { second++; coins += PLACEMENT_COINS[2]; }
-      else if (rank === 3) { third++; coins += PLACEMENT_COINS[3]; }
+      if (rank === 1) { wins++; coins += PLACEMENT_COINS[1]; earned.wins++; earned.coins += PLACEMENT_COINS[1]; }
+      else if (rank === 2) { second++; coins += PLACEMENT_COINS[2]; earned.seconds++; earned.coins += PLACEMENT_COINS[2]; }
+      else if (rank === 3) { third++; coins += PLACEMENT_COINS[3]; earned.thirds++; earned.coins += PLACEMENT_COINS[3]; }
     }
     await setDoc(userRef, {
       racerWins: wins, racerRunnerUps: second, racerThirds: third, coins,
       racerPlacementsThrough: days[days.length - 1],
     }, { merge: true });
-  } catch {}
+    return earned.coins > 0 ? earned : null;
+  } catch { return null; }
 }
 
 /** Records a personal best for today (practice OR official — whichever is

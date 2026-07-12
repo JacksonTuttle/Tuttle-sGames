@@ -93,6 +93,7 @@ export default function DailyRacerGame() {
   const [hudSpeed, setHudSpeed] = useState(0);
   const [hudCp, setHudCp] = useState(0);
   const [hudHits, setHudHits] = useState(0); // wall hits this run — 5 free, the 6th breaks the car
+  const [placementEarned, setPlacementEarned] = useState(null); // { wins, seconds, thirds, coins } just credited at boot
   const [finalMs, setFinalMs] = useState(null);
   const [jumpMsg, setJumpMsg] = useState(false);
   const [finishAheadMsg, setFinishAheadMsg] = useState(false);
@@ -132,7 +133,13 @@ export default function DailyRacerGame() {
 
   // ── BOOT ───────────────────────────────────────────────────────────────────
   useEffect(() => {
-    if (user?.uid) settleDailyRacerPlacements(user.uid);  // count finished days toward Win/2nd/3rd + coins
+    // Count finished days toward Win/2nd/3rd and credit placement coins —
+    // and TELL the player when something was just credited.
+    if (user?.uid) {
+      settleDailyRacerPlacements(user.uid).then((earned) => {
+        if (earned?.coins > 0) setPlacementEarned(earned);
+      });
+    }
     (async () => {
       let t = null;
       const override = await fetchTrackOverride(dateStr.current);
@@ -689,6 +696,23 @@ export default function DailyRacerGame() {
           </span>
         </div>
         <div className="dg-scroll">
+          {placementEarned && (
+            <div
+              className="dg-result-card"
+              style={{ marginBottom: 16, border: '1px solid rgba(250,204,21,0.45)', cursor: 'pointer' }}
+              onClick={() => setPlacementEarned(null)}
+            >
+              <div className="dg-result-title" style={{ color: '#fde047' }}>🪙 Coins Earned!</div>
+              <div style={{ fontSize: '0.9rem', marginTop: 6 }}>
+                You earned <strong style={{ color: '#fde047' }}>+{placementEarned.coins} coins</strong> from
+                your Daily Racer placement{placementEarned.wins + placementEarned.seconds + placementEarned.thirds > 1 ? 's' : ''}:
+                {placementEarned.wins > 0 && ` ${placementEarned.wins}× 🥇 Win`}
+                {placementEarned.seconds > 0 && ` ${placementEarned.seconds}× 🥈 2nd`}
+                {placementEarned.thirds > 0 && ` ${placementEarned.thirds}× 🥉 3rd`}
+              </div>
+              <div style={{ fontSize: '0.68rem', color: 'rgba(255,255,255,0.4)', marginTop: 6 }}>tap to dismiss</div>
+            </div>
+          )}
           <div className="dg-result-card" style={{ marginBottom: 16 }}>
             <div className="dg-result-title">Today's Track</div>
             <div style={{ fontSize: '1.25rem', fontWeight: 800, margin: '6px 0 2px', color: '#4ade80' }}>

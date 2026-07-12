@@ -32,6 +32,7 @@ export default function DailyGolfGame() {
   const admin    = isAdmin(user);
 
   const [bootState, setBootState]   = useState('loading');
+  const [placementEarned, setPlacementEarned] = useState(null); // { wins, seconds, thirds, coins } just credited at boot
   const [todayScore, setTodayScore] = useState(null);
   const [todayHoles, setTodayHoles] = useState([]);
 
@@ -105,7 +106,13 @@ export default function DailyGolfGame() {
 
   // ── BOOT ───────────────────────────────────────────────────────────────────
   useEffect(() => {
-    if (user?.uid) settleDailyPlacements(user.uid);  // count finished days toward Win/2nd/3rd stats
+    // Count finished days toward Win/2nd/3rd, credit placement coins — and
+    // TELL the player when something was just credited.
+    if (user?.uid) {
+      settleDailyPlacements(user.uid).then((earned) => {
+        if (earned?.coins > 0) setPlacementEarned(earned);
+      });
+    }
     (async () => {
       // Firestore override first — set when an admin changes the course, so
       // every player sees the same holes. Falls back to the daily seed.
@@ -395,6 +402,23 @@ export default function DailyGolfGame() {
           <span className="dg-date">{dateStr.current}</span>
         </div>
         <div className="dg-scroll">
+          {placementEarned && (
+            <div
+              className="dg-result-card"
+              style={{ marginBottom: 16, border: '1px solid rgba(250,204,21,0.45)', cursor: 'pointer' }}
+              onClick={() => setPlacementEarned(null)}
+            >
+              <div className="dg-result-title" style={{ color: '#fde047' }}>🪙 Coins Earned!</div>
+              <div style={{ fontSize: '0.9rem', marginTop: 6 }}>
+                You earned <strong style={{ color: '#fde047' }}>+{placementEarned.coins} coins</strong> from
+                your Daily Golf placement{placementEarned.wins + placementEarned.seconds + placementEarned.thirds > 1 ? 's' : ''}:
+                {placementEarned.wins > 0 && ` ${placementEarned.wins}× 🥇 Win`}
+                {placementEarned.seconds > 0 && ` ${placementEarned.seconds}× 🥈 2nd`}
+                {placementEarned.thirds > 0 && ` ${placementEarned.thirds}× 🥉 3rd`}
+              </div>
+              <div style={{ fontSize: '0.68rem', color: 'rgba(255,255,255,0.4)', marginTop: 6 }}>tap to dismiss</div>
+            </div>
+          )}
           <div className="dg-result-card" style={{ marginBottom: 16 }}>
             <div className="dg-result-title">Today's Course</div>
             <div style={{ fontSize: '1.1rem', fontWeight: 700, margin: '4px 0 14px', color: '#4ade80' }}>
@@ -618,11 +642,11 @@ export default function DailyGolfGame() {
       <div className="dg-canvas-wrap">
         {hole?.wind && (
           <div className="dg-wind-overlay" ref={windOverlayRef} aria-hidden="true">
-            {[0, 1, 2, 3].map(i => (
+            {[0, 1, 2, 3, 4, 5].map(i => (
               <div
                 key={i}
                 className="dg-wind-particle dg-wind-right"
-                style={{ '--delay': `${i * 0.6}s`, '--row': `${16 + i * 20}%` }}
+                style={{ '--delay': `${i * 0.45}s`, '--row': `${12 + i * 14}%` }}
               />
             ))}
           </div>

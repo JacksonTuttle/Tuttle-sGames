@@ -553,6 +553,11 @@ export default function FiveCrownsAIGame() {
               color: humanTotal === bestTotal ? '#68d391' : '#fc8181', marginBottom: 4 }}>
               {humanTotal === bestTotal ? 'You Win!' : `AI ${aiTotals.indexOf(bestTotal) + 1} Wins`}
             </div>
+            {humanTotal === bestTotal && (
+              <div className="golf-coins-earned">
+                🪙 You won <strong>+{AI_WIN_COINS} coins</strong> for the victory!
+              </div>
+            )}
             <div style={{ display: 'flex', gap: 10, marginTop: 16 }}>
               <button className="golf-btn" style={{ flex: 1 }} onClick={() => navigate('/home')}>Home</button>
               <button className="golf-modal-btn" style={{ flex: 1, marginTop: 0 }}

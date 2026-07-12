@@ -667,15 +667,16 @@ function SceneContent({
       windArrowRef.current.textContent = arrows[Math.round(deg / 45) % 8];
       if (windOverlayRef?.current) {
         windOverlayRef.current.style.transform = `rotate(${deg}deg)`;
-        // Scale particle intensity with wind speed: W2 (speed≈0.02) → subtle,
-        // W6+ (speed≈0.06+) → prominent. t goes 0→1 across that range.
+        // Scale particle intensity with wind speed: W2 (speed≈0.02) → clearly
+        // visible, W6+ (speed≈0.06+) → unmissable. Sized/opaqued up on
+        // purpose so the wind reads at a glance for everyone.
         const speed = Math.sqrt(wind.dx ** 2 + wind.dy ** 2);
         const t = Math.max(0, Math.min((speed - 0.01) / 0.06, 1));
-        const peakOp = 0.15 + t * 0.52;
+        const peakOp = 0.4 + t * 0.5;
         windOverlayRef.current.style.setProperty('--wind-peak-op', peakOp.toFixed(2));
-        windOverlayRef.current.style.setProperty('--wind-fade-op', (peakOp * 0.55).toFixed(2));
-        windOverlayRef.current.style.setProperty('--wind-dur',   `${(3.5 - t * 1.7).toFixed(2)}s`);
-        windOverlayRef.current.style.setProperty('--wind-width', `${Math.round(26 + t * 56)}px`);
+        windOverlayRef.current.style.setProperty('--wind-fade-op', (peakOp * 0.6).toFixed(2));
+        windOverlayRef.current.style.setProperty('--wind-dur',   `${(3.2 - t * 1.6).toFixed(2)}s`);
+        windOverlayRef.current.style.setProperty('--wind-width', `${Math.round(60 + t * 80)}px`);
       }
     }
   });

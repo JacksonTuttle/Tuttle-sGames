@@ -763,6 +763,11 @@ export default function FiveCrownsMultiplayerGame() {
         <div className="golf-modal-overlay">
           <div className="golf-modal">
             <h3>Game Over!</h3>
+            {iWon && (
+              <div className="golf-coins-earned">
+                🪙 You won <strong>+{players.some(p => !p.isAI && p.uid !== myUid) ? HUMAN_WIN_COINS : AI_WIN_COINS} coins</strong> for the victory!
+              </div>
+            )}
             <div className="golf-section-label">Final Standings</div>
             <div style={{ marginBottom: 16 }}>
               <PlayerStandingsList players={finalStandingEntries} showRank highlightBest />
