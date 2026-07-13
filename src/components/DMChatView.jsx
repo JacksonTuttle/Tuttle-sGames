@@ -2,7 +2,7 @@ import { useState, useEffect, useRef, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { auth } from '../firebase';
 import PlayerAvatar from './PlayerAvatar';
-import { isOnline, formatMessageTime } from '../utils/format';
+import { isOnline, formatMessageTime, formatUserStatus } from '../utils/format';
 import { dmThreadId, sendDM, listenDMMessages, markDMRead } from '../utils/dms';
 import './DMChatView.css';
 
@@ -71,7 +71,7 @@ export default function DMChatView({ friend, onClose }) {
           <PlayerAvatar name={friend.displayName || 'Player'} photoURL={friend.photoURL} />
           <div className="dm-chat-header-info">
             <span className="dm-chat-header-name">{friend.displayName || 'Player'}</span>
-            <span className={`dm-chat-header-status${online ? ' online' : ''}`}>{online ? 'Online' : 'Offline'}</span>
+            <span className={`dm-chat-header-status${online ? ' online' : ''}`}>{formatUserStatus(friend.lastSeen, friend.activeGame)}</span>
           </div>
         </div>
 
