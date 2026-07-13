@@ -19,7 +19,6 @@ const AI_AVATAR_STYLE = { background: '#60a5fa', color: '#0b1220' };
 const AI_BADGE_STYLE = { background: 'rgba(96,165,250,0.15)', color: '#60a5fa' };
 const MAX_RACERS = 4;
 const MAX_AI = 2;
-const START_COUNTDOWN_MS = 5000;
 
 const DIFFICULTY_DESC = {
   easy: 'Loose line, brakes early. Good for beginners.',
@@ -128,11 +127,17 @@ export default function GrandPrixHostGame() {
         ...Array.from({ length: startAI }, (_, i) => ({ uid: `ai-${i + 1}`, name: `AI ${i + 1}`, isAI: true, difficulty })),
       ];
       gameStartedRef.current = true;
+      // raceStartAt is NOT set here — the race screen runs a start barrier:
+      // every racer marks itself loaded, then the host fires the go signal
+      // (see GrandPrixRace.jsx). Setting it at start-click gave the host a
+      // real head start: their own write echoed locally with zero delay
+      // while joiners only saw it a network round-trip later.
       await updateDoc(doc(db, 'grandPrixRooms', roomId), {
         status: 'playing',
         players: allPlayers,
         settings: { trackName: track.name, laps, numAI: startAI, difficulty },
-        raceStartAt: Date.now() + START_COUNTDOWN_MS,
+        raceStartAt: null,
+        loaded: {},
         results: null,
       });
     } catch {

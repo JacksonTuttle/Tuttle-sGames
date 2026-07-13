@@ -61,6 +61,7 @@ const MAX_EXTRAP_SEC = 0.5;     // stalled publisher: coast this long, then hold
 const BASE_LATENCY_COMP_SEC = 0.15;
 const PRESENCE_STALE_MS = 20000;
 const FINISH_GRACE_MS = 20000;  // once the leader finishes, everyone else has this long or DNFs
+const GO_FALLBACK_MS = 8000;    // host fires the go signal anyway if a racer never reports loaded
 const CAR_COLORS = ['#d4af6a', '#60a5fa', '#f87171', '#4ade80'];
 
 export default function GrandPrixRace() {
@@ -170,36 +171,105 @@ export default function GrandPrixRace() {
     });
   }, [roomData?.players, roomData?.settings]);
 
-  // ── SYNCHRONIZED START-LIGHT COUNTDOWN ────────────────────────────────────
-  // `raceStartAt` is written ONCE by the host as Date.now() + 5000 on their
-  // own machine — comparing it against Date.now() on every OTHER client (as
-  // this used to) compares two different machines' clocks directly, exactly
-  // the bug that made non-host cars teleport before the netcode rewrite
-  // (see the file header). Any clock skew between the host and a joiner
-  // (routinely seconds, sometimes much more) threw every light — and lights
-  // out — off by that same amount, while the host (comparing their own
-  // clock to itself) always looked perfect. Fixed the same way: don't
-  // compare clocks across machines at all. Every client just starts its own
-  // fixed-duration countdown the LOCAL moment it sees the signal — off by at
-  // most normal Firestore propagation latency (tens to a couple hundred ms),
-  // not by however far apart two computers' clocks happen to be set.
-  useEffect(() => {
-    if (!roomData?.raceStartAt || startedRef.current) return;
+  // ── SYNCHRONIZED START — barrier + go signal ─────────────────────────────
+  // Getting every screen's lights to go out together is all about WHEN each
+  // machine learns the race is starting. Naively, the host's own write
+  // echoes back locally with ZERO delay (Firestore serves it from cache)
+  // while joiners only see it a full network round-trip later — so the host
+  // always got a real head start. And comparing the host's wall-clock
+  // deadline against other machines' clocks is worse (arbitrary skew — the
+  // original teleport bug). So:
+  //   1. Every racer writes loaded.{uid} once its track/cars are built.
+  //   2. The host, seeing every human loaded (or GO_FALLBACK_MS passing),
+  //      writes the go signal (raceStartAt — its value is only a session
+  //      tag now, never compared to any clock).
+  //   3. Joiners start their fixed local countdown when the go signal
+  //      ARRIVES (server push). The host starts its own from the write's
+  //      server ACKNOWLEDGMENT — not the instant local echo. Ack and push
+  //      both leave the server right after the commit, so everyone starts
+  //      within normal network variance of each other.
+  const countdownTimersRef = useRef([]);
+  const goWroteRef = useRef(false);     // I wrote the go signal (suppresses my own echo)
+  const goDeadlineRef = useRef(null);   // host: when to fire anyway if someone never loads
+  const raceLiveRef = useRef(false);    // lights already went out (late car-build catch-up)
+
+  const beginCountdown = useCallback(() => {
+    if (startedRef.current) return;
     startedRef.current = true;
-    const timers = [];
     for (let i = 1; i <= 5; i++) {
-      const delay = PRE_LIGHTS_DELAY_MS + i * LIGHT_INTERVAL_MS;
-      timers.push(setTimeout(() => { lightsRef.current = { lit: i, out: false }; playRaceBeep(); }, delay));
+      countdownTimersRef.current.push(setTimeout(() => {
+        lightsRef.current = { lit: i, out: false };
+        playRaceBeep();
+      }, PRE_LIGHTS_DELAY_MS + i * LIGHT_INTERVAL_MS));
     }
-    timers.push(setTimeout(() => {
+    countdownTimersRef.current.push(setTimeout(() => {
       lightsRef.current = { lit: 5, out: true };
       playRaceGo();
+      raceLiveRef.current = true;
       const now = performance.now();
       Object.values(carsRef.current).forEach((rs) => { rs.phase = 'racing'; rs.startedAt = now; rs.lapStartedAt = now; });
       setRacePhase('racing');
     }, TOTAL_COUNTDOWN_MS));
-    return () => timers.forEach(clearTimeout);
-  }, [roomData?.raceStartAt]);
+  }, []);
+  useEffect(() => () => countdownTimersRef.current.forEach(clearTimeout), []);
+
+  // Barrier step 1: report loaded once my local sim exists. Written after
+  // the room listener is live (track derives from its data), so the go push
+  // can't slip past before I'm listening.
+  useEffect(() => {
+    if (!track || !myUid || !roomId) return;
+    updateDoc(doc(db, 'grandPrixRooms', roomId), { [`loaded.${myUid}`]: true }).catch(() => {});
+  }, [track, myUid, roomId]);
+
+  // Barrier step 2 (host only): fire the go signal once every human racer
+  // is loaded — or once the fallback window closes, so one crashed tab
+  // can't strand the whole grid.
+  const writeGo = useCallback(async () => {
+    if (goWroteRef.current) return;
+    goWroteRef.current = true;
+    try {
+      await updateDoc(doc(db, 'grandPrixRooms', roomId), { raceStartAt: Date.now() });
+      beginCountdown(); // ack-timed: fires when the server confirms, like everyone else's push
+    } catch {
+      goWroteRef.current = false; // write failed — let the next roomData change retry
+    }
+  }, [roomId, beginCountdown]);
+
+  useEffect(() => {
+    const rd = roomData;
+    if (!rd || rd.status !== 'playing' || rd.raceStartAt || rd.hostUid !== myUid) return;
+    if (!rd.loaded?.[myUid]) return;
+    // Anchored deadline, not a per-render timer: unrelated room updates
+    // (presence pings) re-run this effect and would otherwise keep pushing
+    // a naive setTimeout out forever.
+    if (goDeadlineRef.current == null) goDeadlineRef.current = Date.now() + GO_FALLBACK_MS;
+    const humans = (rd.players || []).filter((p) => !p.isAI);
+    if (humans.every((p) => rd.loaded?.[p.uid]) || Date.now() >= goDeadlineRef.current) {
+      writeGo();
+      return;
+    }
+    const t = setTimeout(writeGo, goDeadlineRef.current - Date.now());
+    return () => clearTimeout(t);
+  }, [roomData, myUid, writeGo]);
+
+  // Barrier step 3: countdown on the go signal's arrival — skipped by the
+  // writer, whose ack path above already handles it.
+  useEffect(() => {
+    if (!roomData?.raceStartAt || goWroteRef.current) return;
+    beginCountdown();
+  }, [roomData?.raceStartAt, beginCountdown]);
+
+  // A racer that loaded so late the lights already went out (the host's
+  // fallback fired without them) joins the race in motion instead of being
+  // stuck on 'prestart' with dead controls.
+  useEffect(() => {
+    if (!track || !raceLiveRef.current) return;
+    const now = performance.now();
+    Object.values(carsRef.current).forEach((rs) => {
+      if (rs.phase === 'prestart') { rs.phase = 'racing'; rs.startedAt = now; rs.lapStartedAt = now; }
+    });
+    setRacePhase('racing');
+  }, [track]);
 
   // ── LIVE FEED LISTENER (one doc per racer — no shared-doc contention) ────
   // Samples are stamped with performance.now() ON ARRIVAL; the writer's seq
