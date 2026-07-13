@@ -44,6 +44,8 @@ import './css/GrandPrix.css';
 
 const LIGHT_INTERVAL_MS = 700;
 const COUNTDOWN_LIGHTS_MS = 5 * LIGHT_INTERVAL_MS;
+const PRE_LIGHTS_DELAY_MS = 1500;                       // beat of silence before the first light
+const TOTAL_COUNTDOWN_MS = PRE_LIGHTS_DELAY_MS + COUNTDOWN_LIGHTS_MS; // 5000ms signal-to-green, matches GrandPrixHostGame's START_COUNTDOWN_MS
 const PUB_INTERVAL_MS = 150;    // ~7Hz per racer, each to their own doc
 const INTERP_DELAY_MS = 200;    // remote cars render this far in the past (jitter buffer)
 const PRESENCE_STALE_MS = 20000;
@@ -158,14 +160,25 @@ export default function GrandPrixRace() {
   }, [roomData?.players, roomData?.settings]);
 
   // ── SYNCHRONIZED START-LIGHT COUNTDOWN ────────────────────────────────────
+  // `raceStartAt` is written ONCE by the host as Date.now() + 5000 on their
+  // own machine — comparing it against Date.now() on every OTHER client (as
+  // this used to) compares two different machines' clocks directly, exactly
+  // the bug that made non-host cars teleport before the netcode rewrite
+  // (see the file header). Any clock skew between the host and a joiner
+  // (routinely seconds, sometimes much more) threw every light — and lights
+  // out — off by that same amount, while the host (comparing their own
+  // clock to itself) always looked perfect. Fixed the same way: don't
+  // compare clocks across machines at all. Every client just starts its own
+  // fixed-duration countdown the LOCAL moment it sees the signal — off by at
+  // most normal Firestore propagation latency (tens to a couple hundred ms),
+  // not by however far apart two computers' clocks happen to be set.
   useEffect(() => {
     if (!roomData?.raceStartAt || startedRef.current) return;
     startedRef.current = true;
-    const lightsStartAt = roomData.raceStartAt - COUNTDOWN_LIGHTS_MS;
     const timers = [];
     for (let i = 1; i <= 5; i++) {
-      const delay = lightsStartAt + i * LIGHT_INTERVAL_MS - Date.now();
-      timers.push(setTimeout(() => { lightsRef.current = { lit: i, out: false }; playRaceBeep(); }, Math.max(0, delay)));
+      const delay = PRE_LIGHTS_DELAY_MS + i * LIGHT_INTERVAL_MS;
+      timers.push(setTimeout(() => { lightsRef.current = { lit: i, out: false }; playRaceBeep(); }, delay));
     }
     timers.push(setTimeout(() => {
       lightsRef.current = { lit: 5, out: true };
@@ -173,7 +186,7 @@ export default function GrandPrixRace() {
       const now = performance.now();
       Object.values(carsRef.current).forEach((rs) => { rs.phase = 'racing'; rs.startedAt = now; rs.lapStartedAt = now; });
       setRacePhase('racing');
-    }, Math.max(0, roomData.raceStartAt - Date.now())));
+    }, TOTAL_COUNTDOWN_MS));
     return () => timers.forEach(clearTimeout);
   }, [roomData?.raceStartAt]);
 

@@ -139,7 +139,7 @@ function createEmptySeat() {
   };
 }
 
-function createHumanSeat(uid, name, photoURL = null) {
+function createHumanSeat(uid, name, photoURL = null, now = Date.now()) {
   return {
     occupied: true,
     uid,
@@ -151,6 +151,11 @@ function createHumanSeat(uid, name, photoURL = null) {
     activeHandIndex: 0,
     sideBetResults: {},
     leavingAfterRound: false,
+    // See sweepStaleSeats: the presence heartbeat only writes lazily (up to
+    // 8s after sitting down), so a brand-new seat needs its OWN timestamp to
+    // fall back on or the very next 1s sweep would see "no presence entry"
+    // and evict it on the spot.
+    seatedAt: now,
   };
 }
 
@@ -258,7 +263,13 @@ export function sweepStaleSeats(table, now = Date.now(), staleMs = SEAT_PRESENCE
   let next = table;
   table.seats.forEach((seat, i) => {
     if (!seat.occupied || !seat.uid || seat.leavingAfterRound) return;
-    const lastSeen = presence[seat.uid] || 0;
+    // No presence entry yet almost always just means "sat down moments ago,
+    // the first heartbeat hasn't landed" (see createHumanSeat) rather than
+    // "gone since the epoch" — falling back straight to 0 gave a freshly
+    // seated player zero grace before the very next 1s sweep evicted them.
+    // Falling back to the seat's own creation time instead gives them the
+    // same staleMs window everyone else gets.
+    const lastSeen = presence[seat.uid] ?? seat.seatedAt ?? 0;
     if (now - lastSeen > staleMs) next = standUp(next, i, null);
   });
   return next;

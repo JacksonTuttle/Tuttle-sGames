@@ -361,12 +361,28 @@ describe('sweepStaleSeats', () => {
     expect(swept.seats[0].occupied).toBe(false);
   });
 
-  it('treats a seat with NO presence entry at all as maximally stale', () => {
-    // Covers seats that went stale before this feature existed, or a
-    // heartbeat that's never fired for any reason — must self-heal, not
-    // get a free pass just because the field is missing.
+  it('gives a freshly seated player (no presence entry yet) the same grace window as everyone else', () => {
+    // The presence heartbeat only writes lazily (up to 8s after sitting
+    // down — see BlackjackTable.jsx's ping effect), while this sweep runs
+    // every 1s. Falling back straight to epoch 0 for a missing presence
+    // entry used to evict a player the instant the very next sweep ran,
+    // right after they took a seat. Falling back to the seat's own
+    // seatedAt timestamp instead gives them the same staleMs window.
     let table = createInitialTable();
     table = sitDown(table, 0, 'uid1', 'Alice');
+    table.seats[0] = { ...table.seats[0], seatedAt: now - 5000 }; // sat down 5s ago
+    expect(table.presence?.uid1).toBeUndefined();
+    const swept = sweepStaleSeats(table, now);
+    expect(swept.seats[0].occupied).toBe(true);
+  });
+
+  it('treats a legacy seat with NO presence AND no seatedAt (pre-migration data) as maximally stale', () => {
+    // Covers seats that went stale before either feature existed — must
+    // still self-heal, not get a free pass just because both fields are
+    // missing.
+    let table = createInitialTable();
+    table = sitDown(table, 0, 'uid1', 'Alice');
+    table.seats[0] = { ...table.seats[0], seatedAt: undefined };
     expect(table.presence?.uid1).toBeUndefined();
     const swept = sweepStaleSeats(table, now);
     expect(swept.seats[0].occupied).toBe(false);
