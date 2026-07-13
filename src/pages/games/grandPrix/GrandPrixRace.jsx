@@ -3,11 +3,14 @@
  *
  * Peer-authoritative netcode: EVERY racer simulates their OWN car locally at
  * 60fps (perfectly responsive, never rubber-bands) and publishes its state
- * ~7x/second to their OWN doc under grandPrixRooms/{code}/live/{uid}. Other
- * cars render through a small jitter buffer (interpolating on this machine's
- * arrival clock — never comparing clocks across machines). Car-to-car bumps
- * are resolved locally against the interpolated ghosts, so a hit knocks YOUR
- * car on your screen and THEIR car on theirs.
+ * ~10x/second to their OWN doc under grandPrixRooms/{code}/live/{uid}. Other
+ * cars are DEAD-RECKONED to the present — projected forward from their
+ * latest sample along their own reported motion — and the rendered car
+ * glides toward that estimate, so every screen shows everyone at near-real-
+ * time positions that agree (cross-machine clocks are never compared; each
+ * sample's age is calibrated from the least-delayed delivery observed).
+ * Car-to-car bumps are resolved locally against those ghosts, so a hit
+ * knocks YOUR car on your screen and THEIR car on theirs.
  *
  * Why one doc per writer: the earlier host-authoritative version funneled
  * every client's 10Hz writes into the single room doc — Firestore's
@@ -47,19 +50,15 @@ const COUNTDOWN_LIGHTS_MS = 5 * LIGHT_INTERVAL_MS;
 const PRE_LIGHTS_DELAY_MS = 1500;                       // beat of silence before the first light
 const TOTAL_COUNTDOWN_MS = PRE_LIGHTS_DELAY_MS + COUNTDOWN_LIGHTS_MS; // 5000ms signal-to-green, matches GrandPrixHostGame's START_COUNTDOWN_MS
 const PUB_INTERVAL_MS = 100;    // ~10Hz per racer, each to their own doc
-// Remote cars render this far in the past (jitter buffer). This has to
-// comfortably outlast PUB_INTERVAL_MS *plus* real Firestore round-trip
-// latency (write -> server -> another client's listener), which routinely
-// runs 150-400ms+ on ordinary internet connections — not just the publish
-// interval itself. At the old 200ms, the buffer ran dry (falling into the
-// dead-reckoning branch below) almost constantly under normal latency, and
-// every time a real sample finally caught up, the car snapped hard from
-// the extrapolated guess to the correct position — the reported "jumps to
-// a new spot" symptom. Comfortably out-buffering typical latency makes
-// smooth interpolation the normal case instead of the exception, at the
-// cost of rendering other cars slightly further behind real-time (still
-// well under half a second, imperceptible for a car you're not driving).
-const INTERP_DELAY_MS = 350;
+const MAX_EXTRAP_SEC = 0.5;     // stalled publisher: coast this long, then hold (don't drive into a wall)
+// Min-lag calibration (see the dead-reckoning block) removes delivery JITTER
+// but by construction can't see the constant base one-way latency — the
+// fastest delivery observed still took that long. Firestore write→listener
+// realistically floors around 100-300ms, so extrapolate a bit further to
+// land near the true present. Deliberately below the typical floor: slightly
+// behind is invisible, while over-extrapolating past the real position makes
+// corner exits wobble.
+const BASE_LATENCY_COMP_SEC = 0.15;
 const PRESENCE_STALE_MS = 20000;
 const FINISH_GRACE_MS = 20000;  // once the leader finishes, everyone else has this long or DNFs
 const CAR_COLORS = ['#d4af6a', '#60a5fa', '#f87171', '#4ade80'];
@@ -220,7 +219,7 @@ export default function GrandPrixRace() {
         const last = buf[buf.length - 1];
         if (!last || data.seq !== last.seq) {
           buf.push({ ...data, tArrive: now });
-          if (buf.length > 24) buf.shift(); // ~2.4s of history at PUB_INTERVAL_MS, comfortably more than INTERP_DELAY_MS needs
+          if (buf.length > 24) buf.shift(); // ~2.4s window — what the dead-reckoner's min-lag calibration looks across
         }
       });
     });
@@ -439,41 +438,59 @@ export default function GrandPrixRace() {
       }
     }
 
-    // 2) Render network-driven cars ~INTERP_DELAY_MS in the past on THIS
-    //    machine's clock — smooth motion regardless of network jitter. If a
-    //    sample is late, dead-reckon forward briefly instead of freezing.
-    const renderT = performance.now() - INTERP_DELAY_MS;
+    // 2) Remote cars: dead-reckon to NOW, then glide toward that estimate.
+    //    Interpolating between delayed samples (the old approach) rendered
+    //    every other car a full network-latency-plus-buffer behind real time
+    //    — at racing speed that's several car lengths, so two players
+    //    running side-by-side each saw THEMSELVES clearly ahead ("they're
+    //    behind me on my screen, I'm behind them on theirs"). And because
+    //    Firestore delivers snapshots in bursts, an arrival-stamped timeline
+    //    was itself jumpy, which re-rendered as visible snapping. Instead:
+    //    estimate the newest sample's true age by calibrating against the
+    //    least-delayed delivery in the recent window (performance.now()
+    //    origins differ per machine, but the offset is CONSTANT — the
+    //    minimum observed lag isolates it, no cross-clock comparison),
+    //    project the car forward along its own reported motion to right
+    //    now, and exponentially smooth the rendered car toward that target
+    //    so the constant small corrections read as steering, never
+    //    teleports.
+    const nowT = performance.now();
     for (const p of players) {
       if (simulatedByMe(p.uid)) continue;
       const rs = cars[p.uid];
       const buf = remoteHistoryRef.current[p.uid];
       if (!rs || !buf || buf.length === 0) continue;
 
-      let b = null;
-      for (let k = 0; k < buf.length; k++) {
-        if (buf[k].tArrive > renderT) { b = k; break; }
+      const latest = buf[buf.length - 1];
+      let minLag = Infinity;
+      for (const smp of buf) {
+        // Older samples in flight during a deploy may lack tSend — seq ticks
+        // once per publish, so seq*interval approximates the send clock.
+        const lag = smp.tArrive - (smp.tSend ?? smp.seq * PUB_INTERVAL_MS);
+        if (lag < minLag) minLag = lag;
       }
-      if (b === 0) {
-        const s = buf[0];
-        rs.car.x = s.x; rs.car.z = s.z; rs.car.heading = s.heading; rs.car.speed = s.speed;
-      } else if (b === null) {
-        const s = buf[buf.length - 1];
-        const ex = Math.min(0.4, (renderT - s.tArrive) / 1000);
-        rs.car.x = s.x + Math.sin(s.heading) * s.speed * ex;
-        rs.car.z = s.z - Math.cos(s.heading) * s.speed * ex;
-        rs.car.heading = s.heading; rs.car.speed = s.speed;
+      const sentAtLocal = (latest.tSend ?? latest.seq * PUB_INTERVAL_MS) + minLag;
+      const age = Math.min(MAX_EXTRAP_SEC, Math.max(0, (nowT - sentAtLocal) / 1000 + BASE_LATENCY_COMP_SEC));
+
+      const tx = latest.x + Math.sin(latest.heading) * latest.speed * age;
+      const tz = latest.z - Math.cos(latest.heading) * latest.speed * age;
+
+      let dh = latest.heading - rs.car.heading;
+      while (dh > Math.PI) dh -= Math.PI * 2;
+      while (dh < -Math.PI) dh += Math.PI * 2;
+      const err = Math.hypot(tx - rs.car.x, tz - rs.car.z);
+      if (!rs._netInit || err > 25) {
+        // First sample ever, or a genuine discontinuity (rejoin, huge stall):
+        // snapping is correct here — gliding across half the map is not.
+        rs.car.x = tx; rs.car.z = tz; rs.car.heading = latest.heading;
+        rs._netInit = true;
       } else {
-        const s0 = buf[b - 1], s1 = buf[b];
-        const span = s1.tArrive - s0.tArrive;
-        const frac = span > 0 ? Math.max(0, Math.min(1, (renderT - s0.tArrive) / span)) : 1;
-        let dh = s1.heading - s0.heading;
-        while (dh > Math.PI) dh -= Math.PI * 2;
-        while (dh < -Math.PI) dh += Math.PI * 2;
-        rs.car.x = s0.x + (s1.x - s0.x) * frac;
-        rs.car.z = s0.z + (s1.z - s0.z) * frac;
-        rs.car.heading = s0.heading + dh * frac;
-        rs.car.speed = s1.speed;
+        const k = 1 - Math.pow(0.002, dt);   // frame-rate-independent glide, ~150ms to close most of the gap
+        rs.car.x += (tx - rs.car.x) * k;
+        rs.car.z += (tz - rs.car.z) * k;
+        rs.car.heading += dh * k;
       }
+      rs.car.speed = latest.speed;
     }
 
     // 3) Bumps, resolved locally: my simulated car(s) against everyone's
@@ -492,8 +509,12 @@ export default function GrandPrixRace() {
     if (startAt && nowMs - lastPublishRef.current >= PUB_INTERVAL_MS) {
       lastPublishRef.current = nowMs;
       seqRef.current += 1;
+      // tSend is the sender's own performance.now() — never compared to
+      // another machine's clock directly, only differenced against arrival
+      // times to isolate delivery jitter (see the dead-reckoning block).
+      const tSend = Math.round(nowMs);
       setDoc(doc(db, 'grandPrixRooms', roomId, 'live', myUid), {
-        ...sampleOfRs(myRs), seq: seqRef.current, startAt,
+        ...sampleOfRs(myRs), seq: seqRef.current, startAt, tSend,
       }).catch(() => {});
       if (host) {
         for (const p of players) {
@@ -501,7 +522,7 @@ export default function GrandPrixRace() {
           const rs = cars[p.uid];
           if (!rs) continue;
           setDoc(doc(db, 'grandPrixRooms', roomId, 'live', p.uid), {
-            ...sampleOfRs(rs), seq: seqRef.current, startAt,
+            ...sampleOfRs(rs), seq: seqRef.current, startAt, tSend,
           }).catch(() => {});
         }
       }
