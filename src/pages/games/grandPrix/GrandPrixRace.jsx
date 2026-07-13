@@ -46,8 +46,20 @@ const LIGHT_INTERVAL_MS = 700;
 const COUNTDOWN_LIGHTS_MS = 5 * LIGHT_INTERVAL_MS;
 const PRE_LIGHTS_DELAY_MS = 1500;                       // beat of silence before the first light
 const TOTAL_COUNTDOWN_MS = PRE_LIGHTS_DELAY_MS + COUNTDOWN_LIGHTS_MS; // 5000ms signal-to-green, matches GrandPrixHostGame's START_COUNTDOWN_MS
-const PUB_INTERVAL_MS = 150;    // ~7Hz per racer, each to their own doc
-const INTERP_DELAY_MS = 200;    // remote cars render this far in the past (jitter buffer)
+const PUB_INTERVAL_MS = 100;    // ~10Hz per racer, each to their own doc
+// Remote cars render this far in the past (jitter buffer). This has to
+// comfortably outlast PUB_INTERVAL_MS *plus* real Firestore round-trip
+// latency (write -> server -> another client's listener), which routinely
+// runs 150-400ms+ on ordinary internet connections — not just the publish
+// interval itself. At the old 200ms, the buffer ran dry (falling into the
+// dead-reckoning branch below) almost constantly under normal latency, and
+// every time a real sample finally caught up, the car snapped hard from
+// the extrapolated guess to the correct position — the reported "jumps to
+// a new spot" symptom. Comfortably out-buffering typical latency makes
+// smooth interpolation the normal case instead of the exception, at the
+// cost of rendering other cars slightly further behind real-time (still
+// well under half a second, imperceptible for a car you're not driving).
+const INTERP_DELAY_MS = 350;
 const PRESENCE_STALE_MS = 20000;
 const FINISH_GRACE_MS = 20000;  // once the leader finishes, everyone else has this long or DNFs
 const CAR_COLORS = ['#d4af6a', '#60a5fa', '#f87171', '#4ade80'];
@@ -208,7 +220,7 @@ export default function GrandPrixRace() {
         const last = buf[buf.length - 1];
         if (!last || data.seq !== last.seq) {
           buf.push({ ...data, tArrive: now });
-          if (buf.length > 12) buf.shift();
+          if (buf.length > 24) buf.shift(); // ~2.4s of history at PUB_INTERVAL_MS, comfortably more than INTERP_DELAY_MS needs
         }
       });
     });
