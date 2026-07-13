@@ -28,6 +28,7 @@ import { TRACKS } from '../dailyRacer/utils/tracks';
 import { formatRaceTime } from '../dailyRacer/utils/physics';
 import {
   createGpCarState, stepGpCar, resolveCarCollisions, computeGpAIInput, raceProgress, updateDraftBoosts,
+  fastForwardToFinish,
 } from './utils/physics';
 import { startingGridPosition, formatGap } from './utils/roomLogic';
 import GrandPrixScene from './GrandPrixScene';
@@ -387,8 +388,15 @@ export default function GrandPrixRace() {
     // 1) Step every car THIS client simulates (own car; AI too if host).
     //    Slipstream first: mark who's in a tow using everyone's current
     //    on-screen positions (last frame's interpolation for remote cars).
-    updateDraftBoosts(players.map((p) => cars[p.uid]).filter(Boolean));
+    const allCars = players.map((p) => cars[p.uid]).filter(Boolean);
+    updateDraftBoosts(allCars);
     const wallsBefore = myRs.wallHits || 0;
+    // Once I've finished, AI takes over MY car so it keeps lapping instead
+    // of parking dead at the finish line for everyone still racing.
+    if (myRs.phase === 'finished') {
+      const { throttle, steer } = computeGpAIInput(myRs, 'medium', allCars);
+      myRs.throttle = throttle; myRs.steer = steer;
+    }
     stepGpCar(myRs, dt);
     if ((myRs.wallHits || 0) > wallsBefore) playGolfWallSound();
     if (myRs.phase === 'finished' && !myRs._announcedFinish) {
@@ -396,7 +404,6 @@ export default function GrandPrixRace() {
       playBJWinSound();
     }
     if (host) {
-      const allCars = players.map((p) => cars[p.uid]).filter(Boolean);
       for (const p of players) {
         if (!p.isAI) continue;
         const rs = cars[p.uid];
@@ -450,7 +457,7 @@ export default function GrandPrixRace() {
     //    knock, and the other player's own screen mirrors the same event
     //    from their side.
     if (myRs.phase === 'racing' || myRs.phase === 'finished') {
-      resolveCarCollisions(players.map((p) => cars[p.uid]).filter(Boolean));
+      resolveCarCollisions(allCars);
     }
 
     // 4) Publish the car(s) I simulate — each to its own doc (single writer,
@@ -498,6 +505,16 @@ export default function GrandPrixRace() {
       const allHumansDone = humans.length > 0 && humans.every((e) => e.phase === 'finished');
       if ((finishGraceRef.current != null && performance.now() >= finishGraceRef.current) || allDone || allHumansDone) {
         raceEndedRef.current = true;
+        // AI cars never DNF — instead of leaving one cut off mid-lap with no
+        // time, fast-forward it to an estimated finish so it still shows an
+        // official time in the results instead of just "N laps".
+        for (const e of entries) {
+          if (!e.isAI || e.phase === 'finished') continue;
+          const rs = cars[e.uid];
+          if (!rs) continue;
+          fastForwardToFinish(rs);
+          e.phase = rs.phase; e.timeMs = rs.timeMs; e.laps = rs.lapsCompleted;
+        }
         const fin = entries.filter((e) => e.phase === 'finished' && e.timeMs != null).sort((a, b) => a.timeMs - b.timeMs);
         const rest = entries.filter((e) => !(e.phase === 'finished' && e.timeMs != null)).sort((a, b) => b.score - a.score);
         const results = [...fin, ...rest].map((e, i) => ({

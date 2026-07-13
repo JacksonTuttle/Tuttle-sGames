@@ -12,7 +12,10 @@ import { recordGrandPrixResult } from '../../../utils/grandPrix';
 import { playRaceBeep, playRaceGo, playBJWinSound, playGolfWallSound, playGoingOutSound } from '../../../utils/sound';
 import { TRACKS } from '../dailyRacer/utils/tracks';
 import { formatRaceTime } from '../dailyRacer/utils/physics';
-import { createGpCarState, stepGpCar, resolveCarCollisions, computeGpAIInput, raceProgress, updateDraftBoosts } from './utils/physics';
+import {
+  createGpCarState, stepGpCar, resolveCarCollisions, computeGpAIInput, raceProgress, updateDraftBoosts,
+  fastForwardToFinish,
+} from './utils/physics';
 import { startingGridPosition, computeResults, formatGap } from './utils/roomLogic';
 import GrandPrixScene from './GrandPrixScene';
 import ConfirmModal from '../../../components/ConfirmModal';
@@ -302,9 +305,17 @@ export default function GrandPrixAIGame() {
     // drive out their remaining laps (they just rank by progress).
     if ((finishGraceRef.current != null && performance.now() >= finishGraceRef.current) || allDone || myRs.phase === 'finished') {
       raceEndedRef.current = true;
+      // AI never DNFs — instead of leaving one cut off mid-lap with no time,
+      // fast-forward it to an estimated finish so it still gets an official
+      // time in the results instead of just "N laps".
+      for (const p of playersRef.current) {
+        if (p.uid === MY_UID) continue;
+        const rs = cars[p.uid];
+        if (rs && rs.phase !== 'finished') fastForwardToFinish(rs);
+      }
       const entries = playersRef.current.map((p) => ({ uid: p.uid, rs: cars[p.uid] }));
-      // Only the human can DNF (by missing the finish window) — unfinished
-      // AI just show their laps.
+      // Only the human can DNF (by missing the finish window) — AI is always
+      // finished (fast-forwarded above if it didn't get there on its own).
       const res = computeResults(entries).map((r) => ({ ...r, dnf: r.uid === MY_UID && r.timeMs == null }));
       setResults(res);
       // Career stats: solo races count too

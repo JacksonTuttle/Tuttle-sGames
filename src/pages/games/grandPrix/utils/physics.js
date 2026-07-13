@@ -20,7 +20,7 @@
 import {
   MAX_SPEED, REVERSE_MAX, ACCEL, BRAKE, COAST_DRAG, STEER_RATE, CP_RADIUS,
   wallLimitAt,
-  WALL_HIT_KEEP, WALL_SCRAPE,
+  WALL_SCRAPE,
 } from '../../dailyRacer/utils/physics';
 import { TRACK_WIDTH } from '../../dailyRacer/utils/tracks';
 
@@ -50,8 +50,15 @@ export function nearestOnTrackLooped(track, x, z, fromIdx) {
 // cars around (lose some speed, get spun a bit off-line) rather than one
 // just passing through the other or stopping dead.
 export const CAR_COLLIDE_RADIUS = 1.6;
-export const BUMP_SPEED_SCRUB   = 0.8;   // fraction of speed kept after any bump
+export const BUMP_SPEED_SCRUB   = 0.8;   // fraction of speed kept after any bump — the VICTIM
 export const BUMP_HEADING_KICK  = 0.35;  // max heading nudge (radians) from a hard hit
+export const BUMP_ATTACKER_SPEED_DROP = 25; // flat speed the ATTACKER also loses — a hit isn't free, just far cheaper than what the victim pays
+
+// Grand Prix has no crash/DNF (see stepGpCar) — a wall hit instead caps your
+// speed at this flat value on first contact. It's a cap, not a multiplier: a
+// car already going slower than this feels nothing, only a hard hit at speed
+// gets knocked down to it.
+export const WALL_HIT_SPEED_CAP = 45;
 
 // Slipstream: tuck in close behind another car on a STRAIGHT and the tow
 // raises your top speed, letting you reel them in and set up a pass.
@@ -161,9 +168,15 @@ export function raceProgress(rs) {
 }
 
 /** Advances one car by dt seconds. Mirrors Daily Racer's stepCar, but loops
- *  the lap instead of ending the run on the first finish-line crossing. */
+ *  the lap instead of ending the run on the first finish-line crossing.
+ *
+ *  Cars that have already FINISHED keep stepping too (movement + wall
+ *  contact only, lap/checkpoint tracking skipped below) — the caller is
+ *  expected to hand a finished car AI input every frame instead of leaving
+ *  it under human/idle control, so it keeps driving the track rather than
+ *  parking dead at the finish line and blocking everyone still racing. */
 export function stepGpCar(rs, dt) {
-  if (rs.phase !== 'racing') return;
+  if (rs.phase !== 'racing' && rs.phase !== 'finished') return;
   rs.raceTimeSec = (rs.raceTimeSec || 0) + dt;
   const car = rs.car;
   const th = Math.max(-1, Math.min(1, rs.throttle || 0));
@@ -214,7 +227,8 @@ export function stepGpCar(rs, dt) {
     car.z = np.z + pz * clamped;
     if (!rs.touchingWall) {
       rs.wallHits += 1;
-      car.speed *= WALL_HIT_KEEP;
+      if (car.speed > WALL_HIT_SPEED_CAP) car.speed = WALL_HIT_SPEED_CAP;
+      else if (car.speed < -WALL_HIT_SPEED_CAP) car.speed = -WALL_HIT_SPEED_CAP;
     }
     let rel = car.heading - nh;
     while (rel > Math.PI) rel -= Math.PI * 2;
@@ -235,6 +249,10 @@ export function stepGpCar(rs, dt) {
     rs.wallContactSec = 0;
   }
 
+  // Lap/checkpoint tracking only matters while still racing — a finished car
+  // just keeps driving (see the doc comment above) without re-triggering any
+  // of this.
+  if (rs.phase !== 'racing') return;
   const cps = rs.track.checkpoints;
   if (rs.cpNext < cps.length) {
     const cp = rs.track.points[cps[rs.cpNext]];
@@ -262,11 +280,43 @@ export function stepGpCar(rs, dt) {
         rs.phase = 'finished';
         rs.finishedAt = now;
         rs.timeMs = Math.max(1, Math.round(now - rs.startedAt));
-        car.speed = 0;
       }
     }
     rs.finishAlongPrev = along;
   }
+}
+
+/** Called once, right when the race is being called over, for any car that
+ *  hasn't crossed the line yet but should get an official result anyway
+ *  (AI cars never DNF — see the results logic in GrandPrixRace.jsx /
+ *  GrandPrixAIGame.jsx). Rather than leaving it ranked by raw progress with
+ *  no time, this "fast forwards" it to a finish: extrapolates the pace it
+ *  had actually been running (elapsed time / laps-plus-progress so far) out
+ *  across its remaining distance, and marks it finished with that estimated
+ *  time. A car with barely any progress yet (e.g. still on lap 1) would
+ *  otherwise blow up that division, so the progress used as the pace
+ *  denominator is floored at a small value instead of the true (near-zero)
+ *  figure. */
+export function fastForwardToFinish(rs) {
+  if (rs.phase === 'finished') return;
+  const now = performance.now();
+  const elapsedMs = Math.max(1, now - (rs.startedAt ?? now));
+  const progress = raceProgress(rs);
+  const paceMsPerLap = elapsedMs / Math.max(0.15, progress);
+  const remainingLaps = Math.max(0, rs.totalLaps - progress);
+  rs.timeMs = Math.max(1, Math.round(elapsedMs + paceMsPerLap * remainingLaps));
+  rs.lapsCompleted = rs.totalLaps;
+  rs.finishedAt = now;
+  rs.phase = 'finished';
+}
+
+/** Flat speed loss, decaying toward (never past) zero — used for the
+ *  attacker's share of a bump, which unlike the victim's isn't a fraction of
+ *  whatever speed they happened to be carrying. */
+function dropSpeedFlat(speed, amount) {
+  if (speed > 0) return Math.max(0, speed - amount);
+  if (speed < 0) return Math.min(0, speed + amount);
+  return speed;
 }
 
 /** Pairwise "bump" resolution for every car in the race (O(n²), fine for a
@@ -275,13 +325,15 @@ export function stepGpCar(rs, dt) {
  *
  *  Bumps are ASYMMETRIC, not a mutual fender-bender: whichever car has more
  *  of its own velocity pointed AT the other one actually drove into the
- *  contact — that's the attacker, and it holds its speed and line
- *  completely unaffected. The other car (the one that got hit) is the one
- *  that gets shoved out of the way, loses speed, and gets spun off-line.
- *  This makes ramming someone a deliberate, free weapon instead of costing
- *  the attacker just as much as the victim — the whole point of "bump into
- *  each other to win." Cars of any phase (including already-finished ones)
- *  still act as solid obstacles. */
+ *  contact — that's the attacker. The other car (the one that got hit) is
+ *  the one that gets shoved out of the way, spun off-line, and has its
+ *  speed scrubbed by a PERCENTAGE (BUMP_SPEED_SCRUB) — the harder they were
+ *  going, the more they lose. The attacker keeps its line and heading (no
+ *  push, no spin) but still pays a flat BUMP_ATTACKER_SPEED_DROP off its own
+ *  speed — ramming someone costs you something too, just far less than what
+ *  the victim pays, so it's still worth doing but not a free weapon. Cars of
+ *  any phase (including already-finished ones) still act as solid
+ *  obstacles. */
 export function resolveCarCollisions(cars) {
   const minDist = CAR_COLLIDE_RADIUS * 2;
   for (let i = 0; i < cars.length; i++) {
@@ -311,11 +363,13 @@ export function resolveCarCollisions(cars) {
         const bSide = Math.cos(b.heading) * -nx + Math.sin(b.heading) * -nz;
         b.heading -= kick * Math.sign(bSide || 1);
         b.speed *= BUMP_SPEED_SCRUB;
+        a.speed = dropSpeedFlat(a.speed, BUMP_ATTACKER_SPEED_DROP);
       } else {
         a.x -= nx * overlap; a.z -= nz * overlap;
         const aSide = Math.cos(a.heading) * nx + Math.sin(a.heading) * nz;
         a.heading -= kick * Math.sign(aSide || 1);
         a.speed *= BUMP_SPEED_SCRUB;
+        b.speed = dropSpeedFlat(b.speed, BUMP_ATTACKER_SPEED_DROP);
       }
     }
   }

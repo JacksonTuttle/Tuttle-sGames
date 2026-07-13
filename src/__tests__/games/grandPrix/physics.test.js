@@ -4,6 +4,7 @@ import { WALL_LIMIT } from '../../../pages/games/dailyRacer/utils/physics';
 import {
   createGpCarState, stepGpCar, resolveCarCollisions, computeGpAIInput, raceProgress,
   nearestOnTrackLooped, updateDraftBoosts, CAR_COLLIDE_RADIUS, MAX_SPEED, DRAFT_BOOST,
+  fastForwardToFinish,
 } from '../../../pages/games/grandPrix/utils/physics';
 import { computeResults, startingGridPosition, formatGap } from '../../../pages/games/grandPrix/utils/roomLogic';
 
@@ -55,12 +56,38 @@ describe('stepGpCar laps', () => {
     expect(rs.lapTimes).toHaveLength(3);
   });
 
-  it('does not move once finished', () => {
+  it('keeps driving once finished instead of parking dead at the line', () => {
+    // A finished car isn't done being stepped — the caller keeps feeding it
+    // (AI) input so it clears out of the way instead of sitting at the
+    // finish line for everyone still racing.
     const rs = createGpCarState(track, 1);
     rs.phase = 'racing';
     rs.startedAt = performance.now();
     collectCheckpointsAndFinish(rs, track);
     expect(rs.phase).toBe('finished');
+    const { x, z } = rs.car;
+    rs.throttle = 1;
+    for (let i = 0; i < 30; i++) stepGpCar(rs, 1 / 60);
+    expect(rs.car.x !== x || rs.car.z !== z).toBe(true);
+  });
+
+  it('a finished car does not re-trigger lap/finish tracking', () => {
+    const rs = createGpCarState(track, 1);
+    rs.phase = 'racing';
+    rs.startedAt = performance.now();
+    collectCheckpointsAndFinish(rs, track);
+    expect(rs.phase).toBe('finished');
+    const lapsAtFinish = rs.lapsCompleted;
+    const timeAtFinish = rs.timeMs;
+    rs.throttle = 1;
+    for (let i = 0; i < 300; i++) stepGpCar(rs, 1 / 60); // drive on well past a lap's worth
+    expect(rs.phase).toBe('finished');
+    expect(rs.lapsCompleted).toBe(lapsAtFinish);
+    expect(rs.timeMs).toBe(timeAtFinish);
+  });
+
+  it('a prestart car never moves', () => {
+    const rs = createGpCarState(track, 1);
     const { x, z } = rs.car;
     rs.throttle = 1;
     stepGpCar(rs, 1 / 60);
@@ -229,10 +256,11 @@ describe('resolveCarCollisions', () => {
     expect(dist).toBeCloseTo(CAR_COLLIDE_RADIUS * 2, 5);
   });
 
-  it('the attacker keeps their speed and line; only the victim gets bumped', () => {
+  it('the attacker keeps their line and only pays a flat speed drop; the victim is bumped and scrubbed by a percentage', () => {
     // A is directly behind B on the same line, closing in fast — a clean
-    // rear-end. A (the one who drove into it) comes away untouched; B (hit
-    // from behind) loses speed and gets spun off-line.
+    // rear-end. A (the one who drove into it) keeps heading/position and
+    // only loses a flat BUMP_ATTACKER_SPEED_DROP; B (hit from behind) is
+    // pushed, spun off-line, and loses a PERCENTAGE of its speed.
     const a = createGpCarState(straight, 3);
     const b = createGpCarState(straight, 3);
     a.car.heading = 0; a.car.speed = 60;
@@ -240,7 +268,7 @@ describe('resolveCarCollisions', () => {
     b.car.heading = 0; b.car.speed = 20;
     b.car.x = 0; b.car.z = 0;
     resolveCarCollisions([a, b]);
-    expect(a.car.speed).toBe(60);
+    expect(a.car.speed).toBe(35); // 60 - flat 25
     expect(a.car.heading).toBe(0);
     expect(Math.abs(b.car.speed)).toBeLessThan(20);
     expect(b.car.heading).not.toBe(0);
@@ -248,7 +276,8 @@ describe('resolveCarCollisions', () => {
 
   it('who gets bumped depends on who is actually closing in, not array order', () => {
     // Same geometry, but this time B is the one approaching from behind —
-    // B should come away untouched and A should be the one that gets hit.
+    // B should keep its line (minus the flat attacker drop) and A should be
+    // the one that gets pushed and scrubbed.
     const a = createGpCarState(straight, 3);
     const b = createGpCarState(straight, 3);
     a.car.heading = 0; a.car.speed = 20;
@@ -256,7 +285,7 @@ describe('resolveCarCollisions', () => {
     b.car.heading = 0; b.car.speed = 60;
     b.car.x = 0; b.car.z = 0.5;   // B behind A, closing in fast
     resolveCarCollisions([a, b]);
-    expect(b.car.speed).toBe(60);
+    expect(b.car.speed).toBe(35); // 60 - flat 25
     expect(b.car.heading).toBe(0);
     expect(Math.abs(a.car.speed)).toBeLessThan(20);
     expect(a.car.heading).not.toBe(0);
@@ -460,6 +489,57 @@ describe('computeResults', () => {
     ];
     const results = computeResults(entries);
     expect(results.map((r) => r.uid)).toEqual(['further', 'closer', 'lapped']);
+  });
+});
+
+describe('fastForwardToFinish', () => {
+  it('marks the car finished, completes its laps, and assigns a positive time', () => {
+    const rs = createGpCarState(track, 5);
+    rs.phase = 'racing';
+    rs.startedAt = performance.now() - 60000; // "raced" for a minute
+    rs.lapsCompleted = 2;
+    rs.nearestIdx = Math.floor(track.points.length / 2); // halfway through lap 3
+    fastForwardToFinish(rs);
+    expect(rs.phase).toBe('finished');
+    expect(rs.lapsCompleted).toBe(5);
+    expect(rs.timeMs).toBeGreaterThan(60000); // more laps left to run than already completed
+  });
+
+  it('a car further along the track gets a shorter estimated remaining time than one just starting out', () => {
+    const near = createGpCarState(track, 5);
+    near.phase = 'racing';
+    near.startedAt = performance.now() - 60000;
+    near.lapsCompleted = 4;
+    near.nearestIdx = track.points.length - 1;
+
+    const far = createGpCarState(track, 5);
+    far.phase = 'racing';
+    far.startedAt = performance.now() - 60000;
+    far.lapsCompleted = 0;
+    far.nearestIdx = 1;
+
+    fastForwardToFinish(near);
+    fastForwardToFinish(far);
+    expect(near.timeMs).toBeLessThan(far.timeMs);
+  });
+
+  it('does nothing to a car that already finished', () => {
+    const rs = createGpCarState(track, 3);
+    rs.phase = 'finished';
+    rs.timeMs = 12345;
+    rs.lapsCompleted = 3;
+    fastForwardToFinish(rs);
+    expect(rs.timeMs).toBe(12345);
+    expect(rs.lapsCompleted).toBe(3);
+  });
+
+  it('never produces NaN or a non-positive time even with zero progress', () => {
+    const rs = createGpCarState(track, 3);
+    rs.phase = 'racing';
+    rs.startedAt = performance.now();
+    fastForwardToFinish(rs);
+    expect(Number.isFinite(rs.timeMs)).toBe(true);
+    expect(rs.timeMs).toBeGreaterThan(0);
   });
 });
 
