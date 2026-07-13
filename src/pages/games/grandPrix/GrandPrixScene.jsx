@@ -18,7 +18,7 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import {
   RoadMesh, WallMeshes, EdgeLines, TrackMarkers, FinishAheadSign,
-  Mountains, Grandstands, Trees, StartGantry, Car, Explosion,
+  TrackEnvironment, StartGantry, Car, Explosion,
 } from '../dailyRacer/DailyRacerScene';
 import { MAX_SPEED } from './utils/physics';
 
@@ -99,31 +99,7 @@ export default function GrandPrixScene({ carsRef, players, myUid, track, lightsR
       camera={{ fov: 62, near: 0.5, far: 900 }}
       style={{ width: '100%', height: '100%', display: 'block' }}
     >
-      <color attach="background" args={['#a9c6dd']} />
-      <fog attach="fog" args={['#a9c6dd', 260, 900]} />
-
-      <hemisphereLight skyColor="#bcd8f5" groundColor="#3f5e35" intensity={0.85} />
-      <directionalLight
-        position={[80, 120, 40]}
-        intensity={1.3}
-        castShadow
-        shadow-mapSize={[1024, 1024]}
-        shadow-camera-near={10}
-        shadow-camera-far={400}
-        shadow-camera-left={-160}
-        shadow-camera-right={160}
-        shadow-camera-top={160}
-        shadow-camera-bottom={-160}
-      />
-
-      <mesh position={[0, -0.02, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
-        <planeGeometry args={[2600, 2600]} />
-        <meshLambertMaterial color="#4a6b3f" />
-      </mesh>
-
-      <Mountains track={track} />
-      <Grandstands track={track} />
-      <Trees track={track} />
+      <TrackEnvironment track={track} />
 
       <RoadMesh track={track} />
       <EdgeLines track={track} />

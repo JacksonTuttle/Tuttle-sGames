@@ -608,6 +608,31 @@ const DEFS = [
       { type: 'straight', len: 40 },
     ],
   },
+  {
+    // The F1 Las Vegas Grand Prix street circuit — a big elongated loop down
+    // Las Vegas Blvd, not the technical infield style of the other tracks
+    // here: a tight chicane complex past the Sphere at the north end feeds
+    // the enormous Strip straight (the track's whole identity — wide and
+    // flat-out for almost half the lap), a hairpin at the south end turns
+    // the field around, then a return leg runs back past Bellagio/Caesars to
+    // the paddock. `theme: 'vegas'` switches the scene to a night skyline
+    // instead of the default mountains/trees (see DailyRacerScene.jsx).
+    name: 'F1 Las Vegas', difficulty: 'Hard', theme: 'vegas',
+    segments: [
+      { type: 'straight', len: 200 },                                    // start/finish straight
+      { type: 'turn', dir: 1, r: 34, deg: 90, width: 13, wallGap: 0.4 },  // T1 — hard right braking zone
+      { type: 'turn', dir: -1, r: 34, deg: 40 },                         // T2 — chicane left…
+      { type: 'turn', dir: 1, r: 34, deg: 40 },                          // T3 — …right, past the Sphere
+      { type: 'turn', dir: 1, r: 55, deg: 60 },                          // T4 — sweeping right onto Sands
+      { type: 'turn', dir: 1, r: 70, deg: 30 },                          // T5 — wrapping onto the Strip
+      { type: 'straight', len: 1550, width: 20, wallGap: 8 },            // THE STRIP — wide, flat-out
+      { type: 'turn', dir: 1, r: 90, deg: 15, width: 16, wallGap: 3 },   // T12 — fast kink at the south end
+      { type: 'turn', dir: 1, r: 40, deg: 130, width: 13, wallGap: 0.5 },// T14 — hairpin turnaround
+      { type: 'turn', dir: 1, r: 60, deg: 25 },                          // T15 — sweeping right…
+      { type: 'turn', dir: 1, r: 60, deg: 10 },                          // T16/17 — …onto the return leg
+      { type: 'straight', len: 1200, width: 17, wallGap: 3 },            // past Bellagio/Caesars, back to the paddock
+    ],
+  },
 ];
 
 export const TRACKS = DEFS.map(buildTrack);
