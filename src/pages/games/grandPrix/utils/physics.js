@@ -59,19 +59,41 @@ export const DRAFT_RANGE   = 32;    // how far behind the tow reaches (units)
 export const DRAFT_LATERAL = 4;     // how directly behind you must be (units)
 export const DRAFT_BOOST   = 0.15;  // +15% top speed while in the tow
 export const DRAFT_LINGER_MS = 1200; // the tow carries this long after pulling out — enough to complete a pass
+export const DRAFT_PASS_LOCKOUT_MS = 500; // once you're passed via a tow, no fresh tow for this long
 const DRAFT_MIN_SPEED = 30;         // no tow at parade pace
 const DRAFT_MAX_CURVE = 0.12;       // rad of road bend over ~24 units — beyond this it's a corner
 
 /** Marks each car's `draftBoost` (0 or 1) for this frame: 1 when it's close
  *  behind another car on a straight — and for a short LINGER after leaving
  *  the tow, so pulling out to overtake keeps the boost through the pass
- *  instead of cutting it the instant you move off the leader's line. Call
- *  once per frame with every car on track (interpolated remote cars count —
- *  the tow doesn't care who's simulating the car ahead), before stepping
- *  the cars you simulate. */
+ *  instead of cutting it the instant you move off the leader's line.
+ *
+ *  Also detects a COMPLETED pass: if a car was actively drafting `other` and
+ *  `other` is no longer ahead of it this frame, that draft just finished an
+ *  overtake — `other` (the car that got passed) is locked out of getting a
+ *  fresh tow for DRAFT_PASS_LOCKOUT_MS, so the boost can't immediately let
+ *  them draft the car that just passed them and ping-pong the lead back and
+ *  forth. Only passes actually driven by the tow trigger this — outbraking,
+ *  cornering, or bumping someone doesn't touch anyone's lockout.
+ *
+ *  Call once per frame with every car on track (interpolated remote cars
+ *  count — the tow doesn't care who's simulating the car ahead), before
+ *  stepping the cars you simulate. */
 export function updateDraftBoosts(rsList) {
   const now = performance.now();
   for (const rs of rsList) {
+    const prevTarget = rs._draftTarget;
+    rs._draftTarget = null;
+    if (prevTarget) {
+      const fx0 = Math.sin(rs.car.heading), fz0 = -Math.cos(rs.car.heading);
+      const dx0 = prevTarget.car.x - rs.car.x, dz0 = prevTarget.car.z - rs.car.z;
+      if ((dx0 * fx0 + dz0 * fz0) <= 0) {
+        prevTarget.slipstreamLockedUntil = now + DRAFT_PASS_LOCKOUT_MS;
+      }
+    }
+
+    if (now < (rs.slipstreamLockedUntil || 0)) { rs.draftBoost = 0; continue; }
+
     rs.draftBoost = now < (rs.draftLingerUntil || 0) ? 1 : 0;
     if (rs.phase !== 'racing') { rs.draftBoost = 0; continue; }
     const car = rs.car;
@@ -95,6 +117,7 @@ export function updateDraftBoosts(rsList) {
       if (Math.abs(lat) > DRAFT_LATERAL) continue;
       rs.draftBoost = 1;
       rs.draftLingerUntil = now + DRAFT_LINGER_MS;
+      rs._draftTarget = other;
       break;
     }
   }
@@ -121,6 +144,8 @@ export function createGpCarState(track, totalLaps) {
     wallContactSec: 0,
     draftBoost: 0,
     draftLingerUntil: 0,
+    slipstreamLockedUntil: 0,
+    _draftTarget: null,
     startedAt: null,
     finishedAt: null,
     timeMs: null,
@@ -246,10 +271,17 @@ export function stepGpCar(rs, dt) {
 
 /** Pairwise "bump" resolution for every car in the race (O(n²), fine for a
  *  handful of cars). Overlapping cars are pushed apart along the line
- *  between their centers and each gets a speed scrub + a small heading kick
- *  away from the point of impact, so a hit can knock you off your line or
- *  into a wall — the whole point of "bump into each other to win". Cars of
- *  any phase (including already-finished ones) still act as solid obstacles. */
+ *  between their centers.
+ *
+ *  Bumps are ASYMMETRIC, not a mutual fender-bender: whichever car has more
+ *  of its own velocity pointed AT the other one actually drove into the
+ *  contact — that's the attacker, and it holds its speed and line
+ *  completely unaffected. The other car (the one that got hit) is the one
+ *  that gets shoved out of the way, loses speed, and gets spun off-line.
+ *  This makes ramming someone a deliberate, free weapon instead of costing
+ *  the attacker just as much as the victim — the whole point of "bump into
+ *  each other to win." Cars of any phase (including already-finished ones)
+ *  still act as solid obstacles. */
 export function resolveCarCollisions(cars) {
   const minDist = CAR_COLLIDE_RADIUS * 2;
   for (let i = 0; i < cars.length; i++) {
@@ -261,17 +293,30 @@ export function resolveCarCollisions(cars) {
       if (dist < 0.001) { dx = 0.001; dz = 0; dist = 0.001; }
       const nx = dx / dist, nz = dz / dist;
       const overlap = minDist - dist;
-      a.x -= nx * overlap / 2; a.z -= nz * overlap / 2;
-      b.x += nx * overlap / 2; b.z += nz * overlap / 2;
+
+      // Whoever is closing in on the other faster (along the line between
+      // them) drove into this contact — they're the attacker.
+      const vax = Math.sin(a.heading) * a.speed, vaz = -Math.cos(a.heading) * a.speed;
+      const vbx = Math.sin(b.heading) * b.speed, vbz = -Math.cos(b.heading) * b.speed;
+      const aClosing = vax * nx + vaz * nz;        // A's speed toward B
+      const bClosing = -(vbx * nx + vbz * nz);     // B's speed toward A
+      const aIsAttacker = aClosing >= bClosing;
 
       const impactSpeed = Math.max(Math.abs(a.speed), Math.abs(b.speed));
       const kick = Math.min(1, impactSpeed / MAX_SPEED) * BUMP_HEADING_KICK;
-      const aSide = Math.cos(a.heading) * nx + Math.sin(a.heading) * nz;
-      const bSide = Math.cos(b.heading) * -nx + Math.sin(b.heading) * -nz;
-      a.heading -= kick * Math.sign(aSide || 1);
-      b.heading -= kick * Math.sign(bSide || 1);
-      a.speed *= BUMP_SPEED_SCRUB;
-      b.speed *= BUMP_SPEED_SCRUB;
+
+      if (aIsAttacker) {
+        // B is the victim: pushed the full overlap, speed scrubbed, spun off.
+        b.x += nx * overlap; b.z += nz * overlap;
+        const bSide = Math.cos(b.heading) * -nx + Math.sin(b.heading) * -nz;
+        b.heading -= kick * Math.sign(bSide || 1);
+        b.speed *= BUMP_SPEED_SCRUB;
+      } else {
+        a.x -= nx * overlap; a.z -= nz * overlap;
+        const aSide = Math.cos(a.heading) * nx + Math.sin(a.heading) * nz;
+        a.heading -= kick * Math.sign(aSide || 1);
+        a.speed *= BUMP_SPEED_SCRUB;
+      }
     }
   }
 }

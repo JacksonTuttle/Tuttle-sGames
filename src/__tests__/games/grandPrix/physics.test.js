@@ -229,13 +229,37 @@ describe('resolveCarCollisions', () => {
     expect(dist).toBeCloseTo(CAR_COLLIDE_RADIUS * 2, 5);
   });
 
-  it('scrubs speed on both cars in a hit', () => {
+  it('the attacker keeps their speed and line; only the victim gets bumped', () => {
+    // A is directly behind B on the same line, closing in fast — a clean
+    // rear-end. A (the one who drove into it) comes away untouched; B (hit
+    // from behind) loses speed and gets spun off-line.
     const a = createGpCarState(straight, 3);
     const b = createGpCarState(straight, 3);
-    a.car.x = 0; a.car.z = 0; a.car.speed = 50;
-    b.car.x = 0.5; b.car.z = 0; b.car.speed = 0; // stationary car gets bumped
+    a.car.heading = 0; a.car.speed = 60;
+    a.car.x = 0; a.car.z = 0.5;   // heading 0 -> forward is -z, so +z is "behind"
+    b.car.heading = 0; b.car.speed = 20;
+    b.car.x = 0; b.car.z = 0;
     resolveCarCollisions([a, b]);
-    expect(Math.abs(a.car.speed)).toBeLessThan(50);
+    expect(a.car.speed).toBe(60);
+    expect(a.car.heading).toBe(0);
+    expect(Math.abs(b.car.speed)).toBeLessThan(20);
+    expect(b.car.heading).not.toBe(0);
+  });
+
+  it('who gets bumped depends on who is actually closing in, not array order', () => {
+    // Same geometry, but this time B is the one approaching from behind —
+    // B should come away untouched and A should be the one that gets hit.
+    const a = createGpCarState(straight, 3);
+    const b = createGpCarState(straight, 3);
+    a.car.heading = 0; a.car.speed = 20;
+    a.car.x = 0; a.car.z = 0;
+    b.car.heading = 0; b.car.speed = 60;
+    b.car.x = 0; b.car.z = 0.5;   // B behind A, closing in fast
+    resolveCarCollisions([a, b]);
+    expect(b.car.speed).toBe(60);
+    expect(b.car.heading).toBe(0);
+    expect(Math.abs(a.car.speed)).toBeLessThan(20);
+    expect(a.car.heading).not.toBe(0);
   });
 
   it('does not overlap-check cars that are already far apart', () => {
@@ -505,6 +529,48 @@ describe('slipstream', () => {
     rear.draftLingerUntil = performance.now() - 1;
     updateDraftBoosts([rear, front]);
     expect(rear.draftBoost).toBe(0);
+  });
+
+  it('locks out the car that just got passed via the tow from getting a fresh tow', () => {
+    const { rear, front } = racingPair(15);
+    updateDraftBoosts([rear, front]);
+    expect(rear.draftBoost).toBe(1);
+    expect(rear._draftTarget).toBe(front);
+
+    // Simulate the completed pass: rear drives past front, ending up ~5
+    // units ahead — close enough that front would now naturally qualify
+    // for a tow off rear.
+    const fx = Math.sin(rear.car.heading), fz = -Math.cos(rear.car.heading);
+    rear.car.x += fx * 20; rear.car.z += fz * 20;
+
+    updateDraftBoosts([rear, front]);
+    expect(front.slipstreamLockedUntil).toBeGreaterThan(performance.now());
+    expect(front.draftBoost).toBe(0); // no immediate re-tow off the car that just passed it
+  });
+
+  it('the lockout expires and a normal tow resumes after it', () => {
+    const { rear, front } = racingPair(15);
+    updateDraftBoosts([rear, front]);
+    const fx = Math.sin(rear.car.heading), fz = -Math.cos(rear.car.heading);
+    rear.car.x += fx * 20; rear.car.z += fz * 20;
+    updateDraftBoosts([rear, front]);
+    expect(front.draftBoost).toBe(0);
+
+    front.slipstreamLockedUntil = performance.now() - 1; // window elapsed
+    updateDraftBoosts([rear, front]);
+    expect(front.draftBoost).toBe(1); // now behind rear within range — tow resumes
+  });
+
+  it('a pass with no active tow (outbraking, not drafting) locks no one out', () => {
+    const { rear, front } = racingPair(60); // too far back for a tow
+    updateDraftBoosts([rear, front]);
+    expect(rear.draftBoost).toBe(0);
+    expect(rear._draftTarget).toBeNull();
+
+    const fx = Math.sin(rear.car.heading), fz = -Math.cos(rear.car.heading);
+    rear.car.x += fx * 65; rear.car.z += fz * 65; // rear passes front anyway
+    updateDraftBoosts([rear, front]);
+    expect(front.slipstreamLockedUntil).toBe(0);
   });
 
   it('the tow raises top speed past the normal cap', () => {
