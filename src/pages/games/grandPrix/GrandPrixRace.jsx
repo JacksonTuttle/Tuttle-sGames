@@ -62,6 +62,10 @@ const BASE_LATENCY_COMP_SEC = 0.15;
 const PRESENCE_STALE_MS = 20000;
 const FINISH_GRACE_MS = 20000;  // once the leader finishes, everyone else has this long or DNFs
 const GO_FALLBACK_MS = 8000;    // host fires the go signal anyway if a racer never reports loaded
+// No server contact (no confirmed snapshot delivery, no write ack) for this
+// long means MY connection is the problem — a frozen remote racer proves
+// nothing about them, so don't DNF anyone or claim host duties on it.
+const NET_DEGRADED_MS = 5000;
 const CAR_COLORS = ['#d4af6a', '#60a5fa', '#f87171', '#4ade80'];
 
 export default function GrandPrixRace() {
@@ -95,6 +99,10 @@ export default function GrandPrixRace() {
   const finishGraceRef = useRef(null);
   const leaderFinishedAtRef = useRef(null); // performance.now() when this client first SAW a finisher
   const raceEndedRef = useRef(false);
+  // Last time we PROVABLY heard from the server: a snapshot delivered
+  // not-from-cache, or one of our own writes acknowledged. Local cache
+  // echoes don't count — they fire fine while fully offline.
+  const lastServerContactRef = useRef(performance.now());
   const roomRef = doc(db, 'grandPrixRooms', roomId);
 
   const players = roomData?.players || [];
@@ -110,6 +118,7 @@ export default function GrandPrixRace() {
   useEffect(() => {
     if (!roomId) return;
     const unsub = onSnapshot(doc(db, 'grandPrixRooms', roomId), (snap) => {
+      if (!snap.metadata.fromCache) lastServerContactRef.current = performance.now();
       if (!snap.exists()) { navigate('/home'); return; }
       const data = snap.data();
       if (data.status === 'cancelled') {
@@ -147,7 +156,12 @@ export default function GrandPrixRace() {
       const presence = rd.presence || {};
       const now = Date.now();
       const hostStale = now - (presence[rd.hostUid] || 0) > PRESENCE_STALE_MS;
-      if (hostStale && rd.hostUid !== myUid) {
+      // Only claim host duties if MY pipe to the server is healthy — if I'm
+      // the one offline, everyone's presence looks stale from here, and the
+      // claim would sit queued until reconnect and then hijack a race whose
+      // real host was fine all along.
+      const serverFresh = performance.now() - lastServerContactRef.current < NET_DEGRADED_MS;
+      if (hostStale && serverFresh && rd.hostUid !== myUid) {
         const me = (rd.players || []).find((p) => p.uid === myUid);
         if (me && !me.isAI) updateDoc(roomRef, { hostUid: myUid }).catch(() => {});
       }
@@ -279,6 +293,7 @@ export default function GrandPrixRace() {
     if (!roomId || !myUid) return;
     const unsub = onSnapshot(collection(db, 'grandPrixRooms', roomId, 'live'), (snap) => {
       const now = performance.now();
+      if (!snap.metadata.fromCache) lastServerContactRef.current = now;
       snap.docChanges().forEach((ch) => {
         const uid = ch.doc.id;
         if (simulatedByMe(uid)) return;
@@ -576,7 +591,12 @@ export default function GrandPrixRace() {
     //    no contention).
     const nowMs = performance.now();
     const startAt = roomDataRef.current?.raceStartAt;
-    if (startAt && nowMs - lastPublishRef.current >= PUB_INTERVAL_MS) {
+    const serverFresh = nowMs - lastServerContactRef.current < NET_DEGRADED_MS;
+    // While the pipe is down, drop to a trickle — queueing 10 stale
+    // position writes a second builds a replay flood for reconnect, and
+    // only the newest one matters anyway.
+    const pubInterval = serverFresh ? PUB_INTERVAL_MS : 1000;
+    if (startAt && nowMs - lastPublishRef.current >= pubInterval) {
       lastPublishRef.current = nowMs;
       seqRef.current += 1;
       // tSend is the sender's own performance.now() — never compared to
@@ -585,7 +605,7 @@ export default function GrandPrixRace() {
       const tSend = Math.round(nowMs);
       setDoc(doc(db, 'grandPrixRooms', roomId, 'live', myUid), {
         ...sampleOfRs(myRs), seq: seqRef.current, startAt, tSend,
-      }).catch(() => {});
+      }).then(() => { lastServerContactRef.current = performance.now(); }).catch(() => {});
       if (host) {
         for (const p of players) {
           if (!p.isAI) continue;
@@ -603,6 +623,19 @@ export default function GrandPrixRace() {
     //    The race also ends the moment every HUMAN has finished — nobody
     //    sits around watching the AI drive out their laps.
     if (host && !raceEndedRef.current && roomDataRef.current?.status === 'playing') {
+      // Frozen-picture guard: if I'm racing remote humans and can't hear the
+      // server, their cars look stopped on MY screen — but that's my dead
+      // pipe, not proof they quit. DNF-ing them here (and having a migrated
+      // "host" on the other side do the same to me) is exactly the
+      // both-sides-DNF-each-other bug. Slide the grace deadline forward and
+      // re-assess with real data once the connection comes back.
+      const anyRemoteHumans = players.some((p) => !p.isAI && !simulatedByMe(p.uid));
+      if (anyRemoteHumans && !serverFresh) {
+        if (finishGraceRef.current != null) {
+          finishGraceRef.current = Math.max(finishGraceRef.current, performance.now() + NET_DEGRADED_MS);
+        }
+        return;
+      }
       const entries = players.map((p) => {
         if (simulatedByMe(p.uid)) {
           const rs = cars[p.uid];
