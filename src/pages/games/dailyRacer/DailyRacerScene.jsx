@@ -524,24 +524,28 @@ export function Trees({ track }) {
 // in this file alongside the default scenery since GrandPrixScene.jsx reuses
 // TrackEnvironment wholesale rather than picking pieces itself.
 
-// Procedural "lit windows at night" texture — a dark facade with a random
-// scatter of warm/cool lit squares. Shared by every building instance; each
-// building's own scale stretches it slightly differently, which reads fine
-// at this game's low-poly scale.
+// Procedural "lit windows at night" texture — a lively glass facade with a
+// dense scatter of warm/cool/neon lit squares (real Vegas hotel towers are
+// almost ALL lit up, not a dim scatter). Shared by every building instance;
+// each building's own scale stretches it slightly differently, which reads
+// fine at this game's low-poly scale. The per-instance body color (see
+// VegasSkyline) tints this on top for the varied gold/blue/pink hotel-tower
+// look instead of every building reading the same flat dark grey.
 function useWindowTexture() {
   return useMemo(() => {
     const canvas = document.createElement('canvas');
     canvas.width = 64; canvas.height = 128;
     const ctx = canvas.getContext('2d');
-    ctx.fillStyle = '#0a0b10';
+    ctx.fillStyle = '#2a2d3a';
     ctx.fillRect(0, 0, 64, 128);
     const rand = seededRand(0xF00D5eed);
     const cols = 6, rows = 16;
     const cw = 64 / cols, ch = 128 / rows;
+    const litColors = ['#fff2c4', '#ffe8a3', '#bfeaff', '#ffd0e8'];
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
-        if (rand() < 0.48) {
-          ctx.fillStyle = rand() < 0.5 ? '#ffdd99' : '#9fe0ff';
+        if (rand() < 0.72) {
+          ctx.fillStyle = litColors[Math.floor(rand() * litColors.length)];
           ctx.fillRect(c * cw + 0.6, r * ch + 0.6, cw - 1.2, ch - 1.2);
         }
       }
@@ -552,6 +556,12 @@ function useWindowTexture() {
     return tex;
   }, []);
 }
+
+// Hotel-tower body tints — gold (Wynn-ish), blue (Aria-ish), pink
+// (Flamingo-ish), cream (Bellagio-ish) — instead of every building sharing
+// one flat dark grey. Bright, near-white-balanced tones so they still read
+// clearly at night rather than just tinting a shadow.
+const HOTEL_COLORS = ['#f6d98c', '#9fd0ff', '#ffb3cf', '#f0ead8', '#c9aaff'];
 
 // A scattered casino/hotel skyline outside the walls — the Strip's actual
 // backdrop, standing in for Mountains/Trees on this track only.
@@ -576,6 +586,7 @@ export function VegasSkyline({ track }) {
           x: bx, z: bz,
           w: 14 + rand() * 16, d: 14 + rand() * 16, h: 24 + rand() * 90,
           rotY: rand() * Math.PI * 2,
+          color: HOTEL_COLORS[Math.floor(rand() * HOTEL_COLORS.length)],
         });
       }
     }
@@ -594,21 +605,28 @@ export function VegasSkyline({ track }) {
         new THREE.Vector3(b.w, b.h, b.d),
       );
       mesh.setMatrixAt(i, m);
+      mesh.setColorAt(i, new THREE.Color(b.color));
     });
     mesh.instanceMatrix.needsUpdate = true;
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
   }, [buildings]);
 
   if (buildings.length === 0) return null;
   return (
     <instancedMesh ref={ref} args={[null, null, buildings.length]} castShadow>
       <boxGeometry args={[1, 1, 1]} />
-      <meshStandardMaterial map={tex} emissiveMap={tex} emissive="#ffffff" emissiveIntensity={0.85} color="#14161f" />
+      <meshStandardMaterial map={tex} emissiveMap={tex} emissive="#ffffff" emissiveIntensity={1.5} color="#ffffff" />
     </instancedMesh>
   );
 }
 
 // A big glowing globe landmark near the track's technical north end —
-// stands in for the MSG Sphere.
+// stands in for the MSG Sphere. The real Sphere's whole draw is its exterior
+// LED "puck" constantly playing changing video content, so instead of a
+// flat-colored ball this one carries a live canvas texture that's redrawn
+// every frame: a slowly hue-cycling color field with a pair of soft "eyes"
+// that drift and blink — a stylized nod to the Sphere's famous emoji/eyeball
+// displays, not a literal recreation.
 export function VegasSphere({ track }) {
   const pos = useMemo(() => {
     const pts = track.points;
@@ -621,21 +639,55 @@ export function VegasSphere({ track }) {
     return { x: p.x - px * dist, z: p.z - pz * dist };
   }, [track]);
 
+  // Like the camera.fov kick in ChaseRig below, this is a deliberate
+  // imperative mutation of a Three.js object every frame (redrawing the
+  // canvas, flipping needsUpdate) — R3F's standard pattern for animated
+  // textures, not something a memoized value is meant to stay clear of.
+  const canvas = useMemo(() => {
+    const c = document.createElement('canvas');
+    c.width = 256; c.height = 256;
+    return c;
+  }, []);
+  const tex = useMemo(() => new THREE.CanvasTexture(canvas), [canvas]);
   const matRef = useRef();
+
   useFrame(({ clock }) => {
-    if (matRef.current) matRef.current.emissiveIntensity = 1.05 + Math.sin(clock.elapsedTime * 0.6) * 0.15;
+    const t = clock.elapsedTime;
+    const ctx = canvas.getContext('2d');
+
+    const hue = (t * 16) % 360;
+    const grad = ctx.createLinearGradient(0, 0, 256, 256);
+    grad.addColorStop(0, `hsl(${hue}, 90%, 60%)`);
+    grad.addColorStop(0.5, `hsl(${(hue + 55) % 360}, 90%, 55%)`);
+    grad.addColorStop(1, `hsl(${(hue + 110) % 360}, 90%, 60%)`);
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 256, 256);
+
+    // A pair of drifting, softly blinking "eyes" — playful nod to the
+    // Sphere's real emoji/eyeball video content.
+    const drift = Math.sin(t * 0.35) * 14;
+    const blink = Math.max(0.12, Math.abs(Math.sin(t * 0.5)));
+    ctx.fillStyle = 'rgba(12,14,22,0.92)';
+    [-1, 1].forEach((s) => {
+      ctx.beginPath();
+      ctx.ellipse(128 + s * 42 + drift, 118, 20, 20 * blink, 0, 0, Math.PI * 2);
+      ctx.fill();
+    });
+
+    tex.needsUpdate = true;
+    if (matRef.current) matRef.current.emissiveIntensity = 1.5 + Math.sin(t * 0.6) * 0.2;
   });
 
   return (
     <group position={[pos.x, 42, pos.z]}>
       <mesh castShadow>
-        <sphereGeometry args={[38, 24, 20]} />
-        <meshStandardMaterial ref={matRef} color="#0d1a2b" emissive="#5fd0ff" emissiveIntensity={1.05} roughness={0.55} />
+        <sphereGeometry args={[38, 32, 24]} />
+        <meshStandardMaterial ref={matRef} map={tex} emissiveMap={tex} emissive="#ffffff" emissiveIntensity={1.5} roughness={0.5} />
       </mesh>
       {/* soft outer glow shell */}
       <mesh scale={1.06}>
         <sphereGeometry args={[38, 16, 14]} />
-        <meshBasicMaterial color="#8fe4ff" transparent opacity={0.12} depthWrite={false} />
+        <meshBasicMaterial color="#bfe4ff" transparent opacity={0.14} depthWrite={false} />
       </mesh>
     </group>
   );
@@ -746,13 +798,13 @@ export function TrackEnvironment({ track }) {
   if (track.theme === 'vegas') {
     return (
       <>
-        <color attach="background" args={['#05060c']} />
-        <fog attach="fog" args={['#0a0f1f', 200, 700]} />
-        <hemisphereLight skyColor="#26325c" groundColor="#07060c" intensity={0.5} />
+        <color attach="background" args={['#0a0d1c']} />
+        <fog attach="fog" args={['#141a30', 260, 800]} />
+        <hemisphereLight skyColor="#3d4f8c" groundColor="#14131f" intensity={0.85} />
         <directionalLight
           position={[-70, 150, -50]}
-          intensity={0.35}
-          color="#a9c0ff"
+          intensity={0.55}
+          color="#b7c8ff"
           castShadow
           shadow-mapSize={[1024, 1024]}
           shadow-camera-near={10}
@@ -762,12 +814,12 @@ export function TrackEnvironment({ track }) {
           shadow-camera-top={160}
           shadow-camera-bottom={-160}
         />
-        <ambientLight intensity={0.3} color="#4a3a7a" />
+        <ambientLight intensity={0.55} color="#5a4a8c" />
 
-        {/* Dark asphalt city ground instead of grass */}
+        {/* Lit-up asphalt city ground instead of grass — still night, but bright enough to actually see the track */}
         <mesh position={[0, -0.02, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
           <planeGeometry args={[2600, 2600]} />
-          <meshLambertMaterial color="#111219" />
+          <meshLambertMaterial color="#22242f" />
         </mesh>
 
         <VegasSkyline track={track} />
