@@ -319,21 +319,38 @@ function dropSpeedFlat(speed, amount) {
   return speed;
 }
 
+// In online play, each racer's own client resolves collisions locally
+// against the OTHER car's network-delayed position (see the jitter buffer
+// in GrandPrixRace.jsx) — so the two closing speeds fed into the attacker
+// call below are never quite the same numbers on both screens. When the
+// gap between them is wide (a clear rear-end or T-bone) that noise doesn't
+// matter, the outcome is obvious either way. But during an actual side-by-
+// side PASS — the single most common time cars touch — the two cars are
+// nearly the same speed by definition, so a small, network-driven wobble
+// can flip who "wins" the coin flip on each screen: one player sees a clean
+// pass, the other sees themselves get shoved backward out of it. Below this
+// margin the contact is too close to call, so both cars get the same, much
+// gentler treatment instead of a lopsided one — that keeps the two screens
+// looking basically the same even when they don't agree on the exact numbers.
+export const BUMP_ATTACKER_MARGIN = 10; // closing-speed edge required to call a clear attacker
+
 /** Pairwise "bump" resolution for every car in the race (O(n²), fine for a
  *  handful of cars). Overlapping cars are pushed apart along the line
  *  between their centers.
  *
- *  Bumps are ASYMMETRIC, not a mutual fender-bender: whichever car has more
- *  of its own velocity pointed AT the other one actually drove into the
- *  contact — that's the attacker. The other car (the one that got hit) is
- *  the one that gets shoved out of the way, spun off-line, and has its
- *  speed scrubbed by a PERCENTAGE (BUMP_SPEED_SCRUB) — the harder they were
- *  going, the more they lose. The attacker keeps its line and heading (no
- *  push, no spin) but still pays a flat BUMP_ATTACKER_SPEED_DROP off its own
- *  speed — ramming someone costs you something too, just far less than what
- *  the victim pays, so it's still worth doing but not a free weapon. Cars of
- *  any phase (including already-finished ones) still act as solid
- *  obstacles. */
+ *  Bumps are ASYMMETRIC when one car clearly drove into the other: whichever
+ *  car has more of its own velocity pointed AT the other one (by more than
+ *  BUMP_ATTACKER_MARGIN) is the attacker. The other car (the one that got
+ *  hit) is the one that gets shoved out of the way, spun off-line, and has
+ *  its speed scrubbed by a PERCENTAGE (BUMP_SPEED_SCRUB) — the harder they
+ *  were going, the more they lose. The attacker keeps its line and heading
+ *  (no push, no spin) but still pays a flat BUMP_ATTACKER_SPEED_DROP off its
+ *  own speed — ramming someone costs you something too, just far less than
+ *  what the victim pays, so it's still worth doing but not a free weapon.
+ *
+ *  When it's too close to call (see BUMP_ATTACKER_MARGIN above), both cars
+ *  get an even, symmetric version of the same treatment instead. Cars of any
+ *  phase (including already-finished ones) still act as solid obstacles. */
 export function resolveCarCollisions(cars) {
   const minDist = CAR_COLLIDE_RADIUS * 2;
   for (let i = 0; i < cars.length; i++) {
@@ -347,17 +364,30 @@ export function resolveCarCollisions(cars) {
       const overlap = minDist - dist;
 
       // Whoever is closing in on the other faster (along the line between
-      // them) drove into this contact — they're the attacker.
+      // them) drove into this contact — they're the attacker, if the edge
+      // is clear enough to call (see BUMP_ATTACKER_MARGIN above).
       const vax = Math.sin(a.heading) * a.speed, vaz = -Math.cos(a.heading) * a.speed;
       const vbx = Math.sin(b.heading) * b.speed, vbz = -Math.cos(b.heading) * b.speed;
       const aClosing = vax * nx + vaz * nz;        // A's speed toward B
       const bClosing = -(vbx * nx + vbz * nz);     // B's speed toward A
-      const aIsAttacker = aClosing >= bClosing;
+      const edge = aClosing - bClosing;
 
       const impactSpeed = Math.max(Math.abs(a.speed), Math.abs(b.speed));
       const kick = Math.min(1, impactSpeed / MAX_SPEED) * BUMP_HEADING_KICK;
 
-      if (aIsAttacker) {
+      if (Math.abs(edge) < BUMP_ATTACKER_MARGIN) {
+        a.x -= nx * overlap / 2; a.z -= nz * overlap / 2;
+        b.x += nx * overlap / 2; b.z += nz * overlap / 2;
+        const aSide = Math.cos(a.heading) * nx + Math.sin(a.heading) * nz;
+        const bSide = Math.cos(b.heading) * -nx + Math.sin(b.heading) * -nz;
+        a.heading -= (kick / 2) * Math.sign(aSide || 1);
+        b.heading -= (kick / 2) * Math.sign(bSide || 1);
+        a.speed *= BUMP_SPEED_SCRUB;
+        b.speed *= BUMP_SPEED_SCRUB;
+        continue;
+      }
+
+      if (edge > 0) {
         // B is the victim: pushed the full overlap, speed scrubbed, spun off.
         b.x += nx * overlap; b.z += nz * overlap;
         const bSide = Math.cos(b.heading) * -nx + Math.sin(b.heading) * -nz;

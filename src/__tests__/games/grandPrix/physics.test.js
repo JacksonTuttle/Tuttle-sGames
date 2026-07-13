@@ -291,6 +291,27 @@ describe('resolveCarCollisions', () => {
     expect(a.car.heading).not.toBe(0);
   });
 
+  it('an ambiguous, near-equal-speed side contact splits the effect evenly instead of picking a winner', () => {
+    // Two cars side by side at the same speed — the common shape of an
+    // actual overtake in progress. Online, each client resolves this against
+    // the OTHER car's slightly network-delayed position, so a coin-flip
+    // "clear attacker" call here could land differently on each screen (one
+    // player sees a clean pass, the other sees themselves shoved backward
+    // out of it). Below BUMP_ATTACKER_MARGIN, both cars get the same,
+    // gentler treatment instead so the two screens stay in agreement.
+    const a = createGpCarState(straight, 3);
+    const b = createGpCarState(straight, 3);
+    a.car.heading = 0; a.car.speed = 40;
+    a.car.x = 0; a.car.z = 0;
+    b.car.heading = 0; b.car.speed = 40;
+    b.car.x = 1; b.car.z = 0; // directly alongside, well inside the collide radius
+    resolveCarCollisions([a, b]);
+    expect(a.car.speed).toBeCloseTo(b.car.speed, 5);
+    expect(a.car.speed).toBeLessThan(40);
+    expect(a.car.x).toBeLessThan(0);
+    expect(b.car.x).toBeGreaterThan(1);
+  });
+
   it('does not overlap-check cars that are already far apart', () => {
     const a = createGpCarState(straight, 3);
     const b = createGpCarState(straight, 3);
