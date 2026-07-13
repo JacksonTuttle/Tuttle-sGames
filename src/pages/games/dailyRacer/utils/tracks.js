@@ -347,6 +347,7 @@ export function buildTrack(def) {
   return {
     name: def.name,
     difficulty: def.difficulty,
+    theme: def.theme,
     points,
     headings,
     widths,
@@ -609,28 +610,39 @@ const DEFS = [
     ],
   },
   {
-    // The F1 Las Vegas Grand Prix street circuit — a big elongated loop down
-    // Las Vegas Blvd, not the technical infield style of the other tracks
-    // here: a tight chicane complex past the Sphere at the north end feeds
-    // the enormous Strip straight (the track's whole identity — wide and
-    // flat-out for almost half the lap), a hairpin at the south end turns
-    // the field around, then a return leg runs back past Bellagio/Caesars to
-    // the paddock. `theme: 'vegas'` switches the scene to a night skyline
-    // instead of the default mountains/trees (see DailyRacerScene.jsx).
+    // The F1 Las Vegas Grand Prix street circuit — a four-sided loop
+    // matching the real track's shape: a tight braking hairpin + esses off
+    // the start/finish straight (T1-4), the long Sector 1 straight up to a
+    // genuinely technical wrap-around near the Sphere (T5-9, including a
+    // tight reversal), the short Sector 2 straight down to a bend onto
+    // Sector 3 (T10-11), THE STRIP — the longest, widest, flat-out straight
+    // and the track's whole identity — then a hairpin + corrections back to
+    // the paddock (T14-17). Narrow, small-radius corners in the technical
+    // sections (11-13 wide, some down to a 20-24 unit radius) demand real
+    // braking, unlike a single sweeping loop. `theme: 'vegas'` switches the
+    // scene to a night skyline instead of the default mountains/trees (see
+    // DailyRacerScene.jsx).
     name: 'F1 Las Vegas', difficulty: 'Hard', theme: 'vegas',
     segments: [
-      { type: 'straight', len: 200 },                                    // start/finish straight
-      { type: 'turn', dir: 1, r: 34, deg: 90, width: 13, wallGap: 0.4 },  // T1 — hard right braking zone
-      { type: 'turn', dir: -1, r: 34, deg: 40 },                         // T2 — chicane left…
-      { type: 'turn', dir: 1, r: 34, deg: 40 },                          // T3 — …right, past the Sphere
-      { type: 'turn', dir: 1, r: 55, deg: 60 },                          // T4 — sweeping right onto Sands
-      { type: 'turn', dir: 1, r: 70, deg: 30 },                          // T5 — wrapping onto the Strip
-      { type: 'straight', len: 1550, width: 20, wallGap: 8 },            // THE STRIP — wide, flat-out
-      { type: 'turn', dir: 1, r: 90, deg: 15, width: 16, wallGap: 3 },   // T12 — fast kink at the south end
-      { type: 'turn', dir: 1, r: 40, deg: 130, width: 13, wallGap: 0.5 },// T14 — hairpin turnaround
-      { type: 'turn', dir: 1, r: 60, deg: 25 },                          // T15 — sweeping right…
-      { type: 'turn', dir: 1, r: 60, deg: 10 },                          // T16/17 — …onto the return leg
-      { type: 'straight', len: 1200, width: 17, wallGap: 3 },            // past Bellagio/Caesars, back to the paddock
+      { type: 'straight', len: 150 },                                     // start/finish straight
+      { type: 'turn', dir: 1, r: 26, deg: 80, width: 12, wallGap: 0.3 },   // T1 — hard right braking zone
+      { type: 'turn', dir: -1, r: 32, deg: 30 },                          // T2 — left flick…
+      { type: 'turn', dir: 1, r: 32, deg: 30 },                           // T3 — …right flick
+      { type: 'turn', dir: 1, r: 55, deg: 10 },                           // T4 — correction onto Sector 1
+      { type: 'straight', len: 750, width: 19, wallGap: 6 },              // SECTOR 1 — DRS zone 1
+      { type: 'turn', dir: 1, r: 45, deg: 30 },                           // T5 — right onto the Sphere corner
+      { type: 'turn', dir: 1, r: 30, deg: 25 },                           // T6 — tightening
+      { type: 'turn', dir: -1, r: 20, deg: 50, width: 11, wallGap: 0.2 }, // T7 — tight reversal around the Sphere
+      { type: 'turn', dir: 1, r: 30, deg: 45 },                           // T8
+      { type: 'turn', dir: 1, r: 50, deg: 40 },                           // T9 — onto Sector 2
+      { type: 'straight', len: 380 },                                     // SECTOR 2 — shortest leg
+      { type: 'turn', dir: 1, r: 40, deg: 55 },                           // T10
+      { type: 'turn', dir: 1, r: 35, deg: 35 },                           // T11 — onto Sector 3
+      { type: 'straight', len: 1190, width: 20, wallGap: 8 },             // SECTOR 3 — THE STRIP
+      { type: 'turn', dir: 1, r: 24, deg: 75, width: 12, wallGap: 0.3 },  // T14 — hairpin turnaround
+      { type: 'turn', dir: -1, r: 35, deg: 25 },                          // T15
+      { type: 'turn', dir: 1, r: 35, deg: 35 },                           // T16
+      { type: 'turn', dir: 1, r: 60, deg: 5 },                            // T17 — onto the pit straight
     ],
   },
 ];
