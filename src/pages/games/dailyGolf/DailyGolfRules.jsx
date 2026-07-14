@@ -10,7 +10,7 @@ export default function DailyGolfRules() {
       <h3>Goal</h3>
       <p>
         Sink the ball in as few strokes as possible. Everyone plays the
-        <strong> same 3 holes each day</strong> — lowest total wins the daily leaderboard.
+        <strong> same 5 holes each day</strong> — lowest total wins the daily leaderboard.
         You get one official round per day, so make it count!
       </p>
 

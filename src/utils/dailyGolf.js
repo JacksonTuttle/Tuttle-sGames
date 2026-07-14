@@ -33,8 +33,8 @@ export function getDailyHoles(dateStr, allHoles, excludeNames = []) {
   const rng  = mulberry32(seedFromStr(dateStr));
   const excl = new Set(excludeNames);
   const pool = [...allHoles].filter(h => !excl.has(h.name));
-  // Fallback: if exclusion leaves fewer than 3, use the full pool
-  const src  = pool.length >= 3 ? pool : [...allHoles];
+  // Fallback: if exclusion leaves fewer than a day's course, use the full pool
+  const src  = pool.length >= 5 ? pool : [...allHoles];
   for (let i = src.length - 1; i > 0; i--) {
     const j = Math.floor(rng() * (i + 1));
     [src[i], src[j]] = [src[j], src[i]];

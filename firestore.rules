@@ -281,16 +281,35 @@ service cloud.firestore {
     }
 
     // ── DAILY GOLF ─────────────────────────────────────────────────────────────
+    // Every submitted stroke count must be a plausible per-hole score.
+    function golfStrokeOk(hs, i) {
+      return hs[i] is int && hs[i] >= 1 && hs[i] <= 20;
+    }
     match /dailyGolfScores/{docId} {
       allow read: if request.auth != null;
+      // The daily course is 5 holes; a 3-hole round is still accepted so
+      // players mid-round on the older 3-hole bundle the day this shipped
+      // don't get their finish rejected.
       allow create, update: if request.auth != null
         && request.auth.uid == request.resource.data.uid
-        && request.resource.data.holeStrokes.size() == 3
-        && request.resource.data.holeStrokes[0] is int && request.resource.data.holeStrokes[0] >= 1 && request.resource.data.holeStrokes[0] <= 20
-        && request.resource.data.holeStrokes[1] is int && request.resource.data.holeStrokes[1] >= 1 && request.resource.data.holeStrokes[1] <= 20
-        && request.resource.data.holeStrokes[2] is int && request.resource.data.holeStrokes[2] >= 1 && request.resource.data.holeStrokes[2] <= 20
-        && request.resource.data.totalStrokes ==
-             request.resource.data.holeStrokes[0] + request.resource.data.holeStrokes[1] + request.resource.data.holeStrokes[2]
+        && (
+          (request.resource.data.holeStrokes.size() == 3
+            && golfStrokeOk(request.resource.data.holeStrokes, 0)
+            && golfStrokeOk(request.resource.data.holeStrokes, 1)
+            && golfStrokeOk(request.resource.data.holeStrokes, 2)
+            && request.resource.data.totalStrokes ==
+                 request.resource.data.holeStrokes[0] + request.resource.data.holeStrokes[1] + request.resource.data.holeStrokes[2])
+          ||
+          (request.resource.data.holeStrokes.size() == 5
+            && golfStrokeOk(request.resource.data.holeStrokes, 0)
+            && golfStrokeOk(request.resource.data.holeStrokes, 1)
+            && golfStrokeOk(request.resource.data.holeStrokes, 2)
+            && golfStrokeOk(request.resource.data.holeStrokes, 3)
+            && golfStrokeOk(request.resource.data.holeStrokes, 4)
+            && request.resource.data.totalStrokes ==
+                 request.resource.data.holeStrokes[0] + request.resource.data.holeStrokes[1] + request.resource.data.holeStrokes[2]
+                 + request.resource.data.holeStrokes[3] + request.resource.data.holeStrokes[4])
+        )
         && request.resource.data.scoreToPar == request.resource.data.totalStrokes - request.resource.data.totalPar;
       allow delete: if request.auth != null && (request.auth.uid == resource.data.uid || isAdminEmail());
     }

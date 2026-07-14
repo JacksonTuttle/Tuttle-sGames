@@ -126,7 +126,7 @@ export default function DailyGolfGame() {
           courseVersionRef.current = override.version ?? 1;
         }
       }
-      if (!holes) holes = getDailyHoles(dateStr.current, HOLES).slice(0, 3);
+      if (!holes) holes = getDailyHoles(dateStr.current, HOLES).slice(0, 5);
       setTodayHoles(holes);
 
       const score = await fetchTodayScore(user?.uid);
@@ -166,7 +166,7 @@ export default function DailyGolfGame() {
         const mapped = ov.holeNames.map(n => byName.get(n)).filter(Boolean);
         if (mapped.length === ov.holeNames.length) holes = mapped;
       }
-      if (!holes) holes = getDailyHoles(lbDate, HOLES).slice(0, 3);
+      if (!holes) holes = getDailyHoles(lbDate, HOLES).slice(0, 5);
       if (alive) setLbDayHoles(holes);
     })();
     return () => { alive = false; };
@@ -234,7 +234,7 @@ export default function DailyGolfGame() {
     courseVersionRef.current += 1;
     const newSeed  = `${dateStr.current}_v${courseVersionRef.current}`;
     const excludeNames = todayHoles.map(h => h.name);
-    const newHoles = getDailyHoles(newSeed, HOLES, excludeNames).slice(0, 3);
+    const newHoles = getDailyHoles(newSeed, HOLES, excludeNames).slice(0, 5);
     try {
       // Publish to Firestore so ALL players get the new course, not just this device
       await setCourseOverride(dateStr.current, newHoles.map(h => h.name), courseVersionRef.current);
@@ -266,7 +266,7 @@ export default function DailyGolfGame() {
       title={adminConfirm === 'reset' ? 'Reset All Scores?' : "Change Today's Course?"}
       message={adminConfirm === 'reset'
         ? "This deletes EVERY player's score for today. It can't be undone."
-        : "This resets today's scores and gives ALL players a brand-new 3-hole course."}
+        : "This resets today's scores and gives ALL players a brand-new 5-hole course."}
       actions={[
         {
           label: adminConfirm === 'reset' ? 'Yes, Reset Scores' : 'Yes, Change Course',

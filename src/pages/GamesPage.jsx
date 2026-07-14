@@ -281,7 +281,7 @@ export default function GamesPage() {
             }}
           >
             <div style={{ padding: "0 0 10px", fontSize: "0.85rem", color: "rgba(255,255,255,0.6)", lineHeight: 1.5 }}>
-              A new 3-hole course every day. One attempt — post your score on the daily leaderboard!
+              A new 5-hole course every day. One attempt — post your score on the daily leaderboard!
             </div>
             <button className="game-btn" onClick={() => navigate("/daily-golf")}>
               Play Today's Course
