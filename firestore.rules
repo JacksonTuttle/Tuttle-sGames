@@ -15,6 +15,7 @@ service cloud.firestore {
               'winStreak', 'longestWinStreak', 'stats',
               'golfWins', 'golfRunnerUps', 'golfThirds', 'golfPlacementsThrough',
               'golfPlayed', 'golfBestScore', 'golfBestScoreToPar', 'golfBestDate',
+              'weeklyGolfWins', 'weeklyGolfRunnerUps', 'weeklyGolfThirds', 'weeklyGolfPlacementsThrough',
               'racerWins', 'racerRunnerUps', 'racerThirds', 'racerPlacementsThrough',
               'bjLastSettledRound', 'crapsLastRollAt'];
     }
@@ -65,6 +66,20 @@ service cloud.firestore {
         && dWins >= 0 && dSecond >= 0 && dThird >= 0 && (dWins + dSecond + dThird) <= 14
         && dCoins == dWins * 500 + dSecond * 250 + dThird * 100
         && after.get('golfPlacementsThrough', '') > before.get('golfPlacementsThrough', '');
+    }
+
+    // Weekly Golf placement catch-up — same shape as the daily one, but paid
+    // at 1500/1000/500 and bounded to the 8-week catch-up window
+    // (see settleWeeklyPlacements).
+    function isValidWeeklyPlacementCatchup(before, after) {
+      let dWins   = after.get('weeklyGolfWins', 0)      - before.get('weeklyGolfWins', 0);
+      let dSecond = after.get('weeklyGolfRunnerUps', 0) - before.get('weeklyGolfRunnerUps', 0);
+      let dThird  = after.get('weeklyGolfThirds', 0)    - before.get('weeklyGolfThirds', 0);
+      let dCoins  = after.get('coins', 100) - before.get('coins', 100);
+      return after.diff(before).affectedKeys().hasOnly(['weeklyGolfWins', 'weeklyGolfRunnerUps', 'weeklyGolfThirds', 'weeklyGolfPlacementsThrough', 'coins'])
+        && dWins >= 0 && dSecond >= 0 && dThird >= 0 && (dWins + dSecond + dThird) <= 8
+        && dCoins == dWins * 1500 + dSecond * 1000 + dThird * 500
+        && after.get('weeklyGolfPlacementsThrough', '') > before.get('weeklyGolfPlacementsThrough', '');
     }
 
     // Daily Racer placement catch-up — same shape as Golf's, keyed off the
@@ -166,6 +181,8 @@ service cloud.firestore {
         && isValidStreakUpdate(resource.data, request.resource.data);
       allow update: if request.auth != null && request.auth.uid == uid
         && isValidPlacementCatchup(resource.data, request.resource.data);
+      allow update: if request.auth != null && request.auth.uid == uid
+        && isValidWeeklyPlacementCatchup(resource.data, request.resource.data);
       allow update: if request.auth != null && request.auth.uid == uid
         && isValidRacerPlacementCatchup(resource.data, request.resource.data);
       allow update: if request.auth != null && request.auth.uid == uid
@@ -343,6 +360,11 @@ service cloud.firestore {
              + data.holeStrokes[15] + data.holeStrokes[16] + data.holeStrokes[17]
         && data.scoreToPar == data.totalStrokes - data.totalPar;
     }
+    match /weeklyGolfCourses/{weekId} {
+      allow read: if request.auth != null;
+      allow write: if isAdminEmail();
+    }
+
     match /weeklyGolfScores/{docId} {
       allow read: if request.auth != null;
       allow create: if request.auth != null

@@ -98,6 +98,82 @@ export function listenWeeklyLeaderboard(weekStr, callback) {
   return onSnapshot(q, snap => callback(snap.docs.map(d => d.data())), () => callback([]));
 }
 
+// Weekly placement payout — bigger than the daily's 500/250/100 since a week
+// of unlimited attempts is a much longer competition to win.
+export const WEEKLY_PLACEMENT_COINS = { 1: 1500, 2: 1000, 3: 500 };
+
+// Admin course override for the CURRENT week — same pattern as the daily's
+// dailyGolfCourses doc, keyed by the week string so it naturally expires
+// when the week rolls over on Monday.
+export async function fetchWeeklyCourseOverride(weekStr) {
+  try {
+    const snap = await getDoc(doc(db, 'weeklyGolfCourses', weekStr));
+    return snap.exists() ? snap.data() : null;
+  } catch { return null; }
+}
+
+export async function setWeeklyCourseOverride(weekStr, holeNames, version) {
+  await setDoc(doc(db, 'weeklyGolfCourses', weekStr), {
+    week: weekStr, holeNames, version, updatedAt: Date.now(),
+  });
+}
+
+export async function resetAllWeeklyGolfScores() {
+  try {
+    const weekStr = thisWeekStr();
+    const snap    = await getDocs(query(collection(db, 'weeklyGolfScores'), where('week', '==', weekStr)));
+    const batch   = writeBatch(db);
+    snap.docs.forEach(d => batch.delete(d.ref));
+    await batch.commit();
+    return true;
+  } catch { return false; }
+}
+
+// Weekly placements settle exactly like the daily ones (see
+// settleDailyPlacements below) — each user settles their own finished weeks
+// on load: rank on each past week's board, bump weeklyGolf* counters, and
+// credit WEEKLY_PLACEMENT_COINS in the same write.
+export async function settleWeeklyPlacements(uid) {
+  try {
+    if (!uid) return null;
+    const userRef = doc(db, 'users', uid);
+    const uSnap = await getDoc(userRef);
+    const data = uSnap.exists() ? uSnap.data() : {};
+    const settledThrough = data.weeklyGolfPlacementsThrough ?? '';
+    const currentWeek = thisWeekStr();
+
+    const mine = await getDocs(query(collection(db, 'weeklyGolfScores'), where('uid', '==', uid)));
+    const weeks = mine.docs.map(d => d.data().week)
+      .filter(ws => ws && ws < currentWeek && ws > settledThrough)
+      .sort()
+      .slice(-8);   // bound the catch-up work
+    if (!weeks.length) return null;
+
+    let wins   = data.weeklyGolfWins      ?? 0;
+    let second = data.weeklyGolfRunnerUps ?? 0;
+    let third  = data.weeklyGolfThirds    ?? 0;
+    let coins  = typeof data.coins === 'number' ? data.coins : STARTING_COINS;
+    const earned = { wins: 0, seconds: 0, thirds: 0, coins: 0 };
+    for (const ws of weeks) {
+      const snap = await getDocs(query(
+        collection(db, 'weeklyGolfScores'),
+        where('week', '==', ws), orderBy('totalStrokes', 'asc'), limit(100)));
+      const rows = snap.docs.map(d => d.data());
+      const me = rows.find(r => r.uid === uid);
+      if (!me) continue;
+      const rank = 1 + rows.filter(r => r.totalStrokes < me.totalStrokes).length;
+      if (rank === 1)      { wins++;   coins += WEEKLY_PLACEMENT_COINS[1]; earned.wins++;    earned.coins += WEEKLY_PLACEMENT_COINS[1]; }
+      else if (rank === 2) { second++; coins += WEEKLY_PLACEMENT_COINS[2]; earned.seconds++; earned.coins += WEEKLY_PLACEMENT_COINS[2]; }
+      else if (rank === 3) { third++;  coins += WEEKLY_PLACEMENT_COINS[3]; earned.thirds++;  earned.coins += WEEKLY_PLACEMENT_COINS[3]; }
+    }
+    await setDoc(userRef, {
+      weeklyGolfWins: wins, weeklyGolfRunnerUps: second, weeklyGolfThirds: third, coins,
+      weeklyGolfPlacementsThrough: weeks[weeks.length - 1],
+    }, { merge: true });
+    return earned.coins > 0 ? earned : null;
+  } catch { return null; }
+}
+
 // ── FIRESTORE ──────────────────────────────────────────────────────────────────
 
 // Admin course override — stored in Firestore so EVERY player gets the same

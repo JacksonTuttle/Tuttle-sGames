@@ -8,11 +8,13 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { auth } from '../../../firebase';
+import { isAdmin } from '../../../utils/admin';
 import { useMyPhotoURL } from '../../../hooks/useMyPhotoURL';
 import ConfirmModal from '../../../components/ConfirmModal';
 import { HOLES } from './utils/courses';
 import {
   thisWeekStr, getWeeklyHoles, fetchWeeklyBest, submitWeeklyGolfScore, listenWeeklyLeaderboard,
+  fetchWeeklyCourseOverride, setWeeklyCourseOverride, resetAllWeeklyGolfScores, settleWeeklyPlacements,
 } from '../../../utils/dailyGolf';
 import { setActiveGame, clearActiveGame } from '../../../utils/friends';
 import DailyGolfScene from './DailyGolfScene';
@@ -29,12 +31,15 @@ export default function WeeklyGolfGame() {
   const navigate = useNavigate();
   const user     = auth.currentUser;
   const [myPhotoURL] = useMyPhotoURL(user?.uid);
+  const admin    = isAdmin(user);
 
   const [bootState, setBootState] = useState('loading'); // loading|menu|leaderboard|done
-  // The course and any in-progress save are pure derivations of the week —
-  // computed once per mount, so the course can't swap mid-round on rollover.
-  const [weekHoles] = useState(() => getWeeklyHoles(thisWeekStr(), HOLES));
+  // Seeded course computed once per mount so it can't swap mid-round on
+  // rollover; an admin course override (fetched at boot) replaces it.
+  const [weekHoles, setWeekHoles] = useState(() => getWeeklyHoles(thisWeekStr(), HOLES));
   const [myBest,    setMyBest]    = useState(null);      // my stored best round this week (or null)
+  const [placementEarned, setPlacementEarned] = useState(null); // weekly coins just credited at boot
+  const courseVersionRef = useRef(0);
 
   const [uiStrokes, setUiStrokes] = useState(0);
   const [uiHoleIdx, setUiHoleIdx] = useState(0);
@@ -106,11 +111,32 @@ export default function WeeklyGolfGame() {
 
   // ── BOOT ───────────────────────────────────────────────────────────────────
   useEffect(() => {
-    fetchWeeklyBest(user?.uid).then((best) => {
+    // Credit any finished weeks' placement coins, and tell the player.
+    if (user?.uid) {
+      settleWeeklyPlacements(user.uid).then((earned) => {
+        if (earned?.coins > 0) setPlacementEarned(earned);
+      });
+    }
+    (async () => {
+      // Admin override first (same pattern as the daily course), so every
+      // player sees the same course after an admin swap.
+      const ov = await fetchWeeklyCourseOverride(weekStr);
+      if (ov?.holeNames?.length) {
+        const byName = new Map(HOLES.map(h => [h.name, h]));
+        const mapped = ov.holeNames.map(n => byName.get(n)).filter(Boolean);
+        if (mapped.length === ov.holeNames.length) {
+          setWeekHoles(mapped);
+          courseVersionRef.current = ov.version ?? 1;
+        }
+      }
+      // Progress from before a course swap is unplayable — discard it.
+      const saved = loadProgress(saveKey);
+      setSavedProgress(saved && (saved.courseVersion ?? 0) === courseVersionRef.current ? saved : null);
+      const best = await fetchWeeklyBest(user?.uid);
       setMyBest(best);
       setBootState('menu');
-    });
-  }, [user?.uid]);
+    })();
+  }, [user?.uid, weekStr, saveKey]);
 
   // Loading resets (setLbLoaded(false)) happen at the click/finish sites that
   // open a leaderboard view — this effect only subscribes.
@@ -175,6 +201,65 @@ export default function WeeklyGolfGame() {
   useEffect(() => { uiHoleIdxRef.current   = uiHoleIdx;   }, [uiHoleIdx]);
   useEffect(() => { holeStrokesRef.current = holeStrokes; }, [holeStrokes]);
 
+  // ── ADMIN: reset this week's scores / swap this week's course ─────────────
+  const [adminConfirm, setAdminConfirm] = useState(null); // 'reset' | 'course'
+
+  const doAdminResetScores = useCallback(async () => {
+    const ok = await resetAllWeeklyGolfScores();
+    if (!ok) { alert('Reset failed — check Firestore rules (admin must be able to delete weeklyGolfScores docs).'); return; }
+    setMyBest(null);
+    setLeaderboard([]);
+    setLbLoaded(false);
+    setSubmitted(false);
+    setBeatBest(false);
+    setShowGameOver(false);
+    setBootState('menu');
+  }, []);
+
+  const doAdminChangeCourse = useCallback(async () => {
+    const ok = await resetAllWeeklyGolfScores();
+    if (!ok) { alert('Reset failed — check Firestore rules.'); return; }
+    courseVersionRef.current += 1;
+    const newHoles = getWeeklyHoles(`${weekStr}_v${courseVersionRef.current}`, HOLES);
+    try {
+      await setWeeklyCourseOverride(weekStr, newHoles.map(h => h.name), courseVersionRef.current);
+    } catch {
+      alert('Course change failed — add a Firestore rule allowing admin writes to weeklyGolfCourses.');
+      return;
+    }
+    setWeekHoles(newHoles);
+    clearProgress(saveKey);
+    setSavedProgress(null);
+    setMyBest(null);
+    setLeaderboard([]);
+    setLbLoaded(false);
+    setSubmitted(false);
+    setBeatBest(false);
+    setShowGameOver(false);
+    setBootState('menu');
+  }, [weekStr, saveKey]);
+
+  const adminConfirmModal = adminConfirm ? (
+    <ConfirmModal
+      title={adminConfirm === 'reset' ? "Reset This Week's Scores?" : "Change This Week's Course?"}
+      message={adminConfirm === 'reset'
+        ? "This deletes EVERY player's best round for this week. It can't be undone."
+        : "This resets this week's scores and gives ALL players a brand-new 18-hole course."}
+      actions={[
+        {
+          label: adminConfirm === 'reset' ? 'Yes, Reset Scores' : 'Yes, Change Course',
+          className: 'golf-btn danger',
+          onClick: () => {
+            const kind = adminConfirm;
+            setAdminConfirm(null);
+            (kind === 'reset' ? doAdminResetScores : doAdminChangeCourse)();
+          },
+        },
+        { label: 'Cancel', className: 'golf-btn', onClick: () => setAdminConfirm(null) },
+      ]}
+    />
+  ) : null;
+
   // ── HOLE RESULT → ADVANCE ─────────────────────────────────────────────────
   const handleHoleNext = () => {
     const gs        = gsRef.current;
@@ -207,7 +292,7 @@ export default function WeeklyGolfGame() {
         setSubmitted(true); // nothing to save — best stands
       }
     } else {
-      saveProgress(saveKey, nextIdx, completed, null, 0);
+      saveProgress(saveKey, nextIdx, completed, null, courseVersionRef.current);
       initHole(weekHoles, nextIdx);
     }
   };
@@ -234,6 +319,35 @@ export default function WeeklyGolfGame() {
           <span className="dg-date">wk {weekStr}</span>
         </div>
         <div className="dg-scroll">
+          {placementEarned && (
+            <div
+              className="dg-result-card"
+              style={{ marginBottom: 12, border: '1px solid rgba(250,204,21,0.45)', cursor: 'pointer' }}
+              onClick={() => setPlacementEarned(null)}
+            >
+              <div className="dg-result-title" style={{ color: '#fde047' }}>🪙 Coins Earned!</div>
+              <div style={{ fontSize: '0.9rem', marginTop: 6 }}>
+                You earned <strong style={{ color: '#fde047' }}>+{placementEarned.coins} coins</strong> from
+                your Weekly Golf placement{placementEarned.wins + placementEarned.seconds + placementEarned.thirds > 1 ? 's' : ''}:
+                {placementEarned.wins > 0 && ` ${placementEarned.wins}× 🥇 Win`}
+                {placementEarned.seconds > 0 && ` ${placementEarned.seconds}× 🥈 2nd`}
+                {placementEarned.thirds > 0 && ` ${placementEarned.thirds}× 🥉 3rd`}
+              </div>
+              <div style={{ fontSize: '0.68rem', color: 'rgba(255,255,255,0.4)', marginTop: 6 }}>tap to dismiss</div>
+            </div>
+          )}
+          {/* Actions first — no scrolling past 18 holes just to hit Play */}
+          <button className="dg-btn primary" style={{ marginBottom: 10 }} onClick={() => startRound(true)}>
+            {hasSave ? 'Resume Round' : myBest ? 'Play Again' : 'Play This Week\'s Course'}
+          </button>
+          {hasSave && (
+            <button className="dg-btn" style={{ marginBottom: 10 }} onClick={() => startRound(false)}>
+              Start Fresh Round
+            </button>
+          )}
+          <button className="dg-btn" style={{ marginBottom: 16 }} onClick={() => { setLbLoaded(false); setBootState('leaderboard'); }}>
+            View Weekly Leaderboard
+          </button>
           <div className="dg-result-card" style={{ marginBottom: 16 }}>
             <div className="dg-result-title">This Week's Course</div>
             <div style={{ fontSize: '1.1rem', fontWeight: 700, margin: '4px 0 6px', color: '#4ade80' }}>
@@ -241,6 +355,7 @@ export default function WeeklyGolfGame() {
             </div>
             <div style={{ fontSize: '0.78rem', color: 'rgba(255,255,255,0.5)', marginBottom: 12 }}>
               Unlimited attempts all week — only your best round counts.
+              Weekly podium pays 🥇 1500 · 🥈 1000 · 🥉 500 coins.
               {myBest && <> Your best: <strong style={{ color: '#4ade80' }}>{myBest.totalStrokes}</strong> ({myBest.scoreToPar === 0 ? 'E' : myBest.scoreToPar > 0 ? `+${myBest.scoreToPar}` : myBest.scoreToPar})</>}
             </div>
             {weekHoles.map((h, i) => (
@@ -251,18 +366,16 @@ export default function WeeklyGolfGame() {
               </div>
             ))}
           </div>
-          <button className="dg-btn primary" style={{ marginBottom: 10 }} onClick={() => startRound(true)}>
-            {hasSave ? 'Resume Round' : myBest ? 'Play Again' : 'Play This Week\'s Course'}
-          </button>
-          {hasSave && (
-            <button className="dg-btn" style={{ marginBottom: 10 }} onClick={() => startRound(false)}>
-              Start Fresh Round
+          {admin && <>
+            <button className="dg-btn" style={{ marginBottom: 6, background: 'rgba(239,68,68,0.18)', color: '#f87171', border: '1px solid rgba(239,68,68,0.3)' }} onClick={() => setAdminConfirm('course')}>
+              Admin: Change Course
             </button>
-          )}
-          <button className="dg-btn" onClick={() => { setLbLoaded(false); setBootState('leaderboard'); }}>
-            View Weekly Leaderboard
-          </button>
+            <button className="dg-btn" style={{ background: 'rgba(239,68,68,0.18)', color: '#f87171', border: '1px solid rgba(239,68,68,0.3)' }} onClick={() => setAdminConfirm('reset')}>
+              Admin: Reset Scores
+            </button>
+          </>}
         </div>
+        {adminConfirmModal}
       </div>
     );
   }
@@ -421,7 +534,7 @@ export default function WeeklyGolfGame() {
               if (gs) setUiDist(Math.round(Math.hypot(gs.ball.x - gs.hole.cup.x, gs.ball.y - gs.hole.cup.y)));
               if (gs && gs.strokes > 0) {
                 saveProgress(saveKey, uiHoleIdxRef.current, holeStrokesRef.current,
-                  { x: gs.ball.x, y: gs.ball.y, strokes: gs.strokes }, 0);
+                  { x: gs.ball.x, y: gs.ball.y, strokes: gs.strokes }, courseVersionRef.current);
                 const next = autoSelectClub(gs);
                 if (next) setClub(next);
               }
