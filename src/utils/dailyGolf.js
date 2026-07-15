@@ -42,6 +42,62 @@ export function getDailyHoles(dateStr, allHoles, excludeNames = []) {
   return src.slice(0, 6);
 }
 
+// ── WEEKLY COURSE ──────────────────────────────────────────────────────────────
+
+/** Monday of the current week in Central Time (the weekly course's key —
+ *  everyone worldwide is on the same course, rolling over Monday midnight CT).
+ *  Computed from todayDateStr's date parts in UTC so DST can't shift it. */
+export function thisWeekStr() {
+  const [y, m, d] = todayDateStr().split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  dt.setUTCDate(dt.getUTCDate() - ((dt.getUTCDay() + 6) % 7)); // back to Monday
+  return dt.toISOString().slice(0, 10);
+}
+
+/** The week's 18-hole course. Seeded with a distinct prefix so a week's
+ *  course never correlates with any day's 5-hole course. */
+export function getWeeklyHoles(weekStr, allHoles) {
+  const rng = mulberry32(seedFromStr(`week:${weekStr}`));
+  const src = [...allHoles];
+  for (let i = src.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [src[i], src[j]] = [src[j], src[i]];
+  }
+  return src.slice(0, 18);
+}
+
+export async function fetchWeeklyBest(uid) {
+  try {
+    const snap = await getDoc(doc(db, 'weeklyGolfScores', `${thisWeekStr()}_${uid}`));
+    return snap.exists() ? snap.data() : null;
+  } catch { return null; }
+}
+
+/** Unlimited attempts — only the best (lowest) round is kept, and the rules
+ *  enforce that an update must actually improve on the stored total. */
+export async function submitWeeklyGolfScore({ uid, name, photoURL, totalStrokes, holeStrokes, totalPar }) {
+  const weekStr = thisWeekStr();
+  await setDoc(doc(db, 'weeklyGolfScores', `${weekStr}_${uid}`), {
+    week: weekStr, uid, name,
+    photoURL: photoURL || null,
+    totalStrokes,
+    holeStrokes,
+    totalPar,
+    scoreToPar: totalStrokes - totalPar,
+    completedAt: Date.now(),
+  });
+}
+
+export function listenWeeklyLeaderboard(weekStr, callback) {
+  const q = query(
+    collection(db, 'weeklyGolfScores'),
+    where('week', '==', weekStr),
+    orderBy('totalStrokes', 'asc'),
+    limit(100)
+  );
+  return onSnapshot(q, snap => callback(snap.docs.map(d => d.data())), () => callback([]));
+}
+
 // ── FIRESTORE ──────────────────────────────────────────────────────────────────
 
 // Admin course override — stored in Firestore so EVERY player gets the same

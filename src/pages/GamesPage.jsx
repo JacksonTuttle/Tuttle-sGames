@@ -160,14 +160,115 @@ export default function GamesPage() {
         </div>
       )}
 
+      {/* GOLF (MINI GOLF) CARD — daily 5-hole round + weekly 18-hole course */}
+      {showDg && (
+        <div className="game-card" style={{ backgroundImage: "url('/golf.png')" }}>
+          <div className="game-header" onClick={() => setDgOpen(!dgOpen)}>
+            <h2>
+              Golf
+              {admin && dgStatus !== "enabled" && (
+                <span className={`game-status-badge ${dgStatus}`}>{ADMIN_BADGE_LABELS[dgStatus]}</span>
+              )}
+            </h2>
+            {dgOpen ? <ChevronUp size={24} /> : <ChevronDown size={24} />}
+          </div>
+
+          {dgStatus === "test-all" && (
+            <div className="game-test-note">This game is in test mode — you may run into bugs.</div>
+          )}
+
+          <div
+            className="game-expand"
+            style={{
+              maxHeight: dgOpen ? "300px" : "0px",
+              opacity: dgOpen ? 1 : 0,
+              padding: dgOpen ? "15px 0" : "0",
+              pointerEvents: dgOpen ? "auto" : "none",
+            }}
+          >
+            <div style={{ padding: "0 0 10px", fontSize: "0.85rem", color: "rgba(255,255,255,0.6)", lineHeight: 1.5 }}>
+              A 5-hole course every day (one attempt), plus an 18-hole weekly course you can replay all week for your best score.
+            </div>
+            <button className="game-btn" onClick={() => navigate("/daily-golf")}>
+              Daily Course
+            </button>
+            <button className="game-btn" onClick={() => navigate("/weekly-golf")}>
+              Weekly Course (18 Holes)
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* RACING CARD — Daily Time Trial + Grand Prix, one card, independent gating */}
+      {(showDr || showGrandPrix) && (
+        <div className="game-card" style={{ backgroundImage: "url('/dailyracing.jpg')" }}>
+          <div className="game-header" onClick={() => setDrOpen(!drOpen)}>
+            <h2>
+              Racing
+              {admin && showDr && drStatus !== "enabled" && (
+                <span className={`game-status-badge ${drStatus}`}>Time Trial: {ADMIN_BADGE_LABELS[drStatus]}</span>
+              )}
+              {admin && showGrandPrix && gpStatus !== "enabled" && (
+                <span className={`game-status-badge ${gpStatus}`}>Grand Prix: {ADMIN_BADGE_LABELS[gpStatus]}</span>
+              )}
+            </h2>
+            {drOpen ? <ChevronUp size={24} /> : <ChevronDown size={24} />}
+          </div>
+
+          {(drStatus === "test-all" || gpStatus === "test-all") && (
+            <div className="game-test-note">This game is in test mode — you may run into bugs.</div>
+          )}
+
+          <div
+            className="game-expand"
+            style={{
+              maxHeight: drOpen ? "400px" : "0px",
+              opacity: drOpen ? 1 : 0,
+              padding: drOpen ? "15px 0" : "0",
+              pointerEvents: drOpen ? "auto" : "none",
+            }}
+          >
+            <div style={{ padding: "0 0 10px", fontSize: "0.85rem", color: "rgba(255,255,255,0.6)", lineHeight: 1.5 }}>
+              A new track every day, or race your friends head-to-head in a Grand Prix — bump and all.
+            </div>
+            {showDr && (
+              <button className="game-btn" onClick={() => navigate("/daily-racer")}>
+                Daily Time Trial
+              </button>
+            )}
+            {showGrandPrix && (
+              <>
+                <button className="game-btn" onClick={() => navigate("/grand-prix/host")}>
+                  Host a Grand Prix
+                </button>
+                <button className="game-btn" onClick={() => navigate("/grand-prix/join")}>
+                  Join a Grand Prix
+                </button>
+                <button className="game-btn" onClick={() => navigate("/grand-prix/ai")}>
+                  Play Against AI
+                </button>
+              </>
+            )}
+            {(showDr || showGrandPrix) && (
+              <button
+                className="game-btn"
+                onClick={() => navigate(showGrandPrix ? "/grand-prix/how-to-play" : "/daily-racer")}
+              >
+                How to Play
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
       <div className="games-section-label">Card Games</div>
 
-      {/* GOLF CARD */}
+      {/* GOLF (CARD GAME) CARD */}
       {showGolf && (
         <div className="game-card" style={{ backgroundImage: "url('/golfthecardgame.png')" }}>
           <div className="game-header" onClick={() => setGolfOpen(!golfOpen)}>
             <h2>
-              Golf
+              Golf (Card Game)
               {admin && golfStatus !== "enabled" && (
                 <span className={`game-status-badge ${golfStatus}`}>{ADMIN_BADGE_LABELS[golfStatus]}</span>
               )}
@@ -248,106 +349,6 @@ export default function GamesPage() {
             <button className="game-btn" onClick={() => navigate("/fivecrowns/ai")}>
               Play Against AI
             </button>
-          </div>
-        </div>
-      )}
-
-      <div className="games-section-label">Daily Games</div>
-
-      {/* DAILY GOLF CARD */}
-      {showDg && (
-        <div className="game-card" style={{ backgroundImage: "url('/golf.png')" }}>
-          <div className="game-header" onClick={() => setDgOpen(!dgOpen)}>
-            <h2>
-              Daily Golf
-              {admin && dgStatus !== "enabled" && (
-                <span className={`game-status-badge ${dgStatus}`}>{ADMIN_BADGE_LABELS[dgStatus]}</span>
-              )}
-            </h2>
-            {dgOpen ? <ChevronUp size={24} /> : <ChevronDown size={24} />}
-          </div>
-
-          {dgStatus === "test-all" && (
-            <div className="game-test-note">This game is in test mode — you may run into bugs.</div>
-          )}
-
-          <div
-            className="game-expand"
-            style={{
-              maxHeight: dgOpen ? "300px" : "0px",
-              opacity: dgOpen ? 1 : 0,
-              padding: dgOpen ? "15px 0" : "0",
-              pointerEvents: dgOpen ? "auto" : "none",
-            }}
-          >
-            <div style={{ padding: "0 0 10px", fontSize: "0.85rem", color: "rgba(255,255,255,0.6)", lineHeight: 1.5 }}>
-              A new 5-hole course every day. One attempt — post your score on the daily leaderboard!
-            </div>
-            <button className="game-btn" onClick={() => navigate("/daily-golf")}>
-              Play Today's Course
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* RACING CARD — Daily Time Trial + Grand Prix, one card, independent gating */}
-      {(showDr || showGrandPrix) && (
-        <div className="game-card" style={{ backgroundImage: "url('/dailyracing.jpg')" }}>
-          <div className="game-header" onClick={() => setDrOpen(!drOpen)}>
-            <h2>
-              Racing
-              {admin && showDr && drStatus !== "enabled" && (
-                <span className={`game-status-badge ${drStatus}`}>Time Trial: {ADMIN_BADGE_LABELS[drStatus]}</span>
-              )}
-              {admin && showGrandPrix && gpStatus !== "enabled" && (
-                <span className={`game-status-badge ${gpStatus}`}>Grand Prix: {ADMIN_BADGE_LABELS[gpStatus]}</span>
-              )}
-            </h2>
-            {drOpen ? <ChevronUp size={24} /> : <ChevronDown size={24} />}
-          </div>
-
-          {(drStatus === "test-all" || gpStatus === "test-all") && (
-            <div className="game-test-note">This game is in test mode — you may run into bugs.</div>
-          )}
-
-          <div
-            className="game-expand"
-            style={{
-              maxHeight: drOpen ? "400px" : "0px",
-              opacity: drOpen ? 1 : 0,
-              padding: drOpen ? "15px 0" : "0",
-              pointerEvents: drOpen ? "auto" : "none",
-            }}
-          >
-            <div style={{ padding: "0 0 10px", fontSize: "0.85rem", color: "rgba(255,255,255,0.6)", lineHeight: 1.5 }}>
-              A new track every day, or race your friends head-to-head in a Grand Prix — bump and all.
-            </div>
-            {showDr && (
-              <button className="game-btn" onClick={() => navigate("/daily-racer")}>
-                Daily Time Trial
-              </button>
-            )}
-            {showGrandPrix && (
-              <>
-                <button className="game-btn" onClick={() => navigate("/grand-prix/host")}>
-                  Host a Grand Prix
-                </button>
-                <button className="game-btn" onClick={() => navigate("/grand-prix/join")}>
-                  Join a Grand Prix
-                </button>
-                <button className="game-btn" onClick={() => navigate("/grand-prix/ai")}>
-                  Play Against AI
-                </button>
-              </>
-            )}
-            {(showDr || showGrandPrix) && (
-              <button
-                className="game-btn"
-                onClick={() => navigate(showGrandPrix ? "/grand-prix/how-to-play" : "/daily-racer")}
-              >
-                How to Play
-              </button>
-            )}
           </div>
         </div>
       )}

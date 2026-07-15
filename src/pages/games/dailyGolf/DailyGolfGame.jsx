@@ -81,9 +81,9 @@ export default function DailyGolfGame() {
       const d = s - (holesArr[i]?.par ?? 3);
       return d <= -2 ? '🦅' : d === -1 ? '🐦' : d === 0 ? '⛳' : d === 1 ? '🟠' : '🔴';
     }).join('');
-    const text = `Daily Golf ${dateStr.current}\n${relStr} (${total} strokes · par ${totalPar})\n${emojis}\ntuttlesgames.com`;
+    const text = `Golf — Daily ${dateStr.current}\n${relStr} (${total} strokes · par ${totalPar})\n${emojis}\ntuttlesgames.com`;
     if (navigator.share) {
-      navigator.share({ title: 'Daily Golf', text }).catch(() => {});
+      navigator.share({ title: 'Golf', text }).catch(() => {});
     } else {
       navigator.clipboard?.writeText(text).then(() => {
         setShareToast(true);
@@ -385,7 +385,7 @@ export default function DailyGolfGame() {
     <div className="dg-screen">
       <div className="dg-header">
         <button className="dg-back-btn" onClick={() => navigate('/home')}>&#8592;</button>
-        <h2>Daily Golf</h2>
+        <h2>Golf — Daily</h2>
       </div>
       <div className="dg-loading">Loading today's course…</div>
     </div>
@@ -398,7 +398,7 @@ export default function DailyGolfGame() {
       <div className="dg-screen">
         <div className="dg-header">
           <button className="dg-back-btn" onClick={() => navigate('/home')}>&#8592;</button>
-          <h2>Daily Golf</h2>
+          <h2>Golf — Daily</h2>
           <span className="dg-date">{dateStr.current}</span>
         </div>
         <div className="dg-scroll">
@@ -483,7 +483,7 @@ export default function DailyGolfGame() {
       <div className="dg-screen">
         <div className="dg-header">
           <button className="dg-back-btn" onClick={() => setBootState('menu')}>&#8592;</button>
-          <h2>Daily Golf</h2>
+          <h2>Golf — Daily</h2>
           <span className="dg-date">{dateStr.current}</span>
         </div>
         <div className="dg-scroll">
@@ -535,7 +535,7 @@ export default function DailyGolfGame() {
       <div className="dg-screen">
         <div className="dg-header">
           <button className="dg-back-btn" onClick={() => navigate('/home')}>&#8592;</button>
-          <h2>Daily Golf</h2>
+          <h2>Golf — Daily</h2>
           <span className="dg-date">{dateStr.current}</span>
         </div>
         <div className="dg-scroll">
@@ -596,7 +596,7 @@ export default function DailyGolfGame() {
       <div className="dg-header">
         <button className="dg-back-btn" onClick={() => setShowQuit(true)}>&#8592;</button>
         <div className="dg-header-title">
-          <span className="dg-header-game">Daily Golf</span>
+          <span className="dg-header-game">Golf — Daily</span>
           <span className="dg-header-holename">{hole?.name || ''}</span>
         </div>
         <div className="dg-header-right">
@@ -604,7 +604,7 @@ export default function DailyGolfGame() {
           <span className="dg-par-label">Par {hole?.par} · {hole ? holeYards(hole) : 0} yd</span>
         </div>
         <span style={{ marginLeft: 8 }}>
-          <RulesButton title="How to Play Daily Golf"><DailyGolfRules /></RulesButton>
+          <RulesButton title="How to Play Golf"><DailyGolfRules /></RulesButton>
         </span>
       </div>
 

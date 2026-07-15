@@ -96,7 +96,7 @@ export default function MyStatsPage() {
 
             {stats.dailyGolf && stats.dailyGolf.played > 0 && (
               <div className="settings-section">
-                <h2 className="settings-section-label">Daily Golf</h2>
+                <h2 className="settings-section-label">Golf — Daily</h2>
                 <div className="golf-score-row">
                   <span>Rounds Played</span>
                   <span><strong>{stats.dailyGolf.played}</strong></span>

@@ -319,6 +319,42 @@ service cloud.firestore {
       allow write: if isAdminEmail();
     }
 
+    // ── WEEKLY GOLF ────────────────────────────────────────────────────────────
+    // The 18-hole weekly course: unlimited attempts, one doc per player per
+    // week holding only their BEST round — an update must strictly improve
+    // the stored total, so a worse (or equal) replay can never overwrite it.
+    function weeklyGolfRoundOk(data) {
+      return data.holeStrokes.size() == 18
+        && golfStrokeOk(data.holeStrokes, 0)  && golfStrokeOk(data.holeStrokes, 1)
+        && golfStrokeOk(data.holeStrokes, 2)  && golfStrokeOk(data.holeStrokes, 3)
+        && golfStrokeOk(data.holeStrokes, 4)  && golfStrokeOk(data.holeStrokes, 5)
+        && golfStrokeOk(data.holeStrokes, 6)  && golfStrokeOk(data.holeStrokes, 7)
+        && golfStrokeOk(data.holeStrokes, 8)  && golfStrokeOk(data.holeStrokes, 9)
+        && golfStrokeOk(data.holeStrokes, 10) && golfStrokeOk(data.holeStrokes, 11)
+        && golfStrokeOk(data.holeStrokes, 12) && golfStrokeOk(data.holeStrokes, 13)
+        && golfStrokeOk(data.holeStrokes, 14) && golfStrokeOk(data.holeStrokes, 15)
+        && golfStrokeOk(data.holeStrokes, 16) && golfStrokeOk(data.holeStrokes, 17)
+        && data.totalStrokes ==
+             data.holeStrokes[0] + data.holeStrokes[1] + data.holeStrokes[2]
+             + data.holeStrokes[3] + data.holeStrokes[4] + data.holeStrokes[5]
+             + data.holeStrokes[6] + data.holeStrokes[7] + data.holeStrokes[8]
+             + data.holeStrokes[9] + data.holeStrokes[10] + data.holeStrokes[11]
+             + data.holeStrokes[12] + data.holeStrokes[13] + data.holeStrokes[14]
+             + data.holeStrokes[15] + data.holeStrokes[16] + data.holeStrokes[17]
+        && data.scoreToPar == data.totalStrokes - data.totalPar;
+    }
+    match /weeklyGolfScores/{docId} {
+      allow read: if request.auth != null;
+      allow create: if request.auth != null
+        && request.auth.uid == request.resource.data.uid
+        && weeklyGolfRoundOk(request.resource.data);
+      allow update: if request.auth != null
+        && request.auth.uid == request.resource.data.uid
+        && weeklyGolfRoundOk(request.resource.data)
+        && request.resource.data.totalStrokes < resource.data.totalStrokes;
+      allow delete: if request.auth != null && (request.auth.uid == resource.data.uid || isAdminEmail());
+    }
+
     // ── DAILY RACER ────────────────────────────────────────────────────────────
     // Sector splits are optional on both dailyRacerTimes and dailyRacerBests;
     // when present they must be 3 positive numbers that actually sum to the

@@ -71,11 +71,11 @@ export function formatLastSeen(timestamp) {
 }
 
 const GAME_LABELS = {
-  golf: 'Golf',
+  golf: 'Golf (Cards)',
   fivecrowns: 'Five Crowns',
   blackjack: 'Blackjack',
   craps: 'Craps',
-  dailyGolf: 'Daily Golf',
+  dailyGolf: 'Golf',
   dailyRacer: 'Daily Racer',
 };
 

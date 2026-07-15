@@ -1,0 +1,498 @@
+/**
+ * WeeklyGolfGame — the weekly 18-hole course. Same engine/scene as the daily
+ * round (this file mirrors DailyGolfGame's playing screen deliberately), but
+ * a different competition shape: everyone gets the SAME 18 holes all week,
+ * unlimited attempts, and only your best (lowest) total sits on the weekly
+ * leaderboard. New course every Monday at midnight Central.
+ */
+import { useState, useRef, useEffect, useCallback } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { auth } from '../../../firebase';
+import { useMyPhotoURL } from '../../../hooks/useMyPhotoURL';
+import ConfirmModal from '../../../components/ConfirmModal';
+import { HOLES } from './utils/courses';
+import {
+  thisWeekStr, getWeeklyHoles, fetchWeeklyBest, submitWeeklyGolfScore, listenWeeklyLeaderboard,
+} from '../../../utils/dailyGolf';
+import { setActiveGame, clearActiveGame } from '../../../utils/friends';
+import DailyGolfScene from './DailyGolfScene';
+import DailyGolfRules from './DailyGolfRules';
+import RulesButton from '../../../components/RulesButton';
+import { playGolfHitSound, playGolfSplashSound, playGolfCupSound, playGolfWallSound } from '../../../utils/sound';
+import './css/DailyGolf.css';
+import { CLUBS, updateFlying, updateRolling, checkCup, autoSelectClub } from './utils/physics';
+import { windArrow, chipClass, holeYards, roundWord } from './utils/scoring';
+import { saveProgress, loadProgress, clearProgress } from './utils/persistence';
+import Leaderboard from './components/Leaderboard';
+
+export default function WeeklyGolfGame() {
+  const navigate = useNavigate();
+  const user     = auth.currentUser;
+  const [myPhotoURL] = useMyPhotoURL(user?.uid);
+
+  const [bootState, setBootState] = useState('loading'); // loading|menu|leaderboard|done
+  // The course and any in-progress save are pure derivations of the week —
+  // computed once per mount, so the course can't swap mid-round on rollover.
+  const [weekHoles] = useState(() => getWeeklyHoles(thisWeekStr(), HOLES));
+  const [myBest,    setMyBest]    = useState(null);      // my stored best round this week (or null)
+
+  const [uiStrokes, setUiStrokes] = useState(0);
+  const [uiHoleIdx, setUiHoleIdx] = useState(0);
+  const [uiPhase,   setUiPhase]   = useState('idle');
+  const [club,      setClub]      = useState('iron');
+
+  const [holeStrokes,    setHoleStrokes]    = useState([]);
+  const [showHoleResult, setShowHoleResult] = useState(false);
+  const [showGameOver,   setShowGameOver]   = useState(false);
+  const [leaderboard,    setLeaderboard]    = useState([]);
+  const [lbLoaded,       setLbLoaded]       = useState(false);
+  const [uiDist,         setUiDist]         = useState(0);
+  const [submitted,      setSubmitted]      = useState(false); // best-score write confirmed
+  const [submitError,    setSubmitError]    = useState(false);
+  const [beatBest,       setBeatBest]       = useState(false); // this round improved (or set) my best
+  const [showQuit,       setShowQuit]       = useState(false);
+  const [shareToast,     setShareToast]     = useState(false);
+
+  const gsRef            = useRef(null);
+  const uiHoleIdxRef     = useRef(0);
+  const holeStrokesRef   = useRef([]);
+  const clubDefRef       = useRef(CLUBS[club]);
+  const powerFillRef     = useRef(null);
+  const cancelAimRef     = useRef(null);
+  const windArrowSpanRef = useRef(null);
+  const windOverlayRef   = useRef(null);
+  // Captured once per mount so the course can't silently swap mid-round if
+  // the week rolls over while playing.
+  const [weekStr] = useState(() => thisWeekStr());
+  const [saveKey] = useState(() => `week_${thisWeekStr()}`); // shares the daily save store, distinct key
+  const [savedProgress, setSavedProgress] = useState(() => loadProgress(`week_${thisWeekStr()}`));
+
+  const handlePowerChange = useCallback((power) => {
+    if (!powerFillRef.current) return;
+    const pct = Math.round(power * 100);
+    powerFillRef.current.style.height = `${pct}%`;
+    powerFillRef.current.style.background =
+      power < 0.4 ? '#4ade80' : power < 0.75 ? '#facc15' : '#f87171';
+  }, []);
+
+  const handleShare = useCallback((holeStrokesArr, holesArr) => {
+    const totalPar = holesArr.reduce((a, h) => a + h.par, 0);
+    const total    = holeStrokesArr.reduce((a, b) => a + b, 0);
+    const rel      = total - totalPar;
+    const relStr   = rel === 0 ? 'E' : rel > 0 ? `+${rel}` : `${rel}`;
+    const emojis   = holeStrokesArr.map((s, i) => {
+      const d = s - (holesArr[i]?.par ?? 3);
+      return d <= -2 ? '🦅' : d === -1 ? '🐦' : d === 0 ? '⛳' : d === 1 ? '🟠' : '🔴';
+    }).join('');
+    const text = `Weekly Golf (week of ${weekStr})\n${relStr} (${total} strokes · par ${totalPar})\n${emojis}\ntuttlesgames.com`;
+    if (navigator.share) {
+      navigator.share({ title: 'Weekly Golf', text }).catch(() => {});
+    } else {
+      navigator.clipboard?.writeText(text).then(() => {
+        setShareToast(true);
+        setTimeout(() => setShareToast(false), 2200);
+      });
+    }
+  }, [weekStr]);
+
+  // Friends see "Playing Golf" while a round is in progress
+  useEffect(() => {
+    const uid = user?.uid;
+    if (!uid) return;
+    if (bootState === 'done') setActiveGame(uid, { game: 'dailyGolf', status: 'playing' });
+    else clearActiveGame(uid);
+    return () => { clearActiveGame(uid); };
+  }, [bootState]);
+
+  // ── BOOT ───────────────────────────────────────────────────────────────────
+  useEffect(() => {
+    fetchWeeklyBest(user?.uid).then((best) => {
+      setMyBest(best);
+      setBootState('menu');
+    });
+  }, [user?.uid]);
+
+  // Loading resets (setLbLoaded(false)) happen at the click/finish sites that
+  // open a leaderboard view — this effect only subscribes.
+  useEffect(() => {
+    if (bootState !== 'leaderboard' && !showGameOver) return;
+    return listenWeeklyLeaderboard(weekStr, (entries) => {
+      setLeaderboard(entries);
+      setLbLoaded(true);
+    });
+  }, [bootState, showGameOver, weekStr]);
+
+  // ── INIT HOLE ──────────────────────────────────────────────────────────────
+  const initHole = useCallback((holes, idx, ballState = null) => {
+    const hole = holes[idx];
+    const initBall    = ballState ? { x: ballState.x, y: ballState.y, z: 0 } : { ...hole.tee, z: 0 };
+    const initStrokes = ballState?.strokes ?? 0;
+    const fakeGs = { ball: initBall, strokes: initStrokes, hole };
+    const defaultClub = autoSelectClub(fakeGs) || 'driver';
+    gsRef.current = {
+      ball:     { ...initBall },
+      vx: 0, vy: 0, vz: 0,
+      trail:    [],
+      phase:    'idle',
+      drag:     null,
+      prevBall: { ...initBall },
+      strokes:  initStrokes,
+      hole,
+      club:     defaultClub,
+      lipout:   0,
+    };
+    setUiStrokes(initStrokes);
+    setUiHoleIdx(idx);
+    setUiPhase('idle');
+    setClub(defaultClub);
+    setUiDist(Math.round(Math.hypot(initBall.x - hole.cup.x, initBall.y - hole.cup.y)));
+  }, []);
+
+  const startRound = useCallback((resume) => {
+    setSubmitted(false);
+    setSubmitError(false);
+    setBeatBest(false);
+    setShowGameOver(false);
+    setShowHoleResult(false);
+    const saved = resume ? savedProgress : null;
+    if (saved && saved.holeIdx < weekHoles.length) {
+      setHoleStrokes(saved.holeStrokes);
+      initHole(weekHoles, saved.holeIdx, saved.ballState || null);
+    } else {
+      clearProgress(saveKey);
+      setSavedProgress(null);
+      setHoleStrokes([]);
+      initHole(weekHoles, 0);
+    }
+    setBootState('done');
+  }, [weekHoles, initHole, savedProgress, saveKey]);
+
+  useEffect(() => {
+    clubDefRef.current = CLUBS[club];
+    if (gsRef.current) gsRef.current.club = club;
+  }, [club]);
+
+  useEffect(() => { uiHoleIdxRef.current   = uiHoleIdx;   }, [uiHoleIdx]);
+  useEffect(() => { holeStrokesRef.current = holeStrokes; }, [holeStrokes]);
+
+  // ── HOLE RESULT → ADVANCE ─────────────────────────────────────────────────
+  const handleHoleNext = () => {
+    const gs        = gsRef.current;
+    const completed = [...holeStrokes, gs.strokes];
+    setHoleStrokes(completed);
+    setShowHoleResult(false);
+
+    const nextIdx = uiHoleIdx + 1;
+    if (nextIdx >= weekHoles.length) {
+      clearProgress(saveKey);
+      setSavedProgress(null);
+      setLbLoaded(false);
+      setShowGameOver(true);
+      const totalStrokes = completed.reduce((a, b) => a + b, 0);
+      const totalPar     = weekHoles.reduce((a, h) => a + h.par, 0);
+      // Unlimited attempts — only a round that beats (or sets) the week's
+      // best is written; the rules also refuse any non-improving update.
+      if (myBest == null || totalStrokes < myBest.totalStrokes) {
+        setBeatBest(true);
+        submitWeeklyGolfScore({
+          uid: user.uid,
+          name: user.displayName || 'Player',
+          photoURL: myPhotoURL || user.photoURL || null,
+          totalStrokes, holeStrokes: completed, totalPar,
+        }).then(() => {
+          setSubmitted(true);
+          setMyBest({ totalStrokes, holeStrokes: completed, totalPar, scoreToPar: totalStrokes - totalPar });
+        }).catch(() => setSubmitError(true));
+      } else {
+        setSubmitted(true); // nothing to save — best stands
+      }
+    } else {
+      saveProgress(saveKey, nextIdx, completed, null, 0);
+      initHole(weekHoles, nextIdx);
+    }
+  };
+
+  // ── SCREENS ────────────────────────────────────────────────────────────────
+  if (bootState === 'loading') return (
+    <div className="dg-screen">
+      <div className="dg-header">
+        <button className="dg-back-btn" onClick={() => navigate('/home')}>&#8592;</button>
+        <h2>Weekly Golf</h2>
+      </div>
+      <div className="dg-loading">Loading this week's course…</div>
+    </div>
+  );
+
+  if (bootState === 'menu') {
+    const totalPar = weekHoles.reduce((a, h) => a + h.par, 0);
+    const hasSave  = !!savedProgress;
+    return (
+      <div className="dg-screen">
+        <div className="dg-header">
+          <button className="dg-back-btn" onClick={() => navigate('/home')}>&#8592;</button>
+          <h2>Weekly Golf</h2>
+          <span className="dg-date">wk {weekStr}</span>
+        </div>
+        <div className="dg-scroll">
+          <div className="dg-result-card" style={{ marginBottom: 16 }}>
+            <div className="dg-result-title">This Week's Course</div>
+            <div style={{ fontSize: '1.1rem', fontWeight: 700, margin: '4px 0 6px', color: '#4ade80' }}>
+              {weekHoles.length} Holes · Par {totalPar}
+            </div>
+            <div style={{ fontSize: '0.78rem', color: 'rgba(255,255,255,0.5)', marginBottom: 12 }}>
+              Unlimited attempts all week — only your best round counts.
+              {myBest && <> Your best: <strong style={{ color: '#4ade80' }}>{myBest.totalStrokes}</strong> ({myBest.scoreToPar === 0 ? 'E' : myBest.scoreToPar > 0 ? `+${myBest.scoreToPar}` : myBest.scoreToPar})</>}
+            </div>
+            {weekHoles.map((h, i) => (
+              <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '7px 0', borderBottom: i < weekHoles.length - 1 ? '1px solid rgba(255,255,255,0.06)' : 'none' }}>
+                <span style={{ fontSize: '0.72rem', color: 'rgba(255,255,255,0.38)', width: 24 }}>H{i+1}</span>
+                <span style={{ flex: 1, fontSize: '0.92rem', fontWeight: 600, textAlign: 'left' }}>{h.name}</span>
+                <span style={{ fontSize: '0.78rem', color: 'rgba(255,255,255,0.45)' }}>Par {h.par} · {holeYards(h)} yd</span>
+              </div>
+            ))}
+          </div>
+          <button className="dg-btn primary" style={{ marginBottom: 10 }} onClick={() => startRound(true)}>
+            {hasSave ? 'Resume Round' : myBest ? 'Play Again' : 'Play This Week\'s Course'}
+          </button>
+          {hasSave && (
+            <button className="dg-btn" style={{ marginBottom: 10 }} onClick={() => startRound(false)}>
+              Start Fresh Round
+            </button>
+          )}
+          <button className="dg-btn" onClick={() => { setLbLoaded(false); setBootState('leaderboard'); }}>
+            View Weekly Leaderboard
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (bootState === 'leaderboard') {
+    return (
+      <div className="dg-screen">
+        <div className="dg-header">
+          <button className="dg-back-btn" onClick={() => setBootState('menu')}>&#8592;</button>
+          <h2>Weekly Golf</h2>
+          <span className="dg-date">wk {weekStr}</span>
+        </div>
+        <div className="dg-scroll">
+          <div className="golf-section-label" style={{ marginBottom: 8 }}>Weekly Leaderboard</div>
+          <div style={{ fontSize: '0.75rem', color: 'rgba(255,255,255,0.45)', textAlign: 'center', marginBottom: 10 }}>
+            Best round per player · resets Monday midnight CT
+          </div>
+          <Leaderboard entries={leaderboard} myUid={user?.uid} loaded={lbLoaded} todayHoles={weekHoles} />
+        </div>
+      </div>
+    );
+  }
+
+  if (showGameOver) {
+    const total  = holeStrokes.reduce((a, b) => a + b, 0);
+    const par    = weekHoles.reduce((a, h) => a + h.par, 0);
+    const rel    = total - par;
+    const relStr = rel === 0 ? 'Even' : rel > 0 ? `+${rel}` : `${rel}`;
+    return (
+      <div className="dg-screen">
+        <div className="dg-header">
+          <button className="dg-back-btn" onClick={() => navigate('/home')}>&#8592;</button>
+          <h2>Weekly Golf</h2>
+          <span className="dg-date">wk {weekStr}</span>
+        </div>
+        <div className="dg-scroll">
+          <div className="dg-result-card">
+            <div className="dg-result-title">Round Complete</div>
+            <div className={`dg-big-score ${rel < 0 ? 'under' : rel === 0 ? 'even' : 'over'}`}>{relStr}</div>
+            <div className="dg-big-rel">{total} strokes · par {par}</div>
+            <div className="dg-celebration-word">{roundWord(rel)}</div>
+            <div className="dg-hole-scores">
+              {holeStrokes.map((s, i) => {
+                const holePar = weekHoles[i]?.par ?? 3;
+                const cc = chipClass(s, holePar);
+                return (
+                  <div key={i} className={`dg-hole-chip ${cc}`}>
+                    <span className="dg-hole-num">H{i + 1}</span>
+                    <span className={`dg-hole-val ${cc}`}>{s}</span>
+                    <span className="dg-hole-par">p{holePar}</span>
+                  </div>
+                );
+              })}
+            </div>
+            {!submitted && !submitError && beatBest && <p className="dg-saving">Saving your new best…</p>}
+            {submitError && <p className="dg-save-error">Failed to save. Check connection.</p>}
+            {submitted && beatBest  && <p className="dg-saved">🏆 New personal best this week!</p>}
+            {submitted && !beatBest && (
+              <p className="dg-comeback">Didn't beat your best of {myBest?.totalStrokes} — try again!</p>
+            )}
+            <p className="dg-comeback">New 18-hole course Monday at midnight CT</p>
+            <button className="dg-btn primary" style={{ marginTop: 10 }} onClick={() => startRound(false)}>
+              Play Again
+            </button>
+            <button className="dg-btn dg-share-btn" style={{ marginTop: 8 }} onClick={() => handleShare(holeStrokes, weekHoles)}>
+              Share Score
+            </button>
+            <button className="dg-btn" style={{ marginTop: 8 }} onClick={() => navigate('/home')}>Home</button>
+          </div>
+          {shareToast && <div className="dg-share-toast">Copied to clipboard!</div>}
+          <div className="golf-section-label" style={{ marginBottom: 8 }}>Weekly Leaderboard</div>
+          <Leaderboard entries={leaderboard} myUid={user?.uid} loaded={lbLoaded} todayHoles={weekHoles} />
+        </div>
+      </div>
+    );
+  }
+
+  // ── PLAYING ────────────────────────────────────────────────────────────────
+  const hole     = weekHoles[uiHoleIdx];
+  const inMotion = uiPhase === 'flying' || uiPhase === 'rolling' || uiPhase === 'aiming';
+
+  return (
+    <div className="dg-screen">
+      <div className="dg-header">
+        <button className="dg-back-btn" onClick={() => setShowQuit(true)}>&#8592;</button>
+        <div className="dg-header-title">
+          <span className="dg-header-game">Weekly Golf</span>
+          <span className="dg-header-holename">{hole?.name || ''}</span>
+        </div>
+        <div className="dg-header-right">
+          <span className="dg-hole-label">Hole {uiHoleIdx + 1}/{weekHoles.length}</span>
+          <span className="dg-par-label">Par {hole?.par} · {hole ? holeYards(hole) : 0} yd</span>
+        </div>
+        <span style={{ marginLeft: 8 }}>
+          <RulesButton title="How to Play Golf"><DailyGolfRules /></RulesButton>
+        </span>
+      </div>
+
+      {(() => {
+        const completedPar     = weekHoles.slice(0, uiHoleIdx).reduce((a, h) => a + h.par, 0);
+        const completedStrokes = holeStrokes.reduce((a, b) => a + b, 0);
+        const diff = completedStrokes - completedPar;
+        const relStr = diff === 0 ? 'E' : diff > 0 ? `+${diff}` : `${diff}`;
+        const relCls = diff < 0 ? 'under' : diff === 0 ? 'even' : 'over';
+        return (
+          <div className="dg-score-strip">
+            <div className="dg-hud-shots">
+              <span className="dg-shots-num">{uiStrokes}</span>
+              <span className="dg-shots-lbl">shots</span>
+            </div>
+            <div className="dg-hud-div" />
+            <div className="dg-hud-round">
+              <span className={`dg-round-val ${relCls}`}>{relStr}</span>
+              <span className="dg-round-lbl">round</span>
+            </div>
+            <div className="dg-hud-div" />
+            <div className="dg-hud-round">
+              <span className="dg-round-val even">{uiDist}</span>
+              <span className="dg-round-lbl">yd to pin</span>
+            </div>
+            <div style={{ marginLeft: 'auto', display: 'flex', gap: 8, alignItems: 'center' }}>
+              {hole?.wind && <span className="dg-wind-lbl"><span ref={windArrowSpanRef}>{windArrow(hole.wind)}</span> {hole.wind.label}</span>}
+              {uiPhase === 'water' && <span className="dg-penalty-tag">+1 OB</span>}
+              {uiPhase === 'trees' && <span className="dg-penalty-tag">+1 Trees</span>}
+            </div>
+          </div>
+        );
+      })()}
+
+      <div className="dg-canvas-wrap">
+        {hole?.wind && (
+          <div className="dg-wind-overlay" ref={windOverlayRef} aria-hidden="true">
+            {[0, 1, 2, 3, 4, 5].map(i => (
+              <div
+                key={i}
+                className="dg-wind-particle dg-wind-right"
+                style={{ '--delay': `${i * 0.45}s`, '--row': `${12 + i * 14}%` }}
+              />
+            ))}
+          </div>
+        )}
+        <DailyGolfScene
+          gsRef={gsRef}
+          hole={weekHoles[uiHoleIdx]}
+          clubDef={clubDefRef}
+          updateFlying={updateFlying}
+          updateRolling={updateRolling}
+          checkCup={checkCup}
+          onPhaseChange={(phase) => {
+            setUiPhase(phase);
+            if (phase === 'flying' || phase === 'rolling') playGolfHitSound();
+            if (phase === 'water' || phase === 'trees')   playGolfSplashSound();
+            if (phase === 'scored') { playGolfCupSound(); setUiDist(0); }
+            if (phase === 'idle') {
+              const gs = gsRef.current;
+              if (gs) setUiDist(Math.round(Math.hypot(gs.ball.x - gs.hole.cup.x, gs.ball.y - gs.hole.cup.y)));
+              if (gs && gs.strokes > 0) {
+                saveProgress(saveKey, uiHoleIdxRef.current, holeStrokesRef.current,
+                  { x: gs.ball.x, y: gs.ball.y, strokes: gs.strokes }, 0);
+                const next = autoSelectClub(gs);
+                if (next) setClub(next);
+              }
+            }
+          }}
+          onStrokesChange={setUiStrokes}
+          onShowHoleResult={() => setShowHoleResult(true)}
+          onWallBounce={playGolfWallSound}
+          onPowerChange={handlePowerChange}
+          cancelRef={cancelAimRef}
+          windArrowRef={windArrowSpanRef}
+          windOverlayRef={windOverlayRef}
+        />
+        {uiPhase === 'aiming' && (
+          <div className="dg-power-wrap">
+            <div className="dg-power-track">
+              <div className="dg-power-fill" ref={powerFillRef} />
+            </div>
+            <span className="dg-power-label">PWR</span>
+          </div>
+        )}
+        <div className="dg-hint">Tap &amp; drag ball to aim · Drag back to cancel · Drag elsewhere to orbit</div>
+      </div>
+
+      <div className="dg-club-bar">
+        {Object.entries(CLUBS).map(([key, c]) => (
+          <button
+            key={key}
+            className={`dg-club-btn${club === key ? ' active' : ''}`}
+            style={club === key ? { borderColor: c.color, color: c.color, background: `${c.color}18` } : {}}
+            onClick={() => setClub(key)}
+            disabled={inMotion}
+          >
+            <span className="dg-club-icon">{c.label}</span>
+            <span className="dg-club-name">{c.name}</span>
+            <span className="dg-club-range">{c.range}</span>
+          </button>
+        ))}
+      </div>
+
+      {showHoleResult && hole && (() => {
+        const diff  = uiStrokes - hole.par;
+        const label = diff <= -4 ? 'Condor' : diff === -3 ? 'Albatross' : diff === -2 ? 'Eagle'
+                    : diff === -1 ? 'Birdie' : diff === 0 ? 'Par'
+                    : diff === 1 ? 'Bogey' : diff === 2 ? 'Double Bogey' : `+${diff}`;
+        const cls   = diff < 0 ? 'under' : diff === 0 ? 'even' : 'over';
+        return (
+          <div className="dg-modal-overlay">
+            <div className="dg-modal">
+              <div className="dg-modal-hole-tag">Hole {uiHoleIdx + 1} · Par {hole.par}</div>
+              <h3 className="dg-modal-hole-name">{hole.name}</h3>
+              <div className={`dg-strokes-big ${cls}`}>{uiStrokes}</div>
+              <div className={`dg-score-label ${cls}`}>{label}</div>
+              <button className="dg-btn primary" style={{ marginTop: 20 }} onClick={handleHoleNext}>
+                {uiHoleIdx + 1 >= weekHoles.length ? 'See Results' : `Next: Hole ${uiHoleIdx + 2} →`}
+              </button>
+            </div>
+          </div>
+        );
+      })()}
+
+      {showQuit && (
+        <ConfirmModal
+          title="Leave Game?"
+          message="Your progress is saved. Resume from the menu when you're ready."
+          actions={[
+            { label: 'Leave',        className: 'golf-modal-btn', onClick: () => { setShowQuit(false); setBootState('menu'); } },
+            { label: 'Keep Playing', className: 'golf-btn',       onClick: () => setShowQuit(false) },
+          ]}
+        />
+      )}
+    </div>
+  );
+}

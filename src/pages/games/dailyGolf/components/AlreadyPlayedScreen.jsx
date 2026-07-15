@@ -16,7 +16,7 @@ export default function AlreadyPlayedScreen({
     <div className="dg-screen">
       <div className="dg-header">
         <button className="dg-back-btn" onClick={onBack}>&#8592;</button>
-        <h2>Daily Golf</h2>
+        <h2>Golf — Daily</h2>
         <span className="dg-date">{score.date}</span>
       </div>
       <div className="dg-scroll">
