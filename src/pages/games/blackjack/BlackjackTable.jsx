@@ -155,19 +155,18 @@ export default function BlackjackTable() {
   // ── PRESENCE HEARTBEAT (while seated) ────────────────────────────────────
   // Lets any client's tick notice a seat whose player closed the tab (or lost
   // connection) and free it — see sweepStaleSeats. Only written while
-  // actually seated; spectators/queued players don't hold up anything.
-  const isSeatedRef = useRef(false);
-  isSeatedRef.current = !!table?.seats?.some(s => s.uid === myUid);
+  // actually seated; spectators/queued players don't hold up anything. The
+  // effect re-arms on the seated transition so the FIRST ping lands the
+  // moment you sit down — an interval-only ping left a freshly seated player
+  // heartbeat-less for up to 8s while the stale sweep runs every 1s.
+  const isSeated = !!table?.seats?.some(s => s.uid === myUid);
   useEffect(() => {
-    if (!myUid) return;
-    const ping = () => {
-      if (!isSeatedRef.current) return;
-      updateDoc(TABLE_REF, { [`presence.${myUid}`]: Date.now() }).catch(() => {});
-    };
+    if (!myUid || !isSeated) return;
+    const ping = () => updateDoc(TABLE_REF, { [`presence.${myUid}`]: Date.now() }).catch(() => {});
     ping();
     const id = setInterval(ping, 8000);
     return () => clearInterval(id);
-  }, [myUid]);
+  }, [myUid, isSeated]);
 
   // ── PHASE TRANSITION TICK (any client can drive the table forward) ──────────
   const tick = useCallback(async () => {

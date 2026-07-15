@@ -356,6 +356,8 @@ describe('sweepStaleSeats', () => {
   it('frees a betting-phase seat whose presence is older than the stale window', () => {
     let table = createInitialTable();
     table = sitDown(table, 0, 'uid1', 'Alice');
+    // Someone who went stale necessarily sat down before the window too
+    table.seats[0] = { ...table.seats[0], seatedAt: now - SEAT_PRESENCE_STALE_MS - 1 };
     table = { ...table, presence: { uid1: now - SEAT_PRESENCE_STALE_MS - 1 } };
     const swept = sweepStaleSeats(table, now);
     expect(swept.seats[0].occupied).toBe(false);
@@ -376,6 +378,29 @@ describe('sweepStaleSeats', () => {
     expect(swept.seats[0].occupied).toBe(true);
   });
 
+  it('a stale presence entry left over from a PAST session does not evict a freshly re-seated player', () => {
+    // Presence entries aren't scrubbed the instant someone stands up, so a
+    // returning player can sit down carrying an ancient leftover entry.
+    // The sweep must take the newest proof of life (heartbeat OR the seat's
+    // own creation time), not blindly prefer the presence entry — that
+    // preference caused the sit-down/instant-kick loop.
+    let table = createInitialTable();
+    table = sitDown(table, 0, 'uid1', 'Alice');
+    table.seats[0] = { ...table.seats[0], seatedAt: now - 2000 };            // sat down 2s ago
+    table = { ...table, presence: { uid1: now - SEAT_PRESENCE_STALE_MS * 5 } }; // leftover from yesterday
+    const swept = sweepStaleSeats(table, now);
+    expect(swept.seats[0].uid).toBe('uid1');
+  });
+
+  it('standing up during betting scrubs the presence entry along with the seat', () => {
+    let table = createInitialTable();
+    table = sitDown(table, 0, 'uid1', 'Alice');
+    table = { ...table, presence: { uid1: now } };
+    table = standUp(table, 0, 'uid1');
+    expect(table.seats[0].occupied).toBe(false);
+    expect(table.presence.uid1).toBeUndefined();
+  });
+
   it('treats a legacy seat with NO presence AND no seatedAt (pre-migration data) as maximally stale', () => {
     // Covers seats that went stale before either feature existed — must
     // still self-heal, not get a free pass just because both fields are
@@ -393,6 +418,7 @@ describe('sweepStaleSeats', () => {
     table = sitDown(table, 0, 'uid1', 'Alice');
     table = placeBet(table, 0, 10);
     table = dealRound(table);
+    table.seats[0] = { ...table.seats[0], seatedAt: now - SEAT_PRESENCE_STALE_MS - 1 };
     table = { ...table, presence: { uid1: now - SEAT_PRESENCE_STALE_MS - 1 } };
     const swept = sweepStaleSeats(table, now);
     expect(swept.seats[0].occupied).toBe(true);

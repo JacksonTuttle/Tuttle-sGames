@@ -217,7 +217,12 @@ export function standUp(table, seatIndex, callerUid = null) {
   if (table.phase === 'betting' && seat.hands.length === 0) {
     const { seat: replacement, queue } = fillVacantSeat(table.queue || []);
     const seats = table.seats.map((s, i) => (i === seatIndex ? replacement : s));
-    return { ...table, seats, queue };
+    // Drop the leaver's presence entry with the seat — leftovers from past
+    // sessions otherwise make the same player look long-gone the moment
+    // they ever sit down again (see sweepStaleSeats).
+    const presence = { ...(table.presence || {}) };
+    delete presence[seat.uid];
+    return { ...table, seats, queue, presence };
   }
   // Mid-round: the seat plays out (auto-stood if you don't respond in time —
   // see the table's phase-transition tick) and opens up once the round ends.
@@ -263,13 +268,15 @@ export function sweepStaleSeats(table, now = Date.now(), staleMs = SEAT_PRESENCE
   let next = table;
   table.seats.forEach((seat, i) => {
     if (!seat.occupied || !seat.uid || seat.leavingAfterRound) return;
-    // No presence entry yet almost always just means "sat down moments ago,
-    // the first heartbeat hasn't landed" (see createHumanSeat) rather than
-    // "gone since the epoch" — falling back straight to 0 gave a freshly
-    // seated player zero grace before the very next 1s sweep evicted them.
-    // Falling back to the seat's own creation time instead gives them the
-    // same staleMs window everyone else gets.
-    const lastSeen = presence[seat.uid] ?? seat.seatedAt ?? 0;
+    // Whichever proof of life is NEWEST: the last heartbeat, or this seat's
+    // own creation time. Both fallbacks matter. A seat created moments ago
+    // hasn't had its first heartbeat land yet (pings are on an 8s cadence,
+    // this sweep runs every 1s). And a presence entry is not deleted the
+    // moment someone stands up — so a player re-seating in a later session
+    // can carry an ANCIENT leftover entry that makes them look long-gone the
+    // instant they sit down. Preferring presence over seatedAt (instead of
+    // taking the max) caused exactly that instant-eviction loop.
+    const lastSeen = Math.max(presence[seat.uid] || 0, seat.seatedAt || 0);
     if (now - lastSeen > staleMs) next = standUp(next, i, null);
   });
   return next;
