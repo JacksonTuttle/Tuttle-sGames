@@ -66,6 +66,17 @@ export default function WeeklyGolfGame() {
   const cancelAimRef     = useRef(null);
   const windArrowSpanRef = useRef(null);
   const windOverlayRef   = useRef(null);
+  // Swing meter overlay — the scene drives these DOM nodes at 60fps (needle
+  // position + zone gradient), same imperative pattern as the power bar.
+  const meterTrackRef     = useRef(null);
+  const meterNeedleRef    = useRef(null);
+  const meterZoneTimerRef = useRef(null);
+  const [meterZone, setMeterZone] = useState(null);
+  const handleMeterResult = useCallback((zone) => {
+    setMeterZone(zone);
+    clearTimeout(meterZoneTimerRef.current);
+    meterZoneTimerRef.current = setTimeout(() => setMeterZone(null), 1500);
+  }, []);
   // Captured once per mount so the course can't silently swap mid-round if
   // the week rolls over while playing.
   const [weekStr] = useState(() => thisWeekStr());
@@ -455,7 +466,7 @@ export default function WeeklyGolfGame() {
 
   // ── PLAYING ────────────────────────────────────────────────────────────────
   const hole     = weekHoles[uiHoleIdx];
-  const inMotion = uiPhase === 'flying' || uiPhase === 'rolling' || uiPhase === 'aiming';
+  const inMotion = uiPhase === 'flying' || uiPhase === 'rolling' || uiPhase === 'aiming' || uiPhase === 'meter';
 
   return (
     <div className="dg-screen">
@@ -547,6 +558,9 @@ export default function WeeklyGolfGame() {
           cancelRef={cancelAimRef}
           windArrowRef={windArrowSpanRef}
           windOverlayRef={windOverlayRef}
+          meterTrackRef={meterTrackRef}
+          meterNeedleRef={meterNeedleRef}
+          onMeterResult={handleMeterResult}
         />
         {uiPhase === 'aiming' && (
           <div className="dg-power-wrap">
@@ -554,6 +568,19 @@ export default function WeeklyGolfGame() {
               <div className="dg-power-fill" ref={powerFillRef} />
             </div>
             <span className="dg-power-label">PWR</span>
+          </div>
+        )}
+        {uiPhase === 'meter' && (
+          <div className="dg-meter-wrap">
+            <div className="dg-meter-track" ref={meterTrackRef}>
+              <div className="dg-meter-needle" ref={meterNeedleRef} />
+            </div>
+            <span className="dg-meter-hint">TAP TO SWING!</span>
+          </div>
+        )}
+        {meterZone && (
+          <div className={`dg-meter-zone-tag ${meterZone}`}>
+            {meterZone === 'green' ? 'PERFECT!' : meterZone === 'yellow' ? 'GOOD' : meterZone === 'orange' ? 'OFF-LINE!' : 'SHANK!'}
           </div>
         )}
         <div className="dg-hint">Tap &amp; drag ball to aim · Drag back to cancel · Drag elsewhere to orbit</div>

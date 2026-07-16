@@ -179,6 +179,75 @@
   opacity: 0.8;
 }
 
+/* ── SWING METER ── the scene drives the needle + zone gradient via refs */
+.dg-meter-wrap {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: 64px;
+  width: min(78%, 360px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  z-index: 12;
+  pointer-events: none;
+}
+.dg-meter-track {
+  position: relative;
+  width: 100%;
+  height: 26px;
+  border-radius: 13px;
+  border: 2px solid rgba(255,255,255,0.7);
+  box-shadow: 0 4px 18px rgba(0,0,0,0.55);
+  overflow: hidden;
+  background: rgba(0,0,0,0.5); /* replaced by the zone gradient on arm */
+}
+.dg-meter-needle {
+  position: absolute;
+  top: -2px;
+  bottom: -2px;
+  left: 50%;
+  width: 4px;
+  margin-left: -2px;
+  background: #fff;
+  border-radius: 2px;
+  box-shadow: 0 0 8px rgba(255,255,255,0.95);
+}
+.dg-meter-hint {
+  font-size: 0.74rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  color: #fff;
+  text-shadow: 0 2px 6px rgba(0,0,0,0.85);
+  animation: dgMeterPulse 0.9s ease-in-out infinite;
+}
+@keyframes dgMeterPulse { 50% { opacity: 0.5; } }
+.dg-meter-zone-tag {
+  position: absolute;
+  left: 50%;
+  top: 32%;
+  transform: translate(-50%, -50%);
+  font-size: 1.55rem;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  z-index: 13;
+  pointer-events: none;
+  text-shadow: 0 3px 10px rgba(0,0,0,0.85);
+  animation: dgZonePop 1.5s ease forwards;
+}
+.dg-meter-zone-tag.green  { color: #4ade80; }
+.dg-meter-zone-tag.yellow { color: #facc15; }
+.dg-meter-zone-tag.orange { color: #f97316; }
+.dg-meter-zone-tag.red    { color: #f87171; }
+@keyframes dgZonePop {
+  0%   { transform: translate(-50%, -50%) scale(0.6); opacity: 0; }
+  12%  { transform: translate(-50%, -50%) scale(1.15); opacity: 1; }
+  25%  { transform: translate(-50%, -50%) scale(1); }
+  75%  { opacity: 1; }
+  100% { opacity: 0; }
+}
+
 /* ── CLUB BAR ── */
 .dg-club-bar {
   display: flex;

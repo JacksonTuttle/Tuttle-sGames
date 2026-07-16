@@ -268,6 +268,56 @@ export function checkCup(gs) {
   }
 }
 
+// ── SWING METER ───────────────────────────────────────────────────────────────
+// After the slingshot is released (driver/iron only — putts stay pure touch),
+// the ball holds while a needle sweeps a striped accuracy meter; tapping locks
+// it. Dead-center green sends the shot exactly where aimed; each band out adds
+// an angular push toward the side the needle stopped on, and the outer red is
+// a full shank. Pulling back farther makes the needle faster and the green
+// smaller — and a driver hit off the deck (any stroke after the tee shot) is
+// the hardest swing in the game.
+
+/** Meter tuning for this swing. All widths are HALF-widths as fractions of
+ *  the half-meter (needle position spans -1..1, 0 = perfect center). */
+export function meterProfile(club, powerFrac, strokes = 0) {
+  const p = Math.max(0, Math.min(1, powerFrac));
+  let green = 0.25 - 0.13 * p;          // 0.25 gentle tap → 0.12 full send
+  let speed = 0.8 + 1.4 * p;            // full sweeps per second
+  if (club === 'driver' && strokes > 0) {
+    green *= 0.45;                       // driver off the deck: tiny sweet spot
+    speed += 0.3;
+  }
+  const yellow = Math.min(0.92, green * 2.2);
+  const orange = Math.min(0.96, yellow + 0.2);
+  return { speed, green, yellow, orange };
+}
+
+/** Needle position at elapsed seconds: triangle wave from -1 (left edge,
+ *  where every swing starts) to +1 and back, `speed` full cycles/second. */
+export function meterNeedlePos(elapsedSec, speed) {
+  const c = ((elapsedSec * speed) % 1 + 1) % 1;
+  return c < 0.5 ? -1 + 4 * c : 3 - 4 * c;
+}
+
+/** What the locked needle does to the shot: an angular error toward the side
+ *  the needle stopped on (screen-left = negative), plus a power scrub on the
+ *  bad bands — a shanked ball never comes off the club clean. */
+export function meterResult(pos, profile) {
+  const a = Math.abs(pos);
+  const sign = pos < 0 ? -1 : 1;
+  if (a <= profile.green) return { zone: 'green', angleDeg: 0, powerMult: 1 };
+  if (a <= profile.yellow) {
+    const t = (a - profile.green) / Math.max(1e-6, profile.yellow - profile.green);
+    return { zone: 'yellow', angleDeg: sign * (2 + 3 * t), powerMult: 1 };
+  }
+  if (a <= profile.orange) {
+    const t = (a - profile.yellow) / Math.max(1e-6, profile.orange - profile.yellow);
+    return { zone: 'orange', angleDeg: sign * (6 + 4 * t), powerMult: 0.96 };
+  }
+  const t = (a - profile.orange) / Math.max(1e-6, 1 - profile.orange);
+  return { zone: 'red', angleDeg: sign * (11 + 7 * Math.min(1, t)), powerMult: 0.87 };
+}
+
 // ── CLUB SELECTION ────────────────────────────────────────────────────────────
 
 export function autoSelectClub(gs) {

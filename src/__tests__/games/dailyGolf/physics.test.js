@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   applyPads, updateFlying, checkCup, autoSelectClub,
   CLUBS, CUP_RADIUS, MAX_CUP_SPEED,
+  meterProfile, meterNeedlePos, meterResult,
 } from '../../../pages/games/dailyGolf/utils/physics';
 
 // Minimal hole: one big platform with a cup at the top
@@ -140,5 +141,72 @@ describe('CLUBS', () => {
     expect(CLUBS.driver.maxPower).toBeGreaterThan(CLUBS.iron.maxPower);
     expect(CLUBS.iron.maxPower).toBeGreaterThan(CLUBS.putter.maxPower);
     expect(CLUBS.putter.loft).toBe(0);   // putter can never cross water
+  });
+});
+
+describe('swing meter', () => {
+  it('center of the meter is a perfect green: no angle error, full power', () => {
+    const prof = meterProfile('iron', 0.5, 2);
+    const res = meterResult(0, prof);
+    expect(res.zone).toBe('green');
+    expect(res.angleDeg).toBe(0);
+    expect(res.powerMult).toBe(1);
+  });
+
+  it('zones are nested and ordered green < yellow < orange < 1', () => {
+    for (const p of [0, 0.4, 0.8, 1]) {
+      const prof = meterProfile('driver', p, 0);
+      expect(prof.green).toBeGreaterThan(0);
+      expect(prof.yellow).toBeGreaterThan(prof.green);
+      expect(prof.orange).toBeGreaterThan(prof.yellow);
+      expect(prof.orange).toBeLessThan(1);
+    }
+  });
+
+  it('more power = faster needle and smaller green', () => {
+    const soft = meterProfile('iron', 0.2, 1);
+    const hard = meterProfile('iron', 1, 1);
+    expect(hard.speed).toBeGreaterThan(soft.speed);
+    expect(hard.green).toBeLessThan(soft.green);
+  });
+
+  it('driver off the deck has a far smaller green than the same drive off the tee', () => {
+    const offTee  = meterProfile('driver', 0.8, 0);
+    const offDeck = meterProfile('driver', 0.8, 3);
+    expect(offDeck.green).toBeLessThan(offTee.green * 0.6);
+    expect(offDeck.speed).toBeGreaterThan(offTee.speed);
+  });
+
+  it('the iron is unaffected by stroke count', () => {
+    expect(meterProfile('iron', 0.7, 0)).toEqual(meterProfile('iron', 0.7, 5));
+  });
+
+  it('error pushes toward the side the needle stopped on', () => {
+    const prof = meterProfile('iron', 0.6, 1);
+    const left  = meterResult(-(prof.green + 0.05), prof);
+    const right = meterResult(prof.green + 0.05, prof);
+    expect(left.zone).toBe('yellow');
+    expect(left.angleDeg).toBeLessThan(0);
+    expect(right.angleDeg).toBeGreaterThan(0);
+    expect(Math.abs(left.angleDeg)).toBeCloseTo(Math.abs(right.angleDeg), 6);
+  });
+
+  it('a full shank is a big angle with real power loss', () => {
+    const prof = meterProfile('driver', 1, 2);
+    const res = meterResult(1, prof);
+    expect(res.zone).toBe('red');
+    expect(Math.abs(res.angleDeg)).toBeGreaterThanOrEqual(11);
+    expect(res.powerMult).toBeLessThan(0.95);
+  });
+
+  it('the needle starts at the left edge and sweeps a bounded triangle wave', () => {
+    expect(meterNeedlePos(0, 1.5)).toBe(-1);
+    expect(meterNeedlePos(0.5 / 1.5, 1.5)).toBeCloseTo(1, 6);   // half a cycle later: right edge
+    expect(meterNeedlePos(0.25 / 1.5, 1.5)).toBeCloseTo(0, 6);  // quarter cycle: dead center
+    for (let t = 0; t < 5; t += 0.037) {
+      const pos = meterNeedlePos(t, 2.2);
+      expect(pos).toBeGreaterThanOrEqual(-1);
+      expect(pos).toBeLessThanOrEqual(1);
+    }
   });
 });

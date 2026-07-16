@@ -6,6 +6,7 @@ import {
   S, PH, FAIRWAY_Y, WALL_ABOVE, ROUGH_W, BALL_R, CUP_R, NUM_ARC,
   MAX_DRAG_3D, BALL_W, wx, wz, wh, xw, zw, segElevAt,
 } from './scene/constants';
+import { meterProfile, meterNeedlePos, meterResult } from './utils/physics';
 import { Platform } from './scene/Platform';
 import { WaterAnimator, WaterHazard, getOceanTex } from './scene/water';
 import { IslandDecor, GrassField } from './scene/decor';
@@ -321,6 +322,7 @@ function SceneContent({
   updateFlying, updateRolling, checkCup,
   onPhaseChange, onStrokesChange, onShowHoleResult, onWallBounce, onPowerChange, cancelRef,
   windArrowRef, windOverlayRef,
+  meterTrackRef, meterNeedleRef, onMeterResult,
 }) {
   const { camera, gl } = useThree();
   const isAimingRef    = useRef(false);
@@ -330,6 +332,9 @@ function SceneContent({
   const fallingRef     = useRef(null);
   const raycaster      = useRef(new THREE.Raycaster());
   const activePointers = useRef(new Set());
+  // Active swing meter: { angle, power, profile, t0, styled } — set when the
+  // slingshot releases with a lofted club, cleared the moment the tap locks it.
+  const meterStateRef  = useRef(null);
 
   // Expose imperative cancel function so the overlay button can cancel aiming
   useEffect(() => {
@@ -337,6 +342,7 @@ function SceneContent({
     cancelRef.current = () => {
       const gs = gsRef.current;
       if (gs?.phase === 'aiming') { gs.phase = 'idle'; gs.drag = null; }
+      if (gs?.phase === 'meter')  { gs.phase = 'idle'; meterStateRef.current = null; }
       isAimingRef.current  = false;
       dragRef.current      = null;
       powerRef.current     = 0;
@@ -436,11 +442,44 @@ function SceneContent({
       onPowerChange?.(0);
     };
 
+    // Fires the shot the aim (and, for lofted clubs, the swing meter) built.
+    const fireShot = (angle, power) => {
+      const gs = gsRef.current;
+      if (!gs) return;
+      const loftRad = clubDef.current.loft * Math.PI / 180;
+      gs.vx = Math.cos(angle) * power * Math.cos(loftRad);
+      gs.vy = Math.sin(angle) * power * Math.cos(loftRad);
+      gs.vz = power * Math.sin(loftRad);
+      gs.prevBall = { ...gs.ball };
+      gs.strokes += 1;
+      onStrokesChange(gs.strokes);
+      gs.trail  = [];
+      gs.lipout = 0;
+      gs.drag   = null;
+      gs.phase  = gs.vz > 0.01 ? 'flying' : 'rolling';
+      onPhaseChange(gs.phase);
+    };
+
+    // Tap during the swing meter: lock the needle where it is and swing.
+    const lockMeterShot = () => {
+      const m = meterStateRef.current;
+      if (!m) return;
+      meterStateRef.current = null;
+      const pos = meterNeedlePos((performance.now() - m.t0) / 1000, m.profile.speed);
+      const res = meterResult(pos, m.profile);
+      onMeterResult?.(res.zone);
+      fireShot(m.angle + res.angleDeg * Math.PI / 180, m.power * res.powerMult);
+    };
+
     // On touch/click near the ball: set a pending aim rather than immediately
     // entering aiming mode. Only commit to aiming after a deliberate small drag
     // (AIM_COMMIT_PX). Fast swipes (AIM_CANCEL_PX) are camera orbits.
     const onDown = (e) => {
       if (e.pointerId != null) activePointers.current.add(e.pointerId);
+      // Swing meter armed — any tap anywhere locks it. (pointerdown and
+      // touchstart both fire for one mobile tap; the second call finds the
+      // meter already cleared and the phase advanced, so it's a no-op.)
+      if (gsRef.current?.phase === 'meter') { lockMeterShot(); return; }
       // Multi-touch (pinch zoom) — cancel any pending/active aim immediately
       if ((e.touches?.length > 1) || activePointers.current.size > 1) { cancelAim(); return; }
       const cx = e.touches ? e.touches[0].clientX : e.clientX;
@@ -523,25 +562,30 @@ function SceneContent({
         dragRef.current = null; powerRef.current = 0;
         return;
       }
-      const dx_w    = (wx(gs.ball.x) - dragRef.current.x) / S;
-      const dy_w    = (wz(gs.ball.y) - dragRef.current.z) / S;
-      const clamped = Math.min(dist, MAX_DRAG_3D);
-      const power   = (clamped / MAX_DRAG_3D) * clubDef.current.maxPower;
-      const angle   = Math.atan2(dy_w, dx_w);
-      const loftRad = clubDef.current.loft * Math.PI / 180;
-      gs.vx = Math.cos(angle) * power * Math.cos(loftRad);
-      gs.vy = Math.sin(angle) * power * Math.cos(loftRad);
-      gs.vz = power * Math.sin(loftRad);
-      gs.prevBall = { ...gs.ball };
-      gs.strokes += 1;
-      onStrokesChange(gs.strokes);
-      gs.trail  = [];
-      gs.lipout = 0;
-      gs.drag   = null;
-      gs.phase  = gs.vz > 0.01 ? 'flying' : 'rolling';
-      onPhaseChange(gs.phase);
+      const dx_w      = (wx(gs.ball.x) - dragRef.current.x) / S;
+      const dy_w      = (wz(gs.ball.y) - dragRef.current.z) / S;
+      const clamped   = Math.min(dist, MAX_DRAG_3D);
+      const powerFrac = clamped / MAX_DRAG_3D;
+      const power     = powerFrac * clubDef.current.maxPower;
+      const angle     = Math.atan2(dy_w, dx_w);
       dragRef.current  = null;
       powerRef.current = 0;
+      if (clubDef.current.loft === 0) {
+        // Putts stay pure touch — no meter between you and the read.
+        fireShot(angle, power);
+      } else {
+        // Lofted swing: hold the ball and arm the meter. How hard you pulled
+        // back sets how fast the needle sweeps and how small the green is.
+        meterStateRef.current = {
+          angle, power,
+          profile: meterProfile(gs.club, powerFrac, gs.strokes),
+          t0: performance.now(),
+          styled: false,
+        };
+        gs.drag  = null;
+        gs.phase = 'meter';
+        onPhaseChange('meter');
+      }
     };
 
     const onCancel = (e) => { if (e?.pointerId != null) activePointers.current.delete(e.pointerId); cancelAim(); };
@@ -562,7 +606,7 @@ function SceneContent({
       canvas.removeEventListener('touchmove',     onMove);
       canvas.removeEventListener('touchend',      onUp);
     };
-  }, [gl, gsRef, controlsRef, getGroundPoint, onPhaseChange, onStrokesChange, clubDef, startAiming, onPowerChange, camera]);
+  }, [gl, gsRef, controlsRef, getGroundPoint, onPhaseChange, onStrokesChange, clubDef, startAiming, onPowerChange, camera, onMeterResult]);
 
   // ── game loop ────────────────────────────────────────────────────────────
   useFrame(() => {
@@ -580,6 +624,27 @@ function SceneContent({
     groundPlane.current.constant = -curFairwayY;
 
     if (fallingRef.current) return; // physics paused during fall animation
+
+    // Swing meter: sweep the needle across the shell-rendered meter DOM.
+    // Styled once on the first frame after the overlay mounts (phase change
+    // renders it before this frame runs).
+    if (gs.phase === 'meter' && meterStateRef.current) {
+      const m = meterStateRef.current;
+      if (!m.styled && meterTrackRef?.current) {
+        const g = 50 * m.profile.green, y = 50 * m.profile.yellow, o = 50 * m.profile.orange;
+        meterTrackRef.current.style.background =
+          `linear-gradient(90deg,`
+          + ` #ef4444 0%, #ef4444 ${50 - o}%, #f97316 ${50 - o}%, #f97316 ${50 - y}%,`
+          + ` #facc15 ${50 - y}%, #facc15 ${50 - g}%, #4ade80 ${50 - g}%, #4ade80 ${50 + g}%,`
+          + ` #facc15 ${50 + g}%, #facc15 ${50 + y}%, #f97316 ${50 + y}%, #f97316 ${50 + o}%,`
+          + ` #ef4444 ${50 + o}%, #ef4444 100%)`;
+        m.styled = true;
+      }
+      if (meterNeedleRef?.current) {
+        const pos = meterNeedlePos((performance.now() - m.t0) / 1000, m.profile.speed);
+        meterNeedleRef.current.style.left = `${((pos + 1) / 2) * 100}%`;
+      }
+    }
 
     const wasPhase = gs.phase;
     const prevVx = gs.vx, prevVy = gs.vy;
@@ -704,6 +769,7 @@ export default function DailyGolfScene({
   onPhaseChange, onStrokesChange, onShowHoleResult, onWallBounce, onPowerChange, cancelRef,
   windArrowRef,
   windOverlayRef,
+  meterTrackRef, meterNeedleRef, onMeterResult,
 }) {
   const controlsRef = useRef();
 
@@ -771,6 +837,9 @@ export default function DailyGolfScene({
         cancelRef={cancelRef}
         windArrowRef={windArrowRef}
         windOverlayRef={windOverlayRef}
+        meterTrackRef={meterTrackRef}
+        meterNeedleRef={meterNeedleRef}
+        onMeterResult={onMeterResult}
       />
 
       <OrbitControls

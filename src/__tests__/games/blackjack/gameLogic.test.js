@@ -265,9 +265,13 @@ describe('insurance', () => {
     table = { ...table, bettingEndsAt: 0 };
     table = dealRound(table);
     // Force the dealer's up-card to an Ace so the insurance window opens,
-    // regardless of what was actually dealt.
+    // regardless of what was actually dealt — and force the player a plain
+    // 16 so a randomly dealt natural blackjack can't skip their turn (that
+    // randomness made the "moves to playerTurns" test flaky).
     table.dealer.cards[0] = card('A');
     table.dealer.cards[1] = { ...card('9'), faceUp: false };
+    table.seats[0].hands[0].cards = [card('9'), card('7')];
+    table.seats[0].hands[0].status = 'playing';
     table.phase = 'insurance';
     table.insuranceEndsAt = Date.now() + 8000;
     return table;
