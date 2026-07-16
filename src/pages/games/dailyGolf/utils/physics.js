@@ -269,23 +269,24 @@ export function checkCup(gs) {
 }
 
 // ── SWING METER ───────────────────────────────────────────────────────────────
-// After the slingshot is released (driver/iron only — putts stay pure touch),
-// the ball holds while a needle sweeps a striped accuracy meter; tapping locks
-// it. Dead-center green sends the shot exactly where aimed; each band out adds
-// an angular push toward the side the needle stopped on, and the outer red is
-// a full shank. Pulling back farther makes the needle faster and the green
-// smaller — and a driver hit off the deck (any stroke after the tee shot) is
-// the hardest swing in the game.
+// While pulling back a driver/iron shot (putts stay pure touch), a needle
+// sweeps a striped accuracy meter — RELEASING the drag is the swing, locking
+// the needle wherever it is in the same motion. Dead-center green sends the
+// shot exactly where aimed; each band out adds an angular push toward the
+// side the needle stopped on, and the outer red is a full shank. Pulling
+// back farther makes the needle faster and the green smaller — and a driver
+// hit off the deck (any stroke after the tee shot) is the hardest swing in
+// the game.
 
 /** Meter tuning for this swing. All widths are HALF-widths as fractions of
  *  the half-meter (needle position spans -1..1, 0 = perfect center). */
 export function meterProfile(club, powerFrac, strokes = 0) {
   const p = Math.max(0, Math.min(1, powerFrac));
-  let green = 0.25 - 0.13 * p;          // 0.25 gentle tap → 0.12 full send
-  let speed = 0.8 + 1.4 * p;            // full sweeps per second
+  let green = 0.25 - 0.11 * p;          // 0.25 gentle tap → 0.14 full send
+  let speed = 0.35 + 0.55 * p;          // full sweeps per second — deliberate, not twitchy
   if (club === 'driver' && strokes > 0) {
     green *= 0.45;                       // driver off the deck: tiny sweet spot
-    speed += 0.3;
+    speed += 0.15;
   }
   const yellow = Math.min(0.92, green * 2.2);
   const orange = Math.min(0.96, yellow + 0.2);

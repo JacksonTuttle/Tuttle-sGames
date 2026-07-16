@@ -332,9 +332,12 @@ function SceneContent({
   const fallingRef     = useRef(null);
   const raycaster      = useRef(new THREE.Raycaster());
   const activePointers = useRef(new Set());
-  // Active swing meter: { angle, power, profile, t0, styled } — set when the
-  // slingshot releases with a lofted club, cleared the moment the tap locks it.
-  const meterStateRef  = useRef(null);
+  // Swing meter, live during the pull-back on lofted clubs: the needle's
+  // phase (in cycles — integrated per-frame so speed can change with the
+  // pull distance mid-drag without the needle jumping), plus the last zone
+  // gradient applied so the DOM is only restyled when the zones change.
+  const meterPhaseRef  = useRef(0);
+  const meterBgRef     = useRef('');
 
   // Expose imperative cancel function so the overlay button can cancel aiming
   useEffect(() => {
@@ -342,7 +345,6 @@ function SceneContent({
     cancelRef.current = () => {
       const gs = gsRef.current;
       if (gs?.phase === 'aiming') { gs.phase = 'idle'; gs.drag = null; }
-      if (gs?.phase === 'meter')  { gs.phase = 'idle'; meterStateRef.current = null; }
       isAimingRef.current  = false;
       dragRef.current      = null;
       powerRef.current     = 0;
@@ -418,6 +420,8 @@ function SceneContent({
     // Within tap radius — begin aiming
     if (controlsRef.current) controlsRef.current.enabled = false;
     isAimingRef.current = true;
+    meterPhaseRef.current = 0;   // swing meter needle restarts at the left edge
+    meterBgRef.current = '';
     gs.phase = 'aiming';
     onPhaseChange('aiming');
     const pt    = getGroundPoint(clientX, clientY);
@@ -460,26 +464,11 @@ function SceneContent({
       onPhaseChange(gs.phase);
     };
 
-    // Tap during the swing meter: lock the needle where it is and swing.
-    const lockMeterShot = () => {
-      const m = meterStateRef.current;
-      if (!m) return;
-      meterStateRef.current = null;
-      const pos = meterNeedlePos((performance.now() - m.t0) / 1000, m.profile.speed);
-      const res = meterResult(pos, m.profile);
-      onMeterResult?.(res.zone);
-      fireShot(m.angle + res.angleDeg * Math.PI / 180, m.power * res.powerMult);
-    };
-
     // On touch/click near the ball: set a pending aim rather than immediately
     // entering aiming mode. Only commit to aiming after a deliberate small drag
     // (AIM_COMMIT_PX). Fast swipes (AIM_CANCEL_PX) are camera orbits.
     const onDown = (e) => {
       if (e.pointerId != null) activePointers.current.add(e.pointerId);
-      // Swing meter armed — any tap anywhere locks it. (pointerdown and
-      // touchstart both fire for one mobile tap; the second call finds the
-      // meter already cleared and the phase advanced, so it's a no-op.)
-      if (gsRef.current?.phase === 'meter') { lockMeterShot(); return; }
       // Multi-touch (pinch zoom) — cancel any pending/active aim immediately
       if ((e.touches?.length > 1) || activePointers.current.size > 1) { cancelAim(); return; }
       const cx = e.touches ? e.touches[0].clientX : e.clientX;
@@ -574,17 +563,13 @@ function SceneContent({
         // Putts stay pure touch — no meter between you and the read.
         fireShot(angle, power);
       } else {
-        // Lofted swing: hold the ball and arm the meter. How hard you pulled
-        // back sets how fast the needle sweeps and how small the green is.
-        meterStateRef.current = {
-          angle, power,
-          profile: meterProfile(gs.club, powerFrac, gs.strokes),
-          t0: performance.now(),
-          styled: false,
-        };
-        gs.drag  = null;
-        gs.phase = 'meter';
-        onPhaseChange('meter');
+        // Lofted swing: the release IS the swing — lock the needle wherever
+        // the sweep is right now and fire with that accuracy in one motion.
+        const profile = meterProfile(gs.club, powerFrac, gs.strokes);
+        const pos = meterNeedlePos(meterPhaseRef.current, 1);
+        const res = meterResult(pos, profile);
+        onMeterResult?.(res.zone);
+        fireShot(angle + res.angleDeg * Math.PI / 180, power * res.powerMult);
       }
     };
 
@@ -609,7 +594,8 @@ function SceneContent({
   }, [gl, gsRef, controlsRef, getGroundPoint, onPhaseChange, onStrokesChange, clubDef, startAiming, onPowerChange, camera, onMeterResult]);
 
   // ── game loop ────────────────────────────────────────────────────────────
-  useFrame(() => {
+  useFrame((_, rawDt) => {
+    const dt = Math.min(rawDt, 0.05);
     const gs = gsRef.current;
     if (!gs || !controlsRef.current) return;
 
@@ -625,23 +611,30 @@ function SceneContent({
 
     if (fallingRef.current) return; // physics paused during fall animation
 
-    // Swing meter: sweep the needle across the shell-rendered meter DOM.
-    // Styled once on the first frame after the overlay mounts (phase change
-    // renders it before this frame runs).
-    if (gs.phase === 'meter' && meterStateRef.current) {
-      const m = meterStateRef.current;
-      if (!m.styled && meterTrackRef?.current) {
-        const g = 50 * m.profile.green, y = 50 * m.profile.yellow, o = 50 * m.profile.orange;
-        meterTrackRef.current.style.background =
+    // Swing meter, live during the pull-back on lofted clubs: the needle
+    // sweeps while the player holds their aim, and the zones/speed track the
+    // CURRENT pull distance every frame — dragging farther visibly speeds
+    // the needle up and shrinks the green in real time. Phase is integrated
+    // (not derived from a start time) so those speed changes never make the
+    // needle jump. The zone gradient only touches the DOM when it changes.
+    if (gs.phase === 'aiming' && clubDef.current.loft > 0) {
+      const profile = meterProfile(gs.club, powerRef.current, gs.strokes);
+      meterPhaseRef.current = (meterPhaseRef.current + profile.speed * dt) % 1;
+      if (meterTrackRef?.current) {
+        const g = 50 * profile.green, y = 50 * profile.yellow, o = 50 * profile.orange;
+        const bg =
           `linear-gradient(90deg,`
-          + ` #ef4444 0%, #ef4444 ${50 - o}%, #f97316 ${50 - o}%, #f97316 ${50 - y}%,`
-          + ` #facc15 ${50 - y}%, #facc15 ${50 - g}%, #4ade80 ${50 - g}%, #4ade80 ${50 + g}%,`
-          + ` #facc15 ${50 + g}%, #facc15 ${50 + y}%, #f97316 ${50 + y}%, #f97316 ${50 + o}%,`
-          + ` #ef4444 ${50 + o}%, #ef4444 100%)`;
-        m.styled = true;
+          + ` #ef4444 0%, #ef4444 ${(50 - o).toFixed(1)}%, #f97316 ${(50 - o).toFixed(1)}%, #f97316 ${(50 - y).toFixed(1)}%,`
+          + ` #facc15 ${(50 - y).toFixed(1)}%, #facc15 ${(50 - g).toFixed(1)}%, #4ade80 ${(50 - g).toFixed(1)}%, #4ade80 ${(50 + g).toFixed(1)}%,`
+          + ` #facc15 ${(50 + g).toFixed(1)}%, #facc15 ${(50 + y).toFixed(1)}%, #f97316 ${(50 + y).toFixed(1)}%, #f97316 ${(50 + o).toFixed(1)}%,`
+          + ` #ef4444 ${(50 + o).toFixed(1)}%, #ef4444 100%)`;
+        if (bg !== meterBgRef.current) {
+          meterTrackRef.current.style.background = bg;
+          meterBgRef.current = bg;
+        }
       }
       if (meterNeedleRef?.current) {
-        const pos = meterNeedlePos((performance.now() - m.t0) / 1000, m.profile.speed);
+        const pos = meterNeedlePos(meterPhaseRef.current, 1);
         meterNeedleRef.current.style.left = `${((pos + 1) / 2) * 100}%`;
       }
     }

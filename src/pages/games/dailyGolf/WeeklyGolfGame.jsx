@@ -466,7 +466,7 @@ export default function WeeklyGolfGame() {
 
   // ── PLAYING ────────────────────────────────────────────────────────────────
   const hole     = weekHoles[uiHoleIdx];
-  const inMotion = uiPhase === 'flying' || uiPhase === 'rolling' || uiPhase === 'aiming' || uiPhase === 'meter';
+  const inMotion = uiPhase === 'flying' || uiPhase === 'rolling' || uiPhase === 'aiming';
 
   return (
     <div className="dg-screen">
@@ -570,12 +570,12 @@ export default function WeeklyGolfGame() {
             <span className="dg-power-label">PWR</span>
           </div>
         )}
-        {uiPhase === 'meter' && (
+        {uiPhase === 'aiming' && club !== 'putter' && (
           <div className="dg-meter-wrap">
             <div className="dg-meter-track" ref={meterTrackRef}>
               <div className="dg-meter-needle" ref={meterNeedleRef} />
             </div>
-            <span className="dg-meter-hint">TAP TO SWING!</span>
+            <span className="dg-meter-hint">RELEASE TO SWING!</span>
           </div>
         )}
         {meterZone && (

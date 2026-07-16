@@ -23,13 +23,14 @@ export default function DailyGolfRules() {
 
       <h3>Swing Meter</h3>
       <p>
-        Release a driver or iron shot and a meter appears — <strong>tap to lock the
-        sweeping needle</strong>. Dead-center green flies exactly where you aimed;
-        yellow drifts a touch, orange pushes well off-line, and red is a full
-        shank. The harder you swing, the faster the needle and the smaller the
-        green — and a <strong>driver off the deck</strong> (any drive after the tee
-        shot) has the tiniest sweet spot in the game. Putts have no meter: on the
-        green, it's all touch.
+        Pull back a driver or iron and a meter appears with a sweeping needle —
+        <strong> releasing IS the swing</strong>, locking the needle wherever it is.
+        Dead-center green flies exactly where you aimed; yellow drifts a touch,
+        orange pushes well off-line, and red is a full shank. The harder you pull
+        back, the faster the needle and the smaller the green — and a
+        <strong> driver off the deck</strong> (any drive after the tee shot) has the
+        tiniest sweet spot in the game. Putts have no meter: on the green, it's
+        all touch.
       </p>
 
       <h3>Clubs</h3>
