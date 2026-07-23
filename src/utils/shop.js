@@ -1,0 +1,90 @@
+/**
+ * shop.js — the coin shop: cosmetic catalog, purchases, inventory, equipping,
+ * and one-of-a-kind tags.
+ *
+ * users/{uid} gains:
+ *   inventory: string[]                      — owned item ids (protected; only
+ *                                              moves via the exact-price rule)
+ *   equipped:  { carSkin, golfBall, golfTrail, holeExplosion, tag }
+ *
+ * Unique tags also write shopTags/{tagId} = { ownerUid, claimedAt } — the doc
+ * can only ever be created once, and the purchase batch is atomic, so two
+ * buyers can't both win: the loser's whole purchase (coins included) fails.
+ */
+import { doc, getDoc, writeBatch, increment, arrayUnion, onSnapshot, collection } from 'firebase/firestore';
+import { db } from '../firebase';
+
+export const SHOP_ITEMS = [
+  // Car skins (Daily Racer + Grand Prix)
+  { id: 'car_usa', type: 'carSkin', name: 'USA Car', desc: 'Stars, stripes, and top speed.', price: 2000, icon: '🇺🇸🏎️' },
+  // Golf balls
+  { id: 'ball_usa', type: 'golfBall', name: 'USA Ball', desc: 'Red, white, and rolls true.', price: 2000, icon: '🇺🇸⛳' },
+  // Golf trails
+  { id: 'trail_red',     type: 'golfTrail', name: 'Red Trail',     desc: 'A blazing red streak.',        price: 1000, icon: '🔴' },
+  { id: 'trail_blue',    type: 'golfTrail', name: 'Blue Trail',    desc: 'A cool blue streak.',          price: 1000, icon: '🔵' },
+  { id: 'trail_rainbow', type: 'golfTrail', name: 'Rainbow Trail', desc: 'Every color, every shot.',     price: 1000, icon: '🌈' },
+  // Hole explosions (when the ball drops)
+  { id: 'explode_fireworks', type: 'holeExplosion', name: 'Fireworks',     desc: 'A skyburst over the cup.',          price: 2000, icon: '🎆' },
+  { id: 'explode_confetti',  type: 'holeExplosion', name: 'Confetti Pop',  desc: 'A shower of confetti.',             price: 2000, icon: '🎉' },
+  { id: 'explode_geyser',    type: 'holeExplosion', name: 'Gold Geyser',   desc: 'The cup erupts in gold coins.',     price: 2000, icon: '🪙' },
+  // Tags — one owner EVER, like Founder
+  { id: 'tag_goober', type: 'tag', name: 'Goober', desc: 'One-of-a-kind tag. Only one player can ever own it.', price: 15000, icon: '🏷️', unique: true },
+];
+
+export const TYPE_LABELS = {
+  carSkin: 'Car Skins', golfBall: 'Golf Balls', golfTrail: 'Golf Trails',
+  holeExplosion: 'Hole Explosions', tag: 'Tags',
+};
+
+export const EQUIP_SLOTS = ['carSkin', 'golfBall', 'golfTrail', 'holeExplosion', 'tag'];
+
+export const itemById = (id) => SHOP_ITEMS.find(i => i.id === id) || null;
+
+/** Buy an item: coins down by exactly the price, item appended to inventory —
+ *  and for a unique tag, the global claim doc created in the same atomic
+ *  batch. Throws on insufficient coins / already owned / tag taken. */
+export async function purchaseItem(uid, item) {
+  const userRef = doc(db, 'users', uid);
+  const snap = await getDoc(userRef);
+  const data = snap.exists() ? snap.data() : {};
+  const coins = typeof data.coins === 'number' ? data.coins : 100;
+  const inventory = data.inventory || [];
+  if (inventory.includes(item.id)) throw new Error('Already owned');
+  if (coins < item.price) throw new Error('Not enough coins');
+
+  const batch = writeBatch(db);
+  batch.update(userRef, { coins: increment(-item.price), inventory: arrayUnion(item.id) });
+  if (item.unique) {
+    // Create-only rule + atomic batch: if someone claimed it first, this
+    // whole purchase (coins included) fails.
+    batch.set(doc(db, 'shopTags', item.id), { ownerUid: uid, claimedAt: Date.now() });
+  }
+  await batch.commit();
+}
+
+/** Equip (or unequip with null) an owned item into its slot. */
+export async function equipItem(uid, slot, itemId) {
+  const batch = writeBatch(db);
+  batch.update(doc(db, 'users', uid), { [`equipped.${slot}`]: itemId ?? null });
+  await batch.commit();
+}
+
+/** Live map of unique-tag claims: { [tagId]: ownerUid }. */
+export function listenTagClaims(callback) {
+  return onSnapshot(collection(db, 'shopTags'),
+    snap => {
+      const m = {};
+      snap.docs.forEach(d => { m[d.id] = d.data().ownerUid; });
+      callback(m);
+    },
+    () => callback({}));
+}
+
+/** One-shot fetch of a user's equipped cosmetics (games call this at boot). */
+export async function fetchEquipped(uid) {
+  try {
+    if (!uid) return {};
+    const snap = await getDoc(doc(db, 'users', uid));
+    return (snap.exists() && snap.data().equipped) || {};
+  } catch { return {}; }
+}

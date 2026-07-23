@@ -17,7 +17,48 @@ service cloud.firestore {
               'golfPlayed', 'golfBestScore', 'golfBestScoreToPar', 'golfBestDate',
               'weeklyGolfWins', 'weeklyGolfRunnerUps', 'weeklyGolfThirds', 'weeklyGolfPlacementsThrough',
               'racerWins', 'racerRunnerUps', 'racerThirds', 'racerPlacementsThrough',
-              'bjLastSettledRound', 'crapsLastRollAt'];
+              'bjLastSettledRound', 'crapsLastRollAt',
+              'inventory', 'equipped'];
+    }
+
+    // Shop catalog prices — must match SHOP_ITEMS in src/utils/shop.js.
+    // NOTE: add every new shop item here too, or its purchase is rejected.
+    function shopItemPrices() {
+      return {
+        'car_usa': 2000, 'ball_usa': 2000,
+        'trail_red': 1000, 'trail_blue': 1000, 'trail_rainbow': 1000,
+        'explode_fireworks': 2000, 'explode_confetti': 2000, 'explode_geyser': 2000,
+        'tag_goober': 15000
+      };
+    }
+
+    // A purchase appends exactly one NEW catalog item to the inventory and
+    // moves coins down by exactly its price.
+    function isValidShopPurchase(before, after) {
+      let oldInv = before.get('inventory', []);
+      let newInv = after.get('inventory', []);
+      let bought = newInv[newInv.size() - 1];
+      return after.diff(before).affectedKeys().hasOnly(['coins', 'inventory'])
+        && newInv.size() == oldInv.size() + 1
+        && !(bought in oldInv)
+        && bought in shopItemPrices()
+        && after.get('coins', 0) == before.get('coins', 100) - shopItemPrices()[bought];
+    }
+
+    // Equipping is free, but every equipped slot must hold an OWNED item (or
+    // null) — no wearing cosmetics you never bought.
+    function equipSlotOk(after, inv, slot) {
+      let v = after.get(['equipped', slot], null);
+      return v == null || v in inv;
+    }
+    function isValidEquip(before, after) {
+      let inv = after.get('inventory', []);
+      return after.diff(before).affectedKeys().hasOnly(['equipped'])
+        && equipSlotOk(after, inv, 'carSkin')
+        && equipSlotOk(after, inv, 'golfBall')
+        && equipSlotOk(after, inv, 'golfTrail')
+        && equipSlotOk(after, inv, 'holeExplosion')
+        && equipSlotOk(after, inv, 'tag');
     }
 
     // Daily +100 bonus: coins must move by exactly +100 and the bonus date must
@@ -191,6 +232,10 @@ service cloud.firestore {
         && isValidBlackjackSettlement(uid, resource.data, request.resource.data);
       allow update: if request.auth != null && request.auth.uid == uid
         && isValidCrapsRoll(resource.data, request.resource.data);
+      allow update: if request.auth != null && request.auth.uid == uid
+        && isValidShopPurchase(resource.data, request.resource.data);
+      allow update: if request.auth != null && request.auth.uid == uid
+        && isValidEquip(resource.data, request.resource.data);
 
       // Friends system: anyone can add/remove themselves from another user's
       // denormalized friendUids list (used to keep both sides in sync).
@@ -289,6 +334,17 @@ service cloud.firestore {
           && request.auth.uid == request.resource.data.uid
           && request.auth.uid in get(/databases/$(database)/documents/dmThreads/$(threadId)).data.uids;
       }
+    }
+
+    // ── SHOP — one-of-a-kind tag claims ────────────────────────────────────────
+    // A tag doc can only ever be CREATED (never updated/deleted except by an
+    // admin), and only claiming it for yourself — combined with the atomic
+    // purchase batch, exactly one player can ever own each tag.
+    match /shopTags/{tagId} {
+      allow read: if request.auth != null;
+      allow create: if request.auth != null
+        && request.auth.uid == request.resource.data.ownerUid;
+      allow update, delete: if isAdminEmail();
     }
 
     // ── ADMIN CONFIG ───────────────────────────────────────────────────────────

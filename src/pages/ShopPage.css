@@ -1,0 +1,66 @@
+/* ShopPage — coin shop + inventory */
+.shop-page { padding: 16px 16px 90px; max-width: 560px; margin: 0 auto; color: #fff; }
+.shop-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+.shop-header h1 { font-size: 1.35rem; margin: 0; }
+.shop-coins { background: rgba(250,204,21,0.12); border: 1px solid rgba(250,204,21,0.4); color: #fde047; padding: 5px 12px; border-radius: 20px; font-size: 0.9rem; }
+
+.shop-tabs { display: flex; gap: 8px; margin-bottom: 14px; }
+.shop-tabs button { flex: 1; padding: 9px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.14); background: rgba(255,255,255,0.05); color: rgba(255,255,255,0.6); font-weight: 700; cursor: pointer; }
+.shop-tabs button.active { background: rgba(74,222,128,0.15); border-color: rgba(74,222,128,0.45); color: #4ade80; }
+
+.shop-section-label { font-size: 0.72rem; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; color: rgba(255,255,255,0.4); margin: 16px 0 8px; }
+
+.shop-card { display: flex; align-items: center; gap: 12px; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.09); border-radius: 14px; padding: 12px; margin-bottom: 8px; }
+.shop-card-info { flex: 1; min-width: 0; }
+.shop-card-name { font-weight: 700; font-size: 0.95rem; display: flex; align-items: center; gap: 6px; }
+.shop-card-desc { font-size: 0.76rem; color: rgba(255,255,255,0.5); margin-top: 2px; }
+.shop-card-owner { font-size: 0.72rem; color: #f87171; margin-top: 4px; font-weight: 700; }
+.shop-unique-chip { font-size: 0.55rem; font-weight: 800; letter-spacing: 0.06em; padding: 1px 6px; border-radius: 5px; background: rgba(192,132,252,0.18); border: 1px solid rgba(192,132,252,0.5); color: #c084fc; }
+
+.shop-buy-btn { flex-shrink: 0; padding: 8px 14px; border-radius: 10px; border: 1px solid rgba(250,204,21,0.5); background: rgba(250,204,21,0.12); color: #fde047; font-weight: 800; cursor: pointer; font-size: 0.82rem; }
+.shop-buy-btn:disabled { opacity: 0.45; cursor: default; }
+.shop-buy-btn.owned { border-color: rgba(74,222,128,0.5); background: rgba(74,222,128,0.12); color: #4ade80; }
+.shop-buy-btn.equipped { border-color: rgba(96,165,250,0.55); background: rgba(96,165,250,0.14); color: #60a5fa; }
+
+.shop-empty { text-align: center; color: rgba(255,255,255,0.4); padding: 30px 0; }
+.shop-toast { position: fixed; bottom: 86px; left: 50%; transform: translateX(-50%); background: #1a2a1a; border: 1px solid rgba(74,222,128,0.4); color: #fff; padding: 10px 18px; border-radius: 12px; font-size: 0.85rem; z-index: 60; white-space: nowrap; }
+
+/* ── PREVIEWS ── */
+.shop-prev { position: relative; width: 74px; height: 56px; border-radius: 10px; background: rgba(0,0,0,0.35); border: 1px solid rgba(255,255,255,0.08); display: flex; align-items: center; justify-content: center; overflow: hidden; flex-shrink: 0; font-size: 1.4rem; }
+
+/* USA car: striped body + starred blue roof */
+.usa-car { width: 52px; border-radius: 6px; overflow: hidden; box-shadow: 0 2px 6px rgba(0,0,0,0.5); }
+.usa-car-roof { background: #1e3a8a; color: #fff; font-size: 0.6rem; text-align: center; line-height: 1.5; letter-spacing: 2px; }
+.usa-car-stripe { height: 7px; }
+.usa-car-stripe.red { background: #dc2626; }
+.usa-car-stripe.white { background: #f8fafc; }
+
+/* USA ball: banded sphere */
+.usa-ball { width: 34px; height: 34px; border-radius: 50%; background: linear-gradient(180deg, #dc2626 0 33%, #f8fafc 33% 66%, #1e3a8a 66% 100%); display: flex; align-items: center; justify-content: center; color: #fff; font-size: 0.7rem; box-shadow: 0 2px 6px rgba(0,0,0,0.5); }
+
+/* Trails: streak behind a ball, shimmering */
+.trail-ball { position: absolute; right: 12px; width: 12px; height: 12px; border-radius: 50%; background: #fff; box-shadow: 0 0 6px rgba(255,255,255,0.8); }
+.trail-line { position: absolute; left: 8px; right: 18px; height: 6px; border-radius: 3px; animation: trailShimmer 1.4s linear infinite; background-size: 200% 100%; }
+.trail-red { background-image: linear-gradient(90deg, transparent, #ef4444 60%, #fca5a5); }
+.trail-blue { background-image: linear-gradient(90deg, transparent, #3b82f6 60%, #93c5fd); }
+.trail-rainbow { background-image: linear-gradient(90deg, #ef4444, #f97316, #facc15, #4ade80, #3b82f6, #c084fc); }
+@keyframes trailShimmer { 0% { background-position: 100% 0; } 100% { background-position: -100% 0; } }
+
+/* Hole explosions: bits bursting out of a cup on a loop */
+.explode-cup { position: absolute; bottom: 6px; width: 22px; height: 8px; border-radius: 50%; background: #0a0a0a; border: 1px solid rgba(255,255,255,0.25); }
+.explode-bit { position: absolute; bottom: 10px; font-size: 0.85rem; animation: explodeUp 1.6s ease-out infinite; opacity: 0; }
+.explode-bit.bit-0 { animation-delay: 0s;    --dx: -22px; }
+.explode-bit.bit-1 { animation-delay: 0.12s; --dx: -10px; }
+.explode-bit.bit-2 { animation-delay: 0.24s; --dx: 0px; }
+.explode-bit.bit-3 { animation-delay: 0.36s; --dx: 10px; }
+.explode-bit.bit-4 { animation-delay: 0.48s; --dx: 22px; }
+.explode-bit.confetti:nth-child(odd) { filter: hue-rotate(120deg); }
+@keyframes explodeUp {
+  0%   { transform: translate(0, 0) scale(0.5); opacity: 0; }
+  15%  { opacity: 1; }
+  100% { transform: translate(var(--dx, 0), -38px) scale(1); opacity: 0; }
+}
+
+/* Tag preview: the badge exactly as it renders next to a name */
+.shop-name-demo { font-size: 0.85rem; font-weight: 600; }
+.shop-tag-badge { margin-left: 6px; padding: 1px 6px; border-radius: 5px; font-size: 0.55rem; font-weight: 800; letter-spacing: 0.06em; background: rgba(192,132,252,0.18); border: 1px solid rgba(192,132,252,0.5); color: #c084fc; vertical-align: middle; }

@@ -12,6 +12,7 @@ import { shortName, isOnline } from "../utils/format";
 import { playLobbyPing, playDMSound } from "../utils/sound";
 import FriendsPage from "./FriendsPage";
 import GamesPage from "./GamesPage";
+import ShopPage from "./ShopPage";
 import SettingsPage from "./SettingsPage";
 import "./css/HomePage.css";
 
@@ -285,7 +286,8 @@ export default function HomePage() {
       )}
       <div className="page-content">
         {tab === "friends" && <FriendsPage />}
-        {tab === "games" && <GamesPage />}
+        {tab === "games" && <GamesPage onOpenSettings={() => setTab("settings")} />}
+        {tab === "shop" && <ShopPage />}
         {tab === "settings" && <SettingsPage />}
       </div>
 
@@ -307,10 +309,10 @@ export default function HomePage() {
         </button>
 
         <button
-          className={tab === "settings" ? "nav-btn active" : "nav-btn"}
-          onClick={() => setTab("settings")}
+          className={tab === "shop" ? "nav-btn active" : "nav-btn"}
+          onClick={() => setTab("shop")}
         >
-          ⚙️ Settings
+          🛍️ Shop
         </button>
       </div>
     </div>

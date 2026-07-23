@@ -235,6 +235,14 @@ export default function RacerLeaderboard({
                     color: '#fde047', verticalAlign: 'middle',
                   }}>FOUNDER</span>
                 )}
+                {profiles[e.uid]?.equipped?.tag === 'tag_goober' && (
+                  <span style={{
+                    marginLeft: 6, padding: '1px 6px', borderRadius: 5,
+                    fontSize: '0.55rem', fontWeight: 800, letterSpacing: '0.06em',
+                    background: 'rgba(192,132,252,0.18)', border: '1px solid rgba(192,132,252,0.5)',
+                    color: '#c084fc', verticalAlign: 'middle',
+                  }}>GOOBER</span>
+                )}
                 {amAdmin && (
                   <button
                     onClick={(ev) => handleAdminRename(ev, e)}

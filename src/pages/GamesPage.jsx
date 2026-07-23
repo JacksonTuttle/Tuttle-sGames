@@ -13,7 +13,7 @@ const ADMIN_BADGE_LABELS = {
   disabled: "Disabled",
 };
 
-export default function GamesPage() {
+export default function GamesPage({ onOpenSettings }) {
   const location = useLocation();
   const navigate = useNavigate();
   const admin = isAdmin(auth.currentUser);
@@ -147,6 +147,21 @@ export default function GamesPage() {
         </div>
       )}
 
+      {onOpenSettings && (
+        <button
+          onClick={onOpenSettings}
+          aria-label="Settings"
+          style={{
+            position: 'absolute', top: 'calc(20px + env(safe-area-inset-top))', right: 16, width: 40, height: 40,
+            borderRadius: '50%', background: 'rgba(255,255,255,0.07)',
+            border: '1px solid rgba(255,255,255,0.16)', color: '#fff',
+            fontSize: '1.15rem', cursor: 'pointer', zIndex: 5,
+            display: 'flex', alignItems: 'center', justifyContent: 'center',
+          }}
+        >
+          ⚙️
+        </button>
+      )}
       {coinsData.lastBonusDate !== undefined && (
         <div className="games-coins-chip">
           🪙 <strong>{coinsData.coins}</strong> coins
