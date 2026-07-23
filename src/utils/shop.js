@@ -11,8 +11,10 @@
  * can only ever be created once, and the purchase batch is atomic, so two
  * buyers can't both win: the loser's whole purchase (coins included) fails.
  */
-import { doc, getDoc, writeBatch, increment, arrayUnion, onSnapshot, collection } from 'firebase/firestore';
+import { doc, getDoc, writeBatch, increment, arrayUnion, arrayRemove, onSnapshot, collection } from 'firebase/firestore';
 import { db } from '../firebase';
+
+export const TAG_RESELL_PRICE = 10000;
 
 export const SHOP_ITEMS = [
   // Car skins (Daily Racer + Grand Prix)
@@ -29,6 +31,9 @@ export const SHOP_ITEMS = [
   { id: 'explode_geyser',    type: 'holeExplosion', name: 'Gold Geyser',   desc: 'The cup erupts in gold coins.',     price: 2000, icon: '🪙' },
   // Tags — one owner EVER, like Founder
   { id: 'tag_goober', type: 'tag', name: 'Goober', desc: 'One-of-a-kind tag. Only one player can ever own it.', price: 15000, icon: '🏷️', unique: true },
+  { id: 'tag_girlfriend', type: 'tag', name: 'Girlfriend', desc: 'One-of-a-kind tag. Only one player can ever own it.', price: 15000, icon: '🏷️', unique: true },
+  { id: 'tag_champ', type: 'tag', name: 'Champ', desc: 'One-of-a-kind tag. Only one player can ever own it.', price: 15000, icon: '🏷️', unique: true },
+  { id: 'tag_2nd', type: 'tag', name: '2nd', desc: 'One-of-a-kind tag. Only one player can ever own it.', price: 15000, icon: '🏷️', unique: true },
 ];
 
 export const TYPE_LABELS = {
@@ -59,6 +64,27 @@ export async function purchaseItem(uid, item) {
     // whole purchase (coins included) fails.
     batch.set(doc(db, 'shopTags', item.id), { ownerUid: uid, claimedAt: Date.now() });
   }
+  await batch.commit();
+}
+
+/** Sell an owned unique tag back to the shop for a flat fee, releasing the
+ *  claim doc so it's back up for grabs. Auto-unequips it first if worn. */
+export async function resellTag(uid, item) {
+  const userRef = doc(db, 'users', uid);
+  const snap = await getDoc(userRef);
+  const data = snap.exists() ? snap.data() : {};
+  const inventory = data.inventory || [];
+  if (!inventory.includes(item.id)) throw new Error('Not owned');
+  const equipped = data.equipped || {};
+  const nextEquipped = equipped.tag === item.id ? { ...equipped, tag: null } : equipped;
+
+  const batch = writeBatch(db);
+  batch.update(userRef, {
+    coins: increment(TAG_RESELL_PRICE),
+    inventory: arrayRemove(item.id),
+    equipped: nextEquipped,
+  });
+  batch.delete(doc(db, 'shopTags', item.id));
   await batch.commit();
 }
 

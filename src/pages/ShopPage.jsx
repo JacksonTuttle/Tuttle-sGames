@@ -8,7 +8,7 @@ import { useState, useEffect } from 'react';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { db, auth } from '../firebase';
 import ConfirmModal from '../components/ConfirmModal';
-import { SHOP_ITEMS, TYPE_LABELS, itemById, purchaseItem, equipItem, listenTagClaims } from '../utils/shop';
+import { SHOP_ITEMS, TYPE_LABELS, TAG_RESELL_PRICE, itemById, purchaseItem, equipItem, resellTag, listenTagClaims } from '../utils/shop';
 import { fetchUserProfiles } from '../utils/friends';
 import './ShopPage.css';
 
@@ -69,6 +69,7 @@ export default function ShopPage() {
   const [tagClaims, setTagClaims] = useState({});
   const [tagOwners, setTagOwners] = useState({}); // ownerUid -> displayName
   const [confirmItem, setConfirmItem] = useState(null);
+  const [resellItem, setResellItem] = useState(null);
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState(null);
 
@@ -112,6 +113,18 @@ export default function ShopPage() {
     setBusy(true);
     try { await equipItem(uid, item.type, unequip ? null : item.id); }
     catch { showToast('Failed to update — check connection.'); }
+    setBusy(false);
+  };
+
+  const doResell = async (item) => {
+    setResellItem(null);
+    setBusy(true);
+    try {
+      await resellTag(uid, item);
+      showToast(`Sold ${item.name} for 🪙 ${TAG_RESELL_PRICE.toLocaleString()} — it's back up for grabs.`);
+    } catch {
+      showToast('Sell failed — check connection.');
+    }
     setBusy(false);
   };
 
@@ -183,13 +196,24 @@ export default function ShopPage() {
                       <div className="shop-card-name">{item.name}</div>
                       <div className="shop-card-desc">{item.desc}</div>
                     </div>
-                    <button
-                      className={`shop-buy-btn${isEquipped ? ' equipped' : ''}`}
-                      disabled={busy}
-                      onClick={() => doEquip(item, isEquipped)}
-                    >
-                      {isEquipped ? 'Unequip' : 'Equip'}
-                    </button>
+                    <div className="shop-card-actions">
+                      <button
+                        className={`shop-buy-btn${isEquipped ? ' equipped' : ''}`}
+                        disabled={busy}
+                        onClick={() => doEquip(item, isEquipped)}
+                      >
+                        {isEquipped ? 'Unequip' : 'Equip'}
+                      </button>
+                      {item.type === 'tag' && (
+                        <button
+                          className="shop-sell-btn"
+                          disabled={busy}
+                          onClick={() => setResellItem(item)}
+                        >
+                          Sell 🪙 {TAG_RESELL_PRICE.toLocaleString()}
+                        </button>
+                      )}
+                    </div>
                   </div>
                 );
               })}
@@ -209,6 +233,17 @@ export default function ShopPage() {
           actions={[
             { label: `Buy for 🪙 ${confirmItem.price.toLocaleString()}`, className: 'golf-btn', onClick: () => doBuy(confirmItem) },
             { label: 'Cancel', className: 'golf-modal-btn', onClick: () => setConfirmItem(null) },
+          ]}
+        />
+      )}
+
+      {resellItem && (
+        <ConfirmModal
+          title={`Sell ${resellItem.name}?`}
+          message={`You'll get 🪙 ${TAG_RESELL_PRICE.toLocaleString()} back, but the tag is gone for good — anyone (including you) can buy it again.`}
+          actions={[
+            { label: `Sell for 🪙 ${TAG_RESELL_PRICE.toLocaleString()}`, className: 'golf-btn', onClick: () => doResell(resellItem) },
+            { label: 'Cancel', className: 'golf-modal-btn', onClick: () => setResellItem(null) },
           ]}
         />
       )}
