@@ -15,6 +15,7 @@ import { useMyPhotoURL } from '../../../hooks/useMyPhotoURL';
 import ConfirmModal from '../../../components/ConfirmModal';
 import RulesButton from '../../../components/RulesButton';
 import { setActiveGame, clearActiveGame } from '../../../utils/friends';
+import { fetchEquipped } from '../../../utils/shop';
 import { playRaceBeep, playRaceGo, playBJWinSound, playGolfWallSound, playRaceCrashSound } from '../../../utils/sound';
 import {
   todayDateStr, getDailyTrack,
@@ -50,6 +51,8 @@ function saveDailyRacerLocal(dateStr, data) {
 
 export default function DailyRacerGame() {
   const navigate = useNavigate();
+  const [carSkin, setCarSkin] = useState(undefined);
+  useEffect(() => { fetchEquipped(auth.currentUser?.uid).then(eq => setCarSkin(eq.carSkin || undefined)); }, []);
   const user = auth.currentUser;
   const [myPhotoURL] = useMyPhotoURL(user?.uid);
   const admin = isAdmin(user);
@@ -931,6 +934,7 @@ export default function DailyRacerGame() {
 
       <div className="dr-canvas-wrap" ref={wrapRef}>
         <DailyRacerScene
+          carSkin={carSkin}
           rsRef={rsRef}
           track={runTrack}
           lightsRef={lightsRef}

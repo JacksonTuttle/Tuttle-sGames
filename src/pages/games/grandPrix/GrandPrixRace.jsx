@@ -37,6 +37,7 @@ import { startingGridPosition, formatGap } from './utils/roomLogic';
 import GrandPrixScene from './GrandPrixScene';
 import ConfirmModal from '../../../components/ConfirmModal';
 import { setActiveGame, clearActiveGame } from '../../../utils/friends';
+import { fetchEquipped } from '../../../utils/shop';
 import { recordGrandPrixResult } from '../../../utils/grandPrix';
 import { playRaceBeep, playRaceGo, playBJWinSound, playGolfWallSound, playGoingOutSound } from '../../../utils/sound';
 import { shortName } from '../../../utils/format';
@@ -71,6 +72,8 @@ const CAR_COLORS = ['#d4af6a', '#60a5fa', '#f87171', '#4ade80'];
 export default function GrandPrixRace() {
   const { roomId } = useParams();
   const navigate = useNavigate();
+  const [carSkin, setCarSkin] = useState(undefined);
+  useEffect(() => { fetchEquipped(auth.currentUser?.uid).then(eq => setCarSkin(eq.carSkin || undefined)); }, []);
   const user = auth.currentUser;
   const myUid = user?.uid;
 
@@ -740,6 +743,7 @@ export default function GrandPrixRace() {
 
       <div className="dr-canvas-wrap" ref={wrapRef}>
         <GrandPrixScene
+          mySkin={carSkin}
           carsRef={carsRef}
           players={carPlayers}
           myUid={myUid}

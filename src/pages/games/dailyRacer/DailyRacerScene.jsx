@@ -909,7 +909,11 @@ export function StartGantry({ track, lightsRef }) {
 // ── CAR ───────────────────────────────────────────────────────────────────────
 // `bodyColor` lets GrandPrixScene.jsx render multiple visually-distinct cars
 // from this same component; Daily Racer's single car keeps its default gold.
-export function Car({ rsRef, bodyColor = '#d4af6a' }) {
+const CAR_SKINS = {
+  car_usa: { body: '#f8fafc', cabin: '#1e3a8a', spoiler: '#dc2626' },
+};
+export function Car({ rsRef, bodyColor = '#d4af6a', skin }) {
+  const sk = CAR_SKINS[skin];
   const groupRef = useRef();
 
   useFrame(() => {
@@ -924,16 +928,23 @@ export function Car({ rsRef, bodyColor = '#d4af6a' }) {
       {/* body */}
       <mesh position={[0, 0.75, 0]} castShadow>
         <boxGeometry args={[2.0, 0.65, 4.0]} />
-        <meshLambertMaterial color={bodyColor} />
+        <meshLambertMaterial color={sk ? sk.body : bodyColor} />
       </mesh>
+      {sk && (
+        // racing stripe down the hood — reads as the skin at speed
+        <mesh position={[0, 1.09, -1.1]}>
+          <boxGeometry args={[0.6, 0.03, 1.7]} />
+          <meshLambertMaterial color={sk.spoiler} />
+        </mesh>
+      )}
       <mesh position={[0, 1.22, 0.25]} castShadow>
         <boxGeometry args={[1.35, 0.5, 1.7]} />
-        <meshLambertMaterial color="#15181e" />
+        <meshLambertMaterial color={sk ? sk.cabin : '#15181e'} />
       </mesh>
       {/* spoiler */}
       <mesh position={[0, 1.35, 1.85]} castShadow>
         <boxGeometry args={[2.15, 0.14, 0.55]} />
-        <meshLambertMaterial color="#b3473f" />
+        <meshLambertMaterial color={sk ? sk.spoiler : '#b3473f'} />
       </mesh>
       {/* wheels */}
       {[[-1.05, -1.3], [1.05, -1.3], [-1.05, 1.35], [1.05, 1.35]].map(([wx, wz], i) => (
@@ -1170,7 +1181,7 @@ function ChaseRig({ rsRef, onPhaseEvent, crashInfoRef }) {
 // ── EXPORTED SCENE ────────────────────────────────────────────────────────────
 // Input lives in the game shell (virtual joystick + keyboard) — the scene just
 // renders and advances the simulation.
-export default function DailyRacerScene({ rsRef, track, lightsRef, onPhaseEvent, ghostTrajectory }) {
+export default function DailyRacerScene({ rsRef, track, lightsRef, onPhaseEvent, ghostTrajectory, carSkin }) {
   const crashInfoRef = useRef(null);
 
   return (
@@ -1189,7 +1200,7 @@ export default function DailyRacerScene({ rsRef, track, lightsRef, onPhaseEvent,
       <FinishAheadSign track={track} />
       <StartGantry track={track} lightsRef={lightsRef} />
       <GhostCar rsRef={rsRef} trajectory={ghostTrajectory} />
-      <Car rsRef={rsRef} />
+      <Car rsRef={rsRef} skin={carSkin} />
       <Explosion crashInfoRef={crashInfoRef} />
       <ChaseRig rsRef={rsRef} onPhaseEvent={onPhaseEvent} crashInfoRef={crashInfoRef} />
     </Canvas>

@@ -44,7 +44,23 @@ function TeeMarkers({ gsRef }) {
 }
 
 // ── BALL ──────────────────────────────────────────────────────────────────────
-function Ball({ gsRef, fallingRef }) {
+// USA ball: banded red/white/blue canvas texture, drawn once.
+let usaBallTex = null;
+function getUsaBallTex() {
+  if (usaBallTex) return usaBallTex;
+  const c = document.createElement('canvas');
+  c.width = 64; c.height = 64;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#dc2626'; ctx.fillRect(0, 0, 64, 22);
+  ctx.fillStyle = '#f8fafc'; ctx.fillRect(0, 22, 64, 20);
+  ctx.fillStyle = '#1e3a8a'; ctx.fillRect(0, 42, 64, 22);
+  ctx.fillStyle = '#fff'; ctx.font = '10px sans-serif';
+  for (let i = 0; i < 4; i++) ctx.fillText('★', 6 + i * 16, 56);
+  usaBallTex = new THREE.CanvasTexture(c);
+  return usaBallTex;
+}
+
+function Ball({ gsRef, fallingRef, skin }) {
   const ballRef = useRef();
 
   useFrame(() => {
@@ -94,16 +110,20 @@ function Ball({ gsRef, fallingRef }) {
   return (
     <mesh ref={ballRef} castShadow>
       <sphereGeometry args={[BALL_R, 20, 20]} />
-      <meshLambertMaterial color="#f8fafc" />
+      {skin === 'ball_usa'
+        ? <meshLambertMaterial map={getUsaBallTex()} />
+        : <meshLambertMaterial color="#f8fafc" />}
     </mesh>
   );
 }
 
 // ── TRAIL ─────────────────────────────────────────────────────────────────────
-function Trail({ gsRef }) {
+const TRAIL_COLORS = { trail_red: '#ef4444', trail_blue: '#3b82f6' };
+function Trail({ gsRef, skin }) {
   const ptsRef = useRef();
   const maxPts = 24;
-  useFrame(() => {
+  const rainbow = skin === 'trail_rainbow';
+  useFrame(({ clock }) => {
     const gs = gsRef.current;
     if (!gs || !ptsRef.current) return;
     const arr   = new Float32Array(maxPts * 3);
@@ -119,14 +139,100 @@ function Trail({ gsRef }) {
     }
     ptsRef.current.geometry.setAttribute('position', new THREE.BufferAttribute(arr, 3));
     ptsRef.current.geometry.attributes.position.needsUpdate = true;
+    if (rainbow) {
+      // Per-point hue cycle, drifting over time — the whole streak shimmers
+      const cols = new Float32Array(maxPts * 3);
+      const c = new THREE.Color();
+      for (let i = 0; i < maxPts; i++) {
+        c.setHSL(((i / maxPts) + clock.elapsedTime * 0.25) % 1, 0.95, 0.6);
+        cols[i*3] = c.r; cols[i*3+1] = c.g; cols[i*3+2] = c.b;
+      }
+      ptsRef.current.geometry.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+      ptsRef.current.geometry.attributes.color.needsUpdate = true;
+    }
   });
   return (
     <points ref={ptsRef}>
       <bufferGeometry>
         <bufferAttribute attach="attributes-position" args={[new Float32Array(maxPts * 3), 3]} />
       </bufferGeometry>
-      <pointsMaterial color="white" size={0.06} transparent opacity={0.40} sizeAttenuation />
+      <pointsMaterial
+        color={rainbow ? '#ffffff' : (TRAIL_COLORS[skin] || 'white')}
+        vertexColors={rainbow}
+        size={skin ? 0.09 : 0.06}
+        transparent
+        opacity={skin ? 0.85 : 0.40}
+        sizeAttenuation
+      />
     </points>
+  );
+}
+
+// ── CUP BURST ── equipped hole-explosion cosmetic, fired when the ball drops
+const BURST_STYLES = {
+  explode_fireworks: { colors: ['#ef4444', '#facc15', '#4ade80', '#60a5fa', '#c084fc'], up: 2.6, spread: 2.2, g: 3.6 },
+  explode_confetti:  { colors: ['#f472b6', '#facc15', '#4ade80', '#60a5fa', '#fb923c'], up: 2.2, spread: 1.6, g: 1.6 },
+  explode_geyser:    { colors: ['#fde047', '#facc15', '#eab308'],                        up: 3.4, spread: 0.7, g: 4.2 },
+};
+const BURST_N = 18;
+function CupBurst({ gsRef, style }) {
+  const groupRef = useRef();
+  const lastPhaseRef = useRef('idle');
+  const stateRef = useRef(null);
+  const conf = BURST_STYLES[style];
+
+  useFrame(() => {
+    const gs = gsRef.current;
+    const g = groupRef.current;
+    if (!conf || !gs || !g) return;
+    if (gs.phase !== lastPhaseRef.current) {
+      if (gs.phase === 'scored') {
+        stateRef.current = {
+          t0: performance.now(),
+          parts: Array.from({ length: BURST_N }, () => {
+            const a = Math.random() * Math.PI * 2;
+            return {
+              vx: Math.cos(a) * conf.spread * (0.4 + Math.random() * 0.6),
+              vz: Math.sin(a) * conf.spread * (0.4 + Math.random() * 0.6),
+              vy: conf.up * (0.7 + Math.random() * 0.5),
+              s: 0.5 + Math.random() * 0.6,
+            };
+          }),
+        };
+      }
+      lastPhaseRef.current = gs.phase;
+    }
+    const st = stateRef.current;
+    if (!st) { g.visible = false; return; }
+    const t = (performance.now() - st.t0) / 1000;
+    if (t > 1.3) { stateRef.current = null; g.visible = false; return; }
+    g.visible = true;
+    const segElevY = gs._segElevY || 0;
+    g.position.set(wx(gs.hole.cup.x), segElevY + FAIRWAY_Y + 0.1, wz(gs.hole.cup.y));
+    const fade = Math.max(0, 1 - t / 1.3);
+    g.children.forEach((m, i) => {
+      const p = st.parts[i];
+      if (!p) return;
+      m.position.set(p.vx * t, Math.max(0.02, p.vy * t - conf.g * t * t * 0.5), p.vz * t);
+      m.scale.setScalar(fade * p.s * 0.28);
+      if (m.material) m.material.opacity = fade;
+    });
+  });
+
+  if (!conf) return null;
+  return (
+    <group ref={groupRef} visible={false}>
+      {Array.from({ length: BURST_N }, (_, i) => (
+        <mesh key={i}>
+          {style === 'explode_confetti'
+            ? <boxGeometry args={[1, 0.15, 0.6]} />
+            : style === 'explode_geyser'
+              ? <cylinderGeometry args={[0.5, 0.5, 0.12, 10]} />
+              : <sphereGeometry args={[0.5, 8, 8]} />}
+          <meshBasicMaterial color={conf.colors[i % conf.colors.length]} transparent opacity={1} />
+        </mesh>
+      ))}
+    </group>
   );
 }
 
@@ -322,7 +428,7 @@ function SceneContent({
   updateFlying, updateRolling, checkCup,
   onPhaseChange, onStrokesChange, onShowHoleResult, onWallBounce, onPowerChange, cancelRef,
   windArrowRef, windOverlayRef,
-  meterTrackRef, meterNeedleRef, onMeterResult, recenterRef,
+  meterTrackRef, meterNeedleRef, onMeterResult, recenterRef, cosmetics,
 }) {
   const { camera, gl } = useThree();
   const isAimingRef    = useRef(false);
@@ -766,8 +872,9 @@ function SceneContent({
     <>
       {grassy && <GrassField gsRef={gsRef} />}
       <HoleObjects hole={hole} />
-      <Ball gsRef={gsRef} fallingRef={fallingRef} />
-      <Trail gsRef={gsRef} />
+      <Ball gsRef={gsRef} fallingRef={fallingRef} skin={cosmetics?.golfBall} />
+      <Trail gsRef={gsRef} skin={cosmetics?.golfTrail} />
+      <CupBurst gsRef={gsRef} style={cosmetics?.holeExplosion} />
       <TeeMarkers gsRef={gsRef} />
       <AimIndicators gsRef={gsRef} dragRef={dragRef} powerRef={powerRef} clubDef={clubDef} />
     </>
@@ -781,7 +888,7 @@ export default function DailyGolfScene({
   onPhaseChange, onStrokesChange, onShowHoleResult, onWallBounce, onPowerChange, cancelRef,
   windArrowRef,
   windOverlayRef,
-  meterTrackRef, meterNeedleRef, onMeterResult, recenterRef,
+  meterTrackRef, meterNeedleRef, onMeterResult, recenterRef, cosmetics,
 }) {
   const controlsRef = useRef();
 
@@ -853,6 +960,7 @@ export default function DailyGolfScene({
         meterNeedleRef={meterNeedleRef}
         onMeterResult={onMeterResult}
         recenterRef={recenterRef}
+        cosmetics={cosmetics}
       />
 
       <OrbitControls

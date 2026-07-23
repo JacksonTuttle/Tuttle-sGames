@@ -8,6 +8,7 @@ import { useState, useRef, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { auth } from '../../../firebase';
 import { setActiveGame, clearActiveGame } from '../../../utils/friends';
+import { fetchEquipped } from '../../../utils/shop';
 import { recordGrandPrixResult } from '../../../utils/grandPrix';
 import { playRaceBeep, playRaceGo, playBJWinSound, playGolfWallSound, playGoingOutSound } from '../../../utils/sound';
 import { TRACKS } from '../dailyRacer/utils/tracks';
@@ -37,6 +38,8 @@ const SORTERS = {
 
 export default function GrandPrixAIGame() {
   const navigate = useNavigate();
+  const [carSkin, setCarSkin] = useState(undefined);
+  useEffect(() => { fetchEquipped(auth.currentUser?.uid).then(eq => setCarSkin(eq.carSkin || undefined)); }, []);
 
   useEffect(() => {
     const uid = auth.currentUser?.uid;
@@ -441,6 +444,7 @@ export default function GrandPrixAIGame() {
 
       <div className="dr-canvas-wrap" ref={wrapRef}>
         <GrandPrixScene
+          mySkin={carSkin}
           carsRef={carsRef}
           players={carPlayers}
           myUid={MY_UID}

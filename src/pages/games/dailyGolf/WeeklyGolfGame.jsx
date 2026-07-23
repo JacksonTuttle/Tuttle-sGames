@@ -17,6 +17,7 @@ import {
   fetchWeeklyCourseOverride, setWeeklyCourseOverride, resetAllWeeklyGolfScores, settleWeeklyPlacements,
 } from '../../../utils/dailyGolf';
 import { setActiveGame, clearActiveGame } from '../../../utils/friends';
+import { fetchEquipped } from '../../../utils/shop';
 import DailyGolfScene from './DailyGolfScene';
 import DailyGolfRules from './DailyGolfRules';
 import RulesButton from '../../../components/RulesButton';
@@ -73,6 +74,7 @@ export default function WeeklyGolfGame() {
   const meterNeedleRef    = useRef(null);
   const meterZoneTimerRef = useRef(null);
   const [meterZone, setMeterZone] = useState(null);
+  const [cosmetics, setCosmetics] = useState({});
   const handleMeterResult = useCallback((zone) => {
     setMeterZone(zone);
     clearTimeout(meterZoneTimerRef.current);
@@ -120,6 +122,8 @@ export default function WeeklyGolfGame() {
     else clearActiveGame(uid);
     return () => { clearActiveGame(uid); };
   }, [bootState]);
+
+  useEffect(() => { fetchEquipped(user?.uid).then(setCosmetics); }, [user?.uid]);
 
   // ── BOOT ───────────────────────────────────────────────────────────────────
   useEffect(() => {
@@ -563,6 +567,7 @@ export default function WeeklyGolfGame() {
           meterNeedleRef={meterNeedleRef}
           onMeterResult={handleMeterResult}
           recenterRef={recenterCamRef}
+          cosmetics={cosmetics}
         />
         {uiPhase === 'aiming' && (
           <div className="dg-power-wrap">

@@ -91,7 +91,7 @@ function FrameDriver({ onFrame }) {
  * @param {object} props.crashInfoRef - ref with { id, x, z } for the local player's explosion effect
  * @param {(dt: number) => void} [props.onFrame] - called every rendered frame with clamped dt (seconds)
  */
-export default function GrandPrixScene({ carsRef, players, myUid, track, lightsRef, crashInfoRef, onFrame }) {
+export default function GrandPrixScene({ carsRef, players, myUid, track, lightsRef, crashInfoRef, onFrame, mySkin }) {
   return (
     <Canvas
       shadows
@@ -109,7 +109,7 @@ export default function GrandPrixScene({ carsRef, players, myUid, track, lightsR
       <StartGantry track={track} lightsRef={lightsRef} />
 
       {players.map((p) => (
-        <Car key={p.uid} rsRef={{ get current() { return carsRef.current[p.uid]; } }} bodyColor={p.bodyColor} />
+        <Car key={p.uid} rsRef={{ get current() { return carsRef.current[p.uid]; } }} bodyColor={p.bodyColor} skin={p.uid === myUid ? mySkin : undefined} />
       ))}
       <Explosion crashInfoRef={crashInfoRef} />
       <GpChaseRig carsRef={carsRef} myUid={myUid} />
