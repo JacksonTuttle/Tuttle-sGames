@@ -405,7 +405,24 @@ service cloud.firestore {
         'Grand Loop': 24554, 'Switchback Summit': 24336, 'Velocity Vale': 36543,
         'The Corkscrew': 20478, 'Twin Rivers': 28532, 'Apex Alley': 29217,
         'Coastal Cruise': 34684, 'Thunder Road': 26586, 'The Gauntlet Run': 27913,
-        'F1 Redbull Ring': 23891, 'F1 Canada': 25239, 'F1 Las Vegas': 35793
+        'F1 Redbull Ring': 23891, 'F1 Canada': 25239, 'F1 Las Vegas': 35793,
+        'Neon Nights': 29380, 'Desert Dash': 33619, 'Alpine Sprint': 27086,
+        'Harbor Run': 27304, 'Canyon Carve': 24826, 'Midnight Mile': 22597,
+        'Outback Oval': 22195, 'Glacier Gate': 26717, 'Monsoon Circuit': 26630,
+        'Cobra Coil': 23804, 'Firefly Flats': 32880, 'Redwood Rush': 24173,
+        'Tundra Trail': 32141, 'Vortex Valley': 24391, 'Sidewinder Sprint': 25445,
+        'Lightning Loop': 26347, 'Copper Canyon': 24760, 'Silver Switchback': 23858,
+        'Prairie Powerslide': 31228, 'Rattlesnake Run': 25641, 'Avalanche Alley': 27586,
+        'Bayou Bend': 25869, 'Cactus Crossing': 22282, 'Delta Drift': 29750,
+        'Ember Esses': 25978, 'Falcon Flight': 29163, 'Gravel Grinder': 25586,
+        'Hurricane Hollow': 24521, 'Iceberg Isle': 26750, 'Jackrabbit Jam': 23315,
+        'Krakatoa Curve': 22326, 'Lagoon Lap': 27358, 'Meteor Mile': 22304,
+        'Nitro Narrows': 27086, 'Oasis Orbit': 26271, 'Piston Peak': 27228,
+        'Quicksand Quarter': 31500, 'Riptide Ring': 33619, 'Sequoia Sweep': 34956,
+        'Twilight Turnpike': 29076, 'Uptown U-Turn': 20630, 'Wildcat Weave': 26326,
+        'Zephyr Zigzag': 30630, 'Quarry Quake': 23260, 'Bandit Bluff': 21489,
+        'Sunset Slalom': 27413, 'Fjord Freeway': 32750, "Dragon's Tail": 26293,
+        'Pendulum Pass': 25630, 'Grand Finale': 18097
       };
     }
     function isPlausibleRacerTime(data, field) {
