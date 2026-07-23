@@ -322,7 +322,7 @@ function SceneContent({
   updateFlying, updateRolling, checkCup,
   onPhaseChange, onStrokesChange, onShowHoleResult, onWallBounce, onPowerChange, cancelRef,
   windArrowRef, windOverlayRef,
-  meterTrackRef, meterNeedleRef, onMeterResult,
+  meterTrackRef, meterNeedleRef, onMeterResult, recenterRef,
 }) {
   const { camera, gl } = useThree();
   const isAimingRef    = useRef(false);
@@ -338,6 +338,25 @@ function SceneContent({
   // gradient applied so the DOM is only restyled when the zones change.
   const meterPhaseRef  = useRef(0);
   const meterBgRef     = useRef('');
+
+  // Expose imperative camera recenter: swing the camera back behind the ball,
+  // looking down the line to the cup — the rescue for anyone who orbits or
+  // pans themselves lost.
+  useEffect(() => {
+    if (!recenterRef) return;
+    recenterRef.current = () => {
+      const gs = gsRef.current;
+      if (!gs || !controlsRef.current) return;
+      const bx = wx(gs.ball.x), bz = wz(gs.ball.y);
+      const cx = wx(gs.hole.cup.x), cz = wz(gs.hole.cup.y);
+      const back = new THREE.Vector3(bx - cx, 0, bz - cz);
+      if (back.lengthSq() < 1e-6) back.set(0, 0, 1); else back.normalize();
+      const elevY = gs._segElevY || 0;
+      controlsRef.current.target.set(bx, elevY + 0.4, bz);
+      camera.position.set(bx + back.x * 4.5, elevY + FAIRWAY_Y + 4.4, bz + back.z * 4.5);
+      controlsRef.current.update();
+    };
+  }, [recenterRef, gsRef, controlsRef, camera]);
 
   // Expose imperative cancel function so the overlay button can cancel aiming
   useEffect(() => {
@@ -762,7 +781,7 @@ export default function DailyGolfScene({
   onPhaseChange, onStrokesChange, onShowHoleResult, onWallBounce, onPowerChange, cancelRef,
   windArrowRef,
   windOverlayRef,
-  meterTrackRef, meterNeedleRef, onMeterResult,
+  meterTrackRef, meterNeedleRef, onMeterResult, recenterRef,
 }) {
   const controlsRef = useRef();
 
@@ -833,6 +852,7 @@ export default function DailyGolfScene({
         meterTrackRef={meterTrackRef}
         meterNeedleRef={meterNeedleRef}
         onMeterResult={onMeterResult}
+        recenterRef={recenterRef}
       />
 
       <OrbitControls

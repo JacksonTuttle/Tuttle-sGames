@@ -39,16 +39,27 @@ export function inSegment(x, y, seg) {
 }
 export function inAnySegment(x, y, segs) { return segs.some(s => inSegment(x, y, s)); }
 
-// Inset boundary: ball center must be at least BALL_RADIUS inside each edge so
-// the ball sphere never visually overlaps the wall geometry.
-function inSegmentInset(x, y, seg) {
-  const r = BALL_RADIUS;
-  return (
-    x >= seg.x - seg.w / 2 + r && x <= seg.x + seg.w / 2 - r &&
-    y >= seg.y - seg.h / 2 + r && y <= seg.y + seg.h / 2 - r
-  );
+// UNION-aware wall clearance for the rolling ball: the ball fits when every
+// sample point on its rim sits on SOME segment. Requiring the whole ball to
+// fit inside a single segment's inset (the old check) threw an invisible
+// wall across every internal seam between two touching platforms — a ball
+// rolling 3-5 units past the seam wasn't inset in either segment, so it
+// bounced on open fairway. Real walls still bounce: at a true union edge a
+// rim sample pokes past every platform.
+function ballFits(x, y, segs) {
+  for (let k = 0; k < 8; k++) {
+    const a  = k * Math.PI * 0.25;
+    const px = x + Math.cos(a) * BALL_RADIUS;
+    const py = y + Math.sin(a) * BALL_RADIUS;
+    let on = false;
+    for (const s of segs) {
+      if (px >= s.x - s.w / 2 && px <= s.x + s.w / 2 &&
+          py >= s.y - s.h / 2 && py <= s.y + s.h / 2) { on = true; break; }
+    }
+    if (!on) return false;
+  }
+  return true;
 }
-function inAnySegmentInset(x, y, segs) { return segs.some(s => inSegmentInset(x, y, s)); }
 
 // Manhattan distance outside the inset zone — 0 if inside, positive if outside.
 // Used to detect when a ball trapped in the wall zone is moving back toward the fairway.
@@ -196,8 +207,8 @@ export function updateRolling(gs) {
     const ny = gs.ball.y + svy;
     const segs = gs.hole.segments;
 
-    if (inAnySegmentInset(nx, ny, segs)) {
-      // Ball fits cleanly — sphere stays clear of all walls
+    if (ballFits(nx, ny, segs)) {
+      // Ball fits cleanly — its whole rim stays on the platform union
       gs.ball.x = nx; gs.ball.y = ny;
     } else {
       // If ball is already in the wall zone (past inset boundary) and this move
@@ -207,19 +218,11 @@ export function updateRolling(gs) {
       const nextExcess = insetExcess(nx, ny, segs);
       if (currExcess > 0 && nextExcess < currExcess && inAnySegment(nx, ny, segs)) {
         gs.ball.x = nx; gs.ball.y = ny;
-      } else if (inAnySegment(nx, ny, segs) &&
-                 segs.filter(sg => inSegment(nx, ny, sg)).length >= 2) {
-        // Ball is in a junction gap between 2+ segments — bridge it
-        gs.ball.x = nx; gs.ball.y = ny;
       } else {
-        // Ball sphere would touch or cross a wall — reflect velocity.
-        // Determine which axis is blocked by checking inset clearance per axis.
-        const xClear = inAnySegmentInset(nx, gs.ball.y, segs) ||
-          (inAnySegment(nx, gs.ball.y, segs) &&
-           segs.filter(sg => inSegment(nx, gs.ball.y, sg)).length >= 2);
-        const yClear = inAnySegmentInset(gs.ball.x, ny, segs) ||
-          (inAnySegment(gs.ball.x, ny, segs) &&
-           segs.filter(sg => inSegment(gs.ball.x, ny, sg)).length >= 2);
+        // Ball sphere would touch or cross a real wall — reflect velocity.
+        // Determine which axis is blocked by checking union clearance per axis.
+        const xClear = ballFits(nx, gs.ball.y, segs);
+        const yClear = ballFits(gs.ball.x, ny, segs);
 
         if (xClear && !yClear) {
           gs.ball.x = nx; gs.vy *= -0.65; // slide x, bounce y

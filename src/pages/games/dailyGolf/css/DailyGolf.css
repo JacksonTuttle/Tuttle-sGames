@@ -179,6 +179,27 @@
   opacity: 0.8;
 }
 
+/* ── RECENTER CAMERA ── swings the camera back behind the ball */
+.dg-recenter-btn {
+  position: absolute;
+  left: 12px;
+  bottom: 44px;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  background: rgba(0,0,0,0.55);
+  border: 1.5px solid rgba(255,255,255,0.35);
+  color: #fff;
+  font-size: 1.4rem;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  z-index: 11;
+}
+.dg-recenter-btn:active { background: rgba(255,255,255,0.2); }
+
 /* ── SWING METER ── the scene drives the needle + zone gradient via refs */
 .dg-meter-wrap {
   position: absolute;

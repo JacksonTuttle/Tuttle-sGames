@@ -61,6 +61,7 @@ export default function DailyGolfGame() {
   const clubDefRef       = useRef(CLUBS[club]);
   const powerFillRef     = useRef(null);
   const cancelAimRef     = useRef(null);
+  const recenterCamRef   = useRef(null);
   // Swing meter overlay — the scene drives these DOM nodes at 60fps (needle
   // position + zone gradient), same imperative pattern as the power bar.
   const meterTrackRef    = useRef(null);
@@ -696,6 +697,7 @@ export default function DailyGolfGame() {
           meterTrackRef={meterTrackRef}
           meterNeedleRef={meterNeedleRef}
           onMeterResult={handleMeterResult}
+          recenterRef={recenterCamRef}
         />
         {uiPhase === 'aiming' && (
           <div className="dg-power-wrap">
@@ -718,6 +720,7 @@ export default function DailyGolfGame() {
             {meterZone === 'green' ? 'PERFECT!' : meterZone === 'yellow' ? 'GOOD' : meterZone === 'orange' ? 'OFF-LINE!' : 'SHANK!'}
           </div>
         )}
+        <button className="dg-recenter-btn" onClick={() => recenterCamRef.current?.()} aria-label="Recenter camera">⌖</button>
         <div className="dg-hint">Tap &amp; drag ball to aim · Drag back to cancel · Drag elsewhere to orbit</div>
       </div>
 

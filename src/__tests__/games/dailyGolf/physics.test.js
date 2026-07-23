@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  applyPads, updateFlying, checkCup, autoSelectClub,
+  applyPads, updateFlying, updateRolling, checkCup, autoSelectClub,
   CLUBS, CUP_RADIUS, MAX_CUP_SPEED,
   meterProfile, meterNeedlePos, meterResult,
 } from '../../../pages/games/dailyGolf/utils/physics';
@@ -141,6 +141,38 @@ describe('CLUBS', () => {
     expect(CLUBS.driver.maxPower).toBeGreaterThan(CLUBS.iron.maxPower);
     expect(CLUBS.iron.maxPower).toBeGreaterThan(CLUBS.putter.maxPower);
     expect(CLUBS.putter.loft).toBe(0);   // putter can never cross water
+  });
+});
+
+describe('rolling across internal seams (invisible-wall regression)', () => {
+  // Two touching platforms forming one continuous fairway with a seam at y=300
+  const seamHole = () => ({
+    segments: [
+      { x: 160, y: 400, w: 100, h: 200 },  // y:300-500
+      { x: 160, y: 200, w: 100, h: 200 },  // y:100-300
+    ],
+    bunkers: [], water: [], trees: [], wind: null, green: null, cup: { x: 160, y: 100 },
+  });
+  const roll = (ball, vx, vy, steps = 5) => {
+    const gs = { ball: { ...ball, z: 0 }, vx, vy, vz: 0, trail: [], phase: 'rolling', prevBall: { ...ball }, strokes: 1, hole: seamHole(), club: 'putter', lipout: 0 };
+    for (let i = 0; i < steps; i++) updateRolling(gs);
+    return gs;
+  };
+
+  it('a ball rolling parallel to a seam, just past it, does NOT bounce', () => {
+    // The old single-segment inset check bounced here — solid grass all around.
+    const gs = roll({ x: 130, y: 303.5 }, 2.5, 0);
+    expect(gs.vx).toBeGreaterThan(0);
+  });
+
+  it('a ball crossing the seam head-on rolls straight through', () => {
+    const gs = roll({ x: 160, y: 320 }, 0, -3, 20);
+    expect(gs.ball.y).toBeLessThan(290);
+  });
+
+  it('a real outer wall still bounces the ball', () => {
+    const gs = roll({ x: 116, y: 400 }, -2.5, 0);
+    expect(gs.vx).toBeGreaterThan(0);
   });
 });
 
