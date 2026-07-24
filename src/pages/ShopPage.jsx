@@ -11,7 +11,7 @@ import { db, auth } from '../firebase';
 import ConfirmModal from '../components/ConfirmModal';
 import { SHOP_ITEMS, TYPE_LABELS, TAG_RESELL_PRICE, itemById, purchaseItem, equipItem, resellTag, listenTagClaims } from '../utils/shop';
 import { Car } from './games/dailyRacer/DailyRacerScene';
-import { getUsaBallTex } from './games/dailyGolf/scene/ballTexture';
+import { ballMaterialProps } from './games/dailyGolf/scene/ballTexture';
 import './ShopPage.css';
 
 // The default R3F camera only points at the origin on resize, which these
@@ -49,7 +49,7 @@ function BallSpinRig({ meshRef, speed = 1.4 }) {
   useFrame((_, dt) => { if (meshRef.current) meshRef.current.rotation.x += dt * speed; });
   return null;
 }
-function BallPreview3D() {
+function BallPreview3D({ skin }) {
   const meshRef = useRef();
   return (
     <div className="shop-prev shop-prev-3d">
@@ -59,7 +59,7 @@ function BallPreview3D() {
         <LookAt />
         <mesh ref={meshRef}>
           <sphereGeometry args={[1, 24, 24]} />
-          <meshLambertMaterial map={getUsaBallTex()} />
+          <meshLambertMaterial {...ballMaterialProps(skin)} />
         </mesh>
         <BallSpinRig meshRef={meshRef} />
       </Canvas>
@@ -71,11 +71,11 @@ function BallPreview3D() {
 // mesh/texture spinning in a tiny canvas; everything else is approximated
 // in CSS.
 function ItemPreview({ item }) {
-  if (item.type === 'carSkin' && item.id === 'car_usa') {
+  if (item.type === 'carSkin') {
     return <CarPreview3D skin={item.id} />;
   }
-  if (item.type === 'golfBall' && item.id === 'ball_usa') {
-    return <BallPreview3D />;
+  if (item.type === 'golfBall') {
+    return <BallPreview3D skin={item.id} />;
   }
   if (item.type === 'golfTrail') {
     const cls = item.id === 'trail_red' ? 'trail-red' : item.id === 'trail_blue' ? 'trail-blue' : 'trail-rainbow';

@@ -18,9 +18,11 @@ export const TAG_RESELL_PRICE = 10000;
 
 export const SHOP_ITEMS = [
   // Car skins (Daily Racer + Grand Prix)
-  { id: 'car_usa', type: 'carSkin', name: 'USA Car', desc: 'Stars, stripes, and top speed.', price: 2000, icon: '🇺🇸🏎️' },
+  { id: 'car_usa',  type: 'carSkin', name: 'USA Car',  desc: 'Stars, stripes, and top speed.', price: 2000, icon: '🇺🇸🏎️' },
+  { id: 'car_gold', type: 'carSkin', name: 'Gold Car', desc: 'Solid gold, zero subtlety.',      price: 2000, icon: '🥇🏎️' },
   // Golf balls
-  { id: 'ball_usa', type: 'golfBall', name: 'USA Ball', desc: 'Red, white, and rolls true.', price: 2000, icon: '🇺🇸⛳' },
+  { id: 'ball_usa',  type: 'golfBall', name: 'USA Ball',  desc: 'Red, white, and rolls true.', price: 2000, icon: '🇺🇸⛳' },
+  { id: 'ball_gold', type: 'golfBall', name: 'Gold Ball', desc: 'A ball fit for a champion.',  price: 2000, icon: '🥇⛳' },
   // Golf trails
   { id: 'trail_red',     type: 'golfTrail', name: 'Red Trail',     desc: 'A blazing red streak.',        price: 1000, icon: '🔴' },
   { id: 'trail_blue',    type: 'golfTrail', name: 'Blue Trail',    desc: 'A cool blue streak.',          price: 1000, icon: '🔵' },

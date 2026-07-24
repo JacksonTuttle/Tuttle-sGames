@@ -12,7 +12,7 @@ import { WaterAnimator, WaterHazard, getOceanTex } from './scene/water';
 import { IslandDecor, GrassField } from './scene/decor';
 import { SpecialPads } from './scene/pads';
 import { Bunker, Cup, Flag, Tree } from './scene/objects';
-import { getUsaBallTex } from './scene/ballTexture';
+import { ballMaterialProps } from './scene/ballTexture';
 
 // ── TEE MARKERS ───────────────────────────────────────────────────────────────
 function TeeMarkers({ gsRef }) {
@@ -116,9 +116,7 @@ function Ball({ gsRef, fallingRef, skin }) {
   return (
     <mesh ref={ballRef} castShadow>
       <sphereGeometry args={[BALL_R, 20, 20]} />
-      {skin === 'ball_usa'
-        ? <meshLambertMaterial map={getUsaBallTex()} />
-        : <meshLambertMaterial color="#f8fafc" />}
+      <meshLambertMaterial {...ballMaterialProps(skin)} />
     </mesh>
   );
 }

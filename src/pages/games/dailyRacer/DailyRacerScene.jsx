@@ -910,7 +910,8 @@ export function StartGantry({ track, lightsRef }) {
 // `bodyColor` lets GrandPrixScene.jsx render multiple visually-distinct cars
 // from this same component; Daily Racer's single car keeps its default gold.
 const CAR_SKINS = {
-  car_usa: { body: '#f8fafc', cabin: '#1e3a8a', spoiler: '#dc2626' },
+  car_usa:  { body: '#f8fafc', cabin: '#1e3a8a', spoiler: '#dc2626' },
+  car_gold: { body: '#ffd700', cabin: '#171717', spoiler: '#b8860b' },
 };
 export function Car({ rsRef, bodyColor = '#d4af6a', skin }) {
   const sk = CAR_SKINS[skin];

@@ -25,7 +25,7 @@ service cloud.firestore {
     // NOTE: add every new shop item here too, or its purchase is rejected.
     function shopItemPrices() {
       return {
-        'car_usa': 2000, 'ball_usa': 2000,
+        'car_usa': 2000, 'car_gold': 2000, 'ball_usa': 2000, 'ball_gold': 2000,
         'trail_red': 1000, 'trail_blue': 1000, 'trail_rainbow': 1000,
         'explode_fireworks': 2000, 'explode_confetti': 2000, 'explode_geyser': 2000,
         'tag_goober': 15000, 'tag_girlfriend': 15000, 'tag_champ': 15000, 'tag_2nd': 15000,

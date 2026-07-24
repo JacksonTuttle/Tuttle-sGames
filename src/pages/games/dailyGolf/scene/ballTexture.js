@@ -16,3 +16,17 @@ export function getUsaBallTex() {
   usaBallTex = new THREE.CanvasTexture(c);
   return usaBallTex;
 }
+
+// Solid-color ball skins (no texture needed) — key is the shop item id.
+export const BALL_SKIN_COLORS = {
+  ball_gold: '#eab308',
+};
+
+// Resolves a shop skin id to the <meshLambertMaterial> props for a ball
+// mesh — shared by the in-game Ball and the shop's spinning preview so they
+// can never drift out of sync on what a skin actually looks like.
+export function ballMaterialProps(skin) {
+  if (skin === 'ball_usa') return { map: getUsaBallTex() };
+  if (BALL_SKIN_COLORS[skin]) return { color: BALL_SKIN_COLORS[skin] };
+  return { color: '#f8fafc' };
+}
