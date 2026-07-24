@@ -228,19 +228,31 @@ service cloud.firestore {
     // simultaneous bets at once (Pass Line, several Come points, Place bets,
     // Hardways, Field...), so replaying the whole payout table here isn't
     // practical the way Blackjack's single-seat settlement is. Instead this
-    // bounds the delta to a generous, hardcoded plausible range (sized well
-    // above the worst realistic single-roll swing under the client's own
-    // MAX_TOTAL_BET=500 cap and payout table) and rate-limits one write per
-    // second via the same unforgeable-server-timestamp cooldown pattern as
-    // isValidStreakUpdate. A deliberately looser bar than the other rules
-    // here, accepted because this surface isn't exposed beyond admin/beta.
+    // bounds the delta to a generous, plausible range and rate-limits one
+    // write per second via the same unforgeable-server-timestamp cooldown
+    // pattern as isValidStreakUpdate. A deliberately looser bar than the
+    // other rules here, accepted because this surface isn't exposed beyond
+    // admin/beta.
+    //
+    // There's no fixed max-bet — total at risk is capped only by the
+    // player's own balance (enforced client-side), so the bound here scales
+    // with their PRE-roll balance instead of a flat number: the best
+    // per-dollar payout on the table is Any Craps at a clean 7:1 (the whole
+    // stake wins, no simultaneous losing portion to drag the ratio down —
+    // strictly better than Horn's blended ~6.75:1), so the max plausible
+    // single-roll win is roughly balance * 7; padded well past that for
+    // headroom, plus a flat floor so small balances aren't over-constrained.
+    // A loss can never exceed what was at risk, which can never exceed the
+    // balance itself.
     function isValidCrapsRoll(before, after) {
       let dCoins = after.get('coins', 100) - before.get('coins', 100);
+      let bal = before.get('coins', 100);
       let prevAt = before.get('crapsLastRollAt', timestamp.date(1970, 1, 1));
       let cooledDown = request.time == after.get('crapsLastRollAt', timestamp.date(1970, 1, 1))
         && request.time > prevAt + duration.value(1, 's');
       return after.diff(before).affectedKeys().hasOnly(['coins', 'crapsLastRollAt'])
-        && dCoins >= -5000 && dCoins <= 5000
+        && dCoins >= -bal - 10
+        && dCoins <= bal * 10 + 5000
         && cooledDown;
     }
 

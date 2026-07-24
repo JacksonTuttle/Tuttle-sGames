@@ -60,8 +60,6 @@ export const NUMBER_NICKNAMES = {
   11: 'Yo-Eleven', 12: 'Boxcars',
 };
 
-export const MAX_TOTAL_BET = 500; // client-enforced cap — see firestore.rules isValidCrapsRoll
-
 // Full dealer-call phrases for the announcer (the short NUMBER_NICKNAMES
 // above are for the on-screen badge). 7 isn't handled here — its call
 // depends on come-out vs. point context, not the number alone.

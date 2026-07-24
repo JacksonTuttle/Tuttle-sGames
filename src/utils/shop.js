@@ -114,7 +114,7 @@ export function listenTagClaims(callback) {
       snap.docs.forEach(d => { m[d.id] = d.data().ownerUid; });
       callback(m);
     },
-    () => callback({}));
+    (e) => { console.error('listenTagClaims failed — tags will show as unclaimed:', e); callback({}); });
 }
 
 /** One-shot fetch of a user's equipped cosmetics (games call this at boot). */

@@ -12,7 +12,7 @@ import { getAnnouncerEnabled, setAnnouncerEnabled } from '../../../utils/prefere
 import { BET_DENOMINATIONS } from '../blackjack/utils/gameLogic';
 import {
   createInitialState, placeBet, addOdds, clearAllBets, totalAtRisk, resolveRoll, rollDice,
-  numberCallLine, PLACE_NUMBERS, HARDWAY_NUMBERS, HARDWAY_ODDS, MAX_TOTAL_BET,
+  numberCallLine, PLACE_NUMBERS, HARDWAY_NUMBERS, HARDWAY_ODDS,
 } from './utils/gameLogic';
 import DiceRollOverlay from './components/DiceRollOverlay';
 import '../golf/css/Golf.css';
@@ -154,7 +154,7 @@ export default function CrapsGame() {
   };
 
   const atRisk = totalAtRisk(game);
-  const canAfford = (amount) => atRisk + amount <= coinsData.coins && atRisk + amount <= MAX_TOTAL_BET;
+  const canAfford = (amount) => atRisk + amount <= coinsData.coins;
 
   const handleBet = (betType, key) => {
     if (rolling || !canAfford(chip)) return;
