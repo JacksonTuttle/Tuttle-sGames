@@ -62,6 +62,8 @@ function getUsaBallTex() {
 
 function Ball({ gsRef, fallingRef, skin }) {
   const ballRef = useRef();
+  const prevPosRef = useRef(null);
+  const rollAxis = useMemo(() => new THREE.Vector3(), []);
 
   useFrame(() => {
     const gs = gsRef.current;
@@ -73,6 +75,7 @@ function Ball({ gsRef, fallingRef, skin }) {
         fallingRef.current.startX, Math.max(fallY, -6), fallingRef.current.startZ,
       );
       ballRef.current.visible = true;
+      prevPosRef.current = null;
     } else {
       const segElevY = gs._segElevY || 0;
       // Visual-only clamp: keep ball center at least BALL_WR (= ball radius in world
@@ -104,6 +107,24 @@ function Ball({ gsRef, fallingRef, skin }) {
       const bz = wz(vy);
       ballRef.current.position.set(bx, by, bz);
       ballRef.current.visible = gs.phase !== 'scored';
+
+      // Roll the ball as it travels — rotate about the horizontal axis
+      // perpendicular to its motion, by (distance traveled / radius), so it
+      // reads as genuinely tumbling forward rather than sliding.
+      if (ballRef.current.visible && gs.phase !== 'idle') {
+        const prev = prevPosRef.current;
+        if (prev) {
+          const dx = bx - prev.x, dz = bz - prev.z;
+          const dist = Math.hypot(dx, dz);
+          if (dist > 1e-4) {
+            rollAxis.set(dz, 0, -dx).normalize();
+            ballRef.current.rotateOnWorldAxis(rollAxis, dist / BALL_R);
+          }
+        }
+        prevPosRef.current = { x: bx, z: bz };
+      } else {
+        prevPosRef.current = null;
+      }
     }
   });
 
