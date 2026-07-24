@@ -101,6 +101,18 @@ describe('point phase resolution', () => {
     expect(r.events).toHaveLength(0);
   });
 
+  it('Pass Line / Don\'t Pass can\'t take a new or bigger flat bet once a point is up', () => {
+    let state = createInitialState();
+    state = placeBet(state, 'passLine', 10);
+    let r = resolveRoll(state, 2, 2); // total 4 -> point
+    state = r.state;
+    const beforePass = state.bets.passLine.amount;
+    state = placeBet(state, 'passLine', 10); // rejected — point is up
+    expect(state.bets.passLine.amount).toBe(beforePass);
+    state = placeBet(state, 'dontPass', 10); // also rejected — no Don't Pass bet was live yet
+    expect(state.bets.dontPass.amount).toBe(0);
+  });
+
   it('crapless point of 2 pays true odds 6:1', () => {
     let state = createInitialState();
     state = placeBet(state, 'passLine', 10);

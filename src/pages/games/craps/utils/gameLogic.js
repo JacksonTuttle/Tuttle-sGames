@@ -28,10 +28,11 @@
  *    Hop bets) yet — a deliberate phase-1 scope cut.
  */
 
-export const PLACE_NUMBERS = [4, 5, 6, 8, 9, 10];
-export const HARDWAY_NUMBERS = [4, 6, 8, 10];
 // Every non-7 total is a valid point in crapless craps — including 2, 3, 11,
-// 12, which can never be points in standard craps.
+// 12, which can never be points in standard craps — so Place bets cover the
+// same full range here, matching a real crapless table.
+export const PLACE_NUMBERS = [2, 3, 4, 5, 6, 8, 9, 10, 11, 12];
+export const HARDWAY_NUMBERS = [4, 6, 8, 10];
 export const CRAPLESS_POINTS = [2, 3, 4, 5, 6, 8, 9, 10, 11, 12];
 
 // True odds behind Pass Line / Come (and their crapless-only 2/3/11/12
@@ -40,7 +41,12 @@ export const POINT_ODDS = {
   2: [6, 1], 3: [3, 1], 4: [2, 1], 5: [3, 2], 6: [6, 5],
   8: [6, 5], 9: [3, 2], 10: [2, 1], 11: [3, 1], 12: [6, 1],
 };
-export const PLACE_ODDS = { 4: [9, 5], 5: [7, 5], 6: [7, 6], 8: [7, 6], 9: [7, 5], 10: [9, 5] };
+// Place-bet payouts (standard crapless-table odds — below true odds, same
+// house-edge shape as every other payout on this table).
+export const PLACE_ODDS = {
+  2: [11, 5], 3: [11, 4], 4: [9, 5], 5: [7, 5], 6: [7, 6],
+  8: [7, 6], 9: [7, 5], 10: [9, 5], 11: [11, 4], 12: [11, 5],
+};
 export const HARDWAY_ODDS = { 4: [7, 1], 6: [9, 1], 8: [9, 1], 10: [7, 1] };
 // Field: 5/6/7/8 lose (absent from this table); 2 and 12 pay extra.
 export const FIELD_PAYOUT = { 2: [2, 1], 3: [1, 1], 4: [1, 1], 9: [1, 1], 10: [1, 1], 11: [1, 1], 12: [3, 1] };
@@ -95,7 +101,7 @@ export function createInitialState() {
       come: [],       // { point: null|number, amount, odds }
       dontCome: [],
       field: 0,
-      place: { 4: 0, 5: 0, 6: 0, 8: 0, 9: 0, 10: 0 },
+      place: { 2: 0, 3: 0, 4: 0, 5: 0, 6: 0, 8: 0, 9: 0, 10: 0, 11: 0, 12: 0 },
       hardways: { 4: 0, 6: 0, 8: 0, 10: 0 },
       anySeven: 0,
       anyCraps: 0,
@@ -117,11 +123,15 @@ export function totalAtRisk(state) {
   return total;
 }
 
-/** Places a new flat bet. `key` is only used for place/hardways (the number). */
+/** Places a new flat bet. `key` is only used for place/hardways (the number).
+ *  Pass Line / Don't Pass can only be bet during the come-out roll — once a
+ *  point is up you can only add odds behind what's already there (addOdds
+ *  below), same as a real table; everything else can be bet any time. */
 export function placeBet(state, betType, amount, key) {
   if (!(amount > 0)) return state;
   const bets = { ...state.bets };
   if (betType === 'passLine' || betType === 'dontPass') {
+    if (state.phase !== 'comeOut') return state;
     bets[betType] = { ...bets[betType], amount: bets[betType].amount + amount };
   } else if (betType === 'come' || betType === 'dontCome') {
     bets[betType] = [...bets[betType], { point: null, amount, odds: 0 }];

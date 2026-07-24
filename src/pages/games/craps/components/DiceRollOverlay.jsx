@@ -21,7 +21,7 @@ function pips(value) {
   return Array.from({ length: 9 }, (_, i) => <span key={i} className={`craps-pip${active.has(i) ? ' on' : ''}`} />);
 }
 
-const TUMBLE_MS = 1100;
+const TUMBLE_MS = 3100;
 const HOLD_MS = 700;
 
 /**

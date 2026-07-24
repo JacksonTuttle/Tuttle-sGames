@@ -3,16 +3,20 @@
  *
  * No audio assets or server-side TTS available in this environment, so this
  * uses the browser's built-in speechSynthesis — quality/voice varies by
- * device and OS (a known limitation, not a bug). Gated by the same Sound
- * on/off toggle every other sound effect in the app respects, so muting
- * sound mutes the announcer too.
+ * device and OS (a known limitation, not a bug). Gated by both the app-wide
+ * Sound toggle (the voice is a kind of sound) AND its own Announcer toggle,
+ * so a player can silence just the voice while keeping other sound effects.
  */
-import { getSoundEnabled } from './preferences';
+import { getSoundEnabled, getAnnouncerEnabled } from './preferences';
+
+function voiceEnabled() {
+  return getSoundEnabled() && getAnnouncerEnabled();
+}
 
 /** Speaks one line, cancelling anything still in-flight so lines never
  *  stack/overlap when events fire in quick succession. */
 export function announce(text) {
-  if (!getSoundEnabled()) return;
+  if (!voiceEnabled()) return;
   const synth = window.speechSynthesis;
   if (!synth) return;
   try {
@@ -28,7 +32,7 @@ export function announce(text) {
  *  before it — for a short back-to-back sequence like "Seven out! Line
  *  away!" followed by "Pay the Don'ts!". */
 export function announceSequence(lines) {
-  if (!getSoundEnabled()) return;
+  if (!voiceEnabled()) return;
   const synth = window.speechSynthesis;
   if (!synth) return;
   try {

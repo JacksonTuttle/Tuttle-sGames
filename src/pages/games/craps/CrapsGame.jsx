@@ -8,6 +8,7 @@ import { settleCrapsRoll } from '../../../utils/craps';
 import { setActiveGame, clearActiveGame } from '../../../utils/friends';
 import { playCardDrawSound, playBJWinSound, playBJLoseSound } from '../../../utils/sound';
 import { announce, announceSequence } from '../../../utils/announcer';
+import { getAnnouncerEnabled, setAnnouncerEnabled } from '../../../utils/preferences';
 import { BET_DENOMINATIONS } from '../blackjack/utils/gameLogic';
 import {
   createInitialState, placeBet, addOdds, clearAllBets, totalAtRisk, resolveRoll, rollDice,
@@ -62,7 +63,10 @@ function BetSpot({ label, sub, amount, onClick, highlight, disabled, className }
 
 // Place-number row mixes numerals and spelled-out words (SIX/NINE), matching
 // the felt-printed style on a real table.
-const PLACE_LABELS = { 4: '4', 5: '5', 6: 'SIX', 8: '8', 9: 'NINE', 10: '10' };
+const PLACE_LABELS = {
+  2: '2', 3: '3', 4: '4', 5: '5', 6: 'SIX',
+  8: '8', 9: 'NINE', 10: '10', 11: '11', 12: '12',
+};
 
 function sumArr(arr) { return arr.reduce((s, e) => s + e.amount + (e.odds || 0), 0); }
 
@@ -126,6 +130,7 @@ export default function CrapsGame() {
   const [pendingRoll, setPendingRoll] = useState(null);
   const [log, setLog] = useState([]);
   const [coinsData, setCoinsData] = useState({ coins: STARTING_COINS, lastBonusDate: null, bonusStreak: 0 });
+  const [voiceOn, setVoiceOn] = useState(getAnnouncerEnabled);
 
   useEffect(() => {
     if (!myUid) return undefined;
@@ -140,6 +145,13 @@ export default function CrapsGame() {
 
   // Opening call, once per visit — same idea as a dealer greeting a fresh table.
   useEffect(() => { announce('Place your bets!'); }, []);
+
+  const toggleVoice = () => {
+    const next = !voiceOn;
+    setVoiceOn(next);
+    setAnnouncerEnabled(next);
+    if (!next) window.speechSynthesis?.cancel();
+  };
 
   const atRisk = totalAtRisk(game);
   const canAfford = (amount) => atRisk + amount <= coinsData.coins && atRisk + amount <= MAX_TOTAL_BET;
@@ -188,7 +200,16 @@ export default function CrapsGame() {
       <div className="golf-header">
         <button className="golf-back-btn" onClick={() => navigate('/home')}>&#8592;</button>
         <h2>Craps</h2>
-        <span style={{ marginLeft: 'auto', marginRight: 8 }}>
+        <button
+          className="craps-voice-btn"
+          onClick={toggleVoice}
+          title={voiceOn ? 'Turn off dealer voice' : 'Turn on dealer voice'}
+          aria-label={voiceOn ? 'Turn off dealer voice' : 'Turn on dealer voice'}
+          style={{ marginLeft: 'auto' }}
+        >
+          {voiceOn ? '🔊' : '🔇'}
+        </button>
+        <span style={{ marginRight: 8 }}>
           <RulesButton title="How to Play Craps"><CrapsRules /></RulesButton>
         </span>
         <div style={{ textAlign: 'right' }}>
@@ -282,8 +303,8 @@ export default function CrapsGame() {
           </button>
 
           <div className="craps-passline-row">
-            <BetSpot label="Don't Pass Bar" amount={game.bets.dontPass.amount} disabled={rolling} onClick={() => handleBet('dontPass')} />
-            <BetSpot label="Pass Line" amount={game.bets.passLine.amount} disabled={rolling} highlight={game.point != null} onClick={() => handleBet('passLine')} />
+            <BetSpot label="Don't Pass Bar" amount={game.bets.dontPass.amount} disabled={rolling || game.phase === 'point'} onClick={() => handleBet('dontPass')} />
+            <BetSpot label="Pass Line" amount={game.bets.passLine.amount} disabled={rolling || game.phase === 'point'} highlight={game.point != null} onClick={() => handleBet('passLine')} />
           </div>
 
           {game.phase === 'point' && (game.bets.passLine.amount > 0 || game.bets.dontPass.amount > 0) && (

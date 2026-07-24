@@ -16,6 +16,21 @@
   color: var(--gold-bright);
 }
 
+.craps-voice-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255,255,255,0.06);
+  border: 1px solid rgba(212,175,106,0.3);
+  font-size: 1rem;
+  cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
 .craps-body {
   flex: 1;
   overflow-y: auto;
@@ -139,7 +154,7 @@
 }
 
 .craps-hardways-row { grid-template-columns: repeat(4, 1fr); }
-.craps-place-row { grid-template-columns: repeat(6, 1fr); }
+.craps-place-row { grid-template-columns: repeat(5, 1fr); }
 .craps-come-row,
 .craps-passline-row { grid-template-columns: repeat(2, 1fr); }
 
