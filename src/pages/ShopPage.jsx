@@ -4,30 +4,68 @@
  * server-side (exact price, one new item); unique tags are first-come-only
  * via an atomic claim doc.
  */
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
+import { Canvas, useFrame } from '@react-three/fiber';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { db, auth } from '../firebase';
 import ConfirmModal from '../components/ConfirmModal';
 import { SHOP_ITEMS, TYPE_LABELS, TAG_RESELL_PRICE, itemById, purchaseItem, equipItem, resellTag, listenTagClaims } from '../utils/shop';
+import { Car } from './games/dailyRacer/DailyRacerScene';
+import { getUsaBallTex } from './games/dailyGolf/scene/ballTexture';
 import './ShopPage.css';
 
-// Live visual previews — what the cosmetic actually looks like, approximated
-// in CSS so you can see it before spending a coin.
+// Continuously spins the previewed car by driving its heading — Car itself
+// re-reads rsRef every frame, so nudging heading here is all it takes.
+function CarSpinRig({ rsRef, speed = 1.1 }) {
+  useFrame((_, dt) => { rsRef.current.car.heading += dt * speed; });
+  return null;
+}
+function CarPreview3D({ skin }) {
+  const rsRef = useRef({ car: { x: 0, z: 0, heading: 0 } });
+  return (
+    <div className="shop-prev shop-prev-3d">
+      <Canvas camera={{ position: [3.4, 2.3, 3.4], fov: 28 }} gl={{ alpha: true }}>
+        <ambientLight intensity={1.1} />
+        <directionalLight position={[4, 6, 3]} intensity={0.65} />
+        <CarSpinRig rsRef={rsRef} />
+        <Car rsRef={rsRef} skin={skin} />
+      </Canvas>
+    </div>
+  );
+}
+
+// Tumbles the previewed ball around a horizontal axis — the same way it
+// actually rolls in-game — so every band of the real texture sweeps past.
+function BallSpinRig({ meshRef, speed = 1.4 }) {
+  useFrame((_, dt) => { if (meshRef.current) meshRef.current.rotation.x += dt * speed; });
+  return null;
+}
+function BallPreview3D() {
+  const meshRef = useRef();
+  return (
+    <div className="shop-prev shop-prev-3d">
+      <Canvas camera={{ position: [0, 0.4, 2.3], fov: 30 }} gl={{ alpha: true }}>
+        <ambientLight intensity={1.1} />
+        <directionalLight position={[2, 3, 2]} intensity={0.6} />
+        <mesh ref={meshRef}>
+          <sphereGeometry args={[1, 24, 24]} />
+          <meshLambertMaterial map={getUsaBallTex()} />
+        </mesh>
+        <BallSpinRig meshRef={meshRef} />
+      </Canvas>
+    </div>
+  );
+}
+
+// Live visual previews — car skins and golf balls render the actual in-game
+// mesh/texture spinning in a tiny canvas; everything else is approximated
+// in CSS.
 function ItemPreview({ item }) {
   if (item.type === 'carSkin' && item.id === 'car_usa') {
-    return (
-      <div className="shop-prev shop-prev-car">
-        <div className="usa-car">
-          <div className="usa-car-roof">★</div>
-          <div className="usa-car-stripe red" />
-          <div className="usa-car-stripe white" />
-          <div className="usa-car-stripe red" />
-        </div>
-      </div>
-    );
+    return <CarPreview3D skin={item.id} />;
   }
   if (item.type === 'golfBall' && item.id === 'ball_usa') {
-    return <div className="shop-prev"><div className="usa-ball"><span>★</span></div></div>;
+    return <BallPreview3D />;
   }
   if (item.type === 'golfTrail') {
     const cls = item.id === 'trail_red' ? 'trail-red' : item.id === 'trail_blue' ? 'trail-blue' : 'trail-rainbow';

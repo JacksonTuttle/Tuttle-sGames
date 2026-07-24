@@ -34,6 +34,7 @@ export const SHOP_ITEMS = [
   { id: 'tag_girlfriend', type: 'tag', name: 'Girlfriend', desc: 'One-of-a-kind tag. Only one player can ever own it.', price: 15000, icon: '🏷️', unique: true },
   { id: 'tag_champ', type: 'tag', name: 'Champ', desc: 'One-of-a-kind tag. Only one player can ever own it.', price: 15000, icon: '🏷️', unique: true },
   { id: 'tag_2nd', type: 'tag', name: '2nd', desc: 'One-of-a-kind tag. Only one player can ever own it.', price: 15000, icon: '🏷️', unique: true },
+  { id: 'tag_loser', type: 'tag', name: 'Loser', desc: 'One-of-a-kind tag. Only one player can ever own it.', price: 15000, icon: '🏷️', unique: true },
 ];
 
 export const TYPE_LABELS = {

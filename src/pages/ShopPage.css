@@ -38,15 +38,9 @@
 /* ── PREVIEWS ── */
 .shop-prev { position: relative; width: 74px; height: 56px; border-radius: 10px; background: rgba(0,0,0,0.35); border: 1px solid rgba(255,255,255,0.08); display: flex; align-items: center; justify-content: center; overflow: hidden; flex-shrink: 0; font-size: 1.4rem; }
 
-/* USA car: striped body + starred blue roof */
-.usa-car { width: 52px; border-radius: 6px; overflow: hidden; box-shadow: 0 2px 6px rgba(0,0,0,0.5); }
-.usa-car-roof { background: #1e3a8a; color: #fff; font-size: 0.6rem; text-align: center; line-height: 1.5; letter-spacing: 2px; }
-.usa-car-stripe { height: 7px; }
-.usa-car-stripe.red { background: #dc2626; }
-.usa-car-stripe.white { background: #f8fafc; }
-
-/* USA ball: banded sphere */
-.usa-ball { width: 34px; height: 34px; border-radius: 50%; background: linear-gradient(180deg, #dc2626 0 33%, #f8fafc 33% 66%, #1e3a8a 66% 100%); display: flex; align-items: center; justify-content: center; color: #fff; font-size: 0.7rem; box-shadow: 0 2px 6px rgba(0,0,0,0.5); }
+/* 3D previews (actual in-game mesh, spinning) get a little more room */
+.shop-prev-3d { width: 84px; height: 64px; padding: 0; }
+.shop-prev-3d canvas { display: block; }
 
 /* Trails: streak behind a ball, shimmering */
 .trail-ball { position: absolute; right: 12px; width: 12px; height: 12px; border-radius: 50%; background: #fff; box-shadow: 0 0 6px rgba(255,255,255,0.8); }
