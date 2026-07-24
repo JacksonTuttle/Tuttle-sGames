@@ -82,6 +82,40 @@
   margin-top: 2px;
 }
 
+/* ── ON/OFF PUCK — a real table's two-sided marker: white "OFF" sitting off
+   to the side during come-out, flips to black "ON" and sits right on the
+   point number once one's established (see BetSpot's `puck` prop). ── */
+.craps-puck {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 0.58rem;
+  letter-spacing: 0.02em;
+  box-shadow: 0 2px 6px rgba(0,0,0,0.5), inset 0 0 0 2px rgba(0,0,0,0.2);
+  border: 2px solid rgba(255,255,255,0.5);
+  flex-shrink: 0;
+}
+
+.craps-puck.off {
+  background: #f4ecd8;
+  color: #1f2937;
+  margin-top: 6px;
+}
+
+.craps-puck.on {
+  background: #15181e;
+  color: #fde047;
+  position: absolute;
+  bottom: -9px;
+  left: -9px;
+  z-index: 2;
+}
+
 /* ── DICE + HISTORY ── */
 .craps-dice-row {
   display: flex;
@@ -157,15 +191,6 @@
 .craps-place-row { grid-template-columns: repeat(5, 1fr); }
 .craps-come-row,
 .craps-passline-row { grid-template-columns: repeat(2, 1fr); }
-
-.craps-place-off-tag {
-  text-align: center;
-  font-size: 0.62rem;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  color: #ff8a80;
-  margin-top: -4px;
-}
 
 .craps-place-row.off .craps-spot { opacity: 0.55; }
 .craps-place-row.off .craps-spot .craps-chip { filter: grayscale(0.6); }
@@ -459,21 +484,52 @@
 
 .craps-denom-chip:active { transform: translateY(2px) scale(0.95); }
 
-/* ── EVENT LOG ── */
-.craps-log {
-  max-height: 110px;
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column-reverse;
-  gap: 2px;
-  font-size: 0.72rem;
-  border-top: 1px solid rgba(212,175,106,0.15);
-  padding-top: 6px;
+/* ── WIN/LOSE FLASH — mirrors Blackjack's .bj-flash payout popup ── */
+.craps-flash {
+  position: fixed;
+  top: 38%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 900;
+  text-align: center;
+  pointer-events: none;
+  animation: craps-flash-in 2.2s ease-out forwards;
 }
 
-.craps-log-row { color: rgba(255,255,255,0.6); }
-.craps-log-row.win { color: #4ade80; }
-.craps-log-row.lose { color: #f87171; }
+.craps-flash-title {
+  font-family: var(--font-display);
+  font-size: 3rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  line-height: 1.05;
+  text-shadow: 0 4px 24px rgba(0,0,0,0.85), 0 1px 2px rgba(0,0,0,0.9);
+}
+
+.craps-flash-sub {
+  font-size: 1.05rem;
+  font-weight: 700;
+  margin-top: 4px;
+  color: rgba(255,255,255,0.92);
+  text-shadow: 0 2px 10px rgba(0,0,0,0.85);
+}
+
+.craps-flash.win .craps-flash-title {
+  color: var(--gold-bright);
+  text-shadow: 0 0 26px rgba(212,175,106,0.85), 0 4px 24px rgba(0,0,0,0.85);
+}
+
+.craps-flash.lose .craps-flash-title {
+  color: #fc8181;
+  text-shadow: 0 0 22px rgba(197,48,48,0.7), 0 4px 24px rgba(0,0,0,0.85);
+}
+
+@keyframes craps-flash-in {
+  0%   { opacity: 0; transform: translate(-50%, -50%) scale(0.4); }
+  12%  { opacity: 1; transform: translate(-50%, -50%) scale(1.12); }
+  20%  { transform: translate(-50%, -50%) scale(1); }
+  80%  { opacity: 1; }
+  100% { opacity: 0; transform: translate(-50%, -56%) scale(1); }
+}
 
 /* ── FULL-SCREEN DICE ROLL OVERLAY ── */
 .craps-roll-overlay {

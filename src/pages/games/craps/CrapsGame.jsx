@@ -51,7 +51,7 @@ function Chip({ amount }) {
   );
 }
 
-function BetSpot({ label, sub, amount, onClick, onRemove, highlight, disabled, className }) {
+function BetSpot({ label, sub, amount, onClick, onRemove, highlight, disabled, className, puck }) {
   return (
     <div className={`craps-spot${highlight ? ' highlight' : ''}${className ? ` ${className}` : ''}`}>
       <button className="craps-spot-main" onClick={onClick} disabled={disabled}>
@@ -59,6 +59,7 @@ function BetSpot({ label, sub, amount, onClick, onRemove, highlight, disabled, c
         {sub && <span className="craps-spot-sub">{sub}</span>}
         {amount > 0 && <Chip amount={amount} />}
       </button>
+      {puck && <div className="craps-puck on">ON</div>}
       {onRemove && amount > 0 && (
         <button className="craps-spot-remove" onClick={onRemove} disabled={disabled} aria-label={`Remove ${label} bet`} title={`Remove ${label} bet`}>
           ×
@@ -76,22 +77,6 @@ const PLACE_LABELS = {
 };
 
 function sumArr(arr) { return arr.reduce((s, e) => s + e.amount + (e.odds || 0), 0); }
-
-const EVENT_LABELS = {
-  passLine: 'Pass Line', 'passLine-odds': 'Pass Line Odds',
-  dontPass: "Don't Pass", 'dontPass-odds': "Don't Pass Odds",
-  come: 'Come', 'come-odds': 'Come Odds',
-  dontCome: "Don't Come", 'dontCome-odds': "Don't Come Odds",
-  field: 'Field', place: 'Place', hardway: 'Hard',
-  anySeven: 'Any Seven', anyCraps: 'Any Craps', horn: 'Horn',
-};
-function describeEvent(e) {
-  if (e.type === 'pointEstablished') return `Point is now ${e.key}`;
-  if (e.type === 'sevenOut') return '💥 Seven out — table clears';
-  const label = EVENT_LABELS[e.type] || e.type;
-  const numTag = e.key != null ? ` ${e.key}` : '';
-  return e.result === 'win' ? `${label}${numTag} wins +${e.amount}` : `${label}${numTag} loses ${e.amount}`;
-}
 
 // Builds the announcer's line-up for one resolved roll, using the phase/point
 // captured right before the roll (prevPhase/prevPoint) plus the resolved
@@ -135,9 +120,15 @@ export default function CrapsGame() {
   const [rolling, setRolling] = useState(false);
   const [diceShown, setDiceShown] = useState([1, 1]);
   const [pendingRoll, setPendingRoll] = useState(null);
-  const [log, setLog] = useState([]);
+  const [flash, setFlash] = useState(null); // { kind: 'win'|'lose', title, sub, id }
   const [coinsData, setCoinsData] = useState({ coins: STARTING_COINS, lastBonusDate: null, bonusStreak: 0 });
   const [voiceOn, setVoiceOn] = useState(getAnnouncerEnabled);
+
+  useEffect(() => {
+    if (!flash) return undefined;
+    const t = setTimeout(() => setFlash(null), 2600);
+    return () => clearTimeout(t);
+  }, [flash?.id]);
 
   useEffect(() => {
     if (!myUid) return undefined;
@@ -194,9 +185,13 @@ export default function CrapsGame() {
     if (!pr) { setRolling(false); return; }
     setDiceShown([pr.d1, pr.d2]);
     setGame(pr.nextState);
-    setLog(l => [...pr.events.map(e => ({ ...e, id: Math.random() })).reverse(), ...l].slice(0, 30));
-    if (pr.netPayout > 0) playBJWinSound();
-    else if (pr.netPayout < 0) playBJLoseSound();
+    if (pr.netPayout > 0) {
+      playBJWinSound();
+      setFlash({ kind: 'win', title: 'YOU WON', sub: `+${pr.netPayout} 🪙`, id: Date.now() });
+    } else if (pr.netPayout < 0) {
+      playBJLoseSound();
+      setFlash({ kind: 'lose', title: 'YOU LOST', sub: `${pr.netPayout} 🪙`, id: Date.now() });
+    }
     if (myUid && pr.netPayout !== 0) settleCrapsRoll(myUid, pr.netPayout);
     announceSequence(buildResultLines(pr));
     setRolling(false);
@@ -233,6 +228,7 @@ export default function CrapsGame() {
           <div className="craps-felt-banner">
             <span className="craps-felt-title">Crapless Craps</span>
             <span className="craps-felt-sub">{game.phase === 'point' ? `Point is ${game.point}` : 'Come-Out Roll'}</span>
+            {game.phase !== 'point' && <div className="craps-puck off">OFF</div>}
           </div>
 
           <div className="craps-passline-row">
@@ -267,14 +263,12 @@ export default function CrapsGame() {
             </div>
           </div>
 
-          {game.phase !== 'point' && Object.values(game.bets.place).some(v => v > 0) && (
-            <div className="craps-place-off-tag">Place bets are OFF until a point is set</div>
-          )}
           <div className={`craps-place-row${game.phase !== 'point' ? ' off' : ''}`}>
             {PLACE_NUMBERS.map(n => (
               <BetSpot
                 key={n} label={PLACE_LABELS[n]} sub="Place" amount={game.bets.place[n]} disabled={rolling}
                 onClick={() => handleBet('place', n)} onRemove={() => handleRemove('place', n)}
+                puck={game.point === n}
               />
             ))}
           </div>
@@ -375,14 +369,14 @@ export default function CrapsGame() {
             {rolling ? 'Rolling…' : `Roll (${atRisk} at risk)`}
           </button>
         </div>
-        {log.length > 0 && (
-          <div className="craps-log">
-            {log.slice(0, 8).map(e => (
-              <div key={e.id} className={`craps-log-row ${e.result || 'info'}`}>{describeEvent(e)}</div>
-            ))}
-          </div>
-        )}
       </div>
+
+      {flash && (
+        <div className={`craps-flash ${flash.kind}`} key={flash.id}>
+          <div className="craps-flash-title">{flash.title}</div>
+          <div className="craps-flash-sub">{flash.sub}</div>
+        </div>
+      )}
 
       <DiceRollOverlay key={pendingRoll?.rollId ?? 'idle'} roll={pendingRoll} onDone={handleRollDone} />
     </div>
