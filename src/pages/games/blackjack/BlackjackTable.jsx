@@ -1,6 +1,6 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { doc, onSnapshot, runTransaction, updateDoc } from 'firebase/firestore';
+import { doc, getDoc, onSnapshot, runTransaction, updateDoc, increment } from 'firebase/firestore';
 import { db, auth } from '../../../firebase';
 import PlayingCard from '../../../components/PlayingCard';
 import PlayerAvatar from '../../../components/PlayerAvatar';
@@ -17,12 +17,39 @@ import {
   createInitialTable, dealRound, applyPlayerAction, advanceAfterAction,
   runDealerTurn, startBettingPhase, sitDown, standUp, placeBet, handValue,
   placeInsurance, resolveInsurancePhase, joinQueue, leaveQueue, sweepStaleSeats,
-  BET_DENOMINATIONS, NUM_SEATS,
+  bustLossForSeat, BET_DENOMINATIONS, NUM_SEATS,
 } from './utils/gameLogic';
 import '../golf/css/Golf.css';
 import './css/Blackjack.css';
 
 const TABLE_REF = doc(db, 'blackjackTables', 'main');
+
+// A busted hand is a certain loss the instant it happens — unlike a win or
+// push, it doesn't depend on the dealer's play — so the busting player
+// deducts it from their own balance right away instead of waiting for the
+// whole round (every other seat's turns, then the dealer's) to reach the
+// shared table's payout phase. totalOwed is the seat's running total of
+// busted-hand bets (bustLossForSeat); bjBustPaid tracks how much of that
+// has already been paid this round so a second bust (from a split) only
+// pays the difference. See isValidBustSettlement in firestore.rules and
+// tick()'s payout branch below, which adds this back in so the eventual
+// full-round settlement doesn't double-charge it.
+async function settleBustedHand(uid, roundNumber, totalOwed) {
+  if (!uid || totalOwed <= 0) return;
+  const userRef = doc(db, 'users', uid);
+  try {
+    const snap = await getDoc(userRef);
+    const data = snap.exists() ? snap.data() : {};
+    const prevPaid = data.bjBustRound === roundNumber ? (data.bjBustPaid || 0) : 0;
+    const delta = totalOwed - prevPaid;
+    if (delta <= 0) return;
+    await updateDoc(userRef, {
+      coins: increment(-delta),
+      bjBustRound: roundNumber,
+      bjBustPaid: totalOwed,
+    });
+  } catch { /* ignore — the full round settlement will still catch this eventually */ }
+}
 
 // Casino-chip colors per denomination, used for both the chip selector and
 // the chip stacks rendered on the felt.
@@ -220,8 +247,13 @@ export default function BlackjackTable() {
           for (const { seat, userRef, snap: us } of userSnaps) {
             if (us.exists() && us.data().bjLastSettledRound === t.roundNumber) continue; // already paid
             const current = us.exists() && typeof us.data().coins === 'number' ? us.data().coins : STARTING_COINS;
+            // Any busted-hand loss already deducted instantly this round
+            // (see settleBustedHand) is added back in here — lastNetChange
+            // still includes that hand's full -bet, so this cancels the
+            // portion already applied and leaves only what's still owed.
+            const alreadyBustPaid = us.exists() && us.data().bjBustRound === t.roundNumber ? (us.data().bjBustPaid || 0) : 0;
             tx.set(userRef, {
-              coins: Math.max(0, current + seat.lastNetChange),
+              coins: Math.max(0, current + seat.lastNetChange + alreadyBustPaid),
               bjLastSettledRound: t.roundNumber,
             }, { merge: true });
           }
@@ -453,6 +485,7 @@ export default function BlackjackTable() {
       if (value > 21) {
         setFlash({ kind: 'bust', title: 'BUSTED!', sub: `${value} — over 21`, cards, id: Date.now() });
         playBJLoseSound();
+        settleBustedHand(myUid, table.roundNumber, bustLossForSeat(mySeatLive));
       } else if (value === 21) {
         setFlash({ kind: 'twentyone', title: '21!', sub: 'Right on the number', cards, id: Date.now() });
         playBJWinSound();

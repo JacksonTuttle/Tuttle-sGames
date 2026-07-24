@@ -5,7 +5,7 @@ import {
   dealRound, applyPlayerAction, advanceAfterAction, runDealerTurn,
   startBettingPhase, sitDown, standUp, placeBet, joinQueue, leaveQueue,
   placeInsurance, resolveInsurancePhase, sweepStaleSeats, SEAT_PRESENCE_STALE_MS,
-  NUM_SEATS, BET_DENOMINATIONS,
+  bustLossForSeat, NUM_SEATS, BET_DENOMINATIONS,
 } from '../../../pages/games/blackjack/utils/gameLogic';
 
 const card = (value, suit = '♠', faceUp = true) => ({ value, suit, faceUp });
@@ -254,6 +254,38 @@ describe('full round transition', () => {
     expect(settled.phase).toBe('payout');
     expect(settled.seats[0].hands[0].result).toBe('push');
     expect(settled.seats[0].hands[0].payout).toBe(0);
+  });
+});
+
+describe('bustLossForSeat', () => {
+  const hand = (status, bet, extra = {}) => ({
+    cards: [card('9'), card('8'), card('6')], bet, doubled: false, fromSplit: false,
+    status, result: null, payout: 0, ...extra,
+  });
+
+  it('is 0 with no hands, or no busted hands', () => {
+    expect(bustLossForSeat({ hands: [] })).toBe(0);
+    expect(bustLossForSeat({ hands: [hand('stand', 10)] })).toBe(0);
+    expect(bustLossForSeat(null)).toBe(0);
+    expect(bustLossForSeat(undefined)).toBe(0);
+  });
+
+  it('sums the bet of a single busted hand', () => {
+    expect(bustLossForSeat({ hands: [hand('bust', 25)] })).toBe(25);
+  });
+
+  it('only counts busted hands, ignoring standing/blackjack hands on the same seat', () => {
+    const seat = { hands: [hand('bust', 20), hand('stand', 15)] };
+    expect(bustLossForSeat(seat)).toBe(20);
+  });
+
+  it('sums both hands of a split when both bust', () => {
+    const seat = { hands: [hand('bust', 20), hand('bust', 40)] };
+    expect(bustLossForSeat(seat)).toBe(60);
+  });
+
+  it('reflects a doubled bet (bet is already doubled by the time status is bust)', () => {
+    expect(bustLossForSeat({ hands: [hand('bust', 40, { doubled: true })] })).toBe(40);
   });
 });
 

@@ -572,6 +572,14 @@ export function runDealerTurn(table) {
 
 // ── SETTLEMENT ───────────────────────────────────────────────────────────────
 
+/** Total stake already lost to busted hands on this seat — a bust is a
+ *  certain loss the instant it happens (unlike a win/push, which still
+ *  depends on the dealer's play), so this is safe to settle immediately
+ *  instead of waiting for the whole round to reach payout. */
+export function bustLossForSeat(seat) {
+  return (seat?.hands || []).reduce((sum, h) => sum + (h.status === 'bust' ? h.bet : 0), 0);
+}
+
 export function settleRound(table) {
   const dealerCards = table.dealer.cards;
   const dealerBJ = isBlackjack(dealerCards);

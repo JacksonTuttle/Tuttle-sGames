@@ -17,7 +17,7 @@ service cloud.firestore {
               'golfPlayed', 'golfBestScore', 'golfBestScoreToPar', 'golfBestDate',
               'weeklyGolfWins', 'weeklyGolfRunnerUps', 'weeklyGolfThirds', 'weeklyGolfPlacementsThrough',
               'racerWins', 'racerRunnerUps', 'racerThirds', 'racerPlacementsThrough',
-              'bjLastSettledRound', 'crapsLastRollAt', 'rouletteLastSpinAt',
+              'bjLastSettledRound', 'bjBustRound', 'bjBustPaid', 'crapsLastRollAt', 'rouletteLastSpinAt',
               'inventory', 'equipped', 'lastGolfRetryDate', 'lastRacerRetryDate'];
     }
 
@@ -224,6 +224,47 @@ service cloud.firestore {
         );
     }
 
+    // Blackjack instant-bust settlement: a busted hand is a certain loss the
+    // moment it happens (unlike a win/push, which still depends on the
+    // dealer's play), so the busting player can deduct it from their own
+    // balance right away instead of waiting for the whole round — every
+    // other seat's turns, then the dealer's play — to reach the shared
+    // table's payout phase. bjBustPaid is the running total already
+    // deducted this round (bjBustRound scopes it to the current round, and
+    // is re-checked against the table's own roundNumber so a stale claim
+    // can't apply); it can only grow, and is bounded above by what this
+    // seat's busted hands actually total in the table itself, so a player
+    // can never claim more than they truly owe. Blocked once the whole
+    // round has already been paid out (bjLastSettledRound == round) so a
+    // late-arriving claim can't double-charge on top of the full
+    // settlement, which itself adds bjBustPaid back in — see tick()'s
+    // payout branch in BlackjackTable.jsx.
+    function bjBustOwed(t, i, uid) {
+      let seat = t.seats[i];
+      let hands = seat.hands;
+      let h0 = hands.size() > 0 && hands[0].status == 'bust' ? hands[0].bet : 0;
+      let h1 = hands.size() > 1 && hands[1].status == 'bust' ? hands[1].bet : 0;
+      return seat.uid == uid ? h0 + h1 : -1;
+    }
+    function isValidBustSettlement(uid, before, after) {
+      let t = get(/databases/$(database)/documents/blackjackTables/main).data;
+      let oldCoins = before.get('coins', 100);
+      let newCoins = after.get('coins', 0);
+      let round = after.get('bjBustRound', -1);
+      let prevPaid = before.get('bjBustRound', -1) == round ? before.get('bjBustPaid', 0) : 0;
+      let newPaid = after.get('bjBustPaid', 0);
+      return after.diff(before).affectedKeys().hasOnly(['coins', 'bjBustRound', 'bjBustPaid'])
+        && round == t.roundNumber
+        && before.get('bjLastSettledRound', -1) != round
+        && newPaid > prevPaid
+        && (newCoins == oldCoins - (newPaid - prevPaid) || (newCoins == 0 && oldCoins - (newPaid - prevPaid) <= 0))
+        && (
+          bjBustOwed(t, 0, uid) >= newPaid || bjBustOwed(t, 1, uid) >= newPaid ||
+          bjBustOwed(t, 2, uid) >= newPaid || bjBustOwed(t, 3, uid) >= newPaid ||
+          bjBustOwed(t, 4, uid) >= newPaid || bjBustOwed(t, 5, uid) >= newPaid
+        );
+    }
+
     // Craps (solo, admin-test-mode-only): a single roll can resolve many
     // simultaneous bets at once (Pass Line, several Come points, Place bets,
     // Hardways, Field...), so replaying the whole payout table here isn't
@@ -314,6 +355,8 @@ service cloud.firestore {
         && isValidGolfStatsBump(resource.data, request.resource.data);
       allow update: if request.auth != null
         && isValidBlackjackSettlement(uid, resource.data, request.resource.data);
+      allow update: if request.auth != null && request.auth.uid == uid
+        && isValidBustSettlement(uid, resource.data, request.resource.data);
       allow update: if request.auth != null && request.auth.uid == uid
         && isValidCrapsRoll(resource.data, request.resource.data);
       allow update: if request.auth != null && request.auth.uid == uid
