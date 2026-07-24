@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect, useRef } from 'react';
+import { useState, useCallback, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { auth } from '../../../firebase';
 import RulesButton from '../../../components/RulesButton';
@@ -7,11 +7,13 @@ import { listenUserCoins, STARTING_COINS } from '../../../utils/coins';
 import { settleCrapsRoll } from '../../../utils/craps';
 import { setActiveGame, clearActiveGame } from '../../../utils/friends';
 import { playCardDrawSound, playBJWinSound, playBJLoseSound } from '../../../utils/sound';
+import { announce, announceSequence } from '../../../utils/announcer';
 import { BET_DENOMINATIONS } from '../blackjack/utils/gameLogic';
 import {
   createInitialState, placeBet, addOdds, clearAllBets, totalAtRisk, resolveRoll, rollDice,
-  PLACE_NUMBERS, HARDWAY_NUMBERS, HARDWAY_ODDS, MAX_TOTAL_BET,
+  numberCallLine, PLACE_NUMBERS, HARDWAY_NUMBERS, HARDWAY_ODDS, MAX_TOTAL_BET,
 } from './utils/gameLogic';
+import DiceRollOverlay from './components/DiceRollOverlay';
 import '../golf/css/Golf.css';
 import './css/Craps.css';
 
@@ -48,15 +50,19 @@ function Chip({ amount }) {
   );
 }
 
-function BetSpot({ label, sub, amount, onClick, highlight, disabled }) {
+function BetSpot({ label, sub, amount, onClick, highlight, disabled, className }) {
   return (
-    <button className={`craps-spot${highlight ? ' highlight' : ''}`} onClick={onClick} disabled={disabled}>
+    <button className={`craps-spot${highlight ? ' highlight' : ''}${className ? ` ${className}` : ''}`} onClick={onClick} disabled={disabled}>
       <span className="craps-spot-label">{label}</span>
       {sub && <span className="craps-spot-sub">{sub}</span>}
       {amount > 0 && <Chip amount={amount} />}
     </button>
   );
 }
+
+// Place-number row mixes numerals and spelled-out words (SIX/NINE), matching
+// the felt-printed style on a real table.
+const PLACE_LABELS = { 4: '4', 5: '5', 6: 'SIX', 8: '8', 9: 'NINE', 10: '10' };
 
 function sumArr(arr) { return arr.reduce((s, e) => s + e.amount + (e.odds || 0), 0); }
 
@@ -66,6 +72,7 @@ const EVENT_LABELS = {
   come: 'Come', 'come-odds': 'Come Odds',
   dontCome: "Don't Come", 'dontCome-odds': "Don't Come Odds",
   field: 'Field', place: 'Place', hardway: 'Hard',
+  anySeven: 'Any Seven', anyCraps: 'Any Craps', horn: 'Horn',
 };
 function describeEvent(e) {
   if (e.type === 'pointEstablished') return `Point is now ${e.key}`;
@@ -73,6 +80,38 @@ function describeEvent(e) {
   const label = EVENT_LABELS[e.type] || e.type;
   const numTag = e.key != null ? ` ${e.key}` : '';
   return e.result === 'win' ? `${label}${numTag} wins +${e.amount}` : `${label}${numTag} loses ${e.amount}`;
+}
+
+// Builds the announcer's line-up for one resolved roll, using the phase/point
+// captured right before the roll (prevPhase/prevPoint) plus the resolved
+// state/events — dealer calls the number first, then whatever it means for
+// the line (point set, point made, seven-out, or a natural winner).
+function buildResultLines({ d1, d2, prevPhase, prevPoint, nextState, events }) {
+  const total = d1 + d2;
+  const isHard = d1 === d2;
+  const lines = [];
+
+  if (total === 7) {
+    if (prevPhase === 'comeOut') {
+      lines.push('Seven! Front line winner!');
+    } else {
+      lines.push('Seven out! Line away!');
+      if (events.some(e => (e.type === 'dontPass' || e.type === 'dontCome') && e.result === 'win')) {
+        lines.push("Pay the Don'ts!");
+      }
+      lines.push('Same shooter, coming out!');
+    }
+  } else if (prevPhase === 'point' && total === prevPoint) {
+    lines.push(numberCallLine(total, isHard));
+    lines.push('Winner! Front line winner!');
+    lines.push('Same shooter, coming out!');
+  } else if (prevPhase === 'comeOut' && nextState.phase === 'point') {
+    lines.push(numberCallLine(total, isHard));
+    lines.push(`Point is ${total}!`);
+  } else {
+    lines.push(numberCallLine(total, isHard));
+  }
+  return lines;
 }
 
 export default function CrapsGame() {
@@ -84,9 +123,9 @@ export default function CrapsGame() {
   const [chip, setChip] = useState(BET_DENOMINATIONS[0]);
   const [rolling, setRolling] = useState(false);
   const [diceShown, setDiceShown] = useState([1, 1]);
+  const [pendingRoll, setPendingRoll] = useState(null);
   const [log, setLog] = useState([]);
   const [coinsData, setCoinsData] = useState({ coins: STARTING_COINS, lastBonusDate: null, bonusStreak: 0 });
-  const animRef = useRef(null);
 
   useEffect(() => {
     if (!myUid) return undefined;
@@ -99,7 +138,8 @@ export default function CrapsGame() {
     return () => clearActiveGame(myUid);
   }, [myUid]);
 
-  useEffect(() => () => { if (animRef.current) clearInterval(animRef.current); }, []);
+  // Opening call, once per visit — same idea as a dealer greeting a fresh table.
+  useEffect(() => { announce('Place your bets!'); }, []);
 
   const atRisk = totalAtRisk(game);
   const canAfford = (amount) => atRisk + amount <= coinsData.coins && atRisk + amount <= MAX_TOTAL_BET;
@@ -114,30 +154,31 @@ export default function CrapsGame() {
   };
   const handleClear = () => { if (!rolling) setGame(g => clearAllBets(g)); };
 
+  // The outcome is decided immediately (same fairness as the old tick-based
+  // reveal, just applied to state after the animation instead of before it)
+  // — DiceRollOverlay is purely the dramatic reveal of an already-resolved roll.
   const handleRoll = useCallback(() => {
     if (rolling || atRisk <= 0) return;
     setRolling(true);
     playCardDrawSound();
+    announceSequence(['No more bets!', 'Dice are in the air!']);
     const { d1, d2 } = rollDice();
-    let ticks = 0;
-    animRef.current = setInterval(() => {
-      setDiceShown([1 + Math.floor(Math.random() * 6), 1 + Math.floor(Math.random() * 6)]);
-      ticks++;
-      if (ticks < 7) return;
-      clearInterval(animRef.current);
-      animRef.current = null;
-      setDiceShown([d1, d2]);
-      setGame(prev => {
-        const { state, events, netPayout } = resolveRoll(prev, d1, d2);
-        setLog(l => [...events.map(e => ({ ...e, id: Math.random() })).reverse(), ...l].slice(0, 30));
-        if (netPayout > 0) playBJWinSound();
-        else if (netPayout < 0) playBJLoseSound();
-        if (myUid && netPayout !== 0) settleCrapsRoll(myUid, netPayout);
-        return state;
-      });
-      setRolling(false);
-    }, 80);
-  }, [rolling, atRisk, myUid]);
+    const { state: nextState, events, netPayout } = resolveRoll(game, d1, d2);
+    setPendingRoll({ rollId: Math.random(), d1, d2, events, netPayout, nextState, prevPhase: game.phase, prevPoint: game.point });
+  }, [rolling, atRisk, game]);
+
+  const handleRollDone = useCallback((pr) => {
+    if (!pr) { setRolling(false); return; }
+    setDiceShown([pr.d1, pr.d2]);
+    setGame(pr.nextState);
+    setLog(l => [...pr.events.map(e => ({ ...e, id: Math.random() })).reverse(), ...l].slice(0, 30));
+    if (pr.netPayout > 0) playBJWinSound();
+    else if (pr.netPayout < 0) playBJLoseSound();
+    if (myUid && pr.netPayout !== 0) settleCrapsRoll(myUid, pr.netPayout);
+    announceSequence(buildResultLines(pr));
+    setRolling(false);
+    setPendingRoll(null);
+  }, [myUid]);
 
   const comePoints = game.bets.come.filter(e => e.point != null);
   const dontComePoints = game.bets.dontCome.filter(e => e.point != null);
@@ -174,34 +215,18 @@ export default function CrapsGame() {
             </div>
           </div>
 
-          <div className="craps-hardways-row">
-            {HARDWAY_NUMBERS.map(n => (
-              <BetSpot
-                key={n} label={`Hard ${n}`} sub={`${HARDWAY_ODDS[n][0]}:${HARDWAY_ODDS[n][1]}`}
-                amount={game.bets.hardways[n]} disabled={rolling}
-                onClick={() => handleBet('hardways', n)}
-              />
-            ))}
-          </div>
-
           <div className="craps-place-row">
             {PLACE_NUMBERS.map(n => (
               <BetSpot
-                key={n} label={n} sub="Place" amount={game.bets.place[n]} disabled={rolling}
+                key={n} label={PLACE_LABELS[n]} sub="Place" amount={game.bets.place[n]} disabled={rolling}
                 onClick={() => handleBet('place', n)}
               />
             ))}
           </div>
 
-          <button className="craps-field-row" disabled={rolling} onClick={() => handleBet('field')}>
-            <span className="craps-field-nums">2 &nbsp; 3 &nbsp; 4 &nbsp; 9 &nbsp; 10 &nbsp; 11 &nbsp; 12</span>
-            <span className="craps-field-label">FIELD</span>
-            {game.bets.field > 0 && <Chip amount={game.bets.field} />}
-          </button>
-
           <div className="craps-come-row">
             <BetSpot label="Come" amount={sumArr(game.bets.come.filter(e => e.point == null))} disabled={rolling} onClick={() => handleBet('come')} />
-            <BetSpot label="Don't Come" amount={sumArr(game.bets.dontCome.filter(e => e.point == null))} disabled={rolling} onClick={() => handleBet('dontCome')} />
+            <BetSpot label="Don't Come Bar" amount={sumArr(game.bets.dontCome.filter(e => e.point == null))} disabled={rolling} onClick={() => handleBet('dontCome')} />
           </div>
 
           {(comePoints.length > 0 || dontComePoints.length > 0) && (
@@ -223,8 +248,41 @@ export default function CrapsGame() {
             </div>
           )}
 
+          <div className="craps-prop-strip">
+            <BetSpot
+              label="Seven" sub="4 to 1" amount={game.bets.anySeven} disabled={rolling}
+              onClick={() => handleBet('anySeven')} className="craps-spot-seven"
+            />
+            <div className="craps-prop-row">
+              <BetSpot label="Horn Bet" sub="15 / 30 to 1" amount={game.bets.horn} disabled={rolling} onClick={() => handleBet('horn')} />
+              <BetSpot label="Any Craps" sub="7 to 1" amount={game.bets.anyCraps} disabled={rolling} onClick={() => handleBet('anyCraps')} />
+            </div>
+            <div className="craps-hardways-row">
+              {HARDWAY_NUMBERS.map(n => (
+                <BetSpot
+                  key={n} label={`Hard ${n}`} sub={`${HARDWAY_ODDS[n][0]}:${HARDWAY_ODDS[n][1]}`}
+                  amount={game.bets.hardways[n]} disabled={rolling}
+                  onClick={() => handleBet('hardways', n)}
+                />
+              ))}
+            </div>
+            <div className="craps-ce-row">
+              <button className="craps-ce-btn" disabled={rolling} onClick={() => handleBet('anyCraps')}>C</button>
+              <span className="craps-ce-hint">Craps / Eleven — quick bets on Any Craps &amp; Seven</span>
+              <button className="craps-ce-btn" disabled={rolling} onClick={() => handleBet('anySeven')}>E</button>
+            </div>
+          </div>
+
+          <button className="craps-field-row" disabled={rolling} onClick={() => handleBet('field')}>
+            <span className="craps-field-nums">
+              <span className="craps-field-circle">2</span> 3 &nbsp; 4 &nbsp; 9 &nbsp; 10 &nbsp; 11 &nbsp; <span className="craps-field-circle">12</span>
+            </span>
+            <span className="craps-field-label">FIELD</span>
+            {game.bets.field > 0 && <Chip amount={game.bets.field} />}
+          </button>
+
           <div className="craps-passline-row">
-            <BetSpot label="Don't Pass" amount={game.bets.dontPass.amount} disabled={rolling} onClick={() => handleBet('dontPass')} />
+            <BetSpot label="Don't Pass Bar" amount={game.bets.dontPass.amount} disabled={rolling} onClick={() => handleBet('dontPass')} />
             <BetSpot label="Pass Line" amount={game.bets.passLine.amount} disabled={rolling} highlight={game.point != null} onClick={() => handleBet('passLine')} />
           </div>
 
@@ -271,6 +329,8 @@ export default function CrapsGame() {
           </div>
         )}
       </div>
+
+      <DiceRollOverlay key={pendingRoll?.rollId ?? 'idle'} roll={pendingRoll} onDone={handleRollDone} />
     </div>
   );
 }

@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   rollDice, createInitialState, placeBet, addOdds, clearAllBets, totalAtRisk,
   resolveRoll, POINT_ODDS, PLACE_ODDS, HARDWAY_ODDS, FIELD_PAYOUT,
-  PLACE_NUMBERS, HARDWAY_NUMBERS, CRAPLESS_POINTS,
+  PLACE_NUMBERS, HARDWAY_NUMBERS, CRAPLESS_POINTS, NUMBER_NICKNAMES, numberCallLine,
 } from '../../../pages/games/craps/utils/gameLogic';
 
 describe('rollDice', () => {
@@ -315,7 +315,94 @@ describe('totalAtRisk', () => {
     state = placeBet(state, 'place', 6, 6);
     state = placeBet(state, 'hardways', 2, 8);
     state = placeBet(state, 'come', 4);
-    expect(totalAtRisk(state)).toBe(10 + 5 + 3 + 6 + 2 + 4);
+    state = placeBet(state, 'anySeven', 7);
+    state = placeBet(state, 'anyCraps', 8);
+    state = placeBet(state, 'horn', 12);
+    expect(totalAtRisk(state)).toBe(10 + 5 + 3 + 6 + 2 + 4 + 7 + 8 + 12);
+  });
+});
+
+describe('Any Seven', () => {
+  it('a 7 pays 4:1', () => {
+    let state = createInitialState();
+    state = placeBet(state, 'anySeven', 10);
+    const r = resolveRoll(state, 3, 4);
+    expect(r.events).toContainEqual({ type: 'anySeven', key: null, result: 'win', amount: 40 });
+    expect(r.state.bets.anySeven).toBe(0);
+  });
+
+  it('any other total loses it', () => {
+    let state = createInitialState();
+    state = placeBet(state, 'anySeven', 10);
+    const r = resolveRoll(state, 2, 2); // total 4
+    expect(r.events).toContainEqual({ type: 'anySeven', key: null, result: 'lose', amount: 10 });
+    expect(r.state.bets.anySeven).toBe(0);
+  });
+});
+
+describe('Any Craps', () => {
+  it.each([[1, 1, 2], [1, 2, 3], [6, 6, 12]])('total from [%i,%i]=%i pays 7:1', (d1, d2) => {
+    let state = createInitialState();
+    state = placeBet(state, 'anyCraps', 10);
+    const r = resolveRoll(state, d1, d2);
+    expect(r.events).toContainEqual({ type: 'anyCraps', key: null, result: 'win', amount: 70 });
+    expect(r.state.bets.anyCraps).toBe(0);
+  });
+
+  it('any non-craps total loses it', () => {
+    let state = createInitialState();
+    state = placeBet(state, 'anyCraps', 10);
+    const r = resolveRoll(state, 3, 4); // total 7
+    expect(r.events).toContainEqual({ type: 'anyCraps', key: null, result: 'lose', amount: 10 });
+  });
+});
+
+describe('Horn', () => {
+  it('2 or 12 pays the winning quarter at 30:1 and loses the rest', () => {
+    let state = createInitialState();
+    state = placeBet(state, 'horn', 20); // quarter = 5
+    const r = resolveRoll(state, 6, 6); // total 12
+    expect(r.events).toContainEqual({ type: 'horn', key: 12, result: 'win', amount: 150 }); // 5 * 30/1
+    expect(r.events).toContainEqual({ type: 'horn', key: null, result: 'lose', amount: 15 }); // remaining 3/4
+    expect(r.state.bets.horn).toBe(0);
+  });
+
+  it('3 or 11 pays the winning quarter at 15:1 and loses the rest', () => {
+    let state = createInitialState();
+    state = placeBet(state, 'horn', 20); // quarter = 5
+    const r = resolveRoll(state, 5, 6); // total 11
+    expect(r.events).toContainEqual({ type: 'horn', key: 11, result: 'win', amount: 75 }); // 5 * 15/1
+    expect(r.events).toContainEqual({ type: 'horn', key: null, result: 'lose', amount: 15 });
+  });
+
+  it('any other total loses the entire bet', () => {
+    let state = createInitialState();
+    state = placeBet(state, 'horn', 20);
+    const r = resolveRoll(state, 3, 4); // total 7
+    expect(r.events).toContainEqual({ type: 'horn', key: null, result: 'lose', amount: 20 });
+    expect(r.state.bets.horn).toBe(0);
+  });
+});
+
+describe('NUMBER_NICKNAMES', () => {
+  it('covers every total from 2 through 12', () => {
+    for (let n = 2; n <= 12; n++) expect(NUMBER_NICKNAMES[n]).toBeTruthy();
+  });
+});
+
+describe('numberCallLine', () => {
+  it('covers every non-7 total from 2 through 12', () => {
+    for (let n = 2; n <= 12; n++) {
+      if (n === 7) continue;
+      expect(numberCallLine(n, false)).toBeTruthy();
+    }
+  });
+
+  it('gives 6/8/10 a different call when hard vs. easy (4 always calls "Little Joe" either way)', () => {
+    for (const n of [6, 8, 10]) {
+      expect(numberCallLine(n, true)).not.toBe(numberCallLine(n, false));
+      expect(numberCallLine(n, true).toLowerCase()).toContain('hard');
+    }
   });
 });
 

@@ -35,8 +35,16 @@ export function CrapsRules() {
           <tr><td>Place 4/5/6/8/9/10</td><td>That number rolls before a 7 (works every roll)</td><td>4/10 9:5, 5/9 7:5, 6/8 7:6</td></tr>
           <tr><td>Hardways 4/6/8/10</td><td>Rolled as a matching pair (e.g. 2+2) before that number rolls easy or a 7 shows</td><td>4/10 7:1, 6/8 9:1</td></tr>
           <tr><td>Field</td><td>Next roll is 2, 3, 4, 9, 10, 11, or 12 (one roll only)</td><td>12 pays 3:1, 2 pays 2:1, rest pay 1:1</td></tr>
+          <tr><td>Any Seven</td><td>Next roll is a 7 (one roll only)</td><td>4:1</td></tr>
+          <tr><td>Any Craps</td><td>Next roll is 2, 3, or 12 (one roll only)</td><td>7:1</td></tr>
+          <tr><td>Horn Bet</td><td>Splits evenly across 2, 3, 11, and 12 (one roll only) — only the number that hits pays, the other three quarters lose</td><td>2/12 pay 30:1, 3/11 pay 15:1</td></tr>
         </tbody>
       </table>
+      <p>
+        The <strong>C</strong> and <strong>E</strong> buttons next to the Hardways are quick-bet
+        shortcuts, not separate wagers — <strong>C</strong> adds to Any Craps and <strong>E</strong>
+        adds to Any Seven, same as tapping those spots directly.
+      </p>
 
       <h3>True Odds by Point (crapless adds 2, 3, 11, 12)</h3>
       <table className="golf-card-table">
@@ -58,8 +66,8 @@ export function CrapsRules() {
       <h3>Coins &amp; Daily Bonus</h3>
       <p>
         Everyone starts with <strong>100 coins</strong> (play money — no real value). Every day at
-        <strong> midnight Central Time</strong> a fresh <strong>+100 coin bonus</strong> unlocks —
-        claim it from the button at the top of the table. Coins carry over between games.
+        <strong> midnight Central Time</strong> a fresh coin bonus unlocks on the Games page — claim
+        it there, and it grows the more days in a row you claim it. Coins carry over between games.
       </p>
     </div>
   );

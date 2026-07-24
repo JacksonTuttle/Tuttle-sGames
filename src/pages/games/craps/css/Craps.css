@@ -207,6 +207,78 @@
   letter-spacing: 0.06em;
 }
 
+.craps-field-circle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 1px solid rgba(224, 71, 62, 0.7);
+  color: #ff8a80;
+  font-weight: 700;
+}
+
+/* ── CENTER PROPOSITION STRIP (Seven / Horn / Any Craps / Hardways / C-E) ── */
+.craps-prop-strip {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border-radius: 10px;
+  background: rgba(224, 71, 62, 0.05);
+  border: 1px solid rgba(212,175,106,0.25);
+}
+
+.craps-spot-seven {
+  background: rgba(224, 71, 62, 0.16);
+  border-color: rgba(224, 71, 62, 0.5);
+}
+
+.craps-spot-seven .craps-spot-label { color: #ff8a80; }
+
+.craps-prop-row {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 6px;
+}
+
+.craps-ce-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 2px 0;
+}
+
+.craps-ce-btn {
+  flex-shrink: 0;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(224, 71, 62, 0.14);
+  border: 1px solid rgba(224, 71, 62, 0.45);
+  color: #ff8a80;
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 0.85rem;
+  cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.craps-ce-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.craps-ce-hint {
+  flex: 1;
+  font-size: 0.56rem;
+  color: rgba(255,255,255,0.4);
+  letter-spacing: 0.02em;
+  text-align: center;
+}
+
 .craps-field-label {
   font-family: var(--font-display);
   font-weight: 700;
@@ -335,3 +407,97 @@
 .craps-log-row { color: rgba(255,255,255,0.6); }
 .craps-log-row.win { color: #4ade80; }
 .craps-log-row.lose { color: #f87171; }
+
+/* ── FULL-SCREEN DICE ROLL OVERLAY ── */
+.craps-roll-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 28px;
+  background:
+    radial-gradient(120% 90% at 50% 50%, rgba(29,102,80,0.55), rgba(2,10,7,0.93) 70%);
+  backdrop-filter: blur(3px);
+  animation: crapsOverlayFadeIn 0.18s ease-out;
+}
+
+@keyframes crapsOverlayFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.craps-overlay-dice {
+  display: flex;
+  gap: 26px;
+  perspective: 600px;
+}
+
+.craps-overlay-die {
+  width: 84px;
+  height: 84px;
+  border-radius: 14px;
+  background: #f4ecd8;
+  box-shadow: 0 10px 24px rgba(0,0,0,0.6), inset 0 0 0 1px rgba(0,0,0,0.15);
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  grid-template-rows: repeat(3, 1fr);
+  padding: 12px;
+  gap: 5px;
+}
+
+.craps-overlay-die .craps-pip { border-radius: 50%; }
+.craps-overlay-die .craps-pip.on { background: #15181e; }
+
+.craps-overlay-die.settled {
+  transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+/* ── RESULT BADGE (Blackjack .bj-tag-style pill, scoped to Craps) ── */
+.craps-total-badge {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 10px 26px;
+  border-radius: 16px;
+  animation: crapsBadgePop 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+@keyframes crapsBadgePop {
+  from { opacity: 0; transform: scale(0.7) translateY(8px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+.craps-total-badge.win {
+  background: rgba(74, 222, 128, 0.16);
+  border: 1px solid rgba(74, 222, 128, 0.5);
+}
+.craps-total-badge.lose {
+  background: rgba(197, 48, 48, 0.2);
+  border: 1px solid rgba(197,48,48,0.4);
+}
+.craps-total-badge.neutral {
+  background: rgba(255,255,255,0.1);
+  border: 1px solid rgba(255,255,255,0.2);
+}
+
+.craps-total-num {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 2.4rem;
+  line-height: 1;
+}
+.craps-total-badge.win .craps-total-num { color: #4ade80; }
+.craps-total-badge.lose .craps-total-num { color: #fc8181; }
+.craps-total-badge.neutral .craps-total-num { color: rgba(255,255,255,0.85); }
+
+.craps-total-name {
+  font-size: 0.9rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: rgba(255,255,255,0.8);
+}

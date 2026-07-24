@@ -45,7 +45,35 @@ export const HARDWAY_ODDS = { 4: [7, 1], 6: [9, 1], 8: [9, 1], 10: [7, 1] };
 // Field: 5/6/7/8 lose (absent from this table); 2 and 12 pay extra.
 export const FIELD_PAYOUT = { 2: [2, 1], 3: [1, 1], 4: [1, 1], 9: [1, 1], 10: [1, 1], 11: [1, 1], 12: [3, 1] };
 
+// Casino dealer-call nicknames — shared by the result badge and the
+// announcer so both always agree on what a total is called. 4/6/8/10 get an
+// extra Easy/Hard qualifier computed from d1 === d2, not baked in here.
+export const NUMBER_NICKNAMES = {
+  2: 'Snake Eyes', 3: 'Ace-Deuce', 4: 'Little Joe', 5: 'Fever Five',
+  6: 'Six', 7: 'Seven', 8: 'Eight', 9: 'Center Field Nine', 10: 'Ten',
+  11: 'Yo-Eleven', 12: 'Boxcars',
+};
+
 export const MAX_TOTAL_BET = 500; // client-enforced cap — see firestore.rules isValidCrapsRoll
+
+// Full dealer-call phrases for the announcer (the short NUMBER_NICKNAMES
+// above are for the on-screen badge). 7 isn't handled here — its call
+// depends on come-out vs. point context, not the number alone.
+export function numberCallLine(total, isHard) {
+  switch (total) {
+    case 2: return 'Snake eyes! Two!';
+    case 3: return 'Ace-deuce! Three!';
+    case 4: return 'Little Joe from Kokomo! Four!';
+    case 5: return 'Fever five!';
+    case 6: return isHard ? 'Hard six!' : 'Six, easy six!';
+    case 8: return isHard ? 'Hard eight!' : 'Easy eight!';
+    case 9: return 'Center field nine!';
+    case 10: return isHard ? 'Hard ten!' : 'Easy ten!';
+    case 11: return 'Yo! Eleven!';
+    case 12: return 'Boxcars! Twelve!';
+    default: return `${total}!`;
+  }
+}
 
 export function rollDice() {
   const d1 = 1 + Math.floor(Math.random() * 6);
@@ -69,6 +97,9 @@ export function createInitialState() {
       field: 0,
       place: { 4: 0, 5: 0, 6: 0, 8: 0, 9: 0, 10: 0 },
       hardways: { 4: 0, 6: 0, 8: 0, 10: 0 },
+      anySeven: 0,
+      anyCraps: 0,
+      horn: 0,
     },
     history: [],       // recent { d1, d2, total }, most recent last
   };
@@ -77,7 +108,8 @@ export function createInitialState() {
 /** Total coins currently at risk across every live bet — for affordability checks. */
 export function totalAtRisk(state) {
   const b = state.bets;
-  let total = b.passLine.amount + b.passLine.odds + b.dontPass.amount + b.dontPass.odds + b.field;
+  let total = b.passLine.amount + b.passLine.odds + b.dontPass.amount + b.dontPass.odds
+    + b.field + b.anySeven + b.anyCraps + b.horn;
   for (const e of b.come) total += e.amount + (e.odds || 0);
   for (const e of b.dontCome) total += e.amount + (e.odds || 0);
   for (const n of PLACE_NUMBERS) total += b.place[n];
@@ -93,8 +125,8 @@ export function placeBet(state, betType, amount, key) {
     bets[betType] = { ...bets[betType], amount: bets[betType].amount + amount };
   } else if (betType === 'come' || betType === 'dontCome') {
     bets[betType] = [...bets[betType], { point: null, amount, odds: 0 }];
-  } else if (betType === 'field') {
-    bets.field = bets.field + amount;
+  } else if (betType === 'field' || betType === 'anySeven' || betType === 'anyCraps' || betType === 'horn') {
+    bets[betType] = bets[betType] + amount;
   } else if (betType === 'place') {
     bets.place = { ...bets.place, [key]: bets.place[key] + amount };
   } else if (betType === 'hardways') {
@@ -172,6 +204,37 @@ export function resolveRoll(prevState, d1, d2) {
     if (FIELD_PAYOUT[total]) win('field', null, bets.field, FIELD_PAYOUT[total]);
     else lose('field', null, bets.field);
     bets.field = 0;
+  }
+
+  // 1b) Any Seven — one-roll bet, 7 pays 4:1.
+  if (bets.anySeven > 0) {
+    if (total === 7) win('anySeven', null, bets.anySeven, [4, 1]);
+    else lose('anySeven', null, bets.anySeven);
+    bets.anySeven = 0;
+  }
+
+  // 1c) Any Craps — one-roll bet, 2/3/12 pays 7:1.
+  if (bets.anyCraps > 0) {
+    if (total === 2 || total === 3 || total === 12) win('anyCraps', null, bets.anyCraps, [7, 1]);
+    else lose('anyCraps', null, bets.anyCraps);
+    bets.anyCraps = 0;
+  }
+
+  // 1d) Horn — one-roll bet split 4 ways across 2/3/11/12 (remainder from
+  // rounding is simply forfeited, same as every other payout here). Only
+  // the winning quarter's stake pays out; the other three quarters lose.
+  if (bets.horn > 0) {
+    const quarter = Math.floor(bets.horn / 4);
+    if (total === 2 || total === 12) {
+      win('horn', total, quarter, [30, 1]);
+      lose('horn', null, bets.horn - quarter);
+    } else if (total === 3 || total === 11) {
+      win('horn', total, quarter, [15, 1]);
+      lose('horn', null, bets.horn - quarter);
+    } else {
+      lose('horn', null, bets.horn);
+    }
+    bets.horn = 0;
   }
 
   // 2) Hardways — a 7 always kills every live hardway; the number itself
