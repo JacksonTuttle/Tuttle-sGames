@@ -11,6 +11,7 @@ import PlayerAvatar from '../../../../components/PlayerAvatar';
 import { isAdmin, adminSetUserName } from '../../../../utils/admin';
 import { sendFriendRequest, listenFriendUids, listenOutgoingRequests } from '../../../../utils/friends';
 import { setDailyGolfComment } from '../../../../utils/dailyGolf';
+import { itemById } from '../../../../utils/shop';
 import { chipClass } from '../utils/scoring';
 
 const MAX_COMMENT = 120;
@@ -189,14 +190,17 @@ export default function Leaderboard({ entries, myUid, loaded, todayHoles }) {
                     color: '#fde047', verticalAlign: 'middle',
                   }}>FOUNDER</span>
                 )}
-                {profiles[e.uid]?.equipped?.tag === 'tag_goober' && (
-                  <span style={{
-                    marginLeft: 6, padding: '1px 6px', borderRadius: 5,
-                    fontSize: '0.55rem', fontWeight: 800, letterSpacing: '0.06em',
-                    background: 'rgba(192,132,252,0.18)', border: '1px solid rgba(192,132,252,0.5)',
-                    color: '#c084fc', verticalAlign: 'middle',
-                  }}>GOOBER</span>
-                )}
+                {(() => {
+                  const tag = itemById(profiles[e.uid]?.equipped?.tag);
+                  return tag?.type === 'tag' && (
+                    <span style={{
+                      marginLeft: 6, padding: '1px 6px', borderRadius: 5,
+                      fontSize: '0.55rem', fontWeight: 800, letterSpacing: '0.06em',
+                      background: 'rgba(192,132,252,0.18)', border: '1px solid rgba(192,132,252,0.5)',
+                      color: '#c084fc', verticalAlign: 'middle',
+                    }}>{tag.name.toUpperCase()}</span>
+                  );
+                })()}
                 {amAdmin && (
                   <button
                     onClick={(ev) => handleAdminRename(ev, e)}
