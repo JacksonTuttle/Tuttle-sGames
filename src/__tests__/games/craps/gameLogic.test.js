@@ -280,20 +280,40 @@ describe('Field', () => {
 });
 
 describe('Place bets', () => {
-  it.each(PLACE_NUMBERS)('number %i pays its listed odds and stays up for the next roll', (n) => {
+  it.each(PLACE_NUMBERS)('number %i is "off" on the come-out roll — no win even if it hits, no loss on a 7', (n) => {
     let state = createInitialState();
     state = placeBet(state, 'place', 10, n);
     const pair = findPair(n);
-    const r = resolveRoll(state, pair[0], pair[1]);
+    let r = resolveRoll(state, pair[0], pair[1]); // come-out roll of n itself
+    expect(r.events.some(e => e.type === 'place')).toBe(false);
+    expect(r.state.bets.place[n]).toBe(10); // untouched, still up
+
+    state = createInitialState();
+    state = placeBet(state, 'place', 10, n);
+    r = resolveRoll(state, 3, 4); // come-out 7 — off bets aren't touched, unlike Pass Line
+    expect(r.events.some(e => e.type === 'place')).toBe(false);
+    expect(r.state.bets.place[n]).toBe(10);
+  });
+
+  it.each(PLACE_NUMBERS)('number %i pays its listed odds once a point is up, and stays up for the next roll', (n) => {
+    let state = createInitialState();
+    const establishPoint = n === 4 ? 5 : 4;
+    let r = resolveRoll(state, ...findPair(establishPoint));
+    state = r.state;
+    state = placeBet(state, 'place', 10, n);
+    const pair = findPair(n);
+    r = resolveRoll(state, pair[0], pair[1]);
     const [num, den] = PLACE_ODDS[n];
     expect(r.events).toContainEqual({ type: 'place', key: n, result: 'win', amount: Math.floor((10 * num) / den) });
     expect(r.state.bets.place[n]).toBe(10); // still up
   });
 
-  it('a 7 clears every live place bet', () => {
+  it('once a point is up, a 7 clears every live place bet', () => {
     let state = createInitialState();
+    let r = resolveRoll(state, 2, 2); // total 4 -> point
+    state = r.state;
     for (const n of PLACE_NUMBERS) state = placeBet(state, 'place', 10, n);
-    const r = resolveRoll(state, 3, 4); // total 7
+    r = resolveRoll(state, 3, 4); // total 7 -> seven-out
     for (const n of PLACE_NUMBERS) {
       expect(r.state.bets.place[n]).toBe(0);
       expect(r.events).toContainEqual({ type: 'place', key: n, result: 'lose', amount: 10 });

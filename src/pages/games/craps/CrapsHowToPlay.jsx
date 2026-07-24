@@ -32,8 +32,8 @@ export function CrapsRules() {
           <tr><td>Pass Line / Don't Pass</td><td>See come-out/point cycle above — can only be bet during the come-out roll, before a point is up</td><td>1:1</td></tr>
           <tr><td>Come / Don't Come</td><td>Same as Pass/Don't Pass, but starting from whenever you place it — the next roll is its own "come-out," so these can be bet any time</td><td>1:1</td></tr>
           <tr><td>Odds</td><td>Behind a Pass/Come point (or laid behind Don't Pass/Don't Come) — fixed at 1x your flat bet</td><td>True odds — see table below</td></tr>
-          <tr><td>Place 2/3/4/5/6/8/9/10/11/12</td><td>That number rolls before a 7 (works every roll) — crapless tables offer Place bets on every point number, not just 4-10</td><td>2/12 11:5, 3/11 11:4, 4/10 9:5, 5/9 7:5, 6/8 7:6</td></tr>
-          <tr><td>Hardways 4/6/8/10</td><td>Rolled as a matching pair (e.g. 2+2) before that number rolls easy or a 7 shows</td><td>4/10 7:1, 6/8 9:1</td></tr>
+          <tr><td>Place 2/3/4/5/6/8/9/10/11/12</td><td>That number rolls before a 7 — but Place bets are <strong>off</strong> on the come-out roll (they can't win or lose until a point is up), same as a real table's default; crapless tables offer them on every point number, not just 4-10</td><td>2/12 11:5, 3/11 11:4, 4/10 9:5, 5/9 7:5, 6/8 7:6</td></tr>
+          <tr><td>Hardways 4/6/8/10</td><td>Rolled as a matching pair (e.g. 2+2) before that number rolls easy or a 7 shows — always working, even on the come-out roll</td><td>4/10 7:1, 6/8 9:1</td></tr>
           <tr><td>Field</td><td>Next roll is 2, 3, 4, 9, 10, 11, or 12 (one roll only)</td><td>12 pays 3:1, 2 pays 2:1, rest pay 1:1</td></tr>
           <tr><td>Any Seven</td><td>Next roll is a 7 (one roll only)</td><td>4:1</td></tr>
           <tr><td>Any Craps</td><td>Next roll is 2, 3, or 12 (one roll only)</td><td>7:1</td></tr>

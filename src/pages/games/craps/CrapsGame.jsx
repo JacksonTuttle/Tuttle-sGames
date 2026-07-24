@@ -256,7 +256,10 @@ export default function CrapsGame() {
             </div>
           </div>
 
-          <div className="craps-place-row">
+          {game.phase !== 'point' && Object.values(game.bets.place).some(v => v > 0) && (
+            <div className="craps-place-off-tag">Place bets are OFF until a point is set</div>
+          )}
+          <div className={`craps-place-row${game.phase !== 'point' ? ' off' : ''}`}>
             {PLACE_NUMBERS.map(n => (
               <BetSpot
                 key={n} label={PLACE_LABELS[n]} sub="Place" amount={game.bets.place[n]} disabled={rolling}

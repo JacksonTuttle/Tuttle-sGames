@@ -20,12 +20,16 @@
  * PAYOUT only (not stake + payout, since the stake was never deducted),
  * losing bets contribute -stake, standing bets contribute nothing.
  *
+ * Working vs. off: Place bets are "off" (can't win or lose) on the come-out
+ * roll, same as a real table's default — they only start working once a
+ * point is up. Hardways, Field, and the one-roll props (Any Seven, Any
+ * Craps, Horn) are always working, come-out or not — that's correct, not a
+ * simplification.
+ *
  * Simplifications (documented, not bugs):
  *  - Odds are fixed at 1x the flat bet — no 3x-4x-5x style variable odds.
- *  - Place bets and Hardways are always "working," including come-out rolls
- *    (real tables often default them "off" until a point is up).
- *  - No Buy/Lay bets or one-roll propositions (Any 7, Any Craps, Horn, C&E,
- *    Hop bets) yet — a deliberate phase-1 scope cut.
+ *  - No Buy/Lay bets or single-combination Hop bets yet — a deliberate
+ *    phase-1 scope cut.
  */
 
 // Every non-7 total is a valid point in crapless craps — including 2, 3, 11,
@@ -309,16 +313,21 @@ export function resolveRoll(prevState, d1, d2) {
   bets.come = resolveComeArray(bets.come, false);
   bets.dontCome = resolveComeArray(bets.dontCome, true);
 
-  // 4) Place bets — a 7 always kills them; the number itself wins and stays
-  // "up" for the next roll; anything else leaves it standing.
-  for (const n of PLACE_NUMBERS) {
-    const amt = bets.place[n];
-    if (amt <= 0) continue;
-    if (total === 7) {
-      lose('place', n, amt);
-      bets.place[n] = 0;
-    } else if (total === n) {
-      win('place', n, amt, PLACE_ODDS[n]);
+  // 4) Place bets — "off" on the come-out roll by default on a real table
+  // (they don't win OR lose until a point is up), so this only resolves
+  // them at all when phase is already 'point'. Once working: a 7 always
+  // kills them; the number itself wins and stays "up" for the next roll;
+  // anything else leaves it standing.
+  if (phase === 'point') {
+    for (const n of PLACE_NUMBERS) {
+      const amt = bets.place[n];
+      if (amt <= 0) continue;
+      if (total === 7) {
+        lose('place', n, amt);
+        bets.place[n] = 0;
+      } else if (total === n) {
+        win('place', n, amt, PLACE_ODDS[n]);
+      }
     }
   }
 
