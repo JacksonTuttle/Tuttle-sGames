@@ -419,14 +419,30 @@ describe('numberCallLine', () => {
 });
 
 describe('clearAllBets', () => {
-  it('resets every bet back to zero without touching phase/point/history', () => {
+  it('resets every bet except Pass Line / Don\'t Pass, without touching phase/point/history', () => {
     let state = createInitialState();
     state = placeBet(state, 'passLine', 10);
+    state = placeBet(state, 'field', 5);
+    state = placeBet(state, 'place', 5, 6);
     let r = resolveRoll(state, 2, 2); // establishes a point + history entry
     state = clearAllBets(r.state);
-    expect(totalAtRisk(state)).toBe(0);
+    expect(state.bets.passLine.amount).toBe(10); // Pass Line is a contract bet — survives
+    expect(state.bets.field).toBe(0);
+    expect(state.bets.place[6]).toBe(0);
+    expect(totalAtRisk(state)).toBe(10);
     expect(state.phase).toBe('point');
     expect(state.point).toBe(4);
     expect(state.history).toHaveLength(1);
+  });
+
+  it('also preserves Pass Line odds and Don\'t Pass, since both are still "in action"', () => {
+    let state = createInitialState();
+    state = placeBet(state, 'dontPass', 10);
+    let r = resolveRoll(state, 2, 3); // total 5 -> point
+    state = r.state;
+    state = addOdds(state, 'dontPass', 20);
+    state = clearAllBets(state);
+    expect(state.bets.dontPass.amount).toBe(10);
+    expect(state.bets.dontPass.odds).toBe(20);
   });
 });

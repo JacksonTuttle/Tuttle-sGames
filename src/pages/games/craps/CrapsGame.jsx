@@ -224,6 +224,26 @@ export default function CrapsGame() {
             <span className="craps-felt-sub">{game.phase === 'point' ? `Point is ${game.point}` : 'Come-Out Roll'}</span>
           </div>
 
+          <div className="craps-passline-row">
+            <BetSpot label="Don't Pass Bar" amount={game.bets.dontPass.amount} disabled={rolling || game.phase === 'point'} onClick={() => handleBet('dontPass')} />
+            <BetSpot label="Pass Line" amount={game.bets.passLine.amount} disabled={rolling || game.phase === 'point'} highlight={game.point != null} onClick={() => handleBet('passLine')} />
+          </div>
+
+          {game.phase === 'point' && (game.bets.passLine.amount > 0 || game.bets.dontPass.amount > 0) && (
+            <div className="craps-odds-row">
+              {game.bets.passLine.amount > 0 && (
+                <button className="golf-btn small" disabled={rolling} onClick={() => handleOdds('passLine')}>
+                  + Pass Odds {game.bets.passLine.odds > 0 ? `(${game.bets.passLine.odds})` : ''}
+                </button>
+              )}
+              {game.bets.dontPass.amount > 0 && (
+                <button className="golf-btn small" disabled={rolling} onClick={() => handleOdds('dontPass')}>
+                  + Lay Odds {game.bets.dontPass.odds > 0 ? `(${game.bets.dontPass.odds})` : ''}
+                </button>
+              )}
+            </div>
+          )}
+
           <div className="craps-dice-row">
             <div className="craps-history">
               {game.history.slice(-6).map((h, i) => (
@@ -301,26 +321,6 @@ export default function CrapsGame() {
             <span className="craps-field-label">FIELD</span>
             {game.bets.field > 0 && <Chip amount={game.bets.field} />}
           </button>
-
-          <div className="craps-passline-row">
-            <BetSpot label="Don't Pass Bar" amount={game.bets.dontPass.amount} disabled={rolling || game.phase === 'point'} onClick={() => handleBet('dontPass')} />
-            <BetSpot label="Pass Line" amount={game.bets.passLine.amount} disabled={rolling || game.phase === 'point'} highlight={game.point != null} onClick={() => handleBet('passLine')} />
-          </div>
-
-          {game.phase === 'point' && (game.bets.passLine.amount > 0 || game.bets.dontPass.amount > 0) && (
-            <div className="craps-odds-row">
-              {game.bets.passLine.amount > 0 && (
-                <button className="golf-btn small" disabled={rolling} onClick={() => handleOdds('passLine')}>
-                  + Pass Odds {game.bets.passLine.odds > 0 ? `(${game.bets.passLine.odds})` : ''}
-                </button>
-              )}
-              {game.bets.dontPass.amount > 0 && (
-                <button className="golf-btn small" disabled={rolling} onClick={() => handleOdds('dontPass')}>
-                  + Lay Odds {game.bets.dontPass.odds > 0 ? `(${game.bets.dontPass.odds})` : ''}
-                </button>
-              )}
-            </div>
-          )}
         </div>
       </div>
 

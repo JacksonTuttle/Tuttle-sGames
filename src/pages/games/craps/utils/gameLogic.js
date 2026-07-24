@@ -169,9 +169,18 @@ export function addOdds(state, betType, amount, key) {
   return { ...state, bets };
 }
 
-/** Clears every live bet (a fresh start) — does not touch phase/point/history. */
+/** Clears every live bet EXCEPT Pass Line / Don't Pass — those are "contract"
+ *  bets on a real table, live the moment they're placed and can't be picked
+ *  back up until they resolve. Does not touch phase/point/history. */
 export function clearAllBets(state) {
-  return { ...state, bets: createInitialState().bets };
+  return {
+    ...state,
+    bets: {
+      ...createInitialState().bets,
+      passLine: state.bets.passLine,
+      dontPass: state.bets.dontPass,
+    },
+  };
 }
 
 function payoutFor(amount, ratio) {
