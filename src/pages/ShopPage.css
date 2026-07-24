@@ -21,7 +21,6 @@
 .shop-card-info { flex: 1; min-width: 0; }
 .shop-card-name { font-weight: 700; font-size: 0.95rem; display: flex; align-items: center; gap: 6px; }
 .shop-card-desc { font-size: 0.76rem; color: rgba(255,255,255,0.5); margin-top: 2px; }
-.shop-card-owner { font-size: 0.72rem; color: #f87171; margin-top: 4px; font-weight: 700; }
 .shop-unique-chip { font-size: 0.55rem; font-weight: 800; letter-spacing: 0.06em; padding: 1px 6px; border-radius: 5px; background: rgba(192,132,252,0.18); border: 1px solid rgba(192,132,252,0.5); color: #c084fc; }
 
 .shop-buy-btn { flex-shrink: 0; padding: 8px 14px; border-radius: 10px; border: 1px solid rgba(250,204,21,0.5); background: rgba(250,204,21,0.12); color: #fde047; font-weight: 800; cursor: pointer; font-size: 0.82rem; }
