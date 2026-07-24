@@ -5,7 +5,7 @@
  * via an atomic claim doc.
  */
 import { useState, useEffect, useRef } from 'react';
-import { Canvas, useFrame } from '@react-three/fiber';
+import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { db, auth } from '../firebase';
 import ConfirmModal from '../components/ConfirmModal';
@@ -13,6 +13,14 @@ import { SHOP_ITEMS, TYPE_LABELS, TAG_RESELL_PRICE, itemById, purchaseItem, equi
 import { Car } from './games/dailyRacer/DailyRacerScene';
 import { getUsaBallTex } from './games/dailyGolf/scene/ballTexture';
 import './ShopPage.css';
+
+// The default R3F camera only points at the origin on resize, which these
+// fixed-size preview boxes never trigger — aim it explicitly, once.
+function LookAt({ x = 0, y = 0, z = 0 }) {
+  const { camera } = useThree();
+  useEffect(() => { camera.lookAt(x, y, z); }, [camera, x, y, z]);
+  return null;
+}
 
 // Continuously spins the previewed car by driving its heading — Car itself
 // re-reads rsRef every frame, so nudging heading here is all it takes.
@@ -24,9 +32,10 @@ function CarPreview3D({ skin }) {
   const rsRef = useRef({ car: { x: 0, z: 0, heading: 0 } });
   return (
     <div className="shop-prev shop-prev-3d">
-      <Canvas camera={{ position: [3.4, 2.3, 3.4], fov: 28 }} gl={{ alpha: true }}>
+      <Canvas camera={{ position: [6, 4, 6], fov: 38 }} gl={{ alpha: true }}>
         <ambientLight intensity={1.1} />
         <directionalLight position={[4, 6, 3]} intensity={0.65} />
+        <LookAt y={0.7} />
         <CarSpinRig rsRef={rsRef} />
         <Car rsRef={rsRef} skin={skin} />
       </Canvas>
@@ -44,9 +53,10 @@ function BallPreview3D() {
   const meshRef = useRef();
   return (
     <div className="shop-prev shop-prev-3d">
-      <Canvas camera={{ position: [0, 0.4, 2.3], fov: 30 }} gl={{ alpha: true }}>
+      <Canvas camera={{ position: [0, 0.6, 4], fov: 34 }} gl={{ alpha: true }}>
         <ambientLight intensity={1.1} />
         <directionalLight position={[2, 3, 2]} intensity={0.6} />
+        <LookAt />
         <mesh ref={meshRef}>
           <sphereGeometry args={[1, 24, 24]} />
           <meshLambertMaterial map={getUsaBallTex()} />
