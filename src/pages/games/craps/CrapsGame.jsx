@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { auth } from '../../../firebase';
 import RulesButton from '../../../components/RulesButton';
 import { CrapsRules } from './CrapsHowToPlay';
-import { listenUserCoins, claimDailyBonus, canClaimDailyBonus, DAILY_BONUS_AMOUNT, STARTING_COINS } from '../../../utils/coins';
+import { listenUserCoins, STARTING_COINS } from '../../../utils/coins';
 import { settleCrapsRoll } from '../../../utils/craps';
 import { setActiveGame, clearActiveGame } from '../../../utils/friends';
 import { playCardDrawSound, playBJWinSound, playBJLoseSound } from '../../../utils/sound';
@@ -85,7 +85,7 @@ export default function CrapsGame() {
   const [rolling, setRolling] = useState(false);
   const [diceShown, setDiceShown] = useState([1, 1]);
   const [log, setLog] = useState([]);
-  const [coinsData, setCoinsData] = useState({ coins: STARTING_COINS, lastBonusDate: null });
+  const [coinsData, setCoinsData] = useState({ coins: STARTING_COINS, lastBonusDate: null, bonusStreak: 0 });
   const animRef = useRef(null);
 
   useEffect(() => {
@@ -114,11 +114,6 @@ export default function CrapsGame() {
   };
   const handleClear = () => { if (!rolling) setGame(g => clearAllBets(g)); };
 
-  const handleClaimBonus = useCallback(async () => {
-    if (!myUid) return;
-    await claimDailyBonus(myUid).catch(() => {}); // listener reflects the result; errors just leave the button available
-  }, [myUid]);
-
   const handleRoll = useCallback(() => {
     if (rolling || atRisk <= 0) return;
     setRolling(true);
@@ -144,7 +139,6 @@ export default function CrapsGame() {
     }, 80);
   }, [rolling, atRisk, myUid]);
 
-  const claimable = canClaimDailyBonus(coinsData.lastBonusDate);
   const comePoints = game.bets.come.filter(e => e.point != null);
   const dontComePoints = game.bets.dontCome.filter(e => e.point != null);
 
@@ -158,9 +152,6 @@ export default function CrapsGame() {
         </span>
         <div style={{ textAlign: 'right' }}>
           <div className="craps-coins">🪙 {coinsData.coins}</div>
-          {claimable && (
-            <button className="golf-btn small primary" onClick={handleClaimBonus}>Claim +{DAILY_BONUS_AMOUNT}</button>
-          )}
         </div>
       </div>
 

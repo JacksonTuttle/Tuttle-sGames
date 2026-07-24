@@ -37,12 +37,20 @@ export const SHOP_ITEMS = [
   { id: 'tag_champ', type: 'tag', name: 'Champ', desc: 'One-of-a-kind tag. Only one player can ever own it.', price: 15000, icon: '🏷️', unique: true },
   { id: 'tag_2nd', type: 'tag', name: '2nd', desc: 'One-of-a-kind tag. Only one player can ever own it.', price: 15000, icon: '🏷️', unique: true },
   { id: 'tag_loser', type: 'tag', name: 'Loser', desc: 'One-of-a-kind tag. Only one player can ever own it.', price: 15000, icon: '🏷️', unique: true },
+  // Retries — hold at most one (can't buy a 2nd while you own one, same as
+  // everything else here), spent from that game's already-played screen to
+  // replay today's round/run. One use per calendar day even if re-bought.
+  { id: 'retry_daily_golf',  type: 'consumable', name: 'Golf Do-Over',   desc: "Replay today's Daily Golf round. One per day.",   price: 10000, icon: '🔁⛳' },
+  { id: 'retry_daily_racer', type: 'consumable', name: 'Racer Do-Over',  desc: "Replay today's Daily Racer run. One per day.",   price: 10000, icon: '🔁🏁' },
 ];
 
 export const TYPE_LABELS = {
   carSkin: 'Car Skins', golfBall: 'Golf Balls', golfTrail: 'Golf Trails',
-  holeExplosion: 'Hole Explosions', tag: 'Tags',
+  holeExplosion: 'Hole Explosions', tag: 'Tags', consumable: 'Retries',
 };
+
+// Which user-doc date field a retry item's usage stamps — see spendRetryToken.
+const RETRY_DATE_FIELD = { retry_daily_golf: 'lastGolfRetryDate', retry_daily_racer: 'lastRacerRetryDate' };
 
 export const EQUIP_SLOTS = ['carSkin', 'golfBall', 'golfTrail', 'holeExplosion', 'tag'];
 
@@ -116,4 +124,36 @@ export async function fetchEquipped(uid) {
     const snap = await getDoc(doc(db, 'users', uid));
     return (snap.exists() && snap.data().equipped) || {};
   } catch { return {}; }
+}
+
+/** One-shot fetch of a user's retry-token inventory + last-used dates (Daily
+ *  Golf/Racer call this at boot to decide whether to offer a retry today). */
+export async function fetchRetryState(uid) {
+  try {
+    if (!uid) return { inventory: [], lastGolfRetryDate: null, lastRacerRetryDate: null };
+    const snap = await getDoc(doc(db, 'users', uid));
+    const d = snap.exists() ? snap.data() : {};
+    return {
+      inventory: d.inventory || [],
+      lastGolfRetryDate: d.lastGolfRetryDate || null,
+      lastRacerRetryDate: d.lastRacerRetryDate || null,
+    };
+  } catch { return { inventory: [], lastGolfRetryDate: null, lastRacerRetryDate: null }; }
+}
+
+/** Spends a held retry token: removes it from inventory and stamps today's
+ *  date on the matching per-game field, so a re-bought token can't be used
+ *  twice in the same day. Throws if not owned or already used today. */
+export async function spendRetryToken(uid, itemId, dateStr) {
+  const dateField = RETRY_DATE_FIELD[itemId];
+  const userRef = doc(db, 'users', uid);
+  const snap = await getDoc(userRef);
+  const data = snap.exists() ? snap.data() : {};
+  const inventory = data.inventory || [];
+  if (!inventory.includes(itemId)) throw new Error('Not owned');
+  if (data[dateField] === dateStr) throw new Error('Already used today');
+
+  const batch = writeBatch(db);
+  batch.update(userRef, { inventory: arrayRemove(itemId), [dateField]: dateStr });
+  await batch.commit();
 }

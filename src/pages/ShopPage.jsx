@@ -9,7 +9,7 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { db, auth } from '../firebase';
 import ConfirmModal from '../components/ConfirmModal';
-import { SHOP_ITEMS, TYPE_LABELS, TAG_RESELL_PRICE, itemById, purchaseItem, equipItem, resellTag, listenTagClaims } from '../utils/shop';
+import { SHOP_ITEMS, TYPE_LABELS, EQUIP_SLOTS, TAG_RESELL_PRICE, itemById, purchaseItem, equipItem, resellTag, listenTagClaims } from '../utils/shop';
 import { Car } from './games/dailyRacer/DailyRacerScene';
 import { ballMaterialProps } from './games/dailyGolf/scene/ballTexture';
 import './ShopPage.css';
@@ -229,6 +229,7 @@ export default function ShopPage() {
               <div className="shop-section-label">{TYPE_LABELS[type]}</div>
               {items.map(item => {
                 const isEquipped = equipped[item.type] === item.id;
+                const equippable = EQUIP_SLOTS.includes(item.type);
                 return (
                   <div key={item.id} className="shop-card">
                     <ItemPreview item={item} />
@@ -236,24 +237,28 @@ export default function ShopPage() {
                       <div className="shop-card-name">{item.name}</div>
                       <div className="shop-card-desc">{item.desc}</div>
                     </div>
-                    <div className="shop-card-actions">
-                      <button
-                        className={`shop-buy-btn${isEquipped ? ' equipped' : ''}`}
-                        disabled={busy}
-                        onClick={() => doEquip(item, isEquipped)}
-                      >
-                        {isEquipped ? 'Unequip' : 'Equip'}
-                      </button>
-                      {item.type === 'tag' && (
+                    {equippable ? (
+                      <div className="shop-card-actions">
                         <button
-                          className="shop-sell-btn"
+                          className={`shop-buy-btn${isEquipped ? ' equipped' : ''}`}
                           disabled={busy}
-                          onClick={() => setResellItem(item)}
+                          onClick={() => doEquip(item, isEquipped)}
                         >
-                          Sell 🪙 {TAG_RESELL_PRICE.toLocaleString()}
+                          {isEquipped ? 'Unequip' : 'Equip'}
                         </button>
-                      )}
-                    </div>
+                        {item.type === 'tag' && (
+                          <button
+                            className="shop-sell-btn"
+                            disabled={busy}
+                            onClick={() => setResellItem(item)}
+                          >
+                            Sell 🪙 {TAG_RESELL_PRICE.toLocaleString()}
+                          </button>
+                        )}
+                      </div>
+                    ) : (
+                      <span className="shop-consumable-hint">Ready to use</span>
+                    )}
                   </div>
                 );
               })}

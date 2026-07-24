@@ -15,7 +15,7 @@ import { useMyPhotoURL } from '../../../hooks/useMyPhotoURL';
 import ConfirmModal from '../../../components/ConfirmModal';
 import RulesButton from '../../../components/RulesButton';
 import { setActiveGame, clearActiveGame } from '../../../utils/friends';
-import { fetchEquipped } from '../../../utils/shop';
+import { fetchEquipped, fetchRetryState, spendRetryToken } from '../../../utils/shop';
 import { playRaceBeep, playRaceGo, playBJWinSound, playGolfWallSound, playRaceCrashSound } from '../../../utils/sound';
 import {
   todayDateStr, getDailyTrack,
@@ -53,6 +53,10 @@ export default function DailyRacerGame() {
   const navigate = useNavigate();
   const [carSkin, setCarSkin] = useState(undefined);
   useEffect(() => { fetchEquipped(auth.currentUser?.uid).then(eq => setCarSkin(eq.carSkin || undefined)); }, []);
+  const [retryState, setRetryState] = useState({ inventory: [], lastRacerRetryDate: null });
+  const [retryBusy, setRetryBusy] = useState(false);
+  const [showRetryConfirm, setShowRetryConfirm] = useState(false);
+  useEffect(() => { fetchRetryState(auth.currentUser?.uid).then(setRetryState); }, []);
   const user = auth.currentUser;
   const [myPhotoURL] = useMyPhotoURL(user?.uid);
   const admin = isAdmin(user);
@@ -290,6 +294,28 @@ export default function DailyRacerGame() {
       playRaceGo();
     }, 600 + 5 * LIGHT_INTERVAL_MS + holdMs));
   }, [ghost]);
+
+  const retryAvailable = retryState.inventory.includes('retry_daily_racer')
+    && retryState.lastRacerRetryDate !== dateStr.current;
+
+  const handleUseRetry = async () => {
+    if (!user?.uid || retryBusy) return;
+    setRetryBusy(true);
+    try {
+      await spendRetryToken(user.uid, 'retry_daily_racer', dateStr.current);
+      setRetryState(s => ({
+        ...s,
+        inventory: s.inventory.filter(id => id !== 'retry_daily_racer'),
+        lastRacerRetryDate: dateStr.current,
+      }));
+      setShowRetryConfirm(false);
+      startRun(track, false);
+    } catch (e) {
+      console.error('Retry token use failed:', e);
+      setShowRetryConfirm(false);
+    }
+    setRetryBusy(false);
+  };
 
   useEffect(() => () => clearCountdownTimers(), []);
 
@@ -765,9 +791,20 @@ export default function DailyRacerGame() {
             </div>
           )}
           {todayTime ? (
-            <button className="dg-btn primary" style={{ marginBottom: 10 }} onClick={() => startRun(track, true)}>
-              Practice Run
-            </button>
+            <>
+              <button className="dg-btn primary" style={{ marginBottom: 10 }} onClick={() => startRun(track, true)}>
+                Practice Run
+              </button>
+              {retryAvailable && (
+                <button
+                  className="dg-btn"
+                  style={{ marginBottom: 10, background: 'rgba(192,132,252,0.14)', color: '#c084fc', border: '1px solid rgba(192,132,252,0.4)' }}
+                  onClick={() => setShowRetryConfirm(true)}
+                >
+                  🔁 Use Racer Do-Over
+                </button>
+              )}
+            </>
           ) : (
             <>
               <button className="dg-btn primary" style={{ marginBottom: 10 }} onClick={() => startRun(track, false)}>
@@ -803,6 +840,16 @@ export default function DailyRacerGame() {
         </div>
         {shareToast && <div className="dg-share-toast">Copied to clipboard!</div>}
         {adminConfirmModal}
+        {showRetryConfirm && (
+          <ConfirmModal
+            title="Use Racer Do-Over?"
+            message="This replaces today's time with whatever you post this run. Your current time stays until you finish the new one."
+            actions={[
+              { label: retryBusy ? 'Starting…' : 'Retry Today', className: 'golf-btn', onClick: handleUseRetry },
+              { label: 'Cancel', className: 'golf-modal-btn', onClick: () => setShowRetryConfirm(false) },
+            ]}
+          />
+        )}
       </div>
     );
   }

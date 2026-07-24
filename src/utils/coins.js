@@ -17,6 +17,25 @@ export function bonusDateStr() {
   return new Date().toLocaleDateString('en-CA', { timeZone: 'America/Chicago' });
 }
 
+/** Yesterday's date string in Central Time — computed from bonusDateStr's own
+ *  date parts in UTC so DST can't shift it (same trick as thisWeekStr). */
+function bonusYesterdayStr() {
+  const [y, m, d] = bonusDateStr().split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  dt.setUTCDate(dt.getUTCDate() - 1);
+  return dt.toISOString().slice(0, 10);
+}
+
+/** Streak-scaled bonus: claiming on the day right after your last claim
+ *  extends the streak (+1), any gap resets it to 1 — so the payout is
+ *  DAILY_BONUS_AMOUNT * streak (100, then 200, then 300, ...). */
+function nextBonusStreak(lastBonusDate, bonusStreak) {
+  return lastBonusDate === bonusYesterdayStr() ? (bonusStreak || 0) + 1 : 1;
+}
+export function nextBonusAmount(lastBonusDate, bonusStreak) {
+  return DAILY_BONUS_AMOUNT * nextBonusStreak(lastBonusDate, bonusStreak);
+}
+
 /** Reads (and lazily initializes) a user's coin balance. */
 export async function getOrInitUserCoins(uid) {
   if (!uid) return STARTING_COINS;
@@ -52,6 +71,7 @@ export function listenUserCoins(uid, callback) {
         callback({
           coins: typeof data.coins === 'number' ? data.coins : STARTING_COINS,
           lastBonusDate: data.lastBonusDate || null,
+          bonusStreak: typeof data.bonusStreak === 'number' ? data.bonusStreak : 0,
         });
       },
       () => { retryTimer = setTimeout(attach, 1500); }
@@ -78,30 +98,34 @@ export function secondsUntilNextBonus() {
 }
 
 /**
- * Claims today's +100 coin bonus if it hasn't been claimed since midnight CT.
- * Returns `{ claimed: boolean }`. Throws only on genuine failures (network
+ * Claims today's streak-scaled coin bonus if it hasn't been claimed since
+ * midnight CT: DAILY_BONUS_AMOUNT * streak, where the streak extends by 1
+ * when the last claim was yesterday and resets to 1 on any gap. Returns
+ * `{ claimed, amount, streak }`. Throws only on genuine failures (network
  * etc.) so callers can surface a retry message.
  *
- * Implementation note: this is a blind `increment(+100)` — no read, no
- * transaction. The server applies the increment to the REAL balance, so the
- * security rules' exact-+100 check always matches (the old read-then-write
- * transaction could race other app writes and get rejected server-side,
- * which surfaced as "check your connection" errors on perfectly good
- * connections). Idempotency comes from the rules themselves: they require
+ * Reads the current streak/date first (not a transaction — a plain read,
+ * matching every other coin-adjusting helper here) so it knows how much to
+ * grant; idempotency still comes from the rules themselves, which require
  * lastBonusDate to actually CHANGE, so a second claim on the same CT day is
  * rejected as permission-denied — which we translate to { claimed: false },
- * not an error.
+ * not an error, whether it's a genuine repeat or a race with another tab.
  */
 export async function claimDailyBonus(uid, _retried = false) {
   if (!uid) return { claimed: false };
   const ref = doc(db, 'users', uid);
   try {
+    const snap = await getDoc(ref);
+    const data = snap.exists() ? snap.data() : {};
+    const streak = nextBonusStreak(data.lastBonusDate || null, data.bonusStreak || 0);
+    const amount = DAILY_BONUS_AMOUNT * streak;
     await updateDoc(ref, {
-      coins: increment(DAILY_BONUS_AMOUNT),
+      coins: increment(amount),
       lastBonusDate: bonusDateStr(),
       lastDailyBonusAt: serverTimestamp(),
+      bonusStreak: streak,
     });
-    return { claimed: true };
+    return { claimed: true, amount, streak };
   } catch (err) {
     // Already claimed today (the rules refuse a same-date rewrite) — done.
     if (err?.code === 'permission-denied') return { claimed: false };

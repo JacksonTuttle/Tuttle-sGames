@@ -315,7 +315,7 @@
   50%      { transform: translateY(-7px); }
 }
 
-/* ── COIN BALANCE CHIP — always visible on the Games page ── */
+/* ── DAILY BONUS CLAIMED CONFIRMATION — brief, shown only right after claiming ── */
 .games-coins-chip {
   display: flex;
   align-items: center;

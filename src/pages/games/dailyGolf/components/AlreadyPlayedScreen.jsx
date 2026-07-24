@@ -7,7 +7,7 @@ import { chipClass } from '../utils/scoring';
 
 export default function AlreadyPlayedScreen({
   score, leaderboard, lbLoaded, myUid, todayHoles, shareToast,
-  onShare, onBack, onPractice, onAdminResetScores, onAdminChangeCourse,
+  onShare, onBack, onPractice, retryAvailable, onRetry, onAdminResetScores, onAdminChangeCourse,
 }) {
   const rel    = score.scoreToPar;
   const relStr = rel === 0 ? 'Even' : rel > 0 ? `+${rel}` : `${rel}`;
@@ -44,6 +44,11 @@ export default function AlreadyPlayedScreen({
           <button className="dg-btn" style={{ marginTop: 8 }} onClick={onPractice}>
             Practice Round
           </button>
+          {retryAvailable && (
+            <button className="dg-btn" style={{ marginTop: 8, background: 'rgba(192,132,252,0.14)', color: '#c084fc', border: '1px solid rgba(192,132,252,0.4)' }} onClick={onRetry}>
+              🔁 Use Golf Do-Over
+            </button>
+          )}
           {onAdminResetScores && (
             <button className="dg-btn" style={adminBtnStyle} onClick={onAdminResetScores}>
               Admin: Reset Scores

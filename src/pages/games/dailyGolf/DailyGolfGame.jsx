@@ -12,7 +12,7 @@ import {
   fetchCourseOverride, setCourseOverride, settleDailyPlacements,
 } from '../../../utils/dailyGolf';
 import { setActiveGame, clearActiveGame } from '../../../utils/friends';
-import { fetchEquipped } from '../../../utils/shop';
+import { fetchEquipped, fetchRetryState, spendRetryToken } from '../../../utils/shop';
 import DailyGolfScene from './DailyGolfScene';
 import DailyGolfRules from './DailyGolfRules';
 import RulesButton from '../../../components/RulesButton';
@@ -70,6 +70,9 @@ export default function DailyGolfGame() {
   const meterZoneTimerRef = useRef(null);
   const [meterZone, setMeterZone] = useState(null);
   const [cosmetics, setCosmetics] = useState({});
+  const [retryState, setRetryState] = useState({ inventory: [], lastGolfRetryDate: null });
+  const [retryBusy, setRetryBusy] = useState(false);
+  const [showRetryConfirm, setShowRetryConfirm] = useState(false);
   const handleMeterResult = useCallback((zone) => {
     setMeterZone(zone);
     clearTimeout(meterZoneTimerRef.current);
@@ -119,6 +122,35 @@ export default function DailyGolfGame() {
   }, [bootState]);
 
   useEffect(() => { fetchEquipped(user?.uid).then(setCosmetics); }, [user?.uid]);
+  useEffect(() => { fetchRetryState(user?.uid).then(setRetryState); }, [user?.uid]);
+
+  const retryAvailable = retryState.inventory.includes('retry_daily_golf')
+    && retryState.lastGolfRetryDate !== dateStr.current;
+
+  const handleUseRetry = async () => {
+    if (!user?.uid || retryBusy) return;
+    setRetryBusy(true);
+    try {
+      await spendRetryToken(user.uid, 'retry_daily_golf', dateStr.current);
+      setRetryState(s => ({
+        ...s,
+        inventory: s.inventory.filter(id => id !== 'retry_daily_golf'),
+        lastGolfRetryDate: dateStr.current,
+      }));
+      setShowRetryConfirm(false);
+      isPracticeRef.current = false;
+      setHoleStrokes([]);
+      setShowGameOver(false);
+      setSubmitted(false);
+      setSubmitError(false);
+      initHole(todayHoles, 0);
+      setBootState('done');
+    } catch (e) {
+      console.error('Retry token use failed:', e);
+      setShowRetryConfirm(false);
+    }
+    setRetryBusy(false);
+  };
 
   // ── BOOT ───────────────────────────────────────────────────────────────────
   useEffect(() => {
@@ -337,13 +369,15 @@ export default function DailyGolfGame() {
         const totalStrokes = completed.reduce((a, b) => a + b, 0);
         const totalPar     = todayHoles.reduce((a, h) => a + h.par, 0);
         const scoreToPar = totalStrokes - totalPar;
-        submitDailyGolfScore({
-          uid: user.uid,
+        const scoreRecord = {
+          date: dateStr.current, uid: user.uid,
           name: user.displayName || 'Player',
           photoURL: myPhotoURL || user.photoURL || null,
-          totalStrokes, holeStrokes: completed, totalPar,
-        }).then(() => {
+          totalStrokes, holeStrokes: completed, totalPar, scoreToPar,
+        };
+        submitDailyGolfScore(scoreRecord).then(() => {
           setSubmitted(true);
+          setTodayScore(scoreRecord); // keeps "already played" in sync after a retry
           updateGolfStats(user.uid, { totalStrokes, scoreToPar, dateStr: dateStr.current });
         }).catch((e) => { console.error('Daily golf score submit failed:', e); setSubmitError(true); });
       } else {
@@ -535,10 +569,22 @@ export default function DailyGolfGame() {
       onShare={handleShare}
       onBack={() => setBootState('menu')}
       onPractice={() => { isPracticeRef.current = true; initHole(todayHoles, 0); setHoleStrokes([]); setBootState('done'); }}
+      retryAvailable={retryAvailable}
+      onRetry={() => setShowRetryConfirm(true)}
       onAdminResetScores={admin ? handleAdminResetScores : null}
       onAdminChangeCourse={admin ? handleAdminChangeCourse : null}
     />
     {adminConfirmModal}
+    {showRetryConfirm && (
+      <ConfirmModal
+        title="Use Golf Do-Over?"
+        message="This replaces today's score with whatever you shoot this round. Your current score stays until you finish the new one."
+        actions={[
+          { label: retryBusy ? 'Starting…' : 'Retry Today', className: 'golf-btn', onClick: handleUseRetry },
+          { label: 'Cancel', className: 'golf-modal-btn', onClick: () => setShowRetryConfirm(false) },
+        ]}
+      />
+    )}
     </>
   );
 
@@ -656,7 +702,7 @@ export default function DailyGolfGame() {
       })()}
 
       <div className="dg-canvas-wrap">
-        {hole?.wind && (
+        {hole?.wind && (hole.wind.dx !== 0 || hole.wind.dy !== 0) && (
           <div className="dg-wind-overlay" ref={windOverlayRef} aria-hidden="true">
             {[0, 1, 2, 3, 4, 5].map(i => (
               <div

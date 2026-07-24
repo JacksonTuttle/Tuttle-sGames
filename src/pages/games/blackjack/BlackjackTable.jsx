@@ -9,7 +9,7 @@ import ConfirmModal from '../../../components/ConfirmModal';
 import RulesButton from '../../../components/RulesButton';
 import { BlackjackRules } from './BlackjackHowToPlay';
 import { shortName } from '../../../utils/format';
-import { listenUserCoins, claimDailyBonus, canClaimDailyBonus, secondsUntilNextBonus, DAILY_BONUS_AMOUNT, STARTING_COINS } from '../../../utils/coins';
+import { listenUserCoins, STARTING_COINS } from '../../../utils/coins';
 import { useMyPhotoURL } from '../../../hooks/useMyPhotoURL';
 import { setActiveGame, clearActiveGame } from '../../../utils/friends';
 import { playTurnChime, playBJWinSound, playBJLoseSound, playCardDrawSound } from '../../../utils/sound';
@@ -528,11 +528,6 @@ export default function BlackjackTable() {
     return () => clearTimeout(timer);
   }, [autoRebet, table?.phase, table?.roundNumber, coinsData.coins, myUid]);
 
-  const handleClaimBonus = useCallback(async () => {
-    if (!myUid) return;
-    await claimDailyBonus(myUid).catch(() => {}); // listener reflects the result; errors just leave the button available
-  }, [myUid]);
-
   // ── LOADING GUARD ─────────────────────────────────────────────────────────
   if (loading || !table) {
     return (
@@ -557,9 +552,6 @@ export default function BlackjackTable() {
   const dealerValue = table.dealer.cards.every(c => c.faceUp) ? handValue(table.dealer.cards).value : null;
 
   const secondsLeft = (deadline) => Math.max(0, Math.ceil(((deadline || 0) - now) / 1000));
-
-  const claimable = canClaimDailyBonus(coinsData.lastBonusDate);
-  const bonusSeconds = claimable ? 0 : secondsUntilNextBonus();
 
   const seatRows = buildSeatRows();
 
@@ -598,9 +590,6 @@ export default function BlackjackTable() {
         </span>
         <div style={{ textAlign: 'right' }}>
           <div className="bj-coins">🪙 {coinsData.coins}</div>
-          {claimable && (
-            <button className="golf-btn small primary" onClick={handleClaimBonus}>Claim +{DAILY_BONUS_AMOUNT}</button>
-          )}
         </div>
       </div>
 

@@ -58,40 +58,90 @@ describe('canClaimDailyBonus / secondsUntilNextBonus', () => {
 });
 
 describe('claimDailyBonus', () => {
-  it('claims via a blind server-side increment (+100) with today stamped', async () => {
+  it('claims +100 with today stamped and a fresh streak of 1 when there is no prior claim', async () => {
+    mockGetDoc.mockResolvedValue({ exists: () => false, data: () => ({}) });
     mockUpdateDoc.mockResolvedValue();
     const result = await coins.claimDailyBonus('uid1');
-    expect(result).toEqual({ claimed: true });
+    expect(result).toEqual({ claimed: true, amount: 100, streak: 1 });
     expect(mockUpdateDoc).toHaveBeenCalledWith(
       expect.anything(),
       {
-        coins: { _increment: coins.DAILY_BONUS_AMOUNT },
+        coins: { _increment: 100 },
         lastBonusDate: coins.bonusDateStr(),
         lastDailyBonusAt: 'SERVER_TS',
+        bonusStreak: 1,
       }
     );
   });
 
+  it('extends the streak (and scales the payout) when the last claim was yesterday', async () => {
+    const [y, m, d] = coins.bonusDateStr().split('-').map(Number);
+    const yesterday = new Date(Date.UTC(y, m - 1, d));
+    yesterday.setUTCDate(yesterday.getUTCDate() - 1);
+    const yesterdayStr = yesterday.toISOString().slice(0, 10);
+    mockGetDoc.mockResolvedValue({ exists: () => true, data: () => ({ lastBonusDate: yesterdayStr, bonusStreak: 2 }) });
+    mockUpdateDoc.mockResolvedValue();
+    const result = await coins.claimDailyBonus('uid1');
+    expect(result).toEqual({ claimed: true, amount: 300, streak: 3 });
+    expect(mockUpdateDoc).toHaveBeenCalledWith(
+      expect.anything(),
+      {
+        coins: { _increment: 300 },
+        lastBonusDate: coins.bonusDateStr(),
+        lastDailyBonusAt: 'SERVER_TS',
+        bonusStreak: 3,
+      }
+    );
+  });
+
+  it('resets the streak to 1 when the last claim was not yesterday', async () => {
+    mockGetDoc.mockResolvedValue({ exists: () => true, data: () => ({ lastBonusDate: '2020-01-01', bonusStreak: 9 }) });
+    mockUpdateDoc.mockResolvedValue();
+    const result = await coins.claimDailyBonus('uid1');
+    expect(result).toEqual({ claimed: true, amount: 100, streak: 1 });
+  });
+
   it('treats a rules rejection (already claimed today) as claimed:false, not an error', async () => {
+    mockGetDoc.mockResolvedValue({ exists: () => false, data: () => ({}) });
     mockUpdateDoc.mockRejectedValue({ code: 'permission-denied' });
     const result = await coins.claimDailyBonus('uid1');
     expect(result).toEqual({ claimed: false });
   });
 
   it('creates the starting profile doc then retries when no doc exists', async () => {
+    mockGetDoc.mockResolvedValue({ exists: () => false, data: () => ({}) });
     mockUpdateDoc
       .mockRejectedValueOnce({ code: 'not-found' })
       .mockResolvedValueOnce();
     mockSetDoc.mockResolvedValue();
     const result = await coins.claimDailyBonus('uid1');
-    expect(result).toEqual({ claimed: true });
+    expect(result).toEqual({ claimed: true, amount: 100, streak: 1 });
     expect(mockSetDoc).toHaveBeenCalledWith(expect.anything(), { coins: coins.STARTING_COINS }, { merge: true });
     expect(mockUpdateDoc).toHaveBeenCalledTimes(2);
   });
 
   it('rethrows genuine failures so the UI can show a retry message', async () => {
+    mockGetDoc.mockResolvedValue({ exists: () => false, data: () => ({}) });
     mockUpdateDoc.mockRejectedValue({ code: 'unavailable' });
     await expect(coins.claimDailyBonus('uid1')).rejects.toMatchObject({ code: 'unavailable' });
+  });
+});
+
+describe('nextBonusAmount', () => {
+  it('is the base amount with no prior claim', () => {
+    expect(coins.nextBonusAmount(null, 0)).toBe(100);
+  });
+
+  it('resets to the base amount after a gap', () => {
+    expect(coins.nextBonusAmount('2020-01-01', 9)).toBe(100);
+  });
+
+  it('scales with the streak when the last claim was yesterday', () => {
+    const [y, m, d] = coins.bonusDateStr().split('-').map(Number);
+    const yesterday = new Date(Date.UTC(y, m - 1, d));
+    yesterday.setUTCDate(yesterday.getUTCDate() - 1);
+    const yesterdayStr = yesterday.toISOString().slice(0, 10);
+    expect(coins.nextBonusAmount(yesterdayStr, 2)).toBe(300);
   });
 });
 

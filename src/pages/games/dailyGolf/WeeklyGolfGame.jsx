@@ -522,7 +522,7 @@ export default function WeeklyGolfGame() {
       })()}
 
       <div className="dg-canvas-wrap">
-        {hole?.wind && (
+        {hole?.wind && (hole.wind.dx !== 0 || hole.wind.dy !== 0) && (
           <div className="dg-wind-overlay" ref={windOverlayRef} aria-hidden="true">
             {[0, 1, 2, 3, 4, 5].map(i => (
               <div

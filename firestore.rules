@@ -11,14 +11,14 @@ service cloud.firestore {
     // Fields on users/{uid} that must never move except through one of the
     // narrow, invariant-checked rules below (never a free-form self-write).
     function protectedUserFields() {
-      return ['coins', 'lastBonusDate', 'lastDailyBonusAt', 'lastWinAt',
+      return ['coins', 'lastBonusDate', 'lastDailyBonusAt', 'bonusStreak', 'lastWinAt',
               'winStreak', 'longestWinStreak', 'stats',
               'golfWins', 'golfRunnerUps', 'golfThirds', 'golfPlacementsThrough',
               'golfPlayed', 'golfBestScore', 'golfBestScoreToPar', 'golfBestDate',
               'weeklyGolfWins', 'weeklyGolfRunnerUps', 'weeklyGolfThirds', 'weeklyGolfPlacementsThrough',
               'racerWins', 'racerRunnerUps', 'racerThirds', 'racerPlacementsThrough',
               'bjLastSettledRound', 'crapsLastRollAt',
-              'inventory', 'equipped'];
+              'inventory', 'equipped', 'lastGolfRetryDate', 'lastRacerRetryDate'];
     }
 
     // Shop catalog prices — must match SHOP_ITEMS in src/utils/shop.js.
@@ -29,7 +29,8 @@ service cloud.firestore {
         'trail_red': 1000, 'trail_blue': 1000, 'trail_rainbow': 1000,
         'explode_fireworks': 2000, 'explode_confetti': 2000, 'explode_geyser': 2000,
         'tag_goober': 15000, 'tag_girlfriend': 15000, 'tag_champ': 15000, 'tag_2nd': 15000,
-        'tag_loser': 15000
+        'tag_loser': 15000,
+        'retry_daily_golf': 10000, 'retry_daily_racer': 10000
       };
     }
 
@@ -60,6 +61,20 @@ service cloud.firestore {
         )
         && newEquipped.diff(oldEquipped).affectedKeys().hasOnly(['tag'])
         && (newEquipped.get('tag', null) == null || newEquipped.get('tag', null) in newInv);
+    }
+
+    // Spending a retry token drops exactly that one item from inventory and
+    // stamps the matching date field — no coins move (already paid for it
+    // at purchase). The date field must actually CHANGE (blocks re-using a
+    // re-bought token the same day), same anti-replay trick as the bonus.
+    function isValidRetryUse(before, after, itemId, dateField) {
+      let oldInv = before.get('inventory', []);
+      let newInv = after.get('inventory', []);
+      return after.diff(before).affectedKeys().hasOnly(['inventory', dateField])
+        && newInv.size() == oldInv.size() - 1
+        && oldInv.hasAll(newInv)
+        && tagWasRemoved(oldInv, newInv, itemId)
+        && before.get(dateField, '') != after.get(dateField, '');
     }
 
     // A purchase appends exactly one NEW catalog item to the inventory and
@@ -95,9 +110,17 @@ service cloud.firestore {
     // actually advance — closes both the read-then-write race (Firestore
     // re-validates against the true committed doc, not a stale client read)
     // and the "just setDoc coins:999999 / lastBonusDate:null" direct exploit.
+    // The streak itself is self-reported (a gap resets it, consecutive days
+    // extend it — same trust model as every other self-reported date field
+    // here), but it's bounded to move by at most 1 per claim: either reset
+    // to 1 or exactly prevStreak + 1, never an arbitrary jump. The payout
+    // must then match DAILY_BONUS_AMOUNT(100) * that streak exactly.
     function isValidBonusClaim(before, after) {
-      return after.diff(before).affectedKeys().hasOnly(['coins', 'lastBonusDate', 'lastDailyBonusAt'])
-        && after.get('coins', 0) == before.get('coins', 100) + 100
+      let prevStreak = before.get('bonusStreak', 0);
+      let newStreak  = after.get('bonusStreak', 0);
+      return after.diff(before).affectedKeys().hasOnly(['coins', 'lastBonusDate', 'lastDailyBonusAt', 'bonusStreak'])
+        && (newStreak == 1 || newStreak == prevStreak + 1)
+        && after.get('coins', 0) == before.get('coins', 100) + 100 * newStreak
         && before.get('lastBonusDate', '') != after.get('lastBonusDate', '');
     }
 
@@ -268,6 +291,10 @@ service cloud.firestore {
         && isValidEquip(resource.data, request.resource.data);
       allow update: if request.auth != null && request.auth.uid == uid
         && isValidTagResell(resource.data, request.resource.data);
+      allow update: if request.auth != null && request.auth.uid == uid
+        && isValidRetryUse(resource.data, request.resource.data, 'retry_daily_golf', 'lastGolfRetryDate');
+      allow update: if request.auth != null && request.auth.uid == uid
+        && isValidRetryUse(resource.data, request.resource.data, 'retry_daily_racer', 'lastRacerRetryDate');
 
       // Friends system: anyone can add/remove themselves from another user's
       // denormalized friendUids list (used to keep both sides in sync).
