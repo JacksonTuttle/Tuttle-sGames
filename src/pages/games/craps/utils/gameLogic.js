@@ -171,6 +171,32 @@ export function addOdds(state, betType, amount, key) {
   return { ...state, bets };
 }
 
+/** Takes down ONE specific bet before it clears the standard way. Pass Line
+ *  / Don't Pass — and a Come/Don't Come entry that's already found its own
+ *  point — are contract bets and can't be removed once live, same rule as
+ *  clearAllBets below; everything else can be taken down any time before a
+ *  roll. `key` is the place/hardway number, or the come-point number for a
+ *  live come/dontCome entry (omit/null to drop only the not-yet-pointed
+ *  ones, which is all a fresh Come/Don't Come tap can ever produce). */
+export function removeBet(state, betType, key) {
+  const bets = { ...state.bets };
+  if (betType === 'passLine' || betType === 'dontPass') {
+    return state;
+  } else if (betType === 'come' || betType === 'dontCome') {
+    if (key != null) return state; // an established point is a contract bet
+    bets[betType] = bets[betType].filter(e => e.point != null);
+  } else if (betType === 'field' || betType === 'anySeven' || betType === 'anyCraps' || betType === 'horn') {
+    bets[betType] = 0;
+  } else if (betType === 'place') {
+    bets.place = { ...bets.place, [key]: 0 };
+  } else if (betType === 'hardways') {
+    bets.hardways = { ...bets.hardways, [key]: 0 };
+  } else {
+    return state;
+  }
+  return { ...state, bets };
+}
+
 /** Clears every live bet EXCEPT Pass Line / Don't Pass — those are "contract"
  *  bets on a real table, live the moment they're placed and can't be picked
  *  back up until they resolve. Does not touch phase/point/history. */

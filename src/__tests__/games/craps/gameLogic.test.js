@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  rollDice, createInitialState, placeBet, addOdds, clearAllBets, totalAtRisk,
+  rollDice, createInitialState, placeBet, addOdds, removeBet, clearAllBets, totalAtRisk,
   resolveRoll, POINT_ODDS, PLACE_ODDS, HARDWAY_ODDS, FIELD_PAYOUT,
   PLACE_NUMBERS, HARDWAY_NUMBERS, CRAPLESS_POINTS, NUMBER_NICKNAMES, numberCallLine,
 } from '../../../pages/games/craps/utils/gameLogic';
@@ -435,6 +435,63 @@ describe('numberCallLine', () => {
       expect(numberCallLine(n, true)).not.toBe(numberCallLine(n, false));
       expect(numberCallLine(n, true).toLowerCase()).toContain('hard');
     }
+  });
+});
+
+describe('removeBet', () => {
+  it('takes down a single place/hardway/field/prop bet, leaving the rest alone', () => {
+    let state = createInitialState();
+    state = placeBet(state, 'place', 10, 6);
+    state = placeBet(state, 'place', 10, 8);
+    state = placeBet(state, 'hardways', 5, 4);
+    state = placeBet(state, 'field', 20);
+    state = placeBet(state, 'anySeven', 15);
+    state = placeBet(state, 'anyCraps', 8);
+    state = placeBet(state, 'horn', 12);
+
+    state = removeBet(state, 'place', 6);
+    expect(state.bets.place[6]).toBe(0);
+    expect(state.bets.place[8]).toBe(10); // untouched
+
+    state = removeBet(state, 'hardways', 4);
+    expect(state.bets.hardways[4]).toBe(0);
+
+    state = removeBet(state, 'field');
+    expect(state.bets.field).toBe(0);
+
+    state = removeBet(state, 'anySeven');
+    expect(state.bets.anySeven).toBe(0);
+    state = removeBet(state, 'anyCraps');
+    expect(state.bets.anyCraps).toBe(0);
+    state = removeBet(state, 'horn');
+    expect(state.bets.horn).toBe(0);
+  });
+
+  it('cannot remove Pass Line or Don\'t Pass — contract bets', () => {
+    let state = createInitialState();
+    state = placeBet(state, 'passLine', 10);
+    state = removeBet(state, 'passLine');
+    expect(state.bets.passLine.amount).toBe(10);
+  });
+
+  it('removes a fresh (not-yet-pointed) Come/Don\'t Come bet', () => {
+    let state = createInitialState();
+    state = placeBet(state, 'come', 10);
+    state = placeBet(state, 'dontCome', 10);
+    state = removeBet(state, 'come');
+    state = removeBet(state, 'dontCome');
+    expect(state.bets.come).toHaveLength(0);
+    expect(state.bets.dontCome).toHaveLength(0);
+  });
+
+  it('cannot remove a Come/Don\'t Come bet that already has its own point — a contract bet too', () => {
+    let state = createInitialState();
+    state = placeBet(state, 'come', 10);
+    let r = resolveRoll(state, 2, 2); // come bet's own point becomes 4
+    state = r.state;
+    expect(state.bets.come).toEqual([{ point: 4, amount: 10, odds: 0 }]);
+    state = removeBet(state, 'come', 4);
+    expect(state.bets.come).toEqual([{ point: 4, amount: 10, odds: 0 }]); // untouched
   });
 });
 

@@ -170,8 +170,22 @@
 .craps-place-row.off .craps-spot { opacity: 0.55; }
 .craps-place-row.off .craps-spot .craps-chip { filter: grayscale(0.6); }
 
+/* .craps-spot is now just a positioning wrapper (div) so the remove button
+   can sit in its corner — the actual clickable card is .craps-spot-main. */
 .craps-spot {
   position: relative;
+  border-radius: 8px;
+  background: rgba(255,255,255,0.05);
+  border: 1px solid rgba(212,175,106,0.3);
+}
+
+.craps-spot.highlight {
+  border-color: var(--gold-bright);
+  box-shadow: 0 0 0 1px var(--gold-bright), 0 0 12px rgba(212,175,106,0.4);
+}
+
+.craps-spot-main {
+  width: 100%;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -179,22 +193,16 @@
   gap: 2px;
   min-height: 52px;
   padding: 6px 4px;
-  border-radius: 8px;
-  background: rgba(255,255,255,0.05);
-  border: 1px solid rgba(212,175,106,0.3);
+  background: transparent;
+  border: none;
   color: var(--ink);
   cursor: pointer;
   -webkit-appearance: none;
   appearance: none;
 }
 
-.craps-spot:active { transform: translateY(1px); }
-.craps-spot:disabled { opacity: 0.5; cursor: not-allowed; }
-
-.craps-spot.highlight {
-  border-color: var(--gold-bright);
-  box-shadow: 0 0 0 1px var(--gold-bright), 0 0 12px rgba(212,175,106,0.4);
-}
+.craps-spot-main:active { transform: translateY(1px); }
+.craps-spot-main:disabled { opacity: 0.5; cursor: not-allowed; }
 
 .craps-spot-label {
   font-family: var(--font-display);
@@ -209,8 +217,40 @@
   letter-spacing: 0.04em;
 }
 
+/* Small "take it down" button pinned to a spot's corner — shown only when
+   that spot actually has money on it and it's removable (see gameLogic.js's
+   removeBet: Pass Line/Don't Pass and an established Come/Don't Come point
+   never get one, since those are contract bets). */
+.craps-spot-remove {
+  position: absolute;
+  top: -7px;
+  right: -7px;
+  width: 19px;
+  height: 19px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #1f2937;
+  border: 1px solid rgba(255,255,255,0.45);
+  color: #fff;
+  font-size: 0.72rem;
+  line-height: 1;
+  cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
+  z-index: 2;
+}
+
+.craps-spot-remove:disabled { opacity: 0.5; cursor: not-allowed; }
+
 /* ── FIELD ── */
 .craps-field-row {
+  position: relative;
+}
+
+.craps-field-main {
+  width: 100%;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -226,7 +266,7 @@
   appearance: none;
 }
 
-.craps-field-row:disabled { opacity: 0.5; cursor: not-allowed; }
+.craps-field-main:disabled { opacity: 0.5; cursor: not-allowed; }
 
 .craps-field-nums {
   font-size: 0.72rem;

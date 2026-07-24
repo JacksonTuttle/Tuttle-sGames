@@ -11,7 +11,7 @@ import { announce, announceSequence } from '../../../utils/announcer';
 import { getAnnouncerEnabled, setAnnouncerEnabled } from '../../../utils/preferences';
 import { BET_DENOMINATIONS } from '../blackjack/utils/gameLogic';
 import {
-  createInitialState, placeBet, addOdds, clearAllBets, totalAtRisk, resolveRoll, rollDice,
+  createInitialState, placeBet, addOdds, removeBet, clearAllBets, totalAtRisk, resolveRoll, rollDice,
   numberCallLine, PLACE_NUMBERS, HARDWAY_NUMBERS, HARDWAY_ODDS,
 } from './utils/gameLogic';
 import DiceRollOverlay from './components/DiceRollOverlay';
@@ -51,13 +51,20 @@ function Chip({ amount }) {
   );
 }
 
-function BetSpot({ label, sub, amount, onClick, highlight, disabled, className }) {
+function BetSpot({ label, sub, amount, onClick, onRemove, highlight, disabled, className }) {
   return (
-    <button className={`craps-spot${highlight ? ' highlight' : ''}${className ? ` ${className}` : ''}`} onClick={onClick} disabled={disabled}>
-      <span className="craps-spot-label">{label}</span>
-      {sub && <span className="craps-spot-sub">{sub}</span>}
-      {amount > 0 && <Chip amount={amount} />}
-    </button>
+    <div className={`craps-spot${highlight ? ' highlight' : ''}${className ? ` ${className}` : ''}`}>
+      <button className="craps-spot-main" onClick={onClick} disabled={disabled}>
+        <span className="craps-spot-label">{label}</span>
+        {sub && <span className="craps-spot-sub">{sub}</span>}
+        {amount > 0 && <Chip amount={amount} />}
+      </button>
+      {onRemove && amount > 0 && (
+        <button className="craps-spot-remove" onClick={onRemove} disabled={disabled} aria-label={`Remove ${label} bet`} title={`Remove ${label} bet`}>
+          ×
+        </button>
+      )}
+    </div>
   );
 }
 
@@ -164,6 +171,10 @@ export default function CrapsGame() {
     if (rolling || !canAfford(chip)) return;
     setGame(g => addOdds(g, betType, chip, key));
   };
+  const handleRemove = (betType, key) => {
+    if (rolling) return;
+    setGame(g => removeBet(g, betType, key));
+  };
   const handleClear = () => { if (!rolling) setGame(g => clearAllBets(g)); };
 
   // The outcome is decided immediately (same fairness as the old tick-based
@@ -263,14 +274,20 @@ export default function CrapsGame() {
             {PLACE_NUMBERS.map(n => (
               <BetSpot
                 key={n} label={PLACE_LABELS[n]} sub="Place" amount={game.bets.place[n]} disabled={rolling}
-                onClick={() => handleBet('place', n)}
+                onClick={() => handleBet('place', n)} onRemove={() => handleRemove('place', n)}
               />
             ))}
           </div>
 
           <div className="craps-come-row">
-            <BetSpot label="Come" amount={sumArr(game.bets.come.filter(e => e.point == null))} disabled={rolling} onClick={() => handleBet('come')} />
-            <BetSpot label="Don't Come Bar" amount={sumArr(game.bets.dontCome.filter(e => e.point == null))} disabled={rolling} onClick={() => handleBet('dontCome')} />
+            <BetSpot
+              label="Come" amount={sumArr(game.bets.come.filter(e => e.point == null))} disabled={rolling}
+              onClick={() => handleBet('come')} onRemove={() => handleRemove('come')}
+            />
+            <BetSpot
+              label="Don't Come Bar" amount={sumArr(game.bets.dontCome.filter(e => e.point == null))} disabled={rolling}
+              onClick={() => handleBet('dontCome')} onRemove={() => handleRemove('dontCome')}
+            />
           </div>
 
           {(comePoints.length > 0 || dontComePoints.length > 0) && (
@@ -295,18 +312,24 @@ export default function CrapsGame() {
           <div className="craps-prop-strip">
             <BetSpot
               label="Seven" sub="4 to 1" amount={game.bets.anySeven} disabled={rolling}
-              onClick={() => handleBet('anySeven')} className="craps-spot-seven"
+              onClick={() => handleBet('anySeven')} onRemove={() => handleRemove('anySeven')} className="craps-spot-seven"
             />
             <div className="craps-prop-row">
-              <BetSpot label="Horn Bet" sub="15 / 30 to 1" amount={game.bets.horn} disabled={rolling} onClick={() => handleBet('horn')} />
-              <BetSpot label="Any Craps" sub="7 to 1" amount={game.bets.anyCraps} disabled={rolling} onClick={() => handleBet('anyCraps')} />
+              <BetSpot
+                label="Horn Bet" sub="15 / 30 to 1" amount={game.bets.horn} disabled={rolling}
+                onClick={() => handleBet('horn')} onRemove={() => handleRemove('horn')}
+              />
+              <BetSpot
+                label="Any Craps" sub="7 to 1" amount={game.bets.anyCraps} disabled={rolling}
+                onClick={() => handleBet('anyCraps')} onRemove={() => handleRemove('anyCraps')}
+              />
             </div>
             <div className="craps-hardways-row">
               {HARDWAY_NUMBERS.map(n => (
                 <BetSpot
                   key={n} label={`Hard ${n}`} sub={`${HARDWAY_ODDS[n][0]}:${HARDWAY_ODDS[n][1]}`}
                   amount={game.bets.hardways[n]} disabled={rolling}
-                  onClick={() => handleBet('hardways', n)}
+                  onClick={() => handleBet('hardways', n)} onRemove={() => handleRemove('hardways', n)}
                 />
               ))}
             </div>
@@ -317,13 +340,20 @@ export default function CrapsGame() {
             </div>
           </div>
 
-          <button className="craps-field-row" disabled={rolling} onClick={() => handleBet('field')}>
-            <span className="craps-field-nums">
-              <span className="craps-field-circle">2</span> 3 &nbsp; 4 &nbsp; 9 &nbsp; 10 &nbsp; 11 &nbsp; <span className="craps-field-circle">12</span>
-            </span>
-            <span className="craps-field-label">FIELD</span>
-            {game.bets.field > 0 && <Chip amount={game.bets.field} />}
-          </button>
+          <div className="craps-field-row">
+            <button className="craps-field-main" disabled={rolling} onClick={() => handleBet('field')}>
+              <span className="craps-field-nums">
+                <span className="craps-field-circle">2</span> 3 &nbsp; 4 &nbsp; 9 &nbsp; 10 &nbsp; 11 &nbsp; <span className="craps-field-circle">12</span>
+              </span>
+              <span className="craps-field-label">FIELD</span>
+              {game.bets.field > 0 && <Chip amount={game.bets.field} />}
+            </button>
+            {game.bets.field > 0 && (
+              <button className="craps-spot-remove" onClick={() => handleRemove('field')} disabled={rolling} aria-label="Remove Field bet" title="Remove Field bet">
+                ×
+              </button>
+            )}
+          </div>
         </div>
       </div>
 
