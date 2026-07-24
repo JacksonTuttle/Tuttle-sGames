@@ -103,6 +103,7 @@ export default function GamesPage({ onOpenSettings }) {
   const [fcOpen, setFcOpen] = useState(false);
   const [bjOpen, setBjOpen] = useState(false);
   const [crapsOpen, setCrapsOpen] = useState(false);
+  const [rouletteOpen, setRouletteOpen] = useState(false);
   const [dgOpen, setDgOpen] = useState(false);
   const [drOpen, setDrOpen] = useState(false);
 
@@ -110,6 +111,7 @@ export default function GamesPage({ onOpenSettings }) {
   const fcStatus = statusFor(gameStatus, "fivecrowns");
   const bjStatus = statusFor(gameStatus, "blackjack");
   const crapsStatus = statusFor(gameStatus, "craps");
+  const rouletteStatus = statusFor(gameStatus, "roulette");
   const dgStatus = statusFor(gameStatus, "dailyGolf");
   const drStatus = statusFor(gameStatus, "dailyRacer");
   const gpStatus = statusFor(gameStatus, "grandPrix");
@@ -120,6 +122,7 @@ export default function GamesPage({ onOpenSettings }) {
   const showFC   = canSee(fcStatus);
   const showBj   = canSee(bjStatus);
   const showCraps = canSee(crapsStatus);
+  const showRoulette = canSee(rouletteStatus);
   const showDg   = canSee(dgStatus);
   const showDr   = canSee(drStatus);
   const showGrandPrix = canSee(gpStatus);
@@ -444,6 +447,43 @@ export default function GamesPage({ onOpenSettings }) {
             </button>
 
             <button className="game-btn" onClick={() => navigate("/craps/how-to-play")}>
+              How to Play
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* ROULETTE CARD */}
+      {showRoulette && (
+        <div className="game-card" style={{ backgroundImage: "url('/roulette.jpg')" }}>
+          <div className="game-header" onClick={() => setRouletteOpen(!rouletteOpen)}>
+            <h2>
+              Roulette
+              {admin && rouletteStatus !== "enabled" && (
+                <span className={`game-status-badge ${rouletteStatus}`}>{ADMIN_BADGE_LABELS[rouletteStatus]}</span>
+              )}
+            </h2>
+            {rouletteOpen ? <ChevronUp size={24} /> : <ChevronDown size={24} />}
+          </div>
+
+          {rouletteStatus === "test-all" && (
+            <div className="game-test-note">This game is in test mode — you may run into bugs.</div>
+          )}
+
+          <div
+            className="game-expand"
+            style={{
+              maxHeight: rouletteOpen ? "300px" : "0px",
+              opacity: rouletteOpen ? 1 : 0,
+              padding: rouletteOpen ? "15px 0" : "0",
+              pointerEvents: rouletteOpen ? "auto" : "none",
+            }}
+          >
+            <button className="game-btn" onClick={() => navigate("/roulette/table")}>
+              Play
+            </button>
+
+            <button className="game-btn" onClick={() => navigate("/roulette/how-to-play")}>
               How to Play
             </button>
           </div>

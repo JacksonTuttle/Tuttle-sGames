@@ -32,6 +32,8 @@ import BlackjackTable from "./pages/games/blackjack/BlackjackTable";
 import BlackjackHowToPlay from "./pages/games/blackjack/BlackjackHowToPlay";
 import CrapsGame from "./pages/games/craps/CrapsGame";
 import CrapsHowToPlay from "./pages/games/craps/CrapsHowToPlay";
+import RouletteGame from "./pages/games/roulette/RouletteGame";
+import RouletteHowToPlay from "./pages/games/roulette/RouletteHowToPlay";
 import DailyGolfGame from "./pages/games/dailyGolf/DailyGolfGame";
 import WeeklyGolfGame from "./pages/games/dailyGolf/WeeklyGolfGame";
 import DailyRacerGame from "./pages/games/dailyRacer/DailyRacerGame";
@@ -109,6 +111,12 @@ export default function App() {
           <Route element={<GameGate game="craps" />}>
             <Route path="/craps/table" element={<CrapsGame />} />
             <Route path="/craps/how-to-play" element={<CrapsHowToPlay />} />
+          </Route>
+
+          {/* Roulette */}
+          <Route element={<GameGate game="roulette" />}>
+            <Route path="/roulette/table" element={<RouletteGame />} />
+            <Route path="/roulette/how-to-play" element={<RouletteHowToPlay />} />
           </Route>
 
           {/* Golf (mini golf) — daily 5-hole round + weekly 18-hole course */}

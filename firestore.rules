@@ -17,7 +17,7 @@ service cloud.firestore {
               'golfPlayed', 'golfBestScore', 'golfBestScoreToPar', 'golfBestDate',
               'weeklyGolfWins', 'weeklyGolfRunnerUps', 'weeklyGolfThirds', 'weeklyGolfPlacementsThrough',
               'racerWins', 'racerRunnerUps', 'racerThirds', 'racerPlacementsThrough',
-              'bjLastSettledRound', 'crapsLastRollAt',
+              'bjLastSettledRound', 'crapsLastRollAt', 'rouletteLastSpinAt',
               'inventory', 'equipped', 'lastGolfRetryDate', 'lastRacerRetryDate'];
     }
 
@@ -256,6 +256,25 @@ service cloud.firestore {
         && cooledDown;
     }
 
+    // Roulette (solo, admin-test-mode-only): same trade-off and shape as
+    // isValidCrapsRoll above — balance-scaled bound instead of a flat
+    // number, since there's no fixed max-bet here either. The multiplier
+    // is bigger than Craps' (40 vs. 10) because Straight-Up pays a clean
+    // 35:1 with the whole stake winning — the single best per-dollar
+    // payout on this board, higher than anything in Craps — so the bound
+    // needs to scale accordingly.
+    function isValidRouletteRoll(before, after) {
+      let dCoins = after.get('coins', 100) - before.get('coins', 100);
+      let bal = before.get('coins', 100);
+      let prevAt = before.get('rouletteLastSpinAt', timestamp.date(1970, 1, 1));
+      let cooledDown = request.time == after.get('rouletteLastSpinAt', timestamp.date(1970, 1, 1))
+        && request.time > prevAt + duration.value(1, 's');
+      return after.diff(before).affectedKeys().hasOnly(['coins', 'rouletteLastSpinAt'])
+        && dCoins >= -bal - 10
+        && dCoins <= bal * 40 + 5000
+        && cooledDown;
+    }
+
     // ── PROFILES ───────────────────────────────────────────────────────────────
     match /users/{uid} {
       // NOTE: fetchUserProfiles/listenUserProfiles do legitimate bounded
@@ -297,6 +316,8 @@ service cloud.firestore {
         && isValidBlackjackSettlement(uid, resource.data, request.resource.data);
       allow update: if request.auth != null && request.auth.uid == uid
         && isValidCrapsRoll(resource.data, request.resource.data);
+      allow update: if request.auth != null && request.auth.uid == uid
+        && isValidRouletteRoll(resource.data, request.resource.data);
       allow update: if request.auth != null && request.auth.uid == uid
         && isValidShopPurchase(resource.data, request.resource.data);
       allow update: if request.auth != null && request.auth.uid == uid
