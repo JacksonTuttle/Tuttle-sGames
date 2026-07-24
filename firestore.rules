@@ -28,8 +28,9 @@ service cloud.firestore {
         'car_usa': 2000, 'car_gold': 2000, 'ball_usa': 2000, 'ball_gold': 2000,
         'trail_red': 1000, 'trail_blue': 1000, 'trail_rainbow': 1000,
         'explode_fireworks': 2000, 'explode_confetti': 2000, 'explode_geyser': 2000,
+        'cards_shark': 5000,
         'tag_goober': 15000, 'tag_girlfriend': 15000, 'tag_champ': 15000, 'tag_2nd': 15000,
-        'tag_loser': 15000,
+        'tag_loser': 15000, 'tag_gambler': 15000,
         'retry_daily_golf': 10000, 'retry_daily_racer': 10000
       };
     }
@@ -57,7 +58,8 @@ service cloud.firestore {
           tagWasRemoved(oldInv, newInv, 'tag_girlfriend') ||
           tagWasRemoved(oldInv, newInv, 'tag_champ') ||
           tagWasRemoved(oldInv, newInv, 'tag_2nd') ||
-          tagWasRemoved(oldInv, newInv, 'tag_loser')
+          tagWasRemoved(oldInv, newInv, 'tag_loser') ||
+          tagWasRemoved(oldInv, newInv, 'tag_gambler')
         )
         && newEquipped.diff(oldEquipped).affectedKeys().hasOnly(['tag'])
         && (newEquipped.get('tag', null) == null || newEquipped.get('tag', null) in newInv);
@@ -103,6 +105,7 @@ service cloud.firestore {
         && equipSlotOk(after, inv, 'golfBall')
         && equipSlotOk(after, inv, 'golfTrail')
         && equipSlotOk(after, inv, 'holeExplosion')
+        && equipSlotOk(after, inv, 'cardBack')
         && equipSlotOk(after, inv, 'tag');
     }
 

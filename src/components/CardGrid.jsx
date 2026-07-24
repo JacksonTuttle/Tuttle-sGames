@@ -20,6 +20,7 @@ import './Cards.css';
  *   selectableIndices?: number[],
  *   onCardClick?: (index: number) => void,
  *   sizeClass?: string,
+ *   cardBack?: string,
  * }} props
  */
 export default function CardGrid({
@@ -27,6 +28,7 @@ export default function CardGrid({
   selectableIndices = [],
   onCardClick,
   sizeClass = '',
+  cardBack,
 }) {
   const selectableSet = new Set(selectableIndices);
 
@@ -38,6 +40,7 @@ export default function CardGrid({
           card={card}
           selectable={selectableSet.has(idx)}
           onClick={onCardClick ? () => onCardClick(idx) : undefined}
+          cardBack={cardBack}
         />
       ))}
     </div>

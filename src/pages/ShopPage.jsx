@@ -12,6 +12,7 @@ import ConfirmModal from '../components/ConfirmModal';
 import { SHOP_ITEMS, TYPE_LABELS, EQUIP_SLOTS, TAG_RESELL_PRICE, itemById, purchaseItem, equipItem, resellTag, listenTagClaims } from '../utils/shop';
 import { Car } from './games/dailyRacer/DailyRacerScene';
 import { ballMaterialProps } from './games/dailyGolf/scene/ballTexture';
+import '../components/Cards.css';
 import './ShopPage.css';
 
 // The default R3F camera only points at the origin on resize, which these
@@ -94,6 +95,14 @@ function ItemPreview({ item }) {
         {[0, 1, 2, 3, 4].map(i => (
           <span key={i} className={`explode-bit bit-${i} ${item.id === 'explode_confetti' ? 'confetti' : ''}`}>{emoji}</span>
         ))}
+      </div>
+    );
+  }
+  if (item.type === 'cardBack') {
+    const cls = item.id === 'cards_shark' ? 'cardback-shark' : '';
+    return (
+      <div className="shop-prev">
+        <div className={`golf-card face-down ${cls}`} style={{ '--cw': '58px', '--ch': '84px' }} />
       </div>
     );
   }

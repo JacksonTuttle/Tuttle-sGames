@@ -7,6 +7,7 @@ import { useActiveSeatScroll } from '../../../hooks/useActiveSeatScroll';
 import { useTurnAlert } from '../../../hooks/useTurnAlert';
 import { useWinConfetti } from '../../../hooks/useWinConfetti';
 import { recordGameResult, AI_WIN_COINS, HUMAN_WIN_COINS } from '../../../utils/winStreak';
+import { fetchEquipped } from '../../../utils/shop';
 import { setActiveGame, clearActiveGame } from '../../../utils/friends';
 import { useAFKCountdown } from '../../../hooks/useAFKCountdown';
 import { useRoundRevealTransition } from '../../../hooks/useRoundRevealTransition';
@@ -68,6 +69,8 @@ export default function GolfMultiplayerGame() {
 
   const user = auth.currentUser;
   const myUid = user?.uid;
+  const [cardBack, setCardBack] = useState(undefined);
+  useEffect(() => { fetchEquipped(myUid).then(eq => setCardBack(eq.cardBack || undefined)); }, [myUid]);
 
   // Track this game as the user's active in-progress game, so the Home
   // screen can offer to rejoin it if they close the app — or hit "Leave"
@@ -767,7 +770,7 @@ export default function GolfMultiplayerGame() {
                   {isThinking && <span className="golf-thinking-dot" />}
                   <span style={{ color: 'var(--gold)' }}>{liveHandScore(pHand)}pt</span>
                 </div>
-                <CardGrid cards={pHand} sizeClass={gridSizeClass} />
+                <CardGrid cards={pHand} sizeClass={gridSizeClass} cardBack={cardBack} />
               </div>
             );
           })}
@@ -781,6 +784,7 @@ export default function GolfMultiplayerGame() {
               clickable={deckClickable}
               onClick={handleDrawDeck}
               overlay={revealCard?.source === 'deck' ? <DrawRevealOverlay card={revealCard.card} /> : null}
+              cardBack={cardBack}
             />
 
             {!(isMyTurn && myTurnStep === 'held' && !amReplacedByAI) && (
@@ -818,7 +822,7 @@ export default function GolfMultiplayerGame() {
             {isMyTurn && gs.phase === 'playing' && !amReplacedByAI && <span className="golf-your-turn-badge">Your turn</span>}
             <span style={{ color: 'var(--gold)' }}>{liveHandScore(myHand)}pt</span>
           </div>
-          <CardGrid cards={myHand} selectableIndices={mySelectableIndices} onCardClick={handleGridClick} />
+          <CardGrid cards={myHand} selectableIndices={mySelectableIndices} onCardClick={handleGridClick} cardBack={cardBack} />
         </div>
 
       </div>{/* end table-body */}

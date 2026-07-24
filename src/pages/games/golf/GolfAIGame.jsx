@@ -5,6 +5,7 @@ import './css/Golf.css';
 import { auth } from '../../../firebase';
 import { setActiveGame, clearActiveGame } from '../../../utils/friends';
 import { recordGameResult, AI_WIN_COINS } from '../../../utils/winStreak';
+import { fetchEquipped } from '../../../utils/shop';
 import PlayingCard from '../../../components/PlayingCard';
 import RulesButton from '../../../components/RulesButton';
 import { GolfRules } from './GolfHowToPlay';
@@ -53,6 +54,8 @@ export default function GolfAIGame() {
   const [alertBanner, setAlertBanner] = useState(null); // { msg, id }
   const [revealCard, setRevealCard] = useState(null); // { card, source: 'deck' | 'discard' }
   const [myPhotoURL] = useMyPhotoURL(auth.currentUser?.uid);
+  const [cardBack, setCardBack] = useState(undefined);
+  useEffect(() => { fetchEquipped(auth.currentUser?.uid).then(eq => setCardBack(eq.cardBack || undefined)); }, []);
   const activeSeatRef = useRef(null);
   const prevLastRoundRef = useRef(false);
   const prevRoundRef = useRef(null);
@@ -395,7 +398,7 @@ export default function GolfAIGame() {
                   {isThinking && <span className="golf-thinking-dot" />}
                   <span style={{ color: 'var(--gold)' }}>{liveHandScore(hand)}pt</span>
                 </div>
-                <CardGrid cards={hand} sizeClass={gridSizeClass} />
+                <CardGrid cards={hand} sizeClass={gridSizeClass} cardBack={cardBack} />
               </div>
             );
           })}
@@ -411,6 +414,7 @@ export default function GolfAIGame() {
               clickable={deckClickable}
               onClick={handleDrawDeck}
               overlay={revealCard?.source === 'deck' ? <DrawRevealOverlay card={revealCard.card} /> : null}
+              cardBack={cardBack}
             />
 
             {/* Hide discard pile while holding a card — cleaner focus */}
@@ -461,6 +465,7 @@ export default function GolfAIGame() {
             cards={gs.humanCards}
             selectableIndices={humanSelectableIndices}
             onCardClick={handleGridClick}
+            cardBack={cardBack}
           />
         </div>
 

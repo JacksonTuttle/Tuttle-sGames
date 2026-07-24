@@ -3,11 +3,12 @@ import PlayingCard from './PlayingCard';
 const EMPTY_PILE_STYLE = { background: 'rgba(255,255,255,0.04)', border: '2px dashed rgba(255,255,255,0.15)' };
 
 /** Face-down draw pile shown on the felt in Golf and Five Crowns. */
-export function DeckPile({ count, clickable, onClick, overlay = null }) {
+export function DeckPile({ count, clickable, onClick, overlay = null, cardBack }) {
+  const backClass = cardBack === 'cards_shark' ? ' cardback-shark' : '';
   return (
     <div className="golf-felt-pile">
       <div
-        className={`golf-card face-down${clickable ? ' selectable' : ''}`}
+        className={`golf-card face-down${backClass}${clickable ? ' selectable' : ''}`}
         onClick={clickable ? onClick : undefined}
       />
       <span className="golf-felt-pile-label">Deck ({count})</span>

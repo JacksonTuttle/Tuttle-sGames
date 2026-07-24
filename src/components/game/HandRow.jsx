@@ -86,7 +86,7 @@ function GapToggle({ active, onToggle }) {
 
 // ── Manual hand with long-press drag ────────────────────────────────────────
 
-function ManualHandRow({ cards, selectableIndices, onCardClick, sizeClass, round }) {
+function ManualHandRow({ cards, selectableIndices, onCardClick, sizeClass, round, cardBack }) {
   const { order, separators, moveCard, toggleSeparator, removeCard } = useManualHandOrder(cards.length, round);
 
   // Double-tap to discard: call removeCard first so our order/separators stay
@@ -287,6 +287,7 @@ function ManualHandRow({ cards, selectableIndices, onCardClick, sizeClass, round
                   <PlayingCard
                     card={card}
                     selectable={!isDragging && selectableIndices.includes(origIdx)}
+                    cardBack={cardBack}
                   />
                 </div>
               )}
@@ -295,7 +296,7 @@ function ManualHandRow({ cards, selectableIndices, onCardClick, sizeClass, round
         })}
       </div>
       <div className="fc-drag-floating" ref={floatRef}>
-        {draggedOrigIdx >= 0 && <PlayingCard card={cards[draggedOrigIdx]} />}
+        {draggedOrigIdx >= 0 && <PlayingCard card={cards[draggedOrigIdx]} cardBack={cardBack} />}
       </div>
     </div>
   );
@@ -304,7 +305,7 @@ function ManualHandRow({ cards, selectableIndices, onCardClick, sizeClass, round
 // ── Public HandRow ───────────────────────────────────────────────────────────
 
 export default function HandRow({
-  cards, selectableIndices = [], onCardClick, sizeClass = '', round = null, manualGrouping = false,
+  cards, selectableIndices = [], onCardClick, sizeClass = '', round = null, manualGrouping = false, cardBack,
 }) {
   const { armedIdx, handleTap } = useDoubleTap(onCardClick);
   const gridRef = useRef(null);
@@ -317,6 +318,7 @@ export default function HandRow({
         onCardClick={onCardClick}
         sizeClass={sizeClass}
         round={round}
+        cardBack={cardBack}
       />
     );
   }
@@ -346,6 +348,7 @@ export default function HandRow({
                 card={card}
                 selectable={selectable}
                 onClick={selectable ? () => handleTap(origIdx) : undefined}
+                cardBack={cardBack}
               />
             </div>
           </span>

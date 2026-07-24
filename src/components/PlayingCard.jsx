@@ -11,22 +11,25 @@
 import './Cards.css';
 
 /**
- * @param {{ card: object|null, selectable?: boolean, onClick?: () => void }} props
+ * @param {{ card: object|null, selectable?: boolean, onClick?: () => void, cardBack?: string }} props
  *
  * card shape: { value: string, suit: string, faceUp: boolean } | null
  *   null → renders an empty placeholder slot
+ * cardBack: equipped card-back skin id (e.g. 'cards_shark'), or falsy for the default back
  */
-export default function PlayingCard({ card, selectable = false, onClick }) {
+export default function PlayingCard({ card, selectable = false, onClick, cardBack }) {
+  const backClass = cardBack === 'cards_shark' ? ' cardback-shark' : '';
+
   // Empty slot (e.g. a dealt-away position)
   if (!card) {
-    return <div className="golf-card face-down" />;
+    return <div className={`golf-card face-down${backClass}`} />;
   }
 
   // Face-down card
   if (!card.faceUp) {
     return (
       <div
-        className={`golf-card face-down${selectable ? ' selectable' : ''}`}
+        className={`golf-card face-down${backClass}${selectable ? ' selectable' : ''}`}
         onClick={selectable ? onClick : undefined}
       />
     );

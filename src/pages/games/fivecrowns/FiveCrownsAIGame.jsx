@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { auth } from '../../../firebase';
 import { setActiveGame, clearActiveGame } from '../../../utils/friends';
 import { recordGameResult, AI_WIN_COINS } from '../../../utils/winStreak';
+import { fetchEquipped } from '../../../utils/shop';
 import { DeckPile, DiscardPile } from '../../../components/FeltPiles';
 import PlayerStandingsList from '../../../components/PlayerStandingsList';
 import ConfirmModal from '../../../components/ConfirmModal';
@@ -50,6 +51,8 @@ export default function FiveCrownsAIGame() {
   const [revealCard, setRevealCard] = useState(null); // { card, source: 'deck' | 'discard' }
   const [myPhotoURL] = useMyPhotoURL(auth.currentUser?.uid);
   const [expandedOpponent, setExpandedOpponent] = useState(null);
+  const [cardBack, setCardBack] = useState(undefined);
+  useEffect(() => { fetchEquipped(auth.currentUser?.uid).then(eq => setCardBack(eq.cardBack || undefined)); }, []);
   const activeSeatRef = useRef(null);
   const prevLastRoundRef = useRef(false);
   const revealTimeoutRef = useRef(null);
@@ -412,7 +415,7 @@ export default function FiveCrownsAIGame() {
                     </span>
                   )}
                 </div>
-                <HandRow cards={displayHand} sizeClass={opponentSizeClass} onCardClick={() => {}} />
+                <HandRow cards={displayHand} sizeClass={opponentSizeClass} onCardClick={() => {}} cardBack={cardBack} />
                 {hiddenCount > 0 && (
                   <div style={{ fontSize: '0.7rem', color: 'rgba(255,255,255,0.3)', textAlign: 'center' }}>
                     +{hiddenCount} more
@@ -434,6 +437,7 @@ export default function FiveCrownsAIGame() {
               clickable={deckClickable}
               onClick={handleDrawDeck}
               overlay={revealCard?.source === 'deck' ? <DrawRevealOverlay card={revealCard.card} /> : null}
+              cardBack={cardBack}
             />
             <DiscardPile
               topCard={discardTop}
@@ -483,6 +487,7 @@ export default function FiveCrownsAIGame() {
             sizeClass="fc-hand-lg"
             round={gs.round}
             manualGrouping={!!gs?.manualGrouping && !humanRevealed}
+            cardBack={cardBack}
           />
         </div>
 

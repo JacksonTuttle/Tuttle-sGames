@@ -27,6 +27,8 @@ export const SHOP_ITEMS = [
   { id: 'trail_red',     type: 'golfTrail', name: 'Red Trail',     desc: 'A blazing red streak.',        price: 1000, icon: '🔴' },
   { id: 'trail_blue',    type: 'golfTrail', name: 'Blue Trail',    desc: 'A cool blue streak.',          price: 1000, icon: '🔵' },
   { id: 'trail_rainbow', type: 'golfTrail', name: 'Rainbow Trail', desc: 'Every color, every shot.',     price: 1000, icon: '🌈' },
+  // Card backs (Golf + Five Crowns)
+  { id: 'cards_shark', type: 'cardBack', name: 'Shark Cards', desc: 'Face-down cards get a shark-themed back.', price: 5000, icon: '🦈' },
   // Hole explosions (when the ball drops)
   { id: 'explode_fireworks', type: 'holeExplosion', name: 'Fireworks',     desc: 'A skyburst over the cup.',          price: 2000, icon: '🎆' },
   { id: 'explode_confetti',  type: 'holeExplosion', name: 'Confetti Pop',  desc: 'A shower of confetti.',             price: 2000, icon: '🎉' },
@@ -37,6 +39,7 @@ export const SHOP_ITEMS = [
   { id: 'tag_champ', type: 'tag', name: 'Champ', desc: 'One-of-a-kind tag. Only one player can ever own it.', price: 15000, icon: '🏷️', unique: true },
   { id: 'tag_2nd', type: 'tag', name: '2nd', desc: 'One-of-a-kind tag. Only one player can ever own it.', price: 15000, icon: '🏷️', unique: true },
   { id: 'tag_loser', type: 'tag', name: 'Loser', desc: 'One-of-a-kind tag. Only one player can ever own it.', price: 15000, icon: '🏷️', unique: true },
+  { id: 'tag_gambler', type: 'tag', name: 'Gambler', desc: 'One-of-a-kind tag. Only one player can ever own it.', price: 15000, icon: '🏷️', unique: true },
   // Retries — hold at most one (can't buy a 2nd while you own one, same as
   // everything else here), spent from that game's already-played screen to
   // replay today's round/run. One use per calendar day even if re-bought.
@@ -46,13 +49,13 @@ export const SHOP_ITEMS = [
 
 export const TYPE_LABELS = {
   carSkin: 'Car Skins', golfBall: 'Golf Balls', golfTrail: 'Golf Trails',
-  holeExplosion: 'Hole Explosions', tag: 'Tags', consumable: 'Retries',
+  holeExplosion: 'Hole Explosions', cardBack: 'Card Backs', tag: 'Tags', consumable: 'Retries',
 };
 
 // Which user-doc date field a retry item's usage stamps — see spendRetryToken.
 const RETRY_DATE_FIELD = { retry_daily_golf: 'lastGolfRetryDate', retry_daily_racer: 'lastRacerRetryDate' };
 
-export const EQUIP_SLOTS = ['carSkin', 'golfBall', 'golfTrail', 'holeExplosion', 'tag'];
+export const EQUIP_SLOTS = ['carSkin', 'golfBall', 'golfTrail', 'holeExplosion', 'cardBack', 'tag'];
 
 export const itemById = (id) => SHOP_ITEMS.find(i => i.id === id) || null;
 

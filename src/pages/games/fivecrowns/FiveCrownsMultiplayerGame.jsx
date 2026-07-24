@@ -8,6 +8,7 @@ import { useActiveSeatScroll } from '../../../hooks/useActiveSeatScroll';
 import { useTurnAlert } from '../../../hooks/useTurnAlert';
 import { useWinConfetti } from '../../../hooks/useWinConfetti';
 import { recordGameResult, AI_WIN_COINS, HUMAN_WIN_COINS } from '../../../utils/winStreak';
+import { fetchEquipped } from '../../../utils/shop';
 import { setActiveGame, clearActiveGame } from '../../../utils/friends';
 import { useAFKCountdown } from '../../../hooks/useAFKCountdown';
 import { useRoundRevealTransition } from '../../../hooks/useRoundRevealTransition';
@@ -79,6 +80,8 @@ export default function FiveCrownsMultiplayerGame() {
 
   const user = auth.currentUser;
   const myUid = user?.uid;
+  const [cardBack, setCardBack] = useState(undefined);
+  useEffect(() => { fetchEquipped(myUid).then(eq => setCardBack(eq.cardBack || undefined)); }, [myUid]);
 
   const roomRef = doc(db, 'fivecrownRooms', roomId);
 
@@ -660,7 +663,7 @@ export default function FiveCrownsMultiplayerGame() {
                     </span>
                   )}
                 </div>
-                <HandRow cards={displayHand} sizeClass={opponentSizeClass} onCardClick={() => {}} />
+                <HandRow cards={displayHand} sizeClass={opponentSizeClass} onCardClick={() => {}} cardBack={cardBack} />
                 {hiddenCount > 0 && (
                   <div style={{ fontSize: '0.7rem', color: 'rgba(255,255,255,0.3)', textAlign: 'center' }}>
                     +{hiddenCount} more
@@ -682,6 +685,7 @@ export default function FiveCrownsMultiplayerGame() {
               clickable={deckClickable}
               onClick={handleDrawDeck}
               overlay={revealCard?.source === 'deck' ? <DrawRevealOverlay card={revealCard.card} /> : null}
+              cardBack={cardBack}
             />
             <DiscardPile
               topCard={discardTop}
@@ -730,6 +734,7 @@ export default function FiveCrownsMultiplayerGame() {
             sizeClass="fc-hand-lg"
             round={gs.round}
             manualGrouping={!!gs?.manualGrouping && !myRevealed}
+            cardBack={cardBack}
           />
         </div>
 
