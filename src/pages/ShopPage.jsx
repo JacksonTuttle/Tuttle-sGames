@@ -104,6 +104,7 @@ export default function ShopPage() {
       await purchaseItem(uid, item);
       showToast(`Purchased ${item.name}! Equip it in your Inventory.`);
     } catch (e) {
+      console.error('Shop purchase failed:', e);
       showToast(e?.message === 'Not enough coins' ? 'Not enough coins!' : 'Purchase failed — it may already be taken.');
     }
     setBusy(false);
@@ -112,7 +113,7 @@ export default function ShopPage() {
   const doEquip = async (item, unequip) => {
     setBusy(true);
     try { await equipItem(uid, item.type, unequip ? null : item.id); }
-    catch { showToast('Failed to update — check connection.'); }
+    catch (e) { console.error('Equip failed:', e); showToast('Failed to update — check connection.'); }
     setBusy(false);
   };
 
@@ -122,7 +123,8 @@ export default function ShopPage() {
     try {
       await resellTag(uid, item);
       showToast(`Sold ${item.name} for 🪙 ${TAG_RESELL_PRICE.toLocaleString()} — it's back up for grabs.`);
-    } catch {
+    } catch (e) {
+      console.error('Tag resell failed:', e);
       showToast('Sell failed — check connection.');
     }
     setBusy(false);

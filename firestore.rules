@@ -387,9 +387,12 @@ service cloud.firestore {
     }
 
     // ── DAILY GOLF ─────────────────────────────────────────────────────────────
-    // Every submitted stroke count must be a plausible per-hole score.
+    // Every submitted stroke count must be a plausible per-hole score. Capped
+    // generously (not at some "good" score) since water/trees hazards add
+    // automatic penalty strokes with no limit — a rough hole can legitimately
+    // run up a high count.
     function golfStrokeOk(hs, i) {
-      return hs[i] is int && hs[i] >= 1 && hs[i] <= 20;
+      return hs[i] is int && hs[i] >= 1 && hs[i] <= 60;
     }
     match /dailyGolfScores/{docId} {
       allow read: if request.auth != null;

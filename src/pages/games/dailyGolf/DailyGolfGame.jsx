@@ -345,7 +345,7 @@ export default function DailyGolfGame() {
         }).then(() => {
           setSubmitted(true);
           updateGolfStats(user.uid, { totalStrokes, scoreToPar, dateStr: dateStr.current });
-        }).catch(() => setSubmitError(true));
+        }).catch((e) => { console.error('Daily golf score submit failed:', e); setSubmitError(true); });
       } else {
         setSubmitted(true); // practice mode — no submission needed
       }

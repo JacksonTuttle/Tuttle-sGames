@@ -303,7 +303,7 @@ export default function WeeklyGolfGame() {
         }).then(() => {
           setSubmitted(true);
           setMyBest({ totalStrokes, holeStrokes: completed, totalPar, scoreToPar: totalStrokes - totalPar });
-        }).catch(() => setSubmitError(true));
+        }).catch((e) => { console.error('Weekly golf score submit failed:', e); setSubmitError(true); });
       } else {
         setSubmitted(true); // nothing to save — best stands
       }
