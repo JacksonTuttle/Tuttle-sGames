@@ -98,7 +98,7 @@ export default function WheelSpinOverlay({ roll, onDone }) {
             <span
               key={pocket + i}
               className="roulette-wheel-num"
-              style={{ transform: `rotate(${i * STEP_DEG + STEP_DEG / 2}deg) translateY(-46%)` }}
+              style={{ transform: `rotate(${i * STEP_DEG + STEP_DEG / 2}deg) translate(-50%, -104px)` }}
             >
               {pocket}
             </span>

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  numberColor, generateInsideZones, straightZone, outsideZone, OUTSIDE_KEYS,
+  numberColor, straightZone, outsideZone, OUTSIDE_KEYS,
   createInitialState, totalAtRisk, placeBet, removeBet, clearAllBets,
   spinWheel, resolveSpin, PAYOUTS, pocketCallLine,
 } from '../../../pages/games/roulette/utils/gameLogic';
@@ -20,52 +20,6 @@ describe('numberColor', () => {
     }
     expect(red).toBe(18);
     expect(black).toBe(18);
-  });
-});
-
-describe('generateInsideZones', () => {
-  const zones = generateInsideZones();
-  const byType = (t) => zones.filter(z => z.type === t);
-
-  it('produces exactly the standard American counts', () => {
-    expect(byType('split').length).toBe(57 + 1); // + the 0-00 special split
-    expect(byType('street').length).toBe(12);
-    expect(byType('corner').length).toBe(22);
-    expect(byType('sixline').length).toBe(11);
-    expect(byType('trio').length).toBe(3);
-    expect(byType('topline').length).toBe(1);
-  });
-
-  it('has no duplicate ids', () => {
-    const ids = zones.map(z => z.id);
-    expect(new Set(ids).size).toBe(ids.length);
-  });
-
-  it('includes known zones by id', () => {
-    const ids = new Set(zones.map(z => z.id));
-    expect(ids.has('split-1-2')).toBe(true);
-    expect(ids.has('split-1-4')).toBe(true);
-    expect(ids.has('street-1-2-3')).toBe(true);
-    expect(ids.has('corner-1-2-4-5')).toBe(true);
-    expect(ids.has('sixline-1-2-3-4-5-6')).toBe(true);
-    expect(ids.has('trio-0-1-2')).toBe(true);
-    expect(ids.has('topline-0-00-1-2-3')).toBe(true);
-    expect(ids.has('split-0-00')).toBe(true);
-  });
-
-  it('every number 1-36 appears in exactly one street', () => {
-    const streets = byType('street');
-    for (let n = 1; n <= 36; n++) {
-      const count = streets.filter(z => z.numbers.includes(String(n))).length;
-      expect(count).toBe(1);
-    }
-  });
-
-  it('every number 1-36 appears in at least one split', () => {
-    const splits = byType('split');
-    for (let n = 1; n <= 36; n++) {
-      expect(splits.some(z => z.numbers.includes(String(n)))).toBe(true);
-    }
   });
 });
 
@@ -136,50 +90,6 @@ describe('resolveSpin', () => {
     const r = resolveSpin(state, '18');
     expect(r.events).toContainEqual({ id: 'straight-17', type: 'straight', result: 'lose', amount: 10 });
     expect(r.netPayout).toBe(-10);
-  });
-
-  it('a split pays 17:1 when either number hits', () => {
-    let state = createInitialState();
-    const zone = generateInsideZones().find(z => z.id === 'split-1-2');
-    state = placeBet(state, zone, 10);
-    const r = resolveSpin(state, '2');
-    expect(r.events).toContainEqual({ id: 'split-1-2', type: 'split', result: 'win', amount: 170 });
-  });
-
-  it('a street pays 11:1, a corner pays 8:1, a six line pays 5:1', () => {
-    const street = generateInsideZones().find(z => z.id === 'street-1-2-3');
-    const corner = generateInsideZones().find(z => z.id === 'corner-1-2-4-5');
-    const sixline = generateInsideZones().find(z => z.id === 'sixline-1-2-3-4-5-6');
-
-    let state = createInitialState();
-    state = placeBet(state, street, 10);
-    let r = resolveSpin(state, '2');
-    expect(r.events).toContainEqual({ id: 'street-1-2-3', type: 'street', result: 'win', amount: 110 });
-
-    state = createInitialState();
-    state = placeBet(state, corner, 10);
-    r = resolveSpin(state, '4');
-    expect(r.events).toContainEqual({ id: 'corner-1-2-4-5', type: 'corner', result: 'win', amount: 80 });
-
-    state = createInitialState();
-    state = placeBet(state, sixline, 10);
-    r = resolveSpin(state, '6');
-    expect(r.events).toContainEqual({ id: 'sixline-1-2-3-4-5-6', type: 'sixline', result: 'win', amount: 50 });
-  });
-
-  it('a trio pays 11:1, top line pays 6:1', () => {
-    const trio = generateInsideZones().find(z => z.id === 'trio-0-1-2');
-    const topline = generateInsideZones().find(z => z.id === 'topline-0-00-1-2-3');
-
-    let state = createInitialState();
-    state = placeBet(state, trio, 10);
-    let r = resolveSpin(state, '0');
-    expect(r.events).toContainEqual({ id: 'trio-0-1-2', type: 'trio', result: 'win', amount: 110 });
-
-    state = createInitialState();
-    state = placeBet(state, topline, 10);
-    r = resolveSpin(state, '00');
-    expect(r.events).toContainEqual({ id: 'topline-0-00-1-2-3', type: 'topline', result: 'win', amount: 60 });
   });
 
   it.each(OUTSIDE_KEYS)('outside bet %s pays its listed ratio when it wins', (key) => {

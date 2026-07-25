@@ -73,7 +73,10 @@ export default function SettingsPage() {
     try {
       const coins = await adminGrantCoins(uid, amount);
       setCoinUsers(users => users.map(u => (u.uid === uid ? { ...u, coins } : u)));
-    } catch { alert('Grant failed — check Firestore admin rules.'); }
+    } catch (e) {
+      console.error('Admin coin grant failed:', e);
+      alert(`Grant failed${e?.code ? ` (${e.code})` : ''} — check Firestore admin rules.`);
+    }
     setCoinBusy(null);
   };
 
@@ -82,7 +85,10 @@ export default function SettingsPage() {
     try {
       await adminResetBonus(uid);
       setCoinUsers(users => users.map(u => (u.uid === uid ? { ...u, lastBonusDate: null } : u)));
-    } catch { alert('Reset failed — check Firestore admin rules.'); }
+    } catch (e) {
+      console.error('Admin bonus reset failed:', e);
+      alert(`Reset failed${e?.code ? ` (${e.code})` : ''} — check Firestore admin rules.`);
+    }
     setCoinBusy(null);
   };
 
@@ -92,7 +98,10 @@ export default function SettingsPage() {
     try {
       const coins = await adminResetCoins(uid);
       setCoinUsers(users => users.map(u => (u.uid === uid ? { ...u, coins } : u)));
-    } catch { alert('Reset failed — check Firestore admin rules.'); }
+    } catch (e) {
+      console.error('Admin coin reset failed:', e);
+      alert(`Reset failed${e?.code ? ` (${e.code})` : ''} — check Firestore admin rules.`);
+    }
     setCoinBusy(null);
   };
 

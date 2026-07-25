@@ -14,22 +14,14 @@ export function RouletteRules() {
         every bet wins or loses on that single spin, nothing carries over to the next one.
       </p>
 
-      <h3>Straight-Up &amp; Inside Bets</h3>
+      <h3>Straight-Up Bets</h3>
       <p>
-        Tap a number to bet it straight-up. The small dots between/around numbers are the inside
-        bets — Split, Street, Corner, and Six Line — covering 2, 3, 4, or 6 numbers at once for a
-        lower payout in exchange for better odds of winning.
+        Tap any number — 1 through 36, 0, or 00 — to bet it straight-up.
       </p>
       <table className="golf-card-table">
         <thead><tr><th>Bet</th><th>Covers</th><th>Pays</th></tr></thead>
         <tbody>
           <tr><td>Straight-Up</td><td>1 number</td><td>35:1</td></tr>
-          <tr><td>Split</td><td>2 adjacent numbers</td><td>17:1</td></tr>
-          <tr><td>Street</td><td>3 numbers in a row (one felt column)</td><td>11:1</td></tr>
-          <tr><td>Corner</td><td>4 numbers meeting at a point</td><td>8:1</td></tr>
-          <tr><td>Six Line</td><td>6 numbers, two neighboring streets</td><td>5:1</td></tr>
-          <tr><td>Trio</td><td>0-1-2, 0-00-2, or 00-2-3</td><td>11:1</td></tr>
-          <tr><td>Top Line</td><td>0-00-1-2-3</td><td>6:1</td></tr>
         </tbody>
       </table>
 
@@ -45,9 +37,8 @@ export function RouletteRules() {
         </tbody>
       </table>
       <p>
-        0 and 00 only pay out on bets that specifically include them (straight-up, the Trios, the
-        Top Line, or the 0-00 split) — every outside bet and every other inside bet loses on a
-        green spin, which is where the house edge comes from.
+        0 and 00 only pay out on a straight-up bet placed directly on them — every outside bet
+        loses on a green spin, which is where the house edge comes from.
       </p>
 
       <h3>Coins &amp; Daily Bonus</h3>

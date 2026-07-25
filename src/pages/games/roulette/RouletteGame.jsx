@@ -12,7 +12,7 @@ import { getAnnouncerEnabled, setAnnouncerEnabled } from '../../../utils/prefere
 import { BET_DENOMINATIONS } from '../blackjack/utils/gameLogic';
 import {
   createInitialState, placeBet, removeBet, clearAllBets, totalAtRisk,
-  spinWheel, resolveSpin, generateInsideZones, straightZone, outsideZone,
+  spinWheel, resolveSpin, straightZone, outsideZone,
   numberColor, OUTSIDE_LABELS, pocketCallLine,
 } from './utils/gameLogic';
 import WheelSpinOverlay from './components/WheelSpinOverlay';
@@ -41,12 +41,9 @@ function Chip({ amount }) {
   );
 }
 
-// Computed once — the full inside-bet catalog never changes at runtime.
-const INSIDE_ZONES = generateInsideZones();
-
-const CELL_W = 34;
-const CELL_H = 30;
-const ZERO_COL_W = 34;
+const CELL_W = 42;
+const CELL_H = 38;
+const ZERO_COL_W = 42;
 
 // Maps a number 1-36 to its felt grid position: col 0-11 (which street),
 // row 0-2 (0 = top of the felt, 2 = bottom) — mirrors the real board's
@@ -56,40 +53,6 @@ function numberCoord(n) {
   const streetIndex = Math.floor((num - 1) / 3);
   const rowInStreet = (num - 1) % 3; // 0 = bottom, 2 = top
   return { col: streetIndex, row: 2 - rowInStreet };
-}
-
-// Pixel-free grid-cell coordinates (fractional = a border/corner) for an
-// inside zone's tap target — multiplied by CELL_W/CELL_H at render time.
-function hotspotCoord(zone) {
-  if (zone.type === 'street') {
-    const { col } = numberCoord(zone.numbers[0]);
-    return { x: col + 0.5, y: 3 };
-  }
-  if (zone.type === 'split') {
-    if (zone.numbers.includes('0') && zone.numbers.includes('00')) return { x: -0.5, y: 1.5 };
-    const [a, b] = zone.numbers.map(Number).sort((x, y) => x - y);
-    if (b - a === 1) {
-      const ca = numberCoord(a), cb = numberCoord(b);
-      return { x: ca.col + 0.5, y: Math.max(ca.row, cb.row) };
-    }
-    const ca = numberCoord(a);
-    return { x: ca.col + 1, y: ca.row + 0.5 };
-  }
-  if (zone.type === 'corner') {
-    const coords = zone.numbers.map(numberCoord);
-    return { x: Math.min(...coords.map(c => c.col)) + 1, y: Math.min(...coords.map(c => c.row)) + 1 };
-  }
-  if (zone.type === 'sixline') {
-    const coords = zone.numbers.map(numberCoord);
-    return { x: Math.min(...coords.map(c => c.col)) + 1, y: 3 };
-  }
-  // Zero-area specials — parked in/around the zero column, spread out
-  // vertically so their tap targets don't overlap each other.
-  if (zone.id === 'split-0-00') return { x: -0.5, y: 1.5 };
-  if (zone.id === 'topline-0-00-1-2-3') return { x: -0.85, y: 0.3 };
-  if (zone.id === 'trio-0-1-2') return { x: 0.15, y: 0.9 };
-  if (zone.id === 'trio-0-00-2') return { x: -0.15, y: 1.5 };
-  return { x: 0.15, y: 2.1 }; // trio-00-2-3
 }
 
 function OutsideSpot({ zoneKey, amount, disabled, onBet, onRemove }) {
@@ -255,29 +218,6 @@ export default function RouletteGame() {
                   </button>
                 );
               })}
-
-              <div className="roulette-hotspot-layer">
-                {INSIDE_ZONES.map(zone => {
-                  const { x, y } = hotspotCoord(zone);
-                  const amt = betAmountFor(zone.id);
-                  return (
-                    <div key={zone.id} style={{ position: 'absolute', left: ZERO_COL_W + x * CELL_W, top: y * CELL_H }}>
-                      <button
-                        className="roulette-hotspot" disabled={spinning} title={`${zone.type} bet`}
-                        onClick={() => handleBetZone(zone)}
-                      />
-                      {amt > 0 && (
-                        <>
-                          <span className="roulette-bet-dot">{amt}</span>
-                          <button className="roulette-cell-remove" disabled={spinning} onClick={() => handleRemove(zone.id)} aria-label={`Remove ${zone.type} bet`}>
-                            ×
-                          </button>
-                        </>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
             </div>
           </div>
 
