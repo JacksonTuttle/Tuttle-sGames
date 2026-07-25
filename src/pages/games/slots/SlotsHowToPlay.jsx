@@ -33,19 +33,47 @@ export function SlotsRules() {
         Several lines can win on the same spin — they all pay.
       </p>
 
-      <h3>🐢 Bonus Game</h3>
+      <h3>🐢 Free Spins</h3>
       <p>
         Land <strong>3 or more turtles anywhere</strong> on the screen (they
-        don't need to line up) and the Bonus Game opens: pick{' '}
-        <strong>3 turtles</strong> to reveal hidden coin prizes — each is a
-        multiple of your bet, and you keep everything you reveal.
+        don't need to line up) and you win <strong>10 FREE SPINS</strong> —
+        every win during them is <strong>doubled</strong>. Land{' '}
+        <strong>2 or more turtles during a free spin</strong> and you get{' '}
+        <strong>2 extra spins</strong> added on. Everything the free spins win
+        pays out in one big total at the end. Watch for the tease: when 2
+        turtles have landed and the reels are still going, they slow way
+        down… one more and it's bonus time.
+      </p>
+
+      <h3>🪙 Coin Bonus</h3>
+      <p>
+        Land <strong>3 or more coin symbols anywhere</strong> and the Coin
+        Bonus opens: pick <strong>3 of the 9 coins</strong> to reveal hidden
+        prizes — each is a multiple of your bet, and you keep everything you
+        reveal. (Coins don't pay on paylines — they're purely the bonus
+        trigger.)
+      </p>
+
+      <h3>Bonus Purchases</h3>
+      <p>
+        Two shortcuts to the Free Spins, both priced off your current bet:
+      </p>
+      <p>
+        <strong>🐢 Buy Bonus (15× bet)</strong> — pay up front and the next spin
+        is <strong>guaranteed</strong> to trigger Free Spins (line wins on
+        that spin still pay too).
+        <br />
+        <strong>⚡ Boost (5× bet per spin)</strong> — while switched on, every
+        spin costs 5× your bet but turtles land far more often — roughly a{' '}
+        <strong>1-in-4</strong> chance of Free Spins instead of the usual
+        long odds. Highly likely, not guaranteed!
       </p>
 
       <h3>Auto Play</h3>
       <p>
         Tap <strong>Auto Play</strong> to keep spinning at your current bet until
-        you tap it again or run low on coins. The Bonus Game always waits for
-        your picks, even on auto.
+        you tap it again or run low on coins. Free Spins play themselves out,
+        and the Coin Bonus always waits for your picks, even on auto.
       </p>
 
       <h3>Coins &amp; Daily Bonus</h3>

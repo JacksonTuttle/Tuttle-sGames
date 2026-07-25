@@ -14,11 +14,15 @@
  *    sane return. (Paying 10-500× the *total* bet per line across nine
  *    simultaneous lines would return several times the wager on average.)
  *  - Wins pay left-to-right consecutive from reel 1 only; no wilds.
- *  - The turtle doubles as the bonus trigger: 3+ turtles ANYWHERE on the
- *    grid (scatter-style, not line-based) opens the pick-em bonus game.
- *  - Total payout of any one spin — lines plus bonus — is capped at
- *    500 × bet (a full screen of turtles pays exactly this), which keeps
- *    the Firestore rule's balance-scaled bound truthful.
+ *  - Two scatter features, both counted ANYWHERE on the grid (not lines):
+ *    3+ turtles start the FREE SPINS bonus (10 spins, all wins doubled,
+ *    2+ turtles during a free spin add 2 more), and 3+ coin symbols open
+ *    the pick-em COIN BONUS (pick 3 of 9 to reveal prizes). If both land
+ *    on one spin (vanishingly rare), free spins take priority and the
+ *    coins are ignored. Coins never pay on a line.
+ *  - Total payout of any one spin/feature chain is capped at 500 × bet
+ *    (a full screen of turtles pays exactly this), which keeps the
+ *    Firestore rule's balance-scaled bound truthful.
  */
 
 // ── SYMBOLS & PAYTABLE ───────────────────────────────────────────────────────
@@ -26,6 +30,7 @@
 // display: emoji for picture symbols, styled text glyph for card ranks.
 export const SYMBOLS = {
   turtle: { display: '🐢', name: 'Turtle', kind: 'emoji' },
+  coin:   { display: '🪙', name: 'Coin', kind: 'emoji' },
   chest:  { display: '💰', name: 'Treasure Chest', kind: 'emoji' },
   anchor: { display: '⚓', name: 'Anchor', kind: 'emoji' },
   ring:   { display: '🛟', name: 'Life Ring', kind: 'emoji' },
@@ -37,7 +42,8 @@ export const SYMBOLS = {
 };
 
 // Multiplier of the LINE bet (total bet ÷ 9) for a left-to-right run of
-// 3/4/5 on a payline. Numbers match the cabinet art exactly.
+// 3/4/5 on a payline. Numbers match the cabinet art exactly. The coin
+// scatter is deliberately absent — it only triggers the pick-em bonus.
 export const PAYTABLE = {
   turtle: { 3: 50, 4: 150, 5: 500 },
   chest:  { 3: 30, 4: 100, 5: 250 },
@@ -61,16 +67,17 @@ export const NUM_ROWS = 3;
 
 // ── REELS ────────────────────────────────────────────────────────────────────
 
-// Symbol counts per 40-entry reel strip. Turtle is the rarest (bonus
-// trigger + top prize); low card ranks the most common. Each reel favors
-// DIFFERENT symbols so the same symbol rarely lines up across reels —
-// this de-correlation is what controls the hit frequency.
+// Symbol counts per 40-entry reel strip. Turtle (free-spins trigger + top
+// prize) and coin (pick-em trigger) are the rarest; low card ranks the
+// most common. Each reel favors DIFFERENT symbols so the same symbol
+// rarely lines up across reels — this de-correlation is what controls
+// the hit frequency.
 const REEL_WEIGHTS = [
-  { Q: 9, J: 9, 10: 8, A: 3, K: 3, anchor: 3, ring: 2, chest: 1, turtle: 2 },
-  { J: 9, 10: 9, Q: 8, K: 3, A: 3, ring: 2, chest: 2, anchor: 2, turtle: 2 },
-  { 10: 9, Q: 9, J: 8, K: 3, A: 3, chest: 3, anchor: 2, ring: 1, turtle: 2 },
-  { K: 4, 10: 8, Q: 9, J: 8, A: 3, ring: 3, anchor: 2, chest: 1, turtle: 2 },
-  { A: 4, 10: 8, Q: 8, J: 9, K: 3, anchor: 3, ring: 2, chest: 1, turtle: 2 },
+  { Q: 9, J: 8, 10: 8, A: 2, K: 3, anchor: 3, ring: 2, chest: 1, turtle: 2, coin: 2 },
+  { J: 9, 10: 8, Q: 9, K: 2, A: 3, ring: 2, chest: 2, anchor: 2, turtle: 2, coin: 1 },
+  { 10: 9, Q: 8, J: 8, K: 3, A: 2, chest: 3, anchor: 2, ring: 1, turtle: 2, coin: 2 },
+  { K: 4, 10: 8, Q: 8, J: 8, A: 3, ring: 3, anchor: 2, chest: 1, turtle: 2, coin: 1 },
+  { A: 4, 10: 8, Q: 8, J: 8, K: 3, anchor: 3, ring: 2, chest: 1, turtle: 2, coin: 1 },
 ];
 
 /** Expands a weight map into a 40-entry strip with each symbol's copies
@@ -126,9 +133,10 @@ export function linePayout(symbol, count, bet) {
 
 /**
  * Evaluates a spun grid against every payline at the given total bet.
- * Returns { lineWins, bonusCount, bonusTriggered, totalWin } — totalWin is
- * line wins only (bonus prizes settle separately after the pick-em),
- * capped at MAX_WIN_MULT × bet.
+ * Returns { lineWins, turtleCount, freeSpinsTriggered, coinCount,
+ * pickEmTriggered, totalWin } — totalWin is line wins only (features
+ * settle separately), capped at MAX_WIN_MULT × bet. If both features
+ * land at once, free spins win and the coins are ignored.
  */
 export function evaluateSpin(grid, bet) {
   const lineWins = [];
@@ -136,6 +144,7 @@ export function evaluateSpin(grid, bet) {
 
   PAYLINES.forEach((rows, lineIdx) => {
     const first = grid[0][rows[0]];
+    if (!PAYTABLE[first]) return; // coin scatter — never a line pay
     let count = 1;
     while (count < NUM_REELS && grid[count][rows[count]] === first) count++;
     if (count >= 3) {
@@ -145,20 +154,46 @@ export function evaluateSpin(grid, bet) {
     }
   });
 
-  let bonusCount = 0;
-  for (const reel of grid) for (const sym of reel) if (sym === 'turtle') bonusCount++;
+  let turtleCount = 0, coinCount = 0;
+  for (const reel of grid) {
+    for (const sym of reel) {
+      if (sym === 'turtle') turtleCount++;
+      else if (sym === 'coin') coinCount++;
+    }
+  }
 
+  const freeSpinsTriggered = turtleCount >= 3;
   return {
     lineWins,
-    bonusCount,
-    bonusTriggered: bonusCount >= 3,
+    turtleCount,
+    freeSpinsTriggered,
+    coinCount,
+    pickEmTriggered: !freeSpinsTriggered && coinCount >= 3,
     totalWin: Math.min(total, MAX_WIN_MULT * bet),
   };
 }
 
-// ── BONUS GAME ───────────────────────────────────────────────────────────────
+// ── FREE SPINS (the turtle bonus) ────────────────────────────────────────────
 
-// Prize multipliers (of the total bet) hidden behind the 9 shells — the
+export const FREE_SPINS_COUNT = 10;
+export const FREE_SPIN_WIN_MULT = 2;   // every free-spin win is doubled
+export const RETRIGGER_TURTLES = 2;    // 2+ turtles during a free spin…
+export const RETRIGGER_SPINS = 2;      // …add 2 more free spins
+
+/** One free spin at the triggering bet: line wins doubled, plus any
+ *  retrigger. Coins do nothing during free spins (documented). */
+export function evaluateFreeSpin(grid, bet) {
+  const base = evaluateSpin(grid, bet);
+  return {
+    lineWins: base.lineWins.map(w => ({ ...w, amount: w.amount * FREE_SPIN_WIN_MULT })),
+    totalWin: Math.min(base.totalWin * FREE_SPIN_WIN_MULT, MAX_WIN_MULT * bet),
+    extraSpins: base.turtleCount >= RETRIGGER_TURTLES ? RETRIGGER_SPINS : 0,
+  };
+}
+
+// ── COIN BONUS (the pick-em, triggered by 3+ coin scatters) ──────────────────
+
+// Prize multipliers (of the total bet) hidden behind the 9 coins — the
 // player picks 3, so an average bonus pays roughly 15× the bet.
 export const BONUS_MULTS = [1, 2, 2, 3, 3, 4, 5, 6, 8, 10, 12];
 
@@ -176,4 +211,46 @@ export function rollBonusPrizes(bet) {
 export function bonusTotal(prizes, pickedIndexes, bet, lineWin) {
   const raw = pickedIndexes.reduce((sum, i) => sum + (prizes[i] || 0), 0);
   return Math.max(0, Math.min(raw, MAX_WIN_MULT * bet - lineWin));
+}
+
+// ── BONUS PURCHASES ──────────────────────────────────────────────────────────
+// Both prices scale with the bet denomination and sit a little above the
+// free-spins feature's expected value (~12-14× bet), so buying is a
+// convenience, not a money printer — same idea as real slots' "bonus buy"
+// and "ante bet" options.
+
+/** Buy Bonus: pay 15× the bet for a spin guaranteed to trigger FREE SPINS. */
+export const BONUS_BUY_MULT = 15;
+
+/** Turtle Boost: pay 5× the bet per spin for a big turtle-odds boost —
+ *  roughly a 1-in-4 chance of free spins instead of ~1-in-38. */
+export const BOOST_COST_MULT = 5;
+export const BOOST_TURTLE_CHANCE = 0.35;
+
+/** A Turtle Boost spin: each reel independently swaps one visible cell to
+ *  a turtle with BOOST_TURTLE_CHANCE — "highly likely", not guaranteed. */
+export function spinReelsBoosted() {
+  const { stops, grid } = spinReels();
+  const boosted = grid.map(reel => {
+    if (Math.random() >= BOOST_TURTLE_CHANCE) return reel;
+    const next = [...reel];
+    next[Math.floor(Math.random() * NUM_ROWS)] = 'turtle';
+    return next;
+  });
+  return { stops, grid: boosted };
+}
+
+/** A Buy Bonus spin: 3 random distinct reels each get a turtle placed on a
+ *  random row, guaranteeing the 3-turtle trigger (more can land naturally). */
+export function spinReelsForcedBonus() {
+  const { stops, grid } = spinReels();
+  const reels = [0, 1, 2, 3, 4];
+  for (let i = 0; i < 3; i++) {
+    const pick = Math.floor(Math.random() * reels.length);
+    const r = reels.splice(pick, 1)[0];
+    const next = [...grid[r]];
+    next[Math.floor(Math.random() * NUM_ROWS)] = 'turtle';
+    grid[r] = next;
+  }
+  return { stops, grid };
 }

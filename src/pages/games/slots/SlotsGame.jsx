@@ -13,18 +13,25 @@ import { SlotsRules } from './SlotsHowToPlay';
 import { listenUserCoins, STARTING_COINS } from '../../../utils/coins';
 import { settleSlotsSpin } from '../../../utils/slots';
 import { setActiveGame, clearActiveGame } from '../../../utils/friends';
-import { playCardDrawSound, playBJWinSound, playBJLoseSound, playWinSound } from '../../../utils/sound';
+import { playCardDrawSound, playBJWinSound, playBJLoseSound, playWinSound, playTurnChime } from '../../../utils/sound';
+import { announce } from '../../../utils/announcer';
 import {
-  SYMBOLS, PAYTABLE, PAYLINES, BET_OPTIONS, NUM_REELS,
-  spinReels, gridForStops, evaluateSpin, rollBonusPrizes, bonusTotal,
+  SYMBOLS, PAYTABLE, PAYLINES, BET_OPTIONS, NUM_REELS, MAX_WIN_MULT,
+  BONUS_BUY_MULT, BOOST_COST_MULT, FREE_SPINS_COUNT,
+  spinReels, gridForStops, evaluateSpin, evaluateFreeSpin, rollBonusPrizes, bonusTotal,
+  spinReelsBoosted, spinReelsForcedBonus,
 } from './utils/gameLogic';
 import BonusPickOverlay from './components/BonusPickOverlay';
 import '../golf/css/Golf.css';
 import './css/Slots.css';
 
-// Reel-stop choreography: all reels blur-spin, then stop left → right.
+// Reel-stop choreography: all reels blur-spin, then stop left → right
+// with a readable beat between each landing. The moment 2 turtles are
+// showing while reels are still spinning, the remaining stops shift into
+// dramatic slow motion (the classic slot "tease").
 const FIRST_STOP_MS = 800;
-const STOP_STAGGER_MS = 200;
+const STOP_STAGGER_MS = 450;
+const TEASE_STAGGER_MS = 1500;
 
 // The blurred strip shown while a reel is spinning — content is cosmetic.
 const BLUR_SYMBOLS = ['turtle', 'Q', 'chest', 'J', 'anchor', '10', 'ring', 'K', 'A'];
@@ -61,8 +68,11 @@ export default function SlotsGame() {
   const [reelStopped, setReelStopped] = useState([true, true, true, true, true]);
   const [lastWin, setLastWin] = useState(0);
   const [winCells, setWinCells] = useState(() => new Set()); // 'reel-row' keys
-  const [pendingBonus, setPendingBonus] = useState(null); // { bonusId, prizes, lineWin, bet }
+  const [pendingBonus, setPendingBonus] = useState(null); // { bonusId, prizes, lineWin, bet, cost }
+  const [freeSpins, setFreeSpins] = useState(null); // { played, total, accrued } while the free-spins bonus runs
   const [autoPlay, setAutoPlay] = useState(false);
+  const [boostOn, setBoostOn] = useState(false);
+  const [teasing, setTeasing] = useState(false); // 2 turtles down, slow-motion stops
   const [showPayouts, setShowPayouts] = useState(false);
   const [flash, setFlash] = useState(null); // { kind, title, sub, id }
   const [coinsData, setCoinsData] = useState({ coins: STARTING_COINS, lastBonusDate: null, bonusStreak: 0 });
@@ -87,48 +97,145 @@ export default function SlotsGame() {
     return () => clearActiveGame(myUid);
   }, [myUid]);
 
-  const canSpin = !spinning && bet <= coinsData.coins;
+  // Per-spin cost: Turtle Boost makes every spin pricier in exchange for
+  // big turtle odds; Buy Bonus is a one-off spin at a premium with the
+  // bonus guaranteed. Line wins/bonus prizes always scale off the plain
+  // bet — the premium only buys the trigger odds.
+  const spinCost = boostOn ? bet * BOOST_COST_MULT : bet;
+  const buyCost = bet * BONUS_BUY_MULT;
+  const canSpin = !spinning && spinCost <= coinsData.coins;
 
-  const handleSpin = useCallback(() => {
-    if (spinning || bet > coinsData.coins) return;
-    setSpinning(true);
-    setLastWin(0);
+  /** Shows `nextGrid` behind a staggered left→right reel-stop animation,
+   *  then calls onDone. If two turtles are showing while reels are still
+   *  spinning, the remaining stops slow way down with a chime and a
+   *  "so close!" call — the anticipation is honest theater, since the
+   *  outcome is already decided. Timers live in timersRef. */
+  const animateReels = useCallback((nextGrid, onDone) => {
     setWinCells(new Set());
     setReelStopped([false, false, false, false, false]);
-    playCardDrawSound();
-
-    // Whole spin resolved right now — everything after is reveal.
-    const { grid: nextGrid } = spinReels();
-    const result = evaluateSpin(nextGrid, bet);
-    const bonusPrizes = result.bonusTriggered ? rollBonusPrizes(bet) : null;
+    setTeasing(false);
     setGrid(nextGrid);
-
+    playCardDrawSound();
     timersRef.current.forEach(clearTimeout);
     timersRef.current = [];
+
+    // Build the stop schedule, switching to slow motion the moment the
+    // 2nd turtle lands with at least one reel still to go.
+    const delays = [];
+    let t = FIRST_STOP_MS;
+    let turtles = 0;
+    let teaseAt = null;
+    for (let i = 0; i < NUM_REELS; i++) {
+      delays.push(t);
+      turtles += nextGrid[i].filter(s => s === 'turtle').length;
+      if (teaseAt === null && turtles >= 2 && i < NUM_REELS - 1) teaseAt = t;
+      t += teaseAt !== null ? TEASE_STAGGER_MS : STOP_STAGGER_MS;
+    }
+
     for (let i = 0; i < NUM_REELS; i++) {
       timersRef.current.push(setTimeout(() => {
         setReelStopped(prev => prev.map((s, r) => (r === i ? true : s)));
-      }, FIRST_STOP_MS + i * STOP_STAGGER_MS));
+      }, delays[i]));
     }
-    timersRef.current.push(setTimeout(() => {
-      // Reels are all showing — reveal wins and settle.
-      const cells = new Set();
-      for (const w of result.lineWins) {
-        for (let r = 0; r < w.count; r++) cells.add(`${r}-${PAYLINES[w.line][r]}`);
-      }
-      setWinCells(cells);
+    if (teaseAt !== null) {
+      timersRef.current.push(setTimeout(() => {
+        setTeasing(true);
+        playTurnChime();
+        announce('Ooooh! One more turtle for the bonus!');
+      }, teaseAt + 50));
+    }
+    timersRef.current.push(setTimeout(() => { setTeasing(false); onDone(); },
+      delays[NUM_REELS - 1] + 250));
+  }, []);
+
+  const winCellsFor = (lineWins) => {
+    const cells = new Set();
+    for (const w of lineWins) {
+      for (let r = 0; r < w.count; r++) cells.add(`${r}-${PAYLINES[w.line][r]}`);
+    }
+    return cells;
+  };
+
+  /** The turtle bonus: 10 free spins at the triggering bet, all wins
+   *  doubled, 2+ turtles on a free spin add 2 more. The whole session
+   *  accrues into one payout, settled in a single write at the end.
+   *  `session` is a plain object owned by this closure chain — timers run
+   *  once, so there's no StrictMode double-invoke concern here. */
+  const startFreeSpins = useCallback((triggerResult, betAtTrigger, cost) => {
+    const session = {
+      bet: betAtTrigger, cost,
+      accrued: triggerResult.totalWin,
+      played: 0, total: FREE_SPINS_COUNT,
+    };
+    setFreeSpins({ played: 0, total: session.total, accrued: session.accrued });
+
+    const finish = () => {
+      const payout = Math.min(session.accrued, MAX_WIN_MULT * session.bet);
+      setLastWin(payout);
+      if (myUid) settleSlotsSpin(myUid, payout - session.cost);
+      playBJWinSound();
+      setFlash({ kind: 'win', title: 'FREE SPINS PAID', sub: `+${payout} 🪙`, id: Date.now() });
+      setFreeSpins(null);
+      setSpinning(false);
+    };
+
+    function runOne() {
+      const { grid: g } = spinReels();
+      const fr = evaluateFreeSpin(g, session.bet);
+      animateReels(g, () => {
+        setWinCells(winCellsFor(fr.lineWins));
+        session.accrued += fr.totalWin;
+        session.played += 1;
+        if (fr.extraSpins > 0) {
+          session.total += fr.extraSpins;
+          playWinSound(); // retrigger!
+        }
+        setFreeSpins({ played: session.played, total: session.total, accrued: session.accrued });
+        setLastWin(session.accrued);
+        timersRef.current.push(setTimeout(
+          session.played < session.total ? runOne : finish,
+          session.played < session.total ? 650 : 900,
+        ));
+      });
+    }
+
+    timersRef.current.push(setTimeout(runOne, 1100));
+  }, [animateReels, myUid]);
+
+  const runSpin = useCallback((kind) => {
+    const cost = kind === 'buy' ? bet * BONUS_BUY_MULT
+      : boostOn ? bet * BOOST_COST_MULT : bet;
+    if (spinning || cost > coinsData.coins) return;
+    setSpinning(true);
+    setLastWin(0);
+
+    // Whole spin resolved right now — everything after is reveal.
+    const { grid: nextGrid } = kind === 'buy' ? spinReelsForcedBonus()
+      : boostOn ? spinReelsBoosted() : spinReels();
+    const result = evaluateSpin(nextGrid, bet);
+    const bonusPrizes = result.pickEmTriggered ? rollBonusPrizes(bet) : null;
+
+    animateReels(nextGrid, () => {
+      // Reels are all showing — reveal wins, then feature or settle.
+      setWinCells(winCellsFor(result.lineWins));
       setLastWin(result.totalWin);
 
-      if (result.bonusTriggered) {
-        // Hold settlement until the pick-em resolves — one write per spin.
+      if (result.freeSpinsTriggered) {
         playWinSound();
-        setPendingBonus({ bonusId: Math.random(), prizes: bonusPrizes, lineWin: result.totalWin, bet });
+        startFreeSpins(result, bet, cost);
         return;
       }
 
-      const net = result.totalWin - bet;
+      if (result.pickEmTriggered) {
+        // Hold settlement until the pick-em resolves — one write per spin.
+        playWinSound();
+        setPendingBonus({ bonusId: Math.random(), prizes: bonusPrizes, lineWin: result.totalWin, bet, cost });
+        return;
+      }
+
+      const net = result.totalWin - cost;
       if (myUid) settleSlotsSpin(myUid, net);
-      if (result.totalWin >= bet * 5) {
+      if (result.totalWin > 0) {
         playBJWinSound();
         setFlash({
           kind: 'win',
@@ -136,14 +243,15 @@ export default function SlotsGame() {
           sub: `+${result.totalWin} 🪙`,
           id: Date.now(),
         });
-      } else if (result.totalWin > 0) {
-        playBJWinSound();
       } else {
         playBJLoseSound();
       }
       setSpinning(false);
-    }, FIRST_STOP_MS + (NUM_REELS - 1) * STOP_STAGGER_MS + 250));
-  }, [spinning, bet, coinsData.coins, myUid]);
+    });
+  }, [spinning, bet, boostOn, coinsData.coins, myUid, animateReels, startFreeSpins]);
+
+  const handleSpin = useCallback(() => runSpin('normal'), [runSpin]);
+  const handleBuyBonus = useCallback(() => runSpin('buy'), [runSpin]);
 
   // Bonus pick-em finished — picks come back as an argument, and the
   // pending bonus is read through a ref, so no side effects ever live
@@ -157,7 +265,7 @@ export default function SlotsGame() {
     const bonusWin = bonusTotal(pb.prizes, picks, pb.bet, pb.lineWin);
     const totalWin = pb.lineWin + bonusWin;
     setLastWin(totalWin);
-    if (myUid) settleSlotsSpin(myUid, totalWin - pb.bet);
+    if (myUid) settleSlotsSpin(myUid, totalWin - pb.cost);
     playBJWinSound();
     setFlash({ kind: 'win', title: 'BONUS WIN!', sub: `+${totalWin} 🪙`, id: Date.now() });
     setPendingBonus(null);
@@ -169,10 +277,10 @@ export default function SlotsGame() {
   useEffect(() => { handleSpinRef.current = handleSpin; }, [handleSpin]);
   useEffect(() => {
     if (!autoPlay || spinning || pendingBonus) return undefined;
-    if (coinsData.coins < bet) { setAutoPlay(false); return undefined; }
+    if (coinsData.coins < spinCost) { setAutoPlay(false); return undefined; }
     const t = setTimeout(() => handleSpinRef.current?.(), 700);
     return () => clearTimeout(t);
-  }, [autoPlay, spinning, pendingBonus, coinsData.coins, bet]);
+  }, [autoPlay, spinning, pendingBonus, coinsData.coins, spinCost]);
 
   const stepBet = (dir) => {
     if (spinning) return;
@@ -200,7 +308,15 @@ export default function SlotsGame() {
           <div className="slots-sign-top">TUTTLE</div>
           <div className="slots-sign-bottom">SLOT TIME</div>
         </div>
-        <div className="slots-tagline">Get 3 or more 🐢 to trigger the <strong>BONUS GAME!</strong></div>
+        <div className="slots-tagline">
+          3+ 🐢 = <strong>10 FREE SPINS</strong> (wins doubled!) · 3+ 🪙 = <strong>COIN BONUS</strong>
+        </div>
+
+        {freeSpins && (
+          <div className="slots-freespins-banner">
+            ⭐ FREE SPINS · {Math.max(0, freeSpins.total - freeSpins.played)} left · won <strong>{freeSpins.accrued} 🪙</strong>
+          </div>
+        )}
 
         {/* ── PAYOUTS DRAWER ── */}
         <button className="slots-payouts-toggle" onClick={() => setShowPayouts(o => !o)}>
@@ -230,7 +346,7 @@ export default function SlotsGame() {
         <div className="slots-cabinet">
           <div className="slots-reels">
             {grid.map((reel, r) => (
-              <div key={r} className={`slots-reel${spinning && !reelStopped[r] ? ' spinning' : ''}`}>
+              <div key={r} className={`slots-reel${spinning && !reelStopped[r] ? ' spinning' : ''}${teasing && spinning && !reelStopped[r] ? ' teasing' : ''}`}>
                 {reel.map((sym, row) => (
                   <div key={row} className={`slots-cell${winCells.has(`${r}-${row}`) ? ' win' : ''}`}>
                     <Sym id={sym} />
@@ -249,9 +365,23 @@ export default function SlotsGame() {
 
       {/* ── CONTROL BAR ── */}
       <div className="slots-control-bar">
-        <div className="slots-readout">
-          <span className="slots-readout-label">Balance</span>
-          <span className="slots-readout-value">{coinsData.coins}</span>
+        <div className="slots-buy-col">
+          <button
+            className="slots-buy-btn"
+            disabled={spinning || buyCost > coinsData.coins}
+            onClick={handleBuyBonus}
+            title={`Instantly trigger the Bonus Game for ${buyCost} coins`}
+          >
+            🐢 BUY BONUS <span className="slots-buy-cost">{buyCost}</span>
+          </button>
+          <button
+            className={`slots-boost-btn${boostOn ? ' active' : ''}`}
+            disabled={spinning}
+            onClick={() => setBoostOn(b => !b)}
+            title={`Boosted turtle odds — spins cost ${bet * BOOST_COST_MULT} coins while on`}
+          >
+            ⚡ BOOST <span className="slots-buy-cost">{bet * BOOST_COST_MULT}/spin</span>
+          </button>
         </div>
         <div className="slots-bet">
           <span className="slots-readout-label">Bet</span>

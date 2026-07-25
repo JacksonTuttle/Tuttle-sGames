@@ -1,8 +1,10 @@
 import { describe, it, expect } from 'vitest';
 import {
   SYMBOLS, PAYTABLE, PAYLINES, REEL_STRIPS, BET_OPTIONS, BONUS_MULTS,
-  NUM_REELS, NUM_ROWS, MAX_WIN_MULT,
-  spinReels, gridForStops, evaluateSpin, linePayout, rollBonusPrizes, bonusTotal,
+  NUM_REELS, NUM_ROWS, MAX_WIN_MULT, BONUS_BUY_MULT, BOOST_COST_MULT,
+  FREE_SPINS_COUNT, FREE_SPIN_WIN_MULT, RETRIGGER_TURTLES, RETRIGGER_SPINS,
+  spinReels, gridForStops, evaluateSpin, evaluateFreeSpin, linePayout,
+  rollBonusPrizes, bonusTotal, spinReelsBoosted, spinReelsForcedBonus,
 } from '../../../pages/games/slots/utils/gameLogic';
 
 // Builds a 5×3 grid (grid[reel][row]) from three row-arrays written
@@ -26,11 +28,13 @@ describe('paytable', () => {
     expect(PAYTABLE['10']).toEqual({ 3: 10, 4: 30, 5: 75 });
   });
 
-  it('every paytable symbol exists in SYMBOLS and every strip symbol pays', () => {
+  it('every paytable symbol exists in SYMBOLS and every strip symbol is known', () => {
     for (const sym of Object.keys(PAYTABLE)) expect(SYMBOLS[sym]).toBeDefined();
     for (const strip of REEL_STRIPS) {
-      for (const sym of strip) expect(PAYTABLE[sym]).toBeDefined();
+      for (const sym of strip) expect(SYMBOLS[sym]).toBeDefined();
     }
+    // The coin is a pure scatter — it must never have a line pay.
+    expect(PAYTABLE.coin).toBeUndefined();
   });
 });
 
@@ -85,7 +89,7 @@ describe('evaluateSpin', () => {
     const r = evaluateSpin(grid, 90);
     expect(r.lineWins).toEqual([{ line: 0, symbol: 'anchor', count: 3, amount: 250 }]); // 25 × 90 ÷ 9
     expect(r.totalWin).toBe(250);
-    expect(r.bonusTriggered).toBe(false);
+    expect(r.freeSpinsTriggered).toBe(false);
   });
 
   it('pays 4- and 5-of-a-kind at the higher tiers', () => {
@@ -139,22 +143,45 @@ describe('evaluateSpin', () => {
     expect(r.lineWins).toContainEqual({ line: 3, symbol: 'Q', count: 5, amount: 75 });
   });
 
-  it('3+ turtles anywhere trigger the bonus, 2 do not', () => {
+  it('3+ turtles anywhere trigger free spins, 2 do not', () => {
     const two = gridOf(
       ['turtle', 'A', 'K', 'Q', 'J'],
       ['10', 'Q', 'A', 'K', 'turtle'],
       ['K', 'J', '10', 'A', 'Q'],
     );
-    expect(evaluateSpin(two, 9).bonusTriggered).toBe(false);
-    expect(evaluateSpin(two, 9).bonusCount).toBe(2);
+    expect(evaluateSpin(two, 9).freeSpinsTriggered).toBe(false);
+    expect(evaluateSpin(two, 9).turtleCount).toBe(2);
 
     const three = gridOf(
       ['turtle', 'A', 'K', 'Q', 'J'],
       ['10', 'turtle', 'A', 'K', 'Q'],
       ['K', 'J', '10', 'turtle', 'A'],
     );
-    expect(evaluateSpin(three, 9).bonusTriggered).toBe(true);
-    expect(evaluateSpin(three, 9).bonusCount).toBe(3);
+    expect(evaluateSpin(three, 9).freeSpinsTriggered).toBe(true);
+    expect(evaluateSpin(three, 9).turtleCount).toBe(3);
+  });
+
+  it('3+ coins anywhere trigger the pick-em, and coins never pay a line', () => {
+    const grid = gridOf(
+      ['A', 'K', 'Q', 'J', '10'],
+      ['coin', 'coin', 'coin', 'K', 'Q'], // 3 coins from reel 1 — still no line pay
+      ['K', 'J', '10', 'A', 'Q'],
+    );
+    const r = evaluateSpin(grid, 9);
+    expect(r.lineWins).toHaveLength(0);
+    expect(r.coinCount).toBe(3);
+    expect(r.pickEmTriggered).toBe(true);
+  });
+
+  it('when turtles and coins land together, free spins win and the pick-em is skipped', () => {
+    const grid = gridOf(
+      ['turtle', 'coin', 'K', 'Q', 'J'],
+      ['coin', 'turtle', 'A', 'K', 'Q'],
+      ['K', 'coin', '10', 'turtle', 'A'],
+    );
+    const r = evaluateSpin(grid, 9);
+    expect(r.freeSpinsTriggered).toBe(true);
+    expect(r.pickEmTriggered).toBe(false);
   });
 
   it('caps the total win at 500× the bet (a full turtle screen hits it exactly)', () => {
@@ -194,6 +221,73 @@ describe('bonus game', () => {
   });
 });
 
+describe('free spins', () => {
+  const threeAnchors = gridOf(
+    ['A', 'Q', 'K', 'J', '10'],
+    ['anchor', 'anchor', 'anchor', 'Q', 'K'],
+    ['J', '10', 'A', 'K', 'Q'],
+  );
+
+  it('doubles every line win', () => {
+    const base = evaluateSpin(threeAnchors, 90);
+    const free = evaluateFreeSpin(threeAnchors, 90);
+    expect(free.totalWin).toBe(base.totalWin * FREE_SPIN_WIN_MULT);
+    expect(free.lineWins[0].amount).toBe(base.lineWins[0].amount * FREE_SPIN_WIN_MULT);
+  });
+
+  it('2+ turtles during a free spin add extra spins, 1 does not', () => {
+    const oneTurtle = gridOf(
+      ['turtle', 'A', 'K', 'Q', 'J'],
+      ['10', 'Q', 'A', 'K', 'J'],
+      ['K', 'J', '10', 'A', 'Q'],
+    );
+    expect(evaluateFreeSpin(oneTurtle, 9).extraSpins).toBe(0);
+
+    const twoTurtles = gridOf(
+      ['turtle', 'A', 'K', 'Q', 'J'],
+      ['10', 'Q', 'A', 'K', 'turtle'],
+      ['K', 'J', '10', 'A', 'Q'],
+    );
+    expect(RETRIGGER_TURTLES).toBe(2);
+    expect(evaluateFreeSpin(twoTurtles, 9).extraSpins).toBe(RETRIGGER_SPINS);
+  });
+
+  it('grants 10 spins on trigger', () => {
+    expect(FREE_SPINS_COUNT).toBe(10);
+  });
+});
+
+describe('bonus purchases', () => {
+  it('pins the purchase prices — Buy Bonus must stay above the ~14× average free-spins session', () => {
+    expect(BONUS_BUY_MULT).toBe(15);
+    expect(BOOST_COST_MULT).toBe(5);
+  });
+
+  it('a forced-bonus spin always triggers free spins with a valid grid', () => {
+    for (let i = 0; i < 300; i++) {
+      const { grid } = spinReelsForcedBonus();
+      const r = evaluateSpin(grid, 10);
+      expect(r.freeSpinsTriggered).toBe(true);
+      grid.forEach(reel => {
+        expect(reel).toHaveLength(NUM_ROWS);
+        reel.forEach(sym => expect(SYMBOLS[sym]).toBeDefined());
+      });
+    }
+  });
+
+  it('a boosted spin triggers free spins far more often than a normal one, but not always', () => {
+    const n = 3000;
+    let boosted = 0, missed = 0;
+    for (let i = 0; i < n; i++) {
+      const { grid } = spinReelsBoosted();
+      if (evaluateSpin(grid, 10).freeSpinsTriggered) boosted++;
+      else missed++;
+    }
+    expect(boosted / n).toBeGreaterThan(0.1);  // ~24% expected, base is ~2.6%
+    expect(missed).toBeGreaterThan(0);         // "highly likely", not guaranteed
+  });
+});
+
 describe('spin fuzz + return-rate sanity', () => {
   it('every spin yields a valid grid and a win within the cap', () => {
     for (let i = 0; i < 500; i++) {
@@ -214,27 +308,39 @@ describe('spin fuzz + return-rate sanity', () => {
     // 60k spins ≈ tight enough for these very generous bounds to be
     // stable across runs while still catching a busted payout model
     // (e.g. per-total-bet line pays would blow way past the ceiling).
+    // Free-spin sessions are simulated in full (retriggers included);
+    // the pick-em contributes its expectation analytically.
     const bet = 9;
     const n = 60000;
-    let wagered = 0, returned = 0, triggers = 0;
+    let wagered = 0, returned = 0, fsTriggers = 0, coinTriggers = 0;
+    const playFreeSpins = () => {
+      let remaining = FREE_SPINS_COUNT, won = 0, guard = 0;
+      while (remaining > 0 && guard++ < 200) {
+        const { grid } = spinReels();
+        const fr = evaluateFreeSpin(grid, bet);
+        won += fr.totalWin;
+        remaining += fr.extraSpins - 1;
+      }
+      return Math.min(won, MAX_WIN_MULT * bet);
+    };
+    const meanMult = BONUS_MULTS.reduce((a, b) => a + b, 0) / BONUS_MULTS.length;
     for (let i = 0; i < n; i++) {
       const { grid } = spinReels();
       const r = evaluateSpin(grid, bet);
       wagered += bet;
       returned += r.totalWin;
-      if (r.bonusTriggered) triggers++;
+      if (r.freeSpinsTriggered) { fsTriggers++; returned += playFreeSpins(); }
+      else if (r.pickEmTriggered) { coinTriggers++; returned += 3 * meanMult * bet; }
     }
-    // Bonus contributes its expectation analytically: 3 picks × mean mult.
-    const meanMult = BONUS_MULTS.reduce((a, b) => a + b, 0) / BONUS_MULTS.length;
-    returned += triggers * 3 * meanMult * bet;
 
     const rtp = returned / wagered;
-    expect(rtp).toBeGreaterThan(0.35);
-    expect(rtp).toBeLessThan(1.05);
+    expect(rtp).toBeGreaterThan(0.55);
+    expect(rtp).toBeLessThan(1.15);
 
-    // Bonus shouldn't be an every-few-spins event, nor unreachably rare.
-    const triggerRate = triggers / n;
-    expect(triggerRate).toBeGreaterThan(0.001);
-    expect(triggerRate).toBeLessThan(0.08);
+    // Neither feature should be an every-few-spins event, nor unreachably rare.
+    expect(fsTriggers / n).toBeGreaterThan(0.005);
+    expect(fsTriggers / n).toBeLessThan(0.08);
+    expect(coinTriggers / n).toBeGreaterThan(0.002);
+    expect(coinTriggers / n).toBeLessThan(0.05);
   });
 });

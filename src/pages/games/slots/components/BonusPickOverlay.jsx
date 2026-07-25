@@ -1,8 +1,8 @@
 /**
- * BonusPickOverlay — full-screen pick-em bonus game, triggered by 3+
- * turtles on a spin. All 9 shell prizes are pre-rolled by the parent at
- * trigger time (rollBonusPrizes) — tapping shells only REVEALS them, same
- * fairness stance as DiceRollOverlay/WheelSpinOverlay.
+ * BonusPickOverlay — the COIN BONUS: a full-screen pick-em triggered by
+ * 3+ coin scatters on a spin. All 9 prizes are pre-rolled by the parent
+ * at trigger time (rollBonusPrizes) — tapping coins only REVEALS them,
+ * same fairness stance as DiceRollOverlay/WheelSpinOverlay.
  *
  * Mounted with a `key` per trigger (see SlotsGame.jsx) so each bonus gets
  * a fresh instance, and reports back via onDone(pickedIndexes) — the
@@ -37,9 +37,9 @@ export default function BonusPickOverlay({ prizes, onDone }) {
 
   return (
     <div className="slots-bonus-overlay">
-      <div className="slots-bonus-title">🐢 BONUS GAME</div>
+      <div className="slots-bonus-title">🪙 COIN BONUS</div>
       <div className="slots-bonus-sub">
-        {done ? 'Nice picks!' : `Pick ${PICKS_ALLOWED - picked.length} turtle${PICKS_ALLOWED - picked.length === 1 ? '' : 's'} to reveal prizes!`}
+        {done ? 'Nice picks!' : `Pick ${PICKS_ALLOWED - picked.length} coin${PICKS_ALLOWED - picked.length === 1 ? '' : 's'} to reveal prizes!`}
       </div>
       <div className="slots-bonus-grid">
         {prizes.map((prize, i) => {
@@ -51,7 +51,7 @@ export default function BonusPickOverlay({ prizes, onDone }) {
               onClick={() => handlePick(i)}
               disabled={done || revealed}
             >
-              {revealed ? <span className="slots-bonus-prize">+{prize} 🪙</span> : '🐢'}
+              {revealed ? <span className="slots-bonus-prize">+{prize} 🪙</span> : '🪙'}
             </button>
           );
         })}

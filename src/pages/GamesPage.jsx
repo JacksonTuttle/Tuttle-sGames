@@ -442,6 +442,43 @@ export default function GamesPage({ onOpenSettings }) {
 
       <div className="games-section-label">Casino Games</div>
 
+      {/* TUTTLE SLOT TIME CARD */}
+      {showSlots && (
+        <div className="game-card" style={{ backgroundImage: "url('/tuttleslottime.jpg')" }}>
+          <div className="game-header" onClick={() => setSlotsOpen(!slotsOpen)}>
+            <h2>
+              Tuttle Slot Time
+              {admin && slotsStatus !== "enabled" && (
+                <span className={`game-status-badge ${slotsStatus}`}>{ADMIN_BADGE_LABELS[slotsStatus]}</span>
+              )}
+            </h2>
+            {slotsOpen ? <ChevronUp size={24} /> : <ChevronDown size={24} />}
+          </div>
+
+          {slotsStatus === "test-all" && (
+            <div className="game-test-note">This game is in test mode — you may run into bugs.</div>
+          )}
+
+          <div
+            className="game-expand"
+            style={{
+              maxHeight: slotsOpen ? "300px" : "0px",
+              opacity: slotsOpen ? 1 : 0,
+              padding: slotsOpen ? "15px 0" : "0",
+              pointerEvents: slotsOpen ? "auto" : "none",
+            }}
+          >
+            <button className="game-btn" onClick={() => navigate("/slots/table")}>
+              Play
+            </button>
+
+            <button className="game-btn" onClick={() => navigate("/slots/how-to-play")}>
+              How to Play
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* BLACKJACK CARD */}
       {showBj && (
         <div className="game-card" style={{ backgroundImage: "url('/blackjack.jpg')" }}>
@@ -473,43 +510,6 @@ export default function GamesPage({ onOpenSettings }) {
             </button>
 
             <button className="game-btn" onClick={() => navigate("/blackjack/how-to-play")}>
-              How to Play
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* CRAPS CARD */}
-      {showCraps && (
-        <div className="game-card" style={{ backgroundImage: "url('/craps.jpg')" }}>
-          <div className="game-header" onClick={() => setCrapsOpen(!crapsOpen)}>
-            <h2>
-              Craps
-              {admin && crapsStatus !== "enabled" && (
-                <span className={`game-status-badge ${crapsStatus}`}>{ADMIN_BADGE_LABELS[crapsStatus]}</span>
-              )}
-            </h2>
-            {crapsOpen ? <ChevronUp size={24} /> : <ChevronDown size={24} />}
-          </div>
-
-          {crapsStatus === "test-all" && (
-            <div className="game-test-note">This game is in test mode — you may run into bugs.</div>
-          )}
-
-          <div
-            className="game-expand"
-            style={{
-              maxHeight: crapsOpen ? "300px" : "0px",
-              opacity: crapsOpen ? 1 : 0,
-              padding: crapsOpen ? "15px 0" : "0",
-              pointerEvents: crapsOpen ? "auto" : "none",
-            }}
-          >
-            <button className="game-btn" onClick={() => navigate("/craps/table")}>
-              Play
-            </button>
-
-            <button className="game-btn" onClick={() => navigate("/craps/how-to-play")}>
               How to Play
             </button>
           </div>
@@ -553,37 +553,37 @@ export default function GamesPage({ onOpenSettings }) {
         </div>
       )}
 
-      {/* TUTTLE SLOT TIME CARD */}
-      {showSlots && (
-        <div className="game-card" style={{ backgroundImage: "url('/tuttleslottime.jpg')" }}>
-          <div className="game-header" onClick={() => setSlotsOpen(!slotsOpen)}>
+      {/* CRAPS CARD */}
+      {showCraps && (
+        <div className="game-card" style={{ backgroundImage: "url('/craps.jpg')" }}>
+          <div className="game-header" onClick={() => setCrapsOpen(!crapsOpen)}>
             <h2>
-              Tuttle Slot Time
-              {admin && slotsStatus !== "enabled" && (
-                <span className={`game-status-badge ${slotsStatus}`}>{ADMIN_BADGE_LABELS[slotsStatus]}</span>
+              Craps
+              {admin && crapsStatus !== "enabled" && (
+                <span className={`game-status-badge ${crapsStatus}`}>{ADMIN_BADGE_LABELS[crapsStatus]}</span>
               )}
             </h2>
-            {slotsOpen ? <ChevronUp size={24} /> : <ChevronDown size={24} />}
+            {crapsOpen ? <ChevronUp size={24} /> : <ChevronDown size={24} />}
           </div>
 
-          {slotsStatus === "test-all" && (
+          {crapsStatus === "test-all" && (
             <div className="game-test-note">This game is in test mode — you may run into bugs.</div>
           )}
 
           <div
             className="game-expand"
             style={{
-              maxHeight: slotsOpen ? "300px" : "0px",
-              opacity: slotsOpen ? 1 : 0,
-              padding: slotsOpen ? "15px 0" : "0",
-              pointerEvents: slotsOpen ? "auto" : "none",
+              maxHeight: crapsOpen ? "300px" : "0px",
+              opacity: crapsOpen ? 1 : 0,
+              padding: crapsOpen ? "15px 0" : "0",
+              pointerEvents: crapsOpen ? "auto" : "none",
             }}
           >
-            <button className="game-btn" onClick={() => navigate("/slots/table")}>
+            <button className="game-btn" onClick={() => navigate("/craps/table")}>
               Play
             </button>
 
-            <button className="game-btn" onClick={() => navigate("/slots/how-to-play")}>
+            <button className="game-btn" onClick={() => navigate("/craps/how-to-play")}>
               How to Play
             </button>
           </div>
