@@ -193,23 +193,43 @@ export function evaluateFreeSpin(grid, bet) {
 
 // ── COIN BONUS (the pick-em, triggered by 3+ coin scatters) ──────────────────
 
-// Prize multipliers (of the total bet) hidden behind the 9 coins — the
-// player picks 3, so an average bonus pays roughly 15× the bet.
-export const BONUS_MULTS = [1, 2, 2, 3, 3, 4, 5, 6, 8, 10, 12];
+// Coin-prize multipliers (of the total bet) hidden behind the coins. One
+// of the 9 slots is always the 🔄 AGAIN prize instead — reveal it among
+// your 3 picks (a 1-in-3 chance) and a whole fresh round starts for free.
+// With that retrigger chain (expected ~1.5 rounds), an average bonus pays
+// roughly 17× the bet.
+export const BONUS_MULTS = [1, 2, 2, 2, 3, 3, 4, 5, 6, 8, 12];
 
 /**
- * Pre-rolls all 9 shell prizes at trigger time (the pick-em reveal is
- * theater — same fairness stance as the dice/wheel). Returns coin amounts.
+ * Pre-rolls one round's 9 prizes at trigger time (the pick-em reveal is
+ * theater — same fairness stance as the dice/wheel): 8 coin prizes plus
+ * exactly one AGAIN prize at a random position.
+ * Prize shape: { kind: 'coins', amount } | { kind: 'again' }.
  */
 export function rollBonusPrizes(bet) {
-  return Array.from({ length: 9 }, () =>
-    BONUS_MULTS[Math.floor(Math.random() * BONUS_MULTS.length)] * bet);
+  const prizes = Array.from({ length: 9 }, () => ({
+    kind: 'coins',
+    amount: BONUS_MULTS[Math.floor(Math.random() * BONUS_MULTS.length)] * bet,
+  }));
+  prizes[Math.floor(Math.random() * 9)] = { kind: 'again' };
+  return prizes;
 }
 
-/** Sum of the picked shells, respecting the spin-wide payout ceiling:
- *  line wins already paid toward the cap, bonus fills the remainder. */
-export function bonusTotal(prizes, pickedIndexes, bet, lineWin) {
-  const raw = pickedIndexes.reduce((sum, i) => sum + (prizes[i] || 0), 0);
+/** Coin total of the picked prizes (the AGAIN prize itself pays nothing —
+ *  it pays in the extra round it grants). */
+export function pickSum(prizes, pickedIndexes) {
+  return pickedIndexes.reduce((sum, i) =>
+    sum + (prizes[i]?.kind === 'coins' ? prizes[i].amount : 0), 0);
+}
+
+/** True if the picks uncovered the AGAIN prize — a free extra round. */
+export function pickedAgain(prizes, pickedIndexes) {
+  return pickedIndexes.some(i => prizes[i]?.kind === 'again');
+}
+
+/** Clamps the accumulated bonus winnings to the spin-wide payout ceiling:
+ *  line wins already paid toward the cap, the bonus fills the remainder. */
+export function clampBonusWin(raw, bet, lineWin) {
   return Math.max(0, Math.min(raw, MAX_WIN_MULT * bet - lineWin));
 }
 
@@ -255,9 +275,9 @@ export function spinReelsForcedBonus() {
   return { stops, grid };
 }
 
-/** Buy Coin Bonus: pay 17× the bet for a spin guaranteed to show 3+ coins
- *  (avg pick-em ≈ 15× bet, so the price sits just above the value). */
-export const COIN_BUY_MULT = 17;
+/** Buy Coin Bonus: pay 20× the bet for a spin guaranteed to show 3+ coins
+ *  (avg pick-em incl. the AGAIN chain ≈ 17× bet, so the price sits just above it). */
+export const COIN_BUY_MULT = 20;
 
 /** A Buy Coin Bonus spin — same forcing trick with coins. In the rare case
  *  the natural grid also has 3+ turtles, free spins take priority and the

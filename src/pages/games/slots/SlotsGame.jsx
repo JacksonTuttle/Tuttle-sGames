@@ -18,7 +18,7 @@ import { announce } from '../../../utils/announcer';
 import {
   SYMBOLS, PAYTABLE, PAYLINES, BET_OPTIONS, NUM_REELS, MAX_WIN_MULT,
   BONUS_BUY_MULT, BOOST_COST_MULT, COIN_BUY_MULT, FREE_SPINS_COUNT,
-  spinReels, gridForStops, evaluateSpin, evaluateFreeSpin, rollBonusPrizes, bonusTotal,
+  spinReels, gridForStops, evaluateSpin, evaluateFreeSpin, rollBonusPrizes, clampBonusWin,
   spinReelsBoosted, spinReelsForcedBonus, spinReelsForcedCoins,
 } from './utils/gameLogic';
 import BonusPickOverlay from './components/BonusPickOverlay';
@@ -257,16 +257,16 @@ export default function SlotsGame() {
   const handleBuyBonus = useCallback(() => runSpin('buy'), [runSpin]);
   const handleBuyCoins = useCallback(() => runSpin('buyCoins'), [runSpin]);
 
-  // Bonus pick-em finished — picks come back as an argument, and the
-  // pending bonus is read through a ref, so no side effects ever live
-  // inside a state-updater function (the StrictMode double-invoke trap
-  // caught and fixed in Craps' dice overlay).
+  // Bonus pick-em finished — the raw coin total across every round comes
+  // back as an argument, and the pending bonus is read through a ref, so
+  // no side effects ever live inside a state-updater function (the
+  // StrictMode double-invoke trap caught and fixed in Craps' dice overlay).
   const pendingBonusRef = useRef(null);
   useEffect(() => { pendingBonusRef.current = pendingBonus; }, [pendingBonus]);
-  const handleBonusDone = useCallback((picks) => {
+  const handleBonusDone = useCallback((rawBonusCoins) => {
     const pb = pendingBonusRef.current;
     if (!pb) return;
-    const bonusWin = bonusTotal(pb.prizes, picks, pb.bet, pb.lineWin);
+    const bonusWin = clampBonusWin(rawBonusCoins, pb.bet, pb.lineWin);
     const totalWin = pb.lineWin + bonusWin;
     setLastWin(totalWin);
     if (myUid) settleSlotsSpin(myUid, totalWin - pb.cost);
@@ -435,6 +435,7 @@ export default function SlotsGame() {
         <BonusPickOverlay
           key={pendingBonus.bonusId}
           prizes={pendingBonus.prizes}
+          bet={pendingBonus.bet}
           onDone={handleBonusDone}
         />
       )}

@@ -465,6 +465,22 @@
 
 .slots-bonus-shell.dimmed { opacity: 0.35; }
 
+/* Unpicked coins flip face-up after the 3rd pick so you see what you missed */
+.slots-bonus-shell.missed {
+  opacity: 0.45;
+  background: linear-gradient(180deg, #1b2c47, #101c33);
+  border-color: rgba(255,255,255,0.25);
+}
+
+/* The 🔄 AGAIN prize — a whole free round */
+.slots-bonus-shell.again-prize {
+  background: linear-gradient(180deg, #4a2a7a, #2a1548);
+  border-color: #c084fc;
+  box-shadow: 0 0 18px rgba(192, 132, 252, 0.55);
+}
+.slots-bonus-shell.again-prize.missed { opacity: 0.5; }
+.slots-bonus-shell.again-prize .slots-bonus-prize { color: #e0c3ff; }
+
 @keyframes slots-shell-pop {
   from { transform: scale(0.7); }
   to   { transform: scale(1); }

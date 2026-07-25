@@ -4,7 +4,8 @@ import {
   NUM_REELS, NUM_ROWS, MAX_WIN_MULT, BONUS_BUY_MULT, BOOST_COST_MULT, COIN_BUY_MULT,
   FREE_SPINS_COUNT, FREE_SPIN_WIN_MULT, RETRIGGER_TURTLES, RETRIGGER_SPINS,
   spinReels, gridForStops, evaluateSpin, evaluateFreeSpin, linePayout,
-  rollBonusPrizes, bonusTotal, spinReelsBoosted, spinReelsForcedBonus, spinReelsForcedCoins,
+  rollBonusPrizes, pickSum, pickedAgain, clampBonusWin,
+  spinReelsBoosted, spinReelsForcedBonus, spinReelsForcedCoins,
 } from '../../../pages/games/slots/utils/gameLogic';
 
 // Builds a 5×3 grid (grid[reel][row]) from three row-arrays written
@@ -202,22 +203,34 @@ describe('evaluateSpin', () => {
 });
 
 describe('bonus game', () => {
-  it('rolls 9 prizes, each a valid multiplier of the bet', () => {
-    const prizes = rollBonusPrizes(10);
-    expect(prizes).toHaveLength(9);
-    for (const p of prizes) {
-      expect(BONUS_MULTS).toContain(p / 10);
+  it('rolls 9 prizes: exactly one AGAIN, the rest valid coin multiples of the bet', () => {
+    for (let i = 0; i < 200; i++) {
+      const prizes = rollBonusPrizes(10);
+      expect(prizes).toHaveLength(9);
+      const agains = prizes.filter(p => p.kind === 'again');
+      expect(agains).toHaveLength(1);
+      for (const p of prizes) {
+        if (p.kind === 'coins') expect(BONUS_MULTS).toContain(p.amount / 10);
+      }
     }
   });
 
-  it('bonusTotal sums exactly the picked shells', () => {
-    const prizes = [20, 30, 50, 20, 40, 80, 100, 20, 30];
-    expect(bonusTotal(prizes, [0, 2, 6], 10, 0)).toBe(20 + 50 + 100);
+  it('pickSum counts coins only — the AGAIN prize itself pays nothing', () => {
+    const prizes = [
+      { kind: 'coins', amount: 20 }, { kind: 'again' }, { kind: 'coins', amount: 50 },
+      { kind: 'coins', amount: 20 }, { kind: 'coins', amount: 40 }, { kind: 'coins', amount: 80 },
+      { kind: 'coins', amount: 100 }, { kind: 'coins', amount: 20 }, { kind: 'coins', amount: 30 },
+    ];
+    expect(pickSum(prizes, [0, 2, 6])).toBe(20 + 50 + 100);
+    expect(pickSum(prizes, [0, 1, 2])).toBe(20 + 0 + 50);
+    expect(pickedAgain(prizes, [0, 1, 2])).toBe(true);
+    expect(pickedAgain(prizes, [0, 2, 6])).toBe(false);
   });
 
-  it('bonusTotal respects the spin-wide 500× cap after line wins', () => {
-    const prizes = Array(9).fill(250 * 10); // absurd fixture, not reachable in play
-    expect(bonusTotal(prizes, [0, 1, 2], 10, 4000)).toBe(MAX_WIN_MULT * 10 - 4000);
+  it('clampBonusWin respects the spin-wide 500× cap after line wins', () => {
+    expect(clampBonusWin(999999, 10, 4000)).toBe(MAX_WIN_MULT * 10 - 4000);
+    expect(clampBonusWin(300, 10, 0)).toBe(300);
+    expect(clampBonusWin(300, 10, MAX_WIN_MULT * 10)).toBe(0);
   });
 });
 
@@ -260,7 +273,7 @@ describe('free spins', () => {
 describe('bonus purchases', () => {
   it('pins the purchase prices — each must stay above its feature\'s average value', () => {
     expect(BONUS_BUY_MULT).toBe(15); // avg free-spins session ≈ 14× bet
-    expect(COIN_BUY_MULT).toBe(17);  // avg pick-em ≈ 15× bet
+    expect(COIN_BUY_MULT).toBe(20);  // avg pick-em incl. the AGAIN chain ≈ 17× bet
     expect(BOOST_COST_MULT).toBe(5);
   });
 
@@ -340,7 +353,10 @@ describe('spin fuzz + return-rate sanity', () => {
       wagered += bet;
       returned += r.totalWin;
       if (r.freeSpinsTriggered) { fsTriggers++; returned += playFreeSpins(); }
-      else if (r.pickEmTriggered) { coinTriggers++; returned += 3 * meanMult * bet; }
+      // Pick-em expectation: 3 picks of 9 slots (8 coins + 1 AGAIN) is
+      // 8/3 expected coin picks per round; the 1-in-3 AGAIN chance chains
+      // rounds at an expected 1.5× multiplier.
+      else if (r.pickEmTriggered) { coinTriggers++; returned += (8 / 3) * meanMult * 1.5 * bet; }
     }
 
     const rtp = returned / wagered;

@@ -1,64 +1,94 @@
 /**
  * BonusPickOverlay — the COIN BONUS: a full-screen pick-em triggered by
- * 3+ coin scatters on a spin. All 9 prizes are pre-rolled by the parent
- * at trigger time (rollBonusPrizes) — tapping coins only REVEALS them,
- * same fairness stance as DiceRollOverlay/WheelSpinOverlay.
+ * 3+ coin scatters on a spin. Each round hides exactly one 🔄 AGAIN
+ * prize among its 9 coins — reveal it within your 3 picks and a whole
+ * fresh round starts for free, banking what you've won so far. After
+ * the 3rd pick every unpicked coin flips face-up (dimmed) so you can
+ * see what you missed.
  *
- * Mounted with a `key` per trigger (see SlotsGame.jsx) so each bonus gets
- * a fresh instance, and reports back via onDone(pickedIndexes) — the
- * resolved picks passed as an argument, never read from stale state (the
- * StrictMode-safe callback pattern shared by the other reveal overlays).
+ * Fairness stance matches the other reveal overlays: every round's
+ * prizes exist BEFORE its first pick (round 1 rolled by the parent at
+ * trigger time, later rounds rolled here at the moment the retrigger
+ * resolves) — taps only reveal. Mounted with a `key` per trigger, and
+ * reports the raw coin total back via onDone(total) as an argument (the
+ * StrictMode-safe callback pattern); the parent clamps and settles.
  */
 import { useEffect, useRef, useState } from 'react';
+import { rollBonusPrizes, pickSum, pickedAgain } from '../utils/gameLogic';
 
 const PICKS_ALLOWED = 3;
-const DONE_HOLD_MS = 2200;
+const ROUND_HOLD_MS = 2600; // reveal-all pause before the next round / finish
 
-export default function BonusPickOverlay({ prizes, onDone }) {
-  const [picked, setPicked] = useState([]); // shell indexes, in pick order
+export default function BonusPickOverlay({ prizes: firstPrizes, bet, onDone }) {
+  const [prizes, setPrizes] = useState(firstPrizes);
+  const [picked, setPicked] = useState([]); // this round's picks, in order
+  const [round, setRound] = useState(1);
+  const [bank, setBank] = useState(0); // coins locked in from finished rounds
   const onDoneRef = useRef(onDone);
   useEffect(() => { onDoneRef.current = onDone; }, [onDone]);
+  const timersRef = useRef([]);
+  useEffect(() => () => timersRef.current.forEach(clearTimeout), []);
 
   const done = picked.length >= PICKS_ALLOWED;
-
-  useEffect(() => {
-    if (!done) return undefined;
-    const t = setTimeout(() => onDoneRef.current?.(picked), DONE_HOLD_MS);
-    return () => clearTimeout(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [done]);
+  const roundCoins = pickSum(prizes, picked);
+  const wonAgain = done && pickedAgain(prizes, picked);
 
   const handlePick = (i) => {
     if (done || picked.includes(i)) return;
-    setPicked(p => [...p, i]);
-  };
+    const nextPicked = [...picked, i];
+    setPicked(nextPicked);
+    if (nextPicked.length < PICKS_ALLOWED) return;
 
-  const total = picked.reduce((sum, i) => sum + prizes[i], 0);
+    // Round complete — hold on the full reveal, then retrigger or finish.
+    const coins = pickSum(prizes, nextPicked);
+    const retrigger = pickedAgain(prizes, nextPicked);
+    timersRef.current.push(setTimeout(() => {
+      if (retrigger) {
+        setBank(b => b + coins);
+        setPrizes(rollBonusPrizes(bet)); // pre-rolled before any pick, as always
+        setPicked([]);
+        setRound(r => r + 1);
+      } else {
+        onDoneRef.current?.(bank + coins);
+      }
+    }, ROUND_HOLD_MS));
+  };
 
   return (
     <div className="slots-bonus-overlay">
-      <div className="slots-bonus-title">🪙 COIN BONUS</div>
+      <div className="slots-bonus-title">
+        🪙 COIN BONUS{round > 1 ? ` · ROUND ${round}` : ''}
+      </div>
       <div className="slots-bonus-sub">
-        {done ? 'Nice picks!' : `Pick ${PICKS_ALLOWED - picked.length} coin${PICKS_ALLOWED - picked.length === 1 ? '' : 's'} to reveal prizes!`}
+        {done
+          ? (wonAgain ? '🔄 BONUS AGAIN — a fresh round is coming!' : 'Nice picks!')
+          : `Pick ${PICKS_ALLOWED - picked.length} coin${PICKS_ALLOWED - picked.length === 1 ? '' : 's'} to reveal prizes!`}
       </div>
       <div className="slots-bonus-grid">
         {prizes.map((prize, i) => {
-          const revealed = picked.includes(i);
+          const wasPicked = picked.includes(i);
+          const faceUp = wasPicked || done; // after the 3rd pick, show everything
+          const isAgain = prize.kind === 'again';
+          const cls = [
+            'slots-bonus-shell',
+            wasPicked ? 'revealed' : '',
+            done && !wasPicked ? 'missed' : '',
+            faceUp && isAgain ? 'again-prize' : '',
+          ].filter(Boolean).join(' ');
           return (
-            <button
-              key={i}
-              className={`slots-bonus-shell${revealed ? ' revealed' : ''}${done && !revealed ? ' dimmed' : ''}`}
-              onClick={() => handlePick(i)}
-              disabled={done || revealed}
-            >
-              {revealed ? <span className="slots-bonus-prize">+{prize} 🪙</span> : '🪙'}
+            <button key={i} className={cls} onClick={() => handlePick(i)} disabled={done || wasPicked}>
+              {faceUp
+                ? <span className="slots-bonus-prize">{isAgain ? '🔄 AGAIN!' : `+${prize.amount} 🪙`}</span>
+                : '🪙'}
             </button>
           );
         })}
       </div>
       {done && (
         <div className="slots-bonus-total">
-          BONUS WIN: <strong>+{total} 🪙</strong>
+          {wonAgain
+            ? <>+{roundCoins} 🪙 banked — <strong>free round next!</strong></>
+            : <>BONUS WIN: <strong>+{bank + roundCoins} 🪙</strong></>}
         </div>
       )}
     </div>
