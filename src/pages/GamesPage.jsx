@@ -5,7 +5,26 @@ import { auth } from "../firebase";
 import { isAdmin, isBetaEmail, listenGameStatus, listenBetaEmails, statusFor, HIDDEN_FOR_NON_ADMIN, HIDDEN_FOR_BETA } from "../utils/admin";
 import { fetchWinStreak } from "../utils/winStreak";
 import { listenUserCoins, claimDailyBonus, canClaimDailyBonus, bonusDateStr, nextBonusAmount, DAILY_BONUS_AMOUNT } from "../utils/coins";
+import { settleDailyPlacements, settleWeeklyPlacements } from "../utils/dailyGolf";
+import { settleDailyRacerPlacements } from "../utils/dailyRacer";
 import "./css/GamesPage.css";
+
+// Fixed display order for the placement-claim modal queue — shown one at a
+// time, after the Daily Bonus modal (if any), each as its own popup.
+const PLACEMENT_GAMES = [
+  { key: 'dailyGolf', label: 'Daily Golf', settle: settleDailyPlacements },
+  { key: 'weeklyGolf', label: 'Weekly Golf', settle: settleWeeklyPlacements },
+  { key: 'dailyRacer', label: 'Daily Racer', settle: settleDailyRacerPlacements },
+];
+
+/** "2× 🥇 1st place, 1× 🥈 2nd place" — skips any placement with a zero count. */
+function placementSummary({ wins, seconds, thirds }) {
+  const parts = [];
+  if (wins)    parts.push(`${wins}× 🥇 1st place`);
+  if (seconds) parts.push(`${seconds}× 🥈 2nd place`);
+  if (thirds)  parts.push(`${thirds}× 🥉 3rd place`);
+  return parts.join(', ');
+}
 
 const ADMIN_BADGE_LABELS = {
   "test-all": "Test Mode (All)",
@@ -74,6 +93,26 @@ export default function GamesPage({ onOpenSettings }) {
   const bonusReady = claimHandledFor !== bonusDateStr()
     && coinsData.lastBonusDate !== undefined
     && canClaimDailyBonus(coinsData.lastBonusDate);
+
+  // ── Placement winnings (top-3 on Daily Golf/Weekly Golf/Daily Racer) ──────
+  // Each settle*Placements(uid) call is a no-op unless that game has an
+  // uncredited top-3 finish sitting behind its watermark field, so calling
+  // all three here is cheap and safe to repeat every time this page mounts.
+  // Results queue up behind the Daily Bonus modal (see the !bonusReady guard
+  // below) and are shown one game at a time, not combined into one popup.
+  const [placementQueue, setPlacementQueue] = useState([]);
+  const [placementIdx, setPlacementIdx] = useState(0);
+
+  useEffect(() => {
+    const uid = auth.currentUser?.uid;
+    if (!uid) return;
+    let cancelled = false;
+    Promise.all(PLACEMENT_GAMES.map(g => g.settle(uid).then(r => r && { key: g.key, label: g.label, ...r })))
+      .then(results => { if (!cancelled) setPlacementQueue(results.filter(Boolean)); });
+    return () => { cancelled = true; };
+  }, []);
+
+  const handleClaimPlacement = () => setPlacementIdx(i => i + 1);
 
   const handleClaimBonus = async () => {
     const uid = auth.currentUser?.uid;
@@ -154,6 +193,27 @@ export default function GamesPage({ onOpenSettings }) {
             )}
           </div>
         </div>
+        );
+      })()}
+
+      {/* ── PLACEMENT WINNINGS: after the Daily Bonus, one game at a time ── */}
+      {!bonusReady && placementQueue[placementIdx] && (() => {
+        const p = placementQueue[placementIdx];
+        return (
+          <div className="games-bonus-overlay" key={p.key}>
+            <div className="games-bonus-modal">
+              <div className="games-bonus-icon">🏆</div>
+              <h2 className="games-bonus-title">{p.label}</h2>
+              <p className="games-bonus-text">
+                You placed in the top 3! {placementSummary(p)}
+                <br />
+                <strong>+{p.coins} coins</strong>
+              </p>
+              <button className="games-bonus-claim" onClick={handleClaimPlacement}>
+                Claim {p.coins} Coins
+              </button>
+            </div>
+          </div>
         );
       })()}
 
