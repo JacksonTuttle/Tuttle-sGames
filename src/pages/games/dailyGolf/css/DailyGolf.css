@@ -367,6 +367,14 @@
 .dg-score-label.even  { color: #facc15; }
 .dg-score-label.over  { color: #f87171; }
 
+/* Coin award on Par or better (officially-scored rounds only) — same
+   gold "casino win" treatment as Blackjack/Craps/Roulette's payout flash. */
+.dg-score-label.coin-win {
+  color: var(--gold-bright, #f0cf8c);
+  font-size: 1.05rem;
+  text-shadow: 0 0 14px rgba(212, 175, 106, 0.55);
+}
+
 /* ── BUTTONS ── */
 .dg-btn {
   width: 100%;

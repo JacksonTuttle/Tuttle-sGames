@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  chipClass, scoreLabel, holeYards, shiftDate, roundWord, windArrow,
+  chipClass, scoreLabel, holeYards, shiftDate, roundWord, windArrow, coinsForDiff,
 } from '../../../pages/games/dailyGolf/utils/scoring';
 
 describe('chipClass', () => {
@@ -28,6 +28,23 @@ describe('scoreLabel', () => {
     expect(scoreLabel(1)).toBe('Bogey');
     expect(scoreLabel(2)).toBe('Double Bogey');
     expect(scoreLabel(5)).toBe('+5');
+  });
+});
+
+describe('coinsForDiff', () => {
+  it('pays Par, Birdie, Eagle, and Albatross-or-better', () => {
+    expect(coinsForDiff(0)).toBe(2);   // Par
+    expect(coinsForDiff(-1)).toBe(4);  // Birdie
+    expect(coinsForDiff(-2)).toBe(8);  // Eagle
+    expect(coinsForDiff(-3)).toBe(10); // Albatross
+    expect(coinsForDiff(-4)).toBe(10); // Condor — same top rate as Albatross
+    expect(coinsForDiff(-9)).toBe(10);
+  });
+
+  it('pays nothing for Bogey or worse', () => {
+    expect(coinsForDiff(1)).toBe(0);
+    expect(coinsForDiff(2)).toBe(0);
+    expect(coinsForDiff(6)).toBe(0);
   });
 });
 

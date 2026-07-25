@@ -27,6 +27,17 @@ export function scoreLabel(diff) {
        : diff === 1 ? 'Bogey' : diff === 2 ? 'Double Bogey' : `+${diff}`;
 }
 
+/** Coins awarded for a hole result, Par or better — officially-scored
+ *  rounds only (not practice). Albatross-or-better (incl. Condor) all pay
+ *  the same top rate since anything past Albatross is vanishingly rare. */
+export function coinsForDiff(diff) {
+  if (diff <= -3) return 10; // Albatross or better
+  if (diff === -2) return 8;  // Eagle
+  if (diff === -1) return 4;  // Birdie
+  if (diff === 0) return 2;   // Par
+  return 0;
+}
+
 /** 1 game unit ≈ 1 yard — straight-line tee→cup distance for the scorecard. */
 export function holeYards(h) {
   return Math.round(Math.hypot(h.cup.x - h.tee.x, h.cup.y - h.tee.y));

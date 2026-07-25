@@ -18,6 +18,7 @@ service cloud.firestore {
               'weeklyGolfWins', 'weeklyGolfRunnerUps', 'weeklyGolfThirds', 'weeklyGolfPlacementsThrough',
               'racerWins', 'racerRunnerUps', 'racerThirds', 'racerPlacementsThrough',
               'bjLastSettledRound', 'bjBustRound', 'bjBustPaid', 'crapsLastRollAt', 'rouletteLastSpinAt',
+              'dgLastHoleAwardAt',
               'inventory', 'equipped', 'lastGolfRetryDate', 'lastRacerRetryDate'];
     }
 
@@ -319,6 +320,20 @@ service cloud.firestore {
         && cooledDown;
     }
 
+    // Daily/Weekly Golf hole-result coin award: a fixed per-hole reward for
+    // Par or better (2/4/8/10 coins), not a wager, so a flat bound is right
+    // here instead of Craps/Roulette's balance-scaled one — same
+    // unforgeable-server-timestamp rate limit as the others.
+    function isValidGolfHoleCoinAward(before, after) {
+      let dCoins = after.get('coins', 100) - before.get('coins', 100);
+      let prevAt = before.get('dgLastHoleAwardAt', timestamp.date(1970, 1, 1));
+      let cooledDown = request.time == after.get('dgLastHoleAwardAt', timestamp.date(1970, 1, 1))
+        && request.time > prevAt + duration.value(1, 's');
+      return after.diff(before).affectedKeys().hasOnly(['coins', 'dgLastHoleAwardAt'])
+        && dCoins > 0 && dCoins <= 10
+        && cooledDown;
+    }
+
     // ── PROFILES ───────────────────────────────────────────────────────────────
     match /users/{uid} {
       // NOTE: fetchUserProfiles/listenUserProfiles do legitimate bounded
@@ -364,6 +379,8 @@ service cloud.firestore {
         && isValidCrapsRoll(resource.data, request.resource.data);
       allow update: if request.auth != null && request.auth.uid == uid
         && isValidRouletteRoll(resource.data, request.resource.data);
+      allow update: if request.auth != null && request.auth.uid == uid
+        && isValidGolfHoleCoinAward(resource.data, request.resource.data);
       allow update: if request.auth != null && request.auth.uid == uid
         && isValidShopPurchase(resource.data, request.resource.data);
       allow update: if request.auth != null && request.auth.uid == uid

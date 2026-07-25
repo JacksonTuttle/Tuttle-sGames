@@ -15,6 +15,7 @@ import { HOLES } from './utils/courses';
 import {
   thisWeekStr, getWeeklyHoles, fetchWeeklyBest, submitWeeklyGolfScore, listenWeeklyLeaderboard,
   fetchWeeklyCourseOverride, setWeeklyCourseOverride, resetAllWeeklyGolfScores, settleWeeklyPlacements,
+  settleGolfHoleCoins,
 } from '../../../utils/dailyGolf';
 import { setActiveGame, clearActiveGame } from '../../../utils/friends';
 import { fetchEquipped } from '../../../utils/shop';
@@ -24,7 +25,7 @@ import RulesButton from '../../../components/RulesButton';
 import { playGolfHitSound, playGolfSplashSound, playGolfCupSound, playGolfWallSound } from '../../../utils/sound';
 import './css/DailyGolf.css';
 import { CLUBS, updateFlying, updateRolling, checkCup, autoSelectClub } from './utils/physics';
-import { windArrow, chipClass, holeYards, roundWord } from './utils/scoring';
+import { windArrow, chipClass, holeYards, roundWord, coinsForDiff } from './utils/scoring';
 import { saveProgress, loadProgress, clearProgress } from './utils/persistence';
 import Leaderboard from './components/Leaderboard';
 
@@ -49,6 +50,7 @@ export default function WeeklyGolfGame() {
 
   const [holeStrokes,    setHoleStrokes]    = useState([]);
   const [showHoleResult, setShowHoleResult] = useState(false);
+  const [holeCoins,      setHoleCoins]      = useState(0); // coins won this hole, shown on the result popup
   const [showGameOver,   setShowGameOver]   = useState(false);
   const [leaderboard,    setLeaderboard]    = useState([]);
   const [lbLoaded,       setLbLoaded]       = useState(false);
@@ -216,6 +218,21 @@ export default function WeeklyGolfGame() {
 
   useEffect(() => { uiHoleIdxRef.current   = uiHoleIdx;   }, [uiHoleIdx]);
   useEffect(() => { holeStrokesRef.current = holeStrokes; }, [holeStrokes]);
+
+  // ── HOLE-END COIN AWARD ────────────────────────────────────────────────────
+  // Par or better earns coins, shown on the hole-result popup below — every
+  // Weekly Golf round is officially scored (no practice mode here). Fires
+  // once per hole via the showHoleResult false→true toggle (handleHoleNext
+  // resets it to false before the next hole can complete).
+  useEffect(() => {
+    if (!showHoleResult) return;
+    const h = weekHoles[uiHoleIdx];
+    if (!h) return;
+    const coins = coinsForDiff(uiStrokes - h.par);
+    setHoleCoins(coins);
+    if (coins > 0 && user?.uid) settleGolfHoleCoins(user.uid, coins);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [showHoleResult]);
 
   // ── ADMIN: reset this week's scores / swap this week's course ─────────────
   const [adminConfirm, setAdminConfirm] = useState(null); // 'reset' | 'course'
@@ -622,7 +639,9 @@ export default function WeeklyGolfGame() {
               <div className="dg-modal-hole-tag">Hole {uiHoleIdx + 1} · Par {hole.par}</div>
               <h3 className="dg-modal-hole-name">{hole.name}</h3>
               <div className={`dg-strokes-big ${cls}`}>{uiStrokes}</div>
-              <div className={`dg-score-label ${cls}`}>{label}</div>
+              <div className={`dg-score-label ${cls}${holeCoins > 0 ? ' coin-win' : ''}`}>
+                {holeCoins > 0 ? `${label}! You won ${holeCoins} Coins 🪙` : label}
+              </div>
               <button className="dg-btn primary" style={{ marginTop: 20 }} onClick={handleHoleNext}>
                 {uiHoleIdx + 1 >= weekHoles.length ? 'See Results' : `Next: Hole ${uiHoleIdx + 2} →`}
               </button>

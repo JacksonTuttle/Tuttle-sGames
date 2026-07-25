@@ -1,6 +1,20 @@
-import { collection, doc, setDoc, getDoc, deleteDoc, getDocs, writeBatch, query, where, orderBy, limit, onSnapshot } from 'firebase/firestore';
+import { collection, doc, setDoc, getDoc, deleteDoc, getDocs, writeBatch, query, where, orderBy, limit, onSnapshot, updateDoc, increment, serverTimestamp } from 'firebase/firestore';
 import { db } from '../firebase';
 import { STARTING_COINS } from './coins';
+
+/** Awards coins for a Par-or-better hole result on an officially-scored
+ *  Daily or Weekly Golf round — same shape as settleCrapsRoll/
+ *  settleRouletteRoll (src/utils/craps.js, src/utils/roulette.js): a
+ *  plain increment() plus a server-timestamped rate-limit field. */
+export async function settleGolfHoleCoins(uid, amount) {
+  if (!uid || !amount) return;
+  try {
+    await updateDoc(doc(db, 'users', uid), {
+      coins: increment(amount),
+      dgLastHoleAwardAt: serverTimestamp(),
+    });
+  } catch { /* best-effort */ }
+}
 
 // Daily placement payout: 1st/2nd/3rd on the day's leaderboard earns coins
 // once that day is over (see settleDailyPlacements below).
