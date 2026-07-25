@@ -17,9 +17,9 @@ import { playCardDrawSound, playBJWinSound, playBJLoseSound, playWinSound, playT
 import { announce } from '../../../utils/announcer';
 import {
   SYMBOLS, PAYTABLE, PAYLINES, BET_OPTIONS, NUM_REELS, MAX_WIN_MULT,
-  BONUS_BUY_MULT, BOOST_COST_MULT, FREE_SPINS_COUNT,
+  BONUS_BUY_MULT, BOOST_COST_MULT, COIN_BUY_MULT, FREE_SPINS_COUNT,
   spinReels, gridForStops, evaluateSpin, evaluateFreeSpin, rollBonusPrizes, bonusTotal,
-  spinReelsBoosted, spinReelsForcedBonus,
+  spinReelsBoosted, spinReelsForcedBonus, spinReelsForcedCoins,
 } from './utils/gameLogic';
 import BonusPickOverlay from './components/BonusPickOverlay';
 import '../golf/css/Golf.css';
@@ -103,6 +103,7 @@ export default function SlotsGame() {
   // bet — the premium only buys the trigger odds.
   const spinCost = boostOn ? bet * BOOST_COST_MULT : bet;
   const buyCost = bet * BONUS_BUY_MULT;
+  const buyCoinsCost = bet * COIN_BUY_MULT;
   const canSpin = !spinning && spinCost <= coinsData.coins;
 
   /** Shows `nextGrid` behind a staggered left→right reel-stop animation,
@@ -204,6 +205,7 @@ export default function SlotsGame() {
 
   const runSpin = useCallback((kind) => {
     const cost = kind === 'buy' ? bet * BONUS_BUY_MULT
+      : kind === 'buyCoins' ? bet * COIN_BUY_MULT
       : boostOn ? bet * BOOST_COST_MULT : bet;
     if (spinning || cost > coinsData.coins) return;
     setSpinning(true);
@@ -211,6 +213,7 @@ export default function SlotsGame() {
 
     // Whole spin resolved right now — everything after is reveal.
     const { grid: nextGrid } = kind === 'buy' ? spinReelsForcedBonus()
+      : kind === 'buyCoins' ? spinReelsForcedCoins()
       : boostOn ? spinReelsBoosted() : spinReels();
     const result = evaluateSpin(nextGrid, bet);
     const bonusPrizes = result.pickEmTriggered ? rollBonusPrizes(bet) : null;
@@ -252,6 +255,7 @@ export default function SlotsGame() {
 
   const handleSpin = useCallback(() => runSpin('normal'), [runSpin]);
   const handleBuyBonus = useCallback(() => runSpin('buy'), [runSpin]);
+  const handleBuyCoins = useCallback(() => runSpin('buyCoins'), [runSpin]);
 
   // Bonus pick-em finished — picks come back as an argument, and the
   // pending bonus is read through a ref, so no side effects ever live
@@ -373,6 +377,14 @@ export default function SlotsGame() {
             title={`Instantly trigger the Bonus Game for ${buyCost} coins`}
           >
             🐢 BUY BONUS <span className="slots-buy-cost">{buyCost}</span>
+          </button>
+          <button
+            className="slots-buy-btn"
+            disabled={spinning || buyCoinsCost > coinsData.coins}
+            onClick={handleBuyCoins}
+            title={`Instantly trigger the Coin Bonus for ${buyCoinsCost} coins`}
+          >
+            🪙 BUY COINS <span className="slots-buy-cost">{buyCoinsCost}</span>
           </button>
           <button
             className={`slots-boost-btn${boostOn ? ' active' : ''}`}

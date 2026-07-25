@@ -56,12 +56,15 @@ export function SlotsRules() {
 
       <h3>Bonus Purchases</h3>
       <p>
-        Two shortcuts to the Free Spins, both priced off your current bet:
+        Three shortcuts to the bonuses, all priced off your current bet:
       </p>
       <p>
         <strong>🐢 Buy Bonus (15× bet)</strong> — pay up front and the next spin
         is <strong>guaranteed</strong> to trigger Free Spins (line wins on
         that spin still pay too).
+        <br />
+        <strong>🪙 Buy Coins (17× bet)</strong> — the next spin is{' '}
+        <strong>guaranteed</strong> to open the Coin Bonus pick-em.
         <br />
         <strong>⚡ Boost (5× bet per spin)</strong> — while switched on, every
         spin costs 5× your bet but turtles land far more often — roughly a{' '}

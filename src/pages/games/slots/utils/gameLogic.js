@@ -254,3 +254,23 @@ export function spinReelsForcedBonus() {
   }
   return { stops, grid };
 }
+
+/** Buy Coin Bonus: pay 17× the bet for a spin guaranteed to show 3+ coins
+ *  (avg pick-em ≈ 15× bet, so the price sits just above the value). */
+export const COIN_BUY_MULT = 17;
+
+/** A Buy Coin Bonus spin — same forcing trick with coins. In the rare case
+ *  the natural grid also has 3+ turtles, free spins take priority and the
+ *  buyer gets those instead (comparable value, happy accident). */
+export function spinReelsForcedCoins() {
+  const { stops, grid } = spinReels();
+  const reels = [0, 1, 2, 3, 4];
+  for (let i = 0; i < 3; i++) {
+    const pick = Math.floor(Math.random() * reels.length);
+    const r = reels.splice(pick, 1)[0];
+    const next = [...grid[r]];
+    next[Math.floor(Math.random() * NUM_ROWS)] = 'coin';
+    grid[r] = next;
+  }
+  return { stops, grid };
+}

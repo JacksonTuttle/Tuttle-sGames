@@ -1,10 +1,10 @@
 import { describe, it, expect } from 'vitest';
 import {
   SYMBOLS, PAYTABLE, PAYLINES, REEL_STRIPS, BET_OPTIONS, BONUS_MULTS,
-  NUM_REELS, NUM_ROWS, MAX_WIN_MULT, BONUS_BUY_MULT, BOOST_COST_MULT,
+  NUM_REELS, NUM_ROWS, MAX_WIN_MULT, BONUS_BUY_MULT, BOOST_COST_MULT, COIN_BUY_MULT,
   FREE_SPINS_COUNT, FREE_SPIN_WIN_MULT, RETRIGGER_TURTLES, RETRIGGER_SPINS,
   spinReels, gridForStops, evaluateSpin, evaluateFreeSpin, linePayout,
-  rollBonusPrizes, bonusTotal, spinReelsBoosted, spinReelsForcedBonus,
+  rollBonusPrizes, bonusTotal, spinReelsBoosted, spinReelsForcedBonus, spinReelsForcedCoins,
 } from '../../../pages/games/slots/utils/gameLogic';
 
 // Builds a 5×3 grid (grid[reel][row]) from three row-arrays written
@@ -258,9 +258,19 @@ describe('free spins', () => {
 });
 
 describe('bonus purchases', () => {
-  it('pins the purchase prices — Buy Bonus must stay above the ~14× average free-spins session', () => {
-    expect(BONUS_BUY_MULT).toBe(15);
+  it('pins the purchase prices — each must stay above its feature\'s average value', () => {
+    expect(BONUS_BUY_MULT).toBe(15); // avg free-spins session ≈ 14× bet
+    expect(COIN_BUY_MULT).toBe(17);  // avg pick-em ≈ 15× bet
     expect(BOOST_COST_MULT).toBe(5);
+  });
+
+  it('a forced-coins spin always opens a bonus (the pick-em, or free spins if turtles also land)', () => {
+    for (let i = 0; i < 300; i++) {
+      const { grid } = spinReelsForcedCoins();
+      const r = evaluateSpin(grid, 10);
+      expect(r.coinCount).toBeGreaterThanOrEqual(3);
+      expect(r.pickEmTriggered || r.freeSpinsTriggered).toBe(true);
+    }
   });
 
   it('a forced-bonus spin always triggers free spins with a valid grid', () => {
