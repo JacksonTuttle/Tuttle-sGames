@@ -156,7 +156,7 @@ export default function RouletteGame() {
   }, [myUid]);
 
   return (
-    <div className="golf-container roulette-scope">
+    <div className="golf-container golf-game-screen roulette-scope">
       <div className="golf-header">
         <button className="golf-back-btn" onClick={() => navigate('/home')}>&#8592;</button>
         <h2>Roulette</h2>

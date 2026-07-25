@@ -286,10 +286,10 @@ export function checkCup(gs) {
 export function meterProfile(club, powerFrac, strokes = 0) {
   const p = Math.max(0, Math.min(1, powerFrac));
   let green = 0.25 - 0.11 * p;          // 0.25 gentle tap → 0.14 full send
-  let speed = 0.35 + 0.55 * p;          // full sweeps per second — deliberate, not twitchy
+  let speed = 0.24 + 0.36 * p;          // full sweeps per second — slowed down, still readable
   if (club === 'driver' && strokes > 0) {
     green *= 0.45;                       // driver off the deck: tiny sweet spot
-    speed += 0.15;
+    speed += 0.1;
   }
   const yellow = Math.min(0.92, green * 2.2);
   const orange = Math.min(0.96, yellow + 0.2);

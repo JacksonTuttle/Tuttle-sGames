@@ -202,7 +202,7 @@ export default function CrapsGame() {
   const dontComePoints = game.bets.dontCome.filter(e => e.point != null);
 
   return (
-    <div className="golf-container craps-scope">
+    <div className="golf-container golf-game-screen craps-scope">
       <div className="golf-header">
         <button className="golf-back-btn" onClick={() => navigate('/home')}>&#8592;</button>
         <h2>Craps</h2>

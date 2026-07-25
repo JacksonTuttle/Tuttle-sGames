@@ -624,3 +624,13 @@
   text-transform: uppercase;
   color: rgba(255,255,255,0.8);
 }
+
+/* ── DESKTOP ──────────────────────────────────────────────────────────────
+   .golf-game-screen (Golf.css) already narrows the live table to 600px on
+   desktop, same as Golf/Five Crowns — but the Craps felt is wider than a
+   card layout, so this scope overrides it with a roomier cap. */
+@media (min-width: 640px) {
+  .craps-scope.golf-game-screen {
+    max-width: 760px;
+  }
+}

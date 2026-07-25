@@ -564,7 +564,7 @@ export default function BlackjackTable() {
   // ── LOADING GUARD ─────────────────────────────────────────────────────────
   if (loading || !table) {
     return (
-      <div className="golf-container bj-scope">
+      <div className="golf-container golf-game-screen bj-scope">
         <div className="golf-header">
           <button className="golf-back-btn" onClick={() => navigate('/home')}>&#8592;</button>
           <h2><LoadingDots label="Loading table" /></h2>
@@ -604,7 +604,7 @@ export default function BlackjackTable() {
     && mySeat.hands.length > 0 && !mySeat.sideBets.insuranceDecided;
 
   return (
-    <div className="golf-container bj-scope">
+    <div className="golf-container golf-game-screen bj-scope">
       <div className="golf-header">
         <button
           className="golf-back-btn"

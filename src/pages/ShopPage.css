@@ -69,3 +69,8 @@
 /* Tag preview: the badge exactly as it renders next to a name */
 .shop-name-demo { font-size: 0.85rem; font-weight: 600; }
 .shop-tag-badge { margin-left: 6px; padding: 1px 6px; border-radius: 5px; font-size: 0.55rem; font-weight: 800; letter-spacing: 0.06em; background: rgba(192,132,252,0.18); border: 1px solid rgba(192,132,252,0.5); color: #c084fc; vertical-align: middle; }
+
+/* ── DESKTOP ── */
+@media (min-width: 640px) {
+  .shop-page { max-width: 720px; }
+}

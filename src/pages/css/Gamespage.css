@@ -336,3 +336,26 @@
   font-weight: 700;
   animation: bonus-fade-in 0.4s ease-out;
 }
+
+/* ── DESKTOP ─────────────────────────────────────────────────────────────────
+   Below 640px this stays the mobile single-column stack. Above 640px, the
+   game cards tile into a grid instead of stretching into giant single-column
+   banners — everything else (title, streak banner, coin chip, section
+   labels) spans the full width so it still reads as a normal page heading
+   between rows of cards.
+   ──────────────────────────────────────────────────────────────────────────── */
+@media (min-width: 640px) {
+  .games-page {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+    gap: 20px;
+    align-items: start;
+  }
+
+  .games-page::before,
+  .games-section-label,
+  .games-streak-banner,
+  .games-coins-chip {
+    grid-column: 1 / -1;
+  }
+}

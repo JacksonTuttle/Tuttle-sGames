@@ -999,6 +999,17 @@
   box-shadow: none;
 }
 
+/* ── DESKTOP ──────────────────────────────────────────────────────────────
+   .golf-game-screen (Golf.css) already narrows the live table to 600px on
+   desktop, same as Golf/Five Crowns — but the shared table seats several
+   players' hands side by side, so this scope overrides it with a roomier
+   cap. */
+@media (min-width: 640px) {
+  .bj-scope.golf-game-screen {
+    max-width: 760px;
+  }
+}
+
 /* Neutral gold flash for double-down results */
 .bj-flash.info .bj-flash-title {
   color: var(--ink);

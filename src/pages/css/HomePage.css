@@ -180,3 +180,15 @@
   from { opacity: 0; transform: translateX(-50%) translateY(-8px); }
   to   { opacity: 1; transform: translateX(-50%) translateY(0); }
 }
+
+/* ── DESKTOP ─────────────────────────────────────────────────────────────────
+   Below 640px everything stays at full mobile width. Above 640px the whole
+   app shell widens to match .golf-container's desktop width (Golf.css) so
+   Friends/Games/Shop/Settings aren't stuck at phone width on a wide screen.
+   ──────────────────────────────────────────────────────────────────────────── */
+@media (min-width: 640px) {
+  .home-container,
+  .bottom-nav {
+    max-width: 860px;
+  }
+}

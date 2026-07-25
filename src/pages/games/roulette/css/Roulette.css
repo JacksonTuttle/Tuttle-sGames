@@ -480,3 +480,13 @@
   80%  { opacity: 1; }
   100% { opacity: 0; transform: translate(-50%, -56%) scale(1); }
 }
+
+/* ── DESKTOP ──────────────────────────────────────────────────────────────
+   .golf-game-screen (Golf.css) already narrows the live table to 600px on
+   desktop, same as Golf/Five Crowns — but the number board alone is ~546px
+   wide, so this scope overrides it with a roomier cap. */
+@media (min-width: 640px) {
+  .roulette-scope.golf-game-screen {
+    max-width: 760px;
+  }
+}

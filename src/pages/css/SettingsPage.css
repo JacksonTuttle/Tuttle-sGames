@@ -221,3 +221,14 @@ a.settings-item {
   margin-top: 12px;
   letter-spacing: 0.06em;
 }
+
+/* ── DESKTOP ──────────────────────────────────────────────────────────────
+   Shared by Settings, My Stats, and Friends (all render .settings-container)
+   — cap the content so rows/text don't stretch edge-to-edge in the wider
+   desktop shell, while still using more space than phone width. */
+@media (min-width: 640px) {
+  .settings-container {
+    max-width: 720px;
+    margin: 0 auto;
+  }
+}
