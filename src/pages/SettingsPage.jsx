@@ -15,6 +15,7 @@ const ADMIN_GAMES = [
   { key: "blackjack", label: "Blackjack" },
   { key: "craps", label: "Craps" },
   { key: "roulette", label: "Roulette" },
+  { key: "slots", label: "Tuttle Slot Time" },
   { key: "dailyGolf", label: "Golf (Daily + Weekly)" },
   { key: "dailyRacer", label: "Daily Racer" },
   { key: "grandPrix", label: "Grand Prix" },

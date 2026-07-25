@@ -1,0 +1,73 @@
+import { useNavigate } from 'react-router-dom';
+import '../golf/css/Golf.css';
+import './css/Slots.css';
+
+// Reusable rules body — rendered by this page AND the in-game "?" modal.
+export function SlotsRules() {
+  return (
+    <div className="golf-howto">
+      <h3>The Machine</h3>
+      <p>
+        Tuttle Slot Time is a <strong>5-reel, 3-row</strong> slot with{' '}
+        <strong>9 always-on paylines</strong> — the three straight rows plus six
+        zigzag patterns across the reels. Pick your bet, hit Spin, and any line
+        showing <strong>3 or more matching symbols in a row from the left</strong>{' '}
+        pays out. Your bet covers all 9 lines at once, so each line wins at its
+        table multiplier × your line bet (total bet ÷ 9).
+      </p>
+
+      <h3>Payouts</h3>
+      <table className="golf-card-table">
+        <thead><tr><th>Symbol</th><th>3 in a row</th><th>4</th><th>5</th></tr></thead>
+        <tbody>
+          <tr><td>🐢 Turtle</td><td>50×</td><td>150×</td><td>500×</td></tr>
+          <tr><td>💰 Treasure Chest</td><td>30×</td><td>100×</td><td>250×</td></tr>
+          <tr><td>⚓ Anchor</td><td>25×</td><td>80×</td><td>200×</td></tr>
+          <tr><td>🛟 Life Ring</td><td>20×</td><td>60×</td><td>150×</td></tr>
+          <tr><td>A / K</td><td>15×</td><td>40×</td><td>100×</td></tr>
+          <tr><td>Q / J / 10</td><td>10×</td><td>30×</td><td>75×</td></tr>
+        </tbody>
+      </table>
+      <p>
+        Multipliers apply to your <strong>line bet</strong> (total bet ÷ 9).
+        Several lines can win on the same spin — they all pay.
+      </p>
+
+      <h3>🐢 Bonus Game</h3>
+      <p>
+        Land <strong>3 or more turtles anywhere</strong> on the screen (they
+        don't need to line up) and the Bonus Game opens: pick{' '}
+        <strong>3 turtles</strong> to reveal hidden coin prizes — each is a
+        multiple of your bet, and you keep everything you reveal.
+      </p>
+
+      <h3>Auto Play</h3>
+      <p>
+        Tap <strong>Auto Play</strong> to keep spinning at your current bet until
+        you tap it again or run low on coins. The Bonus Game always waits for
+        your picks, even on auto.
+      </p>
+
+      <h3>Coins &amp; Daily Bonus</h3>
+      <p>
+        Everyone starts with <strong>100 coins</strong> (play money — no real value). Every day at
+        <strong> midnight Central Time</strong> a fresh coin bonus unlocks on the Games page — claim
+        it there, and it grows the more days in a row you claim it. Coins carry over between games.
+      </p>
+    </div>
+  );
+}
+
+export default function SlotsHowToPlay() {
+  const navigate = useNavigate();
+
+  return (
+    <div className="golf-container slots-scope">
+      <div className="golf-header">
+        <button className="golf-back-btn" onClick={() => navigate('/home')}>&#8592;</button>
+        <h2>How to Play Tuttle Slot Time</h2>
+      </div>
+      <SlotsRules />
+    </div>
+  );
+}

@@ -48,7 +48,7 @@ describe('listenGameStatus', () => {
     });
     const callback = vi.fn();
     adminModule.listenGameStatus(callback);
-    expect(callback).toHaveBeenCalledWith({ blackjack: 'test-admin', dailyGolf: 'test-admin', dailyRacer: 'test-admin', craps: 'test-admin', grandPrix: 'test-admin', roulette: 'test-admin' });
+    expect(callback).toHaveBeenCalledWith({ blackjack: 'test-admin', dailyGolf: 'test-admin', dailyRacer: 'test-admin', craps: 'test-admin', grandPrix: 'test-admin', roulette: 'test-admin', slots: 'test-admin' });
   });
 });
 

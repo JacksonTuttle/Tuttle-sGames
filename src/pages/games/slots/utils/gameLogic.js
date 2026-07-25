@@ -1,0 +1,179 @@
+/**
+ * gameLogic.js — Tuttle Slot Time: a 5-reel × 3-row slot machine,
+ * pure-function engine mirroring Craps'/Roulette's shape. Every spin is
+ * independent: the outcome (reel stops, line wins, bonus prizes) is fully
+ * decided the instant Spin is tapped — the reel animation and the bonus
+ * pick-em screen are pure reveal theater on top of an already-resolved
+ * result, same fairness architecture as DiceRollOverlay/WheelSpinOverlay.
+ *
+ * Payout model (documented, deliberate):
+ *  - 9 fixed paylines, always all active — no line selection. The bet is
+ *    the TOTAL bet, split evenly across the lines, so a line win pays
+ *    PAYTABLE[symbol][count] × (bet ÷ 9) — exactly how real multi-line
+ *    slots work, and the only model where these multipliers produce a
+ *    sane return. (Paying 10-500× the *total* bet per line across nine
+ *    simultaneous lines would return several times the wager on average.)
+ *  - Wins pay left-to-right consecutive from reel 1 only; no wilds.
+ *  - The turtle doubles as the bonus trigger: 3+ turtles ANYWHERE on the
+ *    grid (scatter-style, not line-based) opens the pick-em bonus game.
+ *  - Total payout of any one spin — lines plus bonus — is capped at
+ *    500 × bet (a full screen of turtles pays exactly this), which keeps
+ *    the Firestore rule's balance-scaled bound truthful.
+ */
+
+// ── SYMBOLS & PAYTABLE ───────────────────────────────────────────────────────
+
+// display: emoji for picture symbols, styled text glyph for card ranks.
+export const SYMBOLS = {
+  turtle: { display: '🐢', name: 'Turtle', kind: 'emoji' },
+  chest:  { display: '💰', name: 'Treasure Chest', kind: 'emoji' },
+  anchor: { display: '⚓', name: 'Anchor', kind: 'emoji' },
+  ring:   { display: '🛟', name: 'Life Ring', kind: 'emoji' },
+  A:  { display: 'A',  name: 'Ace',   kind: 'rank', color: '#e05252' },
+  K:  { display: 'K',  name: 'King',  kind: 'rank', color: '#e08b3a' },
+  Q:  { display: 'Q',  name: 'Queen', kind: 'rank', color: '#a06be0' },
+  J:  { display: 'J',  name: 'Jack',  kind: 'rank', color: '#4f83e0' },
+  10: { display: '10', name: 'Ten',   kind: 'rank', color: '#4fc06a' },
+};
+
+// Multiplier of the LINE bet (total bet ÷ 9) for a left-to-right run of
+// 3/4/5 on a payline. Numbers match the cabinet art exactly.
+export const PAYTABLE = {
+  turtle: { 3: 50, 4: 150, 5: 500 },
+  chest:  { 3: 30, 4: 100, 5: 250 },
+  anchor: { 3: 25, 4: 80,  5: 200 },
+  ring:   { 3: 20, 4: 60,  5: 150 },
+  A:  { 3: 15, 4: 40, 5: 100 },
+  K:  { 3: 15, 4: 40, 5: 100 },
+  Q:  { 3: 10, 4: 30, 5: 75 },
+  J:  { 3: 10, 4: 30, 5: 75 },
+  10: { 3: 10, 4: 30, 5: 75 },
+};
+
+// Hard ceiling on any single spin's total payout, as a multiple of the
+// total bet (see doc-comment above).
+export const MAX_WIN_MULT = 500;
+
+export const BET_OPTIONS = [1, 5, 10, 25, 50, 100, 250, 500];
+
+export const NUM_REELS = 5;
+export const NUM_ROWS = 3;
+
+// ── REELS ────────────────────────────────────────────────────────────────────
+
+// Symbol counts per 40-entry reel strip. Turtle is the rarest (bonus
+// trigger + top prize); low card ranks the most common. Each reel favors
+// DIFFERENT symbols so the same symbol rarely lines up across reels —
+// this de-correlation is what controls the hit frequency.
+const REEL_WEIGHTS = [
+  { Q: 9, J: 9, 10: 8, A: 3, K: 3, anchor: 3, ring: 2, chest: 1, turtle: 2 },
+  { J: 9, 10: 9, Q: 8, K: 3, A: 3, ring: 2, chest: 2, anchor: 2, turtle: 2 },
+  { 10: 9, Q: 9, J: 8, K: 3, A: 3, chest: 3, anchor: 2, ring: 1, turtle: 2 },
+  { K: 4, 10: 8, Q: 9, J: 8, A: 3, ring: 3, anchor: 2, chest: 1, turtle: 2 },
+  { A: 4, 10: 8, Q: 8, J: 9, K: 3, anchor: 3, ring: 2, chest: 1, turtle: 2 },
+];
+
+/** Expands a weight map into a 40-entry strip with each symbol's copies
+ *  spread evenly (no clumps — a clump would put 3 of a kind in one
+ *  reel's visible window far too often). Deterministic. */
+function buildStrip(weights) {
+  const placed = [];
+  for (const [sym, count] of Object.entries(weights)) {
+    for (let i = 0; i < count; i++) {
+      placed.push({ sym, pos: ((i + 0.5) / count) * 40 });
+    }
+  }
+  placed.sort((a, b) => a.pos - b.pos);
+  return placed.map(p => p.sym);
+}
+
+export const REEL_STRIPS = REEL_WEIGHTS.map(buildStrip);
+
+/** Random stop per reel → the visible 5×3 grid. grid[reel][row], row 0 = top. */
+export function spinReels() {
+  const stops = REEL_STRIPS.map(strip => Math.floor(Math.random() * strip.length));
+  return { stops, grid: gridForStops(stops) };
+}
+
+export function gridForStops(stops) {
+  return stops.map((stop, r) => {
+    const strip = REEL_STRIPS[r];
+    return [0, 1, 2].map(row => strip[(stop + row) % strip.length]);
+  });
+}
+
+// ── PAYLINES ─────────────────────────────────────────────────────────────────
+
+// Row index per reel (0 = top, 1 = middle, 2 = bottom) — the 9 classic lines.
+export const PAYLINES = [
+  [1, 1, 1, 1, 1], // middle
+  [0, 0, 0, 0, 0], // top
+  [2, 2, 2, 2, 2], // bottom
+  [0, 1, 2, 1, 0], // V
+  [2, 1, 0, 1, 2], // inverted V
+  [0, 0, 1, 2, 2], // stairs down
+  [2, 2, 1, 0, 0], // stairs up
+  [1, 0, 1, 2, 1], // hump top
+  [1, 2, 1, 0, 1], // hump bottom
+];
+
+// ── SPIN RESOLUTION ──────────────────────────────────────────────────────────
+
+/** Coin payout for one winning line at the given total bet. */
+export function linePayout(symbol, count, bet) {
+  return Math.max(1, Math.round((PAYTABLE[symbol][count] * bet) / PAYLINES.length));
+}
+
+/**
+ * Evaluates a spun grid against every payline at the given total bet.
+ * Returns { lineWins, bonusCount, bonusTriggered, totalWin } — totalWin is
+ * line wins only (bonus prizes settle separately after the pick-em),
+ * capped at MAX_WIN_MULT × bet.
+ */
+export function evaluateSpin(grid, bet) {
+  const lineWins = [];
+  let total = 0;
+
+  PAYLINES.forEach((rows, lineIdx) => {
+    const first = grid[0][rows[0]];
+    let count = 1;
+    while (count < NUM_REELS && grid[count][rows[count]] === first) count++;
+    if (count >= 3) {
+      const amount = linePayout(first, count, bet);
+      lineWins.push({ line: lineIdx, symbol: first, count, amount });
+      total += amount;
+    }
+  });
+
+  let bonusCount = 0;
+  for (const reel of grid) for (const sym of reel) if (sym === 'turtle') bonusCount++;
+
+  return {
+    lineWins,
+    bonusCount,
+    bonusTriggered: bonusCount >= 3,
+    totalWin: Math.min(total, MAX_WIN_MULT * bet),
+  };
+}
+
+// ── BONUS GAME ───────────────────────────────────────────────────────────────
+
+// Prize multipliers (of the total bet) hidden behind the 9 shells — the
+// player picks 3, so an average bonus pays roughly 15× the bet.
+export const BONUS_MULTS = [1, 2, 2, 3, 3, 4, 5, 6, 8, 10, 12];
+
+/**
+ * Pre-rolls all 9 shell prizes at trigger time (the pick-em reveal is
+ * theater — same fairness stance as the dice/wheel). Returns coin amounts.
+ */
+export function rollBonusPrizes(bet) {
+  return Array.from({ length: 9 }, () =>
+    BONUS_MULTS[Math.floor(Math.random() * BONUS_MULTS.length)] * bet);
+}
+
+/** Sum of the picked shells, respecting the spin-wide payout ceiling:
+ *  line wins already paid toward the cap, bonus fills the remainder. */
+export function bonusTotal(prizes, pickedIndexes, bet, lineWin) {
+  const raw = pickedIndexes.reduce((sum, i) => sum + (prizes[i] || 0), 0);
+  return Math.max(0, Math.min(raw, MAX_WIN_MULT * bet - lineWin));
+}

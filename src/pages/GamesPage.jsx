@@ -143,6 +143,7 @@ export default function GamesPage({ onOpenSettings }) {
   const [bjOpen, setBjOpen] = useState(false);
   const [crapsOpen, setCrapsOpen] = useState(false);
   const [rouletteOpen, setRouletteOpen] = useState(false);
+  const [slotsOpen, setSlotsOpen] = useState(false);
   const [dgOpen, setDgOpen] = useState(false);
   const [drOpen, setDrOpen] = useState(false);
 
@@ -151,6 +152,7 @@ export default function GamesPage({ onOpenSettings }) {
   const bjStatus = statusFor(gameStatus, "blackjack");
   const crapsStatus = statusFor(gameStatus, "craps");
   const rouletteStatus = statusFor(gameStatus, "roulette");
+  const slotsStatus = statusFor(gameStatus, "slots");
   const dgStatus = statusFor(gameStatus, "dailyGolf");
   const drStatus = statusFor(gameStatus, "dailyRacer");
   const gpStatus = statusFor(gameStatus, "grandPrix");
@@ -162,6 +164,7 @@ export default function GamesPage({ onOpenSettings }) {
   const showBj   = canSee(bjStatus);
   const showCraps = canSee(crapsStatus);
   const showRoulette = canSee(rouletteStatus);
+  const showSlots = canSee(slotsStatus);
   const showDg   = canSee(dgStatus);
   const showDr   = canSee(drStatus);
   const showGrandPrix = canSee(gpStatus);
@@ -544,6 +547,43 @@ export default function GamesPage({ onOpenSettings }) {
             </button>
 
             <button className="game-btn" onClick={() => navigate("/roulette/how-to-play")}>
+              How to Play
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* TUTTLE SLOT TIME CARD */}
+      {showSlots && (
+        <div className="game-card" style={{ backgroundImage: "url('/tuttleslottime.jpg')" }}>
+          <div className="game-header" onClick={() => setSlotsOpen(!slotsOpen)}>
+            <h2>
+              Tuttle Slot Time
+              {admin && slotsStatus !== "enabled" && (
+                <span className={`game-status-badge ${slotsStatus}`}>{ADMIN_BADGE_LABELS[slotsStatus]}</span>
+              )}
+            </h2>
+            {slotsOpen ? <ChevronUp size={24} /> : <ChevronDown size={24} />}
+          </div>
+
+          {slotsStatus === "test-all" && (
+            <div className="game-test-note">This game is in test mode — you may run into bugs.</div>
+          )}
+
+          <div
+            className="game-expand"
+            style={{
+              maxHeight: slotsOpen ? "300px" : "0px",
+              opacity: slotsOpen ? 1 : 0,
+              padding: slotsOpen ? "15px 0" : "0",
+              pointerEvents: slotsOpen ? "auto" : "none",
+            }}
+          >
+            <button className="game-btn" onClick={() => navigate("/slots/table")}>
+              Play
+            </button>
+
+            <button className="game-btn" onClick={() => navigate("/slots/how-to-play")}>
               How to Play
             </button>
           </div>

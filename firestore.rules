@@ -18,7 +18,7 @@ service cloud.firestore {
               'weeklyGolfWins', 'weeklyGolfRunnerUps', 'weeklyGolfThirds', 'weeklyGolfPlacementsThrough',
               'racerWins', 'racerRunnerUps', 'racerThirds', 'racerPlacementsThrough',
               'bjLastSettledRound', 'bjBustRound', 'bjBustPaid', 'crapsLastRollAt', 'rouletteLastSpinAt',
-              'dgLastHoleAwardAt',
+              'slotsLastSpinAt', 'dgLastHoleAwardAt',
               'inventory', 'equipped', 'lastGolfRetryDate', 'lastRacerRetryDate'];
     }
 
@@ -320,6 +320,22 @@ service cloud.firestore {
         && cooledDown;
     }
 
+    // Tuttle Slot Time (solo, admin-test-mode-only): same trade-off and
+    // shape as isValidCrapsRoll/isValidRouletteRoll. The multiplier is 500
+    // because the engine hard-caps any single spin's total payout (line
+    // wins + bonus) at 500× the bet, and the bet can't exceed the balance.
+    function isValidSlotsSpin(before, after) {
+      let dCoins = after.get('coins', 100) - before.get('coins', 100);
+      let bal = before.get('coins', 100);
+      let prevAt = before.get('slotsLastSpinAt', timestamp.date(1970, 1, 1));
+      let cooledDown = request.time == after.get('slotsLastSpinAt', timestamp.date(1970, 1, 1))
+        && request.time > prevAt + duration.value(1, 's');
+      return after.diff(before).affectedKeys().hasOnly(['coins', 'slotsLastSpinAt'])
+        && dCoins >= -bal - 10
+        && dCoins <= bal * 500 + 5000
+        && cooledDown;
+    }
+
     // Daily/Weekly Golf hole-result coin award: a fixed per-hole reward for
     // Par or better (2/4/8/10 coins), not a wager, so a flat bound is right
     // here instead of Craps/Roulette's balance-scaled one — same
@@ -379,6 +395,8 @@ service cloud.firestore {
         && isValidCrapsRoll(resource.data, request.resource.data);
       allow update: if request.auth != null && request.auth.uid == uid
         && isValidRouletteRoll(resource.data, request.resource.data);
+      allow update: if request.auth != null && request.auth.uid == uid
+        && isValidSlotsSpin(resource.data, request.resource.data);
       allow update: if request.auth != null && request.auth.uid == uid
         && isValidGolfHoleCoinAward(resource.data, request.resource.data);
       allow update: if request.auth != null && request.auth.uid == uid
