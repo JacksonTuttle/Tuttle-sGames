@@ -7,6 +7,7 @@ import { fetchWinStreak } from "../utils/winStreak";
 import { listenUserCoins, claimDailyBonus, canClaimDailyBonus, bonusDateStr, nextBonusAmount, DAILY_BONUS_AMOUNT } from "../utils/coins";
 import { settleDailyPlacements, settleWeeklyPlacements } from "../utils/dailyGolf";
 import { settleDailyRacerPlacements } from "../utils/dailyRacer";
+import { settleDailyWordHuntPlacements } from "../utils/dailyWordHunt";
 import "./css/GamesPage.css";
 
 // Fixed display order for the placement-claim modal queue — shown one at a
@@ -15,6 +16,7 @@ const PLACEMENT_GAMES = [
   { key: 'dailyGolf', label: 'Daily Golf', settle: settleDailyPlacements },
   { key: 'weeklyGolf', label: 'Weekly Golf', settle: settleWeeklyPlacements },
   { key: 'dailyRacer', label: 'Daily Racer', settle: settleDailyRacerPlacements },
+  { key: 'dailyWordHunt', label: 'Daily Word Hunt', settle: settleDailyWordHuntPlacements },
 ];
 
 /** "2× 🥇 1st place, 1× 🥈 2nd place" — skips any placement with a zero count. */
@@ -144,6 +146,7 @@ export default function GamesPage({ onOpenSettings }) {
   const [crapsOpen, setCrapsOpen] = useState(false);
   const [rouletteOpen, setRouletteOpen] = useState(false);
   const [slotsOpen, setSlotsOpen] = useState(false);
+  const [whOpen, setWhOpen] = useState(false);
   const [dgOpen, setDgOpen] = useState(false);
   const [drOpen, setDrOpen] = useState(false);
 
@@ -153,6 +156,7 @@ export default function GamesPage({ onOpenSettings }) {
   const crapsStatus = statusFor(gameStatus, "craps");
   const rouletteStatus = statusFor(gameStatus, "roulette");
   const slotsStatus = statusFor(gameStatus, "slots");
+  const whStatus = statusFor(gameStatus, "dailyWordHunt");
   const dgStatus = statusFor(gameStatus, "dailyGolf");
   const drStatus = statusFor(gameStatus, "dailyRacer");
   const gpStatus = statusFor(gameStatus, "grandPrix");
@@ -165,6 +169,7 @@ export default function GamesPage({ onOpenSettings }) {
   const showCraps = canSee(crapsStatus);
   const showRoulette = canSee(rouletteStatus);
   const showSlots = canSee(slotsStatus);
+  const showWh = canSee(whStatus);
   const showDg   = canSee(dgStatus);
   const showDr   = canSee(drStatus);
   const showGrandPrix = canSee(gpStatus);
@@ -435,6 +440,41 @@ export default function GamesPage({ onOpenSettings }) {
 
             <button className="game-btn" onClick={() => navigate("/fivecrowns/ai")}>
               Play Against AI
+            </button>
+          </div>
+        </div>
+      )}
+
+      <div className="games-section-label">Family Games</div>
+
+      {/* DAILY WORD HUNT CARD */}
+      {showWh && (
+        <div className="game-card" style={{ backgroundImage: "url('/wordhunt.png')" }}>
+          <div className="game-header" onClick={() => setWhOpen(!whOpen)}>
+            <h2>
+              Daily Word Hunt
+              {admin && whStatus !== "enabled" && (
+                <span className={`game-status-badge ${whStatus}`}>{ADMIN_BADGE_LABELS[whStatus]}</span>
+              )}
+            </h2>
+            {whOpen ? <ChevronUp size={24} /> : <ChevronDown size={24} />}
+          </div>
+
+          {whStatus === "test-all" && (
+            <div className="game-test-note">This game is in test mode — you may run into bugs.</div>
+          )}
+
+          <div
+            className="game-expand"
+            style={{
+              maxHeight: whOpen ? "300px" : "0px",
+              opacity: whOpen ? 1 : 0,
+              padding: whOpen ? "15px 0" : "0",
+              pointerEvents: whOpen ? "auto" : "none",
+            }}
+          >
+            <button className="game-btn" onClick={() => navigate("/word-hunt")}>
+              Play
             </button>
           </div>
         </div>

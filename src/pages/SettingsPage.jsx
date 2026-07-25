@@ -18,6 +18,7 @@ const ADMIN_GAMES = [
   { key: "slots", label: "Tuttle Slot Time" },
   { key: "dailyGolf", label: "Golf (Daily + Weekly)" },
   { key: "dailyRacer", label: "Daily Racer" },
+  { key: "dailyWordHunt", label: "Daily Word Hunt" },
   { key: "grandPrix", label: "Grand Prix" },
 ];
 

@@ -39,6 +39,7 @@ import SlotsHowToPlay from "./pages/games/slots/SlotsHowToPlay";
 import DailyGolfGame from "./pages/games/dailyGolf/DailyGolfGame";
 import WeeklyGolfGame from "./pages/games/dailyGolf/WeeklyGolfGame";
 import DailyRacerGame from "./pages/games/dailyRacer/DailyRacerGame";
+import WordHuntGame from "./pages/games/wordHunt/WordHuntGame";
 import GrandPrixHostGame from "./pages/games/grandPrix/GrandPrixHostGame";
 import GrandPrixJoinGame from "./pages/games/grandPrix/GrandPrixJoinGame";
 import GrandPrixLobby from "./pages/games/grandPrix/GrandPrixLobby";
@@ -134,6 +135,11 @@ export default function App() {
           </Route>
           <Route element={<GameGate game="dailyRacer" />}>
             <Route path="/daily-racer" element={<DailyRacerGame />} />
+          </Route>
+
+          {/* Daily Word Hunt */}
+          <Route element={<GameGate game="dailyWordHunt" />}>
+            <Route path="/word-hunt" element={<WordHuntGame />} />
           </Route>
 
           {/* Grand Prix */}

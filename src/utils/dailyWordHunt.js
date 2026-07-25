@@ -1,0 +1,117 @@
+/**
+ * dailyWordHunt.js — Firestore helpers for Daily Word Hunt. Mirrors
+ * utils/dailyRacer.js: one official attempt per day, points leaderboard,
+ * daily top-3 placement coins settled through a watermark field.
+ *
+ * Collections:
+ *   dailyWordHuntScores/{date}_{uid} — { date, uid, name, photoURL,
+ *     points, words, completedAt }  (word COUNT only — found-word lists
+ *     are never stored, so early players can't leak the day's answers)
+ */
+import { collection, doc, setDoc, getDoc, getDocs, query, where, orderBy, limit, onSnapshot } from 'firebase/firestore';
+import { db } from '../firebase';
+import { todayDateStr, PLACEMENT_COINS } from './dailyGolf';
+import { STARTING_COINS } from './coins';
+
+export { todayDateStr };
+
+/** Today's official result for this player, or null if not played yet. */
+export async function fetchTodayWordHuntScore(uid) {
+  try {
+    if (!uid) return null;
+    const snap = await getDoc(doc(db, 'dailyWordHuntScores', `${todayDateStr()}_${uid}`));
+    return snap.exists() ? snap.data() : null;
+  } catch { return null; }
+}
+
+export async function submitDailyWordHuntScore({ uid, name, photoURL, points, words }) {
+  const dateStr = todayDateStr();
+  await setDoc(doc(db, 'dailyWordHuntScores', `${dateStr}_${uid}`), {
+    date: dateStr, uid, name,
+    photoURL: photoURL || null,
+    points,
+    words,
+    completedAt: Date.now(),
+  });
+}
+
+/** Live leaderboard for a day, best points first. */
+export function listenWordHuntLeaderboard(dateStr, callback) {
+  const q = query(
+    collection(db, 'dailyWordHuntScores'),
+    where('date', '==', dateStr),
+    orderBy('points', 'desc'),
+    limit(100)
+  );
+  return onSnapshot(q, snap => callback(snap.docs.map(d => d.data()), null), err => callback([], err));
+}
+
+// Catch-up settlement for past days' top-3 placements — same watermark
+// design as settleDailyRacerPlacements (see dailyRacer.js), with the
+// rank comparison inverted for points (higher = better). Idempotent: the
+// wordHuntPlacementsThrough watermark only ever advances, and the
+// Firestore rule (isValidWordHuntPlacementCatchup) enforces the exact
+// coin payout for the placement deltas.
+export async function settleDailyWordHuntPlacements(uid) {
+  try {
+    if (!uid) return null;
+    const userRef = doc(db, 'users', uid);
+    const uSnap = await getDoc(userRef);
+    const data = uSnap.exists() ? uSnap.data() : {};
+    const settledThrough = data.wordHuntPlacementsThrough ?? '';
+    const today = todayDateStr();
+
+    const mine = await getDocs(query(collection(db, 'dailyWordHuntScores'), where('uid', '==', uid)));
+    const days = mine.docs.map(d => d.data().date)
+      .filter(ds => ds && ds < today && ds > settledThrough)
+      .sort()
+      .slice(-14);   // bound the catch-up work
+    if (!days.length) return null;
+
+    let wins   = data.wordHuntWins      ?? 0;
+    let second = data.wordHuntRunnerUps ?? 0;
+    let third  = data.wordHuntThirds    ?? 0;
+    let coins  = typeof data.coins === 'number' ? data.coins : STARTING_COINS;
+    const earned = { wins: 0, seconds: 0, thirds: 0, coins: 0 };
+    for (const ds of days) {
+      const snap = await getDocs(query(
+        collection(db, 'dailyWordHuntScores'),
+        where('date', '==', ds), orderBy('points', 'desc'), limit(100)));
+      const rows = snap.docs.map(d => d.data());
+      const me = rows.find(r => r.uid === uid);
+      if (!me || typeof me.points !== 'number') continue;
+      // Ties share the better rank (two top scores = two wins)
+      const rank = 1 + rows.filter(r => typeof r.points === 'number' && r.points > me.points).length;
+      if (rank === 1) { wins++; coins += PLACEMENT_COINS[1]; earned.wins++; earned.coins += PLACEMENT_COINS[1]; }
+      else if (rank === 2) { second++; coins += PLACEMENT_COINS[2]; earned.seconds++; earned.coins += PLACEMENT_COINS[2]; }
+      else if (rank === 3) { third++; coins += PLACEMENT_COINS[3]; earned.thirds++; earned.coins += PLACEMENT_COINS[3]; }
+    }
+    await setDoc(userRef, {
+      wordHuntWins: wins, wordHuntRunnerUps: second, wordHuntThirds: third, coins,
+      wordHuntPlacementsThrough: days[days.length - 1],
+    }, { merge: true });
+    return earned.coins > 0 ? earned : null;
+  } catch { return null; }
+}
+
+// ── DICTIONARY ───────────────────────────────────────────────────────────────
+
+let dictPromise = null;
+
+/** Lazily fetches the 152k-word dictionary (public/wordhunt-dict.txt,
+ *  lowercase, 3-12 letters) into a Set — cached for the session. */
+export function loadDictionary() {
+  if (!dictPromise) {
+    dictPromise = fetch('/wordhunt-dict.txt')
+      .then(r => {
+        if (!r.ok) throw new Error(`dictionary fetch failed: ${r.status}`);
+        return r.text();
+      })
+      .then(text => new Set(text.split('\n').map(w => w.trim()).filter(Boolean)))
+      .catch(err => {
+        dictPromise = null; // allow a retry on the next call
+        throw err;
+      });
+  }
+  return dictPromise;
+}

@@ -1,0 +1,102 @@
+import { describe, it, expect } from 'vitest';
+import {
+  BOGGLE_DICE, GRID, WORD_HUNT_SECONDS, MIN_WORD_LEN,
+  getDailyBoard, isAdjacent, isValidPath, wordFromPath, scoreForWord,
+} from '../../../pages/games/wordHunt/utils/gameLogic';
+
+describe('scoreForWord', () => {
+  it('doubles per letter from 100 at 3 letters, uncapped', () => {
+    expect(scoreForWord('cat')).toBe(100);
+    expect(scoreForWord('cats')).toBe(200);
+    expect(scoreForWord('caste')).toBe(400);
+    expect(scoreForWord('caster')).toBe(800);
+    expect(scoreForWord('casters')).toBe(1600);
+    expect(scoreForWord('recasting')).toBe(6400); // 9 letters
+  });
+
+  it('pays nothing under 3 letters', () => {
+    expect(scoreForWord('')).toBe(0);
+    expect(scoreForWord('at')).toBe(0);
+  });
+});
+
+describe('getDailyBoard', () => {
+  it('is deterministic for a date and 16 tiles long', () => {
+    const a = getDailyBoard('2026-07-25');
+    const b = getDailyBoard('2026-07-25');
+    expect(a).toEqual(b);
+    expect(a).toHaveLength(GRID * GRID);
+  });
+
+  it('differs between dates', () => {
+    expect(getDailyBoard('2026-07-25')).not.toEqual(getDailyBoard('2026-07-26'));
+  });
+
+  it('every tile is a real Boggle die face', () => {
+    const allFaces = new Set(BOGGLE_DICE.flat());
+    for (const tile of getDailyBoard('2026-07-25')) {
+      expect(allFaces.has(tile)).toBe(true);
+    }
+  });
+
+  it('always has at least 4 vowels, across many dates', () => {
+    const vowels = new Set(['A', 'E', 'I', 'O', 'U', 'QU']);
+    for (let d = 1; d <= 200; d++) {
+      const date = `2026-${String(1 + (d % 12)).padStart(2, '0')}-${String(1 + (d % 28)).padStart(2, '0')}_${d}`;
+      const board = getDailyBoard(date);
+      expect(board.filter(t => vowels.has(t)).length).toBeGreaterThanOrEqual(4);
+    }
+  });
+});
+
+describe('isAdjacent', () => {
+  it('accepts all 8 neighbors of an interior cell (index 5 = row 1, col 1)', () => {
+    for (const n of [0, 1, 2, 4, 6, 8, 9, 10]) expect(isAdjacent(5, n)).toBe(true);
+  });
+
+  it('rejects self, gaps, and row wrap-around', () => {
+    expect(isAdjacent(5, 5)).toBe(false);
+    expect(isAdjacent(0, 2)).toBe(false);   // two cells apart
+    expect(isAdjacent(3, 4)).toBe(false);   // end of row 0 → start of row 1
+    expect(isAdjacent(0, 15)).toBe(false);
+  });
+
+  it('corners have exactly 3 neighbors', () => {
+    const neighbors = [];
+    for (let i = 0; i < 16; i++) if (isAdjacent(0, i)) neighbors.push(i);
+    expect(neighbors).toEqual([1, 4, 5]);
+  });
+});
+
+describe('isValidPath', () => {
+  it('accepts a legal snake through the grid', () => {
+    expect(isValidPath([0, 1, 2, 3, 7, 6, 5, 4, 8, 9, 10, 11, 15, 14, 13, 12])).toBe(true);
+    expect(isValidPath([0, 5, 10, 15])).toBe(true); // diagonal
+  });
+
+  it('rejects reuse, non-adjacent steps, out-of-range, and empty', () => {
+    expect(isValidPath([0, 1, 0])).toBe(false);
+    expect(isValidPath([0, 2])).toBe(false);
+    expect(isValidPath([0, 16])).toBe(false);
+    expect(isValidPath([-1])).toBe(false);
+    expect(isValidPath([])).toBe(false);
+  });
+});
+
+describe('wordFromPath', () => {
+  it('joins tiles, expanding the QU face into two letters', () => {
+    const board = Array(16).fill('X');
+    board[0] = 'QU'; board[1] = 'I'; board[2] = 'T';
+    expect(wordFromPath(board, [0, 1, 2])).toBe('QUIT');
+    expect(scoreForWord(wordFromPath(board, [0, 1, 2]))).toBe(200); // 4 letters through 3 tiles
+  });
+});
+
+describe('constants', () => {
+  it('locks the round length and minimum word length', () => {
+    expect(WORD_HUNT_SECONDS).toBe(90);
+    expect(MIN_WORD_LEN).toBe(3);
+    expect(BOGGLE_DICE).toHaveLength(16);
+    for (const die of BOGGLE_DICE) expect(die).toHaveLength(6);
+  });
+});

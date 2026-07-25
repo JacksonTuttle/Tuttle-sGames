@@ -49,6 +49,11 @@ export async function fetchStats(uid) {
         runnerUps: data.racerRunnerUps || 0,
         thirds:    data.racerThirds    || 0,
       },
+      dailyWordHunt: {
+        wins:      data.wordHuntWins      || 0,
+        runnerUps: data.wordHuntRunnerUps || 0,
+        thirds:    data.wordHuntThirds    || 0,
+      },
       grandPrix: {
         races:   data.gpRaces   || 0,
         wins:    data.gpWins    || 0,

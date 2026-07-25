@@ -1,0 +1,486 @@
+/**
+ * WordHuntGame — Daily Word Hunt: one 90-second official attempt per day
+ * on the same seeded 4×4 board for everyone. Drag through adjacent tiles
+ * (diagonals count) to spell 3+ letter dictionary words; scoring doubles
+ * per letter (3=100, 4=200, 5=400, …). Daily leaderboard by points, with
+ * the same top-3 placement coins as Daily Golf/Racer.
+ *
+ * Boot/screen flow mirrors DailyRacerGame: bootState
+ * 'loading' | 'menu' | 'playing' | 'results' | 'leaderboard'.
+ *
+ * Anti-replay: the board is public knowledge once seen, so a 0-score
+ * record is submitted the moment the round STARTS (claiming the day),
+ * then overwritten with the real score at the finish — bailing mid-round
+ * can't earn a fresh look at the same board.
+ */
+import { useState, useRef, useEffect, useCallback } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { auth } from '../../../firebase';
+import { useMyPhotoURL } from '../../../hooks/useMyPhotoURL';
+import RulesButton from '../../../components/RulesButton';
+import { setActiveGame, clearActiveGame } from '../../../utils/friends';
+import { playCardPlaceSound, playBJWinSound, playRoundEndSound } from '../../../utils/sound';
+import {
+  todayDateStr, fetchTodayWordHuntScore, submitDailyWordHuntScore,
+  listenWordHuntLeaderboard, settleDailyWordHuntPlacements, loadDictionary,
+} from '../../../utils/dailyWordHunt';
+import { shiftDate } from '../dailyGolf/utils/scoring';
+import {
+  GRID, WORD_HUNT_SECONDS, MIN_WORD_LEN,
+  getDailyBoard, isAdjacent, wordFromPath, scoreForWord,
+} from './utils/gameLogic';
+import WordHuntLeaderboard from './components/WordHuntLeaderboard';
+import '../dailyGolf/css/DailyGolf.css';
+import './css/WordHunt.css';
+
+function WordHuntRules() {
+  return (
+    <div className="golf-howto">
+      <h3>The Daily Board</h3>
+      <p>
+        Every day there's one 4×4 letter board — the same for every player —
+        and you get <strong>one 90-second attempt</strong> to find as many
+        words as you can. No practice, no retries: make it count!
+      </p>
+      <h3>Making Words</h3>
+      <p>
+        Drag through <strong>touching tiles</strong> (sideways, up/down, or
+        diagonal) to spell a word, then release. Words must be at least{' '}
+        <strong>3 letters</strong>, real dictionary words, and each tile can
+        only be used once per word. The QU tile counts as two letters.
+      </p>
+      <h3>Scoring</h3>
+      <table className="golf-card-table">
+        <thead><tr><th>Length</th><th>Points</th></tr></thead>
+        <tbody>
+          <tr><td>3 letters</td><td>100</td></tr>
+          <tr><td>4 letters</td><td>200</td></tr>
+          <tr><td>5 letters</td><td>400</td></tr>
+          <tr><td>6 letters</td><td>800</td></tr>
+          <tr><td>7 letters</td><td>1,600</td></tr>
+          <tr><td>Each extra letter</td><td>doubles again</td></tr>
+        </tbody>
+      </table>
+      <h3>Daily Prizes</h3>
+      <p>
+        The leaderboard ranks by points (word count shown too). The top 3
+        each day win coins: <strong>🥇 500 · 🥈 250 · 🥉 100</strong>,
+        credited automatically the next time you open the app.
+      </p>
+    </div>
+  );
+}
+
+export default function WordHuntGame() {
+  const navigate = useNavigate();
+  const user = auth.currentUser;
+  const [myPhotoURL] = useMyPhotoURL(user?.uid);
+  const [todayStr] = useState(todayDateStr); // frozen for the session — a midnight rollover mid-visit keeps the board consistent
+
+  const [bootState, setBootState] = useState('loading');
+  const [placementEarned, setPlacementEarned] = useState(null);
+  const [todayScore, setTodayScore] = useState(null);
+  const [dictStatus, setDictStatus] = useState('loading'); // loading | ready | error
+  const dictRef = useRef(null);
+
+  const [board, setBoard] = useState(null);
+  const [secondsLeft, setSecondsLeft] = useState(WORD_HUNT_SECONDS);
+  const [path, setPath] = useState([]);
+  const [found, setFound] = useState([]); // [{ word, points }]
+  const [score, setScore] = useState(0);
+  const [banner, setBanner] = useState(null); // { text, kind: 'good'|'dup'|'bad', id }
+  const [submitState, setSubmitState] = useState('idle');
+
+  const [lbDate, setLbDate] = useState(todayDateStr());
+  const [lbEntries, setLbEntries] = useState([]);
+  const [lbLoaded, setLbLoaded] = useState(false);
+
+  const gridRef = useRef(null);
+  const pathRef = useRef([]);
+  const draggingRef = useRef(false);
+  const foundRef = useRef([]);
+  const scoreRef = useRef(0);
+  const endAtRef = useRef(0);
+  const finishedRef = useRef(false);
+
+  // ── BOOT ──────────────────────────────────────────────────────────────────
+  useEffect(() => {
+    const uid = auth.currentUser?.uid;
+    if (uid) {
+      setActiveGame(uid, { game: 'wordHunt', status: 'playing' });
+      settleDailyWordHuntPlacements(uid).then(earned => {
+        if (earned?.coins > 0) setPlacementEarned(earned);
+      });
+    }
+    loadDictionary()
+      .then(set => { dictRef.current = set; setDictStatus('ready'); })
+      .catch(() => setDictStatus('error'));
+    (async () => {
+      const s = await fetchTodayWordHuntScore(uid);
+      if (s) setTodayScore(s);
+      setBootState('menu');
+    })();
+    return () => { if (uid) clearActiveGame(uid); };
+  }, []);
+
+  // ── ROUND TIMER ───────────────────────────────────────────────────────────
+  const finishGame = useCallback(() => {
+    if (finishedRef.current) return;
+    finishedRef.current = true;
+    draggingRef.current = false;
+    pathRef.current = [];
+    setPath([]);
+    playRoundEndSound();
+    setBootState('results');
+    const points = scoreRef.current;
+    const words = foundRef.current.length;
+    const u = auth.currentUser;
+    if (u) {
+      setSubmitState('saving');
+      submitDailyWordHuntScore({
+        uid: u.uid,
+        name: u.displayName || 'Player',
+        photoURL: myPhotoURL || u.photoURL || null,
+        points, words,
+      })
+        .then(() => {
+          setSubmitState('saved');
+          setTodayScore({ date: todayStr, points, words });
+        })
+        .catch(() => setSubmitState('error'));
+    }
+  }, [myPhotoURL, todayStr]);
+
+  useEffect(() => {
+    if (bootState !== 'playing') return undefined;
+    const id = setInterval(() => {
+      const left = Math.max(0, Math.ceil((endAtRef.current - Date.now()) / 1000));
+      setSecondsLeft(left);
+      if (left <= 0) finishGame();
+    }, 250);
+    return () => clearInterval(id);
+  }, [bootState, finishGame]);
+
+  useEffect(() => {
+    if (!banner) return undefined;
+    const t = setTimeout(() => setBanner(null), 1400);
+    return () => clearTimeout(t);
+  }, [banner?.id]);
+
+  const startGame = () => {
+    if (todayScore || dictStatus !== 'ready') return;
+    setBoard(getDailyBoard(todayStr));
+    setFound([]); foundRef.current = [];
+    setScore(0); scoreRef.current = 0;
+    setPath([]); pathRef.current = [];
+    finishedRef.current = false;
+    setSubmitState('idle');
+    setSecondsLeft(WORD_HUNT_SECONDS);
+    endAtRef.current = Date.now() + WORD_HUNT_SECONDS * 1000;
+    setBootState('playing');
+    // Claim the day immediately (see anti-replay note in the doc-comment).
+    const u = auth.currentUser;
+    if (u) {
+      submitDailyWordHuntScore({
+        uid: u.uid, name: u.displayName || 'Player',
+        photoURL: myPhotoURL || u.photoURL || null,
+        points: 0, words: 0,
+      }).catch(() => {});
+    }
+  };
+
+  // ── PATH INPUT (pointer events + rect math) ───────────────────────────────
+  const cellAt = (clientX, clientY) => {
+    const rect = gridRef.current?.getBoundingClientRect();
+    if (!rect) return null;
+    const cw = rect.width / GRID, ch = rect.height / GRID;
+    const col = Math.floor((clientX - rect.left) / cw);
+    const row = Math.floor((clientY - rect.top) / ch);
+    if (col < 0 || col >= GRID || row < 0 || row >= GRID) return null;
+    // Inner hit radius so diagonal drags don't clip through unintended tiles.
+    const dx = (clientX - rect.left) / cw - (col + 0.5);
+    const dy = (clientY - rect.top) / ch - (row + 0.5);
+    if (Math.hypot(dx, dy) > 0.42) return null;
+    return row * GRID + col;
+  };
+
+  const setPathBoth = (next) => { pathRef.current = next; setPath(next); };
+
+  const handlePointerDown = (e) => {
+    if (bootState !== 'playing' || finishedRef.current) return;
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+    draggingRef.current = true;
+    const idx = cellAt(e.clientX, e.clientY);
+    if (idx != null) { setPathBoth([idx]); playCardPlaceSound(); }
+  };
+
+  const handlePointerMove = (e) => {
+    if (!draggingRef.current || finishedRef.current) return;
+    const idx = cellAt(e.clientX, e.clientY);
+    if (idx == null) return;
+    const p = pathRef.current;
+    const last = p[p.length - 1];
+    if (idx === last) return;
+    if (p.length >= 2 && idx === p[p.length - 2]) {
+      setPathBoth(p.slice(0, -1)); // backtrack
+      return;
+    }
+    if (!p.includes(idx) && (p.length === 0 || isAdjacent(last, idx))) {
+      setPathBoth([...p, idx]);
+      playCardPlaceSound();
+    }
+  };
+
+  const handlePointerUp = () => {
+    if (!draggingRef.current) return;
+    draggingRef.current = false;
+    const p = pathRef.current;
+    setPathBoth([]);
+    if (!p.length || !board) return;
+    const word = wordFromPath(board, p);
+    if (word.length < MIN_WORD_LEN) return; // too short — silently clear
+    const lower = word.toLowerCase();
+    if (foundRef.current.some(f => f.word === word)) {
+      setBanner({ text: 'Already found!', kind: 'dup', id: Date.now() });
+      return;
+    }
+    if (!dictRef.current?.has(lower)) {
+      setBanner({ text: `${word} — not a word`, kind: 'bad', id: Date.now() });
+      return;
+    }
+    const points = scoreForWord(word);
+    const nextFound = [...foundRef.current, { word, points }];
+    foundRef.current = nextFound;
+    setFound(nextFound);
+    scoreRef.current += points;
+    setScore(scoreRef.current);
+    playBJWinSound();
+    setBanner({ text: `${word} (+${points})`, kind: 'good', id: Date.now() });
+  };
+
+  // ── LEADERBOARD FEED ──────────────────────────────────────────────────────
+  // The loading flag is reset in the handlers that change the viewed date
+  // (openLeaderboard/handleLbNav), not here — an effect should only
+  // subscribe, per the React Compiler's set-state-in-effect rule.
+  useEffect(() => {
+    if (bootState !== 'leaderboard') return undefined;
+    return listenWordHuntLeaderboard(lbDate, entries => { setLbEntries(entries); setLbLoaded(true); });
+  }, [bootState, lbDate]);
+
+  const openLeaderboard = () => {
+    setLbDate(todayStr);
+    setLbLoaded(false);
+    setBootState('leaderboard');
+  };
+
+  const handleLbNav = (dir) => {
+    setLbLoaded(false);
+    setLbDate(d => shiftDate(d, dir));
+  };
+
+  // ── SCREENS ───────────────────────────────────────────────────────────────
+  if (bootState === 'loading') {
+    return (
+      <div className="dg-screen wh-scope">
+        <div className="dg-header"><h2>Daily Word Hunt</h2></div>
+        <div className="dg-scroll"><p className="dg-lb-empty">Loading…</p></div>
+      </div>
+    );
+  }
+
+  if (bootState === 'playing' && board) {
+    const timerFrac = secondsLeft / WORD_HUNT_SECONDS;
+    const currentWord = path.length ? wordFromPath(board, path) : '';
+    return (
+      <div className="dg-screen wh-scope wh-play">
+        <div className="wh-hud">
+          <div className="wh-hud-stat">
+            <span className="wh-hud-label">Words</span>
+            <span className="wh-hud-value">{found.length}</span>
+          </div>
+          <div className={`wh-timer${secondsLeft <= 10 ? ' urgent' : ''}`}>
+            <div className="wh-timer-bar" style={{ width: `${timerFrac * 100}%` }} />
+            <span className="wh-timer-text">{secondsLeft}s</span>
+          </div>
+          <div className="wh-hud-stat">
+            <span className="wh-hud-label">Score</span>
+            <span className="wh-hud-value">{score.toLocaleString()}</span>
+          </div>
+        </div>
+
+        <div className="wh-banner-area">
+          {banner && <div className={`wh-banner ${banner.kind}`} key={banner.id}>{banner.text}</div>}
+          {!banner && currentWord && <div className="wh-banner current">{currentWord}</div>}
+        </div>
+
+        <div
+          className="wh-grid"
+          ref={gridRef}
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={handlePointerUp}
+          onPointerCancel={handlePointerUp}
+        >
+          {board.map((tile, i) => (
+            <div key={i} className={`wh-tile${path.includes(i) ? ' selected' : ''}`}>
+              {tile}
+            </div>
+          ))}
+          <svg className="wh-path-svg" viewBox="0 0 400 400" aria-hidden="true">
+            {path.length >= 2 && (
+              <polyline
+                points={path.map(i => `${(i % GRID) * 100 + 50},${Math.floor(i / GRID) * 100 + 50}`).join(' ')}
+                fill="none" stroke="rgba(255,255,255,0.85)" strokeWidth="16"
+                strokeLinecap="round" strokeLinejoin="round"
+              />
+            )}
+          </svg>
+        </div>
+
+        <div className="wh-found-strip">
+          {found.slice(-6).reverse().map(f => (
+            <span key={f.word} className="wh-found-chip">{f.word}</span>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  if (bootState === 'results') {
+    return (
+      <div className="dg-screen wh-scope">
+        <div className="dg-header">
+          <button className="dg-back-btn" onClick={() => setBootState('menu')}>&#8592;</button>
+          <h2>Time's Up!</h2>
+          <span className="dg-date">{todayStr}</span>
+        </div>
+        <div className="dg-scroll">
+          <div className="dg-result-card" style={{ marginBottom: 16 }}>
+            <div className="dg-result-title">Your Result</div>
+            <div style={{ fontSize: '2.2rem', fontWeight: 800, color: '#4ade80', margin: '8px 0 2px' }}>
+              {score.toLocaleString()}
+            </div>
+            <div style={{ fontSize: '0.9rem', color: 'rgba(255,255,255,0.6)' }}>
+              {found.length} word{found.length === 1 ? '' : 's'} found
+            </div>
+            {submitState === 'saving' && <p className="dg-saved" style={{ opacity: 0.6 }}>Saving…</p>}
+            {submitState === 'saved' && <p className="dg-saved">Score submitted!</p>}
+            {submitState === 'error' && <p className="dg-save-error">Save failed — check your connection.</p>}
+          </div>
+          {found.length > 0 && (
+            <div className="dg-result-card" style={{ marginBottom: 16 }}>
+              <div className="dg-result-title">Your Words</div>
+              <div className="wh-results-words">
+                {[...found].sort((a, b) => b.points - a.points).map(f => (
+                  <span key={f.word} className="wh-found-chip big">
+                    {f.word} <small>+{f.points}</small>
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+          <button className="dg-btn primary" style={{ marginBottom: 10 }} onClick={openLeaderboard}>
+            View Leaderboard
+          </button>
+          <button className="dg-btn" onClick={() => setBootState('menu')}>Back to Menu</button>
+        </div>
+      </div>
+    );
+  }
+
+  if (bootState === 'leaderboard') {
+    const isToday = lbDate === todayStr;
+    const navBtn = (dir, disabled) => (
+      <button
+        onClick={() => handleLbNav(dir)}
+        disabled={disabled}
+        style={{
+          width: 34, height: 34, borderRadius: 8, cursor: disabled ? 'default' : 'pointer',
+          background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.12)',
+          color: disabled ? 'rgba(255,255,255,0.2)' : '#fff', fontSize: '1rem',
+        }}
+      >
+        {dir < 0 ? '‹' : '›'}
+      </button>
+    );
+    return (
+      <div className="dg-screen wh-scope">
+        <div className="dg-header">
+          <button className="dg-back-btn" onClick={() => setBootState('menu')}>&#8592;</button>
+          <h2>Leaderboard</h2>
+        </div>
+        <div className="dg-scroll">
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 12, marginBottom: 12 }}>
+            {navBtn(-1, false)}
+            <span style={{ fontSize: '0.9rem', fontWeight: 700 }}>{isToday ? `Today · ${lbDate}` : lbDate}</span>
+            {navBtn(1, isToday)}
+          </div>
+          <WordHuntLeaderboard entries={lbEntries} myUid={user?.uid} loaded={lbLoaded} />
+        </div>
+      </div>
+    );
+  }
+
+  // ── MENU ──────────────────────────────────────────────────────────────────
+  return (
+    <div className="dg-screen wh-scope">
+      <div className="dg-header">
+        <button className="dg-back-btn" onClick={() => navigate('/home')}>&#8592;</button>
+        <h2>Daily Word Hunt</h2>
+        <span className="dg-date">{todayStr}</span>
+        <span style={{ marginLeft: 8 }}>
+          <RulesButton title="How to Play Word Hunt"><WordHuntRules /></RulesButton>
+        </span>
+      </div>
+      <div className="dg-scroll">
+        {placementEarned && (
+          <div
+            className="dg-result-card"
+            style={{ marginBottom: 16, border: '1px solid rgba(250,204,21,0.45)', cursor: 'pointer' }}
+            onClick={() => setPlacementEarned(null)}
+          >
+            <div className="dg-result-title" style={{ color: '#fde047' }}>🪙 Coins Earned!</div>
+            <div style={{ fontSize: '0.9rem', marginTop: 6 }}>
+              You earned <strong style={{ color: '#fde047' }}>+{placementEarned.coins} coins</strong> from
+              your Word Hunt placement{placementEarned.wins + placementEarned.seconds + placementEarned.thirds > 1 ? 's' : ''}:
+              {placementEarned.wins > 0 && ` ${placementEarned.wins}× 🥇 Win`}
+              {placementEarned.seconds > 0 && ` ${placementEarned.seconds}× 🥈 2nd`}
+              {placementEarned.thirds > 0 && ` ${placementEarned.thirds}× 🥉 3rd`}
+            </div>
+            <div style={{ fontSize: '0.68rem', color: 'rgba(255,255,255,0.4)', marginTop: 6 }}>tap to dismiss</div>
+          </div>
+        )}
+        <div className="dg-result-card" style={{ marginBottom: 16 }}>
+          <div className="dg-result-title">Today's Puzzle</div>
+          <div style={{ fontSize: '0.88rem', color: 'rgba(255,255,255,0.6)', margin: '8px 0' }}>
+            One 90-second attempt. Same board for everyone. Find as many words as you can!
+          </div>
+          {todayScore && (
+            <div style={{ fontSize: '0.95rem', color: '#fde047', fontWeight: 700 }}>
+              Your score: {(todayScore.points ?? 0).toLocaleString()} · {todayScore.words ?? 0} word{todayScore.words === 1 ? '' : 's'}
+            </div>
+          )}
+        </div>
+        {todayScore ? (
+          <p style={{ fontSize: '0.78rem', color: 'rgba(255,255,255,0.45)', textAlign: 'center', margin: '0 0 10px' }}>
+            You've played today — a new board drops at midnight Central Time.
+          </p>
+        ) : (
+          <button
+            className="dg-btn primary"
+            style={{ marginBottom: 10 }}
+            disabled={dictStatus !== 'ready'}
+            onClick={startGame}
+          >
+            {dictStatus === 'loading' ? 'Loading dictionary…'
+              : dictStatus === 'error' ? 'Dictionary failed — reopen the game'
+              : "Play Today's Board"}
+          </button>
+        )}
+        <button className="dg-btn" onClick={openLeaderboard}>
+          View Leaderboard
+        </button>
+      </div>
+    </div>
+  );
+}

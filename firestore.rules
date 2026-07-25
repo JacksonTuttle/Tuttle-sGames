@@ -17,6 +17,7 @@ service cloud.firestore {
               'golfPlayed', 'golfBestScore', 'golfBestScoreToPar', 'golfBestDate',
               'weeklyGolfWins', 'weeklyGolfRunnerUps', 'weeklyGolfThirds', 'weeklyGolfPlacementsThrough',
               'racerWins', 'racerRunnerUps', 'racerThirds', 'racerPlacementsThrough',
+              'wordHuntWins', 'wordHuntRunnerUps', 'wordHuntThirds', 'wordHuntPlacementsThrough',
               'bjLastSettledRound', 'bjBustRound', 'bjBustPaid', 'crapsLastRollAt', 'rouletteLastSpinAt',
               'slotsLastSpinAt', 'dgLastHoleAwardAt',
               'inventory', 'equipped', 'lastGolfRetryDate', 'lastRacerRetryDate'];
@@ -191,6 +192,19 @@ service cloud.firestore {
         && dWins >= 0 && dSecond >= 0 && dThird >= 0 && (dWins + dSecond + dThird) <= 14
         && dCoins == dWins * 500 + dSecond * 250 + dThird * 100
         && after.get('racerPlacementsThrough', '') > before.get('racerPlacementsThrough', '');
+    }
+
+    // Daily Word Hunt placement catch-up — same shape as Racer's, keyed off
+    // the wordHunt* fields (see settleDailyWordHuntPlacements).
+    function isValidWordHuntPlacementCatchup(before, after) {
+      let dWins   = after.get('wordHuntWins', 0)      - before.get('wordHuntWins', 0);
+      let dSecond = after.get('wordHuntRunnerUps', 0) - before.get('wordHuntRunnerUps', 0);
+      let dThird  = after.get('wordHuntThirds', 0)    - before.get('wordHuntThirds', 0);
+      let dCoins  = after.get('coins', 100) - before.get('coins', 100);
+      return after.diff(before).affectedKeys().hasOnly(['wordHuntWins', 'wordHuntRunnerUps', 'wordHuntThirds', 'wordHuntPlacementsThrough', 'coins'])
+        && dWins >= 0 && dSecond >= 0 && dThird >= 0 && (dWins + dSecond + dThird) <= 14
+        && dCoins == dWins * 500 + dSecond * 250 + dThird * 100
+        && after.get('wordHuntPlacementsThrough', '') > before.get('wordHuntPlacementsThrough', '');
     }
 
     // Per-round Daily Golf stats bump (updateGolfStats): played count only ever
@@ -385,6 +399,8 @@ service cloud.firestore {
         && isValidWeeklyPlacementCatchup(resource.data, request.resource.data);
       allow update: if request.auth != null && request.auth.uid == uid
         && isValidRacerPlacementCatchup(resource.data, request.resource.data);
+      allow update: if request.auth != null && request.auth.uid == uid
+        && isValidWordHuntPlacementCatchup(resource.data, request.resource.data);
       allow update: if request.auth != null && request.auth.uid == uid
         && isValidGolfStatsBump(resource.data, request.resource.data);
       allow update: if request.auth != null
@@ -681,6 +697,26 @@ service cloud.firestore {
           (request.resource.data.get('dnf', false) == true && request.resource.data.get('timeMs', 0) == 1800001)
           || isPlausibleRacerTime(request.resource.data, 'timeMs')
         );
+      allow delete: if request.auth != null && (request.auth.uid == resource.data.uid || isAdminEmail());
+    }
+
+    // ── DAILY WORD HUNT ────────────────────────────────────────────────────────
+    // One official attempt per day (the client claims the day with a 0-score
+    // write at round start, then overwrites with the real result — hence
+    // update-by-owner is allowed). Points are client-reported like Racer's
+    // times, bounded to plausibility: every word is worth a multiple of 100,
+    // and 200k points / 300 words is far past what 90 seconds allows.
+    match /dailyWordHuntScores/{docId} {
+      allow read: if request.auth != null;
+      allow create, update: if request.auth != null
+        && request.auth.uid == request.resource.data.uid
+        && request.resource.data.points is int
+        && request.resource.data.points >= 0
+        && request.resource.data.points <= 200000
+        && request.resource.data.points % 100 == 0
+        && request.resource.data.words is int
+        && request.resource.data.words >= 0
+        && request.resource.data.words <= 300;
       allow delete: if request.auth != null && (request.auth.uid == resource.data.uid || isAdminEmail());
     }
 

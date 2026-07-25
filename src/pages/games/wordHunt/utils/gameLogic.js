@@ -1,0 +1,110 @@
+/**
+ * gameLogic.js — Daily Word Hunt pure engine: the day's 4×4 letter board,
+ * path adjacency rules, and scoring. No Firestore, no React — everything
+ * here is deterministic and unit-tested.
+ *
+ * The board is derived from the date alone (same seeded-RNG convention as
+ * getDailyHoles/getDailyTrack), so every player worldwide gets the same
+ * grid without any server coordination.
+ */
+
+export const WORD_HUNT_SECONDS = 90;
+export const MIN_WORD_LEN = 3;
+export const GRID = 4;
+
+/** 100 · 2^(len−3): 3=100, 4=200, 5=400, 6=800, 7=1600, … uncapped. */
+export function scoreForWord(word) {
+  return word.length < MIN_WORD_LEN ? 0 : 100 * 2 ** (word.length - MIN_WORD_LEN);
+}
+
+// The 16 classic Boggle dice (modern set) — one die per grid cell, so
+// letter distribution always resembles a real Boggle shake. 'QU' is a
+// single face that occupies one tile but contributes two letters.
+export const BOGGLE_DICE = [
+  ['A', 'A', 'E', 'E', 'G', 'N'],
+  ['A', 'B', 'B', 'J', 'O', 'O'],
+  ['A', 'C', 'H', 'O', 'P', 'S'],
+  ['A', 'F', 'F', 'K', 'P', 'S'],
+  ['A', 'O', 'O', 'T', 'T', 'W'],
+  ['C', 'I', 'M', 'O', 'T', 'U'],
+  ['D', 'E', 'I', 'L', 'R', 'X'],
+  ['D', 'E', 'L', 'R', 'V', 'Y'],
+  ['D', 'I', 'S', 'T', 'T', 'Y'],
+  ['E', 'E', 'G', 'H', 'N', 'W'],
+  ['E', 'E', 'I', 'N', 'S', 'U'],
+  ['E', 'H', 'R', 'T', 'V', 'W'],
+  ['E', 'I', 'O', 'S', 'S', 'T'],
+  ['E', 'L', 'R', 'T', 'T', 'Y'],
+  ['H', 'I', 'M', 'N', 'QU', 'U'],
+  ['H', 'L', 'N', 'N', 'R', 'Z'],
+];
+
+// Same seeded-RNG pair as dailyGolf.js/dailyRacer.js (duplicated there
+// too, by convention — no shared module).
+function seedFromStr(str) {
+  let h = 0xdeadbeef;
+  for (let i = 0; i < str.length; i++) h = Math.imul(h ^ str.charCodeAt(i), 2654435761);
+  return (h ^ (h >>> 16)) >>> 0;
+}
+
+function mulberry32(seed) {
+  return () => {
+    seed = (seed + 0x6D2B79F5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const VOWELS = new Set(['A', 'E', 'I', 'O', 'U', 'QU']);
+
+/**
+ * The day's board: 16 tile strings (row-major, index = row*4 + col).
+ * Seeded shuffle of the dice + seeded face pick, re-seeded (bounded)
+ * until the board holds at least 4 vowels so no day is a dud.
+ */
+export function getDailyBoard(dateStr) {
+  for (let attempt = 0; attempt < 10; attempt++) {
+    const rng = mulberry32(seedFromStr(`wordhunt_${dateStr}_${attempt}`));
+    const dice = [...BOGGLE_DICE];
+    for (let i = dice.length - 1; i > 0; i--) {
+      const j = Math.floor(rng() * (i + 1));
+      [dice[i], dice[j]] = [dice[j], dice[i]];
+    }
+    const board = dice.map(die => die[Math.floor(rng() * die.length)]);
+    if (board.filter(t => VOWELS.has(t)).length >= 4) return board;
+  }
+  // Statistically unreachable (each attempt has >95% odds of 4+ vowels),
+  // but never return undefined.
+  return BOGGLE_DICE.map(die => die[0]);
+}
+
+// ── PATHS ────────────────────────────────────────────────────────────────────
+
+/** True if grid indexes a and b touch (8-directional) and differ. */
+export function isAdjacent(a, b) {
+  if (a === b) return false;
+  const dr = Math.abs(Math.floor(a / GRID) - Math.floor(b / GRID));
+  const dc = Math.abs((a % GRID) - (b % GRID));
+  return dr <= 1 && dc <= 1;
+}
+
+/** True if `path` (array of grid indexes) is a legal trace: no reuse,
+ *  every step adjacent, every index on the board. */
+export function isValidPath(path) {
+  if (!path.length) return false;
+  const seen = new Set();
+  for (let i = 0; i < path.length; i++) {
+    const idx = path[i];
+    if (!Number.isInteger(idx) || idx < 0 || idx >= GRID * GRID) return false;
+    if (seen.has(idx)) return false;
+    seen.add(idx);
+    if (i > 0 && !isAdjacent(path[i - 1], idx)) return false;
+  }
+  return true;
+}
+
+/** The word a path spells (uppercase; the QU tile contributes both letters). */
+export function wordFromPath(board, path) {
+  return path.map(i => board[i]).join('');
+}

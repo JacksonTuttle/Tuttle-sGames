@@ -142,6 +142,24 @@ export default function MyStatsPage() {
               </div>
             )}
 
+            {stats.dailyWordHunt && (stats.dailyWordHunt.wins + stats.dailyWordHunt.runnerUps + stats.dailyWordHunt.thirds) > 0 && (
+              <div className="settings-section">
+                <h2 className="settings-section-label">Daily Word Hunt</h2>
+                <div className="golf-score-row">
+                  <span>🥇 Daily Wins</span>
+                  <span><strong>{stats.dailyWordHunt.wins}</strong></span>
+                </div>
+                <div className="golf-score-row">
+                  <span>🥈 Runner-ups</span>
+                  <span><strong>{stats.dailyWordHunt.runnerUps}</strong></span>
+                </div>
+                <div className="golf-score-row">
+                  <span>🥉 Third Places</span>
+                  <span><strong>{stats.dailyWordHunt.thirds}</strong></span>
+                </div>
+              </div>
+            )}
+
             {stats.grandPrix && stats.grandPrix.races > 0 && (
               <div className="settings-section">
                 <h2 className="settings-section-label">Grand Prix</h2>
