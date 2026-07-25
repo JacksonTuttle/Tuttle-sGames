@@ -18,11 +18,14 @@ import { useNavigate } from 'react-router-dom';
 import { auth } from '../../../firebase';
 import { useMyPhotoURL } from '../../../hooks/useMyPhotoURL';
 import RulesButton from '../../../components/RulesButton';
+import ConfirmModal from '../../../components/ConfirmModal';
+import { isAdmin } from '../../../utils/admin';
 import { setActiveGame, clearActiveGame } from '../../../utils/friends';
 import { playCardPlaceSound, playBJWinSound, playRoundEndSound } from '../../../utils/sound';
 import {
   todayDateStr, fetchTodayWordHuntScore, submitDailyWordHuntScore,
   listenWordHuntLeaderboard, settleDailyWordHuntPlacements, loadDictionary,
+  resetAllDailyWordHuntScores, fetchBoardNonce, setBoardNonce,
 } from '../../../utils/dailyWordHunt';
 import { shiftDate } from '../dailyGolf/utils/scoring';
 import {
@@ -74,8 +77,12 @@ function WordHuntRules() {
 export default function WordHuntGame() {
   const navigate = useNavigate();
   const user = auth.currentUser;
+  const admin = isAdmin(user);
   const [myPhotoURL] = useMyPhotoURL(user?.uid);
   const [todayStr] = useState(todayDateStr); // frozen for the session — a midnight rollover mid-visit keeps the board consistent
+  const [boardNonce, setBoardNonceState] = useState('');
+  const [adminConfirm, setAdminConfirm] = useState(null); // 'scores' | 'board'
+  const [adminBusy, setAdminBusy] = useState(false);
 
   const [bootState, setBootState] = useState('loading');
   const [placementEarned, setPlacementEarned] = useState(null);
@@ -116,8 +123,12 @@ export default function WordHuntGame() {
       .then(set => { dictRef.current = set; setDictStatus('ready'); })
       .catch(() => setDictStatus('error'));
     (async () => {
-      const s = await fetchTodayWordHuntScore(uid);
+      const [s, nonce] = await Promise.all([
+        fetchTodayWordHuntScore(uid),
+        fetchBoardNonce(todayDateStr()),
+      ]);
       if (s) setTodayScore(s);
+      setBoardNonceState(nonce);
       setBootState('menu');
     })();
     return () => { if (uid) clearActiveGame(uid); };
@@ -169,7 +180,7 @@ export default function WordHuntGame() {
 
   const startGame = () => {
     if (todayScore || dictStatus !== 'ready') return;
-    setBoard(getDailyBoard(todayStr));
+    setBoard(getDailyBoard(todayStr, boardNonce));
     setFound([]); foundRef.current = [];
     setScore(0); scoreRef.current = 0;
     setPath([]); pathRef.current = [];
@@ -273,6 +284,46 @@ export default function WordHuntGame() {
     setBootState('leaderboard');
   };
 
+  // ── SHARE ─────────────────────────────────────────────────────────────────
+  const [shareToast, setShareToast] = useState(false);
+  const handleShare = (points, words) => {
+    const text = `🔤 Daily Word Hunt ${todayStr}\n⭐ ${points.toLocaleString()} points · ${words} word${words === 1 ? '' : 's'}\ntuttlesgames.com`;
+    if (navigator.share) {
+      navigator.share({ title: '🔤 Daily Word Hunt', text }).catch(() => {});
+    } else {
+      navigator.clipboard?.writeText(text).then(() => {
+        setShareToast(true);
+        setTimeout(() => setShareToast(false), 2200);
+      });
+    }
+  };
+
+  // ── ADMIN: reset today's scores / regenerate today's board ────────────────
+  const handleAdminResetScores = async () => {
+    setAdminBusy(true);
+    const ok = await resetAllDailyWordHuntScores();
+    if (!ok) alert('Reset failed — check Firestore admin rules.');
+    else setTodayScore(null);
+    setAdminBusy(false);
+    setAdminConfirm(null);
+  };
+
+  const handleAdminNewBoard = async () => {
+    setAdminBusy(true);
+    try {
+      const nonce = Math.random().toString(36).slice(2, 10);
+      await setBoardNonce(todayStr, nonce);
+      // Old scores were earned on the old board — not comparable, wipe them.
+      await resetAllDailyWordHuntScores();
+      setBoardNonceState(nonce);
+      setTodayScore(null);
+    } catch {
+      alert('Board reset failed — check Firestore admin rules.');
+    }
+    setAdminBusy(false);
+    setAdminConfirm(null);
+  };
+
   const handleLbNav = (dir) => {
     setLbLoaded(false);
     setLbDate(d => shiftDate(d, dir));
@@ -366,6 +417,9 @@ export default function WordHuntGame() {
             {submitState === 'saving' && <p className="dg-saved" style={{ opacity: 0.6 }}>Saving…</p>}
             {submitState === 'saved' && <p className="dg-saved">Score submitted!</p>}
             {submitState === 'error' && <p className="dg-save-error">Save failed — check your connection.</p>}
+            <button className="dg-btn dg-share-btn" style={{ marginTop: 10 }} onClick={() => handleShare(score, found.length)}>
+              🔤 Share Score
+            </button>
           </div>
           {found.length > 0 && (
             <div className="dg-result-card" style={{ marginBottom: 16 }}>
@@ -384,6 +438,7 @@ export default function WordHuntGame() {
           </button>
           <button className="dg-btn" onClick={() => setBootState('menu')}>Back to Menu</button>
         </div>
+        {shareToast && <div className="dg-share-toast">Copied to clipboard!</div>}
       </div>
     );
   }
@@ -460,6 +515,15 @@ export default function WordHuntGame() {
               Your score: {(todayScore.points ?? 0).toLocaleString()} · {todayScore.words ?? 0} word{todayScore.words === 1 ? '' : 's'}
             </div>
           )}
+          {todayScore && (
+            <button
+              className="dg-btn dg-share-btn"
+              style={{ marginTop: 10 }}
+              onClick={() => handleShare(todayScore.points ?? 0, todayScore.words ?? 0)}
+            >
+              🔤 Share Score
+            </button>
+          )}
         </div>
         {todayScore ? (
           <p style={{ fontSize: '0.78rem', color: 'rgba(255,255,255,0.45)', textAlign: 'center', margin: '0 0 10px' }}>
@@ -480,7 +544,42 @@ export default function WordHuntGame() {
         <button className="dg-btn" onClick={openLeaderboard}>
           View Leaderboard
         </button>
+        {admin && (
+          <>
+            <button
+              className="dg-btn"
+              style={{ marginTop: 10, background: 'rgba(239,68,68,0.18)', color: '#f87171', border: '1px solid rgba(239,68,68,0.3)' }}
+              onClick={() => setAdminConfirm('scores')}
+            >
+              Admin: Reset Today's Scores
+            </button>
+            <button
+              className="dg-btn"
+              style={{ marginTop: 6, background: 'rgba(239,68,68,0.18)', color: '#f87171', border: '1px solid rgba(239,68,68,0.3)' }}
+              onClick={() => setAdminConfirm('board')}
+            >
+              Admin: New Board (resets scores)
+            </button>
+          </>
+        )}
       </div>
+      {shareToast && <div className="dg-share-toast">Copied to clipboard!</div>}
+      {adminConfirm && (
+        <ConfirmModal
+          title={adminConfirm === 'board' ? 'Generate a new board?' : "Reset today's scores?"}
+          message={adminConfirm === 'board'
+            ? "Everyone gets a brand-new board for today, and ALL of today's scores are wiped so the day restarts fairly."
+            : "Deletes every score submitted today so the whole day can be replayed on the same board."}
+          actions={[
+            {
+              label: adminBusy ? 'Working…' : (adminConfirm === 'board' ? 'New Board' : 'Reset Scores'),
+              className: 'golf-btn',
+              onClick: adminConfirm === 'board' ? handleAdminNewBoard : handleAdminResetScores,
+            },
+            { label: 'Cancel', className: 'golf-modal-btn', onClick: () => setAdminConfirm(null) },
+          ]}
+        />
+      )}
     </div>
   );
 }

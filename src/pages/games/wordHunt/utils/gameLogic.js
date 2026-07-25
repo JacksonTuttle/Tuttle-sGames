@@ -62,10 +62,15 @@ const VOWELS = new Set(['A', 'E', 'I', 'O', 'U', 'QU']);
  * The day's board: 16 tile strings (row-major, index = row*4 + col).
  * Seeded shuffle of the dice + seeded face pick, re-seeded (bounded)
  * until the board holds at least 4 vowels so no day is a dud.
+ *
+ * `nonce` is the admin board-reset override (dailyWordHuntBoards/{date}):
+ * '' produces the default date-derived board; any other value salts the
+ * seed so everyone gets a brand-new grid for the same date.
  */
-export function getDailyBoard(dateStr) {
+export function getDailyBoard(dateStr, nonce = '') {
+  const salt = nonce ? `#${nonce}` : '';
   for (let attempt = 0; attempt < 10; attempt++) {
-    const rng = mulberry32(seedFromStr(`wordhunt_${dateStr}_${attempt}`));
+    const rng = mulberry32(seedFromStr(`wordhunt_${dateStr}${salt}_${attempt}`));
     const dice = [...BOGGLE_DICE];
     for (let i = dice.length - 1; i > 0; i--) {
       const j = Math.floor(rng() * (i + 1));

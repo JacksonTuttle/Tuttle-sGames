@@ -8,7 +8,7 @@
  *     points, words, completedAt }  (word COUNT only — found-word lists
  *     are never stored, so early players can't leak the day's answers)
  */
-import { collection, doc, setDoc, getDoc, getDocs, query, where, orderBy, limit, onSnapshot } from 'firebase/firestore';
+import { collection, doc, setDoc, getDoc, getDocs, writeBatch, query, where, orderBy, limit, onSnapshot } from 'firebase/firestore';
 import { db } from '../firebase';
 import { todayDateStr, PLACEMENT_COINS } from './dailyGolf';
 import { STARTING_COINS } from './coins';
@@ -92,6 +92,36 @@ export async function settleDailyWordHuntPlacements(uid) {
     }, { merge: true });
     return earned.coins > 0 ? earned : null;
   } catch { return null; }
+}
+
+// ── ADMIN TOOLS ──────────────────────────────────────────────────────────────
+
+/** Admin: wipe every score submitted today so the day can be replayed. */
+export async function resetAllDailyWordHuntScores() {
+  try {
+    const dateStr = todayDateStr();
+    const snap    = await getDocs(query(collection(db, 'dailyWordHuntScores'), where('date', '==', dateStr)));
+    const batch   = writeBatch(db);
+    snap.docs.forEach(d => batch.delete(d.ref));
+    await batch.commit();
+    return true;
+  } catch { return false; }
+}
+
+/** The board-seed override for a day: '' means the default date-derived
+ *  board; anything else salts the seed (see getDailyBoard's nonce arg). */
+export async function fetchBoardNonce(dateStr) {
+  try {
+    const snap = await getDoc(doc(db, 'dailyWordHuntBoards', dateStr));
+    return snap.exists() ? (snap.data().nonce || '') : '';
+  } catch { return ''; }
+}
+
+/** Admin: stamp a fresh nonce so everyone gets a brand-new board today.
+ *  Callers should also reset today's scores — old scores were earned on
+ *  the old board and wouldn't be comparable. */
+export async function setBoardNonce(dateStr, nonce) {
+  await setDoc(doc(db, 'dailyWordHuntBoards', dateStr), { nonce, changedAt: Date.now() });
 }
 
 // ── DICTIONARY ───────────────────────────────────────────────────────────────

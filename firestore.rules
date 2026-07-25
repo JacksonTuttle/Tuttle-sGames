@@ -720,6 +720,13 @@ service cloud.firestore {
       allow delete: if request.auth != null && (request.auth.uid == resource.data.uid || isAdminEmail());
     }
 
+    // Admin board-reset override: a nonce that salts the day's seeded board
+    // (see getDailyBoard). Read by everyone at boot, written only by admin.
+    match /dailyWordHuntBoards/{dateStr} {
+      allow read: if request.auth != null;
+      allow write: if isAdminEmail();
+    }
+
     // "Best time today incl. practice" — same per-track floor, keyed off
     // bestMs instead of timeMs.
     match /dailyRacerBests/{docId} {

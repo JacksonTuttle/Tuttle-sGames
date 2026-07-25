@@ -32,6 +32,12 @@ describe('getDailyBoard', () => {
     expect(getDailyBoard('2026-07-25')).not.toEqual(getDailyBoard('2026-07-26'));
   });
 
+  it('an admin board-reset nonce yields a different (still deterministic) board; empty nonce is the default', () => {
+    expect(getDailyBoard('2026-07-25', '')).toEqual(getDailyBoard('2026-07-25'));
+    expect(getDailyBoard('2026-07-25', 'abc123')).not.toEqual(getDailyBoard('2026-07-25'));
+    expect(getDailyBoard('2026-07-25', 'abc123')).toEqual(getDailyBoard('2026-07-25', 'abc123'));
+  });
+
   it('every tile is a real Boggle die face', () => {
     const allFaces = new Set(BOGGLE_DICE.flat());
     for (const tile of getDailyBoard('2026-07-25')) {
