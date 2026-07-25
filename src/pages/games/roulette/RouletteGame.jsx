@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect } from 'react';
+import { useState, useCallback, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { auth } from '../../../firebase';
 import RulesButton from '../../../components/RulesButton';
@@ -84,12 +84,29 @@ export default function RouletteGame() {
   const [flash, setFlash] = useState(null); // { kind: 'win'|'lose', title, sub, id }
   const [coinsData, setCoinsData] = useState({ coins: STARTING_COINS, lastBonusDate: null, bonusStreak: 0 });
   const [voiceOn, setVoiceOn] = useState(getAnnouncerEnabled);
+  const [showScrollHint, setShowScrollHint] = useState(true);
+  const boardScrollRef = useRef(null);
 
   useEffect(() => {
     if (!flash) return undefined;
     const t = setTimeout(() => setFlash(null), 2600);
     return () => clearTimeout(t);
   }, [flash?.id]);
+
+  // The board is wider than a phone screen — nudge it right and back once on
+  // open to physically demonstrate it scrolls, and show a text hint for a
+  // few seconds in case that's missed. Hidden on desktop (Roulette.css),
+  // where the whole board already fits without scrolling.
+  useEffect(() => {
+    const el = boardScrollRef.current;
+    if (!el) return undefined;
+    const nudgeTimer = setTimeout(() => {
+      el.scrollTo({ left: 56, behavior: 'smooth' });
+      setTimeout(() => el.scrollTo({ left: 0, behavior: 'smooth' }), 550);
+    }, 700);
+    const hintTimer = setTimeout(() => setShowScrollHint(false), 4500);
+    return () => { clearTimeout(nudgeTimer); clearTimeout(hintTimer); };
+  }, []);
 
   useEffect(() => {
     if (!myUid) return undefined;
@@ -189,7 +206,11 @@ export default function RouletteGame() {
             ))}
           </div>
 
-          <div className="roulette-board-scroll">
+          {showScrollHint && (
+            <div className="roulette-scroll-hint">⟺ Swipe to see all the numbers</div>
+          )}
+
+          <div className="roulette-board-scroll" ref={boardScrollRef}>
             <div className="roulette-board" style={{ position: 'relative', height: CELL_H * 3, minWidth: ZERO_COL_W + CELL_W * 12 }}>
               <div className="roulette-zero-col" style={{ position: 'absolute', left: 0, top: 0 }}>
                 <button className="roulette-zero-cell" disabled={spinning} onClick={() => handleBetZone(straightZone('00'))}>

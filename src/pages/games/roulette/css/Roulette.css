@@ -99,6 +99,30 @@
 .roulette-history-chip.black { background: rgba(21,24,30,0.75); }
 .roulette-history-chip.green { background: rgba(21,128,61,0.65); }
 
+/* Scroll affordance — the board is wider than a phone screen, and a plain
+   overflow-x region gives no visual hint that there's more off to the side.
+   Pulses briefly on open, alongside a one-time scroll nudge (RouletteGame.jsx). */
+.roulette-scroll-hint {
+  text-align: center;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--gold-bright);
+  margin: -2px 0 6px;
+  animation: roulette-hint-pulse 1.5s ease-in-out infinite;
+}
+
+@keyframes roulette-hint-pulse {
+  0%, 100% { opacity: 0.55; }
+  50%      { opacity: 1; }
+}
+
+/* Desktop shows the whole board without scrolling (see .golf-game-screen
+   override in Craps.css/Roulette.css) — the hint would just be noise. */
+@media (min-width: 640px) {
+  .roulette-scroll-hint { display: none; }
+}
+
 /* ── NUMBER BOARD ── */
 .roulette-board-scroll {
   overflow-x: auto;
