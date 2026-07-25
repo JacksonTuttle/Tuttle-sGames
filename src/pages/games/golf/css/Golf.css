@@ -458,6 +458,19 @@
   gap: 8px;
 }
 
+/* On a wide container (Friends list, a lobby's "players in this room"
+   list) tile into columns instead of one long stretched-out column —
+   auto-fill naturally collapses back to a single column in any narrower
+   context (e.g. a modal), so this is safe everywhere .golf-player-list
+   is used. */
+@media (min-width: 640px) {
+  .golf-player-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    gap: 10px;
+  }
+}
+
 .golf-player-item {
   display: flex;
   align-items: center;
@@ -1100,5 +1113,14 @@
     max-width: 600px;
     /* Subtle outline so it reads as an intentional centered panel on wide screens */
     box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.07), 0 32px 80px rgba(0, 0, 0, 0.6);
+  }
+}
+
+/* Wide desktop monitors: lobby/host/join/how-to-play/setup screens go all
+   the way to the edges, same as the app shell (HomePage.css) — only the
+   live game table (.golf-game-screen) keeps its narrower framed width. */
+@media (min-width: 1024px) {
+  .golf-container {
+    max-width: none;
   }
 }

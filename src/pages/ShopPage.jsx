@@ -200,7 +200,7 @@ export default function ShopPage() {
         });
         if (!items.length) return null;
         return (
-          <div key={type}>
+          <div key={type} className="shop-group">
             <div className="shop-section-label">{TYPE_LABELS[type]}</div>
             {items.map(item => {
               const owned = inventory.includes(item.id);
@@ -234,7 +234,7 @@ export default function ShopPage() {
           const items = inventory.map(itemById).filter(i => i && i.type === type);
           if (!items.length) return null;
           return (
-            <div key={type}>
+            <div key={type} className="shop-group">
               <div className="shop-section-label">{TYPE_LABELS[type]}</div>
               {items.map(item => {
                 const isEquipped = equipped[item.type] === item.id;

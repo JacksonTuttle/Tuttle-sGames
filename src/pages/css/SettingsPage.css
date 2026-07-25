@@ -232,3 +232,13 @@ a.settings-item {
     margin: 0 auto;
   }
 }
+
+/* Wide desktop monitors: go all the way to the edges like the rest of the
+   app shell — the .golf-player-list grid (Golf.css) picks up extra
+   columns here so the friends list still uses the space well instead of
+   just stretching into empty margins. */
+@media (min-width: 1024px) {
+  .settings-container {
+    max-width: none;
+  }
+}
