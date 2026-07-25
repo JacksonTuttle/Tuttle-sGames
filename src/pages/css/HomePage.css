@@ -200,15 +200,16 @@
   }
 }
 
-/* Wider desktop monitors: use more of the available width instead of
-   leaving large empty margins on either side — this tier only affects the
-   shell (Home/Games/Friends/Shop/Settings); list-heavy pages keep their own
+/* Wide desktop monitors: go all the way to the edges instead of leaving
+   empty margins on either side — this tier only affects the shell
+   (Home/Games/Friends/Shop/Settings); list-heavy pages keep their own
    comfortable reading width (ShopPage.css/SettingsPage.css cap at ~720px
-   regardless), and the actual game tables (Craps/Roulette/Blackjack) keep
-   their own deliberately-framed widths (Craps.css/Roulette.css/Blackjack.css). */
+   regardless, centered within the full-width shell), and the actual game
+   tables (Craps/Roulette/Blackjack) keep their own deliberately-framed
+   widths (Craps.css/Roulette.css/Blackjack.css). */
 @media (min-width: 1024px) {
   .home-container,
   .bottom-nav {
-    max-width: 1200px;
+    max-width: none;
   }
 }
