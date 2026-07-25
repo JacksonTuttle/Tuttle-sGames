@@ -14,6 +14,13 @@
 
 .page-content {
   flex: 1;
+  /* Without this, a flex child's default min-height:auto lets it grow to
+     fit its content instead of respecting flex:1 — it never actually
+     becomes shorter than .home-container, so overflow-y:auto never gets
+     a chance to create its own scroll region and the last bit of content
+     ends up clipped behind (or under) the fixed bottom nav instead of
+     scrollable into view. */
+  min-height: 0;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
   /* Leave room for the fixed bottom nav + iPhone home indicator */
@@ -190,5 +197,18 @@
   .home-container,
   .bottom-nav {
     max-width: 860px;
+  }
+}
+
+/* Wider desktop monitors: use more of the available width instead of
+   leaving large empty margins on either side — this tier only affects the
+   shell (Home/Games/Friends/Shop/Settings); list-heavy pages keep their own
+   comfortable reading width (ShopPage.css/SettingsPage.css cap at ~720px
+   regardless), and the actual game tables (Craps/Roulette/Blackjack) keep
+   their own deliberately-framed widths (Craps.css/Roulette.css/Blackjack.css). */
+@media (min-width: 1024px) {
+  .home-container,
+  .bottom-nav {
+    max-width: 1200px;
   }
 }
