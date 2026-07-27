@@ -20,6 +20,7 @@ service cloud.firestore {
               'wordHuntWins', 'wordHuntRunnerUps', 'wordHuntThirds', 'wordHuntPlacementsThrough',
               'bjLastSettledRound', 'bjBustRound', 'bjBustPaid', 'crapsLastRollAt', 'rouletteLastSpinAt',
               'slotsLastSpinAt', 'dgLastHoleAwardAt',
+              'slotsJackpotWonAt', 'slotsMiniWins', 'slotsMinorWins', 'slotsMajorWins', 'slotsGrandWins',
               'inventory', 'equipped', 'lastGolfRetryDate', 'lastRacerRetryDate'];
     }
 
@@ -305,6 +306,41 @@ service cloud.firestore {
         && cooledDown;
     }
 
+    // Slots progressive jackpot — Mini/Minor/Major are flat fixed amounts
+    // (see JACKPOT_TIER_AMOUNTS in gameLogic.js), each gated by its own
+    // exact win-counter field so a client can't, say, pay itself 50000
+    // while only bumping the mini counter. Same unforgeable-server-
+    // timestamp cooldown as the other gambling rolls.
+    function isValidJackpotFixedTierWin(before, after) {
+      let dCoins = after.get('coins', 100) - before.get('coins', 100);
+      let prevAt = before.get('slotsJackpotWonAt', timestamp.date(1970, 1, 1));
+      let cooledDown = request.time == after.get('slotsJackpotWonAt', timestamp.date(1970, 1, 1))
+        && request.time > prevAt + duration.value(1, 's');
+      let dMini  = after.get('slotsMiniWins', 0)  - before.get('slotsMiniWins', 0);
+      let dMinor = after.get('slotsMinorWins', 0) - before.get('slotsMinorWins', 0);
+      let dMajor = after.get('slotsMajorWins', 0) - before.get('slotsMajorWins', 0);
+      return cooledDown && (
+        (dCoins == 15000 && dMini == 1 && dMinor == 0 && dMajor == 0) ||
+        (dCoins == 30000 && dMinor == 1 && dMini == 0 && dMajor == 0) ||
+        (dCoins == 50000 && dMajor == 1 && dMini == 0 && dMinor == 0)
+      );
+    }
+
+    // The top Jackpot tier (5 diamonds) pays the LIVE shared pot, not a
+    // fixed amount, so it needs a get() to check the payout matches what
+    // was actually live — same eager-let cost note as isValidBlackjackSettlement
+    // above: its affectedKeys() guard lives in the allow clause, not here,
+    // so this get() only ever runs on an actual jackpot-shaped write.
+    function isValidJackpotGrandWin(before, after) {
+      let pot = get(/databases/$(database)/documents/slotsJackpot/state).data;
+      let dCoins = after.get('coins', 100) - before.get('coins', 100);
+      let prevAt = before.get('slotsJackpotWonAt', timestamp.date(1970, 1, 1));
+      let cooledDown = request.time == after.get('slotsJackpotWonAt', timestamp.date(1970, 1, 1))
+        && request.time > prevAt + duration.value(1, 's');
+      let dGrand = after.get('slotsGrandWins', 0) - before.get('slotsGrandWins', 0);
+      return dCoins == pot.get('amount', 250000) && dGrand == 1 && cooledDown;
+    }
+
     // Single entry point for every self-write to users/{uid}: computes the
     // changed-field set ONCE (see cost note above `isValidTagResell`) and
     // dispatches to whichever narrow validator matches that shape. Ordered
@@ -324,6 +360,8 @@ service cloud.firestore {
         || (affected.hasOnly(['winStreak', 'longestWinStreak', 'stats', 'coins', 'lastWinAt']) && isValidStreakUpdate(before, after))
         || (affected.hasOnly(['coins', 'lastBonusDate', 'lastDailyBonusAt', 'bonusStreak']) && isValidBonusClaim(before, after))
         || (affected.hasOnly(['coins', 'dgLastHoleAwardAt']) && isValidGolfHoleCoinAward(before, after))
+        || (affected.hasOnly(['coins', 'slotsJackpotWonAt', 'slotsMiniWins', 'slotsMinorWins', 'slotsMajorWins'])
+              && isValidJackpotFixedTierWin(before, after))
         || (affected.hasOnly(['golfPlayed', 'golfBestScore', 'golfBestScoreToPar', 'golfBestDate']) && isValidGolfStatsBump(before, after))
         || (affected.hasOnly(['coins', 'inventory', 'equipped']) && isValidTagResell(before, after))
         || (affected.hasOnly(['inventory', 'lastGolfRetryDate']) && isValidRetryUse(before, after, 'retry_daily_golf', 'lastGolfRetryDate'))
@@ -376,12 +414,54 @@ service cloud.firestore {
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['coins', 'bjBustRound', 'bjBustPaid'])
         && isValidBustSettlement(uid, resource.data, request.resource.data);
 
+      // Slots progressive Jackpot (5 diamonds) — same get()-gating pattern
+      // as blackjack above; Mini/Minor/Major go through isValidUsersSelfUpdate
+      // instead since they're fixed amounts needing no cross-document read.
+      allow update: if request.auth != null && request.auth.uid == uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['coins', 'slotsJackpotWonAt', 'slotsGrandWins'])
+        && isValidJackpotGrandWin(resource.data, request.resource.data);
+
       // Friends system: anyone can add/remove themselves from another user's
       // denormalized friendUids list (used to keep both sides in sync).
       allow update: if request.auth != null
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['friendUids']);
 
       // Admin: full access (coin grants, bonus resets, renames)
+      allow write: if isAdminEmail();
+    }
+
+    // ── SLOTS PROGRESSIVE JACKPOT ────────────────────────────────────────────
+    // One global doc every player reads and (lazily) grows — see
+    // growSlotsJackpotIfNeeded() in src/utils/slotsJackpot.js. No Cloud
+    // Function: whoever opens Slots first that day catches the pot up,
+    // same lazy-settlement shape used everywhere else in this app.
+    match /slotsJackpot/state {
+      allow read: if request.auth != null;
+
+      // Seeds the doc at the base amount the very first time anyone opens
+      // Slots after this feature ships.
+      allow create: if request.auth != null
+        && request.resource.data.get('amount', 0) == 250000
+        && request.resource.data.keys().hasOnly(['amount', 'lastGrowthDate']);
+
+      allow update: if request.auth != null
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['amount', 'lastGrowthDate'])
+        && (
+          // Daily growth: catches up any number of missed days in one
+          // write, always a positive multiple of 25000, capped at 1M, and
+          // the growth date must strictly advance — same "watermark can
+          // only move forward" shape as the placement catch-ups above.
+          (request.resource.data.get('amount', 0) > resource.data.get('amount', 0)
+            && request.resource.data.get('amount', 0) <= 1000000
+            && (request.resource.data.get('amount', 0) - resource.data.get('amount', 0)) % 25000 == 0
+            && request.resource.data.get('lastGrowthDate', '') > resource.data.get('lastGrowthDate', ''))
+          ||
+          // Reset straight back to the base right after someone wins the
+          // Jackpot tier (see isValidJackpotGrandWin / settleSlotsJackpotWin
+          // — both docs are written in the same batch).
+          request.resource.data.get('amount', 0) == 250000
+        );
+
       allow write: if isAdminEmail();
     }
 

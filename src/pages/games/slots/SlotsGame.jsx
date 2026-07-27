@@ -12,6 +12,7 @@ import RulesButton from '../../../components/RulesButton';
 import { SlotsRules } from './SlotsHowToPlay';
 import { listenUserCoins, STARTING_COINS } from '../../../utils/coins';
 import { settleSlotsSpin } from '../../../utils/slots';
+import { listenSlotsJackpot, growSlotsJackpotIfNeeded, fetchSlotsJackpot, settleSlotsJackpotWin, JACKPOT_BASE } from '../../../utils/slotsJackpot';
 import { setActiveGame, clearActiveGame } from '../../../utils/friends';
 import { playCardDrawSound, playBJWinSound, playBJLoseSound, playWinSound, playTurnChime } from '../../../utils/sound';
 import { announce } from '../../../utils/announcer';
@@ -19,7 +20,7 @@ import {
   SYMBOLS, PAYTABLE, PAYLINES, BET_OPTIONS, NUM_REELS, MAX_WIN_MULT,
   BONUS_BUY_MULT, BOOST_COST_MULT, COIN_BUY_MULT, FREE_SPINS_COUNT,
   spinReels, gridForStops, evaluateSpin, evaluateFreeSpin, rollBonusPrizes, clampBonusWin,
-  spinReelsBoosted, spinReelsForcedBonus, spinReelsForcedCoins,
+  spinReelsBoosted, spinReelsForcedBonus, spinReelsForcedCoins, resolveJackpotTier,
 } from './utils/gameLogic';
 import BonusPickOverlay from './components/BonusPickOverlay';
 import '../golf/css/Golf.css';
@@ -57,6 +58,8 @@ const PAYTABLE_ROWS = [
 
 const INITIAL_STOPS = [0, 8, 16, 24, 32];
 
+const JACKPOT_TIER_LABEL = { mini: 'MINI JACKPOT!', minor: 'MINOR JACKPOT!', major: 'MAJOR JACKPOT!', jackpot: 'JACKPOT!!!' };
+
 export default function SlotsGame() {
   const navigate = useNavigate();
   const user = auth.currentUser;
@@ -76,6 +79,9 @@ export default function SlotsGame() {
   const [showPayouts, setShowPayouts] = useState(false);
   const [flash, setFlash] = useState(null); // { kind, title, sub, id }
   const [coinsData, setCoinsData] = useState({ coins: STARTING_COINS, lastBonusDate: null, bonusStreak: 0 });
+  const [jackpotPot, setJackpotPot] = useState(JACKPOT_BASE); // live shared progressive pot
+  const [jackpotWin, setJackpotWin] = useState(null); // { tier, amount, id } while the win overlay shows
+  const [jackpotShareToast, setJackpotShareToast] = useState(false);
 
   const timersRef = useRef([]);
   useEffect(() => () => timersRef.current.forEach(clearTimeout), []);
@@ -96,6 +102,13 @@ export default function SlotsGame() {
     setActiveGame(myUid, { game: 'slots', status: 'playing' });
     return () => clearActiveGame(myUid);
   }, [myUid]);
+
+  // Live progressive jackpot pot — whoever opens Slots first each day
+  // lazily catches up its daily growth (see growSlotsJackpotIfNeeded).
+  useEffect(() => {
+    growSlotsJackpotIfNeeded();
+    return listenSlotsJackpot(setJackpotPot);
+  }, []);
 
   // Per-spin cost: Turtle Boost makes every spin pricier in exchange for
   // big turtle odds; Buy Bonus is a one-off spin at a premium with the
@@ -203,7 +216,7 @@ export default function SlotsGame() {
     timersRef.current.push(setTimeout(runOne, 1100));
   }, [animateReels, myUid]);
 
-  const runSpin = useCallback((kind) => {
+  const runSpin = useCallback(async (kind) => {
     const cost = kind === 'buy' ? bet * BONUS_BUY_MULT
       : kind === 'buyCoins' ? bet * COIN_BUY_MULT
       : boostOn ? bet * BOOST_COST_MULT : bet;
@@ -217,11 +230,28 @@ export default function SlotsGame() {
       : boostOn ? spinReelsBoosted() : spinReels();
     const result = evaluateSpin(nextGrid, bet);
     const bonusPrizes = result.pickEmTriggered ? rollBonusPrizes(bet) : null;
+    // The top Jackpot tier pays the LIVE shared pot — fetch it fresh right
+    // at trigger time (this branch is astronomically rare, so the extra
+    // round-trip before the reveal animation starts is unnoticeable).
+    const jackpotResolved = result.jackpotLevel
+      ? resolveJackpotTier(result.jackpotLevel, result.jackpotLevel === 'jackpot' ? await fetchSlotsJackpot() : null)
+      : null;
 
     animateReels(nextGrid, () => {
       // Reels are all showing — reveal wins, then feature or settle.
       setWinCells(winCellsFor(result.lineWins));
-      setLastWin(result.totalWin);
+      setLastWin(result.totalWin + (jackpotResolved?.amount ?? 0));
+
+      if (jackpotResolved) {
+        if (myUid) {
+          settleSlotsSpin(myUid, result.totalWin - cost);
+          settleSlotsJackpotWin(myUid, jackpotResolved.tier, jackpotResolved.amount);
+        }
+        playBJWinSound();
+        setJackpotWin({ ...jackpotResolved, id: Date.now() });
+        setSpinning(false);
+        return;
+      }
 
       if (result.freeSpinsTriggered) {
         playWinSound();
@@ -256,6 +286,19 @@ export default function SlotsGame() {
   const handleSpin = useCallback(() => runSpin('normal'), [runSpin]);
   const handleBuyBonus = useCallback(() => runSpin('buy'), [runSpin]);
   const handleBuyCoins = useCallback(() => runSpin('buyCoins'), [runSpin]);
+
+  const handleShareJackpot = useCallback(() => {
+    if (!jackpotWin) return;
+    const text = `🎰 I just hit the ${JACKPOT_TIER_LABEL[jackpotWin.tier]} on Tuttle Slot Time — ${jackpotWin.amount.toLocaleString()} coins! 💎\ntuttlesgames.com`;
+    if (navigator.share) {
+      navigator.share({ title: '🎰 Tuttle Slot Time', text }).catch(() => {});
+    } else {
+      navigator.clipboard?.writeText(text).then(() => {
+        setJackpotShareToast(true);
+        setTimeout(() => setJackpotShareToast(false), 2200);
+      });
+    }
+  }, [jackpotWin]);
 
   // Bonus pick-em finished — the raw coin total across every round comes
   // back as an argument, and the pending bonus is read through a ref, so
@@ -314,6 +357,13 @@ export default function SlotsGame() {
         </div>
         <div className="slots-tagline">
           3+ 🐢 = <strong>10 FREE SPINS</strong> (wins TRIPLED!) · 3+ 🪙 = <strong>COIN BONUS</strong>
+        </div>
+        <div className="slots-tagline">
+          💎 anywhere on screen = <strong>MINI/MINOR/MAJOR/JACKPOT</strong> prizes
+        </div>
+
+        <div className="slots-jackpot-pot">
+          💎 JACKPOT <strong>🪙 {jackpotPot.toLocaleString()}</strong>
         </div>
 
         {freeSpins && (
@@ -438,6 +488,21 @@ export default function SlotsGame() {
           bet={pendingBonus.bet}
           onDone={handleBonusDone}
         />
+      )}
+
+      {jackpotWin && (
+        <div className={`slots-jackpot-overlay tier-${jackpotWin.tier}`} key={jackpotWin.id}>
+          <div className="slots-jackpot-modal">
+            <div className="slots-jackpot-diamonds">💎💎💎</div>
+            <div className="slots-jackpot-title">{JACKPOT_TIER_LABEL[jackpotWin.tier]}</div>
+            <div className="slots-jackpot-amount">+{jackpotWin.amount.toLocaleString()} 🪙</div>
+            <div className="slots-jackpot-actions">
+              <button className="slots-jackpot-share-btn" onClick={handleShareJackpot}>📤 Share</button>
+              <button className="slots-jackpot-close-btn" onClick={() => setJackpotWin(null)}>Awesome!</button>
+            </div>
+            {jackpotShareToast && <div className="slots-jackpot-share-toast">Copied to clipboard!</div>}
+          </div>
+        </div>
       )}
     </div>
   );

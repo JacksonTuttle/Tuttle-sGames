@@ -3,8 +3,9 @@ import {
   SYMBOLS, PAYTABLE, PAYLINES, REEL_STRIPS, BET_OPTIONS, BONUS_MULTS,
   NUM_REELS, NUM_ROWS, MAX_WIN_MULT, BONUS_BUY_MULT, BOOST_COST_MULT, COIN_BUY_MULT,
   FREE_SPINS_COUNT, FREE_SPIN_WIN_MULT, RETRIGGER_TURTLES, RETRIGGER_SPINS,
+  JACKPOT_CELL_CHANCE, JACKPOT_TIER_AMOUNTS, MINOR_SHARE_OF_TRIPLE,
   spinReels, gridForStops, evaluateSpin, evaluateFreeSpin, linePayout,
-  rollBonusPrizes, pickSum, pickedAgain, clampBonusWin,
+  rollBonusPrizes, pickSum, pickedAgain, clampBonusWin, resolveJackpotTier,
   spinReelsBoosted, spinReelsForcedBonus, spinReelsForcedCoins,
 } from '../../../pages/games/slots/utils/gameLogic';
 
@@ -199,6 +200,129 @@ describe('evaluateSpin', () => {
 
   it('never rounds a legitimate line win below 1 coin', () => {
     expect(linePayout('10', 3, 1)).toBeGreaterThanOrEqual(1); // 10 × 1 ÷ 9 → ≥1
+  });
+});
+
+describe('jackpot', () => {
+  it('fewer than 3 diamonds is no jackpot level', () => {
+    const two = gridOf(
+      ['jackpot', 'A', 'K', 'Q', 'J'],
+      ['10', 'Q', 'A', 'K', 'jackpot'],
+      ['K', 'J', '10', 'A', 'Q'],
+    );
+    const r = evaluateSpin(two, 9);
+    expect(r.jackpotCount).toBe(2);
+    expect(r.jackpotLevel).toBe(null);
+  });
+
+  it('exactly 3 diamonds anywhere is the "triple" level (Mini/Minor pool)', () => {
+    const grid = gridOf(
+      ['jackpot', 'A', 'K', 'Q', 'J'],
+      ['10', 'jackpot', 'A', 'K', 'Q'],
+      ['K', 'J', '10', 'jackpot', 'A'],
+    );
+    const r = evaluateSpin(grid, 9);
+    expect(r.jackpotCount).toBe(3);
+    expect(r.jackpotLevel).toBe('triple');
+  });
+
+  it('exactly 4 diamonds is Major', () => {
+    const grid = gridOf(
+      ['jackpot', 'A', 'K', 'Q', 'jackpot'],
+      ['10', 'jackpot', 'A', 'K', 'Q'],
+      ['K', 'J', '10', 'jackpot', 'A'],
+    );
+    const r = evaluateSpin(grid, 9);
+    expect(r.jackpotCount).toBe(4);
+    expect(r.jackpotLevel).toBe('major');
+  });
+
+  it('5 diamonds is the top Jackpot level', () => {
+    const grid = gridOf(
+      ['jackpot', 'jackpot', 'jackpot', 'jackpot', 'jackpot'],
+      ['A', 'K', 'Q', 'J', '10'],
+      ['K', 'J', '10', 'A', 'Q'],
+    );
+    const r = evaluateSpin(grid, 9);
+    expect(r.jackpotCount).toBe(5);
+    expect(r.jackpotLevel).toBe('jackpot');
+  });
+
+  it('diamonds never pay a line, even 5 in a row', () => {
+    const grid = gridOf(
+      ['jackpot', 'jackpot', 'jackpot', 'jackpot', 'jackpot'],
+      ['A', 'K', 'Q', 'J', '10'],
+      ['K', 'J', '10', 'A', 'Q'],
+    );
+    expect(evaluateSpin(grid, 9).lineWins).toHaveLength(0);
+  });
+
+  it('a jackpot level takes priority over free spins and the coin bonus on the same spin', () => {
+    const grid = gridOf(
+      ['jackpot', 'turtle', 'coin', 'turtle', 'jackpot'],
+      ['turtle', 'jackpot', 'coin', 'K', 'Q'],
+      ['coin', 'J', '10', 'turtle', 'A'],
+    );
+    const r = evaluateSpin(grid, 9);
+    expect(r.jackpotLevel).not.toBe(null);
+    expect(r.freeSpinsTriggered).toBe(false);
+    expect(r.pickEmTriggered).toBe(false);
+  });
+
+  it('resolveJackpotTier: null level resolves to null', () => {
+    expect(resolveJackpotTier(null, 500000)).toBe(null);
+  });
+
+  it('resolveJackpotTier: major always pays the flat Major amount', () => {
+    for (let i = 0; i < 20; i++) {
+      expect(resolveJackpotTier('major', 999999)).toEqual({ tier: 'major', amount: JACKPOT_TIER_AMOUNTS.major });
+    }
+  });
+
+  it('resolveJackpotTier: jackpot always pays the live pot amount passed in', () => {
+    expect(resolveJackpotTier('jackpot', 725000)).toEqual({ tier: 'jackpot', amount: 725000 });
+  });
+
+  it('resolveJackpotTier: triple resolves to Mini or Minor at the flat amounts, Minor the rarer of the two', () => {
+    let minis = 0, minors = 0;
+    for (let i = 0; i < 5000; i++) {
+      const res = resolveJackpotTier('triple', 500000);
+      expect(['mini', 'minor']).toContain(res.tier);
+      expect(res.amount).toBe(JACKPOT_TIER_AMOUNTS[res.tier]);
+      if (res.tier === 'mini') minis++; else minors++;
+    }
+    expect(minors).toBeGreaterThan(0);
+    expect(minis).toBeGreaterThan(minors); // Minor is the rarer outcome
+    // Loose bound around MINOR_SHARE_OF_TRIPLE — statistical, not exact.
+    expect(minors / 5000).toBeGreaterThan(MINOR_SHARE_OF_TRIPLE * 0.5);
+    expect(minors / 5000).toBeLessThan(MINOR_SHARE_OF_TRIPLE * 1.5);
+  });
+
+  it('JACKPOT_TIER_AMOUNTS matches the documented flat prizes', () => {
+    expect(JACKPOT_TIER_AMOUNTS).toEqual({ mini: 15000, minor: 30000, major: 50000 });
+  });
+
+  it('trigger rates land in the right rough ballpark and get rarer per tier (Monte Carlo, generous bounds)', () => {
+    expect(JACKPOT_CELL_CHANCE).toBe(0.015);
+    const N = 400000;
+    let triple = 0, major = 0, jackpot = 0;
+    for (let i = 0; i < N; i++) {
+      const { grid } = spinReels();
+      let jc = 0;
+      for (const reel of grid) for (const sym of reel) if (sym === 'jackpot') jc++;
+      if (jc === 3) triple++;
+      else if (jc === 4) major++;
+      else if (jc >= 5) jackpot++;
+    }
+    // Each tier must be strictly rarer than the one before it.
+    expect(triple).toBeGreaterThan(major);
+    expect(major).toBeGreaterThan(jackpot);
+    // Sanity range around the tuned JACKPOT_CELL_CHANCE (not pinned exactly
+    // — just guards against someone accidentally changing it by orders of
+    // magnitude). At the documented 0.015, triple lands roughly 1-in-800.
+    const tripleRate = triple / N;
+    expect(tripleRate).toBeGreaterThan(0.0003);
+    expect(tripleRate).toBeLessThan(0.01);
   });
 });
 

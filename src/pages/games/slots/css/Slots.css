@@ -543,6 +543,133 @@
   100% { opacity: 0; transform: translate(-50%, -56%) scale(1); }
 }
 
+/* ── PROGRESSIVE JACKPOT POT BANNER ── */
+.slots-jackpot-pot {
+  padding: 6px 20px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgba(147, 51, 234, 0.28), rgba(147, 51, 234, 0.12));
+  border: 1px solid #c084fc;
+  color: #fff;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  animation: slots-jackpot-pot-glow 2.2s ease-in-out infinite;
+}
+.slots-jackpot-pot strong { color: #e9d5ff; margin-left: 4px; }
+
+@keyframes slots-jackpot-pot-glow {
+  0%, 100% { box-shadow: 0 0 8px rgba(192, 132, 252, 0.35); }
+  50%      { box-shadow: 0 0 20px rgba(192, 132, 252, 0.8); }
+}
+
+/* ── JACKPOT WIN OVERLAY ── */
+.slots-jackpot-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 950;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: radial-gradient(120% 90% at 50% 50%, rgba(147, 51, 234, 0.45), rgba(4, 8, 20, 0.95) 70%);
+  backdrop-filter: blur(3px);
+  animation: slots-overlay-fade-in 0.2s ease-out;
+}
+
+.slots-jackpot-modal {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 32px 28px;
+  border-radius: 22px;
+  background: linear-gradient(180deg, #2a1548, #150a28);
+  border: 2px solid #c084fc;
+  box-shadow: 0 0 40px rgba(192, 132, 252, 0.55), 0 20px 50px rgba(0,0,0,0.65);
+  text-align: center;
+  max-width: 340px;
+  animation: slots-jackpot-pop 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+@keyframes slots-jackpot-pop {
+  from { transform: scale(0.6); opacity: 0; }
+  to   { transform: scale(1); opacity: 1; }
+}
+
+.slots-jackpot-diamonds {
+  font-size: 2.4rem;
+  animation: slots-jackpot-shimmer 1.2s ease-in-out infinite;
+}
+
+@keyframes slots-jackpot-shimmer {
+  0%, 100% { transform: scale(1); }
+  50%      { transform: scale(1.15); }
+}
+
+.slots-jackpot-title {
+  font-family: var(--font-display);
+  font-size: 1.7rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: #e9d5ff;
+  text-shadow: 0 0 22px rgba(192, 132, 252, 0.8), 0 4px 18px rgba(0,0,0,0.8);
+}
+
+/* Bigger, brighter treatment scaling up with the tier */
+.slots-jackpot-overlay.tier-major .slots-jackpot-title,
+.slots-jackpot-overlay.tier-jackpot .slots-jackpot-title { font-size: 1.95rem; }
+.slots-jackpot-overlay.tier-jackpot .slots-jackpot-diamonds { font-size: 2.8rem; }
+.slots-jackpot-overlay.tier-jackpot .slots-jackpot-modal {
+  border-color: var(--gold-bright);
+  box-shadow: 0 0 50px rgba(240, 207, 140, 0.6), 0 20px 50px rgba(0,0,0,0.65);
+}
+.slots-jackpot-overlay.tier-jackpot .slots-jackpot-title {
+  color: var(--gold-bright);
+  text-shadow: 0 0 26px rgba(240, 207, 140, 0.85), 0 4px 18px rgba(0,0,0,0.8);
+}
+
+.slots-jackpot-amount {
+  font-size: 2.1rem;
+  font-weight: 800;
+  color: var(--gold-bright);
+  text-shadow: 0 2px 10px rgba(0,0,0,0.7);
+}
+
+.slots-jackpot-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+.slots-jackpot-share-btn,
+.slots-jackpot-close-btn {
+  padding: 10px 18px;
+  border-radius: 12px;
+  font-weight: 800;
+  font-size: 0.82rem;
+  cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
+  border: 1px solid rgba(255,255,255,0.25);
+}
+
+.slots-jackpot-share-btn {
+  background: rgba(255,255,255,0.1);
+  color: #fff;
+}
+
+.slots-jackpot-close-btn {
+  background: linear-gradient(180deg, #4ade80, #15803d);
+  color: #06230f;
+  border-color: transparent;
+}
+
+.slots-jackpot-share-toast {
+  font-size: 0.72rem;
+  color: rgba(255,255,255,0.75);
+  margin-top: -4px;
+}
+
 /* ── DESKTOP ── */
 @media (min-width: 640px) {
   .slots-scope.golf-game-screen {

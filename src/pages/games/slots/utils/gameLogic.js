@@ -34,6 +34,7 @@ export const SYMBOLS = {
   chest:  { display: '💰', name: 'Treasure Chest', kind: 'emoji' },
   anchor: { display: '⚓', name: 'Anchor', kind: 'emoji' },
   ring:   { display: '🛟', name: 'Life Ring', kind: 'emoji' },
+  jackpot: { display: '💎', name: 'Diamond', kind: 'emoji' },
   A:  { display: 'A',  name: 'Ace',   kind: 'rank', color: '#e05252' },
   K:  { display: 'K',  name: 'King',  kind: 'rank', color: '#e08b3a' },
   Q:  { display: 'Q',  name: 'Queen', kind: 'rank', color: '#a06be0' },
@@ -96,10 +97,27 @@ function buildStrip(weights) {
 
 export const REEL_STRIPS = REEL_WEIGHTS.map(buildStrip);
 
+// ── PROGRESSIVE JACKPOT (the diamond symbol) ─────────────────────────────────
+// A diamond can land on ANY cell, independent of the normal reel strips — a
+// tiny per-cell chance overlaid after the strip spins (below), so it never
+// dilutes the carefully-tuned odds of the existing symbols/RTP. Diamonds
+// never pay on a line (pure trigger, like coins — evaluateSpin's payline
+// loop already skips any symbol absent from PAYTABLE). How many land
+// anywhere on the screen this spin decides the tier: 3 = Mini or Minor
+// (Minor is the rarer of the two — the split is resolved separately, see
+// resolveJackpotTier), 4 = Major, 5 = the big progressive Jackpot.
+// Tuned via Monte Carlo (see gameLogic.test.js) to roughly: Mini ~1-in-1000
+// spins, Minor ~1-in-4400, Major ~1-in-16000, Jackpot ~1-in-445000.
+export const JACKPOT_CELL_CHANCE = 0.015;
+
+function overlayJackpotSymbols(grid) {
+  return grid.map(reel => reel.map(sym => (Math.random() < JACKPOT_CELL_CHANCE ? 'jackpot' : sym)));
+}
+
 /** Random stop per reel → the visible 5×3 grid. grid[reel][row], row 0 = top. */
 export function spinReels() {
   const stops = REEL_STRIPS.map(strip => Math.floor(Math.random() * strip.length));
-  return { stops, grid: gridForStops(stops) };
+  return { stops, grid: overlayJackpotSymbols(gridForStops(stops)) };
 }
 
 export function gridForStops(stops) {
@@ -154,23 +172,60 @@ export function evaluateSpin(grid, bet) {
     }
   });
 
-  let turtleCount = 0, coinCount = 0;
+  let turtleCount = 0, coinCount = 0, jackpotCount = 0;
   for (const reel of grid) {
     for (const sym of reel) {
       if (sym === 'turtle') turtleCount++;
       else if (sym === 'coin') coinCount++;
+      else if (sym === 'jackpot') jackpotCount++;
     }
   }
 
-  const freeSpinsTriggered = turtleCount >= 3;
+  // A jackpot-tier spin takes priority over Free Spins/Coin Bonus — both
+  // landing on the same spin is astronomically rare, not worth stacking.
+  const jackpotLevel = jackpotLevelForCount(jackpotCount);
+  const freeSpinsTriggered = !jackpotLevel && turtleCount >= 3;
   return {
     lineWins,
     turtleCount,
     freeSpinsTriggered,
     coinCount,
-    pickEmTriggered: !freeSpinsTriggered && coinCount >= 3,
+    pickEmTriggered: !jackpotLevel && !freeSpinsTriggered && coinCount >= 3,
+    jackpotCount,
+    jackpotLevel,
     totalWin: Math.min(total, MAX_WIN_MULT * bet),
   };
+}
+
+// Deterministic count → level. 3 diamonds is just 'triple' here because
+// which of Mini/Minor it becomes is decided randomly (resolveJackpotTier)
+// — kept OUT of evaluateSpin so it stays pure/deterministic for tests, the
+// same reason rollBonusPrizes' randomness lives outside evaluateSpin too.
+function jackpotLevelForCount(count) {
+  if (count >= 5) return 'jackpot';
+  if (count === 4) return 'major';
+  if (count === 3) return 'triple';
+  return null;
+}
+
+// Flat coin amounts for the three fixed tiers — the fourth, 'jackpot', pays
+// the live progressive pot instead (see resolveJackpotTier).
+export const JACKPOT_TIER_AMOUNTS = { mini: 15000, minor: 30000, major: 50000 };
+
+// Of the two tiers a 3-diamond spin can award, Minor is the rarer one.
+export const MINOR_SHARE_OF_TRIPLE = 0.18;
+
+/** Resolves an evaluateSpin() jackpotLevel into the actual tier + coin
+ *  amount actually won — call once at spin-resolution time (not inside
+ *  evaluateSpin, see above). `currentJackpotAmount` is the live shared pot;
+ *  only needed for the 'jackpot' level, ignored otherwise. Returns
+ *  { tier, amount } or null if no jackpot level was reached. */
+export function resolveJackpotTier(level, currentJackpotAmount) {
+  if (!level) return null;
+  if (level === 'jackpot') return { tier: 'jackpot', amount: currentJackpotAmount };
+  if (level === 'major') return { tier: 'major', amount: JACKPOT_TIER_AMOUNTS.major };
+  const tier = Math.random() < MINOR_SHARE_OF_TRIPLE ? 'minor' : 'mini';
+  return { tier, amount: JACKPOT_TIER_AMOUNTS[tier] };
 }
 
 // ── FREE SPINS (the turtle bonus) ────────────────────────────────────────────

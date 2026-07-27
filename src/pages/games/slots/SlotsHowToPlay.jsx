@@ -57,6 +57,31 @@ export function SlotsRules() {
         pay on paylines — they're purely the bonus trigger.)
       </p>
 
+      <h3>💎 Jackpots</h3>
+      <p>
+        A 💎 diamond can land on <strong>any cell</strong>, completely
+        separate from the normal reels — it never pays on a payline, it's
+        purely a jackpot trigger. How many land anywhere on the screen in
+        one spin decides the prize:
+      </p>
+      <table className="golf-card-table">
+        <thead><tr><th>Diamonds</th><th>Prize</th><th>Pays</th></tr></thead>
+        <tbody>
+          <tr><td>💎💎💎</td><td>Mini or Minor</td><td>15,000 / 30,000 🪙</td></tr>
+          <tr><td>💎💎💎💎</td><td>Major</td><td>50,000 🪙</td></tr>
+          <tr><td>💎💎💎💎💎</td><td><strong>JACKPOT</strong></td><td>the live pot — grows every day!</td></tr>
+        </tbody>
+      </table>
+      <p>
+        Three diamonds always wins Mini <em>or</em> Minor — Minor is the
+        rarer of the two. All four tiers get rarer as the prize gets
+        bigger. The Jackpot is a pot <strong>shared by every player</strong>:
+        it starts at 250,000 coins and grows by 25,000 more each day
+        (capped at 1,000,000) until someone lands all five diamonds and
+        takes the whole thing — then it resets and starts climbing again.
+        Hit any tier and you can share it right from the win screen.
+      </p>
+
       <h3>Bonus Purchases</h3>
       <p>
         Three shortcuts to the bonuses, all priced off your current bet:
