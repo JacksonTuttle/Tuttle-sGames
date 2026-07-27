@@ -20,15 +20,18 @@ export const SHOP_ITEMS = [
   // Car skins (Daily Racer + Grand Prix)
   { id: 'car_usa',  type: 'carSkin', name: 'USA Car',  desc: 'Stars, stripes, and top speed.', price: 2000, icon: '🇺🇸🏎️' },
   { id: 'car_gold', type: 'carSkin', name: 'Gold Car', desc: 'Solid gold, zero subtlety.',      price: 2000, icon: '🥇🏎️' },
+  { id: 'car_turtle', type: 'carSkin', name: 'Turtle Car', desc: 'Slow and steady wins the race.', price: 250, icon: '🐢🏎️' },
   // Golf balls
   { id: 'ball_usa',  type: 'golfBall', name: 'USA Ball',  desc: 'Red, white, and rolls true.', price: 2000, icon: '🇺🇸⛳' },
   { id: 'ball_gold', type: 'golfBall', name: 'Gold Ball', desc: 'A ball fit for a champion.',  price: 2000, icon: '🥇⛳' },
+  { id: 'ball_turtle', type: 'golfBall', name: 'Turtle Ball', desc: 'A shell-patterned roller.', price: 250, icon: '🐢⛳' },
   // Golf trails
   { id: 'trail_red',     type: 'golfTrail', name: 'Red Trail',     desc: 'A blazing red streak.',        price: 1000, icon: '🔴' },
   { id: 'trail_blue',    type: 'golfTrail', name: 'Blue Trail',    desc: 'A cool blue streak.',          price: 1000, icon: '🔵' },
   { id: 'trail_rainbow', type: 'golfTrail', name: 'Rainbow Trail', desc: 'Every color, every shot.',     price: 1000, icon: '🌈' },
   // Card backs (Golf + Five Crowns)
   { id: 'cards_shark', type: 'cardBack', name: 'Shark Cards', desc: 'Face-down cards get a shark-themed back.', price: 5000, icon: '🦈' },
+  { id: 'cards_turtle', type: 'cardBack', name: 'Turtle Cards', desc: 'Face-down cards get a turtle-shell back.', price: 250, icon: '🐢' },
   // Hole explosions (when the ball drops)
   { id: 'explode_fireworks', type: 'holeExplosion', name: 'Fireworks',     desc: 'A skyburst over the cup.',          price: 2000, icon: '🎆' },
   { id: 'explode_confetti',  type: 'holeExplosion', name: 'Confetti Pop',  desc: 'A shower of confetti.',             price: 2000, icon: '🎉' },

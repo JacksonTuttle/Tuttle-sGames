@@ -313,7 +313,7 @@ export default function SlotsGame() {
           <div className="slots-sign-bottom">SLOT TIME</div>
         </div>
         <div className="slots-tagline">
-          3+ 🐢 = <strong>10 FREE SPINS</strong> (wins doubled!) · 3+ 🪙 = <strong>COIN BONUS</strong>
+          3+ 🐢 = <strong>10 FREE SPINS</strong> (wins TRIPLED!) · 3+ 🪙 = <strong>COIN BONUS</strong>
         </div>
 
         {freeSpins && (

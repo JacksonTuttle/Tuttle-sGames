@@ -30,7 +30,7 @@ service cloud.firestore {
         'car_usa': 2000, 'car_gold': 2000, 'ball_usa': 2000, 'ball_gold': 2000,
         'trail_red': 1000, 'trail_blue': 1000, 'trail_rainbow': 1000,
         'explode_fireworks': 2000, 'explode_confetti': 2000, 'explode_geyser': 2000,
-        'cards_shark': 5000,
+        'cards_shark': 5000, 'cards_turtle': 250, 'car_turtle': 250, 'ball_turtle': 250,
         'tag_goober': 15000, 'tag_girlfriend': 15000, 'tag_champ': 15000, 'tag_2nd': 15000,
         'tag_loser': 15000, 'tag_gambler': 15000,
         'retry_daily_golf': 10000, 'retry_daily_racer': 10000
@@ -716,7 +716,9 @@ service cloud.firestore {
         && request.resource.data.points % 100 == 0
         && request.resource.data.words is int
         && request.resource.data.words >= 0
-        && request.resource.data.words <= 300;
+        && request.resource.data.words <= 300
+        && (!('foundWords' in request.resource.data)
+          || (request.resource.data.foundWords is list && request.resource.data.foundWords.size() <= 300));
       allow delete: if request.auth != null && (request.auth.uid == resource.data.uid || isAdminEmail());
     }
 

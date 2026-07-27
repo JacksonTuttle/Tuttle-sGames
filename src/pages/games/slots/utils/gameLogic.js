@@ -15,7 +15,7 @@
  *    simultaneous lines would return several times the wager on average.)
  *  - Wins pay left-to-right consecutive from reel 1 only; no wilds.
  *  - Two scatter features, both counted ANYWHERE on the grid (not lines):
- *    3+ turtles start the FREE SPINS bonus (10 spins, all wins doubled,
+ *    3+ turtles start the FREE SPINS bonus (10 spins, all wins tripled,
  *    2+ turtles during a free spin add 2 more), and 3+ coin symbols open
  *    the pick-em COIN BONUS (pick 3 of 9 to reveal prizes). If both land
  *    on one spin (vanishingly rare), free spins take priority and the
@@ -73,11 +73,11 @@ export const NUM_ROWS = 3;
 // rarely lines up across reels — this de-correlation is what controls
 // the hit frequency.
 const REEL_WEIGHTS = [
-  { Q: 9, J: 8, 10: 8, A: 2, K: 3, anchor: 3, ring: 2, chest: 1, turtle: 2, coin: 2 },
+  { Q: 9, J: 9, 10: 8, A: 2, K: 3, anchor: 2, ring: 2, chest: 1, turtle: 2, coin: 2 },
   { J: 9, 10: 8, Q: 9, K: 2, A: 3, ring: 2, chest: 2, anchor: 2, turtle: 2, coin: 1 },
-  { 10: 9, Q: 8, J: 8, K: 3, A: 2, chest: 3, anchor: 2, ring: 1, turtle: 2, coin: 2 },
+  { 10: 9, Q: 9, J: 8, K: 3, A: 2, chest: 2, anchor: 2, ring: 1, turtle: 2, coin: 2 },
   { K: 4, 10: 8, Q: 8, J: 8, A: 3, ring: 3, anchor: 2, chest: 1, turtle: 2, coin: 1 },
-  { A: 4, 10: 8, Q: 8, J: 8, K: 3, anchor: 3, ring: 2, chest: 1, turtle: 2, coin: 1 },
+  { A: 4, 10: 8, Q: 8, J: 8, K: 3, anchor: 3, ring: 3, chest: 1, turtle: 1, coin: 1 },
 ];
 
 /** Expands a weight map into a 40-entry strip with each symbol's copies
@@ -176,7 +176,7 @@ export function evaluateSpin(grid, bet) {
 // ── FREE SPINS (the turtle bonus) ────────────────────────────────────────────
 
 export const FREE_SPINS_COUNT = 10;
-export const FREE_SPIN_WIN_MULT = 2;   // every free-spin win is doubled
+export const FREE_SPIN_WIN_MULT = 3;   // every free-spin win is TRIPLED
 export const RETRIGGER_TURTLES = 2;    // 2+ turtles during a free spin…
 export const RETRIGGER_SPINS = 2;      // …add 2 more free spins
 
@@ -235,16 +235,16 @@ export function clampBonusWin(raw, bet, lineWin) {
 
 // ── BONUS PURCHASES ──────────────────────────────────────────────────────────
 // Both prices scale with the bet denomination and sit a little above the
-// free-spins feature's expected value (~12-14× bet), so buying is a
+// free-spins feature's expected value (~20× bet), so buying is a
 // convenience, not a money printer — same idea as real slots' "bonus buy"
 // and "ante bet" options.
 
-/** Buy Bonus: pay 15× the bet for a spin guaranteed to trigger FREE SPINS. */
-export const BONUS_BUY_MULT = 15;
+/** Buy Bonus: pay 24× the bet for a spin guaranteed to trigger FREE SPINS. */
+export const BONUS_BUY_MULT = 24;
 
-/** Turtle Boost: pay 5× the bet per spin for a big turtle-odds boost —
+/** Turtle Boost: pay 6× the bet per spin for a big turtle-odds boost —
  *  roughly a 1-in-4 chance of free spins instead of ~1-in-38. */
-export const BOOST_COST_MULT = 5;
+export const BOOST_COST_MULT = 6;
 export const BOOST_TURTLE_CHANCE = 0.35;
 
 /** A Turtle Boost spin: each reel independently swaps one visible cell to

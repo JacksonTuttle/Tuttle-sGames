@@ -17,6 +17,27 @@ export function getUsaBallTex() {
   return usaBallTex;
 }
 
+// Turtle ball: green shell with darker scute spots, drawn once and cached.
+let turtleBallTex = null;
+export function getTurtleBallTex() {
+  if (turtleBallTex) return turtleBallTex;
+  const c = document.createElement('canvas');
+  c.width = 64; c.height = 64;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#3f9d63'; ctx.fillRect(0, 0, 64, 64);
+  ctx.fillStyle = '#2a7047';
+  for (let row = 0; row < 4; row++) {
+    for (let col = 0; col < 4; col++) {
+      const x = col * 16 + (row % 2 ? 8 : 0);
+      ctx.beginPath();
+      ctx.arc(x + 8, row * 16 + 8, 5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  turtleBallTex = new THREE.CanvasTexture(c);
+  return turtleBallTex;
+}
+
 // Solid-color ball skins (no texture needed) — key is the shop item id.
 export const BALL_SKIN_COLORS = {
   ball_gold: '#eab308',
@@ -27,6 +48,7 @@ export const BALL_SKIN_COLORS = {
 // can never drift out of sync on what a skin actually looks like.
 export function ballMaterialProps(skin) {
   if (skin === 'ball_usa') return { map: getUsaBallTex() };
+  if (skin === 'ball_turtle') return { map: getTurtleBallTex() };
   if (BALL_SKIN_COLORS[skin]) return { color: BALL_SKIN_COLORS[skin] };
   return { color: '#f8fafc' };
 }

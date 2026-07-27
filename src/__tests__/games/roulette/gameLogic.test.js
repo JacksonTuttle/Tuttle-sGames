@@ -1,9 +1,48 @@
 import { describe, it, expect } from 'vitest';
 import {
-  numberColor, straightZone, outsideZone, OUTSIDE_KEYS,
+  numberColor, straightZone, outsideZone, generateCornerZones, OUTSIDE_KEYS,
   createInitialState, totalAtRisk, placeBet, removeBet, clearAllBets,
   spinWheel, resolveSpin, PAYOUTS, pocketCallLine,
 } from '../../../pages/games/roulette/utils/gameLogic';
+
+describe('generateCornerZones', () => {
+  const corners = generateCornerZones();
+
+  it('produces the standard 22 corners with unique ids and no 0/00', () => {
+    expect(corners).toHaveLength(22);
+    expect(new Set(corners.map(z => z.id)).size).toBe(22);
+    for (const z of corners) {
+      expect(z.numbers).toHaveLength(4);
+      for (const n of z.numbers) {
+        expect(Number(n)).toBeGreaterThanOrEqual(1);
+        expect(Number(n)).toBeLessThanOrEqual(36);
+      }
+    }
+  });
+
+  it('includes known corners', () => {
+    const ids = new Set(corners.map(z => z.id));
+    expect(ids.has('corner-1-2-4-5')).toBe(true);
+    expect(ids.has('corner-2-3-5-6')).toBe(true);
+    expect(ids.has('corner-32-33-35-36')).toBe(true);
+  });
+
+  it('a corner pays 8:1 when any of its four numbers hits, loses otherwise', () => {
+    const zone = corners.find(z => z.id === 'corner-1-2-4-5');
+    let state = createInitialState();
+    state = placeBet(state, zone, 10);
+    const win = resolveSpin(state, '5');
+    expect(win.events).toContainEqual({ id: 'corner-1-2-4-5', type: 'corner', result: 'win', amount: 80 });
+    expect(win.netPayout).toBe(80);
+
+    state = createInitialState();
+    state = placeBet(state, zone, 10);
+    expect(resolveSpin(state, '6').netPayout).toBe(-10);
+    state = createInitialState();
+    state = placeBet(state, zone, 10);
+    expect(resolveSpin(state, '0').netPayout).toBe(-10);
+  });
+});
 
 describe('numberColor', () => {
   it('0 and 00 are green', () => {

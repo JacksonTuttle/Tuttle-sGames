@@ -37,7 +37,7 @@ export function SlotsRules() {
       <p>
         Land <strong>3 or more turtles anywhere</strong> on the screen (they
         don't need to line up) and you win <strong>10 FREE SPINS</strong> —
-        every win during them is <strong>doubled</strong>. Land{' '}
+        every win during them is <strong>TRIPLED</strong>. Land{' '}
         <strong>2 or more turtles during a free spin</strong> and you get{' '}
         <strong>2 extra spins</strong> added on. Everything the free spins win
         pays out in one big total at the end. Watch for the tease: when 2
@@ -62,15 +62,15 @@ export function SlotsRules() {
         Three shortcuts to the bonuses, all priced off your current bet:
       </p>
       <p>
-        <strong>🐢 Buy Bonus (15× bet)</strong> — pay up front and the next spin
+        <strong>🐢 Buy Bonus (24× bet)</strong> — pay up front and the next spin
         is <strong>guaranteed</strong> to trigger Free Spins (line wins on
         that spin still pay too).
         <br />
         <strong>🪙 Buy Coins (20× bet)</strong> — the next spin is{' '}
         <strong>guaranteed</strong> to open the Coin Bonus pick-em.
         <br />
-        <strong>⚡ Boost (5× bet per spin)</strong> — while switched on, every
-        spin costs 5× your bet but turtles land far more often — roughly a{' '}
+        <strong>⚡ Boost (6× bet per spin)</strong> — while switched on, every
+        spin costs 6× your bet but turtles land far more often — roughly a{' '}
         <strong>1-in-4</strong> chance of Free Spins instead of the usual
         long odds. Highly likely, not guaranteed!
       </p>

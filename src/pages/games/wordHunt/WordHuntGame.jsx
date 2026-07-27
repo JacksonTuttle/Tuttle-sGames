@@ -153,6 +153,7 @@ export default function WordHuntGame() {
         name: u.displayName || 'Player',
         photoURL: myPhotoURL || u.photoURL || null,
         points, words,
+        foundWords: foundRef.current.map(f => f.word),
       })
         .then(() => {
           setSubmitState('saved');
@@ -470,7 +471,17 @@ export default function WordHuntGame() {
             <span style={{ fontSize: '0.9rem', fontWeight: 700 }}>{isToday ? `Today · ${lbDate}` : lbDate}</span>
             {navBtn(1, isToday)}
           </div>
-          <WordHuntLeaderboard entries={lbEntries} myUid={user?.uid} loaded={lbLoaded} />
+          {isToday && !todayScore && (
+            <p style={{ fontSize: '0.74rem', color: 'rgba(255,255,255,0.45)', textAlign: 'center', margin: '0 0 10px' }}>
+              Finish today's hunt to see everyone's words!
+            </p>
+          )}
+          <WordHuntLeaderboard
+            entries={lbEntries}
+            myUid={user?.uid}
+            loaded={lbLoaded}
+            canReveal={!isToday || !!todayScore}
+          />
         </div>
       </div>
     );

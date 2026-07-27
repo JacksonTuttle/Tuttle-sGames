@@ -912,6 +912,7 @@ export function StartGantry({ track, lightsRef }) {
 const CAR_SKINS = {
   car_usa:  { body: '#f8fafc', cabin: '#1e3a8a', spoiler: '#dc2626' },
   car_gold: { body: '#ffd700', cabin: '#171717', spoiler: '#b8860b' },
+  car_turtle: { body: '#2e8b57', cabin: '#14532d', spoiler: '#86efac' },
 };
 export function Car({ rsRef, bodyColor = '#d4af6a', skin }) {
   const sk = CAR_SKINS[skin];

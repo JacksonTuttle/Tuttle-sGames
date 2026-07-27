@@ -5,8 +5,11 @@
  *
  * Collections:
  *   dailyWordHuntScores/{date}_{uid} — { date, uid, name, photoURL,
- *     points, words, completedAt }  (word COUNT only — found-word lists
- *     are never stored, so early players can't leak the day's answers)
+ *     points, words, foundWords, completedAt }. The foundWords list is
+ *     only ever DISPLAYED to viewers who have finished that day's hunt
+ *     themselves (client-gated in WordHuntLeaderboard) — a determined
+ *     player could read the raw collection early, accepted like the
+ *     app's other client-trust trade-offs.
  */
 import { collection, doc, setDoc, getDoc, getDocs, writeBatch, query, where, orderBy, limit, onSnapshot } from 'firebase/firestore';
 import { db } from '../firebase';
@@ -24,13 +27,14 @@ export async function fetchTodayWordHuntScore(uid) {
   } catch { return null; }
 }
 
-export async function submitDailyWordHuntScore({ uid, name, photoURL, points, words }) {
+export async function submitDailyWordHuntScore({ uid, name, photoURL, points, words, foundWords = [] }) {
   const dateStr = todayDateStr();
   await setDoc(doc(db, 'dailyWordHuntScores', `${dateStr}_${uid}`), {
     date: dateStr, uid, name,
     photoURL: photoURL || null,
     points,
     words,
+    foundWords,
     completedAt: Date.now(),
   });
 }

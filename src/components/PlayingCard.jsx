@@ -9,6 +9,7 @@
  */
 
 import './Cards.css';
+import { CARD_BACK_CLASSES } from './cardBacks';
 
 /**
  * @param {{ card: object|null, selectable?: boolean, onClick?: () => void, cardBack?: string }} props
@@ -18,7 +19,7 @@ import './Cards.css';
  * cardBack: equipped card-back skin id (e.g. 'cards_shark'), or falsy for the default back
  */
 export default function PlayingCard({ card, selectable = false, onClick, cardBack }) {
-  const backClass = cardBack === 'cards_shark' ? ' cardback-shark' : '';
+  const backClass = CARD_BACK_CLASSES[cardBack] || '';
 
   // Empty slot (e.g. a dealt-away position)
   if (!card) {

@@ -12,7 +12,7 @@ import { getAnnouncerEnabled, setAnnouncerEnabled } from '../../../utils/prefere
 import { BET_DENOMINATIONS } from '../blackjack/utils/gameLogic';
 import {
   createInitialState, placeBet, removeBet, clearAllBets, totalAtRisk,
-  spinWheel, resolveSpin, straightZone, outsideZone,
+  spinWheel, resolveSpin, straightZone, outsideZone, generateCornerZones,
   numberColor, OUTSIDE_LABELS, pocketCallLine,
 } from './utils/gameLogic';
 import WheelSpinOverlay from './components/WheelSpinOverlay';
@@ -44,6 +44,18 @@ function Chip({ amount }) {
 const CELL_W = 42;
 const CELL_H = 38;
 const ZERO_COL_W = 42;
+
+// The 22 corner zones, positioned at grid intersections. Computed once.
+const CORNER_ZONES = generateCornerZones().map(zone => {
+  const a = Number(zone.numbers[0]);
+  const s = Math.floor((a - 1) / 3);   // left street (felt column)
+  const r = (a - 1) % 3;               // bottom row-in-street of the corner
+  return {
+    ...zone,
+    x: ZERO_COL_W + (s + 1) * CELL_W,  // boundary between streets s and s+1
+    y: (2 - r) * CELL_H,               // boundary between the two screen rows
+  };
+});
 
 // Maps a number 1-36 to its felt grid position: col 0-11 (which street),
 // row 0-2 (0 = top of the felt, 2 = bottom) — mirrors the real board's
@@ -237,6 +249,33 @@ export default function RouletteGame() {
                     {n}
                     {amt > 0 && <Chip amount={amt} />}
                   </button>
+                );
+              })}
+
+              {/* Corner bets — small markers at the 4-number intersections */}
+              {CORNER_ZONES.map(zone => {
+                const amt = betAmountFor(zone.id);
+                return (
+                  <div key={zone.id} className="roulette-corner" style={{ position: 'absolute', left: zone.x, top: zone.y }}>
+                    <button
+                      className={`roulette-corner-spot${amt > 0 ? ' active' : ''}`}
+                      disabled={spinning}
+                      onClick={() => handleBetZone(zone)}
+                      aria-label={`Corner bet ${zone.numbers.join(', ')}`}
+                    >
+                      {amt > 0 ? <Chip amount={amt} /> : <span className="roulette-corner-dot" />}
+                    </button>
+                    {amt > 0 && (
+                      <button
+                        className="roulette-cell-remove"
+                        disabled={spinning}
+                        onClick={() => handleRemove(zone.id)}
+                        aria-label={`Remove corner bet ${zone.numbers.join(', ')}`}
+                      >
+                        ×
+                      </button>
+                    )}
+                  </div>
                 );
               })}
             </div>

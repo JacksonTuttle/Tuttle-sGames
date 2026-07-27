@@ -98,6 +98,22 @@
   filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.6));
 }
 
+/* Turtle Cards skin — shell-green gradient with a turtle emblem. */
+.golf-card.face-down.cardback-turtle {
+  background: linear-gradient(135deg, #2e8b57 0%, #14532d 100%);
+  border-color: rgba(134, 239, 172, 0.35);
+}
+
+.golf-card.face-down.cardback-turtle::after {
+  content: '🐢';
+  background: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: max(14px, calc(var(--cw, 58px) * 0.46));
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.6));
+}
+
 /* Teal glow when a card can be tapped */
 .golf-card.selectable {
   cursor: pointer;

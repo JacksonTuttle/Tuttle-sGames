@@ -272,9 +272,9 @@ describe('free spins', () => {
 
 describe('bonus purchases', () => {
   it('pins the purchase prices — each must stay above its feature\'s average value', () => {
-    expect(BONUS_BUY_MULT).toBe(15); // avg free-spins session ≈ 14× bet
+    expect(BONUS_BUY_MULT).toBe(24); // avg free-spins session ≈ 20× bet
     expect(COIN_BUY_MULT).toBe(20);  // avg pick-em incl. the AGAIN chain ≈ 17× bet
-    expect(BOOST_COST_MULT).toBe(5);
+    expect(BOOST_COST_MULT).toBe(6);
   });
 
   it('a forced-coins spin always opens a bonus (the pick-em, or free spins if turtles also land)', () => {

@@ -37,6 +37,25 @@ export function outsideZone(key) {
   return { id: `outside-${key}`, type: 'outside', key };
 }
 
+/**
+ * Every 4-number corner on the 1-36 grid (22 total) — the one inside-bet
+ * type brought back after the full inside-bet board was removed for
+ * clutter. A corner sits at the intersection of two neighboring streets
+ * (felt columns) and two rows: numbers a, a+1, a+3, a+4 where
+ * a = 3·street + 1 + row.
+ */
+export function generateCornerZones() {
+  const zones = [];
+  for (let s = 0; s < 11; s++) {
+    for (let r = 0; r < 2; r++) {
+      const a = 3 * s + 1 + r;
+      const nums = [a, a + 1, a + 3, a + 4];
+      zones.push({ id: `corner-${nums.join('-')}`, type: 'corner', numbers: nums.map(String) });
+    }
+  }
+  return zones;
+}
+
 export const OUTSIDE_KEYS = [
   'red', 'black', 'odd', 'even', 'low', 'high',
   'dozen1', 'dozen2', 'dozen3', 'col1', 'col2', 'col3',
@@ -51,6 +70,7 @@ export const OUTSIDE_LABELS = {
 // same accounting convention as Craps' payoutFor).
 export const PAYOUTS = {
   straight: 35,
+  corner: 8,
   outside: {
     red: 1, black: 1, odd: 1, even: 1, low: 1, high: 1,
     dozen1: 2, dozen2: 2, dozen3: 2, col1: 2, col2: 2, col3: 2,

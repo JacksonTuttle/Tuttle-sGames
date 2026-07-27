@@ -12,6 +12,7 @@ import ConfirmModal from '../components/ConfirmModal';
 import { SHOP_ITEMS, TYPE_LABELS, EQUIP_SLOTS, TAG_RESELL_PRICE, itemById, purchaseItem, equipItem, resellTag, listenTagClaims } from '../utils/shop';
 import { Car } from './games/dailyRacer/DailyRacerScene';
 import { ballMaterialProps } from './games/dailyGolf/scene/ballTexture';
+import { CARD_BACK_CLASSES } from '../components/cardBacks';
 import '../components/Cards.css';
 import './ShopPage.css';
 
@@ -99,7 +100,7 @@ function ItemPreview({ item }) {
     );
   }
   if (item.type === 'cardBack') {
-    const cls = item.id === 'cards_shark' ? 'cardback-shark' : '';
+    const cls = (CARD_BACK_CLASSES[item.id] || '').trim();
     return (
       <div className="shop-prev">
         <div className={`golf-card face-down ${cls}`} style={{ '--cw': '58px', '--ch': '84px' }} />

@@ -13,11 +13,18 @@ import { isAdmin, adminSetUserName } from '../../../../utils/admin';
 import { sendFriendRequest, listenFriendUids, listenOutgoingRequests } from '../../../../utils/friends';
 import { itemById } from '../../../../utils/shop';
 
-export default function WordHuntLeaderboard({ entries, myUid, loaded }) {
+/**
+ * `canReveal` — whether the viewer may see players' found-word lists:
+ * true once they've finished today's hunt themselves (or for past days,
+ * whose boards have expired). Until then rows don't expand, so the day's
+ * answers aren't spoiled before you've played.
+ */
+export default function WordHuntLeaderboard({ entries, myUid, loaded, canReveal = false }) {
   const [friendUids,  setFriendUids]  = useState([]);
   const [pendingUids, setPendingUids] = useState([]);
   const [lbTab,       setLbTab]       = useState('global');
   const [profiles,    setProfiles]    = useState({});
+  const [expandedUid, setExpandedUid] = useState(null);
 
   useEffect(() => {
     if (!myUid) return;
@@ -109,9 +116,15 @@ export default function WordHuntLeaderboard({ entries, myUid, loaded }) {
         const isFriend  = friendUids.includes(e.uid);
         const isPending = pendingUids.includes(e.uid);
         const r = ranks[i], tied = rankCounts[r] > 1;
+        const canExpand = canReveal && Array.isArray(e.foundWords) && e.foundWords.length > 0;
+        const isExpanded = expandedUid === e.uid;
         return (
           <div key={e.uid} className="dg-lb-entry">
-            <div className={`dg-lb-row${isMe ? ' dg-lb-me' : ''}`}>
+            <div
+              className={`dg-lb-row${isMe ? ' dg-lb-me' : ''}`}
+              onClick={canExpand ? () => setExpandedUid(isExpanded ? null : e.uid) : undefined}
+              style={canExpand ? { cursor: 'pointer' } : undefined}
+            >
               <span className="dg-lb-rank">
                 {r <= 3
                   ? <>{medals[r - 1]}{tied && <small style={{ fontSize: '0.6em', marginLeft: 1 }}>T{r}</small>}</>
@@ -168,7 +181,17 @@ export default function WordHuntLeaderboard({ entries, myUid, loaded }) {
                   {e.words ?? 0} word{e.words === 1 ? '' : 's'}
                 </span>
               </span>
+              {canExpand && <span className="dg-lb-chevron">{isExpanded ? '▲' : '▼'}</span>}
             </div>
+            {isExpanded && (
+              <div className="dg-lb-breakdown">
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                  {e.foundWords.map(w => (
+                    <span key={w} className="wh-found-chip">{w}</span>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         );
       })}

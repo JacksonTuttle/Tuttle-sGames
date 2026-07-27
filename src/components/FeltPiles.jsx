@@ -1,10 +1,11 @@
 import PlayingCard from './PlayingCard';
+import { CARD_BACK_CLASSES } from './cardBacks';
 
 const EMPTY_PILE_STYLE = { background: 'rgba(255,255,255,0.04)', border: '2px dashed rgba(255,255,255,0.15)' };
 
 /** Face-down draw pile shown on the felt in Golf and Five Crowns. */
 export function DeckPile({ count, clickable, onClick, overlay = null, cardBack }) {
-  const backClass = cardBack === 'cards_shark' ? ' cardback-shark' : '';
+  const backClass = CARD_BACK_CLASSES[cardBack] || '';
   return (
     <div className="golf-felt-pile">
       <div

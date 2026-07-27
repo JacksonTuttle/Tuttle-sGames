@@ -14,14 +14,17 @@ export function RouletteRules() {
         every bet wins or loses on that single spin, nothing carries over to the next one.
       </p>
 
-      <h3>Straight-Up Bets</h3>
+      <h3>Straight-Up &amp; Corner Bets</h3>
       <p>
-        Tap any number — 1 through 36, 0, or 00 — to bet it straight-up.
+        Tap any number — 1 through 36, 0, or 00 — to bet it straight-up. The
+        small gold dots where four numbers meet are <strong>Corner bets</strong>:
+        one chip covering all four numbers at once.
       </p>
       <table className="golf-card-table">
         <thead><tr><th>Bet</th><th>Covers</th><th>Pays</th></tr></thead>
         <tbody>
           <tr><td>Straight-Up</td><td>1 number</td><td>35:1</td></tr>
+          <tr><td>Corner</td><td>4 numbers meeting at a point</td><td>8:1</td></tr>
         </tbody>
       </table>
 
