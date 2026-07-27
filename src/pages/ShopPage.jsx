@@ -150,7 +150,9 @@ export default function ShopPage() {
       showToast(`Purchased ${item.name}! Equip it in your Inventory.`);
     } catch (e) {
       console.error('Shop purchase failed:', e);
-      showToast(e?.message === 'Not enough coins' ? 'Not enough coins!' : 'Purchase failed — it may already be taken.');
+      showToast(e?.message === 'Not enough coins' ? 'Not enough coins!'
+        : e?.message === 'Already owned' ? 'You already own this one!'
+        : `Purchase failed${e?.code ? ` (${e.code})` : ''} — it may already be taken.`);
     }
     setBusy(false);
   };
