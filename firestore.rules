@@ -43,16 +43,34 @@ service cloud.firestore {
       return (id in oldInv) && !(id in newInv);
     }
 
-    // A resell drops exactly one owned unique tag from the inventory, pays
-    // out the flat resell fee, and (if it was equipped) clears that slot —
-    // nothing else may move in the same write.
+    // ── users/{uid} UPDATE VALIDATORS ────────────────────────────────────────
+    // NOTE ON COST: every function below used to open with its own
+    // `after.diff(before).affectedKeys().hasOnly([...])` guard, AND every one
+    // of them lived behind its own separate top-level `allow update`
+    // statement. Firestore evaluates `allow` statements in order until one
+    // returns true, and — critically — `diff()`/`affectedKeys()` are not
+    // free: with ~18 separate statements each re-running that computation
+    // from scratch, a write that only matches a clause near the bottom of
+    // the list (e.g. a shop purchase) had to pay for every earlier clause's
+    // full diff+guard first. As more games/features were added over time,
+    // that cumulative cost quietly crossed Firestore's hard 1000-expression-
+    // per-request budget, and EVERY write to ANY user doc started failing
+    // with permission-denied — including the admin bypass at the very
+    // bottom, which never got a chance to evaluate.
+    //
+    // Fix: `affected` (the changed top-level field-name set) is computed
+    // ONCE in isValidUsersSelfUpdate() below and threaded into each
+    // validator as a parameter, instead of every function re-deriving it.
+    // The individual functions below assume their `affected` matches their
+    // own field set already — that's enforced by the caller, not repeated
+    // here.
+
     function isValidTagResell(before, after) {
       let oldInv = before.get('inventory', []);
       let newInv = after.get('inventory', []);
       let oldEquipped = before.get('equipped', {});
       let newEquipped = after.get('equipped', {});
-      return after.diff(before).affectedKeys().hasOnly(['coins', 'inventory', 'equipped'])
-        && newInv.size() == oldInv.size() - 1
+      return newInv.size() == oldInv.size() - 1
         && oldInv.hasAll(newInv)
         && after.get('coins', 0) == before.get('coins', 100) + tagResellPrice()
         && (
@@ -74,8 +92,7 @@ service cloud.firestore {
     function isValidRetryUse(before, after, itemId, dateField) {
       let oldInv = before.get('inventory', []);
       let newInv = after.get('inventory', []);
-      return after.diff(before).affectedKeys().hasOnly(['inventory', dateField])
-        && newInv.size() == oldInv.size() - 1
+      return newInv.size() == oldInv.size() - 1
         && oldInv.hasAll(newInv)
         && tagWasRemoved(oldInv, newInv, itemId)
         && before.get(dateField, '') != after.get(dateField, '');
@@ -87,8 +104,7 @@ service cloud.firestore {
       let oldInv = before.get('inventory', []);
       let newInv = after.get('inventory', []);
       let bought = newInv[newInv.size() - 1];
-      return after.diff(before).affectedKeys().hasOnly(['coins', 'inventory'])
-        && newInv.size() == oldInv.size() + 1
+      return newInv.size() == oldInv.size() + 1
         && !(bought in oldInv)
         && bought in shopItemPrices()
         && after.get('coins', 0) == before.get('coins', 100) - shopItemPrices()[bought];
@@ -100,10 +116,9 @@ service cloud.firestore {
       let v = after.get(['equipped', slot], null);
       return v == null || v in inv;
     }
-    function isValidEquip(before, after) {
+    function isValidEquip(after) {
       let inv = after.get('inventory', []);
-      return after.diff(before).affectedKeys().hasOnly(['equipped'])
-        && equipSlotOk(after, inv, 'carSkin')
+      return equipSlotOk(after, inv, 'carSkin')
         && equipSlotOk(after, inv, 'golfBall')
         && equipSlotOk(after, inv, 'golfTrail')
         && equipSlotOk(after, inv, 'holeExplosion')
@@ -123,8 +138,7 @@ service cloud.firestore {
     function isValidBonusClaim(before, after) {
       let prevStreak = before.get('bonusStreak', 0);
       let newStreak  = after.get('bonusStreak', 0);
-      return after.diff(before).affectedKeys().hasOnly(['coins', 'lastBonusDate', 'lastDailyBonusAt', 'bonusStreak'])
-        && (newStreak == 1 || newStreak == prevStreak + 1)
+      return (newStreak == 1 || newStreak == prevStreak + 1)
         && after.get('coins', 0) == before.get('coins', 100) + 100 * newStreak
         && before.get('lastBonusDate', '') != after.get('lastBonusDate', '');
     }
@@ -146,73 +160,34 @@ service cloud.firestore {
       let prevWinAt  = before.get('lastWinAt', timestamp.date(1970, 1, 1));
       let cooledDown = request.time == after.get('lastWinAt', timestamp.date(1970, 1, 1))
         && request.time > prevWinAt + duration.value(60, 's');
-      return after.diff(before).affectedKeys().hasOnly(['winStreak', 'longestWinStreak', 'stats', 'coins', 'lastWinAt'])
-        && (newStreak == 0 || isWin)
+      return (newStreak == 0 || isWin)
         && newLongest == (newStreak > oldLongest ? newStreak : oldLongest)
         && (dCoins == 0 || (isWin && (dCoins == 10 || dCoins == 50) && cooledDown));
     }
 
-    // Daily Golf placement catch-up settles up to 14 unsettled past days in one
-    // write (see settleDailyPlacements) — bound the combined win/2nd/3rd bump
-    // to that same cap instead of an unbounded jump, and require any coins
-    // credited to exactly match the standard 500/250/100 payout for that mix.
-    function isValidPlacementCatchup(before, after) {
-      let dWins   = after.get('golfWins', 0)      - before.get('golfWins', 0);
-      let dSecond = after.get('golfRunnerUps', 0) - before.get('golfRunnerUps', 0);
-      let dThird  = after.get('golfThirds', 0)    - before.get('golfThirds', 0);
+    // Shared shape for every "N unsettled days of placements caught up in one
+    // write" function (Daily Golf, Weekly Golf, Daily Racer, Daily Word Hunt)
+    // — same win/2nd/3rd bump + exact-payout-match + watermark-must-advance
+    // invariants, just parameterized by field names/payout/window so the
+    // logic (and its cost) exists once instead of four times over.
+    // `fields` is [winField, secondField, thirdField], `payouts` is the
+    // matching [winCoins, secondCoins, thirdCoins] — grouped into lists
+    // instead of 6 separate params since rules functions cap out at 7 args.
+    function isValidPlacementCatchupG(before, after, fields, throughF, payouts, maxCatchup) {
+      let dWins   = after.get(fields[0], 0) - before.get(fields[0], 0);
+      let dSecond = after.get(fields[1], 0) - before.get(fields[1], 0);
+      let dThird  = after.get(fields[2], 0) - before.get(fields[2], 0);
       let dCoins  = after.get('coins', 100) - before.get('coins', 100);
-      return after.diff(before).affectedKeys().hasOnly(['golfWins', 'golfRunnerUps', 'golfThirds', 'golfPlacementsThrough', 'coins'])
-        && dWins >= 0 && dSecond >= 0 && dThird >= 0 && (dWins + dSecond + dThird) <= 14
-        && dCoins == dWins * 500 + dSecond * 250 + dThird * 100
-        && after.get('golfPlacementsThrough', '') > before.get('golfPlacementsThrough', '');
-    }
-
-    // Weekly Golf placement catch-up — same shape as the daily one, but paid
-    // at 1500/1000/500 and bounded to the 8-week catch-up window
-    // (see settleWeeklyPlacements).
-    function isValidWeeklyPlacementCatchup(before, after) {
-      let dWins   = after.get('weeklyGolfWins', 0)      - before.get('weeklyGolfWins', 0);
-      let dSecond = after.get('weeklyGolfRunnerUps', 0) - before.get('weeklyGolfRunnerUps', 0);
-      let dThird  = after.get('weeklyGolfThirds', 0)    - before.get('weeklyGolfThirds', 0);
-      let dCoins  = after.get('coins', 100) - before.get('coins', 100);
-      return after.diff(before).affectedKeys().hasOnly(['weeklyGolfWins', 'weeklyGolfRunnerUps', 'weeklyGolfThirds', 'weeklyGolfPlacementsThrough', 'coins'])
-        && dWins >= 0 && dSecond >= 0 && dThird >= 0 && (dWins + dSecond + dThird) <= 8
-        && dCoins == dWins * 1500 + dSecond * 1000 + dThird * 500
-        && after.get('weeklyGolfPlacementsThrough', '') > before.get('weeklyGolfPlacementsThrough', '');
-    }
-
-    // Daily Racer placement catch-up — same shape as Golf's, keyed off the
-    // racer* fields (see settleDailyRacerPlacements).
-    function isValidRacerPlacementCatchup(before, after) {
-      let dWins   = after.get('racerWins', 0)      - before.get('racerWins', 0);
-      let dSecond = after.get('racerRunnerUps', 0) - before.get('racerRunnerUps', 0);
-      let dThird  = after.get('racerThirds', 0)    - before.get('racerThirds', 0);
-      let dCoins  = after.get('coins', 100) - before.get('coins', 100);
-      return after.diff(before).affectedKeys().hasOnly(['racerWins', 'racerRunnerUps', 'racerThirds', 'racerPlacementsThrough', 'coins'])
-        && dWins >= 0 && dSecond >= 0 && dThird >= 0 && (dWins + dSecond + dThird) <= 14
-        && dCoins == dWins * 500 + dSecond * 250 + dThird * 100
-        && after.get('racerPlacementsThrough', '') > before.get('racerPlacementsThrough', '');
-    }
-
-    // Daily Word Hunt placement catch-up — same shape as Racer's, keyed off
-    // the wordHunt* fields (see settleDailyWordHuntPlacements).
-    function isValidWordHuntPlacementCatchup(before, after) {
-      let dWins   = after.get('wordHuntWins', 0)      - before.get('wordHuntWins', 0);
-      let dSecond = after.get('wordHuntRunnerUps', 0) - before.get('wordHuntRunnerUps', 0);
-      let dThird  = after.get('wordHuntThirds', 0)    - before.get('wordHuntThirds', 0);
-      let dCoins  = after.get('coins', 100) - before.get('coins', 100);
-      return after.diff(before).affectedKeys().hasOnly(['wordHuntWins', 'wordHuntRunnerUps', 'wordHuntThirds', 'wordHuntPlacementsThrough', 'coins'])
-        && dWins >= 0 && dSecond >= 0 && dThird >= 0 && (dWins + dSecond + dThird) <= 14
-        && dCoins == dWins * 500 + dSecond * 250 + dThird * 100
-        && after.get('wordHuntPlacementsThrough', '') > before.get('wordHuntPlacementsThrough', '');
+      return dWins >= 0 && dSecond >= 0 && dThird >= 0 && (dWins + dSecond + dThird) <= maxCatchup
+        && dCoins == dWins * payouts[0] + dSecond * payouts[1] + dThird * payouts[2]
+        && after.get(throughF, '') > before.get(throughF, '');
     }
 
     // Per-round Daily Golf stats bump (updateGolfStats): played count only ever
     // +1, and a "best score" can only be a plausible 3-hole total.
     function isValidGolfStatsBump(before, after) {
       let newBest = after.get('golfBestScore', 3);
-      return after.diff(before).affectedKeys().hasOnly(['golfPlayed', 'golfBestScore', 'golfBestScoreToPar', 'golfBestDate'])
-        && after.get('golfPlayed', 0) == before.get('golfPlayed', 0) + 1
+      return after.get('golfPlayed', 0) == before.get('golfPlayed', 0) + 1
         && newBest is number && newBest >= 3 && newBest <= 60;
     }
 
@@ -227,13 +202,23 @@ service cloud.firestore {
         (newCoins == 0 && oldCoins + t.seats[i].lastNetChange <= 0)
       );
     }
+    // NOTE: this function's get() runs the instant it's called — `let`
+    // bindings evaluate eagerly, they don't short-circuit — so its
+    // affectedKeys() precondition lives in the `allow update` clause below,
+    // BEFORE this function is invoked, not inside it. Every write to
+    // users/{uid} tries every allow clause in the doc, so if the get() ran
+    // unconditionally here it would fire on every unrelated write (a shop
+    // purchase, a bonus claim, etc.) and burn through Firestore's 1000
+    // -expression-per-request budget — which is exactly what broke every
+    // purchase/claim/roll app-wide once blackjackTables/main grew large
+    // enough for two unconditional reads of it (this + isValidBustSettlement)
+    // to tip the total over the limit.
     function isValidBlackjackSettlement(uid, before, after) {
       let t = get(/databases/$(database)/documents/blackjackTables/main).data;
       let oldCoins = before.get('coins', 100);
       let newCoins = after.get('coins', 0);
       let round = after.get('bjLastSettledRound', -1);
-      return after.diff(before).affectedKeys().hasOnly(['coins', 'bjLastSettledRound'])
-        && round >= 0 && before.get('bjLastSettledRound', -1) != round
+      return round >= 0 && before.get('bjLastSettledRound', -1) != round
         && t.phase == 'payout' && t.roundNumber == round
         && (
           bjSeatSettles(t, 0, uid, oldCoins, newCoins) || bjSeatSettles(t, 1, uid, oldCoins, newCoins) ||
@@ -264,6 +249,8 @@ service cloud.firestore {
       let h1 = hands.size() > 1 && hands[1].status == 'bust' ? hands[1].bet : 0;
       return seat.uid == uid ? h0 + h1 : -1;
     }
+    // Same eager-get() note as isValidBlackjackSettlement above — its
+    // affectedKeys() guard lives in the allow clause, not in here.
     function isValidBustSettlement(uid, before, after) {
       let t = get(/databases/$(database)/documents/blackjackTables/main).data;
       let oldCoins = before.get('coins', 100);
@@ -271,8 +258,7 @@ service cloud.firestore {
       let round = after.get('bjBustRound', -1);
       let prevPaid = before.get('bjBustRound', -1) == round ? before.get('bjBustPaid', 0) : 0;
       let newPaid = after.get('bjBustPaid', 0);
-      return after.diff(before).affectedKeys().hasOnly(['coins', 'bjBustRound', 'bjBustPaid'])
-        && round == t.roundNumber
+      return round == t.roundNumber
         && before.get('bjLastSettledRound', -1) != round
         && newPaid > prevPaid
         && (newCoins == oldCoins - (newPaid - prevPaid) || (newCoins == 0 && oldCoins - (newPaid - prevPaid) <= 0))
@@ -283,85 +269,73 @@ service cloud.firestore {
         );
     }
 
-    // Craps (solo, admin-test-mode-only): a single roll can resolve many
-    // simultaneous bets at once (Pass Line, several Come points, Place bets,
-    // Hardways, Field...), so replaying the whole payout table here isn't
-    // practical the way Blackjack's single-seat settlement is. Instead this
-    // bounds the delta to a generous, plausible range and rate-limits one
-    // write per second via the same unforgeable-server-timestamp cooldown
-    // pattern as isValidStreakUpdate. A deliberately looser bar than the
-    // other rules here, accepted because this surface isn't exposed beyond
-    // admin/beta.
-    //
-    // There's no fixed max-bet — total at risk is capped only by the
-    // player's own balance (enforced client-side), so the bound here scales
-    // with their PRE-roll balance instead of a flat number: the best
-    // per-dollar payout on the table is Any Craps at a clean 7:1 (the whole
-    // stake wins, no simultaneous losing portion to drag the ratio down —
-    // strictly better than Horn's blended ~6.75:1), so the max plausible
-    // single-roll win is roughly balance * 7; padded well past that for
-    // headroom, plus a flat floor so small balances aren't over-constrained.
-    // A loss can never exceed what was at risk, which can never exceed the
-    // balance itself.
-    function isValidCrapsRoll(before, after) {
+    // Shared shape for every "solo, admin-test-mode-only, balance-scaled
+    // payout bounded by a per-dollar multiplier + 1-write-per-second
+    // unforgeable-server-timestamp cooldown" game (Craps, Roulette, Slots).
+    // Each game's best per-dollar payout sets its multiplier: Craps' Any
+    // Craps pays a clean 7:1 (padded to 10x), Roulette's Straight-Up pays
+    // 35:1 (padded to 40x), and Slots hard-caps any spin's total payout at
+    // 500x the bet. There's no fixed max-bet in any of these — total at
+    // risk is capped only by the player's own balance (enforced
+    // client-side) — so the bound scales off the PRE-roll balance instead
+    // of a flat number, plus a flat floor so small balances aren't
+    // over-constrained. A loss can never exceed what was at risk, which can
+    // never exceed the balance itself.
+    function isValidGamblingRoll(before, after, atField, mult) {
       let dCoins = after.get('coins', 100) - before.get('coins', 100);
       let bal = before.get('coins', 100);
-      let prevAt = before.get('crapsLastRollAt', timestamp.date(1970, 1, 1));
-      let cooledDown = request.time == after.get('crapsLastRollAt', timestamp.date(1970, 1, 1))
+      let prevAt = before.get(atField, timestamp.date(1970, 1, 1));
+      let cooledDown = request.time == after.get(atField, timestamp.date(1970, 1, 1))
         && request.time > prevAt + duration.value(1, 's');
-      return after.diff(before).affectedKeys().hasOnly(['coins', 'crapsLastRollAt'])
-        && dCoins >= -bal - 10
-        && dCoins <= bal * 10 + 5000
-        && cooledDown;
-    }
-
-    // Roulette (solo, admin-test-mode-only): same trade-off and shape as
-    // isValidCrapsRoll above — balance-scaled bound instead of a flat
-    // number, since there's no fixed max-bet here either. The multiplier
-    // is bigger than Craps' (40 vs. 10) because Straight-Up pays a clean
-    // 35:1 with the whole stake winning — the single best per-dollar
-    // payout on this board, higher than anything in Craps — so the bound
-    // needs to scale accordingly.
-    function isValidRouletteRoll(before, after) {
-      let dCoins = after.get('coins', 100) - before.get('coins', 100);
-      let bal = before.get('coins', 100);
-      let prevAt = before.get('rouletteLastSpinAt', timestamp.date(1970, 1, 1));
-      let cooledDown = request.time == after.get('rouletteLastSpinAt', timestamp.date(1970, 1, 1))
-        && request.time > prevAt + duration.value(1, 's');
-      return after.diff(before).affectedKeys().hasOnly(['coins', 'rouletteLastSpinAt'])
-        && dCoins >= -bal - 10
-        && dCoins <= bal * 40 + 5000
-        && cooledDown;
-    }
-
-    // Tuttle Slot Time (solo, admin-test-mode-only): same trade-off and
-    // shape as isValidCrapsRoll/isValidRouletteRoll. The multiplier is 500
-    // because the engine hard-caps any single spin's total payout (line
-    // wins + bonus) at 500× the bet, and the bet can't exceed the balance.
-    function isValidSlotsSpin(before, after) {
-      let dCoins = after.get('coins', 100) - before.get('coins', 100);
-      let bal = before.get('coins', 100);
-      let prevAt = before.get('slotsLastSpinAt', timestamp.date(1970, 1, 1));
-      let cooledDown = request.time == after.get('slotsLastSpinAt', timestamp.date(1970, 1, 1))
-        && request.time > prevAt + duration.value(1, 's');
-      return after.diff(before).affectedKeys().hasOnly(['coins', 'slotsLastSpinAt'])
-        && dCoins >= -bal - 10
-        && dCoins <= bal * 500 + 5000
+      return dCoins >= -bal - 10
+        && dCoins <= bal * mult + 5000
         && cooledDown;
     }
 
     // Daily/Weekly Golf hole-result coin award: a fixed per-hole reward for
     // Par or better (2/4/8/10 coins), not a wager, so a flat bound is right
-    // here instead of Craps/Roulette's balance-scaled one — same
+    // here instead of the gambling games' balance-scaled one — same
     // unforgeable-server-timestamp rate limit as the others.
     function isValidGolfHoleCoinAward(before, after) {
       let dCoins = after.get('coins', 100) - before.get('coins', 100);
       let prevAt = before.get('dgLastHoleAwardAt', timestamp.date(1970, 1, 1));
       let cooledDown = request.time == after.get('dgLastHoleAwardAt', timestamp.date(1970, 1, 1))
         && request.time > prevAt + duration.value(1, 's');
-      return after.diff(before).affectedKeys().hasOnly(['coins', 'dgLastHoleAwardAt'])
-        && dCoins > 0 && dCoins <= 10
+      return dCoins > 0 && dCoins <= 10
         && cooledDown;
+    }
+
+    // Single entry point for every self-write to users/{uid}: computes the
+    // changed-field set ONCE (see cost note above `isValidTagResell`) and
+    // dispatches to whichever narrow validator matches that shape. Ordered
+    // roughly by expected real-world frequency (plain profile edits and
+    // active gameplay first, once-a-day catch-ups last) — the ordering
+    // doesn't change correctness (every branch is independently guarded by
+    // its own exact field set), it just means the common case short-
+    // circuits after only a few cheap checks instead of many.
+    function isValidUsersSelfUpdate(before, after) {
+      let affected = after.diff(before).affectedKeys();
+      return (!affected.hasAny(protectedUserFields()))
+        || (affected.hasOnly(['coins', 'crapsLastRollAt']) && isValidGamblingRoll(before, after, 'crapsLastRollAt', 10))
+        || (affected.hasOnly(['coins', 'rouletteLastSpinAt']) && isValidGamblingRoll(before, after, 'rouletteLastSpinAt', 40))
+        || (affected.hasOnly(['coins', 'slotsLastSpinAt']) && isValidGamblingRoll(before, after, 'slotsLastSpinAt', 500))
+        || (affected.hasOnly(['coins', 'inventory']) && isValidShopPurchase(before, after))
+        || (affected.hasOnly(['equipped']) && isValidEquip(after))
+        || (affected.hasOnly(['winStreak', 'longestWinStreak', 'stats', 'coins', 'lastWinAt']) && isValidStreakUpdate(before, after))
+        || (affected.hasOnly(['coins', 'lastBonusDate', 'lastDailyBonusAt', 'bonusStreak']) && isValidBonusClaim(before, after))
+        || (affected.hasOnly(['coins', 'dgLastHoleAwardAt']) && isValidGolfHoleCoinAward(before, after))
+        || (affected.hasOnly(['golfPlayed', 'golfBestScore', 'golfBestScoreToPar', 'golfBestDate']) && isValidGolfStatsBump(before, after))
+        || (affected.hasOnly(['coins', 'inventory', 'equipped']) && isValidTagResell(before, after))
+        || (affected.hasOnly(['inventory', 'lastGolfRetryDate']) && isValidRetryUse(before, after, 'retry_daily_golf', 'lastGolfRetryDate'))
+        || (affected.hasOnly(['inventory', 'lastRacerRetryDate']) && isValidRetryUse(before, after, 'retry_daily_racer', 'lastRacerRetryDate'))
+        || (affected.hasOnly(['golfWins', 'golfRunnerUps', 'golfThirds', 'golfPlacementsThrough', 'coins'])
+              && isValidPlacementCatchupG(before, after, ['golfWins', 'golfRunnerUps', 'golfThirds'], 'golfPlacementsThrough', [500, 250, 100], 14))
+        || (affected.hasOnly(['weeklyGolfWins', 'weeklyGolfRunnerUps', 'weeklyGolfThirds', 'weeklyGolfPlacementsThrough', 'coins'])
+              && isValidPlacementCatchupG(before, after, ['weeklyGolfWins', 'weeklyGolfRunnerUps', 'weeklyGolfThirds'], 'weeklyGolfPlacementsThrough', [1500, 1000, 500], 8))
+        || (affected.hasOnly(['racerWins', 'racerRunnerUps', 'racerThirds', 'racerPlacementsThrough', 'coins'])
+              && isValidPlacementCatchupG(before, after, ['racerWins', 'racerRunnerUps', 'racerThirds'], 'racerPlacementsThrough', [500, 250, 100], 14))
+        || (affected.hasOnly(['wordHuntWins', 'wordHuntRunnerUps', 'wordHuntThirds', 'wordHuntPlacementsThrough', 'coins'])
+              && isValidPlacementCatchupG(before, after, ['wordHuntWins', 'wordHuntRunnerUps', 'wordHuntThirds'], 'wordHuntPlacementsThrough', [500, 250, 100], 14));
     }
 
     // ── PROFILES ───────────────────────────────────────────────────────────────
@@ -384,47 +358,23 @@ service cloud.firestore {
         && request.resource.data.get('winStreak', 0) == 0
         && request.resource.data.get('longestWinStreak', 0) == 0;
 
-      // Everything EXCEPT the protected/derived fields is a normal self-write
-      // (displayName, photoURL, activeGame, lastSeen, founder, etc.)
+      // Every ordinary self-write funnels through one dispatcher (see cost
+      // note above isValidUsersSelfUpdate) instead of ~15 separate
+      // independently-diffed `allow update` statements.
       allow update: if request.auth != null && request.auth.uid == uid
-        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(protectedUserFields());
+        && isValidUsersSelfUpdate(resource.data, request.resource.data);
 
-      allow update: if request.auth != null && request.auth.uid == uid
-        && isValidBonusClaim(resource.data, request.resource.data);
-      allow update: if request.auth != null && request.auth.uid == uid
-        && isValidStreakUpdate(resource.data, request.resource.data);
-      allow update: if request.auth != null && request.auth.uid == uid
-        && isValidPlacementCatchup(resource.data, request.resource.data);
-      allow update: if request.auth != null && request.auth.uid == uid
-        && isValidWeeklyPlacementCatchup(resource.data, request.resource.data);
-      allow update: if request.auth != null && request.auth.uid == uid
-        && isValidRacerPlacementCatchup(resource.data, request.resource.data);
-      allow update: if request.auth != null && request.auth.uid == uid
-        && isValidWordHuntPlacementCatchup(resource.data, request.resource.data);
-      allow update: if request.auth != null && request.auth.uid == uid
-        && isValidGolfStatsBump(resource.data, request.resource.data);
+      // Blackjack settlements aren't self-writes (any seated player can push
+      // the shared table forward), so they stay as their own clauses; each
+      // still guards its expensive get() behind a cheap field-set check
+      // evaluated BEFORE the function is called (see the eager-let note
+      // above isValidBlackjackSettlement).
       allow update: if request.auth != null
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['coins', 'bjLastSettledRound'])
         && isValidBlackjackSettlement(uid, resource.data, request.resource.data);
       allow update: if request.auth != null && request.auth.uid == uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['coins', 'bjBustRound', 'bjBustPaid'])
         && isValidBustSettlement(uid, resource.data, request.resource.data);
-      allow update: if request.auth != null && request.auth.uid == uid
-        && isValidCrapsRoll(resource.data, request.resource.data);
-      allow update: if request.auth != null && request.auth.uid == uid
-        && isValidRouletteRoll(resource.data, request.resource.data);
-      allow update: if request.auth != null && request.auth.uid == uid
-        && isValidSlotsSpin(resource.data, request.resource.data);
-      allow update: if request.auth != null && request.auth.uid == uid
-        && isValidGolfHoleCoinAward(resource.data, request.resource.data);
-      allow update: if request.auth != null && request.auth.uid == uid
-        && isValidShopPurchase(resource.data, request.resource.data);
-      allow update: if request.auth != null && request.auth.uid == uid
-        && isValidEquip(resource.data, request.resource.data);
-      allow update: if request.auth != null && request.auth.uid == uid
-        && isValidTagResell(resource.data, request.resource.data);
-      allow update: if request.auth != null && request.auth.uid == uid
-        && isValidRetryUse(resource.data, request.resource.data, 'retry_daily_golf', 'lastGolfRetryDate');
-      allow update: if request.auth != null && request.auth.uid == uid
-        && isValidRetryUse(resource.data, request.resource.data, 'retry_daily_racer', 'lastRacerRetryDate');
 
       // Friends system: anyone can add/remove themselves from another user's
       // denormalized friendUids list (used to keep both sides in sync).
