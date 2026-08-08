@@ -7,7 +7,7 @@ import { adminListUsers, adminGrantCoins, adminResetBonus, adminResetCoins, canC
 import { isAdmin, listenGameStatus, setGameStatus, statusFor, GAME_STATUSES, listenBetaEmails, setBetaEmails } from "../utils/admin";
 import { resetDailyGolfScore } from "../utils/dailyGolf";
 import { resetDailyRacerTime } from "../utils/dailyRacer";
-import { runPlacementAudit } from "../utils/statsAudit";
+import { runPlacementAudit, repairPlayerPlacements } from "../utils/statsAudit";
 import "./css/SettingsPage.css";
 
 const ADMIN_GAMES = [
@@ -138,6 +138,30 @@ export default function SettingsPage() {
       setAudit(await runPlacementAudit());
     } catch (e) {
       alert(`Audit failed${e?.code ? ` (${e.code})` : ''} — check Firestore admin rules.`);
+    }
+    setAuditBusy(false);
+  };
+
+  // Repair one player's counters to match their leaderboards. Offered only on
+  // inflated rows: an under-counted player is normally just an unsettled
+  // backlog, and overwriting them here would hand out placements the settler
+  // never paid coins for. Re-audits afterwards so the row proves itself clean.
+  const handleRepair = async (row) => {
+    const summary = row.games
+      .filter(g => g.over || g.under)
+      .map(g => `${g.label}: ${g.stored.wins}/${g.stored.seconds}/${g.stored.thirds}`
+        + ` → ${g.actual.wins}/${g.actual.seconds}/${g.actual.thirds}`)
+      .join('\n');
+    if (!window.confirm(
+      `Rewrite ${row.displayName}'s placement counters to match the leaderboards?\n\n`
+      + `${summary}\n\nCoins are not changed.`
+    )) return;
+    setAuditBusy(true);
+    try {
+      await repairPlayerPlacements(row.uid, row.games);
+      setAudit(await runPlacementAudit());
+    } catch (e) {
+      alert(`Repair failed${e?.code ? ` (${e.code})` : ''} — check Firestore admin rules.`);
     }
     setAuditBusy(false);
   };
@@ -330,9 +354,26 @@ export default function SettingsPage() {
                           {' · '}{g.played} round{g.played !== 1 ? 's' : ''} played
                         </div>
                       ))}
+                      {row.over && (
+                        <button
+                          className="admin-status-btn"
+                          style={{ marginTop: 6 }}
+                          disabled={auditBusy}
+                          title="Rewrite these counters to match the leaderboards (coins unchanged)"
+                          onClick={() => handleRepair(row)}
+                        >
+                          Fix {row.displayName}
+                        </button>
+                      )}
                     </div>
                   ))}
-                  <span className="settings-toggle-hint">Counts read wins/runner-ups/thirds.</span>
+                  <span className="settings-toggle-hint">
+                    Counts read wins/runner-ups/thirds. Fix rewrites the counters to the
+                    recomputed truth and advances that game's settle watermark so the next
+                    settle can't add the same placements back. Coin balances are left alone.
+                    Only inflated players get a Fix button — an under-counted player is
+                    normally just an unsettled backlog.
+                  </span>
                 </>
               )}
             </div>

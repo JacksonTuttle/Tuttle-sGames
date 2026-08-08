@@ -20,7 +20,7 @@
  * NOTHING HERE WRITES. Every function reads and returns; repairing is a
  * separate decision, deliberately not automated behind an audit.
  */
-import { collection, getDocs, query, limit } from 'firebase/firestore';
+import { collection, doc, getDocs, query, limit, setDoc } from 'firebase/firestore';
 import { db } from '../firebase';
 import { todayDateStr, thisWeekStr } from './dailyGolf';
 import { adminListUsers } from './coins';
@@ -36,12 +36,14 @@ export const AUDITED_GAMES = [
     collectionName: 'dailyGolfScores', periodField: 'date',
     valueField: 'totalStrokes', direction: 'asc',
     fields: { wins: 'golfWins', seconds: 'golfRunnerUps', thirds: 'golfThirds' },
+    throughField: 'golfPlacementsThrough',
   },
   {
     key: 'weeklyGolf', label: 'Golf — Weekly',
     collectionName: 'weeklyGolfScores', periodField: 'week',
     valueField: 'totalStrokes', direction: 'asc',
     fields: { wins: 'weeklyGolfWins', seconds: 'weeklyGolfRunnerUps', thirds: 'weeklyGolfThirds' },
+    throughField: 'weeklyGolfPlacementsThrough',
   },
   {
     key: 'dailyRacer', label: 'Daily Time Trial',
@@ -51,16 +53,18 @@ export const AUDITED_GAMES = [
     // it — so it must not rank here either, or it would invent placements.
     eligible: (row) => !row.dnf,
     fields: { wins: 'racerWins', seconds: 'racerRunnerUps', thirds: 'racerThirds' },
+    throughField: 'racerPlacementsThrough',
   },
   {
     key: 'dailyWordHunt', label: 'Daily Word Hunt',
     collectionName: 'dailyWordHuntScores', periodField: 'date',
     valueField: 'points', direction: 'desc',
     fields: { wins: 'wordHuntWins', seconds: 'wordHuntRunnerUps', thirds: 'wordHuntThirds' },
+    throughField: 'wordHuntPlacementsThrough',
   },
 ];
 
-const EMPTY = { played: 0, ranked: 0, wins: 0, seconds: 0, thirds: 0 };
+const EMPTY = { played: 0, ranked: 0, wins: 0, seconds: 0, thirds: 0, lastPeriod: null };
 
 /**
  * Recomputes every player's true placement totals for one game from its raw
@@ -75,9 +79,14 @@ const EMPTY = { played: 0, ranked: 0, wins: 0, seconds: 0, thirds: 0 };
  * periods strictly before today (or before this week), so counting today's
  * entry as a placement would make every active player look under-credited.
  *
- * Returns { [uid]: { played, ranked, wins, seconds, thirds } } where `played`
- * counts every entry and `ranked` counts only those eligible for a placement
- * (they differ exactly by that player's DNFs).
+ * Returns { [uid]: { played, ranked, wins, seconds, thirds, lastPeriod } }
+ * where `played` counts every entry and `ranked` counts only those eligible
+ * for a placement (they differ exactly by that player's DNFs).
+ *
+ * `lastPeriod` is the newest period this player has an entry for, and exists
+ * for the repair: it's where the settle watermark has to land so that
+ * everything counted here is treated as already paid. Periods are ISO date
+ * or week strings, which sort correctly as plain strings.
  */
 export function tallyTruePlacements(entries, { periodField, valueField, direction, eligible, cutoff }) {
   const byPeriod = new Map();
@@ -88,7 +97,9 @@ export function tallyTruePlacements(entries, { periodField, valueField, directio
     const period = entry?.[periodField];
     if (!period || !entry.uid) continue;
     if (cutoff != null && !(period < cutoff)) continue;
-    seat(entry.uid).played++;
+    const mine = seat(entry.uid);
+    mine.played++;
+    if (mine.lastPeriod == null || period > mine.lastPeriod) mine.lastPeriod = period;
     if (!byPeriod.has(period)) byPeriod.set(period, []);
     byPeriod.get(period).push(entry);
   }
@@ -182,11 +193,15 @@ export async function runPlacementAudit({ maxUsers = 100, maxEntries = 5000 } = 
 
   const rows = users.map(user => {
     const games = AUDITED_GAMES.map(game => {
-      const cmp = comparePlacements(
-        storedFor(user, game.fields),
-        truthByGame[game.key][user.uid],
-      );
-      return { key: game.key, label: game.label, ...cmp };
+      const truth = truthByGame[game.key][user.uid];
+      const cmp = comparePlacements(storedFor(user, game.fields), truth);
+      return {
+        key: game.key, label: game.label, ...cmp,
+        // Carried so a repair can write without re-deriving any of it.
+        fields: game.fields,
+        throughField: game.throughField,
+        lastPeriod: truth?.lastPeriod ?? null,
+      };
     });
     return {
       uid: user.uid,
@@ -203,4 +218,51 @@ export async function runPlacementAudit({ maxUsers = 100, maxEntries = 5000 } = 
     overCount: rows.filter(r => r.over).length,
     rows: rows.sort((a, b) => (b.over - a.over) || a.displayName.localeCompare(b.displayName)),
   };
+}
+
+/**
+ * Builds the exact write that would bring one player's counters in line with
+ * their leaderboards. Separated from the write itself so a caller can show
+ * the change before committing it, and so it's testable without Firestore.
+ *
+ * Two halves, and the second is what stops the repair from undoing itself:
+ *
+ *  1. The three placement counters per game, overwritten with the recomputed
+ *     truth (a plain set, not an increment — the stored value is the thing
+ *     we don't trust).
+ *
+ *  2. The settle watermark, advanced to the newest period the player has an
+ *     entry for. Settling only looks at periods strictly after the
+ *     watermark, so without this the next settle would walk every unsettled
+ *     day and add those placements back on top of totals that already count
+ *     them — re-inflating the account we just repaired. A watermark is only
+ *     ever moved forward; a game the player has never entered has no period
+ *     to move it to and is left alone.
+ */
+export function buildPlacementRepair(games) {
+  const updates = {};
+  for (const game of games) {
+    updates[game.fields.wins]    = game.actual.wins;
+    updates[game.fields.seconds] = game.actual.seconds;
+    updates[game.fields.thirds]  = game.actual.thirds;
+    if (game.lastPeriod) updates[game.throughField] = game.lastPeriod;
+  }
+  return updates;
+}
+
+/**
+ * Writes that repair to one player's profile.
+ *
+ * Admin-only in practice: the per-shape validators in the rules each allow a
+ * narrow field set, and this write spans four games at once, so it lands via
+ * the `allow write: if isAdminEmail()` clause. Coin balances are deliberately
+ * untouched — the duplicate payouts also over-credited coins, but taking
+ * currency back off an account is a separate decision from correcting a
+ * record of results.
+ */
+export async function repairPlayerPlacements(uid, games) {
+  if (!uid) return null;
+  const updates = buildPlacementRepair(games);
+  await setDoc(doc(db, 'users', uid), updates, { merge: true });
+  return updates;
 }

@@ -7,7 +7,9 @@
  * handling, DNFs, sort direction, and the in-progress period.
  */
 import { describe, it, expect } from 'vitest';
-import { tallyTruePlacements, comparePlacements, AUDITED_GAMES } from '../../utils/statsAudit';
+import {
+  tallyTruePlacements, comparePlacements, buildPlacementRepair, AUDITED_GAMES,
+} from '../../utils/statsAudit';
 
 const golf = { periodField: 'date', valueField: 'totalStrokes', direction: 'asc' };
 const hunt = { periodField: 'date', valueField: 'points', direction: 'desc' };
@@ -134,6 +136,80 @@ describe('comparePlacements', () => {
   });
 });
 
+describe('tallyTruePlacements — lastPeriod (the repair watermark)', () => {
+  it('reports the newest period a player entered, not the newest overall', () => {
+    const t = tallyTruePlacements([
+      { uid: 'a', date: '2026-01-01', totalStrokes: 20 },
+      { uid: 'a', date: '2026-01-03', totalStrokes: 22 },
+      { uid: 'b', date: '2026-01-09', totalStrokes: 25 },
+    ], golf);
+    expect(t.a.lastPeriod).toBe('2026-01-03');
+    expect(t.b.lastPeriod).toBe('2026-01-09');
+  });
+
+  it('ignores periods at or past the cutoff', () => {
+    const t = tallyTruePlacements([
+      { uid: 'a', date: '2026-01-01', totalStrokes: 20 },
+      { uid: 'a', date: '2026-01-02', totalStrokes: 22 },
+    ], { ...golf, cutoff: '2026-01-02' });
+    expect(t.a.lastPeriod).toBe('2026-01-01');
+  });
+
+  it('counts a DNF-only day toward the watermark, so it is never re-walked', () => {
+    const racer = {
+      periodField: 'date', valueField: 'timeMs', direction: 'asc',
+      eligible: (r) => !r.dnf,
+    };
+    const t = tallyTruePlacements([
+      { uid: 'a', date: '2026-01-01', timeMs: 60000 },
+      { uid: 'a', date: '2026-01-04', timeMs: 1800001, dnf: true },
+    ], racer);
+    expect(t.a).toMatchObject({ wins: 1, ranked: 1, lastPeriod: '2026-01-04' });
+  });
+});
+
+describe('buildPlacementRepair', () => {
+  const golfGame = {
+    fields: { wins: 'golfWins', seconds: 'golfRunnerUps', thirds: 'golfThirds' },
+    throughField: 'golfPlacementsThrough',
+    actual: { wins: 15, seconds: 7, thirds: 4 },
+    lastPeriod: '2026-08-07',
+  };
+
+  it('sets each counter to the recomputed truth, not a delta', () => {
+    expect(buildPlacementRepair([golfGame])).toEqual({
+      golfWins: 15, golfRunnerUps: 7, golfThirds: 4,
+      golfPlacementsThrough: '2026-08-07',
+    });
+  });
+
+  it('advances the watermark so settling cannot re-add what it just wrote', () => {
+    // Without this the next settle walks every unsettled day and increments
+    // on top of totals that already count those days — straight back to an
+    // inflated account.
+    expect(buildPlacementRepair([golfGame]).golfPlacementsThrough).toBe('2026-08-07');
+  });
+
+  it('leaves the watermark alone for a game with no entries', () => {
+    const never = { ...golfGame, actual: { wins: 0, seconds: 0, thirds: 0 }, lastPeriod: null };
+    const updates = buildPlacementRepair([never]);
+    expect(updates).not.toHaveProperty('golfPlacementsThrough');
+    expect(updates).toMatchObject({ golfWins: 0, golfRunnerUps: 0, golfThirds: 0 });
+  });
+
+  it('writes every game in one update, and never touches coins', () => {
+    const racer = {
+      fields: { wins: 'racerWins', seconds: 'racerRunnerUps', thirds: 'racerThirds' },
+      throughField: 'racerPlacementsThrough',
+      actual: { wins: 8, seconds: 5, thirds: 1 },
+      lastPeriod: '2026-08-06',
+    };
+    const updates = buildPlacementRepair([golfGame, racer]);
+    expect(Object.keys(updates)).toHaveLength(8);
+    expect(updates).not.toHaveProperty('coins');
+  });
+});
+
 describe('AUDITED_GAMES', () => {
   it('covers all four settlements, each with a distinct collection', () => {
     expect(AUDITED_GAMES.map(g => g.key))
@@ -148,5 +224,11 @@ describe('AUDITED_GAMES', () => {
       expect(f).toHaveLength(3);
       expect(new Set(f).size).toBe(3);
     }
+  });
+
+  it('gives every game its own settle watermark, so a repair cannot cross wires', () => {
+    const through = AUDITED_GAMES.map(g => g.throughField);
+    expect(through.every(Boolean)).toBe(true);
+    expect(new Set(through).size).toBe(through.length);
   });
 });
