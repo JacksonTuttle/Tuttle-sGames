@@ -7,7 +7,10 @@
  *   longestWinStreak — the highest winStreak ever reached
  *   stats.{game}    — { wins, losses } per game key (e.g. 'golf', 'fivecrowns')
  */
-import { doc, getDoc, setDoc, updateDoc, increment, serverTimestamp } from 'firebase/firestore';
+import {
+  doc, getDoc, setDoc, updateDoc, increment, serverTimestamp,
+  collection, query, where, getCountFromServer,
+} from 'firebase/firestore';
 import { db } from '../firebase';
 import { STARTING_COINS } from './coins';
 
@@ -25,11 +28,39 @@ export async function fetchWinStreak(uid) {
   }
 }
 
+/**
+ * How many days a player has an entry in a daily game's leaderboard.
+ *
+ * Daily Golf keeps its own `golfPlayed` counter, but Racer and Word Hunt
+ * don't: their user-doc fields are written only by commitPlacements(), which
+ * increments on a top-three finish and nothing else. A 4th-place day — or a
+ * DNF — leaves no trace there, so rounds played can't be recovered from the
+ * user doc and has to be counted from the leaderboard collection itself.
+ *
+ * Uses an aggregation query, which bills roughly one read regardless of how
+ * many days are matched, rather than paging every entry back to the client.
+ */
+async function dailyEntryCount(collectionName, uid) {
+  try {
+    const snap = await getCountFromServer(
+      query(collection(db, collectionName), where('uid', '==', uid)));
+    return snap.data().count || 0;
+  } catch {
+    return 0;   // best-effort: a failed count just means those rounds don't show
+  }
+}
+
 /** Fetches the win-streak summary and per-game win/loss record for "My Stats". */
 export async function fetchStats(uid) {
   if (!uid) return { winStreak: 0, longestWinStreak: 0, totalPlaySeconds: 0, games: {} };
   try {
-    const snap = await getDoc(doc(db, 'users', uid));
+    // Counted alongside the user doc rather than after it, so folding daily
+    // games into the overall record costs no extra round trip.
+    const [snap, racerPlayed, wordHuntPlayed] = await Promise.all([
+      getDoc(doc(db, 'users', uid)),
+      dailyEntryCount('dailyRacerTimes', uid),
+      dailyEntryCount('dailyWordHuntScores', uid),
+    ]);
     const data = snap.exists() ? snap.data() : {};
     return {
       winStreak: data.winStreak || 0,
@@ -45,11 +76,13 @@ export async function fetchStats(uid) {
         thirds:    data.golfThirds         || 0,
       },
       dailyRacer: {
+        played:    racerPlayed,
         wins:      data.racerWins      || 0,
         runnerUps: data.racerRunnerUps || 0,
         thirds:    data.racerThirds    || 0,
       },
       dailyWordHunt: {
+        played:    wordHuntPlayed,
         wins:      data.wordHuntWins      || 0,
         runnerUps: data.wordHuntRunnerUps || 0,
         thirds:    data.wordHuntThirds    || 0,

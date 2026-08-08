@@ -13,15 +13,35 @@ const mkStats = (over = {}) => ({
   totalPlaySeconds: 3600,
   games: { golf: { wins: 5, losses: 2 }, fivecrowns: { wins: 1, losses: 4 } },
   dailyGolf: { played: 10, best: 21, bestToPar: -3, wins: 2, runnerUps: 1, thirds: 0 },
-  dailyRacer: { wins: 0, runnerUps: 0, thirds: 0 },
-  dailyWordHunt: { wins: 4, runnerUps: 0, thirds: 1 },
+  dailyRacer: { played: 5, wins: 0, runnerUps: 0, thirds: 0 },
+  dailyWordHunt: { played: 7, wins: 4, runnerUps: 0, thirds: 1 },
   grandPrix: { races: 8, wins: 3, podiums: 6 },
   ...over,
 });
 
 describe('overallRecord', () => {
-  it('sums every game and derives the win rate', () => {
-    expect(overallRecord(mkStats())).toEqual({ wins: 6, losses: 6, played: 12, winRate: 50 });
+  it('sums multiplayer games and every daily round, and derives the win rate', () => {
+    // multiplayer 6W–6L (12) + daily rounds 10 + 5 + 7 = 34 played.
+    // Wins are firsts only: 6 multiplayer + 2 golf + 0 racer + 4 word hunt = 12.
+    expect(overallRecord(mkStats())).toEqual({ wins: 12, losses: 22, played: 34, winRate: 35 });
+  });
+
+  it('counts a daily round that was not won as a loss', () => {
+    const oneRound = { games: {}, dailyGolf: { played: 1, wins: 0 } };
+    expect(overallRecord(oneRound)).toMatchObject({ wins: 0, losses: 1, played: 1 });
+  });
+
+  it('treats runner-up and third as losses, not as wins', () => {
+    // Three rounds, one of them won: the podium finishes still count against you.
+    const podiums = { games: {}, dailyGolf: { played: 3, wins: 1, runnerUps: 1, thirds: 1 } };
+    expect(overallRecord(podiums)).toMatchObject({ wins: 1, losses: 2, played: 3 });
+  });
+
+  it('never reports negative losses when wins outrun the rounds counter', () => {
+    // Placements settle a day late, and golfPlayed post-dates golfWins in the
+    // schema, so firsts can exceed the known rounds. Wins must all survive.
+    const skewed = { games: {}, dailyGolf: { played: 0, wins: 3 } };
+    expect(overallRecord(skewed)).toEqual({ wins: 3, losses: 0, played: 3, winRate: 100 });
   });
 
   it('never divides by zero with no games played', () => {
@@ -141,8 +161,15 @@ describe('statsHeadline (Games-page card)', () => {
 
   it('leads with record and win rate once games have been played', () => {
     const chips = statsHeadline(mkStats());
-    expect(chips.find(c => c.key === 'wins').value).toBe('6');
-    expect(chips.find(c => c.key === 'rate').value).toBe('50%');
+    expect(chips.find(c => c.key === 'wins').value).toBe('12');
+    expect(chips.find(c => c.key === 'rate').value).toBe('35%');
+  });
+
+  it('shows a record for a daily-only player who has never played multiplayer', () => {
+    const dailyOnly = { ...blank, dailyGolf: { ...blank.dailyGolf, played: 4, wins: 1 } };
+    const chips = statsHeadline(dailyOnly);
+    expect(chips.find(c => c.key === 'wins').value).toBe('1');
+    expect(chips.find(c => c.key === 'rate').value).toBe('25%');
   });
 
   it('sums daily golds across all three daily games', () => {

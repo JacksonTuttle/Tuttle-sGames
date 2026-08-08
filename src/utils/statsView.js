@@ -14,15 +14,50 @@ import { formatPlaytime } from './format';
 
 const toPar = (n) => (n === 0 ? 'E' : n > 0 ? `+${n}` : String(n));
 
-/** Sum of every per-game win/loss record. */
+/** Daily games folded into the overall record, in section order. */
+const DAILY_KEYS = ['dailyGolf', 'dailyRacer', 'dailyWordHunt'];
+
+/**
+ * The whole-account record: every multiplayer result plus every daily round.
+ *
+ * Multiplayer games store an explicit { wins, losses } pair, so they add in
+ * directly. Daily games don't have a loss counter at all — they only ever
+ * record placements — so a day is scored here the same way the player reads
+ * a leaderboard: finishing 1st is a win, and every other outcome is a loss,
+ * including 4th and worse, and including a DNF. That makes losses a
+ * derived number (rounds played minus firsts) rather than a stored one.
+ *
+ * `played` is floored at the win count per game. A daily game's wins and its
+ * rounds-played come from different places — placements settle a day late,
+ * and `golfPlayed` was added to the schema after golfWins already existed —
+ * so a player can legitimately hold more firsts than the counter knows
+ * about. Taking the max keeps every win visible and keeps losses from ever
+ * going negative; the alternative (clamping wins) would silently delete
+ * medals people actually earned.
+ */
 export function overallRecord(stats) {
   const games = stats?.games || {};
   const totals = Object.values(games).reduce((acc, g) => ({
     wins: acc.wins + (g.wins || 0),
     losses: acc.losses + (g.losses || 0),
   }), { wins: 0, losses: 0 });
-  const played = totals.wins + totals.losses;
-  return { ...totals, played, winRate: played > 0 ? Math.round((totals.wins / played) * 100) : 0 };
+
+  let wins = totals.wins;
+  let played = totals.wins + totals.losses;
+  for (const key of DAILY_KEYS) {
+    const daily = stats?.[key];
+    if (!daily) continue;
+    const dailyWins = daily.wins || 0;
+    wins   += dailyWins;
+    played += Math.max(daily.played || 0, dailyWins);
+  }
+
+  return {
+    wins,
+    losses: played - wins,
+    played,
+    winRate: played > 0 ? Math.round((wins / played) * 100) : 0,
+  };
 }
 
 /**
@@ -85,6 +120,7 @@ export function statsSections(stats) {
       key: 'dailyRacer',
       label: 'Daily Time Trial',
       rows: [
+        { key: 'played', label: 'Rounds Played', value: dr.played || 0, better: 'high' },
         { key: 'w', label: '🥇 Daily Wins',   value: dr.wins || 0,      better: 'high' },
         { key: 'r', label: '🥈 Runner-ups',   value: dr.runnerUps || 0, better: 'high' },
         { key: 't', label: '🥉 Third Places', value: dr.thirds || 0,    better: 'high' },
@@ -97,6 +133,7 @@ export function statsSections(stats) {
       key: 'dailyWordHunt',
       label: 'Daily Word Hunt',
       rows: [
+        { key: 'played', label: 'Rounds Played', value: wh.played || 0, better: 'high' },
         { key: 'w', label: '🥇 Daily Wins',   value: wh.wins || 0,      better: 'high' },
         { key: 'r', label: '🥈 Runner-ups',   value: wh.runnerUps || 0, better: 'high' },
         { key: 't', label: '🥉 Third Places', value: wh.thirds || 0,    better: 'high' },
