@@ -56,6 +56,17 @@ service cloud.firestore {
       };
     }
 
+    // Every per-player score doc is keyed `{period}_{uid}`, but validating
+    // only the `uid` FIELD let anyone write to somebody else's key: pass your
+    // own uid in the body and target `2026-08-07_<victim>` and their score is
+    // overwritten — erasing them from the day's leaderboard, which decides
+    // real coin payouts. It also allowed spraying unlimited extra rows
+    // (`2026-08-07_anything`) to flood a board. Binding the key to the writer
+    // closes both: one row per player per period, and only your own.
+    function ownsScoreDoc(docId, period) {
+      return docId == period + '_' + request.auth.uid;
+    }
+
     // Unique tags can be sold back for a flat fee, releasing the claim doc.
     // Must stay in sync with UNIQUE_TAG_IDS in src/utils/shop.js.
     function tagResellPrice() { return 10000; }
@@ -647,6 +658,7 @@ service cloud.firestore {
       // don't get their finish rejected.
       allow create, update: if request.auth != null
         && request.auth.uid == request.resource.data.uid
+        && ownsScoreDoc(docId, request.resource.data.date)
         && (
           (request.resource.data.holeStrokes.size() == 3
             && golfStrokeOk(request.resource.data.holeStrokes, 0)
@@ -707,9 +719,11 @@ service cloud.firestore {
       allow read: if request.auth != null;
       allow create: if request.auth != null
         && request.auth.uid == request.resource.data.uid
+        && ownsScoreDoc(docId, request.resource.data.week)
         && weeklyGolfRoundOk(request.resource.data);
       allow update: if request.auth != null
         && request.auth.uid == request.resource.data.uid
+        && ownsScoreDoc(docId, request.resource.data.week)
         && weeklyGolfRoundOk(request.resource.data)
         && request.resource.data.totalStrokes < resource.data.totalStrokes;
       allow delete: if request.auth != null && (request.auth.uid == resource.data.uid || isAdminEmail());
@@ -779,6 +793,7 @@ service cloud.firestore {
       // the bottom with no real rank.
       allow create, update: if request.auth != null
         && request.auth.uid == request.resource.data.uid
+        && ownsScoreDoc(docId, request.resource.data.date)
         && isValidSectorMs(request.resource.data)
         && (
           (request.resource.data.get('dnf', false) == true && request.resource.data.get('timeMs', 0) == 1800001)
@@ -797,6 +812,7 @@ service cloud.firestore {
       allow read: if request.auth != null;
       allow create, update: if request.auth != null
         && request.auth.uid == request.resource.data.uid
+        && ownsScoreDoc(docId, request.resource.data.date)
         && request.resource.data.points is int
         && request.resource.data.points >= 0
         && request.resource.data.points <= 200000
@@ -822,6 +838,7 @@ service cloud.firestore {
       allow read: if request.auth != null;
       allow create, update: if request.auth != null
         && request.auth.uid == request.resource.data.uid
+        && ownsScoreDoc(docId, request.resource.data.date)
         && isValidSectorMs(request.resource.data)
         && isPlausibleRacerTime(request.resource.data, 'bestMs');
       allow delete: if request.auth != null && (request.auth.uid == resource.data.uid || isAdminEmail());
