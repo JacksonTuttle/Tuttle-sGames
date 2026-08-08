@@ -7,6 +7,7 @@ import GameGate from "./pages/games/GameGate";
 import GuestGate from "./pages/auth/GuestGate";
 import { playClickSound } from "./utils/sound";
 import { syncDisplayName } from "./utils/friends";
+import { syncGuestFlag } from "./utils/guest";
 import { usePlaytimeTracker } from "./hooks/usePlaytimeTracker";
 import Login from "./pages/auth/Login";
 import CreateAccount from "./pages/auth/CreateAccount";
@@ -54,7 +55,13 @@ export default function App() {
 
   // Keep every signed-in user's displayName mirrored onto their profile doc
   // — not just when they happen to open the Friends page (see syncDisplayName).
-  useEffect(() => onAuthStateChanged(auth, (user) => { if (user) syncDisplayName(user); }), []);
+  useEffect(() => onAuthStateChanged(auth, (user) => {
+    if (!user) return;
+    syncDisplayName(user);
+    // Marks guests as such on their own profile, so everyone else's screens
+    // and the security rules can tell them apart — see syncGuestFlag.
+    syncGuestFlag(user);
+  }), []);
 
   useEffect(() => {
     const handleClick = (e) => {

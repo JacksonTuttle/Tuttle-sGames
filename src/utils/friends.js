@@ -20,6 +20,7 @@ import {
   query, where, documentId, onSnapshot, serverTimestamp, arrayUnion, arrayRemove,
 } from 'firebase/firestore';
 import { db } from '../firebase';
+import { isGuest, isGuestProfile } from './guest';
 
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const FRIEND_CODE_ATTEMPTS = 5;
@@ -46,6 +47,10 @@ function chunk(arr, size) {
  */
 export async function fetchOrCreateFriendCode(uid, { displayName } = {}) {
   if (!uid) return null;
+  // Never mint a code for a guest — an unclaimed code is the one way a guest
+  // could still be looked up and added by someone who never shared a lobby
+  // with them.
+  if (isGuest()) return null;
   const userRef = doc(db, 'users', uid);
   const snap = await getDoc(userRef);
   const data = snap.exists() ? snap.data() : {};
@@ -103,6 +108,25 @@ export async function findUidByFriendCode(code) {
 
 export async function sendFriendRequest({ fromUid, fromName, fromPhotoURL, toUid, toName, toPhotoURL }) {
   if (!fromUid || !toUid || fromUid === toUid) return;
+
+  // Guests are not addable, in either direction. They sit in lobbies like
+  // anyone else, so a member's "Add Friend" button would otherwise happily
+  // fire a request at a session that has no friends list to receive it —
+  // and a guest tapping the same button would send one it can't act on.
+  //
+  // Checked here rather than at each of the five call sites, so a new
+  // "Add Friend" button anywhere inherits the rule instead of having to
+  // remember it. The security rules enforce the same thing server-side;
+  // this exists so the UI can fail cleanly instead of on a rejected write.
+  if (isGuest()) throw new Error('Guests cannot send friend requests');
+  try {
+    const target = await getDoc(doc(db, 'users', toUid));
+    if (isGuestProfile(target.data())) throw new Error('That player is a guest');
+  } catch (e) {
+    if (e?.message === 'That player is a guest') throw e;
+    // A failed read is not proof of anything — fall through and let the
+    // rules decide, rather than blocking a legitimate request on a blip.
+  }
 
   // Already friends? Nothing to send. NOTE: the rules only let us read
   // friendship docs we're a party to — for a non-friend the read is DENIED,

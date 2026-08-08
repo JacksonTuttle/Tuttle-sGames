@@ -3,6 +3,7 @@ import PlayerAvatar from './PlayerAvatar';
 import { shortName } from '../utils/format';
 import { useWinStreaks } from '../hooks/useWinStreaks';
 import { useFriendStatus } from '../hooks/useFriendStatus';
+import { useGuestFlags } from '../hooks/useGuestFlags';
 import { aiAvatarEmoji } from '../utils/aiAvatars';
 import { auth } from '../firebase';
 import { sendFriendRequest } from '../utils/friends';
@@ -21,6 +22,7 @@ import { sendFriendRequest } from '../utils/friends';
 export default function LobbyPlayerList({ players, numAI, difficulty, currentUid, showYou = false, aiAvatarStyle, aiBadgeStyle, ready = {}, onKick, onKickAI }) {
   const streaks = useWinStreaks(players);
   const { friendUids, pendingUids } = useFriendStatus(currentUid);
+  const guestFlags = useGuestFlags(players);
   const [sentUids, setSentUids] = useState(new Set());
   const user = auth.currentUser;
   const myName = user?.displayName || user?.email?.split('@')[0] || 'Player';
@@ -40,7 +42,10 @@ export default function LobbyPlayerList({ players, numAI, difficulty, currentUid
   return (
     <div className="golf-player-list">
       {players.map((p, i) => {
+        // Guests have no friends list, so they're never addable — hiding
+        // the button beats showing one that always fails.
         const isStranger = p.uid !== currentUid
+          && !guestFlags[p.uid]
           && !friendUids.includes(p.uid)
           && !pendingUids.has(p.uid)
           && !sentUids.has(p.uid);

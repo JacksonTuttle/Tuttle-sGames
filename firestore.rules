@@ -19,6 +19,15 @@ service cloud.firestore {
         && request.auth.token.firebase.sign_in_provider == 'anonymous';
     }
 
+    // Whether some OTHER user is a guest. A request's token only ever
+    // describes its sender, so anything aimed AT a player (a friend request,
+    // an invite) has to read the `guest` flag from their profile instead.
+    // Costs a document read, so only use it on rare, deliberate actions.
+    function isGuestUid(uid) {
+      return exists(/databases/$(database)/documents/users/$(uid))
+        && get(/databases/$(database)/documents/users/$(uid)).data.get('guest', false) == true;
+    }
+
     // Fields on users/{uid} that must never move except through one of the
     // narrow, invariant-checked rules below (never a free-form self-write).
     function protectedUserFields() {
@@ -32,7 +41,8 @@ service cloud.firestore {
               'bjLastSettledRound', 'bjBustRound', 'bjBustPaid', 'crapsLastRollAt', 'rouletteLastSpinAt',
               'slotsLastSpinAt', 'dgLastHoleAwardAt',
               'slotsJackpotWonAt', 'slotsMiniWins', 'slotsMinorWins', 'slotsMajorWins', 'slotsGrandWins',
-              'inventory', 'equipped', 'lastGolfRetryDate', 'lastRacerRetryDate'];
+              'inventory', 'equipped', 'lastGolfRetryDate', 'lastRacerRetryDate',
+              'guest'];
     }
 
     // Shop catalog prices — must match SHOP_ITEMS in src/utils/shop.js.
@@ -424,6 +434,13 @@ service cloud.firestore {
       // streak, no stats, no placements, no golfPlayed — the whole
       // protected set is closed to anonymous sessions in a single clause.
       return (!affected.hasAny(protectedUserFields()))
+        // The one protected field a guest may write, and only ever to true.
+        // It has to sit outside the members-only block below, since the
+        // writer here is by definition a guest. There is deliberately no
+        // clause setting it back to false: once a session has identified
+        // itself as a guest it cannot un-declare that from a console and
+        // start collecting friend requests.
+        || (affected.hasOnly(['guest']) && isGuest() && after.get('guest', false) == true)
         || (!isGuest() && (
         (affected.hasOnly(['coins', 'crapsLastRollAt']) && isValidGamblingRoll(before, after, 'crapsLastRollAt', 10))
         || (affected.hasOnly(['coins', 'rouletteLastSpinAt']) && isValidGamblingRoll(before, after, 'rouletteLastSpinAt', 40))
@@ -602,7 +619,15 @@ service cloud.firestore {
     }
 
     match /friendRequests/{requestId} {
-      allow create: if !isGuest() && request.auth != null && request.auth.uid == request.resource.data.fromUid;
+      // Neither direction: a guest can't send one (their own token says so),
+      // and nobody can send one AT a guest. The second half needs the target's
+      // profile, because a request's token describes the sender only — there
+      // is no way to ask "is the recipient anonymous?" without reading the
+      // flag syncGuestFlag() stamps on their doc. One extra document read,
+      // on an action that happens rarely.
+      allow create: if !isGuest() && request.auth != null
+        && request.auth.uid == request.resource.data.fromUid
+        && !isGuestUid(request.resource.data.toUid);
       allow read, update, delete: if request.auth != null
         && (request.auth.uid == resource.data.fromUid || request.auth.uid == resource.data.toUid);
     }

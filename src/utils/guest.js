@@ -23,7 +23,8 @@
  * deployed.
  */
 import { signInAnonymously, updateProfile } from 'firebase/auth';
-import { auth } from '../firebase';
+import { doc, getDoc, setDoc } from 'firebase/firestore';
+import { auth, db } from '../firebase';
 
 /** True when this session is a guest rather than a real account. */
 export function isGuest(user = auth?.currentUser) {
@@ -125,4 +126,36 @@ export async function signInAsGuest() {
 /** True when a failed guest sign-in was "the provider is switched off". */
 export function isGuestModeDisabled(error) {
   return error?.code === 'auth/operation-not-allowed';
+}
+
+/**
+ * Stamps `guest: true` on a guest's own profile doc.
+ *
+ * Guests appear in lobbies like anyone else, so other players' screens need
+ * some way to know not to treat them as an addable person. A session's own
+ * anonymity is readable from its token, but NOBODY ELSE can see that —
+ * neither another player's client nor a security rule inspecting a request
+ * aimed at that player. The flag is what makes "is that player a guest?"
+ * answerable from the outside.
+ *
+ * Mirrors syncFounderFlag: called on every auth state change, cheap when
+ * already set, and best-effort because a missed stamp only costs a stale
+ * button, never correctness — sendFriendRequest re-checks before writing.
+ *
+ * The rules let a guest set this to true and never back to false, so it
+ * can't be cleared from a console to pose as a member.
+ */
+export async function syncGuestFlag(user) {
+  if (!isGuest(user)) return;
+  try {
+    const ref = doc(db, 'users', user.uid);
+    const snap = await getDoc(ref);
+    if (snap.exists() && snap.data().guest === true) return;   // already stamped
+    await setDoc(ref, { guest: true }, { merge: true });
+  } catch { /* best-effort — retried on next app start */ }
+}
+
+/** Reads whether some OTHER user is a guest, from their profile doc. */
+export function isGuestProfile(userDoc) {
+  return userDoc?.guest === true;
 }

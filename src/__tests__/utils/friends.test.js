@@ -3,7 +3,10 @@ import * as friendsModule from '../../utils/friends';
 
 // ── Shared mock setup ─────────────────────────────────────────────────────────
 
-vi.mock('../../firebase', () => ({ db: {} }));
+// `auth` is needed because friends.js now asks guest.js whether the current
+// session is a guest before sending a request. currentUser is null here,
+// which reads as a signed-in member — the path these tests exercise.
+vi.mock('../../firebase', () => ({ db: {}, auth: { currentUser: null } }));
 
 // We mock firebase/firestore functions that friends.js calls, replacing them
 // per-test via vi.mocked / mockResolvedValue / mockImplementation.
@@ -132,6 +135,33 @@ describe('sendFriendRequest', () => {
     await friendsModule.sendFriendRequest({ fromUid: 'a', toUid: 'b' });
     expect(mockSetDoc).not.toHaveBeenCalled();
     expect(mockAddDoc).not.toHaveBeenCalled();
+  });
+
+  it('refuses a request aimed at a guest', async () => {
+    // Guests share lobbies with members, so a member's "Add Friend" button
+    // sat right next to them and fired happily — at a session with no
+    // friends list to receive it.
+    // Read order: the target's profile (the guest check) comes first,
+    // before the already-friends lookup — nothing proceeds for a guest.
+    mockGetDoc.mockResolvedValueOnce({ exists: () => true, data: () => ({ guest: true }) });
+    mockDocs.mockResolvedValue({ empty: true, docs: [] });
+
+    await expect(friendsModule.sendFriendRequest({ fromUid: 'a', toUid: 'guest1' }))
+      .rejects.toThrow(/guest/i);
+    expect(mockSetDoc).not.toHaveBeenCalled();
+  });
+
+  it('still allows a request aimed at an account with no guest flag', async () => {
+    // Every profile predating guest mode has no `guest` field at all, and
+    // must stay addable.
+    mockGetDoc
+      .mockResolvedValueOnce({ exists: () => true, data: () => ({ displayName: 'Bob' }) }) // target: no flag
+      .mockResolvedValueOnce({ exists: () => false });                                     // not friends
+    mockDocs.mockResolvedValue({ empty: true, docs: [] });
+    mockSetDoc.mockResolvedValue();
+
+    await friendsModule.sendFriendRequest({ fromUid: 'a', toUid: 'b', toName: 'Bob' });
+    expect(mockSetDoc).toHaveBeenCalled();
   });
 });
 

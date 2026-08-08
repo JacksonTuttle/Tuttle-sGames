@@ -8,7 +8,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import {
-  isGuest, can, limitCopy, limitForGame, randomGuestName,
+  isGuest, isGuestProfile, can, limitCopy, limitForGame, randomGuestName,
   isGuestModeDisabled, GUEST_BLOCKED_GAMES, GUEST_LIMITS,
 } from '../../utils/guest';
 
@@ -21,6 +21,28 @@ describe('isGuest', () => {
     expect(isGuest(member)).toBe(false);
     expect(isGuest(null)).toBe(false);
     expect(isGuest(undefined)).toBe(false);
+  });
+});
+
+describe('isGuestProfile', () => {
+  // isGuest() reads the CURRENT session's token, which says nothing about
+  // anyone else. Telling whether another player is a guest — to hide "Add
+  // Friend" on them — needs the flag on their profile doc instead.
+  it('reads the flag off another player\'s profile', () => {
+    expect(isGuestProfile({ displayName: 'Guest 4821', guest: true })).toBe(true);
+    expect(isGuestProfile({ displayName: 'Jackson', guest: false })).toBe(false);
+  });
+
+  it('treats a profile with no flag as a member, not a guest', () => {
+    // Every account that predates guest mode has no `guest` field at all.
+    expect(isGuestProfile({ displayName: 'Jackson' })).toBe(false);
+    expect(isGuestProfile(undefined)).toBe(false);
+    expect(isGuestProfile(null)).toBe(false);
+  });
+
+  it('is not fooled by a truthy non-true value', () => {
+    expect(isGuestProfile({ guest: 'false' })).toBe(false);
+    expect(isGuestProfile({ guest: 1 })).toBe(false);
   });
 });
 
