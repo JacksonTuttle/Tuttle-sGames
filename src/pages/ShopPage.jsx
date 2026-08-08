@@ -295,7 +295,7 @@ export default function ShopPage() {
       {guestPitch && (
         <div className="games-bonus-overlay" onClick={() => setGuestPitch(false)}>
           <div onClick={(e) => e.stopPropagation()}>
-            <GuestUpsell capability="shopBuy" />
+            <GuestUpsell capability="shopBuy" onDismiss={() => setGuestPitch(false)} />
           </div>
         </div>
       )}

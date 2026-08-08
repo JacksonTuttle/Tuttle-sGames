@@ -11,6 +11,7 @@ import { auth } from '../firebase';
 import { fetchStats } from '../utils/winStreak';
 import { fetchFriendUids, fetchUserProfiles } from '../utils/friends';
 import { statsSections, perGameRows, compareSections } from '../utils/statsView';
+import { useMyPhotoURL } from '../hooks/useMyPhotoURL';
 import PlayerAvatar from '../components/PlayerAvatar';
 import LoadingDots from '../components/LoadingDots';
 import './css/SettingsPage.css';
@@ -28,6 +29,12 @@ export default function MyStatsPage() {
   const compareUid = location.state?.compareUid || null;
   const compareName = location.state?.compareName || 'Player';
   const comparePhoto = location.state?.comparePhoto || null;
+
+  // Profile photos live on users/{uid}.photoURL in Firestore, which is what
+  // fetchUserProfiles reads for the rival. auth.currentUser.photoURL is a
+  // separate Firebase Auth field this app never writes, so reading my own
+  // avatar from there rendered a blank next to a friend's real picture.
+  const [myPhotoURL] = useMyPhotoURL(uid);
 
   const [stats, setStats] = useState(null);
   const [friends, setFriends] = useState(null);       // [{ uid, displayName, photoURL }]
@@ -124,7 +131,7 @@ export default function MyStatsPage() {
             ) : (
               <div className="stats-compare-head">
                 <div className="stats-compare-who">
-                  <PlayerAvatar name={myName} photoURL={auth.currentUser?.photoURL} className="stats-cmp-avatar" />
+                  <PlayerAvatar name={myName} photoURL={myPhotoURL} className="stats-cmp-avatar" />
                   <span>{myName}</span>
                 </div>
                 <span className="stats-vs">VS</span>

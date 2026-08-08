@@ -288,7 +288,9 @@ export default function HomePage() {
       )}
       <div className="page-content">
         {tab === "friends" && (isGuest(auth.currentUser)
-          ? <GuestUpsell capability="friends" page />
+          // Already on /home, so "keep looking around" has to move the tab —
+          // navigating home from home would do nothing.
+          ? <GuestUpsell capability="friends" page onDismiss={() => setTab("games")} />
           : <FriendsPage />)}
         {tab === "games" && <GamesPage onOpenSettings={() => setTab("settings")} />}
         {tab === "shop" && <ShopPage />}

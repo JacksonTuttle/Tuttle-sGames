@@ -213,7 +213,7 @@ export default function GamesPage({ onOpenSettings }) {
       {upsell && (
         <div className="games-bonus-overlay" onClick={() => setUpsell(null)}>
           <div onClick={(e) => e.stopPropagation()}>
-            <GuestUpsell capability={upsell} />
+            <GuestUpsell capability={upsell} onDismiss={() => setUpsell(null)} />
           </div>
         </div>
       )}

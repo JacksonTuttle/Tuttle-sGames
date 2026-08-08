@@ -16,8 +16,15 @@ import { limitCopy } from '../utils/guest';
  * session is active, and leaving the guest session in place would send them
  * back to the same wall after signing up. The guest session holds nothing
  * worth preserving by design, so dropping it costs the user nothing.
+ *
+ * `onDismiss` is required wherever this renders INSIDE /home — the Friends
+ * tab and the two modals. Those all already live at /home, so the fallback
+ * navigate('/home') is a no-op there and the dismiss button appears dead.
+ * Callers that own a way out (close the modal, switch tab) pass it; only a
+ * whole blocked route, which really is somewhere else, relies on the
+ * fallback.
  */
-export default function GuestUpsell({ capability, page = false }) {
+export default function GuestUpsell({ capability, page = false, onDismiss }) {
   const navigate = useNavigate();
   const copy = limitCopy(capability);
   if (!copy) return null;
@@ -35,7 +42,10 @@ export default function GuestUpsell({ capability, page = false }) {
       <button className="guest-upsell-cta" onClick={startSignup}>
         Create Free Account
       </button>
-      <button className="guest-upsell-secondary" onClick={() => navigate('/home')}>
+      <button
+        className="guest-upsell-secondary"
+        onClick={onDismiss ? onDismiss : () => navigate('/home')}
+      >
         Keep Looking Around
       </button>
     </div>
