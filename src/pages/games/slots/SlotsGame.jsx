@@ -14,8 +14,6 @@ import { listenUserCoins, STARTING_COINS } from '../../../utils/coins';
 import { settleSlotsSpin } from '../../../utils/slots';
 import { listenSlotsJackpot, growSlotsJackpotIfNeeded, fetchSlotsJackpot, settleSlotsJackpotWin, JACKPOT_BASE } from '../../../utils/slotsJackpot';
 import { setActiveGame, clearActiveGame } from '../../../utils/friends';
-import { playCardDrawSound, playBJWinSound, playBJLoseSound, playWinSound, playTurnChime } from '../../../utils/sound';
-import { announce } from '../../../utils/announcer';
 import {
   SYMBOLS, PAYTABLE, PAYLINES, BET_OPTIONS, NUM_REELS, MAX_WIN_MULT,
   BONUS_BUY_MULT, BOOST_COST_MULT, COIN_BUY_MULT, FREE_SPINS_COUNT,
@@ -123,15 +121,15 @@ export default function SlotsGame() {
 
   /** Shows `nextGrid` behind a staggered left→right reel-stop animation,
    *  then calls onDone. If two turtles are showing while reels are still
-   *  spinning, the remaining stops slow way down with a chime and a
-   *  "so close!" call — the anticipation is honest theater, since the
-   *  outcome is already decided. Timers live in timersRef. */
+   *  spinning, the remaining stops slow way down and the reels glow — the
+   *  anticipation is honest theater, since the outcome is already decided.
+   *  (The machine is deliberately silent; the tease is purely visual.)
+   *  Timers live in timersRef. */
   const animateReels = useCallback((nextGrid, onDone) => {
     setWinCells(new Set());
     setReelStopped([false, false, false, false, false]);
     setTeasing(false);
     setGrid(nextGrid);
-    playCardDrawSound();
     timersRef.current.forEach(clearTimeout);
     timersRef.current = [];
 
@@ -154,11 +152,7 @@ export default function SlotsGame() {
       }, delays[i]));
     }
     if (teaseAt !== null) {
-      timersRef.current.push(setTimeout(() => {
-        setTeasing(true);
-        playTurnChime();
-        announce('Ooooh! One more turtle for the bonus!');
-      }, teaseAt + 50));
+      timersRef.current.push(setTimeout(() => setTeasing(true), teaseAt + 50));
     }
     timersRef.current.push(setTimeout(() => { setTeasing(false); onDone(); },
       delays[NUM_REELS - 1] + 250));
@@ -173,7 +167,8 @@ export default function SlotsGame() {
   };
 
   /** The turtle bonus: 10 free spins at the triggering bet, all wins
-   *  doubled, 2+ turtles on a free spin add 2 more. The whole session
+   *  tripled, and 2+ turtles on a free spin retrigger for more spins on a
+   *  sliding scale (see RETRIGGER_TABLE). The whole session
    *  accrues into one payout, settled in a single write at the end.
    *  `session` is a plain object owned by this closure chain — timers run
    *  once, so there's no StrictMode double-invoke concern here. */
@@ -189,14 +184,14 @@ export default function SlotsGame() {
       const payout = Math.min(session.accrued, MAX_WIN_MULT * session.bet);
       setLastWin(payout);
       if (myUid) settleSlotsSpin(myUid, payout - session.cost);
-      playBJWinSound();
       setFlash({ kind: 'win', title: 'FREE SPINS PAID', sub: `+${payout} 🪙`, id: Date.now() });
       setFreeSpins(null);
       setSpinning(false);
     };
 
     function runOne() {
-      const { grid: g } = spinReels();
+      // Free spins inherit the triggering bet, so they keep its jackpot odds.
+      const { grid: g } = spinReels(session.bet);
       const fr = evaluateFreeSpin(g, session.bet);
       animateReels(g, () => {
         setWinCells(winCellsFor(fr.lineWins));
@@ -204,7 +199,6 @@ export default function SlotsGame() {
         session.played += 1;
         if (fr.extraSpins > 0) {
           session.total += fr.extraSpins;
-          playWinSound(); // retrigger!
         }
         setFreeSpins({ played: session.played, total: session.total, accrued: session.accrued });
         setLastWin(session.accrued);
@@ -231,7 +225,7 @@ export default function SlotsGame() {
       ? spinReelsForcedJackpot(kind.forceJackpot)
       : kind === 'buy' ? spinReelsForcedBonus()
       : kind === 'buyCoins' ? spinReelsForcedCoins()
-      : boostOn ? spinReelsBoosted() : spinReels();
+      : boostOn ? spinReelsBoosted(bet) : spinReels(bet);
     const result = evaluateSpin(nextGrid, bet);
     const bonusPrizes = result.pickEmTriggered ? rollBonusPrizes(bet) : null;
     // The top Jackpot tier pays the LIVE shared pot — fetch it fresh right
@@ -251,21 +245,18 @@ export default function SlotsGame() {
           settleSlotsSpin(myUid, result.totalWin - cost);
           settleSlotsJackpotWin(myUid, jackpotResolved.tier, jackpotResolved.amount);
         }
-        playBJWinSound();
         setJackpotWin({ ...jackpotResolved, id: Date.now() });
         setSpinning(false);
         return;
       }
 
       if (result.freeSpinsTriggered) {
-        playWinSound();
         startFreeSpins(result, bet, cost);
         return;
       }
 
       if (result.pickEmTriggered) {
         // Hold settlement until the pick-em resolves — one write per spin.
-        playWinSound();
         setPendingBonus({ bonusId: Math.random(), prizes: bonusPrizes, lineWin: result.totalWin, bet, cost });
         return;
       }
@@ -273,15 +264,12 @@ export default function SlotsGame() {
       const net = result.totalWin - cost;
       if (myUid) settleSlotsSpin(myUid, net);
       if (result.totalWin > 0) {
-        playBJWinSound();
         setFlash({
           kind: 'win',
           title: result.totalWin >= bet * 50 ? 'BIG WIN!' : 'YOU WON',
           sub: `+${result.totalWin} 🪙`,
           id: Date.now(),
         });
-      } else {
-        playBJLoseSound();
       }
       setSpinning(false);
     });
@@ -322,7 +310,6 @@ export default function SlotsGame() {
     const totalWin = pb.lineWin + bonusWin;
     setLastWin(totalWin);
     if (myUid) settleSlotsSpin(myUid, totalWin - pb.cost);
-    playBJWinSound();
     setFlash({ kind: 'win', title: 'BONUS WIN!', sub: `+${totalWin} 🪙`, id: Date.now() });
     setPendingBonus(null);
     setSpinning(false);

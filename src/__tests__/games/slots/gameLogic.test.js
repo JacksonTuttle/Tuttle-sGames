@@ -3,8 +3,9 @@ import {
   SYMBOLS, PAYTABLE, PAYLINES, REEL_STRIPS, BET_OPTIONS, BONUS_MULTS,
   NUM_REELS, NUM_ROWS, MAX_WIN_MULT, BONUS_BUY_MULT, BOOST_COST_MULT, COIN_BUY_MULT,
   BONUS_JACKPOT_MULT, BONUS_JACKPOT_CHANCE,
-  FREE_SPINS_COUNT, FREE_SPIN_WIN_MULT, RETRIGGER_TURTLES, RETRIGGER_SPINS,
+  FREE_SPINS_COUNT, FREE_SPIN_WIN_MULT, RETRIGGER_TURTLES, RETRIGGER_TABLE, retriggerSpins,
   JACKPOT_CELL_CHANCE, JACKPOT_TIER_AMOUNTS, MINOR_SHARE_OF_TRIPLE,
+  JACKPOT_FULL_ODDS_BET, jackpotCellChance,
   spinReels, gridForStops, evaluateSpin, evaluateFreeSpin, linePayout,
   rollBonusPrizes, pickSum, pickedAgain, clampBonusWin, resolveJackpotTier,
   spinReelsBoosted, spinReelsForcedBonus, spinReelsForcedCoins, spinReelsForcedJackpot,
@@ -321,6 +322,35 @@ describe('jackpot', () => {
     }
   });
 
+  it('scales diamond odds with the bet — bigger stake, better jackpot chance', () => {
+    // Required for balance, not just flavour: the tiers pay FLAT coin
+    // amounts, so a bet-independent chance would make expected jackpot
+    // value the same ~26 coins on a 1-coin spin as on a 500-coin spin —
+    // i.e. ~26x return for spamming minimum bets.
+    expect(jackpotCellChance(0)).toBe(0);
+    expect(jackpotCellChance(JACKPOT_FULL_ODDS_BET)).toBe(JACKPOT_CELL_CHANCE);
+    // Monotonically increasing across the real bet ladder.
+    for (let i = 1; i < BET_OPTIONS.length; i++) {
+      expect(jackpotCellChance(BET_OPTIONS[i]))
+        .toBeGreaterThan(jackpotCellChance(BET_OPTIONS[i - 1]));
+    }
+    // Directly proportional, so jackpot value per coin wagered is constant.
+    expect(jackpotCellChance(JACKPOT_FULL_ODDS_BET / 2))
+      .toBeCloseTo(JACKPOT_CELL_CHANCE / 2, 10);
+    // Never exceeds full odds, even above the top bet.
+    expect(jackpotCellChance(JACKPOT_FULL_ODDS_BET * 10)).toBe(JACKPOT_CELL_CHANCE);
+  });
+
+  it('a minimum-bet spin almost never overlays a diamond', () => {
+    let diamonds = 0;
+    for (let i = 0; i < 20000; i++) {
+      const { grid } = spinReels(BET_OPTIONS[0]);
+      for (const reel of grid) for (const s of reel) if (s === 'jackpot') diamonds++;
+    }
+    // 15 cells x 20000 spins x (0.015/500) ≈ 9 expected.
+    expect(diamonds).toBeLessThan(60);
+  });
+
   it('JACKPOT_TIER_AMOUNTS matches the documented flat prizes', () => {
     expect(JACKPOT_TIER_AMOUNTS).toEqual({ mini: 15000, minor: 30000, major: 50000 });
   });
@@ -424,7 +454,33 @@ describe('free spins', () => {
       ['K', 'J', '10', 'A', 'Q'],
     );
     expect(RETRIGGER_TURTLES).toBe(2);
-    expect(evaluateFreeSpin(twoTurtles, 9).extraSpins).toBe(RETRIGGER_SPINS);
+    expect(evaluateFreeSpin(twoTurtles, 9).extraSpins).toBe(RETRIGGER_TABLE[2]);
+  });
+
+  it('scales the retrigger with the turtle count — more turtles, more spins', () => {
+    // The old behaviour was a flat +2 for ANY count >= 2, which made 3, 4
+    // and 5 turtles feel identical to the bare minimum.
+    expect(retriggerSpins(0)).toBe(0);
+    expect(retriggerSpins(1)).toBe(0);
+    for (let n = 3; n <= 5; n++) {
+      expect(retriggerSpins(n)).toBeGreaterThan(retriggerSpins(n - 1));
+    }
+    expect(retriggerSpins(2)).toBe(RETRIGGER_TABLE[2]);
+    expect(retriggerSpins(5)).toBe(RETRIGGER_TABLE[5]);
+    // A full turtle screen is 15 cells; anything past 5 still pays the top tier.
+    expect(retriggerSpins(9)).toBe(RETRIGGER_TABLE[5]);
+  });
+
+  it('awards the scaled retrigger through evaluateFreeSpin', () => {
+    const threeTurtles = gridOf(
+      ['turtle', 'A', 'K', 'Q', 'J'],
+      ['10', 'turtle', 'A', 'K', 'Q'],
+      ['K', 'J', '10', 'turtle', 'A'],
+    );
+    const r = evaluateFreeSpin(threeTurtles, 9);
+    expect(r.turtleCount).toBe(3);
+    expect(r.extraSpins).toBe(RETRIGGER_TABLE[3]);
+    expect(r.extraSpins).toBeGreaterThan(RETRIGGER_TABLE[2]);
   });
 
   it('grants 10 spins on trigger', () => {

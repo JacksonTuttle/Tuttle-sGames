@@ -106,12 +106,37 @@ export const REEL_STRIPS = REEL_WEIGHTS.map(buildStrip);
 // anywhere on the screen this spin decides the tier: 3 = Mini or Minor
 // (Minor is the rarer of the two — the split is resolved separately, see
 // resolveJackpotTier), 4 = Major, 5 = the big progressive Jackpot.
-// Tuned via Monte Carlo (see gameLogic.test.js) to roughly: Mini ~1-in-1000
-// spins, Minor ~1-in-4400, Major ~1-in-16000, Jackpot ~1-in-445000.
+// Per-cell diamond chance at FULL odds. Tuned via Monte Carlo (see
+// gameLogic.test.js) to roughly: Mini ~1-in-1000 spins, Minor ~1-in-4400,
+// Major ~1-in-16000, Jackpot ~1-in-445000.
 export const JACKPOT_CELL_CHANCE = 0.015;
 
-function overlayJackpotSymbols(grid) {
-  return grid.map(reel => reel.map(sym => (Math.random() < JACKPOT_CELL_CHANCE ? 'jackpot' : sym)));
+/**
+ * Bet at which diamonds land at the full JACKPOT_CELL_CHANCE — the max bet.
+ * Below it the chance scales down in direct proportion, so **the more you
+ * bet, the better your jackpot odds**, right across the whole stake range.
+ *
+ * This scaling is required, not just flavour. The jackpot tiers pay FLAT
+ * coin amounts (15k/30k/50k and the shared pot) rather than multiples of the
+ * bet, so at a fixed chance the expected jackpot value would be ~26 coins per
+ * spin at EVERY stake — meaning a 1-coin spin returns ~26x on average and
+ * minimum-bet spamming mints unlimited coins, while the bet stepper becomes
+ * pointless. Scaling odds with the bet keeps the flat headline prizes (they
+ * read far better than "150x your bet") while making jackpot value per coin
+ * wagered identical at every level. It's the same idea as a real
+ * progressive's "bet max to qualify" rule, just smooth instead of a cliff.
+ */
+export const JACKPOT_FULL_ODDS_BET = 500;   // = the top BET_OPTIONS entry
+
+/** Per-cell diamond chance for a given bet (see JACKPOT_FULL_ODDS_BET). */
+export function jackpotCellChance(bet) {
+  const scale = Math.min(1, Math.max(0, bet) / JACKPOT_FULL_ODDS_BET);
+  return JACKPOT_CELL_CHANCE * scale;
+}
+
+function overlayJackpotSymbols(grid, bet) {
+  const p = jackpotCellChance(bet);
+  return grid.map(reel => reel.map(sym => (Math.random() < p ? 'jackpot' : sym)));
 }
 
 /** Random stop per reel → the visible 5×3 grid, with NO diamond overlay.
@@ -123,10 +148,14 @@ function spinReelsNoJackpot() {
   return { stops, grid: gridForStops(stops) };
 }
 
-/** Random stop per reel → the visible 5×3 grid. grid[reel][row], row 0 = top. */
-export function spinReels() {
+/** Random stop per reel → the visible 5×3 grid. grid[reel][row], row 0 = top.
+ *  `bet` only affects the diamond overlay odds (see jackpotCellChance); the
+ *  reel strips themselves are identical at every stake. Defaults to full
+ *  jackpot odds so callers that don't care about jackpots (tests, the
+ *  free-spin loop, which inherits the triggering bet) behave predictably. */
+export function spinReels(bet = JACKPOT_FULL_ODDS_BET) {
   const { stops, grid } = spinReelsNoJackpot();
-  return { stops, grid: overlayJackpotSymbols(grid) };
+  return { stops, grid: overlayJackpotSymbols(grid, bet) };
 }
 
 export function gridForStops(stops) {
@@ -241,8 +270,22 @@ export function resolveJackpotTier(level, currentJackpotAmount) {
 
 export const FREE_SPINS_COUNT = 10;
 export const FREE_SPIN_WIN_MULT = 3;   // every free-spin win is TRIPLED
-export const RETRIGGER_TURTLES = 2;    // 2+ turtles during a free spin…
-export const RETRIGGER_SPINS = 2;      // …add 2 more free spins
+export const RETRIGGER_TURTLES = 2;    // 2+ turtles during a free spin retriggers
+
+/**
+ * Extra free spins by turtle count on a free spin. This used to be a flat
+ * +2 for ANY count of 2 or more, which made landing 3, 4 or 5 turtles feel
+ * identical to the bare minimum — the exact opposite of how the base game
+ * treats 3 turtles (its headline trigger). The ladder now escalates hard,
+ * so a big turtle screen during the bonus is a real event.
+ */
+export const RETRIGGER_TABLE = { 2: 2, 3: 6, 4: 10, 5: 15 };
+
+/** Extra spins awarded for `turtleCount` turtles on a free spin (0 if none). */
+export function retriggerSpins(turtleCount) {
+  if (turtleCount < RETRIGGER_TURTLES) return 0;
+  return RETRIGGER_TABLE[Math.min(turtleCount, 5)] ?? RETRIGGER_TABLE[5];
+}
 
 /** One free spin at the triggering bet: line wins doubled, plus any
  *  retrigger. Coins do nothing during free spins (documented). */
@@ -251,7 +294,8 @@ export function evaluateFreeSpin(grid, bet) {
   return {
     lineWins: base.lineWins.map(w => ({ ...w, amount: w.amount * FREE_SPIN_WIN_MULT })),
     totalWin: Math.min(base.totalWin * FREE_SPIN_WIN_MULT, MAX_WIN_MULT * bet),
-    extraSpins: base.turtleCount >= RETRIGGER_TURTLES ? RETRIGGER_SPINS : 0,
+    turtleCount: base.turtleCount,
+    extraSpins: retriggerSpins(base.turtleCount),
   };
 }
 
@@ -322,8 +366,8 @@ export const BOOST_TURTLE_CHANCE = 0.35;
 
 /** A Turtle Boost spin: each reel independently swaps one visible cell to
  *  a turtle with BOOST_TURTLE_CHANCE — "highly likely", not guaranteed. */
-export function spinReelsBoosted() {
-  const { stops, grid } = spinReels();
+export function spinReelsBoosted(bet) {
+  const { stops, grid } = spinReels(bet);
   const boosted = grid.map(reel => {
     if (Math.random() >= BOOST_TURTLE_CHANCE) return reel;
     const next = [...reel];

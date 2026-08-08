@@ -37,9 +37,11 @@ export function SlotsRules() {
       <p>
         Land <strong>3 or more turtles anywhere</strong> on the screen (they
         don't need to line up) and you win <strong>10 FREE SPINS</strong> —
-        every win during them is <strong>TRIPLED</strong>. Land{' '}
-        <strong>2 or more turtles during a free spin</strong> and you get{' '}
-        <strong>2 extra spins</strong> added on. Everything the free spins win
+        every win during them is <strong>TRIPLED</strong>. Land turtles{' '}
+        <strong>during a free spin</strong> and you retrigger for more —
+        and the more you land, the bigger the top-up:{' '}
+        <strong>2 turtles = +2 spins</strong>, <strong>3 = +6</strong>,{' '}
+        <strong>4 = +10</strong>, <strong>5 = +15</strong>. Everything the free spins win
         pays out in one big total at the end. Watch for the tease: when 2
         turtles have landed and the reels are still going, they slow way
         down… one more and it's bonus time.
@@ -74,6 +76,13 @@ export function SlotsRules() {
           <tr><td>💎💎💎💎💎</td><td><strong>JACKPOT</strong></td><td>the live pot — grows every day!</td></tr>
         </tbody>
       </table>
+      <p>
+        <strong>The more you bet, the better your diamond odds.</strong>{' '}
+        Jackpot prizes are flat coin amounts rather than multiples of your
+        bet, so diamonds land in proportion to your stake — full odds at the
+        top bet (500), scaling down from there. A 1-coin spin can still hit
+        one, it's just proportionally rarer.
+      </p>
       <p>
         Three diamonds always wins Mini <em>or</em> Minor — Minor is the
         rarer of the two. All four tiers get rarer as the prize gets
