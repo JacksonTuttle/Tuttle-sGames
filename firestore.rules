@@ -238,12 +238,33 @@ service cloud.firestore {
     // purchase/claim/roll app-wide once blackjackTables/main grew large
     // enough for two unconditional reads of it (this + isValidBustSettlement)
     // to tip the total over the limit.
+    // SECURITY NOTE — why the payout is bounded as well as matched.
+    //
+    // This rule authorises a coin credit by comparing it against
+    // seats[i].lastNetChange in blackjackTables/main. That document is
+    // written by clients (the table is host-less; whoever ticks drives it),
+    // so on its own "the number matches the table" proves nothing: an
+    // attacker could write themselves a seat with an arbitrary
+    // lastNetChange and then claim exactly that. That was a live
+    // unlimited-coin exploit, reachable with two ordinary writes.
+    //
+    // Without a server the table can't be made trustworthy, so the credit is
+    // additionally bounded the same way Craps/Roulette/Slots bound theirs:
+    // scaled to the balance being paid. The multiplier is 120 because the
+    // best per-coin payout at this table is the 21+3 suited-trips side bet
+    // at 100:1, padded for headroom. A forged payout can now at most swing a
+    // balance by that much in one round instead of minting any number at
+    // will, and — since `bal` is the TARGET's balance — nobody can inflate
+    // (or drain beyond zero) somebody else's account either.
     function isValidBlackjackSettlement(uid, before, after) {
       let t = get(/databases/$(database)/documents/blackjackTables/main).data;
       let oldCoins = before.get('coins', 100);
       let newCoins = after.get('coins', 0);
+      let dCoins = newCoins - oldCoins;
       let round = after.get('bjLastSettledRound', -1);
       return round >= 0 && before.get('bjLastSettledRound', -1) != round
+        && dCoins >= -oldCoins - 10
+        && dCoins <= oldCoins * 120 + 5000
         && t.phase == 'payout' && t.roundNumber == round
         && (
           bjSeatSettles(t, 0, uid, oldCoins, newCoins) || bjSeatSettles(t, 1, uid, oldCoins, newCoins) ||
@@ -532,10 +553,16 @@ service cloud.firestore {
     match /grandPrixRooms/{roomId}/live/{racerId} {
       allow read, write: if request.auth != null;
     }
+    // The shared table is client-driven (no server), so any signed-in player
+    // has to be able to advance it. Deleting it is never part of that — it's
+    // pure griefing, and a missing table breaks the game for everyone — so
+    // only create/update are allowed here. The coin payouts this table
+    // authorises are separately bounded; see isValidBlackjackSettlement.
     match /blackjackTables/{tableId} {
       allow get: if request.auth != null;
       allow list: if false;
-      allow write: if request.auth != null;
+      allow create, update: if request.auth != null;
+      allow delete: if isAdminEmail();
     }
 
     // ── FRIENDS / SOCIAL ───────────────────────────────────────────────────────
