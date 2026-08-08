@@ -11,6 +11,23 @@
   margin-bottom: 32px;
 }
 
+/* The page itself widens on desktop for the multi-column friends grid, but
+   three tab buttons stretched to that width look absurd — keep the switcher
+   at a natural size, left-aligned under the heading. */
+@media (min-width: 1024px) {
+  .friends-subtabs {
+    max-width: 560px;
+  }
+
+  /* A friend row packs an avatar, a name, a status line and three actions.
+     The shared 280px track (Golf.css) squeezed the name down to an ellipsis
+     and left the buttons crowding the status text, so the friends list gets
+     a wider track than lobby lists do. */
+  .friends-page .golf-player-list {
+    grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
+  }
+}
+
 .friends-subtab-btn {
   flex: 1;
   position: relative;
@@ -86,6 +103,9 @@
   flex-direction: column;
   gap: 2px;
   min-width: 0;
+  /* Claim the leftover space so the name gets the room, rather than
+     collapsing to a couple of characters next to the action buttons. */
+  flex: 1;
 }
 
 .friend-row-name {
@@ -98,6 +118,11 @@
 .friend-row-status {
   font-size: 0.78rem;
   color: rgba(255,255,255,0.55);
+  /* One line — "Playing Daily Golf" wrapping to two used to shove the row
+     taller than its neighbours and crowd the action buttons. */
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .friend-row-actions {

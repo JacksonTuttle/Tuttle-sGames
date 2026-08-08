@@ -286,6 +286,9 @@ export default function GamesPage({ onOpenSettings }) {
         <span className="games-stats-cta">Tap to see everything · ⚖️ compare with friends</span>
       </button>
 
+      {/* Each group of cards is its own row so it fills the width evenly on
+          desktop — a flat grid left 2-card sections trailing dead space. */}
+      <div className="games-row">
       {/* GOLF (MINI GOLF) CARD — daily 5-hole round + weekly 18-hole course */}
       {showDg && (
         <div className="game-card" style={{ backgroundImage: "url('/golf.png')" }}>
@@ -387,8 +390,11 @@ export default function GamesPage({ onOpenSettings }) {
         </div>
       )}
 
+      </div>
+
       <div className="games-section-label">Card Games</div>
 
+      <div className="games-row">
       {/* GOLF (CARD GAME) CARD */}
       {showGolf && (
         <div className="game-card" style={{ backgroundImage: "url('/golfthecardgame.png')" }}>
@@ -479,8 +485,11 @@ export default function GamesPage({ onOpenSettings }) {
         </div>
       )}
 
+      </div>
+
       <div className="games-section-label">Family Games</div>
 
+      <div className="games-row">
       {/* DAILY WORD HUNT CARD */}
       {showWh && (
         <div className="game-card" style={{ backgroundImage: "url('/wordhunt.png')" }}>
@@ -514,8 +523,11 @@ export default function GamesPage({ onOpenSettings }) {
         </div>
       )}
 
+      </div>
+
       <div className="games-section-label">Casino Games</div>
 
+      <div className="games-row">
       {/* TUTTLE SLOT TIME CARD */}
       {showSlots && (
         <div className="game-card" style={{ backgroundImage: "url('/tuttleslottime.jpg')" }}>
@@ -663,6 +675,7 @@ export default function GamesPage({ onOpenSettings }) {
           </div>
         </div>
       )}
+      </div>
 
     </div>
   );

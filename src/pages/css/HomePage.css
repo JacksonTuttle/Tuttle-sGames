@@ -2,7 +2,7 @@
   /* Fill the full dynamic viewport — collapses correctly when iOS browser chrome hides */
   height: 100dvh;
   width: 100%;
-  max-width: 480px;
+  max-width: var(--app-max);
   margin: 0 auto;
   position: relative;
   display: flex;
@@ -27,6 +27,11 @@
   padding-bottom: calc(65px + env(safe-area-inset-bottom));
 }
 
+/* The bar itself spans the full window so it anchors the bottom of the
+   screen on any monitor; its BUTTONS are centred to the shared content
+   column by .bottom-nav-inner. Previously the whole bar was capped and the
+   buttons used space-around, which flung them into opposite corners once
+   the cap was lifted on wide screens. */
 .bottom-nav {
   height: calc(65px + env(safe-area-inset-bottom));
   padding-bottom: env(safe-area-inset-bottom);
@@ -36,17 +41,32 @@
   -webkit-backdrop-filter: blur(10px);
   backdrop-filter: blur(10px);
   display: flex;
-  justify-content: space-around;
-  align-items: flex-start;
+  justify-content: center;
   padding-top: 0;
   position: fixed;
   bottom: 0;
-  left: 50%;
-  transform: translateX(-50%);
-  width: 100%;
-  max-width: 480px;
+  left: 0;
+  right: 0;
   /* Sit above any game content */
   z-index: 50;
+}
+
+.bottom-nav-inner {
+  width: 100%;
+  max-width: var(--app-max);
+  padding: 0 var(--app-gutter);
+  display: flex;
+  justify-content: space-around;
+  align-items: flex-start;
+}
+
+/* Past the widest tier the buttons would drift apart again — keep the
+   cluster tight and centred instead. */
+@media (min-width: 1024px) {
+  .bottom-nav-inner {
+    max-width: 620px;
+    justify-content: space-between;
+  }
 }
 
 .nav-btn {
@@ -189,27 +209,11 @@
 }
 
 /* ── DESKTOP ─────────────────────────────────────────────────────────────────
-   Below 640px everything stays at full mobile width. Above 640px the whole
-   app shell widens to match .golf-container's desktop width (Golf.css) so
-   Friends/Games/Shop/Settings aren't stuck at phone width on a wide screen.
-   ──────────────────────────────────────────────────────────────────────────── */
-@media (min-width: 640px) {
-  .home-container,
-  .bottom-nav {
-    max-width: 860px;
-  }
-}
+   Width is driven entirely by --app-max (see index.css) so the shell, the
+   nav and every page share one column and line up. Nothing to override per
+   breakpoint here any more.
 
-/* Wide desktop monitors: go all the way to the edges instead of leaving
-   empty margins on either side — this tier only affects the shell
-   (Home/Games/Friends/Shop/Settings); list-heavy pages keep their own
-   comfortable reading width (ShopPage.css/SettingsPage.css cap at ~720px
-   regardless, centered within the full-width shell), and the actual game
-   tables (Craps/Roulette/Blackjack) keep their own deliberately-framed
-   widths (Craps.css/Roulette.css/Blackjack.css). */
-@media (min-width: 1024px) {
-  .home-container,
-  .bottom-nav {
-    max-width: none;
-  }
-}
+   The actual game tables (Craps/Roulette/Blackjack/Slots) keep their own
+   deliberately-framed widths in their own stylesheets — a felt table has a
+   natural size and shouldn't stretch to fill a monitor.
+   ──────────────────────────────────────────────────────────────────────────── */

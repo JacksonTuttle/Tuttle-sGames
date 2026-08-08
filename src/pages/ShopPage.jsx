@@ -26,37 +26,76 @@ function LookAt({ x = 0, y = 0, z = 0 }) {
 }
 
 /**
- * Mounts its 3D canvas only while scrolled into view, showing the item's
- * emoji as a stand-in otherwise.
+ * Shared budget of live WebGL contexts.
  *
- * Every car/ball preview is a live WebGL context, and browsers cap how
- * many can exist at once (~16 in Chrome) — past the cap the oldest are
- * silently dropped and those tiles render blank. With a catalog this size
- * (20+ 3D previews) that limit is easily blown, so canvases are created
- * and torn down as they scroll past instead of all at once. The generous
- * rootMargin means a preview is already spinning by the time it's on
- * screen.
+ * Every car/ball preview is its own context and browsers cap how many can
+ * exist at once (~16 in Chrome); past the cap the oldest are silently
+ * dropped and those tiles render blank. Scroll-gating alone isn't enough —
+ * on a wide monitor the grid is 4-5 columns, so a dozen-plus previews are
+ * on screen simultaneously. Slots are handed out first-come to whatever is
+ * in view, and released (and passed to whoever is waiting) as previews
+ * scroll away, so the count stays safely under the limit at any width.
+ */
+const PREVIEW_BUDGET = 8;
+let livePreviews = 0;
+const previewWaiters = new Set();
+
+function claimPreviewSlot(onGrant) {
+  let held = false;
+  const tryClaim = () => {
+    if (held || livePreviews >= PREVIEW_BUDGET) return;
+    held = true;
+    livePreviews++;
+    previewWaiters.delete(tryClaim);
+    // Deferred so a grant never lands synchronously inside an effect body.
+    queueMicrotask(() => onGrant());
+  };
+  previewWaiters.add(tryClaim);
+  tryClaim();
+  return () => {
+    previewWaiters.delete(tryClaim);
+    if (!held) return;
+    held = false;
+    livePreviews--;
+    const next = previewWaiters.values().next().value;
+    if (next) next();
+  };
+}
+
+/**
+ * Mounts its 3D canvas only while scrolled into view AND holding one of the
+ * shared context slots above; otherwise it shows the item's emoji. The
+ * generous rootMargin means a preview is usually already spinning by the
+ * time it reaches the screen.
  */
 function InView({ fallback, children }) {
   const boxRef = useRef(null);
   // Without IntersectionObserver there's no way to know what's on screen,
   // so start visible and never gate — decided at init, not in an effect.
-  const [visible, setVisible] = useState(() => typeof IntersectionObserver === 'undefined');
+  const noObserver = typeof IntersectionObserver === 'undefined';
+  const [inView, setInView] = useState(noObserver);
+  const [hasSlot, setHasSlot] = useState(false);
 
   useEffect(() => {
     const el = boxRef.current;
-    if (!el || typeof IntersectionObserver === 'undefined') return undefined;
+    if (!el || noObserver) return undefined;
     const io = new IntersectionObserver(
-      ([entry]) => setVisible(entry.isIntersecting),
+      ([entry]) => setInView(entry.isIntersecting),
       { rootMargin: '200px' },
     );
     io.observe(el);
     return () => io.disconnect();
-  }, []);
+  }, [noObserver]);
+
+  useEffect(() => {
+    if (!inView) return undefined;
+    const release = claimPreviewSlot(() => setHasSlot(true));
+    return () => { release(); setHasSlot(false); };
+  }, [inView]);
 
   return (
     <div ref={boxRef} className="shop-prev shop-prev-3d">
-      {visible ? children : <span className="shop-prev-idle">{fallback}</span>}
+      {hasSlot ? children : <span className="shop-prev-idle">{fallback}</span>}
     </div>
   );
 }

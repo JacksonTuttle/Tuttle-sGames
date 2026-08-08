@@ -27,7 +27,24 @@
 
   --font-display: "Fraunces", "Iowan Old Style", Georgia, serif;
   --font-body: "Manrope", -apple-system, BlinkMacSystemFont, sans-serif;
+
+  /* ── LAYOUT ────────────────────────────────────────────────────────────
+     One shared content width for the whole app, so every page lines up
+     instead of each file picking its own breakpoint. Phones get the full
+     viewport; wider screens get a bounded, centred column.
+
+     It is deliberately bounded rather than edge-to-edge: stretched across a
+     1440p monitor the nav buttons end up in opposite corners and card grids
+     trail off into dead space (which is exactly how this looked before).
+     Centred with a generous cap reads as designed at every size, and the
+     body's felt gradient fills the rest of the screen. */
+  --app-max: 100%;
+  --app-gutter: 20px;
 }
+
+@media (min-width: 640px)  { :root { --app-max: 860px;  --app-gutter: 24px; } }
+@media (min-width: 1024px) { :root { --app-max: 1140px; --app-gutter: 28px; } }
+@media (min-width: 1600px) { :root { --app-max: 1320px; --app-gutter: 32px; } }
 
 * {
   margin: 0;

@@ -291,29 +291,31 @@ export default function HomePage() {
         {tab === "settings" && <SettingsPage />}
       </div>
 
-      {/* Bottom Banner */}
+      {/* Bottom Banner — bar spans the window, buttons stay centred (see CSS) */}
       <div className="bottom-nav">
-        <button
-          className={tab === "friends" ? "nav-btn active" : "nav-btn"}
-          onClick={() => setTab("friends")}
-        >
-          👥 Friends
-          {mailCount > 0 && <span className="nav-mail-badge">{mailCount > 9 ? '9+' : mailCount}</span>}
-        </button>
+        <div className="bottom-nav-inner">
+          <button
+            className={tab === "friends" ? "nav-btn active" : "nav-btn"}
+            onClick={() => setTab("friends")}
+          >
+            👥 Friends
+            {mailCount > 0 && <span className="nav-mail-badge">{mailCount > 9 ? '9+' : mailCount}</span>}
+          </button>
 
-        <button
-          className={tab === "games" ? "nav-btn active" : "nav-btn"}
-          onClick={() => setTab("games")}
-        >
-          🎮 Games
-        </button>
+          <button
+            className={tab === "games" ? "nav-btn active" : "nav-btn"}
+            onClick={() => setTab("games")}
+          >
+            🎮 Games
+          </button>
 
-        <button
-          className={tab === "shop" ? "nav-btn active" : "nav-btn"}
-          onClick={() => setTab("shop")}
-        >
-          🛍️ Shop
-        </button>
+          <button
+            className={tab === "shop" ? "nav-btn active" : "nav-btn"}
+            onClick={() => setTab("shop")}
+          >
+            🛍️ Shop
+          </button>
+        </div>
       </div>
     </div>
   );

@@ -223,22 +223,22 @@ a.settings-item {
 }
 
 /* ── DESKTOP ──────────────────────────────────────────────────────────────
-   Shared by Settings, My Stats, and Friends (all render .settings-container)
-   — cap the content so rows/text don't stretch edge-to-edge in the wider
-   desktop shell, while still using more space than phone width. */
+   Shared by Settings, My Stats, and Friends (all render .settings-container).
+   These are label/value lists, so they get a reading-width cap rather than
+   the full shell column — a settings row stretched across 1300px puts its
+   label and its control at opposite ends of the monitor. */
 @media (min-width: 640px) {
   .settings-container {
-    max-width: 720px;
+    max-width: 760px;
     margin: 0 auto;
   }
 }
 
-/* Wide desktop monitors: go all the way to the edges like the rest of the
-   app shell — the .golf-player-list grid (Golf.css) picks up extra
-   columns here so the friends list still uses the space well instead of
-   just stretching into empty margins. */
+/* Friends is the exception: its list is a multi-column grid (.golf-player-list
+   in Golf.css), so it earns the full shell column and turns the extra space
+   into more columns instead of longer rows. */
 @media (min-width: 1024px) {
-  .settings-container {
-    max-width: none;
+  .settings-container.friends-page {
+    max-width: var(--app-max);
   }
 }

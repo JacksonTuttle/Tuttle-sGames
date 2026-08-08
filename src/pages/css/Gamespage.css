@@ -8,6 +8,14 @@
   gap: 24px;
 }
 
+/* A group of game cards under one section label. On phones it's just a
+   stack matching the page's own gap; desktop turns it into a grid (below). */
+.games-row {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
 .games-page::before {
   content: "Tuttle's Games";
   display: block;
@@ -417,18 +425,58 @@
    between rows of cards.
    ──────────────────────────────────────────────────────────────────────────── */
 @media (min-width: 640px) {
-  .games-page {
+  /* Each section is its own auto-fit grid, so its cards divide that row's
+     full width between them — 2 cards become two half-width cards rather
+     than two narrow ones with a large gap trailing off to the right, which
+     is what a single page-wide grid produced. `stretch` keeps every card in
+     a row the same height (they carry different numbers of status badges). */
+  /* 250px lets the four Casino cards share one row at 1440px wide, which is
+     what keeps the whole catalogue on a single laptop screen. Cards are 1fr
+     so shorter sections still fill their row. */
+  .games-row {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
-    gap: 20px;
-    align-items: start;
+    grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+    gap: 16px;
+    align-items: stretch;
   }
 
-  .games-page::before,
-  .games-section-label,
-  .games-streak-banner,
-  .games-stats-card,
-  .games-coins-chip {
-    grid-column: 1 / -1;
+  /* A lone card in a section shouldn't balloon to the full page width. */
+  .games-row:has(> .game-card:only-child) {
+    grid-template-columns: minmax(250px, 460px);
   }
+
+  /* Desktop is a landscape screen with far less vertical room to spare than
+     a phone, so the whole page tightens up: shorter cards, smaller gaps.
+     The goal is the entire catalogue on one screen at 1440x900 — a laptop
+     shouldn't have to scroll to discover that Casino Games exists. */
+  .games-page {
+    gap: 12px;
+    padding-top: calc(16px + env(safe-area-inset-top));
+    padding-bottom: 12px;
+  }
+
+  .game-card {
+    min-height: 84px;
+    padding: 12px 16px;
+  }
+
+  /* Stacked status badges are what drive a row's height (Racing carries
+     two); letting them sit inline keeps the tallest card short. */
+  .game-header h2 { flex-wrap: wrap; row-gap: 4px; }
+
+  /* A one-line pill, not a banner stretched across the whole column. */
+  .games-streak-banner {
+    align-self: flex-start;
+    padding: 7px 16px;
+    font-size: 0.88rem;
+    margin-top: 0;
+  }
+
+  .games-page::before {
+    font-size: 1.7rem;
+    margin-bottom: 0;
+  }
+
+  .games-stats-card { padding: 10px 14px; gap: 6px; }
+  .games-section-label { margin: 2px 0 0; }
 }
