@@ -14,25 +14,36 @@ import { formatPlaytime } from './format';
 
 const toPar = (n) => (n === 0 ? 'E' : n > 0 ? `+${n}` : String(n));
 
-/** Daily games folded into the overall record, in section order. */
-const DAILY_KEYS = ['dailyGolf', 'dailyRacer', 'dailyWordHunt'];
+/**
+ * Placement-scored games folded into the overall record, in section order,
+ * paired with the field each one counts its rounds in (Grand Prix counts
+ * races; the dailies count rounds played).
+ */
+const PLACEMENT_GAMES = [
+  ['dailyGolf',     'played'],
+  ['dailyRacer',    'played'],
+  ['dailyWordHunt', 'played'],
+  ['grandPrix',     'races'],
+];
 
 /**
- * The whole-account record: every multiplayer result plus every daily round.
+ * The whole-account record: every multiplayer result, every daily round, and
+ * every Grand Prix race.
  *
  * Multiplayer games store an explicit { wins, losses } pair, so they add in
- * directly. Daily games don't have a loss counter at all — they only ever
- * record placements — so a day is scored here the same way the player reads
- * a leaderboard: finishing 1st is a win, and every other outcome is a loss,
- * including 4th and worse, and including a DNF. That makes losses a
- * derived number (rounds played minus firsts) rather than a stored one.
+ * directly. The placement-scored games have no loss counter at all — they
+ * only ever record finishing positions — so a round is scored here the same
+ * way the player reads a leaderboard: finishing 1st is a win, and every
+ * other outcome is a loss, including 4th and worse, including a DNF, and
+ * including a podium that wasn't a win. That makes losses a derived number
+ * (rounds played minus firsts) rather than a stored one.
  *
- * `played` is floored at the win count per game. A daily game's wins and its
- * rounds-played come from different places — placements settle a day late,
- * and `golfPlayed` was added to the schema after golfWins already existed —
- * so a player can legitimately hold more firsts than the counter knows
- * about. Taking the max keeps every win visible and keeps losses from ever
- * going negative; the alternative (clamping wins) would silently delete
+ * Rounds played is floored at the win count per game. A game's wins and its
+ * rounds counter come from different places — daily placements settle a day
+ * late, and `golfPlayed` was added to the schema after golfWins already
+ * existed — so a player can legitimately hold more firsts than the counter
+ * knows about. Taking the max keeps every win visible and keeps losses from
+ * ever going negative; the alternative (clamping wins) would silently delete
  * medals people actually earned.
  */
 export function overallRecord(stats) {
@@ -44,12 +55,12 @@ export function overallRecord(stats) {
 
   let wins = totals.wins;
   let played = totals.wins + totals.losses;
-  for (const key of DAILY_KEYS) {
-    const daily = stats?.[key];
-    if (!daily) continue;
-    const dailyWins = daily.wins || 0;
-    wins   += dailyWins;
-    played += Math.max(daily.played || 0, dailyWins);
+  for (const [key, roundsField] of PLACEMENT_GAMES) {
+    const game = stats?.[key];
+    if (!game) continue;
+    const gameWins = game.wins || 0;
+    wins   += gameWins;
+    played += Math.max(game[roundsField] || 0, gameWins);
   }
 
   return {

@@ -20,10 +20,16 @@ const mkStats = (over = {}) => ({
 });
 
 describe('overallRecord', () => {
-  it('sums multiplayer games and every daily round, and derives the win rate', () => {
-    // multiplayer 6W–6L (12) + daily rounds 10 + 5 + 7 = 34 played.
-    // Wins are firsts only: 6 multiplayer + 2 golf + 0 racer + 4 word hunt = 12.
-    expect(overallRecord(mkStats())).toEqual({ wins: 12, losses: 22, played: 34, winRate: 35 });
+  it('sums multiplayer games, every daily round and every GP race', () => {
+    // multiplayer 6W–6L (12) + daily rounds 10 + 5 + 7 + 8 GP races = 42 played.
+    // Wins are firsts only: 6 multiplayer + 2 golf + 0 racer + 4 word hunt + 3 GP = 15.
+    expect(overallRecord(mkStats())).toEqual({ wins: 15, losses: 27, played: 42, winRate: 36 });
+  });
+
+  it('counts a Grand Prix podium that was not a win as a loss', () => {
+    // 5 races, 1 won, 4 podiums: the 3 non-winning podiums are still losses.
+    const gp = { games: {}, grandPrix: { races: 5, wins: 1, podiums: 4 } };
+    expect(overallRecord(gp)).toMatchObject({ wins: 1, losses: 4, played: 5 });
   });
 
   it('counts a daily round that was not won as a loss', () => {
@@ -161,8 +167,8 @@ describe('statsHeadline (Games-page card)', () => {
 
   it('leads with record and win rate once games have been played', () => {
     const chips = statsHeadline(mkStats());
-    expect(chips.find(c => c.key === 'wins').value).toBe('12');
-    expect(chips.find(c => c.key === 'rate').value).toBe('35%');
+    expect(chips.find(c => c.key === 'wins').value).toBe('15');
+    expect(chips.find(c => c.key === 'rate').value).toBe('36%');
   });
 
   it('shows a record for a daily-only player who has never played multiplayer', () => {
