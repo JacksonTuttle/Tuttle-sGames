@@ -36,6 +36,27 @@ export function nextBonusAmount(lastBonusDate, bonusStreak) {
   return DAILY_BONUS_AMOUNT * nextBonusStreak(lastBonusDate, bonusStreak);
 }
 
+/**
+ * How many days in a row the player has shown up — the "Daily Streak".
+ *
+ * `bonusStreak` on its own is only correct immediately after a claim: it
+ * keeps its old value until the next claim rewrites it, so a player who
+ * vanished for a week would still read as a 6-day streak. This resolves it
+ * against today's date instead:
+ *   claimed today      → the stored streak, live
+ *   claimed yesterday  → the stored streak, still alive (today's claim pending)
+ *   anything older     → 0, the streak is broken
+ *
+ * The daily-bonus modal blocks the Games page until it's claimed, so
+ * "claimed today" and "played today" are the same thing in practice.
+ */
+export function currentDailyStreak(lastBonusDate, bonusStreak) {
+  if (!lastBonusDate) return 0;
+  if (lastBonusDate === bonusDateStr()) return bonusStreak || 0;
+  if (lastBonusDate === bonusYesterdayStr()) return bonusStreak || 0;
+  return 0;
+}
+
 /** Reads (and lazily initializes) a user's coin balance. */
 export async function getOrInitUserCoins(uid) {
   if (!uid) return STARTING_COINS;

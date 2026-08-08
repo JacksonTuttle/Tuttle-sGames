@@ -3,8 +3,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { ChevronDown, ChevronUp } from "lucide-react";
 import { auth } from "../firebase";
 import { isAdmin, isBetaEmail, listenGameStatus, listenBetaEmails, statusFor, HIDDEN_FOR_NON_ADMIN, HIDDEN_FOR_BETA } from "../utils/admin";
-import { fetchWinStreak } from "../utils/winStreak";
-import { listenUserCoins, claimDailyBonus, canClaimDailyBonus, bonusDateStr, nextBonusAmount, DAILY_BONUS_AMOUNT } from "../utils/coins";
+import { listenUserCoins, claimDailyBonus, canClaimDailyBonus, bonusDateStr, nextBonusAmount, currentDailyStreak, DAILY_BONUS_AMOUNT } from "../utils/coins";
 import { settleDailyPlacements, settleWeeklyPlacements } from "../utils/dailyGolf";
 import { settleDailyRacerPlacements } from "../utils/dailyRacer";
 import { settleDailyWordHuntPlacements } from "../utils/dailyWordHunt";
@@ -44,21 +43,12 @@ export default function GamesPage({ onOpenSettings }) {
   const admin = isAdmin(auth.currentUser);
 
   const [gameStatus, setGameStatus] = useState({});
-  const [winStreak, setWinStreak] = useState(0);
   const [betaEmails, setBetaEmailsState] = useState([]);
 
   const beta = isBetaEmail(auth.currentUser?.email, betaEmails);
 
   useEffect(() => listenGameStatus(setGameStatus), []);
   useEffect(() => listenBetaEmails(setBetaEmailsState), []);
-
-  useEffect(() => {
-    const uid = auth.currentUser?.uid;
-    if (!uid) return;
-    let cancelled = false;
-    fetchWinStreak(uid).then(streak => { if (!cancelled) setWinStreak(streak); });
-    return () => { cancelled = true; };
-  }, []);
 
   // ── Daily coin bonus — resets at midnight CT, claimable right from here ───
   const [coinsData, setCoinsData] = useState({ coins: 0, lastBonusDate: undefined, bonusStreak: 0 });
@@ -99,6 +89,11 @@ export default function GamesPage({ onOpenSettings }) {
   const bonusReady = claimHandledFor !== bonusDateStr()
     && coinsData.lastBonusDate !== undefined
     && canClaimDailyBonus(coinsData.lastBonusDate);
+
+  // Days-in-a-row shown at the top of the page. Derived from the same
+  // bonus-claim record the streak payout uses, so the number here always
+  // matches the "Day N streak" in the claim modal.
+  const dailyStreak = currentDailyStreak(coinsData.lastBonusDate, coinsData.bonusStreak);
 
   // ── Placement winnings (top-3 on Daily Golf/Weekly Golf/Daily Racer) ──────
   // Each settle*Placements(uid) call is a no-op unless that game has an
@@ -251,9 +246,9 @@ export default function GamesPage({ onOpenSettings }) {
         </div>
       )}
 
-      {winStreak > 0 && (
+      {dailyStreak > 0 && (
         <div className="games-streak-banner">
-          🔥 Win Streak: <strong>{winStreak}</strong>
+          🔥 Daily Streak: <strong>{dailyStreak}</strong> day{dailyStreak === 1 ? '' : 's'} in a row
         </div>
       )}
 

@@ -13,6 +13,7 @@ import { useRef, useMemo, useLayoutEffect } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { TRACK_WIDTH, WALL_GAP } from './utils/tracks';
+import { themeForTrack } from './utils/themes';
 import { stepCar, MAX_SPEED } from './utils/physics';
 
 const ROAD_Y = 0.02;
@@ -262,7 +263,8 @@ function trackClearance(track, x, z) {
 }
 
 // A ring of low-poly peaks well outside the walls — a mountain backdrop.
-export function Mountains({ track }) {
+export function Mountains({ track, rock = '#5a6b57' }) {
+  const rockBase = useMemo(() => new THREE.Color(rock), [rock]);
   const peaks = useMemo(() => {
     const rand = seededRand(trackSeed(track.name, 0x9e3779b9));
     const xs = track.points.map(p => p.x), zs = track.points.map(p => p.z);
@@ -290,7 +292,7 @@ export function Mountains({ track }) {
         <group key={i} position={[p.x, 0, p.z]}>
           <mesh position={[0, p.h / 2, 0]}>
             <coneGeometry args={[p.r, p.h, 6]} />
-            <meshLambertMaterial color={new THREE.Color(0.32 * p.tint, 0.37 * p.tint, 0.33 * p.tint)} />
+            <meshLambertMaterial color={rockBase.clone().multiplyScalar(p.tint)} />
           </mesh>
           {p.snow && (
             <mesh position={[0, p.h * 0.86, 0]}>
@@ -450,7 +452,7 @@ export function Grandstands({ track }) {
 
 // Sparse pine trees along both edges of the track, outside the wall — two
 // instanced draw calls (trunks + foliage) no matter how many trees there are.
-export function Trees({ track }) {
+export function Trees({ track, foliage: foliageColor = '#2f6b34', trunk: trunkColor = '#5b4630' }) {
   const trees = useMemo(() => {
     const rand = seededRand(trackSeed(track.name, 0x51ed270b));
     const pts = track.points;
@@ -478,6 +480,7 @@ export function Trees({ track }) {
 
   const trunkRef = useRef();
   const foliageRef = useRef();
+  const base = useMemo(() => new THREE.Color(foliageColor), [foliageColor]);
 
   // Layout effect — see the same note in GrandstandCrowd: this must land
   // before the first paint so trees don't flash at the world origin first.
@@ -498,18 +501,20 @@ export function Trees({ track }) {
         new THREE.Vector3(t.s, t.s, t.s),
       );
       foliage.setMatrixAt(i, m);
-      foliage.setColorAt(i, new THREE.Color(0.15 * t.tint, 0.36 * t.tint, 0.18 * t.tint));
+      // Per-tree tint around the theme's base foliage color, so a stand
+      // reads as many individual trees rather than one flat green mass.
+      foliage.setColorAt(i, base.clone().multiplyScalar(t.tint));
     });
     trunk.instanceMatrix.needsUpdate = true;
     foliage.instanceMatrix.needsUpdate = true;
     if (foliage.instanceColor) foliage.instanceColor.needsUpdate = true;
-  }, [trees]);
+  }, [trees, base]);
 
   return (
     <>
       <instancedMesh ref={trunkRef} args={[null, null, trees.length]} castShadow>
         <cylinderGeometry args={[0.22, 0.28, 2.2, 6]} />
-        <meshLambertMaterial color="#5b4630" />
+        <meshLambertMaterial color={trunkColor} />
       </instancedMesh>
       <instancedMesh ref={foliageRef} args={[null, null, trees.length]} castShadow>
         <coneGeometry args={[1.5, 3.6, 7]} />
@@ -795,50 +800,21 @@ export function NeonTrim({ track }) {
 // Shared by both Daily Racer and Grand Prix so a track's look (and any future
 // theme) only has to be defined once.
 export function TrackEnvironment({ track }) {
-  if (track.theme === 'vegas') {
-    return (
-      <>
-        <color attach="background" args={['#0a0d1c']} />
-        <fog attach="fog" args={['#141a30', 260, 800]} />
-        <hemisphereLight skyColor="#3d4f8c" groundColor="#14131f" intensity={0.85} />
-        <directionalLight
-          position={[-70, 150, -50]}
-          intensity={0.55}
-          color="#b7c8ff"
-          castShadow
-          shadow-mapSize={[1024, 1024]}
-          shadow-camera-near={10}
-          shadow-camera-far={400}
-          shadow-camera-left={-160}
-          shadow-camera-right={160}
-          shadow-camera-top={160}
-          shadow-camera-bottom={-160}
-        />
-        <ambientLight intensity={0.55} color="#5a4a8c" />
-
-        {/* Lit-up asphalt city ground instead of grass — still night, but bright enough to actually see the track */}
-        <mesh position={[0, -0.02, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
-          <planeGeometry args={[2600, 2600]} />
-          <meshLambertMaterial color="#22242f" />
-        </mesh>
-
-        <VegasSkyline track={track} />
-        <VegasSphere track={track} />
-        <BellagioFountain track={track} />
-        <NeonTrim track={track} />
-        <Grandstands track={track} />
-      </>
-    );
-  }
-
+  const th = themeForTrack(track);
+  const sc = th.scenery ?? {};
   return (
     <>
-      <color attach="background" args={['#a9c6dd']} />
-      <fog attach="fog" args={['#a9c6dd', 260, 900]} />
-      <hemisphereLight skyColor="#bcd8f5" groundColor="#3f5e35" intensity={0.85} />
+      <color attach="background" args={[th.sky]} />
+      <fog attach="fog" args={[th.sky, th.fogNear, th.fogFar]} />
+      <hemisphereLight
+        skyColor={th.hemi.sky}
+        groundColor={th.hemi.ground}
+        intensity={th.hemi.intensity}
+      />
       <directionalLight
-        position={[80, 120, 40]}
-        intensity={1.3}
+        position={th.sun.pos}
+        intensity={th.sun.intensity}
+        color={th.sun.color}
         castShadow
         shadow-mapSize={[1024, 1024]}
         shadow-camera-near={10}
@@ -848,15 +824,26 @@ export function TrackEnvironment({ track }) {
         shadow-camera-top={160}
         shadow-camera-bottom={-160}
       />
+      {th.ambient && <ambientLight intensity={th.ambient.intensity} color={th.ambient.color} />}
 
       <mesh position={[0, -0.02, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
         <planeGeometry args={[2600, 2600]} />
-        <meshLambertMaterial color="#4a6b3f" />
+        <meshLambertMaterial color={th.ground} />
       </mesh>
 
-      <Mountains track={track} />
-      <Grandstands track={track} />
-      <Trees track={track} />
+      {sc.mountains && <Mountains track={track} rock={th.rock} />}
+      {sc.grandstands && <Grandstands track={track} />}
+      {sc.trees && <Trees track={track} foliage={th.foliage} trunk={th.trunk} />}
+
+      {/* Hand-placed Strip props — only the Vegas circuit uses these. */}
+      {sc.vegas && (
+        <>
+          <VegasSkyline track={track} />
+          <VegasSphere track={track} />
+          <BellagioFountain track={track} />
+          <NeonTrim track={track} />
+        </>
+      )}
     </>
   );
 }

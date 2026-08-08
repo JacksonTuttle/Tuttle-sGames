@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   SYMBOLS, PAYTABLE, PAYLINES, REEL_STRIPS, BET_OPTIONS, BONUS_MULTS,
   NUM_REELS, NUM_ROWS, MAX_WIN_MULT, BONUS_BUY_MULT, BOOST_COST_MULT, COIN_BUY_MULT,
+  BONUS_JACKPOT_MULT, BONUS_JACKPOT_CHANCE,
   FREE_SPINS_COUNT, FREE_SPIN_WIN_MULT, RETRIGGER_TURTLES, RETRIGGER_SPINS,
   JACKPOT_CELL_CHANCE, JACKPOT_TIER_AMOUNTS, MINOR_SHARE_OF_TRIPLE,
   spinReels, gridForStops, evaluateSpin, evaluateFreeSpin, linePayout,
@@ -356,9 +357,24 @@ describe('bonus game', () => {
       const agains = prizes.filter(p => p.kind === 'again');
       expect(agains).toHaveLength(1);
       for (const p of prizes) {
-        if (p.kind === 'coins') expect(BONUS_MULTS).toContain(p.amount / 10);
+        if (p.kind === 'coins') {
+          expect([...BONUS_MULTS, BONUS_JACKPOT_MULT]).toContain(p.amount / 10);
+        }
       }
     }
+  });
+
+  it('hides a rare 50× coin — present sometimes, never common', () => {
+    let rounds = 0;
+    const N = 4000;
+    for (let i = 0; i < N; i++) {
+      const prizes = rollBonusPrizes(10);
+      if (prizes.some(p => p.kind === 'coins' && p.amount === BONUS_JACKPOT_MULT * 10)) rounds++;
+    }
+    const pct = rounds / N;
+    // ~8 coin slots at BONUS_JACKPOT_CHANCE each ≈ 15% of rounds show one.
+    expect(pct).toBeGreaterThan(0.05);
+    expect(pct).toBeLessThan(0.40);
   });
 
   it('pickSum counts coins only — the AGAIN prize itself pays nothing', () => {
@@ -419,7 +435,7 @@ describe('free spins', () => {
 describe('bonus purchases', () => {
   it('pins the purchase prices — each must stay above its feature\'s average value', () => {
     expect(BONUS_BUY_MULT).toBe(24); // avg free-spins session ≈ 20× bet
-    expect(COIN_BUY_MULT).toBe(20);  // avg pick-em incl. the AGAIN chain ≈ 17× bet
+    expect(COIN_BUY_MULT).toBe(26);  // avg pick-em incl. AGAIN chain + 50× coin ≈ 21× bet
     expect(BOOST_COST_MULT).toBe(6);
   });
 
@@ -492,7 +508,9 @@ describe('spin fuzz + return-rate sanity', () => {
       }
       return Math.min(won, MAX_WIN_MULT * bet);
     };
-    const meanMult = BONUS_MULTS.reduce((a, b) => a + b, 0) / BONUS_MULTS.length;
+    const plainMean = BONUS_MULTS.reduce((a, b) => a + b, 0) / BONUS_MULTS.length;
+    // Each coin slot is the 50× with BONUS_JACKPOT_CHANCE, else a plain draw.
+    const meanMult = BONUS_JACKPOT_CHANCE * BONUS_JACKPOT_MULT + (1 - BONUS_JACKPOT_CHANCE) * plainMean;
     for (let i = 0; i < n; i++) {
       const { grid } = spinReels();
       const r = evaluateSpin(grid, bet);

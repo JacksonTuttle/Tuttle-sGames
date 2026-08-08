@@ -1,37 +1,81 @@
+/**
+ * MyStatsPage — your own record, plus a side-by-side "Compare" mode against
+ * any friend.
+ *
+ * Both views render from the same section definitions in utils/statsView.js,
+ * so a stat only has to be described once to appear in each.
+ */
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { auth } from '../firebase';
 import { fetchStats } from '../utils/winStreak';
-import { formatPlaytime } from '../utils/format';
+import { fetchFriendUids, fetchUserProfiles } from '../utils/friends';
+import { statsSections, perGameRows, compareSections } from '../utils/statsView';
+import PlayerAvatar from '../components/PlayerAvatar';
 import LoadingDots from '../components/LoadingDots';
 import './css/SettingsPage.css';
+import './css/MyStatsPage.css';
 
 const GAME_LABELS = { golf: 'Golf', fivecrowns: 'Five Crowns' };
 
 export default function MyStatsPage() {
   const navigate = useNavigate();
   const uid = auth.currentUser?.uid;
+
   const [stats, setStats] = useState(null);
+  const [friends, setFriends] = useState(null);       // [{ uid, displayName, photoURL }]
+  const [picking, setPicking] = useState(false);      // friend-picker open
+  const [rival, setRival] = useState(null);           // { profile, stats } | null
+  const [rivalLoading, setRivalLoading] = useState(false);
 
   useEffect(() => {
-    if (!uid) return;
+    if (!uid) return undefined;
     let cancelled = false;
     fetchStats(uid).then(s => { if (!cancelled) setStats(s); });
     return () => { cancelled = true; };
   }, [uid]);
 
-  const games = stats?.games || {};
-  const totals = Object.values(games).reduce((acc, g) => ({
-    wins: acc.wins + (g.wins || 0),
-    losses: acc.losses + (g.losses || 0),
-  }), { wins: 0, losses: 0 });
-  const played = totals.wins + totals.losses;
-  const winRate = played > 0 ? Math.round((totals.wins / played) * 100) : 0;
+  // Friend list is only needed once Compare is tapped — fetched lazily there.
+  const openPicker = async () => {
+    setPicking(true);
+    if (friends) return;
+    try {
+      const uids = await fetchFriendUids(uid);
+      // fetchUserProfiles returns an array of { uid, ...doc } — key it so the
+      // list keeps the friend order rather than Firestore's chunked order.
+      const byUid = Object.fromEntries((await fetchUserProfiles(uids)).map(p => [p.uid, p]));
+      setFriends(uids.map(u => ({
+        uid: u,
+        displayName: byUid[u]?.displayName || 'Player',
+        photoURL: byUid[u]?.photoURL || null,
+      })).sort((a, b) => a.displayName.localeCompare(b.displayName)));
+    } catch {
+      setFriends([]);
+    }
+  };
+
+  const pickFriend = async (f) => {
+    setPicking(false);
+    setRivalLoading(true);
+    try {
+      const s = await fetchStats(f.uid);
+      setRival({ profile: f, stats: s });
+    } catch {
+      setRival(null);
+    }
+    setRivalLoading(false);
+  };
+
+  const myName = auth.currentUser?.displayName || 'You';
+  const comparing = !!rival;
+  const sections = stats ? statsSections(stats) : [];
+  const gameRows = stats ? perGameRows(stats, GAME_LABELS) : [];
+  const cmp = comparing ? compareSections(stats, rival.stats) : [];
 
   return (
     <div className="settings-container">
       <div className="settings-content">
-        <div style={{ display: 'flex', alignItems: 'center', marginBottom: 26 }}>
+        <div style={{ display: 'flex', alignItems: 'center', marginBottom: 20 }}>
           <button
             onClick={() => navigate('/home')}
             aria-label="Back"
@@ -39,147 +83,102 @@ export default function MyStatsPage() {
           >
             &#8592;
           </button>
-          <h1 className="settings-title" style={{ margin: 0 }}>My Stats</h1>
+          <h1 className="settings-title" style={{ margin: 0 }}>
+            {comparing ? 'Compare Stats' : 'My Stats'}
+          </h1>
         </div>
 
         {!stats ? (
           <div className="golf-info"><LoadingDots /></div>
         ) : (
           <>
-            <div className="settings-section">
-              <h2 className="settings-section-label">Win Streak</h2>
-              <div className="golf-score-row">
-                <span>🔥 Current Streak</span>
-                <span><strong>{stats.winStreak}</strong></span>
+            {/* ── COMPARE CONTROL ── */}
+            {!comparing ? (
+              <button className="stats-compare-btn" onClick={openPicker}>
+                ⚖️ Compare with a friend
+              </button>
+            ) : (
+              <div className="stats-compare-head">
+                <div className="stats-compare-who">
+                  <PlayerAvatar name={myName} photoURL={auth.currentUser?.photoURL} className="stats-cmp-avatar" />
+                  <span>{myName}</span>
+                </div>
+                <span className="stats-vs">VS</span>
+                <div className="stats-compare-who">
+                  <PlayerAvatar name={rival.profile.displayName} photoURL={rival.profile.photoURL} className="stats-cmp-avatar" />
+                  <span>{rival.profile.displayName}</span>
+                </div>
+                <button className="stats-compare-exit" onClick={() => setRival(null)}>✕</button>
               </div>
-              <div className="golf-score-row">
-                <span>🏆 Longest Streak</span>
-                <span><strong>{stats.longestWinStreak}</strong></span>
-              </div>
-              <div className="golf-score-row">
-                <span>⏱️ Time Played</span>
-                <span><strong>{formatPlaytime(stats.totalPlaySeconds)}</strong></span>
-              </div>
-            </div>
+            )}
 
-            <div className="settings-section">
-              <h2 className="settings-section-label">Overall Record</h2>
-              <div className="golf-score-row">
-                <span>Games Played</span>
-                <span><strong>{played}</strong></span>
-              </div>
-              <div className="golf-score-row">
-                <span>Wins</span>
-                <span><strong>{totals.wins}</strong></span>
-              </div>
-              <div className="golf-score-row">
-                <span>Losses</span>
-                <span><strong>{totals.losses}</strong></span>
-              </div>
-              <div className="golf-score-row">
-                <span>Win Rate</span>
-                <span><strong>{winRate}%</strong></span>
-              </div>
-            </div>
+            {rivalLoading && <div className="golf-info"><LoadingDots /></div>}
 
-            {Object.keys(games).length > 0 && (
-              <div className="settings-section">
-                <h2 className="settings-section-label">By Game</h2>
-                {Object.entries(games).map(([key, g]) => (
-                  <div className="golf-score-row" key={key}>
-                    <span>{GAME_LABELS[key] || key}</span>
-                    <span><strong>{g.wins || 0}W</strong> – {g.losses || 0}L</span>
+            {/* ── FRIEND PICKER ── */}
+            {picking && (
+              <div className="stats-picker-overlay" onClick={() => setPicking(false)}>
+                <div className="stats-picker" onClick={e => e.stopPropagation()}>
+                  <h2 className="settings-section-label" style={{ marginTop: 0 }}>Compare with…</h2>
+                  {!friends ? (
+                    <div className="golf-info"><LoadingDots /></div>
+                  ) : friends.length === 0 ? (
+                    <p className="dg-lb-empty">
+                      No friends yet — add some from a leaderboard or the Friends page first!
+                    </p>
+                  ) : (
+                    friends.map(f => (
+                      <button key={f.uid} className="stats-picker-row" onClick={() => pickFriend(f)}>
+                        <PlayerAvatar name={f.displayName} photoURL={f.photoURL} className="stats-cmp-avatar" />
+                        <span>{f.displayName}</span>
+                      </button>
+                    ))
+                  )}
+                  <button className="stats-picker-cancel" onClick={() => setPicking(false)}>Cancel</button>
+                </div>
+              </div>
+            )}
+
+            {/* ── COMPARE VIEW ── */}
+            {comparing && !rivalLoading && cmp.map(sec => (
+              <div className="settings-section" key={sec.key}>
+                <h2 className="settings-section-label">{sec.label}</h2>
+                {sec.rows.map(r => (
+                  <div className="stats-cmp-row" key={r.key}>
+                    <span className={`stats-cmp-val${r.winner === 'mine' ? ' win' : ''}`}>{r.mineDisplay}</span>
+                    <span className="stats-cmp-label">{r.label}</span>
+                    <span className={`stats-cmp-val${r.winner === 'theirs' ? ' win' : ''}`}>{r.theirsDisplay}</span>
                   </div>
                 ))}
               </div>
-            )}
+            ))}
 
-            {stats.dailyGolf && stats.dailyGolf.played > 0 && (
-              <div className="settings-section">
-                <h2 className="settings-section-label">Golf — Daily</h2>
-                <div className="golf-score-row">
-                  <span>Rounds Played</span>
-                  <span><strong>{stats.dailyGolf.played}</strong></span>
-                </div>
-                {stats.dailyGolf.best !== null && (
-                  <div className="golf-score-row">
-                    <span>Best Round</span>
-                    <span><strong>{stats.dailyGolf.best}</strong>{typeof stats.dailyGolf.bestToPar === 'number' && (
-                      <> ({stats.dailyGolf.bestToPar === 0 ? 'E' : stats.dailyGolf.bestToPar > 0 ? `+${stats.dailyGolf.bestToPar}` : stats.dailyGolf.bestToPar})</>
-                    )}</span>
+            {/* ── SOLO VIEW ── */}
+            {!comparing && (
+              <>
+                {sections.map(sec => (
+                  <div className="settings-section" key={sec.key}>
+                    <h2 className="settings-section-label">{sec.label}</h2>
+                    {sec.rows.map(r => (
+                      <div className="golf-score-row" key={r.key}>
+                        <span>{r.label}</span>
+                        <span><strong>{r.display ?? r.value ?? '—'}</strong></span>
+                      </div>
+                    ))}
+                  </div>
+                ))}
+
+                {gameRows.length > 0 && (
+                  <div className="settings-section">
+                    <h2 className="settings-section-label">By Game</h2>
+                    {gameRows.map(r => (
+                      <div className="golf-score-row" key={r.key}>
+                        <span>{r.label}</span>
+                        <span><strong>{r.display}</strong></span>
+                      </div>
+                    ))}
                   </div>
                 )}
-                <div className="golf-score-row">
-                  <span>🥇 Daily Wins</span>
-                  <span><strong>{stats.dailyGolf.wins}</strong></span>
-                </div>
-                <div className="golf-score-row">
-                  <span>🥈 Runner-ups</span>
-                  <span><strong>{stats.dailyGolf.runnerUps}</strong></span>
-                </div>
-                <div className="golf-score-row">
-                  <span>🥉 Third Places</span>
-                  <span><strong>{stats.dailyGolf.thirds}</strong></span>
-                </div>
-              </div>
-            )}
-
-            {stats.dailyRacer && (stats.dailyRacer.wins + stats.dailyRacer.runnerUps + stats.dailyRacer.thirds) > 0 && (
-              <div className="settings-section">
-                <h2 className="settings-section-label">Daily Time Trial</h2>
-                <div className="golf-score-row">
-                  <span>🥇 Daily Wins</span>
-                  <span><strong>{stats.dailyRacer.wins}</strong></span>
-                </div>
-                <div className="golf-score-row">
-                  <span>🥈 Runner-ups</span>
-                  <span><strong>{stats.dailyRacer.runnerUps}</strong></span>
-                </div>
-                <div className="golf-score-row">
-                  <span>🥉 Third Places</span>
-                  <span><strong>{stats.dailyRacer.thirds}</strong></span>
-                </div>
-              </div>
-            )}
-
-            {stats.dailyWordHunt && (stats.dailyWordHunt.wins + stats.dailyWordHunt.runnerUps + stats.dailyWordHunt.thirds) > 0 && (
-              <div className="settings-section">
-                <h2 className="settings-section-label">Daily Word Hunt</h2>
-                <div className="golf-score-row">
-                  <span>🥇 Daily Wins</span>
-                  <span><strong>{stats.dailyWordHunt.wins}</strong></span>
-                </div>
-                <div className="golf-score-row">
-                  <span>🥈 Runner-ups</span>
-                  <span><strong>{stats.dailyWordHunt.runnerUps}</strong></span>
-                </div>
-                <div className="golf-score-row">
-                  <span>🥉 Third Places</span>
-                  <span><strong>{stats.dailyWordHunt.thirds}</strong></span>
-                </div>
-              </div>
-            )}
-
-            {stats.grandPrix && stats.grandPrix.races > 0 && (
-              <div className="settings-section">
-                <h2 className="settings-section-label">Grand Prix</h2>
-                <div className="golf-score-row">
-                  <span>🏁 Races</span>
-                  <span><strong>{stats.grandPrix.races}</strong></span>
-                </div>
-                <div className="golf-score-row">
-                  <span>🥇 Wins</span>
-                  <span><strong>{stats.grandPrix.wins}</strong></span>
-                </div>
-                <div className="golf-score-row">
-                  <span>🏆 Podiums (Top 3)</span>
-                  <span><strong>{stats.grandPrix.podiums}</strong></span>
-                </div>
-                <div className="golf-score-row">
-                  <span>Win Rate</span>
-                  <span><strong>{Math.round((stats.grandPrix.wins / stats.grandPrix.races) * 100)}%</strong></span>
-                </div>
-              </div>
+              </>
             )}
           </>
         )}

@@ -260,9 +260,16 @@ export function evaluateFreeSpin(grid, bet) {
 // Coin-prize multipliers (of the total bet) hidden behind the coins. One
 // of the 9 slots is always the 🔄 AGAIN prize instead — reveal it among
 // your 3 picks (a 1-in-3 chance) and a whole fresh round starts for free.
-// With that retrigger chain (expected ~1.5 rounds), an average bonus pays
-// roughly 17× the bet.
+// With that retrigger chain (expected ~1.5 rounds) plus the rare 50× coin
+// below, an average bonus pays roughly 21× the bet.
 export const BONUS_MULTS = [1, 2, 2, 2, 3, 3, 4, 5, 6, 8, 12];
+
+// The 50× coin — the big one hiding in the pick-em. Any given coin slot has
+// BONUS_JACKPOT_CHANCE of being it instead of a normal BONUS_MULTS draw, so
+// it shows up in a minority of bonus rounds and is a genuine find rather
+// than an expected part of the payout.
+export const BONUS_JACKPOT_MULT = 50;
+export const BONUS_JACKPOT_CHANCE = 0.02;
 
 /**
  * Pre-rolls one round's 9 prizes at trigger time (the pick-em reveal is
@@ -271,10 +278,12 @@ export const BONUS_MULTS = [1, 2, 2, 2, 3, 3, 4, 5, 6, 8, 12];
  * Prize shape: { kind: 'coins', amount } | { kind: 'again' }.
  */
 export function rollBonusPrizes(bet) {
-  const prizes = Array.from({ length: 9 }, () => ({
-    kind: 'coins',
-    amount: BONUS_MULTS[Math.floor(Math.random() * BONUS_MULTS.length)] * bet,
-  }));
+  const prizes = Array.from({ length: 9 }, () => {
+    const mult = Math.random() < BONUS_JACKPOT_CHANCE
+      ? BONUS_JACKPOT_MULT
+      : BONUS_MULTS[Math.floor(Math.random() * BONUS_MULTS.length)];
+    return { kind: 'coins', amount: mult * bet, mult };
+  });
   prizes[Math.floor(Math.random() * 9)] = { kind: 'again' };
   return prizes;
 }
@@ -355,9 +364,12 @@ export function spinReelsForcedJackpot(count) {
   return { stops, grid };
 }
 
-/** Buy Coin Bonus: pay 20× the bet for a spin guaranteed to show 3+ coins
- *  (avg pick-em incl. the AGAIN chain ≈ 17× bet, so the price sits just above it). */
-export const COIN_BUY_MULT = 20;
+/** Buy Coin Bonus: pay 26× the bet for a spin guaranteed to show 3+ coins.
+ *  The average pick-em (incl. the AGAIN chain and the rare 50× coin) pays
+ *  ≈21× bet, so the price has to sit above that — otherwise buying the bonus
+ *  on repeat is strictly +EV and becomes a coin printer. Was 20× before the
+ *  50× coin existed, when the average was ≈17×. */
+export const COIN_BUY_MULT = 26;
 
 /** A Buy Coin Bonus spin — same forcing trick with coins. In the rare case
  *  the natural grid also has 3+ turtles, free spins take priority and the

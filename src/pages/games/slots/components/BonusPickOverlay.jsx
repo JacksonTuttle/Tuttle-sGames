@@ -14,7 +14,7 @@
  * StrictMode-safe callback pattern); the parent clamps and settles.
  */
 import { useEffect, useRef, useState } from 'react';
-import { rollBonusPrizes, pickSum, pickedAgain } from '../utils/gameLogic';
+import { rollBonusPrizes, pickSum, pickedAgain, BONUS_JACKPOT_MULT } from '../utils/gameLogic';
 
 const PICKS_ALLOWED = 3;
 const ROUND_HOLD_MS = 2600; // reveal-all pause before the next round / finish
@@ -69,11 +69,15 @@ export default function BonusPickOverlay({ prizes: firstPrizes, bet, onDone }) {
           const wasPicked = picked.includes(i);
           const faceUp = wasPicked || done; // after the 3rd pick, show everything
           const isAgain = prize.kind === 'again';
+          // The rare 50× coin gets its own gold treatment so finding one
+          // (or seeing the one you just missed) actually lands.
+          const isJackpot = prize.kind === 'coins' && prize.mult === BONUS_JACKPOT_MULT;
           const cls = [
             'slots-bonus-shell',
             wasPicked ? 'revealed' : '',
             done && !wasPicked ? 'missed' : '',
             faceUp && isAgain ? 'again-prize' : '',
+            faceUp && isJackpot ? 'jackpot-prize' : '',
           ].filter(Boolean).join(' ');
           return (
             <button key={i} className={cls} onClick={() => handlePick(i)} disabled={done || wasPicked}>

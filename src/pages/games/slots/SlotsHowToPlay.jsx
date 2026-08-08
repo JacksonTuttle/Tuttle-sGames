@@ -50,7 +50,9 @@ export function SlotsRules() {
         Land <strong>3 or more coin symbols anywhere</strong> and the Coin
         Bonus opens: pick <strong>3 of the 9 coins</strong> to reveal hidden
         prizes — each is a multiple of your bet, and you keep everything you
-        reveal. One of the 9 always hides a <strong>🔄 AGAIN</strong> prize:
+        reveal. Most are small, but a lucky few rounds hide a{' '}
+        <strong>50× coin</strong> — on a 100-coin bet that single pick is
+        5,000 coins. One of the 9 always hides a <strong>🔄 AGAIN</strong> prize:
         find it and a whole <strong>fresh round starts for free</strong>, with
         your winnings banked — and yes, it can chain. After your 3 picks, the
         other coins flip over so you can see what you missed. (Coins don't
@@ -91,7 +93,7 @@ export function SlotsRules() {
         is <strong>guaranteed</strong> to trigger Free Spins (line wins on
         that spin still pay too).
         <br />
-        <strong>🪙 Buy Coins (20× bet)</strong> — the next spin is{' '}
+        <strong>🪙 Buy Coins (26× bet)</strong> — the next spin is{' '}
         <strong>guaranteed</strong> to open the Coin Bonus pick-em.
         <br />
         <strong>⚡ Boost (6× bet per spin)</strong> — while switched on, every

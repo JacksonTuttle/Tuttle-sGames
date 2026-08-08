@@ -481,6 +481,24 @@
 .slots-bonus-shell.again-prize.missed { opacity: 0.5; }
 .slots-bonus-shell.again-prize .slots-bonus-prize { color: #e0c3ff; }
 
+/* The rare 50× coin — gold, brighter than any normal prize */
+.slots-bonus-shell.jackpot-prize {
+  background: linear-gradient(180deg, #7a5a12, #3d2b06);
+  border-color: var(--gold-bright);
+  box-shadow: 0 0 26px rgba(240, 207, 140, 0.85);
+  animation: slots-jackpot-coin-glow 1s ease-in-out infinite;
+}
+.slots-bonus-shell.jackpot-prize.missed { opacity: 0.5; animation: none; }
+.slots-bonus-shell.jackpot-prize .slots-bonus-prize {
+  color: #fff3d0;
+  font-size: 1.05rem;
+}
+
+@keyframes slots-jackpot-coin-glow {
+  0%, 100% { box-shadow: 0 0 14px rgba(240, 207, 140, 0.6); }
+  50%      { box-shadow: 0 0 30px rgba(240, 207, 140, 1); }
+}
+
 @keyframes slots-shell-pop {
   from { transform: scale(0.7); }
   to   { transform: scale(1); }

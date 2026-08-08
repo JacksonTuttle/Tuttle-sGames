@@ -14,6 +14,7 @@ import { SpecialPads } from './scene/pads';
 import { Bunker, Cup, Flag, Tree } from './scene/objects';
 import { ballMaterialProps } from './scene/ballTexture';
 import { TRAIL_COLORS, TRAIL_GRADIENTS } from './scene/trailColors';
+import { themeForHole } from './utils/themes';
 
 // ── TEE MARKERS ───────────────────────────────────────────────────────────────
 function TeeMarkers({ gsRef }) {
@@ -961,9 +962,12 @@ export default function DailyGolfScene({
   const controlsRef = useRef();
 
   // Island holes (water covers the whole logical canvas) float on an endless
-  // ocean instead of a black void; land holes keep the dark night ground.
+  // ocean instead of a black void; land holes keep a solid ground plane.
   const isIslandHole = !!hole?.water?.some(w => w.x <= 0 && w.y <= 0 && w.w >= 320 && w.h >= 580);
-  const skyColor = isIslandHole ? '#0c2440' : '#0d1a2e';
+  // Per-hole visual theme (sky/fog/stars/lighting/ground) — set-dressing only,
+  // never gameplay. Islands get the theme's slightly different water-facing sky.
+  const th = themeForHole(hole);
+  const skyColor = isIslandHole ? th.islandSky : th.sky;
 
   return (
     <Canvas
@@ -973,14 +977,25 @@ export default function DailyGolfScene({
       style={{ width: '100%', height: '100%', display: 'block' }}
     >
       <color attach="background" args={[skyColor]} />
-      <fog attach="fog" args={[skyColor, 18, 70]} />
+      <fog attach="fog" args={[skyColor, th.fogNear, th.fogFar]} />
 
-      <Stars radius={90} depth={35} count={1800} factor={3.2} saturation={0} fade speed={0.6} />
+      {th.stars && (
+        <Stars
+          radius={90}
+          depth={35}
+          count={th.stars.count}
+          factor={th.stars.factor}
+          saturation={0}
+          fade
+          speed={th.stars.speed}
+        />
+      )}
 
-      <ambientLight intensity={0.72} />
+      <ambientLight intensity={th.ambient} />
       <directionalLight
-        position={[10, 18, 6]}
-        intensity={1.45}
+        position={th.sun.pos}
+        intensity={th.sun.intensity}
+        color={th.sun.color}
         castShadow
         shadow-mapSize={[1024, 1024]}
         shadow-camera-near={0.5}
@@ -990,7 +1005,7 @@ export default function DailyGolfScene({
         shadow-camera-top={30}
         shadow-camera-bottom={-30}
       />
-      <hemisphereLight skyColor="#1a3a6e" groundColor="#050e1a" intensity={0.55} />
+      <hemisphereLight skyColor={th.hemi.sky} groundColor={th.hemi.ground} intensity={th.hemi.intensity} />
 
       {/* Ground plane — endless shimmering ocean on island holes, dark grassy
           night ground on land holes */}
@@ -998,12 +1013,12 @@ export default function DailyGolfScene({
       {isIslandHole ? (
         <mesh position={[0, -PH / 2 - 0.02, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
           <planeGeometry args={[300, 300]} />
-          <meshLambertMaterial map={getOceanTex()} color="#2f6fc4" />
+          <meshLambertMaterial map={getOceanTex()} color={th.ocean} />
         </mesh>
       ) : (
         <mesh position={[0, -PH / 2 - 0.35, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
           <planeGeometry args={[300, 300]} />
-          <meshLambertMaterial color="#0a1a10" />
+          <meshLambertMaterial color={th.ground} />
         </mesh>
       )}
       {isIslandHole && hole && <IslandDecor hole={hole} />}
