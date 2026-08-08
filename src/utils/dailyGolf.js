@@ -1,4 +1,4 @@
-import { collection, doc, setDoc, getDoc, deleteDoc, getDocs, writeBatch, query, where, orderBy, limit, onSnapshot, updateDoc, increment, serverTimestamp } from 'firebase/firestore';
+import { collection, doc, setDoc, getDoc, deleteDoc, getDocs, writeBatch, query, where, orderBy, limit, onSnapshot, updateDoc, increment, serverTimestamp, runTransaction } from 'firebase/firestore';
 import { db } from '../firebase';
 
 /** Awards coins for a Par-or-better hole result on an officially-scored
@@ -18,6 +18,52 @@ export async function settleGolfHoleCoins(uid, amount) {
 // Daily placement payout: 1st/2nd/3rd on the day's leaderboard earns coins
 // once that day is over (see settleDailyPlacements below).
 export const PLACEMENT_COINS = { 1: 500, 2: 250, 3: 100 };
+
+/**
+ * Atomically commit a placement catch-up.
+ *
+ * Every settle*Placements() below reads a watermark, works out which past
+ * periods are unpaid, then writes. Read-then-write is not atomic, so two
+ * settles racing (two tabs, a quick reload, a double mount) could both see
+ * the old watermark and both pay out. The Firestore rule that requires the
+ * watermark to strictly advance rejected the second write and covered this
+ * for ordinary players — but admin accounts match `allow write: if
+ * isAdminEmail()` first and bypass every validator, so for an admin BOTH
+ * writes landed and the same winnings were credited twice, over and over.
+ *
+ * Re-checking the watermark inside a transaction makes the guard part of the
+ * settlement itself instead of something the rules have to catch: the loser
+ * of a race re-reads the freshly-written watermark, finds nothing left to
+ * pay, and writes nothing. Correct for admins and everyone else alike.
+ *
+ * `periods` is [{ period, rank }] already ranked (queries can't run inside a
+ * transaction, so ranking happens before we open one).
+ */
+async function commitPlacements({ uid, periods, throughField, fields, payouts }) {
+  const userRef = doc(db, 'users', uid);
+  return runTransaction(db, async (tx) => {
+    const snap = await tx.get(userRef);
+    const already = (snap.exists() ? snap.data()[throughField] : '') ?? '';
+    const todo = periods.filter(p => p.period > already);
+    if (!todo.length) return null;
+
+    const earned = { wins: 0, seconds: 0, thirds: 0, coins: 0 };
+    for (const { rank } of todo) {
+      if (rank === 1)      { earned.wins++;    earned.coins += payouts[1]; }
+      else if (rank === 2) { earned.seconds++; earned.coins += payouts[2]; }
+      else if (rank === 3) { earned.thirds++;  earned.coins += payouts[3]; }
+    }
+    tx.update(userRef, {
+      [fields.wins]:    increment(earned.wins),
+      [fields.seconds]: increment(earned.seconds),
+      [fields.thirds]:  increment(earned.thirds),
+      coins:            increment(earned.coins),
+      [throughField]:   todo[todo.length - 1].period,
+    });
+    return earned.coins > 0 ? earned : null;
+  });
+}
+export { commitPlacements };
 
 // ── SEEDED RNG ─────────────────────────────────────────────────────────────────
 
@@ -162,7 +208,7 @@ export async function settleWeeklyPlacements(uid) {
       .slice(-8);   // bound the catch-up work
     if (!weeks.length) return null;
 
-    const earned = { wins: 0, seconds: 0, thirds: 0, coins: 0 };
+    const ranked = [];
     for (const ws of weeks) {
       const snap = await getDocs(query(
         collection(db, 'weeklyGolfScores'),
@@ -170,19 +216,16 @@ export async function settleWeeklyPlacements(uid) {
       const rows = snap.docs.map(d => d.data());
       const me = rows.find(r => r.uid === uid);
       if (!me) continue;
-      const rank = 1 + rows.filter(r => r.totalStrokes < me.totalStrokes).length;
-      if (rank === 1)      { earned.wins++;    earned.coins += WEEKLY_PLACEMENT_COINS[1]; }
-      else if (rank === 2) { earned.seconds++; earned.coins += WEEKLY_PLACEMENT_COINS[2]; }
-      else if (rank === 3) { earned.thirds++;  earned.coins += WEEKLY_PLACEMENT_COINS[3]; }
+      ranked.push({ period: ws, rank: 1 + rows.filter(r => r.totalStrokes < me.totalStrokes).length });
     }
-    await updateDoc(userRef, {
-      weeklyGolfWins:      increment(earned.wins),
-      weeklyGolfRunnerUps: increment(earned.seconds),
-      weeklyGolfThirds:    increment(earned.thirds),
-      coins:               increment(earned.coins),
-      weeklyGolfPlacementsThrough: weeks[weeks.length - 1],
+    if (!ranked.length) return null;
+
+    return await commitPlacements({
+      uid, periods: ranked,
+      throughField: 'weeklyGolfPlacementsThrough',
+      fields: { wins: 'weeklyGolfWins', seconds: 'weeklyGolfRunnerUps', thirds: 'weeklyGolfThirds' },
+      payouts: WEEKLY_PLACEMENT_COINS,
     });
-    return earned.coins > 0 ? earned : null;
   } catch { return null; }
 }
 
@@ -265,7 +308,7 @@ export async function settleDailyPlacements(uid) {
       .slice(-14);   // bound the catch-up work
     if (!days.length) return null;
 
-    const earned = { wins: 0, seconds: 0, thirds: 0, coins: 0 };
+    const ranked = [];
     for (const ds of days) {
       const snap = await getDocs(query(
         collection(db, 'dailyGolfScores'),
@@ -274,19 +317,16 @@ export async function settleDailyPlacements(uid) {
       const me = rows.find(r => r.uid === uid);
       if (!me) continue;
       // Ties share the better rank (two lowest scores = two wins)
-      const rank = 1 + rows.filter(r => r.totalStrokes < me.totalStrokes).length;
-      if (rank === 1)      { earned.wins++;    earned.coins += PLACEMENT_COINS[1]; }
-      else if (rank === 2) { earned.seconds++; earned.coins += PLACEMENT_COINS[2]; }
-      else if (rank === 3) { earned.thirds++;  earned.coins += PLACEMENT_COINS[3]; }
+      ranked.push({ period: ds, rank: 1 + rows.filter(r => r.totalStrokes < me.totalStrokes).length });
     }
-    await updateDoc(userRef, {
-      golfWins:      increment(earned.wins),
-      golfRunnerUps: increment(earned.seconds),
-      golfThirds:    increment(earned.thirds),
-      coins:         increment(earned.coins),
-      golfPlacementsThrough: days[days.length - 1],
+    if (!ranked.length) return null;
+
+    return await commitPlacements({
+      uid, periods: ranked,
+      throughField: 'golfPlacementsThrough',
+      fields: { wins: 'golfWins', seconds: 'golfRunnerUps', thirds: 'golfThirds' },
+      payouts: PLACEMENT_COINS,
     });
-    return earned.coins > 0 ? earned : null;
   } catch { return null; }
 }
 

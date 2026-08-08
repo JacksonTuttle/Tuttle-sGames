@@ -11,9 +11,9 @@
  *                                     the ghost car shown during practice
  *   dailyRacerTracks/{date}        — { trackName, version } admin override
  */
-import { collection, doc, setDoc, getDoc, getDocs, deleteDoc, writeBatch, query, where, orderBy, limit, onSnapshot, updateDoc, increment } from 'firebase/firestore';
+import { collection, doc, setDoc, getDoc, getDocs, deleteDoc, writeBatch, query, where, orderBy, limit, onSnapshot } from 'firebase/firestore';
 import { db } from '../firebase';
-import { todayDateStr, PLACEMENT_COINS } from './dailyGolf';
+import { todayDateStr, PLACEMENT_COINS, commitPlacements } from './dailyGolf';
 
 export { todayDateStr };
 
@@ -145,7 +145,7 @@ export async function settleDailyRacerPlacements(uid) {
       .slice(-14);   // bound the catch-up work
     if (!days.length) return null;
 
-    const earned = { wins: 0, seconds: 0, thirds: 0, coins: 0 };
+    const ranked = [];
     for (const ds of days) {
       const snap = await getDocs(query(
         collection(db, 'dailyRacerTimes'),
@@ -154,19 +154,19 @@ export async function settleDailyRacerPlacements(uid) {
       const me = rows.find(r => r.uid === uid);
       if (!me || me.dnf || typeof me.timeMs !== 'number') continue;   // DNFs don't place
       // Ties share the better rank (two fastest times = two wins)
-      const rank = 1 + rows.filter(r => typeof r.timeMs === 'number' && r.timeMs < me.timeMs).length;
-      if (rank === 1)      { earned.wins++;    earned.coins += PLACEMENT_COINS[1]; }
-      else if (rank === 2) { earned.seconds++; earned.coins += PLACEMENT_COINS[2]; }
-      else if (rank === 3) { earned.thirds++;  earned.coins += PLACEMENT_COINS[3]; }
+      ranked.push({
+        period: ds,
+        rank: 1 + rows.filter(r => typeof r.timeMs === 'number' && r.timeMs < me.timeMs).length,
+      });
     }
-    await updateDoc(userRef, {
-      racerWins:      increment(earned.wins),
-      racerRunnerUps: increment(earned.seconds),
-      racerThirds:    increment(earned.thirds),
-      coins:          increment(earned.coins),
-      racerPlacementsThrough: days[days.length - 1],
+    if (!ranked.length) return null;
+
+    return await commitPlacements({
+      uid, periods: ranked,
+      throughField: 'racerPlacementsThrough',
+      fields: { wins: 'racerWins', seconds: 'racerRunnerUps', thirds: 'racerThirds' },
+      payouts: PLACEMENT_COINS,
     });
-    return earned.coins > 0 ? earned : null;
   } catch { return null; }
 }
 
