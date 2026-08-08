@@ -314,12 +314,30 @@ export default function BlackjackTable() {
     } catch { /* ignore */ }
   }, [myUid]);
 
+  /**
+   * "Take a Seat" — drop straight into the first free chair instead of
+   * queueing for one. Only the queue path used to exist, so a player would
+   * be told they were in line even with three empty seats in front of them,
+   * and had to wait for the next round tick to be auto-seated.
+   *
+   * The seat is chosen INSIDE the transaction from freshly-read state, not
+   * from the render's snapshot, so two people tapping at the same moment
+   * can't both aim at seat 0 — the loser re-reads and takes the next one.
+   * Mid-round there's nothing to take (seats can't change hands until the
+   * round ends), so that still falls back to the queue, as does a full table.
+   */
   const handleJoinQueue = useCallback(async () => {
     try {
       await runTransaction(db, async tx => {
         const snap = await tx.get(TABLE_REF);
         if (!snap.exists()) return;
-        tx.set(TABLE_REF, joinQueue(snap.data(), myUid, myName, myPhotoURL));
+        const tbl = snap.data();
+        const freeSeat = tbl.phase === 'betting'
+          ? tbl.seats.findIndex(s => !s.occupied || !s.uid)
+          : -1;
+        tx.set(TABLE_REF, freeSeat !== -1
+          ? sitDown(tbl, freeSeat, myUid, myName, myPhotoURL)
+          : joinQueue(tbl, myUid, myName, myPhotoURL));
       });
     } catch { /* ignore */ }
   }, [myUid, myName, myPhotoURL]);
@@ -598,6 +616,9 @@ export default function BlackjackTable() {
   // bot-filled table (every real seat always carries a uid) — treat it as
   // open, same as gameLogic.js's isSeatFree.
   const hasOpenSeat = table.seats.some(s => !s.occupied || !s.uid);
+  // Seats only change hands between rounds, so an open chair mid-round still
+  // means queueing — the button says so rather than promising a seat.
+  const canSitNow = hasOpenSeat && table.phase === 'betting';
 
   const insuranceCost = mySeat ? Math.floor(mySeat.bet / 2) : 0;
   const showInsurancePrompt = table.phase === 'insurance' && mySeat
@@ -716,12 +737,14 @@ export default function BlackjackTable() {
           ) : (
             <>
               <div className="bj-info">
-                {hasOpenSeat
-                  ? 'Take a seat — the next open chair is yours.'
-                  : 'Every chair is taken — get in line and the next open chair is yours.'}
+                {canSitNow
+                  ? "There's an open chair — sit down and get your bet in."
+                  : hasOpenSeat
+                    ? "A chair is open, but this round is already underway — you'll be seated the moment it finishes."
+                    : 'Every chair is taken — get in line and the next open chair is yours.'}
               </div>
               <button className="golf-btn primary" onClick={handleJoinQueue} style={{ width: '100%' }}>
-                {hasOpenSeat ? 'Take a Seat' : 'Get in Line'}
+                {canSitNow ? 'Take a Seat' : 'Get in Line'}
               </button>
             </>
           )}
