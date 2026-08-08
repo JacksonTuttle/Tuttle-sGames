@@ -25,16 +25,52 @@ function LookAt({ x = 0, y = 0, z = 0 }) {
   return null;
 }
 
+/**
+ * Mounts its 3D canvas only while scrolled into view, showing the item's
+ * emoji as a stand-in otherwise.
+ *
+ * Every car/ball preview is a live WebGL context, and browsers cap how
+ * many can exist at once (~16 in Chrome) — past the cap the oldest are
+ * silently dropped and those tiles render blank. With a catalog this size
+ * (20+ 3D previews) that limit is easily blown, so canvases are created
+ * and torn down as they scroll past instead of all at once. The generous
+ * rootMargin means a preview is already spinning by the time it's on
+ * screen.
+ */
+function InView({ fallback, children }) {
+  const boxRef = useRef(null);
+  // Without IntersectionObserver there's no way to know what's on screen,
+  // so start visible and never gate — decided at init, not in an effect.
+  const [visible, setVisible] = useState(() => typeof IntersectionObserver === 'undefined');
+
+  useEffect(() => {
+    const el = boxRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') return undefined;
+    const io = new IntersectionObserver(
+      ([entry]) => setVisible(entry.isIntersecting),
+      { rootMargin: '200px' },
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+
+  return (
+    <div ref={boxRef} className="shop-prev shop-prev-3d">
+      {visible ? children : <span className="shop-prev-idle">{fallback}</span>}
+    </div>
+  );
+}
+
 // Continuously spins the previewed car by driving its heading — Car itself
 // re-reads rsRef every frame, so nudging heading here is all it takes.
 function CarSpinRig({ rsRef, speed = 1.1 }) {
   useFrame((_, dt) => { rsRef.current.car.heading += dt * speed; });
   return null;
 }
-function CarPreview3D({ skin }) {
+function CarPreview3D({ skin, fallback }) {
   const rsRef = useRef({ car: { x: 0, z: 0, heading: 0 } });
   return (
-    <div className="shop-prev shop-prev-3d">
+    <InView fallback={fallback}>
       <Canvas camera={{ position: [6, 4, 6], fov: 38 }} gl={{ alpha: true }}>
         <ambientLight intensity={1.1} />
         <directionalLight position={[4, 6, 3]} intensity={0.65} />
@@ -42,7 +78,7 @@ function CarPreview3D({ skin }) {
         <CarSpinRig rsRef={rsRef} />
         <Car rsRef={rsRef} skin={skin} />
       </Canvas>
-    </div>
+    </InView>
   );
 }
 
@@ -52,10 +88,10 @@ function BallSpinRig({ meshRef, speed = 1.4 }) {
   useFrame((_, dt) => { if (meshRef.current) meshRef.current.rotation.x += dt * speed; });
   return null;
 }
-function BallPreview3D({ skin }) {
+function BallPreview3D({ skin, fallback }) {
   const meshRef = useRef();
   return (
-    <div className="shop-prev shop-prev-3d">
+    <InView fallback={fallback}>
       <Canvas camera={{ position: [0, 0.6, 4], fov: 34 }} gl={{ alpha: true }}>
         <ambientLight intensity={1.1} />
         <directionalLight position={[2, 3, 2]} intensity={0.6} />
@@ -66,7 +102,7 @@ function BallPreview3D({ skin }) {
         </mesh>
         <BallSpinRig meshRef={meshRef} />
       </Canvas>
-    </div>
+    </InView>
   );
 }
 
@@ -75,10 +111,10 @@ function BallPreview3D({ skin }) {
 // in CSS.
 function ItemPreview({ item }) {
   if (item.type === 'carSkin') {
-    return <CarPreview3D skin={item.id} />;
+    return <CarPreview3D skin={item.id} fallback={item.icon} />;
   }
   if (item.type === 'golfBall') {
-    return <BallPreview3D skin={item.id} />;
+    return <BallPreview3D skin={item.id} fallback={item.icon} />;
   }
   if (item.type === 'golfTrail') {
     // Rainbow keeps its bespoke animated class; every other trail draws its

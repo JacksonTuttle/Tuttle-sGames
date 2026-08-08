@@ -46,7 +46,7 @@ describe('getDailyBoard', () => {
   });
 
   it('always has at least 4 vowels, across many dates', () => {
-    const vowels = new Set(['A', 'E', 'I', 'O', 'U', 'QU']);
+    const vowels = new Set(['A', 'E', 'I', 'O', 'U']);
     for (let d = 1; d <= 200; d++) {
       const date = `2026-${String(1 + (d % 12)).padStart(2, '0')}-${String(1 + (d % 28)).padStart(2, '0')}_${d}`;
       const board = getDailyBoard(date);
@@ -90,11 +90,17 @@ describe('isValidPath', () => {
 });
 
 describe('wordFromPath', () => {
-  it('joins tiles, expanding the QU face into two letters', () => {
+  it('joins tiles one letter each — Q needs its own U tile', () => {
     const board = Array(16).fill('X');
-    board[0] = 'QU'; board[1] = 'I'; board[2] = 'T';
-    expect(wordFromPath(board, [0, 1, 2])).toBe('QUIT');
-    expect(scoreForWord(wordFromPath(board, [0, 1, 2]))).toBe(200); // 4 letters through 3 tiles
+    board[0] = 'Q'; board[1] = 'U'; board[2] = 'I'; board[3] = 'T';
+    expect(wordFromPath(board, [0, 1, 2, 3])).toBe('QUIT');
+    expect(scoreForWord(wordFromPath(board, [0, 1, 2, 3]))).toBe(200); // 4 letters, 4 tiles
+  });
+
+  it('has no multi-letter tile faces left anywhere in the dice set', () => {
+    for (const die of BOGGLE_DICE) {
+      for (const face of die) expect(face).toHaveLength(1);
+    }
   });
 });
 

@@ -53,7 +53,8 @@ function WordHuntRules() {
         Drag through <strong>touching tiles</strong> (sideways, up/down, or
         diagonal) to spell a word, then release. Words must be at least{' '}
         <strong>3 letters</strong>, real dictionary words, and each tile can
-        only be used once per word. The QU tile counts as two letters.
+        only be used once per word. Every tile is a single letter — if you
+        want to play a Q word, you'll need a U sitting next to it.
       </p>
       <h3>Scoring</h3>
       <table className="golf-card-table">

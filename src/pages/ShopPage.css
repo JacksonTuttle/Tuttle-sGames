@@ -60,6 +60,16 @@
 /* 3D previews (actual in-game mesh, spinning) get a little more room */
 .shop-prev-3d { width: 84px; height: 64px; padding: 0; }
 .shop-prev-3d canvas { display: block; }
+/* Stand-in shown while a 3D preview is scrolled out of view (see InView) */
+.shop-prev-idle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  font-size: 1.6rem;
+  opacity: 0.75;
+}
 
 /* Trails: streak behind a ball, shimmering */
 .trail-ball { position: absolute; right: 12px; width: 12px; height: 12px; border-radius: 50%; background: #fff; box-shadow: 0 0 6px rgba(255,255,255,0.8); }

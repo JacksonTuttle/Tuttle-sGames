@@ -18,8 +18,13 @@ export function scoreForWord(word) {
 }
 
 // The 16 classic Boggle dice (modern set) — one die per grid cell, so
-// letter distribution always resembles a real Boggle shake. 'QU' is a
-// single face that occupies one tile but contributes two letters.
+// letter distribution always resembles a real Boggle shake.
+//
+// DELIBERATE DEVIATION: real Boggle prints 'Qu' on one face, because a
+// lone Q is almost always unplayable (English has essentially no Q-word
+// without a following U). We print a plain 'Q' instead, so a Q tile only
+// helps when a U happens to sit next to it — every tile is exactly one
+// letter, with no special cases anywhere in scoring or path-tracing.
 export const BOGGLE_DICE = [
   ['A', 'A', 'E', 'E', 'G', 'N'],
   ['A', 'B', 'B', 'J', 'O', 'O'],
@@ -35,7 +40,7 @@ export const BOGGLE_DICE = [
   ['E', 'H', 'R', 'T', 'V', 'W'],
   ['E', 'I', 'O', 'S', 'S', 'T'],
   ['E', 'L', 'R', 'T', 'T', 'Y'],
-  ['H', 'I', 'M', 'N', 'QU', 'U'],
+  ['H', 'I', 'M', 'N', 'Q', 'U'],
   ['H', 'L', 'N', 'N', 'R', 'Z'],
 ];
 
@@ -56,7 +61,7 @@ function mulberry32(seed) {
   };
 }
 
-const VOWELS = new Set(['A', 'E', 'I', 'O', 'U', 'QU']);
+const VOWELS = new Set(['A', 'E', 'I', 'O', 'U']);
 
 /**
  * The day's board: 16 tile strings (row-major, index = row*4 + col).
@@ -109,7 +114,7 @@ export function isValidPath(path) {
   return true;
 }
 
-/** The word a path spells (uppercase; the QU tile contributes both letters). */
+/** The word a path spells (uppercase; one letter per tile). */
 export function wordFromPath(board, path) {
   return path.map(i => board[i]).join('');
 }
