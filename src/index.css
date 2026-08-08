@@ -85,3 +85,123 @@ h1, h2, h3, h4 {
    home-container and golf-container use height:100dvh + overflow:hidden.
    Auth wrappers use min-height:100dvh + overflow-y:auto so the keyboard
    can push content without clipping. */
+
+/* ── GUEST MODE ──────────────────────────────────────────────────────────────
+   The wall a guest hits, plus the "locked" treatment on entry points they
+   can see but not use. Kept global because the same panel appears inside
+   tabs (Friends, Shop) and as a whole blocked route. */
+
+.guest-upsell {
+  margin: 16px auto;
+  padding: 22px 20px;
+  max-width: 420px;
+  text-align: center;
+  border: 1px solid var(--gold-dim);
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.22);
+}
+
+.guest-upsell-page {
+  min-height: 70dvh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+.guest-upsell-badge {
+  display: inline-block;
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--gold-dim);
+  color: var(--gold-bright);
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.guest-upsell-title {
+  margin: 12px 0 8px;
+  font-size: 1.15rem;
+  color: var(--ink);
+}
+
+.guest-upsell-reason {
+  margin: 0 auto 18px;
+  max-width: 38ch;
+  font-size: 0.9rem;
+  line-height: 1.5;
+  color: var(--ink-dim);
+}
+
+.guest-upsell-cta {
+  display: block;
+  width: 100%;
+  max-width: 260px;
+  margin: 0 auto;
+  padding: 12px 20px;
+  border: none;
+  border-radius: 8px;
+  background: linear-gradient(135deg, var(--gold), #b08a47);
+  color: var(--felt-deep);
+  font-weight: 700;
+  font-size: 0.95rem;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.guest-upsell-secondary {
+  display: block;
+  margin: 10px auto 0;
+  padding: 8px 12px;
+  border: none;
+  background: none;
+  color: var(--ink-dim);
+  font-size: 0.85rem;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+/* Entry points a guest can see but not use — visibly present, so the guest
+   knows what an account would unlock, rather than silently absent. */
+.guest-locked {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.guest-lock-note {
+  display: block;
+  margin-top: 6px;
+  font-size: 0.75rem;
+  color: var(--gold-bright);
+  opacity: 0.9;
+}
+
+/* Persistent reminder that this session isn't being saved. Sits at the top
+   of the games list rather than floating, so it never covers a card. */
+.guest-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 0 0 14px;
+  padding: 10px 14px;
+  border: 1px solid var(--gold-dim);
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.25);
+  font-size: 0.85rem;
+  color: var(--ink-dim);
+}
+
+.guest-banner-cta {
+  padding: 7px 14px;
+  border: none;
+  border-radius: 7px;
+  background: linear-gradient(135deg, var(--gold), #b08a47);
+  color: var(--felt-deep);
+  font-weight: 700;
+  font-size: 0.8rem;
+  cursor: pointer;
+  touch-action: manipulation;
+}

@@ -10,6 +10,8 @@ import { joinRoomByCode } from "../utils/joinRoom";
 import { GAME_INFO } from "../utils/gameInfo";
 import { shortName, isOnline } from "../utils/format";
 import { playLobbyPing, playDMSound } from "../utils/sound";
+import { isGuest } from "../utils/guest";
+import GuestUpsell from "../components/GuestUpsell";
 import FriendsPage from "./FriendsPage";
 import GamesPage from "./GamesPage";
 import ShopPage from "./ShopPage";
@@ -285,7 +287,9 @@ export default function HomePage() {
         </div>
       )}
       <div className="page-content">
-        {tab === "friends" && <FriendsPage />}
+        {tab === "friends" && (isGuest(auth.currentUser)
+          ? <GuestUpsell capability="friends" page />
+          : <FriendsPage />)}
         {tab === "games" && <GamesPage onOpenSettings={() => setTab("settings")} />}
         {tab === "shop" && <ShopPage />}
         {tab === "settings" && <SettingsPage />}

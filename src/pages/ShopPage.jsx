@@ -8,6 +8,8 @@ import { useState, useEffect, useRef } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { db, auth } from '../firebase';
+import { isGuest } from '../utils/guest';
+import GuestUpsell from '../components/GuestUpsell';
 import ConfirmModal from '../components/ConfirmModal';
 import { SHOP_ITEMS, TYPE_LABELS, EQUIP_SLOTS, TAG_RESELL_PRICE, itemById, purchaseItem, equipItem, resellTag, listenTagClaims } from '../utils/shop';
 import { Car } from './games/dailyRacer/DailyRacerScene';
@@ -219,6 +221,7 @@ export default function ShopPage() {
   const [resellItem, setResellItem] = useState(null);
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState(null);
+  const [guestPitch, setGuestPitch] = useState(false);
 
   useEffect(() => {
     if (!uid) return;
@@ -227,9 +230,12 @@ export default function ShopPage() {
 
   useEffect(() => listenTagClaims(setTagClaims), []);
 
-  const coins = typeof me?.coins === 'number' ? me.coins : 0;
-  const inventory = me?.inventory || [];
-  const equipped = me?.equipped || {};
+  // Guests browse the full catalogue with a zero balance — seeing what's
+  // here with no way to buy it is the point, not an oversight.
+  const guest = isGuest(auth.currentUser);
+  const coins = guest ? 0 : (typeof me?.coins === 'number' ? me.coins : 0);
+  const inventory = guest ? [] : (me?.inventory || []);
+  const equipped = guest ? {} : (me?.equipped || {});
 
   const showToast = (msg) => { setToast(msg); setTimeout(() => setToast(null), 2200); };
 
@@ -276,6 +282,23 @@ export default function ShopPage() {
         <h1>Shop</h1>
         <div className="shop-coins">🪙 <strong>{coins.toLocaleString()}</strong></div>
       </div>
+
+      {guest && (
+        <div className="guest-banner">
+          <span>Browsing as a guest — you have no coins to spend.</span>
+          <button className="guest-banner-cta" onClick={() => setGuestPitch(true)}>
+            Create Free Account
+          </button>
+        </div>
+      )}
+
+      {guestPitch && (
+        <div className="games-bonus-overlay" onClick={() => setGuestPitch(false)}>
+          <div onClick={(e) => e.stopPropagation()}>
+            <GuestUpsell capability="shopBuy" />
+          </div>
+        </div>
+      )}
 
       <div className="shop-tabs">
         <button className={tab === 'shop' ? 'active' : ''} onClick={() => setTab('shop')}>Shop</button>

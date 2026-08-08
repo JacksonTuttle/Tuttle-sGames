@@ -8,6 +8,7 @@
  */
 import { doc, getDoc, getDocs, onSnapshot, setDoc, updateDoc, increment, serverTimestamp, collection, query, limit } from 'firebase/firestore';
 import { db } from '../firebase';
+import { isGuest } from './guest';
 
 export const STARTING_COINS = 100;
 export const DAILY_BONUS_AMOUNT = 100;
@@ -134,6 +135,7 @@ export function secondsUntilNextBonus() {
  */
 export async function claimDailyBonus(uid, _retried = false) {
   if (!uid) return { claimed: false };
+  if (isGuest()) return { claimed: false };   // no balance to pay into
   const ref = doc(db, 'users', uid);
   try {
     const snap = await getDoc(ref);
@@ -196,6 +198,7 @@ export async function adminResetCoins(uid) {
 /** Adds (or subtracts, with a negative amount) coins, clamped at 0. */
 export async function adjustUserCoins(uid, delta) {
   if (!uid || !delta) return;
+  if (isGuest()) return;   // guests have no balance to move — see guest.js
   const ref = doc(db, 'users', uid);
   const snap = await getDoc(ref);
   const current = snap.exists() && typeof snap.data().coins === 'number' ? snap.data().coins : STARTING_COINS;

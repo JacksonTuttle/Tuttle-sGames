@@ -6,6 +6,8 @@ import { isAdmin, isBetaEmail, listenGameStatus, listenBetaEmails, statusFor, HI
 import { listenUserCoins, claimDailyBonus, canClaimDailyBonus, bonusDateStr, nextBonusAmount, currentDailyStreak, DAILY_BONUS_AMOUNT } from "../utils/coins";
 import { fetchStats } from "../utils/winStreak";
 import { statsHeadline } from "../utils/statsView";
+import { can, isGuest } from "../utils/guest";
+import GuestUpsell from "../components/GuestUpsell";
 import { settleDailyPlacements, settleWeeklyPlacements } from "../utils/dailyGolf";
 import { settleDailyRacerPlacements } from "../utils/dailyRacer";
 import { settleDailyWordHuntPlacements } from "../utils/dailyWordHunt";
@@ -46,6 +48,22 @@ export default function GamesPage({ onOpenSettings }) {
 
   const [gameStatus, setGameStatus] = useState({});
   const [betaEmails, setBetaEmailsState] = useState([]);
+
+  // ── Guest mode ─────────────────────────────────────────────────────────────
+  // Entry points a guest can't use stay visible but locked, so they can see
+  // what an account unlocks instead of wondering where the game went. Tapping
+  // one opens the pitch rather than navigating.
+  const guest = isGuest(auth.currentUser);
+  const [upsell, setUpsell] = useState(null);   // capability key, or null
+
+  /** Tap handler for a route that may need an account. */
+  const go = (route, need) => () => {
+    if (need && !can(need)) { setUpsell(need); return; }
+    navigate(route);
+  };
+
+  /** Adds the locked treatment to a button a guest can see but not use. */
+  const btnCls = (need) => (need && !can(need) ? "game-btn guest-locked" : "game-btn");
 
   const beta = isBetaEmail(auth.currentUser?.email, betaEmails);
 
@@ -88,7 +106,10 @@ export default function GamesPage({ onOpenSettings }) {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [coinsData.lastBonusDate]);
 
-  const bonusReady = claimHandledFor !== bonusDateStr()
+  // Guests have no balance, so there is nothing to pay a bonus into — the
+  // modal would be a dead end demanding a claim that can never succeed.
+  const bonusReady = !guest
+    && claimHandledFor !== bonusDateStr()
     && coinsData.lastBonusDate !== undefined
     && canClaimDailyBonus(coinsData.lastBonusDate);
 
@@ -188,6 +209,24 @@ export default function GamesPage({ onOpenSettings }) {
   return (
     <div className="games-page">
 
+      {/* ── GUEST: the pitch, shown when a locked entry point is tapped ── */}
+      {upsell && (
+        <div className="games-bonus-overlay" onClick={() => setUpsell(null)}>
+          <div onClick={(e) => e.stopPropagation()}>
+            <GuestUpsell capability={upsell} />
+          </div>
+        </div>
+      )}
+
+      {guest && (
+        <div className="guest-banner">
+          <span>Playing as a guest — nothing is being saved.</span>
+          <button className="guest-banner-cta" onClick={() => setUpsell('earnCoins')}>
+            Create Free Account
+          </button>
+        </div>
+      )}
+
       {/* ── DAILY BONUS: must be claimed before anything else ── */}
       {bonusReady && (() => {
         const upcoming = nextBonusAmount(coinsData.lastBonusDate, coinsData.bonusStreak);
@@ -279,12 +318,16 @@ export default function GamesPage({ onOpenSettings }) {
       {/* Stats live behind Settings, which nobody was finding — this card
           surfaces them where people already are, and doubles as the entry
           point to comparing with a friend. */}
-      <button className="games-stats-card" onClick={() => navigate('/my-stats')}>
+      <button className="games-stats-card" onClick={go('/my-stats', 'stats')}>
         <span className="games-stats-head">
           📊 <strong>Your Stats</strong>
           <span className="games-stats-chevron">›</span>
         </span>
-        {statChips.length > 0 ? (
+        {guest ? (
+          <span className="games-stats-empty">
+            Guest games aren't saved — create a free account to start a record
+          </span>
+        ) : statChips.length > 0 ? (
           <span className="games-stats-chips">
             {statChips.map(c => (
               <span className="games-stats-chip" key={c.key}>
@@ -295,7 +338,9 @@ export default function GamesPage({ onOpenSettings }) {
         ) : (
           <span className="games-stats-empty">Play a game to start building your record</span>
         )}
-        <span className="games-stats-cta">Tap to see everything · ⚖️ compare with friends</span>
+        <span className="games-stats-cta">
+          {guest ? 'Tap to create a free account' : 'Tap to see everything · ⚖️ compare with friends'}
+        </span>
       </button>
 
       {/* Each group of cards is its own row so it fills the width evenly on
@@ -330,10 +375,10 @@ export default function GamesPage({ onOpenSettings }) {
             <div style={{ padding: "0 0 10px", fontSize: "0.85rem", color: "rgba(255,255,255,0.6)", lineHeight: 1.5 }}>
               A 5-hole course every day (one attempt), plus an 18-hole weekly course you can replay all week for your best score.
             </div>
-            <button className="game-btn" onClick={() => navigate("/daily-golf")}>
+            <button className={btnCls("daily")} onClick={go("/daily-golf", "daily")}>
               Daily Course
             </button>
-            <button className="game-btn" onClick={() => navigate("/weekly-golf")}>
+            <button className={btnCls("daily")} onClick={go("/weekly-golf", "daily")}>
               Weekly Course (18 Holes)
             </button>
           </div>
@@ -373,13 +418,13 @@ export default function GamesPage({ onOpenSettings }) {
               A new track every day, or race your friends head-to-head in a Grand Prix — bump and all.
             </div>
             {showDr && (
-              <button className="game-btn" onClick={() => navigate("/daily-racer")}>
+              <button className={btnCls("daily")} onClick={go("/daily-racer", "daily")}>
                 Daily Time Trial
               </button>
             )}
             {showGrandPrix && (
               <>
-                <button className="game-btn" onClick={() => navigate("/grand-prix/host")}>
+                <button className={btnCls("hostRoom")} onClick={go("/grand-prix/host", "hostRoom")}>
                   Host a Grand Prix
                 </button>
                 <button className="game-btn" onClick={() => navigate("/grand-prix/join")}>
@@ -433,7 +478,7 @@ export default function GamesPage({ onOpenSettings }) {
               pointerEvents: golfOpen ? "auto" : "none",
             }}
           >
-            <button className="game-btn" onClick={() => navigate("/golf/host")}>
+            <button className={btnCls("hostRoom")} onClick={go("/golf/host", "hostRoom")}>
               Host Game
             </button>
 
@@ -478,7 +523,7 @@ export default function GamesPage({ onOpenSettings }) {
               pointerEvents: fcOpen ? "auto" : "none",
             }}
           >
-            <button className="game-btn" onClick={() => navigate("/fivecrowns/host")}>
+            <button className={btnCls("hostRoom")} onClick={go("/fivecrowns/host", "hostRoom")}>
               Host Game
             </button>
 
@@ -528,7 +573,7 @@ export default function GamesPage({ onOpenSettings }) {
               pointerEvents: whOpen ? "auto" : "none",
             }}
           >
-            <button className="game-btn" onClick={() => navigate("/word-hunt")}>
+            <button className={btnCls("daily")} onClick={go("/word-hunt", "daily")}>
               Play
             </button>
           </div>
@@ -566,11 +611,11 @@ export default function GamesPage({ onOpenSettings }) {
               pointerEvents: slotsOpen ? "auto" : "none",
             }}
           >
-            <button className="game-btn" onClick={() => navigate("/slots/table")}>
+            <button className={btnCls("casino")} onClick={go("/slots/table", "casino")}>
               Play
             </button>
 
-            <button className="game-btn" onClick={() => navigate("/slots/how-to-play")}>
+            <button className={btnCls("casino")} onClick={go("/slots/how-to-play", "casino")}>
               How to Play
             </button>
           </div>
@@ -603,11 +648,11 @@ export default function GamesPage({ onOpenSettings }) {
               pointerEvents: bjOpen ? "auto" : "none",
             }}
           >
-            <button className="game-btn" onClick={() => navigate("/blackjack/table")}>
+            <button className={btnCls("casino")} onClick={go("/blackjack/table", "casino")}>
               Join Table
             </button>
 
-            <button className="game-btn" onClick={() => navigate("/blackjack/how-to-play")}>
+            <button className={btnCls("casino")} onClick={go("/blackjack/how-to-play", "casino")}>
               How to Play
             </button>
           </div>
@@ -640,11 +685,11 @@ export default function GamesPage({ onOpenSettings }) {
               pointerEvents: rouletteOpen ? "auto" : "none",
             }}
           >
-            <button className="game-btn" onClick={() => navigate("/roulette/table")}>
+            <button className={btnCls("casino")} onClick={go("/roulette/table", "casino")}>
               Play
             </button>
 
-            <button className="game-btn" onClick={() => navigate("/roulette/how-to-play")}>
+            <button className={btnCls("casino")} onClick={go("/roulette/how-to-play", "casino")}>
               How to Play
             </button>
           </div>
@@ -677,11 +722,11 @@ export default function GamesPage({ onOpenSettings }) {
               pointerEvents: crapsOpen ? "auto" : "none",
             }}
           >
-            <button className="game-btn" onClick={() => navigate("/craps/table")}>
+            <button className={btnCls("casino")} onClick={go("/craps/table", "casino")}>
               Play
             </button>
 
-            <button className="game-btn" onClick={() => navigate("/craps/how-to-play")}>
+            <button className={btnCls("casino")} onClick={go("/craps/how-to-play", "casino")}>
               How to Play
             </button>
           </div>

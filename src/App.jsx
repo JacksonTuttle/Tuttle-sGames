@@ -4,6 +4,7 @@ import { onAuthStateChanged } from "firebase/auth";
 import { auth } from "./firebase";
 import ProtectedRoute from "./pages/auth/ProtectedRoute";
 import GameGate from "./pages/games/GameGate";
+import GuestGate from "./pages/auth/GuestGate";
 import { playClickSound } from "./utils/sound";
 import { syncDisplayName } from "./utils/friends";
 import { usePlaytimeTracker } from "./hooks/usePlaytimeTracker";
@@ -80,76 +81,87 @@ export default function App() {
         <Route element={<ProtectedRoute />}>
           <Route path="/home" element={<HomePage />} />
           <Route path="/edit-profile" element={<EditProfile />} />
-          <Route path="/my-stats" element={<MyStatsPage />} />
-          <Route path="/addfriend/:code" element={<AddFriendPage />} />
           <Route path="/join/:game/:code" element={<JoinByLinkPage />} />
 
-          {/* Golf */}
+          {/* Account-only: progress and people */}
+          <Route element={<GuestGate need="stats" />}>
+            <Route path="/my-stats" element={<MyStatsPage />} />
+          </Route>
+          <Route element={<GuestGate need="friends" />}>
+            <Route path="/addfriend/:code" element={<AddFriendPage />} />
+          </Route>
+
+          {/* Golf — guests may play AI and join, but not host */}
           <Route element={<GameGate game="golf" />}>
             <Route path="/golf/how-to-play" element={<GolfHowToPlay />} />
             <Route path="/golf/ai" element={<GolfAIGame />} />
-            <Route path="/golf/host" element={<GolfHostGame />} />
             <Route path="/golf/join" element={<GolfJoinGame />} />
             <Route path="/golf/lobby/:roomId" element={<GolfLobby />} />
             <Route path="/golf/game/:roomId" element={<GolfMultiplayerGame />} />
+            <Route element={<GuestGate need="hostRoom" />}>
+              <Route path="/golf/host" element={<GolfHostGame />} />
+            </Route>
           </Route>
 
-          {/* Five Crowns */}
+          {/* Five Crowns — same split as Golf */}
           <Route element={<GameGate game="fivecrowns" />}>
             <Route path="/fivecrowns/how-to-play" element={<FiveCrownsHowToPlay />} />
             <Route path="/fivecrowns/ai" element={<FiveCrownsAIGame />} />
-            <Route path="/fivecrowns/host" element={<FiveCrownsHostGame />} />
             <Route path="/fivecrowns/join" element={<FiveCrownsJoinGame />} />
             <Route path="/fivecrowns/lobby/:roomId" element={<FiveCrownsLobby />} />
             <Route path="/fivecrowns/game/:roomId" element={<FiveCrownsMultiplayerGame />} />
+            <Route element={<GuestGate need="hostRoom" />}>
+              <Route path="/fivecrowns/host" element={<FiveCrownsHostGame />} />
+            </Route>
           </Route>
 
-          {/* Blackjack */}
-          <Route element={<GameGate game="blackjack" />}>
-            <Route path="/blackjack/table" element={<BlackjackTable />} />
-            <Route path="/blackjack/how-to-play" element={<BlackjackHowToPlay />} />
+          {/* Casino — coin games, closed to guests entirely */}
+          <Route element={<GuestGate need="casino" />}>
+            <Route element={<GameGate game="blackjack" />}>
+              <Route path="/blackjack/table" element={<BlackjackTable />} />
+              <Route path="/blackjack/how-to-play" element={<BlackjackHowToPlay />} />
+            </Route>
+
+            <Route element={<GameGate game="craps" />}>
+              <Route path="/craps/table" element={<CrapsGame />} />
+              <Route path="/craps/how-to-play" element={<CrapsHowToPlay />} />
+            </Route>
+
+            <Route element={<GameGate game="roulette" />}>
+              <Route path="/roulette/table" element={<RouletteGame />} />
+              <Route path="/roulette/how-to-play" element={<RouletteHowToPlay />} />
+            </Route>
+
+            <Route element={<GameGate game="slots" />}>
+              <Route path="/slots/table" element={<SlotsGame />} />
+              <Route path="/slots/how-to-play" element={<SlotsHowToPlay />} />
+            </Route>
           </Route>
 
-          {/* Craps */}
-          <Route element={<GameGate game="craps" />}>
-            <Route path="/craps/table" element={<CrapsGame />} />
-            <Route path="/craps/how-to-play" element={<CrapsHowToPlay />} />
+          {/* Dailies & weekly — leaderboard games, closed to guests */}
+          <Route element={<GuestGate need="daily" />}>
+            <Route element={<GameGate game="dailyGolf" />}>
+              <Route path="/daily-golf" element={<DailyGolfGame />} />
+              <Route path="/weekly-golf" element={<WeeklyGolfGame />} />
+            </Route>
+            <Route element={<GameGate game="dailyRacer" />}>
+              <Route path="/daily-racer" element={<DailyRacerGame />} />
+            </Route>
+            <Route element={<GameGate game="dailyWordHunt" />}>
+              <Route path="/word-hunt" element={<WordHuntGame />} />
+            </Route>
           </Route>
 
-          {/* Roulette */}
-          <Route element={<GameGate game="roulette" />}>
-            <Route path="/roulette/table" element={<RouletteGame />} />
-            <Route path="/roulette/how-to-play" element={<RouletteHowToPlay />} />
-          </Route>
-
-          {/* Tuttle Slot Time */}
-          <Route element={<GameGate game="slots" />}>
-            <Route path="/slots/table" element={<SlotsGame />} />
-            <Route path="/slots/how-to-play" element={<SlotsHowToPlay />} />
-          </Route>
-
-          {/* Golf (mini golf) — daily 5-hole round + weekly 18-hole course */}
-          <Route element={<GameGate game="dailyGolf" />}>
-            <Route path="/daily-golf" element={<DailyGolfGame />} />
-            <Route path="/weekly-golf" element={<WeeklyGolfGame />} />
-          </Route>
-          <Route element={<GameGate game="dailyRacer" />}>
-            <Route path="/daily-racer" element={<DailyRacerGame />} />
-          </Route>
-
-          {/* Daily Word Hunt */}
-          <Route element={<GameGate game="dailyWordHunt" />}>
-            <Route path="/word-hunt" element={<WordHuntGame />} />
-          </Route>
-
-          {/* Grand Prix */}
+          {/* Grand Prix — AI and joining are open to guests; hosting isn't */}
           <Route element={<GameGate game="grandPrix" />}>
-            <Route path="/grand-prix/host" element={<GrandPrixHostGame />} />
             <Route path="/grand-prix/join" element={<GrandPrixJoinGame />} />
             <Route path="/grand-prix/lobby/:roomId" element={<GrandPrixLobby />} />
             <Route path="/grand-prix/race/:roomId" element={<GrandPrixRace />} />
             <Route path="/grand-prix/ai" element={<GrandPrixAIGame />} />
             <Route path="/grand-prix/how-to-play" element={<GrandPrixHowToPlay />} />
+            <Route element={<GuestGate need="hostRoom" />}>
+              <Route path="/grand-prix/host" element={<GrandPrixHostGame />} />
+            </Route>
           </Route>
 
         </Route>

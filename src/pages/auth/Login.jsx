@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { signInWithEmailAndPassword, onAuthStateChanged } from "firebase/auth";
 import { auth } from "../../firebase";
+import { signInAsGuest, isGuestModeDisabled } from "../../utils/guest";
 import AuthLayout from "./AuthLayout";
 import styles from "./Login.module.css";
 
@@ -20,6 +21,24 @@ export default function Login() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  const [guestBusy, setGuestBusy] = useState(false);
+
+  // Guest mode depends on the Anonymous provider being switched on in the
+  // Firebase console. If it isn't, say so plainly rather than showing the
+  // generic sign-in failure — it's a setup step, not a user mistake.
+  const handleGuest = async () => {
+    setError("");
+    setGuestBusy(true);
+    try {
+      await signInAsGuest();
+      navigate("/home");
+    } catch (err) {
+      setError(isGuestModeDisabled(err)
+        ? "Guest mode isn't switched on yet. Enable Anonymous sign-in in Firebase."
+        : "Couldn't start a guest session. Try again.");
+      setGuestBusy(false);
+    }
+  };
 
   const handleLogin = async (e) => {
     e.preventDefault();
@@ -77,6 +96,16 @@ export default function Login() {
         <Link to="/forgot-password" className={styles.forgot}>
           Forgot Password?
         </Link>
+
+        <div className={styles.guestDivider}><span>or</span></div>
+
+        <button className={styles.guestButton} onClick={handleGuest} disabled={guestBusy}>
+          {guestBusy ? "STARTING…" : "PLAY AS GUEST"}
+        </button>
+        <p className={styles.guestHint}>
+          Try the card games and Grand Prix — no account needed. Coins, friends,
+          daily challenges and stats need a free account.
+        </p>
 
         <div className={styles.bottomText}>
           Don't have an account? <Link to="/create-account">Sign up</Link>

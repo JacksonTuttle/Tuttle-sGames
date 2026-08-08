@@ -8,6 +8,17 @@ service cloud.firestore {
         && request.auth.token.email in ['admin@gmail.com', 'jacksontuttlemail@gmail.com'];
     }
 
+    // Guest sessions are Firebase ANONYMOUS sign-ins (see utils/guest.js).
+    // They hold a real uid so they can sit in rooms and lobbies, but they
+    // must never accumulate an account's worth of state: no coins, no
+    // stats, no placements, no friends, no leaderboard entries. The client
+    // already blocks these paths; this is what actually enforces it, since
+    // anything client-side can be bypassed from a console.
+    function isGuest() {
+      return request.auth != null
+        && request.auth.token.firebase.sign_in_provider == 'anonymous';
+    }
+
     // Fields on users/{uid} that must never move except through one of the
     // narrow, invariant-checked rules below (never a free-form self-write).
     function protectedUserFields() {
@@ -407,8 +418,14 @@ service cloud.firestore {
     // circuits after only a few cheap checks instead of many.
     function isValidUsersSelfUpdate(before, after) {
       let affected = after.diff(before).affectedKeys();
+      // A guest may edit the unprotected part of their own doc (a display
+      // name, so lobbies read sensibly) and nothing else. Checked once, up
+      // front, rather than repeated across every branch below: no coins, no
+      // streak, no stats, no placements, no golfPlayed — the whole
+      // protected set is closed to anonymous sessions in a single clause.
       return (!affected.hasAny(protectedUserFields()))
-        || (affected.hasOnly(['coins', 'crapsLastRollAt']) && isValidGamblingRoll(before, after, 'crapsLastRollAt', 10))
+        || (!isGuest() && (
+        (affected.hasOnly(['coins', 'crapsLastRollAt']) && isValidGamblingRoll(before, after, 'crapsLastRollAt', 10))
         || (affected.hasOnly(['coins', 'rouletteLastSpinAt']) && isValidGamblingRoll(before, after, 'rouletteLastSpinAt', 40))
         || (affected.hasOnly(['coins', 'slotsLastSpinAt']) && isValidGamblingRoll(before, after, 'slotsLastSpinAt', 500))
         || (affected.hasOnly(['coins', 'inventory']) && isValidShopPurchase(before, after))
@@ -429,7 +446,8 @@ service cloud.firestore {
         || (affected.hasOnly(['racerWins', 'racerRunnerUps', 'racerThirds', 'racerPlacementsThrough', 'coins'])
               && isValidPlacementCatchupG(before, after, ['racerWins', 'racerRunnerUps', 'racerThirds'], 'racerPlacementsThrough', [500, 250, 100], 14))
         || (affected.hasOnly(['wordHuntWins', 'wordHuntRunnerUps', 'wordHuntThirds', 'wordHuntPlacementsThrough', 'coins'])
-              && isValidPlacementCatchupG(before, after, ['wordHuntWins', 'wordHuntRunnerUps', 'wordHuntThirds'], 'wordHuntPlacementsThrough', [500, 250, 100], 14));
+              && isValidPlacementCatchupG(before, after, ['wordHuntWins', 'wordHuntRunnerUps', 'wordHuntThirds'], 'wordHuntPlacementsThrough', [500, 250, 100], 14))
+        ));
     }
 
     // ── PROFILES ───────────────────────────────────────────────────────────────
@@ -584,14 +602,14 @@ service cloud.firestore {
     }
 
     match /friendRequests/{requestId} {
-      allow create: if request.auth != null && request.auth.uid == request.resource.data.fromUid;
+      allow create: if !isGuest() && request.auth != null && request.auth.uid == request.resource.data.fromUid;
       allow read, update, delete: if request.auth != null
         && (request.auth.uid == resource.data.fromUid || request.auth.uid == resource.data.toUid);
     }
 
     match /friendships/{pairId} {
       allow read, delete: if request.auth != null && request.auth.uid in resource.data.uids;
-      allow create: if request.auth != null && request.auth.uid in request.resource.data.uids;
+      allow create: if !isGuest() && request.auth != null && request.auth.uid in request.resource.data.uids;
       allow update: if false;
     }
 
@@ -656,7 +674,7 @@ service cloud.firestore {
       // The daily course is 5 holes; a 3-hole round is still accepted so
       // players mid-round on the older 3-hole bundle the day this shipped
       // don't get their finish rejected.
-      allow create, update: if request.auth != null
+      allow create, update: if !isGuest() && request.auth != null
         && request.auth.uid == request.resource.data.uid
         && ownsScoreDoc(docId, request.resource.data.date)
         && (
@@ -678,7 +696,7 @@ service cloud.firestore {
                  + request.resource.data.holeStrokes[3] + request.resource.data.holeStrokes[4])
         )
         && request.resource.data.scoreToPar == request.resource.data.totalStrokes - request.resource.data.totalPar;
-      allow delete: if request.auth != null && (request.auth.uid == resource.data.uid || isAdminEmail());
+      allow delete: if !isGuest() && request.auth != null && (request.auth.uid == resource.data.uid || isAdminEmail());
     }
 
     match /dailyGolfCourses/{dateId} {
@@ -717,16 +735,16 @@ service cloud.firestore {
 
     match /weeklyGolfScores/{docId} {
       allow read: if request.auth != null;
-      allow create: if request.auth != null
+      allow create: if !isGuest() && request.auth != null
         && request.auth.uid == request.resource.data.uid
         && ownsScoreDoc(docId, request.resource.data.week)
         && weeklyGolfRoundOk(request.resource.data);
-      allow update: if request.auth != null
+      allow update: if !isGuest() && request.auth != null
         && request.auth.uid == request.resource.data.uid
         && ownsScoreDoc(docId, request.resource.data.week)
         && weeklyGolfRoundOk(request.resource.data)
         && request.resource.data.totalStrokes < resource.data.totalStrokes;
-      allow delete: if request.auth != null && (request.auth.uid == resource.data.uid || isAdminEmail());
+      allow delete: if !isGuest() && request.auth != null && (request.auth.uid == resource.data.uid || isAdminEmail());
     }
 
     // ── DAILY RACER ────────────────────────────────────────────────────────────
@@ -791,7 +809,7 @@ service cloud.firestore {
       // DNFs from the board entirely. The sentinel sorts after every real time
       // (capped at 1800000 by isPlausibleRacerTime below) so DNFs always land at
       // the bottom with no real rank.
-      allow create, update: if request.auth != null
+      allow create, update: if !isGuest() && request.auth != null
         && request.auth.uid == request.resource.data.uid
         && ownsScoreDoc(docId, request.resource.data.date)
         && isValidSectorMs(request.resource.data)
@@ -799,7 +817,7 @@ service cloud.firestore {
           (request.resource.data.get('dnf', false) == true && request.resource.data.get('timeMs', 0) == 1800001)
           || isPlausibleRacerTime(request.resource.data, 'timeMs')
         );
-      allow delete: if request.auth != null && (request.auth.uid == resource.data.uid || isAdminEmail());
+      allow delete: if !isGuest() && request.auth != null && (request.auth.uid == resource.data.uid || isAdminEmail());
     }
 
     // ── DAILY WORD HUNT ────────────────────────────────────────────────────────
@@ -810,7 +828,7 @@ service cloud.firestore {
     // and 200k points / 300 words is far past what 90 seconds allows.
     match /dailyWordHuntScores/{docId} {
       allow read: if request.auth != null;
-      allow create, update: if request.auth != null
+      allow create, update: if !isGuest() && request.auth != null
         && request.auth.uid == request.resource.data.uid
         && ownsScoreDoc(docId, request.resource.data.date)
         && request.resource.data.points is int
@@ -822,7 +840,7 @@ service cloud.firestore {
         && request.resource.data.words <= 300
         && (!('foundWords' in request.resource.data)
           || (request.resource.data.foundWords is list && request.resource.data.foundWords.size() <= 300));
-      allow delete: if request.auth != null && (request.auth.uid == resource.data.uid || isAdminEmail());
+      allow delete: if !isGuest() && request.auth != null && (request.auth.uid == resource.data.uid || isAdminEmail());
     }
 
     // Admin board-reset override: a nonce that salts the day's seeded board

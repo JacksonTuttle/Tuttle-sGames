@@ -1,7 +1,11 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import * as coins from '../../utils/coins';
 
-vi.mock('../../firebase', () => ({ db: {} }));
+// `auth` is needed because coins.js now asks guest.js whether the current
+// session is a guest before moving any balance. currentUser is null here,
+// which reads as "not a guest" — the payout paths under test are the
+// signed-in ones.
+vi.mock('../../firebase', () => ({ db: {}, auth: { currentUser: null } }));
 
 const mockGetDoc = vi.fn();
 const mockSetDoc = vi.fn();

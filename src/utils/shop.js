@@ -13,6 +13,7 @@
  */
 import { doc, getDoc, writeBatch, increment, arrayUnion, arrayRemove, onSnapshot, collection } from 'firebase/firestore';
 import { db } from '../firebase';
+import { isGuest } from './guest';
 
 export const TAG_RESELL_PRICE = 10000;
 
@@ -138,6 +139,9 @@ export const itemById = (id) => SHOP_ITEMS.find(i => i.id === id) || null;
  *  and for a unique tag, the global claim doc created in the same atomic
  *  batch. Throws on insufficient coins / already owned / tag taken. */
 export async function purchaseItem(uid, item) {
+  // Guests browse the shop but hold no balance; the UI already blocks this,
+  // and this is the backstop for any path that doesn't.
+  if (isGuest()) throw new Error('Create an account to shop');
   const userRef = doc(db, 'users', uid);
   const snap = await getDoc(userRef);
   const data = snap.exists() ? snap.data() : {};
