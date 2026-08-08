@@ -259,6 +259,20 @@ export default function FriendsPage() {
                         <span className="friend-row-status">{formatUserStatus(friend.lastSeen, friend.activeGame)}</span>
                       </span>
                       <div className="friend-row-actions" onClick={e => e.stopPropagation()}>
+                        <button
+                          className="friend-row-chat-btn"
+                          onClick={() => navigate('/my-stats', {
+                            state: {
+                              compareUid: friend.uid,
+                              compareName: friend.displayName || 'Player',
+                              comparePhoto: friend.photoURL || null,
+                            },
+                          })}
+                          aria-label={`Compare stats with ${shortName(friend.displayName || 'Player')}`}
+                          title="Compare stats"
+                        >
+                          ⚖️
+                        </button>
                         <button className="friend-row-chat-btn" onClick={() => setChatFriend(friend)} aria-label={`Message ${shortName(friend.displayName || 'Player')}`}>
                           💬
                           {dmUnreadByUid.get(friend.uid) > 0 && (

@@ -6,7 +6,7 @@
  * so a stat only has to be described once to appear in each.
  */
 import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { auth } from '../firebase';
 import { fetchStats } from '../utils/winStreak';
 import { fetchFriendUids, fetchUserProfiles } from '../utils/friends';
@@ -20,13 +20,20 @@ const GAME_LABELS = { golf: 'Golf', fivecrowns: 'Five Crowns' };
 
 export default function MyStatsPage() {
   const navigate = useNavigate();
+  const location = useLocation();
   const uid = auth.currentUser?.uid;
+  // The Friends page can deep-link straight into a comparison (⚖️ on a row).
+  // Pulled apart into primitives so the loader effect below can depend on
+  // them directly instead of on a fresh object identity every render.
+  const compareUid = location.state?.compareUid || null;
+  const compareName = location.state?.compareName || 'Player';
+  const comparePhoto = location.state?.comparePhoto || null;
 
   const [stats, setStats] = useState(null);
   const [friends, setFriends] = useState(null);       // [{ uid, displayName, photoURL }]
   const [picking, setPicking] = useState(false);      // friend-picker open
   const [rival, setRival] = useState(null);           // { profile, stats } | null
-  const [rivalLoading, setRivalLoading] = useState(false);
+  const [rivalLoading, setRivalLoading] = useState(!!compareUid);
 
   useEffect(() => {
     if (!uid) return undefined;
@@ -34,6 +41,23 @@ export default function MyStatsPage() {
     fetchStats(uid).then(s => { if (!cancelled) setStats(s); });
     return () => { cancelled = true; };
   }, [uid]);
+
+  // Deep-linked comparison: load that friend's stats immediately.
+  useEffect(() => {
+    if (!compareUid) return undefined;
+    let cancelled = false;
+    fetchStats(compareUid)
+      .then(s => {
+        if (cancelled) return;
+        setRival({
+          profile: { uid: compareUid, displayName: compareName, photoURL: comparePhoto },
+          stats: s,
+        });
+      })
+      .catch(() => {})
+      .finally(() => { if (!cancelled) setRivalLoading(false); });
+    return () => { cancelled = true; };
+  }, [compareUid, compareName, comparePhoto]);
 
   // Friend list is only needed once Compare is tapped — fetched lazily there.
   const openPicker = async () => {

@@ -121,6 +121,41 @@ export function statsSections(stats) {
   return sections;
 }
 
+/**
+ * A few headline numbers for the Games-page summary card — the teaser that
+ * gets people into the full stats screen.
+ *
+ * Only chips with something to show are returned, so a brand-new player sees
+ * a short honest card rather than a row of zeros. Returns [] when there's
+ * genuinely nothing yet, which the card treats as "show a nudge instead".
+ */
+export function statsHeadline(stats) {
+  if (!stats) return [];
+  const rec = overallRecord(stats);
+  const golds = (stats.dailyGolf?.wins || 0)
+    + (stats.dailyRacer?.wins || 0)
+    + (stats.dailyWordHunt?.wins || 0);
+  const podiums = golds
+    + (stats.dailyGolf?.runnerUps || 0) + (stats.dailyGolf?.thirds || 0)
+    + (stats.dailyRacer?.runnerUps || 0) + (stats.dailyRacer?.thirds || 0)
+    + (stats.dailyWordHunt?.runnerUps || 0) + (stats.dailyWordHunt?.thirds || 0);
+
+  const chips = [];
+  if (rec.played > 0) {
+    chips.push({ key: 'wins', label: 'wins', value: String(rec.wins) });
+    chips.push({ key: 'rate', label: 'win rate', value: `${rec.winRate}%` });
+  }
+  if (golds > 0) chips.push({ key: 'golds', label: 'daily wins', value: `🥇 ${golds}` });
+  else if (podiums > 0) chips.push({ key: 'podiums', label: 'podiums', value: `🏆 ${podiums}` });
+  if (stats.longestWinStreak > 0) {
+    chips.push({ key: 'streak', label: 'best streak', value: `🔥 ${stats.longestWinStreak}` });
+  }
+  if (stats.grandPrix?.races > 0 && chips.length < 4) {
+    chips.push({ key: 'gp', label: 'GP races', value: `🏁 ${stats.grandPrix.races}` });
+  }
+  return chips.slice(0, 4);
+}
+
 /** Per-game W–L rows, which are keyed dynamically rather than fixed. */
 export function perGameRows(stats, labels) {
   const games = stats?.games || {};

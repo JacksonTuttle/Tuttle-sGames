@@ -4,7 +4,7 @@
  * "Daily Streak" banner).
  */
 import { describe, it, expect } from 'vitest';
-import { statsSections, perGameRows, overallRecord, compareSections } from '../../utils/statsView';
+import { statsSections, perGameRows, overallRecord, compareSections, statsHeadline } from '../../utils/statsView';
 import { currentDailyStreak } from '../../utils/coins';
 
 const mkStats = (over = {}) => ({
@@ -122,6 +122,43 @@ describe('compareSections', () => {
     const noGP = mkStats({ grandPrix: undefined });
     const row = compareSections(mkStats(), noGP).find(s => s.key === 'grandPrix').rows[0];
     expect(row.theirsDisplay).toBe('—');
+  });
+});
+
+describe('statsHeadline (Games-page card)', () => {
+  const blank = {
+    winStreak: 0, longestWinStreak: 0, totalPlaySeconds: 0, games: {},
+    dailyGolf: { played: 0, best: null, bestToPar: null, wins: 0, runnerUps: 0, thirds: 0 },
+    dailyRacer: { wins: 0, runnerUps: 0, thirds: 0 },
+    dailyWordHunt: { wins: 0, runnerUps: 0, thirds: 0 },
+    grandPrix: { races: 0, wins: 0, podiums: 0 },
+  };
+
+  it('shows nothing for a brand-new player (card falls back to a nudge)', () => {
+    expect(statsHeadline(blank)).toEqual([]);
+    expect(statsHeadline(null)).toEqual([]);
+  });
+
+  it('leads with record and win rate once games have been played', () => {
+    const chips = statsHeadline(mkStats());
+    expect(chips.find(c => c.key === 'wins').value).toBe('6');
+    expect(chips.find(c => c.key === 'rate').value).toBe('50%');
+  });
+
+  it('sums daily golds across all three daily games', () => {
+    // dailyGolf 2 + dailyRacer 0 + wordHunt 4 = 6
+    expect(statsHeadline(mkStats()).find(c => c.key === 'golds').value).toBe('🥇 6');
+  });
+
+  it('falls back to podiums when there are no outright wins yet', () => {
+    const podiumsOnly = { ...blank, dailyGolf: { ...blank.dailyGolf, runnerUps: 2, thirds: 1 } };
+    const chips = statsHeadline(podiumsOnly);
+    expect(chips.find(c => c.key === 'golds')).toBeUndefined();
+    expect(chips.find(c => c.key === 'podiums').value).toBe('🏆 3');
+  });
+
+  it('never renders more than four chips', () => {
+    expect(statsHeadline(mkStats()).length).toBeLessThanOrEqual(4);
   });
 });
 

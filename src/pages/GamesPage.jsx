@@ -4,6 +4,8 @@ import { ChevronDown, ChevronUp } from "lucide-react";
 import { auth } from "../firebase";
 import { isAdmin, isBetaEmail, listenGameStatus, listenBetaEmails, statusFor, HIDDEN_FOR_NON_ADMIN, HIDDEN_FOR_BETA } from "../utils/admin";
 import { listenUserCoins, claimDailyBonus, canClaimDailyBonus, bonusDateStr, nextBonusAmount, currentDailyStreak, DAILY_BONUS_AMOUNT } from "../utils/coins";
+import { fetchStats } from "../utils/winStreak";
+import { statsHeadline } from "../utils/statsView";
 import { settleDailyPlacements, settleWeeklyPlacements } from "../utils/dailyGolf";
 import { settleDailyRacerPlacements } from "../utils/dailyRacer";
 import { settleDailyWordHuntPlacements } from "../utils/dailyWordHunt";
@@ -94,6 +96,16 @@ export default function GamesPage({ onOpenSettings }) {
   // bonus-claim record the streak payout uses, so the number here always
   // matches the "Day N streak" in the claim modal.
   const dailyStreak = currentDailyStreak(coinsData.lastBonusDate, coinsData.bonusStreak);
+
+  // Headline numbers for the stats card below (empty until they've played).
+  const [statChips, setStatChips] = useState([]);
+  useEffect(() => {
+    const u = auth.currentUser?.uid;
+    if (!u) return undefined;
+    let cancelled = false;
+    fetchStats(u).then(s => { if (!cancelled) setStatChips(statsHeadline(s)); }).catch(() => {});
+    return () => { cancelled = true; };
+  }, []);
 
   // ── Placement winnings (top-3 on Daily Golf/Weekly Golf/Daily Racer) ──────
   // Each settle*Placements(uid) call is a no-op unless that game has an
@@ -251,6 +263,28 @@ export default function GamesPage({ onOpenSettings }) {
           🔥 Daily Streak: <strong>{dailyStreak}</strong> day{dailyStreak === 1 ? '' : 's'} in a row
         </div>
       )}
+
+      {/* Stats live behind Settings, which nobody was finding — this card
+          surfaces them where people already are, and doubles as the entry
+          point to comparing with a friend. */}
+      <button className="games-stats-card" onClick={() => navigate('/my-stats')}>
+        <span className="games-stats-head">
+          📊 <strong>Your Stats</strong>
+          <span className="games-stats-chevron">›</span>
+        </span>
+        {statChips.length > 0 ? (
+          <span className="games-stats-chips">
+            {statChips.map(c => (
+              <span className="games-stats-chip" key={c.key}>
+                <strong>{c.value}</strong> {c.label}
+              </span>
+            ))}
+          </span>
+        ) : (
+          <span className="games-stats-empty">Play a game to start building your record</span>
+        )}
+        <span className="games-stats-cta">Tap to see everything · ⚖️ compare with friends</span>
+      </button>
 
       {/* GOLF (MINI GOLF) CARD — daily 5-hole round + weekly 18-hole course */}
       {showDg && (
