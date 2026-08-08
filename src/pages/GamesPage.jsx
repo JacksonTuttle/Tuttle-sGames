@@ -111,10 +111,10 @@ export default function GamesPage({ onOpenSettings }) {
   // Each settle*Placements(uid) call is a no-op unless that game has an
   // uncredited top-3 finish sitting behind its watermark field, so calling
   // all three here is cheap and safe to repeat every time this page mounts.
-  // Results queue up behind the Daily Bonus modal (see the !bonusReady guard
-  // below) and are shown one game at a time, not combined into one popup.
+  // Results show behind the Daily Bonus modal (see the !bonusReady guard
+  // below), combined into a single recap listing every game you placed in.
   const [placementQueue, setPlacementQueue] = useState([]);
-  const [placementIdx, setPlacementIdx] = useState(0);
+  const [placementsDismissed, setPlacementsDismissed] = useState(false);
 
   useEffect(() => {
     const uid = auth.currentUser?.uid;
@@ -125,7 +125,7 @@ export default function GamesPage({ onOpenSettings }) {
     return () => { cancelled = true; };
   }, []);
 
-  const handleClaimPlacement = () => setPlacementIdx(i => i + 1);
+  const handleClaimPlacement = () => setPlacementsDismissed(true);
 
   const handleClaimBonus = async () => {
     const uid = auth.currentUser?.uid;
@@ -215,22 +215,34 @@ export default function GamesPage({ onOpenSettings }) {
         );
       })()}
 
-      {/* ── PLACEMENT WINNINGS: after the Daily Bonus, one game at a time ── */}
-      {!bonusReady && placementQueue[placementIdx] && (() => {
-        const p = placementQueue[placementIdx];
+      {/* ── PLACEMENT WINNINGS: one recap for every game at once ──
+          This used to be a queue of near-identical popups, one per game.
+          Placing in all four on the same day meant dismissing four almost
+          identical modals in a row, which read as the same message
+          repeating rather than four separate prizes. */}
+      {!bonusReady && !placementsDismissed && placementQueue.length > 0 && (() => {
+        const total = placementQueue.reduce((sum, p) => sum + p.coins, 0);
         return (
-          <div className="games-bonus-overlay" key={p.key}>
+          <div className="games-bonus-overlay">
             <div className="games-bonus-modal">
               <div className="games-bonus-icon">🏆</div>
-              <h2 className="games-bonus-title">{p.label}</h2>
+              <h2 className="games-bonus-title">
+                {placementQueue.length > 1 ? 'Your Winnings' : placementQueue[0].label}
+              </h2>
+              <div className="games-win-list">
+                {placementQueue.map(p => (
+                  <div className="games-win-row" key={p.key}>
+                    <span className="games-win-game">{p.label}</span>
+                    <span className="games-win-how">{placementSummary(p)}</span>
+                    <span className="games-win-coins">+{p.coins.toLocaleString()}</span>
+                  </div>
+                ))}
+              </div>
               <p className="games-bonus-text">
-                You won <strong>{p.coins.toLocaleString()} coins</strong> for{' '}
-                {placementSummary(p)} in <strong>{p.label}</strong>!
-                <br />
-                They've already been added to your balance — they're yours for good.
+                Already added to your balance — they're yours for good.
               </p>
               <button className="games-bonus-claim" onClick={handleClaimPlacement}>
-                Nice! 🪙 {p.coins.toLocaleString()}
+                Nice! 🪙 {total.toLocaleString()}
               </button>
             </div>
           </div>

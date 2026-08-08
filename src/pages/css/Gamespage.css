@@ -372,6 +372,46 @@
   margin: 0 0 18px;
 }
 
+/* One row per game in the combined winnings recap */
+.games-win-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 4px 0 16px;
+  text-align: left;
+}
+
+.games-win-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 2px 10px;
+  padding: 9px 12px;
+  border-radius: 8px;
+  background: rgba(212, 175, 106, 0.09);
+  border: 1px solid var(--gold-dim);
+}
+
+.games-win-game {
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.games-win-coins {
+  grid-row: 1 / span 2;
+  align-self: center;
+  font-size: 1rem;
+  font-weight: 800;
+  color: var(--gold-bright);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.games-win-how {
+  font-size: 0.76rem;
+  color: var(--ink-dim);
+}
+
 .games-bonus-claim {
   width: 100%;
   padding: 14px;
