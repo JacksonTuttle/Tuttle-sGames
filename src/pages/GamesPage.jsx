@@ -19,12 +19,16 @@ const PLACEMENT_GAMES = [
   { key: 'dailyWordHunt', label: 'Daily Word Hunt', settle: settleDailyWordHuntPlacements },
 ];
 
-/** "2× 🥇 1st place, 1× 🥈 2nd place" — skips any placement with a zero count. */
+/** "winning twice, 2nd place once" — plain-language placement recap, with
+ *  zero-count placements skipped. Pairs with the game's own label to read
+ *  as e.g. "You won 1,250 coins for winning Daily Golf twice, 2nd place
+ *  in Daily Golf once". */
 function placementSummary({ wins, seconds, thirds }) {
+  const times = (n) => (n === 1 ? 'once' : n === 2 ? 'twice' : `${n}×`);
   const parts = [];
-  if (wins)    parts.push(`${wins}× 🥇 1st place`);
-  if (seconds) parts.push(`${seconds}× 🥈 2nd place`);
-  if (thirds)  parts.push(`${thirds}× 🥉 3rd place`);
+  if (wins)    parts.push(`🥇 winning ${times(wins)}`);
+  if (seconds) parts.push(`🥈 2nd place ${times(seconds)}`);
+  if (thirds)  parts.push(`🥉 3rd place ${times(thirds)}`);
   return parts.join(', ');
 }
 
@@ -213,12 +217,13 @@ export default function GamesPage({ onOpenSettings }) {
               <div className="games-bonus-icon">🏆</div>
               <h2 className="games-bonus-title">{p.label}</h2>
               <p className="games-bonus-text">
-                You placed in the top 3! {placementSummary(p)}
+                You won <strong>{p.coins.toLocaleString()} coins</strong> for{' '}
+                {placementSummary(p)} in <strong>{p.label}</strong>!
                 <br />
-                <strong>+{p.coins} coins</strong>
+                They've already been added to your balance — they're yours for good.
               </p>
               <button className="games-bonus-claim" onClick={handleClaimPlacement}>
-                Claim {p.coins} Coins
+                Nice! 🪙 {p.coins.toLocaleString()}
               </button>
             </div>
           </div>

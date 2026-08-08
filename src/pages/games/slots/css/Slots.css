@@ -562,6 +562,40 @@
   50%      { box-shadow: 0 0 20px rgba(192, 132, 252, 0.8); }
 }
 
+/* Admin-only jackpot test row */
+.slots-admin-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  border: 1px dashed rgba(248, 113, 113, 0.5);
+  background: rgba(248, 113, 113, 0.08);
+}
+
+.slots-admin-label {
+  font-size: 0.6rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: #fca5a5;
+}
+
+.slots-admin-row button {
+  padding: 4px 9px;
+  border-radius: 8px;
+  border: 1px solid rgba(248, 113, 113, 0.5);
+  background: rgba(0, 0, 0, 0.35);
+  color: #fca5a5;
+  font-size: 0.62rem;
+  font-weight: 800;
+  cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
+}
+.slots-admin-row button:disabled { opacity: 0.4; cursor: not-allowed; }
+
 /* ── JACKPOT WIN OVERLAY ── */
 .slots-jackpot-overlay {
   position: fixed;

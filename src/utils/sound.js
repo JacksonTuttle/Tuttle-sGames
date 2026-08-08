@@ -439,6 +439,30 @@ export async function playRaceBeep() {
   } catch { /* audio unavailable — silently skip */ }
 }
 
+/**
+ * Dry clock tick — one per second over a timed game's final countdown.
+ * `urgent` sharpens and raises it for the last few seconds so the tension
+ * builds instead of staying flat (Word Hunt uses it for the last 10s).
+ */
+export async function playCountdownTick(urgent = false) {
+  try {
+    const ctx = await ensureCtx();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'square';
+    // A short pitch drop reads as a mechanical "tock" rather than a beep.
+    osc.frequency.setValueAtTime(urgent ? 1500 : 1050, now);
+    osc.frequency.exponentialRampToValueAtTime(urgent ? 780 : 560, now + 0.04);
+    osc.connect(gain).connect(ctx.destination);
+    gain.gain.setValueAtTime(urgent ? 0.1 : 0.06, now);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.07);
+    osc.start();
+    osc.stop(now + 0.07);
+  } catch { /* audio unavailable — silently skip */ }
+}
+
 /** Higher sustained tone — lights out, GO! */
 export async function playRaceGo() {
   try {

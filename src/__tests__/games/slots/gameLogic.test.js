@@ -6,7 +6,7 @@ import {
   JACKPOT_CELL_CHANCE, JACKPOT_TIER_AMOUNTS, MINOR_SHARE_OF_TRIPLE,
   spinReels, gridForStops, evaluateSpin, evaluateFreeSpin, linePayout,
   rollBonusPrizes, pickSum, pickedAgain, clampBonusWin, resolveJackpotTier,
-  spinReelsBoosted, spinReelsForcedBonus, spinReelsForcedCoins,
+  spinReelsBoosted, spinReelsForcedBonus, spinReelsForcedCoins, spinReelsForcedJackpot,
 } from '../../../pages/games/slots/utils/gameLogic';
 
 // Builds a 5×3 grid (grid[reel][row]) from three row-arrays written
@@ -296,6 +296,28 @@ describe('jackpot', () => {
     // Loose bound around MINOR_SHARE_OF_TRIPLE — statistical, not exact.
     expect(minors / 5000).toBeGreaterThan(MINOR_SHARE_OF_TRIPLE * 0.5);
     expect(minors / 5000).toBeLessThan(MINOR_SHARE_OF_TRIPLE * 1.5);
+  });
+
+  it('never hijacks a PURCHASED bonus — forced buys carry no diamonds', () => {
+    // A jackpot tier outranks free spins/pick-em in evaluateSpin, so a
+    // stray diamond on a bought spin would swallow the feature the player
+    // actually paid for. Forced buys must therefore never overlay one.
+    for (let i = 0; i < 3000; i++) {
+      for (const { grid } of [spinReelsForcedBonus(), spinReelsForcedCoins()]) {
+        for (const reel of grid) expect(reel).not.toContain('jackpot');
+      }
+    }
+  });
+
+  it('forced-jackpot admin spins produce exactly the requested diamond count', () => {
+    for (const count of [3, 4, 5]) {
+      for (let i = 0; i < 200; i++) {
+        const { grid } = spinReelsForcedJackpot(count);
+        let jc = 0;
+        for (const reel of grid) for (const sym of reel) if (sym === 'jackpot') jc++;
+        expect(jc).toBe(count);
+      }
+    }
   });
 
   it('JACKPOT_TIER_AMOUNTS matches the documented flat prizes', () => {

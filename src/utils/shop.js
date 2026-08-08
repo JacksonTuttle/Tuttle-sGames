@@ -16,33 +16,105 @@ import { db } from '../firebase';
 
 export const TAG_RESELL_PRICE = 10000;
 
+// Every unique (1-of-1) tag id, kept as its own list because the resell
+// path needs to know "is this id a tag?" — see resellTag + the matching
+// tagIds() list in firestore.rules, which must stay in sync.
+export const UNIQUE_TAG_IDS = [
+  'tag_goober', 'tag_girlfriend', 'tag_champ', 'tag_2nd', 'tag_loser', 'tag_gambler',
+  'tag_goat', 'tag_rookie', 'tag_menace', 'tag_legend', 'tag_sweaty', 'tag_lucky',
+  'tag_bot', 'tag_tryhard', 'tag_clutch', 'tag_whale',
+];
+
+const tag = (id, name, desc) => ({
+  id, type: 'tag', name, desc, price: 15000, icon: '🏷️', unique: true,
+});
+
 export const SHOP_ITEMS = [
   // Car skins (Daily Racer + Grand Prix)
   { id: 'car_usa',  type: 'carSkin', name: 'USA Car',  desc: 'Stars, stripes, and top speed.', price: 2000, icon: '🇺🇸🏎️' },
   { id: 'car_gold', type: 'carSkin', name: 'Gold Car', desc: 'Solid gold, zero subtlety.',      price: 2000, icon: '🥇🏎️' },
   { id: 'car_turtle', type: 'carSkin', name: 'Turtle Car', desc: 'Slow and steady wins the race.', price: 250, icon: '🐢🏎️' },
+  { id: 'car_neon',      type: 'carSkin', name: 'Neon Racer',      desc: 'Electric green on jet black.',       price: 2000, icon: '💚🏎️' },
+  { id: 'car_midnight',  type: 'carSkin', name: 'Midnight Runner', desc: 'Blacked out with a violet glow.',    price: 2000, icon: '🌃🏎️' },
+  { id: 'car_inferno',   type: 'carSkin', name: 'Inferno',         desc: 'Molten orange over charcoal.',       price: 2500, icon: '🔥🏎️' },
+  { id: 'car_glacier',   type: 'carSkin', name: 'Glacier',         desc: 'Arctic ice blue and frosted white.', price: 2500, icon: '🧊🏎️' },
+  { id: 'car_bubblegum', type: 'carSkin', name: 'Bubblegum',       desc: 'Unapologetically pink.',             price: 1500, icon: '🩷🏎️' },
+  { id: 'car_camo',      type: 'carSkin', name: 'Camo Ranger',     desc: 'Olive drab, hard to spot.',          price: 1500, icon: '🪖🏎️' },
+  { id: 'car_royal',     type: 'carSkin', name: 'Royal Purple',    desc: 'Purple and gold, fit for a king.',   price: 3000, icon: '👑🏎️' },
+  { id: 'car_sunset',    type: 'carSkin', name: 'Sunset Cruiser',  desc: 'Orange sky fading into pink.',       price: 2000, icon: '🌅🏎️' },
+  { id: 'car_shark',     type: 'carSkin', name: 'Shark Bite',      desc: 'Steel grey with a mean streak.',     price: 3000, icon: '🦈🏎️' },
+  { id: 'car_toxic',     type: 'carSkin', name: 'Toxic Slime',     desc: 'Radioactive lime. Probably safe.',   price: 2500, icon: '☢️🏎️' },
   // Golf balls
   { id: 'ball_usa',  type: 'golfBall', name: 'USA Ball',  desc: 'Red, white, and rolls true.', price: 2000, icon: '🇺🇸⛳' },
   { id: 'ball_gold', type: 'golfBall', name: 'Gold Ball', desc: 'A ball fit for a champion.',  price: 2000, icon: '🥇⛳' },
   { id: 'ball_turtle', type: 'golfBall', name: 'Turtle Ball', desc: 'A shell-patterned roller.', price: 250, icon: '🐢⛳' },
+  { id: 'ball_eight',     type: 'golfBall', name: '8-Ball',        desc: 'Straight off the pool table.',      price: 2500, icon: '🎱' },
+  { id: 'ball_beach',     type: 'golfBall', name: 'Beach Ball',    desc: 'Bright wedges of summer.',          price: 2000, icon: '🏖️' },
+  { id: 'ball_inferno',   type: 'golfBall', name: 'Inferno Ball',  desc: 'Wrapped in licking flames.',        price: 2500, icon: '🔥' },
+  { id: 'ball_camo',      type: 'golfBall', name: 'Camo Ball',     desc: 'Good luck finding it in the rough.', price: 1500, icon: '🪖' },
+  { id: 'ball_neon',      type: 'golfBall', name: 'Neon Ball',     desc: 'Impossible to lose. Very loud.',    price: 1500, icon: '💚' },
+  { id: 'ball_glacier',   type: 'golfBall', name: 'Glacier Ball',  desc: 'Cold, clean, and icy blue.',        price: 1500, icon: '🧊' },
+  { id: 'ball_bubblegum', type: 'golfBall', name: 'Bubblegum Ball', desc: 'Pink and proud.',                  price: 1500, icon: '🩷' },
+  { id: 'ball_royal',     type: 'golfBall', name: 'Royal Ball',    desc: 'Deep purple, regally smug.',        price: 3000, icon: '👑' },
+  { id: 'ball_toxic',     type: 'golfBall', name: 'Toxic Ball',    desc: 'Glowing radioactive lime.',         price: 2500, icon: '☢️' },
+  { id: 'ball_midnight',  type: 'golfBall', name: 'Midnight Ball', desc: 'Matte black. Pure stealth.',        price: 2000, icon: '🌑' },
   // Golf trails
   { id: 'trail_red',     type: 'golfTrail', name: 'Red Trail',     desc: 'A blazing red streak.',        price: 1000, icon: '🔴' },
   { id: 'trail_blue',    type: 'golfTrail', name: 'Blue Trail',    desc: 'A cool blue streak.',          price: 1000, icon: '🔵' },
   { id: 'trail_rainbow', type: 'golfTrail', name: 'Rainbow Trail', desc: 'Every color, every shot.',     price: 1000, icon: '🌈' },
+  { id: 'trail_green',   type: 'golfTrail', name: 'Green Trail',   desc: 'A crisp emerald streak.',      price: 1000, icon: '🟢' },
+  { id: 'trail_purple',  type: 'golfTrail', name: 'Purple Trail',  desc: 'A rich violet streak.',        price: 1000, icon: '🟣' },
+  { id: 'trail_gold',    type: 'golfTrail', name: 'Gold Trail',    desc: 'Molten gold in the air.',      price: 2000, icon: '🟡' },
+  { id: 'trail_pink',    type: 'golfTrail', name: 'Pink Trail',    desc: 'Hot pink, impossible to miss.', price: 1000, icon: '🩷' },
+  { id: 'trail_cyan',    type: 'golfTrail', name: 'Cyan Trail',    desc: 'Electric blue-green.',         price: 1000, icon: '🩵' },
+  { id: 'trail_fire',    type: 'golfTrail', name: 'Fire Trail',    desc: 'Fades red → orange → yellow.', price: 2500, icon: '🔥' },
+  { id: 'trail_ice',     type: 'golfTrail', name: 'Ice Trail',     desc: 'Fades white → frozen cyan.',   price: 2500, icon: '❄️' },
+  { id: 'trail_toxic',   type: 'golfTrail', name: 'Toxic Trail',   desc: 'Fades lime → acid yellow.',    price: 2500, icon: '☢️' },
+  { id: 'trail_ghost',   type: 'golfTrail', name: 'Ghost Trail',   desc: 'A pale, eerie white wisp.',    price: 1500, icon: '👻' },
   // Card backs (Golf + Five Crowns)
   { id: 'cards_shark', type: 'cardBack', name: 'Shark Cards', desc: 'Face-down cards get a shark-themed back.', price: 5000, icon: '🦈' },
   { id: 'cards_turtle', type: 'cardBack', name: 'Turtle Cards', desc: 'Face-down cards get a turtle-shell back.', price: 250, icon: '🐢' },
+  { id: 'cards_royal',   type: 'cardBack', name: 'Royal Cards',   desc: 'Purple velvet with a gold crown.',  price: 5000, icon: '👑' },
+  { id: 'cards_flame',   type: 'cardBack', name: 'Flame Cards',   desc: 'Smouldering red and orange.',       price: 4000, icon: '🔥' },
+  { id: 'cards_ocean',   type: 'cardBack', name: 'Ocean Cards',   desc: 'Deep blue with a rolling wave.',    price: 3000, icon: '🌊' },
+  { id: 'cards_galaxy',  type: 'cardBack', name: 'Galaxy Cards',  desc: 'A swirl of deep space.',            price: 5000, icon: '🌌' },
+  { id: 'cards_clover',  type: 'cardBack', name: 'Clover Cards',  desc: 'Lucky green with a four-leaf.',     price: 3000, icon: '🍀' },
+  { id: 'cards_skull',   type: 'cardBack', name: 'Skull Cards',   desc: 'Bone white on charcoal.',           price: 4000, icon: '💀' },
+  { id: 'cards_candy',   type: 'cardBack', name: 'Candy Cards',   desc: 'Sweet pink swirl.',                 price: 3000, icon: '🍬' },
+  { id: 'cards_gold',    type: 'cardBack', name: 'Gold Cards',    desc: 'Pure high-roller gold leaf.',       price: 7500, icon: '🥇' },
+  { id: 'cards_neon',    type: 'cardBack', name: 'Neon Cards',    desc: 'Black light and electric green.',   price: 4000, icon: '💚' },
+  { id: 'cards_dice',    type: 'cardBack', name: 'Dice Cards',    desc: 'Casino felt with a lucky roll.',    price: 3000, icon: '🎲' },
   // Hole explosions (when the ball drops)
   { id: 'explode_fireworks', type: 'holeExplosion', name: 'Fireworks',     desc: 'A skyburst over the cup.',          price: 2000, icon: '🎆' },
   { id: 'explode_confetti',  type: 'holeExplosion', name: 'Confetti Pop',  desc: 'A shower of confetti.',             price: 2000, icon: '🎉' },
   { id: 'explode_geyser',    type: 'holeExplosion', name: 'Gold Geyser',   desc: 'The cup erupts in gold coins.',     price: 2000, icon: '🪙' },
+  { id: 'explode_volcano',   type: 'holeExplosion', name: 'Volcano',       desc: 'Lava blasts out of the hole.',      price: 3000, icon: '🌋' },
+  { id: 'explode_blizzard',  type: 'holeExplosion', name: 'Blizzard',      desc: 'A flurry of ice and snow.',         price: 2500, icon: '❄️' },
+  { id: 'explode_emerald',   type: 'holeExplosion', name: 'Emerald Burst', desc: 'A spray of green gemstones.',       price: 2500, icon: '💚' },
+  { id: 'explode_bubbles',   type: 'holeExplosion', name: 'Bubble Pop',    desc: 'Soft bubbles drift up and away.',   price: 1500, icon: '🫧' },
+  { id: 'explode_starfall',  type: 'holeExplosion', name: 'Starfall',      desc: 'A tall column of falling stars.',   price: 3000, icon: '⭐' },
+  { id: 'explode_toxic',     type: 'holeExplosion', name: 'Toxic Spill',   desc: 'Radioactive ooze bubbles over.',    price: 2500, icon: '☢️' },
+  { id: 'explode_petals',    type: 'holeExplosion', name: 'Petal Storm',   desc: 'Pink petals swirl into the air.',   price: 2000, icon: '🌸' },
+  { id: 'explode_void',      type: 'holeExplosion', name: 'Void Rift',     desc: 'Deep purple energy tears open.',    price: 3500, icon: '🌌' },
+  { id: 'explode_shockwave', type: 'holeExplosion', name: 'Shockwave',     desc: 'A wide, flat ring of white light.', price: 3000, icon: '💥' },
+  { id: 'explode_jackpot',   type: 'holeExplosion', name: 'Jackpot Blast', desc: 'Diamonds and gold everywhere.',     price: 5000, icon: '💎' },
   // Tags — one owner EVER, like Founder
-  { id: 'tag_goober', type: 'tag', name: 'Goober', desc: 'One-of-a-kind tag. Only one player can ever own it.', price: 15000, icon: '🏷️', unique: true },
-  { id: 'tag_girlfriend', type: 'tag', name: 'Girlfriend', desc: 'One-of-a-kind tag. Only one player can ever own it.', price: 15000, icon: '🏷️', unique: true },
-  { id: 'tag_champ', type: 'tag', name: 'Champ', desc: 'One-of-a-kind tag. Only one player can ever own it.', price: 15000, icon: '🏷️', unique: true },
-  { id: 'tag_2nd', type: 'tag', name: '2nd', desc: 'One-of-a-kind tag. Only one player can ever own it.', price: 15000, icon: '🏷️', unique: true },
-  { id: 'tag_loser', type: 'tag', name: 'Loser', desc: 'One-of-a-kind tag. Only one player can ever own it.', price: 15000, icon: '🏷️', unique: true },
-  { id: 'tag_gambler', type: 'tag', name: 'Gambler', desc: 'One-of-a-kind tag. Only one player can ever own it.', price: 15000, icon: '🏷️', unique: true },
+  tag('tag_goober', 'Goober', 'One-of-a-kind tag. Only one player can ever own it.'),
+  tag('tag_girlfriend', 'Girlfriend', 'One-of-a-kind tag. Only one player can ever own it.'),
+  tag('tag_champ', 'Champ', 'One-of-a-kind tag. Only one player can ever own it.'),
+  tag('tag_2nd', '2nd', 'One-of-a-kind tag. Only one player can ever own it.'),
+  tag('tag_loser', 'Loser', 'One-of-a-kind tag. Only one player can ever own it.'),
+  tag('tag_gambler', 'Gambler', 'One-of-a-kind tag. Only one player can ever own it.'),
+  tag('tag_goat', 'GOAT', 'One-of-a-kind tag. Only one player can ever own it.'),
+  tag('tag_rookie', 'Rookie', 'One-of-a-kind tag. Only one player can ever own it.'),
+  tag('tag_menace', 'Menace', 'One-of-a-kind tag. Only one player can ever own it.'),
+  tag('tag_legend', 'Legend', 'One-of-a-kind tag. Only one player can ever own it.'),
+  tag('tag_sweaty', 'Sweaty', 'One-of-a-kind tag. Only one player can ever own it.'),
+  tag('tag_lucky', 'Lucky', 'One-of-a-kind tag. Only one player can ever own it.'),
+  tag('tag_bot', 'Bot', 'One-of-a-kind tag. Only one player can ever own it.'),
+  tag('tag_tryhard', 'Tryhard', 'One-of-a-kind tag. Only one player can ever own it.'),
+  tag('tag_clutch', 'Clutch', 'One-of-a-kind tag. Only one player can ever own it.'),
+  tag('tag_whale', 'Whale', 'One-of-a-kind tag. Only one player can ever own it.'),
   // Retries — hold at most one (can't buy a 2nd while you own one, same as
   // everything else here), spent from that game's already-played screen to
   // replay today's round/run. One use per calendar day even if re-bought.

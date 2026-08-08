@@ -114,10 +114,19 @@ function overlayJackpotSymbols(grid) {
   return grid.map(reel => reel.map(sym => (Math.random() < JACKPOT_CELL_CHANCE ? 'jackpot' : sym)));
 }
 
+/** Random stop per reel → the visible 5×3 grid, with NO diamond overlay.
+ *  Used by the guaranteed bonus purchases, which must deliver exactly the
+ *  feature that was paid for (a stray jackpot tier would take priority in
+ *  evaluateSpin and swallow the purchased bonus). */
+function spinReelsNoJackpot() {
+  const stops = REEL_STRIPS.map(strip => Math.floor(Math.random() * strip.length));
+  return { stops, grid: gridForStops(stops) };
+}
+
 /** Random stop per reel → the visible 5×3 grid. grid[reel][row], row 0 = top. */
 export function spinReels() {
-  const stops = REEL_STRIPS.map(strip => Math.floor(Math.random() * strip.length));
-  return { stops, grid: overlayJackpotSymbols(gridForStops(stops)) };
+  const { stops, grid } = spinReelsNoJackpot();
+  return { stops, grid: overlayJackpotSymbols(grid) };
 }
 
 export function gridForStops(stops) {
@@ -318,7 +327,7 @@ export function spinReelsBoosted() {
 /** A Buy Bonus spin: 3 random distinct reels each get a turtle placed on a
  *  random row, guaranteeing the 3-turtle trigger (more can land naturally). */
 export function spinReelsForcedBonus() {
-  const { stops, grid } = spinReels();
+  const { stops, grid } = spinReelsNoJackpot();
   const reels = [0, 1, 2, 3, 4];
   for (let i = 0; i < 3; i++) {
     const pick = Math.floor(Math.random() * reels.length);
@@ -326,6 +335,22 @@ export function spinReelsForcedBonus() {
     const next = [...grid[r]];
     next[Math.floor(Math.random() * NUM_ROWS)] = 'turtle';
     grid[r] = next;
+  }
+  return { stops, grid };
+}
+
+/** Admin test tool: forces exactly `count` diamonds onto distinct reels so
+ *  a specific jackpot tier can be triggered on demand (3 = Mini/Minor pool,
+ *  4 = Major, 5 = the progressive Jackpot). Not reachable in normal play —
+ *  only wired to the admin-only buttons on the Slots screen. */
+export function spinReelsForcedJackpot(count) {
+  // No-overlay base so `count` is exact rather than a floor.
+  const { stops, grid } = spinReelsNoJackpot();
+  const reels = [0, 1, 2, 3, 4];
+  for (let i = 0; i < Math.min(count, NUM_REELS); i++) {
+    const pick = Math.floor(Math.random() * reels.length);
+    const r = reels.splice(pick, 1)[0];
+    grid[r][Math.floor(Math.random() * NUM_ROWS)] = 'jackpot';
   }
   return { stops, grid };
 }
@@ -338,7 +363,7 @@ export const COIN_BUY_MULT = 20;
  *  the natural grid also has 3+ turtles, free spins take priority and the
  *  buyer gets those instead (comparable value, happy accident). */
 export function spinReelsForcedCoins() {
-  const { stops, grid } = spinReels();
+  const { stops, grid } = spinReelsNoJackpot();
   const reels = [0, 1, 2, 3, 4];
   for (let i = 0; i < 3; i++) {
     const pick = Math.floor(Math.random() * reels.length);

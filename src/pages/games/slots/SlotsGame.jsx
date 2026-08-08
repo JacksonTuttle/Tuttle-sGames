@@ -21,7 +21,9 @@ import {
   BONUS_BUY_MULT, BOOST_COST_MULT, COIN_BUY_MULT, FREE_SPINS_COUNT,
   spinReels, gridForStops, evaluateSpin, evaluateFreeSpin, rollBonusPrizes, clampBonusWin,
   spinReelsBoosted, spinReelsForcedBonus, spinReelsForcedCoins, resolveJackpotTier,
+  spinReelsForcedJackpot,
 } from './utils/gameLogic';
+import { isAdmin } from '../../../utils/admin';
 import BonusPickOverlay from './components/BonusPickOverlay';
 import '../golf/css/Golf.css';
 import './css/Slots.css';
@@ -225,7 +227,9 @@ export default function SlotsGame() {
     setLastWin(0);
 
     // Whole spin resolved right now — everything after is reveal.
-    const { grid: nextGrid } = kind === 'buy' ? spinReelsForcedBonus()
+    const { grid: nextGrid } = typeof kind === 'object' && kind?.forceJackpot
+      ? spinReelsForcedJackpot(kind.forceJackpot)
+      : kind === 'buy' ? spinReelsForcedBonus()
       : kind === 'buyCoins' ? spinReelsForcedCoins()
       : boostOn ? spinReelsBoosted() : spinReels();
     const result = evaluateSpin(nextGrid, bet);
@@ -286,6 +290,11 @@ export default function SlotsGame() {
   const handleSpin = useCallback(() => runSpin('normal'), [runSpin]);
   const handleBuyBonus = useCallback(() => runSpin('buy'), [runSpin]);
   const handleBuyCoins = useCallback(() => runSpin('buyCoins'), [runSpin]);
+
+  // Admin-only: force a specific jackpot tier so each one can be tested
+  // without waiting out its (deliberately astronomical) natural odds.
+  const amAdmin = isAdmin(user);
+  const handleTestJackpot = useCallback((diamonds) => runSpin({ forceJackpot: diamonds }), [runSpin]);
 
   const handleShareJackpot = useCallback(() => {
     if (!jackpotWin) return;
@@ -365,6 +374,15 @@ export default function SlotsGame() {
         <div className="slots-jackpot-pot">
           💎 JACKPOT <strong>🪙 {jackpotPot.toLocaleString()}</strong>
         </div>
+
+        {amAdmin && (
+          <div className="slots-admin-row">
+            <span className="slots-admin-label">ADMIN — force a jackpot:</span>
+            <button disabled={spinning} onClick={() => handleTestJackpot(3)}>3💎 Mini/Minor</button>
+            <button disabled={spinning} onClick={() => handleTestJackpot(4)}>4💎 Major</button>
+            <button disabled={spinning} onClick={() => handleTestJackpot(5)}>5💎 JACKPOT</button>
+          </div>
+        )}
 
         {freeSpins && (
           <div className="slots-freespins-banner">

@@ -913,6 +913,16 @@ const CAR_SKINS = {
   car_usa:  { body: '#f8fafc', cabin: '#1e3a8a', spoiler: '#dc2626' },
   car_gold: { body: '#ffd700', cabin: '#171717', spoiler: '#b8860b' },
   car_turtle: { body: '#2e8b57', cabin: '#14532d', spoiler: '#86efac' },
+  car_neon:      { body: '#39ff14', cabin: '#0a0a0a', spoiler: '#0a0a0a' },
+  car_midnight:  { body: '#111827', cabin: '#4c1d95', spoiler: '#7c3aed' },
+  car_inferno:   { body: '#f97316', cabin: '#292524', spoiler: '#dc2626' },
+  car_glacier:   { body: '#bae6fd', cabin: '#0369a1', spoiler: '#f8fafc' },
+  car_bubblegum: { body: '#f9a8d4', cabin: '#be185d', spoiler: '#fbcfe8' },
+  car_camo:      { body: '#4d5d3a', cabin: '#2f3a24', spoiler: '#6b7d52' },
+  car_royal:     { body: '#6d28d9', cabin: '#2e1065', spoiler: '#fbbf24' },
+  car_sunset:    { body: '#fb923c', cabin: '#9d174d', spoiler: '#f472b6' },
+  car_shark:     { body: '#64748b', cabin: '#1e293b', spoiler: '#0ea5e9' },
+  car_toxic:     { body: '#a3e635', cabin: '#1a2e05', spoiler: '#65a30d' },
 };
 export function Car({ rsRef, bodyColor = '#d4af6a', skin }) {
   const sk = CAR_SKINS[skin];

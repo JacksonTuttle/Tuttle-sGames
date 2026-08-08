@@ -114,6 +114,77 @@
   filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.6));
 }
 
+/* ── Remaining shop card-back skins ──
+   Each is a gradient plus an emoji emblem. The ::after rule is identical
+   across every skin, so they share one selector list; only the gradient
+   and the emblem character differ per skin below. */
+.golf-card.face-down.cardback-royal,
+.golf-card.face-down.cardback-flame,
+.golf-card.face-down.cardback-ocean,
+.golf-card.face-down.cardback-galaxy,
+.golf-card.face-down.cardback-clover,
+.golf-card.face-down.cardback-skull,
+.golf-card.face-down.cardback-candy,
+.golf-card.face-down.cardback-gold,
+.golf-card.face-down.cardback-neon,
+.golf-card.face-down.cardback-dice {
+  border-color: rgba(255, 255, 255, 0.25);
+}
+
+.golf-card.face-down.cardback-royal::after,
+.golf-card.face-down.cardback-flame::after,
+.golf-card.face-down.cardback-ocean::after,
+.golf-card.face-down.cardback-galaxy::after,
+.golf-card.face-down.cardback-clover::after,
+.golf-card.face-down.cardback-skull::after,
+.golf-card.face-down.cardback-candy::after,
+.golf-card.face-down.cardback-gold::after,
+.golf-card.face-down.cardback-neon::after,
+.golf-card.face-down.cardback-dice::after {
+  background: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: max(14px, calc(var(--cw, 58px) * 0.46));
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.6));
+}
+
+.golf-card.face-down.cardback-royal  { background: linear-gradient(135deg, #6d28d9 0%, #2e1065 100%); }
+.golf-card.face-down.cardback-royal::after  { content: '👑'; }
+
+.golf-card.face-down.cardback-flame  { background: linear-gradient(135deg, #dc2626 0%, #7c2d12 100%); }
+.golf-card.face-down.cardback-flame::after  { content: '🔥'; }
+
+.golf-card.face-down.cardback-ocean  { background: linear-gradient(135deg, #0284c7 0%, #082f49 100%); }
+.golf-card.face-down.cardback-ocean::after  { content: '🌊'; }
+
+.golf-card.face-down.cardback-galaxy { background: linear-gradient(135deg, #4c1d95 0%, #0b1120 60%, #1e1b4b 100%); }
+.golf-card.face-down.cardback-galaxy::after { content: '🌌'; }
+
+.golf-card.face-down.cardback-clover { background: linear-gradient(135deg, #16a34a 0%, #14532d 100%); }
+.golf-card.face-down.cardback-clover::after { content: '🍀'; }
+
+.golf-card.face-down.cardback-skull  { background: linear-gradient(135deg, #3f3f46 0%, #18181b 100%); }
+.golf-card.face-down.cardback-skull::after  { content: '💀'; }
+
+.golf-card.face-down.cardback-candy  { background: linear-gradient(135deg, #f472b6 0%, #9d174d 100%); }
+.golf-card.face-down.cardback-candy::after  { content: '🍬'; }
+
+.golf-card.face-down.cardback-gold {
+  background: linear-gradient(135deg, #fbbf24 0%, #b45309 100%);
+  border-color: rgba(255, 236, 190, 0.6);
+}
+.golf-card.face-down.cardback-gold::after   { content: '🥇'; }
+
+.golf-card.face-down.cardback-neon {
+  background: linear-gradient(135deg, #0a0a0a 0%, #052e16 100%);
+  border-color: rgba(57, 255, 20, 0.45);
+}
+.golf-card.face-down.cardback-neon::after   { content: '💚'; }
+
+.golf-card.face-down.cardback-dice   { background: linear-gradient(135deg, #15803d 0%, #052e16 100%); }
+.golf-card.face-down.cardback-dice::after   { content: '🎲'; }
+
 /* Teal glow when a card can be tapped */
 .golf-card.selectable {
   cursor: pointer;

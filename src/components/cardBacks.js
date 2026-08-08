@@ -3,4 +3,14 @@
 export const CARD_BACK_CLASSES = {
   cards_shark: ' cardback-shark',
   cards_turtle: ' cardback-turtle',
+  cards_royal: ' cardback-royal',
+  cards_flame: ' cardback-flame',
+  cards_ocean: ' cardback-ocean',
+  cards_galaxy: ' cardback-galaxy',
+  cards_clover: ' cardback-clover',
+  cards_skull: ' cardback-skull',
+  cards_candy: ' cardback-candy',
+  cards_gold: ' cardback-gold',
+  cards_neon: ' cardback-neon',
+  cards_dice: ' cardback-dice',
 };

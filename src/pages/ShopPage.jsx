@@ -12,6 +12,7 @@ import ConfirmModal from '../components/ConfirmModal';
 import { SHOP_ITEMS, TYPE_LABELS, EQUIP_SLOTS, TAG_RESELL_PRICE, itemById, purchaseItem, equipItem, resellTag, listenTagClaims } from '../utils/shop';
 import { Car } from './games/dailyRacer/DailyRacerScene';
 import { ballMaterialProps } from './games/dailyGolf/scene/ballTexture';
+import { TRAIL_PREVIEW } from './games/dailyGolf/scene/trailColors';
 import { CARD_BACK_CLASSES } from '../components/cardBacks';
 import '../components/Cards.css';
 import './ShopPage.css';
@@ -80,21 +81,36 @@ function ItemPreview({ item }) {
     return <BallPreview3D skin={item.id} />;
   }
   if (item.type === 'golfTrail') {
-    const cls = item.id === 'trail_red' ? 'trail-red' : item.id === 'trail_blue' ? 'trail-blue' : 'trail-rainbow';
+    // Rainbow keeps its bespoke animated class; every other trail draws its
+    // real in-game color(s) straight from TRAIL_PREVIEW so the shop can't
+    // drift out of sync with the scene as skins are added.
+    if (item.id === 'trail_rainbow') {
+      return (
+        <div className="shop-prev">
+          <div className="trail-line trail-rainbow" />
+          <div className="trail-ball" />
+        </div>
+      );
+    }
+    const stops = TRAIL_PREVIEW[item.id] || ['#ffffff'];
+    const gradient = stops.length > 1
+      ? `linear-gradient(90deg, ${stops.join(', ')})`
+      : `linear-gradient(90deg, transparent, ${stops[0]})`;
     return (
       <div className="shop-prev">
-        <div className={`trail-line ${cls}`} />
+        <div className="trail-line" style={{ background: gradient, boxShadow: `0 0 10px ${stops[stops.length - 1]}` }} />
         <div className="trail-ball" />
       </div>
     );
   }
   if (item.type === 'holeExplosion') {
-    const emoji = item.id === 'explode_fireworks' ? '🎆' : item.id === 'explode_confetti' ? '🎉' : '🪙';
+    // The catalog icon doubles as the burst particle — every explosion
+    // skin gets a preview for free as new ones are added.
     return (
       <div className="shop-prev">
         <div className="explode-cup" />
         {[0, 1, 2, 3, 4].map(i => (
-          <span key={i} className={`explode-bit bit-${i} ${item.id === 'explode_confetti' ? 'confetti' : ''}`}>{emoji}</span>
+          <span key={i} className={`explode-bit bit-${i} ${item.id === 'explode_confetti' ? 'confetti' : ''}`}>{item.icon}</span>
         ))}
       </div>
     );

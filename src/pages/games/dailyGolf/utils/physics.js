@@ -17,7 +17,7 @@ export const BALL_RADIUS   = 5;
 export const SEG_TOL       = 3;   // segment boundary tolerance; bridges junction gaps
 export const CUP_RADIUS    = 11;
 export const MAX_CUP_SPEED = 3.5;
-export const MAX_TRAIL     = 24;
+export const MAX_TRAIL     = 40;   // keep in sync with TRAIL_MAX_PTS (DailyGolfScene)
 export const GREEN_FRIC    = 0.984; // smooth rolling on green
 export const FRINGE_PAD    = 18;    // units outside green radius = fringe
 

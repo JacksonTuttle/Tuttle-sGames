@@ -11,10 +11,9 @@
  *     player could read the raw collection early, accepted like the
  *     app's other client-trust trade-offs.
  */
-import { collection, doc, setDoc, getDoc, getDocs, writeBatch, query, where, orderBy, limit, onSnapshot } from 'firebase/firestore';
+import { collection, doc, setDoc, getDoc, getDocs, writeBatch, query, where, orderBy, limit, onSnapshot, updateDoc, increment } from 'firebase/firestore';
 import { db } from '../firebase';
 import { todayDateStr, PLACEMENT_COINS } from './dailyGolf';
-import { STARTING_COINS } from './coins';
 
 export { todayDateStr };
 
@@ -72,10 +71,6 @@ export async function settleDailyWordHuntPlacements(uid) {
       .slice(-14);   // bound the catch-up work
     if (!days.length) return null;
 
-    let wins   = data.wordHuntWins      ?? 0;
-    let second = data.wordHuntRunnerUps ?? 0;
-    let third  = data.wordHuntThirds    ?? 0;
-    let coins  = typeof data.coins === 'number' ? data.coins : STARTING_COINS;
     const earned = { wins: 0, seconds: 0, thirds: 0, coins: 0 };
     for (const ds of days) {
       const snap = await getDocs(query(
@@ -86,14 +81,17 @@ export async function settleDailyWordHuntPlacements(uid) {
       if (!me || typeof me.points !== 'number') continue;
       // Ties share the better rank (two top scores = two wins)
       const rank = 1 + rows.filter(r => typeof r.points === 'number' && r.points > me.points).length;
-      if (rank === 1) { wins++; coins += PLACEMENT_COINS[1]; earned.wins++; earned.coins += PLACEMENT_COINS[1]; }
-      else if (rank === 2) { second++; coins += PLACEMENT_COINS[2]; earned.seconds++; earned.coins += PLACEMENT_COINS[2]; }
-      else if (rank === 3) { third++; coins += PLACEMENT_COINS[3]; earned.thirds++; earned.coins += PLACEMENT_COINS[3]; }
+      if (rank === 1)      { earned.wins++;    earned.coins += PLACEMENT_COINS[1]; }
+      else if (rank === 2) { earned.seconds++; earned.coins += PLACEMENT_COINS[2]; }
+      else if (rank === 3) { earned.thirds++;  earned.coins += PLACEMENT_COINS[3]; }
     }
-    await setDoc(userRef, {
-      wordHuntWins: wins, wordHuntRunnerUps: second, wordHuntThirds: third, coins,
+    await updateDoc(userRef, {
+      wordHuntWins:      increment(earned.wins),
+      wordHuntRunnerUps: increment(earned.seconds),
+      wordHuntThirds:    increment(earned.thirds),
+      coins:             increment(earned.coins),
       wordHuntPlacementsThrough: days[days.length - 1],
-    }, { merge: true });
+    });
     return earned.coins > 0 ? earned : null;
   } catch { return null; }
 }

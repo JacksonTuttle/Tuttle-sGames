@@ -32,16 +32,37 @@ service cloud.firestore {
         'trail_red': 1000, 'trail_blue': 1000, 'trail_rainbow': 1000,
         'explode_fireworks': 2000, 'explode_confetti': 2000, 'explode_geyser': 2000,
         'cards_shark': 5000, 'cards_turtle': 250, 'car_turtle': 250, 'ball_turtle': 250,
+        'car_neon': 2000, 'car_midnight': 2000, 'car_inferno': 2500, 'car_glacier': 2500,
+        'car_bubblegum': 1500, 'car_camo': 1500, 'car_royal': 3000, 'car_sunset': 2000,
+        'car_shark': 3000, 'car_toxic': 2500,
+        'ball_eight': 2500, 'ball_beach': 2000, 'ball_inferno': 2500, 'ball_camo': 1500,
+        'ball_neon': 1500, 'ball_glacier': 1500, 'ball_bubblegum': 1500, 'ball_royal': 3000,
+        'ball_toxic': 2500, 'ball_midnight': 2000,
+        'trail_green': 1000, 'trail_purple': 1000, 'trail_gold': 2000, 'trail_pink': 1000,
+        'trail_cyan': 1000, 'trail_fire': 2500, 'trail_ice': 2500, 'trail_toxic': 2500,
+        'trail_ghost': 1500,
+        'cards_royal': 5000, 'cards_flame': 4000, 'cards_ocean': 3000, 'cards_galaxy': 5000,
+        'cards_clover': 3000, 'cards_skull': 4000, 'cards_candy': 3000, 'cards_gold': 7500,
+        'cards_neon': 4000, 'cards_dice': 3000,
+        'explode_volcano': 3000, 'explode_blizzard': 2500, 'explode_emerald': 2500,
+        'explode_bubbles': 1500, 'explode_starfall': 3000, 'explode_toxic': 2500,
+        'explode_petals': 2000, 'explode_void': 3500, 'explode_shockwave': 3000,
+        'explode_jackpot': 5000,
         'tag_goober': 15000, 'tag_girlfriend': 15000, 'tag_champ': 15000, 'tag_2nd': 15000,
-        'tag_loser': 15000, 'tag_gambler': 15000,
+        'tag_loser': 15000, 'tag_gambler': 15000, 'tag_goat': 15000, 'tag_rookie': 15000,
+        'tag_menace': 15000, 'tag_legend': 15000, 'tag_sweaty': 15000, 'tag_lucky': 15000,
+        'tag_bot': 15000, 'tag_tryhard': 15000, 'tag_clutch': 15000, 'tag_whale': 15000,
         'retry_daily_golf': 10000, 'retry_daily_racer': 10000
       };
     }
 
     // Unique tags can be sold back for a flat fee, releasing the claim doc.
+    // Must stay in sync with UNIQUE_TAG_IDS in src/utils/shop.js.
     function tagResellPrice() { return 10000; }
-    function tagWasRemoved(oldInv, newInv, id) {
-      return (id in oldInv) && !(id in newInv);
+    function tagIds() {
+      return ['tag_goober', 'tag_girlfriend', 'tag_champ', 'tag_2nd', 'tag_loser',
+              'tag_gambler', 'tag_goat', 'tag_rookie', 'tag_menace', 'tag_legend',
+              'tag_sweaty', 'tag_lucky', 'tag_bot', 'tag_tryhard', 'tag_clutch', 'tag_whale'];
     }
 
     // ── users/{uid} UPDATE VALIDATORS ────────────────────────────────────────
@@ -66,22 +87,21 @@ service cloud.firestore {
     // own field set already — that's enforced by the caller, not repeated
     // here.
 
+    // Exactly one item left the inventory, and it was a unique tag. Uses
+    // removeAll rather than enumerating every tag id in an OR-chain, so
+    // adding tags to the catalog costs nothing at evaluation time (the
+    // old chain grew one comparison per tag — see the budget note below).
     function isValidTagResell(before, after) {
       let oldInv = before.get('inventory', []);
       let newInv = after.get('inventory', []);
+      let removed = oldInv.removeAll(newInv);
       let oldEquipped = before.get('equipped', {});
       let newEquipped = after.get('equipped', {});
       return newInv.size() == oldInv.size() - 1
         && oldInv.hasAll(newInv)
+        && removed.size() == 1
+        && removed[0] in tagIds()
         && after.get('coins', 0) == before.get('coins', 100) + tagResellPrice()
-        && (
-          tagWasRemoved(oldInv, newInv, 'tag_goober') ||
-          tagWasRemoved(oldInv, newInv, 'tag_girlfriend') ||
-          tagWasRemoved(oldInv, newInv, 'tag_champ') ||
-          tagWasRemoved(oldInv, newInv, 'tag_2nd') ||
-          tagWasRemoved(oldInv, newInv, 'tag_loser') ||
-          tagWasRemoved(oldInv, newInv, 'tag_gambler')
-        )
         && newEquipped.diff(oldEquipped).affectedKeys().hasOnly(['tag'])
         && (newEquipped.get('tag', null) == null || newEquipped.get('tag', null) in newInv);
     }
@@ -95,7 +115,7 @@ service cloud.firestore {
       let newInv = after.get('inventory', []);
       return newInv.size() == oldInv.size() - 1
         && oldInv.hasAll(newInv)
-        && tagWasRemoved(oldInv, newInv, itemId)
+        && (itemId in oldInv) && !(itemId in newInv)
         && before.get(dateField, '') != after.get(dateField, '');
     }
 
@@ -105,10 +125,14 @@ service cloud.firestore {
       let oldInv = before.get('inventory', []);
       let newInv = after.get('inventory', []);
       let bought = newInv[newInv.size() - 1];
+      // Bound ONCE — the catalog map is ~90 entries and building it costs
+      // real evaluation budget, so calling shopItemPrices() twice (once to
+      // test membership, once to read the price) is not affordable.
+      let prices = shopItemPrices();
       return newInv.size() == oldInv.size() + 1
         && !(bought in oldInv)
-        && bought in shopItemPrices()
-        && after.get('coins', 0) == before.get('coins', 100) - shopItemPrices()[bought];
+        && bought in prices
+        && after.get('coins', 0) == before.get('coins', 100) - prices[bought];
     }
 
     // Equipping is free, but every equipped slot must hold an OWNED item (or
@@ -389,6 +413,14 @@ service cloud.firestore {
       // can't be abused for a full dump.
       allow read: if request.auth != null;
 
+      // Admin: full access (coin grants, bonus resets, renames). Deliberately
+      // FIRST — `allow` statements are evaluated in order and OR'd together,
+      // so putting the cheapest unconditional grant up front means an admin
+      // write short-circuits immediately instead of grinding through every
+      // validator below. It previously sat last, which meant admin writes
+      // could exhaust the 1000-expression budget before ever reaching it.
+      allow write: if isAdminEmail();
+
       // First-time profile write: only the owner, and never seeded with an
       // already-inflated balance/streak.
       allow create: if request.auth != null && request.auth.uid == uid
@@ -425,9 +457,7 @@ service cloud.firestore {
       // denormalized friendUids list (used to keep both sides in sync).
       allow update: if request.auth != null
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['friendUids']);
-
-      // Admin: full access (coin grants, bonus resets, renames)
-      allow write: if isAdminEmail();
+      // (the admin full-access grant is at the TOP of this block — see there)
     }
 
     // ── SLOTS PROGRESSIVE JACKPOT ────────────────────────────────────────────

@@ -13,6 +13,7 @@ import { IslandDecor, GrassField } from './scene/decor';
 import { SpecialPads } from './scene/pads';
 import { Bunker, Cup, Flag, Tree } from './scene/objects';
 import { ballMaterialProps } from './scene/ballTexture';
+import { TRAIL_COLORS, TRAIL_GRADIENTS } from './scene/trailColors';
 
 // ── TEE MARKERS ───────────────────────────────────────────────────────────────
 function TeeMarkers({ gsRef }) {
@@ -122,53 +123,105 @@ function Ball({ gsRef, fallingRef, skin }) {
 }
 
 // ── TRAIL ─────────────────────────────────────────────────────────────────────
-const TRAIL_COLORS = { trail_red: '#ef4444', trail_blue: '#3b82f6' };
+// Equipped golf-trail cosmetic. Drawn as TWO point layers — a fat, faint,
+// additively-blended halo behind a bright core — which reads as a glowing
+// streak rather than the thin dotted line a single layer gives. Both layers
+// use per-point vertex colors so the tail can fade out along its length
+// (PointsMaterial has no per-point size/alpha, but scaling a point's color
+// toward black under additive blending fades it just as convincingly).
+const TRAIL_MAX_PTS = 40;   // longer streak than the old 24
 function Trail({ gsRef, skin }) {
-  const ptsRef = useRef();
-  const maxPts = 24;
+  const coreRef = useRef();
+  const glowRef = useRef();
   const rainbow = skin === 'trail_rainbow';
+  const gradient = TRAIL_GRADIENTS[skin];
+  const baseColor = useRef(new THREE.Color());
+  const gradStops = useRef([new THREE.Color(), new THREE.Color(), new THREE.Color()]);
+
   useFrame(({ clock }) => {
     const gs = gsRef.current;
-    if (!gs || !ptsRef.current) return;
-    const arr   = new Float32Array(maxPts * 3);
+    if (!gs || !coreRef.current) return;   // glow layer only exists when a skin is equipped
     const trail = gs.trail || [];
     const segElevY = gs._segElevY || 0;
-    for (let i = 0; i < maxPts; i++) {
+    const arr  = new Float32Array(TRAIL_MAX_PTS * 3);
+    const cols = new Float32Array(TRAIL_MAX_PTS * 3);
+    const c = new THREE.Color();
+    if (gradient) gradient.forEach((hex, i) => gradStops.current[i].set(hex));
+    else if (!rainbow) baseColor.current.set(TRAIL_COLORS[skin] || '#ffffff');
+
+    // Last real point — unused slots collapse onto it and are coloured
+    // black so they vanish instead of piling up at the world origin.
+    let lastX = 0, lastY = 0, lastZ = 0;
+    for (let i = 0; i < TRAIL_MAX_PTS; i++) {
       const pt = trail[i];
       if (pt) {
-        arr[i*3]   = wx(pt.x);
-        arr[i*3+1] = segElevY + FAIRWAY_Y + wh(pt.z) + BALL_R * 0.3;
-        arr[i*3+2] = wz(pt.y);
+        lastX = wx(pt.x);
+        lastY = segElevY + FAIRWAY_Y + wh(pt.z) + BALL_R * 0.3;
+        lastZ = wz(pt.y);
       }
+      arr[i*3] = lastX; arr[i*3+1] = lastY; arr[i*3+2] = lastZ;
+
+      // Fade along the tail; empty slots are fully black (invisible).
+      const fade = pt ? 1 - (i / TRAIL_MAX_PTS) * 0.85 : 0;
+      if (rainbow) {
+        c.setHSL(((i / TRAIL_MAX_PTS) + clock.elapsedTime * 0.25) % 1, 1, 0.6);
+      } else if (gradient) {
+        // Two-segment lerp across the three stops, head → tail.
+        const t = (i / (TRAIL_MAX_PTS - 1)) * 2;
+        const seg = t < 1 ? 0 : 1;
+        c.copy(gradStops.current[seg]).lerp(gradStops.current[seg + 1], t - seg);
+      } else {
+        c.copy(baseColor.current);
+      }
+      cols[i*3] = c.r * fade; cols[i*3+1] = c.g * fade; cols[i*3+2] = c.b * fade;
     }
-    ptsRef.current.geometry.setAttribute('position', new THREE.BufferAttribute(arr, 3));
-    ptsRef.current.geometry.attributes.position.needsUpdate = true;
-    if (rainbow) {
-      // Per-point hue cycle, drifting over time — the whole streak shimmers
-      const cols = new Float32Array(maxPts * 3);
-      const c = new THREE.Color();
-      for (let i = 0; i < maxPts; i++) {
-        c.setHSL(((i / maxPts) + clock.elapsedTime * 0.25) % 1, 0.95, 0.6);
-        cols[i*3] = c.r; cols[i*3+1] = c.g; cols[i*3+2] = c.b;
-      }
-      ptsRef.current.geometry.setAttribute('color', new THREE.BufferAttribute(cols, 3));
-      ptsRef.current.geometry.attributes.color.needsUpdate = true;
+
+    for (const ref of [coreRef, glowRef]) {
+      if (!ref.current) continue;
+      const g = ref.current.geometry;
+      g.setAttribute('position', new THREE.BufferAttribute(arr, 3));
+      g.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+      g.attributes.position.needsUpdate = true;
+      g.attributes.color.needsUpdate = true;
     }
   });
+
+  // No cosmetic equipped: the original subtle white speckle, untouched.
+  const size = skin ? 0.2 : 0.06;
   return (
-    <points ref={ptsRef}>
-      <bufferGeometry>
-        <bufferAttribute attach="attributes-position" args={[new Float32Array(maxPts * 3), 3]} />
-      </bufferGeometry>
-      <pointsMaterial
-        color={rainbow ? '#ffffff' : (TRAIL_COLORS[skin] || 'white')}
-        vertexColors={rainbow}
-        size={skin ? 0.09 : 0.06}
-        transparent
-        opacity={skin ? 0.85 : 0.40}
-        sizeAttenuation
-      />
-    </points>
+    <>
+      {skin && (
+        <points ref={glowRef} renderOrder={2}>
+          <bufferGeometry>
+            <bufferAttribute attach="attributes-position" args={[new Float32Array(TRAIL_MAX_PTS * 3), 3]} />
+            <bufferAttribute attach="attributes-color" args={[new Float32Array(TRAIL_MAX_PTS * 3), 3]} />
+          </bufferGeometry>
+          <pointsMaterial
+            vertexColors
+            size={size * 2.6}
+            transparent
+            opacity={0.4}
+            blending={THREE.AdditiveBlending}
+            depthWrite={false}
+            sizeAttenuation
+          />
+        </points>
+      )}
+      <points ref={coreRef} renderOrder={3}>
+        <bufferGeometry>
+          <bufferAttribute attach="attributes-position" args={[new Float32Array(TRAIL_MAX_PTS * 3), 3]} />
+          <bufferAttribute attach="attributes-color" args={[new Float32Array(TRAIL_MAX_PTS * 3), 3]} />
+        </bufferGeometry>
+        <pointsMaterial
+          vertexColors
+          size={size}
+          transparent
+          opacity={skin ? 1 : 0.4}
+          depthWrite={false}
+          sizeAttenuation
+        />
+      </points>
+    </>
   );
 }
 
@@ -177,6 +230,17 @@ const BURST_STYLES = {
   explode_fireworks: { colors: ['#ef4444', '#facc15', '#4ade80', '#60a5fa', '#c084fc'], up: 2.6, spread: 2.2, g: 3.6 },
   explode_confetti:  { colors: ['#f472b6', '#facc15', '#4ade80', '#60a5fa', '#fb923c'], up: 2.2, spread: 1.6, g: 1.6 },
   explode_geyser:    { colors: ['#fde047', '#facc15', '#eab308'],                        up: 3.4, spread: 0.7, g: 4.2 },
+  // Tall + narrow reads as an eruption; wide + slow reads as a drift.
+  explode_volcano:   { colors: ['#dc2626', '#ea580c', '#f97316', '#1c1917'],             up: 3.8, spread: 1.1, g: 4.6 },
+  explode_blizzard:  { colors: ['#ffffff', '#e0f2fe', '#bae6fd', '#7dd3fc'],             up: 2.4, spread: 2.4, g: 1.2 },
+  explode_emerald:   { colors: ['#34d399', '#10b981', '#a7f3d0', '#059669'],             up: 2.8, spread: 1.5, g: 3.4 },
+  explode_bubbles:   { colors: ['#bae6fd', '#e0f2fe', '#ffffff', '#93c5fd'],             up: 1.8, spread: 1.3, g: 0.5 },
+  explode_starfall:  { colors: ['#fde047', '#fef9c3', '#facc15', '#ffffff'],             up: 4.2, spread: 0.9, g: 3.0 },
+  explode_toxic:     { colors: ['#a3e635', '#65a30d', '#ecfccb', '#4d7c0f'],             up: 2.2, spread: 1.8, g: 2.2 },
+  explode_petals:    { colors: ['#f9a8d4', '#fbcfe8', '#f472b6', '#fdf2f8'],             up: 2.4, spread: 2.0, g: 0.9 },
+  explode_void:      { colors: ['#7c3aed', '#a855f7', '#4c1d95', '#e9d5ff'],             up: 3.0, spread: 1.7, g: 2.8 },
+  explode_shockwave: { colors: ['#ffffff', '#f1f5f9', '#cbd5e1'],                        up: 0.6, spread: 3.4, g: 1.0 },
+  explode_jackpot:   { colors: ['#fde047', '#eab308', '#ffffff', '#a5f3fc', '#f0abfc'],  up: 3.6, spread: 2.4, g: 3.8 },
 };
 const BURST_N = 18;
 function CupBurst({ gsRef, style }) {

@@ -21,7 +21,7 @@ import RulesButton from '../../../components/RulesButton';
 import ConfirmModal from '../../../components/ConfirmModal';
 import { isAdmin } from '../../../utils/admin';
 import { setActiveGame, clearActiveGame } from '../../../utils/friends';
-import { playCardPlaceSound, playBJWinSound, playRoundEndSound } from '../../../utils/sound';
+import { playCardPlaceSound, playBJWinSound, playRoundEndSound, playCountdownTick } from '../../../utils/sound';
 import {
   todayDateStr, fetchTodayWordHuntScore, submitDailyWordHuntScore,
   listenWordHuntLeaderboard, settleDailyWordHuntPlacements, loadDictionary,
@@ -35,6 +35,9 @@ import {
 import WordHuntLeaderboard from './components/WordHuntLeaderboard';
 import '../dailyGolf/css/DailyGolf.css';
 import './css/WordHunt.css';
+
+// Seconds remaining at which the once-per-second countdown tick starts.
+const COUNTDOWN_TICK_FROM = 10;
 
 function WordHuntRules() {
   return (
@@ -163,11 +166,19 @@ export default function WordHuntGame() {
     }
   }, [myPhotoURL, todayStr]);
 
+  // The ticker polls at 250ms for a smooth bar, so the last-10-seconds
+  // countdown sound is gated on the whole second actually changing.
+  const lastTickRef = useRef(null);
   useEffect(() => {
     if (bootState !== 'playing') return undefined;
+    lastTickRef.current = null;
     const id = setInterval(() => {
       const left = Math.max(0, Math.ceil((endAtRef.current - Date.now()) / 1000));
       setSecondsLeft(left);
+      if (left > 0 && left <= COUNTDOWN_TICK_FROM && left !== lastTickRef.current) {
+        lastTickRef.current = left;
+        playCountdownTick(left <= 3);
+      }
       if (left <= 0) finishGame();
     }, 250);
     return () => clearInterval(id);

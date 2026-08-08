@@ -1,6 +1,5 @@
 import { collection, doc, setDoc, getDoc, deleteDoc, getDocs, writeBatch, query, where, orderBy, limit, onSnapshot, updateDoc, increment, serverTimestamp } from 'firebase/firestore';
 import { db } from '../firebase';
-import { STARTING_COINS } from './coins';
 
 /** Awards coins for a Par-or-better hole result on an officially-scored
  *  Daily or Weekly Golf round — same shape as settleCrapsRoll/
@@ -163,10 +162,6 @@ export async function settleWeeklyPlacements(uid) {
       .slice(-8);   // bound the catch-up work
     if (!weeks.length) return null;
 
-    let wins   = data.weeklyGolfWins      ?? 0;
-    let second = data.weeklyGolfRunnerUps ?? 0;
-    let third  = data.weeklyGolfThirds    ?? 0;
-    let coins  = typeof data.coins === 'number' ? data.coins : STARTING_COINS;
     const earned = { wins: 0, seconds: 0, thirds: 0, coins: 0 };
     for (const ws of weeks) {
       const snap = await getDocs(query(
@@ -176,14 +171,17 @@ export async function settleWeeklyPlacements(uid) {
       const me = rows.find(r => r.uid === uid);
       if (!me) continue;
       const rank = 1 + rows.filter(r => r.totalStrokes < me.totalStrokes).length;
-      if (rank === 1)      { wins++;   coins += WEEKLY_PLACEMENT_COINS[1]; earned.wins++;    earned.coins += WEEKLY_PLACEMENT_COINS[1]; }
-      else if (rank === 2) { second++; coins += WEEKLY_PLACEMENT_COINS[2]; earned.seconds++; earned.coins += WEEKLY_PLACEMENT_COINS[2]; }
-      else if (rank === 3) { third++;  coins += WEEKLY_PLACEMENT_COINS[3]; earned.thirds++;  earned.coins += WEEKLY_PLACEMENT_COINS[3]; }
+      if (rank === 1)      { earned.wins++;    earned.coins += WEEKLY_PLACEMENT_COINS[1]; }
+      else if (rank === 2) { earned.seconds++; earned.coins += WEEKLY_PLACEMENT_COINS[2]; }
+      else if (rank === 3) { earned.thirds++;  earned.coins += WEEKLY_PLACEMENT_COINS[3]; }
     }
-    await setDoc(userRef, {
-      weeklyGolfWins: wins, weeklyGolfRunnerUps: second, weeklyGolfThirds: third, coins,
+    await updateDoc(userRef, {
+      weeklyGolfWins:      increment(earned.wins),
+      weeklyGolfRunnerUps: increment(earned.seconds),
+      weeklyGolfThirds:    increment(earned.thirds),
+      coins:               increment(earned.coins),
       weeklyGolfPlacementsThrough: weeks[weeks.length - 1],
-    }, { merge: true });
+    });
     return earned.coins > 0 ? earned : null;
   } catch { return null; }
 }
@@ -267,10 +265,6 @@ export async function settleDailyPlacements(uid) {
       .slice(-14);   // bound the catch-up work
     if (!days.length) return null;
 
-    let wins   = data.golfWins       ?? 0;
-    let second = data.golfRunnerUps  ?? 0;
-    let third  = data.golfThirds     ?? 0;
-    let coins  = typeof data.coins === 'number' ? data.coins : STARTING_COINS;
     const earned = { wins: 0, seconds: 0, thirds: 0, coins: 0 };
     for (const ds of days) {
       const snap = await getDocs(query(
@@ -281,14 +275,17 @@ export async function settleDailyPlacements(uid) {
       if (!me) continue;
       // Ties share the better rank (two lowest scores = two wins)
       const rank = 1 + rows.filter(r => r.totalStrokes < me.totalStrokes).length;
-      if (rank === 1) { wins++; coins += PLACEMENT_COINS[1]; earned.wins++; earned.coins += PLACEMENT_COINS[1]; }
-      else if (rank === 2) { second++; coins += PLACEMENT_COINS[2]; earned.seconds++; earned.coins += PLACEMENT_COINS[2]; }
-      else if (rank === 3) { third++; coins += PLACEMENT_COINS[3]; earned.thirds++; earned.coins += PLACEMENT_COINS[3]; }
+      if (rank === 1)      { earned.wins++;    earned.coins += PLACEMENT_COINS[1]; }
+      else if (rank === 2) { earned.seconds++; earned.coins += PLACEMENT_COINS[2]; }
+      else if (rank === 3) { earned.thirds++;  earned.coins += PLACEMENT_COINS[3]; }
     }
-    await setDoc(userRef, {
-      golfWins: wins, golfRunnerUps: second, golfThirds: third, coins,
+    await updateDoc(userRef, {
+      golfWins:      increment(earned.wins),
+      golfRunnerUps: increment(earned.seconds),
+      golfThirds:    increment(earned.thirds),
+      coins:         increment(earned.coins),
       golfPlacementsThrough: days[days.length - 1],
-    }, { merge: true });
+    });
     return earned.coins > 0 ? earned : null;
   } catch { return null; }
 }

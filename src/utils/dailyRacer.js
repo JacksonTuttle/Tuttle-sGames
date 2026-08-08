@@ -11,10 +11,9 @@
  *                                     the ghost car shown during practice
  *   dailyRacerTracks/{date}        — { trackName, version } admin override
  */
-import { collection, doc, setDoc, getDoc, getDocs, deleteDoc, writeBatch, query, where, orderBy, limit, onSnapshot } from 'firebase/firestore';
+import { collection, doc, setDoc, getDoc, getDocs, deleteDoc, writeBatch, query, where, orderBy, limit, onSnapshot, updateDoc, increment } from 'firebase/firestore';
 import { db } from '../firebase';
 import { todayDateStr, PLACEMENT_COINS } from './dailyGolf';
-import { STARTING_COINS } from './coins';
 
 export { todayDateStr };
 
@@ -146,10 +145,6 @@ export async function settleDailyRacerPlacements(uid) {
       .slice(-14);   // bound the catch-up work
     if (!days.length) return null;
 
-    let wins   = data.racerWins      ?? 0;
-    let second = data.racerRunnerUps ?? 0;
-    let third  = data.racerThirds    ?? 0;
-    let coins  = typeof data.coins === 'number' ? data.coins : STARTING_COINS;
     const earned = { wins: 0, seconds: 0, thirds: 0, coins: 0 };
     for (const ds of days) {
       const snap = await getDocs(query(
@@ -160,14 +155,17 @@ export async function settleDailyRacerPlacements(uid) {
       if (!me || me.dnf || typeof me.timeMs !== 'number') continue;   // DNFs don't place
       // Ties share the better rank (two fastest times = two wins)
       const rank = 1 + rows.filter(r => typeof r.timeMs === 'number' && r.timeMs < me.timeMs).length;
-      if (rank === 1) { wins++; coins += PLACEMENT_COINS[1]; earned.wins++; earned.coins += PLACEMENT_COINS[1]; }
-      else if (rank === 2) { second++; coins += PLACEMENT_COINS[2]; earned.seconds++; earned.coins += PLACEMENT_COINS[2]; }
-      else if (rank === 3) { third++; coins += PLACEMENT_COINS[3]; earned.thirds++; earned.coins += PLACEMENT_COINS[3]; }
+      if (rank === 1)      { earned.wins++;    earned.coins += PLACEMENT_COINS[1]; }
+      else if (rank === 2) { earned.seconds++; earned.coins += PLACEMENT_COINS[2]; }
+      else if (rank === 3) { earned.thirds++;  earned.coins += PLACEMENT_COINS[3]; }
     }
-    await setDoc(userRef, {
-      racerWins: wins, racerRunnerUps: second, racerThirds: third, coins,
+    await updateDoc(userRef, {
+      racerWins:      increment(earned.wins),
+      racerRunnerUps: increment(earned.seconds),
+      racerThirds:    increment(earned.thirds),
+      coins:          increment(earned.coins),
       racerPlacementsThrough: days[days.length - 1],
-    }, { merge: true });
+    });
     return earned.coins > 0 ? earned : null;
   } catch { return null; }
 }
