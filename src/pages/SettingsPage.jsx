@@ -151,12 +151,10 @@ export default function SettingsPage() {
           >
             Edit Profile
           </button>
-          <button
-            className="settings-item"
-            onClick={() => navigate("/my-stats")}
-          >
-            My Stats
-          </button>
+          {/* My Stats lived here until v1.70.1.41 — it's now surfaced on the
+              Games page instead, where people actually find it. The
+              /my-stats route stays (the card and the friends-list ⚖️ button
+              both navigate to it). */}
         </div>
 
         <div className="settings-section">
