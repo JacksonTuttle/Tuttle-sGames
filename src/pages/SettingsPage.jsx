@@ -7,6 +7,7 @@ import { adminListUsers, adminGrantCoins, adminResetBonus, adminResetCoins, canC
 import { isAdmin, listenGameStatus, setGameStatus, statusFor, GAME_STATUSES, listenBetaEmails, setBetaEmails } from "../utils/admin";
 import { resetDailyGolfScore } from "../utils/dailyGolf";
 import { resetDailyRacerTime } from "../utils/dailyRacer";
+import { runPlacementAudit } from "../utils/statsAudit";
 import "./css/SettingsPage.css";
 
 const ADMIN_GAMES = [
@@ -66,6 +67,10 @@ export default function SettingsPage() {
   const [coinUsers, setCoinUsers] = useState(null);   // null until loaded
   const [coinBusy, setCoinBusy] = useState(null);     // uid being updated
 
+  // ── Admin: placement audit (read-only) ─────────────────────────────────────
+  const [audit, setAudit] = useState(null);           // null until run
+  const [auditBusy, setAuditBusy] = useState(false);
+
   const loadCoinUsers = async () => {
     try { setCoinUsers(await adminListUsers()); } catch { setCoinUsers([]); }
   };
@@ -121,6 +126,20 @@ export default function SettingsPage() {
     const ok = await resetDailyRacerTime(uid);
     if (!ok) alert('Reset failed — check Firestore admin rules.');
     setCoinBusy(null);
+  };
+
+  // Placement audit — reads only. It recomputes what the leaderboards say
+  // each player's placements should be and diffs that against the counters
+  // stored on their profile; repairing anything is a separate decision.
+  const handleRunAudit = async () => {
+    setAuditBusy(true);
+    setAudit(null);
+    try {
+      setAudit(await runPlacementAudit());
+    } catch (e) {
+      alert(`Audit failed${e?.code ? ` (${e.code})` : ''} — check Firestore admin rules.`);
+    }
+    setAuditBusy(false);
   };
 
   const handleLogout = async () => {
@@ -264,6 +283,58 @@ export default function SettingsPage() {
                   </button>
                 </div>
               ))}
+            </div>
+          </div>
+        )}
+
+        {admin && (
+          <div className="settings-section">
+            <h2 className="settings-section-label">Admin — Placement Audit</h2>
+            <div className="settings-toggle-row" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 8 }}>
+              <span className="settings-toggle-hint">
+                Recomputes every player's daily/weekly placements from the leaderboards and
+                compares them with the counters stored on their profile. Reads only — nothing
+                is written. <strong>Over</strong> means more placements are stored than the
+                leaderboards can justify (the pre-v1.70.1.49 duplicate-payout bug, which only
+                ever hit admin accounts). <strong>Under</strong> is usually harmless: settling
+                only walks the last 14 days, so a long absence leaves real placements unsettled.
+              </span>
+
+              <button className="admin-status-btn" disabled={auditBusy} onClick={handleRunAudit}>
+                {auditBusy ? 'Auditing…' : audit ? 'Re-run Audit' : 'Run Audit'}
+              </button>
+
+              {audit && (
+                <>
+                  <span className="settings-toggle-hint">
+                    {audit.checkedUsers} player{audit.checkedUsers !== 1 ? 's' : ''} checked —{' '}
+                    {audit.overCount === 0
+                      ? 'no inflated counters found.'
+                      : `${audit.overCount} with inflated counters.`}
+                    {audit.truncated.length > 0 && ` Incomplete: hit the read cap on ${audit.truncated.join(', ')}.`}
+                  </span>
+
+                  {audit.rows.filter(r => r.over || r.under).length === 0 ? (
+                    <span className="settings-toggle-hint">Every player matches their leaderboards.</span>
+                  ) : audit.rows.filter(r => r.over || r.under).map(row => (
+                    <div key={row.uid} style={{
+                      padding: '6px 8px', borderRadius: 8, background: 'rgba(255,255,255,0.04)',
+                    }}>
+                      <div style={{ fontSize: '0.85rem', fontWeight: 600, marginBottom: 4 }}>
+                        {row.displayName} {row.over && <span style={{ color: '#f2a3a3' }}>· inflated</span>}
+                      </div>
+                      {row.games.filter(g => g.over || g.under).map(g => (
+                        <div key={g.key} style={{ fontSize: '0.78rem', opacity: 0.85, paddingLeft: 6 }}>
+                          {g.label}: stored {g.stored.wins}/{g.stored.seconds}/{g.stored.thirds}
+                          {' · actual '}{g.actual.wins}/{g.actual.seconds}/{g.actual.thirds}
+                          {' · '}{g.played} round{g.played !== 1 ? 's' : ''} played
+                        </div>
+                      ))}
+                    </div>
+                  ))}
+                  <span className="settings-toggle-hint">Counts read wins/runner-ups/thirds.</span>
+                </>
+              )}
             </div>
           </div>
         )}
