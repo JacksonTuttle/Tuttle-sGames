@@ -51,7 +51,7 @@ export default function AddFriendPage() {
     setBusy(true);
     try {
       await sendFriendRequest({
-        fromUid: myUid, fromName: myName, fromPhotoURL: user?.photoURL || null,
+        fromUid: myUid, fromName: myName,
         toUid: target.uid, toName: target.displayName, toPhotoURL: target.photoURL,
       });
       setSent(true);

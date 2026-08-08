@@ -149,10 +149,24 @@ export async function sendFriendRequest({ fromUid, fromName, fromPhotoURL, toUid
     return;
   }
 
+  // Callers historically passed auth.currentUser.photoURL here, which this
+  // app never writes — profile photos live on users/{uid}.photoURL — so every
+  // request arrived showing no picture of the sender. Resolving it here
+  // rather than at each call site means the six places that send a request
+  // (lobbies, the Friends page, Add Friend, the profile modal, the racer
+  // leaderboard) all get it right, and a seventh would too.
+  let senderPhoto = fromPhotoURL || null;
+  if (!senderPhoto) {
+    try {
+      const mine = await getDoc(doc(db, 'users', fromUid));
+      senderPhoto = mine.data()?.photoURL || null;
+    } catch { senderPhoto = null; }   // a missing avatar must never block the request
+  }
+
   // Deterministic doc id (fromUid_toUid): re-sending just overwrites the same
   // request doc, so duplicate requests to the same person are impossible.
   await setDoc(doc(db, 'friendRequests', `${fromUid}_${toUid}`), {
-    fromUid, fromName, fromPhotoURL: fromPhotoURL || null,
+    fromUid, fromName, fromPhotoURL: senderPhoto,
     toUid, toName: toName || 'Player', toPhotoURL: toPhotoURL || null,
     status: 'pending',
     createdAt: serverTimestamp(),

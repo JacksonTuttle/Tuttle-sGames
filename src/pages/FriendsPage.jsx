@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useMyPhotoURL } from '../hooks/useMyPhotoURL';
 import { auth } from '../firebase';
 import PlayerAvatar from '../components/PlayerAvatar';
 import ShareCodeButton from '../components/ShareCodeButton';
@@ -29,6 +30,9 @@ export default function FriendsPage() {
   const user = auth.currentUser;
   const myUid = user?.uid;
   const myName = user?.displayName || user?.email?.split('@')[0] || 'Player';
+  // Photos live on users/{uid}.photoURL; auth.currentUser.photoURL is a
+  // separate field this app never writes.
+  const [myPhotoURL] = useMyPhotoURL(myUid);
 
   const [subTab, setSubTab] = useState('friends');
   const [myCode, setMyCode] = useState(null);
@@ -135,7 +139,7 @@ export default function FriendsPage() {
 
       const [target] = await fetchUserProfiles([targetUid]);
       await sendFriendRequest({
-        fromUid: myUid, fromName: myName, fromPhotoURL: user?.photoURL || null,
+        fromUid: myUid, fromName: myName,
         toUid: targetUid, toName: target?.displayName, toPhotoURL: target?.photoURL,
       });
       setSearchSent(true);
@@ -388,7 +392,7 @@ export default function FriendsPage() {
       {viewedFriend && (
         <FriendProfileModal
           friend={viewedFriend}
-          me={{ uid: myUid, name: myName, photoURL: user?.photoURL }}
+          me={{ uid: myUid, name: myName, photoURL: myPhotoURL }}
           relatedUids={new Set([myUid, ...friendUids, ...pendingUidSet])}
           onClose={() => setViewedFriend(null)}
         />

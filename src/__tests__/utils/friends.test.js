@@ -151,6 +151,37 @@ describe('sendFriendRequest', () => {
     expect(mockSetDoc).not.toHaveBeenCalled();
   });
 
+  it("fills in the sender's photo from their profile", async () => {
+    // Callers used to pass auth.currentUser.photoURL, which this app never
+    // writes — so requests arrived with no picture of the sender.
+    mockGetDoc
+      .mockResolvedValueOnce({ exists: () => true, data: () => ({}) })       // target: not a guest
+      .mockResolvedValueOnce({ exists: () => false })                        // not friends
+      .mockResolvedValueOnce({ exists: () => true, data: () => ({ photoURL: 'https://img/me.png' }) });
+    mockDocs.mockResolvedValue({ empty: true, docs: [] });
+    mockSetDoc.mockResolvedValue();
+
+    await friendsModule.sendFriendRequest({ fromUid: 'a', toUid: 'b', toName: 'Bob' });
+
+    const [, data] = mockSetDoc.mock.calls[0];
+    expect(data.fromPhotoURL).toBe('https://img/me.png');
+  });
+
+  it('sends anyway when the sender has no photo to look up', async () => {
+    mockGetDoc
+      .mockResolvedValueOnce({ exists: () => true, data: () => ({}) })       // target: not a guest
+      .mockResolvedValueOnce({ exists: () => false })                        // not friends
+      .mockResolvedValueOnce({ exists: () => false });                       // no profile photo
+    mockDocs.mockResolvedValue({ empty: true, docs: [] });
+    mockSetDoc.mockResolvedValue();
+
+    await friendsModule.sendFriendRequest({ fromUid: 'a', toUid: 'b', toName: 'Bob' });
+
+    const [, data] = mockSetDoc.mock.calls[0];
+    expect(data.fromPhotoURL).toBeNull();
+    expect(mockSetDoc).toHaveBeenCalled();   // a missing avatar never blocks the request
+  });
+
   it('still allows a request aimed at an account with no guest flag', async () => {
     // Every profile predating guest mode has no `guest` field at all, and
     // must stay addable.

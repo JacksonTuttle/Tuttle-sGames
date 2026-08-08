@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { collection, query, orderBy, limit, onSnapshot, addDoc, serverTimestamp } from 'firebase/firestore';
 import { db, auth } from '../firebase';
+import { useMyPhotoURL } from '../hooks/useMyPhotoURL';
 import PlayerAvatar from './PlayerAvatar';
 import { shortName } from '../utils/format';
 import './RoomChat.css';
@@ -143,6 +144,8 @@ export default function RoomChat({ roomCollection, roomId }) {
   const user = auth.currentUser;
   const myUid = user?.uid;
   const myName = user?.displayName || user?.email?.split('@')[0] || 'Player';
+  // Same story as friend requests: the Auth field is always empty here.
+  const [myPhotoURL] = useMyPhotoURL(myUid);
 
   useEffect(() => {
     if (!roomId) return;
@@ -193,7 +196,7 @@ export default function RoomChat({ roomCollection, roomId }) {
       await addDoc(collection(db, roomCollection, roomId, 'chat'), {
         uid: myUid,
         name: myName,
-        photoURL: user?.photoURL || null,
+        photoURL: myPhotoURL || null,
         text: trimmed.slice(0, 300),
         createdAt: serverTimestamp(),
       });
