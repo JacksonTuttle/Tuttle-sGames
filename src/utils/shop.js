@@ -99,8 +99,8 @@ export const SHOP_ITEMS = [
   { id: 'banner_ember',    type: 'profileBanner', name: 'Ember',         desc: 'Banked coals glowing under the name.',       price: 15000, icon: '🔥' },
   { id: 'banner_aurora',   type: 'profileBanner', name: 'Aurora',        desc: 'Green and violet drifting across the row.',  price: 30000, icon: '🌌' },
   { id: 'banner_carbon',   type: 'profileBanner', name: 'Carbon',        desc: 'Woven black with a hard sheen.',             price: 30000, icon: '🏁' },
-  { id: 'banner_gold',     type: 'profileBanner', name: 'Gold Leaf',     desc: 'Beaten gold, edge to edge.',                 price: 50000, icon: '🥇' },
   { id: 'banner_prismatic',type: 'profileBanner', name: 'Prismatic',     desc: 'A slow sweep through every colour.',         price: 90000, icon: '🌈' },
+  { id: 'banner_millionaire', type: 'profileBanner', name: 'Millionaire', desc: 'Spun gold across your whole row. The set, completed.', price: 1000000, icon: '💰' },
 
   // Card backs (Golf + Five Crowns)
   { id: 'cards_shark', type: 'cardBack', name: 'Shark Cards', desc: 'Face-down cards get a shark-themed back.', price: 5000, icon: '🦈' },

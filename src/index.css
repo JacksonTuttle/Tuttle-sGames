@@ -383,7 +383,6 @@ h1, h2, h3, h4 {
     repeating-linear-gradient(45deg, #1c1c1c 0 6px, #262626 6px 12px);
   opacity: 0.85;
 }
-.pb-banner_gold::before    { background: linear-gradient(100deg, #b8860b, #f7e08a 40%, #7a5c10 85%); opacity: 0.5; }
 
 .pb-banner_aurora::before {
   background: linear-gradient(100deg, #064e3b, #7b3fe4 45%, #0f766e 85%);
@@ -410,4 +409,48 @@ h1, h2, h3, h4 {
 
 @media (prefers-reduced-motion: reduce) {
   .pb-banner::before { animation: none !important; }
+}
+
+/* MILLIONAIRE BANNER — the row-wide half of the million-coin set, built to
+   sit under the Millionaire frame without the two fighting. Two layers like
+   the frame: spun gold underneath, and a bright highlight sweeping across
+   it. Kept to a lower opacity than any other banner precisely BECAUSE it is
+   the loudest — gold at full strength buries the white name sitting on it,
+   and the point is to be seen wearing it, not to make yourself unreadable. */
+
+.pb-banner_millionaire::before {
+  background: linear-gradient(100deg, #6d4f0c, #d9a72c 25%, #fff8dd 45%, #d9a72c 65%, #7a5c10 95%);
+  background-size: 220% 100%;
+  opacity: 0.42;
+  animation: pb-gold-sweep 7s linear infinite;
+}
+
+/* The second layer: a narrow specular band travelling the other way, which
+   is what separates "gold gradient" from "polished metal". */
+.pb-banner_millionaire::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: linear-gradient(100deg,
+    rgba(255,255,255,0) 40%, rgba(255,255,255,0.5) 50%, rgba(255,255,255,0) 60%);
+  background-size: 260% 100%;
+  mask-image: linear-gradient(90deg, #000 0%, #000 45%, transparent 100%);
+  -webkit-mask-image: linear-gradient(90deg, #000 0%, #000 45%, transparent 100%);
+  animation: pb-gold-shine 4.5s linear infinite;
+}
+
+@keyframes pb-gold-sweep {
+  from { background-position: 0% 50%; }
+  to   { background-position: 220% 50%; }
+}
+
+@keyframes pb-gold-shine {
+  from { background-position: 130% 50%; }
+  to   { background-position: -130% 50%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pb-banner::after { animation: none !important; }
 }

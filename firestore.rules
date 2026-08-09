@@ -78,7 +78,7 @@ service cloud.firestore {
         'frame_galaxy': 60000, 'frame_rainbow': 75000, 'frame_millionaire': 1000000,
         'banner_forest': 3000, 'banner_sunset': 8000, 'banner_ocean': 8000,
         'banner_ember': 15000, 'banner_aurora': 30000, 'banner_carbon': 30000,
-        'banner_gold': 50000, 'banner_prismatic': 90000,
+        'banner_prismatic': 90000, 'banner_millionaire': 1000000,
         'retry_daily_golf': 10000, 'retry_daily_racer': 10000
       };
     }

@@ -88,12 +88,13 @@ describe('profile frames', () => {
     expect(TYPE_LABELS.profileFrame).toBeTruthy();
   });
 
-  it('sit at the top of the price ladder', () => {
-    // The point of a frame is that everyone sees it, so the dearest one
-    // should out-price every other cosmetic in the shop.
+  it('out-price every cosmetic outside the Millionaire set', () => {
+    // Frames are the premium tier. The only thing allowed to match the
+    // dearest frame is its matching Millionaire banner — see below.
     const dearestFrame = Math.max(...frames.map(f => f.price));
-    const dearestOther = Math.max(...SHOP_ITEMS.filter(i => i.type !== 'profileFrame').map(i => i.price));
-    expect(dearestFrame).toBeGreaterThan(dearestOther);
+    const others = SHOP_ITEMS
+      .filter(i => i.type !== 'profileFrame' && !i.id.endsWith('_millionaire'));
+    expect(dearestFrame).toBeGreaterThan(Math.max(...others.map(i => i.price)));
   });
 
   it('each have a style rule, so none renders as an invisible ring', () => {
@@ -106,11 +107,13 @@ describe('profile frames', () => {
     for (const f of frames) expect(UNIQUE_TAG_IDS).not.toContain(f.id);
   });
 
-  it('crowns Millionaire as the single dearest item in the shop', () => {
-    // The whole point of it is being unmistakably the top of the ladder. If
-    // anything ever prices above it, it stops meaning what it means.
-    const dearest = SHOP_ITEMS.reduce((a, b) => (b.price > a.price ? b : a));
-    expect(dearest.id).toBe('frame_millionaire');
-    expect(dearest.price).toBe(1000000);
+  it('crowns the Millionaire set as the top of the shop', () => {
+    // The frame and the banner are a matched pair at a million each, and
+    // nothing else is allowed to reach them — the moment something does,
+    // wearing one stops meaning what it means.
+    const top = Math.max(...SHOP_ITEMS.map(i => i.price));
+    expect(top).toBe(1000000);
+    const atTop = SHOP_ITEMS.filter(i => i.price === top).map(i => i.id).sort();
+    expect(atTop).toEqual(['banner_millionaire', 'frame_millionaire']);
   });
 });
