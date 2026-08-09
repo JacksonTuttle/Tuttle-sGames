@@ -1,5 +1,5 @@
 /**
- * gameLogic.js — Daily Word Hunt pure engine: the day's 4×4 letter board,
+ * gameLogic.js — Word Hunt pure engine: the 4×4 letter board,
  * path adjacency rules, and scoring. No Firestore, no React — everything
  * here is deterministic and unit-tested.
  *
@@ -73,9 +73,25 @@ const VOWELS = new Set(['A', 'E', 'I', 'O', 'U']);
  * seed so everyone gets a brand-new grid for the same date.
  */
 export function getDailyBoard(dateStr, nonce = '') {
-  const salt = nonce ? `#${nonce}` : '';
+  return buildBoard(`wordhunt_${dateStr}${nonce ? `#${nonce}` : ''}`);
+}
+
+/**
+ * A one-off board for a Play for Fun round — no date, no leaderboard, no
+ * limit on how many you play. Every call gives a different grid, which is
+ * the entire point: the daily board is deliberately the same for everyone,
+ * and this deliberately isn't.
+ *
+ * `randomSeed` is injectable so tests can pin a board.
+ */
+export function getRandomBoard(randomSeed = () => `${Date.now()}_${Math.random().toString(36).slice(2)}`) {
+  return buildBoard(`wordhunt_fun_${randomSeed()}`);
+}
+
+/** Shared board construction — see getDailyBoard for the seeding rules. */
+function buildBoard(seedBase) {
   for (let attempt = 0; attempt < 10; attempt++) {
-    const rng = mulberry32(seedFromStr(`wordhunt_${dateStr}${salt}_${attempt}`));
+    const rng = mulberry32(seedFromStr(`${seedBase}_${attempt}`));
     const dice = [...BOGGLE_DICE];
     for (let i = dice.length - 1; i > 0; i--) {
       const j = Math.floor(rng() * (i + 1));

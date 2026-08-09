@@ -142,7 +142,7 @@ export function statsSections(stats) {
   if (wh) {
     sections.push({
       key: 'dailyWordHunt',
-      label: 'Daily Word Hunt',
+      label: 'Word Hunt',
       rows: [
         { key: 'played', label: 'Rounds Played', value: wh.played || 0, better: 'high' },
         { key: 'w', label: '🥇 Daily Wins',   value: wh.wins || 0,      better: 'high' },

@@ -1,5 +1,5 @@
 /**
- * dailyWordHunt.js — Firestore helpers for Daily Word Hunt. Mirrors
+ * dailyWordHunt.js — Firestore helpers for Word Hunt's daily board. Mirrors
  * utils/dailyRacer.js: one official attempt per day, points leaderboard,
  * daily top-3 placement coins settled through a watermark field.
  *

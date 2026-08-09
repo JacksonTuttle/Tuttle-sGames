@@ -19,7 +19,7 @@ const PLACEMENT_GAMES = [
   { key: 'dailyGolf', label: 'Daily Golf', settle: settleDailyPlacements },
   { key: 'weeklyGolf', label: 'Weekly Golf', settle: settleWeeklyPlacements },
   { key: 'dailyRacer', label: 'Daily Racer', settle: settleDailyRacerPlacements },
-  { key: 'dailyWordHunt', label: 'Daily Word Hunt', settle: settleDailyWordHuntPlacements },
+  { key: 'dailyWordHunt', label: 'Word Hunt', settle: settleDailyWordHuntPlacements },
 ];
 
 /** "winning twice, 2nd place once" — plain-language placement recap, with
@@ -548,12 +548,12 @@ export default function GamesPage({ onOpenSettings }) {
       <div className="games-section-label">Family Games</div>
 
       <div className="games-row">
-      {/* DAILY WORD HUNT CARD */}
+      {/* WORD HUNT CARD */}
       {showWh && (
         <div className="game-card" style={{ backgroundImage: "url('/wordhunt.png')" }}>
           <div className="game-header" onClick={() => setWhOpen(!whOpen)}>
             <h2>
-              Daily Word Hunt
+              Word Hunt
               {admin && whStatus !== "enabled" && (
                 <span className={`game-status-badge ${whStatus}`}>{ADMIN_BADGE_LABELS[whStatus]}</span>
               )}

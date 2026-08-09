@@ -23,6 +23,11 @@ export const GAME_LABELS = {
   dailyGolf: 'Golf',
   dailyRacer: 'Daily Racer',
   wordHunt: 'Word Hunt',
+  // Same game, second key: 'wordHunt' is what a friend's status is written
+  // under, 'dailyWordHunt' is what the admin toggle, stats rows and score
+  // collection are keyed by. Renaming the stored key would orphan every
+  // score already saved, so both keys live here and resolve to one name.
+  dailyWordHunt: 'Word Hunt',
   grandPrix: 'Grand Prix',
 };
 

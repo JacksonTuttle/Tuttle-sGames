@@ -56,7 +56,7 @@ export const AUDITED_GAMES = [
     throughField: 'racerPlacementsThrough',
   },
   {
-    key: 'dailyWordHunt', label: 'Daily Word Hunt',
+    key: 'dailyWordHunt', label: 'Word Hunt',
     collectionName: 'dailyWordHuntScores', periodField: 'date',
     valueField: 'points', direction: 'desc',
     fields: { wins: 'wordHuntWins', seconds: 'wordHuntRunnerUps', thirds: 'wordHuntThirds' },

@@ -1,17 +1,23 @@
 /**
- * WordHuntGame — Daily Word Hunt: one 90-second official attempt per day
- * on the same seeded 4×4 board for everyone. Drag through adjacent tiles
- * (diagonals count) to spell 3+ letter dictionary words; scoring doubles
- * per letter (3=100, 4=200, 5=400, …). Daily leaderboard by points, with
- * the same top-3 placement coins as Daily Golf/Racer.
+ * WordHuntGame — Word Hunt. Drag through adjacent tiles (diagonals count)
+ * to spell 3+ letter dictionary words; scoring doubles per letter (3=100,
+ * 4=200, 5=400, …). Two ways to play the same 90-second round:
+ *
+ *   Daily   — one official attempt per day on the same seeded board as
+ *             everyone else, ranked on the daily leaderboard, with the same
+ *             top-3 placement coins as Daily Golf/Racer.
+ *   For Fun — a fresh random board, as many times as you like. Nothing is
+ *             submitted, nothing is ranked, no coins. It exists so the game
+ *             is playable after you've used your daily attempt.
  *
  * Boot/screen flow mirrors DailyRacerGame: bootState
  * 'loading' | 'menu' | 'playing' | 'results' | 'leaderboard'.
  *
- * Anti-replay: the board is public knowledge once seen, so a 0-score
- * record is submitted the moment the round STARTS (claiming the day),
- * then overwritten with the real score at the finish — bailing mid-round
- * can't earn a fresh look at the same board.
+ * Anti-replay (daily only): the board is public knowledge once seen, so a
+ * 0-score record is submitted the moment the round STARTS (claiming the
+ * day), then overwritten with the real score at the finish — bailing
+ * mid-round can't earn a fresh look at the same board. A for-fun round
+ * writes nothing at all, so it can't touch the day either way.
  */
 import { useState, useRef, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -32,7 +38,7 @@ import {
 import { shiftDate } from '../dailyGolf/utils/scoring';
 import {
   GRID, WORD_HUNT_SECONDS, MIN_WORD_LEN,
-  getDailyBoard, isAdjacent, wordFromPath, scoreForWord,
+  getDailyBoard, getRandomBoard, isAdjacent, wordFromPath, scoreForWord,
 } from './utils/gameLogic';
 import WordHuntLeaderboard from './components/WordHuntLeaderboard';
 import '../dailyGolf/css/DailyGolf.css';
@@ -48,7 +54,15 @@ function WordHuntRules() {
       <p>
         Every day there's one 4×4 letter board — the same for every player —
         and you get <strong>one 90-second attempt</strong> to find as many
-        words as you can. No practice, no retries: make it count!
+        words as you can. That's the one that counts for the leaderboard, so
+        make it count!
+      </p>
+      <h3>Play for Fun</h3>
+      <p>
+        Want more? <strong>Play for Fun</strong> deals a brand-new random
+        board every time and you can play it as often as you like. Same
+        rules, same 90 seconds — but nothing is submitted, nothing is ranked
+        and no coins are won. It's practice, or just something to do.
       </p>
       <h3>Making Words</h3>
       <p>
@@ -95,6 +109,13 @@ export default function WordHuntGame() {
   const [todayScore, setTodayScore] = useState(null);
   const [dictStatus, setDictStatus] = useState('loading'); // loading | ready | error
   const dictRef = useRef(null);
+
+  // 'daily' — the ranked once-a-day board. 'fun' — a random throwaway board.
+  // The ref is what finishGame reads, so the running timer never closes over
+  // a stale mode.
+  const [mode, setMode] = useState('daily');
+  const modeRef = useRef('daily');
+  const [funBest, setFunBest] = useState(null); // best for-fun round this visit
 
   const [board, setBoard] = useState(null);
   const [secondsLeft, setSecondsLeft] = useState(WORD_HUNT_SECONDS);
@@ -151,6 +172,12 @@ export default function WordHuntGame() {
     setBootState('results');
     const points = scoreRef.current;
     const words = foundRef.current.length;
+    if (modeRef.current === 'fun') {
+      // Nothing to submit — a for-fun round is deliberately unrecorded.
+      setSubmitState('idle');
+      setFunBest(b => (b && b.points >= points ? b : { points, words }));
+      return;
+    }
     const u = auth.currentUser;
     if (u) {
       setSubmitState('saving');
@@ -193,9 +220,12 @@ export default function WordHuntGame() {
     return () => clearTimeout(t);
   }, [banner?.id]);
 
-  const startGame = () => {
-    if (todayScore || dictStatus !== 'ready') return;
-    setBoard(getDailyBoard(todayStr, boardNonce));
+  const startGame = (nextMode = 'daily') => {
+    if (dictStatus !== 'ready') return;
+    if (nextMode === 'daily' && todayScore) return;
+    modeRef.current = nextMode;
+    setMode(nextMode);
+    setBoard(nextMode === 'fun' ? getRandomBoard() : getDailyBoard(todayStr, boardNonce));
     setFound([]); foundRef.current = [];
     setScore(0); scoreRef.current = 0;
     setPath([]); pathRef.current = [];
@@ -204,6 +234,7 @@ export default function WordHuntGame() {
     setSecondsLeft(WORD_HUNT_SECONDS);
     endAtRef.current = Date.now() + WORD_HUNT_SECONDS * 1000;
     setBootState('playing');
+    if (nextMode === 'fun') return; // records nothing, claims nothing
     // Claim the day immediately (see anti-replay note in the doc-comment).
     const u = auth.currentUser;
     if (u) {
@@ -301,14 +332,17 @@ export default function WordHuntGame() {
 
   // ── SHARE ─────────────────────────────────────────────────────────────────
   const [shareToast, setShareToast] = useState(false);
-  const handleShare = (points, words) => {
-    // Word Hunt ranks the other way round — more points is better.
-    const place = standingLine(lbEntries, user?.uid, { valueOf: e => e.points, better: 'high' });
-    const text = `🔤 Daily Word Hunt ${todayStr}\n⭐ ${points.toLocaleString()} points · ${words} word${words === 1 ? '' : 's'}`
+  const handleShare = (points, words, forFun = false) => {
+    // Word Hunt ranks the other way round — more points is better. A for-fun
+    // round has no standing to quote, because it was never on the board.
+    const place = forFun ? null
+      : standingLine(lbEntries, user?.uid, { valueOf: e => e.points, better: 'high' });
+    const title = forFun ? '🔤 Word Hunt (just for fun)' : '🔤 Word Hunt';
+    const text = `${title}${forFun ? '' : ` ${todayStr}`}\n⭐ ${points.toLocaleString()} points · ${words} word${words === 1 ? '' : 's'}`
       + (place ? `\n${place}` : '')
       + `\ntuttlesgames.com`;
     if (navigator.share) {
-      navigator.share({ title: '🔤 Daily Word Hunt', text }).catch(() => {});
+      navigator.share({ title, text }).catch(() => {});
     } else {
       navigator.clipboard?.writeText(text).then(() => {
         setShareToast(true);
@@ -354,7 +388,7 @@ export default function WordHuntGame() {
       <div className="dg-screen wh-scope">
         <div className="dg-header">
           <button className="dg-back-btn" onClick={() => navigate('/home')}>&#8592;</button>
-          <h2>Daily Word Hunt</h2>
+          <h2>Word Hunt</h2>
         </div>
         <div className="dg-scroll"><p className="dg-lb-empty"><LoadingDots /></p></div>
       </div>
@@ -425,7 +459,7 @@ export default function WordHuntGame() {
         <div className="dg-header">
           <button className="dg-back-btn" onClick={() => setBootState('menu')}>&#8592;</button>
           <h2>Time's Up!</h2>
-          <span className="dg-date">{todayStr}</span>
+          <span className="dg-date">{mode === 'fun' ? 'Just for fun' : todayStr}</span>
         </div>
         <div className="dg-scroll">
           <div className="dg-result-card" style={{ marginBottom: 16 }}>
@@ -436,10 +470,18 @@ export default function WordHuntGame() {
             <div style={{ fontSize: '0.9rem', color: 'rgba(255,255,255,0.6)' }}>
               {found.length} word{found.length === 1 ? '' : 's'} found
             </div>
-            {submitState === 'saving' && <p className="dg-saved" style={{ opacity: 0.6 }}>Saving…</p>}
-            {submitState === 'saved' && <p className="dg-saved">Score submitted!</p>}
-            {submitState === 'error' && <p className="dg-save-error">Save failed — check your connection.</p>}
-            <button className="dg-btn dg-share-btn" style={{ marginTop: 10 }} onClick={() => handleShare(score, found.length)}>
+            {mode === 'fun' ? (
+              <p className="dg-saved" style={{ opacity: 0.6 }}>
+                Just for fun — not submitted to the leaderboard.
+              </p>
+            ) : (
+              <>
+                {submitState === 'saving' && <p className="dg-saved" style={{ opacity: 0.6 }}>Saving…</p>}
+                {submitState === 'saved' && <p className="dg-saved">Score submitted!</p>}
+                {submitState === 'error' && <p className="dg-save-error">Save failed — check your connection.</p>}
+              </>
+            )}
+            <button className="dg-btn dg-share-btn" style={{ marginTop: 10 }} onClick={() => handleShare(score, found.length, mode === 'fun')}>
               🔤 Share Score
             </button>
           </div>
@@ -455,9 +497,15 @@ export default function WordHuntGame() {
               </div>
             </div>
           )}
-          <button className="dg-btn primary" style={{ marginBottom: 10 }} onClick={openLeaderboard}>
-            View Leaderboard
-          </button>
+          {mode === 'fun' ? (
+            <button className="dg-btn primary" style={{ marginBottom: 10 }} onClick={() => startGame('fun')}>
+              Play Again — New Board
+            </button>
+          ) : (
+            <button className="dg-btn primary" style={{ marginBottom: 10 }} onClick={openLeaderboard}>
+              View Leaderboard
+            </button>
+          )}
           <button className="dg-btn" onClick={() => setBootState('menu')}>Back to Menu</button>
         </div>
         {shareToast && <div className="dg-share-toast">Copied to clipboard!</div>}
@@ -513,7 +561,7 @@ export default function WordHuntGame() {
     <div className="dg-screen wh-scope">
       <div className="dg-header">
         <button className="dg-back-btn" onClick={() => navigate('/home')}>&#8592;</button>
-        <h2>Daily Word Hunt</h2>
+        <h2>Word Hunt</h2>
         <span className="dg-date">{todayStr}</span>
         <span style={{ marginLeft: 8 }}>
           <RulesButton title="How to Play Word Hunt"><WordHuntRules /></RulesButton>
@@ -560,22 +608,47 @@ export default function WordHuntGame() {
         {todayScore ? (
           <p style={{ fontSize: '0.78rem', color: 'rgba(255,255,255,0.45)', textAlign: 'center', margin: '0 0 10px' }}>
             You've played today — a new board drops at midnight Central Time.
+            Play for Fun below as much as you like in the meantime.
           </p>
         ) : (
           <button
             className="dg-btn primary"
             style={{ marginBottom: 10 }}
             disabled={dictStatus !== 'ready'}
-            onClick={startGame}
+            onClick={() => startGame('daily')}
           >
-            {dictStatus === 'loading' ? 'Loading dictionary…'
+            {dictStatus === 'loading' ? <LoadingDots label="Loading dictionary" />
               : dictStatus === 'error' ? 'Dictionary failed — reopen the game'
               : "Play Today's Board"}
           </button>
         )}
-        <button className="dg-btn" onClick={openLeaderboard}>
+        <button className="dg-btn" style={{ marginBottom: 16 }} onClick={openLeaderboard}>
           View Leaderboard
         </button>
+
+        {/* Play for Fun — unranked, unlimited, a new board every round. The
+            daily attempt is the whole game otherwise, which left nothing to
+            do for the rest of the day once you'd used it. */}
+        <div className="dg-result-card" style={{ marginBottom: 10 }}>
+          <div className="dg-result-title">Play for Fun</div>
+          <div style={{ fontSize: '0.88rem', color: 'rgba(255,255,255,0.6)', margin: '8px 0' }}>
+            A brand-new random board, as many times as you like. No
+            leaderboard, no coins — just the hunt.
+          </div>
+          {funBest && (
+            <div style={{ fontSize: '0.85rem', color: '#fde047', fontWeight: 700 }}>
+              Best this visit: {funBest.points.toLocaleString()} · {funBest.words} word{funBest.words === 1 ? '' : 's'}
+            </div>
+          )}
+          <button
+            className="dg-btn"
+            style={{ marginTop: 10 }}
+            disabled={dictStatus !== 'ready'}
+            onClick={() => startGame('fun')}
+          >
+            {dictStatus === 'ready' ? 'Play for Fun' : <LoadingDots label="Loading dictionary" />}
+          </button>
+        </div>
         {admin && (
           <>
             <button
