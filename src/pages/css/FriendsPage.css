@@ -195,14 +195,20 @@
 }
 
 /* ── PROFILE SHEET: where the actions went ── */
+/* Stacked, not side by side. .golf-btn is white-space: nowrap with 20px of
+   side padding, and a flex item won't shrink below its content by default —
+   so "⚖️ Compare Stats" ran straight off the edge of the modal on a phone.
+   Full-width rows can't overflow at any width, give bigger tap targets, and
+   match the Remove and Close buttons directly beneath them. */
 .friend-modal-actions {
   display: flex;
+  flex-direction: column;
   gap: 8px;
   margin-top: 16px;
 }
 
 .friend-modal-actions .golf-btn {
-  flex: 1;
+  width: 100%;
   display: inline-flex;
   align-items: center;
   justify-content: center;
