@@ -16,6 +16,23 @@ export const RESHUFFLE_THRESHOLD = 52; // reshuffle when shoe drops below one de
 
 export const BET_DENOMINATIONS = [1, 5, 10, 25, 50, 100, 500, 1000];
 
+/**
+ * Collapses a stack of clicked chips into one pile per denomination.
+ *
+ * The betting stack used to render one chip per click, so building 22,000 a
+ * thousand at a time drew 22 chips in a row that ran off both sides of the
+ * phone. A real table doesn't lay chips out in a line either — it stacks the
+ * matching ones. There are only eight denominations, so the display is
+ * bounded no matter how many times someone taps.
+ */
+export function chipPiles(stack) {
+  const counts = new Map();
+  for (const d of stack) counts.set(d, (counts.get(d) || 0) + 1);
+  return [...counts.entries()]
+    .sort((a, b) => a[0] - b[0])
+    .map(([denomination, count]) => ({ denomination, count }));
+}
+
 export const BETTING_DURATION_MS = 10000;
 export const INSURANCE_DURATION_MS = 8000;
 export const TURN_DURATION_MS = 20000;

@@ -282,23 +282,15 @@
 }
 
 /* Live preview of chips clicked during betting, before "Place Bet". */
-.bj-pending-chips {
-  display: flex;
-  justify-content: center;
-}
-
-.bj-mini-chip {
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  background: repeating-conic-gradient(var(--chip-color, #b91c1c) 0deg 30deg, #fff 30deg 60deg);
-  border: 1.5px solid rgba(255,255,255,0.7);
-  box-shadow: 0 1px 3px rgba(0,0,0,0.45);
-  margin-left: -7px;
-}
-
-.bj-mini-chip:first-child {
-  margin-left: 0;
+/* A bet you've built but not confirmed yet. Same chip as a placed bet so the
+   amount is readable at a glance — the dashed halo is what says "not placed".
+   It used to be one small chip per click, which ran off the felt the moment
+   someone tapped 1000 more than a few times. */
+.bj-chip.pending {
+  opacity: 0.85;
+  box-shadow: 0 2px 6px rgba(0,0,0,0.45), inset 0 0 0 4px rgba(0,0,0,0.35);
+  outline: 2px dashed rgba(212,175,106,0.8);
+  outline-offset: 2px;
 }
 
 .bj-hand {
@@ -436,10 +428,14 @@
 
 /* Chips clicked into the bet, shown as an overlapping stack — click one to
    take it back off the table. */
+/* One pile per denomination, so the row is at most eight wide however many
+   times a chip is tapped. Wraps rather than running off the screen. */
 .bj-chip-stack-row {
   display: flex;
+  flex-wrap: wrap;
   justify-content: center;
   align-items: center;
+  gap: 6px;
   min-height: 34px;
 }
 
@@ -464,11 +460,25 @@
   font-size: 0.65rem;
   text-shadow: 0 1px 2px rgba(0,0,0,0.6);
   cursor: pointer;
-  margin-left: -14px;
+  position: relative;
+  flex: none;
 }
 
-.bj-stack-chip:first-child {
-  margin-left: 0;
+/* How many of this denomination are on the spot. Sits on the chip's edge so
+   the pile reads as "1000 ×22" without needing twenty-two chips drawn. */
+.bj-stack-chip-count {
+  position: absolute;
+  bottom: -4px;
+  right: -6px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: #111d17;
+  border: 1px solid rgba(212,175,106,0.75);
+  color: var(--gold-bright, #e9cf9a);
+  font-size: 0.55rem;
+  font-weight: 800;
+  line-height: 1.5;
+  text-shadow: none;
 }
 
 /* Bet-target tabs (Main Bet / Perfect Pairs / 21+3) — pick which felt spot
@@ -662,7 +672,7 @@
 }
 
 /* Chips pop onto the felt when a bet is placed or previewed. */
-.bj-chip, .bj-mini-chip, .bj-stack-chip {
+.bj-chip, .bj-stack-chip {
   animation: bj-chip-drop 0.25s ease-out;
 }
 

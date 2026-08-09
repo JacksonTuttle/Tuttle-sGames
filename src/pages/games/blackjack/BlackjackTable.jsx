@@ -17,7 +17,7 @@ import {
   createInitialTable, dealRound, applyPlayerAction, advanceAfterAction,
   runDealerTurn, startBettingPhase, sitDown, standUp, placeBet, handValue,
   placeInsurance, resolveInsurancePhase, joinQueue, leaveQueue, sweepStaleSeats,
-  bustLossForSeat, BET_DENOMINATIONS, NUM_SEATS,
+  bustLossForSeat, chipPiles, BET_DENOMINATIONS, NUM_SEATS,
 } from './utils/gameLogic';
 import '../golf/css/Golf.css';
 import './css/Blackjack.css';
@@ -132,7 +132,12 @@ export default function BlackjackTable() {
   const STACK_SETTERS = { main: setChipStack, pp: setPpChips, tp: setTpChips };
   const STACKS = { main: chipStack, pp: ppChips, tp: tpChips };
   const addChip = (target, d) => STACK_SETTERS[target](s => [...s, d]);
-  const removeChip = (target, index) => STACK_SETTERS[target](s => s.filter((_, i) => i !== index));
+  // Piles are per denomination, so removing takes one chip off that pile
+  // rather than a specific click out of the middle of the stack.
+  const removeChip = (target, d) => STACK_SETTERS[target](s => {
+    const i = s.lastIndexOf(d);
+    return i === -1 ? s : s.filter((_, j) => j !== i);
+  });
 
   const user = auth.currentUser;
   const myUid = user?.uid;
@@ -798,11 +803,13 @@ export default function BlackjackTable() {
                 {STACKS[betTarget].length === 0 ? (
                   <span className="bj-chip-stack-hint">Tap a chip to place it on {BET_TARGETS.find(t => t.key === betTarget).label}</span>
                 ) : (
-                  STACKS[betTarget].map((d, i) => (
-                    <button key={i} className="bj-stack-chip" style={{ '--chip-color': CHIP_COLORS[d], color: CHIP_TEXT_COLORS[d] || '#fff' }}
-                      title="Click to remove this chip"
-                      onClick={() => removeChip(betTarget, i)}>
-                      {d}
+                  chipPiles(STACKS[betTarget]).map(({ denomination, count }) => (
+                    <button key={denomination} className="bj-stack-chip"
+                      style={{ '--chip-color': CHIP_COLORS[denomination], color: CHIP_TEXT_COLORS[denomination] || '#fff' }}
+                      title={`${count} × ${denomination} — tap to take one back`}
+                      onClick={() => removeChip(betTarget, denomination)}>
+                      {denomination}
+                      {count > 1 && <span className="bj-stack-chip-count">×{count}</span>}
                     </button>
                   ))
                 )}
@@ -930,6 +937,7 @@ function SeatView({ seat, seatIndex, isMe, isNext, isActive, activeHand, phase, 
 
   const pendingPPTotal = pendingPP ? pendingPP.reduce((sum, d) => sum + d, 0) : 0;
   const pendingTPTotal = pendingTP ? pendingTP.reduce((sum, d) => sum + d, 0) : 0;
+  const pendingTotal = pendingChips ? pendingChips.reduce((sum, d) => sum + d, 0) : 0;
 
   return (
     <div className={`bj-seat${isActive ? ' active' : ''}${isMe ? ' mine' : ''}`}>
@@ -956,9 +964,10 @@ function SeatView({ seat, seatIndex, isMe, isNext, isActive, activeHand, phase, 
               <span className="bj-chip-label">PP</span>{seat.sideBets.perfectPairs}
             </div>
           ) : pendingPPTotal > 0 ? (
-            <div className="bj-pending-chips" title={`Perfect Pairs: ${pendingPPTotal}`}>
-              <span className="bj-chip-label">PP</span>
-              {pendingPP.map((d, i) => <div key={i} className="bj-mini-chip" style={{ '--chip-color': CHIP_COLORS[d] }} />)}
+            <div className="bj-chip side pending"
+              style={{ '--chip-color': chipColorForAmount(pendingPPTotal), color: chipTextColorForAmount(pendingPPTotal) }}
+              title={`Perfect Pairs (not placed yet): ${pendingPPTotal}`}>
+              <span className="bj-chip-label">PP</span>{pendingPPTotal}
             </div>
           ) : <div className="bj-bet-spot-empty" />}
 
@@ -966,10 +975,10 @@ function SeatView({ seat, seatIndex, isMe, isNext, isActive, activeHand, phase, 
             <div className="bj-chip"
               style={{ '--chip-color': chipColorForAmount(displayBet), color: chipTextColorForAmount(displayBet) }}
               title={`Bet: ${displayBet}`}>{displayBet}</div>
-          ) : pendingChips?.length > 0 ? (
-            <div className="bj-pending-chips" title={`Bet: ${pendingChips.reduce((s, d) => s + d, 0)}`}>
-              {pendingChips.map((d, i) => <div key={i} className="bj-mini-chip" style={{ '--chip-color': CHIP_COLORS[d] }} />)}
-            </div>
+          ) : pendingTotal > 0 ? (
+            <div className="bj-chip pending"
+              style={{ '--chip-color': chipColorForAmount(pendingTotal), color: chipTextColorForAmount(pendingTotal) }}
+              title={`Bet (not placed yet): ${pendingTotal}`}>{pendingTotal}</div>
           ) : <div className="bj-bet-spot-empty" />}
 
           {seat.sideBets?.twentyOnePlusThree > 0 ? (
@@ -979,9 +988,10 @@ function SeatView({ seat, seatIndex, isMe, isNext, isActive, activeHand, phase, 
               <span className="bj-chip-label">21+3</span>{seat.sideBets.twentyOnePlusThree}
             </div>
           ) : pendingTPTotal > 0 ? (
-            <div className="bj-pending-chips" title={`21+3: ${pendingTPTotal}`}>
-              <span className="bj-chip-label">21+3</span>
-              {pendingTP.map((d, i) => <div key={i} className="bj-mini-chip" style={{ '--chip-color': CHIP_COLORS[d] }} />)}
+            <div className="bj-chip side pending"
+              style={{ '--chip-color': chipColorForAmount(pendingTPTotal), color: chipTextColorForAmount(pendingTPTotal) }}
+              title={`21+3 (not placed yet): ${pendingTPTotal}`}>
+              <span className="bj-chip-label">21+3</span>{pendingTPTotal}
             </div>
           ) : <div className="bj-bet-spot-empty" />}
         </div>
