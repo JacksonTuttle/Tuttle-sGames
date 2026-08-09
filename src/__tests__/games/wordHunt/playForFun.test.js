@@ -140,3 +140,42 @@ describe('the start countdown', () => {
     expect(css).toContain('prefers-reduced-motion');
   });
 });
+
+describe('quitting mid-round', () => {
+  const css = fs.readFileSync('src/pages/games/wordHunt/css/WordHunt.css', 'utf8');
+  const playScreen = src.slice(src.indexOf("bootState === 'playing' && board"), src.indexOf("bootState === 'results'"));
+
+  it('puts a way out on the play screen, which otherwise has none', () => {
+    expect(playScreen).toContain('wh-quit-btn');
+    expect(playScreen).toContain('setShowQuitConfirm(true)');
+  });
+
+  it('confirms first, so a stray tap cannot end a daily attempt', () => {
+    expect(playScreen).toContain('Quit this round?');
+    // Safe option first — ConfirmModal renders action[0] as the primary.
+    expect(playScreen.indexOf('Keep Playing')).toBeLessThan(playScreen.indexOf('Quit Round'));
+  });
+
+  it('does not pause the clock, and says so with a live count', () => {
+    // Nothing may gate the round ticker on the confirm being closed.
+    const ticker = src.slice(src.indexOf('// ── ROUND TIMER'), src.indexOf('const startGame'));
+    expect(ticker).not.toContain('showQuitConfirm');
+    expect(playScreen).toContain('${secondsLeft}s left');
+  });
+
+  it('ends the round through finishGame, so the score is kept and submitted', () => {
+    // Navigating away instead would throw away the words found and, on the
+    // daily board, leave the claimed 0 as the player's score for the day.
+    expect(playScreen).toContain("{ label: 'Quit Round', className: 'golf-modal-btn', onClick: finishGame }");
+  });
+
+  it('closes itself if the clock runs out while it is open', () => {
+    const finish = src.slice(src.indexOf('const finishGame'), src.indexOf('// The ticker polls'));
+    expect(finish).toContain('setShowQuitConfirm(false)');
+  });
+
+  it('has styles for the quit bar', () => {
+    expect(css).toContain('.wh-quit-btn');
+    expect(css).toContain('.wh-play-top');
+  });
+});

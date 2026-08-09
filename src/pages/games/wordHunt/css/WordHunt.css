@@ -1,4 +1,4 @@
-/* Daily Word Hunt — wooden tiles on patterned green felt, styled after the
+/* Word Hunt — wooden tiles on patterned green felt, styled after the
    reference art. Layers wh-* classes on top of the shared dg-* shell
    (DailyGolf.css), same convention as DailyRacer.css. */
 
@@ -17,6 +17,40 @@
   padding: calc(14px + env(safe-area-inset-top)) 16px calc(16px + env(safe-area-inset-bottom));
   gap: 10px;
   overflow: hidden;
+}
+
+/* Quit bar. The round has no header of its own — the clock owns the screen —
+   so this is the only way out short of closing the tab, and it deliberately
+   does not pause anything. */
+.wh-play-top {
+  width: 100%;
+  max-width: 420px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.wh-quit-btn {
+  width: 34px;
+  height: 34px;
+  flex: none;
+  border-radius: 10px;
+  background: rgba(0,0,0,0.22);
+  border: 1px solid rgba(255,255,255,0.18);
+  color: #fff;
+  font-size: 1.1rem;
+  line-height: 1;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.wh-mode-tag {
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: rgba(255,255,255,0.55);
 }
 
 .wh-hud {

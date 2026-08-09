@@ -20,6 +20,10 @@
  * day), then overwritten with the real score at the finish — bailing
  * mid-round can't earn a fresh look at the same board. A for-fun round
  * writes nothing at all, so it can't touch the day either way.
+ *
+ * Quitting mid-round ends the round and keeps the words found so far —
+ * exactly as if the clock had run out. The clock does NOT pause while the
+ * confirm is open, which is why the modal shows it counting down.
  */
 import { useState, useRef, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -131,6 +135,7 @@ export default function WordHuntGame() {
   const [score, setScore] = useState(0);
   const [banner, setBanner] = useState(null); // { text, kind: 'good'|'dup'|'bad', id }
   const [submitState, setSubmitState] = useState('idle');
+  const [showQuitConfirm, setShowQuitConfirm] = useState(false);
 
   const [lbDate, setLbDate] = useState(todayDateStr());
   const [lbEntries, setLbEntries] = useState([]);
@@ -199,6 +204,9 @@ export default function WordHuntGame() {
   const finishGame = useCallback(() => {
     if (finishedRef.current) return;
     finishedRef.current = true;
+    // The clock keeps running behind the quit confirm, so it can expire with
+    // the modal still up — close it rather than carry it onto the results.
+    setShowQuitConfirm(false);
     draggingRef.current = false;
     pathRef.current = [];
     setPath([]);
@@ -450,6 +458,13 @@ export default function WordHuntGame() {
     const currentWord = path.length ? wordFromPath(board, path) : '';
     return (
       <div className="dg-screen wh-scope wh-play">
+        <div className="wh-play-top">
+          <button className="wh-quit-btn" onClick={() => setShowQuitConfirm(true)} aria-label="Quit round">
+            &#8592;
+          </button>
+          <span className="wh-mode-tag">{mode === 'fun' ? 'Just for fun' : "Today's Board"}</span>
+        </div>
+
         <div className="wh-hud">
           <div className="wh-hud-stat">
             <span className="wh-hud-label">Words</span>
@@ -499,6 +514,19 @@ export default function WordHuntGame() {
             <span key={f.word} className="wh-found-chip">{f.word}</span>
           ))}
         </div>
+
+        {showQuitConfirm && (
+          <ConfirmModal
+            title="Quit this round?"
+            message={`The clock doesn't stop while you decide — ${secondsLeft}s left. `
+              + `Quitting ends the round now and keeps the ${found.length} word${found.length === 1 ? '' : 's'} `
+              + `you've found${mode === 'fun' ? '.' : ', which is what goes on the leaderboard.'}`}
+            actions={[
+              { label: 'Keep Playing', className: 'golf-btn primary', onClick: () => setShowQuitConfirm(false) },
+              { label: 'Quit Round', className: 'golf-modal-btn', onClick: finishGame },
+            ]}
+          />
+        )}
       </div>
     );
   }
