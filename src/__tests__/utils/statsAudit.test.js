@@ -7,8 +7,10 @@
  * handling, DNFs, sort direction, and the in-progress period.
  */
 import { describe, it, expect } from 'vitest';
+import fs from 'fs';
 import {
-  tallyTruePlacements, comparePlacements, buildPlacementRepair, AUDITED_GAMES,
+  tallyTruePlacements, comparePlacements, buildPlacementRepair, reachableFromByUid,
+  AUDITED_GAMES,
 } from '../../utils/statsAudit';
 
 const golf = { periodField: 'date', valueField: 'totalStrokes', direction: 'asc' };
@@ -262,5 +264,151 @@ describe('AUDITED_GAMES', () => {
     const through = AUDITED_GAMES.map(g => g.throughField);
     expect(through.every(Boolean)).toBe(true);
     expect(new Set(through).size).toBe(through.length);
+  });
+});
+
+/**
+ * The stranded case — the reason an under-counted row can be repaired at all.
+ *
+ * Settling takes only the newest N unsettled periods, pays those, and then
+ * advances the watermark past ALL of them. Anything the slice dropped is
+ * never counted and never paid, and no future settle looks at it again. That
+ * is dead data, safe to write. A period still inside the window is the exact
+ * opposite: writing it takes the player's coins away.
+ */
+describe('reachableFromByUid', () => {
+  const cfg = { periodField: 'date', cutoff: '2026-08-20', lookback: 3 };
+  const days = (uid, list) => list.map(date => ({ uid, date }));
+
+  it('returns the oldest period the next settle will still pay', () => {
+    const rows = days('a', ['2026-08-10', '2026-08-11', '2026-08-12', '2026-08-13', '2026-08-14']);
+    // lookback 3 → the settler takes 12, 13, 14 and skips 10 and 11.
+    expect(reachableFromByUid(rows, cfg, { a: '' })).toEqual({ a: '2026-08-12' });
+  });
+
+  it('strands nothing when the backlog fits inside the window', () => {
+    const rows = days('a', ['2026-08-13', '2026-08-14']);
+    expect(reachableFromByUid(rows, cfg, { a: '' })).toEqual({ a: '2026-08-13' });
+  });
+
+  it('ignores periods already behind the watermark', () => {
+    const rows = days('a', ['2026-08-01', '2026-08-13', '2026-08-14']);
+    expect(reachableFromByUid(rows, cfg, { a: '2026-08-12' })).toEqual({ a: '2026-08-13' });
+  });
+
+  it('ignores the period still in progress', () => {
+    const rows = days('a', ['2026-08-19', '2026-08-20']);
+    expect(reachableFromByUid(rows, cfg, { a: '' })).toEqual({ a: '2026-08-19' });
+  });
+
+  it('reports nothing queued as null rather than omitting the player', () => {
+    const rows = days('a', ['2026-08-01']);
+    expect(reachableFromByUid(rows, cfg, { a: '2026-08-05' })).toEqual({});
+  });
+
+  it('counts a period once even when the player has two entries for it', () => {
+    const rows = days('a', ['2026-08-11', '2026-08-11', '2026-08-12', '2026-08-13']);
+    // Three distinct days, all inside a window of 3 — nothing stranded.
+    expect(reachableFromByUid(rows, cfg, { a: '' })).toEqual({ a: '2026-08-11' });
+  });
+
+  it('slices each player separately', () => {
+    const rows = [
+      ...days('a', ['2026-08-10', '2026-08-11', '2026-08-12', '2026-08-13']),
+      ...days('b', ['2026-08-13']),
+    ];
+    expect(reachableFromByUid(rows, cfg, {})).toEqual({ a: '2026-08-11', b: '2026-08-13' });
+  });
+});
+
+describe('tallyTruePlacements — countsFor (the stranded tally)', () => {
+  it('counts only the periods the predicate accepts', () => {
+    const rows = [
+      { uid: 'a', date: '2026-08-01', totalStrokes: 20 },
+      { uid: 'a', date: '2026-08-05', totalStrokes: 20 },
+    ];
+    const t = tallyTruePlacements(rows, {
+      ...golf, countsFor: (uid, period) => period < '2026-08-05',
+    });
+    expect(t.a).toMatchObject({ wins: 1, played: 1 });
+  });
+
+  it('still ranks against the full field', () => {
+    // Same rule as capByUid: excluding someone from their own totals must
+    // never change who the others finished behind.
+    const rows = [
+      { uid: 'a', date: '2026-08-08', totalStrokes: 30 },
+      { uid: 'b', date: '2026-08-08', totalStrokes: 20 },
+    ];
+    const t = tallyTruePlacements(rows, { ...golf, countsFor: (uid) => uid === 'a' });
+    expect(t.a).toMatchObject({ wins: 0, seconds: 1 });
+    expect(t.b).toBeUndefined();
+  });
+});
+
+describe('buildPlacementRepair — under-counted rows', () => {
+  const game = (over) => ({
+    fields: { wins: 'golfWins', seconds: 'golfRunnerUps', thirds: 'golfThirds' },
+    settled:  { wins: 10, seconds: 3, thirds: 1 },
+    stranded: { wins: 2,  seconds: 1, thirds: 0 },
+    ...over,
+  });
+
+  it('adds back the placements settling skipped', () => {
+    expect(buildPlacementRepair([game()])).toEqual({
+      golfWins: 12, golfRunnerUps: 4, golfThirds: 1,
+    });
+  });
+
+  it('is idempotent — a second run writes the same numbers', () => {
+    const once = buildPlacementRepair([game()]);
+    expect(buildPlacementRepair([game()])).toEqual(once);
+  });
+
+  it('treats a row with no stranded key as having none', () => {
+    // Older audit rows, and every over-counted row, carry only `settled`.
+    expect(buildPlacementRepair([{
+      fields: { wins: 'golfWins', seconds: 'golfRunnerUps', thirds: 'golfThirds' },
+      settled: { wins: 10, seconds: 3, thirds: 1 },
+    }])).toEqual({ golfWins: 10, golfRunnerUps: 3, golfThirds: 1 });
+  });
+
+  it('still never moves the watermark or touches coins', () => {
+    const updates = buildPlacementRepair([game()]);
+    expect(updates).not.toHaveProperty('golfPlacementsThrough');
+    expect(updates).not.toHaveProperty('coins');
+  });
+});
+
+describe('AUDITED_GAMES lookbacks', () => {
+  it('matches the slice each settler actually takes, in the source', () => {
+    // The audit calls a period "stranded" purely because the settler's slice
+    // will never reach it. Read the real numbers rather than trusting a
+    // constant that was correct when it was written.
+    const settlers = {
+      dailyGolf: ['src/utils/dailyGolf.js', 'settleDailyPlacements'],
+      weeklyGolf: ['src/utils/dailyGolf.js', 'settleWeeklyPlacements'],
+      dailyRacer: ['src/utils/dailyRacer.js', 'settleDailyRacerPlacements'],
+      dailyWordHunt: ['src/utils/dailyWordHunt.js', 'settleDailyWordHuntPlacements'],
+    };
+    for (const game of AUDITED_GAMES) {
+      const [file, fn] = settlers[game.key];
+      const src = fs.readFileSync(file, 'utf8');
+      const body = src.slice(src.indexOf(`export async function ${fn}(`));
+      const slice = body.match(/\.slice\(-(\d+)\)/);
+      expect(slice, `no .slice(-N) found in ${fn}`).toBeTruthy();
+      expect(Number(slice[1]), `${game.key}: audit says ${game.lookback}, ${fn} slices ${slice[1]}`)
+        .toBe(game.lookback);
+    }
+  });
+
+  it('matches each settler’s own catch-up window', () => {
+    // These MUST equal the .slice(-N) in each settle*Placements(). A wrong
+    // number here would call a queued period stranded and repair away the
+    // player's coins, or call a stranded one queued and never fix it.
+    const byKey = Object.fromEntries(AUDITED_GAMES.map(g => [g.key, g.lookback]));
+    expect(byKey).toEqual({
+      dailyGolf: 14, weeklyGolf: 8, dailyRacer: 14, dailyWordHunt: 14,
+    });
   });
 });

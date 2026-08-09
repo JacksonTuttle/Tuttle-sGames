@@ -17,8 +17,10 @@
  * a deterministic rule. So the true placement history is recomputable, and
  * this module recomputes it and reports the difference.
  *
- * NOTHING HERE WRITES. Every function reads and returns; repairing is a
- * separate decision, deliberately not automated behind an audit.
+ * The audit itself writes nothing — running it is always safe. Repairing is
+ * a separate, explicit act (repairPlayerPlacements), never a side effect of
+ * auditing, and it only ever writes placement counters that no future settle
+ * will produce on its own.
  */
 import { collection, doc, getDocs, query, limit, setDoc } from 'firebase/firestore';
 import { db } from '../firebase';
@@ -37,6 +39,7 @@ export const AUDITED_GAMES = [
     valueField: 'totalStrokes', direction: 'asc',
     fields: { wins: 'golfWins', seconds: 'golfRunnerUps', thirds: 'golfThirds' },
     throughField: 'golfPlacementsThrough',
+    lookback: 14,
   },
   {
     key: 'weeklyGolf', label: 'Golf — Weekly',
@@ -44,6 +47,7 @@ export const AUDITED_GAMES = [
     valueField: 'totalStrokes', direction: 'asc',
     fields: { wins: 'weeklyGolfWins', seconds: 'weeklyGolfRunnerUps', thirds: 'weeklyGolfThirds' },
     throughField: 'weeklyGolfPlacementsThrough',
+    lookback: 8,
   },
   {
     key: 'dailyRacer', label: 'Daily Time Trial',
@@ -54,6 +58,7 @@ export const AUDITED_GAMES = [
     eligible: (row) => !row.dnf,
     fields: { wins: 'racerWins', seconds: 'racerRunnerUps', thirds: 'racerThirds' },
     throughField: 'racerPlacementsThrough',
+    lookback: 14,
   },
   {
     key: 'dailyWordHunt', label: 'Word Hunt',
@@ -61,6 +66,7 @@ export const AUDITED_GAMES = [
     valueField: 'points', direction: 'desc',
     fields: { wins: 'wordHuntWins', seconds: 'wordHuntRunnerUps', thirds: 'wordHuntThirds' },
     throughField: 'wordHuntPlacementsThrough',
+    lookback: 14,
   },
 ];
 
@@ -88,17 +94,21 @@ const EMPTY = { played: 0, ranked: 0, wins: 0, seconds: 0, thirds: 0, lastPeriod
  * everything counted here is treated as already paid. Periods are ISO date
  * or week strings, which sort correctly as plain strings.
  */
-export function tallyTruePlacements(entries, { periodField, valueField, direction, eligible, cutoff, capByUid }) {
+export function tallyTruePlacements(entries, { periodField, valueField, direction, eligible, cutoff, capByUid, countsFor }) {
   const byPeriod = new Map();
   const totals = {};
   const seat = (uid) => (totals[uid] ||= { ...EMPTY });
 
-  // `capByUid` restricts each player to periods their settle watermark has
-  // already covered. The audit display wants everything (what SHOULD you
-  // have); a repair wants only the settled part, so the days still waiting
-  // to settle stay the settler's job — and get paid.
-  const withinCap = (uid, period) =>
-    !capByUid || period <= (capByUid[uid] || '');
+  // Which of a player's own periods count toward their own totals. The audit
+  // display wants everything (what SHOULD you have); a repair wants only the
+  // periods the settler will never pay, so the days still queued for it stay
+  // its job — and get paid.
+  //
+  // `capByUid` is the simple form: count periods at or below each player's
+  // settle watermark. `countsFor` is the general one, used by the repair
+  // tally, which also needs the stranded periods below the watermark's reach.
+  const withinCap = countsFor
+    || (capByUid ? (uid, period) => period <= (capByUid[uid] || '') : () => true);
 
   for (const entry of entries) {
     const period = entry?.[periodField];
@@ -136,6 +146,43 @@ export function tallyTruePlacements(entries, { periodField, valueField, directio
 }
 
 /**
+ * The oldest period each player's next settle will still reach, per uid.
+ *
+ * Every settle*Placements() takes the player's own unsettled periods, sorts
+ * them, and keeps only the newest `lookback` (14 days, or 8 weeks for the
+ * weekly course) to bound the catch-up work. It then advances the watermark
+ * to the newest one it paid — past ALL of them, including the ones the slice
+ * dropped. So a player who was away for a month doesn't get a delayed
+ * payout for the older days: those placements are never counted and never
+ * paid, and no future settle will ever look at them again.
+ *
+ * That is what an "under" row usually is, and it's the part a repair can
+ * legitimately write. Everything from the returned period onward is still
+ * the settler's to pay, and must be left alone.
+ *
+ * Returns { [uid]: period | null } — null meaning nothing of theirs is
+ * queued, so nothing is stranded either.
+ */
+export function reachableFromByUid(entries, { periodField, cutoff, lookback }, watermarks = {}) {
+  const byUid = new Map();
+  for (const entry of entries) {
+    const period = entry?.[periodField];
+    if (!period || !entry.uid) continue;
+    if (cutoff != null && !(period < cutoff)) continue;
+    if (period <= (watermarks[entry.uid] || '')) continue;
+    if (!byUid.has(entry.uid)) byUid.set(entry.uid, new Set());
+    byUid.get(entry.uid).add(period);
+  }
+  const out = {};
+  for (const [uid, periods] of byUid) {
+    // Same slice the settler takes — the newest `lookback` of their own.
+    const queued = [...periods].sort().slice(-lookback);
+    out[uid] = queued.length ? queued[0] : null;
+  }
+  return out;
+}
+
+/**
  * Compares one player's stored counters against their recomputed truth.
  *
  * The two directions of drift mean different things, so they're labelled
@@ -143,9 +190,13 @@ export function tallyTruePlacements(entries, { periodField, valueField, directio
  *
  *   over  — more placements stored than the leaderboards can justify. Only
  *           the duplicate-payout bug produces this, and it is always corrupt.
- *   under — fewer. Usually legitimate: settling walks at most the last 14
- *           days (8 weeks for weekly golf), so a long absence leaves real
- *           placements permanently unsettled rather than wrong.
+ *   under — fewer. This splits in two, and only the audit's reachability
+ *           check can tell them apart. Settling walks at most the last 14
+ *           days (8 weeks for weekly golf) and then jumps its watermark past
+ *           everything older, so placements from a longer absence are
+ *           stranded: never counted, never paid, and never revisited. Those
+ *           are repairable. Placements still inside the window are simply
+ *           queued, and repairing them would cost the player their coins.
  */
 export function comparePlacements(userData, truth) {
   const stored = {
@@ -195,8 +246,8 @@ export async function runPlacementAudit({ maxUsers = 100, maxEntries = 5000 } = 
   const week = thisWeekStr();
   const truncated = [];
   const truthByGame = {};
-
   const settledByGame = {};
+  const strandedByGame = {};
 
   for (const game of AUDITED_GAMES) {
     const snap = await getDocs(query(collection(db, game.collectionName), limit(maxEntries)));
@@ -204,14 +255,28 @@ export async function runPlacementAudit({ maxUsers = 100, maxEntries = 5000 } = 
     const rows = snap.docs.map(d => d.data());
     const cutoff = game.periodField === 'week' ? week : today;
 
-    // Two tallies over the same rows, no extra reads.
-    //  truth   — everything, which is what the audit reports.
-    //  settled — only what each player's watermark already covers, which is
-    //            what a repair may safely write. See the repair note below.
+    // Three tallies over the same rows, no extra reads.
+    //  truth    — everything, which is what the audit reports.
+    //  settled  — what each player's watermark already covers: already
+    //             counted and already paid.
+    //  stranded — unsettled periods the settler's lookback window has moved
+    //             past, so nothing will ever count or pay them. A repair
+    //             writes settled + stranded; the gap between the two is the
+    //             backlog still queued, which stays the settler's job.
+    const watermarks = Object.fromEntries(users.map(u => [u.uid, u[game.throughField] || '']));
+    const reachable = reachableFromByUid(rows, { ...game, cutoff }, watermarks);
+
     truthByGame[game.key] = tallyTruePlacements(rows, { ...game, cutoff });
     settledByGame[game.key] = tallyTruePlacements(rows, {
+      ...game, cutoff, capByUid: watermarks,
+    });
+    strandedByGame[game.key] = tallyTruePlacements(rows, {
       ...game, cutoff,
-      capByUid: Object.fromEntries(users.map(u => [u.uid, u[game.throughField] || ''])),
+      countsFor: (uid, period) => {
+        if (period <= (watermarks[uid] || '')) return false;  // already settled
+        const from = reachable[uid];
+        return from != null && period < from;                 // past the window
+      },
     });
   }
 
@@ -219,22 +284,35 @@ export async function runPlacementAudit({ maxUsers = 100, maxEntries = 5000 } = 
     const games = AUDITED_GAMES.map(game => {
       const truth = truthByGame[game.key][user.uid];
       const settled = settledByGame[game.key][user.uid];
-      const cmp = comparePlacements(storedFor(user, game.fields), truth);
+      const stranded = strandedByGame[game.key][user.uid];
+      const stored = storedFor(user, game.fields);
+      const cmp = comparePlacements(stored, truth);
+      const trio = (t) => ({ wins: t?.wins || 0, seconds: t?.seconds || 0, thirds: t?.thirds || 0 });
+      const settledTrio = trio(settled);
+      const strandedTrio = trio(stranded);
+      const repair = {
+        wins:    settledTrio.wins    + strandedTrio.wins,
+        seconds: settledTrio.seconds + strandedTrio.seconds,
+        thirds:  settledTrio.thirds  + strandedTrio.thirds,
+      };
+      const sum = (t) => t.wins + t.seconds + t.thirds;
       return {
         key: game.key, label: game.label, ...cmp,
         // Carried so a repair can write without re-deriving any of it.
         fields: game.fields,
-        // What a repair writes: the settled portion only.
-        settled: {
-          wins: settled?.wins || 0,
-          seconds: settled?.seconds || 0,
-          thirds: settled?.thirds || 0,
-        },
-        // How many placements are still waiting to settle — purely so the
-        // confirm dialog can say the difference isn't being thrown away.
-        pending: (truth?.wins || 0) - (settled?.wins || 0)
-          + (truth?.seconds || 0) - (settled?.seconds || 0)
-          + (truth?.thirds || 0) - (settled?.thirds || 0),
+        settled: settledTrio,
+        // Placements no settle will ever reach — safe for a repair to write,
+        // and the whole reason an under row can be fixed at all.
+        stranded: strandedTrio,
+        strandedCount: sum(strandedTrio),
+        // Still queued for the settler: left out on purpose so it can pay.
+        pending: sum(trio(truth)) - sum(settledTrio) - sum(strandedTrio),
+        // Whether writing the repair would actually change anything. An under
+        // row that's purely a queued backlog is NOT fixable — the settler is
+        // about to handle it, and writing here would take its coins away.
+        fixable: repair.wins !== stored.wins
+          || repair.seconds !== stored.seconds
+          || repair.thirds !== stored.thirds,
       };
     });
     return {
@@ -243,6 +321,7 @@ export async function runPlacementAudit({ maxUsers = 100, maxEntries = 5000 } = 
       games,
       over:  games.some(g => g.over),
       under: games.some(g => g.under),
+      fixable: games.some(g => g.fixable),
     };
   });
 
@@ -250,7 +329,10 @@ export async function runPlacementAudit({ maxUsers = 100, maxEntries = 5000 } = 
     checkedUsers: rows.length,
     truncated,
     overCount: rows.filter(r => r.over).length,
-    rows: rows.sort((a, b) => (b.over - a.over) || a.displayName.localeCompare(b.displayName)),
+    underCount: rows.filter(r => r.under).length,
+    fixableCount: rows.filter(r => r.fixable).length,
+    rows: rows.sort((a, b) => (b.over - a.over) || (b.fixable - a.fixable)
+      || a.displayName.localeCompare(b.displayName)),
   };
 }
 
@@ -264,10 +346,12 @@ export async function runPlacementAudit({ maxUsers = 100, maxEntries = 5000 } = 
  *
  * Two deliberate omissions, both learned the hard way:
  *
- * The counters are the SETTLED total, not the full recomputed history. A day
- * the settler hasn't reached yet still owes the player coins, and it earns
- * them by being settled normally; writing its placement in here would leave
- * the stats right and the payout missing.
+ * The counters are the settled total PLUS the stranded one — never the full
+ * recomputed history. A period still queued for the settler owes the player
+ * coins, and earns them by settling normally; writing its placement in here
+ * would leave the stats right and the payout missing. A stranded period has
+ * no such future: the settler's lookback window has passed it, so counting
+ * it here is the only way it is ever counted. See reachableFromByUid.
  *
  * The settle watermark is not touched. An earlier version advanced it to the
  * player's newest entry so the settler couldn't re-add what the repair had
@@ -281,10 +365,13 @@ export async function runPlacementAudit({ maxUsers = 100, maxEntries = 5000 } = 
 export function buildPlacementRepair(games) {
   const updates = {};
   for (const game of games) {
-    updates[game.fields.wins]    = game.settled.wins;
-    updates[game.fields.seconds] = game.settled.seconds;
-    updates[game.fields.thirds]  = game.settled.thirds;
+    const stranded = game.stranded || { wins: 0, seconds: 0, thirds: 0 };
+    updates[game.fields.wins]    = game.settled.wins    + (stranded.wins    || 0);
+    updates[game.fields.seconds] = game.settled.seconds + (stranded.seconds || 0);
+    updates[game.fields.thirds]  = game.settled.thirds  + (stranded.thirds  || 0);
   }
+  // An absolute set, never an increment — running a repair twice writes the
+  // same numbers the second time.
   return updates;
 }
 

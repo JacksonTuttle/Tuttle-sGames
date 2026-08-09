@@ -165,25 +165,36 @@ export default function SettingsPage() {
     setAuditBusy(false);
   };
 
-  // Repair one player's counters to match their leaderboards. Offered only on
-  // inflated rows: an under-counted player is normally just an unsettled
-  // backlog, and overwriting them here would hand out placements the settler
-  // never paid coins for. Re-audits afterwards so the row proves itself clean.
+  // Repair one player's counters. Offered in both directions now: inflated
+  // counters from the old duplicate-payout bug, and under-counted ones from
+  // placements the settler's lookback window passed by and will never revisit.
+  // What is NOT written either way is the backlog still queued for the
+  // settler — that gets added and paid when it settles, and writing it here
+  // would leave the stats right and the coins missing.
   const handleRepair = async (row) => {
-    const summary = row.games
-      .filter(g => g.over || g.under)
+    const fix = row.games.filter(g => g.fixable);
+    const summary = fix
       .map(g => `${g.label}: ${g.stored.wins}/${g.stored.seconds}/${g.stored.thirds}`
-        + ` → ${g.settled.wins}/${g.settled.seconds}/${g.settled.thirds}`)
+        + ` → ${g.settled.wins + g.stranded.wins}/${g.settled.seconds + g.stranded.seconds}`
+        + `/${g.settled.thirds + g.stranded.thirds}`)
       .join('\n');
     const pending = row.games.reduce((n, g) => n + (g.pending || 0), 0);
+    const stranded = row.games.reduce((n, g) => n + (g.strandedCount || 0), 0);
     if (!window.confirm(
       `Rewrite ${row.displayName}'s placement counters to match the leaderboards?\n\n`
       + `${summary}\n\n`
-      + (pending > 0
-        ? `${pending} placement${pending === 1 ? '' : 's'} not settled yet are left out — `
-          + `they'll be added, and paid, when they settle normally.\n\n`
+      + (stranded > 0
+        ? `${stranded} placement${stranded === 1 ? '' : 's'} the settler skipped `
+          + `(older than its catch-up window) ${stranded === 1 ? 'is' : 'are'} being added — `
+          + `the coins for ${stranded === 1 ? 'it' : 'them'} were never paid and this `
+          + `doesn't pay them.\n\n`
         : '')
-      + `Coins are not changed.`
+      + (pending > 0
+        ? `${pending} placement${pending === 1 ? '' : 's'} still queued to settle `
+          + `${pending === 1 ? 'is' : 'are'} left out — ${pending === 1 ? 'it' : 'they'}'ll be `
+          + `added, and paid, when they settle normally.\n\n`
+        : '')
+      + `Coin balances are not changed.`
     )) return;
     setAuditBusy(true);
     try {
@@ -372,8 +383,10 @@ export default function SettingsPage() {
                 compares them with the counters stored on their profile. Reads only — nothing
                 is written. <strong>Over</strong> means more placements are stored than the
                 leaderboards can justify (the pre-v1.70.1.49 duplicate-payout bug, which only
-                ever hit admin accounts). <strong>Under</strong> is usually harmless: settling
-                only walks the last 14 days, so a long absence leaves real placements unsettled.
+                ever hit admin accounts). <strong>Under</strong> means fewer — either a backlog
+                still queued to settle, which needs no help, or placements the settler's 14-day
+                catch-up window moved past and will never revisit. Fix is offered whenever
+                there's something in the second group.
               </span>
 
               <button className="admin-status-btn" disabled={auditBusy} onClick={handleRunAudit}>
@@ -385,8 +398,10 @@ export default function SettingsPage() {
                   <span className="settings-toggle-hint">
                     {audit.checkedUsers} player{audit.checkedUsers !== 1 ? 's' : ''} checked —{' '}
                     {audit.overCount === 0
-                      ? 'no inflated counters found.'
-                      : `${audit.overCount} with inflated counters.`}
+                      ? 'no inflated counters found'
+                      : `${audit.overCount} with inflated counters`}
+                    {audit.underCount > 0 && `, ${audit.underCount} under`}
+                    {audit.fixableCount === 0 ? '. Nothing to fix.' : `. ${audit.fixableCount} fixable.`}
                     {audit.truncated.length > 0 && ` Incomplete: hit the read cap on ${audit.truncated.join(', ')}.`}
                   </span>
 
@@ -397,16 +412,26 @@ export default function SettingsPage() {
                       padding: '6px 8px', borderRadius: 8, background: 'rgba(255,255,255,0.04)',
                     }}>
                       <div style={{ fontSize: '0.85rem', fontWeight: 600, marginBottom: 4 }}>
-                        {row.displayName} {row.over && <span style={{ color: '#f2a3a3' }}>· inflated</span>}
+                        {row.displayName}
+                        {row.over && <span style={{ color: '#f2a3a3' }}> · inflated</span>}
+                        {row.under && <span style={{ color: '#f5d59a' }}> · under</span>}
                       </div>
                       {row.games.filter(g => g.over || g.under).map(g => (
                         <div key={g.key} style={{ fontSize: '0.78rem', opacity: 0.85, paddingLeft: 6 }}>
                           {g.label}: stored {g.stored.wins}/{g.stored.seconds}/{g.stored.thirds}
                           {' · actual '}{g.actual.wins}/{g.actual.seconds}/{g.actual.thirds}
                           {' · '}{g.played} round{g.played !== 1 ? 's' : ''} played
+                          {g.strandedCount > 0 && (
+                            <span style={{ color: '#f5d59a' }}>
+                              {' · '}{g.strandedCount} skipped by settling
+                            </span>
+                          )}
+                          {g.pending > 0 && (
+                            <span style={{ opacity: 0.7 }}>{' · '}{g.pending} queued to settle</span>
+                          )}
                         </div>
                       ))}
-                      {row.over && (
+                      {row.fixable ? (
                         <button
                           className="admin-status-btn"
                           style={{ marginTop: 6 }}
@@ -416,15 +441,20 @@ export default function SettingsPage() {
                         >
                           Fix {row.displayName}
                         </button>
+                      ) : (
+                        <div style={{ fontSize: '0.72rem', opacity: 0.6, paddingLeft: 6, marginTop: 4 }}>
+                          Nothing to fix — the difference is all queued to settle, and settling
+                          pays it.
+                        </div>
                       )}
                     </div>
                   ))}
                   <span className="settings-toggle-hint">
-                    Counts read wins/runner-ups/thirds. Fix rewrites the counters to the
-                    recomputed truth and advances that game's settle watermark so the next
-                    settle can't add the same placements back. Coin balances are left alone.
-                    Only inflated players get a Fix button — an under-counted player is
-                    normally just an unsettled backlog.
+                    Counts read wins/runner-ups/thirds. Fix rewrites the counters to what has
+                    settled plus what settling skipped, and leaves the settle watermark alone
+                    so the queued backlog still settles and still pays. Running it twice writes
+                    the same numbers. Coin balances are never changed — including for
+                    placements settling skipped, whose coins were never paid.
                   </span>
                 </>
               )}
