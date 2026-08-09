@@ -266,28 +266,13 @@ export default function FriendsPage() {
                         <span className="friend-row-name">{shortName(friend.displayName || 'Player')}</span>
                         <span className="friend-row-status">{formatUserStatus(friend.lastSeen, friend.activeGame)}</span>
                       </span>
-                      <div className="friend-row-actions" onClick={e => e.stopPropagation()}>
-                        <button
-                          className="friend-row-chat-btn"
-                          onClick={() => navigate('/my-stats', {
-                            state: {
-                              compareUid: friend.uid,
-                              compareName: friend.displayName || 'Player',
-                              comparePhoto: friend.photoURL || null,
-                            },
-                          })}
-                          aria-label={`Compare stats with ${shortName(friend.displayName || 'Player')}`}
-                          title="Compare stats"
-                        >
-                          ⚖️
-                        </button>
-                        <button className="friend-row-chat-btn" onClick={() => setChatFriend(friend)} aria-label={`Message ${shortName(friend.displayName || 'Player')}`}>
-                          💬
-                          {dmUnreadByUid.get(friend.uid) > 0 && (
-                            <span className="friend-row-chat-badge">{dmUnreadByUid.get(friend.uid) > 9 ? '9+' : dmUnreadByUid.get(friend.uid)}</span>
-                          )}
-                        </button>
-                        <button className="golf-btn small danger" onClick={() => handleRemoveFriend(friend.uid, friend.displayName || 'this friend')}>Remove</button>
+                      <div className="friend-row-actions">
+                        {dmUnreadByUid.get(friend.uid) > 0 && (
+                          <span className="friend-row-chat-badge standalone">
+                            {dmUnreadByUid.get(friend.uid) > 9 ? '9+' : dmUnreadByUid.get(friend.uid)}
+                          </span>
+                        )}
+                        <span className="friend-row-chevron" aria-hidden="true">›</span>
                       </div>
                     </div>
                   );
@@ -398,6 +383,20 @@ export default function FriendsPage() {
           friend={viewedFriend}
           me={{ uid: myUid, name: myName, photoURL: myPhotoURL }}
           relatedUids={new Set([myUid, ...friendUids, ...pendingUidSet])}
+          unread={dmUnreadByUid.get(viewedFriend.uid) || 0}
+          onMessage={() => { setChatFriend(viewedFriend); setViewedFriend(null); }}
+          onCompare={() => navigate('/my-stats', {
+            state: {
+              compareUid: viewedFriend.uid,
+              compareName: viewedFriend.displayName || 'Player',
+              comparePhoto: viewedFriend.photoURL || null,
+            },
+          })}
+          onRemove={() => {
+            const friend = viewedFriend;
+            setViewedFriend(null);
+            handleRemoveFriend(friend.uid, friend.displayName || 'this friend');
+          }}
           onClose={() => setViewedFriend(null)}
         />
       )}

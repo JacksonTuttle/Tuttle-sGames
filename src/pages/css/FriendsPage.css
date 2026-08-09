@@ -164,3 +164,67 @@
   background: #68d391;
   box-shadow: 0 0 8px rgba(104, 211, 145, 0.7);
 }
+
+/* ── ROW: name and status get the width back ──────────────────────────────
+   The compare, message and remove buttons used to live here and squeezed
+   names to "Brayd…" with the status barely readable. They now live in the
+   profile sheet the row already opened; all that stays is an unread count
+   and a chevron so the row still reads as tappable. */
+
+.friend-row-chevron {
+  font-size: 1.4rem;
+  line-height: 1;
+  color: rgba(255,255,255,0.3);
+  padding-left: 2px;
+}
+
+/* Unread badge with no button under it — the row itself is the target. */
+.friend-row-chat-badge.standalone {
+  position: static;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: #ef4444;
+  color: #fff;
+  font-size: 0.7rem;
+  font-weight: 800;
+}
+
+/* ── PROFILE SHEET: where the actions went ── */
+.friend-modal-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.friend-modal-actions .golf-btn {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.friend-modal-badge {
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: #ef4444;
+  color: #fff;
+  font-size: 0.68rem;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Destructive, so it sits apart from the two things you actually came to do. */
+.friend-modal-remove {
+  width: 100%;
+  margin-top: 10px;
+}

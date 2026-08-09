@@ -14,7 +14,7 @@ import { fetchFriendUids, fetchUserProfiles, sendFriendRequest } from '../utils/
  * a pending request with — used to decide which "Add Friend" buttons to show
  * in the friend's friends list below.
  */
-export default function FriendProfileModal({ friend, me, relatedUids, onClose }) {
+export default function FriendProfileModal({ friend, me, relatedUids, onClose, onCompare, onMessage, onRemove, unread = 0 }) {
   const [mutualFriends, setMutualFriends] = useState(null); // null = loading
   const [loadError, setLoadError] = useState(false);
   const [sentUids, setSentUids] = useState(new Set());
@@ -121,7 +121,27 @@ export default function FriendProfileModal({ friend, me, relatedUids, onClose })
           </div>
         )}
 
-        <button className="golf-btn" style={{ width: '100%', marginTop: 16 }} onClick={onClose}>
+        {/* Everything you can DO with this person lives here rather than on
+            the list row, where three buttons squeezed names down to
+            "Brayd…" and hid the status entirely. */}
+        <div className="friend-modal-actions">
+          {onMessage && (
+            <button className="golf-btn primary" onClick={onMessage}>
+              💬 Message{unread > 0 && <span className="friend-modal-badge">{unread > 9 ? '9+' : unread}</span>}
+            </button>
+          )}
+          {onCompare && (
+            <button className="golf-btn" onClick={onCompare}>⚖️ Compare Stats</button>
+          )}
+        </div>
+
+        {onRemove && (
+          <button className="golf-btn danger friend-modal-remove" onClick={onRemove}>
+            Remove Friend
+          </button>
+        )}
+
+        <button className="golf-btn" style={{ width: '100%', marginTop: 10 }} onClick={onClose}>
           Close
         </button>
       </div>
