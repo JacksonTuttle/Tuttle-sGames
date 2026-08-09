@@ -10,6 +10,16 @@
   -webkit-overflow-scrolling: touch;
 }
 
+/* Standalone routes — My Stats, Add Friend, Join by Link — render on their
+   own, outside the home shell, so there is no bottom nav under them. The
+   height above subtracts 65px for that nav plus the home indicator, which on
+   these pages is ~100px of dead space held open for a bar that isn't there.
+   Settings and Friends keep the reservation: they ARE home tabs. */
+.settings-container.settings-standalone {
+  height: 100dvh;
+  padding-bottom: calc(20px + env(safe-area-inset-bottom));
+}
+
 .settings-content {
   flex: 1;
 }

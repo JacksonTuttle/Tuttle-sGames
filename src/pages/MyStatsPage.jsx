@@ -113,7 +113,7 @@ export default function MyStatsPage() {
   const cmp = comparing ? compareSections(stats, rival.stats) : [];
 
   return (
-    <div className="settings-container">
+    <div className="settings-container settings-standalone">
       <div className="settings-content">
         <div style={{ display: 'flex', alignItems: 'center', marginBottom: 20 }}>
           <button

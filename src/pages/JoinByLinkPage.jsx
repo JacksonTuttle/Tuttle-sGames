@@ -33,7 +33,7 @@ export default function JoinByLinkPage() {
   }, [game, code]);
 
   return (
-    <div className="settings-container friends-page">
+    <div className="settings-container settings-standalone friends-page">
       <div className="settings-content">
         <h1 className="settings-title">Join Game</h1>
         <div className="settings-section">
