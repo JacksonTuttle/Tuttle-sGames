@@ -99,3 +99,44 @@ describe('the name', () => {
     expect(stale, `still say "Daily Word Hunt": ${stale.join(', ')}`).toEqual([]);
   });
 });
+
+describe('the start countdown', () => {
+  const css = fs.readFileSync('src/pages/games/wordHunt/css/WordHunt.css', 'utf8');
+
+  it('is its own screen, rendered before the playing one', () => {
+    // An overlay wouldn't do: the grid underneath would still be readable,
+    // which is the exact thing the countdown exists to prevent.
+    const countdownAt = src.indexOf("bootState === 'countdown'");
+    const playingAt = src.indexOf("bootState === 'playing' && board");
+    expect(countdownAt).toBeGreaterThan(-1);
+    expect(countdownAt).toBeLessThan(playingAt);
+  });
+
+  it('starts the 90 seconds when it ends, not when it begins', () => {
+    // Arming endAtRef at the tap would hand the player a 87-second round.
+    const start = src.slice(src.indexOf('const startGame'), src.indexOf('// ── PATH INPUT'));
+    expect(start).not.toContain('endAtRef.current =');
+    const effect = src.slice(src.indexOf('// ── START COUNTDOWN'), src.indexOf('// ── ROUND TIMER'));
+    expect(effect).toContain('endAtRef.current = Date.now() + WORD_HUNT_SECONDS * 1000');
+    expect(effect).toContain("setBootState('playing')");
+  });
+
+  it('counts down from three off an absolute deadline', () => {
+    // Chained setTimeouts drift badly in a backgrounded tab; the deadline
+    // means the round still starts on time.
+    expect(src).toContain('const START_COUNTDOWN_SECONDS = 3;');
+    expect(src).toContain('countdownEndRef.current - Date.now()');
+  });
+
+  it('claims the daily attempt at the tap, not after the countdown', () => {
+    // Otherwise quitting during the countdown would be a free look at the
+    // board — which is what the anti-replay claim exists to stop.
+    const start = src.slice(src.indexOf('const startGame'), src.indexOf('// ── PATH INPUT'));
+    expect(start).toContain('submitDailyWordHuntScore');
+  });
+
+  it('has styles for the number and respects reduced motion', () => {
+    expect(css).toContain('.wh-countdown-num');
+    expect(css).toContain('prefers-reduced-motion');
+  });
+});

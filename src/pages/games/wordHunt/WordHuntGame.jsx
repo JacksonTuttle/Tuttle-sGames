@@ -11,7 +11,9 @@
  *             is playable after you've used your daily attempt.
  *
  * Boot/screen flow mirrors DailyRacerGame: bootState
- * 'loading' | 'menu' | 'playing' | 'results' | 'leaderboard'.
+ * 'loading' | 'menu' | 'countdown' | 'playing' | 'results' | 'leaderboard'.
+ * The countdown screen deliberately covers everything — you don't get to
+ * study the board while the clock isn't running.
  *
  * Anti-replay (daily only): the board is public knowledge once seen, so a
  * 0-score record is submitted the moment the round STARTS (claiming the
@@ -46,6 +48,9 @@ import './css/WordHunt.css';
 
 // Seconds remaining at which the once-per-second countdown tick starts.
 const COUNTDOWN_TICK_FROM = 10;
+
+// "Get ready" seconds between tapping Play and the clock starting.
+const START_COUNTDOWN_SECONDS = 3;
 
 function WordHuntRules() {
   return (
@@ -118,6 +123,8 @@ export default function WordHuntGame() {
   const [funBest, setFunBest] = useState(null); // best for-fun round this visit
 
   const [board, setBoard] = useState(null);
+  const [countdown, setCountdown] = useState(START_COUNTDOWN_SECONDS);
+  const countdownEndRef = useRef(0);
   const [secondsLeft, setSecondsLeft] = useState(WORD_HUNT_SECONDS);
   const [path, setPath] = useState([]);
   const [found, setFound] = useState([]); // [{ word, points }]
@@ -160,6 +167,33 @@ export default function WordHuntGame() {
     })();
     return () => { if (uid) clearActiveGame(uid); };
   }, []);
+
+  // ── START COUNTDOWN ───────────────────────────────────────────────────────
+  // Runs off an absolute deadline rather than a chain of setTimeouts, so a
+  // backgrounded tab (which throttles timers) resumes at the right number
+  // instead of drifting the round's start. State only ever changes inside
+  // the interval callback, never in the effect body.
+  useEffect(() => {
+    if (bootState !== 'countdown') return undefined;
+    let spoken = START_COUNTDOWN_SECONDS;
+    const id = setInterval(() => {
+      const left = Math.ceil((countdownEndRef.current - Date.now()) / 1000);
+      if (left > 0) {
+        if (left !== spoken) {
+          spoken = left;
+          setCountdown(left);
+          playCountdownTick(left <= 1);
+        }
+        return;
+      }
+      clearInterval(id);
+      setCountdown(0);
+      setSecondsLeft(WORD_HUNT_SECONDS);
+      endAtRef.current = Date.now() + WORD_HUNT_SECONDS * 1000;
+      setBootState('playing');
+    }, 80);
+    return () => clearInterval(id);
+  }, [bootState]);
 
   // ── ROUND TIMER ───────────────────────────────────────────────────────────
   const finishGame = useCallback(() => {
@@ -232,8 +266,12 @@ export default function WordHuntGame() {
     finishedRef.current = false;
     setSubmitState('idle');
     setSecondsLeft(WORD_HUNT_SECONDS);
-    endAtRef.current = Date.now() + WORD_HUNT_SECONDS * 1000;
-    setBootState('playing');
+    // The 90 seconds start when the countdown ends, not when it begins —
+    // see the countdown effect below.
+    setCountdown(START_COUNTDOWN_SECONDS);
+    countdownEndRef.current = Date.now() + START_COUNTDOWN_SECONDS * 1000;
+    playCountdownTick(false);
+    setBootState('countdown');
     if (nextMode === 'fun') return; // records nothing, claims nothing
     // Claim the day immediately (see anti-replay note in the doc-comment).
     const u = auth.currentUser;
@@ -391,6 +429,18 @@ export default function WordHuntGame() {
           <h2>Word Hunt</h2>
         </div>
         <div className="dg-scroll"><p className="dg-lb-empty"><LoadingDots /></p></div>
+      </div>
+    );
+  }
+
+  if (bootState === 'countdown') {
+    return (
+      <div className="dg-screen wh-scope wh-countdown-screen">
+        <div className="wh-countdown-label">
+          {mode === 'fun' ? 'Just for fun' : "Today's Board"}
+        </div>
+        <div className="wh-countdown-num" key={countdown}>{countdown}</div>
+        <div className="wh-countdown-hint">Get ready — drag through touching tiles to spell words</div>
       </div>
     );
   }

@@ -188,3 +188,53 @@
   justify-content: center;
   margin-top: 10px;
 }
+
+/* ── START COUNTDOWN ──────────────────────────────────────────────────────
+   Its own full screen rather than an overlay on the grid: the point is that
+   you can't read the board before the clock is running, and a translucent
+   layer over a rendered grid still shows it. */
+.wh-countdown-screen {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  text-align: center;
+  /* Height comes from .dg-screen (100dvh) — don't fight it with a
+     percentage that resolves against a differently sized parent. */
+  padding: calc(24px + env(safe-area-inset-top)) 24px calc(24px + env(safe-area-inset-bottom));
+}
+
+.wh-countdown-label {
+  font-size: 0.9rem;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: rgba(255,255,255,0.55);
+}
+
+.wh-countdown-num {
+  font-size: 7rem;
+  font-weight: 900;
+  line-height: 1;
+  color: #fff;
+  text-shadow: 0 6px 24px rgba(0,0,0,0.5);
+  /* Re-keyed each second, so the animation replays per number. */
+  animation: wh-countdown-pop 0.85s ease-out;
+}
+
+.wh-countdown-hint {
+  font-size: 0.85rem;
+  color: rgba(255,255,255,0.6);
+  max-width: 280px;
+}
+
+@keyframes wh-countdown-pop {
+  0%   { transform: scale(1.5); opacity: 0; }
+  25%  { transform: scale(1);   opacity: 1; }
+  100% { transform: scale(0.9); opacity: 0.75; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wh-countdown-num { animation: none; }
+}
