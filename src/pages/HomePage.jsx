@@ -7,7 +7,7 @@ import { listenIncomingRequests, respondToFriendRequest, dismissGameInvite, clea
 import { listenDMThreads } from "../utils/dms";
 import { useGameInvites } from "../hooks/useGameInvites";
 import { joinRoomByCode } from "../utils/joinRoom";
-import { GAME_INFO } from "../utils/gameInfo";
+import { GAME_INFO, gameLabel } from "../utils/gameInfo";
 import { shortName, isOnline } from "../utils/format";
 import { playLobbyPing, playDMSound } from "../utils/sound";
 import { isGuest } from "../utils/guest";
@@ -23,7 +23,6 @@ import "./css/HomePage.css";
 // can be much less frequent than the in-game presence heartbeats.
 const PRESENCE_INTERVAL_MS = 45_000;
 
-const INVITE_GAME_LABELS = { golf: "Golf", fivecrowns: "Five Crowns" };
 
 export default function HomePage() {
   const navigate = useNavigate();
@@ -121,7 +120,7 @@ export default function HomePage() {
     if (seenInviteIds.current) {
       for (const inv of invites) {
         if (!seenInviteIds.current.has(inv.id)) {
-          const label = INVITE_GAME_LABELS[inv.game] || inv.game;
+          const label = gameLabel(inv.game);
           setToast({ msg: `${shortName(inv.fromName)} invited you to ${label}`, id: Date.now(), type: 'invite', data: inv });
           playLobbyPing();
         }

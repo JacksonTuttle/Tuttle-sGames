@@ -9,6 +9,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { auth } from '../firebase';
 import { fetchStats } from '../utils/winStreak';
+import { GAME_LABELS } from '../utils/gameInfo';
 import { fetchEquipped } from '../utils/shop';
 import { fetchFriendUids, fetchUserProfiles } from '../utils/friends';
 import { statsSections, perGameRows, compareSections } from '../utils/statsView';
@@ -18,7 +19,6 @@ import LoadingDots from '../components/LoadingDots';
 import './css/SettingsPage.css';
 import './css/MyStatsPage.css';
 
-const GAME_LABELS = { golf: 'Golf', fivecrowns: 'Five Crowns' };
 
 export default function MyStatsPage() {
   const navigate = useNavigate();

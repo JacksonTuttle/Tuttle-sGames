@@ -1,3 +1,4 @@
+import { gameLabel } from './gameInfo';
 /**
  * format.js — Shared string formatting helpers.
  */
@@ -70,14 +71,7 @@ export function formatLastSeen(timestamp) {
   return 'A while ago';
 }
 
-const GAME_LABELS = {
-  golf: 'Golf (Cards)',
-  fivecrowns: 'Five Crowns',
-  blackjack: 'Blackjack',
-  craps: 'Craps',
-  dailyGolf: 'Golf',
-  dailyRacer: 'Daily Racer',
-};
+
 
 /**
  * Shows what a friend is currently doing, falling back to last-seen time:
@@ -86,7 +80,7 @@ const GAME_LABELS = {
  */
 export function formatUserStatus(lastSeen, activeGame) {
   if (isOnline(lastSeen) && activeGame?.game) {
-    const label = GAME_LABELS[activeGame.game] || activeGame.game;
+    const label = gameLabel(activeGame.game);
     const ai = activeGame.vsAI ? ' (vs AI)' : '';
     if (activeGame.status === 'playing')  return `Playing ${label}${ai}`;
     if (activeGame.status === 'watching') return `Watching ${label}`;
