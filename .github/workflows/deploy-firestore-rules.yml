@@ -1,0 +1,91 @@
+# Publishes firestore.rules to Firebase whenever it changes on main.
+#
+# Why this exists: deploying the site (npm run deploy → gh-pages) does not
+# touch Firebase, so rules changes used to need a manual copy-paste into the
+# console. Anything that only lands in the repo is not live, and the gap
+# between the two has already caused real bugs — guest limits enforced only
+# in the client, and Daily Racer silently rejecting every run on 51 tracks.
+#
+# The credential is a service account with the Firebase Rules Admin role and
+# nothing else, held as the FIREBASE_SERVICE_ACCOUNT repository secret. A
+# leak of it can rewrite rules and cannot touch data, billing or auth.
+#
+# Setup (one time):
+#   1. Google Cloud Console → IAM & Admin → Service Accounts → Create, on
+#      project tuttlesgames-3233e.
+#   2. Grant it "Firebase Rules Admin" (roles/firebaserules.admin). Not Owner.
+#   3. Keys → Add key → JSON → download.
+#   4. GitHub → repo Settings → Secrets and variables → Actions → New
+#      repository secret, named FIREBASE_SERVICE_ACCOUNT, with the whole
+#      JSON file contents pasted as the value.
+#
+# After that this runs by itself. It can also be triggered by hand from the
+# Actions tab (Run workflow) to republish the current rules unchanged.
+name: Deploy Firestore rules
+
+on:
+  push:
+    branches: [main]
+    # Only the files that actually decide what gets published. Editing game
+    # code shouldn't re-deploy rules.
+    paths:
+      - firestore.rules
+      - firebase.json
+      - .firebaserc
+      - .github/workflows/deploy-firestore-rules.yml
+  workflow_dispatch:
+
+# Read-only: this job publishes to Firebase, never back to the repo.
+permissions:
+  contents: read
+
+# A newer push supersedes an in-flight one — never let an older ruleset land
+# on top of a newer one.
+concurrency:
+  group: firestore-rules
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - run: npm ci
+
+      # The suite includes guards that compare firestore.rules against the
+      # code it has to agree with: every Daily Racer track has a time floor,
+      # every shop item has a price, every equip slot is validated. A rules
+      # file that has drifted from the catalogue is exactly what must not
+      # reach production, so a failure here stops the deploy.
+      - name: Run tests
+        run: npm run test:run
+
+      - name: Deploy rules
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          set -euo pipefail
+
+          if [ -z "${FIREBASE_SERVICE_ACCOUNT:-}" ]; then
+            echo "::error::FIREBASE_SERVICE_ACCOUNT secret is not set — see the setup steps at the top of this workflow file."
+            exit 1
+          fi
+
+          # firebase-tools authenticates from a key FILE, so the secret has to
+          # be materialised. $RUNNER_TEMP is wiped when the runner is torn down.
+          key="$RUNNER_TEMP/firebase-service-account.json"
+          printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$key"
+          export GOOGLE_APPLICATION_CREDENTIALS="$key"
+
+          npx --yes firebase-tools@15 deploy \
+            --only firestore:rules \
+            --project tuttlesgames-3233e \
+            --non-interactive
+
+          rm -f "$key"
