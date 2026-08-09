@@ -817,7 +817,24 @@ service cloud.firestore {
         'Twilight Turnpike': 29076, 'Uptown U-Turn': 20630, 'Wildcat Weave': 26326,
         'Zephyr Zigzag': 30630, 'Quarry Quake': 23260, 'Bandit Bluff': 21489,
         'Sunset Slalom': 27413, 'Fjord Freeway': 32750, "Dragon's Tail": 26293,
-        'Pendulum Pass': 25630, 'Grand Finale': 18097
+        'Pendulum Pass': 25630, 'Grand Finale': 18097, 'Aurora Arc': 34315,
+        'Basalt Bend': 26086, 'Cinder Circuit': 21619, 'Dune Dash': 27597,
+        'Echo Escarpment': 22739, 'Frost Furrow': 34815, 'Glacier Groove': 31478,
+        'Harbor Hairpin': 35315, 'Ionic Incline': 28576, 'Juniper Jump': 25260,
+        'Kestrel Kick': 33793, 'Lantern Ledge': 32826, 'Magma Mile': 33445,
+        'Nomad Nine': 32923, 'Obsidian Oval': 34391, 'Petrel Pass': 25478,
+        'Quartz Quickstep': 31054, 'Ridgeback Run': 23760, 'Solstice Sweep': 36934,
+        'Thunder Throat': 25402, 'Umber Undulation': 26836, 'Vulcan Vault': 27010,
+        'Windrow Way': 24500, 'Xenon Xing': 33489, 'Yarrow Yaw': 34086,
+        'Zenith Zip': 25097, 'Anvil Apex': 24206, 'Bramble Bight': 28250,
+        'Cinnabar Chute': 28336, 'Driftwood Drop': 31380, 'Elkhorn Elbow': 35750,
+        'Flint Fork': 28945, 'Gulch Gauntlet': 23717, 'Hollow Hook': 30608,
+        'Inlet Inversion': 21206, 'Jetty Jolt': 23358, 'Kiln Kink': 21923,
+        'Limestone Loop': 37478, 'Mirage Meander': 33858, 'Northwind Notch': 27054,
+        'Onyx Overpass': 30195, 'Pinnacle Plunge': 30576, 'Quiver Quay': 30467,
+        'Rimrock Ribbon': 29130, 'Saltflat Straight': 36847, 'Talon Twist': 22586,
+        'Updraft Uphill': 34217, 'Verglas Veer': 22010, 'Willow Wend': 29434,
+        'Zircon Zag': 24608
       };
     }
     function isPlausibleRacerTime(data, field) {
