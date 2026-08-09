@@ -243,9 +243,24 @@ const BURST_STYLES = {
   explode_shockwave: { colors: ['#ffffff', '#f1f5f9', '#cbd5e1'],                        up: 0.6, spread: 3.4, g: 1.0 },
   explode_jackpot:   { colors: ['#fde047', '#eab308', '#ffffff', '#a5f3fc', '#f0abfc'],  up: 3.6, spread: 2.4, g: 3.8 },
 };
-const BURST_N = 18;
+// Sinking a putt is the payoff of the whole hole, and the old burst was 18
+// small specks that faded inside 1.3s — easy to miss entirely if the camera
+// wasn't tight on the cup. It's now a three-part effect: a dense particle
+// burst, a shockwave ring racing out across the green, and a light flash at
+// the cup that briefly lifts the whole surrounding area.
+const BURST_N = 44;              // was 18
+const BURST_SEC = 1.9;           // was 1.3
+const PART_SCALE = 0.46;         // was 0.28
+const LAUNCH_BOOST = 1.4;        // particles travel further before gravity wins
+const RING_SEC = 0.55;           // shockwave is quick and sharp
+const RING_MAX = 4.2;
+const FLASH_SEC = 0.45;
+
 function CupBurst({ gsRef, style }) {
   const groupRef = useRef();
+  const partsRef = useRef();
+  const ringRef = useRef();
+  const lightRef = useRef();
   const lastPhaseRef = useRef('idle');
   const stateRef = useRef(null);
   const conf = BURST_STYLES[style];
@@ -261,10 +276,11 @@ function CupBurst({ gsRef, style }) {
           parts: Array.from({ length: BURST_N }, () => {
             const a = Math.random() * Math.PI * 2;
             return {
-              vx: Math.cos(a) * conf.spread * (0.4 + Math.random() * 0.6),
-              vz: Math.sin(a) * conf.spread * (0.4 + Math.random() * 0.6),
-              vy: conf.up * (0.7 + Math.random() * 0.5),
+              vx: Math.cos(a) * conf.spread * LAUNCH_BOOST * (0.4 + Math.random() * 0.6),
+              vz: Math.sin(a) * conf.spread * LAUNCH_BOOST * (0.4 + Math.random() * 0.6),
+              vy: conf.up * LAUNCH_BOOST * (0.7 + Math.random() * 0.5),
               s: 0.5 + Math.random() * 0.6,
+              spin: (Math.random() - 0.5) * 8,
             };
           }),
         };
@@ -274,33 +290,72 @@ function CupBurst({ gsRef, style }) {
     const st = stateRef.current;
     if (!st) { g.visible = false; return; }
     const t = (performance.now() - st.t0) / 1000;
-    if (t > 1.3) { stateRef.current = null; g.visible = false; return; }
+    if (t > BURST_SEC) { stateRef.current = null; g.visible = false; return; }
     g.visible = true;
     const segElevY = gs._segElevY || 0;
     g.position.set(wx(gs.hole.cup.x), segElevY + FAIRWAY_Y + 0.1, wz(gs.hole.cup.y));
-    const fade = Math.max(0, 1 - t / 1.3);
-    g.children.forEach((m, i) => {
+
+    // Hold full brightness through the first third, then fade. Fading from
+    // frame one is what made the old burst read as a puff rather than a bang.
+    const life = t / BURST_SEC;
+    const fade = life < 0.35 ? 1 : Math.max(0, 1 - (life - 0.35) / 0.65);
+    const popIn = Math.min(1, t / 0.06);
+
+    partsRef.current?.children.forEach((m, i) => {
       const p = st.parts[i];
       if (!p) return;
       m.position.set(p.vx * t, Math.max(0.02, p.vy * t - conf.g * t * t * 0.5), p.vz * t);
-      m.scale.setScalar(fade * p.s * 0.28);
+      m.scale.setScalar(popIn * PART_SCALE * p.s * (0.55 + 0.45 * fade));
+      m.rotation.y = p.spin * t;
+      m.rotation.x = p.spin * t * 0.6;
       if (m.material) m.material.opacity = fade;
     });
+
+    // Shockwave: a ring skimming the green, so the effect reads even when the
+    // camera is low and the airborne particles are off the top of the frame.
+    const ring = ringRef.current;
+    if (ring) {
+      const rt = Math.min(1, t / RING_SEC);
+      ring.visible = rt < 1;
+      const r = 0.2 + RING_MAX * rt;
+      ring.scale.set(r, r, r);
+      if (ring.material) ring.material.opacity = (1 - rt) * 0.85;
+    }
+
+    // A short light flash lifts the green around the cup — the part you
+    // notice even if you're looking somewhere else on screen.
+    const light = lightRef.current;
+    if (light) light.intensity = t < FLASH_SEC ? 26 * (1 - t / FLASH_SEC) : 0;
   });
 
   if (!conf) return null;
   return (
     <group ref={groupRef} visible={false}>
-      {Array.from({ length: BURST_N }, (_, i) => (
-        <mesh key={i}>
-          {style === 'explode_confetti'
-            ? <boxGeometry args={[1, 0.15, 0.6]} />
-            : style === 'explode_geyser'
-              ? <cylinderGeometry args={[0.5, 0.5, 0.12, 10]} />
-              : <sphereGeometry args={[0.5, 8, 8]} />}
-          <meshBasicMaterial color={conf.colors[i % conf.colors.length]} transparent opacity={1} />
-        </mesh>
-      ))}
+      <group ref={partsRef}>
+        {Array.from({ length: BURST_N }, (_, i) => (
+          <mesh key={i}>
+            {style === 'explode_confetti'
+              ? <boxGeometry args={[1, 0.15, 0.6]} />
+              : style === 'explode_geyser'
+                ? <cylinderGeometry args={[0.5, 0.5, 0.12, 10]} />
+                : <sphereGeometry args={[0.5, 8, 8]} />}
+            <meshBasicMaterial color={conf.colors[i % conf.colors.length]} transparent opacity={1} />
+          </mesh>
+        ))}
+      </group>
+
+      <mesh ref={ringRef} rotation={[-Math.PI / 2, 0, 0]} visible={false}>
+        <ringGeometry args={[0.82, 1, 40]} />
+        <meshBasicMaterial
+          color={conf.colors[0]}
+          transparent
+          opacity={0}
+          side={THREE.DoubleSide}
+          depthWrite={false}
+        />
+      </mesh>
+
+      <pointLight ref={lightRef} color={conf.colors[0]} intensity={0} distance={16} decay={2} />
     </group>
   );
 }
