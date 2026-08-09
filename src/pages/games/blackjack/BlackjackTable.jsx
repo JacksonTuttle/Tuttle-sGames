@@ -895,6 +895,8 @@ export default function BlackjackTable() {
   );
 }
 
+/** The line under the dealer. Returns a node, not a string — the waiting
+ *  phases render animated dots so a long settle never looks frozen. */
 function phaseMessage(table, mySeatIndex) {
   switch (table.phase) {
     case 'betting': return 'Place your bets!';
@@ -904,8 +906,12 @@ function phaseMessage(table, mySeatIndex) {
       if (table.activeSeat === mySeatIndex) return 'Your turn!';
       return `${shortName(seat?.name ?? 'Player')}'s turn...`;
     }
-    case 'dealerTurn': return 'Dealer is playing...';
-    case 'payout': return 'Round over — see results below';
+    // The two phases where nothing is asked of the player and the table just
+    // works. Payout holds for PAYOUT_DURATION_MS (8s) while it settles every
+    // seat, which is long enough to read as a freeze — animated dots are the
+    // difference between "it's working" and "it's hung".
+    case 'dealerTurn': return <LoadingDots label="Dealer is playing" />;
+    case 'payout': return <LoadingDots label="Paying out" />;
     default: return '';
   }
 }

@@ -882,7 +882,12 @@
 
 /* ── SLIM HEADER — every pixel goes to the felt, not the chrome ── */
 .bj-scope .golf-header {
-  padding: max(8px, calc(6px + env(safe-area-inset-top))) 12px 8px;
+  /* NO safe-area inset here. This screen also carries .golf-game-screen,
+     which already pads the whole screen down past the notch — adding it
+     again counted the Dynamic Island twice and left ~120px of dead felt
+     above the title on a modern iPhone. The container handles the notch;
+     the header just needs its own breathing room. */
+  padding: 8px 12px;
   gap: 8px;
 }
 
