@@ -222,6 +222,7 @@ export default function RacerLeaderboard({
                     : (tied ? `T${r}` : `#${r}`)}
               </span>
               <PlayerAvatar
+                frame={profiles[e.uid]?.equipped?.profileFrame}
                 name={profiles[e.uid]?.displayName || e.name}
                 photoURL={profiles[e.uid]?.photoURL ?? e.photoURL}
                 className="dg-lb-avatar"

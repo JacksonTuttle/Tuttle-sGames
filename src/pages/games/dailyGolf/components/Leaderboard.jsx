@@ -176,6 +176,7 @@ export default function Leaderboard({ entries, myUid, loaded, todayHoles }) {
                 })()}
               </span>
               <PlayerAvatar
+                frame={profiles[e.uid]?.equipped?.profileFrame}
                 name={profiles[e.uid]?.displayName || e.name}
                 photoURL={profiles[e.uid]?.photoURL ?? e.photoURL}
                 className="dg-lb-avatar"

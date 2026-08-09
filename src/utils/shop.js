@@ -72,6 +72,19 @@ export const SHOP_ITEMS = [
   { id: 'trail_ice',     type: 'golfTrail', name: 'Ice Trail',     desc: 'Fades white → frozen cyan.',   price: 2500, icon: '❄️' },
   { id: 'trail_toxic',   type: 'golfTrail', name: 'Toxic Trail',   desc: 'Fades lime → acid yellow.',    price: 2500, icon: '☢️' },
   { id: 'trail_ghost',   type: 'golfTrail', name: 'Ghost Trail',   desc: 'A pale, eerie white wisp.',    price: 1500, icon: '👻' },
+
+  // Profile frames — a ring around your avatar, visible anywhere your face
+  // appears: leaderboards, lobbies, friends, chat. The most-seen cosmetic in
+  // the app, hence the top of the price ladder.
+  { id: 'frame_bronze',   type: 'profileFrame', name: 'Bronze Ring',    desc: 'A warm bronze ring around your avatar.',        price: 5000,  icon: '🟠' },
+  { id: 'frame_silver',   type: 'profileFrame', name: 'Silver Ring',    desc: 'Brushed silver, quietly expensive.',            price: 12000, icon: '⚪' },
+  { id: 'frame_gold',     type: 'profileFrame', name: 'Gold Ring',      desc: 'Polished gold. People will notice.',            price: 25000, icon: '🟡' },
+  { id: 'frame_emerald',  type: 'profileFrame', name: 'Emerald Ring',   desc: 'Deep green with a glassy sheen.',               price: 25000, icon: '🟢' },
+  { id: 'frame_inferno',  type: 'profileFrame', name: 'Inferno Ring',   desc: 'A ring of fire that never stops burning.',      price: 40000, icon: '🔥' },
+  { id: 'frame_glacier',  type: 'profileFrame', name: 'Glacier Ring',   desc: 'Frozen blue with a slow icy shimmer.',          price: 40000, icon: '🧊' },
+  { id: 'frame_galaxy',   type: 'profileFrame', name: 'Galaxy Ring',    desc: 'A slowly turning band of deep space.',          price: 60000, icon: '🌌' },
+  { id: 'frame_rainbow',  type: 'profileFrame', name: 'Rainbow Ring',   desc: 'Every colour, cycling forever.',                price: 75000, icon: '🌈' },
+
   // Card backs (Golf + Five Crowns)
   { id: 'cards_shark', type: 'cardBack', name: 'Shark Cards', desc: 'Face-down cards get a shark-themed back.', price: 5000, icon: '🦈' },
   { id: 'cards_turtle', type: 'cardBack', name: 'Turtle Cards', desc: 'Face-down cards get a turtle-shell back.', price: 250, icon: '🐢' },
@@ -125,13 +138,14 @@ export const SHOP_ITEMS = [
 
 export const TYPE_LABELS = {
   carSkin: 'Car Skins', golfBall: 'Golf Balls', golfTrail: 'Golf Trails',
-  holeExplosion: 'Hole Explosions', cardBack: 'Card Backs', tag: 'Tags', consumable: 'Retries',
+  holeExplosion: 'Hole Explosions', cardBack: 'Card Backs', profileFrame: 'Profile Frames',
+  tag: 'Tags', consumable: 'Retries',
 };
 
 // Which user-doc date field a retry item's usage stamps — see spendRetryToken.
 const RETRY_DATE_FIELD = { retry_daily_golf: 'lastGolfRetryDate', retry_daily_racer: 'lastRacerRetryDate' };
 
-export const EQUIP_SLOTS = ['carSkin', 'golfBall', 'golfTrail', 'holeExplosion', 'cardBack', 'tag'];
+export const EQUIP_SLOTS = ['carSkin', 'golfBall', 'golfTrail', 'holeExplosion', 'cardBack', 'profileFrame', 'tag'];
 
 export const itemById = (id) => SHOP_ITEMS.find(i => i.id === id) || null;
 

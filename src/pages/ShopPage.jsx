@@ -200,6 +200,17 @@ function ItemPreview({ item }) {
       </div>
     );
   }
+  if (item.type === 'profileFrame') {
+    // Previewed on a stand-in avatar rather than the buyer's own photo, so
+    // the ring reads the same for everyone browsing.
+    return (
+      <div className="shop-prev">
+        <span className={`pa-frame pa-${item.id}`}>
+          <div className="golf-player-avatar">🙂</div>
+        </span>
+      </div>
+    );
+  }
   if (item.type === 'tag') {
     return (
       <div className="shop-prev">

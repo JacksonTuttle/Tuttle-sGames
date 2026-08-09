@@ -73,6 +73,9 @@ service cloud.firestore {
         'tag_loser': 15000, 'tag_gambler': 15000, 'tag_goat': 15000, 'tag_rookie': 15000,
         'tag_menace': 15000, 'tag_legend': 15000, 'tag_sweaty': 15000, 'tag_lucky': 15000,
         'tag_bot': 15000, 'tag_tryhard': 15000, 'tag_clutch': 15000, 'tag_whale': 15000,
+        'frame_bronze': 5000, 'frame_silver': 12000, 'frame_gold': 25000,
+        'frame_emerald': 25000, 'frame_inferno': 40000, 'frame_glacier': 40000,
+        'frame_galaxy': 60000, 'frame_rainbow': 75000,
         'retry_daily_golf': 10000, 'retry_daily_racer': 10000
       };
     }
@@ -180,6 +183,7 @@ service cloud.firestore {
         && equipSlotOk(after, inv, 'golfTrail')
         && equipSlotOk(after, inv, 'holeExplosion')
         && equipSlotOk(after, inv, 'cardBack')
+        && equipSlotOk(after, inv, 'profileFrame')
         && equipSlotOk(after, inv, 'tag');
     }
 

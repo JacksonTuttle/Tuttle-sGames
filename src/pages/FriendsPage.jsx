@@ -257,7 +257,11 @@ export default function FriendsPage() {
                       onClick={() => setViewedFriend(friend)}
                     >
                       <span className={`friend-status-dot${online ? ' online' : ''}`} />
-                      <PlayerAvatar name={friend.displayName || 'Player'} photoURL={friend.photoURL} />
+                      <PlayerAvatar
+                        frame={friend.equipped?.profileFrame}
+                        name={friend.displayName || 'Player'}
+                        photoURL={friend.photoURL}
+                      />
                       <span className="friend-row-info">
                         <span className="friend-row-name">{shortName(friend.displayName || 'Player')}</span>
                         <span className="friend-row-status">{formatUserStatus(friend.lastSeen, friend.activeGame)}</span>

@@ -1,0 +1,87 @@
+/**
+ * shopPrices.test.js — the shop catalogue and firestore.rules must agree.
+ *
+ * A purchase is validated server-side against shopItemPrices() in the rules:
+ * an item missing there, or priced differently, is simply rejected. Nothing
+ * in the client tells you why — the buy just fails.
+ *
+ * This is the same class of drift that silently broke Daily Racer when 51
+ * tracks were added without their rule floors. Adding a shop item without
+ * its price now fails here instead of in a player's face.
+ */
+import { describe, it, expect } from 'vitest';
+import fs from 'fs';
+import { SHOP_ITEMS, EQUIP_SLOTS, UNIQUE_TAG_IDS, TYPE_LABELS } from '../../utils/shop';
+
+const rules = fs.readFileSync('firestore.rules', 'utf8');
+
+function rulesPrices() {
+  const block = rules.match(/function shopItemPrices\(\)\s*\{(.*?)\n {4}\}/s);
+  expect(block, 'shopItemPrices() not found in firestore.rules').toBeTruthy();
+  const out = {};
+  for (const m of block[1].matchAll(/'([^']+)'\s*:\s*(\d+)/g)) out[m[1]] = Number(m[2]);
+  return out;
+}
+
+describe('shop catalogue vs firestore.rules', () => {
+  it('prices every catalogue item in the rules', () => {
+    const priced = rulesPrices();
+    const missing = SHOP_ITEMS.filter(i => !(i.id in priced)).map(i => i.id);
+    expect(missing, `items with no rule price — buying them would be denied: ${missing.join(', ')}`)
+      .toEqual([]);
+  });
+
+  it('prices them at exactly the catalogue amount', () => {
+    const priced = rulesPrices();
+    const wrong = SHOP_ITEMS
+      .filter(i => i.id in priced && priced[i.id] !== i.price)
+      .map(i => `${i.id}: rules ${priced[i.id]}, catalogue ${i.price}`);
+    expect(wrong, `price mismatch:\n${wrong.join('\n')}`).toEqual([]);
+  });
+
+  it('carries no rule prices for items that no longer exist', () => {
+    const ids = new Set(SHOP_ITEMS.map(i => i.id));
+    const stale = Object.keys(rulesPrices()).filter(id => !ids.has(id));
+    expect(stale, `rule prices for unknown items: ${stale.join(', ')}`).toEqual([]);
+  });
+
+  it('validates every equip slot in the rules', () => {
+    // A slot the rules don't check is a slot that can't be equipped —
+    // isValidEquip only passes when every named slot is verified.
+    const checked = [...rules.matchAll(/equipSlotOk\(after, inv, '([^']+)'\)/g)].map(m => m[1]);
+    for (const slot of EQUIP_SLOTS) expect(checked).toContain(slot);
+  });
+
+  it('keeps the unique-tag list in sync with the rules', () => {
+    const block = rules.match(/function tagIds\(\)\s*\{(.*?)\n {4}\}/s)[1];
+    const inRules = [...block.matchAll(/'([^']+)'/g)].map(m => m[1]);
+    expect(inRules.sort()).toEqual([...UNIQUE_TAG_IDS].sort());
+  });
+});
+
+describe('profile frames', () => {
+  const frames = SHOP_ITEMS.filter(i => i.type === 'profileFrame');
+
+  it('are a real equip slot with a shop category', () => {
+    expect(EQUIP_SLOTS).toContain('profileFrame');
+    expect(TYPE_LABELS.profileFrame).toBeTruthy();
+  });
+
+  it('sit at the top of the price ladder', () => {
+    // The point of a frame is that everyone sees it, so the dearest one
+    // should out-price every other cosmetic in the shop.
+    const dearestFrame = Math.max(...frames.map(f => f.price));
+    const dearestOther = Math.max(...SHOP_ITEMS.filter(i => i.type !== 'profileFrame').map(i => i.price));
+    expect(dearestFrame).toBeGreaterThan(dearestOther);
+  });
+
+  it('each have a style rule, so none renders as an invisible ring', () => {
+    const css = fs.readFileSync('src/index.css', 'utf8');
+    const unstyled = frames.filter(f => !css.includes(`.pa-${f.id}`)).map(f => f.id);
+    expect(unstyled, `frames with no CSS: ${unstyled.join(', ')}`).toEqual([]);
+  });
+
+  it('are not unique tags — they can be re-bought by anyone', () => {
+    for (const f of frames) expect(UNIQUE_TAG_IDS).not.toContain(f.id);
+  });
+});

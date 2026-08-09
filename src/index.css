@@ -208,3 +208,96 @@ h1, h2, h3, h4 {
   cursor: pointer;
   touch-action: manipulation;
 }
+
+/* ── PROFILE FRAMES ──────────────────────────────────────────────────────────
+   A ring drawn AROUND the avatar rather than a border on it, so adding a
+   frame never changes the avatar's own size and can't shift a layout that
+   already sizes these (lobby rows, leaderboards, chat). The wrapper is
+   inline-flex so it takes exactly the avatar's footprint plus the ring. */
+
+.pa-frame {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  padding: 2px;
+  flex-shrink: 0;
+  line-height: 0;
+  vertical-align: middle;
+}
+
+/* The avatar inside keeps whatever size the surface gave it. */
+.pa-frame > * {
+  display: block;
+}
+
+.pa-frame_bronze  { background: linear-gradient(135deg, #c87a3a, #7a4519); }
+.pa-frame_silver  { background: linear-gradient(135deg, #e8ecf0, #9aa6b2); }
+.pa-frame_gold    { background: linear-gradient(135deg, #f7e08a, #c79a2e); }
+.pa-frame_emerald { background: linear-gradient(135deg, #6ee7a8, #127a4a); }
+
+.pa-frame_inferno {
+  background: linear-gradient(135deg, #ffd166, #ff6b35 45%, #c1121f);
+  animation: pa-frame-pulse 2.4s ease-in-out infinite;
+}
+
+.pa-frame_glacier {
+  background: linear-gradient(135deg, #eaf6ff, #7fd4ff 50%, #2b8fc7);
+  animation: pa-frame-pulse 3.6s ease-in-out infinite;
+}
+
+.pa-frame_galaxy {
+  background: conic-gradient(from 0deg, #2b1a55, #7b3fe4, #2ec5ff, #7b3fe4, #2b1a55);
+  animation: pa-frame-spin 9s linear infinite;
+}
+
+.pa-frame_rainbow {
+  background: conic-gradient(from 0deg,
+    #ff3b30, #ff9500, #ffcc00, #34c759, #00c7be, #007aff, #af52de, #ff3b30);
+  animation: pa-frame-spin 6s linear infinite;
+}
+
+@keyframes pa-frame-spin {
+  to { transform: rotate(360deg); }
+}
+
+/* Rotating the wrapper would spin the photo too, so the spin lives on a
+   pseudo-element that carries the gradient behind the avatar. */
+.pa-frame_galaxy,
+.pa-frame_rainbow {
+  position: relative;
+  background: none;
+  isolation: isolate;
+}
+
+.pa-frame_galaxy::before,
+.pa-frame_rainbow::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  z-index: -1;
+  animation: pa-frame-spin 8s linear infinite;
+}
+
+.pa-frame_galaxy::before {
+  background: conic-gradient(from 0deg, #2b1a55, #7b3fe4, #2ec5ff, #7b3fe4, #2b1a55);
+}
+
+.pa-frame_rainbow::before {
+  background: conic-gradient(from 0deg,
+    #ff3b30, #ff9500, #ffcc00, #34c759, #00c7be, #007aff, #af52de, #ff3b30);
+  animation-duration: 6s;
+}
+
+@keyframes pa-frame-pulse {
+  0%, 100% { filter: brightness(1); }
+  50%      { filter: brightness(1.35); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pa-frame,
+  .pa-frame::before {
+    animation: none !important;
+  }
+}
