@@ -14,6 +14,7 @@ import { listenUserCoins, STARTING_COINS } from '../../../utils/coins';
 import { settleSlotsSpin } from '../../../utils/slots';
 import { listenSlotsJackpot, growSlotsJackpotIfNeeded, fetchSlotsJackpot, settleSlotsJackpotWin, JACKPOT_BASE } from '../../../utils/slotsJackpot';
 import { setActiveGame, clearActiveGame } from '../../../utils/friends';
+import { playCardDrawSound, playBJWinSound, playBJLoseSound, playWinSound, playTurnChime } from '../../../utils/sound';
 import {
   SYMBOLS, PAYTABLE, PAYLINES, BET_OPTIONS, NUM_REELS, MAX_WIN_MULT,
   BONUS_BUY_MULT, BOOST_COST_MULT, COIN_BUY_MULT, FREE_SPINS_COUNT,
@@ -121,15 +122,16 @@ export default function SlotsGame() {
 
   /** Shows `nextGrid` behind a staggered left→right reel-stop animation,
    *  then calls onDone. If two turtles are showing while reels are still
-   *  spinning, the remaining stops slow way down and the reels glow — the
-   *  anticipation is honest theater, since the outcome is already decided.
-   *  (The machine is deliberately silent; the tease is purely visual.)
-   *  Timers live in timersRef. */
+   *  spinning, the remaining stops slow way down, the reels glow and a
+   *  chime plays — the anticipation is honest theater, since the outcome is
+   *  already decided. The chime is the whole tease; there is deliberately no
+   *  spoken callout. Timers live in timersRef. */
   const animateReels = useCallback((nextGrid, onDone) => {
     setWinCells(new Set());
     setReelStopped([false, false, false, false, false]);
     setTeasing(false);
     setGrid(nextGrid);
+    playCardDrawSound();
     timersRef.current.forEach(clearTimeout);
     timersRef.current = [];
 
@@ -152,7 +154,10 @@ export default function SlotsGame() {
       }, delays[i]));
     }
     if (teaseAt !== null) {
-      timersRef.current.push(setTimeout(() => setTeasing(true), teaseAt + 50));
+      timersRef.current.push(setTimeout(() => {
+        setTeasing(true);
+        playTurnChime();
+      }, teaseAt + 50));
     }
     timersRef.current.push(setTimeout(() => { setTeasing(false); onDone(); },
       delays[NUM_REELS - 1] + 250));
@@ -184,6 +189,7 @@ export default function SlotsGame() {
       const payout = Math.min(session.accrued, MAX_WIN_MULT * session.bet);
       setLastWin(payout);
       if (myUid) settleSlotsSpin(myUid, payout - session.cost);
+      playBJWinSound();
       setFlash({ kind: 'win', title: 'FREE SPINS PAID', sub: `+${payout} 🪙`, id: Date.now() });
       setFreeSpins(null);
       setSpinning(false);
@@ -199,6 +205,7 @@ export default function SlotsGame() {
         session.played += 1;
         if (fr.extraSpins > 0) {
           session.total += fr.extraSpins;
+          playWinSound(); // retrigger!
         }
         setFreeSpins({ played: session.played, total: session.total, accrued: session.accrued });
         setLastWin(session.accrued);
@@ -245,18 +252,21 @@ export default function SlotsGame() {
           settleSlotsSpin(myUid, result.totalWin - cost);
           settleSlotsJackpotWin(myUid, jackpotResolved.tier, jackpotResolved.amount);
         }
+        playBJWinSound();
         setJackpotWin({ ...jackpotResolved, id: Date.now() });
         setSpinning(false);
         return;
       }
 
       if (result.freeSpinsTriggered) {
+        playWinSound();
         startFreeSpins(result, bet, cost);
         return;
       }
 
       if (result.pickEmTriggered) {
         // Hold settlement until the pick-em resolves — one write per spin.
+        playWinSound();
         setPendingBonus({ bonusId: Math.random(), prizes: bonusPrizes, lineWin: result.totalWin, bet, cost });
         return;
       }
@@ -264,12 +274,15 @@ export default function SlotsGame() {
       const net = result.totalWin - cost;
       if (myUid) settleSlotsSpin(myUid, net);
       if (result.totalWin > 0) {
+        playBJWinSound();
         setFlash({
           kind: 'win',
           title: result.totalWin >= bet * 50 ? 'BIG WIN!' : 'YOU WON',
           sub: `+${result.totalWin} 🪙`,
           id: Date.now(),
         });
+      } else {
+        playBJLoseSound();
       }
       setSpinning(false);
     });
@@ -310,6 +323,7 @@ export default function SlotsGame() {
     const totalWin = pb.lineWin + bonusWin;
     setLastWin(totalWin);
     if (myUid) settleSlotsSpin(myUid, totalWin - pb.cost);
+    playBJWinSound();
     setFlash({ kind: 'win', title: 'BONUS WIN!', sub: `+${totalWin} 🪙`, id: Date.now() });
     setPendingBonus(null);
     setSpinning(false);
