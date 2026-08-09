@@ -172,41 +172,73 @@ describe('buildPlacementRepair', () => {
   const golfGame = {
     fields: { wins: 'golfWins', seconds: 'golfRunnerUps', thirds: 'golfThirds' },
     throughField: 'golfPlacementsThrough',
-    actual: { wins: 15, seconds: 7, thirds: 4 },
-    lastPeriod: '2026-08-07',
+    actual:  { wins: 16, seconds: 7, thirds: 4 },   // full history
+    settled: { wins: 15, seconds: 7, thirds: 4 },   // what the watermark covers
+    pending: 1,
   };
 
-  it('sets each counter to the recomputed truth, not a delta', () => {
+  it('writes the settled totals, not the full history', () => {
     expect(buildPlacementRepair([golfGame])).toEqual({
       golfWins: 15, golfRunnerUps: 7, golfThirds: 4,
-      golfPlacementsThrough: '2026-08-07',
     });
   });
 
-  it('advances the watermark so settling cannot re-add what it just wrote', () => {
-    // Without this the next settle walks every unsettled day and increments
-    // on top of totals that already count those days — straight back to an
-    // inflated account.
-    expect(buildPlacementRepair([golfGame]).golfPlacementsThrough).toBe('2026-08-07');
+  it('never moves the settle watermark', () => {
+    // Advancing it marked days as paid that never were, and swallowed the
+    // coins for a placement earned the day before the repair ran.
+    expect(buildPlacementRepair([golfGame])).not.toHaveProperty('golfPlacementsThrough');
   });
 
-  it('leaves the watermark alone for a game with no entries', () => {
-    const never = { ...golfGame, actual: { wins: 0, seconds: 0, thirds: 0 }, lastPeriod: null };
-    const updates = buildPlacementRepair([never]);
-    expect(updates).not.toHaveProperty('golfPlacementsThrough');
-    expect(updates).toMatchObject({ golfWins: 0, golfRunnerUps: 0, golfThirds: 0 });
+  it('leaves an unsettled placement out, so it can still settle and pay', () => {
+    // 16 firsts happened, but only 15 are behind the watermark. Writing 16
+    // here would leave the stats right and the payout missing.
+    expect(buildPlacementRepair([golfGame]).golfWins).toBe(15);
   });
 
   it('writes every game in one update, and never touches coins', () => {
     const racer = {
       fields: { wins: 'racerWins', seconds: 'racerRunnerUps', thirds: 'racerThirds' },
       throughField: 'racerPlacementsThrough',
-      actual: { wins: 8, seconds: 5, thirds: 1 },
-      lastPeriod: '2026-08-06',
+      actual:  { wins: 8, seconds: 5, thirds: 1 },
+      settled: { wins: 8, seconds: 5, thirds: 1 },
+      pending: 0,
     };
     const updates = buildPlacementRepair([golfGame, racer]);
-    expect(Object.keys(updates)).toHaveLength(8);
+    expect(Object.keys(updates)).toHaveLength(6);
     expect(updates).not.toHaveProperty('coins');
+  });
+});
+
+describe('tallyTruePlacements — capByUid (what a repair may write)', () => {
+  it('counts only the days a player\'s watermark already covers', () => {
+    const rows = [
+      { uid: 'a', date: '2026-08-05', totalStrokes: 20 },
+      { uid: 'a', date: '2026-08-08', totalStrokes: 20 },   // placed, not settled
+    ];
+    const capped = tallyTruePlacements(rows, { ...golf, capByUid: { a: '2026-08-07' } });
+    expect(capped.a).toMatchObject({ wins: 1, played: 1 });
+
+    const full = tallyTruePlacements(rows, golf);
+    expect(full.a).toMatchObject({ wins: 2, played: 2 });
+  });
+
+  it('still ranks against the whole field, not just capped players', () => {
+    // b's day is past b's cap, but b must still count as someone a finished
+    // behind — dropping them would hand a a win they didn't earn.
+    const rows = [
+      { uid: 'a', date: '2026-08-08', totalStrokes: 30 },
+      { uid: 'b', date: '2026-08-08', totalStrokes: 20 },
+    ];
+    const capped = tallyTruePlacements(rows, {
+      ...golf, capByUid: { a: '2026-08-08', b: '2026-08-01' },
+    });
+    expect(capped.a).toMatchObject({ wins: 0, seconds: 1 });
+    expect(capped.b).toBeUndefined();   // past b's cap — nothing counted for b
+  });
+
+  it('counts nothing for a player who has never settled', () => {
+    const rows = [{ uid: 'a', date: '2026-08-05', totalStrokes: 20 }];
+    expect(tallyTruePlacements(rows, { ...golf, capByUid: {} }).a).toBeUndefined();
   });
 });
 

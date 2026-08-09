@@ -150,11 +150,17 @@ export default function SettingsPage() {
     const summary = row.games
       .filter(g => g.over || g.under)
       .map(g => `${g.label}: ${g.stored.wins}/${g.stored.seconds}/${g.stored.thirds}`
-        + ` → ${g.actual.wins}/${g.actual.seconds}/${g.actual.thirds}`)
+        + ` → ${g.settled.wins}/${g.settled.seconds}/${g.settled.thirds}`)
       .join('\n');
+    const pending = row.games.reduce((n, g) => n + (g.pending || 0), 0);
     if (!window.confirm(
       `Rewrite ${row.displayName}'s placement counters to match the leaderboards?\n\n`
-      + `${summary}\n\nCoins are not changed.`
+      + `${summary}\n\n`
+      + (pending > 0
+        ? `${pending} placement${pending === 1 ? '' : 's'} not settled yet are left out — `
+          + `they'll be added, and paid, when they settle normally.\n\n`
+        : '')
+      + `Coins are not changed.`
     )) return;
     setAuditBusy(true);
     try {

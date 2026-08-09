@@ -88,26 +88,40 @@ const EMPTY = { played: 0, ranked: 0, wins: 0, seconds: 0, thirds: 0, lastPeriod
  * everything counted here is treated as already paid. Periods are ISO date
  * or week strings, which sort correctly as plain strings.
  */
-export function tallyTruePlacements(entries, { periodField, valueField, direction, eligible, cutoff }) {
+export function tallyTruePlacements(entries, { periodField, valueField, direction, eligible, cutoff, capByUid }) {
   const byPeriod = new Map();
   const totals = {};
   const seat = (uid) => (totals[uid] ||= { ...EMPTY });
+
+  // `capByUid` restricts each player to periods their settle watermark has
+  // already covered. The audit display wants everything (what SHOULD you
+  // have); a repair wants only the settled part, so the days still waiting
+  // to settle stay the settler's job — and get paid.
+  const withinCap = (uid, period) =>
+    !capByUid || period <= (capByUid[uid] || '');
 
   for (const entry of entries) {
     const period = entry?.[periodField];
     if (!period || !entry.uid) continue;
     if (cutoff != null && !(period < cutoff)) continue;
+    // Every entry joins the day's field, capped or not: dropping a player
+    // here would change who the OTHERS finished behind and invent placements.
+    // The cap only decides whose own totals a day counts toward.
+    if (!byPeriod.has(period)) byPeriod.set(period, []);
+    byPeriod.get(period).push(entry);
+    if (!withinCap(entry.uid, period)) continue;
     const mine = seat(entry.uid);
     mine.played++;
     if (mine.lastPeriod == null || period > mine.lastPeriod) mine.lastPeriod = period;
-    if (!byPeriod.has(period)) byPeriod.set(period, []);
-    byPeriod.get(period).push(entry);
   }
 
   for (const rows of byPeriod.values()) {
+    // Ranking always uses the full field for the day — capping is about which
+    // of MY days count toward MY totals, never about who I finished behind.
     const live = rows.filter(r =>
       typeof r[valueField] === 'number' && (!eligible || eligible(r)));
     for (const me of live) {
+      if (!withinCap(me.uid, me[periodField])) continue;
       const ahead = live.filter(r => (direction === 'asc'
         ? r[valueField] < me[valueField]
         : r[valueField] > me[valueField])).length;
@@ -182,25 +196,45 @@ export async function runPlacementAudit({ maxUsers = 100, maxEntries = 5000 } = 
   const truncated = [];
   const truthByGame = {};
 
+  const settledByGame = {};
+
   for (const game of AUDITED_GAMES) {
     const snap = await getDocs(query(collection(db, game.collectionName), limit(maxEntries)));
     if (snap.size >= maxEntries) truncated.push(game.collectionName);
-    truthByGame[game.key] = tallyTruePlacements(
-      snap.docs.map(d => d.data()),
-      { ...game, cutoff: game.periodField === 'week' ? week : today },
-    );
+    const rows = snap.docs.map(d => d.data());
+    const cutoff = game.periodField === 'week' ? week : today;
+
+    // Two tallies over the same rows, no extra reads.
+    //  truth   — everything, which is what the audit reports.
+    //  settled — only what each player's watermark already covers, which is
+    //            what a repair may safely write. See the repair note below.
+    truthByGame[game.key] = tallyTruePlacements(rows, { ...game, cutoff });
+    settledByGame[game.key] = tallyTruePlacements(rows, {
+      ...game, cutoff,
+      capByUid: Object.fromEntries(users.map(u => [u.uid, u[game.throughField] || ''])),
+    });
   }
 
   const rows = users.map(user => {
     const games = AUDITED_GAMES.map(game => {
       const truth = truthByGame[game.key][user.uid];
+      const settled = settledByGame[game.key][user.uid];
       const cmp = comparePlacements(storedFor(user, game.fields), truth);
       return {
         key: game.key, label: game.label, ...cmp,
         // Carried so a repair can write without re-deriving any of it.
         fields: game.fields,
-        throughField: game.throughField,
-        lastPeriod: truth?.lastPeriod ?? null,
+        // What a repair writes: the settled portion only.
+        settled: {
+          wins: settled?.wins || 0,
+          seconds: settled?.seconds || 0,
+          thirds: settled?.thirds || 0,
+        },
+        // How many placements are still waiting to settle — purely so the
+        // confirm dialog can say the difference isn't being thrown away.
+        pending: (truth?.wins || 0) - (settled?.wins || 0)
+          + (truth?.seconds || 0) - (settled?.seconds || 0)
+          + (truth?.thirds || 0) - (settled?.thirds || 0),
       };
     });
     return {
@@ -225,27 +259,31 @@ export async function runPlacementAudit({ maxUsers = 100, maxEntries = 5000 } = 
  * their leaderboards. Separated from the write itself so a caller can show
  * the change before committing it, and so it's testable without Firestore.
  *
- * Two halves, and the second is what stops the repair from undoing itself:
+ * Writes the three placement counters per game and NOTHING ELSE — a plain
+ * set, not an increment, since the stored value is the thing we don't trust.
  *
- *  1. The three placement counters per game, overwritten with the recomputed
- *     truth (a plain set, not an increment — the stored value is the thing
- *     we don't trust).
+ * Two deliberate omissions, both learned the hard way:
  *
- *  2. The settle watermark, advanced to the newest period the player has an
- *     entry for. Settling only looks at periods strictly after the
- *     watermark, so without this the next settle would walk every unsettled
- *     day and add those placements back on top of totals that already count
- *     them — re-inflating the account we just repaired. A watermark is only
- *     ever moved forward; a game the player has never entered has no period
- *     to move it to and is left alone.
+ * The counters are the SETTLED total, not the full recomputed history. A day
+ * the settler hasn't reached yet still owes the player coins, and it earns
+ * them by being settled normally; writing its placement in here would leave
+ * the stats right and the payout missing.
+ *
+ * The settle watermark is not touched. An earlier version advanced it to the
+ * player's newest entry so the settler couldn't re-add what the repair had
+ * just written — which worked, but silently marked every unsettled day as
+ * paid, and swallowed the coins for a placement earned the day before the
+ * repair ran. Capping the counters at the watermark achieves the same
+ * protection from the other side: everything the repair writes is already
+ * behind the watermark, everything ahead of it is untouched and still due,
+ * and the settler walks each day exactly once.
  */
 export function buildPlacementRepair(games) {
   const updates = {};
   for (const game of games) {
-    updates[game.fields.wins]    = game.actual.wins;
-    updates[game.fields.seconds] = game.actual.seconds;
-    updates[game.fields.thirds]  = game.actual.thirds;
-    if (game.lastPeriod) updates[game.throughField] = game.lastPeriod;
+    updates[game.fields.wins]    = game.settled.wins;
+    updates[game.fields.seconds] = game.settled.seconds;
+    updates[game.fields.thirds]  = game.settled.thirds;
   }
   return updates;
 }
