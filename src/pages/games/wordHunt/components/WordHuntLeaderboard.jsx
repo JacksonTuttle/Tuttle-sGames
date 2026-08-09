@@ -12,7 +12,7 @@ import PlayerAvatar from '../../../../components/PlayerAvatar';
 import LoadingDots from '../../../../components/LoadingDots';
 import { isAdmin, adminSetUserName } from '../../../../utils/admin';
 import { sendFriendRequest, listenFriendUids, listenOutgoingRequests } from '../../../../utils/friends';
-import { itemById } from '../../../../utils/shop';
+import { tagBadgeLabel } from '../../../../utils/customTag';
 
 /**
  * `canReveal` — whether the viewer may see players' found-word lists:
@@ -148,14 +148,17 @@ export default function WordHuntLeaderboard({ entries, myUid, loaded, canReveal 
                   }}>FOUNDER</span>
                 )}
                 {(() => {
-                  const tag = itemById(profiles[e.uid]?.equipped?.tag);
-                  return tag?.type === 'tag' && (
+                  // Catalogue tag or a player's own approved custom one —
+                  // tagBadgeLabel resolves both, so no screen needs to know
+                  // which kind it is looking at.
+                  const label = tagBadgeLabel(profiles[e.uid]?.equipped?.tag);
+                  return label && (
                     <span style={{
                       marginLeft: 6, padding: '1px 6px', borderRadius: 5,
                       fontSize: '0.55rem', fontWeight: 800, letterSpacing: '0.06em',
                       background: 'rgba(192,132,252,0.18)', border: '1px solid rgba(192,132,252,0.5)',
                       color: '#c084fc', verticalAlign: 'middle',
-                    }}>{tag.name.toUpperCase()}</span>
+                    }}>{label}</span>
                   );
                 })()}
                 {amAdmin && (

@@ -42,7 +42,7 @@ service cloud.firestore {
               'slotsLastSpinAt', 'dgLastHoleAwardAt',
               'slotsJackpotWonAt', 'slotsMiniWins', 'slotsMinorWins', 'slotsMajorWins', 'slotsGrandWins',
               'inventory', 'equipped', 'lastGolfRetryDate', 'lastRacerRetryDate',
-              'guest'];
+              'pendingCustomTag', 'guest'];
     }
 
     // Shop catalog prices — must match SHOP_ITEMS in src/utils/shop.js.
@@ -97,6 +97,10 @@ service cloud.firestore {
     // Unique tags can be sold back for a flat fee, releasing the claim doc.
     // Must stay in sync with UNIQUE_TAG_IDS in src/utils/shop.js.
     function tagResellPrice() { return 10000; }
+    // Player-written 1-of-1 tags — must match CUSTOM_TAG_PRICE in
+    // src/utils/customTag.js.
+    function customTagPrice() { return 50000; }
+    function customTagMaxLen() { return 8; }
     function tagIds() {
       return ['tag_goober', 'tag_girlfriend', 'tag_champ', 'tag_2nd', 'tag_loser',
               'tag_gambler', 'tag_goat', 'tag_rookie', 'tag_menace', 'tag_legend',
@@ -171,6 +175,38 @@ service cloud.firestore {
         && !(bought in oldInv)
         && bought in prices
         && after.get('coins', 0) == before.get('coins', 100) - prices[bought];
+    }
+
+    // Buying a custom tag: coins out, and the claim doc for the exact text
+    // paid for created in the same batch.
+    //
+    // getAfter() is what ties the two together. Without it this clause would
+    // have to allow a bare -50000 coin write, which is worthless on its own
+    // but leaves the shape open; with it, the money can only move when a
+    // pending claim owned by the payer exists at the slug they wrote down.
+    // It costs a document read, on a write a player makes at most rarely.
+    //
+    // Nothing is added to `inventory` here on purpose. An unapproved tag must
+    // not be equippable, and equipSlotOk already refuses anything not owned —
+    // so the approval, which is the write that grants ownership, is the only
+    // thing that can put the tag on a name.
+    function customTagClaimOk(slug) {
+      // Bound in its own function so the document read only ever happens
+      // after the cheap shape checks below have passed — a getAfter() on a
+      // path built from an empty or malformed slug is an error, not a false.
+      let claim = getAfter(/databases/$(database)/documents/customTags/$(slug)).data;
+      return claim.ownerUid == request.auth.uid
+        && claim.status == 'pending'
+        && claim.slug == slug;
+    }
+    function isValidCustomTagRequest(before, after) {
+      let slug = after.get('pendingCustomTag', '');
+      return before.get('pendingCustomTag', '') == ''
+        && slug is string
+        && slug.size() > 0 && slug.size() <= customTagMaxLen()
+        && slug.matches('^[a-z0-9]+$')
+        && after.get('coins', 0) == before.get('coins', 100) - customTagPrice()
+        && customTagClaimOk(slug);
     }
 
     // Equipping is free, but every equipped slot must hold an OWNED item (or
@@ -454,6 +490,7 @@ service cloud.firestore {
         || (affected.hasOnly(['coins', 'rouletteLastSpinAt']) && isValidGamblingRoll(before, after, 'rouletteLastSpinAt', 40))
         || (affected.hasOnly(['coins', 'slotsLastSpinAt']) && isValidGamblingRoll(before, after, 'slotsLastSpinAt', 500))
         || (affected.hasOnly(['coins', 'inventory']) && isValidShopPurchase(before, after))
+        || (affected.hasOnly(['coins', 'pendingCustomTag']) && isValidCustomTagRequest(before, after))
         || (affected.hasOnly(['equipped']) && isValidEquip(after))
         || (affected.hasOnly(['winStreak', 'longestWinStreak', 'stats', 'coins', 'lastWinAt']) && isValidStreakUpdate(before, after))
         || (affected.hasOnly(['coins', 'lastBonusDate', 'lastDailyBonusAt', 'bonusStreak']) && isValidBonusClaim(before, after))
@@ -686,6 +723,29 @@ service cloud.firestore {
       allow delete: if request.auth != null
         && resource.data.ownerUid == request.auth.uid;
       allow update: if isAdminEmail();
+    }
+
+    // ── SHOP — player-written 1-of-1 tags ──────────────────────────────────────
+    // The document id IS the tag text, lowercased, so uniqueness is Firestore
+    // refusing a second create at the same path — not a check the client runs
+    // and could lose a race on.
+    //
+    // A player may only ever create their OWN claim, only as 'pending', and
+    // only within the same shape the paying rule above verifies. Deciding it
+    // is admin-only: approving grants an item, denying moves coins, and both
+    // write a user doc other than the writer's own.
+    match /customTags/{slug} {
+      allow read: if request.auth != null;
+      allow create: if request.auth != null
+        && request.resource.data.ownerUid == request.auth.uid
+        && request.resource.data.status == 'pending'
+        && request.resource.data.slug == slug
+        && slug.size() > 0 && slug.size() <= customTagMaxLen()
+        && slug.matches('^[a-z0-9]+$')
+        && request.resource.data.price == customTagPrice();
+      // A denied text stays claimed so nobody can buy the same refusal twice;
+      // deleting it — putting it back on the shelf — is a deliberate admin act.
+      allow update, delete: if isAdminEmail();
     }
 
     // ── ADMIN CONFIG ───────────────────────────────────────────────────────────

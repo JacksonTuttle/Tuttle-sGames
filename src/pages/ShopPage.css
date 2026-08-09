@@ -146,3 +146,64 @@
 }
 .shop-banner-demo-name { font-weight: 700; font-size: 0.85rem; }
 .shop-banner-demo-score { font-weight: 800; font-size: 0.9rem; opacity: 0.9; }
+
+/* ── CUSTOM TAG ───────────────────────────────────────────────────────────
+   Taller than a normal shop card because it holds an input and a status
+   line; the card itself is the same shell so it sits in the Tags list
+   rather than looking bolted on. */
+.shop-custom-tag {
+  align-items: flex-start;
+}
+
+.shop-custom-tag .shop-card-info {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.shop-tag-entry {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.shop-tag-input {
+  flex: 1;
+  min-width: 0;
+  padding: 7px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(255,255,255,0.18);
+  background: rgba(0,0,0,0.25);
+  color: #fff;
+  font-size: 0.9rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.shop-tag-input:disabled { opacity: 0.5; }
+
+.shop-tag-status {
+  font-size: 0.72rem;
+  color: rgba(255,255,255,0.55);
+  min-height: 1em;
+}
+
+.shop-tag-status.pending {
+  color: #fde047;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: rgba(250,204,21,0.1);
+  border: 1px solid rgba(250,204,21,0.3);
+  line-height: 1.45;
+}
+
+.shop-tag-status.denied {
+  color: #f2a3a3;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: rgba(239,68,68,0.1);
+  border: 1px solid rgba(239,68,68,0.3);
+  line-height: 1.45;
+}

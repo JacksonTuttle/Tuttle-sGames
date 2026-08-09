@@ -12,7 +12,12 @@ import { db, auth } from '../firebase';
 import { isGuest } from '../utils/guest';
 import GuestUpsell from '../components/GuestUpsell';
 import ConfirmModal from '../components/ConfirmModal';
+import LoadingDots from '../components/LoadingDots';
 import { SHOP_ITEMS, TYPE_LABELS, EQUIP_SLOTS, TAG_RESELL_PRICE, itemById, purchaseItem, equipItem, resellTag, listenTagClaims } from '../utils/shop';
+import {
+  CUSTOM_TAG_PRICE, CUSTOM_TAG_MAX_LEN, slugify, validateTagText, customTagItem,
+  isTagTextAvailable, requestCustomTag, listenMyCustomTags,
+} from '../utils/customTag';
 import { Car } from './games/dailyRacer/DailyRacerScene';
 import { ballMaterialProps } from './games/dailyGolf/scene/ballTexture';
 import { TRAIL_PREVIEW } from './games/dailyGolf/scene/trailColors';
@@ -247,6 +252,17 @@ export default function ShopPage() {
   const [toast, setToast] = useState(null);
   const [guestPitch, setGuestPitch] = useState(false);
 
+  // Custom tag: the text box, what we last learned about its availability,
+  // and this player's own requests.
+  const [tagDraft, setTagDraft] = useState('');
+  // The last availability answer, stamped with the text it was about — a
+  // result that arrives after you've kept typing must not describe the new
+  // text. Storing the slug alongside is also what makes "checking" derivable
+  // without setting state inside the effect.
+  const [tagCheck, setTagCheck] = useState(null);   // null | { slug, free }
+  const [myTagReqs, setMyTagReqs] = useState([]);
+  const [customConfirm, setCustomConfirm] = useState(null);
+
   // Which category sections are open. Sections start CLOSED so the shop opens
   // as a short list of headings you can scan in one screen instead of ~80
   // cards to scroll past; each header carries its item count so a closed
@@ -270,6 +286,7 @@ export default function ShopPage() {
   }, [uid]);
 
   useEffect(() => listenTagClaims(setTagClaims), []);
+  useEffect(() => listenMyCustomTags(uid, setMyTagReqs), [uid]);
 
   // Guests browse the full catalogue with a zero balance — seeing what's
   // here with no way to buy it is the point, not an oversight.
@@ -311,6 +328,43 @@ export default function ShopPage() {
     } catch (e) {
       console.error('Tag resell failed:', e);
       showToast('Sell failed — check connection.');
+    }
+    setBusy(false);
+  };
+
+  // Availability is advisory — the create is what actually decides, and it
+  // decides atomically. This just saves someone spending 50,000 coins to be
+  // told the text was gone.
+  const tagSlug = slugify(tagDraft);
+  const tagError = tagDraft ? validateTagText(tagDraft) : null;
+  const pendingReq = myTagReqs.find(r => r.status === 'pending');
+  const deniedReqs = myTagReqs.filter(r => r.status === 'denied');
+
+  useEffect(() => {
+    if (!tagSlug || validateTagText(tagSlug)) return undefined;
+    let live = true;
+    const id = setTimeout(async () => {
+      const free = await isTagTextAvailable(tagSlug);
+      if (live) setTagCheck({ slug: tagSlug, free });
+    }, 350);
+    return () => { live = false; clearTimeout(id); };
+  }, [tagSlug]);
+
+  const checked = tagCheck?.slug === tagSlug ? tagCheck : null;
+
+  const doRequestCustomTag = async () => {
+    setCustomConfirm(null);
+    setBusy(true);
+    try {
+      await requestCustomTag(uid, tagSlug, auth.currentUser?.displayName);
+      setTagDraft('');
+      setTagCheck(null);
+      showToast('Sent for approval — your coins are held until it\u2019s reviewed.');
+    } catch (e) {
+      console.error('Custom tag request failed:', e);
+      showToast(e?.message === 'Not enough coins' ? 'Not enough coins!'
+        : e?.message?.startsWith('You already have') ? e.message
+        : 'That tag was just taken — try another.');
     }
     setBusy(false);
   };
@@ -363,7 +417,10 @@ export default function ShopPage() {
           const claimedBy = i.unique ? tagClaims[i.id] : null;
           return !claimedBy || claimedBy === uid;
         });
-        if (!items.length) return null;
+        // Tags always show a section even when every catalogue one is taken —
+        // the make-your-own card lives there and is never sold out.
+        const isTagGroup = type === 'tag';
+        if (!items.length && !isTagGroup) return null;
         return (
           <div key={type} className="shop-group">
             <button
@@ -372,9 +429,72 @@ export default function ShopPage() {
               aria-expanded={!!openGroups[type]}
             >
               <span className="shop-section-label">{TYPE_LABELS[type]}</span>
-              <span className="shop-section-count">{items.length}</span>
+              <span className="shop-section-count">{items.length + (isTagGroup ? 1 : 0)}</span>
               {openGroups[type] ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
             </button>
+            {openGroups[type] && isTagGroup && (
+              <div className="shop-card shop-custom-tag">
+                <div className="shop-prev">
+                  <span className="shop-name-demo">
+                    You <span className="shop-tag-badge">{tagSlug ? tagSlug.toUpperCase() : 'YOURS'}</span>
+                  </span>
+                </div>
+                <div className="shop-card-info">
+                  <div className="shop-card-name">
+                    Make Your Own<span className="shop-unique-chip">1 OF 1</span>
+                  </div>
+                  <div className="shop-card-desc">
+                    Up to {CUSTOM_TAG_MAX_LEN} letters or numbers, yours alone once it's approved.
+                    An admin reads it first — if it's turned down you get every coin back.
+                  </div>
+
+                  {pendingReq ? (
+                    <div className="shop-tag-status pending">
+                      <strong>{pendingReq.slug.toUpperCase()}</strong> is waiting for approval.
+                      Your 🪙 {(pendingReq.price || CUSTOM_TAG_PRICE).toLocaleString()} is held
+                      until it's reviewed, and refunded in full if it's turned down.
+                    </div>
+                  ) : (
+                    <>
+                      <div className="shop-tag-entry">
+                        <input
+                          className="shop-tag-input"
+                          value={tagDraft}
+                          maxLength={CUSTOM_TAG_MAX_LEN}
+                          placeholder="yourtag"
+                          disabled={guest || busy}
+                          onChange={(e) => setTagDraft(e.target.value)}
+                          aria-label="Your custom tag"
+                        />
+                        <button
+                          className="shop-buy-btn"
+                          disabled={guest || busy || !tagSlug || !!tagError
+                            || !checked?.free || coins < CUSTOM_TAG_PRICE}
+                          onClick={() => setCustomConfirm(tagSlug)}
+                        >
+                          🪙 {CUSTOM_TAG_PRICE.toLocaleString()}
+                        </button>
+                      </div>
+                      <div className="shop-tag-status">
+                        {tagError ? tagError
+                          : !tagSlug ? `${CUSTOM_TAG_MAX_LEN} characters max.`
+                          : !checked ? <LoadingDots label="Checking" />
+                          : !checked.free ? 'Already taken — try another.'
+                          : `${tagSlug.toUpperCase()} is free.`}
+                      </div>
+                    </>
+                  )}
+
+                  {deniedReqs.map(r => (
+                    <div key={r.slug} className="shop-tag-status denied">
+                      <strong>{r.slug.toUpperCase()}</strong> wasn't approved — you were
+                      refunded 🪙 {(r.price || CUSTOM_TAG_PRICE).toLocaleString()}.
+                      {r.reason ? ` (${r.reason})` : ''}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
             {openGroups[type] && items.map(item => {
               const owned = inventory.includes(item.id);
               return (
@@ -404,7 +524,11 @@ export default function ShopPage() {
         inventory.length === 0 ? (
           <p className="shop-empty">Nothing here yet — grab something from the shop!</p>
         ) : groups.map(type => {
-          const items = inventory.map(itemById).filter(i => i && i.type === type);
+          // itemById only knows the catalogue — a custom tag's card is built
+          // from its own id, which carries the text.
+          const items = inventory
+            .map(id => itemById(id) || customTagItem(id))
+            .filter(i => i && i.type === type);
           if (!items.length) return null;
           return (
             <div key={type} className="shop-group">
@@ -436,7 +560,7 @@ export default function ShopPage() {
                         >
                           {isEquipped ? 'Unequip' : 'Equip'}
                         </button>
-                        {item.type === 'tag' && (
+                        {item.type === 'tag' && !item.custom && (
                           <button
                             className="shop-sell-btn"
                             disabled={busy}
@@ -458,6 +582,20 @@ export default function ShopPage() {
       )}
 
       {toast && <div className="shop-toast">{toast}</div>}
+
+      {customConfirm && (
+        <ConfirmModal
+          title={`Request "${customConfirm.toUpperCase()}"?`}
+          message={`${CUSTOM_TAG_PRICE.toLocaleString()} coins leave your balance now and the text is `
+            + `claimed so nobody else can request it. An admin reads it before you can wear it — `
+            + `if it's turned down you get all ${CUSTOM_TAG_PRICE.toLocaleString()} back. `
+            + `Approved, it's yours alone for good.`}
+          actions={[
+            { label: `Request for 🪙 ${CUSTOM_TAG_PRICE.toLocaleString()}`, className: 'golf-btn', onClick: doRequestCustomTag },
+            { label: 'Cancel', className: 'golf-modal-btn', onClick: () => setCustomConfirm(null) },
+          ]}
+        />
+      )}
 
       {confirmItem && (
         <ConfirmModal

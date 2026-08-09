@@ -8,6 +8,9 @@ import { isAdmin, isRealAdmin, isViewingAsPlayer, setViewingAsPlayer, listenGame
 import { resetDailyGolfScore } from "../utils/dailyGolf";
 import { resetDailyRacerTime, clearLocalRacerPractice } from "../utils/dailyRacer";
 import { runPlacementAudit, repairPlayerPlacements } from "../utils/statsAudit";
+import {
+  listenPendingCustomTags, approveCustomTag, denyCustomTag, CUSTOM_TAG_PRICE,
+} from "../utils/customTag";
 import "./css/SettingsPage.css";
 
 const ADMIN_GAMES = [
@@ -81,6 +84,37 @@ export default function SettingsPage() {
   // ── Admin: coin management ─────────────────────────────────────────────────
   const [coinUsers, setCoinUsers] = useState(null);   // null until loaded
   const [coinBusy, setCoinBusy] = useState(null);     // uid being updated
+
+  // ── Admin: custom tag approvals ────────────────────────────────────────────
+  // Someone has already paid for each of these and can't wear it until it's
+  // decided, so the queue lives at the top of the admin block rather than
+  // buried under the audit.
+  const [tagQueue, setTagQueue] = useState([]);
+  const [tagBusy, setTagBusy] = useState(null);
+
+  useEffect(() => {
+    if (!admin) return undefined;
+    return listenPendingCustomTags(setTagQueue);
+  }, [admin]);
+
+  const handleTagDecision = async (req, approve) => {
+    const price = (req.price || CUSTOM_TAG_PRICE).toLocaleString();
+    if (!window.confirm(approve
+      ? `Approve "${req.slug.toUpperCase()}" for ${req.ownerName}?\n\n`
+        + `It goes into their inventory to equip, and the ${price} coins they `
+        + `already paid stay spent. Nobody else can ever claim this text.`
+      : `Deny "${req.slug.toUpperCase()}" from ${req.ownerName}?\n\n`
+        + `They get all ${price} coins back. The text stays claimed so it can't `
+        + `be requested again — nobody gets it, including them.`)) return;
+    setTagBusy(req.slug);
+    try {
+      if (approve) await approveCustomTag(req);
+      else await denyCustomTag(req);
+    } catch (e) {
+      alert(`${approve ? 'Approve' : 'Deny'} failed${e?.code ? ` (${e.code})` : ''} — check Firestore admin rules.`);
+    }
+    setTagBusy(null);
+  };
 
   // ── Admin: placement audit (read-only) ─────────────────────────────────────
   const [audit, setAudit] = useState(null);           // null until run
@@ -376,6 +410,52 @@ export default function SettingsPage() {
 
         {admin && (
           <div className="settings-section">
+            <h2 className="settings-section-label">
+              Admin — Custom Tags{tagQueue.length > 0 && ` (${tagQueue.length})`}
+            </h2>
+            <div className="settings-toggle-row" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 8 }}>
+              <span className="settings-toggle-hint">
+                Player-written 1-of-1 tags, already paid for and waiting to be read.
+                Approving puts the tag in their inventory to equip. Denying refunds every
+                coin but keeps the text claimed, so the same one can't be requested again.
+              </span>
+              {tagQueue.length === 0 ? (
+                <span className="settings-toggle-hint">Nothing waiting.</span>
+              ) : tagQueue.map(req => (
+                <div key={req.slug} style={{
+                  padding: '8px 10px', borderRadius: 8, background: 'rgba(255,255,255,0.04)',
+                }}>
+                  <div style={{ fontSize: '0.95rem', fontWeight: 800, letterSpacing: '0.08em' }}>
+                    {req.slug.toUpperCase()}
+                  </div>
+                  <div style={{ fontSize: '0.75rem', opacity: 0.7, margin: '2px 0 8px' }}>
+                    {req.ownerName} · 🪙 {(req.price || CUSTOM_TAG_PRICE).toLocaleString()} held
+                  </div>
+                  <div style={{ display: 'flex', gap: 8 }}>
+                    <button
+                      className="admin-status-btn"
+                      style={{ flex: 1 }}
+                      disabled={tagBusy === req.slug}
+                      onClick={() => handleTagDecision(req, true)}
+                    >
+                      Approve
+                    </button>
+                    <button
+                      className="admin-status-btn"
+                      style={{
+                        flex: 1, background: 'rgba(239,68,68,0.18)', color: '#f87171',
+                        border: '1px solid rgba(239,68,68,0.3)',
+                      }}
+                      disabled={tagBusy === req.slug}
+                      onClick={() => handleTagDecision(req, false)}
+                    >
+                      Deny &amp; Refund
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+
             <h2 className="settings-section-label">Admin — Placement Audit</h2>
             <div className="settings-toggle-row" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 8 }}>
               <span className="settings-toggle-hint">

@@ -1,0 +1,212 @@
+/**
+ * customTag.js — player-written 1-of-1 tags, bought for coins and released
+ * only after an admin has read them.
+ *
+ * The catalogue tags in shop.js are safe because someone wrote them in
+ * advance. A tag the player types is not, so the money and the tag are
+ * deliberately separated in time:
+ *
+ *   request  — coins leave immediately and the text is claimed as pending.
+ *              Nothing is added to the inventory, so an unread tag cannot be
+ *              worn while it waits.
+ *   approve  — an admin adds the item to the owner's inventory. Now it can
+ *              be equipped, and the coins are spent for good.
+ *   deny     — an admin refunds the full price. The claim doc STAYS, so the
+ *              text nobody was allowed to have stays unavailable to everyone
+ *              rather than being requested again by the next player.
+ *
+ * Uniqueness is the document id: customTags/{slug}, slug being the text
+ * lowercased. Firestore refuses a second create at the same path, so "already
+ * taken" is enforced by the database rather than by a check that could race.
+ * Two players submitting the same text in the same second cannot both win —
+ * the loser's whole batch, coins included, fails.
+ *
+ * The badge shows the slug uppercased, which is how every other tag renders
+ * too, so no screen has to fetch a customTags doc to draw one.
+ */
+import {
+  doc, getDoc, collection, query, where, onSnapshot, writeBatch, increment, arrayUnion,
+} from 'firebase/firestore';
+import { db } from '../firebase';
+import { isGuest } from './guest';
+import { SHOP_ITEMS, UNIQUE_TAG_IDS } from './shop';
+
+export const CUSTOM_TAG_PRICE = 50000;
+export const CUSTOM_TAG_MAX_LEN = 8;
+
+/** Inventory id for an approved custom tag. */
+export const customTagItemId = (slug) => `customtag_${slug}`;
+export const isCustomTagId = (id) => typeof id === 'string' && id.startsWith('customtag_');
+export const slugFromItemId = (id) => (isCustomTagId(id) ? id.slice('customtag_'.length) : null);
+
+/**
+ * Texts nobody may claim.
+ *
+ * Every catalogue tag's own name is in here: the badge renders the same
+ * whether it came from the catalogue or from a custom claim, so allowing
+ * "goat" alongside tag_goat would put two players in an identical GOAT badge
+ * and quietly end the 1-of-1 promise. FOUNDER is the badge beside the
+ * founder's name, and ADMIN would read as an official title.
+ */
+export const RESERVED_TAG_TEXTS = [
+  ...SHOP_ITEMS.filter(i => i.type === 'tag').map(i => i.name.toLowerCase()),
+  'founder', 'admin', 'mod', 'staff', 'tuttle',
+];
+
+/** The doc id (and badge text, lowercased) for a piece of typed input. */
+export const slugify = (text) => String(text ?? '').trim().toLowerCase();
+
+/**
+ * Why a tag can't be requested, or null if it can.
+ *
+ * Alphanumeric only: the slug IS the document id, so anything that needs
+ * escaping in a path is out, and it keeps two visually identical tags from
+ * being two different claims.
+ */
+export function validateTagText(text) {
+  const slug = slugify(text);
+  if (!slug) return 'Type the tag you want.';
+  if (slug.length > CUSTOM_TAG_MAX_LEN) return `${CUSTOM_TAG_MAX_LEN} characters max.`;
+  if (!/^[a-z0-9]+$/.test(slug)) return 'Letters and numbers only.';
+  if (RESERVED_TAG_TEXTS.includes(slug)) return 'That one is reserved.';
+  return null;
+}
+
+/** The badge text for whatever is in someone's tag slot, or null for none. */
+export function tagBadgeLabel(equippedTagId) {
+  if (!equippedTagId) return null;
+  if (isCustomTagId(equippedTagId)) return slugFromItemId(equippedTagId).toUpperCase();
+  const item = SHOP_ITEMS.find(i => i.id === equippedTagId);
+  return item?.type === 'tag' ? item.name.toUpperCase() : null;
+}
+
+/** A catalogue-shaped item for an owned custom tag, so the shop's inventory
+ *  list can render one without special-casing every card. */
+export function customTagItem(id) {
+  const slug = slugFromItemId(id);
+  if (!slug) return null;
+  return {
+    id, type: 'tag', name: slug.toUpperCase(), icon: '🏷️', unique: true, custom: true,
+    price: CUSTOM_TAG_PRICE,
+    desc: 'Your own one-of-a-kind tag. Nobody else can ever have this text.',
+  };
+}
+
+/** Whether a text is free to claim. Advisory only — the create is what
+ *  actually decides, and it decides atomically. */
+export async function isTagTextAvailable(text) {
+  const slug = slugify(text);
+  if (!slug) return false;
+  try {
+    const snap = await getDoc(doc(db, 'customTags', slug));
+    return !snap.exists();
+  } catch {
+    return false; // can't prove it's free — let the create be the judge
+  }
+}
+
+/**
+ * Buy a custom tag: coins out, claim doc created pending, nothing equippable
+ * yet. `pendingCustomTag` on the user doc is what the security rule reads to
+ * tie the payment to the claim it paid for — without it a bare coin decrement
+ * would have to be allowed on its own.
+ */
+export async function requestCustomTag(uid, text, displayName) {
+  if (isGuest()) throw new Error('Create an account to shop');
+  const slug = slugify(text);
+  const bad = validateTagText(slug);
+  if (bad) throw new Error(bad);
+
+  const userRef = doc(db, 'users', uid);
+  const snap = await getDoc(userRef);
+  const data = snap.exists() ? snap.data() : {};
+  const coins = typeof data.coins === 'number' ? data.coins : 100;
+  if (data.pendingCustomTag) throw new Error('You already have a tag waiting for approval');
+  if (coins < CUSTOM_TAG_PRICE) throw new Error('Not enough coins');
+
+  const batch = writeBatch(db);
+  // Create-only in the rules: if someone claimed this text first, the whole
+  // batch fails and the coins never move.
+  batch.set(doc(db, 'customTags', slug), {
+    slug,
+    ownerUid: uid,
+    ownerName: displayName || 'Player',
+    status: 'pending',
+    price: CUSTOM_TAG_PRICE,
+    requestedAt: Date.now(),
+  });
+  batch.update(userRef, {
+    coins: increment(-CUSTOM_TAG_PRICE),
+    pendingCustomTag: slug,
+  });
+  await batch.commit();
+  return slug;
+}
+
+/** Live feed of every request awaiting a decision (admin screen). */
+export function listenPendingCustomTags(callback) {
+  return onSnapshot(
+    query(collection(db, 'customTags'), where('status', '==', 'pending')),
+    snap => callback(snap.docs.map(d => ({ id: d.id, ...d.data() }))),
+    () => callback([]),   // denied read — show an empty queue, not a crash
+  );
+}
+
+/** Live feed of one player's own requests, for the shop's status card. */
+export function listenMyCustomTags(uid, callback) {
+  if (!uid) return () => {};
+  return onSnapshot(
+    query(collection(db, 'customTags'), where('ownerUid', '==', uid)),
+    snap => callback(snap.docs.map(d => ({ id: d.id, ...d.data() }))),
+    () => callback([]),   // ditto — the shop still works without the card
+  );
+}
+
+/**
+ * Approve: the tag lands in the owner's inventory and the hold on their
+ * profile clears. Admin-only — this writes another player's user doc, which
+ * only the isAdminEmail() clause in the rules permits.
+ */
+export async function approveCustomTag(request) {
+  const batch = writeBatch(db);
+  batch.update(doc(db, 'customTags', request.slug), {
+    status: 'approved', decidedAt: Date.now(),
+  });
+  batch.set(doc(db, 'users', request.ownerUid), {
+    inventory: arrayUnion(customTagItemId(request.slug)),
+    pendingCustomTag: '',
+  }, { merge: true });
+  await batch.commit();
+}
+
+/**
+ * Deny: full refund, hold cleared, and the claim doc kept.
+ *
+ * Keeping it is the point — a text was refused for a reason, and deleting the
+ * doc would put it straight back on the shelf for the next player to buy and
+ * be refused for the same reason. releaseCustomTag exists for when the
+ * refusal wasn't about the text itself.
+ */
+export async function denyCustomTag(request, reason = '') {
+  const batch = writeBatch(db);
+  batch.update(doc(db, 'customTags', request.slug), {
+    status: 'denied', decidedAt: Date.now(), reason,
+  });
+  batch.set(doc(db, 'users', request.ownerUid), {
+    coins: increment(request.price || CUSTOM_TAG_PRICE),
+    pendingCustomTag: '',
+  }, { merge: true });
+  await batch.commit();
+}
+
+/** Frees a denied text for anyone to request again. Deliberately separate
+ *  from denying, and never automatic. */
+export async function releaseCustomTag(request) {
+  const batch = writeBatch(db);
+  batch.delete(doc(db, 'customTags', request.slug));
+  await batch.commit();
+}
+
+/** Guards the catalogue against a reserved-list that has gone stale — used by
+ *  tests, and cheap enough to keep exported. */
+export const CATALOGUE_TAG_IDS = UNIQUE_TAG_IDS;
