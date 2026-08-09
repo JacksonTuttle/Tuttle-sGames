@@ -95,11 +95,51 @@ export async function setDailyRacerComment(uid, dateStr, comment) {
 }
 
 /** Admin: clear one player's time for today so they can race again. */
+/**
+ * Admin: wipe one player's whole day of racing, not just their official run.
+ *
+ * A player's day lives in three places, and clearing only the first left the
+ * reset half-done — they could race again, but their old practice lap still
+ * sat on Best Times, and if it was the fastest of the day they were still
+ * the ghost everyone else raced against:
+ *
+ *   dailyRacerTimes  — the official run, what the leaderboard ranks
+ *   dailyRacerBests  — best lap incl. practice, what Best Times shows
+ *   dailyRacerGhosts — the day's single fastest lap, if it happens to be theirs
+ *
+ * The ghost is one shared doc for the whole day, so it's only cleared when
+ * it actually belongs to this player — resetting one racer must not delete
+ * somebody else's ghost.
+ *
+ * The 3-attempt practice counter is NOT here: it lives in localStorage on
+ * the player's own device (so backing out of the game can't dodge the cap),
+ * and nothing server-side can reach it. See clearLocalRacerPractice.
+ */
 export async function resetDailyRacerTime(uid) {
+  const dateStr = todayDateStr();
   try {
-    await deleteDoc(doc(db, 'dailyRacerTimes', `${todayDateStr()}_${uid}`));
+    await Promise.all([
+      deleteDoc(doc(db, 'dailyRacerTimes', `${dateStr}_${uid}`)),
+      deleteDoc(doc(db, 'dailyRacerBests', `${dateStr}_${uid}`)),
+    ]);
+    try {
+      const ghost = await getDoc(doc(db, 'dailyRacerGhosts', dateStr));
+      if (ghost.exists() && ghost.data().uid === uid) {
+        await deleteDoc(doc(db, 'dailyRacerGhosts', dateStr));
+      }
+    } catch { /* ghost is a bonus — never fail the reset over it */ }
     return true;
   } catch { return false; }
+}
+
+/**
+ * Clears the local practice-attempt count for a date, giving back the three
+ * runs. Only ever affects THIS device: the counter is deliberately local, so
+ * an admin resetting another player restores their times but not their
+ * attempts — that player gets their attempts back when the day rolls over.
+ */
+export function clearLocalRacerPractice(dateStr = todayDateStr()) {
+  try { localStorage.removeItem(`dailyRacer_${dateStr}`); } catch { /* best-effort */ }
 }
 
 /** Admin: clear today's ghost (e.g. when swapping the track mid-day, since a
@@ -111,12 +151,20 @@ export async function resetRacerGhost(dateStr) {
   } catch { return false; }
 }
 
+/** Admin: same wipe as resetDailyRacerTime, for every player at once —
+ *  official runs AND practice bests, so nobody keeps a lap from before the
+ *  reset. Callers clear the ghost separately (they already do it when
+ *  swapping the track, where the ghost is meaningless on the new layout). */
 export async function resetAllDailyRacerTimes() {
   try {
     const dateStr = todayDateStr();
-    const snap    = await getDocs(query(collection(db, 'dailyRacerTimes'), where('date', '==', dateStr)));
-    const batch   = writeBatch(db);
-    snap.docs.forEach(d => batch.delete(d.ref));
+    const [times, bests] = await Promise.all([
+      getDocs(query(collection(db, 'dailyRacerTimes'), where('date', '==', dateStr))),
+      getDocs(query(collection(db, 'dailyRacerBests'), where('date', '==', dateStr))),
+    ]);
+    const batch = writeBatch(db);
+    times.docs.forEach(d => batch.delete(d.ref));
+    bests.docs.forEach(d => batch.delete(d.ref));
     await batch.commit();
     return true;
   } catch { return false; }
