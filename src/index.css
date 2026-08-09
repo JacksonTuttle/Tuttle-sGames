@@ -30,21 +30,24 @@
 
   /* ── LAYOUT ────────────────────────────────────────────────────────────
      One shared content width for the whole app, so every page lines up
-     instead of each file picking its own breakpoint. Phones get the full
-     viewport; wider screens get a bounded, centred column.
+     instead of each file picking its own breakpoint. The column is
+     edge-to-edge at every size — only the gutter grows on wider screens,
+     so a desktop uses its full monitor instead of leaving felt on both
+     sides of a centred strip.
 
-     It is deliberately bounded rather than edge-to-edge: stretched across a
-     1440p monitor the nav buttons end up in opposite corners and card grids
-     trail off into dead space (which is exactly how this looked before).
-     Centred with a generous cap reads as designed at every size, and the
-     body's felt gradient fills the rest of the screen. */
+     The two things that genuinely don't want to stretch stay capped where
+     they are defined: the bottom nav's BUTTONS (.bottom-nav-inner, 620px
+     on desktop, so they cluster instead of flying to opposite corners) and
+     the settings rows (.settings-container, 760px, so a label and its
+     control don't sit at opposite ends of the screen). The card grids are
+     auto-fit, so the extra width turns into more columns, not longer rows. */
   --app-max: 100%;
   --app-gutter: 20px;
 }
 
-@media (min-width: 640px)  { :root { --app-max: 860px;  --app-gutter: 24px; } }
-@media (min-width: 1024px) { :root { --app-max: 1140px; --app-gutter: 28px; } }
-@media (min-width: 1600px) { :root { --app-max: 1320px; --app-gutter: 32px; } }
+@media (min-width: 640px)  { :root { --app-gutter: 24px; } }
+@media (min-width: 1024px) { :root { --app-gutter: 28px; } }
+@media (min-width: 1600px) { :root { --app-gutter: 32px; } }
 
 * {
   margin: 0;
