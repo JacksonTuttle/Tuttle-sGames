@@ -35,6 +35,39 @@
 
 .shop-section-label { font-size: 0.72rem; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; color: rgba(255,255,255,0.4); margin: 16px 0 8px; }
 
+/* Collapsible category header. The whole row is the hit target — on a phone
+   a small chevron alone is a miss waiting to happen. */
+.shop-section-toggle {
+  display: flex; align-items: center; gap: 8px; width: 100%;
+  margin: 14px 0 8px; padding: 10px 12px;
+  background: rgba(255,255,255,0.04);
+  border: 1px solid rgba(255,255,255,0.09);
+  border-radius: 12px;
+  color: rgba(255,255,255,0.75);
+  cursor: pointer; text-align: left;
+  touch-action: manipulation;
+}
+.shop-section-toggle:hover { background: rgba(255,255,255,0.07); }
+.shop-section-toggle .shop-section-label { margin: 0; flex: 1; color: rgba(255,255,255,0.72); }
+
+/* The count is what makes a closed section still informative. */
+.shop-section-count {
+  font-size: 0.7rem; font-weight: 800;
+  padding: 2px 8px; border-radius: 999px;
+  background: rgba(255,255,255,0.08);
+  color: rgba(255,255,255,0.55);
+  font-variant-numeric: tabular-nums;
+}
+
+.shop-expand-all {
+  flex: 0 0 auto; padding: 9px 12px; border-radius: 12px;
+  border: 1px solid rgba(255,255,255,0.14);
+  background: rgba(255,255,255,0.05);
+  color: rgba(255,255,255,0.6);
+  font-weight: 700; font-size: 0.78rem; cursor: pointer;
+  touch-action: manipulation;
+}
+
 .shop-card { display: flex; align-items: center; gap: 12px; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.09); border-radius: 14px; padding: 12px; margin-bottom: 8px; }
 .shop-card-info { flex: 1; min-width: 0; }
 .shop-card-name { font-weight: 700; font-size: 0.95rem; display: flex; align-items: center; gap: 6px; }

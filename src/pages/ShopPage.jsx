@@ -5,6 +5,7 @@
  * via an atomic claim doc.
  */
 import { useState, useEffect, useRef } from 'react';
+import { ChevronDown, ChevronUp } from 'lucide-react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { db, auth } from '../firebase';
@@ -234,6 +235,23 @@ export default function ShopPage() {
   const [toast, setToast] = useState(null);
   const [guestPitch, setGuestPitch] = useState(false);
 
+  // Which category sections are open. Sections start CLOSED so the shop opens
+  // as a short list of headings you can scan in one screen instead of ~80
+  // cards to scroll past; each header carries its item count so a closed
+  // section still tells you what's inside. Remembered per device, so the
+  // sections you actually shop in stay open next visit.
+  const [openGroups, setOpenGroups] = useState(() => {
+    try { return JSON.parse(localStorage.getItem('shopOpenGroups') || '{}'); } catch { return {}; }
+  });
+  const persistGroups = (next) => {
+    setOpenGroups(next);
+    try { localStorage.setItem('shopOpenGroups', JSON.stringify(next)); } catch { /* best-effort */ }
+  };
+  const toggleGroup = (type) => persistGroups({ ...openGroups, [type]: !openGroups[type] });
+  const setAllGroups = (open) =>
+    persistGroups(open ? Object.fromEntries(Object.keys(TYPE_LABELS).map(t => [t, true])) : {});
+  const anyOpen = Object.values(openGroups).some(Boolean);
+
   useEffect(() => {
     if (!uid) return;
     return onSnapshot(doc(db, 'users', uid), s => setMe(s.exists() ? s.data() : {}), () => {});
@@ -316,6 +334,13 @@ export default function ShopPage() {
         <button className={tab === 'inventory' ? 'active' : ''} onClick={() => setTab('inventory')}>
           Inventory{inventory.length > 0 && ` (${inventory.length})`}
         </button>
+        <button
+          className="shop-expand-all"
+          onClick={() => setAllGroups(!anyOpen)}
+          title={anyOpen ? 'Collapse every section' : 'Open every section'}
+        >
+          {anyOpen ? 'Collapse all' : 'Expand all'}
+        </button>
       </div>
 
       {tab === 'shop' && groups.map(type => {
@@ -329,8 +354,16 @@ export default function ShopPage() {
         if (!items.length) return null;
         return (
           <div key={type} className="shop-group">
-            <div className="shop-section-label">{TYPE_LABELS[type]}</div>
-            {items.map(item => {
+            <button
+              className="shop-section-toggle"
+              onClick={() => toggleGroup(type)}
+              aria-expanded={!!openGroups[type]}
+            >
+              <span className="shop-section-label">{TYPE_LABELS[type]}</span>
+              <span className="shop-section-count">{items.length}</span>
+              {openGroups[type] ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
+            </button>
+            {openGroups[type] && items.map(item => {
               const owned = inventory.includes(item.id);
               return (
                 <div key={item.id} className="shop-card">
@@ -363,8 +396,16 @@ export default function ShopPage() {
           if (!items.length) return null;
           return (
             <div key={type} className="shop-group">
-              <div className="shop-section-label">{TYPE_LABELS[type]}</div>
-              {items.map(item => {
+              <button
+                className="shop-section-toggle"
+                onClick={() => toggleGroup(type)}
+                aria-expanded={!!openGroups[type]}
+              >
+                <span className="shop-section-label">{TYPE_LABELS[type]}</span>
+                <span className="shop-section-count">{items.length}</span>
+                {openGroups[type] ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
+              </button>
+              {openGroups[type] && items.map(item => {
                 const isEquipped = equipped[item.type] === item.id;
                 const equippable = EQUIP_SLOTS.includes(item.type);
                 return (
