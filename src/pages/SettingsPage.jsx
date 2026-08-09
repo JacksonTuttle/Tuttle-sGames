@@ -4,7 +4,7 @@ import { auth } from "../firebase";
 import { useNavigate } from "react-router-dom";
 import { getSoundEnabled, setSoundEnabled } from "../utils/preferences";
 import { adminListUsers, adminGrantCoins, adminResetBonus, adminResetCoins, canClaimDailyBonus } from "../utils/coins";
-import { isAdmin, listenGameStatus, setGameStatus, statusFor, GAME_STATUSES, listenBetaEmails, setBetaEmails } from "../utils/admin";
+import { isAdmin, isRealAdmin, isViewingAsPlayer, setViewingAsPlayer, listenGameStatus, setGameStatus, statusFor, GAME_STATUSES, listenBetaEmails, setBetaEmails } from "../utils/admin";
 import { resetDailyGolfScore } from "../utils/dailyGolf";
 import { resetDailyRacerTime, clearLocalRacerPractice } from "../utils/dailyRacer";
 import { runPlacementAudit, repairPlayerPlacements } from "../utils/statsAudit";
@@ -38,7 +38,22 @@ const FEEDBACK_BODY = "Hey Jackson,\n\n";
 export default function SettingsPage() {
   const navigate = useNavigate();
   const [soundOn, setSoundOn] = useState(getSoundEnabled());
+  // `admin` drives every admin section, so it follows the preview toggle.
+  // `realAdmin` gates the toggle itself — it must stay reachable while
+  // previewing, or there'd be no way back to admin.
   const admin = isAdmin(auth.currentUser);
+  const realAdmin = isRealAdmin(auth.currentUser);
+  const [viewingAsPlayer, setViewingAsPlayerState] = useState(isViewingAsPlayer());
+
+  // A full reload rather than a re-render: several screens read isAdmin once
+  // at mount (GameGate, the leaderboards, the game pages), so flipping this
+  // in place would leave half the app still showing admin controls.
+  const handleToggleViewAsPlayer = () => {
+    const next = !viewingAsPlayer;
+    setViewingAsPlayer(next);
+    setViewingAsPlayerState(next);
+    window.location.reload();
+  };
   const [gameStatus, setGameStatusState] = useState({});
   const [betaEmails, setBetaEmailsState] = useState([]);
   const [betaInput, setBetaInput] = useState('');
@@ -229,6 +244,28 @@ export default function SettingsPage() {
               onChange={handleToggleSound}
             />
           </label>
+
+          {/* Deliberately outside every `admin &&` block below: this is the
+              one control that stays visible while previewing, and the only
+              way back to admin. */}
+          {realAdmin && (
+            <label className="settings-toggle-row" htmlFor="view-as-player-toggle">
+              <span>
+                <span className="settings-toggle-label">View as a player</span>
+                <span className="settings-toggle-hint">
+                  Hides every admin control and test-mode game so you see the app the way
+                  everyone else does. Only you can see this switch. Reloads when changed.
+                </span>
+              </span>
+              <input
+                id="view-as-player-toggle"
+                type="checkbox"
+                className="settings-toggle-switch"
+                checked={viewingAsPlayer}
+                onChange={handleToggleViewAsPlayer}
+              />
+            </label>
+          )}
         </div>
 
         {admin && (

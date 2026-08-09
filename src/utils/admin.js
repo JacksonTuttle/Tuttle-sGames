@@ -45,8 +45,45 @@ export const HIDDEN_FOR_BETA = ['disabled'];
 
 const DEFAULT_STATUS = { blackjack: 'test-admin', dailyGolf: 'test-admin', dailyRacer: 'test-admin', craps: 'test-admin', grandPrix: 'test-admin', roulette: 'test-admin', slots: 'test-admin', dailyWordHunt: 'test-admin' };
 
-export function isAdmin(user) {
+const VIEW_AS_PLAYER_KEY = 'viewAsPlayer';
+
+/**
+ * "View as player" — an admin previewing the app the way everyone else sees
+ * it: no admin badges, no admin sections, no test-mode games, no reset
+ * buttons.
+ *
+ * Implemented by overriding isAdmin() itself rather than threading a flag
+ * through the thirteen places that ask. A screen that checks isAdmin gets
+ * the preview for free, and one added later can't forget to honour it.
+ *
+ * Persisted, so a reload doesn't silently hand admin powers back — the whole
+ * point is to forget you have them for a while. The Settings toggle is the
+ * one thing that stays visible either way (it asks isRealAdmin), so there's
+ * always a way back out.
+ *
+ * This is a VIEW, not a permission drop: the security rules still recognise
+ * the account by email, so anything typed into a console would still be
+ * allowed. It shows what a player sees; it doesn't make you one.
+ */
+export function isViewingAsPlayer() {
+  try { return localStorage.getItem(VIEW_AS_PLAYER_KEY) === '1'; } catch { return false; }
+}
+
+export function setViewingAsPlayer(on) {
+  try {
+    if (on) localStorage.setItem(VIEW_AS_PLAYER_KEY, '1');
+    else localStorage.removeItem(VIEW_AS_PLAYER_KEY);
+  } catch { /* best-effort — preview just won't survive a reload */ }
+}
+
+/** Genuinely an admin, ignoring the preview toggle. Use this ONLY for the
+ *  toggle itself; everything else should ask isAdmin so it previews. */
+export function isRealAdmin(user) {
   return !!user && ADMIN_EMAILS.includes(user.email);
+}
+
+export function isAdmin(user) {
+  return isRealAdmin(user) && !isViewingAsPlayer();
 }
 
 /** Returns true if the given email is in the beta list. Call with the list from useBetaEmails. */

@@ -23,6 +23,61 @@ describe('isAdmin', () => {
   });
 });
 
+describe('view as a player', () => {
+  const theAdmin = { email: 'admin@gmail.com' };
+  const aPlayer = { email: 'someone@gmail.com' };
+
+  afterEach(() => adminModule.setViewingAsPlayer(false));
+
+  it('turns isAdmin off while previewing', () => {
+    // Every admin control in the app asks isAdmin, so overriding it here is
+    // what makes the preview reach all of them at once.
+    expect(adminModule.isAdmin(theAdmin)).toBe(true);
+    adminModule.setViewingAsPlayer(true);
+    expect(adminModule.isAdmin(theAdmin)).toBe(false);
+  });
+
+  it('keeps isRealAdmin true, so the toggle stays reachable', () => {
+    // If this followed the preview too, the switch would hide itself the
+    // moment it was turned on and there'd be no way back to admin.
+    adminModule.setViewingAsPlayer(true);
+    expect(adminModule.isRealAdmin(theAdmin)).toBe(true);
+  });
+
+  it('restores admin when switched back off', () => {
+    adminModule.setViewingAsPlayer(true);
+    adminModule.setViewingAsPlayer(false);
+    expect(adminModule.isViewingAsPlayer()).toBe(false);
+    expect(adminModule.isAdmin(theAdmin)).toBe(true);
+  });
+
+  it('never promotes a non-admin', () => {
+    adminModule.setViewingAsPlayer(false);
+    expect(adminModule.isRealAdmin(aPlayer)).toBe(false);
+    expect(adminModule.isAdmin(aPlayer)).toBe(false);
+    expect(adminModule.isRealAdmin(null)).toBe(false);
+  });
+
+  it('persists, so a reload does not silently hand admin back', () => {
+    adminModule.setViewingAsPlayer(true);
+    expect(localStorage.getItem('viewAsPlayer')).toBe('1');
+    expect(adminModule.isViewingAsPlayer()).toBe(true);
+  });
+
+  it('reads as off when storage is unavailable', () => {
+    const real = globalThis.localStorage;
+    Object.defineProperty(globalThis, 'localStorage', {
+      configurable: true,
+      get() { throw new Error('blocked'); },
+    });
+    // Failing closed here means an admin never gets stuck previewing on a
+    // device where storage is blocked.
+    expect(adminModule.isViewingAsPlayer()).toBe(false);
+    expect(adminModule.isAdmin(theAdmin)).toBe(true);
+    Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: real });
+  });
+});
+
 describe('statusFor', () => {
   it('defaults to enabled when missing', () => {
     expect(adminModule.statusFor({}, 'golf')).toBe('enabled');
