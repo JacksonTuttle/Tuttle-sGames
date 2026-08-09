@@ -22,6 +22,7 @@ import './css/DailyGolf.css';
 import { CLUBS, updateFlying, updateRolling, checkCup, autoSelectClub } from './utils/physics';
 import { windArrow, chipClass, holeYards, shiftDate, roundWord, coinsForDiff } from './utils/scoring';
 import { saveProgress, loadProgress, clearProgress } from './utils/persistence';
+import LoadingDots from '../../../components/LoadingDots';
 import Leaderboard, { CommentBox } from './components/Leaderboard';
 import AlreadyPlayedScreen from './components/AlreadyPlayedScreen';
 
@@ -457,7 +458,7 @@ export default function DailyGolfGame() {
         <button className="dg-back-btn" onClick={() => navigate('/home')}>&#8592;</button>
         <h2>Golf — Daily</h2>
       </div>
-      <div className="dg-loading">Loading today's course…</div>
+      <div className="dg-loading"><LoadingDots label="Loading today's course" /></div>
     </div>
   );
 

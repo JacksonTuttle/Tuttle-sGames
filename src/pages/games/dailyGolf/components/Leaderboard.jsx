@@ -8,6 +8,7 @@ import { useState, useEffect } from 'react';
 import { doc, getDoc } from 'firebase/firestore';
 import { auth, db } from '../../../../firebase';
 import PlayerAvatar from '../../../../components/PlayerAvatar';
+import LoadingDots from '../../../../components/LoadingDots';
 import { isAdmin, adminSetUserName } from '../../../../utils/admin';
 import { sendFriendRequest, listenFriendUids, listenOutgoingRequests } from '../../../../utils/friends';
 import { setDailyGolfComment } from '../../../../utils/dailyGolf';
@@ -86,7 +87,7 @@ export default function Leaderboard({ entries, myUid, loaded, todayHoles }) {
     return () => { alive = false; };
   }, [entries]);
 
-  if (!loaded) return <p className="dg-lb-empty">Loading…</p>;
+  if (!loaded) return <p className="dg-lb-empty"><LoadingDots /></p>;
   if (!entries.length) return <p className="dg-lb-empty">No scores yet — be the first!</p>;
 
   const shown = lbTab === 'friends'

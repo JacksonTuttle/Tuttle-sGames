@@ -29,6 +29,7 @@ import { shiftDate } from '../dailyGolf/utils/scoring';
 import { TRACKS } from './utils/tracks';
 import { createRaceState, formatRaceTime, MAX_SPEED, sectorDurations } from './utils/physics';
 import DailyRacerScene from './DailyRacerScene';
+import LoadingDots from '../../../components/LoadingDots';
 import RacerLeaderboard, { CommentBox } from './components/RacerLeaderboard';
 import DailyRacerRules from './DailyRacerRules';
 import '../dailyGolf/css/DailyGolf.css';
@@ -650,7 +651,7 @@ export default function DailyRacerGame() {
         <button className="dg-back-btn" onClick={() => navigate('/home')}>&#8592;</button>
         <h2>Daily Racer</h2>
       </div>
-      <div className="dg-loading">Loading today's track…</div>
+      <div className="dg-loading"><LoadingDots label="Loading today's track" /></div>
     </div>
   );
 

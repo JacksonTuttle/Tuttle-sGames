@@ -21,6 +21,7 @@ import RulesButton from '../../../components/RulesButton';
 import ConfirmModal from '../../../components/ConfirmModal';
 import { isAdmin } from '../../../utils/admin';
 import { setActiveGame, clearActiveGame } from '../../../utils/friends';
+import LoadingDots from '../../../components/LoadingDots';
 import { standingLine } from '../../../utils/standings';
 import { playCardPlaceSound, playBJWinSound, playRoundEndSound, playCountdownTick } from '../../../utils/sound';
 import {
@@ -351,8 +352,11 @@ export default function WordHuntGame() {
   if (bootState === 'loading') {
     return (
       <div className="dg-screen wh-scope">
-        <div className="dg-header"><h2>Daily Word Hunt</h2></div>
-        <div className="dg-scroll"><p className="dg-lb-empty">Loading…</p></div>
+        <div className="dg-header">
+          <button className="dg-back-btn" onClick={() => navigate('/home')}>&#8592;</button>
+          <h2>Daily Word Hunt</h2>
+        </div>
+        <div className="dg-scroll"><p className="dg-lb-empty"><LoadingDots /></p></div>
       </div>
     );
   }
