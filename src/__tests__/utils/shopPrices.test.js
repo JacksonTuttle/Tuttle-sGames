@@ -84,4 +84,12 @@ describe('profile frames', () => {
   it('are not unique tags — they can be re-bought by anyone', () => {
     for (const f of frames) expect(UNIQUE_TAG_IDS).not.toContain(f.id);
   });
+
+  it('crowns Millionaire as the single dearest item in the shop', () => {
+    // The whole point of it is being unmistakably the top of the ladder. If
+    // anything ever prices above it, it stops meaning what it means.
+    const dearest = SHOP_ITEMS.reduce((a, b) => (b.price > a.price ? b : a));
+    expect(dearest.id).toBe('frame_millionaire');
+    expect(dearest.price).toBe(1000000);
+  });
 });

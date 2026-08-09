@@ -297,7 +297,50 @@ h1, h2, h3, h4 {
 
 @media (prefers-reduced-motion: reduce) {
   .pa-frame,
-  .pa-frame::before {
+  .pa-frame::before,
+  .pa-frame::after {
     animation: none !important;
   }
+}
+
+/* MILLIONAIRE — the 1,000,000-coin frame.
+   Every other frame is one gradient. This one is two counter-rotating layers:
+   a spun-gold ring underneath, and a white specular sweep turning the other
+   way on top of it, which is what reads as polished metal catching the light
+   rather than a flat gold circle. Both sit behind the avatar on negative
+   z-index inside the wrapper's own stacking context, so the photo stays put
+   while the metal moves around it. */
+
+.pa-frame_millionaire {
+  position: relative;
+  background: none;
+  padding: 3px;                 /* heavier than the 2px rings — it should look thicker */
+  isolation: isolate;
+  filter: drop-shadow(0 0 5px rgba(255, 205, 100, 0.55));
+}
+
+.pa-frame_millionaire::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  z-index: -1;
+  background: conic-gradient(from 0deg,
+    #6d4f0c, #d9a72c, #ffe9a8, #fff8dd, #ffe9a8, #d9a72c, #8a6412, #ffd76a, #6d4f0c);
+  animation: pa-frame-spin 5s linear infinite;
+}
+
+/* The highlight: a narrow bright arc sweeping the opposite way. */
+.pa-frame_millionaire::after {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: 50%;
+  z-index: -2;
+  background: conic-gradient(from 90deg,
+    rgba(255, 255, 255, 0) 0deg,
+    rgba(255, 255, 255, 0.85) 24deg,
+    rgba(255, 255, 255, 0) 60deg,
+    rgba(255, 255, 255, 0) 360deg);
+  animation: pa-frame-spin 2.6s linear infinite reverse;
 }

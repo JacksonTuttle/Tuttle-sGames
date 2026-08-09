@@ -84,6 +84,10 @@ export const SHOP_ITEMS = [
   { id: 'frame_glacier',  type: 'profileFrame', name: 'Glacier Ring',   desc: 'Frozen blue with a slow icy shimmer.',          price: 40000, icon: '🧊' },
   { id: 'frame_galaxy',   type: 'profileFrame', name: 'Galaxy Ring',    desc: 'A slowly turning band of deep space.',          price: 60000, icon: '🌌' },
   { id: 'frame_rainbow',  type: 'profileFrame', name: 'Rainbow Ring',   desc: 'Every colour, cycling forever.',                price: 75000, icon: '🌈' },
+  // The trophy. Nothing else in the shop comes close, and that is the point:
+  // it is meant to be the thing you see on somebody's avatar and immediately
+  // know what it cost them.
+  { id: 'frame_millionaire', type: 'profileFrame', name: 'Millionaire', desc: 'Spun gold with a moving shine. One million coins. Everyone will know.', price: 1000000, icon: '💰' },
 
   // Card backs (Golf + Five Crowns)
   { id: 'cards_shark', type: 'cardBack', name: 'Shark Cards', desc: 'Face-down cards get a shark-themed back.', price: 5000, icon: '🦈' },

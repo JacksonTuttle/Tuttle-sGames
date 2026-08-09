@@ -75,7 +75,7 @@ service cloud.firestore {
         'tag_bot': 15000, 'tag_tryhard': 15000, 'tag_clutch': 15000, 'tag_whale': 15000,
         'frame_bronze': 5000, 'frame_silver': 12000, 'frame_gold': 25000,
         'frame_emerald': 25000, 'frame_inferno': 40000, 'frame_glacier': 40000,
-        'frame_galaxy': 60000, 'frame_rainbow': 75000,
+        'frame_galaxy': 60000, 'frame_rainbow': 75000, 'frame_millionaire': 1000000,
         'retry_daily_golf': 10000, 'retry_daily_racer': 10000
       };
     }
