@@ -59,6 +59,27 @@ describe('shop catalogue vs firestore.rules', () => {
   });
 });
 
+describe('profile banners', () => {
+  const banners = SHOP_ITEMS.filter(i => i.type === 'profileBanner');
+
+  it('are a real equip slot with a shop category', () => {
+    expect(EQUIP_SLOTS).toContain('profileBanner');
+    expect(TYPE_LABELS.profileBanner).toBeTruthy();
+  });
+
+  it('each have a style rule, so none renders as a blank row', () => {
+    const css = fs.readFileSync('src/index.css', 'utf8');
+    const unstyled = banners.filter(b => !css.includes(`.pb-${b.id}`)).map(b => b.id);
+    expect(unstyled, `banners with no CSS: ${unstyled.join(', ')}`).toEqual([]);
+  });
+
+  it('stack with frames rather than replacing them', () => {
+    // Two different slots — equipping a banner must never cost you a frame.
+    expect(EQUIP_SLOTS).toContain('profileFrame');
+    expect(EQUIP_SLOTS.indexOf('profileBanner')).not.toBe(EQUIP_SLOTS.indexOf('profileFrame'));
+  });
+});
+
 describe('profile frames', () => {
   const frames = SHOP_ITEMS.filter(i => i.type === 'profileFrame');
 

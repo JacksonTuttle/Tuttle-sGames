@@ -211,7 +211,7 @@ export default function RacerLeaderboard({
         return (
           <div key={e.uid} className="dg-lb-entry">
             <div
-              className={`dg-lb-row${isMe ? ' dg-lb-me' : ''}`}
+              className={`dg-lb-row${isMe ? ' dg-lb-me' : ''}${profiles[e.uid]?.equipped?.profileBanner ? ` pb-banner pb-${profiles[e.uid].equipped.profileBanner}` : ''}`}
               onClick={canExpand ? () => setExpandedUid(isExpanded ? null : e.uid) : undefined}
               style={canExpand ? { cursor: 'pointer' } : undefined}
             >

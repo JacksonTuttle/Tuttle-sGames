@@ -48,7 +48,7 @@ export default function FriendProfileModal({ friend, me, relatedUids, onClose, o
   return (
     <div className="golf-modal-overlay" onClick={onClose}>
       <div className="golf-modal" onClick={e => e.stopPropagation()}>
-        <div className="friend-profile-header">
+        <div className={`friend-profile-header${friend.equipped?.profileBanner ? ` pb-banner pb-${friend.equipped.profileBanner}` : ''}`}>
           <PlayerAvatar name={friend.displayName || 'Player'} photoURL={friend.photoURL} />
           <div>
             <h3 style={{ margin: 0 }}>{first}{last && ` ${last}`}</h3>

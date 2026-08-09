@@ -89,6 +89,19 @@ export const SHOP_ITEMS = [
   // know what it cost them.
   { id: 'frame_millionaire', type: 'profileFrame', name: 'Millionaire', desc: 'Spun gold with a moving shine. One million coins. Everyone will know.', price: 1000000, icon: '💰' },
 
+
+  // Profile banners — the backdrop of your row on every leaderboard, and the
+  // header of your profile card. A frame rings your face; a banner colours
+  // the whole row, so it reads from further away and stacks with the frame.
+  { id: 'banner_forest',   type: 'profileBanner', name: 'Deep Forest',   desc: 'Dark pine fading into the felt.',            price: 3000,  icon: '🌲' },
+  { id: 'banner_sunset',   type: 'profileBanner', name: 'Sunset Strip',  desc: 'Orange burning down into violet.',           price: 8000,  icon: '🌅' },
+  { id: 'banner_ocean',    type: 'profileBanner', name: 'Deep Water',    desc: 'Cold blue with a slow current.',             price: 8000,  icon: '🌊' },
+  { id: 'banner_ember',    type: 'profileBanner', name: 'Ember',         desc: 'Banked coals glowing under the name.',       price: 15000, icon: '🔥' },
+  { id: 'banner_aurora',   type: 'profileBanner', name: 'Aurora',        desc: 'Green and violet drifting across the row.',  price: 30000, icon: '🌌' },
+  { id: 'banner_carbon',   type: 'profileBanner', name: 'Carbon',        desc: 'Woven black with a hard sheen.',             price: 30000, icon: '🏁' },
+  { id: 'banner_gold',     type: 'profileBanner', name: 'Gold Leaf',     desc: 'Beaten gold, edge to edge.',                 price: 50000, icon: '🥇' },
+  { id: 'banner_prismatic',type: 'profileBanner', name: 'Prismatic',     desc: 'A slow sweep through every colour.',         price: 90000, icon: '🌈' },
+
   // Card backs (Golf + Five Crowns)
   { id: 'cards_shark', type: 'cardBack', name: 'Shark Cards', desc: 'Face-down cards get a shark-themed back.', price: 5000, icon: '🦈' },
   { id: 'cards_turtle', type: 'cardBack', name: 'Turtle Cards', desc: 'Face-down cards get a turtle-shell back.', price: 250, icon: '🐢' },
@@ -143,13 +156,13 @@ export const SHOP_ITEMS = [
 export const TYPE_LABELS = {
   carSkin: 'Car Skins', golfBall: 'Golf Balls', golfTrail: 'Golf Trails',
   holeExplosion: 'Hole Explosions', cardBack: 'Card Backs', profileFrame: 'Profile Frames',
-  tag: 'Tags', consumable: 'Retries',
+  profileBanner: 'Profile Banners', tag: 'Tags', consumable: 'Retries',
 };
 
 // Which user-doc date field a retry item's usage stamps — see spendRetryToken.
 const RETRY_DATE_FIELD = { retry_daily_golf: 'lastGolfRetryDate', retry_daily_racer: 'lastRacerRetryDate' };
 
-export const EQUIP_SLOTS = ['carSkin', 'golfBall', 'golfTrail', 'holeExplosion', 'cardBack', 'profileFrame', 'tag'];
+export const EQUIP_SLOTS = ['carSkin', 'golfBall', 'golfTrail', 'holeExplosion', 'cardBack', 'profileFrame', 'profileBanner', 'tag'];
 
 export const itemById = (id) => SHOP_ITEMS.find(i => i.id === id) || null;
 

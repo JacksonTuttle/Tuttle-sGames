@@ -201,6 +201,18 @@ function ItemPreview({ item }) {
       </div>
     );
   }
+  if (item.type === 'profileBanner') {
+    // Previewed as a miniature leaderboard row, which is exactly where it
+    // shows up — a swatch would not tell you whether a name stays readable.
+    return (
+      <div className="shop-prev">
+        <div className={`shop-banner-demo pb-banner pb-${item.id}`}>
+          <span className="shop-banner-demo-name">You</span>
+          <span className="shop-banner-demo-score">12</span>
+        </div>
+      </div>
+    );
+  }
   if (item.type === 'profileFrame') {
     // Previewed on a stand-in avatar rather than the buyer's own photo, so
     // the ring reads the same for everyone browsing.

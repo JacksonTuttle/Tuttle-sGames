@@ -166,7 +166,7 @@ export default function Leaderboard({ entries, myUid, loaded, todayHoles }) {
         return (
           <div key={e.uid} className="dg-lb-entry">
             <div
-              className={`dg-lb-row${isMe ? ' dg-lb-me' : ''}`}
+              className={`dg-lb-row${isMe ? ' dg-lb-me' : ''}${profiles[e.uid]?.equipped?.profileBanner ? ` pb-banner pb-${profiles[e.uid].equipped.profileBanner}` : ''}`}
               onClick={() => setExpandedUid(isExpanded ? null : e.uid)}
             >
               <span className="dg-lb-rank">
