@@ -520,3 +520,30 @@
   .games-stats-card { padding: 10px 14px; gap: 6px; }
   .games-section-label { margin: 2px 0 0; }
 }
+
+/* ── JOIN A GAME ──────────────────────────────────────────────────────────
+   Sits above the game cards because joining is a destination in itself:
+   someone arrives having been sent a code, not looking to browse. */
+.games-join-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  margin-bottom: 14px;
+  padding: 14px 16px;
+  border: 1px solid var(--gold-dim, rgba(212,175,106,0.35));
+  border-radius: 14px;
+  background: rgba(212, 175, 106, 0.08);
+  color: var(--ink, #f4ecd8);
+  text-align: left;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.games-join-card:hover { background: rgba(212, 175, 106, 0.14); }
+
+.games-join-icon { font-size: 1.5rem; line-height: 1; }
+
+.games-join-text { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
+.games-join-text strong { font-size: 1rem; }
+.games-join-text span { font-size: 0.8rem; color: rgba(255,255,255,0.6); }

@@ -4,6 +4,7 @@ import { onAuthStateChanged } from "firebase/auth";
 import { auth } from "./firebase";
 import ProtectedRoute from "./pages/auth/ProtectedRoute";
 import GameGate from "./pages/games/GameGate";
+import JoinAnyGame from "./pages/games/JoinAnyGame";
 import GuestGate from "./pages/auth/GuestGate";
 import { playClickSound } from "./utils/sound";
 import { syncDisplayName } from "./utils/friends";
@@ -89,6 +90,8 @@ export default function App() {
           <Route path="/home" element={<HomePage />} />
           <Route path="/edit-profile" element={<EditProfile />} />
           <Route path="/join/:game/:code" element={<JoinByLinkPage />} />
+          {/* One join screen for every game — the code picks the game. */}
+          <Route path="/join-game" element={<JoinAnyGame />} />
 
           {/* Account-only: progress and people */}
           <Route element={<GuestGate need="stats" />}>

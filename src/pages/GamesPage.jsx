@@ -315,6 +315,18 @@ export default function GamesPage({ onOpenSettings }) {
         </div>
       )}
 
+      {/* One Join a Game for every game. A room code identifies the room on
+          its own, so making people first guess whether their friend's code
+          was Golf or Five Crowns only ever produced "Room not found". */}
+      <button className="games-join-card" onClick={() => navigate('/join-game')}>
+        <span className="games-join-icon">🎟️</span>
+        <span className="games-join-text">
+          <strong>Join a Game</strong>
+          <span>Got a room code from a friend? Enter it here.</span>
+        </span>
+        <span className="games-stats-chevron">›</span>
+      </button>
+
       {/* Stats live behind Settings, which nobody was finding — this card
           surfaces them where people already are, and doubles as the entry
           point to comparing with a friend. */}
@@ -427,9 +439,6 @@ export default function GamesPage({ onOpenSettings }) {
                 <button className={btnCls("hostRoom")} onClick={go("/grand-prix/host", "hostRoom")}>
                   Host a Grand Prix
                 </button>
-                <button className="game-btn" onClick={() => navigate("/grand-prix/join")}>
-                  Join a Grand Prix
-                </button>
                 <button className="game-btn" onClick={() => navigate("/grand-prix/ai")}>
                   Play Against AI
                 </button>
@@ -482,10 +491,6 @@ export default function GamesPage({ onOpenSettings }) {
               Host Game
             </button>
 
-            <button className="game-btn" onClick={() => navigate("/golf/join")}>
-              Join Game
-            </button>
-
             <button className="game-btn" onClick={() => navigate("/golf/how-to-play")}>
               How to Play
             </button>
@@ -525,10 +530,6 @@ export default function GamesPage({ onOpenSettings }) {
           >
             <button className={btnCls("hostRoom")} onClick={go("/fivecrowns/host", "hostRoom")}>
               Host Game
-            </button>
-
-            <button className="game-btn" onClick={() => navigate("/fivecrowns/join")}>
-              Join Game
             </button>
 
             <button className="game-btn" onClick={() => navigate("/fivecrowns/how-to-play")}>

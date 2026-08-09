@@ -6,6 +6,40 @@
 import { doc, getDoc, updateDoc, arrayUnion } from 'firebase/firestore';
 import { db } from '../firebase';
 import { fetchUserPhotoURL } from './profilePhoto';
+import { GAME_INFO } from './gameInfo';
+
+/**
+ * Works out which game a room code belongs to.
+ *
+ * A code alone used to be useless without also knowing the game — someone
+ * saying "join my game, code ABC123" left you guessing between Golf, Five
+ * Crowns and Grand Prix, and picking wrong just said "Room not found". Codes
+ * are unique enough to identify the room on their own, so this asks every
+ * game at once instead of making the player guess.
+ *
+ * All lookups run in parallel: one round trip, not one per game.
+ *
+ * @returns {Promise<{game, label, collection, route, data}|null>}
+ */
+export async function findRoomByCode(code) {
+  const trimmed = (code || '').trim().toUpperCase();
+  if (trimmed.length !== 6) return null;
+
+  const entries = Object.entries(GAME_INFO);
+  const snaps = await Promise.all(entries.map(([, info]) =>
+    getDoc(doc(db, info.collection, trimmed)).catch(() => null)));
+
+  const found = [];
+  entries.forEach(([game, info], i) => {
+    if (snaps[i]?.exists()) found.push({ game, ...info, data: snaps[i].data() });
+  });
+  if (!found.length) return null;
+
+  // Codes are random per game, so the same one existing in two collections is
+  // vanishingly unlikely — but if it ever happens, prefer the room actually
+  // taking players over a finished one.
+  return found.find(f => f.data?.status === 'waiting') || found[0];
+}
 
 /**
  * Validates a room code, adds the user to the room if there's space and they

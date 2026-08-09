@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { joinRoomByCode } from '../../utils/joinRoom';
+import { joinRoomByCode, findRoomByCode } from '../../utils/joinRoom';
+import { GAME_INFO } from '../../utils/gameInfo';
 
 vi.mock('../../firebase', () => ({ db: {} }));
 vi.mock('../../utils/profilePhoto', () => ({ fetchUserPhotoURL: vi.fn(async () => null) }));
@@ -74,5 +75,67 @@ describe('joinRoomByCode', () => {
     const route = await joinRoomByCode({ roomCollection: 'golfRooms', gameRoute: '/golf', code: 'ABC123', user, displayName });
     expect(mockUpdateDoc).not.toHaveBeenCalled();
     expect(route).toBe('/golf/lobby/ABC123');
+  });
+});
+
+describe('findRoomByCode', () => {
+  // Every room collection, in the order GAME_INFO declares them.
+  const cols = ['golfRooms', 'fivecrownRooms', 'grandPrixRooms'];
+  const onlyIn = (col, data) => mockGetDoc.mockImplementation(ref =>
+    Promise.resolve(ref._col === col
+      ? { exists: () => true, data: () => data }
+      : { exists: () => false }));
+
+  it('rejects a code that is not six characters without touching Firestore', async () => {
+    expect(await findRoomByCode('ABC')).toBeNull();
+    expect(mockGetDoc).not.toHaveBeenCalled();
+  });
+
+  it('returns null when no game has the code', async () => {
+    mockGetDoc.mockResolvedValue({ exists: () => false });
+    expect(await findRoomByCode('ABC123')).toBeNull();
+  });
+
+  it.each(cols)('finds a room that lives in %s', async (col) => {
+    onlyIn(col, { status: 'waiting' });
+    const found = await findRoomByCode('ABC123');
+    expect(found.collection).toBe(col);
+    expect(found.route).toBe(GAME_INFO[found.game].route);
+  });
+
+  it('asks every game at once rather than one after another', async () => {
+    // Serial lookups would make the miss case as slow as the number of games.
+    mockGetDoc.mockResolvedValue({ exists: () => false });
+    await findRoomByCode('ABC123');
+    expect(mockGetDoc).toHaveBeenCalledTimes(cols.length);
+  });
+
+  it('uppercases and trims the code, matching how rooms are keyed', async () => {
+    onlyIn('golfRooms', { status: 'waiting' });
+    const found = await findRoomByCode('  abc123 ');
+    expect(found.collection).toBe('golfRooms');
+  });
+
+  it('survives a lookup that is denied, so one closed game cannot break join', async () => {
+    mockGetDoc.mockImplementation(ref => ref._col === 'golfRooms'
+      ? Promise.reject(new Error('permission-denied'))
+      : Promise.resolve({ exists: () => true, data: () => ({ status: 'waiting' }) }));
+    const found = await findRoomByCode('ABC123');
+    expect(found.collection).toBe('fivecrownRooms');
+  });
+
+  it('prefers a room still taking players over a finished one', async () => {
+    mockGetDoc.mockImplementation(ref => Promise.resolve(
+      ref._col === 'golfRooms'
+        ? { exists: () => true, data: () => ({ status: 'finished' }) }
+        : { exists: () => true, data: () => ({ status: 'waiting' }) }));
+    const found = await findRoomByCode('ABC123');
+    expect(found.data.status).toBe('waiting');
+  });
+
+  it('covers every joinable game, so no game is unreachable from Join a Game', async () => {
+    // The join screen is now the ONLY way in. A room collection missing from
+    // GAME_INFO would leave that game's codes permanently "not found".
+    expect(Object.values(GAME_INFO).map(i => i.collection).sort()).toEqual([...cols].sort());
   });
 });
