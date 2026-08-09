@@ -15,6 +15,7 @@ import { useMyPhotoURL } from '../../../hooks/useMyPhotoURL';
 import ConfirmModal from '../../../components/ConfirmModal';
 import RulesButton from '../../../components/RulesButton';
 import { setActiveGame, clearActiveGame } from '../../../utils/friends';
+import { standingLine } from '../../../utils/standings';
 import { fetchEquipped, fetchRetryState, spendRetryToken } from '../../../utils/shop';
 import { playRaceBeep, playRaceGo, playBJWinSound, playGolfWallSound, playRaceCrashSound } from '../../../utils/sound';
 import {
@@ -320,9 +321,17 @@ export default function DailyRacerGame() {
   useEffect(() => () => clearCountdownTimers(), []);
 
   const handleShare = useCallback((timeMs, trackName, isPractice) => {
+    // Only an official run has a place to claim — a practice lap never
+    // reaches the leaderboard, so it must not advertise a position.
+    // DNFs are on the board but unranked, so they're excluded here too.
+    const place = isPractice ? null : standingLine(leaderboard, user?.uid, {
+      valueOf: e => e.timeMs, better: 'low', eligible: e => !e.dnf,
+    });
     const text = isPractice
       ? `🛠️ Daily Racer — PRACTICE (not official)\n⏱️ ${formatRaceTime(timeMs)} on ${trackName}\ntuttlesgames.com`
-      : `🏎️💨 Daily Racer ${dateStr.current}\n🏁 ${formatRaceTime(timeMs)} on ${trackName}\ntuttlesgames.com`;
+      : `🏎️💨 Daily Racer ${dateStr.current}\n🏁 ${formatRaceTime(timeMs)} on ${trackName}`
+        + (place ? `\n${place}` : '')
+        + `\ntuttlesgames.com`;
     const title = isPractice ? '🛠️ Daily Racer (Practice)' : '🏎️ Daily Racer';
     if (navigator.share) {
       navigator.share({ title, text }).catch(() => {});
@@ -332,7 +341,7 @@ export default function DailyRacerGame() {
         setTimeout(() => setShareToast(false), 2200);
       });
     }
-  }, []);
+  }, [leaderboard, user]);
 
   // Backing out mid-run: official runs need a confirm (it forfeits the day),
   // practice runs and already-finished runs can just leave.

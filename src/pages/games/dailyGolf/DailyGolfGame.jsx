@@ -12,6 +12,7 @@ import {
   fetchCourseOverride, setCourseOverride, settleDailyPlacements, settleGolfHoleCoins,
 } from '../../../utils/dailyGolf';
 import { setActiveGame, clearActiveGame } from '../../../utils/friends';
+import { standingLine } from '../../../utils/standings';
 import { fetchEquipped, fetchRetryState, spendRetryToken } from '../../../utils/shop';
 import DailyGolfScene from './DailyGolfScene';
 import DailyGolfRules from './DailyGolfRules';
@@ -99,7 +100,11 @@ export default function DailyGolfGame() {
       const d = s - (holesArr[i]?.par ?? 3);
       return d <= -2 ? '🦅' : d === -1 ? '🐦' : d === 0 ? '⛳' : d === 1 ? '🟠' : '🔴';
     }).join('');
-    const text = `Golf — Daily ${dateStr.current}\n${relStr} (${total} strokes · par ${totalPar})\n${emojis}\ntuttlesgames.com`;
+    // Where that round actually placed — a stroke count means little on its own.
+    const place = standingLine(leaderboard, user?.uid, { valueOf: e => e.totalStrokes, better: 'low' });
+    const text = `Golf — Daily ${dateStr.current}\n${relStr} (${total} strokes · par ${totalPar})`
+      + (place ? `\n${place}` : '')
+      + `\n${emojis}\ntuttlesgames.com`;
     if (navigator.share) {
       navigator.share({ title: 'Golf', text }).catch(() => {});
     } else {
@@ -108,7 +113,7 @@ export default function DailyGolfGame() {
         setTimeout(() => setShareToast(false), 2200);
       });
     }
-  }, []);
+  }, [leaderboard, user]);
   const courseVersionRef = useRef(0);
   const savedProgressRef = useRef(null);
   const isPracticeRef    = useRef(false);

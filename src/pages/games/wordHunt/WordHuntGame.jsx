@@ -21,6 +21,7 @@ import RulesButton from '../../../components/RulesButton';
 import ConfirmModal from '../../../components/ConfirmModal';
 import { isAdmin } from '../../../utils/admin';
 import { setActiveGame, clearActiveGame } from '../../../utils/friends';
+import { standingLine } from '../../../utils/standings';
 import { playCardPlaceSound, playBJWinSound, playRoundEndSound, playCountdownTick } from '../../../utils/sound';
 import {
   todayDateStr, fetchTodayWordHuntScore, submitDailyWordHuntScore,
@@ -300,7 +301,11 @@ export default function WordHuntGame() {
   // ── SHARE ─────────────────────────────────────────────────────────────────
   const [shareToast, setShareToast] = useState(false);
   const handleShare = (points, words) => {
-    const text = `🔤 Daily Word Hunt ${todayStr}\n⭐ ${points.toLocaleString()} points · ${words} word${words === 1 ? '' : 's'}\ntuttlesgames.com`;
+    // Word Hunt ranks the other way round — more points is better.
+    const place = standingLine(lbEntries, user?.uid, { valueOf: e => e.points, better: 'high' });
+    const text = `🔤 Daily Word Hunt ${todayStr}\n⭐ ${points.toLocaleString()} points · ${words} word${words === 1 ? '' : 's'}`
+      + (place ? `\n${place}` : '')
+      + `\ntuttlesgames.com`;
     if (navigator.share) {
       navigator.share({ title: '🔤 Daily Word Hunt', text }).catch(() => {});
     } else {

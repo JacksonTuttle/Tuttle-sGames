@@ -18,6 +18,7 @@ import {
   settleGolfHoleCoins,
 } from '../../../utils/dailyGolf';
 import { setActiveGame, clearActiveGame } from '../../../utils/friends';
+import { standingLine } from '../../../utils/standings';
 import { fetchEquipped } from '../../../utils/shop';
 import DailyGolfScene from './DailyGolfScene';
 import DailyGolfRules from './DailyGolfRules';
@@ -105,7 +106,10 @@ export default function WeeklyGolfGame() {
       const d = s - (holesArr[i]?.par ?? 3);
       return d <= -2 ? '🦅' : d === -1 ? '🐦' : d === 0 ? '⛳' : d === 1 ? '🟠' : '🔴';
     }).join('');
-    const text = `Weekly Golf (week of ${weekStr})\n${relStr} (${total} strokes · par ${totalPar})\n${emojis}\ntuttlesgames.com`;
+    const place = standingLine(leaderboard, user?.uid, { valueOf: e => e.totalStrokes, better: 'low' });
+    const text = `Weekly Golf (week of ${weekStr})\n${relStr} (${total} strokes · par ${totalPar})`
+      + (place ? `\n${place}` : '')
+      + `\n${emojis}\ntuttlesgames.com`;
     if (navigator.share) {
       navigator.share({ title: 'Weekly Golf', text }).catch(() => {});
     } else {
@@ -114,7 +118,7 @@ export default function WeeklyGolfGame() {
         setTimeout(() => setShareToast(false), 2200);
       });
     }
-  }, [weekStr]);
+  }, [weekStr, leaderboard, user]);
 
   // Friends see "Playing Golf" while a round is in progress
   useEffect(() => {
