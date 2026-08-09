@@ -246,21 +246,29 @@ const BURST_STYLES = {
 // Sinking a putt is the payoff of the whole hole, and the old burst was 18
 // small specks that faded inside 1.3s — easy to miss entirely if the camera
 // wasn't tight on the cup. It's now a three-part effect: a dense particle
-// burst, a shockwave ring racing out across the green, and a light flash at
-// the cup that briefly lifts the whole surrounding area.
-const BURST_N = 44;              // was 18
-const BURST_SEC = 1.9;           // was 1.3
-const PART_SCALE = 0.46;         // was 0.28
-const LAUNCH_BOOST = 1.4;        // particles travel further before gravity wins
+// burst, a shockwave ring racing out across the green, and a flat glow disc
+// at the cup.
+//
+// NO POINT LIGHT HERE, deliberately. A light flash looked best of all, but
+// adding or removing a light changes the scene's lighting setup, and three.js
+// responds by recompiling the shader for EVERY material in the scene. Because
+// this group toggles visible on and off, that recompile landed exactly on the
+// frame the ball dropped — a visible freeze on a phone at the worst possible
+// moment. The glow disc is an unlit additive mesh: same bright pop at the
+// cup, zero effect on scene lighting, no recompile.
+const BURST_N = 26;              // 18 originally, briefly 44 — see the note below
+const BURST_SEC = 1.9;
+const PART_SCALE = 0.5;          // fewer, but bigger, so it reads just as loud
+const LAUNCH_BOOST = 1.4;
 const RING_SEC = 0.55;           // shockwave is quick and sharp
 const RING_MAX = 4.2;
-const FLASH_SEC = 0.45;
+const FLASH_SEC = 0.4;
 
 function CupBurst({ gsRef, style }) {
   const groupRef = useRef();
   const partsRef = useRef();
   const ringRef = useRef();
-  const lightRef = useRef();
+  const flashRef = useRef();
   const lastPhaseRef = useRef('idle');
   const stateRef = useRef(null);
   const conf = BURST_STYLES[style];
@@ -322,10 +330,16 @@ function CupBurst({ gsRef, style }) {
       if (ring.material) ring.material.opacity = (1 - rt) * 0.85;
     }
 
-    // A short light flash lifts the green around the cup — the part you
-    // notice even if you're looking somewhere else on screen.
-    const light = lightRef.current;
-    if (light) light.intensity = t < FLASH_SEC ? 26 * (1 - t / FLASH_SEC) : 0;
+    // Glow disc: a bright additive flare on the green, sized to the cup and
+    // gone in under half a second. Reads like a flash without being one.
+    const flash = flashRef.current;
+    if (flash) {
+      const ft = t / FLASH_SEC;
+      flash.visible = ft < 1;
+      const fs = 1.1 + 2.2 * ft;
+      flash.scale.set(fs, fs, fs);
+      if (flash.material) flash.material.opacity = Math.max(0, 0.8 * (1 - ft));
+    }
   });
 
   if (!conf) return null;
@@ -355,7 +369,16 @@ function CupBurst({ gsRef, style }) {
         />
       </mesh>
 
-      <pointLight ref={lightRef} color={conf.colors[0]} intensity={0} distance={16} decay={2} />
+      <mesh ref={flashRef} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.02, 0]} visible={false}>
+        <circleGeometry args={[1, 28]} />
+        <meshBasicMaterial
+          color={conf.colors[0]}
+          transparent
+          opacity={0}
+          blending={THREE.AdditiveBlending}
+          depthWrite={false}
+        />
+      </mesh>
     </group>
   );
 }
