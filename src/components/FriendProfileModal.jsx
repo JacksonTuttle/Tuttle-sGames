@@ -53,9 +53,14 @@ export default function FriendProfileModal({ friend, me, relatedUids, onClose, o
             legible. This header has no score column and no rounded box for
             the fade to sit in, so it landed as a gradient rectangle that
             stopped halfway across the name and read as a rendering fault.
-            Frames still show: those ring the avatar and travel fine. */}
+            Frames DO show — they ring the avatar and travel to any
+            screen; passing one here is what this card was missing. */}
         <div className="friend-profile-header">
-          <PlayerAvatar name={friend.displayName || 'Player'} photoURL={friend.photoURL} />
+          <PlayerAvatar
+            frame={friend.equipped?.profileFrame}
+            name={friend.displayName || 'Player'}
+            photoURL={friend.photoURL}
+          />
           <div>
             <h3 style={{ margin: 0 }}>{first}{last && ` ${last}`}</h3>
           </div>
@@ -106,7 +111,11 @@ export default function FriendProfileModal({ friend, me, relatedUids, onClose, o
               const alreadyRelated = relatedUids?.has(f.uid) || sentUids.has(f.uid);
               return (
                 <div key={f.uid} className="golf-player-item friend-row">
-                  <PlayerAvatar name={f.displayName || 'Player'} photoURL={f.photoURL} />
+                  <PlayerAvatar
+                    frame={f.equipped?.profileFrame}
+                    name={f.displayName || 'Player'}
+                    photoURL={f.photoURL}
+                  />
                   <span className="friend-row-info">
                     <span className="friend-row-name">{shortName(f.displayName || 'Player')}</span>
                   </span>

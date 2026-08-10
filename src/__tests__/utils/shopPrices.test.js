@@ -134,6 +134,19 @@ describe('profile frames', () => {
     expect(unstyled, `frames with no CSS: ${unstyled.join(', ')}`).toEqual([]);
   });
 
+  it('are drawn on every avatar the friend profile card renders', () => {
+    // The friends LIST passed the frame and the profile card didn't, so
+    // opening someone's profile was the one place their frame vanished —
+    // the opposite of what you'd expect from the most-looked-at screen for
+    // a cosmetic. Both avatars there have the wearer's profile in hand.
+    const modal = fs.readFileSync('src/components/FriendProfileModal.jsx', 'utf8');
+    const avatars = modal.match(/<PlayerAvatar/g) || [];
+    expect(avatars.length).toBeGreaterThan(0);
+    const framed = modal.match(/<PlayerAvatar\s+frame=/g) || [];
+    expect(framed.length, 'a PlayerAvatar here is missing its frame prop')
+      .toBe(avatars.length);
+  });
+
   it('are not unique tags — they can be re-bought by anyone', () => {
     for (const f of frames) expect(UNIQUE_TAG_IDS).not.toContain(f.id);
   });
