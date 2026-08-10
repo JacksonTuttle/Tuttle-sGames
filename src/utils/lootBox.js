@@ -37,18 +37,26 @@ import { SHOP_ITEMS } from './shop';
 import { DARK_MATTER_IDS, DARK_MATTER_ITEMS, DARK_MATTER_VALUE } from './lootItems';
 
 /**
- * How often a box pays an item rather than coins, when an item of the right
- * value exists at all. Rewards are worth the same either way — this only
- * decides which form it takes.
+ * How often a box pays an item rather than coins, when any item at all fits
+ * the roll. A box is a mystery box: coins are the consolation, not the
+ * usual result, so this is deliberately high.
  */
-export const ITEM_CHANCE = 0.55;
+export const ITEM_CHANCE = 0.9;
 
 /**
- * An item may be worth no less than this fraction of the rolled value, so a
- * big roll can't hand back a 1,000-coin trail. The ceiling is the roll
- * itself — see the duplicate note in the module comment.
+ * Value bands tried in order, as a fraction of the rolled value. The first
+ * one with anything in it wins, so a reward is normally worth 75–100% of
+ * what was rolled and only drifts cheaper when nothing that dear exists.
+ *
+ * Widening like this instead of holding one narrow band is what stopped
+ * coins being the common outcome: with a single 60% floor there was often
+ * simply nothing priced in the window, and an empty pool means coins no
+ * matter how high ITEM_CHANCE is.
+ *
+ * The CEILING is the roll itself in every band, and that is the part that
+ * must not move — see the duplicate note in the module comment.
  */
-export const ITEM_VALUE_FLOOR = 0.6;
+export const ITEM_VALUE_BANDS = [0.75, 0.4, 0];
 
 /**
  * The Dark Matter set's chance on a single Legendary box — 1 in 500.
@@ -110,17 +118,28 @@ export function rollLootValue(tier, rand = Math.random) {
   return Math.round(tier.min + (tier.max - tier.min) * Math.pow(r, tier.skew));
 }
 
-/** Items a roll of `value` could hand out — see ITEM_VALUE_FLOOR.
+/**
+ * Items a roll of `value` could hand out, from the tightest band that has
+ * anything in it — see ITEM_VALUE_BANDS.
  *
- *  Dark Matter is excluded explicitly as well as being priced above every
- *  possible roll, because it has its own drop path and must never be
- *  reachable as an ordinary reward — a duplicate refund of 1,500,000 out of
- *  a 50,000 box would end the economy in an afternoon. */
+ * Nothing dearer than the roll is ever eligible, in any band. That single
+ * rule is what keeps the duplicate refund safe, since a duplicate pays the
+ * item's price: an item above the roll would pay more than the roll could.
+ *
+ * Dark Matter is excluded explicitly as well as being priced above every
+ * possible roll, because it has its own drop path — a duplicate refund of
+ * 1,500,000 out of a 50,000 box would end the economy in an afternoon.
+ */
 export function lootItemPool(tier, value) {
-  const floor = Math.max(tier.min, value * ITEM_VALUE_FLOOR);
-  return SHOP_ITEMS.filter(i => i.type !== 'tag'
+  const affordable = SHOP_ITEMS.filter(i => i.type !== 'tag'
     && !DARK_MATTER_IDS.includes(i.id)
-    && i.price <= value && i.price >= floor);
+    && i.price <= value);
+  if (!affordable.length) return [];
+  for (const floor of ITEM_VALUE_BANDS) {
+    const band = affordable.filter(i => i.price >= value * floor);
+    if (band.length) return band;
+  }
+  return affordable;
 }
 
 /** Whether this open is the Dark Matter drop. Legendary only, never twice. */

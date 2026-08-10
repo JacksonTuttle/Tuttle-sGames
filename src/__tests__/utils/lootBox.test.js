@@ -23,7 +23,7 @@ vi.mock('firebase/firestore', () => ({
 }));
 
 const {
-  LOOT_TIERS, ITEM_VALUE_FLOOR, MAX_LOOT_PRICE, MAX_LOOT_REWARD,
+  LOOT_TIERS, ITEM_CHANCE, ITEM_VALUE_BANDS, MAX_LOOT_PRICE, MAX_LOOT_REWARD,
   DARK_MATTER_CHANCE, DARK_MATTER_IDS, DARK_MATTER_VALUE,
   rollLootValue, lootItemPool, rollLootBox, rollsDarkMatter, tierById,
 } = await import('../../utils/lootBox');
@@ -161,10 +161,38 @@ describe('lootItemPool', () => {
     }
   });
 
-  it('offers nothing worth far less than the roll', () => {
+  it('offers the tightest band that has anything in it', () => {
+    // A 100,000 roll has plenty priced at 75,000+, so it must not reach past
+    // that for something cheap.
     const tier = byId.loot_legendary;
-    for (const item of lootItemPool(tier, 100000)) {
-      expect(item.price).toBeGreaterThanOrEqual(100000 * ITEM_VALUE_FLOOR);
+    const pool = lootItemPool(tier, 100000);
+    expect(pool.length).toBeGreaterThan(0);
+    for (const item of pool) {
+      expect(item.price, item.id).toBeGreaterThanOrEqual(100000 * ITEM_VALUE_BANDS[0]);
+    }
+  });
+
+  it('widens rather than giving up when the tight band is empty', () => {
+    // This is what stopped coins being the usual result: a single narrow
+    // band was often empty, and an empty pool means coins however high
+    // ITEM_CHANCE goes.
+    const tier = byId.loot_common;
+    const empties = [];
+    for (let v = 300; v <= tier.max; v += 50) {
+      if (!lootItemPool(tier, v).length) empties.push(v);
+    }
+    expect(empties, `no item offered at values: ${empties.slice(0, 8).join(', ')}`).toEqual([]);
+  });
+
+  it('still never reaches past the roll, in any band', () => {
+    // The band floors may move; the ceiling may not. It is the whole
+    // duplicate guard.
+    for (const tier of LOOT_TIERS) {
+      for (let v = tier.min; v <= tier.max; v += Math.max(1, Math.floor((tier.max - tier.min) / 300))) {
+        for (const item of lootItemPool(tier, v)) {
+          expect(item.price, `${item.id} at ${v}`).toBeLessThanOrEqual(v);
+        }
+      }
     }
   });
 
@@ -482,5 +510,55 @@ describe('admins hold every exclusive', () => {
   it('is admin-only — nobody else gets a free catalogue', () => {
     const block = shop.slice(shop.indexOf('const grantedRef'), shop.indexOf('}, [uid, me]);'));
     expect(block).toContain('!isAdmin(auth.currentUser)) return;');
+  });
+});
+
+/**
+ * A mystery box should mostly be a mystery ITEM.
+ *
+ * Coins used to be the outcome roughly half the time, which made the whole
+ * thing feel like a slot machine rather than a box of things. Two causes:
+ * ITEM_CHANCE was barely better than a coin flip, and the single narrow
+ * value band was often empty — and an empty pool pays coins no matter what
+ * ITEM_CHANCE says.
+ */
+describe('items are the usual outcome', () => {
+  it('pays an item far more often than coins', () => {
+    expect(ITEM_CHANCE).toBeGreaterThanOrEqual(0.85);
+  });
+
+  it('lands an item on the large majority of opens, on every tier', () => {
+    const rand = seeded(31);
+    for (const tier of LOOT_TIERS) {
+      let items = 0;
+      const runs = 20000;
+      for (let i = 0; i < runs; i++) {
+        if (rollLootBox(tier, [], rand).kind === 'item') items++;
+      }
+      expect(items / runs, `${tier.id} paid an item only ${(100 * items / runs).toFixed(1)}% of the time`)
+        .toBeGreaterThan(0.8);
+    }
+  });
+
+  it('still loses money for someone who owns everything', () => {
+    // Once every item is a refund, the box is pure coins again — and that
+    // has to stay a losing bet or owning the catalogue becomes an income.
+    const owned = SHOP_ITEMS.map(i => i.id);
+    const rand = seeded(37);
+    for (const tier of LOOT_TIERS) {
+      let total = 0;
+      const runs = 20000;
+      for (let i = 0; i < runs; i++) total += rollLootBox(tier, owned, rand).coins;
+      expect(total / runs, `${tier.id} is profitable to farm with a full inventory`)
+        .toBeLessThan(tier.price);
+    }
+  });
+
+  it('tries bands from tightest to widest, ceiling last', () => {
+    expect(ITEM_VALUE_BANDS[0]).toBeGreaterThan(ITEM_VALUE_BANDS[ITEM_VALUE_BANDS.length - 1]);
+    for (let i = 1; i < ITEM_VALUE_BANDS.length; i++) {
+      expect(ITEM_VALUE_BANDS[i]).toBeLessThan(ITEM_VALUE_BANDS[i - 1]);
+    }
+    for (const b of ITEM_VALUE_BANDS) expect(b).toBeLessThanOrEqual(1);
   });
 });
