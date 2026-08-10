@@ -76,14 +76,21 @@ describe('the friend profile card', () => {
     expect(modal).toContain('{!friendsOpen ? null :');
   });
 
-  it('makes the heading the control, and says which way it is', () => {
-    expect(modal).toContain('friend-friends-toggle');
+  it('opens from a real button, not a tappable heading', () => {
+    // A dim heading strip with a chevron at the far edge was hard to hit on
+    // a phone — this is thumb-sized like the other actions on the card.
+    expect(modal).toContain('className="golf-btn friend-friends-toggle"');
     expect(modal).toContain('aria-expanded={friendsOpen}');
     expect(modal).toMatch(/ChevronUp|ChevronDown/);
   });
 
-  it('still counts them in the heading, so it reads shut', () => {
-    expect(modal).toMatch(/Friends\{!loadError && mutualFriends !== null \? ` \(\$\{mutualFriends\.length\}\)`/);
+  it('says whose friends, and which way the button goes', () => {
+    expect(modal).toContain("{friendsOpen ? 'Hide' : 'View'}");
+    expect(modal).toContain("{first}'s Friends");
+  });
+
+  it('still counts them once they have loaded', () => {
+    expect(modal).toMatch(/!loadError && mutualFriends !== null \? ` \(\$\{mutualFriends\.length\}\)`/);
   });
 
   it('keeps the actions the card is for below it', () => {

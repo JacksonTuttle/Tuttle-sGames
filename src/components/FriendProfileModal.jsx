@@ -100,13 +100,21 @@ export default function FriendProfileModal({ friend, me, relatedUids, onClose, o
           </>
         )}
 
+        {/* A full-width button rather than a tappable heading: the heading
+            was a thin, dim strip with a small chevron at the far edge, and
+            it was genuinely hard to hit on a phone. This matches the other
+            actions on the card, which are the size a thumb expects.
+            Named rather than "their", so it reads the same for everyone. */}
         <button
-          className="settings-section-label friend-add-label friend-friends-toggle"
+          className="golf-btn friend-friends-toggle"
           onClick={() => setFriendsOpen(o => !o)}
           aria-expanded={friendsOpen}
         >
-          <span>Friends{!loadError && mutualFriends !== null ? ` (${mutualFriends.length})` : ''}</span>
-          {friendsOpen ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
+          <span>
+            👥 {friendsOpen ? 'Hide' : 'View'} {first}'s Friends
+            {!loadError && mutualFriends !== null ? ` (${mutualFriends.length})` : ''}
+          </span>
+          {friendsOpen ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
         </button>
         {!friendsOpen ? null : mutualFriends === null ? (
           <div className="golf-info"><LoadingDots /></div>

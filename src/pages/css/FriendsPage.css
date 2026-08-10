@@ -90,27 +90,25 @@
   margin-top: 18px;
 }
 
-/* The friends list on someone's profile card is collapsed by default, so its
-   heading is the control. Styled as the heading it replaces — a section
-   label that happens to be tappable — rather than as another button
-   competing with Message / Compare below. */
+/* The friends list on someone's profile card is collapsed by default, and
+   this opens it. It was a tappable section heading — a thin dim strip with
+   a small chevron at the far edge — which was hard to hit on a phone. It's
+   a normal full-width action now, the same size as Message and Compare. */
 .friend-friends-toggle {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
   width: 100%;
-  padding: 0;
-  background: none;
-  border: none;
-  font: inherit;
+  margin-top: 18px;
   text-align: left;
-  cursor: pointer;
-  color: inherit;
   touch-action: manipulation;
 }
 
-.friend-friends-toggle:hover { opacity: 0.85; }
+.friend-friends-toggle + .golf-player-list,
+.friend-friends-toggle + .golf-info {
+  margin-top: 8px;
+}
 
 .friend-code-display {
   margin-bottom: 4px;
