@@ -207,3 +207,134 @@
   border: 1px solid rgba(239,68,68,0.3);
   line-height: 1.45;
 }
+
+/* ── LOOT BOXES ───────────────────────────────────────────────────────────
+   Three tiers, told apart by colour alone in the shop list and again on the
+   opening screen, so a Legendary never looks like a Common mid-tap. */
+.lb-card-common    { border-color: rgba(203,213,225,0.45); }
+.lb-card-rare      { border-color: rgba(96,165,250,0.5); }
+.lb-card-legendary { border-color: rgba(250,204,21,0.55); }
+
+.lb-prev {
+  font-size: 1.7rem;
+  border-radius: 10px;
+}
+.lb-prev.lb-common    { background: linear-gradient(160deg, #4b5563, #1f2937); }
+.lb-prev.lb-rare      { background: linear-gradient(160deg, #1d4ed8, #0f2a5e); }
+.lb-prev.lb-legendary { background: linear-gradient(160deg, #b8860b, #6b4a05); }
+
+.lb-tier-chip {
+  font-size: 0.55rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  padding: 1px 6px;
+  border-radius: 5px;
+}
+.lb-tier-chip.lb-common    { background: rgba(203,213,225,0.16); border: 1px solid rgba(203,213,225,0.45); color: #cbd5e1; }
+.lb-tier-chip.lb-rare      { background: rgba(96,165,250,0.16);  border: 1px solid rgba(96,165,250,0.5);  color: #60a5fa; }
+.lb-tier-chip.lb-legendary { background: rgba(250,204,21,0.16);  border: 1px solid rgba(250,204,21,0.55); color: #fde047; }
+
+/* ── THE OPENING SCREEN ── */
+.lb-modal { text-align: center; }
+
+/* The box itself. Deliberately big — it's a tap target you hit five times
+   in a row, and a small one turns the whole thing into a chore. */
+.lb-box {
+  position: relative;
+  display: block;
+  width: 170px;
+  height: 170px;
+  margin: 6px auto 14px;
+  border-radius: 20px;
+  border: 3px solid rgba(255,255,255,0.25);
+  cursor: pointer;
+  touch-action: manipulation;
+  animation: lb-shake 0.22s ease-out;
+}
+
+.lb-box.lb-common    { background: linear-gradient(160deg, #6b7280, #1f2937); box-shadow: 0 10px 30px rgba(0,0,0,0.5), inset 0 2px 0 rgba(255,255,255,0.18); }
+.lb-box.lb-rare      { background: linear-gradient(160deg, #3b82f6, #0f2a5e); box-shadow: 0 10px 34px rgba(59,130,246,0.4), inset 0 2px 0 rgba(255,255,255,0.22); }
+.lb-box.lb-legendary { background: linear-gradient(160deg, #f2c14e, #8a5a06); box-shadow: 0 10px 38px rgba(250,204,21,0.45), inset 0 2px 0 rgba(255,255,255,0.3); }
+
+.lb-box-icon {
+  font-size: 4rem;
+  line-height: 170px;
+  filter: drop-shadow(0 3px 6px rgba(0,0,0,0.45));
+}
+
+/* Cracks are drawn over the box, one more per tap. */
+.lb-cracks {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.lb-cracks path {
+  fill: none;
+  stroke: rgba(0,0,0,0.62);
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 1px 0 rgba(255,255,255,0.28));
+}
+
+@keyframes lb-shake {
+  0%   { transform: translateX(0) scale(1); }
+  25%  { transform: translateX(-7px) scale(1.04); }
+  55%  { transform: translateX(6px) scale(0.98); }
+  100% { transform: translateX(0) scale(1); }
+}
+
+.lb-hint {
+  font-size: 0.85rem;
+  color: rgba(255,255,255,0.6);
+  margin: 0 0 10px;
+}
+
+.lb-progress {
+  display: flex;
+  justify-content: center;
+  gap: 7px;
+  margin-bottom: 4px;
+}
+.lb-pip {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: rgba(255,255,255,0.14);
+  border: 1px solid rgba(255,255,255,0.22);
+}
+.lb-pip.hit { background: #fde047; border-color: #fde047; }
+
+/* ── THE REVEAL ── */
+.lb-reward {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 18px 14px;
+  margin: 4px 0 16px;
+  border-radius: 16px;
+  border: 1px solid rgba(255,255,255,0.14);
+  background: rgba(255,255,255,0.05);
+  animation: lb-pop 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.lb-reward.lb-common    { border-color: rgba(203,213,225,0.4); }
+.lb-reward.lb-rare      { border-color: rgba(96,165,250,0.5);  background: rgba(59,130,246,0.1); }
+.lb-reward.lb-legendary { border-color: rgba(250,204,21,0.55); background: rgba(250,204,21,0.1); }
+
+.lb-reward-icon { font-size: 2.6rem; line-height: 1; }
+.lb-reward-main { font-size: 1.5rem; font-weight: 800; color: #fde047; }
+.lb-reward-sub  { font-size: 0.78rem; color: rgba(255,255,255,0.6); max-width: 240px; }
+
+.lb-done { width: 100%; }
+
+@keyframes lb-pop {
+  from { transform: scale(0.7); opacity: 0; }
+  to   { transform: scale(1); opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lb-box, .lb-reward { animation: none; }
+}

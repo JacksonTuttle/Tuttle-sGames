@@ -1,0 +1,291 @@
+/**
+ * lootBox.test.js — mystery boxes.
+ *
+ * The dangerous property of a loot box is that it's the only thing in the
+ * app that can hand out more than it costs. Two ways that turns into a money
+ * printer, and both are pinned here:
+ *
+ *   the roll  — uniform over Legendary's 20,001–1,000,000 would average
+ *               510,000 on a 50,000 box. The skew is what stops that, and a
+ *               skew edited "to make it more exciting" would undo it silently.
+ *   the dupe  — a duplicate refunds the ITEM'S price. If an item could ever
+ *               be worth more than the value that was rolled, the refund
+ *               would outrun the roll and the box would pay through the back
+ *               door.
+ */
+import { describe, it, expect, vi } from 'vitest';
+import fs from 'fs';
+
+vi.mock('../../firebase', () => ({ db: {}, auth: { currentUser: null } }));
+vi.mock('firebase/firestore', () => ({
+  doc: vi.fn(), getDoc: vi.fn(), updateDoc: vi.fn(), increment: vi.fn(),
+  arrayUnion: vi.fn(), serverTimestamp: vi.fn(),
+}));
+
+const {
+  LOOT_TIERS, ITEM_VALUE_FLOOR, MAX_LOOT_PRICE, MAX_LOOT_REWARD,
+  rollLootValue, lootItemPool, rollLootBox, tierById,
+} = await import('../../utils/lootBox');
+const { SHOP_ITEMS } = await import('../../utils/shop');
+
+/** Deterministic uniform stream, so a "random" test can't flake. */
+function seeded(seed = 1) {
+  let s = seed >>> 0;
+  return () => {
+    s = (s + 0x6D2B79F5) | 0;
+    let t = Math.imul(s ^ (s >>> 15), 1 | s);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const byId = Object.fromEntries(LOOT_TIERS.map(t => [t.id, t]));
+
+describe('the tiers', () => {
+  it('are the three the shop advertises, at the prices it advertises', () => {
+    expect(LOOT_TIERS.map(t => [t.id, t.price])).toEqual([
+      ['loot_common', 3000], ['loot_rare', 12000], ['loot_legendary', 50000],
+    ]);
+  });
+
+  it('cover the ranges asked for, with no gap between them', () => {
+    expect([byId.loot_common.min, byId.loot_common.max]).toEqual([0, 5000]);
+    expect([byId.loot_rare.min, byId.loot_rare.max]).toEqual([5001, 20000]);
+    expect([byId.loot_legendary.min, byId.loot_legendary.max]).toEqual([20001, 1000000]);
+  });
+
+  it('have their own colour, so a Legendary never looks like a Common', () => {
+    const tones = LOOT_TIERS.map(t => t.tone);
+    expect(tones).toEqual(['common', 'rare', 'legendary']);
+    expect(new Set(tones).size).toBe(3);
+  });
+
+  it('are looked up by id, and shrug off an unknown one', () => {
+    expect(tierById('loot_rare')).toBe(byId.loot_rare);
+    expect(tierById('nope')).toBeNull();
+  });
+});
+
+describe('rollLootValue', () => {
+  it('never leaves its tier range, at either extreme of the roll', () => {
+    for (const tier of LOOT_TIERS) {
+      expect(rollLootValue(tier, () => 0)).toBe(tier.min);
+      expect(rollLootValue(tier, () => 0.999999999)).toBeLessThanOrEqual(tier.max);
+      expect(rollLootValue(tier, () => 1)).toBe(tier.max);
+    }
+  });
+
+  it('stays inside the range across a long run', () => {
+    const rand = seeded(7);
+    for (const tier of LOOT_TIERS) {
+      for (let i = 0; i < 3000; i++) {
+        const v = rollLootValue(tier, rand);
+        expect(v).toBeGreaterThanOrEqual(tier.min);
+        expect(v).toBeLessThanOrEqual(tier.max);
+      }
+    }
+  });
+
+  it('pays back less than it costs, on every tier', () => {
+    // The whole economy rests on this. A box that returns more than its
+    // price is an infinite coin faucet with a tap-to-open animation.
+    const rand = seeded(11);
+    for (const tier of LOOT_TIERS) {
+      let total = 0;
+      const runs = 40000;
+      for (let i = 0; i < runs; i++) total += rollLootValue(tier, rand);
+      const ev = total / runs;
+      expect(ev, `${tier.id} averages ${Math.round(ev)} on a ${tier.price} box`)
+        .toBeLessThan(tier.price);
+      // …but not so little that the box is pointless.
+      expect(ev).toBeGreaterThan(tier.price * 0.7);
+    }
+  });
+
+  it('makes the Legendary top end genuinely rare', () => {
+    // "Up to a million" has to mean rarely, not routinely.
+    const rand = seeded(3);
+    const tier = byId.loot_legendary;
+    const runs = 40000;
+    let over500k = 0;
+    for (let i = 0; i < runs; i++) if (rollLootValue(tier, rand) > 500000) over500k++;
+    expect(over500k / runs).toBeLessThan(0.03);
+    expect(over500k, 'the jackpot must still be reachable').toBeGreaterThan(0);
+  });
+});
+
+describe('lootItemPool', () => {
+  it('never offers an item dearer than the value rolled', () => {
+    // This is the duplicate guard: a dupe refunds the item's price, so an
+    // item above the roll would pay more than the roll ever could.
+    for (const tier of LOOT_TIERS) {
+      for (const value of [tier.min, 3000, 12000, 50000, 250000, tier.max]) {
+        for (const item of lootItemPool(tier, value)) {
+          expect(item.price, `${item.id} at value ${value}`).toBeLessThanOrEqual(value);
+        }
+      }
+    }
+  });
+
+  it('offers nothing worth far less than the roll', () => {
+    const tier = byId.loot_legendary;
+    for (const item of lootItemPool(tier, 100000)) {
+      expect(item.price).toBeGreaterThanOrEqual(100000 * ITEM_VALUE_FLOOR);
+    }
+  });
+
+  it('never offers a 1-of-1 tag', () => {
+    // Owning one means holding a claim doc in shopTags; a box can't create
+    // that, and handing the id out would put two players in one tag.
+    for (const tier of LOOT_TIERS) {
+      for (const value of [1000, 15000, 60000, 1000000]) {
+        for (const item of lootItemPool(tier, value)) {
+          expect(item.type, `${item.id} is a tag`).not.toBe('tag');
+        }
+      }
+    }
+  });
+
+  it('finds something real in every tier, or the tier only ever pays coins', () => {
+    for (const tier of LOOT_TIERS) {
+      const anywhere = [];
+      for (let v = tier.min; v <= tier.max; v += Math.max(1, Math.floor((tier.max - tier.min) / 200))) {
+        anywhere.push(...lootItemPool(tier, v));
+      }
+      expect(anywhere.length, `${tier.id} can never pay an item`).toBeGreaterThan(0);
+    }
+  });
+});
+
+describe('rollLootBox', () => {
+  it('pays coins when no item fits the roll', () => {
+    const tier = byId.loot_common;
+    // Value 1 — nothing in the catalogue is that cheap.
+    const r = rollLootBox(tier, [], () => 0.0000001);
+    expect(r.kind).toBe('coins');
+    expect(r.item).toBeNull();
+  });
+
+  it('hands over a new item without coins', () => {
+    const rand = seeded(5);
+    let found = null;
+    for (let i = 0; i < 500 && !found; i++) {
+      const r = rollLootBox(byId.loot_rare, [], rand);
+      if (r.kind === 'item') found = r;
+    }
+    expect(found, 'no item in 500 rare boxes').toBeTruthy();
+    expect(found.coins).toBe(0);
+    expect(found.item.price).toBeLessThanOrEqual(found.value);
+  });
+
+  it('sells a duplicate back at the ITEM price, not the box price', () => {
+    // The exact case asked for: 50,000 box, a 25,000 item you already own,
+    // 25,000 back — not 50,000.
+    const owned = SHOP_ITEMS.map(i => i.id);
+    const rand = seeded(9);
+    let dupe = null;
+    for (let i = 0; i < 2000 && !dupe; i++) {
+      const r = rollLootBox(byId.loot_legendary, owned, rand);
+      if (r.kind === 'duplicate') dupe = r;
+    }
+    expect(dupe, 'no duplicate in 2000 boxes with a full inventory').toBeTruthy();
+    expect(dupe.coins).toBe(dupe.item.price);
+    expect(dupe.coins).not.toBe(byId.loot_legendary.price);
+  });
+
+  it('never refunds a duplicate for more than the value rolled', () => {
+    // The back-door money printer. Run every tier against a full inventory.
+    const owned = SHOP_ITEMS.map(i => i.id);
+    const rand = seeded(13);
+    for (const tier of LOOT_TIERS) {
+      for (let i = 0; i < 5000; i++) {
+        const r = rollLootBox(tier, owned, rand);
+        expect(r.coins, `${tier.id} paid ${r.coins} on a roll of ${r.value}`)
+          .toBeLessThanOrEqual(r.value);
+      }
+    }
+  });
+
+  it('still loses money over a long run against a full inventory', () => {
+    // Owning everything turns every item into a cash refund — the worst
+    // case for the house, and it still has to be a losing bet.
+    const owned = SHOP_ITEMS.map(i => i.id);
+    const rand = seeded(17);
+    for (const tier of LOOT_TIERS) {
+      let total = 0;
+      const runs = 20000;
+      for (let i = 0; i < runs; i++) total += rollLootBox(tier, owned, rand).coins;
+      expect(total / runs, `${tier.id} is profitable to farm`).toBeLessThan(tier.price);
+    }
+  });
+});
+
+describe('firestore.rules agreement', () => {
+  const rules = fs.readFileSync('firestore.rules', 'utf8');
+  const fn = rules.slice(rules.indexOf('function isValidLootBoxOpen'),
+    rules.indexOf('// Word Hunt "Play for Fun" payout'));
+
+  it('bounds a single open by what the dearest box costs and pays', () => {
+    expect(fn).toContain(`dCoins >= -${MAX_LOOT_PRICE}`);
+    expect(fn).toContain(`dCoins <= ${MAX_LOOT_REWARD}`);
+  });
+
+  it('counts each open, so one write is one box', () => {
+    expect(fn).toContain("after.get('lootOpens', 0) == before.get('lootOpens', 0) + 1");
+  });
+
+  it('rate-limits off server time, not a client clock', () => {
+    expect(fn).toContain('request.time ==');
+    expect(fn).toContain("duration.value(3, 's')");
+  });
+
+  it('lets at most one real, unowned item in and nothing out', () => {
+    expect(fn).toContain('newInv.hasAll(oldInv)');
+    expect(fn).toContain('!(newInv[newInv.size() - 1] in oldInv)');
+    expect(fn).toContain('newInv[newInv.size() - 1] in shopItemPrices()');
+  });
+
+  it('protects the counter and the cooldown stamp', () => {
+    const block = rules.match(/function protectedUserFields\(\)\s*\{(.*?)\n {4}\}/s)[1];
+    expect(block).toContain("'lootOpens'");
+    expect(block).toContain("'lootLastOpenAt'");
+  });
+
+  it('is reachable — the clause exists in the update dispatch', () => {
+    expect(rules).toContain(
+      "affected.hasOnly(['coins', 'lootOpens', 'lootLastOpenAt', 'inventory'])");
+  });
+});
+
+describe('opening, as written', () => {
+  const src = fs.readFileSync('src/utils/lootBox.js', 'utf8');
+  const opener = fs.readFileSync('src/components/LootBoxOpener.jsx', 'utf8');
+
+  it('pays before the animation, so a closed screen costs nothing', () => {
+    const fn = src.slice(src.indexOf('export async function openLootBox'));
+    expect(fn.indexOf('await updateDoc')).toBeLessThan(fn.length);
+    expect(fn).toContain('return result;');
+    // The opener only displays — it must not decide or write anything.
+    expect(opener).not.toContain('rollLootBox');
+    expect(opener).not.toContain('updateDoc');
+  });
+
+  it('adds the item only when it is genuinely new', () => {
+    const fn = src.slice(src.indexOf('export async function openLootBox'));
+    expect(fn).toContain("if (result.kind === 'item') update.inventory = arrayUnion(result.item.id)");
+  });
+
+  it('refuses guests, who hold no balance', () => {
+    expect(src).toContain('if (isGuest()) throw new Error');
+  });
+
+  it('takes five taps, and shows how many are left', () => {
+    expect(opener).toContain('TAPS_TO_OPEN = 5');
+    expect(opener).toContain('lb-pip');
+    expect(opener).toContain('more tap');
+  });
+
+  it('cracks the box a bit more each tap', () => {
+    expect(opener).toContain('CRACKS.slice(0, taps)');
+  });
+});

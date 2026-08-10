@@ -1,0 +1,113 @@
+import { useState } from 'react';
+import { playCardPlaceSound, playBJWinSound, playRoundEndSound } from '../utils/sound';
+
+/**
+ * LootBoxOpener — the five taps between paying and finding out.
+ *
+ * The reward is already decided and already paid when this mounts (see
+ * openLootBox). Nothing here can change it, which is the point: closing the
+ * screen mid-way costs the player nothing, and no outcome depends on
+ * finishing an animation.
+ *
+ * Each tap adds a crack and shakes the box, so the progress is visible
+ * without a counter — though there's a counter too, because a box that looks
+ * broken but isn't open yet is the kind of thing people tap once and give up
+ * on.
+ */
+export const TAPS_TO_OPEN = 5;
+
+// Where the cracks run. Each tap reveals one more, so the box visibly comes
+// apart rather than just wobbling.
+const CRACKS = [
+  'M50 6 L46 30 L54 44 L48 62',
+  'M50 6 L58 26 L52 40 L62 58 L56 78',
+  'M14 40 L34 46 L46 40 L52 52',
+  'M86 44 L66 48 L56 42 L50 54',
+  'M50 94 L46 74 L54 62 L48 50',
+];
+
+export default function LootBoxOpener({ tier, result, onClose }) {
+  const [taps, setTaps] = useState(0);
+  const opened = taps >= TAPS_TO_OPEN;
+
+  const tap = () => {
+    if (opened) return;
+    const next = taps + 1;
+    setTaps(next);
+    if (next >= TAPS_TO_OPEN) {
+      // A dud is still an outcome — it just shouldn't sound like a win.
+      if (result.kind === 'coins' && result.coins === 0) playRoundEndSound();
+      else playBJWinSound();
+    } else {
+      playCardPlaceSound();
+    }
+  };
+
+  const left = TAPS_TO_OPEN - taps;
+
+  return (
+    <div className="golf-modal-overlay" onClick={opened ? onClose : undefined}>
+      <div className={`golf-modal lb-modal lb-${tier.tone}`} onClick={e => e.stopPropagation()}>
+        {!opened ? (
+          <>
+            <h3>{tier.name}</h3>
+            <button
+              className={`lb-box lb-${tier.tone}`}
+              onClick={tap}
+              /* Re-keyed each tap so the shake animation replays. */
+              key={taps}
+              aria-label={`Tap to open — ${left} to go`}
+            >
+              <span className="lb-box-icon">{tier.icon}</span>
+              <svg className="lb-cracks" viewBox="0 0 100 100" aria-hidden="true">
+                {CRACKS.slice(0, taps).map((d, i) => (
+                  <path key={i} d={d} />
+                ))}
+              </svg>
+            </button>
+            <p className="lb-hint">
+              {taps === 0 ? 'Tap the box to open it' : `${left} more tap${left === 1 ? '' : 's'}`}
+            </p>
+            <div className="lb-progress">
+              {Array.from({ length: TAPS_TO_OPEN }, (_, i) => (
+                <span key={i} className={`lb-pip${i < taps ? ' hit' : ''}`} />
+              ))}
+            </div>
+          </>
+        ) : (
+          <>
+            <h3>{rewardTitle(result)}</h3>
+            <div className={`lb-reward lb-${tier.tone}`}>
+              <span className="lb-reward-icon">{rewardIcon(result)}</span>
+              <span className="lb-reward-main">{rewardMain(result)}</span>
+              <span className="lb-reward-sub">{rewardSub(result)}</span>
+            </div>
+            <button className="golf-btn primary lb-done" onClick={onClose}>Nice</button>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function rewardTitle(r) {
+  if (r.kind === 'item') return 'You got an item!';
+  if (r.kind === 'duplicate') return 'Duplicate — sold back';
+  return r.coins > 0 ? 'You got coins!' : 'Empty box';
+}
+
+function rewardIcon(r) {
+  if (r.kind === 'coins') return r.coins > 0 ? '🪙' : '🕸️';
+  return r.item.icon || '🎁';
+}
+
+function rewardMain(r) {
+  if (r.kind === 'item') return r.item.name;
+  return `🪙 ${r.coins.toLocaleString()}`;
+}
+
+function rewardSub(r) {
+  if (r.kind === 'item') return 'Equip it from your Inventory';
+  if (r.kind === 'duplicate') return `You already own ${r.item.name} — refunded at its shop price`;
+  return r.coins > 0 ? 'Straight into your balance' : 'Nothing in this one. Better luck next time!';
+}

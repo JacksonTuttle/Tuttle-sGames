@@ -40,6 +40,7 @@ service cloud.firestore {
               'wordHuntWins', 'wordHuntRunnerUps', 'wordHuntThirds', 'wordHuntPlacementsThrough',
               'bjLastSettledRound', 'bjBustRound', 'bjBustPaid', 'crapsLastRollAt', 'rouletteLastSpinAt',
               'slotsLastSpinAt', 'dgLastHoleAwardAt', 'whFunLastAwardAt',
+              'lootOpens', 'lootLastOpenAt',
               'slotsJackpotWonAt', 'slotsMiniWins', 'slotsMinorWins', 'slotsMajorWins', 'slotsGrandWins',
               'inventory', 'equipped', 'lastGolfRetryDate', 'lastRacerRetryDate',
               'pendingCustomTag', 'guest'];
@@ -454,6 +455,40 @@ service cloud.firestore {
         && cooledDown;
     }
 
+    // Loot boxes — see src/utils/lootBox.js.
+    //
+    // The outcome is rolled on the client, like every other payout here, so
+    // what the rule enforces is the SHAPE of one open rather than the honesty
+    // of the roll:
+    //   · coins move by no less than -(dearest box) and no more than the
+    //     largest reward any box can pay,
+    //   · the open counter advances by exactly one, so a write is one box,
+    //   · at most one open per 3 seconds of unforgeable server time,
+    //   · at most ONE item is added, it must be a real catalogue item, and it
+    //     must not already be owned — a duplicate pays coins instead, never a
+    //     second copy.
+    //
+    // Nothing may leave the inventory: a box that could remove an item would
+    // let a crafted write launder an unwanted one.
+    function isValidLootBoxOpen(before, after) {
+      let dCoins = after.get('coins', 100) - before.get('coins', 100);
+      let prevAt = before.get('lootLastOpenAt', timestamp.date(1970, 1, 1));
+      let cooledDown = request.time == after.get('lootLastOpenAt', timestamp.date(1970, 1, 1))
+        && request.time > prevAt + duration.value(3, 's');
+      let oldInv = before.get('inventory', []);
+      let newInv = after.get('inventory', []);
+      let grew = newInv.size() == oldInv.size() + 1;
+      return cooledDown
+        && after.get('lootOpens', 0) == before.get('lootOpens', 0) + 1
+        && dCoins >= -50000
+        && dCoins <= 1000000
+        && newInv.hasAll(oldInv)
+        && (newInv.size() == oldInv.size()
+            || (grew
+                && !(newInv[newInv.size() - 1] in oldInv)
+                && newInv[newInv.size() - 1] in shopItemPrices()));
+    }
+
     // Word Hunt "Play for Fun" payout: 1 coin per 100 points.
     //
     // The points are self-reported, like every score in this app, so what the
@@ -544,6 +579,8 @@ service cloud.firestore {
         || (affected.hasOnly(['coins', 'lastBonusDate', 'lastDailyBonusAt', 'bonusStreak']) && isValidBonusClaim(before, after))
         || (affected.hasOnly(['coins', 'dgLastHoleAwardAt']) && isValidGolfHoleCoinAward(before, after))
         || (affected.hasOnly(['coins', 'whFunLastAwardAt']) && isValidWordHuntFunAward(before, after))
+        || (affected.hasOnly(['coins', 'lootOpens', 'lootLastOpenAt', 'inventory'])
+              && isValidLootBoxOpen(before, after))
         || (affected.hasOnly(['coins', 'slotsJackpotWonAt', 'slotsMiniWins', 'slotsMinorWins', 'slotsMajorWins'])
               && isValidJackpotFixedTierWin(before, after))
         || (affected.hasOnly(['golfPlayed', 'golfBestScore', 'golfBestScoreToPar', 'golfBestDate']) && isValidGolfStatsBump(before, after))

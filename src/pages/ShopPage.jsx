@@ -14,6 +14,8 @@ import { setActiveGame, clearActiveGame } from '../utils/friends';
 import GuestUpsell from '../components/GuestUpsell';
 import ConfirmModal from '../components/ConfirmModal';
 import LoadingDots from '../components/LoadingDots';
+import LootBoxOpener from '../components/LootBoxOpener';
+import { LOOT_TIERS, openLootBox } from '../utils/lootBox';
 import { SHOP_ITEMS, TYPE_LABELS, EQUIP_SLOTS, TAG_RESELL_PRICE, itemById, purchaseItem, equipItem, resellTag, listenTagClaims } from '../utils/shop';
 import {
   CUSTOM_TAG_PRICE, CUSTOM_TAG_MAX_LEN, CUSTOM_TAG_RESELL_PRICE, slugify,
@@ -265,6 +267,12 @@ export default function ShopPage() {
   const [myTagReqs, setMyTagReqs] = useState([]);
   const [customConfirm, setCustomConfirm] = useState(null);
 
+  // Loot boxes: the tier awaiting confirmation, and the already-paid result
+  // being opened. `opening` holds both because the opener needs the tier's
+  // colours as well as what was inside.
+  const [lootConfirm, setLootConfirm] = useState(null);
+  const [opening, setOpening] = useState(null);
+
   // Which category sections are open. Sections start CLOSED so the shop opens
   // as a short list of headings you can scan in one screen instead of ~80
   // cards to scroll past; each header carries its item count so a closed
@@ -381,6 +389,22 @@ export default function ShopPage() {
     setBusy(false);
   };
 
+  const doOpenLootBox = async (tier) => {
+    setLootConfirm(null);
+    setBusy(true);
+    try {
+      // Pays first, animates second — see openLootBox. Closing the opener
+      // early can't cost anyone their reward.
+      const result = await openLootBox(uid, tier);
+      setOpening({ tier, result });
+    } catch (e) {
+      console.error('Loot box open failed:', e);
+      showToast(e?.message === 'Not enough coins' ? 'Not enough coins!'
+        : `Couldn't open that${e?.code ? ` (${e.code})` : ''} — check connection.`);
+    }
+    setBusy(false);
+  };
+
   const groups = Object.keys(TYPE_LABELS);
 
   return (
@@ -420,6 +444,44 @@ export default function ShopPage() {
           {anyOpen ? 'Collapse all' : 'Expand all'}
         </button>
       </div>
+
+      {tab === 'shop' && (
+        <div className="shop-group">
+          <button
+            className="shop-section-toggle"
+            onClick={() => toggleGroup('lootBox')}
+            aria-expanded={!!openGroups.lootBox}
+          >
+            <span className="shop-section-label">Loot Boxes</span>
+            <span className="shop-section-count">{LOOT_TIERS.length}</span>
+            {openGroups.lootBox ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
+          </button>
+          {openGroups.lootBox && LOOT_TIERS.map(tier => (
+            <div key={tier.id} className={`shop-card lb-card-${tier.tone}`}>
+              <div className={`shop-prev lb-prev lb-${tier.tone}`}>{tier.icon}</div>
+              <div className="shop-card-info">
+                <div className="shop-card-name">
+                  {tier.name}
+                  <span className={`lb-tier-chip lb-${tier.tone}`}>
+                    {tier.tone.toUpperCase()}
+                  </span>
+                </div>
+                <div className="shop-card-desc">
+                  {tier.desc} Coins or an item — one you already own is sold
+                  back at its shop price.
+                </div>
+              </div>
+              <button
+                className="shop-buy-btn"
+                disabled={guest || busy || coins < tier.price}
+                onClick={() => setLootConfirm(tier)}
+              >
+                🪙 {tier.price.toLocaleString()}
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
 
       {tab === 'shop' && groups.map(type => {
         // A unique item claimed by someone else vanishes from the shop
@@ -594,6 +656,28 @@ export default function ShopPage() {
       )}
 
       {toast && <div className="shop-toast">{toast}</div>}
+
+      {lootConfirm && (
+        <ConfirmModal
+          title={`Open a ${lootConfirm.name}?`}
+          message={`${lootConfirm.price.toLocaleString()} coins for one box. The reward is `
+            + `anywhere from ${lootConfirm.min.toLocaleString()} to `
+            + `${lootConfirm.max.toLocaleString()} — coins, or an item worth about that much. `
+            + `Big rewards are rare; on average a box pays back less than it costs.`}
+          actions={[
+            { label: `Open for 🪙 ${lootConfirm.price.toLocaleString()}`, className: 'golf-btn', onClick: () => doOpenLootBox(lootConfirm) },
+            { label: 'Cancel', className: 'golf-modal-btn', onClick: () => setLootConfirm(null) },
+          ]}
+        />
+      )}
+
+      {opening && (
+        <LootBoxOpener
+          tier={opening.tier}
+          result={opening.result}
+          onClose={() => setOpening(null)}
+        />
+      )}
 
       {customConfirm && (
         <ConfirmModal
