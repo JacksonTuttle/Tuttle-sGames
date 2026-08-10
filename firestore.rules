@@ -39,7 +39,7 @@ service cloud.firestore {
               'racerWins', 'racerRunnerUps', 'racerThirds', 'racerPlacementsThrough',
               'wordHuntWins', 'wordHuntRunnerUps', 'wordHuntThirds', 'wordHuntPlacementsThrough',
               'bjLastSettledRound', 'bjBustRound', 'bjBustPaid', 'crapsLastRollAt', 'rouletteLastSpinAt',
-              'slotsLastSpinAt', 'dgLastHoleAwardAt',
+              'slotsLastSpinAt', 'dgLastHoleAwardAt', 'whFunLastAwardAt',
               'slotsJackpotWonAt', 'slotsMiniWins', 'slotsMinorWins', 'slotsMajorWins', 'slotsGrandWins',
               'inventory', 'equipped', 'lastGolfRetryDate', 'lastRacerRetryDate',
               'pendingCustomTag', 'guest'];
@@ -454,6 +454,27 @@ service cloud.firestore {
         && cooledDown;
     }
 
+    // Word Hunt "Play for Fun" payout: 1 coin per 100 points.
+    //
+    // The points are self-reported, like every score in this app, so what the
+    // rule can actually enforce is the SHAPE of the faucet rather than the
+    // honesty of one round: at most FUN_ROUND_COIN_CAP (500) per award, and
+    // at most one award per 30 seconds of unforgeable server time. A round
+    // takes 93 seconds to play, so the cooldown never bites a real player —
+    // it just stops the payout being spammed in a loop.
+    //
+    // 500 is far past any real round (50,000 points in 90 seconds), and the
+    // client's own cap must match it or a huge score would be silently
+    // refused — see FUN_ROUND_COIN_CAP in wordHunt/utils/gameLogic.js.
+    function isValidWordHuntFunAward(before, after) {
+      let dCoins = after.get('coins', 100) - before.get('coins', 100);
+      let prevAt = before.get('whFunLastAwardAt', timestamp.date(1970, 1, 1));
+      let cooledDown = request.time == after.get('whFunLastAwardAt', timestamp.date(1970, 1, 1))
+        && request.time > prevAt + duration.value(30, 's');
+      return dCoins > 0 && dCoins <= 500
+        && cooledDown;
+    }
+
     // Slots progressive jackpot — Mini/Minor/Major are flat fixed amounts
     // (see JACKPOT_TIER_AMOUNTS in gameLogic.js), each gated by its own
     // exact win-counter field so a client can't, say, pay itself 50000
@@ -522,6 +543,7 @@ service cloud.firestore {
         || (affected.hasOnly(['winStreak', 'longestWinStreak', 'stats', 'coins', 'lastWinAt']) && isValidStreakUpdate(before, after))
         || (affected.hasOnly(['coins', 'lastBonusDate', 'lastDailyBonusAt', 'bonusStreak']) && isValidBonusClaim(before, after))
         || (affected.hasOnly(['coins', 'dgLastHoleAwardAt']) && isValidGolfHoleCoinAward(before, after))
+        || (affected.hasOnly(['coins', 'whFunLastAwardAt']) && isValidWordHuntFunAward(before, after))
         || (affected.hasOnly(['coins', 'slotsJackpotWonAt', 'slotsMiniWins', 'slotsMinorWins', 'slotsMajorWins'])
               && isValidJackpotFixedTierWin(before, after))
         || (affected.hasOnly(['golfPlayed', 'golfBestScore', 'golfBestScoreToPar', 'golfBestDate']) && isValidGolfStatsBump(before, after))

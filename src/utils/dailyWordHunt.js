@@ -11,11 +11,39 @@
  *     player could read the raw collection early, accepted like the
  *     app's other client-trust trade-offs.
  */
-import { collection, doc, setDoc, getDoc, getDocs, writeBatch, query, where, orderBy, limit, onSnapshot } from 'firebase/firestore';
+import { collection, doc, setDoc, getDoc, getDocs, writeBatch, query, where, orderBy, limit, onSnapshot, updateDoc, increment, serverTimestamp } from 'firebase/firestore';
 import { db } from '../firebase';
 import { todayDateStr, PLACEMENT_COINS, commitPlacements } from './dailyGolf';
+import { isGuest } from './guest';
 
 export { todayDateStr };
+
+/**
+ * Pays out a Play for Fun round: 1 coin per 100 points.
+ *
+ * Same shape as settleGolfHoleCoins — a plain increment plus a
+ * server-timestamped rate-limit field, because that timestamp is the only
+ * part of the write a client cannot forge. The rule bounds the amount and
+ * requires the field to advance, so the size of the payout is capped and its
+ * frequency is too; the points themselves are self-reported, like every
+ * other score in this app.
+ *
+ * Guests are refused here rather than at the call site as well: they hold no
+ * balance by design, and `coins` is a protected field their session cannot
+ * write anyway.
+ */
+export async function awardFunRoundCoins(uid, coins) {
+  if (!uid || !(coins > 0) || isGuest()) return 0;
+  try {
+    await updateDoc(doc(db, 'users', uid), {
+      coins: increment(coins),
+      whFunLastAwardAt: serverTimestamp(),
+    });
+    return coins;
+  } catch {
+    return 0;   // best-effort: a missed payout must never cost the round
+  }
+}
 
 /** Today's official result for this player, or null if not played yet. */
 export async function fetchTodayWordHuntScore(uid) {

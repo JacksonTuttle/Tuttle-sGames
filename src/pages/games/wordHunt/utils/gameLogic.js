@@ -12,6 +12,23 @@ export const WORD_HUNT_SECONDS = 90;
 export const MIN_WORD_LEN = 3;
 export const GRID = 4;
 
+// Play for Fun pays 1 coin per 100 points — 3,900 points is 39 coins.
+// Rounded DOWN, so a round always pays a number you could have worked out
+// yourself from the score on screen.
+export const FUN_POINTS_PER_COIN = 100;
+
+// The most one for-fun round can ever pay. Not a balance dial — it's the
+// bound the security rule enforces, and the client has to agree with it or
+// a huge round would be silently refused. 50,000 points in 90 seconds is
+// far past anything a real round produces.
+export const FUN_ROUND_COIN_CAP = 500;
+
+/** Coins earned by a for-fun round scoring `points`. */
+export function coinsForFunRound(points) {
+  if (!(points > 0)) return 0;
+  return Math.min(Math.floor(points / FUN_POINTS_PER_COIN), FUN_ROUND_COIN_CAP);
+}
+
 /** 100 · 2^(len−3): 3=100, 4=200, 5=400, 6=800, 7=1600, … uncapped. */
 export function scoreForWord(word) {
   return word.length < MIN_WORD_LEN ? 0 : 100 * 2 ** (word.length - MIN_WORD_LEN);

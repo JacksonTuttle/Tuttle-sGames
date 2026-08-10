@@ -10,7 +10,7 @@
 import { describe, it, expect } from 'vitest';
 import fs from 'fs';
 import {
-  getDailyBoard, getRandomBoard, GRID,
+  getDailyBoard, getRandomBoard, GRID, coinsForFunRound, FUN_ROUND_COIN_CAP,
 } from '../../../pages/games/wordHunt/utils/gameLogic';
 import { gameLabel } from '../../../utils/gameInfo';
 
@@ -231,5 +231,84 @@ describe('guests in Word Hunt', () => {
     // Nothing in startGame's fun branch may depend on being a member.
     const start = src.slice(src.indexOf('const startGame'), src.indexOf('// ── PATH INPUT'));
     expect(start).not.toMatch(/nextMode === 'fun'[^\n]*canDaily/);
+  });
+});
+
+/**
+ * The for-fun payout: 1 coin per 100 points.
+ *
+ * This is the app's only uncapped coin faucet — every other source is once a
+ * day, or a wager you can lose. What the rule can enforce isn't the honesty
+ * of a score (nothing here can; every score in this app is self-reported)
+ * but the shape of the faucet: a bounded amount, at a bounded rate, off a
+ * server timestamp a client can't forge.
+ */
+describe('for-fun coins', () => {
+  const rules = fs.readFileSync('firestore.rules', 'utf8');
+
+  it('pays the rate the user asked for', () => {
+    expect(coinsForFunRound(3900)).toBe(39);
+    expect(coinsForFunRound(1000)).toBe(10);
+    expect(coinsForFunRound(100)).toBe(1);
+  });
+
+  it('rounds down, so the number always follows from the score on screen', () => {
+    expect(coinsForFunRound(3999)).toBe(39);
+    expect(coinsForFunRound(99)).toBe(0);
+  });
+
+  it('pays nothing for a scoreless round, and never a negative', () => {
+    expect(coinsForFunRound(0)).toBe(0);
+    expect(coinsForFunRound(-500)).toBe(0);
+    expect(coinsForFunRound(null)).toBe(0);
+    expect(coinsForFunRound(undefined)).toBe(0);
+  });
+
+  it('caps a single round, matching the bound the rule enforces', () => {
+    // A client asking for more than the rule allows is refused outright, so
+    // an uncapped client would turn a huge score into NO coins at all.
+    expect(coinsForFunRound(10_000_000)).toBe(FUN_ROUND_COIN_CAP);
+    const m = rules.match(/function isValidWordHuntFunAward[\s\S]*?dCoins <= (\d+)/);
+    expect(m, 'isValidWordHuntFunAward missing from firestore.rules').toBeTruthy();
+    expect(Number(m[1])).toBe(FUN_ROUND_COIN_CAP);
+  });
+
+  it('is rate-limited off server time, not a client clock', () => {
+    const fn = rules.slice(rules.indexOf('function isValidWordHuntFunAward'),
+      rules.indexOf('// Slots progressive jackpot'));
+    expect(fn).toContain('request.time ==');
+    expect(fn).toContain("duration.value(30, 's')");
+  });
+
+  it('cannot move anything but coins and its own timestamp', () => {
+    expect(rules).toContain(
+      "affected.hasOnly(['coins', 'whFunLastAwardAt']) && isValidWordHuntFunAward(before, after)");
+  });
+
+  it('protects the rate-limit field from a free-form self-write', () => {
+    // Resettable, the cooldown would be worth nothing.
+    const block = rules.match(/function protectedUserFields\(\)\s*\{(.*?)\n {4}\}/s)[1];
+    expect(block).toContain("'whFunLastAwardAt'");
+  });
+
+  it('pays nobody for the daily board, which has its own placement coins', () => {
+    const finish = src.slice(src.indexOf('const finishGame'), src.indexOf('// The ticker polls'));
+    const funBranch = finish.slice(finish.indexOf("modeRef.current === 'fun'"), finish.indexOf('const u = auth.currentUser'));
+    expect(funBranch).toContain('awardFunRoundCoins');
+    // The daily path below must not reach it.
+    expect(finish.slice(finish.indexOf('const u = auth.currentUser'))).not.toContain('awardFunRoundCoins');
+  });
+
+  it('refuses guests at the helper, not only at the call site', () => {
+    const util = fs.readFileSync('src/utils/dailyWordHunt.js', 'utf8');
+    const fn = util.slice(util.indexOf('export async function awardFunRoundCoins'));
+    expect(fn.slice(0, 400)).toContain('isGuest()');
+  });
+
+  it('never lets a failed payout break the round', () => {
+    const util = fs.readFileSync('src/utils/dailyWordHunt.js', 'utf8');
+    const fn = util.slice(util.indexOf('export async function awardFunRoundCoins'),
+      util.indexOf("/** Today's official result"));
+    expect(fn).toContain('catch');
   });
 });
