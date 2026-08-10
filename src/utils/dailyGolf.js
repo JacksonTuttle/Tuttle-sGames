@@ -17,7 +17,15 @@ export async function settleGolfHoleCoins(uid, amount) {
 
 // Daily placement payout: 1st/2nd/3rd on the day's leaderboard earns coins
 // once that day is over (see settleDailyPlacements below).
-export const PLACEMENT_COINS = { 1: 500, 2: 250, 3: 100 };
+//
+// This is where the economy's real money lives, and deliberately so. Every
+// other faucet is bounded by a rate limit, which means its ceiling is set by
+// how fast a script could call it rather than by how well anyone played.
+// Placements have no such problem: the watermark means a period can be paid
+// exactly once, ever, so the payout can be as large as the design wants
+// without opening anything. Beating everyone at a game should be the best
+// money in the app, and now it is.
+export const PLACEMENT_COINS = { 1: 5000, 2: 2500, 3: 1000 };
 
 /**
  * Atomically commit a placement catch-up.
@@ -157,9 +165,11 @@ export function listenWeeklyLeaderboard(weekStr, callback) {
   return onSnapshot(q, snap => callback(snap.docs.map(d => d.data())), () => callback([]));
 }
 
-// Weekly placement payout — bigger than the daily's 500/250/100 since a week
-// of unlimited attempts is a much longer competition to win.
-export const WEEKLY_PLACEMENT_COINS = { 1: 1500, 2: 1000, 3: 500 };
+// Weekly placement payout — bigger than the daily's 5,000/2,500/1,000 since a
+// week of unlimited attempts is a much longer competition to win. Taking the
+// week is the single biggest thing anyone can earn in one go, which is what a
+// week-long competition ought to be worth.
+export const WEEKLY_PLACEMENT_COINS = { 1: 20000, 2: 10000, 3: 5000 };
 
 // Admin course override for the CURRENT week — same pattern as the daily's
 // dailyGolfCourses doc, keyed by the week string so it naturally expires

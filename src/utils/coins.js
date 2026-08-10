@@ -2,9 +2,10 @@
  * coins.js — the app-wide play-money currency (no real value), stored as
  * `coins` / `lastBonusDate` on each user's `users/{uid}` Firestore doc.
  *
- * Every day at midnight Central Time a fresh +100 bonus unlocks (same clock
- * as the Daily Golf course rollover). Coins are spent in Blackjack today and
- * any future games that want a wager.
+ * Every day at midnight Central Time a fresh bonus unlocks (same clock as the
+ * Daily Golf course rollover), and it DOUBLES for every day of the streak up
+ * to a cap. Coins are spent in the wagering games, the shop and the loot
+ * boxes.
  */
 import { doc, getDoc, getDocs, onSnapshot, setDoc, updateDoc, increment, serverTimestamp, collection, query, limit } from 'firebase/firestore';
 import { db } from '../firebase';
@@ -12,6 +13,30 @@ import { isGuest } from './guest';
 
 export const STARTING_COINS = 100;
 export const DAILY_BONUS_AMOUNT = 100;
+
+/**
+ * The streak bonus DOUBLES each consecutive day: 100, 200, 400, 800, 1,600,
+ * 3,200, 6,400, 12,800 — then flat at the cap.
+ *
+ * Doubling is the whole point. A linear streak pays 100 more for turning up
+ * on day 30 than on day 29, which is no reason at all to keep a streak alive;
+ * doubling means the day you'd skip is always worth more than every day
+ * you've already banked put together. Missing a day resets you to 100, and
+ * that's the sting that brings people back.
+ *
+ * It also has to stop, or day 30 pays 5 billion. The cap is what turns the
+ * curve into a ceiling you climb to inside nine days and then hold.
+ */
+export const DAILY_BONUS_CAP = 25000;
+
+/** Day 9 (100 · 2^8 = 25,600) is the first that would clear the cap. */
+export const DAILY_BONUS_MAX_STREAK_DAY = 9;
+
+/** What a claim on day `streak` of a run pays. */
+export function bonusForStreak(streak) {
+  if (!(streak > 0)) return 0;
+  return Math.min(DAILY_BONUS_AMOUNT * 2 ** (streak - 1), DAILY_BONUS_CAP);
+}
 
 /** Today's date string (YYYY-MM-DD) in Central Time — bonus resets at midnight CT. */
 export function bonusDateStr() {
@@ -29,12 +54,12 @@ function bonusYesterdayStr() {
 
 /** Streak-scaled bonus: claiming on the day right after your last claim
  *  extends the streak (+1), any gap resets it to 1 — so the payout is
- *  DAILY_BONUS_AMOUNT * streak (100, then 200, then 300, ...). */
-function nextBonusStreak(lastBonusDate, bonusStreak) {
+ *  bonusForStreak of that (100, 200, 400, 800, ... to the cap). */
+export function nextBonusStreak(lastBonusDate, bonusStreak) {
   return lastBonusDate === bonusYesterdayStr() ? (bonusStreak || 0) + 1 : 1;
 }
 export function nextBonusAmount(lastBonusDate, bonusStreak) {
-  return DAILY_BONUS_AMOUNT * nextBonusStreak(lastBonusDate, bonusStreak);
+  return bonusForStreak(nextBonusStreak(lastBonusDate, bonusStreak));
 }
 
 /**
@@ -121,8 +146,8 @@ export function secondsUntilNextBonus() {
 
 /**
  * Claims today's streak-scaled coin bonus if it hasn't been claimed since
- * midnight CT: DAILY_BONUS_AMOUNT * streak, where the streak extends by 1
- * when the last claim was yesterday and resets to 1 on any gap. Returns
+ * midnight CT: bonusForStreak(streak), where the streak extends by 1 when the
+ * last claim was yesterday and resets to 1 on any gap. Returns
  * `{ claimed, amount, streak }`. Throws only on genuine failures (network
  * etc.) so callers can surface a retry message.
  *
@@ -141,7 +166,7 @@ export async function claimDailyBonus(uid, _retried = false) {
     const snap = await getDoc(ref);
     const data = snap.exists() ? snap.data() : {};
     const streak = nextBonusStreak(data.lastBonusDate || null, data.bonusStreak || 0);
-    const amount = DAILY_BONUS_AMOUNT * streak;
+    const amount = bonusForStreak(streak);
     await updateDoc(ref, {
       coins: increment(amount),
       lastBonusDate: bonusDateStr(),

@@ -11,6 +11,7 @@ import { describe, it, expect } from 'vitest';
 import fs from 'fs';
 import {
   getDailyBoard, getRandomBoard, GRID, coinsForRound, ROUND_COIN_CAP,
+  funCoinsForRound, FUN_DAILY_COIN_CAP, POINTS_PER_COIN,
 } from '../../../pages/games/wordHunt/utils/gameLogic';
 import { gameLabel } from '../../../utils/gameInfo';
 
@@ -247,14 +248,14 @@ describe('per-round coins', () => {
   const rules = fs.readFileSync('firestore.rules', 'utf8');
 
   it('pays the rate the user asked for', () => {
-    expect(coinsForRound(3900)).toBe(39);
-    expect(coinsForRound(1000)).toBe(10);
-    expect(coinsForRound(100)).toBe(1);
+    expect(coinsForRound(3900)).toBe(156);
+    expect(coinsForRound(1000)).toBe(40);
+    expect(coinsForRound(25)).toBe(1);
   });
 
   it('rounds down, so the number always follows from the score on screen', () => {
-    expect(coinsForRound(3999)).toBe(39);
-    expect(coinsForRound(99)).toBe(0);
+    expect(coinsForRound(3999)).toBe(159);
+    expect(coinsForRound(24)).toBe(0);
   });
 
   it('pays nothing for a scoreless round, and never a negative', () => {
@@ -268,13 +269,13 @@ describe('per-round coins', () => {
     // A client asking for more than the rule allows is refused outright, so
     // an uncapped client would turn a huge score into NO coins at all.
     expect(coinsForRound(10_000_000)).toBe(ROUND_COIN_CAP);
-    const m = rules.match(/function isValidWordHuntFunAward[\s\S]*?dCoins <= (\d+)/);
-    expect(m, 'isValidWordHuntFunAward missing from firestore.rules').toBeTruthy();
+    const m = rules.match(/function isValidWordHuntRoundAward[\s\S]*?dCoins <= (\d+)/);
+    expect(m, 'isValidWordHuntRoundAward missing from firestore.rules').toBeTruthy();
     expect(Number(m[1])).toBe(ROUND_COIN_CAP);
   });
 
   it('is rate-limited off server time, not a client clock', () => {
-    const fn = rules.slice(rules.indexOf('function isValidWordHuntFunAward'),
+    const fn = rules.slice(rules.indexOf('function isValidWordHuntRoundAward'),
       rules.indexOf('// Slots progressive jackpot'));
     expect(fn).toContain('request.time ==');
     expect(fn).toContain("duration.value(30, 's')");
@@ -282,7 +283,9 @@ describe('per-round coins', () => {
 
   it('cannot move anything but coins and its own timestamp', () => {
     expect(rules).toContain(
-      "affected.hasOnly(['coins', 'whFunLastAwardAt']) && isValidWordHuntFunAward(before, after)");
+      "affected.hasOnly(['coins', 'whFunLastAwardAt']) && isValidWordHuntRoundAward(before, after)");
+    expect(rules).toContain(
+      "affected.hasOnly(['coins', 'whFunLastAwardAt', 'whFunDate', 'whFunEarnedToday'])");
   });
 
   it('protects the rate-limit field from a free-form self-write', () => {
@@ -296,16 +299,72 @@ describe('per-round coins', () => {
     // placement coins are a separate thing that settles the next day.
     const finish = src.slice(src.indexOf('const payRound'), src.indexOf('// The ticker polls'));
     const funBranch = finish.slice(finish.indexOf("modeRef.current === 'fun'"), finish.indexOf('const u = auth.currentUser'));
-    expect(funBranch, 'the for-fun round stopped paying').toContain('payRound(points)');
+    expect(funBranch, 'the for-fun round stopped paying').toContain('payFunRound(points)');
     expect(finish.slice(finish.indexOf('const u = auth.currentUser')), 'the daily board is not paying')
       .toContain('payRound(points)');
-    // One place decides the amount, so the two boards cannot drift apart.
-    expect(finish.match(/coinsForRound\(/g) || []).toHaveLength(1);
+  });
+
+  it('stops for-fun coins at the daily allowance', () => {
+    // Play for Fun is the one mode with no natural limit — you can start
+    // another round the second one ends. Uncapped at the new rate it pays
+    // roughly 100,000 an hour, which is more than every other game in the app
+    // put together and makes all of them pointless to play.
+    expect(funCoinsForRound(2000, 0)).toBe(coinsForRound(2000));
+    expect(funCoinsForRound(2000, FUN_DAILY_COIN_CAP)).toBe(0);
+    expect(funCoinsForRound(1_000_000, FUN_DAILY_COIN_CAP - 10)).toBe(10);
+    expect(funCoinsForRound(2000, FUN_DAILY_COIN_CAP + 999)).toBe(0);
+  });
+
+  it('never pays a negative, whatever the stored total says', () => {
+    expect(funCoinsForRound(2000, -50_000)).toBe(coinsForRound(2000));
+    expect(funCoinsForRound(-5, 0)).toBe(0);
+  });
+
+  it('caps the day at the same number the rule enforces', () => {
+    // Same drift risk as the per-round cap: if the rule's number is lower,
+    // the round is refused outright and the player is paid nothing at all.
+    const fn = rules.slice(rules.indexOf('function isValidWordHuntFunAward'));
+    const m = fn.match(/earned <= (\d+)/);
+    expect(m, 'the daily cap is missing from isValidWordHuntFunAward').toBeTruthy();
+    expect(Number(m[1])).toBe(FUN_DAILY_COIN_CAP);
+    // The running total has to be a SUM, not just a bound — a rule that only
+    // checked the ceiling would let every round rewrite the total to the
+    // round's own value and never accumulate.
+    expect(fn.slice(0, 600)).toContain('earned == prevEarned +');
+  });
+
+  it('starts the allowance over when the day changes', () => {
+    const fn = rules.slice(rules.indexOf('function isValidWordHuntFunAward'));
+    expect(fn.slice(0, 600)).toContain("sameDay ? before.get('whFunEarnedToday', 0) : 0");
+  });
+
+  it('protects the daily-total fields from a free-form self-write', () => {
+    // Writable at will, the allowance would reset itself on demand.
+    const block = rules.match(/function protectedUserFields\(\)\s*\{(.*?)\n {4}\}/s)[1];
+    expect(block).toContain("'whFunDate'");
+    expect(block).toContain("'whFunEarnedToday'");
+  });
+
+  it('leaves the daily board out of the allowance entirely', () => {
+    // One round a day can't be farmed, and the daily board is the thing the
+    // game most wants people turning up for — capping it would be backwards.
+    const util = fs.readFileSync('src/utils/dailyWordHunt.js', 'utf8');
+    const daily = util.slice(util.indexOf('export async function awardRoundCoins'),
+      util.indexOf('export async function fetchFunEarnedToday'));
+    expect(daily).not.toContain('whFunEarnedToday');
+    expect(daily).not.toContain('FUN_DAILY_COIN_CAP');
+  });
+
+  it('keeps the points-per-coin rate and the cap consistent', () => {
+    // A round has 90 seconds; the cap should sit far past any real score so
+    // it never quietly clips an honest player.
+    expect(ROUND_COIN_CAP * POINTS_PER_COIN).toBeGreaterThan(30_000);
+    expect(FUN_DAILY_COIN_CAP).toBeGreaterThan(ROUND_COIN_CAP);
   });
 
   it('does not replace the daily placement coins', () => {
     // Turning up and placing are different achievements; the settle path
-    // that pays 500/250/100 must survive untouched.
+    // that pays the placement coins must survive untouched.
     expect(src).toContain('settleDailyWordHuntPlacements');
   });
 

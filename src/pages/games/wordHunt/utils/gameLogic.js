@@ -12,25 +12,43 @@ export const WORD_HUNT_SECONDS = 90;
 export const MIN_WORD_LEN = 3;
 export const GRID = 4;
 
-// Every finished round pays 1 coin per 100 points — 3,900 points is 39
+// Every finished round pays 1 coin per 25 points — 3,900 points is 156
 // coins — whichever board it was. Rounded DOWN, so the payout is always a
 // number you could have worked out yourself from the score on screen.
 //
 // The daily board pays this ON TOP of its top-3 placement coins, which
 // settle the next day. The two are unrelated: this is for turning up and
 // playing, that is for beating everyone.
-export const POINTS_PER_COIN = 100;
+export const POINTS_PER_COIN = 25;
 
 // The most a single round can ever pay. Not a balance dial — it's the bound
 // the security rule enforces, and the client has to agree with it or a huge
-// round would be silently refused. 50,000 points in 90 seconds is far past
+// round would be silently refused. 37,500 points in 90 seconds is far past
 // anything a real round produces.
-export const ROUND_COIN_CAP = 500;
+export const ROUND_COIN_CAP = 1500;
+
+// Play for Fun is the only faucet in the app with no natural limit: you can
+// play it again the moment it ends, forever. The per-round cap and the rule's
+// cooldown bound the RATE, but a rate is not a limit — left alone, an evening
+// of tapping out-earns everything else in the game put together, which makes
+// every other game pointless to play.
+//
+// So for-fun earnings stop at this much per Central day. The daily board's
+// own round is exempt: it can only be played once, so it can't be farmed, and
+// the whole point of the daily is that it's worth showing up for.
+export const FUN_DAILY_COIN_CAP = 5000;
 
 /** Coins earned by a finished round scoring `points`. */
 export function coinsForRound(points) {
   if (!(points > 0)) return 0;
   return Math.min(Math.floor(points / POINTS_PER_COIN), ROUND_COIN_CAP);
+}
+
+/** What a for-fun round actually pays once today's cap is taken into account:
+ *  the round's worth, trimmed by whatever is left of the day's allowance. */
+export function funCoinsForRound(points, earnedToday = 0) {
+  const left = Math.max(0, FUN_DAILY_COIN_CAP - Math.max(0, earnedToday));
+  return Math.min(coinsForRound(points), left);
 }
 
 /** 100 · 2^(len−3): 3=100, 4=200, 5=400, 6=800, 7=1600, … uncapped. */

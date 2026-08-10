@@ -14,12 +14,13 @@
 import { collection, doc, setDoc, getDoc, getDocs, writeBatch, query, where, orderBy, limit, onSnapshot, updateDoc, increment, serverTimestamp } from 'firebase/firestore';
 import { db } from '../firebase';
 import { todayDateStr, PLACEMENT_COINS, commitPlacements } from './dailyGolf';
+import { FUN_DAILY_COIN_CAP, funCoinsForRound } from '../pages/games/wordHunt/utils/gameLogic';
 import { isGuest } from './guest';
 
 export { todayDateStr };
 
 /**
- * Pays out a finished round — either board — at 1 coin per 100 points.
+ * Pays out a finished DAILY BOARD round at 1 coin per POINTS_PER_COIN points.
  *
  * Same shape as settleGolfHoleCoins — a plain increment plus a
  * server-timestamped rate-limit field, because that timestamp is the only
@@ -27,6 +28,9 @@ export { todayDateStr };
  * requires the field to advance, so the size of the payout is capped and its
  * frequency is too; the points themselves are self-reported, like every
  * other score in this app.
+ *
+ * No daily cap here, unlike the for-fun path: the daily board is one round a
+ * day by construction, so there's nothing to farm.
  *
  * Guests are refused here rather than at the call site as well: they hold no
  * balance by design, and `coins` is a protected field their session cannot
@@ -44,6 +48,60 @@ export async function awardRoundCoins(uid, coins) {
     return coins;
   } catch {
     return 0;   // best-effort: a missed payout must never cost the round
+  }
+}
+
+/** How much of today's Play for Fun allowance this player has already taken.
+ *  A stored total from an earlier day counts as nothing — the allowance is
+ *  per Central day, on the same clock as everything else here. */
+export async function fetchFunEarnedToday(uid) {
+  if (!uid || isGuest()) return FUN_DAILY_COIN_CAP;   // nothing left to give
+  try {
+    const snap = await getDoc(doc(db, 'users', uid));
+    const data = snap.exists() ? snap.data() : {};
+    if (data.whFunDate !== todayDateStr()) return 0;
+    return typeof data.whFunEarnedToday === 'number' ? data.whFunEarnedToday : 0;
+  } catch {
+    // Unknown rather than zero: paying out on a failed read would hand back
+    // the full allowance every round to anyone whose reads keep failing.
+    return FUN_DAILY_COIN_CAP;
+  }
+}
+
+/**
+ * Pays out a PLAY FOR FUN round, trimmed by what's left of today's allowance.
+ *
+ * Play for Fun is unlimited by design, which makes it the one payout in the
+ * app that isn't bounded by anything a player has to wait for. The running
+ * daily total is what bounds it, and it's carried in the write itself:
+ * `whFunEarnedToday` must land on exactly the old total plus this payout, and
+ * must not exceed the cap, so the rule can check the sum rather than trusting
+ * the client to have stopped.
+ *
+ * Read-then-write here, matching every other coin helper. Two tabs finishing
+ * a round at the same instant will race and one write loses — which is the
+ * safe direction, since the loser is a payout that didn't happen rather than
+ * one that happened twice.
+ *
+ * Returns what was actually paid, so the results screen can say "that's
+ * today's lot" rather than silently showing a smaller number than the round
+ * was worth.
+ */
+export async function awardFunRoundCoins(uid, points) {
+  if (!uid || isGuest()) return { paid: 0, earnedToday: FUN_DAILY_COIN_CAP };
+  const earnedToday = await fetchFunEarnedToday(uid);
+  const paid = funCoinsForRound(points, earnedToday);
+  if (paid <= 0) return { paid: 0, earnedToday };
+  try {
+    await updateDoc(doc(db, 'users', uid), {
+      coins: increment(paid),
+      whFunLastAwardAt: serverTimestamp(),
+      whFunDate: todayDateStr(),
+      whFunEarnedToday: earnedToday + paid,
+    });
+    return { paid, earnedToday: earnedToday + paid };
+  } catch {
+    return { paid: 0, earnedToday };   // best-effort, as above
   }
 }
 

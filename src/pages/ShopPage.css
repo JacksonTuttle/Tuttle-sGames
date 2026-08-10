@@ -485,6 +485,20 @@
 
 /* Marks the sections that turn over, so the ones that don't (tags, retries)
    aren't read as having quietly lost most of their stock. */
+/* The counterpart to TODAY: says out loud that this section is not on the
+   rotation and won't be gone tomorrow. */
+.shop-always-chip {
+  font-size: 0.5rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(250, 204, 21, 0.14);
+  border: 1px solid rgba(250, 204, 21, 0.45);
+  color: #fde047;
+  white-space: nowrap;
+}
+
 .shop-rotating-chip {
   font-size: 0.5rem;
   font-weight: 800;

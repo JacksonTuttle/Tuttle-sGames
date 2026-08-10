@@ -33,7 +33,6 @@ const STATUS_LABELS = {
   disabled: "Disable",
 };
 
-const GITHUB_REPO_URL = "https://github.com/JacksonTuttle/Tuttle-sGames";
 const FEEDBACK_EMAIL = "jacksontuttlemail@gmail.com";
 const FEEDBACK_SUBJECT = "TuttlesGames Feedback";
 const FEEDBACK_BODY = "Hey Jackson,\n\n";
@@ -575,14 +574,6 @@ export default function SettingsPage() {
           <button className="settings-item" onClick={handleFeedback}>
             Send Feedback
           </button>
-          <a
-            className="settings-item"
-            href={GITHUB_REPO_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            View Source on GitHub
-          </a>
         </div>
       </div>
 

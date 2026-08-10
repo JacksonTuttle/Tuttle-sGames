@@ -171,6 +171,37 @@ const RETRY_DATE_FIELD = { retry_daily_golf: 'lastGolfRetryDate', retry_daily_ra
 
 export const EQUIP_SLOTS = ['carSkin', 'golfBall', 'golfTrail', 'holeExplosion', 'cardBack', 'profileFrame', 'profileBanner', 'tag'];
 
+/**
+ * How rare an item is, read off its price.
+ *
+ * The catalogue already spanned 250 coins to 1,500,000 — a 6,000x range — but
+ * nothing on screen said so, so a Mythic and a Common sat in the same list
+ * looking like the same kind of thing with different numbers on them. Rarity
+ * is only worth having if it's visible, so this puts a name on the ladder.
+ *
+ * Derived from price rather than stored per item, for two reasons: it can
+ * never fall out of step with what something costs, and it covers the 81
+ * cosmetics that predate the loot boxes and carry no `rarity` field at all.
+ * The bands are drawn to agree exactly with the stored rarity of all 52
+ * loot-box items — which is checked, not assumed.
+ *
+ * `tone` is a loot-box tone, so the chips reuse that palette; a Mythic reads
+ * in Dark Matter's colours because it is that class of thing.
+ */
+export const RARITY_TIERS = [
+  { id: 'common',    label: 'COMMON',    tone: 'common',     under: 3500 },
+  { id: 'uncommon',  label: 'UNCOMMON',  tone: 'uncommon',   under: 10000 },
+  { id: 'rare',      label: 'RARE',      tone: 'rare',       under: 25000 },
+  { id: 'legendary', label: 'LEGENDARY', tone: 'legendary',  under: 200000 },
+  { id: 'mythic',    label: 'MYTHIC',    tone: 'darkmatter', under: Infinity },
+];
+
+export function itemRarity(item) {
+  const price = item?.price;
+  if (!(price >= 0)) return null;
+  return RARITY_TIERS.find(t => price < t.under);
+}
+
 export const itemById = (id) => SHOP_ITEMS.find(i => i.id === id) || null;
 
 /** Buy an item: coins down by exactly the price, item appended to inventory —

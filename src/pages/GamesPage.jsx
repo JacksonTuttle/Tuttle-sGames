@@ -3,7 +3,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { ChevronDown, ChevronUp } from "lucide-react";
 import { auth } from "../firebase";
 import { isAdmin, isBetaEmail, listenGameStatus, listenBetaEmails, statusFor, HIDDEN_FOR_NON_ADMIN, HIDDEN_FOR_BETA } from "../utils/admin";
-import { listenUserCoins, claimDailyBonus, canClaimDailyBonus, bonusDateStr, nextBonusAmount, currentDailyStreak, DAILY_BONUS_AMOUNT } from "../utils/coins";
+import { listenUserCoins, claimDailyBonus, canClaimDailyBonus, bonusDateStr, nextBonusStreak, bonusForStreak, currentDailyStreak, DAILY_BONUS_AMOUNT, DAILY_BONUS_CAP } from "../utils/coins";
 import { fetchStats } from "../utils/winStreak";
 import { statsHeadline } from "../utils/statsView";
 import { can, isGuest } from "../utils/guest";
@@ -229,20 +229,29 @@ export default function GamesPage({ onOpenSettings }) {
 
       {/* ── DAILY BONUS: must be claimed before anything else ── */}
       {bonusReady && (() => {
-        const upcoming = nextBonusAmount(coinsData.lastBonusDate, coinsData.bonusStreak);
-        const streakDay = upcoming / DAILY_BONUS_AMOUNT;
+        const streakDay = nextBonusStreak(coinsData.lastBonusDate, coinsData.bonusStreak);
+        const upcoming = bonusForStreak(streakDay);
+        // The reason to come back tomorrow, said in coins. It's always worth
+        // more than today until the cap, which is the entire point of a
+        // doubling streak — so the modal shows it rather than burying it.
+        const tomorrow = bonusForStreak(streakDay + 1);
+        const maxed = upcoming >= DAILY_BONUS_CAP;
         return (
         <div className="games-bonus-overlay">
           <div className="games-bonus-modal">
             <div className="games-bonus-icon">🪙</div>
             <h2 className="games-bonus-title">Daily Bonus</h2>
             <p className="games-bonus-text">
-              Your daily <strong>+{upcoming} coins</strong> are ready.
+              Your daily <strong>+{upcoming.toLocaleString()} coins</strong> are ready.
               {streakDay > 1 && <><br />Day {streakDay} streak — keep it going!</>}
-              <br />New bonus every day at midnight. Miss a day and the streak resets.
+              <br />
+              {maxed
+                ? <>You're at the daily maximum. Keep the streak alive to hold it.</>
+                : <>Come back tomorrow for <strong>+{tomorrow.toLocaleString()}</strong> — it doubles every day.</>}
+              <br />Miss a day and it resets to {DAILY_BONUS_AMOUNT}.
             </p>
             <button className="games-bonus-claim" onClick={handleClaimBonus} disabled={claimBusy}>
-              {claimBusy ? 'Claiming…' : `Claim ${upcoming} Coins`}
+              {claimBusy ? 'Claiming…' : `Claim ${upcoming.toLocaleString()} Coins`}
             </button>
             {claimError && (
               <p style={{ color: '#f87171', fontSize: '0.82rem', marginTop: 10, marginBottom: 0 }}>

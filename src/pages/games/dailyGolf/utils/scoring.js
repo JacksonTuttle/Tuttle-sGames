@@ -29,14 +29,28 @@ export function scoreLabel(diff) {
 
 /** Coins awarded for a hole result, Par or better — officially-scored
  *  rounds only (not practice). Albatross-or-better (incl. Condor) all pay
- *  the same top rate since anything past Albatross is vanishingly rare. */
+ *  the same top rate since anything past Albatross is vanishingly rare.
+ *
+ *  These were 2/4/8/10, set when the dearest thing in the shop was 3,000
+ *  coins. A whole six-hole round paid about fifteen, which next to a 2,000
+ *  loot box reads as nothing at all — playing well was worth less than
+ *  opening the app. The scale is 15x that, so a clean round is a few hundred
+ *  and a brilliant one is most of a Common box.
+ *
+ *  The top rate is also the cap the security rule enforces per award, so it
+ *  can't be raised here alone — see isValidGolfHoleCoinAward. */
 export function coinsForDiff(diff) {
-  if (diff <= -3) return 10; // Albatross or better
-  if (diff === -2) return 8;  // Eagle
-  if (diff === -1) return 4;  // Birdie
-  if (diff === 0) return 2;   // Par
+  if (diff <= -3) return 150; // Albatross or better
+  if (diff === -2) return 90; // Eagle
+  if (diff === -1) return 45; // Birdie
+  if (diff === 0) return 20;  // Par
   return 0;
 }
+
+/** The most one hole can ever pay. The rule bounds a single award by this,
+ *  so the client and firestore.rules have to agree or a great hole would be
+ *  silently refused. */
+export const MAX_HOLE_COINS = 150;
 
 /** 1 game unit ≈ 1 yard — straight-line tee→cup distance for the scorecard. */
 export function holeYards(h) {

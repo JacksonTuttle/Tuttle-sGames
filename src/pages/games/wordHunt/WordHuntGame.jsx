@@ -8,13 +8,17 @@
  *             top-3 placement coins as Daily Golf/Racer — settled the next
  *             day, on top of the per-round coins below.
  *   For Fun — a fresh random board, as many times as you like. Nothing is
- *             submitted and nothing is ranked.
+ *             submitted and nothing is ranked. It exists so the game is
+ *             playable after you've used your daily attempt — and, because it
+ *             records nothing, it's the one leaderboard-game mode a guest can
+ *             play without an account (they just don't earn the coins; guests
+ *             hold no balance).
  *
- * BOTH pay 1 coin per 100 points the moment the round ends. That payout is
- * about playing, not placing, so it doesn't care which board you were on. It exists so the game is playable after you've used
- *             your daily attempt — and, because it records nothing, it's the
- *             one leaderboard-game mode a guest can play without an account
- *             (they just don't earn the coins; guests hold no balance).
+ * BOTH pay 1 coin per POINTS_PER_COIN points the moment the round ends. That
+ * payout is about playing, not placing, so it doesn't care which board you
+ * were on — but For Fun is capped per day (FUN_DAILY_COIN_CAP), because it's
+ * the one mode you can replay forever and an uncapped one would out-earn
+ * every other game in the app combined.
  *
  * Boot/screen flow mirrors DailyRacerGame: bootState
  * 'loading' | 'menu' | 'countdown' | 'playing' | 'results' | 'leaderboard'.
@@ -48,13 +52,14 @@ import {
   todayDateStr, fetchTodayWordHuntScore, submitDailyWordHuntScore,
   listenWordHuntLeaderboard, settleDailyWordHuntPlacements, loadDictionary,
   resetAllDailyWordHuntScores, fetchBoardNonce, setBoardNonce,
-  awardRoundCoins,
+  awardRoundCoins, awardFunRoundCoins,
 } from '../../../utils/dailyWordHunt';
+import { PLACEMENT_COINS } from '../../../utils/dailyGolf';
 import { shiftDate } from '../dailyGolf/utils/scoring';
 import {
   GRID, WORD_HUNT_SECONDS, MIN_WORD_LEN, POINTS_PER_COIN,
   getDailyBoard, getRandomBoard, isAdjacent, wordFromPath, scoreForWord,
-  coinsForRound,
+  coinsForRound, FUN_DAILY_COIN_CAP,
 } from './utils/gameLogic';
 import WordHuntLeaderboard from './components/WordHuntLeaderboard';
 import '../dailyGolf/css/DailyGolf.css';
@@ -105,15 +110,24 @@ function WordHuntRules() {
       </table>
       <h3>Coins</h3>
       <p>
-        Every finished round pays <strong>1 coin per 100 points</strong> —
-        a 3,900-point round is 39 coins — on the daily board and in Play for
-        Fun alike. That's for playing, and it lands the moment you finish.
+        Every finished round pays <strong>1 coin per {POINTS_PER_COIN} points</strong> —
+        a 3,900-point round is {coinsForRound(3900)} coins — on the daily board
+        and in Play for Fun alike. That's for playing, and it lands the moment
+        you finish.
+      </p>
+      <p>
+        Play for Fun is unlimited, so its coins stop at{' '}
+        <strong>{FUN_DAILY_COIN_CAP.toLocaleString()} a day</strong>. Today's
+        board isn't affected — it always pays in full.
       </p>
       <h3>Daily Prizes</h3>
       <p>
         On top of that, the daily leaderboard ranks by points (word count
-        shown too) and the top 3 each day win <strong>🥇 500 · 🥈 250 ·
-        🥉 100</strong>, credited automatically the next time you open the app.
+        shown too) and the top 3 each day win{' '}
+        <strong>
+          🥇 {PLACEMENT_COINS[1].toLocaleString()} · 🥈 {PLACEMENT_COINS[2].toLocaleString()} ·
+          🥉 {PLACEMENT_COINS[3].toLocaleString()}
+        </strong>, credited automatically the next time you open the app.
       </p>
     </div>
   );
@@ -147,6 +161,7 @@ export default function WordHuntGame() {
   const modeRef = useRef('daily');
   const [funBest, setFunBest] = useState(null); // best for-fun round this visit
   const [roundCoins, setRoundCoins] = useState(0);  // coins this round paid
+  const [funCapped, setFunCapped] = useState(false); // today's for-fun allowance is spent
 
   const [board, setBoard] = useState(null);
   const [countdown, setCountdown] = useState(START_COUNTDOWN_SECONDS);
@@ -241,6 +256,22 @@ export default function WordHuntGame() {
     if (earned > 0) awardRoundCoins(auth.currentUser?.uid, earned);
   }, []);
 
+  /**
+   * The for-fun equivalent. Unlike the daily board this one can be replayed
+   * forever, so the payout is trimmed by what's left of today's allowance —
+   * and the trimmed figure is what goes on screen, because showing the full
+   * round value next to a smaller balance change reads as a bug.
+   */
+  const payFunRound = useCallback(async (points) => {
+    // No optimistic number here, unlike payRound. What the round is worth and
+    // what it actually pays can differ once the allowance runs low, and
+    // showing the full figure for a moment before it drops looks like coins
+    // being taken away. The line simply appears when the payout is known.
+    const { paid, earnedToday } = await awardFunRoundCoins(auth.currentUser?.uid, points);
+    setRoundCoins(paid);
+    setFunCapped(earnedToday >= FUN_DAILY_COIN_CAP);
+  }, []);
+
   const finishGame = useCallback(() => {
     if (finishedRef.current) return;
     finishedRef.current = true;
@@ -256,10 +287,10 @@ export default function WordHuntGame() {
     const words = foundRef.current.length;
     if (modeRef.current === 'fun') {
       // Nothing to submit — a for-fun round is deliberately unrecorded. It
-      // still pays, though: 1 coin per 100 points.
+      // still pays, up to what's left of today's for-fun allowance.
       setSubmitState('idle');
       setFunBest(b => (b && b.points >= points ? b : { points, words }));
-      payRound(points);
+      payFunRound(points);
       return;
     }
     const u = auth.currentUser;
@@ -281,7 +312,7 @@ export default function WordHuntGame() {
         })
         .catch(() => setSubmitState('error'));
     }
-  }, [myPhotoURL, todayStr, payRound]);
+  }, [myPhotoURL, todayStr, payRound, payFunRound]);
 
   // The ticker polls at 250ms for a smooth bar, so the last-10-seconds
   // countdown sound is gated on the whole second actually changing.
@@ -605,7 +636,12 @@ export default function WordHuntGame() {
               <p className="dg-saved" style={{ opacity: 0.6 }}>
                 {guest
                   ? `Just for fun — not submitted, and guests don\u2019t earn coins. An account would have paid ${coinsForRound(score).toLocaleString()} for this round.`
-                  : `Just for fun — not on the leaderboard. ${POINTS_PER_COIN} points earns 1 coin.`}
+                  : funCapped
+                    // Said plainly, because a round that pays less than the
+                    // score suggests looks broken otherwise. The daily board
+                    // is unaffected, so the sentence points at it.
+                    ? `Just for fun — that’s today’s ${FUN_DAILY_COIN_CAP.toLocaleString()}-coin fun limit. Keep playing for the score; today’s board still pays in full.`
+                    : `Just for fun — not on the leaderboard. ${POINTS_PER_COIN} points earns 1 coin, up to ${FUN_DAILY_COIN_CAP.toLocaleString()} a day.`}
               </p>
             ) : (
               <>

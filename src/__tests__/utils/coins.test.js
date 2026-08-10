@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import fs from 'fs';
 import * as coins from '../../utils/coins';
 
 // `auth` is needed because coins.js now asks guest.js whether the current
@@ -86,11 +87,11 @@ describe('claimDailyBonus', () => {
     mockGetDoc.mockResolvedValue({ exists: () => true, data: () => ({ lastBonusDate: yesterdayStr, bonusStreak: 2 }) });
     mockUpdateDoc.mockResolvedValue();
     const result = await coins.claimDailyBonus('uid1');
-    expect(result).toEqual({ claimed: true, amount: 300, streak: 3 });
+    expect(result).toEqual({ claimed: true, amount: 400, streak: 3 });
     expect(mockUpdateDoc).toHaveBeenCalledWith(
       expect.anything(),
       {
-        coins: { _increment: 300 },
+        coins: { _increment: 400 },
         lastBonusDate: coins.bonusDateStr(),
         lastDailyBonusAt: 'SERVER_TS',
         bonusStreak: 3,
@@ -131,6 +132,53 @@ describe('claimDailyBonus', () => {
   });
 });
 
+describe('the doubling streak ladder', () => {
+  it('doubles every day from 100 up to the cap', () => {
+    expect([1, 2, 3, 4, 5, 6, 7, 8].map(coins.bonusForStreak))
+      .toEqual([100, 200, 400, 800, 1600, 3200, 6400, 12800]);
+  });
+
+  it('flattens at the cap instead of running away', () => {
+    // Day 9 doubled is 25,600. Without the clamp day 30 pays 5 billion, which
+    // ends the economy in a month.
+    expect(coins.bonusForStreak(coins.DAILY_BONUS_MAX_STREAK_DAY)).toBe(coins.DAILY_BONUS_CAP);
+    for (const day of [9, 10, 25, 100, 3650]) {
+      expect(coins.bonusForStreak(day), `day ${day}`).toBe(coins.DAILY_BONUS_CAP);
+    }
+    expect(coins.DAILY_BONUS_CAP).toBe(25000);
+  });
+
+  it('pays nothing for a streak that has not started', () => {
+    for (const day of [0, -1, undefined, null, NaN]) {
+      expect(coins.bonusForStreak(day), `day ${day}`).toBe(0);
+    }
+  });
+
+  it('never pays less than the day before', () => {
+    for (let day = 2; day <= 40; day++) {
+      expect(coins.bonusForStreak(day), `day ${day}`)
+        .toBeGreaterThanOrEqual(coins.bonusForStreak(day - 1));
+    }
+  });
+
+  it('matches the table firestore.rules pays out from', () => {
+    // The rule pins the coin delta to its own copy of this ladder — it has no
+    // pow(), so it carries a literal table. Drift doesn't misprice a claim,
+    // it makes every claim permission-denied: the bonus modal would simply
+    // stop working, with nothing in the client to explain why.
+    const rules = fs.readFileSync('firestore.rules', 'utf8');
+    const table = rules
+      .match(/function dailyBonusFor\(streak\)\s*\{\s*return \[([^\]]+)\]/)[1]
+      .split(',').map(n => Number(n.trim()));
+    const [, cutoff] = rules.match(/streak < (\d+) \? streak - 1 :\s*(\d+)/);
+    expect(Number(cutoff)).toBe(coins.DAILY_BONUS_MAX_STREAK_DAY);
+    expect(table).toHaveLength(coins.DAILY_BONUS_MAX_STREAK_DAY);
+    table.forEach((amount, i) => {
+      expect(amount, `rules day ${i + 1}`).toBe(coins.bonusForStreak(i + 1));
+    });
+  });
+});
+
 describe('nextBonusAmount', () => {
   it('is the base amount with no prior claim', () => {
     expect(coins.nextBonusAmount(null, 0)).toBe(100);
@@ -145,7 +193,7 @@ describe('nextBonusAmount', () => {
     const yesterday = new Date(Date.UTC(y, m - 1, d));
     yesterday.setUTCDate(yesterday.getUTCDate() - 1);
     const yesterdayStr = yesterday.toISOString().slice(0, 10);
-    expect(coins.nextBonusAmount(yesterdayStr, 2)).toBe(300);
+    expect(coins.nextBonusAmount(yesterdayStr, 2)).toBe(400);
   });
 });
 

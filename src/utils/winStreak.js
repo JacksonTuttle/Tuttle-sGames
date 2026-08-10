@@ -16,8 +16,15 @@ import { STARTING_COINS } from './coins';
 import { isGuest } from './guest';
 
 // Card-game win payouts: AI opponents are worth less than beating a human.
-export const AI_WIN_COINS = 10;
-export const HUMAN_WIN_COINS = 50;
+//
+// Both bounded by the same 60-second server-timestamp cooldown in the rules,
+// which is what stops these being scaled freely — the ceiling on someone
+// calling the write in a loop is the payout per minute, so beating a human
+// pays 400 rather than the several thousand a real multiplayer game (ten
+// minutes, four people) is arguably worth. The exact numbers are pinned in
+// isValidStreakUpdate and can't be changed here alone.
+export const AI_WIN_COINS = 60;
+export const HUMAN_WIN_COINS = 400;
 
 export async function fetchWinStreak(uid) {
   if (!uid) return 0;

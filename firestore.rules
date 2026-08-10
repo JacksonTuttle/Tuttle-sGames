@@ -40,6 +40,7 @@ service cloud.firestore {
               'wordHuntWins', 'wordHuntRunnerUps', 'wordHuntThirds', 'wordHuntPlacementsThrough',
               'bjLastSettledRound', 'bjBustRound', 'bjBustPaid', 'crapsLastRollAt', 'rouletteLastSpinAt',
               'slotsLastSpinAt', 'dgLastHoleAwardAt', 'whFunLastAwardAt',
+              'whFunDate', 'whFunEarnedToday',
               'lootOpens', 'lootLastOpenAt',
               'slotsJackpotWonAt', 'slotsMiniWins', 'slotsMinorWins', 'slotsMajorWins', 'slotsGrandWins',
               'inventory', 'equipped', 'lastGolfRetryDate', 'lastRacerRetryDate',
@@ -276,26 +277,39 @@ service cloud.firestore {
         && equipSlotOk(after, inv, 'tag');
     }
 
-    // Daily +100 bonus: coins must move by exactly +100 and the bonus date must
-    // actually advance — closes both the read-then-write race (Firestore
-    // re-validates against the true committed doc, not a stale client read)
-    // and the "just setDoc coins:999999 / lastBonusDate:null" direct exploit.
+    // Daily bonus: coins must move by exactly the streak's payout and the
+    // bonus date must actually advance — closes both the read-then-write race
+    // (Firestore re-validates against the true committed doc, not a stale
+    // client read) and the "just setDoc coins:999999 / lastBonusDate:null"
+    // direct exploit.
+    //
     // The streak itself is self-reported (a gap resets it, consecutive days
     // extend it — same trust model as every other self-reported date field
-    // here), but it's bounded to move by at most 1 per claim: either reset
-    // to 1 or exactly prevStreak + 1, never an arbitrary jump. The payout
-    // must then match DAILY_BONUS_AMOUNT(100) * that streak exactly.
+    // here), but it's bounded to move by at most 1 per claim: either reset to
+    // 1 or exactly prevStreak + 1, never an arbitrary jump. So the fastest
+    // anyone can climb this ladder is one rung per calendar day, whatever the
+    // client claims — reaching the 25,000 rung takes nine real days.
+    //
+    // The payout must then match that streak exactly. It DOUBLES per day, and
+    // there is no pow() here, so it's a table — which is just as well, since
+    // the table is also where the cap lives. A streak past the table's end
+    // reads the last rung, so the ladder flattens instead of overflowing.
+    function dailyBonusFor(streak) {
+      return [100, 200, 400, 800, 1600, 3200, 6400, 12800, 25000][
+        streak < 9 ? streak - 1 : 8
+      ];
+    }
     function isValidBonusClaim(before, after) {
       let prevStreak = before.get('bonusStreak', 0);
       let newStreak  = after.get('bonusStreak', 0);
       return (newStreak == 1 || newStreak == prevStreak + 1)
-        && after.get('coins', 0) == before.get('coins', 100) + 100 * newStreak
+        && after.get('coins', 0) == before.get('coins', 100) + dailyBonusFor(newStreak)
         && before.get('lastBonusDate', '') != after.get('lastBonusDate', '');
     }
 
     // Win streak only ever increments by 1 or resets to 0; longest streak only
-    // ever tracks the max seen. A win may also credit AI_WIN_COINS(10) or
-    // HUMAN_WIN_COINS(50) (see recordGameResult) — the coin write MUST stamp
+    // ever tracks the max seen. A win may also credit AI_WIN_COINS(60) or
+    // HUMAN_WIN_COINS(400) (see recordGameResult) — the coin write MUST stamp
     // lastWinAt to the server's OWN commit time (unforgeable, unlike a
     // client-chosen value) and that time must be >60s past the previous
     // stamped win, throttling how fast a client can farm wins by calling this
@@ -312,7 +326,7 @@ service cloud.firestore {
         && request.time > prevWinAt + duration.value(60, 's');
       return (newStreak == 0 || isWin)
         && newLongest == (newStreak > oldLongest ? newStreak : oldLongest)
-        && (dCoins == 0 || (isWin && (dCoins == 10 || dCoins == 50) && cooledDown));
+        && (dCoins == 0 || (isWin && (dCoins == 60 || dCoins == 400) && cooledDown));
     }
 
     // Shared shape for every "N unsettled days of placements caught up in one
@@ -464,15 +478,24 @@ service cloud.firestore {
     }
 
     // Daily/Weekly Golf hole-result coin award: a fixed per-hole reward for
-    // Par or better (2/4/8/10 coins), not a wager, so a flat bound is right
-    // here instead of the gambling games' balance-scaled one — same
+    // Par or better (20/45/90/150 coins), not a wager, so a flat bound is
+    // right here instead of the gambling games' balance-scaled one — same
     // unforgeable-server-timestamp rate limit as the others.
+    //
+    // The cap must match MAX_HOLE_COINS in dailyGolf/utils/scoring.js: too
+    // low and an Albatross is silently refused, and the player just doesn't
+    // get paid with nothing on screen to say why.
+    //
+    // The cooldown went 1s -> 4s when the payout went up 15x. A hole takes
+    // far longer than four seconds to actually play, so this never bites
+    // anyone real; what it does is hold the ceiling on someone calling this
+    // in a loop to roughly where it was before the rebalance.
     function isValidGolfHoleCoinAward(before, after) {
       let dCoins = after.get('coins', 100) - before.get('coins', 100);
       let prevAt = before.get('dgLastHoleAwardAt', timestamp.date(1970, 1, 1));
       let cooledDown = request.time == after.get('dgLastHoleAwardAt', timestamp.date(1970, 1, 1))
-        && request.time > prevAt + duration.value(1, 's');
-      return dCoins > 0 && dCoins <= 10
+        && request.time > prevAt + duration.value(4, 's');
+      return dCoins > 0 && dCoins <= 150
         && cooledDown;
     }
 
@@ -536,25 +559,52 @@ service cloud.firestore {
         && !oldInv.hasAny(darkMatterIds());
     }
 
-    // Word Hunt "Play for Fun" payout: 1 coin per 100 points.
+    // Word Hunt per-round payout: 1 coin per POINTS_PER_COIN points.
     //
     // The points are self-reported, like every score in this app, so what the
     // rule can actually enforce is the SHAPE of the faucet rather than the
-    // honesty of one round: at most FUN_ROUND_COIN_CAP (500) per award, and
-    // at most one award per 30 seconds of unforgeable server time. A round
-    // takes 93 seconds to play, so the cooldown never bites a real player —
-    // it just stops the payout being spammed in a loop.
+    // honesty of one round: at most ROUND_COIN_CAP (1500) per award, and at
+    // most one award per 30 seconds of unforgeable server time. A round takes
+    // 93 seconds to play, so the cooldown never bites a real player — it just
+    // stops the payout being spammed in a loop.
     //
-    // 500 is far past any real round (50,000 points in 90 seconds), and the
+    // 1500 is far past any real round (37,500 points in 90 seconds), and the
     // client's own cap must match it or a huge score would be silently
-    // refused — see FUN_ROUND_COIN_CAP in wordHunt/utils/gameLogic.js.
-    function isValidWordHuntFunAward(before, after) {
+    // refused — see ROUND_COIN_CAP in wordHunt/utils/gameLogic.js.
+    //
+    // This is the DAILY BOARD's clause. That board is one round a day by
+    // construction, so there's nothing here to farm.
+    function isValidWordHuntRoundAward(before, after) {
       let dCoins = after.get('coins', 100) - before.get('coins', 100);
       let prevAt = before.get('whFunLastAwardAt', timestamp.date(1970, 1, 1));
       let cooledDown = request.time == after.get('whFunLastAwardAt', timestamp.date(1970, 1, 1))
         && request.time > prevAt + duration.value(30, 's');
-      return dCoins > 0 && dCoins <= 500
+      return dCoins > 0 && dCoins <= 1500
         && cooledDown;
+    }
+
+    // Play for Fun's clause, which is the same award plus a running daily
+    // total. Play for Fun can be replayed forever, so the cooldown alone
+    // bounds it at a rate rather than an amount; the total is what turns that
+    // into FUN_DAILY_COIN_CAP (5000) a day.
+    //
+    // `whFunEarnedToday` must land on exactly the old total plus this payout,
+    // and must not clear the cap. When `whFunDate` changes the total starts
+    // from zero, which is what makes it a DAILY allowance rather than a
+    // lifetime one.
+    //
+    // Being straight about what this is: the date is a client-chosen string,
+    // so someone writing to Firestore by hand can reset their own allowance
+    // by changing it. This bounds honest play — which is what a balance dial
+    // is for. What bounds abuse is the cooldown above it, unchanged, and the
+    // fact that every score here was always self-reported anyway.
+    function isValidWordHuntFunAward(before, after) {
+      let sameDay = before.get('whFunDate', '') == after.get('whFunDate', '');
+      let prevEarned = sameDay ? before.get('whFunEarnedToday', 0) : 0;
+      let earned = after.get('whFunEarnedToday', 0);
+      return isValidWordHuntRoundAward(before, after)
+        && earned == prevEarned + (after.get('coins', 100) - before.get('coins', 100))
+        && earned <= 5000;
     }
 
     // Slots progressive jackpot — Mini/Minor/Major are flat fixed amounts
@@ -625,7 +675,9 @@ service cloud.firestore {
         || (affected.hasOnly(['winStreak', 'longestWinStreak', 'stats', 'coins', 'lastWinAt']) && isValidStreakUpdate(before, after))
         || (affected.hasOnly(['coins', 'lastBonusDate', 'lastDailyBonusAt', 'bonusStreak']) && isValidBonusClaim(before, after))
         || (affected.hasOnly(['coins', 'dgLastHoleAwardAt']) && isValidGolfHoleCoinAward(before, after))
-        || (affected.hasOnly(['coins', 'whFunLastAwardAt']) && isValidWordHuntFunAward(before, after))
+        || (affected.hasOnly(['coins', 'whFunLastAwardAt']) && isValidWordHuntRoundAward(before, after))
+        || (affected.hasOnly(['coins', 'whFunLastAwardAt', 'whFunDate', 'whFunEarnedToday'])
+              && isValidWordHuntFunAward(before, after))
         || (affected.hasOnly(['coins', 'lootOpens', 'lootLastOpenAt', 'inventory'])
               && (isValidLootBoxOpen(before, after) || isValidDarkMatterDrop(before, after)))
         || (affected.hasOnly(['coins', 'slotsJackpotWonAt', 'slotsMiniWins', 'slotsMinorWins', 'slotsMajorWins'])
@@ -636,13 +688,13 @@ service cloud.firestore {
         || (affected.hasOnly(['inventory', 'lastGolfRetryDate']) && isValidRetryUse(before, after, 'retry_daily_golf', 'lastGolfRetryDate'))
         || (affected.hasOnly(['inventory', 'lastRacerRetryDate']) && isValidRetryUse(before, after, 'retry_daily_racer', 'lastRacerRetryDate'))
         || (affected.hasOnly(['golfWins', 'golfRunnerUps', 'golfThirds', 'golfPlacementsThrough', 'coins'])
-              && isValidPlacementCatchupG(before, after, ['golfWins', 'golfRunnerUps', 'golfThirds'], 'golfPlacementsThrough', [500, 250, 100], 14))
+              && isValidPlacementCatchupG(before, after, ['golfWins', 'golfRunnerUps', 'golfThirds'], 'golfPlacementsThrough', [5000, 2500, 1000], 14))
         || (affected.hasOnly(['weeklyGolfWins', 'weeklyGolfRunnerUps', 'weeklyGolfThirds', 'weeklyGolfPlacementsThrough', 'coins'])
-              && isValidPlacementCatchupG(before, after, ['weeklyGolfWins', 'weeklyGolfRunnerUps', 'weeklyGolfThirds'], 'weeklyGolfPlacementsThrough', [1500, 1000, 500], 8))
+              && isValidPlacementCatchupG(before, after, ['weeklyGolfWins', 'weeklyGolfRunnerUps', 'weeklyGolfThirds'], 'weeklyGolfPlacementsThrough', [20000, 10000, 5000], 8))
         || (affected.hasOnly(['racerWins', 'racerRunnerUps', 'racerThirds', 'racerPlacementsThrough', 'coins'])
-              && isValidPlacementCatchupG(before, after, ['racerWins', 'racerRunnerUps', 'racerThirds'], 'racerPlacementsThrough', [500, 250, 100], 14))
+              && isValidPlacementCatchupG(before, after, ['racerWins', 'racerRunnerUps', 'racerThirds'], 'racerPlacementsThrough', [5000, 2500, 1000], 14))
         || (affected.hasOnly(['wordHuntWins', 'wordHuntRunnerUps', 'wordHuntThirds', 'wordHuntPlacementsThrough', 'coins'])
-              && isValidPlacementCatchupG(before, after, ['wordHuntWins', 'wordHuntRunnerUps', 'wordHuntThirds'], 'wordHuntPlacementsThrough', [500, 250, 100], 14))
+              && isValidPlacementCatchupG(before, after, ['wordHuntWins', 'wordHuntRunnerUps', 'wordHuntThirds'], 'wordHuntPlacementsThrough', [5000, 2500, 1000], 14))
         ));
     }
 

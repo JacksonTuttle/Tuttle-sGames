@@ -15,7 +15,7 @@ import { HOLES } from './utils/courses';
 import {
   thisWeekStr, getWeeklyHoles, fetchWeeklyBest, submitWeeklyGolfScore, listenWeeklyLeaderboard,
   fetchWeeklyCourseOverride, setWeeklyCourseOverride, resetAllWeeklyGolfScores, settleWeeklyPlacements,
-  settleGolfHoleCoins,
+  settleGolfHoleCoins, WEEKLY_PLACEMENT_COINS,
 } from '../../../utils/dailyGolf';
 import { setActiveGame, clearActiveGame } from '../../../utils/friends';
 import { standingLine } from '../../../utils/standings';
@@ -397,7 +397,7 @@ export default function WeeklyGolfGame() {
             </div>
             <div style={{ fontSize: '0.78rem', color: 'rgba(255,255,255,0.5)', marginBottom: 12 }}>
               Unlimited attempts all week — only your best round counts.
-              Weekly podium pays 🥇 1500 · 🥈 1000 · 🥉 500 coins.
+              Weekly podium pays 🥇 {WEEKLY_PLACEMENT_COINS[1].toLocaleString()} ·{' '}🥈 {WEEKLY_PLACEMENT_COINS[2].toLocaleString()} ·{' '}🥉 {WEEKLY_PLACEMENT_COINS[3].toLocaleString()} coins.
               {myBest && <> Your best: <strong style={{ color: '#4ade80' }}>{myBest.totalStrokes}</strong> ({myBest.scoreToPar === 0 ? 'E' : myBest.scoreToPar > 0 ? `+${myBest.scoreToPar}` : myBest.scoreToPar})</>}
             </div>
             {weekHoles.map((h, i) => (

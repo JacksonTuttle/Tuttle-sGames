@@ -21,7 +21,7 @@ import { arrayUnion, updateDoc } from 'firebase/firestore';
 import { isAdmin } from '../utils/admin';
 import { dailyShopFor, isOnSale, isRotatingType, SHOP_SLOTS_PER_TYPE } from '../utils/dailyShop';
 import { todayDateStr } from '../utils/dailyGolf';
-import { SHOP_ITEMS, TYPE_LABELS, EQUIP_SLOTS, TAG_RESELL_PRICE, itemById, purchaseItem, equipItem, resellTag, listenTagClaims } from '../utils/shop';
+import { SHOP_ITEMS, TYPE_LABELS, EQUIP_SLOTS, TAG_RESELL_PRICE, itemById, itemRarity, purchaseItem, equipItem, resellTag, listenTagClaims } from '../utils/shop';
 import {
   CUSTOM_TAG_PRICE, CUSTOM_TAG_MAX_LEN, CUSTOM_TAG_RESELL_PRICE, slugify,
   validateTagText, customTagItem, isTagTextAvailable, requestCustomTag,
@@ -309,8 +309,11 @@ export default function ShopPage() {
     try { localStorage.setItem('shopOpenGroups', JSON.stringify(next)); } catch { /* best-effort */ }
   };
   const toggleGroup = (type) => persistGroups({ ...openGroups, [type]: !openGroups[type] });
+  // Every collapsible section on the page, not just the catalogue types —
+  // "Expand all" that left Loot Boxes shut was reported as broken, and it was.
+  const allSections = ['lootBox', ...Object.keys(TYPE_LABELS), 'lootOnly'];
   const setAllGroups = (open) =>
-    persistGroups(open ? Object.fromEntries(Object.keys(TYPE_LABELS).map(t => [t, true])) : {});
+    persistGroups(open ? Object.fromEntries(allSections.map(t => [t, true])) : {});
   const anyOpen = Object.values(openGroups).some(Boolean);
 
   useEffect(() => {
@@ -492,12 +495,16 @@ export default function ShopPage() {
       {tab === 'shop' && (
         <div className="shop-rotation-note">
           <strong>{SHOP_SLOTS_PER_TYPE} of each kind, new every day.</strong>
-          {' '}Today's shelf changes at midnight Central, and nothing repeats
-          two days running. Everything else is still out there — loot boxes
-          can drop any of it.
+          {' '}The cosmetic shelves change at midnight Central, and nothing
+          repeats two days running. Loot boxes never rotate out — they're here
+          every day, and they can drop anything in the game.
         </div>
       )}
 
+      {/* The boxes are stock, not stock-in-trade: they sit outside the daily
+          rotation entirely and are on sale every day, for good. They're the
+          only route to anything that isn't on today's shelves, so a day
+          without them would be a day with most of the catalogue unreachable. */}
       {tab === 'shop' && (
         <div className="shop-group">
           <button
@@ -506,6 +513,7 @@ export default function ShopPage() {
             aria-expanded={!!openGroups.lootBox}
           >
             <span className="shop-section-label">Loot Boxes</span>
+            <span className="shop-always-chip">ALWAYS HERE</span>
             <span className="shop-section-count">{LOOT_TIERS.length}</span>
             {openGroups.lootBox ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
           </button>
@@ -629,11 +637,15 @@ export default function ShopPage() {
             )}
             {openGroups[type] && items.map(item => {
               const owned = inventory.includes(item.id);
+              const rarity = itemRarity(item);
               return (
-                <div key={item.id} className="shop-card">
+                <div key={item.id} className={`shop-card${rarity ? ` lb-card-${rarity.tone}` : ''}`}>
                   <ItemPreview item={item} />
                   <div className="shop-card-info">
                     <div className="shop-card-name">{item.name}
+                      {rarity && (
+                        <span className={`lb-tier-chip lb-${rarity.tone}`}>{rarity.label}</span>
+                      )}
                       {item.unique && <span className="shop-unique-chip">1 OF 1</span>}
                     </div>
                     <div className="shop-card-desc">{item.desc}</div>
@@ -728,11 +740,18 @@ export default function ShopPage() {
               {openGroups[type] && items.map(item => {
                 const isEquipped = equipped[item.type] === item.id;
                 const equippable = EQUIP_SLOTS.includes(item.type);
+                // Owning a Mythic should look like owning a Mythic — the
+                // inventory is where you go to admire the thing you chased.
+                const rarity = itemRarity(item);
                 return (
-                  <div key={item.id} className="shop-card">
+                  <div key={item.id} className={`shop-card${rarity ? ` lb-card-${rarity.tone}` : ''}`}>
                     <ItemPreview item={item} />
                     <div className="shop-card-info">
-                      <div className="shop-card-name">{item.name}</div>
+                      <div className="shop-card-name">{item.name}
+                        {rarity && (
+                          <span className={`lb-tier-chip lb-${rarity.tone}`}>{rarity.label}</span>
+                        )}
+                      </div>
                       <div className="shop-card-desc">{item.desc}</div>
                     </div>
                     {equippable ? (

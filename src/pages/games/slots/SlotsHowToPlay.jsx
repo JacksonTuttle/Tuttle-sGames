@@ -122,7 +122,8 @@ export function SlotsRules() {
       <p>
         Everyone starts with <strong>100 coins</strong> (play money — no real value). Every day at
         <strong> midnight Central Time</strong> a fresh coin bonus unlocks on the Games page — claim
-        it there, and it grows the more days in a row you claim it. Coins carry over between games.
+        it there. It DOUBLES every day in a row you claim it, from 100 up to 25,000 — miss
+        a day and it starts over. Coins carry over between games.
       </p>
     </div>
   );
