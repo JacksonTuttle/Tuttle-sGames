@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
-import { shortName, formatLastSeen, isOnline, formatPlaytime } from '../../utils/format';
+import fs from 'fs';
+import { shortName, formatLastSeen, isOnline, formatPlaytime, formatUserStatus } from '../../utils/format';
 
 describe('shortName', () => {
   it('shortens a two-word name to "First L."', () => {
@@ -98,5 +99,62 @@ describe('formatPlaytime', () => {
   it('returns days and hours at a day or more', () => {
     expect(formatPlaytime(26 * 3600)).toBe('1d 2h');
     expect(formatPlaytime(3 * 24 * 3600)).toBe('3d 0h');
+  });
+});
+
+/**
+ * "Shopping" — the one status that isn't a game.
+ *
+ * Every other status is derived from a game key. The shop has none, so the
+ * status branch has to be checked BEFORE the game branch: fall through to
+ * it and an activeGame with no key drops straight to "last seen", which is
+ * exactly what would have happened here.
+ */
+describe('formatUserStatus — shopping', () => {
+  const now = Date.now();
+
+  it('reads as Shopping, with no game name attached', () => {
+    expect(formatUserStatus(now, { status: 'shopping' })).toBe('Shopping');
+  });
+
+  it('needs no game key, because the shop is not a game', () => {
+    // If this ever required one, GAME_LABELS would need a fake entry and
+    // the label drift test would start policing a non-game.
+    const status = formatUserStatus(now, { status: 'shopping' });
+    expect(status).not.toMatch(/undefined|Playing|lobby/);
+  });
+
+  it('still falls back to last seen when they have gone offline', () => {
+    const longAgo = now - 1000 * 60 * 60 * 24;
+    expect(formatUserStatus(longAgo, { status: 'shopping' })).not.toBe('Shopping');
+  });
+
+  it('leaves the game statuses alone', () => {
+    expect(formatUserStatus(now, { game: 'wordHunt', status: 'playing' })).toBe('Playing Word Hunt');
+    expect(formatUserStatus(now, { game: 'blackjack', status: 'watching' })).toBe('Watching Blackjack');
+    expect(formatUserStatus(now, { game: 'golf', status: 'lobby' })).toBe('In Golf (Cards) lobby');
+  });
+});
+
+describe('the Games page sections', () => {
+  const jsx = fs.readFileSync('src/pages/GamesPage.jsx', 'utf8');
+
+  it('has no Family Games heading over a single card', () => {
+    // Matches the rendered heading, not the word — the code comment
+    // explaining the removal mentions it by name.
+    expect(jsx).not.toMatch(/games-section-label">Family Games</);
+    for (const kept of ['Card Games', 'Casino Games']) {
+      expect(jsx).toMatch(new RegExp(`games-section-label">${kept}<`));
+    }
+  });
+
+  it('puts Word Hunt with Golf, ahead of Racing', () => {
+    const golf = jsx.indexOf('GOLF (MINI GOLF) CARD');
+    const wordHunt = jsx.indexOf('WORD HUNT CARD');
+    const racing = jsx.indexOf('RACING CARD');
+    const cardGames = jsx.indexOf('Card Games');
+    expect(golf).toBeLessThan(wordHunt);
+    expect(wordHunt).toBeLessThan(racing);
+    expect(racing).toBeLessThan(cardGames);
   });
 });

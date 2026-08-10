@@ -79,7 +79,12 @@ export function formatLastSeen(timestamp) {
  * "Watching Blackjack", or plain "Online" when they're just browsing.
  */
 export function formatUserStatus(lastSeen, activeGame) {
-  if (isOnline(lastSeen) && activeGame?.game) {
+  if (!isOnline(lastSeen)) return formatLastSeen(lastSeen);
+  // The shop isn't a game, so it carries no game key and reports itself.
+  // Checked before the game branch, which would otherwise fall straight
+  // through to "last seen" for anything without one.
+  if (activeGame?.status === 'shopping') return 'Shopping';
+  if (activeGame?.game) {
     const label = gameLabel(activeGame.game);
     const ai = activeGame.vsAI ? ' (vs AI)' : '';
     if (activeGame.status === 'playing')  return `Playing ${label}${ai}`;

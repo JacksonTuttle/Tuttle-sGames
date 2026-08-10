@@ -10,6 +10,7 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { db, auth } from '../firebase';
 import { isGuest } from '../utils/guest';
+import { setActiveGame, clearActiveGame } from '../utils/friends';
 import GuestUpsell from '../components/GuestUpsell';
 import ConfirmModal from '../components/ConfirmModal';
 import LoadingDots from '../components/LoadingDots';
@@ -287,6 +288,14 @@ export default function ShopPage() {
   }, [uid]);
 
   useEffect(() => listenTagClaims(setTagClaims), []);
+
+  // Friends see "Shopping" while you're in here. No game key — the shop
+  // isn't one, and formatUserStatus reads the status on its own.
+  useEffect(() => {
+    if (!uid) return undefined;
+    setActiveGame(uid, { status: 'shopping' });
+    return () => { clearActiveGame(uid); };
+  }, [uid]);
   useEffect(() => listenMyCustomTags(uid, setMyTagReqs), [uid]);
 
   // Guests browse the full catalogue with a zero balance — seeing what's

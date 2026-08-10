@@ -394,6 +394,43 @@ export default function GamesPage({ onOpenSettings }) {
         </div>
       )}
 
+      {/* WORD HUNT CARD — sits with Golf and Racing because it's the same
+          shape of thing: a daily board you play on your own. It had a
+          "Family Games" heading to itself, which made a one-card section. */}
+      {showWh && (
+        <div className="game-card" style={{ backgroundImage: "url('/wordhunt.png')" }}>
+          <div className="game-header" onClick={() => setWhOpen(!whOpen)}>
+            <h2>
+              Word Hunt
+              {admin && whStatus !== "enabled" && (
+                <span className={`game-status-badge ${whStatus}`}>{ADMIN_BADGE_LABELS[whStatus]}</span>
+              )}
+            </h2>
+            {whOpen ? <ChevronUp size={24} /> : <ChevronDown size={24} />}
+          </div>
+
+          {whStatus === "test-all" && (
+            <div className="game-test-note">This game is in test mode — you may run into bugs.</div>
+          )}
+
+          <div
+            className="game-expand"
+            style={{
+              maxHeight: whOpen ? "300px" : "0px",
+              opacity: whOpen ? 1 : 0,
+              padding: whOpen ? "15px 0" : "0",
+              pointerEvents: whOpen ? "auto" : "none",
+            }}
+          >
+            {/* Not gated on "daily": Word Hunt's Play for Fun mode is open to
+                guests, and the screen locks the daily board itself. */}
+            <button className="game-btn" onClick={() => navigate("/word-hunt")}>
+              Play
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* RACING CARD — Daily Time Trial + Grand Prix, one card, independent gating */}
       {(showDr || showGrandPrix) && (
         <div className="game-card" style={{ backgroundImage: "url('/dailyracing.jpg')" }}>
@@ -535,46 +572,6 @@ export default function GamesPage({ onOpenSettings }) {
 
             <button className="game-btn" onClick={() => navigate("/fivecrowns/ai")}>
               Play Against AI
-            </button>
-          </div>
-        </div>
-      )}
-
-      </div>
-
-      <div className="games-section-label">Family Games</div>
-
-      <div className="games-row">
-      {/* WORD HUNT CARD */}
-      {showWh && (
-        <div className="game-card" style={{ backgroundImage: "url('/wordhunt.png')" }}>
-          <div className="game-header" onClick={() => setWhOpen(!whOpen)}>
-            <h2>
-              Word Hunt
-              {admin && whStatus !== "enabled" && (
-                <span className={`game-status-badge ${whStatus}`}>{ADMIN_BADGE_LABELS[whStatus]}</span>
-              )}
-            </h2>
-            {whOpen ? <ChevronUp size={24} /> : <ChevronDown size={24} />}
-          </div>
-
-          {whStatus === "test-all" && (
-            <div className="game-test-note">This game is in test mode — you may run into bugs.</div>
-          )}
-
-          <div
-            className="game-expand"
-            style={{
-              maxHeight: whOpen ? "300px" : "0px",
-              opacity: whOpen ? 1 : 0,
-              padding: whOpen ? "15px 0" : "0",
-              pointerEvents: whOpen ? "auto" : "none",
-            }}
-          >
-            {/* Not gated on "daily": Word Hunt's Play for Fun mode is open to
-                guests, and the screen locks the daily board itself. */}
-            <button className="game-btn" onClick={() => navigate("/word-hunt")}>
-              Play
             </button>
           </div>
         </div>

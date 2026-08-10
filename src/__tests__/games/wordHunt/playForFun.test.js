@@ -205,7 +205,7 @@ describe('guests in Word Hunt', () => {
   });
 
   it('is not sent to the upsell by the Games page button', () => {
-    const card = games.slice(games.indexOf('WORD HUNT CARD'), games.indexOf('Casino Games'));
+    const card = games.slice(games.indexOf('WORD HUNT CARD'), games.indexOf('RACING CARD'));
     expect(card).toContain('navigate("/word-hunt")');
     expect(card).not.toContain('btnCls("daily")');
   });
