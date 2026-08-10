@@ -47,13 +47,17 @@
 /* ── STATS CARD ──
    Entry point to My Stats / Compare. Styled as a distinct panel rather than
    a game card so it reads as a shortcut, not another thing to play. */
+/* Deliberately a single compact row. Stacked over three lines it stood
+   taller than the game cards below it, which put the emphasis in the wrong
+   place — this is a link to your record, not the point of the page. */
 .games-stats-card {
   display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 8px;
+  flex-direction: row;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
   width: 100%;
-  padding: 12px 14px;
+  padding: 8px 12px;
   border-radius: 10px;
   background: linear-gradient(180deg, rgba(74, 222, 128, 0.12), rgba(74, 222, 128, 0.04));
   border: 1px solid rgba(74, 222, 128, 0.35);
@@ -71,8 +75,9 @@
 .games-stats-head {
   display: flex;
   align-items: center;
-  gap: 7px;
-  font-size: 0.95rem;
+  flex: none;
+  gap: 6px;
+  font-size: 0.85rem;
   color: #4ade80;
   letter-spacing: 0.02em;
 }
@@ -80,23 +85,28 @@
 
 .games-stats-chevron {
   margin-left: auto;
-  font-size: 1.3rem;
+  flex: none;
+  font-size: 1.2rem;
   line-height: 1;
   color: rgba(74, 222, 128, 0.7);
 }
 
+/* Takes the middle of the row and wraps within it, so a long record grows
+   the card by one short line rather than pushing the games further down. */
 .games-stats-chips {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 4px;
+  flex: 1;
+  min-width: 0;
 }
 
 .games-stats-chip {
-  padding: 4px 9px;
+  padding: 2px 7px;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.07);
   border: 1px solid rgba(255, 255, 255, 0.1);
-  font-size: 0.74rem;
+  font-size: 0.7rem;
   color: rgba(255, 255, 255, 0.6);
   white-space: nowrap;
 }
@@ -107,13 +117,10 @@
 }
 
 .games-stats-empty {
-  font-size: 0.78rem;
+  flex: 1;
+  min-width: 0;
+  font-size: 0.74rem;
   color: rgba(255, 255, 255, 0.5);
-}
-
-.games-stats-cta {
-  font-size: 0.7rem;
-  color: rgba(255, 255, 255, 0.45);
 }
 
 /* DAILY COIN BONUS — gold call-to-action shown until claimed each day */
@@ -517,7 +524,7 @@
     margin-bottom: 0;
   }
 
-  .games-stats-card { padding: 10px 14px; gap: 6px; }
+  .games-stats-card { padding: 7px 11px; gap: 4px 8px; }
   .games-section-label { margin: 2px 0 0; }
 }
 

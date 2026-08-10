@@ -53,6 +53,11 @@ export default function WeeklyGolfGame() {
   const [showHoleResult, setShowHoleResult] = useState(false);
   const [holeCoins,      setHoleCoins]      = useState(0); // coins won this hole, shown on the result popup
   const [showGameOver,   setShowGameOver]   = useState(false);
+  // Which screen backing out of the leaderboard returns to — see the same
+  // note in DailyGolfGame: without it, finishing a round and looking at the
+  // board threw the results away.
+  const [lbFrom, setLbFrom] = useState('menu');
+  const openLeaderboard = (from) => { setLbLoaded(false); setLbFrom(from); setBootState('leaderboard'); };
   const [leaderboard,    setLeaderboard]    = useState([]);
   const [lbLoaded,       setLbLoaded]       = useState(false);
   const [uiDist,         setUiDist]         = useState(0);
@@ -382,7 +387,7 @@ export default function WeeklyGolfGame() {
               Start Fresh Round
             </button>
           )}
-          <button className="dg-btn" style={{ marginBottom: 16 }} onClick={() => { setLbLoaded(false); setBootState('leaderboard'); }}>
+          <button className="dg-btn" style={{ marginBottom: 16 }} onClick={() => openLeaderboard('menu')}>
             View Weekly Leaderboard
           </button>
           <div className="dg-result-card" style={{ marginBottom: 16 }}>
@@ -421,7 +426,7 @@ export default function WeeklyGolfGame() {
     return (
       <div className="dg-screen">
         <div className="dg-header">
-          <button className="dg-back-btn" onClick={() => setBootState('menu')}>&#8592;</button>
+          <button className="dg-back-btn" onClick={() => setBootState(lbFrom)}>&#8592;</button>
           <h2>Weekly Golf</h2>
           <span className="dg-date">wk {weekStr}</span>
         </div>
@@ -479,6 +484,10 @@ export default function WeeklyGolfGame() {
             </button>
             <button className="dg-btn dg-share-btn" style={{ marginTop: 8 }} onClick={() => handleShare(holeStrokes, weekHoles)}>
               Share Score
+            </button>
+            {/* Reachable from here rather than only by going Home and back in. */}
+            <button className="dg-btn" style={{ marginTop: 8 }} onClick={() => openLeaderboard('done')}>
+              View Leaderboard
             </button>
             <button className="dg-btn" style={{ marginTop: 8 }} onClick={() => navigate('/home')}>Home</button>
           </div>

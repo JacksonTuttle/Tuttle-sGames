@@ -330,15 +330,14 @@ export default function GamesPage({ onOpenSettings }) {
       {/* Stats live behind Settings, which nobody was finding — this card
           surfaces them where people already are, and doubles as the entry
           point to comparing with a friend. */}
+      {/* One row, not three. This sits above the games and was taking more
+          height than any game card — which read as though your record
+          mattered more than playing. The chevron carries the "there's more
+          here" job the old tap-hint line was doing. */}
       <button className="games-stats-card" onClick={go('/my-stats', 'stats')}>
-        <span className="games-stats-head">
-          📊 <strong>Your Stats</strong>
-          <span className="games-stats-chevron">›</span>
-        </span>
+        <span className="games-stats-head">📊 <strong>Your Stats</strong></span>
         {guest ? (
-          <span className="games-stats-empty">
-            Guest games aren't saved — create a free account to start a record
-          </span>
+          <span className="games-stats-empty">Not saved for guests — tap to make an account</span>
         ) : statChips.length > 0 ? (
           <span className="games-stats-chips">
             {statChips.map(c => (
@@ -348,11 +347,9 @@ export default function GamesPage({ onOpenSettings }) {
             ))}
           </span>
         ) : (
-          <span className="games-stats-empty">Play a game to start building your record</span>
+          <span className="games-stats-empty">Play a game to start your record</span>
         )}
-        <span className="games-stats-cta">
-          {guest ? 'Tap to create a free account' : 'Tap to see everything · ⚖️ compare with friends'}
-        </span>
+        <span className="games-stats-chevron">›</span>
       </button>
 
       {/* Each group of cards is its own row so it fills the width evenly on

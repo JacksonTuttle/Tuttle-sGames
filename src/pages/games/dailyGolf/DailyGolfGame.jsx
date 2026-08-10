@@ -48,6 +48,10 @@ export default function DailyGolfGame() {
   const [showHoleResult, setShowHoleResult] = useState(false);
   const [holeCoins,      setHoleCoins]      = useState(0); // coins won this hole, shown on the result popup
   const [showGameOver,   setShowGameOver]   = useState(false);
+  // Where the leaderboard was opened FROM, so backing out of it returns
+  // there. Without this, finishing a round and tapping through to the
+  // leaderboard threw the results away on the way back.
+  const [lbFrom, setLbFrom] = useState('menu');
   const [leaderboard,    setLeaderboard]    = useState([]);
   const [lbLoaded,       setLbLoaded]       = useState(false);
   const [showHolePicker, setShowHolePicker] = useState(false);
@@ -91,6 +95,14 @@ export default function DailyGolfGame() {
       power < 0.4 ? '#4ade80' : power < 0.75 ? '#facc15' : '#f87171';
   }, []);
   const dateStr          = useRef(todayDateStr());
+
+  /** Opens today's board, remembering the screen to come back to. */
+  const openLeaderboard = (from) => {
+    setLbDate(todayDateStr());
+    setLbLoaded(false);
+    setLbFrom(from);
+    setBootState('leaderboard');
+  };
 
   const handleShare = useCallback((holeStrokesArr, holesArr) => {
     const totalPar = holesArr.reduce((a, h) => a + h.par, 0);
@@ -515,7 +527,7 @@ export default function DailyGolfGame() {
             Practice Round
           </button>
           {!todayScore && <p style={{ fontSize: '0.72rem', color: 'rgba(255,255,255,0.35)', textAlign: 'center', marginBottom: 10, marginTop: 0 }}>Complete today's course first</p>}
-          <button className="dg-btn" onClick={() => { setLbDate(todayDateStr()); setBootState('leaderboard'); }}>
+          <button className="dg-btn" onClick={() => openLeaderboard('menu')}>
             View Leaderboard
           </button>
           {admin && <>
@@ -553,7 +565,7 @@ export default function DailyGolfGame() {
     return (
       <div className="dg-screen">
         <div className="dg-header">
-          <button className="dg-back-btn" onClick={() => setBootState('menu')}>&#8592;</button>
+          <button className="dg-back-btn" onClick={() => setBootState(lbFrom)}>&#8592;</button>
           <h2>Golf — Daily</h2>
           <span className="dg-date">{dateStr.current}</span>
         </div>
@@ -650,7 +662,13 @@ export default function DailyGolfGame() {
             <button className="dg-btn dg-share-btn" style={{ marginTop: 10 }} onClick={() => handleShare(isPracticeRef.current ? (todayScore?.holeStrokes ?? holeStrokes) : holeStrokes, todayHoles)}>
               Share Score
             </button>
-            <button className="dg-btn primary" style={{ marginTop: 8 }} onClick={() => navigate('/home')}>Home</button>
+            {/* The leaderboard is the thing people want next, so it's the
+                primary action here — going Home to come back in was never
+                meant to be the way to reach it. */}
+            <button className="dg-btn primary" style={{ marginTop: 8 }} onClick={() => openLeaderboard('done')}>
+              View Leaderboard
+            </button>
+            <button className="dg-btn" style={{ marginTop: 8 }} onClick={() => navigate('/home')}>Home</button>
             {admin && (<>
               <button className="dg-btn" style={{ marginTop: 8, background: 'rgba(239,68,68,0.18)', color: '#f87171', border: '1px solid rgba(239,68,68,0.3)' }} onClick={handleAdminResetScores}>
                 Admin: Reset Scores
