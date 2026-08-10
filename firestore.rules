@@ -84,6 +84,7 @@ service cloud.firestore {
         // Loot-box exclusives — see src/utils/lootItems.js. Missing one
         // here doesn't stop the drop being rolled, it stops the write
         // that grants it, so the player pays and gets nothing.
+        'frame_darkmatter': 1500000, 'banner_darkmatter': 1500000,
         'car_rust': 800, 'car_slate': 1000, 'car_mint': 1200, 'car_sand': 1200,
         'car_lime': 1400, 'car_cherry': 1500, 'car_ink': 1800, 'car_frost': 2000,
         'car_copper': 2200, 'car_ember': 2400, 'ball_moon': 900, 'ball_slate': 900,
@@ -505,6 +506,32 @@ service cloud.firestore {
                 && newInv[newInv.size() - 1] in shopItemPrices()));
     }
 
+    // The Dark Matter set — the two-piece jackpot on a Legendary box.
+    //
+    // Its own clause because it breaks two of isValidLootBoxOpen's rules on
+    // purpose: it grants TWO items, and it pays no coins at all. Both halves
+    // must land together — half a set arriving is a state nobody could undo.
+    //
+    // The coin move is pinned to exactly the Legendary price. That is what
+    // stops this clause being a free two-item grant: it can only ever be used
+    // by someone paying 50,000 for the privilege, at most once every 3
+    // seconds, and only if they don't already hold a piece.
+    function darkMatterIds() { return ['frame_darkmatter', 'banner_darkmatter']; }
+    function isValidDarkMatterDrop(before, after) {
+      let prevAt = before.get('lootLastOpenAt', timestamp.date(1970, 1, 1));
+      let cooledDown = request.time == after.get('lootLastOpenAt', timestamp.date(1970, 1, 1))
+        && request.time > prevAt + duration.value(3, 's');
+      let oldInv = before.get('inventory', []);
+      let newInv = after.get('inventory', []);
+      return cooledDown
+        && after.get('lootOpens', 0) == before.get('lootOpens', 0) + 1
+        && after.get('coins', 100) == before.get('coins', 100) - 50000
+        && newInv.size() == oldInv.size() + 2
+        && newInv.hasAll(oldInv)
+        && newInv.hasAll(darkMatterIds())
+        && !oldInv.hasAny(darkMatterIds());
+    }
+
     // Word Hunt "Play for Fun" payout: 1 coin per 100 points.
     //
     // The points are self-reported, like every score in this app, so what the
@@ -596,7 +623,7 @@ service cloud.firestore {
         || (affected.hasOnly(['coins', 'dgLastHoleAwardAt']) && isValidGolfHoleCoinAward(before, after))
         || (affected.hasOnly(['coins', 'whFunLastAwardAt']) && isValidWordHuntFunAward(before, after))
         || (affected.hasOnly(['coins', 'lootOpens', 'lootLastOpenAt', 'inventory'])
-              && isValidLootBoxOpen(before, after))
+              && (isValidLootBoxOpen(before, after) || isValidDarkMatterDrop(before, after)))
         || (affected.hasOnly(['coins', 'slotsJackpotWonAt', 'slotsMiniWins', 'slotsMinorWins', 'slotsMajorWins'])
               && isValidJackpotFixedTierWin(before, after))
         || (affected.hasOnly(['golfPlayed', 'golfBestScore', 'golfBestScoreToPar', 'golfBestDate']) && isValidGolfStatsBump(before, after))

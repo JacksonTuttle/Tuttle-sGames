@@ -17,6 +17,7 @@ import LoadingDots from '../components/LoadingDots';
 import LootBoxOpener from '../components/LootBoxOpener';
 import { LOOT_TIERS, openLootBox } from '../utils/lootBox';
 import { LOOT_ITEMS } from '../utils/lootItems';
+import { arrayUnion, updateDoc } from 'firebase/firestore';
 import { isAdmin } from '../utils/admin';
 import { SHOP_ITEMS, TYPE_LABELS, EQUIP_SLOTS, TAG_RESELL_PRICE, itemById, purchaseItem, equipItem, resellTag, listenTagClaims } from '../utils/shop';
 import {
@@ -311,6 +312,21 @@ export default function ShopPage() {
     return () => { clearActiveGame(uid); };
   }, [uid]);
   useEffect(() => listenMyCustomTags(uid, setMyTagReqs), [uid]);
+
+  // Admins hold every loot-box exclusive outright, so the whole set can be
+  // looked at, equipped and checked without opening boxes until it turns up.
+  // Idempotent: once they're all there this writes nothing, and the write
+  // lands through the isAdminEmail() clause rather than the loot-box one.
+  const grantedRef = useRef(false);
+  useEffect(() => {
+    if (!uid || !me || grantedRef.current || !isAdmin(auth.currentUser)) return;
+    const owned = me.inventory || [];
+    const missing = LOOT_ITEMS.map(i => i.id).filter(id => !owned.includes(id));
+    if (!missing.length) { grantedRef.current = true; return; }
+    grantedRef.current = true;
+    updateDoc(doc(db, 'users', uid), { inventory: arrayUnion(...missing) })
+      .catch(e => console.error('Admin loot grant failed:', e));
+  }, [uid, me]);
 
   // Guests browse the full catalogue with a zero balance — seeing what's
   // here with no way to buy it is the point, not an oversight.
@@ -620,7 +636,7 @@ export default function ShopPage() {
             <span className="shop-section-count">{LOOT_ITEMS.length}</span>
             {openGroups.lootOnly ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
           </button>
-          {openGroups.lootOnly && ['legendary', 'rare', 'common'].map(rarity => {
+          {openGroups.lootOnly && ['darkmatter', 'legendary', 'rare', 'common'].map(rarity => {
             const items = LOOT_ITEMS.filter(i => i.rarity === rarity);
             return (
               <div key={rarity}>
@@ -738,6 +754,9 @@ export default function ShopPage() {
              in this file, which imports the opener. */
           preview={opening.result.item
             ? <ItemPreview item={opening.result.item} priority />
+            : null}
+          previews={opening.result.items
+            ? opening.result.items.map(i => <ItemPreview key={i.id} item={i} priority />)
             : null}
           onClose={() => setOpening(null)}
         />

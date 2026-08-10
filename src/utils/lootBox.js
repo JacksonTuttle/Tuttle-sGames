@@ -34,6 +34,7 @@ import { doc, getDoc, updateDoc, increment, arrayUnion, serverTimestamp } from '
 import { db } from '../firebase';
 import { isGuest } from './guest';
 import { SHOP_ITEMS } from './shop';
+import { DARK_MATTER_IDS, DARK_MATTER_ITEMS, DARK_MATTER_VALUE } from './lootItems';
 
 /**
  * How often a box pays an item rather than coins, when an item of the right
@@ -48,6 +49,22 @@ export const ITEM_CHANCE = 0.55;
  * itself — see the duplicate note in the module comment.
  */
 export const ITEM_VALUE_FLOOR = 0.6;
+
+/**
+ * The Dark Matter set's chance on a single Legendary box — 1 in 500.
+ *
+ * It is checked BEFORE the value roll and replaces the whole reward, because
+ * the set is worth three times the most a box can ever roll: there is no
+ * value that could legitimately produce it. At 50,000 a box that's about
+ * 25,000,000 coins of expected spend for the pair, which is the point.
+ *
+ * It costs the house nothing in coins — the two pieces can't be sold and
+ * can't drop twice — so the tiers' ~90% coin return is unchanged bar the
+ * 0.2% of Legendary boxes that pay cosmetics instead.
+ */
+export const DARK_MATTER_CHANCE = 1 / 500;
+export const DARK_MATTER_TIER_ID = 'loot_legendary';
+export { DARK_MATTER_IDS, DARK_MATTER_VALUE };
 
 /**
  * The three boxes. `skew` is the exponent described above: 1 would be
@@ -93,23 +110,43 @@ export function rollLootValue(tier, rand = Math.random) {
   return Math.round(tier.min + (tier.max - tier.min) * Math.pow(r, tier.skew));
 }
 
-/** Items a roll of `value` could hand out — see ITEM_VALUE_FLOOR. */
+/** Items a roll of `value` could hand out — see ITEM_VALUE_FLOOR.
+ *
+ *  Dark Matter is excluded explicitly as well as being priced above every
+ *  possible roll, because it has its own drop path and must never be
+ *  reachable as an ordinary reward — a duplicate refund of 1,500,000 out of
+ *  a 50,000 box would end the economy in an afternoon. */
 export function lootItemPool(tier, value) {
   const floor = Math.max(tier.min, value * ITEM_VALUE_FLOOR);
-  return SHOP_ITEMS.filter(i => i.type !== 'tag' && i.price <= value && i.price >= floor);
+  return SHOP_ITEMS.filter(i => i.type !== 'tag'
+    && !DARK_MATTER_IDS.includes(i.id)
+    && i.price <= value && i.price >= floor);
+}
+
+/** Whether this open is the Dark Matter drop. Legendary only, never twice. */
+export function rollsDarkMatter(tier, inventory = [], rand = Math.random) {
+  if (tier.id !== DARK_MATTER_TIER_ID) return false;
+  if (DARK_MATTER_IDS.some(id => inventory.includes(id))) return false;
+  return rand() < DARK_MATTER_CHANCE;
 }
 
 /**
  * Rolls one open against the player's current inventory.
  *
  * Returns { kind, item, coins, value } where kind is:
- *   'coins'     — plain coins, `coins` of them
- *   'item'      — a new item, no coins
- *   'duplicate' — an item they already had, refunded at the item's price
+ *   'coins'      — plain coins, `coins` of them
+ *   'item'       — a new item, no coins
+ *   'duplicate'  — an item they already had, refunded at the item's price
+ *   'darkMatter' — the two-piece set, granted together. Never a duplicate:
+ *                  it can't drop for anyone who already owns it.
  *
  * `rand` is injectable so tests can pin an outcome.
  */
 export function rollLootBox(tier, inventory = [], rand = Math.random) {
+  // Checked first, and it replaces everything — see DARK_MATTER_CHANCE.
+  if (rollsDarkMatter(tier, inventory, rand)) {
+    return { kind: 'darkMatter', item: null, items: DARK_MATTER_ITEMS, coins: 0, value: DARK_MATTER_VALUE };
+  }
   const value = rollLootValue(tier, rand);
   const pool = lootItemPool(tier, value);
   if (pool.length && rand() < ITEM_CHANCE) {
@@ -151,6 +188,9 @@ export async function openLootBox(uid, tier) {
     lootLastOpenAt: serverTimestamp(),
   };
   if (result.kind === 'item') update.inventory = arrayUnion(result.item.id);
+  // Both halves land in the same write — the set is one gift, and a half of
+  // it arriving on its own would be a bug nobody could undo.
+  if (result.kind === 'darkMatter') update.inventory = arrayUnion(...DARK_MATTER_IDS);
   await updateDoc(userRef, update);
   return result;
 }

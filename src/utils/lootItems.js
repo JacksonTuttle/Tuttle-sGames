@@ -37,6 +37,7 @@ const loot = (rarity) => (id, type, name, price, desc, icon) =>
 const common = loot('common');
 const rare = loot('rare');
 const legendary = loot('legendary');
+const mythic = loot('darkmatter');
 
 /**
  * 30 commons — the everyday drops. Recognisable, flat colours; the kind of
@@ -123,11 +124,40 @@ export const LEGENDARY_LOOT_ITEMS = [
     'Gold and green, endlessly eating its own tail. The rarest thing in the game.', '🐍'),
 ];
 
+/**
+ * DARK MATTER — the two-piece set, and the rarest thing in the game.
+ *
+ * It is not a reward the value roll can produce. Every other drop is "roll a
+ * number, find an item worth about that much"; this one is a separate coin
+ * flip on a Legendary box at DARK_MATTER_CHANCE, and when it comes up you
+ * get BOTH pieces at once. The set is valued at 3,000,000 — three times the
+ * highest a box can roll — so it could never have come out of the ordinary
+ * path anyway, which is a useful second lock: priced above every possible
+ * roll, lootItemPool can't offer it even if the explicit exclusion were
+ * removed.
+ *
+ * It cannot drop for someone who already owns it. That is what keeps it a
+ * trophy rather than a faucet: a duplicate refunds an item's price, and
+ * 1,500,000 coins out of a 50,000 box would be the end of the economy.
+ */
+export const DARK_MATTER_ITEMS = [
+  mythic('frame_darkmatter', 'profileFrame', 'Dark Matter Ring', 1500000,
+    'Living violet plasma with embers burning through it. Half of the rarest set in the game.', '🌌'),
+  mythic('banner_darkmatter', 'profileBanner', 'Dark Matter Banner', 1500000,
+    'The same storm, stretched the whole width of your row. The other half.', '🌌'),
+];
+
+/** Both pieces, in the order they're granted. */
+export const DARK_MATTER_IDS = DARK_MATTER_ITEMS.map(i => i.id);
+/** What the set is worth, and what makes it the dearest thing in the game. */
+export const DARK_MATTER_VALUE = DARK_MATTER_ITEMS.reduce((n, i) => n + i.price, 0);
+
 export const LOOT_ITEMS = [
-  ...COMMON_LOOT_ITEMS, ...RARE_LOOT_ITEMS, ...LEGENDARY_LOOT_ITEMS,
+  ...COMMON_LOOT_ITEMS, ...RARE_LOOT_ITEMS, ...LEGENDARY_LOOT_ITEMS, ...DARK_MATTER_ITEMS,
 ];
 
 /** How many of each rarity there should be — pinned so a stray edit shows up. */
-export const LOOT_RARITY_COUNTS = { common: 30, rare: 15, legendary: 5 };
+export const LOOT_RARITY_COUNTS = { common: 30, rare: 15, legendary: 5, darkmatter: 2 };
 
 export const isLootOnly = (item) => !!item?.lootOnly;
+export const isDarkMatter = (item) => item?.rarity === 'darkmatter';

@@ -14,7 +14,8 @@ import { describe, it, expect } from 'vitest';
 import fs from 'fs';
 import {
   LOOT_ITEMS, COMMON_LOOT_ITEMS, RARE_LOOT_ITEMS, LEGENDARY_LOOT_ITEMS,
-  LOOT_RARITY_COUNTS, isLootOnly,
+  DARK_MATTER_ITEMS, DARK_MATTER_IDS, DARK_MATTER_VALUE,
+  LOOT_RARITY_COUNTS, isLootOnly, isDarkMatter,
 } from '../../utils/lootItems';
 import { SHOP_ITEMS, TYPE_LABELS, EQUIP_SLOTS } from '../../utils/shop';
 import { LOOT_TIERS, lootItemPool } from '../../utils/lootBox';
@@ -28,11 +29,12 @@ const rules = fs.readFileSync('firestore.rules', 'utf8');
 const byRarity = (r) => LOOT_ITEMS.filter(i => i.rarity === r);
 
 describe('the set', () => {
-  it('is 30 common, 15 rare, 5 legendary', () => {
-    expect(LOOT_ITEMS).toHaveLength(50);
+  it('is 30 common, 15 rare, 5 legendary, plus the 2-piece Dark Matter set', () => {
+    expect(LOOT_ITEMS).toHaveLength(52);
     expect(COMMON_LOOT_ITEMS).toHaveLength(LOOT_RARITY_COUNTS.common);
     expect(RARE_LOOT_ITEMS).toHaveLength(LOOT_RARITY_COUNTS.rare);
     expect(LEGENDARY_LOOT_ITEMS).toHaveLength(LOOT_RARITY_COUNTS.legendary);
+    expect(DARK_MATTER_ITEMS).toHaveLength(LOOT_RARITY_COUNTS.darkmatter);
   });
 
   it('gives every item a unique id nothing else in the shop uses', () => {
@@ -43,7 +45,7 @@ describe('the set', () => {
   it('marks every one loot-only, and nothing else', () => {
     for (const item of LOOT_ITEMS) expect(isLootOnly(item)).toBe(true);
     const marked = SHOP_ITEMS.filter(isLootOnly);
-    expect(marked).toHaveLength(50);
+    expect(marked).toHaveLength(52);
   });
 
   it('is in the catalogue, so equipping and the inventory need no special case', () => {
@@ -56,6 +58,15 @@ describe('the set', () => {
       expect(TYPE_LABELS[item.type], `${item.id}: unknown type ${item.type}`).toBeTruthy();
       expect(EQUIP_SLOTS, `${item.id} cannot be equipped`).toContain(item.type);
     }
+  });
+
+  it('marks the Dark Matter pieces as their own rarity, above legendary', () => {
+    // A distinct tier, not a dear legendary — the admin list groups on it and
+    // the drop path keys off it.
+    for (const item of DARK_MATTER_ITEMS) expect(isDarkMatter(item)).toBe(true);
+    for (const item of LEGENDARY_LOOT_ITEMS) expect(isDarkMatter(item)).toBe(false);
+    expect(DARK_MATTER_IDS).toEqual(DARK_MATTER_ITEMS.map(i => i.id));
+    expect(DARK_MATTER_VALUE).toBe(3000000);
   });
 
   it('never adds a 1-of-1 tag, which a box cannot grant', () => {
@@ -188,6 +199,17 @@ describe('they can actually drop', () => {
   it('offers every legendary item from the Legendary box', () => {
     const stuck = byRarity('legendary').filter(i => !reachable(tier.loot_legendary, i)).map(i => i.id);
     expect(stuck, `unreachable from a Legendary box: ${stuck.join(', ')}`).toEqual([]);
+  });
+
+  it('never offers Dark Matter through the ordinary pool', () => {
+    // It has its own coin flip and grants BOTH pieces. Reachable here it
+    // would drop one half alone, and a duplicate would refund 1,500,000
+    // out of a 50,000 box.
+    for (const t of LOOT_TIERS) {
+      for (const item of DARK_MATTER_ITEMS) {
+        expect(reachable(t, item), `${item.id} reachable from ${t.id}`).toBe(false);
+      }
+    }
   });
 });
 

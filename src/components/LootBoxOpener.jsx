@@ -33,7 +33,8 @@ const CRACKS = [
   'M50 94 L46 74 L54 62 L48 50',
 ];
 
-export default function LootBoxOpener({ tier, result, preview = null, onClose }) {
+export default function LootBoxOpener({ tier, result, preview = null, previews = null, onClose }) {
+  const darkMatter = result.kind === 'darkMatter';
   const [taps, setTaps] = useState(0);
   const opened = taps >= TAPS_TO_OPEN;
 
@@ -54,7 +55,10 @@ export default function LootBoxOpener({ tier, result, preview = null, onClose })
 
   return (
     <div className="golf-modal-overlay" onClick={opened ? onClose : undefined}>
-      <div className={`golf-modal lb-modal lb-${tier.tone}`} onClick={e => e.stopPropagation()}>
+      <div
+        className={`golf-modal lb-modal lb-${tier.tone}${opened && darkMatter ? ' lb-darkmatter' : ''}`}
+        onClick={e => e.stopPropagation()}
+      >
         {!opened ? (
           <>
             <h3>{tier.name}</h3>
@@ -84,6 +88,30 @@ export default function LootBoxOpener({ tier, result, preview = null, onClose })
         ) : (
           <>
             <h3>{rewardTitle(result)}</h3>
+            {darkMatter ? (
+              /* Two pieces, one gift — shown side by side so it reads as a
+                 set rather than two separate wins. */
+              <div className="lb-reward lb-reward-dm">
+                <div className="lb-dm-pair">
+                  {result.items.map((item, i) => (
+                    <span key={item.id} className="lb-dm-piece">
+                      <span className="lb-reward-preview">
+                        {previews?.[i] || <span className="lb-reward-icon">{item.icon}</span>}
+                      </span>
+                      <span className="lb-dm-piece-name">{item.name}</span>
+                    </span>
+                  ))}
+                </div>
+                <span className="lb-reward-main">DARK MATTER</span>
+                <span className="lb-reward-worth">
+                  The set · worth 🪙 {result.value.toLocaleString()}
+                </span>
+                <span className="lb-reward-sub">
+                  Both pieces are yours. Nothing in the game is rarer, and it can
+                  never drop for you again — equip them from your Inventory.
+                </span>
+              </div>
+            ) : (
             <div className={`lb-reward lb-${tier.tone}`}>
               {result.item && preview ? (
                 <span className="lb-reward-preview">{preview}</span>
@@ -98,6 +126,7 @@ export default function LootBoxOpener({ tier, result, preview = null, onClose })
               )}
               <span className="lb-reward-sub">{rewardSub(result)}</span>
             </div>
+            )}
             <button className="golf-btn primary lb-done" onClick={onClose}>Nice</button>
           </>
         )}
@@ -116,6 +145,7 @@ const TYPE_LABEL_ONE = {
 };
 
 function rewardTitle(r) {
+  if (r.kind === 'darkMatter') return '✦ DARK MATTER ✦';
   if (r.kind === 'item') return 'You got an item!';
   if (r.kind === 'duplicate') return 'Duplicate — sold back';
   return r.coins > 0 ? 'You got coins!' : 'Empty box';

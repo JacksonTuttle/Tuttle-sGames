@@ -119,12 +119,13 @@ describe('profile frames', () => {
     expect(TYPE_LABELS.profileFrame).toBeTruthy();
   });
 
-  it('out-price every cosmetic outside the Millionaire set', () => {
-    // Frames are the premium tier. The only thing allowed to match the
-    // dearest frame is its matching Millionaire banner — see below.
+  it('out-price every cosmetic outside the paired sets', () => {
+    // Frames are the premium tier. The only things allowed to match the
+    // dearest frame are the banners it is paired with — Millionaire, which
+    // is bought, and Dark Matter, which is won. See below.
+    const paired = (i) => i.id.endsWith('_millionaire') || i.id.endsWith('_darkmatter');
     const dearestFrame = Math.max(...frames.map(f => f.price));
-    const others = SHOP_ITEMS
-      .filter(i => i.type !== 'profileFrame' && !i.id.endsWith('_millionaire'));
+    const others = SHOP_ITEMS.filter(i => i.type !== 'profileFrame' && !paired(i));
     expect(dearestFrame).toBeGreaterThan(Math.max(...others.map(i => i.price)));
   });
 
@@ -151,13 +152,22 @@ describe('profile frames', () => {
     for (const f of frames) expect(UNIQUE_TAG_IDS).not.toContain(f.id);
   });
 
-  it('crowns the Millionaire set as the top of the shop', () => {
-    // The frame and the banner are a matched pair at a million each, and
-    // nothing else is allowed to reach them — the moment something does,
-    // wearing one stops meaning what it means.
-    const top = Math.max(...SHOP_ITEMS.map(i => i.price));
+  it('crowns the Millionaire set as the top of what money can buy', () => {
+    // A matched pair at a million each, and nothing else you can BUY is
+    // allowed to reach them — the moment something is, wearing one stops
+    // meaning what it means. Dark Matter sits above it and is deliberately
+    // not for sale: it can only be won, which is a different kind of proof.
+    const buyable = SHOP_ITEMS.filter(i => !i.lootOnly);
+    const top = Math.max(...buyable.map(i => i.price));
     expect(top).toBe(1000000);
-    const atTop = SHOP_ITEMS.filter(i => i.price === top).map(i => i.id).sort();
+    const atTop = buyable.filter(i => i.price === top).map(i => i.id).sort();
     expect(atTop).toEqual(['banner_millionaire', 'frame_millionaire']);
+  });
+
+  it('puts Dark Matter above everything, as the only thing money cannot buy', () => {
+    const top = Math.max(...SHOP_ITEMS.map(i => i.price));
+    const atTop = SHOP_ITEMS.filter(i => i.price === top).map(i => i.id).sort();
+    expect(atTop).toEqual(['banner_darkmatter', 'frame_darkmatter']);
+    expect(SHOP_ITEMS.filter(i => i.price === top).every(i => i.lootOnly)).toBe(true);
   });
 });

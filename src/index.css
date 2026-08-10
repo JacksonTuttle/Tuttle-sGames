@@ -566,3 +566,144 @@ h1, h2, h3, h4 {
   .pa-frame_ouroboros::before,
   .pb-banner_voidfire::before { animation: none; }
 }
+
+/* ══ DARK MATTER ═══════════════════════════════════════════════════════════
+   The rarest thing in the game, and it has to look like it from across a
+   room. Built as three stacked layers that all move at different speeds and
+   in different directions, because that mismatch is what reads as churning
+   plasma rather than a gradient sliding about:
+
+     1. deep violet field, drifting
+     2. pale plasma veins, drifting the other way and much slower
+     3. ember specks, rising and twinkling
+
+   `screen` blending on the veins is what makes them glow through the field
+   instead of sitting on top of it as flat paint. */
+
+@keyframes dm-drift-a {
+  0%   { background-position: 0% 50%, 100% 20%, 50% 100%; }
+  50%  { background-position: 100% 30%, 0% 80%, 20% 0%; }
+  100% { background-position: 0% 50%, 100% 20%, 50% 100%; }
+}
+@keyframes dm-drift-b {
+  0%   { background-position: 100% 0%, 0% 100%; }
+  100% { background-position: 0% 100%, 100% 0%; }
+}
+@keyframes dm-embers {
+  0%   { background-position: 10% 100%, 60% 100%, 85% 100%, 35% 100%; opacity: 0.35; }
+  50%  { opacity: 1; }
+  100% { background-position: 20% -20%, 45% -20%, 70% -20%, 95% -20%; opacity: 0.3; }
+}
+@keyframes dm-spin      { to { transform: rotate(360deg); } }
+@keyframes dm-spin-back { to { transform: rotate(-360deg); } }
+@keyframes dm-glow {
+  0%, 100% { filter: drop-shadow(0 0 6px rgba(139,92,246,0.75)) drop-shadow(0 0 14px rgba(88,28,135,0.6)); }
+  50%      { filter: drop-shadow(0 0 12px rgba(167,139,250,0.95)) drop-shadow(0 0 26px rgba(249,115,22,0.45)); }
+}
+
+/* The violet field + veins, shared by the ring and the banner. */
+.dm-field {
+  background:
+    radial-gradient(ellipse 70% 55% at 25% 30%, #7c3aed 0%, transparent 60%),
+    radial-gradient(ellipse 60% 70% at 78% 68%, #4c1d95 0%, transparent 62%),
+    radial-gradient(ellipse 90% 60% at 55% 50%, #a855f7 0%, transparent 70%),
+    #1a0b33;
+  background-size: 180% 180%, 200% 200%, 160% 160%, 100% 100%;
+  animation: dm-drift-a 11s ease-in-out infinite;
+}
+.dm-veins {
+  background:
+    linear-gradient(118deg, transparent 30%, rgba(233,213,255,0.55) 44%, transparent 58%),
+    linear-gradient(64deg, transparent 40%, rgba(196,181,253,0.45) 52%, transparent 66%);
+  background-size: 240% 240%, 220% 220%;
+  mix-blend-mode: screen;
+  animation: dm-drift-b 17s linear infinite;
+}
+.dm-ember-layer {
+  background:
+    radial-gradient(circle 2.5px at 10% 50%, #fb923c 0%, rgba(251,146,60,0) 100%),
+    radial-gradient(circle 2px   at 60% 50%, #fdba74 0%, rgba(253,186,116,0) 100%),
+    radial-gradient(circle 3px   at 85% 50%, #f97316 0%, rgba(249,115,22,0) 100%),
+    radial-gradient(circle 1.5px at 35% 50%, #fed7aa 0%, rgba(254,215,170,0) 100%);
+  background-repeat: no-repeat;
+  animation: dm-embers 6.5s linear infinite;
+}
+
+/* ── THE RING ──
+   Three layers on two pseudo-elements plus the wrapper: the wrapper spins
+   the field, ::before counter-spins the veins so they shear across it, and
+   ::after carries the embers without turning at all. */
+.pa-frame_darkmatter {
+  position: relative;
+  background: none;
+  padding: 4px;                  /* thickest ring in the game — it should read as heavy */
+  isolation: isolate;
+  animation: dm-glow 4.2s ease-in-out infinite;
+}
+
+.pa-frame_darkmatter::before,
+.pa-frame_darkmatter::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  z-index: -1;
+}
+
+.pa-frame_darkmatter::before {
+  background:
+    radial-gradient(ellipse 70% 55% at 25% 30%, #7c3aed 0%, transparent 60%),
+    radial-gradient(ellipse 60% 70% at 78% 68%, #4c1d95 0%, transparent 62%),
+    conic-gradient(from 0deg, #1a0b33, #7c3aed, #c4b5fd, #a855f7, #4c1d95, #1a0b33);
+  background-size: 180% 180%, 200% 200%, 100% 100%;
+  animation: dm-drift-a 11s ease-in-out infinite, dm-spin 7s linear infinite;
+}
+
+.pa-frame_darkmatter::after {
+  background:
+    conic-gradient(from 40deg, transparent 0deg, rgba(233,213,255,0.75) 40deg, transparent 90deg,
+                   transparent 180deg, rgba(251,146,60,0.85) 214deg, transparent 250deg),
+    conic-gradient(from 200deg, transparent 0deg, rgba(196,181,253,0.6) 55deg, transparent 110deg);
+  mix-blend-mode: screen;
+  animation: dm-spin-back 4.5s linear infinite;
+}
+
+/* ── THE BANNER ── */
+.pb-banner_darkmatter::before {
+  background:
+    radial-gradient(circle 2.5px at 10% 60%, #fb923c 0%, rgba(251,146,60,0) 100%),
+    radial-gradient(circle 2px   at 34% 40%, #fdba74 0%, rgba(253,186,116,0) 100%),
+    radial-gradient(circle 3px   at 58% 72%, #f97316 0%, rgba(249,115,22,0) 100%),
+    linear-gradient(118deg, transparent 30%, rgba(233,213,255,0.5) 44%, transparent 58%),
+    radial-gradient(ellipse 70% 55% at 25% 30%, #7c3aed 0%, transparent 60%),
+    radial-gradient(ellipse 60% 70% at 78% 68%, #4c1d95 0%, transparent 62%),
+    radial-gradient(ellipse 90% 60% at 55% 50%, #a855f7 0%, transparent 70%),
+    #1a0b33;
+  background-repeat: no-repeat;
+  background-size:
+    100% 100%, 100% 100%, 100% 100%,
+    240% 240%,
+    180% 180%, 200% 200%, 160% 160%, 100% 100%;
+  opacity: 1;
+  animation: dm-banner-churn 13s ease-in-out infinite;
+}
+
+@keyframes dm-banner-churn {
+  0% {
+    background-position: 8% 90%, 34% 60%, 58% 95%, 100% 0%, 0% 50%, 100% 20%, 50% 100%, 0 0;
+  }
+  50% {
+    background-position: 16% 10%, 42% -5%, 66% 8%, 0% 100%, 100% 30%, 0% 80%, 20% 0%, 0 0;
+  }
+  100% {
+    background-position: 8% 90%, 34% 60%, 58% 95%, 100% 0%, 0% 50%, 100% 20%, 50% 100%, 0 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dm-field, .dm-veins, .dm-ember-layer,
+  .pa-frame_darkmatter,
+  .pa-frame_darkmatter::before,
+  .pa-frame_darkmatter::after,
+  .pb-banner_darkmatter::before { animation: none; }
+}

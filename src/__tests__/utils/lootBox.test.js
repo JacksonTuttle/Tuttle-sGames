@@ -24,7 +24,8 @@ vi.mock('firebase/firestore', () => ({
 
 const {
   LOOT_TIERS, ITEM_VALUE_FLOOR, MAX_LOOT_PRICE, MAX_LOOT_REWARD,
-  rollLootValue, lootItemPool, rollLootBox, tierById,
+  DARK_MATTER_CHANCE, DARK_MATTER_IDS, DARK_MATTER_VALUE,
+  rollLootValue, lootItemPool, rollLootBox, rollsDarkMatter, tierById,
 } = await import('../../utils/lootBox');
 const { SHOP_ITEMS } = await import('../../utils/shop');
 
@@ -365,5 +366,121 @@ describe('opening, as written', () => {
     for (const p of ['CarPreview3D', 'BallPreview3D']) {
       expect(shop, `${p} does not take priority`).toMatch(new RegExp(`function ${p}\\(\\{ skin, fallback, priority \\}\\)`));
     }
+  });
+});
+
+/**
+ * Dark Matter — the two-piece jackpot.
+ *
+ * Three things make it safe, and all three are load-bearing:
+ *   · it can't drop twice, so the duplicate refund (1,500,000 a piece, out
+ *     of a 50,000 box) can never fire;
+ *   · it can't come out of the ordinary value pool, which would drop half a
+ *     set and open that same refund;
+ *   · it pays no coins, so the tiers' return is untouched by it.
+ */
+describe('Dark Matter', () => {
+  const rules = fs.readFileSync('firestore.rules', 'utf8');
+  const legendary = byId.loot_legendary;
+  const always = () => 0;          // every roll succeeds
+  const never = () => 0.999999;    // no roll succeeds
+
+  it('is a two-piece set worth three million', () => {
+    expect(DARK_MATTER_IDS).toEqual(['frame_darkmatter', 'banner_darkmatter']);
+    expect(DARK_MATTER_VALUE).toBe(3000000);
+  });
+
+  it('is worth more than a box can ever roll, three times over', () => {
+    // Which is why it needs its own path — no value could produce it.
+    expect(DARK_MATTER_VALUE).toBeGreaterThan(MAX_LOOT_REWARD * 2);
+  });
+
+  it('is hard to get — well under one box in a hundred', () => {
+    expect(DARK_MATTER_CHANCE).toBeLessThan(0.01);
+    expect(DARK_MATTER_CHANCE).toBeGreaterThan(0);
+    // At the Legendary price, the expected spend for the set.
+    expect(legendary.price / DARK_MATTER_CHANCE).toBeGreaterThan(10000000);
+  });
+
+  it('only drops from the Legendary box', () => {
+    expect(rollsDarkMatter(legendary, [], always)).toBe(true);
+    expect(rollsDarkMatter(byId.loot_common, [], always)).toBe(false);
+    expect(rollsDarkMatter(byId.loot_rare, [], always)).toBe(false);
+  });
+
+  it('never drops for someone holding either piece', () => {
+    // The whole safety of it. Owning one half must close the door.
+    for (const id of DARK_MATTER_IDS) {
+      expect(rollsDarkMatter(legendary, [id], always), `${id} did not block it`).toBe(false);
+    }
+    expect(rollsDarkMatter(legendary, DARK_MATTER_IDS, always)).toBe(false);
+  });
+
+  it('hands over both halves at once, never one', () => {
+    const r = rollLootBox(legendary, [], always);
+    expect(r.kind).toBe('darkMatter');
+    expect(r.items.map(i => i.id)).toEqual(DARK_MATTER_IDS);
+    expect(r.value).toBe(DARK_MATTER_VALUE);
+  });
+
+  it('pays no coins, so it cannot be farmed for money', () => {
+    const r = rollLootBox(legendary, [], always);
+    expect(r.coins).toBe(0);
+  });
+
+  it('leaves the ordinary rewards alone when it misses', () => {
+    const r = rollLootBox(legendary, [], never);
+    expect(r.kind).not.toBe('darkMatter');
+  });
+
+  it('is written in one batch, so half a set can never land', () => {
+    const src = fs.readFileSync('src/utils/lootBox.js', 'utf8');
+    expect(src).toContain("if (result.kind === 'darkMatter') update.inventory = arrayUnion(...DARK_MATTER_IDS)");
+  });
+
+  it('has a rule that pins the price and refuses a second copy', () => {
+    const fn = rules.slice(rules.indexOf('function isValidDarkMatterDrop'),
+      rules.indexOf('// Word Hunt "Play for Fun" payout'));
+    // Pinned to the Legendary price: this clause grants two items, so it
+    // must only ever be usable by someone paying for the privilege.
+    expect(fn).toContain("after.get('coins', 100) == before.get('coins', 100) - 50000");
+    expect(fn).toContain('newInv.size() == oldInv.size() + 2');
+    expect(fn).toContain('newInv.hasAll(darkMatterIds())');
+    expect(fn).toContain('!oldInv.hasAny(darkMatterIds())');
+    expect(fn).toContain('newInv.hasAll(oldInv)');
+    expect(fn).toContain("duration.value(3, 's')");
+  });
+
+  it('shares the loot clause rather than opening a new field shape', () => {
+    expect(rules).toContain(
+      "(isValidLootBoxOpen(before, after) || isValidDarkMatterDrop(before, after))");
+  });
+
+  it('shows both pieces on the reveal', () => {
+    const opener = fs.readFileSync('src/components/LootBoxOpener.jsx', 'utf8');
+    expect(opener).toContain("result.kind === 'darkMatter'");
+    expect(opener).toContain('result.items.map');
+    const shop = fs.readFileSync('src/pages/ShopPage.jsx', 'utf8');
+    expect(shop).toContain('previews={opening.result.items');
+  });
+});
+
+describe('admins hold every exclusive', () => {
+  const shop = fs.readFileSync('src/pages/ShopPage.jsx', 'utf8');
+
+  it('grants the whole set on sight, without opening boxes', () => {
+    expect(shop).toContain('isAdmin(auth.currentUser)');
+    expect(shop).toContain('LOOT_ITEMS.map(i => i.id).filter(id => !owned.includes(id))');
+    expect(shop).toContain('arrayUnion(...missing)');
+  });
+
+  it('writes nothing once they already hold them all', () => {
+    // Otherwise every visit to the shop is a pointless write.
+    expect(shop).toContain('if (!missing.length) { grantedRef.current = true; return; }');
+  });
+
+  it('is admin-only — nobody else gets a free catalogue', () => {
+    const block = shop.slice(shop.indexOf('const grantedRef'), shop.indexOf('}, [uid, me]);'));
+    expect(block).toContain('!isAdmin(auth.currentUser)) return;');
   });
 });
