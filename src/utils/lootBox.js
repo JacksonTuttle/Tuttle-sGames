@@ -7,11 +7,15 @@
  * Each tier names a range the reward can land in. Within that range the roll
  * is deliberately NOT uniform — it's `min + span · rᵏ`, which crowds results
  * toward the bottom and makes the top end a genuine jackpot. That matters
- * most for Legendary: uniform over 20,001–1,000,000 averages 510,000 on a
+ * most for Legendary: uniform over 25,000–1,000,000 averages 512,500 on a
  * 50,000 box, so buying them forever would print money and the currency
  * would stop meaning anything within a day. The skews below are chosen so
  * each tier returns about 90% of its price on average — a house edge, like
  * the casino games — while the advertised range stays exactly as advertised.
+ *
+ * The ranges overlap on purpose (a lucky Rare can beat an unlucky
+ * Legendary). What separates the tiers is the floor you're guaranteed and
+ * how far the ceiling reaches, not a slot in a chain.
  *
  * ITEMS, AND THE DUPLICATE RULE
  *
@@ -51,24 +55,30 @@ export const ITEM_VALUE_FLOOR = 0.6;
  *
  * Expected value at these skews is min + span/(skew+1):
  *   Common     ≈ 2,700 of 3,000    (90%)
- *   Rare       ≈ 10,770 of 12,000  (90%)
- *   Legendary  ≈ 45,000 of 50,000  (90%)
+ *   Rare       ≈ 11,000 of 12,000  (92%)
+ *   Legendary  ≈ 44,900 of 50,000  (90%)
+ *
+ * Rare is the flat one by arithmetic, not by choice: its floor of 10,000 is
+ * already 83% of its 12,000 price, so the most it can ever lose you is
+ * 2,000 and the distribution has barely 800 coins of room to work in. It is
+ * a low-variance box — nearly every one pays a little under what it cost,
+ * with roughly 1 in 140 clearing 40,000.
  */
 export const LOOT_TIERS = [
   {
     id: 'loot_common', name: 'Common Loot Box', tone: 'common', icon: '📦',
-    price: 3000, min: 0, max: 5000, skew: 0.85,
-    desc: 'A mystery box. Anything from nothing at all up to 5,000 coins.',
+    price: 3000, min: 0, max: 10000, skew: 2.7,
+    desc: 'A mystery box. Anything from nothing at all up to 10,000 coins.',
   },
   {
     id: 'loot_rare', name: 'Rare Loot Box', tone: 'rare', icon: '🎁',
-    price: 12000, min: 5001, max: 20000, skew: 1.6,
-    desc: 'Always worth at least 5,001 — and up to 20,000.',
+    price: 12000, min: 10000, max: 50000, skew: 39,
+    desc: 'Never pays under 10,000, and can reach 50,000.',
   },
   {
     id: 'loot_legendary', name: 'Legendary Loot Box', tone: 'legendary', icon: '🏆',
-    price: 50000, min: 20001, max: 1000000, skew: 38,
-    desc: 'At least 20,001, and the only place a million can come from. Rarely.',
+    price: 50000, min: 25000, max: 1000000, skew: 48,
+    desc: 'At least 25,000, and the only place a million can come from. Rarely.',
   },
 ];
 

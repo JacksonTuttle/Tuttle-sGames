@@ -48,10 +48,24 @@ describe('the tiers', () => {
     ]);
   });
 
-  it('cover the ranges asked for, with no gap between them', () => {
-    expect([byId.loot_common.min, byId.loot_common.max]).toEqual([0, 5000]);
-    expect([byId.loot_rare.min, byId.loot_rare.max]).toEqual([5001, 20000]);
-    expect([byId.loot_legendary.min, byId.loot_legendary.max]).toEqual([20001, 1000000]);
+  it('cover exactly the ranges the shop advertises', () => {
+    expect([byId.loot_common.min, byId.loot_common.max]).toEqual([0, 10000]);
+    expect([byId.loot_rare.min, byId.loot_rare.max]).toEqual([10000, 50000]);
+    expect([byId.loot_legendary.min, byId.loot_legendary.max]).toEqual([25000, 1000000]);
+  });
+
+  it('guarantee more and reach further as they get dearer', () => {
+    // The ranges overlap — a lucky Rare beats an unlucky Legendary — so what
+    // has to hold is the ordering of the floors and the ceilings, not that
+    // the tiers form a chain.
+    const mins = LOOT_TIERS.map(t => t.min);
+    const maxes = LOOT_TIERS.map(t => t.max);
+    const prices = LOOT_TIERS.map(t => t.price);
+    for (let i = 1; i < LOOT_TIERS.length; i++) {
+      expect(prices[i]).toBeGreaterThan(prices[i - 1]);
+      expect(mins[i]).toBeGreaterThanOrEqual(mins[i - 1]);
+      expect(maxes[i]).toBeGreaterThan(maxes[i - 1]);
+    }
   });
 
   it('have their own colour, so a Legendary never looks like a Common', () => {
@@ -99,6 +113,9 @@ describe('rollLootValue', () => {
         .toBeLessThan(tier.price);
       // …but not so little that the box is pointless.
       expect(ev).toBeGreaterThan(tier.price * 0.7);
+      // A tier whose floor already exceeds its price could never lose, no
+      // matter what the skew did.
+      expect(tier.min, `${tier.id} guarantees a profit`).toBeLessThan(tier.price);
     }
   });
 
@@ -111,6 +128,15 @@ describe('rollLootValue', () => {
     for (let i = 0; i < runs; i++) if (rollLootValue(tier, rand) > 500000) over500k++;
     expect(over500k / runs).toBeLessThan(0.03);
     expect(over500k, 'the jackpot must still be reachable').toBeGreaterThan(0);
+  });
+
+  it('never pays a Rare box under its floor', () => {
+    // Rare guarantees 10,000 of its 12,000 price back — 83% — which is the
+    // whole character of the tier and the reason it is low-variance.
+    const rand = seeded(23);
+    for (let i = 0; i < 5000; i++) {
+      expect(rollLootValue(byId.loot_rare, rand)).toBeGreaterThanOrEqual(10000);
+    }
   });
 });
 
