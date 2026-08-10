@@ -1,6 +1,15 @@
 /* Craps (Bubble Craps) — solo felt layout */
 
-.craps-scope.golf-container {
+/* The LIVE TABLE only — a fixed-viewport felt that manages its own scrolling
+   panels, so the page itself must not scroll.
+
+   Scoped to .golf-game-screen deliberately. This used to match plain
+   .golf-container, which the How to Play page also carries: that page is
+   several screens of rules, and `overflow: hidden` on a 100dvh box made it
+   physically unscrollable — you could read the first screenful and nothing
+   else. Anything that isn't the table wants golf-container's own scrolling
+   and its bottom padding for the nav bar. */
+.craps-scope.golf-game-screen {
   height: 100dvh;
   display: flex;
   flex-direction: column;

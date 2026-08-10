@@ -1,11 +1,26 @@
 /* Tuttle Slot Time — 5-reel slot cabinet, mirrors Craps/Roulette scope conventions */
 
-.slots-scope.golf-container {
+/* The LIVE TABLE only — a fixed-viewport felt that manages its own scrolling
+   panels, so the page itself must not scroll.
+
+   Scoped to .golf-game-screen deliberately. This used to match plain
+   .golf-container, which the How to Play page also carries: that page is
+   several screens of rules, and `overflow: hidden` on a 100dvh box made it
+   physically unscrollable — you could read the first screenful and nothing
+   else. Anything that isn't the table wants golf-container's own scrolling
+   and its bottom padding for the nav bar. */
+.slots-scope.golf-game-screen {
   height: 100dvh;
   display: flex;
   flex-direction: column;
   overflow: hidden;
   padding-bottom: 0;
+}
+
+/* The look, though, belongs to every Slots screen — the rules page included,
+   which would otherwise sit on Golf's green felt. Kept separate from the
+   layout lock above so the two can't be narrowed by accident together. */
+.slots-scope.golf-container {
   /* Ocean night behind the cabinet — deep navy with a moonlit glow */
   background:
     radial-gradient(120% 60% at 50% -5%, rgba(64, 106, 195, 0.35), transparent 60%),
