@@ -44,7 +44,7 @@ const byId = Object.fromEntries(LOOT_TIERS.map(t => [t.id, t]));
 describe('the tiers', () => {
   it('are the three the shop advertises, at the prices it advertises', () => {
     expect(LOOT_TIERS.map(t => [t.id, t.price])).toEqual([
-      ['loot_common', 3000], ['loot_rare', 12000], ['loot_legendary', 50000],
+      ['loot_common', 5000], ['loot_rare', 20000], ['loot_legendary', 50000],
     ]);
   });
 
@@ -131,11 +131,18 @@ describe('rollLootValue', () => {
   });
 
   it('never pays a Rare box under its floor', () => {
-    // Rare guarantees 10,000 of its 12,000 price back — 83% — which is the
-    // whole character of the tier and the reason it is low-variance.
     const rand = seeded(23);
     for (let i = 0; i < 5000; i++) {
       expect(rollLootValue(byId.loot_rare, rand)).toBeGreaterThanOrEqual(10000);
+    }
+  });
+
+  it('leaves every box a real gamble, floor at most half its price', () => {
+    // A floor close to the price is a box that can barely lose — Rare was
+    // exactly that at 12,000, guaranteeing 83% back with nowhere to move.
+    for (const tier of LOOT_TIERS) {
+      expect(tier.min, `${tier.id} guarantees ${tier.min} of ${tier.price}`)
+        .toBeLessThanOrEqual(tier.price / 2);
     }
   });
 });

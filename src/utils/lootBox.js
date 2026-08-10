@@ -54,25 +54,23 @@ export const ITEM_VALUE_FLOOR = 0.6;
  * uniform, higher crowds toward `min`.
  *
  * Expected value at these skews is min + span/(skew+1):
- *   Common     ≈ 2,700 of 3,000    (90%)
- *   Rare       ≈ 11,000 of 12,000  (92%)
+ *   Common     ≈ 4,500 of 5,000    (90%)
+ *   Rare       ≈ 18,000 of 20,000  (90%)
  *   Legendary  ≈ 44,900 of 50,000  (90%)
  *
- * Rare is the flat one by arithmetic, not by choice: its floor of 10,000 is
- * already 83% of its 12,000 price, so the most it can ever lose you is
- * 2,000 and the distribution has barely 800 coins of room to work in. It is
- * a low-variance box — nearly every one pays a little under what it cost,
- * with roughly 1 in 140 clearing 40,000.
+ * Each floor sits at or below half its price, so every box is a real gamble
+ * — at 12,000 Rare guaranteed 83% of its price back and had almost nowhere
+ * to move, which made it a near-risk-free box wearing a gambler's clothes.
  */
 export const LOOT_TIERS = [
   {
     id: 'loot_common', name: 'Common Loot Box', tone: 'common', icon: '📦',
-    price: 3000, min: 0, max: 10000, skew: 2.7,
+    price: 5000, min: 0, max: 10000, skew: 1.22,
     desc: 'A mystery box. Anything from nothing at all up to 10,000 coins.',
   },
   {
     id: 'loot_rare', name: 'Rare Loot Box', tone: 'rare', icon: '🎁',
-    price: 12000, min: 10000, max: 50000, skew: 39,
+    price: 20000, min: 10000, max: 50000, skew: 4,
     desc: 'Never pays under 10,000, and can reach 50,000.',
   },
   {
