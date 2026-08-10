@@ -338,3 +338,28 @@
 @media (prefers-reduced-motion: reduce) {
   .lb-box, .lb-reward { animation: none; }
 }
+
+/* The won item, shown with the shop's own preview. Bigger than the shop
+   list's 74x56 thumbnail — this is the moment the box was opened for. */
+.lb-reward-preview .shop-prev {
+  width: 132px;
+  height: 100px;
+  font-size: 2.4rem;
+}
+.lb-reward-preview .shop-prev-3d {
+  width: 148px;
+  height: 108px;
+}
+.lb-reward-preview .golf-card.face-down {
+  --cw: 74px;
+  --ch: 106px;
+}
+.lb-reward-preview .shop-banner-demo { transform: scale(1.15); }
+
+.lb-reward-worth {
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: rgba(255,255,255,0.5);
+}

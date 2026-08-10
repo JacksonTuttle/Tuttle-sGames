@@ -288,4 +288,35 @@ describe('opening, as written', () => {
   it('cracks the box a bit more each tap', () => {
     expect(opener).toContain('CRACKS.slice(0, taps)');
   });
+
+  it('shows the item itself, not just its name', () => {
+    // An emoji tells you nothing about what you won — this is the shop's
+    // real preview, so a car spins and a frame rings an avatar.
+    const shop = fs.readFileSync('src/pages/ShopPage.jsx', 'utf8');
+    expect(shop).toContain('preview={opening.result.item ? <ItemPreview item={opening.result.item} /> : null}');
+    expect(opener).toContain('{result.item && preview ? (');
+    expect(opener).toContain('lb-reward-preview');
+  });
+
+  it('takes the preview from the caller, since importing it would be a cycle', () => {
+    // ShopPage imports the opener; the opener importing ItemPreview back out
+    // of ShopPage would close the loop.
+    expect(opener).not.toContain("from '../pages/ShopPage'");
+  });
+
+  it('falls back to the icon when there is no preview to show', () => {
+    // Coin rewards have no item, and a preview that failed to render must
+    // not leave the reveal blank.
+    expect(opener).toContain('rewardIcon(result)');
+  });
+
+  it('says what kind of item it is and what it is worth', () => {
+    expect(opener).toContain('TYPE_LABEL_ONE');
+    expect(opener).toContain('worth 🪙');
+  });
+
+  it('sizes the preview up from the shop thumbnail', () => {
+    const css = fs.readFileSync('src/pages/ShopPage.css', 'utf8');
+    expect(css).toContain('.lb-reward-preview .shop-prev');
+  });
 });

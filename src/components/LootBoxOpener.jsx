@@ -13,6 +13,13 @@ import { playCardPlaceSound, playBJWinSound, playRoundEndSound } from '../utils/
  * without a counter — though there's a counter too, because a box that looks
  * broken but isn't open yet is the kind of thing people tap once and give up
  * on.
+ *
+ * `preview` is the shop's own <ItemPreview> for whatever was inside, passed
+ * in already rendered. It comes from the caller rather than being imported
+ * here because ItemPreview lives in ShopPage, which imports this file —
+ * reaching back for it would be a cycle. Seeing the actual car spin, or the
+ * actual ring around an avatar, is the point of opening a box; an emoji
+ * tells you nothing about what you just won.
  */
 export const TAPS_TO_OPEN = 5;
 
@@ -26,7 +33,7 @@ const CRACKS = [
   'M50 94 L46 74 L54 62 L48 50',
 ];
 
-export default function LootBoxOpener({ tier, result, onClose }) {
+export default function LootBoxOpener({ tier, result, preview = null, onClose }) {
   const [taps, setTaps] = useState(0);
   const opened = taps >= TAPS_TO_OPEN;
 
@@ -78,8 +85,17 @@ export default function LootBoxOpener({ tier, result, onClose }) {
           <>
             <h3>{rewardTitle(result)}</h3>
             <div className={`lb-reward lb-${tier.tone}`}>
-              <span className="lb-reward-icon">{rewardIcon(result)}</span>
+              {result.item && preview ? (
+                <span className="lb-reward-preview">{preview}</span>
+              ) : (
+                <span className="lb-reward-icon">{rewardIcon(result)}</span>
+              )}
               <span className="lb-reward-main">{rewardMain(result)}</span>
+              {result.item && (
+                <span className="lb-reward-worth">
+                  {TYPE_LABEL_ONE[result.item.type] || 'Item'} · worth 🪙 {result.item.price.toLocaleString()}
+                </span>
+              )}
               <span className="lb-reward-sub">{rewardSub(result)}</span>
             </div>
             <button className="golf-btn primary lb-done" onClick={onClose}>Nice</button>
@@ -89,6 +105,15 @@ export default function LootBoxOpener({ tier, result, onClose }) {
     </div>
   );
 }
+
+// Singular forms of the shop's category names — "Car Skins" reads wrong
+// under a single car.
+const TYPE_LABEL_ONE = {
+  carSkin: 'Car Skin', golfBall: 'Golf Ball', golfTrail: 'Golf Trail',
+  holeExplosion: 'Hole Explosion', cardBack: 'Card Back',
+  profileFrame: 'Profile Frame', profileBanner: 'Profile Banner',
+  consumable: 'Retry',
+};
 
 function rewardTitle(r) {
   if (r.kind === 'item') return 'You got an item!';

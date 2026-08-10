@@ -675,6 +675,10 @@ export default function ShopPage() {
         <LootBoxOpener
           tier={opening.tier}
           result={opening.result}
+          /* The shop's own preview, so you see the car spin rather than an
+             emoji. Passed in rather than imported by the opener — it lives
+             in this file, which imports the opener. */
+          preview={opening.result.item ? <ItemPreview item={opening.result.item} /> : null}
           onClose={() => setOpening(null)}
         />
       )}

@@ -1,7 +1,7 @@
 {
   "name": "tuttlesgames",
   "private": true,
-  "version": "1.77.0.0",
+  "version": "1.77.1.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
