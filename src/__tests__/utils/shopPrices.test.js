@@ -73,6 +73,37 @@ describe('profile banners', () => {
     expect(unstyled, `banners with no CSS: ${unstyled.join(', ')}`).toEqual([]);
   });
 
+  it('are not painted onto the friend profile card', () => {
+    // A banner is a leaderboard-row cosmetic: full width, with a right-fade
+    // mask that assumes a score column to fade towards. The profile header
+    // has neither, so it rendered as a gradient rectangle stopping halfway
+    // across the name. Frames are fine there — they ring the avatar.
+    const modal = fs.readFileSync('src/components/FriendProfileModal.jsx', 'utf8');
+    expect(modal).not.toMatch(/className=\{`friend-profile-header.*pb-banner/);
+    expect(modal).toContain('className="friend-profile-header"');
+  });
+
+  it('only render where a row is wide enough to carry one', () => {
+    // Every pb-banner use must be a leaderboard row or the shop's preview of
+    // one. A new screen adding it elsewhere hits the same problem.
+    const allowed = [
+      'src/pages/ShopPage.jsx',
+      'src/pages/games/dailyRacer/components/RacerLeaderboard.jsx',
+      'src/pages/games/wordHunt/components/WordHuntLeaderboard.jsx',
+      'src/pages/games/dailyGolf/components/Leaderboard.jsx',
+    ];
+    const walk = (dir, out = []) => {
+      for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+        const full = `${dir}/${e.name}`;
+        if (e.isDirectory()) walk(full, out);
+        else if (/\.jsx?$/.test(e.name) && !full.includes('__tests__')) out.push(full);
+      }
+      return out;
+    };
+    const users = walk('src').filter(f => fs.readFileSync(f, 'utf8').includes('pb-banner'));
+    expect(users.sort()).toEqual(allowed.sort());
+  });
+
   it('stack with frames rather than replacing them', () => {
     // Two different slots — equipping a banner must never cost you a frame.
     expect(EQUIP_SLOTS).toContain('profileFrame');

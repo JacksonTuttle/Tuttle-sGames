@@ -48,7 +48,13 @@ export default function FriendProfileModal({ friend, me, relatedUids, onClose, o
   return (
     <div className="golf-modal-overlay" onClick={onClose}>
       <div className="golf-modal" onClick={e => e.stopPropagation()}>
-        <div className={`friend-profile-header${friend.equipped?.profileBanner ? ` pb-banner pb-${friend.equipped.profileBanner}` : ''}`}>
+        {/* Deliberately NO banner here. A banner is built for a leaderboard
+            row — full width, with a right-fade mask so the score column stays
+            legible. This header has no score column and no rounded box for
+            the fade to sit in, so it landed as a gradient rectangle that
+            stopped halfway across the name and read as a rendering fault.
+            Frames still show: those ring the avatar and travel fine. */}
+        <div className="friend-profile-header">
           <PlayerAvatar name={friend.displayName || 'Player'} photoURL={friend.photoURL} />
           <div>
             <h3 style={{ margin: 0 }}>{first}{last && ` ${last}`}</h3>
