@@ -97,6 +97,24 @@ export const DARK_MATTER_CHANCE = 1 / 500;
  * break the never-pays-under promise printed on the card.
  */
 export const LUCKY_DROP_CHANCE = 1 / 200;
+
+/**
+ * How much rarer an item gets for reaching further past the box's ceiling.
+ *
+ * Picking uniformly made a 1,000,000 frame exactly as likely as an 800 one,
+ * which is not what "any box can drop anything" should mean. Anything within
+ * the box's own ceiling keeps full weight; past it the weight falls off as
+ * (ceiling / price)^POWER, so at 1 it reads simply as "twice as dear, half
+ * as likely".
+ *
+ * That one line produces the shape the tiers ought to have on their own: a
+ * Legendary box's ceiling is a million, so nothing is ever penalised there
+ * and its shot at the dear items is the plain one. A Common box's ceiling is
+ * 8,000, so the same item is 125 times less likely out of it. The dearer the
+ * box, the better your odds on the dear things — and a Common turning up a
+ * Millionaire is the genuine fluke it should be.
+ */
+export const LUCKY_OVERREACH_POWER = 1;
 export const DARK_MATTER_TIER_ID = 'loot_legendary';
 export { DARK_MATTER_IDS, DARK_MATTER_VALUE };
 
@@ -209,7 +227,25 @@ export function rollLuckyDrop(tier, inventory = [], rand = Math.random) {
     && i.price >= tier.min
     && !inventory.includes(i.id));
   if (!pool.length) return null;
-  return pool[Math.min(Math.floor(rand() * pool.length), pool.length - 1)];
+  return weightedPick(pool, i => luckyWeight(tier, i), rand);
+}
+
+/** How likely one item is in a lucky drop — see LUCKY_OVERREACH_POWER. */
+export function luckyWeight(tier, item) {
+  return Math.pow(Math.min(1, tier.max / item.price), LUCKY_OVERREACH_POWER);
+}
+
+/** Picks from `pool` in proportion to `weightOf`. Falls back to the last
+ *  entry only for floating-point drift at the very top of the range. */
+function weightedPick(pool, weightOf, rand) {
+  const total = pool.reduce((sum, i) => sum + weightOf(i), 0);
+  if (!(total > 0)) return pool[Math.min(Math.floor(rand() * pool.length), pool.length - 1)];
+  let ticket = rand() * total;
+  for (const item of pool) {
+    ticket -= weightOf(item);
+    if (ticket < 0) return item;
+  }
+  return pool[pool.length - 1];
 }
 
 /** Whether this open is the Dark Matter drop. Legendary only, never twice. */

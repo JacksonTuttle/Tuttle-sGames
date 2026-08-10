@@ -24,8 +24,10 @@ vi.mock('firebase/firestore', () => ({
 
 const {
   LOOT_TIERS, ITEM_CHANCE, ITEM_VALUE_BANDS, MAX_LOOT_PRICE, MAX_LOOT_REWARD,
-  DARK_MATTER_CHANCE, DARK_MATTER_IDS, DARK_MATTER_VALUE, LUCKY_DROP_CHANCE,
-  rollLootValue, lootItemPool, rollLootBox, rollsDarkMatter, rollLuckyDrop, tierById,
+  DARK_MATTER_CHANCE, DARK_MATTER_IDS, DARK_MATTER_VALUE,
+  LUCKY_DROP_CHANCE, LUCKY_OVERREACH_POWER,
+  rollLootValue, lootItemPool, rollLootBox, rollsDarkMatter, rollLuckyDrop,
+  luckyWeight, tierById,
 } = await import('../../utils/lootBox');
 const { SHOP_ITEMS } = await import('../../utils/shop');
 
@@ -776,5 +778,92 @@ describe('lucky drops', () => {
     }
     expect(lucky / runs).toBeLessThan(0.02);
     expect(lucky, 'a lucky drop must actually be possible').toBeGreaterThan(0);
+  });
+});
+
+/**
+ * How far a lucky drop reaches.
+ *
+ * "Any box can drop anything" should not mean a 1,000,000 frame is as likely
+ * as an 800 one, which is what picking uniformly gave. Weight falls off past
+ * each box's own ceiling, so a lucky drop is usually a modest overreach and
+ * the enormous ones are the story you tell.
+ */
+describe('lucky drop weighting', () => {
+  const common = byId.loot_common;
+  const legendary = byId.loot_legendary;
+  const dear = SHOP_ITEMS.find(i => i.id === 'frame_millionaire');
+
+  it('leaves anything inside the box ceiling at full weight', () => {
+    for (const tier of LOOT_TIERS) {
+      for (const item of SHOP_ITEMS.filter(i => i.price <= tier.max && i.price >= tier.min)) {
+        expect(luckyWeight(tier, item), `${tier.id}/${item.id}`).toBe(1);
+      }
+    }
+  });
+
+  it('never weights anything above full, so nothing beats an in-range item', () => {
+    for (const tier of LOOT_TIERS) {
+      for (const item of SHOP_ITEMS) expect(luckyWeight(tier, item)).toBeLessThanOrEqual(1);
+    }
+  });
+
+  it('makes each step past the ceiling strictly rarer', () => {
+    const above = SHOP_ITEMS
+      .filter(i => i.price > common.max && i.type !== 'tag')
+      .sort((a, b) => a.price - b.price);
+    expect(above.length).toBeGreaterThan(3);
+    for (let i = 1; i < above.length; i++) {
+      if (above[i].price === above[i - 1].price) continue;
+      expect(luckyWeight(common, above[i]), `${above[i].id} vs ${above[i - 1].id}`)
+        .toBeLessThan(luckyWeight(common, above[i - 1]));
+    }
+  });
+
+  it('gives a dearer box a far better shot at the dear things', () => {
+    // The emergent point of weighting by the ceiling: a Legendary's ceiling
+    // is a million, so nothing is penalised out of it at all.
+    expect(luckyWeight(legendary, dear)).toBe(1);
+    expect(luckyWeight(common, dear)).toBeLessThan(0.02);
+    expect(luckyWeight(legendary, dear) / luckyWeight(common, dear)).toBeGreaterThan(100);
+  });
+
+  it('leaves a Common box able to reach a million, but barely', () => {
+    // "Insanely rare" has to still mean possible.
+    expect(luckyWeight(common, dear)).toBeGreaterThan(0);
+  });
+
+  it('mostly hands out modest overreaches, not jackpots', () => {
+    const rand = seeded(83);
+    const drops = [];
+    for (let i = 0; i < 400000; i++) {
+      const item = rollLuckyDrop(common, [], rand);
+      if (item) drops.push(item.price);
+    }
+    expect(drops.length).toBeGreaterThan(500);
+    const huge = drops.filter(p => p >= 100000).length / drops.length;
+    expect(huge, `${(100 * huge).toFixed(2)}% of Common lucky drops were 100,000+`)
+      .toBeLessThan(0.02);
+  });
+
+  it('only ever returns something from the eligible pool', () => {
+    // A weighted pick that walks off the end of its list would be a silent
+    // way to hand out a tag or an owned item.
+    const rand = seeded(89);
+    const owned = new Set(SHOP_ITEMS.filter(i => i.price < 5000).map(i => i.id));
+    for (let i = 0; i < 20000; i++) {
+      const item = rollLuckyDrop(legendary, [...owned], rand);
+      if (!item) continue;
+      expect(item.type).not.toBe('tag');
+      expect(owned.has(item.id)).toBe(false);
+      expect(item.price).toBeGreaterThanOrEqual(legendary.min);
+      expect(DARK_MATTER_IDS).not.toContain(item.id);
+    }
+  });
+
+  it('reads as a simple rule, so the odds can be reasoned about', () => {
+    // Power 1 is "twice as dear, half as likely". Anything else needs a
+    // deliberate decision, not a drifted constant.
+    expect(LUCKY_OVERREACH_POWER).toBe(1);
   });
 });
