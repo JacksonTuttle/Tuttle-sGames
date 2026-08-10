@@ -103,6 +103,33 @@ describe('every item actually renders', () => {
     });
   }
 
+  it('gives every frame a ring that actually paints', () => {
+    // Presence of the selector is NOT enough, and this is the bug these
+    // three shipped with: a `.pa-x::before { background }` rule draws
+    // nothing on its own, because the ::before needs `content` and
+    // positioning that only the spinning-frame scaffolding sets up. So a
+    // frame must either carry its gradient on the element itself, the way
+    // the static rings do, or have a ::before that is genuinely set up.
+    // Comments first — a /* … */ block before a rule otherwise lands in the
+    // selector capture and the rule looks like it selects something else.
+    const bare = css.replace(/\/\*[\s\S]*?\*\//g, '');
+    const rules = [...bare.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+      .map(m => ({ sel: m[1].trim(), body: m[2] }));
+    const selects = (r, want) => r.sel.split(',').map(x => x.trim())
+      .some(x => x === want || x.startsWith(`${want} `) || x.startsWith(`${want}:hover`));
+
+    const broken = [];
+    for (const item of LOOT_ITEMS.filter(i => i.type === 'profileFrame')) {
+      const el = `.pa-${item.id}`;
+      const before = `${el}::before`;
+      const onElement = rules.some(r => selects(r, el) && /background:\s*(?!none)/.test(r.body));
+      const beforePaints = rules.some(r => selects(r, before) && /background:\s*(?!none)/.test(r.body));
+      const beforeSetUp = rules.some(r => selects(r, before) && /content:/.test(r.body));
+      if (!onElement && !(beforePaints && beforeSetUp)) broken.push(item.id);
+    }
+    expect(broken, `these frames render as nothing: ${broken.join(', ')}`).toEqual([]);
+  });
+
   it('makes every legendary move, which is what marks one out', () => {
     // The only self-animating cosmetics in the app — recognisable across a
     // leaderboard without reading anything.

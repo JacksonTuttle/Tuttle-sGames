@@ -461,34 +461,64 @@ h1, h2, h3, h4 {
    and every legendary MOVES — they're the only self-animating cosmetics in
    the app, so one is recognisable across a leaderboard without reading it. */
 
-/* ── RARE FRAMES ── */
-.pa-frame_copper::before {
-  background: conic-gradient(from 200deg, #b87333, #fcd34d, #8a4b1c, #b87333);
+/* ── RARE FRAMES ──
+   Static rings, so the gradient goes straight on the wrapper the way
+   .pa-frame_bronze and friends do. A ::before here would draw nothing
+   without the scaffolding the spinning frames set up below — which is
+   exactly the bug these three shipped with. */
+.pa-frame_copper {
+  background: linear-gradient(135deg, #fcd34d, #b87333 45%, #6b3f16);
 }
-.pa-frame_amethyst::before {
-  background: conic-gradient(from 140deg, #7e22ce, #d8b4fe, #4c1d95, #7e22ce);
-  box-shadow: 0 0 10px rgba(168,85,247,0.5);
+.pa-frame_amethyst {
+  background: linear-gradient(135deg, #d8b4fe, #7e22ce 50%, #3b0764);
+  filter: drop-shadow(0 0 4px rgba(168,85,247,0.55));
 }
-.pa-frame_storm::before {
-  background: conic-gradient(from 20deg, #334155, #cbd5e1, #1e293b, #93c5fd, #334155);
-  box-shadow: 0 0 12px rgba(147,197,253,0.45);
+.pa-frame_storm {
+  background: linear-gradient(135deg, #cbd5e1, #64748b 40%, #1e293b 75%, #93c5fd);
+  filter: drop-shadow(0 0 5px rgba(147,197,253,0.5));
 }
 
-/* ── LEGENDARY FRAMES ── */
+/* ── LEGENDARY FRAMES ──
+   Both rotate, so they follow the galaxy/rainbow pattern exactly: the
+   wrapper drops its own background and becomes a stacking context, and the
+   gradient lives on a ::before turning behind the avatar. Rotating the
+   wrapper itself would spin the photo with it. */
+.pa-frame_eclipse,
+.pa-frame_ouroboros {
+  position: relative;
+  background: none;
+  isolation: isolate;
+}
+
+.pa-frame_eclipse::before,
+.pa-frame_ouroboros::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  z-index: -1;
+}
+
+.pa-frame_eclipse {
+  padding: 3px;
+  filter: drop-shadow(0 0 6px rgba(251,191,36,0.6));
+}
 .pa-frame_eclipse::before {
-  background: conic-gradient(from 0deg, #000 0deg, #000 250deg, #fbbf24 300deg, #fff7ed 320deg, #000 360deg);
-  box-shadow: 0 0 16px rgba(251,191,36,0.55);
-  animation: pa-eclipse-turn 6s linear infinite;
+  background: conic-gradient(from 0deg,
+    #050505 0deg, #050505 235deg, #b45309 285deg, #fbbf24 310deg,
+    #fff7ed 325deg, #fbbf24 340deg, #050505 360deg);
+  animation: pa-frame-spin 6s linear infinite;
 }
-@keyframes pa-eclipse-turn { to { transform: rotate(360deg); } }
 
+.pa-frame_ouroboros {
+  padding: 3px;
+  filter: drop-shadow(0 0 7px rgba(250,204,21,0.6));
+}
 .pa-frame_ouroboros::before {
   background: conic-gradient(from 0deg,
-    #052e16, #22c55e, #fde047, #ca8a04, #22c55e, #052e16);
-  box-shadow: 0 0 18px rgba(250,204,21,0.6), 0 0 34px rgba(34,197,94,0.35);
-  animation: pa-ouroboros-turn 3.4s linear infinite;
+    #052e16, #16a34a, #86efac, #fde047, #ca8a04, #16a34a, #052e16);
+  animation: pa-frame-spin 3.4s linear infinite reverse;
 }
-@keyframes pa-ouroboros-turn { to { transform: rotate(-360deg); } }
 
 /* ── COMMON BANNERS ── */
 .pb-banner_slate::before { background: linear-gradient(100deg, #475569, #1e293b 70%); opacity: 0.8; }
