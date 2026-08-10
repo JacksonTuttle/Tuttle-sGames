@@ -90,6 +90,28 @@
   margin-top: 18px;
 }
 
+/* The friends list on someone's profile card is collapsed by default, so its
+   heading is the control. Styled as the heading it replaces — a section
+   label that happens to be tappable — rather than as another button
+   competing with Message / Compare below. */
+.friend-friends-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 0;
+  background: none;
+  border: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  color: inherit;
+  touch-action: manipulation;
+}
+
+.friend-friends-toggle:hover { opacity: 0.85; }
+
 .friend-code-display {
   margin-bottom: 4px;
 }

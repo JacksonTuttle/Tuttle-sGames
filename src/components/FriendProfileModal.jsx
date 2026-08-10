@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { ChevronDown, ChevronUp } from 'lucide-react';
 import PlayerAvatar from './PlayerAvatar';
 import LoadingDots from './LoadingDots';
 import ShareCodeButton from './ShareCodeButton';
@@ -18,6 +19,10 @@ export default function FriendProfileModal({ friend, me, relatedUids, onClose, o
   const [mutualFriends, setMutualFriends] = useState(null); // null = loading
   const [loadError, setLoadError] = useState(false);
   const [sentUids, setSentUids] = useState(new Set());
+  // Collapsed to start: 25 friends is a long scroll before you reach the
+  // Message / Compare / Remove buttons, which are what the card is for.
+  // The count still loads, so the heading is worth reading shut.
+  const [friendsOpen, setFriendsOpen] = useState(false);
   const { first, last } = splitName(friend.displayName || 'Player');
 
   useEffect(() => {
@@ -95,10 +100,15 @@ export default function FriendProfileModal({ friend, me, relatedUids, onClose, o
           </>
         )}
 
-        <h2 className="settings-section-label friend-add-label">
-          Friends{!loadError && mutualFriends !== null ? ` (${mutualFriends.length})` : ''}
-        </h2>
-        {mutualFriends === null ? (
+        <button
+          className="settings-section-label friend-add-label friend-friends-toggle"
+          onClick={() => setFriendsOpen(o => !o)}
+          aria-expanded={friendsOpen}
+        >
+          <span>Friends{!loadError && mutualFriends !== null ? ` (${mutualFriends.length})` : ''}</span>
+          {friendsOpen ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
+        </button>
+        {!friendsOpen ? null : mutualFriends === null ? (
           <div className="golf-info"><LoadingDots /></div>
         ) : loadError ? (
           <div className="golf-info">{first}'s friend list isn't available to view.</div>

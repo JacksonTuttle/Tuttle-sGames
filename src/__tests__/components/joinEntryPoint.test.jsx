@@ -52,3 +52,53 @@ describe('the join route', () => {
     expect(joinAny).toContain('HIDDEN_FOR_NON_ADMIN');
   });
 });
+
+/**
+ * The friend profile card's friends list.
+ *
+ * It renders every one of their friends inline, so opening someone with 25
+ * of them buried the Message / Compare / Remove buttons — the reason the
+ * card exists — under a long scroll. It's collapsed now, with the heading
+ * as the control.
+ */
+describe('the friend profile card', () => {
+  const modal = fs.readFileSync('src/components/FriendProfileModal.jsx', 'utf8');
+  const page = fs.readFileSync('src/pages/FriendsPage.jsx', 'utf8');
+  const css = fs.readFileSync('src/pages/css/FriendsPage.css', 'utf8');
+
+  it('starts with the friends list collapsed', () => {
+    expect(modal).toContain('useState(false)');
+    expect(modal).toContain('friendsOpen');
+  });
+
+  it('renders no rows at all while collapsed, not just hidden ones', () => {
+    // display:none would still build 25 rows and 25 avatars per open.
+    expect(modal).toContain('{!friendsOpen ? null :');
+  });
+
+  it('makes the heading the control, and says which way it is', () => {
+    expect(modal).toContain('friend-friends-toggle');
+    expect(modal).toContain('aria-expanded={friendsOpen}');
+    expect(modal).toMatch(/ChevronUp|ChevronDown/);
+  });
+
+  it('still counts them in the heading, so it reads shut', () => {
+    expect(modal).toMatch(/Friends\{!loadError && mutualFriends !== null \? ` \(\$\{mutualFriends\.length\}\)`/);
+  });
+
+  it('keeps the actions the card is for below it', () => {
+    expect(modal).toContain('friend-modal-actions');
+    expect(modal.indexOf('friend-friends-toggle'))
+      .toBeLessThan(modal.indexOf('friend-modal-actions'));
+  });
+
+  it('collapses again for the next person', () => {
+    // Without a key the modal keeps its state across friends, so one expand
+    // would leave every subsequent card open.
+    expect(page).toContain('key={viewedFriend.uid}');
+  });
+
+  it('styles the toggle as a heading, not another button', () => {
+    expect(css).toContain('.friend-friends-toggle');
+  });
+});

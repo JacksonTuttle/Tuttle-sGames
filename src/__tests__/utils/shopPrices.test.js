@@ -134,7 +134,7 @@ describe('profile frames', () => {
     expect(unstyled, `frames with no CSS: ${unstyled.join(', ')}`).toEqual([]);
   });
 
-  it('are drawn on every avatar the friend profile card renders', () => {
+  it('are drawn on every avatar the friend profile card renders, collapsed or not', () => {
     // The friends LIST passed the frame and the profile card didn't, so
     // opening someone's profile was the one place their frame vanished —
     // the opposite of what you'd expect from the most-looked-at screen for

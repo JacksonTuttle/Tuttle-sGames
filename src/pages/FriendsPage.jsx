@@ -380,6 +380,9 @@ export default function FriendsPage() {
 
       {viewedFriend && (
         <FriendProfileModal
+          // Remount per person, so the friends list is collapsed again when
+          // you open somebody else's card.
+          key={viewedFriend.uid}
           friend={viewedFriend}
           me={{ uid: myUid, name: myName, photoURL: myPhotoURL }}
           relatedUids={new Set([myUid, ...friendUids, ...pendingUidSet])}
