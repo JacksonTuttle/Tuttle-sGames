@@ -12,8 +12,17 @@
 import { describe, it, expect } from 'vitest';
 import fs from 'fs';
 import { SHOP_ITEMS, EQUIP_SLOTS, UNIQUE_TAG_IDS, TYPE_LABELS } from '../../utils/shop';
+import { DARK_MATTER_IDS } from '../../utils/lootItems';
 
 const rules = fs.readFileSync('firestore.rules', 'utf8');
+
+/**
+ * Everything a player can buy. Dark Matter is the one catalogue entry that
+ * deliberately has no rule price: shopItemPrices() is what isValidShopPurchase
+ * sells from, so a price there would put the rarest set in the game on the
+ * counter. It's granted by isValidDarkMatterDrop, which checks no price at all.
+ */
+const BUYABLE = SHOP_ITEMS.filter(i => !DARK_MATTER_IDS.includes(i.id));
 
 function rulesPrices() {
   const block = rules.match(/function shopItemPrices\(\)\s*\{(.*?)\n {4}\}/s);
@@ -24,16 +33,23 @@ function rulesPrices() {
 }
 
 describe('shop catalogue vs firestore.rules', () => {
-  it('prices every catalogue item in the rules', () => {
+  it('prices every buyable catalogue item in the rules', () => {
     const priced = rulesPrices();
-    const missing = SHOP_ITEMS.filter(i => !(i.id in priced)).map(i => i.id);
+    const missing = BUYABLE.filter(i => !(i.id in priced)).map(i => i.id);
     expect(missing, `items with no rule price — buying them would be denied: ${missing.join(', ')}`)
       .toEqual([]);
   });
 
+  it('gives Dark Matter no price at all, so it can never be bought', () => {
+    const priced = rulesPrices();
+    for (const id of DARK_MATTER_IDS) {
+      expect(id in priced, `${id} is on the counter for coins`).toBe(false);
+    }
+  });
+
   it('prices them at exactly the catalogue amount', () => {
     const priced = rulesPrices();
-    const wrong = SHOP_ITEMS
+    const wrong = BUYABLE
       .filter(i => i.id in priced && priced[i.id] !== i.price)
       .map(i => `${i.id}: rules ${priced[i.id]}, catalogue ${i.price}`);
     expect(wrong, `price mismatch:\n${wrong.join('\n')}`).toEqual([]);

@@ -19,6 +19,8 @@ import { LOOT_TIERS, openLootBox } from '../utils/lootBox';
 import { LOOT_ITEMS } from '../utils/lootItems';
 import { arrayUnion, updateDoc } from 'firebase/firestore';
 import { isAdmin } from '../utils/admin';
+import { dailyShopFor, isOnSale, isRotatingType, SHOP_SLOTS_PER_TYPE } from '../utils/dailyShop';
+import { todayDateStr } from '../utils/dailyGolf';
 import { SHOP_ITEMS, TYPE_LABELS, EQUIP_SLOTS, TAG_RESELL_PRICE, itemById, purchaseItem, equipItem, resellTag, listenTagClaims } from '../utils/shop';
 import {
   CUSTOM_TAG_PRICE, CUSTOM_TAG_MAX_LEN, CUSTOM_TAG_RESELL_PRICE, slugify,
@@ -250,6 +252,17 @@ function ItemPreview({ item, priority = false }) {
   return <div className="shop-prev">{item.icon}</div>;
 }
 
+/**
+ * The admin-only catalogue view: every cosmetic, grouped by which box it
+ * leans towards. Items that predate the loot boxes carry no rarity, so they
+ * fall into `base` — they're on the shelves too, just not on any given day.
+ * Retries and tags are left out: neither rotates, so both are always visible
+ * in their own section.
+ */
+const ADMIN_COSMETICS = SHOP_ITEMS.filter(i => i.type !== 'tag' && i.type !== 'consumable');
+const ADMIN_RARITIES = ['darkmatter', 'legendary', 'rare', 'common', 'base'];
+const RARITY_LABEL = { base: 'ORIGINAL' };
+
 export default function ShopPage() {
   const user = auth.currentUser;
   const uid = user?.uid;
@@ -262,6 +275,9 @@ export default function ShopPage() {
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState(null);
   const [guestPitch, setGuestPitch] = useState(false);
+  // Frozen for the visit, so a midnight rollover mid-browse can't swap the
+  // shelf out from under a tap.
+  const [shopDate] = useState(todayDateStr);
 
   // Custom tag: the text box, what we last learned about its availability,
   // and this player's own requests.
@@ -340,6 +356,11 @@ export default function ShopPage() {
 
   const doBuy = async (item) => {
     setConfirmItem(null);
+    // The shelves only ever render today's five, so this can't be reached by
+    // tapping. It's here because the rules can't check the rotation — a
+    // shuffle is nothing you can express in a security rule — so the last
+    // word on what's buyable today has to be said somewhere, and this is it.
+    if (!isOnSale(item, shopDate)) { showToast(`${item.name} isn't in today's shop.`); return; }
     setBusy(true);
     try {
       await purchaseItem(uid, item);
@@ -469,6 +490,15 @@ export default function ShopPage() {
       </div>
 
       {tab === 'shop' && (
+        <div className="shop-rotation-note">
+          <strong>{SHOP_SLOTS_PER_TYPE} of each kind, new every day.</strong>
+          {' '}Today's shelf changes at midnight Central, and nothing repeats
+          two days running. Everything else is still out there — loot boxes
+          can drop any of it.
+        </div>
+      )}
+
+      {tab === 'shop' && (
         <div className="shop-group">
           <button
             className="shop-section-toggle"
@@ -509,11 +539,12 @@ export default function ShopPage() {
       {tab === 'shop' && groups.map(type => {
         // A unique item claimed by someone else vanishes from the shop
         // entirely — no "SOLD" tease, no owner name for others to see.
-        const items = SHOP_ITEMS.filter(i => {
-          if (i.type !== type) return false;
-          // Loot-box exclusives are never on a shelf — the box is the only
-          // way in. Admins see them all together further down instead.
-          if (i.lootOnly) return false;
+        // Rotating types show today's five; tags and retries show everything.
+        // `lootOnly` is the never-in-the-shop flag and only Dark Matter has it.
+        const onSale = isRotatingType(type)
+          ? dailyShopFor(type, shopDate)
+          : SHOP_ITEMS.filter(i => i.type === type && !i.lootOnly);
+        const items = onSale.filter(i => {
           const claimedBy = i.unique ? tagClaims[i.id] : null;
           return !claimedBy || claimedBy === uid;
         });
@@ -529,6 +560,7 @@ export default function ShopPage() {
               aria-expanded={!!openGroups[type]}
             >
               <span className="shop-section-label">{TYPE_LABELS[type]}</span>
+              {isRotatingType(type) && <span className="shop-rotating-chip">TODAY</span>}
               <span className="shop-section-count">{items.length + (isTagGroup ? 1 : 0)}</span>
               {openGroups[type] ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
             </button>
@@ -620,11 +652,13 @@ export default function ShopPage() {
         );
       })}
 
-      {/* ── ADMIN: the loot-box exclusives, all in one place ──
-          Nobody else can see this. It exists so the 50 drop-only cosmetics
-          can be looked at — every one rendered with its real preview — without
-          opening boxes until they turn up. Nothing here is buyable; the box
-          is still the only way to own one. */}
+      {/* ── ADMIN: the whole cosmetic set, all in one place ──
+          Nobody else can see this. With the shop on a daily rotation there's
+          no other screen that shows everything at once — the shelves are five
+          of each kind and the rest is waiting its turn — so this is where the
+          set can be looked at, every one with its real preview, without
+          waiting for its day or opening boxes until it turns up. Nothing here
+          is buyable. */}
       {tab === 'shop' && admin && (
         <div className="shop-group">
           <button
@@ -632,16 +666,18 @@ export default function ShopPage() {
             onClick={() => toggleGroup('lootOnly')}
             aria-expanded={!!openGroups.lootOnly}
           >
-            <span className="shop-section-label">Admin — Loot Box Exclusives</span>
-            <span className="shop-section-count">{LOOT_ITEMS.length}</span>
+            <span className="shop-section-label">Admin — Every Cosmetic</span>
+            <span className="shop-section-count">{ADMIN_COSMETICS.length}</span>
             {openGroups.lootOnly ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
           </button>
-          {openGroups.lootOnly && ['darkmatter', 'legendary', 'rare', 'common'].map(rarity => {
-            const items = LOOT_ITEMS.filter(i => i.rarity === rarity);
+          {openGroups.lootOnly && ADMIN_RARITIES.map(rarity => {
+            const items = ADMIN_COSMETICS.filter(i => (i.rarity || 'base') === rarity);
             return (
               <div key={rarity}>
                 <div className="shop-loot-rarity-head">
-                  <span className={`lb-tier-chip lb-${rarity}`}>{rarity.toUpperCase()}</span>
+                  <span className={`lb-tier-chip lb-${rarity}`}>
+                    {RARITY_LABEL[rarity] || rarity.toUpperCase()}
+                  </span>
                   <span>{items.length} item{items.length === 1 ? '' : 's'}</span>
                 </div>
                 {items.map(item => {

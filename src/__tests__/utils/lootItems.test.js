@@ -42,10 +42,18 @@ describe('the set', () => {
     expect(new Set(ids).size, 'duplicate item id in the catalogue').toBe(ids.length);
   });
 
-  it('marks every one loot-only, and nothing else', () => {
-    for (const item of LOOT_ITEMS) expect(isLootOnly(item)).toBe(true);
-    const marked = SHOP_ITEMS.filter(isLootOnly);
-    expect(marked).toHaveLength(52);
+  it('bars only Dark Matter from the shop, now that the shelves rotate', () => {
+    // `lootOnly` used to mean all 52. It means NEVER BUYABLE, and since the
+    // shop became a daily rotation the other 50 take their turn on it — the
+    // box is no longer the only way in for them. Dark Matter keeps the flag,
+    // because a morning where you can just buy the rarest set is a morning
+    // where it isn't rare.
+    const marked = SHOP_ITEMS.filter(isLootOnly).map(i => i.id);
+    expect(marked).toEqual(DARK_MATTER_IDS);
+    for (const item of DARK_MATTER_ITEMS) expect(isLootOnly(item)).toBe(true);
+    for (const item of [...COMMON_LOOT_ITEMS, ...RARE_LOOT_ITEMS, ...LEGENDARY_LOOT_ITEMS]) {
+      expect(isLootOnly(item), `${item.id} is walled off from the shop`).toBe(false);
+    }
   });
 
   it('is in the catalogue, so equipping and the inventory need no special case', () => {
@@ -159,16 +167,30 @@ describe('every item actually renders', () => {
 });
 
 describe('firestore.rules', () => {
-  it('prices all 50, or the grant is denied and the box pays nothing', () => {
+  const rulePrices = () => {
     const block = rules.match(/function shopItemPrices\(\)\s*\{(.*?)\n {4}\}/s)[1];
     const priced = {};
     for (const m of block.matchAll(/'([^']+)'\s*:\s*(\d+)/g)) priced[m[1]] = Number(m[2]);
-    const missing = LOOT_ITEMS.filter(i => !(i.id in priced)).map(i => i.id);
+    return priced;
+  };
+
+  it('prices all 50, or the grant is denied and the box pays nothing', () => {
+    const priced = rulePrices();
+    const dropped = LOOT_ITEMS.filter(i => !DARK_MATTER_IDS.includes(i.id));
+    const missing = dropped.filter(i => !(i.id in priced)).map(i => i.id);
     expect(missing, `no rule price: ${missing.join(', ')}`).toEqual([]);
-    const wrong = LOOT_ITEMS
+    const wrong = dropped
       .filter(i => priced[i.id] !== i.price)
       .map(i => `${i.id}: rules ${priced[i.id]}, catalogue ${i.price}`);
     expect(wrong, wrong.join('\n')).toEqual([]);
+  });
+
+  it('prices the Dark Matter pair nowhere, so no purchase rule can reach it', () => {
+    // It has its own grant clause. A price here would have let
+    // isValidShopPurchase sell the rarest set in the game for coins.
+    const priced = rulePrices();
+    for (const id of DARK_MATTER_IDS) expect(id in priced, `${id} is priced`).toBe(false);
+    expect(rules).toContain('isValidDarkMatterDrop');
   });
 });
 
@@ -216,18 +238,28 @@ describe('they can actually drop', () => {
 describe('the shop', () => {
   const shop = fs.readFileSync('src/pages/ShopPage.jsx', 'utf8');
 
-  it('keeps them off the shelves — the box is the only way in', () => {
-    expect(shop).toContain('if (i.lootOnly) return false;');
+  it('builds its shelves from the rotation, not from the whole catalogue', () => {
+    // The rotation is only a promise if the page reads it. Rendering
+    // SHOP_ITEMS directly would put all 52 on sale every day and nothing
+    // would look wrong.
+    expect(shop).toContain('dailyShopFor(type, shopDate)');
+    expect(shop).toContain("import { dailyShopFor, isOnSale, isRotatingType, SHOP_SLOTS_PER_TYPE } from '../utils/dailyShop';");
   });
 
-  it('shows them all to an admin, and only to an admin', () => {
+  it('refuses a purchase of anything not on the current shelf', () => {
+    // The rules cannot check a shuffle, so this is the only thing standing
+    // between the rotation and a console call.
+    expect(shop).toContain('if (!isOnSale(item, shopDate))');
+  });
+
+  it('shows the whole catalogue to an admin, and only to an admin', () => {
     expect(shop).toContain('{tab === \'shop\' && admin && (');
-    expect(shop).toContain('Admin — Loot Box Exclusives');
+    expect(shop).toContain('Admin — Every Cosmetic');
     expect(shop).toContain('const admin = isAdmin(auth.currentUser);');
   });
 
   it('gives the admin list a real preview of each one', () => {
-    const block = shop.slice(shop.indexOf('Admin — Loot Box Exclusives'));
+    const block = shop.slice(shop.indexOf('Admin — Every Cosmetic'));
     expect(block.slice(0, 2000)).toContain('<ItemPreview item={item} />');
   });
 });

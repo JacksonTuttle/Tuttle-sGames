@@ -1,10 +1,14 @@
 /**
- * lootItems.js — the 50 cosmetics that only ever come out of a loot box.
+ * lootItems.js — the 50 cosmetics that arrived with the loot boxes.
  *
  * These are appended to SHOP_ITEMS like anything else, so equipping, the
  * inventory, the previews and the duplicate refund all work with no special
- * cases. What marks them out is `lootOnly: true`, which keeps them off the
- * shop shelves — and `rarity`, which is the tier of box they can drop from.
+ * cases. `rarity` is the tier of box they tend to drop from, and it drives
+ * how an admin sees them grouped.
+ *
+ * They are NOT permanently box-only any more: the shop is a daily rotation
+ * (see dailyShop.js) and these take their turn on its shelves like
+ * everything else. Only the Dark Matter pair is barred from it for good.
  *
  * PRICES ARE REACHABILITY, NOT JUST VALUE
  *
@@ -31,13 +35,21 @@
  * otherwise drop looking like nothing at all.
  */
 
+/**
+ * `lootOnly` means NEVER in the shop, at any price, on any day — not merely
+ * "not on today's shelf". Since the shop became a daily rotation these fifty
+ * take their turn on it like everything else; the flag is now carried by the
+ * Dark Matter pair alone, because being able to simply buy the rarest set in
+ * the game on the right morning would end what makes it rare.
+ */
 const loot = (rarity) => (id, type, name, price, desc, icon) =>
-  ({ id, type, name, price, desc, icon, lootOnly: true, rarity });
+  ({ id, type, name, price, desc, icon, rarity });
 
 const common = loot('common');
 const rare = loot('rare');
 const legendary = loot('legendary');
-const mythic = loot('darkmatter');
+const mythic = (id, type, name, price, desc, icon) =>
+  ({ ...loot('darkmatter')(id, type, name, price, desc, icon), lootOnly: true });
 
 /**
  * 30 commons — the everyday drops. Recognisable, flat colours; the kind of
