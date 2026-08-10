@@ -80,7 +80,23 @@ service cloud.firestore {
         'banner_forest': 3000, 'banner_sunset': 8000, 'banner_ocean': 8000,
         'banner_ember': 15000, 'banner_aurora': 30000, 'banner_carbon': 30000,
         'banner_prismatic': 90000, 'banner_millionaire': 1000000,
-        'retry_daily_golf': 10000, 'retry_daily_racer': 10000
+        'retry_daily_golf': 10000, 'retry_daily_racer': 10000,
+        // Loot-box exclusives — see src/utils/lootItems.js. Missing one
+        // here doesn't stop the drop being rolled, it stops the write
+        // that grants it, so the player pays and gets nothing.
+        'car_rust': 800, 'car_slate': 1000, 'car_mint': 1200, 'car_sand': 1200,
+        'car_lime': 1400, 'car_cherry': 1500, 'car_ink': 1800, 'car_frost': 2000,
+        'car_copper': 2200, 'car_ember': 2400, 'ball_moon': 900, 'ball_slate': 900,
+        'ball_coral': 1000, 'ball_jade': 1100, 'ball_plum': 1200, 'ball_lava': 1300,
+        'ball_honey': 1400, 'ball_abyss': 1600, 'trail_ember': 1000, 'trail_mint': 1000,
+        'trail_plum': 1000, 'trail_sand': 1200, 'trail_blood': 1400, 'trail_sea': 2000,
+        'trail_dusk': 2400, 'banner_slate': 1500, 'banner_moss': 1800, 'banner_clay': 2000,
+        'banner_dusk': 2600, 'banner_tide': 3000, 'car_chrome': 10000, 'car_venom': 12000,
+        'car_magma': 16000, 'ball_aurora': 10000, 'ball_obsidian': 11000, 'ball_prism': 14000,
+        'trail_aurora': 10000, 'trail_venom': 12000, 'trail_starlight': 15000, 'frame_copper': 10000,
+        'frame_amethyst': 13000, 'frame_storm': 18000, 'banner_nebula': 10000, 'banner_magma': 14000,
+        'banner_circuit': 20000, 'frame_eclipse': 26000, 'car_phantom': 32000, 'ball_supernova': 45000,
+        'banner_voidfire': 80000, 'frame_ouroboros': 150000
       };
     }
 

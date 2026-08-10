@@ -454,3 +454,85 @@ h1, h2, h3, h4 {
 @media (prefers-reduced-motion: reduce) {
   .pb-banner::after { animation: none !important; }
 }
+
+/* ══ LOOT-BOX EXCLUSIVES ═══════════════════════════════════════════════════
+   Frames and banners that only ever drop from a box. Rarity is meant to be
+   readable at a glance: commons are flat, rares carry a gradient or a glow,
+   and every legendary MOVES — they're the only self-animating cosmetics in
+   the app, so one is recognisable across a leaderboard without reading it. */
+
+/* ── RARE FRAMES ── */
+.pa-frame_copper::before {
+  background: conic-gradient(from 200deg, #b87333, #fcd34d, #8a4b1c, #b87333);
+}
+.pa-frame_amethyst::before {
+  background: conic-gradient(from 140deg, #7e22ce, #d8b4fe, #4c1d95, #7e22ce);
+  box-shadow: 0 0 10px rgba(168,85,247,0.5);
+}
+.pa-frame_storm::before {
+  background: conic-gradient(from 20deg, #334155, #cbd5e1, #1e293b, #93c5fd, #334155);
+  box-shadow: 0 0 12px rgba(147,197,253,0.45);
+}
+
+/* ── LEGENDARY FRAMES ── */
+.pa-frame_eclipse::before {
+  background: conic-gradient(from 0deg, #000 0deg, #000 250deg, #fbbf24 300deg, #fff7ed 320deg, #000 360deg);
+  box-shadow: 0 0 16px rgba(251,191,36,0.55);
+  animation: pa-eclipse-turn 6s linear infinite;
+}
+@keyframes pa-eclipse-turn { to { transform: rotate(360deg); } }
+
+.pa-frame_ouroboros::before {
+  background: conic-gradient(from 0deg,
+    #052e16, #22c55e, #fde047, #ca8a04, #22c55e, #052e16);
+  box-shadow: 0 0 18px rgba(250,204,21,0.6), 0 0 34px rgba(34,197,94,0.35);
+  animation: pa-ouroboros-turn 3.4s linear infinite;
+}
+@keyframes pa-ouroboros-turn { to { transform: rotate(-360deg); } }
+
+/* ── COMMON BANNERS ── */
+.pb-banner_slate::before { background: linear-gradient(100deg, #475569, #1e293b 70%); opacity: 0.8; }
+.pb-banner_moss::before  { background: linear-gradient(100deg, #365314, #14210a 70%); opacity: 0.85; }
+.pb-banner_clay::before  { background: linear-gradient(100deg, #9a3412, #431407 70%); opacity: 0.75; }
+.pb-banner_dusk::before  { background: linear-gradient(100deg, #b45309, #4c1d95 75%); opacity: 0.7; }
+.pb-banner_tide::before  { background: linear-gradient(100deg, #0e7490, #082f49 70%); opacity: 0.8; }
+
+/* ── RARE BANNERS ── */
+.pb-banner_nebula::before {
+  background: radial-gradient(ellipse at 20% 40%, rgba(168,85,247,0.75), transparent 60%),
+              linear-gradient(100deg, #1e1b4b, #030712 75%);
+  opacity: 0.9;
+}
+.pb-banner_magma::before {
+  background: radial-gradient(ellipse at 15% 60%, rgba(249,115,22,0.8), transparent 55%),
+              linear-gradient(100deg, #1c1917, #0c0a09 70%);
+  opacity: 0.9;
+}
+.pb-banner_circuit::before {
+  background:
+    repeating-linear-gradient(90deg, rgba(34,211,238,0.35) 0 2px, transparent 2px 16px),
+    repeating-linear-gradient(0deg, rgba(34,211,238,0.22) 0 2px, transparent 2px 12px),
+    linear-gradient(100deg, #083344, #030712 75%);
+  opacity: 0.85;
+}
+
+/* ── LEGENDARY BANNER ── */
+.pb-banner_voidfire::before {
+  background:
+    radial-gradient(ellipse at 10% 50%, rgba(192,132,252,0.85), transparent 55%),
+    radial-gradient(ellipse at 40% 60%, rgba(56,189,248,0.6), transparent 50%),
+    linear-gradient(100deg, #1e1b4b, #020617 78%);
+  background-size: 220% 100%, 220% 100%, 100% 100%;
+  opacity: 0.95;
+  animation: pb-voidfire-crawl 7s ease-in-out infinite alternate;
+}
+@keyframes pb-voidfire-crawl {
+  from { background-position: 0% 50%, 20% 50%, 0 0; }
+  to   { background-position: 40% 50%, 0% 50%, 0 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pa-frame_eclipse::before,
+  .pa-frame_ouroboros::before,
+  .pb-banner_voidfire::before { animation: none; }
+}

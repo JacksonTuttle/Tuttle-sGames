@@ -1,0 +1,184 @@
+/**
+ * lootItems.test.js — the 50 drop-only cosmetics.
+ *
+ * The failure mode these guard is quiet and horrible: an item drops, the
+ * player is charged, it lands in their inventory — and it renders as nothing,
+ * because its colour or its CSS was never wired up. Nothing in the code
+ * throws. So every item is checked against the map that actually draws it.
+ *
+ * The other one is a missing price in firestore.rules. That doesn't stop the
+ * roll, it stops the WRITE that grants the item, so the box takes the money
+ * and hands back nothing at all.
+ */
+import { describe, it, expect } from 'vitest';
+import fs from 'fs';
+import {
+  LOOT_ITEMS, COMMON_LOOT_ITEMS, RARE_LOOT_ITEMS, LEGENDARY_LOOT_ITEMS,
+  LOOT_RARITY_COUNTS, isLootOnly,
+} from '../../utils/lootItems';
+import { SHOP_ITEMS, TYPE_LABELS, EQUIP_SLOTS } from '../../utils/shop';
+import { LOOT_TIERS, lootItemPool } from '../../utils/lootBox';
+
+const scene = fs.readFileSync('src/pages/games/dailyRacer/DailyRacerScene.jsx', 'utf8');
+const ballTex = fs.readFileSync('src/pages/games/dailyGolf/scene/ballTexture.js', 'utf8');
+const trails = fs.readFileSync('src/pages/games/dailyGolf/scene/trailColors.js', 'utf8');
+const css = fs.readFileSync('src/index.css', 'utf8');
+const rules = fs.readFileSync('firestore.rules', 'utf8');
+
+const byRarity = (r) => LOOT_ITEMS.filter(i => i.rarity === r);
+
+describe('the set', () => {
+  it('is 30 common, 15 rare, 5 legendary', () => {
+    expect(LOOT_ITEMS).toHaveLength(50);
+    expect(COMMON_LOOT_ITEMS).toHaveLength(LOOT_RARITY_COUNTS.common);
+    expect(RARE_LOOT_ITEMS).toHaveLength(LOOT_RARITY_COUNTS.rare);
+    expect(LEGENDARY_LOOT_ITEMS).toHaveLength(LOOT_RARITY_COUNTS.legendary);
+  });
+
+  it('gives every item a unique id nothing else in the shop uses', () => {
+    const ids = SHOP_ITEMS.map(i => i.id);
+    expect(new Set(ids).size, 'duplicate item id in the catalogue').toBe(ids.length);
+  });
+
+  it('marks every one loot-only, and nothing else', () => {
+    for (const item of LOOT_ITEMS) expect(isLootOnly(item)).toBe(true);
+    const marked = SHOP_ITEMS.filter(isLootOnly);
+    expect(marked).toHaveLength(50);
+  });
+
+  it('is in the catalogue, so equipping and the inventory need no special case', () => {
+    const ids = new Set(SHOP_ITEMS.map(i => i.id));
+    for (const item of LOOT_ITEMS) expect(ids.has(item.id), `${item.id} missing`).toBe(true);
+  });
+
+  it('only uses types the shop can already display and equip', () => {
+    for (const item of LOOT_ITEMS) {
+      expect(TYPE_LABELS[item.type], `${item.id}: unknown type ${item.type}`).toBeTruthy();
+      expect(EQUIP_SLOTS, `${item.id} cannot be equipped`).toContain(item.type);
+    }
+  });
+
+  it('never adds a 1-of-1 tag, which a box cannot grant', () => {
+    for (const item of LOOT_ITEMS) expect(item.type).not.toBe('tag');
+  });
+
+  it('gets dearer as it gets rarer', () => {
+    const dearestCommon = Math.max(...byRarity('common').map(i => i.price));
+    const cheapestRare = Math.min(...byRarity('rare').map(i => i.price));
+    const dearestRare = Math.max(...byRarity('rare').map(i => i.price));
+    const cheapestLegendary = Math.min(...byRarity('legendary').map(i => i.price));
+    expect(dearestCommon).toBeLessThan(cheapestRare);
+    expect(dearestRare).toBeLessThan(cheapestLegendary);
+  });
+
+  it('gives every item a name, a description and an icon', () => {
+    for (const item of LOOT_ITEMS) {
+      expect(item.name, item.id).toBeTruthy();
+      expect(item.desc, item.id).toBeTruthy();
+      expect(item.icon, item.id).toBeTruthy();
+      expect(item.price, item.id).toBeGreaterThan(0);
+    }
+  });
+});
+
+describe('every item actually renders', () => {
+  // The quiet failure: it drops, it's owned, and it looks like nothing.
+  const look = {
+    carSkin: (id) => new RegExp(`\\n\\s*${id}:\\s*\\{ body:`).test(scene),
+    golfBall: (id) => new RegExp(`\\n\\s*${id}:\\s*'#`).test(ballTex)
+      || new RegExp(`${id}:\\s*get`).test(ballTex),
+    golfTrail: (id) => new RegExp(`\\b${id}:\\s*('#|\\[)`).test(trails),
+    // Boundary-matched on purpose: a plain substring check passes on
+    // `.pa-frame_stormX`, so a typo'd selector would look wired up.
+    profileFrame: (id) => new RegExp(`\\.pa-${id}(?![\\w-])`).test(css),
+    profileBanner: (id) => new RegExp(`\\.pb-${id}(?![\\w-])`).test(css),
+  };
+
+  for (const rarity of ['common', 'rare', 'legendary']) {
+    it(`wires up the look of every ${rarity} item`, () => {
+      const broken = byRarity(rarity)
+        .filter(i => !look[i.type] || !look[i.type](i.id))
+        .map(i => `${i.id} (${i.type})`);
+      expect(broken, `these would drop invisible: ${broken.join(', ')}`).toEqual([]);
+    });
+  }
+
+  it('makes every legendary move, which is what marks one out', () => {
+    // The only self-animating cosmetics in the app — recognisable across a
+    // leaderboard without reading anything.
+    for (const item of LEGENDARY_LOOT_ITEMS) {
+      if (item.type !== 'profileFrame' && item.type !== 'profileBanner') continue;
+      const prefix = item.type === 'profileFrame' ? 'pa-' : 'pb-';
+      const block = css.slice(css.indexOf(`.${prefix}${item.id}`));
+      expect(block.slice(0, 700), `${item.id} does not animate`).toContain('animation:');
+    }
+  });
+
+  it('turns the animations off for reduced motion', () => {
+    expect(css).toContain('.pa-frame_ouroboros::before,');
+    expect(css).toMatch(/prefers-reduced-motion[\s\S]*pb-banner_voidfire/);
+  });
+});
+
+describe('firestore.rules', () => {
+  it('prices all 50, or the grant is denied and the box pays nothing', () => {
+    const block = rules.match(/function shopItemPrices\(\)\s*\{(.*?)\n {4}\}/s)[1];
+    const priced = {};
+    for (const m of block.matchAll(/'([^']+)'\s*:\s*(\d+)/g)) priced[m[1]] = Number(m[2]);
+    const missing = LOOT_ITEMS.filter(i => !(i.id in priced)).map(i => i.id);
+    expect(missing, `no rule price: ${missing.join(', ')}`).toEqual([]);
+    const wrong = LOOT_ITEMS
+      .filter(i => priced[i.id] !== i.price)
+      .map(i => `${i.id}: rules ${priced[i.id]}, catalogue ${i.price}`);
+    expect(wrong, wrong.join('\n')).toEqual([]);
+  });
+});
+
+describe('they can actually drop', () => {
+  // Priced outside where its tier's rolls land, an item is in the game and
+  // unreachable — which is worse than not shipping it.
+  const tier = Object.fromEntries(LOOT_TIERS.map(t => [t.id, t]));
+
+  const reachable = (t, item) => {
+    // Walk the tier's range and ask whether any value would offer this item.
+    const step = Math.max(1, Math.floor((t.max - t.min) / 4000));
+    for (let v = t.min; v <= t.max; v += step) {
+      if (lootItemPool(t, v).some(i => i.id === item.id)) return true;
+    }
+    return lootItemPool(t, t.max).some(i => i.id === item.id);
+  };
+
+  it('offers every common item from the Common box', () => {
+    const stuck = byRarity('common').filter(i => !reachable(tier.loot_common, i)).map(i => i.id);
+    expect(stuck, `unreachable from a Common box: ${stuck.join(', ')}`).toEqual([]);
+  });
+
+  it('offers every rare item from the Rare box', () => {
+    const stuck = byRarity('rare').filter(i => !reachable(tier.loot_rare, i)).map(i => i.id);
+    expect(stuck, `unreachable from a Rare box: ${stuck.join(', ')}`).toEqual([]);
+  });
+
+  it('offers every legendary item from the Legendary box', () => {
+    const stuck = byRarity('legendary').filter(i => !reachable(tier.loot_legendary, i)).map(i => i.id);
+    expect(stuck, `unreachable from a Legendary box: ${stuck.join(', ')}`).toEqual([]);
+  });
+});
+
+describe('the shop', () => {
+  const shop = fs.readFileSync('src/pages/ShopPage.jsx', 'utf8');
+
+  it('keeps them off the shelves — the box is the only way in', () => {
+    expect(shop).toContain('if (i.lootOnly) return false;');
+  });
+
+  it('shows them all to an admin, and only to an admin', () => {
+    expect(shop).toContain('{tab === \'shop\' && admin && (');
+    expect(shop).toContain('Admin — Loot Box Exclusives');
+    expect(shop).toContain('const admin = isAdmin(auth.currentUser);');
+  });
+
+  it('gives the admin list a real preview of each one', () => {
+    const block = shop.slice(shop.indexOf('Admin — Loot Box Exclusives'));
+    expect(block.slice(0, 2000)).toContain('<ItemPreview item={item} />');
+  });
+});

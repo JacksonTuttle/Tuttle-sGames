@@ -16,6 +16,8 @@ import ConfirmModal from '../components/ConfirmModal';
 import LoadingDots from '../components/LoadingDots';
 import LootBoxOpener from '../components/LootBoxOpener';
 import { LOOT_TIERS, openLootBox } from '../utils/lootBox';
+import { LOOT_ITEMS } from '../utils/lootItems';
+import { isAdmin } from '../utils/admin';
 import { SHOP_ITEMS, TYPE_LABELS, EQUIP_SLOTS, TAG_RESELL_PRICE, itemById, purchaseItem, equipItem, resellTag, listenTagClaims } from '../utils/shop';
 import {
   CUSTOM_TAG_PRICE, CUSTOM_TAG_MAX_LEN, CUSTOM_TAG_RESELL_PRICE, slugify,
@@ -80,13 +82,17 @@ function claimPreviewSlot(onGrant) {
  * generous rootMargin means a preview is usually already spinning by the
  * time it reaches the screen.
  */
-function InView({ fallback, children }) {
+function InView({ fallback, priority = false, children }) {
   const boxRef = useRef(null);
   // Without IntersectionObserver there's no way to know what's on screen,
   // so start visible and never gate — decided at init, not in an effect.
-  const noObserver = typeof IntersectionObserver === 'undefined';
+  const noObserver = priority || typeof IntersectionObserver === 'undefined';
   const [inView, setInView] = useState(noObserver);
-  const [hasSlot, setHasSlot] = useState(false);
+  // `priority` skips the queue entirely. The loot-box reveal renders over a
+  // shop page whose previews are already holding every slot, so a queued
+  // preview there would sit on the emoji fallback forever — which is exactly
+  // what it did. One extra context, bounded to one at a time, is affordable.
+  const [hasSlot, setHasSlot] = useState(priority);
 
   useEffect(() => {
     const el = boxRef.current;
@@ -100,10 +106,10 @@ function InView({ fallback, children }) {
   }, [noObserver]);
 
   useEffect(() => {
-    if (!inView) return undefined;
+    if (priority || !inView) return undefined;
     const release = claimPreviewSlot(() => setHasSlot(true));
     return () => { release(); setHasSlot(false); };
-  }, [inView]);
+  }, [inView, priority]);
 
   return (
     <div ref={boxRef} className="shop-prev shop-prev-3d">
@@ -118,10 +124,10 @@ function CarSpinRig({ rsRef, speed = 1.1 }) {
   useFrame((_, dt) => { rsRef.current.car.heading += dt * speed; });
   return null;
 }
-function CarPreview3D({ skin, fallback }) {
+function CarPreview3D({ skin, fallback, priority }) {
   const rsRef = useRef({ car: { x: 0, z: 0, heading: 0 } });
   return (
-    <InView fallback={fallback}>
+    <InView fallback={fallback} priority={priority}>
       <Canvas camera={{ position: [6, 4, 6], fov: 38 }} gl={{ alpha: true }}>
         <ambientLight intensity={1.1} />
         <directionalLight position={[4, 6, 3]} intensity={0.65} />
@@ -139,10 +145,10 @@ function BallSpinRig({ meshRef, speed = 1.4 }) {
   useFrame((_, dt) => { if (meshRef.current) meshRef.current.rotation.x += dt * speed; });
   return null;
 }
-function BallPreview3D({ skin, fallback }) {
+function BallPreview3D({ skin, fallback, priority }) {
   const meshRef = useRef();
   return (
-    <InView fallback={fallback}>
+    <InView fallback={fallback} priority={priority}>
       <Canvas camera={{ position: [0, 0.6, 4], fov: 34 }} gl={{ alpha: true }}>
         <ambientLight intensity={1.1} />
         <directionalLight position={[2, 3, 2]} intensity={0.6} />
@@ -160,12 +166,12 @@ function BallPreview3D({ skin, fallback }) {
 // Live visual previews — car skins and golf balls render the actual in-game
 // mesh/texture spinning in a tiny canvas; everything else is approximated
 // in CSS.
-function ItemPreview({ item }) {
+function ItemPreview({ item, priority = false }) {
   if (item.type === 'carSkin') {
-    return <CarPreview3D skin={item.id} fallback={item.icon} />;
+    return <CarPreview3D skin={item.id} fallback={item.icon} priority={priority} />;
   }
   if (item.type === 'golfBall') {
-    return <BallPreview3D skin={item.id} fallback={item.icon} />;
+    return <BallPreview3D skin={item.id} fallback={item.icon} priority={priority} />;
   }
   if (item.type === 'golfTrail') {
     // Rainbow keeps its bespoke animated class; every other trail draws its
@@ -309,6 +315,7 @@ export default function ShopPage() {
   // Guests browse the full catalogue with a zero balance — seeing what's
   // here with no way to buy it is the point, not an oversight.
   const guest = isGuest(auth.currentUser);
+  const admin = isAdmin(auth.currentUser);
   const coins = guest ? 0 : (typeof me?.coins === 'number' ? me.coins : 0);
   const inventory = guest ? [] : (me?.inventory || []);
   const equipped = guest ? {} : (me?.equipped || {});
@@ -488,6 +495,9 @@ export default function ShopPage() {
         // entirely — no "SOLD" tease, no owner name for others to see.
         const items = SHOP_ITEMS.filter(i => {
           if (i.type !== type) return false;
+          // Loot-box exclusives are never on a shelf — the box is the only
+          // way in. Admins see them all together further down instead.
+          if (i.lootOnly) return false;
           const claimedBy = i.unique ? tagClaims[i.id] : null;
           return !claimedBy || claimedBy === uid;
         });
@@ -594,6 +604,54 @@ export default function ShopPage() {
         );
       })}
 
+      {/* ── ADMIN: the loot-box exclusives, all in one place ──
+          Nobody else can see this. It exists so the 50 drop-only cosmetics
+          can be looked at — every one rendered with its real preview — without
+          opening boxes until they turn up. Nothing here is buyable; the box
+          is still the only way to own one. */}
+      {tab === 'shop' && admin && (
+        <div className="shop-group">
+          <button
+            className="shop-section-toggle"
+            onClick={() => toggleGroup('lootOnly')}
+            aria-expanded={!!openGroups.lootOnly}
+          >
+            <span className="shop-section-label">Admin — Loot Box Exclusives</span>
+            <span className="shop-section-count">{LOOT_ITEMS.length}</span>
+            {openGroups.lootOnly ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
+          </button>
+          {openGroups.lootOnly && ['legendary', 'rare', 'common'].map(rarity => {
+            const items = LOOT_ITEMS.filter(i => i.rarity === rarity);
+            return (
+              <div key={rarity}>
+                <div className="shop-loot-rarity-head">
+                  <span className={`lb-tier-chip lb-${rarity}`}>{rarity.toUpperCase()}</span>
+                  <span>{items.length} item{items.length === 1 ? '' : 's'}</span>
+                </div>
+                {items.map(item => {
+                  const owned = inventory.includes(item.id);
+                  return (
+                    <div key={item.id} className={`shop-card lb-card-${rarity}`}>
+                      <ItemPreview item={item} />
+                      <div className="shop-card-info">
+                        <div className="shop-card-name">
+                          {item.name}
+                          <span className={`lb-tier-chip lb-${rarity}`}>{TYPE_LABELS[item.type]}</span>
+                        </div>
+                        <div className="shop-card-desc">{item.desc}</div>
+                      </div>
+                      <span className="shop-consumable-hint">
+                        {owned ? 'Owned' : `🪙 ${item.price.toLocaleString()}`}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            );
+          })}
+        </div>
+      )}
+
       {tab === 'inventory' && (
         inventory.length === 0 ? (
           <p className="shop-empty">Nothing here yet — grab something from the shop!</p>
@@ -678,7 +736,9 @@ export default function ShopPage() {
           /* The shop's own preview, so you see the car spin rather than an
              emoji. Passed in rather than imported by the opener — it lives
              in this file, which imports the opener. */
-          preview={opening.result.item ? <ItemPreview item={opening.result.item} /> : null}
+          preview={opening.result.item
+            ? <ItemPreview item={opening.result.item} priority />
+            : null}
           onClose={() => setOpening(null)}
         />
       )}

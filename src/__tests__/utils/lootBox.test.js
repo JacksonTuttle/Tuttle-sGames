@@ -319,7 +319,7 @@ describe('opening, as written', () => {
     // An emoji tells you nothing about what you won — this is the shop's
     // real preview, so a car spins and a frame rings an avatar.
     const shop = fs.readFileSync('src/pages/ShopPage.jsx', 'utf8');
-    expect(shop).toContain('preview={opening.result.item ? <ItemPreview item={opening.result.item} /> : null}');
+    expect(shop).toContain('<ItemPreview item={opening.result.item} priority />');
     expect(opener).toContain('{result.item && preview ? (');
     expect(opener).toContain('lb-reward-preview');
   });
@@ -344,5 +344,19 @@ describe('opening, as written', () => {
   it('sizes the preview up from the shop thumbnail', () => {
     const css = fs.readFileSync('src/pages/ShopPage.css', 'utf8');
     expect(css).toContain('.lb-reward-preview .shop-prev');
+  });
+
+  it('jumps the 3D preview queue, or the reveal shows an emoji', () => {
+    // The reveal renders over a shop page whose own previews are already
+    // holding every slot in the shared WebGL budget. Queued, the car and the
+    // ball never got one and sat on their fallback icon — which is exactly
+    // what happened.
+    const shop = fs.readFileSync('src/pages/ShopPage.jsx', 'utf8');
+    expect(shop).toContain('function InView({ fallback, priority = false, children })');
+    expect(shop).toContain('useState(priority)');
+    expect(shop).toContain('if (priority || !inView) return undefined;');
+    for (const p of ['CarPreview3D', 'BallPreview3D']) {
+      expect(shop, `${p} does not take priority`).toMatch(new RegExp(`function ${p}\\(\\{ skin, fallback, priority \\}\\)`));
+    }
   });
 });

@@ -14,6 +14,7 @@
 import { doc, getDoc, writeBatch, increment, arrayUnion, arrayRemove, onSnapshot, collection } from 'firebase/firestore';
 import { db } from '../firebase';
 import { isGuest } from './guest';
+import { LOOT_ITEMS } from './lootItems';
 
 export const TAG_RESELL_PRICE = 10000;
 
@@ -151,6 +152,11 @@ export const SHOP_ITEMS = [
   // replay today's round/run. One use per calendar day even if re-bought.
   { id: 'retry_daily_golf',  type: 'consumable', name: 'Golf Do-Over',   desc: "Replay today's Daily Golf round. One per day.",   price: 10000, icon: '🔁⛳' },
   { id: 'retry_daily_racer', type: 'consumable', name: 'Racer Do-Over',  desc: "Replay today's Daily Racer run. One per day.",   price: 10000, icon: '🔁🏁' },
+
+  // Loot-box exclusives. They live in the same catalogue so equipping, the
+  // inventory and every preview work with no special case — `lootOnly` is
+  // what keeps them off the shelves. See utils/lootItems.js.
+  ...LOOT_ITEMS,
 ];
 
 export const TYPE_LABELS = {

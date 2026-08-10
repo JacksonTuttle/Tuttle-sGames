@@ -121,6 +121,41 @@ export function getCamoBallTex() {
 }
 
 // Textured ball skins — id → cached-texture factory.
+// Supernova (loot-box legendary): a white-hot core bleeding out through
+// gold into deep violet, with flare spokes. Drawn once and cached like the
+// rest — the only legendary ball, and it should not look like a flat colour.
+let supernovaBallTex = null;
+export function getSupernovaBallTex() {
+  if (supernovaBallTex) return supernovaBallTex;
+  const c = document.createElement('canvas');
+  c.width = 128; c.height = 128;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#1e1b4b'; ctx.fillRect(0, 0, 128, 128);
+  // Two cores, so one always faces the camera as the ball tumbles.
+  for (const cx of [32, 96]) {
+    const g = ctx.createRadialGradient(cx, 64, 2, cx, 64, 40);
+    g.addColorStop(0, '#ffffff');
+    g.addColorStop(0.22, '#fef08a');
+    g.addColorStop(0.5, '#f97316');
+    g.addColorStop(0.78, '#7c3aed');
+    g.addColorStop(1, 'rgba(30,27,75,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(cx, 64, 40, 0, Math.PI * 2); ctx.fill();
+    // Flare spokes
+    ctx.strokeStyle = 'rgba(255,255,255,0.75)';
+    ctx.lineWidth = 2;
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(a) * 8, 64 + Math.sin(a) * 8);
+      ctx.lineTo(cx + Math.cos(a) * 34, 64 + Math.sin(a) * 34);
+      ctx.stroke();
+    }
+  }
+  supernovaBallTex = new THREE.CanvasTexture(c);
+  return supernovaBallTex;
+}
+
 const BALL_SKIN_TEXTURES = {
   ball_usa: getUsaBallTex,
   ball_turtle: getTurtleBallTex,
@@ -128,6 +163,7 @@ const BALL_SKIN_TEXTURES = {
   ball_beach: getBeachBallTex,
   ball_inferno: getInfernoBallTex,
   ball_camo: getCamoBallTex,
+  ball_supernova: getSupernovaBallTex,
 };
 
 // Solid-color ball skins (no texture needed) — key is the shop item id.
@@ -139,6 +175,18 @@ export const BALL_SKIN_COLORS = {
   ball_royal: '#7c3aed',
   ball_toxic: '#a3e635',
   ball_midnight: '#1f2937',
+  // ── Loot-box only (see utils/lootItems.js) ──
+  ball_moon: '#d6d3d1',
+  ball_slate: '#475569',
+  ball_coral: '#fb7185',
+  ball_jade: '#10b981',
+  ball_plum: '#7e22ce',
+  ball_lava: '#ea580c',
+  ball_honey: '#f59e0b',
+  ball_abyss: '#0f172a',
+  ball_aurora: '#4ade80',
+  ball_obsidian: '#18181b',
+  ball_prism: '#e9d5ff',
 };
 
 // Resolves a shop skin id to the <meshLambertMaterial> props for a ball

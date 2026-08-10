@@ -910,6 +910,21 @@ const CAR_SKINS = {
   car_sunset:    { body: '#fb923c', cabin: '#9d174d', spoiler: '#f472b6' },
   car_shark:     { body: '#64748b', cabin: '#1e293b', spoiler: '#0ea5e9' },
   car_toxic:     { body: '#a3e635', cabin: '#1a2e05', spoiler: '#65a30d' },
+  // ── Loot-box only (see utils/lootItems.js) ──
+  car_rust:      { body: '#8b5a2b', cabin: '#4a2f18', spoiler: '#b87333' },
+  car_slate:     { body: '#94a3b8', cabin: '#334155', spoiler: '#cbd5e1' },
+  car_mint:      { body: '#a7f3d0', cabin: '#065f46', spoiler: '#34d399' },
+  car_sand:      { body: '#e7d3a1', cabin: '#8a6d3b', spoiler: '#c2a464' },
+  car_lime:      { body: '#bef264', cabin: '#3f6212', spoiler: '#ecfccb' },
+  car_cherry:    { body: '#dc2626', cabin: '#450a0a', spoiler: '#fca5a5' },
+  car_ink:       { body: '#1e1b4b', cabin: '#0f0d2b', spoiler: '#6366f1' },
+  car_frost:     { body: '#e0f2fe', cabin: '#0c4a6e', spoiler: '#38bdf8' },
+  car_copper:    { body: '#b87333', cabin: '#3f2a14', spoiler: '#fcd34d' },
+  car_ember:     { body: '#7f1d1d', cabin: '#1c0a0a', spoiler: '#f97316' },
+  car_chrome:    { body: '#e2e8f0', cabin: '#64748b', spoiler: '#f8fafc' },
+  car_venom:     { body: '#4ade80', cabin: '#1f2937', spoiler: '#052e16' },
+  car_magma:     { body: '#1c1917', cabin: '#0c0a09', spoiler: '#f97316' },
+  car_phantom:   { body: '#0b0b12', cabin: '#1e1b4b', spoiler: '#a855f7' },
 };
 export function Car({ rsRef, bodyColor = '#d4af6a', skin }) {
   const sk = CAR_SKINS[skin];
