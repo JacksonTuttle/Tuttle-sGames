@@ -5,10 +5,13 @@
  *
  *   Daily   — one official attempt per day on the same seeded board as
  *             everyone else, ranked on the daily leaderboard, with the same
- *             top-3 placement coins as Daily Golf/Racer.
+ *             top-3 placement coins as Daily Golf/Racer — settled the next
+ *             day, on top of the per-round coins below.
  *   For Fun — a fresh random board, as many times as you like. Nothing is
- *             submitted and nothing is ranked, but it does pay 1 coin per
- *             100 points. It exists so the game is playable after you've used
+ *             submitted and nothing is ranked.
+ *
+ * BOTH pay 1 coin per 100 points the moment the round ends. That payout is
+ * about playing, not placing, so it doesn't care which board you were on. It exists so the game is playable after you've used
  *             your daily attempt — and, because it records nothing, it's the
  *             one leaderboard-game mode a guest can play without an account
  *             (they just don't earn the coins; guests hold no balance).
@@ -45,13 +48,13 @@ import {
   todayDateStr, fetchTodayWordHuntScore, submitDailyWordHuntScore,
   listenWordHuntLeaderboard, settleDailyWordHuntPlacements, loadDictionary,
   resetAllDailyWordHuntScores, fetchBoardNonce, setBoardNonce,
-  awardFunRoundCoins,
+  awardRoundCoins,
 } from '../../../utils/dailyWordHunt';
 import { shiftDate } from '../dailyGolf/utils/scoring';
 import {
-  GRID, WORD_HUNT_SECONDS, MIN_WORD_LEN, FUN_POINTS_PER_COIN,
+  GRID, WORD_HUNT_SECONDS, MIN_WORD_LEN, POINTS_PER_COIN,
   getDailyBoard, getRandomBoard, isAdjacent, wordFromPath, scoreForWord,
-  coinsForFunRound,
+  coinsForRound,
 } from './utils/gameLogic';
 import WordHuntLeaderboard from './components/WordHuntLeaderboard';
 import '../dailyGolf/css/DailyGolf.css';
@@ -77,9 +80,8 @@ function WordHuntRules() {
       <p>
         Want more? <strong>Play for Fun</strong> deals a brand-new random
         board every time and you can play it as often as you like. Same rules,
-        same 90 seconds. Nothing is submitted and nothing is ranked, but it
-        still pays: <strong>every 100 points earns 1 coin</strong>, so a
-        3,900-point round is 39 coins.
+        same 90 seconds, same coins — it just isn't submitted or ranked, so
+        there's no daily prize on it.
       </p>
       <h3>Making Words</h3>
       <p>
@@ -101,11 +103,17 @@ function WordHuntRules() {
           <tr><td>Each extra letter</td><td>doubles again</td></tr>
         </tbody>
       </table>
+      <h3>Coins</h3>
+      <p>
+        Every finished round pays <strong>1 coin per 100 points</strong> —
+        a 3,900-point round is 39 coins — on the daily board and in Play for
+        Fun alike. That's for playing, and it lands the moment you finish.
+      </p>
       <h3>Daily Prizes</h3>
       <p>
-        The leaderboard ranks by points (word count shown too). The top 3
-        each day win coins: <strong>🥇 500 · 🥈 250 · 🥉 100</strong>,
-        credited automatically the next time you open the app.
+        On top of that, the daily leaderboard ranks by points (word count
+        shown too) and the top 3 each day win <strong>🥇 500 · 🥈 250 ·
+        🥉 100</strong>, credited automatically the next time you open the app.
       </p>
     </div>
   );
@@ -138,7 +146,7 @@ export default function WordHuntGame() {
   const [mode, setMode] = useState('daily');
   const modeRef = useRef('daily');
   const [funBest, setFunBest] = useState(null); // best for-fun round this visit
-  const [funCoins, setFunCoins] = useState(0);  // coins this round paid
+  const [roundCoins, setRoundCoins] = useState(0);  // coins this round paid
 
   const [board, setBoard] = useState(null);
   const [countdown, setCountdown] = useState(START_COUNTDOWN_SECONDS);
@@ -220,6 +228,19 @@ export default function WordHuntGame() {
   }, [bootState]);
 
   // ── ROUND TIMER ───────────────────────────────────────────────────────────
+  /**
+   * Pays the per-round coins for a finished round, on either board.
+   *
+   * Fire-and-forget on purpose: a payout that fails must never hold up the
+   * results screen or, on the daily board, get in the way of the score
+   * submission. awardRoundCoins swallows its own errors and refuses guests.
+   */
+  const payRound = useCallback((points) => {
+    const earned = coinsForRound(points);
+    setRoundCoins(earned);
+    if (earned > 0) awardRoundCoins(auth.currentUser?.uid, earned);
+  }, []);
+
   const finishGame = useCallback(() => {
     if (finishedRef.current) return;
     finishedRef.current = true;
@@ -238,14 +259,14 @@ export default function WordHuntGame() {
       // still pays, though: 1 coin per 100 points.
       setSubmitState('idle');
       setFunBest(b => (b && b.points >= points ? b : { points, words }));
-      const earned = coinsForFunRound(points);
-      setFunCoins(earned);
-      // Fire-and-forget: a payout that fails must not hold up the results.
-      if (earned > 0) awardFunRoundCoins(auth.currentUser?.uid, earned);
+      payRound(points);
       return;
     }
     const u = auth.currentUser;
     if (u) {
+      // The daily board pays the same per-round coins as a for-fun round.
+      // Its top-3 placement coins are separate and settle the next day.
+      payRound(points);
       setSubmitState('saving');
       submitDailyWordHuntScore({
         uid: u.uid,
@@ -260,7 +281,7 @@ export default function WordHuntGame() {
         })
         .catch(() => setSubmitState('error'));
     }
-  }, [myPhotoURL, todayStr]);
+  }, [myPhotoURL, todayStr, payRound]);
 
   // The ticker polls at 250ms for a smooth bar, so the last-10-seconds
   // countdown sound is gated on the whole second actually changing.
@@ -297,7 +318,7 @@ export default function WordHuntGame() {
     setPath([]); pathRef.current = [];
     finishedRef.current = false;
     setSubmitState('idle');
-    setFunCoins(0);
+    setRoundCoins(0);
     setSecondsLeft(WORD_HUNT_SECONDS);
     // The 90 seconds start when the countdown ends, not when it begins —
     // see the countdown effect below.
@@ -573,26 +594,27 @@ export default function WordHuntGame() {
             <div style={{ fontSize: '0.9rem', color: 'rgba(255,255,255,0.6)' }}>
               {found.length} word{found.length === 1 ? '' : 's'} found
             </div>
+            {/* Coins are paid the same way on both boards, so the line is
+                shared. What differs is what else the round did. */}
+            {roundCoins > 0 && !guest && (
+              <p className="dg-saved" style={{ color: '#fde047', fontWeight: 700 }}>
+                🪙 +{roundCoins.toLocaleString()} coins
+              </p>
+            )}
             {mode === 'fun' ? (
-              <>
-                {funCoins > 0 && !guest && (
-                  <p className="dg-saved" style={{ color: '#fde047', fontWeight: 700 }}>
-                    🪙 +{funCoins.toLocaleString()} coins
-                  </p>
-                )}
-                <p className="dg-saved" style={{ opacity: 0.6 }}>
-                  {guest
-                    ? `Just for fun — not submitted, and guests don\u2019t earn coins. An account would have paid ${coinsForFunRound(score).toLocaleString()} for this round.`
-                    : funCoins > 0
-                      ? `Just for fun — not on the leaderboard, but ${FUN_POINTS_PER_COIN} points is 1 coin.`
-                      : `Just for fun — not on the leaderboard. ${FUN_POINTS_PER_COIN} points earns 1 coin.`}
-                </p>
-              </>
+              <p className="dg-saved" style={{ opacity: 0.6 }}>
+                {guest
+                  ? `Just for fun — not submitted, and guests don\u2019t earn coins. An account would have paid ${coinsForRound(score).toLocaleString()} for this round.`
+                  : `Just for fun — not on the leaderboard. ${POINTS_PER_COIN} points earns 1 coin.`}
+              </p>
             ) : (
               <>
                 {submitState === 'saving' && <p className="dg-saved" style={{ opacity: 0.6 }}>Saving…</p>}
                 {submitState === 'saved' && <p className="dg-saved">Score submitted!</p>}
                 {submitState === 'error' && <p className="dg-save-error">Save failed — check your connection.</p>}
+                <p className="dg-saved" style={{ opacity: 0.6 }}>
+                  {POINTS_PER_COIN} points earns 1 coin. Top 3 today wins more tomorrow.
+                </p>
               </>
             )}
             <button className="dg-btn dg-share-btn" style={{ marginTop: 10 }} onClick={() => handleShare(score, found.length, mode === 'fun')}>
@@ -703,7 +725,7 @@ export default function WordHuntGame() {
           <div className="dg-result-title">Today's Puzzle</div>
           <div style={{ fontSize: '0.88rem', color: 'rgba(255,255,255,0.6)', margin: '8px 0' }}>
             {canDaily
-              ? 'One 90-second attempt. Same board for everyone. Find as many words as you can!'
+              ? `One 90-second attempt. Same board for everyone. Every ${POINTS_PER_COIN} points pays 1 coin, and the day's top 3 win more.`
               : 'One 90-second attempt on the same board as everyone else, ranked on the daily leaderboard. Needs an account — Play for Fun below doesn\u2019t.'}
           </div>
           {todayScore && (
@@ -758,9 +780,9 @@ export default function WordHuntGame() {
         <div className="dg-result-card" style={{ marginBottom: 10 }}>
           <div className="dg-result-title">Play for Fun{guest ? ' — No Account Needed' : ''}</div>
           <div style={{ fontSize: '0.88rem', color: 'rgba(255,255,255,0.6)', margin: '8px 0' }}>
-            A brand-new random board, as many times as you like. No leaderboard
-            — but every {FUN_POINTS_PER_COIN} points pays 1 coin, so 3,900
-            points is 39.
+            A brand-new random board, as many times as you like. Same
+            {' '}{POINTS_PER_COIN} points per coin as the daily board — it just
+            isn't ranked.
             {guest && ' Coins need an account; the hunt doesn\u2019t.'}
           </div>
           {funBest && (

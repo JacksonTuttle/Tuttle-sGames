@@ -19,7 +19,7 @@ import { isGuest } from './guest';
 export { todayDateStr };
 
 /**
- * Pays out a Play for Fun round: 1 coin per 100 points.
+ * Pays out a finished round — either board — at 1 coin per 100 points.
  *
  * Same shape as settleGolfHoleCoins — a plain increment plus a
  * server-timestamped rate-limit field, because that timestamp is the only
@@ -32,11 +32,13 @@ export { todayDateStr };
  * balance by design, and `coins` is a protected field their session cannot
  * write anyway.
  */
-export async function awardFunRoundCoins(uid, coins) {
+export async function awardRoundCoins(uid, coins) {
   if (!uid || !(coins > 0) || isGuest()) return 0;
   try {
     await updateDoc(doc(db, 'users', uid), {
       coins: increment(coins),
+      // Field name predates the daily board paying too — it's storage, never
+      // shown, and renaming it would mean a rules deploy for nothing.
       whFunLastAwardAt: serverTimestamp(),
     });
     return coins;

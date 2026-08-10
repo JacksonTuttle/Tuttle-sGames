@@ -10,7 +10,7 @@
 import { describe, it, expect } from 'vitest';
 import fs from 'fs';
 import {
-  getDailyBoard, getRandomBoard, GRID, coinsForFunRound, FUN_ROUND_COIN_CAP,
+  getDailyBoard, getRandomBoard, GRID, coinsForRound, ROUND_COIN_CAP,
 } from '../../../pages/games/wordHunt/utils/gameLogic';
 import { gameLabel } from '../../../utils/gameInfo';
 
@@ -243,34 +243,34 @@ describe('guests in Word Hunt', () => {
  * but the shape of the faucet: a bounded amount, at a bounded rate, off a
  * server timestamp a client can't forge.
  */
-describe('for-fun coins', () => {
+describe('per-round coins', () => {
   const rules = fs.readFileSync('firestore.rules', 'utf8');
 
   it('pays the rate the user asked for', () => {
-    expect(coinsForFunRound(3900)).toBe(39);
-    expect(coinsForFunRound(1000)).toBe(10);
-    expect(coinsForFunRound(100)).toBe(1);
+    expect(coinsForRound(3900)).toBe(39);
+    expect(coinsForRound(1000)).toBe(10);
+    expect(coinsForRound(100)).toBe(1);
   });
 
   it('rounds down, so the number always follows from the score on screen', () => {
-    expect(coinsForFunRound(3999)).toBe(39);
-    expect(coinsForFunRound(99)).toBe(0);
+    expect(coinsForRound(3999)).toBe(39);
+    expect(coinsForRound(99)).toBe(0);
   });
 
   it('pays nothing for a scoreless round, and never a negative', () => {
-    expect(coinsForFunRound(0)).toBe(0);
-    expect(coinsForFunRound(-500)).toBe(0);
-    expect(coinsForFunRound(null)).toBe(0);
-    expect(coinsForFunRound(undefined)).toBe(0);
+    expect(coinsForRound(0)).toBe(0);
+    expect(coinsForRound(-500)).toBe(0);
+    expect(coinsForRound(null)).toBe(0);
+    expect(coinsForRound(undefined)).toBe(0);
   });
 
   it('caps a single round, matching the bound the rule enforces', () => {
     // A client asking for more than the rule allows is refused outright, so
     // an uncapped client would turn a huge score into NO coins at all.
-    expect(coinsForFunRound(10_000_000)).toBe(FUN_ROUND_COIN_CAP);
+    expect(coinsForRound(10_000_000)).toBe(ROUND_COIN_CAP);
     const m = rules.match(/function isValidWordHuntFunAward[\s\S]*?dCoins <= (\d+)/);
     expect(m, 'isValidWordHuntFunAward missing from firestore.rules').toBeTruthy();
-    expect(Number(m[1])).toBe(FUN_ROUND_COIN_CAP);
+    expect(Number(m[1])).toBe(ROUND_COIN_CAP);
   });
 
   it('is rate-limited off server time, not a client clock', () => {
@@ -291,23 +291,45 @@ describe('for-fun coins', () => {
     expect(block).toContain("'whFunLastAwardAt'");
   });
 
-  it('pays nobody for the daily board, which has its own placement coins', () => {
-    const finish = src.slice(src.indexOf('const finishGame'), src.indexOf('// The ticker polls'));
+  it('pays BOTH boards, through one shared call', () => {
+    // The daily board pays the same per-round coins as a for-fun round; its
+    // placement coins are a separate thing that settles the next day.
+    const finish = src.slice(src.indexOf('const payRound'), src.indexOf('// The ticker polls'));
     const funBranch = finish.slice(finish.indexOf("modeRef.current === 'fun'"), finish.indexOf('const u = auth.currentUser'));
-    expect(funBranch).toContain('awardFunRoundCoins');
-    // The daily path below must not reach it.
-    expect(finish.slice(finish.indexOf('const u = auth.currentUser'))).not.toContain('awardFunRoundCoins');
+    expect(funBranch, 'the for-fun round stopped paying').toContain('payRound(points)');
+    expect(finish.slice(finish.indexOf('const u = auth.currentUser')), 'the daily board is not paying')
+      .toContain('payRound(points)');
+    // One place decides the amount, so the two boards cannot drift apart.
+    expect(finish.match(/coinsForRound\(/g) || []).toHaveLength(1);
+  });
+
+  it('does not replace the daily placement coins', () => {
+    // Turning up and placing are different achievements; the settle path
+    // that pays 500/250/100 must survive untouched.
+    expect(src).toContain('settleDailyWordHuntPlacements');
+  });
+
+  it('cannot be farmed on the daily board, which is once a day', () => {
+    const start = src.slice(src.indexOf('const startGame'), src.indexOf('// ── PATH INPUT'));
+    expect(start).toContain("if (nextMode === 'daily' && (todayScore || !canDaily)) return;");
+  });
+
+  it('is announced on both boards, so neither looks like it pays nothing', () => {
+    const menu = src.slice(src.indexOf('// ── MENU'));
+    expect(menu).toContain('POINTS_PER_COIN');
+    expect(menu.match(/POINTS_PER_COIN/g).length,
+      'one of the two cards is not mentioning the payout').toBeGreaterThanOrEqual(2);
   });
 
   it('refuses guests at the helper, not only at the call site', () => {
     const util = fs.readFileSync('src/utils/dailyWordHunt.js', 'utf8');
-    const fn = util.slice(util.indexOf('export async function awardFunRoundCoins'));
+    const fn = util.slice(util.indexOf('export async function awardRoundCoins'));
     expect(fn.slice(0, 400)).toContain('isGuest()');
   });
 
   it('never lets a failed payout break the round', () => {
     const util = fs.readFileSync('src/utils/dailyWordHunt.js', 'utf8');
-    const fn = util.slice(util.indexOf('export async function awardFunRoundCoins'),
+    const fn = util.slice(util.indexOf('export async function awardRoundCoins'),
       util.indexOf("/** Today's official result"));
     expect(fn).toContain('catch');
   });

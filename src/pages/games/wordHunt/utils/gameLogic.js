@@ -12,21 +12,25 @@ export const WORD_HUNT_SECONDS = 90;
 export const MIN_WORD_LEN = 3;
 export const GRID = 4;
 
-// Play for Fun pays 1 coin per 100 points — 3,900 points is 39 coins.
-// Rounded DOWN, so a round always pays a number you could have worked out
-// yourself from the score on screen.
-export const FUN_POINTS_PER_COIN = 100;
+// Every finished round pays 1 coin per 100 points — 3,900 points is 39
+// coins — whichever board it was. Rounded DOWN, so the payout is always a
+// number you could have worked out yourself from the score on screen.
+//
+// The daily board pays this ON TOP of its top-3 placement coins, which
+// settle the next day. The two are unrelated: this is for turning up and
+// playing, that is for beating everyone.
+export const POINTS_PER_COIN = 100;
 
-// The most one for-fun round can ever pay. Not a balance dial — it's the
-// bound the security rule enforces, and the client has to agree with it or
-// a huge round would be silently refused. 50,000 points in 90 seconds is
-// far past anything a real round produces.
-export const FUN_ROUND_COIN_CAP = 500;
+// The most a single round can ever pay. Not a balance dial — it's the bound
+// the security rule enforces, and the client has to agree with it or a huge
+// round would be silently refused. 50,000 points in 90 seconds is far past
+// anything a real round produces.
+export const ROUND_COIN_CAP = 500;
 
-/** Coins earned by a for-fun round scoring `points`. */
-export function coinsForFunRound(points) {
+/** Coins earned by a finished round scoring `points`. */
+export function coinsForRound(points) {
   if (!(points > 0)) return 0;
-  return Math.min(Math.floor(points / FUN_POINTS_PER_COIN), FUN_ROUND_COIN_CAP);
+  return Math.min(Math.floor(points / POINTS_PER_COIN), ROUND_COIN_CAP);
 }
 
 /** 100 · 2^(len−3): 3=100, 4=200, 5=400, 6=800, 7=1600, … uncapped. */
@@ -95,7 +99,7 @@ export function getDailyBoard(dateStr, nonce = '') {
 
 /**
  * A one-off board for a Play for Fun round — no date, no leaderboard, no
- * limit on how many you play. Every call gives a different grid, which is
+ * limit on how many you play. (It still pays per round; see POINTS_PER_COIN.) Every call gives a different grid, which is
  * the entire point: the daily board is deliberately the same for everyone,
  * and this deliberately isn't.
  *
