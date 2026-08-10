@@ -15,8 +15,9 @@ import ConfirmModal from '../components/ConfirmModal';
 import LoadingDots from '../components/LoadingDots';
 import { SHOP_ITEMS, TYPE_LABELS, EQUIP_SLOTS, TAG_RESELL_PRICE, itemById, purchaseItem, equipItem, resellTag, listenTagClaims } from '../utils/shop';
 import {
-  CUSTOM_TAG_PRICE, CUSTOM_TAG_MAX_LEN, slugify, validateTagText, customTagItem,
-  isTagTextAvailable, requestCustomTag, listenMyCustomTags,
+  CUSTOM_TAG_PRICE, CUSTOM_TAG_MAX_LEN, CUSTOM_TAG_RESELL_PRICE, slugify,
+  validateTagText, customTagItem, isTagTextAvailable, requestCustomTag,
+  listenMyCustomTags, resellCustomTag,
 } from '../utils/customTag';
 import { Car } from './games/dailyRacer/DailyRacerScene';
 import { ballMaterialProps } from './games/dailyGolf/scene/ballTexture';
@@ -322,9 +323,11 @@ export default function ShopPage() {
   const doResell = async (item) => {
     setResellItem(null);
     setBusy(true);
+    const price = item.custom ? CUSTOM_TAG_RESELL_PRICE : TAG_RESELL_PRICE;
     try {
-      await resellTag(uid, item);
-      showToast(`Sold ${item.name} for 🪙 ${TAG_RESELL_PRICE.toLocaleString()} — it's back up for grabs.`);
+      if (item.custom) await resellCustomTag(uid, item.id);
+      else await resellTag(uid, item);
+      showToast(`Sold ${item.name} for 🪙 ${price.toLocaleString()} — it's back up for grabs.`);
     } catch (e) {
       console.error('Tag resell failed:', e);
       showToast('Sell failed — check connection.');
@@ -560,13 +563,13 @@ export default function ShopPage() {
                         >
                           {isEquipped ? 'Unequip' : 'Equip'}
                         </button>
-                        {item.type === 'tag' && !item.custom && (
+                        {item.type === 'tag' && (
                           <button
                             className="shop-sell-btn"
                             disabled={busy}
                             onClick={() => setResellItem(item)}
                           >
-                            Sell 🪙 {TAG_RESELL_PRICE.toLocaleString()}
+                            Sell 🪙 {(item.custom ? CUSTOM_TAG_RESELL_PRICE : TAG_RESELL_PRICE).toLocaleString()}
                           </button>
                         )}
                       </div>
@@ -610,16 +613,23 @@ export default function ShopPage() {
         />
       )}
 
-      {resellItem && (
-        <ConfirmModal
-          title={`Sell ${resellItem.name}?`}
-          message={`You'll get 🪙 ${TAG_RESELL_PRICE.toLocaleString()} back, but the tag is gone for good — anyone (including you) can buy it again.`}
-          actions={[
-            { label: `Sell for 🪙 ${TAG_RESELL_PRICE.toLocaleString()}`, className: 'golf-btn', onClick: () => doResell(resellItem) },
-            { label: 'Cancel', className: 'golf-modal-btn', onClick: () => setResellItem(null) },
-          ]}
-        />
-      )}
+      {resellItem && (() => {
+        const back = resellItem.custom ? CUSTOM_TAG_RESELL_PRICE : TAG_RESELL_PRICE;
+        return (
+          <ConfirmModal
+            title={`Sell ${resellItem.name}?`}
+            message={resellItem.custom
+              ? `You'll get 🪙 ${back.toLocaleString()} of the ${CUSTOM_TAG_PRICE.toLocaleString()} back, `
+                + `and the text goes back on the shelf — anyone can claim it, including you. `
+                + `Whoever does pays full price and waits for approval again.`
+              : `You'll get 🪙 ${back.toLocaleString()} back, but the tag is gone for good — anyone (including you) can buy it again.`}
+            actions={[
+              { label: `Sell for 🪙 ${back.toLocaleString()}`, className: 'golf-btn', onClick: () => doResell(resellItem) },
+              { label: 'Cancel', className: 'golf-modal-btn', onClick: () => setResellItem(null) },
+            ]}
+          />
+        );
+      })()}
     </div>
   );
 }

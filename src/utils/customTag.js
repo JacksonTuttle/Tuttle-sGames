@@ -26,6 +26,7 @@
  */
 import {
   doc, getDoc, collection, query, where, onSnapshot, writeBatch, increment, arrayUnion,
+  arrayRemove,
 } from 'firebase/firestore';
 import { db } from '../firebase';
 import { isGuest } from './guest';
@@ -33,6 +34,9 @@ import { SHOP_ITEMS, UNIQUE_TAG_IDS } from './shop';
 
 export const CUSTOM_TAG_PRICE = 50000;
 export const CUSTOM_TAG_MAX_LEN = 8;
+// Half back on a sale — the same shape as the catalogue tags' 15,000/10,000,
+// and the gap is what stops a tag being churned for free.
+export const CUSTOM_TAG_RESELL_PRICE = 25000;
 
 /** Inventory id for an approved custom tag. */
 export const customTagItemId = (slug) => `customtag_${slug}`;
@@ -196,6 +200,40 @@ export async function denyCustomTag(request, reason = '') {
     coins: increment(request.price || CUSTOM_TAG_PRICE),
     pendingCustomTag: '',
   }, { merge: true });
+  await batch.commit();
+}
+
+/**
+ * Sell an approved custom tag back for CUSTOM_TAG_RESELL_PRICE, releasing the
+ * text for anyone to claim again. Unequips it first if it's being worn.
+ *
+ * The claim doc is deleted in the same batch as the inventory removal, and
+ * the rules bind the two together from BOTH sides: the delete is only allowed
+ * when the item is gone from the seller's inventory afterwards. Otherwise
+ * someone could free the text while still wearing the badge, and two players
+ * would end up in the same one — the exact thing 1-of-1 means.
+ *
+ * Whoever claims the text next pays full price and goes through approval
+ * again; nothing about it being approved once carries over.
+ */
+export async function resellCustomTag(uid, itemId) {
+  const slug = slugFromItemId(itemId);
+  if (!slug) throw new Error('Not a custom tag');
+  const userRef = doc(db, 'users', uid);
+  const snap = await getDoc(userRef);
+  const data = snap.exists() ? snap.data() : {};
+  const inventory = data.inventory || [];
+  if (!inventory.includes(itemId)) throw new Error('Not owned');
+  const equipped = data.equipped || {};
+  const nextEquipped = equipped.tag === itemId ? { ...equipped, tag: null } : equipped;
+
+  const batch = writeBatch(db);
+  batch.update(userRef, {
+    coins: increment(CUSTOM_TAG_RESELL_PRICE),
+    inventory: arrayRemove(itemId),
+    equipped: nextEquipped,
+  });
+  batch.delete(doc(db, 'customTags', slug));
   await batch.commit();
 }
 

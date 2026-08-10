@@ -19,10 +19,11 @@ vi.mock('../../firebase', () => ({ db: {}, auth: { currentUser: null } }));
 vi.mock('firebase/firestore', () => ({
   doc: vi.fn(), getDoc: vi.fn(), collection: vi.fn(), query: vi.fn(), where: vi.fn(),
   onSnapshot: vi.fn(), writeBatch: vi.fn(), increment: vi.fn(), arrayUnion: vi.fn(),
+  arrayRemove: vi.fn(),
 }));
 
 const {
-  CUSTOM_TAG_PRICE, CUSTOM_TAG_MAX_LEN, RESERVED_TAG_TEXTS,
+  CUSTOM_TAG_PRICE, CUSTOM_TAG_MAX_LEN, CUSTOM_TAG_RESELL_PRICE, RESERVED_TAG_TEXTS,
   slugify, validateTagText, tagBadgeLabel, customTagItem,
   customTagItemId, isCustomTagId, slugFromItemId,
 } = await import('../../utils/customTag');
@@ -161,13 +162,13 @@ describe('the request/approve/deny flow, as written', () => {
   });
 
   it('refunds on denial and clears the hold so they can try again', () => {
-    const deny = between('export async function denyCustomTag', 'export async function releaseCustomTag');
+    const deny = between('export async function denyCustomTag', 'export async function resellCustomTag');
     expect(deny).toContain('increment(request.price || CUSTOM_TAG_PRICE)');
     expect(deny).toContain("pendingCustomTag: ''");
   });
 
   it('keeps the claim doc on denial, so a refused text stays refused', () => {
-    const deny = between('export async function denyCustomTag', 'export async function releaseCustomTag');
+    const deny = between('export async function denyCustomTag', 'export async function resellCustomTag');
     expect(deny).not.toContain('batch.delete');
   });
 
@@ -219,13 +220,91 @@ describe('firestore.rules agreement', () => {
     expect(block.slice(0, 1200)).toContain('request.resource.data.slug == slug');
   });
 
-  it('reserves deciding and freeing a text for an admin', () => {
-    const block = rules.slice(rules.indexOf('match /customTags/{slug}'));
-    expect(block.slice(0, 1200)).toContain('allow update, delete: if isAdminEmail();');
+  it('reserves approving and denying for an admin', () => {
+    const block = rules.slice(rules.indexOf('match /customTags/{slug}'), rules.indexOf('ADMIN CONFIG'));
+    expect(block).toContain('allow update: if isAdminEmail();');
   });
 
   it('binds the id charset the same way the client does', () => {
     const block = rules.slice(rules.indexOf('match /customTags/{slug}'), rules.indexOf('ADMIN CONFIG'));
     expect(block).toContain("slug.matches('^[a-z0-9]+$')");
+  });
+});
+
+/**
+ * Selling one back.
+ *
+ * The dangerous half is releasing the text: done wrong, the seller keeps
+ * wearing the badge while the text goes back on the shelf, and the next
+ * claimant ends up in an identical one. So the claim delete and the
+ * inventory removal have to be bound to each other, in the rules, from the
+ * side that can actually enforce it.
+ */
+describe('reselling a custom tag', () => {
+  const src = fs.readFileSync('src/utils/customTag.js', 'utf8');
+  const rules = fs.readFileSync('firestore.rules', 'utf8');
+  const resell = src.slice(src.indexOf('export async function resellCustomTag'),
+    src.indexOf('/** Frees a denied text'));
+
+  it('pays back less than it cost, so a tag cannot be churned for free', () => {
+    expect(CUSTOM_TAG_RESELL_PRICE).toBeLessThan(CUSTOM_TAG_PRICE);
+  });
+
+  it('agrees with the rules on the price', () => {
+    const m = rules.match(/function customTagResellPrice\(\)\s*\{\s*return (\d+);/);
+    expect(m, 'customTagResellPrice() missing from firestore.rules').toBeTruthy();
+    expect(Number(m[1])).toBe(CUSTOM_TAG_RESELL_PRICE);
+  });
+
+  it('releases the text, removes the item and pays out in one batch', () => {
+    expect(resell).toContain('increment(CUSTOM_TAG_RESELL_PRICE)');
+    expect(resell).toContain('arrayRemove(itemId)');
+    expect(resell).toContain("batch.delete(doc(db, 'customTags', slug))");
+    expect(resell.match(/batch\.commit\(\)/g)).toHaveLength(1);
+  });
+
+  it('takes the tag off first if it is being worn', () => {
+    // Equipping is validated against the inventory; leaving a sold tag
+    // equipped would be an item worn that its owner no longer has.
+    expect(resell).toContain("equipped.tag === itemId ? { ...equipped, tag: null } : equipped");
+  });
+
+  it('refuses anything that is not a custom tag id', () => {
+    expect(resell).toContain("throw new Error('Not a custom tag')");
+  });
+
+  it('is only allowed by the rules once the item has left the inventory', () => {
+    // This is the clause that makes "free the text" and "give up the badge"
+    // the same act.
+    const block = rules.slice(rules.indexOf('match /customTags/{slug}'), rules.indexOf('ADMIN CONFIG'));
+    expect(block).toContain("resource.data.status == 'approved'");
+    expect(block).toContain("!(('customtag_' + slug) in");
+    expect(block).toContain('getAfter(/databases/$(database)/documents/users/$(request.auth.uid))');
+  });
+
+  it('does not let the owner delete a pending or denied claim', () => {
+    // Pending would strand their own 50,000; denied must stay claimed so the
+    // same refusal cannot be bought twice.
+    const block = rules.slice(rules.indexOf('match /customTags/{slug}'), rules.indexOf('ADMIN CONFIG'));
+    const del = block.slice(block.indexOf('allow delete'));
+    expect(del).toContain("resource.data.status == 'approved'");
+    expect(del).not.toContain("'pending'");
+  });
+
+  it('validates the payout server-side, by id pattern rather than a list', () => {
+    // A custom tag's id is text somebody typed — there is no tagIds() list
+    // for it to be in, which is why isValidTagResell alone would deny this.
+    const fn = rules.slice(rules.indexOf('function isValidCustomTagResell'),
+      rules.indexOf('// Spending a retry token'));
+    expect(fn).toContain("removed[0].matches('^customtag_[a-z0-9]+$')");
+    expect(fn).toContain("after.get('coins', 0) == before.get('coins', 100) + customTagResellPrice()");
+    expect(fn).toContain('removed.size() == 1');
+  });
+
+  it('shares the resell clause with catalogue tags, not a new field shape', () => {
+    // Both write coins+inventory+equipped; a separate hasOnly clause would be
+    // one more diff() against the rules' expression budget for every write.
+    expect(rules).toContain("affected.hasOnly(['coins', 'inventory', 'equipped'])\n"
+      + '              && (isValidTagResell(before, after) || isValidCustomTagResell(before, after))');
   });
 });

@@ -100,6 +100,7 @@ service cloud.firestore {
     // Player-written 1-of-1 tags — must match CUSTOM_TAG_PRICE in
     // src/utils/customTag.js.
     function customTagPrice() { return 50000; }
+    function customTagResellPrice() { return 25000; }
     function customTagMaxLen() { return 8; }
     function tagIds() {
       return ['tag_goober', 'tag_girlfriend', 'tag_champ', 'tag_2nd', 'tag_loser',
@@ -144,6 +145,32 @@ service cloud.firestore {
         && removed.size() == 1
         && removed[0] in tagIds()
         && after.get('coins', 0) == before.get('coins', 100) + tagResellPrice()
+        && newEquipped.diff(oldEquipped).affectedKeys().hasOnly(['tag'])
+        && (newEquipped.get('tag', null) == null || newEquipped.get('tag', null) in newInv);
+    }
+
+    // Selling a custom tag back: same shape as isValidTagResell, but the id is
+    // matched by pattern rather than against a fixed list — a custom tag's id
+    // is the text somebody typed, so there is no list to be in.
+    //
+    // The claim doc is released by the delete rule on customTags, which
+    // refuses unless the item is gone from the seller's inventory afterwards.
+    // That is the direction that matters: freeing the text while still
+    // wearing the badge would put two players in one tag. The reverse — a
+    // hand-crafted write that drops the item and takes the coins WITHOUT
+    // deleting the claim — is possible and deliberately not chased: it costs
+    // the writer their tag for the same money and only burns their own text.
+    function isValidCustomTagResell(before, after) {
+      let oldInv = before.get('inventory', []);
+      let newInv = after.get('inventory', []);
+      let removed = oldInv.removeAll(newInv);
+      let oldEquipped = before.get('equipped', {});
+      let newEquipped = after.get('equipped', {});
+      return newInv.size() == oldInv.size() - 1
+        && oldInv.hasAll(newInv)
+        && removed.size() == 1
+        && removed[0].matches('^customtag_[a-z0-9]+$')
+        && after.get('coins', 0) == before.get('coins', 100) + customTagResellPrice()
         && newEquipped.diff(oldEquipped).affectedKeys().hasOnly(['tag'])
         && (newEquipped.get('tag', null) == null || newEquipped.get('tag', null) in newInv);
     }
@@ -498,7 +525,8 @@ service cloud.firestore {
         || (affected.hasOnly(['coins', 'slotsJackpotWonAt', 'slotsMiniWins', 'slotsMinorWins', 'slotsMajorWins'])
               && isValidJackpotFixedTierWin(before, after))
         || (affected.hasOnly(['golfPlayed', 'golfBestScore', 'golfBestScoreToPar', 'golfBestDate']) && isValidGolfStatsBump(before, after))
-        || (affected.hasOnly(['coins', 'inventory', 'equipped']) && isValidTagResell(before, after))
+        || (affected.hasOnly(['coins', 'inventory', 'equipped'])
+              && (isValidTagResell(before, after) || isValidCustomTagResell(before, after)))
         || (affected.hasOnly(['inventory', 'lastGolfRetryDate']) && isValidRetryUse(before, after, 'retry_daily_golf', 'lastGolfRetryDate'))
         || (affected.hasOnly(['inventory', 'lastRacerRetryDate']) && isValidRetryUse(before, after, 'retry_daily_racer', 'lastRacerRetryDate'))
         || (affected.hasOnly(['golfWins', 'golfRunnerUps', 'golfThirds', 'golfPlacementsThrough', 'coins'])
@@ -744,8 +772,21 @@ service cloud.firestore {
         && slug.matches('^[a-z0-9]+$')
         && request.resource.data.price == customTagPrice();
       // A denied text stays claimed so nobody can buy the same refusal twice;
-      // deleting it — putting it back on the shelf — is a deliberate admin act.
-      allow update, delete: if isAdminEmail();
+      // freeing one is a deliberate admin act.
+      allow update: if isAdminEmail();
+      // The owner may release an APPROVED text by selling the tag back — but
+      // only as part of a write that also takes the item out of their
+      // inventory. Without that condition they could free the text and keep
+      // wearing the badge, and the next claimant would end up in the same
+      // one. A pending claim is not theirs to delete (they'd strand their own
+      // coins), and a denied one must stay claimed.
+      allow delete: if isAdminEmail()
+        || (request.auth != null
+            && resource.data.ownerUid == request.auth.uid
+            && resource.data.status == 'approved'
+            && !(('customtag_' + slug) in
+                 getAfter(/databases/$(database)/documents/users/$(request.auth.uid))
+                   .data.get('inventory', [])));
     }
 
     // ── ADMIN CONFIG ───────────────────────────────────────────────────────────
