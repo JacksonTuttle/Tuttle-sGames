@@ -184,6 +184,21 @@ describe('lootItemPool', () => {
     expect(empties, `no item offered at values: ${empties.slice(0, 8).join(', ')}`).toEqual([]);
   });
 
+  it('never offers an item worth less than the box promised', () => {
+    // The card says "never pays under 10,000". Widening the bands broke that
+    // for ITEMS while leaving it true for coins, so a Rare rolling 10,667
+    // handed out an 8,000 banner through the 75% band. Every band is clamped
+    // up to the tier floor now.
+    for (const tier of LOOT_TIERS) {
+      for (let v = tier.min; v <= tier.max; v += Math.max(1, Math.floor((tier.max - tier.min) / 400))) {
+        for (const item of lootItemPool(tier, v)) {
+          expect(item.price, `${tier.id} offered ${item.id} (${item.price}) below its ${tier.min} floor`)
+            .toBeGreaterThanOrEqual(tier.min);
+        }
+      }
+    }
+  });
+
   it('still never reaches past the roll, in any band', () => {
     // The band floors may move; the ceiling may not. It is the whole
     // duplicate guard.
@@ -560,5 +575,40 @@ describe('items are the usual outcome', () => {
       expect(ITEM_VALUE_BANDS[i]).toBeLessThan(ITEM_VALUE_BANDS[i - 1]);
     }
     for (const b of ITEM_VALUE_BANDS) expect(b).toBeLessThanOrEqual(1);
+  });
+});
+
+/**
+ * The floor is a promise, not a detail.
+ *
+ * Each box advertises a minimum — "never pays under 10,000" — and a player
+ * reads that as being about the REWARD, not about an internal number that
+ * then gets spent on something cheaper. Coins always honoured it; items
+ * briefly didn't, and an 8,000 banner came out of a Rare box.
+ */
+describe('every reward honours its box floor', () => {
+  it('holds for coins, items and refunds alike, on every tier', () => {
+    const rand = seeded(41);
+    // A full inventory turns every item into a refund, so this covers the
+    // duplicate path in the same sweep.
+    for (const inventory of [[], SHOP_ITEMS.map(i => i.id)]) {
+      for (const tier of LOOT_TIERS) {
+        for (let i = 0; i < 20000; i++) {
+          const r = rollLootBox(tier, inventory, rand);
+          if (r.kind === 'darkMatter') continue;   // its own path, worth millions
+          const worth = r.item ? r.item.price : r.coins;
+          expect(worth, `${tier.id} paid ${worth} against a floor of ${tier.min}`)
+            .toBeGreaterThanOrEqual(tier.min);
+        }
+      }
+    }
+  });
+
+  it('says the floor on the card, so the promise is actually made', () => {
+    // If the copy stops claiming it, the guard above is guarding nothing.
+    const rare = LOOT_TIERS.find(t => t.id === 'loot_rare');
+    const legendary = LOOT_TIERS.find(t => t.id === 'loot_legendary');
+    expect(rare.desc).toContain(rare.min.toLocaleString());
+    expect(legendary.desc).toContain(legendary.min.toLocaleString());
   });
 });

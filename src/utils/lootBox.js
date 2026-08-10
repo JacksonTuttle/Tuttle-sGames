@@ -53,6 +53,15 @@ export const ITEM_CHANCE = 0.9;
  * simply nothing priced in the window, and an empty pool means coins no
  * matter how high ITEM_CHANCE is.
  *
+ * TWO FLOORS, AND BOTH MATTER.
+ *
+ * Every band is additionally clamped up to the TIER's own minimum, because
+ * that minimum is a promise printed on the card — "never pays under 10,000".
+ * Without the clamp a Rare rolling 10,667 could hand out an 8,000 banner
+ * through the 75% band and break its own advertisement, which is exactly
+ * what it did. The clamp costs nothing: every tier has several items priced
+ * at its floor, so the widest band is never empty.
+ *
  * The CEILING is the roll itself in every band, and that is the part that
  * must not move — see the duplicate note in the module comment.
  */
@@ -122,9 +131,12 @@ export function rollLootValue(tier, rand = Math.random) {
  * Items a roll of `value` could hand out, from the tightest band that has
  * anything in it — see ITEM_VALUE_BANDS.
  *
- * Nothing dearer than the roll is ever eligible, in any band. That single
- * rule is what keeps the duplicate refund safe, since a duplicate pays the
- * item's price: an item above the roll would pay more than the roll could.
+ * Bounded at BOTH ends. Nothing dearer than the roll is ever eligible, in
+ * any band, which is what keeps the duplicate refund safe: a duplicate pays
+ * the item's price, and an item above the roll would pay more than the roll
+ * could. And nothing cheaper than the tier's floor is eligible either, which
+ * is what makes "never pays under 10,000" true of the item as well as the
+ * coins.
  *
  * Dark Matter is excluded explicitly as well as being priced above every
  * possible roll, because it has its own drop path — a duplicate refund of
@@ -133,11 +145,14 @@ export function rollLootValue(tier, rand = Math.random) {
 export function lootItemPool(tier, value) {
   const affordable = SHOP_ITEMS.filter(i => i.type !== 'tag'
     && !DARK_MATTER_IDS.includes(i.id)
-    && i.price <= value);
+    && i.price <= value
+    // The tier's own floor. A box may never hand out something worth less
+    // than it promised, whatever the band widening does.
+    && i.price >= tier.min);
   if (!affordable.length) return [];
-  for (const floor of ITEM_VALUE_BANDS) {
-    const band = affordable.filter(i => i.price >= value * floor);
-    if (band.length) return band;
+  for (const band of ITEM_VALUE_BANDS) {
+    const pool = affordable.filter(i => i.price >= value * band);
+    if (pool.length) return pool;
   }
   return affordable;
 }
