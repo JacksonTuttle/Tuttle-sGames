@@ -46,6 +46,7 @@ export const SHOP_ITEMS = [
   { id: 'car_sunset',    type: 'carSkin', name: 'Sunset Cruiser',  desc: 'Orange sky fading into pink.',       price: 2000, icon: '🌅🏎️' },
   { id: 'car_shark',     type: 'carSkin', name: 'Shark Bite',      desc: 'Steel grey with a mean streak.',     price: 3000, icon: '🦈🏎️' },
   { id: 'car_toxic',     type: 'carSkin', name: 'Toxic Slime',     desc: 'Radioactive lime. Probably safe.',   price: 2500, icon: '☢️🏎️' },
+  { id: 'car_tank',      type: 'carSkin', name: 'Tank',            desc: 'Olive armour and a sand stripe. Built to take a hit.', price: 15000, icon: '🛡️🏎️' },
   // Golf balls
   { id: 'ball_usa',  type: 'golfBall', name: 'USA Ball',  desc: 'Red, white, and rolls true.', price: 2000, icon: '🇺🇸⛳' },
   { id: 'ball_gold', type: 'golfBall', name: 'Gold Ball', desc: 'A ball fit for a champion.',  price: 2000, icon: '🥇⛳' },

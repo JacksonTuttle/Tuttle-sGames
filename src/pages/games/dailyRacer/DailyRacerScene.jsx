@@ -910,6 +910,7 @@ const CAR_SKINS = {
   car_sunset:    { body: '#fb923c', cabin: '#9d174d', spoiler: '#f472b6' },
   car_shark:     { body: '#64748b', cabin: '#1e293b', spoiler: '#0ea5e9' },
   car_toxic:     { body: '#a3e635', cabin: '#1a2e05', spoiler: '#65a30d' },
+  car_tank:      { body: '#4a5240', cabin: '#20241c', spoiler: '#b8a369' },
   // ── Loot-box only (see utils/lootItems.js) ──
   car_rust:      { body: '#8b5a2b', cabin: '#4a2f18', spoiler: '#b87333' },
   car_slate:     { body: '#94a3b8', cabin: '#334155', spoiler: '#cbd5e1' },

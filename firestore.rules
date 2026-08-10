@@ -56,7 +56,7 @@ service cloud.firestore {
         'cards_shark': 5000, 'cards_turtle': 250, 'car_turtle': 250, 'ball_turtle': 250,
         'car_neon': 2000, 'car_midnight': 2000, 'car_inferno': 2500, 'car_glacier': 2500,
         'car_bubblegum': 1500, 'car_camo': 1500, 'car_royal': 3000, 'car_sunset': 2000,
-        'car_shark': 3000, 'car_toxic': 2500,
+        'car_shark': 3000, 'car_toxic': 2500, 'car_tank': 15000,
         'ball_eight': 2500, 'ball_beach': 2000, 'ball_inferno': 2500, 'ball_camo': 1500,
         'ball_neon': 1500, 'ball_glacier': 1500, 'ball_bubblegum': 1500, 'ball_royal': 3000,
         'ball_toxic': 2500, 'ball_midnight': 2000,

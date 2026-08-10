@@ -59,6 +59,43 @@ describe('shop catalogue vs firestore.rules', () => {
   });
 });
 
+/**
+ * Every 3D/coloured skin in the catalogue needs its look wired up somewhere
+ * else entirely — CAR_SKINS, BALL_SKIN_*, TRAIL_*. Miss it and the item is
+ * buyable, ownable, equippable and renders as the default: a plain gold car,
+ * a white ball, a white trail. Nothing throws.
+ *
+ * The loot-only items had this guard from the start; the shop's own didn't,
+ * which is the gap a new skin falls straight into.
+ */
+describe('skins draw as themselves, not as the default', () => {
+  const scene = fs.readFileSync('src/pages/games/dailyRacer/DailyRacerScene.jsx', 'utf8');
+  const ballTex = fs.readFileSync('src/pages/games/dailyGolf/scene/ballTexture.js', 'utf8');
+  const trails = fs.readFileSync('src/pages/games/dailyGolf/scene/trailColors.js', 'utf8');
+
+  it('gives every car skin its three colours', () => {
+    const missing = SHOP_ITEMS.filter(i => i.type === 'carSkin'
+      && !new RegExp(`\\n\\s*${i.id}:\\s*\\{ body:`).test(scene)).map(i => i.id);
+    expect(missing, `these would race as the default gold car: ${missing.join(', ')}`).toEqual([]);
+  });
+
+  it('gives every golf ball a colour or a texture', () => {
+    const missing = SHOP_ITEMS.filter(i => i.type === 'golfBall'
+      && !new RegExp(`\\n\\s*${i.id}:\\s*'#`).test(ballTex)
+      && !new RegExp(`${i.id}:\\s*get`).test(ballTex)).map(i => i.id);
+    expect(missing, `these would roll plain white: ${missing.join(', ')}`).toEqual([]);
+  });
+
+  it('gives every trail its colour or ramp', () => {
+    // trail_rainbow is deliberately absent — it cycles hue over time and is
+    // special-cased in both the scene and the shop preview.
+    const missing = SHOP_ITEMS.filter(i => i.type === 'golfTrail'
+      && i.id !== 'trail_rainbow'
+      && !new RegExp(`\\b${i.id}:\\s*('#|\\[)`).test(trails)).map(i => i.id);
+    expect(missing, `these would draw white: ${missing.join(', ')}`).toEqual([]);
+  });
+});
+
 describe('profile banners', () => {
   const banners = SHOP_ITEMS.filter(i => i.type === 'profileBanner');
 
