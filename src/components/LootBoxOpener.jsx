@@ -35,6 +35,7 @@ const CRACKS = [
 
 export default function LootBoxOpener({ tier, result, preview = null, previews = null, onClose }) {
   const darkMatter = result.kind === 'darkMatter';
+  const lucky = result.kind === 'lucky';
   const [taps, setTaps] = useState(0);
   const opened = taps >= TAPS_TO_OPEN;
 
@@ -112,7 +113,7 @@ export default function LootBoxOpener({ tier, result, preview = null, previews =
                 </span>
               </div>
             ) : (
-            <div className={`lb-reward lb-${tier.tone}`}>
+            <div className={`lb-reward lb-${tier.tone}${lucky ? ' lb-reward-lucky' : ''}`}>
               {result.item && preview ? (
                 <span className="lb-reward-preview">{preview}</span>
               ) : (
@@ -122,6 +123,11 @@ export default function LootBoxOpener({ tier, result, preview = null, previews =
               {result.item && (
                 <span className="lb-reward-worth">
                   {TYPE_LABEL_ONE[result.item.type] || 'Item'} · worth 🪙 {result.item.price.toLocaleString()}
+                </span>
+              )}
+              {lucky && (
+                <span className="lb-lucky-flag">
+                  ✦ Way above what this box normally pays ✦
                 </span>
               )}
               <span className="lb-reward-sub">{rewardSub(result)}</span>
@@ -146,6 +152,7 @@ const TYPE_LABEL_ONE = {
 
 function rewardTitle(r) {
   if (r.kind === 'darkMatter') return '✦ DARK MATTER ✦';
+  if (r.kind === 'lucky') return '🍀 LUCKY DROP!';
   if (r.kind === 'item') return 'You got an item!';
   if (r.kind === 'duplicate') return 'Duplicate — sold back';
   return r.coins > 0 ? 'You got coins!' : 'Empty box';
@@ -153,6 +160,7 @@ function rewardTitle(r) {
 
 function rewardIcon(r) {
   if (r.kind === 'coins') return r.coins > 0 ? '🪙' : '🕸️';
+  if (r.kind === 'lucky') return r.item.icon || '🍀';
   return r.item.icon || '🎁';
 }
 
@@ -162,6 +170,7 @@ function rewardMain(r) {
 }
 
 function rewardSub(r) {
+  if (r.kind === 'lucky') return 'Any box can drop anything — this one did. Equip it from your Inventory.';
   if (r.kind === 'item') return 'Equip it from your Inventory';
   if (r.kind === 'duplicate') return `You already own ${r.item.name} — refunded at its shop price`;
   return r.coins > 0 ? 'Straight into your balance' : 'Nothing in this one. Better luck next time!';

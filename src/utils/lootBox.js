@@ -80,6 +80,23 @@ export const ITEM_VALUE_BANDS = [0.75, 0.4, 0];
  * 0.2% of Legendary boxes that pay cosmetics instead.
  */
 export const DARK_MATTER_CHANCE = 1 / 500;
+
+/**
+ * The lucky drop: any box can hand out anything, once in a long while.
+ *
+ * It ignores the value roll entirely — that is the whole appeal, a 2,000
+ * Common turning up a 150,000 ring — which means it also ignores the rule
+ * that keeps an item's price under the roll. That rule exists to stop a
+ * DUPLICATE refunding more than the roll could pay, so the lucky drop is
+ * made safe from the other end instead: it only ever picks something the
+ * player does NOT already own, and pays no coins. There is nothing to
+ * refund, so there is nothing to exploit.
+ *
+ * It still respects the tier's FLOOR. A Legendary box "luckily" handing over
+ * an 800-coin Rustbucket would be a downgrade dressed as a prize, and would
+ * break the never-pays-under promise printed on the card.
+ */
+export const LUCKY_DROP_CHANCE = 1 / 200;
 export const DARK_MATTER_TIER_ID = 'loot_legendary';
 export { DARK_MATTER_IDS, DARK_MATTER_VALUE };
 
@@ -178,6 +195,23 @@ export function lootItemPool(tier, value) {
   return affordable;
 }
 
+/**
+ * The lucky drop for one open, or null. See LUCKY_DROP_CHANCE.
+ *
+ * Owned items are filtered out BEFORE the pool is picked from rather than
+ * after, so owning most of the catalogue makes a lucky drop rarer but never
+ * turns one into a duplicate.
+ */
+export function rollLuckyDrop(tier, inventory = [], rand = Math.random) {
+  if (rand() >= LUCKY_DROP_CHANCE) return null;
+  const pool = SHOP_ITEMS.filter(i => i.type !== 'tag'
+    && !DARK_MATTER_IDS.includes(i.id)
+    && i.price >= tier.min
+    && !inventory.includes(i.id));
+  if (!pool.length) return null;
+  return pool[Math.min(Math.floor(rand() * pool.length), pool.length - 1)];
+}
+
 /** Whether this open is the Dark Matter drop. Legendary only, never twice. */
 export function rollsDarkMatter(tier, inventory = [], rand = Math.random) {
   if (tier.id !== DARK_MATTER_TIER_ID) return false;
@@ -191,6 +225,8 @@ export function rollsDarkMatter(tier, inventory = [], rand = Math.random) {
  * Returns { kind, item, coins, value } where kind is:
  *   'coins'      — plain coins, `coins` of them
  *   'item'       — a new item, no coins
+ *   'lucky'       — a new item from ANY price, ignoring the roll entirely.
+ *                  Never one already owned, so it can never become a refund.
  *   'duplicate'  — an item they already had, refunded at the item's price
  *   'darkMatter' — the two-piece set, granted together. Never a duplicate:
  *                  it can't drop for anyone who already owns it.
@@ -202,6 +238,11 @@ export function rollLootBox(tier, inventory = [], rand = Math.random) {
   if (rollsDarkMatter(tier, inventory, rand)) {
     return { kind: 'darkMatter', item: null, items: DARK_MATTER_ITEMS, coins: 0, value: DARK_MATTER_VALUE };
   }
+  // Then the lucky drop, which also replaces the ordinary roll — see
+  // LUCKY_DROP_CHANCE. Always a new item, so never a refund.
+  const lucky = rollLuckyDrop(tier, inventory, rand);
+  if (lucky) return { kind: 'lucky', item: lucky, coins: 0, value: lucky.price };
+
   const value = rollLootValue(tier, rand);
   const pool = lootItemPool(tier, value);
   if (pool.length && rand() < ITEM_CHANCE) {
@@ -242,7 +283,9 @@ export async function openLootBox(uid, tier) {
     lootOpens: increment(1),
     lootLastOpenAt: serverTimestamp(),
   };
-  if (result.kind === 'item') update.inventory = arrayUnion(result.item.id);
+  if (result.kind === 'item' || result.kind === 'lucky') {
+    update.inventory = arrayUnion(result.item.id);
+  }
   // Both halves land in the same write — the set is one gift, and a half of
   // it arriving on its own would be a bug nobody could undo.
   if (result.kind === 'darkMatter') update.inventory = arrayUnion(...DARK_MATTER_IDS);

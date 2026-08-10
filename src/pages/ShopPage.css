@@ -438,3 +438,22 @@
   letter-spacing: 0.12em;
   text-shadow: 0 0 10px rgba(167,139,250,0.9);
 }
+
+/* A lucky drop ignores the box's value roll entirely, so it gets its own
+   treatment — otherwise a 150,000 ring out of a 2,000 box looks like any
+   other Tuesday. */
+.lb-reward.lb-reward-lucky {
+  border-color: rgba(74,222,128,0.8);
+  background: rgba(74,222,128,0.12);
+  box-shadow: 0 0 26px rgba(74,222,128,0.4);
+}
+
+.lb-lucky-flag {
+  margin-top: 2px;
+  font-size: 0.66rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #86efac;
+  text-shadow: 0 0 8px rgba(74,222,128,0.7);
+}

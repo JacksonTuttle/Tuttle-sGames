@@ -24,8 +24,8 @@ vi.mock('firebase/firestore', () => ({
 
 const {
   LOOT_TIERS, ITEM_CHANCE, ITEM_VALUE_BANDS, MAX_LOOT_PRICE, MAX_LOOT_REWARD,
-  DARK_MATTER_CHANCE, DARK_MATTER_IDS, DARK_MATTER_VALUE,
-  rollLootValue, lootItemPool, rollLootBox, rollsDarkMatter, tierById,
+  DARK_MATTER_CHANCE, DARK_MATTER_IDS, DARK_MATTER_VALUE, LUCKY_DROP_CHANCE,
+  rollLootValue, lootItemPool, rollLootBox, rollsDarkMatter, rollLuckyDrop, tierById,
 } = await import('../../utils/lootBox');
 const { SHOP_ITEMS } = await import('../../utils/shop');
 
@@ -401,8 +401,12 @@ describe('opening, as written', () => {
   });
 
   it('adds the item only when it is genuinely new', () => {
+    // Both item paths grant; a duplicate must not, since it was paid in coins.
     const fn = src.slice(src.indexOf('export async function openLootBox'));
-    expect(fn).toContain("if (result.kind === 'item') update.inventory = arrayUnion(result.item.id)");
+    expect(fn).toContain("if (result.kind === 'item' || result.kind === 'lucky')");
+    expect(fn).toContain('update.inventory = arrayUnion(result.item.id)');
+    const grant = fn.slice(fn.indexOf('const update ='), fn.indexOf('await updateDoc'));
+    expect(grant).not.toContain("'duplicate'");
   });
 
   it('refuses guests, who hold no balance', () => {
@@ -663,5 +667,114 @@ describe('every reward honours its box floor', () => {
     const legendary = LOOT_TIERS.find(t => t.id === 'loot_legendary');
     expect(rare.desc).toContain(rare.min.toLocaleString());
     expect(legendary.desc).toContain(legendary.min.toLocaleString());
+  });
+});
+
+/**
+ * The lucky drop — any box, anything, rarely.
+ *
+ * It deliberately breaks the rule that an item can't cost more than the
+ * roll, because a 2,000 Common turning up a 150,000 ring is the entire
+ * appeal. That rule exists to stop a DUPLICATE refunding more than the roll
+ * could pay, so this path is made safe from the other end: it only ever
+ * picks something not already owned, and pays nothing. Remove either half
+ * and it becomes the best coin faucet in the game.
+ */
+describe('lucky drops', () => {
+  const always = () => 0;
+  const never = () => 0.999999;
+  const legendary = byId.loot_legendary;
+
+  it('is rare — well under one box in a hundred', () => {
+    expect(LUCKY_DROP_CHANCE).toBeLessThan(0.01);
+    expect(LUCKY_DROP_CHANCE).toBeGreaterThan(0);
+  });
+
+  it('can reach far past what the box rolled', () => {
+    // The point of it. A Common box tops out at 8,000 on the value roll.
+    const common = byId.loot_common;
+    const rand = seeded(61);
+    let dearest = 0;
+    for (let i = 0; i < 20000; i++) {
+      const item = rollLuckyDrop(common, [], rand);
+      if (item) dearest = Math.max(dearest, item.price);
+    }
+    expect(dearest, 'no lucky drop ever beat the Common ceiling').toBeGreaterThan(common.max);
+  });
+
+  it('never picks something already owned, which is what makes it safe', () => {
+    // A duplicate here would refund an item's full price out of any box.
+    const rand = seeded(67);
+    for (const tier of LOOT_TIERS) {
+      for (let i = 0; i < 5000; i++) {
+        const item = rollLuckyDrop(tier, SHOP_ITEMS.map(x => x.id), rand);
+        expect(item, `${tier.id} offered a lucky drop from a full inventory`).toBeNull();
+      }
+    }
+  });
+
+  it('respects the tier floor, so it is never a downgrade', () => {
+    // A Legendary "luckily" handing over an 800-coin Rustbucket would break
+    // the never-pays-under promise on its own card.
+    const rand = seeded(71);
+    for (const tier of LOOT_TIERS) {
+      for (let i = 0; i < 8000; i++) {
+        const item = rollLuckyDrop(tier, [], rand);
+        if (item) expect(item.price, `${tier.id} lucky-dropped ${item.id}`).toBeGreaterThanOrEqual(tier.min);
+      }
+    }
+  });
+
+  it('never hands out a tag or a Dark Matter piece', () => {
+    const rand = seeded(73);
+    for (let i = 0; i < 20000; i++) {
+      const item = rollLuckyDrop(legendary, [], rand);
+      if (!item) continue;
+      expect(item.type).not.toBe('tag');
+      expect(DARK_MATTER_IDS).not.toContain(item.id);
+    }
+  });
+
+  it('pays no coins at all', () => {
+    const r = rollLootBox(legendary, [], always);
+    // `always` also trips Dark Matter, which is checked first — so exclude it.
+    if (r.kind === 'lucky') expect(r.coins).toBe(0);
+    const owned = DARK_MATTER_IDS;   // blocks Dark Matter, leaves lucky live
+    const lucky = rollLootBox(byId.loot_common, owned, always);
+    expect(lucky.kind).toBe('lucky');
+    expect(lucky.coins).toBe(0);
+    expect(lucky.value).toBe(lucky.item.price);
+  });
+
+  it('falls through to the ordinary roll when it misses', () => {
+    const r = rollLootBox(byId.loot_common, [], never);
+    expect(r.kind).not.toBe('lucky');
+  });
+
+  it('is granted to the inventory like any other item', () => {
+    const src = fs.readFileSync('src/utils/lootBox.js', 'utf8');
+    expect(src).toContain("if (result.kind === 'item' || result.kind === 'lucky')");
+  });
+
+  it('is called out on the reveal, not passed off as a normal drop', () => {
+    const opener = fs.readFileSync('src/components/LootBoxOpener.jsx', 'utf8');
+    expect(opener).toContain("r.kind === 'lucky'");
+    expect(opener).toContain('LUCKY DROP');
+    expect(opener).toContain('lb-reward-lucky');
+    const css = fs.readFileSync('src/pages/ShopPage.css', 'utf8');
+    expect(css).toContain('.lb-reward.lb-reward-lucky');
+  });
+
+  it('leaves the ordinary item rate essentially untouched', () => {
+    // It replaces a normal roll, so it must be rare enough not to be the
+    // reason people open boxes.
+    const rand = seeded(79);
+    let lucky = 0;
+    const runs = 40000;
+    for (let i = 0; i < runs; i++) {
+      if (rollLootBox(byId.loot_rare, [], rand).kind === 'lucky') lucky++;
+    }
+    expect(lucky / runs).toBeLessThan(0.02);
+    expect(lucky, 'a lucky drop must actually be possible').toBeGreaterThan(0);
   });
 });

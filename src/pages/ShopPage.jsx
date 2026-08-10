@@ -736,8 +736,9 @@ export default function ShopPage() {
           title={`Open a ${lootConfirm.name}?`}
           message={`${lootConfirm.price.toLocaleString()} coins for one box. The reward is `
             + `anywhere from ${lootConfirm.min.toLocaleString()} to `
-            + `${lootConfirm.max.toLocaleString()} — coins, or an item worth about that much. `
-            + `Big rewards are rare; on average a box pays back less than it costs.`}
+            + `${lootConfirm.max.toLocaleString()} — usually an item worth about that much. `
+            + `Rarely, any box can drop anything, however dear. `
+            + `On average a box pays back less than it costs.`}
           actions={[
             { label: `Open for 🪙 ${lootConfirm.price.toLocaleString()}`, className: 'golf-btn', onClick: () => doOpenLootBox(lootConfirm) },
             { label: 'Cancel', className: 'golf-modal-btn', onClick: () => setLootConfirm(null) },
