@@ -43,16 +43,43 @@ function seeded(seed = 1) {
 const byId = Object.fromEntries(LOOT_TIERS.map(t => [t.id, t]));
 
 describe('the tiers', () => {
-  it('are the three the shop advertises, at the prices it advertises', () => {
+  it('are the four the shop advertises, at the prices it advertises', () => {
     expect(LOOT_TIERS.map(t => [t.id, t.price])).toEqual([
-      ['loot_common', 5000], ['loot_rare', 20000], ['loot_legendary', 50000],
+      ['loot_common', 2000], ['loot_uncommon', 5000],
+      ['loot_rare', 20000], ['loot_legendary', 50000],
     ]);
   });
 
   it('cover exactly the ranges the shop advertises', () => {
-    expect([byId.loot_common.min, byId.loot_common.max]).toEqual([0, 10000]);
+    expect([byId.loot_common.min, byId.loot_common.max]).toEqual([250, 8000]);
+    expect([byId.loot_uncommon.min, byId.loot_uncommon.max]).toEqual([250, 10000]);
     expect([byId.loot_rare.min, byId.loot_rare.max]).toEqual([10000, 50000]);
     expect([byId.loot_legendary.min, byId.loot_legendary.max]).toEqual([25000, 1000000]);
+  });
+
+  it('floor the cheap boxes at the cheapest thing that exists', () => {
+    // Below 250 a roll can't buy anything, so it has to pay coins — and a
+    // box whose curve piles up under 250 stops being a box of things.
+    const cheapest = Math.min(...SHOP_ITEMS.filter(i => i.type !== 'tag').map(i => i.price));
+    expect(byId.loot_common.min).toBeGreaterThanOrEqual(cheapest);
+    expect(byId.loot_uncommon.min).toBeGreaterThanOrEqual(cheapest);
+  });
+
+  it('makes beating 3,000 hard on Common and normal on Uncommon', () => {
+    // The whole point of the cheap tier: same shelf, much meaner curve.
+    const rand = seeded(53);
+    const share = (tier) => {
+      let over = 0;
+      const runs = 40000;
+      for (let i = 0; i < runs; i++) if (rollLootValue(tier, rand) > 3000) over++;
+      return over / runs;
+    };
+    const common = share(byId.loot_common);
+    const uncommon = share(byId.loot_uncommon);
+    expect(common, `Common beats 3,000 ${(100 * common).toFixed(1)}% of the time`)
+      .toBeLessThan(0.3);
+    expect(uncommon).toBeGreaterThan(0.5);
+    expect(uncommon).toBeGreaterThan(common * 2);
   });
 
   it('guarantee more and reach further as they get dearer', () => {
@@ -71,8 +98,18 @@ describe('the tiers', () => {
 
   it('have their own colour, so a Legendary never looks like a Common', () => {
     const tones = LOOT_TIERS.map(t => t.tone);
-    expect(tones).toEqual(['common', 'rare', 'legendary']);
-    expect(new Set(tones).size).toBe(3);
+    expect(tones).toEqual(['common', 'uncommon', 'rare', 'legendary']);
+    expect(new Set(tones).size).toBe(4);
+  });
+
+  it('style every tone, or a box renders as an unpainted rectangle', () => {
+    const css = fs.readFileSync('src/pages/ShopPage.css', 'utf8');
+    for (const tone of LOOT_TIERS.map(t => t.tone)) {
+      for (const cls of [`.lb-card-${tone}`, `.lb-prev.lb-${tone}`, `.lb-tier-chip.lb-${tone}`,
+        `.lb-box.lb-${tone}`, `.lb-reward.lb-${tone}`]) {
+        expect(css, `${cls} is missing`).toContain(cls);
+      }
+    }
   });
 
   it('are looked up by id, and shrug off an unknown one', () => {
@@ -129,6 +166,19 @@ describe('rollLootValue', () => {
     for (let i = 0; i < runs; i++) if (rollLootValue(tier, rand) > 500000) over500k++;
     expect(over500k / runs).toBeLessThan(0.03);
     expect(over500k, 'the jackpot must still be reachable').toBeGreaterThan(0);
+  });
+
+  it('pays an item on the large majority of opens, on the cheap tiers too', () => {
+    // A steep curve over a floor of zero left Common paying coins about half
+    // the time, which is the opposite of what the box is for.
+    const rand = seeded(59);
+    for (const tier of [byId.loot_common, byId.loot_uncommon]) {
+      let items = 0;
+      const runs = 20000;
+      for (let i = 0; i < runs; i++) if (rollLootBox(tier, [], rand).kind === 'item') items++;
+      expect(items / runs, `${tier.id} paid an item only ${(100 * items / runs).toFixed(1)}% of the time`)
+        .toBeGreaterThan(0.8);
+    }
   });
 
   it('never pays a Rare box under its floor', () => {
@@ -236,11 +286,14 @@ describe('lootItemPool', () => {
 
 describe('rollLootBox', () => {
   it('pays coins when no item fits the roll', () => {
-    const tier = byId.loot_common;
-    // Value 1 — nothing in the catalogue is that cheap.
-    const r = rollLootBox(tier, [], () => 0.0000001);
+    // No shipped tier can roll this low any more — they're floored at the
+    // cheapest item for exactly that reason — so the fallback is exercised
+    // through a synthetic tier rather than left untested.
+    const tooPoor = { ...byId.loot_common, min: 0, max: 100, skew: 1 };
+    const r = rollLootBox(tooPoor, [], () => 0.5);
     expect(r.kind).toBe('coins');
     expect(r.item).toBeNull();
+    expect(lootItemPool(tooPoor, 50)).toEqual([]);
   });
 
   it('hands over a new item without coins', () => {

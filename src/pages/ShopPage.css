@@ -211,7 +211,10 @@
 /* ── LOOT BOXES ───────────────────────────────────────────────────────────
    Three tiers, told apart by colour alone in the shop list and again on the
    opening screen, so a Legendary never looks like a Common mid-tap. */
+/* Grey, green, blue, gold — the ladder people already know from every other
+   game, so a tier reads before its name does. */
 .lb-card-common    { border-color: rgba(203,213,225,0.45); }
+.lb-card-uncommon  { border-color: rgba(74,222,128,0.5); }
 .lb-card-rare      { border-color: rgba(96,165,250,0.5); }
 .lb-card-legendary { border-color: rgba(250,204,21,0.55); }
 
@@ -220,6 +223,7 @@
   border-radius: 10px;
 }
 .lb-prev.lb-common    { background: linear-gradient(160deg, #4b5563, #1f2937); }
+.lb-prev.lb-uncommon  { background: linear-gradient(160deg, #16a34a, #052e16); }
 .lb-prev.lb-rare      { background: linear-gradient(160deg, #1d4ed8, #0f2a5e); }
 .lb-prev.lb-legendary { background: linear-gradient(160deg, #b8860b, #6b4a05); }
 
@@ -231,6 +235,7 @@
   border-radius: 5px;
 }
 .lb-tier-chip.lb-common    { background: rgba(203,213,225,0.16); border: 1px solid rgba(203,213,225,0.45); color: #cbd5e1; }
+.lb-tier-chip.lb-uncommon  { background: rgba(74,222,128,0.16);   border: 1px solid rgba(74,222,128,0.5);   color: #4ade80; }
 .lb-tier-chip.lb-rare      { background: rgba(96,165,250,0.16);  border: 1px solid rgba(96,165,250,0.5);  color: #60a5fa; }
 .lb-tier-chip.lb-legendary { background: rgba(250,204,21,0.16);  border: 1px solid rgba(250,204,21,0.55); color: #fde047; }
 
@@ -253,6 +258,7 @@
 }
 
 .lb-box.lb-common    { background: linear-gradient(160deg, #6b7280, #1f2937); box-shadow: 0 10px 30px rgba(0,0,0,0.5), inset 0 2px 0 rgba(255,255,255,0.18); }
+.lb-box.lb-uncommon  { background: linear-gradient(160deg, #22c55e, #052e16); box-shadow: 0 10px 32px rgba(34,197,94,0.35), inset 0 2px 0 rgba(255,255,255,0.2); }
 .lb-box.lb-rare      { background: linear-gradient(160deg, #3b82f6, #0f2a5e); box-shadow: 0 10px 34px rgba(59,130,246,0.4), inset 0 2px 0 rgba(255,255,255,0.22); }
 .lb-box.lb-legendary { background: linear-gradient(160deg, #f2c14e, #8a5a06); box-shadow: 0 10px 38px rgba(250,204,21,0.45), inset 0 2px 0 rgba(255,255,255,0.3); }
 
@@ -321,6 +327,7 @@
   animation: lb-pop 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 .lb-reward.lb-common    { border-color: rgba(203,213,225,0.4); }
+.lb-reward.lb-uncommon  { border-color: rgba(74,222,128,0.5);   background: rgba(34,197,94,0.1); }
 .lb-reward.lb-rare      { border-color: rgba(96,165,250,0.5);  background: rgba(59,130,246,0.1); }
 .lb-reward.lb-legendary { border-color: rgba(250,204,21,0.55); background: rgba(250,204,21,0.1); }
 

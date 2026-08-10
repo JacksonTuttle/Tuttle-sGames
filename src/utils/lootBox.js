@@ -88,9 +88,25 @@ export { DARK_MATTER_IDS, DARK_MATTER_VALUE };
  * uniform, higher crowds toward `min`.
  *
  * Expected value at these skews is min + span/(skew+1):
- *   Common     ≈ 4,500 of 5,000    (90%)
+ *   Common     ≈ 1,600 of 2,000    (80%)
+ *   Uncommon   ≈ 4,500 of 5,000    (90%)
  *   Rare       ≈ 18,000 of 20,000  (90%)
  *   Legendary  ≈ 44,900 of 50,000  (90%)
+ *
+ * Common is the harsh one on purpose. Its skew is what makes beating 3,000
+ * hard — about 1 box in 5, against 5 in 8 for the Uncommon it sits under —
+ * and that steepness is also what drags its average to ~82% rather than 90%.
+ * A cheap box being the worse deal per coin is the trade for being the one
+ * you can afford.
+ *
+ * WHY THE TWO CHEAP BOXES DON'T FLOOR AT ZERO
+ *
+ * Nothing in the game costs less than 250, so a roll under that can't buy
+ * anything and has to pay coins instead. With a floor of 0 and a curve steep
+ * enough to make 3,000 rare, a QUARTER of Common rolls came in under 31 —
+ * and the box paid coins about half the time, which is the opposite of what
+ * a box of things is for. Flooring both at 250 means every roll can afford
+ * something, and items land on ~90% of opens across all four tiers.
  *
  * Each floor sits at or below half its price, so every box is a real gamble
  * — at 12,000 Rare guaranteed 83% of its price back and had almost nowhere
@@ -99,8 +115,13 @@ export { DARK_MATTER_IDS, DARK_MATTER_VALUE };
 export const LOOT_TIERS = [
   {
     id: 'loot_common', name: 'Common Loot Box', tone: 'common', icon: '📦',
-    price: 5000, min: 0, max: 10000, skew: 1.22,
-    desc: 'A mystery box. Anything from nothing at all up to 10,000 coins.',
+    price: 2000, min: 250, max: 8000, skew: 4.6,
+    desc: 'The cheap one. Up to 8,000 — but anything over 3,000 is a genuine stroke of luck.',
+  },
+  {
+    id: 'loot_uncommon', name: 'Uncommon Loot Box', tone: 'uncommon', icon: '🎊',
+    price: 5000, min: 250, max: 10000, skew: 1.294,
+    desc: 'A step up. Up to 10,000 coins, and over 3,000 more often than not.',
   },
   {
     id: 'loot_rare', name: 'Rare Loot Box', tone: 'rare', icon: '🎁',
