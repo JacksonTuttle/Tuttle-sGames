@@ -79,14 +79,17 @@ describe('limitForGame', () => {
     }
   });
 
-  it('maps every daily game to the daily pitch', () => {
-    for (const g of ['dailyGolf', 'dailyRacer', 'dailyWordHunt']) {
+  it('maps every fully-blocked daily game to the daily pitch', () => {
+    for (const g of ['dailyGolf', 'dailyRacer']) {
       expect(limitForGame(g)).toBe('daily');
     }
   });
 
   it('returns nothing for the games guests are meant to play', () => {
-    for (const g of ['golf', 'fivecrowns', 'grandPrix']) {
+    // Word Hunt is openable: its Play for Fun mode records nothing, so the
+    // game itself needs no account. The daily board inside it is gated on
+    // can('daily') by the screen, not by blocking the whole route.
+    for (const g of ['golf', 'fivecrowns', 'grandPrix', 'dailyWordHunt']) {
       expect(limitForGame(g)).toBeNull();
     }
   });
@@ -99,8 +102,13 @@ describe('GUEST_BLOCKED_GAMES', () => {
     expect(GUEST_BLOCKED_GAMES).not.toContain('grandPrix');
   });
 
-  it('blocks all four casino games and all three dailies', () => {
-    expect(GUEST_BLOCKED_GAMES).toHaveLength(7);
+  it('blocks all four casino games and the two ranked-only dailies', () => {
+    expect(GUEST_BLOCKED_GAMES.sort()).toEqual(
+      ['blackjack', 'craps', 'dailyGolf', 'dailyRacer', 'roulette', 'slots']);
+  });
+
+  it('does not block Word Hunt, which has a mode that records nothing', () => {
+    expect(GUEST_BLOCKED_GAMES).not.toContain('dailyWordHunt');
   });
 });
 

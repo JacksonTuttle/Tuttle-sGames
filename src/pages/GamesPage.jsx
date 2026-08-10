@@ -574,7 +574,9 @@ export default function GamesPage({ onOpenSettings }) {
               pointerEvents: whOpen ? "auto" : "none",
             }}
           >
-            <button className={btnCls("daily")} onClick={go("/word-hunt", "daily")}>
+            {/* Not gated on "daily": Word Hunt's Play for Fun mode is open to
+                guests, and the screen locks the daily board itself. */}
+            <button className="game-btn" onClick={() => navigate("/word-hunt")}>
               Play
             </button>
           </div>

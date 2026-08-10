@@ -157,9 +157,14 @@ export default function App() {
             <Route element={<GameGate game="dailyRacer" />}>
               <Route path="/daily-racer" element={<DailyRacerGame />} />
             </Route>
-            <Route element={<GameGate game="dailyWordHunt" />}>
-              <Route path="/word-hunt" element={<WordHuntGame />} />
-            </Route>
+          </Route>
+
+          {/* Word Hunt is open to guests for its Play for Fun mode, which
+              records nothing and pays nothing. The daily board inside it is
+              gated on can('daily') by the screen itself — the gate can't sit
+              on the route, because the route serves both modes. */}
+          <Route element={<GameGate game="dailyWordHunt" />}>
+            <Route path="/word-hunt" element={<WordHuntGame />} />
           </Route>
 
           {/* Grand Prix — AI and joining are open to guests; hosting isn't */}

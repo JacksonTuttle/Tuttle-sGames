@@ -179,3 +179,57 @@ describe('quitting mid-round', () => {
     expect(css).toContain('.wh-play-top');
   });
 });
+
+/**
+ * Guests get Play for Fun, and only Play for Fun.
+ *
+ * Opening the route to guests moved the gate off the router and into the
+ * screen, which is the risky shape: the route no longer refuses anyone, so
+ * every account-only thing inside has to refuse them individually. The
+ * daily board writes a score, ranks it and pays coins — all three would be
+ * denied server-side, but a guest should never get far enough to find out.
+ */
+describe('guests in Word Hunt', () => {
+  const app = fs.readFileSync('src/App.jsx', 'utf8');
+  const games = fs.readFileSync('src/pages/GamesPage.jsx', 'utf8');
+
+  it('can reach the game at all', () => {
+    // The route must sit OUTSIDE the daily GuestGate, or nothing else here
+    // matters — they never see the screen.
+    const gate = app.indexOf('<GuestGate need="daily" />');
+    const route = app.indexOf('path="/word-hunt"');
+    expect(gate).toBeGreaterThan(-1);
+    expect(route).toBeGreaterThan(-1);
+    const gateBlockEnd = app.indexOf('Word Hunt is open to guests');
+    expect(route).toBeGreaterThan(gateBlockEnd);
+  });
+
+  it('is not sent to the upsell by the Games page button', () => {
+    const card = games.slice(games.indexOf('WORD HUNT CARD'), games.indexOf('Casino Games'));
+    expect(card).toContain('navigate("/word-hunt")');
+    expect(card).not.toContain('btnCls("daily")');
+  });
+
+  it('cannot start the daily board', () => {
+    const start = src.slice(src.indexOf('const startGame'), src.indexOf('// ── PATH INPUT'));
+    expect(start).toContain("if (nextMode === 'daily' && (todayScore || !canDaily)) return;");
+  });
+
+  it('is offered the account pitch where the daily button would be', () => {
+    expect(src).toContain("Members Only");
+    expect(src).toContain('<GuestUpsell capability="daily"');
+  });
+
+  it('does not run the placement settle, which pays coins', () => {
+    const boot = src.slice(src.indexOf('// ── BOOT'), src.indexOf('// ── START COUNTDOWN'));
+    const settleAt = boot.indexOf('settleDailyWordHuntPlacements');
+    expect(settleAt).toBeGreaterThan(-1);
+    expect(boot.slice(0, settleAt)).toContain('if (!isGuestSession)');
+  });
+
+  it('still gets the for-fun round, which writes nothing either way', () => {
+    // Nothing in startGame's fun branch may depend on being a member.
+    const start = src.slice(src.indexOf('const startGame'), src.indexOf('// ── PATH INPUT'));
+    expect(start).not.toMatch(/nextMode === 'fun'[^\n]*canDaily/);
+  });
+});

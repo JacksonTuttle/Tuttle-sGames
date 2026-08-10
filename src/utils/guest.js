@@ -49,7 +49,7 @@ export const GUEST_LIMITS = {
   },
   daily: {
     title: 'Create an account to play the dailies',
-    reason: 'Daily Golf, the Weekly course, Daily Time Trial and Word Hunt all post to global leaderboards, which need an account to keep your scores.',
+    reason: "Daily Golf, the Weekly course, Daily Time Trial and Word Hunt's daily board all post to global leaderboards, which need an account to keep your scores. Word Hunt's Play for Fun is open to everyone.",
   },
   friends: {
     title: 'Create an account to add friends',
@@ -69,17 +69,24 @@ export const GUEST_LIMITS = {
   },
 };
 
-/** Games a guest can't open at all. Card games and Grand Prix are absent
- *  deliberately — those are the taste of the app guests are meant to get. */
+/**
+ * Games a guest can't open at all. Card games and Grand Prix are absent
+ * deliberately — those are the taste of the app guests are meant to get.
+ *
+ * Word Hunt is absent for a narrower reason: its Play for Fun mode records
+ * nothing, ranks nothing and pays nothing, so there is no account for it to
+ * need. A guest opens the game and gets that mode; the daily board inside it
+ * is still gated on `can('daily')` like every other leaderboard game.
+ */
 export const GUEST_BLOCKED_GAMES = [
   'blackjack', 'craps', 'roulette', 'slots',
-  'dailyGolf', 'dailyRacer', 'dailyWordHunt',
+  'dailyGolf', 'dailyRacer',
 ];
 
 /** Which limit a blocked game trips, for the right upsell copy. */
 export function limitForGame(game) {
   if (!GUEST_BLOCKED_GAMES.includes(game)) return null;
-  return ['dailyGolf', 'dailyRacer', 'dailyWordHunt'].includes(game) ? 'daily' : 'casino';
+  return ['dailyGolf', 'dailyRacer'].includes(game) ? 'daily' : 'casino';
 }
 
 /**

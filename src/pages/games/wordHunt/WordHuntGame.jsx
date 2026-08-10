@@ -8,7 +8,9 @@
  *             top-3 placement coins as Daily Golf/Racer.
  *   For Fun — a fresh random board, as many times as you like. Nothing is
  *             submitted, nothing is ranked, no coins. It exists so the game
- *             is playable after you've used your daily attempt.
+ *             is playable after you've used your daily attempt — and, for the
+ *             same reason (it records nothing), it's the one leaderboard-game
+ *             mode a guest can play without an account.
  *
  * Boot/screen flow mirrors DailyRacerGame: bootState
  * 'loading' | 'menu' | 'countdown' | 'playing' | 'results' | 'leaderboard'.
@@ -32,6 +34,8 @@ import { useMyPhotoURL } from '../../../hooks/useMyPhotoURL';
 import RulesButton from '../../../components/RulesButton';
 import ConfirmModal from '../../../components/ConfirmModal';
 import { isAdmin } from '../../../utils/admin';
+import { can, isGuest } from '../../../utils/guest';
+import GuestUpsell from '../../../components/GuestUpsell';
 import { setActiveGame, clearActiveGame } from '../../../utils/friends';
 import LoadingDots from '../../../components/LoadingDots';
 import { standingLine } from '../../../utils/standings';
@@ -107,6 +111,11 @@ export default function WordHuntGame() {
   const navigate = useNavigate();
   const user = auth.currentUser;
   const admin = isAdmin(user);
+  // A guest gets Play for Fun and nothing else here: the daily board writes a
+  // score, ranks it and pays coins, all of which need an account.
+  const guest = isGuest(user);
+  const canDaily = can('daily', user);
+  const [dailyPitch, setDailyPitch] = useState(false);
   const [myPhotoURL] = useMyPhotoURL(user?.uid);
   const [todayStr] = useState(todayDateStr); // frozen for the session — a midnight rollover mid-visit keeps the board consistent
   const [boardNonce, setBoardNonceState] = useState('');
@@ -152,18 +161,23 @@ export default function WordHuntGame() {
   // ── BOOT ──────────────────────────────────────────────────────────────────
   useEffect(() => {
     const uid = auth.currentUser?.uid;
+    const isGuestSession = isGuest(auth.currentUser);
     if (uid) {
       setActiveGame(uid, { game: 'wordHunt', status: 'playing' });
-      settleDailyWordHuntPlacements(uid).then(earned => {
-        if (earned?.coins > 0) setPlacementEarned(earned);
-      });
+      // Settling pays placement coins — nothing a guest can have, and the
+      // write would be refused anyway.
+      if (!isGuestSession) {
+        settleDailyWordHuntPlacements(uid).then(earned => {
+          if (earned?.coins > 0) setPlacementEarned(earned);
+        });
+      }
     }
     loadDictionary()
       .then(set => { dictRef.current = set; setDictStatus('ready'); })
       .catch(() => setDictStatus('error'));
     (async () => {
       const [s, nonce] = await Promise.all([
-        fetchTodayWordHuntScore(uid),
+        isGuestSession ? Promise.resolve(null) : fetchTodayWordHuntScore(uid),
         fetchBoardNonce(todayDateStr()),
       ]);
       if (s) setTodayScore(s);
@@ -264,7 +278,7 @@ export default function WordHuntGame() {
 
   const startGame = (nextMode = 'daily') => {
     if (dictStatus !== 'ready') return;
-    if (nextMode === 'daily' && todayScore) return;
+    if (nextMode === 'daily' && (todayScore || !canDaily)) return;
     modeRef.current = nextMode;
     setMode(nextMode);
     setBoard(nextMode === 'fun' ? getRandomBoard() : getDailyBoard(todayStr, boardNonce));
@@ -666,7 +680,9 @@ export default function WordHuntGame() {
         <div className="dg-result-card" style={{ marginBottom: 16 }}>
           <div className="dg-result-title">Today's Puzzle</div>
           <div style={{ fontSize: '0.88rem', color: 'rgba(255,255,255,0.6)', margin: '8px 0' }}>
-            One 90-second attempt. Same board for everyone. Find as many words as you can!
+            {canDaily
+              ? 'One 90-second attempt. Same board for everyone. Find as many words as you can!'
+              : 'One 90-second attempt on the same board as everyone else, ranked on the daily leaderboard. Needs an account — Play for Fun below doesn\u2019t.'}
           </div>
           {todayScore && (
             <div style={{ fontSize: '0.95rem', color: '#fde047', fontWeight: 700 }}>
@@ -683,7 +699,15 @@ export default function WordHuntGame() {
             </button>
           )}
         </div>
-        {todayScore ? (
+        {!canDaily ? (
+          <button
+            className="dg-btn"
+            style={{ marginBottom: 10 }}
+            onClick={() => setDailyPitch(true)}
+          >
+            🔒 Today's Board — Members Only
+          </button>
+        ) : todayScore ? (
           <p style={{ fontSize: '0.78rem', color: 'rgba(255,255,255,0.45)', textAlign: 'center', margin: '0 0 10px' }}>
             You've played today — a new board drops at midnight Central Time.
             Play for Fun below as much as you like in the meantime.
@@ -700,6 +724,8 @@ export default function WordHuntGame() {
               : "Play Today's Board"}
           </button>
         )}
+        {/* The leaderboard stays readable for guests on purpose — seeing the
+            board they can't be on is the pitch. */}
         <button className="dg-btn" style={{ marginBottom: 16 }} onClick={openLeaderboard}>
           View Leaderboard
         </button>
@@ -708,7 +734,7 @@ export default function WordHuntGame() {
             daily attempt is the whole game otherwise, which left nothing to
             do for the rest of the day once you'd used it. */}
         <div className="dg-result-card" style={{ marginBottom: 10 }}>
-          <div className="dg-result-title">Play for Fun</div>
+          <div className="dg-result-title">Play for Fun{guest ? ' — No Account Needed' : ''}</div>
           <div style={{ fontSize: '0.88rem', color: 'rgba(255,255,255,0.6)', margin: '8px 0' }}>
             A brand-new random board, as many times as you like. No
             leaderboard, no coins — just the hunt.
@@ -747,6 +773,13 @@ export default function WordHuntGame() {
         )}
       </div>
       {shareToast && <div className="dg-share-toast">Copied to clipboard!</div>}
+      {dailyPitch && (
+        <div className="games-bonus-overlay" onClick={() => setDailyPitch(false)}>
+          <div onClick={(e) => e.stopPropagation()}>
+            <GuestUpsell capability="daily" onDismiss={() => setDailyPitch(false)} />
+          </div>
+        </div>
+      )}
       {adminConfirm && (
         <ConfirmModal
           title={adminConfirm === 'board' ? 'Generate a new board?' : "Reset today's scores?"}
