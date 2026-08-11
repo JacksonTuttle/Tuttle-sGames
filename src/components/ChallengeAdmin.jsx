@@ -69,7 +69,7 @@ export default function ChallengeAdmin() {
   return (
     <div className="ca-wrap">
       <button className="shop-section-toggle" onClick={() => setOpen(o => !o)}>
-        <span className="shop-section-label">Admin — Challenges</span>
+        <span className="shop-section-label">Admin — Tuttle's Challenges</span>
         <span className="shop-section-count">{all.length}</span>
       </button>
 

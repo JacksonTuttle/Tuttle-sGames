@@ -286,7 +286,7 @@ export default function WordHuntGame() {
     setBootState('results');
     const points = scoreRef.current;
     const words = foundRef.current.length;
-    reportWordHuntRound(auth.currentUser?.uid, points, words);
+    reportWordHuntRound(auth.currentUser?.uid, points, foundRef.current);
     if (modeRef.current === 'fun') {
       // Nothing to submit — a for-fun round is deliberately unrecorded. It
       // still pays, up to what's left of today's for-fun allowance.

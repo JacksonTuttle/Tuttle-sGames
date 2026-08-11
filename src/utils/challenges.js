@@ -1,6 +1,6 @@
 /**
- * challenges.js — three challenges a day, one per difficulty, each paying a
- * loot box.
+ * challenges.js — Tuttle's Challenges: three a day, one per difficulty, each
+ * paying a loot box.
  *
  * Easy pays an Uncommon box, Medium a Rare, Hard a Legendary. They reset at
  * midnight Central like everything else here, and the day's three are derived
@@ -51,94 +51,186 @@ export const tierMeta = (id) => CHALLENGE_TIERS.find(t => t.id === id) || null;
  * trusted — see challenges.test.js.
  */
 export const METRICS = {
-  whRounds:    { mode: 'sum',  label: 'Word Hunt rounds' },
-  whWords:     { mode: 'sum',  label: 'words found' },
-  whPoints:    { mode: 'best', label: 'points in one round' },
-  golfHoles:   { mode: 'sum',  label: 'golf holes' },
-  golfPars:    { mode: 'sum',  label: 'pars or better' },
-  golfBirdies: { mode: 'sum',  label: 'birdies' },
-  golfEagles:  { mode: 'sum',  label: 'eagles' },
-  golfAlbatross: { mode: 'sum', label: 'albatrosses' },
-  golfRounds:  { mode: 'sum',  label: 'golf rounds' },
-  racerRaces:  { mode: 'sum',  label: 'races' },
-  cardWins:    { mode: 'sum',  label: 'card game wins' },
-  humanWins:   { mode: 'sum',  label: 'wins against a person' },
-  lootOpens:   { mode: 'sum',  label: 'loot boxes opened' },
-  casinoPlays: { mode: 'sum',  label: 'casino rounds' },
+  whRounds:      { mode: 'sum',  label: 'Word Hunt rounds' },
+  whWords:       { mode: 'sum',  label: 'words found' },
+  whPoints:      { mode: 'best', label: 'points in one round' },
+  whLongWords:   { mode: 'sum',  label: 'words of 6+ letters' },
+  whBestWord:    { mode: 'best', label: 'points for one word' },
+  golfHoles:     { mode: 'sum',  label: 'golf holes' },
+  golfPars:      { mode: 'sum',  label: 'pars or better' },
+  golfBirdies:   { mode: 'sum',  label: 'birdies' },
+  golfEagles:    { mode: 'sum',  label: 'eagles' },
+  golfAlbatross: { mode: 'sum',  label: 'albatrosses' },
+  golfRounds:    { mode: 'sum',  label: 'golf rounds' },
+  racerRaces:    { mode: 'sum',  label: 'races' },
+  cardGames:     { mode: 'sum',  label: 'card games played' },
+  cardWins:      { mode: 'sum',  label: 'card game wins' },
+  humanWins:     { mode: 'sum',  label: 'wins against a person' },
+  lootOpens:     { mode: 'sum',  label: 'loot boxes opened' },
+  lootItems:     { mode: 'sum',  label: 'items won from boxes' },
+  casinoPlays:   { mode: 'sum',  label: 'casino rounds' },
+  slotsSpins:    { mode: 'sum',  label: 'slots spins' },
+  crapsRolls:    { mode: 'sum',  label: 'craps rolls' },
+  rouletteSpins: { mode: 'sum',  label: 'roulette spins' },
 };
 
 export const METRIC_IDS = Object.keys(METRICS);
 export const isMetric = (id) => Object.hasOwn(METRICS, id);
 
-const ch = (tier) => (id, metric, target, text) => ({ id, tier, metric, target, text });
-const easy = ch('uncommon');
-const medium = ch('rare');
-const hard = ch('legendary');
+/**
+ * The catalogue, as target ladders rather than three hundred hand-written
+ * lines.
+ *
+ * A challenge is a metric and a number, so writing them out longhand would be
+ * three hundred near-identical rows where the only thing that varies is the
+ * number — and the one property that actually matters, that a Hard is harder
+ * than a Medium, would be spread across all of them for a person to check by
+ * eye. As ladders it's structural: the tiers are in order because they're
+ * written in order, and a test walks every one to prove it.
+ *
+ * EVERYTHING HERE FITS IN A DAY
+ *
+ * That is the constraint the top of each ladder is set against, not a round
+ * number that looked hard. 40 Word Hunt rounds is about an hour; 60 golf
+ * holes is ten rounds; 250 casino spins is a long sitting but a possible one.
+ * Nothing asks for something you'd have to sleep on, because the reward
+ * resets at midnight and an impossible challenge is just a dead row.
+ *
+ * WHY SOME METRICS SKIP TIERS
+ *
+ * An albatross is a once-in-a-hundred-rounds shot, so it exists at Hard and
+ * nowhere else — "hole an albatross" as an Easy would be a challenge most
+ * people fail every time it came round. Beating a real person needs a real
+ * person, so it starts at Medium. A ladder left empty for a tier means the
+ * metric has nothing honest to ask at that difficulty.
+ */
+const LADDERS = {
+  whRounds: {
+    text: n => `Finish ${n} Word Hunt round${n === 1 ? '' : 's'}`,
+    uncommon: [1, 2, 3, 4, 5, 6, 7], rare: [9, 10, 11, 12, 13, 14, 16],
+    legendary: [20, 24, 28, 32, 36, 40],
+  },
+  whWords: {
+    text: n => `Find ${n} words in Word Hunt`,
+    uncommon: [10, 15, 20, 25, 30, 35, 40], rare: [60, 75, 90, 105, 120, 140, 160],
+    legendary: [220, 260, 300, 340, 390, 440],
+  },
+  whPoints: {
+    text: n => `Score ${n.toLocaleString()} in a single Word Hunt round`,
+    uncommon: [750, 1000, 1500, 2000, 2500, 3000, 3500], rare: [4500, 5500, 6500, 7500, 8500, 9500, 10500],
+    legendary: [12000, 14000, 16000, 18000, 20000, 22000],
+  },
+  whLongWords: {
+    text: n => `Find ${n} word${n === 1 ? '' : 's'} of 6 letters or more`,
+    uncommon: [1, 2, 3, 4, 5, 6, 7], rare: [9, 11, 13, 15, 17, 20],
+    legendary: [24, 28, 32, 38, 45, 52],
+  },
+  whBestWord: {
+    // Word scores double per letter, so the only reachable targets are the
+    // powers themselves: 800 is a 6-letter word, 3,200 an 8-letter one.
+    text: n => `Score ${n.toLocaleString()} on a single word`,
+    uncommon: [200, 400], rare: [800, 1600],
+    legendary: [3200],
+  },
+  golfHoles: {
+    text: n => `Play ${n} holes of golf`,
+    uncommon: [2, 3, 4, 6, 9, 12, 15], rare: [18, 22, 26, 30, 34, 40],
+    legendary: [48, 54, 60, 66, 72, 84],
+  },
+  golfPars: {
+    text: n => `Make par or better on ${n} hole${n === 1 ? '' : 's'}`,
+    uncommon: [1, 2, 3, 4, 5, 6, 7], rare: [9, 11, 13, 15, 17, 19],
+    legendary: [22, 26, 30, 34, 38, 42],
+  },
+  golfBirdies: {
+    text: n => `Make ${n} birdie${n === 1 ? '' : 's'}`,
+    uncommon: [1, 2, 3], rare: [4, 5, 6, 7, 8],
+    legendary: [10, 12, 14, 16, 20],
+  },
+  golfEagles: {
+    text: n => `Make ${n} eagle${n === 1 ? '' : 's'}`,
+    uncommon: [], rare: [1, 2],
+    legendary: [3, 4, 5],
+  },
+  golfAlbatross: {
+    text: n => (n === 1 ? 'Hole an albatross in golf' : `Hole ${n} albatrosses in golf`),
+    uncommon: [], rare: [],
+    legendary: [1, 2],
+  },
+  golfRounds: {
+    text: n => `Finish ${n} round${n === 1 ? '' : 's'} of golf`,
+    uncommon: [1, 2, 3], rare: [4, 5, 6, 7],
+    legendary: [8, 10, 12, 14],
+  },
+  racerRaces: {
+    text: n => `Finish ${n} race${n === 1 ? '' : 's'} in Daily Racer`,
+    uncommon: [1, 2, 3, 4, 5, 6], rare: [7, 9, 11, 13, 15],
+    legendary: [18, 21, 25, 30, 36],
+  },
+  cardGames: {
+    text: n => `Play ${n} card game${n === 1 ? '' : 's'}`,
+    uncommon: [1, 2, 3, 4, 5, 6], rare: [7, 9, 11, 13, 15],
+    legendary: [18, 21, 24, 28, 32],
+  },
+  cardWins: {
+    text: n => `Win ${n} card game${n === 1 ? '' : 's'}`,
+    uncommon: [1, 2, 3], rare: [4, 5, 6, 7, 8],
+    legendary: [10, 12, 14, 16, 18],
+  },
+  humanWins: {
+    // Needs someone else online, so never an Easy.
+    text: n => `Beat a real person ${n === 1 ? 'once' : `${n} times`}`,
+    uncommon: [], rare: [1, 2, 3],
+    legendary: [4, 5, 6, 8],
+  },
+  lootOpens: {
+    text: n => `Open ${n} loot box${n === 1 ? '' : 'es'}`,
+    uncommon: [1, 2, 3, 4, 5, 6], rare: [7, 9, 11, 13, 15],
+    legendary: [18, 22, 26, 30, 36],
+  },
+  lootItems: {
+    text: n => `Win ${n} item${n === 1 ? '' : 's'} out of loot boxes`,
+    uncommon: [1, 2, 3, 4, 5], rare: [6, 8, 10, 12, 14],
+    legendary: [16, 19, 22, 26, 30],
+  },
+  casinoPlays: {
+    text: n => `Play ${n} rounds in the casino`,
+    uncommon: [5, 10, 15, 20, 25, 30], rare: [45, 60, 75, 90, 110],
+    legendary: [140, 170, 200, 240, 300],
+  },
+  slotsSpins: {
+    text: n => `Spin the slots ${n} times`,
+    uncommon: [5, 8, 12, 16, 20, 25], rare: [40, 50, 60, 75, 90],
+    legendary: [120, 150, 180, 220, 260],
+  },
+  crapsRolls: {
+    text: n => `Roll the dice ${n} times in Craps`,
+    uncommon: [5, 8, 12, 16, 20, 25], rare: [35, 45, 55, 65, 80],
+    legendary: [100, 125, 150, 180, 220],
+  },
+  rouletteSpins: {
+    text: n => `Spin the roulette wheel ${n} times`,
+    uncommon: [5, 8, 12, 16, 20, 25], rare: [35, 45, 55, 65, 80],
+    legendary: [100, 125, 150, 180, 220],
+  },
+};
+
+/** How many of each difficulty the catalogue holds. */
+export const CHALLENGES_PER_TIER = 100;
 
 /**
- * The catalogue. Sixteen per difficulty, so nothing comes round twice inside
- * a fortnight, let alone the seven days asked for.
- *
- * Targets are set against what a real session produces: a Word Hunt round is
- * 90 seconds, a golf round is six holes, an Albatross is a genuine rarity.
- * Easy should fall out of playing at all; Hard should need the day.
+ * The catalogue, expanded. Ids are `tier_metric_target`, which is unique by
+ * construction and readable in the admin list.
  */
-export const BASE_CHALLENGES = [
-  // ── EASY → Uncommon box. One short session, whatever you feel like playing.
-  easy('e_wh_2',        'whRounds',    2,     'Finish 2 Word Hunt rounds'),
-  easy('e_wh_words25',  'whWords',     25,    'Find 25 words in Word Hunt'),
-  easy('e_wh_pts2k',    'whPoints',    2000,  'Score 2,000 in a single Word Hunt round'),
-  easy('e_golf_round',  'golfRounds',  1,     'Finish a round of Daily Golf'),
-  easy('e_golf_holes6', 'golfHoles',   6,     'Play 6 holes of golf'),
-  easy('e_golf_par3',   'golfPars',    3,     'Make par or better on 3 holes'),
-  easy('e_golf_birdie', 'golfBirdies', 1,     'Make a birdie'),
-  easy('e_race_1',      'racerRaces',  1,     'Finish a race in Daily Racer'),
-  easy('e_race_2',      'racerRaces',  2,     'Finish 2 races'),
-  easy('e_card_win',    'cardWins',    1,     'Win a card game'),
-  easy('e_loot_1',      'lootOpens',   1,     'Open a loot box'),
-  easy('e_casino_5',    'casinoPlays', 5,     'Play 5 rounds in the casino'),
-  easy('e_wh_3',        'whRounds',    3,     'Finish 3 Word Hunt rounds'),
-  easy('e_golf_par5',   'golfPars',    5,     'Make par or better on 5 holes'),
-  easy('e_wh_words40',  'whWords',     40,    'Find 40 words in Word Hunt'),
-  easy('e_casino_10',   'casinoPlays', 10,    'Play 10 rounds in the casino'),
-
-  // ── MEDIUM → Rare box. A proper sitting, or something you have to try for.
-  medium('m_wh_10',       'whRounds',    10,    'Finish 10 Word Hunt rounds'),
-  medium('m_wh_pts6k',    'whPoints',    6000,  'Score 6,000 in a single Word Hunt round'),
-  medium('m_wh_words120', 'whWords',     120,   'Find 120 words in Word Hunt'),
-  medium('m_golf_birdie3','golfBirdies', 3,     'Make 3 birdies'),
-  medium('m_golf_eagle',  'golfEagles',  1,     'Make an eagle'),
-  medium('m_golf_holes18','golfHoles',   18,    'Play 18 holes of golf'),
-  medium('m_golf_par10',  'golfPars',    10,    'Make par or better on 10 holes'),
-  medium('m_race_5',      'racerRaces',  5,     'Finish 5 races'),
-  medium('m_card_3',      'cardWins',    3,     'Win 3 card games'),
-  medium('m_human_1',     'humanWins',   1,     'Beat a real person'),
-  medium('m_loot_3',      'lootOpens',   3,     'Open 3 loot boxes'),
-  medium('m_casino_25',   'casinoPlays', 25,    'Play 25 rounds in the casino'),
-  medium('m_golf_rounds3','golfRounds',  3,     'Finish 3 rounds of golf'),
-  medium('m_wh_7',        'whRounds',    7,     'Finish 7 Word Hunt rounds'),
-  medium('m_wh_pts8k',    'whPoints',    8000,  'Score 8,000 in a single Word Hunt round'),
-  medium('m_golf_birdie5','golfBirdies', 5,     'Make 5 birdies'),
-
-  // ── HARD → Legendary box. The day's real goal. Several of these are luck
-  //    as much as skill, which is the point of a Legendary being the prize.
-  hard('h_golf_albatross','golfAlbatross', 1,   'Hole an albatross in golf'),
-  hard('h_wh_25',         'whRounds',      25,  'Finish 25 Word Hunt rounds'),
-  hard('h_wh_pts15k',     'whPoints',      15000, 'Score 15,000 in a single Word Hunt round'),
-  hard('h_wh_words300',   'whWords',       300, 'Find 300 words in Word Hunt'),
-  hard('h_golf_eagle3',   'golfEagles',    3,   'Make 3 eagles'),
-  hard('h_golf_birdie10', 'golfBirdies',   10,  'Make 10 birdies'),
-  hard('h_golf_holes42',  'golfHoles',     42,  'Play 42 holes of golf'),
-  hard('h_human_3',       'humanWins',     3,   'Beat a real person 3 times'),
-  hard('h_card_8',        'cardWins',      8,   'Win 8 card games'),
-  hard('h_race_12',       'racerRaces',    12,  'Finish 12 races'),
-  hard('h_loot_10',       'lootOpens',     10,  'Open 10 loot boxes'),
-  hard('h_casino_100',    'casinoPlays',   100, 'Play 100 rounds in the casino'),
-  hard('h_golf_par24',    'golfPars',      24,  'Make par or better on 24 holes'),
-  hard('h_wh_18',         'whRounds',      18,  'Finish 18 Word Hunt rounds'),
-  hard('h_golf_eagle2',   'golfEagles',    2,   'Make 2 eagles'),
-  hard('h_human_5',       'humanWins',     5,   'Beat a real person 5 times'),
-];
+export const BASE_CHALLENGES = CHALLENGE_TIER_IDS.flatMap(tier =>
+  Object.entries(LADDERS).flatMap(([metric, spec]) =>
+    (spec[tier] || []).map(target => ({
+      id: `${tier}_${metric}_${target}`,
+      tier,
+      metric,
+      target,
+      text: spec.text(target),
+    }))));
 
 /**
  * Day 0 of the challenge rotation. Fixed for good, like the shop's — days are

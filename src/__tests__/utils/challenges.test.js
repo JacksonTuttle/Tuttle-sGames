@@ -12,7 +12,7 @@ import { describe, it, expect } from 'vitest';
 import fs from 'fs';
 import {
   BASE_CHALLENGES, CHALLENGE_TIERS, CHALLENGE_TIER_IDS, METRICS, METRIC_IDS,
-  NO_REPEAT_DAYS, challengePool, dailyChallenges, challengeDayIndex,
+  NO_REPEAT_DAYS, CHALLENGES_PER_TIER, challengePool, dailyChallenges, challengeDayIndex,
   challengeProgress, isChallengeComplete, progressLabel, isMetric,
 } from '../../utils/challenges';
 import { LOOT_TIERS } from '../../utils/lootBox';
@@ -31,12 +31,69 @@ function dates(n, from = '2026-08-11') {
 }
 
 describe('the catalogue', () => {
+  it('holds a hundred of each difficulty', () => {
+    for (const tier of CHALLENGE_TIER_IDS) {
+      expect(challengePool(tier).length, tier).toBe(CHALLENGES_PER_TIER);
+    }
+    expect(BASE_CHALLENGES).toHaveLength(3 * CHALLENGES_PER_TIER);
+  });
+
   it('has enough of each difficulty for the gap to be possible', () => {
     // A pool of seven or fewer cannot keep a seven-day gap, whatever the
     // rotation does — it would have to repeat.
     for (const tier of CHALLENGE_TIER_IDS) {
       expect(challengePool(tier).length, `${tier}`).toBeGreaterThan(NO_REPEAT_DAYS);
     }
+  });
+
+  it('gets harder as the prize gets bigger, on every metric', () => {
+    // The one property that makes the three tiers mean anything: for a given
+    // metric, no Easy may ask for as much as a Medium, and no Medium as much
+    // as a Hard. Written as ladders precisely so this is checkable rather
+    // than something a person has to eyeball across three hundred rows.
+    const byTier = (tier) => {
+      const out = {};
+      for (const c of BASE_CHALLENGES.filter(x => x.tier === tier)) {
+        out[c.metric] = out[c.metric] || [];
+        out[c.metric].push(c.target);
+      }
+      return out;
+    };
+    const [easy, medium, hard] = ['uncommon', 'rare', 'legendary'].map(byTier);
+    for (const metric of Object.keys(hard)) {
+      if (easy[metric] && medium[metric]) {
+        expect(Math.max(...easy[metric]), `${metric}: an Easy asks as much as a Medium`)
+          .toBeLessThan(Math.min(...medium[metric]));
+      }
+      if (medium[metric]) {
+        expect(Math.max(...medium[metric]), `${metric}: a Medium asks as much as a Hard`)
+          .toBeLessThan(Math.min(...hard[metric]));
+      }
+    }
+  });
+
+  it('asks for nothing that cannot be done between two midnights', () => {
+    // The reward resets at midnight, so a challenge needing more than a day
+    // is a dead row that pays nobody. These ceilings are what a long but
+    // real session produces — a Word Hunt round is 90 seconds, a golf round
+    // is six holes, a casino spin is a couple of seconds.
+    const CEILING = {
+      whRounds: 40, whWords: 440, whPoints: 22000, whLongWords: 52, whBestWord: 3200,
+      golfHoles: 84, golfPars: 42, golfBirdies: 20, golfEagles: 5, golfAlbatross: 2,
+      golfRounds: 14, racerRaces: 36, cardGames: 32, cardWins: 18, humanWins: 8,
+      lootOpens: 36, lootItems: 30, casinoPlays: 300, slotsSpins: 260,
+      crapsRolls: 220, rouletteSpins: 220,
+    };
+    for (const c of BASE_CHALLENGES) {
+      expect(CEILING[c.metric], `${c.metric} has no day-ceiling on record`).toBeGreaterThan(0);
+      expect(c.target, `${c.id} cannot be finished in a day`)
+        .toBeLessThanOrEqual(CEILING[c.metric]);
+    }
+  });
+
+  it('is called Tuttle\'s Challenges where a player can see it', () => {
+    const card = fs.readFileSync('src/components/DailyChallenges.jsx', 'utf8');
+    expect(card).toContain("Tuttle's Challenges");
   });
 
   it('gives every challenge a unique id', () => {
@@ -150,10 +207,10 @@ describe('the daily three', () => {
 
 describe('admin edits', () => {
   it('moves a challenge to the difficulty an admin puts it on', () => {
-    const moved = challengePool('uncommon', { retier: { h_golf_albatross: 'uncommon' } });
-    expect(moved.some(c => c.id === 'h_golf_albatross')).toBe(true);
-    const gone = challengePool('legendary', { retier: { h_golf_albatross: 'uncommon' } });
-    expect(gone.some(c => c.id === 'h_golf_albatross')).toBe(false);
+    const moved = challengePool('uncommon', { retier: { legendary_golfAlbatross_1: 'uncommon' } });
+    expect(moved.some(c => c.id === 'legendary_golfAlbatross_1')).toBe(true);
+    const gone = challengePool('legendary', { retier: { legendary_golfAlbatross_1: 'uncommon' } });
+    expect(gone.some(c => c.id === 'legendary_golfAlbatross_1')).toBe(false);
   });
 
   it('folds an added challenge into the rotation it was filed under', () => {
@@ -171,7 +228,7 @@ describe('admin edits', () => {
   });
 
   it('keeps the day derivable after an edit, and different from before it', () => {
-    const edits = { retier: { h_golf_albatross: 'uncommon' } };
+    const edits = { retier: { legendary_golfAlbatross_1: 'uncommon' } };
     const a = dailyChallenges('2026-08-11', edits);
     for (const tier of CHALLENGE_TIER_IDS) expect(a[tier]).toBeTruthy();
     expect(dailyChallenges('2026-08-11', edits)).toEqual(a);

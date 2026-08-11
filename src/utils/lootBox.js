@@ -348,6 +348,6 @@ export async function openLootBox(uid, tier, { free = false } = {}) {
   // After the write, not before: a box that failed to open — no coins, a
   // rejected rule — is not a box opened, and must not count toward a
   // challenge that asks for ten of them.
-  reportLootOpen(uid);
+  reportLootOpen(uid, result.kind === 'item' || result.kind === 'lucky' || result.kind === 'darkMatter');
   return result;
 }

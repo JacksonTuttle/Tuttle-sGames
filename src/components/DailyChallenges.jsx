@@ -1,5 +1,5 @@
 /**
- * DailyChallenges — the day's three challenges, on the Games page.
+ * DailyChallenges — Tuttle's Challenges: the day's three, on the Games page.
  *
  * One row per difficulty: what to do, how far along you are, and a Claim
  * button once it's done. Claiming pays the matching loot box, which lands in
@@ -68,7 +68,7 @@ export default function DailyChallenges() {
   return (
     <div className="dc-card">
       <div className="dc-head">
-        <span className="dc-title">🎯 <strong>Daily Challenges</strong></span>
+        <span className="dc-title">🎯 <strong>Tuttle's Challenges</strong></span>
         <span className="dc-sub">Resets at midnight</span>
       </div>
 

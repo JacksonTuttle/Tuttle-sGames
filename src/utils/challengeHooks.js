@@ -34,12 +34,19 @@ export function reportGolfRound(uid) {
 }
 
 /** A finished Word Hunt round, on either board. */
-export function reportWordHuntRound(uid, points, words) {
+export function reportWordHuntRound(uid, points, found = []) {
+  const words = found.length;
   bumpChallenge(uid, 'whRounds', 1);
   if (words > 0) bumpChallenge(uid, 'whWords', words);
   // A 'best' metric: the highest single round today, not the sum. Three
   // 2,000-point rounds are not a 6,000-point round.
   if (points > 0) bumpChallenge(uid, 'whPoints', points);
+  // Long words are where Word Hunt's scoring really lives — a 6-letter word
+  // is worth eight 3-letter ones — so they're worth asking for directly.
+  const long = found.filter(w => (w.word || '').length >= 6).length;
+  if (long > 0) bumpChallenge(uid, 'whLongWords', long);
+  const best = Math.max(0, ...found.map(w => w.points || 0));
+  if (best > 0) bumpChallenge(uid, 'whBestWord', best);
 }
 
 /** A finished race in Daily Racer. */
@@ -52,18 +59,41 @@ export function reportRace(uid) {
  * recordGameResult's own view of the game, so "beat a real person" means the
  * same thing to a challenge as it does to the win payout.
  */
-export function reportCardGame(uid, won, vsHuman) {
+export function reportCardGame(uid, played, won, vsHuman) {
+  // Playing counts even when you lose — a challenge that only moved on a win
+  // is a challenge that punishes you for the game going badly, which is not
+  // what "play three games of Five Crowns" should mean.
+  if (played) bumpChallenge(uid, 'cardGames', 1);
   if (!won) return;
   bumpChallenge(uid, 'cardWins', 1);
   if (vsHuman) bumpChallenge(uid, 'humanWins', 1);
 }
 
-/** One loot box opened, bought or free. */
-export function reportLootOpen(uid) {
+/** One loot box opened, bought or free — and whether it paid an item. */
+export function reportLootOpen(uid, gotItem = false) {
   bumpChallenge(uid, 'lootOpens', 1);
+  if (gotItem) bumpChallenge(uid, 'lootItems', 1);
 }
 
-/** One settled round of a wagering game — a hand, a spin, a roll. */
-export function reportCasinoRound(uid, rounds = 1) {
+/**
+ * One settled round of a wagering game — a hand, a spin, a roll.
+ *
+ * Each table also counts on its own, so a challenge can ask for slots
+ * specifically rather than only for "the casino". Both always move together:
+ * a slots spin is a casino round too.
+ *
+ * Named one function per table rather than taking the metric as an argument,
+ * so this file remains the only place a metric name is written down. That is
+ * what lets a test prove every metric is reported by something — with the
+ * names passed in from the callers, the test would have to guess where to
+ * look, and a metric wired nowhere would slip through as a challenge whose
+ * bar never moves.
+ */
+function reportTableRound(uid, table, rounds) {
   bumpChallenge(uid, 'casinoPlays', rounds);
+  bumpChallenge(uid, table, rounds);
 }
+
+export const reportSlotsSpin = (uid, n = 1) => reportTableRound(uid, 'slotsSpins', n);
+export const reportCrapsRoll = (uid, n = 1) => reportTableRound(uid, 'crapsRolls', n);
+export const reportRouletteSpin = (uid, n = 1) => reportTableRound(uid, 'rouletteSpins', n);
