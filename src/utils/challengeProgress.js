@@ -43,8 +43,50 @@ let cache = null;   // { uid, date, prog, claimed }
 export function resetChallengeCache() { cache = null; }
 
 /**
- * Make sure the cache reflects TODAY, resetting the stored counters if the
- * day has rolled over. Returns null when there's nothing to track against.
+ * The claims that genuinely belong to `date`.
+ *
+ * `chClaimed` alone can't be trusted against `chDate`, because a document
+ * could already have been left in the broken state the rollover now prevents:
+ * dated today, carrying yesterday's claims. `chLastClaimAt` is a SERVER
+ * timestamp written by the claim itself, so it says when the list was really
+ * last added to — and a list last touched yesterday is yesterday's, whatever
+ * the date field says.
+ *
+ * A pending timestamp reads as today on purpose. serverTimestamp() is null in
+ * the local snapshot for the moment between writing and the server answering,
+ * and treating that as "not today" would flash the Claim button back for
+ * someone who had just claimed.
+ */
+function claimsOn(data, date) {
+  const claimed = Array.isArray(data.chClaimed) ? data.chClaimed : [];
+  if (!claimed.length) return [];
+  if (data.chDate !== date) return [];
+  const at = data.chLastClaimAt;
+  if (!at || typeof at.toDate !== 'function') return claimed;   // pending write
+  const on = at.toDate().toLocaleDateString('en-CA', { timeZone: 'America/Chicago' });
+  return on === date ? claimed : [];
+}
+
+/**
+ * Make sure TODAY's counters are what the stored document holds, rolling the
+ * day over there — not only here — when the date has moved on.
+ *
+ * WHY THE WRITE MATTERS
+ *
+ * This used to reset only the in-memory cache, and it produced a genuinely
+ * bad bug. The first progress bump of a new day writes `chDate: today`
+ * alongside its counter, so the document ended up dated today while
+ * `chClaimed` and `chProg` still held YESTERDAY'S values. Everything reading
+ * the document then trusted the date and believed them:
+ *
+ *   · a challenge finished today showed a tick instead of Claim, because
+ *     yesterday's claim for that difficulty read as today's — the box was
+ *     simply unreachable;
+ *   · progress carried across midnight, since `increment` was adding to
+ *     yesterday's total, so a challenge could be part-done before it started.
+ *
+ * Clearing them here is what makes the date mean what every reader assumes it
+ * means. Writing it costs one update per player per day.
  */
 async function ensureToday(uid) {
   const date = todayDateStr();
@@ -56,8 +98,14 @@ async function ensureToday(uid) {
     uid,
     date,
     prog: fresh && data.chProg ? { ...data.chProg } : {},
-    claimed: fresh && Array.isArray(data.chClaimed) ? [...data.chClaimed] : [],
+    claimed: [...claimsOn(data, date)],
   };
+  if (!fresh && snap.exists()) {
+    // Its own write, and only ever a clearing one — see
+    // isValidChallengeRollover. Awaited so the increments that follow are
+    // counting up from zero rather than from yesterday.
+    await updateDoc(doc(db, 'users', uid), { chDate: date, chProg: {}, chClaimed: [] });
+  }
   return cache;
 }
 
@@ -100,7 +148,7 @@ export async function fetchChallengeState(uid) {
     const fresh = data.chDate === todayDateStr();
     return {
       prog: fresh && data.chProg ? data.chProg : {},
-      claimed: fresh && Array.isArray(data.chClaimed) ? data.chClaimed : [],
+      claimed: claimsOn(data, todayDateStr()),
       freeBoxes: data.freeBoxes || {},
     };
   } catch {
@@ -113,7 +161,7 @@ export function challengeStateFrom(data = {}, date = todayDateStr()) {
   const fresh = data.chDate === date;
   return {
     prog: fresh && data.chProg ? data.chProg : {},
-    claimed: fresh && Array.isArray(data.chClaimed) ? data.chClaimed : [],
+    claimed: claimsOn(data, date),
     freeBoxes: data.freeBoxes || {},
   };
 }

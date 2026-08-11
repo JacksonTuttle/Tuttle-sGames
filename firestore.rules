@@ -558,6 +558,20 @@ service cloud.firestore {
         && request.time > prevAt + duration.value(60, 's');
     }
 
+    // The midnight rollover: yesterday's counters and claims cleared as the
+    // date advances.
+    //
+    // Its own clause because it is the one write that touches chClaimed
+    // WITHOUT granting a box, and it can only ever clear. The date must
+    // actually change, and both fields must land empty — so this can't be
+    // used to wipe a claim and take a second box for the same day, which is
+    // the only thing it would be worth abusing for.
+    function isValidChallengeRollover(before, after) {
+      return before.get('chDate', '') != after.get('chDate', '')
+        && after.get('chProg', {}).keys().size() == 0
+        && after.get('chClaimed', []).size() == 0;
+    }
+
     // Progress counters. Nothing but the counters and their day moves here,
     // and they buy nothing on their own — a claim is what pays, and a claim
     // is bounded above regardless of what the counters say. So this is
@@ -763,6 +777,8 @@ service cloud.firestore {
         || (affected.hasOnly(['winStreak', 'longestWinStreak', 'stats', 'coins', 'lastWinAt']) && isValidStreakUpdate(before, after))
         || (affected.hasOnly(['coins', 'lastBonusDate', 'lastDailyBonusAt', 'bonusStreak']) && isValidBonusClaim(before, after))
         || (affected.hasOnly(['coins', 'dgLastHoleAwardAt']) && isValidGolfHoleCoinAward(before, after))
+        || (affected.hasOnly(['chDate', 'chProg', 'chClaimed'])
+              && isValidChallengeRollover(before, after))
         || (affected.hasOnly(['chDate', 'chProg']) && isValidChallengeProgress(before, after))
         || (affected.hasOnly(['chDate', 'chClaimed', 'chLastClaimAt', 'freeBoxes'])
               && isValidChallengeClaim(before, after))
