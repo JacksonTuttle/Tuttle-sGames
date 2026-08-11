@@ -76,11 +76,11 @@ service cloud.firestore {
         'tag_menace': 15000, 'tag_legend': 15000, 'tag_sweaty': 15000, 'tag_lucky': 15000,
         'tag_bot': 15000, 'tag_tryhard': 15000, 'tag_clutch': 15000, 'tag_whale': 15000,
         'frame_bronze': 5000, 'frame_silver': 12000, 'frame_gold': 25000,
-        'frame_emerald': 25000, 'frame_inferno': 40000, 'frame_glacier': 40000,
-        'frame_galaxy': 60000, 'frame_rainbow': 75000, 'frame_millionaire': 1000000,
+        'frame_emerald': 25000, 'frame_inferno': 75000, 'frame_glacier': 75000,
+        'frame_galaxy': 120000, 'frame_rainbow': 150000, 'frame_millionaire': 1000000,
         'banner_forest': 3000, 'banner_sunset': 8000, 'banner_ocean': 8000,
-        'banner_ember': 15000, 'banner_aurora': 30000, 'banner_carbon': 30000,
-        'banner_prismatic': 90000, 'banner_millionaire': 1000000,
+        'banner_ember': 15000, 'banner_aurora': 45000, 'banner_carbon': 45000,
+        'banner_prismatic': 180000, 'banner_millionaire': 1000000,
         'retry_daily_golf': 10000, 'retry_daily_racer': 10000,
         // Loot-box exclusives — see src/utils/lootItems.js. Missing one
         // here doesn't stop the drop being rolled, it stops the write
@@ -101,8 +101,8 @@ service cloud.firestore {
         'car_magma': 16000, 'ball_aurora': 10000, 'ball_obsidian': 11000, 'ball_prism': 14000,
         'trail_aurora': 10000, 'trail_venom': 12000, 'trail_starlight': 15000, 'frame_copper': 10000,
         'frame_amethyst': 13000, 'frame_storm': 18000, 'banner_nebula': 10000, 'banner_magma': 14000,
-        'banner_circuit': 20000, 'frame_eclipse': 26000, 'car_phantom': 32000, 'ball_supernova': 45000,
-        'banner_voidfire': 80000, 'frame_ouroboros': 150000
+        'banner_circuit': 20000, 'frame_eclipse': 35000, 'car_phantom': 55000, 'ball_supernova': 85000,
+        'banner_voidfire': 160000, 'frame_ouroboros': 300000
       };
     }
 

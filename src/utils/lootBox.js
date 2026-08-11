@@ -146,6 +146,19 @@ export { DARK_MATTER_IDS, DARK_MATTER_VALUE };
  * Each floor sits at or below half its price, so every box is a real gamble
  * — at 12,000 Rare guaranteed 83% of its price back and had almost nowhere
  * to move, which made it a near-risk-free box wearing a gambler's clothes.
+ *
+ * EVERY FLOOR NEEDS AN ITEM STANDING ON IT
+ *
+ * The pool for a roll is everything priced between the floor and the roll, so
+ * a floor with no item AT it means every roll in the gap has nothing to give
+ * and pays coins. The skews crowd rolls toward the floor, which puts the gap
+ * exactly where the rolls are: repricing the cheapest Legendary from 25,000
+ * to 30,000 — half a percent of a range a million wide — put 90% of Legendary
+ * rolls in the dead zone and took the box from 96% items to 10%.
+ *
+ * So a floor can't be chosen on its own. It moves with the cheapest item of
+ * that tier, and raising it to follow an item is limited by the half-price
+ * rule above: 30,000 guaranteed on a 50,000 box isn't a gamble any more.
  */
 export const LOOT_TIERS = [
   {

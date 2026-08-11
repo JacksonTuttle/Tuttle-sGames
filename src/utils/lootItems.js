@@ -124,15 +124,15 @@ export const RARE_LOOT_ITEMS = [
  * Legendary boxes ever roll high enough to offer them.
  */
 export const LEGENDARY_LOOT_ITEMS = [
-  legendary('frame_eclipse', 'profileFrame', 'Eclipse Ring', 26000,
+  legendary('frame_eclipse', 'profileFrame', 'Eclipse Ring', 35000,
     'A black ring with a corona that turns forever.', '🌑'),
-  legendary('car_phantom', 'carSkin', 'Phantom', 32000,
+  legendary('car_phantom', 'carSkin', 'Phantom', 55000,
     'Barely there. Violet where the light catches it.', '👻🏎️'),
-  legendary('ball_supernova', 'golfBall', 'Supernova', 45000,
+  legendary('ball_supernova', 'golfBall', 'Supernova', 85000,
     'A star mid-collapse, somehow teed up.', '💥'),
-  legendary('banner_voidfire', 'profileBanner', 'Voidfire', 80000,
+  legendary('banner_voidfire', 'profileBanner', 'Voidfire', 160000,
     'Cold fire crawling the length of your row.', '🔮'),
-  legendary('frame_ouroboros', 'profileFrame', 'Ouroboros', 150000,
+  legendary('frame_ouroboros', 'profileFrame', 'Ouroboros', 300000,
     'Gold and green, endlessly eating its own tail. The rarest thing in the game.', '🐍'),
 ];
 

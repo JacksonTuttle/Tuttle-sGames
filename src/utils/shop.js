@@ -82,10 +82,10 @@ export const SHOP_ITEMS = [
   { id: 'frame_silver',   type: 'profileFrame', name: 'Silver Ring',    desc: 'Brushed silver, quietly expensive.',            price: 12000, icon: '⚪' },
   { id: 'frame_gold',     type: 'profileFrame', name: 'Gold Ring',      desc: 'Polished gold. People will notice.',            price: 25000, icon: '🟡' },
   { id: 'frame_emerald',  type: 'profileFrame', name: 'Emerald Ring',   desc: 'Deep green with a glassy sheen.',               price: 25000, icon: '🟢' },
-  { id: 'frame_inferno',  type: 'profileFrame', name: 'Inferno Ring',   desc: 'A ring of fire that never stops burning.',      price: 40000, icon: '🔥' },
-  { id: 'frame_glacier',  type: 'profileFrame', name: 'Glacier Ring',   desc: 'Frozen blue with a slow icy shimmer.',          price: 40000, icon: '🧊' },
-  { id: 'frame_galaxy',   type: 'profileFrame', name: 'Galaxy Ring',    desc: 'A slowly turning band of deep space.',          price: 60000, icon: '🌌' },
-  { id: 'frame_rainbow',  type: 'profileFrame', name: 'Rainbow Ring',   desc: 'Every colour, cycling forever.',                price: 75000, icon: '🌈' },
+  { id: 'frame_inferno',  type: 'profileFrame', name: 'Inferno Ring',   desc: 'A ring of fire that never stops burning.',      price: 75000, icon: '🔥' },
+  { id: 'frame_glacier',  type: 'profileFrame', name: 'Glacier Ring',   desc: 'Frozen blue with a slow icy shimmer.',          price: 75000, icon: '🧊' },
+  { id: 'frame_galaxy',   type: 'profileFrame', name: 'Galaxy Ring',    desc: 'A slowly turning band of deep space.',          price: 120000, icon: '🌌' },
+  { id: 'frame_rainbow',  type: 'profileFrame', name: 'Rainbow Ring',   desc: 'Every colour, cycling forever.',                price: 150000, icon: '🌈' },
   // The trophy. Nothing else in the shop comes close, and that is the point:
   // it is meant to be the thing you see on somebody's avatar and immediately
   // know what it cost them.
@@ -99,9 +99,9 @@ export const SHOP_ITEMS = [
   { id: 'banner_sunset',   type: 'profileBanner', name: 'Sunset Strip',  desc: 'Orange burning down into violet.',           price: 8000,  icon: '🌅' },
   { id: 'banner_ocean',    type: 'profileBanner', name: 'Deep Water',    desc: 'Cold blue with a slow current.',             price: 8000,  icon: '🌊' },
   { id: 'banner_ember',    type: 'profileBanner', name: 'Ember',         desc: 'Banked coals glowing under the name.',       price: 15000, icon: '🔥' },
-  { id: 'banner_aurora',   type: 'profileBanner', name: 'Aurora',        desc: 'Green and violet drifting across the row.',  price: 30000, icon: '🌌' },
-  { id: 'banner_carbon',   type: 'profileBanner', name: 'Carbon',        desc: 'Woven black with a hard sheen.',             price: 30000, icon: '🏁' },
-  { id: 'banner_prismatic',type: 'profileBanner', name: 'Prismatic',     desc: 'A slow sweep through every colour.',         price: 90000, icon: '🌈' },
+  { id: 'banner_aurora',   type: 'profileBanner', name: 'Aurora',        desc: 'Green and violet drifting across the row.',  price: 45000, icon: '🌌' },
+  { id: 'banner_carbon',   type: 'profileBanner', name: 'Carbon',        desc: 'Woven black with a hard sheen.',             price: 45000, icon: '🏁' },
+  { id: 'banner_prismatic',type: 'profileBanner', name: 'Prismatic',     desc: 'A slow sweep through every colour.',         price: 180000, icon: '🌈' },
   { id: 'banner_millionaire', type: 'profileBanner', name: 'Millionaire', desc: 'Spun gold across your whole row. The set, completed.', price: 1000000, icon: '💰' },
 
   // Card backs (Golf + Five Crowns)
@@ -192,7 +192,7 @@ export const RARITY_TIERS = [
   { id: 'common',    label: 'COMMON',    tone: 'common',     under: 3500 },
   { id: 'uncommon',  label: 'UNCOMMON',  tone: 'uncommon',   under: 10000 },
   { id: 'rare',      label: 'RARE',      tone: 'rare',       under: 25000 },
-  { id: 'legendary', label: 'LEGENDARY', tone: 'legendary',  under: 200000 },
+  { id: 'legendary', label: 'LEGENDARY', tone: 'legendary',  under: 900000 },
   { id: 'mythic',    label: 'MYTHIC',    tone: 'darkmatter', under: Infinity },
 ];
 

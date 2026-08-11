@@ -601,6 +601,35 @@ describe('items are the usual outcome', () => {
     expect(ITEM_CHANCE).toBeGreaterThanOrEqual(0.85);
   });
 
+  it('has something priced AT each floor, not just above it', () => {
+    // The trap, learned the hard way. The pool for a roll is everything
+    // priced between the tier's floor and the roll itself, so if the cheapest
+    // item above the floor sits any distance above it, every roll landing in
+    // that gap finds nothing to give and pays coins instead. The skews crowd
+    // rolls toward the floor, so the gap is exactly where the rolls are:
+    // moving the cheapest Legendary from 25,000 to 30,000 — a 5,000 gap on a
+    // range a million wide — took that box from 96% items to 10%.
+    //
+    // Repricing an item is the ordinary way to open this gap, and nothing
+    // about the reprice looks wrong. This says the invariant out loud so the
+    // failure names the cause instead of showing up as a percentage.
+    // How much of the gap matters depends entirely on the skew, not on how
+    // wide the range looks. A roll is `min + span · r^skew` for uniform r, so
+    // the share of rolls landing under `min + gap` is (gap/span)^(1/skew) —
+    // and at skew 48 a gap of half a percent of the span swallows 90% of
+    // them. Measuring the share rather than the gap is the only version of
+    // this test that means anything.
+    for (const tier of LOOT_TIERS) {
+      const cheapest = Math.min(...SHOP_ITEMS
+        .filter(i => i.type !== 'tag' && i.price >= tier.min)
+        .map(i => i.price));
+      const deadShare = ((cheapest - tier.min) / (tier.max - tier.min)) ** (1 / tier.skew);
+      expect(deadShare, `${tier.id}: ${(100 * deadShare).toFixed(1)}% of rolls land `
+        + `between the ${tier.min} floor and the cheapest item at ${cheapest}, and pay coins`)
+        .toBeLessThan(0.05);
+    }
+  });
+
   it('lands an item on the large majority of opens, on every tier', () => {
     const rand = seeded(31);
     for (const tier of LOOT_TIERS) {
