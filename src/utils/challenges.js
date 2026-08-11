@@ -69,6 +69,13 @@ export const METRICS = {
   slotsSpins:    { mode: 'sum',  label: 'slots spins' },
   crapsRolls:    { mode: 'sum',  label: 'craps rolls' },
   rouletteSpins: { mode: 'sum',  label: 'roulette spins' },
+  // Daily Racer. Practice runs count for all four — see reportRacerRun.
+  racerRuns:     { mode: 'sum',  label: 'Daily Racer runs' },
+  racerPurples:  { mode: 'sum',  label: 'purple sectors' },
+  // 'best', because "three purples in one run" is a different thing from
+  // three purples across three runs, and adding them up would say otherwise.
+  racerPurpleRun:{ mode: 'best', label: 'purple sectors in one run' },
+  racerGreens:   { mode: 'sum',  label: 'green sectors' },
 };
 
 export const METRIC_IDS = Object.keys(METRICS);
@@ -195,10 +202,51 @@ const LADDERS = {
     uncommon: [5, 8, 10, 12, 15, 20, 25], rare: [30, 35, 45, 55, 65, 80],
     legendary: [90, 100, 125, 150, 180, 220],
   },
+  // ── DAILY RACER ────────────────────────────────────────────────────────
+  // EVERY TARGET HERE IS SET AGAINST FOUR RUNS. That is the real ceiling of a
+  // Daily Racer day: one official run plus the three practice attempts the
+  // game allows. A lap has three sectors, so twelve sectors is all anyone can
+  // colour between two midnights, and nothing below asks for more.
+  //
+  // Practice counts for all of them — see reportRacerRun. It has to: the
+  // official run is once a day, so a challenge keyed to it alone would be
+  // unattemptable the moment it's used.
+  racerRuns: {
+    text: n => `Finish ${n} Daily Racer run${n === 1 ? '' : 's'} (practice counts)`,
+    uncommon: [1, 2], rare: [3],
+    legendary: [4],
+  },
+  // Purple is the whole field's best for that sector — everyone's time today,
+  // your own included. Hardest thing in the game to ask for, so the ladder
+  // stops well short of the twelve that are theoretically on offer: the first
+  // run of an empty board can't produce one at all (there is no field to beat
+  // yet), and a target only reachable by racing after other people is a
+  // lottery on when you opened the app, not a challenge.
+  racerPurples: {
+    text: n => (n === 1 ? 'Set a purple sector in Daily Racer' : `Set ${n} purple sectors in Daily Racer`),
+    uncommon: [1, 2], rare: [3, 4],
+    legendary: [5, 6, 8],
+  },
+  // Three sectors to a lap, so three is both the ceiling and a perfect run.
+  racerPurpleRun: {
+    text: n => (n === 3
+      ? 'Take all three sectors purple in a single run'
+      : `Set ${n} purple sector${n === 1 ? '' : 's'} in a single run`),
+    uncommon: [1], rare: [2],
+    legendary: [3],
+  },
+  // Green is beating your OWN best today — the everyday version, and the one
+  // that rewards sticking with a track. Twelve is every sector of every run
+  // improved on the last, which is a real day's work but an honest one.
+  racerGreens: {
+    text: n => `Set ${n} green sectors in Daily Racer`,
+    uncommon: [3, 4, 5], rare: [6, 7, 8, 9],
+    legendary: [10, 11, 12],
+  },
 };
 
 /** How many of each difficulty the catalogue holds. */
-export const CHALLENGES_PER_TIER = 100;
+export const CHALLENGES_PER_TIER = 108;
 
 /**
  * The catalogue, expanded. Ids are `tier_metric_target`, which is unique by

@@ -3,7 +3,7 @@ import { signOut } from "firebase/auth";
 import { auth } from "../firebase";
 import { useNavigate } from "react-router-dom";
 import { getSoundEnabled, setSoundEnabled } from "../utils/preferences";
-import { adminListUsers, adminGrantCoins, adminResetBonus, adminResetCoins, canClaimDailyBonus } from "../utils/coins";
+import { adminListUsers, adminGrantCoins, adminResetBonus, adminResetCoins, canClaimDailyBonus, IMPLAUSIBLE_BALANCE } from "../utils/coins";
 import { isAdmin, isRealAdmin, isViewingAsPlayer, setViewingAsPlayer, listenGameStatus, setGameStatus, statusFor, GAME_STATUSES, listenBetaEmails, setBetaEmails } from "../utils/admin";
 import { resetDailyGolfScore } from "../utils/dailyGolf";
 import { resetDailyRacerTime, clearLocalRacerPractice } from "../utils/dailyRacer";
@@ -119,8 +119,12 @@ export default function SettingsPage() {
   const [audit, setAudit] = useState(null);           // null until run
   const [auditBusy, setAuditBusy] = useState(false);
 
-  const loadCoinUsers = async () => {
-    try { setCoinUsers(await adminListUsers()); } catch { setCoinUsers([]); }
+  // Alphabetical by default; by balance when hunting for the balances that
+  // don't add up — a runaway one is invisible in an alphabetical list.
+  const [coinSort, setCoinSort] = useState('name');
+  const loadCoinUsers = async (sort = coinSort) => {
+    setCoinSort(sort);
+    try { setCoinUsers(await adminListUsers(100, sort)); } catch { setCoinUsers([]); }
   };
 
   const handleGrant = async (uid, amount) => {
@@ -352,10 +356,30 @@ export default function SettingsPage() {
                 and practice best), so they can replay.
               </span>
               {coinUsers === null ? (
-                <button className="admin-status-btn" onClick={loadCoinUsers}>Load Players</button>
+                <button className="admin-status-btn" onClick={() => loadCoinUsers('name')}>Load Players</button>
               ) : coinUsers.length === 0 ? (
                 <span className="settings-toggle-hint">No players found.</span>
-              ) : coinUsers.map(u => (
+              ) : <>
+                <div style={{ display: 'flex', gap: 6 }}>
+                  <button
+                    className="admin-status-btn"
+                    style={{ flex: 1, opacity: coinSort === 'name' ? 1 : 0.55 }}
+                    onClick={() => loadCoinUsers('name')}
+                  >By name</button>
+                  <button
+                    className="admin-status-btn"
+                    style={{ flex: 1, opacity: coinSort === 'coins' ? 1 : 0.55 }}
+                    onClick={() => loadCoinUsers('coins')}
+                  >Richest first</button>
+                </div>
+                {coinSort === 'coins' && (
+                  <span className="settings-toggle-hint">
+                    Anything flagged ⚠ is above {IMPLAUSIBLE_BALANCE.toLocaleString()} — more than
+                    honest play explains. Not proof on its own, but worth asking about.
+                  </span>
+                )}
+              </> }
+              {coinUsers !== null && coinUsers.map(u => (
                 <div key={u.uid} style={{
                   display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap',
                   padding: '6px 8px', borderRadius: 8, background: 'rgba(255,255,255,0.04)',
@@ -364,8 +388,12 @@ export default function SettingsPage() {
                   <span style={{ flex: 1, minWidth: 90, fontSize: '0.85rem', fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                     {u.displayName || u.uid.slice(0, 8)}
                   </span>
-                  <span style={{ fontSize: '0.8rem', color: 'var(--gold-bright, #f0cf8c)', fontWeight: 700 }}>
-                    🪙 {typeof u.coins === 'number' ? u.coins : '—'}
+                  <span style={{
+                    fontSize: '0.8rem', fontWeight: 700,
+                    color: (u.coins || 0) >= IMPLAUSIBLE_BALANCE ? '#f87171' : 'var(--gold-bright, #f0cf8c)',
+                  }}>
+                    {(u.coins || 0) >= IMPLAUSIBLE_BALANCE ? '⚠ ' : ''}
+                    🪙 {typeof u.coins === 'number' ? u.coins.toLocaleString() : '—'}
                   </span>
                   <button className="admin-status-btn" disabled={coinBusy === u.uid} onClick={() => handleGrant(u.uid, 100)}>+100</button>
                   <button className="admin-status-btn" disabled={coinBusy === u.uid} onClick={() => handleGrant(u.uid, 1000)}>+1000</button>

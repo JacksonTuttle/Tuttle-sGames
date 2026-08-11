@@ -90,6 +90,12 @@ describe('the catalogue', () => {
       golfHoles: 84, golfPars: 42, golfBirdies: 20, golfEagles: 5, golfAlbatross: 2,
       golfRounds: 14, cardGames: 32, cardWins: 18, humanWins: 8,
       casinoPlays: 300, slotsSpins: 260, crapsRolls: 220, rouletteSpins: 220,
+      // Daily Racer allows ONE official run and THREE practice attempts, so
+      // four finished runs is the whole day. A lap has three sectors, hence
+      // twelve. These are hard limits the game enforces, not estimates of how
+      // much someone might feel like playing — which is exactly why the racer
+      // ladders have to be checked against them.
+      racerRuns: 4, racerPurples: 12, racerPurpleRun: 3, racerGreens: 12,
     };
     for (const c of BASE_CHALLENGES) {
       expect(CEILING[c.metric], `${c.metric} has no day-ceiling on record`).toBeGreaterThan(0);
@@ -153,21 +159,47 @@ describe('the catalogue', () => {
     }
   });
 
-  it('asks nothing about loot boxes or Daily Racer', () => {
-    // Removed by request. Checked on the METRIC rather than on the wording,
-    // because a challenge can only ask for what a metric reports — no metric,
-    // no way back in, including through the admin's add form.
+  it('asks nothing about loot boxes, and never the old racer shape again', () => {
+    // Loot boxes were removed by request and stay removed. Daily Racer came
+    // BACK by request, but not as it was: `racerRaces`/`reportRace` was
+    // exported and called from nowhere, which left fifteen challenges quietly
+    // unfinishable. Those names are barred so the broken shape can't return
+    // under its old identity while looking like it works.
     const gone = ['racerRaces', 'lootOpens', 'lootItems'];
     for (const metric of gone) {
       expect(METRIC_IDS, `${metric} is still on offer`).not.toContain(metric);
       expect(BASE_CHALLENGES.some(c => c.metric === metric), `${metric} still has challenges`)
         .toBe(false);
     }
-    // And the hooks went with them — a hook feeding a metric nothing asks for
-    // is dead wiring that reads like a live feature.
-    for (const fn of ['reportRace', 'reportLootOpen']) {
+    for (const fn of ['reportRace(', 'reportLootOpen']) {
       expect(hooks, `${fn} still exists with nothing to feed`).not.toContain(fn);
     }
+  });
+
+  it('asks about Daily Racer sectors, and lets practice runs count', () => {
+    // The request was specifically for purple-sector challenges, and
+    // specifically that practice should count — the official run is once a
+    // day, so a challenge keyed to it alone is unattemptable the moment it's
+    // used.
+    for (const metric of ['racerRuns', 'racerPurples', 'racerPurpleRun', 'racerGreens']) {
+      expect(METRIC_IDS, `${metric} is missing`).toContain(metric);
+      expect(BASE_CHALLENGES.some(c => c.metric === metric), `${metric} has no challenges`).toBe(true);
+    }
+    // "Three purples in one run" must be a high-water mark, not a running
+    // total, or three separate purples would read as a perfect lap.
+    expect(METRICS.racerPurpleRun.mode).toBe('best');
+    expect(METRICS.racerPurples.mode).toBe('sum');
+    // A lap has three sectors, so nothing may ask for a fourth.
+    const topPurpleRun = Math.max(...BASE_CHALLENGES.filter(c => c.metric === 'racerPurpleRun').map(c => c.target));
+    expect(topPurpleRun).toBe(3);
+
+    // The call site must sit OUTSIDE the official-run branch. If it moved
+    // inside, every one of these would be attemptable once a day.
+    const game = fs.readFileSync('src/pages/games/dailyRacer/DailyRacerGame.jsx', 'utf8');
+    const call = game.indexOf('reportRacerRun(');
+    const officialOnly = game.indexOf('if (!isPracticeRef.current && user) {');
+    expect(call, 'no game calls reportRacerRun').toBeGreaterThan(-1);
+    expect(call, 'the racer hook only fires on official runs').toBeLessThan(officialOnly);
   });
 
   it('pays a real loot box for each difficulty', () => {
@@ -321,10 +353,22 @@ describe("resetting today's challenges", () => {
   const reset = (nonce) => ({ reroll: nonce, rerollDate: day });
 
   it('gives a different three than the schedule would have', () => {
+    // Measured across many nonces rather than asserted on one. A reroll draws
+    // from the pool at large, so it lands back on the same challenge about
+    // once in every pool-size draws — with one nonce this test was a coin
+    // flip that happened to be passing, and it started failing the moment the
+    // pool grew. A broken reroll scores zero here; a working one scores ~99%,
+    // so the floor separates them with room to spare.
     const before = dailyChallenges(day);
-    const after = dailyChallenges(day, reset('abc123'));
-    const changed = CHALLENGE_TIER_IDS.filter(t => after[t].id !== before[t].id);
-    expect(changed, 'the reset changed nothing').toEqual(CHALLENGE_TIER_IDS);
+    const N = 300;
+    const changed = Object.fromEntries(CHALLENGE_TIER_IDS.map(t => [t, 0]));
+    for (let i = 0; i < N; i++) {
+      const after = dailyChallenges(day, reset(`nonce-${i}`));
+      for (const t of CHALLENGE_TIER_IDS) if (after[t].id !== before[t].id) changed[t]++;
+    }
+    for (const t of CHALLENGE_TIER_IDS) {
+      expect(changed[t] / N, `${t} barely moves on a reset`).toBeGreaterThan(0.9);
+    }
   });
 
   it('is the same three for everyone, so nobody gets a private set', () => {

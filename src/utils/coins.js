@@ -191,12 +191,26 @@ export async function claimDailyBonus(uid, _retried = false) {
 // ── ADMIN TOOLS ───────────────────────────────────────────────────────────────
 // (Writes to other users' docs require the admin-update clause in the rules.)
 
-/** Admin: list users for the coin-management panel (sorted by name). */
-export async function adminListUsers(max = 100) {
+/**
+ * A balance no amount of honest play explains, and therefore worth a look.
+ *
+ * Everything outside the casino is capped at 25,000 a day, and the casino is
+ * now capped at a net 1,000,000 a day (see gamblingLedger.js). Reaching this
+ * legitimately would take months of maxing both, every single day. It is not
+ * proof of anything — it is the line above which a balance deserves an
+ * explanation.
+ */
+export const IMPLAUSIBLE_BALANCE = 10000000;
+
+/** Admin: list users for the coin-management panel. Sorted by name by
+ *  default; by balance when you're hunting for the ones that don't add up,
+ *  since a runaway balance is invisible in an alphabetical list. */
+export async function adminListUsers(max = 100, sort = 'name') {
   const snap = await getDocs(query(collection(db, 'users'), limit(max)));
-  return snap.docs
-    .map(d => ({ uid: d.id, ...d.data() }))
-    .sort((a, b) => (a.displayName || '').localeCompare(b.displayName || ''));
+  const users = snap.docs.map(d => ({ uid: d.id, ...d.data() }));
+  return sort === 'coins'
+    ? users.sort((a, b) => (b.coins || 0) - (a.coins || 0))
+    : users.sort((a, b) => (a.displayName || '').localeCompare(b.displayName || ''));
 }
 
 /** Admin: grant (or deduct) coins on any user's balance, clamped at 0. */

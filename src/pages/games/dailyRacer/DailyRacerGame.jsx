@@ -28,6 +28,7 @@ import {
 import { shiftDate } from '../dailyGolf/utils/scoring';
 import { TRACKS } from './utils/tracks';
 import { createRaceState, formatRaceTime, MAX_SPEED, sectorDurations } from './utils/physics';
+import { reportRacerRun } from '../../../utils/challengeHooks';
 import DailyRacerScene from './DailyRacerScene';
 import LoadingDots from '../../../components/LoadingDots';
 import RacerLeaderboard, { CommentBox } from './components/RacerLeaderboard';
@@ -451,6 +452,13 @@ export default function DailyRacerGame() {
       if (isPracticeRef.current) setPracticeCount(c => c + 1);
 
       if (user) {
+        // Challenges, from the same sector colours the results screen shows —
+        // so a purple credited is always a purple the player was shown. This
+        // sits outside the official-run branch below on purpose: practice
+        // counts, or a challenge would be unattemptable once the day's one
+        // official run is gone.
+        reportRacerRun(user.uid, sectorColors || []);
+
         updateRacerBestIfImproved({
           uid: user.uid,
           name: user.displayName || 'Player',

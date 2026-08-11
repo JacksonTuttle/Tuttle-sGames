@@ -46,7 +46,7 @@ service cloud.firestore {
               'inventory', 'equipped', 'lastGolfRetryDate', 'lastRacerRetryDate',
               'pendingCustomTag', 'guest',
               'chDate', 'chProg', 'chClaimed', 'chClaimedIds', 'chLastClaimAt', 'freeBoxes',
-              'mktRef', 'mktAt'];
+              'mktRef', 'mktAt', 'gambDay', 'gambNet'];
     }
 
     // Shop catalog prices — must match SHOP_ITEMS in src/utils/shop.js.
@@ -468,7 +468,44 @@ service cloud.firestore {
     // of a flat number, plus a flat floor so small balances aren't
     // over-constrained. A loss can never exceed what was at risk, which can
     // never exceed the balance itself.
-    function isValidGamblingRoll(before, after, atField, mult) {
+    // The UTC day, as one number, derived from server time. The point is that
+    // it CANNOT be chosen by the client: a ledger the writer can reset is not
+    // a ledger. Deliberately UTC rather than Central — this is an abuse bound,
+    // not a daily bonus, so it does not need to agree with the player's idea
+    // of midnight, it only needs to advance exactly once every 24 hours.
+    function gambDay() {
+      return request.time.year() * 10000 + request.time.month() * 100 + request.time.day();
+    }
+
+    // Running net for the day: every gambling write, win or lose, moves it.
+    // Losses pull it back down, so a long honest session that wins and loses
+    // in turn stays near zero and never approaches the ceiling; only a stream
+    // of pure gains climbs.
+    //
+    // THIS is the bound that matters. A per-write limit scaled to the player's
+    // own balance — which is what used to be here alone — bounds one write and
+    // nothing else: each win raises the balance, so the next allowed win is
+    // larger again. At the slots multiplier that took 100 coins past a billion
+    // in three writes. A daily ceiling cannot be compounded past, however many
+    // writes are sent and however fast.
+    function gambleLedgerOk(before, after, dCoins) {
+      let today = gambDay();
+      let prior = before.get('gambDay', 0) == today ? before.get('gambNet', 0) : 0;
+      return after.get('gambDay', 0) == today
+        && after.get('gambNet', 0) == prior + dCoins
+        && after.get('gambNet', 0) <= dailyGamblingCap();
+    }
+
+    // 40x the whole rest of the game's daily earn cap. No honest session comes
+    // near it; it exists to make the worst case a number somebody can look at
+    // and undo, rather than an unbounded one.
+    function dailyGamblingCap() { return 1000000; }
+
+    // `mult` bounds a win against what was plausibly at stake; `maxWin` is the
+    // hard ceiling for a single settlement of this game — for slots that is
+    // exactly MAX_WIN_MULT (500) x the largest bet the machine offers (500),
+    // so no legitimate spin is refused and nothing beyond one is admitted.
+    function isValidGamblingRoll(before, after, atField, mult, maxWin) {
       let dCoins = after.get('coins', 100) - before.get('coins', 100);
       let bal = before.get('coins', 100);
       let prevAt = before.get(atField, timestamp.date(1970, 1, 1));
@@ -476,7 +513,9 @@ service cloud.firestore {
         && request.time > prevAt + duration.value(1, 's');
       return dCoins >= -bal - 10
         && dCoins <= bal * mult + 5000
-        && cooledDown;
+        && dCoins <= maxWin
+        && cooledDown
+        && gambleLedgerOk(before, after, dCoins);
     }
 
     // Daily/Weekly Golf hole-result coin award: a fixed per-hole reward for
@@ -926,9 +965,16 @@ service cloud.firestore {
         // start collecting friend requests.
         || (affected.hasOnly(['guest']) && isGuest() && after.get('guest', false) == true)
         || (!isGuest() && (
-        (affected.hasOnly(['coins', 'crapsLastRollAt']) && isValidGamblingRoll(before, after, 'crapsLastRollAt', 10))
-        || (affected.hasOnly(['coins', 'rouletteLastSpinAt']) && isValidGamblingRoll(before, after, 'rouletteLastSpinAt', 40))
-        || (affected.hasOnly(['coins', 'slotsLastSpinAt']) && isValidGamblingRoll(before, after, 'slotsLastSpinAt', 500))
+        (affected.hasOnly(['coins', 'crapsLastRollAt', 'gambDay', 'gambNet'])
+              && isValidGamblingRoll(before, after, 'crapsLastRollAt', 10, 1000000))
+        || (affected.hasOnly(['coins', 'rouletteLastSpinAt', 'gambDay', 'gambNet'])
+              && isValidGamblingRoll(before, after, 'rouletteLastSpinAt', 40, 1000000))
+        // Slots is the one game whose bet is capped by the machine rather than
+        // by the player's balance, so its true maximum is a constant: 500x the
+        // largest of BET_OPTIONS, which is 500. It used to be allowed 500x the
+        // BALANCE, which is where the trouble came from.
+        || (affected.hasOnly(['coins', 'slotsLastSpinAt', 'gambDay', 'gambNet'])
+              && isValidGamblingRoll(before, after, 'slotsLastSpinAt', 500, 250000))
         || (affected.hasOnly(['coins', 'inventory']) && isValidShopPurchase(before, after))
         || (affected.hasOnly(['coins', 'pendingCustomTag']) && isValidCustomTagRequest(before, after))
         || (affected.hasOnly(['equipped']) && isValidEquip(after))
