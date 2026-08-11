@@ -45,7 +45,8 @@ service cloud.firestore {
               'slotsJackpotWonAt', 'slotsMiniWins', 'slotsMinorWins', 'slotsMajorWins', 'slotsGrandWins',
               'inventory', 'equipped', 'lastGolfRetryDate', 'lastRacerRetryDate',
               'pendingCustomTag', 'guest',
-              'chDate', 'chProg', 'chClaimed', 'chClaimedIds', 'chLastClaimAt', 'freeBoxes'];
+              'chDate', 'chProg', 'chClaimed', 'chClaimedIds', 'chLastClaimAt', 'freeBoxes',
+              'mktRef', 'mktAt'];
     }
 
     // Shop catalog prices — must match SHOP_ITEMS in src/utils/shop.js.
@@ -781,6 +782,126 @@ service cloud.firestore {
       return dCoins == pot.get('amount', 250000) && dGrand == 1 && cooledDown;
     }
 
+    // ── MARKETPLACE ────────────────────────────────────────────────────────
+    // Players selling and trading to each other. The full reasoning lives in
+    // the header of src/utils/marketplace.js; the part that matters here is
+    // that rules CANNOT bind two documents' writes together, so each half of a
+    // sale is judged alone, against the state before the batch.
+    //
+    // The shape that makes that survivable: listing an item REMOVES it from
+    // the seller's inventory, so for the whole life of a listing nobody holds
+    // the item. Every write below either takes something away from the person
+    // making it (needs no proof) or hands something over (must point at a
+    // listing that justifies it, via `mktRef`).
+
+    function mktCooled(before, after) {
+      return request.time == after.get('mktAt', timestamp.date(1970, 1, 1))
+        && request.time > before.get('mktAt', timestamp.date(1970, 1, 1)) + duration.value(3, 's');
+    }
+
+    // The listing a write claims to be acting on. A `mktRef` naming a listing
+    // that does not exist makes this error, and an erroring rule denies —
+    // which is exactly the answer a forged reference deserves.
+    function mktListing(after) {
+      return get(/databases/$(database)/documents/listings/$(after.get('mktRef', 'none'))).data;
+    }
+
+    // Is the seller still holding the item they listed? They must not be. This
+    // is what makes the escrow real rather than merely intended: it catches a
+    // listing created without the matching removal, AND a cancel that took the
+    // item back without deleting the listing — which would otherwise leave an
+    // open listing for an item its seller still owns, and sell a second copy.
+    function mktEscrowed(listing) {
+      return !get(/databases/$(database)/documents/users/$(listing.get('sellerUid', 'none')))
+        .data.get('inventory', []).hasAny([listing.get('itemId', 'none')]);
+    }
+
+    // Putting an item up. Only ever removes, so there is nothing to prove and
+    // no listing to read — just as well, since the listing is created in this
+    // same batch and does not exist yet to be read. Tags are excluded because
+    // their ownership lives in shopTags, not in the inventory array, and this
+    // path cannot move it.
+    function isValidMarketList(before, after) {
+      let oldInv = before.get('inventory', []);
+      let newInv = after.get('inventory', []);
+      let removed = oldInv.removeAll(newInv);
+      return newInv.size() == oldInv.size() - 1
+        && oldInv.hasAll(newInv)
+        && removed.size() == 1
+        && !(removed[0] in tagIds())
+        && !removed[0].matches('^customtag_[a-z0-9]+$')
+        && isValidEquip(after);
+    }
+
+    // An item arriving: either your own listing coming back down, or the item
+    // somebody handed over in a trade you posted. Both are yours to receive
+    // only because the listing says you are its seller.
+    function isValidMarketGrant(before, after) {
+      let l = mktListing(after);
+      let oldInv = before.get('inventory', []);
+      let newInv = after.get('inventory', []);
+      let added = newInv.removeAll(oldInv);
+      return l.get('sellerUid', '') == request.auth.uid
+        && newInv.size() == oldInv.size() + 1
+        && newInv.hasAll(oldInv)
+        && added.size() == 1
+        && ((l.get('status', '') == 'open' && added[0] == l.get('itemId', ''))
+            || (l.get('status', '') == 'sold' && l.get('kind', '') == 'trade'
+                && added[0] == l.get('wantItemId', '')));
+    }
+
+    // Buying for coins: the balance falls by exactly the listed price and
+    // exactly the listed item arrives.
+    function isValidMarketBuy(before, after) {
+      let l = mktListing(after);
+      let oldInv = before.get('inventory', []);
+      let newInv = after.get('inventory', []);
+      let added = newInv.removeAll(oldInv);
+      return l.get('status', '') == 'open'
+        && l.get('kind', '') == 'coins'
+        && l.get('sellerUid', '') != request.auth.uid
+        && newInv.size() == oldInv.size() + 1
+        && newInv.hasAll(oldInv)
+        && added.size() == 1
+        && added[0] == l.get('itemId', '')
+        && after.get('coins', 100) == before.get('coins', 100) - l.get('price', 0)
+        && mktEscrowed(l);
+    }
+
+    // Taking a trade: the requested item out, the offered item in, nothing
+    // else. Both halves are on the taker's own doc, so this side really is
+    // atomic — the seller's half is the collect below.
+    function isValidMarketTake(before, after) {
+      let l = mktListing(after);
+      let oldInv = before.get('inventory', []);
+      let newInv = after.get('inventory', []);
+      let added = newInv.removeAll(oldInv);
+      let removed = oldInv.removeAll(newInv);
+      return l.get('status', '') == 'open'
+        && l.get('kind', '') == 'trade'
+        && l.get('sellerUid', '') != request.auth.uid
+        && newInv.size() == oldInv.size()
+        && added.size() == 1
+        && removed.size() == 1
+        && added[0] == l.get('itemId', '')
+        && removed[0] == l.get('wantItemId', '')
+        && !(removed[0] in tagIds())
+        && !removed[0].matches('^customtag_[a-z0-9]+$')
+        && isValidEquip(after)
+        && mktEscrowed(l);
+    }
+
+    // The seller taking delivery of a sale. The listing is deleted in the same
+    // batch, which is what makes this a one-shot: a replay finds no listing to
+    // read and errors out.
+    function isValidMarketCollectCoins(before, after) {
+      let l = mktListing(after);
+      return l.get('sellerUid', '') == request.auth.uid
+        && l.get('status', '') == 'sold'
+        && l.get('kind', '') == 'coins'
+        && after.get('coins', 100) == before.get('coins', 100) + l.get('price', 0);
+    }
+
     // Single entry point for every self-write to users/{uid}: computes the
     // changed-field set ONCE (see cost note above `isValidTagResell`) and
     // dispatches to whichever narrow validator matches that shape. Ordered
@@ -843,6 +964,22 @@ service cloud.firestore {
               && isValidPlacementCatchupG(before, after, ['racerWins', 'racerRunnerUps', 'racerThirds'], 'racerPlacementsThrough', [5000, 2500, 1000], 14))
         || (affected.hasOnly(['wordHuntWins', 'wordHuntRunnerUps', 'wordHuntThirds', 'wordHuntPlacementsThrough', 'coins'])
               && isValidPlacementCatchupG(before, after, ['wordHuntWins', 'wordHuntRunnerUps', 'wordHuntThirds'], 'wordHuntPlacementsThrough', [5000, 2500, 1000], 14))
+        // Marketplace, deliberately LAST. These are the only branches here
+        // that read other documents, so they are the most expensive to
+        // evaluate — and `||` stops at the first true, which means every
+        // branch above short-circuits before paying for any of this. Adding
+        // them here costs existing writes nothing; if anything ever does run
+        // out of Firestore's 1000-expression budget it will be a market write,
+        // not a game one. (See the budget note above isValidTagResell for what
+        // that failure looked like the last time it happened.)
+        || (affected.hasOnly(['inventory', 'equipped', 'mktRef', 'mktAt']) && mktCooled(before, after)
+              && (isValidMarketList(before, after)
+                  || isValidMarketGrant(before, after)
+                  || isValidMarketTake(before, after)))
+        || (affected.hasOnly(['coins', 'inventory', 'mktRef', 'mktAt']) && mktCooled(before, after)
+              && isValidMarketBuy(before, after))
+        || (affected.hasOnly(['coins', 'mktRef', 'mktAt']) && mktCooled(before, after)
+              && isValidMarketCollectCoins(before, after))
         ));
     }
 
@@ -918,6 +1055,64 @@ service cloud.firestore {
       allow update: if request.auth != null
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['friendUids']);
       // (the admin full-access grant is at the TOP of this block — see there)
+    }
+
+    // ── MARKETPLACE LISTINGS ─────────────────────────────────────────────────
+    // One doc per item up for sale. The id is `{sellerUid}__{itemId}` and
+    // creates are create-only, so "the same item listed twice" is not a check
+    // that can be forgotten — it is a document id that cannot exist twice.
+    //
+    // The item itself is escrowed: it left the seller's inventory when this
+    // was created, and it exists nowhere else until this doc is consumed.
+    match /listings/{listingId} {
+      // Everyone browses the market.
+      allow read: if request.auth != null;
+
+      // Creating one proves ownership the only way a rule can — by reading the
+      // seller's inventory as it stands before this batch. The matching
+      // removal rides along in the same batch and is judged on its own; it
+      // only ever takes something away, so it needs no proof.
+      allow create: if request.auth != null && !isGuest()
+        && request.resource.data.get('sellerUid', '') == request.auth.uid
+        && listingId == request.auth.uid + '__' + request.resource.data.get('itemId', '')
+        && request.resource.data.get('status', '') == 'open'
+        && request.resource.data.get('createdAt', timestamp.date(1970, 1, 1)) == request.time
+        && request.resource.data.keys().hasOnly(['sellerUid', 'sellerName', 'itemId',
+              'kind', 'price', 'wantItemId', 'status', 'createdAt'])
+        && (
+          // A price the seller picked. Capped not because anything is "worth"
+          // less, but because one forged sold-flag mints this much — see the
+          // header of src/utils/marketplace.js.
+          (request.resource.data.get('kind', '') == 'coins'
+            && request.resource.data.get('price', 0) >= 1
+            && request.resource.data.get('price', 0) <= 1000000
+            && request.resource.data.get('wantItemId', '') == '')
+          // Or an item swap, which moves no coins at all.
+          || (request.resource.data.get('kind', '') == 'trade'
+            && request.resource.data.get('price', 0) == 0
+            && request.resource.data.get('wantItemId', '') != ''
+            && request.resource.data.get('wantItemId', '') != request.resource.data.get('itemId', ''))
+        )
+        && get(/databases/$(database)/documents/users/$(request.auth.uid))
+             .data.get('inventory', []).hasAny([request.resource.data.get('itemId', '')]);
+
+      // The one update: a buyer flipping it to sold and signing their name to
+      // it. Open to sold only, never back, and never by the seller.
+      allow update: if request.auth != null && !isGuest()
+        && resource.data.get('status', '') == 'open'
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['status', 'buyerUid', 'buyerName', 'soldAt'])
+        && request.resource.data.get('status', '') == 'sold'
+        && request.resource.data.get('buyerUid', '') == request.auth.uid
+        && request.resource.data.get('buyerUid', '') != resource.data.get('sellerUid', '')
+        && request.resource.data.get('soldAt', timestamp.date(1970, 1, 1)) == request.time;
+
+      // Consumed by its seller — taking it down, or taking delivery. Whatever
+      // that write hands them is judged on their own doc, against this listing
+      // as it stands right now. An admin can also remove one, which destroys
+      // the escrowed item; the button says so.
+      allow delete: if request.auth != null
+        && (resource.data.get('sellerUid', '') == request.auth.uid || isAdminEmail());
     }
 
     // ── SLOTS PROGRESSIVE JACKPOT ────────────────────────────────────────────

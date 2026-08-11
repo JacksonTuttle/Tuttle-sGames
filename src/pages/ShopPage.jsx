@@ -20,6 +20,7 @@ import { arrayUnion, updateDoc } from 'firebase/firestore';
 import { isAdmin } from '../utils/admin';
 import { freeBoxCount } from '../utils/challengeProgress';
 import ChallengeAdmin from '../components/ChallengeAdmin';
+import Marketplace from '../components/Marketplace';
 import ItemPreview from '../components/ItemPreview';
 import { dailyShopFor, isOnSale, isRotatingType, SHOP_SLOTS_PER_TYPE } from '../utils/dailyShop';
 import { todayDateStr } from '../utils/dailyGolf';
@@ -62,7 +63,7 @@ export default function ShopPage() {
   const user = auth.currentUser;
   const uid = user?.uid;
 
-  const [tab, setTab] = useState('shop'); // shop | inventory
+  const [tab, setTab] = useState('shop'); // shop | inventory | market
   const [me, setMe] = useState(null);     // my user doc (coins/inventory/equipped)
   const [tagClaims, setTagClaims] = useState({});
   const [confirmItem, setConfirmItem] = useState(null);
@@ -291,13 +292,18 @@ export default function ShopPage() {
         <button className={tab === 'inventory' ? 'active' : ''} onClick={() => setTab('inventory')}>
           Inventory{inventory.length > 0 && ` (${inventory.length})`}
         </button>
-        <button
-          className="shop-expand-all"
-          onClick={() => setAllGroups(!anyOpen)}
-          title={anyOpen ? 'Collapse every section' : 'Open every section'}
-        >
-          {anyOpen ? 'Collapse all' : 'Expand all'}
+        <button className={tab === 'market' ? 'active' : ''} onClick={() => setTab('market')}>
+          Market
         </button>
+        {tab !== 'market' && (
+          <button
+            className="shop-expand-all"
+            onClick={() => setAllGroups(!anyOpen)}
+            title={anyOpen ? 'Collapse every section' : 'Open every section'}
+          >
+            {anyOpen ? 'Collapse all' : 'Expand all'}
+          </button>
+        )}
       </div>
 
       {tab === 'shop' && (
@@ -538,6 +544,8 @@ export default function ShopPage() {
           })}
         </div>
       )}
+
+      {tab === 'market' && <Marketplace uid={uid} me={me} onToast={showToast} />}
 
       {tab === 'inventory' && (
         inventory.length === 0 ? (

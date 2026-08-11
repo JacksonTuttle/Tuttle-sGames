@@ -1,0 +1,110 @@
+/* Marketplace — player-to-player sales and trades. Leans on the shop's card
+   and chip styles so a listing reads as the same kind of object a shelf item
+   does; only the asking price and the seller line are new. */
+
+.mk-intro {
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(255,255,255,0.04);
+  border: 1px solid rgba(255,255,255,0.09);
+  color: rgba(255,255,255,0.6);
+  font-size: 0.82rem;
+  line-height: 1.5;
+}
+.mk-intro strong { color: rgba(255,255,255,0.85); }
+
+.mk-sell-btn { width: 100%; margin-bottom: 6px; }
+
+.mk-ask {
+  font-size: 0.9rem;
+  color: #4ade80;
+  margin-top: 2px;
+}
+.mk-ask strong { font-weight: 800; }
+
+.mk-seller {
+  font-size: 0.72rem;
+  color: rgba(255,255,255,0.45);
+  margin-top: 2px;
+}
+.mk-dim { color: rgba(255,255,255,0.35); }
+
+.mk-note {
+  margin-top: 4px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: rgba(250,204,21,0.85);
+}
+
+.mk-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: flex-end;
+}
+
+/* ── Picking something to list ─────────────────────────────────────────── */
+.mk-picker, .mk-form { max-width: 420px; }
+
+/* Bounded so a full inventory can't push the close button off a phone. */
+.mk-picker-list {
+  max-height: 46vh;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 4px 0;
+}
+
+.mk-picker-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(255,255,255,0.1);
+  background: rgba(255,255,255,0.04);
+  color: rgba(255,255,255,0.8);
+  font-size: 0.86rem;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+}
+.mk-picker-row:active { background: rgba(255,255,255,0.09); }
+.mk-picker-icon { font-size: 1.2rem; }
+.mk-picker-name { flex: 1; }
+
+/* ── The listing form ──────────────────────────────────────────────────── */
+.mk-mode { margin: 4px 0 12px; }
+
+.mk-label {
+  display: block;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: rgba(255,255,255,0.45);
+  margin-bottom: 6px;
+}
+
+.mk-input {
+  width: 100%;
+  padding: 11px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(255,255,255,0.16);
+  background: rgba(0,0,0,0.3);
+  color: #fff;
+  font-size: 1rem;
+  font-weight: 700;
+}
+.mk-input:focus { outline: none; border-color: rgba(74,222,128,0.6); }
+
+.mk-hint {
+  margin: 8px 0 0;
+  font-size: 0.74rem;
+  line-height: 1.45;
+  color: rgba(255,255,255,0.45);
+}
