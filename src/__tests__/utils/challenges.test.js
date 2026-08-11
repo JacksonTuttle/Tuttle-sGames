@@ -88,9 +88,8 @@ describe('the catalogue', () => {
     const CEILING = {
       whRounds: 40, whWords: 440, whPoints: 22000, whLongWords: 52, whBestWord: 3200,
       golfHoles: 84, golfPars: 42, golfBirdies: 20, golfEagles: 5, golfAlbatross: 2,
-      golfRounds: 14, racerRaces: 36, cardGames: 32, cardWins: 18, humanWins: 8,
-      lootOpens: 36, lootItems: 30, casinoPlays: 300, slotsSpins: 260,
-      crapsRolls: 220, rouletteSpins: 220,
+      golfRounds: 14, cardGames: 32, cardWins: 18, humanWins: 8,
+      casinoPlays: 300, slotsSpins: 260, crapsRolls: 220, rouletteSpins: 220,
     };
     for (const c of BASE_CHALLENGES) {
       expect(CEILING[c.metric], `${c.metric} has no day-ceiling on record`).toBeGreaterThan(0);
@@ -151,6 +150,23 @@ describe('the catalogue', () => {
     // writes the next challenge, and the admin form offers every one of them.
     for (const metric of METRIC_IDS) {
       expect(hooks, `${metric} is offered but never reported`).toContain(`'${metric}'`);
+    }
+  });
+
+  it('asks nothing about loot boxes or Daily Racer', () => {
+    // Removed by request. Checked on the METRIC rather than on the wording,
+    // because a challenge can only ask for what a metric reports — no metric,
+    // no way back in, including through the admin's add form.
+    const gone = ['racerRaces', 'lootOpens', 'lootItems'];
+    for (const metric of gone) {
+      expect(METRIC_IDS, `${metric} is still on offer`).not.toContain(metric);
+      expect(BASE_CHALLENGES.some(c => c.metric === metric), `${metric} still has challenges`)
+        .toBe(false);
+    }
+    // And the hooks went with them — a hook feeding a metric nothing asks for
+    // is dead wiring that reads like a live feature.
+    for (const fn of ['reportRace', 'reportLootOpen']) {
+      expect(hooks, `${fn} still exists with nothing to feed`).not.toContain(fn);
     }
   });
 

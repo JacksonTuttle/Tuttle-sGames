@@ -33,7 +33,6 @@
 import { doc, getDoc, updateDoc, increment, arrayUnion, serverTimestamp } from 'firebase/firestore';
 import { db } from '../firebase';
 import { isGuest } from './guest';
-import { reportLootOpen } from './challengeHooks';
 import { SHOP_ITEMS } from './shop';
 import { DARK_MATTER_IDS, DARK_MATTER_ITEMS, DARK_MATTER_VALUE } from './lootItems';
 
@@ -345,9 +344,5 @@ export async function openLootBox(uid, tier, { free = false } = {}) {
   if (result.kind === 'darkMatter') update.inventory = arrayUnion(...DARK_MATTER_IDS);
   if (free) update[`freeBoxes.${tier.id}`] = increment(-1);
   await updateDoc(userRef, update);
-  // After the write, not before: a box that failed to open — no coins, a
-  // rejected rule — is not a box opened, and must not count toward a
-  // challenge that asks for ten of them.
-  reportLootOpen(uid, result.kind === 'item' || result.kind === 'lucky' || result.kind === 'darkMatter');
   return result;
 }

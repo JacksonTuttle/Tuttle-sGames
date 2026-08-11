@@ -62,12 +62,9 @@ export const METRICS = {
   golfEagles:    { mode: 'sum',  label: 'eagles' },
   golfAlbatross: { mode: 'sum',  label: 'albatrosses' },
   golfRounds:    { mode: 'sum',  label: 'golf rounds' },
-  racerRaces:    { mode: 'sum',  label: 'races' },
   cardGames:     { mode: 'sum',  label: 'card games played' },
   cardWins:      { mode: 'sum',  label: 'card game wins' },
   humanWins:     { mode: 'sum',  label: 'wins against a person' },
-  lootOpens:     { mode: 'sum',  label: 'loot boxes opened' },
-  lootItems:     { mode: 'sum',  label: 'items won from boxes' },
   casinoPlays:   { mode: 'sum',  label: 'casino rounds' },
   slotsSpins:    { mode: 'sum',  label: 'slots spins' },
   crapsRolls:    { mode: 'sum',  label: 'craps rolls' },
@@ -107,23 +104,23 @@ export const isMetric = (id) => Object.hasOwn(METRICS, id);
 const LADDERS = {
   whRounds: {
     text: n => `Finish ${n} Word Hunt round${n === 1 ? '' : 's'}`,
-    uncommon: [1, 2, 3, 4, 5, 6, 7], rare: [9, 10, 11, 12, 13, 14, 16],
-    legendary: [20, 24, 28, 32, 36, 40],
+    uncommon: [1, 2, 3, 4, 5, 6, 7, 8], rare: [9, 10, 11, 12, 13, 14, 15, 16, 17, 18],
+    legendary: [20, 22, 24, 26, 28, 32, 36, 40],
   },
   whWords: {
     text: n => `Find ${n} words in Word Hunt`,
-    uncommon: [10, 15, 20, 25, 30, 35, 40], rare: [60, 75, 90, 105, 120, 140, 160],
-    legendary: [220, 260, 300, 340, 390, 440],
+    uncommon: [8, 10, 12, 15, 18, 20, 25, 30, 35, 40], rare: [45, 55, 65, 75, 90, 105, 120, 140, 160],
+    legendary: [200, 220, 240, 260, 300, 340, 390, 440],
   },
   whPoints: {
     text: n => `Score ${n.toLocaleString()} in a single Word Hunt round`,
-    uncommon: [750, 1000, 1500, 2000, 2500, 3000, 3500], rare: [4500, 5500, 6500, 7500, 8500, 9500, 10500],
-    legendary: [12000, 14000, 16000, 18000, 20000, 22000],
+    uncommon: [250, 500, 750, 1000, 1250, 1500, 2000, 2500, 3000, 3500], rare: [4000, 4500, 5500, 6500, 7500, 8500, 9500, 10500],
+    legendary: [11000, 12000, 14000, 16000, 18000, 20000, 22000],
   },
   whLongWords: {
     text: n => `Find ${n} word${n === 1 ? '' : 's'} of 6 letters or more`,
-    uncommon: [1, 2, 3, 4, 5, 6, 7], rare: [9, 11, 13, 15, 17, 20],
-    legendary: [24, 28, 32, 38, 45, 52],
+    uncommon: [1, 2, 3, 4, 5, 6, 7, 8], rare: [9, 10, 11, 13, 15, 17, 20],
+    legendary: [22, 24, 28, 32, 38, 45, 52],
   },
   whBestWord: {
     // Word scores double per letter, so the only reachable targets are the
@@ -134,18 +131,18 @@ const LADDERS = {
   },
   golfHoles: {
     text: n => `Play ${n} holes of golf`,
-    uncommon: [2, 3, 4, 6, 9, 12, 15], rare: [18, 22, 26, 30, 34, 40],
-    legendary: [48, 54, 60, 66, 72, 84],
+    uncommon: [1, 2, 3, 4, 5, 6, 8, 10, 12, 15], rare: [18, 20, 22, 26, 30, 34, 40],
+    legendary: [42, 48, 54, 60, 66, 72, 84],
   },
   golfPars: {
     text: n => `Make par or better on ${n} hole${n === 1 ? '' : 's'}`,
-    uncommon: [1, 2, 3, 4, 5, 6, 7], rare: [9, 11, 13, 15, 17, 19],
-    legendary: [22, 26, 30, 34, 38, 42],
+    uncommon: [1, 2, 3, 4, 5, 6, 7, 8], rare: [9, 10, 11, 13, 15, 17, 19],
+    legendary: [20, 22, 26, 30, 34, 38, 42],
   },
   golfBirdies: {
     text: n => `Make ${n} birdie${n === 1 ? '' : 's'}`,
     uncommon: [1, 2, 3], rare: [4, 5, 6, 7, 8],
-    legendary: [10, 12, 14, 16, 20],
+    legendary: [9, 10, 12, 14, 16, 20],
   },
   golfEagles: {
     text: n => `Make ${n} eagle${n === 1 ? '' : 's'}`,
@@ -162,20 +159,15 @@ const LADDERS = {
     uncommon: [1, 2, 3], rare: [4, 5, 6, 7],
     legendary: [8, 10, 12, 14],
   },
-  racerRaces: {
-    text: n => `Finish ${n} race${n === 1 ? '' : 's'} in Daily Racer`,
-    uncommon: [1, 2, 3, 4, 5, 6], rare: [7, 9, 11, 13, 15],
-    legendary: [18, 21, 25, 30, 36],
-  },
   cardGames: {
     text: n => `Play ${n} card game${n === 1 ? '' : 's'}`,
-    uncommon: [1, 2, 3, 4, 5, 6], rare: [7, 9, 11, 13, 15],
-    legendary: [18, 21, 24, 28, 32],
+    uncommon: [1, 2, 3, 4, 5, 6], rare: [7, 8, 9, 11, 13, 15],
+    legendary: [16, 18, 21, 24, 28, 32],
   },
   cardWins: {
     text: n => `Win ${n} card game${n === 1 ? '' : 's'}`,
     uncommon: [1, 2, 3], rare: [4, 5, 6, 7, 8],
-    legendary: [10, 12, 14, 16, 18],
+    legendary: [9, 10, 12, 14, 16, 18],
   },
   humanWins: {
     // Needs someone else online, so never an Easy.
@@ -183,35 +175,25 @@ const LADDERS = {
     uncommon: [], rare: [1, 2, 3],
     legendary: [4, 5, 6, 8],
   },
-  lootOpens: {
-    text: n => `Open ${n} loot box${n === 1 ? '' : 'es'}`,
-    uncommon: [1, 2, 3, 4, 5, 6], rare: [7, 9, 11, 13, 15],
-    legendary: [18, 22, 26, 30, 36],
-  },
-  lootItems: {
-    text: n => `Win ${n} item${n === 1 ? '' : 's'} out of loot boxes`,
-    uncommon: [1, 2, 3, 4, 5], rare: [6, 8, 10, 12, 14],
-    legendary: [16, 19, 22, 26, 30],
-  },
   casinoPlays: {
     text: n => `Play ${n} rounds in the casino`,
-    uncommon: [5, 10, 15, 20, 25, 30], rare: [45, 60, 75, 90, 110],
-    legendary: [140, 170, 200, 240, 300],
+    uncommon: [5, 8, 10, 12, 15, 20, 25, 30], rare: [40, 45, 55, 65, 75, 90, 110],
+    legendary: [120, 140, 170, 200, 240, 300],
   },
   slotsSpins: {
     text: n => `Spin the slots ${n} times`,
-    uncommon: [5, 8, 12, 16, 20, 25], rare: [40, 50, 60, 75, 90],
-    legendary: [120, 150, 180, 220, 260],
+    uncommon: [5, 8, 10, 12, 15, 20, 25], rare: [35, 40, 50, 60, 75, 90],
+    legendary: [100, 120, 150, 180, 220, 260],
   },
   crapsRolls: {
     text: n => `Roll the dice ${n} times in Craps`,
-    uncommon: [5, 8, 12, 16, 20, 25], rare: [35, 45, 55, 65, 80],
-    legendary: [100, 125, 150, 180, 220],
+    uncommon: [5, 8, 10, 12, 15, 20, 25], rare: [30, 35, 45, 55, 65, 80],
+    legendary: [90, 100, 125, 150, 180, 220],
   },
   rouletteSpins: {
     text: n => `Spin the roulette wheel ${n} times`,
-    uncommon: [5, 8, 12, 16, 20, 25], rare: [35, 45, 55, 65, 80],
-    legendary: [100, 125, 150, 180, 220],
+    uncommon: [5, 8, 10, 12, 15, 20, 25], rare: [30, 35, 45, 55, 65, 80],
+    legendary: [90, 100, 125, 150, 180, 220],
   },
 };
 

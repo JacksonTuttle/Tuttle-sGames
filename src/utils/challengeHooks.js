@@ -10,6 +10,11 @@
  * Everything is fire-and-forget. A challenge counter that fails to save must
  * never hold up a result screen or cost anyone a round — bumpChallenge
  * swallows its own errors, and nothing here is awaited.
+ *
+ * Deliberately absent: loot boxes and Daily Racer. Both were reported here
+ * and both were dropped from the catalogue, so their hooks went with them —
+ * a hook feeding a metric no challenge asks for is dead wiring that reads
+ * like a live feature. Putting them back is this file plus a ladder.
  */
 import { bumpChallenge } from './challengeProgress';
 
@@ -49,11 +54,6 @@ export function reportWordHuntRound(uid, points, found = []) {
   if (best > 0) bumpChallenge(uid, 'whBestWord', best);
 }
 
-/** A finished race in Daily Racer. */
-export function reportRace(uid) {
-  bumpChallenge(uid, 'racerRaces', 1);
-}
-
 /**
  * A finished card game. `won` and `vsHuman` come straight from
  * recordGameResult's own view of the game, so "beat a real person" means the
@@ -67,12 +67,6 @@ export function reportCardGame(uid, played, won, vsHuman) {
   if (!won) return;
   bumpChallenge(uid, 'cardWins', 1);
   if (vsHuman) bumpChallenge(uid, 'humanWins', 1);
-}
-
-/** One loot box opened, bought or free — and whether it paid an item. */
-export function reportLootOpen(uid, gotItem = false) {
-  bumpChallenge(uid, 'lootOpens', 1);
-  if (gotItem) bumpChallenge(uid, 'lootItems', 1);
 }
 
 /**
