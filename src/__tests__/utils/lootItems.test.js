@@ -242,14 +242,14 @@ describe('the shop', () => {
     // The rotation is only a promise if the page reads it. Rendering
     // SHOP_ITEMS directly would put all 52 on sale every day and nothing
     // would look wrong.
-    expect(shop).toContain('dailyShopFor(type, shopDate)');
+    expect(shop).toContain('dailyShopFor(type, shopDate, claimedTags)');
     expect(shop).toContain("import { dailyShopFor, isOnSale, isRotatingType, SHOP_SLOTS_PER_TYPE } from '../utils/dailyShop';");
   });
 
   it('refuses a purchase of anything not on the current shelf', () => {
     // The rules cannot check a shuffle, so this is the only thing standing
     // between the rotation and a console call.
-    expect(shop).toContain('if (!isOnSale(item, shopDate))');
+    expect(shop).toContain('if (!isOnSale(item, shopDate, claimedTags))');
   });
 
   it('shows the whole catalogue to an admin, and only to an admin', () => {

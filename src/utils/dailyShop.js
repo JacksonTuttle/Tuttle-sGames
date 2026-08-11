@@ -49,14 +49,20 @@ import { SHOP_ITEMS } from './shop';
 export const SHOP_SLOTS_PER_TYPE = 5;
 
 /**
- * Types that rotate. Tags and retries deliberately don't: a 1-of-1 tag
- * rotating in and out would make claiming one a matter of being awake on
- * the right day, and a retry token is a thing you need on the day you need
- * it, not a cosmetic to collect.
+ * Types that rotate.
+ *
+ * Tags rotate too, with one eye open: they're 1-of-1, so a tag being on the
+ * shelf today and gone tomorrow does mean claiming the one you want is partly
+ * a matter of catching its day. That's a real cost and it's the point — a
+ * shelf that never changes is a shelf there's no reason to look at.
+ *
+ * Retries are the exception that stays put. A retry token isn't a cosmetic to
+ * collect, it's a thing you need on the day you need it, and there are only
+ * two of them anyway.
  */
 export const ROTATING_TYPES = [
   'carSkin', 'golfBall', 'golfTrail', 'holeExplosion',
-  'cardBack', 'profileFrame', 'profileBanner',
+  'cardBack', 'profileFrame', 'profileBanner', 'tag',
 ];
 
 export const isRotatingType = (type) => ROTATING_TYPES.includes(type);
@@ -95,18 +101,38 @@ export function dayIndex(dateStr) {
   return Math.round(ms / 86400000);
 }
 
+const NONE_TAKEN = new Set();
+
+/** A stable cache key for a `taken` set — same ids, same key, any order. */
+function takenKey(taken) {
+  return taken.size ? [...taken].sort().join(',') : '';
+}
+
 /**
  * Everything of one type that can ever appear on a shelf.
  *
  * `lootOnly` is the never-in-the-shop flag, and Dark Matter is the only thing
  * that carries it: it's the rarest set in the game and being able to simply
  * buy it on the right morning would end that.
+ *
+ * `taken` is the other kind of absence, and it exists for tags. Tags are
+ * 1-of-1: once someone claims one it isn't merely off today's shelf, it's out
+ * of circulation, and it has to leave the POOL rather than be filtered off the
+ * shelf afterwards. Filtering afterwards would mean a day whose five happened
+ * to include three claimed tags showed two — and with sixteen tags and people
+ * steadily claiming them, the tag shelf would thin out to nothing while a
+ * dozen unclaimed ones waited their turn. Taking them out of the pool instead
+ * keeps five real, buyable tags on the shelf for as long as five exist.
+ *
+ * Reselling a tag puts it back, which is why this is a live set rather than
+ * something baked in.
  */
-export function rotationPool(type) {
+export function rotationPool(type, taken = NONE_TAKEN) {
   return SHOP_ITEMS
-    .filter(i => i.type === type && !i.lootOnly)
+    .filter(i => i.type === type && !i.lootOnly && !taken.has(i.id))
     .sort((a, b) => (a.id < b.id ? -1 : 1));   // stable input, so the shuffle is the only randomness
 }
+
 
 function shuffled(pool, seed) {
   const rng = mulberry32(seedFromStr(seed));
@@ -118,11 +144,21 @@ function shuffled(pool, seed) {
   return out;
 }
 
-// One entry per type, grown forward on demand. Every shelf is kept, not just
-// the latest, so asking for an old day after a new one doesn't rebuild from
-// scratch — the tests walk years in both directions and the app asks for
-// today after a midnight rollover.
+// One entry per type (and, for tags, per set of already-claimed ones), grown
+// forward on demand. Every shelf is kept, not just the latest, so asking for
+// an old day after a new one doesn't rebuild from scratch — the tests walk
+// years in both directions and the app asks for today after a midnight
+// rollover.
+//
+// A tag being claimed changes the pool and so invalidates that type's whole
+// history. Nothing is invalidated as such: the new pool is simply a different
+// key. Rebuilding a type from day zero is a few thousand comparisons, and
+// claims are rare, so the old entry is left to be evicted rather than tracked.
 const rotations = new Map();
+
+// Claims change rarely, but over a long session they do change, and each one
+// mints a key. Bounded rather than tracked: the cost of a miss is one rebuild.
+const MAX_ROTATIONS = 16;
 
 const NO_SHELF = new Set();
 
@@ -158,11 +194,15 @@ const SPARE_CONTENDERS = 1;
  * eleven and ten the promise holds with the draw quietly narrowing, which is
  * why `slice` is left to shorten rather than being asserted against.
  */
-function shelvesUpTo(type, day) {
-  let state = rotations.get(type);
+function shelvesUpTo(type, day, taken) {
+  const key = `${type}|${takenKey(taken)}`;
+  let state = rotations.get(key);
   if (!state) {
-    state = { pool: rotationPool(type), shelves: [], lastShown: new Map() };
-    rotations.set(type, state);
+    // Oldest-first eviction: a Map iterates in insertion order, so the first
+    // key is the least recently minted. Only tags ever mint more than one.
+    if (rotations.size >= MAX_ROTATIONS) rotations.delete(rotations.keys().next().value);
+    state = { pool: rotationPool(type, taken), shelves: [], lastShown: new Map() };
+    rotations.set(key, state);
   }
   const { pool, shelves, lastShown } = state;
   for (let d = shelves.length; d <= day; d++) {
@@ -170,11 +210,30 @@ function shelvesUpTo(type, day) {
     // queue already buries them behind everything else. This says the promise
     // out loud instead of leaving it to depend on the pool staying large
     // enough that the back of the queue and the front never meet.
-    const yesterday = d > 0 ? new Set(shelves[d - 1].map(i => i.id)) : NO_SHELF;
+    //
+    // Except that below ten it CAN'T stay large enough, and the two promises
+    // collide: five a day over two days is ten slots, so a pool of nine has to
+    // repeat something. Tags reach this as they're claimed — sixteen, then
+    // nine once seven are gone. Given the choice, a full shelf wins over a
+    // pure one: holding four tags out on a day when four are all that's left
+    // to show would be a worse shop than showing one of yesterday's again.
+    //
+    // So below ten the hard filter is dropped and the queue is left to do it.
+    // That is not a weaker version of the same thing — the queue already
+    // sorts yesterday's five last, so it reuses them only after everything
+    // else, which is the fewest repeats the arithmetic allows.
+    const canAvoidRepeats = pool.length >= 2 * SHOP_SLOTS_PER_TYPE;
+    const yesterday = d > 0 && canAvoidRepeats
+      ? new Set(shelves[d - 1].map(i => i.id))
+      : NO_SHELF;
     const contenders = shuffled(pool.filter(i => !yesterday.has(i.id)), `${type}#${d}`)
       // Never shown at all sorts as -1, ahead of anything with a turn behind it.
       .sort((a, b) => (lastShown.get(a.id) ?? -1) - (lastShown.get(b.id) ?? -1))
-      .slice(0, SHOP_SLOTS_PER_TYPE + SPARE_CONTENDERS);
+      // The spare contender is a luxury of a pool with room to spare. Below
+      // ten it actively costs: the six in the hat are then four fresh items
+      // and two of yesterday's, so dropping a fresh one at random shows two
+      // of yesterday where one would have done. Take the oldest five flat.
+      .slice(0, SHOP_SLOTS_PER_TYPE + (canAvoidRepeats ? SPARE_CONTENDERS : 0));
     const shelf = shuffled(contenders, `${type}#${d}~draw`).slice(0, SHOP_SLOTS_PER_TYPE);
     for (const item of shelf) lastShown.set(item.id, d);
     shelves.push(shelf);
@@ -182,25 +241,34 @@ function shelvesUpTo(type, day) {
   return shelves[day];
 }
 
-/** The `type` items on sale on `dateStr`. */
-export function dailyShopFor(type, dateStr) {
-  const pool = rotationPool(type);
+/**
+ * The `type` items on sale on `dateStr`.
+ *
+ * `taken` is the set of ids out of circulation — claimed 1-of-1 tags. Passing
+ * it is what keeps the tag shelf full; see `rotationPool`.
+ */
+export function dailyShopFor(type, dateStr, taken = NONE_TAKEN) {
+  const pool = rotationPool(type, taken);
   // Too small to rotate: five of five is the whole stock, so there is nothing
-  // to hold back and no way to avoid repeating it tomorrow.
+  // to hold back and no way to avoid repeating it tomorrow. Tags reach this
+  // once twelve of the sixteen are claimed, and then the last few simply sit
+  // on the shelf until someone takes them — which is the right end state.
   if (pool.length <= SHOP_SLOTS_PER_TYPE) return pool;
   // Clamped, so a clock set before the epoch shows the opening shelf rather
   // than an empty one or a negative day.
-  return shelvesUpTo(type, Math.max(0, dayIndex(dateStr)));
+  return shelvesUpTo(type, Math.max(0, dayIndex(dateStr)), taken);
 }
 
 /** Every rotating type's shelf for a day: { [type]: item[] }. */
-export function dailyShop(dateStr) {
-  return Object.fromEntries(ROTATING_TYPES.map(t => [t, dailyShopFor(t, dateStr)]));
+export function dailyShop(dateStr, taken = NONE_TAKEN) {
+  return Object.fromEntries(ROTATING_TYPES.map(t => [t, dailyShopFor(t, dateStr, taken)]));
 }
 
 /** True if `item` can be bought on `dateStr`. Non-rotating types always can. */
-export function isOnSale(item, dateStr) {
+export function isOnSale(item, dateStr, taken = NONE_TAKEN) {
   if (!item || item.lootOnly) return false;
   if (!isRotatingType(item.type)) return true;
-  return dailyShopFor(item.type, dateStr).some(i => i.id === item.id);
+  // A claimed tag is not for sale to anyone, whatever day it is.
+  if (taken.has(item.id)) return false;
+  return dailyShopFor(item.type, dateStr, taken).some(i => i.id === item.id);
 }

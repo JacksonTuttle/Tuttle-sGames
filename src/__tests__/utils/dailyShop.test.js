@@ -43,23 +43,22 @@ describe('the shelf', () => {
     }
   });
 
-  it('covers every cosmetic type the shop has a heading for', () => {
+  it('covers every type the shop has a heading for, bar retries', () => {
     // A type with a heading and no rotation would show its whole stock
     // forever — or nothing at all.
-    const cosmetic = [...new Set(SHOP_ITEMS.map(i => i.type))]
-      .filter(t => t !== 'tag' && t !== 'consumable');
-    expect([...ROTATING_TYPES].sort()).toEqual(cosmetic.sort());
+    const rotatable = [...new Set(SHOP_ITEMS.map(i => i.type))]
+      .filter(t => t !== 'consumable');
+    expect([...ROTATING_TYPES].sort()).toEqual(rotatable.sort());
     for (const t of ROTATING_TYPES) expect(TYPE_LABELS[t]).toBeTruthy();
   });
 
-  it('leaves tags and retries alone', () => {
-    // A 1-of-1 tag rotating would make claiming one a matter of being awake
-    // on the right day; a retry is needed on the day it's needed.
-    expect(isRotatingType('tag')).toBe(false);
+  it('rotates tags too, and leaves retries alone', () => {
+    // A retry is needed on the day it's needed, not collected.
+    expect(isRotatingType('tag')).toBe(true);
     expect(isRotatingType('consumable')).toBe(false);
-    const tag = SHOP_ITEMS.find(i => i.type === 'tag');
-    expect(isOnSale(tag, '2026-03-01')).toBe(true);
-    expect(isOnSale(tag, '2026-09-14')).toBe(true);
+    const retry = SHOP_ITEMS.find(i => i.type === 'consumable');
+    expect(isOnSale(retry, '2026-03-01')).toBe(true);
+    expect(isOnSale(retry, '2026-09-14')).toBe(true);
   });
 
   it('never lists an item twice on the same day', () => {
@@ -195,6 +194,133 @@ describe('nothing is stranded', () => {
       expect(Math.min(...seen), `${type} rarest item`).toBeGreaterThan(expected * 0.5);
       expect(Math.max(...seen), `${type} commonest item`).toBeLessThan(expected * 1.5);
     }
+  });
+});
+
+describe('tags, which are 1-of-1 and get claimed', () => {
+  const allTags = SHOP_ITEMS.filter(i => i.type === 'tag');
+  const idsOn = (day, taken) => dailyShopFor('tag', day, taken).map(i => i.id);
+
+  it('shows five tags a day like everything else', () => {
+    expect(idsOn('2026-03-01', new Set())).toHaveLength(SHOP_SLOTS_PER_TYPE);
+  });
+
+  it('keeps the shelf full as tags are claimed', () => {
+    // The whole reason claims go into the POOL rather than being filtered off
+    // the answer. Filtered afterwards, a day whose five happened to include
+    // three claimed tags would show two, and the shelf would thin out while
+    // unclaimed tags waited their turn.
+    const order = allTags.map(i => i.id);
+    for (let claimed = 0; claimed <= allTags.length - SHOP_SLOTS_PER_TYPE; claimed++) {
+      const taken = new Set(order.slice(0, claimed));
+      for (const day of dates(30)) {
+        expect(idsOn(day, taken), `${claimed} claimed, ${day}`)
+          .toHaveLength(SHOP_SLOTS_PER_TYPE);
+      }
+    }
+  });
+
+  it('never offers a tag somebody already holds', () => {
+    const taken = new Set(allTags.slice(0, 7).map(i => i.id));
+    for (const day of dates(200)) {
+      for (const id of idsOn(day, taken)) {
+        expect(taken.has(id), `${id} is claimed but on sale ${day}`).toBe(false);
+      }
+    }
+    for (const id of taken) {
+      expect(isOnSale(SHOP_ITEMS.find(i => i.id === id), '2026-03-01', taken)).toBe(false);
+    }
+  });
+
+  it('shows what is left once too few remain to rotate', () => {
+    // Twelve of sixteen claimed leaves four, and four is the shelf — there is
+    // nothing to hold back and no way to avoid repeating it tomorrow.
+    const taken = new Set(allTags.slice(0, 12).map(i => i.id));
+    const left = allTags.filter(i => !taken.has(i.id)).map(i => i.id).sort();
+    for (const day of ['2026-03-01', '2026-03-02', '2027-01-01']) {
+      expect(idsOn(day, taken).sort()).toEqual(left);
+    }
+  });
+
+  it('repeats as little as the arithmetic allows once the pool runs low', () => {
+    // Below ten there is no choice: five a day over two days is ten slots, so
+    // a pool of nine must show something twice. What it must NOT do is show
+    // more of yesterday than it has to.
+    for (let claimed = 7; claimed <= 10; claimed++) {
+      const taken = new Set(allTags.slice(0, claimed).map(i => i.id));
+      const pool = allTags.length - claimed;
+      const forced = 2 * SHOP_SLOTS_PER_TYPE - pool;
+      const days = dates(60);
+      let prev = new Set(idsOn(days[0], taken));
+      for (let d = 1; d < days.length; d++) {
+        const today = idsOn(days[d], taken);
+        expect(today, `pool ${pool} on ${days[d]}`).toHaveLength(SHOP_SLOTS_PER_TYPE);
+        expect(today.filter(id => prev.has(id)).length, `pool ${pool} on ${days[d]}`)
+          .toBe(forced);
+        prev = new Set(today);
+      }
+    }
+  });
+
+  it('still never repeats two days running while the pool can manage it', () => {
+    for (const claimed of [0, 1, 4, 6]) {
+      const taken = new Set(allTags.slice(0, claimed).map(i => i.id));
+      const days = dates(200);
+      let prev = new Set(idsOn(days[0], taken));
+      for (let d = 1; d < days.length; d++) {
+        const today = idsOn(days[d], taken);
+        const repeats = today.filter(id => prev.has(id));
+        expect(repeats, `${claimed} claimed: ${repeats.join(', ')} on ${days[d]}`).toEqual([]);
+        prev = new Set(today);
+      }
+    }
+  });
+
+  it('gives the same shop for the same claims, whatever order they arrive in', () => {
+    // The pool is decided by MEMBERSHIP, so this holds by construction — but
+    // the claim set also keys a cache, and a key that depended on iteration
+    // order would mint a second entry for the same shop. `takenKey` sorts for
+    // that reason, and this is the property that would notice if it stopped.
+    const ids = allTags.slice(0, 5).map(i => i.id);
+    expect(idsOn('2026-04-02', new Set(ids)))
+      .toEqual(idsOn('2026-04-02', new Set([...ids].reverse())));
+  });
+
+  it('caches on what the claim set contains, not which Set it is', () => {
+    // Not correctness, cost — and the reason ShopPage can build this Set
+    // fresh on every render without memoising it. The rotation behind a claim
+    // set is years of shelves built a day at a time; keyed on identity, every
+    // render would rebuild all of them and evict the other seven types on the
+    // way past. Keyed on contents, an equal Set is a cache hit.
+    //
+    // The cache returns the stored shelf array itself, so a hit is observable
+    // as reference equality — a rebuild would produce an equal but distinct
+    // array, and toBe would catch it where toEqual could not.
+    const ids = allTags.slice(0, 5).map(i => i.id);
+    const first = dailyShopFor('tag', '2026-04-02', new Set(ids));
+    for (const order of [ids, [...ids].reverse(), [...ids].sort()]) {
+      expect(dailyShopFor('tag', '2026-04-02', new Set(order))).toBe(first);
+    }
+  });
+
+  it('puts a resold tag back into the rotation', () => {
+    // Claims are not permanent — resellTag deletes the claim doc — so the
+    // pool has to be able to grow back, not only shrink.
+    const id = allTags[0].id;
+    const withIt = new Set(allTags.slice(1, 6).map(i => i.id));
+    const withoutIt = new Set([...withIt, id]);
+    const backOnSale = dates(200).some(day => idsOn(day, withIt).includes(id));
+    expect(backOnSale, `${id} never returned after being resold`).toBe(true);
+    expect(dates(200).some(day => idsOn(day, withoutIt).includes(id))).toBe(false);
+  });
+
+  it('does not let one claim set leak into another', () => {
+    // Same cache, different pools. A key collision would show tags that are
+    // claimed, or hide ones that aren't.
+    const none = idsOn('2026-05-05', new Set());
+    const some = new Set(allTags.slice(0, 6).map(i => i.id));
+    idsOn('2026-05-05', some);
+    expect(idsOn('2026-05-05', new Set())).toEqual(none);
   });
 });
 

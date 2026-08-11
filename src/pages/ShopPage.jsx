@@ -363,7 +363,7 @@ export default function ShopPage() {
     // tapping. It's here because the rules can't check the rotation — a
     // shuffle is nothing you can express in a security rule — so the last
     // word on what's buyable today has to be said somewhere, and this is it.
-    if (!isOnSale(item, shopDate)) { showToast(`${item.name} isn't in today's shop.`); return; }
+    if (!isOnSale(item, shopDate, claimedTags)) { showToast(`${item.name} isn't in today's shop.`); return; }
     setBusy(true);
     try {
       await purchaseItem(uid, item);
@@ -453,6 +453,19 @@ export default function ShopPage() {
   };
 
   const groups = Object.keys(TYPE_LABELS);
+
+  /**
+   * The 1-of-1 tags somebody already holds — out of circulation, so out of
+   * the rotation pool. Yours included: a tag you own is in your inventory,
+   * and leaving it on the shelf as a permanent "Owned" card would spend one
+   * of the five slots on something nobody can buy.
+   *
+   * Rebuilt every render, and that's fine: the rotation caches its years of
+   * shelves against the CONTENTS of this set, not its identity, so a fresh
+   * Set with the same ids hits the same entry. Sixteen strings into a Set is
+   * nothing; memoising it would only move the same work behind a hook.
+   */
+  const claimedTags = new Set(Object.keys(tagClaims));
 
   return (
     <div className="shop-page">
@@ -545,17 +558,17 @@ export default function ShopPage() {
       )}
 
       {tab === 'shop' && groups.map(type => {
-        // A unique item claimed by someone else vanishes from the shop
-        // entirely — no "SOLD" tease, no owner name for others to see.
-        // Rotating types show today's five; tags and retries show everything.
+        // Rotating types show today's five; retries show everything.
         // `lootOnly` is the never-in-the-shop flag and only Dark Matter has it.
-        const onSale = isRotatingType(type)
-          ? dailyShopFor(type, shopDate)
+        //
+        // Claimed tags are handed to the rotation rather than filtered out of
+        // its answer. A claimed 1-of-1 isn't off today's shelf, it's gone, so
+        // it has to leave the pool — filtering afterwards would show three
+        // tags on a day whose five happened to include two claimed ones, and
+        // the shelf would thin out while unclaimed tags waited their turn.
+        const items = isRotatingType(type)
+          ? dailyShopFor(type, shopDate, claimedTags)
           : SHOP_ITEMS.filter(i => i.type === type && !i.lootOnly);
-        const items = onSale.filter(i => {
-          const claimedBy = i.unique ? tagClaims[i.id] : null;
-          return !claimedBy || claimedBy === uid;
-        });
         // Tags always show a section even when every catalogue one is taken —
         // the make-your-own card lives there and is never sold out.
         const isTagGroup = type === 'tag';
