@@ -10,6 +10,14 @@
  */
 import { describe, it, expect } from 'vitest';
 import fs from 'fs';
+import path from 'path';
+
+function walk(dir) {
+  return fs.readdirSync(dir, { withFileTypes: true }).flatMap(e => {
+    const full = path.join(dir, e.name);
+    return e.isDirectory() ? walk(full) : (/\.jsx?$/.test(e.name) ? [full] : []);
+  });
+}
 import {
   BASE_CHALLENGES, CHALLENGE_TIERS, CHALLENGE_TIER_IDS, METRICS, METRIC_IDS,
   NO_REPEAT_DAYS, CHALLENGES_PER_TIER, challengePool, dailyChallenges, challengeDayIndex,
@@ -110,7 +118,7 @@ describe('the catalogue', () => {
     }
   });
 
-  it('has a game reporting every metric it uses', () => {
+  it('has a hook naming every metric it uses', () => {
     // THE quiet failure: an unreported metric is a challenge whose bar never
     // moves. Checked against the hooks file, which is the only thing allowed
     // to call bumpChallenge.
@@ -118,6 +126,23 @@ describe('the catalogue', () => {
     for (const metric of used) {
       expect(hooks, `nothing reports ${metric} — challenges using it can never finish`)
         .toContain(`'${metric}'`);
+    }
+  });
+
+  it('has a GAME calling every hook, not just a hook that exists', () => {
+    // The half this test was missing, and it cost fifteen challenges: every
+    // metric was named in the hooks file and `reportRace` was exported there
+    // — but nothing in Daily Racer ever called it, so all fifteen racer
+    // challenges were unfinishable and the earlier version of this test said
+    // they were fine. Naming a metric is not reporting it; being CALLED is.
+    const callers = walk('src/pages').concat(walk('src/utils'))
+      .filter(f => !f.endsWith('challengeHooks.js'))
+      .map(f => fs.readFileSync(f, 'utf8'))
+      .join('\n');
+    const exported = [...hooks.matchAll(/export (?:function|const) (report\w+)/g)].map(m => m[1]);
+    expect(exported.length, 'no hooks found to check').toBeGreaterThan(5);
+    for (const fn of exported) {
+      expect(callers, `${fn} is exported but no game ever calls it`).toContain(`${fn}(`);
     }
   });
 
@@ -242,6 +267,36 @@ describe('admin edits', () => {
     const set = dailyChallenges('2026-08-11', { retier });
     expect(set.legendary).toBe(null);
     expect(set.uncommon).toBeTruthy();
+  });
+});
+
+describe('claiming opens the box where you won it', () => {
+  const card = fs.readFileSync('src/components/DailyChallenges.jsx', 'utf8');
+
+  it('opens the box on the spot rather than sending you somewhere', () => {
+    expect(card).toContain('<LootBoxOpener');
+    expect(card).toContain("openLootBox(uid, box, { free: true })");
+  });
+
+  it('never navigates to the shop, which is a tab and not a route', () => {
+    // This was a blank page. /shop has no <Route> — the shop is a tab inside
+    // HomePage — so navigate('/shop') matched nothing and rendered nothing.
+    const app = fs.readFileSync('src/App.jsx', 'utf8');
+    expect(app, 'if /shop became a real route this test can be dropped')
+      .not.toContain('path="/shop"');
+    expect(card, 'DailyChallenges is navigating to a route that does not exist')
+      .not.toContain("navigate('/shop')");
+  });
+
+  it('shows the real item in the reveal, not an emoji stand-in', () => {
+    expect(card).toContain('<ItemPreview item={opening.result.item} priority />');
+  });
+
+  it('still offers a banked box if the open half did not land', () => {
+    // Claim and open are two writes. If the second fails the box is banked,
+    // and the row has to say so — otherwise a won box is invisible.
+    expect(card).toContain('banked > 0');
+    expect(card).toContain('openBanked');
   });
 });
 

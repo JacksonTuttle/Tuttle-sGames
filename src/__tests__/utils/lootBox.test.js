@@ -461,12 +461,19 @@ describe('opening, as written', () => {
     // holding every slot in the shared WebGL budget. Queued, the car and the
     // ball never got one and sat on their fallback icon — which is exactly
     // what happened.
-    const shop = fs.readFileSync('src/pages/ShopPage.jsx', 'utf8');
-    expect(shop).toContain('function InView({ fallback, priority = false, children })');
-    expect(shop).toContain('useState(priority)');
-    expect(shop).toContain('if (priority || !inView) return undefined;');
+    // Lives in components/ItemPreview.jsx now — lifted out of ShopPage so the
+    // challenges card can open boxes with the same real previews.
+    const prev = fs.readFileSync('src/components/ItemPreview.jsx', 'utf8');
+    expect(prev).toContain('function InView({ fallback, priority = false, children })');
+    expect(prev).toContain('useState(priority)');
+    expect(prev).toContain('if (priority || !inView) return undefined;');
     for (const p of ['CarPreview3D', 'BallPreview3D']) {
-      expect(shop, `${p} does not take priority`).toMatch(new RegExp(`function ${p}\\(\\{ skin, fallback, priority \\}\\)`));
+      expect(prev, `${p} does not take priority`).toMatch(new RegExp(`function ${p}\\(\\{ skin, fallback, priority \\}\\)`));
+    }
+    // And both places that reveal a box must actually pass it.
+    for (const f of ['src/pages/ShopPage.jsx', 'src/components/DailyChallenges.jsx']) {
+      expect(fs.readFileSync(f, 'utf8'), `${f} reveals without priority`)
+        .toContain('priority />');
     }
   });
 });

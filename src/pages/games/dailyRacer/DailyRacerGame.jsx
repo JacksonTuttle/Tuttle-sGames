@@ -15,6 +15,7 @@ import { useMyPhotoURL } from '../../../hooks/useMyPhotoURL';
 import ConfirmModal from '../../../components/ConfirmModal';
 import RulesButton from '../../../components/RulesButton';
 import { setActiveGame, clearActiveGame } from '../../../utils/friends';
+import { reportRace } from '../../../utils/challengeHooks';
 import { standingLine } from '../../../utils/standings';
 import { fetchEquipped, fetchRetryState, spendRetryToken } from '../../../utils/shop';
 import { playRaceBeep, playRaceGo, playBJWinSound, playGolfWallSound, playRaceCrashSound } from '../../../utils/sound';
@@ -470,6 +471,9 @@ export default function DailyRacerGame() {
       }
 
       if (!isPracticeRef.current && user) {
+        // A finished lap, not a started one — this branch only runs on the
+        // finish-line event, so a race abandoned midway never reaches it.
+        reportRace(user.uid);
         setSubmitState('saving');
         submitDailyRacerTime({
           uid: user.uid,

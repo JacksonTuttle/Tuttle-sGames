@@ -140,7 +140,10 @@ describe('profile banners', () => {
     // Every pb-banner use must be a leaderboard row or the shop's preview of
     // one. A new screen adding it elsewhere hits the same problem.
     const allowed = [
-      'src/pages/ShopPage.jsx',
+      // The shop's preview tiles live here now, so the challenges card can
+      // use the same ones for its own loot-box reveals. ShopPage itself no
+      // longer draws a banner anywhere.
+      'src/components/ItemPreview.jsx',
       'src/pages/games/dailyRacer/components/RacerLeaderboard.jsx',
       'src/pages/games/wordHunt/components/WordHuntLeaderboard.jsx',
       'src/pages/games/dailyGolf/components/Leaderboard.jsx',

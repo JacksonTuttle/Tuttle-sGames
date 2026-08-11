@@ -161,3 +161,15 @@
 .ca-row-meta { font-size: 0.64rem; color: rgba(255,255,255,0.38); margin-top: 2px; }
 .ca-added { color: #4ade80; }
 .ca-moved { color: #fde047; }
+
+/* Claimed and opened. A tick rather than a button, because there is nothing
+   left to do with it — the button that used to sit here navigated to the shop,
+   which is a TAB and not a route, so it went to a blank page. */
+.dc-done-mark {
+  flex-shrink: 0;
+  min-width: 68px;
+  text-align: center;
+  color: #4ade80;
+  font-size: 1rem;
+  font-weight: 800;
+}

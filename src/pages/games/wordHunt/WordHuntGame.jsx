@@ -72,6 +72,11 @@ const COUNTDOWN_TICK_FROM = 10;
 // "Get ready" seconds between tapping Play and the clock starting.
 const START_COUNTDOWN_SECONDS = 3;
 
+// How much of the clock a round has to burn before a CHALLENGE counts it.
+// Coins don't use this — a short round that found words has earned them — but
+// "finish 2 rounds" has to mean two rounds, not two taps of Play and Quit.
+const MIN_ROUND_FRACTION = 0.5;
+
 function WordHuntRules() {
   return (
     <div className="golf-howto">
@@ -286,7 +291,14 @@ export default function WordHuntGame() {
     setBootState('results');
     const points = scoreRef.current;
     const words = foundRef.current.length;
-    reportWordHuntRound(auth.currentUser?.uid, points, foundRef.current);
+    // Challenges only count a round that was actually PLAYED. Quitting keeps
+    // the words you found — that's deliberate, and it still pays coins — but
+    // "finish 2 Word Hunt rounds" was completable by starting two rounds and
+    // closing them instantly, which is not finishing anything. A round counts
+    // once most of its clock has run, or once it has a score on it.
+    const secondsPlayed = (WORD_HUNT_SECONDS * 1000 - Math.max(0, endAtRef.current - Date.now())) / 1000;
+    const reallyPlayed = secondsPlayed >= WORD_HUNT_SECONDS * MIN_ROUND_FRACTION || points > 0;
+    if (reallyPlayed) reportWordHuntRound(auth.currentUser?.uid, points, foundRef.current);
     if (modeRef.current === 'fun') {
       // Nothing to submit — a for-fun round is deliberately unrecorded. It
       // still pays, up to what's left of today's for-fun allowance.

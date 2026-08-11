@@ -12,21 +12,22 @@
  * games.
  */
 import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
 import { auth, db } from '../firebase';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { isGuest } from '../utils/guest';
 import { todayDateStr } from '../utils/dailyGolf';
 import {
-  dailyChallenges, CHALLENGE_TIERS,
+  dailyChallenges, CHALLENGE_TIERS, tierMeta,
   challengeProgress, isChallengeComplete, progressLabel,
 } from '../utils/challenges';
-import { challengeStateFrom, claimChallengeReward } from '../utils/challengeProgress';
+import { challengeStateFrom, claimChallengeReward, freeBoxCount } from '../utils/challengeProgress';
 import { fetchChallengeEdits } from '../utils/challengeAdmin';
+import { LOOT_TIERS, openLootBox } from '../utils/lootBox';
+import LootBoxOpener from './LootBoxOpener';
+import ItemPreview from './ItemPreview';
 import './DailyChallenges.css';
 
 export default function DailyChallenges() {
-  const navigate = useNavigate();
   const uid = auth.currentUser?.uid;
   const guest = isGuest(auth.currentUser);
   // Frozen for the visit, like the shop's, so a midnight rollover mid-session
@@ -36,6 +37,7 @@ export default function DailyChallenges() {
   const [state, setState] = useState({ prog: {}, claimed: [], freeBoxes: {} });
   const [busy, setBusy] = useState(null);
   const [toast, setToast] = useState(null);
+  const [opening, setOpening] = useState(null);   // { tier, result }
 
   useEffect(() => { fetchChallengeEdits().then(setEdits).catch(() => {}); }, []);
 
@@ -52,16 +54,43 @@ export default function DailyChallenges() {
 
   const today = dailyChallenges(date, edits);
 
+  const say = (msg) => { setToast(msg); setTimeout(() => setToast(null), 2600); };
+
+  /**
+   * Claim, then open it here and now.
+   *
+   * Winning a box and being told to go and find it somewhere else is a worse
+   * moment than the one the tap-to-open animation exists for, so the reward
+   * happens where the work did.
+   *
+   * The two writes are separate on purpose. The claim credits a free box; the
+   * open spends it. If the open fails — connection, a rejected rule — the box
+   * is banked and the row offers to open it again, rather than the win
+   * evaporating because the second half didn't land.
+   */
+  const openBox = async (boxId) => {
+    const box = LOOT_TIERS.find(t => t.id === boxId);
+    if (!box) return;
+    const result = await openLootBox(uid, box, { free: true });
+    setOpening({ tier: box, result });
+  };
+
   const claim = async (tier) => {
     setBusy(tier);
     try {
-      await claimChallengeReward(uid, tier);
-      setToast('Box won! Open it in the Shop.');
-      setTimeout(() => setToast(null), 2600);
+      const { boxId } = await claimChallengeReward(uid, tier);
+      if (boxId) await openBox(boxId);
     } catch (e) {
-      setToast(e?.message || 'Could not claim — check your connection.');
-      setTimeout(() => setToast(null), 2600);
+      say(e?.message || 'Could not claim — check your connection.');
     }
+    setBusy(null);
+  };
+
+  /** A box that was claimed but whose open didn't land. */
+  const openBanked = async (tier) => {
+    setBusy(tier);
+    try { await openBox(tierMeta(tier).box); }
+    catch (e) { say(e?.message || 'Could not open — check your connection.'); }
     setBusy(null);
   };
 
@@ -81,6 +110,7 @@ export default function DailyChallenges() {
         if (!c) return null;
         const done = isChallengeComplete(c, state.prog);
         const claimed = state.claimed.includes(tier.id);
+        const banked = freeBoxCount(state.freeBoxes, tier.box);
         const pct = Math.round(100 * challengeProgress(c, state.prog) / c.target);
         return (
           <div className={`dc-row dc-${tier.tone}`} key={tier.id}>
@@ -97,8 +127,15 @@ export default function DailyChallenges() {
                 <span className="dc-prize">wins a {tier.label.toLowerCase() === 'easy' ? 'Uncommon' : tier.label.toLowerCase() === 'medium' ? 'Rare' : 'Legendary'} box</span>
               </div>
             </div>
-            {claimed ? (
-              <button className="dc-claim done" onClick={() => navigate('/shop')}>Open it</button>
+            {claimed && banked > 0 ? (
+              <button className="dc-claim done" disabled={busy === tier.id} onClick={() => openBanked(tier.id)}>
+                {busy === tier.id ? '…' : 'Open it'}
+              </button>
+            ) : claimed ? (
+              // Claimed and opened. No button at all — the one that used to
+              // sit here pointed at a page that doesn't exist as a route,
+              // which is how it managed to be a dead end AND a blank screen.
+              <span className="dc-done-mark">✓</span>
             ) : (
               <button
                 className="dc-claim"
@@ -113,6 +150,18 @@ export default function DailyChallenges() {
       })}
 
       {toast && <div className="dc-toast">{toast}</div>}
+
+      {opening && (
+        <LootBoxOpener
+          tier={opening.tier}
+          result={opening.result}
+          preview={opening.result.item ? <ItemPreview item={opening.result.item} priority /> : null}
+          previews={opening.result.items
+            ? opening.result.items.map(i => <ItemPreview key={i.id} item={i} priority />)
+            : null}
+          onClose={() => setOpening(null)}
+        />
+      )}
     </div>
   );
 }
