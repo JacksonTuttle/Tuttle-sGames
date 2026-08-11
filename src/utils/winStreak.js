@@ -14,6 +14,7 @@ import {
 import { db } from '../firebase';
 import { STARTING_COINS } from './coins';
 import { isGuest } from './guest';
+import { reportCardGame } from './challengeHooks';
 
 // Card-game win payouts: AI opponents are worth less than beating a human.
 //
@@ -116,6 +117,10 @@ export async function fetchStats(uid) {
  */
 export async function recordGameResult(uid, won, game, coinAward = 0) {
   if (!uid) return;
+  // Challenge progress rides along here rather than at the five call sites,
+  // so a new game wired to recordGameResult counts for challenges for free.
+  // `game` is null for Grand Prix, which is a race and not a card win.
+  reportCardGame(uid, won && !!game, coinAward === HUMAN_WIN_COINS);
   // A guest's results are theirs for the session only — nothing is written,
   // so there's no half-kept record to reconcile if they sign up later.
   if (isGuest()) return;

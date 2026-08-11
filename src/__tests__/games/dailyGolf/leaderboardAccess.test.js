@@ -47,26 +47,26 @@ for (const [label, file] of Object.entries(screens)) {
   });
 }
 
-describe('the Games page stats card', () => {
+describe('challenges took the stats card\'s place above the games', () => {
   const jsx = fs.readFileSync('src/pages/GamesPage.jsx', 'utf8');
-  const css = fs.readFileSync('src/pages/css/Gamespage.css', 'utf8');
+  const friends = fs.readFileSync('src/pages/FriendsPage.jsx', 'utf8');
 
-  it('is a single row, not a stack', () => {
-    // Stacked, it stood taller than the game cards under it, which read as
-    // though your record mattered more than playing.
-    const rule = css.match(/\.games-stats-card \{[^}]*\}/)[0];
-    expect(rule).toContain('flex-direction: row');
-    expect(rule).not.toContain('flex-direction: column');
+  it('puts the challenges where the stats card used to be', () => {
+    // The stats card sat above the games and stood taller than any of them,
+    // which read as though your record mattered more than playing. A
+    // challenge is something you're part-way through, so it earns the space.
+    expect(jsx).toContain('<DailyChallenges />');
+    expect(jsx).not.toContain('games-stats-card');
+    expect(jsx).not.toContain('statChips');
   });
 
-  it('dropped the tap-hint line the chevron already says', () => {
-    expect(jsx).not.toContain('games-stats-cta');
-    expect(css).not.toContain('.games-stats-cta');
-    expect(jsx).toContain('games-stats-chevron');
+  it('moved the stats to their own tab under Friends rather than deleting them', () => {
+    expect(friends).toContain("{ key: 'stats', label: 'Stats' }");
+    expect(friends).toContain('<StatsPanel />');
   });
 
-  it('still shows the numbers, so shrinking it did not empty it', () => {
-    expect(jsx).toContain('games-stats-chips');
-    expect(jsx).toContain('statChips.map');
+  it('leaves the full stats page reachable, since Compare still lives there', () => {
+    const panel = fs.readFileSync('src/components/StatsPanel.jsx', 'utf8');
+    expect(panel).toContain("navigate('/my-stats')");
   });
 });

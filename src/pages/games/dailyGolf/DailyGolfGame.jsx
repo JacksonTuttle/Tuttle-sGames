@@ -12,6 +12,7 @@ import {
   fetchCourseOverride, setCourseOverride, settleDailyPlacements, settleGolfHoleCoins,
 } from '../../../utils/dailyGolf';
 import { setActiveGame, clearActiveGame } from '../../../utils/friends';
+import { reportGolfHole, reportGolfRound } from '../../../utils/challengeHooks';
 import { standingLine } from '../../../utils/standings';
 import { fetchEquipped, fetchRetryState, spendRetryToken } from '../../../utils/shop';
 import DailyGolfScene from './DailyGolfScene';
@@ -384,6 +385,9 @@ export default function DailyGolfGame() {
     const coins = isPracticeRef.current ? 0 : coinsForDiff(uiStrokes - h.par);
     setHoleCoins(coins);
     if (coins > 0 && user?.uid) settleGolfHoleCoins(user.uid, coins);
+    // Challenge progress. Reported off the same diff the coins came from,
+    // so a hole can never pay one and not the other.
+    if (user?.uid && !isPracticeRef.current) reportGolfHole(user.uid, uiStrokes - h.par);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [showHoleResult]);
 
@@ -408,6 +412,7 @@ export default function DailyGolfGame() {
           photoURL: myPhotoURL || user.photoURL || null,
           totalStrokes, holeStrokes: completed, totalPar, scoreToPar,
         };
+        reportGolfRound(user.uid);
         submitDailyGolfScore(scoreRecord).then(() => {
           setSubmitted(true);
           setTodayScore(scoreRecord); // keeps "already played" in sync after a retry

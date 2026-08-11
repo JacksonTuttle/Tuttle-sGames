@@ -18,6 +18,7 @@ import {
   settleGolfHoleCoins, WEEKLY_PLACEMENT_COINS,
 } from '../../../utils/dailyGolf';
 import { setActiveGame, clearActiveGame } from '../../../utils/friends';
+import { reportGolfHole, reportGolfRound } from '../../../utils/challengeHooks';
 import { standingLine } from '../../../utils/standings';
 import { fetchEquipped } from '../../../utils/shop';
 import DailyGolfScene from './DailyGolfScene';
@@ -240,6 +241,10 @@ export default function WeeklyGolfGame() {
     const coins = coinsForDiff(uiStrokes - h.par);
     setHoleCoins(coins);
     if (coins > 0 && user?.uid) settleGolfHoleCoins(user.uid, coins);
+    // Challenge progress. Reported off the same diff the coins came from,
+    // so a hole can never pay one and not the other. No practice mode here —
+    // every weekly hole is scored.
+    if (user?.uid) reportGolfHole(user.uid, uiStrokes - h.par);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [showHoleResult]);
 
@@ -321,6 +326,7 @@ export default function WeeklyGolfGame() {
       // best is written; the rules also refuse any non-improving update.
       if (myBest == null || totalStrokes < myBest.totalStrokes) {
         setBeatBest(true);
+        reportGolfRound(user.uid);
         submitWeeklyGolfScore({
           uid: user.uid,
           name: user.displayName || 'Player',

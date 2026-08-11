@@ -33,6 +33,7 @@
 import { doc, getDoc, updateDoc, increment, arrayUnion, serverTimestamp } from 'firebase/firestore';
 import { db } from '../firebase';
 import { isGuest } from './guest';
+import { reportLootOpen } from './challengeHooks';
 import { SHOP_ITEMS } from './shop';
 import { DARK_MATTER_IDS, DARK_MATTER_ITEMS, DARK_MATTER_VALUE } from './lootItems';
 
@@ -316,7 +317,7 @@ export function rollLootBox(tier, inventory = [], rand = Math.random) {
  * bounds how much a single open can move and how often one can happen. See
  * isValidLootBoxOpen in firestore.rules.
  */
-export async function openLootBox(uid, tier) {
+export async function openLootBox(uid, tier, { free = false } = {}) {
   if (isGuest()) throw new Error('Create an account to shop');
   if (!uid || !tier) throw new Error('Not enough coins');
   const userRef = doc(db, 'users', uid);
@@ -324,11 +325,15 @@ export async function openLootBox(uid, tier) {
   const data = snap.exists() ? snap.data() : {};
   const coins = typeof data.coins === 'number' ? data.coins : 100;
   const inventory = data.inventory || [];
-  if (coins < tier.price) throw new Error('Not enough coins');
+  // A box won from a challenge is paid for already — it costs a counter
+  // rather than coins, so the balance check doesn't apply to it.
+  const held = free ? (data.freeBoxes?.[tier.id] || 0) : 0;
+  if (free && held < 1) throw new Error('No free box of that kind');
+  if (!free && coins < tier.price) throw new Error('Not enough coins');
 
   const result = rollLootBox(tier, inventory);
   const update = {
-    coins: increment(result.coins - tier.price),
+    coins: increment(result.coins - (free ? 0 : tier.price)),
     lootOpens: increment(1),
     lootLastOpenAt: serverTimestamp(),
   };
@@ -338,6 +343,11 @@ export async function openLootBox(uid, tier) {
   // Both halves land in the same write — the set is one gift, and a half of
   // it arriving on its own would be a bug nobody could undo.
   if (result.kind === 'darkMatter') update.inventory = arrayUnion(...DARK_MATTER_IDS);
+  if (free) update[`freeBoxes.${tier.id}`] = increment(-1);
   await updateDoc(userRef, update);
+  // After the write, not before: a box that failed to open — no coins, a
+  // rejected rule — is not a box opened, and must not count toward a
+  // challenge that asks for ten of them.
+  reportLootOpen(uid);
   return result;
 }

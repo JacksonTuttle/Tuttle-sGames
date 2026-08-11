@@ -11,10 +11,14 @@
  */
 import { doc, updateDoc, increment, serverTimestamp } from 'firebase/firestore';
 import { db } from '../firebase';
+import { reportCasinoRound } from './challengeHooks';
 
 /** Applies one roll's net coin change (positive or negative) to the user's balance. */
 export async function settleCrapsRoll(uid, delta) {
   if (!uid || !delta) return;
+  // A settled round is a played round, win or lose — challenges count
+  // rounds, not outcomes.
+  reportCasinoRound(uid);
   try {
     await updateDoc(doc(db, 'users', uid), {
       coins: increment(delta),

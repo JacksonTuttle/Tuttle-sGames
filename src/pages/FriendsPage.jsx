@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo } from 'react';
+import StatsPanel from '../components/StatsPanel';
 import { useNavigate } from 'react-router-dom';
 import { useMyPhotoURL } from '../hooks/useMyPhotoURL';
 import { auth } from '../firebase';
@@ -21,6 +22,7 @@ import './css/FriendsPage.css';
 
 const SUB_TABS = [
   { key: 'friends', label: 'Friends' },
+  { key: 'stats', label: 'Stats' },
   { key: 'add', label: 'Add' },
   { key: 'requests', label: 'Requests' },
 ];
@@ -281,6 +283,13 @@ export default function FriendsPage() {
             )}
           </div>
         )}
+
+        {/* Stats moved here from the Games page, where they sat above the
+            games and read as though your record mattered more than playing.
+            Friends is where the rest of the who-beat-whom lives, so a record
+            belongs next to it — and comparing against a friend is one tab
+            away rather than a page away. */}
+        {subTab === 'stats' && <StatsPanel />}
 
         {subTab === 'add' && (
           <div className="settings-section">

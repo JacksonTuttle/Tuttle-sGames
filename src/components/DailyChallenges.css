@@ -1,0 +1,163 @@
+/* DailyChallenges — three rows above the games. Deliberately compact: this
+   replaced the stats card, which was taking more height than any game card
+   and reading as though your record mattered more than playing. */
+
+.dc-card {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 14px;
+  padding: 10px 12px 12px;
+  margin-bottom: 12px;
+  position: relative;
+}
+
+.dc-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.dc-title { font-size: 0.92rem; color: rgba(255, 255, 255, 0.9); }
+.dc-sub   { font-size: 0.66rem; color: rgba(255, 255, 255, 0.4); white-space: nowrap; }
+
+.dc-guest {
+  font-size: 0.76rem;
+  color: rgba(255, 255, 255, 0.55);
+  padding: 6px 0 2px;
+}
+
+.dc-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+}
+.dc-row:first-of-type { border-top: none; }
+
+.dc-row-main { flex: 1; min-width: 0; }
+
+.dc-row-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 5px;
+}
+
+.dc-text {
+  font-size: 0.8rem;
+  color: rgba(255, 255, 255, 0.88);
+  /* The longest challenge text is "Score 15,000 in a single Word Hunt round";
+     wrapping is fine, truncation would hide the target. */
+  line-height: 1.3;
+}
+
+.dc-chip {
+  font-size: 0.5rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  padding: 1px 5px;
+  border-radius: 4px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.dc-chip-uncommon  { background: rgba(74,222,128,0.16);  border: 1px solid rgba(74,222,128,0.5);  color: #4ade80; }
+.dc-chip-rare      { background: rgba(96,165,250,0.16);  border: 1px solid rgba(96,165,250,0.5);  color: #60a5fa; }
+.dc-chip-legendary { background: rgba(250,204,21,0.16);  border: 1px solid rgba(250,204,21,0.55); color: #fde047; }
+
+.dc-bar {
+  height: 5px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.09);
+  overflow: hidden;
+}
+.dc-bar-fill {
+  height: 100%;
+  border-radius: 3px;
+  transition: width 0.35s ease;
+}
+.dc-fill-uncommon  { background: #4ade80; }
+.dc-fill-rare      { background: #60a5fa; }
+.dc-fill-legendary { background: #fde047; }
+
+.dc-meta {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 4px;
+  font-size: 0.64rem;
+  color: rgba(255, 255, 255, 0.45);
+}
+.dc-count { font-variant-numeric: tabular-nums; }
+.dc-prize { text-align: right; }
+
+.dc-claim {
+  flex-shrink: 0;
+  min-width: 68px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  border: 1px solid rgba(74, 222, 128, 0.5);
+  background: rgba(74, 222, 128, 0.16);
+  color: #4ade80;
+  font-size: 0.74rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.dc-claim:disabled {
+  border-color: rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.04);
+  color: rgba(255, 255, 255, 0.32);
+  cursor: default;
+}
+.dc-claim.done {
+  border-color: rgba(250, 204, 21, 0.5);
+  background: rgba(250, 204, 21, 0.14);
+  color: #fde047;
+}
+
+.dc-toast {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: -6px;
+  transform: translateY(100%);
+  background: rgba(15, 23, 42, 0.96);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 10px;
+  padding: 8px 10px;
+  font-size: 0.76rem;
+  color: rgba(255, 255, 255, 0.9);
+  z-index: 5;
+}
+
+/* ── ADMIN ────────────────────────────────────────────────────────────────
+   The whole catalogue, grouped by the difficulty each one currently sits on
+   — which is also the box it pays, since they're the same field. */
+.ca-wrap { margin-top: 14px; }
+.ca-h { font-size: 0.78rem; color: rgba(255,255,255,0.55); margin: 12px 0 6px; }
+.ca-form { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.ca-in {
+  padding: 7px 9px; border-radius: 9px; font-size: 0.76rem;
+  border: 1px solid rgba(255,255,255,0.16);
+  background: rgba(255,255,255,0.06); color: #fff;
+  min-width: 0; flex: 1 1 120px;
+}
+.ca-wide { flex: 1 1 100%; }
+.ca-sel { flex: 0 0 auto; width: 104px; }
+.ca-note { font-size: 0.68rem; color: rgba(255,255,255,0.4); margin: 6px 0 0; }
+.ca-new { padding-bottom: 6px; border-bottom: 1px solid rgba(255,255,255,0.08); }
+
+.ca-tier-head {
+  display: flex; align-items: center; gap: 8px;
+  margin: 12px 0 4px; font-size: 0.68rem; color: rgba(255,255,255,0.4);
+}
+.ca-row {
+  display: flex; align-items: center; gap: 8px;
+  padding: 7px 0; border-top: 1px solid rgba(255,255,255,0.06);
+}
+.ca-row-main { flex: 1; min-width: 0; }
+.ca-row-text { font-size: 0.78rem; color: rgba(255,255,255,0.85); }
+.ca-row-meta { font-size: 0.64rem; color: rgba(255,255,255,0.38); margin-top: 2px; }
+.ca-added { color: #4ade80; }
+.ca-moved { color: #fde047; }

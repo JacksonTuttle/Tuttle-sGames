@@ -44,7 +44,8 @@ service cloud.firestore {
               'lootOpens', 'lootLastOpenAt',
               'slotsJackpotWonAt', 'slotsMiniWins', 'slotsMinorWins', 'slotsMajorWins', 'slotsGrandWins',
               'inventory', 'equipped', 'lastGolfRetryDate', 'lastRacerRetryDate',
-              'pendingCustomTag', 'guest'];
+              'pendingCustomTag', 'guest',
+              'chDate', 'chProg', 'chClaimed', 'chLastClaimAt', 'freeBoxes'];
     }
 
     // Shop catalog prices — must match SHOP_ITEMS in src/utils/shop.js.
@@ -499,6 +500,75 @@ service cloud.firestore {
         && cooledDown;
     }
 
+    // ── DAILY CHALLENGES ──────────────────────────────────────────────────
+    //
+    // Three a day, one per difficulty, each paying a loot box. See
+    // src/utils/challenges.js for the catalogue and the rotation.
+    //
+    // Progress is self-reported — there is no server here to referee "did
+    // they really hole an albatross", exactly as there is none to referee a
+    // golf score. And the rules cannot check a claim against the day's
+    // challenge either: today's three are derived from a seeded rotation over
+    // a 48-entry catalogue, which is not something expressible here.
+    //
+    // So what is enforced is the SHAPE of a claim, and it is enforced tightly
+    // enough that the shape is the whole bound:
+    //   · exactly one difficulty is added to chClaimed per write,
+    //   · a difficulty already claimed today cannot be claimed again,
+    //   · at most three claims exist for a given chDate,
+    //   · the matching box counter goes up by exactly one and nothing else
+    //     moves,
+    //   · one claim per 60 seconds of unforgeable server time,
+    //   · and the stockpile is capped, so boxes cannot be hoarded.
+    //
+    // chDate is client-chosen, so a crafted write can start a new "day" and
+    // claim three more. The cap below is what makes that not worth doing:
+    // whatever the date says, nobody can hold more than MAX_FREE_BOXES of a
+    // kind, so the exploit ceiling is a handful of boxes rather than a
+    // supply.
+    function challengeTiers() { return ['uncommon', 'rare', 'legendary']; }
+    function boxForTier(tier) {
+      return tier == 'uncommon' ? 'loot_uncommon'
+           : tier == 'rare' ? 'loot_rare'
+           : 'loot_legendary';
+    }
+    function isValidChallengeClaim(before, after) {
+      let sameDay = before.get('chDate', '') == after.get('chDate', '');
+      let was = sameDay ? before.get('chClaimed', []) : [];
+      let now = after.get('chClaimed', []);
+      let added = now.removeAll(was);
+      let tier = added.size() == 1 ? added[0] : '';
+      let box = boxForTier(tier);
+      let oldBoxes = before.get('freeBoxes', {});
+      let newBoxes = after.get('freeBoxes', {});
+      let prevAt = before.get('chLastClaimAt', timestamp.date(1970, 1, 1));
+      return added.size() == 1
+        && tier in challengeTiers()
+        && !(tier in was)
+        && now.hasAll(was)
+        && now.size() == was.size() + 1
+        && now.size() <= 3
+        && newBoxes.get(box, 0) == oldBoxes.get(box, 0) + 1
+        && newBoxes.get(box, 0) <= 5
+        // Every other box counter is untouched: a claim grants its own kind.
+        && newBoxes.get('loot_uncommon', 0) == oldBoxes.get('loot_uncommon', 0) + (box == 'loot_uncommon' ? 1 : 0)
+        && newBoxes.get('loot_rare', 0) == oldBoxes.get('loot_rare', 0) + (box == 'loot_rare' ? 1 : 0)
+        && newBoxes.get('loot_legendary', 0) == oldBoxes.get('loot_legendary', 0) + (box == 'loot_legendary' ? 1 : 0)
+        && request.time == after.get('chLastClaimAt', timestamp.date(1970, 1, 1))
+        && request.time > prevAt + duration.value(60, 's');
+    }
+
+    // Progress counters. Nothing but the counters and their day moves here,
+    // and they buy nothing on their own — a claim is what pays, and a claim
+    // is bounded above regardless of what the counters say. So this is
+    // deliberately loose: refereeing self-reported progress is not something
+    // it can do, and pretending otherwise would only cost honest players
+    // their rounds when a bound guessed wrong.
+    function isValidChallengeProgress(before, after) {
+      return after.get('chDate', '') != ''
+        && after.get('chProg', {}).keys().size() <= 32;
+    }
+
     // Loot boxes — see src/utils/lootBox.js.
     //
     // The outcome is rolled on the client, like every other payout here, so
@@ -531,6 +601,24 @@ service cloud.firestore {
             || (grew
                 && !(newInv[newInv.size() - 1] in oldInv)
                 && newInv[newInv.size() - 1] in shopItemPrices()));
+    }
+
+    // Opening a box won from a challenge. Same open in every respect except
+    // that a counter is spent instead of coins — so the whole of
+    // isValidLootBoxOpen still applies, plus: exactly one box leaves the
+    // stockpile, and coins may not go DOWN (it's free; it can still pay out).
+    function isValidFreeBoxOpen(before, after) {
+      let oldBoxes = before.get('freeBoxes', {});
+      let newBoxes = after.get('freeBoxes', {});
+      let spent = (oldBoxes.get('loot_uncommon', 0) - newBoxes.get('loot_uncommon', 0))
+                + (oldBoxes.get('loot_rare', 0) - newBoxes.get('loot_rare', 0))
+                + (oldBoxes.get('loot_legendary', 0) - newBoxes.get('loot_legendary', 0));
+      return isValidLootBoxOpen(before, after)
+        && after.get('coins', 100) >= before.get('coins', 100)
+        && spent == 1
+        && newBoxes.get('loot_uncommon', 0) >= 0
+        && newBoxes.get('loot_rare', 0) >= 0
+        && newBoxes.get('loot_legendary', 0) >= 0;
     }
 
     // The Dark Matter set — the two-piece jackpot on a Legendary box.
@@ -675,6 +763,11 @@ service cloud.firestore {
         || (affected.hasOnly(['winStreak', 'longestWinStreak', 'stats', 'coins', 'lastWinAt']) && isValidStreakUpdate(before, after))
         || (affected.hasOnly(['coins', 'lastBonusDate', 'lastDailyBonusAt', 'bonusStreak']) && isValidBonusClaim(before, after))
         || (affected.hasOnly(['coins', 'dgLastHoleAwardAt']) && isValidGolfHoleCoinAward(before, after))
+        || (affected.hasOnly(['chDate', 'chProg']) && isValidChallengeProgress(before, after))
+        || (affected.hasOnly(['chDate', 'chClaimed', 'chLastClaimAt', 'freeBoxes'])
+              && isValidChallengeClaim(before, after))
+        || (affected.hasOnly(['coins', 'lootOpens', 'lootLastOpenAt', 'inventory', 'freeBoxes'])
+              && isValidFreeBoxOpen(before, after))
         || (affected.hasOnly(['coins', 'whFunLastAwardAt']) && isValidWordHuntRoundAward(before, after))
         || (affected.hasOnly(['coins', 'whFunLastAwardAt', 'whFunDate', 'whFunEarnedToday'])
               && isValidWordHuntFunAward(before, after))
@@ -696,6 +789,20 @@ service cloud.firestore {
         || (affected.hasOnly(['wordHuntWins', 'wordHuntRunnerUps', 'wordHuntThirds', 'wordHuntPlacementsThrough', 'coins'])
               && isValidPlacementCatchupG(before, after, ['wordHuntWins', 'wordHuntRunnerUps', 'wordHuntThirds'], 'wordHuntPlacementsThrough', [5000, 2500, 1000], 14))
         ));
+    }
+
+    // ── CHALLENGES ─────────────────────────────────────────────────────────────
+    // Everyone reads these — they decide which three challenges the day
+    // shows, so a client that can't read them can't render the page. Only an
+    // admin writes them. Nothing here is secret; the catalogue ships in the
+    // client either way.
+    match /challengeConfig/{docId} {
+      allow read: if request.auth != null;
+      allow write: if isAdminEmail();
+    }
+    match /challengeBacklog/{challengeId} {
+      allow read: if request.auth != null;
+      allow write: if isAdminEmail();
     }
 
     // ── PROFILES ───────────────────────────────────────────────────────────────

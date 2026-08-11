@@ -6,9 +6,13 @@
  */
 import { doc, updateDoc, increment, serverTimestamp } from 'firebase/firestore';
 import { db } from '../firebase';
+import { reportCasinoRound } from './challengeHooks';
 
 export async function settleSlotsSpin(uid, delta) {
   if (!uid || !delta) return;
+  // A settled round is a played round, win or lose — challenges count
+  // rounds, not outcomes.
+  reportCasinoRound(uid);
   try {
     await updateDoc(doc(db, 'users', uid), {
       coins: increment(delta),

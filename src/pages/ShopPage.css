@@ -509,3 +509,12 @@
   border: 1px solid rgba(74, 222, 128, 0.45);
   color: #4ade80;
 }
+
+/* A box won from a challenge. Gold rather than the usual buy-button green so
+   it reads as a prize being redeemed, not a purchase. */
+.shop-buy-btn.shop-free-btn {
+  border-color: rgba(250, 204, 21, 0.55);
+  background: rgba(250, 204, 21, 0.16);
+  color: #fde047;
+  font-weight: 800;
+}

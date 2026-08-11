@@ -4,8 +4,7 @@ import { ChevronDown, ChevronUp } from "lucide-react";
 import { auth } from "../firebase";
 import { isAdmin, isBetaEmail, listenGameStatus, listenBetaEmails, statusFor, HIDDEN_FOR_NON_ADMIN, HIDDEN_FOR_BETA } from "../utils/admin";
 import { listenUserCoins, claimDailyBonus, canClaimDailyBonus, bonusDateStr, nextBonusStreak, bonusForStreak, currentDailyStreak, DAILY_BONUS_AMOUNT, DAILY_BONUS_CAP } from "../utils/coins";
-import { fetchStats } from "../utils/winStreak";
-import { statsHeadline } from "../utils/statsView";
+import DailyChallenges from "../components/DailyChallenges";
 import { can, isGuest } from "../utils/guest";
 import GuestUpsell from "../components/GuestUpsell";
 import { settleDailyPlacements, settleWeeklyPlacements } from "../utils/dailyGolf";
@@ -117,16 +116,6 @@ export default function GamesPage({ onOpenSettings }) {
   // bonus-claim record the streak payout uses, so the number here always
   // matches the "Day N streak" in the claim modal.
   const dailyStreak = currentDailyStreak(coinsData.lastBonusDate, coinsData.bonusStreak);
-
-  // Headline numbers for the stats card below (empty until they've played).
-  const [statChips, setStatChips] = useState([]);
-  useEffect(() => {
-    const u = auth.currentUser?.uid;
-    if (!u) return undefined;
-    let cancelled = false;
-    fetchStats(u).then(s => { if (!cancelled) setStatChips(statsHeadline(s)); }).catch(() => {});
-    return () => { cancelled = true; };
-  }, []);
 
   // ── Placement winnings (top-3 on Daily Golf/Weekly Golf/Daily Racer) ──────
   // Each settle*Placements(uid) call is a no-op unless that game has an
@@ -336,30 +325,11 @@ export default function GamesPage({ onOpenSettings }) {
         <span className="games-stats-chevron">›</span>
       </button>
 
-      {/* Stats live behind Settings, which nobody was finding — this card
-          surfaces them where people already are, and doubles as the entry
-          point to comparing with a friend. */}
-      {/* One row, not three. This sits above the games and was taking more
-          height than any game card — which read as though your record
-          mattered more than playing. The chevron carries the "there's more
-          here" job the old tap-hint line was doing. */}
-      <button className="games-stats-card" onClick={go('/my-stats', 'stats')}>
-        <span className="games-stats-head">📊 <strong>Your Stats</strong></span>
-        {guest ? (
-          <span className="games-stats-empty">Not saved for guests — tap to make an account</span>
-        ) : statChips.length > 0 ? (
-          <span className="games-stats-chips">
-            {statChips.map(c => (
-              <span className="games-stats-chip" key={c.key}>
-                <strong>{c.value}</strong> {c.label}
-              </span>
-            ))}
-          </span>
-        ) : (
-          <span className="games-stats-empty">Play a game to start your record</span>
-        )}
-        <span className="games-stats-chevron">›</span>
-      </button>
+      {/* Daily challenges sit where the stats card used to. A record is
+          something you look up; a challenge is something you're part-way
+          through — so the challenge is what earns the space above the games.
+          Stats moved to their own tab under Friends. */}
+      <DailyChallenges />
 
       {/* Each group of cards is its own row so it fills the width evenly on
           desktop — a flat grid left 2-card sections trailing dead space. */}

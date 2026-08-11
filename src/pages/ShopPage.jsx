@@ -19,6 +19,8 @@ import { LOOT_TIERS, openLootBox } from '../utils/lootBox';
 import { LOOT_ITEMS } from '../utils/lootItems';
 import { arrayUnion, updateDoc } from 'firebase/firestore';
 import { isAdmin } from '../utils/admin';
+import { freeBoxCount } from '../utils/challengeProgress';
+import ChallengeAdmin from '../components/ChallengeAdmin';
 import { dailyShopFor, isOnSale, isRotatingType, SHOP_SLOTS_PER_TYPE } from '../utils/dailyShop';
 import { todayDateStr } from '../utils/dailyGolf';
 import { SHOP_ITEMS, TYPE_LABELS, EQUIP_SLOTS, TAG_RESELL_PRICE, itemById, itemRarity, purchaseItem, equipItem, resellTag, listenTagClaims } from '../utils/shop';
@@ -442,7 +444,7 @@ export default function ShopPage() {
     try {
       // Pays first, animates second — see openLootBox. Closing the opener
       // early can't cost anyone their reward.
-      const result = await openLootBox(uid, tier);
+      const result = await openLootBox(uid, tier, { free: !!tier.free });
       setOpening({ tier, result });
     } catch (e) {
       console.error('Loot box open failed:', e);
@@ -545,13 +547,26 @@ export default function ShopPage() {
                   back at its shop price.
                 </div>
               </div>
-              <button
-                className="shop-buy-btn"
-                disabled={guest || busy || coins < tier.price}
-                onClick={() => setLootConfirm(tier)}
-              >
-                🪙 {tier.price.toLocaleString()}
-              </button>
+              {freeBoxCount(me?.freeBoxes, tier.id) > 0 ? (
+                // A box won from a challenge opens for nothing. Shown instead
+                // of the price, not beside it, so there's no way to spend
+                // coins on a box you've already been given.
+                <button
+                  className="shop-buy-btn shop-free-btn"
+                  disabled={guest || busy}
+                  onClick={() => setLootConfirm({ ...tier, free: true })}
+                >
+                  FREE ×{freeBoxCount(me?.freeBoxes, tier.id)}
+                </button>
+              ) : (
+                <button
+                  className="shop-buy-btn"
+                  disabled={guest || busy || coins < tier.price}
+                  onClick={() => setLootConfirm(tier)}
+                >
+                  🪙 {tier.price.toLocaleString()}
+                </button>
+              )}
             </div>
           ))}
         </div>
@@ -684,6 +699,8 @@ export default function ShopPage() {
           set can be looked at, every one with its real preview, without
           waiting for its day or opening boxes until it turns up. Nothing here
           is buyable. */}
+      {tab === 'shop' && admin && <ChallengeAdmin />}
+
       {tab === 'shop' && admin && (
         <div className="shop-group">
           <button
@@ -802,13 +819,13 @@ export default function ShopPage() {
       {lootConfirm && (
         <ConfirmModal
           title={`Open a ${lootConfirm.name}?`}
-          message={`${lootConfirm.price.toLocaleString()} coins for one box. The reward is `
+          message={`${lootConfirm.free ? 'Won from a challenge — free to open.' : `${lootConfirm.price.toLocaleString()} coins for one box.`} The reward is `
             + `anywhere from ${lootConfirm.min.toLocaleString()} to `
             + `${lootConfirm.max.toLocaleString()} — usually an item worth about that much. `
             + `Rarely, any box can drop anything, however dear. `
             + `On average a box pays back less than it costs.`}
           actions={[
-            { label: `Open for 🪙 ${lootConfirm.price.toLocaleString()}`, className: 'golf-btn', onClick: () => doOpenLootBox(lootConfirm) },
+            { label: lootConfirm.free ? 'Open it' : `Open for 🪙 ${lootConfirm.price.toLocaleString()}`, className: 'golf-btn', onClick: () => doOpenLootBox(lootConfirm) },
             { label: 'Cancel', className: 'golf-modal-btn', onClick: () => setLootConfirm(null) },
           ]}
         />

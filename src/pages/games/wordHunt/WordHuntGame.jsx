@@ -55,6 +55,7 @@ import {
   awardRoundCoins, awardFunRoundCoins,
 } from '../../../utils/dailyWordHunt';
 import { PLACEMENT_COINS } from '../../../utils/dailyGolf';
+import { reportWordHuntRound } from '../../../utils/challengeHooks';
 import { shiftDate } from '../dailyGolf/utils/scoring';
 import {
   GRID, WORD_HUNT_SECONDS, MIN_WORD_LEN, POINTS_PER_COIN,
@@ -285,6 +286,7 @@ export default function WordHuntGame() {
     setBootState('results');
     const points = scoreRef.current;
     const words = foundRef.current.length;
+    reportWordHuntRound(auth.currentUser?.uid, points, words);
     if (modeRef.current === 'fun') {
       // Nothing to submit — a for-fun round is deliberately unrecorded. It
       // still pays, up to what's left of today's for-fun allowance.
