@@ -407,6 +407,62 @@
   box-shadow: 0 0 40px rgba(124,58,237,0.5);
 }
 
+/* ── ETERNAL ──────────────────────────────────────────────────────────────
+   Dark Matter is violet, so Eternal can't be: two rarities that look alike
+   are one rarity wearing two names. This is storm — bruised blue behind
+   lightning-white and gold, and it's the only thing in the catalogue that
+   gets to move while it's just sitting in a list. */
+.lb-tier-chip.lb-eternal {
+  background: linear-gradient(100deg, rgba(30,58,138,0.55), rgba(250,204,21,0.28), rgba(30,58,138,0.55));
+  background-size: 220% 100%;
+  border: 1px solid rgba(250,204,21,0.75);
+  color: #fef9c3;
+  text-shadow: 0 0 8px rgba(253,224,71,0.95), 0 0 16px rgba(96,165,250,0.7);
+  animation: lb-eternal-sweep 3.2s linear infinite;
+}
+.lb-card-eternal {
+  border-color: rgba(250,204,21,0.7);
+  box-shadow: 0 0 18px rgba(59,130,246,0.28), inset 0 0 22px rgba(30,58,138,0.35);
+}
+
+@keyframes lb-eternal-sweep {
+  from { background-position: 0% 50%; }
+  to   { background-position: 220% 50%; }
+}
+
+/* The reveal, when it's the set that almost never comes. */
+.golf-modal.lb-eternal {
+  border: 1px solid rgba(250,204,21,0.7);
+  box-shadow: 0 0 60px rgba(59,130,246,0.55), 0 0 120px rgba(250,204,21,0.3);
+  animation: lb-eternal-flash 2.6s steps(1, end) infinite;
+}
+
+/* Off the beat on purpose — lightning that arrives on a metronome reads as a
+   loading spinner, not weather. */
+@keyframes lb-eternal-flash {
+  0%, 6%, 9%, 17%, 100% { box-shadow: 0 0 60px rgba(59,130,246,0.55), 0 0 120px rgba(250,204,21,0.3); }
+  7%  { box-shadow: 0 0 90px rgba(226,232,240,0.95), 0 0 200px rgba(250,204,21,0.75); }
+  16% { box-shadow: 0 0 80px rgba(226,232,240,0.8),  0 0 170px rgba(250,204,21,0.6); }
+}
+
+.lb-reward-dm.lb-reward-eternal {
+  border-color: rgba(250,204,21,0.75);
+  background:
+    radial-gradient(120% 90% at 50% 0%, rgba(250,204,21,0.22), transparent 62%),
+    rgba(23,37,84,0.5);
+}
+.lb-reward-eternal .lb-dm-piece-name { color: #fef9c3; }
+.lb-reward-dm.lb-reward-eternal .lb-reward-main {
+  color: #fffbeb;
+  letter-spacing: 0.22em;
+  text-shadow: 0 0 12px rgba(253,224,71,1), 0 0 28px rgba(96,165,250,0.85);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lb-tier-chip.lb-eternal,
+  .golf-modal.lb-eternal { animation: none; }
+}
+
 .lb-reward-dm {
   display: flex;
   flex-direction: column;

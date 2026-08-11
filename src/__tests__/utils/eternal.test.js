@@ -28,11 +28,22 @@ const {
   DARK_MATTER_CHANCE, DARK_MATTER_IDS,
   rollsEternal, rollLootBox, lootItemPool, rollLuckyDrop, tierById,
 } = await import('../../utils/lootBox');
-const { ETERNAL_ITEMS, isEternal, isDarkMatter } = await import('../../utils/lootItems');
+const {
+  ETERNAL_ITEMS, LOOT_ITEMS, LOOT_RARITY_COUNTS, isEternal, isDarkMatter,
+} = await import('../../utils/lootItems');
 const { SHOP_ITEMS, RARITY_TIERS, itemRarity } = await import('../../utils/shop');
 
 const rules = fs.readFileSync('firestore.rules', 'utf8');
 const css = fs.readFileSync('src/index.css', 'utf8');
+const shopCss = fs.readFileSync('src/pages/ShopPage.css', 'utf8');
+
+/** Does any rule naming this exact selector actually paint something? A rule
+ *  that only sets `animation: none` (the reduced-motion block) does not. */
+const shopRules = [...shopCss.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+  .map(m => ({ sels: m[1].split(',').map(s => s.trim()), body: m[2] }));
+const paints = (selector) => shopRules
+  .filter(r => r.sels.includes(selector))
+  .some(r => /(^|[\s;])(background|color|border|box-shadow)[\w-]*\s*:/.test(r.body));
 const legendary = tierById('loot_legendary');
 const always = () => 0;
 const never = () => 0.999999999;
@@ -230,5 +241,70 @@ describe('it actually looks like something', () => {
     expect(opener).toContain("result.kind === 'eternal'");
     expect(opener).toContain('ETERNAL');
     expect(opener).toContain('result.items.map');
+  });
+
+  it('has a chip and card treatment, so it never renders as a plain default', () => {
+    // Every other rarity has one. A tone with no rule doesn't fail, doesn't
+    // warn, and doesn't look like anything — the rarest item in the game
+    // wearing the same grey pill as a 500-coin hat.
+    //
+    // "The selector appears somewhere in the file" is NOT the question, and
+    // asking it that way is how this test first passed with the rule deleted:
+    // the name still occurred inside the reduced-motion block, which turns
+    // paint OFF. What has to exist is a rule that PAINTS.
+    for (const tier of RARITY_TIERS) {
+      expect(paints(`.lb-tier-chip.lb-${tier.tone}`), `.lb-tier-chip.lb-${tier.tone} paints nothing`).toBe(true);
+      expect(paints(`.lb-card-${tier.tone}`), `.lb-card-${tier.tone} paints nothing`).toBe(true);
+    }
+  });
+
+  it('does not look like Dark Matter on the reveal', () => {
+    // Two rarities that look alike are one rarity wearing two names.
+    expect(paints('.golf-modal.lb-eternal'), 'the reveal is undressed').toBe(true);
+    expect(paints('.lb-reward-dm.lb-reward-eternal'), 'the set panel is undressed').toBe(true);
+    expect(shopCss).toMatch(/prefers-reduced-motion[\s\S]*lb-eternal/);
+  });
+});
+
+describe('an admin can see it and own it', () => {
+  const page = fs.readFileSync('src/pages/ShopPage.jsx', 'utf8');
+
+  it('is handed to admins with the rest of the loot-only catalogue', () => {
+    // The grant writes every LOOT_ITEMS id an admin is missing. The pair is
+    // in that list, so it arrives with everything else — nothing about the
+    // 1/10,000 roll stands between an admin and looking at it.
+    expect(LOOT_ITEMS.map(i => i.id)).toEqual(expect.arrayContaining(ETERNAL_IDS));
+    expect(page).toContain('LOOT_ITEMS.map(i => i.id).filter(id => !owned.includes(id))');
+  });
+
+  it('lands through the admin clause rather than the loot-box one', () => {
+    // isValidEternalDrop demands -50,000 coins and an empty prior holding;
+    // the admin grant moves no coins and re-runs on every visit, so it can
+    // only be the unconditional isAdminEmail() write that lets it through.
+    const users = rules.slice(rules.indexOf('match /users/{uid}'));
+    const admin = users.indexOf('allow write: if isAdminEmail()');
+    const selfUpdate = users.indexOf('allow update: if');
+    expect(admin, 'no admin clause on users/{uid}').toBeGreaterThan(-1);
+    expect(admin, 'admin clause sits after the validators').toBeLessThan(selfUpdate);
+  });
+
+  it('gets a section in the admin catalogue, like every other rarity', () => {
+    // This is the one that bit: the list of sections was typed out by hand,
+    // so a new rarity was counted in the header and rendered by nobody.
+    const rarities = [...new Set(SHOP_ITEMS
+      .filter(i => i.type !== 'tag' && i.type !== 'consumable')
+      .map(i => i.rarity || 'base'))];
+    expect(rarities).toContain('eternal');
+    expect(page, 'the section list is hardcoded again').not.toMatch(
+      /ADMIN_RARITIES = \[\s*'/
+    );
+    expect(page).toContain('ADMIN_COSMETICS.map(i => i.rarity || \'base\')');
+  });
+
+  it('shows the pair above Dark Matter, not below it', () => {
+    // Derived rarest-first from the catalogue's own ordering.
+    const order = [...Object.keys(LOOT_RARITY_COUNTS)].reverse();
+    expect(order[0]).toBe('eternal');
+    expect(order.indexOf('eternal')).toBeLessThan(order.indexOf('darkmatter'));
   });
 });

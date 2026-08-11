@@ -15,7 +15,7 @@ import ConfirmModal from '../components/ConfirmModal';
 import LoadingDots from '../components/LoadingDots';
 import LootBoxOpener from '../components/LootBoxOpener';
 import { LOOT_TIERS, openLootBox } from '../utils/lootBox';
-import { LOOT_ITEMS } from '../utils/lootItems';
+import { LOOT_ITEMS, LOOT_RARITY_COUNTS } from '../utils/lootItems';
 import { arrayUnion, updateDoc } from 'firebase/firestore';
 import { isAdmin } from '../utils/admin';
 import { freeBoxCount } from '../utils/challengeProgress';
@@ -40,7 +40,22 @@ import './ShopPage.css';
  * in their own section.
  */
 const ADMIN_COSMETICS = SHOP_ITEMS.filter(i => i.type !== 'tag' && i.type !== 'consumable');
-const ADMIN_RARITIES = ['darkmatter', 'legendary', 'rare', 'common', 'base'];
+
+/**
+ * Rarest first, DERIVED from the catalogue rather than typed out. A hardcoded
+ * list is how the Eternal pair went missing from this view on the day it
+ * shipped: the header still counted them, but no section claimed them, so the
+ * two rarest items in the game were the only two an admin couldn't look at.
+ * Anything carrying a rarity this order doesn't know still gets its own
+ * section, at the end, instead of vanishing.
+ */
+const RARITY_ORDER = [...Object.keys(LOOT_RARITY_COUNTS)].reverse();
+const rarityRank = (r) => {
+  const i = RARITY_ORDER.indexOf(r);
+  return i < 0 ? RARITY_ORDER.length : i;
+};
+const ADMIN_RARITIES = [...new Set(ADMIN_COSMETICS.map(i => i.rarity || 'base'))]
+  .sort((a, b) => rarityRank(a) - rarityRank(b));
 const RARITY_LABEL = { base: 'ORIGINAL' };
 
 export default function ShopPage() {
