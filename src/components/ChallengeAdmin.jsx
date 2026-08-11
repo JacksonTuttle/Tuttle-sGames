@@ -17,8 +17,9 @@ import {
 } from '../utils/challenges';
 import {
   fetchChallengeEdits, setChallengeTier, clearChallengeTier,
-  addBacklogChallenge, removeBacklogChallenge,
+  addBacklogChallenge, removeBacklogChallenge, resetTodaysChallenges,
 } from '../utils/challengeAdmin';
+import ConfirmModal from './ConfirmModal';
 import './DailyChallenges.css';
 
 const BLANK = { id: '', tier: 'uncommon', metric: 'whRounds', target: 5, text: '' };
@@ -29,6 +30,8 @@ export default function ChallengeAdmin() {
   const [error, setError] = useState('');
   const [draft, setDraft] = useState(BLANK);
   const [open, setOpen] = useState(false);
+  const [confirmReset, setConfirmReset] = useState(false);
+  const [note, setNote] = useState('');
 
   const reload = () => fetchChallengeEdits().then(setEdits).catch(() => {});
   useEffect(() => { reload(); }, []);
@@ -59,6 +62,17 @@ export default function ChallengeAdmin() {
     setBusy(false);
   };
 
+  const doReset = async () => {
+    setConfirmReset(false);
+    setBusy(true); setError(''); setNote('');
+    try {
+      await resetTodaysChallenges();
+      await reload();
+      setNote("Everyone has three new challenges. It lasts until midnight.");
+    } catch (e) { setError(e?.message || 'Could not reset'); }
+    setBusy(false);
+  };
+
   const remove = async (id) => {
     setBusy(true); setError('');
     try { await removeBacklogChallenge(id); await reload(); }
@@ -76,6 +90,21 @@ export default function ChallengeAdmin() {
       {open && (
         <>
           {error && <div className="golf-error">{error}</div>}
+          {note && <div className="golf-info">{note}</div>}
+
+          <div className="ca-new">
+            <h3 className="ca-h">Reset today</h3>
+            <button className="shop-sell-btn ca-reset" disabled={busy} onClick={() => setConfirmReset(true)}>
+              🔄 New challenges for everyone
+            </button>
+            <p className="ca-note">
+              Draws a fresh three for every player, right now, from the ones
+              nobody has seen this week. Nobody's progress is cleared — the
+              counters are what people actually did today. Difficulties already
+              claimed stay claimed, so this can't be used to hand out boxes.
+              Wears off at midnight on its own.
+            </p>
+          </div>
 
           <div className="ca-new">
             <h3 className="ca-h">Add a challenge</h3>
@@ -148,6 +177,18 @@ export default function ChallengeAdmin() {
             );
           })}
         </>
+      )}
+
+      {confirmReset && (
+        <ConfirmModal
+          title="New challenges for everyone?"
+          message={'Every player gets a different three for the rest of today. '
+            + "Progress isn't cleared, and anything already claimed stays claimed."}
+          actions={[
+            { label: 'Reset today', onClick: doReset },
+            { label: 'Cancel', className: 'golf-btn-secondary', onClick: () => setConfirmReset(false) },
+          ]}
+        />
       )}
     </div>
   );

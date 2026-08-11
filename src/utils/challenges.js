@@ -297,7 +297,7 @@ const MAX_ROTATIONS = 24;
  * filter steps aside and the queue alone decides — it still picks the
  * longest-unseen, which is the widest gap that can be had.
  */
-function picksUpTo(tier, pool, day) {
+function picksUpTo(tier, pool, day, nonce = '') {
   const key = `${tier}|${pool.map(c => c.id).join(',')}`;
   let state = rotations.get(key);
   if (!state) {
@@ -316,7 +316,27 @@ function picksUpTo(tier, pool, day) {
     lastShown.set(pick.id, d);
     picks.push(pick);
   }
-  return picks[day];
+  return nonce ? rerollPick(tier, pool, picks, day, nonce) : picks[day];
+}
+
+/**
+ * Today's pick again, drawn differently — an admin resetting the day.
+ *
+ * Re-picked from the challenges NOT shown in the previous seven days, which
+ * is the same candidate set the scheduled pick drew from, so a reset can't
+ * hand back something people saw on Tuesday. What it drops is the
+ * longest-unseen ordering: a deliberate reroll doesn't owe anyone the queue,
+ * it owes them a different challenge.
+ *
+ * Derived from the picks array rather than the queue's own bookkeeping, so
+ * the built history is left exactly as it was. Tomorrow carries on from the
+ * schedule as though today had never been touched — a reset moves one day,
+ * not the calendar.
+ */
+function rerollPick(tier, pool, picks, day, nonce) {
+  const recent = new Set(picks.slice(Math.max(0, day - NO_REPEAT_DAYS), day).map(c => c.id));
+  const candidates = pool.filter(c => !recent.has(c.id));
+  return shuffled(candidates.length ? candidates : pool, `${tier}#${day}#${nonce}`)[0];
 }
 
 /**
@@ -328,9 +348,13 @@ function picksUpTo(tier, pool, day) {
  */
 export function dailyChallenges(dateStr, edits = {}) {
   const day = Math.max(0, challengeDayIndex(dateStr));
+  // A reset only applies to the day it was issued for; it expires on its own
+  // at midnight rather than needing to be cleared, which is what stops a
+  // forgotten reset quietly overriding the schedule for ever.
+  const nonce = edits.rerollDate === dateStr ? String(edits.reroll || '') : '';
   return Object.fromEntries(CHALLENGE_TIER_IDS.map(tier => {
     const pool = challengePool(tier, edits);
-    return [tier, pool.length ? picksUpTo(tier, pool, day) : null];
+    return [tier, pool.length ? picksUpTo(tier, pool, day, nonce) : null];
   }));
 }
 

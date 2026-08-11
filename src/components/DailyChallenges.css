@@ -173,3 +173,7 @@
   font-size: 1rem;
   font-weight: 800;
 }
+
+/* The reset is the one destructive-looking control here, so it wears the
+   sell/danger treatment rather than sitting among the neutral inputs. */
+.ca-reset { width: 100%; padding: 9px; font-size: 0.78rem; }

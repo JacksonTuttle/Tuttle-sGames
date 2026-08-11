@@ -26,8 +26,10 @@
 import { doc, getDoc, setDoc, collection, getDocs, deleteDoc } from 'firebase/firestore';
 import { db } from '../firebase';
 import { BASE_CHALLENGES, CHALLENGE_TIER_IDS, isMetric } from './challenges';
+import { todayDateStr } from './dailyGolf';
 
 const RETIER_DOC = ['challengeConfig', 'retier'];
+const RESET_DOC = ['challengeConfig', 'reset'];
 
 /**
  * Everything needed to build the day: admin-authored extras and difficulty
@@ -35,11 +37,12 @@ const RETIER_DOC = ['challengeConfig', 'retier'];
  * shows the stock rotation is far better than one that shows nothing.
  */
 export async function fetchChallengeEdits() {
-  const empty = { extra: [], retier: {} };
+  const empty = { extra: [], retier: {}, reroll: '', rerollDate: '' };
   try {
-    const [retierSnap, backlogSnap] = await Promise.all([
+    const [retierSnap, backlogSnap, resetSnap] = await Promise.all([
       getDoc(doc(db, ...RETIER_DOC)),
       getDocs(collection(db, 'challengeBacklog')),
+      getDoc(doc(db, ...RESET_DOC)),
     ]);
     const retier = {};
     const raw = retierSnap.exists() ? retierSnap.data() : {};
@@ -52,7 +55,8 @@ export async function fetchChallengeEdits() {
     const extra = backlogSnap.docs
       .map(d => ({ id: d.id, ...d.data() }))
       .filter(c => isMetric(c.metric) && c.target > 0 && c.text && CHALLENGE_TIER_IDS.includes(c.tier));
-    return { extra, retier };
+    const reset = resetSnap.exists() ? resetSnap.data() : {};
+    return { extra, retier, reroll: reset.nonce || '', rerollDate: reset.date || '' };
   } catch {
     return empty;
   }
@@ -90,4 +94,30 @@ export async function addBacklogChallenge({ id, tier, metric, target, text }) {
 /** Admin: drop an admin-authored challenge. Built-ins can't be deleted. */
 export async function removeBacklogChallenge(id) {
   await deleteDoc(doc(db, 'challengeBacklog', id));
+}
+
+/**
+ * Admin: give everyone a fresh set of three, today, without waiting for
+ * midnight.
+ *
+ * ONE WRITE, NOT ONE PER PLAYER
+ *
+ * The obvious build is to clear everybody's counters, which means writing to
+ * every user document in the database — slow, racy, and impossible to undo.
+ * This writes a single nonce instead, and every client derives the day from
+ * it. Nobody's progress is touched, which is the honest outcome: the counters
+ * record what people actually did today, and a new challenge asking for
+ * birdies should see the birdies they've already made.
+ *
+ * It carries the date it was issued for, so it expires on its own at midnight
+ * rather than needing to be cleared. A reset moves one day, not the calendar.
+ *
+ * Already-claimed difficulties stay claimed. That is enforced in the rules,
+ * not here — isValidChallengeClaim refuses a tier already in chClaimed for
+ * that date — so resetting repeatedly cannot be used to hand out boxes.
+ */
+export async function resetTodaysChallenges() {
+  const nonce = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+  await setDoc(doc(db, ...RESET_DOC), { date: todayDateStr(), nonce });
+  return nonce;
 }

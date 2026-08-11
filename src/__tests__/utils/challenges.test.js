@@ -316,6 +316,78 @@ describe('claiming opens the box where you won it', () => {
   });
 });
 
+describe("resetting today's challenges", () => {
+  const day = '2026-08-11';
+  const reset = (nonce) => ({ reroll: nonce, rerollDate: day });
+
+  it('gives a different three than the schedule would have', () => {
+    const before = dailyChallenges(day);
+    const after = dailyChallenges(day, reset('abc123'));
+    const changed = CHALLENGE_TIER_IDS.filter(t => after[t].id !== before[t].id);
+    expect(changed, 'the reset changed nothing').toEqual(CHALLENGE_TIER_IDS);
+  });
+
+  it('is the same three for everyone, so nobody gets a private set', () => {
+    expect(dailyChallenges(day, reset('abc123'))).toEqual(dailyChallenges(day, reset('abc123')));
+  });
+
+  it('gives a different three each time it is pressed', () => {
+    const a = dailyChallenges(day, reset('one'));
+    const b = dailyChallenges(day, reset('two'));
+    expect(CHALLENGE_TIER_IDS.some(t => a[t].id !== b[t].id)).toBe(true);
+  });
+
+  it('still honours the seven-day gap it is drawing into', () => {
+    // A reset that handed back Tuesday's challenge would be worse than no
+    // reset. The candidate set is the same one the scheduled pick draws from.
+    //
+    // Squeezed to a pool of eight on purpose. Against the full hundred a
+    // reroll that ignored the filter entirely would collide with the last
+    // seven days only rarely, and this test passed while the filter was
+    // deleted — proving nothing. With eight in the pool and seven of them
+    // spoken for, exactly one candidate is legal, so an unfiltered draw is
+    // wrong seven times in eight.
+    const keep = challengePool('legendary').slice(0, NO_REPEAT_DAYS + 1).map(c => c.id);
+    const retier = Object.fromEntries(challengePool('legendary')
+      .filter(c => !keep.includes(c.id)).map(c => [c.id, 'uncommon']));
+    expect(challengePool('legendary', { retier })).toHaveLength(NO_REPEAT_DAYS + 1);
+
+    const days = dates(NO_REPEAT_DAYS + 1, '2026-08-01');
+    const recent = new Set(days.slice(0, -1).map(d => dailyChallenges(d, { retier }).legendary.id));
+    const last = days[days.length - 1];
+    for (const nonce of ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h']) {
+      const picked = dailyChallenges(last, { retier, reroll: nonce, rerollDate: last }).legendary;
+      expect(recent.has(picked.id),
+        `reset handed back ${picked.id}, seen in the last week`).toBe(false);
+    }
+  });
+
+  it('wears off on its own at midnight rather than needing clearing', () => {
+    // The nonce carries the date it was issued for. A forgotten reset must
+    // not quietly override the schedule for ever.
+    const tomorrow = '2026-08-12';
+    expect(dailyChallenges(tomorrow, reset('abc123'))).toEqual(dailyChallenges(tomorrow));
+  });
+
+  it('leaves the schedule itself alone — a reset moves one day', () => {
+    const after = dailyChallenges('2026-08-20');
+    dailyChallenges(day, reset('zzz'));
+    expect(dailyChallenges('2026-08-20')).toEqual(after);
+  });
+
+  it('cannot be used to hand out extra boxes', () => {
+    // The rules refuse a difficulty already claimed for that date, and a
+    // reset does not change the date. Pressing it repeatedly gives new
+    // challenges, not new claims.
+    const rules = fs.readFileSync('firestore.rules', 'utf8');
+    const fn = rules.slice(rules.indexOf('function isValidChallengeClaim'));
+    expect(fn.slice(0, 1400)).toContain('!(tier in was)');
+    const admin = fs.readFileSync('src/utils/challengeAdmin.js', 'utf8');
+    const reseter = admin.slice(admin.indexOf('export async function resetTodaysChallenges'));
+    expect(reseter, 'the reset is touching player documents').not.toContain("'users'");
+  });
+});
+
 describe('progress', () => {
   const c = { id: 't', tier: 'rare', metric: 'whRounds', target: 10, text: 'x' };
 
