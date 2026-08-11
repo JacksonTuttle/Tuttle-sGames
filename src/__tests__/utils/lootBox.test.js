@@ -30,6 +30,7 @@ const {
   luckyWeight, tierById,
 } = await import('../../utils/lootBox');
 const { SHOP_ITEMS } = await import('../../utils/shop');
+const { ETERNAL_IDS, ETERNAL_VALUE, ETERNAL_ITEMS } = await import('../../utils/lootItems');
 
 /** Deterministic uniform stream, so a "random" test can't flake. */
 function seeded(seed = 1) {
@@ -526,14 +527,16 @@ describe('Dark Matter', () => {
   });
 
   it('hands over both halves at once, never one', () => {
-    const r = rollLootBox(legendary, [], always);
+    // Eternal is checked first and would win on an always-true stream, so it
+    // is ruled out by already holding a piece — which is also the real rule.
+    const r = rollLootBox(legendary, [ETERNAL_IDS[0]], always);
     expect(r.kind).toBe('darkMatter');
     expect(r.items.map(i => i.id)).toEqual(DARK_MATTER_IDS);
     expect(r.value).toBe(DARK_MATTER_VALUE);
   });
 
   it('pays no coins, so it cannot be farmed for money', () => {
-    const r = rollLootBox(legendary, [], always);
+    const r = rollLootBox(legendary, [ETERNAL_IDS[0]], always);
     expect(r.coins).toBe(0);
   });
 
@@ -561,8 +564,9 @@ describe('Dark Matter', () => {
   });
 
   it('shares the loot clause rather than opening a new field shape', () => {
-    expect(rules).toContain(
-      "(isValidLootBoxOpen(before, after) || isValidDarkMatterDrop(before, after))");
+    expect(rules).toContain('isValidLootBoxOpen(before, after)');
+    expect(rules).toContain('|| isValidDarkMatterDrop(before, after)');
+    expect(rules).toContain('|| isValidEternalDrop(before, after)');
   });
 
   it('shows both pieces on the reveal', () => {
@@ -690,7 +694,8 @@ describe('every reward honours its box floor', () => {
       for (const tier of LOOT_TIERS) {
         for (let i = 0; i < 20000; i++) {
           const r = rollLootBox(tier, inventory, rand);
-          if (r.kind === 'darkMatter') continue;   // its own path, worth millions
+          // Both paired sets have their own path and pay no coins at all.
+          if (r.kind === 'darkMatter' || r.kind === 'eternal') continue;
           const worth = r.item ? r.item.price : r.coins;
           expect(worth, `${tier.id} paid ${worth} against a floor of ${tier.min}`)
             .toBeGreaterThanOrEqual(tier.min);

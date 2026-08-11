@@ -34,7 +34,8 @@ import { doc, getDoc, updateDoc, increment, arrayUnion, serverTimestamp } from '
 import { db } from '../firebase';
 import { isGuest } from './guest';
 import { SHOP_ITEMS } from './shop';
-import { DARK_MATTER_IDS, DARK_MATTER_ITEMS, DARK_MATTER_VALUE } from './lootItems';
+import { DARK_MATTER_IDS, DARK_MATTER_ITEMS, DARK_MATTER_VALUE,
+  ETERNAL_IDS, ETERNAL_ITEMS, ETERNAL_VALUE } from './lootItems';
 
 /**
  * How often a box pays an item rather than coins, when any item at all fits
@@ -82,6 +83,22 @@ export const ITEM_VALUE_BANDS = [0.75, 0.4, 0];
 export const DARK_MATTER_CHANCE = 1 / 500;
 
 /**
+ * ETERNAL — 1 in 10,000 Legendary boxes, and nowhere else at all.
+ *
+ * Twenty times rarer than Dark Matter, which is the point: there had to be a
+ * rung above the thing that was already the rarest, and a rung that is merely
+ * twice as hard is not a rung anybody feels. At 50,000 a box that's about
+ * 500,000,000 coins of expected spend for the pair — not a number reached by
+ * grinding, which is what makes it worth having.
+ *
+ * Checked BEFORE Dark Matter, so on the vanishing chance both roll on the
+ * same box the rarer one wins. Costs the house nothing in coins: the pieces
+ * can't be sold and can't drop twice.
+ */
+export const ETERNAL_CHANCE = 1 / 10000;
+export const ETERNAL_TIER_ID = 'loot_legendary';
+
+/**
  * The lucky drop: any box can hand out anything, once in a long while.
  *
  * It ignores the value roll entirely — that is the whole appeal, a 2,000
@@ -116,7 +133,7 @@ export const LUCKY_DROP_CHANCE = 1 / 200;
  */
 export const LUCKY_OVERREACH_POWER = 1;
 export const DARK_MATTER_TIER_ID = 'loot_legendary';
-export { DARK_MATTER_IDS, DARK_MATTER_VALUE };
+export { DARK_MATTER_IDS, DARK_MATTER_VALUE, ETERNAL_IDS, ETERNAL_VALUE };
 
 /**
  * The three boxes. `skew` is the exponent described above: 1 would be
@@ -214,6 +231,7 @@ export function rollLootValue(tier, rand = Math.random) {
 export function lootItemPool(tier, value) {
   const affordable = SHOP_ITEMS.filter(i => i.type !== 'tag'
     && !DARK_MATTER_IDS.includes(i.id)
+    && !ETERNAL_IDS.includes(i.id)
     && i.price <= value
     // The tier's own floor. A box may never hand out something worth less
     // than it promised, whatever the band widening does.
@@ -237,6 +255,7 @@ export function rollLuckyDrop(tier, inventory = [], rand = Math.random) {
   if (rand() >= LUCKY_DROP_CHANCE) return null;
   const pool = SHOP_ITEMS.filter(i => i.type !== 'tag'
     && !DARK_MATTER_IDS.includes(i.id)
+    && !ETERNAL_IDS.includes(i.id)
     && i.price >= tier.min
     && !inventory.includes(i.id));
   if (!pool.length) return null;
@@ -262,6 +281,18 @@ function weightedPick(pool, weightOf, rand) {
 }
 
 /** Whether this open is the Dark Matter drop. Legendary only, never twice. */
+/**
+ * Does this box produce the Eternal set?
+ *
+ * Legendary only, once ever. Holding either piece rules it out — half a set
+ * arriving twice would be a state nobody could undo.
+ */
+export function rollsEternal(tier, inventory = [], rand = Math.random) {
+  if (tier?.id !== ETERNAL_TIER_ID) return false;
+  if (ETERNAL_IDS.some(id => inventory.includes(id))) return false;
+  return rand() < ETERNAL_CHANCE;
+}
+
 export function rollsDarkMatter(tier, inventory = [], rand = Math.random) {
   if (tier.id !== DARK_MATTER_TIER_ID) return false;
   if (DARK_MATTER_IDS.some(id => inventory.includes(id))) return false;
@@ -283,7 +314,12 @@ export function rollsDarkMatter(tier, inventory = [], rand = Math.random) {
  * `rand` is injectable so tests can pin an outcome.
  */
 export function rollLootBox(tier, inventory = [], rand = Math.random) {
-  // Checked first, and it replaces everything — see DARK_MATTER_CHANCE.
+  // The rarest thing first, so that on the vanishing chance both roll on the
+  // same box the better one wins — see ETERNAL_CHANCE.
+  if (rollsEternal(tier, inventory, rand)) {
+    return { kind: 'eternal', item: null, items: ETERNAL_ITEMS, coins: 0, value: ETERNAL_VALUE };
+  }
+  // Then Dark Matter, which also replaces everything — see DARK_MATTER_CHANCE.
   if (rollsDarkMatter(tier, inventory, rand)) {
     return { kind: 'darkMatter', item: null, items: DARK_MATTER_ITEMS, coins: 0, value: DARK_MATTER_VALUE };
   }
@@ -342,6 +378,7 @@ export async function openLootBox(uid, tier, { free = false } = {}) {
   // Both halves land in the same write — the set is one gift, and a half of
   // it arriving on its own would be a bug nobody could undo.
   if (result.kind === 'darkMatter') update.inventory = arrayUnion(...DARK_MATTER_IDS);
+  if (result.kind === 'eternal') update.inventory = arrayUnion(...ETERNAL_IDS);
   if (free) update[`freeBoxes.${tier.id}`] = increment(-1);
   await updateDoc(userRef, update);
   return result;

@@ -12,7 +12,7 @@
 import { describe, it, expect } from 'vitest';
 import fs from 'fs';
 import { SHOP_ITEMS, EQUIP_SLOTS, UNIQUE_TAG_IDS, TYPE_LABELS } from '../../utils/shop';
-import { DARK_MATTER_IDS } from '../../utils/lootItems';
+import { DARK_MATTER_IDS, ETERNAL_IDS } from '../../utils/lootItems';
 
 const rules = fs.readFileSync('firestore.rules', 'utf8');
 
@@ -22,7 +22,8 @@ const rules = fs.readFileSync('firestore.rules', 'utf8');
  * sells from, so a price there would put the rarest set in the game on the
  * counter. It's granted by isValidDarkMatterDrop, which checks no price at all.
  */
-const BUYABLE = SHOP_ITEMS.filter(i => !DARK_MATTER_IDS.includes(i.id));
+const NEVER_BUYABLE = [...DARK_MATTER_IDS, ...ETERNAL_IDS];
+const BUYABLE = SHOP_ITEMS.filter(i => !NEVER_BUYABLE.includes(i.id));
 
 function rulesPrices() {
   const block = rules.match(/function shopItemPrices\(\)\s*\{(.*?)\n {4}\}/s);
@@ -40,9 +41,9 @@ describe('shop catalogue vs firestore.rules', () => {
       .toEqual([]);
   });
 
-  it('gives Dark Matter no price at all, so it can never be bought', () => {
+  it('gives the two-piece sets no price at all, so they can never be bought', () => {
     const priced = rulesPrices();
-    for (const id of DARK_MATTER_IDS) {
+    for (const id of NEVER_BUYABLE) {
       expect(id in priced, `${id} is on the counter for coins`).toBe(false);
     }
   });
@@ -178,8 +179,9 @@ describe('profile frames', () => {
   it('out-price every cosmetic outside the paired sets', () => {
     // Frames are the premium tier. The only things allowed to match the
     // dearest frame are the banners it is paired with — Millionaire, which
-    // is bought, and Dark Matter, which is won. See below.
-    const paired = (i) => i.id.endsWith('_millionaire') || i.id.endsWith('_darkmatter');
+    // is bought, and Dark Matter and Eternal, which are won. See below.
+    const paired = (i) => i.id.endsWith('_millionaire')
+      || i.id.endsWith('_darkmatter') || i.id.endsWith('_eternal');
     const dearestFrame = Math.max(...frames.map(f => f.price));
     const others = SHOP_ITEMS.filter(i => i.type !== 'profileFrame' && !paired(i));
     expect(dearestFrame).toBeGreaterThan(Math.max(...others.map(i => i.price)));
@@ -220,10 +222,21 @@ describe('profile frames', () => {
     expect(atTop).toEqual(['banner_millionaire', 'frame_millionaire']);
   });
 
-  it('puts Dark Matter above everything, as the only thing money cannot buy', () => {
+  it('puts Eternal above everything, with Dark Matter under it', () => {
+    // The two things money cannot buy, in the order they are meant to be
+    // wanted. Both are won from a Legendary box and neither has a price in
+    // the rules' purchase table at all.
     const top = Math.max(...SHOP_ITEMS.map(i => i.price));
     const atTop = SHOP_ITEMS.filter(i => i.price === top).map(i => i.id).sort();
-    expect(atTop).toEqual(['banner_darkmatter', 'frame_darkmatter']);
-    expect(SHOP_ITEMS.filter(i => i.price === top).every(i => i.lootOnly)).toBe(true);
+    expect(atTop).toEqual(['banner_eternal', 'frame_eternal']);
+
+    const rest = SHOP_ITEMS.filter(i => i.price < top).map(i => i.price);
+    const nextDown = Math.max(...rest);
+    const atNext = SHOP_ITEMS.filter(i => i.price === nextDown).map(i => i.id).sort();
+    expect(atNext).toEqual(['banner_darkmatter', 'frame_darkmatter']);
+
+    for (const i of SHOP_ITEMS.filter(i => i.price >= nextDown)) {
+      expect(i.lootOnly, `${i.id} is buyable`).toBe(true);
+    }
   });
 });

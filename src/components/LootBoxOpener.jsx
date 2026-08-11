@@ -35,6 +35,9 @@ const CRACKS = [
 
 export default function LootBoxOpener({ tier, result, preview = null, previews = null, onClose }) {
   const darkMatter = result.kind === 'darkMatter';
+  const eternal = result.kind === 'eternal';
+  // Both are one gift in two pieces, so they share the paired layout.
+  const pair = darkMatter || eternal;
   const lucky = result.kind === 'lucky';
   const [taps, setTaps] = useState(0);
   const opened = taps >= TAPS_TO_OPEN;
@@ -57,7 +60,9 @@ export default function LootBoxOpener({ tier, result, preview = null, previews =
   return (
     <div className="golf-modal-overlay" onClick={opened ? onClose : undefined}>
       <div
-        className={`golf-modal lb-modal lb-${tier.tone}${opened && darkMatter ? ' lb-darkmatter' : ''}`}
+        className={`golf-modal lb-modal lb-${tier.tone}`
+          + `${opened && darkMatter ? ' lb-darkmatter' : ''}`
+          + `${opened && eternal ? ' lb-eternal' : ''}`}
         onClick={e => e.stopPropagation()}
       >
         {!opened ? (
@@ -89,10 +94,10 @@ export default function LootBoxOpener({ tier, result, preview = null, previews =
         ) : (
           <>
             <h3>{rewardTitle(result)}</h3>
-            {darkMatter ? (
+            {pair ? (
               /* Two pieces, one gift — shown side by side so it reads as a
                  set rather than two separate wins. */
-              <div className="lb-reward lb-reward-dm">
+              <div className={`lb-reward lb-reward-dm${eternal ? ' lb-reward-eternal' : ''}`}>
                 <div className="lb-dm-pair">
                   {result.items.map((item, i) => (
                     <span key={item.id} className="lb-dm-piece">
@@ -103,13 +108,16 @@ export default function LootBoxOpener({ tier, result, preview = null, previews =
                     </span>
                   ))}
                 </div>
-                <span className="lb-reward-main">DARK MATTER</span>
+                <span className="lb-reward-main">{eternal ? 'ETERNAL' : 'DARK MATTER'}</span>
                 <span className="lb-reward-worth">
                   The set · worth 🪙 {result.value.toLocaleString()}
                 </span>
                 <span className="lb-reward-sub">
-                  Both pieces are yours. Nothing in the game is rarer, and it can
-                  never drop for you again — equip them from your Inventory.
+                  {eternal
+                    ? 'Both pieces are yours. One box in ten thousand — nothing in the '
+                      + 'game is rarer, and it can never drop for you again.'
+                    : 'Both pieces are yours. It can never drop for you again — equip '
+                      + 'them from your Inventory.'}
                 </span>
               </div>
             ) : (
@@ -151,6 +159,7 @@ const TYPE_LABEL_ONE = {
 };
 
 function rewardTitle(r) {
+  if (r.kind === 'eternal') return '⚡ ETERNAL ⚡';
   if (r.kind === 'darkMatter') return '✦ DARK MATTER ✦';
   if (r.kind === 'lucky') return '🍀 LUCKY DROP!';
   if (r.kind === 'item') return 'You got an item!';

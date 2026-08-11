@@ -51,6 +51,10 @@ const legendary = loot('legendary');
 const mythic = (id, type, name, price, desc, icon) =>
   ({ ...loot('darkmatter')(id, type, name, price, desc, icon), lootOnly: true });
 
+/** Above mythic. One rarity, two pieces, and nothing else will ever have it. */
+const eternal = (id, type, name, price, desc, icon) =>
+  ({ ...loot('eternal')(id, type, name, price, desc, icon), lootOnly: true });
+
 /**
  * 30 commons — the everyday drops. Recognisable, flat colours; the kind of
  * thing you're pleased to see once.
@@ -164,12 +168,42 @@ export const DARK_MATTER_IDS = DARK_MATTER_ITEMS.map(i => i.id);
 /** What the set is worth, and what makes it the dearest thing in the game. */
 export const DARK_MATTER_VALUE = DARK_MATTER_ITEMS.reduce((n, i) => n + i.price, 0);
 
+/**
+ * ETERNAL — the storm. Two pieces, one gift, and the rarest thing in the game
+ * by a distance.
+ *
+ * Dark Matter is 1 in 500 Legendary boxes. This is 1 in 10,000 of the same
+ * box, which at 50,000 coins a go is half a billion coins of expected spend
+ * for the pair. That is not a number anyone reaches by grinding; it is a
+ * number that means a handful of people will ever hold this, and everyone
+ * else will have seen it on somebody's row.
+ *
+ * Like Dark Matter it can't be bought, can't be sold, and can't drop twice —
+ * see isValidEternalDrop in firestore.rules. It has no price in the rules'
+ * purchase table at all, which is what makes "only from a Legendary box"
+ * true rather than merely intended.
+ */
+export const ETERNAL_ITEMS = [
+  eternal('frame_eternal', 'profileFrame', 'Eternal Ring', 5000000,
+    'A thunderhead turning around your avatar, lit from inside by forked lightning. '
+    + 'Half of the rarest thing in the game.', '⚡'),
+  eternal('banner_eternal', 'profileBanner', 'Eternal Banner', 5000000,
+    'The same storm across your whole row — cloud, arcing bolts and gold light breaking through. '
+    + 'The other half.', '⚡'),
+];
+
+export const ETERNAL_IDS = ETERNAL_ITEMS.map(i => i.id);
+/** What the set is worth. Nothing else in the game comes close. */
+export const ETERNAL_VALUE = ETERNAL_ITEMS.reduce((n, i) => n + i.price, 0);
+
 export const LOOT_ITEMS = [
-  ...COMMON_LOOT_ITEMS, ...RARE_LOOT_ITEMS, ...LEGENDARY_LOOT_ITEMS, ...DARK_MATTER_ITEMS,
+  ...COMMON_LOOT_ITEMS, ...RARE_LOOT_ITEMS, ...LEGENDARY_LOOT_ITEMS,
+  ...DARK_MATTER_ITEMS, ...ETERNAL_ITEMS,
 ];
 
 /** How many of each rarity there should be — pinned so a stray edit shows up. */
-export const LOOT_RARITY_COUNTS = { common: 30, rare: 15, legendary: 5, darkmatter: 2 };
+export const LOOT_RARITY_COUNTS = { common: 30, rare: 15, legendary: 5, darkmatter: 2, eternal: 2 };
 
 export const isLootOnly = (item) => !!item?.lootOnly;
 export const isDarkMatter = (item) => item?.rarity === 'darkmatter';
+export const isEternal = (item) => item?.rarity === 'eternal';

@@ -669,6 +669,35 @@ service cloud.firestore {
         && !oldInv.hasAny(darkMatterIds());
     }
 
+    // ETERNAL — the storm set, 1 in 10,000 Legendary boxes.
+    //
+    // Same shape as the Dark Matter clause and for the same reasons: two
+    // pieces in one write, no coins beyond the box's own price, and it can
+    // only be used by someone who holds neither piece already. Its own clause
+    // rather than a branch of that one because the two must not be able to
+    // stand in for each other — a write claiming Dark Matter and granting
+    // Eternal, or the reverse, would be a way to convert the commoner set
+    // into the rarer one.
+    //
+    // Neither piece has a price in shopItemPrices(), so isValidShopPurchase
+    // cannot sell them at any figure. Legendary-box-only is enforced by the
+    // 50,000 coin move — that is the only box that costs it.
+    function eternalIds() { return ['frame_eternal', 'banner_eternal']; }
+    function isValidEternalDrop(before, after) {
+      let prevAt = before.get('lootLastOpenAt', timestamp.date(1970, 1, 1));
+      let cooledDown = request.time == after.get('lootLastOpenAt', timestamp.date(1970, 1, 1))
+        && request.time > prevAt + duration.value(3, 's');
+      let oldInv = before.get('inventory', []);
+      let newInv = after.get('inventory', []);
+      return cooledDown
+        && after.get('lootOpens', 0) == before.get('lootOpens', 0) + 1
+        && after.get('coins', 100) == before.get('coins', 100) - 50000
+        && newInv.size() == oldInv.size() + 2
+        && newInv.hasAll(oldInv)
+        && newInv.hasAll(eternalIds())
+        && !oldInv.hasAny(eternalIds());
+    }
+
     // Word Hunt per-round payout: 1 coin per POINTS_PER_COIN points.
     //
     // The points are self-reported, like every score in this app, so what the
@@ -796,7 +825,9 @@ service cloud.firestore {
         || (affected.hasOnly(['coins', 'whFunLastAwardAt', 'whFunDate', 'whFunEarnedToday'])
               && isValidWordHuntFunAward(before, after))
         || (affected.hasOnly(['coins', 'lootOpens', 'lootLastOpenAt', 'inventory'])
-              && (isValidLootBoxOpen(before, after) || isValidDarkMatterDrop(before, after)))
+              && (isValidLootBoxOpen(before, after)
+                  || isValidDarkMatterDrop(before, after)
+                  || isValidEternalDrop(before, after)))
         || (affected.hasOnly(['coins', 'slotsJackpotWonAt', 'slotsMiniWins', 'slotsMinorWins', 'slotsMajorWins'])
               && isValidJackpotFixedTierWin(before, after))
         || (affected.hasOnly(['golfPlayed', 'golfBestScore', 'golfBestScoreToPar', 'golfBestDate']) && isValidGolfStatsBump(before, after))

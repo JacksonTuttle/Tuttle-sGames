@@ -186,14 +186,17 @@ export const EQUIP_SLOTS = ['carSkin', 'golfBall', 'golfTrail', 'holeExplosion',
  * loot-box items — which is checked, not assumed.
  *
  * `tone` is a loot-box tone, so the chips reuse that palette; a Mythic reads
- * in Dark Matter's colours because it is that class of thing.
+ * in Dark Matter's colours because it is that class of thing. ETERNAL sits
+ * above it and has a tone of its own — there are exactly two of them and they
+ * should not look like anything else in the list.
  */
 export const RARITY_TIERS = [
   { id: 'common',    label: 'COMMON',    tone: 'common',     under: 3500 },
   { id: 'uncommon',  label: 'UNCOMMON',  tone: 'uncommon',   under: 10000 },
   { id: 'rare',      label: 'RARE',      tone: 'rare',       under: 25000 },
   { id: 'legendary', label: 'LEGENDARY', tone: 'legendary',  under: 900000 },
-  { id: 'mythic',    label: 'MYTHIC',    tone: 'darkmatter', under: Infinity },
+  { id: 'mythic',    label: 'MYTHIC',    tone: 'darkmatter', under: 4000000 },
+  { id: 'eternal',   label: 'ETERNAL',   tone: 'eternal',    under: Infinity },
 ];
 
 export function itemRarity(item) {

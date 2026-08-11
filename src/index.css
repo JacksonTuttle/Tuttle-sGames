@@ -707,3 +707,126 @@ h1, h2, h3, h4 {
   .pa-frame_darkmatter::after,
   .pb-banner_darkmatter::before { animation: none; }
 }
+
+/* ══ ETERNAL ═══════════════════════════════════════════════════════════════
+   The storm. Above Dark Matter, two pieces, and there will never be a third.
+
+   Where Dark Matter is a slow violet churn, this is WEATHER: a bruised
+   thunderhead turning behind, forked lightning striking across it on a fast
+   irregular beat, and gold breaking through from behind the cloud. The strike
+   timing is deliberately not a round number and not in step with the cloud —
+   lightning that pulsed on a tidy loop would read as a neon sign rather than
+   a storm.
+
+   Built the same way as the Dark Matter ring, because that construction is
+   the one proven to actually paint: layered gradients on ::before/::after
+   with the content/inset/z-index scaffolding set up. A static background on
+   ::before alone draws nothing, which is a mistake this file has already
+   shipped once. */
+
+.pa-frame_eternal {
+  position: relative;
+  background: none;
+  padding: 4px;
+  isolation: isolate;
+  animation: et-charge 3.1s ease-in-out infinite;
+}
+
+.pa-frame_eternal::before,
+.pa-frame_eternal::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  z-index: -1;
+}
+
+/* The thunderhead: slate and blue-black cloud, with gold light behind it. */
+.pa-frame_eternal::before {
+  background:
+    radial-gradient(ellipse 65% 50% at 30% 28%, #64748b 0%, transparent 62%),
+    radial-gradient(ellipse 55% 65% at 74% 70%, #1e293b 0%, transparent 60%),
+    conic-gradient(from 0deg, #0b1120, #334155, #cbd5e1, #fbbf24, #475569, #0b1120);
+  background-size: 175% 175%, 190% 190%, 100% 100%;
+  animation: et-drift 9s ease-in-out infinite, et-spin 6s linear infinite;
+}
+
+/* The bolts: hard-edged conic wedges, counter-spinning so they fork across
+   the cloud rather than riding along with it. */
+.pa-frame_eternal::after {
+  background:
+    conic-gradient(from 20deg, transparent 0deg, #fef9c3 6deg, #fde047 11deg, transparent 17deg,
+                   transparent 120deg, #ffffff 126deg, #bae6fd 130deg, transparent 137deg,
+                   transparent 250deg, #fde047 255deg, transparent 262deg),
+    conic-gradient(from 190deg, transparent 0deg, rgba(186,230,253,0.85) 8deg, transparent 15deg);
+  mix-blend-mode: screen;
+  animation: et-spin-back 3.7s linear infinite, et-strike 2.3s steps(1, end) infinite;
+}
+
+@keyframes et-spin      { to { transform: rotate(360deg); } }
+@keyframes et-spin-back { to { transform: rotate(-360deg); } }
+
+@keyframes et-drift {
+  0%, 100% { background-position: 0% 50%, 100% 20%, 0 0; }
+  50%      { background-position: 100% 30%, 0% 80%, 0 0; }
+}
+
+/* Not a fade — a strike. On for a few frames, gone, then back on an off-beat,
+   which is what makes it read as lightning rather than a pulse. */
+@keyframes et-strike {
+  0%, 7%    { opacity: 1; }
+  8%, 26%   { opacity: 0.12; }
+  27%, 31%  { opacity: 1; }
+  32%, 69%  { opacity: 0.1; }
+  70%, 73%  { opacity: 1; }
+  74%, 100% { opacity: 0.14; }
+}
+
+/* The glow behind the whole ring, breathing with the storm. */
+@keyframes et-charge {
+  0%, 100% { filter: drop-shadow(0 0 5px rgba(253,224,71,0.55)) drop-shadow(0 0 12px rgba(56,189,248,0.35)); }
+  50%      { filter: drop-shadow(0 0 11px rgba(254,249,195,0.9)) drop-shadow(0 0 22px rgba(56,189,248,0.55)); }
+}
+
+/* ── THE BANNER ──
+   The same storm stretched across a leaderboard row: cloud banks rolling one
+   way, bolts striking across them, gold light burning through from behind. */
+.pb-banner_eternal::before {
+  background:
+    linear-gradient(96deg, transparent 42%, #fef9c3 44.2%, #ffffff 45%, #fde047 45.8%, transparent 48%),
+    linear-gradient(72deg, transparent 66%, rgba(186,230,253,0.95) 67.4%, transparent 69%),
+    linear-gradient(112deg, transparent 20%, rgba(253,224,71,0.8) 21.6%, transparent 23%),
+    radial-gradient(ellipse 60% 70% at 22% 40%, rgba(251,191,36,0.5) 0%, transparent 65%),
+    radial-gradient(ellipse 65% 50% at 30% 28%, #64748b 0%, transparent 62%),
+    radial-gradient(ellipse 55% 65% at 74% 70%, #1e293b 0%, transparent 60%),
+    radial-gradient(ellipse 90% 60% at 55% 50%, #475569 0%, transparent 70%),
+    #0b1120;
+  background-repeat: no-repeat;
+  background-size:
+    260% 100%, 300% 100%, 280% 100%,
+    170% 170%, 175% 175%, 190% 190%, 160% 160%, 100% 100%;
+  opacity: 1;
+  animation: et-banner-roll 11s ease-in-out infinite, et-banner-strike 2.9s steps(1, end) infinite;
+}
+
+@keyframes et-banner-roll {
+  0%, 100% { background-position: 0% 0, 100% 0, 40% 0, 0% 50%, 0% 50%, 100% 20%, 50% 100%, 0 0; }
+  50%      { background-position: 100% 0, 0% 0, 90% 0, 100% 40%, 100% 30%, 0% 80%, 20% 0%, 0 0; }
+}
+
+/* Only the three bolt layers flicker; the cloud behind them keeps rolling. */
+@keyframes et-banner-strike {
+  0%, 6%    { filter: brightness(1.5) contrast(1.15); }
+  7%, 30%   { filter: brightness(0.95); }
+  31%, 35%  { filter: brightness(1.55) contrast(1.2); }
+  36%, 74%  { filter: brightness(0.92); }
+  75%, 78%  { filter: brightness(1.45); }
+  79%, 100% { filter: brightness(0.95); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pa-frame_eternal,
+  .pa-frame_eternal::before,
+  .pa-frame_eternal::after,
+  .pb-banner_eternal::before { animation: none; }
+}
