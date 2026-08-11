@@ -15,6 +15,7 @@ import { useEffect, useState } from 'react';
 import { auth, db } from '../firebase';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { isGuest } from '../utils/guest';
+import { isAdmin } from '../utils/admin';
 import { todayDateStr } from '../utils/dailyGolf';
 import {
   dailyChallenges, CHALLENGE_TIERS, tierMeta,
@@ -30,11 +31,12 @@ import './DailyChallenges.css';
 export default function DailyChallenges() {
   const uid = auth.currentUser?.uid;
   const guest = isGuest(auth.currentUser);
+  const admin = isAdmin(auth.currentUser);
   // Frozen for the visit, like the shop's, so a midnight rollover mid-session
   // can't swap the challenge out from under a Claim tap.
   const [date] = useState(todayDateStr);
   const [edits, setEdits] = useState({ extra: [], retier: {} });
-  const [state, setState] = useState({ prog: {}, claimed: [], freeBoxes: {} });
+  const [state, setState] = useState({ prog: {}, claimed: [], claimedIds: [], freeBoxes: {} });
   const [busy, setBusy] = useState(null);
   const [toast, setToast] = useState(null);
   const [opening, setOpening] = useState(null);   // { tier, result }
@@ -75,10 +77,10 @@ export default function DailyChallenges() {
     setOpening({ tier: box, result });
   };
 
-  const claim = async (tier) => {
+  const claim = async (tier, challengeId) => {
     setBusy(tier);
     try {
-      const { boxId } = await claimChallengeReward(uid, tier);
+      const { boxId } = await claimChallengeReward(uid, tier, challengeId);
       if (boxId) await openBox(boxId);
     } catch (e) {
       say(e?.message || 'Could not claim — check your connection.');
@@ -109,7 +111,12 @@ export default function DailyChallenges() {
         const c = today[tier.id];
         if (!c) return null;
         const done = isChallengeComplete(c, state.prog);
-        const claimed = state.claimed.includes(tier.id);
+        // By CHALLENGE, not by difficulty. A difficulty is a slot that exists
+        // every day, so a stale or unexpected entry in that list silently
+        // disables today's Claim button and looks like a rule rather than a
+        // bug — which is exactly what it did. An id names one challenge on one
+        // day, so a leftover can't hide today's button whatever put it there.
+        const claimed = (state.claimedIds || []).includes(c.id);
         const banked = freeBoxCount(state.freeBoxes, tier.box);
         const pct = Math.round(100 * challengeProgress(c, state.prog) / c.target);
         return (
@@ -140,7 +147,7 @@ export default function DailyChallenges() {
               <button
                 className="dc-claim"
                 disabled={!done || guest || busy === tier.id}
-                onClick={() => claim(tier.id)}
+                onClick={() => claim(tier.id, c.id)}
               >
                 {busy === tier.id ? '…' : done ? 'Claim' : 'Locked'}
               </button>
@@ -148,6 +155,22 @@ export default function DailyChallenges() {
           </div>
         );
       })}
+
+      {admin && (
+        // Read-only, admins only. Two reports of an uncollectable box came
+        // down to state nobody could see, and guessing at it cost a release
+        // each time. This is what the card is actually deciding from.
+        <details className="dc-debug">
+          <summary>state</summary>
+          <code>{JSON.stringify({
+            date,
+            claimedIds: state.claimedIds || [],
+            claimedTiers: state.claimed,
+            freeBoxes: state.freeBoxes,
+            prog: state.prog,
+          })}</code>
+        </details>
+      )}
 
       {toast && <div className="dc-toast">{toast}</div>}
 

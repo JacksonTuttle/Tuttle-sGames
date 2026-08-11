@@ -381,7 +381,7 @@ describe("resetting today's challenges", () => {
     // challenges, not new claims.
     const rules = fs.readFileSync('firestore.rules', 'utf8');
     const fn = rules.slice(rules.indexOf('function isValidChallengeClaim'));
-    expect(fn.slice(0, 1400)).toContain('!(tier in was)');
+    expect(fn.slice(0, 1800)).toContain('newIds.hasAll(oldIds)');
     const admin = fs.readFileSync('src/utils/challengeAdmin.js', 'utf8');
     const reseter = admin.slice(admin.indexOf('export async function resetTodaysChallenges'));
     expect(reseter, 'the reset is touching player documents').not.toContain("'users'");
@@ -433,21 +433,24 @@ describe('firestore.rules', () => {
 
   it('bounds a claim to one box of one difficulty', () => {
     const fn = rules.slice(rules.indexOf('function isValidChallengeClaim'));
-    expect(fn.slice(0, 1400)).toContain('added.size() == 1');
-    expect(fn.slice(0, 1400)).toContain('now.size() <= 3');
+    // Bounded on the box and on the claimed-challenge ids, not on the
+    // difficulty list — see the note in the rule for why that changed.
+    expect(fn.slice(0, 1800)).toContain('dU + dR + dL == 1');
+    expect(fn.slice(0, 1800)).toContain('newIds.size() == oldIds.size() + 1');
+    expect(fn.slice(0, 1800)).toContain('newIds.size() <= 3');
   });
 
   it('caps the stockpile, which is what makes a forged day not worth it', () => {
     // chDate is client-chosen, so the per-day limit alone is not a bound. The
     // cap is: whatever the date says, nobody holds more than a handful.
     const fn = rules.slice(rules.indexOf('function isValidChallengeClaim'));
-    expect(fn.slice(0, 1400)).toMatch(/newBoxes\.get\(box, 0\) <= \d+/);
+    expect(fn.slice(0, 2400)).toMatch(/newBoxes\.get\('loot_legendary', 0\) <= \d+/);
   });
 
   it('rate-limits claims off server time, not a client clock', () => {
     const fn = rules.slice(rules.indexOf('function isValidChallengeClaim'));
-    expect(fn.slice(0, 1400)).toContain('request.time ==');
-    expect(fn.slice(0, 1400)).toMatch(/duration\.value\(\d+, 's'\)/);
+    expect(fn.slice(0, 2400)).toContain('request.time ==');
+    expect(fn.slice(0, 2400)).toMatch(/duration\.value\(\d+, 's'\)/);
   });
 
   it('protects every challenge field from a free-form self-write', () => {

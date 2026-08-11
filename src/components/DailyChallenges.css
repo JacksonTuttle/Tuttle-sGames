@@ -177,3 +177,8 @@
 /* The reset is the one destructive-looking control here, so it wears the
    sell/danger treatment rather than sitting among the neutral inputs. */
 .ca-reset { width: 100%; padding: 9px; font-size: 0.78rem; }
+
+/* Admin-only state dump. Deliberately plain and deliberately ugly — it is a
+   diagnostic, not a feature, and it should look like one. */
+.dc-debug { margin-top: 8px; font-size: 0.6rem; color: rgba(255,255,255,0.35); }
+.dc-debug code { display: block; margin-top: 4px; word-break: break-all; line-height: 1.4; }

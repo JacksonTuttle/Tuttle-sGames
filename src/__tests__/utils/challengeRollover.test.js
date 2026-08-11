@@ -81,13 +81,63 @@ describe('a document left over from yesterday', () => {
   });
 });
 
+describe('the Claim button is decided per challenge, not per difficulty', () => {
+  it('ignores a difficulty marked claimed when no challenge id backs it', () => {
+    // A difficulty is a slot that exists every single day, so anything that
+    // leaves an entry in that list disables today's button and reads as a
+    // rule rather than a bug — which is how an uncollectable box happened
+    // twice. An id names one challenge on one day: a leftover cannot match
+    // today's card, whatever put it there.
+    const state = challengeStateFrom({
+      chDate: today, chClaimed: ['uncommon'], chLastClaimAt: stampOn(today),
+    }, today);
+    expect(state.claimedIds, 'nothing was actually claimed').toEqual([]);
+  });
+
+  it('reports the challenge ids that really were claimed', () => {
+    const state = challengeStateFrom({
+      chDate: today,
+      chClaimed: ['uncommon'],
+      chClaimedIds: ['uncommon_golfHoles_10'],
+      chLastClaimAt: stampOn(today),
+    }, today);
+    expect(state.claimedIds).toEqual(['uncommon_golfHoles_10']);
+  });
+
+  it('drops the ids with the day, like everything else', () => {
+    const state = challengeStateFrom({
+      chDate: yesterday, chClaimedIds: ['uncommon_golfHoles_10'],
+    }, today);
+    expect(state.claimedIds).toEqual([]);
+  });
+
+  it('is what the card reads', () => {
+    const card = fs.readFileSync('src/components/DailyChallenges.jsx', 'utf8');
+    expect(card).toContain('(state.claimedIds || []).includes(c.id)');
+    expect(card, 'the difficulty list is back to gating the button')
+      .not.toContain('state.claimed.includes(tier.id)');
+  });
+
+  it('is not blocked by a stale difficulty at the rules layer either', () => {
+    // The rule used to require exactly one difficulty ADDED to chClaimed. On
+    // a document already carrying that difficulty, adding it grows the list
+    // by nothing and the write was refused — a Claim button that did nothing,
+    // with no way to tell why. It bounds the box and the ids now.
+    const rules = fs.readFileSync('firestore.rules', 'utf8');
+    const fn = rules.slice(rules.indexOf('function isValidChallengeClaim'));
+    expect(fn.slice(0, 2400)).not.toContain('!(tier in was)');
+    expect(fn.slice(0, 2400)).not.toContain('now.size() == was.size() + 1');
+    expect(fn.slice(0, 2400)).toContain('dU + dR + dL == 1');
+  });
+});
+
 describe('the rollover is written, not just remembered', () => {
   const src = fs.readFileSync('src/utils/challengeProgress.js', 'utf8');
 
   it('clears the stored counters when the day has moved on', () => {
     // Resetting only the in-memory cache is what produced the bug: the next
     // bump stamped today's date onto yesterday's numbers.
-    expect(src).toContain("updateDoc(doc(db, 'users', uid), { chDate: date, chProg: {}, chClaimed: [] })");
+    expect(src).toContain("{ chDate: date, chProg: {}, chClaimed: [], chClaimedIds: [] }");
   });
 
   it('waits for it, so the next increment counts up from zero', () => {
@@ -100,7 +150,7 @@ describe('firestore.rules lets the rollover through, and only to clear', () => {
   const rules = fs.readFileSync('firestore.rules', 'utf8');
 
   it('has a clause for it', () => {
-    expect(rules).toContain("affected.hasOnly(['chDate', 'chProg', 'chClaimed'])");
+    expect(rules).toContain("affected.hasOnly(['chDate', 'chProg', 'chClaimed', 'chClaimedIds'])");
     expect(rules).toContain('isValidChallengeRollover(before, after)');
   });
 

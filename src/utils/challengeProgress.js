@@ -68,6 +68,25 @@ function claimsOn(data, date) {
 }
 
 /**
+ * The CHALLENGES already cashed in, by id.
+ *
+ * `chClaimed` records difficulties — "the Easy slot is spent today" — and
+ * that turned out to be the wrong thing to hang a button on. A difficulty is
+ * a slot that exists every single day, so anything that leaves a stale or
+ * unexpected entry in that list silently disables today's Claim button, and
+ * the player has no way to tell a bug from a rule.
+ *
+ * An id is specific to one challenge on one day. A leftover entry names
+ * something that isn't on today's card, so it cannot hide today's button —
+ * whatever put it there. That is the property, and it holds without anyone
+ * having to work out what went wrong.
+ */
+function claimedIdsOn(data, date) {
+  if (data.chDate !== date) return [];
+  return Array.isArray(data.chClaimedIds) ? data.chClaimedIds : [];
+}
+
+/**
  * Make sure TODAY's counters are what the stored document holds, rolling the
  * day over there — not only here — when the date has moved on.
  *
@@ -99,12 +118,14 @@ async function ensureToday(uid) {
     date,
     prog: fresh && data.chProg ? { ...data.chProg } : {},
     claimed: [...claimsOn(data, date)],
+    claimedIds: [...claimedIdsOn(data, date)],
   };
   if (!fresh && snap.exists()) {
     // Its own write, and only ever a clearing one — see
     // isValidChallengeRollover. Awaited so the increments that follow are
     // counting up from zero rather than from yesterday.
-    await updateDoc(doc(db, 'users', uid), { chDate: date, chProg: {}, chClaimed: [] });
+    await updateDoc(doc(db, 'users', uid),
+      { chDate: date, chProg: {}, chClaimed: [], chClaimedIds: [] });
   }
   return cache;
 }
@@ -141,7 +162,7 @@ export async function bumpChallenge(uid, metric, amount = 1) {
 
 /** Today's counters and claims, for rendering. Never throws. */
 export async function fetchChallengeState(uid) {
-  if (!uid || isGuest()) return { prog: {}, claimed: [], freeBoxes: {} };
+  if (!uid || isGuest()) return { prog: {}, claimed: [], claimedIds: [], freeBoxes: {} };
   try {
     const snap = await getDoc(doc(db, 'users', uid));
     const data = snap.exists() ? snap.data() : {};
@@ -149,10 +170,11 @@ export async function fetchChallengeState(uid) {
     return {
       prog: fresh && data.chProg ? data.chProg : {},
       claimed: claimsOn(data, todayDateStr()),
+      claimedIds: claimedIdsOn(data, todayDateStr()),
       freeBoxes: data.freeBoxes || {},
     };
   } catch {
-    return { prog: {}, claimed: [], freeBoxes: {} };
+    return { prog: {}, claimed: [], claimedIds: [], freeBoxes: {} };
   }
 }
 
@@ -162,6 +184,7 @@ export function challengeStateFrom(data = {}, date = todayDateStr()) {
   return {
     prog: fresh && data.chProg ? data.chProg : {},
     claimed: claimsOn(data, date),
+    claimedIds: claimedIdsOn(data, date),
     freeBoxes: data.freeBoxes || {},
   };
 }
@@ -173,20 +196,25 @@ export function challengeStateFrom(data = {}, date = todayDateStr()) {
  * challenge — the rules can't know today's three, so they check the shape
  * instead. Throws on a genuine failure so the button can say so.
  */
-export async function claimChallengeReward(uid, tier) {
+export async function claimChallengeReward(uid, tier, challengeId) {
   if (!uid) throw new Error('Sign in to claim');
   if (isGuest()) throw new Error('Create an account to claim');
   if (!CHALLENGE_TIER_IDS.includes(tier)) throw new Error('Unknown challenge');
   const state = await ensureToday(uid);
-  if (state.claimed.includes(tier)) return { claimed: false };
+  // Checked by challenge, not by difficulty — see claimedIdsOn. The tier list
+  // is still written, because that is what the security rule bounds the box
+  // against, but it is not what decides whether the button is available.
+  if (challengeId && state.claimedIds.includes(challengeId)) return { claimed: false };
   const boxId = tierMeta(tier).box;
   await updateDoc(doc(db, 'users', uid), {
     chDate: state.date,
     chClaimed: [...state.claimed, tier],
+    chClaimedIds: [...state.claimedIds, challengeId || tier],
     [`freeBoxes.${boxId}`]: increment(1),
     chLastClaimAt: serverTimestamp(),
   });
   state.claimed.push(tier);
+  state.claimedIds.push(challengeId || tier);
   return { claimed: true, boxId };
 }
 
