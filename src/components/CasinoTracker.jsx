@@ -21,7 +21,8 @@
  */
 import { useEffect, useMemo, useState } from 'react';
 import {
-  CASINO_GAMES, listenCasinoBets, summarize, groupBy, reconcile, pruneCasinoBets,
+  CASINO_GAMES, LEDGER_GAMES, listenCasinoBets, summarize, groupBy, reconcile,
+  pruneCasinoBets,
 } from '../utils/casinoLog';
 import { adminListUsers } from '../utils/coins';
 import LoadingDots from './LoadingDots';
@@ -38,6 +39,23 @@ const clockOf = (ms) => {
 };
 
 const gameLabel = (g) => CASINO_GAMES[g] || g;
+
+/**
+ * Said next to every result of the ledger check, clean or not.
+ *
+ * The check compares `gambNet` — the rule-capped gambling ledger — and only
+ * three games write it. Every other way coins move in this app (the daily
+ * bonus, Word Hunt, Daily Golf, the weekly games, marketplace sales, shop
+ * resells, loot boxes, and Blackjack and the Slots jackpot, which settle by
+ * their own paths) is invisible to it. So a clean result means "the casino
+ * ledger adds up", NOT "nobody is cheating" — and an admin reading the
+ * smaller claim as the larger one is the way this screen would do harm.
+ * Derived from LEDGER_GAMES so the sentence cannot go stale.
+ */
+const scopeNote = `Covers ${LEDGER_GAMES.map(gameLabel).join(', ')} only — `
+  + 'Blackjack, the Slots jackpot, daily and weekly game winnings, the login '
+  + 'bonus and anything sold in the shop or marketplace never touch this '
+  + 'ledger, so they can neither cause a gap nor be checked by it.';
 
 /** Net coloured from the PLAYER's side: green means the player is up. The
  *  house edge below is the other way round, and says so. */
@@ -231,14 +249,16 @@ export default function CasinoTracker() {
         {note && <span className="settings-toggle-hint">{note}</span>}
         {checks !== null && (checks.length === 0 ? (
           <span className="settings-toggle-hint">
-            Every player&apos;s daily ledger matches the bets they logged today. ✓
+            Every player&apos;s gambling ledger matches the bets they logged today. ✓{' '}
+            <b>{scopeNote}</b>
           </span>
         ) : (
           <>
             <span className="settings-toggle-hint">
-              These players&apos; coins moved further today than their logged bets explain.
-              A gap can just be a dropped line — the log is best-effort — but a large
-              one is the shape of coins arriving without a round behind them.
+              These players&apos; <b>gambling ledger</b> moved further today than their
+              logged bets explain. A gap can just be a dropped line — the log is
+              best-effort — but a large one is the shape of coins arriving without a
+              round behind them. {scopeNote}
             </span>
             {checks.map(c => (
               <div key={c.uid} className="ct-row ct-row4">

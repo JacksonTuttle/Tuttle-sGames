@@ -256,7 +256,9 @@ export default function SlotsGame() {
           // Two lines, because the coins take two paths: the spin's own win
           // goes through the daily ledger, and the jackpot is credited by
           // slotsJackpot.js's own batch. Merging them would make every
-          // jackpot winner look like a ledger discrepancy.
+          // jackpot winner look like a ledger discrepancy — hence the
+          // explicit opt-out, which is the one case the game name alone
+          // cannot decide.
           logCasinoBet({ uid: myUid, game: 'slots', stake: cost, net: result.totalWin - cost });
           logCasinoBet({ uid: myUid, game: 'slots', stake: 0, net: jackpotResolved.amount, ledger: false, detail: `${jackpotResolved.tier} jackpot` });
         }

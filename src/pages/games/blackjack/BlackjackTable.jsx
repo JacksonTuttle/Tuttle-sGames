@@ -559,7 +559,15 @@ export default function BlackjackTable() {
     } else if ((seat.hands?.length || 0) > 0) {
       setFlash({ kind: 'push', title: 'PUSH', sub: 'Bet returned', id: Date.now() });
     }
-    // The casino tracker's line for this round. Logged from the PLAYER'S own
+    // The casino tracker's line for this round.
+    //
+    // It is NOT counted against the daily gambling ledger, and that is not an
+    // oversight: a Blackjack round settles through tick()'s payout
+    // transaction, which writes `coins` and `bjLastSettledRound` and never
+    // touches `gambNet`. casinoLog.js decides that from the game name, so
+    // there is nothing to remember here — see LEDGER_GAMES.
+    //
+    // Logged from the PLAYER'S own
     // client rather than from tick()'s payout transaction, because that
     // transaction is run by whichever client gets there first — it settles
     // every seat, and a rule that only lets you write your own bets would

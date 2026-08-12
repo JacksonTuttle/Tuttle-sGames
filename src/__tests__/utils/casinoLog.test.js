@@ -53,6 +53,23 @@ const line = (over = {}) => ({
 beforeEach(() => { h.added.length = 0; h.guest = false; h.fail = false; });
 
 describe('writing a line', () => {
+  it('marks a line on-ledger only if that game writes the ledger', async () => {
+    // Derived from the game rather than passed in, so a game wired up later
+    // and forgotten defaults to NOT counted — showing nothing, rather than
+    // showing its players as cheats.
+    for (const [game, expected] of [['craps', true], ['slots', true],
+      ['roulette', true], ['blackjack', false], ['somethingNew', false]]) {
+      h.added.length = 0;
+      await log.logCasinoBet({ uid: 'u1', game, stake: 10, net: -10 });
+      expect(h.added[0].data.ledger, `${game} was marked wrong`).toBe(expected);
+    }
+  });
+
+  it('still lets a caller opt a line out, which the Slots jackpot needs', async () => {
+    await log.logCasinoBet({ uid: 'u1', game: 'slots', stake: 0, net: 500000, ledger: false });
+    expect(h.added[0].data.ledger).toBe(false);
+  });
+
   it('records who, which game, what was risked and what it came to', async () => {
     await log.logCasinoBet({ uid: 'u1', name: 'Ann', game: 'craps', stake: 250, net: -250, detail: '3+4 = 7' });
     expect(h.added[0].data).toMatchObject({
@@ -168,6 +185,34 @@ describe('the one check that is not self-reported', () => {
   it('says nothing when the two agree', () => {
     expect(log.reconcile([user({ gambNet: -250 })],
       [line({ uid: 'u1', net: -100 }), line({ uid: 'u1', net: -150 })])).toEqual([]);
+  });
+
+  it('LEAVES BLACKJACK OUT — its coins never touch the gambling ledger', () => {
+    // Shipped counted, and it was wrong: a Blackjack round settles through
+    // tick()'s payout transaction, which writes `coins` and
+    // `bjLastSettledRound` and never `gambNet`. Counted, every player who sat
+    // at the table showed up as a discrepancy.
+    const out = log.reconcile([user({ gambNet: 0 })], [
+      line({ uid: 'u1', game: 'blackjack', stake: 500, net: -500 }),
+    ]);
+    expect(out).toEqual([]);
+  });
+
+  it('ignores every OTHER way coins move, because none of them are on the ledger', () => {
+    // The daily login bonus, Word Hunt, Daily Golf, the weekly games, a
+    // marketplace sale, a shop resell. All of them move `coins` and none of
+    // them move `gambNet`, so a player who did nothing but collect them has
+    // an untouched ledger and cannot be flagged. Asserted at the source
+    // rather than trusted: gamblingLedger.js must remain the ONLY writer.
+    const src = fs.readFileSync('src/utils/gamblingLedger.js', 'utf8');
+    const writers = ['coins.js', 'dailyWordHunt.js', 'marketplace.js', 'shop.js', 'lootBox.js']
+      .filter(f => fs.readFileSync(`src/utils/${f}`, 'utf8').includes('gambNet'));
+    expect(writers, 'something outside the casino now writes the ledger').toEqual([]);
+    expect(src).toContain('gambNet:');
+  });
+
+  it('counts only the three games that actually write the ledger', () => {
+    expect(log.LEDGER_GAMES).toEqual(['slots', 'craps', 'roulette']);
   });
 
   it('leaves the Slots jackpot out of it, since those coins take another path', () => {

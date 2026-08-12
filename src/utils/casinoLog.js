@@ -62,6 +62,34 @@ export const CASINO_GAMES = {
 };
 
 /**
+ * The games whose coins actually pass through the daily gambling ledger —
+ * `gambNet` on the user doc, written by settleGamblingRound and bounded by
+ * firestore.rules. ONLY these three.
+ *
+ * This list is why reconcile() can accuse anybody of anything. A gap between
+ * a player's ledger and their logged bets is only meaningful if every coin on
+ * one side is a coin on the other, and most of the ways coins move in this
+ * app are not casino rounds at all:
+ *
+ *   · the daily login bonus, Word Hunt, Daily Golf, the weekly games — all
+ *     write `coins` and never `gambNet`
+ *   · marketplace sales, shop resells, loot boxes — the same
+ *   · BLACKJACK, which looks like it belongs here and does not: a round is
+ *     settled by whichever client's tick() reaches the payout phase, in a
+ *     transaction that writes `coins` and `bjLastSettledRound` and nothing
+ *     else. Its lines shipped counted, which would have flagged every single
+ *     Blackjack player as a discrepancy.
+ *   · the Slots progressive jackpot, which is Slots but is credited by
+ *     slotsJackpot.js's own batch.
+ *
+ * So a line is counted only if its game is on this list, and a caller can
+ * still opt out explicitly (the jackpot does). Defaulting OFF for anything
+ * unrecognised is the safe direction: a game added later and forgotten shows
+ * nothing, rather than showing its players as cheats.
+ */
+export const LEDGER_GAMES = ['slots', 'craps', 'roulette'];
+
+/**
  * The widest a single line may be. Well above any real round — Slots caps at
  * 500 × 500, and the day's whole net is capped at 1,000,000 — so this is not
  * a game rule, it is what stops a forged line being written with a number so
@@ -81,7 +109,7 @@ export const casinoBetsRef = () => collection(db, 'casinoBets');
  * Guests are skipped rather than refused: they hold no balance, so they have
  * no bets to track and every line they wrote would be noise.
  */
-export function logCasinoBet({ uid, name, game, stake, net, detail, ledger = true } = {}) {
+export function logCasinoBet({ uid, name, game, stake, net, detail, ledger } = {}) {
   if (!uid || !game || isGuest()) return Promise.resolve(false);
   const s = Math.round(Number(stake) || 0);
   const n = Math.round(Number(net) || 0);
@@ -99,12 +127,12 @@ export function logCasinoBet({ uid, name, game, stake, net, detail, ledger = tru
     stake: s,
     net: n,
     detail: String(detail || '').slice(0, MAX_DETAIL_LEN),
-    // Whether this line's coins went through the daily gambling ledger. The
-    // Slots progressive jackpot does not — it is credited by its own batch in
-    // slotsJackpot.js — so counting it in reconcile() would show every jackpot
-    // winner as a discrepancy. The line is still recorded and still shown; it
-    // is only held out of the one comparison it would falsify.
-    ledger: ledger !== false,
+    // Whether this line's coins went through the daily gambling ledger — see
+    // LEDGER_GAMES for what does and does not, and why the default is derived
+    // from the game rather than passed in. A line held out of the comparison
+    // is still recorded and still shown in every total; it is only kept out of
+    // the one sum it would falsify.
+    ledger: ledger !== false && LEDGER_GAMES.includes(String(game)),
     at: serverTimestamp(),
   }).then(() => true).catch(() => false);
 }
@@ -188,16 +216,29 @@ export function groupBy(bets, key) {
  * coins moved through the casino path without a round behind them — which is
  * exactly the shape of the thing that prompted this screen.
  *
- * A small gap is expected and is NOT a finding: the log is best-effort and
- * drops a line whenever a write fails, and only today's lines are compared
+ * IT IS A NARROW CHECK, AND THAT IS WHAT MAKES IT USABLE. It compares the
+ * gambling ledger only — not balances. Coins earned from the daily bonus,
+ * Word Hunt, Daily Golf, the weekly games, a marketplace sale or a shop
+ * resell never touch `gambNet`, so none of them can produce a gap here; nor
+ * can Blackjack or the Slots jackpot, which move coins by other paths. See
+ * LEDGER_GAMES. A clean result therefore means "the casino ledger adds up",
+ * which is a smaller claim than "nobody is cheating" and must not be read as
+ * the larger one.
+ *
+ * A small gap is expected and is NOT a finding either: the log is best-effort
+ * and drops a line whenever a write fails, and only today's lines are compared
  * against today's ledger. `tolerance` is what keeps that noise off the page.
  */
 export function reconcile(users = [], bets = [], { day = gambDayNumber(), tolerance = 0 } = {}) {
   const logged = new Map();
   for (const b of bets) {
-    // Off-ledger lines (the Slots jackpot) moved coins by another path, so
-    // counting them here would report their winners as cheats.
-    if (!b.uid || !b.ledger) continue;
+    // Counted only if the line says so AND its game really writes the ledger.
+    // The second half is not redundant: lines are IMMUTABLE, so any written
+    // before a game's flag was corrected keep the wrong value forever, and
+    // this is what stops those rows accusing somebody a week later. It also
+    // means the read side stays right if a write site is ever wired up wrong
+    // again.
+    if (!b.uid || !b.ledger || !LEDGER_GAMES.includes(b.game)) continue;
     logged.set(b.uid, (logged.get(b.uid) || 0) + b.net);
   }
   return users

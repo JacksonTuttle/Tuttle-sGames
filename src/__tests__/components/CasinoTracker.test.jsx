@@ -143,6 +143,31 @@ describe('the ledger check', () => {
     await waitFor(() => expect(body()).toMatch(/matches the bets they logged/i));
   });
 
+  it('says what the check does NOT cover, next to every result', () => {
+    // A clean result means "the casino ledger adds up", not "nobody is
+    // cheating". Coins from the daily bonus, Word Hunt, the weekly games, a
+    // marketplace sale or a shop resell never touch this ledger — they cannot
+    // cause a gap and are not checked by it. An admin reading the smaller
+    // claim as the larger one is how this screen would do harm.
+    h.users = [{ uid: 'u1', displayName: 'Ann', gambDay: gambDayNumber(), gambNet: 0 }];
+    render(<CasinoTracker />);
+    fireEvent.click(screen.getByText('Check against the ledger'));
+    return waitFor(() => {
+      expect(body()).toMatch(/Slots, Craps, Roulette only/i);
+      expect(body()).toMatch(/Blackjack/);
+      expect(body()).toMatch(/login\s*bonus/i);
+      expect(body()).toMatch(/marketplace/i);
+    });
+  });
+
+  it('does not flag a Blackjack player, whose coins bypass the ledger', async () => {
+    h.bets = [bet({ uid: 'u1', name: 'Ann', game: 'blackjack', stake: 500, net: -500 })];
+    h.users = [{ uid: 'u1', displayName: 'Ann', gambDay: gambDayNumber(), gambNet: 0 }];
+    render(<CasinoTracker />);
+    fireEvent.click(screen.getByText('Check against the ledger'));
+    await waitFor(() => expect(body()).toMatch(/matches the bets they logged/i));
+  });
+
   it('is honest on screen about what a line is worth', () => {
     // The tracker must not look more certain than it is: the payouts are
     // client-rolled, and an admin acting on a line as though it were proof is
