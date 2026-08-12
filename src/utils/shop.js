@@ -14,6 +14,7 @@
 import { doc, getDoc, writeBatch, increment, arrayUnion, arrayRemove, onSnapshot, collection } from 'firebase/firestore';
 import { db } from '../firebase';
 import { isGuest } from './guest';
+import { ownedIncludingListed } from './escrow';
 import { LOOT_ITEMS } from './lootItems';
 
 export const TAG_RESELL_PRICE = 10000;
@@ -264,6 +265,12 @@ export async function purchaseItem(uid, item) {
   const inventory = data.inventory || [];
   if (inventory.includes(item.id)) throw new Error('Already owned');
   if (coins < item.price) throw new Error('Not enough coins');
+  // An item you have up for sale has left your inventory but is still yours —
+  // see escrow.js. Buying it again spends the coins on a copy that collapses
+  // into the escrowed one the moment the listing comes down.
+  if ((await ownedIncludingListed(uid, inventory)).includes(item.id)) {
+    throw new Error('You have that one up for sale — take the listing down to get it back.');
+  }
   // One tag at a time — sell the one you're wearing before taking another.
   if (item.type === 'tag' && tagsHeld(inventory).length > 0) {
     throw new Error('You can only own one tag — sell your current one first');

@@ -76,17 +76,35 @@ describe('it is used where the boxes are shown', () => {
     }
   });
 
-  it('gives the canvas somewhere to draw', () => {
-    // A canvas in a box sized only by line-height renders at zero height and
-    // the tile comes out empty — the same class of miss as a preview shrunk
-    // to nothing, which jsdom cannot see.
-    const bare = css.replace(/\/\*[\s\S]*?\*\//g, '');
-    const rules = [...bare.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
-      .map(m => ({ sels: m[1].split(',').map(x => x.trim()), body: m[2] }));
-    const body = rules.filter(r => r.sels.includes('.lb-box-icon.lb-box-3d'))
-      .map(r => r.body).join(';');
-    expect(body, 'the opener box has no rule').toBeTruthy();
-    expect(Number((body.match(/height:\s*(\d+)px/) || [])[1]),
-      'the opener box has no usable height').toBeGreaterThan(80);
+  const bare = css.replace(/\/\*[\s\S]*?\*\//g, '');
+  const cssRules = [...bare.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+    .map(m => ({ sels: m[1].split(',').map(x => x.trim()), body: m[2] }));
+  const bodyOf = (sel) => cssRules.filter(r => r.sels.includes(sel)).map(r => r.body).join(';');
+
+  it('puts the caller\'s class on the box it actually draws in', () => {
+    // THE BUG THIS IS HERE FOR: the preview renders its own tile, so wrapping
+    // it in a sized div sized the WRAPPER and left the canvas small in the
+    // corner of a big coloured square — "the box doesn't take up the whole
+    // box". The class has to land on the element the canvas fills, which is
+    // the one this component owns.
+    const { container, unmount } = render(
+      <LootBoxPreview3D tone="rare" fallback="🎁" priority className="lb-box-3d" />);
+    expect(container.firstChild.className, 'the class went somewhere else')
+      .toBe('lb-box-3d');
+    unmount();
+  });
+
+  it('fills whatever it is given, rather than a size of its own', () => {
+    // jsdom computes no layout, so the sizing has to be read out of the
+    // stylesheet: the preview stretches to 100% and the tappable box is what
+    // carries real pixels. Either half missing and the canvas collapses.
+    const box3d = bodyOf('.lb-box-3d');
+    expect(box3d, 'the opener box has no rule').toBeTruthy();
+    expect(box3d, 'the preview does not fill its container').toMatch(/width:\s*100%/);
+    expect(box3d, 'the preview does not fill its container').toMatch(/height:\s*100%/);
+
+    const holder = bodyOf('.lb-box');
+    expect(Number((holder.match(/height:\s*(\d+)px/) || [])[1]),
+      'nothing gives the preview a height to fill').toBeGreaterThan(80);
   });
 });

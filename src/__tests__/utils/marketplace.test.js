@@ -22,7 +22,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import fs from 'fs';
 
-const h = vi.hoisted(() => ({ batches: [], user: {}, listings: {} }));
+const h = vi.hoisted(() => ({ batches: [], user: {}, listings: {}, myListed: [], listReadFails: false }));
 
 vi.mock('../../firebase', () => ({ db: {}, auth: { currentUser: null } }));
 vi.mock('../../utils/guest', () => ({ isGuest: () => false }));
@@ -34,6 +34,13 @@ vi.mock('firebase/firestore', () => ({
   },
   deleteDoc: vi.fn(),
   collection: vi.fn(),
+  query: vi.fn(),
+  where: vi.fn(),
+  // What this player has escrowed in listings — see escrow.js.
+  getDocs: async () => {
+    if (h.listReadFails) throw new Error('offline');
+    return { docs: h.myListed.map(id => ({ data: () => ({ itemId: id }) })) };
+  },
   onSnapshot: vi.fn(),
   writeBatch: () => {
     const ops = [];
@@ -73,6 +80,8 @@ const fields = (op) => Object.keys(op.data).sort();
 beforeEach(() => {
   h.batches.length = 0;
   h.listings = {};
+  h.myListed = [];
+  h.listReadFails = false;
   h.user = { coins: 500000, inventory: [RING.id, BALL.id], equipped: {} };
 });
 
@@ -246,8 +255,8 @@ describe('an escrowed item is not a missing one', () => {
     // Granting on a failed read is how the item came back in the first place.
     const page = fs.readFileSync('src/pages/ShopPage.jsx', 'utf8');
     expect(page).toContain('if (listed === null) return;');
-    const util = fs.readFileSync('src/utils/marketplace.js', 'utf8');
-    const fn = util.slice(util.indexOf('export async function fetchMyListedItemIds'));
+    const esc = fs.readFileSync('src/utils/escrow.js', 'utf8');
+    const fn = esc.slice(esc.indexOf('export async function fetchMyListedItemIds'));
     expect(fn.slice(0, 600)).toContain('return null;');
   });
 

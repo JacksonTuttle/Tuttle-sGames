@@ -510,7 +510,7 @@ describe('opening, as written', () => {
     // Lives in components/ItemPreview.jsx now — lifted out of ShopPage so the
     // challenges card can open boxes with the same real previews.
     const prev = fs.readFileSync('src/components/ItemPreview.jsx', 'utf8');
-    expect(prev).toContain('function InView({ fallback, priority = false, children })');
+    expect(prev).toMatch(/function InView\(\{[^}]*priority = false[^}]*\}\)/);
     expect(prev).toContain('useState(priority)');
     expect(prev).toContain('if (priority || !inView) return undefined;');
     for (const p of ['CarPreview3D', 'BallPreview3D']) {

@@ -59,13 +59,14 @@
  * wrong person, so they are excluded — in the client AND in the rules.
  */
 import {
-  collection, doc, deleteDoc, getDoc, getDocs, onSnapshot, query, where,
+  collection, doc, deleteDoc, getDoc, onSnapshot,
   writeBatch, arrayUnion, arrayRemove, increment, serverTimestamp,
 } from 'firebase/firestore';
 import { db } from '../firebase';
 import { isGuest } from './guest';
 import { itemById, EQUIP_SLOTS } from './shop';
 import { customTagItem } from './customTag';
+import { ownedIncludingListed } from './escrow';
 
 /** A seller names their own price. The ceiling is not about what an item is
  *  "worth" — it is the bound on the one forgeable step above, so it has to be
@@ -220,7 +221,11 @@ export async function buyListing(uid, displayName, listing) {
   const data = snap.exists() ? snap.data() : {};
   const coins = typeof data.coins === 'number' ? data.coins : 100;
   if (coins < listing.price) throw new Error('Not enough coins');
-  if ((data.inventory || []).includes(listing.itemId)) throw new Error('You already own that');
+  // Escrow counts as owning it — see escrow.js. Buying a second copy of
+  // something you have up for sale yourself would pay for an item that
+  // vanishes the moment your own listing comes down.
+  const owned = await ownedIncludingListed(uid, data.inventory || []);
+  if (owned.includes(listing.itemId)) throw new Error('You already own that');
 
   const batch = writeBatch(db);
   batch.update(doc(db, 'users', uid), {
@@ -253,7 +258,10 @@ export async function takeTrade(uid, displayName, listing) {
   const data = snap.exists() ? snap.data() : {};
   const inventory = data.inventory || [];
   if (!inventory.includes(listing.wantItemId)) throw new Error("You don't have what they asked for");
-  if (inventory.includes(listing.itemId)) throw new Error('You already own that');
+  // Escrow counts as owning it — see escrow.js.
+  if ((await ownedIncludingListed(uid, inventory)).includes(listing.itemId)) {
+    throw new Error('You already own that');
+  }
 
   const given = itemById(listing.wantItemId);
   const batch = writeBatch(db);
@@ -323,27 +331,4 @@ export function listenListings(callback) {
  *  the button says so. */
 export async function adminRemoveListing(listingId_) {
   await deleteDoc(doc(db, 'listings', listingId_));
-}
-
-
-/**
- * The item ids this player currently has escrowed in listings.
- *
- * Exists for one caller: the admin catalogue grant, which hands an admin every
- * loot item they are "missing" — and an item that is missing BECAUSE it is
- * listed is not missing at all. Restoring it put the seller back in possession
- * of something they had already escrowed, which is precisely the state
- * mktEscrowed() refuses to sell, so every buy of that listing came back as
- * "Missing or insufficient permissions" with nothing on screen to explain it.
- */
-export async function fetchMyListedItemIds(uid) {
-  if (!uid) return [];
-  try {
-    const snap = await getDocs(query(collection(db, 'listings'), where('sellerUid', '==', uid)));
-    return snap.docs.map(d => d.data()?.itemId).filter(Boolean);
-  } catch {
-    // Unknown rather than empty: granting on a failed read is what caused the
-    // bug in the first place, so a read that fails grants nothing.
-    return null;
-  }
 }

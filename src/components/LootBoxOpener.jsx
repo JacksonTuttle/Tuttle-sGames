@@ -76,10 +76,17 @@ export default function LootBoxOpener({ tier, result, preview = null, previews =
               aria-label={`Tap to open — ${left} to go`}
             >
               {/* The real box, spinning — the same object the shelf shows,
-                  so buying one and opening it are plainly the same thing. */}
-              <span className="lb-box-icon lb-box-3d">
-                <LootBoxPreview3D tone={tier.tone} fallback={tier.icon} priority spin={1.4} />
-              </span>
+                  so buying one and opening it are plainly the same thing.
+                  Sized by the class handed to the preview itself; wrapping it
+                  in a bigger div does nothing, because the box the canvas
+                  draws into is the one this component makes. */}
+              <LootBoxPreview3D
+                tone={tier.tone}
+                fallback={tier.icon}
+                priority
+                spin={1.4}
+                className="lb-box-3d"
+              />
               <svg className="lb-cracks" viewBox="0 0 100 100" aria-hidden="true">
                 {CRACKS.slice(0, taps).map((d, i) => (
                   <path key={i} d={d} />

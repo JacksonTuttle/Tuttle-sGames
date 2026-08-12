@@ -33,6 +33,7 @@
 import { doc, getDoc, updateDoc, increment, arrayUnion, serverTimestamp } from 'firebase/firestore';
 import { db } from '../firebase';
 import { isGuest } from './guest';
+import { ownedIncludingListed } from './escrow';
 import { SHOP_ITEMS } from './shop';
 import { DARK_MATTER_IDS, DARK_MATTER_ITEMS, DARK_MATTER_VALUE,
   GOD_IDS, GOD_ITEMS, GOD_VALUE } from './lootItems';
@@ -424,7 +425,20 @@ export async function openLootBox(uid, tier, { free = false } = {}) {
   if (free && held < 1) throw new Error('No free box of that kind');
   if (!free && coins < tier.price) throw new Error('Not enough coins');
 
-  const result = rollLootBox(tier, inventory);
+  // AN ITEM YOU HAVE LISTED IS AN ITEM YOU OWN.
+  //
+  // Listing removes it from `inventory`, so rolling against the inventory
+  // alone made an escrowed item look brand new. The box "gave" it back, the
+  // arrayUnion wrote an id that was already coming, and when the listing was
+  // taken down the two collapsed into the one copy that was always there.
+  // From the player's side: they opened a box, saw an item they didn't have,
+  // cancelled their listing, and finished with one of it instead of two.
+  //
+  // Rolling against escrow as well fixes it at the source. The box now either
+  // picks something else or pays the duplicate refund — which is the honest
+  // outcome, because a duplicate is exactly what it was.
+  const owned = await ownedIncludingListed(uid, inventory);
+  const result = rollLootBox(tier, owned);
   const update = {
     coins: increment(result.coins - (free ? 0 : tier.price)),
     lootOpens: increment(1),

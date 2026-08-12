@@ -21,7 +21,7 @@ import { isAdmin } from '../utils/admin';
 import { freeBoxCount } from '../utils/challengeProgress';
 import ChallengeAdmin from '../components/ChallengeAdmin';
 import Marketplace from '../components/Marketplace';
-import { fetchMyListedItemIds } from '../utils/marketplace';
+import { fetchMyListedItemIds } from '../utils/escrow';
 import ItemPreview, { LootBoxPreview3D } from '../components/ItemPreview';
 import { dailyShopFor, isOnSale, isRotatingType, SHOP_SLOTS_PER_TYPE } from '../utils/dailyShop';
 import { todayDateStr } from '../utils/dailyGolf';
@@ -187,8 +187,13 @@ export default function ShopPage() {
       showToast(`Purchased ${item.name}! Equip it in your Inventory.`);
     } catch (e) {
       console.error('Shop purchase failed:', e);
+      // A message with no Firebase `code` on it was thrown by our own checks
+      // and is already written for a player to read — the one-tag rule and the
+      // escrow rule both explain what to do next, and both used to be
+      // flattened into "Purchase failed".
       showToast(e?.message === 'Not enough coins' ? 'Not enough coins!'
         : e?.message === 'Already owned' ? 'You already own this one!'
+        : (!e?.code && e?.message) ? e.message
         : `Purchase failed${e?.code ? ` (${e.code})` : ''} — it may already be taken.`);
     }
     setBusy(false);
@@ -354,9 +359,11 @@ export default function ShopPage() {
           </button>
           {openGroups.lootBox && LOOT_TIERS.map(tier => (
             <div key={tier.id} className={`shop-card lb-card-${tier.tone}`}>
-              <div className={`shop-prev shop-prev-3d lb-prev lb-${tier.tone}`}>
-                <LootBoxPreview3D tone={tier.tone} fallback={tier.icon} />
-              </div>
+              <LootBoxPreview3D
+                tone={tier.tone}
+                fallback={tier.icon}
+                className={`shop-prev shop-prev-3d lb-prev lb-${tier.tone}`}
+              />
               <div className="shop-card-info">
                 <div className="shop-card-name">
                   {tier.name}

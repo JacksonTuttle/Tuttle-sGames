@@ -68,7 +68,14 @@ function claimPreviewSlot(onGrant) {
  * generous rootMargin means a preview is usually already spinning by the
  * time it reaches the screen.
  */
-function InView({ fallback, priority = false, children }) {
+/**
+ * `className` exists because this component owns the box the canvas draws
+ * into. Callers used to wrap it in a sized div of their own, which did
+ * nothing: the wrapper grew and the 84x64 tile in here stayed exactly where
+ * it was, so the loot-box opener rendered a small box in the corner of a big
+ * coloured square, and the shop shelf drew a tile inside a tile.
+ */
+function InView({ fallback, priority = false, className = 'shop-prev shop-prev-3d', children }) {
   const boxRef = useRef(null);
   // Without IntersectionObserver there's no way to know what's on screen,
   // so start visible and never gate — decided at init, not in an effect.
@@ -98,7 +105,7 @@ function InView({ fallback, priority = false, children }) {
   }, [inView, priority]);
 
   return (
-    <div ref={boxRef} className="shop-prev shop-prev-3d">
+    <div ref={boxRef} className={className}>
       {hasSlot ? children : <span className="shop-prev-idle">{fallback}</span>}
     </div>
   );
@@ -172,9 +179,9 @@ function LootBoxMesh({ tone, spin = 0.9 }) {
 
 /** The spinning box for a tier. `fallback` is what shows while it is out of
  *  view or past the WebGL budget — the tier's own icon, as before. */
-export function LootBoxPreview3D({ tone, fallback, priority = false, spin }) {
+export function LootBoxPreview3D({ tone, fallback, priority = false, spin, className }) {
   return (
-    <InView fallback={fallback} priority={priority}>
+    <InView fallback={fallback} priority={priority} className={className}>
       <Canvas camera={{ position: [3.1, 2.3, 3.1], fov: 40 }} gl={{ alpha: true }}>
         <ambientLight intensity={1.15} />
         <directionalLight position={[4, 6, 3]} intensity={0.7} />
