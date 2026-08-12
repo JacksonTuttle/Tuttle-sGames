@@ -7,7 +7,8 @@ import { chipClass } from '../utils/scoring';
 
 export default function AlreadyPlayedScreen({
   score, leaderboard, lbLoaded, myUid, todayHoles, shareToast,
-  onShare, onBack, onPractice, retryAvailable, onRetry, onAdminResetScores, onAdminChangeCourse,
+  onShare, onBack, onPractice, onPlayForFun, funCoinsLeft = 0,
+  retryAvailable, onRetry, onAdminResetScores, onAdminChangeCourse,
 }) {
   const rel    = score.scoreToPar;
   const relStr = rel === 0 ? 'Even' : rel > 0 ? `+${rel}` : `${rel}`;
@@ -44,6 +45,18 @@ export default function AlreadyPlayedScreen({
           <button className="dg-btn" style={{ marginTop: 8 }} onClick={onPractice}>
             Practice Round
           </button>
+          {/* The answer to "I've played today, now what?" — which used to be
+              an unpaid rehearsal of the course you had just finished. */}
+          {onPlayForFun && (<>
+            <button className="dg-btn" style={{ marginTop: 8, marginBottom: 4 }} onClick={onPlayForFun}>
+              Play for Fun
+            </button>
+            <p style={{ fontSize: '0.72rem', color: 'rgba(255,255,255,0.35)', textAlign: 'center', margin: 0 }}>
+              {funCoinsLeft > 0
+                ? `A fresh 5-hole course, as often as you like — earns up to ${funCoinsLeft.toLocaleString()} more coins today`
+                : "A fresh 5-hole course, as often as you like — today's for-fun coins are all earned"}
+            </p>
+          </>)}
           {retryAvailable && (
             <button className="dg-btn" style={{ marginTop: 8, background: 'rgba(192,132,252,0.14)', color: '#c084fc', border: '1px solid rgba(192,132,252,0.4)' }} onClick={onRetry}>
               🔁 Use Golf Do-Over

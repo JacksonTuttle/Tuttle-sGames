@@ -465,6 +465,81 @@ describe('the Mythic and Eternal boxes', () => {
   });
 });
 
+// ── GOLF: PLAY FOR FUN ──────────────────────────────────────────────────────
+
+describe('golf play for fun', () => {
+  const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Chicago' });
+  const award = (over = {}) => ({
+    coins: increment(45), dgLastHoleAwardAt: serverTimestamp(),
+    dgFunDate: today(), dgFunEarnedToday: 45, ...over,
+  });
+
+  it('pays a birdie on a for-fun hole', async () => {
+    await seed('users', PLAYER, { coins: 5000 });
+    expect(await attempt(as(PLAYER), 'users', PLAYER, award())).toBe('allowed');
+  });
+
+  it('adds to a total already running today', async () => {
+    await seed('users', PLAYER, { coins: 5000, dgFunDate: today(), dgFunEarnedToday: 400 });
+    expect(await attempt(as(PLAYER), 'users', PLAYER,
+      award({ dgFunEarnedToday: 445 }))).toBe('allowed');
+  });
+
+  it('REFUSES a payout the running total does not account for', async () => {
+    // The whole mechanism: coins and the total move together or not at all.
+    // Without this the client could bank the coins and leave the total alone,
+    // and the allowance would never run out.
+    await seed('users', PLAYER, { coins: 5000, dgFunDate: today(), dgFunEarnedToday: 400 });
+    expect(await attempt(as(PLAYER), 'users', PLAYER,
+      award({ coins: increment(150), dgFunEarnedToday: 445 }))).toBe('denied');
+  });
+
+  it('REFUSES a total that would clear the day\'s cap', async () => {
+    await seed('users', PLAYER, { coins: 5000, dgFunDate: today(), dgFunEarnedToday: 4990 });
+    expect(await attempt(as(PLAYER), 'users', PLAYER,
+      award({ dgFunEarnedToday: 5035 }))).toBe('denied');
+  });
+
+  it('lets the allowance start over on a new day', async () => {
+    await seed('users', PLAYER, { coins: 5000, dgFunDate: '2020-01-01', dgFunEarnedToday: 5000 });
+    expect(await attempt(as(PLAYER), 'users', PLAYER, award())).toBe('allowed');
+  });
+
+  it('refuses more than one hole can ever pay', async () => {
+    // Shares the scored round's per-hole ceiling, so for-fun golf can never
+    // be worth more per hole than the real thing.
+    await seed('users', PLAYER, { coins: 5000 });
+    expect(await attempt(as(PLAYER), 'users', PLAYER,
+      award({ coins: increment(151), dgFunEarnedToday: 151 }))).toBe('denied');
+  });
+
+  it('rate-limits off server time, which cannot be forged', async () => {
+    await seed('users', PLAYER, { coins: 5000, dgLastHoleAwardAt: new Date() });
+    expect(await attempt(as(PLAYER), 'users', PLAYER, award())).toBe('denied');
+  });
+
+  it('refuses a client-stamped timestamp', async () => {
+    await seed('users', PLAYER, { coins: 5000 });
+    expect(await attempt(as(PLAYER), 'users', PLAYER,
+      award({ dgLastHoleAwardAt: new Date() }))).toBe('denied');
+  });
+
+  it('does not let the total be edited on its own', async () => {
+    // Resetting your own allowance without paying yourself anything would be
+    // the cheapest possible way round the cap.
+    await seed('users', PLAYER, { coins: 5000, dgFunDate: today(), dgFunEarnedToday: 5000 });
+    expect(await attempt(as(PLAYER), 'users', PLAYER, { dgFunEarnedToday: 0 })).toBe('denied');
+    expect(await attempt(as(PLAYER), 'users', PLAYER, { dgFunDate: '2020-01-01' })).toBe('denied');
+  });
+
+  it('leaves the OFFICIAL hole award working exactly as before', async () => {
+    await seed('users', PLAYER, { coins: 5000 });
+    expect(await attempt(as(PLAYER), 'users', PLAYER, {
+      coins: increment(150), dgLastHoleAwardAt: serverTimestamp(),
+    })).toBe('allowed');
+  });
+});
+
 // ── THE CASINO BET LOG ──────────────────────────────────────────────────────
 
 describe('the casino bet log', () => {
@@ -687,6 +762,10 @@ describe('the 1000-expression budget', () => {
       { coins: increment(400), slotsLastSpinAt: serverTimestamp(), gambDay: gambDay(), gambNet: 400 }],
     'a Word Hunt payout': [{ coins: 500 },
       { coins: increment(120), whFunLastAwardAt: serverTimestamp(), whFunDate: '2026-08-11', whFunEarnedToday: 120 }],
+    'a golf for-fun payout': [{ coins: 500 },
+      { coins: increment(45), dgLastHoleAwardAt: serverTimestamp(),
+        dgFunDate: new Date().toLocaleDateString('en-CA', { timeZone: 'America/Chicago' }),
+        dgFunEarnedToday: 45 }],
   };
 
   // Asserted as "allowed", not as "didn't run out of budget" — see the note

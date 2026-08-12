@@ -2,6 +2,7 @@
  * DailyGolfRules — rules body shown in the in-game "?" modal.
  * Reuses the shared .golf-howto typography from Golf.css.
  */
+import { GOLF_FUN_DAILY_COIN_CAP } from './utils/scoring';
 import '../golf/css/Golf.css';
 
 export default function DailyGolfRules() {
@@ -77,6 +78,29 @@ export default function DailyGolfRules() {
         These courses are <strong>tough</strong> — par means an expert round with two putts
         to finish. Shooting under par is genuinely rare. Marathon par 5s with many forced
         island hops are meant to punish; survive them with your scorecard intact.
+      </p>
+
+      <h3>Coins</h3>
+      <p>
+        Every hole you finish at par or better pays: <strong>20</strong> for a par,
+        <strong> 45</strong> a birdie, <strong>90</strong> an eagle and{' '}
+        <strong>150</strong> an albatross or better. Finishing top three on the day's
+        leaderboard is worth far more — that's where the real money is.
+      </p>
+
+      <h3>Practice vs. Play for Fun</h3>
+      <p>
+        <strong>Practice Round</strong> replays today's five holes so you can rehearse
+        them. It pays nothing and submits nothing — otherwise it would just be a way to
+        farm the course you're about to be scored on.
+      </p>
+      <p>
+        <strong>Play for Fun</strong> deals a <strong>brand-new random 5-hole
+        course</strong>, as many times as you like, and it <strong>does</strong> pay —
+        the same per-hole rates above. Because it's unlimited, its coins stop at{' '}
+        <strong>{GOLF_FUN_DAILY_COIN_CAP.toLocaleString()} a day</strong>; the course
+        keeps dealing after that, it just stops paying. Nothing here is submitted or
+        ranked, and it never touches your one official round.
       </p>
     </div>
   );

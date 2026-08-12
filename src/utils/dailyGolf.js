@@ -1,5 +1,7 @@
 import { collection, doc, setDoc, getDoc, deleteDoc, getDocs, writeBatch, query, where, orderBy, limit, onSnapshot, updateDoc, increment, serverTimestamp, runTransaction } from 'firebase/firestore';
 import { db } from '../firebase';
+import { isGuest } from './guest';
+import { GOLF_FUN_DAILY_COIN_CAP, funCoinsForHole } from '../pages/games/dailyGolf/utils/scoring';
 
 /** Awards coins for a Par-or-better hole result on an officially-scored
  *  Daily or Weekly Golf round — same shape as settleCrapsRoll/
@@ -13,6 +15,85 @@ export async function settleGolfHoleCoins(uid, amount) {
       dgLastHoleAwardAt: serverTimestamp(),
     });
   } catch { /* best-effort */ }
+}
+
+/**
+ * How much of today's Play for Fun allowance this player has already taken.
+ *
+ * A stored total from an earlier day counts as nothing — the allowance is per
+ * Central day, on the same clock as the rest of this file.
+ */
+export async function fetchGolfFunEarnedToday(uid) {
+  if (!uid) return GOLF_FUN_DAILY_COIN_CAP;         // nothing left to give
+  try {
+    const snap = await getDoc(doc(db, 'users', uid));
+    const data = snap.exists() ? snap.data() : {};
+    if (data.dgFunDate !== todayDateStr()) return 0;
+    return typeof data.dgFunEarnedToday === 'number' ? data.dgFunEarnedToday : 0;
+  } catch {
+    // Unknown rather than zero. Paying out on a failed read would hand back
+    // the full allowance on every hole to anyone whose reads keep failing —
+    // the exact bug the cap exists to prevent.
+    return GOLF_FUN_DAILY_COIN_CAP;
+  }
+}
+
+/**
+ * Pays out one PLAY FOR FUN hole, trimmed by what is left of today's
+ * allowance. See GOLF_FUN_DAILY_COIN_CAP for why there is an allowance.
+ *
+ * Read-then-write, like every other coin helper here. Two tabs finishing a
+ * hole at the same instant will race and one write loses — the safe
+ * direction, since the loser is a payout that did not happen rather than one
+ * that happened twice.
+ *
+ * Returns what was ACTUALLY paid and why, so the hole popup can say "that's
+ * today's lot" rather than quietly showing a smaller number than the hole was
+ * worth. A refusal and a cap are different things and need different
+ * sentences: "you've hit today's limit", told to somebody nowhere near it, is
+ * a second wrong answer on top of the missing coins.
+ */
+export async function awardFunGolfHole(uid, diff) {
+  if (!uid || isGuest()) return { paid: 0, earnedToday: GOLF_FUN_DAILY_COIN_CAP, status: 'none' };
+  const earnedToday = await fetchGolfFunEarnedToday(uid);
+  const paid = funCoinsForHole(diff, earnedToday);
+  if (paid <= 0) {
+    return {
+      paid: 0,
+      earnedToday,
+      status: earnedToday >= GOLF_FUN_DAILY_COIN_CAP ? 'capped' : 'none',
+    };
+  }
+  try {
+    await updateDoc(doc(db, 'users', uid), {
+      coins: increment(paid),
+      // Shared with the official award on purpose — the two cannot happen at
+      // once, and sharing it means they cannot be alternated to halve the
+      // cooldown. See isValidGolfFunHoleAward.
+      dgLastHoleAwardAt: serverTimestamp(),
+      dgFunDate: todayDateStr(),
+      dgFunEarnedToday: earnedToday + paid,
+    });
+    return { paid, earnedToday: earnedToday + paid, status: 'paid' };
+  } catch {
+    return { paid: 0, earnedToday, status: 'refused' };   // best-effort, as above
+  }
+}
+
+/**
+ * A throwaway course for Play for Fun: five holes drawn fresh every time.
+ *
+ * RANDOM RATHER THAN TODAY'S COURSE, and that is the whole difference from
+ * Practice Round. Practice exists to rehearse the day's five before your one
+ * scored attempt, so it has to BE the day's five — and it pays nothing,
+ * because paying for rehearsal of the holes you are about to be scored on is
+ * a farm. For Fun is the opposite bargain: it pays, so it must never be the
+ * course you can memorise. Every call deals a different one.
+ *
+ * `randomSeed` is injectable so tests can pin a course.
+ */
+export function getFunHoles(allHoles, randomSeed = () => `${Date.now()}_${Math.random().toString(36).slice(2)}`) {
+  return getDailyHoles(`golf_fun_${randomSeed()}`, allHoles).slice(0, 5);
 }
 
 // Daily placement payout: 1st/2nd/3rd on the day's leaderboard earns coins

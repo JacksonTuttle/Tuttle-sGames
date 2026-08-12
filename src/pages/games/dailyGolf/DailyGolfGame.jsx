@@ -10,6 +10,7 @@ import {
   fetchTodayScore, submitDailyGolfScore, resetAllDailyGolfScores, listenDailyLeaderboard,
   updateGolfStats,
   fetchCourseOverride, setCourseOverride, settleDailyPlacements, settleGolfHoleCoins,
+  awardFunGolfHole, fetchGolfFunEarnedToday, getFunHoles,
 } from '../../../utils/dailyGolf';
 import { setActiveGame, clearActiveGame } from '../../../utils/friends';
 import { reportGolfHole, reportGolfRound } from '../../../utils/challengeHooks';
@@ -21,7 +22,8 @@ import RulesButton from '../../../components/RulesButton';
 import { playGolfHitSound, playGolfSplashSound, playGolfCupSound, playGolfWallSound } from '../../../utils/sound';
 import './css/DailyGolf.css';
 import { CLUBS, updateFlying, updateRolling, checkCup, autoSelectClub } from './utils/physics';
-import { windArrow, chipClass, holeYards, shiftDate, roundWord, coinsForDiff } from './utils/scoring';
+import { windArrow, chipClass, holeYards, shiftDate, roundWord, coinsForDiff, GOLF_FUN_DAILY_COIN_CAP,
+} from './utils/scoring';
 import { saveProgress, loadProgress, clearProgress } from './utils/persistence';
 import LoadingDots from '../../../components/LoadingDots';
 import Leaderboard, { CommentBox } from './components/Leaderboard';
@@ -130,7 +132,24 @@ export default function DailyGolfGame() {
   }, [leaderboard, user]);
   const courseVersionRef = useRef(0);
   const savedProgressRef = useRef(null);
+  // `isPracticeRef` means "this round is not officially scored" — true of a
+  // practice round AND of a for-fun one, since neither is submitted.
   const isPracticeRef    = useRef(false);
+  // `isFunRef` narrows that: a for-fun round on a fresh random course, which
+  // pays the ordinary per-hole rate until today's allowance runs out. The two
+  // flags are separate because "don't submit this" and "do pay for this" are
+  // genuinely different questions and a practice round answers them
+  // differently — see getFunHoles.
+  const isFunRef         = useRef(false);
+  // A for-fun round swaps `todayHoles` for its own five, so the day's real
+  // course is parked here and put back on the way out. Without it the menu
+  // would go on listing whichever random course you last played as "Today's
+  // Course", and the leaderboard would render its pars against the wrong
+  // holes.
+  const dailyHolesRef    = useRef([]);
+  // Today's for-fun allowance, so the screen can say when it is spent rather
+  // than silently paying zero and looking broken.
+  const [funEarnedToday, setFunEarnedToday] = useState(0);
 
   // Friends see "Playing Daily Golf" while a round is actually in progress
   useEffect(() => {
@@ -142,6 +161,10 @@ export default function DailyGolfGame() {
   }, [bootState]);
 
   useEffect(() => { fetchEquipped(user?.uid).then(setCosmetics); }, [user?.uid]);
+  useEffect(() => {
+    if (!user?.uid) return;
+    fetchGolfFunEarnedToday(user.uid).then(setFunEarnedToday);
+  }, [user?.uid]);
   useEffect(() => { fetchRetryState(user?.uid).then(setRetryState); }, [user?.uid]);
 
   const retryAvailable = retryState.inventory.includes('retry_daily_golf')
@@ -171,6 +194,35 @@ export default function DailyGolfGame() {
     }
     setRetryBusy(false);
   };
+
+  /**
+   * Start a Play for Fun round: five holes drawn fresh, every time.
+   *
+   * Deals a NEW course on every call, so "Play Again" at the end is a new
+   * course too — the mode pays, so it must never become a memorised loop.
+   */
+  const startFunRound = useCallback(() => {
+    if (!dailyHolesRef.current.length) dailyHolesRef.current = todayHoles;
+    const holes = getFunHoles(HOLES);
+    isPracticeRef.current = true;   // never submitted
+    isFunRef.current = true;        // ...but it does pay
+    setTodayHoles(holes);
+    setHoleStrokes([]);
+    setShowGameOver(false);
+    setShowHoleResult(false);
+    setSubmitted(true);             // nothing to save, so nothing to wait for
+    initHole(holes, 0);
+    setBootState('done');
+  }, [initHole, todayHoles]);
+
+  /** Back to the menu, with the day's own course restored. */
+  const leaveFunRound = useCallback((next = 'menu') => {
+    if (dailyHolesRef.current.length) setTodayHoles(dailyHolesRef.current);
+    isFunRef.current = false;
+    isPracticeRef.current = false;
+    setShowGameOver(false);
+    setBootState(next);
+  }, []);
 
   // ── BOOT ───────────────────────────────────────────────────────────────────
   useEffect(() => {
@@ -382,12 +434,32 @@ export default function DailyGolfGame() {
     if (!showHoleResult) return;
     const h = todayHoles[uiHoleIdx];
     if (!h) return;
-    const coins = isPracticeRef.current ? 0 : coinsForDiff(uiStrokes - h.par);
+    const diff = uiStrokes - h.par;
+
+    // FOR FUN pays the same per-hole rate, trimmed by what is left of today's
+    // allowance — so the number shown has to be what actually landed, not
+    // what the hole was worth. Awaited rather than fired and forgotten for
+    // that reason: a popup reading +90 over a balance that moved by 10 is
+    // worse than a popup that takes a moment.
+    if (isFunRef.current) {
+      setHoleCoins(0);
+      if (user?.uid) {
+        awardFunGolfHole(user.uid, diff).then(({ paid, earnedToday }) => {
+          setHoleCoins(paid);
+          setFunEarnedToday(earnedToday);
+        });
+      }
+      return;
+    }
+
+    const coins = isPracticeRef.current ? 0 : coinsForDiff(diff);
     setHoleCoins(coins);
     if (coins > 0 && user?.uid) settleGolfHoleCoins(user.uid, coins);
     // Challenge progress. Reported off the same diff the coins came from,
-    // so a hole can never pay one and not the other.
-    if (user?.uid && !isPracticeRef.current) reportGolfHole(user.uid, uiStrokes - h.par);
+    // so a hole can never pay one and not the other. For-fun holes are left
+    // out: a challenge is a thing to go and do, and one you can grind on an
+    // unlimited mode is not.
+    if (user?.uid && !isPracticeRef.current) reportGolfHole(user.uid, diff);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [showHoleResult]);
 
@@ -400,7 +472,12 @@ export default function DailyGolfGame() {
 
     const nextIdx = uiHoleIdx + 1;
     if (nextIdx >= todayHoles.length) {
-      clearProgress(dateStr.current);
+      // Only a scored round owns the day's saved progress. A for-fun round is
+      // a DIFFERENT course, so writing its position here would resume the
+      // daily on the wrong holes with the wrong strokes; a practice round is
+      // the right course but still a throwaway, and clearing on its behalf
+      // would throw away a real round somebody was midway through.
+      if (!isPracticeRef.current) clearProgress(dateStr.current);
       setShowGameOver(true);
       if (!isPracticeRef.current) {
         const totalStrokes = completed.reduce((a, b) => a + b, 0);
@@ -422,7 +499,9 @@ export default function DailyGolfGame() {
         setSubmitted(true); // practice mode — no submission needed
       }
     } else {
-      saveProgress(dateStr.current, nextIdx, completed, null, courseVersionRef.current);
+      if (!isPracticeRef.current) {
+        saveProgress(dateStr.current, nextIdx, completed, null, courseVersionRef.current);
+      }
       initHole(todayHoles, nextIdx);
     }
   };
@@ -481,6 +560,8 @@ export default function DailyGolfGame() {
 
   if (bootState === 'menu') {
     const totalPar = todayHoles.reduce((a, h) => a + h.par, 0);
+  const funLeft = Math.max(0, GOLF_FUN_DAILY_COIN_CAP - funEarnedToday);
+
     const adminBtnStyle = { background: 'rgba(239,68,68,0.18)', color: '#f87171', border: '1px solid rgba(239,68,68,0.3)' };
     return (
       <div className="dg-screen">
@@ -532,6 +613,18 @@ export default function DailyGolfGame() {
             Practice Round
           </button>
           {!todayScore && <p style={{ fontSize: '0.72rem', color: 'rgba(255,255,255,0.35)', textAlign: 'center', marginBottom: 10, marginTop: 0 }}>Complete today's course first</p>}
+          {/* PLAY FOR FUN — always available, no waiting for anything. Sits
+              under Practice because it is the other unlimited option and the
+              two are easy to confuse: practice is today's five, unpaid;
+              this is a fresh five, paid. */}
+          <button className="dg-btn" style={{ marginBottom: 4 }} onClick={startFunRound}>
+            Play for Fun
+          </button>
+          <p style={{ fontSize: '0.72rem', color: 'rgba(255,255,255,0.35)', textAlign: 'center', marginBottom: 10, marginTop: 0 }}>
+            {funLeft > 0
+              ? `A fresh 5-hole course, as often as you like — earns coins like a real round, up to ${funLeft.toLocaleString()} more today`
+              : "A fresh 5-hole course, as often as you like — today's for-fun coins are all earned, but it still plays"}
+          </p>
           <button className="dg-btn" onClick={() => openLeaderboard('menu')}>
             View Leaderboard
           </button>
@@ -607,6 +700,8 @@ export default function DailyGolfGame() {
       onShare={handleShare}
       onBack={() => setBootState('menu')}
       onPractice={() => { isPracticeRef.current = true; initHole(todayHoles, 0); setHoleStrokes([]); setBootState('done'); }}
+      onPlayForFun={startFunRound}
+      funCoinsLeft={Math.max(0, GOLF_FUN_DAILY_COIN_CAP - funEarnedToday)}
       retryAvailable={retryAvailable}
       onRetry={() => setShowRetryConfirm(true)}
       onAdminResetScores={admin ? handleAdminResetScores : null}
@@ -640,7 +735,10 @@ export default function DailyGolfGame() {
         </div>
         <div className="dg-scroll">
           <div className="dg-result-card">
-            <div className="dg-result-title">{isPracticeRef.current ? 'Practice Complete' : 'Course Complete'}</div>
+            <div className="dg-result-title">
+              {isFunRef.current ? 'For Fun Complete'
+                : isPracticeRef.current ? 'Practice Complete' : 'Course Complete'}
+            </div>
             <div className={`dg-big-score ${rel < 0 ? 'under' : rel === 0 ? 'even' : 'over'}`}>{relStr}</div>
             <div className="dg-big-rel">{total} strokes · par {par}</div>
             <div className="dg-celebration-word">{roundWord(rel)}</div>
@@ -657,22 +755,40 @@ export default function DailyGolfGame() {
                 );
               })}
             </div>
-            {!submitted && !submitError && <p className="dg-saving">Saving score…</p>}
-            {submitError && <p className="dg-save-error">Failed to save. Check connection.</p>}
-            {submitted   && <p className="dg-saved">Score saved!</p>}
+            {!isFunRef.current && !submitted && !submitError && <p className="dg-saving">Saving score…</p>}
+            {!isFunRef.current && submitError && <p className="dg-save-error">Failed to save. Check connection.</p>}
+            {!isFunRef.current && submitted   && <p className="dg-saved">Score saved!</p>}
+            {isFunRef.current && (
+              <p className="dg-saved">
+                {funEarnedToday >= GOLF_FUN_DAILY_COIN_CAP
+                  ? "That's today's for-fun coins — the daily course and placements still pay in full"
+                  : `Coins earned · ${Math.max(0, GOLF_FUN_DAILY_COIN_CAP - funEarnedToday).toLocaleString()} more available today`}
+              </p>
+            )}
             {submitted && !isPracticeRef.current && (
               <CommentBox uid={user?.uid} dateStr={dateStr.current} initialComment={null} />
             )}
-            <p className="dg-comeback">New course tomorrow at midnight CT</p>
+            {!isFunRef.current && <p className="dg-comeback">New course tomorrow at midnight CT</p>}
+            {isFunRef.current && (
+              <button className="dg-btn primary" style={{ marginTop: 10 }} onClick={startFunRound}>
+                Play Again — New Course
+              </button>
+            )}
             <button className="dg-btn dg-share-btn" style={{ marginTop: 10 }} onClick={() => handleShare(isPracticeRef.current ? (todayScore?.holeStrokes ?? holeStrokes) : holeStrokes, todayHoles)}>
               Share Score
             </button>
             {/* The leaderboard is the thing people want next, so it's the
                 primary action here — going Home to come back in was never
                 meant to be the way to reach it. */}
-            <button className="dg-btn primary" style={{ marginTop: 8 }} onClick={() => openLeaderboard('done')}>
-              View Leaderboard
-            </button>
+            {isFunRef.current ? (
+              <button className="dg-btn" style={{ marginTop: 8 }} onClick={() => leaveFunRound('menu')}>
+                Back to Daily Golf
+              </button>
+            ) : (
+              <button className="dg-btn primary" style={{ marginTop: 8 }} onClick={() => openLeaderboard('done')}>
+                View Leaderboard
+              </button>
+            )}
             <button className="dg-btn" style={{ marginTop: 8 }} onClick={() => navigate('/home')}>Home</button>
             {admin && (<>
               <button className="dg-btn" style={{ marginTop: 8, background: 'rgba(239,68,68,0.18)', color: '#f87171', border: '1px solid rgba(239,68,68,0.3)' }} onClick={handleAdminResetScores}>
@@ -861,10 +977,16 @@ export default function DailyGolfGame() {
       {showQuit && (
         <ConfirmModal
           title="Leave Game?"
-          message={isPracticeRef.current ? 'Exit or restart your practice round.' : 'Your progress is saved. Resume from the menu when you\'re ready.'}
+          message={isFunRef.current ? 'Exit, or deal a fresh course and start again. Coins you have already earned are yours.'
+            : isPracticeRef.current ? 'Exit or restart your practice round.'
+            : 'Your progress is saved. Resume from the menu when you\'re ready.'}
           actions={[
-            { label: 'Leave',        className: 'golf-modal-btn', onClick: () => { setShowQuit(false); setBootState('menu'); } },
-            ...(isPracticeRef.current ? [{
+            { label: 'Leave', className: 'golf-modal-btn', onClick: () => { setShowQuit(false); if (isFunRef.current) leaveFunRound('menu'); else setBootState('menu'); } },
+            ...(isFunRef.current ? [{
+              label: 'New Course',
+              className: 'golf-btn',
+              onClick: () => { setShowQuit(false); startFunRound(); },
+            }] : isPracticeRef.current ? [{
               label: 'Restart',
               className: 'golf-btn',
               onClick: () => { initHole(todayHoles, 0); setHoleStrokes([]); setShowQuit(false); },

@@ -52,6 +52,37 @@ export function coinsForDiff(diff) {
  *  silently refused. */
 export const MAX_HOLE_COINS = 150;
 
+/**
+ * PLAY FOR FUN — a fresh random course, as many times as you like, paying the
+ * same per-hole rate as a scored round until this much has been earned today.
+ *
+ * A cap is not a grudge, it is what makes the mode possible at all. Every
+ * other faucet in the app is bounded by something you have to wait for: the
+ * daily board is once a day, placements are once a period, a loot box costs
+ * coins. For Fun is bounded by nothing — you can start another round the
+ * moment one ends — so without a daily ceiling an evening of putting would
+ * out-earn everything else in the game put together and make the rest of it
+ * pointless to play.
+ *
+ * 5,000 is Word Hunt's number, deliberately. The two modes are the same idea
+ * and a player should not have to learn two allowances; and being stingier
+ * here than in the sibling game would be arbitrary rather than principled.
+ * At these rates that is roughly fifteen to twenty-five good rounds a day,
+ * which is far more golf than anybody plays in a sitting.
+ *
+ * The OFFICIAL daily and weekly rounds are exempt: each can only be played
+ * once, so neither can be farmed, and the whole point of the daily is that it
+ * is worth showing up for.
+ */
+export const GOLF_FUN_DAILY_COIN_CAP = 5000;
+
+/** What a for-fun hole actually pays once today's allowance is taken into
+ *  account: the hole's worth, trimmed by whatever is left. */
+export function funCoinsForHole(diff, earnedToday = 0) {
+  const left = Math.max(0, GOLF_FUN_DAILY_COIN_CAP - Math.max(0, earnedToday));
+  return Math.min(coinsForDiff(diff), left);
+}
+
 /** 1 game unit ≈ 1 yard — straight-line tee→cup distance for the scorecard. */
 export function holeYards(h) {
   return Math.round(Math.hypot(h.cup.x - h.tee.x, h.cup.y - h.tee.y));

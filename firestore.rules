@@ -40,7 +40,7 @@ service cloud.firestore {
               'wordHuntWins', 'wordHuntRunnerUps', 'wordHuntThirds', 'wordHuntPlacementsThrough',
               'bjLastSettledRound', 'bjBustRound', 'bjBustPaid', 'crapsLastRollAt', 'rouletteLastSpinAt',
               'slotsLastSpinAt', 'dgLastHoleAwardAt', 'whFunLastAwardAt',
-              'whFunDate', 'whFunEarnedToday',
+              'whFunDate', 'whFunEarnedToday', 'dgFunDate', 'dgFunEarnedToday',
               'lootOpens', 'lootLastOpenAt',
               'slotsJackpotWonAt', 'slotsMiniWins', 'slotsMinorWins', 'slotsMajorWins', 'slotsGrandWins',
               'inventory', 'equipped', 'lastGolfRetryDate', 'lastRacerRetryDate',
@@ -566,6 +566,34 @@ service cloud.firestore {
         && cooledDown;
     }
 
+    // PLAY FOR FUN — the same hole award plus a running daily total.
+    //
+    // Exactly the shape of isValidWordHuntFunAward, for exactly the same
+    // reason: a for-fun round can be replayed forever, so the cooldown above
+    // bounds it at a RATE rather than an amount. The running total is what
+    // turns that rate into GOLF_FUN_DAILY_COIN_CAP (5,000) a day, and it is
+    // carried in the write itself — `dgFunEarnedToday` must land on exactly
+    // the old total plus this payout — so the sum is checked here rather than
+    // the client being trusted to have stopped.
+    //
+    // It reuses `dgLastHoleAwardAt` rather than minting a second timestamp:
+    // an official hole and a for-fun hole cannot happen at once, and sharing
+    // the field means the two cannot be alternated to halve the cooldown.
+    //
+    // Straight about the same gap Word Hunt's clause names: the date is a
+    // client-chosen string, so somebody writing to Firestore by hand can
+    // reset their own allowance. This bounds honest play, which is what a
+    // balance dial is for. What bounds abuse is the cooldown, unchanged, and
+    // the fact that a golf score was always self-reported anyway.
+    function isValidGolfFunHoleAward(before, after) {
+      let sameDay = before.get('dgFunDate', '') == after.get('dgFunDate', '');
+      let prevEarned = sameDay ? before.get('dgFunEarnedToday', 0) : 0;
+      let earned = after.get('dgFunEarnedToday', 0);
+      return isValidGolfHoleCoinAward(before, after)
+        && earned == prevEarned + (after.get('coins', 100) - before.get('coins', 100))
+        && earned <= 5000;
+    }
+
     // ── DAILY CHALLENGES ──────────────────────────────────────────────────
     //
     // Three a day, one per difficulty, each paying a loot box. See
@@ -1057,6 +1085,8 @@ service cloud.firestore {
         || (affected.hasOnly(['winStreak', 'longestWinStreak', 'stats', 'coins', 'lastWinAt']) && isValidStreakUpdate(before, after))
         || (affected.hasOnly(['coins', 'lastBonusDate', 'lastDailyBonusAt', 'bonusStreak']) && isValidBonusClaim(before, after))
         || (affected.hasOnly(['coins', 'dgLastHoleAwardAt']) && isValidGolfHoleCoinAward(before, after))
+        || (affected.hasOnly(['coins', 'dgLastHoleAwardAt', 'dgFunDate', 'dgFunEarnedToday'])
+              && isValidGolfFunHoleAward(before, after))
         || (affected.hasOnly(['chDate', 'chProg', 'chClaimed', 'chClaimedIds'])
               && isValidChallengeRollover(before, after))
         || (affected.hasOnly(['chDate', 'chProg']) && isValidChallengeProgress(before, after))
