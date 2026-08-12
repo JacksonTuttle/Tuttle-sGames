@@ -233,6 +233,26 @@ export const itemById = (id) => SHOP_ITEMS.find(i => i.id === id) || null;
 /** Buy an item: coins down by exactly the price, item appended to inventory —
  *  and for a unique tag, the global claim doc created in the same atomic
  *  batch. Throws on insufficient coins / already owned / tag taken. */
+/**
+ * Every tag this inventory holds — catalogue and custom alike.
+ *
+ * A custom tag's id is `customtag_<slug>`, which is why this is a function
+ * rather than a list membership test: the ids are not known ahead of time.
+ * That is also the one thing the security rule cannot do — it can check the
+ * sixteen catalogue tags, but it has no way to pattern-match a list — so the
+ * complete rule lives here and the rule enforces the part it can. Somebody
+ * writing straight to Firestore could still end up holding a catalogue tag
+ * alongside a custom one; they could not equip both, and it is worth being
+ * plain about rather than implying a guarantee that isn't there.
+ */
+export function tagsHeld(inventory = []) {
+  return inventory.filter(id => isTagId(id));
+}
+
+/** Catalogue tag or custom tag. */
+export const isTagId = (id) =>
+  UNIQUE_TAG_IDS.includes(id) || /^customtag_[a-z0-9]+$/.test(id || '');
+
 export async function purchaseItem(uid, item) {
   // Guests browse the shop but hold no balance; the UI already blocks this,
   // and this is the backstop for any path that doesn't.
@@ -244,6 +264,10 @@ export async function purchaseItem(uid, item) {
   const inventory = data.inventory || [];
   if (inventory.includes(item.id)) throw new Error('Already owned');
   if (coins < item.price) throw new Error('Not enough coins');
+  // One tag at a time — sell the one you're wearing before taking another.
+  if (item.type === 'tag' && tagsHeld(inventory).length > 0) {
+    throw new Error('You can only own one tag — sell your current one first');
+  }
 
   const batch = writeBatch(db);
   batch.update(userRef, { coins: increment(-item.price), inventory: arrayUnion(item.id) });

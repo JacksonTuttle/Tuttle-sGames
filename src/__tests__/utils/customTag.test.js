@@ -146,7 +146,12 @@ describe('the request/approve/deny flow, as written', () => {
     // The whole point of approval: an unread tag must not be equippable, and
     // equipSlotOk refuses anything not in the inventory.
     const request = between('export async function requestCustomTag', 'export function listenPendingCustomTags');
-    expect(request).not.toContain('inventory');
+    // WRITES, not mentions. It reads the inventory now — that is how the
+    // one-tag-at-a-time rule refuses a request from somebody already wearing
+    // one — and a blunt "never says the word" check called that a violation.
+    // What must never happen is the tag ARRIVING before an admin has read it.
+    expect(request).not.toMatch(/inventory:\s*array/);
+    expect(request).not.toMatch(/inventory:\s*\[/);
     expect(request).toContain('status: \'pending\'');
   });
 

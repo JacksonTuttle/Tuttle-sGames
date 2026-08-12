@@ -326,6 +326,44 @@ describe('marketplace', () => {
   });
 });
 
+// ── ONE TAG AT A TIME ───────────────────────────────────────────────────────
+
+describe('tags, of which you may hold one', () => {
+  const buy = (id, price) => ({
+    coins: increment(-price),
+    inventory: arrayUnion(id),
+  });
+
+  it('sells a tag to somebody holding none', async () => {
+    await seed('users', PLAYER, { coins: 100000, inventory: [] });
+    expect(await attempt(as(PLAYER), 'users', PLAYER, buy('tag_goat', 15000))).toBe('allowed');
+  });
+
+  it('REFUSES a second tag', async () => {
+    await seed('users', PLAYER, { coins: 100000, inventory: ['tag_goat'] });
+    expect(await attempt(as(PLAYER), 'users', PLAYER, buy('tag_champ', 15000))).toBe('denied');
+  });
+
+  it('sells one again once the old one is gone', async () => {
+    await seed('users', PLAYER, { coins: 100000, inventory: ['ball_aurora'] });
+    expect(await attempt(as(PLAYER), 'users', PLAYER, buy('tag_champ', 15000))).toBe('allowed');
+  });
+
+  it('still sells any number of ordinary cosmetics', async () => {
+    // The bar is on tags alone — a rule that caught everything would be the
+    // worse bug, and a silent one.
+    await seed('users', PLAYER, { coins: 500000, inventory: ['tag_goat', 'frame_copper'] });
+    expect(await attempt(as(PLAYER), 'users', PLAYER, buy('ball_aurora', 10000))).toBe('allowed');
+  });
+
+  it('refuses a custom tag request from somebody already holding one', async () => {
+    await seed('users', PLAYER, { coins: 500000, inventory: ['tag_goat'] });
+    expect(await attempt(as(PLAYER), 'users', PLAYER, {
+      coins: increment(-50000), pendingCustomTag: 'mytag',
+    })).toBe('denied');
+  });
+});
+
 // ── THE NEW BOXES ───────────────────────────────────────────────────────────
 
 describe('the Mythic and Eternal boxes', () => {

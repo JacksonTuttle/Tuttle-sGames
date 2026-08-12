@@ -25,7 +25,7 @@ import { fetchMyListedItemIds } from '../utils/marketplace';
 import ItemPreview, { LootBoxPreview3D } from '../components/ItemPreview';
 import { dailyShopFor, isOnSale, isRotatingType, SHOP_SLOTS_PER_TYPE } from '../utils/dailyShop';
 import { todayDateStr } from '../utils/dailyGolf';
-import { SHOP_ITEMS, TYPE_LABELS, EQUIP_SLOTS, TAG_RESELL_PRICE, itemById, itemRarity, purchaseItem, equipItem, resellTag, listenTagClaims } from '../utils/shop';
+import { SHOP_ITEMS, TYPE_LABELS, EQUIP_SLOTS, TAG_RESELL_PRICE, itemById, itemRarity, tagsHeld, purchaseItem, equipItem, resellTag, listenTagClaims } from '../utils/shop';
 import {
   CUSTOM_TAG_PRICE, CUSTOM_TAG_MAX_LEN, CUSTOM_TAG_RESELL_PRICE, slugify,
   validateTagText, customTagItem, isTagTextAvailable, requestCustomTag,
@@ -168,6 +168,9 @@ export default function ShopPage() {
   const coins = guest ? 0 : (typeof me?.coins === 'number' ? me.coins : 0);
   const inventory = guest ? [] : (me?.inventory || []);
   const equipped = guest ? {} : (me?.equipped || {});
+  // A tag is a name rather than a look, so it is the one cosmetic you may
+  // only hold one of — see tagsHeld and isValidShopPurchase.
+  const heldTags = tagsHeld(inventory);
 
   const showToast = (msg) => { setToast(msg); setTimeout(() => setToast(null), 2200); };
 
@@ -456,14 +459,19 @@ export default function ShopPage() {
                         <button
                           className="shop-buy-btn"
                           disabled={guest || busy || !tagSlug || !!tagError
+                            || heldTags.length > 0
                             || !checked?.free || coins < CUSTOM_TAG_PRICE}
                           onClick={() => setCustomConfirm(tagSlug)}
                         >
-                          🪙 {CUSTOM_TAG_PRICE.toLocaleString()}
+                          {heldTags.length > 0
+                            ? 'Sell yours first'
+                            : <>🪙 {CUSTOM_TAG_PRICE.toLocaleString()}</>}
                         </button>
                       </div>
                       <div className="shop-tag-status">
-                        {tagError ? tagError
+                        {heldTags.length > 0
+                          ? 'You can only own one tag at a time — sell the one you have first.'
+                          : tagError ? tagError
                           : !tagSlug ? `${CUSTOM_TAG_MAX_LEN} characters max.`
                           : !checked ? <LoadingDots label="Checking" />
                           : !checked.free ? 'Already taken — try another.'
@@ -485,6 +493,9 @@ export default function ShopPage() {
             {openGroups[type] && items.map(item => {
               const owned = inventory.includes(item.id);
               const rarity = itemRarity(item);
+              // One tag at a time. Saying so on the button beats letting the
+              // tap through to an error — the reason is a rule, not a fault.
+              const tagBlocked = item.type === 'tag' && !owned && heldTags.length > 0;
               return (
                 <div key={item.id} className={`shop-card${rarity ? ` lb-card-${rarity.tone}` : ''}`}>
                   <ItemPreview item={item} />
@@ -499,10 +510,13 @@ export default function ShopPage() {
                   </div>
                   <button
                     className={`shop-buy-btn${owned ? ' owned' : ''}`}
-                    disabled={busy || owned || coins < item.price}
+                    disabled={busy || owned || tagBlocked || coins < item.price}
+                    title={tagBlocked ? 'Sell your current tag first — one at a time' : undefined}
                     onClick={() => setConfirmItem(item)}
                   >
-                    {owned ? 'Owned' : <>🪙 {item.price.toLocaleString()}</>}
+                    {owned ? 'Owned'
+                      : tagBlocked ? 'Sell yours first'
+                        : <>🪙 {item.price.toLocaleString()}</>}
                   </button>
                 </div>
               );

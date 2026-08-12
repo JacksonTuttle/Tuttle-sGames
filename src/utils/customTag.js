@@ -30,7 +30,7 @@ import {
 } from 'firebase/firestore';
 import { db } from '../firebase';
 import { isGuest } from './guest';
-import { SHOP_ITEMS, UNIQUE_TAG_IDS } from './shop';
+import { SHOP_ITEMS, UNIQUE_TAG_IDS, tagsHeld } from './shop';
 
 export const CUSTOM_TAG_PRICE = 50000;
 export const CUSTOM_TAG_MAX_LEN = 8;
@@ -127,6 +127,12 @@ export async function requestCustomTag(uid, text, displayName) {
   const coins = typeof data.coins === 'number' ? data.coins : 100;
   if (data.pendingCustomTag) throw new Error('You already have a tag waiting for approval');
   if (coins < CUSTOM_TAG_PRICE) throw new Error('Not enough coins');
+  // One tag at a time, same as the catalogue ones — a custom tag is still a
+  // tag, and paying for one you couldn't wear would be a bad surprise at the
+  // end of an approval wait.
+  if (tagsHeld(data.inventory || []).length > 0) {
+    throw new Error('You can only own one tag — sell your current one first');
+  }
 
   const batch = writeBatch(db);
   // Create-only in the rules: if someone claimed this text first, the whole

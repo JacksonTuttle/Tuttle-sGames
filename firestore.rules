@@ -246,7 +246,11 @@ service cloud.firestore {
       return newInv.size() == oldInv.size() + 1
         && !(bought in oldInv)
         && bought in prices
-        && after.get('coins', 0) == before.get('coins', 100) - prices[bought];
+        && after.get('coins', 0) == before.get('coins', 100) - prices[bought]
+        // ONE TAG AT A TIME. A tag is the one cosmetic that is a name rather
+        // than a look, so holding a drawer of them and swapping daily makes
+        // it mean nothing. Buying a second means selling the first.
+        && (!(bought in tagIds()) || !oldInv.hasAny(tagIds()));
     }
 
     // Buying a custom tag: coins out, and the claim doc for the exact text
@@ -278,7 +282,9 @@ service cloud.firestore {
         && slug.size() > 0 && slug.size() <= customTagMaxLen()
         && slug.matches('^[a-z0-9]+$')
         && after.get('coins', 0) == before.get('coins', 100) - customTagPrice()
-        && customTagClaimOk(slug);
+        && customTagClaimOk(slug)
+        // Same one-tag rule as a catalogue tag — see isValidShopPurchase.
+        && !before.get('inventory', []).hasAny(tagIds());
     }
 
     // Equipping is free, but every equipped slot must hold an OWNED item (or
