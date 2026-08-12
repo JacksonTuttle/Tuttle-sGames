@@ -31,7 +31,7 @@
  * the single most important line in the whole feature.
  */
 import {
-  doc, getDoc, setDoc, updateDoc, onSnapshot, serverTimestamp, increment,
+  doc, deleteDoc, getDoc, setDoc, updateDoc, onSnapshot, serverTimestamp, increment,
 } from 'firebase/firestore';
 import { db } from '../firebase';
 import { isGuest } from './guest';
@@ -483,6 +483,28 @@ export async function upgradeTrack(uid, turtle, trackId) {
     detail: `${TRACKS.find(t => t.id === trackId)?.name} to rank ${rank + 1}`,
   });
   return rank + 1;
+}
+
+/**
+ * Admin: start somebody's turtle over.
+ *
+ * Deletes the document rather than writing a fresh one back, and the
+ * difference matters: the next time they open the game they get the HATCHERY,
+ * name and colours and all, exactly as a new player does. A reset that left a
+ * blank turtle sitting there would have taken away their progress and their
+ * fresh start in the same stroke.
+ *
+ * It takes their turtle's coins with it — anything sitting in the satchel, and
+ * a quest in progress. That is what "restart" means, and it is why the button
+ * asks first.
+ *
+ * The rate-limit stamps on the user doc (ttAt and friends) are deliberately
+ * left alone. They are not progress, they are the clock the security rules
+ * measure a payout against, and clearing them would hand a fresh turtle an
+ * instant full satchel.
+ */
+export async function adminResetTurtle(uid) {
+  await deleteDoc(turtleRef(uid));
 }
 
 /** Firestore Timestamp | number | null → millis. Quest and collection times

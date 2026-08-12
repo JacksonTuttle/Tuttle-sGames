@@ -139,6 +139,45 @@ describe('at home', () => {
   });
 });
 
+describe('he looks like a turtle', () => {
+  // THE BUG THIS IS HERE FOR: SVG paints in document order, and the shell was
+  // drawn last because it felt like the "main" part — so it covered the head
+  // completely. What shipped was a green blob with a hat and one goggle lens
+  // floating beside it, and the reason it did not look like a turtle is that
+  // the turtle's head was underneath its shell.
+  it('paints the HEAD AFTER THE SHELL, or the head is not visible at all', () => {
+    h.turtle = turtle();
+    const { container } = render(<TurtleTycoonGame />);
+    const svg = container.querySelector('.tt-svg');
+    const order = [...svg.querySelectorAll('g')].map(g => g.getAttribute('class'));
+    const shell = order.indexOf('tt-shell');
+    const head = order.indexOf('tt-head');
+    expect(shell, 'no shell').toBeGreaterThanOrEqual(0);
+    expect(head, 'no head').toBeGreaterThanOrEqual(0);
+    expect(head, 'the shell is painted over the head').toBeGreaterThan(shell);
+  });
+
+  it('gives him a head, a shell, flippers and a face', () => {
+    // Thin on purpose — this is not pinning the artwork, it is checking the
+    // parts are all there. A turtle missing its flippers is a rock.
+    h.turtle = turtle();
+    const { container } = render(<TurtleTycoonGame />);
+    for (const part of ['tt-shell', 'tt-head', 'tt-legs-front', 'tt-legs-back', 'tt-eye']) {
+      expect(container.querySelector(`.${part}`), `${part} is missing`).toBeTruthy();
+    }
+  });
+
+  it('keeps the hat and goggles INSIDE the head group, so they move with it', () => {
+    // Kit parented anywhere else hovers politely where it was while he cranes
+    // his neck, which is its own species of wrong-looking.
+    h.turtle = turtle({ fortune: 6, speed: 6, shell: 3, satchel: 3 });
+    const { container } = render(<TurtleTycoonGame />);
+    const head = container.querySelector('.tt-head');
+    expect(head.querySelector('.tt-gear-hat'), 'the hat floats free of the head').toBeTruthy();
+    expect(head.querySelector('.tt-gear-goggles')).toBeTruthy();
+  });
+});
+
 describe('the gear the banner promises', () => {
   it('draws a plain turtle at rank 1 and a kitted-out one at rank 10', () => {
     // Rendered rather than grepped: gearTier returning the right string is no

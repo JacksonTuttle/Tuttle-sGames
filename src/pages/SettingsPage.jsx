@@ -12,6 +12,7 @@ import {
   listenPendingCustomTags, approveCustomTag, denyCustomTag, CUSTOM_TAG_PRICE,
 } from "../utils/customTag";
 import CoinTracker from "../components/CoinTracker";
+import { adminResetTurtle } from "../utils/turtle";
 import "./css/SettingsPage.css";
 
 const ADMIN_GAMES = [
@@ -171,6 +172,22 @@ export default function SettingsPage() {
       setCoinUsers(users => users.map(u => (u.uid === uid ? { ...u, coins } : u)));
     } catch (e) {
       console.error('Admin coin reset failed:', e);
+      alert(`Reset failed${e?.code ? ` (${e.code})` : ''} — check Firestore admin rules.`);
+    }
+    setCoinBusy(null);
+  };
+
+  const handleResetTurtle = async (uid, name) => {
+    if (!window.confirm(
+      `Start ${name || 'this player'}'s turtle over?\n\n`
+      + 'Their turtle is deleted — every upgrade, whatever is in his satchel, and any '
+      + 'quest he is out on. Next time they open the game they hatch a new one from '
+      + 'scratch. Their coin balance is not touched.')) return;
+    setCoinBusy(uid);
+    try {
+      await adminResetTurtle(uid);
+    } catch (e) {
+      console.error('Admin turtle reset failed:', e);
       alert(`Reset failed${e?.code ? ` (${e.code})` : ''} — check Firestore admin rules.`);
     }
     setCoinBusy(null);
@@ -465,6 +482,14 @@ export default function SettingsPage() {
                     onClick={() => handleResetRacerTime(u.uid, u.displayName)}
                   >
                     Reset Racer Times
+                  </button>
+                  <button
+                    className="admin-status-btn"
+                    disabled={coinBusy === u.uid}
+                    title="Delete their turtle entirely — they hatch a new one from scratch"
+                    onClick={() => handleResetTurtle(u.uid, u.displayName)}
+                  >
+                    Reset Turtle
                   </button>
                 </div>
               ))}

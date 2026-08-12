@@ -15,12 +15,16 @@
  * that the satchel cannot be farmed by tapping.
  */
 import { describe, it, expect, vi } from 'vitest';
+import fs from 'fs';
 
 vi.mock('../../firebase', () => ({ db: {}, auth: { currentUser: null } }));
 vi.mock('../../utils/guest', () => ({ isGuest: () => false }));
 vi.mock('../../utils/coinLog', () => ({ logCoins: () => Promise.resolve(true) }));
+const h = vi.hoisted(() => ({ deleted: [] }));
 vi.mock('firebase/firestore', () => ({
-  doc: vi.fn(), getDoc: vi.fn(), setDoc: vi.fn(), updateDoc: vi.fn(),
+  doc: (_db, col, id) => ({ col, id }),
+  deleteDoc: async (ref) => { h.deleted.push(`${ref.col}/${ref.id}`); },
+  getDoc: vi.fn(), setDoc: vi.fn(), updateDoc: vi.fn(),
   onSnapshot: vi.fn(), increment: vi.fn(), serverTimestamp: vi.fn(),
 }));
 
@@ -289,6 +293,41 @@ describe('he looks more upgraded as he gets more upgraded', () => {
       expect(i).toBeGreaterThanOrEqual(last);
       last = i;
     }
+  });
+});
+
+describe('an admin starting somebody over', () => {
+  it('DELETES the turtle rather than blanking it', async () => {
+    // The difference is the whole feature: a deleted turtle means the player
+    // lands in the hatchery and names a new one. A blanked one would take
+    // away their progress AND their fresh start in the same stroke.
+    h.deleted.length = 0;
+    await t.adminResetTurtle('someone');
+    expect(h.deleted).toEqual(['turtles/someone']);
+  });
+
+  it('touches nothing on the user doc', () => {
+    // The rate-limit stamps there are not progress — they are the clock the
+    // security rules measure a payout against. Clearing ttAt would hand the
+    // fresh turtle an instant full satchel, which is a reward for being
+    // reset.
+    const src = fs.readFileSync('src/utils/turtle.js', 'utf8');
+    const fn = src.slice(src.indexOf('export async function adminResetTurtle'));
+    expect(fn.slice(0, 200)).not.toMatch(/users|ttAt|coins/);
+  });
+
+  it('is admin-only in the rules, not just in the button', () => {
+    const rules = fs.readFileSync('firestore.rules', 'utf8');
+    const block = rules.slice(rules.indexOf('match /turtles/{ownerUid}'));
+    expect(block.slice(0, 2000)).toContain('allow delete: if isAdminEmail();');
+  });
+
+  it('asks before it does it, and says what is lost', () => {
+    const page = fs.readFileSync('src/pages/SettingsPage.jsx', 'utf8');
+    expect(page).toContain('handleResetTurtle');
+    expect(page).toMatch(/window\.confirm\(\s*\n?\s*`Start \$\{name/);
+    expect(page).toMatch(/every upgrade/);
+    expect(page).toMatch(/coin balance is not touched/);
   });
 });
 

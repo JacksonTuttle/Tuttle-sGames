@@ -8,162 +8,207 @@
  * screen cannot be holding one of those. An emoji would have shipped in a
  * minute and looked like a placeholder next to the golf card forever.
  *
- * So: two colours, four patterns, and a shape with enough character to be
- * worth naming. Everything is driven by props, which is what makes shop
- * cosmetics a data change later rather than a rewrite.
+ * PAINT ORDER IS THE WHOLE DRAWING, and the first version got it wrong.
+ *
+ * SVG paints in document order, so the shell — drawn last, because it was the
+ * "main" part — covered the head completely. What shipped was a green blob
+ * with a hat and one goggle lens floating beside it, and the reason it did not
+ * look like a turtle is that the turtle's head was underneath the shell. It is
+ * built back-to-front now, the way you would paint it:
+ *
+ *   1. far flippers        behind everything
+ *   2. tail
+ *   3. neck                so the shell's edge covers where it joins
+ *   4. shell               the body
+ *   5. near flippers       in front of the shell
+ *   6. head, then gear     always on top, never hidden
+ *
+ * The shell is also narrower than it was and sits left of centre, so the head
+ * has somewhere to BE rather than being tucked behind it.
  *
  * `mood` is what he is doing, and it is the whole animation system:
  *   idle      at home, bobbing
- *   walking   out on a quest, legs going
+ *   walking   out on a quest, flippers going
  *   happy     just came home with something
  *   sad       came home light
- * Reduced motion turns all of it off — the turtle still reads perfectly still.
+ * Reduced motion turns all of it off — he still reads perfectly still.
  */
 import { colorById } from '../utils/turtle';
 import './Turtle.css';
+
+/** Each gear tier keeps everything below it, so he accumulates kit rather than
+ *  swapping outfits. Order matters — see `has` below. */
+const GEAR_ORDER = ['plain', 'hat', 'goggles', 'pack', 'jet'];
 
 export default function Turtle({
   color = 'moss', pattern = 'plates', mood = 'idle', size = 160, gear = 'plain',
 }) {
   const c = colorById(color);
+  const has = (id) => GEAR_ORDER.indexOf(gear) >= GEAR_ORDER.indexOf(id);
+  const shellDark = darken(c.shell, 32);
+  const skinDark = darken(c.skin, 26);
+
   return (
-    <div className={`tt-turtle tt-mood-${mood}`} style={{ width: size, height: size * 0.8 }}>
-      <svg viewBox="0 0 200 160" className="tt-svg" aria-hidden="true">
+    <div className={`tt-turtle tt-mood-${mood}`} style={{ width: size, height: size * 0.72 }}>
+      <svg viewBox="0 0 230 165" className="tt-svg" aria-hidden="true">
         <defs>
-          <radialGradient id={`sh-${color}`} cx="38%" cy="30%">
-            <stop offset="0%" stopColor={lighten(c.shell, 34)} />
-            <stop offset="70%" stopColor={c.shell} />
-            <stop offset="100%" stopColor={darken(c.shell, 22)} />
+          <radialGradient id={`sh-${color}`} cx="36%" cy="26%">
+            <stop offset="0%" stopColor={lighten(c.shell, 40)} />
+            <stop offset="65%" stopColor={c.shell} />
+            <stop offset="100%" stopColor={darken(c.shell, 26)} />
+          </radialGradient>
+          <radialGradient id={`sk-${color}`} cx="40%" cy="30%">
+            <stop offset="0%" stopColor={lighten(c.skin, 26)} />
+            <stop offset="100%" stopColor={c.skin} />
           </radialGradient>
         </defs>
 
-        {/* Back flippers — behind the shell, so they read as the far side. */}
+        {/* 1 — the far flippers, tucked behind the shell */}
         <g className="tt-legs-back">
-          <ellipse cx="52" cy="118" rx="17" ry="11" fill={darken(c.skin, 14)} />
-          <ellipse cx="150" cy="118" rx="17" ry="11" fill={darken(c.skin, 14)} />
+          <ellipse cx="58" cy="116" rx="19" ry="11" fill={skinDark} transform="rotate(-14 58 116)" />
+          <ellipse cx="132" cy="118" rx="20" ry="11" fill={skinDark} transform="rotate(12 132 118)" />
         </g>
 
-        {/* Head — on its own group so it can crane forward when he walks. */}
-        <g className="tt-head">
-          <ellipse cx="168" cy="78" rx="24" ry="20" fill={c.skin} />
-          <ellipse cx="176" cy="70" rx="4.4" ry="5" fill="#1b2430" className="tt-eye" />
-          <ellipse cx="177.4" cy="68.4" rx="1.5" ry="1.7" fill="#fff" />
-          {/* A mouth that only shows when there is something to show. */}
-          <path className="tt-mouth" d="M170 88 q7 5 14 0" stroke="#1b2430"
-            strokeWidth="2" fill="none" strokeLinecap="round" />
-        </g>
+        {/* 2 — tail */}
+        <path d="M30 104 q-22 2 -28 16 q20 0 32 -9 Z" fill={skinDark} />
 
-        {/* Front flippers. */}
-        <g className="tt-legs-front">
-          <ellipse cx="70" cy="126" rx="19" ry="12" fill={c.skin} />
-          <ellipse cx="134" cy="126" rx="19" ry="12" fill={c.skin} />
-        </g>
+        {/* 3 — neck. Drawn before the shell so the shell's rim covers the join,
+             which is what stops him looking like a head glued to a dome. */}
+        <path d="M140 74 q22 -6 34 2 l0 26 q-18 8 -34 -4 Z" fill={c.skin} />
 
-        {/* Tail. */}
-        <path d="M30 96 q-16 6 -18 16 q14 -2 22 -8 Z" fill={darken(c.skin, 10)} />
-
-        {/* The shell. */}
+        {/* 4 — the shell, left of centre so the head has room to exist */}
         <g className="tt-shell">
-          <ellipse cx="100" cy="88" rx="76" ry="52" fill={`url(#sh-${color})`} />
-          <ellipse cx="100" cy="88" rx="76" ry="52" fill="none"
-            stroke={darken(c.shell, 34)} strokeWidth="3" />
+          <ellipse cx="86" cy="86" rx="70" ry="48" fill={`url(#sh-${color})`} />
           {shellPattern(pattern, c)}
-          {/* The rim, which is what makes it read as a shell rather than a dome. */}
-          <path d="M24 92 q76 44 152 0" fill="none" stroke={darken(c.shell, 34)} strokeWidth="3" />
-          <path d="M24 92 q76 44 152 0" fill={darken(c.shell, 12)} opacity="0.55" />
+          {/* The plastron — the pale rim along the bottom. Without it the shell
+              reads as a ball rather than something with an underside. */}
+          <path d="M16 90 q70 46 140 0 q-70 30 -140 0 Z" fill={lighten(c.shell, 30)} opacity="0.5" />
+          <ellipse cx="86" cy="86" rx="70" ry="48" fill="none" stroke={shellDark} strokeWidth="4" />
         </g>
 
-        {gearFor(gear)}
+        {/* 5 — the near flippers, in front */}
+        <g className="tt-legs-front">
+          <ellipse cx="74" cy="126" rx="22" ry="13" fill={c.skin}
+            stroke={skinDark} strokeWidth="2.5" transform="rotate(-10 74 126)" />
+          <ellipse cx="146" cy="128" rx="21" ry="12" fill={c.skin}
+            stroke={skinDark} strokeWidth="2.5" transform="rotate(14 146 128)" />
+        </g>
+
+        {/* 6 — the head, ON TOP, where a head belongs */}
+        <g className="tt-head">
+          <ellipse cx="182" cy="70" rx="30" ry="26" fill={`url(#sk-${color})`}
+            stroke={skinDark} strokeWidth="3" />
+          {/* Cheek, so the face has some shape to it */}
+          <ellipse cx="176" cy="80" rx="15" ry="9" fill={lighten(c.skin, 14)} opacity="0.5" />
+          <g className="tt-eye-g">
+            <ellipse cx="192" cy="62" rx="6" ry="6.8" fill="#1b2430" className="tt-eye" />
+            <circle cx="194" cy="59.6" r="2.2" fill="#fff" />
+          </g>
+          {/* Nostril and a mouth that only appears when there is something to
+              smile or grimace about. */}
+          <circle cx="207" cy="66" r="1.8" fill={skinDark} />
+          <path className="tt-mouth" d="M196 84 q9 6 15 -1" stroke="#1b2430"
+            strokeWidth="2.4" fill="none" strokeLinecap="round" />
+
+          {/* The kit rides with the head, so it cranes and breathes with him
+              instead of hovering politely where it was. */}
+          {has('goggles') && (
+            <g className="tt-gear-goggles">
+              <path d="M162 56 q22 -8 46 2" stroke="#5d4021" strokeWidth="5" fill="none" />
+              <circle cx="192" cy="62" r="10" fill="#8fe3f0" opacity="0.55"
+                stroke="#5d4021" strokeWidth="3.5" />
+              <circle cx="188.5" cy="58.5" r="3" fill="#fff" opacity="0.9" />
+            </g>
+          )}
+          {has('hat') && (
+            <g className="tt-gear-hat">
+              <path d="M159 49 q23 -27 46 0 Z" fill="#d8bb7e" stroke="#a4854c" strokeWidth="3" />
+              <ellipse cx="182" cy="49" rx="33" ry="7" fill="#c9a86a"
+                stroke="#a4854c" strokeWidth="3" />
+              <path d="M161 44 h42" stroke="#a4854c" strokeWidth="2.5" opacity="0.8" />
+            </g>
+          )}
+        </g>
+
+        {/* The pack sits on the shell and the jet hangs off the back, so both
+            are drawn last — they are worn OVER everything. */}
+        {has('pack') && (
+          <g className="tt-gear-pack">
+            <rect x="52" y="34" width="46" height="36" rx="10"
+              fill="#8a6234" stroke="#5d4021" strokeWidth="3.5" />
+            <rect x="52" y="48" width="46" height="8" fill="#5d4021" opacity="0.75" />
+            <circle cx="75" cy="42" r="4.5" fill="#e0bb75" />
+            <path d="M60 70 q4 12 10 16 M90 70 q-4 12 -10 16"
+              stroke="#5d4021" strokeWidth="3.5" fill="none" />
+          </g>
+        )}
+        {has('jet') && (
+          <g className="tt-gear-jet">
+            <rect x="18" y="62" width="32" height="20" rx="9"
+              fill="#8d98a6" stroke="#4d5561" strokeWidth="3" />
+            <rect x="24" y="68" width="18" height="4.5" rx="2" fill="#c3ccd6" />
+            <ellipse cx="14" cy="72" rx="11" ry="8" className="tt-flame" fill="#ffb347" />
+            <ellipse cx="8" cy="72" rx="6.5" ry="4.5" className="tt-flame" fill="#ffe08a" />
+          </g>
+        )}
       </svg>
     </div>
   );
 }
 
 /**
- * The kit he picks up as you upgrade him — straight off the banner, which
- * shows exactly this progression: a hat, then goggles, then a pack, then a
- * jetpack. Each tier keeps everything below it, so he accumulates rather than
- * swapping outfits.
+ * The four shell patterns.
+ *
+ * Clipped to the shell so no line can wander off the edge — the old plates
+ * pattern drew straight through the rim and made him look like a beach ball.
  */
-const GEAR_ORDER = ['plain', 'hat', 'goggles', 'pack', 'jet'];
-
-function gearFor(gear) {
-  // Each tier keeps everything below it, so this asks "have we reached at
-  // least this piece" rather than matching one exactly.
-  const has = (id) => GEAR_ORDER.indexOf(gear) >= GEAR_ORDER.indexOf(id);
+function shellPattern(pattern, c) {
+  const line = darken(c.shell, 44);
+  const fill = lighten(c.shell, 22);
+  const clip = `clip-${pattern}-${c.id}`;
   return (
     <>
-      {/* A pack rides on the shell, so it is drawn before the head. */}
-      {has('pack') && (
-        <g className="tt-gear-pack">
-          <rect x="46" y="42" width="42" height="34" rx="9" fill="#8a6234" stroke="#5d4021" strokeWidth="3" />
-          <rect x="46" y="54" width="42" height="7" fill="#5d4021" opacity="0.7" />
-          <circle cx="67" cy="50" r="4" fill="#d8b06a" />
-        </g>
-      )}
-      {has('jet') && (
-        <g className="tt-gear-jet">
-          <rect x="16" y="72" width="26" height="15" rx="7" fill="#7d8896" stroke="#4d5561" strokeWidth="2.5" />
-          <ellipse cx="14" cy="79" rx="8" ry="6" className="tt-flame" fill="#ffb347" />
-          <ellipse cx="10" cy="79" rx="5" ry="3.5" className="tt-flame" fill="#ffe08a" />
-        </g>
-      )}
-      {has('hat') && (
-        <g className="tt-head tt-gear-hat">
-          {/* The pith helmet from the banner. */}
-          <ellipse cx="168" cy="58" rx="32" ry="7" fill="#c9a86a" />
-          <path d="M144 58 a24 20 0 0 1 48 0 Z" fill="#d8bb7e" stroke="#a4854c" strokeWidth="2.5" />
-          <path d="M144 58 h48" stroke="#a4854c" strokeWidth="2.5" />
-        </g>
-      )}
-      {has('goggles') && (
-        <g className="tt-head tt-gear-goggles">
-          <rect x="156" y="62" width="38" height="4" rx="2" fill="#5d4021" />
-          <circle cx="176" cy="70" r="8.5" fill="#7fd8e8" opacity="0.85"
-            stroke="#5d4021" strokeWidth="3" />
-          <circle cx="173" cy="67" r="2.6" fill="#fff" opacity="0.8" />
-        </g>
-      )}
+      <defs>
+        <clipPath id={clip}><ellipse cx="86" cy="86" rx="70" ry="48" /></clipPath>
+      </defs>
+      <g clipPath={`url(#${clip})`}>{patternBody(pattern, line, fill)}</g>
     </>
   );
 }
 
-/** The four shell patterns. Kept as plain geometry rather than images so a new
- *  one is a few lines and never a download. */
-function shellPattern(pattern, c) {
-  const line = darken(c.shell, 40);
-  const fill = lighten(c.shell, 16);
+function patternBody(pattern, line, fill) {
   if (pattern === 'rings') {
     return (
-      <g fill="none" stroke={line} strokeWidth="2.6" opacity="0.75">
-        <ellipse cx="100" cy="86" rx="50" ry="34" />
-        <ellipse cx="100" cy="86" rx="28" ry="19" />
-        <ellipse cx="100" cy="86" rx="10" ry="7" />
+      <g fill="none" stroke={line} strokeWidth="3" opacity="0.7">
+        <ellipse cx="86" cy="84" rx="48" ry="32" />
+        <ellipse cx="86" cy="84" rx="27" ry="18" />
+        <ellipse cx="86" cy="84" rx="9" ry="6" />
       </g>
     );
   }
   if (pattern === 'spots') {
     return (
-      <g fill={fill} opacity="0.85">
-        {[[70, 70], [100, 60], [130, 72], [58, 96], [100, 92], [142, 96], [82, 114], [120, 114]]
-          .map(([x, y], i) => <ellipse key={i} cx={x} cy={y} rx="11" ry="8" />)}
+      <g fill={fill} opacity="0.8">
+        {[[54, 68], [86, 58], [118, 70], [42, 94], [86, 88], [130, 96], [64, 112], [108, 114]]
+          .map(([x, y], i) => <ellipse key={i} cx={x} cy={y} rx="12" ry="9" />)}
       </g>
     );
   }
   if (pattern === 'stripe') {
     return (
-      <g fill={fill} opacity="0.9">
-        <path d="M100 36 q16 52 0 104 q-16 -52 0 -104 Z" />
-        <path d="M62 44 q10 44 -4 84 q-12 -42 4 -84 Z" opacity="0.6" />
-        <path d="M138 44 q-10 44 4 84 q12 -42 -4 -84 Z" opacity="0.6" />
+      <g fill={fill} opacity="0.85">
+        <path d="M86 34 q14 52 0 100 q-14 -48 0 -100 Z" />
+        <path d="M48 44 q10 42 -4 78 q-11 -40 4 -78 Z" opacity="0.6" />
+        <path d="M124 44 q-10 42 4 78 q11 -40 -4 -78 Z" opacity="0.6" />
       </g>
     );
   }
-  // plates — the default, and the most turtle-ish of them
+  // plates — proper scutes: a middle row down the spine with a row either side,
+  // which is what a real shell actually looks like from the side.
   return (
-    <g fill="none" stroke={line} strokeWidth="2.6" opacity="0.7">
-      <path d="M100 36 L100 140 M56 48 L74 132 M144 48 L126 132" />
-      <path d="M28 76 q72 20 144 0 M32 104 q68 22 136 0" />
+    <g fill="none" stroke={line} strokeWidth="3" opacity="0.6">
+      <path d="M86 38 v96 M52 44 q6 42 0 84 M120 44 q-6 42 0 84" />
+      <path d="M14 70 q72 18 144 0 M14 100 q72 18 144 0" />
     </g>
   );
 }

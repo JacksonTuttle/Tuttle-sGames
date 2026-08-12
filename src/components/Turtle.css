@@ -8,7 +8,7 @@
 /* ── At home: a slow breath, and a blink every few seconds ───────────────── */
 .tt-mood-idle .tt-shell   { animation: tt-breathe 3.4s ease-in-out infinite; }
 .tt-mood-idle .tt-head    { animation: tt-breathe 3.4s ease-in-out infinite 0.2s; }
-.tt-eye                   { animation: tt-blink 5.2s infinite; transform-origin: center; }
+.tt-eye                   { animation: tt-blink 5.2s infinite; transform-origin: 192px 62px; }
 .tt-mouth                 { opacity: 0; transition: opacity 0.3s; }
 
 @keyframes tt-breathe {
@@ -54,7 +54,8 @@
 /* ── Home light ───────────────────────────────────────────────────────────── */
 .tt-mood-sad .tt-head  { transform: translate(-6px, 8px); }
 .tt-mood-sad .tt-shell { transform: translateY(3px); }
-.tt-mood-sad .tt-mouth { opacity: 1; transform: rotate(180deg); transform-origin: 177px 88px; }
+.tt-mood-sad .tt-legs-front { transform: translateY(2px); }
+.tt-mood-sad .tt-mouth { opacity: 1; transform: rotate(180deg); transform-origin: 203px 84px; }
 
 /* Somebody who has asked their phone to stop moving things has asked for this
    too. He still reads perfectly well standing still. */
@@ -66,10 +67,12 @@
 /* The hat and goggles carry .tt-head so they inherit the same crane and
    breathe animations the head has — otherwise he nods and his helmet stays
    politely where it was. */
-.tt-flame { animation: tt-flame 0.18s ease-in-out infinite alternate; transform-origin: 30px 79px; }
+.tt-flame { animation: tt-flame 0.18s ease-in-out infinite alternate; transform-origin: 30px 72px; }
 @keyframes tt-flame {
   from { transform: scaleX(0.75); opacity: 0.85; }
   to   { transform: scaleX(1.25); opacity: 1; }
 }
-.tt-mood-walking .tt-gear-pack { animation: tt-trundle 0.9s ease-in-out infinite; }
-.tt-mood-idle .tt-gear-pack    { animation: tt-breathe 3.4s ease-in-out infinite; }
+.tt-mood-walking .tt-gear-pack,
+.tt-mood-walking .tt-gear-jet  { animation: tt-trundle 0.9s ease-in-out infinite; }
+.tt-mood-idle .tt-gear-pack,
+.tt-mood-idle .tt-gear-jet     { animation: tt-breathe 3.4s ease-in-out infinite; }
