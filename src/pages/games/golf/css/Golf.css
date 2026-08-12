@@ -293,6 +293,21 @@
      top — when its content is taller than the screen. The safe-area inset is
      handled by the overlay's padding so it doesn't break the auto-centering. */
   margin: auto;
+
+  /* AND THE MODAL SCROLLS ITSELF.
+     The overlay above is scrollable, which in theory is enough — but it only
+     works if nothing between here and the viewport interferes, and a taller-
+     than-the-screen modal that doesn't scroll strands whatever is at the
+     bottom. On the friend card that is the Close button, which is the one
+     control you definitely need. Scrolling the modal rather than only the
+     overlay makes it reachable regardless of what any ancestor is doing.
+     max-height: 100% resolves against the overlay's content box, which is
+     100dvh minus its own padding — so the safe-area inset and the bottom nav
+     are already accounted for. Modals that fit are untouched. */
+  max-height: 100%;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
 }
 
 .golf-modal h3 {

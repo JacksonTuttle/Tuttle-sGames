@@ -52,7 +52,13 @@ export default function FriendProfileModal({ friend, me, relatedUids, onClose, o
 
   return (
     <div className="golf-modal-overlay" onClick={onClose}>
-      <div className="golf-modal" onClick={e => e.stopPropagation()}>
+      <div className="golf-modal friend-modal" onClick={e => e.stopPropagation()}>
+        {/* A close control that is always on screen. This card is the tallest
+            in the app — avatar, four stats, a friend code, and five buttons —
+            so on a phone the Close button at the bottom sits below the fold.
+            Tapping the backdrop closes it too, but a modal this tall leaves
+            almost no backdrop to tap. */}
+        <button className="friend-modal-x" onClick={onClose} aria-label="Close">✕</button>
         {/* Deliberately NO banner here. A banner is built for a leaderboard
             row — full width, with a right-fade mask so the score column stays
             legible. This header has no score column and no rounded box for

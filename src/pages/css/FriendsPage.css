@@ -254,3 +254,28 @@
   width: 100%;
   margin-top: 10px;
 }
+
+/* The friend card is the tallest modal in the app, so its Close button falls
+   below the fold on a phone. The modal scrolls now (see .golf-modal), but a
+   control you have to go looking for is still a control you have to go
+   looking for — this one stays put while the rest scrolls under it. */
+.golf-modal.friend-modal { position: relative; }
+.friend-modal-x {
+  position: sticky;
+  top: -4px;
+  float: right;
+  z-index: 2;
+  width: 34px;
+  height: 34px;
+  margin: -8px -6px 0 0;
+  border-radius: 50%;
+  border: 1px solid rgba(255,255,255,0.18);
+  background: rgba(0,0,0,0.55);
+  color: rgba(255,255,255,0.85);
+  font-size: 0.95rem;
+  font-weight: 800;
+  line-height: 1;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.friend-modal-x:active { background: rgba(255,255,255,0.14); }
