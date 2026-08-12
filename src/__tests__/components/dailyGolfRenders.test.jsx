@@ -75,6 +75,29 @@ describe('the Daily Golf screen', () => {
     expect(screen.getByText('Practice Round')).toBeTruthy();
   });
 
+  it('drops straight into a for-fun round when opened that way', async () => {
+    // The Games page's own Play for Fun button routes here. Landing on the
+    // daily's menu instead would be a dead end from a button that named the
+    // mode — and this is a second entry point into the same component, which
+    // is exactly the shape of thing that renders fine one way and throws the
+    // other.
+    // Waiting on the SCENE rather than on the menu button being absent: an
+    // absence is true before the page has finished booting, so waitFor would
+    // pass on the first tick and prove nothing.
+    render(<DailyGolfGame startInFun />);
+    await waitFor(() => expect(screen.getByTestId('scene')).toBeTruthy());
+    expect(screen.queryByText('Play for Fun'), 'still on the menu').toBeNull();
+  });
+
+  it('does that for somebody who has already played today too', async () => {
+    h.todayScore = {
+      date: '2026-08-12', uid: 'me', name: 'Me', totalStrokes: 20,
+      holeStrokes: [4, 4, 4, 4, 4], totalPar: 18, scoreToPar: 2,
+    };
+    render(<DailyGolfGame startInFun />);
+    await waitFor(() => expect(screen.getByTestId('scene')).toBeTruthy());
+  });
+
   it('still renders for somebody who already played today', async () => {
     // A different screen with its own copy of the new props — and the one an
     // existing player would have hit first.

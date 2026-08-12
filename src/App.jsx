@@ -152,6 +152,10 @@ export default function App() {
           <Route element={<GuestGate need="daily" />}>
             <Route element={<GameGate game="dailyGolf" />}>
               <Route path="/daily-golf" element={<DailyGolfGame />} />
+              {/* The same screen, dropped straight into a for-fun round. Same
+                  gates as the daily on purpose: this is a new way IN, not a
+                  new level of access. */}
+              <Route path="/golf-for-fun" element={<DailyGolfGame startInFun />} />
               <Route path="/weekly-golf" element={<WeeklyGolfGame />} />
             </Route>
             <Route element={<GameGate game="dailyRacer" />}>

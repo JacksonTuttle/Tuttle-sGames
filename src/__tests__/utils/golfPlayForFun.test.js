@@ -229,6 +229,39 @@ describe('a throwaway round cannot damage the real one', () => {
   });
 });
 
+describe('it has its own way in from the Games page', () => {
+  // It used to live two screens deep inside the daily — past a menu whose
+  // whole subject is the one round you get a day. The mode with nothing
+  // gating it was the hardest one to reach.
+  const games = fs.readFileSync('src/pages/GamesPage.jsx', 'utf8');
+  const app = fs.readFileSync('src/App.jsx', 'utf8');
+  const page = fs.readFileSync('src/pages/games/dailyGolf/DailyGolfGame.jsx', 'utf8');
+
+  it('is a button on the Golf card', () => {
+    expect(games).toContain('Play for Fun');
+    expect(games).toContain('go("/golf-for-fun", "daily")');
+  });
+
+  it('has room to be seen — max-height is the clip, not just the animation', () => {
+    // A third button under a 300px cap is simply invisible, which is the
+    // quietest possible way to ship nothing.
+    const card = games.slice(games.indexOf('GOLF (MINI GOLF) CARD'));
+    expect(card.slice(0, 1400)).toContain('maxHeight: dgOpen ? "400px"');
+  });
+
+  it('is routed behind the same gates as the daily, not looser ones', () => {
+    // A new way in must not become a new level of access.
+    const block = app.slice(app.indexOf('<Route element={<GameGate game="dailyGolf" />}>'));
+    expect(block.slice(0, 700)).toContain('path="/golf-for-fun"');
+    expect(block.slice(0, 700)).toContain('startInFun');
+  });
+
+  it('waits for boot before starting, so leaving puts the daily menu back', () => {
+    expect(page).toContain('if (bootState !== \'menu\' && bootState !== \'already_played\') return;');
+    expect(page).toContain('funBootedRef');
+  });
+});
+
 describe('the client and the rule agree, or every payout is refused', () => {
   const rules = fs.readFileSync('firestore.rules', 'utf8');
   const fn = rules.slice(rules.indexOf('function isValidGolfFunHoleAward'),

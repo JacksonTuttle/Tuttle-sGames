@@ -31,7 +31,13 @@ import AlreadyPlayedScreen from './components/AlreadyPlayedScreen';
 
 // ── MAIN GAME ─────────────────────────────────────────────────────────────────
 
-export default function DailyGolfGame() {
+/**
+ * `startInFun` drops the screen straight into a Play for Fun round — the
+ * /golf-for-fun route on the Games page. Same component and the same gates as
+ * the daily; it just skips the menu, because arriving from a button that says
+ * "Play for Fun" and landing on the daily's menu is a dead end.
+ */
+export default function DailyGolfGame({ startInFun = false }) {
   const navigate = useNavigate();
   const user     = auth.currentUser;
   const [myPhotoURL] = useMyPhotoURL(user?.uid);
@@ -317,6 +323,19 @@ export default function DailyGolfGame() {
     setShowGameOver(false);
     setBootState(next);
   }, []);
+
+  // Arriving from the Games page's Play for Fun button. Waits for boot to
+  // settle rather than firing on mount: the round needs the day's course
+  // parked first (see dailyHolesRef), so that leaving it puts the menu back
+  // the way the daily expects to find it. Once only, so "Back to Daily Golf"
+  // is not immediately undone.
+  const funBootedRef = useRef(false);
+  useEffect(() => {
+    if (!startInFun || funBootedRef.current) return;
+    if (bootState !== 'menu' && bootState !== 'already_played') return;
+    funBootedRef.current = true;
+    startFunRound();
+  }, [startInFun, bootState, startFunRound]);
 
   // ── ADMIN: reset scores only — stays on menu, no game navigation ──────────
   const doAdminResetScores = useCallback(async () => {

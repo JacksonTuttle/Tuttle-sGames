@@ -358,20 +358,31 @@ export default function GamesPage({ onOpenSettings }) {
           <div
             className="game-expand"
             style={{
-              maxHeight: dgOpen ? "300px" : "0px",
+              // 400 rather than 300 to fit a third button — max-height is the
+              // clip as well as the animation, so a button added without
+              // raising it is simply invisible.
+              maxHeight: dgOpen ? "400px" : "0px",
               opacity: dgOpen ? 1 : 0,
               padding: dgOpen ? "15px 0" : "0",
               pointerEvents: dgOpen ? "auto" : "none",
             }}
           >
             <div style={{ padding: "0 0 10px", fontSize: "0.85rem", color: "rgba(255,255,255,0.6)", lineHeight: 1.5 }}>
-              A 5-hole course every day (one attempt), plus an 18-hole weekly course you can replay all week for your best score.
+              A 5-hole course every day (one attempt), plus an 18-hole weekly course you can
+              replay all week for your best score — or play a fresh course for fun, as often
+              as you like.
             </div>
             <button className={btnCls("daily")} onClick={go("/daily-golf", "daily")}>
               Daily Course
             </button>
             <button className={btnCls("daily")} onClick={go("/weekly-golf", "daily")}>
               Weekly Course (18 Holes)
+            </button>
+            {/* Its own way in, rather than something you find two screens deep
+                inside the daily. It is the mode with nothing gating it, so
+                burying it behind the one-attempt-a-day round had it backwards. */}
+            <button className={btnCls("daily")} onClick={go("/golf-for-fun", "daily")}>
+              Play for Fun
             </button>
           </div>
         </div>
