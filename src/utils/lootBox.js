@@ -42,6 +42,7 @@ import { ownedIncludingListed } from './escrow';
 import { SHOP_ITEMS } from './shop';
 import { DARK_MATTER_IDS, DARK_MATTER_ITEMS, DARK_MATTER_VALUE,
   GOD_IDS, GOD_ITEMS, GOD_VALUE } from './lootItems';
+import { logCoins } from './coinLog';
 
 /**
  * A box ALWAYS pays an item. Coins are no longer an outcome.
@@ -574,5 +575,19 @@ export async function openLootBox(uid, tier, { free = false } = {}) {
   if (result.kind === 'god') update.inventory = arrayUnion(...GOD_IDS);
   if (free) update[`freeBoxes.${tier.id}`] = increment(-1);
   await updateDoc(userRef, update);
+  // In COIN terms a box is a wager: the price is staked and only a duplicate
+  // refund comes back. The item is not coins, which is exactly why this reads
+  // as a heavy sink on the tracker and should — it is where the economy's
+  // money actually goes.
+  logCoins({
+    uid,
+    source: 'lootBox',
+    amount: result.coins - (free ? 0 : tier.price),
+    stake: free ? 0 : tier.price,
+    detail: free
+      ? `Free ${tier.name}`
+      : result.kind === 'duplicate' ? `Duplicate — ${result.item.name} sold back`
+      : result.item ? result.item.name : tier.name,
+  });
   return result;
 }

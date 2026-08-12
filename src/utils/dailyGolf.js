@@ -2,6 +2,7 @@ import { collection, doc, setDoc, getDoc, deleteDoc, getDocs, writeBatch, query,
 import { db } from '../firebase';
 import { isGuest } from './guest';
 import { GOLF_FUN_DAILY_COIN_CAP, funCoinsForHole } from '../pages/games/dailyGolf/utils/scoring';
+import { logCoins } from './coinLog';
 
 /** Awards coins for a Par-or-better hole result on an officially-scored
  *  Daily or Weekly Golf round — same shape as settleCrapsRoll/
@@ -14,6 +15,7 @@ export async function settleGolfHoleCoins(uid, amount) {
       coins: increment(amount),
       dgLastHoleAwardAt: serverTimestamp(),
     });
+    logCoins({ uid, source: 'golf', amount, detail: 'Hole payout' });
   } catch { /* best-effort */ }
 }
 
@@ -74,6 +76,7 @@ export async function awardFunGolfHole(uid, diff) {
       dgFunDate: todayDateStr(),
       dgFunEarnedToday: earnedToday + paid,
     });
+    logCoins({ uid, source: 'golfFun', amount: paid, detail: 'For-fun hole' });
     return { paid, earnedToday: earnedToday + paid, status: 'paid' };
   } catch {
     return { paid: 0, earnedToday, status: 'refused' };   // best-effort, as above
@@ -149,8 +152,30 @@ async function commitPlacements({ uid, periods, throughField, fields, payouts })
       coins:            increment(earned.coins),
       [throughField]:   todo[todo.length - 1].period,
     });
+    if (earned.coins > 0) {
+      // One helper serves golf, weekly golf, the racer and Word Hunt, so the
+      // watermark field is what says which — the alternative was four call
+      // sites that could drift apart.
+      logCoins({ uid, source: 'placement', amount: earned.coins, detail: placementDetail(throughField, earned) });
+    }
     return earned.coins > 0 ? earned : null;
   });
+}
+
+/** Which leaderboard a placement payout came from, read off the watermark
+ *  field the payout advances. */
+function placementDetail(throughField, earned) {
+  const game = {
+    golfPlacementsThrough: 'Daily Golf',
+    weeklyGolfPlacementsThrough: 'Weekly Golf',
+    racerPlacementsThrough: 'Daily Racer',
+    wordHuntPlacementsThrough: 'Word Hunt',
+  }[throughField] || throughField;
+  const parts = [];
+  if (earned.wins) parts.push(`${earned.wins}x 1st`);
+  if (earned.seconds) parts.push(`${earned.seconds}x 2nd`);
+  if (earned.thirds) parts.push(`${earned.thirds}x 3rd`);
+  return `${game} — ${parts.join(', ')}`;
 }
 export { commitPlacements };
 

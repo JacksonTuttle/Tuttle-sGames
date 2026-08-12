@@ -13,7 +13,7 @@ import { listenUserCoins, STARTING_COINS } from '../../../utils/coins';
 import { useMyPhotoURL } from '../../../hooks/useMyPhotoURL';
 import { setActiveGame, clearActiveGame } from '../../../utils/friends';
 import { playTurnChime, playBJWinSound, playBJLoseSound, playCardDrawSound } from '../../../utils/sound';
-import { logCasinoBet } from '../../../utils/casinoLog';
+import { logCoins } from '../../../utils/coinLog';
 import {
   createInitialTable, dealRound, applyPlayerAction, advanceAfterAction,
   runDealerTurn, startBettingPhase, sitDown, standUp, placeBet, handValue,
@@ -574,8 +574,8 @@ export default function BlackjackTable() {
     // refuse it. This effect is already guarded to run once per round per
     // client (payoutFlashRef), and each client only ever describes its own
     // seat, so every round produces exactly one line per player.
-    logCasinoBet({
-      uid: myUid, game: 'blackjack', stake: stakeForSeat(seat), net,
+    logCoins({
+      uid: myUid, source: 'blackjack', stake: stakeForSeat(seat), amount: net,
       detail: `Round ${table.roundNumber}`,
     });
   }, [table?.phase, table?.roundNumber]);

@@ -12,6 +12,7 @@
 import { doc, getDoc, setDoc, updateDoc, writeBatch, increment, serverTimestamp, onSnapshot } from 'firebase/firestore';
 import { db } from '../firebase';
 import { todayDateStr } from './dailyGolf';
+import { logCoins } from './coinLog';
 
 export const JACKPOT_BASE = 250000;
 export const JACKPOT_GROWTH_PER_DAY = 25000;
@@ -82,4 +83,8 @@ export async function settleSlotsJackpotWin(uid, tier, amount) {
     batch.set(JACKPOT_DOC(), { amount: JACKPOT_BASE, lastGrowthDate: todayDateStr() });
   }
   await batch.commit();
+  // Its own source rather than folded into Slots: the pot is credited by this
+  // batch and never touches the daily gambling ledger, so counting it as a
+  // Slots line would make every jackpot winner look like a discrepancy.
+  logCoins({ uid, source: 'jackpot', amount, detail: `${tier} jackpot` });
 }

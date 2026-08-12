@@ -1325,38 +1325,38 @@ service cloud.firestore {
         && (resource.data.get('sellerUid', '') == request.auth.uid || isAdminEmail());
     }
 
-    // ── CASINO BET LOG ───────────────────────────────────────────────────────
-    // One immutable line per resolved casino round: who, which game, what was
-    // at risk, and what it netted. Feeds the admin tracker.
+    // ── COIN LOG ─────────────────────────────────────────────────────────────
+    // One immutable line per coin movement, anywhere in the app: bonuses,
+    // golf, Word Hunt, placements, the shop, loot boxes, the marketplace and
+    // the casino. Feeds the admin Coin Tracker.
     //
-    // Read the header of src/utils/casinoLog.js before trusting a line: the
-    // payouts in this app are client-rolled, so what these rules can hold to
-    // is the SHAPE of a line and nothing about its truth — your own uid,
-    // server time, sane numbers, and write-once. What makes the collection
-    // useful anyway is that it sits beside `gambNet` on the user doc, which
-    // IS bounded here; a ledger that moved further than the lines account for
-    // is a discrepancy neither side can forge alone.
-    match /casinoBets/{betId} {
-      // Admin only. Everyone else's bets are nobody's business, and your own
-      // tell you nothing you didn't just watch happen.
+    // Read the header of src/utils/coinLog.js before trusting a line. Payouts
+    // in this app are client-rolled, so what these rules can hold to is the
+    // SHAPE of a line and nothing about its truth — your own uid, server time,
+    // sane numbers, and write-once. What makes the collection useful anyway is
+    // that the casino lines sit beside `gambNet` on the user doc, which IS
+    // bounded here; a ledger that moved further than the lines account for is
+    // a discrepancy neither side can forge alone.
+    match /coinLog/{lineId} {
+      // Admin only. Everyone else's spending is nobody's business, and your
+      // own tells you nothing you didn't just watch happen.
       allow read: if isAdminEmail();
 
       allow create: if request.auth != null && !isGuest()
         && request.resource.data.get('uid', '') == request.auth.uid
         && request.resource.data.keys()
-             .hasOnly(['uid', 'name', 'game', 'stake', 'net', 'detail', 'ledger', 'at'])
+             .hasOnly(['uid', 'name', 'source', 'amount', 'stake', 'detail', 'at'])
         // Server time, so a line cannot be backdated into a quiet stretch of
-        // the table or forward past a prune.
+        // the night or forward past a prune.
         && request.resource.data.get('at', timestamp.date(1970, 1, 1)) == request.time
+        && request.resource.data.get('amount', 0) is int
+        && request.resource.data.get('amount', 0) >= -10000000
+        && request.resource.data.get('amount', 0) <= 10000000
         && request.resource.data.get('stake', -1) is int
         && request.resource.data.get('stake', -1) >= 0
         && request.resource.data.get('stake', -1) <= 10000000
-        && request.resource.data.get('net', 0) is int
-        && request.resource.data.get('net', 0) >= -10000000
-        && request.resource.data.get('net', 0) <= 10000000
-        && request.resource.data.get('ledger', true) is bool
         && request.resource.data.get('name', '').size() <= 40
-        && request.resource.data.get('game', '').size() <= 20
+        && request.resource.data.get('source', '').size() <= 24
         && request.resource.data.get('detail', '').size() <= 60;
 
       // Write-once. A line that can be edited afterwards is a note, not a
@@ -1364,6 +1364,13 @@ service cloud.firestore {
       allow update: if false;
       // Only an admin removes one, which is what the prune button does.
       allow delete: if isAdminEmail();
+    }
+
+    // The casino-only collection this replaced. Kept readable and prunable so
+    // the day's worth of lines already written isn't stranded with no rule
+    // that can reach it; nothing writes here any more.
+    match /casinoBets/{betId} {
+      allow read, delete: if isAdminEmail();
     }
 
     // ── SLOTS PROGRESSIVE JACKPOT ────────────────────────────────────────────

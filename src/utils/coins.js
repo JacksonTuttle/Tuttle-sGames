@@ -10,6 +10,7 @@
 import { doc, getDoc, getDocs, onSnapshot, setDoc, updateDoc, increment, serverTimestamp, collection, query, limit } from 'firebase/firestore';
 import { db } from '../firebase';
 import { isGuest } from './guest';
+import { logCoins } from './coinLog';
 
 export const STARTING_COINS = 100;
 export const DAILY_BONUS_AMOUNT = 100;
@@ -178,6 +179,7 @@ export async function claimDailyBonus(uid, _retried = false) {
       lastDailyBonusAt: serverTimestamp(),
       bonusStreak: streak,
     });
+    logCoins({ uid, source: 'dailyBonus', amount, detail: `Day ${streak} streak` });
     return { claimed: true, amount, streak };
   } catch (err) {
     // Already claimed today (the rules refuse a same-date rewrite) — done.
@@ -225,6 +227,14 @@ export async function adminGrantCoins(uid, amount) {
   const current = snap.exists() && typeof snap.data().coins === 'number' ? snap.data().coins : STARTING_COINS;
   const coins = Math.max(0, current + amount);
   await setDoc(ref, { coins }, { merge: true });
+  // Logged under the GRANTED player's name, not the admin's — the question
+  // this answers is "where did their coins come from", and the answer is not
+  // that they played for them. It is also the one faucet with no ceiling at
+  // all, which is reason enough for it never to be invisible.
+  logCoins({
+    uid, name: snap.exists() ? snap.data().displayName : null,
+    source: 'adminGrant', amount: coins - current, detail: 'Granted by an admin',
+  });
   return coins;
 }
 
@@ -235,7 +245,18 @@ export async function adminResetBonus(uid) {
 
 /** Admin: reset a user's coin balance back to the starting amount (100). */
 export async function adminResetCoins(uid) {
-  await setDoc(doc(db, 'users', uid), { coins: STARTING_COINS }, { merge: true });
+  const ref = doc(db, 'users', uid);
+  const snap = await getDoc(ref);
+  const current = snap.exists() && typeof snap.data().coins === 'number' ? snap.data().coins : STARTING_COINS;
+  await setDoc(ref, { coins: STARTING_COINS }, { merge: true });
+  // Logged like a grant, because that is what it is: an admin moving somebody
+  // else's balance. Usually a large negative, and a balance falling by a
+  // million with no line against it would look exactly like the thing this
+  // page exists to catch.
+  logCoins({
+    uid, name: snap.exists() ? snap.data().displayName : null,
+    source: 'adminGrant', amount: STARTING_COINS - current, detail: 'Balance reset by an admin',
+  });
   return STARTING_COINS;
 }
 

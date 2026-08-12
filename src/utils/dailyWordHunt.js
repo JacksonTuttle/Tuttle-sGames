@@ -16,6 +16,7 @@ import { db } from '../firebase';
 import { todayDateStr, PLACEMENT_COINS, commitPlacements } from './dailyGolf';
 import { FUN_DAILY_COIN_CAP, funCoinsForRound } from '../pages/games/wordHunt/utils/gameLogic';
 import { isGuest } from './guest';
+import { logCoins } from './coinLog';
 
 export { todayDateStr };
 
@@ -45,6 +46,7 @@ export async function awardRoundCoins(uid, coins) {
       // shown, and renaming it would mean a rules deploy for nothing.
       whFunLastAwardAt: serverTimestamp(),
     });
+    logCoins({ uid, source: 'wordHunt', amount: coins, detail: 'Daily board' });
     return { paid: coins, status: 'paid' };
   } catch {
     // Still best-effort — a missed payout must never cost the round — but the
@@ -112,6 +114,7 @@ export async function awardFunRoundCoins(uid, points) {
       whFunDate: todayDateStr(),
       whFunEarnedToday: earnedToday + paid,
     });
+    logCoins({ uid, source: 'wordHuntFun', amount: paid, detail: 'For-fun round' });
     return { paid, earnedToday: earnedToday + paid, status: 'paid' };
   } catch {
     return { paid: 0, earnedToday, status: 'refused' };   // best-effort, as above

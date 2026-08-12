@@ -5,7 +5,7 @@ import RulesButton from '../../../components/RulesButton';
 import { RouletteRules } from './RouletteHowToPlay';
 import { listenUserCoins, STARTING_COINS } from '../../../utils/coins';
 import { settleRouletteRoll } from '../../../utils/roulette';
-import { logCasinoBet } from '../../../utils/casinoLog';
+import { logCoins } from '../../../utils/coinLog';
 import { setActiveGame, clearActiveGame } from '../../../utils/friends';
 import { playCardDrawSound, playBJWinSound, playBJLoseSound } from '../../../utils/sound';
 import { announce, announceSequence } from '../../../utils/announcer';
@@ -181,7 +181,7 @@ export default function RouletteGame() {
     }
     if (myUid && pr.netPayout !== 0) settleRouletteRoll(myUid, pr.netPayout);
     // Unconditional, unlike the settlement — see the note in CrapsGame.
-    if (myUid) logCasinoBet({ uid: myUid, game: 'roulette', stake: pr.staked, net: pr.netPayout, detail: `Pocket ${pr.pocket}` });
+    if (myUid) logCoins({ uid: myUid, source: 'roulette', stake: pr.staked, amount: pr.netPayout, detail: `Pocket ${pr.pocket}` });
     announce(pocketCallLine(pr.pocket));
     setSpinning(false);
     setPendingRoll(null);

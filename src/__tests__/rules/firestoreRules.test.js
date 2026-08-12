@@ -540,75 +540,90 @@ describe('golf play for fun', () => {
   });
 });
 
-// ── THE CASINO BET LOG ──────────────────────────────────────────────────────
+// ── THE COIN LOG ────────────────────────────────────────────────────────────
 
-describe('the casino bet log', () => {
-  const BET = 'bet1';
+describe('the coin log', () => {
+  const LINE = 'line1';
   const line = (over = {}) => ({
-    uid: PLAYER, name: 'Player', game: 'slots', stake: 100, net: -100,
-    detail: '', ledger: true, at: serverTimestamp(), ...over,
+    uid: PLAYER, name: 'Player', source: 'dailyBonus', amount: 100, stake: 0,
+    detail: '', at: serverTimestamp(), ...over,
   });
 
   const write = async (db, id, data) => {
-    try { await setDoc(doc(db, 'casinoBets', id), data); return 'allowed'; }
+    try { await setDoc(doc(db, 'coinLog', id), data); return 'allowed'; }
     catch { return 'denied'; }
   };
   const read = async (db, id) => {
-    try { await getDoc(doc(db, 'casinoBets', id)); return 'allowed'; }
+    try { await getDoc(doc(db, 'coinLog', id)); return 'allowed'; }
     catch { return 'denied'; }
   };
   const remove = async (db, id) => {
-    try { await deleteDoc(doc(db, 'casinoBets', id)); return 'allowed'; }
+    try { await deleteDoc(doc(db, 'coinLog', id)); return 'allowed'; }
     catch { return 'denied'; }
   };
 
-  it('lets a player log their own round', async () => {
-    expect(await write(as(PLAYER), BET, line())).toBe('allowed');
+  it('lets a player log coins arriving', async () => {
+    expect(await write(as(PLAYER), LINE, line())).toBe('allowed');
   });
 
-  it('records a push — net zero is a round, not a non-event', async () => {
-    expect(await write(as(PLAYER), BET, line({ net: 0 }))).toBe('allowed');
+  it('lets a player log coins LEAVING — half the point of the ledger', async () => {
+    expect(await write(as(PLAYER), LINE,
+      line({ source: 'shop', amount: -25000, stake: 25000 }))).toBe('allowed');
   });
 
-  it('refuses a line signed with somebody else\'s name', async () => {
-    // The one thing that would make the whole collection worthless: bets you
+  it("refuses a line signed with somebody else's name", async () => {
+    // The one thing that would make the whole collection worthless: coins you
     // can attribute to another player.
-    expect(await write(as(PLAYER), BET, line({ uid: OTHER }))).toBe('denied');
+    expect(await write(as(PLAYER), LINE, line({ uid: OTHER }))).toBe('denied');
   });
 
   it('refuses a backdated line', async () => {
-    // A client clock could put a round in a quiet stretch of the night, or
-    // past the next prune. `at` must be the server's own time.
-    expect(await write(as(PLAYER), BET, line({ at: new Date(2020, 0, 1) }))).toBe('denied');
+    expect(await write(as(PLAYER), LINE, line({ at: new Date(2020, 0, 1) }))).toBe('denied');
   });
 
-  it('refuses numbers too large to be a round', async () => {
-    expect(await write(as(PLAYER), BET, line({ net: 10000001 }))).toBe('denied');
-    expect(await write(as(PLAYER), BET, line({ stake: -1 }))).toBe('denied');
+  it('refuses numbers too large to be real', async () => {
+    expect(await write(as(PLAYER), LINE, line({ amount: 10000001 }))).toBe('denied');
+    expect(await write(as(PLAYER), LINE, line({ amount: -10000001 }))).toBe('denied');
+    expect(await write(as(PLAYER), LINE, line({ stake: -1 }))).toBe('denied');
   });
 
   it('refuses a field nobody asked for', async () => {
-    expect(await write(as(PLAYER), BET, line({ note: 'hello' }))).toBe('denied');
+    expect(await write(as(PLAYER), LINE, line({ note: 'hello' }))).toBe('denied');
   });
 
   it('IS WRITE-ONCE — a line cannot be tidied up afterwards', async () => {
-    // The point of a record. If the player who wrote a losing line could turn
-    // it into a winning one, the tracker would only ever show a clean sheet.
-    await seed('casinoBets', BET, { ...line(), at: new Date() });
-    expect(await attempt(as(PLAYER), 'casinoBets', BET, { net: 5000 })).toBe('denied');
-    expect(await remove(as(PLAYER), BET)).toBe('denied');
+    // The point of a record. If somebody could turn a 500,000 grant into a
+    // 5-coin one after the fact, the tracker would only ever show a clean
+    // sheet.
+    await seed('coinLog', LINE, { ...line(), at: new Date() });
+    expect(await attempt(as(PLAYER), 'coinLog', LINE, { amount: 5 })).toBe('denied');
+    expect(await remove(as(PLAYER), LINE)).toBe('denied');
   });
 
   it('is readable by an admin and by nobody else', async () => {
-    await seed('casinoBets', BET, { ...line(), at: new Date() });
-    expect(await read(as(PLAYER), BET)).toBe('denied');
-    expect(await read(as(OTHER), BET)).toBe('denied');
-    expect(await read(as('admin', ADMIN_EMAIL), BET)).toBe('allowed');
+    await seed('coinLog', LINE, { ...line(), at: new Date() });
+    expect(await read(as(PLAYER), LINE)).toBe('denied');
+    expect(await read(as(OTHER), LINE)).toBe('denied');
+    expect(await read(as('admin', ADMIN_EMAIL), LINE)).toBe('allowed');
   });
 
   it('lets an admin prune one', async () => {
-    await seed('casinoBets', BET, { ...line(), at: new Date() });
-    expect(await remove(as('admin', ADMIN_EMAIL), BET)).toBe('allowed');
+    await seed('coinLog', LINE, { ...line(), at: new Date() });
+    expect(await remove(as('admin', ADMIN_EMAIL), LINE)).toBe('allowed');
+  });
+
+  it('leaves the old casino collection readable and prunable, not stranded', async () => {
+    // The lines written before this replaced the casino-only log. Dropping
+    // their rules would leave real documents nothing could read or delete.
+    const readAt = async (db, col, id) => {
+      try { await getDoc(doc(db, col, id)); return 'allowed'; } catch { return 'denied'; }
+    };
+    await seed('casinoBets', 'old1', { uid: PLAYER, game: 'slots', at: new Date() });
+    expect(await readAt(as('admin', ADMIN_EMAIL), 'casinoBets', 'old1')).toBe('allowed');
+    expect(await readAt(as(PLAYER), 'casinoBets', 'old1')).toBe('denied');
+    try {
+      await deleteDoc(doc(as('admin', ADMIN_EMAIL), 'casinoBets', 'old1'));
+    } catch { expect('an admin could not prune the old collection').toBe('prunable'); }
   });
 });
 

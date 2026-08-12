@@ -67,6 +67,7 @@ import { isGuest } from './guest';
 import { itemById, EQUIP_SLOTS } from './shop';
 import { customTagItem } from './customTag';
 import { ownedIncludingListed } from './escrow';
+import { logCoins } from './coinLog';
 
 /** A seller names their own price. The ceiling is not about what an item is
  *  "worth" — it is the bound on the one forgeable step above, so it has to be
@@ -241,6 +242,11 @@ export async function buyListing(uid, displayName, listing) {
     soldAt: serverTimestamp(),
   });
   await commitOrExplain(batch);
+  // A transfer, not a sink: the seller collects the same amount later, so the
+  // economy nets to zero. Logging both halves under `transfer` is what stops
+  // a busy trading day reading as inflation.
+  logCoins({ uid, name: displayName, source: 'marketBuy', amount: -listing.price,
+    stake: listing.price, detail: `Bought ${listing.itemId} from ${listing.sellerName || 'someone'}` });
 }
 
 /**
@@ -295,6 +301,10 @@ export async function collectSale(uid, listing) {
     : { coins: increment(listing.price), mktRef: listing.id, mktAt: serverTimestamp() });
   batch.delete(doc(db, 'listings', listing.id));
   await batch.commit();
+  if (listing.kind !== 'trade' && listing.price) {
+    logCoins({ uid, source: 'marketSale', amount: listing.price,
+      detail: `Sold ${listing.itemId} to ${listing.buyerName || 'someone'}` });
+  }
 }
 
 /**

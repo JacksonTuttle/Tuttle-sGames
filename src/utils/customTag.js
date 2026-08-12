@@ -31,6 +31,7 @@ import {
 import { db } from '../firebase';
 import { isGuest } from './guest';
 import { SHOP_ITEMS, UNIQUE_TAG_IDS, tagsHeld } from './shop';
+import { logCoins } from './coinLog';
 
 export const CUSTOM_TAG_PRICE = 50000;
 export const CUSTOM_TAG_MAX_LEN = 8;
@@ -150,6 +151,8 @@ export async function requestCustomTag(uid, text, displayName) {
     pendingCustomTag: slug,
   });
   await batch.commit();
+  logCoins({ uid, name: displayName, source: 'customTag', amount: -CUSTOM_TAG_PRICE,
+    stake: CUSTOM_TAG_PRICE, detail: `Requested "${slug}"` });
   return slug;
 }
 
@@ -187,6 +190,10 @@ export async function approveCustomTag(request) {
     pendingCustomTag: '',
   }, { merge: true });
   await batch.commit();
+  // A refund, so it goes back on the ledger as one — a denied request that
+  // showed only as money leaving would read as a sink that never returns.
+  logCoins({ uid: request.ownerUid, name: request.ownerName, source: 'customTag',
+    amount: request.price || CUSTOM_TAG_PRICE, detail: `Refund — "${request.slug}" denied` });
 }
 
 /**
@@ -241,6 +248,7 @@ export async function resellCustomTag(uid, itemId) {
   });
   batch.delete(doc(db, 'customTags', slug));
   await batch.commit();
+  logCoins({ uid, source: 'sellBack', amount: CUSTOM_TAG_RESELL_PRICE, detail: `Sold custom tag "${slug}"` });
 }
 
 /** Frees a denied text for anyone to request again. Deliberately separate

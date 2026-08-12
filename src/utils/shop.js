@@ -16,6 +16,7 @@ import { db } from '../firebase';
 import { isGuest } from './guest';
 import { ownedIncludingListed } from './escrow';
 import { LOOT_ITEMS } from './lootItems';
+import { logCoins } from './coinLog';
 
 export const TAG_RESELL_PRICE = 10000;
 
@@ -278,6 +279,7 @@ export async function purchaseItem(uid, item) {
 
   const batch = writeBatch(db);
   batch.update(userRef, { coins: increment(-item.price), inventory: arrayUnion(item.id) });
+  logCoins({ uid, source: 'shop', amount: -item.price, stake: item.price, detail: item.name });
   if (item.unique) {
     // Create-only rule + atomic batch: if someone claimed it first, this
     // whole purchase (coins included) fails.
@@ -305,6 +307,7 @@ export async function resellTag(uid, item) {
   });
   batch.delete(doc(db, 'shopTags', item.id));
   await batch.commit();
+  logCoins({ uid, source: 'sellBack', amount: TAG_RESELL_PRICE, detail: `Sold ${item.name}` });
 }
 
 /** Equip (or unequip with null) an owned item into its slot. */

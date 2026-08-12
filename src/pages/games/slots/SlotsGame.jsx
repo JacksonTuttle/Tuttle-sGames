@@ -12,7 +12,7 @@ import RulesButton from '../../../components/RulesButton';
 import { SlotsRules } from './SlotsHowToPlay';
 import { listenUserCoins, STARTING_COINS } from '../../../utils/coins';
 import { settleSlotsSpin } from '../../../utils/slots';
-import { logCasinoBet } from '../../../utils/casinoLog';
+import { logCoins } from '../../../utils/coinLog';
 import { listenSlotsJackpot, growSlotsJackpotIfNeeded, fetchSlotsJackpot, settleSlotsJackpotWin, JACKPOT_BASE } from '../../../utils/slotsJackpot';
 import { setActiveGame, clearActiveGame } from '../../../utils/friends';
 import { playCardDrawSound, playBJWinSound, playBJLoseSound, playWinSound, playTurnChime } from '../../../utils/sound';
@@ -190,7 +190,7 @@ export default function SlotsGame() {
       const payout = Math.min(session.accrued, MAX_WIN_MULT * session.bet);
       setLastWin(payout);
       if (myUid) settleSlotsSpin(myUid, payout - session.cost);
-      if (myUid) logCasinoBet({ uid: myUid, game: 'slots', stake: session.cost, net: payout - session.cost, detail: `Free spins x${session.total}` });
+      if (myUid) logCoins({ uid: myUid, source: 'slots', stake: session.cost, amount: payout - session.cost, detail: `Free spins x${session.total}` });
       playBJWinSound();
       setFlash({ kind: 'win', title: 'FREE SPINS PAID', sub: `+${payout} 🪙`, id: Date.now() });
       setFreeSpins(null);
@@ -259,8 +259,9 @@ export default function SlotsGame() {
           // jackpot winner look like a ledger discrepancy — hence the
           // explicit opt-out, which is the one case the game name alone
           // cannot decide.
-          logCasinoBet({ uid: myUid, game: 'slots', stake: cost, net: result.totalWin - cost });
-          logCasinoBet({ uid: myUid, game: 'slots', stake: 0, net: jackpotResolved.amount, ledger: false, detail: `${jackpotResolved.tier} jackpot` });
+          logCoins({ uid: myUid, source: 'slots', stake: cost, amount: result.totalWin - cost });
+          // The jackpot half is logged by settleSlotsJackpotWin under its own
+          // source, so there is nothing to record here.
         }
         playBJWinSound();
         setJackpotWin({ ...jackpotResolved, id: Date.now() });
@@ -283,7 +284,7 @@ export default function SlotsGame() {
 
       const net = result.totalWin - cost;
       if (myUid) settleSlotsSpin(myUid, net);
-      if (myUid) logCasinoBet({ uid: myUid, game: 'slots', stake: cost, net });
+      if (myUid) logCoins({ uid: myUid, source: 'slots', stake: cost, amount: net });
       if (result.totalWin > 0) {
         playBJWinSound();
         setFlash({
@@ -334,7 +335,7 @@ export default function SlotsGame() {
     const totalWin = pb.lineWin + bonusWin;
     setLastWin(totalWin);
     if (myUid) settleSlotsSpin(myUid, totalWin - pb.cost);
-    if (myUid) logCasinoBet({ uid: myUid, game: 'slots', stake: pb.cost, net: totalWin - pb.cost, detail: 'Pick-em bonus' });
+    if (myUid) logCoins({ uid: myUid, source: 'slots', stake: pb.cost, amount: totalWin - pb.cost, detail: 'Pick-em bonus' });
     playBJWinSound();
     setFlash({ kind: 'win', title: 'BONUS WIN!', sub: `+${totalWin} 🪙`, id: Date.now() });
     setPendingBonus(null);

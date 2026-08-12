@@ -11,7 +11,7 @@ import { runPlacementAudit, repairPlayerPlacements } from "../utils/statsAudit";
 import {
   listenPendingCustomTags, approveCustomTag, denyCustomTag, CUSTOM_TAG_PRICE,
 } from "../utils/customTag";
-import CasinoTracker from "../components/CasinoTracker";
+import CoinTracker from "../components/CoinTracker";
 import "./css/SettingsPage.css";
 
 const ADMIN_GAMES = [
@@ -360,7 +360,7 @@ export default function SettingsPage() {
         {/* Sits directly above the coin panel on purpose: "who has too many
             coins?" and "where did those coins come from?" are the same
             question asked twice, and the answer to the second is here. */}
-        {admin && <CasinoTracker />}
+        {admin && <CoinTracker />}
 
         {admin && (
           <div className="settings-section">

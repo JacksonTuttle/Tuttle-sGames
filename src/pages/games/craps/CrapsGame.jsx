@@ -5,7 +5,7 @@ import RulesButton from '../../../components/RulesButton';
 import { CrapsRules } from './CrapsHowToPlay';
 import { listenUserCoins, STARTING_COINS } from '../../../utils/coins';
 import { settleCrapsRoll } from '../../../utils/craps';
-import { logCasinoBet } from '../../../utils/casinoLog';
+import { logCoins } from '../../../utils/coinLog';
 import { setActiveGame, clearActiveGame } from '../../../utils/friends';
 import { playCardDrawSound, playBJWinSound, playBJLoseSound } from '../../../utils/sound';
 import { announce, announceSequence } from '../../../utils/announcer';
@@ -198,7 +198,7 @@ export default function CrapsGame() {
     // roll that resolved bets and came out level is a round that happened, and
     // a tracker that quietly drops the pushes reports a losing streak as worse
     // than it was. Rolls where nothing came down stake nothing and log nothing.
-    if (myUid) logCasinoBet({ uid: myUid, game: 'craps', stake: pr.staked, net: pr.netPayout, detail: `${pr.d1}+${pr.d2} = ${pr.d1 + pr.d2}` });
+    if (myUid) logCoins({ uid: myUid, source: 'craps', stake: pr.staked, amount: pr.netPayout, detail: `${pr.d1}+${pr.d2} = ${pr.d1 + pr.d2}` });
     announceSequence(buildResultLines(pr));
     setRolling(false);
     setPendingRoll(null);
