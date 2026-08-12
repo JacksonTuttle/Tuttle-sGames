@@ -1,0 +1,173 @@
+/**
+ * turtleTycoonRenders.test.jsx — the Turtle screen actually renders.
+ *
+ * Written before the game shipped rather than after it broke, which is the
+ * only difference between this file and the one Daily Golf got. That one
+ * exists because a useCallback named a const declared further down the
+ * component — valid syntax, so the build passed; not modelled by
+ * rules-of-hooks, so eslint passed; and the feature's own tests read the file
+ * as TEXT, so they passed too. The page was blank for everybody.
+ *
+ * A game with three top-level states and a hatchery is exactly the shape of
+ * thing that renders fine in one and throws in another, so all of them are
+ * mounted here. The assertions are deliberately thin: the point is not to pin
+ * the layout, it is that rendering does not throw.
+ */
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+
+const h = vi.hoisted(() => ({ turtle: null, coins: 500000, calls: [] }));
+
+vi.mock('react-router-dom', () => ({ useNavigate: () => () => {} }));
+vi.mock('../../firebase', () => ({
+  db: {}, auth: { currentUser: { uid: 'me', displayName: 'Me', email: 'me@example.com' } },
+}));
+vi.mock('../../utils/guest', () => ({ isGuest: () => false }));
+vi.mock('../../utils/friends', () => ({ setActiveGame: vi.fn(), clearActiveGame: vi.fn() }));
+vi.mock('../../utils/coins', () => ({
+  STARTING_COINS: 100,
+  listenUserCoins: (uid, cb) => { cb({ coins: h.coins }); return () => {}; },
+}));
+vi.mock('../../utils/turtle', async (importOriginal) => {
+  // The real maths — the screen's numbers have to come from the model, not
+  // from a second copy of it written inline in the JSX — and a stubbed wire.
+  const real = await importOriginal();
+  return {
+    ...real,
+    listenTurtle: (uid, cb) => { cb(h.turtle); return () => {}; },
+    createTurtle: async (uid, d) => { h.calls.push(['create', d]); },
+    customizeTurtle: async (uid, d) => { h.calls.push(['look', d]); },
+    collectSatchel: async () => { h.calls.push(['collect']); return 1234; },
+    startQuest: async (uid, t, tier) => { h.calls.push(['start', tier.id]); },
+    claimQuest: async () => { h.calls.push(['claim']); return { coins: 900, mishap: false, lost: 0, tier: real.tierById('day') }; },
+    upgradeTrack: async (uid, t, id) => { h.calls.push(['upgrade', id]); return 2; },
+  };
+});
+
+const { default: TurtleTycoonGame } = await import('../../pages/games/turtle/TurtleTycoonGame');
+
+const HOUR = 3600000;
+const turtle = (over = {}) => ({
+  uid: 'me', name: 'Shelly', color: 'moss', pattern: 'plates',
+  fortune: 1, speed: 1, shell: 1, satchel: 1, quest: null,
+  collectedAt: { toMillis: () => Date.now() - 3 * HOUR }, ...over,
+});
+
+beforeEach(() => { h.turtle = null; h.coins = 500000; h.calls = []; });
+const body = () => document.body.textContent;
+
+describe('the hatchery, for somebody with no turtle', () => {
+  it('MOUNTS WITHOUT THROWING', async () => {
+    const { container } = render(<TurtleTycoonGame />);
+    await waitFor(() => expect(container.querySelector('.tt-screen')).toBeTruthy());
+    expect(body()).toMatch(/hatching/i);
+  });
+
+  it('teaches the three things you need before your first quest', () => {
+    // The tutorial is the hatchery rather than a walkthrough over an empty
+    // game, so if this text goes missing there is no onboarding at all.
+    render(<TurtleTycoonGame />);
+    expect(body()).toMatch(/satchel/i);
+    expect(body()).toMatch(/quest/i);
+    expect(body()).toMatch(/upgrad/i);
+  });
+
+  it('will not hatch one without a name', () => {
+    render(<TurtleTycoonGame />);
+    fireEvent.click(screen.getByText('Hatch him'));
+    expect(h.calls, 'it hatched a nameless turtle').toEqual([]);
+    expect(body()).toMatch(/give him a name/i);
+  });
+
+  it('hatches him once he has one', async () => {
+    render(<TurtleTycoonGame />);
+    fireEvent.change(screen.getByPlaceholderText('Name him'), { target: { value: 'Shelly' } });
+    fireEvent.click(screen.getByText('Hatch him'));
+    await waitFor(() => expect(h.calls[0][0]).toBe('create'));
+    expect(h.calls[0][1]).toMatchObject({ name: 'Shelly', color: 'moss', pattern: 'plates' });
+  });
+});
+
+describe('at home', () => {
+  beforeEach(() => { h.turtle = turtle(); });
+
+  it('mounts, and shows his name and what the satchel holds', async () => {
+    render(<TurtleTycoonGame />);
+    await waitFor(() => expect(body()).toContain('Shelly'));
+    expect(body()).toMatch(/Satchel/);
+    expect(body()).toMatch(/Collect/);
+  });
+
+  it('offers three quests, and sends him on one', async () => {
+    render(<TurtleTycoonGame />);
+    await waitFor(() => expect(document.querySelectorAll('.tt-quest-card').length).toBe(3));
+    fireEvent.click(document.querySelectorAll('.tt-quest-card')[0]);
+    // Confirms first — a quest is hours of commitment, not a tap to undo.
+    await waitFor(() => expect(body()).toMatch(/Send him/));
+    fireEvent.click(screen.getByText('Send him'));
+    await waitFor(() => expect(h.calls.some(c => c[0] === 'start')).toBe(true));
+  });
+
+  it('collects the satchel', async () => {
+    render(<TurtleTycoonGame />);
+    await waitFor(() => expect(body()).toMatch(/Collect/));
+    fireEvent.click(document.querySelector('.tt-primary'));
+    await waitFor(() => expect(h.calls).toContainEqual(['collect']));
+  });
+
+  it('renders the upgrades tab with all four tracks', async () => {
+    render(<TurtleTycoonGame />);
+    fireEvent.click(screen.getByText('Upgrades'));
+    await waitFor(() => expect(body()).toMatch(/Fortune/));
+    for (const name of ['Fortune', 'Speed', 'Shell', 'Satchel']) {
+      expect(body(), `${name} is missing`).toContain(name);
+    }
+  });
+
+  it('will not offer an upgrade you cannot afford', async () => {
+    h.coins = 0;
+    render(<TurtleTycoonGame />);
+    fireEvent.click(screen.getByText('Upgrades'));
+    await waitFor(() => expect(body()).toMatch(/Needs/));
+    expect(h.calls).toEqual([]);
+  });
+
+  it('renders the customise tab', async () => {
+    render(<TurtleTycoonGame />);
+    fireEvent.click(screen.getByText('Turtle'));
+    await waitFor(() => expect(document.querySelectorAll('.tt-swatch').length).toBeGreaterThan(3));
+  });
+});
+
+describe('away on a quest', () => {
+  it('shows a countdown and no way to claim early', async () => {
+    h.turtle = turtle({
+      quest: { tier: 'epic', startedAt: { toMillis: () => Date.now() - HOUR }, ms: 24 * HOUR },
+    });
+    render(<TurtleTycoonGame />);
+    await waitFor(() => expect(body()).toMatch(/Back in/));
+    expect(body(), 'it offered to bring him home early').not.toMatch(/Welcome him home/);
+    expect(body()).toMatch(/He is out/);
+  });
+
+  it('offers to welcome him home once the time has passed', async () => {
+    h.turtle = turtle({
+      quest: { tier: 'short', startedAt: { toMillis: () => Date.now() - 5 * HOUR }, ms: 2 * HOUR },
+    });
+    render(<TurtleTycoonGame />);
+    await waitFor(() => expect(screen.getByText('Welcome him home')).toBeTruthy());
+    fireEvent.click(screen.getByText('Welcome him home'));
+    await waitFor(() => expect(body()).toMatch(/complete/i));
+    expect(h.calls).toContainEqual(['claim']);
+  });
+
+  it('DOES NOT let him home while the server stamp is still in flight', async () => {
+    // The one-second window after starting a quest, before the round trip
+    // lands. Reading the missing stamp as zero would make every brand-new
+    // quest instantly claimable.
+    h.turtle = turtle({ quest: { tier: 'epic', startedAt: null, ms: 24 * HOUR } });
+    render(<TurtleTycoonGame />);
+    await waitFor(() => expect(body()).toMatch(/Away/));
+    expect(body()).not.toMatch(/Welcome him home/);
+  });
+});

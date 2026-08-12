@@ -1,0 +1,281 @@
+/* Turtle Traveler Tycoon — a warm, sunlit look, deliberately unlike the felt
+   greens and casino reds everywhere else in the app. Sand and sea, because
+   that is what the banner is. */
+
+.tt-screen {
+  --tt-sand: #e8d5a9;
+  --tt-deep: #1d3b4a;
+  --tt-sea: #2f7b8f;
+  --tt-gold: #f0c064;
+  --tt-shell: #b5763f;
+  background:
+    radial-gradient(120% 80% at 50% 0%, rgba(240, 192, 100, 0.16), transparent 60%),
+    linear-gradient(180deg, #14313d 0%, #0f2530 55%, #0b1c24 100%);
+}
+.tt-scroll { padding-bottom: 40px; }
+
+.tt-coins {
+  text-align: center;
+  font-weight: 800;
+  color: var(--tt-gold);
+  font-size: 1.05rem;
+  padding: 2px 0 8px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── The turtle's spot ───────────────────────────────────────────────────── */
+.tt-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 10px 0 16px;
+  position: relative;
+}
+/* The patch of sand he stands on — grounds him instead of leaving him
+   floating in the middle of a gradient. */
+.tt-stage::after {
+  content: '';
+  position: absolute;
+  bottom: 10px;
+  width: 62%;
+  height: 22px;
+  border-radius: 50%;
+  background: radial-gradient(ellipse, rgba(232, 213, 169, 0.22), transparent 70%);
+  z-index: -1;
+}
+.tt-name {
+  font-size: 1.35rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  color: var(--tt-sand);
+}
+.tt-sub { font-size: 0.82rem; opacity: 0.62; }
+
+/* ── Panels ──────────────────────────────────────────────────────────────── */
+.tt-panel {
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(232, 213, 169, 0.14);
+  border-radius: 14px;
+  padding: 14px;
+  margin-bottom: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+.tt-row { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.tt-label { font-size: 0.9rem; font-weight: 700; }
+.tt-value, .tt-rank { font-size: 1.05rem; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--tt-gold); }
+.tt-value em, .tt-rank em { font-style: normal; font-size: 0.78rem; opacity: 0.5; font-weight: 600; }
+.tt-note { font-size: 0.74rem; opacity: 0.55; line-height: 1.45; }
+.tt-err { font-size: 0.78rem; color: #f8a2a2; }
+
+/* ── Bars ────────────────────────────────────────────────────────────────── */
+.tt-bar {
+  height: 9px;
+  border-radius: 99px;
+  background: rgba(0, 0, 0, 0.3);
+  overflow: hidden;
+}
+.tt-bar-fill {
+  height: 100%;
+  border-radius: 99px;
+  transition: width 0.6s linear;
+  background: linear-gradient(90deg, var(--tt-sea), #6fc6c9);
+}
+.tt-bar-full .tt-bar-fill { background: linear-gradient(90deg, #c88b3a, var(--tt-gold)); }
+.tt-bar-ready .tt-bar-fill { background: linear-gradient(90deg, #3f9a5c, #7ede9a); }
+.tt-bar-rank .tt-bar-fill { background: linear-gradient(90deg, var(--tt-shell), var(--tt-gold)); }
+
+/* ── Buttons ─────────────────────────────────────────────────────────────── */
+.tt-btn {
+  width: 100%;
+  min-height: 46px;
+  padding: 12px;
+  border-radius: 11px;
+  border: 1px solid rgba(232, 213, 169, 0.3);
+  background: rgba(232, 213, 169, 0.08);
+  color: var(--tt-sand);
+  font-family: inherit;
+  font-size: 0.95rem;
+  font-weight: 700;
+  cursor: pointer;
+  -webkit-appearance: none;
+  touch-action: manipulation;
+  transition: 0.15s ease;
+}
+.tt-btn:active:not(:disabled) { transform: translateY(1px); background: rgba(232, 213, 169, 0.16); }
+.tt-btn:disabled { opacity: 0.4; cursor: default; }
+.tt-primary {
+  background: linear-gradient(180deg, var(--tt-gold), #d29c3e);
+  border-color: #f7d99a;
+  color: #2a1c07;
+}
+
+/* ── Tabs ────────────────────────────────────────────────────────────────── */
+.tt-tabs { display: flex; gap: 6px; margin: 4px 0 12px; }
+.tt-tab {
+  flex: 1;
+  padding: 10px 6px;
+  border-radius: 10px;
+  border: 1px solid rgba(232, 213, 169, 0.16);
+  background: transparent;
+  color: var(--tt-sand);
+  font-family: inherit;
+  font-size: 0.86rem;
+  font-weight: 700;
+  opacity: 0.5;
+  cursor: pointer;
+}
+.tt-tab.on { opacity: 1; background: rgba(232, 213, 169, 0.12); border-color: rgba(232, 213, 169, 0.4); }
+
+/* ── The quest board ─────────────────────────────────────────────────────── */
+.tt-board { display: flex; flex-direction: column; gap: 10px; }
+.tt-quest-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  width: 100%;
+  padding: 13px;
+  border-radius: 14px;
+  border: 1px solid rgba(232, 213, 169, 0.16);
+  background: rgba(255, 255, 255, 0.045);
+  color: inherit;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.tt-quest-card:active { background: rgba(255, 255, 255, 0.09); }
+.tt-quest-icon { font-size: 1.9rem; line-height: 1; }
+.tt-quest-body { flex: 1; min-width: 0; }
+.tt-quest-name { font-size: 1rem; font-weight: 800; }
+.tt-quest-desc { font-size: 0.76rem; opacity: 0.55; margin: 2px 0 6px; }
+.tt-quest-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.tt-risk { color: #f0a35e; }
+.tt-board-note { padding-top: 2px; }
+
+/* ── A quest in progress ─────────────────────────────────────────────────── */
+.tt-quest-live { border-color: rgba(111, 198, 201, 0.35); }
+.tt-quest-live.tt-ready { border-color: rgba(126, 222, 154, 0.5); background: rgba(126, 222, 154, 0.07); }
+.tt-quest-top { display: flex; align-items: center; gap: 12px; }
+.tt-quest-when { font-size: 0.8rem; opacity: 0.62; font-variant-numeric: tabular-nums; }
+
+/* ── Customising ─────────────────────────────────────────────────────────── */
+.tt-input {
+  width: 100%;
+  padding: 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(232, 213, 169, 0.24);
+  background: rgba(0, 0, 0, 0.25);
+  color: var(--tt-sand);
+  font-family: inherit;
+  font-size: 1rem;
+  font-weight: 700;
+  text-align: center;
+}
+.tt-swatches { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+.tt-swatch {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  cursor: pointer;
+  padding: 0;
+}
+.tt-swatch.on { border-color: var(--tt-gold); box-shadow: 0 0 0 3px rgba(240, 192, 100, 0.22); }
+.tt-patterns { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; }
+.tt-pattern {
+  padding: 7px 12px;
+  border-radius: 99px;
+  border: 1px solid rgba(232, 213, 169, 0.2);
+  background: transparent;
+  color: var(--tt-sand);
+  font-family: inherit;
+  font-size: 0.78rem;
+  font-weight: 700;
+  opacity: 0.55;
+  cursor: pointer;
+}
+.tt-pattern.on { opacity: 1; background: rgba(232, 213, 169, 0.14); border-color: var(--tt-gold); }
+
+/* ── The hatchery's teaching panel ───────────────────────────────────────── */
+.tt-hatch-title { font-size: 1.1rem; font-weight: 800; text-align: center; }
+.tt-teach { gap: 12px; }
+.tt-teach-title {
+  font-size: 0.68rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  opacity: 0.5;
+  font-weight: 800;
+}
+.tt-teach-row { display: flex; gap: 12px; align-items: flex-start; }
+.tt-teach-row span { font-size: 1.4rem; line-height: 1.2; }
+.tt-teach-row p { margin: 0; font-size: 0.82rem; line-height: 1.5; opacity: 0.78; }
+
+/* ── The come-home modal ─────────────────────────────────────────────────── */
+.tt-modal-wrap {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(4, 12, 16, 0.72);
+  backdrop-filter: blur(3px);
+}
+.tt-modal {
+  width: 100%;
+  max-width: 340px;
+  max-height: 100%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 22px 18px;
+  border-radius: 18px;
+  background: linear-gradient(180deg, #1b3b48, #12262f);
+  border: 1px solid rgba(232, 213, 169, 0.24);
+  text-align: center;
+}
+.tt-modal-title { font-size: 1.15rem; font-weight: 800; }
+.tt-modal-title.good { color: #7ede9a; }
+.tt-modal-title.bad { color: #f0a35e; }
+.tt-modal-coins {
+  font-size: 2rem;
+  font-weight: 900;
+  color: var(--tt-gold);
+  font-variant-numeric: tabular-nums;
+}
+.tt-modal-sub { font-size: 0.8rem; opacity: 0.7; line-height: 1.5; }
+
+/* ── Odds and ends ───────────────────────────────────────────────────────── */
+.tt-empty { padding: 30px 16px; text-align: center; font-size: 0.88rem; opacity: 0.6; }
+.tt-upgrades { display: flex; flex-direction: column; }
+.tt-toast {
+  position: fixed;
+  left: 50%;
+  bottom: 90px;
+  transform: translateX(-50%);
+  z-index: 70;
+  padding: 11px 18px;
+  border-radius: 99px;
+  background: rgba(12, 30, 38, 0.95);
+  border: 1px solid rgba(232, 213, 169, 0.28);
+  color: var(--tt-sand);
+  font-size: 0.86rem;
+  font-weight: 700;
+  white-space: nowrap;
+  max-width: 90vw;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

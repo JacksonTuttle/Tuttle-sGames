@@ -45,6 +45,7 @@ service cloud.firestore {
               // be able to declare any balance correct, which is the one way
               // to defeat the balance check without touching a coin.
               'auditBase', 'auditAt',
+              'ttAt', 'ttQuestAt', 'ttUpgradeAt',
               'lootOpens', 'lootLastOpenAt',
               'slotsJackpotWonAt', 'slotsMiniWins', 'slotsMinorWins', 'slotsMajorWins', 'slotsGrandWins',
               'inventory', 'equipped', 'lastGolfRetryDate', 'lastRacerRetryDate',
@@ -589,6 +590,52 @@ service cloud.firestore {
     // reset their own allowance. This bounds honest play, which is what a
     // balance dial is for. What bounds abuse is the cooldown, unchanged, and
     // the fact that a golf score was always self-reported anyway.
+    // ── TURTLE TRAVELER TYCOON: THE COIN HALF ────────────────────────────
+    //
+    // The turtle doc and the balance are two writes and rules cannot bind
+    // them, so each is bounded alone. These are the bounds that matter,
+    // because these are the ones that move money.
+
+    // EMPTYING THE SATCHEL, bounded by TIME rather than by a flat ceiling.
+    //
+    // The trickle is worth at most 1,250 an hour (25 base at Fortune 10), so
+    // a collection may not exceed what that rate could have produced since the
+    // last one. That is what makes repeated tapping worthless: the second
+    // collect in a minute is allowed to pay about twenty coins, whatever the
+    // client claims. `ttAt` is server-stamped by the collect itself, so the
+    // clock it measures against is one no client can wind back.
+    function isValidTurtleCollect(before, after) {
+      let dCoins = after.get('coins', 100) - before.get('coins', 100);
+      let prev = before.get('ttAt', timestamp.date(1970, 1, 1));
+      let elapsedMs = request.time.toMillis() - prev.toMillis();
+      return request.time == after.get('ttAt', timestamp.date(1970, 1, 1))
+        && dCoins > 0
+        && dCoins <= 30000
+        && dCoins * 3600000 <= elapsedMs * 1250;
+    }
+
+    // A QUEST HAUL. Not time-scaled like the trickle — a haul is a lump sum
+    // the quest earned over hours — so it is bounded by the dearest tier at
+    // full Fortune, and rate-limited to one claim per 80 minutes, which is the
+    // shortest a quest can possibly be for the fastest turtle.
+    function isValidTurtleQuest(before, after) {
+      let dCoins = after.get('coins', 100) - before.get('coins', 100);
+      let prev = before.get('ttQuestAt', timestamp.date(1970, 1, 1));
+      return request.time == after.get('ttQuestAt', timestamp.date(1970, 1, 1))
+        && request.time > prev + duration.value(4800, 's')
+        && dCoins > 0
+        && dCoins <= 75000;
+    }
+
+    // BUYING A RANK. Coins may only go DOWN, so this one needs no cooldown at
+    // all — the worst a forged one can do is cost the forger money.
+    function isValidTurtleUpgrade(before, after) {
+      let dCoins = after.get('coins', 100) - before.get('coins', 100);
+      return request.time == after.get('ttUpgradeAt', timestamp.date(1970, 1, 1))
+        && dCoins < 0
+        && dCoins >= -1370000;
+    }
+
     function isValidGolfFunHoleAward(before, after) {
       let sameDay = before.get('dgFunDate', '') == after.get('dgFunDate', '');
       let prevEarned = sameDay ? before.get('dgFunEarnedToday', 0) : 0;
@@ -1091,6 +1138,9 @@ service cloud.firestore {
         || (affected.hasOnly(['coins', 'dgLastHoleAwardAt']) && isValidGolfHoleCoinAward(before, after))
         || (affected.hasOnly(['coins', 'dgLastHoleAwardAt', 'dgFunDate', 'dgFunEarnedToday'])
               && isValidGolfFunHoleAward(before, after))
+        || (affected.hasOnly(['coins', 'ttAt']) && isValidTurtleCollect(before, after))
+        || (affected.hasOnly(['coins', 'ttQuestAt']) && isValidTurtleQuest(before, after))
+        || (affected.hasOnly(['coins', 'ttUpgradeAt']) && isValidTurtleUpgrade(before, after))
         || (affected.hasOnly(['chDate', 'chProg', 'chClaimed', 'chClaimedIds'])
               && isValidChallengeRollover(before, after))
         || (affected.hasOnly(['chDate', 'chProg']) && isValidChallengeProgress(before, after))
@@ -1327,6 +1377,120 @@ service cloud.firestore {
       // the escrowed item; the button says so.
       allow delete: if request.auth != null
         && (resource.data.get('sellerUid', '') == request.auth.uid || isAdminEmail());
+    }
+
+    // ── TURTLE TRAVELER TYCOON ───────────────────────────────────────────────
+    // turtles/{uid} — one turtle per player. Deliberately NOT on the user doc:
+    // that dispatcher has twice hit Firestore's 1000-expression budget, and
+    // hanging a whole game off it would make every golf hole pay the cost of
+    // turtle validation. See the header of src/utils/turtle.js.
+    match /turtles/{ownerUid} {
+      // Yours, and an admin's. Battles will need to read other people's, and
+      // that is a change to make when battles exist rather than an opening
+      // left standing in the meantime.
+      allow read: if request.auth != null
+        && (request.auth.uid == ownerUid || isAdminEmail());
+
+      // Hatching. Create-only, and every rank pinned to 1 — otherwise the
+      // cheapest possible exploit is to delete nothing and simply hatch a
+      // fully-upgraded turtle.
+      allow create: if request.auth != null && !isGuest()
+        && request.auth.uid == ownerUid
+        && request.resource.data.keys().hasOnly(
+             ['name', 'color', 'pattern', 'fortune', 'speed', 'shell', 'satchel',
+              'quest', 'collectedAt', 'createdAt'])
+        && request.resource.data.get('fortune', 0) == 1
+        && request.resource.data.get('speed', 0) == 1
+        && request.resource.data.get('shell', 0) == 1
+        && request.resource.data.get('satchel', 0) == 1
+        && request.resource.data.get('quest', 'x') == null
+        && request.resource.data.get('collectedAt', timestamp.date(1970, 1, 1)) == request.time
+        && request.resource.data.get('createdAt', timestamp.date(1970, 1, 1)) == request.time
+        && request.resource.data.get('name', '').size() > 0
+        && request.resource.data.get('name', '').size() <= 16;
+
+      allow update: if request.auth != null && !isGuest()
+        && request.auth.uid == ownerUid
+        && (isTurtleLook() || isTurtleQuestStart() || isTurtleQuestEnd()
+            || isTurtleCollect() || isTurtleUpgrade());
+
+      allow delete: if isAdminEmail();
+    }
+
+    // Renaming and repainting. Ranks and quest are untouchable here, so a
+    // "customise" write cannot smuggle a rank in behind a new colour.
+    function isTurtleLook() {
+      return request.resource.data.diff(resource.data).affectedKeys()
+               .hasOnly(['name', 'color', 'pattern'])
+        && request.resource.data.get('name', '').size() > 0
+        && request.resource.data.get('name', '').size() <= 16;
+    }
+
+    // SENDING HIM OUT — and the single most important check in the feature.
+    //
+    // `startedAt` must be the SERVER's time, not the phone's. Without this a
+    // 24-hour quest is a 24-hour quest only for players who do not know how to
+    // change their clock; with it, the length is set by a value the client
+    // cannot choose and the wait is real for everybody.
+    //
+    // `ms` is bounded rather than fixed, because Speed shortens a quest and
+    // the rule has no way to know a turtle's rank without a second read. The
+    // floor is the shortest a fully-upgraded turtle could make the shortest
+    // tier (2h less a third), so the bound is exactly as tight as it can be
+    // without pretending to know more than it does.
+    function isTurtleQuestStart() {
+      let q = request.resource.data.get('quest', {});
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['quest'])
+        && resource.data.get('quest', null) == null
+        && q.keys().hasOnly(['tier', 'startedAt', 'ms'])
+        && q.get('tier', '') in ['short', 'day', 'long', 'epic']
+        && q.get('startedAt', timestamp.date(1970, 1, 1)) == request.time
+        && q.get('ms', 0) is int
+        && q.get('ms', 0) >= 4896000
+        && q.get('ms', 0) <= 86400000;
+    }
+
+    // Bringing him home. The quest is cleared and the satchel clock restarts;
+    // the coins move in their own write, bounded on the user doc.
+    //
+    // The wait is enforced HERE: request.time must be past the moment the
+    // quest was due, computed from the server timestamp the start wrote.
+    function isTurtleQuestEnd() {
+      let q = resource.data.get('quest', null);
+      return request.resource.data.diff(resource.data).affectedKeys()
+               .hasOnly(['quest', 'collectedAt'])
+        && request.resource.data.get('quest', 'x') == null
+        && q != null
+        && request.time >= q.get('startedAt', request.time)
+             + duration.value(q.get('ms', 0) / 1000, 's')
+        && request.resource.data.get('collectedAt', timestamp.date(1970, 1, 1)) == request.time;
+    }
+
+    // Emptying the satchel. Only the stamp moves here — what it is worth is
+    // decided on the user doc, where the coins are.
+    function isTurtleCollect() {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['collectedAt'])
+        && request.resource.data.get('collectedAt', timestamp.date(1970, 1, 1)) == request.time;
+    }
+
+    // One rank, on one track, one step at a time, never past ten. Paying for
+    // it is a separate write on the user doc; this is the half that says what
+    // was bought.
+    function isTurtleUpgrade() {
+      let k = request.resource.data.diff(resource.data).affectedKeys();
+      return k.hasOnly(['fortune', 'speed', 'shell', 'satchel'])
+        && k.size() == 1
+        && turtleRankStep('fortune') && turtleRankStep('speed')
+        && turtleRankStep('shell') && turtleRankStep('satchel');
+    }
+
+    // A track either did not move, or went up by exactly one and stayed in
+    // range. Written as one helper so a track added later cannot be forgotten.
+    function turtleRankStep(field) {
+      let before = resource.data.get(field, 1);
+      let after = request.resource.data.get(field, 1);
+      return after == before
+        || (after == before + 1 && after >= 1 && after <= 10);
     }
 
     // ── COIN LOG ─────────────────────────────────────────────────────────────

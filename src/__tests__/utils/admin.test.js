@@ -103,7 +103,16 @@ describe('listenGameStatus', () => {
     });
     const callback = vi.fn();
     adminModule.listenGameStatus(callback);
-    expect(callback).toHaveBeenCalledWith({ blackjack: 'test-admin', dailyGolf: 'test-admin', dailyRacer: 'test-admin', craps: 'test-admin', grandPrix: 'test-admin', roulette: 'test-admin', slots: 'test-admin', dailyWordHunt: 'test-admin' });
+    // The PROPERTY, not the literal map: a new game arriving is normal, and a
+    // test that has to be edited every time one does is a test that gets
+    // edited without being read. What actually matters is that every default
+    // is admin-only — a game that shipped visible to everybody by accident is
+    // the failure this is guarding against.
+    const defaults = callback.mock.calls[0][0];
+    expect(Object.keys(defaults).length).toBeGreaterThan(6);
+    for (const [game, status] of Object.entries(defaults)) {
+      expect(status, `${game} does not default to admin-only`).toBe('test-admin');
+    }
   });
 });
 

@@ -90,6 +90,14 @@ export const COIN_SOURCES = {
   // ── Sinks — coins destroyed ──────────────────────────────────────────
   shop:        { label: 'Shop',                 flow: 'sink' },
   customTag:   { label: 'Custom Tag',           flow: 'sink' },
+  // The tycoon game's own sink, and the reason its upgrades cost coins rather
+  // than a quest-only currency: without this the turtle would be a pure
+  // faucet, and this page would show it inflating the economy from day one.
+  turtleUpgrade: { label: 'Turtle Upgrades',    flow: 'sink' },
+
+  // ── The turtle's two faucets ─────────────────────────────────────────
+  turtleIdle:  { label: 'Turtle · Idle',        flow: 'faucet' },
+  turtleQuest: { label: 'Turtle · Quests',      flow: 'faucet' },
 
   // ── Wagers — staked, partly returned ─────────────────────────────────
   slots:       { label: 'Slots',                flow: 'wager' },

@@ -1,0 +1,81 @@
+/**
+ * TurtleRules — the "?" panel, shown through the same RulesButton every other
+ * game uses.
+ *
+ * Every number here is imported rather than typed. A rules page that quietly
+ * disagrees with the game is worse than none: it is the one place a player
+ * goes when they are already confused.
+ */
+import {
+  BASE_RATE_PER_HOUR, MAX_RANK, QUEST_TIERS, SATCHEL_HOURS, FORTUNE_MULT, TRACKS,
+} from '../../../utils/turtle';
+import '../golf/css/Golf.css';
+
+export default function TurtleRules() {
+  const maxRate = BASE_RATE_PER_HOUR * FORTUNE_MULT[MAX_RANK - 1];
+  return (
+    <div className="golf-howto">
+      <h3>The idea</h3>
+      <p>
+        You have one turtle. He finds coins while you are away, goes on quests that
+        pay more and risk more, and gets better at both when you spend coins on him.
+      </p>
+
+      <h3>The satchel</h3>
+      <p>
+        He earns <strong>{BASE_RATE_PER_HOUR} coins an hour</strong> to start, all on
+        his own, whether or not the app is open. It goes into his satchel, and the
+        satchel holds <strong>{SATCHEL_HOURS[0]} hours</strong> of it at first — once
+        it is full <strong>he stops earning</strong> until you empty it. That is what
+        the Satchel upgrade is for: at rank {MAX_RANK} it holds a{' '}
+        {SATCHEL_HOURS[MAX_RANK - 1]}-hour day.
+      </p>
+
+      <h3>Quests</h3>
+      <p>
+        Three offers sit on the board, and a new hand is dealt every time he comes
+        home. A quest takes <strong>real hours</strong> — you can close the app, and
+        he keeps going.
+      </p>
+      <table className="golf-card-table">
+        <thead><tr><th>Quest</th><th>Away</th><th>Risk</th></tr></thead>
+        <tbody>
+          {QUEST_TIERS.map(t => (
+            <tr key={t.id}>
+              <td>{t.icon} {t.name}</td>
+              <td>{t.hours}h</td>
+              <td>{t.risk < 1 ? 'Low' : t.risk < 1.3 ? 'Fair' : t.risk < 1.6 ? 'High' : 'Severe'}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p>
+        Longer trips pay far more, and go wrong more often. A <strong>mishap</strong>{' '}
+        does not lose the quest — he still comes home, just lighter. And while he is
+        away the satchel stops, so sending him out is a real choice rather than a
+        free extra.
+      </p>
+
+      <h3>Upgrades</h3>
+      <ul>
+        {TRACKS.map(t => (
+          <li key={t.id}><strong>{t.icon} {t.name}</strong> — {t.desc}</li>
+        ))}
+      </ul>
+      <p>
+        Every track runs to rank {MAX_RANK}, each rank dearer than the last. A new
+        turtle is worth roughly two thousand coins a day; a fully upgraded one earns{' '}
+        {maxRate.toLocaleString()} an hour just sitting at home, and far more on the
+        road.
+      </p>
+
+      <h3>Coming soon</h3>
+      <p>
+        Turtles get <strong>captured</strong> on quests — you will play a game to free
+        him, and freeing him is where the biggest prizes are. After that, turtles will
+        <strong> meet each other</strong> out on the road and fight over what is in
+        their satchels.
+      </p>
+    </div>
+  );
+}

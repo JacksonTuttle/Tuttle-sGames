@@ -19,6 +19,7 @@ const ADMIN_GAMES = [
   { key: "fivecrowns", label: "Five Crowns" },
   { key: "blackjack", label: "Blackjack" },
   { key: "craps", label: "Craps" },
+  { key: "turtleTycoon", label: "Turtle Traveler Tycoon" },
   { key: "roulette", label: "Roulette" },
   { key: "slots", label: "Tuttle Slot Time" },
   { key: "dailyGolf", label: "Golf (Daily + Weekly)" },

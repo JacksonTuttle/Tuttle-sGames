@@ -1,0 +1,261 @@
+/**
+ * turtle.test.js — Turtle Traveler Tycoon's numbers, and its two clocks.
+ *
+ * The balance targets came from a decision, not a guess: a starting turtle
+ * should be worth roughly a good golf round (~2,000 coins a day) and a fully
+ * upgraded one about 100,000 — meaningful, and still a tenth of the daily
+ * gambling cap. Curves drift when somebody nudges one number, so those two
+ * ends are asserted rather than trusted.
+ *
+ * The other half is TIME. A quest that takes between two and twenty-four hours
+ * is only a quest if the clock is honest, and there are exactly two ways to
+ * cheat one: start it in the past, or claim it early. Both are refused by
+ * firestore.rules (covered in the emulator suite); what is checked here is
+ * that the client never asks for anything the rules would have to refuse, and
+ * that the satchel cannot be farmed by tapping.
+ */
+import { describe, it, expect, vi } from 'vitest';
+
+vi.mock('../../firebase', () => ({ db: {}, auth: { currentUser: null } }));
+vi.mock('../../utils/guest', () => ({ isGuest: () => false }));
+vi.mock('../../utils/coinLog', () => ({ logCoins: () => Promise.resolve(true) }));
+vi.mock('firebase/firestore', () => ({
+  doc: vi.fn(), getDoc: vi.fn(), setDoc: vi.fn(), updateDoc: vi.fn(),
+  onSnapshot: vi.fn(), increment: vi.fn(), serverTimestamp: vi.fn(),
+}));
+
+const t = await import('../../utils/turtle');
+
+const HOUR = 3600000;
+const turtle = (over = {}) => ({
+  name: 'Shelly', color: 'moss', pattern: 'plates',
+  fortune: 1, speed: 1, shell: 1, satchel: 1, quest: null, ...over,
+});
+const maxed = () => turtle({ fortune: 10, speed: 10, shell: 10, satchel: 10 });
+
+describe('what a turtle is worth', () => {
+  it('starts at roughly two thousand coins a day', () => {
+    // Idle for a day plus one 24-hour quest — the realistic best a new turtle
+    // can do. Against the rest of the economy that is about a good golf round.
+    const idle = t.ratePerHour(turtle()) * 24;
+    const quest = t.questHaul(t.tierById('epic'), turtle());
+    expect(idle + quest).toBeGreaterThan(1500);
+    expect(idle + quest).toBeLessThan(3000);
+  });
+
+  it('reaches roughly a hundred thousand a day fully upgraded', () => {
+    const idle = t.ratePerHour(maxed()) * 24;
+    const quest = t.questHaul(t.tierById('epic'), maxed());
+    expect(idle + quest).toBeGreaterThan(80000);
+    expect(idle + quest).toBeLessThan(130000);
+  });
+
+  it('stays well under the daily gambling cap even at the top', () => {
+    // The bar this was balanced against. A turtle that out-earns a full day of
+    // the casino would make every other game in the app pointless.
+    expect(t.ratePerHour(maxed()) * 24).toBeLessThan(1000000);
+  });
+
+  it('pays about the same per hour whichever quest you take', () => {
+    // The long trips are for people who cannot check in often, NOT a strictly
+    // better choice. If a 24h quest paid double per hour, nobody would ever
+    // take a short one and three quarters of the board would be decoration.
+    const rates = t.QUEST_TIERS.map(tier => t.questHaul(tier, turtle()) / tier.hours);
+    expect(Math.max(...rates) / Math.min(...rates)).toBeLessThan(1.5);
+  });
+
+  it('makes the long trips riskier, which is what really separates them', () => {
+    const risks = t.QUEST_TIERS.map(tier => t.mishapChance(tier, turtle()));
+    expect(risks).toEqual([...risks].sort((a, b) => a - b));
+    expect(risks[risks.length - 1]).toBeGreaterThan(risks[0] * 2);
+  });
+});
+
+describe('upgrades', () => {
+  it('makes every track do something at rank 10 that it did not at rank 1', () => {
+    // A track that reads well and changes nothing is the worst kind of
+    // upgrade: it takes real coins for a number that moves on screen only.
+    expect(t.ratePerHour(maxed())).toBeGreaterThan(t.ratePerHour(turtle()) * 10);
+    expect(t.questDuration(t.tierById('epic'), maxed()))
+      .toBeLessThan(t.questDuration(t.tierById('epic'), turtle()));
+    expect(t.mishapChance(t.tierById('epic'), maxed()))
+      .toBeLessThan(t.mishapChance(t.tierById('epic'), turtle()));
+    expect(t.satchelCap(maxed())).toBeGreaterThan(t.satchelCap(turtle()) * 10);
+  });
+
+  it('costs about ten million to max out, which is the economy sink', () => {
+    // Upgrades cost coins precisely so this game is not a pure faucet. If this
+    // total ever collapses, the Coin Tracker will show the turtle inflating
+    // everything — so the number is pinned here as well as chosen there.
+    const perTrack = t.UPGRADE_COST.reduce((a, b) => a + b, 0);
+    expect(perTrack * t.TRACKS.length).toBeGreaterThan(8000000);
+  });
+
+  it('gets dearer every single rank', () => {
+    for (let i = 1; i < t.UPGRADE_COST.length; i++) {
+      expect(t.UPGRADE_COST[i]).toBeGreaterThan(t.UPGRADE_COST[i - 1]);
+    }
+    expect(t.upgradeCost(t.MAX_RANK), 'rank 10 still charges for an 11th').toBeNull();
+  });
+
+  it('refuses a rank outside 1..10, however it is stored', () => {
+    expect(t.ranks({ fortune: 0 }).fortune).toBe(1);
+    expect(t.ranks({ fortune: 99 }).fortune).toBe(10);
+    expect(t.ranks({}).fortune).toBe(1);
+    expect(t.ranks({ fortune: 'lots' }).fortune).toBe(1);
+  });
+});
+
+describe('the satchel', () => {
+  it('fills at the hourly rate', () => {
+    const now = Date.now();
+    expect(t.pendingCoins(turtle(), now - 2 * HOUR, now)).toBe(t.ratePerHour(turtle()) * 2);
+  });
+
+  it('STOPS AT THE CAP — which is what makes Satchel worth buying', () => {
+    // Leave him a week and you get one satchel, not a week's worth. Without
+    // this the upgrade is decoration and there is no reason to check in.
+    const now = Date.now();
+    expect(t.pendingCoins(turtle(), now - 7 * 24 * HOUR, now)).toBe(t.satchelCap(turtle()));
+  });
+
+  it('is worth nothing the instant it is emptied', () => {
+    // The tapping case: collect, collect again, collect again.
+    const now = Date.now();
+    expect(t.pendingCoins(turtle(), now, now)).toBe(0);
+    expect(t.pendingCoins(turtle(), now + 5000, now)).toBe(0);   // clock skew
+  });
+
+  it('never exceeds what the security rule will allow', () => {
+    // MAX_COLLECT is mirrored in firestore.rules. If the curves grew past it,
+    // every collection by a maxed turtle would be silently refused — the game
+    // would look broken only for the players who had invested the most.
+    expect(t.pendingCoins(maxed(), Date.now() - 30 * 24 * HOUR)).toBeLessThanOrEqual(t.MAX_COLLECT);
+  });
+});
+
+describe('the quest clock', () => {
+  it('asks for a length the rules will accept, for every tier and rank', () => {
+    // The rule bounds `ms` to between 80 minutes and 24 hours, because it
+    // cannot know a turtle's Speed. A tier or a curve that fell outside would
+    // make that quest unsendable.
+    for (const tier of t.QUEST_TIERS) {
+      for (const rank of [1, 5, 10]) {
+        const ms = t.questDuration(tier, turtle({ speed: rank }));
+        expect(ms, `${tier.id} at speed ${rank}`).toBeGreaterThanOrEqual(4896000);
+        expect(ms, `${tier.id} at speed ${rank}`).toBeLessThanOrEqual(86400000);
+      }
+    }
+  });
+
+  it('counts down from the SERVER stamp, not from when the screen loaded', () => {
+    const started = Date.now() - HOUR;
+    const out = turtle({ quest: { tier: 'day', startedAt: { toMillis: () => started }, ms: 6 * HOUR } });
+    expect(t.questRemaining(out, Date.now())).toBeCloseTo(5 * HOUR, -4);
+    expect(t.questDone(out, Date.now())).toBe(false);
+  });
+
+  it('is done only once the time has really passed', () => {
+    const started = Date.now() - 7 * HOUR;
+    const out = turtle({ quest: { tier: 'day', startedAt: { toMillis: () => started }, ms: 6 * HOUR } });
+    expect(t.questDone(out, Date.now())).toBe(true);
+  });
+
+  it('IS NOT DONE while the server stamp is still in flight', () => {
+    // Between the write and the round trip, `startedAt` is a sentinel with no
+    // millis. Reading that as 0 would make every brand-new quest instantly
+    // claimable — the exact hole the rules exist to close, opened by the
+    // client for the one second nobody is looking.
+    const pending = turtle({ quest: { tier: 'epic', startedAt: null, ms: 24 * HOUR } });
+    expect(t.questDone(pending, Date.now())).toBe(false);
+    expect(t.questRemaining(pending, Date.now())).toBe(24 * HOUR);
+  });
+
+  it('never asks for a haul the security rule will refuse', () => {
+    for (const tier of t.QUEST_TIERS) {
+      expect(t.questHaul(tier, maxed())).toBeLessThanOrEqual(t.MAX_QUEST_HAUL);
+    }
+  });
+});
+
+describe('coming home', () => {
+  const tier = () => t.tierById('epic');
+
+  it('brings the full haul when nothing goes wrong', () => {
+    const r = t.resolveQuest(tier(), turtle(), () => 0.99);
+    expect(r.mishap).toBe(false);
+    expect(r.coins).toBe(t.questHaul(tier(), turtle()));
+  });
+
+  it('still brings something home after a mishap', () => {
+    // Twelve hours of waiting for nothing at all is the least fun outcome the
+    // game could produce, so a mishap cuts the haul rather than cancelling it.
+    const r = t.resolveQuest(tier(), turtle(), () => 0);
+    expect(r.mishap).toBe(true);
+    expect(r.coins).toBeGreaterThan(0);
+    expect(r.coins).toBeLessThan(t.questHaul(tier(), turtle()));
+  });
+
+  it('hurts less with a better shell', () => {
+    const weak = t.resolveQuest(tier(), turtle(), () => 0);
+    const tough = t.resolveQuest(tier(), turtle({ shell: 10 }), () => 0);
+    expect(tough.lost / t.questHaul(tier(), turtle()))
+      .toBeLessThan(weak.lost / t.questHaul(tier(), turtle()));
+  });
+
+  it('never goes wrong more often than not, however rough the road', () => {
+    for (const tr of t.QUEST_TIERS) {
+      expect(t.mishapChance(tr, turtle())).toBeLessThanOrEqual(0.6);
+    }
+  });
+});
+
+describe('the quest board', () => {
+  it('deals three', () => {
+    expect(t.questBoard(turtle({ collectedAt: { toMillis: () => 1 } }))).toHaveLength(3);
+  });
+
+  it('ALWAYS OFFERS A SHORT TRIP', () => {
+    // A board with nothing under twelve hours tells somebody with ten minutes
+    // to come back tomorrow, which is the wrong answer for the tier that
+    // exists to be convenient.
+    for (let i = 0; i < 60; i++) {
+      const board = t.questBoard(turtle({ collectedAt: { toMillis: () => i * 7919 } }));
+      expect(board.some(x => x.id === 'short'), `board ${i} had no short trip`).toBe(true);
+    }
+  });
+
+  it('deals a new hand when he comes home, not the same three forever', () => {
+    const hands = new Set();
+    for (let i = 0; i < 40; i++) {
+      hands.add(t.questBoard(turtle({ collectedAt: { toMillis: () => i * 104729 } }))
+        .map(x => x.id).join('|'));
+    }
+    expect(hands.size, 'the board never changed').toBeGreaterThan(1);
+  });
+
+  it('is stable while nothing has changed', () => {
+    const a = turtle({ collectedAt: { toMillis: () => 555 } });
+    expect(t.questBoard(a).map(x => x.id)).toEqual(t.questBoard(a).map(x => x.id));
+  });
+
+  it('offers them shortest first', () => {
+    const board = t.questBoard(turtle({ collectedAt: { toMillis: () => 42 } }));
+    expect(board.map(x => x.hours)).toEqual([...board.map(x => x.hours)].sort((a, b) => a - b));
+  });
+});
+
+describe('naming him', () => {
+  it('takes an ordinary name', () => {
+    expect(t.validateTurtleName('Shelly')).toBeNull();
+    expect(t.validateTurtleName("O'Shell-2")).toBeNull();
+  });
+
+  it('refuses an empty one, an overlong one, and one full of symbols', () => {
+    // His name is shown to other players once battles arrive, so it is held to
+    // the same shape as everything else players can type.
+    expect(t.validateTurtleName('   ')).toMatch(/name/i);
+    expect(t.validateTurtleName('x'.repeat(t.MAX_NAME_LEN + 1))).toMatch(/characters/i);
+    expect(t.validateTurtleName('<script>')).toMatch(/letters/i);
+  });
+});

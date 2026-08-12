@@ -1,0 +1,63 @@
+/* Turtle — the animation, which is the whole personality.
+   Transforms and opacity only, so it stays cheap on a phone that is also
+   running a timer, a quest board and a background video. */
+
+.tt-turtle { display: block; position: relative; }
+.tt-svg { width: 100%; height: 100%; overflow: visible; }
+
+/* ── At home: a slow breath, and a blink every few seconds ───────────────── */
+.tt-mood-idle .tt-shell   { animation: tt-breathe 3.4s ease-in-out infinite; }
+.tt-mood-idle .tt-head    { animation: tt-breathe 3.4s ease-in-out infinite 0.2s; }
+.tt-eye                   { animation: tt-blink 5.2s infinite; transform-origin: center; }
+.tt-mouth                 { opacity: 0; transition: opacity 0.3s; }
+
+@keyframes tt-breathe {
+  0%, 100% { transform: translateY(0); }
+  50%      { transform: translateY(-3px); }
+}
+@keyframes tt-blink {
+  0%, 92%, 100% { transform: scaleY(1); }
+  95%           { transform: scaleY(0.1); }
+}
+
+/* ── Out on a quest: head craned forward, flippers going ─────────────────── */
+.tt-mood-walking .tt-head        { animation: tt-crane 0.9s ease-in-out infinite; }
+.tt-mood-walking .tt-legs-front  { animation: tt-paddle 0.45s ease-in-out infinite; }
+.tt-mood-walking .tt-legs-back   { animation: tt-paddle 0.45s ease-in-out infinite reverse; }
+.tt-mood-walking .tt-shell       { animation: tt-trundle 0.9s ease-in-out infinite; }
+
+@keyframes tt-crane {
+  0%, 100% { transform: translate(0, 0); }
+  50%      { transform: translate(4px, 2px); }
+}
+@keyframes tt-paddle {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  50%      { transform: translateY(-5px) rotate(-7deg); }
+}
+@keyframes tt-trundle {
+  0%, 100% { transform: rotate(-1.2deg); }
+  50%      { transform: rotate(1.2deg); }
+}
+
+/* ── Home with something good ─────────────────────────────────────────────── */
+.tt-mood-happy .tt-turtle,
+.tt-mood-happy .tt-shell { animation: tt-hop 0.62s ease-in-out 3; }
+.tt-mood-happy .tt-head  { animation: tt-hop 0.62s ease-in-out 3 0.05s; }
+.tt-mood-happy .tt-mouth { opacity: 1; }
+
+@keyframes tt-hop {
+  0%, 100% { transform: translateY(0); }
+  35%      { transform: translateY(-16px); }
+  60%      { transform: translateY(2px); }
+}
+
+/* ── Home light ───────────────────────────────────────────────────────────── */
+.tt-mood-sad .tt-head  { transform: translate(-6px, 8px); }
+.tt-mood-sad .tt-shell { transform: translateY(3px); }
+.tt-mood-sad .tt-mouth { opacity: 1; transform: rotate(180deg); transform-origin: 177px 88px; }
+
+/* Somebody who has asked their phone to stop moving things has asked for this
+   too. He still reads perfectly well standing still. */
+@media (prefers-reduced-motion: reduce) {
+  .tt-turtle * { animation: none !important; }
+}

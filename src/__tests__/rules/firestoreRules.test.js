@@ -540,6 +540,197 @@ describe('golf play for fun', () => {
   });
 });
 
+// ── TURTLE TRAVELER TYCOON ──────────────────────────────────────────────────
+
+describe('the turtle', () => {
+  const base = (over = {}) => ({
+    name: 'Shelly', color: 'moss', pattern: 'plates',
+    fortune: 1, speed: 1, shell: 1, satchel: 1,
+    quest: null, collectedAt: serverTimestamp(), createdAt: serverTimestamp(), ...over,
+  });
+  const hatched = (over = {}) => ({
+    name: 'Shelly', color: 'moss', pattern: 'plates',
+    fortune: 1, speed: 1, shell: 1, satchel: 1,
+    quest: null, collectedAt: new Date(), createdAt: new Date(), ...over,
+  });
+
+  const create = async (db, uid, data) => {
+    try { await setDoc(doc(db, 'turtles', uid), data); return 'allowed'; }
+    catch { return 'denied'; }
+  };
+  const upd = (db, uid, data) => attempt(db, 'turtles', uid, data);
+
+  it('hatches one', async () => {
+    expect(await create(as(PLAYER), PLAYER, base())).toBe('allowed');
+  });
+
+  it('REFUSES A PRE-UPGRADED TURTLE — the cheapest exploit there is', async () => {
+    // Without the pinned ranks, the whole upgrade economy is optional: you
+    // simply hatch a rank-10 turtle and skip ten million coins of spending.
+    expect(await create(as(PLAYER), PLAYER, base({ fortune: 10 }))).toBe('denied');
+    expect(await create(as(PLAYER), PLAYER, base({ satchel: 4 }))).toBe('denied');
+  });
+
+  it('refuses one hatched already on a quest', async () => {
+    expect(await create(as(PLAYER), PLAYER,
+      base({ quest: { tier: 'epic', startedAt: new Date(2020, 0, 1), ms: 1 } }))).toBe('denied');
+  });
+
+  it("refuses one in somebody else's name", async () => {
+    expect(await create(as(PLAYER), OTHER, base())).toBe('denied');
+  });
+
+  it('is readable by its owner and an admin, and nobody else', async () => {
+    await seed('turtles', PLAYER, hatched());
+    const read = async (db) => {
+      try { await getDoc(doc(db, 'turtles', PLAYER)); return 'allowed'; } catch { return 'denied'; }
+    };
+    expect(await read(as(PLAYER))).toBe('allowed');
+    expect(await read(as('admin', ADMIN_EMAIL))).toBe('allowed');
+    expect(await read(as(OTHER))).toBe('denied');
+  });
+
+  describe('sending him out', () => {
+    beforeEach(async () => { await seed('turtles', PLAYER, hatched()); });
+
+    it('starts a quest stamped with SERVER time', async () => {
+      expect(await upd(as(PLAYER), PLAYER, {
+        quest: { tier: 'day', startedAt: serverTimestamp(), ms: 21600000 },
+      })).toBe('allowed');
+    });
+
+    it('REFUSES A CLIENT-CHOSEN START TIME — the whole game rests on this', async () => {
+      // A quest whose start the client picks is a quest that can be backdated
+      // to yesterday and claimed immediately. Every timer in this feature is
+      // only as real as this one check.
+      expect(await upd(as(PLAYER), PLAYER, {
+        quest: { tier: 'epic', startedAt: new Date(2020, 0, 1), ms: 86400000 },
+      })).toBe('denied');
+    });
+
+    it('refuses a quest shorter than the shortest one there is', async () => {
+      // 80 minutes is a 2-hour trip for a fully-upgraded turtle. Anything less
+      // is a client inventing its own length.
+      expect(await upd(as(PLAYER), PLAYER, {
+        quest: { tier: 'epic', startedAt: serverTimestamp(), ms: 1000 },
+      })).toBe('denied');
+    });
+
+    it('refuses a quest longer than a day, and an invented tier', async () => {
+      expect(await upd(as(PLAYER), PLAYER, {
+        quest: { tier: 'epic', startedAt: serverTimestamp(), ms: 999999999 },
+      })).toBe('denied');
+      expect(await upd(as(PLAYER), PLAYER, {
+        quest: { tier: 'infinite', startedAt: serverTimestamp(), ms: 21600000 },
+      })).toBe('denied');
+    });
+
+    it('refuses a second quest while he is already out', async () => {
+      await seed('turtles', PLAYER, hatched({
+        quest: { tier: 'day', startedAt: new Date(), ms: 21600000 },
+      }));
+      expect(await upd(as(PLAYER), PLAYER, {
+        quest: { tier: 'short', startedAt: serverTimestamp(), ms: 7200000 },
+      })).toBe('denied');
+    });
+  });
+
+  describe('bringing him home', () => {
+    it('REFUSES A CLAIM BEFORE THE QUEST IS DUE', async () => {
+      // The other half of the clock. Starting honestly is no use if the claim
+      // can be made a second later.
+      await seed('turtles', PLAYER, hatched({
+        quest: { tier: 'epic', startedAt: new Date(), ms: 86400000 },
+      }));
+      expect(await upd(as(PLAYER), PLAYER,
+        { quest: null, collectedAt: serverTimestamp() })).toBe('denied');
+    });
+
+    it('allows it once the time has actually passed', async () => {
+      await seed('turtles', PLAYER, hatched({
+        quest: { tier: 'short', startedAt: agoSeconds(9000), ms: 7200000 },
+      }));
+      expect(await upd(as(PLAYER), PLAYER,
+        { quest: null, collectedAt: serverTimestamp() })).toBe('allowed');
+    });
+  });
+
+  describe('upgrading', () => {
+    beforeEach(async () => { await seed('turtles', PLAYER, hatched()); });
+
+    it('takes one track up by one', async () => {
+      expect(await upd(as(PLAYER), PLAYER, { fortune: 2 })).toBe('allowed');
+    });
+
+    it('REFUSES A LEAP — one rank at a time or the costs mean nothing', async () => {
+      expect(await upd(as(PLAYER), PLAYER, { fortune: 10 })).toBe('denied');
+      expect(await upd(as(PLAYER), PLAYER, { fortune: 3 })).toBe('denied');
+    });
+
+    it('refuses two tracks in one write, which would pay for one', async () => {
+      expect(await upd(as(PLAYER), PLAYER, { fortune: 2, speed: 2 })).toBe('denied');
+    });
+
+    it('refuses going past ten', async () => {
+      await seed('turtles', PLAYER, hatched({ speed: 10 }));
+      expect(await upd(as(PLAYER), PLAYER, { speed: 11 })).toBe('denied');
+    });
+
+    it('refuses a rank riding in behind a rename', async () => {
+      expect(await upd(as(PLAYER), PLAYER, { name: 'Rocket', fortune: 2 })).toBe('denied');
+    });
+  });
+
+  describe('the coins, which move on the user doc', () => {
+    it('pays a satchel that time could actually have produced', async () => {
+      // Six hours at the very best rate is 7,500. Claiming it after six hours
+      // is fine...
+      await seed('users', PLAYER, { coins: 500, ttAt: agoSeconds(21600) });
+      expect(await attempt(as(PLAYER), 'users', PLAYER, {
+        coins: increment(7000), ttAt: serverTimestamp(),
+      })).toBe('allowed');
+    });
+
+    it('REFUSES A SATCHEL BIGGER THAN THE TIME ALLOWS', async () => {
+      // ...and claiming the same thing a minute later is not. This is what
+      // makes tapping collect repeatedly worth nothing: the bound is elapsed
+      // time at the maximum possible rate, measured off a server stamp.
+      await seed('users', PLAYER, { coins: 500, ttAt: agoSeconds(60) });
+      expect(await attempt(as(PLAYER), 'users', PLAYER, {
+        coins: increment(7000), ttAt: serverTimestamp(),
+      })).toBe('denied');
+    });
+
+    it('pays a quest haul, and rate-limits the next one', async () => {
+      await seed('users', PLAYER, { coins: 500, ttQuestAt: agoSeconds(9000) });
+      expect(await attempt(as(PLAYER), 'users', PLAYER, {
+        coins: increment(60000), ttQuestAt: serverTimestamp(),
+      })).toBe('allowed');
+      await seed('users', PLAYER, { coins: 500, ttQuestAt: agoSeconds(60) });
+      expect(await attempt(as(PLAYER), 'users', PLAYER, {
+        coins: increment(60000), ttQuestAt: serverTimestamp(),
+      })).toBe('denied');
+    });
+
+    it('refuses a haul no quest could pay', async () => {
+      await seed('users', PLAYER, { coins: 500, ttQuestAt: agoSeconds(9000) });
+      expect(await attempt(as(PLAYER), 'users', PLAYER, {
+        coins: increment(75001), ttQuestAt: serverTimestamp(),
+      })).toBe('denied');
+    });
+
+    it('lets an upgrade take coins, and never give them', async () => {
+      await seed('users', PLAYER, { coins: 500000 });
+      expect(await attempt(as(PLAYER), 'users', PLAYER, {
+        coins: increment(-2500), ttUpgradeAt: serverTimestamp(),
+      })).toBe('allowed');
+      expect(await attempt(as(PLAYER), 'users', PLAYER, {
+        coins: increment(2500), ttUpgradeAt: serverTimestamp(),
+      })).toBe('denied');
+    });
+  });
+});
+
 // ── THE AUDIT BASELINE ──────────────────────────────────────────────────────
 
 describe('the audit baseline', () => {

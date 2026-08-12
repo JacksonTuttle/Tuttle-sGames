@@ -174,6 +174,7 @@ export default function GamesPage({ onOpenSettings }) {
   const [whOpen, setWhOpen] = useState(false);
   const [dgOpen, setDgOpen] = useState(false);
   const [drOpen, setDrOpen] = useState(false);
+  const [ttOpen, setTtOpen] = useState(false);
 
   const golfStatus = statusFor(gameStatus, "golf");
   const fcStatus = statusFor(gameStatus, "fivecrowns");
@@ -189,6 +190,8 @@ export default function GamesPage({ onOpenSettings }) {
   const canSee = (status) =>
     admin || (beta && !HIDDEN_FOR_BETA.includes(status)) || !HIDDEN_FOR_NON_ADMIN.includes(status);
   const showGolf = canSee(golfStatus);
+  const ttStatus = statusFor(gameStatus, "turtleTycoon");
+  const showTt = canSee(ttStatus);
   const showFC   = canSee(fcStatus);
   const showBj   = canSee(bjStatus);
   const showCraps = canSee(crapsStatus);
@@ -480,6 +483,46 @@ export default function GamesPage({ onOpenSettings }) {
                 How to Play
               </button>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* TURTLE TRAVELER TYCOON — sits under Racing because that is where it
+          was asked for, and because it belongs with the solo earners rather
+          than the card table. Admin-only until its status is flipped in
+          Settings; no deploy needed to open it up. */}
+      {showTt && (
+        <div className="game-card tt-game-card">
+          <div className="game-header" onClick={() => setTtOpen(!ttOpen)}>
+            <h2>
+              Turtle Traveler Tycoon
+              {admin && ttStatus !== "enabled" && (
+                <span className={`game-status-badge ${ttStatus}`}>{ADMIN_BADGE_LABELS[ttStatus]}</span>
+              )}
+            </h2>
+            {ttOpen ? <ChevronUp size={24} /> : <ChevronDown size={24} />}
+          </div>
+
+          {ttStatus === "test-all" && (
+            <div className="game-test-note">This game is in test mode — you may run into bugs.</div>
+          )}
+
+          <div
+            className="game-expand"
+            style={{
+              maxHeight: ttOpen ? "300px" : "0px",
+              opacity: ttOpen ? 1 : 0,
+              padding: ttOpen ? "15px 0" : "0",
+              pointerEvents: ttOpen ? "auto" : "none",
+            }}
+          >
+            <div style={{ padding: "0 0 10px", fontSize: "0.85rem", color: "rgba(255,255,255,0.6)", lineHeight: 1.5 }}>
+              Your turtle finds coins while you're away and goes on quests that take
+              real hours. Upgrade him and he finds a lot more.
+            </div>
+            <button className={btnCls("daily")} onClick={go("/turtle", "daily")}>
+              Open the Hatchery
+            </button>
           </div>
         </div>
       )}

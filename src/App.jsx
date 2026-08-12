@@ -40,6 +40,7 @@ import RouletteHowToPlay from "./pages/games/roulette/RouletteHowToPlay";
 import SlotsGame from "./pages/games/slots/SlotsGame";
 import SlotsHowToPlay from "./pages/games/slots/SlotsHowToPlay";
 import DailyGolfGame from "./pages/games/dailyGolf/DailyGolfGame";
+import TurtleTycoonGame from "./pages/games/turtle/TurtleTycoonGame";
 import WeeklyGolfGame from "./pages/games/dailyGolf/WeeklyGolfGame";
 import DailyRacerGame from "./pages/games/dailyRacer/DailyRacerGame";
 import WordHuntGame from "./pages/games/wordHunt/WordHuntGame";
@@ -160,6 +161,12 @@ export default function App() {
             </Route>
             <Route element={<GameGate game="dailyRacer" />}>
               <Route path="/daily-racer" element={<DailyRacerGame />} />
+            </Route>
+            {/* Turtle Traveler Tycoon. Behind the same guest gate as the other
+                earners — a turtle is a coin balance with legs, and guests hold
+                no balance. Admin-only for now via appConfig, not via the code. */}
+            <Route element={<GameGate game="turtleTycoon" />}>
+              <Route path="/turtle" element={<TurtleTycoonGame />} />
             </Route>
           </Route>
 
