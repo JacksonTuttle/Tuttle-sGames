@@ -29,6 +29,7 @@ import {
   pendingCoins, satchelCap, ratePerHour, msUntilFull, questDuration, questHaul, mishapChance,
   upgradeCost, ranks, tsMillis, validateTurtleName, gearTier,
   isCaptured, escapeSpent, markAttempt, resolveEscape, escapeReward, ESCAPE_MULT,
+  pendingBattles, settleBattle,
 } from '../../../utils/turtle';
 import '../golf/css/Golf.css';
 import './TurtleTycoon.css';
@@ -68,9 +69,40 @@ export default function TurtleTycoonGame() {
   // `playing` only ever becomes true after the one attempt has been recorded
   // server-side — see markAttempt.
   const [playingEscape, setPlayingEscape] = useState(false);
+  // Fights that happened to this player while the app was shut. See the
+  // settlement effect below.
+  const [news, setNews] = useState(null);
 
   useEffect(() => listenTurtle(uid, setTurtle), [uid]);
   useEffect(() => listenUserCoins(uid, d => setCoins(d.coins)), [uid]);
+
+  /**
+   * WHAT HAPPENED WHILE YOU WERE AWAY.
+   *
+   * A raider cannot touch your balance — rules judge one document at a time,
+   * so nothing he writes can move your coins. What he leaves behind is a
+   * battle document, and this is where it is read, paid, and closed.
+   *
+   * It runs once per visit rather than on a listener on purpose: settling is
+   * a write, and a live subscription that pays out the moment a document
+   * appears would fire while the player is mid-quest and re-enter this effect
+   * on its own result.
+   */
+  useEffect(() => {
+    if (!uid) return undefined;
+    let alive = true;
+    (async () => {
+      const open = await pendingBattles(uid);
+      if (!alive || !open.length) return;
+      const settled = [];
+      for (const b of open) {
+        try { settled.push({ ...b, delta: await settleBattle(uid, b) }); }
+        catch { /* it stays open, and the next visit tries again */ }
+      }
+      if (alive && settled.length) setNews(settled);
+    })();
+    return () => { alive = false; };
+  }, [uid]);
 
   // One ticker for the whole screen. The satchel, the quest timer and the
   // "full in" line are all pure functions of the clock, so a single interval
@@ -214,6 +246,7 @@ export default function TurtleTycoonGame() {
           </div>
         )}
         {reward && <RewardModal reward={reward} turtle={turtle} onClose={() => setReward(null)} />}
+        {news && <BattleNews news={news} turtle={turtle} onClose={() => setNews(null)} />}
         {toast && <div className="tt-toast">{toast}</div>}
       </Screen>
     );
@@ -358,6 +391,7 @@ export default function TurtleTycoonGame() {
       )}
 
       {reward && <RewardModal reward={reward} turtle={turtle} onClose={() => setReward(null)} />}
+      {news && <BattleNews news={news} turtle={turtle} onClose={() => setNews(null)} />}
       {toast && <div className="tt-toast">{toast}</div>}
     </Screen>
   );
@@ -500,7 +534,10 @@ function Looks({ turtle, uid, onSaved }) {
 
 /** What he brought home. */
 function RewardModal({ reward, turtle, onClose }) {
-  const good = reward.escape ? reward.freed : true;
+  const battle = reward.battle;
+  const lostFight = !!battle && !battle.attackerWon;
+  const good = reward.escape ? reward.freed : !lostFight;
+  const total = reward.coins + (battle?.attackerWon ? battle.amount : 0);
   const closeRef = useRef(null);
   useEffect(() => { closeRef.current?.focus(); }, []);
   return (
@@ -511,16 +548,79 @@ function RewardModal({ reward, turtle, onClose }) {
         <div className={`tt-modal-title ${good ? 'good' : 'bad'}`}>
           {reward.escape
             ? (reward.freed ? 'Rescued!' : 'They kept him')
+            : lostFight ? 'Robbed on the road!'
             : `${reward.tier.name} complete!`}
         </div>
-        <div className="tt-modal-coins">+{n(reward.coins)} 🪙</div>
+        <div className="tt-modal-coins">+{n(total)} 🪙</div>
+        {battle && (
+          <div className={`tt-battle ${battle.attackerWon ? 'won' : 'lost'}`}>
+            <div className="tt-battle-line">
+              <b>{turtle.name}</b>
+              <span className="tt-vs">vs</span>
+              <b>{battle.defenderTurtle}</b>
+            </div>
+            <div className="tt-modal-sub">
+              {battle.attackerWon
+                ? <>He saw them off and took <b>{n(battle.amount)} coins</b> from their satchel.</>
+                : <>They were stronger. The whole {reward.tier.name} haul —{' '}
+                    <b>{n(battle.amount)} coins</b> — went with them.</>}
+            </div>
+            <div className="tt-battle-odds">
+              {Math.round(battle.chance * 100)}% in your favour · Shell and Speed decide a fight
+            </div>
+          </div>
+        )}
         {reward.escape && !reward.freed && (
           <div className="tt-modal-sub">
             The whole haul is gone, but he is home and unharmed. A better Shell means
             fewer captures, and a wider gap to aim at when one happens.
           </div>
         )}
-        <button ref={closeRef} className="tt-btn tt-primary" onClick={onClose}>Nice work</button>
+        <button ref={closeRef} className="tt-btn tt-primary" onClick={onClose}>
+          {lostFight ? 'Next time' : 'Nice work'}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * FIGHTS SOMEBODY ELSE STARTED, already settled by the time this shows.
+ *
+ * The coins have moved before this appears — the effect above pays or docks
+ * and closes each battle, and this reports what it did. That order matters:
+ * a modal the player could dismiss before the write landed would be a modal
+ * they could dismiss to avoid paying.
+ */
+function BattleNews({ news, turtle, onClose }) {
+  const closeRef = useRef(null);
+  useEffect(() => { closeRef.current?.focus(); }, []);
+  const net = news.reduce((s, b) => s + b.delta, 0);
+  return (
+    <div className="tt-modal-wrap" onClick={onClose}>
+      <div className="tt-modal" onClick={e => e.stopPropagation()}>
+        <Turtle color={turtle.color} pattern={turtle.pattern}
+          mood={net >= 0 ? 'happy' : 'sad'} size={130} gear={gearTier(turtle).id} />
+        <div className={`tt-modal-title ${net >= 0 ? 'good' : 'bad'}`}>
+          {news.length === 1 ? 'While you were away' : `${news.length} fights while you were away`}
+        </div>
+        <div className="tt-news">
+          {news.map(b => (
+            <div key={b.id} className={`tt-news-row ${b.delta >= 0 ? 'won' : 'lost'}`}>
+              <span>
+                {b.delta >= 0
+                  ? <><b>{b.defenderTurtle}</b> saw off <b>{b.attackerTurtle}</b></>
+                  : <><b>{b.attackerTurtle}</b> robbed <b>{b.defenderTurtle}</b></>}
+              </span>
+              <b className="tt-news-coins">{b.delta >= 0 ? '+' : ''}{n(b.delta)}</b>
+            </div>
+          ))}
+        </div>
+        <div className="tt-modal-sub">
+          Only what a turtle is <i>carrying</i> is ever at stake — never your balance. Bring
+          him home sooner and there is less on him to take.
+        </div>
+        <button ref={closeRef} className="tt-btn tt-primary" onClick={onClose}>Right</button>
       </div>
     </div>
   );

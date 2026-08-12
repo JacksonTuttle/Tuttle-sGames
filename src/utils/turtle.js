@@ -32,6 +32,7 @@
  */
 import {
   doc, deleteDoc, getDoc, setDoc, updateDoc, onSnapshot, serverTimestamp, increment,
+  collection, query, where, limit, getDocs, addDoc,
 } from 'firebase/firestore';
 import { db } from '../firebase';
 import { isGuest } from './guest';
@@ -315,6 +316,123 @@ export function mishapChance(tier, t) {
 }
 
 /**
+ * TURTLE VS TURTLE — and the one thing that made it safe to build.
+ *
+ * Two players' turtles meet on the road and fight over what they are carrying.
+ * The winner takes it. That is a transfer between accounts, and Firestore
+ * rules CANNOT bind two documents' writes together — the same wall the
+ * marketplace is built around. There is no rule that can say "you may add
+ * 4,000 coins to yourself BECAUSE you took them from someone else"; a rule
+ * sees one document at a time, so from the server's side that write is
+ * indistinguishable from simply granting yourself coins.
+ *
+ * So the design is not "make it unforgeable" — that is not available. It is
+ * "make what a forgery is worth as small as possible", and that is why only
+ * the SATCHEL is at stake:
+ *
+ *   · what a turtle carries is a fraction of one quest's haul, and it is
+ *     bounded above by the dearest tier at full Fortune — 75,000, once;
+ *   · it is never a slice of anybody's bank, so a loss can never touch coins
+ *     earned at golf or won at the tables;
+ *   · and it makes strategic sense as well as safe sense — a turtle who has
+ *     been out for twenty hours is carrying a fortune and is worth robbing,
+ *     which is a real reason to bring him home early.
+ *
+ * A percentage of the loser's balance would have been the bigger drama and a
+ * standing exploit worth the cap, repeatedly, forever.
+ */
+
+/**
+ * What he is carrying RIGHT NOW: the quest's haul, pro-rata to how far along
+ * he is.
+ *
+ * Derived rather than stored, which is what keeps a battle cheap — there is no
+ * running total to write every few minutes and no way for one to drift out of
+ * step with the clock it is supposed to follow.
+ */
+export function carrying(turtle, now = Date.now()) {
+  const tier = tierById(turtle?.quest?.tier);
+  if (!tier || turtle.quest.captured) return 0;
+  const started = tsMillis(turtle.quest.startedAt);
+  if (!started) return 0;
+  const done = Math.min(1, Math.max(0, (now - started) / (turtle.quest.ms || 1)));
+  return Math.round(questHaul(tier, turtle) * done);
+}
+
+/**
+ * How likely an encounter is on a given quest. Longer roads, more chances to
+ * meet somebody — and the same `risk` multiplier the capture roll uses, so the
+ * dangerous tiers are dangerous in every way at once rather than each having
+ * its own unrelated dial.
+ */
+export const ENCOUNTER_BASE = 0.18;
+export const encounterChance = (tier) => Math.min(0.45, ENCOUNTER_BASE * tier.risk);
+
+/**
+ * A turtle's fighting strength.
+ *
+ * Shell is what fighting is FOR, so it counts double; Speed helps you land
+ * first and Fortune not at all — a rich turtle is a target, not a warrior.
+ * Deliberately not a runaway: a rank-1 turtle at 12 against a maxed one at 66
+ * still wins about one time in ten on the roll below, because a battle nobody
+ * can ever win is just a tax with a cutscene.
+ */
+export function battlePower(t) {
+  const r = ranks(t);
+  return 10 + r.shell * 4 + r.speed * 2;
+}
+
+/**
+ * How sharply strength decides it, and the floor and ceiling on any fight.
+ *
+ * The odds are power^SHARPNESS against power^SHARPNESS, which is the simplest
+ * formula that is both explainable and tunable — at 1 it would be a straight
+ * ratio and a beginner would beat a maxed turtle nearly one time in five,
+ * which is a poor return on ten million coins of upgrades. At 1.5 it is about
+ * one in ten, which is the number this was aimed at.
+ *
+ * The clamp is the part that matters most. Neither side is ever hopeless and
+ * neither is ever certain: a battle you cannot win is a tax with a cutscene,
+ * and a battle you cannot lose makes the whole system pointless for everybody
+ * below you.
+ *
+ * The first version of this multiplied each side's power by a random factor,
+ * and the ranges did not overlap at all — a rank-1 turtle beat a maxed one
+ * exactly zero times in twenty thousand fights, while the comment above it
+ * claimed one in ten. The odds are computed directly now, so the number in the
+ * comment is the number the code produces.
+ */
+export const BATTLE_SHARPNESS = 1.5;
+export const BATTLE_FLOOR = 0.08;
+
+/** The chance `mine` beats `theirs`, before any dice are thrown. Exported so
+ *  the screen can show it and a test can assert it. */
+export function winChance(mine, theirs) {
+  const a = Math.pow(battlePower(mine), BATTLE_SHARPNESS);
+  const b = Math.pow(battlePower(theirs), BATTLE_SHARPNESS);
+  return Math.min(1 - BATTLE_FLOOR, Math.max(BATTLE_FLOOR, a / (a + b)));
+}
+
+/**
+ * Fight two turtles. Returns which side won and how one-sided it looked.
+ *
+ * `rand` is injectable so a test can pin an outcome, the same shape every
+ * other roll in this app uses.
+ */
+export function fight(mine, theirs, rand = Math.random) {
+  const p = winChance(mine, theirs);
+  return { won: rand() < p, margin: Math.abs(p - 0.5) * 2, chance: p };
+}
+
+/**
+ * The most a single battle could ever legitimately move: one full haul from
+ * the dearest tier at full Fortune. Mirrored by the rules, and it is the
+ * number that bounds a forged win — see the note at the top of this section.
+ */
+export const MAX_STEAL = Math.round(
+  Math.max(...QUEST_TIERS.map(t => t.haul)) * FORTUNE_MULT[MAX_RANK - 1]);
+
+/**
  * Roll a finished quest. Returns what the turtle brings home and why.
  *
  * `rand` is injectable so tests can pin an outcome, the same shape every other
@@ -581,7 +699,7 @@ export async function resolveEscape(uid, turtle, misses) {
  *
  * Same two-write order as collectSatchel, for the same reason.
  */
-export async function claimQuest(uid, turtle, rand = Math.random) {
+export async function claimQuest(uid, turtle, rand = Math.random, seek = findOpponent) {
   const tier = tierById(turtle?.quest?.tier);
   if (!tier) throw new Error('He is not on a quest');
   if (!questDone(turtle)) throw new Error('He is still out');
@@ -594,15 +712,217 @@ export async function claimQuest(uid, turtle, rand = Math.random) {
     return { ...result, tier };
   }
 
+  // THE ROAD HOME. He got past the poachers; now he may meet another turtle.
+  //
+  // Rolled after the capture rather than instead of it, so v2 is untouched:
+  // a captured turtle has one problem at a time, and the encounter only
+  // happens on a quest that was otherwise a clean success.
+  const battle = await maybeBattle(uid, turtle, tier, result.coins, rand, seek);
+  const banked = battle && !battle.attackerWon ? 0 : result.coins;
+
   await updateDoc(turtleRef(uid), { quest: null, collectedAt: serverTimestamp() });
-  if (result.coins > 0) {
+  if (banked > 0) {
     await updateDoc(doc(db, 'users', uid), {
-      coins: increment(result.coins),
+      coins: increment(banked),
       ttQuestAt: serverTimestamp(),
     });
-    logCoins({ uid, source: 'turtleQuest', amount: result.coins, detail: tier.name });
+    logCoins({ uid, source: 'turtleQuest', amount: banked, detail: tier.name });
   }
-  return { ...result, tier };
+
+  // The spoils are a SEPARATE write from the haul, under a bound of their own.
+  // Folding them together would have meant widening the quest ceiling to hold
+  // both, which would have raised what a forged plain quest claim is worth for
+  // every player — including the ones who never fight.
+  if (battle?.attackerWon && battle.amount > 0) {
+    await updateDoc(doc(db, 'users', uid), {
+      coins: increment(battle.amount),
+      ttBattleAt: serverTimestamp(),
+    });
+    logCoins({
+      uid, source: 'turtleBattle', amount: battle.amount,
+      detail: `${turtle.name} robbed ${battle.defenderTurtle} on the ${tier.name}`,
+    });
+  }
+  // A LOST battle writes no coin line at all, on purpose. Nothing moved — the
+  // haul was never banked — and the log is a record of coins that moved, which
+  // is what lets the tracker rebuild a balance from it. A line for a
+  // non-payment would make every robbed player's balance fail that audit. The
+  // battle document is where the loss is written down.
+
+  return { ...result, coins: banked, tier, battle };
+}
+
+/**
+ * Roll for an encounter and, if there is one, fight it.
+ *
+ * Returns null when nothing happened — no roll, nobody on the road, or a
+ * lookup that failed. Every one of those is an ordinary claim, and none of
+ * them is an error the player should ever see: meeting nobody is the common
+ * case even when the game is working perfectly.
+ *
+ * `myHaul` is what is at stake on my side, and it is what I forfeit if I lose.
+ * That is deliberately symmetrical with what I can take — both sides are
+ * risking the road, not their savings.
+ */
+async function maybeBattle(uid, turtle, tier, myHaul, rand, seek) {
+  if (rand() >= encounterChance(tier)) return null;
+  const foe = await seek(uid);
+  if (!foe) return null;
+
+  const outcome = fight(turtle, foe, rand);
+  const amount = Math.min(MAX_STEAL,
+    outcome.won ? carrying(foe) : Math.max(0, Math.round(myHaul)));
+  const record = {
+    attackerUid: uid,
+    attackerTurtle: String(turtle.name || '').slice(0, MAX_NAME_LEN),
+    defenderUid: foe.uid,
+    defenderTurtle: String(foe.name || '').slice(0, MAX_NAME_LEN),
+    attackerWon: outcome.won,
+    amount,
+    tier: tier.id,
+    unsettledFor: foe.uid,
+  };
+  try { await recordBattle(record); } catch (e) { console.error('recordBattle failed:', e); }
+  return { ...record, chance: outcome.chance, foe };
+}
+
+// ── BATTLES ─────────────────────────────────────────────────────────────────
+
+const battlesCol = () => collection(db, 'battles');
+
+/**
+ * Turtles who are out on the road, as a query Firestore can actually serve.
+ *
+ * Filtered on `quest.tier` rather than on `quest` itself, and that is not a
+ * stylistic choice: Firestore's automatic indexes cover map SUBFIELDS, not the
+ * map as a whole, so `where('quest', '!=', null)` would need a hand-built index
+ * this project has no way to deploy — there is no firestore.indexes.json and
+ * the workflow ships rules only. A turtle at home has no `quest.tier` at all,
+ * so the subfield filter excludes him for free.
+ *
+ * ONE EQUALITY FILTER, deliberately. Two would make it a composite index and
+ * the same problem again. `pendingBattles` is written the same way, and for
+ * the same reason.
+ *
+ * It takes the first thirty by document id rather than a true random sample,
+ * which means the same players are candidates most often. That is a fairness
+ * wrinkle worth fixing when the roster is big enough for it to matter; a
+ * random sample needs either an indexed shuffle key or a cursor, and neither
+ * is worth carrying while the whole game is admin-only.
+ */
+const battlesCandidates = () => query(collection(db, 'turtles'),
+  where('quest.tier', 'in', QUEST_TIERS.map(t => t.id)));
+
+/**
+ * Find somebody to fight: a turtle who is out on the road right now.
+ *
+ * Only turtles mid-quest are candidates, and that is the design rather than a
+ * shortcut. A turtle asleep at home is carrying nothing, so robbing him would
+ * pay zero and the encounter would be a cutscene about an empty satchel. It
+ * also means the risk lands on the players who are actually playing, which is
+ * the only place risk belongs.
+ *
+ * Returns null on any failure — no opponents online, an offline phone, a
+ * refused read. A claim with no opponent is simply a claim, and that is the
+ * right way for this to degrade: never block bringing your own turtle home
+ * because the roster could not be read.
+ */
+export async function findOpponent(uid, now = Date.now(), rand = Math.random) {
+  try {
+    const snap = await getDocs(query(battlesCandidates(), limit(30)));
+    const pool = [];
+    snap.forEach(d => {
+      if (d.id === uid) return;
+      const other = { uid: d.id, ...d.data() };
+      if (other.quest?.captured) return;      // he has troubles of his own
+      if (carrying(other, now) <= 0) return;  // nothing on him worth taking
+      pool.push(other);
+    });
+    if (!pool.length) return null;
+    return pool[Math.floor(rand() * pool.length)];
+  } catch { return null; }
+}
+
+/**
+ * Write the battle down.
+ *
+ * This document is the ONLY link between the two sides, and it is what the
+ * defender's next visit reads to learn he was robbed. It is signed by the
+ * attacker — `attackerUid` must be the caller — which does not make a forged
+ * one impossible, but does make every one of them attributable: the coin
+ * tracker can line the battles up against the coins that moved, and a player
+ * inventing opponents shows up as battles nobody else's turtle ever fought.
+ */
+export async function recordBattle(fields) {
+  return addDoc(battlesCol(), { ...fields, settled: false, createdAt: serverTimestamp() });
+}
+
+/** Battles this player has not yet settled — what he owes, or what is owed to
+ *  him. Read on opening the game; see settleBattle. */
+export async function pendingBattles(uid) {
+  if (!uid) return [];
+  try {
+    // `unsettledFor` holds the defender's uid while the battle is open and is
+    // blanked when it is settled, so ONE equality filter finds exactly the
+    // open ones. Filtering on defenderUid AND settled would be a composite
+    // index — see battlesCandidates. The document itself is never deleted;
+    // it simply drops out of this query, which keeps the receipt for the coin
+    // tracker while keeping the query free.
+    const snap = await getDocs(query(battlesCol(),
+      where('unsettledFor', '==', uid), limit(20)));
+    const out = [];
+    snap.forEach(d => out.push({ id: d.id, ...d.data() }));
+    return out;
+  } catch { return []; }
+}
+
+/**
+ * Settle one battle on the defender's side: pay what was won, or hand over
+ * what was lost.
+ *
+ * DEFERRED, BECAUSE IT HAS TO BE. The attacker cannot touch the defender's
+ * balance — rules judge one document at a time, so there is no write the
+ * attacker could make that would debit somebody else. The defender's own
+ * client applies it on his next visit, and the battle document is flipped to
+ * settled in the same breath so it can never be applied twice.
+ *
+ * A defender who never opens the game never pays, and that is accepted: the
+ * alternative is a rule that lets one player write to another's balance, which
+ * would be worth vastly more to an attacker than any satchel.
+ *
+ * The debit is clamped to what he actually has. A battle must not be able to
+ * push somebody negative — a player who logs in to a balance of minus forty
+ * thousand has been given a bill, not a game.
+ */
+export async function settleBattle(uid, battle) {
+  const won = !battle.attackerWon;
+  let delta = Math.min(Math.max(0, Math.round(battle.amount || 0)), MAX_STEAL);
+  if (delta > 0) {
+    if (!won) {
+      const snap = await getDoc(doc(db, 'users', uid));
+      const have = snap.exists() && typeof snap.data().coins === 'number' ? snap.data().coins : 0;
+      delta = Math.min(delta, Math.max(0, have));
+    }
+    if (delta > 0) {
+      await updateDoc(doc(db, 'users', uid), {
+        coins: increment(won ? delta : -delta),
+        ttBattleAt: serverTimestamp(),
+      });
+      logCoins({
+        uid, source: 'turtleBattle', amount: won ? delta : -delta,
+        detail: won
+          ? `${battle.defenderTurtle} saw off ${battle.attackerTurtle}`
+          : `${battle.defenderTurtle} was robbed by ${battle.attackerTurtle}`,
+      });
+    }
+  }
+  // Flipped even when nothing moved, so a battle worth zero coins — or one a
+  // broke defender could not pay — does not come back every time he opens the
+  // game.
+  await updateDoc(doc(db, 'battles', battle.id), {
+    settled: true, settledAt: serverTimestamp(), unsettledFor: '',
+  });
+  return won ? delta : -delta;
 }
 
 /** Buy the next rank on a track. */

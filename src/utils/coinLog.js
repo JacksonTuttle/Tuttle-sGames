@@ -102,6 +102,20 @@ export const COIN_SOURCES = {
   // multiple, and the whole point of the tracker is that a faucet capable of
   // paying 450,000 in a tap should never be hiding inside another one's total.
   turtleEscape: { label: 'Turtle · Escapes',    flow: 'faucet' },
+  // Battles, and a classification worth explaining because the obvious one is
+  // wrong. A battle LOOKS like a transfer, and half of it is: when the raider
+  // wins he is paid and the victim is docked, two lines that cancel. But when
+  // the raider LOSES, his haul was never banked in the first place — there is
+  // no line for coins that never moved — and only the victim's winnings are
+  // written. That half genuinely mints, exactly as the quest haul would have
+  // had nobody been robbed; it simply lands in another player's account.
+  //
+  // So it is a faucet, and the arithmetic works out right: the transfer half
+  // nets to zero on its own, and what is left over in `minted` is the real
+  // creation. Marking it 'transfer' would have halved the absolute total and
+  // hidden that. Every line here still matches a coin that actually moved,
+  // which is what the balance audit depends on.
+  turtleBattle: { label: 'Turtle · Battles',    flow: 'faucet' },
 
   // ── Wagers — staked, partly returned ─────────────────────────────────
   slots:       { label: 'Slots',                flow: 'wager' },

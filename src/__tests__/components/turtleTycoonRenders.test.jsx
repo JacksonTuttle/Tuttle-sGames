@@ -16,7 +16,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 
-const h = vi.hoisted(() => ({ turtle: null, coins: 500000, calls: [] }));
+const h = vi.hoisted(() => ({ turtle: null, coins: 500000, calls: [], claim: null, pending: [] }));
 
 vi.mock('react-router-dom', () => ({ useNavigate: () => () => {} }));
 vi.mock('../../firebase', () => ({
@@ -39,7 +39,15 @@ vi.mock('../../utils/turtle', async (importOriginal) => {
     customizeTurtle: async (uid, d) => { h.calls.push(['look', d]); },
     collectSatchel: async () => { h.calls.push(['collect']); return 1234; },
     startQuest: async (uid, t, tier) => { h.calls.push(['start', tier.id]); },
-    claimQuest: async () => { h.calls.push(['claim']); return { coins: 900, mishap: false, lost: 0, tier: real.tierById('day') }; },
+    claimQuest: async () => {
+      h.calls.push(['claim']);
+      return h.claim || { coins: 900, mishap: false, lost: 0, tier: real.tierById('day') };
+    },
+    pendingBattles: async () => h.pending,
+    settleBattle: async (uid, b) => {
+      h.calls.push(['settle', b.id]);
+      return b.attackerWon ? -b.amount : b.amount;
+    },
     upgradeTrack: async (uid, t, id) => { h.calls.push(['upgrade', id]); return 2; },
     markAttempt: async () => { h.calls.push(['attempt']); },
     resolveEscape: async (uid, t, misses) => {
@@ -50,6 +58,7 @@ vi.mock('../../utils/turtle', async (importOriginal) => {
 });
 
 const { default: TurtleTycoonGame } = await import('../../pages/games/turtle/TurtleTycoonGame');
+const realModel = await vi.importActual('../../utils/turtle');
 
 const HOUR = 3600000;
 const turtle = (over = {}) => ({
@@ -58,7 +67,7 @@ const turtle = (over = {}) => ({
   collectedAt: { toMillis: () => Date.now() - 3 * HOUR }, ...over,
 });
 
-beforeEach(() => { h.turtle = null; h.coins = 500000; h.calls = []; });
+beforeEach(() => { h.turtle = null; h.coins = 500000; h.calls = []; h.claim = null; h.pending = []; });
 const body = () => document.body.textContent;
 
 describe('the hatchery, for somebody with no turtle', () => {
@@ -287,5 +296,94 @@ describe('away on a quest', () => {
     render(<TurtleTycoonGame />);
     await waitFor(() => expect(body()).toMatch(/Away/));
     expect(body()).not.toMatch(/Welcome him home/);
+  });
+});
+
+/**
+ * BATTLES. Two screens, and they carry the two halves of a transfer that the
+ * security rules cannot join up — so what each one says has to be right, or a
+ * player is told they gained coins nobody lost.
+ */
+describe('meeting another turtle on the road', () => {
+  const home = () => turtle({
+    quest: { tier: 'short', startedAt: { toMillis: () => Date.now() - 5 * HOUR }, ms: 2 * HOUR },
+  });
+  const claimWith = (battle, coins) => ({
+    coins, mishap: false, lost: 0, tier: real().tierById('day'), battle,
+  });
+  const real = () => realModel;
+
+  it('MOUNTS the reward card after a fight that was won, and adds both amounts', async () => {
+    h.turtle = home();
+    h.claim = claimWith(
+      { attackerWon: true, amount: 4200, defenderTurtle: 'Bandit', chance: 0.72 }, 900);
+    render(<TurtleTycoonGame />);
+    await waitFor(() => expect(screen.getByText('Welcome him home')).toBeTruthy());
+    fireEvent.click(screen.getByText('Welcome him home'));
+    // The haul AND the spoils — they are two writes, and one number to the
+    // player. Showing only the haul would make the robbery look free.
+    await waitFor(() => expect(body()).toMatch(/\+5,100/));
+    expect(body()).toMatch(/Bandit/);
+    expect(body()).toMatch(/72%/);
+  });
+
+  it('MOUNTS it after a fight that was lost, and shows nothing gained', async () => {
+    h.turtle = home();
+    h.claim = claimWith(
+      { attackerWon: false, amount: 900, defenderTurtle: 'Bandit', chance: 0.3 }, 0);
+    render(<TurtleTycoonGame />);
+    await waitFor(() => expect(screen.getByText('Welcome him home')).toBeTruthy());
+    fireEvent.click(screen.getByText('Welcome him home'));
+    await waitFor(() => expect(body()).toMatch(/Robbed on the road/i));
+    expect(body()).toMatch(/\+0/);
+    expect(body()).toMatch(/went with them/i);
+  });
+
+  it('still shows an ordinary completion when nobody was met', async () => {
+    h.turtle = home();
+    render(<TurtleTycoonGame />);
+    await waitFor(() => expect(screen.getByText('Welcome him home')).toBeTruthy());
+    fireEvent.click(screen.getByText('Welcome him home'));
+    await waitFor(() => expect(body()).toMatch(/complete/i));
+    expect(body()).not.toMatch(/Robbed on the road/i);
+    expect(body()).not.toMatch(/vs/);
+  });
+});
+
+describe('fights that happened while the app was shut', () => {
+  it('MOUNTS the report, settles every one of them, and nets them up', async () => {
+    h.turtle = turtle();
+    h.pending = [
+      { id: 'b1', attackerWon: true, amount: 3000, attackerTurtle: 'Bandit', defenderTurtle: 'Shelly' },
+      { id: 'b2', attackerWon: false, amount: 500, attackerTurtle: 'Nibs', defenderTurtle: 'Shelly' },
+    ];
+    render(<TurtleTycoonGame />);
+    await waitFor(() => expect(body()).toMatch(/2 fights while you were away/i));
+    // Settled BEFORE the card is shown. A card the player could dismiss first
+    // would be a card they could dismiss to avoid paying.
+    expect(h.calls).toContainEqual(['settle', 'b1']);
+    expect(h.calls).toContainEqual(['settle', 'b2']);
+    expect(body()).toMatch(/-3,000/);
+    expect(body()).toMatch(/\+500/);
+  });
+
+  it('says nothing at all when there were none', async () => {
+    h.turtle = turtle();
+    render(<TurtleTycoonGame />);
+    await waitFor(() => expect(body()).toMatch(/Shelly/));
+    expect(body()).not.toMatch(/while you were away/i);
+  });
+
+  it('reports it on the capture screen too, where the rest of the game is hidden', async () => {
+    // The captured screen takes over everything. A robbery reported only on
+    // the home screen would be invisible to a player whose turtle is in a net.
+    h.turtle = turtle({
+      quest: { tier: 'epic', startedAt: { toMillis: () => Date.now() - 30 * HOUR }, ms: 24 * HOUR, captured: true },
+    });
+    h.pending = [
+      { id: 'b1', attackerWon: true, amount: 3000, attackerTurtle: 'Bandit', defenderTurtle: 'Shelly' },
+    ];
+    render(<TurtleTycoonGame />);
+    await waitFor(() => expect(body()).toMatch(/while you were away/i));
   });
 });

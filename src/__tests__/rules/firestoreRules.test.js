@@ -28,7 +28,7 @@ import fs from 'fs';
 import { initializeTestEnvironment } from '@firebase/rules-unit-testing';
 import {
   doc, getDoc, setDoc, updateDoc, deleteDoc, increment, serverTimestamp,
-  arrayUnion, arrayRemove,
+  arrayUnion, arrayRemove, collection, query, where, limit, getDocs,
 } from 'firebase/firestore';
 
 let env;
@@ -580,14 +580,40 @@ describe('the turtle', () => {
     expect(await create(as(PLAYER), OTHER, base())).toBe('denied');
   });
 
-  it('is readable by its owner and an admin, and nobody else', async () => {
+  it('is readable by anybody signed in, which is what battles need', async () => {
+    // Opened up when turtle-vs-turtle arrived: picking an opponent means
+    // reading turtles that are out on the road. What it exposes is a name,
+    // four ranks, a colour and a quest — a roster. Balances, emails and
+    // inventories live on the user doc and are as closed as they ever were.
     await seed('turtles', PLAYER, hatched());
     const read = async (db) => {
       try { await getDoc(doc(db, 'turtles', PLAYER)); return 'allowed'; } catch { return 'denied'; }
     };
     expect(await read(as(PLAYER))).toBe('allowed');
     expect(await read(as('admin', ADMIN_EMAIL))).toBe('allowed');
-    expect(await read(as(OTHER))).toBe('denied');
+    expect(await read(as(OTHER))).toBe('allowed');
+  });
+
+  it('lets anybody LIST the turtles out on the road, which is how an opponent is found', async () => {
+    // Filtered on `quest.tier` rather than on `quest`, because Firestore's
+    // automatic indexes cover map subfields and not the map itself — and this
+    // project ships rules but no indexes, so a hand-built one is not available.
+    await seed('turtles', PLAYER, hatched({
+      quest: { tier: 'epic', startedAt: new Date(), ms: 86400000 },
+    }));
+    await seed('turtles', OTHER, hatched());   // at home, so not a candidate
+    const q = query(collection(as(OTHER), 'turtles'),
+      where('quest.tier', 'in', ['short', 'day', 'long', 'epic']), limit(30));
+    const snap = await getDocs(q);
+    expect(snap.size).toBe(1);
+    expect(snap.docs[0].id).toBe(PLAYER);
+  });
+
+  it('is still WRITEABLE only by its owner', async () => {
+    // The read opened; the write did not. This is the half that matters.
+    await seed('turtles', PLAYER, hatched());
+    expect(await upd(as(OTHER), PLAYER, { name: 'Stolen' })).toBe('denied');
+    expect(await upd(as(OTHER), PLAYER, { fortune: 10 })).toBe('denied');
   });
 
   describe('sending him out', () => {
@@ -807,6 +833,198 @@ describe('the turtle', () => {
       expect(await attempt(as(PLAYER), 'users', PLAYER, {
         coins: increment(2500), ttUpgradeAt: serverTimestamp(),
       })).toBe('denied');
+    });
+
+    it('pays battle spoils, and rate-limits them like a quest', async () => {
+      await seed('users', PLAYER, { coins: 500, ttBattleAt: agoSeconds(9000) });
+      expect(await attempt(as(PLAYER), 'users', PLAYER, {
+        coins: increment(60000), ttBattleAt: serverTimestamp(),
+      })).toBe('allowed');
+      // A battle needs a quest, and no quest is shorter than eighty minutes
+      // even for the fastest turtle — so this is the clock that bounds a
+      // forged one.
+      await seed('users', PLAYER, { coins: 500, ttBattleAt: agoSeconds(60) });
+      expect(await attempt(as(PLAYER), 'users', PLAYER, {
+        coins: increment(60000), ttBattleAt: serverTimestamp(),
+      })).toBe('denied');
+    });
+
+    it('refuses spoils bigger than any satchel could hold', async () => {
+      await seed('users', PLAYER, { coins: 500, ttBattleAt: agoSeconds(9000) });
+      expect(await attempt(as(PLAYER), 'users', PLAYER, {
+        coins: increment(75001), ttBattleAt: serverTimestamp(),
+      })).toBe('denied');
+    });
+
+    it('lets a robbed player pay up straight away, with no cooldown at all', async () => {
+      // The debit half. It needs no cooldown and no proof, because coins going
+      // DOWN can only ever cost the writer — and it must not be rate-limited,
+      // or a player robbed twice in an hour could not settle the second one.
+      await seed('users', PLAYER, { coins: 500000, ttBattleAt: agoSeconds(5) });
+      expect(await attempt(as(PLAYER), 'users', PLAYER, {
+        coins: increment(-4000), ttBattleAt: serverTimestamp(),
+      })).toBe('allowed');
+      expect(await attempt(as(PLAYER), 'users', PLAYER, {
+        coins: increment(-4000), ttBattleAt: serverTimestamp(),
+      })).toBe('allowed');
+    });
+
+    it('refuses a battle write that moves nothing, so a stamp cannot be reset for free', async () => {
+      // The stamp is the cooldown clock. A zero-coin write would let a forger
+      // park it wherever they liked.
+      await seed('users', PLAYER, { coins: 500, ttBattleAt: agoSeconds(9000) });
+      expect(await attempt(as(PLAYER), 'users', PLAYER, {
+        coins: increment(0), ttBattleAt: serverTimestamp(),
+      })).toBe('denied');
+    });
+
+    it('refuses a battle write with a client-chosen stamp', async () => {
+      await seed('users', PLAYER, { coins: 500, ttBattleAt: agoSeconds(9000) });
+      expect(await attempt(as(PLAYER), 'users', PLAYER, {
+        coins: increment(4000), ttBattleAt: agoSeconds(-99999),
+      })).toBe('denied');
+    });
+  });
+
+  // ── THE RECEIPT ───────────────────────────────────────────────────────────
+  // A battle document is the only thing joining the two players. It cannot
+  // make the transfer enforceable — rules see one document at a time — so what
+  // it does instead is make every one attributable, immutable and small.
+  describe('the battle receipt', () => {
+    const receipt = (over = {}) => ({
+      attackerUid: PLAYER, attackerTurtle: 'Shelly',
+      defenderUid: OTHER, defenderTurtle: 'Nibs',
+      attackerWon: true, amount: 4000, tier: 'day',
+      settled: false, unsettledFor: OTHER, createdAt: serverTimestamp(), ...over,
+    });
+    const write = async (db, id, data) => {
+      try { await setDoc(doc(db, 'battles', id), data); return 'allowed'; }
+      catch { return 'denied'; }
+    };
+
+    it('is written by the raider', async () => {
+      expect(await write(as(PLAYER), 'b1', receipt())).toBe('allowed');
+    });
+
+    it("REFUSES ONE SIGNED IN SOMEBODY ELSE'S NAME", async () => {
+      // Without this a player could invent robberies committed by anyone, and
+      // the coin tracker would have no way to tell whose they were.
+      expect(await write(as(PLAYER), 'b1', receipt({ attackerUid: OTHER }))).toBe('denied');
+    });
+
+    it('refuses one where you rob yourself', async () => {
+      expect(await write(as(PLAYER), 'b1', receipt({ defenderUid: PLAYER }))).toBe('denied');
+    });
+
+    it('refuses one worth more than a satchel could hold', async () => {
+      // Has to agree with the user-doc ceiling exactly, or the biggest
+      // legitimate robbery in the game is refused on one side and allowed on
+      // the other.
+      expect(await write(as(PLAYER), 'b1', receipt({ amount: 75001 }))).toBe('denied');
+      expect(await write(as(PLAYER), 'b2', receipt({ amount: 75000 }))).toBe('allowed');
+      expect(await write(as(PLAYER), 'b3', receipt({ amount: -1 }))).toBe('denied');
+    });
+
+    it('refuses one back-dated, or already settled', async () => {
+      expect(await write(as(PLAYER), 'b1', receipt({ createdAt: agoSeconds(99999) }))).toBe('denied');
+      expect(await write(as(PLAYER), 'b2', receipt({ settled: true }))).toBe('denied');
+    });
+
+    it('REFUSES ONE WRITTEN PRE-BLANKED, WHICH WOULD HIDE IT FROM THE VICTIM', async () => {
+      // `unsettledFor` is what the victim's "what do I owe" query matches on.
+      // A raider who could write it empty — or point it at somebody else —
+      // would land a robbery the person paying for it never sees.
+      expect(await write(as(PLAYER), 'b1', receipt({ unsettledFor: '' }))).toBe('denied');
+      expect(await write(as(PLAYER), 'b2', receipt({ unsettledFor: PLAYER }))).toBe('denied');
+    });
+
+    it('refuses one for a quest that does not exist', async () => {
+      expect(await write(as(PLAYER), 'b1', receipt({ tier: 'infinite' }))).toBe('denied');
+    });
+
+    it('is read by both sides and by an admin, and by nobody else', async () => {
+      await seed('battles', 'b1', { ...receipt(), createdAt: new Date() });
+      const read = async (db) => {
+        try { await getDoc(doc(db, 'battles', 'b1')); return 'allowed'; } catch { return 'denied'; }
+      };
+      expect(await read(as(PLAYER))).toBe('allowed');
+      expect(await read(as(OTHER))).toBe('allowed');
+      expect(await read(as('admin', ADMIN_EMAIL))).toBe('allowed');
+      expect(await read(as('nosy'))).toBe('denied');
+    });
+
+    it('is settled by the victim, once', async () => {
+      await seed('battles', 'b1', { ...receipt(), createdAt: new Date() });
+      expect(await attempt(as(OTHER), 'battles', 'b1', {
+        settled: true, settledAt: serverTimestamp(), unsettledFor: '',
+      })).toBe('allowed');
+      // And never again — otherwise the winnings are claimable forever.
+      expect(await attempt(as(OTHER), 'battles', 'b1', {
+        settled: true, settledAt: serverTimestamp(), unsettledFor: '',
+      })).toBe('denied');
+    });
+
+    it('CANNOT BE SETTLED BY THE RAIDER, who would settle it before it was seen', async () => {
+      await seed('battles', 'b1', { ...receipt(), createdAt: new Date() });
+      expect(await attempt(as(PLAYER), 'battles', 'b1', {
+        settled: true, settledAt: serverTimestamp(), unsettledFor: '',
+      })).toBe('denied');
+    });
+
+    it('refuses a settlement that leaves it in the victim\'s open queue', async () => {
+      // The two flags have to move together. Marking it settled while leaving
+      // `unsettledFor` pointing at the victim would keep paying him out every
+      // visit; the settled check alone would not catch it, because the query
+      // never reads `settled`.
+      await seed('battles', 'b1', { ...receipt(), createdAt: new Date() });
+      expect(await attempt(as(OTHER), 'battles', 'b1', {
+        settled: true, settledAt: serverTimestamp(),
+      })).toBe('denied');
+    });
+
+    it('cannot be re-opened, or have its amount edited on the way through', async () => {
+      await seed('battles', 'b1', { ...receipt(), settled: true, unsettledFor: '', createdAt: new Date() });
+      expect(await attempt(as(OTHER), 'battles', 'b1', {
+        settled: false, settledAt: serverTimestamp(), unsettledFor: OTHER,
+      })).toBe('denied');
+      await seed('battles', 'b2', { ...receipt(), createdAt: new Date() });
+      expect(await attempt(as(OTHER), 'battles', 'b2', {
+        settled: true, settledAt: serverTimestamp(), unsettledFor: '', amount: 75000,
+      })).toBe('denied');
+    });
+
+    // ── THE QUERIES THEMSELVES ────────────────────────────────────────────
+    // Rules are not filters: a LIST is judged against every document it would
+    // return, so a query that reaches one document the caller may not read
+    // fails entirely rather than quietly skipping it. Every getDoc case above
+    // could pass while the query the game actually runs is refused, so the
+    // queries are run here as well.
+    it('lets a player LIST the battles he still owes', async () => {
+      await seed('battles', 'b1', { ...receipt(), createdAt: new Date() });
+      const q = query(collection(as(OTHER), 'battles'),
+        where('unsettledFor', '==', OTHER), limit(20));
+      const snap = await getDocs(q);
+      expect(snap.size).toBe(1);
+    });
+
+    it("REFUSES A LIST THAT WOULD REACH SOMEBODY ELSE'S BATTLES", async () => {
+      // The whole point of the marker: an unconstrained list is refused, so
+      // nobody can read the whole battle history of the game.
+      await seed('battles', 'b1', { ...receipt(), createdAt: new Date() });
+      let outcome = 'allowed';
+      try { await getDocs(query(collection(as('nosy'), 'battles'), limit(20))); }
+      catch { outcome = 'denied'; }
+      expect(outcome).toBe('denied');
+    });
+
+    it('is removed only by an admin', async () => {
+      await seed('battles', 'b1', { ...receipt(), createdAt: new Date() });
+      const del = async (db) => {
+        try { await deleteDoc(doc(db, 'battles', 'b1')); return 'allowed'; } catch { return 'denied'; }
+      };
+      expect(await del(as(PLAYER))).toBe('denied');
+      expect(await del(as(OTHER))).toBe('denied');
+      expect(await del(as('admin', ADMIN_EMAIL))).toBe('allowed');
     });
   });
 });
@@ -1084,6 +1302,8 @@ describe('the 1000-expression budget', () => {
       { coins: increment(400), slotsLastSpinAt: serverTimestamp(), gambDay: gambDay(), gambNet: 400 }],
     'a Word Hunt payout': [{ coins: 500 },
       { coins: increment(120), whFunLastAwardAt: serverTimestamp(), whFunDate: '2026-08-11', whFunEarnedToday: 120 }],
+    'battle spoils': [{ coins: 500, ttBattleAt: new Date(Date.now() - 9000000) },
+      { coins: increment(4000), ttBattleAt: serverTimestamp() }],
     'a golf for-fun payout': [{ coins: 500 },
       { coins: increment(45), dgLastHoleAwardAt: serverTimestamp(),
         dgFunDate: new Date().toLocaleDateString('en-CA', { timeZone: 'America/Chicago' }),

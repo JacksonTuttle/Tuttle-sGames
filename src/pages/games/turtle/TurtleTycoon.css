@@ -284,6 +284,64 @@
 }
 .tt-modal-sub { font-size: 0.8rem; opacity: 0.7; line-height: 1.5; }
 
+/* ── The road home: fights, and the ones that happened while you were out ──
+   Bordered rather than tinted so the same block reads on both outcomes — the
+   colour carries the news and the layout stays put, which is what stops a
+   robbery looking like a different modal than a victory. */
+.tt-battle {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  padding: 11px 13px;
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.24);
+  border-left: 4px solid #7ede9a;
+}
+.tt-battle.lost { border-left-color: #f0a35e; }
+.tt-battle-line {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  font-size: 0.92rem;
+}
+.tt-vs {
+  font-size: 0.68rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  opacity: 0.55;
+}
+.tt-battle-odds { font-size: 0.7rem; opacity: 0.55; }
+
+.tt-news {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  max-height: 190px;
+  overflow-y: auto;
+}
+.tt-news-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  text-align: left;
+  font-size: 0.78rem;
+  padding: 8px 11px;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.24);
+  border-left: 4px solid #7ede9a;
+}
+.tt-news-row.lost { border-left-color: #f0a35e; }
+.tt-news-coins {
+  font-variant-numeric: tabular-nums;
+  color: #7ede9a;
+  white-space: nowrap;
+}
+.tt-news-row.lost .tt-news-coins { color: #f0a35e; }
+
 /* ── Odds and ends ───────────────────────────────────────────────────────── */
 .tt-empty { padding: 30px 16px; text-align: center; font-size: 0.88rem; opacity: 0.6; }
 .tt-upgrades { display: flex; flex-direction: column; }

@@ -95,10 +95,34 @@ export default function TurtleRules() {
         rarer and widens the gap you are aiming at.
       </p>
 
+      <h3>Turtle vs turtle</h3>
+      <p>
+        Turtles <strong>meet each other out on the road</strong>. When yours does, they
+        fight over what they are carrying — and the winner walks off with it.
+      </p>
+      <p>
+        <strong>Only the satchel is ever at stake, never your balance.</strong> What a
+        turtle is carrying is that quest's haul, counted up as he travels: he sets off
+        with nothing on him and arrives with the lot. So a turtle twenty hours into a
+        Great Voyage is worth robbing, and one you brought home an hour ago is not —
+        which is a real reason to come back early.
+      </p>
+      <p>
+        <strong>Shell</strong> decides a fight, with <strong>Speed</strong> helping;
+        Fortune counts for nothing, so a rich turtle is a target rather than a warrior.
+        Nobody is ever hopeless and nobody is ever certain — a beginner still wins about
+        one fight in ten against a fully-upgraded turtle.
+      </p>
+      <p>
+        Fights that happened to <em>you</em> are settled the next time you open the game,
+        and you will be shown exactly who and how much. A robbery can never take more
+        than you had.
+      </p>
+
       <h3>Coming soon</h3>
       <p>
-        Turtles will <strong>meet each other</strong> out on the road and fight over
-        what is in their satchels.
+        Cosmetics worth showing off, and a leaderboard for the turtles winning the most
+        out on the road.
       </p>
     </div>
   );

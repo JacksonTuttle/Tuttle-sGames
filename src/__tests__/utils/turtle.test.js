@@ -415,3 +415,119 @@ describe('naming him', () => {
     expect(t.validateTurtleName('<script>')).toMatch(/letters/i);
   });
 });
+
+/**
+ * TURTLE VS TURTLE.
+ *
+ * Two things are pinned here, and they are pinned because both have already
+ * been wrong once.
+ *
+ * The ODDS: the first version of fight() multiplied each side's power by a
+ * random factor, and the ranges did not overlap — a rank-1 turtle beat a maxed
+ * one exactly zero times in twenty thousand fights, while the comment above it
+ * promised one in ten. A comment cannot be run, so the numbers are asserted.
+ *
+ * The ACCOUNTING: a battle is a transfer that Firestore rules cannot enforce,
+ * so what bounds it is the size of the stake. Every path is checked against
+ * MAX_STEAL, and the log is checked to contain a line only where coins really
+ * moved — a line for a payout that never happened would break the balance
+ * audit for whichever player got robbed.
+ */
+describe('what a turtle is carrying', () => {
+  const out = (tierId, ms, ago) => turtle({
+    quest: { tier: tierId, ms, startedAt: { toMillis: () => Date.now() - ago } },
+  });
+
+  it('carries nothing the moment he sets off', () => {
+    expect(t.carrying(out('day', 6 * HOUR, 0))).toBe(0);
+  });
+
+  it('carries the whole haul once the quest is done', () => {
+    const him = out('day', 6 * HOUR, 6 * HOUR);
+    expect(t.carrying(him)).toBe(t.questHaul(t.tierById('day'), him));
+  });
+
+  it('carries it pro-rata in between — half way is half the haul', () => {
+    const him = out('day', 6 * HOUR, 3 * HOUR);
+    const full = t.questHaul(t.tierById('day'), him);
+    expect(t.carrying(him)).toBeGreaterThan(full * 0.45);
+    expect(t.carrying(him)).toBeLessThan(full * 0.55);
+  });
+
+  it('carries nothing when he is home, and nothing when he is captured', () => {
+    expect(t.carrying(turtle())).toBe(0);
+    const held = out('day', 6 * HOUR, 6 * HOUR);
+    held.quest.captured = true;
+    expect(t.carrying(held)).toBe(0);
+  });
+
+  it('never carries more than one battle is allowed to move', () => {
+    // The rules cap a battle credit at MAX_STEAL. If a maxed turtle on the
+    // dearest quest could carry more than that, the biggest legitimate robbery
+    // in the game would be silently refused by the server.
+    const rich = maxed();
+    rich.quest = { tier: 'epic', ms: 24 * HOUR, startedAt: { toMillis: () => Date.now() - 24 * HOUR } };
+    expect(t.carrying(rich)).toBeLessThanOrEqual(t.MAX_STEAL);
+  });
+});
+
+describe('the odds of a fight', () => {
+  const rank = (n) => turtle({ fortune: n, speed: n, shell: n, satchel: n });
+
+  it('is an even fight between equals', () => {
+    expect(t.winChance(rank(5), rank(5))).toBeCloseTo(0.5, 6);
+  });
+
+  it('favours the stronger turtle, and by more the bigger the gap', () => {
+    const near = t.winChance(rank(6), rank(5));
+    const far = t.winChance(rank(10), rank(1));
+    expect(near).toBeGreaterThan(0.5);
+    expect(far).toBeGreaterThan(near);
+  });
+
+  it('leaves a beginner about one fight in ten against a maxed turtle', () => {
+    // The number the sharpness constant was tuned to hit. A straight ratio
+    // would have paid a beginner nearly one in five, which is a poor return on
+    // ten million coins of upgrades; nothing at all would make the whole
+    // system a tax on new players.
+    const p = t.winChance(rank(1), rank(10));
+    expect(p).toBeGreaterThan(0.08);
+    expect(p).toBeLessThan(0.13);
+  });
+
+  it('never makes either side hopeless or certain', () => {
+    // A battle you cannot win is a tax with a cutscene; one you cannot lose
+    // makes the game pointless for everybody below you.
+    expect(t.winChance(rank(1), rank(10))).toBeGreaterThanOrEqual(t.BATTLE_FLOOR);
+    expect(t.winChance(rank(10), rank(1))).toBeLessThanOrEqual(1 - t.BATTLE_FLOOR);
+  });
+
+  it('ignores Fortune — a rich turtle is a target, not a warrior', () => {
+    const rich = turtle({ fortune: 10, speed: 1, shell: 1, satchel: 10 });
+    expect(t.battlePower(rich)).toBe(t.battlePower(turtle()));
+  });
+
+  it('rolls against exactly that chance', () => {
+    const mine = rank(5), theirs = rank(5);
+    const p = t.winChance(mine, theirs);
+    expect(t.fight(mine, theirs, () => p - 0.0001).won).toBe(true);
+    expect(t.fight(mine, theirs, () => p + 0.0001).won).toBe(false);
+  });
+
+  it('actually produces those odds over many rolls, not just on paper', () => {
+    // The check the first implementation would have failed. winChance() is
+    // arithmetic; this runs the dice.
+    let wins = 0;
+    for (let i = 0; i < 20000; i++) if (t.fight(rank(1), rank(10)).won) wins++;
+    expect(wins / 20000).toBeGreaterThan(0.07);
+    expect(wins / 20000).toBeLessThan(0.14);
+  });
+
+  it('meets somebody more often on a rougher road, but never most of the time', () => {
+    expect(t.encounterChance(t.tierById('epic')))
+      .toBeGreaterThan(t.encounterChance(t.tierById('short')));
+    for (const tr of t.QUEST_TIERS) {
+      expect(t.encounterChance(tr)).toBeLessThanOrEqual(0.45);
+    }
+  });
+});

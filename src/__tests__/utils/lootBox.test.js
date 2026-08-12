@@ -383,7 +383,11 @@ describe('rollLootBox', () => {
       for (let i = 0; i < runs; i++) total += rollLootBox(tier, owned, rand).coins;
       expect(total / runs, `${tier.id} is profitable to farm`).toBeLessThan(tier.price);
     }
-  });
+    // Twenty thousand rolls per tier against the whole catalogue, and the
+    // default five seconds is not enough for it since reachUpItems started
+    // walking upward through the bands. The run count is the statistical
+    // power of the check, so the timeout moves rather than the sample.
+  }, 60000);
 });
 
 describe('firestore.rules agreement', () => {
@@ -725,7 +729,7 @@ describe('items are the usual outcome', () => {
       expect(total / runs, `${tier.id} is profitable to farm with a full inventory`)
         .toBeLessThan(tier.price);
     }
-  });
+  }, 60000);
 
   it('tries bands from tightest to widest, ceiling last', () => {
     expect(ITEM_VALUE_BANDS[0]).toBeGreaterThan(ITEM_VALUE_BANDS[ITEM_VALUE_BANDS.length - 1]);

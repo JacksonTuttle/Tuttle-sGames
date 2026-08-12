@@ -1,0 +1,315 @@
+/**
+ * turtleBattle.test.js — the writes a robbery makes, and the ones it must not.
+ *
+ * A battle is a transfer between two players' balances, and Firestore rules
+ * cannot enforce a transfer: they judge one document at a time, so nothing in
+ * the rules can tie "he was paid" to "she was docked". Everything that makes
+ * this safe therefore lives in what the CLIENT writes and how big it is
+ * allowed to be, which means it lives here.
+ *
+ * Four things are checked, and each of them is a real way this could go wrong:
+ *
+ *   · the raider's spoils go in their own write, under their own stamp, so
+ *     they are bounded separately from the quest haul rather than forcing the
+ *     quest ceiling up for every player in the game;
+ *   · a LOST battle writes no coin line at all, because nothing moved — a line
+ *     for a payout that never happened would break the balance audit for
+ *     exactly the player who was robbed;
+ *   · a settlement can never push somebody below zero, and can never be
+ *     applied twice;
+ *   · and nothing on any path can move more than MAX_STEAL, which is the one
+ *     number the rules and this file have to agree on.
+ */
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+
+vi.mock('../../firebase', () => ({ db: {}, auth: { currentUser: null } }));
+vi.mock('../../utils/guest', () => ({ isGuest: () => false }));
+
+const h = vi.hoisted(() => ({
+  updates: [], adds: [], logs: [], balance: 1000000, roster: [], defenderBattles: [],
+}));
+
+vi.mock('../../utils/coinLog', () => ({
+  logCoins: (line) => { h.logs.push(line); return Promise.resolve(true); },
+}));
+
+vi.mock('firebase/firestore', () => ({
+  doc: (_db, col, id) => ({ col, id }),
+  collection: (_db, col) => ({ col }),
+  query: (base, ...parts) => ({ ...base, parts }),
+  where: (field, op, value) => ({ field, op, value }),
+  limit: (n) => ({ limitTo: n }),
+  updateDoc: async (ref, data) => { h.updates.push({ ref, data }); },
+  addDoc: async (ref, data) => { h.adds.push({ ref, data }); return { id: 'battle1' }; },
+  getDoc: async () => ({ exists: () => true, data: () => ({ coins: h.balance }) }),
+  getDocs: async (q) => {
+    // The two queries this module makes are told apart by what they filter on,
+    // the same way Firestore itself would.
+    const fields = (q.parts || []).map(p => p.field).filter(Boolean);
+    const rows = fields.includes('unsettledFor') ? h.defenderBattles : h.roster;
+    return { forEach: (fn) => rows.forEach(r => fn({ id: r.id ?? r.uid, data: () => r })) };
+  },
+  setDoc: vi.fn(), deleteDoc: vi.fn(), onSnapshot: vi.fn(),
+  increment: (n) => ({ inc: n }),
+  serverTimestamp: () => ({ server: true }),
+}));
+
+const t = await import('../../utils/turtle');
+
+const HOUR = 3600000;
+const turtle = (over = {}) => ({
+  name: 'Shelly', color: 'moss', pattern: 'plates',
+  fortune: 1, speed: 1, shell: 1, satchel: 1, quest: null, ...over,
+});
+
+/** A turtle standing on the doormat with a finished quest behind him. */
+const home = (over = {}) => turtle({
+  quest: { tier: 'day', ms: 6 * HOUR, startedAt: { toMillis: () => Date.now() - 7 * HOUR } },
+  ...over,
+});
+
+/** A turtle out on the road, part way through, carrying something. */
+const traveller = (uid, over = {}) => ({
+  uid, name: `T-${uid}`, fortune: 5, speed: 5, shell: 5, satchel: 5,
+  quest: { tier: 'epic', ms: 24 * HOUR, startedAt: { toMillis: () => Date.now() - 12 * HOUR } },
+  ...over,
+});
+
+/** rand() reading from a script, so each roll in a claim can be pinned
+ *  separately: mishap first, then the encounter, then the fight. */
+const script = (...values) => {
+  let i = 0;
+  return () => (i < values.length ? values[i++] : values[values.length - 1]);
+};
+const NO_MISHAP = 0.999;
+const MEET_SOMEBODY = 0;
+
+const coinWrites = () => h.updates.filter(u => u.ref.col === 'users' && 'coins' in u.data);
+const stamped = (key) => coinWrites().find(u => key in u.data);
+
+beforeEach(() => {
+  h.updates.length = 0; h.adds.length = 0; h.logs.length = 0;
+  h.roster.length = 0; h.defenderBattles.length = 0;
+  h.balance = 1000000;
+});
+
+describe('an ordinary claim, with nobody on the road', () => {
+  it('banks the haul and fights nothing', async () => {
+    const me = home();
+    const r = await t.claimQuest('me', me, script(NO_MISHAP, 0.999));
+    expect(r.battle).toBeFalsy();
+    expect(r.coins).toBe(t.questHaul(t.tierById('day'), me));
+    expect(stamped('ttQuestAt').data.coins).toEqual({ inc: r.coins });
+    expect(stamped('ttBattleAt')).toBeUndefined();
+    expect(h.adds).toHaveLength(0);
+  });
+
+  it('still banks the haul when an encounter rolls but nobody is out', async () => {
+    // The roster is empty. Meeting nobody must be an ordinary claim, not an
+    // error — a player must never be blocked from bringing his own turtle home
+    // because the opponent lookup came back empty.
+    const me = home();
+    const r = await t.claimQuest('me', me, script(NO_MISHAP, MEET_SOMEBODY));
+    expect(r.battle).toBeFalsy();
+    expect(r.coins).toBeGreaterThan(0);
+    expect(h.adds).toHaveLength(0);
+  });
+});
+
+describe('winning a fight on the way home', () => {
+  it('banks the haul and the spoils in two separate writes', async () => {
+    // Separate on purpose. Folding the spoils into the quest write would mean
+    // widening the quest ceiling to hold both, which raises what a forged
+    // PLAIN quest claim is worth for every player in the game, including the
+    // ones who never fight.
+    h.roster.push(traveller('victim'));
+    const me = home({ fortune: 10, speed: 10, shell: 10, satchel: 10 });
+    const r = await t.claimQuest('me', me, script(NO_MISHAP, MEET_SOMEBODY, 0));
+
+    expect(r.battle.attackerWon).toBe(true);
+    expect(r.coins).toBe(t.questHaul(t.tierById('day'), me));
+    expect(stamped('ttQuestAt').data.coins).toEqual({ inc: r.coins });
+    expect(stamped('ttBattleAt').data.coins).toEqual({ inc: r.battle.amount });
+    expect(r.battle.amount).toBe(t.carrying(h.roster[0]));
+  });
+
+  it('writes a receipt naming both sides', async () => {
+    h.roster.push(traveller('victim'));
+    const me = home({ shell: 10, speed: 10 });
+    await t.claimQuest('me', me, script(NO_MISHAP, MEET_SOMEBODY, 0));
+
+    expect(h.adds).toHaveLength(1);
+    const rec = h.adds[0].data;
+    expect(h.adds[0].ref.col).toBe('battles');
+    expect(rec.attackerUid).toBe('me');
+    expect(rec.defenderUid).toBe('victim');
+    expect(rec.attackerWon).toBe(true);
+    expect(rec.settled).toBe(false);
+    // Points at the victim, which is what puts it in his open queue.
+    expect(rec.unsettledFor).toBe('victim');
+    expect(rec.tier).toBe('day');
+    expect(Number.isInteger(rec.amount)).toBe(true);
+  });
+
+  it('logs the spoils apart from the haul', async () => {
+    h.roster.push(traveller('victim'));
+    await t.claimQuest('me', home({ shell: 10, speed: 10 }), script(NO_MISHAP, MEET_SOMEBODY, 0));
+    const sources = h.logs.map(l => l.source);
+    expect(sources).toContain('turtleQuest');
+    expect(sources).toContain('turtleBattle');
+  });
+});
+
+describe('losing a fight on the way home', () => {
+  const loseIt = () => t.claimQuest('me', home(), script(NO_MISHAP, MEET_SOMEBODY, 0.999));
+
+  it('banks nothing at all — the haul is what was fought over', async () => {
+    h.roster.push(traveller('bandit', { fortune: 10, speed: 10, shell: 10, satchel: 10 }));
+    const r = await loseIt();
+    expect(r.battle.attackerWon).toBe(false);
+    expect(r.coins).toBe(0);
+    expect(coinWrites()).toHaveLength(0);
+  });
+
+  it('writes NO coin line, because no coins moved', async () => {
+    // The subtle one. A "you lost 900" line reads well on the tracker and
+    // would be wrong: the tracker rebuilds a balance by adding its lines up,
+    // and a line for a payout that never happened would make every robbed
+    // player fail the balance audit.
+    h.roster.push(traveller('bandit', { fortune: 10, speed: 10, shell: 10, satchel: 10 }));
+    await loseIt();
+    expect(h.logs).toHaveLength(0);
+  });
+
+  it('still clears the quest, so the loss cannot be re-rolled', async () => {
+    h.roster.push(traveller('bandit', { fortune: 10, speed: 10, shell: 10, satchel: 10 }));
+    await loseIt();
+    const turtleWrite = h.updates.find(u => u.ref.col === 'turtles');
+    expect(turtleWrite.data.quest).toBeNull();
+  });
+
+  it('records the haul as what the winner is owed', async () => {
+    h.roster.push(traveller('bandit', { fortune: 10, speed: 10, shell: 10, satchel: 10 }));
+    const me = home();
+    await loseIt();
+    expect(h.adds[0].data.amount).toBe(t.questHaul(t.tierById('day'), me));
+  });
+});
+
+describe('nothing on any path may move more than one haul', () => {
+  it('caps the spoils at MAX_STEAL even against the richest possible turtle', async () => {
+    const rich = traveller('rich', { fortune: 10, speed: 10, shell: 10, satchel: 10 });
+    rich.quest = { tier: 'epic', ms: 24 * HOUR, startedAt: { toMillis: () => Date.now() - 48 * HOUR } };
+    h.roster.push(rich);
+    const me = home({ fortune: 10, speed: 10, shell: 10, satchel: 10 });
+    const r = await t.claimQuest('me', me, script(NO_MISHAP, MEET_SOMEBODY, 0));
+    expect(r.battle.amount).toBeLessThanOrEqual(t.MAX_STEAL);
+    expect(h.adds[0].data.amount).toBeLessThanOrEqual(t.MAX_STEAL);
+  });
+
+  it('caps a settlement at MAX_STEAL however large the document claims to be', async () => {
+    // The document is written by the other player. It is capped by the rules
+    // too, but a client that trusted it would be one rule change away from
+    // paying out whatever a forger typed.
+    await t.settleBattle('me', {
+      id: 'b1', attackerWon: false, amount: 99999999,
+      attackerTurtle: 'Big', defenderTurtle: 'Shelly',
+    });
+    expect(stamped('ttBattleAt').data.coins).toEqual({ inc: t.MAX_STEAL });
+  });
+});
+
+describe('settling up afterwards', () => {
+  it('pays the winner and marks the battle settled', async () => {
+    const paid = await t.settleBattle('me', {
+      id: 'b1', attackerWon: false, amount: 4000,
+      attackerTurtle: 'Bandit', defenderTurtle: 'Shelly',
+    });
+    expect(paid).toBe(4000);
+    expect(stamped('ttBattleAt').data.coins).toEqual({ inc: 4000 });
+    const flip = h.updates.find(u => u.ref.col === 'battles');
+    expect(flip.data.settled).toBe(true);
+    expect(h.logs[0].source).toBe('turtleBattle');
+    expect(h.logs[0].amount).toBe(4000);
+  });
+
+  it('docks the loser', async () => {
+    const paid = await t.settleBattle('me', {
+      id: 'b1', attackerWon: true, amount: 4000,
+      attackerTurtle: 'Bandit', defenderTurtle: 'Shelly',
+    });
+    expect(paid).toBe(-4000);
+    expect(stamped('ttBattleAt').data.coins).toEqual({ inc: -4000 });
+    expect(h.logs[0].amount).toBe(-4000);
+  });
+
+  it('never docks somebody below zero', async () => {
+    // A player who opens the game to a balance of minus forty thousand has
+    // been handed a bill, not a game.
+    h.balance = 120;
+    const paid = await t.settleBattle('me', {
+      id: 'b1', attackerWon: true, amount: 4000,
+      attackerTurtle: 'Bandit', defenderTurtle: 'Shelly',
+    });
+    expect(paid).toBe(-120);
+    expect(stamped('ttBattleAt').data.coins).toEqual({ inc: -120 });
+  });
+
+  it('settles a battle it could not collect on, so it stops coming back', async () => {
+    h.balance = 0;
+    await t.settleBattle('me', {
+      id: 'b1', attackerWon: true, amount: 4000,
+      attackerTurtle: 'Bandit', defenderTurtle: 'Shelly',
+    });
+    expect(coinWrites()).toHaveLength(0);
+    expect(h.logs).toHaveLength(0);
+    expect(h.updates.find(u => u.ref.col === 'battles').data.settled).toBe(true);
+  });
+
+  it('asks for open battles with ONE equality filter, which is all Firestore will index here', async () => {
+    // Two filters would be a composite index, and this project deploys rules
+    // but no indexes — so `unsettledFor` carries both facts at once: whose
+    // battle it is, and that it is still open.
+    h.defenderBattles.push({ id: 'b1', attackerWon: true, amount: 10 });
+    const list = await t.pendingBattles('me');
+    expect(list).toHaveLength(1);
+    expect(list[0].id).toBe('b1');
+  });
+
+  it('blanks the open-queue marker when it settles, so it never comes back', async () => {
+    await t.settleBattle('me', {
+      id: 'b1', attackerWon: true, amount: 4000,
+      attackerTurtle: 'Bandit', defenderTurtle: 'Shelly',
+    });
+    const flip = h.updates.find(u => u.ref.col === 'battles');
+    expect(flip.data.unsettledFor).toBe('');
+    expect(flip.data.settled).toBe(true);
+  });
+});
+
+describe('picking somebody to fight', () => {
+  it('never picks you', async () => {
+    h.roster.push(traveller('me'));
+    expect(await t.findOpponent('me')).toBeNull();
+  });
+
+  it('skips a turtle who is already captured — he has troubles of his own', async () => {
+    const held = traveller('held');
+    held.quest.captured = true;
+    h.roster.push(held);
+    expect(await t.findOpponent('me')).toBeNull();
+  });
+
+  it('skips a turtle carrying nothing, because robbing him would pay nothing', async () => {
+    h.roster.push(traveller('fresh', {
+      quest: { tier: 'epic', ms: 24 * HOUR, startedAt: { toMillis: () => Date.now() } },
+    }));
+    expect(await t.findOpponent('me')).toBeNull();
+  });
+
+  it('picks one of the turtles who is genuinely out', async () => {
+    h.roster.push(traveller('a'), traveller('b'));
+    const foe = await t.findOpponent('me', Date.now(), () => 0.9);
+    expect(['a', 'b']).toContain(foe.uid);
+  });
+});

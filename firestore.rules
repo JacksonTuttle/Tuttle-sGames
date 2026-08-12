@@ -45,7 +45,7 @@ service cloud.firestore {
               // be able to declare any balance correct, which is the one way
               // to defeat the balance check without touching a coin.
               'auditBase', 'auditAt',
-              'ttAt', 'ttQuestAt', 'ttUpgradeAt', 'ttEscapeAt',
+              'ttAt', 'ttQuestAt', 'ttUpgradeAt', 'ttEscapeAt', 'ttBattleAt',
               'lootOpens', 'lootLastOpenAt',
               'slotsJackpotWonAt', 'slotsMiniWins', 'slotsMinorWins', 'slotsMajorWins', 'slotsGrandWins',
               'inventory', 'equipped', 'lastGolfRetryDate', 'lastRacerRetryDate',
@@ -654,6 +654,33 @@ service cloud.firestore {
         && dCoins <= 450000;
     }
 
+    // A BATTLE, SETTLED — the one turtle clause that moves coins in BOTH
+    // directions, because a robbery has two sides and only one of them can
+    // write to each balance.
+    //
+    // The debit needs no cooldown and no proof: coins going DOWN can only ever
+    // cost the writer, exactly as with buying a rank. The credit is the half
+    // that matters, and it is held to the same 75,000 the dearest quest is
+    // worth, on the same 80-minute clock — because a battle requires a quest,
+    // and a quest cannot be shorter than that even for the fastest turtle.
+    //
+    // Being honest about what this does NOT do: no rule can tie this credit to
+    // the battle it claims to come from, or to the debit on the other side.
+    // Rules see one document at a time (the same wall the marketplace is built
+    // around), so a determined forger can mint 75,000 an hour and a quarter
+    // here on top of what a quest claim already allows. That doubling is the
+    // whole price of the feature, it is why only the SATCHEL is ever at stake
+    // rather than a slice of anyone's balance, and it is why every battle
+    // writes a signed document the coin tracker can line the coins up against.
+    function isValidTurtleBattle(before, after) {
+      let dCoins = after.get('coins', 100) - before.get('coins', 100);
+      let prev = before.get('ttBattleAt', timestamp.date(1970, 1, 1));
+      return request.time == after.get('ttBattleAt', timestamp.date(1970, 1, 1))
+        && ((dCoins < 0 && dCoins >= -75000)
+            || (dCoins > 0 && dCoins <= 75000
+                && request.time > prev + duration.value(4800, 's')));
+    }
+
     function isValidGolfFunHoleAward(before, after) {
       let sameDay = before.get('dgFunDate', '') == after.get('dgFunDate', '');
       let prevEarned = sameDay ? before.get('dgFunEarnedToday', 0) : 0;
@@ -1160,6 +1187,7 @@ service cloud.firestore {
         || (affected.hasOnly(['coins', 'ttQuestAt']) && isValidTurtleQuest(before, after))
         || (affected.hasOnly(['coins', 'ttUpgradeAt']) && isValidTurtleUpgrade(before, after))
         || (affected.hasOnly(['coins', 'ttEscapeAt']) && isValidTurtleEscape(before, after))
+        || (affected.hasOnly(['coins', 'ttBattleAt']) && isValidTurtleBattle(before, after))
         || (affected.hasOnly(['chDate', 'chProg', 'chClaimed', 'chClaimedIds'])
               && isValidChallengeRollover(before, after))
         || (affected.hasOnly(['chDate', 'chProg']) && isValidChallengeProgress(before, after))
@@ -1404,11 +1432,16 @@ service cloud.firestore {
     // hanging a whole game off it would make every golf hole pay the cost of
     // turtle validation. See the header of src/utils/turtle.js.
     match /turtles/{ownerUid} {
-      // Yours, and an admin's. Battles will need to read other people's, and
-      // that is a change to make when battles exist rather than an opening
-      // left standing in the meantime.
-      allow read: if request.auth != null
-        && (request.auth.uid == ownerUid || isAdminEmail());
+      // Anybody signed in, and this opened up when battles arrived: picking an
+      // opponent means reading turtles that are out on the road right now, and
+      // the report afterwards names the turtle you fought.
+      //
+      // What that exposes is a name, four rank numbers, a colour and a quest —
+      // a roster, and nothing more. No balance, no email, no inventory; those
+      // live on the user document, which is as closed as it ever was. Writing
+      // is unchanged: still only your own, still only through the six shapes
+      // below.
+      allow read: if request.auth != null;
 
       // Hatching. Create-only, and every rank pinned to 1 — otherwise the
       // cheapest possible exploit is to delete nothing and simply hatch a
@@ -1432,6 +1465,79 @@ service cloud.firestore {
         && request.auth.uid == ownerUid
         && (isTurtleLook() || isTurtleQuestStart() || isTurtleQuestEnd()
             || isTurtleCollect() || isTurtleUpgrade() || isTurtleCapture());
+
+      allow delete: if isAdminEmail();
+    }
+
+    // ── BATTLES ──────────────────────────────────────────────────────────────
+    // One document per fight on the road. It is the ONLY thing joining the two
+    // players: the raider writes it when he claims a quest, and the victim
+    // reads it the next time he opens the game, pays or is paid, and flips it
+    // to settled.
+    //
+    // It exists because the transfer itself cannot be enforced. A rule cannot
+    // say "you may take 4,000 coins from him BECAUSE you beat him" — it sees
+    // one document at a time. So this is not proof, it is a RECEIPT: signed by
+    // the raider, immutable in every field that matters, capped at one full
+    // haul, and readable by both sides and by the coin tracker. A forger can
+    // still write one, but he cannot write it anonymously, cannot write it
+    // large, and cannot write it twice against the same claim without it
+    // showing up as battles no other turtle ever fought.
+    match /battles/{battleId} {
+      // The two people in the fight, and an admin auditing it.
+      //
+      // `unsettledFor` is listed even though it always equals `defenderUid` on
+      // an open battle, and it has to be. RULES ARE NOT FILTERS: a query is
+      // judged against the constraints it carries, and Firestore will not
+      // reason that "unsettledFor == me" implies "defenderUid == me". Without
+      // this line the game's own "what do I owe" query is refused outright —
+      // which the getDoc cases in the test suite could not see, and the query
+      // cases now do.
+      allow read: if request.auth != null
+        && (resource.data.get('attackerUid', '') == request.auth.uid
+            || resource.data.get('defenderUid', '') == request.auth.uid
+            || resource.data.get('unsettledFor', '') == request.auth.uid
+            || isAdminEmail());
+
+      // Signed by the raider, and by nobody else. `amount` is capped at one
+      // dearest-tier haul at full Fortune — the same 75,000 the user-document
+      // clause allows — so the two agree and a legitimate maximum robbery is
+      // not silently refused.
+      allow create: if request.auth != null && !isGuest()
+        && request.resource.data.get('attackerUid', '') == request.auth.uid
+        && request.resource.data.get('defenderUid', '') != request.auth.uid
+        && request.resource.data.get('defenderUid', '') != ''
+        && request.resource.data.keys().hasOnly(['attackerUid', 'attackerTurtle',
+             'defenderUid', 'defenderTurtle', 'attackerWon', 'amount', 'tier',
+             'settled', 'unsettledFor', 'createdAt'])
+        // `unsettledFor` holds the victim's uid until he settles up, and is
+        // blanked then. It exists so "battles I still owe" is ONE equality
+        // filter rather than two — this project ships rules but no indexes,
+        // so a composite index is not a thing it can deploy. Pinned to the
+        // defender so it cannot be written pre-blanked, which would hide a
+        // robbery from the only person who pays for it.
+        && request.resource.data.get('unsettledFor', '')
+             == request.resource.data.get('defenderUid', 'x')
+        && request.resource.data.get('attackerWon', 'x') is bool
+        && request.resource.data.get('amount', -1) is int
+        && request.resource.data.get('amount', -1) >= 0
+        && request.resource.data.get('amount', -1) <= 75000
+        && request.resource.data.get('tier', '') in ['short', 'day', 'long', 'epic']
+        && request.resource.data.get('settled', true) == false
+        && request.resource.data.get('createdAt', timestamp.date(1970, 1, 1)) == request.time;
+
+      // The victim settling up. Only he can, only these two fields move, and
+      // only false to true — otherwise a battle could be un-settled and the
+      // winnings claimed again, or the raider could quietly mark his own
+      // robbery paid before the victim ever saw it.
+      allow update: if request.auth != null
+        && resource.data.get('defenderUid', '') == request.auth.uid
+        && resource.data.get('settled', true) == false
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['settled', 'settledAt', 'unsettledFor'])
+        && request.resource.data.get('settled', false) == true
+        && request.resource.data.get('unsettledFor', 'x') == ''
+        && request.resource.data.get('settledAt', timestamp.date(1970, 1, 1)) == request.time;
 
       allow delete: if isAdminEmail();
     }
