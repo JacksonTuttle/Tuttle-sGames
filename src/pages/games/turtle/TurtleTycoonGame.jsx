@@ -25,7 +25,7 @@ import {
   TRACKS, SHELL_COLORS, PATTERNS, MAX_RANK, MAX_NAME_LEN,
   listenTurtle, createTurtle, customizeTurtle, collectSatchel, startQuest,
   claimQuest, upgradeTrack, questBoard, questRemaining, questDone, tierById,
-  pendingCoins, satchelCap, ratePerHour, questDuration, questHaul, mishapChance,
+  pendingCoins, satchelCap, ratePerHour, msUntilFull, questDuration, questHaul, mishapChance,
   upgradeCost, ranks, tsMillis, validateTurtleName, gearTier,
 } from '../../../utils/turtle';
 import '../golf/css/Golf.css';
@@ -194,7 +194,7 @@ export default function TurtleTycoonGame() {
           <div className="tt-note">
             {satchel >= cap
               ? 'Full — he has stopped collecting until you empty it.'
-              : `Full in ${human(((cap - satchel) / ratePerHour(turtle)) * 3600000)}`}
+              : `Full in ${human(msUntilFull(turtle, collectedAt, now))}`}
           </div>
           <button className="tt-btn tt-primary" disabled={busy || satchel <= 0} onClick={doCollect}>
             {satchel > 0 ? `Collect ${n(satchel)} coins` : 'Nothing to collect yet'}

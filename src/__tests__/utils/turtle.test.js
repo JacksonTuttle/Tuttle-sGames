@@ -126,6 +126,15 @@ describe('the satchel', () => {
     expect(t.pendingCoins(turtle(), now + 5000, now)).toBe(0);   // clock skew
   });
 
+  it('says when it will be full, and says now when it already is', () => {
+    // The screen used to work this out for itself, which is one arithmetic
+    // slip away from a countdown that disagrees with the bar above it.
+    const now = Date.now();
+    const hours = t.satchelCap(turtle()) / t.ratePerHour(turtle());
+    expect(t.msUntilFull(turtle(), now, now) / HOUR).toBeCloseTo(hours, 2);
+    expect(t.msUntilFull(turtle(), now - 99 * HOUR, now)).toBe(0);
+  });
+
   it('never exceeds what the security rule will allow', () => {
     // MAX_COLLECT is mirrored in firestore.rules. If the curves grew past it,
     // every collection by a maxed turtle would be silently refused — the game
