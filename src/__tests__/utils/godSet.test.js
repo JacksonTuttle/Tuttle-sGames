@@ -315,7 +315,8 @@ describe('an admin can see it and own it', () => {
     // in that list, so it arrives with everything else — nothing about the
     // 1/10,000 roll stands between an admin and looking at it.
     expect(LOOT_ITEMS.map(i => i.id)).toEqual(expect.arrayContaining(GOD_IDS));
-    expect(page).toContain('LOOT_ITEMS.map(i => i.id).filter(id => !owned.includes(id))');
+    expect(page).toContain('LOOT_ITEMS.map(i => i.id)');
+    expect(page).toContain('!owned.includes(id) && !listed.includes(id)');
   });
 
   it('lands through the admin clause rather than the loot-box one', () => {

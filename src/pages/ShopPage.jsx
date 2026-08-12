@@ -21,6 +21,7 @@ import { isAdmin } from '../utils/admin';
 import { freeBoxCount } from '../utils/challengeProgress';
 import ChallengeAdmin from '../components/ChallengeAdmin';
 import Marketplace from '../components/Marketplace';
+import { fetchMyListedItemIds } from '../utils/marketplace';
 import ItemPreview, { LootBoxPreview3D } from '../components/ItemPreview';
 import { dailyShopFor, isOnSale, isRotatingType, SHOP_SLOTS_PER_TYPE } from '../utils/dailyShop';
 import { todayDateStr } from '../utils/dailyGolf';
@@ -135,12 +136,29 @@ export default function ShopPage() {
   const grantedRef = useRef(false);
   useEffect(() => {
     if (!uid || !me || grantedRef.current || !isAdmin(auth.currentUser)) return;
-    const owned = me.inventory || [];
-    const missing = LOOT_ITEMS.map(i => i.id).filter(id => !owned.includes(id));
-    if (!missing.length) { grantedRef.current = true; return; }
     grantedRef.current = true;
-    updateDoc(doc(db, 'users', uid), { inventory: arrayUnion(...missing) })
-      .catch(e => console.error('Admin loot grant failed:', e));
+    (async () => {
+      // ANYTHING LISTED IS NOT MISSING — IT IS ESCROWED.
+      //
+      // Listing an item removes it from the inventory; that is the whole
+      // design, and it is what makes a listing safe. This grant used to see
+      // the gap and fill it, handing the seller back something they had
+      // already put up for sale. The seller then looked, to the rules, like
+      // somebody trying to sell a copy of a thing they still owned — which
+      // mktEscrowed() refuses — so every buy of that listing failed with
+      // "Missing or insufficient permissions" and no way to tell why.
+      const listed = await fetchMyListedItemIds(uid);
+      if (listed === null) return;   // couldn't read them: grant nothing
+      const owned = me.inventory || [];
+      const missing = LOOT_ITEMS.map(i => i.id)
+        .filter(id => !owned.includes(id) && !listed.includes(id));
+      if (!missing.length) return;
+      try {
+        await updateDoc(doc(db, 'users', uid), { inventory: arrayUnion(...missing) });
+      } catch (e) {
+        console.error('Admin loot grant failed:', e);
+      }
+    })();
   }, [uid, me]);
 
   // Guests browse the full catalogue with a zero balance — seeing what's

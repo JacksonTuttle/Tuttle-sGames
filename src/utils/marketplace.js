@@ -59,7 +59,7 @@
  * wrong person, so they are excluded — in the client AND in the rules.
  */
 import {
-  collection, doc, deleteDoc, getDoc, onSnapshot,
+  collection, doc, deleteDoc, getDoc, getDocs, onSnapshot, query, where,
   writeBatch, arrayUnion, arrayRemove, increment, serverTimestamp,
 } from 'firebase/firestore';
 import { db } from '../firebase';
@@ -110,6 +110,26 @@ const equippedWithout = (equipped, item) => {
   const slot = slotHolding(equipped, item);
   return slot ? { ...(equipped || {}), [slot]: null } : (equipped || {});
 };
+
+/**
+ * Commit a purchase, and turn the one refusal a player can actually hit into
+ * a sentence rather than "Missing or insufficient permissions".
+ *
+ * The rules refuse a sale whose seller still holds the item — that check is
+ * what stops a cancelled-but-undeleted listing selling a second copy. From the
+ * buyer's side there is nothing to see and nothing they can do about it, so
+ * the raw Firebase string was the worst possible thing to show them.
+ */
+async function commitOrExplain(batch) {
+  try {
+    await batch.commit();
+  } catch (e) {
+    if (e?.code === 'permission-denied') {
+      throw new Error('That listing is no longer valid — the seller has the item back. Ask them to put it up again.');
+    }
+    throw e;
+  }
+}
 
 function assertMember() {
   if (isGuest()) throw new Error('Create an account to trade');
@@ -215,7 +235,7 @@ export async function buyListing(uid, displayName, listing) {
     buyerName: displayName || 'Someone',
     soldAt: serverTimestamp(),
   });
-  await batch.commit();
+  await commitOrExplain(batch);
 }
 
 /**
@@ -249,7 +269,7 @@ export async function takeTrade(uid, displayName, listing) {
     buyerName: displayName || 'Someone',
     soldAt: serverTimestamp(),
   });
-  await batch.commit();
+  await commitOrExplain(batch);
 }
 
 /**
@@ -303,4 +323,27 @@ export function listenListings(callback) {
  *  the button says so. */
 export async function adminRemoveListing(listingId_) {
   await deleteDoc(doc(db, 'listings', listingId_));
+}
+
+
+/**
+ * The item ids this player currently has escrowed in listings.
+ *
+ * Exists for one caller: the admin catalogue grant, which hands an admin every
+ * loot item they are "missing" — and an item that is missing BECAUSE it is
+ * listed is not missing at all. Restoring it put the seller back in possession
+ * of something they had already escrowed, which is precisely the state
+ * mktEscrowed() refuses to sell, so every buy of that listing came back as
+ * "Missing or insufficient permissions" with nothing on screen to explain it.
+ */
+export async function fetchMyListedItemIds(uid) {
+  if (!uid) return [];
+  try {
+    const snap = await getDocs(query(collection(db, 'listings'), where('sellerUid', '==', uid)));
+    return snap.docs.map(d => d.data()?.itemId).filter(Boolean);
+  } catch {
+    // Unknown rather than empty: granting on a failed read is what caused the
+    // bug in the first place, so a read that fails grants nothing.
+    return null;
+  }
 }

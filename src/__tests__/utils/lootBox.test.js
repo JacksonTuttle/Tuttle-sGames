@@ -639,13 +639,16 @@ describe('admins hold every exclusive', () => {
 
   it('grants the whole set on sight, without opening boxes', () => {
     expect(shop).toContain('isAdmin(auth.currentUser)');
-    expect(shop).toContain('LOOT_ITEMS.map(i => i.id).filter(id => !owned.includes(id))');
+    // Anything the admin has LISTED is skipped — it is escrowed, not
+    // missing, and handing it back made the listing unsellable.
+    expect(shop).toContain('LOOT_ITEMS.map(i => i.id)');
+    expect(shop).toContain('!owned.includes(id) && !listed.includes(id)');
     expect(shop).toContain('arrayUnion(...missing)');
   });
 
   it('writes nothing once they already hold them all', () => {
     // Otherwise every visit to the shop is a pointless write.
-    expect(shop).toContain('if (!missing.length) { grantedRef.current = true; return; }');
+    expect(shop).toContain('if (!missing.length) return;');
   });
 
   it('is admin-only — nobody else gets a free catalogue', () => {

@@ -229,6 +229,36 @@ describe('trading', () => {
   });
 });
 
+describe('an escrowed item is not a missing one', () => {
+  // The bug: listing an item takes it out of your inventory, and the admin
+  // catalogue grant hands an admin every loot item they are "missing" — so it
+  // handed back the very thing that had just been escrowed. The seller then
+  // looked, to the rules, like somebody selling a copy of a thing they still
+  // owned, which mktEscrowed() refuses. Every buy of that listing came back
+  // as "Missing or insufficient permissions".
+  it('the admin grant skips anything the admin has listed', () => {
+    const page = fs.readFileSync('src/pages/ShopPage.jsx', 'utf8');
+    expect(page, 'the grant no longer asks what is listed').toContain('fetchMyListedItemIds');
+    expect(page).toContain("!owned.includes(id) && !listed.includes(id)");
+  });
+
+  it('grants nothing at all when the listings cannot be read', () => {
+    // Granting on a failed read is how the item came back in the first place.
+    const page = fs.readFileSync('src/pages/ShopPage.jsx', 'utf8');
+    expect(page).toContain('if (listed === null) return;');
+    const util = fs.readFileSync('src/utils/marketplace.js', 'utf8');
+    const fn = util.slice(util.indexOf('export async function fetchMyListedItemIds'));
+    expect(fn.slice(0, 600)).toContain('return null;');
+  });
+
+  it('says something a player can act on when a sale is refused', () => {
+    const util = fs.readFileSync('src/utils/marketplace.js', 'utf8');
+    expect(util).toContain('commitOrExplain');
+    expect(util).toContain("e?.code === 'permission-denied'");
+    expect(util).toMatch(/seller has the item back/);
+  });
+});
+
 describe('the seller collecting', () => {
   const sale = { id: `${ME}__${RING.id}`, sellerUid: ME, itemId: RING.id, kind: 'coins', price: 25000, status: 'sold' };
 
