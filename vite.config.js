@@ -17,5 +17,10 @@ export default defineConfig({
     globals: true,
     environment: 'jsdom',
     setupFiles: './src/test/setup.js',
+    // The rules tests need a running Firestore emulator (and Java), which
+    // this suite must not require — it has to stay runnable anywhere with
+    // just node. They have their own config and their own script:
+    // `npm run test:rules`, which starts the emulator around them.
+    exclude: ['node_modules/**', 'dist/**', 'src/__tests__/rules/**'],
   },
 })

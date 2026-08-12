@@ -113,11 +113,33 @@ describe('the rate-limited faucets stay rate-limited', () => {
     expect(perHour(cap, cooldown)).toBeLessThan(200_000);
   });
 
-  it('bounds Word Hunt round coins by both an amount and a cooldown', () => {
-    const { cap, cooldown } = faucet('isValidWordHuntRoundAward', '// Play for Fun');
-    expect(cap).toBe(ROUND_COIN_CAP);
-    expect(cooldown).toBeGreaterThanOrEqual(30);
-    expect(perHour(cap, cooldown)).toBeLessThan(200_000);
+  it('bounds Word Hunt round coins by an amount, and each board by what it can be', () => {
+    // The two boards share a validator but not a cooldown, because they are
+    // not equally protected, and this is the test that keeps that honest.
+    const fn = rules.slice(rules.indexOf('function isValidWordHuntRoundAward'),
+      rules.indexOf('// Play for Fun'));
+    expect(Number(fn.match(/dCoins <= (\d+)/)[1])).toBe(ROUND_COIN_CAP);
+    // The gap is a parameter now, so it is read from the call sites.
+    const gapAt = (marker) => {
+      const line = rules.slice(rules.indexOf(marker));
+      return Number(line.match(/isValidWordHuntRoundAward\(before, after, (\d+)\)/)[1]);
+    };
+
+    // THE DAILY BOARD has no daily total behind it — the client plays it once
+    // a day, but nothing server-side says so, which leaves the cooldown as
+    // its only bound. It has to stay slow enough to hold the rate down.
+    const dailyGap = gapAt("affected.hasOnly(['coins', 'whFunLastAwardAt'])");
+    expect(perHour(ROUND_COIN_CAP, dailyGap)).toBeLessThan(200_000);
+
+    // PLAY FOR FUN is bounded by a running daily total instead, so its rate
+    // doesn't have to carry the weight — which is exactly why it can afford
+    // a short gap, and why quitting and replaying now pays.
+    const funGap = gapAt('function isValidWordHuntFunAward');
+    expect(funGap).toBeGreaterThan(0);
+    expect(funGap).toBeLessThan(dailyGap);
+    const funDailyCap = Number(
+      rules.slice(rules.indexOf('function isValidWordHuntFunAward')).match(/earned <= (\d+)/)[1]);
+    expect(funDailyCap).toBe(5000);
   });
 
   it('stamps every one of them with server time, never a client clock', () => {

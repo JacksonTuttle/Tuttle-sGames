@@ -1,7 +1,7 @@
 {
   "name": "tuttlesgames",
   "private": true,
-  "version": "1.91.0.0",
+  "version": "1.92.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -10,7 +10,8 @@
     "predeploy": "npm run build",
     "deploy": "gh-pages -d dist",
     "test": "vitest",
-    "test:run": "vitest run"
+    "test:run": "vitest run",
+    "test:rules": "cross-env NO_PROXY=* no_proxy=* HTTP_PROXY= HTTPS_PROXY= http_proxy= https_proxy= npx --yes firebase-tools@15 emulators:exec --only firestore --project demo-rules \"vitest run --config vitest.rules.config.js\""
   },
   "dependencies": {
     "@react-three/drei": "^10.7.7",

@@ -275,15 +275,19 @@ describe('per-round coins', () => {
   });
 
   it('is rate-limited off server time, not a client clock', () => {
+    // The LENGTH of the cooldown is exercised for real against the emulator
+    // in src/__tests__/rules/ — including that a quick replay is paid, which
+    // is what the old 30 seconds was refusing. What matters here is only that
+    // the limit is measured against request.time, which no client can move.
     const fn = rules.slice(rules.indexOf('function isValidWordHuntRoundAward'),
       rules.indexOf('// Slots progressive jackpot'));
     expect(fn).toContain('request.time ==');
-    expect(fn).toContain("duration.value(30, 's')");
+    expect(fn).toMatch(/duration\.value\(minSeconds, 's'\)/);
   });
 
   it('cannot move anything but coins and its own timestamp', () => {
     expect(rules).toContain(
-      "affected.hasOnly(['coins', 'whFunLastAwardAt']) && isValidWordHuntRoundAward(before, after)");
+      "affected.hasOnly(['coins', 'whFunLastAwardAt']) && isValidWordHuntRoundAward(before, after, 30)");
     expect(rules).toContain(
       "affected.hasOnly(['coins', 'whFunLastAwardAt', 'whFunDate', 'whFunEarnedToday'])");
   });

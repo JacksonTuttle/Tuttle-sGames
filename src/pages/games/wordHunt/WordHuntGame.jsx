@@ -168,6 +168,10 @@ export default function WordHuntGame() {
   const [funBest, setFunBest] = useState(null); // best for-fun round this visit
   const [roundCoins, setRoundCoins] = useState(0);  // coins this round paid
   const [funCapped, setFunCapped] = useState(false); // today's for-fun allowance is spent
+  // How the payout actually went: 'paid' | 'capped' | 'refused' | 'none'.
+  // A round that paid nothing needs to say WHY, or it reads as the game being
+  // broken — which is exactly how it was reported.
+  const [payStatus, setPayStatus] = useState('none');
 
   const [board, setBoard] = useState(null);
   const [countdown, setCountdown] = useState(START_COUNTDOWN_SECONDS);
@@ -256,10 +260,16 @@ export default function WordHuntGame() {
    * results screen or, on the daily board, get in the way of the score
    * submission. awardRoundCoins swallows its own errors and refuses guests.
    */
-  const payRound = useCallback((points) => {
+  const payRound = useCallback(async (points) => {
     const earned = coinsForRound(points);
-    setRoundCoins(earned);
-    if (earned > 0) awardRoundCoins(auth.currentUser?.uid, earned);
+    if (earned <= 0) { setRoundCoins(0); return; }
+    // Awaited rather than fired and forgotten, because the figure on screen
+    // has to be the figure the balance got. This used to be set optimistically
+    // and never corrected, so a refused payout showed a coin line for coins
+    // that never arrived.
+    const { paid, status } = await awardRoundCoins(auth.currentUser?.uid, earned);
+    setRoundCoins(paid);
+    setPayStatus(status);
   }, []);
 
   /**
@@ -273,9 +283,10 @@ export default function WordHuntGame() {
     // what it actually pays can differ once the allowance runs low, and
     // showing the full figure for a moment before it drops looks like coins
     // being taken away. The line simply appears when the payout is known.
-    const { paid, earnedToday } = await awardFunRoundCoins(auth.currentUser?.uid, points);
+    const { paid, earnedToday, status } = await awardFunRoundCoins(auth.currentUser?.uid, points);
     setRoundCoins(paid);
     setFunCapped(earnedToday >= FUN_DAILY_COIN_CAP);
+    setPayStatus(status);
   }, []);
 
   const finishGame = useCallback(() => {
@@ -644,6 +655,12 @@ export default function WordHuntGame() {
             {roundCoins > 0 && !guest && (
               <p className="dg-saved" style={{ color: '#fde047', fontWeight: 700 }}>
                 🪙 +{roundCoins.toLocaleString()} coins
+              </p>
+            )}
+            {payStatus === 'refused' && !guest && (
+              <p className="dg-save-error">
+                Couldn’t bank those coins — you’ll need a few seconds between
+                rounds. Your score still counts.
               </p>
             )}
             {mode === 'fun' ? (

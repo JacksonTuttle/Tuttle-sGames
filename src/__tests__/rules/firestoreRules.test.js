@@ -1,0 +1,401 @@
+/**
+ * firestoreRules.test.js — the security rules, actually executed.
+ *
+ * Every other test in this repo that touches firestore.rules reads it as TEXT
+ * and checks that some phrase is present. Those guards are useful — they catch
+ * a client and a rule drifting apart — but they cannot answer the only
+ * question that finally matters: given this document and this write, does
+ * Firestore say yes or no?
+ *
+ * They could not, for instance, have caught either of these, both of which
+ * were real:
+ *
+ *   · a payout bound written against the player's BALANCE instead of their
+ *     bet, which reads perfectly and compounds to billions in three writes;
+ *   · Firestore's hard 1000-expression evaluation budget, which is not
+ *     visible in the text of a rule at all — it depends on how many clauses a
+ *     write has to be measured against before reaching its own.
+ *
+ * These run against the real emulator, so they answer that question directly.
+ * They need Java and the emulator jar, which is why they are not in the main
+ * suite: `npm run test:rules` starts the emulator around them, and the
+ * rules-deploy workflow runs that before any ruleset reaches production.
+ *
+ * WHEN A CASE HERE FAILS, A REAL PLAYER IS AFFECTED. Read it as a bug report.
+ */
+import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
+import fs from 'fs';
+import { initializeTestEnvironment } from '@firebase/rules-unit-testing';
+import {
+  doc, setDoc, updateDoc, increment, serverTimestamp, arrayUnion, arrayRemove,
+} from 'firebase/firestore';
+
+let env;
+const PLAYER = 'player1';
+const OTHER = 'player2';
+const ADMIN_EMAIL = 'jacksontuttlemail@gmail.com';
+
+beforeAll(async () => {
+  env = await initializeTestEnvironment({
+    projectId: `demo-rules-${Date.now()}`,
+    firestore: {
+      rules: fs.readFileSync('firestore.rules', 'utf8'),
+      host: '127.0.0.1',
+      port: 8089,
+    },
+  });
+});
+
+afterAll(async () => { if (env) await env.cleanup(); });
+beforeEach(async () => { if (env) await env.clearFirestore(); });
+
+/** Write a document ignoring the rules, to set up the "before" state. */
+const seed = (path, id, data) => env.withSecurityRulesDisabled(
+  (ctx) => setDoc(doc(ctx.firestore(), path, id), data));
+
+const as = (uid, email) => env.authenticatedContext(uid, { email: email || `${uid}@example.com` }).firestore();
+
+/**
+ * Attempt a write: 'allowed' or 'denied', and nothing else.
+ *
+ * It is tempting to report "ran out of evaluation budget" as its own outcome,
+ * and the first version of this file did. It does not work, because a denial
+ * message reports the verdict of EVERY allow clause: a write that the right
+ * clause correctly refused still mentions budget exhaustion if some later
+ * clause could not be evaluated. Every "refuses ..." case below failed that
+ * way while the rules were behaving perfectly.
+ *
+ * Budget exhaustion on a write that SHOULD be refused changes nothing — it
+ * was going to be refused. The only case where it matters is a write that
+ * should be allowed and isn't, and that already shows up as 'denied'. So the
+ * budget cases at the bottom of this file assert 'allowed' and let the
+ * ordinary path carry the signal.
+ */
+async function attempt(db, path, id, payload) {
+  try {
+    await updateDoc(doc(db, path, id), payload);
+    return 'allowed';
+  } catch {
+    return 'denied';
+  }
+}
+
+const gambDay = (d = new Date()) =>
+  d.getUTCFullYear() * 10000 + (d.getUTCMonth() + 1) * 100 + d.getUTCDate();
+const agoSeconds = (n) => new Date(Date.now() - n * 1000);
+
+// ── THE CASINO ──────────────────────────────────────────────────────────────
+
+describe('casino payouts', () => {
+  it('pays an ordinary slots win', async () => {
+    await seed('users', PLAYER, { coins: 5000, inventory: [], equipped: {} });
+    expect(await attempt(as(PLAYER), 'users', PLAYER, {
+      coins: increment(400), slotsLastSpinAt: serverTimestamp(),
+      gambDay: gambDay(), gambNet: 400,
+    })).toBe('allowed');
+  });
+
+  it('refuses a slots win larger than the machine can pay', async () => {
+    // 500 x the largest bet (500) is 250,000 and that is the whole ceiling.
+    await seed('users', PLAYER, { coins: 5000, inventory: [] });
+    expect(await attempt(as(PLAYER), 'users', PLAYER, {
+      coins: increment(250001), slotsLastSpinAt: serverTimestamp(),
+      gambDay: gambDay(), gambNet: 250001,
+    })).toBe('denied');
+  });
+
+  it('REFUSES THE COMPOUNDING EXPLOIT: a win scaled to the balance', async () => {
+    // This is the bug this suite exists for. The rule used to allow
+    // 500 x the BALANCE on a slots write, so each win raised the ceiling for
+    // the next one and three writes took 100 coins past a billion.
+    await seed('users', PLAYER, { coins: 100000, inventory: [] });
+    expect(await attempt(as(PLAYER), 'users', PLAYER, {
+      coins: increment(50000000), slotsLastSpinAt: serverTimestamp(),
+      gambDay: gambDay(), gambNet: 50000000,
+    })).toBe('denied');
+  });
+
+  it('refuses a win that would push the day past the cap', async () => {
+    await seed('users', PLAYER, {
+      coins: 5000, gambDay: gambDay(), gambNet: 999000,
+      slotsLastSpinAt: agoSeconds(60),
+    });
+    expect(await attempt(as(PLAYER), 'users', PLAYER, {
+      coins: increment(200000), slotsLastSpinAt: serverTimestamp(),
+      gambDay: gambDay(), gambNet: increment(200000),
+    })).toBe('denied');
+  });
+
+  it('refuses a ledger reset the player picked the day for', async () => {
+    // A ledger whose reset the writer chooses is not a ledger.
+    await seed('users', PLAYER, {
+      coins: 5000, gambDay: gambDay(), gambNet: 999000,
+      slotsLastSpinAt: agoSeconds(60),
+    });
+    expect(await attempt(as(PLAYER), 'users', PLAYER, {
+      coins: increment(200000), slotsLastSpinAt: serverTimestamp(),
+      gambDay: 29991231, gambNet: 200000,
+    })).toBe('denied');
+  });
+
+  it('lets the ledger roll over on a genuinely new day', async () => {
+    await seed('users', PLAYER, {
+      coins: 5000, gambDay: 20200101, gambNet: 1000000,
+      slotsLastSpinAt: agoSeconds(60),
+    });
+    expect(await attempt(as(PLAYER), 'users', PLAYER, {
+      coins: increment(400), slotsLastSpinAt: serverTimestamp(),
+      gambDay: gambDay(), gambNet: 400,
+    })).toBe('allowed');
+  });
+
+  it('records losses against the ledger as well as wins', async () => {
+    await seed('users', PLAYER, {
+      coins: 5000, gambDay: gambDay(), gambNet: 400,
+      crapsLastRollAt: agoSeconds(60),
+    });
+    expect(await attempt(as(PLAYER), 'users', PLAYER, {
+      coins: increment(-250), crapsLastRollAt: serverTimestamp(),
+      gambDay: gambDay(), gambNet: increment(-250),
+    })).toBe('allowed');
+  });
+
+  it('refuses a payout that skips the ledger entirely', async () => {
+    await seed('users', PLAYER, { coins: 5000 });
+    expect(await attempt(as(PLAYER), 'users', PLAYER, {
+      coins: increment(400), slotsLastSpinAt: serverTimestamp(),
+    })).toBe('denied');
+  });
+});
+
+// ── WORD HUNT ───────────────────────────────────────────────────────────────
+
+describe('Word Hunt payouts', () => {
+  it('pays a finished round', async () => {
+    await seed('users', PLAYER, { coins: 500 });
+    expect(await attempt(as(PLAYER), 'users', PLAYER, {
+      coins: increment(120), whFunLastAwardAt: serverTimestamp(),
+      whFunDate: '2026-08-11', whFunEarnedToday: 120,
+    })).toBe('allowed');
+  });
+
+  it('PAYS A QUICK REPLAY — the reported "Word Hunt doesn\'t pay"', async () => {
+    // Quitting a round keeps the words found and still pays, so a player who
+    // quit a bad board and started another was inside the old 30-second
+    // cooldown and was refused. They saw a score, saw no coins, and were told
+    // 25 points earns 1 coin.
+    await seed('users', PLAYER, {
+      coins: 500, whFunLastAwardAt: agoSeconds(15),
+      whFunDate: '2026-08-11', whFunEarnedToday: 120,
+    });
+    expect(await attempt(as(PLAYER), 'users', PLAYER, {
+      coins: increment(80), whFunLastAwardAt: serverTimestamp(),
+      whFunDate: '2026-08-11', whFunEarnedToday: 200,
+    })).toBe('allowed');
+  });
+
+  it('still refuses a hammered replay', async () => {
+    await seed('users', PLAYER, {
+      coins: 500, whFunLastAwardAt: agoSeconds(2),
+      whFunDate: '2026-08-11', whFunEarnedToday: 120,
+    });
+    expect(await attempt(as(PLAYER), 'users', PLAYER, {
+      coins: increment(80), whFunLastAwardAt: serverTimestamp(),
+      whFunDate: '2026-08-11', whFunEarnedToday: 200,
+    })).toBe('denied');
+  });
+
+  it('refuses a round paying more than one round can be worth', async () => {
+    await seed('users', PLAYER, { coins: 500 });
+    expect(await attempt(as(PLAYER), 'users', PLAYER, {
+      coins: increment(1501), whFunLastAwardAt: serverTimestamp(),
+      whFunDate: '2026-08-11', whFunEarnedToday: 1501,
+    })).toBe('denied');
+  });
+
+  it('holds the DAILY BOARD to its slower gap, which is its only bound', async () => {
+    // The daily-board write carries no running total — the client plays that
+    // board once a day, but nothing here knows that — so the cooldown is the
+    // whole of its protection and has to stay long.
+    await seed('users', PLAYER, { coins: 500, whFunLastAwardAt: agoSeconds(15) });
+    expect(await attempt(as(PLAYER), 'users', PLAYER, {
+      coins: increment(1500), whFunLastAwardAt: serverTimestamp(),
+    })).toBe('denied');
+
+    await seed('users', PLAYER, { coins: 500, whFunLastAwardAt: agoSeconds(45) });
+    expect(await attempt(as(PLAYER), 'users', PLAYER, {
+      coins: increment(1500), whFunLastAwardAt: serverTimestamp(),
+    })).toBe('allowed');
+  });
+
+  it('refuses a for-fun payout past the daily allowance', async () => {
+    await seed('users', PLAYER, {
+      coins: 500, whFunLastAwardAt: agoSeconds(60),
+      whFunDate: '2026-08-11', whFunEarnedToday: 4990,
+    });
+    expect(await attempt(as(PLAYER), 'users', PLAYER, {
+      coins: increment(100), whFunLastAwardAt: serverTimestamp(),
+      whFunDate: '2026-08-11', whFunEarnedToday: 5090,
+    })).toBe('denied');
+  });
+});
+
+// ── THE MARKETPLACE ─────────────────────────────────────────────────────────
+
+describe('marketplace', () => {
+  const LISTING = `${OTHER}__frame_copper`;
+
+  const openListing = (extra = {}) => seed('listings', LISTING, {
+    sellerUid: OTHER, sellerName: 'Them', itemId: 'frame_copper', kind: 'coins',
+    price: 25000, wantItemId: '', status: 'open', createdAt: new Date(), ...extra,
+  });
+
+  it('lets a seller escrow an item they own', async () => {
+    await seed('users', PLAYER, { coins: 500, inventory: ['frame_copper'], equipped: {} });
+    expect(await attempt(as(PLAYER), 'users', PLAYER, {
+      inventory: arrayRemove('frame_copper'), equipped: {},
+      mktRef: `${PLAYER}__frame_copper`, mktAt: serverTimestamp(),
+    })).toBe('allowed');
+  });
+
+  it('lets a buyer pay the asking price and take the item', async () => {
+    await openListing();
+    await seed('users', OTHER, { coins: 0, inventory: [], equipped: {} });
+    await seed('users', PLAYER, { coins: 100000, inventory: [], equipped: {}, mktAt: agoSeconds(60) });
+    expect(await attempt(as(PLAYER), 'users', PLAYER, {
+      coins: increment(-25000), inventory: arrayUnion('frame_copper'),
+      mktRef: LISTING, mktAt: serverTimestamp(),
+    })).toBe('allowed');
+  });
+
+  it('refuses a buyer who pays less than the asking price', async () => {
+    await openListing();
+    await seed('users', OTHER, { coins: 0, inventory: [] });
+    await seed('users', PLAYER, { coins: 100000, inventory: [], mktAt: agoSeconds(60) });
+    expect(await attempt(as(PLAYER), 'users', PLAYER, {
+      coins: increment(-1), inventory: arrayUnion('frame_copper'),
+      mktRef: LISTING, mktAt: serverTimestamp(),
+    })).toBe('denied');
+  });
+
+  it('refuses a buyer taking an item the seller still holds', async () => {
+    // The escrow check. Without it, a seller could cancel a listing without
+    // deleting it and sell a second copy of something they still own.
+    await openListing();
+    await seed('users', OTHER, { coins: 0, inventory: ['frame_copper'] });
+    await seed('users', PLAYER, { coins: 100000, inventory: [], mktAt: agoSeconds(60) });
+    expect(await attempt(as(PLAYER), 'users', PLAYER, {
+      coins: increment(-25000), inventory: arrayUnion('frame_copper'),
+      mktRef: LISTING, mktAt: serverTimestamp(),
+    })).toBe('denied');
+  });
+
+  it('refuses collecting a sale that never happened', async () => {
+    await seed('listings', `${PLAYER}__ball_aurora`, {
+      sellerUid: PLAYER, sellerName: 'Me', itemId: 'ball_aurora', kind: 'coins',
+      price: 10000, wantItemId: '', status: 'open', createdAt: new Date(),
+    });
+    await seed('users', PLAYER, { coins: 500, inventory: [], mktAt: agoSeconds(60) });
+    expect(await attempt(as(PLAYER), 'users', PLAYER, {
+      coins: increment(10000), mktRef: `${PLAYER}__ball_aurora`, mktAt: serverTimestamp(),
+    })).toBe('denied');
+  });
+
+  it('lets a seller collect a real sale', async () => {
+    await seed('listings', `${PLAYER}__ball_aurora`, {
+      sellerUid: PLAYER, sellerName: 'Me', itemId: 'ball_aurora', kind: 'coins',
+      price: 10000, wantItemId: '', status: 'sold', buyerUid: OTHER, createdAt: new Date(),
+    });
+    await seed('users', PLAYER, { coins: 500, inventory: [], mktAt: agoSeconds(60) });
+    expect(await attempt(as(PLAYER), 'users', PLAYER, {
+      coins: increment(10000), mktRef: `${PLAYER}__ball_aurora`, mktAt: serverTimestamp(),
+    })).toBe('allowed');
+  });
+
+  it('refuses a listing for an item the seller does not own', async () => {
+    await seed('users', PLAYER, { coins: 500, inventory: [] });
+    try {
+      await setDoc(doc(as(PLAYER), 'listings', `${PLAYER}__frame_copper`), {
+        sellerUid: PLAYER, sellerName: 'Me', itemId: 'frame_copper', kind: 'coins',
+        price: 25000, wantItemId: '', status: 'open', createdAt: serverTimestamp(),
+      });
+      expect.unreachable('a listing was created for an unowned item');
+    } catch (e) {
+      expect(String(e.code || e.message)).toMatch(/permission-denied/);
+    }
+  });
+});
+
+// ── COINS OUT OF NOWHERE ────────────────────────────────────────────────────
+
+describe('nobody but an admin can simply grant themselves coins', () => {
+  it('refuses a bare balance change with nothing to justify it', async () => {
+    await seed('users', PLAYER, { coins: 500 });
+    expect(await attempt(as(PLAYER), 'users', PLAYER, { coins: 999999999 })).toBe('denied');
+  });
+
+  it('refuses one dressed up with a timestamp the player chose', async () => {
+    await seed('users', PLAYER, { coins: 500 });
+    expect(await attempt(as(PLAYER), 'users', PLAYER, {
+      coins: increment(1000000), slotsLastSpinAt: new Date(Date.now() + 60000),
+      gambDay: gambDay(), gambNet: 1000000,
+    })).toBe('denied');
+  });
+
+  it('refuses writing to somebody else\'s balance', async () => {
+    await seed('users', OTHER, { coins: 500 });
+    expect(await attempt(as(PLAYER), 'users', OTHER, { coins: increment(1000000) })).toBe('denied');
+  });
+
+  it('lets an admin grant coins, which is the one path that may', async () => {
+    await seed('users', OTHER, { coins: 500 });
+    expect(await attempt(as('adminUid', ADMIN_EMAIL), 'users', OTHER, { coins: 50000 })).toBe('allowed');
+  });
+});
+
+// ── THE EVALUATION BUDGET ───────────────────────────────────────────────────
+
+describe('the 1000-expression budget', () => {
+  // Not visible anywhere in the text of a rule: it depends on how many
+  // clauses a write is measured against before reaching its own. Crossing it
+  // once already made every write to every user doc fail — see the note above
+  // isValidTagResell — and the dispatcher has only grown since.
+  const cases = {
+    'equip an owned item': [{ inventory: ['frame_copper'], coins: 500, equipped: {} },
+      { equipped: { profileFrame: 'frame_copper' } }],
+    'buy from the shop': [{ inventory: [], coins: 50000 },
+      { coins: increment(-10000), inventory: arrayUnion('frame_copper') }],
+    'a friend-list edit': [{ coins: 500, friendUids: [] },
+      { friendUids: arrayUnion('someone') }],
+    'a casino settlement': [{ coins: 5000 },
+      { coins: increment(400), slotsLastSpinAt: serverTimestamp(), gambDay: gambDay(), gambNet: 400 }],
+    'a Word Hunt payout': [{ coins: 500 },
+      { coins: increment(120), whFunLastAwardAt: serverTimestamp(), whFunDate: '2026-08-11', whFunEarnedToday: 120 }],
+  };
+
+  // Asserted as "allowed", not as "didn't run out of budget" — see the note
+  // on attempt(). Running out mid-evaluation is indistinguishable from a
+  // refusal from the outside, so the way to catch it is to take writes that
+  // MUST succeed and check that they do.
+  for (const [name, [before, write]] of Object.entries(cases)) {
+    it(`has budget left for ${name}`, async () => {
+      await seed('users', PLAYER, before);
+      expect(await attempt(as(PLAYER), 'users', PLAYER, write)).toBe('allowed');
+    });
+  }
+
+  it('has budget left for a marketplace purchase, the deepest write there is', async () => {
+    // Two cross-document reads, on the last branch of the dispatcher — if
+    // anything is going to run out, it is this.
+    await seed('listings', `${OTHER}__frame_copper`, {
+      sellerUid: OTHER, sellerName: 'Them', itemId: 'frame_copper', kind: 'coins',
+      price: 25000, wantItemId: '', status: 'open', createdAt: new Date(),
+    });
+    await seed('users', OTHER, { coins: 0, inventory: [] });
+    await seed('users', PLAYER, { coins: 100000, inventory: [], mktAt: agoSeconds(60) });
+    expect(await attempt(as(PLAYER), 'users', PLAYER, {
+      coins: increment(-25000), inventory: arrayUnion('frame_copper'),
+      mktRef: `${OTHER}__frame_copper`, mktAt: serverTimestamp(),
+    })).toBe('allowed');
+  });
+});

@@ -753,11 +753,37 @@ service cloud.firestore {
     //
     // This is the DAILY BOARD's clause. That board is one round a day by
     // construction, so there's nothing here to farm.
-    function isValidWordHuntRoundAward(before, after) {
+    // THE TWO BOARDS GET DIFFERENT COOLDOWNS, AND THE REASON IS NOT COMFORT
+    //
+    // Both used to wait 30 seconds. A Word Hunt round runs 90, so back-to-back
+    // FULL rounds were never affected — but quitting keeps the words you found
+    // and still pays, so a player who quit a bad board and started another was
+    // refused on the second one. They saw a score, saw no coins, and were told
+    // 25 points earns 1 coin. That is what "Word Hunt doesn't pay" looked like
+    // from the outside.
+    //
+    // The fix is not simply a smaller number, because the two paths are not
+    // equally protected:
+    //
+    //   PLAY FOR FUN goes through isValidWordHuntFunAward, which holds a
+    //   running daily total and refuses anything past 5,000 coins a day. Its
+    //   hourly rate does not matter — the day is bounded whatever the rate —
+    //   so it can afford a short cooldown, and gets 10 seconds.
+    //
+    //   THE DAILY BOARD has no such total. It is once a day by construction
+    //   in the client, but nothing server-side says so, which leaves the
+    //   cooldown as its ONLY bound: at 1,500 a round, 30 seconds is what
+    //   holds it under 200,000 an hour. It keeps 30. Nothing legitimate is
+    //   affected, because the board can only be played once and takes 90
+    //   seconds to play.
+    //
+    // Passing the gap in rather than hardcoding it is what makes that
+    // difference visible at both call sites instead of buried here.
+    function isValidWordHuntRoundAward(before, after, minSeconds) {
       let dCoins = after.get('coins', 100) - before.get('coins', 100);
       let prevAt = before.get('whFunLastAwardAt', timestamp.date(1970, 1, 1));
       let cooledDown = request.time == after.get('whFunLastAwardAt', timestamp.date(1970, 1, 1))
-        && request.time > prevAt + duration.value(30, 's');
+        && request.time > prevAt + duration.value(minSeconds, 's');
       return dCoins > 0 && dCoins <= 1500
         && cooledDown;
     }
@@ -781,7 +807,7 @@ service cloud.firestore {
       let sameDay = before.get('whFunDate', '') == after.get('whFunDate', '');
       let prevEarned = sameDay ? before.get('whFunEarnedToday', 0) : 0;
       let earned = after.get('whFunEarnedToday', 0);
-      return isValidWordHuntRoundAward(before, after)
+      return isValidWordHuntRoundAward(before, after, 10)
         && earned == prevEarned + (after.get('coins', 100) - before.get('coins', 100))
         && earned <= 5000;
     }
@@ -988,7 +1014,7 @@ service cloud.firestore {
               && isValidChallengeClaim(before, after))
         || (affected.hasOnly(['coins', 'lootOpens', 'lootLastOpenAt', 'inventory', 'freeBoxes'])
               && isValidFreeBoxOpen(before, after))
-        || (affected.hasOnly(['coins', 'whFunLastAwardAt']) && isValidWordHuntRoundAward(before, after))
+        || (affected.hasOnly(['coins', 'whFunLastAwardAt']) && isValidWordHuntRoundAward(before, after, 30))
         || (affected.hasOnly(['coins', 'whFunLastAwardAt', 'whFunDate', 'whFunEarnedToday'])
               && isValidWordHuntFunAward(before, after))
         || (affected.hasOnly(['coins', 'lootOpens', 'lootLastOpenAt', 'inventory'])
@@ -1071,11 +1097,31 @@ service cloud.firestore {
         && request.resource.data.get('winStreak', 0) == 0
         && request.resource.data.get('longestWinStreak', 0) == 0;
 
-      // Every ordinary self-write funnels through one dispatcher (see cost
-      // note above isValidUsersSelfUpdate) instead of ~15 separate
-      // independently-diffed `allow update` statements.
-      allow update: if request.auth != null && request.auth.uid == uid
-        && isValidUsersSelfUpdate(resource.data, request.resource.data);
+      // ── THE NARROW CLAUSES GO FIRST, AND THE ORDER IS LOAD-BEARING ──────
+      //
+      // `allow` statements are OR'd and stop at the first true, so a write
+      // matching a clause LOW in this list has to pay for every clause above
+      // it. The dispatcher below is by far the most expensive thing here —
+      // ~25 branches, several with cross-document reads — and it is also the
+      // one that matches nothing when the write is a blackjack settlement or
+      // a friend-list edit. Leaving it above these meant those writes paid
+      // for the whole dispatcher first and hit Firestore's hard
+      // 1000-expression ceiling before reaching their own clause.
+      //
+      // No clause is known to be failing this way today — every one of them
+      // is exercised against the emulator in rules.emulator.test.js and all
+      // of them pass. This is headroom, not a repair: the note above
+      // isValidTagResell records what happened the last time that budget was
+      // crossed (every write to every user doc started failing), and the
+      // dispatcher has only grown since. Reordering costs nothing and moves
+      // the four narrow clauses out from behind the expensive one.
+      //
+      // Each of these is a single affectedKeys().hasOnly() against a short
+      // list, so an ordinary self-write pays four cheap misses to get past
+      // them. That is a rounding error next to what it saves.
+      //
+      // Order carries no correctness meaning — every clause is independently
+      // guarded and they are OR'd — so this is purely about cost.
 
       // Blackjack settlements aren't self-writes (any seated player can push
       // the shared table forward), so they stay as their own clauses; each
@@ -1100,6 +1146,13 @@ service cloud.firestore {
       // denormalized friendUids list (used to keep both sides in sync).
       allow update: if request.auth != null
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['friendUids']);
+
+      // Every ordinary self-write funnels through one dispatcher (see cost
+      // note above isValidUsersSelfUpdate) instead of ~15 separate
+      // independently-diffed `allow update` statements. LAST, for the reason
+      // spelled out above.
+      allow update: if request.auth != null && request.auth.uid == uid
+        && isValidUsersSelfUpdate(resource.data, request.resource.data);
       // (the admin full-access grant is at the TOP of this block — see there)
     }
 

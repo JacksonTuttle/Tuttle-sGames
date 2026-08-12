@@ -66,6 +66,20 @@ jobs:
       - name: Run tests
         run: npm run test:run
 
+      # The suite above reads firestore.rules as TEXT. It catches a client and
+      # a rule drifting apart, but it cannot answer the only question that
+      # finally matters: given this document and this write, does Firestore
+      # say yes or no? These run the ruleset against the real emulator and ask
+      # exactly that — including the two failures no amount of reading the
+      # file would have found: a payout bound written against the balance
+      # instead of the bet, and the hard 1000-expression evaluation budget,
+      # which isn't visible in the text of a rule at all.
+      #
+      # Runs BEFORE the deploy, so a ruleset that would refuse a legitimate
+      # payout never reaches production.
+      - name: Run rules tests against the emulator
+        run: npm run test:rules
+
       - name: Deploy rules
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}

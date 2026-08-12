@@ -37,7 +37,7 @@ export { todayDateStr };
  * write anyway.
  */
 export async function awardRoundCoins(uid, coins) {
-  if (!uid || !(coins > 0) || isGuest()) return 0;
+  if (!uid || !(coins > 0) || isGuest()) return { paid: 0, status: 'none' };
   try {
     await updateDoc(doc(db, 'users', uid), {
       coins: increment(coins),
@@ -45,9 +45,12 @@ export async function awardRoundCoins(uid, coins) {
       // shown, and renaming it would mean a rules deploy for nothing.
       whFunLastAwardAt: serverTimestamp(),
     });
-    return coins;
+    return { paid: coins, status: 'paid' };
   } catch {
-    return 0;   // best-effort: a missed payout must never cost the round
+    // Still best-effort — a missed payout must never cost the round — but the
+    // caller is told, because showing a coin figure the balance never
+    // received is worse than showing none.
+    return { paid: 0, status: 'refused' };
   }
 }
 
@@ -88,10 +91,20 @@ export async function fetchFunEarnedToday(uid) {
  * was worth.
  */
 export async function awardFunRoundCoins(uid, points) {
-  if (!uid || isGuest()) return { paid: 0, earnedToday: FUN_DAILY_COIN_CAP };
+  if (!uid || isGuest()) return { paid: 0, earnedToday: FUN_DAILY_COIN_CAP, status: 'none' };
   const earnedToday = await fetchFunEarnedToday(uid);
   const paid = funCoinsForRound(points, earnedToday);
-  if (paid <= 0) return { paid: 0, earnedToday };
+  // Nothing to pay is not the same as a payout that was refused, and the two
+  // need different sentences on the results screen — "that's today's limit"
+  // told to somebody who is nowhere near the limit is just a second wrong
+  // answer on top of the missing coins.
+  if (paid <= 0) {
+    return {
+      paid: 0,
+      earnedToday,
+      status: earnedToday >= FUN_DAILY_COIN_CAP ? 'capped' : 'none',
+    };
+  }
   try {
     await updateDoc(doc(db, 'users', uid), {
       coins: increment(paid),
@@ -99,9 +112,9 @@ export async function awardFunRoundCoins(uid, points) {
       whFunDate: todayDateStr(),
       whFunEarnedToday: earnedToday + paid,
     });
-    return { paid, earnedToday: earnedToday + paid };
+    return { paid, earnedToday: earnedToday + paid, status: 'paid' };
   } catch {
-    return { paid: 0, earnedToday };   // best-effort, as above
+    return { paid: 0, earnedToday, status: 'refused' };   // best-effort, as above
   }
 }
 
