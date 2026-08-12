@@ -187,6 +187,20 @@ export const BALL_SKIN_COLORS = {
   ball_aurora: '#4ade80',
   ball_obsidian: '#18181b',
   ball_prism: '#e9d5ff',
+  // ── Mythic box ──
+  ball_quasar: '#f5d0fe',
+  ball_meteor: '#b45309',
+  ball_helios: '#fde047',
+  ball_titan: '#e08e45',
+  ball_pulsar: '#dbeafe',
+  ball_oblivion: '#0a0a0a',
+  // ── Eternal box ──
+  ball_aeon: '#d4af37',
+  ball_ambrosia: '#fcd34d',
+  ball_seraph: '#fffbeb',
+  ball_olympus: '#f1f5f9',
+  ball_ascension: '#e0f2fe',
+  ball_eternity: '#c7d2fe',
 };
 
 // Resolves a shop skin id to the <meshLambertMaterial> props for a ball

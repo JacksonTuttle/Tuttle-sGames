@@ -13,6 +13,12 @@ export const TRAIL_COLORS = {
   // ── Loot-box only (see utils/lootItems.js) ──
   trail_ember: '#fb923c', trail_mint: '#6ee7b7', trail_plum: '#c084fc',
   trail_sand: '#d6c39a', trail_blood: '#991b1b',
+  // ── Mythic box ──
+  trail_quasar: '#f0abfc', trail_eclipse: '#111827', trail_solstice: '#fbbf24',
+  trail_pulsar: '#bfdbfe', trail_zenith: '#67e8f9', trail_singularity: '#0b0b12',
+  // ── Eternal box ──
+  trail_aeon: '#d4af37', trail_empyrean: '#e0f2fe', trail_seraph: '#fff7ed',
+  trail_covenant: '#f472b6', trail_judgement: '#fde68a', trail_infinity: '#c7d2fe',
 };
 
 export const TRAIL_GRADIENTS = {

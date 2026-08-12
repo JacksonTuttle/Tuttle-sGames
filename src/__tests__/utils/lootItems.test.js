@@ -16,7 +16,7 @@ import {
   LOOT_ITEMS, COMMON_LOOT_ITEMS, RARE_LOOT_ITEMS, LEGENDARY_LOOT_ITEMS,
   DARK_MATTER_ITEMS, DARK_MATTER_IDS, DARK_MATTER_VALUE,
   LOOT_RARITY_COUNTS, isLootOnly, isDarkMatter,
-  ETERNAL_ITEMS, ETERNAL_IDS, ETERNAL_VALUE,
+  GOD_ITEMS, GOD_IDS, GOD_VALUE,
 } from '../../utils/lootItems';
 import { SHOP_ITEMS, TYPE_LABELS, EQUIP_SLOTS } from '../../utils/shop';
 import { LOOT_TIERS, lootItemPool } from '../../utils/lootBox';
@@ -30,13 +30,13 @@ const rules = fs.readFileSync('firestore.rules', 'utf8');
 const byRarity = (r) => LOOT_ITEMS.filter(i => i.rarity === r);
 
 describe('the set', () => {
-  it('is 30 common, 15 rare, 5 legendary, plus the Dark Matter and Eternal sets', () => {
-    expect(LOOT_ITEMS).toHaveLength(54);
+  it('is 30 common, 15 rare, 5 legendary, 25 mythic, 25 eternal, plus both sets', () => {
+    expect(LOOT_ITEMS).toHaveLength(104);
     expect(COMMON_LOOT_ITEMS).toHaveLength(LOOT_RARITY_COUNTS.common);
     expect(RARE_LOOT_ITEMS).toHaveLength(LOOT_RARITY_COUNTS.rare);
     expect(LEGENDARY_LOOT_ITEMS).toHaveLength(LOOT_RARITY_COUNTS.legendary);
     expect(DARK_MATTER_ITEMS).toHaveLength(LOOT_RARITY_COUNTS.darkmatter);
-    expect(ETERNAL_ITEMS).toHaveLength(LOOT_RARITY_COUNTS.eternal);
+    expect(GOD_ITEMS).toHaveLength(LOOT_RARITY_COUNTS.god);
   });
 
   it('gives every item a unique id nothing else in the shop uses', () => {
@@ -51,8 +51,8 @@ describe('the set', () => {
     // because a morning where you can just buy the rarest set is a morning
     // where it isn't rare.
     const marked = SHOP_ITEMS.filter(isLootOnly).map(i => i.id);
-    expect(marked).toEqual([...DARK_MATTER_IDS, ...ETERNAL_IDS]);
-    for (const item of [...DARK_MATTER_ITEMS, ...ETERNAL_ITEMS]) expect(isLootOnly(item)).toBe(true);
+    expect(marked).toEqual([...DARK_MATTER_IDS, ...GOD_IDS]);
+    for (const item of [...DARK_MATTER_ITEMS, ...GOD_ITEMS]) expect(isLootOnly(item)).toBe(true);
     for (const item of [...COMMON_LOOT_ITEMS, ...RARE_LOOT_ITEMS, ...LEGENDARY_LOOT_ITEMS]) {
       expect(isLootOnly(item), `${item.id} is walled off from the shop`).toBe(false);
     }
@@ -178,7 +178,7 @@ describe('firestore.rules', () => {
 
   it('prices all 50, or the grant is denied and the box pays nothing', () => {
     const priced = rulePrices();
-    const unpriced = [...DARK_MATTER_IDS, ...ETERNAL_IDS];
+    const unpriced = [...DARK_MATTER_IDS, ...GOD_IDS];
     const dropped = LOOT_ITEMS.filter(i => !unpriced.includes(i.id));
     const missing = dropped.filter(i => !(i.id in priced)).map(i => i.id);
     expect(missing, `no rule price: ${missing.join(', ')}`).toEqual([]);
@@ -192,11 +192,11 @@ describe('firestore.rules', () => {
     // Each has its own grant clause. A price here would have let
     // isValidShopPurchase sell the rarest things in the game for coins.
     const priced = rulePrices();
-    for (const id of [...DARK_MATTER_IDS, ...ETERNAL_IDS]) {
+    for (const id of [...DARK_MATTER_IDS, ...GOD_IDS]) {
       expect(id in priced, `${id} is priced`).toBe(false);
     }
     expect(rules).toContain('isValidDarkMatterDrop');
-    expect(rules).toContain('isValidEternalDrop');
+    expect(rules).toContain('isValidGodDrop');
   });
 });
 

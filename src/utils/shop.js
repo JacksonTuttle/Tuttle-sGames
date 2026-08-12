@@ -191,15 +191,38 @@ export const EQUIP_SLOTS = ['carSkin', 'golfBall', 'golfTrail', 'holeExplosion',
  * should not look like anything else in the list.
  */
 export const RARITY_TIERS = [
-  { id: 'common',    label: 'COMMON',    tone: 'common',     under: 3500 },
-  { id: 'uncommon',  label: 'UNCOMMON',  tone: 'uncommon',   under: 10000 },
-  { id: 'rare',      label: 'RARE',      tone: 'rare',       under: 25000 },
-  { id: 'legendary', label: 'LEGENDARY', tone: 'legendary',  under: 900000 },
-  { id: 'mythic',    label: 'MYTHIC',    tone: 'darkmatter', under: 4000000 },
-  { id: 'eternal',   label: 'ETERNAL',   tone: 'eternal',    under: Infinity },
+  { id: 'common',     label: 'COMMON',      tone: 'common',     under: 3500 },
+  { id: 'uncommon',   label: 'UNCOMMON',    tone: 'uncommon',   under: 10000 },
+  { id: 'rare',       label: 'RARE',        tone: 'rare',       under: 25000 },
+  { id: 'legendary',  label: 'LEGENDARY',   tone: 'legendary',  under: 125000 },
+  // Mythic is the top of what PRICE alone can reach. The three above it are
+  // set-only rarities carried on the items themselves, so their bands are
+  // placed out of the way of anything the fallback could land on — the
+  // Millionaire pair at 1,000,000 must not read as DARK MATTER.
+  { id: 'mythic',     label: 'MYTHIC',      tone: 'mythic',     under: 1500001 },
+  { id: 'darkmatter', label: 'DARK MATTER', tone: 'darkmatter', under: 1500002 },
+  { id: 'eternal',    label: 'ETERNAL',     tone: 'eternal',    under: 4000000 },
+  { id: 'god',        label: 'GOD',         tone: 'god',        under: Infinity },
 ];
 
+/** An item's rarity is now a PROPERTY, not a guess from its price. */
+const RARITY_BY_ID = Object.fromEntries(RARITY_TIERS.map(t => [t.id, t]));
+
+/**
+ * What rarity an item reads as.
+ *
+ * Its OWN rarity wins when it has one. Price bands are the fallback, and only
+ * for the cosmetics that predate the loot boxes and carry no rarity at all.
+ *
+ * It used to be price alone, and price alone is how Ouroboros ended up
+ * describing itself as the rarest thing in the game: at 300,000 it was simply
+ * the dearest thing the bands knew about. Four rarities now sit above it, and
+ * none of them is distinguishable from the others by price — Dark Matter and
+ * an ordinary Eternal item are both around 1,500,000, and they come out of
+ * completely different boxes.
+ */
 export function itemRarity(item) {
+  if (item?.rarity && RARITY_BY_ID[item.rarity]) return RARITY_BY_ID[item.rarity];
   const price = item?.price;
   if (!(price >= 0)) return null;
   return RARITY_TIERS.find(t => price < t.under);

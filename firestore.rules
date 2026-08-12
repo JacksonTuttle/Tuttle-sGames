@@ -84,6 +84,26 @@ service cloud.firestore {
         'banner_ember': 15000, 'banner_aurora': 45000, 'banner_carbon': 45000,
         'banner_prismatic': 180000, 'banner_millionaire': 1000000,
         'retry_daily_golf': 10000, 'retry_daily_racer': 10000,
+        // ── Mythic box ──
+        'trail_quasar': 125000, 'trail_eclipse': 150000, 'trail_solstice': 175000,
+        'trail_pulsar': 200000, 'trail_zenith': 230000, 'trail_singularity': 260000,
+        'ball_quasar': 140000, 'ball_meteor': 165000, 'ball_helios': 190000,
+        'ball_titan': 220000, 'ball_pulsar': 250000, 'ball_oblivion': 290000,
+        'explode_quasar': 155000, 'explode_meteor': 185000, 'explode_starstorm': 215000,
+        'explode_cataclysm': 245000, 'car_quasar': 320000, 'car_eclipse': 380000,
+        'car_titan': 440000, 'car_helios': 500000, 'car_singularity': 560000,
+        'banner_horizon': 640000, 'banner_cascade': 760000, 'frame_halo': 820000,
+        'frame_orbit': 900000,
+        // ── Eternal box ──
+        'trail_aeon': 750000, 'trail_empyrean': 880000, 'trail_seraph': 1000000,
+        'trail_covenant': 1150000, 'trail_judgement': 1300000, 'trail_infinity': 1500000,
+        'ball_aeon': 800000, 'ball_ambrosia': 950000, 'ball_seraph': 1100000,
+        'ball_olympus': 1250000, 'ball_ascension': 1400000, 'ball_eternity': 1600000,
+        'explode_ascension': 850000, 'explode_judgement': 1050000, 'explode_rapture': 1250000,
+        'explode_genesis': 1450000, 'car_aeon': 1700000, 'car_empyrean': 1900000,
+        'car_olympus': 2100000, 'car_seraph': 2350000, 'car_eternity': 2600000,
+        'banner_empyrean': 2200000, 'banner_olympus': 2500000, 'frame_laurel': 2750000,
+        'frame_seraphim': 3000000,
         // Loot-box exclusives — see src/utils/lootItems.js. Missing one
         // here doesn't stop the drop being rolled, it stops the write
         // that grants it, so the player pays and gets nothing.
@@ -646,6 +666,20 @@ service cloud.firestore {
     //
     // Nothing may leave the inventory: a box that could remove an item would
     // let a crafted write launder an unwanted one.
+    // NOTE ON WHAT THIS DELIBERATELY NO LONGER CHECKS
+    //
+    // It used to require the granted id to appear in shopItemPrices(). That
+    // map is 199 entries and is rebuilt from scratch every time it is
+    // touched; adding the Mythic and Eternal cosmetics to it pushed this
+    // whole path past Firestore's 1000-expression ceiling and EVERY loot-box
+    // item grant started being refused. The emulator tests caught it before
+    // it shipped.
+    //
+    // Dropping the check costs almost nothing, because it was never worth
+    // much: it proved an id was REAL, not that it was one this roll could
+    // have produced. A forged open could already name the dearest real item
+    // in the game and pass. What actually bounds this write is the coin
+    // range and the one-new-item shape, and both are still here.
     function isValidLootBoxOpen(before, after) {
       let dCoins = after.get('coins', 100) - before.get('coins', 100);
       let prevAt = before.get('lootLastOpenAt', timestamp.date(1970, 1, 1));
@@ -656,13 +690,23 @@ service cloud.firestore {
       let grew = newInv.size() == oldInv.size() + 1;
       return cooledDown
         && after.get('lootOpens', 0) == before.get('lootOpens', 0) + 1
-        && dCoins >= -50000
-        && dCoins <= 1000000
+        // The dearest box (Eternal, 1,500,000) bounds what one open can take,
+        // and the dearest possible duplicate refund (that box's ceiling,
+        // 3,000,000) bounds what one can pay back. Both moved when the Mythic
+        // and Eternal boxes arrived; leaving them at the old Legendary
+        // numbers would have refused every Eternal open outright.
+        && dCoins >= -1500000
+        && dCoins <= 3000000
         && newInv.hasAll(oldInv)
         && (newInv.size() == oldInv.size()
             || (grew
                 && !(newInv[newInv.size() - 1] in oldInv)
-                && newInv[newInv.size() - 1] in shopItemPrices()));
+                // The God pair has its own clause, which demands BOTH halves
+                // and the Eternal box's exact price. Without this the
+                // ordinary path would hand over a half on its own — the one
+                // thing the price-table check used to prevent that was worth
+                // keeping, and it costs two comparisons instead of 199.
+                && !(newInv[newInv.size() - 1] in godIds())));
     }
 
     // Opening a box won from a challenge. Same open in every respect except
@@ -722,8 +766,8 @@ service cloud.firestore {
     // Neither piece has a price in shopItemPrices(), so isValidShopPurchase
     // cannot sell them at any figure. Legendary-box-only is enforced by the
     // 50,000 coin move — that is the only box that costs it.
-    function eternalIds() { return ['frame_eternal', 'banner_eternal']; }
-    function isValidEternalDrop(before, after) {
+    function godIds() { return ['frame_eternal', 'banner_eternal']; }
+    function isValidGodDrop(before, after) {
       let prevAt = before.get('lootLastOpenAt', timestamp.date(1970, 1, 1));
       let cooledDown = request.time == after.get('lootLastOpenAt', timestamp.date(1970, 1, 1))
         && request.time > prevAt + duration.value(3, 's');
@@ -731,11 +775,11 @@ service cloud.firestore {
       let newInv = after.get('inventory', []);
       return cooledDown
         && after.get('lootOpens', 0) == before.get('lootOpens', 0) + 1
-        && after.get('coins', 100) == before.get('coins', 100) - 50000
+        && after.get('coins', 100) == before.get('coins', 100) - 1500000
         && newInv.size() == oldInv.size() + 2
         && newInv.hasAll(oldInv)
-        && newInv.hasAll(eternalIds())
-        && !oldInv.hasAny(eternalIds());
+        && newInv.hasAll(godIds())
+        && !oldInv.hasAny(godIds());
     }
 
     // Word Hunt per-round payout: 1 coin per POINTS_PER_COIN points.
@@ -1020,7 +1064,7 @@ service cloud.firestore {
         || (affected.hasOnly(['coins', 'lootOpens', 'lootLastOpenAt', 'inventory'])
               && (isValidLootBoxOpen(before, after)
                   || isValidDarkMatterDrop(before, after)
-                  || isValidEternalDrop(before, after)))
+                  || isValidGodDrop(before, after)))
         || (affected.hasOnly(['coins', 'slotsJackpotWonAt', 'slotsMiniWins', 'slotsMinorWins', 'slotsMajorWins'])
               && isValidJackpotFixedTierWin(before, after))
         || (affected.hasOnly(['golfPlayed', 'golfBestScore', 'golfBestScoreToPar', 'golfBestDate']) && isValidGolfStatsBump(before, after))

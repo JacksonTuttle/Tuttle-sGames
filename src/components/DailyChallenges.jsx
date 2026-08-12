@@ -26,6 +26,7 @@ import { fetchChallengeEdits, resolveDayChallenges } from '../utils/challengeAdm
 import { LOOT_TIERS, openLootBox } from '../utils/lootBox';
 import LootBoxOpener from './LootBoxOpener';
 import ItemPreview from './ItemPreview';
+import LoadingDots from './LoadingDots';
 import './DailyChallenges.css';
 
 export default function DailyChallenges() {
@@ -123,7 +124,9 @@ export default function DailyChallenges() {
       {/* Nothing is drawn until the day has been resolved. Rendering the
           computed set first and swapping to the pinned one a moment later
           would be the very flicker this whole mechanism exists to remove. */}
-      {!guest && !today && <div className="dc-guest">Loading today's challenges…</div>}
+      {!guest && !today && (
+        <div className="dc-guest"><LoadingDots label="Loading today's challenges" /></div>
+      )}
 
       {today && CHALLENGE_TIERS.map(tier => {
         const c = today[tier.id];

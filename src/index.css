@@ -830,3 +830,60 @@ h1, h2, h3, h4 {
   .pa-frame_eternal::after,
   .pb-banner_eternal::before { animation: none; }
 }
+
+/* ── MYTHIC & ETERNAL COSMETICS ─────────────────────────────────────────────
+   Four frames and four banners, one pair per new box tier. Each frame paints
+   ON THE ELEMENT rather than through a bare ::before — a `.pa-x::before` with
+   only a background draws nothing, and this file has shipped that mistake
+   before, so the static-ring shape is used deliberately. */
+
+/* Mythic — solar and orbital. Gold and violet, turning. */
+.pa-frame_halo {
+  background: conic-gradient(from 0deg,
+    #7c2d12, #f97316, #fde047, #fff7ed, #fde047, #f97316, #7c2d12);
+  animation: pa-frame-spin 7s linear infinite;
+}
+.pa-frame_orbit {
+  background: conic-gradient(from 0deg,
+    #0b0b12, #4c1d95, #a78bfa, #0b0b12, #7c3aed, #c4b5fd, #0b0b12);
+  animation: pa-frame-spin 11s linear infinite;
+}
+
+/* Eternal — laurel gold and seraph white. Slower: age, not speed. */
+.pa-frame_laurel {
+  background: conic-gradient(from 0deg,
+    #3f2d0b, #a67c00, #d4af37, #fff3c4, #d4af37, #a67c00, #3f2d0b);
+  animation: pa-frame-spin 14s linear infinite;
+}
+.pa-frame_seraphim {
+  background: conic-gradient(from 0deg,
+    #fffbeb, #fde68a, #ffffff, #fcd34d, #ffffff, #fde68a, #fffbeb);
+  animation: pa-frame-spin 5s linear infinite;
+  box-shadow: 0 0 14px rgba(253,230,138,0.85);
+}
+
+/* Banners ride the shared .pb-* ::before scaffolding, which already sets
+   content/inset — these only supply the paint. */
+.pb-banner_horizon::before {
+  background: radial-gradient(ellipse at 50% 120%, rgba(251,191,36,0.55), transparent 55%),
+              radial-gradient(ellipse at 50% 130%, rgba(0,0,0,0.95), transparent 45%),
+              linear-gradient(100deg, #0b0b12, #1e1b4b 70%);
+  opacity: 0.95;
+}
+.pb-banner_cascade::before {
+  background: radial-gradient(circle at 18% 25%, rgba(255,255,255,0.9), transparent 12%),
+              radial-gradient(circle at 62% 65%, rgba(255,255,255,0.75), transparent 10%),
+              radial-gradient(circle at 84% 30%, rgba(191,219,254,0.8), transparent 14%),
+              linear-gradient(100deg, #111827, #030712 75%);
+  opacity: 0.95;
+}
+.pb-banner_empyrean::before {
+  background: radial-gradient(ellipse at 30% 0%, rgba(255,255,255,0.95), transparent 55%),
+              linear-gradient(100deg, #7dd3fc, #0369a1 80%);
+  opacity: 0.95;
+}
+.pb-banner_olympus::before {
+  background: radial-gradient(ellipse at 25% 15%, rgba(255,255,255,0.9), transparent 50%),
+              linear-gradient(100deg, #e2e8f0, #94a3b8 45%, #d4af37 100%);
+  opacity: 0.95;
+}

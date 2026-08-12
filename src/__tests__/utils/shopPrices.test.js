@@ -12,7 +12,7 @@
 import { describe, it, expect } from 'vitest';
 import fs from 'fs';
 import { SHOP_ITEMS, EQUIP_SLOTS, UNIQUE_TAG_IDS, TYPE_LABELS } from '../../utils/shop';
-import { DARK_MATTER_IDS, ETERNAL_IDS } from '../../utils/lootItems';
+import { DARK_MATTER_IDS, GOD_IDS } from '../../utils/lootItems';
 
 const rules = fs.readFileSync('firestore.rules', 'utf8');
 
@@ -22,7 +22,7 @@ const rules = fs.readFileSync('firestore.rules', 'utf8');
  * sells from, so a price there would put the rarest set in the game on the
  * counter. It's granted by isValidDarkMatterDrop, which checks no price at all.
  */
-const NEVER_BUYABLE = [...DARK_MATTER_IDS, ...ETERNAL_IDS];
+const NEVER_BUYABLE = [...DARK_MATTER_IDS, ...GOD_IDS];
 const BUYABLE = SHOP_ITEMS.filter(i => !NEVER_BUYABLE.includes(i.id));
 
 function rulesPrices() {
@@ -210,33 +210,30 @@ describe('profile frames', () => {
     for (const f of frames) expect(UNIQUE_TAG_IDS).not.toContain(f.id);
   });
 
-  it('crowns the Millionaire set as the top of what money can buy', () => {
-    // A matched pair at a million each, and nothing else you can BUY is
-    // allowed to reach them — the moment something is, wearing one stops
-    // meaning what it means. Dark Matter sits above it and is deliberately
-    // not for sale: it can only be won, which is a different kind of proof.
-    const buyable = SHOP_ITEMS.filter(i => !i.lootOnly);
-    const top = Math.max(...buyable.map(i => i.price));
+  it('crowns the Millionaire set as the top of the ORIGINAL catalogue', () => {
+    // It was once the top of everything you could buy. The Mythic and Eternal
+    // boxes changed that: their items are ordinary cosmetics in every way
+    // except where they come from, so they rotate onto the shelves like the
+    // rest and several are dearer. What the Millionaire pair still crowns is
+    // the catalogue it belongs to — the cosmetics that predate loot boxes.
+    const original = SHOP_ITEMS.filter(i => !i.rarity);
+    const top = Math.max(...original.map(i => i.price));
     expect(top).toBe(1000000);
-    const atTop = buyable.filter(i => i.price === top).map(i => i.id).sort();
+    const atTop = original.filter(i => i.price === top).map(i => i.id).sort();
     expect(atTop).toEqual(['banner_millionaire', 'frame_millionaire']);
   });
 
-  it('puts Eternal above everything, with Dark Matter under it', () => {
-    // The two things money cannot buy, in the order they are meant to be
-    // wanted. Both are won from a Legendary box and neither has a price in
-    // the rules' purchase table at all.
+  it('puts the God set above everything, and keeps it unbuyable', () => {
+    // The top of the ladder, and the one thing money cannot reach at all.
+    // Dark Matter sits below it and is also unbuyable; everything else,
+    // however dear, can be bought on the right morning.
     const top = Math.max(...SHOP_ITEMS.map(i => i.price));
     const atTop = SHOP_ITEMS.filter(i => i.price === top).map(i => i.id).sort();
     expect(atTop).toEqual(['banner_eternal', 'frame_eternal']);
 
-    const rest = SHOP_ITEMS.filter(i => i.price < top).map(i => i.price);
-    const nextDown = Math.max(...rest);
-    const atNext = SHOP_ITEMS.filter(i => i.price === nextDown).map(i => i.id).sort();
-    expect(atNext).toEqual(['banner_darkmatter', 'frame_darkmatter']);
-
-    for (const i of SHOP_ITEMS.filter(i => i.price >= nextDown)) {
-      expect(i.lootOnly, `${i.id} is buyable`).toBe(true);
-    }
+    // Exactly two sets are walled off from the shop for good.
+    const unbuyable = SHOP_ITEMS.filter(i => i.lootOnly).map(i => i.id).sort();
+    expect(unbuyable).toEqual(
+      ['banner_darkmatter', 'banner_eternal', 'frame_darkmatter', 'frame_eternal']);
   });
 });

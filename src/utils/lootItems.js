@@ -48,12 +48,22 @@ const loot = (rarity) => (id, type, name, price, desc, icon) =>
 const common = loot('common');
 const rare = loot('rare');
 const legendary = loot('legendary');
-const mythic = (id, type, name, price, desc, icon) =>
+/** The Dark Matter pair. Its own rarity, and never on a shelf. */
+const darkMatterPiece = (id, type, name, price, desc, icon) =>
   ({ ...loot('darkmatter')(id, type, name, price, desc, icon), lootOnly: true });
 
-/** Above mythic. One rarity, two pieces, and nothing else will ever have it. */
-const eternal = (id, type, name, price, desc, icon) =>
-  ({ ...loot('eternal')(id, type, name, price, desc, icon), lootOnly: true });
+/**
+ * The God pair — the top of the ladder, and the only two items with this
+ * rarity. Never on a shelf, and out of every ordinary pool: they come from a
+ * single place, the Eternal box, and nowhere else.
+ */
+const godPiece = (id, type, name, price, desc, icon) =>
+  ({ ...loot('god')(id, type, name, price, desc, icon), lootOnly: true });
+
+/** The two new box tiers' own rarities. Ordinary items in every other way —
+ *  they rotate through the shop, refund as duplicates, and can be traded. */
+const mythicLoot = loot('mythic');
+const eternalLoot = loot('eternal');
 
 /**
  * 30 commons — the everyday drops. Recognisable, flat colours; the kind of
@@ -137,7 +147,92 @@ export const LEGENDARY_LOOT_ITEMS = [
   legendary('banner_voidfire', 'profileBanner', 'Voidfire', 160000,
     'Cold fire crawling the length of your row.', '🔮'),
   legendary('frame_ouroboros', 'profileFrame', 'Ouroboros', 300000,
-    'Gold and green, endlessly eating its own tail. The rarest thing in the game.', '🐍'),
+    'Gold and green, endlessly eating its own tail. The best a Legendary box has.', '🐍'),
+];
+
+/**
+ * MYTHIC — the twenty-five that come out of the 250,000 box.
+ *
+ * Priced from 125,000 so the cheapest of them stands ON the box's floor. That
+ * is not decoration: the pool for a roll is everything between the floor and
+ * the roll, and the skew crowds rolls toward the floor, so a tier whose
+ * cheapest item sits above its own floor spends most of its opens handing out
+ * the tier BELOW. A Mythic box that mostly pays Legendary items is not a
+ * Mythic box.
+ */
+export const MYTHIC_LOOT_ITEMS = [
+  // Golf trails
+  mythicLoot('trail_quasar',      'golfTrail', 'Quasar',        125000, 'A jet of light from something enormous and far away.', '🔭'),
+  mythicLoot('trail_eclipse',     'golfTrail', 'Eclipse',       150000, 'A black disc with the corona burning around it.',      '🌑'),
+  mythicLoot('trail_solstice',    'golfTrail', 'Solstice',      175000, 'The longest light of the year, drawn out behind you.', '🌅'),
+  mythicLoot('trail_pulsar',      'golfTrail', 'Pulsar',        200000, 'Blue-white, and it beats.',                           '📡'),
+  mythicLoot('trail_zenith',      'golfTrail', 'Zenith',        230000, 'Straight up, and nothing above it.',                  '🗻'),
+  mythicLoot('trail_singularity', 'golfTrail', 'Singularity',   260000, 'Everything behind you, bending in.',                  '⚫'),
+  // Golf balls
+  mythicLoot('ball_quasar',    'golfBall', 'Quasar Core',   140000, 'Too bright to look at directly.',              '🔆'),
+  mythicLoot('ball_meteor',    'golfBall', 'Meteor',        165000, 'Scorched on one side from the way in.',        '☄️'),
+  mythicLoot('ball_helios',    'golfBall', 'Helios',        190000, 'A small sun, teed up.',                        '🌞'),
+  mythicLoot('ball_titan',     'golfBall', 'Titan',         220000, 'Orange haze over a frozen sea.',               '🪐'),
+  mythicLoot('ball_pulsar',    'golfBall', 'Pulsar',        250000, 'It keeps time better than you do.',            '⏱️'),
+  mythicLoot('ball_oblivion',  'golfBall', 'Oblivion',      290000, 'Matte black. It gives nothing back.',          '🕳️'),
+  // Hole explosions
+  mythicLoot('explode_quasar',    'holeExplosion', 'Quasar Burst',  155000, 'A column of light out of the cup.',        '🔆'),
+  mythicLoot('explode_meteor',    'holeExplosion', 'Meteor Shower', 185000, 'The sky falls in, briefly.',               '☄️'),
+  mythicLoot('explode_starstorm', 'holeExplosion', 'Star Storm',    215000, 'Every star at once, then none.',           '🌠'),
+  mythicLoot('explode_cataclysm', 'holeExplosion', 'Cataclysm',     245000, 'Rather more than the hole deserved.',      '🌋'),
+  // Car skins
+  mythicLoot('car_quasar',      'carSkin', 'Quasar',       320000, 'White-violet, and it hums at rest.',        '🔭🏎️'),
+  mythicLoot('car_eclipse',     'carSkin', 'Eclipse',      380000, 'Black body, corona-gold edges.',            '🌑🏎️'),
+  mythicLoot('car_titan',       'carSkin', 'Titan',        440000, 'Orange haze over dark methane blue.',       '🪐🏎️'),
+  mythicLoot('car_helios',      'carSkin', 'Helios',       500000, 'Solar gold, too bright for the pit lane.',  '🌞🏎️'),
+  mythicLoot('car_singularity', 'carSkin', 'Singularity',  560000, 'Light goes in. Nothing comes out.',         '⚫🏎️'),
+  // Profile banners
+  mythicLoot('banner_horizon', 'profileBanner', 'Event Horizon', 640000, 'The last light before the fall, stretched across your row.', '🌌'),
+  mythicLoot('banner_cascade', 'profileBanner', 'Star Cascade',  760000, 'A slow rain of stars behind your name.',                     '🌠'),
+  // Profile frames
+  mythicLoot('frame_halo',  'profileFrame', 'Halo',    820000, 'A ring of solar fire, turning slowly.',              '🌞'),
+  mythicLoot('frame_orbit', 'profileFrame', 'Orbital', 900000, 'Three bodies going round you, and never touching.',  '🪐'),
+];
+
+/**
+ * ETERNAL — the twenty-five out of the 1,500,000 box.
+ *
+ * Same reasoning on the floor as Mythic: the cheapest sits at 750,000, on the
+ * box's own floor, so an Eternal box hands out Eternal things rather than
+ * whatever the tier below happens to have lying at that price.
+ */
+export const ETERNAL_LOOT_ITEMS = [
+  // Golf trails
+  eternalLoot('trail_aeon',      'golfTrail', 'Aeon',       750000,  'Slow gold. It was here before you.',           '⌛'),
+  eternalLoot('trail_empyrean',  'golfTrail', 'Empyrean',   880000,  'The high air, where the light comes from.',    '🕊️'),
+  eternalLoot('trail_seraph',    'golfTrail', 'Seraphim',   1000000, 'Six wings of white fire.',                     '😇'),
+  eternalLoot('trail_covenant',  'golfTrail', 'Covenant',   1150000, 'A promise, in seven colours.',                 '🌈'),
+  eternalLoot('trail_judgement', 'golfTrail', 'Judgement',  1300000, 'It arrives all at once.',                      '⚖️'),
+  eternalLoot('trail_infinity',  'golfTrail', 'Infinity',   1500000, 'It does not end. That is the whole trick.',    '♾️'),
+  // Golf balls
+  eternalLoot('ball_aeon',      'golfBall', 'Aeon',        800000,  'Older than the course.',                    '⌛'),
+  eternalLoot('ball_ambrosia',  'golfBall', 'Ambrosia',    950000,  'Gold, and faintly sweet.',                  '🍯'),
+  eternalLoot('ball_seraph',    'golfBall', 'Seraphim',    1100000, 'White fire, cupped in your hand.',          '😇'),
+  eternalLoot('ball_olympus',   'golfBall', 'Olympus',     1250000, 'Cloud-marbled marble.',                     '🏛️'),
+  eternalLoot('ball_ascension', 'golfBall', 'Ascension',   1400000, 'It would rather go up.',                    '🕊️'),
+  eternalLoot('ball_eternity',  'golfBall', 'Eternity',    1600000, 'You will run out before it does.',          '♾️'),
+  // Hole explosions
+  eternalLoot('explode_ascension', 'holeExplosion', 'Ascension',  850000,  'The ball does not come back down.',   '🕊️'),
+  eternalLoot('explode_judgement', 'holeExplosion', 'Judgement',  1050000, 'A pillar of light, and silence.',     '⚖️'),
+  eternalLoot('explode_rapture',   'holeExplosion', 'Rapture',    1250000, 'Everything nearby leaves at once.',   '✨'),
+  eternalLoot('explode_genesis',   'holeExplosion', 'Genesis',    1450000, 'A small universe, briefly.',          '🌌'),
+  // Car skins
+  eternalLoot('car_aeon',      'carSkin', 'Aeon',       1700000, 'Gold that predates the sport.',            '⌛🏎️'),
+  eternalLoot('car_empyrean',  'carSkin', 'Empyrean',   1900000, 'White and impossible blue.',               '🕊️🏎️'),
+  eternalLoot('car_olympus',   'carSkin', 'Olympus',    2100000, 'Marble and laurel, doing 200.',            '🏛️🏎️'),
+  eternalLoot('car_seraph',    'carSkin', 'Seraphim',   2350000, 'Six wings, folded into a chassis.',        '😇🏎️'),
+  eternalLoot('car_eternity',  'carSkin', 'Eternity',   2600000, 'The last car anyone will need.',           '♾️🏎️'),
+  // Profile banners
+  eternalLoot('banner_empyrean', 'profileBanner', 'Empyrean',  2200000, 'The high air behind your name, lit from above.', '🕊️'),
+  eternalLoot('banner_olympus',  'profileBanner', 'Olympus',   2500000, 'Cloud, marble and a long gold dawn.',            '🏛️'),
+  // Profile frames
+  eternalLoot('frame_laurel',   'profileFrame', 'Laurel',    2750000, 'Gold laurel, grown around you.',       '🏛️'),
+  eternalLoot('frame_seraphim', 'profileFrame', 'Seraphim',  3000000, 'Six wings of white fire, turning.',    '😇'),
 ];
 
 /**
@@ -157,9 +252,9 @@ export const LEGENDARY_LOOT_ITEMS = [
  * 1,500,000 coins out of a 50,000 box would be the end of the economy.
  */
 export const DARK_MATTER_ITEMS = [
-  mythic('frame_darkmatter', 'profileFrame', 'Dark Matter Ring', 1500000,
-    'Living violet plasma with embers burning through it. Half of the rarest set in the game.', '🌌'),
-  mythic('banner_darkmatter', 'profileBanner', 'Dark Matter Banner', 1500000,
+  darkMatterPiece('frame_darkmatter', 'profileFrame', 'Dark Matter Ring', 1500000,
+    'Living violet plasma with embers burning through it. Half of a set only a Legendary box gives up.', '🌌'),
+  darkMatterPiece('banner_darkmatter', 'profileBanner', 'Dark Matter Banner', 1500000,
     'The same storm, stretched the whole width of your row. The other half.', '🌌'),
 ];
 
@@ -169,41 +264,53 @@ export const DARK_MATTER_IDS = DARK_MATTER_ITEMS.map(i => i.id);
 export const DARK_MATTER_VALUE = DARK_MATTER_ITEMS.reduce((n, i) => n + i.price, 0);
 
 /**
- * ETERNAL — the storm. Two pieces, one gift, and the rarest thing in the game
- * by a distance.
+ * THE GOD SET — two pieces, and the rarest thing in the game. Nothing above
+ * it, and nothing else will ever carry this rarity.
  *
- * Dark Matter is 1 in 500 Legendary boxes. This is 1 in 10,000 of the same
- * box, which at 50,000 coins a go is half a billion coins of expected spend
- * for the pair. That is not a number anyone reaches by grinding; it is a
- * number that means a handful of people will ever hold this, and everyone
- * else will have seen it on somebody's row.
+ * WHY THE IDS STILL SAY "eternal"
  *
- * Like Dark Matter it can't be bought, can't be sold, and can't drop twice —
- * see isValidEternalDrop in firestore.rules. It has no price in the rules'
- * purchase table at all, which is what makes "only from a Legendary box"
- * true rather than merely intended.
+ * These shipped as the Eternal Ring and Eternal Banner. "Eternal" is now the
+ * name of a whole 25-item tier with its own box, so the pair was renamed to
+ * God — but an item's id is what an inventory stores, what the CSS keys off
+ * and what the security rules name, so changing it would strand anyone
+ * holding one and rename it in three places that must agree. The id is
+ * internal; the name is what anybody sees. It stays.
+ *
+ * It comes from ONE place: the Eternal box, at GOD_CHANCE. It has no price in
+ * the rules' purchase table, so "not for sale, at any price, ever" is true
+ * rather than merely intended, and it cannot drop twice — see isValidGodDrop
+ * in firestore.rules.
  */
-export const ETERNAL_ITEMS = [
-  eternal('frame_eternal', 'profileFrame', 'Eternal Ring', 5000000,
+export const GOD_ITEMS = [
+  godPiece('frame_eternal', 'profileFrame', 'God Ring', 5000000,
     'A thunderhead turning around your avatar, lit from inside by forked lightning. '
-    + 'Half of the rarest thing in the game.', '⚡'),
-  eternal('banner_eternal', 'profileBanner', 'Eternal Banner', 5000000,
+    + 'Half of the rarest thing in the game — there is nothing above this.', '⚡'),
+  godPiece('banner_eternal', 'profileBanner', 'God Banner', 5000000,
     'The same storm across your whole row — cloud, arcing bolts and gold light breaking through. '
-    + 'The other half.', '⚡'),
+    + 'The other half of the rarest thing in the game.', '⚡'),
 ];
 
-export const ETERNAL_IDS = ETERNAL_ITEMS.map(i => i.id);
+export const GOD_IDS = GOD_ITEMS.map(i => i.id);
 /** What the set is worth. Nothing else in the game comes close. */
-export const ETERNAL_VALUE = ETERNAL_ITEMS.reduce((n, i) => n + i.price, 0);
+export const GOD_VALUE = GOD_ITEMS.reduce((n, i) => n + i.price, 0);
 
 export const LOOT_ITEMS = [
   ...COMMON_LOOT_ITEMS, ...RARE_LOOT_ITEMS, ...LEGENDARY_LOOT_ITEMS,
-  ...DARK_MATTER_ITEMS, ...ETERNAL_ITEMS,
+  ...MYTHIC_LOOT_ITEMS, ...DARK_MATTER_ITEMS, ...ETERNAL_LOOT_ITEMS, ...GOD_ITEMS,
 ];
 
 /** How many of each rarity there should be — pinned so a stray edit shows up. */
-export const LOOT_RARITY_COUNTS = { common: 30, rare: 15, legendary: 5, darkmatter: 2, eternal: 2 };
+export const LOOT_RARITY_COUNTS = {
+  common: 30, rare: 15, legendary: 5, mythic: 25, darkmatter: 2, eternal: 25, god: 2,
+};
+
+/** Rarest first. The one place the ladder is written down, so nothing has to
+ *  infer it from prices — which is how Ouroboros ended up calling itself the
+ *  rarest thing in the game while four rarities sat above it. */
+export const LOOT_RARITY_ORDER = ['god', 'eternal', 'darkmatter', 'mythic', 'legendary', 'rare', 'common'];
 
 export const isLootOnly = (item) => !!item?.lootOnly;
 export const isDarkMatter = (item) => item?.rarity === 'darkmatter';
 export const isEternal = (item) => item?.rarity === 'eternal';
+export const isMythic = (item) => item?.rarity === 'mythic';
+export const isGod = (item) => item?.rarity === 'god';

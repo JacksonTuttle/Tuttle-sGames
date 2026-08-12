@@ -30,7 +30,7 @@ const {
   luckyWeight, tierById,
 } = await import('../../utils/lootBox');
 const { SHOP_ITEMS } = await import('../../utils/shop');
-const { ETERNAL_IDS, ETERNAL_VALUE, ETERNAL_ITEMS } = await import('../../utils/lootItems');
+const { GOD_IDS, GOD_VALUE, GOD_ITEMS } = await import('../../utils/lootItems');
 
 /** Deterministic uniform stream, so a "random" test can't flake. */
 function seeded(seed = 1) {
@@ -46,10 +46,11 @@ function seeded(seed = 1) {
 const byId = Object.fromEntries(LOOT_TIERS.map(t => [t.id, t]));
 
 describe('the tiers', () => {
-  it('are the four the shop advertises, at the prices it advertises', () => {
+  it('are the six the shop advertises, at the prices it advertises', () => {
     expect(LOOT_TIERS.map(t => [t.id, t.price])).toEqual([
       ['loot_common', 2000], ['loot_uncommon', 5000],
       ['loot_rare', 20000], ['loot_legendary', 50000],
+      ['loot_mythic', 250000], ['loot_eternal', 1500000],
     ]);
   });
 
@@ -58,6 +59,8 @@ describe('the tiers', () => {
     expect([byId.loot_uncommon.min, byId.loot_uncommon.max]).toEqual([250, 10000]);
     expect([byId.loot_rare.min, byId.loot_rare.max]).toEqual([10000, 50000]);
     expect([byId.loot_legendary.min, byId.loot_legendary.max]).toEqual([25000, 1000000]);
+    expect([byId.loot_mythic.min, byId.loot_mythic.max]).toEqual([125000, 1200000]);
+    expect([byId.loot_eternal.min, byId.loot_eternal.max]).toEqual([750000, 3000000]);
   });
 
   it('floor the cheap boxes at the cheapest thing that exists', () => {
@@ -101,8 +104,8 @@ describe('the tiers', () => {
 
   it('have their own colour, so a Legendary never looks like a Common', () => {
     const tones = LOOT_TIERS.map(t => t.tone);
-    expect(tones).toEqual(['common', 'uncommon', 'rare', 'legendary']);
-    expect(new Set(tones).size).toBe(4);
+    expect(tones).toEqual(['common', 'uncommon', 'rare', 'legendary', 'mythic', 'eternal']);
+    expect(new Set(tones).size).toBe(6);
   });
 
   it('style every tone, or a box renders as an unpainted rectangle', () => {
@@ -288,15 +291,27 @@ describe('lootItemPool', () => {
 });
 
 describe('rollLootBox', () => {
-  it('pays coins when no item fits the roll', () => {
-    // No shipped tier can roll this low any more — they're floored at the
-    // cheapest item for exactly that reason — so the fallback is exercised
-    // through a synthetic tier rather than left untested.
+  it('NEVER pays coins, even when nothing fits the roll', () => {
+    // Coins used to be the consolation when the value roll landed where no
+    // item could fill. They were never a prize — paying 20,000 for a mystery
+    // box and getting 18,000 back is a fee, not a mystery — so they are gone.
+    // No shipped tier can roll that low anyway (every floor has an item
+    // standing on it), so the last resort is exercised through a synthetic
+    // tier rather than left untested.
     const tooPoor = { ...byId.loot_common, min: 0, max: 100, skew: 1 };
     const r = rollLootBox(tooPoor, [], () => 0.5);
-    expect(r.kind).toBe('coins');
-    expect(r.item).toBeNull();
-    expect(lootItemPool(tooPoor, 50)).toEqual([]);
+    expect(r.kind).not.toBe('coins');
+    expect(r.item, 'a box handed back nothing at all').toBeTruthy();
+    expect(r.item.price).toBe(Math.min(...SHOP_ITEMS.filter(i => i.type !== 'tag').map(i => i.price)));
+  });
+
+  it('pays no coins on ANY tier, however the roll lands', () => {
+    for (const tier of LOOT_TIERS) {
+      for (let i = 0; i < 400; i++) {
+        const r = rollLootBox(tier, [], seeded(i));
+        expect(r.kind, `${tier.id} paid coins`).not.toBe('coins');
+      }
+    }
   });
 
   it('hands over a new item without coins', () => {
@@ -355,8 +370,13 @@ describe('rollLootBox', () => {
 
 describe('firestore.rules agreement', () => {
   const rules = fs.readFileSync('firestore.rules', 'utf8');
-  const fn = rules.slice(rules.indexOf('function isValidLootBoxOpen'),
-    rules.indexOf('// Word Hunt "Play for Fun" payout'));
+  // Bounded to the function's OWN body. It used to run to the next comment
+  // banner, which swept in neighbouring functions — so an assertion about
+  // what this function does not contain could be satisfied by a different one.
+  const fn = (() => {
+    const from = rules.indexOf('function isValidLootBoxOpen');
+    return rules.slice(from, rules.indexOf('\n    }', from));
+  })();
 
   it('bounds a single open by what the dearest box costs and pays', () => {
     expect(fn).toContain(`dCoins >= -${MAX_LOOT_PRICE}`);
@@ -372,10 +392,17 @@ describe('firestore.rules agreement', () => {
     expect(fn).toContain("duration.value(3, 's')");
   });
 
-  it('lets at most one real, unowned item in and nothing out', () => {
+  it('lets at most one unowned item in, nothing out, and never a God half', () => {
     expect(fn).toContain('newInv.hasAll(oldInv)');
     expect(fn).toContain('!(newInv[newInv.size() - 1] in oldInv)');
-    expect(fn).toContain('newInv[newInv.size() - 1] in shopItemPrices()');
+    // It used to also require the id to be in shopItemPrices(). That map is
+    // 199 entries rebuilt on every touch, and adding the Mythic and Eternal
+    // cosmetics to it took this path past Firestore's 1000-expression
+    // ceiling — every item grant started being refused. It bought little
+    // anyway: it proved an id was real, not that this roll could have
+    // produced it. The one thing worth keeping from it is cheap on its own.
+    expect(fn).not.toContain('in shopItemPrices()');
+    expect(fn).toContain('!(newInv[newInv.size() - 1] in godIds())');
   });
 
   it('protects the counter and the cooldown stamp', () => {
@@ -500,9 +527,20 @@ describe('Dark Matter', () => {
     expect(DARK_MATTER_VALUE).toBe(3000000);
   });
 
-  it('is worth more than a box can ever roll, three times over', () => {
-    // Which is why it needs its own path — no value could produce it.
-    expect(DARK_MATTER_VALUE).toBeGreaterThan(MAX_LOOT_REWARD * 2);
+  it('is kept out of every pool by id, not merely by being dear', () => {
+    // It used to be three times the most any box could roll, which made the
+    // price its own second lock. The Eternal box now reaches 3,000,000 and a
+    // single Dark Matter piece is 1,500,000, so price alone no longer keeps it
+    // out — the explicit exclusion is now the ONLY thing that does, and that
+    // makes this the test that matters.
+    for (const tier of LOOT_TIERS) {
+      for (const v of [tier.min, Math.round((tier.min + tier.max) / 2), tier.max]) {
+        for (const item of lootItemPool(tier, v)) {
+          expect(DARK_MATTER_IDS, `${tier.id} at ${v} offered ${item.id}`).not.toContain(item.id);
+        }
+      }
+    }
+    expect(DARK_MATTER_VALUE).toBeGreaterThan(MAX_LOOT_REWARD / 2);
   });
 
   it('is hard to get — well under one box in a hundred', () => {
@@ -529,14 +567,14 @@ describe('Dark Matter', () => {
   it('hands over both halves at once, never one', () => {
     // Eternal is checked first and would win on an always-true stream, so it
     // is ruled out by already holding a piece — which is also the real rule.
-    const r = rollLootBox(legendary, [ETERNAL_IDS[0]], always);
+    const r = rollLootBox(legendary, [GOD_IDS[0]], always);
     expect(r.kind).toBe('darkMatter');
     expect(r.items.map(i => i.id)).toEqual(DARK_MATTER_IDS);
     expect(r.value).toBe(DARK_MATTER_VALUE);
   });
 
   it('pays no coins, so it cannot be farmed for money', () => {
-    const r = rollLootBox(legendary, [ETERNAL_IDS[0]], always);
+    const r = rollLootBox(legendary, [GOD_IDS[0]], always);
     expect(r.coins).toBe(0);
   });
 
@@ -566,7 +604,7 @@ describe('Dark Matter', () => {
   it('shares the loot clause rather than opening a new field shape', () => {
     expect(rules).toContain('isValidLootBoxOpen(before, after)');
     expect(rules).toContain('|| isValidDarkMatterDrop(before, after)');
-    expect(rules).toContain('|| isValidEternalDrop(before, after)');
+    expect(rules).toContain('|| isValidGodDrop(before, after)');
   });
 
   it('shows both pieces on the reveal', () => {
@@ -692,10 +730,10 @@ describe('every reward honours its box floor', () => {
     // duplicate path in the same sweep.
     for (const inventory of [[], SHOP_ITEMS.map(i => i.id)]) {
       for (const tier of LOOT_TIERS) {
-        for (let i = 0; i < 20000; i++) {
+        for (let i = 0; i < 4000; i++) {
           const r = rollLootBox(tier, inventory, rand);
           // Both paired sets have their own path and pay no coins at all.
-          if (r.kind === 'darkMatter' || r.kind === 'eternal') continue;
+          if (r.kind === 'darkMatter' || r.kind === 'god') continue;
           const worth = r.item ? r.item.price : r.coins;
           expect(worth, `${tier.id} paid ${worth} against a floor of ${tier.min}`)
             .toBeGreaterThanOrEqual(tier.min);

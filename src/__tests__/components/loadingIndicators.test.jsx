@@ -62,8 +62,14 @@ describe('LoadingDots', () => {
 });
 
 describe('no static loading text anywhere', () => {
-  it('leaves no hard-coded "Loading…" in any screen', () => {
-    const offenders = appFiles.filter(f => /Loading[.…]{1,3}\s*</.test(fs.readFileSync(f, 'utf8')));
+  it('leaves no frozen loading text in any screen, however it is worded', () => {
+    // The regex used to demand "Loading" IMMEDIATELY followed by dots, so
+    // "Loading this week's course…" and "Loading today's challenges…" both
+    // sailed past it — one of them for months, the other added by the very
+    // change that was supposed to be guarded. What matters is a loading
+    // message ending in a static ellipsis, whatever sits in the middle.
+    const frozen = /Loading[^<>{}\n]{0,40}?[.…]{1,3}\s*(<|$)/m;
+    const offenders = appFiles.filter(f => frozen.test(fs.readFileSync(f, 'utf8')));
     expect(offenders, `these would sit frozen and look like a hang:\n${offenders.join('\n')}`)
       .toEqual([]);
   });

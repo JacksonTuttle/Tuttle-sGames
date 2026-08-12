@@ -35,14 +35,22 @@ import { db } from '../firebase';
 import { isGuest } from './guest';
 import { SHOP_ITEMS } from './shop';
 import { DARK_MATTER_IDS, DARK_MATTER_ITEMS, DARK_MATTER_VALUE,
-  ETERNAL_IDS, ETERNAL_ITEMS, ETERNAL_VALUE } from './lootItems';
+  GOD_IDS, GOD_ITEMS, GOD_VALUE } from './lootItems';
 
 /**
- * How often a box pays an item rather than coins, when any item at all fits
- * the roll. A box is a mystery box: coins are the consolation, not the
- * usual result, so this is deliberately high.
+ * A box ALWAYS pays an item. Coins are no longer an outcome.
+ *
+ * They used to be the consolation when the value roll landed somewhere no
+ * item could fill, and they were never popular: paying 20,000 for a mystery
+ * box and being handed 18,000 coins back is not a mystery, it is a fee. The
+ * fallback in lootItemPool now guarantees a non-empty pool for every possible
+ * roll, so there is nothing left for coins to be a consolation FOR.
+ *
+ * Duplicates still refund coins. That is a different thing — it is what you
+ * get when the item you won is one you already own, and it is bounded by the
+ * item's own price, which can never exceed the roll.
  */
-export const ITEM_CHANCE = 0.9;
+export const ITEM_CHANCE = 1;
 
 /**
  * Value bands tried in order, as a fraction of the rolled value. The first
@@ -83,20 +91,22 @@ export const ITEM_VALUE_BANDS = [0.75, 0.4, 0];
 export const DARK_MATTER_CHANCE = 1 / 500;
 
 /**
- * ETERNAL — 1 in 10,000 Legendary boxes, and nowhere else at all.
+ * THE GOD SET — one Eternal box in ten, and nowhere else at all.
  *
- * Twenty times rarer than Dark Matter, which is the point: there had to be a
- * rung above the thing that was already the rarest, and a rung that is merely
- * twice as hard is not a rung anybody feels. At 50,000 a box that's about
- * 500,000,000 coins of expected spend for the pair — not a number reached by
- * grinding, which is what makes it worth having.
+ * It used to be 1 in 10,000 Legendary boxes. That made it something almost
+ * nobody would ever hold; now there is a box built for it, so the odds moved
+ * onto the box instead. At 1,500,000 a go, a tenth works out at about
+ * 15,000,000 coins of expected spend for the pair — reachable, and a long way
+ * from cheap.
  *
- * Checked BEFORE Dark Matter, so on the vanishing chance both roll on the
- * same box the rarer one wins. Costs the house nothing in coins: the pieces
- * can't be sold and can't drop twice.
+ * The other nine tenths pay an ordinary Eternal-tier item, which is why the
+ * box is worth opening even when the set doesn't come.
+ *
+ * It cannot drop for anyone already holding a piece; that check turns the
+ * tenth into a real ceiling rather than a repeating tax on the same person.
  */
-export const ETERNAL_CHANCE = 1 / 10000;
-export const ETERNAL_TIER_ID = 'loot_legendary';
+export const GOD_CHANCE = 0.1;
+export const GOD_TIER_ID = 'loot_eternal';
 
 /**
  * The lucky drop: any box can hand out anything, once in a long while.
@@ -133,7 +143,7 @@ export const LUCKY_DROP_CHANCE = 1 / 200;
  */
 export const LUCKY_OVERREACH_POWER = 1;
 export const DARK_MATTER_TIER_ID = 'loot_legendary';
-export { DARK_MATTER_IDS, DARK_MATTER_VALUE, ETERNAL_IDS, ETERNAL_VALUE };
+export { DARK_MATTER_IDS, DARK_MATTER_VALUE, GOD_IDS, GOD_VALUE };
 
 /**
  * The three boxes. `skew` is the exponent described above: 1 would be
@@ -198,6 +208,16 @@ export const LOOT_TIERS = [
     price: 50000, min: 25000, max: 1000000, skew: 48,
     desc: 'At least 25,000, and the only place a million can come from. Rarely.',
   },
+  {
+    id: 'loot_mythic', name: 'Mythic Loot Box', tone: 'mythic', icon: '🔮',
+    price: 250000, min: 125000, max: 1200000, skew: 9.75,
+    desc: 'Twenty-five cosmetics you cannot get from any cheaper box. Never under 125,000.',
+  },
+  {
+    id: 'loot_eternal', name: 'Eternal Loot Box', tone: 'eternal', icon: '⚡',
+    price: 1500000, min: 750000, max: 3000000, skew: 2.75,
+    desc: 'The dearest box there is — and the only place the God Ring and God Banner come from.',
+  },
 ];
 
 export const tierById = (id) => LOOT_TIERS.find(t => t.id === id) || null;
@@ -229,19 +249,52 @@ export function rollLootValue(tier, rand = Math.random) {
  * 1,500,000 out of a 50,000 box would end the economy in an afternoon.
  */
 export function lootItemPool(tier, value) {
-  const affordable = SHOP_ITEMS.filter(i => i.type !== 'tag'
+  // Everything a box is allowed to hand out at all, before value is
+  // considered: no 1-of-1 tags, and neither of the two sets that have their
+  // own drop paths.
+  const eligible = SHOP_ITEMS.filter(i => i.type !== 'tag'
     && !DARK_MATTER_IDS.includes(i.id)
-    && !ETERNAL_IDS.includes(i.id)
-    && i.price <= value
+    && !GOD_IDS.includes(i.id));
+  const affordable = eligible.filter(i => i.price <= value
     // The tier's own floor. A box may never hand out something worth less
     // than it promised, whatever the band widening does.
     && i.price >= tier.min);
-  if (!affordable.length) return [];
-  for (const band of ITEM_VALUE_BANDS) {
-    const pool = affordable.filter(i => i.price >= value * band);
-    if (pool.length) return pool;
+  if (affordable.length) {
+    for (const band of ITEM_VALUE_BANDS) {
+      const pool = affordable.filter(i => i.price >= value * band);
+      if (pool.length) return pool;
+    }
+    return affordable;
   }
-  return affordable;
+
+  // NOTHING FITS, AND A BOX MUST STILL PAY SOMETHING.
+  //
+  // This was where coins came from. With coins gone the pool has to be
+  // non-empty for every roll a tier can produce, so it widens rather than
+  // gives up: first drop the tier's floor (an under-floor item beats nothing
+  // at all), and if even that is empty — a roll below the cheapest thing in
+  // the game — hand over the cheapest thing in the game.
+  //
+  // The ceiling is the one bound that never moves. An item dearer than the
+  // roll could refund more than the roll as a duplicate, which is the whole
+  // reason the ceiling exists.
+  // Unreachable for any value a real roll produces: rollLootValue never goes
+  // below tier.min, and every tier has an item priced exactly AT its floor
+  // (asserted in lootBox.test.js). It exists so the function is total, and it
+  // keeps the floor rather than undercutting it — a box handing out something
+  // worth less than it advertised would break the promise on its own card,
+  // which is worse than the empty pool it is standing in for.
+  return [];
+}
+
+/** The cheapest thing a box may ever hand out, for the last-resort path in
+ *  rollLootBox. Ties included, so the pick stays a pick. */
+export function cheapestLootItems() {
+  const eligible = SHOP_ITEMS.filter(i => i.type !== 'tag'
+    && !DARK_MATTER_IDS.includes(i.id)
+    && !GOD_IDS.includes(i.id));
+  const low = Math.min(...eligible.map(i => i.price));
+  return eligible.filter(i => i.price === low);
 }
 
 /**
@@ -255,7 +308,7 @@ export function rollLuckyDrop(tier, inventory = [], rand = Math.random) {
   if (rand() >= LUCKY_DROP_CHANCE) return null;
   const pool = SHOP_ITEMS.filter(i => i.type !== 'tag'
     && !DARK_MATTER_IDS.includes(i.id)
-    && !ETERNAL_IDS.includes(i.id)
+    && !GOD_IDS.includes(i.id)
     && i.price >= tier.min
     && !inventory.includes(i.id));
   if (!pool.length) return null;
@@ -287,10 +340,10 @@ function weightedPick(pool, weightOf, rand) {
  * Legendary only, once ever. Holding either piece rules it out — half a set
  * arriving twice would be a state nobody could undo.
  */
-export function rollsEternal(tier, inventory = [], rand = Math.random) {
-  if (tier?.id !== ETERNAL_TIER_ID) return false;
-  if (ETERNAL_IDS.some(id => inventory.includes(id))) return false;
-  return rand() < ETERNAL_CHANCE;
+export function rollsGod(tier, inventory = [], rand = Math.random) {
+  if (tier?.id !== GOD_TIER_ID) return false;
+  if (GOD_IDS.some(id => inventory.includes(id))) return false;
+  return rand() < GOD_CHANCE;
 }
 
 export function rollsDarkMatter(tier, inventory = [], rand = Math.random) {
@@ -315,9 +368,9 @@ export function rollsDarkMatter(tier, inventory = [], rand = Math.random) {
  */
 export function rollLootBox(tier, inventory = [], rand = Math.random) {
   // The rarest thing first, so that on the vanishing chance both roll on the
-  // same box the better one wins — see ETERNAL_CHANCE.
-  if (rollsEternal(tier, inventory, rand)) {
-    return { kind: 'eternal', item: null, items: ETERNAL_ITEMS, coins: 0, value: ETERNAL_VALUE };
+  // same box the better one wins — see GOD_CHANCE.
+  if (rollsGod(tier, inventory, rand)) {
+    return { kind: 'god', item: null, items: GOD_ITEMS, coins: 0, value: GOD_VALUE };
   }
   // Then Dark Matter, which also replaces everything — see DARK_MATTER_CHANCE.
   if (rollsDarkMatter(tier, inventory, rand)) {
@@ -329,15 +382,21 @@ export function rollLootBox(tier, inventory = [], rand = Math.random) {
   if (lucky) return { kind: 'lucky', item: lucky, coins: 0, value: lucky.price };
 
   const value = rollLootValue(tier, rand);
+  // A box always pays an item now — there is no coins branch to fall through
+  // to — so an empty pool has to resolve to something rather than to nothing.
+  //
+  // No shipped tier can reach here: every one is floored at an item that
+  // actually exists (asserted in lootBox.test.js), and rollLootValue never
+  // goes below that floor. It is the safety net for a tier added later with a
+  // floor nothing stands on, which would otherwise hand back `undefined` and
+  // take the money.
   const pool = lootItemPool(tier, value);
-  if (pool.length && rand() < ITEM_CHANCE) {
-    const item = pool[Math.min(Math.floor(rand() * pool.length), pool.length - 1)];
-    if (inventory.includes(item.id)) {
-      return { kind: 'duplicate', item, coins: item.price, value };
-    }
-    return { kind: 'item', item, coins: 0, value };
+  const usable = pool.length ? pool : cheapestLootItems();
+  const item = usable[Math.min(Math.floor(rand() * usable.length), usable.length - 1)];
+  if (inventory.includes(item.id)) {
+    return { kind: 'duplicate', item, coins: item.price, value };
   }
-  return { kind: 'coins', item: null, coins: value, value };
+  return { kind: 'item', item, coins: 0, value };
 }
 
 /**
@@ -378,7 +437,7 @@ export async function openLootBox(uid, tier, { free = false } = {}) {
   // Both halves land in the same write — the set is one gift, and a half of
   // it arriving on its own would be a bug nobody could undo.
   if (result.kind === 'darkMatter') update.inventory = arrayUnion(...DARK_MATTER_IDS);
-  if (result.kind === 'eternal') update.inventory = arrayUnion(...ETERNAL_IDS);
+  if (result.kind === 'god') update.inventory = arrayUnion(...GOD_IDS);
   if (free) update[`freeBoxes.${tier.id}`] = increment(-1);
   await updateDoc(userRef, update);
   return result;

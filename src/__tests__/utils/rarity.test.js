@@ -1,16 +1,23 @@
 /**
  * rarity.test.js — the rarity ladder shown on every shop and inventory card.
  *
- * Rarity is derived from price rather than stored, which is only safe if the
- * bands actually line up with how the catalogue was priced. These check that
- * they do — and, in particular, that the 52 loot-box items land on the tier
- * their own `rarity` field already claims, since a Common box item labelled
- * RARE on the shelf would be a straightforwardly wrong thing to tell someone.
+ * Rarity used to be DERIVED FROM PRICE, and that worked while the catalogue
+ * was one ladder. It stopped working when the Mythic and Eternal boxes
+ * arrived: their ranges overlap by design, so a 155,000 Mythic item sits
+ * below a 160,000 Legendary one, and price can no longer tell them apart.
+ * Deriving it from price is also exactly how Ouroboros — merely the dearest
+ * thing the bands knew about — ended up describing itself as the rarest thing
+ * in the game while four rarities sat above it.
+ *
+ * So an item's own `rarity` now wins, and the price bands are the fallback
+ * for the cosmetics that predate loot boxes and carry no rarity at all. These
+ * check both halves.
  */
 import { describe, it, expect } from 'vitest';
 import { SHOP_ITEMS, RARITY_TIERS, itemRarity } from '../../utils/shop';
 import {
   COMMON_LOOT_ITEMS, RARE_LOOT_ITEMS, LEGENDARY_LOOT_ITEMS, DARK_MATTER_ITEMS,
+  MYTHIC_LOOT_ITEMS, ETERNAL_LOOT_ITEMS, GOD_ITEMS,
 } from '../../utils/lootItems';
 
 const cosmetics = SHOP_ITEMS.filter(i => i.type !== 'tag' && i.type !== 'consumable');
@@ -24,13 +31,28 @@ describe('the ladder', () => {
     }
   });
 
-  it('climbs, so a dearer item is never rarer than a cheaper one', () => {
+  it('climbs for the items that have no rarity of their own', () => {
+    // The original catalogue is still one price ladder, and for it the bands
+    // are the whole story — so within that set, dearer must never be rarer.
     const rank = (item) => RARITY_TIERS.indexOf(itemRarity(item));
-    const sorted = [...cosmetics].sort((a, b) => a.price - b.price);
+    const sorted = cosmetics.filter(i => !i.rarity).sort((a, b) => a.price - b.price);
+    expect(sorted.length, 'no unrarified items left to check').toBeGreaterThan(20);
     for (let i = 1; i < sorted.length; i++) {
       expect(rank(sorted[i]), `${sorted[i].id} vs ${sorted[i - 1].id}`)
         .toBeGreaterThanOrEqual(rank(sorted[i - 1]));
     }
+  });
+
+  it('reads an item\'s OWN rarity ahead of its price', () => {
+    // The overlap that broke the price-only ladder, pinned as the reason this
+    // works the way it does: a cheaper Mythic outranks a dearer Legendary.
+    const mythic = cosmetics.find(i => i.rarity === 'mythic');
+    const legendary = cosmetics
+      .filter(i => i.rarity === 'legendary' && i.price > mythic.price)
+      .sort((a, b) => a.price - b.price)[0];
+    expect(legendary, 'no dearer Legendary to compare against').toBeTruthy();
+    expect(RARITY_TIERS.indexOf(itemRarity(mythic)))
+      .toBeGreaterThan(RARITY_TIERS.indexOf(itemRarity(legendary)));
   });
 
   it('has bands in ascending order with an open top', () => {
@@ -60,7 +82,15 @@ describe('it agrees with the loot boxes', () => {
   it('labels Common box items COMMON', () => shows(COMMON_LOOT_ITEMS, 'common'));
   it('labels Rare box items RARE', () => shows(RARE_LOOT_ITEMS, 'rare'));
   it('labels Legendary box items LEGENDARY', () => shows(LEGENDARY_LOOT_ITEMS, 'legendary'));
-  it('labels the Dark Matter set MYTHIC', () => shows(DARK_MATTER_ITEMS, 'mythic'));
+  it('labels the Dark Matter set DARK MATTER, not MYTHIC', () => {
+    // It wore the MYTHIC label back when that was simply the dearest band.
+    // Mythic is now a box with 25 items of its own, and calling a Dark Matter
+    // piece by that name would point at the wrong box entirely.
+    shows(DARK_MATTER_ITEMS, 'darkmatter');
+  });
+  it('labels Mythic box items MYTHIC', () => shows(MYTHIC_LOOT_ITEMS, 'mythic'));
+  it('labels Eternal box items ETERNAL', () => shows(ETERNAL_LOOT_ITEMS, 'eternal'));
+  it('labels the God set GOD', () => shows(GOD_ITEMS, 'god'));
 });
 
 describe('the spread is real', () => {
@@ -76,9 +106,11 @@ describe('the spread is real', () => {
     // "Super rare and super common" is a shape, not a label: the bulk should
     // sit at the bottom and only a handful at the top, or rare means nothing.
     const count = (id) => cosmetics.filter(i => itemRarity(i).id === id).length;
-    expect(count('common')).toBeGreaterThan(cosmetics.length * 0.3);
-    expect(count('mythic')).toBeLessThan(cosmetics.length * 0.05);
-    expect(count('mythic')).toBeGreaterThan(0);
+    expect(count('common')).toBeGreaterThan(cosmetics.length * 0.2);
+    // The top rung is the one that has to stay nearly empty, and it is the
+    // God pair alone — two items out of two hundred.
+    expect(count('god')).toBe(2);
+    expect(count('darkmatter')).toBe(2);
   });
 
   it('spans a genuinely wide price range', () => {

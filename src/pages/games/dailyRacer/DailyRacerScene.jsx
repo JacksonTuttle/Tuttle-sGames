@@ -898,6 +898,18 @@ export function StartGantry({ track, lightsRef }) {
 // from this same component; Daily Racer's single car keeps its default gold.
 const CAR_SKINS = {
   car_usa:  { body: '#f8fafc', cabin: '#1e3a8a', spoiler: '#dc2626' },
+  // ── Mythic box ──
+  car_quasar:      { body: '#f5d0fe', cabin: '#4c1d95', spoiler: '#e879f9' },
+  car_eclipse:     { body: '#0b0b12', cabin: '#1f2937', spoiler: '#fbbf24' },
+  car_titan:       { body: '#e08e45', cabin: '#1e3a8a', spoiler: '#fcd34d' },
+  car_helios:      { body: '#fde047', cabin: '#7c2d12', spoiler: '#f97316' },
+  car_singularity: { body: '#050508', cabin: '#0b0b12', spoiler: '#7c3aed' },
+  // ── Eternal box ──
+  car_aeon:        { body: '#d4af37', cabin: '#3f2d0b', spoiler: '#fcd34d' },
+  car_empyrean:    { body: '#e0f2fe', cabin: '#0369a1', spoiler: '#ffffff' },
+  car_olympus:     { body: '#f1f5f9', cabin: '#475569', spoiler: '#d4af37' },
+  car_seraph:      { body: '#fffbeb', cabin: '#b45309', spoiler: '#fde68a' },
+  car_eternity:    { body: '#c7d2fe', cabin: '#312e81', spoiler: '#a5b4fc' },
   car_gold: { body: '#ffd700', cabin: '#171717', spoiler: '#b8860b' },
   car_turtle: { body: '#2e8b57', cabin: '#14532d', spoiler: '#86efac' },
   car_neon:      { body: '#39ff14', cabin: '#0a0a0a', spoiler: '#0a0a0a' },

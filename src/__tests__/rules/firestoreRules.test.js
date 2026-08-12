@@ -326,6 +326,106 @@ describe('marketplace', () => {
   });
 });
 
+// ── THE NEW BOXES ───────────────────────────────────────────────────────────
+
+describe('the Mythic and Eternal boxes', () => {
+  // Both cost far more than any box before them, and the open rule bounds how
+  // much one write may move. Those bounds were written when the dearest box
+  // was 50,000 — left alone, every Eternal open would have been refused.
+  const open = (spend, item) => ({
+    coins: increment(-spend),
+    lootOpens: increment(1),
+    lootLastOpenAt: serverTimestamp(),
+    inventory: arrayUnion(item),
+  });
+
+  it('lets a Mythic box be opened', async () => {
+    await seed('users', PLAYER, { coins: 500000, inventory: [], lootOpens: 0 });
+    expect(await attempt(as(PLAYER), 'users', PLAYER, open(250000, 'frame_halo')))
+      .toBe('allowed');
+  });
+
+  it('lets an ETERNAL box be opened — the write the old bound refused', async () => {
+    await seed('users', PLAYER, { coins: 3000000, inventory: [], lootOpens: 0 });
+    expect(await attempt(as(PLAYER), 'users', PLAYER, open(1500000, 'frame_seraphim')))
+      .toBe('allowed');
+  });
+
+  it('lets the dearest duplicate refund through', async () => {
+    // An Eternal box can roll 3,000,000, and a duplicate refunds the item's
+    // price — so the ceiling has to clear that or a big refund is refused.
+    await seed('users', PLAYER, { coins: 100, inventory: ['frame_seraphim'], lootOpens: 0 });
+    expect(await attempt(as(PLAYER), 'users', PLAYER, {
+      coins: increment(3000000 - 1500000),
+      lootOpens: increment(1),
+      lootLastOpenAt: serverTimestamp(),
+    })).toBe('allowed');
+  });
+
+  it('still refuses an open that takes more than the dearest box costs', async () => {
+    await seed('users', PLAYER, { coins: 9000000, inventory: [], lootOpens: 0 });
+    expect(await attempt(as(PLAYER), 'users', PLAYER, open(1500001, 'frame_seraphim')))
+      .toBe('denied');
+  });
+
+  it('grants the God pair for the Eternal box price, both halves at once', async () => {
+    await seed('users', PLAYER, { coins: 3000000, inventory: [], lootOpens: 0 });
+    expect(await attempt(as(PLAYER), 'users', PLAYER, {
+      coins: increment(-1500000),
+      lootOpens: increment(1),
+      lootLastOpenAt: serverTimestamp(),
+      inventory: arrayUnion('frame_eternal', 'banner_eternal'),
+    })).toBe('allowed');
+  });
+
+  it('refuses the God pair to anyone already holding a piece', async () => {
+    await seed('users', PLAYER, {
+      coins: 3000000, inventory: ['frame_eternal'], lootOpens: 0,
+    });
+    expect(await attempt(as(PLAYER), 'users', PLAYER, {
+      coins: increment(-1500000),
+      lootOpens: increment(1),
+      lootLastOpenAt: serverTimestamp(),
+      inventory: arrayUnion('banner_eternal'),
+    })).toBe('denied');
+  });
+
+  it('refuses the God pair at any price but the Eternal box\'s', async () => {
+    // What makes "Eternal box only" true on the server rather than intended.
+    await seed('users', PLAYER, { coins: 3000000, inventory: [], lootOpens: 0 });
+    expect(await attempt(as(PLAYER), 'users', PLAYER, {
+      coins: increment(-50000),
+      lootOpens: increment(1),
+      lootLastOpenAt: serverTimestamp(),
+      inventory: arrayUnion('frame_eternal', 'banner_eternal'),
+    })).toBe('denied');
+  });
+
+  it('still grants Dark Matter at the LEGENDARY price, not the new one', async () => {
+    // Its clause shares a shape with the God one, and a blanket edit to the
+    // God price silently moved this too. It costs 50,000 and always did.
+    await seed('users', PLAYER, { coins: 3000000, inventory: [], lootOpens: 0 });
+    expect(await attempt(as(PLAYER), 'users', PLAYER, {
+      coins: increment(-50000),
+      lootOpens: increment(1),
+      lootLastOpenAt: serverTimestamp(),
+      inventory: arrayUnion('frame_darkmatter', 'banner_darkmatter'),
+    })).toBe('allowed');
+  });
+
+  it('prices every new cosmetic, or the grant that hands one over is refused', async () => {
+    await seed('users', PLAYER, { coins: 5000000, inventory: [], lootOpens: 0 });
+    for (const id of ['trail_quasar', 'ball_oblivion', 'car_singularity',
+      'explode_cataclysm', 'banner_horizon', 'frame_orbit',
+      'trail_aeon', 'ball_eternity', 'car_eternity', 'explode_genesis',
+      'banner_olympus', 'frame_laurel']) {
+      await seed('users', PLAYER, { coins: 5000000, inventory: [], lootOpens: 0 });
+      expect(await attempt(as(PLAYER), 'users', PLAYER, open(250000, id)), `${id} unpriced`)
+        .toBe('allowed');
+    }
+  });
+});
+
 // ── THE PINNED DAY ──────────────────────────────────────────────────────────
 
 describe('the pinned challenge day', () => {

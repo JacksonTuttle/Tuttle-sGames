@@ -252,3 +252,16 @@ a.settings-item {
     max-width: var(--app-max);
   }
 }
+
+/* Admin coin panel: type an amount rather than tapping a preset repeatedly. */
+.admin-coin-input {
+  width: 92px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  border: 1px solid rgba(255,255,255,0.18);
+  background: rgba(0,0,0,0.35);
+  color: #fff;
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+.admin-coin-input:focus { outline: none; border-color: rgba(250,204,21,0.6); }

@@ -574,3 +574,53 @@
   color: #fde047;
   font-weight: 800;
 }
+
+/* ── MYTHIC AND GOD TONES ──────────────────────────────────────────────────
+   Eternal already had its treatment (see above). These are the two that
+   arrived with the new boxes. A tone with no rule doesn't fail or warn — it
+   just renders as the default grey pill, which is how the rarest thing in the
+   game can end up looking like a 500-coin hat. */
+.lb-tier-chip.lb-mythic {
+  background: rgba(124,58,237,0.18);
+  border: 1px solid rgba(196,181,253,0.6);
+  color: #ddd6fe;
+  text-shadow: 0 0 7px rgba(167,139,250,0.7);
+}
+.lb-card-mythic { border-color: rgba(167,139,250,0.5); }
+
+/* God — the top of the ladder, and the only tone allowed to outshine Eternal. */
+.lb-tier-chip.lb-god {
+  background: linear-gradient(100deg, rgba(120,53,15,0.6), rgba(253,224,71,0.45), rgba(120,53,15,0.6));
+  background-size: 220% 100%;
+  border: 1px solid rgba(253,224,71,0.9);
+  color: #fffbeb;
+  text-shadow: 0 0 8px rgba(253,224,71,1), 0 0 18px rgba(255,255,255,0.7);
+  animation: lb-eternal-sweep 2.6s linear infinite;
+}
+.lb-card-god {
+  border-color: rgba(253,224,71,0.85);
+  box-shadow: 0 0 20px rgba(253,224,71,0.35), inset 0 0 24px rgba(120,53,15,0.3);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lb-tier-chip.lb-god { animation: none; }
+}
+
+/* The two new BOXES need the same five pieces every other tier has: the
+   shelf preview, the big tappable box, and the reward panel. A tone missing
+   any of them renders as an unpainted rectangle. */
+.lb-prev.lb-mythic  { background: linear-gradient(160deg, #6d28d9, #2e1065); }
+.lb-prev.lb-eternal { background: linear-gradient(160deg, #1e3a8a, #b8860b); }
+
+.lb-box.lb-mythic {
+  background: linear-gradient(160deg, #a78bfa, #4c1d95);
+  box-shadow: 0 10px 38px rgba(167,139,250,0.5), inset 0 2px 0 rgba(255,255,255,0.3);
+}
+.lb-box.lb-eternal {
+  background: linear-gradient(160deg, #93c5fd, #1e3a8a 55%, #b8860b);
+  box-shadow: 0 10px 42px rgba(59,130,246,0.55), 0 0 60px rgba(250,204,21,0.25),
+              inset 0 2px 0 rgba(255,255,255,0.35);
+}
+
+.lb-reward.lb-mythic  { border-color: rgba(167,139,250,0.55); background: rgba(124,58,237,0.12); }
+.lb-reward.lb-eternal { border-color: rgba(250,204,21,0.6);  background: rgba(30,58,138,0.18); }

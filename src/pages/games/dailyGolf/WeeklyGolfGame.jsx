@@ -5,6 +5,7 @@
  * unlimited attempts, and only your best (lowest) total sits on the weekly
  * leaderboard. New course every Monday at midnight Central.
  */
+import LoadingDots from '../../../components/LoadingDots';
 import { useState, useRef, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { auth } from '../../../firebase';
@@ -352,7 +353,7 @@ export default function WeeklyGolfGame() {
         <button className="dg-back-btn" onClick={() => navigate('/home')}>&#8592;</button>
         <h2>Weekly Golf</h2>
       </div>
-      <div className="dg-loading">Loading this week's course…</div>
+      <div className="dg-loading"><LoadingDots label="Loading this week's course" /></div>
     </div>
   );
 

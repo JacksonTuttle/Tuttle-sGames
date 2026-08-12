@@ -127,6 +127,16 @@ export default function SettingsPage() {
     try { setCoinUsers(await adminListUsers(100, sort)); } catch { setCoinUsers([]); }
   };
 
+  // Per-player draft amounts, keyed by uid so two rows can't share one box.
+  const [coinAmounts, setCoinAmounts] = useState({});
+
+  const handleGrantTyped = async (uid) => {
+    const amount = Math.trunc(Number(coinAmounts[uid]));
+    if (!Number.isFinite(amount) || amount === 0) return;
+    await handleGrant(uid, amount);
+    setCoinAmounts(a => ({ ...a, [uid]: '' }));
+  };
+
   const handleGrant = async (uid, amount) => {
     setCoinBusy(uid);
     try {
@@ -397,6 +407,26 @@ export default function SettingsPage() {
                   </span>
                   <button className="admin-status-btn" disabled={coinBusy === u.uid} onClick={() => handleGrant(u.uid, 100)}>+100</button>
                   <button className="admin-status-btn" disabled={coinBusy === u.uid} onClick={() => handleGrant(u.uid, 1000)}>+1000</button>
+                  {/* Type an amount instead of tapping +1000 eleven times.
+                      Negative is allowed on purpose — taking coins back off an
+                      inflated balance is the other half of this panel's job,
+                      and adminGrantCoins already clamps the result at zero. */}
+                  <input
+                    className="admin-coin-input"
+                    type="number"
+                    inputMode="numeric"
+                    placeholder="Amount"
+                    value={coinAmounts[u.uid] ?? ''}
+                    onChange={e => setCoinAmounts(a => ({ ...a, [u.uid]: e.target.value }))}
+                    onKeyDown={e => { if (e.key === 'Enter') handleGrantTyped(u.uid); }}
+                  />
+                  <button
+                    className="admin-status-btn"
+                    disabled={coinBusy === u.uid || !Number.isFinite(Number(coinAmounts[u.uid])) || !coinAmounts[u.uid]}
+                    onClick={() => handleGrantTyped(u.uid)}
+                  >
+                    Give
+                  </button>
                   <button
                     className="admin-status-btn"
                     disabled={coinBusy === u.uid || canClaimDailyBonus(u.lastBonusDate)}

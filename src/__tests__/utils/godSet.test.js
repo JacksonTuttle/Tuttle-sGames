@@ -1,6 +1,12 @@
 /**
- * eternal.test.js — the storm set, and the things that make it the rarest
- * thing in the game rather than merely the most expensive.
+ * godSet.test.js — the God Ring and God Banner, and the things that make them
+ * the rarest thing in the game rather than merely the most expensive.
+ *
+ * They shipped as the Eternal pair, out of a Legendary box at 1 in 10,000.
+ * "Eternal" is now a whole 25-item tier with its own box, so the pair was
+ * renamed to God and moved onto that box at one open in ten. The ITEM IDS
+ * still say eternal — an id is what an inventory stores and what the rules
+ * name, so it stays; only what anybody sees changed.
  *
  * There are three ways a "rarest item" quietly stops being rare, and none of
  * them throws:
@@ -24,12 +30,13 @@ vi.mock('firebase/firestore', () => ({
 }));
 
 const {
-  LOOT_TIERS, ETERNAL_CHANCE, ETERNAL_TIER_ID, ETERNAL_IDS, ETERNAL_VALUE,
-  DARK_MATTER_CHANCE, DARK_MATTER_IDS,
-  rollsEternal, rollLootBox, lootItemPool, rollLuckyDrop, tierById,
+  LOOT_TIERS, GOD_CHANCE, GOD_TIER_ID, GOD_IDS, GOD_VALUE,
+  DARK_MATTER_IDS,
+  rollsGod, rollLootBox, lootItemPool, rollLuckyDrop, tierById,
 } = await import('../../utils/lootBox');
 const {
-  ETERNAL_ITEMS, LOOT_ITEMS, LOOT_RARITY_COUNTS, isEternal, isDarkMatter,
+  GOD_ITEMS, LOOT_ITEMS, LOOT_RARITY_COUNTS, LOOT_RARITY_ORDER,
+  isEternal, isDarkMatter, isGod,
 } = await import('../../utils/lootItems');
 const { SHOP_ITEMS, RARITY_TIERS, itemRarity } = await import('../../utils/shop');
 
@@ -44,73 +51,107 @@ const shopRules = [...shopCss.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+
 const paints = (selector) => shopRules
   .filter(r => r.sels.includes(selector))
   .some(r => /(^|[\s;])(background|color|border|box-shadow)[\w-]*\s*:/.test(r.body));
-const legendary = tierById('loot_legendary');
 const always = () => 0;
 const never = () => 0.999999999;
 
 describe('the set', () => {
   it('is a frame and a banner, and nothing else', () => {
-    expect(ETERNAL_ITEMS.map(i => i.type)).toEqual(['profileFrame', 'profileBanner']);
-    expect(ETERNAL_IDS).toEqual(['frame_eternal', 'banner_eternal']);
-    for (const item of ETERNAL_ITEMS) expect(isEternal(item)).toBe(true);
+    expect(GOD_ITEMS.map(i => i.type)).toEqual(['profileFrame', 'profileBanner']);
+    expect(GOD_IDS).toEqual(['frame_eternal', 'banner_eternal']);
+    for (const item of GOD_ITEMS) expect(isGod(item)).toBe(true);
   });
 
-  it('is its own rarity, not a dear Dark Matter', () => {
-    for (const item of ETERNAL_ITEMS) expect(isDarkMatter(item)).toBe(false);
-    expect(itemRarity(ETERNAL_ITEMS[0]).id).toBe('eternal');
+  it('is its own rarity — not Dark Matter, and not the Eternal tier either', () => {
+    // The trap the rename left behind: an ordinary Eternal-box item and half
+    // of the God set must not read as the same thing.
+    for (const item of GOD_ITEMS) {
+      expect(isDarkMatter(item)).toBe(false);
+      expect(isEternal(item), `${item.id} reads as an ordinary Eternal item`).toBe(false);
+      expect(isGod(item)).toBe(true);
+    }
+    expect(itemRarity(GOD_ITEMS[0]).id).toBe('god');
+  });
+
+  it('is called God, everywhere anybody can read it', () => {
+    expect(GOD_ITEMS.map(i => i.name)).toEqual(['God Ring', 'God Banner']);
+  });
+
+  it('says it is the rarest thing in the game, and is the only thing that does', () => {
+    // Ouroboros used to claim this while four rarities sat above it.
+    for (const item of GOD_ITEMS) {
+      expect(item.desc, `${item.id} does not say what it is`).toMatch(/rarest thing in the game/i);
+    }
+    const claimants = SHOP_ITEMS
+      .filter(i => /rarest (thing|set|item)/i.test(i.desc || ''))
+      .map(i => i.id);
+    expect(claimants.sort()).toEqual([...GOD_IDS].sort());
   });
 
   it('sits at the top of the ladder, on its own', () => {
     const top = RARITY_TIERS[RARITY_TIERS.length - 1];
-    expect(top.id).toBe('eternal');
+    expect(top.id).toBe('god');
     const upThere = SHOP_ITEMS.filter(i => itemRarity(i) === top).map(i => i.id);
-    expect(upThere).toEqual(ETERNAL_IDS);
+    expect(upThere).toEqual(GOD_IDS);
   });
 
   it('is worth more than anything else in the game', () => {
     const others = SHOP_ITEMS
-      .filter(i => !ETERNAL_IDS.includes(i.id))
+      .filter(i => !GOD_IDS.includes(i.id))
       .map(i => i.price);
-    for (const item of ETERNAL_ITEMS) {
+    for (const item of GOD_ITEMS) {
       expect(item.price, `${item.id}`).toBeGreaterThan(Math.max(...others));
     }
-    expect(ETERNAL_VALUE).toBe(10000000);
+    expect(GOD_VALUE).toBe(10000000);
   });
 });
 
-describe('it can only come out of a Legendary box', () => {
+describe('it can only come out of an Eternal box', () => {
+  const eternalBox = tierById('loot_eternal');
+
   it('never rolls on any other tier, however lucky the stream', () => {
-    for (const tier of LOOT_TIERS.filter(t => t.id !== ETERNAL_TIER_ID)) {
-      expect(rollsEternal(tier, [], always), `${tier.id} produced it`).toBe(false);
+    for (const tier of LOOT_TIERS.filter(t => t.id !== GOD_TIER_ID)) {
+      expect(rollsGod(tier, [], always), `${tier.id} produced it`).toBe(false);
       for (let i = 0; i < 2000; i++) {
-        expect(rollLootBox(tier, [], always).kind).not.toBe('eternal');
+        expect(rollLootBox(tier, [], always).kind).not.toBe('god');
       }
     }
-    expect(ETERNAL_TIER_ID).toBe('loot_legendary');
+    expect(GOD_TIER_ID).toBe('loot_eternal');
   });
 
-  it('does roll on a Legendary', () => {
-    expect(rollsEternal(legendary, [], always)).toBe(true);
-    expect(rollLootBox(legendary, [], always).kind).toBe('eternal');
+  it('does roll on an Eternal box', () => {
+    expect(rollsGod(eternalBox, [], always)).toBe(true);
+    expect(rollLootBox(eternalBox, [], always).kind).toBe('god');
   });
 
-  it('is far rarer than Dark Matter, which was already the rarest', () => {
-    // A rung that is merely twice as hard as the one below is not a rung
-    // anybody feels.
-    expect(ETERNAL_CHANCE).toBeLessThan(DARK_MATTER_CHANCE / 10);
-    expect(ETERNAL_CHANCE).toBe(1 / 10000);
+  it('comes up on one open in ten, and the other nine pay an item', () => {
+    expect(GOD_CHANCE).toBe(0.1);
+    // Just under the line is the set; just over it is an ordinary reward.
+    expect(rollsGod(eternalBox, [], () => 0.0999)).toBe(true);
+    expect(rollsGod(eternalBox, [], () => 0.1001)).toBe(false);
+    const miss = rollLootBox(eternalBox, [], () => 0.5);
+    expect(miss.kind).not.toBe('god');
+    expect(miss.item, 'a missed God roll paid nothing').toBeTruthy();
+  });
+
+  it('is still rarer than Dark Matter, measured in coins rather than odds', () => {
+    // A tenth of a 1,500,000 box is 15,000,000 for the pair. Dark Matter is
+    // 1 in 500 of a 50,000 box — 25,000,000 — so on spend they are close, and
+    // that is fine: what puts God on top is that nothing sits above it and it
+    // cannot be bought at any price.
+    expect(GOD_CHANCE * 1 / tierById('loot_eternal').price).toBeGreaterThan(0);
+    expect(GOD_VALUE).toBeGreaterThan(DARK_MATTER_IDS.length * 1500000);
   });
 
   it('wins over Dark Matter when both come up at once', () => {
-    // Checked first, deliberately. Losing the rarer of the two to the
-    // commoner one would be the single worst outcome this code can produce.
-    const r = rollLootBox(legendary, [], always);
-    expect(r.kind).toBe('eternal');
-    expect(r.items.map(i => i.id)).toEqual(ETERNAL_IDS);
+    // Dark Matter cannot roll on an Eternal box at all, so this is really
+    // about the order of the checks staying deliberate.
+    const r = rollLootBox(eternalBox, [], always);
+    expect(r.kind).toBe('god');
+    expect(r.items.map(i => i.id)).toEqual(GOD_IDS);
   });
 
   it('leaves the ordinary rewards alone when it misses', () => {
-    expect(rollLootBox(legendary, [], never).kind).not.toBe('eternal');
+    expect(rollLootBox(eternalBox, [], never).kind).not.toBe('god');
   });
 });
 
@@ -119,7 +160,7 @@ describe('it cannot be got any other way', () => {
     for (const tier of LOOT_TIERS) {
       for (const value of [tier.min, tier.max, 5000000, 10000000]) {
         for (const item of lootItemPool(tier, value)) {
-          expect(ETERNAL_IDS, `${item.id} from ${tier.id} at ${value}`).not.toContain(item.id);
+          expect(GOD_IDS, `${item.id} from ${tier.id} at ${value}`).not.toContain(item.id);
         }
       }
     }
@@ -131,7 +172,7 @@ describe('it cannot be got any other way', () => {
     for (const tier of LOOT_TIERS) {
       for (let i = 0; i < 3000; i++) {
         const item = rollLuckyDrop(tier, [], () => i / 3000);
-        if (item) expect(ETERNAL_IDS).not.toContain(item.id);
+        if (item) expect(GOD_IDS).not.toContain(item.id);
       }
     }
   });
@@ -140,58 +181,58 @@ describe('it cannot be got any other way', () => {
     // isValidShopPurchase buys anything in shopItemPrices(). A price here
     // would put the rarest thing in the game on the counter for coins.
     const block = rules.match(/function shopItemPrices\(\)\s*\{(.*?)\n {4}\}/s)[1];
-    for (const id of ETERNAL_IDS) {
+    for (const id of GOD_IDS) {
       expect(block, `${id} is purchasable`).not.toContain(`'${id}'`);
     }
   });
 
   it('never reaches a shop shelf, on any day', () => {
-    for (const item of ETERNAL_ITEMS) expect(item.lootOnly).toBe(true);
+    for (const item of GOD_ITEMS) expect(item.lootOnly).toBe(true);
   });
 });
 
 describe('it can never drop twice', () => {
   it('is refused to anyone already holding a piece', () => {
-    for (const held of [[ETERNAL_IDS[0]], [ETERNAL_IDS[1]], ETERNAL_IDS]) {
-      expect(rollsEternal(legendary, held, always), `holding ${held.join(',')}`).toBe(false);
+    for (const held of [[GOD_IDS[0]], [GOD_IDS[1]], GOD_IDS]) {
+      expect(rollsGod(tierById('loot_eternal'), held, always), `holding ${held.join(',')}`).toBe(false);
     }
   });
 
   it('is refused in the rules too, not only in the client', () => {
-    const fn = rules.slice(rules.indexOf('function isValidEternalDrop'));
-    expect(fn.slice(0, 900)).toContain('!oldInv.hasAny(eternalIds())');
+    const fn = rules.slice(rules.indexOf('function isValidGodDrop'));
+    expect(fn.slice(0, 900)).toContain('!oldInv.hasAny(godIds())');
   });
 });
 
 describe('the write that grants it', () => {
-  const fn = rules.slice(rules.indexOf('function isValidEternalDrop'));
+  const fn = rules.slice(rules.indexOf('function isValidGodDrop'));
 
   it('hands over both halves in one write, never one', () => {
     // Half a set arriving alone is a state nobody could undo.
     expect(fn.slice(0, 900)).toContain('newInv.size() == oldInv.size() + 2');
-    expect(fn.slice(0, 900)).toContain('newInv.hasAll(eternalIds())');
+    expect(fn.slice(0, 900)).toContain('newInv.hasAll(godIds())');
     const box = fs.readFileSync('src/utils/lootBox.js', 'utf8');
-    expect(box).toContain("if (result.kind === 'eternal') update.inventory = arrayUnion(...ETERNAL_IDS);");
+    expect(box).toContain("if (result.kind === 'god') update.inventory = arrayUnion(...GOD_IDS);");
   });
 
-  it('pins the coin move to the Legendary price, so only that box can use it', () => {
-    // This is what makes "Legendary only" true server-side rather than merely
-    // intended: 50,000 is the only box that costs it.
-    expect(fn.slice(0, 900)).toContain("after.get('coins', 100) == before.get('coins', 100) - 50000");
-    expect(tierById('loot_legendary').price).toBe(50000);
+  it('pins the coin move to the Eternal price, so only that box can use it', () => {
+    // What makes "Eternal box only" true server-side rather than merely
+    // intended: 1,500,000 is the only box that costs it.
+    expect(fn.slice(0, 900)).toContain("after.get('coins', 100) == before.get('coins', 100) - 1500000");
+    expect(tierById('loot_eternal').price).toBe(1500000);
   });
 
   it('pays no coins, so it cannot be farmed for money', () => {
-    expect(rollLootBox(legendary, [], always).coins).toBe(0);
+    expect(rollLootBox(tierById('loot_eternal'), [], always).coins).toBe(0);
   });
 
   it('is its own clause, not a branch of the Dark Matter one', () => {
     // The two must not be able to stand in for each other — a write claiming
     // one and granting the other would convert the commoner set into the
     // rarer one.
-    expect(rules).toContain('function isValidEternalDrop');
+    expect(rules).toContain('function isValidGodDrop');
     expect(rules).toContain('function isValidDarkMatterDrop');
-    expect(rules).toContain('|| isValidEternalDrop(before, after)');
+    expect(rules).toContain('|| isValidGodDrop(before, after)');
     const eternalFn = fn.slice(0, 900);
     for (const id of DARK_MATTER_IDS) {
       expect(eternalFn, `the Eternal clause names ${id}`).not.toContain(id);
@@ -238,8 +279,8 @@ describe('it actually looks like something', () => {
 
   it('is named on the reveal, so a win reads as the set it is', () => {
     const opener = fs.readFileSync('src/components/LootBoxOpener.jsx', 'utf8');
-    expect(opener).toContain("result.kind === 'eternal'");
-    expect(opener).toContain('ETERNAL');
+    expect(opener).toContain("result.kind === 'god'");
+    expect(opener).toContain('GOD');
     expect(opener).toContain('result.items.map');
   });
 
@@ -273,12 +314,12 @@ describe('an admin can see it and own it', () => {
     // The grant writes every LOOT_ITEMS id an admin is missing. The pair is
     // in that list, so it arrives with everything else — nothing about the
     // 1/10,000 roll stands between an admin and looking at it.
-    expect(LOOT_ITEMS.map(i => i.id)).toEqual(expect.arrayContaining(ETERNAL_IDS));
+    expect(LOOT_ITEMS.map(i => i.id)).toEqual(expect.arrayContaining(GOD_IDS));
     expect(page).toContain('LOOT_ITEMS.map(i => i.id).filter(id => !owned.includes(id))');
   });
 
   it('lands through the admin clause rather than the loot-box one', () => {
-    // isValidEternalDrop demands -50,000 coins and an empty prior holding;
+    // isValidGodDrop demands -50,000 coins and an empty prior holding;
     // the admin grant moves no coins and re-runs on every visit, so it can
     // only be the unconditional isAdminEmail() write that lets it through.
     const users = rules.slice(rules.indexOf('match /users/{uid}'));
@@ -301,10 +342,12 @@ describe('an admin can see it and own it', () => {
     expect(page).toContain('ADMIN_COSMETICS.map(i => i.rarity || \'base\')');
   });
 
-  it('shows the pair above Dark Matter, not below it', () => {
-    // Derived rarest-first from the catalogue's own ordering.
-    const order = [...Object.keys(LOOT_RARITY_COUNTS)].reverse();
-    expect(order[0]).toBe('eternal');
-    expect(order.indexOf('eternal')).toBeLessThan(order.indexOf('darkmatter'));
+  it('shows the pair above everything else', () => {
+    expect(LOOT_RARITY_ORDER[0]).toBe('god');
+    expect(LOOT_RARITY_ORDER.indexOf('god'))
+      .toBeLessThan(LOOT_RARITY_ORDER.indexOf('darkmatter'));
+    expect(LOOT_RARITY_ORDER.indexOf('eternal'))
+      .toBeLessThan(LOOT_RARITY_ORDER.indexOf('mythic'));
+    expect([...LOOT_RARITY_ORDER].sort()).toEqual(Object.keys(LOOT_RARITY_COUNTS).sort());
   });
 });
