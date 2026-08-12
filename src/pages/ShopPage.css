@@ -624,3 +624,24 @@
 
 .lb-reward.lb-mythic  { border-color: rgba(167,139,250,0.55); background: rgba(124,58,237,0.12); }
 .lb-reward.lb-eternal { border-color: rgba(250,204,21,0.6);  background: rgba(30,58,138,0.18); }
+
+/* ── THE BOXES ARE BOXES NOW ────────────────────────────────────────────────
+   They used to be an emoji on a coloured square, sitting next to car skins
+   that spin in real 3D — so the boxes read as the cheaper thing on the shelf.
+   The canvas needs a size to draw into, and the tone gradient stays behind it
+   as the backdrop. */
+.lb-prev.shop-prev-3d { padding: 0; }
+.lb-prev.shop-prev-3d canvas { display: block; width: 100% !important; height: 100% !important; }
+
+/* The big tappable one in the opener. line-height was carrying the emoji's
+   vertical centring; a canvas needs real dimensions instead. */
+.lb-box-icon.lb-box-3d {
+  display: block;
+  width: 100%;
+  height: 170px;
+  line-height: 0;
+  font-size: 3.4rem;
+}
+.lb-box-icon.lb-box-3d canvas { display: block; width: 100% !important; height: 100% !important; }
+/* The out-of-view / over-budget stand-in still needs to sit in the middle. */
+.lb-box-icon.lb-box-3d .shop-prev-idle { height: 170px; font-size: 3.4rem; }

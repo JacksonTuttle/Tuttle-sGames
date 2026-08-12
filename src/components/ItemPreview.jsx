@@ -110,6 +110,81 @@ function CarSpinRig({ rsRef, speed = 1.1 }) {
   useFrame((_, dt) => { rsRef.current.car.heading += dt * speed; });
   return null;
 }
+/**
+ * A LOOT BOX, as an actual box.
+ *
+ * The tiers used to render as an emoji on a coloured square, which is a
+ * picture of a box rather than a box — and it sat next to car skins that spin
+ * in real 3D, so the boxes read as the cheaper thing on the shelf.
+ *
+ * Built from primitives rather than a model: a crate, a lid, and two ribbon
+ * bands crossing it. Every tier is the same shape in its own colours, so a
+ * Common and an Eternal are recognisably the same object at different worth
+ * — which is what a tier ladder should look like.
+ */
+const BOX_COLORS = {
+  common:    { body: '#7c8794', lid: '#5b6670', ribbon: '#cbd5e1', glow: '#94a3b8' },
+  uncommon:  { body: '#15803d', lid: '#166534', ribbon: '#86efac', glow: '#4ade80' },
+  rare:      { body: '#1d4ed8', lid: '#1e3a8a', ribbon: '#93c5fd', glow: '#60a5fa' },
+  legendary: { body: '#b8860b', lid: '#8a5a06', ribbon: '#fde047', glow: '#facc15' },
+  mythic:    { body: '#6d28d9', lid: '#4c1d95', ribbon: '#ddd6fe', glow: '#a78bfa' },
+  eternal:   { body: '#1e3a8a', lid: '#0b1f4d', ribbon: '#fde047', glow: '#93c5fd' },
+};
+
+function LootBoxMesh({ tone, spin = 0.9 }) {
+  const group = useRef();
+  const c = BOX_COLORS[tone] || BOX_COLORS.common;
+  // Turned on Y and tipped slightly, so the lid and one corner both read —
+  // a box spun flat on one axis looks like a rotating square.
+  useFrame((_, dt) => {
+    if (group.current) group.current.rotation.y += dt * spin;
+  });
+  return (
+    <group ref={group} rotation={[0.22, 0.6, 0]}>
+      <mesh position={[0, -0.12, 0]}>
+        <boxGeometry args={[1.5, 1.1, 1.5]} />
+        <meshStandardMaterial color={c.body} roughness={0.45} metalness={0.25} />
+      </mesh>
+      <mesh position={[0, 0.52, 0]}>
+        <boxGeometry args={[1.66, 0.32, 1.66]} />
+        <meshStandardMaterial color={c.lid} roughness={0.4} metalness={0.35} />
+      </mesh>
+      {/* Two bands crossing the crate — the thing that makes it read as a
+          present rather than a packing case. */}
+      <mesh position={[0, -0.1, 0]}>
+        <boxGeometry args={[1.56, 1.14, 0.22]} />
+        <meshStandardMaterial color={c.ribbon} roughness={0.3} metalness={0.5}
+          emissive={c.glow} emissiveIntensity={0.25} />
+      </mesh>
+      <mesh position={[0, -0.1, 0]}>
+        <boxGeometry args={[0.22, 1.14, 1.56]} />
+        <meshStandardMaterial color={c.ribbon} roughness={0.3} metalness={0.5}
+          emissive={c.glow} emissiveIntensity={0.25} />
+      </mesh>
+      <mesh position={[0, 0.54, 0]}>
+        <boxGeometry args={[1.72, 0.34, 0.24]} />
+        <meshStandardMaterial color={c.ribbon} roughness={0.3} metalness={0.5}
+          emissive={c.glow} emissiveIntensity={0.3} />
+      </mesh>
+    </group>
+  );
+}
+
+/** The spinning box for a tier. `fallback` is what shows while it is out of
+ *  view or past the WebGL budget — the tier's own icon, as before. */
+export function LootBoxPreview3D({ tone, fallback, priority = false, spin }) {
+  return (
+    <InView fallback={fallback} priority={priority}>
+      <Canvas camera={{ position: [3.1, 2.3, 3.1], fov: 40 }} gl={{ alpha: true }}>
+        <ambientLight intensity={1.15} />
+        <directionalLight position={[4, 6, 3]} intensity={0.7} />
+        <LookAt y={0.1} />
+        <LootBoxMesh tone={tone} spin={spin} />
+      </Canvas>
+    </InView>
+  );
+}
+
 function CarPreview3D({ skin, fallback, priority }) {
   const rsRef = useRef({ car: { x: 0, z: 0, heading: 0 } });
   return (

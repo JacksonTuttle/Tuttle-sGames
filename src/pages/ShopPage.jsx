@@ -21,7 +21,7 @@ import { isAdmin } from '../utils/admin';
 import { freeBoxCount } from '../utils/challengeProgress';
 import ChallengeAdmin from '../components/ChallengeAdmin';
 import Marketplace from '../components/Marketplace';
-import ItemPreview from '../components/ItemPreview';
+import ItemPreview, { LootBoxPreview3D } from '../components/ItemPreview';
 import { dailyShopFor, isOnSale, isRotatingType, SHOP_SLOTS_PER_TYPE } from '../utils/dailyShop';
 import { todayDateStr } from '../utils/dailyGolf';
 import { SHOP_ITEMS, TYPE_LABELS, EQUIP_SLOTS, TAG_RESELL_PRICE, itemById, itemRarity, purchaseItem, equipItem, resellTag, listenTagClaims } from '../utils/shop';
@@ -333,7 +333,9 @@ export default function ShopPage() {
           </button>
           {openGroups.lootBox && LOOT_TIERS.map(tier => (
             <div key={tier.id} className={`shop-card lb-card-${tier.tone}`}>
-              <div className={`shop-prev lb-prev lb-${tier.tone}`}>{tier.icon}</div>
+              <div className={`shop-prev shop-prev-3d lb-prev lb-${tier.tone}`}>
+                <LootBoxPreview3D tone={tier.tone} fallback={tier.icon} />
+              </div>
               <div className="shop-card-info">
                 <div className="shop-card-name">
                   {tier.name}

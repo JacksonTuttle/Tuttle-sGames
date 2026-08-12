@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { playCardPlaceSound, playBJWinSound, playRoundEndSound } from '../utils/sound';
+import { LootBoxPreview3D } from './ItemPreview';
 
 /**
  * LootBoxOpener — the five taps between paying and finding out.
@@ -75,7 +76,11 @@ export default function LootBoxOpener({ tier, result, preview = null, previews =
               key={taps}
               aria-label={`Tap to open — ${left} to go`}
             >
-              <span className="lb-box-icon">{tier.icon}</span>
+              {/* The real box, spinning — the same object the shelf shows,
+                  so buying one and opening it are plainly the same thing. */}
+              <span className="lb-box-icon lb-box-3d">
+                <LootBoxPreview3D tone={tier.tone} fallback={tier.icon} priority spin={1.4} />
+              </span>
               <svg className="lb-cracks" viewBox="0 0 100 100" aria-hidden="true">
                 {CRACKS.slice(0, taps).map((d, i) => (
                   <path key={i} d={d} />
