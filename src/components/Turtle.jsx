@@ -23,7 +23,7 @@ import { colorById } from '../utils/turtle';
 import './Turtle.css';
 
 export default function Turtle({
-  color = 'moss', pattern = 'plates', mood = 'idle', size = 160, hat = null,
+  color = 'moss', pattern = 'plates', mood = 'idle', size = 160, gear = 'plain',
 }) {
   const c = colorById(color);
   return (
@@ -73,9 +73,55 @@ export default function Turtle({
           <path d="M24 92 q76 44 152 0" fill={darken(c.shell, 12)} opacity="0.55" />
         </g>
 
-        {hat && <g className="tt-hat">{hat}</g>}
+        {gearFor(gear, c)}
       </svg>
     </div>
+  );
+}
+
+/**
+ * The kit he picks up as you upgrade him — straight off the banner, which
+ * shows exactly this progression: a hat, then goggles, then a pack, then a
+ * jetpack. Each tier keeps everything below it, so he accumulates rather than
+ * swapping outfits.
+ */
+function gearFor(gear, c) {
+  const has = (id) => ['plain', 'hat', 'goggles', 'pack', 'jet'].indexOf(gear) >=
+    ['plain', 'hat', 'goggles', 'pack', 'jet'].indexOf(id);
+  return (
+    <>
+      {/* A pack rides on the shell, so it is drawn before the head. */}
+      {has('pack') && (
+        <g className="tt-gear-pack">
+          <rect x="46" y="42" width="42" height="34" rx="9" fill="#8a6234" stroke="#5d4021" strokeWidth="3" />
+          <rect x="46" y="54" width="42" height="7" fill="#5d4021" opacity="0.7" />
+          <circle cx="67" cy="50" r="4" fill="#d8b06a" />
+        </g>
+      )}
+      {has('jet') && (
+        <g className="tt-gear-jet">
+          <rect x="16" y="72" width="26" height="15" rx="7" fill="#7d8896" stroke="#4d5561" strokeWidth="2.5" />
+          <ellipse cx="14" cy="79" rx="8" ry="6" className="tt-flame" fill="#ffb347" />
+          <ellipse cx="10" cy="79" rx="5" ry="3.5" className="tt-flame" fill="#ffe08a" />
+        </g>
+      )}
+      {has('hat') && (
+        <g className="tt-head tt-gear-hat">
+          {/* The pith helmet from the banner. */}
+          <ellipse cx="168" cy="58" rx="32" ry="7" fill="#c9a86a" />
+          <path d="M144 58 a24 20 0 0 1 48 0 Z" fill="#d8bb7e" stroke="#a4854c" strokeWidth="2.5" />
+          <path d="M144 58 h48" stroke="#a4854c" strokeWidth="2.5" />
+        </g>
+      )}
+      {has('goggles') && (
+        <g className="tt-head tt-gear-goggles">
+          <rect x="156" y="62" width="38" height="4" rx="2" fill="#5d4021" />
+          <circle cx="176" cy="70" r="8.5" fill="#7fd8e8" opacity="0.85"
+            stroke="#5d4021" strokeWidth="3" />
+          <circle cx="173" cy="67" r="2.6" fill="#fff" opacity="0.8" />
+        </g>
+      )}
+    </>
   );
 }
 

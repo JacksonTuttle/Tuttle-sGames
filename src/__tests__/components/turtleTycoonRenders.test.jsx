@@ -139,6 +139,23 @@ describe('at home', () => {
   });
 });
 
+describe('the gear the banner promises', () => {
+  it('draws a plain turtle at rank 1 and a kitted-out one at rank 10', () => {
+    // Rendered rather than grepped: gearTier returning the right string is no
+    // use if the SVG ignores it.
+    h.turtle = turtle();
+    const { container, unmount } = render(<TurtleTycoonGame />);
+    const plain = container.querySelectorAll('.tt-svg g').length;
+    unmount();
+
+    h.turtle = turtle({ fortune: 10, speed: 10, shell: 10, satchel: 10 });
+    const { container: c2 } = render(<TurtleTycoonGame />);
+    expect(c2.querySelectorAll('.tt-svg g').length,
+      'a fully upgraded turtle looks identical to a fresh one').toBeGreaterThan(plain);
+    expect(document.body.textContent).toMatch(/Legendary/);
+  });
+});
+
 describe('away on a quest', () => {
   it('shows a countdown and no way to claim early', async () => {
     h.turtle = turtle({

@@ -2,22 +2,31 @@
    greens and casino reds everywhere else in the app. Sand and sea, because
    that is what the banner is. */
 
+/* Repainted off the banner: sky blue at the top, jungle green below, wooden
+   signboards and gold. The rest of this app is dark felt and casino red, and
+   the temptation was to make this match IT — but the artwork is bright, sunlit
+   and tropical, and a dark teal screen behind that card would look like a
+   different game to the one advertised. */
 .tt-screen {
-  --tt-sand: #e8d5a9;
-  --tt-deep: #1d3b4a;
-  --tt-sea: #2f7b8f;
-  --tt-gold: #f0c064;
-  --tt-shell: #b5763f;
+  --tt-sky: #2f9fd6;
+  --tt-jungle: #2c6b3f;
+  --tt-wood: #7a5330;
+  --tt-wood-lt: #a8763f;
+  --tt-sand: #f3e2bd;
+  --tt-gold: #ffc93c;
+  --tt-leaf: #6cc04a;
+  color: var(--tt-sand);
   background:
-    radial-gradient(120% 80% at 50% 0%, rgba(240, 192, 100, 0.16), transparent 60%),
-    linear-gradient(180deg, #14313d 0%, #0f2530 55%, #0b1c24 100%);
+    radial-gradient(140% 60% at 50% -10%, #7ecbf0 0%, rgba(126, 203, 240, 0) 55%),
+    linear-gradient(180deg, #3aa3d9 0%, #2f7fae 26%, #2d6b56 58%, #1f4a35 100%);
 }
 .tt-scroll { padding-bottom: 40px; }
 
 .tt-coins {
   text-align: center;
-  font-weight: 800;
+  font-weight: 900;
   color: var(--tt-gold);
+  text-shadow: 0 2px 0 #3a2514;
   font-size: 1.05rem;
   padding: 2px 0 8px;
   font-variant-numeric: tabular-nums;
@@ -45,17 +54,33 @@
   z-index: -1;
 }
 .tt-name {
-  font-size: 1.35rem;
-  font-weight: 800;
-  letter-spacing: 0.02em;
-  color: var(--tt-sand);
+  font-size: 1.5rem;
+  font-weight: 900;
+  letter-spacing: 0.01em;
+  color: #fff;
+  /* The banner's lettering is outlined and dropped — the cheap version of that
+     is a hard shadow, which is what makes it read on a busy sky. */
+  text-shadow: 0 2px 0 #3a2514, 0 4px 8px rgba(0, 0, 0, 0.35);
 }
-.tt-sub { font-size: 0.82rem; opacity: 0.62; }
+/* How geared-up he is, which is the thing the banner's five-turtle strip is
+   really advertising. */
+.tt-tier {
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--tt-gold);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
+}
+.tt-sub { font-size: 0.82rem; opacity: 0.85; text-shadow: 0 1px 3px rgba(0,0,0,0.4); }
 
 /* ── Panels ──────────────────────────────────────────────────────────────── */
+/* Panels are the banner's wooden signboards: warm timber, a darker rim, and a
+   soft inner light so they sit ON the jungle rather than floating over it. */
 .tt-panel {
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(232, 213, 169, 0.14);
+  background: linear-gradient(180deg, rgba(122, 83, 48, 0.92), rgba(92, 61, 34, 0.94));
+  border: 2px solid rgba(58, 37, 20, 0.85);
+  box-shadow: inset 0 1px 0 rgba(255, 224, 170, 0.22), 0 3px 10px rgba(0, 0, 0, 0.28);
   border-radius: 14px;
   padding: 14px;
   margin-bottom: 12px;
@@ -138,8 +163,9 @@
   width: 100%;
   padding: 13px;
   border-radius: 14px;
-  border: 1px solid rgba(232, 213, 169, 0.16);
-  background: rgba(255, 255, 255, 0.045);
+  border: 2px solid rgba(58, 37, 20, 0.8);
+  box-shadow: inset 0 1px 0 rgba(255, 224, 170, 0.2);
+  background: linear-gradient(180deg, rgba(168, 118, 63, 0.9), rgba(122, 83, 48, 0.92));
   color: inherit;
   font-family: inherit;
   text-align: left;
@@ -243,8 +269,8 @@
   gap: 10px;
   padding: 22px 18px;
   border-radius: 18px;
-  background: linear-gradient(180deg, #1b3b48, #12262f);
-  border: 1px solid rgba(232, 213, 169, 0.24);
+  background: linear-gradient(180deg, #a8763f, #6b4726);
+  border: 3px solid rgba(58, 37, 20, 0.9);
   text-align: center;
 }
 .tt-modal-title { font-size: 1.15rem; font-weight: 800; }

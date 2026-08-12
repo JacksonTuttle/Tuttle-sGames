@@ -61,3 +61,15 @@
 @media (prefers-reduced-motion: reduce) {
   .tt-turtle * { animation: none !important; }
 }
+
+/* ── The kit he picks up as you upgrade him ──────────────────────────────── */
+/* The hat and goggles carry .tt-head so they inherit the same crane and
+   breathe animations the head has — otherwise he nods and his helmet stays
+   politely where it was. */
+.tt-flame { animation: tt-flame 0.18s ease-in-out infinite alternate; transform-origin: 30px 79px; }
+@keyframes tt-flame {
+  from { transform: scaleX(0.75); opacity: 0.85; }
+  to   { transform: scaleX(1.25); opacity: 1; }
+}
+.tt-mood-walking .tt-gear-pack { animation: tt-trundle 0.9s ease-in-out infinite; }
+.tt-mood-idle .tt-gear-pack    { animation: tt-breathe 3.4s ease-in-out infinite; }

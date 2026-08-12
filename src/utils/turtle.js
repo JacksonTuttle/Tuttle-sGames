@@ -296,6 +296,36 @@ export const PATTERNS = [
 
 export const colorById = (id) => SHELL_COLORS.find(c => c.id === id) || SHELL_COLORS[0];
 
+/**
+ * HOW GEARED-UP HE LOOKS, from the sum of all four ranks (4 at the start, 40
+ * at the top).
+ *
+ * Straight off the banner, which shows the turtle in five stages picking up a
+ * hat, then goggles, then armour and a pack, then a jetpack. That progression
+ * is the best idea in the artwork and it was missing from the game: ten ranks
+ * across four tracks is a lot of coins to spend on numbers that only ever move
+ * on a progress bar. Now the thing you are upgrading looks upgraded.
+ *
+ * Driven by the TOTAL rather than by any one track on purpose — it should read
+ * as "this turtle has been invested in", not as a badge for whichever track
+ * somebody happened to buy first.
+ */
+export const GEAR_TIERS = [
+  { at: 4,  id: 'plain',   name: 'Fresh out of the egg' },
+  { at: 9,  id: 'hat',     name: 'Explorer' },
+  { at: 17, id: 'goggles', name: 'Pathfinder' },
+  { at: 25, id: 'pack',    name: 'Expedition' },
+  { at: 33, id: 'jet',     name: 'Legendary' },
+];
+
+export function gearTier(t) {
+  const r = ranks(t);
+  const total = r.fortune + r.speed + r.shell + r.satchel;
+  let out = GEAR_TIERS[0];
+  for (const g of GEAR_TIERS) if (total >= g.at) out = g;
+  return { ...out, total };
+}
+
 export const MAX_NAME_LEN = 16;
 
 /** A turtle's name is shown to other players once battles arrive, so it is

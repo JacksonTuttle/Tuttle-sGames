@@ -245,6 +245,44 @@ describe('the quest board', () => {
   });
 });
 
+describe('he looks more upgraded as he gets more upgraded', () => {
+  // Straight off the banner, which advertises exactly this: five turtles in a
+  // row picking up a hat, goggles, a pack and a jetpack. Ten ranks across four
+  // tracks is a lot of coins to spend on numbers that only move a progress
+  // bar, so the thing being upgraded has to look it.
+  it('starts plain and ends legendary', () => {
+    expect(t.gearTier(turtle()).id).toBe('plain');
+    expect(t.gearTier(maxed()).id).toBe('jet');
+  });
+
+  it('changes several times on the way, not once at the end', () => {
+    const seen = new Set();
+    for (let r = 1; r <= t.MAX_RANK; r++) {
+      seen.add(t.gearTier(turtle({ fortune: r, speed: r, shell: r, satchel: r })).id);
+    }
+    expect(seen.size, 'he only ever looks two ways').toBeGreaterThanOrEqual(4);
+  });
+
+  it('reads the TOTAL, not one favoured track', () => {
+    // It should say "this turtle has been invested in", not hand out a badge
+    // for whichever track somebody happened to buy first.
+    const spread = turtle({ fortune: 5, speed: 5, shell: 5, satchel: 5 });     // 20
+    const lopsided = turtle({ fortune: 10, speed: 8, shell: 1, satchel: 1 });  // 20
+    expect(t.gearTier(spread).total).toBe(t.gearTier(lopsided).total);
+    expect(t.gearTier(spread).id).toBe(t.gearTier(lopsided).id);
+  });
+
+  it('never goes backwards as ranks rise', () => {
+    const order = t.GEAR_TIERS.map(g => g.id);
+    let last = -1;
+    for (let r = 1; r <= t.MAX_RANK; r++) {
+      const i = order.indexOf(t.gearTier(turtle({ fortune: r, speed: r, shell: r, satchel: r })).id);
+      expect(i).toBeGreaterThanOrEqual(last);
+      last = i;
+    }
+  });
+});
+
 describe('naming him', () => {
   it('takes an ordinary name', () => {
     expect(t.validateTurtleName('Shelly')).toBeNull();

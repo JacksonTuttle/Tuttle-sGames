@@ -26,7 +26,7 @@ import {
   listenTurtle, createTurtle, customizeTurtle, collectSatchel, startQuest,
   claimQuest, upgradeTrack, questBoard, questRemaining, questDone, tierById,
   pendingCoins, satchelCap, ratePerHour, questDuration, questHaul, mishapChance,
-  upgradeCost, ranks, tsMillis, validateTurtleName,
+  upgradeCost, ranks, tsMillis, validateTurtleName, gearTier,
 } from '../../../utils/turtle';
 import '../golf/css/Golf.css';
 import './TurtleTycoon.css';
@@ -148,8 +148,10 @@ export default function TurtleTycoonGame() {
     <Screen onBack={() => navigate('/home')} coins={coins}>
       {/* ── The turtle, and what he is doing ────────────────────────────── */}
       <div className="tt-stage">
-        <Turtle color={turtle.color} pattern={turtle.pattern} mood={mood} size={190} />
+        <Turtle color={turtle.color} pattern={turtle.pattern} mood={mood} size={190}
+          gear={gearTier(turtle).id} />
         <div className="tt-name">{turtle.name}</div>
+        <div className="tt-tier">{gearTier(turtle).name} · {gearTier(turtle).total}/40</div>
         <div className="tt-sub">
           {away
             ? (ready ? 'Home, and waiting for you' : `Away · ${tierById(turtle.quest.tier)?.name}`)
@@ -428,7 +430,7 @@ function RewardModal({ reward, turtle, onClose }) {
     <div className="tt-modal-wrap" onClick={onClose}>
       <div className="tt-modal" onClick={e => e.stopPropagation()}>
         <Turtle color={turtle.color} pattern={turtle.pattern}
-          mood={good ? 'happy' : 'sad'} size={150} />
+          mood={good ? 'happy' : 'sad'} size={150} gear={gearTier(turtle).id} />
         <div className={`tt-modal-title ${good ? 'good' : 'bad'}`}>
           {good ? `${reward.tier.name} complete!` : 'Trouble on the road'}
         </div>
