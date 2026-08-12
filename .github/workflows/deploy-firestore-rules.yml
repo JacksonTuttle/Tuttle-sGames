@@ -58,6 +58,16 @@ jobs:
 
       - run: npm ci
 
+      # The Firestore emulator is a Java program, and firebase-tools refuses
+      # anything below JDK 21 ("no longer supports Java version before 21").
+      # The runner's default is older, so without this the rules tests below
+      # fail before they run — which, because they gate the deploy, silently
+      # means no ruleset ships at all.
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
       # The suite includes guards that compare firestore.rules against the
       # code it has to agree with: every Daily Racer track has a time floor,
       # every shop item has a price, every equip slot is validated. A rules
