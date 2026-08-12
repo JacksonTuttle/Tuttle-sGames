@@ -540,6 +540,42 @@ describe('golf play for fun', () => {
   });
 });
 
+// ── THE AUDIT BASELINE ──────────────────────────────────────────────────────
+
+describe('the audit baseline', () => {
+  // Everything the balance audit measures is relative to these two fields. A
+  // player who could write their own would be able to declare any balance
+  // correct — the one way to defeat the check without touching a coin.
+  it('cannot be set by the player it is about', async () => {
+    await seed('users', PLAYER, { coins: 999999 });
+    expect(await attempt(as(PLAYER), 'users', PLAYER,
+      { auditBase: 999999, auditAt: serverTimestamp() })).toBe('denied');
+  });
+
+  it('cannot be quietly moved alongside an otherwise-legal write', async () => {
+    // The subtler version: ride it in on a real payout, where the rest of the
+    // write is perfectly valid.
+    await seed('users', PLAYER, { coins: 5000 });
+    expect(await attempt(as(PLAYER), 'users', PLAYER, {
+      coins: increment(45), dgLastHoleAwardAt: serverTimestamp(), auditBase: 999999,
+    })).toBe('denied');
+  });
+
+  it('is set by an admin', async () => {
+    await seed('users', PLAYER, { coins: 5000 });
+    expect(await attempt(as('admin', ADMIN_EMAIL), 'users', PLAYER,
+      { auditBase: 5000, auditAt: serverTimestamp() })).toBe('allowed');
+  });
+
+  it('lets an admin correct a balance and rebaseline in one write', async () => {
+    // What the Fix button does. Admin writes bypass the validators by design;
+    // what stops that being invisible is the Ledger Correction line it logs.
+    await seed('users', PLAYER, { coins: 999999 });
+    expect(await attempt(as('admin', ADMIN_EMAIL), 'users', PLAYER,
+      { coins: 1450, auditBase: 1450, auditAt: serverTimestamp() })).toBe('allowed');
+  });
+});
+
 // ── THE COIN LOG ────────────────────────────────────────────────────────────
 
 describe('the coin log', () => {

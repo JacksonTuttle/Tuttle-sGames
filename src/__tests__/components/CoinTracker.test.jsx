@@ -10,7 +10,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 
-const h = vi.hoisted(() => ({ lines: [], users: [], pruned: 0 }));
+const h = vi.hoisted(() => ({ lines: [], users: [], pruned: 0, actions: [] }));
 
 vi.mock('../../utils/coinLog', async (importOriginal) => {
   // The real arithmetic, a stubbed transport — the point is that the screen's
@@ -19,7 +19,11 @@ vi.mock('../../utils/coinLog', async (importOriginal) => {
   const real = await importOriginal();
   return { ...real, listenCoinLog: (cb) => { cb(h.lines); return () => {}; }, pruneCoinLog: async () => h.pruned };
 });
-vi.mock('../../utils/coins', () => ({ adminListUsers: async () => h.users }));
+vi.mock('../../utils/coins', () => ({
+  adminListUsers: async () => h.users,
+  setAuditBaseline: async (uid) => { h.actions.push(['baseline', uid]); },
+  correctPlayerCoins: async (uid, n) => { h.actions.push(['correct', uid, n]); },
+}));
 
 const { default: CoinTracker } = await import('../../components/CoinTracker');
 const { normalizeLine } = await import('../../utils/coinLog');
@@ -31,7 +35,12 @@ const line = (over = {}) => normalizeLine(`l${n++}`, {
   at: { toMillis: () => Date.UTC(2026, 7, 12, 15, 4, 5) }, ...over,
 });
 
-beforeEach(() => { h.lines = []; h.users = []; h.pruned = 0; });
+beforeEach(() => {
+  h.lines = []; h.users = []; h.pruned = 0; h.actions = [];
+  // The Fix and Baseline buttons confirm first; auto-accept so the test drives
+  // the action rather than the dialog.
+  window.confirm = () => true;
+});
 
 const body = () => document.body.textContent;
 
@@ -144,12 +153,80 @@ describe('the feed and the players view', () => {
   });
 });
 
-describe('the ledger check', () => {
+describe('the balance audit', () => {
+  const hour = 3600000;
+  const at = (ms) => ({ toMillis: () => ms });
+  const player = (over = {}) => ({
+    uid: 'u1', displayName: 'Ann', coins: 1000,
+    auditBase: 1000, auditAt: at(Date.now() - hour), ...over,
+  });
+
+  it('names a player holding coins their ledger cannot explain, and by how much', async () => {
+    h.users = [player({ coins: 999000 })];
+    render(<CoinTracker />);
+    fireEvent.click(screen.getByText('Audit every balance'));
+    await waitFor(() => expect(body()).toContain('Ann'));
+    expect(body()).toContain('999,000');   // has
+    expect(body()).toContain('+998,000');  // gap
+  });
+
+  it('CORRECTS the balance when Fix is pressed', async () => {
+    // The other half of what was asked for: spotting it is no use if putting
+    // it right means going somewhere else to do it.
+    h.users = [player({ coins: 999000 })];
+    render(<CoinTracker />);
+    fireEvent.click(screen.getByText('Audit every balance'));
+    await waitFor(() => expect(screen.getByText('Fix')).toBeTruthy());
+    fireEvent.click(screen.getByText('Fix'));
+    await waitFor(() => expect(h.actions).toContainEqual(['correct', 'u1', 1000]));
+  });
+
+  it('asks before moving somebody\'s coins', async () => {
+    let asked = '';
+    window.confirm = (m) => { asked = m; return false; };
+    h.users = [player({ coins: 999000 })];
+    render(<CoinTracker />);
+    fireEvent.click(screen.getByText('Audit every balance'));
+    await waitFor(() => expect(screen.getByText('Fix')).toBeTruthy());
+    fireEvent.click(screen.getByText('Fix'));
+    expect(asked).toMatch(/999,000/);
+    expect(h.actions, 'it moved coins without asking').toEqual([]);
+  });
+
+  it('shows an unbaselined player as unaudited, with a way to start', async () => {
+    // Not a finding, and it must not read as one — every balance predates the
+    // ledger, so flagging them would fill the screen with meaningless red.
+    h.users = [player({ auditBase: undefined, auditAt: undefined })];
+    render(<CoinTracker />);
+    fireEvent.click(screen.getByText('Audit every balance'));
+    await waitFor(() => expect(screen.getByText('Baseline')).toBeTruthy());
+    expect(body()).toMatch(/never baselined/i);
+    expect(body()).toMatch(/is not a finding/i);
+    fireEvent.click(screen.getByText('Baseline'));
+    await waitFor(() => expect(h.actions).toContainEqual(['baseline', 'u1']));
+  });
+
+  it('says so when every balance adds up', async () => {
+    h.users = [player()];
+    render(<CoinTracker />);
+    fireEvent.click(screen.getByText('Audit every balance'));
+    await waitFor(() => expect(body()).toMatch(/matches its ledger/i));
+  });
+
+  it('is honest that a gap is not proof', async () => {
+    h.users = [player({ coins: 5000 })];
+    render(<CoinTracker />);
+    fireEvent.click(screen.getByText('Audit every balance'));
+    await waitFor(() => expect(body()).toMatch(/not proof/i));
+  });
+});
+
+describe('the gambling ledger check', () => {
   it('names a player whose gambling coins moved further than their bets explain', async () => {
     h.lines = [line({ uid: 'u1', name: 'Ann', source: 'slots', amount: -100 })];
     h.users = [{ uid: 'u2', displayName: 'Mallory', gambDay: gambDayNumber(), gambNet: 750000 }];
     render(<CoinTracker />);
-    fireEvent.click(screen.getByText('Check against the ledger'));
+    fireEvent.click(screen.getByText('Check the gambling ledger'));
     await waitFor(() => expect(body()).toContain('Mallory'));
     expect(body()).toContain('+750,000');
   });
@@ -159,7 +236,7 @@ describe('the ledger check', () => {
     h.lines = [line({ uid: 'u1', name: 'Ann', source: 'golf', amount: 4500, stake: 0 })];
     h.users = [{ uid: 'u1', displayName: 'Ann', gambDay: gambDayNumber(), gambNet: 0 }];
     render(<CoinTracker />);
-    fireEvent.click(screen.getByText('Check against the ledger'));
+    fireEvent.click(screen.getByText('Check the gambling ledger'));
     await waitFor(() => expect(body()).toMatch(/matches the bets they logged/i));
   });
 
@@ -170,7 +247,7 @@ describe('the ledger check', () => {
     // easier than it used to be.
     h.users = [{ uid: 'u1', displayName: 'Ann', gambDay: gambDayNumber(), gambNet: 0 }];
     render(<CoinTracker />);
-    fireEvent.click(screen.getByText('Check against the ledger'));
+    fireEvent.click(screen.getByText('Check the gambling ledger'));
     return waitFor(() => {
       expect(body()).toMatch(/Slots, Craps, Roulette only/i);
       expect(body()).toMatch(/golf/i);

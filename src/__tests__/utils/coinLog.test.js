@@ -233,6 +233,106 @@ describe('the one check that is not self-reported', () => {
   });
 });
 
+describe('the balance audit', () => {
+  // The upgrade the whole ledger was tracking everything FOR: a balance is no
+  // longer a number nobody can check. Expected is the baseline plus every coin
+  // logged since, and anything left over arrived or vanished with no movement
+  // behind it.
+  const hour = 3600000;
+  const now = Date.now();
+  const at = (ms) => ({ toMillis: () => ms });
+  const player = (over = {}) => ({
+    uid: 'u1', displayName: 'Ann', coins: 1000,
+    auditBase: 1000, auditAt: at(now - hour), ...over,
+  });
+  // `at`, not `atMs` — normalizeLine derives the millis from the Timestamp,
+  // so passing atMs directly is silently ignored and the line reads as
+  // undated. Two tests below passed vacuously that way before this was fixed:
+  // an undated line is filtered out, so "no gap" was true for the wrong reason.
+  const since = (over = {}) => line({ uid: 'u1', at: at(now - hour / 2), ...over });
+
+  it('says nothing when the coins add up', () => {
+    const out = log.auditBalances(
+      [player({ coins: 1450 })],
+      [since({ source: 'golf', amount: 450, stake: 0 })]);
+    expect(out).toEqual([]);
+  });
+
+  it('FLAGS COINS THAT ARRIVED WITH NOTHING BEHIND THEM', () => {
+    // The headline case: somebody's balance is a million up on what they
+    // played for.
+    const out = log.auditBalances(
+      [player({ coins: 1000000 })],
+      [since({ source: 'golf', amount: 450, stake: 0 })]);
+    expect(out).toHaveLength(1);
+    expect(out[0]).toMatchObject({ name: 'Ann', actual: 1000000, expected: 1450, gap: 998550 });
+  });
+
+  it('flags coins that VANISHED too, which is the other half', () => {
+    // Somebody taking another player's coins looks like this from the victim's
+    // side, and only this — there is no line for a theft.
+    const out = log.auditBalances([player({ coins: 10 })], []);
+    expect(out[0].gap).toBe(-990);
+  });
+
+  it('counts spending as readily as earning', () => {
+    const out = log.auditBalances(
+      [player({ coins: 1000, auditBase: 21000 })],
+      [since({ source: 'lootBox', amount: -20000, stake: 20000 })]);
+    expect(out).toEqual([]);
+  });
+
+  it('REPORTS AN UNBASELINED PLAYER AS UNAUDITED, not as a finding', () => {
+    // Without this the audit flags every player in the app with a gap the size
+    // of their entire history — a screen of red that means nothing, which an
+    // admin learns to ignore in a day and then misses the one real finding.
+    const out = log.auditBalances([player({ auditBase: undefined, auditAt: undefined })], []);
+    expect(out[0]).toMatchObject({ audited: false, actual: 1000 });
+    expect(out[0].gap).toBeUndefined();
+  });
+
+  it('ignores lines from BEFORE the baseline, which are already inside it', () => {
+    // Counting them twice would invent a gap out of an honest history.
+    const out = log.auditBalances(
+      [player({ coins: 1000 })],
+      [line({ uid: 'u1', at: at(now - 5 * hour), source: 'golf', amount: 900, stake: 0 })]);
+    expect(out).toEqual([]);
+  });
+
+  it('EXCLUDES its own corrections, or the Fix button could never close a gap', () => {
+    // A correction that counted as a line would raise the expected balance by
+    // exactly as much as it raised the real one. The gap would survive every
+    // fix, forever.
+    const out = log.auditBalances(
+      [player({ coins: 5000, auditBase: 5000 })],
+      [since({ source: log.AUDIT_SOURCE, amount: 4000 })]);
+    expect(out).toEqual([]);
+  });
+
+  it('has a tolerance, since a dropped line leaves a real gap with nobody at fault', () => {
+    const users = [player({ coins: 1100 })];
+    expect(log.auditBalances(users, [], { tolerance: 200 })).toEqual([]);
+    expect(log.auditBalances(users, [], { tolerance: 50 })).toHaveLength(1);
+  });
+
+  it('puts the worst gap at the top', () => {
+    const out = log.auditBalances([
+      player({ uid: 'u1', coins: 1500 }),
+      player({ uid: 'u2', displayName: 'Bo', coins: 90000 }),
+    ], []);
+    expect(out.map(r => r.uid)).toEqual(['u2', 'u1']);
+  });
+
+  it('keeps each player to their OWN lines', () => {
+    // A shared pot would let one player's honest earnings explain another's
+    // invented ones.
+    const out = log.auditBalances(
+      [player({ uid: 'u1', coins: 5000 })],
+      [line({ uid: 'u2', at: at(now - hour / 2), source: 'golf', amount: 4000, stake: 0 })]);
+    expect(out[0].gap).toBe(4000);
+  });
+});
+
 describe('a line the tracker does not recognise', () => {
   it('is shown rather than hidden, so it looks conspicuous', () => {
     // The safe direction for an unknown source: an unclassified row an admin

@@ -10,7 +10,7 @@
 import { doc, getDoc, getDocs, onSnapshot, setDoc, updateDoc, increment, serverTimestamp, collection, query, limit } from 'firebase/firestore';
 import { db } from '../firebase';
 import { isGuest } from './guest';
-import { logCoins } from './coinLog';
+import { logCoins, AUDIT_SOURCE } from './coinLog';
 
 export const STARTING_COINS = 100;
 export const DAILY_BONUS_AMOUNT = 100;
@@ -236,6 +236,58 @@ export async function adminGrantCoins(uid, amount) {
     source: 'adminGrant', amount: coins - current, detail: 'Granted by an admin',
   });
   return coins;
+}
+
+/**
+ * Admin: take (or retake) a player's audit baseline — their balance right now,
+ * and the moment it was taken.
+ *
+ * Everything the ledger checks is measured from here. Until a player has one
+ * they are reported as UNAUDITED rather than clean, because their balance
+ * predates the log and no number of lines could account for it. See
+ * auditBalances().
+ *
+ * Retaking one is the honest way to close an investigation you have decided
+ * about: it says "this balance is correct as of now, measure from here",
+ * rather than pretending the gap was never there.
+ */
+export async function setAuditBaseline(uid) {
+  const ref = doc(db, 'users', uid);
+  const snap = await getDoc(ref);
+  const coins = snap.exists() && typeof snap.data().coins === 'number' ? snap.data().coins : STARTING_COINS;
+  await setDoc(ref, { auditBase: coins, auditAt: serverTimestamp() }, { merge: true });
+  return coins;
+}
+
+/**
+ * Admin: put a balance back to what the ledger says it should be.
+ *
+ * Three things happen together, and all three are needed:
+ *   · the balance is set to `expected`
+ *   · the baseline is retaken, so the audit measures from the corrected state
+ *     instead of re-reporting the gap it just closed
+ *   · a line is logged, under AUDIT_SOURCE, so the correction is visible
+ *
+ * That last one matters most. An admin quietly moving somebody's coins is
+ * precisely what this page exists to surface, and it does not stop being that
+ * when the admin is doing it for a good reason. The line is held out of the
+ * EXPECTED balance — see AUDIT_SOURCE for why counting it would make the fix
+ * a no-op — but it is never held out of the feed.
+ */
+export async function correctPlayerCoins(uid, expected) {
+  const target = Math.max(0, Math.round(expected));
+  const ref = doc(db, 'users', uid);
+  const snap = await getDoc(ref);
+  const current = snap.exists() && typeof snap.data().coins === 'number' ? snap.data().coins : STARTING_COINS;
+  await setDoc(ref, {
+    coins: target, auditBase: target, auditAt: serverTimestamp(),
+  }, { merge: true });
+  logCoins({
+    uid, name: snap.exists() ? snap.data().displayName : null,
+    source: AUDIT_SOURCE, amount: target - current,
+    detail: `Corrected from ${current.toLocaleString()} by an admin`,
+  });
+  return target;
 }
 
 /** Admin: reset a user's daily bonus so they can claim again right now. */

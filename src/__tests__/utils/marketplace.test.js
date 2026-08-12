@@ -415,7 +415,10 @@ describe('the client writes shapes the rules still admit', () => {
   });
 
   it('keeps the market fields out of a guest\'s reach', () => {
-    const block = rules.slice(rules.indexOf('function protectedUserFields'), rules.indexOf('function protectedUserFields') + 1400);
+    // Matched to the function's closing brace rather than a fixed character
+    // count: the list only ever grows, and a slice that stops short reports a
+    // field as unprotected when it is simply further down.
+    const block = rules.match(/function protectedUserFields\(\)\s*\{(.*?)\n {4}\}/s)[1];
     expect(block).toContain("'mktRef'");
     expect(block).toContain("'mktAt'");
   });

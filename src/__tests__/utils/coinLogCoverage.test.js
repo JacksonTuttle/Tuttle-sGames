@@ -110,7 +110,8 @@ describe('every coin write is accounted for', () => {
   });
 });
 
-const { COIN_SOURCES } = await import('../../utils/coinLog');
+const CONSTS = await import('../../utils/coinLog');
+const { COIN_SOURCES } = CONSTS;
 
 describe('every logged source is one the tracker knows', () => {
   // The source names actually passed to logCoins. Scanned from inside the
@@ -122,8 +123,13 @@ describe('every logged source is one the tracker knows', () => {
     const src = fs.readFileSync(f, 'utf8');
     for (const m of src.matchAll(/logCoins\(\{/g)) {
       const call = src.slice(m.index, m.index + 400);
-      const s = call.match(/source:\s*'([a-zA-Z]+)'/);
-      if (s) used.add(s[1]);
+      // Either a literal, or a constant re-exported from coinLog — the audit's
+      // own source is passed as AUDIT_SOURCE, and a scanner that only read
+      // literals declared it unused and failed for the wrong reason.
+      const lit = call.match(/source:\s*'([a-zA-Z]+)'/);
+      if (lit) { used.add(lit[1]); continue; }
+      const ident = call.match(/source:\s*([A-Z][A-Z_0-9]*)/);
+      if (ident && typeof CONSTS[ident[1]] === 'string') used.add(CONSTS[ident[1]]);
     }
   }
 

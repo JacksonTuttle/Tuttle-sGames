@@ -104,7 +104,30 @@ export const COIN_SOURCES = {
   // ── Transfers — between players, net zero on the economy ─────────────
   marketBuy:   { label: 'Marketplace · Bought', flow: 'transfer' },
   marketSale:  { label: 'Marketplace · Sold',   flow: 'transfer' },
+
+  // ── The audit correcting itself ──────────────────────────────────────
+  // A balance put back to what the ledger says it should be. Shown in the
+  // feed like everything else — an admin moving somebody's coins is exactly
+  // the kind of thing this page exists to make visible, including when the
+  // admin is doing it for a good reason. Held OUT of the expected balance,
+  // for the reason spelled out on AUDIT_SOURCE.
+  audit:       { label: 'Ledger Correction',    flow: 'faucet' },
 };
+
+/**
+ * The correction's own source, and why the audit must not count it.
+ *
+ * A correction sets a balance to what the lines say it should be. If that
+ * correction were itself a line, it would raise the expected balance by
+ * exactly as much as it raised the real one — the gap would survive the fix,
+ * every time, and the Fix button would do nothing but move both numbers. The
+ * correction is the thing that reconciles the two, so counting it on both
+ * sides is circular by construction.
+ *
+ * It is still WRITTEN, and still shown in the feed. Invisible is the one thing
+ * an admin balance change must never be.
+ */
+export const AUDIT_SOURCE = 'audit';
 
 /** The tables whose coins pass through the daily gambling ledger — `gambNet`,
  *  written by settleGamblingRound and bounded by firestore.rules. ONLY these.
@@ -300,6 +323,70 @@ export function reconcile(users = [], lines = [], { day = gambDayNumber(), toler
     })
     .filter(r => Math.abs(r.gap) > tolerance)
     .sort((a, b) => Math.abs(b.gap) - Math.abs(a.gap));
+}
+
+/**
+ * THE BALANCE AUDIT — what a player's coins should be, against what they are.
+ *
+ * Now that every faucet and sink writes a line, a balance is no longer a
+ * number nobody can check. Expected is:
+ *
+ *     baseline  +  every line logged since the baseline was taken
+ *
+ * and anything left over is coins that arrived or vanished without a movement
+ * behind them. That is the shape of somebody granting themselves money, or
+ * taking somebody else's.
+ *
+ * WHY THERE HAS TO BE A BASELINE, AND WHY IT IS NOT OPTIONAL
+ *
+ * The log started on the day it shipped. Every balance in the app was built up
+ * over months before that, with no lines behind a single coin of it. Computing
+ * expected from lines alone would flag EVERY player, with a gap the size of
+ * their whole history — a screen of red that means nothing, which an admin
+ * would learn to ignore within a day and then miss the one real finding in it.
+ *
+ * So a player is only audited once somebody has taken a baseline: their
+ * balance at a moment in time, recorded on their user doc as `auditBase` and
+ * `auditAt`. Before that they are reported as UNAUDITED — not as clean, and
+ * not as suspicious. The distinction is the whole difference between a tool
+ * that gets read and one that gets dismissed.
+ *
+ * WHAT A GAP IS AND IS NOT
+ *
+ * A gap is not proof. Lines are best-effort — a payout whose log write failed
+ * leaves a real gap with nobody at fault — and every payout in this app is
+ * client-rolled anyway. What a gap IS: a number that should be zero and isn't,
+ * with a direction. Positive means coins appeared. That is worth a look, which
+ * is all any of this claims to be.
+ */
+export function auditBalances(users = [], lines = [], { tolerance = 0 } = {}) {
+  const since = new Map();
+  for (const l of lines) {
+    if (!l.uid || l.source === AUDIT_SOURCE) continue;
+    if (!since.has(l.uid)) since.set(l.uid, []);
+    since.get(l.uid).push(l);
+  }
+  const out = [];
+  for (const u of users) {
+    const actual = typeof u.coins === 'number' ? u.coins : 0;
+    const baseAt = u.auditAt?.toMillis ? u.auditAt.toMillis() : (Number(u.auditAt) || 0);
+    if (typeof u.auditBase !== 'number' || !baseAt) {
+      out.push({ uid: u.uid, name: u.displayName || 'Someone', actual, audited: false });
+      continue;
+    }
+    // Only lines from after the baseline was taken — an older one is already
+    // inside the baseline, and counting it twice would invent a gap.
+    const mine = (since.get(u.uid) || []).filter(l => l.atMs && l.atMs > baseAt);
+    const moved = mine.reduce((sum, l) => sum + l.amount, 0);
+    const expected = u.auditBase + moved;
+    out.push({
+      uid: u.uid, name: u.displayName || 'Someone', audited: true,
+      actual, expected, gap: actual - expected, lines: mine.length, baseAt,
+    });
+  }
+  return out
+    .filter(r => !r.audited || Math.abs(r.gap) > tolerance)
+    .sort((a, b) => Math.abs(b.gap ?? 0) - Math.abs(a.gap ?? 0));
 }
 
 /**

@@ -173,8 +173,7 @@ describe('what the client writes', () => {
 
 describe('only an admin can hand out coins', () => {
   it('keeps the ledger fields out of a guest\'s reach', () => {
-    const block = rules.slice(rules.indexOf('function protectedUserFields'),
-      rules.indexOf('function protectedUserFields') + 1500);
+    const block = rules.match(/function protectedUserFields\(\)\s*\{(.*?)\n {4}\}/s)[1];
     expect(block).toContain("'gambDay'");
     expect(block).toContain("'gambNet'");
   });

@@ -41,6 +41,10 @@ service cloud.firestore {
               'bjLastSettledRound', 'bjBustRound', 'bjBustPaid', 'crapsLastRollAt', 'rouletteLastSpinAt',
               'slotsLastSpinAt', 'dgLastHoleAwardAt', 'whFunLastAwardAt',
               'whFunDate', 'whFunEarnedToday', 'dgFunDate', 'dgFunEarnedToday',
+              // The audit baseline. A player who could move their own would
+              // be able to declare any balance correct, which is the one way
+              // to defeat the balance check without touching a coin.
+              'auditBase', 'auditAt',
               'lootOpens', 'lootLastOpenAt',
               'slotsJackpotWonAt', 'slotsMiniWins', 'slotsMinorWins', 'slotsMajorWins', 'slotsGrandWins',
               'inventory', 'equipped', 'lastGolfRetryDate', 'lastRacerRetryDate',

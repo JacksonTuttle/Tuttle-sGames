@@ -27,9 +27,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   COIN_SOURCES, LEDGER_SOURCES, listenCoinLog, summarize, groupBy, moneyFlow,
-  reconcile, pruneCoinLog, sourceLabel,
+  reconcile, auditBalances, pruneCoinLog, sourceLabel,
 } from '../utils/coinLog';
-import { adminListUsers } from '../utils/coins';
+import { adminListUsers, setAuditBaseline, correctPlayerCoins } from '../utils/coins';
 import LoadingDots from './LoadingDots';
 import './CoinTracker.css';
 
@@ -74,6 +74,9 @@ export default function CoinTracker() {
   const [playerFilter, setPlayerFilter] = useState('');
   const [checks, setChecks] = useState(null);
   const [checking, setChecking] = useState(false);
+  const [audit, setAudit] = useState(null);
+  const [auditing, setAuditing] = useState(false);
+  const [busyUid, setBusyUid] = useState('');
   const [pruning, setPruning] = useState(false);
   const [note, setNote] = useState('');
 
@@ -105,6 +108,65 @@ export default function CoinTracker() {
       setNote(`Couldn't read the players${e?.code ? ` (${e.code})` : ''}.`);
     }
     setChecking(false);
+  };
+
+  /**
+   * The balance audit: what every player's coins should be, against what they
+   * are. Runs against ALL loaded lines rather than the filtered ones — a
+   * filter is a way of reading the feed, and it must not quietly narrow an
+   * integrity check into agreeing with itself.
+   */
+  const runAudit = async () => {
+    setAuditing(true);
+    setNote('');
+    try {
+      setAudit(auditBalances(await adminListUsers(200, 'coins'), all));
+    } catch (e) {
+      setAudit([]);
+      setNote(`Couldn't read the players${e?.code ? ` (${e.code})` : ''}.`);
+    }
+    setAuditing(false);
+  };
+
+  /** Re-run after acting on a row, so the list reflects what just happened
+   *  rather than the state it was read in. */
+  const afterAction = async (msg) => { setNote(msg); await runAudit(); };
+
+  const startAudit = async (uid, name) => {
+    setBusyUid(uid);
+    try {
+      await setAuditBaseline(uid);
+      await afterAction(`Baseline taken for ${name}. Their coins are measured from now on.`);
+    } catch (e) { setNote(`Couldn't set a baseline${e?.code ? ` (${e.code})` : ''}.`); }
+    setBusyUid('');
+  };
+
+  const fixPlayer = async (row) => {
+    if (!window.confirm(
+      `Set ${row.name}'s balance to ${Math.round(row.expected).toLocaleString()}?\n\n`
+      + `They hold ${row.actual.toLocaleString()} — a difference of ${Math.round(row.gap).toLocaleString()}. `
+      + 'This is logged as a Ledger Correction and cannot be undone from here.')) return;
+    setBusyUid(row.uid);
+    try {
+      await correctPlayerCoins(row.uid, row.expected);
+      await afterAction(`${row.name} corrected to ${Math.round(row.expected).toLocaleString()}.`);
+    } catch (e) { setNote(`Correction failed${e?.code ? ` (${e.code})` : ''}.`); }
+    setBusyUid('');
+  };
+
+  const baselineEveryone = async () => {
+    const todo = (audit || []).filter(r => !r.audited);
+    if (!todo.length) return;
+    if (!window.confirm(
+      `Take a baseline for ${todo.length} unaudited ${todo.length === 1 ? 'player' : 'players'}?\n\n`
+      + 'Their balances today become the starting point, and everything after is checked '
+      + 'against the ledger. Do this once you are happy the current balances are right.')) return;
+    setAuditing(true);
+    for (const r of todo) {
+      try { await setAuditBaseline(r.uid); } catch { /* skip, next run picks it up */ }
+    }
+    setAuditing(false);
+    await afterAction(`Baseline taken for ${todo.length}.`);
   };
 
   const runPrune = async () => {
@@ -291,11 +353,72 @@ export default function CoinTracker() {
         </div>
       )}
 
-      {/* ── The one check that isn't self-reported ───────────────────────── */}
+      {/* ── THE BALANCE AUDIT ────────────────────────────────────────────── */}
       <div className="ct-checks">
         <div className="ct-tabs">
+          <button className="admin-status-btn" disabled={auditing} onClick={runAudit}>
+            {auditing ? 'Auditing…' : 'Audit every balance'}
+          </button>
+          {audit?.some(r => !r.audited) && (
+            <button className="admin-status-btn" disabled={auditing} onClick={baselineEveryone}>
+              Baseline the rest
+            </button>
+          )}
+        </div>
+        {audit !== null && (audit.length === 0 ? (
+          <span className="settings-toggle-hint">
+            Every balance matches its ledger to the coin. ✓
+          </span>
+        ) : (
+          <>
+            <span className="settings-toggle-hint">
+              A balance should equal its baseline plus every coin logged since. Anything
+              left over arrived or vanished without a movement behind it — which is what
+              somebody granting themselves coins, or taking someone else&apos;s, looks
+              like from here. A gap is not proof: a payout whose log write failed leaves
+              a real one with nobody at fault. It is a number that should be zero.
+            </span>
+            <div className="ct-row ct-head ct-row5">
+              <span>Player</span><span className="ct-num">Has</span>
+              <span className="ct-num">Should</span><span className="ct-num">Gap</span><span />
+            </div>
+            {audit.map(r => (
+              <div key={r.uid} className="ct-row ct-row5">
+                <span className="ct-name">
+                  {r.name}
+                  <em>{r.audited ? `${r.lines} lines since baseline` : 'never baselined'}</em>
+                </span>
+                <span className="ct-num">{coins(r.actual)}</span>
+                <span className="ct-num">{r.audited ? coins(r.expected) : '—'}</span>
+                <span className={`ct-num ${r.audited ? netClass(r.gap) : 'ct-flat'}`}>
+                  {r.audited ? signed(r.gap) : '—'}
+                </span>
+                {r.audited ? (
+                  <button className="admin-status-btn ct-fix" disabled={busyUid === r.uid}
+                    onClick={() => fixPlayer(r)}>
+                    {busyUid === r.uid ? '…' : 'Fix'}
+                  </button>
+                ) : (
+                  <button className="admin-status-btn ct-fix" disabled={busyUid === r.uid}
+                    onClick={() => startAudit(r.uid, r.name)}>
+                    {busyUid === r.uid ? '…' : 'Baseline'}
+                  </button>
+                )}
+              </div>
+            ))}
+            <div className="ct-empty ct-foot">
+              &ldquo;Never baselined&rdquo; is not a finding. Balances predate this ledger,
+              so a player is only checked from the moment a baseline is taken — reporting
+              them before that would flag everybody with the size of their whole history.
+              Fix sets the balance to what the ledger says, retakes the baseline, and
+              logs itself as a Ledger Correction.
+            </div>
+          </>
+        ))}
+
+        <div className="ct-tabs">
           <button className="admin-status-btn" disabled={checking} onClick={runChecks}>
-            {checking ? 'Checking…' : 'Check against the ledger'}
+            {checking ? 'Checking…' : 'Check the gambling ledger'}
           </button>
           <button className="admin-status-btn" disabled={pruning} onClick={runPrune}>
             {pruning ? 'Pruning…' : 'Prune 30d+'}

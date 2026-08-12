@@ -301,8 +301,7 @@ describe('the client and the rule agree, or every payout is refused', () => {
   });
 
   it('keeps the new fields out of a free-form self-write', () => {
-    const block = rules.slice(rules.indexOf('function protectedUserFields'),
-      rules.indexOf('function protectedUserFields') + 1600);
+    const block = rules.match(/function protectedUserFields\(\)\s*\{(.*?)\n {4}\}/s)[1];
     expect(block).toContain("'dgFunDate'");
     expect(block).toContain("'dgFunEarnedToday'");
   });
