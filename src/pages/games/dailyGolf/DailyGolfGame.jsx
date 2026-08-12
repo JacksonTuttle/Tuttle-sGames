@@ -195,35 +195,6 @@ export default function DailyGolfGame() {
     setRetryBusy(false);
   };
 
-  /**
-   * Start a Play for Fun round: five holes drawn fresh, every time.
-   *
-   * Deals a NEW course on every call, so "Play Again" at the end is a new
-   * course too — the mode pays, so it must never become a memorised loop.
-   */
-  const startFunRound = useCallback(() => {
-    if (!dailyHolesRef.current.length) dailyHolesRef.current = todayHoles;
-    const holes = getFunHoles(HOLES);
-    isPracticeRef.current = true;   // never submitted
-    isFunRef.current = true;        // ...but it does pay
-    setTodayHoles(holes);
-    setHoleStrokes([]);
-    setShowGameOver(false);
-    setShowHoleResult(false);
-    setSubmitted(true);             // nothing to save, so nothing to wait for
-    initHole(holes, 0);
-    setBootState('done');
-  }, [initHole, todayHoles]);
-
-  /** Back to the menu, with the day's own course restored. */
-  const leaveFunRound = useCallback((next = 'menu') => {
-    if (dailyHolesRef.current.length) setTodayHoles(dailyHolesRef.current);
-    isFunRef.current = false;
-    isPracticeRef.current = false;
-    setShowGameOver(false);
-    setBootState(next);
-  }, []);
-
   // ── BOOT ───────────────────────────────────────────────────────────────────
   useEffect(() => {
     // Count finished days toward Win/2nd/3rd, credit placement coins — and
@@ -316,6 +287,35 @@ export default function DailyGolfGame() {
     setUiPhase('idle');
     setClub(defaultClub);
     setUiDist(Math.round(Math.hypot(initBall.x - hole.cup.x, initBall.y - hole.cup.y)));
+  }, []);
+
+  /**
+   * Start a Play for Fun round: five holes drawn fresh, every time.
+   *
+   * Deals a NEW course on every call, so "Play Again" at the end is a new
+   * course too — the mode pays, so it must never become a memorised loop.
+   */
+  const startFunRound = useCallback(() => {
+    if (!dailyHolesRef.current.length) dailyHolesRef.current = todayHoles;
+    const holes = getFunHoles(HOLES);
+    isPracticeRef.current = true;   // never submitted
+    isFunRef.current = true;        // ...but it does pay
+    setTodayHoles(holes);
+    setHoleStrokes([]);
+    setShowGameOver(false);
+    setShowHoleResult(false);
+    setSubmitted(true);             // nothing to save, so nothing to wait for
+    initHole(holes, 0);
+    setBootState('done');
+  }, [initHole, todayHoles]);
+
+  /** Back to the menu, with the day's own course restored. */
+  const leaveFunRound = useCallback((next = 'menu') => {
+    if (dailyHolesRef.current.length) setTodayHoles(dailyHolesRef.current);
+    isFunRef.current = false;
+    isPracticeRef.current = false;
+    setShowGameOver(false);
+    setBootState(next);
   }, []);
 
   // ── ADMIN: reset scores only — stays on menu, no game navigation ──────────
