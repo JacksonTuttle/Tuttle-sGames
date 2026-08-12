@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { playCardPlaceSound, playBJWinSound, playRoundEndSound } from '../utils/sound';
+import { playCardPlaceSound, playBJWinSound } from '../utils/sound';
 import { LootBoxPreview3D } from './ItemPreview';
 
 /**
@@ -48,9 +48,8 @@ export default function LootBoxOpener({ tier, result, preview = null, previews =
     const next = taps + 1;
     setTaps(next);
     if (next >= TAPS_TO_OPEN) {
-      // A dud is still an outcome — it just shouldn't sound like a win.
-      if (result.kind === 'coins' && result.coins === 0) playRoundEndSound();
-      else playBJWinSound();
+      // Every box pays an item now, so every open is a win sound.
+      playBJWinSound();
     } else {
       playCardPlaceSound();
     }
@@ -168,24 +167,23 @@ function rewardTitle(r) {
   if (r.kind === 'darkMatter') return '✦ DARK MATTER ✦';
   if (r.kind === 'lucky') return '🍀 LUCKY DROP!';
   if (r.kind === 'item') return 'You got an item!';
-  if (r.kind === 'duplicate') return 'Duplicate — sold back';
-  return r.coins > 0 ? 'You got coins!' : 'Empty box';
+  return 'Duplicate — sold back';
 }
 
 function rewardIcon(r) {
-  if (r.kind === 'coins') return r.coins > 0 ? '🪙' : '🕸️';
   if (r.kind === 'lucky') return r.item.icon || '🍀';
   return r.item.icon || '🎁';
 }
 
+// A duplicate is the only outcome that still moves coins, and it is a
+// refund rather than a prize — so it says the item's name and the panel
+// underneath explains the sell-back.
 function rewardMain(r) {
-  if (r.kind === 'item') return r.item.name;
-  return `🪙 ${r.coins.toLocaleString()}`;
+  return r.item.name;
 }
 
 function rewardSub(r) {
   if (r.kind === 'lucky') return 'Any box can drop anything — this one did. Equip it from your Inventory.';
   if (r.kind === 'item') return 'Equip it from your Inventory';
-  if (r.kind === 'duplicate') return `You already own ${r.item.name} — refunded at its shop price`;
-  return r.coins > 0 ? 'Straight into your balance' : 'Nothing in this one. Better luck next time!';
+  return `You already own ${r.item.name} — refunded at its shop price`;
 }

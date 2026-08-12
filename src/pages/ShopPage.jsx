@@ -344,7 +344,7 @@ export default function ShopPage() {
                   </span>
                 </div>
                 <div className="shop-card-desc">
-                  {tier.desc} Coins or an item — one you already own is sold
+                  {tier.desc} Always an item, never coins — one you already own is sold
                   back at its shop price.
                 </div>
               </div>

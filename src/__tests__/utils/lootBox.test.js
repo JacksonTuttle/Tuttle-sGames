@@ -305,6 +305,24 @@ describe('rollLootBox', () => {
     expect(r.item.price).toBe(Math.min(...SHOP_ITEMS.filter(i => i.type !== 'tag').map(i => i.price)));
   });
 
+  it('says so on the card, and nowhere claims otherwise', () => {
+    // The mechanics changed and the copy did not, which is the same thing as
+    // not having changed it: the shelf still read "Coins or an item", and
+    // every tier still advertised a range of COINS. Somebody reading the shop
+    // had no way to know.
+    const shop = fs.readFileSync('src/pages/ShopPage.jsx', 'utf8');
+    expect(shop, 'the shelf still offers coins').not.toContain('Coins or an item');
+    expect(shop).toContain('Always an item, never coins');
+    for (const tier of LOOT_TIERS) {
+      expect(tier.desc, `${tier.id} advertises coins`).not.toMatch(/\bcoins\b/i);
+    }
+    // And the reveal has no coin outcome left to render.
+    const opener = fs.readFileSync('src/components/LootBoxOpener.jsx', 'utf8');
+    expect(opener).not.toContain("kind === 'coins'");
+    expect(opener).not.toContain('You got coins');
+    expect(opener).not.toContain('Empty box');
+  });
+
   it('pays no coins on ANY tier, however the roll lands', () => {
     for (const tier of LOOT_TIERS) {
       for (let i = 0; i < 400; i++) {

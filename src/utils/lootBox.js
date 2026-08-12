@@ -191,27 +191,27 @@ export const LOOT_TIERS = [
   {
     id: 'loot_common', name: 'Common Loot Box', tone: 'common', icon: '📦',
     price: 2000, min: 250, max: 8000, skew: 4.6,
-    desc: 'The cheap one. Up to 8,000 — but anything over 3,000 is a genuine stroke of luck.',
+    desc: 'The cheap one. An item worth up to 8,000 — but anything over 3,000 is a genuine stroke of luck.',
   },
   {
     id: 'loot_uncommon', name: 'Uncommon Loot Box', tone: 'uncommon', icon: '🎊',
     price: 5000, min: 250, max: 10000, skew: 1.294,
-    desc: 'A step up. Up to 10,000 coins, and over 3,000 more often than not.',
+    desc: 'A step up. An item worth up to 10,000, and over 3,000 more often than not.',
   },
   {
     id: 'loot_rare', name: 'Rare Loot Box', tone: 'rare', icon: '🎁',
     price: 20000, min: 10000, max: 50000, skew: 4,
-    desc: 'Never pays under 10,000, and can reach 50,000.',
+    desc: 'Never gives anything worth under 10,000, and can reach 50,000.',
   },
   {
     id: 'loot_legendary', name: 'Legendary Loot Box', tone: 'legendary', icon: '🏆',
     price: 50000, min: 25000, max: 1000000, skew: 48,
-    desc: 'At least 25,000, and the only place a million can come from. Rarely.',
+    desc: 'Nothing under 25,000, and the only box a million-coin item comes out of. Rarely.',
   },
   {
     id: 'loot_mythic', name: 'Mythic Loot Box', tone: 'mythic', icon: '🔮',
     price: 250000, min: 125000, max: 1200000, skew: 9.75,
-    desc: 'Twenty-five cosmetics you cannot get from any cheaper box. Never under 125,000.',
+    desc: 'Twenty-five cosmetics no cheaper box can reach. Nothing under 125,000.',
   },
   {
     id: 'loot_eternal', name: 'Eternal Loot Box', tone: 'eternal', icon: '⚡',
@@ -356,7 +356,6 @@ export function rollsDarkMatter(tier, inventory = [], rand = Math.random) {
  * Rolls one open against the player's current inventory.
  *
  * Returns { kind, item, coins, value } where kind is:
- *   'coins'      — plain coins, `coins` of them
  *   'item'       — a new item, no coins
  *   'lucky'       — a new item from ANY price, ignoring the roll entirely.
  *                  Never one already owned, so it can never become a refund.
