@@ -192,5 +192,9 @@ function rewardMain(r) {
 function rewardSub(r) {
   if (r.kind === 'lucky') return 'Any box can drop anything — this one did. Equip it from your Inventory.';
   if (r.kind === 'item') return 'Equip it from your Inventory';
-  return `You already own ${r.item.name} — refunded at its shop price`;
+  // A duplicate now means one specific thing, so it says that thing. The box
+  // prefers anything you don't own, so reaching this line at all means the
+  // whole reachable range is already yours — which reads as an achievement
+  // rather than bad luck, and tells you the honest next step: a dearer box.
+  return `You already own everything this box can reach — ${r.item.name} refunded at its shop price. Try a dearer box.`;
 }

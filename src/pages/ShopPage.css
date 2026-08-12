@@ -649,3 +649,18 @@
 .lb-box-3d canvas { display: block; width: 100% !important; height: 100% !important; }
 /* The out-of-view / over-budget stand-in still needs to sit in the middle. */
 .lb-box-3d .shop-prev-idle { height: 100%; font-size: 3.4rem; }
+
+/* How much of a box's collection you hold. A box only ever contains so many
+   items — 25 for Rare — and once they're all yours every open repeats one by
+   necessity. That used to be invisible, discovered a duplicate at a time. */
+.lb-progress {
+  margin-top: 4px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  opacity: 0.6;
+}
+.lb-progress.lb-complete {
+  opacity: 1;
+  color: #f0b866;
+}

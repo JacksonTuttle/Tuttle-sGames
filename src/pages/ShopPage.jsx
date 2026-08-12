@@ -14,7 +14,7 @@ import GuestUpsell from '../components/GuestUpsell';
 import ConfirmModal from '../components/ConfirmModal';
 import LoadingDots from '../components/LoadingDots';
 import LootBoxOpener from '../components/LootBoxOpener';
-import { LOOT_TIERS, openLootBox } from '../utils/lootBox';
+import { LOOT_TIERS, openLootBox, lootTierProgress } from '../utils/lootBox';
 import { LOOT_ITEMS, LOOT_RARITY_COUNTS } from '../utils/lootItems';
 import { arrayUnion, updateDoc } from 'firebase/firestore';
 import { isAdmin } from '../utils/admin';
@@ -357,7 +357,14 @@ export default function ShopPage() {
             <span className="shop-section-count">{LOOT_TIERS.length}</span>
             {openGroups.lootBox ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
           </button>
-          {openGroups.lootBox && LOOT_TIERS.map(tier => (
+          {openGroups.lootBox && LOOT_TIERS.map(tier => {
+            // How much of this box's collection you hold. Shown on the card
+            // because "I keep getting duplicates" is usually invisible
+            // progress: a box only ever holds so many items, and once you
+            // have them all every open repeats by necessity. Better to see
+            // 24/25 coming than to find out one box at a time.
+            const prog = lootTierProgress(tier, inventory);
+            return (
             <div key={tier.id} className={`shop-card lb-card-${tier.tone}`}>
               <LootBoxPreview3D
                 tone={tier.tone}
@@ -372,9 +379,16 @@ export default function ShopPage() {
                   </span>
                 </div>
                 <div className="shop-card-desc">
-                  {tier.desc} Always an item, never coins — one you already own is sold
-                  back at its shop price.
+                  {tier.desc} Always an item, never coins — and it gives you something
+                  you don&apos;t own wherever it possibly can.
                 </div>
+                {!guest && prog.total > 0 && (
+                  <div className={`lb-progress${prog.complete ? ' lb-complete' : ''}`}>
+                    {prog.complete
+                      ? `You own all ${prog.total} — every open now repeats one`
+                      : `Collected ${prog.held} of ${prog.total}`}
+                  </div>
+                )}
               </div>
               {freeBoxCount(me?.freeBoxes, tier.id) > 0 ? (
                 // A box won from a challenge opens for nothing. Shown instead
@@ -397,7 +411,8 @@ export default function ShopPage() {
                 </button>
               )}
             </div>
-          ))}
+            );
+          })}
         </div>
       )}
 
@@ -661,9 +676,15 @@ export default function ShopPage() {
       {lootConfirm && (
         <ConfirmModal
           title={`Open a ${lootConfirm.name}?`}
-          message={`${lootConfirm.free ? 'Won from a challenge — free to open.' : `${lootConfirm.price.toLocaleString()} coins for one box.`} The reward is `
+          message={(lootTierProgress(lootConfirm, inventory).complete
+            ? `You already own all ${lootTierProgress(lootConfirm, inventory).total} items this box can give, so `
+              + `this one WILL be a duplicate — sold back at its shop price, which is usually less `
+              + `than the box costs. A dearer box has things you're missing. `
+            : '')
+            + `${lootConfirm.free ? 'Won from a challenge — free to open.' : `${lootConfirm.price.toLocaleString()} coins for one box.`} The reward is `
             + `anywhere from ${lootConfirm.min.toLocaleString()} to `
-            + `${lootConfirm.max.toLocaleString()} — usually an item worth about that much. `
+            + `${lootConfirm.max.toLocaleString()} — usually an item worth about that much, `
+            + `and one you don't own wherever it possibly can. `
             + `Rarely, any box can drop anything, however dear. `
             + `On average a box pays back less than it costs.`}
           actions={[

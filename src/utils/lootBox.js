@@ -19,12 +19,17 @@
  *
  * ITEMS, AND THE DUPLICATE RULE
  *
- * A box can pay coins or a shop item. The item is picked from those priced
- * between 60% and 100% of the rolled value, so what you get is always worth
- * roughly what you rolled — and, critically, an item's price can never
- * exceed the value that was rolled. That is what keeps the duplicate path
- * safe: a duplicate refunds the ITEM'S price, so if it could outrun the roll
- * the box would be a money printer through the back door.
+ * A box always pays a shop item. It is picked from those priced between 60%
+ * and 100% of the rolled value, so what you get is always worth roughly what
+ * you rolled — and, critically, an item's price can never exceed the value
+ * that was rolled. That is what keeps the duplicate path safe: a duplicate
+ * refunds the ITEM'S price, so if it could outrun the roll the box would be a
+ * money printer through the back door.
+ *
+ * The pick PREFERS something you do not already own, so a duplicate only
+ * happens when every item the roll could reach is already yours. It used to
+ * pick blind, which made duplicates the ordinary outcome for anybody with a
+ * decent collection — see lootItemPool.
  *
  * Unique tags are excluded entirely. They're 1-of-1 and owning one means
  * holding a claim doc in shopTags; handing them out here would need that
@@ -248,8 +253,27 @@ export function rollLootValue(tier, rand = Math.random) {
  * Dark Matter is excluded explicitly as well as being priced above every
  * possible roll, because it has its own drop path — a duplicate refund of
  * 1,500,000 out of a 50,000 box would end the economy in an afternoon.
+ *
+ * DUPLICATES ARE A LAST RESORT, NOT A COIN FLIP.
+ *
+ * `owned` is everything the player already holds (inventory AND anything
+ * escrowed in a listing — see openLootBox). Items on that list are filtered
+ * out before the pick, so a duplicate can only happen when every single thing
+ * this roll could reach is already theirs.
+ *
+ * It used to pick uniformly and hand back a refund whenever it landed on
+ * something owned, which made duplicates the COMMON outcome for anybody with
+ * a decent collection: own two thirds of a tier's pool and two opens in three
+ * paid coins. That was the reported complaint, and it is a bad shape for a
+ * mystery box — the reward for playing a lot was a worse box.
+ *
+ * It costs the house nothing. The pool is still bounded below by the tier's
+ * floor and above by the roll, so the value of an open is unchanged; only
+ * which item comes out of it moves. And it cannot manufacture a refund above
+ * the roll, because the fallback path — the only one that can still produce a
+ * duplicate — uses exactly the bands it always did.
  */
-export function lootItemPool(tier, value) {
+export function lootItemPool(tier, value, owned = []) {
   // Everything a box is allowed to hand out at all, before value is
   // considered: no 1-of-1 tags, and neither of the two sets that have their
   // own drop paths.
@@ -261,6 +285,24 @@ export function lootItemPool(tier, value) {
     // than it promised, whatever the band widening does.
     && i.price >= tier.min);
   if (affordable.length) {
+    const isNew = (i) => !owned.includes(i.id);
+    // A BOX PREFERS SOMETHING YOU DO NOT HAVE — see the note on the function.
+    //
+    // The band walk runs twice rather than once with a filter inside it,
+    // and the order matters: a NEW item from the widest band beats a
+    // DUPLICATE from the tightest. Doing it the other way round — asking
+    // "anything new in this band?" before widening — would leave somebody who
+    // owns the whole 75% band with a duplicate while an unowned item sat in
+    // the 40% band untouched, which is precisely the complaint.
+    for (const band of ITEM_VALUE_BANDS) {
+      const pool = affordable.filter(i => i.price >= value * band && isNew(i));
+      if (pool.length) return pool;
+    }
+    const fresh = affordable.filter(isNew);
+    if (fresh.length) return fresh;
+
+    // Everything this roll could reach is already owned. Now — and only now —
+    // a duplicate is the honest answer, so fall back to the ordinary bands.
     for (const band of ITEM_VALUE_BANDS) {
       const pool = affordable.filter(i => i.price >= value * band);
       if (pool.length) return pool;
@@ -286,6 +328,72 @@ export function lootItemPool(tier, value) {
   // worth less than it advertised would break the promise on its own card,
   // which is worse than the empty pool it is standing in for.
   return [];
+}
+
+/**
+ * When the roll's own range is exhausted, the next thing up that ISN'T owned.
+ *
+ * WHY A BOX HAS TO BE ABLE TO REACH UP AT ALL
+ *
+ * The value curves are steep by design — see the skews on LOOT_TIERS — and
+ * steep means crowded at the floor. HALF of every Legendary roll lands on
+ * exactly 25,000, and nine in ten land under 32,000. So the pool a typical
+ * open picks from is not "everything under a million", it is the handful of
+ * items priced at the floor. Own those few and essentially every Legendary
+ * box is a duplicate forever, however much of the catalogue is still missing
+ * above them. Preferring unowned items inside the pool cannot help when the
+ * pool has one entry in it. That is the bug players were reporting, and it is
+ * a property of the curve rather than of the pick.
+ *
+ * So when nothing in range is new, the box reaches for the CHEAPEST unowned
+ * thing it can still legitimately give — ties included, so the pick stays a
+ * pick — bounded by the tier's own advertised ceiling. Nothing here exceeds
+ * what is printed on the card: a Legendary box says it can reach a million,
+ * and this never goes past that.
+ *
+ * THE TRADE, STATED PLAINLY. This does pay a collector more than they rolled.
+ * That is the cost of the promise, and it is bounded three ways: it only
+ * happens once the whole rolled range is already owned, it takes the smallest
+ * step that finds something new rather than jumping to the ceiling, and it
+ * hands over an ITEM — never coins, so there is no refund to exploit and the
+ * duplicate money-printer guard is untouched.
+ */
+export function reachUpItems(tier, value, owned = []) {
+  const pool = SHOP_ITEMS.filter(i => i.type !== 'tag'
+    && !DARK_MATTER_IDS.includes(i.id)
+    && !GOD_IDS.includes(i.id)
+    && i.price > value
+    && i.price <= tier.max
+    && !owned.includes(i.id));
+  if (!pool.length) return [];
+  const cheapest = Math.min(...pool.map(i => i.price));
+  return pool.filter(i => i.price === cheapest);
+}
+
+/**
+ * Every distinct item a tier can ever hand out — its whole collection.
+ *
+ * This is a smaller number than people assume, and it is the hard limit on
+ * "duplicates are rare": a Rare box's range holds 25 items, so somebody who
+ * owns all 25 gets a duplicate every single time and no amount of cleverness
+ * in the pick can change that. It is not a bug, it is the box being finished.
+ * Exported so the shop can SAY so — see lootTierProgress — because the real
+ * harm in that state is paying for a box that cannot surprise you.
+ */
+export function reachableLootItems(tier) {
+  return SHOP_ITEMS.filter(i => i.type !== 'tag'
+    && !DARK_MATTER_IDS.includes(i.id)
+    && !GOD_IDS.includes(i.id)
+    && i.price >= tier.min
+    && i.price <= tier.max);
+}
+
+/** How much of one tier's collection a player holds. `complete` is the state
+ *  in which every open is necessarily a duplicate. */
+export function lootTierProgress(tier, owned = []) {
+  const all = reachableLootItems(tier);
+  const held = all.filter(i => owned.includes(i.id)).length;
+  return { held, total: all.length, complete: all.length > 0 && held >= all.length };
 }
 
 /** The cheapest thing a box may ever hand out, for the last-resort path in
@@ -390,10 +498,23 @@ export function rollLootBox(tier, inventory = [], rand = Math.random) {
   // goes below that floor. It is the safety net for a tier added later with a
   // floor nothing stands on, which would otherwise hand back `undefined` and
   // take the money.
-  const pool = lootItemPool(tier, value);
+  const pool = lootItemPool(tier, value, inventory);
   const usable = pool.length ? pool : cheapestLootItems();
-  const item = usable[Math.min(Math.floor(rand() * usable.length), usable.length - 1)];
+  const pick = (list) => list[Math.min(Math.floor(rand() * list.length), list.length - 1)];
+  const item = pick(usable);
   if (inventory.includes(item.id)) {
+    // Everything the roll could reach is already theirs. Reach up for the
+    // next thing they're missing before settling for a refund — see
+    // reachUpItems for why this is the difference between "duplicates are
+    // rare" and "duplicates are what a Legendary box pays".
+    const up = reachUpItems(tier, value, inventory);
+    if (up.length) {
+      const better = pick(up);
+      // The reported value is the item's own price, so the invariant every
+      // other path relies on — an item is never dearer than the value it came
+      // from — still reads true of this one.
+      return { kind: 'item', item: better, coins: 0, value: better.price };
+    }
     return { kind: 'duplicate', item, coins: item.price, value };
   }
   return { kind: 'item', item, coins: 0, value };

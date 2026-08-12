@@ -122,7 +122,11 @@ describe('a loot box never hands back something you have listed', () => {
     // not the box being broken.
     h.listed = [];
     const result = await openLootBox(ME, RARE);
-    expect(result.kind).toBe('item');
+    // 'lucky' as well as 'item': openLootBox rolls off the real Math.random,
+    // so one open in two hundred is a lucky drop. Both are "a new item was
+    // granted", which is the whole claim — pinning the exact kind made this a
+    // 0.5%-a-run flake.
+    expect(['item', 'lucky']).toContain(result.kind);
     expect(h.updates[0].data.inventory).toEqual({ __arrayUnion: [result.item.id] });
   });
 
