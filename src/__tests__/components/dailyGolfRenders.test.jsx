@@ -21,7 +21,8 @@
  * one thing the rest of the Golf suite could never do.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import fs from 'fs';
 
 const h = vi.hoisted(() => ({ todayScore: null }));
 
@@ -35,14 +36,27 @@ vi.mock('react-router-dom', () => ({ useNavigate: () => () => {} }));
 vi.mock('../../firebase', () => ({
   db: {}, auth: { currentUser: { uid: 'me', displayName: 'Me', email: 'me@example.com' } },
 }));
+// The score screen renders the leaderboard, which subscribes to friend lists.
+// Those reach Firestore directly, so they need stubbing too — the symptom
+// otherwise is a bare `collection()` error from three components away.
+vi.mock('../../utils/friends', () => ({
+  setActiveGame: vi.fn(), clearActiveGame: vi.fn(),
+  listenFriendUids: (uid, cb) => { cb([]); return () => {}; },
+  listenOutgoingRequests: (uid, cb) => { cb([]); return () => {}; },
+  sendFriendRequest: vi.fn(),
+}));
 vi.mock('../../utils/dailyGolf', async (importOriginal) => {
   // Real course generation and real scoring — only the network is stubbed, so
   // a mistake in getFunHoles or the menu's own arithmetic still shows up here.
   const real = await importOriginal();
   return {
     ...real,
-    fetchTodayGolfScore: async () => h.todayScore,
-    fetchDailyGolfLeaderboard: async () => [],
+    // The real export is fetchTodayScore. This said fetchTodayGolfScore, so
+    // the stub attached to nothing, the real function ran against a stub db,
+    // and h.todayScore was never once read — which is how a test named "for
+    // somebody who already played today" was quietly testing a player who had
+    // not. A mock for a name that does not exist fails silently, every time.
+    fetchTodayScore: async () => h.todayScore,
     fetchCourseOverride: async () => null,
     setCourseOverride: async () => {},
     settleDailyPlacements: async () => null,
@@ -52,13 +66,31 @@ vi.mock('../../utils/dailyGolf', async (importOriginal) => {
     resetAllDailyGolfScores: async () => true,
     submitDailyGolfScore: async () => {},
     updateGolfStats: async () => {},
-    listenDailyGolfLeaderboard: () => () => {},
+    listenDailyLeaderboard: (dateStr, cb) => { cb([]); return () => {}; },
   };
 });
 
 const { default: DailyGolfGame } = await import('../../pages/games/dailyGolf/DailyGolfGame');
 
 beforeEach(() => { h.todayScore = null; });
+
+describe('the mocks actually attach to something', () => {
+  // Three of the names in the vi.mock above did not exist on the module. A
+  // mock for a name that is not exported fails SILENTLY: the stub attaches to
+  // nothing, the real function runs, and a test named "for somebody who
+  // already played today" quietly tests a player who has not. Checked rather
+  // than eyeballed, because that is a failure with no symptom.
+  it('mocks only names the module really exports', async () => {
+    const real = await vi.importActual('../../utils/dailyGolf');
+    const src = fs.readFileSync('src/__tests__/components/dailyGolfRenders.test.jsx', 'utf8');
+    const block = src.slice(src.indexOf("vi.mock('../../utils/dailyGolf'"),
+      src.indexOf('const { default: DailyGolfGame }'));
+    const mocked = [...block.matchAll(/^ {4}(\w+):/gm)].map(m => m[1]);
+    expect(mocked.length).toBeGreaterThan(5);
+    const phantom = mocked.filter(k => !(k in real));
+    expect(phantom, `these stubs attach to nothing: ${phantom.join(', ')}`).toEqual([]);
+  });
+});
 
 describe('the Daily Golf screen', () => {
   it('MOUNTS WITHOUT THROWING — the thing the blank screen failed at', async () => {
@@ -67,12 +99,16 @@ describe('the Daily Golf screen', () => {
     expect(container.querySelector('.dg-screen')).toBeTruthy();
   });
 
-  it('reaches the menu and offers Play for Fun', async () => {
-    // Not just "it rendered something": the menu is what a player lands on,
-    // and the new button has to be on it.
+  it('reaches the menu, and keeps it about TODAY\'S round', async () => {
+    // Practice Round and Play for Fun were stacked under the one attempt that
+    // counts, which buried the thing the screen is for. Neither is lost: both
+    // are one tap away on the score screen, and Play for Fun has its own
+    // button on the Games page.
     render(<DailyGolfGame />);
-    await waitFor(() => expect(screen.getByText('Play for Fun')).toBeTruthy());
-    expect(screen.getByText('Practice Round')).toBeTruthy();
+    await waitFor(() => expect(screen.getByText(/Play Today's Course|Resume Round|View Your Score/)).toBeTruthy());
+    expect(screen.queryByText('Play for Fun'), 'the menu still offers it').toBeNull();
+    expect(screen.queryByText('Practice Round'), 'the menu still offers it').toBeNull();
+    expect(screen.getByText('View Leaderboard')).toBeTruthy();
   });
 
   it('drops straight into a for-fun round when opened that way', async () => {
@@ -98,14 +134,18 @@ describe('the Daily Golf screen', () => {
     await waitFor(() => expect(screen.getByTestId('scene')).toBeTruthy());
   });
 
-  it('still renders for somebody who already played today', async () => {
-    // A different screen with its own copy of the new props — and the one an
-    // existing player would have hit first.
+  it('still offers both on the SCORE screen, which is where they live now', async () => {
+    // This case used to set todayScore and assert on "Play for Fun", and it
+    // passed — but boot lands on the MENU either way, so it was checking the
+    // menu twice and never once reaching the screen it was named after.
     h.todayScore = {
       date: '2026-08-12', uid: 'me', name: 'Me', totalStrokes: 20,
       holeStrokes: [4, 4, 4, 4, 4], totalPar: 18, scoreToPar: 2,
     };
     render(<DailyGolfGame />);
+    await waitFor(() => expect(screen.getByText('View Your Score')).toBeTruthy());
+    fireEvent.click(screen.getByText('View Your Score'));
     await waitFor(() => expect(screen.getByText('Play for Fun')).toBeTruthy());
+    expect(screen.getByText('Practice Round')).toBeTruthy();
   });
 });

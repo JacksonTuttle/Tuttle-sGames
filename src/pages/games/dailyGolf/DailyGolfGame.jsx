@@ -579,7 +579,6 @@ export default function DailyGolfGame({ startInFun = false }) {
 
   if (bootState === 'menu') {
     const totalPar = todayHoles.reduce((a, h) => a + h.par, 0);
-  const funLeft = Math.max(0, GOLF_FUN_DAILY_COIN_CAP - funEarnedToday);
 
     const adminBtnStyle = { background: 'rgba(239,68,68,0.18)', color: '#f87171', border: '1px solid rgba(239,68,68,0.3)' };
     return (
@@ -623,27 +622,13 @@ export default function DailyGolfGame({ startInFun = false }) {
           <button className="dg-btn primary" style={{ marginBottom: 10 }} onClick={handlePlay}>
             {todayScore ? 'View Your Score' : savedProgressRef.current ? 'Resume Round' : "Play Today's Course"}
           </button>
-          <button
-            className="dg-btn"
-            style={{ marginBottom: todayScore ? 10 : 2, ...(todayScore ? {} : { opacity: 0.4, cursor: 'not-allowed' }) }}
-            disabled={!todayScore}
-            onClick={() => { isPracticeRef.current = true; initHole(todayHoles, 0); setHoleStrokes([]); setBootState('done'); }}
-          >
-            Practice Round
-          </button>
-          {!todayScore && <p style={{ fontSize: '0.72rem', color: 'rgba(255,255,255,0.35)', textAlign: 'center', marginBottom: 10, marginTop: 0 }}>Complete today's course first</p>}
-          {/* PLAY FOR FUN — always available, no waiting for anything. Sits
-              under Practice because it is the other unlimited option and the
-              two are easy to confuse: practice is today's five, unpaid;
-              this is a fresh five, paid. */}
-          <button className="dg-btn" style={{ marginBottom: 4 }} onClick={startFunRound}>
-            Play for Fun
-          </button>
-          <p style={{ fontSize: '0.72rem', color: 'rgba(255,255,255,0.35)', textAlign: 'center', marginBottom: 10, marginTop: 0 }}>
-            {funLeft > 0
-              ? `A fresh 5-hole course, as often as you like — earns coins like a real round, up to ${funLeft.toLocaleString()} more today`
-              : "A fresh 5-hole course, as often as you like — today's for-fun coins are all earned, but it still plays"}
-          </p>
+          {/* Practice Round and Play for Fun used to sit here and no longer do.
+              This screen is about TODAY'S round — the one attempt that counts —
+              and stacking two unlimited alternatives underneath it buried the
+              thing the screen is for. Neither is lost: both are on the score
+              screen this page's own button leads to, and Play for Fun has its
+              own button on the Games page, which is a better front door than
+              two taps inside the daily. */}
           <button className="dg-btn" onClick={() => openLeaderboard('menu')}>
             View Leaderboard
           </button>

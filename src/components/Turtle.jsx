@@ -73,7 +73,7 @@ export default function Turtle({
           <path d="M24 92 q76 44 152 0" fill={darken(c.shell, 12)} opacity="0.55" />
         </g>
 
-        {gearFor(gear, c)}
+        {gearFor(gear)}
       </svg>
     </div>
   );
@@ -85,9 +85,12 @@ export default function Turtle({
  * jetpack. Each tier keeps everything below it, so he accumulates rather than
  * swapping outfits.
  */
-function gearFor(gear, c) {
-  const has = (id) => ['plain', 'hat', 'goggles', 'pack', 'jet'].indexOf(gear) >=
-    ['plain', 'hat', 'goggles', 'pack', 'jet'].indexOf(id);
+const GEAR_ORDER = ['plain', 'hat', 'goggles', 'pack', 'jet'];
+
+function gearFor(gear) {
+  // Each tier keeps everything below it, so this asks "have we reached at
+  // least this piece" rather than matching one exactly.
+  const has = (id) => GEAR_ORDER.indexOf(gear) >= GEAR_ORDER.indexOf(id);
   return (
     <>
       {/* A pack rides on the shell, so it is drawn before the head. */}
