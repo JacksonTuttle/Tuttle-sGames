@@ -5,6 +5,7 @@ import RulesButton from '../../../components/RulesButton';
 import { RouletteRules } from './RouletteHowToPlay';
 import { listenUserCoins, STARTING_COINS } from '../../../utils/coins';
 import { settleRouletteRoll } from '../../../utils/roulette';
+import { logCasinoBet } from '../../../utils/casinoLog';
 import { setActiveGame, clearActiveGame } from '../../../utils/friends';
 import { playCardDrawSound, playBJWinSound, playBJLoseSound } from '../../../utils/sound';
 import { announce, announceSequence } from '../../../utils/announcer';
@@ -164,8 +165,8 @@ export default function RouletteGame() {
     playCardDrawSound();
     announceSequence(['No more bets!']);
     const pocket = spinWheel();
-    const { state: nextState, events, netPayout } = resolveSpin(game, pocket);
-    setPendingRoll({ rollId: Math.random(), pocket, events, netPayout, nextState });
+    const { state: nextState, events, netPayout, staked } = resolveSpin(game, pocket);
+    setPendingRoll({ rollId: Math.random(), pocket, events, netPayout, staked, nextState });
   }, [spinning, atRisk, game]);
 
   const handleSpinDone = useCallback((pr) => {
@@ -179,6 +180,8 @@ export default function RouletteGame() {
       setFlash({ kind: 'lose', title: 'YOU LOST', sub: `${pr.netPayout} 🪙`, id: Date.now() });
     }
     if (myUid && pr.netPayout !== 0) settleRouletteRoll(myUid, pr.netPayout);
+    // Unconditional, unlike the settlement — see the note in CrapsGame.
+    if (myUid) logCasinoBet({ uid: myUid, game: 'roulette', stake: pr.staked, net: pr.netPayout, detail: `Pocket ${pr.pocket}` });
     announce(pocketCallLine(pr.pocket));
     setSpinning(false);
     setPendingRoll(null);

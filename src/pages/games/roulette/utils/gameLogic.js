@@ -145,6 +145,10 @@ export function spinWheel() {
 export function resolveSpin(prevState, pocket) {
   const events = [];
   let net = 0;
+  // Every bet on the layout resolves on every spin, so this is simply the
+  // table total — recorded anyway so the casino tracker reads one field name
+  // across all the games rather than special-casing this one.
+  let staked = 0;
   for (const bet of prevState.bets) {
     const win = bet.type === 'outside' ? outsideWins(bet.key, pocket) : bet.numbers.includes(pocket);
     const ratio = bet.type === 'outside' ? PAYOUTS.outside[bet.key] : PAYOUTS[bet.type];
@@ -156,6 +160,7 @@ export function resolveSpin(prevState, pocket) {
       events.push({ id: bet.id, type: bet.type, result: 'lose', amount: bet.amount });
       net -= bet.amount;
     }
+    staked += bet.amount;
   }
   return {
     state: {
@@ -164,6 +169,7 @@ export function resolveSpin(prevState, pocket) {
     },
     events,
     netPayout: net,
+    staked,
   };
 }
 

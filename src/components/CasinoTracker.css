@@ -1,0 +1,123 @@
+/* CasinoTracker — a dense ledger on a phone screen.
+   Grid rather than a <table>: the columns have to keep their alignment down
+   to about 320px wide, and a real table either scrolls sideways or collapses
+   into unreadable wrapping. */
+
+.ct { gap: 10px; }
+
+/* ── The totals strip ───────────────────────────────────────────────────── */
+.ct-totals {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  margin: 4px 0 2px;
+}
+.ct-totals > div {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 8px 4px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.05);
+}
+.ct-totals b { font-size: 0.95rem; font-weight: 800; line-height: 1.1; }
+.ct-totals span { font-size: 0.62rem; opacity: 0.6; text-transform: uppercase; letter-spacing: 0.04em; }
+
+/* ── Tabs and filters ───────────────────────────────────────────────────── */
+.ct-tabs, .ct-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 2px 0;
+}
+.ct-tabs .admin-status-btn, .ct-filters .admin-status-btn { flex: 1 1 auto; opacity: 0.55; }
+.ct-tabs .admin-status-btn.ct-on, .ct-filters .admin-status-btn.ct-on { opacity: 1; }
+
+/* ── The rows ───────────────────────────────────────────────────────────── */
+.ct-table {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  /* Long sessions run to hundreds of lines; the panel scrolls, the page does
+     not grow without end. Contained so a flick inside the feed doesn't drag
+     the settings page behind it. */
+  max-height: 60vh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-radius: 10px;
+}
+.ct-row {
+  display: grid;
+  grid-template-columns: 3.6rem minmax(0, 1fr) minmax(0, 1.1fr) 4.2rem 4.6rem;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.035);
+  font-size: 0.78rem;
+  text-align: left;
+  width: 100%;
+  border: 0;
+  color: inherit;
+  font-family: inherit;
+}
+.ct-row4 { grid-template-columns: minmax(0, 1fr) 3.6rem 5rem 5rem; }
+.ct-clickable { cursor: pointer; }
+.ct-clickable:active { background: rgba(255, 255, 255, 0.09); }
+
+.ct-head {
+  background: transparent;
+  font-size: 0.62rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  opacity: 0.55;
+  padding-bottom: 0;
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  backdrop-filter: blur(6px);
+}
+
+.ct-time { font-variant-numeric: tabular-nums; opacity: 0.6; font-size: 0.7rem; }
+.ct-name, .ct-game { overflow: hidden; }
+.ct-name { font-weight: 700; }
+.ct-name em, .ct-game em {
+  display: block;
+  font-style: normal;
+  font-size: 0.65rem;
+  opacity: 0.5;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ct-num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+
+/* Player's side: up is good. The house-edge column reuses these and says so
+   in its own caption, since there the sign means the opposite thing. */
+.ct-up { color: #4ade80; }
+.ct-down { color: #f87171; }
+.ct-flat { opacity: 0.55; }
+
+/* A line whose server timestamp hasn't landed yet. */
+.ct-pending { opacity: 0.55; }
+
+.ct-empty {
+  padding: 12px 8px;
+  font-size: 0.78rem;
+  opacity: 0.6;
+  text-align: center;
+}
+.ct-foot { font-size: 0.68rem; padding: 8px 6px 2px; }
+
+.ct-checks {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}

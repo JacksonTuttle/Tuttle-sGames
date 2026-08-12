@@ -13,11 +13,12 @@ import { listenUserCoins, STARTING_COINS } from '../../../utils/coins';
 import { useMyPhotoURL } from '../../../hooks/useMyPhotoURL';
 import { setActiveGame, clearActiveGame } from '../../../utils/friends';
 import { playTurnChime, playBJWinSound, playBJLoseSound, playCardDrawSound } from '../../../utils/sound';
+import { logCasinoBet } from '../../../utils/casinoLog';
 import {
   createInitialTable, dealRound, applyPlayerAction, advanceAfterAction,
   runDealerTurn, startBettingPhase, sitDown, standUp, placeBet, handValue,
   placeInsurance, resolveInsurancePhase, joinQueue, leaveQueue, sweepStaleSeats,
-  bustLossForSeat, chipPiles, BET_DENOMINATIONS, NUM_SEATS,
+  bustLossForSeat, stakeForSeat, chipPiles, BET_DENOMINATIONS, NUM_SEATS,
 } from './utils/gameLogic';
 import '../golf/css/Golf.css';
 import './css/Blackjack.css';
@@ -558,6 +559,17 @@ export default function BlackjackTable() {
     } else if ((seat.hands?.length || 0) > 0) {
       setFlash({ kind: 'push', title: 'PUSH', sub: 'Bet returned', id: Date.now() });
     }
+    // The casino tracker's line for this round. Logged from the PLAYER'S own
+    // client rather than from tick()'s payout transaction, because that
+    // transaction is run by whichever client gets there first — it settles
+    // every seat, and a rule that only lets you write your own bets would
+    // refuse it. This effect is already guarded to run once per round per
+    // client (payoutFlashRef), and each client only ever describes its own
+    // seat, so every round produces exactly one line per player.
+    logCasinoBet({
+      uid: myUid, game: 'blackjack', stake: stakeForSeat(seat), net,
+      detail: `Round ${table.roundNumber}`,
+    });
   }, [table?.phase, table?.roundNumber]);
 
   useEffect(() => {

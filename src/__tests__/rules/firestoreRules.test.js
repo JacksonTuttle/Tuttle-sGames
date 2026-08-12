@@ -27,7 +27,8 @@ import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
 import fs from 'fs';
 import { initializeTestEnvironment } from '@firebase/rules-unit-testing';
 import {
-  doc, setDoc, updateDoc, increment, serverTimestamp, arrayUnion, arrayRemove,
+  doc, getDoc, setDoc, updateDoc, deleteDoc, increment, serverTimestamp,
+  arrayUnion, arrayRemove,
 } from 'firebase/firestore';
 
 let env;
@@ -461,6 +462,78 @@ describe('the Mythic and Eternal boxes', () => {
       expect(await attempt(as(PLAYER), 'users', PLAYER, open(250000, id)), `${id} unpriced`)
         .toBe('allowed');
     }
+  });
+});
+
+// ── THE CASINO BET LOG ──────────────────────────────────────────────────────
+
+describe('the casino bet log', () => {
+  const BET = 'bet1';
+  const line = (over = {}) => ({
+    uid: PLAYER, name: 'Player', game: 'slots', stake: 100, net: -100,
+    detail: '', ledger: true, at: serverTimestamp(), ...over,
+  });
+
+  const write = async (db, id, data) => {
+    try { await setDoc(doc(db, 'casinoBets', id), data); return 'allowed'; }
+    catch { return 'denied'; }
+  };
+  const read = async (db, id) => {
+    try { await getDoc(doc(db, 'casinoBets', id)); return 'allowed'; }
+    catch { return 'denied'; }
+  };
+  const remove = async (db, id) => {
+    try { await deleteDoc(doc(db, 'casinoBets', id)); return 'allowed'; }
+    catch { return 'denied'; }
+  };
+
+  it('lets a player log their own round', async () => {
+    expect(await write(as(PLAYER), BET, line())).toBe('allowed');
+  });
+
+  it('records a push — net zero is a round, not a non-event', async () => {
+    expect(await write(as(PLAYER), BET, line({ net: 0 }))).toBe('allowed');
+  });
+
+  it('refuses a line signed with somebody else\'s name', async () => {
+    // The one thing that would make the whole collection worthless: bets you
+    // can attribute to another player.
+    expect(await write(as(PLAYER), BET, line({ uid: OTHER }))).toBe('denied');
+  });
+
+  it('refuses a backdated line', async () => {
+    // A client clock could put a round in a quiet stretch of the night, or
+    // past the next prune. `at` must be the server's own time.
+    expect(await write(as(PLAYER), BET, line({ at: new Date(2020, 0, 1) }))).toBe('denied');
+  });
+
+  it('refuses numbers too large to be a round', async () => {
+    expect(await write(as(PLAYER), BET, line({ net: 10000001 }))).toBe('denied');
+    expect(await write(as(PLAYER), BET, line({ stake: -1 }))).toBe('denied');
+  });
+
+  it('refuses a field nobody asked for', async () => {
+    expect(await write(as(PLAYER), BET, line({ note: 'hello' }))).toBe('denied');
+  });
+
+  it('IS WRITE-ONCE — a line cannot be tidied up afterwards', async () => {
+    // The point of a record. If the player who wrote a losing line could turn
+    // it into a winning one, the tracker would only ever show a clean sheet.
+    await seed('casinoBets', BET, { ...line(), at: new Date() });
+    expect(await attempt(as(PLAYER), 'casinoBets', BET, { net: 5000 })).toBe('denied');
+    expect(await remove(as(PLAYER), BET)).toBe('denied');
+  });
+
+  it('is readable by an admin and by nobody else', async () => {
+    await seed('casinoBets', BET, { ...line(), at: new Date() });
+    expect(await read(as(PLAYER), BET)).toBe('denied');
+    expect(await read(as(OTHER), BET)).toBe('denied');
+    expect(await read(as('admin', ADMIN_EMAIL), BET)).toBe('allowed');
+  });
+
+  it('lets an admin prune one', async () => {
+    await seed('casinoBets', BET, { ...line(), at: new Date() });
+    expect(await remove(as('admin', ADMIN_EMAIL), BET)).toBe('allowed');
   });
 });
 

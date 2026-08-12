@@ -597,6 +597,19 @@ export function bustLossForSeat(seat) {
   return (seat?.hands || []).reduce((sum, h) => sum + (h.status === 'bust' ? h.bet : 0), 0);
 }
 
+/**
+ * Everything a seat has at risk this round: every hand's bet (a split or a
+ * double is a second wager, and shows up as its own hand) plus the three side
+ * bets. Used by the casino tracker — a Blackjack round settles as one net
+ * number, and net alone can't tell a 10-coin swing on a 10-coin hand from the
+ * same swing on a 500-coin one.
+ */
+export function stakeForSeat(seat) {
+  const hands = (seat?.hands || []).reduce((sum, h) => sum + (h.bet || 0), 0);
+  const sb = seat?.sideBets || {};
+  return hands + (sb.perfectPairs || 0) + (sb.twentyOnePlusThree || 0) + (sb.insurance || 0);
+}
+
 export function settleRound(table) {
   const dealerCards = table.dealer.cards;
   const dealerBJ = isBlackjack(dealerCards);

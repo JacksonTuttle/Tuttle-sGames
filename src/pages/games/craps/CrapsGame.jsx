@@ -5,6 +5,7 @@ import RulesButton from '../../../components/RulesButton';
 import { CrapsRules } from './CrapsHowToPlay';
 import { listenUserCoins, STARTING_COINS } from '../../../utils/coins';
 import { settleCrapsRoll } from '../../../utils/craps';
+import { logCasinoBet } from '../../../utils/casinoLog';
 import { setActiveGame, clearActiveGame } from '../../../utils/friends';
 import { playCardDrawSound, playBJWinSound, playBJLoseSound } from '../../../utils/sound';
 import { announce, announceSequence } from '../../../utils/announcer';
@@ -177,8 +178,8 @@ export default function CrapsGame() {
     playCardDrawSound();
     announceSequence(['No more bets!', 'Dice are in the air!']);
     const { d1, d2 } = rollDice();
-    const { state: nextState, events, netPayout } = resolveRoll(game, d1, d2);
-    setPendingRoll({ rollId: Math.random(), d1, d2, events, netPayout, nextState, prevPhase: game.phase, prevPoint: game.point });
+    const { state: nextState, events, netPayout, staked } = resolveRoll(game, d1, d2);
+    setPendingRoll({ rollId: Math.random(), d1, d2, events, netPayout, staked, nextState, prevPhase: game.phase, prevPoint: game.point });
   }, [rolling, atRisk, game]);
 
   const handleRollDone = useCallback((pr) => {
@@ -193,6 +194,11 @@ export default function CrapsGame() {
       setFlash({ kind: 'lose', title: 'YOU LOST', sub: `${pr.netPayout} 🪙`, id: Date.now() });
     }
     if (myUid && pr.netPayout !== 0) settleCrapsRoll(myUid, pr.netPayout);
+    // Logged separately from the settlement, and without its `!== 0` guard: a
+    // roll that resolved bets and came out level is a round that happened, and
+    // a tracker that quietly drops the pushes reports a losing streak as worse
+    // than it was. Rolls where nothing came down stake nothing and log nothing.
+    if (myUid) logCasinoBet({ uid: myUid, game: 'craps', stake: pr.staked, net: pr.netPayout, detail: `${pr.d1}+${pr.d2} = ${pr.d1 + pr.d2}` });
     announceSequence(buildResultLines(pr));
     setRolling(false);
     setPendingRoll(null);

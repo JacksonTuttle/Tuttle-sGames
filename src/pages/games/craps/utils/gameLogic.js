@@ -225,15 +225,23 @@ export function resolveRoll(prevState, d1, d2) {
   const isHard = d1 === d2;
   const events = [];
   let net = 0;
+  // What this roll actually put at risk, as distinct from what is sitting on
+  // the felt. A Craps roll resolves SOME bets and leaves others standing, so
+  // the table total would badly overstate a roll where only the Field came
+  // down. Accumulated in the same two places the money moves, so a bet type
+  // added later cannot be counted in one and forgotten in the other.
+  let staked = 0;
 
   const win = (type, key, amount, ratio) => {
     const payout = payoutFor(amount, ratio);
     events.push({ type, key, result: 'win', amount: payout });
+    staked += amount;
     net += payout;
   };
   const lose = (type, key, amount) => {
     if (amount <= 0) return;
     events.push({ type, key, result: 'lose', amount });
+    staked += amount;
     net -= amount;
   };
 
@@ -416,5 +424,6 @@ export function resolveRoll(prevState, d1, d2) {
     },
     events,
     netPayout: net,
+    staked,
   };
 }
