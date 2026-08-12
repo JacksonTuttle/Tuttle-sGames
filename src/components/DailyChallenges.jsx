@@ -18,11 +18,11 @@ import { isGuest } from '../utils/guest';
 import { isAdmin } from '../utils/admin';
 import { todayDateStr } from '../utils/dailyGolf';
 import {
-  dailyChallenges, CHALLENGE_TIERS, tierMeta,
+  CHALLENGE_TIERS, tierMeta,
   challengeProgress, isChallengeComplete, progressLabel,
 } from '../utils/challenges';
 import { challengeStateFrom, claimChallengeReward, freeBoxCount } from '../utils/challengeProgress';
-import { fetchChallengeEdits } from '../utils/challengeAdmin';
+import { fetchChallengeEdits, resolveDayChallenges } from '../utils/challengeAdmin';
 import { LOOT_TIERS, openLootBox } from '../utils/lootBox';
 import LootBoxOpener from './LootBoxOpener';
 import ItemPreview from './ItemPreview';
@@ -35,13 +35,27 @@ export default function DailyChallenges() {
   // Frozen for the visit, like the shop's, so a midnight rollover mid-session
   // can't swap the challenge out from under a Claim tap.
   const [date] = useState(todayDateStr);
-  const [edits, setEdits] = useState({ extra: [], retier: {} });
   const [state, setState] = useState({ prog: {}, claimed: [], claimedIds: [], freeBoxes: {} });
   const [busy, setBusy] = useState(null);
   const [toast, setToast] = useState(null);
   const [opening, setOpening] = useState(null);   // { tier, result }
 
-  useEffect(() => { fetchChallengeEdits().then(setEdits).catch(() => {}); }, []);
+  // The day's three are PINNED the first time anyone opens the app on a given
+  // date — see resolveDayChallenges. Recomputing them on every load is what
+  // let a deploy (or an admin retier) swap out a challenge somebody was
+  // part-way through, mid-afternoon.
+  const [today, setToday] = useState(null);
+  useEffect(() => {
+    let live = true;
+    fetchChallengeEdits()
+      .then(async (e) => {
+        if (!live) return;
+        const day = await resolveDayChallenges(date, e);
+        if (live) setToday(day);
+      })
+      .catch(() => { if (live) setToday(null); });
+    return () => { live = false; };
+  }, [date]);
 
   // Live, so progress ticks over as you play in another tab and so a claim
   // reflects immediately without a refetch.
@@ -54,7 +68,6 @@ export default function DailyChallenges() {
     );
   }, [uid, guest, date]);
 
-  const today = dailyChallenges(date, edits);
 
   const say = (msg) => { setToast(msg); setTimeout(() => setToast(null), 2600); };
 
@@ -107,7 +120,12 @@ export default function DailyChallenges() {
         <div className="dc-guest">Create an account to take on challenges and win loot boxes.</div>
       )}
 
-      {CHALLENGE_TIERS.map(tier => {
+      {/* Nothing is drawn until the day has been resolved. Rendering the
+          computed set first and swapping to the pinned one a moment later
+          would be the very flicker this whole mechanism exists to remove. */}
+      {!guest && !today && <div className="dc-guest">Loading today's challenges…</div>}
+
+      {today && CHALLENGE_TIERS.map(tier => {
         const c = today[tier.id];
         if (!c) return null;
         const done = isChallengeComplete(c, state.prog);

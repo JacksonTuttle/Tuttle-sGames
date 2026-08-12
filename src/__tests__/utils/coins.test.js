@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import fs from 'fs';
 import * as coins from '../../utils/coins';
+import { auth } from '../../firebase';
 
 // `auth` is needed because coins.js now asks guest.js whether the current
 // session is a guest before moving any balance. currentUser is null here,
@@ -110,7 +111,23 @@ describe('claimDailyBonus', () => {
     mockGetDoc.mockResolvedValue({ exists: () => false, data: () => ({}) });
     mockUpdateDoc.mockRejectedValue({ code: 'permission-denied' });
     const result = await coins.claimDailyBonus('uid1');
-    expect(result).toEqual({ claimed: false });
+    // And it says WHY. A bare `claimed: false` gave the caller nothing to
+    // show, so tapping Claim after already claiming on another device closed
+    // the modal and did nothing visible — which is what "I couldn't claim my
+    // daily coins" looked like from the outside.
+    expect(result).toEqual({ claimed: false, reason: 'already' });
+  });
+
+  it('says why when a guest taps claim, rather than silently doing nothing', async () => {
+    // A guest has no balance to pay into, which is by design — but the modal
+    // used to close on a bare `claimed: false` with nothing said, so it read
+    // as the button being broken.
+    auth.currentUser = { isAnonymous: true };
+    try {
+      expect(await coins.claimDailyBonus('uid1')).toEqual({ claimed: false, reason: 'guest' });
+    } finally {
+      auth.currentUser = null;
+    }
   });
 
   it('creates the starting profile doc then retries when no doc exists', async () => {

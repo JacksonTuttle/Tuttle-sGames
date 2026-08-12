@@ -326,6 +326,111 @@ describe('marketplace', () => {
   });
 });
 
+// ── THE PINNED DAY ──────────────────────────────────────────────────────────
+
+describe('the pinned challenge day', () => {
+  const DAY = '2026-08-12';
+  const pin = () => ({
+    uncommon: 'uncommon_golfHoles_3', rare: 'rare_whRounds_10',
+    legendary: 'legendary_golfBirdies_12', pinnedAt: serverTimestamp(),
+  });
+
+  const create = async (db, id, data) => {
+    try { await setDoc(doc(db, 'challengeDays', id), data); return 'allowed'; }
+    catch { return 'denied'; }
+  };
+
+  it('lets the first player of the day pin it', async () => {
+    expect(await create(as(PLAYER), DAY, pin())).toBe('allowed');
+  });
+
+  it('will not let a player rewrite a day already pinned', async () => {
+    // The whole promise: once the day is fixed, nothing moves it.
+    await seed('challengeDays', DAY, {
+      uncommon: 'a', rare: 'b', legendary: 'c', pinnedAt: new Date(),
+    });
+    expect(await attempt(as(PLAYER), 'challengeDays', DAY, { uncommon: 'easier' }))
+      .toBe('denied');
+  });
+
+  it('lets an admin rewrite one, which is what a reset is', async () => {
+    await seed('challengeDays', DAY, {
+      uncommon: 'a', rare: 'b', legendary: 'c', pinnedAt: new Date(),
+    });
+    expect(await attempt(as('adminUid', ADMIN_EMAIL), 'challengeDays', DAY, { uncommon: 'x' }))
+      .toBe('allowed');
+  });
+
+  it('refuses a pin with extra fields smuggled in', async () => {
+    expect(await create(as(PLAYER), DAY, { ...pin(), coins: 99999 })).toBe('denied');
+  });
+
+  it('refuses a backdated pin', async () => {
+    expect(await create(as(PLAYER), DAY, { ...pin(), pinnedAt: new Date(0) })).toBe('denied');
+  });
+});
+
+// ── THE DAILY BONUS ─────────────────────────────────────────────────────────
+
+describe('the daily login bonus', () => {
+  // Reported as "couldn't claim their daily coins". The amounts live in two
+  // places — a doubling formula in coins.js and a literal ladder in the rules
+  // — and if they ever disagree the write is refused with no explanation.
+  const bonusFor = (streak) => Math.min(100 * 2 ** (streak - 1), 25000);
+  const claim = (streak) => ({
+    coins: increment(bonusFor(streak)),
+    lastBonusDate: '2026-08-12',
+    lastDailyBonusAt: serverTimestamp(),
+    bonusStreak: streak,
+  });
+
+  it('pays a first-ever claim', async () => {
+    await seed('users', PLAYER, { coins: 100 });
+    expect(await attempt(as(PLAYER), 'users', PLAYER, claim(1))).toBe('allowed');
+  });
+
+  it('pays every rung of the streak the client can ask for', async () => {
+    // The exact failure this is looking for: a streak whose amount the client
+    // computes one way and the rule reads another. Walked rather than spot-
+    // checked, because the two only diverge at the ends.
+    for (let streak = 1; streak <= 12; streak++) {
+      await seed('users', PLAYER, {
+        coins: 5000, lastBonusDate: '2026-08-11', bonusStreak: streak - 1,
+      });
+      expect(await attempt(as(PLAYER), 'users', PLAYER, claim(streak)),
+        `streak ${streak} (${bonusFor(streak)} coins) was refused`).toBe('allowed');
+    }
+  });
+
+  it('pays a returning player starting over at 1', async () => {
+    await seed('users', PLAYER, {
+      coins: 5000, lastBonusDate: '2020-01-01', bonusStreak: 40,
+    });
+    expect(await attempt(as(PLAYER), 'users', PLAYER, claim(1))).toBe('allowed');
+  });
+
+  it('refuses a second claim on the same day', async () => {
+    await seed('users', PLAYER, {
+      coins: 5000, lastBonusDate: '2026-08-12', bonusStreak: 3,
+    });
+    expect(await attempt(as(PLAYER), 'users', PLAYER, claim(4))).toBe('denied');
+  });
+
+  it('refuses a claim for more than the streak is worth', async () => {
+    await seed('users', PLAYER, { coins: 100 });
+    expect(await attempt(as(PLAYER), 'users', PLAYER, {
+      ...claim(1), coins: increment(25000),
+    })).toBe('denied');
+  });
+
+  it('refuses a streak that jumps', async () => {
+    await seed('users', PLAYER, {
+      coins: 5000, lastBonusDate: '2026-08-11', bonusStreak: 1,
+    });
+    expect(await attempt(as(PLAYER), 'users', PLAYER, claim(9))).toBe('denied');
+  });
+});
+
 // ── COINS OUT OF NOWHERE ────────────────────────────────────────────────────
 
 describe('nobody but an admin can simply grant themselves coins', () => {

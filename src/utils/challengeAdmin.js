@@ -23,9 +23,11 @@
  * Everyone reads these (they define the day), and only an admin writes them.
  * That split lives in firestore.rules; there's nothing secret here.
  */
-import { doc, getDoc, setDoc, collection, getDocs, deleteDoc } from 'firebase/firestore';
+import { doc, getDoc, setDoc, collection, getDocs, deleteDoc, serverTimestamp } from 'firebase/firestore';
 import { db } from '../firebase';
-import { BASE_CHALLENGES, CHALLENGE_TIER_IDS, isMetric } from './challenges';
+import {
+  BASE_CHALLENGES, CHALLENGE_TIER_IDS, isMetric, challengeById, dailyChallenges,
+} from './challenges';
 import { todayDateStr } from './dailyGolf';
 
 const RETIER_DOC = ['challengeConfig', 'retier'];
@@ -118,6 +120,95 @@ export async function removeBacklogChallenge(id) {
  */
 export async function resetTodaysChallenges() {
   const nonce = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
-  await setDoc(doc(db, ...RESET_DOC), { date: todayDateStr(), nonce });
+  const date = todayDateStr();
+  await setDoc(doc(db, ...RESET_DOC), { date, nonce });
+  // The day is pinned now (see resolveDayChallenges), and the pin is what
+  // everyone reads — so a reset has to REPLACE it. Writing only the nonce
+  // would leave the old pin in place and the reset would appear to do
+  // nothing at all.
+  const edits = await fetchChallengeEdits();
+  await pinDayChallenges(date, dailyChallenges(date, { ...edits, reroll: nonce, rerollDate: date }));
   return nonce;
+}
+
+
+// ── PINNING THE DAY ─────────────────────────────────────────────────────────
+/**
+ * WHY THE DAY IS WRITTEN DOWN RATHER THAN WORKED OUT EACH TIME
+ *
+ * dailyChallenges() is a pure function of (date, catalogue, admin edits), and
+ * that was the problem: change any input and TODAY changes with it, instantly,
+ * for everyone. Adding the Daily Racer ladders grew each difficulty's pool
+ * from 100 to 108, which reshuffled the rotation and swapped out challenges
+ * people were already part-way through. Retiering one from the admin panel did
+ * the same. Progress is stored against a challenge id, so a swap mid-day
+ * doesn't just change the goal — it strands whatever you had done.
+ *
+ * So the day is PINNED. The first client to open the app on a given date
+ * writes the three ids to challengeDays/{date}, and from then on everyone —
+ * including that client on its next load, and including a client running a
+ * newer build — reads them back instead of recomputing. Deploying a hundred
+ * new challenges at noon now changes nothing until midnight.
+ *
+ * The write is create-only, so the second client through the door loses the
+ * race harmlessly and reads the winner's set. Only an admin can overwrite one,
+ * which is what "reset today's challenges" does.
+ *
+ * WHAT THIS TRUSTS
+ *
+ * Whoever gets there first fixes the day, and a forged write could pin three
+ * easy challenges for everybody. That is worth stating, and it is also worth
+ * being clear that it grants nothing new: challenge PROGRESS is self-reported
+ * already, so anyone willing to forge this could simply report the hard one as
+ * done. It adds a way to be lazy, not a way to get something you couldn't
+ * already take.
+ */
+const dayDoc = (date) => doc(db, 'challengeDays', date);
+
+/** The three ids pinned for a date, or null if nobody has opened the app yet. */
+export async function fetchPinnedDay(date) {
+  try {
+    const snap = await getDoc(dayDoc(date));
+    return snap.exists() ? snap.data() : null;
+  } catch {
+    return null;   // unreadable — the caller computes instead
+  }
+}
+
+/**
+ * Today's three, pinned. Reads the day if it exists; otherwise computes it
+ * from the current catalogue and pins it for everyone else.
+ *
+ * Falls back to the computed set whenever the pin can't be used — missing,
+ * unreadable, or naming a challenge the catalogue no longer has. A day that
+ * renders the stock rotation is far better than one that renders nothing.
+ */
+export async function resolveDayChallenges(date, edits = {}) {
+  const pinned = await fetchPinnedDay(date);
+  if (pinned) {
+    const picks = Object.fromEntries(
+      CHALLENGE_TIER_IDS.map(tier => [tier, challengeById(pinned[tier], edits)]));
+    // Every one has to resolve. A partial day would show two challenges and a
+    // gap, which reads as a bug rather than as a missing pin.
+    if (CHALLENGE_TIER_IDS.every(tier => picks[tier])) return picks;
+  }
+
+  const computed = dailyChallenges(date, edits);
+  try {
+    await setDoc(dayDoc(date), {
+      ...Object.fromEntries(CHALLENGE_TIER_IDS.map(t => [t, computed[t]?.id || ''])),
+      pinnedAt: serverTimestamp(),
+    });
+  } catch { /* somebody else pinned it first, or we can't write — either way
+                the computed set is what this client shows */ }
+  return computed;
+}
+
+/** Admin: overwrite a day's pin. Used by the reset, which is the one thing
+ *  that is SUPPOSED to change the day out from under people. */
+export async function pinDayChallenges(date, picks) {
+  await setDoc(dayDoc(date), {
+    ...Object.fromEntries(CHALLENGE_TIER_IDS.map(t => [t, picks[t]?.id || ''])),
+    pinnedAt: serverTimestamp(),
+  });
 }

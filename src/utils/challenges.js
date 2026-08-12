@@ -394,6 +394,24 @@ function rerollPick(tier, pool, picks, day, nonce) {
  * can retier every Hard challenge away, and a shop page that crashes is a
  * worse outcome than a day with two challenges.
  */
+/**
+ * Find one challenge by id, across every difficulty and including whatever an
+ * admin has added or retiered. Used to turn a PINNED day (three ids stored the
+ * first time anyone opened the app that day) back into challenges — see
+ * resolveDayChallenges in challengeAdmin.js for why the day is stored at all.
+ *
+ * Returns null for an id the catalogue no longer has, which is the signal to
+ * fall back to computing the day rather than rendering an empty row.
+ */
+export function challengeById(id, edits = {}) {
+  if (!id) return null;
+  for (const tier of CHALLENGE_TIER_IDS) {
+    const found = challengePool(tier, edits).find(c => c.id === id);
+    if (found) return found;
+  }
+  return null;
+}
+
 export function dailyChallenges(dateStr, edits = {}) {
   const day = Math.max(0, challengeDayIndex(dateStr));
   // A reset only applies to the day it was issued for; it expires on its own

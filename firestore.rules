@@ -1156,6 +1156,37 @@ service cloud.firestore {
       // (the admin full-access grant is at the TOP of this block — see there)
     }
 
+    // ── THE PINNED DAY ───────────────────────────────────────────────────────
+    // One doc per date holding the three challenge ids for that day. The first
+    // client to open the app on a date writes it; everyone else reads it.
+    //
+    // It exists because the day used to be DERIVED, which meant any change to
+    // the catalogue or to the admin edits rewrote today instantly, for
+    // everyone, mid-afternoon — swapping out challenges people were part-way
+    // through and stranding the progress stored against the old ids.
+    //
+    // Create-only for players, so the second client through the door loses
+    // harmlessly. Only an admin overwrites one, which is what the "reset
+    // today's challenges" button does.
+    //
+    // Whoever gets there first fixes the day, and that is trusted. It grants
+    // nothing new: challenge progress is self-reported already, so anyone
+    // willing to forge this could just report the hard one as finished.
+    match /challengeDays/{date} {
+      allow read: if request.auth != null;
+
+      allow create: if request.auth != null && !isGuest()
+        && request.resource.data.keys().hasOnly(['uncommon', 'rare', 'legendary', 'pinnedAt'])
+        && request.resource.data.get('uncommon', '') is string
+        && request.resource.data.get('rare', '') is string
+        && request.resource.data.get('legendary', '') is string
+        && request.resource.data.get('pinnedAt', timestamp.date(1970, 1, 1)) == request.time;
+
+      // Rewriting a day is how a reset works, and it is the one thing that is
+      // SUPPOSED to change the day out from under people.
+      allow update, delete: if isAdminEmail();
+    }
+
     // ── MARKETPLACE LISTINGS ─────────────────────────────────────────────────
     // One doc per item up for sale. The id is `{sellerUid}__{itemId}` and
     // creates are create-only, so "the same item listed twice" is not a check

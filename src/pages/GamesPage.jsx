@@ -151,6 +151,10 @@ export default function GamesPage({ onOpenSettings }) {
         setJustClaimedAmount(res.amount ?? DAILY_BONUS_AMOUNT);
         setJustClaimed(true);
         setTimeout(() => setJustClaimed(false), 5000);
+      } else if (res.reason === 'guest') {
+        setClaimError('Guests don\u2019t have a coin balance — make an account and the daily bonus is yours.');
+      } else if (res.reason === 'already') {
+        setClaimError('Today\u2019s bonus is already claimed — it comes back at midnight.');
       }
     } catch {
       setClaimError("Couldn't claim the bonus — check your connection and tap again.");

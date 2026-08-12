@@ -159,8 +159,13 @@ export function secondsUntilNextBonus() {
  * not an error, whether it's a genuine repeat or a race with another tab.
  */
 export async function claimDailyBonus(uid, _retried = false) {
-  if (!uid) return { claimed: false };
-  if (isGuest()) return { claimed: false };   // no balance to pay into
+  // Every early return says WHY. They used to all answer a bare
+  // `{ claimed: false }`, and the caller could only dismiss the modal — so a
+  // guest, and anyone whose bonus had already been taken on another device,
+  // tapped Claim and watched nothing at all happen. "I couldn't claim my
+  // daily coins" is what that looks like from the outside.
+  if (!uid) return { claimed: false, reason: 'signed-out' };
+  if (isGuest()) return { claimed: false, reason: 'guest' };   // no balance to pay into
   const ref = doc(db, 'users', uid);
   try {
     const snap = await getDoc(ref);
@@ -176,7 +181,7 @@ export async function claimDailyBonus(uid, _retried = false) {
     return { claimed: true, amount, streak };
   } catch (err) {
     // Already claimed today (the rules refuse a same-date rewrite) — done.
-    if (err?.code === 'permission-denied') return { claimed: false };
+    if (err?.code === 'permission-denied') return { claimed: false, reason: 'already' };
     // No profile doc yet: an update can't create one, and a claim-create
     // would violate the "new accounts start at exactly 100 coins" rule.
     // Create the plain starting doc, then retry the claim once.
