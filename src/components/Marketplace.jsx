@@ -12,7 +12,7 @@ import { useState, useEffect, useMemo, useRef } from 'react';
 import { auth } from '../firebase';
 import { isAdmin } from '../utils/admin';
 import { isGuest } from '../utils/guest';
-import { SHOP_ITEMS, itemRarity, TYPE_LABELS } from '../utils/shop';
+import { SHOP_ITEMS, itemById, itemRarity, TYPE_LABELS } from '../utils/shop';
 import ItemPreview from './ItemPreview';
 import ConfirmModal from './ConfirmModal';
 import {
@@ -28,6 +28,25 @@ const coins = (n) => `🪙 ${Number(n || 0).toLocaleString()}`;
  *  because their ownership lives outside the inventory array. */
 const ALL_TRADEABLE = SHOP_ITEMS.filter(i => i.type !== 'tag');
 const TRADE_TYPES = [...new Set(ALL_TRADEABLE.map(i => i.type))];
+
+/**
+ * One row in a picker: the item as it actually looks, not its catalogue emoji.
+ *
+ * ItemPreview is the same component the shelves and the inventory use, so a
+ * car is the car, a trail is the trail, and a ring is drawn on a face. It
+ * lazy-loads the 3D ones and holds them to a budget of eight live at once, so
+ * a long inventory scrolls without melting the phone — everything past the
+ * budget falls back to the icon on its own.
+ */
+function PickerRow({ item, onPick }) {
+  return (
+    <button className="mk-picker-row" onClick={() => onPick(item)}>
+      <span className="mk-picker-prev"><ItemPreview item={item} /></span>
+      <span className="mk-picker-name">{item.name}</span>
+      <span className="mk-dim">{TYPE_LABELS[item.type] || item.type}</span>
+    </button>
+  );
+}
 
 /** One listing, however it's being used — browsing, or looking at your own. */
 function ListingCard({ listing, children, note }) {
@@ -69,6 +88,7 @@ export default function Marketplace({ uid, me, onToast }) {
   const [price, setPrice] = useState('');
   const [wantId, setWantId] = useState('');
   const [picking, setPicking] = useState(false);
+  const [wanting, setWanting] = useState(false);  // choosing what to ask for
 
   const admin = isAdmin(auth.currentUser);
   const guest = isGuest(auth.currentUser);
@@ -150,15 +170,14 @@ export default function Marketplace({ uid, me, onToast }) {
             ) : (
               <div className="mk-picker-list">
                 {sellable.map(item => (
-                  <button
+                  <PickerRow
                     key={item.id}
-                    className="mk-picker-row"
-                    onClick={() => { setSellItem(item); setPicking(false); setMode('coins'); setPrice(''); setWantId(''); }}
-                  >
-                    <span className="mk-picker-icon">{item.icon}</span>
-                    <span className="mk-picker-name">{item.name}</span>
-                    <span className="mk-dim">{TYPE_LABELS[item.type]}</span>
-                  </button>
+                    item={item}
+                    onPick={(picked) => {
+                      setSellItem(picked); setPicking(false);
+                      setMode('coins'); setPrice(''); setWantId('');
+                    }}
+                  />
                 ))}
               </div>
             )}
@@ -173,6 +192,9 @@ export default function Marketplace({ uid, me, onToast }) {
         <div className="golf-modal-overlay" onClick={() => setSellItem(null)}>
           <div className="golf-modal mk-form" onClick={e => e.stopPropagation()}>
             <h3>{sellItem.name}</h3>
+            {/* What they're about to part with, shown the way it looks in
+                game — the name alone is not enough to tell two trails apart. */}
+            <div className="mk-form-prev"><ItemPreview item={sellItem} priority /></div>
             <div className="shop-tabs mk-mode">
               <button className={mode === 'coins' ? 'active' : ''} onClick={() => setMode('coins')}>For coins</button>
               <button className={mode === 'trade' ? 'active' : ''} onClick={() => setMode('trade')}>For an item</button>
@@ -199,17 +221,18 @@ export default function Marketplace({ uid, me, onToast }) {
               </>
             ) : (
               <>
-                <label className="mk-label" htmlFor="mk-want">What do you want for it?</label>
-                <select id="mk-want" className="mk-input" value={wantId} onChange={e => setWantId(e.target.value)}>
-                  <option value="">Choose an item…</option>
-                  {TRADE_TYPES.map(type => (
-                    <optgroup key={type} label={TYPE_LABELS[type] || type}>
-                      {ALL_TRADEABLE.filter(i => i.type === type).map(i => (
-                        <option key={i.id} value={i.id}>{i.name}</option>
-                      ))}
-                    </optgroup>
-                  ))}
-                </select>
+                <span className="mk-label">What do you want for it?</span>
+                {/* A dropdown could only ever list names, and the whole point
+                    of asking for a particular skin is what it looks like. */}
+                <button className="mk-want-btn" onClick={() => setWanting(true)}>
+                  {wantId
+                    ? <>
+                        <span className="mk-picker-prev"><ItemPreview item={itemById(wantId)} priority /></span>
+                        <span className="mk-picker-name">{itemById(wantId).name}</span>
+                        <span className="mk-dim">Change</span>
+                      </>
+                    : <span className="mk-picker-name">Choose an item…</span>}
+                </button>
                 <p className="mk-hint">
                   Anyone holding that item can take the trade. Both items move at once.
                 </p>
@@ -309,6 +332,34 @@ export default function Marketplace({ uid, me, onToast }) {
           </ListingCard>
         );
       })}
+
+      {wanting && (
+        <div className="golf-modal-overlay" onClick={() => setWanting(false)}>
+          <div className="golf-modal mk-picker" onClick={e => e.stopPropagation()}>
+            <h3>What do you want for it?</h3>
+            <p className="mk-hint" style={{ margin: '0 0 8px' }}>
+              Anyone holding this can take the trade.
+            </p>
+            <div className="mk-picker-list">
+              {TRADE_TYPES.map(type => (
+                <div key={type}>
+                  <div className="mk-picker-head">{TYPE_LABELS[type] || type}</div>
+                  {ALL_TRADEABLE.filter(i => i.type === type && i.id !== sellItem?.id).map(i => (
+                    <PickerRow
+                      key={i.id}
+                      item={i}
+                      onPick={(picked) => { setWantId(picked.id); setWanting(false); }}
+                    />
+                  ))}
+                </div>
+              ))}
+            </div>
+            <button className="golf-btn" style={{ width: '100%', marginTop: 12 }} onClick={() => setWanting(false)}>
+              Close
+            </button>
+          </div>
+        </div>
+      )}
 
       {confirm && (
         <ConfirmModal

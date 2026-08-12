@@ -74,8 +74,54 @@
   cursor: pointer;
 }
 .mk-picker-row:active { background: rgba(255,255,255,0.09); }
-.mk-picker-icon { font-size: 1.2rem; }
 .mk-picker-name { flex: 1; }
+
+/* The real preview, shrunk to row height. ItemPreview draws at shop-card size
+   (74x56, or 84x64 for the 3D ones), which is right for a shelf and far too
+   tall for a list you scroll through — so the sizes are overridden here rather
+   than the component being given a mode it only ever uses in one place. */
+.mk-picker-prev { flex-shrink: 0; display: flex; }
+.mk-picker-prev .shop-prev { width: 58px; height: 44px; font-size: 1.15rem; border-radius: 8px; }
+.mk-picker-prev .shop-prev-3d { width: 58px; height: 44px; }
+
+/* Profile rings are drawn around a stand-in face, and that face carries its
+   own size — without this the ring overflows a 44px row. */
+.mk-picker-prev .golf-player-avatar { width: 30px; height: 30px; font-size: 0.95rem; }
+
+.mk-picker-head {
+  font-size: 0.66rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: rgba(255,255,255,0.35);
+  margin: 10px 2px 4px;
+}
+
+/* What you're listing, at the top of the form. Bigger than a row — this is
+   the last look before it leaves your inventory. */
+.mk-form-prev { display: flex; justify-content: center; margin: 2px 0 12px; }
+.mk-form-prev .shop-prev { width: 104px; height: 78px; font-size: 2rem; }
+.mk-form-prev .shop-prev-3d { width: 112px; height: 84px; }
+
+/* The "what do you want" button, which shows the chosen item rather than
+   naming it. Same shape as a picker row so the two read as one control. */
+.mk-want-btn {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(255,255,255,0.16);
+  background: rgba(0,0,0,0.3);
+  color: rgba(255,255,255,0.8);
+  font-size: 0.9rem;
+  font-weight: 700;
+  text-align: left;
+  min-height: 56px;
+  cursor: pointer;
+}
+.mk-want-btn:active { background: rgba(255,255,255,0.06); }
 
 /* ── The listing form ──────────────────────────────────────────────────── */
 .mk-mode { margin: 4px 0 12px; }
