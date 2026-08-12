@@ -98,6 +98,10 @@ export const COIN_SOURCES = {
   // ── The turtle's two faucets ─────────────────────────────────────────
   turtleIdle:  { label: 'Turtle · Idle',        flow: 'faucet' },
   turtleQuest: { label: 'Turtle · Quests',      flow: 'faucet' },
+  // Kept apart from ordinary quest hauls because it is the game's one big
+  // multiple, and the whole point of the tracker is that a faucet capable of
+  // paying 450,000 in a tap should never be hiding inside another one's total.
+  turtleEscape: { label: 'Turtle · Escapes',    flow: 'faucet' },
 
   // ── Wagers — staked, partly returned ─────────────────────────────────
   slots:       { label: 'Slots',                flow: 'wager' },

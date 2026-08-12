@@ -21,12 +21,14 @@ import ConfirmModal from '../../../components/ConfirmModal';
 import LoadingDots from '../../../components/LoadingDots';
 import Turtle from '../../../components/Turtle';
 import TurtleRules from './TurtleRules';
+import EscapeGame from './EscapeGame';
 import {
   TRACKS, SHELL_COLORS, PATTERNS, MAX_RANK, MAX_NAME_LEN,
   listenTurtle, createTurtle, customizeTurtle, collectSatchel, startQuest,
   claimQuest, upgradeTrack, questBoard, questRemaining, questDone, tierById,
   pendingCoins, satchelCap, ratePerHour, msUntilFull, questDuration, questHaul, mishapChance,
   upgradeCost, ranks, tsMillis, validateTurtleName, gearTier,
+  isCaptured, escapeSpent, markAttempt, resolveEscape, escapeReward, ESCAPE_MULT,
 } from '../../../utils/turtle';
 import '../golf/css/Golf.css';
 import './TurtleTycoon.css';
@@ -62,6 +64,10 @@ export default function TurtleTycoonGame() {
   const [reward, setReward] = useState(null);        // the come-home modal
   const [tab, setTab] = useState('quests');          // quests | upgrades | look
   const [confirmTier, setConfirmTier] = useState(null);
+  // The escape has three states of its own: not started, playing, and over.
+  // `playing` only ever becomes true after the one attempt has been recorded
+  // server-side — see markAttempt.
+  const [playingEscape, setPlayingEscape] = useState(false);
 
   useEffect(() => listenTurtle(uid, setTurtle), [uid]);
   useEffect(() => listenUserCoins(uid, d => setCoins(d.coins)), [uid]);
@@ -110,9 +116,28 @@ export default function TurtleTycoonGame() {
 
   const doClaim = async () => {
     setBusy(true);
-    try { setReward(await claimQuest(uid, turtle)); }
-    catch (e) { say(e?.message || 'Could not bring him home'); }
+    try {
+      const r = await claimQuest(uid, turtle);
+      // A capture pays nothing yet and shows no reward card — the haul is
+      // still out there, and the screen switches to the rescue instead.
+      if (!r.captured) setReward(r);
+    } catch (e) { say(e?.message || 'Could not bring him home'); }
     setBusy(false);
+  };
+
+  /** Spend the one attempt, then play. The write comes FIRST so that closing
+   *  the app mid-game counts as the loss it is. */
+  const beginEscape = async () => {
+    setBusy(true);
+    try { await markAttempt(uid, turtle); setPlayingEscape(true); }
+    catch (e) { say(e?.message || 'Could not reach him'); }
+    setBusy(false);
+  };
+
+  const finishEscape = async (misses) => {
+    try { setReward({ ...(await resolveEscape(uid, turtle, misses)), escape: true }); }
+    catch (e) { say(e?.message || 'Could not settle that'); }
+    setPlayingEscape(false);
   };
 
   const doUpgrade = async (track) => {
@@ -141,6 +166,58 @@ export default function TurtleTycoonGame() {
   }
 
   if (!turtle) return <Hatchery uid={uid} onDone={() => setTab('quests')} onBack={() => navigate('/home')} />;
+
+  // CAPTURED. This takes over the whole screen — there is nothing else to do
+  // and no other tab worth offering while he is in a net.
+  if (isCaptured(turtle)) {
+    return (
+      <Screen onBack={() => navigate('/home')} coins={coins}>
+        {playingEscape ? (
+          <EscapeGame turtle={turtle} onFinish={finishEscape}
+            onGiveUp={() => { setPlayingEscape(false); finishEscape(null); }} />
+        ) : escapeSpent(turtle) ? (
+          // The attempt was spent and the app was closed mid-rescue. That is
+          // the loss they walked away from, and it is honoured rather than
+          // handed back — otherwise quitting is a free re-roll.
+          <div className="tt-escape">
+            <Turtle color={turtle.color} pattern={turtle.pattern} mood="sad" size={150} />
+            <div className="tt-modal-title bad">The rescue was already spent</div>
+            <div className="tt-modal-sub">
+              You get one attempt at freeing him, and it has been used. He comes home
+              empty-handed.
+            </div>
+            <button className="tt-btn tt-primary" disabled={busy}
+              onClick={() => finishEscape(null)}>Bring him home</button>
+          </div>
+        ) : (
+          <div className="tt-escape">
+            <Turtle color={turtle.color} pattern={turtle.pattern} mood="sad" size={160}
+              gear={gearTier(turtle).id} />
+            <div className="tt-modal-title bad">{turtle.name} has been taken!</div>
+            <div className="tt-modal-sub">
+              Trappers caught him on the {tierById(turtle.quest.tier)?.name}. Everything he
+              was carrying is theirs unless you get him out.
+            </div>
+            <div className="tt-warn">
+              <b>One attempt.</b> Three locks, three lives — and leaving before it is
+              finished counts as failing. Free him and his whole haul pays{' '}
+              <b>{ESCAPE_MULT[turtle.quest.tier]}×</b>, up to{' '}
+              <b>{n(escapeReward(tierById(turtle.quest.tier), turtle, 0))} coins</b>.
+            </div>
+            <button className="tt-btn tt-primary" disabled={busy} onClick={beginEscape}>
+              Go and get him
+            </button>
+            <button className="tt-btn tt-give-up" disabled={busy}
+              onClick={() => finishEscape(null)}>
+              Leave him — he comes home with nothing
+            </button>
+          </div>
+        )}
+        {reward && <RewardModal reward={reward} turtle={turtle} onClose={() => setReward(null)} />}
+        {toast && <div className="tt-toast">{toast}</div>}
+      </Screen>
+    );
+  }
 
   const mood = away ? 'walking' : 'idle';
 
@@ -423,7 +500,7 @@ function Looks({ turtle, uid, onSaved }) {
 
 /** What he brought home. */
 function RewardModal({ reward, turtle, onClose }) {
-  const good = !reward.mishap;
+  const good = reward.escape ? reward.freed : true;
   const closeRef = useRef(null);
   useEffect(() => { closeRef.current?.focus(); }, []);
   return (
@@ -432,13 +509,15 @@ function RewardModal({ reward, turtle, onClose }) {
         <Turtle color={turtle.color} pattern={turtle.pattern}
           mood={good ? 'happy' : 'sad'} size={150} gear={gearTier(turtle).id} />
         <div className={`tt-modal-title ${good ? 'good' : 'bad'}`}>
-          {good ? `${reward.tier.name} complete!` : 'Trouble on the road'}
+          {reward.escape
+            ? (reward.freed ? 'Rescued!' : 'They kept him')
+            : `${reward.tier.name} complete!`}
         </div>
         <div className="tt-modal-coins">+{n(reward.coins)} 🪙</div>
-        {reward.mishap && (
+        {reward.escape && !reward.freed && (
           <div className="tt-modal-sub">
-            He ran into trouble and dropped {n(reward.lost)} coins getting away.
-            A better Shell means it happens less, and costs less when it does.
+            The whole haul is gone, but he is home and unharmed. A better Shell means
+            fewer captures, and a wider gap to aim at when one happens.
           </div>
         )}
         <button ref={closeRef} className="tt-btn tt-primary" onClick={onClose}>Nice work</button>

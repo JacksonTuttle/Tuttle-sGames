@@ -196,30 +196,100 @@ describe('coming home', () => {
 
   it('brings the full haul when nothing goes wrong', () => {
     const r = t.resolveQuest(tier(), turtle(), () => 0.99);
-    expect(r.mishap).toBe(false);
+    expect(r.captured).toBe(false);
     expect(r.coins).toBe(t.questHaul(tier(), turtle()));
   });
 
-  it('still brings something home after a mishap', () => {
-    // Twelve hours of waiting for nothing at all is the least fun outcome the
-    // game could produce, so a mishap cuts the haul rather than cancelling it.
+  it('brings NOTHING at the moment it goes wrong — it goes to the escape', () => {
+    // v1 handed back a reduced haul here. Capture replaced that: the haul is
+    // not lost and not paid, it is at stake, and the minigame decides.
     const r = t.resolveQuest(tier(), turtle(), () => 0);
-    expect(r.mishap).toBe(true);
-    expect(r.coins).toBeGreaterThan(0);
-    expect(r.coins).toBeLessThan(t.questHaul(tier(), turtle()));
+    expect(r.captured).toBe(true);
+    expect(r.coins).toBe(0);
   });
 
-  it('hurts less with a better shell', () => {
-    const weak = t.resolveQuest(tier(), turtle(), () => 0);
-    const tough = t.resolveQuest(tier(), turtle({ shell: 10 }), () => 0);
-    expect(tough.lost / t.questHaul(tier(), turtle()))
-      .toBeLessThan(weak.lost / t.questHaul(tier(), turtle()));
+  it('goes wrong less often with a better shell', () => {
+    expect(t.mishapChance(tier(), maxed()))
+      .toBeLessThan(t.mishapChance(tier(), turtle()));
   });
 
   it('never goes wrong more often than not, however rough the road', () => {
     for (const tr of t.QUEST_TIERS) {
       expect(t.mishapChance(tr, turtle())).toBeLessThanOrEqual(0.6);
     }
+  });
+});
+
+describe('being captured, and getting out', () => {
+  const tier = () => t.tierById('epic');
+
+  it('is what a mishap turned out to BE — same odds, same Shell curve', () => {
+    // Capture replaced mishaps rather than being bolted on beside them, which
+    // is why none of v1's balance had to move and why Shell still means
+    // exactly what its description says.
+    expect(t.resolveQuest(tier(), turtle(), () => 0).captured).toBe(true);
+    expect(t.resolveQuest(tier(), turtle(), () => 0.99).captured).toBe(false);
+    expect(t.mishapChance(tier(), maxed())).toBeLessThan(t.mishapChance(tier(), turtle()));
+  });
+
+  it('PAYS NOTHING at the moment of capture — the haul is what is at stake', () => {
+    const r = t.resolveQuest(tier(), turtle(), () => 0);
+    expect(r.coins).toBe(0);
+    expect(r.atStake).toBe(t.questHaul(tier(), turtle()));
+  });
+
+  it('pays a multiple of the haul for a clean escape', () => {
+    const haul = t.questHaul(tier(), turtle());
+    expect(t.escapeReward(tier(), turtle(), 0)).toBe(haul * t.ESCAPE_MULT.epic);
+  });
+
+  it('ALWAYS beats the ordinary haul, even scraping out on the last life', () => {
+    // The floor that stops a capture being a punishment with extra steps: a
+    // rescue you barely survived must never be worth less than not being
+    // caught at all.
+    for (const tr of t.QUEST_TIERS) {
+      for (const misses of [0, 1, 2]) {
+        expect(t.escapeReward(tr, turtle(), misses),
+          `${tr.id} with ${misses} misses`).toBeGreaterThan(t.questHaul(tr, turtle()));
+      }
+    }
+  });
+
+  it('pays more for the roads that are more likely to take him', () => {
+    // Risk and reward have to move together or the quest board is not a choice.
+    const mult = t.QUEST_TIERS.map(tr => t.ESCAPE_MULT[tr.id]);
+    expect(mult).toEqual([...mult].sort((a, b) => a - b));
+  });
+
+  it('never asks for more than the security rule allows', () => {
+    for (const tr of t.QUEST_TIERS) {
+      expect(t.escapeReward(tr, maxed(), 0)).toBeLessThanOrEqual(t.MAX_ESCAPE);
+    }
+    expect(t.MAX_ESCAPE).toBe(450000);
+  });
+
+  it('gives a better Shell a wider gap to aim at', () => {
+    // The one upgrade that both stops him being caught AND helps him get out,
+    // which is what makes it read as a single idea rather than two.
+    for (const lock of [0, 1, 2]) {
+      expect(t.escapeZone(lock, 10)).toBeGreaterThan(t.escapeZone(lock, 1));
+    }
+  });
+
+  it('gets harder with each lock, and stays winnable at rank 1', () => {
+    expect(t.escapeZone(1, 1)).toBeLessThan(t.escapeZone(0, 1));
+    expect(t.escapeZone(2, 1)).toBeLessThan(t.escapeZone(1, 1));
+    // A minigame you cannot beat without upgrades is a paywall, not a game.
+    expect(t.escapeZone(2, 1)).toBeGreaterThan(0.1);
+    expect(t.escapeSpeed(2)).toBeGreaterThan(t.escapeSpeed(0));
+  });
+
+  it('knows a captured turtle from a free one, and a spent attempt', () => {
+    const held = turtle({ quest: { tier: 'epic', startedAt: {}, ms: 1, captured: true } });
+    expect(t.isCaptured(held)).toBe(true);
+    expect(t.escapeSpent(held)).toBe(false);
+    expect(t.escapeSpent({ ...held, quest: { ...held.quest, tried: true } })).toBe(true);
+    expect(t.isCaptured(turtle())).toBe(false);
   });
 });
 

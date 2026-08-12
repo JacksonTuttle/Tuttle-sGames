@@ -8,6 +8,7 @@
  */
 import {
   BASE_RATE_PER_HOUR, MAX_RANK, QUEST_TIERS, SATCHEL_HOURS, FORTUNE_MULT, TRACKS,
+  ESCAPE_MULT,
 } from '../../../utils/turtle';
 import '../golf/css/Golf.css';
 
@@ -69,12 +70,35 @@ export default function TurtleRules() {
         road.
       </p>
 
+      <h3>Captured</h3>
+      <p>
+        A quest that goes wrong means <strong>trappers have him</strong>. Nothing is
+        paid — everything he was carrying is at stake — and you play for his freedom:
+        three locks, three lives, a needle sweeping a bar. Tap while it is in the green.
+      </p>
+      <p>
+        <strong>You get one attempt, and leaving counts as failing.</strong> Free him
+        and his whole haul pays a multiple:
+      </p>
+      <table className="golf-card-table">
+        <thead><tr><th>Quest</th><th>Freed</th></tr></thead>
+        <tbody>
+          {QUEST_TIERS.map(t => (
+            <tr key={t.id}><td>{t.icon} {t.name}</td><td>{ESCAPE_MULT[t.id]}× the haul</td></tr>
+          ))}
+        </tbody>
+      </table>
+      <p>
+        Fumble a lock and you keep less of that multiple — but even a scraped rescue
+        beats an ordinary trip. Fail all three and the haul is gone, though he comes
+        home safe and nothing else is touched. <strong>Shell</strong> both makes capture
+        rarer and widens the gap you are aiming at.
+      </p>
+
       <h3>Coming soon</h3>
       <p>
-        Turtles get <strong>captured</strong> on quests — you will play a game to free
-        him, and freeing him is where the biggest prizes are. After that, turtles will
-        <strong> meet each other</strong> out on the road and fight over what is in
-        their satchels.
+        Turtles will <strong>meet each other</strong> out on the road and fight over
+        what is in their satchels.
       </p>
     </div>
   );

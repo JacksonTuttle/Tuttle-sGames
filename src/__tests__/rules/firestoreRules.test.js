@@ -681,6 +681,64 @@ describe('the turtle', () => {
     });
   });
 
+  describe('being captured', () => {
+    // ONE fixed instant, reused. agoSeconds() called twice returns two Dates a
+    // millisecond apart, and the rule's "the quest did not change" check
+    // correctly refuses that — which reads as the rule being broken when it is
+    // the fixture that is.
+    const STARTED = new Date(Date.now() - 90000 * 1000);
+    const held = (over = {}) => hatched({
+      quest: { tier: 'epic', startedAt: STARTED, ms: 86400000, ...over },
+    });
+
+    it('records the capture once the quest is due', async () => {
+      await seed('turtles', PLAYER, held());
+      expect(await upd(as(PLAYER), PLAYER, {
+        quest: { tier: 'epic', startedAt: STARTED, ms: 86400000, captured: true },
+      })).toBe('allowed');
+    });
+
+    it('refuses a capture that quietly rewrites the quest', async () => {
+      // Otherwise "I was captured" becomes a way to turn a 2h trip into a 24h
+      // one, or to move the clock.
+      await seed('turtles', PLAYER, hatched({
+        quest: { tier: 'short', startedAt: STARTED, ms: 7200000 },
+      }));
+      expect(await upd(as(PLAYER), PLAYER, {
+        quest: { tier: 'epic', startedAt: STARTED, ms: 7200000, captured: true },
+      })).toBe('denied');
+      expect(await upd(as(PLAYER), PLAYER, {
+        quest: { tier: 'short', startedAt: STARTED, ms: 86400000, captured: true },
+      })).toBe('denied');
+    });
+
+    it('REFUSES CLEARING A FLAG, which is the retry exploit', async () => {
+      // The one attempt is enforced by `tried` being unable to go back to
+      // false. Without this, a losing player writes tried:false and plays
+      // again until they win — and every rescue pays the top multiple.
+      await seed('turtles', PLAYER, held({ captured: true, tried: true }));
+      expect(await upd(as(PLAYER), PLAYER, {
+        quest: { tier: 'epic', startedAt: STARTED, ms: 86400000, captured: true, tried: false },
+      })).toBe('denied');
+      expect(await upd(as(PLAYER), PLAYER, {
+        quest: { tier: 'epic', startedAt: STARTED, ms: 86400000, captured: false },
+      })).toBe('denied');
+    });
+
+    it('lets him come home once it is over', async () => {
+      await seed('turtles', PLAYER, held({ captured: true, tried: true }));
+      expect(await upd(as(PLAYER), PLAYER,
+        { quest: null, collectedAt: serverTimestamp() })).toBe('allowed');
+    });
+
+    it('cannot start a quest that is already captured', async () => {
+      await seed('turtles', PLAYER, hatched());
+      expect(await upd(as(PLAYER), PLAYER, {
+        quest: { tier: 'epic', startedAt: serverTimestamp(), ms: 86400000, captured: true },
+      })).toBe('denied');
+    });
+  });
+
   describe('the coins, which move on the user doc', () => {
     it('pays a satchel that time could actually have produced', async () => {
       // Six hours at the very best rate is 7,500. Claiming it after six hours
@@ -716,6 +774,28 @@ describe('the turtle', () => {
       await seed('users', PLAYER, { coins: 500, ttQuestAt: agoSeconds(9000) });
       expect(await attempt(as(PLAYER), 'users', PLAYER, {
         coins: increment(75001), ttQuestAt: serverTimestamp(),
+      })).toBe('denied');
+    });
+
+    it('pays an escape, and rate-limits it hard', async () => {
+      // The game's one big multiple — 450,000 in a tap — so it gets a six-hour
+      // cooldown rather than the quest claim's eighty minutes. Captures are
+      // uncommon and a quest is at least eighty minutes, so no honest player
+      // meets this; a forger repeating it is held to four a day.
+      await seed('users', PLAYER, { coins: 500, ttEscapeAt: agoSeconds(30000) });
+      expect(await attempt(as(PLAYER), 'users', PLAYER, {
+        coins: increment(450000), ttEscapeAt: serverTimestamp(),
+      })).toBe('allowed');
+      await seed('users', PLAYER, { coins: 500, ttEscapeAt: agoSeconds(600) });
+      expect(await attempt(as(PLAYER), 'users', PLAYER, {
+        coins: increment(450000), ttEscapeAt: serverTimestamp(),
+      })).toBe('denied');
+    });
+
+    it('refuses an escape bigger than any rescue could pay', async () => {
+      await seed('users', PLAYER, { coins: 500, ttEscapeAt: agoSeconds(30000) });
+      expect(await attempt(as(PLAYER), 'users', PLAYER, {
+        coins: increment(450001), ttEscapeAt: serverTimestamp(),
       })).toBe('denied');
     });
 

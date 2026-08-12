@@ -45,7 +45,7 @@ service cloud.firestore {
               // be able to declare any balance correct, which is the one way
               // to defeat the balance check without touching a coin.
               'auditBase', 'auditAt',
-              'ttAt', 'ttQuestAt', 'ttUpgradeAt',
+              'ttAt', 'ttQuestAt', 'ttUpgradeAt', 'ttEscapeAt',
               'lootOpens', 'lootLastOpenAt',
               'slotsJackpotWonAt', 'slotsMiniWins', 'slotsMinorWins', 'slotsMajorWins', 'slotsGrandWins',
               'inventory', 'equipped', 'lastGolfRetryDate', 'lastRacerRetryDate',
@@ -636,6 +636,24 @@ service cloud.firestore {
         && dCoins >= -1370000;
     }
 
+    // FREEING HIM. The game's one big multiple, and so the one turtle payout
+    // that needs a ceiling of its own: the dearest tier at full Fortune, six
+    // times over, is 450,000 in a single tap.
+    //
+    // Rate-limited far harder than an ordinary quest claim — six hours rather
+    // than eighty minutes — because that is what bounds a forged one. Captures
+    // are uncommon by design (four to thirty percent of quests, depending on
+    // Shell) and a quest is at least eighty minutes, so no honest player comes
+    // near this limit; a forger repeating it is held to four a day.
+    function isValidTurtleEscape(before, after) {
+      let dCoins = after.get('coins', 100) - before.get('coins', 100);
+      let prev = before.get('ttEscapeAt', timestamp.date(1970, 1, 1));
+      return request.time == after.get('ttEscapeAt', timestamp.date(1970, 1, 1))
+        && request.time > prev + duration.value(21600, 's')
+        && dCoins > 0
+        && dCoins <= 450000;
+    }
+
     function isValidGolfFunHoleAward(before, after) {
       let sameDay = before.get('dgFunDate', '') == after.get('dgFunDate', '');
       let prevEarned = sameDay ? before.get('dgFunEarnedToday', 0) : 0;
@@ -1141,6 +1159,7 @@ service cloud.firestore {
         || (affected.hasOnly(['coins', 'ttAt']) && isValidTurtleCollect(before, after))
         || (affected.hasOnly(['coins', 'ttQuestAt']) && isValidTurtleQuest(before, after))
         || (affected.hasOnly(['coins', 'ttUpgradeAt']) && isValidTurtleUpgrade(before, after))
+        || (affected.hasOnly(['coins', 'ttEscapeAt']) && isValidTurtleEscape(before, after))
         || (affected.hasOnly(['chDate', 'chProg', 'chClaimed', 'chClaimedIds'])
               && isValidChallengeRollover(before, after))
         || (affected.hasOnly(['chDate', 'chProg']) && isValidChallengeProgress(before, after))
@@ -1412,7 +1431,7 @@ service cloud.firestore {
       allow update: if request.auth != null && !isGuest()
         && request.auth.uid == ownerUid
         && (isTurtleLook() || isTurtleQuestStart() || isTurtleQuestEnd()
-            || isTurtleCollect() || isTurtleUpgrade());
+            || isTurtleCollect() || isTurtleUpgrade() || isTurtleCapture());
 
       allow delete: if isAdminEmail();
     }
@@ -1448,6 +1467,34 @@ service cloud.firestore {
         && q.get('ms', 0) is int
         && q.get('ms', 0) >= 4896000
         && q.get('ms', 0) <= 86400000;
+    }
+
+    // CAPTURED, and then the one attempt at getting him out.
+    //
+    // The quest stays on the document and gains flags rather than being
+    // cleared, and that is the whole mechanism: once `captured` lands there is
+    // no way to re-roll it by closing the app, and once `tried` lands there is
+    // no second go at the minigame. Both are written BEFORE the thing they
+    // gate, which is what makes walking away count as losing.
+    //
+    // Everything about the quest itself is pinned to what it already was, so a
+    // capture cannot quietly become a longer, dearer quest on the way through.
+    function isTurtleCapture() {
+      let q = resource.data.get('quest', null);
+      let nq = request.resource.data.get('quest', {});
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['quest'])
+        && q != null
+        && request.time >= q.get('startedAt', request.time)
+             + duration.value(q.get('ms', 0) / 1000, 's')
+        && nq.keys().hasOnly(['tier', 'startedAt', 'ms', 'captured', 'tried'])
+        && nq.get('tier', '') == q.get('tier', '')
+        && nq.get('startedAt', timestamp.date(1970, 1, 1)) == q.get('startedAt', timestamp.date(1971, 1, 1))
+        && nq.get('ms', 0) == q.get('ms', 0)
+        && nq.get('captured', false) == true
+        // A flag may be set but never cleared — otherwise the escape is
+        // retryable by simply writing `tried: false` back.
+        && (!q.get('captured', false) || nq.get('captured', false))
+        && (!q.get('tried', false) || nq.get('tried', false));
     }
 
     // Bringing him home. The quest is cleared and the satchel clock restarts;

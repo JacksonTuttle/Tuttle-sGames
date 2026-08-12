@@ -305,3 +305,98 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+/* ── THE ESCAPE ───────────────────────────────────────────────────────────
+   Its own full-panel state rather than a modal over the game: it is one
+   attempt with real stakes, and a dialog that can be dismissed by tapping the
+   backdrop is the wrong container for something you cannot take back. */
+.tt-escape {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 18px 16px 22px;
+  border-radius: 16px;
+  background: linear-gradient(180deg, #a8763f, #6b4726);
+  border: 3px solid rgba(58, 37, 20, 0.9);
+  text-align: center;
+  transition: transform 0.08s ease, box-shadow 0.2s ease;
+}
+.tt-escape-head { display: flex; flex-direction: column; gap: 6px; }
+.tt-flash-hit  { box-shadow: 0 0 0 3px rgba(126, 222, 154, 0.75); }
+.tt-flash-miss { box-shadow: 0 0 0 3px rgba(240, 120, 90, 0.8); animation: tt-shake 0.26s; }
+@keyframes tt-shake {
+  0%, 100% { transform: translateX(0); }
+  25%      { transform: translateX(-7px); }
+  75%      { transform: translateX(7px); }
+}
+
+.tt-escape-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  font-size: 0.8rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  opacity: 0.85;
+}
+.tt-lives b { font-size: 1.1rem; opacity: 0.25; }
+.tt-lives b.on { opacity: 1; color: #ff8a7a; }
+
+/* The bar. The needle is moved by rAF writing a transform straight to the
+   node — see the note in EscapeGame.jsx — so nothing here may transition its
+   position or it would lag behind where the tap was actually read. */
+.tt-bar-track {
+  position: relative;
+  width: 100%;
+  height: 42px;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.42);
+  border: 2px solid rgba(58, 37, 20, 0.9);
+  overflow: hidden;
+}
+.tt-bar-zone {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: linear-gradient(180deg, #7ede9a, #3f9a5c);
+  box-shadow: 0 0 14px rgba(126, 222, 154, 0.5);
+}
+.tt-bar-needle {
+  position: absolute;
+  top: -2px;
+  bottom: -2px;
+  left: 0;
+  width: 5px;
+  margin-left: -2.5px;
+  background: #fff;
+  box-shadow: 0 0 8px rgba(255, 255, 255, 0.9);
+  will-change: transform;
+}
+
+.tt-escape-tap { font-size: 1.05rem; min-height: 58px; }
+.tt-give-up {
+  min-height: 38px;
+  padding: 8px;
+  font-size: 0.76rem;
+  font-weight: 600;
+  opacity: 0.65;
+  background: transparent;
+  border-color: rgba(58, 37, 20, 0.6);
+}
+
+/* The warning before the one attempt is spent. */
+.tt-warn {
+  font-size: 0.78rem;
+  line-height: 1.5;
+  color: #ffd9a8;
+  background: rgba(0, 0, 0, 0.25);
+  border-radius: 10px;
+  padding: 10px 12px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tt-flash-miss { animation: none; }
+}

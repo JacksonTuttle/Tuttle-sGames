@@ -86,13 +86,82 @@ export const SPEED_CUT = [0, 0.04, 0.08, 0.12, 0.16, 0.2, 0.23, 0.26, 0.29, 0.32
  *  in twice a day; a full day at rank 10 means a maxed one does not. */
 export const SATCHEL_HOURS = [6, 8, 10, 12, 14, 16, 18, 20, 22, 24];
 
-/** Chance a quest goes wrong, by Shell rank. A mishap cuts the haul rather
- *  than cancelling it — coming back with nothing after twelve hours would be
- *  the least fun outcome the game could produce. */
+/**
+ * Chance a quest ends in CAPTURE, by Shell rank, scaled by how rough the tier
+ * is. These were the mishap odds in v1 and they are unchanged — capture is
+ * simply what a mishap turned out to BE, which is why Shell still means
+ * exactly what its description says and none of the balance had to move.
+ */
 export const MISHAP_CHANCE = [0.30, 0.27, 0.24, 0.21, 0.18, 0.15, 0.12, 0.09, 0.06, 0.04];
 
-/** How much of the haul a mishap costs, by Shell rank. */
+/** Kept for the v1 lines already written to the coin log, and for the one case
+ *  capture cannot cover — see resolveQuest. */
 export const MISHAP_LOSS = [0.5, 0.47, 0.44, 0.41, 0.38, 0.35, 0.32, 0.28, 0.24, 0.2];
+
+/**
+ * THE ESCAPE — what freeing him is worth, as a multiple of the haul he was
+ * carrying, per tier.
+ *
+ * This is the "double, triple, or even millions" the game was pitched on, and
+ * it is deliberately multiplied against the HAUL rather than against your bank
+ * balance. Tripling a balance would mean a player sitting on fifty million
+ * winning a hundred million from one lucky tap, and the Coin Tracker would
+ * show the economy inflating that same evening. Against the haul it scales
+ * with how well the turtle is doing, which is the thing you actually invested
+ * in: a maxed turtle on a Great Voyage is carrying 75,000, and six times that
+ * is 450,000 from a single rescue.
+ *
+ * The long roads pay the big multiples because they are also the ones most
+ * likely to end in capture. Risk and reward move together or the choice on the
+ * quest board is not a choice.
+ */
+export const ESCAPE_MULT = { short: 2, day: 3, long: 4, epic: 6 };
+
+/**
+ * How much of that multiple you actually keep, by how many locks you fumbled.
+ *
+ * Escaping cleanly is worth the full multiple; scraping out on your last life
+ * still beats the ordinary haul. That floor is the point — a rescue you barely
+ * survived should never be worse than not being captured at all, or the whole
+ * event reads as a punishment with extra steps.
+ *
+ * The worst grade is 0.55 rather than something harsher because of the SHORT
+ * trip: its multiple is only 2, and at 0.35 a scraped rescue paid 0.7x the
+ * haul — LESS than simply not being caught. Every grade has to clear 1.0 when
+ * multiplied by the smallest multiple, and that is what sets this floor.
+ */
+export const ESCAPE_GRADE = [1, 0.7, 0.55];
+
+/** Locks to pick, and lives to do it with. Three of each: enough to build
+ *  tension, short enough to play one-handed in under half a minute. */
+export const ESCAPE_LOCKS = 3;
+export const ESCAPE_LIVES = 3;
+
+/**
+ * How wide the target zone is, as a fraction of the bar.
+ *
+ * Shrinks with each lock and widens with Shell — so the track that stops him
+ * being caught also helps him get out, which is what makes it feel like one
+ * upgrade rather than two unrelated ones. The floor is generous enough that a
+ * rank-1 turtle's third lock is still winnable; a minigame you cannot beat
+ * without upgrades is a paywall, not a game.
+ */
+export function escapeZone(lockIndex, shellRank) {
+  const base = [0.30, 0.22, 0.16][Math.min(lockIndex, 2)];
+  return Math.min(0.45, base * (1 + (clampRank(shellRank) - 1) * 0.075));
+}
+
+/** How fast the needle sweeps, in full passes per second. */
+export function escapeSpeed(lockIndex) {
+  return [0.62, 0.78, 0.95][Math.min(lockIndex, 2)];
+}
+
+/** What a finished escape pays: the haul, times the tier's multiple, times
+ *  how cleanly it was done. */
+export function escapeReward(tier, turtle, misses) {
+  const grade = ESCAPE_GRADE[Math.min(misses, ESCAPE_GRADE.length - 1)];
+  return Math.round(questHaul(tier, turtle) * (ESCAPE_MULT[tier.id] || 2) * grade);
+}
 
 /**
  * The cost of the NEXT rank, indexed by current rank (1-based).
@@ -253,9 +322,10 @@ export function mishapChance(tier, t) {
  */
 export function resolveQuest(tier, t, rand = Math.random) {
   const full = questHaul(tier, t);
-  if (rand() >= mishapChance(tier, t)) return { coins: full, mishap: false, lost: 0 };
-  const lost = Math.round(full * MISHAP_LOSS[ranks(t).shell - 1]);
-  return { coins: Math.max(0, full - lost), mishap: true, lost };
+  if (rand() >= mishapChance(tier, t)) return { coins: full, captured: false };
+  // He has been taken. Nothing is paid yet — the haul is what is at stake in
+  // the escape, and it is won or lost there rather than here.
+  return { coins: 0, captured: true, atStake: full };
 }
 
 /**
@@ -268,6 +338,15 @@ export function resolveQuest(tier, t, rand = Math.random) {
  */
 export const MAX_QUEST_HAUL = Math.max(
   ...QUEST_TIERS.map(t => Math.round(t.haul * FORTUNE_MULT[MAX_RANK - 1])));
+
+/**
+ * The most a single ESCAPE could pay: the dearest tier at full Fortune, times
+ * its multiple, cleanly done. Mirrored by the rules, so the two must agree or
+ * a maxed turtle's best rescue would be silently refused — which would look
+ * like the game breaking for exactly the player who had invested most.
+ */
+export const MAX_ESCAPE = Math.round(
+  Math.max(...QUEST_TIERS.map(t => t.haul * FORTUNE_MULT[MAX_RANK - 1] * (ESCAPE_MULT[t.id] || 2))));
 
 /** The most a single collection could ever legitimately pay: a full satchel at
  *  full ranks. Also mirrored by the rules. */
@@ -436,6 +515,67 @@ export function questRemaining(turtle, now = Date.now()) {
 export const questDone = (turtle, now = Date.now()) =>
   !!turtle?.quest && questRemaining(turtle, now) === 0 && !!tsMillis(turtle.quest.startedAt);
 
+/** Is he being held? A captured quest stays on the doc until it is resolved,
+ *  which is what stops closing the app being a way to dodge the minigame. */
+export const isCaptured = (turtle) => !!turtle?.quest?.captured;
+
+/** Has the one rescue attempt been spent? See markAttempt for why there is
+ *  only one. */
+export const escapeSpent = (turtle) => !!turtle?.quest?.tried;
+
+/**
+ * Record that he has been taken, BEFORE the minigame is played.
+ *
+ * This write is what makes the capture real rather than a coin flip the client
+ * can re-roll: once it lands, the quest sits on the document as captured and
+ * the only ways out are the minigame or giving up. Without it, a player who
+ * disliked the roll could close the app and claim again for a different one.
+ */
+export async function markCaptured(uid, turtle) {
+  await updateDoc(turtleRef(uid), { quest: { ...turtle.quest, captured: true } });
+}
+
+/**
+ * Spend the one attempt, BEFORE the first lock is picked.
+ *
+ * ONE GO, AND WALKING AWAY IS LOSING. That is not a punishment for its own
+ * sake — it is the only thing that gives the minigame stakes. If the attempt
+ * were recorded on the way OUT, a player could close the app the instant a
+ * lock went wrong and start again, and would simply retry until they won every
+ * time. Every rescue would pay the top multiple and the risk printed on the
+ * quest board would be theatre.
+ *
+ * So it is written first, and the screen says so plainly before you tap.
+ */
+export async function markAttempt(uid, turtle) {
+  await updateDoc(turtleRef(uid), { quest: { ...turtle.quest, captured: true, tried: true } });
+}
+
+/**
+ * Finish a capture: he is freed, or he is not.
+ *
+ * `misses` is how many locks were fumbled; null means the attempt was
+ * abandoned or lost outright, which pays nothing.
+ */
+export async function resolveEscape(uid, turtle, misses) {
+  const tier = tierById(turtle?.quest?.tier);
+  if (!tier) throw new Error('He is not out');
+  const freed = misses !== null && misses < ESCAPE_LIVES;
+  const coins = freed ? escapeReward(tier, turtle, misses) : 0;
+  await updateDoc(turtleRef(uid), { quest: null, collectedAt: serverTimestamp() });
+  if (coins > 0) {
+    await updateDoc(doc(db, 'users', uid), {
+      coins: increment(coins),
+      ttEscapeAt: serverTimestamp(),
+    });
+    logCoins({
+      uid, source: 'turtleEscape', amount: coins,
+      detail: `Freed from the ${tier.name}${misses === 0 ? ' — clean escape' : ''}`,
+    });
+  }
+  return { freed, coins, tier, misses };
+}
+
 /**
  * Bring him home and bank the haul. Rolls the outcome, clears the quest, pays.
  *
@@ -446,16 +586,21 @@ export async function claimQuest(uid, turtle, rand = Math.random) {
   if (!tier) throw new Error('He is not on a quest');
   if (!questDone(turtle)) throw new Error('He is still out');
   const result = resolveQuest(tier, turtle, rand);
+
+  // TAKEN. Nothing is cleared and nothing is paid — the quest stays on the
+  // document as captured, and the haul is what is at stake in the minigame.
+  if (result.captured) {
+    await markCaptured(uid, turtle);
+    return { ...result, tier };
+  }
+
   await updateDoc(turtleRef(uid), { quest: null, collectedAt: serverTimestamp() });
   if (result.coins > 0) {
     await updateDoc(doc(db, 'users', uid), {
       coins: increment(result.coins),
       ttQuestAt: serverTimestamp(),
     });
-    logCoins({
-      uid, source: 'turtleQuest', amount: result.coins,
-      detail: result.mishap ? `${tier.name} — mishap on the road` : tier.name,
-    });
+    logCoins({ uid, source: 'turtleQuest', amount: result.coins, detail: tier.name });
   }
   return { ...result, tier };
 }

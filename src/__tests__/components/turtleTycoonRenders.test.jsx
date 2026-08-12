@@ -41,6 +41,11 @@ vi.mock('../../utils/turtle', async (importOriginal) => {
     startQuest: async (uid, t, tier) => { h.calls.push(['start', tier.id]); },
     claimQuest: async () => { h.calls.push(['claim']); return { coins: 900, mishap: false, lost: 0, tier: real.tierById('day') }; },
     upgradeTrack: async (uid, t, id) => { h.calls.push(['upgrade', id]); return 2; },
+    markAttempt: async () => { h.calls.push(['attempt']); },
+    resolveEscape: async (uid, t, misses) => {
+      h.calls.push(['escape', misses]);
+      return { freed: misses !== null, coins: misses !== null ? 90000 : 0, tier: real.tierById('epic'), misses };
+    },
   };
 });
 
@@ -136,6 +141,63 @@ describe('at home', () => {
     render(<TurtleTycoonGame />);
     fireEvent.click(screen.getByText('Turtle'));
     await waitFor(() => expect(document.querySelectorAll('.tt-swatch').length).toBeGreaterThan(3));
+  });
+});
+
+describe('captured', () => {
+  const HELD = { tier: 'epic', startedAt: { toMillis: () => Date.now() - 30 * HOUR }, ms: 24 * HOUR };
+
+  it('takes over the whole screen — there is nothing else to do', async () => {
+    h.turtle = turtle({ quest: { ...HELD, captured: true } });
+    render(<TurtleTycoonGame />);
+    await waitFor(() => expect(body()).toMatch(/has been taken/i));
+    expect(body(), 'it still offered the quest board').not.toMatch(/Great Voyage.*Send/s);
+    expect(screen.queryByText('Quests'), 'the tabs are still there').toBeNull();
+  });
+
+  it('WARNS that it is one attempt before spending it', async () => {
+    // The whole design rests on walking away counting as losing. That is only
+    // fair if it is said before the tap, not discovered after it.
+    h.turtle = turtle({ quest: { ...HELD, captured: true } });
+    render(<TurtleTycoonGame />);
+    await waitFor(() => expect(body()).toMatch(/One attempt/i));
+    expect(body()).toMatch(/leaving before it is finished counts as failing/i);
+  });
+
+  it('records the attempt BEFORE the minigame starts', async () => {
+    // If the attempt were recorded on the way out, closing the app after a bad
+    // lock would be a free retry, and every rescue would pay the top multiple.
+    h.turtle = turtle({ quest: { ...HELD, captured: true } });
+    render(<TurtleTycoonGame />);
+    await waitFor(() => expect(screen.getByText('Go and get him')).toBeTruthy());
+    fireEvent.click(screen.getByText('Go and get him'));
+    await waitFor(() => expect(h.calls).toContainEqual(['attempt']));
+    await waitFor(() => expect(screen.getByText('Pick the lock')).toBeTruthy());
+  });
+
+  it('honours a spent attempt rather than handing back a second go', async () => {
+    h.turtle = turtle({ quest: { ...HELD, captured: true, tried: true } });
+    render(<TurtleTycoonGame />);
+    await waitFor(() => expect(body()).toMatch(/already spent/i));
+    expect(screen.queryByText('Go and get him'), 'it offered another go').toBeNull();
+  });
+
+  it('lets you walk away, and pays nothing for it', async () => {
+    h.turtle = turtle({ quest: { ...HELD, captured: true } });
+    render(<TurtleTycoonGame />);
+    await waitFor(() => expect(screen.getByText(/Leave him/)).toBeTruthy());
+    fireEvent.click(screen.getByText(/Leave him/));
+    await waitFor(() => expect(h.calls).toContainEqual(['escape', null]));
+  });
+
+  it('shows the locks, the lives and what is at stake', async () => {
+    h.turtle = turtle({ quest: { ...HELD, captured: true } });
+    render(<TurtleTycoonGame />);
+    fireEvent.click(await screen.findByText('Go and get him'));
+    await waitFor(() => expect(body()).toMatch(/Lock 1 \/ 3/));
+    expect(document.querySelectorAll('.tt-lives b.on').length).toBe(3);
+    expect(document.querySelector('.tt-bar-zone')).toBeTruthy();
+    expect(document.querySelector('.tt-bar-needle')).toBeTruthy();
   });
 });
 
