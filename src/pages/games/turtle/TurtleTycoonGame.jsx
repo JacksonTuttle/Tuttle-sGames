@@ -25,6 +25,7 @@ import TurtleRules from './TurtleRules';
 import EscapeGame from './EscapeGame';
 import SpinWheel, { SPIN_MS } from './SpinWheel';
 import TurtleTutorial from './TurtleTutorial';
+import HuntTab from './HuntTab';
 import {
   TRACKS, SHELL_COLORS, PATTERNS, MAX_RANK, MAX_NAME_LEN,
   listenTurtle, createTurtle, customizeTurtle, collectSatchel, startQuest,
@@ -76,6 +77,7 @@ export default function TurtleTycoonGame() {
 
   const [turtle, setTurtle] = useState(undefined);   // undefined = still loading
   const [coins, setCoins] = useState(STARTING_COINS);
+  const [userDoc, setUserDoc] = useState({});
   // Lazy initialiser: `useState(Date.now())` reads the clock during render,
   // which React counts as impure — the value would change on a re-render that
   // was meant to be free. The function form runs once, at mount.
@@ -110,7 +112,7 @@ export default function TurtleTycoonGame() {
   const [tour, setTour] = useState(false);
 
   useEffect(() => listenTurtle(uid, setTurtle), [uid]);
-  useEffect(() => listenUserCoins(uid, d => setCoins(d.coins)), [uid]);
+  useEffect(() => listenUserCoins(uid, d => { setCoins(d.coins); setUserDoc(d); }), [uid]);
 
   /**
    * WHAT HAPPENED WHILE YOU WERE AWAY.
@@ -433,7 +435,8 @@ export default function TurtleTycoonGame() {
       />
 
       <div className="tt-tabs">
-        {[['quests', 'Quests'], ['upgrades', 'Upgrades'], ['finds', 'Finds'], ['look', 'Turtle']].map(([k, label]) => (
+        {[['quests', 'Quests'], ['hunt', 'Hunt'], ['upgrades', 'Upgrades'],
+          ['finds', 'Finds'], ['look', 'Turtle']].map(([k, label]) => (
           <button key={k} className={`tt-tab ${tab === k ? 'on' : ''}`} onClick={() => setTab(k)}>
             {label}
           </button>
@@ -512,6 +515,10 @@ export default function TurtleTycoonGame() {
           })}
           <Prestige turtle={turtle} busy={busy} onAsk={() => setConfirmPrestige(true)} />
         </div>
+      )}
+
+      {tab === 'hunt' && (
+        <HuntTab uid={uid} turtle={turtle} coins={coins} userDoc={userDoc} say={say} />
       )}
 
       {tab === 'finds' && (

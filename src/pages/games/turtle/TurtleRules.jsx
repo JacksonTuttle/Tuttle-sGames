@@ -120,6 +120,23 @@ export default function TurtleRules() {
         than you had.
       </p>
 
+      <h3>The hunt</h3>
+      <p>
+        Your turtle earns by being <strong>patient</strong>. The tiger earns by you being
+        <strong> here</strong>. He fights on his own whether the app is open or not, and
+        tapping the creature makes him hit far faster — so the best time to hunt is while
+        a long quest is running and there is nothing else to do.
+      </p>
+      <p>
+        He wakes once your <strong>first quest comes home</strong>. One thing at a time.
+      </p>
+      <p>
+        The hunt has its own daily limit, and it is deliberately smaller than the
+        turtle's earnings — it is the <em>gap</em> a turtle leaves rather than a second
+        income. Somebody who chains quests perfectly gains little from it; somebody who
+        checks in twice a day closes most of the difference by playing.
+      </p>
+
       <h3>Ranks are earned, not just bought</h3>
       <p>
         Every rank costs coins <em>and</em> asks that your turtle has actually brought

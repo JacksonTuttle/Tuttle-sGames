@@ -714,10 +714,10 @@ service cloud.firestore {
       let earned = after.get('tgEarnedToday', 0);
       return request.time == after.get('tgAt', timestamp.date(1970, 1, 1))
         && dCoins > 0
-        && dCoins <= 100000
+        && dCoins <= 30000
         && dCoins * 1000 <= elapsedMs * 50
         && earned == prevEarned + dCoins
-        && earned <= 100000;
+        && earned <= 30000;
     }
 
     // BUYING A RANK. Coins may only go DOWN, so like the turtle's upgrade this
@@ -1513,6 +1513,7 @@ service cloud.firestore {
         && !('artifacts' in request.resource.data)
         && !('charms' in request.resource.data)
         && !('staffAt' in request.resource.data)
+        && !('huntName' in request.resource.data)
         && request.resource.data.get('fortune', 0) == 1
         && request.resource.data.get('speed', 0) == 1
         && request.resource.data.get('shell', 0) == 1
@@ -1528,7 +1529,8 @@ service cloud.firestore {
         && (isTurtleLook() || isTurtleQuestStart() || isTurtleQuestEnd()
             || isTurtleCollect() || isTurtleUpgrade() || isTurtleCapture()
             || isTurtleFreeRank() || isTurtlePrestige() || isTurtleRush()
-            || isTurtleCharm() || isTurtleStaff());
+            || isTurtleCharm() || isTurtleStaff()
+            || isHuntWake() || isHuntClaim() || isHuntUpgrade());
 
       // AN ADMIN MAY WRITE ANY STATE, and this is the one deliberate hole in
       // the whole feature. It exists because the game is built out of real
@@ -1546,69 +1548,6 @@ service cloud.firestore {
       allow update: if isAdminEmail();
 
       allow delete: if isAdminEmail();
-    }
-
-    // ── TIGER ────────────────────────────────────────────────────────────────
-    // tigers/{uid} — one per player, and off the user document for the same
-    // reason the turtle is: that dispatcher has twice hit Firestore's
-    // 1000-expression budget, and a second whole game hanging off it would
-    // make every golf hole pay for tiger validation too.
-    //
-    // Almost nothing here needs guarding. The combat is not verified (see the
-    // header of src/utils/tiger.js), so this document holds no number worth
-    // forging — `kills` is a counter for the screen and buys nothing. The
-    // money is bounded entirely on the user document.
-    match /tigers/{ownerUid} {
-      allow read: if request.auth != null
-        && (request.auth.uid == ownerUid || isAdminEmail());
-
-      // Hatching. Every rank pinned to 1, so the cheapest exploit — simply
-      // creating a maxed tiger — is not available.
-      allow create: if request.auth != null && !isGuest()
-        && request.auth.uid == ownerUid
-        && request.resource.data.keys().hasOnly(
-             ['name', 'power', 'speed', 'fury', 'kills', 'claimedAt', 'createdAt'])
-        && request.resource.data.get('power', 0) == 1
-        && request.resource.data.get('speed', 0) == 1
-        && request.resource.data.get('fury', 0) == 1
-        && request.resource.data.get('kills', -1) == 0
-        && request.resource.data.get('claimedAt', timestamp.date(1970, 1, 1)) == request.time
-        && request.resource.data.get('createdAt', timestamp.date(1970, 1, 1)) == request.time
-        && request.resource.data.get('name', '').size() > 0
-        && request.resource.data.get('name', '').size() <= 16;
-
-      allow update: if request.auth != null && !isGuest()
-        && request.auth.uid == ownerUid
-        && (isTigerClaim() || isTigerUpgrade());
-
-      // Same admin hole, same reason — see the note on the turtle's.
-      allow update: if isAdminEmail();
-
-      allow delete: if isAdminEmail();
-    }
-
-    // Banking a pile. Only the stamp and the kill counter move; what it is
-    // worth is decided on the user document, where the coins are.
-    function isTigerClaim() {
-      return request.resource.data.diff(resource.data).affectedKeys()
-               .hasOnly(['claimedAt', 'kills'])
-        && request.resource.data.get('claimedAt', timestamp.date(1970, 1, 1)) == request.time
-        && request.resource.data.get('kills', 0) >= resource.data.get('kills', 0);
-    }
-
-    // One track, up by one, in range. Same shape as the turtle's.
-    function isTigerUpgrade() {
-      let k = request.resource.data.diff(resource.data).affectedKeys();
-      return k.hasOnly(['power', 'speed', 'fury'])
-        && k.size() == 1
-        && tigerRankStep('power') && tigerRankStep('speed') && tigerRankStep('fury');
-    }
-
-    function tigerRankStep(field) {
-      let before = resource.data.get(field, 1);
-      let after = request.resource.data.get(field, 1);
-      return after == before
-        || (after == before + 1 && after >= 1 && after <= 10);
     }
 
     // ── BATTLES ──────────────────────────────────────────────────────────────
@@ -1875,6 +1814,58 @@ service cloud.firestore {
         && nq.get('ms', 0) >= 0
         && nq.get('ms', 0) <= q.get('ms', 0)
         && nq.get('ms', 0) >= q.get('ms', 0) - 43200000;
+    }
+
+    /**
+     * THE HUNT — the tycoon's active limb, on the same document as its passive
+     * one.
+     *
+     * It had its own collection when it was its own game. One game means one
+     * document, and the fields are prefixed `hunt` because `speed` already
+     * means something else here: two tracks called Speed on one object is a
+     * bug waiting for somebody to write the wrong one.
+     *
+     * The combat is not verified and cannot be — a tap has no server-visible
+     * clock. Nothing here knows about combat; the money is bounded on the user
+     * document by a rate and a daily total, and that is the whole of it.
+     */
+    function isHuntWake() {
+      return request.resource.data.diff(resource.data).affectedKeys()
+               .hasOnly(['huntName', 'huntPower', 'huntSpeed', 'huntFury',
+                         'huntKills', 'huntAt'])
+        && request.resource.data.get('huntPower', 0) == 1
+        && request.resource.data.get('huntSpeed', 0) == 1
+        && request.resource.data.get('huntFury', 0) == 1
+        && request.resource.data.get('huntKills', -1) == 0
+        && request.resource.data.get('huntName', '').size() > 0
+        && request.resource.data.get('huntName', '').size() <= 16
+        && request.resource.data.get('huntAt', timestamp.date(1970, 1, 1)) == request.time;
+    }
+
+    // Banking a pile. Only the stamp and the kill counter move; what it is
+    // worth is decided on the user document, where the coins are.
+    function isHuntClaim() {
+      return request.resource.data.diff(resource.data).affectedKeys()
+               .hasOnly(['huntAt', 'huntKills'])
+        && request.resource.data.get('huntAt', timestamp.date(1970, 1, 1)) == request.time
+        && request.resource.data.get('huntKills', 0) >= resource.data.get('huntKills', 0);
+    }
+
+    // One track, up by one, in range — and never the turtle's own tracks,
+    // which is what the prefix is for.
+    function isHuntUpgrade() {
+      let k = request.resource.data.diff(resource.data).affectedKeys();
+      return k.hasOnly(['huntPower', 'huntSpeed', 'huntFury'])
+        && k.size() == 1
+        && huntRankStep('huntPower') && huntRankStep('huntSpeed')
+        && huntRankStep('huntFury');
+    }
+
+    function huntRankStep(field) {
+      let before = resource.data.get(field, 1);
+      let after = request.resource.data.get(field, 1);
+      return after == before
+        || (after == before + 1 && after >= 1 && after <= 10);
     }
 
     /**

@@ -1,0 +1,318 @@
+/**
+ * HuntTab — the tycoon's active limb.
+ *
+ * The turtle converts TIME into coins: it earns while you are away and asks
+ * you to be patient. This converts ATTENTION: it earns while you are watching
+ * and asks you to be present. They are two halves of one game rather than two
+ * games, which is why this is a tab and not a screen you navigate to — the
+ * best moment to hunt is while a twelve-hour quest is running, and that is
+ * precisely the dead time the turtle used to have nothing to fill.
+ *
+ * IT UNLOCKS RATHER THAN BEING THERE FROM THE START. A new player already has
+ * a satchel, a quest board, upgrades, milestones, chests, prestige and a wheel
+ * to learn; dropping a second full system on the hatchery would bury all of
+ * it. So the tiger wakes when the first quest comes home, and arrives as a
+ * reward for having learned the first loop.
+ *
+ * HOW COINS GET FROM A KILL TO A BALANCE, which is the only complicated part.
+ * They accumulate LOCALLY and are banked on a timer. A write per kill would be
+ * one every second and a half, and would fall foul of the server's rate
+ * ceiling anyway — that ceiling is coins per elapsed second, so lots of small
+ * frequent claims are fine and one big instant one is not. The pile is also
+ * banked when the tab goes away, so switching to Quests mid-fight does not
+ * throw the session out.
+ */
+import { useState, useEffect, useRef, useCallback } from 'react';
+import Tiger from '../../../components/Tiger';
+import {
+  TRACKS, MAX_RANK, MAX_NAME_LEN,
+  createTiger, claimCoins, upgradeTrack, huntAwake,
+  tapDamage, swingDamage, swingInterval, critChance, critMult,
+  creatureHp, coinsPerKill, foeAt, idleCoins, idleCap, dailyBudget,
+  remainingToday, earnedToday, upgradeCost, ranks, tsMillis, validateTigerName,
+} from '../../../utils/tiger';
+import './Hunt.css';
+
+const n = (x) => Math.round(x).toLocaleString();
+
+/** How often the pending pile is banked. Small and frequent is what the
+ *  server's rate ceiling is shaped for. */
+const BANK_EVERY_MS = 15000;
+
+export default function HuntTab({ uid, turtle, coins, userDoc, say }) {
+  const awake = huntAwake(turtle);
+  const [busy, setBusy] = useState(false);
+  const [view, setView] = useState('fight');
+  const [hp, setHp] = useState(null);
+  const [hits, setHits] = useState([]);
+  const [pending, setPending] = useState(0);
+  // Derived rather than stored. It is a pure function of the turtle and the
+  // clock, and holding it in state meant setting state synchronously inside an
+  // effect — the cascading-render pattern the lint rules refuse. A flag is
+  // enough to hide it once it has been taken.
+  const [idleTaken, setIdleTaken] = useState(false);
+  const [striking, setStriking] = useState(false);
+
+  // The fight reads these from refs: the swing timer is set up once and must
+  // see current values without being torn down every time a number changes.
+  const tigerRef = useRef(null);
+  const hpRef = useRef(0);
+  const pendingRef = useRef(0);
+  const killsRef = useRef(0);
+  const userRef = useRef({});
+  // Kept in sync by an effect rather than assigned during render. Writing a
+  // ref while rendering is the cascading-render pattern the lint rules refuse,
+  // and the swing timer only ever reads these after a commit anyway.
+  useEffect(() => { tigerRef.current = awake ? turtle : null; }, [awake, turtle]);
+  useEffect(() => { userRef.current = userDoc || {}; }, [userDoc]);
+
+  useEffect(() => {
+    if (!awake) return;
+    if (hpRef.current <= 0) {
+      hpRef.current = creatureHp(turtle);
+      setHp(hpRef.current);
+    }
+  }, [awake, turtle]);
+
+  /** Bank whatever has piled up. Safe to call with nothing pending. */
+  const bank = useCallback(async () => {
+    const amount = pendingRef.current;
+    const kills = killsRef.current;
+    if (amount <= 0 || !tigerRef.current) return;
+    pendingRef.current = 0;
+    killsRef.current = 0;
+    setPending(0);
+    try {
+      await claimCoins(uid, tigerRef.current, amount, userRef.current, kills);
+    } catch {
+      // Silent on purpose: a failed bank is not something the player can act
+      // on mid-fight, and a toast every fifteen seconds on a bad connection is
+      // worse than the lost coins.
+    }
+  }, [uid]);
+
+  useEffect(() => {
+    const id = setInterval(bank, BANK_EVERY_MS);
+    return () => { clearInterval(id); bank(); };
+  }, [bank]);
+
+  /** Land a hit. Shared by his swings and your taps. */
+  const strike = useCallback((damage, crit, fromTap) => {
+    const t = tigerRef.current;
+    if (!t) return;
+    const room = remainingToday(t, userRef.current) - pendingRef.current;
+    hpRef.current -= damage;
+
+    setHits(h => [...h.slice(-6), { id: Math.random(), damage, crit, fromTap }]);
+    if (hpRef.current > 0) { setHp(hpRef.current); return; }
+
+    // Down. Pay for it — unless the day is spent, in which case he keeps
+    // fighting for nothing rather than the screen seizing up.
+    killsRef.current += 1;
+    if (room > 0) {
+      pendingRef.current += Math.min(coinsPerKill(t), room);
+      setPending(pendingRef.current);
+    }
+    hpRef.current = creatureHp(t);
+    setHp(hpRef.current);
+  }, []);
+
+  // HIS OWN SWINGS. Rebuilt only when the interval itself changes.
+  const interval = awake ? swingInterval(turtle) : 0;
+  useEffect(() => {
+    if (!interval) return undefined;
+    const id = setInterval(() => {
+      const t = tigerRef.current;
+      if (!t) return;
+      const crit = Math.random() < critChance(t);
+      strike(Math.round(swingDamage(t) * (crit ? critMult(t) : 1)), crit, false);
+    }, interval);
+    return () => clearInterval(id);
+  }, [interval, strike]);
+
+  const onTap = () => {
+    const t = tigerRef.current;
+    if (!t) return;
+    setStriking(true);
+    setTimeout(() => setStriking(false), 220);
+    const crit = Math.random() < critChance(t);
+    strike(Math.round(tapDamage(t) * (crit ? critMult(t) : 1)), crit, true);
+  };
+
+  const doCollectIdle = async () => {
+    setBusy(true);
+    try {
+      const got = await claimCoins(uid, turtle, idle, userDoc, 0);
+      setIdleTaken(true);
+      say(got > 0 ? `+${n(got)} coins while you were away` : 'Nothing waiting');
+    } catch (e) { say(e?.message || 'Could not collect'); }
+    setBusy(false);
+  };
+
+  const doUpgrade = async (track) => {
+    setBusy(true);
+    try {
+      await bank();
+      const rank = await upgradeTrack(uid, turtle, track.id);
+      say(`${track.name} is now rank ${rank}`);
+    } catch (e) { say(e?.message || 'Could not upgrade'); }
+    setBusy(false);
+  };
+
+  if (!awake) return <Waking uid={uid} turtle={turtle} say={say} />;
+
+  const foe = foeAt(turtle.huntKills || 0);
+  const max = creatureHp(turtle);
+  const spentToday = earnedToday(userDoc);
+  const budget = dailyBudget(turtle);
+  const capped = remainingToday(turtle, userDoc) <= 0;
+  const idle = idleTaken ? 0 : idleCoins(turtle, tsMillis(turtle.huntAt));
+
+  return (
+    <div className="hunt">
+      <div className="tg-arena">
+        <Tiger coat="amber" mood={striking ? 'strike' : 'hunt'} size={150} />
+        <div className="tg-foe-name">{foe.name}</div>
+        <button className="tg-foe" onClick={onTap} aria-label={`Strike the ${foe.name}`}>
+          <span className="tg-foe-icon">{foe.icon}</span>
+          {hits.map(h => (
+            <span key={h.id} className={`tg-hit ${h.crit ? 'crit' : ''} ${h.fromTap ? 'tap' : ''}`}>
+              {n(h.damage)}{h.crit ? '!' : ''}
+            </span>
+          ))}
+        </button>
+        <div className="tg-hpbar">
+          <div className="tg-hpfill" style={{ width: `${Math.max(0, ((hp ?? max) / max) * 100)}%` }} />
+        </div>
+        <div className="tg-hp-text">{n(Math.max(0, hp ?? max))} / {n(max)}</div>
+        <div className="tg-tapnote">
+          Tap the creature — each of your hits lands for {n(tapDamage(turtle))}.
+        </div>
+      </div>
+
+      <div className="tt-panel">
+        <div className="tt-row">
+          <span className="tt-label">🐯 {turtle.huntName}</span>
+          <span className="tt-value">{n(turtle.huntKills || 0)} felled</span>
+        </div>
+        <div className="tt-row">
+          <span className="tt-note">Hunted today</span>
+          <span className="tt-value">{n(spentToday)} <em>/ {n(budget)}</em></span>
+        </div>
+        <div className="tg-bar">
+          <div className="tg-barfill" style={{ width: `${Math.min(100, (spentToday / budget) * 100)}%` }} />
+        </div>
+        <div className="tt-note">
+          {capped
+            ? 'Today’s hunting is done. He keeps fighting, but the coins start again tomorrow.'
+            : pending > 0
+              ? `${n(pending)} coins not banked yet — they go in on their own.`
+              : 'Coins bank themselves as you fight. Your turtle earns separately, on his own clock.'}
+        </div>
+      </div>
+
+      {idle > 0 && (
+        <div className="tt-panel">
+          <div className="tt-row">
+            <span className="tt-label">🌙 While you were away</span>
+            <span className="tt-value">{n(idle)} <em>/ {n(idleCap(turtle))}</em></span>
+          </div>
+          <button className="tt-btn tt-primary" disabled={busy} onClick={doCollectIdle}>
+            Collect {n(idle)} coins
+          </button>
+        </div>
+      )}
+
+      <div className="hunt-views">
+        {[['fight', 'Fight'], ['upgrades', 'Claws']].map(([k, label]) => (
+          <button key={k} className={`tt-tab ${view === k ? 'on' : ''}`} onClick={() => setView(k)}>
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {view === 'upgrades' && TRACKS.map(track => {
+        const rank = ranks(turtle)[track.id];
+        const cost = upgradeCost(rank);
+        const maxed = cost === null;
+        return (
+          <div key={track.id} className="tt-panel">
+            <div className="tt-row">
+              <span className="tt-label">{track.icon} {track.name}</span>
+              <span className="tt-rank">Rank {rank}<em> / {MAX_RANK}</em></span>
+            </div>
+            <div className="tg-bar">
+              <div className="tg-barfill" style={{ width: `${(rank / MAX_RANK) * 100}%` }} />
+            </div>
+            <div className="tt-note">{track.desc}</div>
+            <button className="tt-btn" disabled={busy || maxed || coins < cost}
+              onClick={() => doUpgrade(track)}>
+              {maxed ? 'Fully upgraded'
+                : coins < cost ? `Needs 🪙 ${n(cost)}`
+                : `Upgrade — 🪙 ${n(cost)}`}
+            </button>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Naming him, which is the whole of setup — and which only appears once the
+ *  turtle has brought a quest home. */
+function Waking({ uid, turtle, say }) {
+  const [name, setName] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState(null);
+  // The unlock. Anything he has ever brought home counts, so the tab appears
+  // the first time a quest or a satchel pays out.
+  const earned = Math.max(0, Math.round(turtle?.lifetime || 0));
+  const ready = earned > 0;
+
+  const start = async () => {
+    const bad = validateTigerName(name);
+    if (bad) { setErr(bad); return; }
+    setBusy(true);
+    try { await createTiger(uid, name); say('He is awake'); }
+    catch (e) { setErr(e?.message || 'Could not do that'); setBusy(false); }
+  };
+
+  if (!ready) {
+    return (
+      <div className="tt-panel tt-teach">
+        <div className="tt-teach-title">Something is watching the camp</div>
+        <div className="tt-note">
+          Bring your first quest home and it will show itself. One thing at a time.
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="hunt">
+      <div className="tg-arena">
+        <Tiger coat="amber" mood="idle" size={170} />
+      </div>
+      <div className="tt-panel">
+        <div className="tt-teach-title">A tiger has come out of the trees</div>
+        <input className="tt-input" value={name} maxLength={MAX_NAME_LEN}
+          placeholder="Name him" onChange={e => { setName(e.target.value); setErr(null); }} />
+        {err && <div className="tt-err">{err}</div>}
+        <button className="tt-btn tt-primary" disabled={busy} onClick={start}>
+          {busy ? 'Taming…' : 'Take him in'}
+        </button>
+      </div>
+      <div className="tt-panel tt-teach">
+        <div className="tt-teach-title">How this half works</div>
+        <div className="tt-teach-row"><span>⚔️</span><p>
+          He fights on his own, forever — whether the app is open or not. Your turtle
+          earns by being <b>patient</b>; the tiger earns by you being <b>here</b>.
+        </p></div>
+        <div className="tt-teach-row"><span>👆</span><p>
+          <b>Tap the creature to hit it yourself.</b> Best done while your turtle is out
+          on a long road and there is nothing else to do.
+        </p></div>
+      </div>
+    </div>
+  );
+}

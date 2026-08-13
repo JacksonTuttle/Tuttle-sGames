@@ -43,7 +43,7 @@ export const HIDDEN_FOR_NON_ADMIN = ['test-admin', 'disabled'];
 // Hidden even from beta users
 export const HIDDEN_FOR_BETA = ['disabled'];
 
-const DEFAULT_STATUS = { blackjack: 'test-admin', dailyGolf: 'test-admin', dailyRacer: 'test-admin', craps: 'test-admin', grandPrix: 'test-admin', roulette: 'test-admin', slots: 'test-admin', dailyWordHunt: 'test-admin', turtleTycoon: 'test-admin', tigerClaws: 'test-admin' };
+const DEFAULT_STATUS = { blackjack: 'test-admin', dailyGolf: 'test-admin', dailyRacer: 'test-admin', craps: 'test-admin', grandPrix: 'test-admin', roulette: 'test-admin', slots: 'test-admin', dailyWordHunt: 'test-admin', turtleTycoon: 'test-admin' };
 
 const VIEW_AS_PLAYER_KEY = 'viewAsPlayer';
 

@@ -22,7 +22,6 @@ export const GAME_LABELS = {
   slots: 'Tuttle Slot Time',
   dailyGolf: 'Golf',
   turtleTycoon: 'Turtle Tycoon',
-  tigerClaws: 'Tiger Claws',
   dailyRacer: 'Daily Racer',
   wordHunt: 'Word Hunt',
   // Same game, second key: 'wordHunt' is what a friend's status is written

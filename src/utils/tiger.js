@@ -35,20 +35,49 @@
  * simulation can be as elaborate as it likes on the client — crits, waves,
  * whatever — because none of it is load-bearing. Only the two numbers are.
  *
- * WHERE THIS SITS IN THE ECONOMY: a fully-upgraded tiger is worth about
- * 100,000 coins a day, deliberately the same slot as a fully-upgraded turtle.
- * Idle alone gets you about 40% of that; playing actively gets you the rest.
- * So tapping is worth roughly two and a half times leaving it alone, which is
- * enough to make active play matter without making it compulsory.
+ * WHERE THIS SITS IN THE ECONOMY — and it moved when the hunt stopped being
+ * its own game.
+ *
+ * It used to be worth 100,000 a day on its own, the same slot as a maxed
+ * turtle, because it WAS a separate game and a separate game that pays nothing
+ * is not one. Folded into the tycoon that would have been a straight doubling:
+ * one game paying 200,000 a day, twice what everything else was balanced
+ * against.
+ *
+ * So the two halves share one allowance now. The turtle converts TIME into
+ * coins and the hunt converts ATTENTION, and between them the tycoon is worth
+ * near 144,000 a day — about a quarter more than a perfectly-played maxed
+ * turtle made alone.
+ *
+ * BEING PRECISE ABOUT WHAT "SHARED" MEANS HERE, because it is not a live
+ * shared counter. Making it one would mean every turtle payout — idle, quest,
+ * escape, battle — also stamping a common daily total, which is four more
+ * rules clauses on a document whose ruleset is already the second largest in
+ * the app. Instead the hunt's own ceiling is set to the GAP: what a turtle
+ * realistically leaves on the table by not being checked on every two hours.
+ *
+ * The effect is the one that was wanted. A player who chains quests perfectly
+ * gains little from hunting; a player who checks in twice a day closes most of
+ * the difference by playing. The hunt is the catch-up limb, which is exactly
+ * what an active half should be.
  */
 import {
-  doc, getDoc, setDoc, updateDoc, deleteDoc, onSnapshot, serverTimestamp, increment,
+  doc, getDoc, updateDoc, serverTimestamp, increment,
 } from 'firebase/firestore';
 import { db } from '../firebase';
 import { isGuest } from './guest';
 import { logCoins } from './coinLog';
 
-export const TIGER_GAME_KEY = 'tigerClaws';
+/**
+ * THE HUNT LIVES ON THE TURTLE'S DOCUMENT.
+ *
+ * It had its own collection when it was its own game. One game means one
+ * document: a player has a turtle, and the turtle's owner also has a tiger.
+ * Fields are prefixed `hunt` because `speed` already means something else on
+ * this document and two tracks called Speed on one object is a bug waiting for
+ * somebody to write the wrong one.
+ */
+export const HUNT_UNLOCK_NOTE = 'Bring a quest home to wake him';
 
 // ── UPGRADES ────────────────────────────────────────────────────────────────
 
@@ -90,10 +119,18 @@ function clampRank(r) {
 }
 
 export const ranks = (t = {}) => ({
-  power: clampRank(t.power),
-  speed: clampRank(t.speed),
-  fury: clampRank(t.fury),
+  power: clampRank(t.huntPower),
+  speed: clampRank(t.huntSpeed),
+  fury: clampRank(t.huntFury),
 });
+
+/** The document field a track is stored in. Prefixed, because the turtle's own
+ *  Speed sits on the same document and must never be moved by mistake. */
+export const trackField = (id) => `hunt${id.charAt(0).toUpperCase()}${id.slice(1)}`;
+
+/** Has the hunt been woken yet? It unlocks on the first quest brought home, so
+ *  a new player learns the turtle before a second system lands on them. */
+export const huntAwake = (t) => !!t?.huntName;
 
 const mult = (rank) => TRACK_MULT[clampRank(rank) - 1];
 
@@ -183,7 +220,20 @@ export const foeAt = (kills) => FOES[Math.abs(Math.floor(kills)) % FOES.length];
  * A fresh tiger is worth about 2,000, which is roughly a good round of golf.
  * Same two ends the turtle was balanced against.
  */
-export const BASE_DAILY = 2000;
+/**
+ * The hunt's own daily allowance, and why it is far smaller than it was.
+ *
+ * 600 a day at rank 1 rising to 30,000 fully upgraded — the GAP a turtle
+ * leaves rather than a second full income.
+ *
+ * The honest arithmetic, since the first attempt at this quietly overshot: a
+ * perfectly-played maxed turtle already makes about 114,000 a day, so somebody
+ * playing BOTH halves flat out tops out near 144,000. That is roughly a
+ * quarter more than the turtle alone, not the doubling a straight merge would
+ * have been — and the players who gain most from it are the ones who cannot
+ * check in every two hours, which is the point of an active limb.
+ */
+export const BASE_DAILY = 600;
 
 /** What this tiger may earn in a day, before any ceiling the rules impose. */
 export function dailyBudget(t) {
@@ -277,17 +327,18 @@ export const earnedToday = (user) =>
 
 // ── FIRESTORE ───────────────────────────────────────────────────────────────
 
-const tigerRef = (uid) => doc(db, 'tigers', uid);
+const tigerRef = (uid) => doc(db, 'turtles', uid);
 
 export const MAX_NAME_LEN = 16;
 
+/** Waking him. An UPDATE on the turtle document rather than a create, because
+ *  the document already exists — the turtle is in it. */
 export function newTiger(name) {
   return {
-    name: String(name).trim().slice(0, MAX_NAME_LEN),
-    power: 1, speed: 1, fury: 1,
-    kills: 0,
-    claimedAt: serverTimestamp(),
-    createdAt: serverTimestamp(),
+    huntName: String(name).trim().slice(0, MAX_NAME_LEN),
+    huntPower: 1, huntSpeed: 1, huntFury: 1,
+    huntKills: 0,
+    huntAt: serverTimestamp(),
   };
 }
 
@@ -299,18 +350,11 @@ export function validateTigerName(raw) {
   return null;
 }
 
-export function listenTiger(uid, callback) {
-  if (!uid) { callback(null); return () => {}; }
-  return onSnapshot(tigerRef(uid),
-    snap => callback(snap.exists() ? { uid, ...snap.data() } : null),
-    (e) => { console.error('listenTiger failed:', e); callback(null); });
-}
-
 export async function createTiger(uid, name) {
   if (isGuest()) throw new Error('Create an account to raise a tiger');
   const err = validateTigerName(name);
   if (err) throw new Error(err);
-  await setDoc(tigerRef(uid), newTiger(name));
+  await updateDoc(tigerRef(uid), newTiger(name));
 }
 
 /**
@@ -332,8 +376,8 @@ export async function claimCoins(uid, tiger, amount, user, kills = 0) {
   if (pay <= 0) return 0;
 
   await updateDoc(tigerRef(uid), {
-    claimedAt: serverTimestamp(),
-    kills: increment(Math.max(0, Math.floor(kills))),
+    huntAt: serverTimestamp(),
+    huntKills: increment(Math.max(0, Math.floor(kills))),
   });
   await updateDoc(doc(db, 'users', uid), {
     coins: increment(pay),
@@ -349,7 +393,7 @@ export async function claimCoins(uid, tiger, amount, user, kills = 0) {
  *  does it that way: a failure between the two writes must never hand out
  *  something nobody paid for. */
 export async function upgradeTrack(uid, tiger, trackId) {
-  const rank = clampRank(tiger?.[trackId]);
+  const rank = clampRank(tiger?.[trackField(trackId)]);
   const cost = upgradeCost(rank);
   if (cost === null) throw new Error('Already at the top');
   const snap = await getDoc(doc(db, 'users', uid));
@@ -360,7 +404,7 @@ export async function upgradeTrack(uid, tiger, trackId) {
     coins: increment(-cost),
     tgUpgradeAt: serverTimestamp(),
   });
-  await updateDoc(tigerRef(uid), { [trackId]: rank + 1 });
+  await updateDoc(tigerRef(uid), { [trackField(trackId)]: rank + 1 });
   logCoins({
     uid, source: 'tigerUpgrade', amount: -cost, stake: cost,
     detail: `${TRACKS.find(t => t.id === trackId)?.name} to rank ${rank + 1}`,
@@ -368,11 +412,14 @@ export async function upgradeTrack(uid, tiger, trackId) {
   return rank + 1;
 }
 
-/** Admin: start somebody's tiger over. Deletes rather than blanking, so the
- *  next visit shows the naming screen — the same call the turtle's reset makes
- *  and for the same reason. */
+/** Admin: put the hunt back to sleep, so the naming screen can be seen again.
+ *  Clears only the hunt's own fields — the turtle on the same document is
+ *  untouched, which is the whole reason they are prefixed. */
 export async function adminResetTiger(uid) {
-  await deleteDoc(tigerRef(uid));
+  await updateDoc(tigerRef(uid), {
+    huntName: null, huntPower: null, huntSpeed: null, huntFury: null,
+    huntKills: null, huntAt: null,
+  });
 }
 
 /** Firestore Timestamp | number | null → millis. */

@@ -972,3 +972,64 @@ describe('the Finds tab', () => {
     expect(body()).toMatch(/Finds tab/i);
   });
 });
+
+/**
+ * THE HUNT, as a tab of the tycoon rather than a game of its own.
+ *
+ * The two halves are one game now: the turtle converts time into coins and the
+ * hunt converts attention. What is checked here is that it is reachable from
+ * the same screen, that it UNLOCKS rather than being there from the start, and
+ * that waking it never touches the turtle sharing its document.
+ */
+describe('the Hunt tab', () => {
+  it('IS THERE, alongside the turtle rather than somewhere else', async () => {
+    h.turtle = turtle({ lifetime: 5000 });
+    render(<TurtleTycoonGame />);
+    await waitFor(() => expect(screen.getByText('Hunt')).toBeTruthy());
+    fireEvent.click(screen.getByText('Hunt'));
+    await waitFor(() => expect(body()).toMatch(/come out of the trees/i));
+  });
+
+  it('STAYS HIDDEN until the first quest is home', async () => {
+    // A new player already has a satchel, a board, upgrades, milestones,
+    // chests, prestige and a wheel to learn. A second full system on day one
+    // would bury all of it.
+    h.turtle = turtle({ lifetime: 0 });
+    render(<TurtleTycoonGame />);
+    fireEvent.click(screen.getByText('Hunt'));
+    await waitFor(() => expect(body()).toMatch(/watching the camp/i));
+    expect(body()).not.toMatch(/come out of the trees/i);
+    expect(document.querySelector('.tg-foe')).toBeNull();
+  });
+
+  it('runs the fight once he is awake', async () => {
+    h.turtle = turtle({
+      lifetime: 5000, huntName: 'Rajah',
+      huntPower: 1, huntSpeed: 1, huntFury: 1, huntKills: 0,
+      huntAt: { toMillis: () => Date.now() - 1000 },
+    });
+    render(<TurtleTycoonGame />);
+    fireEvent.click(screen.getByText('Hunt'));
+    await waitFor(() => expect(document.querySelector('.tg-foe')).toBeTruthy());
+    expect(body()).toMatch(/Rajah/);
+    fireEvent.click(document.querySelector('.tg-foe'));
+    await waitFor(() => expect(document.querySelector('.tg-hit')).toBeTruthy());
+  });
+
+  it('KEEPS THE TURTLE\'S OWN RANKS OUT OF THE TIGER', async () => {
+    // Both live on one document, and `speed` means something different to
+    // each. A maxed turtle must not come with a fast tiger.
+    h.turtle = turtle({
+      lifetime: 5000, fortune: 10, speed: 10, shell: 10, satchel: 10,
+      huntName: 'Rajah', huntPower: 1, huntSpeed: 1, huntFury: 1, huntKills: 0,
+      huntAt: { toMillis: () => Date.now() - 1000 },
+    });
+    render(<TurtleTycoonGame />);
+    fireEvent.click(screen.getByText('Hunt'));
+    await waitFor(() => expect(document.querySelector('.tg-foe')).toBeTruthy());
+    fireEvent.click(screen.getByText('Claws'));
+    await waitFor(() => expect(body()).toMatch(/Power/));
+    expect(body()).toMatch(/Rank 1 \/ 10/);
+    expect(body()).not.toMatch(/Rank 10 \/ 10/);
+  });
+});
