@@ -51,6 +51,7 @@ vi.mock('firebase/firestore', () => ({
   },
   setDoc: vi.fn(), deleteDoc: vi.fn(), onSnapshot: vi.fn(),
   increment: (n) => ({ inc: n }),
+  arrayUnion: (...v) => ({ union: v }),
   serverTimestamp: () => ({ server: true }),
 }));
 
@@ -311,5 +312,114 @@ describe('picking somebody to fight', () => {
     h.roster.push(traveller('a'), traveller('b'));
     const foe = await t.findOpponent('me', Date.now(), () => 0.9);
     expect(['a', 'b']).toContain(foe.uid);
+  });
+});
+
+/**
+ * MILESTONES AND CHESTS, as writes.
+ *
+ * `lifetime` is the number that decides free ranks, so what matters is that it
+ * moves by exactly what was actually paid — not by what was rolled, and not by
+ * what was at stake. A turtle robbed on the road earned nothing, and his ladder
+ * must not move.
+ */
+describe('what gets banked towards a milestone', () => {
+  const turtleWrite = () => h.updates.find(u => u.ref.col === 'turtles');
+
+  it('banks a satchel collection', async () => {
+    const t2 = await import('../../utils/turtle');
+    const him = turtle({ collectedAt: { toMillis: () => Date.now() - 3 * HOUR } });
+    const got = await t2.collectSatchel('me', him);
+    expect(turtleWrite().data.lifetime).toEqual({ inc: got });
+  });
+
+  it('banks a quest haul and the spoils together', async () => {
+    h.roster.push(traveller('victim'));
+    const me = home({ fortune: 10, speed: 10, shell: 10, satchel: 10 });
+    const r = await t.claimQuest('me', me, script(NO_MISHAP, MEET_SOMEBODY, 0));
+    expect(turtleWrite().data.lifetime).toEqual({ inc: r.coins + r.battle.amount });
+  });
+
+  it('BANKS NOTHING WHEN HE WAS ROBBED — he brought nothing home', async () => {
+    // The one that matters. Moving the ladder by a haul that never arrived
+    // would pay free ranks for coins the player never received.
+    h.roster.push(traveller('bandit', { fortune: 10, speed: 10, shell: 10, satchel: 10 }));
+    await t.claimQuest('me', home(), script(NO_MISHAP, MEET_SOMEBODY, 0.999));
+    expect(turtleWrite().data.lifetime).toEqual({ inc: 0 });
+  });
+
+  it('never asks for a step the rules would refuse', async () => {
+    // The rules cap one homecoming at 450,000. A maxed turtle winning the
+    // dearest quest and robbing the richest satchel is the largest this can
+    // legitimately be, and it has to fit.
+    const rich = traveller('rich', { fortune: 10, speed: 10, shell: 10, satchel: 10 });
+    rich.quest = { tier: 'epic', ms: 24 * HOUR, startedAt: { toMillis: () => Date.now() - 48 * HOUR } };
+    h.roster.push(rich);
+    const me = turtle({
+      fortune: 10, speed: 10, shell: 10, satchel: 10,
+      quest: { tier: 'epic', ms: 24 * HOUR, startedAt: { toMillis: () => Date.now() - 25 * HOUR } },
+    });
+    const r = await t.claimQuest('me', me, script(NO_MISHAP, MEET_SOMEBODY, 0));
+    expect(turtleWrite().data.lifetime.inc).toBeLessThanOrEqual(450000);
+    expect(r.coins + r.battle.amount).toBeLessThanOrEqual(450000);
+  });
+});
+
+describe('a chest on the road', () => {
+  const turtleWrite = () => h.updates.find(u => u.ref.col === 'turtles');
+
+  it('adds exactly one look when the roll hits', async () => {
+    // rand() is read for the mishap, the encounter, the chest — a script that
+    // misses the encounter and hits the chest.
+    const me = home();
+    await t.claimQuest('me', me, script(NO_MISHAP, 0.999, 0, 0));
+    const cos = turtleWrite().data.cosmetics;
+    expect(cos).toBeTruthy();
+    expect(cos.union).toHaveLength(1);
+  });
+
+  it('writes no cosmetics field at all when the roll misses', async () => {
+    // An empty arrayUnion on every homecoming is a write the rules would have
+    // to allow for nothing.
+    await t.claimQuest('me', home(), script(NO_MISHAP, 0.999, 0.999));
+    expect(turtleWrite().data.cosmetics).toBeUndefined();
+  });
+
+  it('still turns up for a turtle who came home robbed', async () => {
+    // A chest has nothing to do with whether the quest went well, and that is
+    // the point of it.
+    h.roster.push(traveller('bandit', { fortune: 10, speed: 10, shell: 10, satchel: 10 }));
+    await t.claimQuest('me', home(), script(NO_MISHAP, MEET_SOMEBODY, 0.999, 0, 0));
+    expect(turtleWrite().data.cosmetics).toBeTruthy();
+  });
+});
+
+describe('spending a free rank', () => {
+  it('moves the rank and the counter, and NO coins', async () => {
+    const him = turtle({ lifetime: 150000, tokensUsed: 0 });
+    const rank = await t.upgradeTrack('me', him, 'fortune', true);
+    expect(rank).toBe(2);
+    const w = h.updates.find(u => u.ref.col === 'turtles');
+    expect(w.data.fortune).toBe(2);
+    expect(w.data.tokensUsed).toEqual({ inc: 1 });
+    expect(coinWrites()).toHaveLength(0);
+  });
+
+  it('writes no coin line, because no coins moved', async () => {
+    // The tracker rebuilds balances by adding its lines up. A line for a
+    // purchase nobody paid for would make this player fail the balance audit.
+    await t.upgradeTrack('me', turtle({ lifetime: 150000 }), 'fortune', true);
+    expect(h.logs).toHaveLength(0);
+  });
+
+  it('REFUSES ONE THAT WAS NEVER EARNED', async () => {
+    await expect(t.upgradeTrack('me', turtle({ lifetime: 10 }), 'fortune', true))
+      .rejects.toThrow(/free/i);
+    expect(h.updates).toHaveLength(0);
+  });
+
+  it('refuses one on a track already at the top', async () => {
+    await expect(t.upgradeTrack('me', turtle({ lifetime: 150000, fortune: 10 }), 'fortune', true))
+      .rejects.toThrow(/top/i);
   });
 });

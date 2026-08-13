@@ -34,6 +34,10 @@ import {
 import {
   TUT, TUT_TOTAL, tutorialStep, recordMilestone, skipTutorial,
 } from '../../../utils/turtleTutorial';
+import {
+  MILESTONES, RARE_COSMETICS, nextMilestone, milestonesPassed, tokensAvailable,
+  foundCosmetics, lifetimeOf,
+} from '../../../utils/turtleRewards';
 import '../golf/css/Golf.css';
 import './TurtleTycoon.css';
 
@@ -201,12 +205,14 @@ export default function TurtleTycoonGame() {
     setPlayingEscape(false);
   };
 
-  const doUpgrade = async (track) => {
+  const doUpgrade = async (track, useToken = false) => {
     setBusy(true);
     try {
-      const rank = await upgradeTrack(uid, turtle, track.id);
+      const rank = await upgradeTrack(uid, turtle, track.id, useToken);
       mark(TUT.UPGRADED);
-      say(`${track.name} is now rank ${rank}`);
+      say(useToken
+        ? `${track.name} is now rank ${rank} — free`
+        : `${track.name} is now rank ${rank}`);
     } catch (e) { say(e?.message || 'Could not upgrade'); }
     setBusy(false);
   };
@@ -386,10 +392,12 @@ export default function TurtleTycoonGame() {
 
       {tab === 'upgrades' && (
         <div className={`tt-upgrades${lit('upgrades')}`}>
+          <Milestones turtle={turtle} />
           {TRACKS.map(track => {
             const rank = ranks(turtle)[track.id];
             const cost = upgradeCost(rank);
             const maxed = cost === null;
+            const free = tokensAvailable(turtle) > 0;
             return (
               <div key={track.id} className="tt-panel tt-upgrade">
                 <div className="tt-row">
@@ -404,6 +412,12 @@ export default function TurtleTycoonGame() {
                     : coins < cost ? `Needs 🪙 ${n(cost)}`
                     : `Upgrade — 🪙 ${n(cost)}`}
                 </button>
+                {!maxed && free && (
+                  <button className="tt-btn tt-free" disabled={busy}
+                    onClick={() => doUpgrade(track, true)}>
+                    ⭐ Use a free rank
+                  </button>
+                )}
               </div>
             );
           })}
@@ -518,20 +532,37 @@ function Hatchery({ uid, onDone, onBack }) {
   );
 }
 
-function Swatches({ color, pattern, setColor, setPattern }) {
+/**
+ * Colours and patterns, free ones and found ones.
+ *
+ * `found` is the list of rare ids this turtle has turned up in a chest; the
+ * hatchery passes none, because a turtle that does not exist yet cannot have
+ * found anything. Locked ones are SHOWN rather than hidden — a wardrobe with
+ * gaps in it is a reason to send him out again, and a wardrobe you cannot see
+ * is not a wardrobe.
+ */
+function Swatches({ color, pattern, setColor, setPattern, found = [] }) {
+  const colors = [...SHELL_COLORS, ...RARE_COSMETICS.filter(c => c.kind === 'color')];
+  const patterns = [...PATTERNS, ...RARE_COSMETICS.filter(c => c.kind === 'pattern')];
+  const locked = (id) => RARE_COSMETICS.some(c => c.id === id) && !found.includes(id);
   return (
     <>
       <div className="tt-swatches">
-        {SHELL_COLORS.map(c => (
-          <button key={c.id} className={`tt-swatch ${color === c.id ? 'on' : ''}`}
+        {colors.map(c => (
+          <button key={c.id} disabled={locked(c.id)}
+            className={`tt-swatch ${color === c.id ? 'on' : ''} ${locked(c.id) ? 'locked' : ''}`}
             style={{ background: c.shell }} onClick={() => setColor(c.id)}
-            aria-label={c.name} title={c.name} />
+            aria-label={locked(c.id) ? `${c.name} — not found yet` : c.name}
+            title={locked(c.id) ? `${c.name} — found in a chest` : c.name} />
         ))}
       </div>
       <div className="tt-patterns">
-        {PATTERNS.map(p => (
-          <button key={p.id} className={`tt-pattern ${pattern === p.id ? 'on' : ''}`}
-            onClick={() => setPattern(p.id)}>{p.name}</button>
+        {patterns.map(p => (
+          <button key={p.id} disabled={locked(p.id)}
+            className={`tt-pattern ${pattern === p.id ? 'on' : ''} ${locked(p.id) ? 'locked' : ''}`}
+            onClick={() => setPattern(p.id)}>
+            {locked(p.id) ? `🔒 ${p.name}` : p.name}
+          </button>
         ))}
       </div>
     </>
@@ -549,7 +580,7 @@ function Looks({ turtle, uid, onSaved }) {
 
   const save = async () => {
     setBusy(true);
-    try { await customizeTurtle(uid, { name, color, pattern }); onSaved(); setErr(null); }
+    try { await customizeTurtle(uid, turtle, { name, color, pattern }); onSaved(); setErr(null); }
     catch (e) { setErr(e?.message || 'Could not save'); }
     setBusy(false);
   };
@@ -558,12 +589,65 @@ function Looks({ turtle, uid, onSaved }) {
     <div className="tt-panel">
       <input className="tt-input" value={name} maxLength={MAX_NAME_LEN}
         onChange={e => { setName(e.target.value); setErr(null); }} />
-      <Swatches color={color} pattern={pattern} setColor={setColor} setPattern={setPattern} />
+      <Swatches color={color} pattern={pattern} setColor={setColor} setPattern={setPattern}
+        found={foundCosmetics(turtle)} />
       {err && <div className="tt-err">{err}</div>}
       <button className="tt-btn" disabled={busy || !dirty} onClick={save}>
         {dirty ? 'Save' : 'Saved'}
       </button>
-      <div className="tt-note">More shells, patterns and accessories will turn up in the Shop.</div>
+      <div className="tt-note">
+        {foundCosmetics(turtle).length} of {RARE_COSMETICS.length} rare looks found.
+        Locked ones turn up in chests out on the road — coins cannot buy them.
+      </div>
+    </div>
+  );
+}
+
+/**
+ * WHAT HE HAS BROUGHT HOME, and what it has earned.
+ *
+ * The game's missing middle. Between hatching a turtle and maxing one there
+ * was nothing to aim at but a number going up, so this is the ladder: five
+ * landmarks across the whole arc, each paying one free rank.
+ *
+ * Sparse on purpose. Upgrades are the only real coin SINK in the game, and a
+ * free rank every hundred thousand would have handed back most of the tree —
+ * a reward that quietly removes the sink is an inflation setting wearing a
+ * rosette. Five, widening as earning widens, keeps both.
+ */
+function Milestones({ turtle }) {
+  const lifetime = lifetimeOf(turtle);
+  const passed = milestonesPassed(lifetime);
+  const next = nextMilestone(turtle);
+  const free = tokensAvailable(turtle);
+  return (
+    <div className="tt-panel tt-miles">
+      <div className="tt-row">
+        <span className="tt-label">🏅 Brought home</span>
+        <span className="tt-value">{n(lifetime)}</span>
+      </div>
+      {next ? (
+        <>
+          <ProgressBar value={next.progress} tone="rank" />
+          <div className="tt-note">
+            {n(next.remaining)} more to <b>{next.name}</b> — a free rank on any track.
+          </div>
+        </>
+      ) : (
+        <div className="tt-note">Every milestone earned. He has seen the whole road.</div>
+      )}
+      <div className="tt-miles-row">
+        {MILESTONES.map((m, i) => (
+          <span key={m.at} className={`tt-mile ${i < passed ? 'got' : ''}`} title={m.name}>
+            {i < passed ? '🏅' : '·'}
+          </span>
+        ))}
+      </div>
+      {free > 0 && (
+        <div className="tt-free-note">
+          <b>{free} free {free === 1 ? 'rank' : 'ranks'}</b> waiting. Spend one on any track below.
+        </div>
+      )}
     </div>
   );
 }
@@ -637,6 +721,16 @@ function RewardModal({ reward, turtle, onClose }) {
             </div>
             <div className="tt-battle-odds">
               {Math.round(battle.chance * 100)}% in your favour · Shell and Speed decide a fight
+            </div>
+          </div>
+        )}
+        {reward.chest && (
+          <div className="tt-chest">
+            <div className="tt-chest-top">🧰 A chest on the road</div>
+            <div className="tt-chest-name">{reward.chest.name}</div>
+            <div className="tt-modal-sub">
+              A rare {reward.chest.kind === 'color' ? 'shell' : 'pattern'} — coins cannot
+              buy this one. Put it on him in the Turtle tab.
             </div>
           </div>
         )}

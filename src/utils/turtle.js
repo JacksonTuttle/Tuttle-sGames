@@ -32,11 +32,12 @@
  */
 import {
   doc, deleteDoc, getDoc, setDoc, updateDoc, onSnapshot, serverTimestamp, increment,
-  collection, query, where, limit, getDocs, addDoc,
+  collection, query, where, limit, getDocs, addDoc, arrayUnion,
 } from 'firebase/firestore';
 import { db } from '../firebase';
 import { isGuest } from './guest';
 import { logCoins } from './coinLog';
+import { rollChest, tokensAvailable, hasCosmetic } from './turtleRewards';
 
 export const TURTLE_GAME_KEY = 'turtleTycoon';
 
@@ -577,9 +578,15 @@ export async function createTurtle(uid, { name, color, pattern }) {
 
 /** Rename or repaint. Never touches ranks, coins or the quest — the rules
  *  enforce that too, so a "customise" write cannot smuggle a rank in. */
-export async function customizeTurtle(uid, { name, color, pattern }) {
+export async function customizeTurtle(uid, turtle, { name, color, pattern }) {
   const err = validateTurtleName(name);
   if (err) throw new Error(err);
+  // Found looks only. Checked here AND in the rules — a rare colour is worth
+  // nothing in coins, but it is worth something to have found, and a look
+  // anybody can simply select is not a find.
+  if (!hasCosmetic(turtle, color) || !hasCosmetic(turtle, pattern)) {
+    throw new Error('He has not found that one yet');
+  }
   await updateDoc(turtleRef(uid), {
     name: String(name).trim().slice(0, MAX_NAME_LEN), color, pattern,
   });
@@ -598,7 +605,13 @@ export async function collectSatchel(uid, turtle) {
   const since = tsMillis(turtle?.collectedAt);
   const amount = pendingCoins(turtle, since);
   if (amount <= 0) return 0;
-  await updateDoc(turtleRef(uid), { collectedAt: serverTimestamp() });
+  // `lifetime` rides along on the turtle write rather than getting one of its
+  // own. It is what the milestones are measured against, so it has to move
+  // exactly when the coins do — a separate write could fail on its own and
+  // leave a player's landmarks permanently behind their earnings.
+  await updateDoc(turtleRef(uid), {
+    collectedAt: serverTimestamp(), lifetime: increment(amount),
+  });
   await updateDoc(doc(db, 'users', uid), {
     coins: increment(amount),
     ttCollectAt: serverTimestamp(),
@@ -680,7 +693,9 @@ export async function resolveEscape(uid, turtle, misses) {
   if (!tier) throw new Error('He is not out');
   const freed = misses !== null && misses < ESCAPE_LIVES;
   const coins = freed ? escapeReward(tier, turtle, misses) : 0;
-  await updateDoc(turtleRef(uid), { quest: null, collectedAt: serverTimestamp() });
+  await updateDoc(turtleRef(uid), {
+    quest: null, collectedAt: serverTimestamp(), lifetime: increment(coins),
+  });
   if (coins > 0) {
     await updateDoc(doc(db, 'users', uid), {
       coins: increment(coins),
@@ -720,7 +735,18 @@ export async function claimQuest(uid, turtle, rand = Math.random, seek = findOpp
   const battle = await maybeBattle(uid, turtle, tier, result.coins, rand, seek);
   const banked = battle && !battle.attackerWon ? 0 : result.coins;
 
-  await updateDoc(turtleRef(uid), { quest: null, collectedAt: serverTimestamp() });
+  // A CHEST, if the road turned one up. Rolled here rather than inside
+  // resolveQuest because it has nothing to do with whether the quest went
+  // well — a turtle can come home robbed and still be carrying something to
+  // wear, and that is the point of it.
+  const chest = rollChest(tier, turtle, rand);
+
+  await updateDoc(turtleRef(uid), {
+    quest: null,
+    collectedAt: serverTimestamp(),
+    lifetime: increment(banked + (battle?.attackerWon ? battle.amount : 0)),
+    ...(chest ? { cosmetics: arrayUnion(chest.id) } : {}),
+  });
   if (banked > 0) {
     await updateDoc(doc(db, 'users', uid), {
       coins: increment(banked),
@@ -749,7 +775,7 @@ export async function claimQuest(uid, turtle, rand = Math.random, seek = findOpp
   // non-payment would make every robbed player's balance fail that audit. The
   // battle document is where the loss is written down.
 
-  return { ...result, coins: banked, tier, battle };
+  return { ...result, coins: banked, tier, battle, chest };
 }
 
 /**
@@ -925,11 +951,32 @@ export async function settleBattle(uid, battle) {
   return won ? delta : -delta;
 }
 
-/** Buy the next rank on a track. */
-export async function upgradeTrack(uid, turtle, trackId) {
+/**
+ * Buy the next rank on a track — with coins, or with a free rank earned at a
+ * milestone.
+ *
+ * A FREE RANK MOVES NO COINS AT ALL, which is what makes it cheap to secure:
+ * there is no balance write, so there is nothing on the user document to
+ * bound. The whole of what stops it being minted is on the turtle document —
+ * `tokensUsed` may never run ahead of what `lifetime` has earned, and
+ * `lifetime` is bounded on every write that moves it.
+ */
+export async function upgradeTrack(uid, turtle, trackId, useToken = false) {
   const rank = clampRank(turtle?.[trackId]);
   const cost = upgradeCost(rank);
   if (cost === null) throw new Error('Already at the top');
+
+  if (useToken) {
+    if (tokensAvailable(turtle) <= 0) throw new Error('No free upgrades earned');
+    await updateDoc(turtleRef(uid), {
+      [trackId]: rank + 1, tokensUsed: increment(1),
+    });
+    // No coin line, because no coins moved. The tracker rebuilds balances by
+    // adding its lines up, and a line for a purchase nobody paid for would
+    // make this player fail the balance audit.
+    return rank + 1;
+  }
+
   const snap = await getDoc(doc(db, 'users', uid));
   const coins = snap.exists() && typeof snap.data().coins === 'number' ? snap.data().coins : 0;
   if (coins < cost) throw new Error('Not enough coins');

@@ -410,6 +410,53 @@
   50%      { box-shadow: 0 0 0 7px rgba(126, 222, 154, 0); }
 }
 
+/* ── Milestones, free ranks and chests ────────────────────────────────────
+   Gold rather than the game's green, because these are the things you EARNED
+   as opposed to the things you bought — the distinction is the whole point of
+   them, and it should be visible before the text is read. */
+.tt-miles { border-left: 4px solid var(--tt-gold); }
+.tt-miles-row { display: flex; gap: 8px; font-size: 1rem; }
+.tt-mile { opacity: 0.28; }
+.tt-mile.got { opacity: 1; }
+.tt-free-note {
+  font-size: 0.78rem;
+  line-height: 1.45;
+  color: #ffe9a8;
+  background: rgba(0, 0, 0, 0.24);
+  border-radius: 10px;
+  padding: 9px 11px;
+}
+.tt-btn.tt-free {
+  background: linear-gradient(180deg, #d9b65c, #a9852f);
+  color: #2b2008;
+  border-color: rgba(60, 44, 10, 0.85);
+}
+.tt-chest {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  width: 100%;
+  padding: 11px 13px;
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.24);
+  border-left: 4px solid var(--tt-gold);
+}
+.tt-chest-top {
+  font-size: 0.68rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  opacity: 0.6;
+}
+.tt-chest-name { font-size: 1.05rem; font-weight: 800; color: var(--tt-gold); }
+
+/* A look he has not found yet. Shown, never hidden — a wardrobe with gaps is
+   a reason to send him out again; one you cannot see is not a wardrobe. */
+.tt-swatch.locked, .tt-pattern.locked {
+  opacity: 0.3;
+  filter: grayscale(0.7);
+  cursor: not-allowed;
+}
+
 /* ── Odds and ends ───────────────────────────────────────────────────────── */
 .tt-empty { padding: 30px 16px; text-align: center; font-size: 0.88rem; opacity: 0.6; }
 .tt-upgrades { display: flex; flex-direction: column; }

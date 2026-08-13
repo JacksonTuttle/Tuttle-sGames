@@ -52,7 +52,7 @@ vi.mock('../../utils/turtle', async (importOriginal) => {
       h.calls.push(['settle', b.id]);
       return b.attackerWon ? -b.amount : b.amount;
     },
-    upgradeTrack: async (uid, t, id) => { h.calls.push(['upgrade', id]); return 2; },
+    upgradeTrack: async (uid, t, id, free) => { h.calls.push(['upgrade', id, !!free]); return 2; },
     markAttempt: async () => { h.calls.push(['attempt']); },
     resolveEscape: async (uid, t, misses) => {
       h.calls.push(['escape', misses]);
@@ -502,5 +502,97 @@ describe('the guided first run', () => {
     await waitFor(() => expect(screen.getByText('Take me there')).toBeTruthy());
     fireEvent.click(screen.getByText('Take me there'));
     await waitFor(() => expect(screen.queryByText('Take me there')).toBeNull());
+  });
+});
+
+/**
+ * MILESTONES, FREE RANKS AND FOUND LOOKS, on the screen.
+ *
+ * The model is pinned in turtleRewards.test.js. What matters here is that the
+ * free rank is only OFFERED when one has actually been earned — a button that
+ * appears without one would send every player into a write the server refuses,
+ * which reads as the game being broken rather than as a rule working.
+ */
+describe('milestones and free ranks', () => {
+  const rich = (over = {}) => turtle({ lifetime: 150000, tokensUsed: 0, cosmetics: [], ...over });
+
+  it('MOUNTS the milestone panel and shows what is next', async () => {
+    h.turtle = turtle({ lifetime: 50000 });
+    render(<TurtleTycoonGame />);
+    await waitFor(() => expect(screen.getByText('Upgrades')).toBeTruthy());
+    fireEvent.click(screen.getByText('Upgrades'));
+    await waitFor(() => expect(body()).toMatch(/Brought home/i));
+    expect(body()).toMatch(/First Fortune/);
+    expect(body()).toMatch(/50,000 more/);
+  });
+
+  it('offers a free rank once one is earned', async () => {
+    h.turtle = rich();
+    render(<TurtleTycoonGame />);
+    fireEvent.click(screen.getByText('Upgrades'));
+    await waitFor(() => expect(body()).toMatch(/1 free rank/i));
+    expect(screen.getAllByText(/Use a free rank/).length).toBe(4);
+  });
+
+  it('DOES NOT OFFER ONE THAT HAS NOT BEEN EARNED', async () => {
+    h.turtle = turtle({ lifetime: 50000 });
+    render(<TurtleTycoonGame />);
+    fireEvent.click(screen.getByText('Upgrades'));
+    await waitFor(() => expect(body()).toMatch(/Brought home/i));
+    expect(screen.queryByText(/Use a free rank/)).toBeNull();
+  });
+
+  it('does not offer one that has already been spent', async () => {
+    h.turtle = rich({ tokensUsed: 1 });
+    render(<TurtleTycoonGame />);
+    fireEvent.click(screen.getByText('Upgrades'));
+    await waitFor(() => expect(body()).toMatch(/Brought home/i));
+    expect(screen.queryByText(/Use a free rank/)).toBeNull();
+  });
+
+  it('spends it as a free upgrade rather than a bought one', async () => {
+    h.turtle = rich();
+    render(<TurtleTycoonGame />);
+    fireEvent.click(screen.getByText('Upgrades'));
+    await waitFor(() => expect(screen.getAllByText(/Use a free rank/).length).toBe(4));
+    fireEvent.click(screen.getAllByText(/Use a free rank/)[0]);
+    await waitFor(() => expect(h.calls).toContainEqual(['upgrade', 'fortune', true]));
+  });
+});
+
+describe('found looks', () => {
+  it('shows locked ones, greyed, rather than hiding them', async () => {
+    // A wardrobe with gaps is a reason to send him out again; one you cannot
+    // see is not a wardrobe.
+    h.turtle = turtle({ cosmetics: [] });
+    render(<TurtleTycoonGame />);
+    fireEvent.click(screen.getByText('Turtle'));
+    await waitFor(() => expect(document.querySelector('.tt-swatch.locked')).toBeTruthy());
+    expect(body()).toMatch(/0 of 9 rare looks found/);
+  });
+
+  it('unlocks the one he found, and only that one', async () => {
+    h.turtle = turtle({ cosmetics: ['jade'] });
+    render(<TurtleTycoonGame />);
+    fireEvent.click(screen.getByText('Turtle'));
+    await waitFor(() => expect(body()).toMatch(/1 of 9 rare looks found/));
+    const locked = document.querySelectorAll('.tt-swatch.locked, .tt-pattern.locked');
+    expect(locked.length).toBe(8);
+  });
+
+  it('MOUNTS the chest card when a quest turns one up', async () => {
+    h.turtle = turtle({
+      quest: { tier: 'short', startedAt: { toMillis: () => Date.now() - 5 * HOUR }, ms: 2 * HOUR },
+    });
+    h.claim = {
+      coins: 900, tier: realModel.tierById('short'),
+      chest: { id: 'jade', kind: 'color', name: 'Jade' },
+    };
+    render(<TurtleTycoonGame />);
+    await waitFor(() => expect(screen.getByText('Welcome him home')).toBeTruthy());
+    fireEvent.click(screen.getByText('Welcome him home'));
+    await waitFor(() => expect(body()).toMatch(/A chest on the road/i));
+    expect(body()).toMatch(/Jade/);
+    expect(body()).toMatch(/coins cannot\s*buy this one/i);
   });
 });

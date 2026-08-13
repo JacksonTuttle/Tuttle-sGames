@@ -119,6 +119,30 @@ export default function TurtleRules() {
         than you had.
       </p>
 
+      <h3>Milestones</h3>
+      <p>
+        Everything your turtle brings home — the trickle, hauls, rescues and anything
+        he takes off another turtle — counts towards five <strong>landmarks</strong>.
+        Each one pays a <strong>free rank</strong> on any track you like.
+      </p>
+      <p>
+        There are five, ever, and they are spread right across the game: 100,000 is a
+        first week, 10,000,000 is a maxed turtle running for months. They are deliberately
+        rare — upgrades are what coins are <em>for</em>, and a game that gives them away
+        stops being one.
+      </p>
+
+      <h3>Chests</h3>
+      <p>
+        Now and then he finds a <strong>chest</strong> on the road, and inside is a rare
+        shell colour or pattern. There are nine, and <strong>coins cannot buy any of
+        them</strong> — the shop sells looks already, and these are not those.
+      </p>
+      <p>
+        Rougher roads turn them up more often, and he can find one even on a trip that
+        went badly. A chest never holds something he has already got.
+      </p>
+
       <h3>Lost?</h3>
       <p>
         A new turtle gets a <strong>walkthrough</strong> — one step at a time, through

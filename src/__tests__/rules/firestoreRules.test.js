@@ -765,6 +765,145 @@ describe('the turtle', () => {
     });
   });
 
+  // ── MILESTONES, FREE RANKS AND CHESTS ─────────────────────────────────────
+  // `lifetime` is the one number on this document worth forging: it is what
+  // the milestones are measured against, and a milestone pays a free rank
+  // worth up to 1,370,000 coins. Everything here is about what it can be
+  // pushed to, and how far ahead of it `tokensUsed` can run.
+  describe('what he has brought home', () => {
+    beforeEach(async () => { await seed('turtles', PLAYER, hatched()); });
+
+    it('banks a collection alongside the stamp', async () => {
+      expect(await upd(as(PLAYER), PLAYER, {
+        collectedAt: serverTimestamp(), lifetime: 7000,
+      })).toBe('allowed');
+    });
+
+    it('REFUSES A LIFETIME STEP BIGGER THAN THE WRITE COULD HAVE PAID', async () => {
+      // The bound that matters. Without it a single collection declares ten
+      // million brought home and every milestone lands at once.
+      expect(await upd(as(PLAYER), PLAYER, {
+        collectedAt: serverTimestamp(), lifetime: 10000000,
+      })).toBe('denied');
+    });
+
+    it('refuses a lifetime that goes DOWN', async () => {
+      await seed('turtles', PLAYER, hatched({ lifetime: 50000 }));
+      expect(await upd(as(PLAYER), PLAYER, {
+        collectedAt: serverTimestamp(), lifetime: 10,
+      })).toBe('denied');
+    });
+
+    it('cannot be born with one', async () => {
+      // A fresh turtle arriving with five milestones behind him is the
+      // cheapest possible version of this exploit.
+      const create = async (data) => {
+        try { await setDoc(doc(as(OTHER), 'turtles', OTHER), data); return 'allowed'; }
+        catch { return 'denied'; }
+      };
+      expect(await create({
+        name: 'Cheat', color: 'moss', pattern: 'plates',
+        fortune: 1, speed: 1, shell: 1, satchel: 1, quest: null,
+        collectedAt: serverTimestamp(), createdAt: serverTimestamp(),
+        lifetime: 10000000,
+      })).toBe('denied');
+    });
+  });
+
+  describe('spending a free rank', () => {
+    it('lets a turtle who has earned one spend it, with no coins moving', async () => {
+      await seed('turtles', PLAYER, hatched({ lifetime: 150000 }));
+      expect(await upd(as(PLAYER), PLAYER, { fortune: 2, tokensUsed: 1 })).toBe('allowed');
+    });
+
+    it('REFUSES ONE THAT WAS NEVER EARNED', async () => {
+      await seed('turtles', PLAYER, hatched({ lifetime: 500 }));
+      expect(await upd(as(PLAYER), PLAYER, { fortune: 2, tokensUsed: 1 })).toBe('denied');
+    });
+
+    it('refuses spending more than the milestones passed', async () => {
+      // One milestone reached, two claimed.
+      await seed('turtles', PLAYER, hatched({ lifetime: 150000, tokensUsed: 1 }));
+      expect(await upd(as(PLAYER), PLAYER, { fortune: 2, tokensUsed: 2 })).toBe('denied');
+    });
+
+    it('never allows a sixth, however much has been brought home', async () => {
+      await seed('turtles', PLAYER, hatched({ lifetime: 999999999, tokensUsed: 5 }));
+      expect(await upd(as(PLAYER), PLAYER, { fortune: 2, tokensUsed: 6 })).toBe('denied');
+    });
+
+    it('refuses a free rank that moves two tracks, or moves one by two', async () => {
+      await seed('turtles', PLAYER, hatched({ lifetime: 150000 }));
+      expect(await upd(as(PLAYER), PLAYER, {
+        fortune: 2, speed: 2, tokensUsed: 1,
+      })).toBe('denied');
+      expect(await upd(as(PLAYER), PLAYER, { fortune: 3, tokensUsed: 1 })).toBe('denied');
+    });
+
+    it('refuses a rank that moves without spending anything at all', async () => {
+      // Otherwise the free-rank shape is simply a free rank, always.
+      await seed('turtles', PLAYER, hatched({ lifetime: 150000 }));
+      expect(await upd(as(PLAYER), PLAYER, { fortune: 2, tokensUsed: 0 })).toBe('denied');
+    });
+  });
+
+  describe('chests, and the looks they hold', () => {
+    it('lets a homecoming add one found look', async () => {
+      await seed('turtles', PLAYER, hatched({
+        quest: { tier: 'short', startedAt: agoSeconds(20000), ms: 7200000 },
+      }));
+      expect(await upd(as(PLAYER), PLAYER, {
+        quest: null, collectedAt: serverTimestamp(), lifetime: 900, cosmetics: ['jade'],
+      })).toBe('allowed');
+    });
+
+    it('refuses a homecoming that hands over the whole wardrobe', async () => {
+      await seed('turtles', PLAYER, hatched({
+        quest: { tier: 'short', startedAt: agoSeconds(20000), ms: 7200000 },
+      }));
+      expect(await upd(as(PLAYER), PLAYER, {
+        quest: null, collectedAt: serverTimestamp(),
+        cosmetics: ['jade', 'ember', 'frost'],
+      })).toBe('denied');
+    });
+
+    it('refuses one that quietly drops a look already found', async () => {
+      await seed('turtles', PLAYER, hatched({
+        cosmetics: ['jade'],
+        quest: { tier: 'short', startedAt: agoSeconds(20000), ms: 7200000 },
+      }));
+      expect(await upd(as(PLAYER), PLAYER, {
+        quest: null, collectedAt: serverTimestamp(), cosmetics: ['ember'],
+      })).toBe('denied');
+    });
+
+    it('lets a turtle wear a look he found', async () => {
+      await seed('turtles', PLAYER, hatched({ cosmetics: ['jade'] }));
+      expect(await upd(as(PLAYER), PLAYER, {
+        name: 'Shelly', color: 'jade', pattern: 'plates',
+      })).toBe('allowed');
+    });
+
+    it('REFUSES A RARE LOOK HE HAS NEVER FOUND', async () => {
+      // Worth no coins, and still worth enforcing: a rare shell anybody can
+      // simply select is not a find.
+      await seed('turtles', PLAYER, hatched());
+      expect(await upd(as(PLAYER), PLAYER, {
+        name: 'Shelly', color: 'obsidian', pattern: 'plates',
+      })).toBe('denied');
+      expect(await upd(as(PLAYER), PLAYER, {
+        name: 'Shelly', color: 'moss', pattern: 'shards',
+      })).toBe('denied');
+    });
+
+    it('still lets anybody wear the free looks', async () => {
+      await seed('turtles', PLAYER, hatched());
+      expect(await upd(as(PLAYER), PLAYER, {
+        name: 'Shelly', color: 'violet', pattern: 'stripe',
+      })).toBe('allowed');
+    });
+  });
+
   describe('the coins, which move on the user doc', () => {
     it('pays a satchel that time could actually have produced', async () => {
       // Six hours at the very best rate is 7,500. Claiming it after six hours

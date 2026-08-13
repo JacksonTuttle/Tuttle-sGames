@@ -387,9 +387,13 @@ describe('an admin starting somebody over', () => {
   });
 
   it('is admin-only in the rules, not just in the button', () => {
+    // Cut to the block's real end rather than a fixed number of characters.
+    // The character count broke the moment the turtle rules grew, which is a
+    // test failing for a reason that has nothing to do with what it checks.
     const rules = fs.readFileSync('firestore.rules', 'utf8');
-    const block = rules.slice(rules.indexOf('match /turtles/{ownerUid}'));
-    expect(block.slice(0, 2000)).toContain('allow delete: if isAdminEmail();');
+    const from = rules.indexOf('match /turtles/{ownerUid}');
+    const block = rules.slice(from, rules.indexOf('\n    }', from));
+    expect(block).toContain('allow delete: if isAdminEmail();');
   });
 
   it('asks before it does it, and says what is lost', () => {
