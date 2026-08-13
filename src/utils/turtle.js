@@ -249,6 +249,56 @@ function mulberry(a) {
  *  fills. 25 an hour at rank 1 is 600 a day; ×50 at rank 10 is 30,000. */
 export const BASE_RATE_PER_HOUR = 25;
 
+/**
+ * PRESTIGE — max him out, start him over, keep something forever.
+ *
+ * A maxed turtle had nowhere left to go, and that is the thing every piece of
+ * feedback about this game kept circling. This is the answer: once all four
+ * tracks are at ten, he can be sent back to rank one in exchange for a
+ * permanent multiplier on everything he earns.
+ *
+ * CAPPED AT FIVE, AND THAT IS A SECURITY DECISION AS MUCH AS A DESIGN ONE.
+ *
+ * Every ceiling the security rules enforce is derived from what a legitimate
+ * maxed turtle can earn — a collection, a haul, a rescue, a stolen satchel.
+ * So anything that raises a legitimate maximum raises what a FORGED claim can
+ * mint, for everybody. An unlimited compounding multiplier would mean those
+ * ceilings had to rise without limit, which is the same as having no ceilings.
+ *
+ * Five levels means the increase is bounded, known, and paid once: every
+ * turtle ceiling in firestore.rules is 1.75x what it was, and never more. The
+ * returns diminish on purpose — the first prestige is worth a quarter again,
+ * the fifth barely moves — so the ladder stays worth climbing without the top
+ * of it running away from the rules that have to contain it.
+ */
+export const MAX_PRESTIGE = 5;
+
+/** Indexed by prestige level, so PRESTIGE_MULT[0] is a turtle who has never
+ *  done it. Diminishing, for the reason above. */
+export const PRESTIGE_MULT = [1, 1.25, 1.45, 1.6, 1.7, 1.75];
+
+export const prestigeLevel = (t) =>
+  Math.min(MAX_PRESTIGE, Math.max(0, Math.floor(Number(t?.prestige) || 0)));
+
+/** What everything he earns is multiplied by. */
+export const prestigeMult = (t) => PRESTIGE_MULT[prestigeLevel(t)];
+
+/** Only a fully-maxed turtle can go round again, and only five times. */
+export function canPrestige(t) {
+  if (!t || t.quest) return false;               // never mid-quest
+  const r = ranks(t);
+  return r.fortune === MAX_RANK && r.speed === MAX_RANK
+    && r.shell === MAX_RANK && r.satchel === MAX_RANK
+    && prestigeLevel(t) < MAX_PRESTIGE;
+}
+
+/** What the NEXT prestige would be worth, or null at the top of the ladder. */
+export function nextPrestige(t) {
+  const lvl = prestigeLevel(t);
+  if (lvl >= MAX_PRESTIGE) return null;
+  return { level: lvl + 1, mult: PRESTIGE_MULT[lvl + 1], from: PRESTIGE_MULT[lvl] };
+}
+
 export const ranks = (t = {}) => ({
   fortune: clampRank(t.fortune),
   speed: clampRank(t.speed),
@@ -265,9 +315,10 @@ function clampRank(r) {
  *  the one upgrade everybody buys first improves everything at once. */
 export const fortuneMult = (rank) => FORTUNE_MULT[clampRank(rank) - 1];
 
-/** Coins per hour at these ranks. */
+/** Coins per hour at these ranks. Prestige multiplies the base, exactly as
+ *  described: a prestiged turtle gathers more per hour before any upgrade. */
 export function ratePerHour(t) {
-  return Math.round(BASE_RATE_PER_HOUR * fortuneMult(ranks(t).fortune));
+  return Math.round(BASE_RATE_PER_HOUR * prestigeMult(t) * fortuneMult(ranks(t).fortune));
 }
 
 /** The most the satchel can hold. Rises with BOTH tracks, which is what makes
@@ -306,7 +357,11 @@ export function questDuration(tier, t) {
 
 /** What a tier pays this turtle before any mishap. */
 export function questHaul(tier, t) {
-  return Math.round(tier.haul * fortuneMult(ranks(t).fortune));
+  // Prestige lifts hauls as well as the trickle. Boosting only the trickle
+  // would make it the weakest reward in the game — the trickle is the small
+  // faucet, and a player who just reset a maxed turtle to rank one has earned
+  // more than a slightly better drip.
+  return Math.round(tier.haul * prestigeMult(t) * fortuneMult(ranks(t).fortune));
 }
 
 /** The chance this quest goes wrong: the turtle's own risk, scaled by how
@@ -431,7 +486,8 @@ export function fight(mine, theirs, rand = Math.random) {
  * number that bounds a forged win — see the note at the top of this section.
  */
 export const MAX_STEAL = Math.round(
-  Math.max(...QUEST_TIERS.map(t => t.haul)) * FORTUNE_MULT[MAX_RANK - 1]);
+  Math.max(...QUEST_TIERS.map(t => t.haul))
+    * FORTUNE_MULT[MAX_RANK - 1] * PRESTIGE_MULT[MAX_PRESTIGE]);
 
 /**
  * Roll a finished quest. Returns what the turtle brings home and why.
@@ -455,8 +511,8 @@ export function resolveQuest(tier, t, rand = Math.random) {
  * or a maxed turtle's best quest would be silently refused. Derived rather
  * than typed for exactly that reason.
  */
-export const MAX_QUEST_HAUL = Math.max(
-  ...QUEST_TIERS.map(t => Math.round(t.haul * FORTUNE_MULT[MAX_RANK - 1])));
+export const MAX_QUEST_HAUL = Math.max(...QUEST_TIERS.map(
+  t => Math.round(t.haul * FORTUNE_MULT[MAX_RANK - 1] * PRESTIGE_MULT[MAX_PRESTIGE])));
 
 /**
  * The most a single ESCAPE could pay: the dearest tier at full Fortune, times
@@ -464,13 +520,20 @@ export const MAX_QUEST_HAUL = Math.max(
  * a maxed turtle's best rescue would be silently refused — which would look
  * like the game breaking for exactly the player who had invested most.
  */
-export const MAX_ESCAPE = Math.round(
-  Math.max(...QUEST_TIERS.map(t => t.haul * FORTUNE_MULT[MAX_RANK - 1] * (ESCAPE_MULT[t.id] || 2))));
+export const MAX_ESCAPE = Math.round(Math.max(...QUEST_TIERS.map(
+  t => t.haul * FORTUNE_MULT[MAX_RANK - 1] * PRESTIGE_MULT[MAX_PRESTIGE] * (ESCAPE_MULT[t.id] || 2))));
 
 /** The most a single collection could ever legitimately pay: a full satchel at
- *  full ranks. Also mirrored by the rules. */
-export const MAX_COLLECT = Math.round(
-  BASE_RATE_PER_HOUR * FORTUNE_MULT[MAX_RANK - 1] * SATCHEL_HOURS[MAX_RANK - 1]);
+ *  full ranks and full prestige. Also mirrored by the rules.
+ *
+ *  DERIVED THE WAY THE GAME ACTUALLY COMPUTES IT, rounding the hourly rate
+ *  first and only then multiplying by the hours — because that is what
+ *  satchelCap does. Rounding at the end instead came out twelve coins lower,
+ *  and twelve coins lower is a maxed player's collection being refused by the
+ *  server for no reason they could ever see. */
+export const MAX_COLLECT =
+  Math.round(BASE_RATE_PER_HOUR * FORTUNE_MULT[MAX_RANK - 1] * PRESTIGE_MULT[MAX_PRESTIGE])
+    * SATCHEL_HOURS[MAX_RANK - 1];
 
 // ── LOOKS ───────────────────────────────────────────────────────────────────
 
@@ -995,6 +1058,30 @@ export async function upgradeTrack(uid, turtle, trackId, useToken = false) {
     detail: `${TRACKS.find(t => t.id === trackId)?.name} to rank ${rank + 1}`,
   });
   return rank + 1;
+}
+
+/**
+ * PRESTIGE: send a maxed turtle round again.
+ *
+ * ONE WRITE, and everything it touches is on the turtle document — the ranks
+ * go back to one and `prestige` goes up by one. No coins move, so there is
+ * nothing on the user document to bound and nothing to log.
+ *
+ * What SURVIVES is as deliberate as what resets. `lifetime` stays, because it
+ * is the record of everything he has ever brought home and a milestone he
+ * genuinely earned should not un-happen. `tokensUsed` stays with it, and that
+ * pairing is the important one: resetting the counter without the total would
+ * hand out five fresh free ranks on every prestige, which is the whole ladder
+ * turned into an exploit. Cosmetics stay because they were found, not bought.
+ */
+export async function prestigeTurtle(uid, turtle) {
+  if (isGuest()) throw new Error('Create an account to raise a turtle');
+  if (!canPrestige(turtle)) throw new Error('He is not ready for that yet');
+  await updateDoc(turtleRef(uid), {
+    fortune: 1, speed: 1, shell: 1, satchel: 1,
+    prestige: prestigeLevel(turtle) + 1,
+  });
+  return prestigeLevel(turtle) + 1;
 }
 
 /**

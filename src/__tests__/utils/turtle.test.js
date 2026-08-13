@@ -265,7 +265,7 @@ describe('being captured, and getting out', () => {
     for (const tr of t.QUEST_TIERS) {
       expect(t.escapeReward(tr, maxed(), 0)).toBeLessThanOrEqual(t.MAX_ESCAPE);
     }
-    expect(t.MAX_ESCAPE).toBe(450000);
+    expect(t.MAX_ESCAPE).toBe(787500);
   });
 
   it('gives a better Shell a wider gap to aim at', () => {
@@ -533,5 +533,99 @@ describe('the odds of a fight', () => {
     for (const tr of t.QUEST_TIERS) {
       expect(t.encounterChance(tr)).toBeLessThanOrEqual(0.45);
     }
+  });
+});
+
+/**
+ * PRESTIGE, and the thing it drags along behind it.
+ *
+ * Every turtle ceiling in firestore.rules is derived from what a legitimate
+ * maxed turtle can earn, so raising the maximum raises what a FORGED claim can
+ * mint — for everybody, since the rules cannot cheaply know one turtle's
+ * prestige while judging a write to another document. That is the whole
+ * argument for capping the ladder, and it only holds if the two files agree
+ * about the numbers.
+ *
+ * They drifted the moment prestige landed: four emulator cases were still
+ * pinned to the old ceilings. This is the guard that catches it next time, in
+ * the cheap suite rather than the one that needs a JDK.
+ */
+describe('prestige', () => {
+  const topped = (over = {}) =>
+    turtle({ fortune: 10, speed: 10, shell: 10, satchel: 10, ...over });
+
+  it('is worth nothing until it has been done once', () => {
+    expect(t.prestigeMult(turtle())).toBe(1);
+    expect(t.prestigeLevel(turtle())).toBe(0);
+  });
+
+  it('multiplies BOTH faucets, not just the trickle', () => {
+    // Lifting only the trickle would make the reward for resetting a maxed
+    // turtle the weakest thing in the game.
+    const plain = topped();
+    const proud = topped({ prestige: 5 });
+    expect(t.ratePerHour(proud)).toBeGreaterThan(t.ratePerHour(plain));
+    for (const tier of t.QUEST_TIERS) {
+      expect(t.questHaul(tier, proud)).toBeGreaterThan(t.questHaul(tier, plain));
+    }
+  });
+
+  it('diminishes, and stops', () => {
+    for (let i = 2; i < t.PRESTIGE_MULT.length; i++) {
+      const gain = t.PRESTIGE_MULT[i] - t.PRESTIGE_MULT[i - 1];
+      const before = t.PRESTIGE_MULT[i - 1] - t.PRESTIGE_MULT[i - 2];
+      expect(gain, `step ${i} does not diminish`).toBeLessThan(before);
+    }
+    expect(t.PRESTIGE_MULT).toHaveLength(t.MAX_PRESTIGE + 1);
+  });
+
+  it('CLAMPS a document claiming more levels than exist', () => {
+    // It indexes an array. An unclamped level would be undefined, and every
+    // number in the game would become NaN.
+    expect(t.prestigeMult(topped({ prestige: 99 }))).toBe(t.PRESTIGE_MULT[t.MAX_PRESTIGE]);
+    expect(t.prestigeMult(topped({ prestige: -3 }))).toBe(1);
+    expect(Number.isFinite(t.ratePerHour(topped({ prestige: 99 })))).toBe(true);
+  });
+
+  it('is offered only to a maxed turtle who is home', () => {
+    expect(t.canPrestige(topped())).toBe(true);
+    expect(t.canPrestige(topped({ satchel: 9 }))).toBe(false);
+    expect(t.canPrestige(turtle())).toBe(false);
+    expect(t.canPrestige(topped({ quest: { tier: 'epic', ms: 1, startedAt: null } }))).toBe(false);
+    expect(t.canPrestige(topped({ prestige: t.MAX_PRESTIGE }))).toBe(false);
+  });
+
+  it('never lets a legitimate turtle exceed a ceiling the rules enforce', () => {
+    const best = topped({ prestige: t.MAX_PRESTIGE });
+    expect(t.pendingCoins(best, Date.now() - 30 * 24 * HOUR)).toBeLessThanOrEqual(t.MAX_COLLECT);
+    for (const tier of t.QUEST_TIERS) {
+      expect(t.questHaul(tier, best)).toBeLessThanOrEqual(t.MAX_QUEST_HAUL);
+      expect(t.escapeReward(tier, best, 0)).toBeLessThanOrEqual(t.MAX_ESCAPE);
+    }
+  });
+
+  it('AGREES WITH THE NUMBERS IN firestore.rules, all four of them', () => {
+    // The drift check. These are written as literals in the rules because a
+    // rule cannot import anything, so this is the only thing standing between
+    // a re-tune here and a maxed player's best payout being silently refused
+    // by the server.
+    const rules = fs.readFileSync('firestore.rules', 'utf8');
+    expect(rules, 'quest haul ceiling').toContain(`dCoins <= ${t.MAX_QUEST_HAUL}`);
+    expect(rules, 'escape ceiling').toContain(`dCoins <= ${t.MAX_ESCAPE}`);
+    expect(rules, 'collect ceiling').toContain(`dCoins <= ${t.MAX_COLLECT}`);
+    expect(rules, 'battle ceiling').toContain(`dCoins <= ${t.MAX_STEAL}`);
+    expect(rules, 'receipt ceiling').toContain(`'amount', -1) <= ${t.MAX_STEAL}`);
+    expect(rules, 'prestige cap').toContain(`next <= ${t.MAX_PRESTIGE}`);
+  });
+
+  it('keeps the time-scaled collect bound in step with the rate', () => {
+    // isValidTurtleCollect also scales by ELAPSED TIME, at coins-per-hour.
+    // That number has to be the best hourly rate any turtle can reach, or a
+    // fully prestiged player's collections start getting refused.
+    const best = t.ratePerHour(topped({ prestige: t.MAX_PRESTIGE }));
+    const rules = fs.readFileSync('firestore.rules', 'utf8');
+    const m = rules.match(/elapsedMs \* (\d+)/);
+    expect(m).toBeTruthy();
+    expect(Number(m[1])).toBeGreaterThanOrEqual(best);
   });
 });

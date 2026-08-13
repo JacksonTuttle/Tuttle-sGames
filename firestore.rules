@@ -610,8 +610,8 @@ service cloud.firestore {
       let elapsedMs = request.time.toMillis() - prev.toMillis();
       return request.time == after.get('ttAt', timestamp.date(1970, 1, 1))
         && dCoins > 0
-        && dCoins <= 30000
-        && dCoins * 3600000 <= elapsedMs * 1250;
+        && dCoins <= 52512
+        && dCoins * 3600000 <= elapsedMs * 2188;
     }
 
     // A QUEST HAUL. Not time-scaled like the trickle — a haul is a lump sum
@@ -624,7 +624,7 @@ service cloud.firestore {
       return request.time == after.get('ttQuestAt', timestamp.date(1970, 1, 1))
         && request.time > prev + duration.value(4800, 's')
         && dCoins > 0
-        && dCoins <= 75000;
+        && dCoins <= 131250;
     }
 
     // BUYING A RANK. Coins may only go DOWN, so this one needs no cooldown at
@@ -651,7 +651,7 @@ service cloud.firestore {
       return request.time == after.get('ttEscapeAt', timestamp.date(1970, 1, 1))
         && request.time > prev + duration.value(21600, 's')
         && dCoins > 0
-        && dCoins <= 450000;
+        && dCoins <= 787500;
     }
 
     // A BATTLE, SETTLED — the one turtle clause that moves coins in BOTH
@@ -676,8 +676,8 @@ service cloud.firestore {
       let dCoins = after.get('coins', 100) - before.get('coins', 100);
       let prev = before.get('ttBattleAt', timestamp.date(1970, 1, 1));
       return request.time == after.get('ttBattleAt', timestamp.date(1970, 1, 1))
-        && ((dCoins < 0 && dCoins >= -75000)
-            || (dCoins > 0 && dCoins <= 75000
+        && ((dCoins < 0 && dCoins >= -131250)
+            || (dCoins > 0 && dCoins <= 131250
                 && request.time > prev + duration.value(4800, 's')));
     }
 
@@ -1456,6 +1456,7 @@ service cloud.firestore {
         && !('lifetime' in request.resource.data)
         && !('tokensUsed' in request.resource.data)
         && !('cosmetics' in request.resource.data)
+        && !('prestige' in request.resource.data)
         && request.resource.data.get('fortune', 0) == 1
         && request.resource.data.get('speed', 0) == 1
         && request.resource.data.get('shell', 0) == 1
@@ -1470,7 +1471,7 @@ service cloud.firestore {
         && request.auth.uid == ownerUid
         && (isTurtleLook() || isTurtleQuestStart() || isTurtleQuestEnd()
             || isTurtleCollect() || isTurtleUpgrade() || isTurtleCapture()
-            || isTurtleFreeRank());
+            || isTurtleFreeRank() || isTurtlePrestige());
 
       allow delete: if isAdminEmail();
     }
@@ -1527,7 +1528,7 @@ service cloud.firestore {
         && request.resource.data.get('attackerWon', 'x') is bool
         && request.resource.data.get('amount', -1) is int
         && request.resource.data.get('amount', -1) >= 0
-        && request.resource.data.get('amount', -1) <= 75000
+        && request.resource.data.get('amount', -1) <= 131250
         && request.resource.data.get('tier', '') in ['short', 'day', 'long', 'epic']
         && request.resource.data.get('settled', true) == false
         && request.resource.data.get('createdAt', timestamp.date(1970, 1, 1)) == request.time;
@@ -1671,9 +1672,9 @@ service cloud.firestore {
       let q = resource.data.get('quest', null);
       return request.resource.data.diff(resource.data).affectedKeys()
                .hasOnly(['quest', 'collectedAt', 'lifetime', 'cosmetics'])
-        // The most one homecoming can add: a rescue at the top multiple
-        // (450,000), which is larger than any haul plus any stolen satchel.
-        && isLifetimeStep(450000)
+        // The most one homecoming can add: a rescue at the top multiple,
+        // which is larger than any haul plus any stolen satchel.
+        && isLifetimeStep(787500)
         && isChestStep()
         && request.resource.data.get('quest', 'x') == null
         && q != null
@@ -1688,12 +1689,46 @@ service cloud.firestore {
       return request.resource.data.diff(resource.data).affectedKeys()
                .hasOnly(['collectedAt', 'lifetime'])
         && request.resource.data.get('collectedAt', timestamp.date(1970, 1, 1)) == request.time
-        && isLifetimeStep(30000);
+        && isLifetimeStep(52512);
     }
 
     // One rank, on one track, one step at a time, never past ten. Paying for
     // it is a separate write on the user doc; this is the half that says what
     // was bought.
+    /**
+     * PRESTIGE — a maxed turtle sent back to the start.
+     *
+     * All four tracks must be AT the top before, and all four must be at one
+     * after. That pairing is what makes it safe: there is no way to spend this
+     * shape on anything except a full reset, so it cannot be used to nudge a
+     * rank or to skip the ten million coins of upgrades that earned it.
+     *
+     * `lifetime` and `tokensUsed` are not in the key list, so they survive
+     * untouched — and that is the clause that matters most here. Letting a
+     * prestige clear `tokensUsed` would hand out five fresh free ranks every
+     * time round, which turns the whole ladder into a coin printer.
+     *
+     * Capped at five because every turtle ceiling in this file is derived from
+     * what a legitimate maxed turtle earns. Five is what makes that increase
+     * bounded and paid once — see the note above MAX_PRESTIGE in turtle.js.
+     */
+    function isTurtlePrestige() {
+      let next = request.resource.data.get('prestige', 0);
+      return request.resource.data.diff(resource.data).affectedKeys()
+               .hasOnly(['fortune', 'speed', 'shell', 'satchel', 'prestige'])
+        && resource.data.get('quest', null) == null
+        && resource.data.get('fortune', 0) == 10
+        && resource.data.get('speed', 0) == 10
+        && resource.data.get('shell', 0) == 10
+        && resource.data.get('satchel', 0) == 10
+        && request.resource.data.get('fortune', 0) == 1
+        && request.resource.data.get('speed', 0) == 1
+        && request.resource.data.get('shell', 0) == 1
+        && request.resource.data.get('satchel', 0) == 1
+        && next == resource.data.get('prestige', 0) + 1
+        && next <= 5;
+    }
+
     /**
      * A FREE RANK, earned at a milestone.
      *

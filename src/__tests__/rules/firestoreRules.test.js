@@ -904,6 +904,78 @@ describe('the turtle', () => {
     });
   });
 
+  describe('prestige', () => {
+    const maxed = (over = {}) =>
+      hatched({ fortune: 10, speed: 10, shell: 10, satchel: 10, ...over });
+
+    it('sends a fully-maxed turtle back to the start', async () => {
+      await seed('turtles', PLAYER, maxed());
+      expect(await upd(as(PLAYER), PLAYER, {
+        fortune: 1, speed: 1, shell: 1, satchel: 1, prestige: 1,
+      })).toBe('allowed');
+    });
+
+    it('REFUSES ONE WHO HAS NOT MAXED EVERY TRACK', async () => {
+      // Otherwise prestige is a way to buy the multiplier without the ten
+      // million coins of upgrades that are supposed to earn it.
+      await seed('turtles', PLAYER, maxed({ satchel: 9 }));
+      expect(await upd(as(PLAYER), PLAYER, {
+        fortune: 1, speed: 1, shell: 1, satchel: 1, prestige: 1,
+      })).toBe('denied');
+    });
+
+    it('refuses one that does not actually reset the ranks', async () => {
+      await seed('turtles', PLAYER, maxed());
+      expect(await upd(as(PLAYER), PLAYER, {
+        fortune: 10, speed: 10, shell: 10, satchel: 10, prestige: 1,
+      })).toBe('denied');
+    });
+
+    it('refuses one mid-quest', async () => {
+      await seed('turtles', PLAYER, maxed({
+        quest: { tier: 'epic', startedAt: agoSeconds(100), ms: 86400000 },
+      }));
+      expect(await upd(as(PLAYER), PLAYER, {
+        fortune: 1, speed: 1, shell: 1, satchel: 1, prestige: 1,
+      })).toBe('denied');
+    });
+
+    it('refuses a jump of more than one level', async () => {
+      await seed('turtles', PLAYER, maxed({ prestige: 1 }));
+      expect(await upd(as(PLAYER), PLAYER, {
+        fortune: 1, speed: 1, shell: 1, satchel: 1, prestige: 3,
+      })).toBe('denied');
+    });
+
+    it('never allows a sixth, which is what bounds every ceiling in this file', async () => {
+      await seed('turtles', PLAYER, maxed({ prestige: 5 }));
+      expect(await upd(as(PLAYER), PLAYER, {
+        fortune: 1, speed: 1, shell: 1, satchel: 1, prestige: 6,
+      })).toBe('denied');
+    });
+
+    it('CANNOT CLEAR THE FREE-RANK COUNTER ON THE WAY THROUGH', async () => {
+      // The exploit this rule exists to stop. Resetting tokensUsed without
+      // resetting lifetime would pay five fresh free ranks every prestige.
+      await seed('turtles', PLAYER, maxed({ lifetime: 20000000, tokensUsed: 5 }));
+      expect(await upd(as(PLAYER), PLAYER, {
+        fortune: 1, speed: 1, shell: 1, satchel: 1, prestige: 1, tokensUsed: 0,
+      })).toBe('denied');
+    });
+
+    it('cannot be born with one', async () => {
+      const create = async (data) => {
+        try { await setDoc(doc(as(OTHER), 'turtles', OTHER), data); return 'allowed'; }
+        catch { return 'denied'; }
+      };
+      expect(await create({
+        name: 'Cheat', color: 'moss', pattern: 'plates',
+        fortune: 1, speed: 1, shell: 1, satchel: 1, quest: null,
+        collectedAt: serverTimestamp(), createdAt: serverTimestamp(), prestige: 5,
+      })).toBe('denied');
+    });
+  });
+
   describe('the coins, which move on the user doc', () => {
     it('pays a satchel that time could actually have produced', async () => {
       // Six hours at the very best rate is 7,500. Claiming it after six hours
@@ -936,10 +1008,18 @@ describe('the turtle', () => {
     });
 
     it('refuses a haul no quest could pay', async () => {
+      // 131,250 — the dearest tier at full Fortune AND full prestige. The
+      // ceiling rose when prestige arrived, because every one of these is
+      // derived from what a legitimate maxed turtle earns. turtle.test.js
+      // checks this file and the constants still agree.
       await seed('users', PLAYER, { coins: 500, ttQuestAt: agoSeconds(9000) });
       expect(await attempt(as(PLAYER), 'users', PLAYER, {
-        coins: increment(75001), ttQuestAt: serverTimestamp(),
+        coins: increment(131251), ttQuestAt: serverTimestamp(),
       })).toBe('denied');
+      await seed('users', PLAYER, { coins: 500, ttQuestAt: agoSeconds(9000) });
+      expect(await attempt(as(PLAYER), 'users', PLAYER, {
+        coins: increment(131250), ttQuestAt: serverTimestamp(),
+      })).toBe('allowed');
     });
 
     it('pays an escape, and rate-limits it hard', async () => {
@@ -960,7 +1040,7 @@ describe('the turtle', () => {
     it('refuses an escape bigger than any rescue could pay', async () => {
       await seed('users', PLAYER, { coins: 500, ttEscapeAt: agoSeconds(30000) });
       expect(await attempt(as(PLAYER), 'users', PLAYER, {
-        coins: increment(450001), ttEscapeAt: serverTimestamp(),
+        coins: increment(787501), ttEscapeAt: serverTimestamp(),
       })).toBe('denied');
     });
 
@@ -991,7 +1071,7 @@ describe('the turtle', () => {
     it('refuses spoils bigger than any satchel could hold', async () => {
       await seed('users', PLAYER, { coins: 500, ttBattleAt: agoSeconds(9000) });
       expect(await attempt(as(PLAYER), 'users', PLAYER, {
-        coins: increment(75001), ttBattleAt: serverTimestamp(),
+        coins: increment(131251), ttBattleAt: serverTimestamp(),
       })).toBe('denied');
     });
 
@@ -1059,8 +1139,8 @@ describe('the turtle', () => {
       // Has to agree with the user-doc ceiling exactly, or the biggest
       // legitimate robbery in the game is refused on one side and allowed on
       // the other.
-      expect(await write(as(PLAYER), 'b1', receipt({ amount: 75001 }))).toBe('denied');
-      expect(await write(as(PLAYER), 'b2', receipt({ amount: 75000 }))).toBe('allowed');
+      expect(await write(as(PLAYER), 'b1', receipt({ amount: 131251 }))).toBe('denied');
+      expect(await write(as(PLAYER), 'b2', receipt({ amount: 131250 }))).toBe('allowed');
       expect(await write(as(PLAYER), 'b3', receipt({ amount: -1 }))).toBe('denied');
     });
 

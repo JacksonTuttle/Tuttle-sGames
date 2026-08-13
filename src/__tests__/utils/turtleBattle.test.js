@@ -423,3 +423,53 @@ describe('spending a free rank', () => {
       .rejects.toThrow(/top/i);
   });
 });
+
+/**
+ * PRESTIGE, as a write.
+ *
+ * The rules refuse anything but the exact shape, so a client that asks for
+ * more does not cheat — it simply breaks, and breaks in the worst possible
+ * place: the one button in the game that costs ten million coins of upgrades.
+ * So what is pinned here is the KEY SET, not just the values.
+ */
+describe('sending him round again', () => {
+  const topped = (over = {}) =>
+    turtle({ fortune: 10, speed: 10, shell: 10, satchel: 10, ...over });
+  const write = () => h.updates.find(u => u.ref.col === 'turtles');
+
+  it('resets every track and moves the level by one', async () => {
+    const lvl = await t.prestigeTurtle('me', topped({ prestige: 1 }));
+    expect(lvl).toBe(2);
+    expect(write().data).toEqual({
+      fortune: 1, speed: 1, shell: 1, satchel: 1, prestige: 2,
+    });
+  });
+
+  it('WRITES NOTHING THE RULES WOULD REFUSE', async () => {
+    // isTurtlePrestige allows exactly these five keys. Touching `tokensUsed`
+    // here would clear the free-rank counter and hand out five fresh ones
+    // every prestige — the rules stop it, so the only thing that would
+    // actually happen is the button failing for everybody.
+    await t.prestigeTurtle('me', topped({ lifetime: 20000000, tokensUsed: 5 }));
+    expect(Object.keys(write().data).sort())
+      .toEqual(['fortune', 'prestige', 'satchel', 'shell', 'speed']);
+  });
+
+  it('refuses a turtle who has not maxed every track', async () => {
+    await expect(t.prestigeTurtle('me', topped({ satchel: 9 })))
+      .rejects.toThrow(/not ready/i);
+    expect(h.updates).toHaveLength(0);
+  });
+
+  it('refuses one who is out on a quest', async () => {
+    await expect(t.prestigeTurtle('me', topped({
+      quest: { tier: 'epic', ms: 1, startedAt: { toMillis: () => Date.now() } },
+    }))).rejects.toThrow(/not ready/i);
+  });
+
+  it('refuses a sixth', async () => {
+    await expect(t.prestigeTurtle('me', topped({ prestige: 5 })))
+      .rejects.toThrow(/not ready/i);
+    expect(h.updates).toHaveLength(0);
+  });
+});

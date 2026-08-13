@@ -457,6 +457,17 @@
   cursor: not-allowed;
 }
 
+/* Prestige. Violet rather than the gold the milestones use — they are both
+   "earned", but this one is the end of the road and should not read as another
+   rung on the same ladder. */
+.tt-prestige { border-left: 4px solid #a486c4; }
+.tt-btn.tt-prestige-btn {
+  background: linear-gradient(180deg, #7d5fa8, #533a75);
+  color: #f0e6ff;
+  border-color: rgba(40, 26, 58, 0.9);
+}
+.tt-btn.tt-prestige-btn:disabled { opacity: 0.45; }
+
 /* ── Odds and ends ───────────────────────────────────────────────────────── */
 .tt-empty { padding: 30px 16px; text-align: center; font-size: 0.88rem; opacity: 0.6; }
 .tt-upgrades { display: flex; flex-direction: column; }

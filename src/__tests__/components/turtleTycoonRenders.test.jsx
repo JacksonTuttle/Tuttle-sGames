@@ -54,6 +54,7 @@ vi.mock('../../utils/turtle', async (importOriginal) => {
     },
     upgradeTrack: async (uid, t, id, free) => { h.calls.push(['upgrade', id, !!free]); return 2; },
     markAttempt: async () => { h.calls.push(['attempt']); },
+    prestigeTurtle: async () => { h.calls.push(['prestige']); return 1; },
     resolveEscape: async (uid, t, misses) => {
       h.calls.push(['escape', misses]);
       return { freed: misses !== null, coins: misses !== null ? 90000 : 0, tier: real.tierById('epic'), misses };
@@ -594,5 +595,113 @@ describe('found looks', () => {
     await waitFor(() => expect(body()).toMatch(/A chest on the road/i));
     expect(body()).toMatch(/Jade/);
     expect(body()).toMatch(/coins cannot\s*buy this one/i);
+  });
+});
+
+/**
+ * PRESTIGE, on the screen.
+ *
+ * The button is the whole risk here: it throws away ten million coins of
+ * upgrades. It must be impossible to reach for a turtle who is not ready, and
+ * impossible to hit without being told exactly what is lost and what is kept.
+ */
+describe('prestige', () => {
+  const topped = (over = {}) => turtle({
+    fortune: 10, speed: 10, shell: 10, satchel: 10, ...over,
+  });
+  const openUpgrades = async () => {
+    render(<TurtleTycoonGame />);
+    await waitFor(() => expect(screen.getByText('Upgrades')).toBeTruthy());
+    fireEvent.click(screen.getByText('Upgrades'));
+    await waitFor(() => expect(document.querySelector('.tt-prestige')).toBeTruthy());
+  };
+
+  it('MOUNTS the panel from the start, so the road has a visible end', async () => {
+    h.turtle = turtle();
+    await openUpgrades();
+    expect(body()).toMatch(/Prestige/);
+    expect(body()).toMatch(/Max every track/i);
+  });
+
+  it('DOES NOT LET AN UNREADY TURTLE DO IT', async () => {
+    h.turtle = topped({ satchel: 9 });
+    await openUpgrades();
+    const btn = screen.getByText(/Needs every track at rank 10/);
+    expect(btn.disabled).toBe(true);
+  });
+
+  it('offers it once every track is maxed', async () => {
+    h.turtle = topped();
+    await openUpgrades();
+    expect(screen.getByText('Prestige 1').disabled).toBe(false);
+  });
+
+  it('asks first, and says what is lost AND what is kept', async () => {
+    h.turtle = topped();
+    await openUpgrades();
+    fireEvent.click(screen.getByText('Prestige 1'));
+    await waitFor(() => expect(body()).toMatch(/Send Shelly round again/i));
+    expect(body()).toMatch(/back to rank 1/i);
+    expect(body()).toMatch(/keeps everything he has ever brought home/i);
+    expect(body()).toMatch(/1\.25×/);
+    expect(body()).toMatch(/cannot be undone/i);
+    // And nothing has happened yet.
+    expect(h.calls).not.toContainEqual(['prestige']);
+  });
+
+  it('does it only after the confirm', async () => {
+    h.turtle = topped();
+    await openUpgrades();
+    fireEvent.click(screen.getByText('Prestige 1'));
+    await waitFor(() => expect(body()).toMatch(/cannot be undone/i));
+    fireEvent.click(screen.getByText('Prestige 1', { selector: 'button.golf-btn' }));
+    await waitFor(() => expect(h.calls).toContainEqual(['prestige']));
+  });
+
+  it('backs out cleanly', async () => {
+    h.turtle = topped();
+    await openUpgrades();
+    fireEvent.click(screen.getByText('Prestige 1'));
+    await waitFor(() => expect(body()).toMatch(/cannot be undone/i));
+    fireEvent.click(screen.getByText('Not yet'));
+    await waitFor(() => expect(body()).not.toMatch(/cannot be undone/i));
+    expect(h.calls).not.toContainEqual(['prestige']);
+  });
+
+  it('shows the multiplier a prestiged turtle already has', async () => {
+    h.turtle = turtle({ prestige: 2 });
+    await openUpgrades();
+    expect(body()).toMatch(/1\.45× on everything/i);
+  });
+
+  it('says there is nothing above the top of the ladder', async () => {
+    h.turtle = topped({ prestige: 5 });
+    await openUpgrades();
+    expect(body()).toMatch(/nothing above this/i);
+    expect(screen.queryByText(/^Prestige 6$/)).toBeNull();
+  });
+});
+
+describe('a free rank with nowhere to go', () => {
+  it('does not tell a maxed turtle to spend one on a track below', async () => {
+    // Every track is full, so there is no track below. This is exactly the
+    // state a player about to prestige is in, which makes it the moment most
+    // people read that line.
+    h.turtle = turtle({
+      fortune: 10, speed: 10, shell: 10, satchel: 10, lifetime: 150000, tokensUsed: 0,
+    });
+    render(<TurtleTycoonGame />);
+    fireEvent.click(screen.getByText('Upgrades'));
+    await waitFor(() => expect(body()).toMatch(/1 free rank/i));
+    expect(body()).toMatch(/keeps until he goes round again/i);
+    expect(body()).not.toMatch(/Spend one on any track below/i);
+  });
+
+  it('still says it when there IS somewhere to spend it', async () => {
+    h.turtle = turtle({ lifetime: 150000, tokensUsed: 0 });
+    render(<TurtleTycoonGame />);
+    fireEvent.click(screen.getByText('Upgrades'));
+    await waitFor(() => expect(body()).toMatch(/1 free rank/i));
+    expect(body()).toMatch(/Spend one on any track below/i);
   });
 });

@@ -8,7 +8,7 @@
  */
 import {
   BASE_RATE_PER_HOUR, MAX_RANK, QUEST_TIERS, SATCHEL_HOURS, FORTUNE_MULT, TRACKS,
-  ESCAPE_MULT,
+  ESCAPE_MULT, PRESTIGE_MULT,
 } from '../../../utils/turtle';
 import '../golf/css/Golf.css';
 
@@ -141,6 +141,31 @@ export default function TurtleRules() {
       <p>
         Rougher roads turn them up more often, and he can find one even on a trip that
         went badly. A chest never holds something he has already got.
+      </p>
+
+      <h3>Prestige</h3>
+      <p>
+        Once <strong>every track is at rank 10</strong>, you can send him round again. All
+        four go back to rank 1 — and from then on he earns a permanent multiplier on the
+        trickle and on every haul.
+      </p>
+      <table className="golf-card-table">
+        <thead><tr><th>Prestige</th><th>He earns</th></tr></thead>
+        <tbody>
+          {PRESTIGE_MULT.slice(1).map((m, i) => (
+            <tr key={m}><td>{i + 1}</td><td>{m}× on everything</td></tr>
+          ))}
+        </tbody>
+      </table>
+      <p>
+        He keeps <strong>everything he has ever brought home</strong>, every milestone, and
+        every look he has found. Only the ranks reset.
+      </p>
+      <p>
+        There are <strong>five, and no more</strong>. That is not us being stingy — every
+        limit the game enforces on the server is worked out from the most a real turtle
+        could possibly earn, so a bonus that grew forever would mean no limits at all.
+        Five keeps the ladder worth climbing and the game safe.
       </p>
 
       <h3>Lost?</h3>

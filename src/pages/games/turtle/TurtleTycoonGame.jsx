@@ -30,6 +30,7 @@ import {
   upgradeCost, ranks, tsMillis, validateTurtleName, gearTier,
   isCaptured, escapeSpent, markAttempt, resolveEscape, escapeReward, ESCAPE_MULT,
   pendingBattles, settleBattle,
+  canPrestige, prestigeLevel, prestigeMult, nextPrestige, prestigeTurtle, MAX_PRESTIGE,
 } from '../../../utils/turtle';
 import {
   TUT, TUT_TOTAL, tutorialStep, recordMilestone, skipTutorial,
@@ -72,6 +73,7 @@ export default function TurtleTycoonGame() {
   const [reward, setReward] = useState(null);        // the come-home modal
   const [tab, setTab] = useState('quests');          // quests | upgrades | look
   const [confirmTier, setConfirmTier] = useState(null);
+  const [confirmPrestige, setConfirmPrestige] = useState(false);
   // The escape has three states of its own: not started, playing, and over.
   // `playing` only ever becomes true after the one attempt has been recorded
   // server-side — see markAttempt.
@@ -203,6 +205,16 @@ export default function TurtleTycoonGame() {
     try { setReward({ ...(await resolveEscape(uid, turtle, misses)), escape: true }); }
     catch (e) { say(e?.message || 'Could not settle that'); }
     setPlayingEscape(false);
+  };
+
+  const doPrestige = async () => {
+    setConfirmPrestige(false);
+    setBusy(true);
+    try {
+      const lvl = await prestigeTurtle(uid, turtle);
+      say(`${turtle.name} sets out again — Prestige ${lvl}`);
+    } catch (e) { say(e?.message || 'Could not do that'); }
+    setBusy(false);
   };
 
   const doUpgrade = async (track, useToken = false) => {
@@ -421,10 +433,26 @@ export default function TurtleTycoonGame() {
               </div>
             );
           })}
+          <Prestige turtle={turtle} busy={busy} onAsk={() => setConfirmPrestige(true)} />
         </div>
       )}
 
       {tab === 'look' && <Looks turtle={turtle} uid={uid} onSaved={() => say('Looking good')} />}
+
+      {confirmPrestige && (
+        <ConfirmModal
+          title={`Send ${turtle.name} round again?`}
+          message={`Every track goes back to rank 1 — all ten million coins of upgrades, gone. `
+            + `He keeps everything he has ever brought home, every milestone, and every look `
+            + `he has found, and from now on he earns ${nextPrestige(turtle)?.mult}× instead of `
+            + `${prestigeMult(turtle)}× on the trickle and on every haul, forever. `
+            + `This cannot be undone.`}
+          actions={[
+            { label: `Prestige ${prestigeLevel(turtle) + 1}`, className: 'golf-btn', onClick: doPrestige },
+            { label: 'Not yet', className: 'golf-modal-btn', onClick: () => setConfirmPrestige(false) },
+          ]}
+        />
+      )}
 
       {confirmTier && (
         <ConfirmModal
@@ -604,6 +632,45 @@ function Looks({ turtle, uid, onSaved }) {
 }
 
 /**
+ * PRESTIGE — the only thing left once there is nothing left.
+ *
+ * Shown from the start rather than appearing at the end, and greyed until he
+ * is ready. A reward nobody knows exists is not a reward: the whole reason
+ * this was built is that a maxed turtle had nowhere to go, and a player who
+ * cannot see where the road ends has the same problem one rank earlier.
+ */
+function Prestige({ turtle, busy, onAsk }) {
+  const level = prestigeLevel(turtle);
+  const next = nextPrestige(turtle);
+  const ready = canPrestige(turtle);
+  return (
+    <div className="tt-panel tt-prestige">
+      <div className="tt-row">
+        <span className="tt-label">♾️ Prestige</span>
+        <span className="tt-rank">{level}<em> / {MAX_PRESTIGE}</em></span>
+      </div>
+      <div className="tt-note">
+        {level > 0
+          ? <>He earns <b>{prestigeMult(turtle)}×</b> on everything, forever.</>
+          : <>Max every track, then send him round again for a permanent bonus he keeps.</>}
+      </div>
+      {next ? (
+        <>
+          <div className="tt-note">
+            Next: all four tracks back to rank 1, and <b>{next.mult}×</b> from then on.
+          </div>
+          <button className="tt-btn tt-prestige-btn" disabled={busy || !ready} onClick={onAsk}>
+            {ready ? `Prestige ${next.level}` : 'Needs every track at rank 10'}
+          </button>
+        </>
+      ) : (
+        <div className="tt-note">The whole ladder climbed. There is nothing above this.</div>
+      )}
+    </div>
+  );
+}
+
+/**
  * WHAT HE HAS BROUGHT HOME, and what it has earned.
  *
  * The game's missing middle. Between hatching a turtle and maxing one there
@@ -620,6 +687,12 @@ function Milestones({ turtle }) {
   const passed = milestonesPassed(lifetime);
   const next = nextMilestone(turtle);
   const free = tokensAvailable(turtle);
+  // A maxed turtle holding a free rank has nowhere to put it until he
+  // prestiges — which is exactly the state a player ready to prestige is in,
+  // so "spend one on any track below" would be wrong at the precise moment
+  // most people read it. It is not lost; the ranks reset and it becomes
+  // spendable again.
+  const nowhere = TRACKS.every(tr => ranks(turtle)[tr.id] >= MAX_RANK);
   return (
     <div className="tt-panel tt-miles">
       <div className="tt-row">
@@ -645,7 +718,10 @@ function Milestones({ turtle }) {
       </div>
       {free > 0 && (
         <div className="tt-free-note">
-          <b>{free} free {free === 1 ? 'rank' : 'ranks'}</b> waiting. Spend one on any track below.
+          <b>{free} free {free === 1 ? 'rank' : 'ranks'}</b> waiting.{' '}
+          {nowhere
+            ? 'Nowhere to spend it while he is maxed — it keeps until he goes round again.'
+            : 'Spend one on any track below.'}
         </div>
       )}
     </div>
