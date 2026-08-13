@@ -34,7 +34,7 @@ import {
   isCaptured, escapeSpent, markAttempt, resolveEscape, escapeReward, ESCAPE_MULT,
   pendingBattles, settleBattle,
   canPrestige, prestigeLevel, prestigeMult, nextPrestige, prestigeTurtle, MAX_PRESTIGE,
-  spinRush, rankAllowed, upgradeBlockedReason,
+  spinRush, rankAllowed, upgradeBlockedReason, spendArtifact,
 } from '../../../utils/turtle';
 import {
   spinWheel, spinBlockedReason, msUntilSpin, SPIN_PRIZES,
@@ -47,6 +47,9 @@ import {
   foundCosmetics, lifetimeOf,
 } from '../../../utils/turtleRewards';
 import { ADMIN_ACTIONS, ADMIN_GROUPS } from '../../../utils/turtleAdmin';
+import {
+  ARTIFACTS, foundArtifacts, hasArtifact, artifactBlockedReason, msUntilReady,
+} from '../../../utils/turtleArtifacts';
 import '../golf/css/Golf.css';
 import './TurtleTycoon.css';
 
@@ -247,6 +250,15 @@ export default function TurtleTycoonGame() {
     setBusy(false);
   };
 
+  const doArtifact = async (a) => {
+    setBusy(true);
+    try {
+      await spendArtifact(uid, turtle, a.id);
+      say(`${a.icon} ${a.name} — ${a.blurb}`);
+    } catch (e) { say(e?.message || 'Could not use that'); }
+    setBusy(false);
+  };
+
   const doPrestige = async () => {
     setConfirmPrestige(false);
     setBusy(true);
@@ -421,7 +433,7 @@ export default function TurtleTycoonGame() {
       />
 
       <div className="tt-tabs">
-        {[['quests', 'Quests'], ['upgrades', 'Upgrades'], ['look', 'Turtle']].map(([k, label]) => (
+        {[['quests', 'Quests'], ['upgrades', 'Upgrades'], ['finds', 'Finds'], ['look', 'Turtle']].map(([k, label]) => (
           <button key={k} className={`tt-tab ${tab === k ? 'on' : ''}`} onClick={() => setTab(k)}>
             {label}
           </button>
@@ -500,6 +512,10 @@ export default function TurtleTycoonGame() {
           })}
           <Prestige turtle={turtle} busy={busy} onAsk={() => setConfirmPrestige(true)} />
         </div>
+      )}
+
+      {tab === 'finds' && (
+        <Artifacts turtle={turtle} now={now} busy={busy} onUse={doArtifact} />
       )}
 
       {tab === 'look' && <Looks turtle={turtle} uid={uid} onSaved={() => say('Looking good')} />}
@@ -700,6 +716,57 @@ function Looks({ turtle, uid, onSaved }) {
         {foundCosmetics(turtle).length} of {RARE_COSMETICS.length} rare looks found.
         Locked ones turn up in chests out on the road — coins cannot buy them.
       </div>
+    </div>
+  );
+}
+
+/**
+ * WHAT HE HAS FOUND, and what it does.
+ *
+ * Every artifact is SHOWN whether it has been found or not, greyed until it
+ * turns up. A list that only fills in is a list nobody knows the length of —
+ * and half the pull of a chest is knowing what is still out there.
+ */
+function Artifacts({ turtle, now, busy, onUse }) {
+  const found = foundArtifacts(turtle);
+  return (
+    <div className="tt-arti">
+      <div className="tt-panel">
+        <div className="tt-row">
+          <span className="tt-label">🧰 Finds</span>
+          <span className="tt-value">{found.length} <em>/ {ARTIFACTS.length}</em></span>
+        </div>
+        <div className="tt-note">
+          Chests on the road hold these. Coins cannot buy them, and they are never
+          used up — each just needs a rest afterwards.
+        </div>
+      </div>
+
+      {ARTIFACTS.map(a => {
+        const have = hasArtifact(turtle, a.id);
+        const why = artifactBlockedReason(turtle, a.id, now);
+        const resting = msUntilReady(turtle, a.id, now);
+        const armed = !!turtle?.charms?.[a.id];
+        return (
+          <div key={a.id} className={`tt-panel tt-arti-card ${have ? '' : 'locked'}`}>
+            <div className="tt-row">
+              <span className="tt-label">{have ? a.icon : '🔒'} {a.name}</span>
+              {armed && <span className="tt-arti-armed">Hung on his next quest</span>}
+            </div>
+            <div className="tt-note">{have ? a.blurb : 'Not found yet — keep opening chests.'}</div>
+            {have && <div className="tt-note tt-arti-note">{a.note}</div>}
+            {have && (
+              <button className={`tt-btn ${why ? '' : 'tt-primary'}`}
+                disabled={busy || !!why || armed}
+                onClick={() => onUse(a)}>
+                {armed ? 'Ready to go'
+                  : resting > 0 ? `Resting — ${human(resting)}`
+                  : why || 'Use it'}
+              </button>
+            )}
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -974,8 +1041,11 @@ function RewardModal({ reward, turtle, onClose }) {
             <div className="tt-chest-top">🧰 A chest on the road</div>
             <div className="tt-chest-name">{reward.chest.name}</div>
             <div className="tt-modal-sub">
-              A rare {reward.chest.kind === 'color' ? 'shell' : 'pattern'} — coins cannot
-              buy this one. Put it on him in the Turtle tab.
+              {reward.chest.slot === 'artifact'
+                ? <>{reward.chest.blurb} Coins cannot buy this one — it is yours for good,
+                    in the Finds tab.</>
+                : <>A rare {reward.chest.kind === 'color' ? 'shell' : 'pattern'} — coins
+                    cannot buy this one. Put it on him in the Turtle tab.</>}
             </div>
           </div>
         )}

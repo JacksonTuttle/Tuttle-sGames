@@ -31,6 +31,7 @@ import { setActiveGame, clearActiveGame } from '../../../utils/friends';
 import RulesButton from '../../../components/RulesButton';
 import LoadingDots from '../../../components/LoadingDots';
 import TigerRules from './TigerRules';
+import Tiger from '../../../components/Tiger';
 import {
   TRACKS, MAX_RANK, MAX_NAME_LEN,
   listenTiger, createTiger, claimCoins, upgradeTrack,
@@ -63,6 +64,9 @@ export default function TigerGame() {
   const [hits, setHits] = useState([]);      // floating damage numbers
   const [pending, setPending] = useState(0); // banked on a timer
   const [idle, setIdle] = useState(0);
+  // One-shot lunge, cleared on a timer so the animation can retrigger. Held in
+  // state rather than a class toggle because React owns this subtree.
+  const [striking, setStriking] = useState(false);
 
   // The fight reads these from refs rather than from state: the swing timer is
   // set up once and must see current values without being torn down and
@@ -164,6 +168,8 @@ export default function TigerGame() {
   const onTap = () => {
     const t = tigerRef.current;
     if (!t) return;
+    setStriking(true);
+    setTimeout(() => setStriking(false), 220);
     const crit = Math.random() < critChance(t);
     strike(Math.round(tapDamage(t) * (crit ? critMult(t) : 1)), crit, true);
   };
@@ -215,6 +221,10 @@ export default function TigerGame() {
   return (
     <Screen onBack={() => navigate('/home')} coins={coins}>
       <div className="tg-arena">
+        {/* Him, opposite what he is fighting. He was an emoji in a panel until
+            now, which meant the screen never actually showed the animal the
+            game is about. */}
+        <Tiger coat="amber" mood={striking ? 'strike' : 'hunt'} size={168} />
         <div className="tg-foe-name">{foe.name}</div>
         <button className="tg-foe" onClick={onTap} aria-label={`Strike the ${foe.name}`}>
           <span className="tg-foe-icon">{foe.icon}</span>
@@ -332,7 +342,7 @@ function Naming({ uid, onBack }) {
   return (
     <Screen onBack={onBack}>
       <div className="tg-arena">
-        <span className="tg-foe-icon">🐯</span>
+        <Tiger coat="amber" mood="idle" size={190} />
       </div>
       <div className="tg-panel">
         <div className="tg-hatch-title">A tiger has come out of the trees</div>

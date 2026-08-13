@@ -39,6 +39,7 @@ import { doc, updateDoc, serverTimestamp } from 'firebase/firestore';
 import { db } from '../firebase';
 import { MAX_RANK, MAX_PRESTIGE, QUEST_TIERS, tierById, questDuration } from './turtle';
 import { RARE_IDS, MILESTONES } from './turtleRewards';
+import { ARTIFACT_IDS, ARTIFACTS } from './turtleArtifacts';
 
 const ref = (uid) => doc(db, 'turtles', uid);
 
@@ -167,6 +168,22 @@ export async function seedOpponent(uid, { name = 'Testudo', rank = 5, hoursIn = 
   });
 }
 
+/** Every artifact at once, so the Finds tab can be looked at properly. */
+export async function unlockAllArtifacts(uid) {
+  await updateDoc(ref(uid), { artifacts: [...ARTIFACT_IDS] });
+}
+
+export async function clearArtifacts(uid) {
+  await updateDoc(ref(uid), { artifacts: [], charms: null });
+}
+
+/** Clear every cooldown, so all five can be used one after another. */
+export async function readyArtifacts(uid) {
+  const stamps = {};
+  for (const a of ARTIFACTS) stamps[`${a.id}At`] = new Date(0);
+  await updateDoc(ref(uid), stamps);
+}
+
 /**
  * The whole menu, as data.
  *
@@ -208,6 +225,13 @@ export const ADMIN_ACTIONS = [
     run: (uid) => clearCosmetics(uid) },
   { id: 'resetSpin', group: 'Rewards', label: 'Reset the daily spin',
     run: (uid) => resetSpin(uid) },
+
+  { id: 'artifactsAll', group: 'Finds', label: 'Find every artifact',
+    run: (uid) => unlockAllArtifacts(uid) },
+  { id: 'artifactsNone', group: 'Finds', label: 'Lose every artifact',
+    run: (uid) => clearArtifacts(uid) },
+  { id: 'artifactsReady', group: 'Finds', label: 'Clear every cooldown',
+    run: (uid) => readyArtifacts(uid) },
 ];
 
 export const ADMIN_GROUPS = [...new Set(ADMIN_ACTIONS.map(a => a.group))];

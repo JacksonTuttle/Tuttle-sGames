@@ -16,6 +16,7 @@
 import { describe, it, expect } from 'vitest';
 import fs from 'fs';
 import * as r from '../../utils/turtleRewards';
+import * as art from '../../utils/turtleArtifacts';
 import { QUEST_TIERS, tierById, UPGRADE_COST } from '../../utils/turtle';
 
 const turtle = (over = {}) => ({
@@ -111,9 +112,30 @@ describe('chests', () => {
   });
 
   it('gives something on a roll that hits', () => {
+    // A chest holds a rare look OR an artifact now, so either is a pass.
     const got = r.rollChest(epic(), turtle(), () => 0);
     expect(got).toBeTruthy();
-    expect(r.RARE_IDS).toContain(got.id);
+    expect([...r.RARE_IDS, ...art.ARTIFACT_IDS]).toContain(got.id);
+  });
+
+  it('holds an artifact sometimes, and a look the rest of the time', () => {
+    // Both halves have to be reachable. A share that rounded to never would
+    // make five artifacts unfindable and nothing would say so.
+    const kinds = new Set();
+    for (let i = 0; i < 400; i++) {
+      const got = r.rollChest(epic(), turtle(), Math.random);
+      if (got) kinds.add(got.slot);
+    }
+    expect(kinds.has('artifact')).toBe(true);
+    expect(kinds.has('look')).toBe(true);
+  });
+
+  it('is CERTAIN when a Trailmarker was hung on the quest', () => {
+    // The artifact's whole effect. Without this it is a charm that does
+    // nothing on most quests and nobody could tell.
+    for (let i = 0; i < 50; i++) {
+      expect(r.rollChest(short(), turtle(), Math.random, { guaranteed: true })).toBeTruthy();
+    }
   });
 
   it('NEVER HANDS BACK ONE ALREADY FOUND', () => {
@@ -121,14 +143,25 @@ describe('chests', () => {
     // what is missing rather than from everything.
     const have = r.RARE_IDS.slice(0, r.RARE_IDS.length - 1);
     const only = r.RARE_COSMETICS[r.RARE_COSMETICS.length - 1];
+    const him = turtle({ cosmetics: have, artifacts: [...art.ARTIFACT_IDS] });
     for (let i = 0; i < 200; i++) {
-      const got = r.rollChest(epic(), turtle({ cosmetics: have }), () => 0.001 * (i % 90));
+      const got = r.rollChest(epic(), him, () => 0.001 * (i % 90));
       if (got) expect(got.id).toBe(only.id);
     }
   });
 
-  it('gives nothing at all once the wardrobe is complete', () => {
-    expect(r.rollChest(epic(), turtle({ cosmetics: r.RARE_IDS }), () => 0)).toBeNull();
+  it('gives nothing at all once there is nothing left to find', () => {
+    const done = turtle({ cosmetics: r.RARE_IDS, artifacts: [...art.ARTIFACT_IDS] });
+    expect(r.rollChest(epic(), done, () => 0)).toBeNull();
+    // And a guaranteed chest on an empty pool is still nothing, rather than a
+    // duplicate handed over to avoid an empty box.
+    expect(r.rollChest(epic(), done, () => 0, { guaranteed: true })).toBeNull();
+  });
+
+  it('falls back to the other kind rather than handing over an empty chest', () => {
+    const noLooksLeft = turtle({ cosmetics: r.RARE_IDS });
+    const got = r.rollChest(epic(), noLooksLeft, () => 0.99, { guaranteed: true });
+    expect(got.slot).toBe('artifact');
   });
 
   it('ignores junk in the cosmetics list rather than counting it', () => {

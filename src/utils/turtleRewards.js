@@ -1,3 +1,5 @@
+import { rollChestContents, artifactById } from './turtleArtifacts';
+
 /**
  * turtleRewards.js — the two things there were to chase, and now are.
  *
@@ -153,11 +155,20 @@ export const chestChance = (tier) => Math.min(0.28, CHEST_BASE * (tier?.risk || 
  * loot-box duplicate problem again, and the answer there was the same: pick
  * from what is missing rather than from everything.
  */
-export function rollChest(tier, turtle, rand = Math.random) {
+export function rollChest(tier, turtle, rand = Math.random, { guaranteed = false } = {}) {
   if (!tier) return null;
-  if (rand() >= chestChance(tier)) return null;
+  if (!guaranteed && rand() >= chestChance(tier)) return null;
   const have = foundCosmetics(turtle);
   const missing = RARE_COSMETICS.filter(c => !have.includes(c.id));
-  if (!missing.length) return null;
-  return missing[Math.floor(rand() * missing.length)] || null;
+  // Delegated, because a chest holds either a look or an artifact and only
+  // turtleArtifacts knows which of those are still missing.
+  const got = rollChestContents(turtle, missing, rand);
+  if (!got) return null;
+  const found = got.kind === 'look' ? rareById(got.id) : artifactById(got.id);
+  if (!found) return null;
+  // `slot` says which ARRAY it belongs in; `kind` stays whatever the thing
+  // itself is, because the screen uses it to say "a rare shell" or "a rare
+  // pattern". Collapsing the two is what made the first version of this
+  // silently drop every look on the floor.
+  return { ...found, slot: got.kind };
 }

@@ -940,6 +940,118 @@ describe('the turtle', () => {
     });
   });
 
+  describe('artifacts', () => {
+    const owner = (over = {}) => hatched({ artifacts: ['ward', 'lure', 'banner', 'staff'], ...over });
+
+    it('hangs a charm before he sets off', async () => {
+      await seed('turtles', PLAYER, owner());
+      expect(await upd(as(PLAYER), PLAYER, {
+        charms: { ward: true }, wardAt: serverTimestamp(),
+      })).toBe('allowed');
+    });
+
+    it('REFUSES A CHARM FROM AN ARTIFACT HE HAS NOT FOUND', async () => {
+      await seed('turtles', PLAYER, hatched({ artifacts: [] }));
+      expect(await upd(as(PLAYER), PLAYER, {
+        charms: { ward: true }, wardAt: serverTimestamp(),
+      })).toBe('denied');
+    });
+
+    it('refuses one hung after he is already out', async () => {
+      // A charm hung mid-quest is one bought after seeing how the road went.
+      await seed('turtles', PLAYER, owner({
+        quest: { tier: 'epic', startedAt: agoSeconds(600), ms: 86400000 },
+      }));
+      expect(await upd(as(PLAYER), PLAYER, {
+        charms: { ward: true }, wardAt: serverTimestamp(),
+      })).toBe('denied');
+    });
+
+    it('refuses a charm nobody has heard of', async () => {
+      await seed('turtles', PLAYER, owner());
+      expect(await upd(as(PLAYER), PLAYER, {
+        charms: { invincible: true }, wardAt: serverTimestamp(),
+      })).toBe('denied');
+    });
+
+    it('lets the Golden Staff end a journey', async () => {
+      const STARTED = agoSeconds(10800);
+      await seed('turtles', PLAYER, owner({
+        quest: { tier: 'epic', startedAt: STARTED, ms: 86400000 },
+      }));
+      expect(await upd(as(PLAYER), PLAYER, {
+        quest: { tier: 'epic', startedAt: STARTED, ms: 10800000 },
+        staffAt: serverTimestamp(),
+      })).toBe('allowed');
+    });
+
+    it('REFUSES THE STAFF TWICE IN A WEEK', async () => {
+      const STARTED = agoSeconds(10800);
+      await seed('turtles', PLAYER, owner({
+        quest: { tier: 'epic', startedAt: STARTED, ms: 86400000 },
+        staffAt: agoSeconds(3600),
+      }));
+      expect(await upd(as(PLAYER), PLAYER, {
+        quest: { tier: 'epic', startedAt: STARTED, ms: 10800000 },
+        staffAt: serverTimestamp(),
+      })).toBe('denied');
+    });
+
+    it('refuses the staff from somebody who never found it', async () => {
+      const STARTED = agoSeconds(10800);
+      await seed('turtles', PLAYER, hatched({
+        artifacts: ['ward'],
+        quest: { tier: 'epic', startedAt: STARTED, ms: 86400000 },
+      }));
+      expect(await upd(as(PLAYER), PLAYER, {
+        quest: { tier: 'epic', startedAt: STARTED, ms: 10800000 },
+        staffAt: serverTimestamp(),
+      })).toBe('denied');
+    });
+
+    it('WILL NOT SKIP A NET, which is the best thing in the game', async () => {
+      const STARTED = agoSeconds(90000);
+      await seed('turtles', PLAYER, owner({
+        quest: { tier: 'epic', startedAt: STARTED, ms: 86400000, captured: true },
+      }));
+      expect(await upd(as(PLAYER), PLAYER, {
+        quest: { tier: 'epic', startedAt: STARTED, ms: 90000000, captured: false },
+        staffAt: serverTimestamp(),
+      })).toBe('denied');
+    });
+
+    it('cannot be born holding any of them', async () => {
+      const create = async (data) => {
+        try { await setDoc(doc(as(OTHER), 'turtles', OTHER), data); return 'allowed'; }
+        catch { return 'denied'; }
+      };
+      const base = {
+        name: 'Cheat', color: 'moss', pattern: 'plates',
+        fortune: 1, speed: 1, shell: 1, satchel: 1, quest: null,
+        collectedAt: serverTimestamp(), createdAt: serverTimestamp(),
+      };
+      expect(await create({ ...base, artifacts: ['staff'] })).toBe('denied');
+      expect(await create({ ...base, charms: { ward: true } })).toBe('denied');
+    });
+
+    it('a chest may add one artifact, never a handful', async () => {
+      const STARTED = agoSeconds(90000);
+      await seed('turtles', PLAYER, hatched({
+        quest: { tier: 'epic', startedAt: STARTED, ms: 86400000 },
+      }));
+      expect(await upd(as(PLAYER), PLAYER, {
+        quest: null, collectedAt: serverTimestamp(), artifacts: ['ward'], charms: null,
+      })).toBe('allowed');
+      await seed('turtles', PLAYER, hatched({
+        quest: { tier: 'epic', startedAt: STARTED, ms: 86400000 },
+      }));
+      expect(await upd(as(PLAYER), PLAYER, {
+        quest: null, collectedAt: serverTimestamp(),
+        artifacts: ['ward', 'lure', 'staff'], charms: null,
+      })).toBe('denied');
+    });
+  });
+
   describe('the admin test path', () => {
     // The one deliberate hole in this feature. Every interesting state in the
     // game is hours or days from a fresh turtle, so the screens most likely to

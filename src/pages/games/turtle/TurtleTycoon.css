@@ -653,6 +653,15 @@
 .tt-tut-track span { font-size: 1.2rem; }
 .tt-tut-swatches { display: flex; gap: 7px; }
 
+.tt-arti { display: flex; flex-direction: column; }
+.tt-arti-card { border-left: 4px solid var(--tt-gold); }
+.tt-arti-card.locked { border-left-color: rgba(255,255,255,0.2); opacity: 0.6; }
+.tt-arti-note { font-style: italic; opacity: 0.55; }
+.tt-arti-armed {
+  font-size: 0.66rem; letter-spacing: 0.08em; text-transform: uppercase;
+  color: #b8f0c8;
+}
+
 /* ── Odds and ends ───────────────────────────────────────────────────────── */
 .tt-empty { padding: 30px 16px; text-align: center; font-size: 0.88rem; opacity: 0.6; }
 .tt-upgrades { display: flex; flex-direction: column; }

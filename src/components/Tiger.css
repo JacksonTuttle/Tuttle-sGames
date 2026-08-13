@@ -1,0 +1,40 @@
+/* Tiger — the animation half of the drawing.
+   Transforms only, so nothing here triggers layout while a fight is running
+   at ten frames a second. */
+.tiger { display: block; overflow: visible; }
+
+.tiger-idle { animation: tiger-breathe 3.4s ease-in-out infinite; }
+@keyframes tiger-breathe {
+  0%, 100% { transform: translateY(0) scale(1); }
+  50%      { transform: translateY(-2px) scale(1.012); }
+}
+
+/* Leaning into it, with the tail lashing — what he does while hunting. */
+.tiger-hunt { animation: tiger-prowl 1.6s ease-in-out infinite; }
+@keyframes tiger-prowl {
+  0%, 100% { transform: translateX(0) rotate(0deg); }
+  50%      { transform: translateX(4px) rotate(-1.2deg); }
+}
+.tiger-hunt .tiger-tail { animation: tiger-lash 0.9s ease-in-out infinite; transform-origin: 44px 108px; }
+@keyframes tiger-lash {
+  0%, 100% { transform: rotate(0deg); }
+  50%      { transform: rotate(-9deg); }
+}
+
+/* The lunge a tap triggers. One shot, short enough to fire again immediately. */
+.tiger-strike { animation: tiger-lunge 220ms ease-out; }
+@keyframes tiger-lunge {
+  0%   { transform: translateX(0) scale(1); }
+  35%  { transform: translateX(10px) scale(1.05); }
+  100% { transform: translateX(0) scale(1); }
+}
+.tiger-strike .tiger-head { animation: tiger-snap 220ms ease-out; transform-origin: 199px 70px; }
+@keyframes tiger-snap {
+  0%   { transform: rotate(0deg); }
+  40%  { transform: rotate(-7deg); }
+  100% { transform: rotate(0deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tiger, .tiger * { animation: none !important; }
+}

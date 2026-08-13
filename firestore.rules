@@ -1510,6 +1510,9 @@ service cloud.firestore {
         && !('cosmetics' in request.resource.data)
         && !('prestige' in request.resource.data)
         && !('rushedAt' in request.resource.data)
+        && !('artifacts' in request.resource.data)
+        && !('charms' in request.resource.data)
+        && !('staffAt' in request.resource.data)
         && request.resource.data.get('fortune', 0) == 1
         && request.resource.data.get('speed', 0) == 1
         && request.resource.data.get('shell', 0) == 1
@@ -1524,7 +1527,8 @@ service cloud.firestore {
         && request.auth.uid == ownerUid
         && (isTurtleLook() || isTurtleQuestStart() || isTurtleQuestEnd()
             || isTurtleCollect() || isTurtleUpgrade() || isTurtleCapture()
-            || isTurtleFreeRank() || isTurtlePrestige() || isTurtleRush());
+            || isTurtleFreeRank() || isTurtlePrestige() || isTurtleRush()
+            || isTurtleCharm() || isTurtleStaff());
 
       // AN ADMIN MAY WRITE ANY STATE, and this is the one deliberate hole in
       // the whole feature. It exists because the game is built out of real
@@ -1728,8 +1732,13 @@ service cloud.firestore {
      * write for a thing worth nothing.
      */
     function isChestStep() {
-      let before = resource.data.get('cosmetics', []);
-      let after = request.resource.data.get('cosmetics', []);
+      return grewByAtMostOne('cosmetics') && grewByAtMostOne('artifacts');
+    }
+
+    /** A found-things list: never shrinks, never jumps, never loses one. */
+    function grewByAtMostOne(field) {
+      let before = resource.data.get(field, []);
+      let after = request.resource.data.get(field, []);
       return after.size() >= before.size()
         && after.size() <= before.size() + 1
         && after.hasAll(before);
@@ -1802,7 +1811,11 @@ service cloud.firestore {
     function isTurtleQuestEnd() {
       let q = resource.data.get('quest', null);
       return request.resource.data.diff(resource.data).affectedKeys()
-               .hasOnly(['quest', 'collectedAt', 'lifetime', 'cosmetics'])
+               .hasOnly(['quest', 'collectedAt', 'lifetime', 'cosmetics',
+                         'artifacts', 'charms'])
+        // Charms are spent by the quest they were hung on, win or lose. A
+        // charm that survived would be a permanent effect bought once.
+        && request.resource.data.get('charms', null) == null
         // The most one homecoming can add: a rescue at the top multiple,
         // which is larger than any haul plus any stolen satchel.
         && isLifetimeStep(787500)
@@ -1862,6 +1875,55 @@ service cloud.firestore {
         && nq.get('ms', 0) >= 0
         && nq.get('ms', 0) <= q.get('ms', 0)
         && nq.get('ms', 0) >= q.get('ms', 0) - 43200000;
+    }
+
+    /**
+     * USING AN ARTIFACT.
+     *
+     * Two shapes. Four of the five hang a CHARM on the next quest and stamp
+     * their own cooldown; the Golden Staff ends a journey already running.
+     *
+     * ONLY THE STAFF IS REALLY DEFENDED HERE, and that is a finding rather
+     * than a shortcut. Beating a charm's cooldown buys luck a player could
+     * have had anyway: a ward skips a capture and therefore skips the escape,
+     * which pays a MULTIPLE of the haul, so using one greedily costs money; a
+     * lure guarantees a cosmetic, and a cosmetic moves no coins; a banner wins
+     * a fight whose spoils are already capped on the user document. Spending
+     * expressions to defend those would be paying for nothing on every write.
+     *
+     * The Staff is different because it moves a payout CLOCK — it is the daily
+     * wheel without a ceiling — so it is server-stamped and gated at seven
+     * days, the wheel's own pattern at a week instead of a day.
+     */
+    function isTurtleCharm() {
+      let c = request.resource.data.get('charms', {});
+      return request.resource.data.diff(resource.data).affectedKeys()
+               .hasOnly(['charms', 'wardAt', 'lureAt', 'bannerAt', 'compassAt'])
+        // Never while he is out: a charm hung mid-quest is one bought after
+        // seeing how the road turned out.
+        && resource.data.get('quest', null) == null
+        && c.keys().hasOnly(['ward', 'lure', 'banner'])
+        && request.resource.data.get('artifacts', []).hasAll(c.keys());
+    }
+
+    function isTurtleStaff() {
+      let q = resource.data.get('quest', null);
+      let nq = request.resource.data.get('quest', {});
+      let prev = resource.data.get('staffAt', timestamp.date(1970, 1, 1));
+      return request.resource.data.diff(resource.data).affectedKeys()
+               .hasOnly(['quest', 'staffAt'])
+        && q != null
+        && q.get('captured', false) == false
+        && resource.data.get('artifacts', []).hasAny(['staff'])
+        && request.resource.data.get('staffAt', timestamp.date(1970, 1, 1)) == request.time
+        && request.time > prev + duration.value(604800, 's')
+        && nq.keys().hasOnly(['tier', 'startedAt', 'ms', 'captured', 'tried'])
+        && nq.get('tier', '') == q.get('tier', '')
+        && nq.get('startedAt', timestamp.date(1970, 1, 1)) == q.get('startedAt', timestamp.date(1971, 1, 1))
+        && nq.get('captured', false) == false
+        && nq.get('ms', 0) is int
+        && nq.get('ms', 0) >= 0
+        && nq.get('ms', 0) <= q.get('ms', 0);
     }
 
     /**

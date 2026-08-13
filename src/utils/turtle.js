@@ -39,6 +39,7 @@ import { isGuest } from './guest';
 import { logCoins } from './coinLog';
 import { rollChest, tokensAvailable, hasCosmetic } from './turtleRewards';
 import { spinBlockedReason, rushedQuestMs } from './turtleSpin';
+import { artifactBlockedReason, stampField, artifactById } from './turtleArtifacts';
 
 export const TURTLE_GAME_KEY = 'turtleTycoon';
 
@@ -862,6 +863,16 @@ export async function claimQuest(uid, turtle, rand = Math.random, seek = findOpp
   if (!questDone(turtle)) throw new Error('He is still out');
   const result = resolveQuest(tier, turtle, rand);
 
+  // A Shellward Charm turns a capture into an ordinary homecoming. Note what
+  // that costs the player: a clean escape pays a MULTIPLE of the haul, so the
+  // charm is insurance and not profit — it trades the best outcome away along
+  // with the worst.
+  if (result.captured && turtle?.charms?.ward) {
+    result.captured = false;
+    result.coins = questHaul(tier, turtle);
+    result.warded = true;
+  }
+
   // TAKEN. Nothing is cleared and nothing is paid — the quest stays on the
   // document as captured, and the haul is what is at stake in the minigame.
   if (result.captured) {
@@ -881,13 +892,22 @@ export async function claimQuest(uid, turtle, rand = Math.random, seek = findOpp
   // resolveQuest because it has nothing to do with whether the quest went
   // well — a turtle can come home robbed and still be carrying something to
   // wear, and that is the point of it.
-  const chest = rollChest(tier, turtle, rand);
+  const chest = rollChest(tier, turtle, rand, {
+    // A Trailmarker makes the next chest certain. It is consumed by being
+    // used, which is what the charm being cleared below amounts to.
+    guaranteed: !!turtle?.charms?.lure,
+  });
 
   await updateDoc(turtleRef(uid), {
     quest: null,
     collectedAt: serverTimestamp(),
     lifetime: increment(banked + (battle?.attackerWon ? battle.amount : 0)),
-    ...(chest ? { cosmetics: arrayUnion(chest.id) } : {}),
+    // A chest holds a look or an artifact; they live in different arrays
+    // because only one of them does anything.
+    ...(chest?.slot === 'look' ? { cosmetics: arrayUnion(chest.id) } : {}),
+    ...(chest?.slot === 'artifact' ? { artifacts: arrayUnion(chest.id) } : {}),
+    // Charms are spent by the quest they were hung on, win or lose.
+    charms: null,
   });
   if (banked > 0) {
     await updateDoc(doc(db, 'users', uid), {
@@ -937,7 +957,12 @@ async function maybeBattle(uid, turtle, tier, myHaul, rand, seek) {
   const foe = await seek(uid);
   if (!foe) return null;
 
-  const outcome = fight(turtle, foe, rand);
+  // A Warden's Banner decides the fight before it starts. Only what the other
+  // turtle is carrying is ever at stake, and that is capped by the rules
+  // whether the win was honest or not.
+  const outcome = turtle?.charms?.banner
+    ? { won: true, margin: 1, chance: 1 }
+    : fight(turtle, foe, rand);
   const amount = Math.min(MAX_STEAL,
     outcome.won ? carrying(foe) : Math.max(0, Math.round(myHaul)));
   const record = {
@@ -1164,6 +1189,52 @@ export async function spinRush(uid, turtle, prizeHours) {
     rushedAt: serverTimestamp(),
   });
   return ms;
+}
+
+/**
+ * USE AN ARTIFACT.
+ *
+ * Four of the five hang a CHARM on the turtle that his next quest spends —
+ * that is why they must be used before he sets off, and why the quest clears
+ * them whether it went well or not. The fifth, the Staff, acts on a quest
+ * already running.
+ *
+ * Only the Staff is defended by a rule, and that is a finding rather than a
+ * shortcut: it is the only one that moves a payout clock. The others buy luck
+ * a player could have had anyway — see the ledger at the top of
+ * turtleArtifacts.js for what each is worth to somebody who defeats its
+ * cooldown, which in three cases is nothing at all.
+ */
+export async function spendArtifact(uid, turtle, id) {
+  if (isGuest()) throw new Error('Create an account to raise a turtle');
+  const blocked = artifactBlockedReason(turtle, id);
+  if (blocked) throw new Error(blocked);
+  const stamp = stampField(id);
+
+  if (id === 'staff') {
+    // Ends the journey where it stands. `ms` is cut to exactly how long he has
+    // been gone, so the quest is due NOW rather than retroactively shorter —
+    // the difference matters because everything else reads that number.
+    const elapsed = Math.max(0, Date.now() - tsMillis(turtle.quest.startedAt));
+    await updateDoc(turtleRef(uid), {
+      quest: { ...turtle.quest, ms: Math.min(turtle.quest.ms || 0, elapsed) },
+      [stamp]: serverTimestamp(),
+    });
+    return artifactById(id);
+  }
+
+  if (id === 'compass') {
+    // Nothing to store. The board is dealt from the turtle each time it is
+    // read, so a fresh hand is a stamp and a re-render.
+    await updateDoc(turtleRef(uid), { [stamp]: serverTimestamp() });
+    return artifactById(id);
+  }
+
+  await updateDoc(turtleRef(uid), {
+    charms: { ...(turtle.charms || {}), [id]: true },
+    [stamp]: serverTimestamp(),
+  });
+  return artifactById(id);
 }
 
 /**

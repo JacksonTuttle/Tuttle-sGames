@@ -10,6 +10,7 @@ import {
   BASE_RATE_PER_HOUR, MAX_RANK, QUEST_TIERS, SATCHEL_HOURS, FORTUNE_MULT, TRACKS,
   ESCAPE_MULT, PRESTIGE_MULT,
 } from '../../../utils/turtle';
+import { ARTIFACTS } from '../../../utils/turtleArtifacts';
 import '../golf/css/Golf.css';
 
 export default function TurtleRules() {
@@ -195,6 +196,26 @@ export default function TurtleRules() {
         limit the game enforces on the server is worked out from the most a real turtle
         could possibly earn, so a bonus that grew forever would mean no limits at all.
         Five keeps the ladder worth climbing and the game safe.
+      </p>
+
+      <h3>Finds</h3>
+      <p>
+        Chests hold rare looks, and sometimes something better: five
+        <strong>artifacts</strong> that actually do things. They are never used up — each
+        just needs a rest afterwards.
+      </p>
+      <table className="golf-card-table">
+        <thead><tr><th>Find</th><th>What it does</th></tr></thead>
+        <tbody>
+          {ARTIFACTS.map(a => (
+            <tr key={a.id}><td>{a.icon} {a.name}</td><td>{a.blurb}</td></tr>
+          ))}
+        </tbody>
+      </table>
+      <p>
+        They buy <strong>luck and safety, never speed or coins</strong> — which is why
+        they can be generous without the rest of the game having to pay for it. The one
+        exception is the Golden Staff, and it gets a week between uses.
       </p>
 
       <h3>Lost?</h3>

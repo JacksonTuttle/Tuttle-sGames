@@ -56,6 +56,7 @@ vi.mock('../../utils/turtle', async (importOriginal) => {
     upgradeTrack: async (uid, t, id, free) => { h.calls.push(['upgrade', id, !!free]); return 2; },
     markAttempt: async () => { h.calls.push(['attempt']); },
     prestigeTurtle: async () => { h.calls.push(['prestige']); return 1; },
+    spendArtifact: async (uid, t, id) => { h.calls.push(['artifact', id]); return { id }; },
     spinRush: async (uid, t, hours) => { h.calls.push(['spin', hours]); return 1; },
     resolveEscape: async (uid, t, misses) => {
       h.calls.push(['escape', misses]);
@@ -68,6 +69,7 @@ const { default: TurtleTycoonGame } = await import('../../pages/games/turtle/Tur
 const realModel = await vi.importActual('../../utils/turtle');
 const realSpin = await vi.importActual('../../utils/turtleSpin');
 const realAdmin = await vi.importActual('../../utils/turtleAdmin');
+const realArti = await vi.importActual('../../utils/turtleArtifacts');
 
 const HOUR = 3600000;
 const turtle = (over = {}) => ({
@@ -894,5 +896,79 @@ describe('ranks are earned as well as bought', () => {
     h.turtle = turtle({ lifetime: 0, tokensUsed: 0 });
     await openUpgrades();
     expect(screen.queryByText(/Use a free rank/)).toBeNull();
+  });
+});
+
+/**
+ * ARTIFACTS, on the screen.
+ *
+ * Every one is shown whether it has been found or not, because half the pull
+ * of a chest is knowing what is still out there. The assertions past that are
+ * about the four different reasons one can be unusable — a greyed button that
+ * does not say which teaches a player nothing.
+ */
+describe('the Finds tab', () => {
+  const openFinds = async () => {
+    render(<TurtleTycoonGame />);
+    await waitFor(() => expect(screen.getByText('Finds')).toBeTruthy());
+    fireEvent.click(screen.getByText('Finds'));
+    await waitFor(() => expect(document.querySelector('.tt-arti')).toBeTruthy());
+  };
+
+  it('MOUNTS, and lists every artifact including the ones not found', async () => {
+    h.turtle = turtle({ artifacts: [] });
+    await openFinds();
+    for (const a of realArti.ARTIFACTS) expect(body()).toMatch(new RegExp(a.name));
+    expect(body()).toMatch(/0 \/ 5/);
+    expect(document.querySelectorAll('.tt-arti-card.locked').length).toBe(5);
+  });
+
+  it('offers only the ones he has found', async () => {
+    h.turtle = turtle({ artifacts: ['ward'] });
+    await openFinds();
+    expect(body()).toMatch(/1 \/ 5/);
+    expect(document.querySelectorAll('.tt-arti-card.locked').length).toBe(4);
+    expect(screen.getAllByText('Use it')).toHaveLength(1);
+  });
+
+  it('uses one', async () => {
+    h.turtle = turtle({ artifacts: ['ward'] });
+    await openFinds();
+    fireEvent.click(screen.getByText('Use it'));
+    await waitFor(() => expect(h.calls).toContainEqual(['artifact', 'ward']));
+  });
+
+  it('SAYS WHY when one cannot be used, rather than greying out in silence', async () => {
+    h.turtle = turtle({
+      artifacts: ['ward', 'staff'],
+      wardAt: { toMillis: () => Date.now() },
+    });
+    await openFinds();
+    expect(body()).toMatch(/Resting/i);
+    // The staff needs a quest, and he is at home.
+    expect(body()).toMatch(/not on a quest/i);
+  });
+
+  it('shows a charm that is already hung, and will not hang it twice', async () => {
+    h.turtle = turtle({ artifacts: ['ward'], charms: { ward: true } });
+    await openFinds();
+    expect(body()).toMatch(/Hung on his next quest/i);
+    expect(screen.getByText('Ready to go').disabled).toBe(true);
+  });
+
+  it('MOUNTS the chest card when a quest turns up an artifact', async () => {
+    h.turtle = turtle({
+      quest: { tier: 'short', startedAt: { toMillis: () => Date.now() - 5 * HOUR }, ms: 2 * HOUR },
+    });
+    h.claim = {
+      coins: 900, tier: realModel.tierById('short'),
+      chest: { ...realArti.ARTIFACTS[4], slot: 'artifact' },
+    };
+    render(<TurtleTycoonGame />);
+    await waitFor(() => expect(screen.getByText('Welcome him home')).toBeTruthy());
+    fireEvent.click(screen.getByText('Welcome him home'));
+    await waitFor(() => expect(body()).toMatch(/A chest on the road/i));
+    expect(body()).toMatch(/Golden Staff/);
+    expect(body()).toMatch(/Finds tab/i);
   });
 });

@@ -56,6 +56,7 @@ vi.mock('firebase/firestore', () => ({
 }));
 
 const t = await import('../../utils/turtle');
+const art = await import('../../utils/turtleArtifacts');
 
 const HOUR = 3600000;
 const turtle = (over = {}) => ({
@@ -368,14 +369,16 @@ describe('what gets banked towards a milestone', () => {
 describe('a chest on the road', () => {
   const turtleWrite = () => h.updates.find(u => u.ref.col === 'turtles');
 
-  it('adds exactly one look when the roll hits', async () => {
-    // rand() is read for the mishap, the encounter, the chest — a script that
-    // misses the encounter and hits the chest.
+  it('adds exactly one thing when the roll hits', async () => {
+    // rand() is read for the mishap, the encounter, the chest, then what the
+    // chest holds. A chest is either a look or an artifact now, and it must
+    // never be both or more than one.
     const me = home();
-    await t.claimQuest('me', me, script(NO_MISHAP, 0.999, 0, 0));
-    const cos = turtleWrite().data.cosmetics;
-    expect(cos).toBeTruthy();
-    expect(cos.union).toHaveLength(1);
+    await t.claimQuest('me', me, script(NO_MISHAP, 0.999, 0, 0.99, 0));
+    const w = turtleWrite().data;
+    const added = [w.cosmetics, w.artifacts].filter(Boolean);
+    expect(added).toHaveLength(1);
+    expect(added[0].union).toHaveLength(1);
   });
 
   it('writes no cosmetics field at all when the roll misses', async () => {
@@ -389,8 +392,16 @@ describe('a chest on the road', () => {
     // A chest has nothing to do with whether the quest went well, and that is
     // the point of it.
     h.roster.push(traveller('bandit', { fortune: 10, speed: 10, shell: 10, satchel: 10 }));
-    await t.claimQuest('me', home(), script(NO_MISHAP, MEET_SOMEBODY, 0.999, 0, 0));
-    expect(turtleWrite().data.cosmetics).toBeTruthy();
+    await t.claimQuest('me', home(), script(NO_MISHAP, MEET_SOMEBODY, 0.999, 0, 0.99, 0));
+    const w = turtleWrite().data;
+    expect(w.cosmetics || w.artifacts).toBeTruthy();
+  });
+
+  it('SPENDS THE CHARMS, whatever the quest did', async () => {
+    // A charm that survived its quest would be a permanent effect bought once.
+    const me = home({ charms: { ward: true, lure: true } });
+    await t.claimQuest('me', me, script(NO_MISHAP, 0.999, 0.999));
+    expect(turtleWrite().data.charms).toBeNull();
   });
 });
 
@@ -479,5 +490,96 @@ describe('sending him round again', () => {
     await expect(t.prestigeTurtle('me', topped({ prestige: 5 })))
       .rejects.toThrow(/not ready/i);
     expect(h.updates).toHaveLength(0);
+  });
+});
+
+/**
+ * ARTIFACTS, as writes and as effects.
+ *
+ * Four of the five hang a charm on the next quest; the fifth acts on one
+ * already running. What is checked is that each does the thing it promises,
+ * that a charm is spent by the quest it was hung on, and that the Staff never
+ * asks for something the rules would refuse.
+ */
+describe('using an artifact', () => {
+  const owner = (over = {}) => turtle({ artifacts: [...art.ARTIFACT_IDS], ...over });
+  const write = () => h.updates.find(u => u.ref.col === 'turtles');
+
+  it('hangs a charm on the next quest', async () => {
+    await t.spendArtifact('me', owner(), 'ward');
+    expect(write().data.charms.ward).toBe(true);
+    expect(write().data.wardAt).toEqual({ server: true });
+  });
+
+  it('REFUSES ONE HE HAS NOT FOUND', async () => {
+    await expect(t.spendArtifact('me', turtle({ artifacts: [] }), 'ward'))
+      .rejects.toThrow(/not found/i);
+    expect(h.updates).toHaveLength(0);
+  });
+
+  it('refuses one that is still resting', async () => {
+    await expect(t.spendArtifact('me', owner({ wardAt: { toMillis: () => Date.now() } }), 'ward'))
+      .rejects.toThrow(/resting/i);
+  });
+
+  it('refuses a charm once he has already set off', async () => {
+    // A charm hung mid-quest is a charm bought after seeing the risk.
+    await expect(t.spendArtifact('me', owner({
+      quest: { tier: 'day', ms: 6 * HOUR, startedAt: { toMillis: () => Date.now() } },
+    }), 'ward')).rejects.toThrow(/before he sets off/i);
+  });
+
+  it('A WARD TURNS A CAPTURE INTO AN ORDINARY HOMECOMING', async () => {
+    // rand 0 would normally mean captured.
+    const me = home({ charms: { ward: true } });
+    const r = await t.claimQuest('me', me, script(0, 0.999));
+    expect(r.captured).toBe(false);
+    expect(r.warded).toBe(true);
+    expect(r.coins).toBe(t.questHaul(t.tierById('day'), me));
+  });
+
+  it('a ward changes nothing on a quest that was going to be fine', async () => {
+    const me = home({ charms: { ward: true } });
+    const r = await t.claimQuest('me', me, script(NO_MISHAP, 0.999));
+    expect(r.warded).toBeUndefined();
+  });
+
+  it('A BANNER WINS THE FIGHT, against a turtle that would have flattened him', async () => {
+    h.roster.push(traveller('bandit', { fortune: 10, speed: 10, shell: 10, satchel: 10 }));
+    const me = home({ charms: { banner: true } });
+    const r = await t.claimQuest('me', me, script(NO_MISHAP, MEET_SOMEBODY, 0.999));
+    expect(r.battle.attackerWon).toBe(true);
+  });
+
+  it('THE STAFF ENDS THE JOURNEY WHERE IT STANDS', async () => {
+    const out = owner({
+      quest: { tier: 'epic', ms: 24 * HOUR, startedAt: { toMillis: () => Date.now() - 3 * HOUR } },
+    });
+    await t.spendArtifact('me', out, 'staff');
+    const q = write().data.quest;
+    // Cut to how long he has actually been gone, so he is due NOW rather than
+    // retroactively — everything else on the screen reads that number.
+    expect(q.ms).toBeGreaterThan(2.9 * HOUR);
+    expect(q.ms).toBeLessThan(3.1 * HOUR);
+    expect(q.tier).toBe('epic');
+    expect(write().data.staffAt).toEqual({ server: true });
+  });
+
+  it('never lengthens a quest, however early it is used', async () => {
+    const out = owner({
+      quest: { tier: 'short', ms: 2 * HOUR, startedAt: { toMillis: () => Date.now() - 60000 } },
+    });
+    await t.spendArtifact('me', out, 'staff');
+    expect(write().data.quest.ms).toBeLessThanOrEqual(2 * HOUR);
+  });
+
+  it('WILL NOT SKIP A NET — the escape is the best thing in the game', async () => {
+    await expect(t.spendArtifact('me', owner({
+      quest: { tier: 'epic', ms: 24 * HOUR, startedAt: { toMillis: () => Date.now() - 30 * HOUR }, captured: true },
+    }), 'staff')).rejects.toThrow(/net/i);
+  });
+
+  it('refuses the staff on a turtle who is not out at all', async () => {
+    await expect(t.spendArtifact('me', owner(), 'staff')).rejects.toThrow(/not on a quest/i);
   });
 });
