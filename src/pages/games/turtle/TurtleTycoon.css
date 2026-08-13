@@ -468,6 +468,70 @@
 }
 .tt-btn.tt-prestige-btn:disabled { opacity: 0.45; }
 
+/* ── The daily wheel ──────────────────────────────────────────────────────
+   Segments are sized by their real odds rather than drawn equal, so the big
+   prize looks exactly as rare as it is. */
+.tt-spin { align-items: center; }
+.tt-spin-when { font-size: 0.8rem; opacity: 0.65; }
+.tt-wheel-wrap {
+  position: relative;
+  width: 168px;
+  height: 168px;
+  margin: 4px auto 2px;
+}
+.tt-wheel {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 4px solid rgba(58, 37, 20, 0.9);
+  box-shadow: inset 0 0 22px rgba(0, 0, 0, 0.45);
+  transition-property: transform;
+  transition-timing-function: cubic-bezier(0.12, 0.72, 0.09, 1);
+}
+.tt-wheel-label {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  margin: -9px 0 0 -14px;
+  width: 28px;
+  text-align: center;
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: #fff;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.7);
+  pointer-events: none;
+}
+.tt-wheel-hub {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 34px;
+  height: 34px;
+  margin: -17px 0 0 -17px;
+  border-radius: 50%;
+  background: linear-gradient(180deg, #a8763f, #6b4726);
+  border: 3px solid rgba(58, 37, 20, 0.9);
+}
+.tt-wheel-pointer {
+  position: absolute;
+  left: 50%;
+  top: -8px;
+  margin-left: -9px;
+  width: 0;
+  height: 0;
+  z-index: 2;
+  border-left: 9px solid transparent;
+  border-right: 9px solid transparent;
+  border-top: 16px solid var(--tt-gold);
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.5));
+}
+.tt-spin-won {
+  font-size: 0.9rem;
+  color: #b8f0c8;
+  text-align: center;
+}
+.tt-btn.tt-spin-btn { width: 100%; }
+
 /* ── Odds and ends ───────────────────────────────────────────────────────── */
 .tt-empty { padding: 30px 16px; text-align: center; font-size: 0.88rem; opacity: 0.6; }
 .tt-upgrades { display: flex; flex-direction: column; }
@@ -583,5 +647,6 @@
 
 @media (prefers-reduced-motion: reduce) {
   .tt-lit { animation: none; }
+  .tt-wheel { transition-duration: 1ms !important; }
   .tt-flash-miss { animation: none; }
 }

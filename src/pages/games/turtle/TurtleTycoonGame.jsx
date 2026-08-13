@@ -22,6 +22,7 @@ import LoadingDots from '../../../components/LoadingDots';
 import Turtle from '../../../components/Turtle';
 import TurtleRules from './TurtleRules';
 import EscapeGame from './EscapeGame';
+import SpinWheel, { SPIN_MS } from './SpinWheel';
 import {
   TRACKS, SHELL_COLORS, PATTERNS, MAX_RANK, MAX_NAME_LEN,
   listenTurtle, createTurtle, customizeTurtle, collectSatchel, startQuest,
@@ -31,7 +32,11 @@ import {
   isCaptured, escapeSpent, markAttempt, resolveEscape, escapeReward, ESCAPE_MULT,
   pendingBattles, settleBattle,
   canPrestige, prestigeLevel, prestigeMult, nextPrestige, prestigeTurtle, MAX_PRESTIGE,
+  spinRush,
 } from '../../../utils/turtle';
+import {
+  spinWheel, spinBlockedReason, msUntilSpin, SPIN_PRIZES,
+} from '../../../utils/turtleSpin';
 import {
   TUT, TUT_TOTAL, tutorialStep, recordMilestone, skipTutorial,
 } from '../../../utils/turtleTutorial';
@@ -74,6 +79,11 @@ export default function TurtleTycoonGame() {
   const [tab, setTab] = useState('quests');          // quests | upgrades | look
   const [confirmTier, setConfirmTier] = useState(null);
   const [confirmPrestige, setConfirmPrestige] = useState(false);
+  // The wheel has three states: idle, turning, and showing what it landed on.
+  // `spin` holds the prize from the moment it is CHOSEN, which is before the
+  // animation starts — see the header of SpinWheel.
+  const [spin, setSpin] = useState(null);
+  const [spinning, setSpinning] = useState(false);
   // The escape has three states of its own: not started, playing, and over.
   // `playing` only ever becomes true after the one attempt has been recorded
   // server-side — see markAttempt.
@@ -205,6 +215,27 @@ export default function TurtleTycoonGame() {
     try { setReward({ ...(await resolveEscape(uid, turtle, misses)), escape: true }); }
     catch (e) { say(e?.message || 'Could not settle that'); }
     setPlayingEscape(false);
+  };
+
+  /**
+   * SPIN, and the order the three things happen in.
+   *
+   * The prize is chosen first, the WRITE goes second, and the animation is
+   * only started once the server has accepted it. Spinning the wheel first
+   * and writing afterwards would show a player twelve hours and then take it
+   * away if the write failed, which is the worst possible way to lose a daily
+   * reward.
+   */
+  const doSpin = async () => {
+    if (busy || spinning) return;
+    const prize = spinWheel();
+    setBusy(true);
+    try {
+      await spinRush(uid, turtle, prize.hours);
+      setSpin(prize);
+      setSpinning(true);
+    } catch (e) { say(e?.message || 'Could not spin'); }
+    setBusy(false);
   };
 
   const doPrestige = async () => {
@@ -365,6 +396,12 @@ export default function TurtleTycoonGame() {
           </button>
         </div>
       )}
+
+      {/* ── The daily wheel ─────────────────────────────────────────────── */}
+      <DailyWheel
+        turtle={turtle} now={now} busy={busy} spin={spin} spinning={spinning}
+        onSpin={doSpin} onSettled={() => setSpinning(false)}
+      />
 
       <div className="tt-tabs">
         {[['quests', 'Quests'], ['upgrades', 'Upgrades'], ['look', 'Turtle']].map(([k, label]) => (
@@ -627,6 +664,48 @@ function Looks({ turtle, uid, onSaved }) {
         {foundCosmetics(turtle).length} of {RARE_COSMETICS.length} rare looks found.
         Locked ones turn up in chests out on the road — coins cannot buy them.
       </div>
+    </div>
+  );
+}
+
+/**
+ * THE DAILY WHEEL.
+ *
+ * Always on the screen, including on the days it cannot be used, and it says
+ * WHY every time — "Send him out first" rather than a greyed button with no
+ * explanation, which is the most annoying thing a daily reward can do.
+ *
+ * The result stays up after the wheel stops rather than flashing past, because
+ * the thing it changed is a timer three panels away that the player was not
+ * looking at.
+ */
+function DailyWheel({ turtle, now, busy, spin, spinning, onSpin, onSettled }) {
+  const blocked = spinBlockedReason(turtle, now);
+  const waiting = msUntilSpin(turtle, now);
+  return (
+    <div className="tt-panel tt-spin">
+      <div className="tt-row">
+        <span className="tt-label">🎡 Daily spin</span>
+        {waiting > 0 && !spinning && (
+          <span className="tt-value tt-spin-when">{human(waiting)}</span>
+        )}
+      </div>
+      <SpinWheel result={spin} spinning={spinning} onSettled={onSettled} />
+      {spin && !spinning ? (
+        <div className="tt-spin-won">
+          <b>{spin.hours} hour{spin.hours === 1 ? '' : 's'}</b> off his trip.
+        </div>
+      ) : (
+        <div className="tt-note">
+          {spinning
+            ? 'Spinning…'
+            : blocked || `Up to ${Math.max(...SPIN_PRIZES.map(p => p.hours))} hours off his trip.`}
+        </div>
+      )}
+      <button className={`tt-btn tt-spin-btn ${blocked || spinning ? '' : 'tt-primary'}`}
+        disabled={busy || spinning || !!blocked} onClick={onSpin}>
+        {spinning ? 'Spinning…' : blocked ? 'Not today' : 'Spin'}
+      </button>
     </div>
   );
 }

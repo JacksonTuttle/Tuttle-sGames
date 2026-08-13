@@ -1457,6 +1457,7 @@ service cloud.firestore {
         && !('tokensUsed' in request.resource.data)
         && !('cosmetics' in request.resource.data)
         && !('prestige' in request.resource.data)
+        && !('rushedAt' in request.resource.data)
         && request.resource.data.get('fortune', 0) == 1
         && request.resource.data.get('speed', 0) == 1
         && request.resource.data.get('shell', 0) == 1
@@ -1471,7 +1472,7 @@ service cloud.firestore {
         && request.auth.uid == ownerUid
         && (isTurtleLook() || isTurtleQuestStart() || isTurtleQuestEnd()
             || isTurtleCollect() || isTurtleUpgrade() || isTurtleCapture()
-            || isTurtleFreeRank() || isTurtlePrestige());
+            || isTurtleFreeRank() || isTurtlePrestige() || isTurtleRush());
 
       allow delete: if isAdminEmail();
     }
@@ -1695,6 +1696,44 @@ service cloud.firestore {
     // One rank, on one track, one step at a time, never past ten. Paying for
     // it is a separate write on the user doc; this is the half that says what
     // was bought.
+    /**
+     * THE DAILY WHEEL — hours off a trip already in progress.
+     *
+     * It shortens a quest and stamps the clock. Everything else about the
+     * quest is pinned to what it already was, so a "spin" cannot quietly
+     * become a longer, dearer quest, or a fresh one, on the way through.
+     *
+     * `ms` may only go DOWN, and by at most twelve hours — the top prize on
+     * the wheel. A rule cannot know what a wheel landed on, so the client
+     * picks and this bounds it: a forged spin takes the maximum every day
+     * instead of the average, which is worth one extra quest cycle a day and
+     * nothing more.
+     *
+     * The twenty-four hours is measured off `rushedAt`, which this write
+     * stamps itself, so it is a clock no client can wind back. And note what
+     * is NOT here: nothing about coins. The haul is unchanged, and the payout
+     * still walks its own cooldown and ceiling on the user document.
+     */
+    function isTurtleRush() {
+      let q = resource.data.get('quest', null);
+      let nq = request.resource.data.get('quest', {});
+      let prev = resource.data.get('rushedAt', timestamp.date(1970, 1, 1));
+      return request.resource.data.diff(resource.data).affectedKeys()
+               .hasOnly(['quest', 'rushedAt'])
+        && q != null
+        && q.get('captured', false) == false
+        && request.resource.data.get('rushedAt', timestamp.date(1970, 1, 1)) == request.time
+        && request.time > prev + duration.value(86400, 's')
+        && nq.keys().hasOnly(['tier', 'startedAt', 'ms', 'captured', 'tried'])
+        && nq.get('tier', '') == q.get('tier', '')
+        && nq.get('startedAt', timestamp.date(1970, 1, 1)) == q.get('startedAt', timestamp.date(1971, 1, 1))
+        && nq.get('captured', false) == false
+        && nq.get('ms', 0) is int
+        && nq.get('ms', 0) >= 0
+        && nq.get('ms', 0) <= q.get('ms', 0)
+        && nq.get('ms', 0) >= q.get('ms', 0) - 43200000;
+    }
+
     /**
      * PRESTIGE — a maxed turtle sent back to the start.
      *

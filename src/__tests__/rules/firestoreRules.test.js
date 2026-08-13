@@ -904,6 +904,135 @@ describe('the turtle', () => {
     });
   });
 
+  describe('the daily wheel', () => {
+    const away = (over = {}) => hatched({
+      quest: { tier: 'epic', startedAt: agoSeconds(7200), ms: 86400000 }, ...over,
+    });
+
+    it('takes hours off a trip in progress', async () => {
+      await seed('turtles', PLAYER, away());
+      expect(await upd(as(PLAYER), PLAYER, {
+        quest: { tier: 'epic', startedAt: agoSeconds(7200), ms: 86400000 - 21600000 },
+        rushedAt: serverTimestamp(),
+      })).toBe('denied');   // startedAt must be the ORIGINAL stamp, not a new Date
+    });
+
+    it('keeps the quest it was, only shorter', async () => {
+      const STARTED = agoSeconds(7200);
+      await seed('turtles', PLAYER, hatched({
+        quest: { tier: 'epic', startedAt: STARTED, ms: 86400000 },
+      }));
+      expect(await upd(as(PLAYER), PLAYER, {
+        quest: { tier: 'epic', startedAt: STARTED, ms: 86400000 - 21600000 },
+        rushedAt: serverTimestamp(),
+      })).toBe('allowed');
+    });
+
+    it('REFUSES MORE THAN THE TOP PRIZE ON THE WHEEL', async () => {
+      // A rule cannot know what a wheel landed on, so this is the whole bound:
+      // a forged spin takes twelve hours instead of the average three.
+      const STARTED = agoSeconds(7200);
+      await seed('turtles', PLAYER, hatched({
+        quest: { tier: 'epic', startedAt: STARTED, ms: 86400000 },
+      }));
+      expect(await upd(as(PLAYER), PLAYER, {
+        quest: { tier: 'epic', startedAt: STARTED, ms: 86400000 - 43200001 },
+        rushedAt: serverTimestamp(),
+      })).toBe('denied');
+    });
+
+    it('refuses one that LENGTHENS a quest', async () => {
+      const STARTED = agoSeconds(7200);
+      await seed('turtles', PLAYER, hatched({
+        quest: { tier: 'epic', startedAt: STARTED, ms: 86400000 },
+      }));
+      expect(await upd(as(PLAYER), PLAYER, {
+        quest: { tier: 'epic', startedAt: STARTED, ms: 86400000 + 1000 },
+        rushedAt: serverTimestamp(),
+      })).toBe('denied');
+    });
+
+    it('refuses a second one the same day', async () => {
+      const STARTED = agoSeconds(7200);
+      await seed('turtles', PLAYER, hatched({
+        quest: { tier: 'epic', startedAt: STARTED, ms: 86400000 },
+        rushedAt: agoSeconds(3600),
+      }));
+      expect(await upd(as(PLAYER), PLAYER, {
+        quest: { tier: 'epic', startedAt: STARTED, ms: 86400000 - 3600000 },
+        rushedAt: serverTimestamp(),
+      })).toBe('denied');
+    });
+
+    it('allows one a day later', async () => {
+      const STARTED = agoSeconds(7200);
+      await seed('turtles', PLAYER, hatched({
+        quest: { tier: 'epic', startedAt: STARTED, ms: 86400000 },
+        rushedAt: agoSeconds(90000),
+      }));
+      expect(await upd(as(PLAYER), PLAYER, {
+        quest: { tier: 'epic', startedAt: STARTED, ms: 86400000 - 3600000 },
+        rushedAt: serverTimestamp(),
+      })).toBe('allowed');
+    });
+
+    it('refuses one with a client-chosen stamp', async () => {
+      const STARTED = agoSeconds(7200);
+      await seed('turtles', PLAYER, hatched({
+        quest: { tier: 'epic', startedAt: STARTED, ms: 86400000 },
+      }));
+      expect(await upd(as(PLAYER), PLAYER, {
+        quest: { tier: 'epic', startedAt: STARTED, ms: 86400000 - 3600000 },
+        rushedAt: agoSeconds(-99999),
+      })).toBe('denied');
+    });
+
+    it('CANNOT BE USED TO SWAP IN A DEARER QUEST', async () => {
+      // Everything about the quest is pinned to what it already was, so a
+      // spin cannot quietly become a Great Voyage started two hours ago.
+      const STARTED = agoSeconds(7200);
+      await seed('turtles', PLAYER, hatched({
+        quest: { tier: 'short', startedAt: STARTED, ms: 7200000 },
+      }));
+      expect(await upd(as(PLAYER), PLAYER, {
+        quest: { tier: 'epic', startedAt: STARTED, ms: 7200000 - 3600000 },
+        rushedAt: serverTimestamp(),
+      })).toBe('denied');
+    });
+
+    it('refuses one on a captured turtle, and cannot clear the capture', async () => {
+      const STARTED = agoSeconds(90000);
+      await seed('turtles', PLAYER, hatched({
+        quest: { tier: 'epic', startedAt: STARTED, ms: 86400000, captured: true },
+      }));
+      expect(await upd(as(PLAYER), PLAYER, {
+        quest: { tier: 'epic', startedAt: STARTED, ms: 86400000 - 3600000, captured: false },
+        rushedAt: serverTimestamp(),
+      })).toBe('denied');
+    });
+
+    it('refuses one on a turtle who is not out at all', async () => {
+      await seed('turtles', PLAYER, hatched());
+      expect(await upd(as(PLAYER), PLAYER, {
+        quest: { tier: 'epic', startedAt: serverTimestamp(), ms: 3600000 },
+        rushedAt: serverTimestamp(),
+      })).toBe('denied');
+    });
+
+    it('cannot be born already stamped', async () => {
+      const create = async (data) => {
+        try { await setDoc(doc(as(OTHER), 'turtles', OTHER), data); return 'allowed'; }
+        catch { return 'denied'; }
+      };
+      expect(await create({
+        name: 'Cheat', color: 'moss', pattern: 'plates',
+        fortune: 1, speed: 1, shell: 1, satchel: 1, quest: null,
+        collectedAt: serverTimestamp(), createdAt: serverTimestamp(),
+        rushedAt: serverTimestamp(),
+      })).toBe('denied');
+    });
+  });
+
   describe('prestige', () => {
     const maxed = (over = {}) =>
       hatched({ fortune: 10, speed: 10, shell: 10, satchel: 10, ...over });

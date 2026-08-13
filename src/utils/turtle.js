@@ -38,6 +38,7 @@ import { db } from '../firebase';
 import { isGuest } from './guest';
 import { logCoins } from './coinLog';
 import { rollChest, tokensAvailable, hasCosmetic } from './turtleRewards';
+import { spinBlockedReason, rushedQuestMs } from './turtleSpin';
 
 export const TURTLE_GAME_KEY = 'turtleTycoon';
 
@@ -1058,6 +1059,30 @@ export async function upgradeTrack(uid, turtle, trackId, useToken = false) {
     detail: `${TRACKS.find(t => t.id === trackId)?.name} to rank ${rank + 1}`,
   });
   return rank + 1;
+}
+
+/**
+ * THE DAILY WHEEL: take hours off a trip he is already on.
+ *
+ * One write, and it only ever shortens a quest that already exists. The haul
+ * is untouched — `questHaul` does not read `ms` — so the wheel changes WHEN a
+ * quest pays and never how much. That distinction is the whole reason this is
+ * safe where a permanent speed boost would not have been; see the header of
+ * turtleSpin.js.
+ *
+ * `rushedAt` is server-stamped and the rules require twenty-four hours between
+ * them, so the phone's clock cannot buy a second spin.
+ */
+export async function spinRush(uid, turtle, prizeHours) {
+  if (isGuest()) throw new Error('Create an account to raise a turtle');
+  const blocked = spinBlockedReason(turtle);
+  if (blocked) throw new Error(blocked);
+  const ms = rushedQuestMs(turtle, prizeHours);
+  await updateDoc(turtleRef(uid), {
+    quest: { ...turtle.quest, ms },
+    rushedAt: serverTimestamp(),
+  });
+  return ms;
 }
 
 /**

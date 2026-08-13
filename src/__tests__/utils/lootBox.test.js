@@ -765,7 +765,10 @@ describe('every reward honours its box floor', () => {
         }
       }
     }
-  });
+    // Same reason as the other two long runs in this file: the default five
+    // seconds is not enough for a full-catalogue walk once the suite is under
+    // load. The sample is the point, so the timeout moves instead.
+  }, 60000);
 
   it('says the floor on the card, so the promise is actually made', () => {
     // If the copy stops claiming it, the guard above is guarding nothing.

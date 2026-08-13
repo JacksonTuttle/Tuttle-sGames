@@ -143,6 +143,18 @@ export default function TurtleRules() {
         went badly. A chest never holds something he has already got.
       </p>
 
+      <h3>The daily spin</h3>
+      <p>
+        Once a day, while he is <strong>out on a trip</strong>, spin the wheel for hours off
+        that trip — anywhere from 1 to 12. The wheel's slices are sized by their real odds,
+        so the big ones look exactly as rare as they are.
+      </p>
+      <p>
+        It changes <strong>when</strong> a quest pays, never how much. The haul is whatever
+        it was always going to be; you just get it sooner. And it only works on a trip
+        already underway, so send him out first.
+      </p>
+
       <h3>Prestige</h3>
       <p>
         Once <strong>every track is at rank 10</strong>, you can send him round again. All

@@ -55,6 +55,7 @@ vi.mock('../../utils/turtle', async (importOriginal) => {
     upgradeTrack: async (uid, t, id, free) => { h.calls.push(['upgrade', id, !!free]); return 2; },
     markAttempt: async () => { h.calls.push(['attempt']); },
     prestigeTurtle: async () => { h.calls.push(['prestige']); return 1; },
+    spinRush: async (uid, t, hours) => { h.calls.push(['spin', hours]); return 1; },
     resolveEscape: async (uid, t, misses) => {
       h.calls.push(['escape', misses]);
       return { freed: misses !== null, coins: misses !== null ? 90000 : 0, tier: real.tierById('epic'), misses };
@@ -64,6 +65,7 @@ vi.mock('../../utils/turtle', async (importOriginal) => {
 
 const { default: TurtleTycoonGame } = await import('../../pages/games/turtle/TurtleTycoonGame');
 const realModel = await vi.importActual('../../utils/turtle');
+const realSpin = await vi.importActual('../../utils/turtleSpin');
 
 const HOUR = 3600000;
 const turtle = (over = {}) => ({
@@ -467,7 +469,11 @@ describe('the guided first run', () => {
     // cleared, collectedAt moved. Byte for byte a turtle who never left.
     act(() => h.push(fresh({ collectedAt: { toMillis: () => Date.now() - 1000 } })));
     await waitFor(() => expect(body()).toMatch(/Spend it on him/i));
-    expect(body()).not.toMatch(/Send him out/i);
+    // Scoped to the coach on purpose. The daily wheel also says "Send him out
+    // first" when he is home, so a whole-page negative match here would be
+    // checking the wrong element and would fail for a reason that has nothing
+    // to do with the walkthrough.
+    expect(document.querySelector('.tt-coach').textContent).not.toMatch(/Send him out/i);
   });
 
   it('goes away for good once he has been upgraded', async () => {
@@ -703,5 +709,86 @@ describe('a free rank with nowhere to go', () => {
     fireEvent.click(screen.getByText('Upgrades'));
     await waitFor(() => expect(body()).toMatch(/1 free rank/i));
     expect(body()).toMatch(/Spend one on any track below/i);
+  });
+});
+
+/**
+ * THE DAILY WHEEL, on the screen.
+ *
+ * The order of operations is the whole thing here. The prize is chosen, the
+ * WRITE goes second, and the animation starts only once the server has taken
+ * it — spinning first and writing after would show somebody twelve hours and
+ * then take it back if the write failed, which is the worst possible way to
+ * lose a daily reward.
+ */
+describe('the daily wheel', () => {
+  const HOUR_MS = 3600000;
+  const away = (over = {}) => turtle({
+    quest: { tier: 'epic', startedAt: { toMillis: () => Date.now() - 2 * HOUR_MS }, ms: 24 * HOUR_MS },
+    ...over,
+  });
+
+  it('MOUNTS, and is spinnable while he is out', async () => {
+    h.turtle = away();
+    render(<TurtleTycoonGame />);
+    await waitFor(() => expect(document.querySelector('.tt-wheel')).toBeTruthy());
+    expect(screen.getByText('Spin').disabled).toBe(false);
+  });
+
+  it('SAYS WHY when it cannot be spun, rather than greying out in silence', async () => {
+    h.turtle = turtle();          // at home
+    render(<TurtleTycoonGame />);
+    await waitFor(() => expect(document.querySelector('.tt-spin')).toBeTruthy());
+    expect(body()).toMatch(/Send him out first/i);
+    expect(screen.getByText('Not today').disabled).toBe(true);
+  });
+
+  it('says so when it has already been spun today', async () => {
+    h.turtle = away({ rushedAt: { toMillis: () => Date.now() - HOUR_MS } });
+    render(<TurtleTycoonGame />);
+    await waitFor(() => expect(document.querySelector('.tt-spin')).toBeTruthy());
+    expect(body()).toMatch(/Already spun today/i);
+  });
+
+  it('writes the prize BEFORE it animates, and shows what it won', async () => {
+    h.turtle = away();
+    render(<TurtleTycoonGame />);
+    await waitFor(() => expect(screen.getByText('Spin')).toBeTruthy());
+    fireEvent.click(screen.getByText('Spin'));
+    await waitFor(() => expect(h.calls.some(c => c[0] === 'spin')).toBe(true));
+    // Whatever it landed on is what was written — never a different number.
+    const written = h.calls.find(c => c[0] === 'spin')[1];
+    expect(realSpin.SPIN_PRIZES.map(p => p.hours)).toContain(written);
+    await waitFor(() => expect(body()).toMatch(/off his trip/i), { timeout: 5000 });
+    expect(body()).toMatch(new RegExp(`${written} hours?`));
+  });
+
+  it('cannot be spun twice in one go', async () => {
+    // Targeted by class rather than by label: "Spinning…" appears on both the
+    // button and the note beneath it, so getByText would be ambiguous — and
+    // an ambiguous query fails for a reason that has nothing to do with
+    // double-spinning.
+    h.turtle = away();
+    render(<TurtleTycoonGame />);
+    const btn = () => document.querySelector('.tt-spin-btn');
+    await waitFor(() => expect(btn().disabled).toBe(false));
+    fireEvent.click(btn());
+    await waitFor(() => expect(btn().disabled).toBe(true));
+    fireEvent.click(btn());
+    fireEvent.click(btn());
+    await waitFor(() => expect(body()).toMatch(/off his trip/i), { timeout: 6000 });
+    expect(h.calls.filter(c => c[0] === 'spin')).toHaveLength(1);
+  });
+
+  it('stays quiet while he is captured — that screen has its own job', async () => {
+    h.turtle = turtle({
+      quest: {
+        tier: 'epic', startedAt: { toMillis: () => Date.now() - 30 * HOUR_MS },
+        ms: 24 * HOUR_MS, captured: true,
+      },
+    });
+    render(<TurtleTycoonGame />);
+    await waitFor(() => expect(body()).toMatch(/has been taken/i));
+    expect(document.querySelector('.tt-spin')).toBeNull();
   });
 });
