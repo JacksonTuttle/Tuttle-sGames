@@ -175,6 +175,7 @@ export default function GamesPage({ onOpenSettings }) {
   const [dgOpen, setDgOpen] = useState(false);
   const [drOpen, setDrOpen] = useState(false);
   const [ttOpen, setTtOpen] = useState(false);
+  const [tgOpen, setTgOpen] = useState(false);
 
   const golfStatus = statusFor(gameStatus, "golf");
   const fcStatus = statusFor(gameStatus, "fivecrowns");
@@ -192,6 +193,8 @@ export default function GamesPage({ onOpenSettings }) {
   const showGolf = canSee(golfStatus);
   const ttStatus = statusFor(gameStatus, "turtleTycoon");
   const showTt = canSee(ttStatus);
+  const tgStatus = statusFor(gameStatus, "tigerClaws");
+  const showTg = canSee(tgStatus);
   const showFC   = canSee(fcStatus);
   const showBj   = canSee(bjStatus);
   const showCraps = canSee(crapsStatus);
@@ -522,6 +525,45 @@ export default function GamesPage({ onOpenSettings }) {
             </div>
             <button className={btnCls("daily")} onClick={go("/turtle", "daily")}>
               Open the Hatchery
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* TIGER CLAWS — next to the turtle because they are the same kind of
+          thing: a solo earner that runs while you are away. The difference is
+          that this one rewards being there. */}
+      {showTg && (
+        <div className="game-card tg-game-card">
+          <div className="game-header" onClick={() => setTgOpen(!tgOpen)}>
+            <h2>
+              Tiger Claws
+              {admin && tgStatus !== "enabled" && (
+                <span className={`game-status-badge ${tgStatus}`}>{ADMIN_BADGE_LABELS[tgStatus]}</span>
+              )}
+            </h2>
+            {tgOpen ? <ChevronUp size={24} /> : <ChevronDown size={24} />}
+          </div>
+
+          {tgStatus === "test-all" && (
+            <div className="game-test-note">This game is in test mode — you may run into bugs.</div>
+          )}
+
+          <div
+            className="game-expand"
+            style={{
+              maxHeight: tgOpen ? "300px" : "0px",
+              opacity: tgOpen ? 1 : 0,
+              padding: tgOpen ? "15px 0" : "0",
+              pointerEvents: tgOpen ? "auto" : "none",
+            }}
+          >
+            <div style={{ padding: "0 0 10px", fontSize: "0.85rem", color: "rgba(255,255,255,0.6)", lineHeight: 1.5 }}>
+              Your tiger hunts on his own, awake or not — and tap the creature to hit it
+              yourself. Playing earns about two and a half times as fast as leaving him to it.
+            </div>
+            <button className={btnCls("daily")} onClick={go("/tiger", "daily")}>
+              Into the Long Grass
             </button>
           </div>
         </div>

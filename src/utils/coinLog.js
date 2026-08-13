@@ -117,6 +117,13 @@ export const COIN_SOURCES = {
   // which is what the balance audit depends on.
   turtleBattle: { label: 'Turtle · Battles',    flow: 'faucet' },
 
+  // ── The tiger ────────────────────────────────────────────────────────
+  // One faucet and one sink, kept apart from the turtle's for the same reason
+  // the turtle's are kept apart from each other: two games sharing a line on
+  // this page is two games nobody can tell apart when one of them misbehaves.
+  tiger:       { label: 'Tiger',                flow: 'faucet' },
+  tigerUpgrade: { label: 'Tiger Upgrades',      flow: 'sink' },
+
   // ── Wagers — staked, partly returned ─────────────────────────────────
   slots:       { label: 'Slots',                flow: 'wager' },
   craps:       { label: 'Craps',                flow: 'wager' },

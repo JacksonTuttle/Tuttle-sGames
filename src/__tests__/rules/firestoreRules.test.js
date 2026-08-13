@@ -1379,6 +1379,161 @@ describe('the turtle', () => {
 
 // ── THE AUDIT BASELINE ──────────────────────────────────────────────────────
 
+// ── THE TIGER ───────────────────────────────────────────────────────────────
+// The combat is not verified and cannot be — a tap has no server-visible
+// clock. So the whole of this game's security is two numbers on the user
+// document, and this is where they are checked.
+describe('the tiger', () => {
+  const cub = (over = {}) => ({
+    name: 'Rajah', power: 1, speed: 1, fury: 1, kills: 0,
+    claimedAt: new Date(), createdAt: new Date(), ...over,
+  });
+  const upd = (db, uid, data) => attempt(db, 'tigers', uid, data);
+  const create = async (db, uid, data) => {
+    try { await setDoc(doc(db, 'tigers', uid), data); return 'allowed'; }
+    catch { return 'denied'; }
+  };
+
+  it('hatches one', async () => {
+    expect(await create(as(PLAYER), PLAYER, {
+      ...cub(), claimedAt: serverTimestamp(), createdAt: serverTimestamp(),
+    })).toBe('allowed');
+  });
+
+  it('REFUSES A PRE-UPGRADED ONE', async () => {
+    expect(await create(as(PLAYER), PLAYER, {
+      ...cub({ power: 10 }), claimedAt: serverTimestamp(), createdAt: serverTimestamp(),
+    })).toBe('denied');
+  });
+
+  it("refuses one in somebody else's name", async () => {
+    expect(await create(as(PLAYER), OTHER, {
+      ...cub(), claimedAt: serverTimestamp(), createdAt: serverTimestamp(),
+    })).toBe('denied');
+  });
+
+  it('is private to its owner and an admin', async () => {
+    await seed('tigers', PLAYER, cub());
+    const read = async (db) => {
+      try { await getDoc(doc(db, 'tigers', PLAYER)); return 'allowed'; } catch { return 'denied'; }
+    };
+    expect(await read(as(PLAYER))).toBe('allowed');
+    expect(await read(as('admin', ADMIN_EMAIL))).toBe('allowed');
+    expect(await read(as(OTHER))).toBe('denied');
+  });
+
+  it('takes one rank at a time, and never two tracks at once', async () => {
+    // Re-seeded between each, because an allowed write actually lands — after
+    // the first one the document really is at rank 2, and "power: 3" would
+    // then be a perfectly legal step rather than the jump this is testing.
+    await seed('tigers', PLAYER, cub());
+    expect(await upd(as(PLAYER), PLAYER, { power: 2 })).toBe('allowed');
+    await seed('tigers', PLAYER, cub());
+    expect(await upd(as(PLAYER), PLAYER, { power: 3 })).toBe('denied');
+    await seed('tigers', PLAYER, cub());
+    expect(await upd(as(PLAYER), PLAYER, { power: 2, speed: 2 })).toBe('denied');
+  });
+
+  it('never lets the kill counter go backwards', async () => {
+    await seed('tigers', PLAYER, cub({ kills: 500 }));
+    expect(await upd(as(PLAYER), PLAYER, {
+      claimedAt: serverTimestamp(), kills: 600,
+    })).toBe('allowed');
+    expect(await upd(as(PLAYER), PLAYER, {
+      claimedAt: serverTimestamp(), kills: 5,
+    })).toBe('denied');
+  });
+
+  describe('the two ceilings, which are the whole of it', () => {
+    it('pays what elapsed time could have produced', async () => {
+      // Fifty a second. Half an hour of it is 90,000.
+      await seed('users', PLAYER, { coins: 500, tgAt: agoSeconds(1800) });
+      expect(await attempt(as(PLAYER), 'users', PLAYER, {
+        coins: increment(80000), tgAt: serverTimestamp(),
+        tgDate: '2026-08-13', tgEarnedToday: 80000,
+      })).toBe('allowed');
+    });
+
+    it('REFUSES A BURST — more than the seconds allow', async () => {
+      // The same claim ten seconds later is worth five hundred, not eighty
+      // thousand. This is what stops a client simply claiming a huge number.
+      await seed('users', PLAYER, { coins: 500, tgAt: agoSeconds(10) });
+      expect(await attempt(as(PLAYER), 'users', PLAYER, {
+        coins: increment(80000), tgAt: serverTimestamp(),
+        tgDate: '2026-08-13', tgEarnedToday: 80000,
+      })).toBe('denied');
+    });
+
+    it('REFUSES MORE THAN A DAY IS WORTH, however long it waited', async () => {
+      // The rate ceiling alone is not enough: a forger does not need bursts,
+      // they can claim the maximum rate continuously all day. This is the
+      // bound that makes that a known, small number.
+      await seed('users', PLAYER, { coins: 500, tgAt: agoSeconds(200000) });
+      expect(await attempt(as(PLAYER), 'users', PLAYER, {
+        coins: increment(100001), tgAt: serverTimestamp(),
+        tgDate: '2026-08-13', tgEarnedToday: 100001,
+      })).toBe('denied');
+    });
+
+    it('counts the day up, and refuses a second claim that would pass the cap', async () => {
+      await seed('users', PLAYER, {
+        coins: 500, tgAt: agoSeconds(200000), tgDate: '2026-08-13', tgEarnedToday: 60000,
+      });
+      expect(await attempt(as(PLAYER), 'users', PLAYER, {
+        coins: increment(30000), tgAt: serverTimestamp(),
+        tgDate: '2026-08-13', tgEarnedToday: 90000,
+      })).toBe('allowed');
+      await seed('users', PLAYER, {
+        coins: 500, tgAt: agoSeconds(200000), tgDate: '2026-08-13', tgEarnedToday: 95000,
+      });
+      expect(await attempt(as(PLAYER), 'users', PLAYER, {
+        coins: increment(30000), tgAt: serverTimestamp(),
+        tgDate: '2026-08-13', tgEarnedToday: 125000,
+      })).toBe('denied');
+    });
+
+    it('REFUSES A RUNNING TOTAL THAT DOES NOT MATCH WHAT WAS PAID', async () => {
+      // Without this the counter is decorative: claim 30,000 and report 1, and
+      // the daily cap never fills.
+      await seed('users', PLAYER, {
+        coins: 500, tgAt: agoSeconds(200000), tgDate: '2026-08-13', tgEarnedToday: 60000,
+      });
+      expect(await attempt(as(PLAYER), 'users', PLAYER, {
+        coins: increment(30000), tgAt: serverTimestamp(),
+        tgDate: '2026-08-13', tgEarnedToday: 60001,
+      })).toBe('denied');
+    });
+
+    it('starts the count again on a new day', async () => {
+      await seed('users', PLAYER, {
+        coins: 500, tgAt: agoSeconds(200000), tgDate: '2026-08-12', tgEarnedToday: 100000,
+      });
+      expect(await attempt(as(PLAYER), 'users', PLAYER, {
+        coins: increment(40000), tgAt: serverTimestamp(),
+        tgDate: '2026-08-13', tgEarnedToday: 40000,
+      })).toBe('allowed');
+    });
+
+    it('refuses a claim with a client-chosen stamp', async () => {
+      await seed('users', PLAYER, { coins: 500, tgAt: agoSeconds(200000) });
+      expect(await attempt(as(PLAYER), 'users', PLAYER, {
+        coins: increment(4000), tgAt: agoSeconds(-99999),
+        tgDate: '2026-08-13', tgEarnedToday: 4000,
+      })).toBe('denied');
+    });
+
+    it('lets an upgrade take coins, and never give them', async () => {
+      await seed('users', PLAYER, { coins: 5000000 });
+      expect(await attempt(as(PLAYER), 'users', PLAYER, {
+        coins: increment(-1500), tgUpgradeAt: serverTimestamp(),
+      })).toBe('allowed');
+      expect(await attempt(as(PLAYER), 'users', PLAYER, {
+        coins: increment(1500), tgUpgradeAt: serverTimestamp(),
+      })).toBe('denied');
+    });
+  });
+});
+
 describe('the audit baseline', () => {
   // Everything the balance audit measures is relative to these two fields. A
   // player who could write their own would be able to declare any balance
@@ -1652,6 +1807,9 @@ describe('the 1000-expression budget', () => {
       { coins: increment(120), whFunLastAwardAt: serverTimestamp(), whFunDate: '2026-08-11', whFunEarnedToday: 120 }],
     'battle spoils': [{ coins: 500, ttBattleAt: new Date(Date.now() - 9000000) },
       { coins: increment(4000), ttBattleAt: serverTimestamp() }],
+    'a tiger claim': [{ coins: 500, tgAt: new Date(Date.now() - 900000) },
+      { coins: increment(4000), tgAt: serverTimestamp(),
+        tgDate: '2026-08-13', tgEarnedToday: 4000 }],
     'a golf for-fun payout': [{ coins: 500 },
       { coins: increment(45), dgLastHoleAwardAt: serverTimestamp(),
         dgFunDate: new Date().toLocaleDateString('en-CA', { timeZone: 'America/Chicago' }),

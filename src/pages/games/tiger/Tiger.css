@@ -1,0 +1,165 @@
+/* Tiger Claws. Warmer and harder-edged than the turtle's screen on purpose —
+   one is a game about waiting and the other is a game about hitting things,
+   and they should not feel like the same screen with different art. */
+.tg-screen {
+  --tg-sand: #f2e3c8;
+  --tg-gold: #efc453;
+  min-height: 100dvh;
+  padding: 14px var(--app-gutter, 14px) 96px;
+  background: linear-gradient(180deg, #2a1410 0%, #4a2116 45%, #6b3418 100%);
+  color: var(--tg-sand);
+}
+.tg-title {
+  font-size: 1.5rem;
+  font-weight: 900;
+  text-align: center;
+  color: var(--tg-gold);
+  margin-bottom: 4px;
+}
+.tg-coins {
+  text-align: center;
+  font-weight: 800;
+  color: var(--tg-gold);
+  font-variant-numeric: tabular-nums;
+  margin-bottom: 10px;
+}
+
+/* ── The arena ─────────────────────────────────────────────────────────── */
+.tg-arena {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 14px 0 16px;
+}
+.tg-foe-name { font-size: 0.95rem; font-weight: 800; opacity: 0.85; }
+.tg-foe {
+  position: relative;
+  width: 172px;
+  height: 172px;
+  border-radius: 50%;
+  border: 3px solid rgba(255, 214, 140, 0.35);
+  background: radial-gradient(circle at 50% 40%, rgba(255, 190, 120, 0.22), rgba(0, 0, 0, 0.3));
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  user-select: none;
+}
+.tg-foe:active { transform: scale(0.96); }
+.tg-foe-icon { font-size: 5rem; line-height: 1; }
+
+/* Damage numbers, floating up and out. */
+.tg-hit {
+  position: absolute;
+  left: 50%;
+  top: 30%;
+  font-weight: 900;
+  font-size: 0.95rem;
+  color: #ffe9b0;
+  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.8);
+  pointer-events: none;
+  animation: tg-float 700ms ease-out forwards;
+}
+.tg-hit.tap { color: #fff; font-size: 1.1rem; }
+.tg-hit.crit { color: #ff9d5c; font-size: 1.35rem; }
+@keyframes tg-float {
+  0%   { opacity: 1; transform: translate(-50%, 0) scale(0.9); }
+  100% { opacity: 0; transform: translate(-50%, -46px) scale(1.15); }
+}
+
+.tg-hpbar, .tg-bar {
+  width: 100%;
+  height: 12px;
+  border-radius: 99px;
+  background: rgba(0, 0, 0, 0.4);
+  overflow: hidden;
+}
+.tg-hpfill { height: 100%; background: linear-gradient(90deg, #d9533f, #ef8b4a); transition: width 90ms linear; }
+.tg-barfill { height: 100%; background: linear-gradient(90deg, #c99a3a, #efc453); }
+.tg-hp-text { font-size: 0.78rem; opacity: 0.7; font-variant-numeric: tabular-nums; }
+.tg-tapnote { font-size: 0.78rem; opacity: 0.6; }
+
+/* ── Panels ────────────────────────────────────────────────────────────── */
+.tg-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 13px 14px;
+  margin-bottom: 12px;
+  border-radius: 15px;
+  background: linear-gradient(180deg, rgba(122, 62, 32, 0.95), rgba(84, 40, 22, 0.95));
+  border: 2px solid rgba(40, 18, 10, 0.85);
+}
+.tg-row { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.tg-label { font-weight: 800; font-size: 0.92rem; }
+.tg-value { font-weight: 800; color: var(--tg-gold); font-variant-numeric: tabular-nums; }
+.tg-value em, .tg-rank em { font-style: normal; opacity: 0.55; font-size: 0.8em; }
+.tg-rank { font-weight: 800; color: var(--tg-gold); }
+.tg-note { font-size: 0.78rem; opacity: 0.68; line-height: 1.45; }
+.tg-err { font-size: 0.8rem; color: #ffb2a0; }
+
+.tg-btn {
+  padding: 12px 16px;
+  border-radius: 12px;
+  border: 2px solid rgba(40, 18, 10, 0.85);
+  background: rgba(0, 0, 0, 0.22);
+  color: var(--tg-sand);
+  font-weight: 800;
+  font-size: 0.92rem;
+  cursor: pointer;
+}
+.tg-btn:disabled { opacity: 0.45; cursor: default; }
+.tg-btn.tg-primary {
+  background: linear-gradient(180deg, #efc453, #c2902c);
+  color: #3a2708;
+}
+.tg-input {
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 2px solid rgba(40, 18, 10, 0.85);
+  background: rgba(0, 0, 0, 0.25);
+  color: var(--tg-sand);
+  font-size: 1rem;
+}
+.tg-hatch-title { font-size: 1.05rem; font-weight: 800; text-align: center; }
+
+.tg-tabs { display: flex; gap: 8px; margin-bottom: 12px; }
+.tg-tab {
+  flex: 1;
+  padding: 11px 6px;
+  border-radius: 12px;
+  border: 2px solid rgba(40, 18, 10, 0.7);
+  background: rgba(0, 0, 0, 0.18);
+  color: var(--tg-sand);
+  font-weight: 800;
+  font-size: 0.88rem;
+  opacity: 0.55;
+  cursor: pointer;
+}
+.tg-tab.on { opacity: 1; background: rgba(0, 0, 0, 0.35); }
+.tg-upgrades { display: flex; flex-direction: column; }
+.tg-empty { padding: 30px 16px; text-align: center; font-size: 0.88rem; opacity: 0.65; }
+
+.tg-teach-title { font-weight: 800; font-size: 0.9rem; }
+.tg-teach-row { display: flex; gap: 10px; align-items: flex-start; }
+.tg-teach-row span { font-size: 1.1rem; }
+.tg-teach-row p { font-size: 0.8rem; line-height: 1.5; opacity: 0.8; }
+
+.tg-toast {
+  position: fixed;
+  left: 50%;
+  bottom: 90px;
+  transform: translateX(-50%);
+  z-index: 70;
+  padding: 11px 18px;
+  border-radius: 99px;
+  background: rgba(30, 14, 8, 0.95);
+  border: 1px solid rgba(242, 227, 200, 0.28);
+  color: var(--tg-sand);
+  font-size: 0.85rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tg-hit { animation-duration: 1ms; }
+  .tg-foe:active { transform: none; }
+}

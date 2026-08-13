@@ -41,6 +41,7 @@ import SlotsGame from "./pages/games/slots/SlotsGame";
 import SlotsHowToPlay from "./pages/games/slots/SlotsHowToPlay";
 import DailyGolfGame from "./pages/games/dailyGolf/DailyGolfGame";
 import TurtleTycoonGame from "./pages/games/turtle/TurtleTycoonGame";
+import TigerGame from "./pages/games/tiger/TigerGame";
 import WeeklyGolfGame from "./pages/games/dailyGolf/WeeklyGolfGame";
 import DailyRacerGame from "./pages/games/dailyRacer/DailyRacerGame";
 import WordHuntGame from "./pages/games/wordHunt/WordHuntGame";
@@ -167,6 +168,12 @@ export default function App() {
                 no balance. Admin-only for now via appConfig, not via the code. */}
             <Route element={<GameGate game="turtleTycoon" />}>
               <Route path="/turtle" element={<TurtleTycoonGame />} />
+            </Route>
+            {/* Tiger Claws. Same gate and the same reason — it pays coins, and
+                guests hold no balance. Admin-only until its status is flipped
+                in Settings. */}
+            <Route element={<GameGate game="tigerClaws" />}>
+              <Route path="/tiger" element={<TigerGame />} />
             </Route>
           </Route>
 

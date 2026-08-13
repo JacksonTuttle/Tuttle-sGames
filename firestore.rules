@@ -46,6 +46,7 @@ service cloud.firestore {
               // to defeat the balance check without touching a coin.
               'auditBase', 'auditAt',
               'ttAt', 'ttQuestAt', 'ttUpgradeAt', 'ttEscapeAt', 'ttBattleAt',
+              'tgAt', 'tgUpgradeAt', 'tgDate', 'tgEarnedToday',
               'lootOpens', 'lootLastOpenAt',
               'slotsJackpotWonAt', 'slotsMiniWins', 'slotsMinorWins', 'slotsMajorWins', 'slotsGrandWins',
               'inventory', 'equipped', 'lastGolfRetryDate', 'lastRacerRetryDate',
@@ -681,6 +682,54 @@ service cloud.firestore {
                 && request.time > prev + duration.value(4800, 's')));
     }
 
+    /**
+     * THE TIGER'S EARNINGS, and the two ceilings that are the whole of its
+     * security.
+     *
+     * The combat is not verified and cannot be. A tap has no server-visible
+     * clock: "I killed three hundred creatures" is indistinguishable from
+     * typing a number, and a fast tapper and a script differ only by a rate no
+     * single write can measure. So nothing here knows anything about combat.
+     * Two numbers are bounded, and that is the lot.
+     *
+     * THE RATE, at fifty coins per elapsed second, measured off `tgAt` which
+     * this write stamps itself. It is the satchel rule in different clothes,
+     * and it stops a burst — a second claim a minute after the first is
+     * allowed about a minute's worth, whatever the client claims it earned.
+     *
+     * THE DAY, at 100,000, which is what a fully-upgraded tiger is worth. The
+     * rate alone would not be enough: a forger does not need bursts, they can
+     * claim the maximum rate continuously all day and collect four million.
+     * The daily cap turns that into a known, small number. Same shape as the
+     * golf and Word Hunt for-fun caps, including the date reset — a claim on a
+     * new date starts the count again, and the count must equal the previous
+     * total plus exactly what this write paid.
+     */
+    function isValidTigerClaim(before, after) {
+      let dCoins = after.get('coins', 100) - before.get('coins', 100);
+      let prev = before.get('tgAt', timestamp.date(1970, 1, 1));
+      let elapsedMs = request.time.toMillis() - prev.toMillis();
+      let sameDay = before.get('tgDate', '') == after.get('tgDate', '');
+      let prevEarned = sameDay ? before.get('tgEarnedToday', 0) : 0;
+      let earned = after.get('tgEarnedToday', 0);
+      return request.time == after.get('tgAt', timestamp.date(1970, 1, 1))
+        && dCoins > 0
+        && dCoins <= 100000
+        && dCoins * 1000 <= elapsedMs * 50
+        && earned == prevEarned + dCoins
+        && earned <= 100000;
+    }
+
+    // BUYING A RANK. Coins may only go DOWN, so like the turtle's upgrade this
+    // needs no cooldown at all — the worst a forged one does is cost the
+    // forger money.
+    function isValidTigerUpgrade(before, after) {
+      let dCoins = after.get('coins', 100) - before.get('coins', 100);
+      return request.time == after.get('tgUpgradeAt', timestamp.date(1970, 1, 1))
+        && dCoins < 0
+        && dCoins >= -1000000;
+    }
+
     function isValidGolfFunHoleAward(before, after) {
       let sameDay = before.get('dgFunDate', '') == after.get('dgFunDate', '');
       let prevEarned = sameDay ? before.get('dgFunEarnedToday', 0) : 0;
@@ -1188,6 +1237,9 @@ service cloud.firestore {
         || (affected.hasOnly(['coins', 'ttUpgradeAt']) && isValidTurtleUpgrade(before, after))
         || (affected.hasOnly(['coins', 'ttEscapeAt']) && isValidTurtleEscape(before, after))
         || (affected.hasOnly(['coins', 'ttBattleAt']) && isValidTurtleBattle(before, after))
+        || (affected.hasOnly(['coins', 'tgAt', 'tgDate', 'tgEarnedToday'])
+              && isValidTigerClaim(before, after))
+        || (affected.hasOnly(['coins', 'tgUpgradeAt']) && isValidTigerUpgrade(before, after))
         || (affected.hasOnly(['chDate', 'chProg', 'chClaimed', 'chClaimedIds'])
               && isValidChallengeRollover(before, after))
         || (affected.hasOnly(['chDate', 'chProg']) && isValidChallengeProgress(before, after))
@@ -1475,6 +1527,66 @@ service cloud.firestore {
             || isTurtleFreeRank() || isTurtlePrestige() || isTurtleRush());
 
       allow delete: if isAdminEmail();
+    }
+
+    // ── TIGER ────────────────────────────────────────────────────────────────
+    // tigers/{uid} — one per player, and off the user document for the same
+    // reason the turtle is: that dispatcher has twice hit Firestore's
+    // 1000-expression budget, and a second whole game hanging off it would
+    // make every golf hole pay for tiger validation too.
+    //
+    // Almost nothing here needs guarding. The combat is not verified (see the
+    // header of src/utils/tiger.js), so this document holds no number worth
+    // forging — `kills` is a counter for the screen and buys nothing. The
+    // money is bounded entirely on the user document.
+    match /tigers/{ownerUid} {
+      allow read: if request.auth != null
+        && (request.auth.uid == ownerUid || isAdminEmail());
+
+      // Hatching. Every rank pinned to 1, so the cheapest exploit — simply
+      // creating a maxed tiger — is not available.
+      allow create: if request.auth != null && !isGuest()
+        && request.auth.uid == ownerUid
+        && request.resource.data.keys().hasOnly(
+             ['name', 'power', 'speed', 'fury', 'kills', 'claimedAt', 'createdAt'])
+        && request.resource.data.get('power', 0) == 1
+        && request.resource.data.get('speed', 0) == 1
+        && request.resource.data.get('fury', 0) == 1
+        && request.resource.data.get('kills', -1) == 0
+        && request.resource.data.get('claimedAt', timestamp.date(1970, 1, 1)) == request.time
+        && request.resource.data.get('createdAt', timestamp.date(1970, 1, 1)) == request.time
+        && request.resource.data.get('name', '').size() > 0
+        && request.resource.data.get('name', '').size() <= 16;
+
+      allow update: if request.auth != null && !isGuest()
+        && request.auth.uid == ownerUid
+        && (isTigerClaim() || isTigerUpgrade());
+
+      allow delete: if isAdminEmail();
+    }
+
+    // Banking a pile. Only the stamp and the kill counter move; what it is
+    // worth is decided on the user document, where the coins are.
+    function isTigerClaim() {
+      return request.resource.data.diff(resource.data).affectedKeys()
+               .hasOnly(['claimedAt', 'kills'])
+        && request.resource.data.get('claimedAt', timestamp.date(1970, 1, 1)) == request.time
+        && request.resource.data.get('kills', 0) >= resource.data.get('kills', 0);
+    }
+
+    // One track, up by one, in range. Same shape as the turtle's.
+    function isTigerUpgrade() {
+      let k = request.resource.data.diff(resource.data).affectedKeys();
+      return k.hasOnly(['power', 'speed', 'fury'])
+        && k.size() == 1
+        && tigerRankStep('power') && tigerRankStep('speed') && tigerRankStep('fury');
+    }
+
+    function tigerRankStep(field) {
+      let before = resource.data.get(field, 1);
+      let after = request.resource.data.get(field, 1);
+      return after == before
+        || (after == before + 1 && after >= 1 && after <= 10);
     }
 
     // ── BATTLES ──────────────────────────────────────────────────────────────
