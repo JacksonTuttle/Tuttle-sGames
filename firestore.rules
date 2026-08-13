@@ -1526,6 +1526,21 @@ service cloud.firestore {
             || isTurtleCollect() || isTurtleUpgrade() || isTurtleCapture()
             || isTurtleFreeRank() || isTurtlePrestige() || isTurtleRush());
 
+      // AN ADMIN MAY WRITE ANY STATE, and this is the one deliberate hole in
+      // the whole feature. It exists because the game is built out of real
+      // hours: a capture needs a finished quest, a milestone needs a million
+      // coins brought home, a battle needs two turtles out on the road at the
+      // same time. Without this, testing the middle of this game means waiting
+      // days for each state, which means it does not get tested.
+      //
+      // What it costs is honest and small. An admin can already grant
+      // themselves coins outright — there is an `adminGrant` line on the coin
+      // tracker precisely for that — so this hands a trusted account nothing
+      // it did not already have, by a shorter route. It grants nothing to
+      // anybody else: every clause above still applies to every ordinary
+      // player, and none of them was relaxed to make room for this.
+      allow update: if isAdminEmail();
+
       allow delete: if isAdminEmail();
     }
 
@@ -1561,6 +1576,9 @@ service cloud.firestore {
       allow update: if request.auth != null && !isGuest()
         && request.auth.uid == ownerUid
         && (isTigerClaim() || isTigerUpgrade());
+
+      // Same admin hole, same reason — see the note on the turtle's.
+      allow update: if isAdminEmail();
 
       allow delete: if isAdminEmail();
     }

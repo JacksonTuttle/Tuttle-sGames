@@ -1,0 +1,161 @@
+/**
+ * turtleAdmin.test.js — every button on the test panel, pressed.
+ *
+ * A panel of shortcuts whose own buttons are never pressed is the same problem
+ * it exists to solve, one level up: the least-used path is the one that quietly
+ * stops working. So this walks ADMIN_ACTIONS and runs all of them rather than
+ * spot-checking a few.
+ *
+ * The other thing checked here is that none of it touches coins. Setting up a
+ * state is not the same as being paid for it — an admin testing a capture must
+ * be testing the real capture, with the real payout going through the real
+ * ceilings, or the test is of something that does not exist in production.
+ */
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+
+const h = vi.hoisted(() => ({ writes: [] }));
+
+vi.mock('../../firebase', () => ({ db: {}, auth: { currentUser: null } }));
+vi.mock('../../utils/guest', () => ({ isGuest: () => false }));
+vi.mock('../../utils/coinLog', () => ({ logCoins: () => Promise.resolve(true) }));
+vi.mock('firebase/firestore', () => ({
+  doc: (_db, col, id) => ({ col, id }),
+  updateDoc: async (ref, data) => { h.writes.push({ ref, data }); },
+  getDoc: vi.fn(), setDoc: vi.fn(), deleteDoc: vi.fn(), onSnapshot: vi.fn(),
+  increment: (n) => ({ inc: n }), serverTimestamp: () => ({ server: true }),
+  collection: vi.fn(), query: vi.fn(), where: vi.fn(), limit: vi.fn(),
+  getDocs: vi.fn(), addDoc: vi.fn(), arrayUnion: (...v) => ({ union: v }),
+}));
+
+const a = await import('../../utils/turtleAdmin');
+const t = await import('../../utils/turtle');
+const r = await import('../../utils/turtleRewards');
+
+const turtle = (over = {}) => ({
+  name: 'Shelly', fortune: 1, speed: 1, shell: 1, satchel: 1, quest: null, ...over,
+});
+
+beforeEach(() => { h.writes.length = 0; });
+const last = () => h.writes[h.writes.length - 1].data;
+
+describe('every button on the panel', () => {
+  it('RUNS, ALL OF THEM, AND WRITES SOMETHING', async () => {
+    for (const action of a.ADMIN_ACTIONS) {
+      h.writes.length = 0;
+      await action.run('me', turtle());
+      expect(h.writes, `${action.id} wrote nothing`).toHaveLength(1);
+      expect(h.writes[0].ref.col, `${action.id} wrote to the wrong place`).toBe('turtles');
+    }
+  });
+
+  it('NEVER TOUCHES COINS, on any of them', async () => {
+    // The whole point. Setting up a state is not being paid for it — the
+    // payout still has to go the ordinary way, through the ordinary limits,
+    // or an admin is testing something production does not do.
+    for (const action of a.ADMIN_ACTIONS) {
+      h.writes.length = 0;
+      await action.run('me', turtle());
+      for (const w of h.writes) {
+        expect(w.ref.col, `${action.id} touched the user doc`).not.toBe('users');
+        expect(Object.keys(w.data), `${action.id} moved coins`).not.toContain('coins');
+      }
+    }
+  });
+
+  it('gives every button a group and a label', async () => {
+    for (const action of a.ADMIN_ACTIONS) {
+      expect(action.label.length).toBeGreaterThan(0);
+      expect(a.ADMIN_GROUPS).toContain(action.group);
+    }
+    expect(new Set(a.ADMIN_ACTIONS.map(x => x.id)).size).toBe(a.ADMIN_ACTIONS.length);
+  });
+});
+
+describe('the states it sets up are the real ones', () => {
+  it('finishes a quest in the past, which is what makes it claimable', async () => {
+    await a.seedFinishedQuest('me', turtle(), 'short');
+    const q = last().quest;
+    expect(q.tier).toBe('short');
+    expect(q.startedAt.getTime() + q.ms).toBeLessThan(Date.now());
+    expect(t.questDone({ quest: { ...q, startedAt: { toMillis: () => q.startedAt.getTime() } } }))
+      .toBe(true);
+  });
+
+  it('leaves a running quest genuinely unfinished', async () => {
+    await a.seedRunningQuest('me', turtle(), 'epic', 30);
+    const q = last().quest;
+    expect(q.startedAt.getTime() + q.ms).toBeGreaterThan(Date.now());
+  });
+
+  it('captures him in a way the capture screen recognises', async () => {
+    await a.seedCaptured('me', turtle(), 'epic');
+    const q = last().quest;
+    expect(t.isCaptured({ quest: q })).toBe(true);
+    expect(t.escapeSpent({ quest: q })).toBe(false);
+  });
+
+  it('spends the attempt in a way the spent screen recognises', async () => {
+    await a.seedEscapeSpent('me', turtle(), 'epic');
+    expect(t.escapeSpent({ quest: last().quest })).toBe(true);
+  });
+
+  it('sets a milestone that really pays a free rank', async () => {
+    await a.setMilestone('me', 0);
+    const d = last();
+    expect(r.tokensAvailable({ lifetime: d.lifetime, tokensUsed: d.tokensUsed }))
+      .toBeGreaterThan(0);
+  });
+
+  it('maxes him in a way that really unlocks prestige', async () => {
+    await a.setRanks('me', 10);
+    expect(t.canPrestige({ ...turtle(), ...last() })).toBe(true);
+  });
+
+  it('unlocks looks the wardrobe really recognises', async () => {
+    await a.unlockAllCosmetics('me');
+    expect(r.foundCosmetics({ cosmetics: last().cosmetics })).toHaveLength(r.RARE_IDS.length);
+    expect(r.hasCosmetic({ cosmetics: last().cosmetics }, 'obsidian')).toBe(true);
+  });
+
+  it('resets the spin far enough back to really be spinnable', async () => {
+    await a.resetSpin('me');
+    expect(last().rushedAt.getTime()).toBeLessThan(Date.now() - 24 * 3600000);
+  });
+
+  it('CLAMPS whatever it is handed, rather than writing nonsense', async () => {
+    // These take numbers straight from a caller. A rank of 99 or a prestige of
+    // -3 written to the document would break every clock and curve that reads
+    // it, and the admin write path is exactly the one with no rule to catch it.
+    await a.setRanks('me', 99);
+    expect(last().fortune).toBe(t.MAX_RANK);
+    await a.setRanks('me', -5);
+    expect(last().fortune).toBe(1);
+    await a.setPrestige('me', 99);
+    expect(last().prestige).toBe(t.MAX_PRESTIGE);
+    await a.setPrestige('me', -1);
+    expect(last().prestige).toBe(0);
+    await a.setMilestone('me', 999);
+    expect(last().lifetime).toBe(r.MILESTONES[r.MILESTONES.length - 1].at);
+  });
+
+  it('seeds an opponent who is genuinely carrying something', async () => {
+    await a.seedOpponent('other', { rank: 5, hoursIn: 12 });
+    const d = last();
+    const foe = { ...d, quest: { ...d.quest, startedAt: { toMillis: () => d.quest.startedAt.getTime() } } };
+    expect(t.carrying(foe)).toBeGreaterThan(0);
+  });
+});
+
+describe('the admin write path exists in the rules', () => {
+  it('is granted to admins, and to nobody else', async () => {
+    // None of the above works without it, and it is the one deliberate hole in
+    // the feature — so it is asserted rather than assumed.
+    const fs = await import('fs');
+    const rules = fs.readFileSync('firestore.rules', 'utf8');
+    const from = rules.indexOf('match /turtles/{ownerUid}');
+    const block = rules.slice(from, rules.indexOf('\n    }', from));
+    expect(block).toContain('allow update: if isAdminEmail();');
+    // And the ordinary path is untouched: every player clause still applies.
+    expect(block).toContain('request.auth.uid == ownerUid');
+  });
+});

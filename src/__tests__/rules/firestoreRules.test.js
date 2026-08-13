@@ -904,6 +904,45 @@ describe('the turtle', () => {
     });
   });
 
+  describe('the admin test path', () => {
+    // The one deliberate hole in this feature. Every interesting state in the
+    // game is hours or days from a fresh turtle, so the screens most likely to
+    // be broken are the ones nobody can reach to look at.
+    it('lets an admin write a state no player could', async () => {
+      await seed('turtles', PLAYER, hatched());
+      expect(await upd(as('admin', ADMIN_EMAIL), PLAYER, {
+        quest: { tier: 'epic', startedAt: agoSeconds(90000), ms: 86400000, captured: true },
+        fortune: 10, speed: 10, shell: 10, satchel: 10,
+        lifetime: 10000000, tokensUsed: 0, prestige: 3,
+      })).toBe('allowed');
+    });
+
+    it('REFUSES THE SAME WRITE FROM AN ORDINARY PLAYER', async () => {
+      // The half that matters. Nothing above was relaxed to make room for the
+      // admin path, and this is what proves it.
+      await seed('turtles', PLAYER, hatched());
+      expect(await upd(as(PLAYER), PLAYER, {
+        fortune: 10, speed: 10, shell: 10, satchel: 10,
+        lifetime: 10000000, tokensUsed: 0, prestige: 3,
+      })).toBe('denied');
+    });
+
+    it("refuses it from somebody else's ordinary account, too", async () => {
+      await seed('turtles', PLAYER, hatched());
+      expect(await upd(as(OTHER), PLAYER, { fortune: 10 })).toBe('denied');
+    });
+
+    it('lets an admin seed an opponent on another account', async () => {
+      // A battle needs two turtles on the road at once, which on a game this
+      // size may never happen by itself during testing.
+      await seed('turtles', OTHER, hatched());
+      expect(await upd(as('admin', ADMIN_EMAIL), OTHER, {
+        name: 'Testudo', fortune: 5, speed: 5, shell: 5, satchel: 5,
+        quest: { tier: 'epic', startedAt: agoSeconds(43200), ms: 86400000 },
+      })).toBe('allowed');
+    });
+  });
+
   describe('the daily wheel', () => {
     const away = (over = {}) => hatched({
       quest: { tier: 'epic', startedAt: agoSeconds(7200), ms: 86400000 }, ...over,

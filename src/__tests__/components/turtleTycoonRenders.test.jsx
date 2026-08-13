@@ -16,13 +16,14 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 
-const h = vi.hoisted(() => ({ turtle: null, coins: 500000, calls: [], claim: null, pending: [], push: null }));
+const h = vi.hoisted(() => ({ turtle: null, coins: 500000, calls: [], claim: null, pending: [], push: null, admin: false }));
 
 vi.mock('react-router-dom', () => ({ useNavigate: () => () => {} }));
 vi.mock('../../firebase', () => ({
   db: {}, auth: { currentUser: { uid: 'me', displayName: 'Me', email: 'me@example.com' } },
 }));
 vi.mock('../../utils/guest', () => ({ isGuest: () => false }));
+vi.mock('../../utils/admin', async (io) => ({ ...(await io()), isRealAdmin: () => h.admin }));
 vi.mock('../../utils/friends', () => ({ setActiveGame: vi.fn(), clearActiveGame: vi.fn() }));
 vi.mock('../../utils/coins', () => ({
   STARTING_COINS: 100,
@@ -66,6 +67,7 @@ vi.mock('../../utils/turtle', async (importOriginal) => {
 const { default: TurtleTycoonGame } = await import('../../pages/games/turtle/TurtleTycoonGame');
 const realModel = await vi.importActual('../../utils/turtle');
 const realSpin = await vi.importActual('../../utils/turtleSpin');
+const realAdmin = await vi.importActual('../../utils/turtleAdmin');
 
 const HOUR = 3600000;
 const turtle = (over = {}) => ({
@@ -80,6 +82,7 @@ beforeEach(() => {
   // it between tests. Without this the first test to finish the tutorial
   // silently switches the coach off for every test after it.
   window.localStorage.clear();
+  h.admin = false;
 });
 const body = () => document.body.textContent;
 
@@ -790,5 +793,55 @@ describe('the daily wheel', () => {
     render(<TurtleTycoonGame />);
     await waitFor(() => expect(body()).toMatch(/has been taken/i));
     expect(document.querySelector('.tt-spin')).toBeNull();
+  });
+});
+
+/**
+ * THE ADMIN TEST PANEL.
+ *
+ * It writes states ordinary players are refused, so the assertion that matters
+ * most is the negative one: a player must never see it. The rest is that every
+ * group of shortcuts is actually reachable, because a button behind a
+ * collapsed panel that never opens is a button that does not exist.
+ */
+describe('the admin test panel', () => {
+  it('IS INVISIBLE TO AN ORDINARY PLAYER', async () => {
+    h.admin = false;
+    h.turtle = turtle();
+    render(<TurtleTycoonGame />);
+    await waitFor(() => expect(body()).toMatch(/Shelly/));
+    expect(document.querySelector('.tt-admin')).toBeNull();
+    expect(body()).not.toMatch(/Test panel/i);
+  });
+
+  it('MOUNTS for an admin, collapsed', async () => {
+    h.admin = true;
+    h.turtle = turtle();
+    render(<TurtleTycoonGame />);
+    await waitFor(() => expect(document.querySelector('.tt-admin')).toBeTruthy());
+    // Collapsed: it is scaffolding, and should never be the first thing seen.
+    expect(document.querySelector('.tt-admin-btn')).toBeNull();
+  });
+
+  it('opens to every group of shortcuts', async () => {
+    h.admin = true;
+    h.turtle = turtle();
+    render(<TurtleTycoonGame />);
+    await waitFor(() => expect(document.querySelector('.tt-admin')).toBeTruthy());
+    fireEvent.click(screen.getByText(/Test panel/));
+    await waitFor(() => expect(document.querySelector('.tt-admin-btn')).toBeTruthy());
+    for (const g of realAdmin.ADMIN_GROUPS) expect(body()).toMatch(new RegExp(g));
+    expect(document.querySelectorAll('.tt-admin-btn').length)
+      .toBe(realAdmin.ADMIN_ACTIONS.length);
+  });
+
+  it('shows on the capture screen too, which is where it is most needed', async () => {
+    h.admin = true;
+    h.turtle = turtle({
+      quest: { tier: 'epic', startedAt: { toMillis: () => Date.now() - 30 * HOUR }, ms: 24 * HOUR, captured: true },
+    });
+    render(<TurtleTycoonGame />);
+    await waitFor(() => expect(body()).toMatch(/has been taken/i));
+    expect(document.querySelector('.tt-admin')).toBeTruthy();
   });
 });

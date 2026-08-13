@@ -532,6 +532,42 @@
 }
 .tt-btn.tt-spin-btn { width: 100%; }
 
+/* The admin test panel. Deliberately plain and slightly drab — it is
+   scaffolding, and it should never be the thing an admin's eye lands on. */
+.tt-admin { border-left: 4px solid rgba(255, 255, 255, 0.25); }
+.tt-admin-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-weight: 800;
+  font-size: 0.88rem;
+  padding: 2px 0;
+  cursor: pointer;
+}
+.tt-admin-group { display: flex; flex-direction: column; gap: 6px; }
+.tt-admin-label {
+  font-size: 0.66rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  opacity: 0.5;
+}
+.tt-admin-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.tt-admin-btn {
+  padding: 7px 11px;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(0, 0, 0, 0.28);
+  color: var(--tt-sand);
+  font-size: 0.74rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.tt-admin-btn:disabled { opacity: 0.4; }
+
 /* ── Odds and ends ───────────────────────────────────────────────────────── */
 .tt-empty { padding: 30px 16px; text-align: center; font-size: 0.88rem; opacity: 0.6; }
 .tt-upgrades { display: flex; flex-direction: column; }

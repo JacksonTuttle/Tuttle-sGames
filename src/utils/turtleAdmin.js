@@ -1,0 +1,213 @@
+/**
+ * turtleAdmin.js — jump the turtle to any state, for admins only.
+ *
+ * WHY THIS HAD TO EXIST.
+ *
+ * Turtle Traveler Tycoon is built out of real hours, and that is the whole
+ * appeal — a quest genuinely takes between two and twenty-four of them, and
+ * the security rules enforce it against a server clock precisely so it cannot
+ * be hurried. Which means every interesting state in the game is hours or days
+ * away from a fresh turtle:
+ *
+ *   a capture         needs a finished quest, then an unlucky roll
+ *   an escape         needs a capture first
+ *   a battle          needs two turtles out on the road at the same time
+ *   a milestone       needs a million coins brought home
+ *   a chest           needs a one-in-ten roll on a quest that already took
+ *                     twelve hours
+ *   prestige          needs ten million coins of upgrades
+ *
+ * So the parts of this game most likely to be broken are exactly the parts
+ * nobody can reach to look at. That is not a testing inconvenience, it is how
+ * a bug ships: the capture screen was drawn once, checked once, and could sit
+ * broken for a fortnight before a real player hit it.
+ *
+ * WHAT IT COSTS, plainly. Every function here writes a turtle document shape
+ * that ordinary players are refused, and it works because firestore.rules
+ * grants admins an unrestricted write on `turtles/{ownerUid}`. That is a real
+ * hole and it is deliberate: an admin can already grant themselves coins
+ * outright, so this hands a trusted account nothing it did not have, by a
+ * shorter route. It grants nothing at all to anybody else.
+ *
+ * NOTHING HERE TOUCHES COINS. Every one of these writes lands on the turtle
+ * document only. Setting up a state is not the same as being paid for it — the
+ * payout still goes through the ordinary path, still hits the ordinary
+ * ceilings, and still writes an ordinary line to the coin tracker. So an admin
+ * testing a capture is testing the real capture, not a simulation of one.
+ */
+import { doc, updateDoc, serverTimestamp } from 'firebase/firestore';
+import { db } from '../firebase';
+import { MAX_RANK, MAX_PRESTIGE, QUEST_TIERS, tierById, questDuration } from './turtle';
+import { RARE_IDS, MILESTONES } from './turtleRewards';
+
+const ref = (uid) => doc(db, 'turtles', uid);
+
+/**
+ * A quest that finished a moment ago.
+ *
+ * `startedAt` is backdated with a plain Date rather than a server stamp, which
+ * is exactly the write the rules refuse for a player — that refusal is the
+ * single most important line in the feature, and this is the one account
+ * allowed around it.
+ */
+export async function seedFinishedQuest(uid, turtle, tierId = 'short') {
+  const tier = tierById(tierId) || QUEST_TIERS[0];
+  const ms = questDuration(tier, turtle);
+  await updateDoc(ref(uid), {
+    quest: { tier: tier.id, startedAt: new Date(Date.now() - ms - 60000), ms },
+  });
+}
+
+/** A quest with time left on it, for looking at the waiting screen. */
+export async function seedRunningQuest(uid, turtle, tierId = 'epic', minutesIn = 30) {
+  const tier = tierById(tierId) || QUEST_TIERS[0];
+  const ms = questDuration(tier, turtle);
+  await updateDoc(ref(uid), {
+    quest: { tier: tier.id, startedAt: new Date(Date.now() - minutesIn * 60000), ms },
+  });
+}
+
+/** Him, in a net. The capture screen, without the wait or the roll. */
+export async function seedCaptured(uid, turtle, tierId = 'epic') {
+  const tier = tierById(tierId) || QUEST_TIERS[0];
+  const ms = questDuration(tier, turtle);
+  await updateDoc(ref(uid), {
+    quest: {
+      tier: tier.id, startedAt: new Date(Date.now() - ms - 60000), ms, captured: true,
+    },
+  });
+}
+
+/** Captured and the one attempt already spent — the state a player reaches by
+ *  closing the app mid-rescue, which is the hardest of the three to reach on
+ *  purpose and the easiest to get wrong. */
+export async function seedEscapeSpent(uid, turtle, tierId = 'epic') {
+  const tier = tierById(tierId) || QUEST_TIERS[0];
+  const ms = questDuration(tier, turtle);
+  await updateDoc(ref(uid), {
+    quest: {
+      tier: tier.id, startedAt: new Date(Date.now() - ms - 60000), ms,
+      captured: true, tried: true,
+    },
+  });
+}
+
+/** Bring him home with nothing in flight. */
+export async function clearQuest(uid) {
+  await updateDoc(ref(uid), { quest: null, collectedAt: serverTimestamp() });
+}
+
+/** A satchel that has been filling for a while. Capped at a week back, which
+ *  is well past any satchel's ceiling — the point is "full", not "ancient". */
+export async function fillSatchel(uid, hours = 24) {
+  await updateDoc(ref(uid), {
+    collectedAt: new Date(Date.now() - Math.min(hours, 168) * 3600000),
+  });
+}
+
+/** Every track at a rank. Rank 10 makes prestige reachable; rank 1 puts him
+ *  back to a beginner without deleting anything he has found. */
+export async function setRanks(uid, rank) {
+  const r = Math.min(MAX_RANK, Math.max(1, Math.floor(rank)));
+  await updateDoc(ref(uid), { fortune: r, speed: r, shell: r, satchel: r });
+}
+
+export async function setPrestige(uid, level) {
+  await updateDoc(ref(uid), {
+    prestige: Math.min(MAX_PRESTIGE, Math.max(0, Math.floor(level))),
+  });
+}
+
+/**
+ * Jump to a milestone.
+ *
+ * Sets `lifetime` and clears `tokensUsed` together, which is the pairing the
+ * rules refuse for a player and for a good reason — apart, it is a coin
+ * printer. Here it is the only way to see the free-rank flow without earning
+ * a million coins first.
+ */
+export async function setMilestone(uid, index) {
+  const i = Math.min(MILESTONES.length - 1, Math.max(0, Math.floor(index)));
+  await updateDoc(ref(uid), { lifetime: MILESTONES[i].at, tokensUsed: 0 });
+}
+
+/** Every rare look at once, so the wardrobe can be looked at properly. */
+export async function unlockAllCosmetics(uid) {
+  await updateDoc(ref(uid), { cosmetics: [...RARE_IDS] });
+}
+
+/** No rare looks, so a chest has somewhere to land. */
+export async function clearCosmetics(uid) {
+  await updateDoc(ref(uid), { cosmetics: [] });
+}
+
+/** Make the daily wheel available again without waiting a day. */
+export async function resetSpin(uid) {
+  await updateDoc(ref(uid), { rushedAt: new Date(0) });
+}
+
+/**
+ * A DUMMY OPPONENT, out on the road and carrying something.
+ *
+ * The hardest state in the game to reach honestly: a battle needs somebody
+ * else's turtle mid-quest at the same moment as yours comes home, which on a
+ * game this size means it may never happen at all during testing.
+ *
+ * Written to a real uid the admin passes in — usually a second account of
+ * their own. It is a genuine turtle document, so the encounter that follows is
+ * the real encounter and not a mock of one.
+ */
+export async function seedOpponent(uid, { name = 'Testudo', rank = 5, hoursIn = 12 } = {}) {
+  const tier = tierById('epic');
+  const ms = tier.hours * 3600000;
+  const r = Math.min(MAX_RANK, Math.max(1, Math.floor(rank)));
+  await updateDoc(ref(uid), {
+    name, fortune: r, speed: r, shell: r, satchel: r,
+    quest: { tier: 'epic', startedAt: new Date(Date.now() - hoursIn * 3600000), ms },
+  });
+}
+
+/**
+ * The whole menu, as data.
+ *
+ * Exported as a list rather than wired into the screen one button at a time so
+ * that a test can walk every one of them. A panel where half the buttons were
+ * never pressed is the same problem this file exists to solve, one level up.
+ */
+export const ADMIN_ACTIONS = [
+  { id: 'questReady', group: 'Quests', label: 'Quest, finished now',
+    run: (uid, t) => seedFinishedQuest(uid, t, 'short') },
+  { id: 'questEpicReady', group: 'Quests', label: 'Great Voyage, finished now',
+    run: (uid, t) => seedFinishedQuest(uid, t, 'epic') },
+  { id: 'questRunning', group: 'Quests', label: 'Quest, still running',
+    run: (uid, t) => seedRunningQuest(uid, t, 'epic', 30) },
+  { id: 'clearQuest', group: 'Quests', label: 'Bring him home',
+    run: (uid) => clearQuest(uid) },
+
+  { id: 'captured', group: 'Capture', label: 'Captured',
+    run: (uid, t) => seedCaptured(uid, t, 'epic') },
+  { id: 'escapeSpent', group: 'Capture', label: 'Captured, attempt spent',
+    run: (uid, t) => seedEscapeSpent(uid, t, 'epic') },
+
+  { id: 'fillSatchel', group: 'Satchel', label: 'Fill the satchel',
+    run: (uid) => fillSatchel(uid, 48) },
+
+  { id: 'rank1', group: 'Ranks', label: 'Back to rank 1', run: (uid) => setRanks(uid, 1) },
+  { id: 'rank5', group: 'Ranks', label: 'All tracks rank 5', run: (uid) => setRanks(uid, 5) },
+  { id: 'rank10', group: 'Ranks', label: 'Max every track', run: (uid) => setRanks(uid, 10) },
+  { id: 'prestige0', group: 'Ranks', label: 'Prestige 0', run: (uid) => setPrestige(uid, 0) },
+  { id: 'prestige4', group: 'Ranks', label: 'Prestige 4', run: (uid) => setPrestige(uid, 4) },
+
+  { id: 'milestone0', group: 'Rewards', label: 'First milestone reached',
+    run: (uid) => setMilestone(uid, 0) },
+  { id: 'milestoneAll', group: 'Rewards', label: 'Every milestone reached',
+    run: (uid) => setMilestone(uid, MILESTONES.length - 1) },
+  { id: 'cosmeticsAll', group: 'Rewards', label: 'Unlock every rare look',
+    run: (uid) => unlockAllCosmetics(uid) },
+  { id: 'cosmeticsNone', group: 'Rewards', label: 'Lock the rare looks',
+    run: (uid) => clearCosmetics(uid) },
+  { id: 'resetSpin', group: 'Rewards', label: 'Reset the daily spin',
+    run: (uid) => resetSpin(uid) },
+];
+
+export const ADMIN_GROUPS = [...new Set(ADMIN_ACTIONS.map(a => a.group))];
