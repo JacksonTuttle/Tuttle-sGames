@@ -14,9 +14,9 @@
  * the layout, it is that rendering does not throw.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 
-const h = vi.hoisted(() => ({ turtle: null, coins: 500000, calls: [], claim: null, pending: [] }));
+const h = vi.hoisted(() => ({ turtle: null, coins: 500000, calls: [], claim: null, pending: [], push: null }));
 
 vi.mock('react-router-dom', () => ({ useNavigate: () => () => {} }));
 vi.mock('../../firebase', () => ({
@@ -34,7 +34,11 @@ vi.mock('../../utils/turtle', async (importOriginal) => {
   const real = await importOriginal();
   return {
     ...real,
-    listenTurtle: (uid, cb) => { cb(h.turtle); return () => {}; },
+    // The callback is kept so a test can push a LATER turtle through it, the
+    // way the real snapshot listener does after a write lands. Re-rendering
+    // alone would not: the subscribe effect is keyed on uid, so it never runs
+    // again and the screen would keep the turtle it first saw.
+    listenTurtle: (uid, cb) => { h.push = cb; cb(h.turtle); return () => {}; },
     createTurtle: async (uid, d) => { h.calls.push(['create', d]); },
     customizeTurtle: async (uid, d) => { h.calls.push(['look', d]); },
     collectSatchel: async () => { h.calls.push(['collect']); return 1234; },
@@ -67,7 +71,13 @@ const turtle = (over = {}) => ({
   collectedAt: { toMillis: () => Date.now() - 3 * HOUR }, ...over,
 });
 
-beforeEach(() => { h.turtle = null; h.coins = 500000; h.calls = []; h.claim = null; h.pending = []; });
+beforeEach(() => {
+  h.turtle = null; h.coins = 500000; h.calls = []; h.claim = null; h.pending = [];
+  // The walkthrough's high-water mark lives in localStorage, and jsdom keeps
+  // it between tests. Without this the first test to finish the tutorial
+  // silently switches the coach off for every test after it.
+  window.localStorage.clear();
+});
 const body = () => document.body.textContent;
 
 describe('the hatchery, for somebody with no turtle', () => {
@@ -385,5 +395,112 @@ describe('fights that happened while the app was shut', () => {
     ];
     render(<TurtleTycoonGame />);
     await waitFor(() => expect(body()).toMatch(/while you were away/i));
+  });
+});
+
+/**
+ * THE WALKTHROUGH, on the screen.
+ *
+ * The step model is pinned in turtleTutorial.test.js; what is checked here is
+ * that the screen actually shows it, points at the right control, and — the
+ * one with teeth — that finishing the last step makes it go away for good.
+ */
+describe('the guided first run', () => {
+  const fresh = (over = {}) => turtle({
+    createdAt: { toMillis: () => Date.now() - HOUR },
+    collectedAt: { toMillis: () => Date.now() - HOUR },
+    ...over,
+  });
+
+  it('MOUNTS the coach for a brand-new turtle, pointing at the satchel', async () => {
+    h.turtle = fresh();
+    render(<TurtleTycoonGame />);
+    await waitFor(() => expect(body()).toMatch(/Empty his satchel/i));
+    expect(body()).toMatch(/Step 1 of 4/);
+    expect(document.querySelector('.tt-btn.tt-lit')).toBeTruthy();
+  });
+
+  it('moves to the quest board after a collection', async () => {
+    h.turtle = fresh();
+    render(<TurtleTycoonGame />);
+    await waitFor(() => expect(body()).toMatch(/Empty his satchel/i));
+    fireEvent.click(screen.getByText(/Collect .* coins/));
+    await waitFor(() => expect(body()).toMatch(/Send him out/i));
+    expect(h.calls).toContainEqual(['collect']);
+    expect(document.querySelector('.tt-board.tt-lit')).toBeTruthy();
+  });
+
+  it('tells you to wait while he is genuinely away, and points at nothing', async () => {
+    h.turtle = fresh({
+      quest: { tier: 'short', startedAt: { toMillis: () => Date.now() - 600000 }, ms: 2 * HOUR },
+    });
+    render(<TurtleTycoonGame />);
+    await waitFor(() => expect(body()).toMatch(/Now you wait/i));
+    expect(document.querySelector('.tt-lit')).toBeNull();
+  });
+
+  it('lights the claim button the moment he is due', async () => {
+    h.turtle = fresh({
+      quest: { tier: 'short', startedAt: { toMillis: () => Date.now() - 5 * HOUR }, ms: 2 * HOUR },
+    });
+    render(<TurtleTycoonGame />);
+    await waitFor(() => expect(body()).toMatch(/He is back/i));
+    expect(document.querySelector('.tt-btn.tt-lit')).toBeTruthy();
+  });
+
+  it('DOES NOT SEND YOU BACK TO THE BOARD after the first quest is claimed', async () => {
+    // The bug the whole milestone model exists to prevent: a claimed quest
+    // leaves the document identical to one that never left home, so a purely
+    // derived coach walks you to "bring him home" and then straight back to
+    // "send him out".
+    h.turtle = fresh({
+      quest: { tier: 'short', startedAt: { toMillis: () => Date.now() - 5 * HOUR }, ms: 2 * HOUR },
+    });
+    h.claim = { coins: 900, tier: realModel.tierById('short') };
+    render(<TurtleTycoonGame />);
+    await waitFor(() => expect(screen.getByText('Welcome him home')).toBeTruthy());
+    fireEvent.click(screen.getByText('Welcome him home'));
+    await waitFor(() => expect(h.calls).toContainEqual(['claim']));
+
+    // The listener now reports him home with nothing to show for it — quest
+    // cleared, collectedAt moved. Byte for byte a turtle who never left.
+    act(() => h.push(fresh({ collectedAt: { toMillis: () => Date.now() - 1000 } })));
+    await waitFor(() => expect(body()).toMatch(/Spend it on him/i));
+    expect(body()).not.toMatch(/Send him out/i);
+  });
+
+  it('goes away for good once he has been upgraded', async () => {
+    h.turtle = fresh({ fortune: 2 });
+    render(<TurtleTycoonGame />);
+    await waitFor(() => expect(body()).toMatch(/Shelly/));
+    expect(document.querySelector('.tt-coach')).toBeNull();
+  });
+
+  it('goes away when it is skipped, and STAYS away on the next mount', async () => {
+    // Skipping is finishing. A tutorial that comes back after the × is a
+    // tutorial nobody trusts the × on.
+    h.turtle = fresh();
+    const { unmount } = render(<TurtleTycoonGame />);
+    await waitFor(() => expect(document.querySelector('.tt-coach')).toBeTruthy());
+    fireEvent.click(screen.getByText('Skip'));
+    await waitFor(() => expect(document.querySelector('.tt-coach')).toBeNull());
+
+    unmount();
+    render(<TurtleTycoonGame />);
+    await waitFor(() => expect(body()).toMatch(/Shelly/));
+    expect(document.querySelector('.tt-coach')).toBeNull();
+  });
+
+  it('offers to switch tabs only when you are not already there', async () => {
+    h.turtle = fresh();
+    render(<TurtleTycoonGame />);
+    // Step 1 lives on the Quests tab, which is where you start.
+    await waitFor(() => expect(body()).toMatch(/Empty his satchel/i));
+    expect(screen.queryByText('Take me there')).toBeNull();
+    // The upgrade step lives on another tab, so the offer appears.
+    fireEvent.click(screen.getByText('Upgrades'));
+    await waitFor(() => expect(screen.getByText('Take me there')).toBeTruthy());
+    fireEvent.click(screen.getByText('Take me there'));
+    await waitFor(() => expect(screen.queryByText('Take me there')).toBeNull());
   });
 });

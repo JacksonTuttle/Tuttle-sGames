@@ -119,6 +119,14 @@ export default function TurtleRules() {
         than you had.
       </p>
 
+      <h3>Lost?</h3>
+      <p>
+        A new turtle gets a <strong>walkthrough</strong> — one step at a time, through
+        the first collect, the first quest and the first upgrade. It disappears for good
+        once you have been round the loop once, and you can skip it whenever you like.
+        This page is always here.
+      </p>
+
       <h3>Coming soon</h3>
       <p>
         Cosmetics worth showing off, and a leaderboard for the turtles winning the most

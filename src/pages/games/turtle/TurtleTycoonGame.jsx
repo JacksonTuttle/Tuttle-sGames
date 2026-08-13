@@ -31,6 +31,9 @@ import {
   isCaptured, escapeSpent, markAttempt, resolveEscape, escapeReward, ESCAPE_MULT,
   pendingBattles, settleBattle,
 } from '../../../utils/turtle';
+import {
+  TUT, TUT_TOTAL, tutorialStep, recordMilestone, skipTutorial,
+} from '../../../utils/turtleTutorial';
 import '../golf/css/Golf.css';
 import './TurtleTycoon.css';
 
@@ -72,6 +75,11 @@ export default function TurtleTycoonGame() {
   // Fights that happened to this player while the app was shut. See the
   // settlement effect below.
   const [news, setNews] = useState(null);
+  // Bumped whenever a milestone is recorded, purely to make the walkthrough's
+  // position be read again. The value is never read — the position itself lives
+  // in turtleTutorial, because a step held in React state would start over
+  // every time this screen remounted.
+  const [, bumpTut] = useState(0);
 
   useEffect(() => listenTurtle(uid, setTurtle), [uid]);
   useEffect(() => listenUserCoins(uid, d => setCoins(d.coins)), [uid]);
@@ -127,10 +135,29 @@ export default function TurtleTycoonGame() {
   const cap = turtle ? satchelCap(turtle) : 0;
   const board = useMemo(() => (turtle ? questBoard(turtle) : []), [turtle]);
 
+  /**
+   * THE WALKTHROUGH.
+   *
+   * Recorded on the way OUT of each handler, never on the way in: a milestone
+   * written before the write it describes would mark a step finished that the
+   * server then refused. `tutTick` exists only to make React look again — the
+   * position itself lives in turtleTutorial, because a step held in state
+   * would start over every time this screen remounted.
+   */
+  const mark = (m) => { recordMilestone(uid, m); bumpTut(t => t + 1); };
+  // Computed on every render rather than memoised. It is a localStorage read
+  // and a handful of comparisons, and memoising it would mean listing the
+  // forced-update counter as a dependency it never actually uses — a lie about
+  // what the value depends on, to save nothing.
+  const step = tutorialStep(uid, turtle, { questDone: ready });
+  /** Is the walkthrough pointing at this control right now? */
+  const lit = (target) => (step && step.target === target ? ' tt-lit' : '');
+
   const doCollect = async () => {
     setBusy(true);
     try {
       const got = await collectSatchel(uid, turtle);
+      if (got > 0) mark(TUT.COLLECTED);
       say(got > 0 ? `+${n(got)} coins from the satchel` : 'Nothing in the satchel yet');
     } catch (e) { say(e?.message || 'Could not collect'); }
     setBusy(false);
@@ -141,6 +168,7 @@ export default function TurtleTycoonGame() {
     setBusy(true);
     try {
       await startQuest(uid, turtle, tier);
+      mark(TUT.SENT);
       say(`${turtle.name} sets off on the ${tier.name}`);
     } catch (e) { say(e?.message || 'Could not send him'); }
     setBusy(false);
@@ -151,8 +179,9 @@ export default function TurtleTycoonGame() {
     try {
       const r = await claimQuest(uid, turtle);
       // A capture pays nothing yet and shows no reward card — the haul is
-      // still out there, and the screen switches to the rescue instead.
-      if (!r.captured) setReward(r);
+      // still out there, and the screen switches to the rescue instead. It is
+      // also not the end of the quest, so the walkthrough does not advance.
+      if (!r.captured) { mark(TUT.CLAIMED); setReward(r); }
     } catch (e) { say(e?.message || 'Could not bring him home'); }
     setBusy(false);
   };
@@ -176,6 +205,7 @@ export default function TurtleTycoonGame() {
     setBusy(true);
     try {
       const rank = await upgradeTrack(uid, turtle, track.id);
+      mark(TUT.UPGRADED);
       say(`${track.name} is now rank ${rank}`);
     } catch (e) { say(e?.message || 'Could not upgrade'); }
     setBusy(false);
@@ -256,6 +286,11 @@ export default function TurtleTycoonGame() {
 
   return (
     <Screen onBack={() => navigate('/home')} coins={coins}>
+      {step && (
+        <Coach step={step} onGo={() => setTab(step.tab)} activeTab={tab}
+          onSkip={() => { skipTutorial(uid); bumpTut(t => t + 1); }} />
+      )}
+
       {/* ── The turtle, and what he is doing ────────────────────────────── */}
       <div className="tt-stage">
         <Turtle color={turtle.color} pattern={turtle.pattern} mood={mood} size={190}
@@ -286,7 +321,7 @@ export default function TurtleTycoonGame() {
             tone={ready ? 'ready' : 'away'}
           />
           {ready && (
-            <button className="tt-btn tt-primary" disabled={busy} onClick={doClaim}>
+            <button className={`tt-btn tt-primary${lit('claim')}`} disabled={busy} onClick={doClaim}>
               Welcome him home
             </button>
           )}
@@ -306,7 +341,8 @@ export default function TurtleTycoonGame() {
               ? 'Full — he has stopped collecting until you empty it.'
               : `Full in ${human(msUntilFull(turtle, collectedAt, now))}`}
           </div>
-          <button className="tt-btn tt-primary" disabled={busy || satchel <= 0} onClick={doCollect}>
+          <button className={`tt-btn tt-primary${lit('collect')}`}
+            disabled={busy || satchel <= 0} onClick={doCollect}>
             {satchel > 0 ? `Collect ${n(satchel)} coins` : 'Nothing to collect yet'}
           </button>
         </div>
@@ -324,7 +360,7 @@ export default function TurtleTycoonGame() {
         away ? (
           <div className="tt-empty">He is out. The board fills up again when he gets back.</div>
         ) : (
-          <div className="tt-board">
+          <div className={`tt-board${lit('board')}`}>
             {board.map(tier => (
               <button key={tier.id} className="tt-quest-card" disabled={busy}
                 onClick={() => setConfirmTier(tier)}>
@@ -349,7 +385,7 @@ export default function TurtleTycoonGame() {
       )}
 
       {tab === 'upgrades' && (
-        <div className="tt-upgrades">
+        <div className={`tt-upgrades${lit('upgrades')}`}>
           {TRACKS.map(track => {
             const rank = ranks(turtle)[track.id];
             const cost = upgradeCost(rank);
@@ -528,6 +564,40 @@ function Looks({ turtle, uid, onSaved }) {
         {dirty ? 'Save' : 'Saved'}
       </button>
       <div className="tt-note">More shells, patterns and accessories will turn up in the Shop.</div>
+    </div>
+  );
+}
+
+/**
+ * THE COACH — one instruction at a time, pinned to the top of the screen.
+ *
+ * A bar rather than a modal, and that is the whole design. Everything in this
+ * game is on a real clock: a player who taps the wrong thing first waits two
+ * hours to find out, which is exactly when a tutorial earns its place. But a
+ * modal that has to be dismissed before you can touch anything teaches the
+ * dismissing, not the game. A bar leaves every control live, so the step is
+ * read and then DONE rather than read and then remembered.
+ *
+ * It offers to switch tabs rather than telling you which tab to press, and
+ * only when you are not already on the right one — "go to Upgrades" while
+ * Upgrades is open is noise, and noise is what makes people close a tutorial.
+ */
+function Coach({ step, onGo, onSkip, activeTab }) {
+  const elsewhere = step.tab !== activeTab;
+  return (
+    <div className="tt-coach">
+      <div className="tt-coach-head">
+        <span className="tt-coach-n">Step {step.n} of {TUT_TOTAL}</span>
+        <button className="tt-coach-skip" onClick={onSkip}
+          aria-label="Skip the walkthrough">Skip</button>
+      </div>
+      <div className="tt-coach-title">{step.title}</div>
+      <p className="tt-coach-body">{step.body}</p>
+      {elsewhere && (
+        <button className="tt-coach-go" onClick={onGo}>
+          Take me there
+        </button>
+      )}
     </div>
   );
 }
