@@ -24,6 +24,7 @@ import Turtle from '../../../components/Turtle';
 import TurtleRules from './TurtleRules';
 import EscapeGame from './EscapeGame';
 import SpinWheel, { SPIN_MS } from './SpinWheel';
+import TurtleTutorial from './TurtleTutorial';
 import {
   TRACKS, SHELL_COLORS, PATTERNS, MAX_RANK, MAX_NAME_LEN,
   listenTurtle, createTurtle, customizeTurtle, collectSatchel, startQuest,
@@ -99,6 +100,11 @@ export default function TurtleTycoonGame() {
   // in turtleTutorial, because a step held in React state would start over
   // every time this screen remounted.
   const [, bumpTut] = useState(0);
+  // The full interactive tutorial. Separate from the coach bar: that teaches
+  // the first loop by pointing at real controls, this teaches the parts of the
+  // game that are DAYS away — captures, fights, prestige — in a sandbox that
+  // writes nothing.
+  const [tour, setTour] = useState(false);
 
   useEffect(() => listenTurtle(uid, setTurtle), [uid]);
   useEffect(() => listenUserCoins(uid, d => setCoins(d.coins)), [uid]);
@@ -279,7 +285,14 @@ export default function TurtleTycoonGame() {
     );
   }
 
-  if (!turtle) return <Hatchery uid={uid} onDone={() => setTab('quests')} onBack={() => navigate('/home')} />;
+  if (tour) return <TurtleTutorial onClose={() => setTour(false)} />;
+
+  if (!turtle) {
+    return (
+      <Hatchery uid={uid} onDone={() => setTab('quests')} onBack={() => navigate('/home')}
+        onTour={() => setTour(true)} />
+    );
+  }
 
   // CAPTURED. This takes over the whole screen — there is nothing else to do
   // and no other tab worth offering while he is in a net.
@@ -509,6 +522,10 @@ export default function TurtleTycoonGame() {
         />
       )}
 
+      <button className="tt-btn tt-tour-btn" onClick={() => setTour(true)}>
+        📖 Play the walkthrough again
+      </button>
+
       {admin && <AdminPanel uid={uid} turtle={turtle} say={say} />}
       {reward && <RewardModal reward={reward} turtle={turtle} onClose={() => setReward(null)} />}
       {news && <BattleNews news={news} turtle={turtle} onClose={() => setNews(null)} />}
@@ -550,7 +567,7 @@ function ProgressBar({ value, tone = 'idle' }) {
  * possible moment to explain them. The three lines under the button are the
  * whole game, and they are all anyone needs before their first quest.
  */
-function Hatchery({ uid, onDone, onBack }) {
+function Hatchery({ uid, onDone, onBack, onTour }) {
   const [name, setName] = useState('');
   const [color, setColor] = useState(SHELL_COLORS[0].id);
   const [pattern, setPattern] = useState(PATTERNS[0].id);
@@ -584,6 +601,9 @@ function Hatchery({ uid, onDone, onBack }) {
       </div>
       <div className="tt-panel tt-teach">
         <div className="tt-teach-title">How this works</div>
+        <button className="tt-btn tt-primary" onClick={onTour}>
+          📖 Play the walkthrough — five minutes, nothing at stake
+        </button>
         <div className="tt-teach-row"><span>🎒</span><p>
           He finds coins on his own, every hour, whether the app is open or not. Come
           back and empty his satchel — but it only holds so much, so a full one is
