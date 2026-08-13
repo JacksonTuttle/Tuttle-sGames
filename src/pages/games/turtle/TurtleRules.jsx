@@ -119,6 +119,23 @@ export default function TurtleRules() {
         than you had.
       </p>
 
+      <h3>Ranks are earned, not just bought</h3>
+      <p>
+        Every rank costs coins <em>and</em> asks that your turtle has actually brought
+        home enough. That second half cannot be bought — the only way to raise it is to
+        send him out and bring him back.
+      </p>
+      <p>
+        It is there because coins are coins: golf pays, Word Hunt pays, and the casino
+        pays a great deal. Without it, anyone arriving with a big balance would own a
+        maxed turtle in an afternoon while everybody else spent a week. Now the week is
+        the week, whatever is in your pocket.
+      </p>
+      <p>
+        Keeping him working, a first <strong>prestige takes about seven days</strong>.
+        Each lap after that asks for more brought home than the last.
+      </p>
+
       <h3>Milestones</h3>
       <p>
         Everything your turtle brings home — the trickle, hauls, rescues and anything

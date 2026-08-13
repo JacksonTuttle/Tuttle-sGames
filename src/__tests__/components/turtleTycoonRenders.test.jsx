@@ -845,3 +845,54 @@ describe('the admin test panel', () => {
     expect(document.querySelector('.tt-admin')).toBeTruthy();
   });
 });
+
+/**
+ * THE WORK GATE, on the screen.
+ *
+ * A rank now costs coins AND proof the turtle did the work, which means the
+ * Upgrades tab can be full of buttons a rich player cannot press. A locked
+ * button with no explanation is the fastest way to make somebody think the
+ * game is broken, so what is checked here is that it always says why.
+ */
+describe('ranks are earned as well as bought', () => {
+  const openUpgrades = async () => {
+    render(<TurtleTycoonGame />);
+    await waitFor(() => expect(screen.getByText('Upgrades')).toBeTruthy());
+    fireEvent.click(screen.getByText('Upgrades'));
+    await waitFor(() => expect(body()).toMatch(/Fortune/));
+  };
+
+  it('LOCKS A RANK THE TURTLE HAS NOT EARNED, however many coins are in hand', async () => {
+    h.turtle = turtle({ lifetime: 0 });
+    h.coins = 99999999;
+    await openUpgrades();
+    expect(body()).toMatch(/more brought home/i);
+    expect(body()).toMatch(/earned as well as bought/i);
+    expect(screen.getAllByText(/more brought home/i)[0].closest('button').disabled).toBe(true);
+  });
+
+  it('opens it once the work is done', async () => {
+    h.turtle = turtle({ lifetime: 5000 });
+    h.coins = 99999999;
+    await openUpgrades();
+    expect(body()).not.toMatch(/more brought home/i);
+    expect(screen.getAllByText(/Upgrade — /)[0].closest('button').disabled).toBe(false);
+  });
+
+  it('still says when it is the COINS that are short, not the work', async () => {
+    // Two different reasons, and telling them apart is the whole point of
+    // spelling either of them out.
+    h.turtle = turtle({ lifetime: 5000 });
+    h.coins = 0;
+    await openUpgrades();
+    expect(body()).toMatch(/Needs/);
+    expect(body()).not.toMatch(/more brought home/i);
+  });
+
+  it('does not offer a free rank as a way past the gate', async () => {
+    // A milestone token pays the coins, never the work.
+    h.turtle = turtle({ lifetime: 0, tokensUsed: 0 });
+    await openUpgrades();
+    expect(screen.queryByText(/Use a free rank/)).toBeNull();
+  });
+});

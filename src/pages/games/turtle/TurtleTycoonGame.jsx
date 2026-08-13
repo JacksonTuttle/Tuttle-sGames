@@ -34,7 +34,7 @@ import {
   isCaptured, escapeSpent, markAttempt, resolveEscape, escapeReward, ESCAPE_MULT,
   pendingBattles, settleBattle,
   canPrestige, prestigeLevel, prestigeMult, nextPrestige, prestigeTurtle, MAX_PRESTIGE,
-  spinRush,
+  spinRush, rankAllowed, upgradeBlockedReason,
 } from '../../../utils/turtle';
 import {
   spinWheel, spinBlockedReason, msUntilSpin, SPIN_PRIZES,
@@ -463,7 +463,12 @@ export default function TurtleTycoonGame() {
             const rank = ranks(turtle)[track.id];
             const cost = upgradeCost(rank);
             const maxed = cost === null;
-            const free = tokensAvailable(turtle) > 0;
+            // The work gate, and whether it is what is holding this rank up.
+            // A locked button with no explanation is the fastest way to make
+            // somebody think the game is broken.
+            const locked = !maxed && rank + 1 > rankAllowed(turtle);
+            const why = upgradeBlockedReason(turtle, track.id, coins);
+            const free = tokensAvailable(turtle) > 0 && !locked;
             return (
               <div key={track.id} className="tt-panel tt-upgrade">
                 <div className="tt-row">
@@ -472,12 +477,18 @@ export default function TurtleTycoonGame() {
                 </div>
                 <ProgressBar value={rank / MAX_RANK} tone="rank" />
                 <div className="tt-note">{track.desc}</div>
-                <button className="tt-btn" disabled={busy || maxed || coins < cost}
+                <button className="tt-btn" disabled={busy || maxed || !!why}
                   onClick={() => doUpgrade(track)}>
                   {maxed ? 'Fully upgraded'
-                    : coins < cost ? `Needs 🪙 ${n(cost)}`
+                    : locked ? `🔒 ${why}`
+                    : why ? `Needs 🪙 ${n(cost)}`
                     : `Upgrade — 🪙 ${n(cost)}`}
                 </button>
+                {locked && (
+                  <div className="tt-note">
+                    Ranks are earned as well as bought — send him out and bring him home.
+                  </div>
+                )}
                 {!maxed && free && (
                   <button className="tt-btn tt-free" disabled={busy}
                     onClick={() => doUpgrade(track, true)}>

@@ -685,7 +685,43 @@ describe('the turtle', () => {
     beforeEach(async () => { await seed('turtles', PLAYER, hatched()); });
 
     it('takes one track up by one', async () => {
+      // Seeded with enough brought home to have earned rank 2 — a rank now
+      // costs work as well as coins, so a turtle who has done nothing cannot
+      // buy one at any price.
+      await seed('turtles', PLAYER, hatched({ lifetime: 5000 }));
       expect(await upd(as(PLAYER), PLAYER, { fortune: 2 })).toBe('allowed');
+    });
+
+    it('REFUSES A RANK THE TURTLE HAS NOT EARNED, however rich the player', async () => {
+      // The point of the gate. Coins are fungible — golf, Word Hunt and the
+      // casino all pay — so a price alone can never separate a keeper from
+      // somebody who simply arrived with a balance.
+      await seed('turtles', PLAYER, hatched({ lifetime: 0 }));
+      expect(await upd(as(PLAYER), PLAYER, { fortune: 2 })).toBe('denied');
+    });
+
+    it('opens each rank as the work is done', async () => {
+      await seed('turtles', PLAYER, hatched({ lifetime: 700, fortune: 2 }));
+      expect(await upd(as(PLAYER), PLAYER, { fortune: 3 })).toBe('allowed');
+      await seed('turtles', PLAYER, hatched({ lifetime: 700, fortune: 3 }));
+      expect(await upd(as(PLAYER), PLAYER, { fortune: 4 })).toBe('denied');
+    });
+
+    it('ASKS MORE EACH TIME ROUND, so prestige stays a commitment', async () => {
+      // The same lifetime that bought rank 2 the first time buys nothing at
+      // prestige 3 — which is what stops the later laps being a formality.
+      await seed('turtles', PLAYER, hatched({ lifetime: 200, prestige: 0 }));
+      expect(await upd(as(PLAYER), PLAYER, { fortune: 2 })).toBe('allowed');
+      await seed('turtles', PLAYER, hatched({ lifetime: 200, prestige: 3 }));
+      expect(await upd(as(PLAYER), PLAYER, { fortune: 2 })).toBe('denied');
+    });
+
+    it('does not let a milestone token buy past the work', async () => {
+      // A free rank pays the coins, never the work.
+      await seed('turtles', PLAYER, hatched({ lifetime: 150000, tokensUsed: 0 }));
+      expect(await upd(as(PLAYER), PLAYER, { fortune: 2, tokensUsed: 1 })).toBe('allowed');
+      await seed('turtles', PLAYER, hatched({ lifetime: 150000, tokensUsed: 0, fortune: 9 }));
+      expect(await upd(as(PLAYER), PLAYER, { fortune: 10, tokensUsed: 1 })).toBe('denied');
     });
 
     it('REFUSES A LEAP — one rank at a time or the costs mean nothing', async () => {

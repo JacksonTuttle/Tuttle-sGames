@@ -1926,7 +1926,10 @@ service cloud.firestore {
         // Exactly one track moves, by exactly one, same as a bought rank.
         && request.resource.data.diff(resource.data).affectedKeys().size() == 2
         && turtleRankStep('fortune') && turtleRankStep('speed')
-        && turtleRankStep('shell') && turtleRankStep('satchel');
+        && turtleRankStep('shell') && turtleRankStep('satchel')
+        // A milestone token pays the COINS, never the work — otherwise the
+        // five free ranks are five ranks bought past the gate.
+        && withinRankGate();
     }
 
     function isTurtleUpgrade() {
@@ -1934,7 +1937,50 @@ service cloud.firestore {
       return k.hasOnly(['fortune', 'speed', 'shell', 'satchel'])
         && k.size() == 1
         && turtleRankStep('fortune') && turtleRankStep('speed')
-        && turtleRankStep('shell') && turtleRankStep('satchel');
+        && turtleRankStep('shell') && turtleRankStep('satchel')
+        && withinRankGate();
+    }
+
+    /**
+     * THE WORK GATE — coins are not enough to buy a rank.
+     *
+     * Coins are fungible. Golf pays, Word Hunt pays, the casino pays up to a
+     * million a day, so any price a dedicated turtle-keeper can meet in a week
+     * is one a casino player meets before breakfast — and any price high
+     * enough to stop them takes half a year to earn honestly. There is no coin
+     * number that solves it, which is why this exists alongside the price.
+     *
+     * A rank also needs `lifetime`: what THIS TURTLE has brought home. It
+     * cannot be bought, only earned by sending him out, and it is bounded by
+     * isLifetimeStep on every write that moves it. Enforced here and not only
+     * in the button, because a gate the client alone applies is a gate.
+     *
+     * Applied to all four tracks against one allowance rather than per track:
+     * the question is how much work the turtle has done, and a per-track
+     * version would let somebody funnel everything into Fortune and stand at
+     * rank 10 in a day.
+     *
+     * Scales with prestige, so each time round asks more than the last. The
+     * thresholds are repeated from RANK_GATE in turtle.js — a rule cannot
+     * import, and a test asserts the two still agree.
+     */
+    function withinRankGate() {
+      let lifetime = resource.data.get('lifetime', 0);
+      let scale = resource.data.get('prestige', 0) + 1;
+      let allowed = 1
+        + (lifetime >= 130 * scale ? 1 : 0)
+        + (lifetime >= 650 * scale ? 1 : 0)
+        + (lifetime >= 1900 * scale ? 1 : 0)
+        + (lifetime >= 4500 * scale ? 1 : 0)
+        + (lifetime >= 10000 * scale ? 1 : 0)
+        + (lifetime >= 22000 * scale ? 1 : 0)
+        + (lifetime >= 49000 * scale ? 1 : 0)
+        + (lifetime >= 110000 * scale ? 1 : 0)
+        + (lifetime >= 240000 * scale ? 1 : 0);
+      return request.resource.data.get('fortune', 1) <= allowed
+        && request.resource.data.get('speed', 1) <= allowed
+        && request.resource.data.get('shell', 1) <= allowed
+        && request.resource.data.get('satchel', 1) <= allowed;
     }
 
     // A track either did not move, or went up by exactly one and stayed in

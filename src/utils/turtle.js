@@ -175,7 +175,85 @@ export function escapeReward(tier, turtle, misses) {
  * inflating the economy from the day it shipped. Ten million of sink is what
  * makes a turtle roughly self-financing over its life instead of a printer.
  */
-export const UPGRADE_COST = [2500, 5500, 12000, 26000, 58000, 130000, 285000, 625000, 1370000];
+/**
+ * WHAT A RANK COSTS, and why these numbers came down by twenty-five times.
+ *
+ * The first curve totalled ten million coins across all four tracks, which
+ * measured out at a HUNDRED AND SEVENTY-SEVEN DAYS of turtle income to reach
+ * prestige. Nobody was ever going to do that. Meanwhile a player sitting on
+ * ten million from the casino bought the entire tree in one sitting — so the
+ * same game was either a six-month grind or a five-minute purchase, decided
+ * entirely by how rich you already were before you started.
+ *
+ * These are set against a stopwatch: simulated against the real income curves,
+ * a player who keeps his turtle working reaches his first prestige in about
+ * seven days. That is the target, and RANK_GATE below is what stops coins from
+ * elsewhere buying past it.
+ */
+export const UPGRADE_COST = [100, 220, 480, 1040, 2320, 5200, 11400, 25000, 54800];
+
+/**
+ * WHAT A RANK ALSO COSTS: proof the turtle did the work.
+ *
+ * Coins alone cannot gate this game, because coins are fungible. Golf pays,
+ * Word Hunt pays, the casino pays up to a million a day — so any price that a
+ * dedicated turtle-keeper can meet in a week is a price a casino player can
+ * meet before breakfast, and any price high enough to stop them is one that
+ * takes half a year to earn honestly. There is no coin number that solves it.
+ *
+ * So a rank needs BOTH: the coins, and enough brought home BY THIS TURTLE.
+ * `lifetime` already counts exactly that, it is already bounded on every write
+ * that moves it, and it cannot be bought — the only way to raise it is to send
+ * him out and bring him back.
+ *
+ * These thresholds are drawn from a real player's own curve, so an honest
+ * keeper is never held up by them for long: simulated, he spends about five
+ * days waiting on coins and two on the gate. What it does do is flatten the
+ * advantage of being rich — with a billion in the bank the same climb takes
+ * 5.6 days instead of 7.1, rather than none at all.
+ *
+ * They scale with prestige, so each time round asks for more than the last.
+ * That is what keeps the ladder a commitment instead of a formality once your
+ * turtle is earning properly.
+ */
+export const RANK_GATE = [130, 650, 1900, 4500, 10000, 22000, 49000, 110000, 240000];
+
+/** The most brought-home coins any rank asks for, at this prestige. Mirrored
+ *  by the rules, so the two must agree or an honest upgrade is refused. */
+export const rankGate = (rank, prestige = 0) =>
+  (RANK_GATE[Math.max(0, Math.min(RANK_GATE.length - 1, rank - 2))] || 0)
+    * (Math.max(0, Math.floor(prestige)) + 1);
+
+/**
+ * The highest rank this turtle has earned the right to buy.
+ *
+ * Applied to every track at once rather than per-track: the gate is about how
+ * much work the TURTLE has done, not which upgrade you happen to be looking
+ * at, and a per-track version would let somebody funnel everything into
+ * Fortune and reach rank 10 in a day.
+ */
+export function rankAllowed(t) {
+  const lifetime = Math.max(0, Math.round(t?.lifetime || 0));
+  const p = prestigeLevel(t);
+  let rank = 1;
+  for (const gate of RANK_GATE) { if (lifetime >= gate * (p + 1)) rank++; }
+  return Math.min(MAX_RANK, rank);
+}
+
+/** Why an upgrade is unavailable, or null if it is fine. A REASON rather than
+ *  a boolean, because "locked" with no explanation is the fastest way to make
+ *  a player think the game is broken. */
+export function upgradeBlockedReason(t, trackId, coins) {
+  const rank = clampRank(t?.[trackId]);
+  const cost = upgradeCost(rank);
+  if (cost === null) return 'Already at the top';
+  if (rank + 1 > rankAllowed(t)) {
+    const need = rankGate(rank + 1, prestigeLevel(t));
+    return `${Math.round(need - (t?.lifetime || 0)).toLocaleString()} more brought home`;
+  }
+  if (coins !== undefined && coins < cost) return `Needs ${cost.toLocaleString()}`;
+  return null;
+}
 
 export const upgradeCost = (rank) => (rank >= MAX_RANK ? null : UPGRADE_COST[rank - 1]);
 
@@ -1029,6 +1107,9 @@ export async function upgradeTrack(uid, turtle, trackId, useToken = false) {
   const rank = clampRank(turtle?.[trackId]);
   const cost = upgradeCost(rank);
   if (cost === null) throw new Error('Already at the top');
+  if (rank + 1 > rankAllowed(turtle)) {
+    throw new Error(upgradeBlockedReason(turtle, trackId));
+  }
 
   if (useToken) {
     if (tokensAvailable(turtle) <= 0) throw new Error('No free upgrades earned');

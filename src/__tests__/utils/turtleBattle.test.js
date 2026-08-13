@@ -413,9 +413,17 @@ describe('spending a free rank', () => {
   });
 
   it('REFUSES ONE THAT WAS NEVER EARNED', async () => {
-    await expect(t.upgradeTrack('me', turtle({ lifetime: 10 }), 'fortune', true))
+    // Enough brought home to be allowed rank 2, but no milestone token — so
+    // the refusal has to be about the token, not about the rank gate.
+    await expect(t.upgradeTrack('me', turtle({ lifetime: 700 }), 'fortune', true))
       .rejects.toThrow(/free/i);
     expect(h.updates).toHaveLength(0);
+  });
+
+  it('refuses one on a turtle who has not brought home enough for the rank', async () => {
+    // The other half: a milestone token does not buy past the work gate.
+    await expect(t.upgradeTrack('me', turtle({ lifetime: 10, tokensUsed: 0 }), 'fortune', true))
+      .rejects.toThrow(/brought home/i);
   });
 
   it('refuses one on a track already at the top', async () => {

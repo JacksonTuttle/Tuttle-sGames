@@ -37,6 +37,20 @@ const turtle = (over = {}) => ({
 });
 const maxed = () => turtle({ fortune: 10, speed: 10, shell: 10, satchel: 10 });
 
+/** What a turtle really earns in a day: the better of leaving him to trickle
+ *  and chaining whichever quest pays best per hour. The idle rate alone is
+ *  under a third of it, so measuring against that overstates every cost by
+ *  four times — which is exactly how the first version of the week-long curve
+ *  came out wrong. */
+function bestPerDay(who) {
+  let best = t.ratePerHour(who) * 24;
+  for (const tier of t.QUEST_TIERS) {
+    const hours = t.questDuration(tier, who) / HOUR;
+    best = Math.max(best, (t.questHaul(tier, who) / hours) * 24);
+  }
+  return best;
+}
+
 describe('what a turtle is worth', () => {
   it('starts at roughly two thousand coins a day', () => {
     // Idle for a day plus one 24-hour quest — the realistic best a new turtle
@@ -87,12 +101,69 @@ describe('upgrades', () => {
     expect(t.satchelCap(maxed())).toBeGreaterThan(t.satchelCap(turtle()) * 10);
   });
 
-  it('costs about ten million to max out, which is the economy sink', () => {
-    // Upgrades cost coins precisely so this game is not a pure faucet. If this
-    // total ever collapses, the Coin Tracker will show the turtle inflating
-    // everything — so the number is pinned here as well as chosen there.
+  it('KEEPS EVERY RANK A REAL DECISION, measured against what it earns', () => {
+    // This used to pin a ten-million-coin total, back when maxing a turtle took
+    // a hundred and seventy-seven days of income. That number was not a sink,
+    // it was a wall — and the same wall let anybody with a casino balance buy
+    // the whole tree in one sitting, so it protected nothing either.
+    //
+    // What matters now is the RATIO: a rank has to cost enough that buying it
+    // is a decision rather than a formality. Each one is checked against what
+    // the turtle earns per day at the rank it is bought from.
+    for (let rank = 1; rank < t.MAX_RANK; rank++) {
+      const at = turtle({ fortune: rank, speed: rank, shell: rank, satchel: rank });
+      const perDay = t.ratePerHour(at) * 24;
+      const cost = t.upgradeCost(rank);
+      expect(cost / perDay, `rank ${rank + 1} is pocket change`).toBeGreaterThan(0.15);
+      expect(cost / perDay, `rank ${rank + 1} is a wall`).toBeLessThan(20);
+    }
+  });
+
+  it('is reachable in about a week, which is the whole point of the curve', () => {
+    // The number that was actually asked for. Simulated against the real
+    // income curve: a keeper who keeps his turtle working reaches a fully
+    // maxed one — and therefore prestige — in roughly seven days.
     const perTrack = t.UPGRADE_COST.reduce((a, b) => a + b, 0);
-    expect(perTrack * t.TRACKS.length).toBeGreaterThan(8000000);
+    const total = perTrack * t.TRACKS.length;
+    expect(total).toBeGreaterThan(200000);
+    expect(total).toBeLessThan(700000);
+    // And the whole tree costs a few days at the income it unlocks, so the
+    // SECOND prestige is paced by the work gate rather than by the coins.
+    expect(total / bestPerDay(maxed())).toBeLessThan(7);
+  });
+
+  it('AGREES WITH THE WORK GATE IN firestore.rules', () => {
+    // The rules repeat these as literals because a rule cannot import. If the
+    // two drift, an honest player's upgrade is refused by the server for a
+    // reason nothing on screen explains.
+    const rules = fs.readFileSync('firestore.rules', 'utf8');
+    const from = rules.indexOf('function withinRankGate');
+    const block = rules.slice(from, rules.indexOf('\n    }', from));
+    for (const gate of t.RANK_GATE) {
+      expect(block, `rules do not know about ${gate}`).toContain(`>= ${gate} * scale`);
+    }
+    // Nine thresholds for nine ranks above the first.
+    expect(t.RANK_GATE).toHaveLength(t.MAX_RANK - 1);
+  });
+
+  it('opens ranks in step, and asks more each prestige', () => {
+    expect(t.rankAllowed({ lifetime: 0 })).toBe(1);
+    expect(t.rankAllowed({ lifetime: t.RANK_GATE[0] })).toBe(2);
+    expect(t.rankAllowed({ lifetime: 99999999 })).toBe(t.MAX_RANK);
+    // The same work buys less the second time round, which is what keeps the
+    // later laps a commitment rather than a formality.
+    expect(t.rankAllowed({ lifetime: t.RANK_GATE[0], prestige: 3 })).toBe(1);
+  });
+
+  it('SAYS WHICH of the two things is missing', () => {
+    // Coins short and work short are different problems with different fixes,
+    // and a button that just says "locked" tells a player neither.
+    expect(t.upgradeBlockedReason(turtle({ lifetime: 0 }), 'fortune', 9e9))
+      .toMatch(/brought home/i);
+    expect(t.upgradeBlockedReason(turtle({ lifetime: 5000 }), 'fortune', 0))
+      .toMatch(/needs/i);
+    expect(t.upgradeBlockedReason(turtle({ lifetime: 5000 }), 'fortune', 9e9)).toBeNull();
+    expect(t.upgradeBlockedReason(maxed(), 'fortune', 9e9)).toMatch(/top/i);
   });
 
   it('gets dearer every single rank', () => {
