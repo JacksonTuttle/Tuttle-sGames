@@ -26,7 +26,7 @@
  * at the left edge.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, cleanup } from '@testing-library/react';
+import { render, cleanup, screen, fireEvent } from '@testing-library/react';
 import { StrictMode } from 'react';
 import fs from 'fs';
 
@@ -41,6 +41,9 @@ vi.mock('firebase/firestore', () => ({
 }));
 
 const { default: EscapeGame } = await import('../../pages/games/turtle/EscapeGame');
+const {
+  escapeZone, escapeZoneAt, escapeSpeed, ESCAPE_MARGIN, ESCAPE_LOCKS, ESCAPE_LIVES, MAX_RANK,
+} = await import('../../utils/turtle');
 
 const TURTLE = {
   name: 'Shelly', color: 'moss', pattern: 'plates',
@@ -66,6 +69,31 @@ const needle = () => document.querySelector('.tt-bar-needle');
 function at() {
   const m = /translateX\(([\d.]+)%\)/.exec(needle()?.style.transform || '');
   return m ? Number(m[1]) / 100 : null;
+}
+
+/** Where the green is actually DRAWN, read back off the element. */
+function drawnZone() {
+  const el = document.querySelector('.tt-bar-zone');
+  const lo = parseFloat(el.style.left) / 100;
+  const width = parseFloat(el.style.width) / 100;
+  return { lo, hi: lo + width, width };
+}
+
+/** Lives still showing. */
+const lives = () => document.querySelectorAll('.tt-lives b.on').length;
+
+/** Run frames until the needle satisfies `pred`, at a fine step so it can be
+ *  parked precisely. Returns false if it never got there. */
+function sweepUntil(pred, maxFrames = 600, stepMs = 16) {
+  let t = 16;
+  for (let i = 0; i < maxFrames; i += 1) {
+    t += stepMs;
+    const due = [...pending.values()];
+    pending.clear();
+    for (const cb of due) cb(t);
+    if (pred(at())) return true;
+  }
+  return false;
 }
 
 /** Run n frames and return the position after each one. 64ms is the clamp the
@@ -134,6 +162,131 @@ describe('the needle sweeps', () => {
     unmount();
     sweep(5);
     expect(pending.size, 'the sweep outlived the screen').toBe(0);
+  });
+});
+
+describe('where the target sits', () => {
+  it('IS NOT ALWAYS IN THE MIDDLE — the reason it used to be free', () => {
+    // A needle sweeping at constant speed between two walls is at the midpoint
+    // at a perfectly predictable moment. With the target parked there, the
+    // whole minigame could be played on rhythm without looking at the bar.
+    const centres = new Set();
+    for (let r = 0; r <= 1; r += 0.05) {
+      const z = escapeZoneAt(0, 4, r);
+      centres.add(((z.lo + z.hi) / 2).toFixed(3));
+    }
+    expect(centres.size, 'the target never moved').toBeGreaterThan(10);
+  });
+
+  it('moves with the roll, in the direction the roll goes', () => {
+    expect(escapeZoneAt(0, 4, 0).lo).toBeCloseTo(ESCAPE_MARGIN, 5);
+    expect(escapeZoneAt(0, 4, 1).hi).toBeCloseTo(1 - ESCAPE_MARGIN, 5);
+    expect(escapeZoneAt(0, 4, 0.9).lo).toBeGreaterThan(escapeZoneAt(0, 4, 0.1).lo);
+  });
+
+  it('NEVER FALLS OFF THE BAR, at any lock, rank or roll', () => {
+    // A zone hanging off an end is unreachable, and the needle would sweep
+    // past a target it can never be inside.
+    for (let lock = 0; lock < ESCAPE_LOCKS; lock += 1) {
+      for (let shell = 1; shell <= MAX_RANK; shell += 1) {
+        for (const roll of [0, 0.5, 1, -3, 7, NaN, undefined]) {
+          const z = escapeZoneAt(lock, shell, roll);
+          expect(z.lo, `lock ${lock} shell ${shell} roll ${roll}`).toBeGreaterThanOrEqual(0);
+          expect(z.hi, `lock ${lock} shell ${shell} roll ${roll}`).toBeLessThanOrEqual(1);
+          expect(z.width).toBeCloseTo(escapeZone(lock, shell), 10);
+        }
+      }
+    }
+  });
+
+  it('keeps clear of both walls, because a wall is a free hit', () => {
+    // The needle turns around inside a zone at the end and sweeps straight
+    // back through it — the one placement that must never be the easy one.
+    for (let lock = 0; lock < ESCAPE_LOCKS; lock += 1) {
+      for (const roll of [0, 0.25, 0.5, 0.75, 1]) {
+        const z = escapeZoneAt(lock, 5, roll);
+        expect(z.lo).toBeGreaterThanOrEqual(ESCAPE_MARGIN - 1e-9);
+        expect(z.hi).toBeLessThanOrEqual(1 - ESCAPE_MARGIN + 1e-9);
+      }
+    }
+  });
+});
+
+describe('how hard it actually is', () => {
+  // The green is only under the needle for width / speed seconds per pass.
+  // That number IS the difficulty, and it is what "way too easy" was about.
+  const windowMs = (lock, shell) => (escapeZone(lock, shell) / escapeSpeed(lock)) * 1000;
+
+  it('NEVER GIVES MORE THAN HALF A SECOND, even maxed out on the first lock', () => {
+    expect(windowMs(0, MAX_RANK)).toBeLessThan(550);
+  });
+
+  it('stays above the limit of human reaction, even at rank one on the last lock', () => {
+    // A window nobody can hit is not difficulty, it is a coin flip with extra
+    // steps — and three lives are the only thing standing between a rank-1
+    // player and losing the whole haul.
+    expect(windowMs(ESCAPE_LOCKS - 1, 1)).toBeGreaterThan(90);
+  });
+
+  it('gets harder with every lock', () => {
+    for (let lock = 1; lock < ESCAPE_LOCKS; lock += 1) {
+      expect(windowMs(lock, 4)).toBeLessThan(windowMs(lock - 1, 4));
+    }
+  });
+
+  it('MAKES SHELL WORTH BUYING, on the lock that decides it', () => {
+    expect(windowMs(ESCAPE_LOCKS - 1, MAX_RANK))
+      .toBeGreaterThan(windowMs(ESCAPE_LOCKS - 1, 1) * 1.5);
+  });
+});
+
+describe('the green you see is the green you are judged against', () => {
+  // Far more important than any difficulty number. Tightening a target while
+  // scoring against a different one would read to a player as the game
+  // cheating — and with the haul on the line, it would be.
+  it('COUNTS A TAP INSIDE THE DRAWN GREEN AS A HIT', () => {
+    render(<EscapeGame turtle={TURTLE} onFinish={() => {}} onGiveUp={() => {}} />);
+    const z = drawnZone();
+    const mid = (z.lo + z.hi) / 2;
+
+    expect(sweepUntil((p) => p !== null && Math.abs(p - mid) < z.width / 4)).toBe(true);
+    fireEvent.click(screen.getByText('Pick the lock'));
+
+    expect(document.body.textContent).toMatch(/Lock 2/);
+    expect(lives()).toBe(ESCAPE_LIVES);
+  });
+
+  it('COUNTS A TAP OUTSIDE IT AS A MISS', () => {
+    render(<EscapeGame turtle={TURTLE} onFinish={() => {}} onGiveUp={() => {}} />);
+    const z = drawnZone();
+    // Somewhere the green demonstrably is not, on whichever side has room.
+    const target = z.lo > 0.3 ? z.lo / 2 : (z.hi + 1) / 2;
+
+    expect(sweepUntil((p) => p !== null && Math.abs(p - target) < 0.03)).toBe(true);
+    fireEvent.click(screen.getByText('Pick the lock'));
+
+    expect(document.body.textContent).toMatch(/Lock 1/);
+    expect(lives()).toBe(ESCAPE_LIVES - 1);
+  });
+
+  it('does not move the target out from under a lock in progress', () => {
+    // The zone is rolled once and held. Re-rolling it on a re-render would
+    // move the green after you had committed to a tap.
+    render(<EscapeGame turtle={TURTLE} onFinish={() => {}} onGiveUp={() => {}} />);
+    const first = drawnZone();
+    sweep(20);
+    expect(drawnZone()).toEqual(first);
+  });
+
+  it('gives each lock its own target', () => {
+    // Three locks in the same place would be the old game with extra steps.
+    const seen = new Set();
+    for (let attempt = 0; attempt < 12; attempt += 1) {
+      render(<EscapeGame turtle={TURTLE} onFinish={() => {}} onGiveUp={() => {}} />);
+      seen.add(drawnZone().lo.toFixed(3));
+      cleanup();
+    }
+    expect(seen.size, 'every attempt used the same placement').toBeGreaterThan(3);
   });
 });
 

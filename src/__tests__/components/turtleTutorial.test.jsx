@@ -63,9 +63,18 @@ async function advance(scene) {
   }
 }
 
-/** The three interactive scenes have to be PLAYED before their Next button
- *  appears — that is the point of them, so the walk has to play them. */
+/** The interactive scenes have to be PLAYED before their Next button appears
+ *  — that is the point of them, so the walk has to play them. */
 async function play(scene) {
+  if (scene.id === 'tiger') {
+    // Beat the creature down by hand. The tiger's own swings land on a timer
+    // and would get there eventually, but a test that waits on wall-clock
+    // damage is a slow test that fails on a busy machine.
+    for (let k = 0; k < 500 && document.querySelector('.tg-foe'); k += 1) {
+      fireEvent.click(document.querySelector('.tg-foe'));
+    }
+    await waitFor(() => expect(screen.getByText('Good hit')).toBeTruthy());
+  }
   if (scene.id === 'escape') {
     // Give up rather than pick the locks: the lockpick's own behaviour is
     // pinned in its own tests, and what matters here is that a finished

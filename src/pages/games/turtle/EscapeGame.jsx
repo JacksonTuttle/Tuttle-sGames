@@ -22,7 +22,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import Turtle from '../../../components/Turtle';
 import {
-  ESCAPE_LOCKS, ESCAPE_LIVES, ESCAPE_MULT, escapeZone, escapeSpeed, escapeReward,
+  ESCAPE_LOCKS, ESCAPE_LIVES, ESCAPE_MULT, escapeZoneAt, escapeSpeed, escapeReward,
   ranks, tierById,
 } from '../../../utils/turtle';
 import './TurtleTycoon.css';
@@ -46,9 +46,26 @@ export default function EscapeGame({ turtle, onFinish, onGiveUp }) {
   const lockRef = useRef(0);
   const liveRef = useRef(true);
 
-  const zone = escapeZone(lock, shell);
-  const zoneLo = 0.5 - zone / 2;
-  const zoneHi = 0.5 + zone / 2;
+  // Every lock's target is placed ONCE, up front, and held in a ref.
+  //
+  // It has to be a ref rather than anything recomputed during render, because
+  // two different things read it and they must agree exactly: the div that
+  // draws the green, and the tap that judges whether you were in it. A zone
+  // rerolled between those two is a game that scores you against a target it
+  // did not show you — which is far worse than the easy version this replaces.
+  //
+  // Placing all three at the start (rather than each as it arrives) also means
+  // a re-render can never disturb a lock already in progress.
+  // A lazy state initialiser rather than a ref filled in during render: it runs
+  // exactly once per attempt, which is what this needs, and it keeps the roll
+  // out of the render body — where an impure call is free to be re-run at any
+  // time React feels like it, and would silently move the target.
+  const [zones] = useState(() => Array.from(
+    { length: ESCAPE_LOCKS },
+    (_, i) => escapeZoneAt(i, shell, Math.random()),
+  ));
+  const zoneOf = (i) => zones[Math.min(i, ESCAPE_LOCKS - 1)];
+  const zone = zoneOf(lock);
 
   // The sweep. One loop for the whole game — restarted only when the lock
   // changes, because the speed does.
@@ -90,8 +107,8 @@ export default function EscapeGame({ turtle, onFinish, onGiveUp }) {
   const tap = () => {
     if (done) return;
     const at = posRef.current;
-    const z = escapeZone(lockRef.current, shell);
-    const hit = at >= 0.5 - z / 2 && at <= 0.5 + z / 2;
+    const z = zoneOf(lockRef.current);
+    const hit = at >= z.lo && at <= z.hi;
 
     if (hit) {
       const next = lock + 1;
@@ -158,7 +175,7 @@ export default function EscapeGame({ turtle, onFinish, onGiveUp }) {
       </div>
 
       <div className="tt-bar-track">
-        <div className="tt-bar-zone" style={{ left: `${zoneLo * 100}%`, width: `${(zoneHi - zoneLo) * 100}%` }} />
+        <div className="tt-bar-zone" style={{ left: `${zone.lo * 100}%`, width: `${zone.width * 100}%` }} />
         <div className="tt-bar-needle" ref={needleRef} />
       </div>
 

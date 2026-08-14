@@ -24,16 +24,24 @@
  * one of them. A scene nobody can reach is the same bug this file exists to
  * prevent, one level up.
  */
-import { useState } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import Turtle from '../../../components/Turtle';
+import Tiger from '../../../components/Tiger';
 import EscapeGame from './EscapeGame';
 import SpinWheel from './SpinWheel';
 import { spinWheel } from '../../../utils/turtleSpin';
 import {
   QUEST_TIERS, ESCAPE_MULT, TRACKS, SHELL_COLORS,
 } from '../../../utils/turtle';
+import {
+  TRACKS as HUNT_TRACKS, MAX_DAILY, IDLE_CAP_HOURS,
+  creatureHp, tapDamage, swingDamage, swingInterval, foeAt,
+} from '../../../utils/tiger';
 import { SCENES, ready } from '../../../utils/turtleTour';
 import './TurtleTycoon.css';
+// The hunt scenes borrow the real arena's styling, so the tutorial has to
+// carry its stylesheet too — the demo is the live layout, not a mock of it.
+import './Hunt.css';
 
 const n = (x) => Math.round(x).toLocaleString();
 
@@ -42,6 +50,9 @@ const n = (x) => Math.round(x).toLocaleString();
 const DEMO = {
   name: 'Shelly', color: 'moss', pattern: 'plates',
   fortune: 4, speed: 3, shell: 4, satchel: 3,
+  // The tiger lives on the same document as the turtle — one game, one doc.
+  // Ranked mid-way so his numbers read like a real hunt rather than a cub's.
+  huntName: 'Rajah', huntPower: 4, huntSpeed: 4, huntFury: 3, huntKills: 0,
   quest: { tier: 'day', ms: 6 * 3600000, startedAt: { toMillis: () => Date.now() - 7 * 3600000 } },
 };
 
@@ -52,6 +63,7 @@ export default function TurtleTutorial({ onClose }) {
   const [spin, setSpin] = useState(null);
   const [spinning, setSpinning] = useState(false);
   const [fought, setFought] = useState(false);
+  const [felled, setFelled] = useState(false);
 
   const scene = SCENES[i];
   const next = () => setI(x => Math.min(SCENES.length - 1, x + 1));
@@ -68,7 +80,8 @@ export default function TurtleTutorial({ onClose }) {
         <div className="tt-tut-art">
           <Art
             scene={scene} picked={picked} escaped={escaped} fought={fought}
-            spin={spin} spinning={spinning}
+            spin={spin} spinning={spinning} felled={felled}
+            onFelled={() => setFelled(true)}
             onPick={(tier) => { setPicked(tier); next(); }}
             // Wrapped in an object because EscapeGame reports a LOSS as
             // onFinish(null) — and a bare null read as "not finished yet",
@@ -98,7 +111,7 @@ export default function TurtleTutorial({ onClose }) {
           <div className="tt-tut-result"><b>{spin.hours} hours</b> off his trip.</div>
         )}
 
-        {scene.action && ready(scene, { escaped, spin, spinning }) && (
+        {scene.action && ready(scene, { escaped, spin, spinning, felled }) && (
           <button
             className="tt-btn tt-primary tt-tut-go"
             onClick={() => {
@@ -118,7 +131,43 @@ export default function TurtleTutorial({ onClose }) {
 /** What sits above the words. Each scene shows the thing it is talking about,
  *  because a tutorial that describes a quest board without showing one is a
  *  page of text. */
-function Art({ scene, picked, escaped, fought, spin, spinning, onPick, onEscape, onSpin, onSpun }) {
+function Art({ scene, picked, escaped, fought, spin, spinning, felled,
+  onPick, onEscape, onSpin, onSpun, onFelled }) {
+  if (scene.art === 'hunt') return <HuntDemo felled={felled} onFelled={onFelled} />;
+
+  if (scene.art === 'claws') {
+    return (
+      <div className="tt-tut-tracks">
+        {HUNT_TRACKS.map(t => (
+          <div key={t.id} className="tt-tut-track">
+            <span>{t.icon}</span>
+            <div>
+              <b>{t.name}</b>
+              <div className="tt-note">{t.desc}</div>
+            </div>
+          </div>
+        ))}
+      </div>
+    );
+  }
+
+  if (scene.art === 'hunt-limits') {
+    return (
+      <div className="tt-tut-satchel">
+        <Tiger coat="amber" mood="idle" size={120} />
+        <div className="tt-row">
+          <span className="tt-label">🌙 While you were away</span>
+          <span className="tt-value">up to {IDLE_CAP_HOURS}h</span>
+        </div>
+        <div className="tt-row">
+          <span className="tt-label">🩸 Hunted today</span>
+          <span className="tt-value">{n(MAX_DAILY * 0.4)} <em>/ {n(MAX_DAILY)}</em></span>
+        </div>
+        <div className="tt-bar-demo"><div style={{ width: '40%' }} /></div>
+      </div>
+    );
+  }
+
   if (scene.art === 'escape') {
     if (escaped) {
       const freed = escaped.misses !== null && escaped.misses < 3;
@@ -223,5 +272,78 @@ function Art({ scene, picked, escaped, fought, spin, spinning, onPick, onEscape,
   return (
     <Turtle color={DEMO.color} pattern={DEMO.pattern}
       mood={scene.mood || 'idle'} size={150} gear="goggles" />
+  );
+}
+
+/**
+ * A real kill, on a pretend tiger.
+ *
+ * The hunt was folded into the tycoon after this tutorial was written, so for
+ * a while the game's entire active half was taught by one panel that vanished
+ * the moment you named him. Describing it does not work: the thing people miss
+ * is that HE SWINGS ON HIS OWN, and a paragraph saying so reads like flavour
+ * text. Watching his hits land in between yours does not.
+ *
+ * So the numbers here are the real ones — the same damage, the same swing
+ * interval, the same creature — on a tiger held in local state that is never
+ * written anywhere. Roughly two seconds of tapping, which is about what a real
+ * kill takes.
+ */
+function HuntDemo({ felled, onFelled }) {
+  const max = creatureHp(DEMO);
+  const foe = foeAt(0);
+  const [hp, setHp] = useState(max);
+  const [hits, setHits] = useState([]);
+  const idRef = useRef(0);
+  const toldRef = useRef(false);
+
+  const land = (damage, fromTap) => {
+    idRef.current += 1;
+    const id = idRef.current;
+    setHits(h => [...h.slice(-4), { id, damage, fromTap }]);
+    setHp(v => Math.max(0, v - damage));
+  };
+
+  // His own swings. The entire point of the scene.
+  useEffect(() => {
+    if (felled) return undefined;
+    const t = setInterval(() => land(swingDamage(DEMO), false), swingInterval(DEMO));
+    return () => clearInterval(t);
+  }, [felled]);
+
+  // Reported once. The parent unlocks the Next button on it, and telling it
+  // twice would be harmless today and a bug the first time it is not.
+  useEffect(() => {
+    if (hp <= 0 && !toldRef.current) { toldRef.current = true; onFelled(); }
+  }, [hp, onFelled]);
+
+  if (felled) {
+    return (
+      <div className="tg-arena">
+        <Tiger coat="amber" mood="strike" size={130} />
+        <div className="tt-tut-result">
+          Down. Coins bank themselves as you fight — into the same purse your
+          turtle fills.
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="tg-arena">
+      <Tiger coat="amber" mood="hunt" size={110} />
+      <div className="tg-foe-name">{foe.name}</div>
+      <button className="tg-foe" onClick={() => land(tapDamage(DEMO), true)}
+        aria-label={`Strike the ${foe.name}`}>
+        <span className="tg-foe-icon">{foe.icon}</span>
+        {hits.map(h => (
+          <span key={h.id} className={`tg-hit ${h.fromTap ? 'tap' : ''}`}>{n(h.damage)}</span>
+        ))}
+      </button>
+      <div className="tg-hpbar">
+        <div className="tg-hpfill" style={{ width: `${(hp / max) * 100}%` }} />
+      </div>
+      <div className="tg-tapnote">Tap it — your own hits land for {n(tapDamage(DEMO))}.</div>
+    </div>
   );
 }

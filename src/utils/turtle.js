@@ -149,15 +149,58 @@ export const ESCAPE_LIVES = 3;
  * upgrade rather than two unrelated ones. The floor is generous enough that a
  * rank-1 turtle's third lock is still winnable; a minigame you cannot beat
  * without upgrades is a paywall, not a game.
+ *
+ * RETUNED, because it was free. The widths below used to be [0.30, 0.22, 0.16]
+ * against slower sweeps, which gave a mid-Shell turtle well over half a second
+ * of green on the first lock — but the width was never really the problem (see
+ * escapeZoneAt). These are tighter to match the target no longer sitting still,
+ * and Shell buys proportionally more than it used to, because being good at the
+ * minigame and being invested in the turtle should both be ways through it.
  */
 export function escapeZone(lockIndex, shellRank) {
-  const base = [0.30, 0.22, 0.16][Math.min(lockIndex, 2)];
+  const base = [0.22, 0.16, 0.115][Math.min(lockIndex, 2)];
   return Math.min(0.45, base * (1 + (clampRank(shellRank) - 1) * 0.075));
 }
 
 /** How fast the needle sweeps, in full passes per second. */
 export function escapeSpeed(lockIndex) {
-  return [0.62, 0.78, 0.95][Math.min(lockIndex, 2)];
+  return [0.72, 0.88, 1.05][Math.min(lockIndex, 2)];
+}
+
+/** How close to a wall the target may be placed. */
+export const ESCAPE_MARGIN = 0.06;
+
+/**
+ * WHERE the target sits, from a roll in [0, 1].
+ *
+ * THIS IS THE FIX FOR "THE LOCKPICK IS TOO EASY", and the width was never the
+ * real culprit. The zone used to be dead centre — every lock, every attempt,
+ * forever. A needle sweeping at a constant speed between two walls is at the
+ * midpoint at a perfectly predictable moment, so the entire minigame could be
+ * played on rhythm, with your eyes shut, on the beat. No amount of narrowing a
+ * target fixes a target you do not have to look at.
+ *
+ * So it moves. The skill becomes timing something you have to actually watch,
+ * which is the game the bar always looked like it was offering.
+ *
+ * The margin keeps it off both walls, and that is not cosmetic: a zone flush
+ * against an end is EASIER than one in open bar, because the needle turns
+ * around inside it and sweeps back through it immediately. The one placement
+ * that must never be free is the one at the edge.
+ */
+export function escapeZoneAt(lockIndex, shellRank, roll = 0.5) {
+  const width = escapeZone(lockIndex, shellRank);
+  const room = 1 - width - 2 * ESCAPE_MARGIN;
+  // A zone too wide to place with margins is centred rather than shoved off
+  // the end. Not reachable with today's numbers; it stays because the numbers
+  // above are meant to be tuned.
+  if (room <= 0) {
+    const lo = Math.max(0, (1 - width) / 2);
+    return { lo, hi: Math.min(1, lo + width), width };
+  }
+  const r = Math.min(1, Math.max(0, Number(roll) || 0));
+  const lo = ESCAPE_MARGIN + r * room;
+  return { lo, hi: lo + width, width };
 }
 
 /** What a finished escape pays: the haul, times the tier's multiple, times

@@ -30,6 +30,7 @@ import {
   tapDamage, swingDamage, swingInterval, critChance, critMult,
   creatureHp, coinsPerKill, foeAt, idleCoins, idleCap, dailyBudget,
   remainingToday, earnedToday, upgradeCost, ranks, tsMillis, validateTigerName,
+  IDLE_CAP_HOURS,
 } from '../../../utils/tiger';
 import './Hunt.css';
 
@@ -209,6 +210,11 @@ export default function HuntTab({ uid, turtle, coins, userDoc, say }) {
               ? `${n(pending)} coins not banked yet — they go in on their own.`
               : 'Coins bank themselves as you fight. Your turtle earns separately, on his own clock.'}
         </div>
+        {(turtle.huntKills || 0) < 25 && view !== 'guide' && (
+          <button className="tt-btn" onClick={() => setView('guide')}>
+            New to the hunt? Read the guide
+          </button>
+        )}
       </div>
 
       {idle > 0 && (
@@ -224,12 +230,88 @@ export default function HuntTab({ uid, turtle, coins, userDoc, say }) {
       )}
 
       <div className="hunt-views">
-        {[['fight', 'Fight'], ['upgrades', 'Claws']].map(([k, label]) => (
+        {[['fight', 'Fight'], ['upgrades', 'Claws'], ['guide', 'Guide']].map(([k, label]) => (
           <button key={k} className={`tt-tab ${view === k ? 'on' : ''}`} onClick={() => setView(k)}>
             {label}
           </button>
         ))}
       </div>
+
+      {/*
+        THE GUIDE IS A TAB, not a panel that shows once.
+        Everything here used to live on the screen you see before you name him
+        — so it was read once, by somebody who had not played yet, and was then
+        gone for good. The two things players actually get wrong are both
+        further in than that: that he fights on his own, and that the creatures
+        grow with him. The second one looks like the game breaking. You rank up
+        Power, the very next creature has more health, and the obvious reading
+        is that you have just been robbed.
+      */}
+      {view === 'guide' && (
+        <>
+          <div className="tt-panel tt-teach">
+            <div className="tt-teach-title">Two clocks, one purse</div>
+            <div className="tt-teach-row"><span>🐢</span><p>
+              Your turtle earns by being <b>patient</b> — he works while the app is shut.
+            </p></div>
+            <div className="tt-teach-row"><span>🐯</span><p>
+              {turtle.huntName} earns by you being <b>here</b>. The coins land in the same
+              balance; this is one game with two halves, not two games.
+            </p></div>
+            <div className="tt-teach-row"><span>⏳</span><p>
+              They do not compete. The best time to hunt is while a long quest is running.
+            </p></div>
+          </div>
+
+          <div className="tt-panel tt-teach">
+            <div className="tt-teach-title">Why the creatures keep growing</div>
+            <div className="tt-teach-row"><span>📈</span><p>
+              <b>This is deliberate, and it is not you losing ground.</b> Prey scales with
+              your claws, so a kill always takes about the same few seconds. What rises is
+              what a kill <b>pays</b> — from {n(coinsPerKill({ ...turtle, huntPower: 1, huntSpeed: 1, huntFury: 1 }))} at
+              rank 1 to {n(coinsPerKill(turtle))} now.
+            </p></div>
+            <div className="tt-teach-row"><span>🎯</span><p>
+              If kills got faster instead, you would hit the day&rsquo;s ceiling by lunchtime
+              and then have nothing to do. Steady is the point.
+            </p></div>
+          </div>
+
+          <div className="tt-panel tt-teach">
+            <div className="tt-teach-title">What each claw actually does</div>
+            <div className="tt-teach-row"><span>👆</span><p>
+              <b>Power</b> is <em>your</em> tap — {n(tapDamage(turtle))} a hit. It only pays
+              off while you are on this screen.
+            </p></div>
+            <div className="tt-teach-row"><span>⚔️</span><p>
+              <b>Speed</b> is his own swing: {n(swingDamage(turtle))} every{' '}
+              {(swingInterval(turtle) / 1000).toFixed(1)}s, with or without you.
+            </p></div>
+            <div className="tt-teach-row"><span>💥</span><p>
+              <b>Fury</b> opens something up — {Math.round(critChance(turtle) * 100)}% of hits
+              land for {critMult(turtle).toFixed(1)}×.
+            </p></div>
+          </div>
+
+          <div className="tt-panel tt-teach">
+            <div className="tt-teach-title">The two limits</div>
+            <div className="tt-teach-row"><span>🌙</span><p>
+              Away from the app he keeps hunting, banking up to <b>{IDLE_CAP_HOURS} hours</b> —
+              currently {n(idleCap(turtle))} coins. A week away is not a week of pay, and a
+              normal night loses nothing.
+            </p></div>
+            <div className="tt-teach-row"><span>🩸</span><p>
+              He can bring home <b>{n(dailyBudget(turtle))} a day</b>. Past it he fights on
+              for nothing and the coins start again tomorrow — the hunt is a good reason to
+              open the app, not a second job.
+            </p></div>
+            <div className="tt-teach-row"><span>🏦</span><p>
+              Coins bank every few seconds rather than per kill, so the counter lags a
+              moment behind the bodies. Nothing is lost by leaving the tab.
+            </p></div>
+          </div>
+        </>
+      )}
 
       {view === 'upgrades' && TRACKS.map(track => {
         const rank = ranks(turtle)[track.id];
