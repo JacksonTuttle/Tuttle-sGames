@@ -70,7 +70,10 @@ export default function TurtleTutorial({ onClose }) {
             scene={scene} picked={picked} escaped={escaped} fought={fought}
             spin={spin} spinning={spinning}
             onPick={(tier) => { setPicked(tier); next(); }}
-            onEscape={(misses) => setEscaped(misses)}
+            // Wrapped in an object because EscapeGame reports a LOSS as
+            // onFinish(null) — and a bare null read as "not finished yet",
+            // which left a player who lost the lockpick with no way forward.
+            onEscape={(misses) => setEscaped({ misses })}
             onSpin={() => {
               const prize = spinWheel();
               setSpin(prize);
@@ -83,11 +86,11 @@ export default function TurtleTutorial({ onClose }) {
         <div className="tt-tut-title">{scene.title}</div>
         <p className="tt-tut-body">{scene.body}</p>
 
-        {scene.id === 'escape' && escaped !== null && (
+        {scene.id === 'escape' && escaped && (
           <div className="tt-tut-result">
-            {escaped < 3
-              ? <>Out, with {3 - escaped} {3 - escaped === 1 ? 'life' : 'lives'} to spare — that pays{' '}
-                  <b>{ESCAPE_MULT[picked?.id || 'day']}× the haul</b>.</>
+            {escaped.misses !== null && escaped.misses < 3
+              ? <>Out, with {3 - escaped.misses} {3 - escaped.misses === 1 ? 'life' : 'lives'} to
+                  spare — that pays <b>{ESCAPE_MULT[picked?.id || 'day']}× the haul</b>.</>
               : <>They kept him this time. He comes home safe and empty-handed — nothing else is touched.</>}
           </div>
         )}
@@ -117,9 +120,10 @@ export default function TurtleTutorial({ onClose }) {
  *  page of text. */
 function Art({ scene, picked, escaped, fought, spin, spinning, onPick, onEscape, onSpin, onSpun }) {
   if (scene.art === 'escape') {
-    if (escaped !== null) {
+    if (escaped) {
+      const freed = escaped.misses !== null && escaped.misses < 3;
       return <Turtle color={DEMO.color} pattern={DEMO.pattern}
-        mood={escaped < 3 ? 'happy' : 'sad'} size={130} />;
+        mood={freed ? 'happy' : 'sad'} size={130} />;
     }
     return (
       <EscapeGame

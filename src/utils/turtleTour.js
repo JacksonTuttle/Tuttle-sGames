@@ -111,7 +111,10 @@ export const SCENES = [
  * those scenes that teaches anything.
  */
 export function ready(scene, { escaped, spin, spinning }) {
-  if (scene.id === 'escape') return escaped !== null;
+  // Truthy rather than non-null: EscapeGame reports a LOSS as onFinish(null),
+  // so the caller wraps it — see TurtleTutorial. Testing against null here was
+  // what dead-ended anybody who lost the lockpick.
+  if (scene.id === 'escape') return !!escaped;
   if (scene.id === 'wheel') return !!spin && !spinning;
   return true;
 }

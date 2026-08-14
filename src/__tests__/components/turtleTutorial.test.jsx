@@ -20,6 +20,18 @@ const h = vi.hoisted(() => ({ writes: 0 }));
 // Every wire the tutorial could possibly touch, counted rather than stubbed
 // silently — the assertion is that the count stays at zero.
 vi.mock('../../firebase', () => ({ db: {}, auth: { currentUser: { uid: 'me' } } }));
+// EscapeGame stands in for itself so a LOSS can be triggered on demand. It
+// reports one as onFinish(null), which is the shape that dead-ended the
+// tutorial and which no timing-driven test would reliably reach.
+vi.mock('../../pages/games/turtle/EscapeGame', () => ({
+  default: ({ onFinish, onGiveUp }) => (
+    <div className="tt-escape">
+      <button onClick={() => onFinish(0)}>win it</button>
+      <button onClick={() => onFinish(null)}>lose it</button>
+      <button onClick={onGiveUp}>Give up</button>
+    </div>
+  ),
+}));
 vi.mock('firebase/firestore', async () => {
   const bump = () => { h.writes += 1; };
   return {
@@ -152,3 +164,60 @@ describe('the interactive tutorial', () => {
 function escape(str) {
   return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
+
+/**
+ * THE ESCAPE'S TWO ENDINGS, which are reported differently.
+ *
+ * EscapeGame calls onFinish(misses) when he gets out and onFinish(NULL) when
+ * he does not. The tutorial read a bare null as "not finished yet", so anybody
+ * who lost the lockpick was left on that scene with no button and no way
+ * forward — a genuine dead end, and one the walk-every-scene test sailed past
+ * because it advances by giving up, which reports a number.
+ */
+const { ready } = await import('../../utils/turtleTour');
+
+describe('finishing the lockpick, either way', () => {
+  const escapeScene = SCENES.find(s => s.id === 'escape');
+
+  it('offers the way on after a WIN', () => {
+    expect(ready(escapeScene, { escaped: { misses: 0 } })).toBe(true);
+  });
+
+  it('OFFERS THE WAY ON AFTER A LOSS, which reports null', () => {
+    // The bug. A loss is onFinish(null), and testing that against null read as
+    // "still playing".
+    expect(ready(escapeScene, { escaped: { misses: null } })).toBe(true);
+  });
+
+  it('offers nothing before it has been played at all', () => {
+    expect(ready(escapeScene, { escaped: null })).toBe(false);
+  });
+
+  it('LETS A PLAYER WHO LOST THE LOCKPICK CARRY ON', async () => {
+    // The real dead end, driven the way it actually happened: EscapeGame
+    // reporting a loss as onFinish(null). Giving up reports a NUMBER, which is
+    // why the walk-every-scene test sailed straight past this.
+    render(<TurtleTutorial onClose={() => {}} />);
+    for (const scene of SCENES) {
+      if (scene.id === 'escape') break;
+      await waitFor(() => expect(body()).toMatch(new RegExp(escape(scene.title))));
+      await advance(scene);
+    }
+    await waitFor(() => expect(screen.getByText('lose it')).toBeTruthy());
+    fireEvent.click(screen.getByText('lose it'));
+    await waitFor(() => expect(screen.getByText('On we go')).toBeTruthy());
+    expect(body()).toMatch(/They kept him this time/i);
+  }, 20000);
+
+  it('lets a player who won carry on too', async () => {
+    render(<TurtleTutorial onClose={() => {}} />);
+    for (const scene of SCENES) {
+      if (scene.id === 'escape') break;
+      await waitFor(() => expect(body()).toMatch(new RegExp(escape(scene.title))));
+      await advance(scene);
+    }
+    fireEvent.click(screen.getByText('win it'));
+    await waitFor(() => expect(screen.getByText('On we go')).toBeTruthy());
+    expect(body()).toMatch(/lives to spare|life to spare/i);
+  }, 20000);
+});

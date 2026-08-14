@@ -575,6 +575,7 @@
   position: fixed;
   inset: 0;
   z-index: 80;
+  display: flex;
   overflow-y: auto;
   /* The page must never scroll sideways. A flex child defaults to min-width
      auto, so one long word or one wide row inside a scene pushes the whole
@@ -589,7 +590,10 @@
   gap: 12px;
   width: 100%;
   max-width: 520px;
-  margin: 0 auto;
+  /* `auto` on all four sides centres it vertically as well as horizontally,
+     and unlike align-items:center it does not clip the top when a scene is
+     taller than the screen — it just starts scrolling instead. */
+  margin: auto;
 }
 .tt-tut-head { display: flex; align-items: center; justify-content: space-between; }
 .tt-tut-n {
@@ -742,16 +746,30 @@
   background: linear-gradient(180deg, #7ede9a, #3f9a5c);
   box-shadow: 0 0 14px rgba(126, 222, 154, 0.5);
 }
+/* THE NEEDLE, and the bug that made the minigame unplayable.
+   A percentage translate is a percentage of the ELEMENT'S OWN width, so a 5px
+   needle asked to translateX(100%) moved five pixels and sat against the left
+   edge forever. The element now spans the whole bar — so 100% really is the
+   width of the bar — and the visible line is drawn on its leading edge. */
 .tt-bar-needle {
   position: absolute;
   top: -2px;
   bottom: -2px;
   left: 0;
+  right: 0;
+  pointer-events: none;
+  will-change: transform;
+}
+.tt-bar-needle::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
   width: 5px;
   margin-left: -2.5px;
   background: #fff;
   box-shadow: 0 0 8px rgba(255, 255, 255, 0.9);
-  will-change: transform;
 }
 
 .tt-escape-tap { font-size: 1.05rem; min-height: 58px; }
