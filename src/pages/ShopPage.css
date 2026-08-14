@@ -144,6 +144,30 @@
   background: rgba(255,255,255,0.06);
   border: 1px solid rgba(255,255,255,0.1);
 }
+/* Word Hunt board preview — a 2x2 corner of the real grid, one tile picked.
+   Sized so the letters stay legible at shop-card scale, since legibility is
+   exactly what the preview exists to let you judge. */
+.shop-board-demo {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 4px;
+  width: 54px;
+  height: 54px;
+  padding: 5px;
+  border: 2px solid transparent;
+  border-radius: 10px;
+}
+.shop-board-tile {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+  font-family: var(--font-display);
+  font-size: 0.72rem;
+  font-weight: 800;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.4), 0 1px 2px rgba(0,0,0,0.3);
+}
+
 .shop-banner-demo-name { font-weight: 700; font-size: 0.85rem; }
 .shop-banner-demo-score { font-weight: 800; font-size: 0.9rem; opacity: 0.9; }
 

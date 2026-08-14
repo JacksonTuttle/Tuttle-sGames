@@ -90,6 +90,13 @@ service cloud.firestore {
         'banner_ember': 15000, 'banner_aurora': 45000, 'banner_carbon': 45000,
         'banner_prismatic': 180000, 'banner_millionaire': 1000000,
         'retry_daily_golf': 10000, 'retry_daily_racer': 10000,
+        // ── Word Hunt boards ──
+        'board_dusk': 1500, 'board_ocean': 1500, 'board_mint': 1500,
+        'board_rose': 2000, 'board_slate': 2000, 'board_dune': 2000,
+        'board_cherry': 2500, 'board_forest': 2500,
+        'board_candy': 3000, 'board_sunset': 3000,
+        'board_ember': 4000, 'board_midnight': 4000, 'board_toxic': 5000,
+        'board_gold': 12000, 'board_galaxy': 20000,
         // ── Mythic box ──
         'trail_quasar': 125000, 'trail_eclipse': 150000, 'trail_solstice': 175000,
         'trail_pulsar': 200000, 'trail_zenith': 230000, 'trail_singularity': 260000,
@@ -308,7 +315,8 @@ service cloud.firestore {
         && equipSlotOk(after, inv, 'cardBack')
         && equipSlotOk(after, inv, 'profileFrame')
         && equipSlotOk(after, inv, 'profileBanner')
-        && equipSlotOk(after, inv, 'tag');
+        && equipSlotOk(after, inv, 'tag')
+        && equipSlotOk(after, inv, 'wordBoard');
     }
 
     // Daily bonus: coins must move by exactly the streak's payout and the

@@ -327,6 +327,55 @@ describe('marketplace', () => {
   });
 });
 
+// ── WORD HUNT BOARDS ────────────────────────────────────────────────────────
+
+describe('word hunt boards', () => {
+  // A new cosmetic type means a new equip slot, and a slot the rules do not
+  // name FAILS OPEN — the write is allowed and anybody can wear a board they
+  // never bought. Nothing on any screen would look wrong. That is checked here
+  // against the real engine rather than by reading the rules file, because the
+  // rules file is what a text-matching test would be reading in both cases.
+  const buy = (id, price) => ({ coins: increment(-price), inventory: arrayUnion(id) });
+
+  it('sells a board at its price', async () => {
+    await seed('users', PLAYER, { coins: 100000, inventory: [], equipped: {} });
+    expect(await attempt(as(PLAYER), 'users', PLAYER, buy('board_galaxy', 20000))).toBe('allowed');
+  });
+
+  it('REFUSES A BOARD AT THE WRONG PRICE', async () => {
+    await seed('users', PLAYER, { coins: 100000, inventory: [], equipped: {} });
+    expect(await attempt(as(PLAYER), 'users', PLAYER, buy('board_galaxy', 1))).toBe('denied');
+  });
+
+  it('refuses a board that is not in the catalogue', async () => {
+    await seed('users', PLAYER, { coins: 100000, inventory: [], equipped: {} });
+    expect(await attempt(as(PLAYER), 'users', PLAYER, buy('board_freebie', 0))).toBe('denied');
+  });
+
+  it('equips a board you own', async () => {
+    await seed('users', PLAYER, { coins: 100, inventory: ['board_galaxy'], equipped: {} });
+    expect(await attempt(as(PLAYER), 'users', PLAYER, {
+      equipped: { wordBoard: 'board_galaxy' },
+    })).toBe('allowed');
+  });
+
+  it('REFUSES A BOARD YOU NEVER BOUGHT', async () => {
+    await seed('users', PLAYER, { coins: 100, inventory: [], equipped: {} });
+    expect(await attempt(as(PLAYER), 'users', PLAYER, {
+      equipped: { wordBoard: 'board_galaxy' },
+    })).toBe('denied');
+  });
+
+  it('lets you take a board off again', async () => {
+    await seed('users', PLAYER, {
+      coins: 100, inventory: ['board_galaxy'], equipped: { wordBoard: 'board_galaxy' },
+    });
+    expect(await attempt(as(PLAYER), 'users', PLAYER, {
+      equipped: { wordBoard: null },
+    })).toBe('allowed');
+  });
+});
+
 // ── ONE TAG AT A TIME ───────────────────────────────────────────────────────
 
 describe('tags, of which you may hold one', () => {

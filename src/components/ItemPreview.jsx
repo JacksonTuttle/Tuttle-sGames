@@ -16,6 +16,7 @@ import { Car } from '../pages/games/dailyRacer/DailyRacerScene';
 import { ballMaterialProps } from '../pages/games/dailyGolf/scene/ballTexture';
 import { TRAIL_PREVIEW } from '../pages/games/dailyGolf/scene/trailColors';
 import { CARD_BACK_CLASSES } from './cardBacks';
+import { boardFor } from '../pages/games/wordHunt/utils/boards';
 
 // The default R3F camera only points at the origin on resize, which these
 // fixed-size preview boxes never trigger — aim it explicitly, once.
@@ -281,6 +282,26 @@ export default function ItemPreview({ item, priority = false }) {
     return (
       <div className="shop-prev">
         <div className={`golf-card face-down ${cls}`} style={{ '--cw': '58px', '--ch': '84px' }} />
+      </div>
+    );
+  }
+  if (item.type === 'wordBoard') {
+    // A real 2x2 slice of the grid with one tile picked, rather than a colour
+    // swatch. The thing a buyer needs to judge is whether the SELECTED tile
+    // reads clearly against the resting ones — that is the whole feedback the
+    // game gives while you drag — and a swatch cannot show it.
+    const b = boardFor(item.id);
+    return (
+      <div className="shop-prev">
+        <div className="shop-board-demo" style={{ background: b.frame, borderColor: b.edge }}>
+          {['W', 'O', 'R', 'D'].map((ch, i) => (
+            <span key={ch} className="shop-board-tile" style={i === 1
+              ? { background: `linear-gradient(180deg, ${b.pickHi}, ${b.pickLo})`, color: b.pickInk }
+              : { background: `linear-gradient(180deg, ${b.tileHi}, ${b.tileLo})`, color: b.ink }}>
+              {ch}
+            </span>
+          ))}
+        </div>
       </div>
     );
   }

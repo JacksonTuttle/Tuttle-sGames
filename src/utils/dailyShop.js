@@ -62,7 +62,7 @@ export const SHOP_SLOTS_PER_TYPE = 5;
  */
 export const ROTATING_TYPES = [
   'carSkin', 'golfBall', 'golfTrail', 'holeExplosion',
-  'cardBack', 'profileFrame', 'profileBanner', 'tag',
+  'cardBack', 'profileFrame', 'profileBanner', 'tag', 'wordBoard',
 ];
 
 export const isRotatingType = (type) => ROTATING_TYPES.includes(type);

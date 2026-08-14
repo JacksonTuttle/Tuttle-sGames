@@ -133,6 +133,28 @@ export const SHOP_ITEMS = [
   { id: 'explode_void',      type: 'holeExplosion', name: 'Void Rift',     desc: 'Deep purple energy tears open.',    price: 3500, icon: '🌌' },
   { id: 'explode_shockwave', type: 'holeExplosion', name: 'Shockwave',     desc: 'A wide, flat ring of white light.', price: 3000, icon: '💥' },
   { id: 'explode_jackpot',   type: 'holeExplosion', name: 'Jackpot Blast', desc: 'Diamonds and gold everywhere.',     price: 5000, icon: '💎' },
+  // Word Hunt boards — the frame, the tiles, the letters, the selected tiles
+  // and the drag line, all re-coloured. Word Hunt is played head-down on one
+  // screen for ninety seconds at a stretch, so the board is the single most
+  // LOOKED-AT surface in the app; it just never had anything to sell. The
+  // colours themselves live in wordHunt/utils/boards.js — this is only the
+  // price tag. Priced against card backs: same idea, one game rather than two.
+  { id: 'board_dusk',     type: 'wordBoard', name: 'Dusk Board',      desc: 'Indigo frame, pale violet tiles.',        price: 1500, icon: '🌆' },
+  { id: 'board_ocean',    type: 'wordBoard', name: 'Deep Water Board', desc: 'Cold blue with a cyan drag line.',       price: 1500, icon: '🌊' },
+  { id: 'board_mint',     type: 'wordBoard', name: 'Mint Board',      desc: 'Clean teal on near-white tiles.',         price: 1500, icon: '🌿' },
+  { id: 'board_rose',     type: 'wordBoard', name: 'Rose Quartz Board', desc: 'Soft pink, deep magenta picks.',        price: 2000, icon: '🌸' },
+  { id: 'board_slate',    type: 'wordBoard', name: 'Slate Board',     desc: 'Cool grey stone. Quietly sharp.',         price: 2000, icon: '🪨' },
+  { id: 'board_dune',     type: 'wordBoard', name: 'Dune Board',      desc: 'Warm sand with a burnt-orange pick.',     price: 2000, icon: '🏜️' },
+  { id: 'board_cherry',   type: 'wordBoard', name: 'Cherry Board',    desc: 'Crisp red on white.',                     price: 2500, icon: '🍒' },
+  { id: 'board_forest',   type: 'wordBoard', name: 'Deep Forest Board', desc: 'Dark pine with bright lime tiles.',     price: 2500, icon: '🌲' },
+  { id: 'board_candy',    type: 'wordBoard', name: 'Candy Shop Board', desc: 'Pale magenta tiles, electric cyan pick.', price: 3000, icon: '🍬' },
+  { id: 'board_sunset',   type: 'wordBoard', name: 'Sunset Board',    desc: 'Warm orange tiles, violet picks.',        price: 3000, icon: '🌅' },
+  { id: 'board_ember',    type: 'wordBoard', name: 'Ember Board',     desc: 'Charcoal tiles glowing orange.',          price: 4000, icon: '🔥' },
+  { id: 'board_midnight', type: 'wordBoard', name: 'Midnight Board',  desc: 'Near-black tiles under a violet glow.',   price: 4000, icon: '🌑' },
+  { id: 'board_toxic',    type: 'wordBoard', name: 'Toxic Board',     desc: 'Acid lime letters on black.',             price: 5000, icon: '☢️' },
+  { id: 'board_gold',     type: 'wordBoard', name: 'Gold Leaf Board', desc: 'Beaten gold tiles with a white pick.',    price: 12000, icon: '🥇' },
+  { id: 'board_galaxy',   type: 'wordBoard', name: 'Galaxy Board',    desc: 'Deep space tiles, orchid drag line.',     price: 20000, icon: '🌌' },
+
   // Tags — one owner EVER, like Founder
   tag('tag_goober', 'Goober', 'One-of-a-kind tag. Only one player can ever own it.'),
   tag('tag_girlfriend', 'Girlfriend', 'One-of-a-kind tag. Only one player can ever own it.'),
@@ -166,12 +188,13 @@ export const TYPE_LABELS = {
   carSkin: 'Car Skins', golfBall: 'Golf Balls', golfTrail: 'Golf Trails',
   holeExplosion: 'Hole Explosions', cardBack: 'Card Backs', profileFrame: 'Profile Frames',
   profileBanner: 'Profile Banners', tag: 'Tags', consumable: 'Retries',
+  wordBoard: 'Word Hunt Boards',
 };
 
 // Which user-doc date field a retry item's usage stamps — see spendRetryToken.
 const RETRY_DATE_FIELD = { retry_daily_golf: 'lastGolfRetryDate', retry_daily_racer: 'lastRacerRetryDate' };
 
-export const EQUIP_SLOTS = ['carSkin', 'golfBall', 'golfTrail', 'holeExplosion', 'cardBack', 'profileFrame', 'profileBanner', 'tag'];
+export const EQUIP_SLOTS = ['carSkin', 'golfBall', 'golfTrail', 'holeExplosion', 'cardBack', 'profileFrame', 'profileBanner', 'tag', 'wordBoard'];
 
 /**
  * How rare an item is, read off its price.

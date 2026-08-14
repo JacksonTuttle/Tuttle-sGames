@@ -63,6 +63,8 @@ import {
   coinsForRound, FUN_DAILY_COIN_CAP,
 } from './utils/gameLogic';
 import WordHuntLeaderboard from './components/WordHuntLeaderboard';
+import { fetchEquipped } from '../../../utils/shop';
+import { boardStyle } from './utils/boards';
 import '../dailyGolf/css/DailyGolf.css';
 import './css/WordHunt.css';
 
@@ -174,6 +176,11 @@ export default function WordHuntGame() {
   const [payStatus, setPayStatus] = useState('none');
 
   const [board, setBoard] = useState(null);
+  // The equipped board SKIN — purely cosmetic, and deliberately separate from
+  // `board` above, which is the letters. Null until it loads and null for a
+  // guest, both of which draw the classic board; a cosmetic must never be a
+  // reason the grid fails to appear.
+  const [boardSkin, setBoardSkin] = useState(null);
   const [countdown, setCountdown] = useState(START_COUNTDOWN_SECONDS);
   const countdownEndRef = useRef(0);
   const [secondsLeft, setSecondsLeft] = useState(WORD_HUNT_SECONDS);
@@ -200,6 +207,11 @@ export default function WordHuntGame() {
   useEffect(() => {
     const uid = auth.currentUser?.uid;
     const isGuestSession = isGuest(auth.currentUser);
+    // Cosmetic, so it is fetched on its own and its failure is swallowed. A
+    // board skin that could not be read must never stop the game loading.
+    if (uid && !isGuestSession) {
+      fetchEquipped(uid).then(eq => setBoardSkin(eq?.wordBoard || null)).catch(() => {});
+    }
     if (uid) {
       setActiveGame(uid, { game: 'wordHunt', status: 'playing' });
       // Settling pays placement coins — nothing a guest can have, and the
@@ -589,6 +601,7 @@ export default function WordHuntGame() {
 
         <div
           className="wh-grid"
+          style={boardStyle(boardSkin)}
           ref={gridRef}
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
@@ -604,7 +617,7 @@ export default function WordHuntGame() {
             {path.length >= 2 && (
               <polyline
                 points={path.map(i => `${(i % GRID) * 100 + 50},${Math.floor(i / GRID) * 100 + 50}`).join(' ')}
-                fill="none" stroke="rgba(255,255,255,0.85)" strokeWidth="16"
+                fill="none" stroke="var(--wh-path, rgba(255,255,255,0.85))" strokeWidth="16"
                 strokeLinecap="round" strokeLinejoin="round"
               />
             )}
