@@ -51,6 +51,7 @@ import GrandPrixRace from "./pages/games/grandPrix/GrandPrixRace";
 import GrandPrixAIGame from "./pages/games/grandPrix/GrandPrixAIGame";
 import GrandPrixHowToPlay from "./pages/games/grandPrix/GrandPrixHowToPlay";
 import GlobalDMToast from "./components/GlobalDMToast";
+import UpdateBanner from "./components/UpdateBanner";
 
 export default function App() {
   usePlaytimeTracker();
@@ -78,6 +79,7 @@ export default function App() {
   return (
     <Router>
       <GlobalDMToast />
+      <UpdateBanner />
       <Routes>
 
         {/* ── PUBLIC (no login required) ── */}

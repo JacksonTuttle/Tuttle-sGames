@@ -1,0 +1,63 @@
+/* The update prompt. Bottom of the screen, above the home-bar inset, and out
+   of the way of the top-of-screen game HUDs. */
+.upd-banner {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 400;                 /* over every game screen, under nothing */
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px calc(12px + env(safe-area-inset-bottom));
+  background: linear-gradient(180deg, #1d3d2c, #14291e);
+  border-top: 1px solid rgba(232, 213, 169, 0.28);
+  box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.35);
+  animation: upd-rise 0.28s ease-out;
+}
+@keyframes upd-rise {
+  from { transform: translateY(100%); }
+  to   { transform: translateY(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .upd-banner { animation: none; }
+}
+
+.upd-text {
+  flex: 1;
+  min-width: 0;                 /* so a long version string cannot push the
+                                   buttons off the edge */
+  color: #e8d5a9;
+  font-size: 0.86rem;
+  line-height: 1.35;
+}
+.upd-text b { color: #fff; }
+.upd-sub {
+  display: block;
+  opacity: 0.6;
+  font-size: 0.72rem;
+}
+
+.upd-go {
+  flex: none;
+  padding: 10px 16px;
+  min-height: 42px;
+  border: 0;
+  border-radius: 10px;
+  background: linear-gradient(180deg, #d9b45c, #b8923f);
+  color: #20180a;
+  font-family: inherit;
+  font-size: 0.86rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+.upd-later {
+  flex: none;
+  border: 0;
+  background: none;
+  color: #e8d5a9;
+  opacity: 0.55;
+  font-size: 0.76rem;
+  padding: 8px 4px;
+  cursor: pointer;
+}

@@ -55,6 +55,13 @@ export default function EscapeGame({ turtle, onFinish, onGiveUp }) {
   useEffect(() => {
     lockRef.current = lock;
     lastRef.current = 0;
+    // Re-arm the liveness latch every time the sweep starts. It is a ref so a
+    // tap can stop the loop from outside, but a latch that is only ever set
+    // false outlives the loop it was meant to stop: React mounts, tears down
+    // and remounts effects (StrictMode does exactly this), the teardown lowers
+    // the flag, and the remounted loop then returns on its first frame
+    // forever. The needle parks at zero and the minigame cannot be played.
+    liveRef.current = true;
     const step = (t) => {
       if (!liveRef.current) return;
       if (!lastRef.current) lastRef.current = t;
