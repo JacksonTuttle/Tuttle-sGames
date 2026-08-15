@@ -881,6 +881,10 @@ export async function resolveEscape(uid, turtle, misses) {
   const coins = freed ? escapeReward(tier, turtle, misses) : 0;
   await updateDoc(turtleRef(uid), {
     quest: null, collectedAt: serverTimestamp(), lifetime: increment(coins),
+    // A rescue is still a homecoming. Counting it here as well as in
+    // claimQuest is what stops a captured turtle being a voyage that never
+    // happened — these are the only two ways a quest ever ends.
+    voyages: increment(1),
   });
   if (coins > 0) {
     await updateDoc(doc(db, 'users', uid), {
@@ -944,6 +948,9 @@ export async function claimQuest(uid, turtle, rand = Math.random, seek = findOpp
   await updateDoc(turtleRef(uid), {
     quest: null,
     collectedAt: serverTimestamp(),
+    // Homecomings, which is a different thing from coins: it is what proves
+    // a player has been round the whole loop once, and the tiger waits on it.
+    voyages: increment(1),
     lifetime: increment(banked + (battle?.attackerWon ? battle.amount : 0)),
     // A chest holds a look or an artifact; they live in different arrays
     // because only one of them does anything.

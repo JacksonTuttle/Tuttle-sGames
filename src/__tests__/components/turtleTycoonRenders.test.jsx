@@ -983,7 +983,7 @@ describe('the Finds tab', () => {
  */
 describe('the Hunt tab', () => {
   it('IS THERE, alongside the turtle rather than somewhere else', async () => {
-    h.turtle = turtle({ lifetime: 5000 });
+    h.turtle = turtle({ lifetime: 5000, voyages: 1 });
     render(<TurtleTycoonGame />);
     await waitFor(() => expect(screen.getByText('Hunt')).toBeTruthy());
     fireEvent.click(screen.getByText('Hunt'));
@@ -994,7 +994,13 @@ describe('the Hunt tab', () => {
     // A new player already has a satchel, a board, upgrades, milestones,
     // chests, prestige and a wheel to learn. A second full system on day one
     // would bury all of it.
-    h.turtle = turtle({ lifetime: 0 });
+    //
+    // Seeded with coins ALREADY COLLECTED and no voyage, which is the state
+    // this test was named for and could not previously reach: the gate read
+    // `lifetime > 0`, and emptying the satchel moves lifetime, so the tiger
+    // used to appear here. At `lifetime: 0` the two readings agree, so the
+    // old fixture passed without ever telling them apart.
+    h.turtle = turtle({ lifetime: 4200 });
     render(<TurtleTycoonGame />);
     fireEvent.click(screen.getByText('Hunt'));
     await waitFor(() => expect(body()).toMatch(/watching the camp/i));

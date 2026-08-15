@@ -1759,7 +1759,18 @@ service cloud.firestore {
       let q = resource.data.get('quest', null);
       return request.resource.data.diff(resource.data).affectedKeys()
                .hasOnly(['quest', 'collectedAt', 'lifetime', 'cosmetics',
-                         'artifacts', 'charms'])
+                         'artifacts', 'charms', 'voyages'])
+        // `voyages` counts homecomings, and is what unlocks the tiger. It may
+        // only ever sit still or step by one — this is the only write in the
+        // game that ends a quest, so one homecoming is one voyage.
+        //
+        // Optional rather than required, deliberately: an older client that
+        // has not been reloaded yet does not send it, and a rule that INSISTED
+        // on it would refuse every quest claim from every phone still holding
+        // the previous bundle. That is not hypothetical here — the site and
+        // these rules deploy through different pipelines.
+        && request.resource.data.get('voyages', 0) >= resource.data.get('voyages', 0)
+        && request.resource.data.get('voyages', 0) <= resource.data.get('voyages', 0) + 1
         // Charms are spent by the quest they were hung on, win or lose. A
         // charm that survived would be a permanent effect bought once.
         && request.resource.data.get('charms', null) == null

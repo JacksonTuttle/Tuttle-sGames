@@ -346,10 +346,18 @@ function Waking({ uid, turtle, say }) {
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState(null);
-  // The unlock. Anything he has ever brought home counts, so the tab appears
-  // the first time a quest or a satchel pays out.
-  const earned = Math.max(0, Math.round(turtle?.lifetime || 0));
-  const ready = earned > 0;
+  // The unlock: ONE FINISHED VOYAGE, which is the whole first loop rather than
+  // the first step of it.
+  //
+  // This used to read `lifetime > 0`, and lifetime moves when the SATCHEL is
+  // collected too — so the tiger actually appeared the first time a player
+  // tapped Collect, before they had ever sent the turtle anywhere. The screen
+  // said "bring your first quest home" and meant it; the code did not. That is
+  // the whole reason the gate exists (see this file's header): a new player has
+  // a satchel, a quest board, upgrades, milestones, chests, prestige and a
+  // wheel to learn, and the tiger is meant to arrive as a reward for having
+  // been round that loop once, not as a ninth thing on the pile.
+  const ready = (turtle?.voyages || 0) > 0;
 
   const start = async () => {
     const bad = validateTigerName(name);

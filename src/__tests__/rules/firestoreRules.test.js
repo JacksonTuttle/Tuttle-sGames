@@ -728,6 +728,58 @@ describe('the turtle', () => {
       expect(await upd(as(PLAYER), PLAYER,
         { quest: null, collectedAt: serverTimestamp() })).toBe('allowed');
     });
+
+    // `voyages` counts homecomings and is what unlocks the tiger. It is the
+    // only counter on the turtle a player could gain anything by inflating,
+    // and the thing it buys is pacing rather than coins — so the bound is
+    // modest and its job is mostly to stop the count being meaningless.
+    it('counts the homecoming', async () => {
+      await seed('turtles', PLAYER, hatched({
+        quest: { tier: 'short', startedAt: agoSeconds(9000), ms: 7200000 },
+      }));
+      expect(await upd(as(PLAYER), PLAYER, {
+        quest: null, collectedAt: serverTimestamp(), voyages: increment(1),
+      })).toBe('allowed');
+    });
+
+    it('REFUSES A LEAP IN THE VOYAGE COUNT', async () => {
+      // One homecoming is one voyage. Without this a single claim could hand
+      // itself a hundred and skip the gate outright.
+      await seed('turtles', PLAYER, hatched({
+        quest: { tier: 'short', startedAt: agoSeconds(9000), ms: 7200000 }, voyages: 0,
+      }));
+      expect(await upd(as(PLAYER), PLAYER, {
+        quest: null, collectedAt: serverTimestamp(), voyages: 100,
+      })).toBe('denied');
+    });
+
+    it('refuses a voyage count that goes backwards', async () => {
+      await seed('turtles', PLAYER, hatched({
+        quest: { tier: 'short', startedAt: agoSeconds(9000), ms: 7200000 }, voyages: 8,
+      }));
+      expect(await upd(as(PLAYER), PLAYER, {
+        quest: null, collectedAt: serverTimestamp(), voyages: 2,
+      })).toBe('denied');
+    });
+
+    it('STILL ACCEPTS A CLAIM FROM A CLIENT THAT DOES NOT SEND IT', async () => {
+      // The deploy-ordering case, and the reason `voyages` is optional rather
+      // than required. The site and these rules ship through different
+      // pipelines, so for a while after a release there are phones holding the
+      // previous bundle. If this rule INSISTED on the field, every one of them
+      // would have its quest claims refused — turning a cosmetic pacing fix
+      // into a total outage of the game's main loop.
+      await seed('turtles', PLAYER, hatched({
+        quest: { tier: 'short', startedAt: agoSeconds(9000), ms: 7200000 }, voyages: 3,
+      }));
+      expect(await upd(as(PLAYER), PLAYER, {
+        quest: null, collectedAt: serverTimestamp(),
+      })).toBe('allowed');
+    });
+
+    it('will not let a turtle hatch with voyages already behind him', async () => {
+      expect(await create(as(PLAYER), PLAYER, base({ voyages: 50 }))).toBe('denied');
+    });
   });
 
   describe('upgrading', () => {
