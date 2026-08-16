@@ -51,32 +51,47 @@ export const tierMeta = (id) => CHALLENGE_TIERS.find(t => t.id === id) || null;
  * trusted — see challenges.test.js.
  */
 export const METRICS = {
-  whRounds:      { mode: 'sum',  label: 'Word Hunt rounds' },
-  whWords:       { mode: 'sum',  label: 'words found' },
-  whPoints:      { mode: 'best', label: 'points in one round' },
-  whLongWords:   { mode: 'sum',  label: 'words of 6+ letters' },
-  whBestWord:    { mode: 'best', label: 'points for one word' },
-  golfHoles:     { mode: 'sum',  label: 'golf holes' },
-  golfPars:      { mode: 'sum',  label: 'pars or better' },
-  golfBirdies:   { mode: 'sum',  label: 'birdies' },
-  golfEagles:    { mode: 'sum',  label: 'eagles' },
-  golfAlbatross: { mode: 'sum',  label: 'albatrosses' },
-  golfRounds:    { mode: 'sum',  label: 'golf rounds' },
-  cardGames:     { mode: 'sum',  label: 'card games played' },
-  cardWins:      { mode: 'sum',  label: 'card game wins' },
-  humanWins:     { mode: 'sum',  label: 'wins against a person' },
-  casinoPlays:   { mode: 'sum',  label: 'casino rounds' },
-  slotsSpins:    { mode: 'sum',  label: 'slots spins' },
-  crapsRolls:    { mode: 'sum',  label: 'craps rolls' },
-  rouletteSpins: { mode: 'sum',  label: 'roulette spins' },
+  whRounds:      { mode: 'sum',  game: 'wordHunt', label: 'Word Hunt rounds' },
+  whWords:       { mode: 'sum',  game: 'wordHunt', label: 'words found' },
+  whPoints:      { mode: 'best', game: 'wordHunt', label: 'points in one round' },
+  whLongWords:   { mode: 'sum',  game: 'wordHunt', label: 'words of 6+ letters' },
+  whBestWord:    { mode: 'best', game: 'wordHunt', label: 'points for one word' },
+  golfHoles:     { mode: 'sum',  game: 'golf',     label: 'golf holes' },
+  golfPars:      { mode: 'sum',  game: 'golf',     label: 'pars or better' },
+  golfBirdies:   { mode: 'sum',  game: 'golf',     label: 'birdies' },
+  golfEagles:    { mode: 'sum',  game: 'golf',     label: 'eagles' },
+  golfAlbatross: { mode: 'sum',  game: 'golf',     label: 'albatrosses' },
+  golfRounds:    { mode: 'sum',  game: 'golf',     label: 'golf rounds' },
+  cardGames:     { mode: 'sum',  game: 'cards',    label: 'card games played' },
+  cardWins:      { mode: 'sum',  game: 'cards',    label: 'card game wins' },
+  humanWins:     { mode: 'sum',  game: 'versus',   label: 'wins against a person' },
+  // ALL FOUR CASINO METRICS SHARE ONE GAME, deliberately. Slots and Roulette
+  // are different games, but `casinoPlays` is satisfied by either of them — so
+  // treating them separately would let a day pair "spin the slots" with "play
+  // twenty casino rounds" and call it variety when one is a subset of the
+  // other. Grouped, the day can hold at most one trip to the casino.
+  casinoPlays:   { mode: 'sum',  game: 'casino',   label: 'casino rounds' },
+  slotsSpins:    { mode: 'sum',  game: 'casino',   label: 'slots spins' },
+  crapsRolls:    { mode: 'sum',  game: 'casino',   label: 'craps rolls' },
+  rouletteSpins: { mode: 'sum',  game: 'casino',   label: 'roulette spins' },
   // Daily Racer. Practice runs count for all four — see reportRacerRun.
-  racerRuns:     { mode: 'sum',  label: 'Daily Racer runs' },
-  racerPurples:  { mode: 'sum',  label: 'purple sectors' },
+  racerRuns:     { mode: 'sum',  game: 'racer',    label: 'Daily Racer runs' },
+  racerPurples:  { mode: 'sum',  game: 'racer',    label: 'purple sectors' },
   // 'best', because "three purples in one run" is a different thing from
   // three purples across three runs, and adding them up would say otherwise.
-  racerPurpleRun:{ mode: 'best', label: 'purple sectors in one run' },
-  racerGreens:   { mode: 'sum',  label: 'green sectors' },
+  racerPurpleRun:{ mode: 'best', game: 'racer',    label: 'purple sectors in one run' },
+  racerGreens:   { mode: 'sum',  game: 'racer',    label: 'green sectors' },
 };
+
+/**
+ * Which game a challenge sends you to.
+ *
+ * `versus` is its own group rather than being folded into cards: "beat a real
+ * person" can be satisfied in Golf, Five Crowns or Grand Prix, so it is not
+ * the same errand as "play three card games" and pairing the two is not the
+ * repetition this exists to prevent.
+ */
+export const gameOf = (challenge) => METRICS[challenge?.metric]?.game || null;
 
 export const METRIC_IDS = Object.keys(METRICS);
 export const isMetric = (id) => Object.hasOwn(METRICS, id);
@@ -325,46 +340,72 @@ const rotations = new Map();
 const MAX_ROTATIONS = 24;
 
 /**
- * Every day's pick for one difficulty, up to and including `day`.
+ * Pick one challenge for `tier` on day `d`.
  *
  * A challenge shown inside the last NO_REPEAT_DAYS is not a candidate; of what
  * remains, the one that has gone longest without a turn wins, with a shuffle
- * seeded from the day settling ties.
+ * seeded from the day settling ties. With a hundred-odd per difficulty the
+ * QUEUE is what actually delivers that gap — the filter never binds today, and
+ * stays because it says the promise out loud rather than leaving it to depend
+ * on the pool staying far larger than the gap.
  *
- * Belt and braces, and worth being straight about which is which: with
- * sixteen per difficulty the QUEUE is what delivers the gap — taking the
- * longest-unseen from a pool of sixteen means sixteen days between outings,
- * so the filter never actually binds and deleting it changes nothing today.
- * It stays because it says the promise out loud rather than leaving it to
- * depend on the pool staying twice the size of the gap, and because the
- * moment an admin retiers enough challenges away it becomes the thing
- * holding the line.
+ * `taken` is the set of games the day has already claimed. Excluding them is
+ * what makes the three a day's worth of variety rather than three goes at Word
+ * Hunt — with five games in every difficulty's pool it costs the queue almost
+ * nothing, because the longest-unseen challenge in some other game is never
+ * far down the list.
  *
- * There is always a candidate as long as the pool holds more than
- * NO_REPEAT_DAYS. Below that the gap is arithmetically impossible, so the
- * filter steps aside and the queue alone decides — it still picks the
- * longest-unseen, which is the widest gap that can be had.
+ * The game filter STEPS ASIDE rather than failing if it would leave nothing.
+ * An admin can retier the catalogue down to one game, and a day showing two
+ * challenges and a gap is a worse outcome than a day that repeats a game.
+ * Same reasoning as the seven-day filter directly below it.
  */
-function picksUpTo(tier, pool, day, nonce = '') {
-  const key = `${tier}|${pool.map(c => c.id).join(',')}`;
+function pickOne(tier, pool, d, lastShown, taken) {
+  const gapped = pool.length > NO_REPEAT_DAYS
+    ? pool.filter(c => d - (lastShown.get(c.id) ?? -Infinity) > NO_REPEAT_DAYS)
+    : pool;
+  const fresh = gapped.filter(c => !taken.has(gameOf(c)));
+  const candidates = fresh.length ? fresh : gapped;
+  return shuffled(candidates, `${tier}#${d}`)
+    .sort((a, b) => (lastShown.get(a.id) ?? -1) - (lastShown.get(b.id) ?? -1))[0];
+}
+
+/**
+ * Every day's three, up to and including `day`.
+ *
+ * BUILT FOR ALL THREE DIFFICULTIES AT ONCE, which is the whole point: "no two
+ * challenges from the same game" is a statement about the DAY, and three
+ * queues drawing independently cannot make it — each one is picking correctly
+ * and the day still comes out as Word Hunt three times. So the tiers are
+ * walked in order within each day, and each sees what the ones before it took.
+ *
+ * Per difficulty the old rules are untouched: nothing shown in the last
+ * NO_REPEAT_DAYS is a candidate, the longest-unseen of what remains wins, and
+ * a day-seeded shuffle settles ties.
+ */
+function daysUpTo(pools, day) {
+  const key = CHALLENGE_TIER_IDS.map(t => pools[t].map(c => c.id).join(',')).join('|');
   let state = rotations.get(key);
   if (!state) {
     if (rotations.size >= MAX_ROTATIONS) rotations.delete(rotations.keys().next().value);
-    state = { picks: [], lastShown: new Map() };
+    state = { days: [], lastShown: new Map() };
     rotations.set(key, state);
   }
-  const { picks, lastShown } = state;
-  const canGap = pool.length > NO_REPEAT_DAYS;
-  for (let d = picks.length; d <= day; d++) {
-    const candidates = canGap
-      ? pool.filter(c => d - (lastShown.get(c.id) ?? -Infinity) > NO_REPEAT_DAYS)
-      : pool;
-    const pick = shuffled(candidates, `${tier}#${d}`)
-      .sort((a, b) => (lastShown.get(a.id) ?? -1) - (lastShown.get(b.id) ?? -1))[0];
-    lastShown.set(pick.id, d);
-    picks.push(pick);
+  const { days, lastShown } = state;
+  for (let d = days.length; d <= day; d++) {
+    const taken = new Set();
+    const picked = {};
+    for (const tier of CHALLENGE_TIER_IDS) {
+      const pool = pools[tier];
+      if (!pool.length) { picked[tier] = null; continue; }
+      const pick = pickOne(tier, pool, d, lastShown, taken);
+      lastShown.set(pick.id, d);
+      taken.add(gameOf(pick));
+      picked[tier] = pick;
+    }
+    days.push(picked);
   }
-  return nonce ? rerollPick(tier, pool, picks, day, nonce) : picks[day];
+  return days[day];
 }
 
 /**
@@ -381,10 +422,16 @@ function picksUpTo(tier, pool, day, nonce = '') {
  * schedule as though today had never been touched — a reset moves one day,
  * not the calendar.
  */
-function rerollPick(tier, pool, picks, day, nonce) {
-  const recent = new Set(picks.slice(Math.max(0, day - NO_REPEAT_DAYS), day).map(c => c.id));
-  const candidates = pool.filter(c => !recent.has(c.id));
-  return shuffled(candidates.length ? candidates : pool, `${tier}#${day}#${nonce}`)[0];
+function rerollPick(tier, pool, days, day, nonce, taken) {
+  const recent = new Set(days.slice(Math.max(0, day - NO_REPEAT_DAYS), day)
+    .map(d => d[tier]).filter(Boolean).map(c => c.id));
+  const unseen = pool.filter(c => !recent.has(c.id));
+  // The day still has to hold three different games afterwards, so a reroll
+  // is bound by the same rule the schedule is. Without this an admin could
+  // reset a day into exactly the pile-up this is all here to avoid.
+  const fresh = unseen.filter(c => !taken.has(gameOf(c)));
+  const candidates = fresh.length ? fresh : (unseen.length ? unseen : pool);
+  return shuffled(candidates, `${tier}#${day}#${nonce}`)[0];
 }
 
 /**
@@ -418,10 +465,24 @@ export function dailyChallenges(dateStr, edits = {}) {
   // at midnight rather than needing to be cleared, which is what stops a
   // forgotten reset quietly overriding the schedule for ever.
   const nonce = edits.rerollDate === dateStr ? String(edits.reroll || '') : '';
-  return Object.fromEntries(CHALLENGE_TIER_IDS.map(tier => {
-    const pool = challengePool(tier, edits);
-    return [tier, pool.length ? picksUpTo(tier, pool, day, nonce) : null];
-  }));
+  const pools = Object.fromEntries(
+    CHALLENGE_TIER_IDS.map(tier => [tier, challengePool(tier, edits)]));
+  const scheduled = daysUpTo(pools, day);
+  if (!nonce) return { ...scheduled };
+
+  // A reroll redraws all three in order, so the replacements are held to the
+  // same one-game-each rule as the schedule they are standing in for.
+  const state = rotations.get(
+    CHALLENGE_TIER_IDS.map(t => pools[t].map(c => c.id).join(',')).join('|'));
+  const taken = new Set();
+  const out = {};
+  for (const tier of CHALLENGE_TIER_IDS) {
+    if (!pools[tier].length) { out[tier] = null; continue; }
+    const pick = rerollPick(tier, pools[tier], state.days, day, nonce, taken);
+    taken.add(gameOf(pick));
+    out[tier] = pick;
+  }
+  return out;
 }
 
 /** Progress toward `challenge` given today's raw metric totals. */

@@ -21,7 +21,7 @@ function walk(dir) {
 import {
   BASE_CHALLENGES, CHALLENGE_TIERS, CHALLENGE_TIER_IDS, METRICS, METRIC_IDS,
   NO_REPEAT_DAYS, CHALLENGES_PER_TIER, challengePool, dailyChallenges, challengeDayIndex,
-  challengeProgress, isChallengeComplete, progressLabel, isMetric,
+  challengeProgress, isChallengeComplete, progressLabel, isMetric, gameOf,
 } from '../../utils/challenges';
 import { LOOT_TIERS } from '../../utils/lootBox';
 
@@ -518,5 +518,128 @@ describe('firestore.rules', () => {
       expect(block.slice(0, 200)).toContain('allow read: if request.auth != null;');
       expect(block.slice(0, 200)).toContain('allow write: if isAdminEmail();');
     }
+  });
+});
+
+
+/**
+ * ONE GAME EACH, EVERY DAY.
+ *
+ * Three challenges that all say "play Word Hunt" are not three challenges,
+ * they are one with a bigger number on it — the day stops being a tour of the
+ * app and becomes a single grind with three rewards hanging off it.
+ *
+ * The reason this could not be fixed inside a difficulty is that no single
+ * difficulty is doing anything wrong. Each queue picks its own longest-unseen
+ * challenge perfectly correctly, and the DAY still lands on Word Hunt three
+ * times, because nothing was looking at the day. So the three are drawn
+ * together now, each one seeing what the earlier ones took.
+ */
+describe('a day is three different games', () => {
+  const day = (d) => CHALLENGE_TIER_IDS.map(t => dailyChallenges(d)[t]);
+
+  it('NEVER REPEATS A GAME WITHIN A DAY, over a long stretch', () => {
+    // A year. The failure was always rare-ish rather than constant, so a
+    // handful of days would not have caught it.
+    const clashes = dates(365)
+      .map(d => ({ d, games: day(d).map(gameOf) }))
+      .filter(x => new Set(x.games).size !== x.games.length);
+    expect(clashes.map(x => `${x.d}: ${x.games.join(', ')}`)).toEqual([]);
+  });
+
+  it('gives every challenge a game to belong to', () => {
+    // A challenge with no game is invisible to the rule — it would pair with
+    // anything, including itself.
+    const orphans = BASE_CHALLENGES.filter(c => !gameOf(c));
+    expect(orphans.map(c => c.id)).toEqual([]);
+  });
+
+  it('groups the casino as ONE game, because its metrics overlap', () => {
+    // Slots and Roulette are different games, but `casinoPlays` is satisfied
+    // by either — so counting them separately would let a day pair "spin the
+    // slots" with "play twenty casino rounds" and call that variety.
+    for (const m of ['casinoPlays', 'slotsSpins', 'crapsRolls', 'rouletteSpins']) {
+      expect(METRICS[m].game, m).toBe('casino');
+    }
+  });
+
+  it('keeps enough games in every difficulty for the rule to be satisfiable', () => {
+    // If a difficulty ever held only two games, some day would have to repeat
+    // one. Checked against the pools rather than assumed from the catalogue.
+    for (const tier of CHALLENGE_TIER_IDS) {
+      const games = new Set(challengePool(tier).map(gameOf));
+      expect(games.size, `${tier} has too few games`).toBeGreaterThanOrEqual(3);
+    }
+  });
+
+  it('STILL HONOURS THE SEVEN-DAY GAP it always promised', () => {
+    // The constraint is additive. Buying variety across the day by repeating
+    // challenges within the week would be a straight trade, not a fix.
+    const seen = Object.fromEntries(CHALLENGE_TIER_IDS.map(t => [t, new Map()]));
+    const fails = [];
+    dates(200).forEach((d, i) => {
+      const picks = dailyChallenges(d);
+      for (const tier of CHALLENGE_TIER_IDS) {
+        const id = picks[tier].id;
+        const prev = seen[tier].get(id);
+        if (prev !== undefined && i - prev <= NO_REPEAT_DAYS) fails.push(`${tier} ${id} after ${i - prev}d`);
+        seen[tier].set(id, i);
+      }
+    });
+    expect(fails).toEqual([]);
+  });
+
+  it('still gives the same day to everybody, however often it is asked', () => {
+    // Every player derives the day from the date with no server involved, so
+    // a rotation that depended on call order would hand two people different
+    // challenges.
+    const first = dailyChallenges('2026-12-25');
+    const again = dailyChallenges('2026-12-25');
+    for (const tier of CHALLENGE_TIER_IDS) expect(again[tier].id).toBe(first[tier].id);
+  });
+
+  it('still uses the whole catalogue rather than one game per difficulty', () => {
+    // The lazy way to satisfy "three different games" is to pin a game to a
+    // difficulty for ever — Easy is always Word Hunt, Hard is always golf.
+    // That trades one kind of monotony for a worse one.
+    const perTier = Object.fromEntries(CHALLENGE_TIER_IDS.map(t => [t, new Set()]));
+    for (const d of dates(120)) {
+      const picks = dailyChallenges(d);
+      for (const tier of CHALLENGE_TIER_IDS) perTier[tier].add(gameOf(picks[tier]));
+    }
+    for (const tier of CHALLENGE_TIER_IDS) {
+      expect(perTier[tier].size, `${tier} is stuck on one game`).toBeGreaterThanOrEqual(3);
+    }
+  });
+
+  it('AN ADMIN RESET STILL LANDS ON THREE DIFFERENT GAMES', () => {
+    // A reroll draws outside the schedule, so it needs the rule applied
+    // separately — otherwise resetting a day is a way to recreate the pile-up.
+    for (const nonce of ['a', 'b', 'c', 'd', 'e']) {
+      const picks = dailyChallenges('2026-10-05', { reroll: nonce, rerollDate: '2026-10-05' });
+      const games = CHALLENGE_TIER_IDS.map(t => gameOf(picks[t]));
+      expect(new Set(games).size, `reroll ${nonce}: ${games.join(', ')}`).toBe(3);
+    }
+  });
+
+  it('DEGRADES RATHER THAN BREAKING when an admin guts the catalogue', () => {
+    // Sweep every non-Word-Hunt challenge into Easy — an ordinary retier, the
+    // admin panel's own operation — and Medium and Hard are left holding
+    // nothing but Word Hunt. The rule is then arithmetically impossible, and a
+    // day with one challenge and two gaps reads as the app being broken, while
+    // a repeated game reads as a quiet day.
+    const intoEasy = Object.fromEntries(BASE_CHALLENGES
+      .filter(c => gameOf(c) !== 'wordHunt')
+      .map(c => [c.id, 'uncommon']));
+    const picks = dailyChallenges('2026-11-11', { retier: intoEasy });
+
+    for (const tier of CHALLENGE_TIER_IDS) {
+      expect(picks[tier], `${tier} vanished`).toBeTruthy();
+    }
+    // And prove the fallback is what carried it: with only Word Hunt left in
+    // two difficulties, the day MUST repeat a game. If this ever stops being
+    // true the setup has drifted and the case above is checking nothing.
+    expect(gameOf(picks.rare)).toBe('wordHunt');
+    expect(gameOf(picks.legendary)).toBe('wordHunt');
   });
 });
