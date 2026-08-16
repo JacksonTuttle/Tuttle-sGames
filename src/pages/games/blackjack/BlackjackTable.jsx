@@ -18,7 +18,7 @@ import {
   createInitialTable, dealRound, applyPlayerAction, advanceAfterAction,
   runDealerTurn, startBettingPhase, sitDown, standUp, placeBet, handValue,
   placeInsurance, resolveInsurancePhase, joinQueue, leaveQueue, sweepStaleSeats,
-  bustLossForSeat, stakeForSeat, chipPiles, BET_DENOMINATIONS, NUM_SEATS,
+  bustLossForSeat, stakeForSeat, chipPiles, BET_DENOMINATIONS, NUM_SEATS, seatsToSettle,
 } from './utils/gameLogic';
 import '../golf/css/Golf.css';
 import './css/Blackjack.css';
@@ -244,7 +244,7 @@ export default function BlackjackTable() {
 
         if (t.phase === 'payout') {
           if (time < t.payoutEndsAt) return;
-          const humanSeats = t.seats.filter(s => s.uid && s.lastNetChange);
+          const humanSeats = seatsToSettle(t.seats);
           const userSnaps = [];
           for (const seat of humanSeats) {
             const userRef = doc(db, 'users', seat.uid);

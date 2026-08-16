@@ -327,6 +327,134 @@ describe('marketplace', () => {
   });
 });
 
+// ── BLACKJACK PAYOUT ────────────────────────────────────────────────────────
+
+/**
+ * THE TABLE MUST BE ABLE TO PAY OUT. This had no coverage at all, and a table
+ * that cannot pay does not fail loudly — it sticks.
+ *
+ * The payout runs in one transaction that settles every seat and then moves
+ * the table to 'betting'. If the rule refuses ONE seat's coin write, the whole
+ * transaction throws, the client swallows it as ordinary contention, and the
+ * next tick retries it a second later, forever. Nothing errors, nothing is
+ * logged; the table simply says "paying out" and never stops. And because
+ * standing up mid-round only flags the seat — startBettingPhase is what
+ * actually frees it — every player at that table is also stuck in their chair.
+ *
+ * The specific hole: a busted hand is a certain loss the moment it happens, so
+ * the busting player deducts it immediately rather than waiting for every
+ * other seat and the dealer. `lastNetChange` still carries that hand's full
+ * -bet, so the payout adds the already-taken amount back. The settlement rule
+ * did not know that term existed and expected the un-adjusted arithmetic.
+ */
+describe('blackjack payout', () => {
+  const ROUND = 7;
+
+  /** A table parked in payout with PLAYER in seat 0. */
+  const table = (seat0 = {}) => ({
+    phase: 'payout',
+    roundNumber: ROUND,
+    dealer: { cards: [] },
+    seats: [
+      {
+        occupied: true, uid: PLAYER, name: 'P', bet: 0, lastNetChange: -500,
+        hands: [{ bet: 500, status: 'bust', cards: [] }], ...seat0,
+      },
+      ...Array.from({ length: 5 }, () => ({ occupied: false, uid: null, hands: [], lastNetChange: null })),
+    ],
+  });
+
+  it('PAYS A SEAT THAT NEVER BUSTED', async () => {
+    // The plain case, and the one that always worked — a lost bet with no
+    // instant deduction behind it.
+    await seed('blackjackTables', 'main', table({
+      lastNetChange: -500, hands: [{ bet: 500, status: 'stand', cards: [] }],
+    }));
+    await seed('users', PLAYER, { coins: 5000 });
+    expect(await attempt(as(PLAYER), 'users', PLAYER, {
+      coins: 4500, bjLastSettledRound: ROUND,
+    })).toBe('allowed');
+  });
+
+  it('PAYS A SEAT WHOSE BUST WAS ALREADY DEDUCTED — the stuck table', async () => {
+    // The bug. 500 was taken the instant the hand busted, so the balance is
+    // already 4,500; lastNetChange is still the full -500, so the settlement
+    // adds the 500 back and lands on 4,500 — the same number, reached the only
+    // way the client can reach it. The rule demanded 4,000.
+    await seed('blackjackTables', 'main', table());
+    await seed('users', PLAYER, { coins: 4500, bjBustRound: ROUND, bjBustPaid: 500 });
+    expect(await attempt(as(PLAYER), 'users', PLAYER, {
+      coins: 4500, bjLastSettledRound: ROUND,
+    })).toBe('allowed');
+  });
+
+  it('pays a seat that busted one half of a split and won the other', async () => {
+    await seed('blackjackTables', 'main', table({
+      lastNetChange: 0,
+      hands: [
+        { bet: 500, status: 'bust', cards: [] },
+        { bet: 500, status: 'win', cards: [] },
+      ],
+    }));
+    await seed('users', PLAYER, { coins: 4500, bjBustRound: ROUND, bjBustPaid: 500 });
+    expect(await attempt(as(PLAYER), 'users', PLAYER, {
+      coins: 5000, bjLastSettledRound: ROUND,
+    })).toBe('allowed');
+  });
+
+  it('REFUSES A REFUND FOR A BUST THAT WAS NEVER PAID', async () => {
+    // The hole the fix must not open. Claiming the credit without having taken
+    // the deduction is simply inventing coins.
+    await seed('blackjackTables', 'main', table());
+    await seed('users', PLAYER, { coins: 5000 });
+    expect(await attempt(as(PLAYER), 'users', PLAYER, {
+      coins: 5000, bjLastSettledRound: ROUND,
+    })).toBe('denied');
+  });
+
+  it('refuses a refund left over from an older round', async () => {
+    await seed('blackjackTables', 'main', table());
+    await seed('users', PLAYER, { coins: 4500, bjBustRound: ROUND - 1, bjBustPaid: 500 });
+    expect(await attempt(as(PLAYER), 'users', PLAYER, {
+      coins: 4500, bjLastSettledRound: ROUND,
+    })).toBe('denied');
+  });
+
+  it('refuses a settlement for a seat that is not yours', async () => {
+    await seed('blackjackTables', 'main', table());
+    await seed('users', OTHER, { coins: 5000 });
+    expect(await attempt(as(OTHER), 'users', OTHER, {
+      coins: 9000, bjLastSettledRound: ROUND,
+    })).toBe('denied');
+  });
+
+  it('refuses paying the same round twice', async () => {
+    // Written as a real second payment rather than a no-op. Re-sending the
+    // identical numbers changes nothing, so the diff is empty and an ordinary
+    // self-write clause lets it through — which proves nothing about whether
+    // the round can be paid again.
+    await seed('blackjackTables', 'main', table());
+    await seed('users', PLAYER, {
+      coins: 4500, bjBustRound: ROUND, bjBustPaid: 500, bjLastSettledRound: ROUND,
+    });
+    expect(await attempt(as(PLAYER), 'users', PLAYER, {
+      coins: 9000, bjLastSettledRound: ROUND,
+    })).toBe('denied');
+  });
+
+  it('LETS ANOTHER PLAYER AT THE TABLE DRIVE THE PAYOUT', async () => {
+    // Any client ticks the table forward, so the settling write for one seat
+    // is signed by whoever happened to be looking. If this were self-only, a
+    // player who closed their tab mid-round would wedge the table for
+    // everybody else.
+    await seed('blackjackTables', 'main', table());
+    await seed('users', PLAYER, { coins: 4500, bjBustRound: ROUND, bjBustPaid: 500 });
+    expect(await attempt(as(OTHER), 'users', PLAYER, {
+      coins: 4500, bjLastSettledRound: ROUND,
+    })).toBe('allowed');
+  });
+});
+
 // ── WORD HUNT BOARDS ────────────────────────────────────────────────────────
 
 describe('word hunt boards', () => {

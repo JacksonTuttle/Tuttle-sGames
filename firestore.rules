@@ -441,16 +441,34 @@ service cloud.firestore {
       let t = get(/databases/$(database)/documents/blackjackTables/main).data;
       let oldCoins = before.get('coins', 100);
       let newCoins = after.get('coins', 0);
-      let dCoins = newCoins - oldCoins;
       let round = after.get('bjLastSettledRound', -1);
+      // A BUSTED HAND WAS ALREADY PAID FOR, the instant it busted — see
+      // isValidBustSettlement and settleBustedHand. `lastNetChange` still
+      // carries that hand's full -bet, so the settlement adds the already-taken
+      // amount back and the two cancel.
+      //
+      // Leaving this term out is what wedged the table. The rule refused the
+      // one arithmetic the client can actually produce, the payout transaction
+      // threw, and the client — which treats a failed tick as ordinary
+      // contention — retried it every second forever. The table never left
+      // 'payout', and since only startBettingPhase honours `leavingAfterRound`,
+      // nobody could stand up either.
+      //
+      // It cannot be used to invent coins: bjBustPaid is only ever written
+      // through isValidBustSettlement, which caps it at the bets on hands the
+      // table itself records as bust, and it only counts for the round being
+      // settled.
+      let bustPaid = before.get('bjBustRound', -1) == round ? before.get('bjBustPaid', 0) : 0;
+      let base = oldCoins + bustPaid;
+      let dCoins = newCoins - base;
       return round >= 0 && before.get('bjLastSettledRound', -1) != round
-        && dCoins >= -oldCoins - 10
-        && dCoins <= oldCoins * 120 + 5000
+        && dCoins >= -base - 10
+        && dCoins <= base * 120 + 5000
         && t.phase == 'payout' && t.roundNumber == round
         && (
-          bjSeatSettles(t, 0, uid, oldCoins, newCoins) || bjSeatSettles(t, 1, uid, oldCoins, newCoins) ||
-          bjSeatSettles(t, 2, uid, oldCoins, newCoins) || bjSeatSettles(t, 3, uid, oldCoins, newCoins) ||
-          bjSeatSettles(t, 4, uid, oldCoins, newCoins) || bjSeatSettles(t, 5, uid, oldCoins, newCoins)
+          bjSeatSettles(t, 0, uid, base, newCoins) || bjSeatSettles(t, 1, uid, base, newCoins) ||
+          bjSeatSettles(t, 2, uid, base, newCoins) || bjSeatSettles(t, 3, uid, base, newCoins) ||
+          bjSeatSettles(t, 4, uid, base, newCoins) || bjSeatSettles(t, 5, uid, base, newCoins)
         );
     }
 

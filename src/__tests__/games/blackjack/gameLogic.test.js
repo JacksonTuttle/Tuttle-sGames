@@ -5,7 +5,7 @@ import {
   dealRound, applyPlayerAction, advanceAfterAction, runDealerTurn,
   startBettingPhase, sitDown, standUp, placeBet, joinQueue, leaveQueue,
   placeInsurance, resolveInsurancePhase, sweepStaleSeats, SEAT_PRESENCE_STALE_MS,
-  bustLossForSeat, NUM_SEATS, BET_DENOMINATIONS,
+  bustLossForSeat, NUM_SEATS, BET_DENOMINATIONS, seatsToSettle,
 } from '../../../pages/games/blackjack/utils/gameLogic';
 
 const card = (value, suit = '♠', faceUp = true) => ({ value, suit, faceUp });
@@ -576,5 +576,45 @@ describe('idle seats', () => {
     }
     expect(t.seats[0].uid).toBe('u1');
     expect(t.seats[0].occupied).toBe(true);
+  });
+});
+
+/**
+ * WHO GETS PAID AT THE END OF A ROUND.
+ *
+ * A busted hand is deducted the instant it busts, and the settlement at payout
+ * is what credits it back — `lastNetChange` still carries that hand's full
+ * -bet, so the two cancel. Which means being left out of the payout is not a
+ * no-op for a player who busted: it is that bet, gone, with nothing on screen
+ * to explain it.
+ *
+ * The filter used to be `s.uid && s.lastNetChange`, and zero is falsy.
+ */
+describe('seatsToSettle', () => {
+  const seat = (over = {}) => ({ uid: 'p1', lastNetChange: -500, ...over });
+
+  it('INCLUDES A SEAT THAT CAME OUT EXACTLY LEVEL', () => {
+    // Split, busted one hand, won the other. The most ordinary way to land on
+    // zero, and the case that silently cost a player their bet.
+    expect(seatsToSettle([seat({ lastNetChange: 0 })])).toHaveLength(1);
+  });
+
+  it('includes winners and losers alike', () => {
+    expect(seatsToSettle([
+      seat({ lastNetChange: 750 }), seat({ lastNetChange: -500 }),
+    ])).toHaveLength(2);
+  });
+
+  it('SKIPS A SEAT THAT DID NOT PLAY THIS ROUND', () => {
+    // null is the "did not play" marker startBettingPhase writes — the one
+    // thing that genuinely must not be paid.
+    expect(seatsToSettle([seat({ lastNetChange: null })])).toHaveLength(0);
+    expect(seatsToSettle([seat({ lastNetChange: undefined })])).toHaveLength(0);
+  });
+
+  it('skips empty chairs', () => {
+    expect(seatsToSettle([seat({ uid: null })])).toHaveLength(0);
+    expect(seatsToSettle([])).toHaveLength(0);
+    expect(seatsToSettle(null)).toHaveLength(0);
   });
 });

@@ -690,6 +690,24 @@ export function settleRound(table) {
   };
 }
 
+/**
+ * The seats the payout has to write coins for.
+ *
+ * `lastNetChange` is null for a seat that did not play this round and a NUMBER
+ * — possibly zero — for one that did. That distinction is the whole point of
+ * this function: it was `seats.filter(s => s.uid && s.lastNetChange)`, and a
+ * net of exactly zero is falsy, so a seat that came out level was skipped.
+ *
+ * Skipping looks harmless and is not. A busted hand is deducted the instant it
+ * busts, and the settlement is what adds that back; a player who split, busted
+ * one hand and won the other lands on a net of exactly zero — and so was
+ * dropped from the payout with the bust still taken off them. They were simply
+ * down that bet, permanently, with nothing on screen to say why.
+ */
+export function seatsToSettle(seats) {
+  return (seats || []).filter(s => s.uid && s.lastNetChange != null);
+}
+
 // ── NEXT ROUND ───────────────────────────────────────────────────────────────
 
 export function startBettingPhase(table) {
