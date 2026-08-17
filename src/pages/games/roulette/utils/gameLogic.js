@@ -104,9 +104,31 @@ export function createInitialState() {
   return { bets: [], history: [] };
 }
 
+/** What a bare list of bets adds up to. */
+export function betsTotal(bets) {
+  return (bets || []).reduce((sum, b) => sum + (b.amount || 0), 0);
+}
+
 /** Total coins currently at risk across every live bet. */
 export function totalAtRisk(state) {
-  return state.bets.reduce((sum, b) => sum + b.amount, 0);
+  return betsTotal(state.bets);
+}
+
+/**
+ * Puts a remembered set of bets back on the board — "same bet as last spin".
+ *
+ * The board is swept on every spin (resolveSpin returns `bets: []`), which is
+ * correct — nothing here is a contract bet — but it means re-placing eight
+ * chips across the layout by hand every time you want the same numbers again.
+ *
+ * Copies each entry rather than reusing it, because the remembered list is held
+ * across a spin: handing the same objects back would leave the live board and
+ * the memory of it pointing at one thing, so the next bet placed would appear
+ * to change what "last spin" was.
+ */
+export function rebet(state, bets) {
+  if (!bets?.length) return state;
+  return { ...state, bets: bets.map(b => ({ ...b })) };
 }
 
 /** Places (or adds to) a bet on `zone` — a zone descriptor from

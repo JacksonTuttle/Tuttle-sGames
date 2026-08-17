@@ -12,7 +12,7 @@ import { announce, announceSequence } from '../../../utils/announcer';
 import { getAnnouncerEnabled, setAnnouncerEnabled } from '../../../utils/preferences';
 import { BET_DENOMINATIONS } from '../blackjack/utils/gameLogic';
 import {
-  createInitialState, placeBet, removeBet, clearAllBets, totalAtRisk,
+  createInitialState, placeBet, removeBet, clearAllBets, totalAtRisk, rebet, betsTotal,
   spinWheel, resolveSpin, straightZone, outsideZone, generateCornerZones,
   numberColor, OUTSIDE_LABELS, pocketCallLine,
 } from './utils/gameLogic';
@@ -98,6 +98,10 @@ export default function RouletteGame() {
   const [coinsData, setCoinsData] = useState({ coins: STARTING_COINS, lastBonusDate: null, bonusStreak: 0 });
   const [voiceOn, setVoiceOn] = useState(getAnnouncerEnabled);
   const [showScrollHint, setShowScrollHint] = useState(true);
+  // The last set of bets that actually went to the wheel, kept so it can be
+  // put back with one tap. Captured at SPIN time, because by the time the
+  // spin resolves the board has already been swept.
+  const [lastBets, setLastBets] = useState([]);
   const boardScrollRef = useRef(null);
 
   useEffect(() => {
@@ -143,6 +147,13 @@ export default function RouletteGame() {
   };
 
   const atRisk = totalAtRisk(game);
+  const lastTotal = betsTotal(lastBets);
+  // Offered only on an EMPTY board: that is the moment it is wanted, and it
+  // means the button can never quietly wipe chips somebody just placed by hand.
+  // Also gated on affordability — the last round may have been what emptied
+  // the purse, and a button that cannot be honoured should not be offered.
+  const canRebet = !spinning && atRisk === 0 && lastBets.length > 0
+    && lastTotal > 0 && lastTotal <= coinsData.coins;
   const canAfford = (amount) => atRisk + amount <= coinsData.coins;
   const betAmountFor = (id) => game.bets.find(b => b.id === id)?.amount || 0;
 
@@ -155,6 +166,7 @@ export default function RouletteGame() {
     setGame(g => removeBet(g, id));
   };
   const handleClear = () => { if (!spinning) setGame(g => clearAllBets(g)); };
+  const handleRebet = () => { if (!spinning) setGame(g => rebet(g, lastBets)); };
 
   // The outcome is decided immediately (same fairness/architecture as
   // Craps' DiceRollOverlay) — WheelSpinOverlay is purely the dramatic
@@ -164,6 +176,7 @@ export default function RouletteGame() {
     setSpinning(true);
     playCardDrawSound();
     announceSequence(['No more bets!']);
+    setLastBets(game.bets.map(b => ({ ...b })));
     const pocket = spinWheel();
     const { state: nextState, events, netPayout, staked } = resolveSpin(game, pocket);
     setPendingRoll({ rollId: Math.random(), pocket, events, netPayout, staked, nextState });
@@ -324,7 +337,19 @@ export default function RouletteGame() {
           ))}
         </div>
         <div style={{ display: 'flex', gap: 8 }}>
-          <button className="golf-btn" disabled={spinning || atRisk === 0} onClick={handleClear}>Clear Bets</button>
+          {/*
+            One slot, two buttons, because only ever one of them is any use:
+            Clear Bets does nothing on an empty board and Same Bet does nothing
+            on a full one. Swapping them keeps the row two buttons wide, which
+            matters on a phone where the layout already scrolls sideways.
+          */}
+          {canRebet ? (
+            <button className="golf-btn" onClick={handleRebet}>
+              Same Bet ({lastTotal})
+            </button>
+          ) : (
+            <button className="golf-btn" disabled={spinning || atRisk === 0} onClick={handleClear}>Clear Bets</button>
+          )}
           <button className="golf-btn primary" style={{ flex: 1 }} disabled={spinning || atRisk === 0} onClick={handleSpin}>
             {spinning ? 'Spinning…' : `Spin (${atRisk} at risk)`}
           </button>

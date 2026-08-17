@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   numberColor, straightZone, outsideZone, generateCornerZones, OUTSIDE_KEYS,
   createInitialState, totalAtRisk, placeBet, removeBet, clearAllBets,
-  spinWheel, resolveSpin, PAYOUTS, pocketCallLine,
+  spinWheel, resolveSpin, PAYOUTS, pocketCallLine, rebet, betsTotal,
 } from '../../../pages/games/roulette/utils/gameLogic';
 
 describe('generateCornerZones', () => {
@@ -176,5 +176,95 @@ describe('pocketCallLine', () => {
   it('calls a number with its color', () => {
     expect(pocketCallLine('17')).toBe('17, black!');
     expect(pocketCallLine('1')).toBe('1, red!');
+  });
+});
+
+
+/**
+ * SAME BET AS LAST SPIN.
+ *
+ * The board is swept on every spin — resolveSpin returns `bets: []`, which is
+ * right, since nothing in roulette carries over the way a Craps Pass Line does.
+ * The cost is that anyone playing the same eight numbers every time re-places
+ * eight chips across a sideways-scrolling layout by hand, every single spin.
+ */
+describe('rebet', () => {
+  const swept = () => ({ bets: [], history: [{ pocket: '7', color: 'red' }] });
+  const remembered = [
+    { ...straightZone('7'), amount: 25 },
+    { ...outsideZone(OUTSIDE_KEYS[0]), amount: 50 },
+  ];
+
+  it('PUTS THE WHOLE SET BACK', () => {
+    const next = rebet(swept(), remembered);
+    expect(next.bets).toHaveLength(2);
+    expect(totalAtRisk(next)).toBe(75);
+    expect(next.bets.map(b => b.id).sort()).toEqual(remembered.map(b => b.id).sort());
+  });
+
+  it('leaves the spin history alone', () => {
+    expect(rebet(swept(), remembered).history).toHaveLength(1);
+  });
+
+  it('COPIES THE BETS, so the board and the memory cannot drift into one', () => {
+    // The remembered list outlives the spin. Handing the same objects back
+    // would mean the next chip placed also edited the record of last spin —
+    // and "same bet as last time" would quietly stop meaning that.
+    const next = rebet(swept(), remembered);
+    const after = placeBet(next, straightZone('7'), 100);
+    expect(totalAtRisk(after)).toBe(175);
+    expect(remembered[0].amount, 'the remembered set was mutated').toBe(25);
+    expect(betsTotal(remembered)).toBe(75);
+  });
+
+  it('can be replayed over and over from one memory', () => {
+    // Which is the whole point: spin, rebet, spin, rebet.
+    for (let i = 0; i < 5; i++) {
+      expect(totalAtRisk(rebet(swept(), remembered))).toBe(75);
+    }
+  });
+
+  it('is a no-op with nothing remembered', () => {
+    const board = swept();
+    expect(rebet(board, [])).toBe(board);
+    expect(rebet(board, null)).toBe(board);
+    expect(rebet(board, undefined)).toBe(board);
+  });
+
+  it('REPLACES rather than stacking, so tapping twice is not double the money', () => {
+    // It restores a board; it does not add a round of bets to one.
+    const once = rebet(swept(), remembered);
+    const twice = rebet(once, remembered);
+    expect(totalAtRisk(twice)).toBe(75);
+  });
+
+  it('survives a real spin-and-restore round trip at the same stake', () => {
+    let board = createInitialState();
+    board = placeBet(board, straightZone('17'), 10);
+    board = placeBet(board, outsideZone(OUTSIDE_KEYS[1]), 20);
+    const before = board.bets.map(b => ({ ...b }));
+    const staked = totalAtRisk(board);
+
+    const { state: afterSpin } = resolveSpin(board, '17');
+    expect(afterSpin.bets).toHaveLength(0);
+
+    const again = rebet(afterSpin, before);
+    expect(totalAtRisk(again)).toBe(staked);
+    expect(again.bets.map(b => b.id).sort()).toEqual(board.bets.map(b => b.id).sort());
+  });
+});
+
+describe('betsTotal', () => {
+  it('adds up a bare list, and copes with an empty one', () => {
+    expect(betsTotal([{ amount: 5 }, { amount: 15 }])).toBe(20);
+    expect(betsTotal([])).toBe(0);
+    expect(betsTotal(null)).toBe(0);
+  });
+
+  it('agrees with totalAtRisk', () => {
+    let board = createInitialState();
+    board = placeBet(board, straightZone('3'), 7);
+    board = placeBet(board, straightZone('9'), 11);
+    expect(betsTotal(board.bets)).toBe(totalAtRisk(board));
   });
 });
