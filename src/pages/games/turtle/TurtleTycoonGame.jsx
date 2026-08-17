@@ -286,7 +286,7 @@ export default function TurtleTycoonGame() {
   if (turtle === undefined) {
     return (
       <Screen onBack={() => navigate('/home')}>
-        <div className="tt-empty">Waking him up<LoadingDots /></div>
+        <div className="tt-empty"><LoadingDots label="Waking him up" /></div>
       </Screen>
     );
   }

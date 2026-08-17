@@ -74,6 +74,35 @@ describe('no static loading text anywhere', () => {
       .toEqual([]);
   });
 
+  it('NEVER PUTS TEXT IN FRONT OF IT — that is how you get "Waking him upLoading"', () => {
+    // Reported from a phone: the turtle screen read "Waking him upLoading....".
+    //
+    // LoadingDots carries its OWN label, defaulting to "Loading", so writing
+    // `Waking him up<LoadingDots />` renders both — the screen's own words and
+    // the component's default, run together with no space. It looks like two
+    // strings collided because that is exactly what it is, and it happened
+    // twice (the turtle screen and the coin ledger) because the mistake reads
+    // as perfectly natural JSX.
+    //
+    // Matches only literal text sitting between a `>` and the component ON THE
+    // SAME LINE, so `{loading ? <LoadingDots …>}` and `return <LoadingDots />`
+    // stay clear. The newline exclusion is load-bearing: without it the gap
+    // can run across lines and every correctly-written usage further down a
+    // file gets flagged by whatever tag happened to close above it.
+    const doubled = />[^<>{}\n]*[A-Za-z][^<>{}\n]*<LoadingDots/;
+    const offenders = appFiles.filter(f => doubled.test(fs.readFileSync(f, 'utf8')));
+    expect(offenders,
+      `text before <LoadingDots /> renders twice — pass it as label= instead:\n${offenders.join('\n')}`)
+      .toEqual([]);
+  });
+
+  it('gives every one of them a label worth reading', () => {
+    // A bare <LoadingDots /> is fine — it says "Loading" — but a screen that
+    // knows what it is waiting for should say so.
+    render(<LoadingDots label="Waking him up" intervalMs={100} />);
+    expect(document.body.textContent).toMatch(/^Waking him up\.{1,3}$/);
+  });
+
   it('imports LoadingDots everywhere it is used', () => {
     // Using it without the import is a blank-screen crash, and it only shows
     // up on the exact screen state that renders it — easy to miss by hand.

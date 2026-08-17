@@ -185,7 +185,7 @@ export default function CoinTracker() {
     return (
       <div className="settings-section ct">
         <h2 className="settings-section-label">Admin — Coin Tracker</h2>
-        <div className="ct-empty">Loading the ledger<LoadingDots /></div>
+        <div className="ct-empty"><LoadingDots label="Loading the ledger" /></div>
       </div>
     );
   }
