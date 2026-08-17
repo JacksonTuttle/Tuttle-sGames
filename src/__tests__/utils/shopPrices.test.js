@@ -26,10 +26,20 @@ const NEVER_BUYABLE = [...DARK_MATTER_IDS, ...GOD_IDS];
 const BUYABLE = SHOP_ITEMS.filter(i => !NEVER_BUYABLE.includes(i.id));
 
 function rulesPrices() {
-  const block = rules.match(/function shopItemPrices\(\)\s*\{(.*?)\n {4}\}/s);
-  expect(block, 'shopItemPrices() not found in firestore.rules').toBeTruthy();
+  // BOTH TABLES. The prices live in two maps rather than one because a
+  // hundred pieces of animal kit added to a single map put every purchase in
+  // the game over Firestore's expression budget — and a budget failure reads
+  // as a denial, so the shop stopped selling anything at all. isValidShopPurchase
+  // picks between them by id, so an item priced in either is priced.
+  //
+  // Reading only the first would have made this file report a hundred missing
+  // prices that are not missing, which is the same as it reporting nothing.
   const out = {};
-  for (const m of block[1].matchAll(/'([^']+)'\s*:\s*(\d+)/g)) out[m[1]] = Number(m[2]);
+  for (const name of ['shopItemPrices', 'animalGearPrices']) {
+    const block = rules.match(new RegExp(`function ${name}\\(\\)\\s*\\{(.*?)\\n {4}\\}`, 's'));
+    expect(block, `${name}() not found in firestore.rules`).toBeTruthy();
+    for (const m of block[1].matchAll(/'([^']+)'\s*:\s*(\d+)/g)) out[m[1]] = Number(m[2]);
+  }
   return out;
 }
 

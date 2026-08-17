@@ -17,6 +17,9 @@ import { ballMaterialProps } from '../pages/games/dailyGolf/scene/ballTexture';
 import { TRAIL_PREVIEW } from '../pages/games/dailyGolf/scene/trailColors';
 import { CARD_BACK_CLASSES } from './cardBacks';
 import { boardFor } from '../pages/games/wordHunt/utils/boards';
+import Turtle from './Turtle';
+import Tiger from './Tiger';
+import { isGearSlot } from '../utils/animalGear';
 
 // The default R3F camera only points at the origin on resize, which these
 // fixed-size preview boxes never trigger — aim it explicitly, once.
@@ -332,6 +335,21 @@ export default function ItemPreview({ item, priority = false }) {
     return (
       <div className="shop-prev">
         <span className="shop-name-demo">You <span className="shop-tag-badge">{item.name.toUpperCase()}</span></span>
+      </div>
+    );
+  }
+  // The turtle's and the tiger's kit. Shown ON the animal rather than as an
+  // emoji, because that is the entire thing being bought — a hat you cannot see
+  // on a head is a name and a price. The real components, not an approximation
+  // of them, so the card cannot drift from what you get.
+  if (isGearSlot(item.type)) {
+    const animal = item.type.startsWith('tiger') ? 'tiger' : 'turtle';
+    const equipped = { [item.type]: item.id };
+    return (
+      <div className="shop-prev shop-prev-gear">
+        {animal === 'tiger'
+          ? <Tiger coat="amber" mood="idle" size={110} equipped={equipped} />
+          : <Turtle color="moss" pattern="plates" mood="idle" size={110} equipped={equipped} />}
       </div>
     );
   }

@@ -965,8 +965,14 @@ describe('the admin test panel', () => {
     fireEvent.click(screen.getByText(/Test panel/));
     await waitFor(() => expect(document.querySelector('.tt-admin-btn')).toBeTruthy());
     for (const g of realAdmin.ADMIN_GROUPS) expect(body()).toMatch(new RegExp(g));
+    // BOTH lists. The panel renders the turtle's actions and the kit ones, and
+    // they are separate exports because turtleAdmin holds an invariant the kit
+    // grant cannot satisfy — it writes the user document, where the inventory
+    // lives. Counting only one list would let the other silently vanish.
+    const gearAdmin = await import('../../utils/gearAdmin');
     expect(document.querySelectorAll('.tt-admin-btn').length)
-      .toBe(realAdmin.ADMIN_ACTIONS.length);
+      .toBe(realAdmin.ADMIN_ACTIONS.length + gearAdmin.GEAR_ADMIN_ACTIONS.length);
+    for (const a of gearAdmin.GEAR_ADMIN_ACTIONS) expect(body()).toContain(a.label);
   });
 
   /**

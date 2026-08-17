@@ -141,6 +141,59 @@ service cloud.firestore {
       };
     }
 
+    /**
+     * THE ANIMALS' KIT, PRICED IN A MAP OF ITS OWN — and the split is not
+     * tidiness, it is Firestore's thousand-expression budget.
+     *
+     * A hundred entries added to shopItemPrices() put every purchase in the
+     * game over it, and a budget failure reads as a denial: the shop simply
+     * stopped selling anything. Building one map or the other, never both, puts
+     * the cost back where it was.
+     *
+     * Routing is by id, which is safe because every one of the hundred begins
+     * `tg_` or `tgr_` and nothing else in the catalogue does — a test holds the
+     * two files to that, since a gear item named outside the pattern would fall
+     * through to the other table, not be found, and be unbuyable.
+     */
+    function animalGearPrices() {
+      return {
+        // ── The turtle's kit — see src/utils/animalGear.js ──
+        'tg_hat_straw': 1600, 'tg_hat_deck': 2100, 'tg_hat_rag': 2600, 'tg_hat_shell': 4200,
+        'tg_hat_tricorn': 5200, 'tg_hat_chef': 5800, 'tg_hat_drover': 6400, 'tg_hat_mariner': 15000,
+        'tg_hat_raider': 18000, 'tg_hat_prop': 22000, 'tg_hat_archmage': 34000, 'tg_hat_coral': 60000,
+        'tg_face_tide': 1500, 'tg_face_chart': 2200, 'tg_face_scar': 2700, 'tg_face_visor': 4400,
+        'tg_face_snorkel': 5000, 'tg_face_patch': 6800, 'tg_face_bandit': 7600, 'tg_face_monocle': 12000,
+        'tg_face_paint': 16000, 'tg_face_mask': 20000, 'tg_face_abyss': 42000, 'tg_face_leviathan': 260000,
+        'tg_held_bat': 1700, 'tg_held_rod': 2400, 'tg_held_pistol': 3200, 'tg_held_harpoon': 4600,
+        'tg_held_torch': 5400, 'tg_held_cutlass': 7200, 'tg_held_axe': 8800, 'tg_held_trident': 14000,
+        'tg_held_bow': 17000, 'tg_held_wand': 21000, 'tg_held_blunder': 24000, 'tg_held_hammer': 38000,
+        'tg_held_katana': 75000, 'tg_held_flag': 100000, 'tg_body_pack': 1900, 'tg_body_scarf': 2800,
+        'tg_body_barnacle': 3300, 'tg_body_navcape': 4800, 'tg_body_quiver': 6000, 'tg_body_carapace': 9200,
+        'tg_body_kelp': 3400, 'tg_body_sail': 7400, 'tg_body_wings': 19000, 'tg_body_jet': 23000,
+        'tg_body_admiral': 55000, 'tg_body_void': 380000,
+        // ── The tiger's kit ──
+        'tgr_hat_cap': 1600, 'tgr_hat_band': 2400, 'tgr_hat_helm': 4400, 'tgr_hat_horns': 5600,
+        'tgr_hat_drover': 6200, 'tgr_hat_antler': 8600, 'tgr_hat_crown': 13500, 'tgr_hat_phones': 16500,
+        'tgr_hat_top': 19500, 'tgr_hat_crab': 23000, 'tgr_hat_wizard': 36000, 'tgr_hat_halo': 82000,
+        'tgr_face_shades': 1500, 'tgr_face_scar': 2300, 'tgr_face_stache': 2900, 'tgr_face_paint': 4200,
+        'tgr_face_patch': 5400, 'tgr_face_bandit': 6600, 'tgr_face_visor': 8200, 'tgr_face_nerd': 11500,
+        'tgr_face_domino': 15500, 'tgr_face_monocle': 21000, 'tgr_face_glow': 44000, 'tgr_face_void': 290000,
+        'tgr_held_bat': 1800, 'tgr_held_torch': 2500, 'tgr_held_spear': 3300, 'tgr_held_pistol': 4400,
+        'tgr_held_axe': 5900, 'tgr_held_bow': 7400, 'tgr_held_sword': 9400, 'tgr_held_shotgun': 14500,
+        'tgr_held_hammer': 17500, 'tgr_held_katana': 20500, 'tgr_held_trident': 24000, 'tgr_held_wand': 40000,
+        'tgr_held_flag': 70000, 'tgr_held_rod': 110000, 'tgr_body_scarf': 1900, 'tgr_body_pack': 2600,
+        'tgr_body_quiver': 3200, 'tgr_body_cape': 4600, 'tgr_body_spikes': 6800, 'tgr_body_armour': 9600,
+        'tgr_body_hide': 3300, 'tgr_body_kit': 8400, 'tgr_body_jet': 18500, 'tgr_body_wings': 22500,
+        'tgr_body_kingcape': 65000, 'tgr_body_voidmail': 420000
+      };
+    }
+
+    /** Whichever table can price this id. The conditional is lazy, so only one
+     *  of the two maps is ever built. */
+    function priceTableFor(id) {
+      return id.matches('^tgr?_.*') ? animalGearPrices() : shopItemPrices();
+    }
+
     // Every per-player score doc is keyed `{period}_{uid}`, but validating
     // only the `uid` FIELD let anyone write to somebody else's key: pass your
     // own uid in the body and target `2026-08-07_<victim>` and their score is
@@ -255,7 +308,7 @@ service cloud.firestore {
       // Bound ONCE — the catalog map is ~90 entries and building it costs
       // real evaluation budget, so calling shopItemPrices() twice (once to
       // test membership, once to read the price) is not affordable.
-      let prices = shopItemPrices();
+      let prices = priceTableFor(bought);
       return newInv.size() == oldInv.size() + 1
         && !(bought in oldInv)
         && bought in prices
@@ -316,7 +369,18 @@ service cloud.firestore {
         && equipSlotOk(after, inv, 'profileFrame')
         && equipSlotOk(after, inv, 'profileBanner')
         && equipSlotOk(after, inv, 'tag')
-        && equipSlotOk(after, inv, 'wordBoard');
+        && equipSlotOk(after, inv, 'wordBoard')
+        // The turtle's and the tiger's kit — four slots each, so a shotgun and
+        // a top hat are not alternatives. Same clause as every slot above:
+        // null, or something the inventory actually holds.
+        && equipSlotOk(after, inv, 'turtleHat')
+        && equipSlotOk(after, inv, 'turtleFace')
+        && equipSlotOk(after, inv, 'turtleHeld')
+        && equipSlotOk(after, inv, 'turtleBody')
+        && equipSlotOk(after, inv, 'tigerHat')
+        && equipSlotOk(after, inv, 'tigerFace')
+        && equipSlotOk(after, inv, 'tigerHeld')
+        && equipSlotOk(after, inv, 'tigerBody');
     }
 
     // Daily bonus: coins must move by exactly the streak's payout and the

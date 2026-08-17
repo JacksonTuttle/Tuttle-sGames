@@ -16,6 +16,7 @@ import { auth } from '../../../firebase';
 import { isGuest } from '../../../utils/guest';
 import { isAdmin } from '../../../utils/admin';
 import { listenUserCoins, STARTING_COINS } from '../../../utils/coins';
+import { equipItem } from '../../../utils/shop';
 import { setActiveGame, clearActiveGame } from '../../../utils/friends';
 import RulesButton from '../../../components/RulesButton';
 import ConfirmModal from '../../../components/ConfirmModal';
@@ -26,6 +27,7 @@ import EscapeGame from './EscapeGame';
 import SpinWheel, { SPIN_MS } from './SpinWheel';
 import TurtleTutorial from './TurtleTutorial';
 import HuntTab from './HuntTab';
+import GearCloset from '../../../components/GearCloset';
 import {
   TRACKS, SHELL_COLORS, PATTERNS, MAX_RANK, MAX_NAME_LEN,
   listenTurtle, createTurtle, customizeTurtle, collectSatchel, startQuest,
@@ -48,6 +50,7 @@ import {
   foundCosmetics, lifetimeOf,
 } from '../../../utils/turtleRewards';
 import { ADMIN_ACTIONS, ADMIN_GROUPS } from '../../../utils/turtleAdmin';
+import { GEAR_ADMIN_ACTIONS } from '../../../utils/gearAdmin';
 import {
   ARTIFACTS, foundArtifacts, hasArtifact, artifactBlockedReason, msUntilReady,
 } from '../../../utils/turtleArtifacts';
@@ -415,7 +418,7 @@ export default function TurtleTycoonGame() {
       {/* ── The turtle, and what he is doing ────────────────────────────── */}
       <div className="tt-stage">
         <Turtle color={turtle.color} pattern={turtle.pattern} mood={mood} size={190}
-          gear={gearTier(turtle).id} />
+          gear={gearTier(turtle).id} equipped={userDoc.equipped} />
         <div className="tt-name">{turtle.name}</div>
         <div className="tt-tier">{gearTier(turtle).name} · {gearTier(turtle).total}/40</div>
         <div className="tt-sub">
@@ -580,7 +583,10 @@ export default function TurtleTycoonGame() {
         <Artifacts turtle={turtle} now={now} busy={busy} onUse={doArtifact} />
       )}
 
-      {tab === 'look' && <Looks turtle={turtle} uid={uid} onSaved={() => say('Looking good')} />}
+      {tab === 'look' && (
+        <Looks turtle={turtle} uid={uid} userDoc={userDoc} say={say}
+          onSaved={() => say('Looking good')} />
+      )}
 
       <button className="tt-btn tt-tour-btn" onClick={() => setTour(true)}>
         📖 Play the walkthrough again
@@ -751,13 +757,22 @@ function Swatches({ color, pattern, setColor, setPattern, found = [] }) {
 }
 
 /** Renaming and repainting an existing turtle. */
-function Looks({ turtle, uid, onSaved }) {
+function Looks({ turtle, uid, userDoc, say, onSaved }) {
   const [name, setName] = useState(turtle.name);
   const [color, setColor] = useState(turtle.color);
   const [pattern, setPattern] = useState(turtle.pattern);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState(null);
   const dirty = name !== turtle.name || color !== turtle.color || pattern !== turtle.pattern;
+
+  /** Bought kit is on the USER document, not the turtle's, because that is
+   *  where the inventory it must be owned from lives. */
+  const equip = async (slot, itemId) => {
+    setBusy(true);
+    try { await equipItem(uid, slot, itemId); }
+    catch (e) { say(e?.message || 'Could not equip that'); }
+    setBusy(false);
+  };
 
   const save = async () => {
     setBusy(true);
@@ -780,6 +795,23 @@ function Looks({ turtle, uid, onSaved }) {
         {foundCosmetics(turtle).length} of {RARE_COSMETICS.length} rare looks found.
         Locked ones turn up in chests out on the road — coins cannot buy them.
       </div>
+
+      {/* The other half of looking like something: kit that is BOUGHT rather
+          than found. Deliberately below the found looks and clearly separated,
+          because the two are different economies and telling them apart is
+          most of what makes the found ones worth finding. */}
+      <div className="tt-teach-title gc-heading">Kit</div>
+      <GearCloset
+        animal="turtle"
+        inventory={userDoc?.inventory || []}
+        equipped={userDoc?.equipped || {}}
+        onEquip={equip}
+        busy={busy}
+        preview={(
+          <Turtle color={color} pattern={pattern} mood="idle" size={150}
+            gear={gearTier(turtle).id} equipped={userDoc?.equipped} />
+        )}
+      />
     </div>
   );
 }
@@ -868,13 +900,16 @@ function AdminPanel({ uid, turtle, say }) {
         <>
           <div className="tt-note">
             Writes turtle states directly. No coins move — payouts still go the
-            ordinary way, through the ordinary limits.
+            ordinary way, through the ordinary limits. The Kit row is the one
+            exception: bought cosmetics live in the inventory on your user
+            document, so those two write there instead.
           </div>
-          {ADMIN_GROUPS.map(group => (
+          {[...ADMIN_GROUPS, ...new Set(GEAR_ADMIN_ACTIONS.map(a => a.group))].map(group => (
             <div key={group} className="tt-admin-group">
               <div className="tt-admin-label">{group}</div>
               <div className="tt-admin-row">
-                {ADMIN_ACTIONS.filter(a => a.group === group).map(a => (
+                {[...ADMIN_ACTIONS, ...GEAR_ADMIN_ACTIONS]
+                  .filter(a => a.group === group).map(a => (
                   <button key={a.id} className="tt-admin-btn" disabled={busy === a.id}
                     onClick={() => run(a)}>
                     {a.label}

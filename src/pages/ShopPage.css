@@ -688,3 +688,12 @@
   opacity: 1;
   color: #f0b866;
 }
+
+/* The animals, previewed wearing one piece. Centred and clipped so a long
+   weapon cannot push the card wider than its neighbours. */
+.shop-prev-gear {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}

@@ -2062,6 +2062,93 @@ describe('the turtle', () => {
 // The tycoon's active limb, on the same document as its passive one. The
 // combat is not verified and cannot be — a tap has no server-visible clock —
 // so the whole of its security is two numbers on the user document.
+/**
+ * THE ANIMALS' KIT — a hundred bought cosmetics across eight equip slots.
+ *
+ * Nothing about them is a new mechanism: they are ordinary shop items, so the
+ * purchase rule and the equip rule are the ones that already existed. What IS
+ * new is eight more slots on `isValidEquip` and a hundred more entries in
+ * `shopItemPrices`, both on the user document — whose dispatcher has twice hit
+ * Firestore's thousand-expression budget. So the case that matters most here is
+ * the dullest one: that an ordinary equip still goes through at all.
+ */
+describe('the turtle\'s and the tiger\'s kit', () => {
+  const OWNED = ['tg_hat_tricorn', 'tgr_held_shotgun', 'tg_body_navcape'];
+
+  it('EQUIPS SOMETHING THE INVENTORY HOLDS', async () => {
+    await seed('users', PLAYER, { coins: 500, inventory: OWNED, equipped: {} });
+    expect(await attempt(as(PLAYER), 'users', PLAYER, {
+      'equipped.turtleHat': 'tg_hat_tricorn',
+    })).toBe('allowed');
+  });
+
+  it('REFUSES TO EQUIP SOMETHING NOBODY OWNS', async () => {
+    await seed('users', PLAYER, { coins: 500, inventory: OWNED, equipped: {} });
+    expect(await attempt(as(PLAYER), 'users', PLAYER, {
+      'equipped.turtleHat': 'tg_hat_coral',
+    })).toBe('denied');
+  });
+
+  it('guards every one of the eight slots, not just the first', async () => {
+    // Eight near-identical clauses is exactly the shape where one gets left
+    // out, and a single unguarded slot means any item in the game can be worn
+    // in it without owning it.
+    const slots = [
+      ['turtleHat', 'tg_hat_coral'], ['turtleFace', 'tg_face_leviathan'],
+      ['turtleHeld', 'tg_held_katana'], ['turtleBody', 'tg_body_void'],
+      ['tigerHat', 'tgr_hat_halo'], ['tigerFace', 'tgr_face_void'],
+      ['tigerHeld', 'tgr_held_flag'], ['tigerBody', 'tgr_body_voidmail'],
+    ];
+    for (const [slot, unowned] of slots) {
+      await seed('users', PLAYER, { coins: 500, inventory: OWNED, equipped: {} });
+      expect(await attempt(as(PLAYER), 'users', PLAYER, { [`equipped.${slot}`]: unowned }),
+        `${slot} let an unowned item through`).toBe('denied');
+    }
+  });
+
+  it('lets a slot be emptied', async () => {
+    await seed('users', PLAYER, {
+      coins: 500, inventory: OWNED, equipped: { turtleHat: 'tg_hat_tricorn' },
+    });
+    expect(await attempt(as(PLAYER), 'users', PLAYER, {
+      'equipped.turtleHat': null,
+    })).toBe('allowed');
+  });
+
+  it('BUYS ONE AT THE CATALOGUE PRICE, and refuses any other number', async () => {
+    // A hundred prices were added to shopItemPrices. One missing or wrong stops
+    // the write that grants the item — so the player pays and gets nothing.
+    await seed('users', PLAYER, { coins: 500000, inventory: [] });
+    expect(await attempt(as(PLAYER), 'users', PLAYER, {
+      coins: increment(-5200), inventory: ['tg_hat_tricorn'],
+    })).toBe('allowed');
+    await seed('users', PLAYER, { coins: 500000, inventory: [] });
+    expect(await attempt(as(PLAYER), 'users', PLAYER, {
+      coins: increment(-100), inventory: ['tg_hat_tricorn'],
+    })).toBe('denied');
+  });
+
+  it('prices the dearest and the cheapest of them, at both ends of the hundred', async () => {
+    for (const [id, price] of [['tg_face_tide', 1500], ['tgr_body_voidmail', 420000]]) {
+      await seed('users', PLAYER, { coins: 900000, inventory: [] });
+      expect(await attempt(as(PLAYER), 'users', PLAYER, {
+        coins: increment(-price), inventory: [id],
+      }), `${id} is not priced in the rules`).toBe('allowed');
+    }
+  });
+
+  it('STILL LETS AN ORDINARY EQUIP THROUGH — the budget case', async () => {
+    // Eight more clauses on a dispatcher that has run out of Firestore's
+    // expression budget twice before. A budget failure reads as a denial, so
+    // this is the canary: an equip of the OLDEST slot, which is evaluated
+    // after all eight of the new ones.
+    await seed('users', PLAYER, { coins: 500, inventory: ['car_usa'], equipped: {} });
+    expect(await attempt(as(PLAYER), 'users', PLAYER, {
+      'equipped.carSkin': 'car_usa',
+    })).toBe('allowed');
+  });
+});
+
 describe('the hunt', () => {
   // Its own turtle fixture: this block sits outside the turtle's describe, so
   // `hatched` is not in scope here. Sharing it by hoisting would tangle two

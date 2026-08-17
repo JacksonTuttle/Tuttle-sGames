@@ -328,8 +328,21 @@ describe('Dark Matter', () => {
   it('never reaches a shelf, on any day of two years', () => {
     // The rarest set in the game. Buyable on the right morning, it stops
     // being that.
+    //
+    // SWEPT OVER THE TYPES DARK MATTER ACTUALLY BELONGS TO, not all of them.
+    // It used to walk every rotating type, which was the same assertion and
+    // fifteen times the work once the turtle's and the tiger's eight slots
+    // joined the rotation — two years times seventeen types, to prove
+    // something about two items that can only ever appear in two of them. The
+    // list is derived, so a Dark Matter piece of a NEW type is swept too
+    // rather than being quietly skipped.
+    const dmTypes = [...new Set(
+      DARK_MATTER_IDS.map(id => SHOP_ITEMS.find(i => i.id === id)?.type)
+    )].filter(t => ROTATING_TYPES.includes(t));
+    expect(dmTypes.length, 'nothing to sweep — this would pass vacuously')
+      .toBeGreaterThan(0);
     for (const day of dates(730)) {
-      for (const type of ROTATING_TYPES) {
+      for (const type of dmTypes) {
         for (const item of dailyShopFor(type, day)) {
           expect(DARK_MATTER_IDS, `${item.id} on sale ${day}`).not.toContain(item.id);
         }

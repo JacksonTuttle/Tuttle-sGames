@@ -39,12 +39,23 @@ const { SHOP_ITEMS, EQUIP_SLOTS, TYPE_LABELS } = await import('../../utils/shop'
 
 const rules = fs.readFileSync('firestore.rules', 'utf8');
 
-/** The price map, straight out of the rules text. */
+/**
+ * The price maps, straight out of the rules text — BOTH of them.
+ *
+ * There are two because a hundred pieces of animal kit added to the single map
+ * put every purchase in the game over Firestore's expression budget, and a
+ * budget failure reads as a denial: the shop simply stopped selling anything.
+ * isValidShopPurchase now picks a table by id, so an item priced in either one
+ * is priced. Parsing only the first would have this file report a hundred
+ * missing prices that are not missing — which is the same as reporting nothing.
+ */
 const rulePrices = (() => {
-  const body = /function shopItemPrices\(\)\s*\{\s*return\s*\{([\s\S]*?)\n\s*\};/.exec(rules);
-  if (!body) throw new Error('could not find shopItemPrices() in firestore.rules');
   const out = {};
-  for (const m of body[1].matchAll(/'([A-Za-z0-9_]+)'\s*:\s*(\d+)/g)) out[m[1]] = Number(m[2]);
+  for (const name of ['shopItemPrices', 'animalGearPrices']) {
+    const body = new RegExp(`function ${name}\\(\\)\\s*\\{\\s*return\\s*\\{([\\s\\S]*?)\\n\\s*\\};`).exec(rules);
+    if (!body) throw new Error(`could not find ${name}() in firestore.rules`);
+    for (const m of body[1].matchAll(/'([A-Za-z0-9_]+)'\s*:\s*(\d+)/g)) out[m[1]] = Number(m[2]);
+  }
   return out;
 })();
 

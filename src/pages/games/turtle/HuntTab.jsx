@@ -24,6 +24,8 @@
  */
 import { useState, useEffect, useRef, useCallback } from 'react';
 import Tiger from '../../../components/Tiger';
+import GearCloset from '../../../components/GearCloset';
+import { equipItem } from '../../../utils/shop';
 import {
   TRACKS, MAX_RANK, MAX_NAME_LEN,
   createTiger, claimCoins, upgradeTrack, huntAwake,
@@ -193,6 +195,13 @@ export default function HuntTab({ uid, turtle, coins, userDoc, say }) {
    *  a pile still in hand was earned by a tiger that is about to stop existing
    *  at that strength — and after the write the day's budget shrinks, which
    *  would leave it unbankable. */
+  const equip = async (slot, itemId) => {
+    setBusy(true);
+    try { await equipItem(uid, slot, itemId); }
+    catch (e) { say(e?.message || 'Could not equip that'); }
+    setBusy(false);
+  };
+
   const doHuntPrestige = async () => {
     setAskPrestige(false);
     setBusy(true);
@@ -222,7 +231,8 @@ export default function HuntTab({ uid, turtle, coins, userDoc, say }) {
   return (
     <div className="hunt">
       <div className="tg-arena">
-        <Tiger coat="amber" mood={striking ? 'strike' : 'hunt'} size={150} />
+        <Tiger coat="amber" mood={striking ? 'strike' : 'hunt'} size={150}
+          equipped={userDoc?.equipped} />
         <div className="tg-foe-name">{foe.name}</div>
         <button className="tg-foe" onClick={onTap} aria-label={`Strike the ${foe.name}`}>
           <span className="tg-foe-icon">{foe.icon}</span>
@@ -287,7 +297,7 @@ export default function HuntTab({ uid, turtle, coins, userDoc, say }) {
       )}
 
       <div className="hunt-views">
-        {[['fight', 'Fight'], ['upgrades', 'Claws'], ['guide', 'Guide']].map(([k, label]) => (
+        {[['fight', 'Fight'], ['upgrades', 'Claws'], ['kit', 'Kit'], ['guide', 'Guide']].map(([k, label]) => (
           <button key={k} className={`tt-tab ${view === k ? 'on' : ''}`} onClick={() => setView(k)}>
             {label}
           </button>
@@ -386,6 +396,19 @@ export default function HuntTab({ uid, turtle, coins, userDoc, say }) {
             </p></div>
           </div>
         </>
+      )}
+
+      {view === 'kit' && (
+        <div className="tt-panel">
+          <GearCloset
+            animal="tiger"
+            inventory={userDoc?.inventory || []}
+            equipped={userDoc?.equipped || {}}
+            onEquip={equip}
+            busy={busy}
+            preview={<Tiger coat="amber" mood="idle" size={150} equipped={userDoc?.equipped} />}
+          />
+        </div>
       )}
 
       {view === 'upgrades' && (

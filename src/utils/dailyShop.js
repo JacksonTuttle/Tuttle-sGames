@@ -44,6 +44,7 @@
  * the Word Hunt board.
  */
 import { SHOP_ITEMS } from './shop';
+import { GEAR_SLOTS } from './animalGear';
 
 /** How many of each type are buyable on a given day. */
 export const SHOP_SLOTS_PER_TYPE = 5;
@@ -63,6 +64,11 @@ export const SHOP_SLOTS_PER_TYPE = 5;
 export const ROTATING_TYPES = [
   'carSkin', 'golfBall', 'golfTrail', 'holeExplosion',
   'cardBack', 'profileFrame', 'profileBanner', 'tag', 'wordBoard',
+  // The turtle's and the tiger's kit, eight slots of it. They rotate like
+  // everything else — a hundred pieces behind a five-a-day shelf is what makes
+  // opening the shop worth doing, and it is the only route to most of them
+  // that does not involve a loot box.
+  ...GEAR_SLOTS,
 ];
 
 export const isRotatingType = (type) => ROTATING_TYPES.includes(type);

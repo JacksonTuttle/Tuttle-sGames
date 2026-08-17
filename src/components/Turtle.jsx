@@ -34,16 +34,49 @@
  * Reduced motion turns all of it off — he still reads perfectly still.
  */
 import { colorById } from '../utils/turtle';
+import { GearPiece } from './gearArt';
+import { wornBy } from '../utils/animalGear';
 import './Turtle.css';
 
 /** Each gear tier keeps everything below it, so he accumulates kit rather than
  *  swapping outfits. Order matters — see `has` below. */
 const GEAR_ORDER = ['plain', 'hat', 'goggles', 'pack', 'jet'];
 
+/**
+ * WHERE BOUGHT KIT ATTACHES, which is the only thing this drawing knows about
+ * the hundred cosmetics in utils/animalGear.js.
+ *
+ * Every shape is drawn in its own space with the origin at its attach point
+ * (see components/gearArt.jsx), so all that is needed here is the point and the
+ * scale. Get the point wrong and a hat floats beside his head; get the scale
+ * wrong and a rifle leaves the frame. Both are checked by a test, because "it
+ * renders" and "it renders in the right place" are different claims.
+ *
+ * The head is an ellipse at (182, 70) with rx 30 / ry 26, so its crown is at
+ * y = 44 and the eye line at y = 62. The shell's top is around y = 44 at
+ * x = 86, and the near front flipper is at (146, 128).
+ */
+const ANCHOR = {
+  hat:  'translate(181 47) scale(0.80)',
+  // Smaller and a shade left of the eye. At full size a pair of shades spans
+  // wider than his head does and hangs off the side of his face.
+  face: 'translate(187 63) scale(0.70)',
+  // ON the near front flipper (146, 128), not above it. Floating an inch clear
+  // of the hand reads as a weapon nobody is holding.
+  held: 'translate(149 131) scale(0.70)',
+  // ON the shell rather than over its top edge. The shell's top is y = 38, so
+  // a pack centred any higher hovers above his back.
+  body: 'translate(88 60) scale(0.80)',
+};
+
 export default function Turtle({
   color = 'moss', pattern = 'plates', mood = 'idle', size = 160, gear = 'plain',
+  equipped = null,
 }) {
   const c = colorById(color);
+  // Already in paint order — back, then held, then hat, then face — so this
+  // renders in the order it comes. A cape drawn after a face covers the face.
+  const worn = wornBy('turtle', equipped);
   const has = (id) => GEAR_ORDER.indexOf(gear) >= GEAR_ORDER.indexOf(id);
   const shellDark = darken(c.shell, 32);
   const skinDark = darken(c.skin, 26);
@@ -94,6 +127,14 @@ export default function Turtle({
             stroke={skinDark} strokeWidth="2.5" transform="rotate(14 146 128)" />
         </g>
 
+        {/* Bought kit that lives on the BODY, drawn before the head so a pack
+            or a cape can never sit over his face. */}
+        {worn.filter(i => i.slot === 'body' || i.slot === 'held').map(item => (
+          <g key={item.id} transform={ANCHOR[item.slot]}>
+            <GearPiece slot={item.slot} shape={item.shape} palette={item.palette} />
+          </g>
+        ))}
+
         {/* 6 — the head, ON TOP, where a head belongs */}
         <g className="tt-head">
           <ellipse cx="182" cy="70" rx="30" ry="26" fill={`url(#sk-${color})`}
@@ -128,6 +169,15 @@ export default function Turtle({
               <path d="M161 44 h42" stroke="#a4854c" strokeWidth="2.5" opacity="0.8" />
             </g>
           )}
+
+          {/* Bought hats and faces ride INSIDE the head group, so they crane
+              and breathe with him instead of hovering where they were — the
+              same reason the earned goggles and hat do. */}
+          {worn.filter(i => i.slot === 'hat' || i.slot === 'face').map(item => (
+            <g key={item.id} transform={ANCHOR[item.slot]}>
+              <GearPiece slot={item.slot} shape={item.shape} palette={item.palette} />
+            </g>
+          ))}
         </g>
 
         {/* The pack sits on the shell and the jet hangs off the back, so both

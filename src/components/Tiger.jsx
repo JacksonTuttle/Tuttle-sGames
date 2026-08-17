@@ -23,6 +23,8 @@
  * doing rather than to a feeling: `idle` breathes, `hunt` leans forward and
  * lashes his tail, `strike` is the one-frame lunge a tap triggers.
  */
+import { GearPiece } from './gearArt';
+import { wornBy } from '../utils/animalGear';
 import './Tiger.css';
 
 /** Coat colours. Two of them, because the whole animal is drawn from a base
@@ -39,8 +41,30 @@ const COATS = {
 const COAT_IDS = Object.keys(COATS);
 void COAT_IDS;
 
-export default function Tiger({ coat = 'amber', mood = 'idle', size = 160 }) {
+/**
+ * WHERE BOUGHT KIT ATTACHES. Same contract as the turtle's — every shape is
+ * drawn with the origin at its attach point, so all this supplies is the point
+ * and the scale.
+ *
+ * His head is an ellipse at (199, 70) with rx 40 / ry 35, so the crown is at
+ * y = 35 and the eye line at y = 65. He has EARS above that, which is why hats
+ * sit a shade lower and wider than the turtle's — a cap perched above the ears
+ * reads as floating. The body is centred at (112, 104) and the near front leg
+ * at (151, 116).
+ */
+const ANCHOR = {
+  hat:  'translate(199 40) scale(1.02)',
+  face: 'translate(199 64) scale(1.00)',
+  // Down at the paw. The near front leg runs from y = 116 to y = 162, so a
+  // grip at its top reads as carried rather than as hovering over his back.
+  held: 'translate(156 128) scale(0.85)',
+  body: 'translate(108 82) scale(0.92)',
+};
+
+export default function Tiger({ coat = 'amber', mood = 'idle', size = 160, equipped = null }) {
   const c = COATS[coat] || COATS.amber;
+  // Already in paint order — back, held, hat, face.
+  const worn = wornBy('tiger', equipped);
   return (
     <svg
       className={`tiger tiger-${mood}`}
@@ -96,6 +120,14 @@ export default function Tiger({ coat = 'amber', mood = 'idle', size = 160 }) {
         <rect x="140" y="116" width="22" height="46" rx="10" />
       </g>
 
+      {/* Bought kit on the BODY, drawn before the head so a pack or a cape can
+          never end up over his face. */}
+      {worn.filter(i => i.slot === 'body' || i.slot === 'held').map(item => (
+        <g key={item.id} transform={ANCHOR[item.slot]}>
+          <GearPiece slot={item.slot} shape={item.shape} palette={item.palette} />
+        </g>
+      ))}
+
       {/* 5. HEAD. */}
       <g className="tiger-head">
         {/* Ears first, so the head's own outline sits over their base. */}
@@ -141,6 +173,14 @@ export default function Tiger({ coat = 'amber', mood = 'idle', size = 160 }) {
           <path d="M180 84 l-20 -4 M180 89 l-20 3" />
           <path d="M222 84 l20 -4 M222 89 l20 3" />
         </g>
+
+        {/* Hats and faces ride INSIDE the head group, so they lunge with him on
+            a strike instead of hovering where they were. */}
+        {worn.filter(i => i.slot === 'hat' || i.slot === 'face').map(item => (
+          <g key={item.id} transform={ANCHOR[item.slot]}>
+            <GearPiece slot={item.slot} shape={item.shape} palette={item.palette} />
+          </g>
+        ))}
       </g>
     </svg>
   );

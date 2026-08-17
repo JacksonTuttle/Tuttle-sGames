@@ -16,6 +16,7 @@ import { db } from '../firebase';
 import { isGuest } from './guest';
 import { ownedIncludingListed } from './escrow';
 import { LOOT_ITEMS } from './lootItems';
+import { ANIMAL_GEAR, GEAR_SLOTS } from './animalGear';
 import { logCoins } from './coinLog';
 
 export const TAG_RESELL_PRICE = 10000;
@@ -182,6 +183,13 @@ export const SHOP_ITEMS = [
   // inventory and every preview work with no special case — `lootOnly` is
   // what keeps them off the shelves. See utils/lootItems.js.
   ...LOOT_ITEMS,
+
+  // The turtle's and the tiger's kit. Same shape as everything above, which is
+  // the entire reason they are here rather than in a system of their own —
+  // buying, dropping, refunding, trading and equipping all work untouched. The
+  // only thing that is new about them is that they get DRAWN on an animal; see
+  // utils/animalGear.js and components/gearArt.jsx.
+  ...ANIMAL_GEAR,
 ];
 
 export const TYPE_LABELS = {
@@ -189,12 +197,16 @@ export const TYPE_LABELS = {
   holeExplosion: 'Hole Explosions', cardBack: 'Card Backs', profileFrame: 'Profile Frames',
   profileBanner: 'Profile Banners', tag: 'Tags', consumable: 'Retries',
   wordBoard: 'Word Hunt Boards',
+  turtleHat: 'Turtle Hats', turtleFace: 'Turtle Faces',
+  turtleHeld: 'Turtle Weapons', turtleBody: 'Turtle Packs',
+  tigerHat: 'Tiger Hats', tigerFace: 'Tiger Faces',
+  tigerHeld: 'Tiger Weapons', tigerBody: 'Tiger Packs',
 };
 
 // Which user-doc date field a retry item's usage stamps — see spendRetryToken.
 const RETRY_DATE_FIELD = { retry_daily_golf: 'lastGolfRetryDate', retry_daily_racer: 'lastRacerRetryDate' };
 
-export const EQUIP_SLOTS = ['carSkin', 'golfBall', 'golfTrail', 'holeExplosion', 'cardBack', 'profileFrame', 'profileBanner', 'tag', 'wordBoard'];
+export const EQUIP_SLOTS = ['carSkin', 'golfBall', 'golfTrail', 'holeExplosion', 'cardBack', 'profileFrame', 'profileBanner', 'tag', 'wordBoard', ...GEAR_SLOTS];
 
 /**
  * How rare an item is, read off its price.

@@ -1,0 +1,59 @@
+/* GearCloset — the wardrobe for the turtle's and the tiger's bought kit.
+   Its own rarity colours rather than the shop's `lb-` ones: those live in
+   ShopPage.css, which the tycoon screen does not load, so borrowing them would
+   have looked right in the shop and unstyled everywhere the closet actually
+   appears. */
+.gc { display: flex; flex-direction: column; }
+.gc-preview { display: flex; justify-content: center; padding: 4px 0 10px; }
+
+.gc-slots { display: flex; gap: 6px; margin-bottom: 10px; }
+.gc-slots .tt-tab { flex: 1 1 20%; min-width: 0; }
+.gc-dot { color: #ffc93c; margin-left: 3px; }
+
+.gc-bare { margin-bottom: 10px; }
+
+.gc-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.gc-item {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 9px 5px 7px;
+  border-radius: 12px;
+  border: 2px solid rgba(232, 213, 169, 0.18);
+  background: rgba(0, 0, 0, 0.22);
+  color: var(--tt-sand, #f3e2bd);
+  font-family: inherit;
+  cursor: pointer;
+  min-height: 84px;
+}
+.gc-item.on { border-color: #ffc93c; background: rgba(255, 201, 60, 0.16); }
+/* Locked entries are SHOWN, not hidden — a wardrobe you cannot see the gaps in
+   is an inventory. They are the reason to open the shop. */
+.gc-item.locked { opacity: 0.42; cursor: not-allowed; }
+.gc-icon { font-size: 1.5rem; line-height: 1; }
+.gc-name { font-size: 0.68rem; font-weight: 700; text-align: center; line-height: 1.15; }
+.gc-lock { position: absolute; top: 4px; right: 5px; font-size: 0.72rem; }
+
+.gc-rar {
+  font-size: 0.52rem;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  padding: 1px 5px;
+  border-radius: 999px;
+  border: 1px solid currentColor;
+}
+.gc-rar-common     { color: #cbd5e1; }
+.gc-rar-uncommon   { color: #4ade80; }
+.gc-rar-rare       { color: #60a5fa; }
+.gc-rar-legendary  { color: #facc15; }
+.gc-rar-mythic     { color: #c084fc; }
+.gc-rar-darkmatter { color: #a78bfa; }
+.gc-rar-eternal    { color: #f472b6; }
+.gc-rar-god        { color: #fde68a; }
