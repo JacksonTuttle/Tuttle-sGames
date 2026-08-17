@@ -53,6 +53,9 @@ export default function HuntTab({ uid, turtle, coins, userDoc, say }) {
   // enough to hide it once it has been taken.
   const [idleTaken, setIdleTaken] = useState(false);
   const [striking, setStriking] = useState(false);
+  // What a kill paid, floated over the creature. Separate from `hits`
+  // because damage and money are different things and looked the same.
+  const [killPops, setKillPops] = useState([]);
 
   // The fight reads these from refs: the swing timer is set up once and must
   // see current values without being torn down every time a number changes.
@@ -110,10 +113,20 @@ export default function HuntTab({ uid, turtle, coins, userDoc, say }) {
     // Down. Pay for it — unless the day is spent, in which case he keeps
     // fighting for nothing rather than the screen seizing up.
     killsRef.current += 1;
-    if (room > 0) {
-      pendingRef.current += Math.min(coinsPerKill(t), room);
+    const paid = room > 0 ? Math.min(coinsPerKill(t), room) : 0;
+    if (paid > 0) {
+      pendingRef.current += paid;
       setPending(pendingRef.current);
     }
+    // THE COIN, MADE VISIBLE. Players could not tell they were earning at all:
+    // a kill looked exactly like a miss — the creature simply reappeared at
+    // full health — and the only number that moved was the day's total, which
+    // moves on the fifteen-second banking timer rather than on the kill. So
+    // there was nothing on screen tying "it fell over" to "I got paid".
+    //
+    // A zero pays its own message rather than "+0", because reaching the daily
+    // ceiling and the game being broken look identical otherwise.
+    setKillPops(k => [...k.slice(-3), { id: Math.random(), amount: paid }]);
     hpRef.current = creatureHp(t);
     setHp(hpRef.current);
   }, []);
@@ -167,6 +180,12 @@ export default function HuntTab({ uid, turtle, coins, userDoc, say }) {
   const spentToday = earnedToday(userDoc);
   const budget = dailyBudget(turtle);
   const capped = remainingToday(turtle, userDoc) <= 0;
+  // BANKED PLUS WHAT IS STILL IN HAND. The banked figure alone only moves when
+  // the fifteen-second timer fires, so a player tapping steadily watched a
+  // frozen number and reasonably concluded they were earning nothing. Counting
+  // the pending pile makes it step up on every kill, which is when it is
+  // actually earned.
+  const earnedSoFar = spentToday + pending;
   const idle = idleTaken ? 0 : idleCoins(turtle, tsMillis(turtle.huntAt));
 
   return (
@@ -181,13 +200,19 @@ export default function HuntTab({ uid, turtle, coins, userDoc, say }) {
               {n(h.damage)}{h.crit ? '!' : ''}
             </span>
           ))}
+          {killPops.map(k => (
+            <span key={k.id} className={`tg-coinpop ${k.amount > 0 ? '' : 'capped'}`}>
+              {k.amount > 0 ? `+${n(k.amount)} 🪙` : 'no coins — done for today'}
+            </span>
+          ))}
         </button>
         <div className="tg-hpbar">
           <div className="tg-hpfill" style={{ width: `${Math.max(0, ((hp ?? max) / max) * 100)}%` }} />
         </div>
         <div className="tg-hp-text">{n(Math.max(0, hp ?? max))} / {n(max)}</div>
         <div className="tg-tapnote">
-          Tap the creature — each of your hits lands for {n(tapDamage(turtle))}.
+          Your taps deal {n(tapDamage(turtle))} damage — they do not pay coins on
+          their own. <b>Every kill pays {n(coinsPerKill(turtle))} 🪙.</b>
         </div>
       </div>
 
@@ -197,18 +222,19 @@ export default function HuntTab({ uid, turtle, coins, userDoc, say }) {
           <span className="tt-value">{n(turtle.huntKills || 0)} felled</span>
         </div>
         <div className="tt-row">
-          <span className="tt-note">Hunted today</span>
-          <span className="tt-value">{n(spentToday)} <em>/ {n(budget)}</em></span>
+          <span className="tt-note">Earned today</span>
+          <span className="tt-value">{n(earnedSoFar)} <em>/ {n(budget)}</em></span>
         </div>
         <div className="tg-bar">
-          <div className="tg-barfill" style={{ width: `${Math.min(100, (spentToday / budget) * 100)}%` }} />
+          <div className="tg-barfill"
+            style={{ width: `${Math.min(100, (earnedSoFar / budget) * 100)}%` }} />
         </div>
         <div className="tt-note">
           {capped
             ? 'Today’s hunting is done. He keeps fighting, but the coins start again tomorrow.'
             : pending > 0
-              ? `${n(pending)} coins not banked yet — they go in on their own.`
-              : 'Coins bank themselves as you fight. Your turtle earns separately, on his own clock.'}
+              ? `${n(pending)} 🪙 earned and still in hand — they go to your balance on their own.`
+              : 'Coins land in your balance as you fight. Your turtle earns separately, on his own clock.'}
         </div>
         {(turtle.huntKills || 0) < 25 && view !== 'guide' && (
           <button className="tt-btn" onClick={() => setView('guide')}>
@@ -249,6 +275,24 @@ export default function HuntTab({ uid, turtle, coins, userDoc, say }) {
       */}
       {view === 'guide' && (
         <>
+          <div className="tt-panel tt-teach">
+            <div className="tt-teach-title">How you actually get paid</div>
+            <div className="tt-teach-row"><span>💀</span><p>
+              <b>Coins come from kills, not from taps.</b> Every creature you put
+              down pays {n(coinsPerKill(turtle))} 🪙. Tapping does damage, which gets
+              you there faster — but a tap on its own pays nothing.
+            </p></div>
+            <div className="tt-teach-row"><span>🪙</span><p>
+              The gold number over a fallen creature is what it paid. It goes to your
+              balance a few seconds later, in one lump, which is why the total can lag
+              a moment behind the bodies.
+            </p></div>
+            <div className="tt-teach-row"><span>🛑</span><p>
+              Once the day&rsquo;s limit is reached the kills say so instead of paying.
+              He keeps hunting; the coins start again tomorrow.
+            </p></div>
+          </div>
+
           <div className="tt-panel tt-teach">
             <div className="tt-teach-title">Two clocks, one purse</div>
             <div className="tt-teach-row"><span>🐢</span><p>

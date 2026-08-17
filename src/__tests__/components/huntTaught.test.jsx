@@ -36,6 +36,7 @@ vi.mock('firebase/firestore', () => ({
 
 const { default: HuntTab } = await import('../../pages/games/turtle/HuntTab');
 const { SCENES } = await import('../../utils/turtleTour');
+const { todayKey } = await import('../../utils/tiger');
 
 /** A turtle who already owns a ranked-up tiger — the player who has questions. */
 const HUNTER = {
@@ -128,5 +129,85 @@ describe('the hunt screen explains itself, permanently', () => {
     render(<HuntTab uid="me" turtle={{ ...HUNTER, huntKills: 400 }} coins={0}
       userDoc={{}} say={() => {}} />);
     expect(screen.queryByText(/read the guide/i)).toBeNull();
+  });
+});
+
+/**
+ * SHOWING THE PLAYER THEY ARE BEING PAID.
+ *
+ * Two complaints, one gap. People could not tell that tapping does not pay by
+ * itself, and could not tell they were earning at all.
+ *
+ * Both came from the same place: a kill had no payday. The creature simply
+ * reappeared at full health — indistinguishable from a hit that did not land —
+ * and the only number tied to money moved on the fifteen-second banking timer,
+ * not on the kill. So somebody tapping steadily watched a frozen counter and
+ * concluded, reasonably, that nothing was happening.
+ */
+describe('the coins are visible', () => {
+  const hunter = (over = {}) => ({
+    ...HUNTER, huntPower: 3, huntSpeed: 2, huntFury: 1, huntKills: 12, ...over,
+  });
+
+  /** Beat the creature down until it drops, and return the payout element. */
+  const fell = (turtle, userDoc = {}) => {
+    render(<HuntTab uid="me" turtle={turtle} coins={0} userDoc={userDoc} say={() => {}} />);
+    for (let i = 0; i < 400 && !document.querySelector('.tg-coinpop'); i += 1) {
+      fireEvent.click(document.querySelector('.tg-foe'));
+    }
+    return document.querySelector('.tg-coinpop');
+  };
+
+  it('PAYS A VISIBLE COIN WHEN A CREATURE FALLS', () => {
+    const pop = fell(hunter());
+    expect(pop, 'a kill paid nothing on screen').toBeTruthy();
+    expect(pop.textContent).toMatch(/\+[\d,]+/);
+    expect(pop.textContent).toContain('🪙');
+  });
+
+  it('KEEPS THE PAYOUT DISTINCT FROM A DAMAGE NUMBER', () => {
+    // They were the same kind of floating number, so "I hit it" and "I got
+    // paid" looked identical. Different element, different class, on purpose.
+    const pop = fell(hunter());
+    expect(pop.className).not.toMatch(/tg-hit/);
+    expect(document.querySelectorAll('.tg-hit').length).toBeGreaterThan(0);
+  });
+
+  it('SAYS SO IN WORDS WHEN THE DAY IS SPENT, rather than paying zero', () => {
+    // "+0" reads as the game being broken. This is the other half of the
+    // report: people could not tell whether a tap was supposed to pay.
+    const spent = { tgDate: todayKey(), tgEarnedToday: 999999 };
+    const pop = fell(hunter(), spent);
+    expect(pop, 'a capped kill said nothing at all').toBeTruthy();
+    expect(pop.textContent).not.toMatch(/\+/);
+    expect(pop.textContent.toLowerCase()).toMatch(/no coins|today/);
+  });
+
+  it('TELLS YOU A TAP IS DAMAGE RATHER THAN MONEY, right by the creature', () => {
+    render(<HuntTab uid="me" turtle={hunter()} coins={0} userDoc={{}} say={() => {}} />);
+    const note = document.querySelector('.tg-tapnote').textContent.toLowerCase();
+    expect(note).toMatch(/damage/);
+    expect(note).toMatch(/do not pay|not pay/);
+    expect(note).toMatch(/kill pays/);
+  });
+
+  it('MOVES THE DAY’S TOTAL ON THE KILL, not on the banking timer', () => {
+    // The frozen-counter half. Coins are banked every fifteen seconds, so a
+    // total that counted only banked coins sat still through a dozen kills.
+    render(<HuntTab uid="me" turtle={hunter()} coins={0} userDoc={{}} say={() => {}} />);
+    const total = () => document.querySelector('.tg-bar').previousSibling.textContent;
+    const before = total();
+    for (let i = 0; i < 400 && !document.querySelector('.tg-coinpop'); i += 1) {
+      fireEvent.click(document.querySelector('.tg-foe'));
+    }
+    expect(total(), 'the counter did not budge for a kill').not.toBe(before);
+  });
+
+  it('explains in the guide that kills pay and taps do not', () => {
+    render(<HuntTab uid="me" turtle={hunter()} coins={0} userDoc={{}} say={() => {}} />);
+    fireEvent.click(screen.getByText('Guide'));
+    const words = document.body.textContent.toLowerCase();
+    expect(words).toMatch(/coins come from kills/);
+    expect(words).toMatch(/pays nothing|not from taps/);
   });
 });

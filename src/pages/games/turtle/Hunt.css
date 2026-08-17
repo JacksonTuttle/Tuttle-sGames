@@ -67,6 +67,44 @@
   100% { opacity: 0; transform: translate(-50%, -46px) scale(1.15); }
 }
 
+/* WHAT A KILL PAID. Deliberately unlike a damage number: gold rather than
+   cream, larger, and it travels further and lingers longer, because damage
+   and money were indistinguishable and players could not tell they were
+   earning anything at all. It starts lower down so it never collides with the
+   damage number from the same blow. */
+.tg-coinpop {
+  position: absolute;
+  left: 50%;
+  top: 52%;
+  font-weight: 900;
+  font-size: 1.45rem;
+  color: #ffd257;
+  text-shadow: 0 0 12px rgba(255, 190, 60, 0.65), 0 2px 5px rgba(0, 0, 0, 0.85);
+  white-space: nowrap;
+  pointer-events: none;
+  animation: tg-coinfloat 1100ms ease-out forwards;
+}
+/* The daily ceiling, said in words rather than as a number — "+0 coins" reads
+   as a bug. It needs a backdrop where the gold does not: it is a sentence
+   rather than two glyphs, and it lands across the creature's face where plain
+   light text on busy artwork is unreadable. */
+.tg-coinpop.capped {
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: #f0e6d2;
+  padding: 5px 10px;
+  border-radius: 99px;
+  background: rgba(20, 10, 4, 0.88);
+  border: 1px solid rgba(255, 214, 140, 0.3);
+  text-shadow: none;
+}
+@keyframes tg-coinfloat {
+  0%   { opacity: 0; transform: translate(-50%, 6px) scale(0.7); }
+  18%  { opacity: 1; transform: translate(-50%, -6px) scale(1.18); }
+  100% { opacity: 0; transform: translate(-50%, -74px) scale(1); }
+}
+
 .tg-hpbar, .tg-bar {
   width: 100%;
   height: 12px;
@@ -161,5 +199,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .tg-hit { animation-duration: 1ms; }
+  /* Still shown, just not flown — the number is the point, not the motion. */
+  .tg-coinpop { animation-duration: 1ms; }
   .tg-foe:active { transform: none; }
 }
