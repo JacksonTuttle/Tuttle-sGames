@@ -71,8 +71,9 @@ export function SlotsRules() {
       <table className="golf-card-table">
         <thead><tr><th>Diamonds</th><th>Prize</th><th>Pays</th></tr></thead>
         <tbody>
-          <tr><td>💎💎💎</td><td>Mini or Minor</td><td>15,000 / 30,000 🪙</td></tr>
-          <tr><td>💎💎💎💎</td><td>Major</td><td>50,000 🪙</td></tr>
+          <tr><td>💎💎</td><td>Mini or Minor</td><td>2,000 / 5,000 🪙</td></tr>
+          <tr><td>💎💎💎</td><td>Major</td><td>20,000 🪙</td></tr>
+          <tr><td>💎💎💎💎</td><td>Major</td><td>20,000 🪙</td></tr>
           <tr><td>💎💎💎💎💎</td><td><strong>JACKPOT</strong></td><td>the live pot — grows every day!</td></tr>
         </tbody>
       </table>
@@ -80,17 +81,18 @@ export function SlotsRules() {
         <strong>The more you bet, the better your diamond odds.</strong>{' '}
         Jackpot prizes are flat coin amounts rather than multiples of your
         bet, so diamonds land in proportion to your stake — full odds at the
-        top bet (500), scaling down from there. A 1-coin spin can still hit
-        one, it's just proportionally rarer.
+        top bet (500), scaling down from there — but never below a twentieth of
+        full odds, however little you stake. So a 1-coin spin really can hit
+        one; it's just a great deal rarer.
       </p>
       <p>
-        Three diamonds always wins Mini <em>or</em> Minor — Minor is the
-        rarer of the two. All four tiers get rarer as the prize gets
-        bigger. The Jackpot is a pot <strong>shared by every player</strong>:
-        it starts at 250,000 coins and grows by 25,000 more each day
-        (capped at 1,000,000) until someone lands all five diamonds and
-        takes the whole thing — then it resets and starts climbing again.
-        Hit any tier and you can share it right from the win screen.
+        Two diamonds always wins Mini <em>or</em> Minor — Minor is the rarer of
+        the two. All four tiers get rarer as the prize gets bigger. The Jackpot
+        is a pot <strong>shared by every player</strong>: it starts at
+        1,000,000 coins and grows by 250,000 more each day (capped at
+        25,000,000) until someone lands all five diamonds and takes the whole
+        thing — then it resets and starts climbing again. Hit any tier and you
+        can share it right from the win screen.
       </p>
 
       <h3>Bonus Purchases</h3>

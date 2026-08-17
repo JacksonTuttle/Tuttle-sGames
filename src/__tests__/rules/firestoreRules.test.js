@@ -327,6 +327,123 @@ describe('marketplace', () => {
   });
 });
 
+// ── SLOTS JACKPOTS ──────────────────────────────────────────────────────────
+
+/**
+ * The tier amounts and the pot's base and ceiling are written twice — once in
+ * JavaScript, once as literals here — and a mismatch does not error. The client
+ * plays the celebration, credits the coins locally, and the server refuses the
+ * write: the player sees a Major win and gets no money. There was no coverage
+ * of any of it.
+ */
+describe('slots jackpots', () => {
+  const POT = 4000000;
+  const potState = async (amount = POT) =>
+    seed('slotsJackpot', 'state', { amount, lastGrowthDate: '2026-01-01' });
+  const won = (fields) => ({ slotsJackpotWonAt: serverTimestamp(), ...fields });
+
+  beforeEach(async () => {
+    await potState();
+    await seed('users', PLAYER, { coins: 5000, slotsJackpotWonAt: agoSeconds(60) });
+  });
+
+  it('PAYS MINI AT ITS CURRENT AMOUNT', async () => {
+    expect(await attempt(as(PLAYER), 'users', PLAYER, won({
+      coins: increment(2000), slotsMiniWins: increment(1),
+    }))).toBe('allowed');
+  });
+
+  it('REFUSES THE OLD MINI AMOUNT — proof the two files moved together', async () => {
+    // If the rules had been left behind, this would pass and the real amount
+    // would be the one refused.
+    expect(await attempt(as(PLAYER), 'users', PLAYER, won({
+      coins: increment(15000), slotsMiniWins: increment(1),
+    }))).toBe('denied');
+  });
+
+  it('pays minor and major at their amounts', async () => {
+    expect(await attempt(as(PLAYER), 'users', PLAYER, won({
+      coins: increment(5000), slotsMinorWins: increment(1),
+    }))).toBe('allowed');
+    await seed('users', OTHER, { coins: 5000, slotsJackpotWonAt: agoSeconds(60) });
+    expect(await attempt(as(OTHER), 'users', OTHER, won({
+      coins: increment(20000), slotsMajorWins: increment(1),
+    }))).toBe('allowed');
+  });
+
+  it('REFUSES A BIGGER TIER’S MONEY FOR A SMALLER TIER’S COUNTER', async () => {
+    // The whole reason each tier is gated on its own counter.
+    expect(await attempt(as(PLAYER), 'users', PLAYER, won({
+      coins: increment(20000), slotsMiniWins: increment(1),
+    }))).toBe('denied');
+  });
+
+  it('PAYS THE GRAND TIER EXACTLY THE LIVE POT', async () => {
+    expect(await attempt(as(PLAYER), 'users', PLAYER, won({
+      coins: increment(POT), slotsGrandWins: increment(1),
+    }))).toBe('allowed');
+  });
+
+  it('refuses a grand win for more than the pot holds', async () => {
+    expect(await attempt(as(PLAYER), 'users', PLAYER, won({
+      coins: increment(POT + 1), slotsGrandWins: increment(1),
+    }))).toBe('denied');
+  });
+
+  it('refuses a second jackpot inside the cooldown', async () => {
+    await seed('users', PLAYER, { coins: 5000, slotsJackpotWonAt: new Date() });
+    expect(await attempt(as(PLAYER), 'users', PLAYER, won({
+      coins: increment(2000), slotsMiniWins: increment(1),
+    }))).toBe('denied');
+  });
+
+  describe('the pot itself', () => {
+    it('grows by a day at a time', async () => {
+      expect(await attempt(as(PLAYER), 'slotsJackpot', 'state', {
+        amount: POT + 250000, lastGrowthDate: '2026-01-02',
+      })).toBe('allowed');
+    });
+
+    it('REFUSES GROWTH PAST THE CEILING', async () => {
+      await potState(25000000);
+      expect(await attempt(as(PLAYER), 'slotsJackpot', 'state', {
+        amount: 25250000, lastGrowthDate: '2026-01-02',
+      })).toBe('denied');
+    });
+
+    it('allows growth right up to the ceiling', async () => {
+      await potState(24750000);
+      expect(await attempt(as(PLAYER), 'slotsJackpot', 'state', {
+        amount: 25000000, lastGrowthDate: '2026-01-02',
+      })).toBe('allowed');
+    });
+
+    it('refuses a step that is not a whole multiple', async () => {
+      expect(await attempt(as(PLAYER), 'slotsJackpot', 'state', {
+        amount: POT + 1, lastGrowthDate: '2026-01-02',
+      })).toBe('denied');
+    });
+
+    it('refuses growth that does not advance the date', async () => {
+      expect(await attempt(as(PLAYER), 'slotsJackpot', 'state', {
+        amount: POT + 250000, lastGrowthDate: '2026-01-01',
+      })).toBe('denied');
+    });
+
+    it('RESETS TO THE BASE after somebody wins it', async () => {
+      expect(await attempt(as(PLAYER), 'slotsJackpot', 'state', {
+        amount: 1000000, lastGrowthDate: '2026-01-02',
+      })).toBe('allowed');
+    });
+
+    it('refuses a reset to some other number', async () => {
+      expect(await attempt(as(PLAYER), 'slotsJackpot', 'state', {
+        amount: 250000, lastGrowthDate: '2026-01-02',
+      })).toBe('denied');
+    });
+  });
+});
+
 // ── BLACKJACK PAYOUT ────────────────────────────────────────────────────────
 
 /**

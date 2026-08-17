@@ -1074,10 +1074,14 @@ service cloud.firestore {
       let dMini  = after.get('slotsMiniWins', 0)  - before.get('slotsMiniWins', 0);
       let dMinor = after.get('slotsMinorWins', 0) - before.get('slotsMinorWins', 0);
       let dMajor = after.get('slotsMajorWins', 0) - before.get('slotsMajorWins', 0);
+      // Mirrors JACKPOT_TIER_AMOUNTS. These came DOWN when the diamond
+      // thresholds came down — Mini/Minor moved from three diamonds to two and
+      // Major from four to three, so they land many times more often; the old
+      // amounts at the new odds were +84% RTP on their own.
       return cooledDown && (
-        (dCoins == 15000 && dMini == 1 && dMinor == 0 && dMajor == 0) ||
-        (dCoins == 30000 && dMinor == 1 && dMini == 0 && dMajor == 0) ||
-        (dCoins == 50000 && dMajor == 1 && dMini == 0 && dMinor == 0)
+        (dCoins == 2000 && dMini == 1 && dMinor == 0 && dMajor == 0) ||
+        (dCoins == 5000 && dMinor == 1 && dMini == 0 && dMajor == 0) ||
+        (dCoins == 20000 && dMajor == 1 && dMini == 0 && dMinor == 0)
       );
     }
 
@@ -1093,7 +1097,7 @@ service cloud.firestore {
       let cooledDown = request.time == after.get('slotsJackpotWonAt', timestamp.date(1970, 1, 1))
         && request.time > prevAt + duration.value(1, 's');
       let dGrand = after.get('slotsGrandWins', 0) - before.get('slotsGrandWins', 0);
-      return dCoins == pot.get('amount', 250000) && dGrand == 1 && cooledDown;
+      return dCoins == pot.get('amount', 1000000) && dGrand == 1 && cooledDown;
     }
 
     // ── MARKETPLACE ────────────────────────────────────────────────────────
@@ -2141,25 +2145,29 @@ service cloud.firestore {
       // Seeds the doc at the base amount the very first time anyone opens
       // Slots after this feature ships.
       allow create: if request.auth != null
-        && request.resource.data.get('amount', 0) == 250000
+        && request.resource.data.get('amount', 0) == 1000000
         && request.resource.data.keys().hasOnly(['amount', 'lastGrowthDate']);
 
       allow update: if request.auth != null
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['amount', 'lastGrowthDate'])
         && (
           // Daily growth: catches up any number of missed days in one
-          // write, always a positive multiple of 25000, capped at 1M, and
+          // write, always a positive multiple of 25000, capped at 25M, and
           // the growth date must strictly advance — same "watermark can
           // only move forward" shape as the placement catch-ups above.
+          //
+          // The step size stayed a multiple of 25,000 while the per-day growth
+          // rose to 250,000: a cap of twenty-five million reached 25,000 a day
+          // at a time is a cap nobody would live to see.
           (request.resource.data.get('amount', 0) > resource.data.get('amount', 0)
-            && request.resource.data.get('amount', 0) <= 1000000
+            && request.resource.data.get('amount', 0) <= 25000000
             && (request.resource.data.get('amount', 0) - resource.data.get('amount', 0)) % 25000 == 0
             && request.resource.data.get('lastGrowthDate', '') > resource.data.get('lastGrowthDate', ''))
           ||
           // Reset straight back to the base right after someone wins the
           // Jackpot tier (see isValidJackpotGrandWin / settleSlotsJackpotWin
           // — both docs are written in the same batch).
-          request.resource.data.get('amount', 0) == 250000
+          request.resource.data.get('amount', 0) == 1000000
         );
 
       allow write: if isAdminEmail();

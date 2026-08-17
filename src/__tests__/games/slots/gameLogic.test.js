@@ -1,10 +1,13 @@
 import { describe, it, expect } from 'vitest';
+import fs from 'fs';
+import { JACKPOT_BASE, JACKPOT_CAP, JACKPOT_GROWTH_PER_DAY }
+  from '../../../utils/slotsJackpot';
 import {
   SYMBOLS, PAYTABLE, PAYLINES, REEL_STRIPS, BET_OPTIONS, BONUS_MULTS,
   NUM_REELS, NUM_ROWS, MAX_WIN_MULT, BONUS_BUY_MULT, BOOST_COST_MULT, COIN_BUY_MULT,
   BONUS_JACKPOT_MULT, BONUS_JACKPOT_CHANCE,
   FREE_SPINS_COUNT, FREE_SPIN_WIN_MULT, RETRIGGER_TURTLES, RETRIGGER_TABLE, retriggerSpins,
-  JACKPOT_CELL_CHANCE, JACKPOT_TIER_AMOUNTS, MINOR_SHARE_OF_TRIPLE,
+  JACKPOT_CELL_CHANCE, JACKPOT_TIER_AMOUNTS, MINOR_SHARE_OF_TRIPLE, JACKPOT_MIN_ODDS_SHARE,
   JACKPOT_FULL_ODDS_BET, jackpotCellChance,
   spinReels, gridForStops, evaluateSpin, evaluateFreeSpin, linePayout,
   rollBonusPrizes, pickSum, pickedAgain, clampBonusWin, resolveJackpotTier,
@@ -177,7 +180,11 @@ describe('evaluateSpin', () => {
     expect(r.pickEmTriggered).toBe(true);
   });
 
-  it('when turtles and coins land together, free spins win and the pick-em is skipped', () => {
+  it('WHEN TURTLES AND COINS LAND TOGETHER, BOTH FEATURES PAY', () => {
+    // Reported from a real spin: three turtles and three coins, and only the
+    // free spins were awarded. They used to cancel — free spins won and the
+    // coins were dropped — which meant the best spin in the base game paid
+    // LESS than a worse one, with nothing on screen to say so.
     const grid = gridOf(
       ['turtle', 'coin', 'K', 'Q', 'J'],
       ['coin', 'turtle', 'A', 'K', 'Q'],
@@ -185,6 +192,21 @@ describe('evaluateSpin', () => {
     );
     const r = evaluateSpin(grid, 9);
     expect(r.freeSpinsTriggered).toBe(true);
+    expect(r.pickEmTriggered).toBe(true);
+  });
+
+  it('still lets a jackpot spin take priority over both', () => {
+    // The pot has its own celebration and its own settlement path; stacking it
+    // with a ten-spin bonus round is a mess to present, and it is rare enough
+    // that nobody is being quietly shortchanged.
+    const grid = gridOf(
+      ['turtle', 'coin', 'jackpot', 'Q', 'J'],
+      ['coin', 'turtle', 'jackpot', 'K', 'Q'],
+      ['K', 'coin', '10', 'turtle', 'A'],
+    );
+    const r = evaluateSpin(grid, 9);
+    expect(r.jackpotLevel).not.toBe(null);
+    expect(r.freeSpinsTriggered).toBe(false);
     expect(r.pickEmTriggered).toBe(false);
   });
 
@@ -206,7 +228,21 @@ describe('evaluateSpin', () => {
 });
 
 describe('jackpot', () => {
-  it('fewer than 3 diamonds is no jackpot level', () => {
+  it('one diamond is no jackpot level', () => {
+    const one = gridOf(
+      ['jackpot', 'A', 'K', 'Q', 'J'],
+      ['10', 'Q', 'A', 'K', '9'],
+      ['K', 'J', '10', 'A', 'Q'],
+    );
+    const r = evaluateSpin(one, 9);
+    expect(r.jackpotCount).toBe(1);
+    expect(r.jackpotLevel).toBe(null);
+  });
+
+  it('TWO DIAMONDS IS THE Mini/Minor LEVEL', () => {
+    // Moved down from three. At three it was 1 in 780 spins at max bet and 1
+    // in 390,000 at a one-coin bet, so nobody had ever hit one; at two it is
+    // 1 in 52 at max bet — a tier that actually happens to people.
     const two = gridOf(
       ['jackpot', 'A', 'K', 'Q', 'J'],
       ['10', 'Q', 'A', 'K', 'jackpot'],
@@ -214,29 +250,24 @@ describe('jackpot', () => {
     );
     const r = evaluateSpin(two, 9);
     expect(r.jackpotCount).toBe(2);
-    expect(r.jackpotLevel).toBe(null);
-  });
-
-  it('exactly 3 diamonds anywhere is the "triple" level (Mini/Minor pool)', () => {
-    const grid = gridOf(
-      ['jackpot', 'A', 'K', 'Q', 'J'],
-      ['10', 'jackpot', 'A', 'K', 'Q'],
-      ['K', 'J', '10', 'jackpot', 'A'],
-    );
-    const r = evaluateSpin(grid, 9);
-    expect(r.jackpotCount).toBe(3);
     expect(r.jackpotLevel).toBe('triple');
   });
 
-  it('exactly 4 diamonds is Major', () => {
-    const grid = gridOf(
-      ['jackpot', 'A', 'K', 'Q', 'jackpot'],
-      ['10', 'jackpot', 'A', 'K', 'Q'],
-      ['K', 'J', '10', 'jackpot', 'A'],
-    );
-    const r = evaluateSpin(grid, 9);
-    expect(r.jackpotCount).toBe(4);
-    expect(r.jackpotLevel).toBe('major');
+  it('THREE OR FOUR DIAMONDS IS MAJOR', () => {
+    for (const grid of [
+      gridOf(
+        ['jackpot', 'A', 'K', 'Q', 'J'],
+        ['10', 'jackpot', 'A', 'K', 'Q'],
+        ['K', 'J', '10', 'jackpot', 'A'],
+      ),
+      gridOf(
+        ['jackpot', 'A', 'K', 'Q', 'jackpot'],
+        ['10', 'jackpot', 'A', 'K', 'Q'],
+        ['K', 'J', '10', 'jackpot', 'A'],
+      ),
+    ]) {
+      expect(evaluateSpin(grid, 9).jackpotLevel).toBe('major');
+    }
   });
 
   it('5 diamonds is the top Jackpot level', () => {
@@ -322,37 +353,61 @@ describe('jackpot', () => {
     }
   });
 
-  it('scales diamond odds with the bet — bigger stake, better jackpot chance', () => {
-    // Required for balance, not just flavour: the tiers pay FLAT coin
-    // amounts, so a bet-independent chance would make expected jackpot
-    // value the same ~26 coins on a 1-coin spin as on a 500-coin spin —
-    // i.e. ~26x return for spamming minimum bets.
-    expect(jackpotCellChance(0)).toBe(0);
+  it('still scales diamond odds with the bet — bigger stake, better chance', () => {
+    // Required for balance, not just flavour: the tiers pay FLAT coin amounts,
+    // so a bet-independent chance would make expected jackpot value the same on
+    // a 1-coin spin as on a 500-coin spin — i.e. a huge return for spamming
+    // minimum bets. The stepper has to keep meaning something.
     expect(jackpotCellChance(JACKPOT_FULL_ODDS_BET)).toBe(JACKPOT_CELL_CHANCE);
-    // Monotonically increasing across the real bet ladder.
+    // Rising, and strictly so once past the floor.
     for (let i = 1; i < BET_OPTIONS.length; i++) {
       expect(jackpotCellChance(BET_OPTIONS[i]))
-        .toBeGreaterThan(jackpotCellChance(BET_OPTIONS[i - 1]));
+        .toBeGreaterThanOrEqual(jackpotCellChance(BET_OPTIONS[i - 1]));
     }
-    // Directly proportional, so jackpot value per coin wagered is constant.
-    expect(jackpotCellChance(JACKPOT_FULL_ODDS_BET / 2))
-      .toBeCloseTo(JACKPOT_CELL_CHANCE / 2, 10);
+    expect(jackpotCellChance(JACKPOT_FULL_ODDS_BET))
+      .toBeGreaterThan(jackpotCellChance(BET_OPTIONS[0]) * 2);
     // Never exceeds full odds, even above the top bet.
     expect(jackpotCellChance(JACKPOT_FULL_ODDS_BET * 10)).toBe(JACKPOT_CELL_CHANCE);
   });
 
-  it('a minimum-bet spin almost never overlays a diamond', () => {
+  it('HAS A FLOOR, so a small-stakes player can still see the feature', () => {
+    // Strict proportionality gave a one-coin spin 1/500th of the odds — two
+    // diamonds about once every 26,000 spins. That is not a rare jackpot, it is
+    // a jackpot that does not exist for most of the people playing.
+    expect(jackpotCellChance(1)).toBe(JACKPOT_CELL_CHANCE * JACKPOT_MIN_ODDS_SHARE);
+    expect(jackpotCellChance(BET_OPTIONS[0]))
+      .toBeGreaterThanOrEqual(JACKPOT_CELL_CHANCE * JACKPOT_MIN_ODDS_SHARE);
+  });
+
+  it('KEEPS THE FLOOR WELL SHORT OF FULL ODDS, or min-bet spam mints coins', () => {
+    // The floor is a compromise, not a removal. If it crept up towards 1 the
+    // flat prizes would make a one-coin spin hugely profitable.
+    expect(JACKPOT_MIN_ODDS_SHARE).toBeGreaterThan(0);
+    expect(JACKPOT_MIN_ODDS_SHARE).toBeLessThanOrEqual(0.25);
+  });
+
+  it('a minimum-bet spin overlays diamonds sometimes, but far less often', () => {
     let diamonds = 0;
-    for (let i = 0; i < 20000; i++) {
+    const spins = 20000;
+    for (let i = 0; i < spins; i++) {
       const { grid } = spinReels(BET_OPTIONS[0]);
       for (const reel of grid) for (const s of reel) if (s === 'jackpot') diamonds++;
     }
-    // 15 cells x 20000 spins x (0.015/500) ≈ 9 expected.
-    expect(diamonds).toBeLessThan(60);
+    // 15 cells x 20000 spins x (0.015 x 0.05) = 225 expected. Derived from the
+    // constants rather than hard-coded, so re-tuning the floor moves the
+    // expectation with it instead of turning this into a puzzle.
+    const expected = 15 * spins * JACKPOT_CELL_CHANCE * JACKPOT_MIN_ODDS_SHARE;
+    expect(diamonds).toBeGreaterThan(expected * 0.6);
+    expect(diamonds).toBeLessThan(expected * 1.6);
+    // And still far under what a max-bet player gets — the stepper has to
+    // keep meaning something.
+    expect(diamonds).toBeLessThan(15 * spins * JACKPOT_CELL_CHANCE * 0.25);
   });
 
   it('JACKPOT_TIER_AMOUNTS matches the documented flat prizes', () => {
-    expect(JACKPOT_TIER_AMOUNTS).toEqual({ mini: 15000, minor: 30000, major: 50000 });
+    // Down from 15k/30k/50k, because the odds went up a long way — see the
+    // constant's own comment and the RTP case at the bottom of this file.
+    expect(JACKPOT_TIER_AMOUNTS).toEqual({ mini: 2000, minor: 5000, major: 20000 });
   });
 
   it('trigger rates land in the right rough ballpark and get rarer per tier (Monte Carlo, generous bounds)', () => {
@@ -588,5 +643,63 @@ describe('spin fuzz + return-rate sanity', () => {
     expect(fsTriggers / n).toBeLessThan(0.08);
     expect(coinTriggers / n).toBeGreaterThan(0.002);
     expect(coinTriggers / n).toBeLessThan(0.05);
+  });
+});
+
+/**
+ * THE RULES MIRROR EVERY ONE OF THESE NUMBERS, and cannot import them.
+ *
+ * A tier amount, the pot's base and the pot's ceiling are each written twice:
+ * once here in JavaScript, once as a literal in firestore.rules. When they
+ * disagree the game does not error — the client shows a jackpot celebration,
+ * credits the coins locally, and the server silently refuses the write. The
+ * player sees a Major win and no money.
+ *
+ * That is the same class of gap that let the blackjack table wedge and let a
+ * shop item be unbuyable, so it is checked rather than trusted.
+ */
+describe('the security rules agree on every jackpot number', () => {
+  const rules = fs.readFileSync('firestore.rules', 'utf8');
+
+  it('parsed the jackpot clauses at all', () => {
+    // Guards the checks below from passing vacuously against a renamed rule.
+    expect(rules).toContain('isValidJackpotFixedTierWin');
+    expect(rules).toContain('isValidJackpotGrandWin');
+    expect(rules).toContain('slotsJackpot/state');
+  });
+
+  it('AGREES ON MINI, MINOR AND MAJOR', () => {
+    expect(rules, 'mini').toContain(`dCoins == ${JACKPOT_TIER_AMOUNTS.mini} && dMini == 1`);
+    expect(rules, 'minor').toContain(`dCoins == ${JACKPOT_TIER_AMOUNTS.minor} && dMinor == 1`);
+    expect(rules, 'major').toContain(`dCoins == ${JACKPOT_TIER_AMOUNTS.major} && dMajor == 1`);
+  });
+
+  it('AGREES ON THE POT’S BASE — the seed, the reset and the fallback', () => {
+    // Three separate places, and all three have to move together: the create
+    // clause seeds it, the update clause allows the post-win reset back to it,
+    // and the grand-win check falls back to it for a pot doc that is missing.
+    expect(rules, 'seed').toContain(`request.resource.data.get('amount', 0) == ${JACKPOT_BASE}`);
+    expect(rules, 'grand-win fallback').toContain(`pot.get('amount', ${JACKPOT_BASE})`);
+  });
+
+  it('AGREES ON THE CEILING', () => {
+    expect(rules).toContain(`request.resource.data.get('amount', 0) <= ${JACKPOT_CAP}`);
+  });
+
+  it('keeps every growth step a multiple of what the rule allows', () => {
+    // The rule requires each catch-up to be a whole multiple of 25,000, so a
+    // per-day growth that is not would be refused every single day — silently,
+    // leaving the pot frozen for ever.
+    const step = /amount', 0\)\) % (\d+) == 0/.exec(rules);
+    expect(step, 'could not find the growth-step rule').toBeTruthy();
+    expect(JACKPOT_GROWTH_PER_DAY % Number(step[1])).toBe(0);
+  });
+
+  it('can actually reach its ceiling in a sane amount of time', () => {
+    // A cap of 25,000,000 climbed 25,000 a day is a number nobody would ever
+    // see. If the growth rate and the ceiling drift apart again, this notices.
+    const days = (JACKPOT_CAP - JACKPOT_BASE) / JACKPOT_GROWTH_PER_DAY;
+    expect(days).toBeGreaterThan(30);
+    expect(days).toBeLessThan(400);
   });
 });

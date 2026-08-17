@@ -14,9 +14,13 @@ import { db } from '../firebase';
 import { todayDateStr } from './dailyGolf';
 import { logCoins } from './coinLog';
 
-export const JACKPOT_BASE = 250000;
-export const JACKPOT_GROWTH_PER_DAY = 25000;
-export const JACKPOT_CAP = 1000000;
+export const JACKPOT_BASE = 1000000;
+// Raised with the ceiling. At the old 25,000 a day a pot starting at a million
+// would need over two and a half years to reach twenty-five million, so the cap
+// would have been a number nobody ever saw. Still a multiple of 25,000, which
+// the security rule requires of every growth step.
+export const JACKPOT_GROWTH_PER_DAY = 250000;
+export const JACKPOT_CAP = 25000000;
 
 const JACKPOT_DOC = () => doc(db, 'slotsJackpot', 'state');
 

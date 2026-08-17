@@ -269,16 +269,23 @@ export default function SlotsGame() {
         return;
       }
 
-      if (result.freeSpinsTriggered) {
-        playWinSound();
-        startFreeSpins(result, bet, cost);
-        return;
-      }
-
+      // THE PICK-EM GOES FIRST, and hands off to the free spins afterwards if
+      // both landed. They used to cancel each other — three turtles beat three
+      // coins and the coin bonus was silently dropped — so the best spin in the
+      // base game paid less than a worse one.
       if (result.pickEmTriggered) {
         // Hold settlement until the pick-em resolves — one write per spin.
         playWinSound();
-        setPendingBonus({ bonusId: Math.random(), prizes: bonusPrizes, lineWin: result.totalWin, bet, cost });
+        setPendingBonus({
+          bonusId: Math.random(), prizes: bonusPrizes, lineWin: result.totalWin, bet, cost,
+          thenFreeSpins: result.freeSpinsTriggered,
+        });
+        return;
+      }
+
+      if (result.freeSpinsTriggered) {
+        playWinSound();
+        startFreeSpins(result, bet, cost);
         return;
       }
 
@@ -339,8 +346,17 @@ export default function SlotsGame() {
     playBJWinSound();
     setFlash({ kind: 'win', title: 'BONUS WIN!', sub: `+${totalWin} 🪙`, id: Date.now() });
     setPendingBonus(null);
+
+    // Both features on one spin: the free spins run straight after the pick-em.
+    // They start from ZERO accrued and ZERO cost, because the line win and the
+    // stake have both just been settled above — carrying either across would
+    // pay the line twice or charge the spin twice.
+    if (pb.thenFreeSpins) {
+      startFreeSpins({ totalWin: 0 }, pb.bet, 0);
+      return;
+    }
     setSpinning(false);
-  }, [myUid]);
+  }, [myUid, startFreeSpins]);
 
   // Auto play: queue the next spin whenever the machine goes idle.
   const handleSpinRef = useRef(handleSpin);

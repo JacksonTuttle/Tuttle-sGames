@@ -128,9 +128,34 @@ export const JACKPOT_CELL_CHANCE = 0.015;
  */
 export const JACKPOT_FULL_ODDS_BET = 500;   // = the top BET_OPTIONS entry
 
+/**
+ * The floor under the bet scaling.
+ *
+ * Strict proportionality meant a one-coin spin had 1/500th of the diamond odds
+ * — two diamonds once every 26,000 spins — so a small-stakes player could play
+ * for months and never see the feature exist. That is not a jackpot being rare,
+ * it is a jackpot being absent.
+ *
+ * A floor rather than removing the scaling, because the prizes are FLAT COINS:
+ * with no scaling at all a one-coin spin would return many times its stake from
+ * jackpots alone and minimum-bet spamming would mint coins without limit. That
+ * is the reason the scaling exists at all — see above.
+ *
+ * FIVE PERCENT, AND THE NUMBER IS MEASURED RATHER THAN CHOSEN. A floor of 20%
+ * was tried first and it recreated the exploit outright: a one-coin spin came
+ * out at 356% return, because a 2,000-coin Mini against a one-coin stake is
+ * enormous however rare it is. At 5% the whole machine measures 1.20 at a
+ * one-coin bet against 1.28 at the top bet — so a small stake is never the
+ * better way to play, the stepper keeps its meaning, and two diamonds land
+ * about once in 19,000 spins at the bottom of the ladder instead of once in
+ * ten million. Re-measure if any of these numbers move.
+ */
+export const JACKPOT_MIN_ODDS_SHARE = 0.05;
+
 /** Per-cell diamond chance for a given bet (see JACKPOT_FULL_ODDS_BET). */
 export function jackpotCellChance(bet) {
-  const scale = Math.min(1, Math.max(0, bet) / JACKPOT_FULL_ODDS_BET);
+  const raw = Math.min(1, Math.max(0, bet) / JACKPOT_FULL_ODDS_BET);
+  const scale = Math.max(JACKPOT_MIN_ODDS_SHARE, raw);
   return JACKPOT_CELL_CHANCE * scale;
 }
 
@@ -219,8 +244,16 @@ export function evaluateSpin(grid, bet) {
     }
   }
 
-  // A jackpot-tier spin takes priority over Free Spins/Coin Bonus — both
-  // landing on the same spin is astronomically rare, not worth stacking.
+  // A jackpot-tier spin still takes priority over both features: it is its own
+  // celebration and its own settlement path, and stacking a pot win with a
+  // ten-spin bonus round is a mess to present.
+  //
+  // FREE SPINS AND THE COIN BONUS NO LONGER CANCEL EACH OTHER. They used to —
+  // three turtles beat three coins and the coins were dropped — which meant the
+  // best spin in the base game paid LESS than a worse one, silently. Landing
+  // both is rare and the whole point of it being rare is that it should pay
+  // twice. They are settled in sequence: the pick-em first, then the free
+  // spins (see SlotsGame).
   const jackpotLevel = jackpotLevelForCount(jackpotCount);
   const freeSpinsTriggered = !jackpotLevel && turtleCount >= 3;
   return {
@@ -228,7 +261,7 @@ export function evaluateSpin(grid, bet) {
     turtleCount,
     freeSpinsTriggered,
     coinCount,
-    pickEmTriggered: !jackpotLevel && !freeSpinsTriggered && coinCount >= 3,
+    pickEmTriggered: !jackpotLevel && coinCount >= 3,
     jackpotCount,
     jackpotLevel,
     totalWin: Math.min(total, MAX_WIN_MULT * bet),
@@ -240,15 +273,38 @@ export function evaluateSpin(grid, bet) {
 // — kept OUT of evaluateSpin so it stays pure/deterministic for tests, the
 // same reason rollBonusPrizes' randomness lives outside evaluateSpin too.
 function jackpotLevelForCount(count) {
+  // TWO DIAMONDS NOW PAYS. Mini and Minor sat at three, which is 1 in 780 spins
+  // at max bet and 1 in 390,000 at a one-coin bet — so in practice nobody ever
+  // saw one. At two they are 1 in 52 at max bet, which is a tier people will
+  // actually hit.
+  //
+  // The top tier deliberately does NOT move with them. It pays a pot that runs
+  // to 25,000,000; at four diamonds it would land every ~16,000 max-bet spins,
+  // and a pot that size arriving that often is not a jackpot, it is an income.
   if (count >= 5) return 'jackpot';
-  if (count === 4) return 'major';
-  if (count === 3) return 'triple';
+  if (count >= 3) return 'major';
+  if (count === 2) return 'triple';
   return null;
 }
 
-// Flat coin amounts for the three fixed tiers — the fourth, 'jackpot', pays
-// the live progressive pot instead (see resolveJackpotTier).
-export const JACKPOT_TIER_AMOUNTS = { mini: 15000, minor: 30000, major: 50000 };
+/**
+ * Flat coin amounts for the three fixed tiers — the fourth, 'jackpot', pays
+ * the live progressive pot instead (see resolveJackpotTier).
+ *
+ * THESE CAME DOWN WHEN THE ODDS CAME UP, and they had to. Mini/Minor moved from
+ * three diamonds to two, which is roughly fifteen times more often, and Major
+ * from four to three, roughly twenty-three times more often. Left at
+ * 15k/30k/50k that is +84% RTP on its own — on a base game already measured at
+ * about 102% — which is not a generous slot machine, it is a coin printer with
+ * a lever.
+ *
+ * At 2k/5k/20k the jackpot tiers contribute about +17% instead of the +5% they
+ * did before: still a real increase, chosen deliberately so the tiers are worth
+ * hitting, and small enough that the Coin Tracker will not show slots minting
+ * the economy. The frequencies are what was asked for; these are what keeps
+ * that affordable.
+ */
+export const JACKPOT_TIER_AMOUNTS = { mini: 2000, minor: 5000, major: 20000 };
 
 // Of the two tiers a 3-diamond spin can award, Minor is the rarer one.
 export const MINOR_SHARE_OF_TRIPLE = 0.18;
