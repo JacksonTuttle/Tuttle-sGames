@@ -452,8 +452,14 @@ describe('spending a free rank', () => {
  * So what is pinned here is the KEY SET, not just the values.
  */
 describe('sending him round again', () => {
+  // The whole game maxed — turtle tracks AND the tiger's claws, which is what
+  // prestige asks for now.
   const topped = (over = {}) =>
-    turtle({ fortune: 10, speed: 10, shell: 10, satchel: 10, ...over });
+    turtle({
+      fortune: 10, speed: 10, shell: 10, satchel: 10,
+      huntName: 'Rajah', huntPower: 10, huntSpeed: 10, huntFury: 10,
+      ...over,
+    });
   const write = () => h.updates.find(u => u.ref.col === 'turtles');
 
   it('resets every track and moves the level by one', async () => {
@@ -480,16 +486,42 @@ describe('sending him round again', () => {
     expect(h.updates).toHaveLength(0);
   });
 
+  it('REFUSES ONE WHOSE CLAWS ARE NOT MAXED EITHER', async () => {
+    // The hunt shares this document and is half of what there is to build.
+    await expect(t.prestigeTurtle('me', topped({ huntFury: 9 })))
+      .rejects.toThrow(/not ready/i);
+    expect(h.updates).toHaveLength(0);
+  });
+
+  it('LEAVES THE CLAWS ALONE when it does go round again', async () => {
+    // Prestige resets the four turtle tracks and nothing else. Sending the
+    // tiger back to rank one as well was never asked for, and taking a maxed
+    // companion away from somebody is not a side effect to slip in quietly.
+    await t.prestigeTurtle('me', topped({ prestige: 3 }));
+    const keys = Object.keys(write().data);
+    for (const claw of ['huntPower', 'huntSpeed', 'huntFury', 'huntName']) {
+      expect(keys, `prestige touched ${claw}`).not.toContain(claw);
+    }
+  });
+
   it('refuses one who is out on a quest', async () => {
     await expect(t.prestigeTurtle('me', topped({
       quest: { tier: 'epic', ms: 1, startedAt: { toMillis: () => Date.now() } },
     }))).rejects.toThrow(/not ready/i);
   });
 
-  it('refuses a sixth', async () => {
-    await expect(t.prestigeTurtle('me', topped({ prestige: 5 })))
+  it('refuses one past the top of the ladder', async () => {
+    // Derived rather than typed: the cap moved from 5 to 25 and a hard-coded
+    // sixth would have gone on passing while testing nothing.
+    await expect(t.prestigeTurtle('me', topped({ prestige: t.MAX_PRESTIGE })))
       .rejects.toThrow(/not ready/i);
     expect(h.updates).toHaveLength(0);
+  });
+
+  it('allows the one just below the top', async () => {
+    // The other side of the same boundary, which the old case never checked.
+    const lvl = await t.prestigeTurtle('me', topped({ prestige: t.MAX_PRESTIGE - 1 }));
+    expect(lvl).toBe(t.MAX_PRESTIGE);
   });
 });
 

@@ -107,8 +107,29 @@ describe('the states it sets up are the real ones', () => {
   });
 
   it('maxes him in a way that really unlocks prestige', async () => {
+    // Prestige wants the CLAWS at ten as well now, so maxing the four turtle
+    // tracks is no longer enough — which is exactly the kind of drift this
+    // whole file exists to catch: a shortcut that no longer reaches the state
+    // it is named after is worse than no shortcut, because it looks like it
+    // worked.
     await a.setRanks('me', 10);
+    expect(t.canPrestige({ ...turtle(), ...last() }),
+      'the turtle-only shortcut should NOT reach prestige any more').toBe(false);
+
+    await a.maxEverything('me');
     expect(t.canPrestige({ ...turtle(), ...last() })).toBe(true);
+  });
+
+  it('the claw shortcuts really move the claws the hunt reads', async () => {
+    await a.setClaws('me', 10);
+    const d = last();
+    expect(d).toMatchObject({ huntPower: 10, huntSpeed: 10, huntFury: 10 });
+    expect(t.huntRanks(d)).toEqual({ power: 10, speed: 10, fury: 10 });
+  });
+
+  it('wakes a tiger the hunt screen will actually show', async () => {
+    await a.wakeTiger('me');
+    expect(last().huntName).toBeTruthy();
   });
 
   it('unlocks looks the wardrobe really recognises', async () => {

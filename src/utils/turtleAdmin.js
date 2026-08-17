@@ -113,6 +113,57 @@ export async function setRanks(uid, rank) {
   await updateDoc(ref(uid), { fortune: r, speed: r, shell: r, satchel: r });
 }
 
+/**
+ * The tiger's three claws, set together.
+ *
+ * They live on the turtle document (one game, one doc) under `hunt`-prefixed
+ * names, because `speed` already means something else here. Written straight
+ * rather than through the game's own upgradeTrack: this panel exists to reach
+ * states that take days, and paying a million coins one rank at a time is
+ * exactly the waiting it is here to skip.
+ */
+export async function setClaws(uid, rank) {
+  const r = Math.min(MAX_RANK, Math.max(1, Math.floor(rank)));
+  await updateDoc(ref(uid), { huntPower: r, huntSpeed: r, huntFury: r });
+}
+
+/** Wake a tiger who was never tamed, so the hunt can be tested at all. */
+export async function wakeTiger(uid, name = 'Rajah') {
+  await updateDoc(ref(uid), {
+    huntName: name, huntPower: 1, huntSpeed: 1, huntFury: 1, huntKills: 0,
+    huntAt: serverTimestamp(),
+  });
+}
+
+/** Send him back into the trees — the pre-tiger screen, which is otherwise
+ *  unreachable once you have one. */
+export async function sleepTiger(uid) {
+  await updateDoc(ref(uid), {
+    huntName: null, huntPower: null, huntSpeed: null, huntFury: null,
+    huntKills: null, huntAt: null,
+  });
+}
+
+/** Bank a pile of kills, for the creature ladder and the milestone art. */
+export async function setKills(uid, kills) {
+  await updateDoc(ref(uid), { huntKills: Math.max(0, Math.floor(kills)) });
+}
+
+/**
+ * Everything at ten — both halves — which is what prestige now asks for.
+ *
+ * Its own action rather than folding the claws into setRanks: "Max every
+ * track" means the four the turtle has, and quietly maxing a tiger as a side
+ * effect would make the ranks buttons untestable against the hunt. This one
+ * says what it does.
+ */
+export async function maxEverything(uid) {
+  await updateDoc(ref(uid), {
+    fortune: MAX_RANK, speed: MAX_RANK, shell: MAX_RANK, satchel: MAX_RANK,
+    huntName: 'Rajah', huntPower: MAX_RANK, huntSpeed: MAX_RANK, huntFury: MAX_RANK,
+  });
+}
+
 export async function setPrestige(uid, level) {
   await updateDoc(ref(uid), {
     prestige: Math.min(MAX_PRESTIGE, Math.max(0, Math.floor(level))),
@@ -212,8 +263,25 @@ export const ADMIN_ACTIONS = [
   { id: 'rank1', group: 'Ranks', label: 'Back to rank 1', run: (uid) => setRanks(uid, 1) },
   { id: 'rank5', group: 'Ranks', label: 'All tracks rank 5', run: (uid) => setRanks(uid, 5) },
   { id: 'rank10', group: 'Ranks', label: 'Max every track', run: (uid) => setRanks(uid, 10) },
+  { id: 'maxAll', group: 'Ranks', label: 'Max EVERYTHING (ready to prestige)',
+    run: (uid) => maxEverything(uid) },
   { id: 'prestige0', group: 'Ranks', label: 'Prestige 0', run: (uid) => setPrestige(uid, 0) },
-  { id: 'prestige4', group: 'Ranks', label: 'Prestige 4', run: (uid) => setPrestige(uid, 4) },
+  { id: 'prestigeReady', group: 'Ranks', label: 'One short of prestige',
+    run: (uid) => setPrestige(uid, MAX_PRESTIGE - 1) },
+  { id: 'prestigeMax', group: 'Ranks', label: `Prestige ${MAX_PRESTIGE} (the top)`,
+    run: (uid) => setPrestige(uid, MAX_PRESTIGE) },
+
+  // THE CLAWS. The hunt is half the tycoon and had nothing here at all, so the
+  // only way to see a ranked-up tiger was to earn one — and prestige now wants
+  // all three at ten, which is days of tapping to reach by hand.
+  { id: 'tigerWake', group: 'Tiger', label: 'Wake a tiger', run: (uid) => wakeTiger(uid) },
+  { id: 'tigerSleep', group: 'Tiger', label: 'Back into the trees', run: (uid) => sleepTiger(uid) },
+  { id: 'claws1', group: 'Tiger', label: 'Claws back to rank 1', run: (uid) => setClaws(uid, 1) },
+  { id: 'claws5', group: 'Tiger', label: 'All claws rank 5', run: (uid) => setClaws(uid, 5) },
+  { id: 'claws10', group: 'Tiger', label: 'Max every claw', run: (uid) => setClaws(uid, MAX_RANK) },
+  { id: 'killsNone', group: 'Tiger', label: 'No kills yet', run: (uid) => setKills(uid, 0) },
+  { id: 'killsMany', group: 'Tiger', label: '2,000 felled (late creatures)',
+    run: (uid) => setKills(uid, 2000) },
 
   { id: 'milestone0', group: 'Rewards', label: 'First milestone reached',
     run: (uid) => setMilestone(uid, 0) },

@@ -81,6 +81,37 @@ async function attempt(db, path, id, payload) {
   }
 }
 
+/**
+ * The ceilings, read out of the rules under test.
+ *
+ * They used to be typed in here as literals, and every one of them went stale
+ * the moment the prestige ladder moved — a case asserting that 131,251 is
+ * refused keeps passing while the real ceiling climbs past it, so it stops
+ * testing anything and says nothing.
+ *
+ * Reading them back means these cases check the ONE thing the emulator can
+ * check that nothing else can: that the ceiling the rule states is the ceiling
+ * the engine enforces. Whether that number is the right number is a different
+ * question, answered in turtle.test.js, which compares this file against the
+ * constants the game derives.
+ */
+const RULES_TEXT = fs.readFileSync('firestore.rules', 'utf8');
+const ruleBody = (name) => {
+  const m = RULES_TEXT.match(new RegExp(`function ${name}\\([^)]*\\)\\s*\\{([\\s\\S]*?)\\n    \\}`));
+  if (!m) throw new Error(`no rule called ${name}`);
+  return m[1];
+};
+const ceilingOf = (name) => {
+  const m = /dCoins <= (\d+)/.exec(ruleBody(name));
+  if (!m) throw new Error(`no ceiling in ${name}`);
+  return Number(m[1]);
+};
+const MAX_QUEST = ceilingOf('isValidTurtleQuest');
+const MAX_ESC = ceilingOf('isValidTurtleEscape');
+const MAX_COLL = ceilingOf('isValidTurtleCollect');
+const MAX_BATTLE = Number(/dCoins <= (\d+)/.exec(ruleBody('isValidTurtleBattle'))[1]);
+const PRESTIGE_CAP = Number(/next <= (\d+)/.exec(RULES_TEXT)[1]);
+
 const gambDay = (d = new Date()) =>
   d.getUTCFullYear() * 10000 + (d.getUTCMonth() + 1) * 100 + d.getUTCDate();
 const agoSeconds = (n) => new Date(Date.now() - n * 1000);
@@ -1621,11 +1652,20 @@ describe('the turtle', () => {
       })).toBe('denied');
     });
 
-    it('never allows a sixth, which is what bounds every ceiling in this file', async () => {
-      await seed('turtles', PLAYER, maxed({ prestige: 5 }));
+    it('NEVER ALLOWS ONE PAST THE TOP, which is what bounds every ceiling here', async () => {
+      await seed('turtles', PLAYER, maxed({ prestige: PRESTIGE_CAP }));
       expect(await upd(as(PLAYER), PLAYER, {
-        fortune: 1, speed: 1, shell: 1, satchel: 1, prestige: 6,
+        fortune: 1, speed: 1, shell: 1, satchel: 1, prestige: PRESTIGE_CAP + 1,
       })).toBe('denied');
+    });
+
+    it('allows the last rung of the ladder', async () => {
+      // The other side of the boundary. Without it, a cap accidentally set to
+      // zero would pass the case above and lock prestige for everybody.
+      await seed('turtles', PLAYER, maxed({ prestige: PRESTIGE_CAP - 1 }));
+      expect(await upd(as(PLAYER), PLAYER, {
+        fortune: 1, speed: 1, shell: 1, satchel: 1, prestige: PRESTIGE_CAP,
+      })).toBe('allowed');
     });
 
     it('CANNOT CLEAR THE FREE-RANK COUNTER ON THE WAY THROUGH', async () => {
@@ -1688,8 +1728,14 @@ describe('the turtle', () => {
       // checks this file and the constants still agree.
       await seed('users', PLAYER, { coins: 500, ttQuestAt: agoSeconds(9000) });
       expect(await attempt(as(PLAYER), 'users', PLAYER, {
-        coins: increment(131251), ttQuestAt: serverTimestamp(),
+        coins: increment(MAX_QUEST + 1), ttQuestAt: serverTimestamp(),
       })).toBe('denied');
+      // And pays the ceiling itself, or the bound would be one coin too tight
+      // for exactly the player who invested most.
+      await seed('users', PLAYER, { coins: 500, ttQuestAt: agoSeconds(9000) });
+      expect(await attempt(as(PLAYER), 'users', PLAYER, {
+        coins: increment(MAX_QUEST), ttQuestAt: serverTimestamp(),
+      })).toBe('allowed');
       await seed('users', PLAYER, { coins: 500, ttQuestAt: agoSeconds(9000) });
       expect(await attempt(as(PLAYER), 'users', PLAYER, {
         coins: increment(131250), ttQuestAt: serverTimestamp(),
@@ -1714,7 +1760,7 @@ describe('the turtle', () => {
     it('refuses an escape bigger than any rescue could pay', async () => {
       await seed('users', PLAYER, { coins: 500, ttEscapeAt: agoSeconds(30000) });
       expect(await attempt(as(PLAYER), 'users', PLAYER, {
-        coins: increment(787501), ttEscapeAt: serverTimestamp(),
+        coins: increment(MAX_ESC + 1), ttEscapeAt: serverTimestamp(),
       })).toBe('denied');
     });
 
@@ -1745,7 +1791,7 @@ describe('the turtle', () => {
     it('refuses spoils bigger than any satchel could hold', async () => {
       await seed('users', PLAYER, { coins: 500, ttBattleAt: agoSeconds(9000) });
       expect(await attempt(as(PLAYER), 'users', PLAYER, {
-        coins: increment(131251), ttBattleAt: serverTimestamp(),
+        coins: increment(MAX_BATTLE + 1), ttBattleAt: serverTimestamp(),
       })).toBe('denied');
     });
 
@@ -1813,8 +1859,13 @@ describe('the turtle', () => {
       // Has to agree with the user-doc ceiling exactly, or the biggest
       // legitimate robbery in the game is refused on one side and allowed on
       // the other.
-      expect(await write(as(PLAYER), 'b1', receipt({ amount: 131251 }))).toBe('denied');
-      expect(await write(as(PLAYER), 'b2', receipt({ amount: 131250 }))).toBe('allowed');
+      // Read off the receipt rule itself, and asserted to MATCH the user-doc
+      // ceiling — the two are separate literals in the rules and the only thing
+      // that makes them one number is a check like this.
+      const receiptCap = Number(/'amount', -1\) <= (\d+)/.exec(RULES_TEXT)[1]);
+      expect(receiptCap, 'the receipt and the transfer disagree').toBe(MAX_BATTLE);
+      expect(await write(as(PLAYER), 'b1', receipt({ amount: receiptCap + 1 }))).toBe('denied');
+      expect(await write(as(PLAYER), 'b2', receipt({ amount: receiptCap }))).toBe('allowed');
       expect(await write(as(PLAYER), 'b3', receipt({ amount: -1 }))).toBe('denied');
     });
 

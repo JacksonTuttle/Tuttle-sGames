@@ -637,8 +637,8 @@ service cloud.firestore {
       let elapsedMs = request.time.toMillis() - prev.toMillis();
       return request.time == after.get('ttAt', timestamp.date(1970, 1, 1))
         && dCoins > 0
-        && dCoins <= 52512
-        && dCoins * 3600000 <= elapsedMs * 2188;
+        && dCoins <= 78912
+        && dCoins * 3600000 <= elapsedMs * 3288;
     }
 
     // A QUEST HAUL. Not time-scaled like the trickle — a haul is a lump sum
@@ -651,7 +651,7 @@ service cloud.firestore {
       return request.time == after.get('ttQuestAt', timestamp.date(1970, 1, 1))
         && request.time > prev + duration.value(4800, 's')
         && dCoins > 0
-        && dCoins <= 131250;
+        && dCoins <= 197250;
     }
 
     // BUYING A RANK. Coins may only go DOWN, so this one needs no cooldown at
@@ -678,7 +678,7 @@ service cloud.firestore {
       return request.time == after.get('ttEscapeAt', timestamp.date(1970, 1, 1))
         && request.time > prev + duration.value(21600, 's')
         && dCoins > 0
-        && dCoins <= 787500;
+        && dCoins <= 1183500;
     }
 
     // A BATTLE, SETTLED — the one turtle clause that moves coins in BOTH
@@ -703,8 +703,8 @@ service cloud.firestore {
       let dCoins = after.get('coins', 100) - before.get('coins', 100);
       let prev = before.get('ttBattleAt', timestamp.date(1970, 1, 1));
       return request.time == after.get('ttBattleAt', timestamp.date(1970, 1, 1))
-        && ((dCoins < 0 && dCoins >= -131250)
-            || (dCoins > 0 && dCoins <= 131250
+        && ((dCoins < 0 && dCoins >= -197250)
+            || (dCoins > 0 && dCoins <= 197250
                 && request.time > prev + duration.value(4800, 's')));
     }
 
@@ -1632,7 +1632,7 @@ service cloud.firestore {
         && request.resource.data.get('attackerWon', 'x') is bool
         && request.resource.data.get('amount', -1) is int
         && request.resource.data.get('amount', -1) >= 0
-        && request.resource.data.get('amount', -1) <= 131250
+        && request.resource.data.get('amount', -1) <= 197250
         && request.resource.data.get('tier', '') in ['short', 'day', 'long', 'epic']
         && request.resource.data.get('settled', true) == false
         && request.resource.data.get('createdAt', timestamp.date(1970, 1, 1)) == request.time;
@@ -1798,7 +1798,7 @@ service cloud.firestore {
         && request.resource.data.get('charms', null) == null
         // The most one homecoming can add: a rescue at the top multiple,
         // which is larger than any haul plus any stolen satchel.
-        && isLifetimeStep(787500)
+        && isLifetimeStep(1183500)
         && isChestStep()
         && request.resource.data.get('quest', 'x') == null
         && q != null
@@ -1813,7 +1813,7 @@ service cloud.firestore {
       return request.resource.data.diff(resource.data).affectedKeys()
                .hasOnly(['collectedAt', 'lifetime'])
         && request.resource.data.get('collectedAt', timestamp.date(1970, 1, 1)) == request.time
-        && isLifetimeStep(52512);
+        && isLifetimeStep(78912);
     }
 
     // One rank, on one track, one step at a time, never past ten. Paying for
@@ -1989,7 +1989,7 @@ service cloud.firestore {
         && request.resource.data.get('shell', 0) == 1
         && request.resource.data.get('satchel', 0) == 1
         && next == resource.data.get('prestige', 0) + 1
-        && next <= 5;
+        && next <= 25;
     }
 
     /**

@@ -394,11 +394,34 @@ export const BASE_RATE_PER_HOUR = 25;
  * the fifth barely moves — so the ladder stays worth climbing without the top
  * of it running away from the rules that have to contain it.
  */
-export const MAX_PRESTIGE = 5;
+export const MAX_PRESTIGE = 25;
 
-/** Indexed by prestige level, so PRESTIGE_MULT[0] is a turtle who has never
- *  done it. Diminishing, for the reason above. */
-export const PRESTIGE_MULT = [1, 1.25, 1.45, 1.6, 1.7, 1.75];
+/**
+ * Indexed by prestige level, so PRESTIGE_MULT[0] is a turtle who has never
+ * done it. Diminishing, for the reason above.
+ *
+ * THE FIRST SIX ENTRIES ARE UNTOUCHED, deliberately. They are what every
+ * existing turtle is already earning, and a ladder that got longer should not
+ * quietly restate what somebody already climbed.
+ *
+ * From there it keeps rising and keeps SLOWING, and never speeds up again:
+ * the old curve's last step is a twentieth, so nothing after it may be
+ * larger. A twentieth a level through the teens, then four-hundredths, then
+ * three. Getting that wrong is easy and invisible — a ladder whose rungs get
+ * further apart is a ladder that pays most for being near the top, which is
+ * the opposite of the intent — so a test walks every step. The top is 2.63x rather
+ * than something grander because of the paragraph above — every ceiling in
+ * firestore.rules is this number times a maxed turtle, so it is also how much
+ * a FORGED claim could mint. Twenty-five levels at 2.65x costs those ceilings
+ * about half again; twenty-five levels at 5x would have nearly tripled them.
+ */
+export const PRESTIGE_MULT = [
+  1, 1.25, 1.45, 1.6, 1.7, 1.75,
+  1.80, 1.85, 1.90, 1.95, 2.00, 2.05,
+  2.10, 2.15, 2.20, 2.25, 2.30,
+  2.34, 2.38, 2.42, 2.46, 2.50, 2.54,
+  2.57, 2.60, 2.63,
+];
 
 export const prestigeLevel = (t) =>
   Math.min(MAX_PRESTIGE, Math.max(0, Math.floor(Number(t?.prestige) || 0)));
@@ -406,14 +429,41 @@ export const prestigeLevel = (t) =>
 /** What everything he earns is multiplied by. */
 export const prestigeMult = (t) => PRESTIGE_MULT[prestigeLevel(t)];
 
-/** Only a fully-maxed turtle can go round again, and only five times. */
+/**
+ * Only a fully-maxed turtle can go round again.
+ *
+ * FULLY MAXED NOW MEANS THE WHOLE GAME, claws included. The hunt shares this
+ * document and is half of what there is to build, so a prestige that ignored
+ * it would be a milestone for one limb of a two-limbed game. It also makes the
+ * requirement mean something again: four tracks is a week, seven is the point.
+ *
+ * A turtle who never woke a tiger reads as un-maxed, which is correct and is
+ * the cost of the change — the claws are part of the game, and the tiger
+ * arrives after a single voyage, so there is no way to reach a maxed turtle
+ * without having been offered one.
+ */
 export function canPrestige(t) {
   if (!t || t.quest) return false;               // never mid-quest
   const r = ranks(t);
+  const c = huntRanks(t);
   return r.fortune === MAX_RANK && r.speed === MAX_RANK
     && r.shell === MAX_RANK && r.satchel === MAX_RANK
+    && c.power === MAX_RANK && c.speed === MAX_RANK && c.fury === MAX_RANK
     && prestigeLevel(t) < MAX_PRESTIGE;
 }
+
+/**
+ * The tiger's three claws, read off the same document.
+ *
+ * Deliberately NOT imported from utils/tiger: that module pulls in Firestore
+ * and this one is the model every rules test and Monte Carlo loads. The three
+ * field names are the contract between them, and a test holds the two to it.
+ */
+export const huntRanks = (t = {}) => ({
+  power: clampRank(t.huntPower),
+  speed: clampRank(t.huntSpeed),
+  fury: clampRank(t.huntFury),
+});
 
 /** What the NEXT prestige would be worth, or null at the top of the ladder. */
 export function nextPrestige(t) {

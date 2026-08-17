@@ -617,8 +617,13 @@ describe('found looks', () => {
  * impossible to hit without being told exactly what is lost and what is kept.
  */
 describe('prestige', () => {
+  // Prestige asks for the WHOLE game maxed now — four turtle tracks and the
+  // tiger's three claws — so a fixture that stops at the turtle no longer
+  // reaches the panel it is testing.
   const topped = (over = {}) => turtle({
-    fortune: 10, speed: 10, shell: 10, satchel: 10, ...over,
+    fortune: 10, speed: 10, shell: 10, satchel: 10,
+    huntName: 'Rajah', huntPower: 10, huntSpeed: 10, huntFury: 10,
+    ...over,
   });
   const openUpgrades = async () => {
     render(<TurtleTycoonGame />);
@@ -686,10 +691,14 @@ describe('prestige', () => {
   });
 
   it('says there is nothing above the top of the ladder', async () => {
-    h.turtle = topped({ prestige: 5 });
+    // Derived from the constant: the ladder went from five rungs to
+    // twenty-five, and a hard-coded 5 would have kept passing while testing a
+    // level in the middle of the ladder rather than the end of it.
+    const { MAX_PRESTIGE } = await import('../../utils/turtle');
+    h.turtle = topped({ prestige: MAX_PRESTIGE });
     await openUpgrades();
     expect(body()).toMatch(/nothing above this/i);
-    expect(screen.queryByText(/^Prestige 6$/)).toBeNull();
+    expect(screen.queryByText(new RegExp(`^Prestige ${MAX_PRESTIGE + 1}$`))).toBeNull();
   });
 });
 

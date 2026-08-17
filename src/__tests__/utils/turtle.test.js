@@ -336,7 +336,13 @@ describe('being captured, and getting out', () => {
     for (const tr of t.QUEST_TIERS) {
       expect(t.escapeReward(tr, maxed(), 0)).toBeLessThanOrEqual(t.MAX_ESCAPE);
     }
-    expect(t.MAX_ESCAPE).toBe(787500);
+    // Derived, not restated: pinning the literal here only asserted that
+    // somebody had typed the same number twice, and it moves every time the
+    // prestige ladder or the Fortune curve does. What matters is that the
+    // rules carry the SAME derived number, which is the drift check below.
+    expect(t.MAX_ESCAPE).toBe(Math.round(Math.max(...t.QUEST_TIERS.map(
+      tr => tr.haul * t.FORTUNE_MULT[t.MAX_RANK - 1]
+        * t.PRESTIGE_MULT[t.MAX_PRESTIGE] * (t.ESCAPE_MULT[tr.id] || 2)))));
   });
 
   it('gives a better Shell a wider gap to aim at', () => {
@@ -622,8 +628,13 @@ describe('the odds of a fight', () => {
  * the cheap suite rather than the one that needs a JDK.
  */
 describe('prestige', () => {
+  // "Topped" means the WHOLE game now — four turtle tracks and three claws.
   const topped = (over = {}) =>
-    turtle({ fortune: 10, speed: 10, shell: 10, satchel: 10, ...over });
+    turtle({
+      fortune: 10, speed: 10, shell: 10, satchel: 10,
+      huntName: 'Rajah', huntPower: 10, huntSpeed: 10, huntFury: 10,
+      ...over,
+    });
 
   it('is worth nothing until it has been done once', () => {
     expect(t.prestigeMult(turtle())).toBe(1);
@@ -642,10 +653,25 @@ describe('prestige', () => {
   });
 
   it('diminishes, and stops', () => {
+    // NEVER GETS BIGGER, and is always worth proportionally less than the step
+    // before it. Strictly-shrinking absolute steps was the old contract and it
+    // cannot survive a ladder this long: twenty-five strictly smaller steps
+    // starting from a twentieth either crawl to nothing or need four decimal
+    // places. Equal absolute steps still diminish in the way that matters —
+    // a twentieth on 1.75 is 2.9%, the same twentieth on 2.25 is 2.2% — and a
+    // step that GREW would make the top of the ladder pay best, which is the
+    // opposite of the intent and is what this exists to catch.
     for (let i = 2; i < t.PRESTIGE_MULT.length; i++) {
       const gain = t.PRESTIGE_MULT[i] - t.PRESTIGE_MULT[i - 1];
       const before = t.PRESTIGE_MULT[i - 1] - t.PRESTIGE_MULT[i - 2];
-      expect(gain, `step ${i} does not diminish`).toBeLessThan(before);
+      expect(gain, `step ${i} is bigger than the one before it`)
+        .toBeLessThanOrEqual(before + 1e-9);
+      expect(gain / t.PRESTIGE_MULT[i - 1], `step ${i} is worth more than the last`)
+        .toBeLessThan(before / t.PRESTIGE_MULT[i - 2]);
+    }
+    for (let i = 1; i < t.PRESTIGE_MULT.length; i++) {
+      expect(t.PRESTIGE_MULT[i], `level ${i} is not a step up`)
+        .toBeGreaterThan(t.PRESTIGE_MULT[i - 1]);
     }
     expect(t.PRESTIGE_MULT).toHaveLength(t.MAX_PRESTIGE + 1);
   });
@@ -664,6 +690,23 @@ describe('prestige', () => {
     expect(t.canPrestige(turtle())).toBe(false);
     expect(t.canPrestige(topped({ quest: { tier: 'epic', ms: 1, startedAt: null } }))).toBe(false);
     expect(t.canPrestige(topped({ prestige: t.MAX_PRESTIGE }))).toBe(false);
+  });
+
+  it('WANTS THE CLAWS MAXED TOO, because the hunt is half the game', () => {
+    // The tiger shares this document and is half of what there is to build, so
+    // a prestige that ignored it would be a milestone for one limb of a
+    // two-limbed game.
+    for (const claw of ['huntPower', 'huntSpeed', 'huntFury']) {
+      expect(t.canPrestige(topped({ [claw]: 9 })), `${claw} at 9 still prestiges`).toBe(false);
+    }
+  });
+
+  it('reads a turtle who never woke a tiger as un-maxed', () => {
+    // Correct, and the cost of the change: the tiger arrives after a single
+    // voyage, so nobody reaches a maxed turtle without having been offered one.
+    const noTiger = { ...topped() };
+    delete noTiger.huntPower; delete noTiger.huntSpeed; delete noTiger.huntFury;
+    expect(t.canPrestige(noTiger)).toBe(false);
   });
 
   it('never lets a legitimate turtle exceed a ceiling the rules enforce', () => {
