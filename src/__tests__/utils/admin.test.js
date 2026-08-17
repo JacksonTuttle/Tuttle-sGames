@@ -126,3 +126,72 @@ describe('setGameStatus', () => {
     );
   });
 });
+
+/**
+ * WHO IS ALLOWED TO ASK isRealAdmin.
+ *
+ * "View as player" is implemented by overriding isAdmin() itself rather than
+ * threading a flag through every screen that asks — so a screen gets the
+ * preview for free, and one added later cannot forget to honour it. That design
+ * has exactly one hole, and it is this: a screen that asks isRealAdmin instead
+ * opts itself out silently.
+ *
+ * It happened. Turtle Tycoon's test panel — a row of buttons that write states
+ * no player can reach — asked isRealAdmin, so it stayed on screen throughout a
+ * preview whose entire job is to show what everybody else sees. Nothing about
+ * that reads as wrong at the call site; both names are plausible and only one
+ * is correct.
+ *
+ * So the rule is enforced over the source rather than one screen at a time.
+ * Two files may ask: this module, which defines both, and the Settings page,
+ * where the toggle lives and must stay reachable while the preview is on.
+ */
+describe('the view-as-player escape hatch', () => {
+  const ALLOWED = ['src/utils/admin.js', 'src/pages/SettingsPage.jsx'];
+
+  /** Comments stripped first. The fix for this bug left a note at the call
+   *  site explaining which of the two names to use and why — the single most
+   *  useful place to say it — and a guard that tripped over its own
+   *  explanation would teach everybody to delete the explanation. */
+  const code = (src) => src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*/g, '');
+
+  it('IS ASKED BY NOBODY EXCEPT THE TOGGLE ITSELF', async () => {
+    const fs = await import('fs');
+    const path = await import('path');
+    const offenders = [];
+    const walk = (dir) => {
+      for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+        const p = path.join(dir, e.name);
+        if (e.isDirectory()) {
+          if (e.name !== '__tests__') walk(p);
+        } else if (/\.jsx?$/.test(e.name)) {
+          const rel = p.split(path.sep).join('/');
+          if (ALLOWED.includes(rel)) continue;
+          if (/\bisRealAdmin\b/.test(code(fs.readFileSync(p, 'utf8')))) offenders.push(rel);
+        }
+      }
+    };
+    walk('src');
+    expect(offenders, `${offenders.join(', ')} ask isRealAdmin — ask isAdmin, `
+      + 'or view-as-player will not hide them').toEqual([]);
+  });
+
+  it('and the two that may ask it really do still exist', async () => {
+    // Otherwise a rename turns the list above into a rule about nothing, and
+    // the case above passes for ever by testing an empty set.
+    const fs = await import('fs');
+    for (const f of ALLOWED) {
+      expect(fs.existsSync(f), `${f} is gone — the allow-list is stale`).toBe(true);
+      expect(code(fs.readFileSync(f, 'utf8'))).toMatch(/\bisRealAdmin\b/);
+    }
+  });
+
+  it('behaves the way the two names promise', () => {
+    const admin = { email: 'admin@gmail.com' };
+    adminModule.setViewingAsPlayer(true);
+    expect(adminModule.isRealAdmin(admin), 'the toggle would become unreachable').toBe(true);
+    expect(adminModule.isAdmin(admin), 'the preview shows admin sections').toBe(false);
+    adminModule.setViewingAsPlayer(false);
+    expect(adminModule.isAdmin(admin)).toBe(true);
+  });
+});

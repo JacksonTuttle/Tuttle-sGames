@@ -14,7 +14,7 @@ import { useState, useEffect, useMemo, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { auth } from '../../../firebase';
 import { isGuest } from '../../../utils/guest';
-import { isRealAdmin } from '../../../utils/admin';
+import { isAdmin } from '../../../utils/admin';
 import { listenUserCoins, STARTING_COINS } from '../../../utils/coins';
 import { setActiveGame, clearActiveGame } from '../../../utils/friends';
 import RulesButton from '../../../components/RulesButton';
@@ -73,7 +73,12 @@ export default function TurtleTycoonGame() {
   const user = auth.currentUser;
   const uid = user?.uid;
   const guest = isGuest(user);
-  const admin = isRealAdmin(user);
+  // isAdmin, NOT isRealAdmin. The difference is "view as player": isRealAdmin
+  // ignores that toggle on purpose and exists for the toggle itself, so asking
+  // it here left the test panel — a row of buttons that write states no player
+  // can reach — sitting on the screen throughout a preview that is supposed to
+  // show exactly what everybody else sees.
+  const admin = isAdmin(user);
 
   const [turtle, setTurtle] = useState(undefined);   // undefined = still loading
   const [coins, setCoins] = useState(STARTING_COINS);

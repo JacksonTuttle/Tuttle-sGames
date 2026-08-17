@@ -16,14 +16,23 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 
-const h = vi.hoisted(() => ({ turtle: null, coins: 500000, calls: [], claim: null, pending: [], push: null, admin: false }));
+const h = vi.hoisted(() => ({ turtle: null, coins: 500000, calls: [], claim: null, pending: [], push: null, admin: false, email: 'me@example.com' }));
 
 vi.mock('react-router-dom', () => ({ useNavigate: () => () => {} }));
 vi.mock('../../firebase', () => ({
-  db: {}, auth: { currentUser: { uid: 'me', displayName: 'Me', email: 'me@example.com' } },
+  db: {},
+  // The email is read through a getter so a test can make this account a real
+  // admin — which is the only way to exercise "view as player" for real rather
+  // than against a stubbed answer.
+  auth: { currentUser: { uid: 'me', displayName: 'Me', get email() { return h.email; } } },
 }));
 vi.mock('../../utils/guest', () => ({ isGuest: () => false }));
-vi.mock('../../utils/admin', async (io) => ({ ...(await io()), isRealAdmin: () => h.admin }));
+// `admin: null` hands the question back to the real module, so a test can drive
+// the genuine isAdmin/view-as-player wiring instead of a stub of it.
+vi.mock('../../utils/admin', async (io) => {
+  const real = await io();
+  return { ...real, isAdmin: (u) => (h.admin === null ? real.isAdmin(u) : h.admin) };
+});
 vi.mock('../../utils/friends', () => ({ setActiveGame: vi.fn(), clearActiveGame: vi.fn() }));
 vi.mock('../../utils/coins', () => ({
   STARTING_COINS: 100,
@@ -85,6 +94,7 @@ beforeEach(() => {
   // silently switches the coach off for every test after it.
   window.localStorage.clear();
   h.admin = false;
+  h.email = 'me@example.com';
 });
 const body = () => document.body.textContent;
 
@@ -957,6 +967,73 @@ describe('the admin test panel', () => {
     for (const g of realAdmin.ADMIN_GROUPS) expect(body()).toMatch(new RegExp(g));
     expect(document.querySelectorAll('.tt-admin-btn').length)
       .toBe(realAdmin.ADMIN_ACTIONS.length);
+  });
+
+  /**
+   * VIEW AS PLAYER, and the reason this needs its own cases.
+   *
+   * The screen asked isRealAdmin, which ignores the preview toggle BY DESIGN —
+   * it exists so the toggle in Settings stays reachable while the preview is
+   * on. Everything else is supposed to ask isAdmin. Getting it the wrong way
+   * round left a row of buttons that write states no player can reach sitting
+   * on the screen throughout a preview whose entire job is to show what
+   * everybody else sees.
+   *
+   * Driven through the REAL module rather than a stub of it: a mocked isAdmin
+   * would answer whatever the test told it to and would have agreed with the
+   * broken screen just as readily as the fixed one.
+   */
+  describe('with an admin previewing the app as a player', () => {
+    const asRealAdmin = async () => {
+      const { ADMIN_EMAILS } = await import('../../utils/admin');
+      h.admin = null;                 // use the real isAdmin
+      h.email = ADMIN_EMAILS[0];
+    };
+
+    it('HIDES THE TEST PANEL while view-as-player is on', async () => {
+      await asRealAdmin();
+      const { setViewingAsPlayer } = await import('../../utils/admin');
+      setViewingAsPlayer(true);
+      h.turtle = turtle();
+      render(<TurtleTycoonGame />);
+      await waitFor(() => expect(body()).toMatch(/Shelly/));
+      expect(document.querySelector('.tt-admin')).toBeNull();
+      expect(body()).not.toMatch(/Test panel/i);
+    });
+
+    it('shows it again once the preview is switched off', async () => {
+      // The other side of the boundary. Without it, a screen that had simply
+      // dropped its admin panel altogether would pass the case above.
+      await asRealAdmin();
+      const { setViewingAsPlayer } = await import('../../utils/admin');
+      setViewingAsPlayer(false);
+      h.turtle = turtle();
+      render(<TurtleTycoonGame />);
+      await waitFor(() => expect(document.querySelector('.tt-admin')).toBeTruthy());
+    });
+
+    it('hides it on the capture screen too, which has its own copy', async () => {
+      // Two render paths, two chances to get it wrong — and the capture screen
+      // is the one an admin is most likely to be looking at.
+      await asRealAdmin();
+      const { setViewingAsPlayer } = await import('../../utils/admin');
+      setViewingAsPlayer(true);
+      h.turtle = turtle({
+        quest: { tier: 'epic', startedAt: { toMillis: () => Date.now() - 30 * HOUR }, ms: 24 * HOUR, captured: true },
+      });
+      render(<TurtleTycoonGame />);
+      await waitFor(() => expect(body()).toMatch(/has been taken/i));
+      expect(document.querySelector('.tt-admin')).toBeNull();
+    });
+
+    it('leaves an ordinary player exactly as they were', async () => {
+      h.admin = null;
+      h.email = 'someone@example.com';
+      h.turtle = turtle();
+      render(<TurtleTycoonGame />);
+      await waitFor(() => expect(body()).toMatch(/Shelly/));
+      expect(document.querySelector('.tt-admin')).toBeNull();
+    });
   });
 
   it('shows on the capture screen too, which is where it is most needed', async () => {
