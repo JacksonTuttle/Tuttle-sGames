@@ -127,6 +127,34 @@ describe('the states it sets up are the real ones', () => {
     expect(t.huntRanks(d)).toEqual({ power: 10, speed: 10, fury: 10 });
   });
 
+  it('FINDS ROADS THE QUEST BOARD REALLY PUTS UP', async () => {
+    // The point of the shortcut. Three of the seven are days of quests away by
+    // playing, and a board cannot be tested against a road nobody has found.
+    await a.findAllRoads('me');
+    const known = t.knownTiers(last()).map(q => q.id);
+    expect(known).toHaveLength(t.QUEST_TIERS.length);
+    for (const id of t.FINDABLE_TIERS) expect(known).toContain(id);
+  });
+
+  it('widens the board as far as it goes', async () => {
+    await a.findAllRoads('me');
+    const board = t.questBoard({ name: 'Shelly', collectedAt: null, ...last() });
+    expect(board.length).toBe(t.boardSize(last()));
+    expect(board.length).toBeGreaterThan(t.BOARD_SIZE);
+  });
+
+  it('IS IDEMPOTENT — pressing it twice does not stack roads', async () => {
+    await a.findAllRoads('me');
+    await a.findAllRoads('me');
+    expect(last().roads).toHaveLength(t.FINDABLE_TIERS.length);
+  });
+
+  it('puts a turtle back to a new player’s board', async () => {
+    await a.forgetRoads('me');
+    expect(t.knownTiers(last()).map(q => q.id)).toEqual(t.STARTING_TIERS);
+    expect(t.boardSize(last())).toBe(t.BOARD_SIZE);
+  });
+
   it('wakes a tiger the hunt screen will actually show', async () => {
     await a.wakeTiger('me');
     expect(last().huntName).toBeTruthy();

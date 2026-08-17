@@ -37,7 +37,9 @@
  */
 import { doc, updateDoc, serverTimestamp } from 'firebase/firestore';
 import { db } from '../firebase';
-import { MAX_RANK, MAX_PRESTIGE, QUEST_TIERS, tierById, questDuration } from './turtle';
+import {
+  MAX_RANK, MAX_PRESTIGE, QUEST_TIERS, FINDABLE_TIERS, tierById, questDuration,
+} from './turtle';
 import { RARE_IDS, MILESTONES } from './turtleRewards';
 import { ARTIFACT_IDS, ARTIFACTS } from './turtleArtifacts';
 
@@ -164,6 +166,27 @@ export async function maxEverything(uid) {
   });
 }
 
+/**
+ * Every road at once — the whole quest board, without travelling for it.
+ *
+ * Three of the seven are not on the board until a trip turns them up, and the
+ * odds are deliberately long enough that seeing all of them by playing is days
+ * of quests. That is right for a player and useless for testing a board, a
+ * tier's haul, or an escape multiple on a road nobody has found yet.
+ *
+ * Written as the full list rather than appended to, so it is idempotent: press
+ * it twice and the turtle still knows seven roads, not ten.
+ */
+export async function findAllRoads(uid) {
+  await updateDoc(ref(uid), { roads: [...FINDABLE_TIERS] });
+}
+
+/** Back to the four he starts with — the only way to see a new player's board
+ *  again once anything has been found. */
+export async function forgetRoads(uid) {
+  await updateDoc(ref(uid), { roads: [] });
+}
+
 export async function setPrestige(uid, level) {
   await updateDoc(ref(uid), {
     prestige: Math.min(MAX_PRESTIGE, Math.max(0, Math.floor(level))),
@@ -249,6 +272,10 @@ export const ADMIN_ACTIONS = [
     run: (uid, t) => seedFinishedQuest(uid, t, 'epic') },
   { id: 'questRunning', group: 'Quests', label: 'Quest, still running',
     run: (uid, t) => seedRunningQuest(uid, t, 'epic', 30) },
+  { id: 'roadsAll', group: 'Quests', label: 'Find every road',
+    run: (uid) => findAllRoads(uid) },
+  { id: 'roadsNone', group: 'Quests', label: 'Forget the found roads',
+    run: (uid) => forgetRoads(uid) },
   { id: 'clearQuest', group: 'Quests', label: 'Bring him home',
     run: (uid) => clearQuest(uid) },
 
