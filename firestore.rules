@@ -1737,7 +1737,7 @@ service cloud.firestore {
       return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['quest'])
         && resource.data.get('quest', null) == null
         && q.keys().hasOnly(['tier', 'startedAt', 'ms'])
-        && q.get('tier', '') in ['short', 'day', 'long', 'epic']
+        && q.get('tier', '') in ['short', 'reef', 'day', 'trade', 'long', 'deep', 'epic']
         && q.get('startedAt', timestamp.date(1970, 1, 1)) == request.time
         && q.get('ms', 0) is int
         && q.get('ms', 0) >= 4896000
@@ -1781,7 +1781,17 @@ service cloud.firestore {
       let q = resource.data.get('quest', null);
       return request.resource.data.diff(resource.data).affectedKeys()
                .hasOnly(['quest', 'collectedAt', 'lifetime', 'cosmetics',
-                         'artifacts', 'charms', 'voyages'])
+                         'artifacts', 'charms', 'voyages', 'roads'])
+        // A ROAD FOUND ON THE TRIP. At most one per homecoming, and it may
+        // only ever be added to — `roads` is what the quest board is built
+        // from, so a write that could shrink it could take a road away, and a
+        // write that could add several could hand somebody the whole map in
+        // one go. Which ids are real is checked by the tier list above the
+        // moment one is actually used.
+        && request.resource.data.get('roads', []).size()
+             <= resource.data.get('roads', []).size() + 1
+        && request.resource.data.get('roads', []).size()
+             >= resource.data.get('roads', []).size()
         // `voyages` counts homecomings, and is what unlocks the tiger. It may
         // only ever sit still or step by one — this is the only write in the
         // game that ends a quest, so one homecoming is one voyage.

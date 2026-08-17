@@ -743,3 +743,120 @@ describe('prestige', () => {
     expect(Number(m[1])).toBeGreaterThanOrEqual(best);
   });
 });
+
+/**
+ * ROADS HE HAS TO FIND.
+ *
+ * The board dealt three offers out of four tiers, so the choice was really
+ * "short, or one of two others" — and it was the same choice on day one as on
+ * day ninety. Three more roads exist now and none of them are on the board
+ * until he turns them up on a trip.
+ *
+ * WHERE THEIR NUMBERS SIT IS THE LOAD-BEARING PART. Every haul is under the
+ * Great Voyage's and every length is inside the window the security rules
+ * already allow, so the board gets wider without a single ceiling moving —
+ * and a ceiling that moves has to move in firestore.rules too, for everybody.
+ */
+describe('finding new roads', () => {
+  const known = (roads) => ({ name: 'Shelly', roads, collectedAt: null });
+
+  it('KEEPS THE FOUR HE STARTS WITH ON THE BOARD FROM DAY ONE', () => {
+    const ids = t.knownTiers(known([])).map(q => q.id);
+    expect(ids).toEqual(t.STARTING_TIERS);
+    expect(ids).toContain('short');
+    expect(ids).toContain('epic');
+  });
+
+  it('HIDES THE ONES HE HAS NOT FOUND', () => {
+    expect(t.knownTiers(known([])).map(q => q.id)).not.toContain('deep');
+    expect(t.knownTiers(known(['deep'])).map(q => q.id)).toContain('deep');
+  });
+
+  it('ignores a road this build has never heard of', () => {
+    // A document from a newer build must not put a blank on the board.
+    const ids = t.knownTiers(known(['atlantis'])).map(q => q.id);
+    expect(ids).toEqual(t.STARTING_TIERS);
+  });
+
+  it('WIDENS THE BOARD BY ONE PER ROAD, up to a readable maximum', () => {
+    expect(t.boardSize(known([]))).toBe(t.BOARD_SIZE);
+    expect(t.boardSize(known(['reef']))).toBe(t.BOARD_SIZE + 1);
+    expect(t.boardSize(known(t.FINDABLE_TIERS))).toBe(t.BOARD_SIZE + 3);
+    expect(t.boardSize(known(['a', 'b', 'c', 'd', 'e', 'f']))).toBe(t.MAX_BOARD_SIZE);
+  });
+
+  it('PUTS THE FOUND ROADS ON THE ACTUAL BOARD', () => {
+    const all = t.questBoard({ name: 'Shelly', collectedAt: null, roads: t.FINDABLE_TIERS });
+    expect(all.length).toBe(t.BOARD_SIZE + 3);
+    expect(all.map(q => q.id)).toContain('short');
+    // Still sorted by length, so the board reads shortest-first as it always did.
+    for (let i = 1; i < all.length; i++) {
+      expect(all[i].hours).toBeGreaterThanOrEqual(all[i - 1].hours);
+    }
+  });
+
+  it('never offers a road he has not found', () => {
+    const board = t.questBoard({ name: 'Shelly', collectedAt: null, roads: [] });
+    for (const q of board) expect(t.FINDABLE_TIERS).not.toContain(q.id);
+    expect(board).toHaveLength(t.BOARD_SIZE);
+  });
+
+  it('FINDS THEM ONE AT A TIME, AND STOPS WHEN THERE ARE NONE LEFT', () => {
+    const epic = t.tierById('epic');
+    expect(t.findRoad(epic, { roads: [] }, () => 0)).toBeTruthy();
+    expect(t.findRoad(epic, { roads: t.FINDABLE_TIERS }, () => 0)).toBeNull();
+  });
+
+  it('never hands back one already known', () => {
+    for (let i = 0; i < 200; i++) {
+      const found = t.findRoad(t.tierById('epic'), { roads: ['reef'] }, Math.random);
+      if (found) expect(found).not.toBe('reef');
+    }
+  });
+
+  it('gets rarer with each one already found', () => {
+    // Otherwise the whole map arrives in an afternoon and the discovery is a
+    // formality rather than something to chase.
+    const epic = t.tierById('epic');
+    const rate = (roads) => {
+      let hits = 0;
+      for (let i = 0; i < 4000; i++) {
+        const r = mulberryish(i);
+        if (t.findRoad(epic, { roads }, r)) hits++;
+      }
+      return hits / 4000;
+    };
+    expect(rate(['reef'])).toBeLessThan(rate([]));
+  });
+
+  it('MOVES NO CEILING, which is why they fit between the old roads', () => {
+    // The reason the new hauls and lengths are where they are. If one of them
+    // ever became the dearest or the longest, every ceiling in firestore.rules
+    // would have to rise with it.
+    const dearest = Math.max(...t.QUEST_TIERS.map(q => q.haul));
+    expect(dearest).toBe(t.tierById('epic').haul);
+    for (const q of t.QUEST_TIERS) {
+      expect(q.hours, `${q.id} is longer than a Great Voyage`).toBeLessThanOrEqual(24);
+      expect(q.hours, `${q.id} is shorter than a Short Trip`).toBeGreaterThanOrEqual(2);
+      expect(t.ESCAPE_MULT[q.id], `${q.id} has no escape multiple`).toBeGreaterThan(0);
+    }
+  });
+
+  it('THE RULES KNOW EVERY ROAD, or starting one would be refused', () => {
+    const rules = fs.readFileSync('firestore.rules', 'utf8');
+    for (const q of t.QUEST_TIERS) {
+      expect(rules, `${q.id} is not a tier the rules allow`).toContain(`'${q.id}'`);
+    }
+  });
+});
+
+/** A deterministic-ish stream, so the rarity comparison is stable. */
+function mulberryish(seed) {
+  let a = (seed * 2654435761) >>> 0;
+  return () => {
+    a = (a + 0x6D2B79F5) | 0;
+    let x = Math.imul(a ^ (a >>> 15), 1 | a);
+    x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x;
+    return ((x ^ (x >>> 14)) >>> 0) / 4294967296;
+  };
+}

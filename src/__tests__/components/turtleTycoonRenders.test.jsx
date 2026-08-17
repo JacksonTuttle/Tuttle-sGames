@@ -982,6 +982,35 @@ describe('the Finds tab', () => {
   });
 });
 
+describe('a road found on the trip', () => {
+  it('TELLS THE PLAYER, and names where it goes', async () => {
+    // A road that appears on the board with nothing said would read as the
+    // board glitching rather than as something earned.
+    h.turtle = turtle({
+      quest: { tier: 'epic', startedAt: { toMillis: () => Date.now() - 48 * HOUR }, ms: 24 * HOUR },
+    });
+    h.claim = { coins: 900, tier: realModel.tierById('epic'), road: 'deep' };
+    render(<TurtleTycoonGame />);
+    await waitFor(() => expect(screen.getByText('Welcome him home')).toBeTruthy());
+    fireEvent.click(screen.getByText('Welcome him home'));
+    await waitFor(() => expect(body()).toMatch(/road he did not know/i));
+    expect(body()).toMatch(/The Deep/);
+    expect(body()).toMatch(/quest board/i);
+  });
+
+  it('says nothing when he found none', async () => {
+    h.turtle = turtle({
+      quest: { tier: 'short', startedAt: { toMillis: () => Date.now() - 5 * HOUR }, ms: 2 * HOUR },
+    });
+    h.claim = { coins: 90, tier: realModel.tierById('short') };
+    render(<TurtleTycoonGame />);
+    await waitFor(() => expect(screen.getByText('Welcome him home')).toBeTruthy());
+    fireEvent.click(screen.getByText('Welcome him home'));
+    await waitFor(() => expect(body()).toMatch(/90/));
+    expect(body()).not.toMatch(/road he did not know/i);
+  });
+});
+
 /**
  * THE HUNT, as a tab of the tycoon rather than a game of its own.
  *

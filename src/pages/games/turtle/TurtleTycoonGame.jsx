@@ -1056,6 +1056,18 @@ function RewardModal({ reward, turtle, onClose }) {
             </div>
           </div>
         )}
+        {reward.road && (
+          <div className="tt-chest">
+            <div className="tt-chest-top">🗺️ A road he did not know</div>
+            <div className="tt-chest-name">
+              {tierById(reward.road)?.icon} {tierById(reward.road)?.name}
+            </div>
+            <div className="tt-modal-sub">
+              {tierById(reward.road)?.desc} It is on the quest board from now on —
+              one more offer to choose from, every time he comes home.
+            </div>
+          </div>
+        )}
         {reward.escape && !reward.freed && (
           <div className="tt-modal-sub">
             The whole haul is gone, but he is home and unharmed. A better Shell means

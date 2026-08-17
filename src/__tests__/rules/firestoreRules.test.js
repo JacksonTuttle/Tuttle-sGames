@@ -988,6 +988,22 @@ describe('the turtle', () => {
       })).toBe('denied');
     });
 
+    it('STARTS A ROAD THAT HAS TO BE FOUND, once it is known', async () => {
+      // The tier list in the rules has to name every road, or finding one and
+      // then trying to walk it would be refused with nothing to explain why.
+      await seed('turtles', PLAYER, hatched({ roads: ['deep'] }));
+      expect(await upd(as(PLAYER), PLAYER, {
+        quest: { tier: 'deep', startedAt: serverTimestamp(), ms: 64800000 },
+      })).toBe('allowed');
+    });
+
+    it('refuses a road that does not exist', async () => {
+      await seed('turtles', PLAYER, hatched());
+      expect(await upd(as(PLAYER), PLAYER, {
+        quest: { tier: 'atlantis', startedAt: serverTimestamp(), ms: 7200000 },
+      })).toBe('denied');
+    });
+
     it('refuses a second quest while he is already out', async () => {
       await seed('turtles', PLAYER, hatched({
         quest: { tier: 'day', startedAt: new Date(), ms: 21600000 },
@@ -1059,6 +1075,45 @@ describe('the turtle', () => {
       // into a total outage of the game's main loop.
       await seed('turtles', PLAYER, hatched({
         quest: { tier: 'short', startedAt: agoSeconds(9000), ms: 7200000 }, voyages: 3,
+      }));
+      expect(await upd(as(PLAYER), PLAYER, {
+        quest: null, collectedAt: serverTimestamp(),
+      })).toBe('allowed');
+    });
+
+    it('ACCEPTS ONE NEW ROAD FOUND ON THE TRIP', async () => {
+      await seed('turtles', PLAYER, hatched({
+        quest: { tier: 'short', startedAt: agoSeconds(9000), ms: 7200000 }, roads: [],
+      }));
+      expect(await upd(as(PLAYER), PLAYER, {
+        quest: null, collectedAt: serverTimestamp(), roads: ['reef'],
+      })).toBe('allowed');
+    });
+
+    it('REFUSES A HANDFUL OF ROADS AT ONCE', async () => {
+      // `roads` is what the board is built from, so a write that could add
+      // several would hand somebody the whole map in one homecoming.
+      await seed('turtles', PLAYER, hatched({
+        quest: { tier: 'short', startedAt: agoSeconds(9000), ms: 7200000 }, roads: [],
+      }));
+      expect(await upd(as(PLAYER), PLAYER, {
+        quest: null, collectedAt: serverTimestamp(), roads: ['reef', 'trade', 'deep'],
+      })).toBe('denied');
+    });
+
+    it('REFUSES ONE THAT TAKES A ROAD AWAY', async () => {
+      await seed('turtles', PLAYER, hatched({
+        quest: { tier: 'short', startedAt: agoSeconds(9000), ms: 7200000 },
+        roads: ['reef', 'trade'],
+      }));
+      expect(await upd(as(PLAYER), PLAYER, {
+        quest: null, collectedAt: serverTimestamp(), roads: ['reef'],
+      })).toBe('denied');
+    });
+
+    it('lets a homecoming find nothing at all', async () => {
+      await seed('turtles', PLAYER, hatched({
+        quest: { tier: 'short', startedAt: agoSeconds(9000), ms: 7200000 }, roads: ['reef'],
       }));
       expect(await upd(as(PLAYER), PLAYER, {
         quest: null, collectedAt: serverTimestamp(),

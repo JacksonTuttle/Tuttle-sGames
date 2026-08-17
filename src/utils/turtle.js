@@ -119,7 +119,9 @@ export const MISHAP_LOSS = [0.5, 0.47, 0.44, 0.41, 0.38, 0.35, 0.32, 0.28, 0.24,
  * likely to end in capture. Risk and reward move together or the choice on the
  * quest board is not a choice.
  */
-export const ESCAPE_MULT = { short: 2, day: 3, long: 4, epic: 6 };
+export const ESCAPE_MULT = {
+  short: 2, reef: 2.5, day: 3, trade: 3.5, long: 4, deep: 5, epic: 6,
+};
 
 /**
  * How much of that multiple you actually keep, by how many locks you fumbled.
@@ -313,21 +315,79 @@ export const upgradeCost = (rank) => (rank >= MAX_RANK ? null : UPGRADE_COST[ran
  * really separates them is risk, which rises with length.
  */
 export const QUEST_TIERS = [
-  { id: 'short',  name: 'Short Trip',   hours: 2,  haul: 100,  risk: 0.7, icon: '🌿',
+  { id: 'short',  name: 'Short Trip',   hours: 2,  haul: 100,  risk: 0.7,  icon: '🌿',
     desc: 'A morning on the reef. Home before lunch.' },
-  { id: 'day',    name: 'Day Journey',  hours: 6,  haul: 380,  risk: 1.0, icon: '🏝️',
+  // ROADS MARKED `found` ARE NOT ON THE BOARD until he turns them up on a trip
+  // — see knownTiers and findRoad. They slot BETWEEN the four he starts with
+  // rather than beyond them, and that is the point of where their numbers sit:
+  // every haul here is under the Great Voyage's and every length is inside the
+  // two-to-twenty-four-hour window the security rules already allow. So the
+  // board gets wider and the choices get finer WITHOUT moving a single ceiling
+  // — and a ceiling that moves has to move in firestore.rules too, for
+  // everybody, forever.
+  //
+  // In ascending order, like the four originals, because the order here is the
+  // order they are read in and a catalogue that jumps about is one somebody
+  // will eventually mis-tune.
+  { id: 'reef',   name: 'Reef Run',     hours: 4,  haul: 240,  risk: 0.85, icon: '🐠',
+    desc: 'Shallow water and easy pickings. Back before the tide turns.', found: true },
+  { id: 'day',    name: 'Day Journey',  hours: 6,  haul: 380,  risk: 1.0,  icon: '🏝️',
     desc: 'Out past the sandbar and back by evening.' },
-  { id: 'long',   name: 'Long Haul',    hours: 12, haul: 780,  risk: 1.3, icon: '🌋',
+  { id: 'trade',  name: 'Trade Winds',  hours: 8,  haul: 520,  risk: 1.15, icon: '⛵',
+    desc: 'Out with the merchants. Good company, watchful eyes.', found: true },
+  { id: 'long',   name: 'Long Haul',    hours: 12, haul: 780,  risk: 1.3,  icon: '🌋',
     desc: 'Over the ridge. He will be gone a while.' },
-  { id: 'epic',   name: 'Great Voyage', hours: 24, haul: 1500, risk: 1.7, icon: '🌊',
+  { id: 'deep',   name: 'The Deep',     hours: 18, haul: 1150, risk: 1.5,  icon: '🐙',
+    desc: 'Down where the light stops. He does not talk about it.', found: true },
+  { id: 'epic',   name: 'Great Voyage', hours: 24, haul: 1500, risk: 1.7,  icon: '🌊',
     desc: 'A full day at sea. The richest road, and the roughest.' },
 ];
 
+/** The roads every turtle starts knowing. */
+export const STARTING_TIERS = QUEST_TIERS.filter(t => !t.found).map(t => t.id);
+
+/** The roads that have to be found on the road. */
+export const FINDABLE_TIERS = QUEST_TIERS.filter(t => t.found).map(t => t.id);
+
+/** Which roads this turtle knows: the four he starts with, plus what he has
+ *  turned up. Unknown ids are dropped rather than trusted — a document naming
+ *  a road this build has never heard of must not put a blank on the board. */
+export function knownTiers(t) {
+  const found = Array.isArray(t?.roads) ? t.roads : [];
+  return QUEST_TIERS.filter(q => !q.found || found.includes(q.id));
+}
+
+/**
+ * Does this trip turn up a new road?
+ *
+ * Deliberately generous at first and then impossible: there are only three to
+ * find, and each one is rarer than the last, so the first arrives quickly
+ * enough to teach that roads EXIST and the last is something to chase. Longer
+ * trips look harder, which is the same bargain the whole quest board runs on.
+ */
+export const ROAD_FIND_CHANCE = 0.22;
+
+export function findRoad(tier, t, rand = Math.random) {
+  const known = new Set(Array.isArray(t?.roads) ? t.roads : []);
+  const left = FINDABLE_TIERS.filter(id => !known.has(id));
+  if (!left.length) return null;
+  // Rarer with each one already found, and better on the longer roads.
+  const chance = ROAD_FIND_CHANCE * (tier?.risk || 1) / (known.size + 1);
+  if (rand() >= chance) return null;
+  return left[Math.floor(rand() * left.length)] || left[0];
+}
+
 export const tierById = (id) => QUEST_TIERS.find(t => t.id === id) || null;
 
-/** How many offers are on the board at once. Three is enough to be a choice
- *  and few enough to read on a phone without scrolling. */
+/** How many offers are on the board at once, before any roads have been found.
+ *  Three is enough to be a choice and few enough to read on a phone without
+ *  scrolling; it grows by one per road found, to a maximum of six. */
 export const BOARD_SIZE = 3;
+export const MAX_BOARD_SIZE = 6;
+
+/** The board this turtle gets: wider the more roads he knows. */
+export const boardSize = (t) =>
+  Math.min(MAX_BOARD_SIZE, BOARD_SIZE + (Array.isArray(t?.roads) ? t.roads.length : 0));
 
 /**
  * The three offers on the board right now.
@@ -346,12 +406,14 @@ export const BOARD_SIZE = 3;
 export function questBoard(turtle) {
   const seed = (tsMillis(turtle?.collectedAt) || 0) + (turtle?.name?.length || 0);
   const rand = mulberry(seed >>> 0);
-  const rest = QUEST_TIERS.filter(t => t.id !== 'short');
+  // Only roads he knows, and only as many as his board has room for.
+  const known = knownTiers(turtle);
+  const rest = known.filter(t => t.id !== 'short');
   for (let i = rest.length - 1; i > 0; i--) {
     const j = Math.floor(rand() * (i + 1));
     [rest[i], rest[j]] = [rest[j], rest[i]];
   }
-  const picked = [QUEST_TIERS[0], ...rest.slice(0, BOARD_SIZE - 1)];
+  const picked = [QUEST_TIERS[0], ...rest.slice(0, boardSize(turtle) - 1)];
   return picked.sort((a, b) => a.hours - b.hours);
 }
 
@@ -995,12 +1057,18 @@ export async function claimQuest(uid, turtle, rand = Math.random, seek = findOpp
     guaranteed: !!turtle?.charms?.lure,
   });
 
+  // A ROAD HE DID NOT KNOW ABOUT. Rolled here beside the chest and for the
+  // same reason: it has nothing to do with whether the trip went well, so a
+  // turtle can come home robbed and still have found the way to somewhere new.
+  const road = findRoad(tier, turtle, rand);
+
   await updateDoc(turtleRef(uid), {
     quest: null,
     collectedAt: serverTimestamp(),
     // Homecomings, which is a different thing from coins: it is what proves
     // a player has been round the whole loop once, and the tiger waits on it.
     voyages: increment(1),
+    ...(road ? { roads: arrayUnion(road) } : {}),
     lifetime: increment(banked + (battle?.attackerWon ? battle.amount : 0)),
     // A chest holds a look or an artifact; they live in different arrays
     // because only one of them does anything.
@@ -1037,7 +1105,7 @@ export async function claimQuest(uid, turtle, rand = Math.random, seek = findOpp
   // non-payment would make every robbed player's balance fail that audit. The
   // battle document is where the loss is written down.
 
-  return { ...result, coins: banked, tier, battle, chest };
+  return { ...result, coins: banked, tier, battle, chest, road };
 }
 
 /**
