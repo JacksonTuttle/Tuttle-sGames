@@ -154,6 +154,42 @@
 }
 .tt-tab.on { opacity: 1; background: rgba(232, 213, 169, 0.12); border-color: rgba(232, 213, 169, 0.4); }
 
+/* ── The two halves ──────────────────────────────────────────────────────────
+   Navigation between two games, not tabs within one — so it is bigger, it is
+   the first thing on the screen, and it carries each animal's own name. The
+   tabs below it are panels of the turtle; this is the turtle or the tiger. */
+.tt-halves {
+  display: flex;
+  gap: 8px;
+  margin: 2px 0 12px;
+}
+.tt-half {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 11px 8px;
+  border-radius: 12px;
+  border: 2px solid rgba(232, 213, 169, 0.16);
+  background: rgba(0, 0, 0, 0.18);
+  color: var(--tt-sand);
+  font-family: inherit;
+  font-size: 0.95rem;
+  font-weight: 800;
+  opacity: 0.55;
+  cursor: pointer;
+}
+.tt-half.on {
+  opacity: 1;
+  background: rgba(232, 213, 169, 0.14);
+  border-color: rgba(232, 213, 169, 0.55);
+}
+.tt-half-icon { font-size: 1.25rem; line-height: 1; }
+/* A long name must not push the icon off or wrap the row onto two lines. */
+.tt-half-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
 /* ── The quest board ─────────────────────────────────────────────────────── */
 .tt-board { display: flex; flex-direction: column; gap: 10px; }
 .tt-quest-card {
@@ -799,8 +835,11 @@
   .tt-flash-miss { animation: none; }
 }
 
-/* Five tabs on a phone. They wrap rather than shrinking to unreadable, which
-   is what happened when the Hunt made it five. */
-.tt-tabs .tt-tab { flex: 1 1 28%; min-width: 0; font-size: 0.82rem; padding: 10px 4px; }
+/* FOUR tabs on a phone, since the Hunt moved up to the halves switch. It was
+   28% while there were five, which wrapped them 3-and-2; left alone at four
+   that becomes a lopsided 3-and-1 with an orphan on its own line. A fifth of
+   the row fits all four across, and the wrap stays in the rule as the fallback
+   for a narrow phone rather than shrinking them to unreadable. */
+.tt-tabs .tt-tab { flex: 1 1 20%; min-width: 0; font-size: 0.82rem; padding: 10px 4px; }
 .hunt { display: flex; flex-direction: column; }
 .hunt-views { display: flex; gap: 8px; margin-bottom: 12px; }

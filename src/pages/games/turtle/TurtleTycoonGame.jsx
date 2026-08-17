@@ -85,7 +85,21 @@ export default function TurtleTycoonGame() {
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState(null);
   const [reward, setReward] = useState(null);        // the come-home modal
-  const [tab, setTab] = useState('quests');          // quests | upgrades | look
+  const [tab, setTab] = useState('quests');          // quests | upgrades | finds | look
+  /**
+   * WHICH HALF OF THE GAME YOU ARE LOOKING AT.
+   *
+   * The hunt used to be the second of five tabs, which put it BELOW the whole
+   * turtle screen — his portrait, his quest, his satchel, the daily wheel — so
+   * reaching a different game meant scrolling past all of one to get to the
+   * other, and the tiger arrived looking like a sub-feature of the turtle
+   * rather than the other half of a two-limbed game.
+   *
+   * They are separated at the top now. Picking the tiger replaces the turtle's
+   * furniture rather than appending to it, which is the only arrangement where
+   * the hunt starts at the top of the screen.
+   */
+  const [half, setHalf] = useState('turtle');       // turtle | tiger
   const [confirmTier, setConfirmTier] = useState(null);
   const [confirmPrestige, setConfirmPrestige] = useState(false);
   // The wheel has three states: idle, turning, and showing what it landed on.
@@ -375,11 +389,24 @@ export default function TurtleTycoonGame() {
 
   return (
     <Screen onBack={() => navigate('/home')} coins={coins}>
+      <HalfSwitch half={half} onPick={setHalf} />
+
+      {/*
+        The coach is shown on BOTH halves and always walks back. Every step it
+        knows about is a turtle step, so hiding it over here would strand
+        anybody who wandered off mid-walkthrough with no way back to the thing
+        they were being taught.
+      */}
       {step && (
-        <Coach step={step} onGo={() => setTab(step.tab)} activeTab={tab}
-          onSkip={() => { skipTutorial(uid); bumpTut(t => t + 1); }} />
+        <Coach step={step} onSkip={() => { skipTutorial(uid); bumpTut(t => t + 1); }}
+          onGo={() => { setHalf('turtle'); setTab(step.tab); }}
+          activeTab={half === 'turtle' ? tab : null} />
       )}
 
+      {half === 'tiger' ? (
+        <HuntTab uid={uid} turtle={turtle} coins={coins} userDoc={userDoc} say={say} />
+      ) : (
+      <>
       {/* ── The turtle, and what he is doing ────────────────────────────── */}
       <div className="tt-stage">
         <Turtle color={turtle.color} pattern={turtle.pattern} mood={mood} size={190}
@@ -456,8 +483,14 @@ export default function TurtleTycoonGame() {
       )}
 
       <div className="tt-tabs">
-        {[['quests', 'Quests'], ['hunt', 'Hunt'], ['upgrades', 'Upgrades'],
-          ['finds', 'Finds'], ['look', 'Turtle']].map(([k, label]) => (
+        {/*
+          "Look" rather than "Turtle", which is what this tab used to be called.
+          The switch above it now has a Turtle button of its own, and two
+          controls on one screen reading Turtle and meaning different things is
+          a coin toss every time somebody wants to repaint him.
+        */}
+        {[['quests', 'Quests'], ['upgrades', 'Upgrades'],
+          ['finds', 'Finds'], ['look', 'Look']].map(([k, label]) => (
           <button key={k} className={`tt-tab ${tab === k ? 'on' : ''}`} onClick={() => setTab(k)}>
             {label}
           </button>
@@ -538,15 +571,17 @@ export default function TurtleTycoonGame() {
         </div>
       )}
 
-      {tab === 'hunt' && (
-        <HuntTab uid={uid} turtle={turtle} coins={coins} userDoc={userDoc} say={say} />
-      )}
-
       {tab === 'finds' && (
         <Artifacts turtle={turtle} now={now} busy={busy} onUse={doArtifact} />
       )}
 
       {tab === 'look' && <Looks turtle={turtle} uid={uid} onSaved={() => say('Looking good')} />}
+
+      <button className="tt-btn tt-tour-btn" onClick={() => setTour(true)}>
+        📖 Play the walkthrough again
+      </button>
+      </>
+      )}
 
       {confirmPrestige && (
         <ConfirmModal
@@ -576,10 +611,6 @@ export default function TurtleTycoonGame() {
           ]}
         />
       )}
-
-      <button className="tt-btn tt-tour-btn" onClick={() => setTour(true)}>
-        📖 Play the walkthrough again
-      </button>
 
       {admin && <AdminPanel uid={uid} turtle={turtle} say={say} />}
       {reward && <RewardModal reward={reward} turtle={turtle} onClose={() => setReward(null)} />}
@@ -1015,6 +1046,48 @@ function Milestones({ turtle }) {
  * only when you are not already on the right one — "go to Upgrades" while
  * Upgrades is open is noise, and noise is what makes people close a tutorial.
  */
+/**
+ * THE TWO HALVES, SIDE BY SIDE AT THE TOP.
+ *
+ * This is navigation, not a tab strip, and it is deliberately not styled like
+ * the row below it. The tabs inside the turtle half switch between panels of
+ * one game; this switches between two games that happen to share a document,
+ * and the tycoon's whole premise is that they are equals — one converts time
+ * into coins and the other converts attention.
+ *
+ * IT IS SHOWN BEFORE THE TIGER IS AWAKE, which is worth being explicit about
+ * because the hunt is otherwise carefully kept out of a new player's way. What
+ * sits behind it until the first quest comes home is one line saying something
+ * is watching the camp — no upgrades, no numbers, nothing to learn. That is
+ * foreshadowing rather than a second system landing on somebody who is still
+ * working out the satchel, and losing it would make the tiger arrive from
+ * nowhere.
+ *
+ * LABELLED BY ANIMAL RATHER THAN BY NAME, which is the opposite of what is
+ * tempting. "Shelly" and "Rajah" read beautifully to the person who chose them
+ * and tell nobody which half of the game a button leads to — least of all the
+ * player who named a tiger "Shelby" two months ago. Both names are already the
+ * first thing inside their own half; this is a signpost, and a signpost says
+ * where the road goes.
+ */
+function HalfSwitch({ half, onPick }) {
+  const halves = [
+    ['turtle', '🐢', 'Turtle'],
+    ['tiger', '🐯', 'Tiger'],
+  ];
+  return (
+    <div className="tt-halves" role="tablist" aria-label="Turtle or tiger">
+      {halves.map(([id, icon, label]) => (
+        <button key={id} role="tab" aria-selected={half === id}
+          className={`tt-half ${half === id ? 'on' : ''}`} onClick={() => onPick(id)}>
+          <span className="tt-half-icon">{icon}</span>
+          <span className="tt-half-name">{label}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
 function Coach({ step, onGo, onSkip, activeTab }) {
   const elsewhere = step.tab !== activeTab;
   return (

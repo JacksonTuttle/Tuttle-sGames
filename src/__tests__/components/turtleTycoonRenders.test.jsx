@@ -166,7 +166,7 @@ describe('at home', () => {
 
   it('renders the customise tab', async () => {
     render(<TurtleTycoonGame />);
-    fireEvent.click(screen.getByText('Turtle'));
+    fireEvent.click(screen.getByText('Look'));
     await waitFor(() => expect(document.querySelectorAll('.tt-swatch').length).toBeGreaterThan(3));
   });
 });
@@ -578,7 +578,7 @@ describe('found looks', () => {
     // see is not a wardrobe.
     h.turtle = turtle({ cosmetics: [] });
     render(<TurtleTycoonGame />);
-    fireEvent.click(screen.getByText('Turtle'));
+    fireEvent.click(screen.getByText('Look'));
     await waitFor(() => expect(document.querySelector('.tt-swatch.locked')).toBeTruthy());
     expect(body()).toMatch(/0 of 9 rare looks found/);
   });
@@ -586,7 +586,7 @@ describe('found looks', () => {
   it('unlocks the one he found, and only that one', async () => {
     h.turtle = turtle({ cosmetics: ['jade'] });
     render(<TurtleTycoonGame />);
-    fireEvent.click(screen.getByText('Turtle'));
+    fireEvent.click(screen.getByText('Look'));
     await waitFor(() => expect(body()).toMatch(/1 of 9 rare looks found/));
     const locked = document.querySelectorAll('.tt-swatch.locked, .tt-pattern.locked');
     expect(locked.length).toBe(8);
@@ -1132,12 +1132,135 @@ describe('a road found on the trip', () => {
  * the same screen, that it UNLOCKS rather than being there from the start, and
  * that waking it never touches the turtle sharing its document.
  */
+/**
+ * THE TWO HALVES, SEPARATED AT THE TOP.
+ *
+ * The hunt used to be the second of five tabs, which put it BELOW the entire
+ * turtle screen — portrait, quest, satchel, daily wheel — so reaching a
+ * different game meant scrolling past all of one to get to the other.
+ *
+ * What is checked here is that picking the tiger REPLACES the turtle's
+ * furniture rather than appending to it. A switch that showed the hunt without
+ * taking the turtle away would look like it worked and fix nothing, which is
+ * exactly the failure worth a test.
+ */
+describe('the turtle and the tiger are separate halves', () => {
+  const awake = (over = {}) => turtle({
+    lifetime: 5000, voyages: 1, huntName: 'Rajah',
+    huntPower: 1, huntSpeed: 1, huntFury: 1, huntKills: 0,
+    huntAt: { toMillis: () => Date.now() - 1000 }, ...over,
+  });
+  const goTiger = () => fireEvent.click(screen.getByText('Tiger'));
+
+  it('OFFERS BOTH AT THE TOP, with the turtle showing first', async () => {
+    h.turtle = awake();
+    render(<TurtleTycoonGame />);
+    await waitFor(() => expect(document.querySelector('.tt-halves')).toBeTruthy());
+    const [first, second] = [...document.querySelectorAll('.tt-half')];
+    expect(first.textContent).toMatch(/Turtle/);
+    expect(second.textContent).toMatch(/Tiger/);
+    expect(first.getAttribute('aria-selected')).toBe('true');
+    // First thing in the scroller, or it is not "a tab at the top".
+    expect(document.querySelector('.tt-scroll').firstElementChild)
+      .toBe(document.querySelector('.tt-halves'));
+  });
+
+  it('TAKES THE TURTLE AWAY when the tiger is picked — not just adds to it', async () => {
+    h.turtle = awake();
+    render(<TurtleTycoonGame />);
+    await waitFor(() => expect(document.querySelector('.tt-stage')).toBeTruthy());
+    goTiger();
+    await waitFor(() => expect(document.querySelector('.tg-foe')).toBeTruthy());
+    expect(document.querySelector('.tt-stage'), 'the turtle portrait is still there').toBeNull();
+    expect(document.querySelector('.tt-tabs'), 'the turtle tabs are still there').toBeNull();
+    expect(body()).not.toMatch(/Satchel/);
+  });
+
+  it('takes the daily wheel away with it — that is the turtle’s', async () => {
+    h.turtle = awake({
+      quest: { tier: 'epic', startedAt: { toMillis: () => Date.now() - 2 * HOUR }, ms: 24 * HOUR },
+    });
+    render(<TurtleTycoonGame />);
+    await waitFor(() => expect(document.querySelector('.tt-spin')).toBeTruthy());
+    goTiger();
+    await waitFor(() => expect(document.querySelector('.tg-foe')).toBeTruthy());
+    expect(document.querySelector('.tt-spin')).toBeNull();
+  });
+
+  it('AND PUTS IT ALL BACK, on the tab it was left on', async () => {
+    h.turtle = awake();
+    render(<TurtleTycoonGame />);
+    await waitFor(() => expect(screen.getByText('Upgrades')).toBeTruthy());
+    fireEvent.click(screen.getByText('Upgrades'));
+    await waitFor(() => expect(body()).toMatch(/Fortune/));
+    goTiger();
+    await waitFor(() => expect(document.querySelector('.tg-foe')).toBeTruthy());
+    fireEvent.click(screen.getByText('Turtle'));
+    await waitFor(() => expect(document.querySelector('.tt-stage')).toBeTruthy());
+    expect(body(), 'it dumped him back on the quest board').toMatch(/Fortune/);
+  });
+
+  it('KEEPS THE HUNT OUT OF THE TURTLE’S TAB ROW', async () => {
+    // The whole point. A leftover Hunt tab would put the game back where it
+    // was for anybody who found it.
+    h.turtle = awake();
+    render(<TurtleTycoonGame />);
+    await waitFor(() => expect(document.querySelector('.tt-tabs')).toBeTruthy());
+    const labels = [...document.querySelectorAll('.tt-tabs .tt-tab')].map(b => b.textContent);
+    expect(labels).not.toContain('Hunt');
+    expect(labels).toEqual(['Quests', 'Upgrades', 'Finds', 'Look']);
+  });
+
+  it('does not call two different things "Turtle"', async () => {
+    // The switch has a Turtle button, and the customise tab used to as well.
+    // Two controls on one screen with the same word and different jobs is a
+    // coin toss every time somebody wants to repaint him.
+    h.turtle = awake();
+    render(<TurtleTycoonGame />);
+    await waitFor(() => expect(document.querySelector('.tt-tabs')).toBeTruthy());
+    expect(screen.getAllByText('Turtle')).toHaveLength(1);
+    expect(screen.getByText('Turtle').className).toMatch(/tt-half/);
+  });
+
+  it('SHOWS THE TIGER SIDE BEFORE HE IS AWAKE, as the foreshadowing it is', async () => {
+    // Behind it is one line saying something is watching the camp — no
+    // upgrades, no numbers, nothing to learn. Hiding the switch entirely would
+    // make the tiger arrive from nowhere.
+    h.turtle = turtle({ lifetime: 4200 });
+    render(<TurtleTycoonGame />);
+    await waitFor(() => expect(document.querySelector('.tt-halves')).toBeTruthy());
+    goTiger();
+    await waitFor(() => expect(body()).toMatch(/watching the camp/i));
+    expect(document.querySelector('.tg-foe')).toBeNull();
+  });
+
+  it('WALKS THE COACH BACK when it is pointing at the turtle', async () => {
+    // Every tutorial step is a turtle step. Somebody who wanders over to the
+    // tiger mid-walkthrough must not be stranded with a guide that cannot get
+    // them back to what it is teaching.
+    h.turtle = turtle({
+      createdAt: { toMillis: () => Date.now() - HOUR },
+      collectedAt: { toMillis: () => Date.now() - HOUR },
+      voyages: 1,
+    });
+    render(<TurtleTycoonGame />);
+    await waitFor(() => expect(document.querySelector('.tt-coach')).toBeTruthy());
+    goTiger();
+    await waitFor(() => expect(document.querySelector('.tt-stage')).toBeNull());
+    // Still there, and now offering the way back.
+    expect(document.querySelector('.tt-coach')).toBeTruthy();
+    fireEvent.click(screen.getByText('Take me there'));
+    await waitFor(() => expect(document.querySelector('.tt-stage')).toBeTruthy());
+    expect(body()).toMatch(/Empty his satchel/i);
+  });
+});
+
 describe('the Hunt tab', () => {
   it('IS THERE, alongside the turtle rather than somewhere else', async () => {
     h.turtle = turtle({ lifetime: 5000, voyages: 1 });
     render(<TurtleTycoonGame />);
-    await waitFor(() => expect(screen.getByText('Hunt')).toBeTruthy());
-    fireEvent.click(screen.getByText('Hunt'));
+    await waitFor(() => expect(screen.getByText('Tiger')).toBeTruthy());
+    fireEvent.click(screen.getByText('Tiger'));
     await waitFor(() => expect(body()).toMatch(/come out of the trees/i));
   });
 
@@ -1153,7 +1276,7 @@ describe('the Hunt tab', () => {
     // old fixture passed without ever telling them apart.
     h.turtle = turtle({ lifetime: 4200 });
     render(<TurtleTycoonGame />);
-    fireEvent.click(screen.getByText('Hunt'));
+    fireEvent.click(screen.getByText('Tiger'));
     await waitFor(() => expect(body()).toMatch(/watching the camp/i));
     expect(body()).not.toMatch(/come out of the trees/i);
     expect(document.querySelector('.tg-foe')).toBeNull();
@@ -1166,7 +1289,7 @@ describe('the Hunt tab', () => {
       huntAt: { toMillis: () => Date.now() - 1000 },
     });
     render(<TurtleTycoonGame />);
-    fireEvent.click(screen.getByText('Hunt'));
+    fireEvent.click(screen.getByText('Tiger'));
     await waitFor(() => expect(document.querySelector('.tg-foe')).toBeTruthy());
     expect(body()).toMatch(/Rajah/);
     fireEvent.click(document.querySelector('.tg-foe'));
@@ -1182,7 +1305,7 @@ describe('the Hunt tab', () => {
       huntAt: { toMillis: () => Date.now() - 1000 },
     });
     render(<TurtleTycoonGame />);
-    fireEvent.click(screen.getByText('Hunt'));
+    fireEvent.click(screen.getByText('Tiger'));
     await waitFor(() => expect(document.querySelector('.tg-foe')).toBeTruthy());
     fireEvent.click(screen.getByText('Claws'));
     await waitFor(() => expect(body()).toMatch(/Power/));
