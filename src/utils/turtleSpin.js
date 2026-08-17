@@ -121,6 +121,36 @@ export function spinBlockedReason(turtle, now = Date.now()) {
 
 export const canSpin = (turtle, now = Date.now()) => spinBlockedReason(turtle, now) === null;
 
+/**
+ * Should the wheel be on the screen at all?
+ *
+ * IT USED TO ALWAYS BE, and the reasoning for that is directly above
+ * spinBlockedReason: a greyed button with no explanation is the most annoying
+ * thing a daily reward can do, so it stayed put and said why. That argument is
+ * right for the states it was written about and wrong for two of them, which is
+ * what this separates out.
+ *
+ * A panel is worth its space when it tells you something you can act on. Two of
+ * the four blocked reasons cannot be acted on at all:
+ *
+ *   NO QUEST. The wheel takes hours off a trip, so with no trip running it is
+ *   not a reward being withheld — it is a reward that has nothing to apply to.
+ *   Explaining that every time somebody looks at a turtle sitting at home is
+ *   explaining a thing they did not ask about.
+ *
+ *   ALREADY SPUN. It is done, it is a day away, and a countdown to a wheel is
+ *   not something anybody is waiting on.
+ *
+ * The other two stay visible, because both are things you are about to fix and
+ * the wheel is still live for this quest: a captured turtle wants getting out
+ * of the net, and a quest already due wants collecting. Those are exactly the
+ * cases the "say why" argument was written for.
+ */
+export function spinPanelVisible(turtle, now = Date.now()) {
+  if (!turtle?.quest) return false;
+  return msUntilSpin(turtle, now) === 0;
+}
+
 function questIsDue(turtle, now) {
   const started = stampMs(turtle?.quest?.startedAt);
   if (!started) return false;

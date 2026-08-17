@@ -737,6 +737,17 @@ describe('a free rank with nowhere to go', () => {
  */
 describe('the daily wheel', () => {
   const HOUR_MS = 3600000;
+  /**
+   * THE PRIZE, read off its own element.
+   *
+   * Matching /off his trip/ against the whole body looks like the obvious
+   * check and is not one: the panel's idle copy reads "Up to 12 hours off his
+   * trip", so that phrase is on screen BEFORE anything is spun. A waitFor on it
+   * returns immediately and every assertion after it runs against a wheel that
+   * has not started turning.
+   */
+  const won = () => document.querySelector('.tt-spin-won');
+  const waitForPrize = () => waitFor(() => expect(won()).toBeTruthy(), { timeout: 6000 });
   const away = (over = {}) => turtle({
     quest: { tier: 'epic', startedAt: { toMillis: () => Date.now() - 2 * HOUR_MS }, ms: 24 * HOUR_MS },
     ...over,
@@ -749,20 +760,122 @@ describe('the daily wheel', () => {
     expect(screen.getByText('Spin').disabled).toBe(false);
   });
 
-  it('SAYS WHY when it cannot be spun, rather than greying out in silence', async () => {
+  it('IS NOT ON THE SCREEN AT ALL WHILE HE IS HOME', async () => {
+    // It used to sit there saying "Send him out first", on the argument that a
+    // greyed button with no explanation is the most annoying thing a daily
+    // reward can do. True — but the wheel takes hours off a trip, so with no
+    // trip running it is not a reward being withheld, it is a reward with
+    // nothing to apply to, and explaining that to somebody looking at a turtle
+    // sitting at home is answering a question they did not ask.
     h.turtle = turtle();          // at home
     render(<TurtleTycoonGame />);
-    await waitFor(() => expect(document.querySelector('.tt-spin')).toBeTruthy());
-    expect(body()).toMatch(/Send him out first/i);
-    expect(screen.getByText('Not today').disabled).toBe(true);
+    await waitFor(() => expect(body()).toMatch(/Shelly/));
+    expect(document.querySelector('.tt-spin')).toBeNull();
+    expect(body()).not.toMatch(/Daily spin/i);
   });
 
-  it('says so when it has already been spun today', async () => {
+  it('IS NOT ON THE SCREEN ONCE IT HAS BEEN SPUN TODAY', async () => {
+    // Done, and a day away. A countdown to a wheel is not something anybody is
+    // waiting on.
     h.turtle = away({ rushedAt: { toMillis: () => Date.now() - HOUR_MS } });
     render(<TurtleTycoonGame />);
-    await waitFor(() => expect(document.querySelector('.tt-spin')).toBeTruthy());
-    expect(body()).toMatch(/Already spun today/i);
+    await waitFor(() => expect(body()).toMatch(/Shelly/));
+    expect(document.querySelector('.tt-spin')).toBeNull();
   });
+
+  it('comes back when the day is up', async () => {
+    // The other side of the boundary, on the screen. Without it a cooldown
+    // read the wrong way round would hide the wheel for good and the two cases
+    // above would still pass.
+    h.turtle = away({
+      rushedAt: { toMillis: () => Date.now() - (realSpin.SPIN_COOLDOWN_MS + 60000) },
+    });
+    render(<TurtleTycoonGame />);
+    await waitFor(() => expect(document.querySelector('.tt-spin')).toBeTruthy());
+    expect(screen.getByText('Spin').disabled).toBe(false);
+  });
+
+  it('STAYS PUT FOR THE STATES THE PLAYER CAN ACT ON, and says why', async () => {
+    // A quest already home still holds an unspent wheel. Hiding it here would
+    // take a reward away rather than tidy the screen — this is exactly the case
+    // the "always say why" argument was written for, so it keeps its panel and
+    // its explanation.
+    h.turtle = turtle({
+      quest: { tier: 'short', startedAt: { toMillis: () => Date.now() - 5 * HOUR_MS }, ms: 2 * HOUR_MS },
+    });
+    render(<TurtleTycoonGame />);
+    await waitFor(() => expect(document.querySelector('.tt-spin')).toBeTruthy());
+    expect(body()).toMatch(/already home/i);
+    expect(document.querySelector('.tt-spin-btn').disabled).toBe(true);
+  });
+
+  it('NEVER SAYS "Not today" — the cooldown is the one state it is never seen in', async () => {
+    // The button said that for every blocked reason. It means the daily
+    // cooldown, and the cooldown now hides the panel outright, so leaving it
+    // there would have made it a wrong answer in every case it could be read.
+    h.turtle = turtle({
+      quest: { tier: 'short', startedAt: { toMillis: () => Date.now() - 5 * HOUR_MS }, ms: 2 * HOUR_MS },
+    });
+    render(<TurtleTycoonGame />);
+    await waitFor(() => expect(document.querySelector('.tt-spin')).toBeTruthy());
+    expect(body()).not.toMatch(/Not today/i);
+  });
+
+  it('DOES NOT VANISH MID-SPIN, which is what taking the spin would otherwise do', async () => {
+    // The trap in hiding it. The prize is WRITTEN before the wheel animates —
+    // deliberately, so a failed write cannot show somebody twelve hours and
+    // then take them back — and that write is exactly what makes the panel's
+    // own test say "already spun today". Hide on that alone and the wheel is
+    // snatched away the instant it is used, so nobody ever sees what they won.
+    // A FIXED start stamp, which is what Firestore actually returns. The shared
+    // `away` helper recomputes its `toMillis` from the clock on every read, so
+    // the same quest reports a different start each time it is asked — fine for
+    // a countdown, useless for asking "is this still the trip the prize was won
+    // on".
+    const START = Date.now() - 2 * HOUR_MS;
+    const onTrip = (over = {}) => turtle({
+      quest: { tier: 'epic', startedAt: { toMillis: () => START }, ms: 24 * HOUR_MS },
+      ...over,
+    });
+    h.turtle = onTrip();
+    render(<TurtleTycoonGame />);
+    await waitFor(() => expect(screen.getByText('Spin')).toBeTruthy());
+    fireEvent.click(screen.getByText('Spin'));
+    await waitFor(() => expect(h.calls.some(c => c[0] === 'spin')).toBe(true));
+
+    // The listener now reports the turtle with the stamp the write just set —
+    // the state that would hide the panel. It must still be there.
+    const written = h.calls.find(c => c[0] === 'spin')[1];
+    act(() => h.push(onTrip({ rushedAt: { toMillis: () => Date.now() } })));
+    expect(document.querySelector('.tt-spin'), 'the wheel vanished mid-spin').toBeTruthy();
+    await waitForPrize();
+    expect(won().textContent).toMatch(new RegExp(`^${written} hours?`));
+    expect(document.querySelector('.tt-spin'), 'the prize vanished before it was read').toBeTruthy();
+  }, 20000);
+
+  it('DOES NOT CARRY A PRIZE OVER ONTO THE NEXT TRIP', async () => {
+    // The result outlives the panel's own visibility test, so it has to be
+    // tied to the trip it was won on. Otherwise a turtle sent straight back out
+    // shows the last quest's winnings over a wheel that cannot be spun.
+    const START = Date.now() - 2 * HOUR_MS;
+    h.turtle = turtle({
+      quest: { tier: 'epic', startedAt: { toMillis: () => START }, ms: 24 * HOUR_MS },
+    });
+    render(<TurtleTycoonGame />);
+    await waitFor(() => expect(screen.getByText('Spin')).toBeTruthy());
+    fireEvent.click(screen.getByText('Spin'));
+    await waitForPrize();
+
+    // Home, then out again on a NEW trip, still inside the cooldown.
+    const LATER = Date.now();
+    act(() => h.push(turtle({ rushedAt: { toMillis: () => LATER } })));
+    expect(document.querySelector('.tt-spin'), 'the prize outlived the trip').toBeNull();
+    act(() => h.push(turtle({
+      rushedAt: { toMillis: () => LATER },
+      quest: { tier: 'epic', startedAt: { toMillis: () => LATER }, ms: 24 * HOUR_MS },
+    })));
+    expect(document.querySelector('.tt-spin'), 'the old prize followed him out').toBeNull();
+  }, 20000);
 
   it('writes the prize BEFORE it animates, and shows what it won', async () => {
     h.turtle = away();
@@ -773,8 +886,8 @@ describe('the daily wheel', () => {
     // Whatever it landed on is what was written — never a different number.
     const written = h.calls.find(c => c[0] === 'spin')[1];
     expect(realSpin.SPIN_PRIZES.map(p => p.hours)).toContain(written);
-    await waitFor(() => expect(body()).toMatch(/off his trip/i), { timeout: 5000 });
-    expect(body()).toMatch(new RegExp(`${written} hours?`));
+    await waitForPrize();
+    expect(won().textContent).toMatch(new RegExp(`^${written} hours?`));
   });
 
   it('cannot be spun twice in one go', async () => {
@@ -790,7 +903,7 @@ describe('the daily wheel', () => {
     await waitFor(() => expect(btn().disabled).toBe(true));
     fireEvent.click(btn());
     fireEvent.click(btn());
-    await waitFor(() => expect(body()).toMatch(/off his trip/i), { timeout: 6000 });
+    await waitForPrize();
     expect(h.calls.filter(c => c[0] === 'spin')).toHaveLength(1);
   });
 

@@ -38,7 +38,7 @@ import {
   spinRush, rankAllowed, upgradeBlockedReason, spendArtifact,
 } from '../../../utils/turtle';
 import {
-  spinWheel, spinBlockedReason, msUntilSpin, SPIN_PRIZES,
+  spinWheel, spinBlockedReason, msUntilSpin, spinPanelVisible, stampMs, SPIN_PRIZES,
 } from '../../../utils/turtleSpin';
 import {
   TUT, TUT_TOTAL, tutorialStep, recordMilestone, skipTutorial,
@@ -164,6 +164,11 @@ export default function TurtleTycoonGame() {
   const satchel = turtle && !away ? pendingCoins(turtle, collectedAt, now) : 0;
   const cap = turtle ? satchelCap(turtle) : 0;
   const board = useMemo(() => (turtle ? questBoard(turtle) : []), [turtle]);
+  // A prize is only worth showing on the trip it was won on. Derived rather
+  // than cleared by an effect, so there is no window where the wrong quest's
+  // result is on screen.
+  const wonThisQuest = !!spin && !!turtle?.quest
+    && stampMs(turtle.quest.startedAt) === spin.questAt;
 
   /**
    * THE WALKTHROUGH.
@@ -246,7 +251,11 @@ export default function TurtleTycoonGame() {
     setBusy(true);
     try {
       await spinRush(uid, turtle, prize.hours);
-      setSpin(prize);
+      // Tagged with the trip it was won on. The panel hides itself once the
+      // spin is spent, so the result has to outlive that — but only for THIS
+      // quest: without the tag, a turtle sent straight back out would show the
+      // last quest's prize again over a wheel that cannot be spun.
+      setSpin({ ...prize, questAt: stampMs(turtle.quest?.startedAt) });
       setSpinning(true);
     } catch (e) { say(e?.message || 'Could not spin'); }
     setBusy(false);
@@ -428,11 +437,23 @@ export default function TurtleTycoonGame() {
         </div>
       )}
 
-      {/* ── The daily wheel ─────────────────────────────────────────────── */}
-      <DailyWheel
-        turtle={turtle} now={now} busy={busy} spin={spin} spinning={spinning}
-        onSpin={doSpin} onSettled={() => setSpinning(false)}
-      />
+      {/*
+        ── The daily wheel ───────────────────────────────────────────────
+        Hidden when it has nothing to offer — no trip to take hours off, or
+        already spun today. See spinPanelVisible.
+
+        THE TWO EXTRA TERMS ARE NOT OPTIONAL. The spin WRITES before it
+        animates, so the moment it is taken the panel's own test says hide —
+        which would snatch the wheel away mid-turn and never show the player
+        what they won. It stays while the wheel is turning, and stays while the
+        prize for the current trip is on show.
+      */}
+      {(spinPanelVisible(turtle, now) || spinning || wonThisQuest) && (
+        <DailyWheel
+          turtle={turtle} now={now} busy={busy} spin={spin} spinning={spinning}
+          onSpin={doSpin} onSettled={() => setSpinning(false)}
+        />
+      )}
 
       <div className="tt-tabs">
         {[['quests', 'Quests'], ['hunt', 'Hunt'], ['upgrades', 'Upgrades'],
@@ -835,9 +856,18 @@ function AdminPanel({ uid, turtle, say }) {
 /**
  * THE DAILY WHEEL.
  *
- * Always on the screen, including on the days it cannot be used, and it says
- * WHY every time — "Send him out first" rather than a greyed button with no
- * explanation, which is the most annoying thing a daily reward can do.
+ * On screen when it has something to offer, and silent otherwise — the caller
+ * decides, see spinPanelVisible. It used to be there on every day including the
+ * ones it could not be used, on the argument that a greyed button with no
+ * explanation is the most annoying thing a daily reward can do. That argument
+ * still holds for the states it can still be seen in, and both of them say WHY
+ * rather than greying out mutely: a captured turtle and a quest already home
+ * are things the player is about to fix, with a live spin still waiting.
+ *
+ * WHICH IS WHY THE BUTTON NO LONGER SAYS "Not today" FOR ALL OF THEM. That
+ * sentence means the daily cooldown, and the cooldown is now the one state this
+ * panel is never seen in — leaving it there would have made it a wrong answer
+ * in every case it could still be read.
  *
  * The result stays up after the wheel stops rather than flashing past, because
  * the thing it changed is a timer three panels away that the player was not
@@ -868,7 +898,7 @@ function DailyWheel({ turtle, now, busy, spin, spinning, onSpin, onSettled }) {
       )}
       <button className={`tt-btn tt-spin-btn ${blocked || spinning ? '' : 'tt-primary'}`}
         disabled={busy || spinning || !!blocked} onClick={onSpin}>
-        {spinning ? 'Spinning…' : blocked ? 'Not today' : 'Spin'}
+        {spinning ? 'Spinning…' : waiting > 0 ? 'Spun today' : 'Spin'}
       </button>
     </div>
   );
