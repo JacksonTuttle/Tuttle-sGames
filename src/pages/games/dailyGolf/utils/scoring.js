@@ -95,6 +95,19 @@ export function shiftDate(ds, delta) {
   return d.toLocaleDateString('en-CA');
 }
 
+/**
+ * A week key, moved by whole weeks.
+ *
+ * Weekly keys are the MONDAY of their week, so stepping a week is stepping
+ * seven days — but only from a Monday. Built on shiftDate rather than on raw
+ * date arithmetic so both share the midday anchor that stops a daylight-saving
+ * hour from landing the result on the wrong calendar day, which is exactly the
+ * bug a leaderboard that quietly shows the wrong week would be.
+ */
+export function shiftWeek(ws, delta) {
+  return shiftDate(ws, delta * 7);
+}
+
 /** Celebration line for the round-complete screen. */
 export function roundWord(rel) {
   if (rel <= -4) return 'Incredible!';

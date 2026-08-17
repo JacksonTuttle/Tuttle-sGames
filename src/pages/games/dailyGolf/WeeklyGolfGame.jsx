@@ -28,7 +28,7 @@ import RulesButton from '../../../components/RulesButton';
 import { playGolfHitSound, playGolfSplashSound, playGolfCupSound, playGolfWallSound } from '../../../utils/sound';
 import './css/DailyGolf.css';
 import { CLUBS, updateFlying, updateRolling, checkCup, autoSelectClub } from './utils/physics';
-import { windArrow, chipClass, holeYards, roundWord, coinsForDiff } from './utils/scoring';
+import { windArrow, chipClass, holeYards, roundWord, coinsForDiff, shiftWeek } from './utils/scoring';
 import { saveProgress, loadProgress, clearProgress } from './utils/persistence';
 import Leaderboard from './components/Leaderboard';
 
@@ -93,6 +93,21 @@ export default function WeeklyGolfGame() {
   // Captured once per mount so the course can't silently swap mid-round if
   // the week rolls over while playing.
   const [weekStr] = useState(() => thisWeekStr());
+  /**
+   * WHICH WEEK'S BOARD IS BEING LOOKED AT, which is not the same as which week
+   * is being PLAYED.
+   *
+   * There was no way to look back at all: `weekStr` was the only week this
+   * screen knew, so the leaderboard was pinned to the current one and every
+   * finished week — the results everybody actually wants to argue about —
+   * became unreachable the moment Monday rolled over. The daily board has had
+   * this since it shipped; the weekly one simply never got it.
+   */
+  const [lbWeek, setLbWeek] = useState(() => thisWeekStr());
+  // The course a PAST week was played on, so the per-hole columns line up with
+  // the round the scores came from. Null means "this week", which weekHoles
+  // already holds.
+  const [lbWeekHoles, setLbWeekHoles] = useState(null);
   const [saveKey] = useState(() => `week_${thisWeekStr()}`); // shares the daily save store, distinct key
   const [savedProgress, setSavedProgress] = useState(() => loadProgress(`week_${thisWeekStr()}`));
 
@@ -170,12 +185,42 @@ export default function WeeklyGolfGame() {
   // Loading resets (setLbLoaded(false)) happen at the click/finish sites that
   // open a leaderboard view — this effect only subscribes.
   useEffect(() => {
-    if (bootState !== 'leaderboard' && !showGameOver) return;
-    return listenWeeklyLeaderboard(weekStr, (entries) => {
+    if (bootState !== 'leaderboard' && !showGameOver) return undefined;
+    // Only the leaderboard SCREEN browses. The game-over card is about the
+    // round just played, so it always shows the week that round belongs to.
+    const viewWeek = bootState === 'leaderboard' ? lbWeek : weekStr;
+    setLbLoaded(false);
+    return listenWeeklyLeaderboard(viewWeek, (entries) => {
       setLeaderboard(entries);
       setLbLoaded(true);
     });
-  }, [bootState, showGameOver, weekStr]);
+  }, [bootState, showGameOver, weekStr, lbWeek]);
+
+  /**
+   * The viewed week's course, for the per-hole breakdown.
+   *
+   * Without this a past week's scores would be laid out against THIS week's
+   * eighteen holes — every par wrong, every hole named wrong, and nothing on
+   * screen saying so. The admin override is checked first for the same reason
+   * the boot path checks it: a week whose course was swapped is stored under
+   * that override, and the seeded course is no longer what was played.
+   */
+  useEffect(() => {
+    if (bootState !== 'leaderboard' || lbWeek === weekStr) { setLbWeekHoles(null); return undefined; }
+    let alive = true;
+    (async () => {
+      const ov = await fetchWeeklyCourseOverride(lbWeek);
+      let holes = null;
+      if (ov?.holeNames?.length) {
+        const byName = new Map(HOLES.map(h => [h.name, h]));
+        const mapped = ov.holeNames.map(n => byName.get(n)).filter(Boolean);
+        if (mapped.length === ov.holeNames.length) holes = mapped;
+      }
+      if (!holes) holes = getWeeklyHoles(lbWeek, HOLES);
+      if (alive) setLbWeekHoles(holes);
+    })();
+    return () => { alive = false; };
+  }, [bootState, lbWeek, weekStr]);
 
   // ── INIT HOLE ──────────────────────────────────────────────────────────────
   const initHole = useCallback((holes, idx, ballState = null) => {
@@ -430,6 +475,24 @@ export default function WeeklyGolfGame() {
   }
 
   if (bootState === 'leaderboard') {
+    const isThisWeek = lbWeek === weekStr;
+    // Forward is disabled AT the current week rather than clamped after the
+    // fact, so nobody can page into a week that has not happened and read an
+    // empty board as "nobody played".
+    const navBtn = (dir, disabled) => (
+      <button
+        onClick={() => setLbWeek(shiftWeek(lbWeek, dir))}
+        disabled={disabled}
+        aria-label={dir < 0 ? 'Previous week' : 'Next week'}
+        style={{
+          width: 34, height: 34, borderRadius: 8, cursor: disabled ? 'default' : 'pointer',
+          background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.12)',
+          color: disabled ? 'rgba(255,255,255,0.2)' : '#fff', fontSize: '1rem',
+        }}
+      >
+        {dir < 0 ? '‹' : '›'}
+      </button>
+    );
     return (
       <div className="dg-screen">
         <div className="dg-header">
@@ -439,10 +502,18 @@ export default function WeeklyGolfGame() {
         </div>
         <div className="dg-scroll">
           <div className="golf-section-label" style={{ marginBottom: 8 }}>Weekly Leaderboard</div>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 12, marginBottom: 10 }}>
+            {navBtn(-1, false)}
+            <span style={{ fontSize: '0.9rem', fontWeight: 700, minWidth: 130, textAlign: 'center' }}>
+              {isThisWeek ? 'This week' : `wk ${lbWeek}`}
+            </span>
+            {navBtn(1, isThisWeek)}
+          </div>
           <div style={{ fontSize: '0.75rem', color: 'rgba(255,255,255,0.45)', textAlign: 'center', marginBottom: 10 }}>
             Best round per player · resets Monday midnight CT
           </div>
-          <Leaderboard entries={leaderboard} myUid={user?.uid} loaded={lbLoaded} todayHoles={weekHoles} />
+          <Leaderboard entries={leaderboard} myUid={user?.uid} loaded={lbLoaded}
+            todayHoles={lbWeekHoles ?? weekHoles} />
         </div>
       </div>
     );
