@@ -436,6 +436,18 @@ describe('slots jackpots', () => {
       })).toBe('allowed');
     });
 
+    it('ALLOWS LIFTING A BELOW-BASE POT STRAIGHT TO THE BASE', async () => {
+      // The live pot was sitting at 450,000 when the base became a million.
+      // Ordinary growth is gated on the date advancing, so the catch-up leans
+      // on the reset branch instead — which takes exactly the base, any time.
+      // If this were refused the pot would stay under its advertised floor and
+      // nothing would say so.
+      await potState(450000);
+      expect(await attempt(as(PLAYER), 'slotsJackpot', 'state', {
+        amount: 1000000, lastGrowthDate: '2026-01-01',
+      })).toBe('allowed');
+    });
+
     it('refuses a reset to some other number', async () => {
       expect(await attempt(as(PLAYER), 'slotsJackpot', 'state', {
         amount: 250000, lastGrowthDate: '2026-01-02',

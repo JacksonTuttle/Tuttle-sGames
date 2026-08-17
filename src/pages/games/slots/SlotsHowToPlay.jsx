@@ -89,7 +89,7 @@ export function SlotsRules() {
         Two diamonds always wins Mini <em>or</em> Minor — Minor is the rarer of
         the two. All four tiers get rarer as the prize gets bigger. The Jackpot
         is a pot <strong>shared by every player</strong>: it starts at
-        1,000,000 coins and grows by 250,000 more each day (capped at
+        1,000,000 coins and grows by 150,000 more each day (capped at
         25,000,000) until someone lands all five diamonds and takes the whole
         thing — then it resets and starts climbing again. Hit any tier and you
         can share it right from the win screen.

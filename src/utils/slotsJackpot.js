@@ -15,11 +15,10 @@ import { todayDateStr } from './dailyGolf';
 import { logCoins } from './coinLog';
 
 export const JACKPOT_BASE = 1000000;
-// Raised with the ceiling. At the old 25,000 a day a pot starting at a million
-// would need over two and a half years to reach twenty-five million, so the cap
-// would have been a number nobody ever saw. Still a multiple of 25,000, which
-// the security rule requires of every growth step.
-export const JACKPOT_GROWTH_PER_DAY = 250000;
+// Every step has to be a whole multiple of 25,000 — the security rule insists,
+// and a rate that is not would be refused every single day, silently, leaving
+// the pot frozen for ever.
+export const JACKPOT_GROWTH_PER_DAY = 150000;
 export const JACKPOT_CAP = 25000000;
 
 const JACKPOT_DOC = () => doc(db, 'slotsJackpot', 'state');
@@ -57,15 +56,32 @@ export async function growSlotsJackpotIfNeeded() {
       return;
     }
     const data = snap.data();
+    const amount = data.amount ?? JACKPOT_BASE;
+
+    // A POT LEFT BELOW THE BASE IS LIFTED TO IT AT ONCE.
+    //
+    // Raising JACKPOT_BASE does nothing to a pot that is already live: the
+    // growth below only ever adds to whatever is stored, so a pot sitting at
+    // 450,000 when the base became a million would have crept up to it over
+    // several days and the new floor would have been a fiction until it got
+    // there. This is the only case that ignores the date, and it can: the rule
+    // permits setting the pot to exactly the base at any time (it is how the
+    // reset after a win works), so no admin and no rule change is needed, and
+    // the first player to open Slots fixes it for everybody.
+    if (amount < JACKPOT_BASE) {
+      await updateDoc(JACKPOT_DOC(), { amount: JACKPOT_BASE, lastGrowthDate: today });
+      return;
+    }
+
     const lastDate = data.lastGrowthDate || today;
     if (lastDate >= today) return; // already caught up today
     const daysBehind = Math.max(1, Math.round(
       (Date.parse(`${today}T00:00:00Z`) - Date.parse(`${lastDate}T00:00:00Z`)) / 86400000));
-    const nextAmount = Math.min(JACKPOT_CAP, (data.amount ?? JACKPOT_BASE) + JACKPOT_GROWTH_PER_DAY * daysBehind);
+    const nextAmount = Math.min(JACKPOT_CAP, amount + JACKPOT_GROWTH_PER_DAY * daysBehind);
     // Already at the cap — nothing to write (next call recomputes the same
     // no-op harmlessly; the amount-must-increase rule wouldn't allow a
     // lastGrowthDate-only bump anyway).
-    if (nextAmount === data.amount) return;
+    if (nextAmount === amount) return;
     await updateDoc(JACKPOT_DOC(), { amount: nextAmount, lastGrowthDate: today });
   } catch { /* best-effort — next player to open Slots will catch it up */ }
 }
