@@ -79,7 +79,7 @@ vi.mock('firebase/firestore', () => ({
   },
 }));
 
-const { claimCoins, earnedToday, todayKey } = await import('../../utils/tiger');
+const { claimCoins, earnedToday, todayKey, MAX_DAILY } = await import('../../utils/tiger');
 const { listenUserCoins } = await import('../../utils/coins');
 
 const cub = () => ({ huntName: 'Rajah', huntPower: 1, huntSpeed: 1, huntFury: 1 });
@@ -169,7 +169,7 @@ describe('banking a pile, twice, the way a session actually does', () => {
       const sameDay = before.date === w.tgDate;
       const prevEarned = sameDay ? before.earned : 0;
       expect(w.tgEarnedToday).toBe(prevEarned + pay);
-      expect(w.tgEarnedToday).toBeLessThanOrEqual(30000);
+      expect(w.tgEarnedToday).toBeLessThanOrEqual(MAX_DAILY);
     }
   });
 

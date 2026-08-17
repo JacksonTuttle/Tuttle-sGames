@@ -723,13 +723,24 @@ service cloud.firestore {
      * and it stops a burst — a second claim a minute after the first is
      * allowed about a minute's worth, whatever the client claims it earned.
      *
-     * THE DAY, at 100,000, which is what a fully-upgraded tiger is worth. The
-     * rate alone would not be enough: a forger does not need bursts, they can
-     * claim the maximum rate continuously all day and collect four million.
-     * The daily cap turns that into a known, small number. Same shape as the
-     * golf and Word Hunt for-fun caps, including the date reset — a claim on a
-     * new date starts the count again, and the count must equal the previous
-     * total plus exactly what this write paid.
+     * THE DAY, at 75,000, which is what a fully-upgraded tiger at the top of
+     * the prestige ladder is worth. The rate alone would not be enough: a
+     * forger does not need bursts, they can claim the maximum rate
+     * continuously all day and collect four million. The daily cap turns that
+     * into a known, small number. Same shape as the golf and Word Hunt for-fun
+     * caps, including the date reset — a claim on a new date starts the count
+     * again, and the count must equal the previous total plus exactly what this
+     * write paid.
+     *
+     * THE PRESTIGE LADDER IS WHY THIS NUMBER IS 75,000 AND NOT 30,000, and the
+     * trade is worth stating plainly because it is paid by everybody. Rules
+     * judging a write to the USER document cannot see the tiger — it lives on
+     * the turtle document — so they cannot know a claimant's ranks or prestige
+     * and must allow whatever the best legitimate tiger could earn. That
+     * ceiling is therefore also what a FORGED claim can mint. Ten prestiges at
+     * 2.5x is what keeps the increase bounded, known, and paid once; an
+     * unbounded ladder would mean an unbounded ceiling, which is the same as
+     * having none. The client enforces the real per-tiger budget.
      */
     function isValidTigerClaim(before, after) {
       let dCoins = after.get('coins', 100) - before.get('coins', 100);
@@ -740,10 +751,10 @@ service cloud.firestore {
       let earned = after.get('tgEarnedToday', 0);
       return request.time == after.get('tgAt', timestamp.date(1970, 1, 1))
         && dCoins > 0
-        && dCoins <= 30000
+        && dCoins <= 75000
         && dCoins * 1000 <= elapsedMs * 50
         && earned == prevEarned + dCoins
-        && earned <= 30000;
+        && earned <= 75000;
     }
 
     // BUYING A RANK. Coins may only go DOWN, so like the turtle's upgrade this
@@ -1560,7 +1571,8 @@ service cloud.firestore {
             || isTurtleCollect() || isTurtleUpgrade() || isTurtleCapture()
             || isTurtleFreeRank() || isTurtlePrestige() || isTurtleRush()
             || isTurtleCharm() || isTurtleStaff()
-            || isHuntWake() || isHuntClaim() || isHuntUpgrade());
+            || isHuntWake() || isHuntClaim() || isHuntUpgrade()
+            || isHuntPrestige());
 
       // AN ADMIN MAY WRITE ANY STATE, and this is the one deliberate hole in
       // the whole feature. It exists because the game is built out of real
@@ -1917,6 +1929,37 @@ service cloud.firestore {
       let after = request.resource.data.get(field, 1);
       return after == before
         || (after == before + 1 && after >= 1 && after <= 10);
+    }
+
+    /**
+     * SENDING A MAXED TIGER ROUND AGAIN.
+     *
+     * The same shape as isTurtlePrestige and safe for the same reason: all
+     * three claws must be at ten BEFORE and at one AFTER, in one write, with
+     * the level going up by exactly one. There is no way to spend this shape on
+     * anything but a full reset, so it cannot nudge a rank or skip the millions
+     * of coins of upgrades that earned it.
+     *
+     * `huntKills` is not in the key list, so it survives — it is the record of
+     * everything he has put down and it drives which creature appears. Nor is
+     * `huntName`: a prestige is not a rename.
+     *
+     * Capped at ten because the daily ceiling on the user document is derived
+     * from the top of this ladder, and is therefore also what a forged claim
+     * can mint. See the note above isValidTigerClaim.
+     */
+    function isHuntPrestige() {
+      let next = request.resource.data.get('huntPrestige', 0);
+      return request.resource.data.diff(resource.data).affectedKeys()
+               .hasOnly(['huntPower', 'huntSpeed', 'huntFury', 'huntPrestige'])
+        && resource.data.get('huntPower', 0) == 10
+        && resource.data.get('huntSpeed', 0) == 10
+        && resource.data.get('huntFury', 0) == 10
+        && request.resource.data.get('huntPower', 0) == 1
+        && request.resource.data.get('huntSpeed', 0) == 1
+        && request.resource.data.get('huntFury', 0) == 1
+        && next == resource.data.get('huntPrestige', 0) + 1
+        && next <= 10;
     }
 
     /**

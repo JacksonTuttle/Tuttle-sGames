@@ -40,6 +40,7 @@ import { db } from '../firebase';
 import {
   MAX_RANK, MAX_PRESTIGE, QUEST_TIERS, FINDABLE_TIERS, tierById, questDuration,
 } from './turtle';
+import { MAX_HUNT_PRESTIGE } from './tiger';
 import { RARE_IDS, MILESTONES } from './turtleRewards';
 import { ARTIFACT_IDS, ARTIFACTS } from './turtleArtifacts';
 
@@ -142,7 +143,22 @@ export async function wakeTiger(uid, name = 'Rajah') {
 export async function sleepTiger(uid) {
   await updateDoc(ref(uid), {
     huntName: null, huntPower: null, huntSpeed: null, huntFury: null,
-    huntKills: null, huntAt: null,
+    huntKills: null, huntAt: null, huntPrestige: null,
+  });
+}
+
+/**
+ * Jump the tiger up his own ladder.
+ *
+ * Separate from setPrestige, which is the turtle's: they are two ladders of
+ * different lengths on one document, and a single button for both would make
+ * it impossible to test either against the other — the interesting states are
+ * precisely the mismatched ones, like a tiger prestiged past a turtle that has
+ * never been.
+ */
+export async function setHuntPrestige(uid, level) {
+  await updateDoc(ref(uid), {
+    huntPrestige: Math.min(MAX_HUNT_PRESTIGE, Math.max(0, Math.floor(level))),
   });
 }
 
@@ -309,6 +325,12 @@ export const ADMIN_ACTIONS = [
   { id: 'killsNone', group: 'Tiger', label: 'No kills yet', run: (uid) => setKills(uid, 0) },
   { id: 'killsMany', group: 'Tiger', label: '2,000 felled (late creatures)',
     run: (uid) => setKills(uid, 2000) },
+  { id: 'huntPrestige0', group: 'Tiger', label: 'Tiger prestige 0',
+    run: (uid) => setHuntPrestige(uid, 0) },
+  { id: 'huntPrestigeReady', group: 'Tiger', label: 'One tiger prestige short of the top',
+    run: (uid) => setHuntPrestige(uid, MAX_HUNT_PRESTIGE - 1) },
+  { id: 'huntPrestigeMax', group: 'Tiger', label: `Tiger prestige ${MAX_HUNT_PRESTIGE} (the top)`,
+    run: (uid) => setHuntPrestige(uid, MAX_HUNT_PRESTIGE) },
 
   { id: 'milestone0', group: 'Rewards', label: 'First milestone reached',
     run: (uid) => setMilestone(uid, 0) },

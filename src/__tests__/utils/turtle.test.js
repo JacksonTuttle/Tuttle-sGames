@@ -701,6 +701,32 @@ describe('prestige', () => {
     }
   });
 
+  it('TAKES A HUNT PRESTIGE AS PROOF THE CLAWS WERE MAXED', () => {
+    // The trap this closes. The tiger has its own ladder now and climbing it
+    // RESETS the claws — so a player who maxed everything, was eligible for
+    // both, and took the tiger's first would have found the turtle's silently
+    // locked behind a grind they had already done. Losing something you earned,
+    // with no warning and no explanation on the button, is the worst shape a
+    // requirement can take.
+    const justPrestigedTheTiger = topped({
+      huntPower: 1, huntSpeed: 1, huntFury: 1, huntPrestige: 1,
+    });
+    expect(t.canPrestige(justPrestigedTheTiger)).toBe(true);
+  });
+
+  it('still refuses a turtle whose tiger has done NEITHER', () => {
+    // The half that keeps the requirement meaning anything. A hunt prestige is
+    // strictly stronger evidence than current claw ranks — there is no way to
+    // have one without having maxed all three — but with neither, the hunt has
+    // not been built and the requirement stands.
+    expect(t.canPrestige(topped({
+      huntPower: 1, huntSpeed: 1, huntFury: 1, huntPrestige: 0,
+    }))).toBe(false);
+    expect(t.canPrestige(topped({
+      huntPower: 1, huntSpeed: 1, huntFury: 1,
+    }))).toBe(false);
+  });
+
   it('reads a turtle who never woke a tiger as un-maxed', () => {
     // Correct, and the cost of the change: the tiger arrives after a single
     // voyage, so nobody reaches a maxed turtle without having been offered one.

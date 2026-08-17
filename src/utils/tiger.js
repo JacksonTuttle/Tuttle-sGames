@@ -232,22 +232,96 @@ export const foeAt = (kills) => FOES[Math.abs(Math.floor(kills)) % FOES.length];
  * quarter more than the turtle alone, not the doubling a straight merge would
  * have been — and the players who gain most from it are the ones who cannot
  * check in every two hours, which is the point of an active limb.
+ *
+ * AND THEN THE PRESTIGE LADDER, which is what keeps that true over a long
+ * game rather than only on the day it was balanced. The turtle's income
+ * multiplies as it goes round; the hunt's did not, so the further a player got
+ * the smaller the active half became beside the patient one — a gap that grew
+ * on its own without anybody choosing it. Ten hunt prestiges at 2.5x take the
+ * top from 30,000 to 75,000, which holds the ratio roughly where it was set
+ * instead of letting it drift to a rounding error. See MAX_HUNT_PRESTIGE.
  */
 export const BASE_DAILY = 600;
+
+// ── PRESTIGE ────────────────────────────────────────────────────────────────
+
+/**
+ * SENDING A MAXED TIGER ROUND AGAIN — ten times, and no more.
+ *
+ * The turtle got this first and the tiger did not, which left a real hole. A
+ * turtle's whole income scales with its twenty-five prestiges; the hunt's did
+ * not scale with anything, so a player deep into the ladder found the active
+ * half of their game had quietly shrunk to a rounding error beside the patient
+ * half. Ten levels is what closes that gap without opening a different one.
+ *
+ * TEN RATHER THAN TWENTY-FIVE, and it is the same security argument that caps
+ * the turtle. The daily ceiling in firestore.rules is what a LEGITIMATE maxed
+ * tiger can earn, so it is also what a FORGED claim can mint — for everybody,
+ * not just for whoever climbed the ladder. Every level here costs that ceiling
+ * directly. Ten levels topping at two and a half times means the rules go from
+ * 30,000 a day to 75,000 and never further: bounded, known, and paid once.
+ *
+ * It is a SHORTER ladder than the turtle's and a STEEPER one per rung, which
+ * is deliberate. Twenty-five rungs worth 2.63x makes each one nearly
+ * imperceptible; that is tolerable for the half of the game measured in weeks
+ * of patience and wrong for the half measured in a session's attention. Ten
+ * rungs to 2.5x gives each one something to show for itself.
+ */
+export const MAX_HUNT_PRESTIGE = 10;
+
+/**
+ * Indexed by level, so HUNT_PRESTIGE_MULT[0] is a tiger who has never done it.
+ *
+ * DIMINISHING, and never anything else. The steps shrink monotonically — a
+ * quarter, then a fifth, on down to under a tenth — because a ladder whose
+ * rungs get further apart pays most for being near the top, which is the
+ * opposite of the intent and is the kind of mistake that is invisible in a
+ * table of numbers. A test walks every step of it, as one does for the
+ * turtle's.
+ */
+export const HUNT_PRESTIGE_MULT = [
+  1, 1.25, 1.47, 1.66, 1.83, 1.98, 2.11, 2.23, 2.34, 2.43, 2.50,
+];
+
+export const huntPrestigeLevel = (t) =>
+  Math.min(MAX_HUNT_PRESTIGE, Math.max(0, Math.floor(Number(t?.huntPrestige) || 0)));
+
+/** What everything the hunt earns is multiplied by, forever. */
+export const huntPrestigeMult = (t) => HUNT_PRESTIGE_MULT[huntPrestigeLevel(t)];
+
+/** Only a tiger with all three claws at the top can go round again. */
+export function canHuntPrestige(t) {
+  if (!huntAwake(t)) return false;
+  const r = ranks(t);
+  return r.power === MAX_RANK && r.speed === MAX_RANK && r.fury === MAX_RANK
+    && huntPrestigeLevel(t) < MAX_HUNT_PRESTIGE;
+}
+
+/** What the NEXT prestige would be worth, or null at the top of the ladder. */
+export function nextHuntPrestige(t) {
+  const lvl = huntPrestigeLevel(t);
+  if (lvl >= MAX_HUNT_PRESTIGE) return null;
+  return { level: lvl + 1, mult: HUNT_PRESTIGE_MULT[lvl + 1], from: HUNT_PRESTIGE_MULT[lvl] };
+}
 
 /** What this tiger may earn in a day, before any ceiling the rules impose. */
 export function dailyBudget(t) {
   const r = ranks(t);
   const power = (mult(r.power) + mult(r.speed) + mult(r.fury)) / 3;
-  return Math.round(BASE_DAILY * power);
+  return Math.round(BASE_DAILY * power * huntPrestigeMult(t));
 }
 
 /**
  * The most a fully-upgraded tiger can earn in a day. Mirrored by the rules —
  * they cannot know a tiger's ranks while judging a write to the user document,
  * so they enforce this maximum and the client enforces the real one.
+ *
+ * It includes the top of the prestige ladder, because it must: the rules see
+ * only the user document, where there is no tiger to read a level off.
  */
-export const MAX_DAILY = Math.round(BASE_DAILY * TRACK_MULT[MAX_RANK - 1]);
+export const MAX_DAILY = Math.round(
+  BASE_DAILY * TRACK_MULT[MAX_RANK - 1] * HUNT_PRESTIGE_MULT[MAX_HUNT_PRESTIGE]
+);
 
 /**
  * IDLE'S SHARE. Left completely alone for a full day, he earns this much of
@@ -412,13 +486,37 @@ export async function upgradeTrack(uid, tiger, trackId) {
   return rank + 1;
 }
 
+/**
+ * PRESTIGE: send a maxed tiger round again.
+ *
+ * ONE WRITE, and everything it touches is on the turtle document — the three
+ * claws go back to rank one and `huntPrestige` goes up by one. No coins move,
+ * so there is nothing on the user document to bound and nothing to log.
+ *
+ * `huntKills` SURVIVES, for the same reason the turtle's `lifetime` does: it is
+ * the record of everything he has ever put down, and it drives which creature
+ * you are looking at. A milestone genuinely reached should not un-happen. The
+ * day's earnings survive too — they live on the user document and belong to the
+ * day, not to the tiger.
+ */
+export async function prestigeHunt(uid, tiger) {
+  if (isGuest()) throw new Error('Create an account to raise a tiger');
+  if (!canHuntPrestige(tiger)) throw new Error('He is not ready for that yet');
+  const next = huntPrestigeLevel(tiger) + 1;
+  await updateDoc(tigerRef(uid), {
+    huntPower: 1, huntSpeed: 1, huntFury: 1,
+    huntPrestige: next,
+  });
+  return next;
+}
+
 /** Admin: put the hunt back to sleep, so the naming screen can be seen again.
  *  Clears only the hunt's own fields — the turtle on the same document is
  *  untouched, which is the whole reason they are prefixed. */
 export async function adminResetTiger(uid) {
   await updateDoc(tigerRef(uid), {
     huntName: null, huntPower: null, huntSpeed: null, huntFury: null,
-    huntKills: null, huntAt: null,
+    huntKills: null, huntAt: null, huntPrestige: null,
   });
 }
 

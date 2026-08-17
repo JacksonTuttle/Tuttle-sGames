@@ -129,7 +129,16 @@ const MAX_QUEST = ceilingOf('isValidTurtleQuest');
 const MAX_ESC = ceilingOf('isValidTurtleEscape');
 const MAX_COLL = ceilingOf('isValidTurtleCollect');
 const MAX_BATTLE = Number(/dCoins <= (\d+)/.exec(ruleBody('isValidTurtleBattle'))[1]);
-const PRESTIGE_CAP = Number(/next <= (\d+)/.exec(RULES_TEXT)[1]);
+// SCOPED TO THEIR OWN RULE BODIES, and that is not fussiness. This read the
+// first `next <= N` in the whole file, which was the turtle's until the tiger
+// got a ladder of its own — at which point it silently became the tiger's cap
+// of 10 and quietly moved every turtle-prestige boundary case nine rungs down
+// the ladder. Exactly the stale-literal failure this whole section exists to
+// avoid, arriving through the helper written to avoid it.
+const capOf = (name) => Number(/next <= (\d+)/.exec(ruleBody(name))[1]);
+const PRESTIGE_CAP = capOf('isTurtlePrestige');
+const HUNT_PRESTIGE_CAP = capOf('isHuntPrestige');
+const TIGER_DAILY = ceilingOf('isValidTigerClaim');
 
 const gambDay = (d = new Date()) =>
   d.getUTCFullYear() * 10000 + (d.getUTCMonth() + 1) * 100 + d.getUTCDate();
@@ -2143,29 +2152,41 @@ describe('the hunt', () => {
     });
 
     it('REFUSES MORE THAN A DAY IS WORTH, however long it waited', async () => {
-      // The ceiling came down when the hunt stopped being its own game: it is
-      // the GAP a turtle leaves rather than a second full income.
+      // Read out of the rule rather than typed here. The ceiling has moved
+      // twice — down when the hunt stopped being its own game, up again when
+      // the tiger got a prestige ladder — and a case pinned to a stale number
+      // keeps passing while the real ceiling climbs away from it.
       await seed('users', PLAYER, { coins: 500, tgAt: agoSeconds(200000) });
       expect(await attempt(as(PLAYER), 'users', PLAYER, {
-        coins: increment(30001), tgAt: serverTimestamp(),
-        tgDate: '2026-08-13', tgEarnedToday: 30001,
+        coins: increment(TIGER_DAILY + 1), tgAt: serverTimestamp(),
+        tgDate: '2026-08-13', tgEarnedToday: TIGER_DAILY + 1,
       })).toBe('denied');
+      // And the rung below it is taken, so a ceiling accidentally set to zero
+      // could not pass the line above.
+      await seed('users', PLAYER, { coins: 500, tgAt: agoSeconds(200000) });
+      expect(await attempt(as(PLAYER), 'users', PLAYER, {
+        coins: increment(TIGER_DAILY), tgAt: serverTimestamp(),
+        tgDate: '2026-08-13', tgEarnedToday: TIGER_DAILY,
+      })).toBe('allowed');
     });
 
     it('counts the day up, and refuses a second claim that would pass the cap', async () => {
+      // Both halves are placed against the rule's own ceiling: just under it,
+      // then a step over.
+      const almost = TIGER_DAILY - 1000;
       await seed('users', PLAYER, {
-        coins: 500, tgAt: agoSeconds(200000), tgDate: '2026-08-13', tgEarnedToday: 20000,
+        coins: 500, tgAt: agoSeconds(200000), tgDate: '2026-08-13', tgEarnedToday: almost - 500,
       });
       expect(await attempt(as(PLAYER), 'users', PLAYER, {
-        coins: increment(9000), tgAt: serverTimestamp(),
-        tgDate: '2026-08-13', tgEarnedToday: 29000,
+        coins: increment(500), tgAt: serverTimestamp(),
+        tgDate: '2026-08-13', tgEarnedToday: almost,
       })).toBe('allowed');
       await seed('users', PLAYER, {
-        coins: 500, tgAt: agoSeconds(200000), tgDate: '2026-08-13', tgEarnedToday: 28000,
+        coins: 500, tgAt: agoSeconds(200000), tgDate: '2026-08-13', tgEarnedToday: almost,
       });
       expect(await attempt(as(PLAYER), 'users', PLAYER, {
-        coins: increment(9000), tgAt: serverTimestamp(),
-        tgDate: '2026-08-13', tgEarnedToday: 37000,
+        coins: increment(2000), tgAt: serverTimestamp(),
+        tgDate: '2026-08-13', tgEarnedToday: almost + 2000,
       })).toBe('denied');
     });
 
@@ -2242,6 +2263,121 @@ describe('the hunt', () => {
         coins: increment(12), tgAt: serverTimestamp(),
         tgDate: '2026-08-13', tgEarnedToday: 22,
       })).toBe('allowed');
+    });
+
+    /**
+     * THE TIGER'S OWN PRESTIGE LADDER, on the turtle document.
+     *
+     * Same shape as the turtle's and safe for the same reason: all three claws
+     * at ten before and at one after, in ONE write, level up by exactly one.
+     * There is no way to spend that shape on anything but a full reset.
+     *
+     * What it costs is on the OTHER document and is the thing to keep in view —
+     * the daily ceiling rose from 30,000 to 75,000 to make room for it, and
+     * that ceiling is also what a forged claim can mint. Which is why the cap
+     * at ten matters more than it looks.
+     */
+    describe('sending a maxed tiger round again', () => {
+      const clawed = (over = {}) => ({
+        name: 'Shelly', color: 'moss', pattern: 'plates',
+        fortune: 1, speed: 1, shell: 1, satchel: 1, quest: null,
+        huntName: 'Rajah', huntPower: 10, huntSpeed: 10, huntFury: 10, huntKills: 4000,
+        ...over,
+      });
+      const round = (over = {}) => ({
+        huntPower: 1, huntSpeed: 1, huntFury: 1, huntPrestige: 1, ...over,
+      });
+
+      it('takes a full reset from a fully-clawed tiger', async () => {
+        await seed('turtles', PLAYER, clawed());
+        expect(await attempt(as(PLAYER), 'turtles', PLAYER, round())).toBe('allowed');
+      });
+
+      it('REFUSES IT WITH A CLAW STILL SHORT', async () => {
+        for (const claw of ['huntPower', 'huntSpeed', 'huntFury']) {
+          await seed('turtles', PLAYER, clawed({ [claw]: 9 }));
+          expect(await attempt(as(PLAYER), 'turtles', PLAYER, round()),
+            `${claw} at 9 was let through`).toBe('denied');
+        }
+      });
+
+      it('REFUSES CLAWS THAT DO NOT ACTUALLY RESET', async () => {
+        // The whole price of the multiplier. Keeping a maxed claw through a
+        // prestige is a permanent bonus for nothing.
+        for (const claw of ['huntPower', 'huntSpeed', 'huntFury']) {
+          await seed('turtles', PLAYER, clawed());
+          expect(await attempt(as(PLAYER), 'turtles', PLAYER, round({ [claw]: 10 })),
+            `${claw} stayed at 10`).toBe('denied');
+        }
+      });
+
+      it('REFUSES A JUMP OF MORE THAN ONE LEVEL', async () => {
+        await seed('turtles', PLAYER, clawed());
+        expect(await attempt(as(PLAYER), 'turtles', PLAYER, round({ huntPrestige: 2 })))
+          .toBe('denied');
+        await seed('turtles', PLAYER, clawed({ huntPrestige: 3 }));
+        expect(await attempt(as(PLAYER), 'turtles', PLAYER, round({ huntPrestige: 9 })))
+          .toBe('denied');
+      });
+
+      it('counts up from where it was', async () => {
+        await seed('turtles', PLAYER, clawed({ huntPrestige: 3 }));
+        expect(await attempt(as(PLAYER), 'turtles', PLAYER, round({ huntPrestige: 4 })))
+          .toBe('allowed');
+      });
+
+      it('STOPS AT THE TOP, which is what the raised daily ceiling was cut for', async () => {
+        // Read out of the rule, like every other boundary here.
+        await seed('turtles', PLAYER, clawed({ huntPrestige: HUNT_PRESTIGE_CAP - 1 }));
+        expect(await attempt(as(PLAYER), 'turtles', PLAYER,
+          round({ huntPrestige: HUNT_PRESTIGE_CAP }))).toBe('allowed');
+        await seed('turtles', PLAYER, clawed({ huntPrestige: HUNT_PRESTIGE_CAP }));
+        expect(await attempt(as(PLAYER), 'turtles', PLAYER,
+          round({ huntPrestige: HUNT_PRESTIGE_CAP + 1 }))).toBe('denied');
+      });
+
+      it('REFUSES A LEVEL SMUGGLED IN WITHOUT THE RESET', async () => {
+        // The cheapest exploit if the key list were loose: bump the number and
+        // touch nothing else.
+        await seed('turtles', PLAYER, clawed());
+        expect(await attempt(as(PLAYER), 'turtles', PLAYER, { huntPrestige: 1 }))
+          .toBe('denied');
+        expect(await attempt(as(PLAYER), 'turtles', PLAYER, { huntPrestige: 10 }))
+          .toBe('denied');
+      });
+
+      it('LEAVES THE KILL COUNT AND THE NAME ALONE', async () => {
+        // Not in the key list, so a prestige cannot be spent as a free rename
+        // or used to reset the creature ladder.
+        await seed('turtles', PLAYER, clawed());
+        expect(await attempt(as(PLAYER), 'turtles', PLAYER, round({ huntKills: 0 })))
+          .toBe('denied');
+        expect(await attempt(as(PLAYER), 'turtles', PLAYER, round({ huntName: 'Other' })))
+          .toBe('denied');
+      });
+
+      it('does not touch the turtle’s own ladder', async () => {
+        await seed('turtles', PLAYER, clawed());
+        expect(await attempt(as(PLAYER), 'turtles', PLAYER, round({ prestige: 1 })))
+          .toBe('denied');
+        expect(await attempt(as(PLAYER), 'turtles', PLAYER, round({ fortune: 10 })))
+          .toBe('denied');
+      });
+
+      it('CANNOT BE HATCHED INTO — a fresh turtle arrives with no ladder climbed', async () => {
+        // Otherwise the cheapest exploit of all: hatch carrying a level, wake a
+        // tiger, and collect the top multiplier having done nothing.
+        let outcome = 'allowed';
+        try {
+          await setDoc(doc(as(PLAYER), 'turtles', PLAYER), {
+            name: 'Cheat', color: 'moss', pattern: 'plates',
+            fortune: 1, speed: 1, shell: 1, satchel: 1, quest: null,
+            collectedAt: serverTimestamp(), createdAt: serverTimestamp(),
+            huntPrestige: 10,
+          });
+        } catch { outcome = 'denied'; }
+        expect(outcome).toBe('denied');
+      });
     });
 
     it('lets an upgrade take coins, and never give them', async () => {

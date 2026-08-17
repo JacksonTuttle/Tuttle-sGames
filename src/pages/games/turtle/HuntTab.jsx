@@ -30,7 +30,8 @@ import {
   tapDamage, swingDamage, swingInterval, critChance, critMult,
   creatureHp, coinsPerKill, foeAt, idleCoins, idleCap, dailyBudget,
   remainingToday, earnedToday, upgradeCost, ranks, tsMillis, validateTigerName,
-  IDLE_CAP_HOURS,
+  IDLE_CAP_HOURS, MAX_HUNT_PRESTIGE,
+  huntPrestigeLevel, huntPrestigeMult, nextHuntPrestige, canHuntPrestige, prestigeHunt,
 } from '../../../utils/tiger';
 import './Hunt.css';
 
@@ -56,6 +57,9 @@ export default function HuntTab({ uid, turtle, coins, userDoc, say }) {
   // What a kill paid, floated over the creature. Separate from `hits`
   // because damage and money are different things and looked the same.
   const [killPops, setKillPops] = useState([]);
+  // Prestige throws away every claw. It confirms in place rather than through
+  // the tycoon's modal, which this tab has no access to.
+  const [askPrestige, setAskPrestige] = useState(false);
 
   // The fight reads these from refs: the swing timer is set up once and must
   // see current values without being torn down every time a number changes.
@@ -182,6 +186,21 @@ export default function HuntTab({ uid, turtle, coins, userDoc, say }) {
       const rank = await upgradeTrack(uid, turtle, track.id);
       say(`${track.name} is now rank ${rank}`);
     } catch (e) { say(e?.message || 'Could not upgrade'); }
+    setBusy(false);
+  };
+
+  /** Bank first, for the same reason an upgrade does: the claws reset here, so
+   *  a pile still in hand was earned by a tiger that is about to stop existing
+   *  at that strength — and after the write the day's budget shrinks, which
+   *  would leave it unbankable. */
+  const doHuntPrestige = async () => {
+    setAskPrestige(false);
+    setBusy(true);
+    try {
+      await bank();
+      const lvl = await prestigeHunt(uid, turtle);
+      say(`${turtle.huntName} goes back to the trees — Prestige ${lvl}`);
+    } catch (e) { say(e?.message || 'Could not do that'); }
     setBusy(false);
   };
 
@@ -369,6 +388,12 @@ export default function HuntTab({ uid, turtle, coins, userDoc, say }) {
         </>
       )}
 
+      {view === 'upgrades' && (
+        <HuntPrestige turtle={turtle} busy={busy} asking={askPrestige}
+          onAsk={() => setAskPrestige(true)} onCancel={() => setAskPrestige(false)}
+          onConfirm={doHuntPrestige} />
+      )}
+
       {view === 'upgrades' && TRACKS.map(track => {
         const rank = ranks(turtle)[track.id];
         const cost = upgradeCost(rank);
@@ -392,6 +417,67 @@ export default function HuntTab({ uid, turtle, coins, userDoc, say }) {
           </div>
         );
       })}
+    </div>
+  );
+}
+
+/**
+ * THE TIGER'S OWN PRESTIGE LADDER.
+ *
+ * Shown from the start and greyed until he is ready, exactly as the turtle's
+ * is: a reward nobody knows exists is not a reward, and the whole reason this
+ * was built is that a maxed tiger had nowhere left to go while the turtle
+ * beside him had twenty-five rungs to climb.
+ *
+ * It confirms IN PLACE. The tycoon's modal belongs to the screen above this
+ * one and is not reachable from a tab; more to the point, a button that throws
+ * away three maxed claws should say so where you are looking, not in a layer
+ * over the top.
+ */
+function HuntPrestige({ turtle, busy, asking, onAsk, onCancel, onConfirm }) {
+  const level = huntPrestigeLevel(turtle);
+  const next = nextHuntPrestige(turtle);
+  const ready = canHuntPrestige(turtle);
+  return (
+    <div className="tt-panel tt-prestige">
+      <div className="tt-row">
+        <span className="tt-label">♾️ Prestige</span>
+        <span className="tt-rank">{level}<em> / {MAX_HUNT_PRESTIGE}</em></span>
+      </div>
+      <div className="tt-note">
+        {level > 0
+          ? <>He earns <b>{huntPrestigeMult(turtle)}×</b> on every kill and every idle
+              hour, forever.</>
+          : <>Max all three claws, then send him back to the trees for a permanent
+              bonus he keeps.</>}
+      </div>
+      {next ? (
+        <>
+          <div className="tt-note">
+            Next: all three claws back to rank 1, and <b>{next.mult}×</b> from then on —
+            a day worth {n(dailyBudget({ ...turtle, huntPower: MAX_RANK, huntSpeed: MAX_RANK,
+              huntFury: MAX_RANK, huntPrestige: next.level }))} 🪙 once he is maxed again.
+          </div>
+          {asking ? (
+            <>
+              <div className="tt-note tt-warn">
+                All three claws go back to rank 1. What he has felled and the coins
+                you have banked both stay.
+              </div>
+              <button className="tt-btn tt-prestige-btn" disabled={busy} onClick={onConfirm}>
+                Yes — Prestige {next.level}
+              </button>
+              <button className="tt-btn" disabled={busy} onClick={onCancel}>Not yet</button>
+            </>
+          ) : (
+            <button className="tt-btn tt-prestige-btn" disabled={busy || !ready} onClick={onAsk}>
+              {ready ? `Prestige ${next.level}` : 'Needs every claw at rank 10'}
+            </button>
+          )}
+        </>
+      ) : (
+        <div className="tt-note">The whole ladder climbed. There is nothing above this.</div>
+      )}
     </div>
   );
 }

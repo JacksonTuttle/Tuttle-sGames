@@ -179,3 +179,82 @@ describe('the “Earned today” counter', () => {
     expect(Number((inHand() || '0').replace(/,/g, ''))).toBeLessThanOrEqual(left);
   });
 });
+
+/**
+ * THE PRESTIGE PANEL.
+ *
+ * A button that throws away three maxed claws has to be hard to hit by
+ * accident and impossible to hit when it would be refused. Both halves are
+ * quiet failures: offered too early it is a button that does nothing, and
+ * fired without a confirmation it destroys days of upgrades on one tap.
+ */
+const { MAX_RANK: R, MAX_HUNT_PRESTIGE } = await import('../../../utils/tiger');
+
+const clawed = (over = {}) => ({
+  ...TURTLE, huntPower: R, huntSpeed: R, huntFury: R, ...over,
+});
+const claws = () => {
+  const tab = [...document.querySelectorAll('.tt-tab')].find(b => b.textContent === 'Claws');
+  act(() => { tab.click(); });
+};
+const btn = (re) => [...document.querySelectorAll('button')].find(b => re.test(b.textContent));
+
+describe('the tiger’s prestige ladder on screen', () => {
+  it('IS SHOWN FROM THE START, greyed, so it is something to aim at', () => {
+    show();
+    claws();
+    const b = btn(/Needs every claw/);
+    expect(b, 'no prestige button for a fresh tiger').toBeTruthy();
+    expect(b.disabled).toBe(true);
+    // Read off the panel's own rank element rather than the whole body, where
+    // the neighbouring numbers run together.
+    const rank = document.querySelector('.tt-prestige .tt-rank').textContent;
+    expect(rank.replace(/\s/g, '')).toBe(`0/${MAX_HUNT_PRESTIGE}`);
+  });
+
+  it('OFFERS IT ONLY WITH EVERY CLAW AT THE TOP', () => {
+    render(<HuntTab uid="me" turtle={clawed({ huntFury: R - 1 })} coins={5000}
+      userDoc={user(0)} say={() => {}} />);
+    claws();
+    expect(btn(/Needs every claw/).disabled).toBe(true);
+    expect(btn(/^Prestige \d/)).toBeUndefined();
+  });
+
+  it('ASKS BEFORE IT THROWS THE CLAWS AWAY', () => {
+    render(<HuntTab uid="me" turtle={clawed()} coins={5000} userDoc={user(0)} say={() => {}} />);
+    claws();
+    const ask = btn(/^Prestige 1$/);
+    expect(ask.disabled).toBe(false);
+    act(() => { ask.click(); });
+    // Nothing is written on the first tap — it only opens the confirmation.
+    expect(h.calls).toHaveLength(0);
+    expect(document.body.textContent).toMatch(/All three claws go back to rank 1/);
+    expect(btn(/^Yes — Prestige 1$/)).toBeTruthy();
+    expect(btn(/^Not yet$/)).toBeTruthy();
+  });
+
+  it('backs out cleanly', () => {
+    render(<HuntTab uid="me" turtle={clawed()} coins={5000} userDoc={user(0)} say={() => {}} />);
+    claws();
+    act(() => { btn(/^Prestige 1$/).click(); });
+    act(() => { btn(/^Not yet$/).click(); });
+    expect(document.body.textContent).not.toMatch(/All three claws go back/);
+    expect(btn(/^Prestige 1$/)).toBeTruthy();
+  });
+
+  it('SAYS WHAT THE NEXT RUNG IS WORTH, in coins rather than in a multiplier', () => {
+    render(<HuntTab uid="me" turtle={clawed()} coins={5000} userDoc={user(0)} say={() => {}} />);
+    claws();
+    // 600 x 50 x 1.25 = 37,500 once he is maxed again.
+    expect(document.body.textContent).toMatch(/1\.25×/);
+    expect(document.body.textContent).toMatch(/37,500/);
+  });
+
+  it('has nothing left to offer at the top of the ladder', () => {
+    render(<HuntTab uid="me" turtle={clawed({ huntPrestige: MAX_HUNT_PRESTIGE })} coins={5000}
+      userDoc={user(0)} say={() => {}} />);
+    claws();
+    expect(document.body.textContent).toMatch(/nothing above this/);
+    expect(btn(/Prestige \d/)).toBeUndefined();
+  });
+});
