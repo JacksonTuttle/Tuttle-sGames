@@ -56,6 +56,25 @@ const seed = (path, id, data) => env.withSecurityRulesDisabled(
 
 const as = (uid, email) => env.authenticatedContext(uid, { email: email || `${uid}@example.com` }).firestore();
 
+/** Read a document ignoring the rules, to check what a write actually stored.
+ *  Only useful where the point is that a LATER write must reckon with it. */
+async function readAsAdmin(path, id) {
+  // withSecurityRulesDisabled resolves to nothing, so the snapshot has to be
+  // carried out of the closure by hand.
+  let out;
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    out = (await getDoc(doc(ctx.firestore(), path, id))).data();
+  });
+  return out || {};
+}
+
+/** Wind the hunt's rate clock back, so a sequence of claims can be spaced the
+ *  way the screen spaces them instead of running as fast as the emulator will
+ *  go. Touches `tgAt` alone — the running total is the thing under test and
+ *  must stay exactly as the previous write left it. */
+const ageTigerClock = (uid, seconds) => env.withSecurityRulesDisabled(
+  (ctx) => updateDoc(doc(ctx.firestore(), 'users', uid), { tgAt: agoSeconds(seconds) }));
+
 /**
  * Attempt a write: 'allowed' or 'denied', and nothing else.
  *
@@ -2167,6 +2186,61 @@ describe('the hunt', () => {
       expect(await attempt(as(PLAYER), 'users', PLAYER, {
         coins: increment(9000), tgAt: serverTimestamp(),
         tgDate: '2026-08-13', tgEarnedToday: 9000,
+      })).toBe('allowed');
+    });
+
+    it('TAKES A WHOLE SESSION OF BANKS, not just the first one', async () => {
+      // Every other case here seeds `tgEarnedToday` by hand and attempts ONE
+      // write, which covers the rule beautifully and covered the CLIENT
+      // nowhere. The live bug lived in that gap: the first bank of the day
+      // agreed with the rule by coincidence — before.tgDate was yesterday, so
+      // both sides used a previous total of zero — and every bank after it sent
+      // zero again and was refused. Silently, because a failed bank cannot be
+      // acted on mid-fight.
+      //
+      // So this one carries the running total FROM WHAT THE PREVIOUS WRITE
+      // STORED rather than from a number typed here. The clock is wound back
+      // fifteen seconds between banks, which is the timer the screen actually
+      // uses — writing them back to back instead would fail on the RATE
+      // ceiling and prove nothing about the total.
+      await seed('users', PLAYER, { coins: 500, tgAt: agoSeconds(200000) });
+      let running = 0;
+      for (const pay of [10, 12, 40, 9, 300]) {
+        const stored = (await readAsAdmin('users', PLAYER)).tgEarnedToday || 0;
+        expect(stored, 'the previous bank did not land').toBe(running);
+        running += pay;
+        expect(await attempt(as(PLAYER), 'users', PLAYER, {
+          coins: increment(pay), tgAt: serverTimestamp(),
+          tgDate: '2026-08-13', tgEarnedToday: running,
+        }), `bank of ${pay} refused`).toBe('allowed');
+        await ageTigerClock(PLAYER, 15);
+      }
+      expect((await readAsAdmin('users', PLAYER)).coins).toBe(500 + running);
+    });
+
+    it('REFUSES A SESSION THAT KEEPS RESTARTING ITS OWN COUNT', async () => {
+      // The failing shape, stated exactly. A client that reports only what THIS
+      // bank paid — rather than the day's running total — would earn without
+      // limit if the rule let it through, so the refusal is correct and the
+      // client is what had to change.
+      await seed('users', PLAYER, { coins: 500, tgAt: agoSeconds(200000) });
+      expect(await attempt(as(PLAYER), 'users', PLAYER, {
+        coins: increment(10), tgAt: serverTimestamp(),
+        tgDate: '2026-08-13', tgEarnedToday: 10,
+      })).toBe('allowed');
+      // Spaced like the real timer, so the refusal below can only be about the
+      // total. Back to back it would be refused by the RATE ceiling instead,
+      // and would pass while proving nothing.
+      await ageTigerClock(PLAYER, 15);
+      expect(await attempt(as(PLAYER), 'users', PLAYER, {
+        coins: increment(12), tgAt: serverTimestamp(),
+        tgDate: '2026-08-13', tgEarnedToday: 12,
+      })).toBe('denied');
+      // The same write with the total carried forward is taken — which is what
+      // makes the line above a statement about the total and nothing else.
+      expect(await attempt(as(PLAYER), 'users', PLAYER, {
+        coins: increment(12), tgAt: serverTimestamp(),
+        tgDate: '2026-08-13', tgEarnedToday: 22,
       })).toBe('allowed');
     });
 

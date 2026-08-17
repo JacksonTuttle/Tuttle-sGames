@@ -78,7 +78,20 @@ export default function HuntTab({ uid, turtle, coins, userDoc, say }) {
     }
   }, [awake, turtle]);
 
-  /** Bank whatever has piled up. Safe to call with nothing pending. */
+  /** Bank whatever has piled up. Safe to call with nothing pending.
+   *
+   *  A REFUSED BANK PUTS THE PILE BACK, which is the difference between a bad
+   *  minute and a lost session. It used to drop the coins the moment it took
+   *  them out of hand, so anything the server refused was gone for good and
+   *  silently — the shape of the bug a player reported as "it just disappears
+   *  and definitely is not going into my account". The pile simply stays on
+   *  screen now and the next timer tries again, which is also the only signal
+   *  worth giving: a growing "still in hand" figure says more than a toast
+   *  every fifteen seconds would, and unlike a toast it cannot be wrong.
+   *
+   *  The KILLS are not put back. They only drive which creature you are
+   *  looking at, and re-counting them on a retry would inflate a lifetime
+   *  total; coins are the half worth protecting. */
   const bank = useCallback(async () => {
     const amount = pendingRef.current;
     const kills = killsRef.current;
@@ -89,9 +102,8 @@ export default function HuntTab({ uid, turtle, coins, userDoc, say }) {
     try {
       await claimCoins(uid, tigerRef.current, amount, userRef.current, kills);
     } catch {
-      // Silent on purpose: a failed bank is not something the player can act
-      // on mid-fight, and a toast every fifteen seconds on a bad connection is
-      // worse than the lost coins.
+      pendingRef.current += amount;
+      setPending(pendingRef.current);
     }
   }, [uid]);
 

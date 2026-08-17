@@ -96,7 +96,20 @@ export async function getOrInitUserCoins(uid) {
   return STARTING_COINS;
 }
 
-/** Streams `{ coins, lastBonusDate }`, defaulting coins to STARTING_COINS.
+/** Streams the player's own user document, with the coin fields normalised.
+ *
+ *  IT REPORTS THE WHOLE DOCUMENT, and that is deliberate rather than lazy.
+ *  It used to project down to three fields — coins, lastBonusDate,
+ *  bonusStreak — and silently drop the rest, which is a trap: this is the only
+ *  live view of the user document most screens have, so anything reading a
+ *  fourth field off it got `undefined` with no error anywhere.
+ *
+ *  The hunt is what fell in. Its daily total lives in `tgEarnedToday`/`tgDate`,
+ *  and the rule that guards a payout demands the client send the previous total
+ *  plus what this write pays. Reading the previous total off this stream got 0
+ *  for ever, so the first bank of the day was allowed and every one after it was
+ *  refused — silently, since a failed bank cannot be acted on mid-fight. Players
+ *  watched their earnings reset every fifteen seconds and never arrive.
  *
  *  Errors do NOT report fake data and do NOT kill the stream: a Firestore
  *  listener error is terminal, and the classic trigger is attaching right
@@ -106,7 +119,7 @@ export async function getOrInitUserCoins(uid) {
  *  now just re-attaches after a short delay, keeping whatever data was last
  *  reported. */
 export function listenUserCoins(uid, callback) {
-  if (!uid) { callback({ coins: STARTING_COINS, lastBonusDate: null }); return () => {}; }
+  if (!uid) { callback({ coins: STARTING_COINS, lastBonusDate: null, bonusStreak: 0 }); return () => {}; }
   let unsub = () => {};
   let retryTimer = null;
   let stopped = false;
@@ -117,6 +130,7 @@ export function listenUserCoins(uid, callback) {
       snap => {
         const data = snap.exists() ? snap.data() : {};
         callback({
+          ...data,
           coins: typeof data.coins === 'number' ? data.coins : STARTING_COINS,
           lastBonusDate: data.lastBonusDate || null,
           bonusStreak: typeof data.bonusStreak === 'number' ? data.bonusStreak : 0,
