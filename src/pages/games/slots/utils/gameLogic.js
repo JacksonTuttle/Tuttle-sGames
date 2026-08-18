@@ -152,15 +152,32 @@ export const JACKPOT_FULL_ODDS_BET = 500;   // = the top BET_OPTIONS entry
  */
 export const JACKPOT_MIN_ODDS_SHARE = 0.05;
 
-/** Per-cell diamond chance for a given bet (see JACKPOT_FULL_ODDS_BET). */
-export function jackpotCellChance(bet) {
+/**
+ * DIAMONDS LAND TWICE AS OFTEN DURING FREE SPINS.
+ *
+ * They already appeared on free-spin grids — the runner has always used the
+ * ordinary spin — but nothing ever read them: evaluateFreeSpin returned line
+ * wins and retriggers and no jackpot level at all, so a screen full of diamonds
+ * during the bonus was decoration and paid nothing. Doubling the rate without
+ * also scoring them would have doubled a decoration.
+ *
+ * So free spins now roll diamonds at twice the rate AND award the tier. It is
+ * the one place in the game where the two best things can happen at once, which
+ * is what a bonus round should feel like.
+ */
+export const FREE_SPIN_JACKPOT_MULT = 2;
+
+/** Per-cell diamond chance for a given bet (see JACKPOT_FULL_ODDS_BET).
+ *  `oddsMult` is FREE_SPIN_JACKPOT_MULT during the bonus and 1 everywhere
+ *  else; the result is still a probability, so it is capped at 1. */
+export function jackpotCellChance(bet, oddsMult = 1) {
   const raw = Math.min(1, Math.max(0, bet) / JACKPOT_FULL_ODDS_BET);
   const scale = Math.max(JACKPOT_MIN_ODDS_SHARE, raw);
-  return JACKPOT_CELL_CHANCE * scale;
+  return Math.min(1, JACKPOT_CELL_CHANCE * scale * Math.max(0, oddsMult));
 }
 
-function overlayJackpotSymbols(grid, bet) {
-  const p = jackpotCellChance(bet);
+function overlayJackpotSymbols(grid, bet, oddsMult = 1) {
+  const p = jackpotCellChance(bet, oddsMult);
   return grid.map(reel => reel.map(sym => (Math.random() < p ? 'jackpot' : sym)));
 }
 
@@ -178,9 +195,9 @@ function spinReelsNoJackpot() {
  *  reel strips themselves are identical at every stake. Defaults to full
  *  jackpot odds so callers that don't care about jackpots (tests, the
  *  free-spin loop, which inherits the triggering bet) behave predictably. */
-export function spinReels(bet = JACKPOT_FULL_ODDS_BET) {
+export function spinReels(bet = JACKPOT_FULL_ODDS_BET, oddsMult = 1) {
   const { stops, grid } = spinReelsNoJackpot();
-  return { stops, grid: overlayJackpotSymbols(grid, bet) };
+  return { stops, grid: overlayJackpotSymbols(grid, bet, oddsMult) };
 }
 
 export function gridForStops(stops) {
@@ -352,6 +369,19 @@ export function evaluateFreeSpin(grid, bet) {
     totalWin: Math.min(base.totalWin * FREE_SPIN_WIN_MULT, MAX_WIN_MULT * bet),
     turtleCount: base.turtleCount,
     extraSpins: retriggerSpins(base.turtleCount),
+    // DIAMONDS PAY IN HERE TOO. They landed on these grids before and were
+    // simply never read, so the feature existed on screen and nowhere else.
+    //
+    // A tier does NOT cancel the retrigger, which is the opposite of the base
+    // game's rule. There a jackpot spin swallows the free-spins trigger because
+    // a pot win and a ten-spin round are two celebrations fighting for one
+    // screen; here the round is already running and already paid for, so the
+    // diamonds are simply an extra payout on top of a spin that also happens to
+    // extend it. Taking the retrigger away would make the best possible screen
+    // in the game pay less than a worse one — the exact bug that stopped free
+    // spins and the coin bonus cancelling each other.
+    jackpotCount: base.jackpotCount,
+    jackpotLevel: base.jackpotLevel,
   };
 }
 

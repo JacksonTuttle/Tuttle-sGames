@@ -21,7 +21,7 @@ import {
   BONUS_BUY_MULT, BOOST_COST_MULT, COIN_BUY_MULT, FREE_SPINS_COUNT,
   spinReels, gridForStops, evaluateSpin, evaluateFreeSpin, rollBonusPrizes, clampBonusWin,
   spinReelsBoosted, spinReelsForcedBonus, spinReelsForcedCoins, resolveJackpotTier,
-  spinReelsForcedJackpot,
+  spinReelsForcedJackpot, FREE_SPIN_JACKPOT_MULT,
 } from './utils/gameLogic';
 import { isAdmin } from '../../../utils/admin';
 import BonusPickOverlay from './components/BonusPickOverlay';
@@ -197,9 +197,39 @@ export default function SlotsGame() {
       setSpinning(false);
     };
 
+    /**
+     * A DIAMOND TIER LANDING DURING THE BONUS.
+     *
+     * Paid on the spot and through its own path, not folded into the session.
+     * Two reasons, and both would be bugs the other way round: the session
+     * total is clamped at MAX_WIN_MULT × bet, so a pot dropped into it could be
+     * silently truncated to a fraction of itself; and jackpot coins are
+     * credited by slotsJackpot.js's own batch under its own ledger source, so
+     * routing them through the spin settlement would make every winner look
+     * like a ledger discrepancy.
+     *
+     * The round CARRIES ON afterwards. It was paid for, the spins are owed, and
+     * stopping it to celebrate would cost the player the rest of them.
+     */
+    const awardBonusJackpot = async (level) => {
+      const resolved = resolveJackpotTier(
+        level, level === 'jackpot' ? await fetchSlotsJackpot() : null,
+      );
+      if (!resolved) return;
+      if (myUid) settleSlotsJackpotWin(myUid, resolved.tier, resolved.amount);
+      playBJWinSound();
+      setFlash({
+        kind: 'win',
+        title: `${resolved.tier.toUpperCase()} JACKPOT!`,
+        sub: `+${resolved.amount.toLocaleString()} 🪙`,
+        id: Date.now(),
+      });
+    };
+
     function runOne() {
-      // Free spins inherit the triggering bet, so they keep its jackpot odds.
-      const { grid: g } = spinReels(session.bet);
+      // Free spins inherit the triggering bet, so they keep its jackpot odds —
+      // and diamonds land at twice the rate in here. See FREE_SPIN_JACKPOT_MULT.
+      const { grid: g } = spinReels(session.bet, FREE_SPIN_JACKPOT_MULT);
       const fr = evaluateFreeSpin(g, session.bet);
       animateReels(g, () => {
         setWinCells(winCellsFor(fr.lineWins));
@@ -209,6 +239,7 @@ export default function SlotsGame() {
           session.total += fr.extraSpins;
           playWinSound(); // retrigger!
         }
+        if (fr.jackpotLevel) awardBonusJackpot(fr.jackpotLevel);
         setFreeSpins({ played: session.played, total: session.total, accrued: session.accrued });
         setLastWin(session.accrued);
         timersRef.current.push(setTimeout(

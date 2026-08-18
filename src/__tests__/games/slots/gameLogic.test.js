@@ -8,7 +8,7 @@ import {
   BONUS_JACKPOT_MULT, BONUS_JACKPOT_CHANCE,
   FREE_SPINS_COUNT, FREE_SPIN_WIN_MULT, RETRIGGER_TURTLES, RETRIGGER_TABLE, retriggerSpins,
   JACKPOT_CELL_CHANCE, JACKPOT_TIER_AMOUNTS, MINOR_SHARE_OF_TRIPLE, JACKPOT_MIN_ODDS_SHARE,
-  JACKPOT_FULL_ODDS_BET, jackpotCellChance,
+  JACKPOT_FULL_ODDS_BET, jackpotCellChance, FREE_SPIN_JACKPOT_MULT,
   spinReels, gridForStops, evaluateSpin, evaluateFreeSpin, linePayout,
   rollBonusPrizes, pickSum, pickedAgain, clampBonusWin, resolveJackpotTier,
   spinReelsBoosted, spinReelsForcedBonus, spinReelsForcedCoins, spinReelsForcedJackpot,
@@ -481,6 +481,131 @@ describe('bonus game', () => {
   });
 });
 
+/**
+ * DIAMONDS DURING THE BONUS.
+ *
+ * They already landed on free-spin grids — the runner has always used the
+ * ordinary spin, not the no-jackpot one — but evaluateFreeSpin never read them,
+ * so a screen full of diamonds during the bonus paid nothing at all. The
+ * feature existed on screen and nowhere else.
+ *
+ * Doubling the RATE without also scoring them would have doubled a decoration,
+ * so both halves are checked: they land twice as often, and they pay.
+ */
+describe('the free-spin diamond boost', () => {
+  it('DOUBLES THE PER-CELL CHANCE, exactly', () => {
+    expect(FREE_SPIN_JACKPOT_MULT).toBe(2);
+    for (const bet of BET_OPTIONS) {
+      expect(jackpotCellChance(bet, FREE_SPIN_JACKPOT_MULT))
+        .toBeCloseTo(jackpotCellChance(bet) * 2, 10);
+    }
+  });
+
+  it('leaves the ordinary spin exactly where it was', () => {
+    // The base game must not have moved. A default that quietly boosted every
+    // spin would double the whole machine's jackpot rate, not the bonus's.
+    for (const bet of BET_OPTIONS) {
+      expect(jackpotCellChance(bet, 1)).toBe(jackpotCellChance(bet));
+    }
+  });
+
+  it('IS STILL A PROBABILITY — never above 1, however it is multiplied', () => {
+    expect(jackpotCellChance(JACKPOT_FULL_ODDS_BET, 1000)).toBeLessThanOrEqual(1);
+    expect(jackpotCellChance(JACKPOT_FULL_ODDS_BET, -5)).toBe(0);
+  });
+
+  it('KEEPS THE BET SCALING, so the boost is not a way round it', () => {
+    // The scaling exists because the tiers pay flat coins: without it a
+    // one-coin spin returns many times its stake. A boost that ignored the bet
+    // would reopen exactly that hole inside the bonus.
+    const low = jackpotCellChance(BET_OPTIONS[0], FREE_SPIN_JACKPOT_MULT);
+    const high = jackpotCellChance(JACKPOT_FULL_ODDS_BET, FREE_SPIN_JACKPOT_MULT);
+    expect(high).toBeGreaterThan(low);
+    expect(high / low).toBeCloseTo(1 / JACKPOT_MIN_ODDS_SHARE, 6);
+  });
+
+  it('ACTUALLY PUTS MORE DIAMONDS ON THE GRID', () => {
+    // The constant being doubled is worth nothing if spinReels ignores it.
+    const count = (mult) => {
+      let n = 0;
+      for (let i = 0; i < 4000; i++) {
+        const { grid } = spinReels(JACKPOT_FULL_ODDS_BET, mult);
+        for (const reel of grid) for (const sym of reel) if (sym === 'jackpot') n++;
+      }
+      return n;
+    };
+    const plain = count(1);
+    const boosted = count(FREE_SPIN_JACKPOT_MULT);
+    expect(plain).toBeGreaterThan(0);
+    // 4,000 spins x 15 cells at 1.5% is ~900 diamonds, so the two are far
+    // enough apart for a loose band to still be a real assertion.
+    expect(boosted).toBeGreaterThan(plain * 1.5);
+    expect(boosted).toBeLessThan(plain * 2.6);
+  });
+
+  it('REPORTS THE TIER, so the bonus can pay it', () => {
+    const twoDiamonds = gridOf(
+      ['jackpot', 'A', 'K', 'Q', 'J'],
+      ['10', 'Q', 'A', 'K', 'jackpot'],
+      ['K', 'J', '10', 'A', 'Q'],
+    );
+    const fr = evaluateFreeSpin(twoDiamonds, 90);
+    expect(fr.jackpotCount).toBe(2);
+    expect(fr.jackpotLevel).toBe('triple');
+    expect(resolveJackpotTier(fr.jackpotLevel, null).amount).toBeGreaterThan(0);
+  });
+
+  it('reports the top tier at five, same as the base game', () => {
+    const five = gridOf(
+      ['jackpot', 'jackpot', 'jackpot', 'jackpot', 'jackpot'],
+      ['10', 'Q', 'A', 'K', 'J'],
+      ['K', 'J', '10', 'A', 'Q'],
+    );
+    expect(evaluateFreeSpin(five, 90).jackpotLevel).toBe('jackpot');
+  });
+
+  it('says nothing when there are no diamonds', () => {
+    const none = gridOf(
+      ['A', 'Q', 'K', 'J', '10'],
+      ['anchor', 'anchor', 'anchor', 'Q', 'K'],
+      ['J', '10', 'A', 'K', 'Q'],
+    );
+    expect(evaluateFreeSpin(none, 90).jackpotLevel).toBeNull();
+    expect(evaluateFreeSpin(none, 90).jackpotCount).toBe(0);
+  });
+
+  it('DOES NOT LET A TIER CANCEL THE RETRIGGER — the opposite of the base game', () => {
+    // In the base game a jackpot spin swallows the free-spins trigger, because
+    // a pot win and a ten-spin round are two celebrations fighting for one
+    // screen. In here the round is already running and already paid for, so
+    // taking the retrigger away would make the best possible screen in the game
+    // pay less than a worse one — the exact bug that stopped free spins and the
+    // coin bonus cancelling each other.
+    const both = gridOf(
+      ['jackpot', 'turtle', 'K', 'Q', 'J'],
+      ['jackpot', 'Q', 'A', 'turtle', 'J'],
+      ['K', 'J', '10', 'A', 'Q'],
+    );
+    const fr = evaluateFreeSpin(both, 90);
+    expect(fr.jackpotLevel).toBe('triple');
+    expect(fr.turtleCount).toBe(2);
+    expect(fr.extraSpins, 'the diamonds ate the retrigger').toBe(RETRIGGER_TABLE[2]);
+  });
+
+  it('still triples the line wins on a spin that also pays a tier', () => {
+    const both = gridOf(
+      ['anchor', 'anchor', 'anchor', 'Q', 'K'],
+      ['jackpot', 'Q', 'A', 'K', 'jackpot'],
+      ['J', '10', 'A', 'K', 'Q'],
+    );
+    const base = evaluateSpin(both, 90);
+    const fr = evaluateFreeSpin(both, 90);
+    expect(base.totalWin).toBeGreaterThan(0);
+    expect(fr.totalWin).toBe(base.totalWin * FREE_SPIN_WIN_MULT);
+    expect(fr.jackpotLevel).toBe('triple');
+  });
+});
+
 describe('free spins', () => {
   const threeAnchors = gridOf(
     ['A', 'Q', 'K', 'J', '10'],
@@ -701,5 +826,55 @@ describe('the security rules agree on every jackpot number', () => {
     const days = (JACKPOT_CAP - JACKPOT_BASE) / JACKPOT_GROWTH_PER_DAY;
     expect(days).toBeGreaterThan(30);
     expect(days).toBeLessThan(400);
+  });
+});
+
+/**
+ * THE WIRING, checked over the screen's source.
+ *
+ * Everything above is the model, and the model being right proves nothing about
+ * whether the bonus round uses it. Two ways this ships broken and looks fine:
+ * the runner keeps calling spinReels without the multiplier (diamonds land at
+ * the ordinary rate and nobody notices), or it uses the multiplier and never
+ * reads jackpotLevel (twice as many diamonds, still paying nothing — which is
+ * exactly the state this change was fixing).
+ *
+ * Read as text rather than mounted because the free-spin runner lives inside a
+ * chain of timers and reel animations; the thing worth pinning is that the two
+ * calls are there at all.
+ */
+describe('the free-spin runner is actually wired to it', () => {
+  const src = fs.readFileSync('src/pages/games/slots/SlotsGame.jsx', 'utf8');
+  const runner = src.slice(src.indexOf('const startFreeSpins'), src.indexOf('const runSpin'));
+
+  it('SPINS THE BONUS AT THE BOOSTED RATE', () => {
+    expect(runner).toMatch(/spinReels\(session\.bet,\s*FREE_SPIN_JACKPOT_MULT\)/);
+  });
+
+  it('READS THE TIER AND PAYS IT — otherwise the diamonds are decoration', () => {
+    expect(runner).toMatch(/fr\.jackpotLevel/);
+    expect(runner).toContain('settleSlotsJackpotWin');
+  });
+
+  it('DOES NOT FOLD THE POT INTO THE SESSION TOTAL', () => {
+    // The session is clamped at MAX_WIN_MULT x bet and settled through the spin
+    // ledger. A pot dropped into it would be truncated to a fraction of itself
+    // and would make every winner look like a ledger discrepancy.
+    expect(runner).not.toMatch(/session\.accrued\s*\+=\s*.*jackpot/i);
+    expect(runner).not.toMatch(/session\.accrued\s*\+=\s*resolved/);
+  });
+
+  it('KEEPS THE ROUND RUNNING after a tier lands', () => {
+    // The spins were paid for and are owed. An early return here would cost the
+    // player the rest of them at the exact moment they just won something.
+    const award = runner.slice(runner.indexOf('if (fr.jackpotLevel)'));
+    expect(award.slice(0, 120)).not.toMatch(/\breturn\b/);
+    expect(runner).toMatch(/session\.played < session\.total \? runOne : finish/);
+  });
+
+  it('still leaves the BASE game on the ordinary rate', () => {
+    const base = src.slice(src.indexOf('const runSpin'));
+    expect(base).toMatch(/spinReels\(bet\)/);
+    expect(base).not.toMatch(/spinReels\(bet,\s*FREE_SPIN_JACKPOT_MULT\)/);
   });
 });
