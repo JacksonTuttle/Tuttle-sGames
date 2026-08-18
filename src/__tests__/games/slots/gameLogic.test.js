@@ -24,15 +24,26 @@ const F = ['10', '10', '10', '10', '10']; // filler row (safe: 10 pays too, so
 
 describe('paytable', () => {
   it('matches the cabinet art exactly', () => {
+    // The low rows came down about a tenth when the machine turned out to be
+    // paying more than it took at every stake — see the RTP case at the bottom
+    // of this file, which is the one that decides whether these are right.
     expect(PAYTABLE.turtle).toEqual({ 3: 50, 4: 150, 5: 500 });
-    expect(PAYTABLE.chest).toEqual({ 3: 30, 4: 100, 5: 250 });
-    expect(PAYTABLE.anchor).toEqual({ 3: 25, 4: 80, 5: 200 });
-    expect(PAYTABLE.ring).toEqual({ 3: 20, 4: 60, 5: 150 });
-    expect(PAYTABLE.A).toEqual({ 3: 15, 4: 40, 5: 100 });
-    expect(PAYTABLE.K).toEqual({ 3: 15, 4: 40, 5: 100 });
-    expect(PAYTABLE.Q).toEqual({ 3: 10, 4: 30, 5: 75 });
-    expect(PAYTABLE.J).toEqual({ 3: 10, 4: 30, 5: 75 });
-    expect(PAYTABLE['10']).toEqual({ 3: 10, 4: 30, 5: 75 });
+    expect(PAYTABLE.chest).toEqual({ 3: 28, 4: 90, 5: 225 });
+    expect(PAYTABLE.anchor).toEqual({ 3: 22, 4: 72, 5: 180 });
+    expect(PAYTABLE.ring).toEqual({ 3: 18, 4: 55, 5: 135 });
+    expect(PAYTABLE.A).toEqual({ 3: 13, 4: 36, 5: 90 });
+    expect(PAYTABLE.K).toEqual({ 3: 13, 4: 36, 5: 90 });
+    expect(PAYTABLE.Q).toEqual({ 3: 9, 4: 27, 5: 68 });
+    expect(PAYTABLE.J).toEqual({ 3: 9, 4: 27, 5: 68 });
+    expect(PAYTABLE['10']).toEqual({ 3: 9, 4: 27, 5: 68 });
+  });
+
+  it('KEEPS A FULL SCREEN OF TURTLES WORTH EXACTLY THE ADVERTISED CEILING', () => {
+    // MAX_WIN_MULT is documented as what a full screen of turtles pays, and the
+    // security rule's bound is written against it. Trimming the turtle row for
+    // the house edge would have made the advertised ceiling unreachable and
+    // left the claim in the header quietly false.
+    expect(PAYTABLE.turtle[5] * PAYLINES.length / PAYLINES.length).toBe(MAX_WIN_MULT);
   });
 
   it('every paytable symbol exists in SYMBOLS and every strip symbol is known', () => {
@@ -86,6 +97,14 @@ describe('paylines', () => {
   });
 });
 
+/** What a run SHOULD pay, straight off the table: the paytable multiplier
+ *  times the line bet, which is the total bet split across the nine lines.
+ *  Derived rather than typed, because these cases are about the payline
+ *  arithmetic — left-to-right, breaks, zigzags — and hardcoding the amounts
+ *  made every one of them fail the moment the paytable was re-tuned for the
+ *  house edge, for a reason that had nothing to do with what they check. */
+const lineAmount = (sym, count, bet) => PAYTABLE[sym][count] * (bet / PAYLINES.length);
+
 describe('evaluateSpin', () => {
   it('pays a middle-line 3-of-a-kind at table ÷ 9 of the bet', () => {
     const grid = gridOf(
@@ -94,8 +113,9 @@ describe('evaluateSpin', () => {
       ['J', '10', 'A', 'K', 'Q'],
     );
     const r = evaluateSpin(grid, 90);
-    expect(r.lineWins).toEqual([{ line: 0, symbol: 'anchor', count: 3, amount: 250 }]); // 25 × 90 ÷ 9
-    expect(r.totalWin).toBe(250);
+    const due = lineAmount('anchor', 3, 90);
+    expect(r.lineWins).toEqual([{ line: 0, symbol: 'anchor', count: 3, amount: due }]);
+    expect(r.totalWin).toBe(due);
     expect(r.freeSpinsTriggered).toBe(false);
   });
 
@@ -106,7 +126,7 @@ describe('evaluateSpin', () => {
       ['K', 'A', 'J', '10', 'chest'],
     );
     expect(evaluateSpin(four, 9).lineWins).toEqual([
-      { line: 1, symbol: 'ring', count: 4, amount: 60 }, // 60 × 9 ÷ 9
+      { line: 1, symbol: 'ring', count: 4, amount: lineAmount('ring', 4, 9) },
     ]);
 
     const five = gridOf(
@@ -115,7 +135,7 @@ describe('evaluateSpin', () => {
       ['K', 'A', 'J', '10', 'ring'],
     );
     expect(evaluateSpin(five, 9).lineWins).toEqual([
-      { line: 0, symbol: 'chest', count: 5, amount: 250 }, // 250 × 9 ÷ 9
+      { line: 0, symbol: 'chest', count: 5, amount: lineAmount('chest', 5, 9) },
     ]);
   });
 
@@ -135,7 +155,10 @@ describe('evaluateSpin', () => {
       ['Q', 'A', 'J', '10', 'chest'],
     );
     const r = evaluateSpin(grid, 9);
-    expect(r.lineWins).toEqual([{ line: 0, symbol: 'K', count: 3, amount: 15 }]);
+    // Three, not five — the break is the whole point of the case.
+    expect(r.lineWins).toEqual([
+      { line: 0, symbol: 'K', count: 3, amount: lineAmount('K', 3, 9) },
+    ]);
   });
 
   it('pays multiple lines at once and follows zigzag shapes', () => {
@@ -147,7 +170,9 @@ describe('evaluateSpin', () => {
     );
     // V line: reel0 top=Q, reel1 mid=Q, reel2 bottom=Q, reel3 mid=Q, reel4 top=Q → 5 queens
     const r = evaluateSpin(grid, 9);
-    expect(r.lineWins).toContainEqual({ line: 3, symbol: 'Q', count: 5, amount: 75 });
+    expect(r.lineWins).toContainEqual({
+      line: 3, symbol: 'Q', count: 5, amount: lineAmount('Q', 5, 9),
+    });
   });
 
   it('3+ turtles anywhere trigger free spins, 2 do not', () => {
@@ -405,31 +430,41 @@ describe('jackpot', () => {
   });
 
   it('JACKPOT_TIER_AMOUNTS matches the documented flat prizes', () => {
-    // Down from 15k/30k/50k, because the odds went up a long way — see the
-    // constant's own comment and the RTP case at the bottom of this file.
-    expect(JACKPOT_TIER_AMOUNTS).toEqual({ mini: 2000, minor: 5000, major: 20000 });
+    // Down from 15k/30k/50k when the odds went up, and down again when the
+    // machine turned out to be returning more than it took. See the RTP case at
+    // the bottom of this file — that is what decides these, not taste.
+    expect(JACKPOT_TIER_AMOUNTS).toEqual({ mini: 1500, minor: 3800, major: 14000 });
   });
 
   it('trigger rates land in the right rough ballpark and get rarer per tier (Monte Carlo, generous bounds)', () => {
-    expect(JACKPOT_CELL_CHANCE).toBe(0.015);
+    expect(JACKPOT_CELL_CHANCE).toBe(0.008);
     const N = 400000;
-    let triple = 0, major = 0, jackpot = 0;
+    let triple = 0, major = 0;
     for (let i = 0; i < N; i++) {
       const { grid } = spinReels();
       let jc = 0;
       for (const reel of grid) for (const sym of reel) if (sym === 'jackpot') jc++;
       if (jc === 3) triple++;
       else if (jc === 4) major++;
-      else if (jc >= 5) jackpot++;
     }
-    // Each tier must be strictly rarer than the one before it.
+    // Each tier must be strictly rarer than the one before it — asserted from
+    // the binomial rather than the sample. At the tuned cell chance a 400,000
+    // spin run expects about two 4-diamond screens and a fraction of a
+    // 5-diamond one, so comparing raw counts was a coin toss that failed on
+    // luck rather than on anything being wrong.
+    const nCr = (n, k) => { let r = 1; for (let i = 0; i < k; i++) r = r * (n - i) / (i + 1); return r; };
+    const exactly = (k) => nCr(15, k) * JACKPOT_CELL_CHANCE ** k
+      * (1 - JACKPOT_CELL_CHANCE) ** (15 - k);
+    expect(exactly(3)).toBeGreaterThan(exactly(4));
+    expect(exactly(4)).toBeGreaterThan(exactly(5));
+    // And the sample agrees on the one tier it sees often enough to count.
     expect(triple).toBeGreaterThan(major);
-    expect(major).toBeGreaterThan(jackpot);
     // Sanity range around the tuned JACKPOT_CELL_CHANCE (not pinned exactly
     // — just guards against someone accidentally changing it by orders of
-    // magnitude). At the documented 0.015, triple lands roughly 1-in-800.
+    // magnitude). At the documented 0.008, three diamonds land around
+    // 1-in-5,000 at full odds.
     const tripleRate = triple / N;
-    expect(tripleRate).toBeGreaterThan(0.0003);
+    expect(tripleRate).toBeGreaterThan(0.00005);
     expect(tripleRate).toBeLessThan(0.01);
   });
 });
@@ -669,11 +704,67 @@ describe('free spins', () => {
 });
 
 describe('bonus purchases', () => {
-  it('pins the purchase prices — each must stay above its feature\'s average value', () => {
-    expect(BONUS_BUY_MULT).toBe(24); // avg free-spins session ≈ 20× bet
-    expect(COIN_BUY_MULT).toBe(26);  // avg pick-em incl. AGAIN chain + 50× coin ≈ 21× bet
+  it('KEEPS EACH PRICE ABOVE WHAT ITS FEATURE IS ACTUALLY WORTH', () => {
+    // This used to pin the two prices as literals with their feature's value
+    // written in a COMMENT beside them — so when free spins went from tripling
+    // wins to doubling them, the feature dropped to about 15x the bet and the
+    // 24x price became a 63% markup. Nothing failed. A buy button the game
+    // offers had quietly become a penalty for using it.
+    //
+    // Measured now, so the price and the thing it prices cannot drift apart.
+    const bet = 90;
+    const RUNS = 4000;
+
+    let fsTotal = 0;
+    for (let i = 0; i < RUNS; i++) {
+      let left = FREE_SPINS_COUNT, acc = 0, guard = 0;
+      while (left > 0 && guard++ < 300) {
+        const { grid } = spinReels(bet, FREE_SPIN_JACKPOT_MULT);
+        const fr = evaluateFreeSpin(grid, bet);
+        acc += fr.totalWin;
+        // The diamonds count. A bought bonus rolls them at the boosted rate
+        // like any other, and they are paid — leaving them out of the valuation
+        // prices the feature as something cheaper than what is handed over.
+        if (fr.jackpotLevel && fr.jackpotLevel !== 'jackpot') {
+          fsTotal += resolveJackpotTier(fr.jackpotLevel, 0).amount;
+        }
+        left += fr.extraSpins - 1;
+      }
+      fsTotal += Math.min(acc, MAX_WIN_MULT * bet);
+    }
+    const fsValue = fsTotal / RUNS / bet;
+
+    let peTotal = 0;
+    for (let i = 0; i < RUNS; i++) {
+      let round = 0, rounds = 0, prizes = rollBonusPrizes(bet);
+      while (rounds++ < 30) {
+        const idx = [...prizes.keys()];
+        for (let a = idx.length - 1; a > 0; a--) {
+          const b = Math.floor(Math.random() * (a + 1));
+          [idx[a], idx[b]] = [idx[b], idx[a]];
+        }
+        let again = false;
+        for (const pz of idx.slice(0, 3).map(k => prizes[k])) {
+          if (pz.kind === 'again') again = true; else round += pz.amount;
+        }
+        if (!again) break;
+        prizes = rollBonusPrizes(bet);
+      }
+      peTotal += round;
+    }
+    const peValue = peTotal / RUNS / bet;
+
+    // Above its value, so the house keeps an edge on the transaction...
+    expect(BONUS_BUY_MULT, `free spins are worth ${fsValue.toFixed(1)}x`)
+      .toBeGreaterThan(fsValue);
+    expect(COIN_BUY_MULT, `the pick-em is worth ${peValue.toFixed(1)}x`)
+      .toBeGreaterThan(peValue);
+    // ...but not so far above it that buying is a punishment. A third over is
+    // already a steep convenience fee.
+    expect(BONUS_BUY_MULT).toBeLessThan(fsValue * 1.35);
+    expect(COIN_BUY_MULT).toBeLessThan(peValue * 1.35);
     expect(BOOST_COST_MULT).toBe(6);
-  });
+  }, 120000);
 
   it('a forced-coins spin always opens a bonus (the pick-em, or free spins if turtles also land)', () => {
     for (let i = 0; i < 300; i++) {
@@ -725,50 +816,131 @@ describe('spin fuzz + return-rate sanity', () => {
     }
   });
 
-  it('long-run return sits in a sane house-edge band', () => {
-    // 60k spins ≈ tight enough for these very generous bounds to be
-    // stable across runs while still catching a busted payout model
-    // (e.g. per-total-bet line pays would blow way past the ceiling).
-    // Free-spin sessions are simulated in full (retriggers included);
-    // the pick-em contributes its expectation analytically.
-    const bet = 9;
-    const n = 60000;
-    let wagered = 0, returned = 0, fsTriggers = 0, coinTriggers = 0;
-    const playFreeSpins = () => {
-      let remaining = FREE_SPINS_COUNT, won = 0, guard = 0;
-      while (remaining > 0 && guard++ < 200) {
-        const { grid } = spinReels();
-        const fr = evaluateFreeSpin(grid, bet);
-        won += fr.totalWin;
-        remaining += fr.extraSpins - 1;
-      }
-      return Math.min(won, MAX_WIN_MULT * bet);
+  /**
+   * THE HOUSE EDGE. The most important number in this file, and the one that
+   * was not being checked.
+   *
+   * A test with this name already existed. Its ceiling was 1.15 and it counted
+   * no jackpots at all, so the machine drifted to a measured 150% return at max
+   * bet — paying out half again what it took — and this passed the whole way.
+   * A bound loose enough to admit a coin faucet is not a bound.
+   *
+   * EVERY STAKE, because the edge was not uniform and that was the real defect:
+   * the tiers need TWO diamonds, so a chance scaled in direct proportion to the
+   * bet doubled the stake and quadrupled the payout. Jackpots were worth 1.2% of
+   * turnover at 25 coins and 46% at 500, which made max bet arbitrage rather
+   * than a preference. The odds scale by the square root now, and the flatness
+   * check below is what holds that.
+   *
+   * THE PROGRESSIVE POT IS COUNTED SEPARATELY, on purpose. It is worth millions
+   * and lands perhaps twice in a run of this size, so folding it into the
+   * sampled figure would swing the result by tens of percent between runs and
+   * make this flaky — which is how a test like this ends up skipped. Its hits
+   * are counted and priced against the CAP, the worst case for the house.
+   */
+  it('KEEPS THE HOUSE AHEAD AT EVERY STAKE', () => {
+    const N = 120000;
+    const rtps = [];
+
+    // Fifteen cells, each independently a diamond. The top tier needs five of
+    // them, which is far too rare to SAMPLE — one hit priced at a 25,000,000
+    // pot is 40% of the turnover of a run this size, so counting hits made this
+    // swing by tens of percent and fail on luck. Its expectation is exact
+    // arithmetic, so it is computed rather than observed.
+    const nCr = (n, k) => { let r = 1; for (let i = 0; i < k; i++) r = r * (n - i) / (i + 1); return r; };
+    const pAtLeast5 = (p) => {
+      let below = 0;
+      for (let k = 0; k <= 4; k++) below += nCr(15, k) * p ** k * (1 - p) ** (15 - k);
+      return Math.max(0, 1 - below);
     };
-    const plainMean = BONUS_MULTS.reduce((a, b) => a + b, 0) / BONUS_MULTS.length;
-    // Each coin slot is the 50× with BONUS_JACKPOT_CHANCE, else a plain draw.
-    const meanMult = BONUS_JACKPOT_CHANCE * BONUS_JACKPOT_MULT + (1 - BONUS_JACKPOT_CHANCE) * plainMean;
-    for (let i = 0; i < n; i++) {
-      const { grid } = spinReels();
-      const r = evaluateSpin(grid, bet);
-      wagered += bet;
-      returned += r.totalWin;
-      if (r.freeSpinsTriggered) { fsTriggers++; returned += playFreeSpins(); }
-      // Pick-em expectation: 3 picks of 9 slots (8 coins + 1 AGAIN) is
-      // 8/3 expected coin picks per round; the 1-in-3 AGAIN chance chains
-      // rounds at an expected 1.5× multiplier.
-      else if (r.pickEmTriggered) { coinTriggers++; returned += (8 / 3) * meanMult * 1.5 * bet; }
+
+    for (const bet of BET_OPTIONS) {
+      let staked = 0, won = 0, freeSpinsPlayed = 0;
+      for (let i = 0; i < N; i++) {
+        staked += bet;
+        const { grid } = spinReels(bet);
+        const r = evaluateSpin(grid, bet);
+        won += r.totalWin;
+        if (r.jackpotLevel) {
+          // The pot pays 0 in the sample; its expectation is added below.
+          if (r.jackpotLevel !== 'jackpot') won += resolveJackpotTier(r.jackpotLevel, 0).amount;
+          continue;
+        }
+        if (r.pickEmTriggered) {
+          // The pick-em's expectation rather than a played round: three picks
+          // of nine, and the AGAIN slot chains rounds at about 1.5x.
+          const plain = BONUS_MULTS.reduce((a, b) => a + b, 0) / BONUS_MULTS.length;
+          const mean = BONUS_JACKPOT_CHANCE * BONUS_JACKPOT_MULT
+            + (1 - BONUS_JACKPOT_CHANCE) * plain;
+          won += clampBonusWin((8 / 3) * mean * 1.5 * bet, bet, r.totalWin);
+        }
+        if (r.freeSpinsTriggered) {
+          let left = FREE_SPINS_COUNT, acc = 0, guard = 0;
+          while (left > 0 && guard++ < 300) {
+            const fg = spinReels(bet, FREE_SPIN_JACKPOT_MULT);
+            const fr = evaluateFreeSpin(fg.grid, bet);
+            acc += fr.totalWin;
+            freeSpinsPlayed += 1;
+            if (fr.jackpotLevel && fr.jackpotLevel !== 'jackpot') {
+              acc += resolveJackpotTier(fr.jackpotLevel, 0).amount;
+            }
+            left += fr.extraSpins - 1;
+          }
+          won += Math.min(acc, MAX_WIN_MULT * bet);
+        }
+      }
+      // Priced at the CEILING, which is the worst the house can ever face:
+      // base spins at their own odds, plus the free spins actually played at
+      // the boosted rate.
+      const potPerSpin = pAtLeast5(jackpotCellChance(bet))
+        + (freeSpinsPlayed / N) * pAtLeast5(jackpotCellChance(bet, FREE_SPIN_JACKPOT_MULT));
+      const rtp = won / staked + (potPerSpin * JACKPOT_CAP) / bet;
+      rtps.push({ bet, rtp });
+      expect(rtp, `bet ${bet} returns more than it takes`).toBeLessThan(1);
+      expect(rtp, `bet ${bet} is punishingly stingy`).toBeGreaterThan(0.8);
     }
 
-    const rtp = returned / wagered;
-    expect(rtp).toBeGreaterThan(0.55);
-    expect(rtp).toBeLessThan(1.15);
+    // NO STAKE IS ARBITRAGE. The edge has to be roughly the same wherever you
+    // play; a machine that pays 46% more at the top bet is not a slot with a
+    // house edge, it is a lever with a right answer.
+    const lo = Math.min(...rtps.map(r => r.rtp));
+    const hi = Math.max(...rtps.map(r => r.rtp));
+    expect(hi / lo, `edge varies too much across stakes: ${JSON.stringify(rtps)}`)
+      .toBeLessThan(1.2);
+  }, 240000);
 
-    // Neither feature should be an every-few-spins event, nor unreachably rare.
-    expect(fsTriggers / n).toBeGreaterThan(0.005);
-    expect(fsTriggers / n).toBeLessThan(0.08);
-    expect(coinTriggers / n).toBeGreaterThan(0.002);
-    expect(coinTriggers / n).toBeLessThan(0.05);
+  it('SCALES DIAMOND ODDS SO JACKPOT VALUE PER COIN IS FLAT', () => {
+    // The structural half, stated directly rather than inferred from the RTP
+    // run. A tier needs two diamonds, so its chance goes as p squared — which
+    // means p must go as the square root of the bet for value per coin wagered
+    // to be constant. In direct proportion (which is what it was) doubling the
+    // stake quadrupled the payout.
+    const valuePerCoin = (bet) => {
+      const p = jackpotCellChance(bet);
+      return (p * p) / bet;
+    };
+    const vals = BET_OPTIONS.filter(b => b >= 50).map(valuePerCoin);
+    const spread = Math.max(...vals) / Math.min(...vals);
+    expect(spread, 'jackpot value per coin still depends on the stake')
+      .toBeLessThan(1.05);
   });
+
+  // The feature triggers, kept from the case this replaced: neither should be
+  // an every-few-spins event, nor unreachably rare.
+  it('keeps both features at a sane frequency', () => {
+    const n = 60000;
+    let fs2 = 0, coins = 0;
+    for (let i = 0; i < n; i++) {
+      const { grid } = spinReels(9);
+      const r = evaluateSpin(grid, 9);
+      if (r.freeSpinsTriggered) fs2++;
+      if (r.pickEmTriggered) coins++;
+    }
+    expect(fs2 / n).toBeGreaterThan(0.005);
+    expect(fs2 / n).toBeLessThan(0.08);
+    expect(coins / n).toBeGreaterThan(0.002);
+    expect(coins / n).toBeLessThan(0.05);
+  }, 60000);
 });
 
 /**

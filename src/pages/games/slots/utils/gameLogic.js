@@ -46,15 +46,31 @@ export const SYMBOLS = {
 // 3/4/5 on a payline. Numbers match the cabinet art exactly. The coin
 // scatter is deliberately absent — it only triggers the pick-em bonus.
 export const PAYTABLE = {
+  // THE HOUSE EDGE COMES OFF HERE, which is where a slot's edge belongs.
+  //
+  // The machine measured 116-150% return depending on stake — it paid out more
+  // than it took, at every stake, which is not a generous slot but a coin
+  // faucet with a lever. The features are what people play FOR, so the
+  // correction is taken from the constant drip instead: the low symbols are
+  // down about a fifth, and a spin feels no different one at a time.
+  //
+  // THE TURTLE ROW IS DELIBERATELY UNTOUCHED. It is the headline prize, and a
+  // full screen of turtles is what makes MAX_WIN_MULT exactly true — nine
+  // lines at 500 times the line bet is 500 times the total bet. Trimming it
+  // would have quietly made the advertised ceiling unreachable.
+  //
+  // A tenth off, not a fifth: the first attempt at this cut them by about a
+  // fifth and landed the machine at 81%, which is a worse mistake in the other
+  // direction. These are play-money coins whose only use is the shop.
   turtle: { 3: 50, 4: 150, 5: 500 },
-  chest:  { 3: 30, 4: 100, 5: 250 },
-  anchor: { 3: 25, 4: 80,  5: 200 },
-  ring:   { 3: 20, 4: 60,  5: 150 },
-  A:  { 3: 15, 4: 40, 5: 100 },
-  K:  { 3: 15, 4: 40, 5: 100 },
-  Q:  { 3: 10, 4: 30, 5: 75 },
-  J:  { 3: 10, 4: 30, 5: 75 },
-  10: { 3: 10, 4: 30, 5: 75 },
+  chest:  { 3: 28, 4: 90,  5: 225 },
+  anchor: { 3: 22, 4: 72,  5: 180 },
+  ring:   { 3: 18, 4: 55,  5: 135 },
+  A:  { 3: 13, 4: 36, 5: 90 },
+  K:  { 3: 13, 4: 36, 5: 90 },
+  Q:  { 3: 9, 4: 27, 5: 68 },
+  J:  { 3: 9, 4: 27, 5: 68 },
+  10: { 3: 9, 4: 27, 5: 68 },
 };
 
 // Hard ceiling on any single spin's total payout, as a multiple of the
@@ -109,7 +125,7 @@ export const REEL_STRIPS = REEL_WEIGHTS.map(buildStrip);
 // Per-cell diamond chance at FULL odds. Tuned via Monte Carlo (see
 // gameLogic.test.js) to roughly: Mini ~1-in-1000 spins, Minor ~1-in-4400,
 // Major ~1-in-16000, Jackpot ~1-in-445000.
-export const JACKPOT_CELL_CHANCE = 0.015;
+export const JACKPOT_CELL_CHANCE = 0.008;
 
 /**
  * Bet at which diamonds land at the full JACKPOT_CELL_CHANCE — the max bet.
@@ -167,11 +183,28 @@ export const JACKPOT_MIN_ODDS_SHARE = 0.05;
  */
 export const FREE_SPIN_JACKPOT_MULT = 2;
 
-/** Per-cell diamond chance for a given bet (see JACKPOT_FULL_ODDS_BET).
- *  `oddsMult` is FREE_SPIN_JACKPOT_MULT during the bonus and 1 everywhere
- *  else; the result is still a probability, so it is capped at 1. */
+/**
+ * Per-cell diamond chance for a given bet.
+ *
+ * SCALED BY THE SQUARE ROOT OF THE BET, and that is a correction rather than a
+ * flourish. The scaling exists so jackpot value per coin wagered is the same at
+ * every stake — that is stated directly above JACKPOT_FULL_ODDS_BET, and it was
+ * not true. A tier needs TWO diamonds out of fifteen cells, so its chance goes
+ * as roughly p squared: scaling p in direct proportion to the bet doubled the
+ * stake and QUADRUPLED the payout, and the measurement showed it. Jackpots were
+ * worth 1.2% of turnover at a 25-coin bet and 46% at 500, so playing max bet
+ * was not a preference, it was arbitrage.
+ *
+ * With p proportional to the square root, p squared is proportional to the bet
+ * and the value per coin is flat — which is what the design always said it was.
+ * The floor barely binds any more: root(1/500) is 0.045 against a floor of
+ * 0.05, so the smallest stake keeps very nearly the odds it had.
+ *
+ * `oddsMult` is FREE_SPIN_JACKPOT_MULT during the bonus and 1 everywhere else;
+ * the result is still a probability, so it is capped at 1.
+ */
 export function jackpotCellChance(bet, oddsMult = 1) {
-  const raw = Math.min(1, Math.max(0, bet) / JACKPOT_FULL_ODDS_BET);
+  const raw = Math.sqrt(Math.min(1, Math.max(0, bet) / JACKPOT_FULL_ODDS_BET));
   const scale = Math.max(JACKPOT_MIN_ODDS_SHARE, raw);
   return Math.min(1, JACKPOT_CELL_CHANCE * scale * Math.max(0, oddsMult));
 }
@@ -321,7 +354,7 @@ function jackpotLevelForCount(count) {
  * the economy. The frequencies are what was asked for; these are what keeps
  * that affordable.
  */
-export const JACKPOT_TIER_AMOUNTS = { mini: 2000, minor: 5000, major: 20000 };
+export const JACKPOT_TIER_AMOUNTS = { mini: 1500, minor: 3800, major: 14000 };
 
 // Of the two tiers a 3-diamond spin can award, Minor is the rarer one.
 export const MINOR_SHARE_OF_TRIPLE = 0.18;
@@ -342,7 +375,7 @@ export function resolveJackpotTier(level, currentJackpotAmount) {
 // ── FREE SPINS (the turtle bonus) ────────────────────────────────────────────
 
 export const FREE_SPINS_COUNT = 10;
-export const FREE_SPIN_WIN_MULT = 3;   // every free-spin win is TRIPLED
+export const FREE_SPIN_WIN_MULT = 2;   // every free-spin win is DOUBLED
 export const RETRIGGER_TURTLES = 2;    // 2+ turtles during a free spin retriggers
 
 /**
@@ -352,7 +385,7 @@ export const RETRIGGER_TURTLES = 2;    // 2+ turtles during a free spin retrigge
  * treats 3 turtles (its headline trigger). The ladder now escalates hard,
  * so a big turtle screen during the bonus is a real event.
  */
-export const RETRIGGER_TABLE = { 2: 2, 3: 6, 4: 10, 5: 15 };
+export const RETRIGGER_TABLE = { 2: 2, 3: 5, 4: 8, 5: 12 };
 
 /** Extra spins awarded for `turtleCount` turtles on a free spin (0 if none). */
 export function retriggerSpins(turtleCount) {
@@ -392,7 +425,7 @@ export function evaluateFreeSpin(grid, bet) {
 // your 3 picks (a 1-in-3 chance) and a whole fresh round starts for free.
 // With that retrigger chain (expected ~1.5 rounds) plus the rare 50× coin
 // below, an average bonus pays roughly 21× the bet.
-export const BONUS_MULTS = [1, 2, 2, 2, 3, 3, 4, 5, 6, 8, 12];
+export const BONUS_MULTS = [1, 1, 2, 2, 2, 3, 3, 4, 5, 6, 8];
 
 // The 50× coin — the big one hiding in the pick-em. Any given coin slot has
 // BONUS_JACKPOT_CHANCE of being it instead of a normal BONUS_MULTS draw, so
@@ -437,13 +470,20 @@ export function clampBonusWin(raw, bet, lineWin) {
 }
 
 // ── BONUS PURCHASES ──────────────────────────────────────────────────────────
-// Both prices scale with the bet denomination and sit a little above the
-// free-spins feature's expected value (~20× bet), so buying is a
-// convenience, not a money printer — same idea as real slots' "bonus buy"
-// and "ante bet" options.
+// Both prices scale with the bet denomination and sit a little above their
+// feature's measured expected value — about 15x the bet for free spins and 17x
+// for the pick-em — so buying is a convenience, not a money printer, and the
+// house keeps its edge on the transaction. Same idea as real slots' "bonus buy"
+// and "ante bet" options. Re-measure these whenever either feature is re-tuned:
+// a price left behind after a payout cut turns a convenience into a penalty.
 
-/** Buy Bonus: pay 24× the bet for a spin guaranteed to trigger FREE SPINS. */
-export const BONUS_BUY_MULT = 24;
+/** Buy Bonus: pay 18× the bet for a spin guaranteed to trigger FREE SPINS.
+ *
+ *  REPRICED WHEN THE FEATURE'S VALUE CAME DOWN. Free spins pay tripled wins no
+ *  longer — they pay double — so a session is worth about 15x the bet where it
+ *  used to be 20. Left at 24 the buy was a 63% markup, which is not a
+ *  convenience, it is a penalty for using a button the game offers. */
+export const BONUS_BUY_MULT = 18;
 
 /** Turtle Boost: pay 6× the bet per spin for a big turtle-odds boost —
  *  roughly a 1-in-4 chance of free spins instead of ~1-in-38. */
@@ -499,7 +539,7 @@ export function spinReelsForcedJackpot(count) {
  *  ≈21× bet, so the price has to sit above that — otherwise buying the bonus
  *  on repeat is strictly +EV and becomes a coin printer. Was 20× before the
  *  50× coin existed, when the average was ≈17×. */
-export const COIN_BUY_MULT = 26;
+export const COIN_BUY_MULT = 21;
 
 /** A Buy Coin Bonus spin — same forcing trick with coins. In the rare case
  *  the natural grid also has 3+ turtles, free spins take priority and the

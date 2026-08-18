@@ -406,9 +406,22 @@ describe('slots jackpots', () => {
     await seed('users', PLAYER, { coins: 5000, slotsJackpotWonAt: agoSeconds(60) });
   });
 
+  // The tier amounts, read out of the rule itself. Typed here as literals they
+  // went stale every time the machine was re-tuned, and a stale ALLOWED case is
+  // the worst kind: it asserts the rule takes an amount the game no longer
+  // pays, and says nothing about the one it does.
+  const tierAmounts = (() => {
+    const body = ruleBody('isValidJackpotFixedTierWin');
+    const grab = (flag) => Number(
+      new RegExp(`dCoins == (\\d+) && d${flag} == 1`).exec(body)[1],
+    );
+    return { mini: grab('Mini'), minor: grab('Minor'), major: grab('Major') };
+  })();
+
   it('PAYS MINI AT ITS CURRENT AMOUNT', async () => {
+    expect(tierAmounts.mini, 'no mini amount found in the rule').toBeGreaterThan(0);
     expect(await attempt(as(PLAYER), 'users', PLAYER, won({
-      coins: increment(2000), slotsMiniWins: increment(1),
+      coins: increment(tierAmounts.mini), slotsMiniWins: increment(1),
     }))).toBe('allowed');
   });
 
@@ -422,11 +435,11 @@ describe('slots jackpots', () => {
 
   it('pays minor and major at their amounts', async () => {
     expect(await attempt(as(PLAYER), 'users', PLAYER, won({
-      coins: increment(5000), slotsMinorWins: increment(1),
+      coins: increment(tierAmounts.minor), slotsMinorWins: increment(1),
     }))).toBe('allowed');
     await seed('users', OTHER, { coins: 5000, slotsJackpotWonAt: agoSeconds(60) });
     expect(await attempt(as(OTHER), 'users', OTHER, won({
-      coins: increment(20000), slotsMajorWins: increment(1),
+      coins: increment(tierAmounts.major), slotsMajorWins: increment(1),
     }))).toBe('allowed');
   });
 
