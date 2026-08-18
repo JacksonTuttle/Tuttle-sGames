@@ -901,8 +901,24 @@ service cloud.firestore {
         // past three — it is a record, not the gate.
         && after.get('chClaimed', []).size() <= 3
         && after.get('chClaimed', []).size() >= before.get('chClaimed', []).size()
+        // FIVE SECONDS, NOT SIXTY, and the sixty was a real bug rather than a
+        // cautious number.
+        //
+        // All three of the day's challenges become claimable at the same
+        // moment, and the natural thing to do is tap all three Claim buttons.
+        // At a minute apart the first worked and the other two were refused —
+        // and a rules denial is indistinguishable from a network failure at the
+        // call site, so what the player was told was to check their connection.
+        // It was reported, accurately, as "I finished the challenges and cannot
+        // open my boxes".
+        //
+        // Nothing about the daily limit rests on this. What bounds box minting
+        // is chClaimedIds: one entry per claim, at most three, cleared only by
+        // the midnight rollover. The cooldown is here to stop a script hammering
+        // the rollover-and-claim loop, and five seconds does that just as well
+        // as sixty while leaving a person tapping three buttons alone.
         && request.time == after.get('chLastClaimAt', timestamp.date(1970, 1, 1))
-        && request.time > prevAt + duration.value(60, 's');
+        && request.time > prevAt + duration.value(5, 's');
     }
 
     // The midnight rollover: yesterday's counters and claims cleared as the

@@ -492,9 +492,15 @@ describe('firestore.rules', () => {
   });
 
   it('rate-limits claims off server time, not a client clock', () => {
-    const fn = rules.slice(rules.indexOf('function isValidChallengeClaim'));
-    expect(fn.slice(0, 2400)).toContain('request.time ==');
-    expect(fn.slice(0, 2400)).toMatch(/duration\.value\(\d+, 's'\)/);
+    // Scoped to the function's own body rather than its first 2,400
+    // characters. The window version broke the moment the rule gained a
+    // comment explaining why its cooldown had changed — it pushed the two
+    // lines being checked past the cut-off, and the test failed for a reason
+    // that had nothing to do with what it is guarding.
+    const fn = /function isValidChallengeClaim\([\s\S]*?\n {4}\}/.exec(rules);
+    expect(fn, 'isValidChallengeClaim is gone from the rules').toBeTruthy();
+    expect(fn[0]).toContain('request.time ==');
+    expect(fn[0]).toMatch(/duration\.value\(\d+, 's'\)/);
   });
 
   it('protects every challenge field from a free-form self-write', () => {

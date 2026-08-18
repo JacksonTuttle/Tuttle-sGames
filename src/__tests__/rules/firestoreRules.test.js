@@ -2602,6 +2602,138 @@ describe('the coin log', () => {
 
 // ── THE PINNED DAY ──────────────────────────────────────────────────────────
 
+/**
+ * THE REPORTED BUG: three challenges finished, and only one box collectable.
+ *
+ * A player completes all three of the day's challenges and taps Claim on each.
+ * The first works. The next two are REFUSED — and the message they get talks
+ * about their connection, because a rules denial is indistinguishable from a
+ * network failure at the call site. It reads as "I did the work and cannot open
+ * my boxes", which is exactly how it was reported.
+ *
+ * Two separate cooldowns are involved and both are reproduced here, because
+ * fixing one and leaving the other would leave the same complaint standing.
+ */
+describe('claiming the day\'s three challenges one after another', () => {
+  const seedFresh = () => seed('users', PLAYER, {
+    coins: 500, chDate: '2026-08-13', chClaimedIds: [], chClaimed: [],
+    freeBoxes: {}, inventory: [], lootOpens: 0,
+  });
+
+  it('TAKES THE FIRST CLAIM', async () => {
+    await seedFresh();
+    expect(await attempt(as(PLAYER), 'users', PLAYER, {
+      chDate: '2026-08-13', chClaimedIds: ['a'], chClaimed: ['uncommon'],
+      chLastClaimAt: serverTimestamp(), 'freeBoxes.loot_uncommon': 1,
+    })).toBe('allowed');
+  });
+
+  it('TAKES ALL THREE A FEW SECONDS APART — which it would not before', async () => {
+    // The fix. The cooldown was a minute, so the second and third claims of a
+    // completed day were refused and the card blamed the connection. It is five
+    // seconds now, and the card waits and goes again rather than giving up, so
+    // three taps land.
+    // Read out of the rule's OWN body. Searching the whole file from the field
+    // name found a duration belonging to a different rule entirely and
+    // reported 60 after the change had landed.
+    const CLAIM_COOLDOWN = Number(
+      /duration\.value\((\d+), 's'\)/.exec(ruleBody('isValidChallengeClaim'))[1],
+    );
+    expect(CLAIM_COOLDOWN, 'a minute apart is the bug this reproduces')
+      .toBeLessThanOrEqual(10);
+
+    await seed('users', PLAYER, {
+      coins: 500, chDate: '2026-08-13', chClaimedIds: ['a'], chClaimed: ['uncommon'],
+      chLastClaimAt: agoSeconds(CLAIM_COOLDOWN + 2), freeBoxes: { loot_uncommon: 1 },
+      inventory: [], lootOpens: 0,
+    });
+    expect(await attempt(as(PLAYER), 'users', PLAYER, {
+      chDate: '2026-08-13', chClaimedIds: ['a', 'b'], chClaimed: ['uncommon', 'rare'],
+      chLastClaimAt: serverTimestamp(), 'freeBoxes.loot_rare': 1,
+    }), 'the second claim of the day').toBe('allowed');
+
+    await seed('users', PLAYER, {
+      coins: 500, chDate: '2026-08-13', chClaimedIds: ['a', 'b'],
+      chClaimed: ['uncommon', 'rare'], chLastClaimAt: agoSeconds(CLAIM_COOLDOWN + 2),
+      freeBoxes: { loot_uncommon: 1, loot_rare: 1 }, inventory: [], lootOpens: 0,
+    });
+    expect(await attempt(as(PLAYER), 'users', PLAYER, {
+      chDate: '2026-08-13', chClaimedIds: ['a', 'b', 'c'],
+      chClaimed: ['uncommon', 'rare', 'legendary'],
+      chLastClaimAt: serverTimestamp(), 'freeBoxes.loot_legendary': 1,
+    }), 'the third claim of the day').toBe('allowed');
+  });
+
+  it('STILL REFUSES A FOURTH — the daily limit was never the cooldown', async () => {
+    // What actually bounds box minting is chClaimedIds, which the midnight
+    // rollover is the only thing that clears. Shortening the cooldown must not
+    // have loosened that.
+    await seed('users', PLAYER, {
+      coins: 500, chDate: '2026-08-13', chClaimedIds: ['a', 'b', 'c'],
+      chClaimed: ['uncommon', 'rare', 'legendary'], chLastClaimAt: agoSeconds(600),
+      freeBoxes: {}, inventory: [], lootOpens: 0,
+    });
+    expect(await attempt(as(PLAYER), 'users', PLAYER, {
+      chDate: '2026-08-13', chClaimedIds: ['a', 'b', 'c', 'd'],
+      chClaimed: ['uncommon', 'rare', 'legendary'],
+      chLastClaimAt: serverTimestamp(), 'freeBoxes.loot_legendary': 1,
+    })).toBe('denied');
+  });
+
+  it('still refuses a claim hammered in the same instant', async () => {
+    // The cooldown is shorter, not gone. It is what stops a script running the
+    // rollover-and-claim loop flat out.
+    await seed('users', PLAYER, {
+      coins: 500, chDate: '2026-08-13', chClaimedIds: ['a'], chClaimed: ['uncommon'],
+      chLastClaimAt: agoSeconds(0), freeBoxes: { loot_uncommon: 1 },
+      inventory: [], lootOpens: 0,
+    });
+    expect(await attempt(as(PLAYER), 'users', PLAYER, {
+      chDate: '2026-08-13', chClaimedIds: ['a', 'b'], chClaimed: ['uncommon', 'rare'],
+      chLastClaimAt: serverTimestamp(), 'freeBoxes.loot_rare': 1,
+    })).toBe('denied');
+  });
+
+  it('and the SAME claim goes through once the cooldown has passed', async () => {
+    // Which is what makes the case above a statement about the cooldown and
+    // not about the shape of the write.
+    await seed('users', PLAYER, {
+      coins: 500, chDate: '2026-08-13', chClaimedIds: ['a'], chClaimed: ['uncommon'],
+      chLastClaimAt: agoSeconds(600), freeBoxes: { loot_uncommon: 1 },
+      inventory: [], lootOpens: 0,
+    });
+    expect(await attempt(as(PLAYER), 'users', PLAYER, {
+      chDate: '2026-08-13', chClaimedIds: ['a', 'b'], chClaimed: ['uncommon', 'rare'],
+      chLastClaimAt: serverTimestamp(), 'freeBoxes.loot_rare': 1,
+    })).toBe('allowed');
+  });
+
+  it('REFUSES A SECOND BOX OPEN SECONDS AFTER THE FIRST', async () => {
+    // The other half. Even once a claim lands, the box it banked cannot be
+    // opened straight after the previous one — so "Open it" does nothing and
+    // says the connection is at fault.
+    await seed('users', PLAYER, {
+      coins: 500, inventory: [], lootOpens: 3, lootLastOpenAt: agoSeconds(1),
+      freeBoxes: { loot_rare: 1 },
+    });
+    expect(await attempt(as(PLAYER), 'users', PLAYER, {
+      coins: increment(0), lootOpens: increment(1), lootLastOpenAt: serverTimestamp(),
+      inventory: ['car_usa'], 'freeBoxes.loot_rare': 0,
+    })).toBe('denied');
+  });
+
+  it('takes that same open once its cooldown has passed', async () => {
+    await seed('users', PLAYER, {
+      coins: 500, inventory: [], lootOpens: 3, lootLastOpenAt: agoSeconds(30),
+      freeBoxes: { loot_rare: 1 },
+    });
+    expect(await attempt(as(PLAYER), 'users', PLAYER, {
+      coins: increment(0), lootOpens: increment(1), lootLastOpenAt: serverTimestamp(),
+      inventory: ['car_usa'], 'freeBoxes.loot_rare': 0,
+    })).toBe('allowed');
+  });
+});
+
 describe('the pinned challenge day', () => {
   const DAY = '2026-08-12';
   const pin = () => ({

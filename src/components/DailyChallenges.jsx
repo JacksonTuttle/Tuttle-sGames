@@ -73,6 +73,52 @@ export default function DailyChallenges() {
   const say = (msg) => { setToast(msg); setTimeout(() => setToast(null), 2600); };
 
   /**
+   * COOLDOWNS ARE NOT ERRORS, and treating them as one is what made this card
+   * feel broken.
+   *
+   * All three challenges finish claimable at once and the obvious thing to do
+   * is tap all three. Both writes behind those taps are rate-limited in the
+   * rules — a claim, and the box open it chains into — and a rules denial is
+   * indistinguishable from a dropped connection at the call site. So the second
+   * and third taps failed and the card said to check your connection. It was
+   * reported, accurately, as finishing the challenges and not being able to
+   * open the boxes.
+   *
+   * Waiting a moment and going again is the whole fix. The delays add up to
+   * comfortably more than either cooldown, and every attempt is a fresh write
+   * that the server judges on its own merits — so a genuine refusal (a box
+   * already claimed, a real permissions problem) still fails, it just fails
+   * after a few seconds instead of instantly.
+   *
+   * Bounded, and never a loop: four attempts, then the error is reported.
+   */
+  const RETRY_WAITS_MS = [1200, 2500, 4000];
+  const withRetry = async (run) => {
+    for (let i = 0; ; i += 1) {
+      try {
+        return await run();
+      } catch (e) {
+        if (i >= RETRY_WAITS_MS.length) throw e;
+        await new Promise(r => setTimeout(r, RETRY_WAITS_MS[i]));
+      }
+    }
+  };
+
+  /**
+   * WHAT TO PUT ON SCREEN WHEN A WRITE FAILS.
+   *
+   * Not the error. A Firestore rejection reads `PERMISSION_DENIED` or `Missing
+   * or insufficient permissions`, and showing that to somebody who has just
+   * finished three challenges tells them nothing they can act on — it is how
+   * this whole thing came to be reported as the boxes being unopenable.
+   *
+   * Our own throws ARE worth showing: "Create an account to claim" is the
+   * answer to the problem it describes. They are plain Errors; a Firestore one
+   * carries a `code`, which is the only reliable way to tell them apart.
+   */
+  const humanError = (e, fallback) => (e?.code || !e?.message ? fallback : e.message);
+
+  /**
    * Claim, then open it here and now.
    *
    * Winning a box and being told to go and find it somewhere else is a worse
@@ -94,10 +140,15 @@ export default function DailyChallenges() {
   const claim = async (tier, challengeId) => {
     setBusy(tier);
     try {
-      const { boxId } = await claimChallengeReward(uid, tier, challengeId);
-      if (boxId) await openBox(boxId);
+      // The two halves retry SEPARATELY. Claiming banks the box; opening spends
+      // it. Wrapping both in one retry would re-run a claim that had already
+      // succeeded, and the second attempt is refused as a duplicate — turning a
+      // won box into an error message.
+      const { boxId } = await withRetry(() => claimChallengeReward(uid, tier, challengeId));
+      if (boxId) await withRetry(() => openBox(boxId));
     } catch (e) {
-      say(e?.message || 'Could not claim — check your connection.');
+      // The box is banked either way, so the row still offers to open it.
+      say(humanError(e, 'Could not claim just now — try again in a moment.'));
     }
     setBusy(null);
   };
@@ -105,8 +156,8 @@ export default function DailyChallenges() {
   /** A box that was claimed but whose open didn't land. */
   const openBanked = async (tier) => {
     setBusy(tier);
-    try { await openBox(tierMeta(tier).box); }
-    catch (e) { say(e?.message || 'Could not open — check your connection.'); }
+    try { await withRetry(() => openBox(tierMeta(tier).box)); }
+    catch (e) { say(humanError(e, 'Could not open it just now — try again in a moment.')); }
     setBusy(null);
   };
 
