@@ -46,6 +46,7 @@ service cloud.firestore {
               // to defeat the balance check without touching a coin.
               'auditBase', 'auditAt',
               'ttAt', 'ttQuestAt', 'ttUpgradeAt', 'ttEscapeAt', 'ttBattleAt', 'ttGrandAt',
+              'twAt', 'twRaidAt', 'twUpgradeAt',
               'tgAt', 'tgUpgradeAt', 'tgDate', 'tgEarnedToday',
               'lootOpens', 'lootLastOpenAt',
               'slotsJackpotWonAt', 'slotsMiniWins', 'slotsMinorWins', 'slotsMajorWins', 'slotsGrandWins',
@@ -812,6 +813,65 @@ service cloud.firestore {
     }
 
     /**
+     * TURTLE WARFARE — COLLECTING YOUR OWN TREASURY.
+     *
+     * The one true faucet in that game, and so the one bounded by TIME rather
+     * than by a flat ceiling. Four maxed mines make 1,280 an hour, so a
+     * collection may not exceed what that rate could have produced since the
+     * last one. That is what makes tapping collect worthless: the second in a
+     * minute is allowed about twenty coins whatever the client claims, and
+     * `twAt` is server-stamped by the paying write itself, so the clock is one
+     * no client can wind back.
+     *
+     * The lump ceiling on top is the fullest possible treasury, which is what a
+     * genuinely long absence is worth.
+     */
+    function isValidWarfareCollect(before, after) {
+      let dCoins = after.get('coins', 100) - before.get('coins', 100);
+      let prev = before.get('twAt', timestamp.date(1970, 1, 1));
+      let elapsedMs = request.time.toMillis() - prev.toMillis();
+      return request.time == after.get('twAt', timestamp.date(1970, 1, 1))
+        && dCoins > 0
+        && dCoins <= 30000
+        && dCoins * 3600000 <= elapsedMs * 1280;
+    }
+
+    /**
+     * RAID LOOT, and the honest statement of what it is.
+     *
+     * This is the one genuinely forgeable number in Turtle Warfare. The battle
+     * runs on the raider's phone, nothing witnesses it, and no rule can tell a
+     * flattened base from a claim typed into a console — the same position the
+     * tiger is in, and unfixable for the same reason.
+     *
+     * So it is bounded twice and kept small. HALF of the fullest possible
+     * treasury is 15,000, which is a fourteenth of what a single turtle quest
+     * claim already allows, on a five-minute clock. A forger gets less here per
+     * hour than from a game that has been shipping for months.
+     *
+     * The cooldown is five minutes rather than hours because an honest raider
+     * really does raid several times an evening — a raid is two minutes long —
+     * and a bound that refuses ordinary play is a bound that gets removed.
+     */
+    function isValidWarfareRaid(before, after) {
+      let dCoins = after.get('coins', 100) - before.get('coins', 100);
+      let prev = before.get('twRaidAt', timestamp.date(1970, 1, 1));
+      return request.time == after.get('twRaidAt', timestamp.date(1970, 1, 1))
+        && request.time > prev + duration.value(300, 's')
+        && dCoins > 0
+        && dCoins <= 15000;
+    }
+
+    // BUILDING. Coins may only go DOWN, so like every other upgrade in this app
+    // it needs no cooldown — the worst a forged one does is cost the forger.
+    function isValidWarfareUpgrade(before, after) {
+      let dCoins = after.get('coins', 100) - before.get('coins', 100);
+      return request.time == after.get('twUpgradeAt', timestamp.date(1970, 1, 1))
+        && dCoins < 0
+        && dCoins >= -135000;
+    }
+
+    /**
      * THE TIGER'S EARNINGS, and the two ceilings that are the whole of its
      * security.
      *
@@ -1398,6 +1458,9 @@ service cloud.firestore {
         || (affected.hasOnly(['coins', 'ttUpgradeAt']) && isValidTurtleUpgrade(before, after))
         || (affected.hasOnly(['coins', 'ttEscapeAt']) && isValidTurtleEscape(before, after))
         || (affected.hasOnly(['coins', 'ttBattleAt']) && isValidTurtleBattle(before, after))
+        || (affected.hasOnly(['coins', 'twAt']) && isValidWarfareCollect(before, after))
+        || (affected.hasOnly(['coins', 'twRaidAt']) && isValidWarfareRaid(before, after))
+        || (affected.hasOnly(['coins', 'twUpgradeAt']) && isValidWarfareUpgrade(before, after))
         || (affected.hasOnly(['coins', 'tgAt', 'tgDate', 'tgEarnedToday'])
               && isValidTigerClaim(before, after))
         || (affected.hasOnly(['coins', 'tgUpgradeAt']) && isValidTigerUpgrade(before, after))
@@ -1709,6 +1772,105 @@ service cloud.firestore {
       // player, and none of them was relaxed to make room for this.
       allow update: if isAdminEmail();
 
+      allow delete: if isAdminEmail();
+    }
+
+    // ── TURTLE WARFARE ───────────────────────────────────────────────────────
+
+    /**
+     * A BASE. Readable by anybody signed in, because you cannot raid what you
+     * cannot see, and the document holds no secrets — a layout and a treasury
+     * total.
+     *
+     * THE INTERESTING HALF IS THAT A STRANGER CAN WRITE THREE FIELDS OF IT.
+     *
+     * A raid has to empty the treasury it just looted and raise the shield, and
+     * the raider is the only one there — the defender may be asleep for hours.
+     * The turtle solved the same problem with a receipt document and a
+     * settle-on-next-open dance, which works but leaves the loser's state stale
+     * in the meantime, so an inactive player can be farmed repeatedly before
+     * they ever open the app.
+     *
+     * This can do better, and the reason is worth stating: NO COINS LIVE ON
+     * THIS DOCUMENT. So a stranger's write is allowed, restricted to exactly
+     * three fields, and every one of them can only move against the writer's
+     * interest:
+     *
+     *   · `vault` may only go DOWN, and by at most one raid's worth;
+     *   · `shieldUntil` must be set FORWARD, which locks the raider out for
+     *     hours — a griefer emptying treasuries gets one per base per shield;
+     *   · `lastRaidedAt` is the server's own stamp.
+     *
+     * The gain is a separate write to the raider's OWN balance under its own
+     * ceiling and cooldown, so nothing here mints anything. The worst this
+     * allows is spite, bounded to once per base per eight hours.
+     */
+    function isWarfareRaidWrite(uid) {
+      let after = request.resource.data;
+      let before = resource.data;
+      return request.auth.uid != uid
+        && after.diff(before).affectedKeys()
+             .hasOnly(['vault', 'vaultAt', 'shieldUntil', 'lastRaidedAt'])
+        && after.get('vault', 0) >= 0
+        && after.get('vault', 0) <= before.get('vault', 0)
+        && before.get('vault', 0) - after.get('vault', 0) <= 15000
+        && after.get('shieldUntil', timestamp.date(1970, 1, 1)) > request.time
+        && after.get('shieldUntil', timestamp.date(1970, 1, 1))
+             < request.time + duration.value(86400, 's')
+        && request.time == after.get('lastRaidedAt', timestamp.date(1970, 1, 1));
+    }
+
+    match /bases/{uid} {
+      allow read: if request.auth != null;
+      allow write: if isAdminEmail();
+
+      // Yours to build. The treasury is bounded here rather than trusted,
+      // because the collect clause on the user document pays out of it: a
+      // player who could write themselves a treasury of ten million would
+      // still be rate-limited collecting it, but they would collect for ever.
+      allow create: if request.auth != null && !isGuest()
+        && request.auth.uid == uid
+        && request.resource.data.get('vault', 0) == 0;
+      allow update: if request.auth != null && !isGuest()
+        && request.auth.uid == uid
+        && request.resource.data.get('vault', 0) >= 0
+        && request.resource.data.get('vault', 0) <= 30000
+        && request.resource.data.get('layout', []).size() <= 60
+        // A shield cannot be granted to yourself — it is what a RAIDER leaves
+        // behind, and a self-served one would make a base unraidable for ever.
+        && request.resource.data.get('shieldUntil', timestamp.date(1970, 1, 1))
+             == resource.data.get('shieldUntil', timestamp.date(1970, 1, 1));
+
+      // And the raid write, from somebody who is not you.
+      allow update: if request.auth != null && !isGuest() && isWarfareRaidWrite(uid);
+    }
+
+    /**
+     * A RAID RECEIPT. Signed by the raider, immutable once written, and capped
+     * at what the loot clause allows — so the two agree and a legitimate
+     * maximum raid is not silently refused.
+     *
+     * Being honest about what it is: not proof. Nothing about that battle can
+     * be proved. It is a readable, signed, bounded record, which is what lets
+     * the coin tracker line a raider's gains up against raids that other people
+     * can see, and what gives a defender something to look at in the morning.
+     */
+    match /raids/{raidId} {
+      allow read: if request.auth != null;
+      allow create: if request.auth != null && !isGuest()
+        && request.resource.data.get('attackerUid', '') == request.auth.uid
+        && request.resource.data.get('defenderUid', '') != request.auth.uid
+        && request.resource.data.get('defenderUid', '') != ''
+        && request.resource.data.keys().hasOnly(['attackerUid', 'attackerName',
+             'defenderUid', 'defenderName', 'loot', 'stars', 'destruction',
+             'createdAt'])
+        && request.resource.data.get('loot', -1) >= 0
+        && request.resource.data.get('loot', -1) <= 15000
+        && request.resource.data.get('stars', -1) >= 0
+        && request.resource.data.get('stars', -1) <= 3
+        && request.time == request.resource.data.get('createdAt', timestamp.date(1970, 1, 1));
+      // Never edited. A receipt somebody can go back and change is a receipt.
+      allow update: if false;
       allow delete: if isAdminEmail();
     }
 

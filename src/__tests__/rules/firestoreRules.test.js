@@ -128,6 +128,22 @@ const ceilingOf = (name) => {
 const MAX_QUEST = ceilingOf('isValidTurtleQuest');
 const MAX_ESC = ceilingOf('isValidTurtleEscape');
 const MAX_GRAND = ceilingOf('isValidTurtleGrandQuest');
+const MAX_TW_COLLECT = ceilingOf('isValidWarfareCollect');
+const MAX_TW_LOOT = ceilingOf('isValidWarfareRaid');
+/**
+ * Read a clause's cooldown, or null if it has none.
+ *
+ * LENIENT ON PURPOSE. Indexing straight into the match crashed the whole file
+ * at import when a sabotage run removed the cooldown — the suite failed, which
+ * is right, but it failed as "Cannot read properties of null" before a single
+ * test ran, which tells whoever sees it nothing about what broke. A missing
+ * cooldown now fails the case that is actually about cooldowns.
+ */
+const cooldownOf = (name) => {
+  const m = /duration\.value\((\d+), 's'\)/.exec(ruleBody(name));
+  return m ? Number(m[1]) : null;
+};
+const TW_RAID_COOLDOWN = cooldownOf('isValidWarfareRaid');
 const GRAND_COOLDOWN = Number(
   /duration\.value\((\d+), 's'\)/.exec(ruleBody('isValidTurtleGrandQuest'))[1]);
 const MAX_COLL = ceilingOf('isValidTurtleCollect');
@@ -1943,6 +1959,57 @@ describe('the turtle', () => {
       })).toBe('denied');
     });
 
+    // ── TURTLE WARFARE ────────────────────────────────────────────────────
+
+    it('pays a treasury collection at the mining rate, and no faster', async () => {
+      // The one true faucet in that game, so it is bounded by ELAPSED TIME at
+      // the best possible production rate rather than by a flat ceiling — the
+      // satchel shape. Four maxed mines make 1,280 an hour.
+      await seed('users', PLAYER, { coins: 500, twAt: agoSeconds(36000) });   // 10h
+      expect(await attempt(as(PLAYER), 'users', PLAYER, {
+        coins: increment(12000), twAt: serverTimestamp(),
+      })).toBe('allowed');
+      // The same claim a minute later is worth about a minute's mining.
+      await seed('users', PLAYER, { coins: 500, twAt: agoSeconds(60) });
+      expect(await attempt(as(PLAYER), 'users', PLAYER, {
+        coins: increment(12000), twAt: serverTimestamp(),
+      })).toBe('denied');
+    });
+
+    it('refuses a treasury bigger than any treasury could hold', async () => {
+      await seed('users', PLAYER, { coins: 500, twAt: agoSeconds(9999999) });
+      expect(await attempt(as(PLAYER), 'users', PLAYER, {
+        coins: increment(MAX_TW_COLLECT + 1), twAt: serverTimestamp(),
+      })).toBe('denied');
+      await seed('users', PLAYER, { coins: 500, twAt: agoSeconds(9999999) });
+      expect(await attempt(as(PLAYER), 'users', PLAYER, {
+        coins: increment(MAX_TW_COLLECT), twAt: serverTimestamp(),
+      })).toBe('allowed');
+    });
+
+    it('pays raid loot, and rate-limits the next raid', async () => {
+      expect(TW_RAID_COOLDOWN, 'the raid clause has no cooldown at all').toBeGreaterThan(0);
+      await seed('users', PLAYER, { coins: 500, twRaidAt: agoSeconds(TW_RAID_COOLDOWN + 10) });
+      expect(await attempt(as(PLAYER), 'users', PLAYER, {
+        coins: increment(MAX_TW_LOOT), twRaidAt: serverTimestamp(),
+      })).toBe('allowed');
+      await seed('users', PLAYER, { coins: 500, twRaidAt: agoSeconds(10) });
+      expect(await attempt(as(PLAYER), 'users', PLAYER, {
+        coins: increment(MAX_TW_LOOT), twRaidAt: serverTimestamp(),
+      })).toBe('denied');
+    });
+
+    it('KEEPS RAID LOOT SMALL — it is the one forgeable number in that game', async () => {
+      // The battle runs on the raider's phone and nothing witnesses it, so this
+      // ceiling is exactly what a forger can mint. It is deliberately a small
+      // fraction of what the turtle already allows on a comparable clock.
+      await seed('users', PLAYER, { coins: 500, twRaidAt: agoSeconds(99999) });
+      expect(await attempt(as(PLAYER), 'users', PLAYER, {
+        coins: increment(MAX_TW_LOOT + 1), twRaidAt: serverTimestamp(),
+      })).toBe('denied');
+      expect(MAX_TW_LOOT).toBeLessThan(MAX_QUEST / 5);
+    });
+
     it('lets an upgrade take coins, and never give them', async () => {
       await seed('users', PLAYER, { coins: 500000 });
       expect(await attempt(as(PLAYER), 'users', PLAYER, {
@@ -2008,6 +2075,140 @@ describe('the turtle', () => {
   // A battle document is the only thing joining the two players. It cannot
   // make the transfer enforceable — rules see one document at a time — so what
   // it does instead is make every one attributable, immutable and small.
+  /**
+   * TURTLE WARFARE'S TWO COLLECTIONS.
+   *
+   * The interesting one is `bases`, because a STRANGER can write three of its
+   * fields — a raid has to empty the treasury it looted and raise the shield,
+   * and the defender may be asleep for hours. That is only safe because no
+   * coins live on the document, so every one of those three fields can be
+   * checked to move against the writer's own interest.
+   */
+  describe('bases, and the one write a stranger is allowed', () => {
+    const canRead = async (db, id) => {
+      try { await getDoc(doc(db, 'bases', id)); return true; } catch { return false; }
+    };
+    const base = (over = {}) => ({
+      ownerUid: PLAYER, name: 'Fort', vault: 0,
+      layout: [{ type: 'outpost', x: 5, y: 5, level: 1 }],
+      ...over,
+    });
+
+    it('lets anybody read one — you cannot raid what you cannot see', async () => {
+      await seed('bases', PLAYER, base());
+      expect(await canRead(as(OTHER), PLAYER)).toBe(true);
+    });
+
+    it('lets the owner build, and refuses a treasury nobody could fill', async () => {
+      await seed('bases', PLAYER, base());
+      expect(await attempt(as(PLAYER), 'bases', PLAYER, {
+        layout: [{ type: 'outpost', x: 5, y: 5, level: 2 }],
+      })).toBe('allowed');
+      await seed('bases', PLAYER, base());
+      expect(await attempt(as(PLAYER), 'bases', PLAYER, { vault: 99999999 })).toBe('denied');
+    });
+
+    it('WILL NOT LET YOU SHIELD YOURSELF', async () => {
+      // A shield is what a RAIDER leaves behind. Self-served, it would make a
+      // base unraidable for ever, which is the whole game switched off by one
+      // field write.
+      await seed('bases', PLAYER, base());
+      expect(await attempt(as(PLAYER), 'bases', PLAYER, {
+        shieldUntil: new Date(Date.now() + 86400000),
+      })).toBe('denied');
+    });
+
+    it('LETS A RAIDER EMPTY THE TREASURY AND RAISE THE SHIELD, together', async () => {
+      await seed('bases', PLAYER, base({ vault: 9000 }));
+      expect(await attempt(as(OTHER), 'bases', PLAYER, {
+        vault: 4000,
+        vaultAt: serverTimestamp(),
+        shieldUntil: new Date(Date.now() + 8 * 3600000),
+        lastRaidedAt: serverTimestamp(),
+      })).toBe('allowed');
+    });
+
+    it('WILL NOT LET A RAIDER DO ANYTHING ELSE TO YOUR BASE', async () => {
+      // The whole reason the stranger write is narrow. Every one of these is a
+      // way to wreck somebody's base rather than raid it.
+      const raid = {
+        vault: 0,
+        vaultAt: serverTimestamp(),
+        shieldUntil: new Date(Date.now() + 8 * 3600000),
+        lastRaidedAt: serverTimestamp(),
+      };
+      // Flattening the layout.
+      await seed('bases', PLAYER, base({ vault: 5000 }));
+      expect(await attempt(as(OTHER), 'bases', PLAYER, { ...raid, layout: [] })).toBe('denied');
+      // Raising the treasury instead of lowering it.
+      await seed('bases', PLAYER, base({ vault: 5000 }));
+      expect(await attempt(as(OTHER), 'bases', PLAYER, { ...raid, vault: 20000 })).toBe('denied');
+      // Taking more than one raid is worth.
+      await seed('bases', PLAYER, base({ vault: 30000 }));
+      expect(await attempt(as(OTHER), 'bases', PLAYER, { ...raid, vault: 0 })).toBe('denied');
+      // Leaving no shield behind, so they could come straight back.
+      await seed('bases', PLAYER, base({ vault: 5000 }));
+      expect(await attempt(as(OTHER), 'bases', PLAYER, {
+        vault: 0, vaultAt: serverTimestamp(), lastRaidedAt: serverTimestamp(),
+      })).toBe('denied');
+      // A shield years long, which would park the base out of the game.
+      await seed('bases', PLAYER, base({ vault: 5000 }));
+      expect(await attempt(as(OTHER), 'bases', PLAYER, {
+        ...raid, shieldUntil: new Date(Date.now() + 365 * 86400000),
+      })).toBe('denied');
+    });
+
+    it('REFUSES A RAID WRITE FROM NOBODY AT ALL', async () => {
+      await seed('bases', PLAYER, base({ vault: 5000 }));
+      expect(await attempt(env.unauthenticatedContext().firestore(), 'bases', PLAYER, {
+        vault: 0, vaultAt: serverTimestamp(),
+        shieldUntil: new Date(Date.now() + 8 * 3600000),
+        lastRaidedAt: serverTimestamp(),
+      })).toBe('denied');
+    });
+  });
+
+  describe('the raid receipt', () => {
+    const create = async (db, id, data) => {
+      try { await setDoc(doc(db, 'raids', id), data); return 'allowed'; }
+      catch { return 'denied'; }
+    };
+    const receipt = (over = {}) => ({
+      attackerUid: PLAYER, attackerName: 'Me',
+      defenderUid: OTHER, defenderName: 'Them',
+      loot: 500, stars: 2, destruction: 0.7,
+      createdAt: serverTimestamp(),
+      ...over,
+    });
+
+    it('is signed by the raider and nobody else', async () => {
+      expect(await create(as(PLAYER), 'r1', receipt())).toBe('allowed');
+      expect(await create(as(OTHER), 'r2', receipt())).toBe('denied');
+    });
+
+    it('CANNOT BE WRITTEN LARGER THAN THE LOOT CLAUSE ALLOWS', async () => {
+      // The two have to agree, or a legitimate maximum raid writes a receipt
+      // the server refuses while the coins have already landed.
+      expect(await create(as(PLAYER), 'r3',
+        receipt({ loot: MAX_TW_LOOT }))).toBe('allowed');
+      expect(await create(as(PLAYER), 'r4',
+        receipt({ loot: MAX_TW_LOOT + 1 }))).toBe('denied');
+      expect(await create(as(PLAYER), 'r5',
+        receipt({ stars: 9 }))).toBe('denied');
+    });
+
+    it('cannot be a raid on yourself', async () => {
+      expect(await create(as(PLAYER), 'r6',
+        receipt({ defenderUid: PLAYER }))).toBe('denied');
+    });
+
+    it('CANNOT BE EDITED AFTERWARDS — a receipt somebody can change is not one', async () => {
+      await seed('raids', 'r7', { ...receipt(), createdAt: new Date() });
+      expect(await attempt(as(PLAYER), 'raids', 'r7', { loot: 1 })).toBe('denied');
+      expect(await attempt(as(OTHER), 'raids', 'r7', { loot: 1 })).toBe('denied');
+    });
+  });
+
   describe('the battle receipt', () => {
     const receipt = (over = {}) => ({
       attackerUid: PLAYER, attackerTurtle: 'Shelly',
@@ -2561,6 +2762,57 @@ describe('the hunt', () => {
         } catch { outcome = 'denied'; }
         expect(outcome).toBe('denied');
       });
+    });
+
+    // ── TURTLE WARFARE ────────────────────────────────────────────────────
+
+    it('pays a treasury collection at the mining rate, and no faster', async () => {
+      // The one true faucet in that game, so it is bounded by ELAPSED TIME at
+      // the best possible production rate rather than by a flat ceiling — the
+      // satchel shape. Four maxed mines make 1,280 an hour.
+      await seed('users', PLAYER, { coins: 500, twAt: agoSeconds(36000) });   // 10h
+      expect(await attempt(as(PLAYER), 'users', PLAYER, {
+        coins: increment(12000), twAt: serverTimestamp(),
+      })).toBe('allowed');
+      // The same claim a minute later is worth about a minute's mining.
+      await seed('users', PLAYER, { coins: 500, twAt: agoSeconds(60) });
+      expect(await attempt(as(PLAYER), 'users', PLAYER, {
+        coins: increment(12000), twAt: serverTimestamp(),
+      })).toBe('denied');
+    });
+
+    it('refuses a treasury bigger than any treasury could hold', async () => {
+      await seed('users', PLAYER, { coins: 500, twAt: agoSeconds(9999999) });
+      expect(await attempt(as(PLAYER), 'users', PLAYER, {
+        coins: increment(MAX_TW_COLLECT + 1), twAt: serverTimestamp(),
+      })).toBe('denied');
+      await seed('users', PLAYER, { coins: 500, twAt: agoSeconds(9999999) });
+      expect(await attempt(as(PLAYER), 'users', PLAYER, {
+        coins: increment(MAX_TW_COLLECT), twAt: serverTimestamp(),
+      })).toBe('allowed');
+    });
+
+    it('pays raid loot, and rate-limits the next raid', async () => {
+      expect(TW_RAID_COOLDOWN, 'the raid clause has no cooldown at all').toBeGreaterThan(0);
+      await seed('users', PLAYER, { coins: 500, twRaidAt: agoSeconds(TW_RAID_COOLDOWN + 10) });
+      expect(await attempt(as(PLAYER), 'users', PLAYER, {
+        coins: increment(MAX_TW_LOOT), twRaidAt: serverTimestamp(),
+      })).toBe('allowed');
+      await seed('users', PLAYER, { coins: 500, twRaidAt: agoSeconds(10) });
+      expect(await attempt(as(PLAYER), 'users', PLAYER, {
+        coins: increment(MAX_TW_LOOT), twRaidAt: serverTimestamp(),
+      })).toBe('denied');
+    });
+
+    it('KEEPS RAID LOOT SMALL — it is the one forgeable number in that game', async () => {
+      // The battle runs on the raider's phone and nothing witnesses it, so this
+      // ceiling is exactly what a forger can mint. It is deliberately a small
+      // fraction of what the turtle already allows on a comparable clock.
+      await seed('users', PLAYER, { coins: 500, twRaidAt: agoSeconds(99999) });
+      expect(await attempt(as(PLAYER), 'users', PLAYER, {
+        coins: increment(MAX_TW_LOOT + 1), twRaidAt: serverTimestamp(),
+      })).toBe('denied');
+      expect(MAX_TW_LOOT).toBeLessThan(MAX_QUEST / 5);
     });
 
     it('lets an upgrade take coins, and never give them', async () => {

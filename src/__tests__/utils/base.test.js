@@ -1,5 +1,5 @@
 /**
- * base.test.js — Tuttle Outpost's model, and the two things it must not be.
+ * base.test.js — Turtle Warfare's model, and the two things it must not be.
  *
  * IT MUST NOT BE A FAUCET. Every other game in this app mints coins; this one
  * is meant to mostly MOVE them, and the only thing that mints is mine
@@ -13,6 +13,7 @@
  * console produce, and every one of them lands in a stranger's raid.
  */
 import { describe, it, expect } from 'vitest';
+import fs from 'fs';
 import * as B from '../../utils/base';
 
 const HOUR = 3600000;
@@ -216,6 +217,43 @@ describe('the base everybody starts with', () => {
     expect(layout.some(b => b.type === 'cannon'), 'nothing defends it').toBe(true);
     expect(layout.some(b => b.type === 'vault'), 'nothing to raid').toBe(true);
     expect(B.ratePerHour(start)).toBeGreaterThan(0);
+  });
+});
+
+describe('the numbers firestore.rules has to carry', () => {
+  // The drift check. Rules cannot import anything, so every one of these is
+  // typed there by hand — and a re-tune here that did not reach them means the
+  // server silently refusing the biggest legitimate raid in the game.
+  const rules = fs.readFileSync('firestore.rules', 'utf8');
+  const body = (name) =>
+    new RegExp(`function ${name}\\([^)]*\\)\\s*\\{([\\s\\S]*?)\\n {4}\\}`).exec(rules)[1];
+
+  it('CARRIES THE TREASURY CEILING, in the collect clause', () => {
+    expect(body('isValidWarfareCollect')).toContain(`dCoins <= ${B.MAX_VAULT}`);
+  });
+
+  it('CARRIES THE MINING RATE, which is what bounds the only faucet', () => {
+    const maxRate = B.BUILDINGS.mine.rate[B.MAX_LEVEL - 1] * B.BUILDINGS.mine.max;
+    expect(body('isValidWarfareCollect')).toContain(`elapsedMs * ${maxRate}`);
+  });
+
+  it('CARRIES THE LOOT CEILING, in the clause AND on the receipt AND on the base', () => {
+    // Three places, and they have to agree. A receipt capped below the coin
+    // clause means a legitimate maximum raid banks the coins and then fails to
+    // write its own record; a base write capped below it means the treasury
+    // cannot be emptied by the raid that just emptied it.
+    expect(body('isValidWarfareRaid')).toContain(`dCoins <= ${B.MAX_LOOT}`);
+    expect(rules, 'the receipt cap drifted').toContain(`get('loot', -1) <= ${B.MAX_LOOT}`);
+    expect(body('isWarfareRaidWrite'), 'the base write cap drifted')
+      .toContain(`<= ${B.MAX_LOOT}`);
+  });
+
+  it('KEEPS THE FORGEABLE NUMBER SMALL, next to what already ships', () => {
+    // Raid loot is the one number in this game a forger can mint, because the
+    // battle runs on their phone and nothing witnesses it. Worth holding
+    // explicitly against the turtle, which has allowed far more for months.
+    const questCeiling = Number(/dCoins <= (\d+)/.exec(body('isValidTurtleQuest'))[1]);
+    expect(B.MAX_LOOT).toBeLessThan(questCeiling / 5);
   });
 });
 

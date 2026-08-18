@@ -47,13 +47,13 @@ import {
  * Four, and each one exists to answer something a base can do. A roster where
  * two troops solve the same problem is a roster with three troops and a decoy.
  *
- *   Grunt    cheap bodies. Beats an under-defended base by weight of numbers,
+ *   Footsoldier   cheap bodies. Beats an under-defended base by weight of numbers,
  *            and evaporates to a mortar.
- *   Ram      goes for WALLS and hits them for many times normal damage. The
+ *   Ram           goes for WALLS and hits them for many times normal damage. The
  *            answer to a layout that is mostly bricks.
- *   Archer   outranges nothing much but shoots OVER walls, so a compartment
+ *   Archer        outranges nothing much but shoots OVER walls, so a compartment
  *            that stops a Grunt does not stop her.
- *   Brute    slow, enormous, and only ever attacks DEFENCES. Soaks the fire
+ *   Shellbreaker  slow, enormous, and only ever attacks DEFENCES. Soaks the fire
  *            while everything else works.
  *
  * `housing` is what it costs against your army space, which is the only real
@@ -61,12 +61,12 @@ import {
  */
 export const TROOPS = {
   grunt: {
-    id: 'grunt', name: 'Grunt', icon: '🗡️', housing: 1,
+    id: 'grunt', name: 'Footsoldier', icon: '🗡️', housing: 1,
     hp: 90, dps: 20, speed: 2.2, range: 0.8, prefers: 'any', wallMult: 1,
     desc: 'Cheap and quick. Attacks whatever is nearest, walls included.',
   },
   ram: {
-    id: 'ram', name: 'Ram', icon: '🪓', housing: 2,
+    id: 'ram', name: 'Battering Ram', icon: '🪵', housing: 2,
     hp: 260, dps: 14, speed: 1.5, range: 0.8, prefers: 'wall', wallMult: 12,
     desc: 'Goes straight for walls and goes through them. Feeble against anything else.',
   },
@@ -76,7 +76,7 @@ export const TROOPS = {
     desc: 'Shoots over walls, so a compartment that stops a Grunt does not stop her.',
   },
   brute: {
-    id: 'brute', name: 'Brute', icon: '🐗', housing: 5,
+    id: 'brute', name: 'Shellbreaker', icon: '🛡️', housing: 5,
     hp: 900, dps: 32, speed: 1.2, range: 0.9, prefers: 'defence', wallMult: 0.6,
     desc: 'Slow and enormous, and only ever goes for defences. Soaks the fire.',
   },
@@ -85,10 +85,10 @@ export const TROOPS = {
 export const TROOP_IDS = Object.keys(TROOPS);
 
 /**
- * How much army you can bring, by Outpost level.
+ * How much army you can bring, by Keep level.
  *
  * The ONLY real limit on a raid, which is why it hangs off the building you
- * cannot have two of. Upgrading the Outpost is therefore both the thing that
+ * cannot have two of. Upgrading the Keep is therefore both the thing that
  * makes your base harder to crack and the thing that lets you crack harder
  * bases — one upgrade, both halves of the game.
  */
@@ -224,7 +224,7 @@ export function pickTarget(troop, buildings) {
   // the nearest thing to somebody standing outside a base, so "attack the
   // nearest building" had her stop at the bricks and shoot them, which is the
   // exact opposite of the one thing she is for. It is also why a Grunt would
-  // dismantle a decorative wall in the corner while the Outpost stood.
+  // dismantle a decorative wall in the corner while the Keep stood.
   const real = standing.filter(b => b.kind !== 'wall');
   const pool = preferred.length ? preferred : (real.length ? real : standing);
   let best = null;
@@ -475,7 +475,7 @@ export function destruction(state) {
 }
 
 /** Stars, the shorthand everybody already understands. */
-export const STAR_CORE = 1;        // the Outpost down
+export const STAR_CORE = 1;        // the Keep down
 export const STAR_HALF = 0.5;      // half the base flattened
 export const STAR_ALL = 1;         // all of it
 

@@ -351,7 +351,7 @@ describe('what a raid pays, which is the only thing that has to be safe', () => 
 
   it('WEIGHS DESTRUCTION BY HIT POINTS, not by counting buildings', () => {
     // A base is mostly walls. Counting buildings would let somebody flatten
-    // thirty bricks, leave every defence and the Outpost standing, and be told
+    // thirty bricks, leave every defence and the Keep standing, and be told
     // they had won.
     const s = fight(walledIn(1), { ram: 8 });
     const wallsDown = s.buildings.filter(b => b.kind === 'wall' && b.hp <= 0).length;
@@ -364,7 +364,7 @@ describe('what a raid pays, which is the only thing that has to be safe', () => 
 });
 
 describe('the army you are allowed to bring', () => {
-  it('GROWS WITH THE OUTPOST — one upgrade, both halves of the game', () => {
+  it('GROWS WITH THE KEEP — one upgrade, both halves of the game', () => {
     const at = (level) => ({ layout: [{ type: 'outpost', x: 5, y: 5, level }] });
     expect(R.armySpace(at(6))).toBeGreaterThan(R.armySpace(at(1)));
     for (let i = 1; i < R.ARMY_SPACE.length; i++) {

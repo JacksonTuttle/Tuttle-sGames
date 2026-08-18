@@ -1,5 +1,5 @@
 /**
- * base.js — Tuttle Outpost: the thing you build, and the thing people come for.
+ * base.js — Turtle Warfare: the thing you build, and the thing people come for.
  *
  * You lay out a base on a grid, defences and all, and it quietly produces loot
  * into a vault while you are gone. Other players raid it. You raid theirs. Both
@@ -65,14 +65,14 @@ export const GRID = 12;
  */
 export const BUILDINGS = {
   outpost: {
-    id: 'outpost', name: 'Outpost', kind: 'core', icon: '🏛️', size: 2,
+    id: 'outpost', name: 'Keep', kind: 'core', icon: '🏰', size: 2,
     max: 1,
     hp: [800, 1100, 1500, 2000, 2700, 3600],
     desc: 'The heart of it. Losing this loses most of the raid on its own.',
     cost: [0, 900, 3200, 10000, 30000, 88000],
   },
   vault: {
-    id: 'vault', name: 'Vault', kind: 'vault', icon: '🔒', size: 2,
+    id: 'vault', name: 'Treasury', kind: 'vault', icon: '💰', size: 2,
     max: 2,
     hp: [400, 560, 780, 1080, 1500, 2100],
     // What ONE vault at this level can hold. The raid ceiling in the rules is
@@ -105,7 +105,7 @@ export const BUILDINGS = {
     cost: [400, 1400, 4200, 12000, 34000, 95000],
   },
   cannon: {
-    id: 'cannon', name: 'Cannon', kind: 'defence', icon: '💥', size: 2,
+    id: 'cannon', name: 'Bolt Tower', kind: 'defence', icon: '🗼', size: 2,
     max: 4,
     hp: [420, 590, 820, 1140, 1580, 2200],
     dps: [22, 32, 46, 66, 94, 134],
@@ -115,7 +115,7 @@ export const BUILDINGS = {
     cost: [350, 1200, 3600, 10500, 30000, 85000],
   },
   mortar: {
-    id: 'mortar', name: 'Mortar', kind: 'defence', icon: '🎯', size: 2,
+    id: 'mortar', name: 'Catapult', kind: 'defence', icon: '🪨', size: 2,
     max: 3,
     hp: [340, 480, 670, 930, 1290, 1800],
     dps: [14, 20, 29, 42, 60, 86],
@@ -127,7 +127,7 @@ export const BUILDINGS = {
     cost: [600, 2000, 5800, 17000, 48000, 135000],
   },
   tesla: {
-    id: 'tesla', name: 'Shock Trap', kind: 'defence', icon: '⚡', size: 1,
+    id: 'tesla', name: 'Spike Trap', kind: 'defence', icon: '🪤', size: 1,
     max: 3,
     hp: [260, 370, 510, 710, 990, 1380],
     dps: [34, 49, 70, 100, 143, 204],

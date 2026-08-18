@@ -117,6 +117,29 @@ export const COIN_SOURCES = {
   // which is what the balance audit depends on.
   turtleBattle: { label: 'Turtle · Battles',    flow: 'faucet' },
 
+  // ── Turtle Warfare ───────────────────────────────────────────────────
+  //
+  // TWO LINES, AND THE SPLIT IS THE POINT. Building is a sink and pays for
+  // itself against the treasury, so folding them together would net most of
+  // the game to nothing and hide both halves.
+  //
+  // `turtleWarfare` carries treasury collections AND the cost of building,
+  // which is the ordinary loop: mines fill a treasury, the treasury buys
+  // walls. It is marked a faucet because the collections are what mint.
+  //
+  // `turtleWarfareRaid` is kept apart deliberately, and for the same reason
+  // the turtle's escapes are. It is the ONE number in that game a forger can
+  // mint — the battle runs on the raider's phone with nothing witnessing it —
+  // so it is exactly the line somebody auditing this page needs to be able to
+  // see on its own rather than averaged into a building total.
+  //
+  // Classified a faucet rather than a transfer on the same argument as the
+  // turtle battle above: the raider's gain is written, and the defender's loss
+  // is a treasury they had not collected yet, so no second line cancels it.
+  // The coins are real and they are created here.
+  turtleWarfare: { label: 'Turtle Warfare',      flow: 'faucet' },
+  turtleWarfareRaid: { label: 'Turtle Warfare · Raids', flow: 'faucet' },
+
   // ── The tiger ────────────────────────────────────────────────────────
   // One faucet and one sink, kept apart from the turtle's for the same reason
   // the turtle's are kept apart from each other: two games sharing a line on
