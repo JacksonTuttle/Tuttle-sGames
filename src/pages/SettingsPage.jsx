@@ -3,7 +3,7 @@ import { signOut } from "firebase/auth";
 import { auth } from "../firebase";
 import { useNavigate } from "react-router-dom";
 import { getSoundEnabled, setSoundEnabled } from "../utils/preferences";
-import { adminListUsers, adminGrantCoins, adminResetBonus, adminResetCoins, canClaimDailyBonus, IMPLAUSIBLE_BALANCE } from "../utils/coins";
+import { adminListUsers, adminGrantCoins, adminResetBonus, adminResetCoins, adminSetStreak, canClaimDailyBonus, currentDailyStreak, IMPLAUSIBLE_BALANCE, MAX_ADMIN_STREAK } from "../utils/coins";
 import { isAdmin, isRealAdmin, isViewingAsPlayer, setViewingAsPlayer, listenGameStatus, setGameStatus, statusFor, GAME_STATUSES, listenBetaEmails, setBetaEmails } from "../utils/admin";
 import { resetDailyGolfScore } from "../utils/dailyGolf";
 import { resetDailyRacerTime, clearLocalRacerPractice } from "../utils/dailyRacer";
@@ -85,6 +85,7 @@ export default function SettingsPage() {
 
   // ── Admin: coin management ─────────────────────────────────────────────────
   const [coinUsers, setCoinUsers] = useState(null);   // null until loaded
+  const [streakInputs, setStreakInputs] = useState({});
   const [coinBusy, setCoinBusy] = useState(null);     // uid being updated
 
   // ── Admin: custom tag approvals ────────────────────────────────────────────
@@ -148,6 +149,47 @@ export default function SettingsPage() {
     } catch (e) {
       console.error('Admin coin grant failed:', e);
       alert(`Grant failed${e?.code ? ` (${e.code})` : ''} — check Firestore admin rules.`);
+    }
+    setCoinBusy(null);
+  };
+
+  /**
+   * Put a streak back. The number typed is the day they SHOULD be on.
+   *
+   * The confirm is not ceremony. This writes a number nobody earned, and the
+   * one keystroke between 14 and 144 is invisible on a phone until it is on
+   * somebody's Games page.
+   */
+  const handleSetStreak = async (uid, name) => {
+    const raw = streakInputs[uid];
+    const day = Math.floor(Number(raw));
+    if (!raw || !Number.isFinite(day) || day < 0 || day > MAX_ADMIN_STREAK) {
+      alert(`Enter a day between 0 and ${MAX_ADMIN_STREAK}.`);
+      return;
+    }
+    const who = name || 'this player';
+    if (!window.confirm(day === 0
+      ? `Clear ${who}'s streak entirely?`
+      : `Set ${who}'s daily streak to day ${day}?`)) return;
+    setCoinBusy(uid);
+    try {
+      const res = await adminSetStreak(uid, day);
+      setCoinUsers(users => users.map(u => (u.uid === uid
+        ? { ...u, bonusStreak: res.day, lastBonusDate: res.lastBonusDate } : u)));
+      setStreakInputs(v => ({ ...v, [uid]: '' }));
+      // The shortfall is the whole reason this returns anything. Their claim
+      // today already paid at the broken streak, so restoring the number alone
+      // leaves them short the coins the day was actually worth — and an admin
+      // who is not told will not think to make it good.
+      if (res.shortfall > 0) {
+        alert(`Streak set to day ${res.day}.\n\nThey already claimed today at the broken `
+          + `streak, so they were paid ${res.shortfall.toLocaleString()} coins less than `
+          + `day ${res.day} is worth. Type ${res.shortfall} in the amount box and tap Give `
+          + `if you want to make that up.`);
+      }
+    } catch (e) {
+      console.error('Admin streak set failed:', e);
+      alert(`Could not set the streak${e?.code ? ` (${e.code})` : ''} — ${e?.message || 'check Firestore admin rules.'}`);
     }
     setCoinBusy(null);
   };
@@ -450,6 +492,34 @@ export default function SettingsPage() {
                     onClick={() => handleGrantTyped(u.uid)}
                   >
                     Give
+                  </button>
+                  {/* WHERE THEIR STREAK ACTUALLY IS, not what is stored.
+                      currentDailyStreak resolves the number against the date,
+                      so a stored 14 whose last claim was a week ago reads 0 —
+                      which is the difference between a streak that needs
+                      restoring and one that is fine. */}
+                  <span
+                    style={{ fontSize: '0.78rem', fontWeight: 700, color: '#ffb45c' }}
+                    title={`Last claim: ${u.lastBonusDate || 'never'}`}
+                  >
+                    🔥 {currentDailyStreak(u.lastBonusDate, u.bonusStreak)}
+                  </span>
+                  <input
+                    className="admin-coin-input"
+                    type="number"
+                    inputMode="numeric"
+                    placeholder="Day"
+                    value={streakInputs[u.uid] ?? ''}
+                    onChange={e => setStreakInputs(v => ({ ...v, [u.uid]: e.target.value }))}
+                    onKeyDown={e => { if (e.key === 'Enter') handleSetStreak(u.uid, u.displayName); }}
+                  />
+                  <button
+                    className="admin-status-btn"
+                    disabled={coinBusy === u.uid || streakInputs[u.uid] === undefined || streakInputs[u.uid] === ''}
+                    title="Put their daily streak back to this day"
+                    onClick={() => handleSetStreak(u.uid, u.displayName)}
+                  >
+                    Set Streak
                   </button>
                   <button
                     className="admin-status-btn"

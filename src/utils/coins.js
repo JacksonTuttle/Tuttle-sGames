@@ -46,7 +46,7 @@ export function bonusDateStr() {
 
 /** Yesterday's date string in Central Time — computed from bonusDateStr's own
  *  date parts in UTC so DST can't shift it (same trick as thisWeekStr). */
-function bonusYesterdayStr() {
+export function bonusYesterdayStr() {
   const [y, m, d] = bonusDateStr().split('-').map(Number);
   const dt = new Date(Date.UTC(y, m - 1, d));
   dt.setUTCDate(dt.getUTCDate() - 1);
@@ -289,6 +289,79 @@ export async function adminGrantCoins(uid, amount) {
     source: 'adminGrant', amount: coins - current, detail: 'Granted by an admin',
   });
   return coins;
+}
+
+/**
+ * The most a streak can be set to by hand.
+ *
+ * Not an economy control — the payout flattens at the cap after nine days, so
+ * day 40 and day 4,000 pay exactly the same. It is a typo control: an admin
+ * fixing a streak on a phone is one fat finger away from writing 144 when they
+ * meant 14, and a player being shown a four-figure streak they never earned is
+ * a worse outcome than being told to type it again.
+ */
+export const MAX_ADMIN_STREAK = 3650;   // ten years of turning up
+
+/**
+ * Admin: put a player's daily streak back where it should be.
+ *
+ * WHAT MAKES THIS MORE THAN A FIELD WRITE: `bonusStreak` on its own is
+ * meaningless. It is only alive relative to `lastBonusDate` — see
+ * currentDailyStreak, which reports 0 for any streak whose last claim is older
+ * than yesterday. Setting the number alone would leave the player looking at
+ * the streak they asked for and claiming day 1 tomorrow regardless, which is
+ * the bug this is here to repair, restored.
+ *
+ * So the date is set too, and which date depends on where they already are:
+ *
+ *   · ALREADY CLAIMED TODAY — the usual case, because the streak reset when
+ *     they claimed. The date stays today, they read as day N now, and tomorrow
+ *     pays day N+1. Today's claim is spent; see `shortfall` below.
+ *
+ *   · NOT CLAIMED TODAY — the date becomes yesterday, so the streak is alive
+ *     and their claim today pays day N+1 at the right amount. That repairs the
+ *     day rather than writing it off, which is why it is worth the branch.
+ *
+ * `day` of 0 clears the streak outright rather than being rejected, because
+ * "this streak is not real, take it away" is a thing an admin needs as much as
+ * the opposite.
+ *
+ * Returns what was written plus `shortfall`: the difference between what their
+ * claim today SHOULD have paid at the restored streak and the 100 a reset
+ * streak pays. Reported rather than paid, because paying it is a coin write and
+ * coin writes belong in adminGrantCoins where they are logged as a grant. An
+ * admin who cannot see the number will not think to make it good.
+ */
+export async function adminSetStreak(uid, day) {
+  // null and '' are rejected rather than coerced. Number(null) is 0, which
+  // would quietly turn a missing argument at the call site into "clear this
+  // player's streak" — a destructive default reached by passing nothing.
+  if (day === null || day === undefined || day === '') {
+    throw new Error('Streak must be a whole number');
+  }
+  const n = Math.floor(Number(day));
+  if (!Number.isFinite(n) || n < 0) throw new Error('Streak must be a whole number');
+  if (n > MAX_ADMIN_STREAK) throw new Error(`Streak cannot be above ${MAX_ADMIN_STREAK}`);
+  const ref = doc(db, 'users', uid);
+  const snap = await getDoc(ref);
+  const data = snap.exists() ? snap.data() : {};
+
+  if (n === 0) {
+    await setDoc(ref, { bonusStreak: 0, lastBonusDate: null }, { merge: true });
+    return { day: 0, claimedToday: false, lastBonusDate: null, shortfall: 0 };
+  }
+
+  const claimedToday = data.lastBonusDate === bonusDateStr();
+  const lastBonusDate = claimedToday ? bonusDateStr() : bonusYesterdayStr();
+  await setDoc(ref, { bonusStreak: n, lastBonusDate }, { merge: true });
+
+  // What today was worth at the restored streak, against what a reset one
+  // pays. Only meaningful if today's claim is already spent — otherwise they
+  // are about to be paid correctly and nothing was lost.
+  const shortfall = claimedToday
+    ? Math.max(0, bonusForStreak(n) - bonusForStreak(1))
+    : 0;
+  return { day: n, claimedToday, lastBonusDate, shortfall };
 }
 
 /**

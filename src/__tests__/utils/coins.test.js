@@ -217,6 +217,136 @@ describe('claimDailyBonus', () => {
   });
 });
 
+/**
+ * adminSetStreak — putting a streak back after the reset bug ate one.
+ *
+ * WHAT IS CHECKED IS WHAT THE NEXT CLAIM PAYS, not what field was written.
+ * `bonusStreak` on its own is meaningless: it is alive only relative to
+ * `lastBonusDate`, and a tool that wrote the number without the date would
+ * show the player exactly the streak they asked for and then pay them day 1
+ * tomorrow anyway — the original bug, restored, and invisible until the next
+ * morning. So every case here follows the write through
+ * currentDailyStreak/nextBonusStreak and asks what actually happens.
+ */
+describe('an admin putting a streak back', () => {
+  const written = () => mockSetDoc.mock.calls.at(-1)[1];
+
+  beforeEach(() => { mockSetDoc.mockResolvedValue(); });
+
+  it('RESTORES A STREAK THAT WAS RESET TODAY, and pays right tomorrow', async () => {
+    // The exact situation people reported: they claimed, the streak reset to
+    // 1, they were paid 100. Their number is restored, and tomorrow's claim
+    // has to continue from it rather than starting again.
+    mockGetDoc.mockResolvedValue({
+      exists: () => true, data: () => ({ lastBonusDate: coins.bonusDateStr(), bonusStreak: 1 }),
+    });
+    const res = await coins.adminSetStreak('uid1', 14);
+    expect(res.day).toBe(14);
+    expect(res.claimedToday).toBe(true);
+
+    const w = written();
+    expect(coins.currentDailyStreak(w.lastBonusDate, w.bonusStreak),
+      'the restored streak does not read as alive today').toBe(14);
+
+    // THE STRONGEST FORM OF "it is really restored": the document is now
+    // indistinguishable from one left behind by an honest day-14 claim made
+    // today. Anything that satisfies this cannot behave differently tomorrow,
+    // because tomorrow only reads these two fields.
+    expect(w).toEqual({ bonusStreak: 14, lastBonusDate: coins.bonusDateStr() });
+    // And what tomorrow does with that pair — today's date is yesterday's
+    // string by then, which is the condition nextBonusStreak extends on.
+    expect(coins.nextBonusStreak(yesterdayStr(), 14)).toBe(15);
+  });
+
+  it('DOES NOT HAND BACK TODAY\'S CLAIM when it is already spent', async () => {
+    // Restoring a streak must not be a second bonus. They claimed today; the
+    // date stays today and the modal stays shut.
+    mockGetDoc.mockResolvedValue({
+      exists: () => true, data: () => ({ lastBonusDate: coins.bonusDateStr(), bonusStreak: 1 }),
+    });
+    await coins.adminSetStreak('uid1', 14);
+    expect(coins.canClaimDailyBonus(written().lastBonusDate)).toBe(false);
+  });
+
+  it('REPORTS WHAT THEY WERE SHORT-PAID, so it can be made good', async () => {
+    // They were paid day 1 for a day worth day 14. Reported rather than paid,
+    // because paying it is a coin write and those go through adminGrantCoins
+    // where they are logged — but an admin who is never told the number will
+    // not think to make it up.
+    mockGetDoc.mockResolvedValue({
+      exists: () => true, data: () => ({ lastBonusDate: coins.bonusDateStr(), bonusStreak: 1 }),
+    });
+    const res = await coins.adminSetStreak('uid1', 14);
+    expect(res.shortfall).toBe(coins.DAILY_BONUS_CAP - coins.DAILY_BONUS_AMOUNT);
+    expect(res.shortfall).toBeGreaterThan(0);
+  });
+
+  it('REPAIRS TODAY when the claim has NOT been made yet', async () => {
+    // The better outcome and worth the branch: the streak is set alive as of
+    // yesterday, so their claim today pays the right amount instead of the day
+    // being written off and topped up by hand.
+    mockGetDoc.mockResolvedValue({
+      exists: () => true, data: () => ({ lastBonusDate: '2020-01-01', bonusStreak: 1 }),
+    });
+    const res = await coins.adminSetStreak('uid1', 13);
+    expect(res.claimedToday).toBe(false);
+    expect(res.shortfall, 'nothing was lost — they have not claimed').toBe(0);
+
+    const w = written();
+    expect(w.lastBonusDate).toBe(yesterdayStr());
+    expect(coins.canClaimDailyBonus(w.lastBonusDate), 'the bonus is not claimable').toBe(true);
+    expect(coins.nextBonusStreak(w.lastBonusDate, w.bonusStreak)).toBe(14);
+    expect(coins.nextBonusAmount(w.lastBonusDate, w.bonusStreak))
+      .toBe(coins.bonusForStreak(14));
+  });
+
+  it('WRITES THE DATE, NOT JUST THE NUMBER — the trap in this tool', async () => {
+    // A version that set bonusStreak alone would pass any test that reads the
+    // field back. It would also leave the player on a dead streak that resets
+    // tomorrow, which is the bug being repaired, re-created by the repair.
+    mockGetDoc.mockResolvedValue({
+      exists: () => true, data: () => ({ lastBonusDate: '2019-05-05', bonusStreak: 0 }),
+    });
+    await coins.adminSetStreak('uid1', 9);
+    expect(Object.keys(written()).sort()).toEqual(['bonusStreak', 'lastBonusDate']);
+    expect(coins.currentDailyStreak('2019-05-05', 9),
+      'the stale date this is guarding against reads as alive').toBe(0);
+    expect(coins.currentDailyStreak(written().lastBonusDate, written().bonusStreak)).toBe(9);
+  });
+
+  it('CLEARS THE STREAK on 0, rather than refusing', async () => {
+    // The other direction an admin needs: a streak nobody earned, taken away.
+    mockGetDoc.mockResolvedValue({ exists: () => true, data: () => ({ bonusStreak: 400 }) });
+    const res = await coins.adminSetStreak('uid1', 0);
+    expect(res.day).toBe(0);
+    expect(written()).toEqual({ bonusStreak: 0, lastBonusDate: null });
+    expect(coins.currentDailyStreak(null, 0)).toBe(0);
+  });
+
+  it('REFUSES NONSENSE instead of writing it', async () => {
+    mockGetDoc.mockResolvedValue({ exists: () => true, data: () => ({}) });
+    for (const bad of [-1, NaN, 'abc', undefined, null, Infinity]) {
+      await expect(coins.adminSetStreak('uid1', bad), `${bad}`).rejects.toThrow();
+    }
+    // And the fat-finger case this cap exists for: 144 typed for 14.
+    await expect(coins.adminSetStreak('uid1', coins.MAX_ADMIN_STREAK + 1)).rejects.toThrow();
+    expect(mockSetDoc, 'a refused value was written anyway').not.toHaveBeenCalled();
+  });
+
+  it('ACCEPTS THE CAP ITSELF, or the bound is one day too tight', async () => {
+    mockGetDoc.mockResolvedValue({ exists: () => true, data: () => ({}) });
+    await expect(coins.adminSetStreak('uid1', coins.MAX_ADMIN_STREAK)).resolves.toBeTruthy();
+  });
+
+  it('PAYS THE CAP, NOT THE MOON, for an enormous restored streak', async () => {
+    // Setting a four-figure streak must not be an economy hole. The ladder
+    // flattens, so day 3,650 pays exactly what day 9 pays.
+    mockGetDoc.mockResolvedValue({ exists: () => true, data: () => ({}) });
+    const res = await coins.adminSetStreak('uid1', 3000);
+    expect(coins.bonusForStreak(res.day)).toBe(coins.DAILY_BONUS_CAP);
+  });
+});
+
 describe('the doubling streak ladder', () => {
   it('doubles every day from 100 up to the cap', () => {
     expect([1, 2, 3, 4, 5, 6, 7, 8].map(coins.bonusForStreak))
