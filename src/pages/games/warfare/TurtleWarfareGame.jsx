@@ -1,0 +1,411 @@
+/**
+ * TurtleWarfareGame — build it, then go and knock somebody else's down.
+ *
+ * Three tabs, and the split is the game: BASE is what you own and what defends
+ * you while you are asleep, RAID is what you do with it, and LOG is what
+ * happened to you while you were not looking. The third one is not decoration —
+ * a defence game where you never find out whether your defences worked is a
+ * game where upgrading them is an act of faith.
+ */
+import { useEffect, useState, useCallback, useRef } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { auth } from '../../../firebase';
+import RulesButton from '../../../components/RulesButton';
+import LoadingDots from '../../../components/LoadingDots';
+import { WarfareRules } from './WarfareHowToPlay';
+import BaseGrid from './BaseGrid';
+import RaidScreen from './RaidScreen';
+import { listenUserCoins, STARTING_COINS } from '../../../utils/coins';
+import { isGuest } from '../../../utils/guest';
+import { setActiveGame, clearActiveGame } from '../../../utils/friends';
+import {
+  BUILDINGS, BUILD_MENU, layoutOf, vaultNow, vaultCap, ratePerHour, placeCost,
+  upgradeCost, placeBlockedReason, clampLevel, shieldMsLeft,
+} from '../../../utils/base';
+import { TROOPS, TROOP_IDS, armySpace, armyCost, armyBlockedReason } from '../../../utils/raid';
+import {
+  listenBase, createBase, saveLayout, buildOrUpgrade, collectVault,
+  findTarget, settleRaid, listenRaidsOnMe,
+} from '../../../utils/baseStore';
+import '../golf/css/Golf.css';
+import '../turtle/TurtleTycoon.css';
+import './css/Warfare.css';
+
+const n = (x) => Math.round(x || 0).toLocaleString();
+
+const human = (ms) => {
+  if (ms <= 0) return 'now';
+  const h = ms / 3600000;
+  if (h >= 1) return `${h.toFixed(h < 10 ? 1 : 0)}h`;
+  return `${Math.max(1, Math.round(ms / 60000))}m`;
+};
+
+/**
+ * The shell. DEFINED OUT HERE rather than inside the game, which is not a style
+ * preference: a component declared during render is a NEW component type on
+ * every render, so React unmounts and remounts the entire subtree each time —
+ * every input loses focus, every animation restarts, and a battle in progress
+ * would be thrown away and started again.
+ */
+function Screen({ children, coins, toast, onBack }) {
+  return (
+    <div className="dg-screen tt-screen wf-screen">
+      <div className="dg-header">
+        <button className="dg-back-btn" onClick={onBack}>&#8592;</button>
+        <h2>Turtle Warfare</h2>
+        <RulesButton title="Turtle Warfare"><WarfareRules /></RulesButton>
+      </div>
+      <div className="tt-coins">🪙 {n(coins)}</div>
+      <div className="dg-scroll tt-scroll">
+        {children}
+        {toast && <div className="tt-toast">{toast}</div>}
+      </div>
+    </div>
+  );
+}
+
+export default function TurtleWarfareGame() {
+  const navigate = useNavigate();
+  const user = auth.currentUser;
+  const uid = user?.uid;
+  const guest = isGuest(user);
+
+  const [base, setBase] = useState(undefined);      // undefined = loading
+  const [coins, setCoins] = useState(STARTING_COINS);
+  const [tab, setTab] = useState('base');
+  const [busy, setBusy] = useState(false);
+  const [toast, setToast] = useState(null);
+  const [raidsOnMe, setRaidsOnMe] = useState([]);
+  const [, setNow] = useState(() => Date.now());
+
+  // Editor state
+  const [placing, setPlacing] = useState(null);     // a building type, or null
+  const [selected, setSelected] = useState(-1);
+
+  // Raid state
+  const [target, setTarget] = useState(null);
+  const [army, setArmy] = useState({});
+  const [raiding, setRaiding] = useState(false);
+
+  const say = useCallback((m) => {
+    setToast(m);
+    setTimeout(() => setToast(t => (t === m ? null : t)), 2600);
+  }, []);
+
+  useEffect(() => {
+    if (!uid) return undefined;
+    return listenUserCoins(uid, d => setCoins(d.coins));
+  }, [uid]);
+
+  useEffect(() => {
+    if (!uid) return undefined;
+    return listenBase(uid, setBase);
+  }, [uid]);
+
+  useEffect(() => {
+    if (!uid) return undefined;
+    return listenRaidsOnMe(uid, setRaidsOnMe);
+  }, [uid]);
+
+  // The treasury fills in real time, so the screen ticks. Once a second is
+  // plenty for a number that moves by a few coins a minute.
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, []);
+
+  useEffect(() => {
+    setActiveGame('turtleWarfare');
+    return () => clearActiveGame();
+  }, []);
+
+  const layout = layoutOf(base);
+  const vault = vaultNow(base);
+  const cap = vaultCap(base);
+  const shield = shieldMsLeft(base);
+
+  const run = async (fn) => {
+    if (busy) return;
+    setBusy(true);
+    try { await fn(); } catch (e) { say(e?.message || 'That did not work'); }
+    setBusy(false);
+  };
+
+  // ── Editor ────────────────────────────────────────────────────────────────
+
+  const onCell = (x, y) => {
+    if (!placing) { setSelected(-1); return; }
+    const gx = Math.floor(x);
+    const gy = Math.floor(y);
+    const reason = placeBlockedReason(layout, placing, gx, gy);
+    if (reason) { say(reason); return; }
+    const cost = placeCost(placing);
+    if (coins < cost) { say(`Needs ${n(cost)} coins`); return; }
+    run(async () => {
+      await buildOrUpgrade(uid, base, coins, placing, { x: gx, y: gy });
+      say(`${BUILDINGS[placing].name} built`);
+      setPlacing(null);
+    });
+  };
+
+  const sel = selected >= 0 ? layout[selected] : null;
+  const selCost = sel ? upgradeCost(sel.type, sel.level) : null;
+
+  // ── Raiding ───────────────────────────────────────────────────────────────
+
+  const skipped = useRef([]);
+  const lookForTarget = () => run(async () => {
+    const found = await findTarget(uid, base, { skip: skipped.current });
+    if (!found) { say('Nobody to raid right now — try again shortly'); return; }
+    setTarget(found);
+    setTab('raid');
+  });
+
+  const raidDone = (result) => {
+    if (!target) return;
+    settleRaid(uid, target, result.loot, {
+      attackerName: user?.displayName || 'Someone',
+      stars: result.stars,
+      destruction: result.destruction,
+    }).catch(e => say(e?.message || 'The loot did not bank — try again shortly'));
+  };
+
+  const endRaid = () => {
+    if (target) skipped.current = [...skipped.current, target.uid].slice(-10);
+    setRaiding(false);
+    setTarget(null);
+    setArmy({});
+    setTab('base');
+  };
+
+  const space = armySpace(base);
+  const used = armyCost(army);
+  const armyReason = target ? armyBlockedReason(base, army) : null;
+
+  // ── Render ────────────────────────────────────────────────────────────────
+
+  if (guest) {
+    return (
+      <Screen coins={coins} toast={toast} onBack={() => navigate('/home')}>
+        <div className="tt-empty">
+          Turtle Warfare needs an account — a base has to exist somewhere other
+          people can find it.
+        </div>
+      </Screen>
+    );
+  }
+
+  if (base === undefined) return <Screen coins={coins} toast={toast} onBack={() => navigate('/home')}><div className="tt-empty"><LoadingDots label="Reading your base" /></div></Screen>;
+
+  if (base === null) {
+    return (
+      <Screen coins={coins} toast={toast} onBack={() => navigate('/home')}>
+        <img src="/turtlewarfare.jpg" alt="Turtle Warfare" className="wf-banner" />
+        <div className="tt-panel">
+          <p style={{ fontSize: '0.82rem', lineHeight: 1.45 }}>
+            Build a base, fill a treasury, and defend it while you sleep — then go
+            and take somebody else&rsquo;s.
+          </p>
+          <p style={{ fontSize: '0.75rem', opacity: 0.8, lineHeight: 1.45 }}>
+            <b>Only the treasury is ever at stake.</b> Raiders can take from there
+            and nowhere else, so the coins you won at golf or the tables are never
+            in danger, however badly a raid goes.
+          </p>
+          <button className="tt-btn tt-btn-go" disabled={busy}
+            onClick={() => run(async () => {
+              await createBase(uid, user?.displayName || 'Base');
+              say('Base founded');
+            })}>
+            Found your base
+          </button>
+        </div>
+      </Screen>
+    );
+  }
+
+  if (raiding && target) {
+    return (
+      <Screen coins={coins} toast={toast} onBack={() => navigate('/home')}>
+        <RaidScreen target={target} army={army} onDone={raidDone} onQuit={endRaid} />
+      </Screen>
+    );
+  }
+
+  return (
+    <Screen coins={coins} toast={toast} onBack={() => navigate('/home')}>
+      <div className="tt-tabs">
+        {[['base', 'Base'], ['raid', 'Raid'], ['log', 'Log']].map(([id, label]) => (
+          <button key={id} className={`tt-tab ${tab === id ? 'on' : ''}`}
+            onClick={() => setTab(id)}>{label}</button>
+        ))}
+      </div>
+
+      {tab === 'base' && (
+        <>
+          <div className="wf-row">
+            <span className="wf-stat">💰 <b>{n(vault)}</b><span> / {n(cap)}</span></span>
+            <span className="wf-stat"><span>{n(ratePerHour(base))}/hr</span></span>
+            <span className="wf-spacer" />
+            <button className="tt-btn" disabled={busy || vault <= 0}
+              onClick={() => run(async () => {
+                const got = await collectVault(uid, base);
+                say(`+${n(got)} coins`);
+              })}>
+              Collect
+            </button>
+          </div>
+
+          {shield > 0 && (
+            <div className="wf-row">
+              <span className="wf-shield">🛡 Shielded for {human(shield)}</span>
+              <span style={{ fontSize: '0.72rem', opacity: 0.7 }}>
+                Nobody can raid you until it lifts.
+              </span>
+            </div>
+          )}
+
+          <BaseGrid
+            layout={layout}
+            onCell={onCell}
+            onBuilding={(i) => { setPlacing(null); setSelected(i === selected ? -1 : i); }}
+            selected={selected}
+            label={placing ? `Tap where the ${BUILDINGS[placing].name} goes` : 'Tap a building to upgrade it'}
+          />
+
+          {sel && (
+            <div className="wf-row">
+              <span>{BUILDINGS[sel.type].icon} <b>{BUILDINGS[sel.type].name}</b> lvl {clampLevel(sel.level)}</span>
+              <span className="wf-spacer" />
+              {selCost === null ? (
+                <span style={{ opacity: 0.7, fontSize: '0.74rem' }}>Fully upgraded</span>
+              ) : (
+                <button className="tt-btn" disabled={busy || coins < selCost}
+                  onClick={() => run(async () => {
+                    await buildOrUpgrade(uid, base, coins, sel.type, selected);
+                    say(`${BUILDINGS[sel.type].name} upgraded`);
+                  })}>
+                  Upgrade · {n(selCost)} 🪙
+                </button>
+              )}
+              {/* Removing is free and gives nothing back — it is a layout tool,
+                  not an economy one. Selling buildings back would make the
+                  treasury a piggy bank you could rebuild out of. */}
+              {sel.type !== 'outpost' && (
+                <button className="tt-btn" disabled={busy}
+                  onClick={() => run(async () => {
+                    await saveLayout(uid, layout.filter((_, i) => i !== selected));
+                    setSelected(-1);
+                    say('Removed');
+                  })}>
+                  Remove
+                </button>
+              )}
+            </div>
+          )}
+
+          <div className="wf-tray">
+            {BUILD_MENU.map(type => {
+              const d = BUILDINGS[type];
+              const have = layout.filter(b => b.type === type).length;
+              const cost = placeCost(type);
+              return (
+                <button key={type} type="button"
+                  className={`wf-tray-btn${placing === type ? ' on' : ''}`}
+                  disabled={busy || have >= d.max}
+                  onClick={() => { setSelected(-1); setPlacing(placing === type ? null : type); }}>
+                  <span className="wf-tray-icon">{d.icon}</span>
+                  <span>{d.name}</span>
+                  <span className="wf-tray-cost">{have >= d.max ? 'max' : n(cost)}</span>
+                  <span style={{ opacity: 0.6 }}>{have}/{d.max}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="tt-note">
+            Mines fill the treasury while you are away, and it stops at the cap —
+            so a bigger treasury is worth as much as another mine. Everything
+            else is there to make somebody regret coming.
+          </div>
+        </>
+      )}
+
+      {tab === 'raid' && !target && (
+        <div className="tt-panel">
+          <p style={{ fontSize: '0.8rem', lineHeight: 1.45 }}>
+            Find a base about as strong as yours and take what is in its treasury.
+            You get <b>{space}</b> camp space from your Keep — upgrade it to bring
+            more.
+          </p>
+          <button className="tt-btn tt-btn-go" disabled={busy} onClick={lookForTarget}>
+            Find a base
+          </button>
+        </div>
+      )}
+
+      {tab === 'raid' && target && (
+        <>
+          <BaseGrid layout={layoutOf(target)} label={`${target.name || 'Enemy base'} — what you are up against`} />
+          <div className="wf-row">
+            <span className="wf-stat">💰 up to <b>{n(Math.floor(vaultNow(target) * 0.5))}</b> 🪙</span>
+            <span className="wf-spacer" />
+            <button className="tt-btn" disabled={busy} onClick={lookForTarget}>Find another</button>
+          </div>
+
+          <div className="wf-army">
+            {TROOP_IDS.map(id => {
+              const t = TROOPS[id];
+              const count = army[id] || 0;
+              const room = used + t.housing <= space;
+              return (
+                <button key={id} type="button" className="wf-army-btn"
+                  disabled={!room}
+                  onClick={() => setArmy(a => ({ ...a, [id]: (a[id] || 0) + 1 }))}>
+                  <span className="wf-army-icon">{t.icon}</span>
+                  <span>{t.name}</span>
+                  <span className="wf-army-left">{count} · {t.housing} sp</span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="wf-row">
+            <span className="wf-stat">Camp <b>{used}</b><span> / {space}</span></span>
+            <span className="wf-spacer" />
+            <button className="tt-btn" disabled={used === 0} onClick={() => setArmy({})}>Clear</button>
+            <button className="tt-btn tt-btn-go" disabled={!!armyReason}
+              onClick={() => setRaiding(true)}>
+              {armyReason || 'Attack'}
+            </button>
+          </div>
+
+          <div className="tt-note">
+            {TROOP_IDS.map(id => `${TROOPS[id].icon} ${TROOPS[id].name}: ${TROOPS[id].desc}`).join(' ')}
+          </div>
+        </>
+      )}
+
+      {tab === 'log' && (
+        <>
+          <div className="tt-note">
+            Every raid against you, and what it cost. Your defences fight on their
+            own while you are away — this is the only way to find out whether they
+            are working.
+          </div>
+          {raidsOnMe.length === 0 ? (
+            <div className="tt-empty">Nobody has come for you yet.</div>
+          ) : raidsOnMe.map(r => (
+            <div key={r.id} className={`wf-log-row${r.loot > 0 ? ' lost' : ''}`}>
+              <span>{'⭐'.repeat(r.stars) || '—'}</span>
+              <span>{r.attackerName || 'Someone'}</span>
+              <span style={{ opacity: 0.6 }}>{Math.round((r.destruction || 0) * 100)}%</span>
+              <span className="wf-log-loot">
+                {r.loot > 0 ? `−${n(r.loot)} 🪙` : 'held'}
+              </span>
+            </div>
+          ))}
+        </>
+      )}
+    </Screen>
+  );
+}

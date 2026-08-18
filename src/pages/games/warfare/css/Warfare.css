@@ -1,0 +1,180 @@
+/* Turtle Warfare — the grid, the build tray and the battle bar.
+   Colours follow the banner art: mossy green ground, stone and gold. */
+
+.wf-screen { --wf-gold: #f0cf8c; --wf-stone: #6f7787; }
+
+.wf-grid-wrap { position: relative; margin: 0 auto 10px; max-width: 460px; }
+.wf-grid-label {
+  font-size: 0.72rem; font-weight: 800; letter-spacing: 0.04em;
+  opacity: 0.75; margin-bottom: 5px; text-align: center;
+}
+
+/* Square whatever the screen width, which is what keeps a 2x2 building square
+   and the tap-to-grid maths honest. */
+.wf-grid {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  border-radius: 12px;
+  border: 2px solid rgba(232, 213, 169, 0.22);
+  background:
+    linear-gradient(rgba(255, 255, 255, 0.05) 1px, transparent 1px) 0 0 / 8.3333% 8.3333%,
+    linear-gradient(90deg, rgba(255, 255, 255, 0.05) 1px, transparent 1px) 0 0 / 8.3333% 8.3333%,
+    radial-gradient(circle at 50% 40%, #3d5e34, #23331f 75%);
+  overflow: hidden;
+  touch-action: manipulation;
+}
+
+/* The band you may drop troops onto. Drawn rather than explained, because
+   "around the edge" is a rule nobody reads and everybody understands on sight.
+
+   THE OUTLINE TRICK, and it is here because the obvious way does not work:
+   `border-width` does not accept percentages, so a one-cell border written as
+   8.3333% silently renders as nothing at all — which is exactly what the first
+   version of this did, leaving the one affordance the battle depends on
+   invisible. An enormous outline on an inset box fills everything outside it
+   instead, and the grid's own overflow:hidden clips it to the board. */
+.wf-deploy-band {
+  position: absolute;
+  inset: 8.3333%;
+  border: 1.5px dashed rgba(240, 207, 140, 0.55);
+  border-radius: 4px;
+  outline: 600px solid rgba(240, 207, 140, 0.13);
+  pointer-events: none;
+  animation: wf-band 2.4s ease-in-out infinite;
+}
+@keyframes wf-band {
+  0%, 100% { outline-color: rgba(240, 207, 140, 0.09); }
+  50%      { outline-color: rgba(240, 207, 140, 0.2); }
+}
+
+.wf-b {
+  position: absolute;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  padding: 0;
+  border-radius: 7px;
+  border: 1.5px solid rgba(0, 0, 0, 0.35);
+  background: rgba(120, 132, 150, 0.5);
+  color: #fff;
+  font-family: inherit;
+  line-height: 1;
+  cursor: pointer;
+  transition: transform 0.1s;
+}
+.wf-b:disabled { cursor: default; }
+.wf-b-core    { background: rgba(150, 116, 60, 0.75); border-color: #f0cf8c; }
+.wf-b-vault   { background: rgba(160, 130, 45, 0.7); }
+.wf-b-mine    { background: rgba(90, 110, 80, 0.75); }
+.wf-b-defence { background: rgba(96, 108, 132, 0.8); }
+.wf-b-wall    { background: rgba(122, 118, 108, 0.85); border-radius: 3px; }
+.wf-b.on { outline: 2px solid var(--wf-gold, #f0cf8c); transform: scale(1.04); z-index: 3; }
+.wf-b.ghost { opacity: 0.55; pointer-events: none; }
+.wf-b.dead { opacity: 0.22; filter: grayscale(1); }
+
+.wf-b-icon { font-size: 0.9rem; }
+.wf-b-lvl {
+  position: absolute; right: 1px; bottom: 0;
+  font-size: 0.42rem; font-weight: 900;
+  color: rgba(255, 255, 255, 0.85);
+}
+.wf-b-hp, .wf-t-hp {
+  position: absolute; left: 10%; right: 10%; top: -3px; height: 2.5px;
+  background: rgba(0, 0, 0, 0.55); border-radius: 2px; overflow: hidden;
+}
+.wf-b-hp span, .wf-t-hp span { display: block; height: 100%; background: #6ee08a; }
+
+.wf-t {
+  position: absolute;
+  width: 8%; height: 8%;
+  margin: -4% 0 0 -4%;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 0.8rem;
+  z-index: 4;
+  pointer-events: none;
+  /* A dark disc behind each one. Emoji troops standing on emoji buildings are
+     the same size and roughly the same colour, and without this the board
+     reads as one texture the moment a push reaches a wall. */
+  border-radius: 50%;
+  background: rgba(10, 14, 20, 0.55);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.25);
+}
+.wf-t-hp { top: -2px; left: 0; right: 0; }
+.wf-t-hp span { background: #ffd166; }
+
+/* ── The build tray ─────────────────────────────────────────────────────── */
+.wf-tray { display: flex; gap: 6px; overflow-x: auto; padding: 2px 0 6px; }
+.wf-tray-btn {
+  flex: 0 0 auto;
+  display: flex; flex-direction: column; align-items: center; gap: 2px;
+  min-width: 58px; padding: 6px 5px;
+  border-radius: 10px;
+  border: 1.5px solid rgba(232, 213, 169, 0.2);
+  background: rgba(0, 0, 0, 0.25);
+  color: var(--tt-sand, #f3e2bd);
+  font-family: inherit; font-size: 0.6rem; font-weight: 700;
+  line-height: 1.15;
+}
+.wf-tray-btn.on { border-color: var(--wf-gold, #f0cf8c); background: rgba(240, 207, 140, 0.16); }
+.wf-tray-btn:disabled { opacity: 0.4; }
+.wf-tray-icon { font-size: 1.1rem; }
+.wf-tray-cost { color: var(--wf-gold, #f0cf8c); font-weight: 800; }
+
+/* ── Panels and rows ────────────────────────────────────────────────────── */
+.wf-row {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  padding: 8px 10px; margin-bottom: 8px;
+  border-radius: 10px; background: rgba(255, 255, 255, 0.05);
+  font-size: 0.78rem;
+}
+.wf-row b { color: var(--wf-gold, #f0cf8c); }
+.wf-spacer { flex: 1; }
+
+.wf-stat { font-size: 0.75rem; font-weight: 700; }
+.wf-stat span { opacity: 0.7; font-weight: 600; }
+
+.wf-banner {
+  width: 100%; max-width: 460px; margin: 0 auto 10px;
+  display: block; border-radius: 12px;
+}
+
+.wf-shield {
+  color: #7fd4ff; font-weight: 800; font-size: 0.75rem;
+}
+
+/* ── The battle bar ─────────────────────────────────────────────────────── */
+.wf-army { display: flex; gap: 6px; justify-content: center; padding: 6px 0; flex-wrap: wrap; }
+.wf-army-btn {
+  display: flex; flex-direction: column; align-items: center; gap: 1px;
+  min-width: 54px; padding: 5px 6px;
+  border-radius: 10px;
+  border: 1.5px solid rgba(232, 213, 169, 0.22);
+  background: rgba(0, 0, 0, 0.3);
+  color: var(--tt-sand, #f3e2bd);
+  font-family: inherit; font-size: 0.62rem; font-weight: 800;
+}
+.wf-army-btn.on { border-color: var(--wf-gold, #f0cf8c); background: rgba(240, 207, 140, 0.18); }
+.wf-army-btn:disabled { opacity: 0.35; }
+.wf-army-icon { font-size: 1.15rem; }
+.wf-army-left { opacity: 0.8; font-weight: 700; }
+
+.wf-timer {
+  font-variant-numeric: tabular-nums;
+  font-weight: 900; font-size: 0.95rem; color: var(--wf-gold, #f0cf8c);
+}
+.wf-stars { font-size: 1.1rem; letter-spacing: 2px; }
+
+.wf-result {
+  text-align: center; padding: 14px 10px;
+  border-radius: 12px; background: rgba(0, 0, 0, 0.3);
+  border: 1.5px solid rgba(240, 207, 140, 0.3);
+}
+.wf-result-loot { font-size: 1.4rem; font-weight: 900; color: var(--wf-gold, #f0cf8c); }
+
+.wf-log-row {
+  display: flex; align-items: center; gap: 8px;
+  padding: 6px 9px; margin-bottom: 5px;
+  border-radius: 8px; background: rgba(255, 255, 255, 0.045);
+  font-size: 0.74rem;
+}
+.wf-log-loot { margin-left: auto; font-weight: 800; color: var(--wf-gold, #f0cf8c); }
+.wf-log-row.lost .wf-log-loot { color: #ff9db0; }

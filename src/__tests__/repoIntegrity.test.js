@@ -37,11 +37,21 @@ const git = (...args) =>
  *  — otherwise fixing one of these could not be verified before committing it. */
 function trackedFiles() {
   const tracked = new Set(git('ls-files').split('\n').filter(Boolean));
+  // Staged work counts, so `git add` is enough to ask "would a fresh clone of
+  // what I am about to commit build". Without this the check fires on every
+  // new file in a feature that is not finished yet, which is noise — and a
+  // guard that cries wolf during ordinary work is one people learn to ignore,
+  // which is precisely how the case it exists for got through.
   for (const line of git('diff', '--cached', '--name-status').split('\n')) {
     const parts = line.split('\t');
-    if (parts[0]?.startsWith('R') && parts.length >= 3) {
+    if (!parts[0]) continue;
+    if (parts[0].startsWith('R') && parts.length >= 3) {
       tracked.delete(parts[1]);
       tracked.add(parts[2]);
+    } else if (parts[0].startsWith('A') && parts.length >= 2) {
+      tracked.add(parts[1]);
+    } else if (parts[0].startsWith('D') && parts.length >= 2) {
+      tracked.delete(parts[1]);
     }
   }
   return tracked;

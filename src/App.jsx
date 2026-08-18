@@ -41,6 +41,8 @@ import SlotsGame from "./pages/games/slots/SlotsGame";
 import SlotsHowToPlay from "./pages/games/slots/SlotsHowToPlay";
 import DailyGolfGame from "./pages/games/dailyGolf/DailyGolfGame";
 import TurtleTycoonGame from "./pages/games/turtle/TurtleTycoonGame";
+import TurtleWarfareGame from "./pages/games/warfare/TurtleWarfareGame";
+import WarfareHowToPlay from "./pages/games/warfare/WarfareHowToPlay";
 import WeeklyGolfGame from "./pages/games/dailyGolf/WeeklyGolfGame";
 import DailyRacerGame from "./pages/games/dailyRacer/DailyRacerGame";
 import WordHuntGame from "./pages/games/wordHunt/WordHuntGame";
@@ -169,6 +171,15 @@ export default function App() {
                 no balance. Admin-only for now via appConfig, not via the code. */}
             <Route element={<GameGate game="turtleTycoon" />}>
               <Route path="/turtle" element={<TurtleTycoonGame />} />
+            </Route>
+
+            {/* Turtle Warfare, gated the same way and for the same reason: a
+                base is a coin balance with walls, and guests hold no balance.
+                A guest reaching it would also be a base other people could
+                raid that nobody owns. */}
+            <Route element={<GameGate game="turtleWarfare" />}>
+              <Route path="/warfare" element={<TurtleWarfareGame />} />
+              <Route path="/warfare/how-to-play" element={<WarfareHowToPlay />} />
             </Route>
           </Route>
 

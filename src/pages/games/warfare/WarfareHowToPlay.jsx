@@ -1,0 +1,138 @@
+/**
+ * WarfareHowToPlay — the "?" panel.
+ *
+ * Every number here is imported. A rules page that quietly disagrees with the
+ * game is worse than none, because it is the one place a player goes when they
+ * are already confused — and this app has already shipped a rules card
+ * advertising a paytable that had been cut months earlier.
+ */
+import { useNavigate } from 'react-router-dom';
+import {
+  BUILDINGS, BUILD_MENU, GRID, MAX_LEVEL, LOOT_SHARE, SHIELD_MS,
+} from '../../../utils/base';
+import { TROOPS, TROOP_IDS, ARMY_SPACE, RAID_MS } from '../../../utils/raid';
+import '../golf/css/Golf.css';
+
+export function WarfareRules() {
+  const hours = Math.round(SHIELD_MS / 3600000);
+  return (
+    <div className="golf-howto">
+      <h3>The idea</h3>
+      <p>
+        You have a base on a <strong>{GRID}×{GRID}</strong> grid. Mines fill its
+        treasury while you are away. Other people come and try to take what is in
+        it, and your defences fight them off on their own — you do not have to be
+        there, and usually you are not.
+      </p>
+      <p>
+        Then you go and do the same to them.
+      </p>
+
+      <h3>What is actually at stake</h3>
+      <p>
+        <strong>Only the treasury.</strong> A raider can take from there and
+        nowhere else — never from your balance. Coins you won at golf, at the
+        tables or on the road are not in danger however badly a raid goes.
+      </p>
+      <p>
+        And even a perfect raid leaves you <strong>half of it</strong>. Losing
+        everything to one raid you were asleep for is not a game, it is a reason
+        to stop opening the app.
+      </p>
+      <p>
+        Get beaten and you get a <strong>{hours}-hour shield</strong> — nobody
+        can touch you until it lifts. That is there for whoever has the weakest
+        base, who would otherwise be raided by everybody, all day, for ever.
+      </p>
+
+      <h3>Building</h3>
+      <table className="golf-card-table">
+        <thead><tr><th>Building</th><th>What it does</th><th>Max</th></tr></thead>
+        <tbody>
+          {BUILD_MENU.map(id => (
+            <tr key={id}>
+              <td>{BUILDINGS[id].icon} {BUILDINGS[id].name}</td>
+              <td>{BUILDINGS[id].desc}</td>
+              <td>{BUILDINGS[id].max}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p>
+        Everything upgrades to <strong>level {MAX_LEVEL}</strong>. The treasury
+        is sized against your mines on purpose: a cap far bigger than your mines
+        can fill is a treasury that is never full, so raiders find scraps — and a
+        cap far smaller fills overnight and wastes everything the mines make
+        after that. Grow both.
+      </p>
+
+      <h3>Raiding</h3>
+      <p>
+        Pick an army, then <strong>tap around the edge</strong> to send troops
+        in — you can only deploy on the outside, which is what makes where
+        somebody put their walls matter. A raid lasts{' '}
+        <strong>{Math.round(RAID_MS / 1000)} seconds</strong>, or until every
+        troop you brought is down.
+      </p>
+      <table className="golf-card-table">
+        <thead><tr><th>Troop</th><th>Space</th><th>What it is for</th></tr></thead>
+        <tbody>
+          {TROOP_IDS.map(id => (
+            <tr key={id}>
+              <td>{TROOPS[id].icon} {TROOPS[id].name}</td>
+              <td>{TROOPS[id].housing}</td>
+              <td>{TROOPS[id].desc}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p>
+        How much you take is <strong>how much you flattened</strong>, out of the{' '}
+        {Math.round(LOOT_SHARE * 100)}% at stake. Raid an empty treasury and you
+        get nothing however cleanly you did it, so pick targets that have
+        something in them.
+      </p>
+      <p>
+        Your <strong>Keep</strong> decides how big an army you can bring — from{' '}
+        {ARMY_SPACE[0]} space at level 1 up to {ARMY_SPACE[MAX_LEVEL - 1]} at
+        level {MAX_LEVEL}. It is the one upgrade that improves both halves of the
+        game at once.
+      </p>
+
+      <h3>Walls</h3>
+      <p>
+        Troops go <em>around</em> walls if there is any way round, and{' '}
+        <em>through</em> them if there is not. So a ring with a gap in it is not
+        a wall, it is a funnel — and a funnel pointing at your Catapults is worth
+        more than bricks everywhere.
+      </p>
+      <p>
+        Two exceptions worth knowing. A <strong>Battering Ram</strong> goes
+        straight for walls and through them far faster than anything else, and an{' '}
+        <strong>Archer</strong> shoots over them, so a compartment that stops a
+        Footsoldier does not stop her.
+      </p>
+
+      <h3>The one honest warning</h3>
+      <p>
+        The battle runs on the attacker&rsquo;s phone, and nothing watches it.
+        That is why raid loot is small next to everything else in this app, and
+        why it can only ever come out of a treasury. It is the same bargain the
+        tiger hunt makes: the fight is not policed, the money is.
+      </p>
+    </div>
+  );
+}
+
+export default function WarfareHowToPlay() {
+  const navigate = useNavigate();
+  return (
+    <div className="golf-container">
+      <div className="golf-header">
+        <button className="golf-back-btn" onClick={() => navigate('/home')}>&#8592;</button>
+        <h2>How to Play Turtle Warfare</h2>
+      </div>
+      <WarfareRules />
+    </div>
+  );
+}

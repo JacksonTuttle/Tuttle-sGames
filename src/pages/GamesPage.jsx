@@ -190,6 +190,7 @@ export default function GamesPage({ onOpenSettings }) {
   const [dgOpen, setDgOpen] = useState(false);
   const [drOpen, setDrOpen] = useState(false);
   const [ttOpen, setTtOpen] = useState(false);
+  const [twOpen, setTwOpen] = useState(false);
 
   const golfStatus = statusFor(gameStatus, "golf");
   const fcStatus = statusFor(gameStatus, "fivecrowns");
@@ -207,6 +208,8 @@ export default function GamesPage({ onOpenSettings }) {
   const showGolf = canSee(golfStatus);
   const ttStatus = statusFor(gameStatus, "turtleTycoon");
   const showTt = canSee(ttStatus);
+  const twStatus = statusFor(gameStatus, "turtleWarfare");
+  const showTw = canSee(twStatus);
   const showFC   = canSee(fcStatus);
   const showBj   = canSee(bjStatus);
   const showCraps = canSee(crapsStatus);
@@ -537,6 +540,48 @@ export default function GamesPage({ onOpenSettings }) {
             </div>
             <button className={btnCls("daily")} onClick={go("/turtle", "daily")}>
               Open the Hatchery
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* TURTLE WARFARE — beside the tycoon, because they are the same turtle
+          and the same kind of game: something that runs while you are not
+          looking. The banner is the 900px JPEG rather than the source PNG,
+          which is 2.5MB and would be the heaviest thing on this page by a
+          factor of twenty. */}
+      {showTw && (
+        <div className="game-card" style={{ backgroundImage: "url('/turtlewarfare.jpg')" }}>
+          <div className="game-header" onClick={() => setTwOpen(!twOpen)}>
+            <h2>
+              Turtle Warfare
+              {admin && twStatus !== "enabled" && (
+                <span className={`game-status-badge ${twStatus}`}>{ADMIN_BADGE_LABELS[twStatus]}</span>
+              )}
+            </h2>
+            {twOpen ? <ChevronUp size={24} /> : <ChevronDown size={24} />}
+          </div>
+
+          {twStatus === "test-all" && (
+            <div className="game-test-note">This game is in test mode — you may run into bugs.</div>
+          )}
+
+          <div
+            className="game-expand"
+            style={{
+              maxHeight: twOpen ? "300px" : "0px",
+              opacity: twOpen ? 1 : 0,
+              padding: twOpen ? "15px 0" : "0",
+              pointerEvents: twOpen ? "auto" : "none",
+            }}
+          >
+            <div style={{ padding: "0 0 10px", fontSize: "0.85rem", color: "rgba(255,255,255,0.6)", lineHeight: 1.5 }}>
+              Build a base, fill its treasury while you sleep, and let your walls and
+              towers fight off whoever comes for it. Then go and take somebody
+              else's — only treasuries are ever at stake, never your coins.
+            </div>
+            <button className={btnCls("daily")} onClick={go("/warfare", "daily")}>
+              Build. Train. Conquer.
             </button>
           </div>
         </div>
