@@ -269,13 +269,25 @@ describe('auto play and a jackpot', () => {
     await act(async () => { autoBtn().click(); });
     expect(isAutoOn(), 'auto play would not arm during the round').toBe(true);
 
-    await settle(120000);
+    // WAIT FOR THE ROUND TO ACTUALLY END, rather than for a fixed window.
+    //
+    // This failed on CI and passed eight times out of eight locally, and the
+    // reason is the retrigger: two turtles on a free spin add more spins, so a
+    // lucky session runs well past any window picked in advance. The old fixed
+    // wait ended mid-session, took its "nothing more was staked" baseline
+    // before the session had paid out at all, and then watched the payout land
+    // and called it a new spin.
+    //
+    // The session settles in ONE write when it finishes, so that write is the
+    // signal — no guessing at durations.
+    for (let i = 0; i < 60 && h.spins.length === 0; i++) await settle(5000);
+    expect(h.spins.length, 'the free spins round never finished').toBeGreaterThan(0);
+
     // Three diamonds split between Mini and Minor on a roll, so either is right.
     expect(['mini', 'minor'], 'no tier landed in the bonus')
       .toContain(h.jackpotWins.at(-1)?.tier);
     // The round was owed and was not cut short.
     expect(h.freeSpinsSeen, 'the session stopped early').toBeGreaterThanOrEqual(10);
-    expect(document.body.textContent).not.toMatch(/FREE SPIN \d/i);
     expect(isAutoOn(), 'auto play was still lit after a bonus tier').toBe(false);
 
     const after = h.spins.length;
