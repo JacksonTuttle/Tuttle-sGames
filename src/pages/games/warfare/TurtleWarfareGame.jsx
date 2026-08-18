@@ -81,6 +81,12 @@ export default function TurtleWarfareGame() {
   // Editor state
   const [placing, setPlacing] = useState(null);     // a building type, or null
   const [selected, setSelected] = useState(-1);
+  // The building being relocated, or -1. Kept apart from `placing`, which is a
+  // building TYPE about to be bought — these look similar on screen and are
+  // different transactions: one costs coins and adds, the other is free and
+  // moves. Sharing one piece of state is how a move ends up charging for a
+  // building somebody already owns.
+  const [moving, setMoving] = useState(-1);
 
   // Raid state
   const [target, setTarget] = useState(null);
@@ -134,9 +140,33 @@ export default function TurtleWarfareGame() {
   // ── Editor ────────────────────────────────────────────────────────────────
 
   const onCell = (x, y) => {
-    if (!placing) { setSelected(-1); return; }
     const gx = Math.floor(x);
     const gy = Math.floor(y);
+
+    // MOVING COMES FIRST, because a base fills up and rearranging it is most
+    // of what building actually is. Free, and it writes the layout alone — no
+    // coins, no levels, nothing that could turn a rearrangement into a way to
+    // gain something.
+    //
+    // `moving` is passed as the index to IGNORE, which is what lets a building
+    // shuffle one cell sideways: without it a 2x2 overlaps the square it is
+    // standing on and every short move is refused as "something is already
+    // there", which reads as the grid being broken.
+    if (moving >= 0) {
+      const b = layout[moving];
+      if (!b) { setMoving(-1); return; }
+      const reason = placeBlockedReason(layout, b.type, gx, gy, moving);
+      if (reason) { say(reason); return; }
+      if (b.x === gx && b.y === gy) { setMoving(-1); return; }
+      run(async () => {
+        await saveLayout(uid, layout.map((o, i) => (i === moving ? { ...o, x: gx, y: gy } : o)));
+        say(`${BUILDINGS[b.type].name} moved`);
+        setMoving(-1);
+      });
+      return;
+    }
+
+    if (!placing) { setSelected(-1); return; }
     const reason = placeBlockedReason(layout, placing, gx, gy);
     if (reason) { say(reason); return; }
     const cost = placeCost(placing);
@@ -267,9 +297,22 @@ export default function TurtleWarfareGame() {
           <BaseGrid
             layout={layout}
             onCell={onCell}
-            onBuilding={(i) => { setPlacing(null); setSelected(i === selected ? -1 : i); }}
-            selected={selected}
-            label={placing ? `Tap where the ${BUILDINGS[placing].name} goes` : 'Tap a building to upgrade it'}
+            onBuilding={(i) => {
+              // While a move is in flight the grid is a destination picker, so a
+              // tap on a building has to fall through to the cell underneath —
+              // otherwise the only squares you could move onto would be the
+              // empty ones, and shuffling a wall along a row would be
+              // impossible.
+              if (moving >= 0) { onCell(layout[i].x + 0.5, layout[i].y + 0.5); return; }
+              setPlacing(null);
+              setSelected(i === selected ? -1 : i);
+            }}
+            selected={moving >= 0 ? moving : selected}
+            label={
+              moving >= 0 ? `Tap where the ${BUILDINGS[layout[moving]?.type]?.name} goes`
+                : placing ? `Tap where the ${BUILDINGS[placing].name} goes`
+                : 'Tap a building to move or upgrade it'
+            }
           />
 
           {sel && (
@@ -287,6 +330,13 @@ export default function TurtleWarfareGame() {
                   Upgrade · {n(selCost)} 🪙
                 </button>
               )}
+              {/* Moving is free and always allowed, the Keep included — where
+                  the thing everybody is aiming at sits is the single biggest
+                  decision in a layout, so it would be an odd one to freeze. */}
+              <button className="tt-btn" disabled={busy}
+                onClick={() => { setMoving(moving === selected ? -1 : selected); setPlacing(null); }}>
+                {moving === selected ? 'Cancel move' : 'Move'}
+              </button>
               {/* Removing is free and gives nothing back — it is a layout tool,
                   not an economy one. Selling buildings back would make the
                   treasury a piggy bank you could rebuild out of. */}
@@ -312,7 +362,11 @@ export default function TurtleWarfareGame() {
                 <button key={type} type="button"
                   className={`wf-tray-btn${placing === type ? ' on' : ''}`}
                   disabled={busy || have >= d.max}
-                  onClick={() => { setSelected(-1); setPlacing(placing === type ? null : type); }}>
+                  onClick={() => {
+                    setSelected(-1);
+                    setMoving(-1);
+                    setPlacing(placing === type ? null : type);
+                  }}>
                   <span className="wf-tray-icon">{d.icon}</span>
                   <span>{d.name}</span>
                   <span className="wf-tray-cost">{have >= d.max ? 'max' : n(cost)}</span>
@@ -323,7 +377,8 @@ export default function TurtleWarfareGame() {
           </div>
 
           <div className="tt-note">
-            Mines fill the treasury while you are away, and it stops at the cap —
+            Tap a building to <b>move</b> it — moving is free, so rearrange as
+            often as you like. Mines fill the treasury while you are away, and it stops at the cap —
             so a bigger treasury is worth as much as another mine. Everything
             else is there to make somebody regret coming.
           </div>

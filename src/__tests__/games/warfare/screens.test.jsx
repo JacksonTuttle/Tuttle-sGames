@@ -15,7 +15,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, act } from '@testing-library/react';
 
-const h = vi.hoisted(() => ({ base: null, coins: 50000, built: [], created: 0 }));
+const h = vi.hoisted(() => ({ base: null, coins: 50000, built: [], created: 0, saved: [] }));
 
 vi.mock('react-router-dom', () => ({ useNavigate: () => () => {} }));
 vi.mock('../../../firebase', () => ({
@@ -32,8 +32,9 @@ vi.mock('../../../utils/baseStore', () => ({
   listenBase: (uid, cb) => { cb(h.base); return () => {}; },
   listenRaidsOnMe: (uid, cb) => { cb([]); return () => {}; },
   createBase: async () => { h.created += 1; return {}; },
-  saveLayout: vi.fn(async () => {}),
+  saveLayout: async (uid, layout) => { h.saved.push(layout); },
   buildOrUpgrade: async (uid, base, coins, type, at) => { h.built.push({ type, at }); },
+  __esModule: true,
   collectVault: async () => 1234,
   findTarget: async () => null,
   settleRaid: async () => 0,
@@ -65,6 +66,7 @@ beforeEach(() => {
   h.coins = 50000;
   h.built = [];
   h.created = 0;
+  h.saved = [];
 });
 
 describe('starting out', () => {
@@ -152,6 +154,151 @@ describe('the base tab', () => {
   it('SHOWS THE TREASURY AGAINST ITS CAP, which is what makes a bigger one worth buying', async () => {
     await draw(<TurtleWarfareGame />);
     expect(body()).toContain(B.vaultCap(h.base).toLocaleString());
+  });
+});
+
+/**
+ * MOVING A BUILDING.
+ *
+ * The whole editor, really — a base fills up fast and rearranging it is most of
+ * what building turns out to be. It is free and writes the layout alone, which
+ * is what keeps a rearrangement from ever becoming a way to gain something.
+ *
+ * The case worth having is the SHORT move: a 2x2 shuffled one cell sideways
+ * overlaps the square it is currently standing on, so a collision check that
+ * does not exclude the building being moved refuses it — and refuses it with
+ * "something is already there", which reads as the grid being broken rather
+ * than as a bug.
+ */
+describe('moving a building', () => {
+  const tapGrid = async (cx, cy) => {
+    const grid = document.querySelector('.wf-grid');
+    grid.getBoundingClientRect = () => ({ left: 0, top: 0, width: 120, height: 120 });
+    await act(async () => {
+      grid.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: cx, clientY: cy }));
+    });
+  };
+  /** Select the building at layout index `i` by tapping its own tile. */
+  const selectBuilding = async (i) => {
+    const tiles = [...document.querySelectorAll('.wf-b')];
+    await act(async () => { tiles[i].click(); });
+  };
+
+  it('OFFERS A MOVE ON ANY BUILDING, the Keep included', async () => {
+    // Where the thing everybody is aiming at sits is the single biggest
+    // decision in a layout, so it would be an odd one to freeze.
+    await draw(<TurtleWarfareGame />);
+    const keep = B.layoutOf(h.base).findIndex(b => b.type === 'outpost');
+    await selectBuilding(keep);
+    expect(body(), 'the Keep cannot be moved').toMatch(/Move/);
+  });
+
+  it('MOVES IT WHERE YOU TAP, and charges nothing for it', async () => {
+    await draw(<TurtleWarfareGame />);
+    const i = B.layoutOf(h.base).findIndex(b => b.type === 'cannon');
+    await selectBuilding(i);
+    await tapText(/^Move$/);
+    await tapGrid(5, 5);   // cell 0,0 on a 120px grid
+
+    expect(h.saved, 'the move never reached the store').toHaveLength(1);
+    expect(h.saved[0][i]).toMatchObject({ type: 'cannon', x: 0, y: 0 });
+    expect(h.built, 'moving charged for a new building').toHaveLength(0);
+  });
+
+  it('LEAVES EVERY OTHER BUILDING WHERE IT WAS', async () => {
+    // A move that rewrites the layout is one keystroke from a move that
+    // reorders or drops something, and nothing on screen would show it.
+    await draw(<TurtleWarfareGame />);
+    const before = B.layoutOf(h.base);
+    const i = before.findIndex(b => b.type === 'mine');
+    await selectBuilding(i);
+    await tapText(/^Move$/);
+    await tapGrid(5, 115);
+
+    const after = h.saved[0];
+    expect(after).toHaveLength(before.length);
+    for (let k = 0; k < before.length; k++) {
+      if (k === i) continue;
+      expect(after[k], `building ${k} moved too`).toEqual(before[k]);
+    }
+  });
+
+  it('SHUFFLES ONE CELL — the case that collides with its own footprint', async () => {
+    // THE BUG THIS GUARDS. A 2x2 moved one cell overlaps the square it is
+    // standing on, so a collision check that does not ignore the building being
+    // moved refuses every small adjustment — which is most of them.
+    //
+    // The destination is SEARCHED FOR rather than assumed, and the first
+    // version of this got that wrong: it nudged right into a cell the Treasury
+    // was already on, so the refusal was correct and the test was measuring
+    // nothing. What is wanted is a square that is free ONLY because the
+    // building being moved is discounted, and both halves are asserted so this
+    // cannot quietly become a test of an ordinary empty cell.
+    await draw(<TurtleWarfareGame />);
+    const layout = B.layoutOf(h.base);
+    const i = layout.findIndex(b => b.type === 'cannon');
+    const b = layout[i];
+    const nudge = [[1, 0], [-1, 0], [0, 1], [0, -1]]
+      .map(([dx, dy]) => ({ x: b.x + dx, y: b.y + dy }))
+      .find(at =>
+        B.placeBlockedReason(layout, b.type, at.x, at.y, i) === null
+        && B.placeBlockedReason(layout, b.type, at.x, at.y) !== null);
+    expect(nudge, 'no self-overlapping nudge exists — this proves nothing').toBeTruthy();
+
+    await selectBuilding(i);
+    await tapText(/^Move$/);
+    await tapGrid(nudge.x * 10 + 5, nudge.y * 10 + 5);
+
+    expect(h.saved, 'a one-cell nudge was refused as an overlap').toHaveLength(1);
+    expect(h.saved[0][i]).toMatchObject({ x: nudge.x, y: nudge.y });
+  });
+
+  it('REFUSES A SPOT SOMETHING ELSE IS ON, and says so', async () => {
+    await draw(<TurtleWarfareGame />);
+    const layout = B.layoutOf(h.base);
+    const i = layout.findIndex(b => b.type === 'mine');
+    const keep = layout.find(b => b.type === 'outpost');
+    await selectBuilding(i);
+    await tapText(/^Move$/);
+    await tapGrid(keep.x * 10 + 5, keep.y * 10 + 5);
+
+    expect(h.saved, 'it moved onto the Keep').toHaveLength(0);
+    expect(body()).toMatch(/already there/i);
+  });
+
+  it('REFUSES A SPOT THAT HANGS OFF THE GRID', async () => {
+    await draw(<TurtleWarfareGame />);
+    const i = B.layoutOf(h.base).findIndex(b => b.type === 'cannon');
+    await selectBuilding(i);
+    await tapText(/^Move$/);
+    await tapGrid(115, 115);   // a 2x2 at the last cell does not fit
+
+    expect(h.saved, 'a 2x2 was placed hanging off the edge').toHaveLength(0);
+    expect(body()).toMatch(/grid/i);
+  });
+
+  it('CAN BE CANCELLED, and then the grid is not a destination picker', async () => {
+    await draw(<TurtleWarfareGame />);
+    const i = B.layoutOf(h.base).findIndex(b => b.type === 'cannon');
+    await selectBuilding(i);
+    await tapText(/^Move$/);
+    await tapText(/Cancel move/);
+    await tapGrid(5, 5);
+    expect(h.saved, 'a cancelled move still moved something').toHaveLength(0);
+  });
+
+  it('IS ABANDONED WHEN YOU REACH FOR THE BUILD TRAY INSTEAD', async () => {
+    // The two modes look alike on screen and are different transactions — one
+    // costs coins and adds, the other is free and moves. Leaving a move armed
+    // under a tray selection is how a tap does the wrong one.
+    await draw(<TurtleWarfareGame />);
+    const i = B.layoutOf(h.base).findIndex(b => b.type === 'cannon');
+    await selectBuilding(i);
+    await tapText(/^Move$/);
+    await tapText(/Wall/);
+    await tapGrid(5, 5);
+    expect(h.saved, 'the move was still armed under a build').toHaveLength(0);
+    expect(h.built, 'the build did not happen either').toHaveLength(1);
   });
 });
 
