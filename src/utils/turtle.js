@@ -124,6 +124,20 @@ export const MISHAP_LOSS = [0.5, 0.47, 0.44, 0.41, 0.38, 0.35, 0.32, 0.28, 0.24,
  */
 export const ESCAPE_MULT = {
   short: 2, reef: 2.5, day: 3, trade: 3.5, long: 4, deep: 5, epic: 6,
+  // THE GRAND ROADS GET THE SMALLEST MULTIPLE IN THE GAME, and that inversion
+  // is the entire risk design rather than an oversight.
+  //
+  // The multiple rises with length everywhere else because capture is rare and
+  // a rescue should be worth chasing. On a road where a maxed turtle is taken
+  // more than half the time, a six-times multiple would make being captured
+  // BETTER than a clean run — the player would be hoping for the thing that is
+  // supposed to frighten them, and "super high risk" would mean a jackpot with
+  // extra steps.
+  //
+  // At two, with a lock this narrow, a capture is roughly break-even when you
+  // pick your way out and a total loss when you do not. That is what makes the
+  // haul itself the prize and the road itself the gamble.
+  odyssey: 2, sunless: 2, leviathan: 2,
 };
 
 /**
@@ -162,13 +176,20 @@ export const ESCAPE_LIVES = 3;
  * and Shell buys proportionally more than it used to, because being good at the
  * minigame and being invested in the turtle should both be ways through it.
  */
-export function escapeZone(lockIndex, shellRank, equipped) {
+export function escapeZone(lockIndex, shellRank, equipped, lockScale = 1) {
   const base = [0.22, 0.16, 0.115][Math.min(lockIndex, 2)];
   // Nerve widens the target. Under the SAME ceiling Shell is under, which is
   // the whole reason gear can touch this at all: a lock that fills the bar is
   // not a minigame, and the escape pays a MULTIPLE of the haul.
+  //
+  // `lockScale` narrows it, and only the grand roads pass one. Their capture
+  // chance alone would not make them risky — a maxed turtle picks an ordinary
+  // lock most times, so being taken would just be a detour. Narrowing the
+  // target is what turns a high capture chance into a real chance of coming
+  // home with nothing.
   return Math.min(0.45,
-    base * (1 + (clampRank(shellRank) - 1) * 0.075) * nerveMult(equipped));
+    base * (1 + (clampRank(shellRank) - 1) * 0.075) * nerveMult(equipped))
+    * Math.max(0.1, Number(lockScale) || 1);
 }
 
 /** How fast the needle sweeps, in full passes per second. */
@@ -197,8 +218,8 @@ export const ESCAPE_MARGIN = 0.06;
  * around inside it and sweeps back through it immediately. The one placement
  * that must never be free is the one at the edge.
  */
-export function escapeZoneAt(lockIndex, shellRank, roll = 0.5, equipped) {
-  const width = escapeZone(lockIndex, shellRank, equipped);
+export function escapeZoneAt(lockIndex, shellRank, roll = 0.5, equipped, lockScale = 1) {
+  const width = escapeZone(lockIndex, shellRank, equipped, lockScale);
   const room = 1 - width - 2 * ESCAPE_MARGIN;
   // A zone too wide to place with margins is centred rather than shoved off
   // the end. Not reachable with today's numbers; it stays because the numbers
@@ -348,7 +369,55 @@ export const QUEST_TIERS = [
     desc: 'Down where the light stops. He does not talk about it.', found: true },
   { id: 'epic',   name: 'Great Voyage', hours: 24, haul: 1500, risk: 1.7,  icon: '🌊',
     desc: 'A full day at sea. The richest road, and the roughest.' },
+
+  // ── THE GRAND ROADS ──────────────────────────────────────────────────────
+  //
+  // Days rather than hours, hauls in the millions for a maxed turtle, and a
+  // real chance of coming home with nothing at all.
+  //
+  // `grand` is not decoration. It routes FOUR separate behaviours, and each one
+  // is load-bearing:
+  //
+  //   1. THEIR OWN CLAIM PATH IN THE RULES. A grand haul is worth eight times
+  //      the Great Voyage's, and rules cannot tell which road a claim came
+  //      from — so folding these into the ordinary quest ceiling would hand
+  //      every forger in the game eight times more, every eighty minutes,
+  //      forever. They stamp `ttGrandAt` instead and are bounded by a clock
+  //      measured in DAYS. See MAX_GRAND_ESCAPE and firestore.rules.
+  //
+  //   2. NO WHEEL. The daily spin takes up to twelve hours off a trip, which
+  //      on a 36-hour road would halve the cooldown the rules lean on — and
+  //      would undercut the whole point of a road built for people who cannot
+  //      check in often.
+  //
+  //   3. NOBODY OUT THERE. No road battles: these go past where other turtles
+  //      travel. That is also what keeps MAX_STEAL exactly where it is, and it
+  //      avoids a robbery where the loser drops a million and the thief is
+  //      capped at a fifth of it.
+  //
+  //   4. A FLOOR UNDER THE CAPTURE CHANCE, and a HARDER LOCK. Without those a
+  //      maxed turtle would be taken on one grand run in six and pick his way
+  //      out of nearly all of them, and the roughest roads in the game would
+  //      be the safest thing on the board.
+  //
+  // The escape multiple is deliberately the LOWEST in the game rather than the
+  // highest — see ESCAPE_MULT. On these roads capture is the thing to fear,
+  // not the thing to hope for.
+  { id: 'odyssey', name: 'The Long Odyssey', hours: 36, haul: 3200, risk: 2.4,
+    icon: '🧭', found: true, grand: true, mishapFloor: 0.32, lockScale: 0.8,
+    desc: 'A day and a half past the last chart. He knows the way back. Probably.' },
+  { id: 'sunless', name: 'The Sunless Sea', hours: 48, haul: 5000, risk: 3.0,
+    icon: '🌑', found: true, grand: true, mishapFloor: 0.44, lockScale: 0.7,
+    desc: 'Two days without a horizon. Whatever lives there saw him first.' },
+  { id: 'leviathan', name: 'Leviathan’s Wake', hours: 72, haul: 9000, risk: 4.0,
+    icon: '🐋', found: true, grand: true, mishapFloor: 0.58, lockScale: 0.6,
+    desc: 'Three days following something enormous. Most turtles do not come back.' },
 ];
+
+/** The roads measured in days. Everything about them is routed off this. */
+export const GRAND_TIERS = QUEST_TIERS.filter(t => t.grand).map(t => t.id);
+export const isGrandTier = (tier) =>
+  !!(typeof tier === 'string' ? QUEST_TIERS.find(q => q.id === tier)?.grand : tier?.grand);
 
 /** The roads every turtle starts knowing. */
 export const STARTING_TIERS = QUEST_TIERS.filter(t => !t.found).map(t => t.id);
@@ -376,7 +445,14 @@ export const ROAD_FIND_CHANCE = 0.22;
 
 export function findRoad(tier, t, rand = Math.random, equipped) {
   const known = new Set(Array.isArray(t?.roads) ? t.roads : []);
-  const left = FINDABLE_TIERS.filter(id => !known.has(id));
+  // THE GRAND ROADS ARE LAST, and they are gated on the ordinary ones rather
+  // than on rarity alone. Turning up a three-day road before the Reef Run
+  // would hand a new player a quest they cannot survive and cannot cancel, and
+  // it would read as the game breaking rather than as an unlucky roll.
+  const ordinary = FINDABLE_TIERS.filter(id => !isGrandTier(id));
+  const foundAllOrdinary = ordinary.every(id => known.has(id));
+  const pool = foundAllOrdinary ? FINDABLE_TIERS : ordinary;
+  const left = pool.filter(id => !known.has(id));
   if (!left.length) return null;
   // Rarer with each one already found, and better on the longer roads — and
   // better again under a Wayfinding hat, which is the one turtle stat that
@@ -640,8 +716,15 @@ export function mishapChance(tier, t, equipped) {
   // that could drive mishaps to nothing would delete the escape minigame for
   // whoever owned it — and the escape is where the biggest payout in the
   // turtle lives, so "never captured" is a downgrade dressed as a stat.
-  return Math.max(MISHAP_FLOOR,
+  const rolled = Math.max(MISHAP_FLOOR,
     Math.min(0.6, MISHAP_CHANCE[ranks(t).shell - 1] * tier.risk) * hardinessMult(equipped));
+  // A GRAND ROAD IS DANGEROUS NO MATTER HOW GOOD YOUR TURTLE IS, and its floor
+  // sits above anything Shell or armour can reach. Without it the ordinary
+  // maths made these the SAFEST roads on the board for exactly the players
+  // most likely to walk them: a maxed turtle at Shell 10 is on 4% base, so
+  // even at four times the risk he would be taken once in six runs and the
+  // three-day road would be a safer bet than the two-hour one.
+  return tier?.mishapFloor ? Math.max(tier.mishapFloor, rolled) : rolled;
 }
 
 /**
@@ -695,7 +778,12 @@ export function carrying(turtle, now = Date.now()) {
  * its own unrelated dial.
  */
 export const ENCOUNTER_BASE = 0.18;
-export const encounterChance = (tier) => Math.min(0.45, ENCOUNTER_BASE * tier.risk);
+/** Nobody is out there. A grand road goes past where other turtles travel, and
+ *  that is what keeps MAX_STEAL exactly where it is — a robbery on one would
+ *  cost the loser a million and pay the thief a fifth of it, because what can
+ *  be taken is capped and what is forfeited is not. */
+export const encounterChance = (tier) =>
+  (tier?.grand ? 0 : Math.min(0.45, ENCOUNTER_BASE * tier.risk));
 
 /**
  * A turtle's fighting strength.
@@ -773,7 +861,7 @@ export function fight(mine, theirs, rand = Math.random, myEquipped) {
  * number that bounds a forged win — see the note at the top of this section.
  */
 export const MAX_STEAL = Math.round(
-  Math.max(...QUEST_TIERS.map(t => t.haul))
+  Math.max(...QUEST_TIERS.filter(t => !t.grand).map(t => t.haul))
     * FORTUNE_MULT[MAX_RANK - 1] * PRESTIGE_MULT[MAX_PRESTIGE]);
 
 /**
@@ -798,7 +886,7 @@ export function resolveQuest(tier, t, rand = Math.random, equipped) {
  * or a maxed turtle's best quest would be silently refused. Derived rather
  * than typed for exactly that reason.
  */
-export const MAX_QUEST_HAUL = Math.max(...QUEST_TIERS.map(
+export const MAX_QUEST_HAUL = Math.max(...QUEST_TIERS.filter(t => !t.grand).map(
   t => Math.round(t.haul * FORTUNE_MULT[MAX_RANK - 1] * PRESTIGE_MULT[MAX_PRESTIGE])));
 
 /**
@@ -807,8 +895,49 @@ export const MAX_QUEST_HAUL = Math.max(...QUEST_TIERS.map(
  * a maxed turtle's best rescue would be silently refused — which would look
  * like the game breaking for exactly the player who had invested most.
  */
-export const MAX_ESCAPE = Math.round(Math.max(...QUEST_TIERS.map(
+export const MAX_ESCAPE = Math.round(Math.max(...QUEST_TIERS.filter(t => !t.grand).map(
   t => t.haul * FORTUNE_MULT[MAX_RANK - 1] * PRESTIGE_MULT[MAX_PRESTIGE] * (ESCAPE_MULT[t.id] || 2))));
+
+/**
+ * THE GRAND ROADS' OWN CEILING, AND WHY IT IS A SEPARATE NUMBER.
+ *
+ * A rule judging a coin write cannot see which road the claim came from. So if
+ * these hauls went through the ordinary quest ceiling, that ceiling would rise
+ * to hold the biggest of them — and the ordinary ceiling is the one a forger
+ * can hit every EIGHTY MINUTES. Eight times more, eighteen times a day, for
+ * every account in the game, in exchange for a road most people will walk once
+ * a week.
+ *
+ * So they stamp `ttGrandAt` instead and get a clause of their own, bounded by a
+ * clock measured in days rather than minutes. Both halves of the trade matter:
+ * the ceiling is large, and the cooldown under it is enormous.
+ *
+ * One number covers the haul AND the rescue because a grand quest pays exactly
+ * once — either the road paid or the escape did, never both — and a clause with
+ * one ceiling is cheaper than two in a rules file that has already been over
+ * its expression budget once.
+ */
+export const MAX_GRAND_HAUL = Math.max(...QUEST_TIERS.filter(t => t.grand).map(
+  t => Math.round(t.haul * FORTUNE_MULT[MAX_RANK - 1] * PRESTIGE_MULT[MAX_PRESTIGE])));
+
+export const MAX_GRAND_ESCAPE = Math.round(Math.max(...QUEST_TIERS.filter(t => t.grand).map(
+  t => t.haul * FORTUNE_MULT[MAX_RANK - 1] * PRESTIGE_MULT[MAX_PRESTIGE] * (ESCAPE_MULT[t.id] || 2))));
+
+/**
+ * The shortest a grand road can possibly be, in seconds — the cooldown the
+ * rules hold `ttGrandAt` to.
+ *
+ * DERIVED, because typing it would be typing the one number that decides how
+ * often the biggest ceiling in the game can be claimed. The shortest grand
+ * road, at full Speed, is the fastest any of this can legitimately arrive.
+ *
+ * The daily wheel is the reason grand quests refuse it (see spinBlockedReason):
+ * twelve hours off a 36-hour road would halve this, and halving this doubles
+ * what a forged claim is worth per day.
+ */
+export const GRAND_COOLDOWN_S = Math.floor(
+  Math.min(...QUEST_TIERS.filter(t => t.grand).map(t => t.hours))
+    * 3600 * (1 - SPEED_CUT[MAX_RANK - 1]));
 
 /** The most a single collection could ever legitimately pay: a full satchel at
  *  full ranks and full prestige. Also mirrored by the rules.
@@ -1051,9 +1180,12 @@ export async function resolveEscape(uid, turtle, misses) {
     voyages: increment(1),
   });
   if (coins > 0) {
+    // Same split as the haul, and for the same reason: a grand rescue is worth
+    // twice the biggest haul in the game, and the ordinary escape ceiling is
+    // one a forger reaches every six hours.
     await updateDoc(doc(db, 'users', uid), {
       coins: increment(coins),
-      ttEscapeAt: serverTimestamp(),
+      ...(tier.grand ? { ttGrandAt: serverTimestamp() } : { ttEscapeAt: serverTimestamp() }),
     });
     logCoins({
       uid, source: 'turtleEscape', amount: coins,
@@ -1132,9 +1264,12 @@ export async function claimQuest(
     charms: null,
   });
   if (banked > 0) {
+    // A GRAND HAUL IS STAMPED SOMEWHERE ELSE. Its ceiling is eight times an
+    // ordinary quest's, and the rules cannot tell which road paid — so the two
+    // are kept on separate clocks rather than one ceiling wide enough for both.
     await updateDoc(doc(db, 'users', uid), {
       coins: increment(banked),
-      ttQuestAt: serverTimestamp(),
+      ...(tier.grand ? { ttGrandAt: serverTimestamp() } : { ttQuestAt: serverTimestamp() }),
     });
     logCoins({ uid, source: 'turtleQuest', amount: banked, detail: tier.name });
   }

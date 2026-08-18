@@ -10,6 +10,7 @@ import {
   BASE_RATE_PER_HOUR, MAX_RANK, QUEST_TIERS, SATCHEL_HOURS, FORTUNE_MULT, TRACKS,
   ESCAPE_MULT, PRESTIGE_MULT,
 } from '../../../utils/turtle';
+
 import { ARTIFACTS } from '../../../utils/turtleArtifacts';
 import { GEAR_STATS } from '../../../utils/gearStats';
 import { GEAR_SLOTS_BY_ANIMAL, GEAR_SLOT_LABELS } from '../../../utils/animalGear';
@@ -178,6 +179,45 @@ export default function TurtleRules() {
       <p>
         Rougher roads turn them up more often, and he can find one even on a trip that
         went badly. A chest never holds something he has already got.
+      </p>
+
+      <h3>🧭 The grand roads</h3>
+      <p>
+        Three roads are measured in <strong>days</strong> rather than hours, and
+        he has to find them — and only once he already knows every other road
+        there is.
+      </p>
+      <table className="golf-card-table">
+        <thead><tr><th>Road</th><th>Out for</th><th>Risk at Shell 10</th></tr></thead>
+        <tbody>
+          {QUEST_TIERS.filter(q => q.grand).map(q => (
+            <tr key={q.id}>
+              <td>{q.icon} {q.name}</td>
+              <td>{q.hours} hours</td>
+              <td>{Math.round(q.mishapFloor * 100)}%+</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p>
+        They pay the <strong>biggest hauls in the game</strong> — a fully
+        upgraded turtle brings home over a million from the longest one. And
+        they are the only roads where <strong>nothing you buy makes them
+        safe</strong>: that risk column is a floor, not a starting point. No
+        amount of Shell and no piece of armour goes under it.
+      </p>
+      <p>
+        If he is taken, the locks are <strong>tighter than on any other road</strong>,
+        and freeing him pays the <em>smallest</em> multiple in the game rather
+        than the largest. That is on purpose. Everywhere else, being captured is
+        a chance at a big multiple; out here it is the thing to be afraid of —
+        the haul itself is the prize, and failing the escape means three days
+        for nothing.
+      </p>
+      <p>
+        Two other things are different out there: the <strong>daily wheel will
+        not shorten them</strong>, and <strong>nobody will rob him</strong> — no
+        other turtle travels that far.
       </p>
 
       <h3>Kit</h3>

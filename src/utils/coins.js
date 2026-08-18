@@ -7,7 +7,7 @@
  * to a cap. Coins are spent in the wagering games, the shop and the loot
  * boxes.
  */
-import { doc, getDoc, getDocs, onSnapshot, setDoc, updateDoc, increment, serverTimestamp, collection, query, limit } from 'firebase/firestore';
+import { doc, getDoc, getDocs, onSnapshot, setDoc, increment, serverTimestamp, collection, query, limit, runTransaction } from 'firebase/firestore';
 import { db } from '../firebase';
 import { isGuest } from './guest';
 import { logCoins, AUDIT_SOURCE } from './coinLog';
@@ -161,17 +161,36 @@ export function secondsUntilNextBonus() {
 
 /**
  * Claims today's streak-scaled coin bonus if it hasn't been claimed since
- * midnight CT: bonusForStreak(streak), where the streak extends by 1 when the
- * last claim was yesterday and resets to 1 on any gap. Returns
- * `{ claimed, amount, streak }`. Throws only on genuine failures (network
- * etc.) so callers can surface a retry message.
+ * midnight CT. Returns `{ claimed, amount, streak }`, or `{ claimed: false,
+ * reason }` — and throws only on genuine failures, so callers can tell a
+ * finished day apart from a broken one.
  *
- * Reads the current streak/date first (not a transaction — a plain read,
- * matching every other coin-adjusting helper here) so it knows how much to
- * grant; idempotency still comes from the rules themselves, which require
- * lastBonusDate to actually CHANGE, so a second claim on the same CT day is
- * rejected as permission-denied — which we translate to { claimed: false },
- * not an error, whether it's a genuine repeat or a race with another tab.
+ * ─────────────────────────────────────────────────────────────────────────
+ * THIS IS A TRANSACTION, AND IT HAS TO BE. It is the bug behind "my streak
+ * went back to 1".
+ * ─────────────────────────────────────────────────────────────────────────
+ *
+ * This used to be a plain `getDoc` followed by an `updateDoc`, with a comment
+ * saying a transaction was unnecessary because the rules enforce idempotency.
+ * The rules do — but idempotency was never the risk. The risk is that the
+ * value being WRITTEN is computed from the value that was READ.
+ *
+ * `getDoc` is allowed to answer out of the local cache. On a phone that has
+ * been shut in a pocket since yesterday — which is every phone this game is
+ * played on — that cached document can still say `lastBonusDate: three days
+ * ago, bonusStreak: 1`. The claim then computes "the streak is broken, start
+ * again at 1", writes bonusStreak: 1, and the rules WAVE IT THROUGH: resetting
+ * to 1 is always legal, and a 100-coin payout matches a day-1 streak exactly.
+ *
+ * Nothing errors. Nobody is told. A player on day fourteen taps Claim, gets
+ * 100 coins instead of 25,000, and their streak is gone — and every check that
+ * could have caught it agreed the write was valid, because on the numbers it
+ * was. It was computed from the wrong document.
+ *
+ * A transaction reads the committed server document, and re-runs if it moved
+ * under us. It also fails outright when offline rather than quietly serving a
+ * stale copy, which is the correct behaviour here: refusing to claim is a
+ * minute's annoyance, and claiming against a stale read costs two weeks.
  */
 export async function claimDailyBonus(uid, _retried = false) {
   // Every early return says WHY. They used to all answer a bare
@@ -183,21 +202,37 @@ export async function claimDailyBonus(uid, _retried = false) {
   if (isGuest()) return { claimed: false, reason: 'guest' };   // no balance to pay into
   const ref = doc(db, 'users', uid);
   try {
-    const snap = await getDoc(ref);
-    const data = snap.exists() ? snap.data() : {};
-    const streak = nextBonusStreak(data.lastBonusDate || null, data.bonusStreak || 0);
-    const amount = bonusForStreak(streak);
-    await updateDoc(ref, {
-      coins: increment(amount),
-      lastBonusDate: bonusDateStr(),
-      lastDailyBonusAt: serverTimestamp(),
-      bonusStreak: streak,
+    const out = await runTransaction(db, async (tx) => {
+      const snap = await tx.get(ref);
+      if (!snap.exists()) {
+        const e = new Error('No profile document');
+        e.code = 'not-found';
+        throw e;
+      }
+      const data = snap.data() || {};
+      const today = bonusDateStr();
+      // ALREADY CLAIMED IS DECIDED HERE, on the committed document, rather
+      // than inferred from a permission-denied further down. Those are not the
+      // same thing: every other reason a write can be refused looked identical
+      // to "you already claimed", so a genuine failure told the player their
+      // bonus was taken care of and quietly cost them the day — and with it,
+      // tomorrow's streak.
+      if (data.lastBonusDate === today) return { claimed: false, reason: 'already' };
+      const streak = nextBonusStreak(data.lastBonusDate || null, data.bonusStreak || 0);
+      const amount = bonusForStreak(streak);
+      tx.update(ref, {
+        coins: increment(amount),
+        lastBonusDate: today,
+        lastDailyBonusAt: serverTimestamp(),
+        bonusStreak: streak,
+      });
+      return { claimed: true, amount, streak };
     });
-    logCoins({ uid, source: 'dailyBonus', amount, detail: `Day ${streak} streak` });
-    return { claimed: true, amount, streak };
+    if (out.claimed) {
+      logCoins({ uid, source: 'dailyBonus', amount: out.amount, detail: `Day ${out.streak} streak` });
+    }
+    return out;
   } catch (err) {
-    // Already claimed today (the rules refuse a same-date rewrite) — done.
-    if (err?.code === 'permission-denied') return { claimed: false, reason: 'already' };
     // No profile doc yet: an update can't create one, and a claim-create
     // would violate the "new accounts start at exactly 100 coins" rule.
     // Create the plain starting doc, then retry the claim once.
@@ -205,6 +240,10 @@ export async function claimDailyBonus(uid, _retried = false) {
       await setDoc(ref, { coins: STARTING_COINS }, { merge: true });
       return claimDailyBonus(uid, true);
     }
+    // Everything else is a REAL failure and is thrown. It used to be swallowed
+    // as "already claimed", which is what turned one bad tap into a broken
+    // streak: the modal marked the day done, the write never landed, and the
+    // next day's claim found a gap and started again at 1.
     throw err;
   }
 }

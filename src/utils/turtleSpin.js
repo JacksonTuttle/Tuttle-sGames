@@ -108,9 +108,28 @@ export function msUntilSpin(turtle, now = Date.now()) {
  * thing a daily reward can do, and there are three separate ways to be
  * ineligible here.
  */
+/**
+ * The roads the wheel cannot touch, by tier id.
+ *
+ * WRITTEN OUT RATHER THAN IMPORTED, because turtle.js imports this file and the
+ * cycle back would be real. A test in turtleSpin's suite holds this list equal
+ * to turtle.js's GRAND_TIERS, so the duplication cannot rot.
+ *
+ * The reason is security before it is design. The rules bound a grand claim by
+ * the SHORTEST a grand road can legitimately take; twelve hours off a 36-hour
+ * road would cut that cooldown in half, and halving it doubles what a forged
+ * claim of the largest ceiling in the game is worth per day. It happens to be
+ * the right design call as well — a road built for people who cannot check in
+ * often should not be shortened by checking in.
+ */
+export const NO_WHEEL_TIERS = ['odyssey', 'sunless', 'leviathan'];
+
 export function spinBlockedReason(turtle, now = Date.now()) {
   if (!turtle) return 'No turtle yet';
   if (!turtle.quest) return 'Send him out first — the wheel takes time off a trip';
+  if (NO_WHEEL_TIERS.includes(turtle.quest.tier)) {
+    return 'The wheel does not reach the grand roads';
+  }
   if (turtle.quest.captured) return 'Get him out of the net first';
   if (msUntilSpin(turtle, now) > 0) return 'Already spun today';
   // A quest already due needs no help, and rushing it would waste the spin on

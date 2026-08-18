@@ -144,9 +144,20 @@ export default function GamesPage({ onOpenSettings }) {
     setClaimError('');
     try {
       const res = await claimDailyBonus(uid);
-      // Either we just claimed it, or it was already claimed (another
-      // device/tab) — both mean this modal is done for today.
-      markBonusHandled();
+      // THE DAY IS ONLY MARKED DONE WHEN IT REALLY IS DONE.
+      //
+      // This used to run unconditionally, one line above the check for whether
+      // anything had actually happened — and that is the second half of "my
+      // streak went back to 1". A claim that failed for any reason still shut
+      // the modal for the day, so `lastBonusDate` was never written; the next
+      // day's claim then saw a two-day gap and started the streak again at 1.
+      // One bad tap, one lost streak, and nothing on screen said so.
+      //
+      // 'already' still counts as done — it is decided against the committed
+      // document now, so it means the coins really are in the account.
+      if (res.claimed || res.reason === 'already' || res.reason === 'guest') {
+        markBonusHandled();
+      }
       if (res.claimed) {
         setJustClaimedAmount(res.amount ?? DAILY_BONUS_AMOUNT);
         setJustClaimed(true);
@@ -155,9 +166,13 @@ export default function GamesPage({ onOpenSettings }) {
         setClaimError('Guests don\u2019t have a coin balance — make an account and the daily bonus is yours.');
       } else if (res.reason === 'already') {
         setClaimError('Today\u2019s bonus is already claimed — it comes back at midnight.');
+      } else {
+        setClaimError("Couldn't claim the bonus just now — tap again.");
       }
     } catch {
-      setClaimError("Couldn't claim the bonus — check your connection and tap again.");
+      // Left claimable on purpose. Losing today's coins is a nuisance; losing
+      // today's coins AND the streak behind them is what people noticed.
+      setClaimError("Couldn't claim the bonus — check your connection and tap again. Your streak is safe until midnight.");
     } finally {
       setClaimBusy(false);
     }
@@ -310,7 +325,7 @@ export default function GamesPage({ onOpenSettings }) {
       )}
       {justClaimed && (
         <div className="games-coins-chip">
-          <span className="games-coins-just">🪙 +{justClaimedAmount} claimed!</span>
+          <span className="games-coins-just">🪙 +{justClaimedAmount.toLocaleString()} claimed!</span>
         </div>
       )}
 

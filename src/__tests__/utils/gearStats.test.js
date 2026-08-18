@@ -187,7 +187,10 @@ describe('the turtle actually wins more', () => {
   });
 
   it('TAKES FEWER MISHAPS WITH A BACK PIECE, AND NEVER NONE', () => {
-    const tier = TT.QUEST_TIERS[TT.QUEST_TIERS.length - 1];
+    // An ORDINARY road. The grand roads carry a mishap floor that armour is
+    // deliberately not allowed to get under — measuring gear against one of
+    // those would report that hardiness does nothing.
+    const tier = TT.QUEST_TIERS.filter(q => !q.grand).at(-1);
     const bare = TT.mishapChance(tier, MAXED_TURTLE);
     const armoured = TT.mishapChance(tier, MAXED_TURTLE, BEST_TURTLE);
     expect(armoured).toBeLessThan(bare);

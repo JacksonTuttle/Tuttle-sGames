@@ -62,7 +62,10 @@ export default function EscapeGame({ turtle, onFinish, onGiveUp, equipped }) {
   // time React feels like it, and would silently move the target.
   const [zones] = useState(() => Array.from(
     { length: ESCAPE_LOCKS },
-    (_, i) => escapeZoneAt(i, shell, Math.random(), equipped),
+    // The grand roads pass a lockScale, which narrows every target. Read off
+    // the tier the same way the reward is, so a road cannot be hard to escape
+    // and cheap to escape from at the same time.
+    (_, i) => escapeZoneAt(i, shell, Math.random(), equipped, tier?.lockScale),
   ));
   const zoneOf = (i) => zones[Math.min(i, ESCAPE_LOCKS - 1)];
   const zone = zoneOf(lock);

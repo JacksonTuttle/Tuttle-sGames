@@ -127,6 +127,9 @@ const ceilingOf = (name) => {
 };
 const MAX_QUEST = ceilingOf('isValidTurtleQuest');
 const MAX_ESC = ceilingOf('isValidTurtleEscape');
+const MAX_GRAND = ceilingOf('isValidTurtleGrandQuest');
+const GRAND_COOLDOWN = Number(
+  /duration\.value\((\d+), 's'\)/.exec(ruleBody('isValidTurtleGrandQuest'))[1]);
 const MAX_COLL = ceilingOf('isValidTurtleCollect');
 const MAX_BATTLE = Number(/dCoins <= (\d+)/.exec(ruleBody('isValidTurtleBattle'))[1]);
 // SCOPED TO THEIR OWN RULE BODIES, and that is not fussiness. This read the
@@ -1857,6 +1860,86 @@ describe('the turtle', () => {
       await seed('users', PLAYER, { coins: 500, ttEscapeAt: agoSeconds(30000) });
       expect(await attempt(as(PLAYER), 'users', PLAYER, {
         coins: increment(MAX_ESC + 1), ttEscapeAt: serverTimestamp(),
+      })).toBe('denied');
+    });
+
+    // ── THE GRAND ROADS ────────────────────────────────────────────────────
+    //
+    // 36, 48 and 72 hours, and the biggest ceiling in the game. The whole
+    // reason they have a clause of their own is that a rule cannot tell which
+    // road a coin write came from: folded into the ordinary quest clause, that
+    // ceiling would have gone from 197,250 to 2,367,000 — and THAT is the one
+    // a forger reaches every eighty minutes.
+    //
+    // So the two things worth testing are that the big number is reachable at
+    // all, and that it is chained to a clock measured in days.
+
+    it('pays a grand haul, on a clock measured in days', async () => {
+      await seed('users', PLAYER, { coins: 500, ttGrandAt: agoSeconds(GRAND_COOLDOWN + 60) });
+      expect(await attempt(as(PLAYER), 'users', PLAYER, {
+        coins: increment(MAX_GRAND), ttGrandAt: serverTimestamp(),
+      })).toBe('allowed');
+    });
+
+    it('WILL NOT PAY A SECOND ONE ON THE ORDINARY QUEST CLOCK', async () => {
+      // The point of the whole split. Eighty minutes is plenty for a Great
+      // Voyage claim and nowhere near enough for a road that takes a day and a
+      // half at full Speed.
+      await seed('users', PLAYER, { coins: 500, ttGrandAt: agoSeconds(4800) });
+      expect(await attempt(as(PLAYER), 'users', PLAYER, {
+        coins: increment(MAX_GRAND), ttGrandAt: serverTimestamp(),
+      })).toBe('denied');
+      // Nor six hours, which is what the escape clause allows.
+      await seed('users', PLAYER, { coins: 500, ttGrandAt: agoSeconds(21600) });
+      expect(await attempt(as(PLAYER), 'users', PLAYER, {
+        coins: increment(MAX_GRAND), ttGrandAt: serverTimestamp(),
+      })).toBe('denied');
+    });
+
+    it('refuses a grand haul bigger than the longest road could pay', async () => {
+      await seed('users', PLAYER, { coins: 500, ttGrandAt: agoSeconds(GRAND_COOLDOWN + 60) });
+      expect(await attempt(as(PLAYER), 'users', PLAYER, {
+        coins: increment(MAX_GRAND + 1), ttGrandAt: serverTimestamp(),
+      })).toBe('denied');
+    });
+
+    it('DID NOT LET THE GRAND CEILING LEAK INTO THE FAST CLAUSES', async () => {
+      // The failure this whole design exists to prevent, and the one that would
+      // be invisible: everything would still work, and every player in the game
+      // would quietly be able to mint twelve times more per eighty minutes.
+      expect(MAX_GRAND).toBeGreaterThan(MAX_QUEST * 5);
+      await seed('users', PLAYER, { coins: 500, ttQuestAt: agoSeconds(9000) });
+      expect(await attempt(as(PLAYER), 'users', PLAYER, {
+        coins: increment(MAX_QUEST + 1), ttQuestAt: serverTimestamp(),
+      })).toBe('denied');
+      await seed('users', PLAYER, { coins: 500, ttEscapeAt: agoSeconds(30000) });
+      expect(await attempt(as(PLAYER), 'users', PLAYER, {
+        coins: increment(MAX_ESC + 1), ttEscapeAt: serverTimestamp(),
+      })).toBe('denied');
+      // And a grand-sized payout cannot simply be stamped on the fast fields.
+      await seed('users', PLAYER, { coins: 500, ttQuestAt: agoSeconds(9000) });
+      expect(await attempt(as(PLAYER), 'users', PLAYER, {
+        coins: increment(MAX_GRAND), ttQuestAt: serverTimestamp(),
+      })).toBe('denied');
+    });
+
+    it('LETS A TURTLE SET OUT ON A THREE-DAY ROAD', async () => {
+      // The tier whitelist and the length bound both had to widen, and a quest
+      // start refused by either is a button that does nothing.
+      await seed('turtles', PLAYER, {
+        ownerUid: PLAYER, name: 'Shelly', fortune: 1, speed: 1, shell: 1, satchel: 1,
+        quest: null,
+      });
+      expect(await attempt(as(PLAYER), 'turtles', PLAYER, {
+        quest: { tier: 'leviathan', startedAt: serverTimestamp(), ms: 259200000 },
+      })).toBe('allowed');
+      // And still refuses a road it has never heard of.
+      await seed('turtles', PLAYER, {
+        ownerUid: PLAYER, name: 'Shelly', fortune: 1, speed: 1, shell: 1, satchel: 1,
+        quest: null,
+      });
+      expect(await attempt(as(PLAYER), 'turtles', PLAYER, {
+        quest: { tier: 'nowhere', startedAt: serverTimestamp(), ms: 259200000 },
       })).toBe('denied');
     });
 

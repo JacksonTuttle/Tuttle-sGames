@@ -512,11 +512,19 @@ export default function TurtleTycoonGame() {
         ) : (
           <div className={`tt-board${lit('board')}`}>
             {board.map(tier => (
-              <button key={tier.id} className="tt-quest-card" disabled={busy}
+              <button key={tier.id}
+                className={`tt-quest-card${tier.grand ? ' tt-grand' : ''}`} disabled={busy}
                 onClick={() => setConfirmTier(tier)}>
                 <span className="tt-quest-icon">{tier.icon}</span>
                 <div className="tt-quest-body">
-                  <div className="tt-quest-name">{tier.name}</div>
+                  <div className="tt-quest-name">
+                    {tier.name}
+                    {/* A three-day road with a coin flip attached has to LOOK
+                        different from a morning on the reef. The numbers below
+                        say so too, but a row of near-identical cards is read as
+                        a row of near-identical cards. */}
+                    {tier.grand && <span className="tt-grand-tag">GRAND</span>}
+                  </div>
                   <div className="tt-quest-desc">{tier.desc}</div>
                   <div className="tt-quest-stats">
                     <span>⏱ {human(questDuration(tier, turtle))}</span>
@@ -529,6 +537,13 @@ export default function TurtleTycoonGame() {
             <div className="tt-note tt-board-note">
               The board deals a new hand every time he comes home. Risk is the chance
               of a mishap on the road — he still comes back, just lighter.
+              {board.some(tier => tier.grand) && (
+                <> <b>The GRAND roads are days long and genuinely dangerous:</b> no
+                  Shell and no armour drops their risk, the locks are tighter if he is
+                  taken, the daily wheel will not shorten them and nobody is out there
+                  to rob him. Get him out and it is the biggest haul in the game;
+                  do not, and it is three days for nothing.</>
+              )}
             </div>
           </div>
         )

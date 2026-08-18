@@ -29,6 +29,7 @@ vi.mock('firebase/firestore', () => ({
 }));
 
 const t = await import('../../utils/turtle');
+const spin = await import('../../utils/turtleSpin');
 
 const HOUR = 3600000;
 const turtle = (over = {}) => ({
@@ -74,12 +75,48 @@ describe('what a turtle is worth', () => {
     expect(t.ratePerHour(maxed()) * 24).toBeLessThan(1000000);
   });
 
-  it('pays about the same per hour whichever quest you take', () => {
+  it('pays about the same per hour whichever ORDINARY quest you take', () => {
     // The long trips are for people who cannot check in often, NOT a strictly
     // better choice. If a 24h quest paid double per hour, nobody would ever
     // take a short one and three quarters of the board would be decoration.
-    const rates = t.QUEST_TIERS.map(tier => t.questHaul(tier, turtle()) / tier.hours);
+    const rates = t.QUEST_TIERS.filter(q => !q.grand)
+      .map(tier => t.questHaul(tier, turtle()) / tier.hours);
     expect(Math.max(...rates) / Math.min(...rates)).toBeLessThan(1.5);
+  });
+
+  it('PAYS THE GRAND ROADS MORE PER HOUR, because they can pay nothing at all', () => {
+    // The one place the rule above is deliberately broken. A road where a
+    // maxed turtle is taken more than half the time and can fail his way out
+    // of it has to pay a premium, or nobody sane walks it.
+    const rate = (tier) => t.questHaul(tier, turtle()) / tier.hours;
+    const epic = rate(t.tierById('epic'));
+    for (const q of t.QUEST_TIERS.filter(x => x.grand)) {
+      expect(rate(q), `${q.id} pays no better per hour than a Great Voyage`)
+        .toBeGreaterThan(epic);
+      // And not so much better that the rest of the board is decoration —
+      // three days of waiting has to be a gamble, not a strictly better plan.
+      expect(rate(q), `${q.id} makes every other road pointless`)
+        .toBeLessThan(epic * 2.5);
+    }
+  });
+
+  it('MAKES THE GRAND ROADS RISKIER THAN ANYTHING SHELL CAN FIX', () => {
+    // The whole premise. Without the floor, a maxed turtle at Shell 10 sits on
+    // a 4% base and even four times the risk leaves him safer on a three-day
+    // road than a rank-1 turtle is on a two-hour one.
+    const best = maxed();
+    const worstOrdinary = Math.max(...t.QUEST_TIERS.filter(q => !q.grand)
+      .map(q => t.mishapChance(q, best)));
+    for (const q of t.QUEST_TIERS.filter(x => x.grand)) {
+      expect(t.mishapChance(q, best), `${q.id} is not risky for a maxed turtle`)
+        .toBeGreaterThan(worstOrdinary * 3);
+    }
+    // Over half the time on the longest road, for the best turtle in the game.
+    expect(t.mishapChance(t.tierById('leviathan'), best)).toBeGreaterThan(0.5);
+    // And gear cannot buy its way out of it either.
+    const armoured = t.mishapChance(t.tierById('leviathan'), best,
+      { turtleBody: 'tg_body_void' });
+    expect(armoured).toBe(t.mishapChance(t.tierById('leviathan'), best));
   });
 
   it('makes the long trips riskier, which is what really separates them', () => {
@@ -220,14 +257,20 @@ describe('the satchel', () => {
 
 describe('the quest clock', () => {
   it('asks for a length the rules will accept, for every tier and rank', () => {
-    // The rule bounds `ms` to between 80 minutes and 24 hours, because it
+    // The rule bounds `ms` between 80 minutes and three days, because it
     // cannot know a turtle's Speed. A tier or a curve that fell outside would
-    // make that quest unsendable.
+    // make that quest unsendable — READ OUT OF THE RULES rather than typed, so
+    // a road added here without widening the bound there fails loudly instead
+    // of shipping as a button that does nothing.
+    const rules = fs.readFileSync('firestore.rules', 'utf8');
+    const body = /function isTurtleQuestStart\(\)[\s\S]*?\n {4}\}/.exec(rules)[0];
+    const lo = Number(/get\('ms', 0\) >= (\d+)/.exec(body)[1]);
+    const hi = Number(/get\('ms', 0\) <= (\d+)/.exec(body)[1]);
     for (const tier of t.QUEST_TIERS) {
       for (const rank of [1, 5, 10]) {
         const ms = t.questDuration(tier, turtle({ speed: rank }));
-        expect(ms, `${tier.id} at speed ${rank}`).toBeGreaterThanOrEqual(4896000);
-        expect(ms, `${tier.id} at speed ${rank}`).toBeLessThanOrEqual(86400000);
+        expect(ms, `${tier.id} at speed ${rank}`).toBeGreaterThanOrEqual(lo);
+        expect(ms, `${tier.id} at speed ${rank}`).toBeLessThanOrEqual(hi);
       }
     }
   });
@@ -257,8 +300,16 @@ describe('the quest clock', () => {
 
   it('never asks for a haul the security rule will refuse', () => {
     for (const tier of t.QUEST_TIERS) {
-      expect(t.questHaul(tier, maxed())).toBeLessThanOrEqual(t.MAX_QUEST_HAUL);
+      const ceiling = tier.grand ? t.MAX_GRAND_HAUL : t.MAX_QUEST_HAUL;
+      expect(t.questHaul(tier, maxed()), `${tier.id}`).toBeLessThanOrEqual(ceiling);
     }
+    // The ordinary ceiling must NOT have crept up to hold a grand haul. That is
+    // the whole reason grand roads have a stamp of their own — this ceiling is
+    // the one a forger reaches every eighty minutes.
+    expect(t.MAX_QUEST_HAUL).toBeLessThan(t.MAX_GRAND_HAUL);
+    expect(t.MAX_QUEST_HAUL).toBe(Math.max(...t.QUEST_TIERS.filter(q => !q.grand)
+      .map(q => Math.round(q.haul * t.FORTUNE_MULT[t.MAX_RANK - 1]
+        * t.PRESTIGE_MULT[t.MAX_PRESTIGE]))));
   });
 });
 
@@ -328,21 +379,57 @@ describe('being captured, and getting out', () => {
 
   it('pays more for the roads that are more likely to take him', () => {
     // Risk and reward have to move together or the quest board is not a choice.
-    const mult = t.QUEST_TIERS.map(tr => t.ESCAPE_MULT[tr.id]);
+    const mult = t.QUEST_TIERS.filter(q => !q.grand).map(tr => t.ESCAPE_MULT[tr.id]);
     expect(mult).toEqual([...mult].sort((a, b) => a - b));
+  });
+
+  it('INVERTS THAT ON THE GRAND ROADS, deliberately and for a reason', () => {
+    // The multiple rises with length everywhere else because capture is rare.
+    // On a road where a maxed turtle is taken more than half the time, a rising
+    // multiple would make being captured BETTER than a clean run — the player
+    // would be hoping for the thing meant to frighten them, and "high risk"
+    // would mean a jackpot with extra steps. The smallest multiple in the game
+    // is what keeps the haul the prize and the road the gamble.
+    const smallest = Math.min(...Object.values(t.ESCAPE_MULT));
+    for (const q of t.QUEST_TIERS.filter(x => x.grand)) {
+      expect(t.ESCAPE_MULT[q.id], `${q.id} pays a premium for being caught`)
+        .toBe(smallest);
+    }
+    // The invariant the ordinary roads still keep: a scraped rescue must never
+    // pay less than simply not being caught, or the event is a punishment with
+    // extra steps.
+    expect(smallest * Math.min(...t.ESCAPE_GRADE)).toBeGreaterThan(1);
+  });
+
+  it('MAKES THE GRAND LOCKS NARROWER, so a capture can really cost him', () => {
+    // A high capture chance alone is not risk. A maxed turtle picks an ordinary
+    // lock most times, so without this being taken would just be a detour.
+    for (const q of t.QUEST_TIERS.filter(x => x.grand)) {
+      for (const lock of [0, 1, 2]) {
+        expect(t.escapeZone(lock, 10, null, q.lockScale),
+          `${q.id} lock ${lock} is no harder than an ordinary road`)
+          .toBeLessThan(t.escapeZone(lock, 10));
+      }
+    }
+    // Narrower with each road, like everything else about them.
+    const width = (q) => t.escapeZone(0, 10, null, t.tierById(q).lockScale);
+    expect(width('leviathan')).toBeLessThan(width('sunless'));
+    expect(width('sunless')).toBeLessThan(width('odyssey'));
   });
 
   it('never asks for more than the security rule allows', () => {
     for (const tr of t.QUEST_TIERS) {
-      expect(t.escapeReward(tr, maxed(), 0)).toBeLessThanOrEqual(t.MAX_ESCAPE);
+      const ceiling = tr.grand ? t.MAX_GRAND_ESCAPE : t.MAX_ESCAPE;
+      expect(t.escapeReward(tr, maxed(), 0), `${tr.id}`).toBeLessThanOrEqual(ceiling);
     }
     // Derived, not restated: pinning the literal here only asserted that
     // somebody had typed the same number twice, and it moves every time the
     // prestige ladder or the Fortune curve does. What matters is that the
     // rules carry the SAME derived number, which is the drift check below.
-    expect(t.MAX_ESCAPE).toBe(Math.round(Math.max(...t.QUEST_TIERS.map(
-      tr => tr.haul * t.FORTUNE_MULT[t.MAX_RANK - 1]
-        * t.PRESTIGE_MULT[t.MAX_PRESTIGE] * (t.ESCAPE_MULT[tr.id] || 2)))));
+    expect(t.MAX_ESCAPE).toBe(Math.round(Math.max(
+      ...t.QUEST_TIERS.filter(q => !q.grand).map(
+        tr => tr.haul * t.FORTUNE_MULT[t.MAX_RANK - 1]
+          * t.PRESTIGE_MULT[t.MAX_PRESTIGE] * (t.ESCAPE_MULT[tr.id] || 2)))));
   });
 
   it('gives a better Shell a wider gap to aim at', () => {
@@ -739,8 +826,10 @@ describe('prestige', () => {
     const best = topped({ prestige: t.MAX_PRESTIGE });
     expect(t.pendingCoins(best, Date.now() - 30 * 24 * HOUR)).toBeLessThanOrEqual(t.MAX_COLLECT);
     for (const tier of t.QUEST_TIERS) {
-      expect(t.questHaul(tier, best)).toBeLessThanOrEqual(t.MAX_QUEST_HAUL);
-      expect(t.escapeReward(tier, best, 0)).toBeLessThanOrEqual(t.MAX_ESCAPE);
+      expect(t.questHaul(tier, best), `${tier.id} haul`)
+        .toBeLessThanOrEqual(tier.grand ? t.MAX_GRAND_HAUL : t.MAX_QUEST_HAUL);
+      expect(t.escapeReward(tier, best, 0), `${tier.id} escape`)
+        .toBeLessThanOrEqual(tier.grand ? t.MAX_GRAND_ESCAPE : t.MAX_ESCAPE);
     }
   });
 
@@ -855,17 +944,96 @@ describe('finding new roads', () => {
     expect(rate(['reef'])).toBeLessThan(rate([]));
   });
 
-  it('MOVES NO CEILING, which is why they fit between the old roads', () => {
-    // The reason the new hauls and lengths are where they are. If one of them
-    // ever became the dearest or the longest, every ceiling in firestore.rules
-    // would have to rise with it.
-    const dearest = Math.max(...t.QUEST_TIERS.map(q => q.haul));
-    expect(dearest).toBe(t.tierById('epic').haul);
-    for (const q of t.QUEST_TIERS) {
+  it('MOVES NO ORDINARY CEILING, which is why they fit between the old roads', () => {
+    // The reason the found hauls and lengths are where they are. If one of them
+    // ever became the dearest or the longest ORDINARY road, every ceiling in
+    // firestore.rules would have to rise with it — and those are the ceilings a
+    // forger reaches every eighty minutes.
+    const ordinary = t.QUEST_TIERS.filter(q => !q.grand);
+    expect(Math.max(...ordinary.map(q => q.haul))).toBe(t.tierById('epic').haul);
+    for (const q of ordinary) {
       expect(q.hours, `${q.id} is longer than a Great Voyage`).toBeLessThanOrEqual(24);
       expect(q.hours, `${q.id} is shorter than a Short Trip`).toBeGreaterThanOrEqual(2);
+    }
+    for (const q of t.QUEST_TIERS) {
       expect(t.ESCAPE_MULT[q.id], `${q.id} has no escape multiple`).toBeGreaterThan(0);
     }
+  });
+
+  it('KEEPS THE GRAND ROADS OFF EVERY EXISTING CEILING', () => {
+    // The trade the whole feature rests on. A grand haul is worth six times the
+    // dearest ordinary one; if any of these four numbers moved to hold it, the
+    // increase would be paid by every account in the game on the FAST clocks.
+    expect(t.MAX_QUEST_HAUL).toBe(197250);
+    expect(t.MAX_ESCAPE).toBe(1183500);
+    expect(t.MAX_STEAL).toBe(197250);
+    expect(t.MAX_COLLECT).toBe(78912);
+  });
+
+  it('BOUNDS THE GRAND CLAIM BY THE SHORTEST GRAND ROAD', () => {
+    // The cooldown IS the security here, so it has to be the shortest a grand
+    // road can legitimately take — no less, or an honest maxed turtle is
+    // refused; no more, or a forger gets a second helping.
+    const shortest = Math.min(...t.QUEST_TIERS.filter(q => q.grand).map(q => q.hours));
+    const fastestMs = t.questDuration(
+      t.QUEST_TIERS.find(q => q.grand && q.hours === shortest),
+      { shell: 10, speed: 10, fortune: 10, satchel: 10 });
+    // At or just under, never over: a cooldown longer than the road refuses an
+    // honest maxed turtle, and one much shorter hands a forger a free second
+    // helping. The floor in GRAND_COOLDOWN_S leaves at most a second of slack,
+    // and it leans the safe way.
+    expect(t.GRAND_COOLDOWN_S * 1000).toBeLessThanOrEqual(fastestMs);
+    expect(t.GRAND_COOLDOWN_S * 1000).toBeGreaterThanOrEqual(fastestMs - 1000);
+
+    const rules = fs.readFileSync('firestore.rules', 'utf8');
+    const body = /function isValidTurtleGrandQuest\([\s\S]*?\n {4}\}/.exec(rules)[0];
+    expect(body, 'the rules cooldown drifted from the shortest grand road')
+      .toContain(`duration.value(${t.GRAND_COOLDOWN_S}, 's')`);
+    expect(body, 'the rules ceiling drifted from the grand escape')
+      .toContain(`dCoins <= ${t.MAX_GRAND_ESCAPE}`);
+  });
+
+  it('CANNOT BE RUSHED BY THE WHEEL — the cooldown depends on it', () => {
+    // Twelve hours off a 36-hour road halves the clock the rules lean on, which
+    // doubles what a forged claim of the largest ceiling in the game is worth.
+    for (const q of t.QUEST_TIERS.filter(x => x.grand)) {
+      expect(spin.NO_WHEEL_TIERS, `${q.id} can still be rushed`).toContain(q.id);
+      expect(spin.canSpin({ quest: { tier: q.id, startedAt: { toMillis: () => 0 }, ms: 1 } }))
+        .toBe(false);
+    }
+    // The duplicated list cannot rot: turtleSpin cannot import turtle.js
+    // without a cycle, so this is what holds the two equal.
+    expect([...spin.NO_WHEEL_TIERS].sort()).toEqual([...t.GRAND_TIERS].sort());
+  });
+
+  it('SENDS NOBODY OUT TO MEET HIM ON A GRAND ROAD', () => {
+    // No battles out there, which is what keeps MAX_STEAL where it is — and
+    // avoids a robbery where the loser drops a million and the thief is capped
+    // at a fifth of it.
+    for (const q of t.QUEST_TIERS.filter(x => x.grand)) {
+      expect(t.encounterChance(q), `${q.id} still meets other turtles`).toBe(0);
+    }
+    for (const q of t.QUEST_TIERS.filter(x => !x.grand)) {
+      expect(t.encounterChance(q), `${q.id} stopped meeting anybody`).toBeGreaterThan(0);
+    }
+  });
+
+  it('IS FOUND LAST, after every ordinary road is already known', () => {
+    // A three-day road turning up for a new player is a quest they cannot
+    // survive and cannot cancel, and it reads as the game breaking.
+    const someOrdinaryLeft = { roads: ['reef'] };
+    for (let i = 0; i < 3000; i++) {
+      const found = t.findRoad(t.tierById('epic'), someOrdinaryLeft, mulberryish(i));
+      if (found) expect(t.GRAND_TIERS, 'a grand road arrived too early').not.toContain(found);
+    }
+    // And once they are all known, the grand ones do turn up.
+    const allOrdinary = { roads: t.FINDABLE_TIERS.filter(id => !t.GRAND_TIERS.includes(id)) };
+    let sawGrand = false;
+    for (let i = 0; i < 3000; i++) {
+      const found = t.findRoad(t.tierById('epic'), allOrdinary, mulberryish(i));
+      if (found && t.GRAND_TIERS.includes(found)) sawGrand = true;
+    }
+    expect(sawGrand, 'the grand roads can never be found at all').toBe(true);
   });
 
   it('THE RULES KNOW EVERY ROAD, or starting one would be refused', () => {

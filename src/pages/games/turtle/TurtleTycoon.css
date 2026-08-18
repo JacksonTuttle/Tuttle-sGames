@@ -843,3 +843,28 @@
 .tt-tabs .tt-tab { flex: 1 1 20%; min-width: 0; font-size: 0.82rem; padding: 10px 4px; }
 .hunt { display: flex; flex-direction: column; }
 .hunt-views { display: flex; gap: 8px; margin-bottom: 12px; }
+
+
+/* THE GRAND ROADS. Not a colour swap for flavour — a card offering a
+   seventy-two hour commitment with a coin flip attached must not be scannable
+   as the same thing as a two-hour trip, and the numbers alone do not carry
+   that when six cards sit in a column. */
+.tt-quest-card.tt-grand {
+  border-color: rgba(200, 107, 255, 0.55);
+  background:
+    linear-gradient(135deg, rgba(122, 60, 168, 0.22), rgba(0, 0, 0, 0.28));
+  box-shadow: 0 0 0 1px rgba(200, 107, 255, 0.16) inset;
+}
+.tt-grand-tag {
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(200, 107, 255, 0.22);
+  border: 1px solid rgba(200, 107, 255, 0.5);
+  color: #e3c2ff;
+  font-size: 0.56rem;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  vertical-align: middle;
+}
+.tt-quest-card.tt-grand .tt-risk { color: #ff9db0; font-weight: 800; }

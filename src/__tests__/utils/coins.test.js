@@ -14,6 +14,21 @@ const mockSetDoc = vi.fn();
 const mockUpdateDoc = vi.fn();
 const mockOnSnapshot = vi.fn();
 
+/**
+ * The transaction, standing in for the real one.
+ *
+ * `txGet` is what the CLAIM reads and `mockGetDoc` is what a plain cached read
+ * would return, and they are deliberately separate handles. That separation is
+ * the whole point of the mock: it is what lets a test hand the transaction the
+ * committed document and hand `getDoc` a stale one, and then check which of the
+ * two the streak was computed from. With one shared handle the bug that started
+ * all this would be untestable.
+ */
+const txGet = vi.fn();
+const txUpdate = vi.fn();
+const mockRunTransaction = vi.fn(async (_db, fn) =>
+  fn({ get: txGet, update: txUpdate }));
+
 vi.mock('firebase/firestore', () => ({
   doc: vi.fn((_db, col, id) => ({ _col: col, _id: id })),
   getDoc: (...args) => mockGetDoc(...args),
@@ -22,7 +37,20 @@ vi.mock('firebase/firestore', () => ({
   increment: vi.fn((n) => ({ _increment: n })),
   onSnapshot: (...args) => mockOnSnapshot(...args),
   serverTimestamp: vi.fn(() => 'SERVER_TS'),
+  runTransaction: (...args) => mockRunTransaction(...args),
 }));
+
+/** A committed user document for the transaction to read. */
+const committed = (data) => txGet.mockResolvedValue(
+  { exists: () => data !== null, data: () => data || {} });
+
+/** Yesterday, in the same Central-Time terms the streak is measured in. */
+const yesterdayStr = () => {
+  const [y, m, d] = coins.bonusDateStr().split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  dt.setUTCDate(dt.getUTCDate() - 1);
+  return dt.toISOString().slice(0, 10);
+};
 
 beforeEach(() => vi.clearAllMocks());
 afterEach(() => vi.restoreAllMocks());
@@ -65,11 +93,10 @@ describe('canClaimDailyBonus / secondsUntilNextBonus', () => {
 
 describe('claimDailyBonus', () => {
   it('claims +100 with today stamped and a fresh streak of 1 when there is no prior claim', async () => {
-    mockGetDoc.mockResolvedValue({ exists: () => false, data: () => ({}) });
-    mockUpdateDoc.mockResolvedValue();
+    committed({});
     const result = await coins.claimDailyBonus('uid1');
     expect(result).toEqual({ claimed: true, amount: 100, streak: 1 });
-    expect(mockUpdateDoc).toHaveBeenCalledWith(
+    expect(txUpdate).toHaveBeenCalledWith(
       expect.anything(),
       {
         coins: { _increment: 100 },
@@ -81,15 +108,10 @@ describe('claimDailyBonus', () => {
   });
 
   it('extends the streak (and scales the payout) when the last claim was yesterday', async () => {
-    const [y, m, d] = coins.bonusDateStr().split('-').map(Number);
-    const yesterday = new Date(Date.UTC(y, m - 1, d));
-    yesterday.setUTCDate(yesterday.getUTCDate() - 1);
-    const yesterdayStr = yesterday.toISOString().slice(0, 10);
-    mockGetDoc.mockResolvedValue({ exists: () => true, data: () => ({ lastBonusDate: yesterdayStr, bonusStreak: 2 }) });
-    mockUpdateDoc.mockResolvedValue();
+    committed({ lastBonusDate: yesterdayStr(), bonusStreak: 2 });
     const result = await coins.claimDailyBonus('uid1');
     expect(result).toEqual({ claimed: true, amount: 400, streak: 3 });
-    expect(mockUpdateDoc).toHaveBeenCalledWith(
+    expect(txUpdate).toHaveBeenCalledWith(
       expect.anything(),
       {
         coins: { _increment: 400 },
@@ -101,21 +123,57 @@ describe('claimDailyBonus', () => {
   });
 
   it('resets the streak to 1 when the last claim was not yesterday', async () => {
-    mockGetDoc.mockResolvedValue({ exists: () => true, data: () => ({ lastBonusDate: '2020-01-01', bonusStreak: 9 }) });
-    mockUpdateDoc.mockResolvedValue();
+    committed({ lastBonusDate: '2020-01-01', bonusStreak: 9 });
     const result = await coins.claimDailyBonus('uid1');
     expect(result).toEqual({ claimed: true, amount: 100, streak: 1 });
   });
 
-  it('treats a rules rejection (already claimed today) as claimed:false, not an error', async () => {
-    mockGetDoc.mockResolvedValue({ exists: () => false, data: () => ({}) });
-    mockUpdateDoc.mockRejectedValue({ code: 'permission-denied' });
+  it('READS THE COMMITTED DOCUMENT, NOT A CACHED ONE — the streak-reset bug', async () => {
+    // THE REPORT: "people's daily streak has gone away and went back to 1."
+    //
+    // `getDoc` is allowed to answer out of the local cache, and on a phone that
+    // has been in a pocket since yesterday it does. The old claim read it,
+    // found a document saying the streak was long dead, wrote bonusStreak: 1 —
+    // and every check agreed, because resetting to 1 is always legal and a
+    // 100-coin payout matches a day-1 streak exactly. A player on day fourteen
+    // got 100 coins instead of 25,000 and lost two weeks, silently.
+    //
+    // So: the cache says the streak is broken, the server says it is alive on
+    // day 7. The claim has to believe the server.
+    mockGetDoc.mockResolvedValue({
+      exists: () => true, data: () => ({ lastBonusDate: '2020-01-01', bonusStreak: 1 }),
+    });
+    committed({ lastBonusDate: yesterdayStr(), bonusStreak: 7 });
+
     const result = await coins.claimDailyBonus('uid1');
-    // And it says WHY. A bare `claimed: false` gave the caller nothing to
-    // show, so tapping Claim after already claiming on another device closed
-    // the modal and did nothing visible — which is what "I couldn't claim my
-    // daily coins" looked like from the outside.
-    expect(result).toEqual({ claimed: false, reason: 'already' });
+    expect(result, 'the claim was computed from the stale cached document')
+      .toEqual({ claimed: true, amount: 12800, streak: 8 });
+    expect(txUpdate).toHaveBeenCalledWith(expect.anything(),
+      expect.objectContaining({ bonusStreak: 8 }));
+    // And the plain read is not consulted at all on this path any more.
+    expect(mockGetDoc).not.toHaveBeenCalled();
+    expect(mockUpdateDoc).not.toHaveBeenCalled();
+  });
+
+  it('DECIDES "ALREADY CLAIMED" FROM THE DOCUMENT, not from a refusal', async () => {
+    // These were the same outcome before, and that is the other half of the
+    // bug. Every way a write could be refused reported back as "you already
+    // claimed", so a real failure told the player their bonus was safely
+    // banked, the modal shut for the day, `lastBonusDate` was never written —
+    // and the next day found a gap and started the streak again at 1.
+    committed({ lastBonusDate: coins.bonusDateStr(), bonusStreak: 4 });
+    expect(await coins.claimDailyBonus('uid1')).toEqual({ claimed: false, reason: 'already' });
+    expect(txUpdate, 'it wrote anyway').not.toHaveBeenCalled();
+  });
+
+  it('DOES NOT CALL A REFUSED WRITE "ALREADY CLAIMED"', async () => {
+    // The inverted half of the case above. A permission-denied on a day that
+    // has NOT been claimed is a genuine failure and has to reach the caller as
+    // one, so the modal stays open and the day is not silently burned.
+    committed({ lastBonusDate: yesterdayStr(), bonusStreak: 4 });
+    mockRunTransaction.mockRejectedValueOnce({ code: 'permission-denied' });
+    await expect(coins.claimDailyBonus('uid1'))
+      .rejects.toMatchObject({ code: 'permission-denied' });
   });
 
   it('says why when a guest taps claim, rather than silently doing nothing', async () => {
@@ -131,21 +189,31 @@ describe('claimDailyBonus', () => {
   });
 
   it('creates the starting profile doc then retries when no doc exists', async () => {
-    mockGetDoc.mockResolvedValue({ exists: () => false, data: () => ({}) });
-    mockUpdateDoc
-      .mockRejectedValueOnce({ code: 'not-found' })
-      .mockResolvedValueOnce();
+    txGet
+      .mockResolvedValueOnce({ exists: () => false, data: () => ({}) })
+      .mockResolvedValueOnce({ exists: () => true, data: () => ({ coins: 100 }) });
     mockSetDoc.mockResolvedValue();
     const result = await coins.claimDailyBonus('uid1');
     expect(result).toEqual({ claimed: true, amount: 100, streak: 1 });
     expect(mockSetDoc).toHaveBeenCalledWith(expect.anything(), { coins: coins.STARTING_COINS }, { merge: true });
-    expect(mockUpdateDoc).toHaveBeenCalledTimes(2);
+    expect(mockRunTransaction).toHaveBeenCalledTimes(2);
   });
 
   it('rethrows genuine failures so the UI can show a retry message', async () => {
-    mockGetDoc.mockResolvedValue({ exists: () => false, data: () => ({}) });
-    mockUpdateDoc.mockRejectedValue({ code: 'unavailable' });
+    committed({});
+    mockRunTransaction.mockRejectedValueOnce({ code: 'unavailable' });
     await expect(coins.claimDailyBonus('uid1')).rejects.toMatchObject({ code: 'unavailable' });
+  });
+
+  it('REFUSES TO GUESS WHEN IT CANNOT REACH THE SERVER', async () => {
+    // The design call worth stating: a transaction fails offline rather than
+    // serving a cached copy. That is the RIGHT trade here — not claiming today
+    // costs a minute's annoyance, and claiming against a stale read costs two
+    // weeks of streak. It must never quietly succeed with a reset.
+    committed({ lastBonusDate: yesterdayStr(), bonusStreak: 11 });
+    mockRunTransaction.mockRejectedValueOnce({ code: 'unavailable' });
+    await expect(coins.claimDailyBonus('uid1')).rejects.toBeTruthy();
+    expect(txUpdate, 'it wrote a streak while offline').not.toHaveBeenCalled();
   });
 });
 

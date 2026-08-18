@@ -45,7 +45,7 @@ service cloud.firestore {
               // be able to declare any balance correct, which is the one way
               // to defeat the balance check without touching a coin.
               'auditBase', 'auditAt',
-              'ttAt', 'ttQuestAt', 'ttUpgradeAt', 'ttEscapeAt', 'ttBattleAt',
+              'ttAt', 'ttQuestAt', 'ttUpgradeAt', 'ttEscapeAt', 'ttBattleAt', 'ttGrandAt',
               'tgAt', 'tgUpgradeAt', 'tgDate', 'tgEarnedToday',
               'lootOpens', 'lootLastOpenAt',
               'slotsJackpotWonAt', 'slotsMiniWins', 'slotsMinorWins', 'slotsMajorWins', 'slotsGrandWins',
@@ -745,6 +745,45 @@ service cloud.firestore {
         && dCoins <= 1183500;
     }
 
+    /**
+     * THE GRAND ROADS — 36, 48 and 72 hours, and the biggest ceiling in the game.
+     *
+     * WHY THEY ARE NOT JUST BIGGER QUESTS. A rule sees a coin write, not a
+     * road; it cannot tell a three-day haul from a two-hour one. So folding
+     * these into isValidTurtleQuest would have meant raising THAT ceiling from
+     * 197,250 to 2,367,000 — and that is the ceiling a forger can claim every
+     * eighty minutes. Twelve times more, eighteen times a day, for every
+     * account in the game, bought in exchange for a road most players walk once
+     * a week. The whole point of a separate stamp is that the big number gets a
+     * clock to match it.
+     *
+     * THE COOLDOWN IS THE SECURITY, and it is the shortest a grand road can
+     * legitimately take: 36 hours at full Speed is 24 hours 29 minutes. Two
+     * things had to be true for that to hold, and both are enforced on the
+     * client rather than here, because rules cannot see a turtle's Speed:
+     * grand quests refuse the daily wheel (twelve hours off a 36-hour road
+     * would halve this), and they cannot be started while another is running.
+     *
+     * ONE CEILING FOR BOTH THE HAUL AND THE RESCUE. A grand quest pays exactly
+     * once — either he came home with it or he was taken and picked his way out
+     * — so a second clause would buy nothing and cost expressions in a file
+     * that has already been over its budget once. The number is the rescue,
+     * which is the larger of the two.
+     *
+     * WHAT THIS COSTS, stated plainly: about 2.3 million a day to a forger, on
+     * top of what the ordinary clauses already allow. That is roughly half of
+     * what the six-hour escape clause already permits, and it is the price of
+     * the feature.
+     */
+    function isValidTurtleGrandQuest(before, after) {
+      let dCoins = after.get('coins', 100) - before.get('coins', 100);
+      let prev = before.get('ttGrandAt', timestamp.date(1970, 1, 1));
+      return request.time == after.get('ttGrandAt', timestamp.date(1970, 1, 1))
+        && request.time > prev + duration.value(88127, 's')
+        && dCoins > 0
+        && dCoins <= 2367000;
+    }
+
     // A BATTLE, SETTLED — the one turtle clause that moves coins in BOTH
     // directions, because a robbery has two sides and only one of them can
     // write to each balance.
@@ -1355,6 +1394,7 @@ service cloud.firestore {
               && isValidGolfFunHoleAward(before, after))
         || (affected.hasOnly(['coins', 'ttAt']) && isValidTurtleCollect(before, after))
         || (affected.hasOnly(['coins', 'ttQuestAt']) && isValidTurtleQuest(before, after))
+        || (affected.hasOnly(['coins', 'ttGrandAt']) && isValidTurtleGrandQuest(before, after))
         || (affected.hasOnly(['coins', 'ttUpgradeAt']) && isValidTurtleUpgrade(before, after))
         || (affected.hasOnly(['coins', 'ttEscapeAt']) && isValidTurtleEscape(before, after))
         || (affected.hasOnly(['coins', 'ttBattleAt']) && isValidTurtleBattle(before, after))
@@ -1829,11 +1869,18 @@ service cloud.firestore {
       return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['quest'])
         && resource.data.get('quest', null) == null
         && q.keys().hasOnly(['tier', 'startedAt', 'ms'])
-        && q.get('tier', '') in ['short', 'reef', 'day', 'trade', 'long', 'deep', 'epic']
+        && q.get('tier', '') in ['short', 'reef', 'day', 'trade', 'long', 'deep', 'epic',
+             'odyssey', 'sunless', 'leviathan']
         && q.get('startedAt', timestamp.date(1970, 1, 1)) == request.time
         && q.get('ms', 0) is int
         && q.get('ms', 0) >= 4896000
-        && q.get('ms', 0) <= 86400000;
+        // Three days, for the grand roads. This bound is NOT what protects the
+        // grand hauls — nothing here can tell a forged short leviathan from an
+        // honest one, because the tier and the length are written together by
+        // the same client. What protects them is the cooldown on `ttGrandAt`,
+        // which is measured against a server stamp the client never touches.
+        // This is only here to stop a nonsense length reaching the document.
+        && q.get('ms', 0) <= 259200000;
     }
 
     // CAPTURED, and then the one attempt at getting him out.
