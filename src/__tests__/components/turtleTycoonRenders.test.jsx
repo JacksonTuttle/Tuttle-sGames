@@ -965,14 +965,38 @@ describe('the admin test panel', () => {
     fireEvent.click(screen.getByText(/Test panel/));
     await waitFor(() => expect(document.querySelector('.tt-admin-btn')).toBeTruthy());
     for (const g of realAdmin.ADMIN_GROUPS) expect(body()).toMatch(new RegExp(g));
-    // BOTH lists. The panel renders the turtle's actions and the kit ones, and
-    // they are separate exports because turtleAdmin holds an invariant the kit
-    // grant cannot satisfy — it writes the user document, where the inventory
-    // lives. Counting only one list would let the other silently vanish.
+    // ALL THREE lists. The panel renders the turtle's actions, one seeder per
+    // road, and the kit ones — separate exports because turtleAdmin holds an
+    // invariant the kit grant cannot satisfy (it writes the user document,
+    // where the inventory lives). Counting one list would let another silently
+    // vanish, which is how the road seeders would go missing.
     const gearAdmin = await import('../../utils/gearAdmin');
-    expect(document.querySelectorAll('.tt-admin-btn').length)
-      .toBe(realAdmin.ADMIN_ACTIONS.length + gearAdmin.GEAR_ADMIN_ACTIONS.length);
+    expect(document.querySelectorAll('.tt-admin-btn').length).toBe(
+      realAdmin.ADMIN_ACTIONS.length
+      + realAdmin.QUEST_SEED_ACTIONS.length
+      + gearAdmin.GEAR_ADMIN_ACTIONS.length);
     for (const a of gearAdmin.GEAR_ADMIN_ACTIONS) expect(body()).toContain(a.label);
+  });
+
+  it('CAN FINISH EVERY ROAD ON THE BOARD, including the ones measured in days', async () => {
+    // The point of the seeders. A road that can only be reached by waiting out
+    // its real duration is a road nobody tests — and three of them now take
+    // between a day and a half and three days.
+    h.admin = true;
+    h.turtle = turtle();
+    render(<TurtleTycoonGame />);
+    await waitFor(() => expect(document.querySelector('.tt-admin')).toBeTruthy());
+    fireEvent.click(screen.getByText(/Test panel/));
+    await waitFor(() => expect(document.querySelector('.tt-admin-btn')).toBeTruthy());
+
+    const t = await import('../../utils/turtle');
+    for (const tier of t.QUEST_TIERS) {
+      expect(body(), `no way to finish ${tier.id}`).toContain(tier.name);
+    }
+    // Generated, not hand-listed — that is what keeps a new road from arriving
+    // untestable, which is exactly how the grand ones did.
+    expect(realAdmin.QUEST_SEED_ACTIONS.map(a => a.id).sort())
+      .toEqual(t.QUEST_TIERS.map(q => `finish_${q.id}`).sort());
   });
 
   /**

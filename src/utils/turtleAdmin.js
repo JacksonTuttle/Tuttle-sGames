@@ -40,6 +40,12 @@ import { db } from '../firebase';
 import {
   MAX_RANK, MAX_PRESTIGE, QUEST_TIERS, FINDABLE_TIERS, tierById, questDuration,
 } from './turtle';
+
+/** The longest road there is. Derived, so adding a longer one moves it here
+ *  rather than leaving a button pointed at the old record holder. */
+const LONGEST_GRAND = QUEST_TIERS
+  .filter(t => t.grand)
+  .reduce((a, b) => (b.hours > a.hours ? b : a)).id;
 import { MAX_HUNT_PRESTIGE } from './tiger';
 import { RARE_IDS, MILESTONES } from './turtleRewards';
 import { ARTIFACT_IDS, ARTIFACTS } from './turtleArtifacts';
@@ -185,13 +191,20 @@ export async function maxEverything(uid) {
 /**
  * Every road at once — the whole quest board, without travelling for it.
  *
- * Three of the seven are not on the board until a trip turns them up, and the
- * odds are deliberately long enough that seeing all of them by playing is days
- * of quests. That is right for a player and useless for testing a board, a
- * tier's haul, or an escape multiple on a road nobody has found yet.
+ * Most of the board is not on the board until a trip turns it up, and the odds
+ * are deliberately long enough that seeing all of it by playing is days of
+ * quests. The grand roads are longer odds still: they cannot be found at all
+ * until every ordinary one already has been. That is right for a player and
+ * useless for testing a board, a tier's haul, or an escape multiple on a road
+ * nobody has found yet.
  *
  * Written as the full list rather than appended to, so it is idempotent: press
- * it twice and the turtle still knows seven roads, not ten.
+ * it twice and the turtle knows the same roads, not twice as many.
+ *
+ * DELIBERATELY NOT COUNTED IN PROSE. This comment used to say "three of the
+ * seven" and "seven roads, not ten"; three roads were added and both numbers
+ * became wrong on the spot, in a file whose entire job is to be trusted about
+ * what it writes.
  */
 export async function findAllRoads(uid) {
   await updateDoc(ref(uid), { roads: [...FINDABLE_TIERS] });
@@ -282,13 +295,9 @@ export async function readyArtifacts(uid) {
  * never pressed is the same problem this file exists to solve, one level up.
  */
 export const ADMIN_ACTIONS = [
-  { id: 'questReady', group: 'Quests', label: 'Quest, finished now',
-    run: (uid, t) => seedFinishedQuest(uid, t, 'short') },
-  { id: 'questEpicReady', group: 'Quests', label: 'Great Voyage, finished now',
-    run: (uid, t) => seedFinishedQuest(uid, t, 'epic') },
   { id: 'questRunning', group: 'Quests', label: 'Quest, still running',
     run: (uid, t) => seedRunningQuest(uid, t, 'epic', 30) },
-  { id: 'roadsAll', group: 'Quests', label: 'Find every road',
+  { id: 'roadsAll', group: 'Quests', label: 'Unlock every road',
     run: (uid) => findAllRoads(uid) },
   { id: 'roadsNone', group: 'Quests', label: 'Forget the found roads',
     run: (uid) => forgetRoads(uid) },
@@ -297,6 +306,11 @@ export const ADMIN_ACTIONS = [
 
   { id: 'captured', group: 'Capture', label: 'Captured',
     run: (uid, t) => seedCaptured(uid, t, 'epic') },
+  // The grand roads have their own, narrower locks, and they are the whole
+  // reason a capture out there is frightening rather than a bonus. Reaching
+  // one by playing is a 72-hour wait followed by a coin flip.
+  { id: 'capturedGrand', group: 'Capture', label: 'Captured on the longest road',
+    run: (uid, t) => seedCaptured(uid, t, LONGEST_GRAND) },
   { id: 'escapeSpent', group: 'Capture', label: 'Captured, attempt spent',
     run: (uid, t) => seedEscapeSpent(uid, t, 'epic') },
 
@@ -351,4 +365,31 @@ export const ADMIN_ACTIONS = [
     run: (uid) => readyArtifacts(uid) },
 ];
 
-export const ADMIN_GROUPS = [...new Set(ADMIN_ACTIONS.map(a => a.group))];
+/**
+ * ONE FINISHED QUEST PER ROAD — the whole board, claimable on the spot.
+ *
+ * Generated from QUEST_TIERS rather than listed, which is the point: this used
+ * to be two hand-written buttons, a Short Trip and a Great Voyage, and every
+ * road added since was untestable without waiting out its real duration. The
+ * grand roads made that untenable — nobody is sitting through 72 hours to see
+ * whether Leviathan's Wake pays what it says.
+ *
+ * Because it is generated, a road added tomorrow arrives here with it.
+ *
+ * ONE THING TO EXPECT WHEN USING THESE, and it is not a bug: the grand roads
+ * are claimed through their own clause in the rules, on a cooldown measured in
+ * days. Claiming a second grand haul the same day is REFUSED by the server, and
+ * refused is what it should be — that cooldown is the only thing bounding the
+ * biggest ceiling in the game. Test one grand road a day, or expect the second
+ * claim to bounce.
+ */
+export const QUEST_SEED_ACTIONS = QUEST_TIERS.map(tier => ({
+  id: `finish_${tier.id}`,
+  group: 'Finish a road',
+  label: `${tier.icon} ${tier.name}`,
+  run: (uid, t) => seedFinishedQuest(uid, t, tier.id),
+}));
+
+export const ADMIN_GROUPS = [...new Set(
+  [...ADMIN_ACTIONS, ...QUEST_SEED_ACTIONS].map(a => a.group),
+)];

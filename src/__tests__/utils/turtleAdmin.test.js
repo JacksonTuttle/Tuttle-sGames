@@ -63,11 +63,69 @@ describe('every button on the panel', () => {
   });
 
   it('gives every button a group and a label', async () => {
-    for (const action of a.ADMIN_ACTIONS) {
+    const all = [...a.ADMIN_ACTIONS, ...a.QUEST_SEED_ACTIONS];
+    for (const action of all) {
       expect(action.label.length).toBeGreaterThan(0);
-      expect(a.ADMIN_GROUPS).toContain(action.group);
+      expect(a.ADMIN_GROUPS, `${action.id} is in a group the panel never renders`)
+        .toContain(action.group);
     }
-    expect(new Set(a.ADMIN_ACTIONS.map(x => x.id)).size).toBe(a.ADMIN_ACTIONS.length);
+    expect(new Set(all.map(x => x.id)).size, 'two buttons share an id').toBe(all.length);
+  });
+});
+
+/**
+ * ONE FINISHED QUEST PER ROAD.
+ *
+ * This existed as two hand-written buttons — a Short Trip and a Great Voyage —
+ * and every road added since was reachable only by waiting out its real
+ * duration. Three of them now take between a day and a half and three days,
+ * which makes "wait for it" the same as "never tested".
+ *
+ * What is checked is that each button produces a quest the GAME agrees is
+ * finished and is of the tier it claims. A button that wrote a quest of the
+ * wrong tier, or one still an hour from home, would look completely right in
+ * the panel and waste the time it exists to save.
+ */
+describe('finishing any road on demand', () => {
+  it('HAS ONE FOR EVERY ROAD, generated rather than listed', async () => {
+    expect(a.QUEST_SEED_ACTIONS).toHaveLength(t.QUEST_TIERS.length);
+    expect(a.QUEST_SEED_ACTIONS.map(x => x.id).sort())
+      .toEqual(t.QUEST_TIERS.map(q => `finish_${q.id}`).sort());
+  });
+
+  it('SEEDS A QUEST THE GAME READS AS FINISHED, on every road', async () => {
+    for (const action of a.QUEST_SEED_ACTIONS) {
+      await action.run('me', turtle());
+      const q = last().quest;
+      const tierId = action.id.replace('finish_', '');
+      expect(q.tier, `${action.id} seeded the wrong tier`).toBe(tierId);
+      expect(
+        t.questDone({ quest: { ...q, startedAt: { toMillis: () => q.startedAt.getTime() } } }),
+        `${action.id} is not actually claimable`,
+      ).toBe(true);
+    }
+  });
+
+  it('COVERS THE ROADS MEASURED IN DAYS — the ones this is really for', async () => {
+    const grand = t.QUEST_TIERS.filter(q => q.grand);
+    expect(grand.length, 'no grand roads to cover').toBeGreaterThan(0);
+    for (const tier of grand) {
+      const action = a.QUEST_SEED_ACTIONS.find(x => x.id === `finish_${tier.id}`);
+      expect(action, `${tier.id} cannot be finished from the panel`).toBeTruthy();
+      await action.run('me', turtle());
+      // Backdated past its FULL length, which for these is up to 72 hours —
+      // a seeder that backdated by a fixed hour would leave them unfinished.
+      const q = last().quest;
+      expect(q.ms).toBeGreaterThanOrEqual(tier.hours * 3600000 * 0.6);
+      expect(q.startedAt.getTime() + q.ms).toBeLessThan(Date.now());
+    }
+  });
+
+  it('MOVES NO COINS — payouts still go the ordinary way', async () => {
+    for (const action of a.QUEST_SEED_ACTIONS) {
+      await action.run('me', turtle());
+      expect(Object.keys(last()), `${action.id} moved coins`).not.toContain('coins');
+    }
   });
 });
 
@@ -128,12 +186,24 @@ describe('the states it sets up are the real ones', () => {
   });
 
   it('FINDS ROADS THE QUEST BOARD REALLY PUTS UP', async () => {
-    // The point of the shortcut. Three of the seven are days of quests away by
+    // The point of the shortcut: most of the board is days of quests away by
     // playing, and a board cannot be tested against a road nobody has found.
     await a.findAllRoads('me');
     const known = t.knownTiers(last()).map(q => q.id);
     expect(known).toHaveLength(t.QUEST_TIERS.length);
     for (const id of t.FINDABLE_TIERS) expect(known).toContain(id);
+  });
+
+  it('UNLOCKS THE GRAND ROADS TOO, which are gated behind all the others', async () => {
+    // These cannot be found until every ordinary road already has been, so
+    // they are the furthest thing on the board from reachable — and the ones
+    // an admin most needs to put in front of themselves.
+    await a.findAllRoads('me');
+    const known = t.knownTiers(last()).map(q => q.id);
+    for (const id of t.GRAND_TIERS) {
+      expect(known, `${id} is still not on the board`).toContain(id);
+    }
+    expect(t.GRAND_TIERS.length).toBeGreaterThan(0);
   });
 
   it('widens the board as far as it goes', async () => {

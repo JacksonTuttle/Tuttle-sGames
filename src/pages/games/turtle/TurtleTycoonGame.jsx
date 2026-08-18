@@ -49,7 +49,7 @@ import {
   MILESTONES, RARE_COSMETICS, nextMilestone, milestonesPassed, tokensAvailable,
   foundCosmetics, lifetimeOf,
 } from '../../../utils/turtleRewards';
-import { ADMIN_ACTIONS, ADMIN_GROUPS } from '../../../utils/turtleAdmin';
+import { ADMIN_ACTIONS, ADMIN_GROUPS, QUEST_SEED_ACTIONS } from '../../../utils/turtleAdmin';
 import { GEAR_ADMIN_ACTIONS } from '../../../utils/gearAdmin';
 import {
   ARTIFACTS, foundArtifacts, hasArtifact, artifactBlockedReason, msUntilReady,
@@ -919,12 +919,17 @@ function AdminPanel({ uid, turtle, say }) {
             ordinary way, through the ordinary limits. The Kit row is the one
             exception: bought cosmetics live in the inventory on your user
             document, so those two write there instead.
+            {' '}<b>Finish a road</b> drops a completed quest of that tier, ready
+            to claim — including the grand roads, which are otherwise days of
+            waiting. Claiming a SECOND grand haul on the same day is refused by
+            the server, and that is correct rather than broken: the cooldown is
+            the only thing bounding the biggest payout in the game.
           </div>
           {[...ADMIN_GROUPS, ...new Set(GEAR_ADMIN_ACTIONS.map(a => a.group))].map(group => (
             <div key={group} className="tt-admin-group">
               <div className="tt-admin-label">{group}</div>
               <div className="tt-admin-row">
-                {[...ADMIN_ACTIONS, ...GEAR_ADMIN_ACTIONS]
+                {[...ADMIN_ACTIONS, ...QUEST_SEED_ACTIONS, ...GEAR_ADMIN_ACTIONS]
                   .filter(a => a.group === group).map(a => (
                   <button key={a.id} className="tt-admin-btn" disabled={busy === a.id}
                     onClick={() => run(a)}>

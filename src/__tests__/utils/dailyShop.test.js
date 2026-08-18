@@ -61,6 +61,19 @@ describe('the shelf', () => {
     expect(isOnSale(retry, '2026-09-14')).toBe(true);
   });
 
+  /**
+   * A GENEROUS EXPLICIT BUDGET, and it is not papering over a slow test.
+   *
+   * This is a real combinatorial sweep — every rotating type on every day —
+   * and it got half again as expensive when the turtle's and tiger's eight kit
+   * slots joined ROTATING_TYPES. That pushed it up against vitest's 5-second
+   * default, so it started failing on a loaded machine and passing on an idle
+   * one: a coin-toss red build with nothing wrong with it.
+   *
+   * That is worse than it sounds here, because this suite gates the Firestore
+   * rules deploy. A flaky timeout in a shop test blocks a security rule from
+   * shipping, and the failure gives no hint that timing is all that happened.
+   */
   it('never lists an item twice on the same day', () => {
     for (const day of dates(120)) {
       for (const type of ROTATING_TYPES) {
@@ -68,7 +81,7 @@ describe('the shelf', () => {
         expect(new Set(ids).size, `${type} on ${day}`).toBe(ids.length);
       }
     }
-  });
+  }, 30000);
 
   it('shows the same shop to everyone, derived from the date alone', () => {
     const a = dailyShop('2026-05-09');
@@ -96,7 +109,7 @@ describe('nothing repeats two days running', () => {
         prev = new Set(today);
       }
     }
-  });
+  }, 30000);   // two years x every type — see the note on the sweep above
 
   it('holds over a year read backwards, so no start date is special', () => {
     // Days are built forward and cached, so asking for a late day first and
@@ -113,7 +126,7 @@ describe('nothing repeats two days running', () => {
         prev = new Set(today);
       }
     }
-  });
+  }, 30000);   // two years x every type — see the note on the sweep above
 
   it('still shows a full, valid shop on a device whose clock predates the epoch', () => {
     // Before day zero there is no cycle to sit in, so those days clamp to the
@@ -260,7 +273,7 @@ describe('tags, which are 1-of-1 and get claimed', () => {
         prev = new Set(today);
       }
     }
-  });
+  }, 30000);   // two years x every type — see the note on the sweep above
 
   it('still never repeats two days running while the pool can manage it', () => {
     for (const claimed of [0, 1, 4, 6]) {
@@ -274,7 +287,7 @@ describe('tags, which are 1-of-1 and get claimed', () => {
         prev = new Set(today);
       }
     }
-  });
+  }, 30000);   // two years x every type — see the note on the sweep above
 
   it('gives the same shop for the same claims, whatever order they arrive in', () => {
     // The pool is decided by MEMBERSHIP, so this holds by construction — but
