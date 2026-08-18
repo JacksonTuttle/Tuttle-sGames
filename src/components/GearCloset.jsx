@@ -19,6 +19,7 @@ import {
   GEAR_SLOTS_BY_ANIMAL, GEAR_SLOT_LABELS, gearForAnimal,
 } from '../utils/animalGear';
 import { itemRarity } from '../utils/shop';
+import { GEAR_STATS, itemEffect, loadout } from '../utils/gearStats';
 import './GearCloset.css';
 
 export default function GearCloset({
@@ -30,6 +31,8 @@ export default function GearCloset({
   const owns = (id) => inventory.includes(id);
   const wearing = equipped?.[slot] || null;
   const ownedCount = gearForAnimal(animal).filter(i => owns(i.id)).length;
+  const stat = GEAR_STATS[slot];
+  const worn = loadout(animal, equipped);
 
   return (
     <div className="gc">
@@ -43,6 +46,20 @@ export default function GearCloset({
           </button>
         ))}
       </div>
+
+      {/* WHAT THIS SLOT IS FOR. The single most common thing to wonder while
+          looking at a shelf of hats is which of them does anything, and the
+          answer — all of them, this much — belongs above the shelf rather than
+          in a rules page nobody opens mid-decision. */}
+      {stat && (
+        <div className="gc-stat">
+          <b>{stat.label}</b> · {stat.blurb}
+          {worn[stat.key] > 0 && (
+            <span className="gc-stat-on"> Equipped: {itemEffect(
+              gearForAnimal(animal).find(i => i.id === wearing))?.text}</span>
+          )}
+        </div>
+      )}
 
       {/* Taking a thing off has to be as easy as putting it on, and "equip
           nothing" is not a state you can reach by tapping items. */}
@@ -64,6 +81,10 @@ export default function GearCloset({
               <span className="gc-icon">{item.icon}</span>
               <span className="gc-name">{item.name}</span>
               {rarity && <span className={`gc-rar gc-rar-${rarity.tone}`}>{rarity.label}</span>}
+              {/* The number, on every tile including the locked ones. A locked
+                  item that will not say what it is worth is a shop asking you
+                  to buy blind. */}
+              {itemEffect(item) && <span className="gc-eff">{itemEffect(item).text}</span>}
               {!owned && <span className="gc-lock">🔒</span>}
             </button>
           );
@@ -74,6 +95,10 @@ export default function GearCloset({
         {ownedCount} of {gearForAnimal(animal).length} pieces owned. The rest are in the
         shop and in loot boxes — none of them turn up on the road, so a chest will
         never hand you one.
+        {' '}Kit changes how fast and how often you win; it never changes the most
+        you can be paid, so no amount of it will raise a daily limit.
+        {animal === 'turtle' && ' A weapon counts on the roads YOUR turtle walks —'
+          + ' it cannot defend him while somebody else is out on theirs.'}
       </div>
     </div>
   );

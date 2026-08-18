@@ -57,3 +57,29 @@
 .gc-rar-darkmatter { color: #a78bfa; }
 .gc-rar-eternal    { color: #f472b6; }
 .gc-rar-god        { color: #fde68a; }
+
+/* WHAT THE SLOT DOES, above the shelf. Deliberately plain rather than a badge:
+   it is a sentence somebody reads once and then stops seeing, and a loud one
+   would compete with the items it is there to explain. */
+.gc-stat {
+  margin: 8px 0 10px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  font-size: 0.74rem;
+  line-height: 1.35;
+  color: #d8dee9;
+}
+.gc-stat b { color: #ffc93c; }
+.gc-stat-on { display: block; margin-top: 3px; color: #7ee2a8; font-weight: 700; }
+
+/* The number on each tile. Sits under the rarity label and stays legible on a
+   locked tile, which is dimmed as a whole — a shopper deciding what to save for
+   needs this most on the ones they do not own yet. */
+.gc-eff {
+  font-size: 0.62rem;
+  font-weight: 800;
+  color: #7ee2a8;
+  letter-spacing: 0.01em;
+}

@@ -75,6 +75,11 @@ export default function HuntTab({ uid, turtle, coins, userDoc, say }) {
   // and the swing timer only ever reads these after a commit anyway.
   useEffect(() => { tigerRef.current = awake ? turtle : null; }, [awake, turtle]);
   useEffect(() => { userRef.current = userDoc || {}; }, [userDoc]);
+  // What he is wearing, read the same way the tiger is: through a ref, because
+  // the swing timer is built once and must see the current loadout without
+  // being torn down every time anything on the user document changes.
+  const gearRef = useRef(null);
+  useEffect(() => { gearRef.current = userDoc?.equipped || null; }, [userDoc]);
 
   useEffect(() => {
     if (!awake) return;
@@ -150,14 +155,15 @@ export default function HuntTab({ uid, turtle, coins, userDoc, say }) {
   }, []);
 
   // HIS OWN SWINGS. Rebuilt only when the interval itself changes.
-  const interval = awake ? swingInterval(turtle) : 0;
+  const interval = awake ? swingInterval(turtle, userDoc?.equipped) : 0;
   useEffect(() => {
     if (!interval) return undefined;
     const id = setInterval(() => {
       const t = tigerRef.current;
       if (!t) return;
-      const crit = Math.random() < critChance(t);
-      strike(Math.round(swingDamage(t) * (crit ? critMult(t) : 1)), crit, false);
+      const g = gearRef.current;
+      const crit = Math.random() < critChance(t, g);
+      strike(Math.round(swingDamage(t) * (crit ? critMult(t, g) : 1)), crit, false);
     }, interval);
     return () => clearInterval(id);
   }, [interval, strike]);
@@ -165,10 +171,11 @@ export default function HuntTab({ uid, turtle, coins, userDoc, say }) {
   const onTap = () => {
     const t = tigerRef.current;
     if (!t) return;
+    const g = gearRef.current;
     setStriking(true);
     setTimeout(() => setStriking(false), 220);
-    const crit = Math.random() < critChance(t);
-    strike(Math.round(tapDamage(t) * (crit ? critMult(t) : 1)), crit, true);
+    const crit = Math.random() < critChance(t, g);
+    strike(Math.round(tapDamage(t, g) * (crit ? critMult(t, g) : 1)), crit, true);
   };
 
   const doCollectIdle = async () => {
@@ -252,7 +259,7 @@ export default function HuntTab({ uid, turtle, coins, userDoc, say }) {
         </div>
         <div className="tg-hp-text">{n(Math.max(0, hp ?? max))} / {n(max)}</div>
         <div className="tg-tapnote">
-          Your taps deal {n(tapDamage(turtle))} damage — they do not pay coins on
+          Your taps deal {n(tapDamage(turtle, userDoc?.equipped))} damage — they do not pay coins on
           their own. <b>Every kill pays {n(coinsPerKill(turtle))} 🪙.</b>
         </div>
       </div>
@@ -365,16 +372,16 @@ export default function HuntTab({ uid, turtle, coins, userDoc, say }) {
           <div className="tt-panel tt-teach">
             <div className="tt-teach-title">What each claw actually does</div>
             <div className="tt-teach-row"><span>👆</span><p>
-              <b>Power</b> is <em>your</em> tap — {n(tapDamage(turtle))} a hit. It only pays
+              <b>Power</b> is <em>your</em> tap — {n(tapDamage(turtle, userDoc?.equipped))} a hit. It only pays
               off while you are on this screen.
             </p></div>
             <div className="tt-teach-row"><span>⚔️</span><p>
               <b>Speed</b> is his own swing: {n(swingDamage(turtle))} every{' '}
-              {(swingInterval(turtle) / 1000).toFixed(1)}s, with or without you.
+              {(swingInterval(turtle, userDoc?.equipped) / 1000).toFixed(1)}s, with or without you.
             </p></div>
             <div className="tt-teach-row"><span>💥</span><p>
-              <b>Fury</b> opens something up — {Math.round(critChance(turtle) * 100)}% of hits
-              land for {critMult(turtle).toFixed(1)}×.
+              <b>Fury</b> opens something up — {Math.round(critChance(turtle, userDoc?.equipped) * 100)}% of hits
+              land for {critMult(turtle, userDoc?.equipped).toFixed(1)}×.
             </p></div>
           </div>
 

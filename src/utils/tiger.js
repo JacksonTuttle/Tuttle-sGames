@@ -67,6 +67,10 @@ import {
 import { db } from '../firebase';
 import { isGuest } from './guest';
 import { logCoins } from './coinLog';
+import {
+  biteMult, focusBonus, ferocityBonus, prowlMult,
+  GEARED_CRIT_CAP, GEARED_SWING_FLOOR_MS,
+} from './gearStats';
 
 /**
  * THE HUNT LIVES ON THE TURTLE'S DOCUMENT.
@@ -147,28 +151,80 @@ export const BASE_TAP = 8;          // damage from one tap of yours
 export const BASE_SWING = 5;        // damage from one automatic swing
 export const BASE_SWING_MS = 1100;  // how often he swings, unupgraded
 
-/** Damage from a tap. */
-export const tapDamage = (t) => Math.round(BASE_TAP * mult(ranks(t).power));
+/**
+ * GEAR IS APPLIED TO DAMAGE DEALT AND NOWHERE ELSE.
+ *
+ * Every function below takes an optional `equipped` — the user document's map
+ * of what is worn. Left off, it is the bare tiger, which is what keeps every
+ * existing caller and every existing test describing exactly what it did
+ * before.
+ *
+ * Read the note above dps() before adding a fifth. The one place gear must
+ * never reach is the baseline the creatures are sized against.
+ */
 
-/** Damage from one of his own swings. */
+/** Damage from a tap. */
+export const tapDamage = (t, equipped) =>
+  Math.round(BASE_TAP * mult(ranks(t).power) * biteMult(equipped));
+
+/** Damage from one of his own swings. Gear speeds his swings up rather than
+ *  hardening them — see swingInterval — so this one is rank alone. */
 export const swingDamage = (t) => Math.round(BASE_SWING * mult(ranks(t).speed));
 
 /** Millis between his swings. Floored — a swing every few milliseconds is not
- *  a faster tiger, it is a lag spike. */
-export const swingInterval = (t) =>
-  Math.max(220, Math.round(BASE_SWING_MS / Math.sqrt(mult(ranks(t).speed))));
+ *  a faster tiger, it is a lag spike — and floored again, lower, once gear is
+ *  in play, because a maxed tiger is already sitting on the bare floor and a
+ *  Prowl bonus that could not go under it would be a stat that does nothing
+ *  for exactly the players most likely to own it. */
+export const swingInterval = (t, equipped) =>
+  Math.max(
+    GEARED_SWING_FLOOR_MS,
+    Math.round(Math.max(220, Math.round(BASE_SWING_MS / Math.sqrt(mult(ranks(t).speed))))
+      / prowlMult(equipped)),
+  );
 
 /**
  * CRITS. Fury raises both how often and how much, which is what makes it the
  * track that improves whatever you were already doing.
+ *
+ * Gear pushes crit chance past the bare cap of 0.5 but not past
+ * GEARED_CRIT_CAP — a hit that is critical four times in five is not a
+ * critical hit, it is the ordinary one with a bigger number on it.
  */
-export const critChance = (t) => Math.min(0.5, 0.05 + (ranks(t).fury - 1) * 0.045);
-export const critMult = (t) => 2 + (ranks(t).fury - 1) * 0.35;
+export const critChance = (t, equipped) => Math.min(
+  GEARED_CRIT_CAP,
+  Math.min(0.5, 0.05 + (ranks(t).fury - 1) * 0.045) + focusBonus(equipped),
+);
+export const critMult = (t, equipped) =>
+  2 + (ranks(t).fury - 1) * 0.35 + ferocityBonus(equipped);
 
-/** Damage his own attacks do per second, ignoring taps — the idle half. */
+/**
+ * Damage his own attacks do per second, ignoring taps — the idle half.
+ *
+ * DELIBERATELY GEAR-FREE, and this is the load-bearing line of the whole gear
+ * system. creatureHp is dps × KILL_SECONDS, so anything that raises dps raises
+ * the health of everything he is fighting by exactly the same factor. The first
+ * cut of this passed `equipped` straight through and the result was a shotgun
+ * that made the boars bigger and changed nothing else — every stat cancelled
+ * itself out perfectly, which is the kind of bug that looks like it works.
+ *
+ * So this is the BARE tiger's output, it is what the creatures are sized
+ * against, and gear is a genuine advantage on top of it rather than a treadmill
+ * that speeds up to match. Pass `equipped` here and the feature silently
+ * switches itself off.
+ */
 export function dps(t) {
   const perSwing = swingDamage(t) * (1 + critChance(t) * (critMult(t) - 1));
   return perSwing * (1000 / swingInterval(t));
+}
+
+/** What his own swings ACTUALLY do per second, gear and all. The number the
+ *  screen should show, and the one that decides how fast a kill really is —
+ *  as against dps(), which is the yardstick the creatures are cut to. */
+export function gearedDps(t, equipped) {
+  const perSwing = swingDamage(t)
+    * (1 + critChance(t, equipped) * (critMult(t, equipped) - 1));
+  return perSwing * (1000 / swingInterval(t, equipped));
 }
 
 /**

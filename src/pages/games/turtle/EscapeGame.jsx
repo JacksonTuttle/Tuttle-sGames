@@ -29,7 +29,7 @@ import './TurtleTycoon.css';
 
 const n = (x) => Math.round(x).toLocaleString();
 
-export default function EscapeGame({ turtle, onFinish, onGiveUp }) {
+export default function EscapeGame({ turtle, onFinish, onGiveUp, equipped }) {
   const tier = tierById(turtle?.quest?.tier);
   const shell = ranks(turtle).shell;
 
@@ -62,7 +62,7 @@ export default function EscapeGame({ turtle, onFinish, onGiveUp }) {
   // time React feels like it, and would silently move the target.
   const [zones] = useState(() => Array.from(
     { length: ESCAPE_LOCKS },
-    (_, i) => escapeZoneAt(i, shell, Math.random()),
+    (_, i) => escapeZoneAt(i, shell, Math.random(), equipped),
   ));
   const zoneOf = (i) => zones[Math.min(i, ESCAPE_LOCKS - 1)];
   const zone = zoneOf(lock);

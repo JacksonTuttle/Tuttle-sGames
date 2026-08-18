@@ -11,6 +11,8 @@ import {
   ESCAPE_MULT, PRESTIGE_MULT,
 } from '../../../utils/turtle';
 import { ARTIFACTS } from '../../../utils/turtleArtifacts';
+import { GEAR_STATS } from '../../../utils/gearStats';
+import { GEAR_SLOTS_BY_ANIMAL, GEAR_SLOT_LABELS } from '../../../utils/animalGear';
 import '../golf/css/Golf.css';
 
 export default function TurtleRules() {
@@ -176,6 +178,42 @@ export default function TurtleRules() {
       <p>
         Rougher roads turn them up more often, and he can find one even on a trip that
         went badly. A chest never holds something he has already got.
+      </p>
+
+      <h3>Kit</h3>
+      <p>
+        Both animals have <strong>four slots</strong> — hat, face, held and back —
+        and everything you can put in them <em>does</em> something. What it does
+        comes from the slot; how much comes from how rare the piece is.
+      </p>
+      <table className="golf-card-table">
+        <thead><tr><th>Slot</th><th>Turtle</th><th>Tiger</th></tr></thead>
+        <tbody>
+          {GEAR_SLOTS_BY_ANIMAL.turtle.map((slot, i) => (
+            <tr key={slot}>
+              <td>{GEAR_SLOT_LABELS[slot]}</td>
+              <td>{GEAR_STATS[slot].label}</td>
+              <td>{GEAR_STATS[GEAR_SLOTS_BY_ANIMAL.tiger[i]].label}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p>
+        A full set of legendaries is worth <strong>about a third</strong> — real,
+        and deliberately not enough to stand in for the ranks you bought with
+        coins. A rank-1 animal in the rarest kit in the game still loses to a
+        maxed one wearing nothing.
+      </p>
+      <p>
+        <strong>Kit never raises what you can be paid.</strong> It changes how
+        fast the tiger kills, how often the turtle wins and how much he keeps —
+        the daily limits and the most any single haul can pay are exactly the
+        same whether you are wearing everything or nothing.
+      </p>
+      <p>
+        One thing worth knowing about weapons: your turtle&rsquo;s counts on the
+        roads <em>he</em> walks. It cannot defend him while somebody else is out
+        on theirs — but the same is true of theirs, so it comes out even.
       </p>
 
       <h3>The daily spin</h3>

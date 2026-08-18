@@ -234,7 +234,7 @@ export default function TurtleTycoonGame() {
   const doClaim = async () => {
     setBusy(true);
     try {
-      const r = await claimQuest(uid, turtle);
+      const r = await claimQuest(uid, turtle, Math.random, undefined, userDoc?.equipped);
       // A capture pays nothing yet and shows no reward card — the haul is
       // still out there, and the screen switches to the rescue instead. It is
       // also not the end of the quest, so the walkthrough does not advance.
@@ -346,6 +346,7 @@ export default function TurtleTycoonGame() {
       <Screen onBack={() => navigate('/home')} coins={coins}>
         {playingEscape ? (
           <EscapeGame turtle={turtle} onFinish={finishEscape}
+            equipped={userDoc?.equipped}
             onGiveUp={() => { setPlayingEscape(false); finishEscape(null); }} />
         ) : escapeSpent(turtle) ? (
           // The attempt was spent and the app was closed mid-rescue. That is
@@ -520,7 +521,7 @@ export default function TurtleTycoonGame() {
                   <div className="tt-quest-stats">
                     <span>⏱ {human(questDuration(tier, turtle))}</span>
                     <span>🪙 {n(questHaul(tier, turtle))}</span>
-                    <span className="tt-risk">⚠ {Math.round(mishapChance(tier, turtle) * 100)}%</span>
+                    <span className="tt-risk">⚠ {Math.round(mishapChance(tier, turtle, userDoc?.equipped) * 100)}%</span>
                   </div>
                 </div>
               </button>
@@ -614,7 +615,7 @@ export default function TurtleTycoonGame() {
           title={`Send him on the ${confirmTier.name}?`}
           message={`${human(questDuration(confirmTier, turtle))} away. He should bring back about `
             + `${n(questHaul(confirmTier, turtle))} coins, with a `
-            + `${Math.round(mishapChance(confirmTier, turtle) * 100)}% chance of a mishap on the road. `
+            + `${Math.round(mishapChance(confirmTier, turtle, userDoc?.equipped) * 100)}% chance of a mishap on the road. `
             + `He earns nothing at home while he is out, so the satchel stops until he returns.`}
           actions={[
             { label: 'Send him', className: 'golf-btn', onClick: () => doStart(confirmTier) },

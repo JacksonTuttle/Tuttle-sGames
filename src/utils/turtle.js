@@ -40,6 +40,9 @@ import { logCoins } from './coinLog';
 import { rollChest, tokensAvailable, hasCosmetic } from './turtleRewards';
 import { spinBlockedReason, rushedQuestMs } from './turtleSpin';
 import { artifactBlockedReason, stampField, artifactById } from './turtleArtifacts';
+import {
+  guardMult, hardinessMult, wayfindingMult, nerveMult, MISHAP_FLOOR,
+} from './gearStats';
 
 export const TURTLE_GAME_KEY = 'turtleTycoon';
 
@@ -159,9 +162,13 @@ export const ESCAPE_LIVES = 3;
  * and Shell buys proportionally more than it used to, because being good at the
  * minigame and being invested in the turtle should both be ways through it.
  */
-export function escapeZone(lockIndex, shellRank) {
+export function escapeZone(lockIndex, shellRank, equipped) {
   const base = [0.22, 0.16, 0.115][Math.min(lockIndex, 2)];
-  return Math.min(0.45, base * (1 + (clampRank(shellRank) - 1) * 0.075));
+  // Nerve widens the target. Under the SAME ceiling Shell is under, which is
+  // the whole reason gear can touch this at all: a lock that fills the bar is
+  // not a minigame, and the escape pays a MULTIPLE of the haul.
+  return Math.min(0.45,
+    base * (1 + (clampRank(shellRank) - 1) * 0.075) * nerveMult(equipped));
 }
 
 /** How fast the needle sweeps, in full passes per second. */
@@ -190,8 +197,8 @@ export const ESCAPE_MARGIN = 0.06;
  * around inside it and sweeps back through it immediately. The one placement
  * that must never be free is the one at the edge.
  */
-export function escapeZoneAt(lockIndex, shellRank, roll = 0.5) {
-  const width = escapeZone(lockIndex, shellRank);
+export function escapeZoneAt(lockIndex, shellRank, roll = 0.5, equipped) {
+  const width = escapeZone(lockIndex, shellRank, equipped);
   const room = 1 - width - 2 * ESCAPE_MARGIN;
   // A zone too wide to place with margins is centred rather than shoved off
   // the end. Not reachable with today's numbers; it stays because the numbers
@@ -367,12 +374,15 @@ export function knownTiers(t) {
  */
 export const ROAD_FIND_CHANCE = 0.22;
 
-export function findRoad(tier, t, rand = Math.random) {
+export function findRoad(tier, t, rand = Math.random, equipped) {
   const known = new Set(Array.isArray(t?.roads) ? t.roads : []);
   const left = FINDABLE_TIERS.filter(id => !known.has(id));
   if (!left.length) return null;
-  // Rarer with each one already found, and better on the longer roads.
-  const chance = ROAD_FIND_CHANCE * (tier?.risk || 1) / (known.size + 1);
+  // Rarer with each one already found, and better on the longer roads — and
+  // better again under a Wayfinding hat, which is the one turtle stat that
+  // cannot touch a coin at all: what it speeds up is unlocking the board.
+  const chance = ROAD_FIND_CHANCE * (tier?.risk || 1) / (known.size + 1)
+    * wayfindingMult(equipped);
   if (rand() >= chance) return null;
   return left[Math.floor(rand() * left.length)] || left[0];
 }
@@ -625,8 +635,13 @@ export function questHaul(tier, t) {
 /** The chance this quest goes wrong: the turtle's own risk, scaled by how
  *  rough the road is. Capped below certainty — a quest that always goes wrong
  *  is not a risk, it is a tax. */
-export function mishapChance(tier, t) {
-  return Math.min(0.6, MISHAP_CHANCE[ranks(t).shell - 1] * tier.risk);
+export function mishapChance(tier, t, equipped) {
+  // Hardiness cuts it, and the FLOOR is what keeps that honest. A back piece
+  // that could drive mishaps to nothing would delete the escape minigame for
+  // whoever owned it — and the escape is where the biggest payout in the
+  // turtle lives, so "never captured" is a downgrade dressed as a stat.
+  return Math.max(MISHAP_FLOOR,
+    Math.min(0.6, MISHAP_CHANCE[ranks(t).shell - 1] * tier.risk) * hardinessMult(equipped));
 }
 
 /**
@@ -691,9 +706,9 @@ export const encounterChance = (tier) => Math.min(0.45, ENCOUNTER_BASE * tier.ri
  * still wins about one time in ten on the roll below, because a battle nobody
  * can ever win is just a tax with a cutscene.
  */
-export function battlePower(t) {
+export function battlePower(t, equipped) {
   const r = ranks(t);
-  return 10 + r.shell * 4 + r.speed * 2;
+  return (10 + r.shell * 4 + r.speed * 2) * guardMult(equipped);
 }
 
 /**
@@ -719,10 +734,24 @@ export function battlePower(t) {
 export const BATTLE_SHARPNESS = 1.5;
 export const BATTLE_FLOOR = 0.08;
 
-/** The chance `mine` beats `theirs`, before any dice are thrown. Exported so
- *  the screen can show it and a test can assert it. */
-export function winChance(mine, theirs) {
-  const a = Math.pow(battlePower(mine), BATTLE_SHARPNESS);
+/**
+ * The chance `mine` beats `theirs`, before any dice are thrown. Exported so
+ * the screen can show it and a test can assert it.
+ *
+ * ONLY MY WEAPON COUNTS, AND THAT IS NOT AN OVERSIGHT. Gear lives on the USER
+ * document and a battle reads the opponent out of the TURTLES collection, so
+ * there is no way to know what the turtle across the road is carrying without
+ * a second lookup on a document I have no business reading.
+ *
+ * It is fair anyway, because it is symmetrical over time rather than within one
+ * fight: every player's quests resolve on their own device, so a cutlass helps
+ * you on every road YOU walk and helps them on every road they walk. Nobody
+ * gets a defensive stat and nobody needs one. The screen says as much rather
+ * than leaving somebody to work out why their Kraken's Tooth did not save them
+ * from being robbed in their sleep.
+ */
+export function winChance(mine, theirs, myEquipped) {
+  const a = Math.pow(battlePower(mine, myEquipped), BATTLE_SHARPNESS);
   const b = Math.pow(battlePower(theirs), BATTLE_SHARPNESS);
   return Math.min(1 - BATTLE_FLOOR, Math.max(BATTLE_FLOOR, a / (a + b)));
 }
@@ -733,8 +762,8 @@ export function winChance(mine, theirs) {
  * `rand` is injectable so a test can pin an outcome, the same shape every
  * other roll in this app uses.
  */
-export function fight(mine, theirs, rand = Math.random) {
-  const p = winChance(mine, theirs);
+export function fight(mine, theirs, rand = Math.random, myEquipped) {
+  const p = winChance(mine, theirs, myEquipped);
   return { won: rand() < p, margin: Math.abs(p - 0.5) * 2, chance: p };
 }
 
@@ -753,9 +782,9 @@ export const MAX_STEAL = Math.round(
  * `rand` is injectable so tests can pin an outcome, the same shape every other
  * payout in this app uses.
  */
-export function resolveQuest(tier, t, rand = Math.random) {
+export function resolveQuest(tier, t, rand = Math.random, equipped) {
   const full = questHaul(tier, t);
-  if (rand() >= mishapChance(tier, t)) return { coins: full, captured: false };
+  if (rand() >= mishapChance(tier, t, equipped)) return { coins: full, captured: false };
   // He has been taken. Nothing is paid yet — the haul is what is at stake in
   // the escape, and it is won or lost there rather than here.
   return { coins: 0, captured: true, atStake: full };
@@ -1039,11 +1068,13 @@ export async function resolveEscape(uid, turtle, misses) {
  *
  * Same two-write order as collectSatchel, for the same reason.
  */
-export async function claimQuest(uid, turtle, rand = Math.random, seek = findOpponent) {
+export async function claimQuest(
+  uid, turtle, rand = Math.random, seek = findOpponent, equipped = null,
+) {
   const tier = tierById(turtle?.quest?.tier);
   if (!tier) throw new Error('He is not on a quest');
   if (!questDone(turtle)) throw new Error('He is still out');
-  const result = resolveQuest(tier, turtle, rand);
+  const result = resolveQuest(tier, turtle, rand, equipped);
 
   // A Shellward Charm turns a capture into an ordinary homecoming. Note what
   // that costs the player: a clean escape pays a MULTIPLE of the haul, so the
@@ -1067,7 +1098,7 @@ export async function claimQuest(uid, turtle, rand = Math.random, seek = findOpp
   // Rolled after the capture rather than instead of it, so v2 is untouched:
   // a captured turtle has one problem at a time, and the encounter only
   // happens on a quest that was otherwise a clean success.
-  const battle = await maybeBattle(uid, turtle, tier, result.coins, rand, seek);
+  const battle = await maybeBattle(uid, turtle, tier, result.coins, rand, seek, equipped);
   const banked = battle && !battle.attackerWon ? 0 : result.coins;
 
   // A CHEST, if the road turned one up. Rolled here rather than inside
@@ -1083,7 +1114,7 @@ export async function claimQuest(uid, turtle, rand = Math.random, seek = findOpp
   // A ROAD HE DID NOT KNOW ABOUT. Rolled here beside the chest and for the
   // same reason: it has nothing to do with whether the trip went well, so a
   // turtle can come home robbed and still have found the way to somewhere new.
-  const road = findRoad(tier, turtle, rand);
+  const road = findRoad(tier, turtle, rand, equipped);
 
   await updateDoc(turtleRef(uid), {
     quest: null,
@@ -1143,7 +1174,7 @@ export async function claimQuest(uid, turtle, rand = Math.random, seek = findOpp
  * That is deliberately symmetrical with what I can take — both sides are
  * risking the road, not their savings.
  */
-async function maybeBattle(uid, turtle, tier, myHaul, rand, seek) {
+async function maybeBattle(uid, turtle, tier, myHaul, rand, seek, equipped) {
   if (rand() >= encounterChance(tier)) return null;
   const foe = await seek(uid);
   if (!foe) return null;
@@ -1153,7 +1184,7 @@ async function maybeBattle(uid, turtle, tier, myHaul, rand, seek) {
   // whether the win was honest or not.
   const outcome = turtle?.charms?.banner
     ? { won: true, margin: 1, chance: 1 }
-    : fight(turtle, foe, rand);
+    : fight(turtle, foe, rand, equipped);
   const amount = Math.min(MAX_STEAL,
     outcome.won ? carrying(foe) : Math.max(0, Math.round(myHaul)));
   const record = {
