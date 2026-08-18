@@ -15,8 +15,8 @@
  *    simultaneous lines would return several times the wager on average.)
  *  - Wins pay left-to-right consecutive from reel 1 only; no wilds.
  *  - Two scatter features, both counted ANYWHERE on the grid (not lines):
- *    3+ turtles start the FREE SPINS bonus (10 spins, all wins tripled,
- *    2+ turtles during a free spin add 2 more), and 3+ coin symbols open
+ *    3+ turtles start the FREE SPINS bonus (10 spins, all wins doubled,
+ *    2+ turtles during a free spin add more), and 3+ coin symbols open
  *    the pick-em COIN BONUS (pick 3 of 9 to reveal prizes). If both land
  *    on one spin (vanishingly rare), free spins take priority and the
  *    coins are ignored. Coins never pay on a line.
@@ -376,6 +376,16 @@ export function resolveJackpotTier(level, currentJackpotAmount) {
 
 export const FREE_SPINS_COUNT = 10;
 export const FREE_SPIN_WIN_MULT = 2;   // every free-spin win is DOUBLED
+
+/** The word the screen uses for FREE_SPIN_WIN_MULT.
+ *
+ *  Exported rather than typed into the page because it has already drifted
+ *  once: the multiplier came down from 3 to 2 and both the sign over the reels
+ *  and the rules card went on promising TRIPLED wins. A game that advertises
+ *  three times and pays two is lying to the player, however small the number. */
+export const FREE_SPIN_WIN_WORD =
+  { 2: 'DOUBLED', 3: 'TRIPLED', 4: 'QUADRUPLED' }[FREE_SPIN_WIN_MULT]
+  || `${FREE_SPIN_WIN_MULT}×`;
 export const RETRIGGER_TURTLES = 2;    // 2+ turtles during a free spin retriggers
 
 /**

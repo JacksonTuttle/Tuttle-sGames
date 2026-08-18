@@ -21,7 +21,7 @@ import {
   BONUS_BUY_MULT, BOOST_COST_MULT, COIN_BUY_MULT, FREE_SPINS_COUNT,
   spinReels, gridForStops, evaluateSpin, evaluateFreeSpin, rollBonusPrizes, clampBonusWin,
   spinReelsBoosted, spinReelsForcedBonus, spinReelsForcedCoins, resolveJackpotTier,
-  spinReelsForcedJackpot, FREE_SPIN_JACKPOT_MULT,
+  spinReelsForcedJackpot, FREE_SPIN_JACKPOT_MULT, FREE_SPIN_WIN_WORD,
 } from './utils/gameLogic';
 import { isAdmin } from '../../../utils/admin';
 import BonusPickOverlay from './components/BonusPickOverlay';
@@ -173,7 +173,7 @@ export default function SlotsGame() {
   };
 
   /** The turtle bonus: 10 free spins at the triggering bet, all wins
-   *  tripled, and 2+ turtles on a free spin retrigger for more spins on a
+   *  doubled, and 2+ turtles on a free spin retrigger for more spins on a
    *  sliding scale (see RETRIGGER_TABLE). The whole session
    *  accrues into one payout, settled in a single write at the end.
    *  `session` is a plain object owned by this closure chain — timers run
@@ -217,6 +217,9 @@ export default function SlotsGame() {
       );
       if (!resolved) return;
       if (myUid) settleSlotsJackpotWin(myUid, resolved.tier, resolved.amount);
+      // Same rule inside the bonus. The free spins themselves carry on — they
+      // were paid for and are owed — but nothing new is queued once they end.
+      setAutoPlay(false);
       playBJWinSound();
       setFlash({
         kind: 'win',
@@ -296,6 +299,12 @@ export default function SlotsGame() {
         }
         playBJWinSound();
         setJackpotWin({ ...jackpotResolved, id: Date.now() });
+        // AUTO PLAY STOPS ON A JACKPOT. Otherwise the next spin is queued 700ms
+        // later and runs UNDERNEATH the celebration — the reels move behind the
+        // overlay, the win you were reading scrolls away, and the machine keeps
+        // spending your coins while you are looking at the thing it just paid
+        // you. A tier is the one outcome that is worth interrupting for.
+        setAutoPlay(false);
         setSpinning(false);
         return;
       }
@@ -393,11 +402,15 @@ export default function SlotsGame() {
   const handleSpinRef = useRef(handleSpin);
   useEffect(() => { handleSpinRef.current = handleSpin; }, [handleSpin]);
   useEffect(() => {
-    if (!autoPlay || spinning || pendingBonus) return undefined;
+    // `jackpotWin` is in here as well as being switched off at the two places a
+    // tier is awarded. Belt and braces on purpose: the win is credited inside
+    // an animation callback, and a queued spin that fires between the award and
+    // the state landing would still spend a stake under the overlay.
+    if (!autoPlay || spinning || pendingBonus || jackpotWin) return undefined;
     if (coinsData.coins < spinCost) { setAutoPlay(false); return undefined; }
     const t = setTimeout(() => handleSpinRef.current?.(), 700);
     return () => clearTimeout(t);
-  }, [autoPlay, spinning, pendingBonus, coinsData.coins, spinCost]);
+  }, [autoPlay, spinning, pendingBonus, jackpotWin, coinsData.coins, spinCost]);
 
   const stepBet = (dir) => {
     if (spinning) return;
@@ -426,7 +439,7 @@ export default function SlotsGame() {
           <div className="slots-sign-bottom">SLOT TIME</div>
         </div>
         <div className="slots-tagline">
-          3+ 🐢 = <strong>10 FREE SPINS</strong> (wins TRIPLED!) · 3+ 🪙 = <strong>COIN BONUS</strong>
+          3+ 🐢 = <strong>{FREE_SPINS_COUNT} FREE SPINS</strong> (wins {FREE_SPIN_WIN_WORD}!) · 3+ 🪙 = <strong>COIN BONUS</strong>
         </div>
         <div className="slots-tagline">
           💎 anywhere on screen = <strong>MINI/MINOR/MAJOR/JACKPOT</strong> prizes

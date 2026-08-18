@@ -1,6 +1,36 @@
 import { useNavigate } from 'react-router-dom';
+import {
+  PAYTABLE, FREE_SPINS_COUNT, FREE_SPIN_WIN_WORD, RETRIGGER_TABLE, RETRIGGER_TURTLES,
+  JACKPOT_TIER_AMOUNTS, BONUS_BUY_MULT, COIN_BUY_MULT, BOOST_COST_MULT,
+  JACKPOT_FULL_ODDS_BET,
+} from './utils/gameLogic';
 import '../golf/css/Golf.css';
 import './css/Slots.css';
+
+/**
+ * EVERY NUMBER ON THIS CARD IS READ OUT OF THE MACHINE.
+ *
+ * It used to be typed out by hand, and by the time anyone looked it was
+ * describing a slot that no longer existed: it advertised a paytable that had
+ * been cut, jackpot prizes larger than the ones being paid, buy-bonus prices a
+ * third above the real ones, TRIPLED free-spin wins that pay double, and
+ * retrigger top-ups of +6/+10/+15 against a table giving +5/+8/+12.
+ *
+ * That is not a cosmetic problem. A rules card is where a player checks what
+ * they are being offered before they stake anything, and every one of those
+ * numbers was wrong in the player's disfavour. Generated from the constants,
+ * the two cannot drift apart again.
+ */
+const PAY_ROWS = [
+  { label: '🐢 Turtle', sym: 'turtle' },
+  { label: '💰 Treasure Chest', sym: 'chest' },
+  { label: '⚓ Anchor', sym: 'anchor' },
+  { label: '🛟 Life Ring', sym: 'ring' },
+  { label: 'A / K', sym: 'A', sameAs: ['K'] },
+  { label: 'Q / J / 10', sym: 'Q', sameAs: ['J', '10'] },
+];
+
+const n = (v) => v.toLocaleString();
 
 // Reusable rules body — rendered by this page AND the in-game "?" modal.
 export function SlotsRules() {
@@ -20,12 +50,12 @@ export function SlotsRules() {
       <table className="golf-card-table">
         <thead><tr><th>Symbol</th><th>3 in a row</th><th>4</th><th>5</th></tr></thead>
         <tbody>
-          <tr><td>🐢 Turtle</td><td>50×</td><td>150×</td><td>500×</td></tr>
-          <tr><td>💰 Treasure Chest</td><td>30×</td><td>100×</td><td>250×</td></tr>
-          <tr><td>⚓ Anchor</td><td>25×</td><td>80×</td><td>200×</td></tr>
-          <tr><td>🛟 Life Ring</td><td>20×</td><td>60×</td><td>150×</td></tr>
-          <tr><td>A / K</td><td>15×</td><td>40×</td><td>100×</td></tr>
-          <tr><td>Q / J / 10</td><td>10×</td><td>30×</td><td>75×</td></tr>
+          {PAY_ROWS.map(row => (
+            <tr key={row.label}>
+              <td>{row.label}</td>
+              {[3, 4, 5].map(count => <td key={count}>{PAYTABLE[row.sym][count]}×</td>)}
+            </tr>
+          ))}
         </tbody>
       </table>
       <p>
@@ -36,12 +66,21 @@ export function SlotsRules() {
       <h3>🐢 Free Spins</h3>
       <p>
         Land <strong>3 or more turtles anywhere</strong> on the screen (they
-        don't need to line up) and you win <strong>10 FREE SPINS</strong> —
-        every win during them is <strong>TRIPLED</strong>. Land turtles{' '}
+        don't need to line up) and you win{' '}
+        <strong>{FREE_SPINS_COUNT} FREE SPINS</strong> — every win during them
+        is <strong>{FREE_SPIN_WIN_WORD}</strong>. Land turtles{' '}
         <strong>during a free spin</strong> and you retrigger for more —
         and the more you land, the bigger the top-up:{' '}
-        <strong>2 turtles = +2 spins</strong>, <strong>3 = +6</strong>,{' '}
-        <strong>4 = +10</strong>, <strong>5 = +15</strong>. Everything the free spins win
+        {Object.keys(RETRIGGER_TABLE).map(Number).sort((a, b) => a - b).map((t, i, all) => (
+          <span key={t}>
+            <strong>
+              {t === RETRIGGER_TURTLES ? `${t} turtles` : t} = +{RETRIGGER_TABLE[t]}
+              {t === RETRIGGER_TURTLES ? ' spins' : ''}
+            </strong>
+            {i < all.length - 1 ? ', ' : '. '}
+          </span>
+        ))}
+        Everything the free spins win
         pays out in one big total at the end. Watch for the tease: when 2
         turtles have landed and the reels are still going, they slow way
         down… one more and it's bonus time.
@@ -71,9 +110,12 @@ export function SlotsRules() {
       <table className="golf-card-table">
         <thead><tr><th>Diamonds</th><th>Prize</th><th>Pays</th></tr></thead>
         <tbody>
-          <tr><td>💎💎</td><td>Mini or Minor</td><td>2,000 / 5,000 🪙</td></tr>
-          <tr><td>💎💎💎</td><td>Major</td><td>20,000 🪙</td></tr>
-          <tr><td>💎💎💎💎</td><td>Major</td><td>20,000 🪙</td></tr>
+          <tr>
+            <td>💎💎</td><td>Mini or Minor</td>
+            <td>{n(JACKPOT_TIER_AMOUNTS.mini)} / {n(JACKPOT_TIER_AMOUNTS.minor)} 🪙</td>
+          </tr>
+          <tr><td>💎💎💎</td><td>Major</td><td>{n(JACKPOT_TIER_AMOUNTS.major)} 🪙</td></tr>
+          <tr><td>💎💎💎💎</td><td>Major</td><td>{n(JACKPOT_TIER_AMOUNTS.major)} 🪙</td></tr>
           <tr><td>💎💎💎💎💎</td><td><strong>JACKPOT</strong></td><td>the live pot — grows every day!</td></tr>
         </tbody>
       </table>
@@ -81,7 +123,7 @@ export function SlotsRules() {
         <strong>The more you bet, the better your diamond odds.</strong>{' '}
         Jackpot prizes are flat coin amounts rather than multiples of your
         bet, so diamonds land in proportion to your stake — full odds at the
-        top bet (500), scaling down from there — but never below a twentieth of
+        top bet ({JACKPOT_FULL_ODDS_BET}), scaling down from there — but never below a twentieth of
         full odds, however little you stake. So a 1-coin spin really can hit
         one; it's just a great deal rarer.
       </p>
@@ -100,15 +142,16 @@ export function SlotsRules() {
         Three shortcuts to the bonuses, all priced off your current bet:
       </p>
       <p>
-        <strong>🐢 Buy Bonus (24× bet)</strong> — pay up front and the next spin
-        is <strong>guaranteed</strong> to trigger Free Spins (line wins on
-        that spin still pay too).
+        <strong>🐢 Buy Bonus ({BONUS_BUY_MULT}× bet)</strong> — pay up front and
+        the next spin is <strong>guaranteed</strong> to trigger Free Spins (line
+        wins on that spin still pay too).
         <br />
-        <strong>🪙 Buy Coins (26× bet)</strong> — the next spin is{' '}
+        <strong>🪙 Buy Coins ({COIN_BUY_MULT}× bet)</strong> — the next spin is{' '}
         <strong>guaranteed</strong> to open the Coin Bonus pick-em.
         <br />
-        <strong>⚡ Boost (6× bet per spin)</strong> — while switched on, every
-        spin costs 6× your bet but turtles land far more often — roughly a{' '}
+        <strong>⚡ Boost ({BOOST_COST_MULT}× bet per spin)</strong> — while
+        switched on, every spin costs {BOOST_COST_MULT}× your bet but turtles
+        land far more often — roughly a{' '}
         <strong>1-in-4</strong> chance of Free Spins instead of the usual
         long odds. Highly likely, not guaranteed!
       </p>
@@ -118,6 +161,13 @@ export function SlotsRules() {
         Tap <strong>Auto Play</strong> to keep spinning at your current bet until
         you tap it again or run low on coins. Free Spins play themselves out,
         and the Coin Bonus always waits for your picks, even on auto.
+      </p>
+      <p>
+        <strong>Land a 💎 jackpot and auto play switches itself off.</strong> The
+        win screen stays up until you close it, nothing more is staked behind
+        it, and you can start auto play again whenever you're ready. A free
+        spins round already in progress still finishes first — those spins are
+        yours and you've paid for them.
       </p>
 
       <h3>Coins &amp; Daily Bonus</h3>
