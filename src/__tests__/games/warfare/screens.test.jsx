@@ -771,6 +771,23 @@ describe('the rules page', () => {
       .toContain(`level ${R.TROOP_MAX_LEVEL}`);
   });
 
+  it('STATES THE RULES A PLAYER CANNOT INFER FROM WATCHING', async () => {
+    // Three rules that are invisible in play: a trap you never see, walls that
+    // do not count, and a raid that ends before the clock. A player who does
+    // not know them reads each as a bug — "my traps did nothing", "it said
+    // 100% with walls standing", "the raid stopped early".
+    //
+    // THIS CASE EXISTS BECAUSE THE EDIT THAT ADDED THEM SILENTLY DID NOTHING.
+    // A find-and-replace against a paragraph that had been re-wrapped matched
+    // no text, changed no file, and reported success; the rules page shipped
+    // without a word of it and every other test still passed.
+    await draw(<WarfareRules />);
+    expect(body(), 'the page never says traps are hidden').toMatch(/traps are invisible/i);
+    expect(body(), 'it does not say you can see your own').toMatch(/see your own/i);
+    expect(body(), 'it does not say walls are skipped').toMatch(/walls do not count/i);
+    expect(body(), 'it does not say the raid ends early').toMatch(/ends.{0,40}nothing worth hitting/i);
+  });
+
   it('IS HONEST ABOUT THE BATTLE NOT BEING POLICED', async () => {
     // It runs on the attacker's phone with nothing watching. Players should be
     // told that plainly rather than discovering it, and it is the reason the

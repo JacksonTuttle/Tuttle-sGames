@@ -168,11 +168,19 @@ export function WarfareRules() {
         something in them.
       </p>
       <p>
-        <strong>Walls do not count toward that percentage.</strong> A wall is
-        something in your way, not something worth points — otherwise the best
-        raid in the game would be chewing a wall ring while every defence and
-        the Headquarters stood, and the number a defender read in their log would tell
-        them nothing about how much of their base was actually gone.
+        <strong>Walls do not count toward that percentage</strong>, and your
+        troops will not waste time on them either. A wall is something in your
+        way, not something worth points — so one only comes down when it is
+        genuinely blocking the route through, and the raid <em>ends</em> the
+        moment nothing worth hitting is left standing, however many bricks
+        are still up.
+      </p>
+      <p>
+        <strong>Traps are invisible until they go off.</strong> You cannot see
+        a Pit Trap or a Sky Mine on somebody else&rsquo;s base — not in the
+        battle and not while you are picking a target. A trap you can see is a
+        trap you walk around, which makes it an expensive decoration. You can
+        always see your own.
       </p>
 
       <h3>The order you send them in</h3>
