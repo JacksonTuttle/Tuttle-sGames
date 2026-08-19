@@ -80,7 +80,10 @@ export const METRICS = {
   // 'best', because "three purples in one run" is a different thing from
   // three purples across three runs, and adding them up would say otherwise.
   racerPurpleRun:{ mode: 'best', game: 'racer',    label: 'purple sectors in one run' },
-  racerGreens:   { mode: 'sum',  game: 'racer',    label: 'green sectors' },
+  // Purple counts toward this one as well — see reportRacerRun. They are the
+  // same achievement at two strengths, and counting them apart made a perfect
+  // run worth nothing here.
+  racerGreens:   { mode: 'sum',  game: 'racer',    label: 'green or purple sectors' },
 };
 
 /**
@@ -253,8 +256,14 @@ const LADDERS = {
   // Green is beating your OWN best today — the everyday version, and the one
   // that rewards sticking with a track. Twelve is every sector of every run
   // improved on the last, which is a real day's work but an honest one.
+  //
+  // A PURPLE COUNTS TOO, and the text says so. They are one achievement at two
+  // strengths, and counting them apart meant a player who took all three
+  // sectors purple made no progress here at all — a challenge that got harder
+  // the better you drove. The ceiling is unchanged: three sectors across four
+  // runs is still twelve however they are coloured.
   racerGreens: {
-    text: n => `Set ${n} green sectors in Daily Racer`,
+    text: n => `Set ${n} green sectors in Daily Racer (purple counts)`,
     uncommon: [3, 4, 5], rare: [6, 7, 8, 9],
     legendary: [10, 11, 12],
   },

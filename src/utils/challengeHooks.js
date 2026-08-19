@@ -105,6 +105,16 @@ export const reportRouletteSpin = (uid, n = 1) => reportTableRound(uid, 'roulett
  * unattemptable for anyone who had already used theirs. `sectorColors` is the
  * same array the results screen paints, so a challenge can never credit a
  * purple the player wasn't shown.
+ *
+ * A PURPLE COUNTS AS A GREEN TOO, and it has to.
+ *
+ * The two colours are not separate achievements, they are the same one at two
+ * strengths: green is beating your own best today, purple is beating the whole
+ * field's — and the field includes you, so a purple has almost always beaten
+ * your own best on the way past. Counting them apart meant a player who took
+ * all three sectors purple made ZERO progress on "set 11 green sectors", which
+ * is a challenge getting harder the better you drive. The screen still paints
+ * the sector purple, because that is the prouder of the two facts.
  */
 export function reportRacerRun(uid, sectorColors = []) {
   bumpChallenge(uid, 'racerRuns', 1);
@@ -117,5 +127,5 @@ export function reportRacerRun(uid, sectorColors = []) {
     // perfect lap.
     bumpChallenge(uid, 'racerPurpleRun', purple);
   }
-  if (green > 0) bumpChallenge(uid, 'racerGreens', green);
+  if (green + purple > 0) bumpChallenge(uid, 'racerGreens', green + purple);
 }
