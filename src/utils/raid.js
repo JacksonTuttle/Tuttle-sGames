@@ -77,10 +77,17 @@ export const TROOPS = {
     hp: 60, dps: 24, speed: 2.0, range: 3.2, prefers: 'any', wallMult: 0.4,
     desc: 'Shoots over walls, so a compartment that stops a Grunt does not stop her.',
   },
+  // The Shellbreaker's wallMult is the one number keeping this roster honest.
+  // At 0.6 a maxed Shellbreaker chewed a maxed wall in under five seconds, so
+  // eight of them — the whole camp, one troop, no thought — three starred a
+  // maxed base from three different deployments. A troop that soaks the fire
+  // AND kills the guns AND opens the wall is not a roster, it is the answer.
+  // At 0.12 it is hopeless against bricks and needs somebody to let it in,
+  // which is what the Battering Ram is for.
   brute: {
     id: 'brute', name: 'Shellbreaker', icon: '🛡️', housing: 5,
-    hp: 900, dps: 32, speed: 1.2, range: 0.9, prefers: 'defence', wallMult: 0.6,
-    desc: 'Slow and enormous, and only ever goes for defences. Soaks the fire.',
+    hp: 900, dps: 32, speed: 1.2, range: 0.9, prefers: 'defence', wallMult: 0.12,
+    desc: 'Slow and enormous, and only ever goes for defences. Soaks the fire, but cannot break a wall — bring a Ram to let it in.',
   },
 };
 
@@ -99,9 +106,27 @@ export const TROOP_IDS = Object.keys(TROOPS);
  * you flattened, and flattening caps at all of it — so the best possible army
  * in the game takes exactly what a lucky one with cheap troops takes, just more
  * reliably. What upgrades buy is consistency against harder bases.
+ *
+ * ── THE SLOPE, WHICH IS THE PART THAT MATTERS ───────────────────────────────
+ *
+ * 5.4x at the top is not a feel-good number, it is the DEFENCE ladder read off
+ * base.js. Across their six levels buildings gain about 5.2x their hit points
+ * and defences about 6.1x their damage. This table shipped at 3.1x.
+ *
+ * Two ladders with different slopes is a game that gets harder the more both
+ * sides upgrade, and at the top it is unwinnable by arithmetic rather than by
+ * anybody's choices: a maxed army played perfectly against a maxed base
+ * finished at 47% and no stars, and no strategy closes a structural gap of
+ * two. Now a maxed army CAN take a maxed base — with the right army, deployed
+ * in the right order, and not otherwise.
+ *
+ * If a building table is ever re-tuned, this number moves with it. There is a
+ * case in raid.test.js that fails when it does not, because the symptom of
+ * getting this wrong is not an exception anywhere — it is a game nobody at the
+ * top of it can win, which reads as difficulty until somebody does the sums.
  */
 export const TROOP_MAX_LEVEL = 6;
-export const TROOP_MULT = [1, 1.25, 1.55, 1.95, 2.45, 3.1];
+export const TROOP_MULT = [1, 1.35, 1.85, 2.6, 3.7, 5.4];
 
 /**
  * What each level costs, indexed by the level you are going TO. Level 1 is
@@ -523,14 +548,32 @@ export function step(state) {
 /**
  * How much of the base was destroyed, 0..1, weighted by hit points.
  *
- * BY HIT POINTS RATHER THAN BY COUNT, because a base is mostly walls: counting
- * buildings would let somebody flatten thirty bricks, leave every defence and
- * the Outpost standing, and be told they had won.
+ * BY HIT POINTS RATHER THAN BY COUNT, because buildings are not
+ * interchangeable: counting them would score a Coin Mine and the Keep the
+ * same, so flattening four mines would read as more of a raid than taking the
+ * heart of the base.
+ *
+ * WALLS DO NOT COUNT, and this is the correction that made the number mean
+ * anything. Forty maxed walls are 152,000 hit points against 30,300 for every
+ * real building in a maxed base put together — EIGHTY-THREE PER CENT of it is
+ * bricks. So "destruction" was measuring how much masonry you had chewed, and
+ * the strategy it rewarded was twenty-one Battering Rams eating a wall ring
+ * while every defence and the Keep stood untouched. Meanwhile a raid that
+ * levelled the whole base but went round the walls scored in the twenties.
+ *
+ * A wall is an OBSTACLE, not a prize. It still has to be broken to get at what
+ * is behind it, it still soaks a Ram's time, and it still shapes where troops
+ * walk — it simply stops being the scoreboard. Which also means the percentage
+ * a defender reads in their log is now the honest one: 60% means most of their
+ * base is gone, not that somebody redecorated the perimeter.
  */
 export function destruction(state) {
-  const total = state.buildings.reduce((s, b) => s + b.maxHp, 0);
+  const real = state.buildings.filter(b => b.kind !== 'wall');
+  const total = real.reduce((s, b) => s + b.maxHp, 0);
+  // A base of nothing but walls has no treasury to raid and no buildings to
+  // count, so there is nothing to have destroyed.
   if (!total) return 0;
-  const gone = state.buildings.reduce((s, b) => s + (b.maxHp - b.hp), 0);
+  const gone = real.reduce((s, b) => s + (b.maxHp - b.hp), 0);
   return Math.min(1, gone / total);
 }
 

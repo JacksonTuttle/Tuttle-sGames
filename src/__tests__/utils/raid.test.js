@@ -161,10 +161,33 @@ describe('walls, which is where a sim like this really goes wrong', () => {
   it('MAKES A WALLED BASE GENUINELY HARDER THAN AN OPEN ONE', () => {
     // The other direction, and just as silent: walls that are walked straight
     // through render perfectly and cost the defender money for nothing.
-    const openS = fight(bare(), { grunt: 6 });
-    const walledS = fight(walledIn(6), { grunt: 6 });
-    expect(R.destruction(walledS), 'walls changed nothing')
-      .toBeLessThan(R.destruction(openS));
+    //
+    // MEASURED AS TIME TO REACH THE CORE. This case used to compare
+    // destruction, and it passed for a reason that had nothing to do with
+    // walls working: unbroken walls were counted in the percentage, so a
+    // walled base scored lower whether or not the walls had slowed anybody
+    // down. The moment walls stopped counting — which is the correct way to
+    // score a raid, see 'what destruction actually counts' — both bases came
+    // out at 100% and the case failed, having never once tested its own name.
+    expect(timeToBreachCore(walledIn(3), { grunt: 6 }),
+      'a wall ring did not cost the raider a single second')
+      .toBeGreaterThan(timeToBreachCore(bare(), { grunt: 6 }));
+  });
+
+  it('MAKES THE WALL LADDER WORTH CLIMBING', () => {
+    // Upgrading walls has to buy time, or the levels are a bigger number on a
+    // card. Level 1 bricks are a formality; level 6 bricks cost a level 1 army
+    // a third of the whole raid before it has touched anything that matters.
+    //
+    // NOT "they never get through" — they do, in about 41 seconds, because six
+    // Footsoldiers gang up on the one wall in their way. That was this case's
+    // first draft and it was simply wrong about the game.
+    const cheap = timeToBreachCore(walledIn(1), { grunt: 6 });
+    const maxed = timeToBreachCore(walledIn(6), { grunt: 6 });
+    expect(maxed, 'maxed walls bought no time over level 1 ones')
+      .toBeGreaterThan(cheap * 3);
+    expect(maxed, 'a maxed ring barely delayed anybody')
+      .toBeGreaterThan(R.RAID_MS / 3);
   });
 
   it('PREFERS A DOORWAY TO A WALL, when one exists', () => {
@@ -500,4 +523,197 @@ describe('the army you are allowed to bring', () => {
       expect(t.desc.length).toBeGreaterThan(0);
     }
   });
+});
+
+/**
+ * A MAXED BASE, and a maxed army, and the question the whole upgrade ladder
+ * finally answers: can the best army in the game beat the best base in the
+ * game?
+ *
+ * IT COULD NOT, and the reason was not strategy — it was arithmetic nobody had
+ * ever put side by side. Across their six levels, buildings gain about 5.2x
+ * their hit points and defences about 6.1x their damage, while troops gained
+ * 3.1x. The two ladders had different slopes, so every level either side
+ * bought made the defender stronger relative to the raider, and at the top a
+ * perfect raid with a perfect army finished at 47% and no stars. No amount of
+ * playing well closes a structural gap of two.
+ *
+ * These cases exist so that never quietly comes back.
+ */
+const maxedBase = () => {
+  const layout = [
+    { type: 'outpost', x: 5, y: 5 },
+    { type: 'cannon', x: 2, y: 2 }, { type: 'cannon', x: 8, y: 2 },
+    { type: 'cannon', x: 2, y: 8 }, { type: 'cannon', x: 8, y: 8 },
+    { type: 'mortar', x: 5, y: 2 }, { type: 'mortar', x: 2, y: 5 },
+    { type: 'mortar', x: 8, y: 5 },
+    { type: 'tesla', x: 4, y: 4 }, { type: 'tesla', x: 7, y: 4 },
+    { type: 'tesla', x: 7, y: 5 },
+    { type: 'vault', x: 4, y: 7 }, { type: 'vault', x: 6, y: 7 },
+    { type: 'mine', x: 4, y: 2 }, { type: 'mine', x: 7, y: 2 },
+    { type: 'mine', x: 4, y: 5 }, { type: 'mine', x: 7, y: 6 },
+  ];
+  // A full wall ring, which is what anybody who has upgraded this far builds.
+  const seen = new Set();
+  for (let i = 1; i <= 10; i++) {
+    for (const [x, y] of [[i, 1], [i, 10], [1, i], [10, i]]) {
+      const k = `${x},${y}`;
+      if (seen.has(k)) continue;
+      seen.add(k);
+      layout.push({ type: 'wall', x, y });
+    }
+  }
+  for (const [x, y] of [[2, 4], [9, 4], [2, 7], [9, 7]]) layout.push({ type: 'wall', x, y });
+  return {
+    layout: layout.map(b => ({ ...b, level: B.MAX_LEVEL })),
+    vault: B.MAX_VAULT, vaultAt: Date.now(),
+  };
+};
+
+const MAX_LEVELS = Object.fromEntries(R.TROOP_IDS.map(id => [id, R.TROOP_MAX_LEVEL]));
+
+/** Play a raid from a script of [second, troop, x, y] — what a player does. */
+function playOut(base, army, script, levels = MAX_LEVELS) {
+  const s = R.startRaid(base, army, 7, levels);
+  const queue = [...script].sort((a, b) => a[0] - b[0]);
+  let i = 0;
+  let ticks = 0;
+  while (!s.over && ticks < 5000) {
+    while (i < queue.length && queue[i][0] * 1000 <= s.t) {
+      const [, id, x, y] = queue[i];
+      R.deploy(s, id, x, y);
+      i++;
+    }
+    R.step(s);
+    ticks++;
+  }
+  return s;
+}
+
+/** The strategy: rams open a lane, brutes follow to eat what answers, archers
+ *  last so they are shooting into a hole rather than standing in front of it. */
+const funnelScript = () => {
+  const script = [];
+  for (let i = 0; i < 6; i++) script.push([i * 0.4, 'ram', 5 + i * 0.35, 11.5]);
+  for (let i = 0; i < 4; i++) script.push([8 + i * 0.5, 'brute', 5 + i * 0.35, 11.5]);
+  for (let i = 0; i < 10; i++) script.push([14 + i * 0.4, 'archer', 5 + i * 0.3, 11.5]);
+  return script;
+};
+
+describe('a maxed army against a maxed base', () => {
+  it('IS A LEGAL ARMY IN THE FIRST PLACE — 42 space, no more', () => {
+    // Everything below is worthless if the winning army could not actually be
+    // brought. This is the one that stops the rest of this block quietly
+    // testing a raid nobody can launch.
+    const army = { ram: 6, brute: 4, archer: 10 };
+    const maxedCamp = { camp: B.CAMP_MAX };
+    expect(R.armyCost(army)).toBeLessThanOrEqual(R.armySpace(maxedCamp));
+    expect(R.armyBlockedReason(maxedCamp, army)).toBeNull();
+  });
+
+  it('WINS OUTRIGHT WITH THE RIGHT STRATEGY — three stars, all of it', () => {
+    const s = playOut(maxedBase(), { ram: 6, brute: 4, archer: 10 }, funnelScript());
+    expect(R.destruction(s), 'a maxed army could not flatten a maxed base')
+      .toBeGreaterThanOrEqual(0.999);
+    expect(R.stars(s)).toBe(3);
+  });
+
+  it('DOES NOT WIN ON ONE TROOP, whichever one you pick', () => {
+    // The inverted half, and the reason the case above is worth anything. If
+    // any single-troop army also three-starred, "the right strategy" would
+    // mean nothing and the roster would be decoration.
+    //
+    // Each one fails for its own reason, which is the roster working: brutes
+    // will not break a wall, rams will not touch a building, archers and
+    // grunts die to what is behind the wall.
+    // SWEPT ACROSS SEVERAL DEPLOYMENTS, not played one way, and that is the
+    // whole strength of this case. The first draft spread each troop evenly
+    // along one edge and staggered the drops, concluded that no single troop
+    // wins, and was WRONG: eight Shellbreakers clustered on one flank three
+    // starred the same base. The case passed anyway, because it had picked the
+    // one deployment that happens to fail. A conclusion of "you cannot win
+    // this way" has to survive somebody trying properly.
+    const space = R.armySpace({ camp: B.CAMP_MAX });
+    const patterns = {
+      'spread along an edge': (id, n) =>
+        Array.from({ length: n }, (_, i) =>
+          [i * 0.2, id, 1 + (10 * i) / Math.max(1, n - 1), 11.5]),
+      'spread, all at once': (id, n) =>
+        Array.from({ length: n }, (_, i) =>
+          [0, id, 1 + (10 * i) / Math.max(1, n - 1), 11.5]),
+      'clustered on one flank': (id, n) =>
+        Array.from({ length: n }, (_, i) => [0, id, 5 + i * 0.35, 11.5]),
+      'clustered and staggered': (id, n) =>
+        Array.from({ length: n }, (_, i) => [i * 0.5, id, 5 + i * 0.35, 11.5]),
+      'into a corner': (id, n) =>
+        Array.from({ length: n }, (_, i) => [i * 0.3, id, 0.5, 11.5 - i * 0.3]),
+    };
+    for (const id of R.TROOP_IDS) {
+      const n = Math.floor(space / R.TROOPS[id].housing);
+      for (const [how, build] of Object.entries(patterns)) {
+        const s = playOut(maxedBase(), { [id]: n }, build(id, n));
+        expect(R.stars(s), `${n} maxed ${id}s alone, ${how}, took a maxed base`)
+          .toBeLessThan(3);
+      }
+    }
+  });
+
+  it('DOES NOT WIN BY DUMPING THE RIGHT ARMY IN ONE GO', () => {
+    // Same troops, no order to it: everything on the field at once, so the
+    // archers are standing in front of the wall the rams have not opened yet.
+    // If this also won, the game would be a troop picker and not a game.
+    const army = { ram: 6, brute: 4, archer: 10 };
+    const dumped = [];
+    let i = 0;
+    for (const id of R.TROOP_IDS) {
+      for (let k = 0; k < (army[id] || 0); k++) { dumped.push([0, id, 3 + i * 0.3, 11.5]); i++; }
+    }
+    const rushed = playOut(maxedBase(), army, dumped);
+    const played = playOut(maxedBase(), army, funnelScript());
+    expect(R.destruction(rushed), 'order of deployment changed nothing')
+      .toBeLessThan(R.destruction(played));
+  });
+
+  it('KEEPS THE TWO LADDERS ON THE SAME SLOPE', () => {
+    // The guard for the actual bug. Re-tune a building table without touching
+    // TROOP_MULT and offence silently falls behind again — and it will not
+    // show up as a failing assertion anywhere else, only as a game nobody at
+    // the top of it can win.
+    const hpLadder = ['cannon', 'mortar', 'tesla', 'vault', 'mine']
+      .map(id => B.BUILDINGS[id].hp[B.MAX_LEVEL - 1] / B.BUILDINGS[id].hp[0]);
+    const dpsLadder = ['cannon', 'mortar', 'tesla']
+      .map(id => B.BUILDINGS[id].dps[B.MAX_LEVEL - 1] / B.BUILDINGS[id].dps[0]);
+    const defence = Math.max(...hpLadder, ...dpsLadder);
+    const troops = R.TROOP_MULT[R.TROOP_MAX_LEVEL - 1] / R.TROOP_MULT[0];
+    // Troops carry both halves in one number — a level raises health AND
+    // damage — so parity with the steeper of the two defensive ladders is the
+    // comparison, not with their product.
+    expect(troops, `defences climb ${defence.toFixed(1)}x, troops only ${troops.toFixed(1)}x`)
+      .toBeGreaterThanOrEqual(defence * 0.85);
+  });
+});
+
+describe('what destruction actually counts', () => {
+  it('DOES NOT COUNT WALLS', () => {
+    // Forty maxed walls are 152,000 hit points against 30,300 for every real
+    // building in a maxed base put together. Counting them made "destruction"
+    // a measure of masonry: twenty-one Rams eating a wall ring while every
+    // defence and the Keep stood scored higher than a raid that levelled the
+    // base but walked around the bricks.
+    const base = maxedBase();
+    const s = R.startRaid(base, {}, 1, MAX_LEVELS);
+    for (const b of s.buildings) if (b.kind === 'wall') b.hp = 0;
+    expect(R.destruction(s), 'flattening every wall counted as destruction')
+      .toBe(0);
+    expect(R.stars(s), 'a wall-only raid was given a star').toBe(0);
+  });
+
+  it('COUNTS EVERY BUILDING THAT IS NOT A WALL', () => {
+    const base = maxedBase();
+    const s = R.startRaid(base, {}, 1, MAX_LEVELS);
+    for (const b of s.buildings) if (b.kind !== 'wall') b.hp = 0;
+    expect(R.destruction(s)).toBe(1);
+    expect(R.stars(s)).toBe(3);
+  });
+
 });

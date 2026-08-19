@@ -462,6 +462,12 @@ export default function TurtleWarfareGame() {
             troops on the field at once, up to {campSpace({ camp: CAMP_MAX })} at
             camp {CAMP_MAX}.
           </div>
+          <div className="tt-note">
+            A <b>fully upgraded army can take a fully upgraded base</b> — all of
+            it, three stars — but not on one troop and not by dumping everything
+            in at once. Rams open a lane, Shellbreakers follow into it and eat
+            the defences, Archers come last once there is a gap to shoot into.
+          </div>
         </>
       )}
 

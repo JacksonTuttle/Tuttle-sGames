@@ -94,6 +94,39 @@ export function WarfareRules() {
         get nothing however cleanly you did it, so pick targets that have
         something in them.
       </p>
+      <p>
+        <strong>Walls do not count toward that percentage.</strong> A wall is
+        something in your way, not something worth points — otherwise the best
+        raid in the game would be chewing a wall ring while every defence and
+        the Keep stood, and the number a defender read in their log would tell
+        them nothing about how much of their base was actually gone.
+      </p>
+
+      <h3>The order you send them in</h3>
+      <p>
+        This is the whole game, and it is why a raid is played rather than
+        picked. Troops keep the numbers they had when they landed, and they
+        cannot be recalled.
+      </p>
+      <p>
+        The opening that works: <strong>Rams first</strong>, to open a lane
+        through the wall — they are the only troop that goes through bricks
+        quickly. Then <strong>Shellbreakers</strong> into the hole, because they
+        soak the fire and go straight for the defences that are doing the
+        shooting. <strong>Archers last</strong>, once there is a gap to shoot
+        into rather than a wall to stand in front of.
+      </p>
+      <p>
+        Send that same army in all at once and it does markedly worse — the
+        Archers are stood in the open in front of a wall the Rams have not
+        opened yet. Send one troop type on its own and you lose: the
+        Shellbreakers never get in, the Rams never touch a building, and the
+        Archers and Footsoldiers die to whatever is behind the bricks.
+      </p>
+      <p>
+        A <strong>fully upgraded army can take a fully upgraded base</strong>,
+        all of it, three stars. It cannot do it carelessly.
+      </p>
       <h3>Troops and the camp</h3>
       <p>
         Every troop upgrades to <strong>level {TROOP_MAX_LEVEL}</strong>, and a
