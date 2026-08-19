@@ -93,6 +93,18 @@ export default function TurtleWarfareGame() {
   // moves. Sharing one piece of state is how a move ends up charging for a
   // building somebody already owns.
   const [moving, setMoving] = useState(-1);
+  // WHERE THE GHOST IS STANDING, and nothing is bought until it is confirmed.
+  //
+  // Placing used to commit on the first tap on the grid, which on a 14x14 board
+  // at about 22px a cell meant buying a two-million-coin tower by feel: you
+  // could not see the footprint of a 2x2 before it landed, and you could not
+  // see how far it would shoot until you had been raided. Now the first tap
+  // aims — footprint, reach and blind spot all drawn — and the second one, or
+  // the button, buys it.
+  const [pending, setPending] = useState(null);
+  // Every defence's reach at once. The planning view, and the only way to see
+  // that the whole left half of your base is uncovered.
+  const [showRanges, setShowRanges] = useState(false);
 
   // Raid state
   const [target, setTarget] = useState(null);
@@ -161,26 +173,55 @@ export default function TurtleWarfareGame() {
     if (moving >= 0) {
       const b = layout[moving];
       if (!b) { setMoving(-1); return; }
-      const reason = placeBlockedReason(layout, b.type, gx, gy, moving);
-      if (reason) { say(reason); return; }
-      if (b.x === gx && b.y === gy) { setMoving(-1); return; }
-      run(async () => {
-        await saveLayout(uid, layout.map((o, i) => (i === moving ? { ...o, x: gx, y: gy } : o)));
-        say(`${BUILDINGS[b.type].name} moved`);
-        setMoving(-1);
-      });
+      if (b.x === gx && b.y === gy) { setMoving(-1); setPending(null); return; }
+      // A second tap on the same square confirms; the first one only aims.
+      if (pending && pending.x === gx && pending.y === gy) { commitMove(); return; }
+      setPending({ x: gx, y: gy });
       return;
     }
 
-    if (!placing) { setSelected(-1); return; }
-    const reason = placeBlockedReason(layout, placing, gx, gy);
-    if (reason) { say(reason); return; }
+    if (!placing) { setSelected(-1); setPending(null); return; }
+    if (pending && pending.x === gx && pending.y === gy) { commitPlace(); return; }
+    setPending({ x: gx, y: gy });
+  };
+
+  /** What the ghost is, and why it cannot go where it is standing. */
+  const ghost = pending
+    ? {
+      type: moving >= 0 ? layout[moving]?.type : placing,
+      x: pending.x,
+      y: pending.y,
+      level: moving >= 0 ? clampLevel(layout[moving]?.level) : 1,
+    }
+    : null;
+  const ghostReason = ghost
+    ? placeBlockedReason(layout, ghost.type, ghost.x, ghost.y, moving)
+    : null;
+
+  const commitPlace = () => {
+    if (!pending || !placing) return;
+    if (ghostReason) { say(ghostReason); return; }
     const cost = placeCost(placing);
     if (coins < cost) { say(`Needs ${n(cost)} coins`); return; }
     run(async () => {
-      await buildOrUpgrade(uid, base, coins, placing, { x: gx, y: gy });
+      await buildOrUpgrade(uid, base, coins, placing, { x: pending.x, y: pending.y });
       say(`${BUILDINGS[placing].name} built`);
-      setPlacing(null);
+      // The tray stays armed so a run of walls is tap-tap, tap-tap rather than
+      // a trip back to the tray for each one.
+      setPending(null);
+    });
+  };
+
+  const commitMove = () => {
+    if (!pending || moving < 0) return;
+    if (ghostReason) { say(ghostReason); return; }
+    const b = layout[moving];
+    run(async () => {
+      await saveLayout(uid, layout.map((o, i) => (
+        i === moving ? { ...o, x: pending.x, y: pending.y } : o)));
+      say(`${BUILDINGS[b.type].name} moved`);
+      setMoving(-1);
+      setPending(null);
     });
   };
 
@@ -346,22 +387,72 @@ export default function TurtleWarfareGame() {
             layout={layout}
             onCell={onCell}
             onBuilding={(i) => {
-              // While a move is in flight the grid is a destination picker, so a
-              // tap on a building has to fall through to the cell underneath —
-              // otherwise the only squares you could move onto would be the
-              // empty ones, and shuffling a wall along a row would be
-              // impossible.
-              if (moving >= 0) { onCell(layout[i].x + 0.5, layout[i].y + 0.5); return; }
+              // While a placement or a move is in flight the grid is a
+              // destination picker, so a tap on a building has to fall through
+              // to the cell underneath — otherwise the only squares you could
+              // aim at would be the empty ones, and shuffling a wall along a
+              // row would be impossible.
+              if (moving >= 0 || placing) { onCell(layout[i].x + 0.5, layout[i].y + 0.5); return; }
               setPlacing(null);
+              setPending(null);
               setSelected(i === selected ? -1 : i);
             }}
             selected={moving >= 0 ? moving : selected}
+            ghost={ghost}
+            ghostBad={!!ghostReason}
+            showRanges={showRanges}
             label={
-              moving >= 0 ? `Tap where the ${BUILDINGS[layout[moving]?.type]?.name} goes`
+              ghost ? (ghostReason || 'Tap the same square again to build it here')
+                : moving >= 0 ? `Tap where the ${BUILDINGS[layout[moving]?.type]?.name} goes`
                 : placing ? `Tap where the ${BUILDINGS[placing].name} goes`
                 : 'Tap a building to move or upgrade it'
             }
           />
+
+          {/* THE CONFIRM STEP. The ghost is already on the board with its real
+              footprint and its real reach; this is the yes. */}
+          {ghost && (
+            <div className="wf-confirm">
+              <span>
+                {BUILDINGS[ghost.type].icon} <b>{BUILDINGS[ghost.type].name}</b>
+                {' '}at {ghost.x},{ghost.y}
+                {BUILDINGS[ghost.type].size > 1 && ` · ${BUILDINGS[ghost.type].size}x${BUILDINGS[ghost.type].size}`}
+              </span>
+              <span className="wf-spacer" />
+              {ghostReason
+                ? <span className="wf-confirm-bad">{ghostReason}</span>
+                : (
+                  <button className="tt-btn tt-btn-go"
+                    disabled={busy || (moving < 0 && coins < placeCost(ghost.type))}
+                    onClick={() => (moving >= 0 ? commitMove() : commitPlace())}>
+                    {moving >= 0 ? 'Move here' : `Build here · ${n(placeCost(ghost.type))} 🪙`}
+                  </button>
+                )}
+              <button className="tt-btn" disabled={busy}
+                onClick={() => { setPending(null); setMoving(-1); setPlacing(null); }}>
+                Cancel
+              </button>
+            </div>
+          )}
+
+          <div className="wf-row">
+            <button className={`tt-btn${showRanges ? ' tt-btn-go' : ''}`}
+              onClick={() => setShowRanges(v => !v)}>
+              {showRanges ? 'Hide ranges' : 'Show all ranges'}
+            </button>
+            <span className="wf-spacer" />
+            <span style={{ fontSize: '0.7rem', opacity: 0.75 }}>
+              Tap a defence to see how far it shoots.
+            </span>
+          </div>
+          {(showRanges || ghost || (sel && BUILDINGS[sel.type].kind === 'defence')) && (
+            <div className="wf-legend">
+              <span className="g">Hits ground</span>
+              <span className="a">Hits air</span>
+              <span className="b">Hits both</span>
+              <span style={{ color: '#ff9c9c' }}>Blind spot</span>
+            </div>
+          )}
 
           {sel && (
             <div className="wf-row">
@@ -384,7 +475,11 @@ export default function TurtleWarfareGame() {
                   the thing everybody is aiming at sits is the single biggest
                   decision in a layout, so it would be an odd one to freeze. */}
               <button className="tt-btn" disabled={busy}
-                onClick={() => { setMoving(moving === selected ? -1 : selected); setPlacing(null); }}>
+                onClick={() => {
+                  setMoving(moving === selected ? -1 : selected);
+                  setPlacing(null);
+                  setPending(null);
+                }}>
                 {moving === selected ? 'Cancel move' : 'Move'}
               </button>
               {/* Removing is free and gives nothing back — it is a layout tool,
@@ -426,6 +521,7 @@ export default function TurtleWarfareGame() {
                   onClick={() => {
                     setSelected(-1);
                     setMoving(-1);
+                    setPending(null);
                     setPlacing(placing === type ? null : type);
                   }}>
                   <span className="wf-tray-icon">{locked ? '🔒' : d.icon}</span>
@@ -440,6 +536,8 @@ export default function TurtleWarfareGame() {
           </div>
 
           <div className="tt-note">
+            Placing is <b>two taps</b>: the first shows a ghost where it would
+            go, its real size and how far it would shoot; the second buys it.
             Tap a building to <b>move</b> it — moving is free, so rearrange as
             often as you like. Mines fill the treasury while you are away, and it stops at the cap —
             so a bigger treasury is worth as much as another mine. Everything

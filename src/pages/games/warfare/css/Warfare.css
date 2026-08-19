@@ -231,3 +231,79 @@
 /* Locked things read as locked rather than as broken. */
 .wf-tray-btn.locked, .wf-troop-card.locked { opacity: 0.55; }
 .wf-troop-card.locked { border-style: dashed; }
+
+/* ── How far a defence reaches ──────────────────────────────────────────── */
+.wf-range {
+  position: absolute;
+  border-radius: 50%;
+  pointer-events: none;
+  border: 1.5px solid;
+  z-index: 1;
+}
+/* Coloured by what the tower can actually shoot at, which is the half of the
+   question that loses raids — a ring covering your whole base is worth nothing
+   against fliers if every tower drawing it is ground-only. */
+.wf-range-ground { border-color: rgba(255, 176, 92, 0.75); background: rgba(255, 176, 92, 0.07); }
+.wf-range-air    { border-color: rgba(122, 190, 255, 0.75); background: rgba(122, 190, 255, 0.07); }
+.wf-range-both   { border-color: rgba(126, 226, 150, 0.75); background: rgba(126, 226, 150, 0.07); }
+/* The blind spot. Drawn as its own ring because a Catapult's reach is a
+   doughnut, and drawing it as a circle would lie in exactly the spot somebody
+   is deciding whether to stand. */
+.wf-range-blind {
+  border-style: dashed;
+  border-color: rgba(255, 110, 110, 0.85);
+  background: rgba(0, 0, 0, 0.28);
+}
+/* All-at-once coverage view: every ring at once has to be readable, so each
+   one is much quieter than a single deliberate one. */
+.wf-range.faint { border-width: 1px; opacity: 0.4; background: none; }
+
+/* The ghost, and the refusal. A placement that cannot happen says so before
+   you commit rather than as a toast after you tapped. */
+.wf-b.ghost {
+  outline: 2px dashed var(--wf-gold, #f0cf8c);
+  z-index: 5;
+  animation: wf-ghost 1.4s ease-in-out infinite;
+}
+@keyframes wf-ghost {
+  0%, 100% { opacity: 0.45; }
+  50%      { opacity: 0.8; }
+}
+.wf-b.ghost.bad {
+  outline: 2.5px solid #ff5a5a;
+  background: rgba(255, 60, 60, 0.6);
+  animation: none;
+  opacity: 1;
+  box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.5);
+}
+/* A cross through it, so a refusal reads at a glance rather than as "the
+   ghost is a slightly different colour today". */
+.wf-b.ghost.bad::after {
+  content: '✕';
+  position: absolute;
+  font-size: 1rem; font-weight: 900; color: #fff;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
+}
+
+.wf-confirm {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  padding: 9px 11px; margin-bottom: 8px;
+  border-radius: 10px;
+  border: 1.5px solid rgba(240, 207, 140, 0.4);
+  background: rgba(240, 207, 140, 0.1);
+  font-size: 0.78rem;
+}
+.wf-confirm b { color: var(--wf-gold, #f0cf8c); }
+.wf-confirm-bad { color: #ff9c9c; font-weight: 700; font-size: 0.74rem; }
+.wf-legend {
+  display: flex; gap: 10px; flex-wrap: wrap;
+  font-size: 0.66rem; opacity: 0.8; padding: 0 2px 6px;
+}
+.wf-legend span::before {
+  content: '';
+  display: inline-block; width: 8px; height: 8px; margin-right: 4px;
+  border-radius: 50%; border: 1.5px solid currentColor; vertical-align: middle;
+}
+.wf-legend .g { color: rgba(255, 176, 92, 1); }
+.wf-legend .a { color: rgba(122, 190, 255, 1); }
+.wf-legend .b { color: rgba(126, 226, 150, 1); }

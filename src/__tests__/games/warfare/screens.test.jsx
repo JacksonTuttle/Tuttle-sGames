@@ -87,6 +87,30 @@ const body = () => document.body.textContent;
  *  from GRID rather than from a literal 120, which is what silently aimed
  *  every tap at the wrong cell when the board grew from twelve to fourteen. */
 const CELL = 10;
+
+/** Tap a grid cell by its coordinates. */
+const tapCell = async (gx, gy) => {
+  const grid = document.querySelector('.wf-grid');
+  grid.getBoundingClientRect = () => ({
+    left: 0, top: 0, width: CELL * B.GRID, height: CELL * B.GRID,
+  });
+  await act(async () => {
+    grid.dispatchEvent(new MouseEvent('click', {
+      bubbles: true,
+      clientX: gx * CELL + CELL / 2,
+      clientY: gy * CELL + CELL / 2,
+    }));
+  });
+};
+
+/**
+ * Aim, then confirm — the two-tap placement the editor now uses.
+ *
+ * It is two taps because one was a blind commit: on a 14x14 board at about
+ * 22px a cell you could not see a 2x2's footprint before it landed, or how far
+ * a tower would shoot until you had been raided for it.
+ */
+const placeAt = async (gx, gy) => { await tapCell(gx, gy); await tapCell(gx, gy); };
 const tapText = async (re) => {
   const btn = [...document.querySelectorAll('button')].find(b => re.test(b.textContent));
   expect(btn, `no button matching ${re}`).toBeTruthy();
@@ -163,30 +187,105 @@ describe('the base tab', () => {
     // real build reaches the store with the coordinates you chose.
     await draw(<TurtleWarfareGame />);
     await tapText(/Wall/);
-    const grid = document.querySelector('.wf-grid');
-    grid.getBoundingClientRect = () => ({ left: 0, top: 0, width: CELL * B.GRID, height: CELL * B.GRID });
-    await act(async () => {
-      grid.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: 5, clientY: 5 }));
-    });
+    await placeAt(0, 0);
     expect(h.built, 'the tap never reached the store').toHaveLength(1);
     expect(h.built[0].type).toBe('wall');
     expect(h.built[0].at).toEqual({ x: 0, y: 0 });
   });
 
+  it('BUYS NOTHING ON THE FIRST TAP — it only aims', async () => {
+    // THE POINT OF THE WHOLE CHANGE. One tap used to buy the building, so a
+    // two-million-coin tower was bought by feel: no footprint, no reach, and no
+    // way back. The first tap now shows a ghost and spends nothing.
+    await draw(<TurtleWarfareGame />);
+    await tapText(/Wall/);
+    await tapCell(0, 0);
+    expect(h.built, 'the first tap bought something').toHaveLength(0);
+    expect(document.querySelector('.wf-b.ghost'), 'no ghost was drawn').toBeTruthy();
+    await tapCell(0, 0);
+    expect(h.built, 'the second tap did not buy it').toHaveLength(1);
+  });
+
+  it('MOVES THE GHOST RATHER THAN BUYING TWO, when you aim somewhere else', async () => {
+    await draw(<TurtleWarfareGame />);
+    await tapText(/Wall/);
+    await tapCell(0, 0);
+    await tapCell(0, 3);
+    expect(h.built, 'aiming somewhere else bought the first spot').toHaveLength(0);
+    await tapCell(0, 3);
+    expect(h.built[0].at, 'it built at the square you aimed away from')
+      .toEqual({ x: 0, y: 3 });
+  });
+
+  it('DRAWS THE GHOST AT THE REAL FOOTPRINT, so a 2x2 is not a surprise', async () => {
+    // The other half of the feedback: you could not tell how big a thing was
+    // until it was on the board and paid for.
+    h.base = atHq(B.MAX_LEVEL);
+    await draw(<TurtleWarfareGame />);
+    await tapText(/Bolt Tower/);
+    await tapCell(0, 0);
+    const ghost = document.querySelector('.wf-b.ghost');
+    expect(ghost, 'no ghost was drawn').toBeTruthy();
+    const size = B.BUILDINGS.cannon.size;
+    expect(ghost.style.width, 'the ghost is not drawn at its real footprint')
+      .toBe(`${(size / B.GRID) * 100}%`);
+    expect(ghost.style.height).toBe(`${(size / B.GRID) * 100}%`);
+  });
+
+  it('SHOWS THE REACH OF WHAT YOU ARE PLACING, before you pay for it', async () => {
+    h.base = atHq(B.MAX_LEVEL);
+    await draw(<TurtleWarfareGame />);
+    await tapText(/Bolt Tower/);
+    await tapCell(0, 0);
+    const ring = document.querySelector('.wf-range');
+    expect(ring, 'no range ring was drawn for the tower being placed').toBeTruthy();
+    // Drawn at twice the range across, centred on the tower — so a player can
+    // see what it covers rather than guess.
+    const r = B.BUILDINGS.cannon.range[0];
+    expect(ring.style.width).toBe(`${(r * 2 / B.GRID) * 100}%`);
+  });
+
+  it('SAYS A SPOT IS BLOCKED BEFORE YOU COMMIT, not after', async () => {
+    await draw(<TurtleWarfareGame />);
+    await tapText(/Wall/);
+    const hq = B.layoutOf(h.base).find(b => b.type === B.HQ_TYPE);
+    await tapCell(hq.x, hq.y);
+    expect(document.querySelector('.wf-b.ghost.bad'),
+      'the refusal is not drawn on the ghost').toBeTruthy();
+    expect(body()).toMatch(/already there/i);
+    // And confirming it still buys nothing.
+    await tapCell(hq.x, hq.y);
+    expect(h.built, 'it built on a square it had already refused').toHaveLength(0);
+  });
+
+  it('COMMITS FROM THE BUTTON TOO, for a thumb that cannot reach the grid', async () => {
+    await draw(<TurtleWarfareGame />);
+    await tapText(/Wall/);
+    await tapCell(0, 0);
+    await tapText(/Build here/);
+    expect(h.built, 'the confirm button did not build').toHaveLength(1);
+  });
+
+  it('DRAWS EVERY DEFENCE RING AT ONCE WHEN ASKED', async () => {
+    // The planning view. Ring by ring you cannot see that the whole left half
+    // of your base is uncovered; all at once you can.
+    h.base = atHq(B.MAX_LEVEL);
+    await draw(<TurtleWarfareGame />);
+    expect(document.querySelectorAll('.wf-range').length,
+      'rings were on before anybody asked').toBe(0);
+    await tapText(/Show all ranges/);
+    const defences = B.layoutOf(h.base).filter(b => B.BUILDINGS[b.type].kind === 'defence');
+    expect(defences.length, 'the base has no defences to draw').toBeGreaterThan(0);
+    expect(document.querySelectorAll('.wf-range').length,
+      'not every defence drew its reach').toBeGreaterThanOrEqual(defences.length);
+  });
+
   it('REFUSES A SPOT THAT IS TAKEN, and says so', async () => {
     await draw(<TurtleWarfareGame />);
     await tapText(/Wall/);
-    const grid = document.querySelector('.wf-grid');
-    grid.getBoundingClientRect = () => ({ left: 0, top: 0, width: CELL * B.GRID, height: CELL * B.GRID });
     // Aimed at the Headquarters, wherever newBase actually puts it.
     const hq = B.layoutOf(h.base).find(b => b.type === B.HQ_TYPE);
-    await act(async () => {
-      grid.dispatchEvent(new MouseEvent('click', {
-        bubbles: true,
-        clientX: hq.x * CELL + CELL / 2,
-        clientY: hq.y * CELL + CELL / 2,
-      }));
-    });
+    await placeAt(hq.x, hq.y);
     expect(h.built, 'it built on top of the Headquarters').toHaveLength(0);
     expect(body()).toMatch(/already there/i);
   });
@@ -195,11 +294,7 @@ describe('the base tab', () => {
     h.coins = 0;
     await draw(<TurtleWarfareGame />);
     await tapText(/Wall/);
-    const grid = document.querySelector('.wf-grid');
-    grid.getBoundingClientRect = () => ({ left: 0, top: 0, width: CELL * B.GRID, height: CELL * B.GRID });
-    await act(async () => {
-      grid.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: 5, clientY: 5 }));
-    });
+    await placeAt(0, 0);
     expect(h.built).toHaveLength(0);
     expect(body()).toMatch(/needs/i);
   });
@@ -231,6 +326,8 @@ describe('moving a building', () => {
       grid.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: cx, clientY: cy }));
     });
   };
+  /** Aim, then confirm — a move commits on the second tap, like a build. */
+  const moveTo = async (cx, cy) => { await tapGrid(cx, cy); await tapGrid(cx, cy); };
   /** Select the building at layout index `i` by tapping its own tile. */
   const selectBuilding = async (i) => {
     const tiles = [...document.querySelectorAll('.wf-b')];
@@ -251,7 +348,7 @@ describe('moving a building', () => {
     const i = B.layoutOf(h.base).findIndex(b => b.type === 'cannon');
     await selectBuilding(i);
     await tapText(/^Move$/);
-    await tapGrid(5, 5);   // cell 0,0 on a 120px grid
+    await moveTo(CELL / 2, CELL / 2);   // cell 0,0
 
     expect(h.saved, 'the move never reached the store').toHaveLength(1);
     expect(h.saved[0][i]).toMatchObject({ type: 'cannon', x: 0, y: 0 });
@@ -266,9 +363,11 @@ describe('moving a building', () => {
     const i = before.findIndex(b => b.type === 'mine');
     await selectBuilding(i);
     await tapText(/^Move$/);
-    await tapGrid(5, 115);
+    // The bottom-left corner, wherever that is on the current board.
+    await moveTo(CELL / 2, (B.GRID - 1) * CELL + CELL / 2);
 
     const after = h.saved[0];
+    expect(after, 'the move never reached the store').toBeTruthy();
     expect(after).toHaveLength(before.length);
     for (let k = 0; k < before.length; k++) {
       if (k === i) continue;
@@ -300,7 +399,7 @@ describe('moving a building', () => {
 
     await selectBuilding(i);
     await tapText(/^Move$/);
-    await tapGrid(nudge.x * CELL + CELL / 2, nudge.y * CELL + CELL / 2);
+    await moveTo(nudge.x * CELL + CELL / 2, nudge.y * CELL + CELL / 2);
 
     expect(h.saved, 'a one-cell nudge was refused as an overlap').toHaveLength(1);
     expect(h.saved[0][i]).toMatchObject({ x: nudge.x, y: nudge.y });
@@ -313,7 +412,7 @@ describe('moving a building', () => {
     const keep = layout.find(b => b.type === 'outpost');
     await selectBuilding(i);
     await tapText(/^Move$/);
-    await tapGrid(keep.x * CELL + CELL / 2, keep.y * CELL + CELL / 2);
+    await moveTo(keep.x * CELL + CELL / 2, keep.y * CELL + CELL / 2);
 
     expect(h.saved, 'it moved onto the Headquarters').toHaveLength(0);
     expect(body()).toMatch(/already there/i);
@@ -326,7 +425,7 @@ describe('moving a building', () => {
     await tapText(/^Move$/);
     // The last cell on the board, wherever that is — a 2x2 does not fit there.
     const last = (B.GRID - 1) * CELL + CELL / 2;
-    await tapGrid(last, last);
+    await moveTo(last, last);
 
     expect(h.saved, 'a 2x2 was placed hanging off the edge').toHaveLength(0);
     expect(body()).toMatch(/grid/i);
@@ -351,7 +450,7 @@ describe('moving a building', () => {
     await selectBuilding(i);
     await tapText(/^Move$/);
     await tapText(/Wall/);
-    await tapGrid(5, 5);
+    await placeAt(0, 0);
     expect(h.saved, 'the move was still armed under a build').toHaveLength(0);
     expect(h.built, 'the build did not happen either').toHaveLength(1);
   });
