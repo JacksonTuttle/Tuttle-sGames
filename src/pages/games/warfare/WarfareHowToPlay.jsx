@@ -9,7 +9,7 @@
 import { useNavigate } from 'react-router-dom';
 import {
   BUILDINGS, BUILD_MENU, GRID, MAX_LEVEL, LOOT_SHARE, SHIELD_MS, CAMP_MAX,
-  HQ_LIMITS, HQ_TYPE, unlocksAt,
+  HQ_LIMITS, HQ_TYPE, unlocksAt, DEFENCE_IDS, maxLevelOf,
 } from '../../../utils/base';
 import {
   TROOPS, TROOP_IDS, ARMY_SPACE, RAID_MS, TROOP_MAX_LEVEL, TROOP_MULT,
@@ -82,7 +82,46 @@ export function WarfareRules() {
         </tbody>
       </table>
       <p>
-        Everything upgrades to <strong>level {MAX_LEVEL}</strong>. The treasury
+        There are <strong>{DEFENCE_IDS.length} defences</strong>, and the two
+        things worth knowing before you spend on any of them are{' '}
+        <strong>what they can shoot at</strong> and <strong>how far</strong>. A
+        Bolt Tower cannot touch anything flying and a Sky Piercer cannot touch
+        anything walking, so a base built entirely out of one of them loses to
+        half the roster without a fight.
+      </p>
+      <table className="golf-card-table">
+        <thead>
+          <tr><th>Defence</th><th>Hits</th><th>Range</th><th>Unlocks</th></tr>
+        </thead>
+        <tbody>
+          {DEFENCE_IDS.map(id => (
+            <tr key={id}>
+              <td>{BUILDINGS[id].icon} {BUILDINGS[id].name}</td>
+              <td>{{ ground: 'Ground', air: 'Air', both: 'Both' }[BUILDINGS[id].targets || 'ground']}
+                {BUILDINGS[id].once ? ' · once' : ''}
+                {BUILDINGS[id].splash ? ' · splash' : ''}
+                {BUILDINGS[id].slow ? ' · slows' : ''}
+                {BUILDINGS[id].chain ? ' · chains' : ''}
+                {BUILDINGS[id].aura ? ' · all in range' : ''}</td>
+              <td>{BUILDINGS[id].range[MAX_LEVEL - 1]}
+                {BUILDINGS[id].minRange ? ` (blind under ${BUILDINGS[id].minRange})` : ''}</td>
+              <td>HQ {unlocksAt(id) || 1}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p>
+        Everything upgrades to <strong>level {MAX_LEVEL}</strong> — except the
+        Coin Mine and the Treasury, which stop at{' '}
+        <strong>level {maxLevelOf('mine')}</strong> on purpose. Mining is the
+        only thing in this game that makes a coin out of nothing; everything
+        else a raid moves comes out of somebody&rsquo;s treasury. Carrying that
+        up fifteen levels would turn Turtle Warfare into a second turtle and
+        devalue every hour anybody has spent on the first one. The back half of
+        the ladder is fighting, not earning.
+      </p>
+      <p>
+        The treasury
         is sized against your mines on purpose: a cap far bigger than your mines
         can fill is a treasury that is never full, so raiders find scraps — and a
         cap far smaller fills overnight and wastes everything the mines make

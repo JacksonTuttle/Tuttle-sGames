@@ -83,6 +83,10 @@ const draw = async (node) => {
   return out;
 };
 const body = () => document.body.textContent;
+/** Pixels per grid cell in the mocked board. Taps are computed from this and
+ *  from GRID rather than from a literal 120, which is what silently aimed
+ *  every tap at the wrong cell when the board grew from twelve to fourteen. */
+const CELL = 10;
 const tapText = async (re) => {
   const btn = [...document.querySelectorAll('button')].find(b => re.test(b.textContent));
   expect(btn, `no button matching ${re}`).toBeTruthy();
@@ -131,8 +135,14 @@ describe('the base tab', () => {
     // charge — and the till is buildOrUpgrade, which reads base.js.
     await draw(<TurtleWarfareGame />);
     const tray = [...document.querySelectorAll('.wf-tray-btn')];
-    expect(tray.length).toBe(B.BUILD_MENU.length);
-    for (const type of B.BUILD_MENU) {
+    // WHAT IS BUYABLE PLUS WHAT IS NEXT, not all twenty-four. At Headquarters
+    // 2 the other eighteen are padlocks a player would have to swipe past to
+    // reach the wall, and the Headquarters panel already lists them.
+    const shown = B.BUILD_MENU.filter(t => (B.unlocksAt(t) || 1) <= B.hqLevel(h.base) + 2);
+    expect(tray.length, 'the tray is not showing what it should').toBe(shown.length);
+    expect(tray.length, 'the tray is showing the whole catalogue')
+      .toBeLessThan(B.BUILD_MENU.length);
+    for (const type of shown) {
       const btn = tray.find(b => b.textContent.includes(B.BUILDINGS[type].name));
       expect(btn, `${type} is missing from the tray`).toBeTruthy();
       const layout = B.layoutOf(h.base);
@@ -154,7 +164,7 @@ describe('the base tab', () => {
     await draw(<TurtleWarfareGame />);
     await tapText(/Wall/);
     const grid = document.querySelector('.wf-grid');
-    grid.getBoundingClientRect = () => ({ left: 0, top: 0, width: 120, height: 120 });
+    grid.getBoundingClientRect = () => ({ left: 0, top: 0, width: CELL * B.GRID, height: CELL * B.GRID });
     await act(async () => {
       grid.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: 5, clientY: 5 }));
     });
@@ -167,10 +177,15 @@ describe('the base tab', () => {
     await draw(<TurtleWarfareGame />);
     await tapText(/Wall/);
     const grid = document.querySelector('.wf-grid');
-    grid.getBoundingClientRect = () => ({ left: 0, top: 0, width: 120, height: 120 });
-    // (5,5) is the Headquarters in the starting layout.
+    grid.getBoundingClientRect = () => ({ left: 0, top: 0, width: CELL * B.GRID, height: CELL * B.GRID });
+    // Aimed at the Headquarters, wherever newBase actually puts it.
+    const hq = B.layoutOf(h.base).find(b => b.type === B.HQ_TYPE);
     await act(async () => {
-      grid.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: 55, clientY: 55 }));
+      grid.dispatchEvent(new MouseEvent('click', {
+        bubbles: true,
+        clientX: hq.x * CELL + CELL / 2,
+        clientY: hq.y * CELL + CELL / 2,
+      }));
     });
     expect(h.built, 'it built on top of the Headquarters').toHaveLength(0);
     expect(body()).toMatch(/already there/i);
@@ -181,7 +196,7 @@ describe('the base tab', () => {
     await draw(<TurtleWarfareGame />);
     await tapText(/Wall/);
     const grid = document.querySelector('.wf-grid');
-    grid.getBoundingClientRect = () => ({ left: 0, top: 0, width: 120, height: 120 });
+    grid.getBoundingClientRect = () => ({ left: 0, top: 0, width: CELL * B.GRID, height: CELL * B.GRID });
     await act(async () => {
       grid.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: 5, clientY: 5 }));
     });
@@ -211,7 +226,7 @@ describe('the base tab', () => {
 describe('moving a building', () => {
   const tapGrid = async (cx, cy) => {
     const grid = document.querySelector('.wf-grid');
-    grid.getBoundingClientRect = () => ({ left: 0, top: 0, width: 120, height: 120 });
+    grid.getBoundingClientRect = () => ({ left: 0, top: 0, width: CELL * B.GRID, height: CELL * B.GRID });
     await act(async () => {
       grid.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: cx, clientY: cy }));
     });
@@ -285,7 +300,7 @@ describe('moving a building', () => {
 
     await selectBuilding(i);
     await tapText(/^Move$/);
-    await tapGrid(nudge.x * 10 + 5, nudge.y * 10 + 5);
+    await tapGrid(nudge.x * CELL + CELL / 2, nudge.y * CELL + CELL / 2);
 
     expect(h.saved, 'a one-cell nudge was refused as an overlap').toHaveLength(1);
     expect(h.saved[0][i]).toMatchObject({ x: nudge.x, y: nudge.y });
@@ -298,7 +313,7 @@ describe('moving a building', () => {
     const keep = layout.find(b => b.type === 'outpost');
     await selectBuilding(i);
     await tapText(/^Move$/);
-    await tapGrid(keep.x * 10 + 5, keep.y * 10 + 5);
+    await tapGrid(keep.x * CELL + CELL / 2, keep.y * CELL + CELL / 2);
 
     expect(h.saved, 'it moved onto the Headquarters').toHaveLength(0);
     expect(body()).toMatch(/already there/i);
@@ -309,7 +324,9 @@ describe('moving a building', () => {
     const i = B.layoutOf(h.base).findIndex(b => b.type === 'cannon');
     await selectBuilding(i);
     await tapText(/^Move$/);
-    await tapGrid(115, 115);   // a 2x2 at the last cell does not fit
+    // The last cell on the board, wherever that is — a 2x2 does not fit there.
+    const last = (B.GRID - 1) * CELL + CELL / 2;
+    await tapGrid(last, last);
 
     expect(h.saved, 'a 2x2 was placed hanging off the edge').toHaveLength(0);
     expect(body()).toMatch(/grid/i);
@@ -497,11 +514,19 @@ describe('the Headquarters panel', () => {
   it('LOCKS THE TROOPS IT HAS NOT REACHED, and says which level', async () => {
     await draw(<TurtleWarfareGame />);
     await tapText(/^Troops$/);
-    for (const id of R.TROOP_IDS) {
-      if (R.troopUnlocked(h.base, id)) continue;
+    // The ones on the horizon are shown locked with the level they need; the
+    // rest are counted rather than listed, so the tab is a shop and not a
+    // catalogue of twenty padlocks.
+    const hq = B.hqLevel(h.base);
+    const near = R.TROOP_IDS.filter(id => R.TROOP_UNLOCK[id] > hq && R.TROOP_UNLOCK[id] <= hq + 2);
+    expect(near.length, 'nothing is on the horizon to show').toBeGreaterThan(0);
+    for (const id of near) {
       expect(body(), `${id} does not say what unlocks it`)
         .toContain(`Headquarters ${R.TROOP_UNLOCK[id]}`);
     }
+    const far = R.TROOP_IDS.filter(id => R.TROOP_UNLOCK[id] > hq + 2);
+    expect(body(), 'the troops further up the ladder are not even mentioned')
+      .toContain(`${far.length} more troops`);
     const cards = [...document.querySelectorAll('.wf-troop-card.locked')];
     expect(cards.length, 'no troop is locked at Headquarters 1').toBeGreaterThan(0);
     for (const c of cards) {

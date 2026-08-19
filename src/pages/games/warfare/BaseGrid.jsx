@@ -91,7 +91,10 @@ export default function BaseGrid({
   return (
     <div className="wf-grid-wrap">
       {label && <div className="wf-grid-label">{label}</div>}
-      <div className="wf-grid" onClick={tap} role="presentation">
+      {/* The cell size is handed to CSS rather than written there, so the board
+          size lives in exactly one place — see --wf-cell in Warfare.css. */}
+      <div className="wf-grid" onClick={tap} role="presentation"
+        style={{ '--wf-cell': pc(1) }}>
         {/* The deploy band. Drawn rather than explained, because "around the
             edge" is a rule nobody reads and everybody understands on sight. */}
         {deployable && <div className="wf-deploy-band" aria-hidden="true" />}

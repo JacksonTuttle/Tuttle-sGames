@@ -868,15 +868,16 @@ service cloud.firestore {
     //
     // THE FLOOR IS THE MOST EXPENSIVE SINGLE PURCHASE IN THE GAME, and it has
     // to be, because a floor below it does not refuse a cheat — it refuses the
-    // one purchase a player has been saving up for. It was 135,000, the top
-    // building upgrade, until troop levels arrived and the last Shellbreaker
-    // rung (170,000) became the priciest thing you can buy. base.test.js reads
-    // this number back and compares it against every cost table in the game.
+    // one purchase a player has been saving up for. It has moved twice: from
+    // 135,000 (the top building upgrade) to 170,000 when troop levels arrived,
+    // and now to 3,120,000, which is the last Leviathan rung on a fifteen
+    // level ladder. base.test.js reads this number back and compares it
+    // against every cost table in the game.
     function isValidWarfareUpgrade(before, after) {
       let dCoins = after.get('coins', 100) - before.get('coins', 100);
       return request.time == after.get('twUpgradeAt', timestamp.date(1970, 1, 1))
         && dCoins < 0
-        && dCoins >= -170000;
+        && dCoins >= -3120000;
     }
 
     /**
@@ -1850,7 +1851,12 @@ service cloud.firestore {
         && request.auth.uid == uid
         && request.resource.data.get('vault', 0) >= 0
         && request.resource.data.get('vault', 0) <= 30000
-        && request.resource.data.get('layout', []).size() <= 60
+        // A base can hold 120 buildings at Headquarters 15 — sixty walls and
+        // sixty everything else. The cap is a sanity bound on document size,
+        // not a game rule: the game rule is HQ_LIMITS, which a rule cannot see
+        // because it would have to count each type separately and this file
+        // has a thousand-expression budget to live inside.
+        && request.resource.data.get('layout', []).size() <= 130
         // A shield cannot be granted to yourself — it is what a RAIDER leaves
         // behind, and a self-served one would make a base unraidable for ever.
         && request.resource.data.get('shieldUntil', timestamp.date(1970, 1, 1))

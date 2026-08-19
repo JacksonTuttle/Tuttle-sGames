@@ -39,55 +39,177 @@
 import {
   GRID, BUILDINGS, layoutOf, buildingHp, clampLevel, cellsOf,
   lootAvailable, LOOT_SHARE, campSpace, ARMY_SPACE, hqLevel,
+  MAX_LEVEL, ladder,
 } from './base';
 
 export { ARMY_SPACE };
 
 /**
- * THE TROOPS.
+ * THE TWENTY TROOPS.
  *
- * Four, and each one exists to answer something a base can do. A roster where
- * two troops solve the same problem is a roster with three troops and a decoy.
+ * A roster is only a roster if every entry answers something the others cannot
+ * — otherwise it is four troops and sixteen decoys, and the player's only
+ * decision is which numbers are biggest. So each one below is defined by the
+ * PROBLEM it solves, and the problems come from the twenty defences:
  *
- *   Footsoldier   cheap bodies. Beats an under-defended base by weight of numbers,
- *            and evaporates to a mortar.
- *   Ram           goes for WALLS and hits them for many times normal damage. The
- *            answer to a layout that is mostly bricks.
- *   Archer        outranges nothing much but shoots OVER walls, so a compartment
- *            that stops a Grunt does not stop her.
- *   Shellbreaker  slow, enormous, and only ever attacks DEFENCES. Soaks the fire
- *            while everything else works.
+ *   · WALLS         the Ram goes through them, the Sapper deletes one and
+ *                   dies, the Tunneler goes under, and everything that flies
+ *                   ignores them entirely.
+ *   · AIR COVER     half this roster flies, which beats a base that spent
+ *                   everything on Bolt Towers and loses to one Sky Piercer.
+ *   · SPLASH        a Catapult eats a swarm, so the answer to a Catapult is
+ *                   something big and single, and the answer to that is
+ *                   something small and numerous. The roster has to hold both.
+ *   · REACH         the Longshot Perch outranges most of the roster; the
+ *                   Archer, Tide Caller and Reef Witch are what shoot back.
+ *   · SOAK          somebody has to be shot at. That is the Shellbreaker, the
+ *                   Stone Shell and the Leviathan, in ascending order of how
+ *                   much of your camp they eat.
  *
- * `housing` is what it costs against your army space, which is the only real
- * constraint on a raid — see ARMY_SPACE.
+ * `housing` is what one costs against your camp space, and it is the only real
+ * constraint on a raid — twelve for a Leviathan means a whole army of nothing
+ * else at the top of the game.
+ *
+ * FLAGS, and each one is a mechanic the sim implements and a test proves:
+ *   `flying`   walls do not slow it, and only a defence that can shoot air can
+ *              touch it at all.
+ *   `burrows`  goes UNDER walls without flying — a ground target that a wall
+ *              ring does not stop.
+ *   `splash`   hits everything within this radius of what it hit.
+ *   `heals`    heals nearby troops instead of attacking anything.
+ *   `deathDamage`  goes off when it dies, which is the entire point of a Sapper.
+ *   `prefers`  'any' | 'wall' | 'defence' | 'vault' | 'core'.
  */
 export const TROOPS = {
+  // ── ONE SPACE ─────────────────────────────────────────────────────────────
   grunt: {
     id: 'grunt', name: 'Footsoldier', icon: '🗡️', housing: 1,
     hp: 90, dps: 20, speed: 2.2, range: 0.8, prefers: 'any', wallMult: 1,
     desc: 'Cheap and quick. Attacks whatever is nearest, walls included.',
   },
+  scout: {
+    id: 'scout', name: 'Sand Scout', icon: '👟', housing: 1,
+    hp: 55, dps: 26, speed: 3.4, range: 0.8, prefers: 'any', wallMult: 0.5,
+    desc: 'The fastest thing in the game and made of paper. Gets somewhere before the towers finish turning.',
+  },
+  archer: {
+    id: 'archer', name: 'Archer', icon: '🏹', housing: 1,
+    hp: 60, dps: 24, speed: 2.0, range: 3.2, prefers: 'any', wallMult: 0.4,
+    desc: 'Shoots over walls, so a compartment that stops a Footsoldier does not stop her.',
+  },
+  swarmling: {
+    id: 'swarmling', name: 'Gnat Swarm', icon: '🦟', housing: 1,
+    hp: 45, dps: 22, speed: 2.6, range: 0.9, prefers: 'any', wallMult: 0.2,
+    flying: true,
+    desc: 'Flies, so no wall matters. Dies to anything that can hit air, and there are always more.',
+  },
+  sapper: {
+    id: 'sapper', name: 'Sapper', icon: '🧨', housing: 1,
+    hp: 70, dps: 8, speed: 2.4, range: 0.7, prefers: 'wall', wallMult: 1,
+    // Goes off when it dies, which is how it is meant to be used: it does
+    // almost nothing while alive and takes a wall with it when it does not.
+    deathDamage: 900, deathRadius: 1.3,
+    desc: 'Runs at a wall and explodes on it. Feeble alive, and the cheapest hole in the game.',
+  },
+
+  // ── TWO SPACES ────────────────────────────────────────────────────────────
   ram: {
     id: 'ram', name: 'Battering Ram', icon: '🪵', housing: 2,
     hp: 260, dps: 14, speed: 1.5, range: 0.8, prefers: 'wall', wallMult: 12,
     desc: 'Goes straight for walls and goes through them. Feeble against anything else.',
   },
-  archer: {
-    id: 'archer', name: 'Archer', icon: '🏹', housing: 1,
-    hp: 60, dps: 24, speed: 2.0, range: 3.2, prefers: 'any', wallMult: 0.4,
-    desc: 'Shoots over walls, so a compartment that stops a Grunt does not stop her.',
+  thief: {
+    id: 'thief', name: 'Coin Snatcher', icon: '🪙', housing: 2,
+    hp: 130, dps: 30, speed: 3.0, range: 0.8, prefers: 'vault', wallMult: 0.3,
+    desc: 'Ignores everything and runs at the Treasury. What you bring when you want the coins and not the stars.',
   },
+  lancer: {
+    id: 'lancer', name: 'Lancer', icon: '🐎', housing: 2,
+    hp: 190, dps: 44, speed: 2.9, range: 0.9, prefers: 'defence', wallMult: 0.3,
+    desc: 'Fast, and only interested in the towers. Reaches them before a Shellbreaker has crossed the grass.',
+  },
+  bomber: {
+    id: 'bomber', name: 'Bombardier', icon: '💥', housing: 2,
+    hp: 150, dps: 26, speed: 1.9, range: 2.4, prefers: 'any', wallMult: 0.6,
+    splash: 1.3,
+    desc: 'Lobs shells into a crowd of buildings. Slow, and clears a compartment on its own.',
+  },
+  hound: {
+    id: 'hound', name: 'Sea Hound', icon: '🐕', housing: 2,
+    hp: 170, dps: 38, speed: 3.1, range: 0.9, prefers: 'defence', wallMult: 0.2,
+    flying: true,
+    desc: 'Flies straight at the defences and gets there first. The opening that beats a slow base.',
+  },
+
+  // ── THREE AND FOUR SPACES ─────────────────────────────────────────────────
+  miner: {
+    id: 'miner', name: 'Tunneler', icon: '⛏️', housing: 3,
+    hp: 300, dps: 42, speed: 1.8, range: 0.8, prefers: 'core', wallMult: 0.3,
+    // Goes UNDER walls without flying, so a wall ring does nothing and a Sky
+    // Piercer does nothing either. The answer to both at once, slowly.
+    burrows: true,
+    desc: 'Tunnels under the walls and comes up at the Headquarters. No wall stops it and no air defence can see it.',
+  },
+  hawk: {
+    id: 'hawk', name: 'Sky Raider', icon: '🦅', housing: 3,
+    hp: 340, dps: 46, speed: 2.4, range: 1.0, prefers: 'any', wallMult: 0.2,
+    flying: true,
+    desc: 'A real flier rather than a swarm of them. Beats any base that forgot air cover.',
+  },
+  wizard: {
+    id: 'wizard', name: 'Tide Caller', icon: '🌊', housing: 3,
+    hp: 210, dps: 52, speed: 1.9, range: 3.4, prefers: 'any', wallMult: 0.5,
+    splash: 1.5,
+    desc: 'Ranged, splashing, and fragile. Stands behind the wall the Rams opened and empties the compartment.',
+  },
+  balloon: {
+    id: 'balloon', name: 'Drift Bomb', icon: '🎈', housing: 3,
+    hp: 240, dps: 66, speed: 1.1, range: 0.9, prefers: 'defence', wallMult: 0.2,
+    flying: true, splash: 1.2, deathDamage: 260, deathRadius: 1.4,
+    desc: 'Drifts slowly to the nearest tower and takes the neighbours with it, alive or dead.',
+  },
+  valkyrie: {
+    id: 'valkyrie', name: 'Whirl Guard', icon: '🌀', housing: 4,
+    hp: 520, dps: 58, speed: 2.1, range: 1.1, prefers: 'any', wallMult: 0.7,
+    splash: 1.4,
+    desc: 'Wades in and hits everything around it at once. The middle of a push rather than the front of one.',
+  },
+  healer: {
+    id: 'healer', name: 'Shell Mender', icon: '💚', housing: 4,
+    hp: 400, dps: 0, speed: 2.0, range: 3.0, prefers: 'any', wallMult: 0,
+    // Attacks nothing at all. Behind a Stone Shell it roughly doubles how long
+    // the push lasts; on its own it achieves precisely nothing.
+    heals: 40, healRadius: 2.6,
+    desc: 'Attacks nothing and keeps everyone else alive. Worthless alone, and the difference behind a Stone Shell.',
+  },
+  witch: {
+    id: 'witch', name: 'Reef Witch', icon: '🧙', housing: 4,
+    hp: 360, dps: 78, speed: 1.7, range: 3.8, prefers: 'defence', wallMult: 0.3,
+    desc: 'The longest reach in the roster, aimed at the towers. Outranges everything except a Longshot Perch.',
+  },
+
+  // ── THE BIG ONES ──────────────────────────────────────────────────────────
   // The Shellbreaker's wallMult is the one number keeping this roster honest.
-  // At 0.6 a maxed Shellbreaker chewed a maxed wall in under five seconds, so
-  // eight of them — the whole camp, one troop, no thought — three starred a
-  // maxed base from three different deployments. A troop that soaks the fire
-  // AND kills the guns AND opens the wall is not a roster, it is the answer.
-  // At 0.12 it is hopeless against bricks and needs somebody to let it in,
-  // which is what the Battering Ram is for.
+  // At 0.6 a maxed one chewed a maxed wall in under five seconds, so eight of
+  // them — the whole camp, one troop, no thought — three starred a maxed base
+  // from three different deployments. A troop that soaks the fire AND kills
+  // the guns AND opens the wall is not a roster, it is the answer.
   brute: {
     id: 'brute', name: 'Shellbreaker', icon: '🛡️', housing: 5,
     hp: 900, dps: 32, speed: 1.2, range: 0.9, prefers: 'defence', wallMult: 0.12,
     desc: 'Slow and enormous, and only ever goes for defences. Soaks the fire, but cannot break a wall — bring a Ram to let it in.',
+  },
+  golem: {
+    id: 'golem', name: 'Stone Shell', icon: '🗿', housing: 8,
+    hp: 2200, dps: 40, speed: 0.9, range: 0.9, prefers: 'defence', wallMult: 0.12,
+    deathDamage: 500, deathRadius: 2,
+    desc: 'Twice the Shellbreaker and slower than walking. Bursts when it finally goes down.',
+  },
+  titan: {
+    id: 'titan', name: 'Leviathan', icon: '🐋', housing: 12,
+    hp: 4200, dps: 70, speed: 0.8, range: 1.2, prefers: 'defence', wallMult: 0.15,
+    splash: 1.2,
+    desc: 'The biggest thing in the game. A whole camp is barely ten of them, and a Flame Spire still melts one.',
   },
 };
 
@@ -125,8 +247,8 @@ export const TROOP_IDS = Object.keys(TROOPS);
  * getting this wrong is not an exception anywhere — it is a game nobody at the
  * top of it can win, which reads as difficulty until somebody does the sums.
  */
-export const TROOP_MAX_LEVEL = 6;
-export const TROOP_MULT = [1, 1.35, 1.85, 2.6, 3.7, 5.4];
+export const TROOP_MAX_LEVEL = MAX_LEVEL;
+export const TROOP_MULT = ladder(1, 40);
 
 /**
  * What each level costs, indexed by the level you are going TO. Level 1 is
@@ -137,12 +259,17 @@ export const TROOP_MULT = [1, 1.35, 1.85, 2.6, 3.7, 5.4];
  * times what a Footsoldier does. Otherwise the cheapest troop to upgrade would
  * also be the most efficient and there would be one right answer.
  */
-export const TROOP_COST = {
-  grunt:  [0, 600, 2000, 6000, 17000, 48000],
-  ram:    [0, 1000, 3400, 10000, 29000, 82000],
-  archer: [0, 800, 2600, 7800, 22000, 62000],
-  brute:  [0, 2200, 7000, 21000, 60000, 170000],
-};
+export const TROOP_COST = Object.fromEntries(TROOP_IDS.map(id => {
+  // PRICED AGAINST HOUSING, so a Leviathan at twelve spaces costs about twelve
+  // times what a Footsoldier does. Otherwise the cheapest troop to upgrade
+  // would also be the most efficient and there would be one right answer.
+  //
+  // Index is the level you are going TO, and index 0 is zero: a troop costs
+  // nothing once the Headquarters has unlocked it, so the only currency in the
+  // roster itself is the HQ.
+  const h = TROOPS[id].housing;
+  return [id, [0, ...ladder(400 * h, 260000 * h, MAX_LEVEL - 1)]];
+}));
 
 /**
  * WHICH TROOPS YOU HAVE AT ALL, by Headquarters level.
@@ -159,7 +286,24 @@ export const TROOP_COST = {
  * the first two Headquarters upgrades buy, and they are the two troops that
  * change how a raid is played rather than how hard it hits.
  */
-export const TROOP_UNLOCK = { grunt: 1, archer: 1, ram: 2, brute: 3 };
+export const TROOP_UNLOCK = {
+  grunt: 1, archer: 1,
+  ram: 2, scout: 2,
+  swarmling: 3, sapper: 3,
+  thief: 4,
+  lancer: 5, bomber: 5,
+  hound: 6,
+  brute: 7,
+  miner: 8,
+  wizard: 9,
+  hawk: 10,
+  valkyrie: 11,
+  balloon: 12,
+  healer: 13,
+  witch: 13,
+  golem: 14,
+  titan: 15,
+};
 
 /** Is this troop unlocked for this base? */
 export const troopUnlocked = (base, id) =>
@@ -208,6 +352,7 @@ export function troopStats(levels, id) {
     level: troopLevel(levels, id),
     hp: Math.round(t.hp * mult),
     dps: Math.round(t.dps * mult),
+    heals: Math.round((t.heals || 0) * mult),
   };
 }
 
@@ -280,6 +425,11 @@ export function startRaid(base, army, seed = 1, levels = null) {
   const buildings = layoutOf(base).map((b, i) => ({
     ...b, id: i, hp: buildingHp(b), maxHp: buildingHp(b),
     kind: BUILDINGS[b.type].kind,
+    // A trap fires once and is gone. Tracked on the state rather than by
+    // zeroing its hit points, because a spent trap is still a building that
+    // has to be destroyed for the raid to count as complete — otherwise
+    // setting one off would hand the raider free destruction.
+    spent: false,
     cooldown: 0,
   }));
   return {
@@ -325,6 +475,9 @@ export function deploy(state, troopId, x, y) {
   state.troops.push({
     id: `${troopId}-${state.troops.length}`,
     type: troopId, x, y, hp: at.hp, maxHp: at.hp, dps: at.dps,
+    // Healing scales with the level like everything else, or a maxed Shell
+    // Mender would be keeping a maxed Leviathan alive with level 1 numbers.
+    heal: (TROOPS[troopId].heals || 0) * TROOP_MULT[troopLevel(state.levels, troopId) - 1],
     target: null, cooldown: 0,
   });
   return { ok: true };
@@ -491,6 +644,106 @@ export function nextStep(state, from, target) {
   return best;
 }
 
+/**
+ * Can this defence shoot this troop at all?
+ *
+ * The ground/air split, and it is the single biggest reason the catalogue has
+ * twenty entries rather than one with twenty names. A Bolt Tower cannot touch
+ * a Gnat Swarm; a Sky Piercer cannot touch a Footsoldier. A base that spends
+ * everything on ground cover loses to three Sky Raiders and deserves to.
+ *
+ * Defaults to 'ground' when a building does not say, which is the safe
+ * direction: a new defence that forgot to declare itself is one that cannot
+ * hit fliers, rather than one that silently hits everything.
+ */
+export function canShoot(def, troop) {
+  const targets = def.targets || 'ground';
+  if (targets === 'both') return true;
+  // A Tunneler is underground, not airborne — it is a ground troop that walls
+  // do not stop, and an air defence cannot see it either.
+  const flying = !!TROOPS[troop.type]?.flying;
+  return targets === 'air' ? flying : !flying;
+}
+
+/**
+ * How much of its speed a troop keeps where it is standing.
+ *
+ * Multiplicative across overlapping fields, and floored, so a corner covered
+ * by three Frost Posts is brutal without being a full stop — a troop frozen
+ * to zero never arrives at all, which reads as the game being broken rather
+ * than as a good defence.
+ */
+export const SLOW_FLOOR = 0.25;
+export function slowFactorAt(state, troop) {
+  let f = 1;
+  for (const b of state.buildings) {
+    if (b.hp <= 0 || b.kind !== 'defence') continue;
+    const d = BUILDINGS[b.type];
+    if (!d.slow || !canShoot(d, troop)) continue;
+    if (dist(centreOf(b), troop) > d.range[clampLevel(b.level) - 1]) continue;
+    f *= d.slow;
+  }
+  return Math.max(SLOW_FLOOR, f);
+}
+
+/**
+ * One swing of a troop against a building, splash included.
+ *
+ * Split out of `step` because three troops now do area damage and the Whirl
+ * Guard's whole identity is that it hits the compartment rather than the wall
+ * in front of it.
+ */
+function hitBuilding(state, troop, t, target) {
+  const swing = (b) => {
+    const mult = b.kind === 'wall' ? t.wallMult : 1;
+    b.hp = Math.max(0, b.hp - troop.dps * 0.5 * mult);
+  };
+  swing(target);
+  if (!t.splash) return;
+  const centre = centreOf(target);
+  for (const b of state.buildings) {
+    if (b.hp <= 0 || b.id === target.id) continue;
+    if (dist(centre, centreOf(b)) - BUILDINGS[b.type].size / 2 > t.splash) continue;
+    swing(b);
+  }
+}
+
+/**
+ * A Shell Mender's tick: follow the push, heal what is hurt.
+ *
+ * IT MOVES TOWARD THE TROOP IT IS HEALING rather than toward a building, which
+ * is the whole of its behaviour. A healer that walks at the base like everyone
+ * else arrives first, alone, and dies — and a healer that never moves stays on
+ * the edge healing nobody. Neither looks like a bug and both make it useless.
+ */
+function healStep(state, troop, t, dt) {
+  const others = state.troops.filter(x => x.hp > 0 && x !== troop);
+  if (!others.length) return;
+  // The most hurt thing nearby, or the nearest one if everybody is fine.
+  const hurt = others.filter(x => x.hp < x.maxHp);
+  const pool = hurt.length ? hurt : others;
+  let best = pool[0];
+  let bestD = Infinity;
+  for (const x of pool) {
+    const d = dist(troop, x);
+    if (d < bestD) { bestD = d; best = x; }
+  }
+  troop.cooldown -= dt;
+  if (troop.cooldown <= 0) {
+    troop.cooldown = 0.5;
+    for (const x of others) {
+      if (dist(troop, x) > t.healRadius) continue;
+      x.hp = Math.min(x.maxHp, x.hp + troop.heal * 0.5);
+    }
+  }
+  if (bestD > t.range) {
+    const speed = t.speed * slowFactorAt(state, troop);
+    const ang = Math.atan2(best.y - troop.y, best.x - troop.x);
+    troop.x += Math.cos(ang) * speed * dt;
+    troop.y += Math.sin(ang) * speed * dt;
+  }
+}
+
 /** The building occupying a cell, if any is still standing. */
 function standingAt(state, x, y) {
   const k = `${Math.floor(x)},${Math.floor(y)}`;
@@ -513,6 +766,15 @@ export function step(state) {
   for (const troop of state.troops) {
     if (troop.hp <= 0) continue;
     const t = TROOPS[troop.type];
+
+    // THE SHELL MENDER, which attacks nothing at all. Handled before targeting
+    // rather than inside it, because a healer that picks a building to walk at
+    // walks away from the push it is meant to be keeping alive.
+    if (t.heals) {
+      healStep(state, troop, t, dt);
+      continue;
+    }
+
     if (!troop.target || troop.target.hp <= 0) troop.target = pickTarget(troop, state.buildings);
     const target = troop.target;
     if (!target) continue;
@@ -522,19 +784,32 @@ export function step(state) {
       troop.cooldown -= dt;
       if (troop.cooldown <= 0) {
         troop.cooldown = 0.5;
-        const mult = target.kind === 'wall' ? t.wallMult : 1;
-        target.hp = Math.max(0, target.hp - troop.dps * 0.5 * mult);
+        hitBuilding(state, troop, t, target);
       }
       continue;
     }
 
-    // Move. A wall directly in the way gets attacked instead of walked into —
-    // the pathfinder already decided going through was cheaper than going
-    // round, so standing on the spot would be the one thing it must not do.
+    // Move. Slowed by anything standing in a Frost Post's field, which is the
+    // one defence that is worth more the more of the base is still up.
+    const speed = t.speed * slowFactorAt(state, troop);
+
+    // A FLIER OR A TUNNELER GOES STRAIGHT THERE. Neither is stopped by a wall
+    // — one over, one under — so neither pays for the pathfinder, and neither
+    // stops to chew on bricks it could simply pass.
+    if (t.flying || t.burrows) {
+      const ang = Math.atan2(centreOf(target).y - troop.y, centreOf(target).x - troop.x);
+      troop.x += Math.cos(ang) * speed * dt;
+      troop.y += Math.sin(ang) * speed * dt;
+      continue;
+    }
+
+    // A wall directly in the way gets attacked instead of walked into — the
+    // pathfinder already decided going through was cheaper than going round,
+    // so standing on the spot would be the one thing it must not do.
     const stepTo = nextStep(state, troop, target) || centreOf(target);
     const ang = Math.atan2(stepTo.y - troop.y, stepTo.x - troop.x);
-    const nx = troop.x + Math.cos(ang) * t.speed * dt;
-    const ny = troop.y + Math.sin(ang) * t.speed * dt;
+    const nx = troop.x + Math.cos(ang) * speed * dt;
+    const ny = troop.y + Math.sin(ang) * speed * dt;
     const blocking = standingAt(state, nx, ny);
     if (blocking && blocking.kind === 'wall' && blocking.id !== target.id) {
       troop.cooldown -= dt;
@@ -551,7 +826,7 @@ export function step(state) {
   // ── DEFENCES ──────────────────────────────────────────────────────────────
   const living = state.troops.filter(x => x.hp > 0);
   for (const b of state.buildings) {
-    if (b.hp <= 0 || b.kind !== 'defence') continue;
+    if (b.hp <= 0 || b.kind !== 'defence' || b.spent) continue;
     const d = BUILDINGS[b.type];
     const lvl = clampLevel(b.level);
     const range = d.range[lvl - 1];
@@ -559,23 +834,81 @@ export function step(state) {
     b.cooldown -= dt;
     if (b.cooldown > 0) continue;
 
+    // A BOG VENT HITS EVERYTHING IN RANGE AT ONCE rather than picking a mark.
+    // Weak per tick and impossible to out-number, which is what finally
+    // answers twenty Gnats that a single-target tower cannot chew through.
+    if (d.aura) {
+      const dmg = d.dps[lvl - 1] * 0.5;
+      let hit = false;
+      for (const troop of living) {
+        if (!canShoot(d, troop) || dist(centre, troop) > range) continue;
+        troop.hp = Math.max(0, troop.hp - dmg);
+        hit = true;
+      }
+      if (hit) b.cooldown = 0.5;
+      continue;
+    }
+
     let mark = null;
     let markD = Infinity;
     for (const troop of living) {
+      // WHAT IT CAN EVEN SHOOT AT. A Bolt Tower cannot touch a flier and a Sky
+      // Piercer cannot touch a Footsoldier — that pairing is most of what
+      // makes twenty defences twenty defences rather than one with twenty
+      // names, and it is why a base with no air cover simply loses.
+      if (!canShoot(d, troop)) continue;
       const td = dist(centre, troop);
-      if (td <= range && td < markD) { markD = td; mark = troop; }
+      // A blind spot up close is the price of reach. Without it a Catapult is
+      // a Bolt Tower that also outranges everything.
+      if (td > range || td < (d.minRange || 0)) continue;
+      if (td < markD) { markD = td; mark = troop; }
     }
     if (!mark) continue;
     b.cooldown = 0.5;
     const dmg = d.dps[lvl - 1] * 0.5;
+
     if (d.splash > 0) {
-      // Splash is what answers a crowd, and it is the reason a pile of Grunts
-      // stops being a strategy at higher levels.
+      // Splash follows the MARK, which is why it beats a clump.
       for (const troop of living) {
-        if (dist(mark, troop) <= d.splash) troop.hp = Math.max(0, troop.hp - dmg);
+        if (canShoot(d, troop) && dist(mark, troop) <= d.splash) {
+          troop.hp = Math.max(0, troop.hp - dmg);
+        }
       }
+    } else if (d.chain) {
+      // A chain follows the CROWD instead — the nearest few to the mark,
+      // whatever shape they are standing in — so it beats a column where
+      // splash beats a clump.
+      const arc = living
+        .filter(x => x !== mark && canShoot(d, x))
+        .sort((a, c) => dist(mark, a) - dist(mark, c))
+        .slice(0, d.chain);
+      mark.hp = Math.max(0, mark.hp - dmg);
+      for (const troop of arc) troop.hp = Math.max(0, troop.hp - dmg * 0.5);
     } else {
       mark.hp = Math.max(0, mark.hp - dmg);
+    }
+
+    // A TRAP FIRES ONCE. Marked spent rather than destroyed, because a spent
+    // trap is still a building the raider has to knock down to finish the job.
+    if (d.once) b.spent = true;
+  }
+
+  // ── WHAT DYING DOES ───────────────────────────────────────────────────────
+  // A Sapper is worth nothing until this happens, and a Drift Bomb takes the
+  // neighbours with it either way. Resolved after everything else so a troop
+  // killed this tick still goes off, which is the whole bargain.
+  for (const troop of state.troops) {
+    if (troop.hp > 0 || troop.blew) continue;
+    troop.blew = true;
+    const t = TROOPS[troop.type];
+    if (!t.deathDamage) continue;
+    const mult = TROOP_MULT[troopLevel(state.levels, troop.type) - 1];
+    const blast = t.deathDamage * mult;
+    for (const b of state.buildings) {
+      if (b.hp <= 0) continue;
+      if (dist(troop, centreOf(b)) - BUILDINGS[b.type].size / 2 > t.deathRadius) continue;
+      const wallMult = b.kind === 'wall' ? t.wallMult : 1;
+      b.hp = Math.max(0, b.hp - blast * wallMult);
     }
   }
 

@@ -39,13 +39,26 @@
 /**
  * THE GRID.
  *
- * Twelve by twelve, and the number is a phone-screen decision before it is a
- * design one. A 12-wide grid at a comfortable tap target is about 26px a cell
- * on the narrowest phone this game is played on, which is the smallest thing a
- * thumb can reliably place a building onto. Sixteen would look better on a
- * desktop and be unusable on the device everybody actually plays on.
+ * Fourteen by fourteen, and the number is a phone-screen decision before it is
+ * a design one. A cell has to stay big enough for a thumb to place a building
+ * onto — about 22px on the narrowest phone this game is played on, which is
+ * close to the floor. Sixteen would look better on a desktop and be unusable
+ * on the device everybody actually plays on.
+ *
+ * IT WAS TWELVE, and grew with the catalogue rather than for the look of it.
+ * Twenty defences, forty walls, four mines and two treasuries is a shade under
+ * a hundred and eighty cells if you build one of everything the Headquarters
+ * allows; a 12x12 board holds a hundred and forty-four, so at the top of the
+ * game the limits were being enforced by the floor space rather than by the
+ * gate that is supposed to enforce them. Fourteen holds a hundred and
+ * ninety-six — enough that a maxed base is a set of choices rather than a
+ * packing puzzle, and still not enough to build literally everything, which is
+ * the right kind of tight.
+ *
+ * Growing it is the safe direction: every base already built fits inside the
+ * bottom-left corner of a larger board, so nothing needs migrating.
  */
-export const GRID = 12;
+export const GRID = 14;
 
 /**
  * The buildings, and what each one is for.
@@ -62,94 +75,343 @@ export const GRID = 12;
  *   'mine'    produces into the vault while you are away.
  *   'defence' shoots at troops.
  *   'wall'    does nothing but stand in the way, which is the whole point.
+ */export const MAX_LEVEL = 15;
+
+/**
+ * A LADDER FROM ITS TWO ENDS.
+ *
+ * Fifteen levels across twenty-three buildings is about fifteen hundred
+ * numbers, and this file used to write every one of them out by hand — for a
+ * good reason, recorded at the time: "a table is the whole balance rather than
+ * a formula plus a fudge factor". That argument holds at six levels and four
+ * buildings. At fifteen and twenty-three it stops being a balance decision and
+ * becomes a transcription exercise, and transcription is exactly the sort of
+ * thing that ships a Catapult whose level 11 is weaker than its level 10 and
+ * nobody notices for months.
+ *
+ * So the BALANCE is still explicit — it is the two ends, which is what anybody
+ * tuning this actually thinks in ("a Bolt Tower starts at 420 health and
+ * finishes at 30,000") — and the shape between them is one documented curve.
+ * Geometric, because every ladder in this game is multiplicative: what matters
+ * at level 12 is what your last upgrade bought you, not a flat increment that
+ * was meaningful at level 2 and is a rounding error by the top.
+ *
+ * ROUNDED TO THREE SIGNIFICANT FIGURES so the numbers read like numbers a
+ * person chose. That rounding is safe against the monotonic guard because the
+ * gentlest ladder in the game still climbs about 15% a level, which is thirty
+ * times the granularity of the rounding.
+ */
+export function ladder(first, last, steps = MAX_LEVEL) {
+  if (steps <= 1) return [first];
+  const ratio = (last / first) ** (1 / (steps - 1));
+  return Array.from({ length: steps }, (_, i) => {
+    const raw = first * ratio ** i;
+    if (i === 0) return first;
+    if (i === steps - 1) return last;
+    return roundNice(raw);
+  });
+}
+
+/** Three significant figures, or one decimal place for the small numbers
+ *  ranges are written in. */
+function roundNice(v) {
+  if (v < 10) return Math.round(v * 10) / 10;
+  const mag = 10 ** Math.max(0, Math.floor(Math.log10(v)) - 2);
+  return Math.round(v / mag) * mag;
+}
+
+/**
+ * A ladder that stops early, held flat afterwards.
+ *
+ * THE TREASURY HALF OF THE BASE STOPS AT LEVEL 6, and that is the single most
+ * consequential decision in this expansion, so it is written down rather than
+ * left to be inferred from a table.
+ *
+ * Mine production is the ONLY thing in Turtle Warfare that mints a coin —
+ * everything else a raid moves comes out of somebody else's treasury. Four
+ * maxed mines make about 30,000 a day against a maxed turtle's 114,000, and
+ * that ratio is the whole reason this game was allowed to exist alongside the
+ * turtle at all. Stretching income over fifteen levels does one of two things
+ * and both are bad: stretch it to the same ceiling and everybody who has
+ * already maxed their mines is quietly robbed, or carry the curve upward and
+ * the raid game becomes a second six-figure faucet that devalues every hour
+ * anybody has spent on the first one.
+ *
+ * There is a third option, which is this one. The back half of the ladder is
+ * COMBAT — defences, walls, the Headquarters, troops, the camp. Income is
+ * finished at level 6 and MAX_VAULT, MAX_LOOT and the mining rate the security
+ * rules are written against do not move by a single coin.
+ */
+const ECONOMY_MAX = 6;
+function shortLadder(first, last) {
+  const climb = ladder(first, last, ECONOMY_MAX);
+  return [...climb, ...Array(MAX_LEVEL - ECONOMY_MAX).fill(last)];
+}
+
+/** How far this building may actually be upgraded. */
+export const maxLevelOf = (type) => BUILDINGS[type]?.maxLevel ?? MAX_LEVEL;
+
+/**
+ * The buildings, and what each one is for.
+ *
+ * `size` is a square footprint in cells. KIND drives everything the sim does:
+ *   'core'    the Headquarters. Losing it is worth a large slice of the raid,
+ *             and it is the ceiling on everything else you own.
+ *   'vault'   holds the loot. What a raid is FOR.
+ *   'mine'    produces into the vault while you are away.
+ *   'defence' shoots at troops.
+ *   'wall'    does nothing but stand in the way, which is the whole point.
+ *
+ * ── THE TWENTY DEFENCES ─────────────────────────────────────────────────────
+ *
+ * A catalogue of twenty is only a catalogue if twenty different things are
+ * being answered, so each one is defined by what it BEATS rather than by a
+ * number that is slightly bigger than the last one's. The axes are: what it
+ * can shoot at (`targets`), how far (`range`), whether it has a blind spot
+ * (`minRange`), whether it hits one troop or a crowd (`splash`, `chain`),
+ * whether it slows what it hits (`slow`), and whether it fires once and is
+ * gone (`once`).
+ *
+ *   · AIR is the big one. Half the new troops fly, walls do not stop them, and
+ *     a base with no air cover loses to a Sky Raider every time. Ground-only
+ *     defences are cheap and hit hard; air cover costs more and is useless
+ *     against a Footsoldier.
+ *   · TRAPS fire once. They are cheap, invisible in the sense that matters —
+ *     you cannot tell what a base holds until it goes off — and they punish
+ *     the deploy-everything-at-once opening specifically.
+ *   · SLOW does no damage worth counting and doubles the time everything else
+ *     gets to shoot, which makes it the one defence that is worth more the
+ *     more of the rest of the base is still standing.
  */
 export const BUILDINGS = {
   outpost: {
     id: 'outpost', name: 'Headquarters', kind: 'core', icon: '🏰', size: 2,
     max: 1,
-    hp: [800, 1100, 1500, 2000, 2700, 3600],
+    hp: ladder(800, 42000),
     desc: 'The heart of it, and the ceiling on everything else you own. Losing it loses most of the raid on its own.',
-    cost: [0, 900, 3200, 10000, 30000, 88000],
+    cost: ladder(900, 2400000),
   },
   vault: {
     id: 'vault', name: 'Treasury', kind: 'vault', icon: '💰', size: 2,
-    max: 2,
-    hp: [400, 560, 780, 1080, 1500, 2100],
-    // What ONE vault at this level can hold. The raid ceiling in the rules is
-    // derived from this — see MAX_VAULT.
-    //
-    // SIZED AGAINST THE MINES, not picked for the look of it. A cap far above
-    // what production can fill means a vault that is never full, so raiders
-    // find scraps and defending stops mattering; a cap far below it means the
-    // vault caps out overnight and the mines are decoration. Every level here
-    // is about a day's production for a base of that level, so the loop reads
-    // the same at the bottom of the game as at the top.
-    holds: [700, 1500, 3000, 5500, 9000, 15000],
+    max: 2, maxLevel: ECONOMY_MAX,
+    hp: shortLadder(400, 2100),
+    // What ONE vault at this level can hold. MAX_VAULT is derived from the top
+    // of this, and the security rules are written against MAX_VAULT — see the
+    // note on ECONOMY_MAX for why this ladder stops where it does.
+    holds: shortLadder(700, 15000),
     desc: 'Holds what your mines bring in. Raiders can take from here and nowhere else.',
-    cost: [600, 2000, 6000, 17000, 48000, 130000],
+    cost: shortLadder(600, 130000),
   },
   mine: {
     id: 'mine', name: 'Coin Mine', kind: 'mine', icon: '⛏️', size: 1,
-    max: 4,
-    hp: [200, 280, 390, 540, 750, 1040],
-    // Coins per hour, per mine.
-    //
-    // THIS IS THE ONLY FAUCET IN THE WHOLE GAME — everything else a raid moves
-    // comes out of somebody else's vault — so it is the number the economy is
-    // actually set by. Four maxed mines make about 30,000 a day, which is
-    // roughly a quarter of a maxed turtle. Deliberately small: the appeal here
-    // is meant to be the raiding, and a second six-figure income would devalue
-    // every hour anybody has already spent on the turtle.
-    rate: [20, 40, 75, 130, 210, 320],
-    desc: 'Fills the vault while you are away. Does not defend itself.',
-    cost: [400, 1400, 4200, 12000, 34000, 95000],
+    max: 4, maxLevel: ECONOMY_MAX,
+    hp: shortLadder(200, 1040),
+    // Coins per hour, per mine. THE ONLY FAUCET IN THE WHOLE GAME.
+    rate: shortLadder(20, 320),
+    desc: 'Fills the vault while you are away. Does not defend itself. Stops at level 6 — this game moves coins, it does not mint them.',
+    cost: shortLadder(400, 95000),
   },
+
+  // ── GROUND DEFENCES ───────────────────────────────────────────────────────
   cannon: {
     id: 'cannon', name: 'Bolt Tower', kind: 'defence', icon: '🗼', size: 2,
-    max: 4,
-    hp: [420, 590, 820, 1140, 1580, 2200],
-    dps: [22, 32, 46, 66, 94, 134],
-    range: [3.5, 3.5, 4, 4, 4.5, 4.5],
+    max: 4, targets: 'ground',
+    hp: ladder(420, 26000), dps: ladder(22, 1500), range: ladder(3.5, 5.5),
     splash: 0,
-    desc: 'Steady single-target damage. The backbone of any layout.',
-    cost: [350, 1200, 3600, 10500, 30000, 85000],
+    desc: 'Steady single-target damage against anything on the ground. The backbone of any layout.',
+    cost: ladder(350, 1300000),
   },
   mortar: {
     id: 'mortar', name: 'Catapult', kind: 'defence', icon: '🪨', size: 2,
-    max: 3,
-    hp: [340, 480, 670, 930, 1290, 1800],
-    dps: [14, 20, 29, 42, 60, 86],
-    range: [5.5, 5.5, 6, 6, 6.5, 6.5],
-    // Hits everything within this radius of its target. What answers a crowd
-    // of cheap troops, and the reason Grunts alone stop working.
-    splash: 1.4,
-    desc: 'Long range, hits a whole group at once. Slow, and useless up close.',
-    cost: [600, 2000, 5800, 17000, 48000, 135000],
+    max: 3, targets: 'ground',
+    hp: ladder(340, 21000), dps: ladder(14, 960), range: ladder(5.5, 8),
+    // Hits everything within this radius of its target, and CANNOT hit
+    // anything closer than minRange — the blind spot is the price of the reach
+    // and it is what makes where you put it a decision.
+    splash: 1.4, minRange: 2,
+    desc: 'Long range, hits a whole group at once, and completely blind up close.',
+    cost: ladder(600, 1500000),
   },
   tesla: {
     id: 'tesla', name: 'Spike Trap', kind: 'defence', icon: '🪤', size: 1,
-    max: 3,
-    hp: [260, 370, 510, 710, 990, 1380],
-    dps: [34, 49, 70, 100, 143, 204],
-    range: [2.5, 2.5, 2.5, 3, 3, 3],
+    max: 3, targets: 'both',
+    hp: ladder(260, 15000), dps: ladder(34, 2100), range: ladder(2.5, 3.5),
     splash: 0,
-    desc: 'Short range and vicious. Buried inside a layout, it ruins a push.',
-    cost: [500, 1700, 5000, 14500, 41000, 115000],
+    desc: 'Short range and vicious, and it hits fliers. Buried inside a layout, it ruins a push.',
+    cost: ladder(500, 1200000),
   },
+  repeater: {
+    id: 'repeater', name: 'Quill Turret', kind: 'defence', icon: '🦔', size: 1,
+    max: 4, targets: 'ground',
+    hp: ladder(220, 12000), dps: ladder(28, 1700), range: ladder(3, 4),
+    splash: 0,
+    desc: 'Cheap, small and quick. Two of these cost what one Bolt Tower does and cover twice as much ground.',
+    cost: ladder(260, 780000),
+  },
+  sniper: {
+    id: 'sniper', name: 'Longshot Perch', kind: 'defence', icon: '🔭', size: 1,
+    max: 2, targets: 'ground',
+    hp: ladder(240, 13000), dps: ladder(40, 2400), range: ladder(7, 10),
+    splash: 0, minRange: 3,
+    desc: 'Reaches almost across the board and hits hard, and cannot defend itself at all.',
+    cost: ladder(700, 1600000),
+  },
+  bombard: {
+    id: 'bombard', name: 'Shell Lobber', kind: 'defence', icon: '💣', size: 2,
+    max: 2, targets: 'ground',
+    hp: ladder(400, 24000), dps: ladder(20, 1250), range: ladder(6, 8.5),
+    splash: 2.2, minRange: 2.5,
+    desc: 'A wider Catapult with a bigger blind spot. The answer to a swarm arriving in one lane.',
+    cost: ladder(900, 1900000),
+  },
+  scatter: {
+    id: 'scatter', name: 'Scattergun', kind: 'defence', icon: '🌾', size: 2,
+    max: 2, targets: 'both',
+    hp: ladder(380, 23000), dps: ladder(30, 1800), range: ladder(3, 4),
+    splash: 1.6,
+    desc: 'Short range, wide spread, hits fliers. What you put where you expect the crowd.',
+    cost: ladder(1100, 2000000),
+  },
+  giantBow: {
+    id: 'giantBow', name: 'Great Bow', kind: 'defence', icon: '🏹', size: 2,
+    max: 2, targets: 'ground',
+    hp: ladder(460, 27000), dps: ladder(52, 3000), range: ladder(6, 8),
+    splash: 0,
+    desc: 'One enormous bolt at a time. Deletes a Stone Shell and wastes itself on a swarm.',
+    cost: ladder(1400, 2200000),
+  },
+  guardian: {
+    id: 'guardian', name: 'Shell Guardian', kind: 'defence', icon: '🐚', size: 2,
+    max: 2, targets: 'ground',
+    hp: ladder(900, 60000), dps: ladder(12, 700), range: ladder(2.5, 3.5),
+    splash: 0,
+    desc: 'A wall that shoots. Enormous health, feeble damage — it is there to be attacked instead of the thing behind it.',
+    cost: ladder(800, 1700000),
+  },
+
+  // ── AIR DEFENCES ──────────────────────────────────────────────────────────
+  flak: {
+    id: 'flak', name: 'Sky Piercer', kind: 'defence', icon: '🎇', size: 2,
+    max: 3, targets: 'air',
+    hp: ladder(360, 22000), dps: ladder(46, 2800), range: ladder(5, 7),
+    splash: 0,
+    desc: 'Air only, and brutal at it. Useless against anything walking.',
+    cost: ladder(800, 1700000),
+  },
+  archerTower: {
+    id: 'archerTower', name: 'Crossbow Nest', kind: 'defence', icon: '🎯', size: 1,
+    max: 4, targets: 'both',
+    hp: ladder(280, 16000), dps: ladder(26, 1550), range: ladder(4.5, 6),
+    splash: 0,
+    desc: 'Hits ground and air for a fair price at neither. The one you build when you do not know what is coming.',
+    cost: ladder(450, 1100000),
+  },
+  eagle: {
+    id: 'eagle', name: 'Storm Beak', kind: 'defence', icon: '🦅', size: 2,
+    max: 1, targets: 'air',
+    hp: ladder(520, 30000), dps: ladder(60, 3600), range: ladder(7, 9.5),
+    splash: 1.2,
+    desc: 'Reaches the whole sky and hits a flight at once. One per base, and worth the whole corner it sits in.',
+    cost: ladder(2000, 2400000),
+  },
+  coilTower: {
+    id: 'coilTower', name: 'Chain Coil', kind: 'defence', icon: '⚡', size: 1,
+    max: 2, targets: 'both',
+    hp: ladder(250, 14000), dps: ladder(24, 1450), range: ladder(3.5, 4.5),
+    // Arcs to the two next nearest troops for half. Splash follows the MARK;
+    // a chain follows the crowd, so it beats a line where splash beats a clump.
+    splash: 0, chain: 2,
+    desc: 'Arcs from whatever it hits to two more. Beats a column; a Catapult beats a clump.',
+    cost: ladder(950, 1800000),
+  },
+  airMine: {
+    id: 'airMine', name: 'Sky Mine', kind: 'defence', icon: '🎈', size: 1,
+    max: 3, targets: 'air',
+    hp: ladder(120, 6000), dps: ladder(320, 20000), range: ladder(2, 2.6),
+    splash: 1.2, once: true,
+    desc: 'Goes off once, takes most of a flight with it, and is gone. Cheap, and nobody knows it is there until it happens.',
+    cost: ladder(300, 700000),
+  },
+
+  // ── TRAPS AND CONTROL ─────────────────────────────────────────────────────
+  spikePit: {
+    id: 'spikePit', name: 'Pit Trap', kind: 'defence', icon: '🕳', size: 1,
+    max: 4, targets: 'ground',
+    hp: ladder(100, 5000), dps: ladder(280, 17000), range: ladder(1.6, 2.2),
+    splash: 1.4, once: true,
+    desc: 'One enormous hit on whatever walks over it, then nothing. Punishes sending everything down one lane.',
+    cost: ladder(220, 600000),
+  },
+  frost: {
+    id: 'frost', name: 'Frost Post', kind: 'defence', icon: '🧊', size: 1,
+    max: 2, targets: 'both',
+    hp: ladder(230, 13000), dps: ladder(8, 480), range: ladder(3.5, 4.5),
+    // Halves the speed of everything in range. Does almost no damage and is
+    // worth more the more of the rest of the base is still standing.
+    splash: 0, slow: 0.5,
+    desc: 'Halves the speed of everything near it. Does almost no damage, and doubles how long everything else gets to shoot.',
+    cost: ladder(650, 1400000),
+  },
+  moatTurret: {
+    id: 'moatTurret', name: 'Moat Turret', kind: 'defence', icon: '🌊', size: 1,
+    max: 2, targets: 'ground',
+    hp: ladder(270, 15000), dps: ladder(22, 1350), range: ladder(3, 4),
+    splash: 0, slow: 0.7,
+    desc: 'Slows what it shoots at while it shoots at it. Half a Frost Post and half a turret.',
+    cost: ladder(700, 1500000),
+  },
+  poison: {
+    id: 'poison', name: 'Bog Vent', kind: 'defence', icon: '☠️', size: 1,
+    max: 3, targets: 'both',
+    hp: ladder(200, 11000), dps: ladder(16, 950), range: ladder(2.8, 3.8),
+    // Weak, constant, and hits everything in range at once rather than one
+    // mark — the answer to twenty Gnats that a single-target tower cannot chew
+    // through fast enough.
+    splash: 0, aura: true,
+    desc: 'Weak, constant, and it hits everything in range at once. What finally answers a swarm.',
+    cost: ladder(600, 1300000),
+  },
+  wallGun: {
+    id: 'wallGun', name: 'Rampart Gun', kind: 'defence', icon: '🔫', size: 1,
+    max: 4, targets: 'ground',
+    hp: ladder(300, 17000), dps: ladder(18, 1100), range: ladder(2.2, 3),
+    splash: 0,
+    desc: 'The cheapest thing in the game that shoots back. Sits in a wall line and makes breaking it cost something.',
+    cost: ladder(180, 500000),
+  },
+  inferno: {
+    id: 'inferno', name: 'Flame Spire', kind: 'defence', icon: '🔥', size: 2,
+    max: 1, targets: 'both',
+    hp: ladder(480, 28000), dps: ladder(90, 5400), range: ladder(3.5, 4.5),
+    splash: 0,
+    desc: 'The most damage in the game to a single target, at almost no range. Melts a Leviathan and cannot touch a swarm.',
+    cost: ladder(2200, 2400000),
+  },
+
   wall: {
     id: 'wall', name: 'Wall', kind: 'wall', icon: '🧱', size: 1,
-    max: 40,
-    hp: [300, 500, 850, 1400, 2300, 3800],
-    desc: 'Does nothing except stand in the way. That is the entire job.',
-    cost: [30, 110, 400, 1400, 4600, 15000],
+    max: 60,
+    hp: ladder(300, 46000),
+    desc: 'Does nothing except stand in the way. That is the entire job — and it does not stop anything that flies.',
+    cost: ladder(30, 260000),
   },
 };
 
 export const BUILDING_IDS = Object.keys(BUILDINGS);
-export const MAX_LEVEL = 6;
 
 /** Every building, in the order the build menu should show them. */
-export const BUILD_MENU = ['wall', 'cannon', 'mortar', 'tesla', 'mine', 'vault', 'outpost'];
+export const BUILD_MENU = [
+  'wall',
+  'cannon', 'repeater', 'wallGun', 'sniper', 'giantBow', 'guardian',
+  'mortar', 'bombard', 'scatter',
+  'archerTower', 'flak', 'eagle', 'coilTower',
+  'tesla', 'inferno', 'poison', 'frost', 'moatTurret',
+  'spikePit', 'airMine',
+  'mine', 'vault', 'outpost',
+];
+
+/** Just the ones that shoot, which is the twenty the catalogue promises. */
+export const DEFENCE_IDS = BUILDING_IDS.filter(id => BUILDINGS[id].kind === 'defence');
 
 const def = (type) => BUILDINGS[type] || null;
 
@@ -295,13 +557,39 @@ export const HQ_TYPE = 'outpost';
  * the game hands you would read as the editor being broken on the first tap.
  */
 export const HQ_LIMITS = {
-  outpost: [1, 1, 1, 1, 1, 1],
-  vault:   [1, 1, 2, 2, 2, 2],
-  mine:    [2, 2, 3, 4, 4, 4],
-  cannon:  [2, 2, 3, 3, 4, 4],
-  mortar:  [0, 1, 1, 2, 3, 3],
-  tesla:   [0, 0, 1, 2, 3, 3],
-  wall:    [10, 16, 22, 28, 34, 40],
+  //                1   2   3   4   5   6   7   8   9  10  11  12  13  14  15
+  outpost:      [   1,  1,  1,  1,  1,  1,  1,  1,  1,  1,  1,  1,  1,  1,  1],
+  vault:        [   1,  1,  2,  2,  2,  2,  2,  2,  2,  2,  2,  2,  2,  2,  2],
+  mine:         [   2,  2,  3,  4,  4,  4,  4,  4,  4,  4,  4,  4,  4,  4,  4],
+  wall:         [  10, 16, 22, 26, 30, 34, 38, 42, 46, 48, 51, 54, 56, 58, 60],
+
+  // Ground, cheapest first. Something new every level or two, and never so
+  // much at once that a Headquarters upgrade is a shopping list nobody reads.
+  wallGun:      [   1,  2,  2,  3,  3,  3,  4,  4,  4,  4,  4,  4,  4,  4,  4],
+  cannon:       [   2,  2,  3,  3,  3,  3,  4,  4,  4,  4,  4,  4,  4,  4,  4],
+  repeater:     [   0,  1,  1,  2,  2,  3,  3,  3,  4,  4,  4,  4,  4,  4,  4],
+  mortar:       [   0,  1,  1,  1,  2,  2,  2,  3,  3,  3,  3,  3,  3,  3,  3],
+  tesla:        [   0,  0,  1,  1,  2,  2,  2,  2,  3,  3,  3,  3,  3,  3,  3],
+  sniper:       [   0,  0,  0,  1,  1,  1,  1,  2,  2,  2,  2,  2,  2,  2,  2],
+  guardian:     [   0,  0,  0,  0,  1,  1,  1,  1,  1,  2,  2,  2,  2,  2,  2],
+  bombard:      [   0,  0,  0,  0,  0,  1,  1,  1,  1,  1,  2,  2,  2,  2,  2],
+  giantBow:     [   0,  0,  0,  0,  0,  0,  1,  1,  1,  1,  1,  2,  2,  2,  2],
+  scatter:      [   0,  0,  0,  0,  0,  0,  0,  1,  1,  1,  1,  1,  2,  2,  2],
+
+  // Air cover. Arrives one level after the troop that makes it necessary, so
+  // the first Gnat Swarm through your roof is a lesson rather than a rule.
+  archerTower:  [   0,  0,  0,  1,  1,  2,  2,  3,  3,  3,  4,  4,  4,  4,  4],
+  flak:         [   0,  0,  0,  0,  1,  1,  1,  2,  2,  2,  2,  3,  3,  3,  3],
+  airMine:      [   0,  0,  0,  0,  0,  1,  1,  1,  2,  2,  2,  3,  3,  3,  3],
+  coilTower:    [   0,  0,  0,  0,  0,  0,  0,  0,  1,  1,  1,  1,  2,  2,  2],
+  eagle:        [   0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  1,  1,  1,  1],
+
+  // Traps and control.
+  spikePit:     [   0,  0,  1,  1,  2,  2,  3,  3,  3,  4,  4,  4,  4,  4,  4],
+  poison:       [   0,  0,  0,  0,  0,  0,  1,  1,  1,  2,  2,  2,  3,  3,  3],
+  frost:        [   0,  0,  0,  0,  0,  0,  0,  1,  1,  1,  1,  2,  2,  2,  2],
+  moatTurret:   [   0,  0,  0,  0,  0,  0,  0,  0,  0,  1,  1,  1,  1,  2,  2],
+  inferno:      [   0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  1,  1],
 };
 
 /** Your Headquarters level. Takes a base or a layout — both are read all over
@@ -493,9 +781,9 @@ export const MAX_LOOT = Math.floor(MAX_VAULT * LOOT_SHARE);
  * it would only stop the defender attacking somebody else, which punishes the
  * victim twice and is nobody's idea of a good evening.
  */
-export const CAMP_MAX = 6;
-export const ARMY_SPACE = [12, 16, 21, 27, 34, 42];
-export const CAMP_COST = [0, 1500, 5000, 15000, 44000, 125000];
+export const CAMP_MAX = MAX_LEVEL;
+export const ARMY_SPACE = ladder(12, 150).map(Math.round);
+export const CAMP_COST = [0, ...ladder(1500, 1800000, MAX_LEVEL - 1)];
 
 export const campLevel = (base) =>
   Math.min(CAMP_MAX, Math.max(1, Math.floor(Number(base?.camp) || 1)));

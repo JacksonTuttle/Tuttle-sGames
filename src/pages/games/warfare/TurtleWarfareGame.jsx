@@ -403,8 +403,13 @@ export default function TurtleWarfareGame() {
             </div>
           )}
 
+          {/* THE TRAY SHOWS WHAT YOU CAN BUY AND WHAT IS NEXT, and not the
+              other eighteen padlocks. Twenty-four buildings is a scroll a
+              player at Headquarters 2 would have to swipe through to find the
+              wall — so anything more than two Headquarters levels away is left
+              out, and the Headquarters panel above already lists it. */}
           <div className="wf-tray">
-            {BUILD_MENU.map(type => {
+            {BUILD_MENU.filter(type => (unlocksAt(type) || 1) <= hq + 2).map(type => {
               const d = BUILDINGS[type];
               const have = layout.filter(b => b.type === type).length;
               const cost = placeCost(type);
@@ -469,7 +474,7 @@ export default function TurtleWarfareGame() {
           </div>
 
           <div className="wf-troops">
-            {TROOP_IDS.map(id => {
+            {TROOP_IDS.filter(id => TROOP_UNLOCK[id] <= hq + 2).map(id => {
               const lvl = troopLevel(levels, id);
               const now = troopStats(levels, id);
               const blocked = troopUpgradeBlockedReason(base, levels, id);
@@ -522,6 +527,15 @@ export default function TurtleWarfareGame() {
             troops on the field at once, up to {campSpace({ camp: CAMP_MAX })} at
             camp {CAMP_MAX}.
           </div>
+          {TROOP_IDS.filter(id => TROOP_UNLOCK[id] > hq + 2).length > 0 && (
+            <div className="tt-note">
+              <b>{TROOP_IDS.filter(id => TROOP_UNLOCK[id] > hq + 2).length} more troops</b> are
+              waiting further up the Headquarters ladder — the full roster is
+              twenty. Tap the <b>?</b> at the top for the whole list and what
+              each one is for.
+            </div>
+          )}
+
           <div className="tt-note">
             A <b>fully upgraded army can take a fully upgraded base</b> — all of
             it, three stars — but not on one troop and not by dumping everything

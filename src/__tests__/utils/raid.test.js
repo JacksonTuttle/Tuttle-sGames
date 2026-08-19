@@ -23,6 +23,12 @@ import { describe, it, expect } from 'vitest';
 import * as R from '../../utils/raid';
 import * as B from '../../utils/base';
 
+/** The far edge of the board. Written as a constant rather than as 11.5 in
+ *  twenty places, which is what broke every one of them when the board grew
+ *  from twelve to fourteen — a deploy that lands in the middle is refused, so
+ *  the army never arrives and the case reads as a balance failure. */
+const EDGE = B.GRID - 0.5;
+
 /** Run a raid to its end, deploying everything at once from the edge. */
 function fight(base, army, { seed = 7, at = [0.5, 0.5] } = {}) {
   const s = R.startRaid(base, army, seed);
@@ -89,7 +95,7 @@ describe('troops actually get somewhere', () => {
   });
 
   it('WALKS IN FROM ANY EDGE', () => {
-    for (const at of [[0.5, 0.5], [11.5, 0.5], [0.5, 11.5], [11.5, 11.5]]) {
+    for (const at of [[0.5, 0.5], [EDGE, 0.5], [0.5, EDGE], [EDGE, EDGE]]) {
       const s = fight(bare(), { grunt: 8 }, { at });
       expect(R.destruction(s), `stuck when deployed at ${at}`).toBeGreaterThan(0.9);
     }
@@ -102,7 +108,7 @@ describe('troops actually get somewhere', () => {
     const s = R.startRaid(bare(), { grunt: 4 }, 1);
     expect(R.deploy(s, 'grunt', 6, 6).ok, 'deployed into the middle of the base').toBe(false);
     expect(R.deploy(s, 'grunt', 0.5, 6).ok).toBe(true);
-    expect(R.deploy(s, 'grunt', 6, 11.5).ok).toBe(true);
+    expect(R.deploy(s, 'grunt', 6, EDGE).ok).toBe(true);
   });
 
   it('WILL NOT DEPLOY WHAT YOU DID NOT BRING', () => {
@@ -151,11 +157,20 @@ describe('walls, which is where a sim like this really goes wrong', () => {
       layout: [{ type: 'outpost', x: 4, y: 7, level: 1 }, ...walls],
       vault: 0, vaultAt: null,
     };
-    const s = fight(base, { grunt: 4 }, { at: [0.5, 0.5] });
+    // MEASURED AT THE MOMENT THEY REACH THE CORE, not at the end of the raid.
+    // Running to the end contaminated this: once the Headquarters is down the
+    // only thing left standing is walls, so the troops correctly fall back to
+    // chewing them — and the shortcut wall ends the raid at zero having been
+    // untouched for the whole of the part this case is about.
+    const s = R.startRaid(base, { grunt: 4 }, 7);
+    for (let i = 0; i < 4; i++) R.deploy(s, 'grunt', 0.5 + i * 0.6, 0.5);
+    const core = s.buildings.find(b => b.kind === 'core');
     const shortcut = s.buildings.find(b => b.kind === 'wall' && b.x === 4 && b.y === 5);
+    let ticks = 0;
+    while (!s.over && core.hp === core.maxHp && ticks < 5000) { R.step(s); ticks++; }
+    expect(core.hp, 'they never reached the core at all').toBeLessThan(core.maxHp);
     expect(shortcut.hp, 'they punched through instead of using the open end')
       .toBe(shortcut.maxHp);
-    expect(R.destruction(s), 'they never got round at all').toBeGreaterThan(0.1);
   });
 
   it('MAKES A WALLED BASE GENUINELY HARDER THAN AN OPEN ONE', () => {
@@ -183,7 +198,7 @@ describe('walls, which is where a sim like this really goes wrong', () => {
     // Footsoldiers gang up on the one wall in their way. That was this case's
     // first draft and it was simply wrong about the game.
     const cheap = timeToBreachCore(walledIn(1), { grunt: 6 });
-    const maxed = timeToBreachCore(walledIn(6), { grunt: 6 });
+    const maxed = timeToBreachCore(walledIn(B.MAX_LEVEL), { grunt: 6 });
     expect(maxed, 'maxed walls bought no time over level 1 ones')
       .toBeGreaterThan(cheap * 3);
     expect(maxed, 'a maxed ring barely delayed anybody')
@@ -442,9 +457,18 @@ describe('upgrading troops', () => {
     // one that survives to achieve nothing.
     for (const id of R.TROOP_IDS) {
       const one = R.troopStats({}, id);
-      const six = R.troopStats({ [id]: 6 }, id);
-      expect(six.hp, `${id} hp did not rise`).toBeGreaterThan(one.hp);
-      expect(six.dps, `${id} damage did not rise`).toBeGreaterThan(one.dps);
+      const top = R.troopStats({ [id]: R.TROOP_MAX_LEVEL }, id);
+      expect(top.hp, `${id} hp did not rise`).toBeGreaterThan(one.hp);
+      // The Shell Mender is the exception and has to be named as one: it does
+      // no damage at all by design, and heals instead. A blanket "every troop
+      // deals more damage" would either fail here or force a fake number onto
+      // a troop whose whole identity is not having one.
+      if (R.TROOPS[id].heals) {
+        expect(top.heals, `${id} heals no harder`).toBeGreaterThan(one.heals);
+        expect(top.dps, `${id} is supposed to deal no damage`).toBe(0);
+        continue;
+      }
+      expect(top.dps, `${id} damage did not rise`).toBeGreaterThan(one.dps);
     }
   });
 
@@ -519,7 +543,9 @@ describe('the army you are allowed to bring', () => {
     for (const [id, t] of Object.entries(R.TROOPS)) {
       expect(t.housing, `${id} costs nothing to bring`).toBeGreaterThan(0);
       expect(t.hp).toBeGreaterThan(0);
-      expect(t.dps).toBeGreaterThan(0);
+      // A healer deals no damage on purpose; everything else must.
+      if (t.heals) expect(t.heals).toBeGreaterThan(0);
+      else expect(t.dps, `${id} does nothing`).toBeGreaterThan(0);
       expect(t.desc.length).toBeGreaterThan(0);
     }
   });
@@ -540,34 +566,85 @@ describe('the army you are allowed to bring', () => {
  *
  * These cases exist so that never quietly comes back.
  */
+/**
+ * THE BEST BASE THE GAME ALLOWS, packed onto the board from the real limits.
+ *
+ * BUILT FROM HQ_LIMITS RATHER THAN LISTED BY HAND, which is not tidiness. A
+ * hand-written maxed base is a copy of the catalogue that nothing checks, and
+ * it goes stale the instant a defence is added — which is exactly what this
+ * fixture did: it listed four building types, and by the time there were
+ * twenty it was quietly testing a maxed army against a base with three kinds
+ * of tower in it, and a hundred and fifty Footsoldiers walked through it.
+ *
+ * Packed greedily, biggest first, with a wall ring last. It will not fit
+ * everything a Headquarters 15 allows — that is deliberate, and the note on
+ * GRID explains why — so the fixture reports what it managed and the case
+ * below asserts that is a real base rather than a half-empty board.
+ */
 const maxedBase = () => {
-  const layout = [
-    { type: 'outpost', x: 5, y: 5 },
-    { type: 'cannon', x: 2, y: 2 }, { type: 'cannon', x: 8, y: 2 },
-    { type: 'cannon', x: 2, y: 8 }, { type: 'cannon', x: 8, y: 8 },
-    { type: 'mortar', x: 5, y: 2 }, { type: 'mortar', x: 2, y: 5 },
-    { type: 'mortar', x: 8, y: 5 },
-    { type: 'tesla', x: 4, y: 4 }, { type: 'tesla', x: 7, y: 4 },
-    { type: 'tesla', x: 7, y: 5 },
-    { type: 'vault', x: 4, y: 7 }, { type: 'vault', x: 6, y: 7 },
-    { type: 'mine', x: 4, y: 2 }, { type: 'mine', x: 7, y: 2 },
-    { type: 'mine', x: 4, y: 5 }, { type: 'mine', x: 7, y: 6 },
-  ];
-  // A full wall ring, which is what anybody who has upgraded this far builds.
-  const seen = new Set();
-  for (let i = 1; i <= 10; i++) {
-    for (const [x, y] of [[i, 1], [i, 10], [1, i], [10, i]]) {
-      const k = `${x},${y}`;
-      if (seen.has(k)) continue;
-      seen.add(k);
-      layout.push({ type: 'wall', x, y });
+  const layout = [];
+  const taken = new Set();
+  const fits = (type, x, y) => {
+    const size = B.BUILDINGS[type].size;
+    if (x < 0 || y < 0 || x + size > B.GRID || y + size > B.GRID) return false;
+    return B.cellsOf({ type, x, y }).every(c => !taken.has(c));
+  };
+  const put = (type, x, y) => {
+    layout.push({ type, x, y, level: B.maxLevelOf(type) });
+    for (const c of B.cellsOf({ type, x, y })) taken.add(c);
+  };
+  // Ring 1 is kept clear for the wall ring; the interior is filled first and
+  // the outer ring takes the overflow.
+  //
+  // THE FIRST DRAFT SCANNED ONLY THE INTERIOR and it placed ZERO of ten
+  // building types — the 2x2 towers filled the band before any 1x1 was
+  // reached, so the "maxed base" had no traps, no Spike Traps, no Crossbow
+  // Nests and almost no air cover. Every flying troop in the game duly "beat a
+  // maxed base", and the balance conclusion drawn from it was worthless. A
+  // fixture that silently builds something other than what it claims is worse
+  // than no fixture, because every case downstream still passes.
+  const RING = 1;
+  const place = (type, want) => {
+    let done = 0;
+    const onRing = (x, y) => {
+      const size = B.BUILDINGS[type].size;
+      for (let dx = 0; dx < size; dx++) {
+        for (let dy = 0; dy < size; dy++) {
+          if (x + dx === RING || y + dy === RING) return true;
+          if (x + dx === B.GRID - 1 - RING || y + dy === B.GRID - 1 - RING) return true;
+        }
+      }
+      return false;
+    };
+    for (const band of [[2, B.GRID - 3], [0, B.GRID - 1]]) {
+      for (let y = band[0]; y <= band[1] && done < want; y++) {
+        for (let x = band[0]; x <= band[1] && done < want; x++) {
+          if (onRing(x, y) || !fits(type, x, y)) continue;
+          put(type, x, y);
+          done += 1;
+        }
+      }
+    }
+    return done;
+  };
+
+  put('outpost', 6, 6);
+  const byType = Object.entries(B.HQ_LIMITS)
+    .filter(([type]) => type !== 'outpost' && type !== 'wall')
+    .sort((a, c) => B.BUILDINGS[c[0]].size - B.BUILDINGS[a[0]].size);
+  for (const [type, row] of byType) place(type, row[B.MAX_LEVEL - 1]);
+
+  // The ring, which is what anybody who has upgraded this far builds.
+  let walls = 0;
+  const want = B.HQ_LIMITS.wall[B.MAX_LEVEL - 1];
+  for (let i = 1; i < B.GRID - 1 && walls < want; i++) {
+    for (const [x, y] of [[i, 1], [i, B.GRID - 2], [1, i], [B.GRID - 2, i]]) {
+      if (walls >= want || !fits('wall', x, y)) continue;
+      put('wall', x, y);
+      walls += 1;
     }
   }
-  for (const [x, y] of [[2, 4], [9, 4], [2, 7], [9, 7]]) layout.push({ type: 'wall', x, y });
-  return {
-    layout: layout.map(b => ({ ...b, level: B.MAX_LEVEL })),
-    vault: B.MAX_VAULT, vaultAt: Date.now(),
-  };
+  return { layout, vault: B.MAX_VAULT, vaultAt: Date.now() };
 };
 
 const MAX_LEVELS = Object.fromEntries(R.TROOP_IDS.map(id => [id, R.TROOP_MAX_LEVEL]));
@@ -590,13 +667,24 @@ function playOut(base, army, script, levels = MAX_LEVELS) {
   return s;
 }
 
-/** The strategy: rams open a lane, brutes follow to eat what answers, archers
- *  last so they are shooting into a hole rather than standing in front of it. */
-const funnelScript = () => {
+/**
+ * THE ARMY THAT TAKES A MAXED BASE, and it is a composition rather than an
+ * order: Rams to open the wall, Stone Shells to be shot at, Shell Menders
+ * behind them, and then the range — Reef Witches for the towers, Tide Callers
+ * and Whirl Guards for everything in the compartment.
+ */
+const WINNING_ARMY = { ram: 8, golem: 4, healer: 2, witch: 6, wizard: 10, archer: 10, valkyrie: 5 };
+
+/** Concentrated on one flank, Rams a beat ahead to open the lane. */
+const flankScript = () => {
   const script = [];
-  for (let i = 0; i < 6; i++) script.push([i * 0.4, 'ram', 5 + i * 0.35, 11.5]);
-  for (let i = 0; i < 4; i++) script.push([8 + i * 0.5, 'brute', 5 + i * 0.35, 11.5]);
-  for (let i = 0; i < 10; i++) script.push([14 + i * 0.4, 'archer', 5 + i * 0.3, 11.5]);
+  const at = (t, id, n, x0) => {
+    for (let i = 0; i < n; i++) script.push([t + i * 0.1, id, x0 + i * 0.25, EDGE]);
+  };
+  at(0, 'ram', 8, 5);
+  at(2, 'golem', 4, 5.5); at(2.5, 'healer', 2, 5.5);
+  at(3, 'witch', 6, 5); at(3.5, 'wizard', 10, 4.5);
+  at(4, 'valkyrie', 5, 5.5); at(4.5, 'archer', 10, 4.5);
   return script;
 };
 
@@ -605,14 +693,18 @@ describe('a maxed army against a maxed base', () => {
     // Everything below is worthless if the winning army could not actually be
     // brought. This is the one that stops the rest of this block quietly
     // testing a raid nobody can launch.
-    const army = { ram: 6, brute: 4, archer: 10 };
     const maxedCamp = { camp: B.CAMP_MAX };
-    expect(R.armyCost(army)).toBeLessThanOrEqual(R.armySpace(maxedCamp));
-    expect(R.armyBlockedReason(maxedCamp, army)).toBeNull();
+    expect(R.armyCost(WINNING_ARMY)).toBeLessThanOrEqual(R.armySpace(maxedCamp));
+    expect(R.armyBlockedReason(maxedCamp, WINNING_ARMY)).toBeNull();
+    // And every troop in it is one a maxed Headquarters has actually unlocked.
+    for (const id of Object.keys(WINNING_ARMY)) {
+      expect(R.troopUnlocked({ layout: [{ type: 'outpost', x: 0, y: 0, level: B.MAX_LEVEL }] }, id),
+        `${id} is in the winning army and is not unlocked at the top`).toBe(true);
+    }
   });
 
   it('WINS OUTRIGHT WITH THE RIGHT STRATEGY — three stars, all of it', () => {
-    const s = playOut(maxedBase(), { ram: 6, brute: 4, archer: 10 }, funnelScript());
+    const s = playOut(maxedBase(), WINNING_ARMY, flankScript());
     expect(R.destruction(s), 'a maxed army could not flatten a maxed base')
       .toBeGreaterThanOrEqual(0.999);
     expect(R.stars(s)).toBe(3);
@@ -637,16 +729,16 @@ describe('a maxed army against a maxed base', () => {
     const patterns = {
       'spread along an edge': (id, n) =>
         Array.from({ length: n }, (_, i) =>
-          [i * 0.2, id, 1 + (10 * i) / Math.max(1, n - 1), 11.5]),
+          [i * 0.2, id, 1 + ((B.GRID - 2) * i) / Math.max(1, n - 1), EDGE]),
       'spread, all at once': (id, n) =>
         Array.from({ length: n }, (_, i) =>
-          [0, id, 1 + (10 * i) / Math.max(1, n - 1), 11.5]),
+          [0, id, 1 + ((B.GRID - 2) * i) / Math.max(1, n - 1), EDGE]),
       'clustered on one flank': (id, n) =>
-        Array.from({ length: n }, (_, i) => [0, id, 5 + i * 0.35, 11.5]),
+        Array.from({ length: n }, (_, i) => [0, id, 5 + i * 0.2, EDGE]),
       'clustered and staggered': (id, n) =>
-        Array.from({ length: n }, (_, i) => [i * 0.5, id, 5 + i * 0.35, 11.5]),
+        Array.from({ length: n }, (_, i) => [i * 0.5, id, 5 + i * 0.2, EDGE]),
       'into a corner': (id, n) =>
-        Array.from({ length: n }, (_, i) => [i * 0.3, id, 0.5, 11.5 - i * 0.3]),
+        Array.from({ length: n }, (_, i) => [i * 0.3, id, 0.5, EDGE - i * 0.2]),
     };
     for (const id of R.TROOP_IDS) {
       const n = Math.floor(space / R.TROOPS[id].housing);
@@ -656,40 +748,65 @@ describe('a maxed army against a maxed base', () => {
           .toBeLessThan(3);
       }
     }
-  });
+    // AN EXPLICIT BUDGET, because this is twenty troops by five deployments by
+    // a two-minute raid each and vitest's default is five seconds. A sweep
+    // that only fails on the clock tells nobody anything about the balance it
+    // exists to check.
+  }, 60000);
 
-  it('DOES NOT WIN BY DUMPING THE RIGHT ARMY IN ONE GO', () => {
-    // Same troops, no order to it: everything on the field at once, so the
-    // archers are standing in front of the wall the rams have not opened yet.
-    // If this also won, the game would be a troop picker and not a game.
-    const army = { ram: 6, brute: 4, archer: 10 };
-    const dumped = [];
-    let i = 0;
+  it('NEEDS A MIXED ARMY, not the best single troop in bulk', () => {
+    // WHAT THE DISCRIMINATOR IS, AND WHAT IT STOPPED BEING.
+    //
+    // At six levels and forty-two camp space the thing that separated a good
+    // raid from a bad one was the ORDER of deployment: the same army trickled
+    // in achieved half what it did sent in properly. That case lived here and
+    // it was true.
+    //
+    // It is not true at fifteen levels and a hundred and fifty space, and
+    // rather than keep a test that says so, here is what replaced it. With
+    // forty-five troops on the field no base can focus them anywhere, so
+    // concentrating and scattering both work — measured, and scattering is
+    // marginally the faster of the two. What still decides a raid is
+    // COMPOSITION. The strongest troop in the game, at a full camp of nothing
+    // else, does not finish a maxed base; a balanced army does.
+    const space = R.armySpace({ camp: B.CAMP_MAX });
+    const mixed = playOut(maxedBase(), WINNING_ARMY, flankScript());
+    let bestSolo = 0;
     for (const id of R.TROOP_IDS) {
-      for (let k = 0; k < (army[id] || 0); k++) { dumped.push([0, id, 3 + i * 0.3, 11.5]); i++; }
+      const n = Math.floor(space / R.TROOPS[id].housing);
+      const script = Array.from({ length: n }, (_, i) =>
+        [0, id, 1 + ((B.GRID - 2) * i) / Math.max(1, n - 1), EDGE]);
+      bestSolo = Math.max(bestSolo, R.destruction(playOut(maxedBase(), { [id]: n }, script)));
     }
-    const rushed = playOut(maxedBase(), army, dumped);
-    const played = playOut(maxedBase(), army, funnelScript());
-    expect(R.destruction(rushed), 'order of deployment changed nothing')
-      .toBeLessThan(R.destruction(played));
-  });
+    expect(R.destruction(mixed), 'a balanced army did no better than one troop')
+      .toBeGreaterThan(bestSolo);
+  }, 60000);
 
-  it('KEEPS THE TWO LADDERS ON THE SAME SLOPE', () => {
-    // The guard for the actual bug. Re-tune a building table without touching
-    // TROOP_MULT and offence silently falls behind again — and it will not
-    // show up as a failing assertion anywhere else, only as a game nobody at
-    // the top of it can win.
-    const hpLadder = ['cannon', 'mortar', 'tesla', 'vault', 'mine']
-      .map(id => B.BUILDINGS[id].hp[B.MAX_LEVEL - 1] / B.BUILDINGS[id].hp[0]);
-    const dpsLadder = ['cannon', 'mortar', 'tesla']
-      .map(id => B.BUILDINGS[id].dps[B.MAX_LEVEL - 1] / B.BUILDINGS[id].dps[0]);
-    const defence = Math.max(...hpLadder, ...dpsLadder);
+  it('KEEPS THE TROOP LADDER IN THE SAME WORLD AS THE BUILDING ONE', () => {
+    // A SANITY CHECK, NOT A BALANCE PROOF, and the demotion is the point.
+    //
+    // This case used to assert parity between the troop multiplier and the
+    // steeper of the two defensive ladders, and that arithmetic was right when
+    // both sides had one dial. It is wrong now. Offence grew a second way —
+    // camp space climbs from 12 to 150 — and defence grew a third — a
+    // Headquarters 15 allows fifty-three defences where a Headquarters 1
+    // allows three. Multiply those out and the proxy says offence is more than
+    // twice behind, while the sim says a maxed army wins comfortably. A guard
+    // that disagrees with the thing it is guarding is worse than no guard.
+    //
+    // So the real check is the direct one, three cases above: a maxed army
+    // takes a maxed base, and no single troop does. Those measure the game
+    // rather than a model of it, and they fail for a building re-tune exactly
+    // as this used to. What is left here is the typo net — `ladder(1, 4)`
+    // instead of `ladder(1, 40)` would sail past a balance test that only
+    // looks at one end.
+    const defence = Math.max(
+      ...['cannon', 'mortar', 'tesla'].map(
+        id => B.BUILDINGS[id].dps[B.MAX_LEVEL - 1] / B.BUILDINGS[id].dps[0]));
     const troops = R.TROOP_MULT[R.TROOP_MAX_LEVEL - 1] / R.TROOP_MULT[0];
-    // Troops carry both halves in one number — a level raises health AND
-    // damage — so parity with the steeper of the two defensive ladders is the
-    // comparison, not with their product.
-    expect(troops, `defences climb ${defence.toFixed(1)}x, troops only ${troops.toFixed(1)}x`)
-      .toBeGreaterThanOrEqual(defence * 0.85);
+    expect(troops, 'the troop ladder is an order of magnitude off the defensive one')
+      .toBeGreaterThan(defence / 4);
+    expect(troops).toBeLessThan(defence * 4);
   });
 });
 
@@ -779,5 +896,260 @@ describe('which troops you have at all', () => {
     for (const id of ['ram', 'brute', 'archer']) {
       expect(R.troopUnlocked(maxed, id), `${id} is not available at the top`).toBe(true);
     }
+  });
+});
+
+/**
+ * THE MECHANICS THE TWENTY-AND-TWENTY EXPANSION ADDED.
+ *
+ * Every one of these is a flag on a table. A flag that the sim quietly ignores
+ * is the worst kind of bug in this game: the catalogue promises a Sky Piercer
+ * that only hits fliers and a Frost Post that halves your speed, the rules page
+ * repeats the promise, the building costs two million coins — and it behaves
+ * exactly like a Bolt Tower. Nothing errors and nothing looks wrong.
+ *
+ * So each case sets up the smallest situation where the flag is the ONLY thing
+ * that can explain the outcome.
+ */
+describe('the flags actually do something', () => {
+  const only = (type, x, y, level = B.MAX_LEVEL) => {
+    const base = {
+      layout: [{ type: 'outpost', x: 10, y: 10, level: 1 }, { type, x, y, level }],
+      vault: 0, vaultAt: null,
+    };
+    // THE FIXTURE GUARD, and it is here because the first draft did not have
+    // it. The Headquarters sat at (7,7) and a 2x2 defence at (6,6) overlapped
+    // it, so layoutOf silently dropped the defence and the case measured a
+    // board with nothing on it but a Headquarters — "the Catapult did not
+    // fire" was true, and had nothing to do with the Catapult.
+    expect(B.layoutOf(base), `a ${type} at ${x},${y} was dropped as an overlap`)
+      .toHaveLength(2);
+    return base;
+  };
+  /** Run n ticks with one troop dropped at the given spot. */
+  const runOne = (base, troopId, x, y, ticks, levels = {}) => {
+    const s = R.startRaid(base, { [troopId]: 1 }, 1, levels);
+    R.deploy(s, troopId, x, y);
+    for (let i = 0; i < ticks && !s.over; i++) R.step(s);
+    return s;
+  };
+
+  it('LETS A FLIER OVER A WALL RING THAT STOPS A WALKER', () => {
+    // The single biggest addition, and the reason half the roster exists.
+    const walls = [];
+    for (let x = 4; x <= 9; x++) { walls.push({ type: 'wall', x, y: 4, level: B.MAX_LEVEL }); walls.push({ type: 'wall', x, y: 9, level: B.MAX_LEVEL }); }
+    for (let y = 5; y <= 8; y++) { walls.push({ type: 'wall', x: 4, y, level: B.MAX_LEVEL }); walls.push({ type: 'wall', x: 9, y, level: B.MAX_LEVEL }); }
+    const sealed = { layout: [{ type: 'outpost', x: 6, y: 6, level: 1 }, ...walls], vault: 0, vaultAt: null };
+    const maxed = Object.fromEntries(R.TROOP_IDS.map(id => [id, R.TROOP_MAX_LEVEL]));
+
+    const flier = runOne(sealed, 'hawk', 0.5, 0.5, 400, maxed);
+    const walker = runOne(sealed, 'grunt', 0.5, 0.5, 400, maxed);
+    const core = (s) => s.buildings.find(b => b.kind === 'core');
+    expect(core(flier).hp, 'the flier was stopped by a wall').toBeLessThan(core(flier).maxHp);
+    expect(core(walker).hp, 'the walker strolled through a sealed ring')
+      .toBe(core(walker).maxHp);
+  });
+
+  it('LETS A TUNNELER UNDER ONE TOO, without making it a flier', () => {
+    // Two different things that both ignore walls, and the difference is what
+    // can shoot at them. A Tunneler counted as flying would be shot down by a
+    // Sky Piercer, which is the opposite of what it is for.
+    expect(R.canShoot(B.BUILDINGS.flak, { type: 'miner' }),
+      'an air defence could see a troop that is underground').toBe(false);
+    expect(R.canShoot(B.BUILDINGS.cannon, { type: 'miner' })).toBe(true);
+    expect(R.canShoot(B.BUILDINGS.flak, { type: 'hawk' })).toBe(true);
+    expect(R.canShoot(B.BUILDINGS.cannon, { type: 'hawk' }),
+      'a ground-only defence shot a flier').toBe(false);
+  });
+
+  it('LEAVES A GROUND-ONLY BASE HELPLESS AGAINST FLIERS, and the reverse', () => {
+    // Measured through the sim rather than off the table, because canShoot
+    // being right and never being called is the same bug.
+    const maxed = Object.fromEntries(R.TROOP_IDS.map(id => [id, R.TROOP_MAX_LEVEL]));
+    const groundOnly = only('cannon', 6, 4);
+    const airOnly = only('flak', 6, 4);
+    const hawkVsGround = runOne(groundOnly, 'hawk', 0.5, 0.5, 200, maxed);
+    const gruntVsAir = runOne(airOnly, 'grunt', 0.5, 0.5, 200, maxed);
+    expect(hawkVsGround.troops[0].hp, 'a ground-only tower shot a flier')
+      .toBe(hawkVsGround.troops[0].maxHp);
+    expect(gruntVsAir.troops[0].hp, 'an air-only tower shot a walker')
+      .toBe(gruntVsAir.troops[0].maxHp);
+  });
+
+  it('GIVES A CATAPULT A BLIND SPOT WORTH WALKING INTO', () => {
+    // minRange, and without it a Catapult is a Bolt Tower that also outranges
+    // everything — which is what it was before the expansion added the flag.
+    const base = only('mortar', 4, 4);
+    const d = B.BUILDINGS.mortar;
+    expect(d.minRange, 'the Catapult lost its blind spot').toBeGreaterThan(0);
+    // Standing well inside the blind spot: untouched. Standing outside it but
+    // inside the range: shot.
+    // Deployed on the edge — the one place a troop may land — and then moved
+    // into position, because the point here is the blind spot, not the walk.
+    const close = R.startRaid(base, { grunt: 1 }, 1);
+    R.deploy(close, 'grunt', 6.5, 0.5);
+    const far = R.startRaid(base, { grunt: 1 }, 1);
+    R.deploy(far, 'grunt', 6.5, 0.5);
+    for (let i = 0; i < 40; i++) {
+      // Pinned in place so this measures the blind spot and not walking. The
+      // Catapult's centre is (5,5): one troop stands on top of it, the other
+      // three and a half cells out.
+      close.troops[0].x = 5.5; close.troops[0].y = 5.5;
+      far.troops[0].x = 5; far.troops[0].y = 1.5;
+      R.step(close); R.step(far);
+    }
+    expect(close.troops[0].hp, 'the Catapult hit something under its nose')
+      .toBe(close.troops[0].maxHp);
+    expect(far.troops[0].hp, 'the Catapult did not fire at all')
+      .toBeLessThan(far.troops[0].maxHp);
+  });
+
+  it('SPENDS A TRAP ONCE AND LEAVES IT STANDING', () => {
+    // Both halves. A trap that keeps firing is a tower; a trap that vanishes
+    // when it goes off hands the raider free destruction for setting it off.
+    const base = only('spikePit', 6, 6);
+    const s = R.startRaid(base, { grunt: 2 }, 1);
+    R.deploy(s, 'grunt', 6.5, 0.5);
+    R.deploy(s, 'grunt', 5.5, 0.5);
+    const trap = s.buildings.find(b => b.type === 'spikePit');
+    for (let i = 0; i < 300 && !s.over; i++) R.step(s);
+    expect(trap.spent, 'the trap never fired').toBe(true);
+    expect(trap.hp, 'a spent trap destroyed itself').toBe(trap.maxHp);
+  });
+
+  it('SLOWS WHAT WALKS PAST A FROST POST', () => {
+    // MEASURED ON A BATTERING RAM, which only ever wants walls, so the Frost
+    // Post is not a target it stops to hit. The first draft used a Footsoldier
+    // and it simply attacked the Frost Post it was standing next to — it
+    // travelled zero cells in both runs and the case failed for a reason that
+    // had nothing to do with slowing.
+    const withFrost = {
+      layout: [
+        { type: 'outpost', x: 11, y: 11, level: 1 },
+        { type: 'wall', x: 6, y: 11, level: 1 },
+        { type: 'frost', x: 5, y: 5, level: B.MAX_LEVEL },
+      ], vault: 0, vaultAt: null,
+    };
+    const without = {
+      layout: [
+        { type: 'outpost', x: 11, y: 11, level: 1 },
+        { type: 'wall', x: 6, y: 11, level: 1 },
+      ], vault: 0, vaultAt: null,
+    };
+    const walk = (base) => {
+      const s = R.startRaid(base, { ram: 1 }, 1);
+      R.deploy(s, 'ram', 6.5, 0.5);
+      s.troops[0].x = 6.5; s.troops[0].y = 5.0;
+      const from = s.troops[0].y;
+      for (let i = 0; i < 10; i++) R.step(s);
+      return s.troops[0].y - from;
+    };
+    const slowed = walk(withFrost);
+    const normal = walk(without);
+    expect(normal, 'nobody moved at all — this measures nothing').toBeGreaterThan(0);
+    expect(slowed, 'the Frost Post did not slow anybody').toBeLessThan(normal * 0.8);
+    expect(slowed, 'it froze somebody to a complete stop').toBeGreaterThan(0);
+    // And the field itself, so a slow that stops working outside its range
+    // does not hide behind a troop that happened to be walking anyway.
+    const s = R.startRaid(withFrost, { ram: 1 }, 1);
+    R.deploy(s, 'ram', 6.5, 0.5);
+    expect(R.slowFactorAt(s, { x: 5.5, y: 5.5, type: 'ram' }),
+      'standing on the Frost Post was not slowed').toBeLessThan(1);
+    expect(R.slowFactorAt(s, { x: 13.5, y: 13.5, type: 'ram' }),
+      'the whole board was slowed').toBe(1);
+  });
+
+  it('KEEPS A SHELL MENDER HEALING AND NOT FIGHTING', () => {
+    const base = { layout: [{ type: 'outpost', x: 7, y: 7, level: 1 }], vault: 0, vaultAt: null };
+    const s = R.startRaid(base, { healer: 1, grunt: 1 }, 1);
+    R.deploy(s, 'grunt', 0.5, 0.5);
+    R.deploy(s, 'healer', 0.5, 0.5);
+    const hurt = s.troops[0];
+    hurt.hp = Math.round(hurt.maxHp / 2);
+    const before = hurt.hp;
+    for (let i = 0; i < 20; i++) R.step(s);
+    expect(hurt.hp, 'the Shell Mender healed nobody').toBeGreaterThan(before);
+    expect(hurt.hp, 'it healed past full').toBeLessThanOrEqual(hurt.maxHp);
+    const core = s.buildings.find(b => b.kind === 'core');
+    const solo = R.startRaid(base, { healer: 1 }, 1);
+    R.deploy(solo, 'healer', 0.5, 0.5);
+    for (let i = 0; i < 600 && !solo.over; i++) R.step(solo);
+    expect(R.destruction(solo), 'a Shell Mender damaged a building').toBe(0);
+    expect(core).toBeTruthy();
+  });
+
+  it('SETS A SAPPER OFF WHEN IT DIES', () => {
+    // It does almost nothing alive. If the blast does not land, the troop is a
+    // worse Footsoldier that costs the same.
+    const walls = [{ type: 'wall', x: 6, y: 5, level: 1 }];
+    const base = { layout: [{ type: 'outpost', x: 7, y: 7, level: 1 }, ...walls], vault: 0, vaultAt: null };
+    const s = R.startRaid(base, { sapper: 1 }, 1);
+    R.deploy(s, 'sapper', 6.5, 0.5);
+    const wall = s.buildings.find(b => b.kind === 'wall');
+    // Walk it to the wall, then kill it there.
+    for (let i = 0; i < 60; i++) R.step(s);
+    s.troops[0].x = 6.5; s.troops[0].y = 5.5;
+    const before = wall.hp;
+    s.troops[0].hp = 0;
+    R.step(s);
+    expect(wall.hp, 'the Sapper died without going off').toBeLessThan(before);
+  });
+
+  it('ARCS A CHAIN COIL TO MORE THAN ONE TROOP', () => {
+    const base = only('coilTower', 6, 5);
+    const s = R.startRaid(base, { grunt: 3 }, 1);
+    for (let i = 0; i < 3; i++) R.deploy(s, 'grunt', 6 + i * 0.3, 0.5);
+    for (const t of s.troops) { t.x = 6 + s.troops.indexOf(t) * 0.3; t.y = 5.6; }
+    for (let i = 0; i < 4; i++) {
+      for (const t of s.troops) t.y = 5.6;
+      R.step(s);
+    }
+    const hurt = s.troops.filter(t => t.hp < t.maxHp).length;
+    expect(hurt, 'the Chain Coil only ever hit one troop').toBeGreaterThan(1);
+  });
+
+  it('HITS EVERYTHING IN RANGE WITH A BOG VENT', () => {
+    const base = only('poison', 6, 5);
+    const s = R.startRaid(base, { grunt: 4 }, 1);
+    for (let i = 0; i < 4; i++) R.deploy(s, 'grunt', 5.5 + i * 0.4, 0.5);
+    for (let i = 0; i < 4; i++) {
+      s.troops.forEach((t, k) => { t.x = 5.5 + k * 0.4; t.y = 5.6; });
+      R.step(s);
+    }
+    expect(s.troops.every(t => t.hp < t.maxHp),
+      'the Bog Vent picked a mark instead of hitting the crowd').toBe(true);
+  });
+
+  it('SPLASHES A TIDE CALLER ONTO THE NEIGHBOURS', () => {
+    // MEASURED WHILE EVERYTHING IS STILL STANDING, and the first draft was
+    // not. It ran the raid out and counted damaged buildings, which a
+    // single-target troop also racks up — it kills one, moves to the next, and
+    // ends with three dented buildings and no splash involved. Turning splash
+    // off entirely left that case passing.
+    //
+    // So: mines tough enough to survive the window, a handful of swings, and
+    // the question asked while the target is still alive.
+    const base = {
+      layout: [
+        { type: 'outpost', x: 11, y: 11, level: 1 },
+        { type: 'mine', x: 6, y: 6, level: B.MAX_LEVEL },
+        { type: 'mine', x: 6, y: 7, level: B.MAX_LEVEL },
+        { type: 'mine', x: 7, y: 6, level: B.MAX_LEVEL },
+      ],
+      vault: 0, vaultAt: null,
+    };
+    expect(B.layoutOf(base), 'the fixture lost a building').toHaveLength(4);
+    const s = R.startRaid(base, { wizard: 1 }, 1);
+    R.deploy(s, 'wizard', 6.5, 0.5);
+    let ticks = 0;
+    const mines = () => s.buildings.filter(b => b.kind === 'mine');
+    while (ticks < 900 && mines().every(b => b.hp === b.maxHp)) { R.step(s); ticks++; }
+    // A few more swings, but stop before anything actually falls over.
+    for (let i = 0; i < 12 && mines().every(b => b.hp > 0); i++) R.step(s);
+    expect(mines().every(b => b.hp > 0), 'a mine died — the window was too long')
+      .toBe(true);
+    expect(mines().filter(b => b.hp < b.maxHp).length,
+      'the Tide Caller hit one building and left its neighbours alone')
+      .toBeGreaterThan(1);
   });
 });

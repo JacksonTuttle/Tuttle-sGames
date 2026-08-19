@@ -3,6 +3,14 @@
 
 .wf-screen { --wf-gold: #f0cf8c; --wf-stone: #6f7787; }
 
+/* One grid cell as a percentage of the board, set from GRID by BaseGrid so
+   there is exactly one place the board size lives. It used to be written here
+   as a literal 8.3333%, which is a copy of a constant in base.js that nothing
+   checked — so growing the board from twelve to fourteen would have left the
+   painted grid lines and the deploy band drawn at the old size, over a board
+   laid out at the new one. */
+.wf-grid { --wf-cell: 7.142857%; }
+
 .wf-grid-wrap { position: relative; margin: 0 auto 10px; max-width: 460px; }
 .wf-grid-label {
   font-size: 0.72rem; font-weight: 800; letter-spacing: 0.04em;
@@ -18,8 +26,8 @@
   border-radius: 12px;
   border: 2px solid rgba(232, 213, 169, 0.22);
   background:
-    linear-gradient(rgba(255, 255, 255, 0.05) 1px, transparent 1px) 0 0 / 8.3333% 8.3333%,
-    linear-gradient(90deg, rgba(255, 255, 255, 0.05) 1px, transparent 1px) 0 0 / 8.3333% 8.3333%,
+    linear-gradient(rgba(255, 255, 255, 0.05) 1px, transparent 1px) 0 0 / var(--wf-cell) var(--wf-cell),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.05) 1px, transparent 1px) 0 0 / var(--wf-cell) var(--wf-cell),
     radial-gradient(circle at 50% 40%, #3d5e34, #23331f 75%);
   overflow: hidden;
   touch-action: manipulation;
@@ -30,13 +38,13 @@
 
    THE OUTLINE TRICK, and it is here because the obvious way does not work:
    `border-width` does not accept percentages, so a one-cell border written as
-   8.3333% silently renders as nothing at all — which is exactly what the first
+   one cell silently renders as nothing at all — which is exactly what the first
    version of this did, leaving the one affordance the battle depends on
    invisible. An enormous outline on an inset box fills everything outside it
    instead, and the grid's own overflow:hidden clips it to the board. */
 .wf-deploy-band {
   position: absolute;
-  inset: 8.3333%;
+  inset: var(--wf-cell);
   border: 1.5px dashed rgba(240, 207, 140, 0.55);
   border-radius: 4px;
   outline: 600px solid rgba(240, 207, 140, 0.13);
