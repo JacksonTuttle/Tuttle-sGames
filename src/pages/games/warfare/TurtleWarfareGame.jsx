@@ -23,6 +23,7 @@ import {
   upgradeCost, placeBlockedReason, clampLevel, shieldMsLeft,
   CAMP_MAX, campLevel, campSpace, campUpgradeCost, campBlockedReason,
   hqLevel, allowedCount, unlocksAt, upgradeBlockedReason, hqUnlockLines, HQ_TYPE,
+  tierName, nextTierAt,
 } from '../../../utils/base';
 import {
   TROOPS, TROOP_IDS, armySpace, armyCost, armyBlockedReason,
@@ -456,7 +457,17 @@ export default function TurtleWarfareGame() {
 
           {sel && (
             <div className="wf-row">
-              <span>{BUILDINGS[sel.type].icon} <b>{BUILDINGS[sel.type].name}</b> lvl {clampLevel(sel.level)}</span>
+              <span>
+                {BUILDINGS[sel.type].icon} <b>{BUILDINGS[sel.type].name}</b>
+                {' '}lvl {clampLevel(sel.level)}
+                {' · '}
+                <span style={{ opacity: 0.8 }}>{tierName(sel.level, sel.type)}</span>
+                {nextTierAt(sel.level, sel.type) && (
+                  <span style={{ opacity: 0.6, fontSize: '0.7rem' }}>
+                    {' '}· new look at {nextTierAt(sel.level, sel.type)}
+                  </span>
+                )}
+              </span>
               <span className="wf-spacer" />
               {selBlocked || selCost === null ? (
                 <span style={{ opacity: 0.7, fontSize: '0.74rem' }}>

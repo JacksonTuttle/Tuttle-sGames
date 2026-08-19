@@ -60,22 +60,8 @@
  */
 export const GRID = 14;
 
-/**
- * The buildings, and what each one is for.
- *
- * `size` is a square footprint in cells. `hp` and any combat numbers are given
- * per LEVEL as arrays, so a table is the whole balance rather than a formula
- * plus a fudge factor — the same reason turtle.js writes FORTUNE_MULT out by
- * hand.
- *
- * KIND drives everything the sim does with a building:
- *   'core'    the Outpost itself. Destroying it is worth a large slice of the
- *             raid on its own, and you always have exactly one.
- *   'vault'   holds the loot. What a raid is FOR.
- *   'mine'    produces into the vault while you are away.
- *   'defence' shoots at troops.
- *   'wall'    does nothing but stand in the way, which is the whole point.
- */export const MAX_LEVEL = 15;
+/** How far anything in this game upgrades. See HQ_LIMITS for what gates it. */
+export const MAX_LEVEL = 15;
 
 /**
  * A LADDER FROM ITS TWO ENDS.
@@ -419,6 +405,57 @@ const def = (type) => BUILDINGS[type] || null;
  *  end of an array and hand somebody an undefined amount of hit points. */
 export const clampLevel = (lvl) =>
   Math.min(MAX_LEVEL, Math.max(1, Math.floor(Number(lvl) || 1)));
+
+/**
+ * WHAT A BUILDING LOOKS LIKE AT THIS LEVEL.
+ *
+ * Fifteen levels is a long climb, and until now the only thing that changed
+ * over the whole of it was a two-pixel number in the corner. A base at
+ * Headquarters 15 with everything maxed looked identical to the one the game
+ * hands you on day one, which makes every upgrade an act of faith — you paid
+ * two million coins and the board did not change.
+ *
+ * FIVE TIERS, three levels each, and the tiers are DERIVED from MAX_LEVEL
+ * rather than listed. A hand-written mapping is a copy of a constant that
+ * nothing checks, and the last two expansions both moved MAX_LEVEL — the third
+ * one would have left the top tier unreachable with nothing to say so.
+ *
+ * The tier is drawn as a FRAME, never as the fill. The fill already means
+ * something — what kind of building this is, which is the thing a raider reads
+ * first — so putting two meanings on one channel would cost more than it
+ * bought. A frame is a second channel that is free, and it is legible at the
+ * twenty-two pixels a cell gets on the narrowest phone this is played on.
+ */
+export const TIER_COUNT = 5;
+export const TIER_NAMES = ['Rough', 'Stone', 'Bronze', 'Silver', 'Gold'];
+
+/**
+ * RELATIVE TO WHAT THIS BUILDING CAN REACH, not to fifteen.
+ *
+ * The first version measured every building against MAX_LEVEL, and it made a
+ * FULLY UPGRADED Coin Mine look cheap: mines stop at level 6, so a maxed one
+ * came out two tiers up a fifteen-level scale and sat there in stone next to a
+ * half-finished tower in bronze. The board was reporting "how big is this
+ * number" when what a player wants from it is "how much of this is finished".
+ */
+export const tierOf = (level, type) => {
+  const cap = type ? maxLevelOf(type) : MAX_LEVEL;
+  return Math.min(TIER_COUNT, Math.max(1,
+    Math.ceil(clampLevel(level) / (cap / TIER_COUNT))));
+};
+
+/** The name of a building's tier, for the places that have room for a word. */
+export const tierName = (level, type) => TIER_NAMES[tierOf(level, type) - 1];
+
+/** The level at which a building next changes its looks, or null at the top. */
+export function nextTierAt(level, type) {
+  const cap = type ? maxLevelOf(type) : MAX_LEVEL;
+  const lvl = clampLevel(level);
+  for (let n = lvl + 1; n <= cap; n++) {
+    if (tierOf(n, type) > tierOf(lvl, type)) return n;
+  }
+  return null;
+}
 
 /** Hit points for one building at its level. */
 export function buildingHp(b) {

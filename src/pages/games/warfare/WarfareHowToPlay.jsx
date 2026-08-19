@@ -9,7 +9,7 @@
 import { useNavigate } from 'react-router-dom';
 import {
   BUILDINGS, BUILD_MENU, GRID, MAX_LEVEL, LOOT_SHARE, SHIELD_MS, CAMP_MAX,
-  HQ_LIMITS, HQ_TYPE, unlocksAt, DEFENCE_IDS, maxLevelOf,
+  HQ_LIMITS, HQ_TYPE, unlocksAt, DEFENCE_IDS, maxLevelOf, TIER_NAMES,
 } from '../../../utils/base';
 import {
   TROOPS, TROOP_IDS, ARMY_SPACE, RAID_MS, TROOP_MAX_LEVEL, TROOP_MULT,
@@ -126,6 +126,16 @@ export function WarfareRules() {
         can fill is a treasury that is never full, so raiders find scraps — and a
         cap far smaller fills overnight and wastes everything the mines make
         after that. Grow both.
+      </p>
+
+      <p>
+        And it <strong>shows</strong>. Everything you own changes how it looks
+        as you upgrade it, through {TIER_NAMES.length} tiers —{' '}
+        {TIER_NAMES.join(', ')} — so a base somebody has poured months into
+        does not look like the one the game hands out on day one. The tier is
+        measured against how far <em>that</em> building can go, so a fully
+        upgraded Coin Mine looks finished even though its ladder is shorter
+        than a tower&rsquo;s. Anything at the very top of its ladder shimmers.
       </p>
 
       <h3>Raiding</h3>

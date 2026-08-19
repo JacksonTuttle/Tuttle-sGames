@@ -565,6 +565,45 @@ describe('the troops tab', () => {
   });
 });
 
+describe('how upgraded a building looks', () => {
+  it('PUTS THE TIER ON THE TILE, so the model reaches the screen', async () => {
+    // The model being right and never reaching the DOM is the gap that keeps
+    // turning up in this game — the Headquarters gate was correct in base.js
+    // and unenforced in the store for a whole release. So this asks the grid
+    // directly: does a level 1 tile differ from a maxed one?
+    {
+      h.base = atHq(B.MAX_LEVEL);
+      await draw(<TurtleWarfareGame />);
+      const hq = [...document.querySelectorAll('.wf-b')].find(
+        el => el.getAttribute('aria-label')?.includes('Headquarters'));
+      expect(hq, 'the Headquarters is not on the board').toBeTruthy();
+      expect(hq.className, 'a maxed building carries no tier')
+        .toContain(`wf-t${B.TIER_COUNT}`);
+      expect(hq.className, 'a maxed building does not read as finished')
+        .toContain('maxed');
+      // And a level 1 building on the same board is a different tier.
+      const cannon = [...document.querySelectorAll('.wf-b')].find(
+        el => el.getAttribute('aria-label') === 'Bolt Tower level 1');
+      expect(cannon, 'no level 1 tower to compare against').toBeTruthy();
+      expect(cannon.className).toContain('wf-t1');
+      expect(cannon.className, 'a level 1 building reads as finished')
+        .not.toContain('maxed');
+    }
+  });
+
+  it('SAYS THE TIER IN WORDS, and when it changes next', async () => {
+    await draw(<TurtleWarfareGame />);
+    const i = B.layoutOf(h.base).findIndex(b => b.type === 'cannon');
+    const tiles = [...document.querySelectorAll('.wf-b')];
+    await act(async () => { tiles[i].click(); });
+    const sel = B.layoutOf(h.base)[i];
+    expect(body(), 'the tier is not named anywhere')
+      .toContain(B.tierName(sel.level, sel.type));
+    expect(body(), 'it does not say when the look changes')
+      .toContain(`new look at ${B.nextTierAt(sel.level, sel.type)}`);
+  });
+});
+
 describe('the Headquarters panel', () => {
   it('SAYS WHAT THE NEXT LEVEL BUYS, before you spend on it', async () => {
     // The whole reason this panel exists. Before it, the Headquarters was a

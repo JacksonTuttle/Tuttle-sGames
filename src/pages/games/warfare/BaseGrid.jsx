@@ -15,7 +15,7 @@
  * Everything is positioned in PERCENTAGES of the grid, so the same markup fits
  * a 320px phone and a desktop without a second set of numbers.
  */
-import { GRID, BUILDINGS, clampLevel } from '../../../utils/base';
+import { GRID, BUILDINGS, clampLevel, tierOf, maxLevelOf } from '../../../utils/base';
 import { TROOPS, SHOT_MS } from '../../../utils/raid';
 import './css/Warfare.css';
 
@@ -31,17 +31,23 @@ function Building({ b, selected, onTap, ghost, bad, firing }) {
   const hurt = typeof b.hp === 'number' && typeof b.maxHp === 'number';
   const dead = hurt && b.hp <= 0;
   const frac = hurt && b.maxHp ? Math.max(0, b.hp / b.maxHp) : 1;
+  // The tier is drawn as a FRAME rather than as the fill, because the fill
+  // already says what kind of building this is — which is what a raider reads
+  // first — and two meanings on one channel costs more than it buys.
+  const lvl = clampLevel(b.level);
+  const tier = tierOf(lvl, b.type);
   return (
     <button
       type="button"
-      className={`wf-b wf-b-${d.kind}${selected ? ' on' : ''}${dead ? ' dead' : ''}${ghost ? ' ghost' : ''}${bad ? ' bad' : ''}${firing ? ' firing' : ''}`}
+      className={`wf-b wf-b-${d.kind}${selected ? ' on' : ''}${dead ? ' dead' : ''}${ghost ? ' ghost' : ''}${bad ? ' bad' : ''}${firing ? ' firing' : ''}`
+        + ` wf-t${tier}${lvl >= maxLevelOf(b.type) ? ' maxed' : ''}`}
       style={{ left: pc(b.x), top: pc(b.y), width: pc(d.size), height: pc(d.size) }}
       onClick={onTap ? (e) => { e.stopPropagation(); onTap(); } : undefined}
       disabled={!onTap}
-      aria-label={`${d.name} level ${clampLevel(b.level)}`}
+      aria-label={`${d.name} level ${lvl}`}
     >
       <span className="wf-b-icon">{d.icon}</span>
-      {!dead && <span className="wf-b-lvl">{clampLevel(b.level)}</span>}
+      {!dead && <span className="wf-b-lvl">{lvl}</span>}
       {/* A damage bar only while it is being damaged. A building at full health
           in the editor showing an empty bar reads as broken. */}
       {hurt && frac < 1 && !dead && (

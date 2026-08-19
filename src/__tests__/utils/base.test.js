@@ -433,3 +433,86 @@ describe('the Headquarters gate', () => {
     expect(B.hqUnlockLines(need - 1).join(' ')).toMatch(/Catapult unlocked/);
   });
 });
+
+/**
+ * HOW UPGRADED A BUILDING LOOKS.
+ *
+ * Fifteen levels is a long climb, and the only thing that changed over the
+ * whole of it was a two-pixel number in the corner — a base somebody had
+ * poured months into was pixel-identical to the one the game hands out on day
+ * one. Five tiers, drawn as a frame.
+ *
+ * The failure to guard against is not an exception. It is a scale that never
+ * reaches its top, or that says a finished building is a cheap one.
+ */
+describe('the look of an upgraded building', () => {
+  it('SPANS EVERY TIER, from the first level to the last', () => {
+    // Both ends. A scale whose top is unreachable is four tiers and a rumour;
+    // one that starts at the top is decoration.
+    for (const type of B.BUILDING_IDS) {
+      const cap = B.maxLevelOf(type);
+      expect(B.tierOf(1, type), `${type} starts above the bottom tier`).toBe(1);
+      expect(B.tierOf(cap, type), `${type} never reaches the top tier`)
+        .toBe(B.TIER_COUNT);
+      const seen = new Set();
+      for (let l = 1; l <= cap; l++) seen.add(B.tierOf(l, type));
+      expect(seen.size, `${type} skips tiers on the way up`).toBe(B.TIER_COUNT);
+    }
+  });
+
+  it('MAKES A FINISHED BUILDING LOOK FINISHED, whatever its ladder is', () => {
+    // THE BUG THIS EXISTS FOR. Tiers were measured against MAX_LEVEL, so a
+    // FULLY UPGRADED Coin Mine — which stops at 6 — came out two tiers up a
+    // fifteen-level scale and sat in stone beside a half-built tower in
+    // bronze. The board was answering "how big is this number" when what a
+    // player wants from it is "how much of this is finished".
+    const short = B.BUILDING_IDS.filter(t => B.maxLevelOf(t) < B.MAX_LEVEL);
+    expect(short.length, 'nothing has a short ladder — this proves nothing')
+      .toBeGreaterThan(0);
+    for (const type of short) {
+      expect(B.tierOf(B.maxLevelOf(type), type),
+        `a maxed ${type} does not look maxed`).toBe(B.TIER_COUNT);
+      // And it is genuinely a different answer from the naive one.
+      expect(B.tierOf(B.maxLevelOf(type)), 'measured against the wrong ladder')
+        .toBeLessThan(B.TIER_COUNT);
+    }
+  });
+
+  it('NEVER GOES BACKWARDS AS YOU UPGRADE', () => {
+    for (const type of B.BUILDING_IDS) {
+      for (let l = 2; l <= B.maxLevelOf(type); l++) {
+        expect(B.tierOf(l, type), `${type} looks worse at level ${l}`)
+          .toBeGreaterThanOrEqual(B.tierOf(l - 1, type));
+      }
+    }
+  });
+
+  it('SAYS WHEN THE LOOK CHANGES NEXT, and stops at the top', () => {
+    for (const type of B.BUILDING_IDS) {
+      const cap = B.maxLevelOf(type);
+      expect(B.nextTierAt(cap, type), `${type} promises a tier past its own top`)
+        .toBeNull();
+      const next = B.nextTierAt(1, type);
+      expect(next, `${type} never changes its look`).toBeGreaterThan(1);
+      expect(B.tierOf(next, type)).toBeGreaterThan(B.tierOf(1, type));
+    }
+  });
+
+  it('HAS A NAME FOR EVERY TIER', () => {
+    expect(B.TIER_NAMES).toHaveLength(B.TIER_COUNT);
+    for (let t = 1; t <= B.TIER_COUNT; t++) {
+      expect(B.TIER_NAMES[t - 1].length, `tier ${t} has no name`).toBeGreaterThan(0);
+    }
+    expect(B.tierName(1, 'cannon')).toBe(B.TIER_NAMES[0]);
+    expect(B.tierName(B.MAX_LEVEL, 'cannon')).toBe(B.TIER_NAMES[B.TIER_COUNT - 1]);
+  });
+
+  it('CLAMPS A NONSENSE LEVEL rather than indexing off the end', () => {
+    for (const bad of [0, -4, 999, null, undefined, 'gold']) {
+      const t = B.tierOf(bad, 'cannon');
+      expect(t, `level ${bad}`).toBeGreaterThanOrEqual(1);
+      expect(t).toBeLessThanOrEqual(B.TIER_COUNT);
+      expect(B.tierName(bad, 'cannon')).toBeTruthy();
+    }
+  });
+});
