@@ -374,7 +374,7 @@ describe('what a raid pays, which is the only thing that has to be safe', () => 
 
   it('WEIGHS DESTRUCTION BY HIT POINTS, not by counting buildings', () => {
     // A base is mostly walls. Counting buildings would let somebody flatten
-    // thirty bricks, leave every defence and the Keep standing, and be told
+    // thirty bricks, leave every defence and the Headquarters standing, and be told
     // they had won.
     const s = fight(walledIn(1), { ram: 8 });
     const wallsDown = s.buildings.filter(b => b.kind === 'wall' && b.hp <= 0).length;
@@ -489,8 +489,8 @@ describe('upgrading troops', () => {
 
 describe('the army you are allowed to bring', () => {
   it('GROWS WITH THE CAMP, which is now its own upgrade', () => {
-    // It used to hang off the Keep. That made one upgrade improve both halves
-    // of the game, which sounded elegant and played badly — the Keep is the
+    // It used to hang off the Headquarters. That made one upgrade improve both halves
+    // of the game, which sounded elegant and played badly — the Headquarters is the
     // first thing anybody upgrades anyway, so the offensive half had no
     // decisions in it at all.
     expect(R.armySpace({ camp: 6 })).toBeGreaterThan(R.armySpace({ camp: 1 }));
@@ -501,7 +501,7 @@ describe('the army you are allowed to bring', () => {
     }
   });
 
-  it('DOES NOT GROW WITH THE KEEP ANY MORE', () => {
+  it('DOES NOT GROW WITH THE HEADQUARTERS ANY MORE', () => {
     // The inverted half of the move. Leaving the old wiring in place beside
     // the new one would double-count, and nothing on screen would show it.
     const keep = (level) => ({ camp: 2, layout: [{ type: 'outpost', x: 5, y: 5, level }] });
@@ -698,7 +698,7 @@ describe('what destruction actually counts', () => {
     // Forty maxed walls are 152,000 hit points against 30,300 for every real
     // building in a maxed base put together. Counting them made "destruction"
     // a measure of masonry: twenty-one Rams eating a wall ring while every
-    // defence and the Keep stood scored higher than a raid that levelled the
+    // defence and the Headquarters stood scored higher than a raid that levelled the
     // base but walked around the bricks.
     const base = maxedBase();
     const s = R.startRaid(base, {}, 1, MAX_LEVELS);
@@ -716,4 +716,68 @@ describe('what destruction actually counts', () => {
     expect(R.stars(s)).toBe(3);
   });
 
+});
+
+describe('which troops you have at all', () => {
+  const at = (level) => ({ layout: [{ type: 'outpost', x: 5, y: 5, level }] });
+
+  it('GIVES A NEW PLAYER A CHOICE, not a single troop', () => {
+    // The roster was ungated for a reason worth keeping: a raid fought with one
+    // troop teaches nothing about a game whose whole point is which troops you
+    // bring. Two is where that argument stops applying — bodies against a wall,
+    // or damage that goes over it, is already a decision.
+    const first = R.unlockedTroops(at(1));
+    expect(first.length, 'a new player has nothing to choose between')
+      .toBeGreaterThanOrEqual(2);
+  });
+
+  it('OPENS THE WHOLE ROSTER BY THE TOP, and not at the start', () => {
+    expect(R.unlockedTroops(at(B.MAX_LEVEL))).toEqual(R.TROOP_IDS);
+    expect(R.unlockedTroops(at(1)).length, 'every troop was available on day one')
+      .toBeLessThan(R.TROOP_IDS.length);
+  });
+
+  it('UNLOCKS THE TWO TROOPS THAT CHANGE HOW A RAID IS PLAYED', () => {
+    // Not an arbitrary pick. The Ram is the only way through a wall and the
+    // Shellbreaker is the only thing that soaks a defence, so these two are
+    // what turn a raid from "send everything" into a plan — see the maxed
+    // army cases above, which need both.
+    for (const id of ['ram', 'brute']) {
+      expect(R.troopUnlocked(at(1), id), `${id} was available immediately`).toBe(false);
+      expect(R.troopUnlocked(at(B.MAX_LEVEL), id)).toBe(true);
+    }
+  });
+
+  it('CAPS A TROOP LEVEL AT THE HEADQUARTERS LEVEL', () => {
+    expect(R.troopUpgradeBlockedReason(at(1), {}, 'grunt')).toMatch(/Headquarters 1/);
+    expect(R.troopUpgradeBlockedReason(at(2), {}, 'grunt')).toBeNull();
+    expect(R.troopUpgradeBlockedReason(at(2), { grunt: 2 }, 'grunt')).toMatch(/Headquarters 2/);
+    expect(R.troopUpgradeBlockedReason(at(B.MAX_LEVEL), { grunt: R.TROOP_MAX_LEVEL }, 'grunt'))
+      .toBe('Fully upgraded');
+  });
+
+  it('SAYS WHICH LEVEL A LOCKED TROOP NEEDS, rather than just refusing', () => {
+    // "You cannot do that" sends a player nowhere. The number sends them to the
+    // Headquarters, which is the whole design.
+    const why = R.troopUpgradeBlockedReason(at(1), {}, 'brute');
+    expect(why).toMatch(new RegExp(`Headquarters ${R.TROOP_UNLOCK.brute}`));
+    expect(R.troopUpgradeBlockedReason(at(1), {}, 'nope')).toBeTruthy();
+  });
+
+  it('UNLOCKS EVERY TROOP AT A LEVEL THAT EXISTS', () => {
+    for (const id of R.TROOP_IDS) {
+      const lvl = R.TROOP_UNLOCK[id];
+      expect(lvl, `${id} has no unlock level`).toBeGreaterThanOrEqual(1);
+      expect(lvl, `${id} unlocks past the top of the game`).toBeLessThanOrEqual(B.MAX_LEVEL);
+    }
+  });
+
+  it('STILL LETS A MAXED PLAYER BRING THE WINNING ARMY', () => {
+    // The join between this gate and the balance work above: the army that
+    // takes a maxed base has to be an army a maxed player actually has.
+    const maxed = at(B.MAX_LEVEL);
+    for (const id of ['ram', 'brute', 'archer']) {
+      expect(R.troopUnlocked(maxed, id), `${id} is not available at the top`).toBe(true);
+    }
+  });
 });

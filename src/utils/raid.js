@@ -38,7 +38,7 @@
 
 import {
   GRID, BUILDINGS, layoutOf, buildingHp, clampLevel, cellsOf,
-  lootAvailable, LOOT_SHARE, campSpace, ARMY_SPACE,
+  lootAvailable, LOOT_SHARE, campSpace, ARMY_SPACE, hqLevel,
 } from './base';
 
 export { ARMY_SPACE };
@@ -130,8 +130,8 @@ export const TROOP_MULT = [1, 1.35, 1.85, 2.6, 3.7, 5.4];
 
 /**
  * What each level costs, indexed by the level you are going TO. Level 1 is
- * free — you start with all four, because a roster you have to buy into is a
- * roster where the first raid is fought with one troop and teaches nothing.
+ * free: a troop costs nothing once your Headquarters has unlocked it, so the
+ * only currency in the roster is the HQ itself. See TROOP_UNLOCK.
  *
  * Priced against housing, so the Shellbreaker at five spaces costs about four
  * times what a Footsoldier does. Otherwise the cheapest troop to upgrade would
@@ -144,6 +144,30 @@ export const TROOP_COST = {
   brute:  [0, 2200, 7000, 21000, 60000, 170000],
 };
 
+/**
+ * WHICH TROOPS YOU HAVE AT ALL, by Headquarters level.
+ *
+ * This reverses a decision made when the roster was written, and the reversal
+ * is worth recording rather than quietly overwriting. The original argument
+ * was that everybody should start with all four, because "a roster you have to
+ * buy into is a roster where the first raid is fought with one troop and
+ * teaches nothing". That is still true of a roster of ONE.
+ *
+ * So the gate starts at two, not one. A Footsoldier and an Archer are already
+ * a real choice — bodies against a wall, or damage that goes over it — so the
+ * first raid still teaches something. The Ram and the Shellbreaker are what
+ * the first two Headquarters upgrades buy, and they are the two troops that
+ * change how a raid is played rather than how hard it hits.
+ */
+export const TROOP_UNLOCK = { grunt: 1, archer: 1, ram: 2, brute: 3 };
+
+/** Is this troop unlocked for this base? */
+export const troopUnlocked = (base, id) =>
+  !!TROOPS[id] && hqLevel(base) >= TROOP_UNLOCK[id];
+
+/** The troops this base may actually bring, in roster order. */
+export const unlockedTroops = (base) => TROOP_IDS.filter(id => troopUnlocked(base, id));
+
 export const troopLevel = (levels, id) =>
   Math.min(TROOP_MAX_LEVEL, Math.max(1, Math.floor(Number(levels?.[id]) || 1)));
 
@@ -152,6 +176,26 @@ export function troopUpgradeCost(levels, id) {
   if (!TROOPS[id]) return null;
   const next = troopLevel(levels, id) + 1;
   return next > TROOP_MAX_LEVEL ? null : TROOP_COST[id][next - 1];
+}
+
+/**
+ * Why a troop cannot be upgraded yet, or null.
+ *
+ * Two different gates and they say different things, which matters: "you have
+ * not unlocked this" and "you have it but cannot train it further" send a
+ * player to the same place — the Headquarters — for reasons they would
+ * otherwise have to guess at.
+ */
+export function troopUpgradeBlockedReason(base, levels, id) {
+  if (!TROOPS[id]) return 'No such troop';
+  const cap = hqLevel(base);
+  if (!troopUnlocked(base, id)) {
+    return `Unlocks at Headquarters ${TROOP_UNLOCK[id]}`;
+  }
+  const next = troopLevel(levels, id) + 1;
+  if (next > TROOP_MAX_LEVEL) return 'Fully upgraded';
+  if (next > cap) return `Headquarters ${cap} caps this at level ${cap}`;
+  return null;
 }
 
 /** A troop's real numbers at its level. */
@@ -170,7 +214,7 @@ export function troopStats(levels, id) {
 /**
  * How much army you can bring.
  *
- * This used to hang off the Keep, and moving it to a camp of its own is what
+ * This used to hang off the Headquarters, and moving it to a camp of its own is what
  * gave the offensive half of the game any decisions in it — see CAMP_COST in
  * base.js for the argument.
  */
@@ -309,7 +353,7 @@ export function pickTarget(troop, buildings) {
   // the nearest thing to somebody standing outside a base, so "attack the
   // nearest building" had her stop at the bricks and shoot them, which is the
   // exact opposite of the one thing she is for. It is also why a Grunt would
-  // dismantle a decorative wall in the corner while the Keep stood.
+  // dismantle a decorative wall in the corner while the Headquarters stood.
   const real = standing.filter(b => b.kind !== 'wall');
   const pool = preferred.length ? preferred : (real.length ? real : standing);
   let best = null;
@@ -549,7 +593,7 @@ export function step(state) {
  * How much of the base was destroyed, 0..1, weighted by hit points.
  *
  * BY HIT POINTS RATHER THAN BY COUNT, because buildings are not
- * interchangeable: counting them would score a Coin Mine and the Keep the
+ * interchangeable: counting them would score a Coin Mine and the Headquarters the
  * same, so flattening four mines would read as more of a raid than taking the
  * heart of the base.
  *
@@ -558,7 +602,7 @@ export function step(state) {
  * real building in a maxed base put together — EIGHTY-THREE PER CENT of it is
  * bricks. So "destruction" was measuring how much masonry you had chewed, and
  * the strategy it rewarded was twenty-one Battering Rams eating a wall ring
- * while every defence and the Keep stood untouched. Meanwhile a raid that
+ * while every defence and the Headquarters stood untouched. Meanwhile a raid that
  * levelled the whole base but went round the walls scored in the twenties.
  *
  * A wall is an OBSTACLE, not a prize. It still has to be broken to get at what
@@ -578,7 +622,7 @@ export function destruction(state) {
 }
 
 /** Stars, the shorthand everybody already understands. */
-export const STAR_CORE = 1;        // the Keep down
+export const STAR_CORE = 1;        // the Headquarters down
 export const STAR_HALF = 0.5;      // half the base flattened
 export const STAR_ALL = 1;         // all of it
 

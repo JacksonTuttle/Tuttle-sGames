@@ -197,3 +197,29 @@
 }
 .wf-log-loot { margin-left: auto; font-weight: 800; color: var(--wf-gold, #f0cf8c); }
 .wf-log-row.lost .wf-log-loot { color: #ff9db0; }
+
+/* ── The Headquarters panel ─────────────────────────────────────────────── */
+.wf-hq {
+  padding: 10px 12px; margin-bottom: 8px;
+  border-radius: 12px;
+  border: 1.5px solid rgba(240, 207, 140, 0.28);
+  background: rgba(240, 207, 140, 0.07);
+}
+.wf-hq-head { display: flex; align-items: center; gap: 7px; font-size: 0.84rem; }
+.wf-hq-icon { font-size: 1.25rem; }
+.wf-hq-cap { margin-left: auto; opacity: 0.65; font-size: 0.68rem; }
+.wf-hq-next {
+  margin: 8px 0 4px; font-size: 0.72rem; font-weight: 800;
+  letter-spacing: 0.03em; text-transform: uppercase; opacity: 0.75;
+}
+.wf-hq-list {
+  margin: 0 0 9px; padding: 0; list-style: none;
+  display: flex; flex-direction: column; gap: 3px;
+  font-size: 0.75rem;
+}
+.wf-hq-list li { color: var(--wf-gold, #f0cf8c); font-weight: 600; }
+.wf-hq-max { margin-top: 7px; font-size: 0.75rem; opacity: 0.75; }
+
+/* Locked things read as locked rather than as broken. */
+.wf-tray-btn.locked, .wf-troop-card.locked { opacity: 0.55; }
+.wf-troop-card.locked { border-style: dashed; }

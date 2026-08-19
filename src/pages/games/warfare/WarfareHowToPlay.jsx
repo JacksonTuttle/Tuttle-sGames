@@ -9,9 +9,11 @@
 import { useNavigate } from 'react-router-dom';
 import {
   BUILDINGS, BUILD_MENU, GRID, MAX_LEVEL, LOOT_SHARE, SHIELD_MS, CAMP_MAX,
+  HQ_LIMITS, HQ_TYPE, unlocksAt,
 } from '../../../utils/base';
 import {
   TROOPS, TROOP_IDS, ARMY_SPACE, RAID_MS, TROOP_MAX_LEVEL, TROOP_MULT,
+  TROOP_UNLOCK,
 } from '../../../utils/raid';
 import '../golf/css/Golf.css';
 
@@ -47,15 +49,34 @@ export function WarfareRules() {
         base, who would otherwise be raided by everybody, all day, for ever.
       </p>
 
+      <h3>The Headquarters decides everything</h3>
+      <p>
+        One rule, and it is the whole progression: <strong>your Headquarters
+        level is the ceiling on everything else you own.</strong> How many of
+        each building you may have, what level anything can be upgraded to,
+        which troops you have at all, and how big your camp gets — all of it is
+        capped at your Headquarters level.
+      </p>
+      <p>
+        So when you are wondering what to spend on next, the answer is on the
+        Base tab: the Headquarters panel lists exactly what the next level
+        opens before you buy it. Upgrade the Headquarters, and a batch of new
+        things becomes available at once.
+      </p>
+
       <h3>Building</h3>
       <table className="golf-card-table">
-        <thead><tr><th>Building</th><th>What it does</th><th>Max</th></tr></thead>
+        <thead>
+          <tr><th>Building</th><th>What it does</th><th>Unlocks</th><th>Max</th></tr>
+        </thead>
         <tbody>
           {BUILD_MENU.map(id => (
             <tr key={id}>
               <td>{BUILDINGS[id].icon} {BUILDINGS[id].name}</td>
               <td>{BUILDINGS[id].desc}</td>
-              <td>{BUILDINGS[id].max}</td>
+              <td>{id === HQ_TYPE ? '—'
+                : unlocksAt(id) ? `HQ ${unlocksAt(id)}` : 'Start'}</td>
+              <td>{HQ_LIMITS[id] ? HQ_LIMITS[id][MAX_LEVEL - 1] : BUILDINGS[id].max}</td>
             </tr>
           ))}
         </tbody>
@@ -77,12 +98,15 @@ export function WarfareRules() {
         troop you brought is down.
       </p>
       <table className="golf-card-table">
-        <thead><tr><th>Troop</th><th>Space</th><th>What it is for</th></tr></thead>
+        <thead>
+          <tr><th>Troop</th><th>Space</th><th>Unlocks</th><th>What it is for</th></tr>
+        </thead>
         <tbody>
           {TROOP_IDS.map(id => (
             <tr key={id}>
               <td>{TROOPS[id].icon} {TROOPS[id].name}</td>
               <td>{TROOPS[id].housing}</td>
+              <td>{TROOP_UNLOCK[id] > 1 ? `HQ ${TROOP_UNLOCK[id]}` : 'Start'}</td>
               <td>{TROOPS[id].desc}</td>
             </tr>
           ))}
@@ -98,7 +122,7 @@ export function WarfareRules() {
         <strong>Walls do not count toward that percentage.</strong> A wall is
         something in your way, not something worth points — otherwise the best
         raid in the game would be chewing a wall ring while every defence and
-        the Keep stood, and the number a defender read in their log would tell
+        the Headquarters stood, and the number a defender read in their log would tell
         them nothing about how much of their base was actually gone.
       </p>
 
@@ -129,15 +153,17 @@ export function WarfareRules() {
       </p>
       <h3>Troops and the camp</h3>
       <p>
-        Every troop upgrades to <strong>level {TROOP_MAX_LEVEL}</strong>, and a
-        level raises its <strong>health and its damage together</strong> — up to{' '}
+        Every troop upgrades to <strong>level {TROOP_MAX_LEVEL}</strong> — as
+        far as your Headquarters allows — and a level raises its{' '}
+        <strong>health and its damage together</strong>, up to{' '}
         {TROOP_MULT[TROOP_MAX_LEVEL - 1]}× what it started with. Damage on its
         own just gives you an army that still evaporates to a Catapult.
       </p>
       <p>
         Your <strong>camp</strong> decides how big an army you can bring — from{' '}
         {ARMY_SPACE[0]} space at level 1 up to {ARMY_SPACE[CAMP_MAX - 1]} at
-        level {CAMP_MAX}. Both live on the Troops tab.
+        level {CAMP_MAX}, capped at your Headquarters level like everything
+        else. Both live on the Troops tab.
       </p>
       <p>
         <strong>Neither one can make a raid pay more.</strong> Loot is the

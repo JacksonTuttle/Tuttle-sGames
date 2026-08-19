@@ -52,9 +52,9 @@ import { logCoins } from './coinLog';
 import {
   newBase, layoutOf, vaultNow, vaultCap, placeCost, upgradeCost, clampLevel,
   placeBlockedReason, MAX_VAULT, SHIELD_MS, isShielded, baseStrength, tsMillis,
-  campLevel, campUpgradeCost,
+  campLevel, campUpgradeCost, campBlockedReason, upgradeBlockedReason,
 } from './base';
-import { troopLevel, troopUpgradeCost } from './raid';
+import { troopLevel, troopUpgradeCost, troopUpgradeBlockedReason } from './raid';
 
 const ref = (uid) => doc(db, 'bases', uid);
 
@@ -116,6 +116,11 @@ export async function buildOrUpgrade(uid, base, coins, type, at) {
 
   let next;
   if (isUpgrade) {
+    // The Headquarters gate, checked HERE and not only on the screen. Every
+    // path that spends coins has to refuse what the screen refuses, or a stale
+    // tab is a way to buy a level the gate does not allow.
+    const blocked = upgradeBlockedReason(layout, at);
+    if (blocked) throw new Error(blocked);
     next = layout.map((b, i) => (i === at ? { ...b, level: clampLevel(b.level) + 1 } : b));
   } else {
     const reason = placeBlockedReason(layout, type, at?.x ?? 0, at?.y ?? 0);
@@ -148,6 +153,8 @@ export async function buildOrUpgrade(uid, base, coins, type, at) {
  */
 export async function upgradeTroop(uid, base, coins, troopId) {
   if (isGuest()) throw new Error('Create an account to build a base');
+  const blocked = troopUpgradeBlockedReason(base, base?.troops, troopId);
+  if (blocked) throw new Error(blocked);
   const cost = troopUpgradeCost(base?.troops, troopId);
   if (cost === null) throw new Error('Already at the top');
   if (coins < cost) throw new Error(`Needs ${cost.toLocaleString()} coins`);
@@ -163,6 +170,8 @@ export async function upgradeTroop(uid, base, coins, troopId) {
 
 export async function upgradeCamp(uid, base, coins) {
   if (isGuest()) throw new Error('Create an account to build a base');
+  const blocked = campBlockedReason(base);
+  if (blocked) throw new Error(blocked);
   const cost = campUpgradeCost(base);
   if (cost === null) throw new Error('Already at the top');
   if (coins < cost) throw new Error(`Needs ${cost.toLocaleString()} coins`);

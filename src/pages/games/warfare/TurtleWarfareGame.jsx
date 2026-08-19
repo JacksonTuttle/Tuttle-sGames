@@ -21,11 +21,13 @@ import { setActiveGame, clearActiveGame } from '../../../utils/friends';
 import {
   BUILDINGS, BUILD_MENU, layoutOf, vaultNow, vaultCap, ratePerHour, placeCost,
   upgradeCost, placeBlockedReason, clampLevel, shieldMsLeft,
-  CAMP_MAX, campLevel, campSpace, campUpgradeCost,
+  CAMP_MAX, campLevel, campSpace, campUpgradeCost, campBlockedReason,
+  hqLevel, allowedCount, unlocksAt, upgradeBlockedReason, hqUnlockLines, HQ_TYPE,
 } from '../../../utils/base';
 import {
   TROOPS, TROOP_IDS, armySpace, armyCost, armyBlockedReason,
   TROOP_MAX_LEVEL, troopLevel, troopStats, troopUpgradeCost,
+  TROOP_UNLOCK, troopUnlocked, unlockedTroops, troopUpgradeBlockedReason,
 } from '../../../utils/raid';
 import {
   listenBase, createBase, saveLayout, buildOrUpgrade, collectVault,
@@ -184,6 +186,7 @@ export default function TurtleWarfareGame() {
 
   const sel = selected >= 0 ? layout[selected] : null;
   const selCost = sel ? upgradeCost(sel.type, sel.level) : null;
+  const selBlocked = sel ? upgradeBlockedReason(layout, selected) : null;
 
   // ── Raiding ───────────────────────────────────────────────────────────────
 
@@ -217,6 +220,16 @@ export default function TurtleWarfareGame() {
   const armyReason = target ? armyBlockedReason(base, army) : null;
   const levels = base?.troops || {};
   const campCost = campUpgradeCost(base);
+  const campBlocked = campBlockedReason(base);
+  const hq = hqLevel(layout);
+  const hqIndex = layout.findIndex(b => b.type === HQ_TYPE);
+  const hqCost = upgradeCost(HQ_TYPE, hq);
+  // What the NEXT Headquarters opens. Troop lines are built here because
+  // troops live in raid.js, which base.js cannot import back.
+  const nextTroops = TROOP_IDS
+    .filter(id => TROOP_UNLOCK[id] === hq + 1)
+    .map(id => `${TROOPS[id].icon} ${TROOPS[id].name} unlocked`);
+  const unlockLines = hqUnlockLines(hq, nextTroops);
 
   // ── Render ────────────────────────────────────────────────────────────────
 
@@ -300,6 +313,35 @@ export default function TurtleWarfareGame() {
             </div>
           )}
 
+          {/* THE HEADQUARTERS PANEL, and it sits above the grid because it is
+              the answer to "what do I do next" — which was previously
+              unanswerable, so everybody upgraded whatever was cheapest. */}
+          <div className="wf-hq">
+            <div className="wf-hq-head">
+              <span className="wf-hq-icon">{BUILDINGS[HQ_TYPE].icon}</span>
+              <b>Headquarters {hq}</b>
+              <span className="wf-hq-cap">caps everything at level {hq}</span>
+            </div>
+            {unlockLines.length === 0 ? (
+              <div className="wf-hq-max">Fully upgraded — everything in the game is open.</div>
+            ) : (
+              <>
+                <div className="wf-hq-next">Headquarters {hq + 1} unlocks</div>
+                <ul className="wf-hq-list">
+                  {unlockLines.map(line => <li key={line}>{line}</li>)}
+                </ul>
+                <button className="tt-btn tt-btn-go"
+                  disabled={busy || hqCost === null || coins < hqCost || hqIndex < 0}
+                  onClick={() => run(async () => {
+                    await buildOrUpgrade(uid, base, coins, HQ_TYPE, hqIndex);
+                    say(`Headquarters ${hq + 1}`);
+                  })}>
+                  Upgrade Headquarters · {n(hqCost)} 🪙
+                </button>
+              </>
+            )}
+          </div>
+
           <BaseGrid
             layout={layout}
             onCell={onCell}
@@ -325,8 +367,10 @@ export default function TurtleWarfareGame() {
             <div className="wf-row">
               <span>{BUILDINGS[sel.type].icon} <b>{BUILDINGS[sel.type].name}</b> lvl {clampLevel(sel.level)}</span>
               <span className="wf-spacer" />
-              {selCost === null ? (
-                <span style={{ opacity: 0.7, fontSize: '0.74rem' }}>Fully upgraded</span>
+              {selBlocked || selCost === null ? (
+                <span style={{ opacity: 0.7, fontSize: '0.74rem' }}>
+                  {selBlocked || 'Fully upgraded'}
+                </span>
               ) : (
                 <button className="tt-btn" disabled={busy || coins < selCost}
                   onClick={() => run(async () => {
@@ -336,7 +380,7 @@ export default function TurtleWarfareGame() {
                   Upgrade · {n(selCost)} 🪙
                 </button>
               )}
-              {/* Moving is free and always allowed, the Keep included — where
+              {/* Moving is free and always allowed, the Headquarters included — where
                   the thing everybody is aiming at sits is the single biggest
                   decision in a layout, so it would be an odd one to freeze. */}
               <button className="tt-btn" disabled={busy}
@@ -364,19 +408,27 @@ export default function TurtleWarfareGame() {
               const d = BUILDINGS[type];
               const have = layout.filter(b => b.type === type).length;
               const cost = placeCost(type);
+              // ALLOWED, not the catalogue maximum. A tray that offers what the
+              // Headquarters refuses is a tray of taps that do nothing, which
+              // reads as the editor being broken rather than as a locked thing.
+              const allowed = allowedCount(layout, type);
+              const locked = allowed <= 0;
+              const full = have >= allowed;
               return (
                 <button key={type} type="button"
-                  className={`wf-tray-btn${placing === type ? ' on' : ''}`}
-                  disabled={busy || have >= d.max}
+                  className={`wf-tray-btn${placing === type ? ' on' : ''}${locked ? ' locked' : ''}`}
+                  disabled={busy || locked || full}
                   onClick={() => {
                     setSelected(-1);
                     setMoving(-1);
                     setPlacing(placing === type ? null : type);
                   }}>
-                  <span className="wf-tray-icon">{d.icon}</span>
+                  <span className="wf-tray-icon">{locked ? '🔒' : d.icon}</span>
                   <span>{d.name}</span>
-                  <span className="wf-tray-cost">{have >= d.max ? 'max' : n(cost)}</span>
-                  <span style={{ opacity: 0.6 }}>{have}/{d.max}</span>
+                  <span className="wf-tray-cost">
+                    {locked ? `HQ ${unlocksAt(type)}` : full ? 'max' : n(cost)}
+                  </span>
+                  <span style={{ opacity: 0.6 }}>{locked ? '—' : `${have}/${allowed}`}</span>
                 </button>
               );
             })}
@@ -401,7 +453,9 @@ export default function TurtleWarfareGame() {
             <span className="wf-stat">🏕 <b>Camp</b> lvl {campLevel(base)}</span>
             <span className="wf-stat"><span>{space} army space</span></span>
             <span className="wf-spacer" />
-            {campCost === null ? (
+            {campBlocked ? (
+              <span style={{ opacity: 0.7, fontSize: '0.74rem' }}>{campBlocked}</span>
+            ) : campCost === null ? (
               <span style={{ opacity: 0.7, fontSize: '0.74rem' }}>Fully upgraded</span>
             ) : (
               <button className="tt-btn" disabled={busy || coins < campCost}
@@ -418,26 +472,32 @@ export default function TurtleWarfareGame() {
             {TROOP_IDS.map(id => {
               const lvl = troopLevel(levels, id);
               const now = troopStats(levels, id);
+              const blocked = troopUpgradeBlockedReason(base, levels, id);
+              const open = troopUnlocked(base, id);
               // The NEXT level's numbers, shown next to the current ones —
               // "+25%" is a thing to work out, "90 → 113" is a thing to read.
               const next = lvl < TROOP_MAX_LEVEL
                 ? troopStats({ ...levels, [id]: lvl + 1 }, id) : null;
               const cost = troopUpgradeCost(levels, id);
               return (
-                <div key={id} className="wf-troop-card">
+                <div key={id} className={`wf-troop-card${open ? '' : ' locked'}`}>
                   <div className="wf-troop-head">
-                    <span className="wf-troop-icon">{TROOPS[id].icon}</span>
+                    <span className="wf-troop-icon">{open ? TROOPS[id].icon : '🔒'}</span>
                     <b>{TROOPS[id].name}</b>
-                    <span className="wf-troop-lvl">lvl {lvl}/{TROOP_MAX_LEVEL}</span>
+                    <span className="wf-troop-lvl">
+                      {open ? `lvl ${lvl}/${TROOP_MAX_LEVEL}` : `Headquarters ${TROOP_UNLOCK[id]}`}
+                    </span>
                   </div>
-                  <div className="wf-troop-stats">
-                    <span>❤️ {n(now.hp)}{next ? ` → ${n(next.hp)}` : ''}</span>
-                    <span>⚔️ {n(now.dps)}{next ? ` → ${n(next.dps)}` : ''}</span>
-                    <span>{TROOPS[id].housing} sp</span>
-                  </div>
+                  {open && (
+                    <div className="wf-troop-stats">
+                      <span>❤️ {n(now.hp)}{next ? ` → ${n(next.hp)}` : ''}</span>
+                      <span>⚔️ {n(now.dps)}{next ? ` → ${n(next.dps)}` : ''}</span>
+                      <span>{TROOPS[id].housing} sp</span>
+                    </div>
+                  )}
                   <div className="wf-troop-desc">{TROOPS[id].desc}</div>
-                  {cost === null ? (
-                    <span className="wf-troop-max">Fully upgraded</span>
+                  {blocked || cost === null ? (
+                    <span className="wf-troop-max">{blocked || 'Fully upgraded'}</span>
                   ) : (
                     <button className="tt-btn" disabled={busy || coins < cost}
                       onClick={() => run(async () => {
@@ -494,7 +554,7 @@ export default function TurtleWarfareGame() {
           </div>
 
           <div className="wf-army">
-            {TROOP_IDS.map(id => {
+            {unlockedTroops(base).map(id => {
               const t = TROOPS[id];
               const count = army[id] || 0;
               const room = used + t.housing <= space;
@@ -521,7 +581,7 @@ export default function TurtleWarfareGame() {
           </div>
 
           <div className="tt-note">
-            {TROOP_IDS.map(id => `${TROOPS[id].icon} ${TROOPS[id].name}: ${TROOPS[id].desc}`).join(' ')}
+            {unlockedTroops(base).map(id => `${TROOPS[id].icon} ${TROOPS[id].name}: ${TROOPS[id].desc}`).join(' ')}
           </div>
         </>
       )}

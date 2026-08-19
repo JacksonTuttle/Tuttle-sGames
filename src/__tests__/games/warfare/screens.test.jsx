@@ -7,7 +7,7 @@
  *
  *   · a build tray whose prices come from somewhere other than the catalogue;
  *   · a grid that draws your base but never sends a tap anywhere;
- *   · an army picker that lets you bring more than your Keep can carry, so the
+ *   · an army picker that lets you bring more than your camp can carry, so the
  *     raid is refused at the last moment with a number you were never shown;
  *   · a rules page quoting figures nobody has checked against the game — the
  *     failure this app has already shipped once, for months.
@@ -68,6 +68,15 @@ const started = () => ({
   ...B.newBase(), uid: 'me', name: 'Fort', vault: 900, vaultAt: Date.now(),
 });
 
+/** The same base with its Headquarters at `level`, which is the gate on every
+ *  other ceiling in the game — see HQ_LIMITS. Most of what the Troops tab does
+ *  is invisible at HQ 1, where half the roster is still locked. */
+const atHq = (level) => {
+  const b = started();
+  b.layout = b.layout.map(x => (x.type === B.HQ_TYPE ? { ...x, level } : x));
+  return b;
+};
+
 const draw = async (node) => {
   const out = render(node);
   await act(async () => {});
@@ -126,9 +135,15 @@ describe('the base tab', () => {
     for (const type of B.BUILD_MENU) {
       const btn = tray.find(b => b.textContent.includes(B.BUILDINGS[type].name));
       expect(btn, `${type} is missing from the tray`).toBeTruthy();
-      const have = B.layoutOf(h.base).filter(b => b.type === type).length;
-      const expected = have >= B.BUILDINGS[type].max
-        ? 'max' : B.placeCost(type).toLocaleString();
+      const layout = B.layoutOf(h.base);
+      const have = layout.filter(b => b.type === type).length;
+      // ALLOWED, not the catalogue maximum: the tray is gated by the
+      // Headquarters, so a starting base shows two Bolt Towers as 'max' even
+      // though the catalogue goes to four.
+      const allowed = B.allowedCount(layout, type);
+      const expected = allowed <= 0 ? `HQ ${B.unlocksAt(type)}`
+        : have >= allowed ? 'max'
+        : B.placeCost(type).toLocaleString();
       expect(btn.textContent, `${type} is priced wrong`).toContain(expected);
     }
   });
@@ -153,11 +168,11 @@ describe('the base tab', () => {
     await tapText(/Wall/);
     const grid = document.querySelector('.wf-grid');
     grid.getBoundingClientRect = () => ({ left: 0, top: 0, width: 120, height: 120 });
-    // (5,5) is the Keep in the starting layout.
+    // (5,5) is the Headquarters in the starting layout.
     await act(async () => {
       grid.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: 55, clientY: 55 }));
     });
-    expect(h.built, 'it built on top of the Keep').toHaveLength(0);
+    expect(h.built, 'it built on top of the Headquarters').toHaveLength(0);
     expect(body()).toMatch(/already there/i);
   });
 
@@ -207,13 +222,13 @@ describe('moving a building', () => {
     await act(async () => { tiles[i].click(); });
   };
 
-  it('OFFERS A MOVE ON ANY BUILDING, the Keep included', async () => {
+  it('OFFERS A MOVE ON ANY BUILDING, the Headquarters included', async () => {
     // Where the thing everybody is aiming at sits is the single biggest
     // decision in a layout, so it would be an odd one to freeze.
     await draw(<TurtleWarfareGame />);
     const keep = B.layoutOf(h.base).findIndex(b => b.type === 'outpost');
     await selectBuilding(keep);
-    expect(body(), 'the Keep cannot be moved').toMatch(/Move/);
+    expect(body(), 'the Headquarters cannot be moved').toMatch(/Move/);
   });
 
   it('MOVES IT WHERE YOU TAP, and charges nothing for it', async () => {
@@ -285,7 +300,7 @@ describe('moving a building', () => {
     await tapText(/^Move$/);
     await tapGrid(keep.x * 10 + 5, keep.y * 10 + 5);
 
-    expect(h.saved, 'it moved onto the Keep').toHaveLength(0);
+    expect(h.saved, 'it moved onto the Headquarters').toHaveLength(0);
     expect(body()).toMatch(/already there/i);
   });
 
@@ -352,7 +367,7 @@ describe('the troops tab', () => {
     // A shop that shows a price and not what the price is FOR is a shop nobody
     // spends in. Both numbers move on an upgrade and both are shown, because
     // damage without health is an army that hits harder and still evaporates.
-    h.base = { ...started(), troops: { grunt: 2 } };
+    h.base = { ...atHq(B.MAX_LEVEL), troops: { grunt: 2 } };
     await openTroops();
     for (const id of R.TROOP_IDS) {
       expect(body(), `${id} is missing`).toContain(R.TROOPS[id].name);
@@ -368,6 +383,7 @@ describe('the troops tab', () => {
   });
 
   it('BUYS THE TROOP YOU TAPPED, and only that one', async () => {
+    h.base = atHq(B.MAX_LEVEL);
     await openTroops();
     const cards = [...document.querySelectorAll('.wf-troop-card')];
     expect(cards.length, 'no troop cards at all').toBe(R.TROOP_IDS.length);
@@ -382,6 +398,7 @@ describe('the troops tab', () => {
     // The alternative is a button that takes the tap and comes back "that did
     // not work", which on a phone is indistinguishable from bad signal.
     h.coins = 0;
+    h.base = atHq(B.MAX_LEVEL);
     await openTroops();
     const buyable = [...document.querySelectorAll('.wf-troop-card button')]
       .filter(b => !b.disabled);
@@ -389,7 +406,7 @@ describe('the troops tab', () => {
   });
 
   it('GROWS THE ARMY FROM THE CAMP, and pays for it there', async () => {
-    h.base = { ...started(), camp: 3 };
+    h.base = { ...atHq(B.MAX_LEVEL), camp: 3 };
     await openTroops();
     expect(body(), "the camp's space is not shown")
       .toContain(String(B.ARMY_SPACE[2]));
@@ -399,17 +416,17 @@ describe('the troops tab', () => {
     expect(h.campUps).toBe(1);
   });
 
-  it('DOES NOT GROW THE ARMY FROM THE KEEP ANY MORE', async () => {
-    // The inverted half. Army space used to hang off the Keep, and a Troops tab
+  it('DOES NOT GROW THE ARMY FROM THE HEADQUARTERS ANY MORE', async () => {
+    // The inverted half. Army space used to hang off the Headquarters, and a Troops tab
     // that quietly still read it would look right on a fresh base — where camp
-    // and Keep are both level 1 — and mislead everybody else.
-    const withKeep = { ...started(), camp: 1 };
-    withKeep.layout = withKeep.layout.map(b =>
+    // and Headquarters are both level 1 — and mislead everybody else.
+    const withHq = { ...started(), camp: 1 };
+    withHq.layout = withHq.layout.map(b =>
       (b.type === 'outpost' ? { ...b, level: B.MAX_LEVEL } : b));
-    expect(R.armySpace(withKeep)).toBe(B.ARMY_SPACE[0]);
-    h.base = withKeep;
+    expect(R.armySpace(withHq)).toBe(B.ARMY_SPACE[0]);
+    h.base = withHq;
     await openTroops();
-    expect(body(), 'a maxed Keep handed out army space')
+    expect(body(), 'a maxed Headquarters handed out army space')
       .not.toContain(String(B.ARMY_SPACE[B.CAMP_MAX - 1]) + ' army space');
   });
 
@@ -417,7 +434,7 @@ describe('the troops tab', () => {
     // The link nothing else can see. raid.test.js proves the sim uses levels
     // and the store proves they are saved; if the screen forgets to hand them
     // over, every raid is fought at level 1 and looks completely normal.
-    h.base = { ...started(), troops: { brute: 4 }, camp: 2 };
+    h.base = { ...atHq(B.MAX_LEVEL), troops: { brute: 4 }, camp: 2 };
     h.target = { ...started(), uid: 'them', name: 'Theirs' };
     await draw(<TurtleWarfareGame />);
     await tapText(/^Raid$/);
@@ -429,6 +446,85 @@ describe('the troops tab', () => {
     expect(h.raidProps, 'the battle never started').toBeTruthy();
     expect(h.raidProps.levels, 'the battle was handed no troop levels')
       .toEqual(h.base.troops);
+  });
+});
+
+describe('the Headquarters panel', () => {
+  it('SAYS WHAT THE NEXT LEVEL BUYS, before you spend on it', async () => {
+    // The whole reason this panel exists. Before it, the Headquarters was a
+    // 2x2 with a lot of hit points and no stated reason to upgrade, so the
+    // answer to "what next" was whatever happened to be cheapest.
+    await draw(<TurtleWarfareGame />);
+    const hq = document.querySelector('.wf-hq');
+    expect(hq, 'there is no Headquarters panel').toBeTruthy();
+    for (const line of B.hqUnlockLines(1)) {
+      expect(hq.textContent, `"${line}" is missing from the panel`).toContain(line);
+    }
+  });
+
+  it('UPGRADES THE HEADQUARTERS ITSELF, at the catalogue price', async () => {
+    await draw(<TurtleWarfareGame />);
+    const btn = [...document.querySelectorAll('.wf-hq button')][0];
+    expect(btn, 'the Headquarters cannot be upgraded from its own panel').toBeTruthy();
+    expect(btn.textContent).toContain(B.upgradeCost(B.HQ_TYPE, 1).toLocaleString());
+    await act(async () => { btn.click(); });
+    expect(h.built, 'the upgrade never reached the store').toHaveLength(1);
+    expect(h.built[0].type).toBe(B.HQ_TYPE);
+    expect(typeof h.built[0].at, 'it placed a new HQ instead of upgrading the one there')
+      .toBe('number');
+  });
+
+  it('PROMISES NOTHING AT THE TOP', async () => {
+    h.base = atHq(B.MAX_LEVEL);
+    await draw(<TurtleWarfareGame />);
+    expect(document.querySelector('.wf-hq').textContent).toMatch(/fully upgraded/i);
+  });
+
+  it('LOCKS WHAT THE HEADQUARTERS HAS NOT REACHED, visibly', async () => {
+    // Shown and locked, not hidden. A player who cannot see the Catapult does
+    // not know it exists, so the upgrade that unlocks it buys them nothing they
+    // were looking forward to.
+    await draw(<TurtleWarfareGame />);
+    const locked = [...document.querySelectorAll('.wf-tray-btn')]
+      .filter(b => b.className.includes('locked'));
+    expect(locked.length, 'nothing in the tray is gated at HQ 1').toBeGreaterThan(0);
+    for (const b of locked) {
+      expect(b.disabled, 'a locked building was still buyable').toBe(true);
+      expect(b.textContent, 'a locked building does not say what it needs').toMatch(/HQ \d/);
+    }
+  });
+
+  it('LOCKS THE TROOPS IT HAS NOT REACHED, and says which level', async () => {
+    await draw(<TurtleWarfareGame />);
+    await tapText(/^Troops$/);
+    for (const id of R.TROOP_IDS) {
+      if (R.troopUnlocked(h.base, id)) continue;
+      expect(body(), `${id} does not say what unlocks it`)
+        .toContain(`Headquarters ${R.TROOP_UNLOCK[id]}`);
+    }
+    const cards = [...document.querySelectorAll('.wf-troop-card.locked')];
+    expect(cards.length, 'no troop is locked at Headquarters 1').toBeGreaterThan(0);
+    for (const c of cards) {
+      expect(c.querySelector('button'), 'a locked troop was still buyable').toBeNull();
+    }
+  });
+
+  it('WILL NOT OFFER A LOCKED TROOP IN THE ARMY PICKER', async () => {
+    // The other half, and the one that would be a real bug: a troop you can
+    // pick, bring, and then watch not exist.
+    h.target = { ...started(), uid: 'them', name: 'Theirs' };
+    await draw(<TurtleWarfareGame />);
+    await tapText(/^Raid$/);
+    await tapText(/find a base/i);
+    const picker = [...document.querySelectorAll('.wf-army-btn')];
+    expect(picker.length).toBe(R.unlockedTroops(h.base).length);
+    expect(picker.length, 'every troop was offered at Headquarters 1')
+      .toBeLessThan(R.TROOP_IDS.length);
+    for (const id of R.TROOP_IDS) {
+      if (R.troopUnlocked(h.base, id)) continue;
+      expect(picker.some(b => b.textContent.includes(R.TROOPS[id].name)),
+        `${id} is locked but was offered anyway`).toBe(false);
+    }
   });
 });
 

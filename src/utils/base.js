@@ -65,10 +65,10 @@ export const GRID = 12;
  */
 export const BUILDINGS = {
   outpost: {
-    id: 'outpost', name: 'Keep', kind: 'core', icon: '🏰', size: 2,
+    id: 'outpost', name: 'Headquarters', kind: 'core', icon: '🏰', size: 2,
     max: 1,
     hp: [800, 1100, 1500, 2000, 2700, 3600],
-    desc: 'The heart of it. Losing this loses most of the raid on its own.',
+    desc: 'The heart of it, and the ceiling on everything else you own. Losing it loses most of the raid on its own.',
     cost: [0, 900, 3200, 10000, 30000, 88000],
   },
   vault: {
@@ -204,6 +204,15 @@ export function layoutOf(base) {
     const y = Math.floor(Number(b.y));
     if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
     if (x < 0 || y < 0 || x + d.size > GRID || y + d.size > GRID) continue;
+    // THE CATALOGUE MAXIMUM, DELIBERATELY NOT THE HEADQUARTERS LIMIT.
+    //
+    // This runs on a stranger's device against a document they did not write,
+    // so it drops anything structurally impossible. But an HQ limit is a rule
+    // about BUYING, and applying it here would silently delete buildings that
+    // people already own the moment a limit table is re-tuned downward — and
+    // delete them from the copy a raider simulates against, so the defender
+    // would be robbed of defences they still had. Over-limit buildings keep
+    // working; what the gate refuses is the next purchase.
     if (out.filter(o => o.type === b.type).length >= d.max) continue;
     const cells = cellsOf({ type: b.type, x, y });
     if (cells.some(c => seen.includes(c))) continue;
@@ -233,13 +242,137 @@ export function placeBlockedReason(layout, type, x, y, ignoreIndex = -1) {
   if (!d) return 'Not a building';
   if (x < 0 || y < 0 || x + d.size > GRID || y + d.size > GRID) return 'Off the grid';
   const others = layout.filter((_, i) => i !== ignoreIndex);
-  if (others.filter(b => b.type === type).length >= d.max) {
-    return `You can only have ${d.max} ${d.max === 1 ? '' : 'of those'}`.trim();
+  const allowed = allowedCount(layout, type);
+  if (allowed <= 0) {
+    return `${d.name} needs Headquarters ${unlocksAt(type)}`;
+  }
+  if (others.filter(b => b.type === type).length >= allowed) {
+    return allowed < d.max
+      ? `Headquarters ${hqLevel(layout)} allows ${allowed} — upgrade it for more`
+      : `You can only have ${allowed} ${allowed === 1 ? '' : 'of those'}`.trim();
   }
   const want = cellsOf({ type, x, y });
   const taken = new Set(others.flatMap(cellsOf));
   if (want.some(c => taken.has(c))) return 'Something is already there';
   return null;
+}
+
+// ── THE HEADQUARTERS, WHICH IS THE PROGRESSION ──────────────────────────────
+
+/**
+ * EVERY CEILING IN THE GAME IS THE HEADQUARTERS LEVEL. That is the whole rule,
+ * and it is one sentence on purpose:
+ *
+ *   · how many of each building you may own — the table below;
+ *   · what level anything may be upgraded to — your HQ level;
+ *   · which troops you have at all — TROOP_UNLOCK in raid.js;
+ *   · how big your camp may get — CAMP_MAX capped the same way.
+ *
+ * WHY ONE RULE RATHER THAN FOUR TABLES. A game where the walls cap at one
+ * thing, the troops at another and the camp at a third is a game where nobody
+ * can answer "what do I upgrade next", so everybody upgrades whatever is
+ * cheapest and the progression is noise. With a single gate the answer is
+ * always the same and always legible: the Headquarters, and here is the list
+ * of what it opens.
+ *
+ * It also gives the building its job back. Before this it was a 2x2 with a lot
+ * of hit points that everybody put in the middle because the rules said one
+ * per base — an upgrade with no reason to buy it beyond the hit points.
+ */
+export const HQ_TYPE = 'outpost';
+
+/**
+ * How many of each building a Headquarters of each level allows, indexed by
+ * HQ level.
+ *
+ * A zero is a building you have not unlocked yet, which is where most of the
+ * feeling of progress lives — the first Catapult and the first Spike Trap are
+ * events, and they are events precisely because there was a stretch without
+ * them.
+ *
+ * LEVEL 1 MUST ADMIT THE STARTING BASE, which is one Headquarters, one
+ * Treasury, two Coin Mines and two Bolt Towers. A gate that refuses the base
+ * the game hands you would read as the editor being broken on the first tap.
+ */
+export const HQ_LIMITS = {
+  outpost: [1, 1, 1, 1, 1, 1],
+  vault:   [1, 1, 2, 2, 2, 2],
+  mine:    [2, 2, 3, 4, 4, 4],
+  cannon:  [2, 2, 3, 3, 4, 4],
+  mortar:  [0, 1, 1, 2, 3, 3],
+  tesla:   [0, 0, 1, 2, 3, 3],
+  wall:    [10, 16, 22, 28, 34, 40],
+};
+
+/** Your Headquarters level. Takes a base or a layout — both are read all over
+ *  the place and having two names for this would guarantee the wrong one. */
+export function hqLevel(baseOrLayout) {
+  const layout = Array.isArray(baseOrLayout) ? baseOrLayout : layoutOf(baseOrLayout);
+  const hq = layout.find(b => b.type === HQ_TYPE);
+  return hq ? clampLevel(hq.level) : 1;
+}
+
+/** How many of this type you are allowed right now. */
+export function allowedCount(baseOrLayout, type) {
+  const row = HQ_LIMITS[type];
+  if (!row) return 0;
+  return row[hqLevel(baseOrLayout) - 1];
+}
+
+/** The first Headquarters level that allows this building at all, or null if
+ *  it is available from the start. */
+export function unlocksAt(type) {
+  const row = HQ_LIMITS[type];
+  if (!row) return null;
+  const i = row.findIndex(n => n > 0);
+  return i <= 0 ? null : i + 1;
+}
+
+/**
+ * Why you cannot upgrade this building yet, or null.
+ *
+ * THE HEADQUARTERS IS EXEMPT FROM ITS OWN CEILING, which is not a special case
+ * so much as the only way the gate can ever open — a building capped by its
+ * own level is a building capped at the level it starts on, and the whole
+ * progression would be sealed behind itself.
+ */
+export function upgradeBlockedReason(layout, index) {
+  const b = layout?.[index];
+  if (!b) return 'Nothing selected';
+  const lvl = clampLevel(b.level);
+  if (lvl >= MAX_LEVEL) return 'Fully upgraded';
+  if (b.type === HQ_TYPE) return null;
+  const cap = hqLevel(layout);
+  if (lvl >= cap) return `Headquarters ${cap} caps this at level ${cap}`;
+  return null;
+}
+
+/**
+ * What the NEXT Headquarters level opens up, as lines a player can read.
+ *
+ * Generated from the tables rather than written out, because a hand-written
+ * "what's new" list is the first thing to go stale — this app has already
+ * shipped a rules card advertising a paytable that had been cut months
+ * earlier. `troopLines` is passed in by the caller because troops live in
+ * raid.js, which imports this file and cannot be imported back.
+ */
+export function hqUnlockLines(level, troopLines = []) {
+  const next = clampLevel(level) + 1;
+  if (next > MAX_LEVEL) return [];
+  const lines = [];
+  for (const [type, row] of Object.entries(HQ_LIMITS)) {
+    if (type === HQ_TYPE) continue;
+    const was = row[next - 2];
+    const now = row[next - 1];
+    if (now <= was) continue;
+    const d = BUILDINGS[type];
+    lines.push(was === 0
+      ? `${d.icon} ${d.name} unlocked`
+      : `${d.icon} ${d.name} ${was} → ${now}`);
+  }
+  lines.push(...troopLines);
+  lines.push(`⬆️ Everything upgradeable to level ${next}`);
+  return lines;
 }
 
 /** The starting base, which is the one thing every new player has in common.
@@ -348,9 +481,9 @@ export const MAX_LOOT = Math.floor(MAX_VAULT * LOOT_SHARE);
 /**
  * HOW BIG AN ARMY YOU CAN TAKE, by camp level.
  *
- * MOVED OFF THE KEEP, where it used to live. Hanging it on the Keep made one
+ * MOVED OFF THE HEADQUARTERS, where it used to live. Hanging it there made one
  * upgrade improve both halves of the game, which sounded elegant and played
- * badly: the Keep is a 2x2 you have exactly one of and it is the first thing
+ * badly: the Headquarters is a 2x2 you have exactly one of and it is the first
  * anybody upgrades anyway, so the offensive half of the game had no decisions
  * in it at all. A camp of its own is a real choice — spend on walls and towers,
  * or on being able to knock somebody else's down.
@@ -373,6 +506,20 @@ export const campSpace = (base) => ARMY_SPACE[campLevel(base) - 1];
 export function campUpgradeCost(base) {
   const next = campLevel(base) + 1;
   return next > CAMP_MAX ? null : CAMP_COST[next - 1];
+}
+
+/**
+ * Why the camp cannot grow yet, or null. Gated by the Headquarters like
+ * everything else — see HQ_LIMITS. Without this the camp is the one ladder you
+ * could climb to the top on day one, and forty-two space of level 1 troops is
+ * a worse army than twelve of level 6, so it would also be a trap.
+ */
+export function campBlockedReason(base) {
+  const next = campLevel(base) + 1;
+  if (next > CAMP_MAX) return 'Fully upgraded';
+  const cap = hqLevel(base);
+  if (next > cap) return `Headquarters ${cap} caps the camp at ${cap}`;
+  return null;
 }
 
 // ── SHIELDS ─────────────────────────────────────────────────────────────────

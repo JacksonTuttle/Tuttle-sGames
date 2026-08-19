@@ -192,8 +192,18 @@ describe('placing a building', () => {
   });
 
   it('REFUSES ONE TOO MANY, and counts the one being moved as not there', () => {
-    const full = Array.from({ length: B.BUILDINGS.mine.max },
-      (_, i) => ({ type: 'mine', x: i, y: 0, level: 1 }));
+    // A MAXED HEADQUARTERS, so this is testing the catalogue limit rather than
+    // the HQ gate — those are two different refusals and a test that cannot
+    // tell them apart is a test that passes when either one is broken.
+    // Mines first, so index 0 is a mine — the Headquarters goes last. It has
+    // to be in the layout at all (it is what sets the limit) and it must not
+    // be the thing index 0 points at, or the move case below ignores the HQ
+    // instead of the mine and passes for the wrong reason.
+    const full = [
+      ...Array.from({ length: B.BUILDINGS.mine.max },
+        (_, i) => ({ type: 'mine', x: i, y: 0, level: 1 })),
+      { type: 'outpost', x: 9, y: 9, level: B.MAX_LEVEL },
+    ];
     expect(B.placeBlockedReason(full, 'mine', 6, 6)).toMatch(/only have/i);
     // Moving an existing one must not count against its own limit, or nothing
     // could ever be repositioned once the board is full.
@@ -287,5 +297,139 @@ describe('the shield', () => {
     expect(B.isShielded({ shieldUntil: now - 1 }, now)).toBe(false);
     expect(B.isShielded({}, now)).toBe(false);
     expect(B.SHIELD_MS).toBeGreaterThanOrEqual(4 * HOUR);
+  });
+});
+
+/**
+ * THE HEADQUARTERS GATE, which is the progression.
+ *
+ * Every ceiling in the game is the HQ level: how many of each building you may
+ * own, what level anything may reach, which troops exist at all, and how big
+ * the camp gets. One rule rather than four tables, so "what do I upgrade next"
+ * has an answer.
+ *
+ * The failure mode being guarded against is not an exception. It is a gate
+ * that quietly allows everything — which renders perfectly, plays fine, and
+ * means every upgrade in the game is available on day one.
+ */
+describe('the Headquarters gate', () => {
+  const at = (level, extra = []) => [
+    { type: 'outpost', x: 5, y: 5, level }, ...extra,
+  ];
+
+  it('READS THE LEVEL OFF THE BUILDING, and copes with a base that has none', () => {
+    expect(B.hqLevel(at(4))).toBe(4);
+    expect(B.hqLevel({ layout: at(3) })).toBe(3);
+    // A base whose Headquarters is somehow missing must not become a base with
+    // no ceiling at all — that is the direction this fails dangerously.
+    expect(B.hqLevel([])).toBe(1);
+    expect(B.hqLevel(null)).toBe(1);
+    expect(B.hqLevel({ layout: [{ type: 'outpost', x: 0, y: 0, level: 999 }] }))
+      .toBe(B.MAX_LEVEL);
+  });
+
+  it('OPENS EVERY BUILDING AND EVERY COUNT BY THE TOP, and not before', () => {
+    // Both halves. If the table never reaches the catalogue maximum the top of
+    // the game is unreachable; if it starts there the gate does nothing.
+    for (const type of B.BUILD_MENU) {
+      expect(B.allowedCount(at(B.MAX_LEVEL), type), `${type} is unreachable`)
+        .toBe(B.BUILDINGS[type].max);
+    }
+    const gatedSomething = B.BUILD_MENU.some(
+      type => B.allowedCount(at(1), type) < B.BUILDINGS[type].max);
+    expect(gatedSomething, 'a level 1 Headquarters allowed the whole catalogue')
+      .toBe(true);
+  });
+
+  it('NEVER TAKES SOMETHING AWAY AS YOU UPGRADE', () => {
+    // A limit that dips is an upgrade that deletes a building somebody owns.
+    for (const [type, row] of Object.entries(B.HQ_LIMITS)) {
+      for (let i = 1; i < row.length; i++) {
+        expect(row[i], `${type} drops at Headquarters ${i + 1}`)
+          .toBeGreaterThanOrEqual(row[i - 1]);
+      }
+      expect(row, `${type} has the wrong number of levels`).toHaveLength(B.MAX_LEVEL);
+    }
+  });
+
+  it('ADMITS THE BASE THE GAME HANDS YOU', () => {
+    // The starting base is placed by newBase, not bought — so if the level 1
+    // limits refuse it, the first thing a new player sees is an editor that
+    // says they own too much. Checked against the real thing rather than
+    // against a copy of its numbers.
+    const start = B.layoutOf(B.newBase());
+    for (const type of B.BUILDING_IDS) {
+      const have = start.filter(b => b.type === type).length;
+      expect(have, `the starting base has ${have} ${type} and HQ 1 allows fewer`)
+        .toBeLessThanOrEqual(B.allowedCount(start, type));
+    }
+  });
+
+  it('REFUSES A BUILDING THE HEADQUARTERS HAS NOT UNLOCKED, and says which level', () => {
+    const locked = B.BUILD_MENU.find(t => B.unlocksAt(t) !== null);
+    expect(locked, 'nothing in the game is gated at all').toBeTruthy();
+    const need = B.unlocksAt(locked);
+    expect(B.placeBlockedReason(at(need - 1), locked, 0, 0))
+      .toMatch(new RegExp(`Headquarters ${need}`));
+    expect(B.placeBlockedReason(at(need), locked, 0, 0), 'still refused after unlocking')
+      .toBeNull();
+  });
+
+  it('CAPS AN UPGRADE AT THE HEADQUARTERS LEVEL', () => {
+    const layout = at(2, [{ type: 'cannon', x: 0, y: 0, level: 2 }]);
+    expect(B.upgradeBlockedReason(layout, 1), 'a level 2 HQ allowed level 3')
+      .toMatch(/Headquarters 2/);
+    const higher = at(3, [{ type: 'cannon', x: 0, y: 0, level: 2 }]);
+    expect(B.upgradeBlockedReason(higher, 1)).toBeNull();
+  });
+
+  it('EXEMPTS THE HEADQUARTERS FROM ITS OWN CEILING', () => {
+    // Otherwise the gate is sealed behind itself and nobody ever leaves level 1
+    // — the one bug in this design that would make the whole game unplayable.
+    for (let lvl = 1; lvl < B.MAX_LEVEL; lvl++) {
+      expect(B.upgradeBlockedReason(at(lvl), 0), `a level ${lvl} HQ cannot upgrade itself`)
+        .toBeNull();
+    }
+    expect(B.upgradeBlockedReason(at(B.MAX_LEVEL), 0)).toBe('Fully upgraded');
+  });
+
+  it('CAPS THE CAMP THE SAME WAY', () => {
+    expect(B.campBlockedReason({ layout: at(1), camp: 1 })).toMatch(/Headquarters 1/);
+    expect(B.campBlockedReason({ layout: at(2), camp: 1 })).toBeNull();
+    expect(B.campBlockedReason({ layout: at(B.MAX_LEVEL), camp: B.CAMP_MAX }))
+      .toBe('Fully upgraded');
+  });
+
+  it('DOES NOT DELETE BUILDINGS SOMEBODY ALREADY OWNS', () => {
+    // The gate is a rule about BUYING. layoutOf runs on a stranger's device
+    // against a document they did not write, and applying a purchase rule
+    // there would strip a defender of defences they still have — in the copy
+    // the raider simulates against, which is the worst possible place for it.
+    const overGated = {
+      layout: at(1, Array.from({ length: 3 },
+        (_, i) => ({ type: 'mine', x: i, y: 0, level: 6 }))),
+    };
+    expect(B.allowedCount(overGated.layout, 'mine'),
+      'HQ 1 was supposed to allow fewer mines than this').toBeLessThan(3);
+    expect(B.layoutOf(overGated).filter(b => b.type === 'mine'),
+      'a mine somebody owns was deleted by the gate').toHaveLength(3);
+  });
+
+  it('LISTS WHAT THE NEXT LEVEL OPENS, from the tables rather than by hand', () => {
+    // The stale-copy failure this app has already shipped once. Every line has
+    // to be derived, and the list has to be non-empty at every level below the
+    // top or the panel tells a player upgrading buys nothing.
+    for (let lvl = 1; lvl < B.MAX_LEVEL; lvl++) {
+      const lines = B.hqUnlockLines(lvl);
+      expect(lines.length, `Headquarters ${lvl + 1} appears to unlock nothing`)
+        .toBeGreaterThan(0);
+      expect(lines.join(' '), `Headquarters ${lvl + 1} does not mention the level cap`)
+        .toContain(`level ${lvl + 1}`);
+    }
+    expect(B.hqUnlockLines(B.MAX_LEVEL), 'the top of the game promises more')
+      .toEqual([]);
+    // The first Catapult is a real unlock and has to read as one.
+    const need = B.unlocksAt('mortar');
+    expect(B.hqUnlockLines(need - 1).join(' ')).toMatch(/Catapult unlocked/);
   });
 });
