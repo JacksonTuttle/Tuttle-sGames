@@ -363,13 +363,126 @@ describe('what a raid pays, which is the only thing that has to be safe', () => 
   });
 });
 
+/**
+ * UPGRADING TROOPS.
+ *
+ * What is checked is that a better army DOES BETTER — measured as destruction
+ * against the same base, not as a stat on a card. A level that raised the
+ * numbers on screen and never reached the sim is the exact failure the tiger's
+ * gear walked into, where every stat went up and the kill rate did not move.
+ *
+ * And that it cannot raise a PAYOUT, which is why this needed no security work:
+ * loot is treasury times destruction and destruction stops at all of it, so the
+ * best army in the game takes what a lucky cheap one takes, just more reliably.
+ */
+describe('upgrading troops', () => {
+  const guarded = () => bare([
+    { type: 'cannon', x: 3, y: 3, level: 5 },
+    { type: 'cannon', x: 7, y: 3, level: 5 },
+    { type: 'mortar', x: 5, y: 7, level: 4 },
+  ]);
+
+  const fightAt = (base, army, levels) => {
+    const s = R.startRaid(base, army, 7, levels);
+    for (const id of R.TROOP_IDS) {
+      for (let i = 0; i < (army[id] || 0); i++) {
+        R.deploy(s, id, Math.min(B.GRID - 0.5, 0.5 + i * 0.6), 0.5);
+      }
+    }
+    let n = 0;
+    while (!s.over && n < 5000) { R.step(s); n++; }
+    return s;
+  };
+
+  it('MAKES A LEVELLED ARMY FLATTEN MORE OF THE SAME BASE', () => {
+    const army = { grunt: 6, ram: 2 };
+    const weak = fightAt(guarded(), army, {});
+    const strong = fightAt(guarded(), army, { grunt: 6, ram: 6 });
+    expect(R.destruction(strong), 'upgrading the troops changed nothing')
+      .toBeGreaterThan(R.destruction(weak));
+  });
+
+  it('REACHES THE SIM AT ALL — the level is on the troop, not just the card', () => {
+    // The stat-that-does-nothing failure, asked directly: a deployed troop has
+    // to carry the numbers its level says it has.
+    const s = R.startRaid(bare(), { brute: 1 }, 1, { brute: 6 });
+    R.deploy(s, 'brute', 0.5, 0.5);
+    const t = s.troops[0];
+    expect(t.hp).toBe(R.troopStats({ brute: 6 }, 'brute').hp);
+    expect(t.dps).toBe(R.troopStats({ brute: 6 }, 'brute').dps);
+    expect(t.hp, 'a level 6 brute is no tougher than a level 1')
+      .toBeGreaterThan(R.TROOPS.brute.hp);
+  });
+
+  it('RAISES HEALTH AND DAMAGE TOGETHER', () => {
+    // Damage alone is an army that evaporates to a Catapult; health alone is
+    // one that survives to achieve nothing.
+    for (const id of R.TROOP_IDS) {
+      const one = R.troopStats({}, id);
+      const six = R.troopStats({ [id]: 6 }, id);
+      expect(six.hp, `${id} hp did not rise`).toBeGreaterThan(one.hp);
+      expect(six.dps, `${id} damage did not rise`).toBeGreaterThan(one.dps);
+    }
+  });
+
+  it('CANNOT RAISE WHAT A RAID PAYS, however good the army', () => {
+    // The security answer in one case. Loot is treasury x destruction, and
+    // destruction stops at all of it.
+    const full = {
+      layout: [
+        { type: 'outpost', x: 5, y: 5, level: 1 },
+        { type: 'vault', x: 0, y: 0, level: 6 },
+        { type: 'vault', x: 2, y: 0, level: 6 },
+      ],
+      vault: B.MAX_VAULT, vaultAt: Date.now(),
+    };
+    const maxed = Object.fromEntries(R.TROOP_IDS.map(id => [id, R.TROOP_MAX_LEVEL]));
+    const s = fightAt(full, { grunt: 40, brute: 10 }, maxed);
+    expect(R.lootFor(s, full)).toBeLessThanOrEqual(B.MAX_LOOT);
+  });
+
+  it('PRICES EVERY LEVEL, and stops at the top', () => {
+    for (const id of R.TROOP_IDS) {
+      expect(R.troopUpgradeCost({}, id), `${id} level 2 is free`).toBeGreaterThan(0);
+      expect(R.troopUpgradeCost({ [id]: R.TROOP_MAX_LEVEL }, id)).toBeNull();
+      // Rising, or a later level would be a cheaper way to buy the same thing.
+      for (let lvl = 1; lvl < R.TROOP_MAX_LEVEL; lvl++) {
+        expect(R.troopUpgradeCost({ [id]: lvl + 1 }, id) ?? Infinity,
+          `${id} gets cheaper at level ${lvl + 2}`)
+          .toBeGreaterThan(R.troopUpgradeCost({ [id]: lvl }, id));
+      }
+    }
+    expect(R.troopUpgradeCost({}, 'nope')).toBeNull();
+  });
+
+  it('CLAMPS A NONSENSE LEVEL rather than indexing off the end of a table', () => {
+    for (const bad of [0, -3, 99, null, undefined, 'six']) {
+      const st = R.troopStats({ grunt: bad }, 'grunt');
+      expect(st.hp, `level ${bad}`).toBeGreaterThan(0);
+      expect(Number.isFinite(st.dps)).toBe(true);
+    }
+  });
+});
+
 describe('the army you are allowed to bring', () => {
-  it('GROWS WITH THE KEEP — one upgrade, both halves of the game', () => {
-    const at = (level) => ({ layout: [{ type: 'outpost', x: 5, y: 5, level }] });
-    expect(R.armySpace(at(6))).toBeGreaterThan(R.armySpace(at(1)));
+  it('GROWS WITH THE CAMP, which is now its own upgrade', () => {
+    // It used to hang off the Keep. That made one upgrade improve both halves
+    // of the game, which sounded elegant and played badly — the Keep is the
+    // first thing anybody upgrades anyway, so the offensive half had no
+    // decisions in it at all.
+    expect(R.armySpace({ camp: 6 })).toBeGreaterThan(R.armySpace({ camp: 1 }));
+    expect(R.armySpace({}), 'a base with no camp field is not level 1')
+      .toBe(R.ARMY_SPACE[0]);
     for (let i = 1; i < R.ARMY_SPACE.length; i++) {
       expect(R.ARMY_SPACE[i]).toBeGreaterThan(R.ARMY_SPACE[i - 1]);
     }
+  });
+
+  it('DOES NOT GROW WITH THE KEEP ANY MORE', () => {
+    // The inverted half of the move. Leaving the old wiring in place beside
+    // the new one would double-count, and nothing on screen would show it.
+    const keep = (level) => ({ camp: 2, layout: [{ type: 'outpost', x: 5, y: 5, level }] });
+    expect(R.armySpace(keep(6))).toBe(R.armySpace(keep(1)));
   });
 
   it('SAYS WHY AN ARMY IS TOO BIG, and by how much', () => {

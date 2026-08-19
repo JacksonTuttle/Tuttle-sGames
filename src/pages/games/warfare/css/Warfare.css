@@ -141,6 +141,25 @@
   color: #7fd4ff; font-weight: 800; font-size: 0.75rem;
 }
 
+/* ── The troop barracks ─────────────────────────────────────────────────── */
+.wf-troops { display: flex; flex-direction: column; gap: 8px; margin-bottom: 8px; }
+.wf-troop-card {
+  display: flex; flex-direction: column; gap: 5px;
+  padding: 9px 11px;
+  border-radius: 12px;
+  border: 1.5px solid rgba(232, 213, 169, 0.16);
+  background: rgba(0, 0, 0, 0.24);
+}
+.wf-troop-head { display: flex; align-items: center; gap: 7px; font-size: 0.82rem; }
+.wf-troop-icon { font-size: 1.2rem; }
+.wf-troop-lvl { margin-left: auto; opacity: 0.7; font-size: 0.72rem; font-weight: 700; }
+.wf-troop-stats {
+  display: flex; gap: 12px; flex-wrap: wrap;
+  font-size: 0.74rem; font-weight: 700; color: var(--wf-gold, #f0cf8c);
+}
+.wf-troop-desc { font-size: 0.7rem; opacity: 0.72; line-height: 1.35; }
+.wf-troop-max { font-size: 0.72rem; opacity: 0.7; font-weight: 700; }
+
 /* ── The battle bar ─────────────────────────────────────────────────────── */
 .wf-army { display: flex; gap: 6px; justify-content: center; padding: 6px 0; flex-wrap: wrap; }
 .wf-army-btn {

@@ -257,6 +257,12 @@ export function newBase() {
     ],
     vault: 0,
     vaultAt: null,
+    // The offensive half, which lives on the document rather than on the grid —
+    // see CAMP_MAX. Written out at level 1 rather than left absent so a base
+    // reads the same whether it was founded before troop levels existed or
+    // after; every reader clamps a missing one to 1 anyway.
+    camp: 1,
+    troops: {},
     raids: 0,
     defended: 0,
     lost: 0,
@@ -336,6 +342,38 @@ export const lootAvailable = (base, now = Date.now()) =>
 
 /** The rules ceiling: a perfect raid on the fullest possible vault. */
 export const MAX_LOOT = Math.floor(MAX_VAULT * LOOT_SHARE);
+
+// ── THE CAMP ────────────────────────────────────────────────────────────────
+
+/**
+ * HOW BIG AN ARMY YOU CAN TAKE, by camp level.
+ *
+ * MOVED OFF THE KEEP, where it used to live. Hanging it on the Keep made one
+ * upgrade improve both halves of the game, which sounded elegant and played
+ * badly: the Keep is a 2x2 you have exactly one of and it is the first thing
+ * anybody upgrades anyway, so the offensive half of the game had no decisions
+ * in it at all. A camp of its own is a real choice — spend on walls and towers,
+ * or on being able to knock somebody else's down.
+ *
+ * It is deliberately NOT a building on the grid. A camp is where your troops
+ * live before they leave, so there is nothing for a raider to destroy: burning
+ * it would only stop the defender attacking somebody else, which punishes the
+ * victim twice and is nobody's idea of a good evening.
+ */
+export const CAMP_MAX = 6;
+export const ARMY_SPACE = [12, 16, 21, 27, 34, 42];
+export const CAMP_COST = [0, 1500, 5000, 15000, 44000, 125000];
+
+export const campLevel = (base) =>
+  Math.min(CAMP_MAX, Math.max(1, Math.floor(Number(base?.camp) || 1)));
+
+export const campSpace = (base) => ARMY_SPACE[campLevel(base) - 1];
+
+/** What the next camp level costs, or null at the top. */
+export function campUpgradeCost(base) {
+  const next = campLevel(base) + 1;
+  return next > CAMP_MAX ? null : CAMP_COST[next - 1];
+}
 
 // ── SHIELDS ─────────────────────────────────────────────────────────────────
 

@@ -38,8 +38,10 @@
 
 import {
   GRID, BUILDINGS, layoutOf, buildingHp, clampLevel, cellsOf,
-  lootAvailable, LOOT_SHARE,
+  lootAvailable, LOOT_SHARE, campSpace, ARMY_SPACE,
 } from './base';
+
+export { ARMY_SPACE };
 
 /**
  * THE TROOPS.
@@ -85,19 +87,69 @@ export const TROOPS = {
 export const TROOP_IDS = Object.keys(TROOPS);
 
 /**
- * How much army you can bring, by Keep level.
+ * TROOP LEVELS.
  *
- * The ONLY real limit on a raid, which is why it hangs off the building you
- * cannot have two of. Upgrading the Keep is therefore both the thing that
- * makes your base harder to crack and the thing that lets you crack harder
- * bases — one upgrade, both halves of the game.
+ * Every troop upgrades six times, and a level multiplies BOTH its health and
+ * its damage. Both halves matter and for different reasons: damage alone makes
+ * a stronger army that still evaporates to a Catapult, and health alone makes
+ * one that survives to achieve nothing.
+ *
+ * NOTHING HERE CAN RAISE A PAYOUT, which is why this needed no security work at
+ * all. Loot is the defender's available treasury times how much of their base
+ * you flattened, and flattening caps at all of it — so the best possible army
+ * in the game takes exactly what a lucky one with cheap troops takes, just more
+ * reliably. What upgrades buy is consistency against harder bases.
  */
-export const ARMY_SPACE = [12, 16, 21, 27, 34, 42];
+export const TROOP_MAX_LEVEL = 6;
+export const TROOP_MULT = [1, 1.25, 1.55, 1.95, 2.45, 3.1];
 
-export const armySpace = (base) => {
-  const core = layoutOf(base).find(b => b.type === 'outpost');
-  return ARMY_SPACE[clampLevel(core?.level) - 1] ?? ARMY_SPACE[0];
+/**
+ * What each level costs, indexed by the level you are going TO. Level 1 is
+ * free — you start with all four, because a roster you have to buy into is a
+ * roster where the first raid is fought with one troop and teaches nothing.
+ *
+ * Priced against housing, so the Shellbreaker at five spaces costs about four
+ * times what a Footsoldier does. Otherwise the cheapest troop to upgrade would
+ * also be the most efficient and there would be one right answer.
+ */
+export const TROOP_COST = {
+  grunt:  [0, 600, 2000, 6000, 17000, 48000],
+  ram:    [0, 1000, 3400, 10000, 29000, 82000],
+  archer: [0, 800, 2600, 7800, 22000, 62000],
+  brute:  [0, 2200, 7000, 21000, 60000, 170000],
 };
+
+export const troopLevel = (levels, id) =>
+  Math.min(TROOP_MAX_LEVEL, Math.max(1, Math.floor(Number(levels?.[id]) || 1)));
+
+/** What the next level of a troop costs, or null at the top. */
+export function troopUpgradeCost(levels, id) {
+  if (!TROOPS[id]) return null;
+  const next = troopLevel(levels, id) + 1;
+  return next > TROOP_MAX_LEVEL ? null : TROOP_COST[id][next - 1];
+}
+
+/** A troop's real numbers at its level. */
+export function troopStats(levels, id) {
+  const t = TROOPS[id];
+  if (!t) return null;
+  const mult = TROOP_MULT[troopLevel(levels, id) - 1];
+  return {
+    ...t,
+    level: troopLevel(levels, id),
+    hp: Math.round(t.hp * mult),
+    dps: Math.round(t.dps * mult),
+  };
+}
+
+/**
+ * How much army you can bring.
+ *
+ * This used to hang off the Keep, and moving it to a camp of its own is what
+ * gave the offensive half of the game any decisions in it — see CAMP_COST in
+ * base.js for the argument.
+ */
+export const armySpace = (base) => campSpace(base);
 
 /** What an army costs in housing. */
 export const armyCost = (army) =>
@@ -155,7 +207,7 @@ const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
  * by a console — cannot put an unknown building or an off-grid coordinate into
  * this loop.
  */
-export function startRaid(base, army, seed = 1) {
+export function startRaid(base, army, seed = 1, levels = null) {
   const buildings = layoutOf(base).map((b, i) => ({
     ...b, id: i, hp: buildingHp(b), maxHp: buildingHp(b),
     kind: BUILDINGS[b.type].kind,
@@ -170,6 +222,9 @@ export function startRaid(base, army, seed = 1) {
     troops: [],
     // What is left to deploy, decremented as you tap.
     reserve: { ...Object.fromEntries(TROOP_IDS.map(id => [id, 0])), ...army },
+    // The ATTACKER's troop levels. Carried on the state rather than looked up
+    // per tick, and resolved onto each troop as it lands — see deploy.
+    levels: levels || {},
     rng: makeRng(seed),
     over: false,
     events: [],
@@ -194,9 +249,14 @@ export function deploy(state, troopId, x, y) {
   const onEdge = x <= 0.75 || y <= 0.75 || x >= GRID - 0.75 || y >= GRID - 0.75;
   if (!onEdge) return { ok: false, reason: 'Deploy around the edge' };
   state.reserve[troopId] -= 1;
+  // RESOLVED ONCE, HERE, rather than looked up every tick. A troop that read
+  // its level out of the state on each of twelve hundred ticks would also be a
+  // troop whose numbers changed under it if the document updated mid-raid.
+  const at = troopStats(state.levels, troopId);
   state.troops.push({
     id: `${troopId}-${state.troops.length}`,
-    type: troopId, x, y, hp: t.hp, maxHp: t.hp, target: null, cooldown: 0,
+    type: troopId, x, y, hp: at.hp, maxHp: at.hp, dps: at.dps,
+    target: null, cooldown: 0,
   });
   return { ok: true };
 }
@@ -394,7 +454,7 @@ export function step(state) {
       if (troop.cooldown <= 0) {
         troop.cooldown = 0.5;
         const mult = target.kind === 'wall' ? t.wallMult : 1;
-        target.hp = Math.max(0, target.hp - t.dps * 0.5 * mult);
+        target.hp = Math.max(0, target.hp - troop.dps * 0.5 * mult);
       }
       continue;
     }
@@ -411,7 +471,7 @@ export function step(state) {
       troop.cooldown -= dt;
       if (troop.cooldown <= 0) {
         troop.cooldown = 0.5;
-        blocking.hp = Math.max(0, blocking.hp - t.dps * 0.5 * t.wallMult);
+        blocking.hp = Math.max(0, blocking.hp - troop.dps * 0.5 * t.wallMult);
       }
       continue;
     }

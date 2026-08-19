@@ -862,13 +862,21 @@ service cloud.firestore {
         && dCoins <= 15000;
     }
 
-    // BUILDING. Coins may only go DOWN, so like every other upgrade in this app
-    // it needs no cooldown — the worst a forged one does is cost the forger.
+    // BUILDING, AND TROOPS, AND THE CAMP. Coins may only go DOWN, so like every
+    // other upgrade in this app it needs no cooldown — the worst a forged one
+    // does is cost the forger.
+    //
+    // THE FLOOR IS THE MOST EXPENSIVE SINGLE PURCHASE IN THE GAME, and it has
+    // to be, because a floor below it does not refuse a cheat — it refuses the
+    // one purchase a player has been saving up for. It was 135,000, the top
+    // building upgrade, until troop levels arrived and the last Shellbreaker
+    // rung (170,000) became the priciest thing you can buy. base.test.js reads
+    // this number back and compares it against every cost table in the game.
     function isValidWarfareUpgrade(before, after) {
       let dCoins = after.get('coins', 100) - before.get('coins', 100);
       return request.time == after.get('twUpgradeAt', timestamp.date(1970, 1, 1))
         && dCoins < 0
-        && dCoins >= -135000;
+        && dCoins >= -170000;
     }
 
     /**
@@ -1831,6 +1839,13 @@ service cloud.firestore {
       allow create: if request.auth != null && !isGuest()
         && request.auth.uid == uid
         && request.resource.data.get('vault', 0) == 0;
+      // Camp and troop levels are NOT bounded here, deliberately, and the same
+      // goes for building levels. None of them can mint a coin: army space and
+      // troop stats only decide how much of somebody's base you flatten, and
+      // loot is already their treasury times that, capped at all of it. Both are
+      // clamped to their maximum when read (campLevel, troopLevel), so a forged
+      // document buys nothing a player could not buy honestly — it only skips
+      // paying, which is exactly what a forged building level already does.
       allow update: if request.auth != null && !isGuest()
         && request.auth.uid == uid
         && request.resource.data.get('vault', 0) >= 0

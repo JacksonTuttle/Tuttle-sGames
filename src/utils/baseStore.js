@@ -52,7 +52,9 @@ import { logCoins } from './coinLog';
 import {
   newBase, layoutOf, vaultNow, vaultCap, placeCost, upgradeCost, clampLevel,
   placeBlockedReason, MAX_VAULT, SHIELD_MS, isShielded, baseStrength, tsMillis,
+  campLevel, campUpgradeCost,
 } from './base';
+import { troopLevel, troopUpgradeCost } from './raid';
 
 const ref = (uid) => doc(db, 'bases', uid);
 
@@ -127,6 +129,50 @@ export async function buildOrUpgrade(uid, base, coins, type, at) {
   });
   logCoins({ uid, source: 'turtleWarfare', amount: -cost, detail: `Built ${type}` });
   await updateDoc(ref(uid), { layout: next });
+  return next;
+}
+
+/**
+ * Buy a troop level, or a camp level.
+ *
+ * Same two-write shape and the same ordering argument as buildOrUpgrade: coins
+ * first, so a failure between them leaves somebody out of pocket with no
+ * upgrade rather than holding one they never paid for. The first is a complaint
+ * an admin can fix; the second is a duplication bug that spreads.
+ *
+ * NEITHER OF THESE CAN RAISE A PAYOUT, which is why they need nothing from the
+ * rules beyond the debit clause that already exists. Loot is the defender's
+ * available treasury times how much of their base you flattened, and flattening
+ * caps at all of it — so the best army in the game takes exactly what a lucky
+ * cheap one takes. What upgrades buy is consistency.
+ */
+export async function upgradeTroop(uid, base, coins, troopId) {
+  if (isGuest()) throw new Error('Create an account to build a base');
+  const cost = troopUpgradeCost(base?.troops, troopId);
+  if (cost === null) throw new Error('Already at the top');
+  if (coins < cost) throw new Error(`Needs ${cost.toLocaleString()} coins`);
+  const next = troopLevel(base?.troops, troopId) + 1;
+  await updateDoc(doc(db, 'users', uid), {
+    coins: increment(-cost),
+    twUpgradeAt: serverTimestamp(),
+  });
+  logCoins({ uid, source: 'turtleWarfare', amount: -cost, detail: `${troopId} to level ${next}` });
+  await updateDoc(ref(uid), { troops: { ...(base?.troops || {}), [troopId]: next } });
+  return next;
+}
+
+export async function upgradeCamp(uid, base, coins) {
+  if (isGuest()) throw new Error('Create an account to build a base');
+  const cost = campUpgradeCost(base);
+  if (cost === null) throw new Error('Already at the top');
+  if (coins < cost) throw new Error(`Needs ${cost.toLocaleString()} coins`);
+  const next = campLevel(base) + 1;
+  await updateDoc(doc(db, 'users', uid), {
+    coins: increment(-cost),
+    twUpgradeAt: serverTimestamp(),
+  });
+  logCoins({ uid, source: 'turtleWarfare', amount: -cost, detail: `Camp to level ${next}` });
+  await updateDoc(ref(uid), { camp: next });
   return next;
 }
 

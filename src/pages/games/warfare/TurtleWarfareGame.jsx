@@ -21,11 +21,15 @@ import { setActiveGame, clearActiveGame } from '../../../utils/friends';
 import {
   BUILDINGS, BUILD_MENU, layoutOf, vaultNow, vaultCap, ratePerHour, placeCost,
   upgradeCost, placeBlockedReason, clampLevel, shieldMsLeft,
+  CAMP_MAX, campLevel, campSpace, campUpgradeCost,
 } from '../../../utils/base';
-import { TROOPS, TROOP_IDS, armySpace, armyCost, armyBlockedReason } from '../../../utils/raid';
+import {
+  TROOPS, TROOP_IDS, armySpace, armyCost, armyBlockedReason,
+  TROOP_MAX_LEVEL, troopLevel, troopStats, troopUpgradeCost,
+} from '../../../utils/raid';
 import {
   listenBase, createBase, saveLayout, buildOrUpgrade, collectVault,
-  findTarget, settleRaid, listenRaidsOnMe,
+  findTarget, settleRaid, listenRaidsOnMe, upgradeTroop, upgradeCamp,
 } from '../../../utils/baseStore';
 import '../golf/css/Golf.css';
 import '../turtle/TurtleTycoon.css';
@@ -211,6 +215,8 @@ export default function TurtleWarfareGame() {
   const space = armySpace(base);
   const used = armyCost(army);
   const armyReason = target ? armyBlockedReason(base, army) : null;
+  const levels = base?.troops || {};
+  const campCost = campUpgradeCost(base);
 
   // ── Render ────────────────────────────────────────────────────────────────
 
@@ -256,7 +262,7 @@ export default function TurtleWarfareGame() {
   if (raiding && target) {
     return (
       <Screen coins={coins} toast={toast} onBack={() => navigate('/home')}>
-        <RaidScreen target={target} army={army} onDone={raidDone} onQuit={endRaid} />
+        <RaidScreen target={target} army={army} levels={levels} onDone={raidDone} onQuit={endRaid} />
       </Screen>
     );
   }
@@ -264,7 +270,7 @@ export default function TurtleWarfareGame() {
   return (
     <Screen coins={coins} toast={toast} onBack={() => navigate('/home')}>
       <div className="tt-tabs">
-        {[['base', 'Base'], ['raid', 'Raid'], ['log', 'Log']].map(([id, label]) => (
+        {[['base', 'Base'], ['troops', 'Troops'], ['raid', 'Raid'], ['log', 'Log']].map(([id, label]) => (
           <button key={id} className={`tt-tab ${tab === id ? 'on' : ''}`}
             onClick={() => setTab(id)}>{label}</button>
         ))}
@@ -385,12 +391,86 @@ export default function TurtleWarfareGame() {
         </>
       )}
 
+      {tab === 'troops' && (
+        <>
+          {/* THE CAMP SITS ABOVE THE TROOPS because it is the upgrade that
+              changes every raid rather than one troop in it, and because a
+              player looking for "how do I bring more" should not have to scroll
+              past four cards to find it. */}
+          <div className="wf-row">
+            <span className="wf-stat">🏕 <b>Camp</b> lvl {campLevel(base)}</span>
+            <span className="wf-stat"><span>{space} army space</span></span>
+            <span className="wf-spacer" />
+            {campCost === null ? (
+              <span style={{ opacity: 0.7, fontSize: '0.74rem' }}>Fully upgraded</span>
+            ) : (
+              <button className="tt-btn" disabled={busy || coins < campCost}
+                onClick={() => run(async () => {
+                  await upgradeCamp(uid, base, coins);
+                  say(`Camp is now level ${campLevel(base) + 1}`);
+                })}>
+                {campSpace({ camp: campLevel(base) + 1 })} space · {n(campCost)} 🪙
+              </button>
+            )}
+          </div>
+
+          <div className="wf-troops">
+            {TROOP_IDS.map(id => {
+              const lvl = troopLevel(levels, id);
+              const now = troopStats(levels, id);
+              // The NEXT level's numbers, shown next to the current ones —
+              // "+25%" is a thing to work out, "90 → 113" is a thing to read.
+              const next = lvl < TROOP_MAX_LEVEL
+                ? troopStats({ ...levels, [id]: lvl + 1 }, id) : null;
+              const cost = troopUpgradeCost(levels, id);
+              return (
+                <div key={id} className="wf-troop-card">
+                  <div className="wf-troop-head">
+                    <span className="wf-troop-icon">{TROOPS[id].icon}</span>
+                    <b>{TROOPS[id].name}</b>
+                    <span className="wf-troop-lvl">lvl {lvl}/{TROOP_MAX_LEVEL}</span>
+                  </div>
+                  <div className="wf-troop-stats">
+                    <span>❤️ {n(now.hp)}{next ? ` → ${n(next.hp)}` : ''}</span>
+                    <span>⚔️ {n(now.dps)}{next ? ` → ${n(next.dps)}` : ''}</span>
+                    <span>{TROOPS[id].housing} sp</span>
+                  </div>
+                  <div className="wf-troop-desc">{TROOPS[id].desc}</div>
+                  {cost === null ? (
+                    <span className="wf-troop-max">Fully upgraded</span>
+                  ) : (
+                    <button className="tt-btn" disabled={busy || coins < cost}
+                      onClick={() => run(async () => {
+                        await upgradeTroop(uid, base, coins, id);
+                        say(`${TROOPS[id].name} is now level ${lvl + 1}`);
+                      })}>
+                      Upgrade · {n(cost)} 🪙
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="tt-note">
+            A level raises a troop&rsquo;s <b>health and its damage together</b> —
+            damage alone gives you an army that still evaporates to a Catapult.
+            Upgrades will not make a raid pay more: loot is the defender&rsquo;s
+            treasury times how much of their base you flattened, and flattening
+            stops at all of it. What levels buy is being able to do that to
+            bases you currently cannot dent. Camp space is the other half — more
+            troops on the field at once, up to {campSpace({ camp: CAMP_MAX })} at
+            camp {CAMP_MAX}.
+          </div>
+        </>
+      )}
+
       {tab === 'raid' && !target && (
         <div className="tt-panel">
           <p style={{ fontSize: '0.8rem', lineHeight: 1.45 }}>
             Find a base about as strong as yours and take what is in its treasury.
-            You get <b>{space}</b> camp space from your Keep — upgrade it to bring
-            more.
+            Your camp holds <b>{space}</b> space — upgrade it on the Troops tab
+            to bring more.
           </p>
           <button className="tt-btn tt-btn-go" disabled={busy} onClick={lookForTarget}>
             Find a base
@@ -417,7 +497,7 @@ export default function TurtleWarfareGame() {
                   disabled={!room}
                   onClick={() => setArmy(a => ({ ...a, [id]: (a[id] || 0) + 1 }))}>
                   <span className="wf-army-icon">{t.icon}</span>
-                  <span>{t.name}</span>
+                  <span>{t.name} <span style={{ opacity: 0.6 }}>lvl {troopLevel(levels, id)}</span></span>
                   <span className="wf-army-left">{count} · {t.housing} sp</span>
                 </button>
               );

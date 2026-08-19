@@ -8,9 +8,11 @@
  */
 import { useNavigate } from 'react-router-dom';
 import {
-  BUILDINGS, BUILD_MENU, GRID, MAX_LEVEL, LOOT_SHARE, SHIELD_MS,
+  BUILDINGS, BUILD_MENU, GRID, MAX_LEVEL, LOOT_SHARE, SHIELD_MS, CAMP_MAX,
 } from '../../../utils/base';
-import { TROOPS, TROOP_IDS, ARMY_SPACE, RAID_MS } from '../../../utils/raid';
+import {
+  TROOPS, TROOP_IDS, ARMY_SPACE, RAID_MS, TROOP_MAX_LEVEL, TROOP_MULT,
+} from '../../../utils/raid';
 import '../golf/css/Golf.css';
 
 export function WarfareRules() {
@@ -92,11 +94,24 @@ export function WarfareRules() {
         get nothing however cleanly you did it, so pick targets that have
         something in them.
       </p>
+      <h3>Troops and the camp</h3>
       <p>
-        Your <strong>Keep</strong> decides how big an army you can bring — from{' '}
-        {ARMY_SPACE[0]} space at level 1 up to {ARMY_SPACE[MAX_LEVEL - 1]} at
-        level {MAX_LEVEL}. It is the one upgrade that improves both halves of the
-        game at once.
+        Every troop upgrades to <strong>level {TROOP_MAX_LEVEL}</strong>, and a
+        level raises its <strong>health and its damage together</strong> — up to{' '}
+        {TROOP_MULT[TROOP_MAX_LEVEL - 1]}× what it started with. Damage on its
+        own just gives you an army that still evaporates to a Catapult.
+      </p>
+      <p>
+        Your <strong>camp</strong> decides how big an army you can bring — from{' '}
+        {ARMY_SPACE[0]} space at level 1 up to {ARMY_SPACE[CAMP_MAX - 1]} at
+        level {CAMP_MAX}. Both live on the Troops tab.
+      </p>
+      <p>
+        <strong>Neither one can make a raid pay more.</strong> Loot is the
+        defender&rsquo;s treasury times how much of their base you flattened, and
+        flattening stops at all of it — so the best army in the game takes what a
+        lucky cheap one takes. What levels buy is doing it to bases you currently
+        cannot dent, and doing it reliably.
       </p>
 
       <h3>Walls</h3>

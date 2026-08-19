@@ -15,7 +15,10 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, act } from '@testing-library/react';
 
-const h = vi.hoisted(() => ({ base: null, coins: 50000, built: [], created: 0, saved: [] }));
+const h = vi.hoisted(() => ({
+  base: null, coins: 50000, built: [], created: 0, saved: [],
+  troopUps: [], campUps: 0, target: null, raidProps: null,
+}));
 
 vi.mock('react-router-dom', () => ({ useNavigate: () => () => {} }));
 vi.mock('../../../firebase', () => ({
@@ -36,8 +39,24 @@ vi.mock('../../../utils/baseStore', () => ({
   buildOrUpgrade: async (uid, base, coins, type, at) => { h.built.push({ type, at }); },
   __esModule: true,
   collectVault: async () => 1234,
-  findTarget: async () => null,
+  findTarget: async () => h.target,
   settleRaid: async () => 0,
+  upgradeTroop: async (uid, base, coins, id) => { h.troopUps.push(id); },
+  upgradeCamp: async () => { h.campUps += 1; },
+}));
+
+/**
+ * The battle itself is stubbed, and only so its PROPS can be read.
+ *
+ * What is being checked through it is the one link in troop upgrades that
+ * cannot be seen: a level bought on the Troops tab has to travel base document
+ * → screen → sim. Every part of that is separately tested and correct, and a
+ * missing prop between them renders a perfectly normal-looking raid fought by
+ * level 1 troops, which nobody would ever notice.
+ */
+vi.mock('../../../pages/games/warfare/RaidScreen', () => ({
+  __esModule: true,
+  default: (props) => { h.raidProps = props; return <div>battle</div>; },
 }));
 
 const { default: TurtleWarfareGame } = await import('../../../pages/games/warfare/TurtleWarfareGame');
@@ -67,6 +86,10 @@ beforeEach(() => {
   h.built = [];
   h.created = 0;
   h.saved = [];
+  h.troopUps = [];
+  h.campUps = 0;
+  h.target = null;
+  h.raidProps = null;
 });
 
 describe('starting out', () => {
@@ -319,6 +342,96 @@ describe('the army picker', () => {
   });
 });
 
+describe('the troops tab', () => {
+  const openTroops = async () => {
+    await draw(<TurtleWarfareGame />);
+    await tapText(/^Troops$/);
+  };
+
+  it('SHOWS EVERY TROOP, ITS LEVEL AND WHAT THE NEXT ONE BUYS', async () => {
+    // A shop that shows a price and not what the price is FOR is a shop nobody
+    // spends in. Both numbers move on an upgrade and both are shown, because
+    // damage without health is an army that hits harder and still evaporates.
+    h.base = { ...started(), troops: { grunt: 2 } };
+    await openTroops();
+    for (const id of R.TROOP_IDS) {
+      expect(body(), `${id} is missing`).toContain(R.TROOPS[id].name);
+      const next = R.troopStats({ ...h.base.troops, [id]: R.troopLevel(h.base.troops, id) + 1 }, id);
+      expect(body(), `${id}'s next health is not shown`)
+        .toContain(next.hp.toLocaleString());
+      expect(body(), `${id}'s next damage is not shown`)
+        .toContain(next.dps.toLocaleString());
+      expect(body(), `${id}'s price drifted from the table`)
+        .toContain(R.troopUpgradeCost(h.base.troops, id).toLocaleString());
+    }
+    expect(body(), "the grunt's bought levels are not shown").toContain('lvl 2');
+  });
+
+  it('BUYS THE TROOP YOU TAPPED, and only that one', async () => {
+    await openTroops();
+    const cards = [...document.querySelectorAll('.wf-troop-card')];
+    expect(cards.length, 'no troop cards at all').toBe(R.TROOP_IDS.length);
+    const i = R.TROOP_IDS.indexOf('archer');
+    await act(async () => {
+      cards[i].querySelector('button').click();
+    });
+    expect(h.troopUps).toEqual(['archer']);
+  });
+
+  it('WILL NOT OFFER AN UPGRADE YOU CANNOT PAY FOR', async () => {
+    // The alternative is a button that takes the tap and comes back "that did
+    // not work", which on a phone is indistinguishable from bad signal.
+    h.coins = 0;
+    await openTroops();
+    const buyable = [...document.querySelectorAll('.wf-troop-card button')]
+      .filter(b => !b.disabled);
+    expect(buyable, 'a broke player was offered an upgrade').toHaveLength(0);
+  });
+
+  it('GROWS THE ARMY FROM THE CAMP, and pays for it there', async () => {
+    h.base = { ...started(), camp: 3 };
+    await openTroops();
+    expect(body(), "the camp's space is not shown")
+      .toContain(String(B.ARMY_SPACE[2]));
+    expect(body(), 'the next camp is not priced')
+      .toContain(B.CAMP_COST[3].toLocaleString());
+    await tapText(new RegExp(`${B.ARMY_SPACE[3]} space`));
+    expect(h.campUps).toBe(1);
+  });
+
+  it('DOES NOT GROW THE ARMY FROM THE KEEP ANY MORE', async () => {
+    // The inverted half. Army space used to hang off the Keep, and a Troops tab
+    // that quietly still read it would look right on a fresh base — where camp
+    // and Keep are both level 1 — and mislead everybody else.
+    const withKeep = { ...started(), camp: 1 };
+    withKeep.layout = withKeep.layout.map(b =>
+      (b.type === 'outpost' ? { ...b, level: B.MAX_LEVEL } : b));
+    expect(R.armySpace(withKeep)).toBe(B.ARMY_SPACE[0]);
+    h.base = withKeep;
+    await openTroops();
+    expect(body(), 'a maxed Keep handed out army space')
+      .not.toContain(String(B.ARMY_SPACE[B.CAMP_MAX - 1]) + ' army space');
+  });
+
+  it('CARRIES THE LEVELS YOU BOUGHT INTO THE BATTLE', async () => {
+    // The link nothing else can see. raid.test.js proves the sim uses levels
+    // and the store proves they are saved; if the screen forgets to hand them
+    // over, every raid is fought at level 1 and looks completely normal.
+    h.base = { ...started(), troops: { brute: 4 }, camp: 2 };
+    h.target = { ...started(), uid: 'them', name: 'Theirs' };
+    await draw(<TurtleWarfareGame />);
+    await tapText(/^Raid$/);
+    await tapText(/find a base/i);
+    await act(async () => {
+      document.querySelector('.wf-army-btn').click();
+    });
+    await tapText(/^Attack$/);
+    expect(h.raidProps, 'the battle never started').toBeTruthy();
+    expect(h.raidProps.levels, 'the battle was handed no troop levels')
+      .toEqual(h.base.troops);
+  });
+});
+
 describe('the rules page', () => {
   it('QUOTES THE GAME, not numbers somebody typed', async () => {
     // The failure this app has already shipped: a rules card advertising a
@@ -338,7 +451,9 @@ describe('the rules page', () => {
     expect(body(), 'the shield length drifted')
       .toContain(`${Math.round(B.SHIELD_MS / 3600000)}-hour`);
     expect(body(), 'the camp space drifted')
-      .toContain(`${R.ARMY_SPACE[B.MAX_LEVEL - 1]}`);
+      .toContain(`${R.ARMY_SPACE[B.CAMP_MAX - 1]}`);
+    expect(body(), 'the top troop level drifted')
+      .toContain(`level ${R.TROOP_MAX_LEVEL}`);
   });
 
   it('IS HONEST ABOUT THE BATTLE NOT BEING POLICED', async () => {

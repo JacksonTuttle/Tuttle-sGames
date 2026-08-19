@@ -25,7 +25,7 @@ const n = (x) => Math.round(x).toLocaleString();
 /** The most sim time one frame may cover, however long the tab was hidden. */
 const MAX_CATCHUP_MS = 1000;
 
-export default function RaidScreen({ target, army, onDone, onQuit }) {
+export default function RaidScreen({ target, army, levels, onDone, onQuit }) {
   const [pick, setPick] = useState(() => TROOP_IDS.find(id => (army?.[id] || 0) > 0) || 'grunt');
   // The sim object is mutated in place a thousand times a raid — rebuilding
   // forty troops and thirty buildings every tick is work a phone does not need
@@ -36,7 +36,10 @@ export default function RaidScreen({ target, army, onDone, onQuit }) {
   // sim in the render body reads the clock, which React counts as impure and
   // is free to re-run at any time — quietly restarting the battle mid-raid.
   // The function form runs exactly once, at mount.
-  const [sim] = useState(() => startRaid(target, army, Date.now() & 0xffff));
+  // `levels` is read ONCE here, at mount, along with everything else about the
+  // battle. Deliberately not a dependency of anything: a troop upgrade landing
+  // mid-raid must not change the numbers of troops already on the field.
+  const [sim] = useState(() => startRaid(target, army, Date.now() & 0xffff, levels));
   const [, setFrame] = useState(0);
   const [finished, setFinished] = useState(null);
   const doneRef = useRef(false);

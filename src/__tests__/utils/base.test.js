@@ -15,6 +15,7 @@
 import { describe, it, expect } from 'vitest';
 import fs from 'fs';
 import * as B from '../../utils/base';
+import { TROOP_COST } from '../../utils/raid';
 
 const HOUR = 3600000;
 
@@ -246,6 +247,26 @@ describe('the numbers firestore.rules has to carry', () => {
     expect(rules, 'the receipt cap drifted').toContain(`get('loot', -1) <= ${B.MAX_LOOT}`);
     expect(body('isWarfareRaidWrite'), 'the base write cap drifted')
       .toContain(`<= ${B.MAX_LOOT}`);
+  });
+
+  it('ADMITS THE MOST EXPENSIVE PURCHASE IN THE GAME, in the debit floor', () => {
+    // The upgrade clause names the largest single debit it will accept, and
+    // EVERY shop in this game goes through it — buildings, troop levels and the
+    // camp. A floor left behind by a new cost table does not refuse a cheat, it
+    // refuses the one purchase a player spent a week saving for, and it refuses
+    // it as a bare "that did not work" with no way to tell it from bad signal.
+    //
+    // This is exactly how it nearly shipped: the floor was the top building
+    // upgrade, and the last Shellbreaker rung is dearer than any building.
+    const biggest = Math.max(
+      ...Object.values(B.BUILDINGS).flatMap(d => d.cost || []),
+      ...Object.values(TROOP_COST).flatMap(c => c),
+      ...B.CAMP_COST,
+    );
+    expect(biggest, 'nothing costs anything — the sweep is empty').toBeGreaterThan(0);
+    const floor = Number(/dCoins >= -(\d+)/.exec(body('isValidWarfareUpgrade'))[1]);
+    expect(floor, `the priciest thing in the game costs ${biggest}`)
+      .toBeGreaterThanOrEqual(biggest);
   });
 
   it('KEEPS THE FORGEABLE NUMBER SMALL, next to what already ships', () => {
