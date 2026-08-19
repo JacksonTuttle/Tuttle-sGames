@@ -389,6 +389,27 @@ export const TICK_MS = 100;
 export const RAID_MS = 120000;
 
 /**
+ * HOW LONG A SHOT STAYS ON SCREEN, in millis.
+ *
+ * The sim used to apply damage silently, which meant the single most common
+ * question about this game was "what is attacking my troops" — a raid looked
+ * like troops walking into a base and evaporating for no visible reason. The
+ * numbers were all correct and none of them were on screen.
+ *
+ * So every shot is now RECORDED as well as applied, and the screen draws a
+ * beam from whatever fired to whatever it hit. Two hundred and fifty millis is
+ * about two and a half ticks: long enough to read on a phone, short enough
+ * that a base with forty towers is a rhythm rather than a solid sheet.
+ *
+ * BOUNDED, and that matters more than it looks. A twelve-hundred-tick raid
+ * with forty defences firing twice a second is tens of thousands of shots; an
+ * array that only ever grows is a phone that gets slower the longer the battle
+ * runs, which is exactly the wrong direction. Expired shots are dropped at the
+ * top of every tick, so what is held is one window's worth.
+ */
+export const SHOT_MS = 250;
+
+/**
  * A small deterministic random, so a test can pin a whole battle.
  *
  * Every roll in this app is injectable for the same reason, and it matters more
@@ -447,6 +468,9 @@ export function startRaid(base, army, seed = 1, levels = null) {
     rng: makeRng(seed),
     over: false,
     events: [],
+    // What fired at what, this instant. Drawn by the screen and dropped as it
+    // ages — see SHOT_MS.
+    shots: [],
   };
 }
 
@@ -645,6 +669,33 @@ export function nextStep(state, from, target) {
 }
 
 /**
+ * Record a shot so the screen can draw it.
+ *
+ * COORDINATES, NOT REFERENCES, and that is the whole trick. Troops move every
+ * tick; a beam that pointed at a live troop object would swing around behind
+ * it for the quarter second it is on screen, which reads as the tower tracking
+ * rather than as a shot that already landed. Frozen at the instant it fired,
+ * it reads as a shot.
+ */
+function recordShot(state, b, def, target, extra = {}) {
+  const c = centreOf(b);
+  state.shots.push({
+    fromId: b.id,
+    x1: c.x, y1: c.y,
+    x2: target.x, y2: target.y,
+    kind: def.targets || 'ground',
+    at: state.t,
+    ...extra,
+  });
+}
+
+/** Mark a troop as having just been hit, so the screen can flash it. */
+function hurt(state, troop, dmg) {
+  troop.hp = Math.max(0, troop.hp - dmg);
+  troop.hitAt = state.t;
+}
+
+/**
  * Can this defence shoot this troop at all?
  *
  * The ground/air split, and it is the single biggest reason the catalogue has
@@ -761,6 +812,8 @@ export function step(state) {
   if (state.over) return state;
   const dt = TICK_MS / 1000;
   state.t += TICK_MS;
+  // Age out what the screen has already had its chance to draw.
+  if (state.shots.length) state.shots = state.shots.filter(x => state.t - x.at < SHOT_MS);
 
   // ── TROOPS ────────────────────────────────────────────────────────────────
   for (const troop of state.troops) {
@@ -842,10 +895,20 @@ export function step(state) {
       let hit = false;
       for (const troop of living) {
         if (!canShoot(d, troop) || dist(centre, troop) > range) continue;
-        troop.hp = Math.max(0, troop.hp - dmg);
+        hurt(state, troop, dmg);
         hit = true;
       }
-      if (hit) b.cooldown = 0.5;
+      // ONE RING, NOT A BEAM PER TROOP. Drawn once with its radius, because
+      // that is what a Bog Vent does — a beam each was tried and fifteen of
+      // them merged into a solid blob that hid the troops it was hitting,
+      // which is worse than the silence it replaced.
+      if (hit) {
+        state.shots.push({
+          fromId: b.id, x1: centre.x, y1: centre.y, x2: centre.x, y2: centre.y,
+          kind: d.targets || 'ground', at: state.t, aura: range,
+        });
+        b.cooldown = 0.5;
+      }
       continue;
     }
 
@@ -867,11 +930,14 @@ export function step(state) {
     b.cooldown = 0.5;
     const dmg = d.dps[lvl - 1] * 0.5;
 
+    // The beam to whatever it aimed at, drawn whatever kind of shot follows.
+    recordShot(state, b, d, mark, d.splash > 0 ? { splash: d.splash } : {});
+
     if (d.splash > 0) {
       // Splash follows the MARK, which is why it beats a clump.
       for (const troop of living) {
         if (canShoot(d, troop) && dist(mark, troop) <= d.splash) {
-          troop.hp = Math.max(0, troop.hp - dmg);
+          hurt(state, troop, dmg);
         }
       }
     } else if (d.chain) {
@@ -882,10 +948,20 @@ export function step(state) {
         .filter(x => x !== mark && canShoot(d, x))
         .sort((a, c) => dist(mark, a) - dist(mark, c))
         .slice(0, d.chain);
-      mark.hp = Math.max(0, mark.hp - dmg);
-      for (const troop of arc) troop.hp = Math.max(0, troop.hp - dmg * 0.5);
+      hurt(state, mark, dmg);
+      let from = mark;
+      for (const troop of arc) {
+        hurt(state, troop, dmg * 0.5);
+        // Arc to arc rather than tower to each, so the picture matches the
+        // mechanic: it jumps along the line, it does not fire three shots.
+        state.shots.push({
+          fromId: b.id, x1: from.x, y1: from.y, x2: troop.x, y2: troop.y,
+          kind: d.targets || 'ground', at: state.t, chain: true,
+        });
+        from = troop;
+      }
     } else {
-      mark.hp = Math.max(0, mark.hp - dmg);
+      hurt(state, mark, dmg);
     }
 
     // A TRAP FIRES ONCE. Marked spent rather than destroyed, because a spent

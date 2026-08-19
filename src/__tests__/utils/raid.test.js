@@ -1153,3 +1153,145 @@ describe('the flags actually do something', () => {
       .toBeGreaterThan(1);
   });
 });
+
+/**
+ * WHAT IS SHOOTING WHAT, which the sim has to record before a screen can draw
+ * it.
+ *
+ * The most-asked question about this game was "what is attacking my troops",
+ * and it was fair: damage was applied silently, so a raid looked like troops
+ * walking into a base and evaporating for no visible reason. Every number was
+ * right and none of them were on screen.
+ *
+ * The failure mode to guard against is not an exception. It is a shot list
+ * that is always empty, or that points at the wrong thing, or that grows
+ * without bound — a battle that gets slower the longer it runs.
+ */
+describe('the shot log the screen draws from', () => {
+  const oneTower = (type) => ({
+    layout: [
+      { type: 'outpost', x: 11, y: 11, level: 1 },
+      { type, x: 5, y: 5, level: B.MAX_LEVEL },
+    ],
+    vault: 0, vaultAt: null,
+  });
+
+  /** Walk a troop in and run until the tower has fired at least once. */
+  const untilShot = (base, troopId, ticks = 400) => {
+    const s = R.startRaid(base, { [troopId]: 4 }, 1);
+    for (let i = 0; i < 4; i++) R.deploy(s, troopId, 5 + i * 0.3, 0.5);
+    for (let i = 0; i < ticks && !s.over && !s.shots.length; i++) R.step(s);
+    return s;
+  };
+
+  it('RECORDS A SHOT AT ALL, from the tower to what it hit', () => {
+    const s = untilShot(oneTower('cannon'), 'grunt');
+    expect(s.shots.length, 'the tower fired and told nobody').toBeGreaterThan(0);
+    const shot = s.shots[0];
+    const tower = s.buildings.find(b => b.type === 'cannon');
+    expect(shot.fromId, 'the shot does not say what fired it').toBe(tower.id);
+    // Aimed from the tower's centre at something on the board.
+    expect(shot.x1).toBeCloseTo(tower.x + 1, 5);
+    expect(shot.y1).toBeCloseTo(tower.y + 1, 5);
+    expect(shot.x2).toBeGreaterThan(0);
+    expect(shot.kind, 'the shot does not say what kind of tower fired it')
+      .toBe(B.BUILDINGS.cannon.targets);
+  });
+
+  it('POINTS AT A TROOP THAT WAS ACTUALLY HURT', () => {
+    // A beam is a claim about cause. One that lands somewhere nothing was hit
+    // is a prettier version of the confusion this exists to remove.
+    const s = untilShot(oneTower('cannon'), 'grunt');
+    const shot = s.shots[0];
+    const near = s.troops.filter(t =>
+      Math.hypot(t.x - shot.x2, t.y - shot.y2) < 1.5);
+    expect(near.length, 'the beam points at empty ground').toBeGreaterThan(0);
+    expect(s.troops.some(t => t.hp < t.maxHp), 'nothing was actually hurt').toBe(true);
+  });
+
+  it('STAMPS THE TROOP THAT WAS HIT, so the screen can flash it', () => {
+    const s = untilShot(oneTower('cannon'), 'grunt');
+    const hit = s.troops.find(t => t.hp < t.maxHp);
+    expect(hit, 'nothing was hit').toBeTruthy();
+    expect(hit.hitAt, 'a hit troop carries no stamp').toBe(s.t);
+  });
+
+  it('DROPS OLD SHOTS RATHER THAN KEEPING EVERY ONE', () => {
+    // A twelve-hundred-tick raid with forty towers firing twice a second is
+    // tens of thousands of shots. An array that only grows is a phone that
+    // gets slower the longer the battle runs, which nobody would report as a
+    // bug — they would report the game as janky.
+    const s = untilShot(oneTower('cannon'), 'grunt');
+    let peak = 0;
+    for (let i = 0; i < 600 && !s.over; i++) {
+      R.step(s);
+      peak = Math.max(peak, s.shots.length);
+      for (const shot of s.shots) {
+        expect(s.t - shot.at, 'a shot outlived its window').toBeLessThan(R.SHOT_MS);
+      }
+    }
+    expect(peak, 'no shots were ever recorded — this proves nothing')
+      .toBeGreaterThan(0);
+    expect(s.shots.length, 'the shot log grew without bound').toBeLessThan(40);
+  });
+
+  it('MARKS A SPLASH SHOT AS ONE, with the radius it covers', () => {
+    const s = untilShot(oneTower('mortar'), 'grunt', 900);
+    expect(s.shots.length, 'the Catapult never fired').toBeGreaterThan(0);
+    expect(s.shots[0].splash, 'a splash shot is drawn as a single beam')
+      .toBe(B.BUILDINGS.mortar.splash);
+  });
+
+  it('DRAWS A CHAIN AS A CHAIN, arc to arc rather than three beams', () => {
+    // LINKED END TO END, and checking that is the whole case. The first draft
+    // only asserted that an arc did not start at the tower — which is still
+    // true if every arc starts at the first troop, i.e. if it is a fan and not
+    // a chain. Breaking the link left it passing.
+    const s = untilShot(oneTower('coilTower'), 'grunt', 900);
+    expect(s.shots.length, 'the Chain Coil never fired').toBeGreaterThan(0);
+    const tick = s.shots[0].at;
+    const volley = s.shots.filter(x => x.at === tick);
+    const arcs = volley.filter(x => x.chain);
+    expect(arcs.length, 'no arc was drawn at all').toBeGreaterThan(1);
+    // The first arc starts where the tower's beam landed...
+    const beam = volley.find(x => !x.chain);
+    expect(beam, 'the chain has no opening shot').toBeTruthy();
+    expect(Math.hypot(arcs[0].x1 - beam.x2, arcs[0].y1 - beam.y2),
+      'the first arc does not start where the shot landed').toBeLessThan(0.01);
+    // ...and each one after it starts where the last one ended.
+    for (let i = 1; i < arcs.length; i++) {
+      expect(Math.hypot(arcs[i].x1 - arcs[i - 1].x2, arcs[i].y1 - arcs[i - 1].y2),
+        `arc ${i} does not start where arc ${i - 1} ended — that is a fan, not a chain`)
+        .toBeLessThan(0.01);
+    }
+  });
+
+  it('DRAWS AN AURA AS ONE RING, carrying the radius it covers', () => {
+    // A BEAM PER TROOP WAS THE FIRST DRAFT and it looked like a bug: fifteen
+    // lines from one vent merged into a solid blob that hid the troops it was
+    // hitting, which is worse than the silence this whole feature replaced.
+    // One ring says the true thing — everything inside this is being hurt —
+    // and the troops flash on their own.
+    const s = untilShot(oneTower('poison'), 'grunt', 900);
+    expect(s.shots.length, 'the Bog Vent never fired').toBeGreaterThan(0);
+    const tick = s.shots[0].at;
+    const volley = s.shots.filter(x => x.at === tick);
+    expect(volley.length, 'the aura was drawn as more than one thing').toBe(1);
+    expect(volley[0].aura, 'the ring carries no radius')
+      .toBe(B.BUILDINGS.poison.range[B.MAX_LEVEL - 1]);
+    // And it still hurt more than one troop, or the ring is a lie.
+    expect(s.troops.filter(t => t.hp < t.maxHp).length,
+      'the Bog Vent only hurt one troop').toBeGreaterThan(1);
+  });
+
+  it('KEEPS THE BATTLE IDENTICAL — the log observes, it does not decide', () => {
+    // The one thing that would make this change dangerous rather than useful:
+    // if recording a shot could alter what the shot did.
+    const a = fight(walledIn(3), { grunt: 6, ram: 2 }, { seed: 42 });
+    const b = fight(walledIn(3), { grunt: 6, ram: 2 }, { seed: 42 });
+    expect(R.destruction(a)).toBe(R.destruction(b));
+    expect(a.t).toBe(b.t);
+    expect(a.troops.map(t => Math.round(t.hp)))
+      .toEqual(b.troops.map(t => Math.round(t.hp)));
+  });
+});

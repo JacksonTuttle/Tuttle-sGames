@@ -16,7 +16,7 @@
  * a 320px phone and a desktop without a second set of numbers.
  */
 import { GRID, BUILDINGS, clampLevel } from '../../../utils/base';
-import { TROOPS } from '../../../utils/raid';
+import { TROOPS, SHOT_MS } from '../../../utils/raid';
 import './css/Warfare.css';
 
 const pc = (n) => `${(n / GRID) * 100}%`;
@@ -25,7 +25,7 @@ const pc = (n) => `${(n / GRID) * 100}%`;
  * A building. `hp`/`maxHp` are only present during a battle, and their absence
  * is what tells the editor from the fight — no separate mode flag to get wrong.
  */
-function Building({ b, selected, onTap, ghost, bad }) {
+function Building({ b, selected, onTap, ghost, bad, firing }) {
   const d = BUILDINGS[b.type];
   if (!d) return null;
   const hurt = typeof b.hp === 'number' && typeof b.maxHp === 'number';
@@ -34,7 +34,7 @@ function Building({ b, selected, onTap, ghost, bad }) {
   return (
     <button
       type="button"
-      className={`wf-b wf-b-${d.kind}${selected ? ' on' : ''}${dead ? ' dead' : ''}${ghost ? ' ghost' : ''}${bad ? ' bad' : ''}`}
+      className={`wf-b wf-b-${d.kind}${selected ? ' on' : ''}${dead ? ' dead' : ''}${ghost ? ' ghost' : ''}${bad ? ' bad' : ''}${firing ? ' firing' : ''}`}
       style={{ left: pc(b.x), top: pc(b.y), width: pc(d.size), height: pc(d.size) }}
       onClick={onTap ? (e) => { e.stopPropagation(); onTap(); } : undefined}
       disabled={!onTap}
@@ -90,15 +90,63 @@ function RangeRing({ b, faint }) {
   );
 }
 
-function Troop({ t }) {
+function Troop({ t, hit }) {
   const d = TROOPS[t.type];
   if (!d || t.hp <= 0) return null;
   const frac = Math.max(0, t.hp / t.maxHp);
   return (
-    <span className="wf-t" style={{ left: pc(t.x), top: pc(t.y) }}>
+    <span className={`wf-t${hit ? ' hit' : ''}`} style={{ left: pc(t.x), top: pc(t.y) }}>
       <span className="wf-t-icon">{d.icon}</span>
       {frac < 1 && <span className="wf-t-hp"><span style={{ width: `${frac * 100}%` }} /></span>}
     </span>
+  );
+}
+
+/**
+ * WHAT IS SHOOTING WHAT, drawn as beams over the board.
+ *
+ * The most-asked question about this game was "what is attacking my troops",
+ * and it was a fair question: the sim applied damage silently, so a raid
+ * looked like troops walking into a base and evaporating for no visible
+ * reason. Every number was right and none of them were on screen.
+ *
+ * AN SVG OVERLAY rather than rotated divs. A beam is a line between two
+ * arbitrary points, which in divs means computing a length and an angle per
+ * shot and getting the transform origin right; in SVG it is two coordinate
+ * pairs. The viewBox is the grid itself, so the same numbers the sim uses go
+ * straight in with no conversion — and a conversion is exactly where a beam
+ * ends up pointing at the wrong troop.
+ */
+function Shots({ shots }) {
+  if (!shots.length) return null;
+  return (
+    <svg className="wf-shots" viewBox={`0 0 ${GRID} ${GRID}`} preserveAspectRatio="none"
+      aria-hidden="true">
+      {shots.map((s, i) => (
+        <g key={`${s.fromId}-${s.at}-${i}`}>
+          {/* An aura is a ring at the tower, not a beam — it hits everything in
+              range at once, and drawing that as one line per troop merged into
+              a blob that hid the troops it was hitting. */}
+          {s.aura ? (
+            <circle className={`wf-shot-aura wf-shot-${s.kind}`}
+              cx={s.x1} cy={s.y1} r={s.aura} />
+          ) : (
+            <>
+              {/* The splash radius, so a Catapult reads as a shell rather than
+                  as a beam that mysteriously hurt four troops. */}
+              {s.splash > 0 && (
+                <circle className={`wf-shot-splash wf-shot-${s.kind}`}
+                  cx={s.x2} cy={s.y2} r={s.splash} />
+              )}
+              <line className={`wf-shot wf-shot-${s.kind}${s.chain ? ' chain' : ''}`}
+                x1={s.x1} y1={s.y1} x2={s.x2} y2={s.y2} />
+              <circle className={`wf-shot-hit wf-shot-${s.kind}`}
+                cx={s.x2} cy={s.y2} r={0.16} />
+            </>
+          )}
+        </g>
+      ))}
+    </svg>
   );
 }
 
@@ -110,13 +158,24 @@ function Troop({ t }) {
  * @param selected  index of the highlighted building
  * @param ghost     a building being placed, drawn semi-transparent
  * @param ghostBad  the ghost is somewhere it cannot go — drawn as a refusal
+ * @param shots     what fired at what this instant, drawn as beams
+ * @param now       the sim clock, for ageing the hit flash
  * @param showRanges draw every defence's reach at once, for planning cover
  * @param deployable draws the edge band you may deploy onto
  */
 export default function BaseGrid({
-  layout = [], troops = [], onCell, onBuilding, selected = -1, ghost = null,
-  ghostBad = false, showRanges = false, deployable = false, label,
+  layout = [], troops = [], shots = [], now = 0, onCell, onBuilding,
+  selected = -1, ghost = null, ghostBad = false, showRanges = false,
+  deployable = false, label,
 }) {
+  // Which towers are mid-shot, so the thing that fired lights up as well as
+  // the beam. Half of "what is attacking me" is finding the tower.
+  const firing = new Set(shots.map(s => s.fromId));
+  // Whether a troop was hit recently is read off the STAMP the sim puts on it,
+  // not off the shot's coordinates. A shot is frozen where it landed and the
+  // troop keeps walking, so matching the two by position is a comparison that
+  // essentially never succeeds — the flash would simply never appear, and
+  // nothing about the code would look wrong.
   // Where a tap landed, in grid coordinates. Read off the element's own box
   // rather than from a stored size, so it stays right through a rotation or a
   // keyboard opening and closing — the two things that resize a phone mid-tap.
@@ -157,11 +216,16 @@ export default function BaseGrid({
             key={`${b.type}-${b.x}-${b.y}-${i}`}
             b={b}
             selected={i === selected}
+            firing={firing.has(b.id)}
             onTap={onBuilding ? () => onBuilding(i) : undefined}
           />
         ))}
         {ghost && <Building b={ghost} ghost bad={ghostBad} />}
-        {troops.map(t => <Troop key={t.id} t={t} />)}
+        {troops.map(t => (
+          <Troop key={t.id} t={t}
+            hit={typeof t.hitAt === 'number' && now - t.hitAt < SHOT_MS} />
+        ))}
+        <Shots shots={shots} />
       </div>
     </div>
   );

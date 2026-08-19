@@ -307,3 +307,48 @@
 .wf-legend .g { color: rgba(255, 176, 92, 1); }
 .wf-legend .a { color: rgba(122, 190, 255, 1); }
 .wf-legend .b { color: rgba(126, 226, 150, 1); }
+
+/* ── What is shooting what ──────────────────────────────────────────────── */
+/* The overlay sits above the buildings and below nothing — a beam that goes
+   behind a tower is a beam whose source you cannot see, which is the entire
+   question this answers. */
+.wf-shots {
+  position: absolute; inset: 0;
+  width: 100%; height: 100%;
+  pointer-events: none;
+  z-index: 6;
+  overflow: visible;
+}
+.wf-shot {
+  stroke-width: 0.09;
+  stroke-linecap: round;
+  opacity: 0.95;
+  filter: drop-shadow(0 0 1px rgba(0, 0, 0, 0.9));
+}
+.wf-shot.chain { stroke-width: 0.06; stroke-dasharray: 0.2 0.12; }
+.wf-shot-aura {
+  fill-opacity: 0.1;
+  stroke-width: 0.07;
+  stroke-opacity: 0.85;
+}
+.wf-shot-hit { opacity: 0.8; }
+.wf-shot-splash { fill-opacity: 0.16; stroke-width: 0.05; stroke-opacity: 0.7; }
+
+/* Same palette as the range rings, so the beam and the ring a player already
+   learned mean the same thing: amber hits the ground, blue hits the air. */
+.wf-shot-ground { stroke: #ffb05c; fill: #ffb05c; }
+.wf-shot-air    { stroke: #7abeff; fill: #7abeff; }
+.wf-shot-both   { stroke: #7ee296; fill: #7ee296; }
+
+/* The tower that fired lights up too. Half of "what is attacking me" is
+   finding the thing doing it. */
+.wf-b.firing {
+  box-shadow: 0 0 0 2px rgba(255, 232, 150, 0.95), 0 0 10px 2px rgba(255, 190, 90, 0.6);
+  z-index: 3;
+}
+/* And the troop that took it flashes, so a hit is legible even when the beam
+   is one of thirty on screen. */
+.wf-t.hit {
+  background: rgba(255, 90, 90, 0.85);
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.9);
+}

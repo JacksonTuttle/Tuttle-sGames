@@ -842,6 +842,37 @@ describe('spin fuzz + return-rate sanity', () => {
     const N = 120000;
     const rtps = [];
 
+    // ── A FIXED SAMPLE, and why ───────────────────────────────────────────
+    //
+    // This ran on Math.random and failed about one run in six. Not because the
+    // machine is anywhere near paying out what it takes — the measured return
+    // sits between 0.91 and 0.96 across every stake — but because of the
+    // FLATNESS check at the bottom. One stake sampling hot and another cold on
+    // the same run is enough to push their ratio past the bound, on a
+    // difference that is noise rather than an edge.
+    //
+    // A guard that reddens one deploy in six is a guard people learn to
+    // re-run, and this project has already been bitten by exactly that.
+    //
+    // So the dice are pinned. A million spins across eight stakes is a real
+    // measurement whether or not it is a fresh one — the strength here is the
+    // sample size, not re-rolling it every run. The seed is arbitrary and
+    // fixed; if a re-tune ever pushes the return up, this fails as loudly as
+    // it did before, and it fails the same way every time.
+    const realRandom = Math.random;
+    let seed = 0x5eed1234;
+    Math.random = () => {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      return seed / 4294967296;
+    };
+    try {
+      runTheHouse();
+    } finally {
+      Math.random = realRandom;
+    }
+
+    function runTheHouse() {
+
     // Fifteen cells, each independently a diamond. The top tier needs five of
     // them, which is far too rare to SAMPLE — one hit priced at a 25,000,000
     // pot is 40% of the turnover of a run this size, so counting hits made this
@@ -907,6 +938,7 @@ describe('spin fuzz + return-rate sanity', () => {
     const hi = Math.max(...rtps.map(r => r.rtp));
     expect(hi / lo, `edge varies too much across stakes: ${JSON.stringify(rtps)}`)
       .toBeLessThan(1.2);
+    }
   }, 240000);
 
   it('SCALES DIAMOND ODDS SO JACKPOT VALUE PER COIN IS FLAT', () => {

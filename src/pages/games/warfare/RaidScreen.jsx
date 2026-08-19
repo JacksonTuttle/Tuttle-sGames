@@ -110,6 +110,8 @@ export default function RaidScreen({ target, army, levels, onDone, onQuit }) {
       <BaseGrid
         layout={sim.buildings}
         troops={sim.troops}
+        shots={sim.shots}
+        now={sim.t}
         onCell={onCell}
         deployable
         label={`${target.name || 'Enemy base'} — tap the edge to send ${TROOPS[pick].name}s in`}
@@ -128,9 +130,19 @@ export default function RaidScreen({ target, army, levels, onDone, onQuit }) {
         ))}
       </div>
 
+      {/* The key for the beams. Without it the colours are decoration; with it
+          a player can see at a glance that the thing killing their fliers is
+          the blue one, which is the question this was all for. */}
+      <div className="wf-legend">
+        <span className="g">Shooting ground</span>
+        <span className="a">Shooting air</span>
+        <span className="b">Shoots both</span>
+      </div>
+
       <div className="wf-row">
         <span style={{ fontSize: '0.72rem', opacity: 0.75 }}>
-          Troops you do not send are wasted — the raid ends when the last one falls.
+          Beams show what is firing and at whom. Troops you do not send are
+          wasted — the raid ends when the last one falls.
         </span>
         <span className="wf-spacer" />
         <button className="tt-btn" onClick={finish}>End raid</button>
