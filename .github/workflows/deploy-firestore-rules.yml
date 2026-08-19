@@ -48,6 +48,14 @@ concurrency:
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    # A HUNG RUN IS WORSE THAN A FAILED ONE, and this workflow had no bound at
+    # all — so GitHub's six-hour default applied. A run that wedged on the test
+    # step sat there for hours holding the concurrency group, which means the
+    # thing actually stalled was every subsequent rules deploy, and the only
+    # signal anybody got was a spinner. Twenty-five minutes is seven times the
+    # suite's usual three and a half, so an honest slow runner still finishes;
+    # anything past that is wedged and should say so in logs somebody can read.
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
 
@@ -74,6 +82,7 @@ jobs:
       # file that has drifted from the catalogue is exactly what must not
       # reach production, so a failure here stops the deploy.
       - name: Run tests
+        timeout-minutes: 15
         run: npm run test:run
 
       # The suite above reads firestore.rules as TEXT. It catches a client and
