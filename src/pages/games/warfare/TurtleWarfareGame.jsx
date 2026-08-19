@@ -669,7 +669,11 @@ export default function TurtleWarfareGame() {
 
       {tab === 'raid' && target && (
         <>
-          <BaseGrid layout={layoutOf(target)} label={`${target.name || 'Enemy base'} — what you are up against`} />
+          {/* CONCEALED, like the battle itself. Scouting a base and seeing
+              every trap on it would make the raid screen's concealment
+              pointless — you would simply memorise them here first. */}
+          <BaseGrid layout={layoutOf(target)} conceal
+            label={`${target.name || 'Enemy base'} — what you are up against`} />
           <div className="wf-row">
             <span className="wf-stat">💰 up to <b>{n(Math.floor(vaultNow(target) * 0.5))}</b> 🪙</span>
             <span className="wf-spacer" />

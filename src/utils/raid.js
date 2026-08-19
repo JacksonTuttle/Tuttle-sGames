@@ -475,7 +475,17 @@ export function startRaid(base, army, seed = 1, levels = null) {
 }
 
 /** Everything still standing. */
-const alive = (s) => s.buildings.filter(b => b.hp > 0);
+/**
+ * What is left that is worth anything.
+ *
+ * WALLS DO NOT COUNT, for the same reason they do not count toward destruction
+ * — and leaving them in here was the other half of that change, missed at the
+ * time. A raid that had flattened every real building went on running for the
+ * rest of its two minutes while the troops chewed through sixty bricks that
+ * were worth nothing, because the end condition asked whether ANY building
+ * still stood. The player had already won and was watching a demolition.
+ */
+const alive = (s) => s.buildings.filter(b => b.hp > 0 && b.kind !== 'wall');
 
 /**
  * Put a troop on the field.
@@ -532,7 +542,13 @@ export function pickTarget(troop, buildings) {
   // exact opposite of the one thing she is for. It is also why a Grunt would
   // dismantle a decorative wall in the corner while the Headquarters stood.
   const real = standing.filter(b => b.kind !== 'wall');
-  const pool = preferred.length ? preferred : (real.length ? real : standing);
+  // NO FALLBACK ONTO WALLS. It used to end `: standing`, so once every real
+  // building was down the whole army turned on the brickwork — which scores
+  // nothing, ends nothing, and is the last thing a player who has just won
+  // wants to sit through. With nothing worth hitting there is no target, and
+  // the end condition above closes the raid on the same tick.
+  const pool = preferred.length ? preferred : real;
+  if (!pool.length) return null;
   let best = null;
   let bestD = Infinity;
   for (const b of pool) {
@@ -992,6 +1008,8 @@ export function step(state) {
 
   const anyLeft = state.troops.some(x => x.hp > 0)
     || TROOP_IDS.some(id => state.reserve[id] > 0);
+  // Nothing left that scores, nobody left to send, or the clock. A base of
+  // nothing but walls ends instantly, which is right: there is nothing in it.
   if (state.t >= RAID_MS || !alive(state).length || !anyLeft) state.over = true;
   return state;
 }

@@ -14,6 +14,7 @@
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, act } from '@testing-library/react';
+import fs from 'fs';
 
 const h = vi.hoisted(() => ({
   base: null, coins: 50000, built: [], created: 0, saved: [],
@@ -601,6 +602,61 @@ describe('how upgraded a building looks', () => {
       .toContain(B.tierName(sel.level, sel.type));
     expect(body(), 'it does not say when the look changes')
       .toContain(`new look at ${B.nextTierAt(sel.level, sel.type)}`);
+  });
+});
+
+describe('traps a raider cannot see', () => {
+  /** A base with one trap on it, at a Headquarters high enough to own one. */
+  const withTrap = () => {
+    const trapType = B.BUILD_MENU.find(t => B.BUILDINGS[t].once);
+    const b = atHq(B.MAX_LEVEL);
+    b.layout = [...b.layout, { type: trapType, x: 0, y: 0, level: 5 }];
+    return { base: b, trapType };
+  };
+
+  it('DRAWS YOUR OWN TRAPS ON YOUR OWN BASE', () => {
+    // The inverted half first, because "hide traps" implemented carelessly
+    // hides them from their owner too — and a defender who cannot see their
+    // own traps cannot lay a base out around them.
+    return (async () => {
+      const { base, trapType } = withTrap();
+      h.base = base;
+      await draw(<TurtleWarfareGame />);
+      const drawn = [...document.querySelectorAll('.wf-b')]
+        .map(el => el.getAttribute('aria-label'));
+      expect(drawn.some(l => l?.startsWith(B.BUILDINGS[trapType].name)),
+        'the editor hid a trap from the player who placed it').toBe(true);
+    })();
+  });
+
+  it('HIDES THEM WHEN YOU ARE SCOUTING SOMEBODY ELSE', async () => {
+    // The Raid tab shows the base you are about to attack. Seeing every trap
+    // here would make the battle's concealment pointless — you would simply
+    // memorise them first.
+    const { base, trapType } = withTrap();
+    h.base = atHq(B.MAX_LEVEL);
+    h.target = { ...base, uid: 'them', name: 'Theirs' };
+    await draw(<TurtleWarfareGame />);
+    await tapText(/^Raid$/);
+    await tapText(/find a base/i);
+    const drawn = [...document.querySelectorAll('.wf-b')]
+      .map(el => el.getAttribute('aria-label'));
+    expect(drawn.length, 'the target base drew nothing at all').toBeGreaterThan(0);
+    expect(drawn.some(l => l?.startsWith(B.BUILDINGS[trapType].name)),
+      'a raider could see exactly where the traps were').toBe(false);
+    // And the rest of the base is still on show — hiding everything would
+    // pass the line above and make scouting useless.
+    expect(drawn.some(l => l?.startsWith('Headquarters')),
+      'it hid the whole base, not just the traps').toBe(true);
+  });
+
+  it('CONCEALS IN THE BATTLE ITSELF', () => {
+    // Read off the source, because the battle screen is stubbed in this file —
+    // its own rendering is covered by the sim tests. What matters here is that
+    // it asks for concealment at all.
+    const raid = fs.readFileSync('src/pages/games/warfare/RaidScreen.jsx', 'utf8');
+    expect(raid, 'the battle draws a stranger\'s base without concealing it')
+      .toMatch(/<BaseGrid[\s\S]*?conceal[\s\S]*?\/>/);
   });
 });
 

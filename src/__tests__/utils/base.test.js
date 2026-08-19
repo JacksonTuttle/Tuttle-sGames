@@ -516,3 +516,100 @@ describe('the look of an upgraded building', () => {
     }
   });
 });
+
+describe('traps a raider cannot see', () => {
+  const trap = B.BUILDING_IDS.find(t => B.BUILDINGS[t].once);
+  const notTrap = B.BUILDING_IDS.find(t => B.BUILDINGS[t].kind === 'defence' && !B.BUILDINGS[t].once);
+
+  it('HAS TRAPS TO HIDE IN THE FIRST PLACE', () => {
+    // Every case below is about a building with `once`. If none existed they
+    // would all pass while checking nothing.
+    expect(trap, 'nothing in the catalogue is a trap').toBeTruthy();
+    expect(notTrap).toBeTruthy();
+  });
+
+  it('HIDES AN UNSPRUNG TRAP ON SOMEBODY ELSE’S BASE', () => {
+    // A Pit Trap you can see is a Pit Trap you walk around, which makes it an
+    // expensive decoration. The whole of a trap is that it is unknown.
+    expect(B.isConcealed({ type: trap }, true)).toBe(true);
+    expect(B.isConcealed({ type: notTrap }, true),
+      'a Bolt Tower was hidden too').toBe(false);
+  });
+
+  it('NEVER HIDES ANYTHING ON YOUR OWN BASE', () => {
+    // You placed them. A defender who could not find their own traps could not
+    // lay a base out around them, and would buy the same one twice.
+    for (const type of B.BUILDING_IDS) {
+      expect(B.isConcealed({ type }, false), `${type} vanished from its owner`)
+        .toBe(false);
+    }
+  });
+
+  it('REVEALS A TRAP THE MOMENT IT GOES OFF, or comes down', () => {
+    // The payoff: the attacker learns where it was by standing on it.
+    expect(B.isConcealed({ type: trap, spent: true }, true)).toBe(false);
+    expect(B.isConcealed({ type: trap, hp: 0, maxHp: 100 }, true)).toBe(false);
+    expect(B.isConcealed({ type: trap, hp: 50, maxHp: 100 }, true),
+      'a trap that had merely been shot at gave itself away').toBe(true);
+  });
+
+  it('COPES WITH A BUILDING IT HAS NEVER HEARD OF', () => {
+    expect(B.isConcealed(null, true)).toBe(false);
+    expect(B.isConcealed({ type: 'deathray' }, true)).toBe(false);
+  });
+});
+
+describe('how many walls a Headquarters hands out', () => {
+  it('GIVES A REAL HANDFUL PER UPGRADE, not a trickle', () => {
+    // Four a level through the middle of the game is not enough to rearrange
+    // anything, so a Headquarters upgrade never changed how a base was laid
+    // out. Every step has to be worth doing something with.
+    const row = B.HQ_LIMITS.wall;
+    for (let i = 1; i < row.length; i++) {
+      expect(row[i] - row[i - 1], `Headquarters ${i + 1} adds too few walls`)
+        .toBeGreaterThanOrEqual(2);
+    }
+    // And the early ones, where a base has room to use them, are generous.
+    expect(row[1] - row[0], 'the first upgrade barely adds a wall')
+      .toBeGreaterThanOrEqual(8);
+  });
+
+  it('FITS ON THE BOARD FOR MOST OF THE CLIMB', () => {
+    // A limit you cannot physically place is not a limit, it is a lie. The
+    // allowance has to fit alongside everything that level allows for most of
+    // the ladder — the top is deliberately tight, see below.
+    const cellsAt = (hq) => Object.entries(B.HQ_LIMITS)
+      .filter(([t]) => t !== 'wall')
+      .reduce((s, [t, row]) => s + row[hq - 1] * B.BUILDINGS[t].size ** 2, 0);
+    for (let hq = 1; hq <= 11; hq++) {
+      const free = B.GRID * B.GRID - cellsAt(hq);
+      expect(free, `Headquarters ${hq} cannot fit the walls it allows`)
+        .toBeGreaterThanOrEqual(B.HQ_LIMITS.wall[hq - 1]);
+    }
+  });
+
+  it('IS TIGHT AT THE TOP ON PURPOSE, but not absurdly so', () => {
+    // At the very top, walls and towers compete for floor space and that is
+    // the intended decision. It stops being a decision if the shortfall is so
+    // large the allowance is meaningless — which is what a limit raised
+    // without looking at the board would produce.
+    const cells = Object.entries(B.HQ_LIMITS)
+      .filter(([t]) => t !== 'wall')
+      .reduce((s, [t, row]) => s + row[B.MAX_LEVEL - 1] * B.BUILDINGS[t].size ** 2, 0);
+    const free = B.GRID * B.GRID - cells;
+    const allowed = B.HQ_LIMITS.wall[B.MAX_LEVEL - 1];
+    expect(free, 'a maxed base has no room for walls at all')
+      .toBeGreaterThan(allowed / 2);
+    expect(allowed, 'the wall allowance is not actually tight at the top')
+      .toBeGreaterThan(free);
+  });
+
+  it('NEVER ALLOWS MORE THAN THE CATALOGUE, which layoutOf enforces', () => {
+    // layoutOf drops anything past BUILDINGS[type].max, so a gate that allowed
+    // more would let a player buy walls that silently vanish.
+    for (const [type, row] of Object.entries(B.HQ_LIMITS)) {
+      expect(row[B.MAX_LEVEL - 1], `${type} is gated above its own catalogue max`)
+        .toBeLessThanOrEqual(B.BUILDINGS[type].max);
+    }
+  });
+});

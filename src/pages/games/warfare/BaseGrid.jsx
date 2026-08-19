@@ -15,7 +15,9 @@
  * Everything is positioned in PERCENTAGES of the grid, so the same markup fits
  * a 320px phone and a desktop without a second set of numbers.
  */
-import { GRID, BUILDINGS, clampLevel, tierOf, maxLevelOf } from '../../../utils/base';
+import {
+  GRID, BUILDINGS, clampLevel, tierOf, maxLevelOf, isConcealed,
+} from '../../../utils/base';
 import { TROOPS, SHOT_MS } from '../../../utils/raid';
 import './css/Warfare.css';
 
@@ -164,6 +166,7 @@ function Shots({ shots }) {
  * @param selected  index of the highlighted building
  * @param ghost     a building being placed, drawn semi-transparent
  * @param ghostBad  the ghost is somewhere it cannot go — drawn as a refusal
+ * @param conceal   hide traps that have not gone off — see isHidden
  * @param shots     what fired at what this instant, drawn as beams
  * @param now       the sim clock, for ageing the hit flash
  * @param showRanges draw every defence's reach at once, for planning cover
@@ -172,7 +175,7 @@ function Shots({ shots }) {
 export default function BaseGrid({
   layout = [], troops = [], shots = [], now = 0, onCell, onBuilding,
   selected = -1, ghost = null, ghostBad = false, showRanges = false,
-  deployable = false, label,
+  conceal = false, deployable = false, label,
 }) {
   // Which towers are mid-shot, so the thing that fired lights up as well as
   // the beam. Half of "what is attacking me" is finding the tower.
@@ -208,7 +211,8 @@ export default function BaseGrid({
             reach, and every ring is under every building rather than under its
             own — otherwise a big ring paints over the towers beside it. */}
         {showRanges && layout.map((b, i) => (
-          <RangeRing key={`ring-${b.type}-${b.x}-${b.y}-${i}`} b={b} faint />
+          isConcealed(b, conceal) ? null
+            : <RangeRing key={`ring-${b.type}-${b.x}-${b.y}-${i}`} b={b} faint />
         ))}
         {!showRanges && selected >= 0 && layout[selected] && (
           <RangeRing b={layout[selected]} />
@@ -218,13 +222,15 @@ export default function BaseGrid({
             once — the useful half being the one that is not true. */}
         {ghost && !ghostBad && <RangeRing b={ghost} />}
         {layout.map((b, i) => (
-          <Building
-            key={`${b.type}-${b.x}-${b.y}-${i}`}
-            b={b}
-            selected={i === selected}
-            firing={firing.has(b.id)}
-            onTap={onBuilding ? () => onBuilding(i) : undefined}
-          />
+          isConcealed(b, conceal) ? null : (
+            <Building
+              key={`${b.type}-${b.x}-${b.y}-${i}`}
+              b={b}
+              selected={i === selected}
+              firing={firing.has(b.id)}
+              onTap={onBuilding ? () => onBuilding(i) : undefined}
+            />
+          )
         ))}
         {ghost && <Building b={ghost} ghost bad={ghostBad} />}
         {troops.map(t => (

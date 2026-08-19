@@ -376,7 +376,13 @@ export const BUILDINGS = {
 
   wall: {
     id: 'wall', name: 'Wall', kind: 'wall', icon: '🧱', size: 1,
-    max: 60,
+    // NINETY, up from sixty, and the ladder below hands them out faster too.
+    // Ninety is more than a single ring around anything — it is a ring plus
+    // compartments, which is the layout decision walls are for. It also does
+    // not fit alongside one of every defence a Headquarters 15 allows, and
+    // that is the point: bricks or towers is a choice, and a base that could
+    // have both would only ever have one shape.
+    max: 90,
     hp: ladder(300, 46000),
     desc: 'Does nothing except stand in the way. That is the entire job — and it does not stop anything that flies.',
     cost: ladder(30, 260000),
@@ -456,6 +462,28 @@ export function nextTierAt(level, type) {
   }
   return null;
 }
+
+/**
+ * A TRAP YOU CANNOT SEE UNTIL IT GOES OFF.
+ *
+ * A Pit Trap you can see is a Pit Trap you walk around, which makes it a very
+ * expensive decoration — the whole of a trap is that it is unknown. So on
+ * somebody ELSE'S base a trap that has not fired is not drawn at all.
+ *
+ * NEVER ON YOUR OWN BASE. You placed them, so you get to see them: a defender
+ * who could not find their own traps could not lay a base out around them, and
+ * would buy the same one twice.
+ *
+ * It stops hiding the moment it is spent or destroyed, which is the payoff —
+ * the attacker learns where it was by standing on it.
+ *
+ * A MODEL RULE RATHER THAN A RENDERING ONE, which is why it lives here. It has
+ * to hold in every place a stranger's base is drawn — the battle and the scout
+ * screen both — and a predicate that lived in one component would be
+ * reimplemented, slightly differently, in the other.
+ */
+export const isConcealed = (b, conceal) =>
+  !!conceal && !!BUILDINGS[b?.type]?.once && !b.spent && !(b.hp <= 0);
 
 /** Hit points for one building at its level. */
 export function buildingHp(b) {
@@ -598,7 +626,11 @@ export const HQ_LIMITS = {
   outpost:      [   1,  1,  1,  1,  1,  1,  1,  1,  1,  1,  1,  1,  1,  1,  1],
   vault:        [   1,  1,  2,  2,  2,  2,  2,  2,  2,  2,  2,  2,  2,  2,  2],
   mine:         [   2,  2,  3,  4,  4,  4,  4,  4,  4,  4,  4,  4,  4,  4,  4],
-  wall:         [  10, 16, 22, 26, 30, 34, 38, 42, 46, 48, 51, 54, 56, 58, 60],
+  // Walls arrive in real handfuls rather than a trickle — the old ladder gave
+  // four a level through the middle of the game, which is not enough to
+  // rearrange anything, so a Headquarters upgrade never changed how a base was
+  // laid out. Ten at a time early is a new compartment each level.
+  wall:         [  14, 24, 34, 42, 50, 56, 62, 68, 72, 76, 80, 83, 86, 88, 90],
 
   // Ground, cheapest first. Something new every level or two, and never so
   // much at once that a Headquarters upgrade is a shopping list nobody reads.

@@ -1851,12 +1851,12 @@ service cloud.firestore {
         && request.auth.uid == uid
         && request.resource.data.get('vault', 0) >= 0
         && request.resource.data.get('vault', 0) <= 30000
-        // A base can hold 120 buildings at Headquarters 15 — sixty walls and
+        // A base can hold 150 buildings at Headquarters 15 — ninety walls and
         // sixty everything else. The cap is a sanity bound on document size,
         // not a game rule: the game rule is HQ_LIMITS, which a rule cannot see
         // because it would have to count each type separately and this file
         // has a thousand-expression budget to live inside.
-        && request.resource.data.get('layout', []).size() <= 130
+        && request.resource.data.get('layout', []).size() <= 160
         // A shield cannot be granted to yourself — it is what a RAIDER leaves
         // behind, and a self-served one would make a base unraidable for ever.
         && request.resource.data.get('shieldUntil', timestamp.date(1970, 1, 1))

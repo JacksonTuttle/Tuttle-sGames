@@ -113,6 +113,7 @@ export default function RaidScreen({ target, army, levels, onDone, onQuit }) {
         shots={sim.shots}
         now={sim.t}
         onCell={onCell}
+        conceal
         deployable
         label={`${target.name || 'Enemy base'} — tap the edge to send ${TROOPS[pick].name}s in`}
       />

@@ -635,14 +635,23 @@ const maxedBase = () => {
   for (const [type, row] of byType) place(type, row[B.MAX_LEVEL - 1]);
 
   // The ring, which is what anybody who has upgraded this far builds.
+  // The ring first, then the allowance is spent on inner compartments — which
+  // is what somebody with ninety walls actually builds, and what makes the
+  // limit worth raising. Ringing the board only uses forty-four of them, so a
+  // fixture that stopped there would have quietly tested the OLD wall count
+  // however high the limit went.
   let walls = 0;
   const want = B.HQ_LIMITS.wall[B.MAX_LEVEL - 1];
-  for (let i = 1; i < B.GRID - 1 && walls < want; i++) {
-    for (const [x, y] of [[i, 1], [i, B.GRID - 2], [1, i], [B.GRID - 2, i]]) {
-      if (walls >= want || !fits('wall', x, y)) continue;
-      put('wall', x, y);
-      walls += 1;
-    }
+  const wall = (x, y) => {
+    if (walls >= want || !fits('wall', x, y)) return;
+    put('wall', x, y);
+    walls += 1;
+  };
+  for (let i = 1; i < B.GRID - 1; i++) {
+    for (const [x, y] of [[i, 1], [i, B.GRID - 2], [1, i], [B.GRID - 2, i]]) wall(x, y);
+  }
+  for (let y = 2; y <= B.GRID - 3 && walls < want; y++) {
+    for (let x = 2; x <= B.GRID - 3 && walls < want; x++) wall(x, y);
   }
   return { layout, vault: B.MAX_VAULT, vaultAt: Date.now() };
 };
@@ -1293,5 +1302,88 @@ describe('the shot log the screen draws from', () => {
     expect(a.t).toBe(b.t);
     expect(a.troops.map(t => Math.round(t.hp)))
       .toEqual(b.troops.map(t => Math.round(t.hp)));
+  });
+});
+
+describe('a raid that has already won', () => {
+  /** A base with a little worth taking and a lot of brickwork around it. */
+  const wallHeavy = () => {
+    const layout = [{ type: 'outpost', x: 6, y: 6, level: 1 },
+      { type: 'mine', x: 6, y: 8, level: 1 }];
+    for (let i = 2; i <= B.GRID - 3; i++) {
+      layout.push({ type: 'wall', x: i, y: 2, level: B.MAX_LEVEL });
+      layout.push({ type: 'wall', x: i, y: B.GRID - 3, level: B.MAX_LEVEL });
+      layout.push({ type: 'wall', x: 2, y: i, level: B.MAX_LEVEL });
+      layout.push({ type: 'wall', x: B.GRID - 3, y: i, level: B.MAX_LEVEL });
+    }
+    return { layout, vault: 0, vaultAt: null };
+  };
+
+  it('STOPS THE MOMENT THERE IS NOTHING LEFT WORTH HITTING', () => {
+    // The waste this removes. Walls do not count toward destruction — that has
+    // been true since they stopped being the scoreboard — but the END
+    // condition still asked whether ANY building stood, walls included. So a
+    // raid that had flattened every real building at forty seconds ran the
+    // other eighty while the troops chewed sixty bricks worth nothing. The
+    // player had already won and was watching a demolition.
+    const s = R.startRaid(wallHeavy(), { hawk: 12 }, 7,
+      Object.fromEntries(R.TROOP_IDS.map(id => [id, R.TROOP_MAX_LEVEL])));
+    // Fliers, so the walls are not in the way and this measures the ending
+    // rather than the breaking-in.
+    for (let i = 0; i < 12; i++) R.deploy(s, 'hawk', 1 + i * 0.4, 0.5);
+    let ticks = 0;
+    while (!s.over && ticks < 5000) { R.step(s); ticks++; }
+
+    expect(R.destruction(s), 'the army did not finish the job').toBe(1);
+    expect(s.t, 'the raid ran on after everything worth hitting was down')
+      .toBeLessThan(R.RAID_MS);
+    expect(s.buildings.some(b => b.kind === 'wall' && b.hp > 0),
+      'it demolished the walls anyway').toBe(true);
+  });
+
+  it('LEAVES WALLS STANDING AT A HUNDRED PER CENT', () => {
+    // Stated on its own because it is the promise: a wall never has to come
+    // down for the score, only to get past.
+    const s = R.startRaid(wallHeavy(), { hawk: 12 }, 7,
+      Object.fromEntries(R.TROOP_IDS.map(id => [id, R.TROOP_MAX_LEVEL])));
+    for (let i = 0; i < 12; i++) R.deploy(s, 'hawk', 1 + i * 0.4, 0.5);
+    let ticks = 0;
+    while (!s.over && ticks < 5000) { R.step(s); ticks++; }
+    const standing = s.buildings.filter(b => b.kind === 'wall' && b.hp > 0).length;
+    const total = s.buildings.filter(b => b.kind === 'wall').length;
+    expect(R.stars(s)).toBe(3);
+    expect(standing, 'every wall had to come down for three stars')
+      .toBeGreaterThan(total / 2);
+  });
+
+  it('GIVES A TROOP NOTHING TO HIT WHEN ONLY WALLS ARE LEFT', () => {
+    // The targeting half. pickTarget used to fall back to `standing`, which
+    // includes walls, so the whole army turned on the brickwork.
+    const s = R.startRaid(wallHeavy(), { grunt: 1 }, 1);
+    R.deploy(s, 'grunt', 0.5, 0.5);
+    for (const b of s.buildings) if (b.kind !== 'wall') b.hp = 0;
+    expect(R.pickTarget(s.troops[0], s.buildings),
+      'a troop went looking for a wall to knock down').toBeNull();
+  });
+
+  it('STILL SENDS A RAM AT A WALL, which is its entire job', () => {
+    // The inverted half, and it matters: "never target a wall" would break the
+    // one troop whose whole purpose is targeting walls.
+    const s = R.startRaid(wallHeavy(), { ram: 1 }, 1);
+    R.deploy(s, 'ram', 0.5, 0.5);
+    expect(R.pickTarget(s.troops[0], s.buildings)?.kind,
+      'the Battering Ram stopped wanting walls').toBe('wall');
+  });
+
+  it('STILL BREAKS A WALL THAT IS IN THE WAY', () => {
+    // And the other inverted half: not targeting walls must not mean walking
+    // through them. A sealed ring still has to come down for anyone on foot.
+    const s = R.startRaid(walledIn(1), { grunt: 8 }, 1);
+    for (let i = 0; i < 8; i++) R.deploy(s, 'grunt', 0.5 + i * 0.5, 0.5);
+    let ticks = 0;
+    while (!s.over && ticks < 5000) { R.step(s); ticks++; }
+    expect(s.buildings.some(b => b.kind === 'wall' && b.hp <= 0),
+      'nobody broke into a sealed base').toBe(true);
+    expect(R.destruction(s), 'they never reached the core').toBe(1);
   });
 });
