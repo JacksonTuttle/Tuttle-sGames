@@ -301,12 +301,19 @@ export default function TurtleTycoonGame() {
     const prize = spinWheel();
     setBusy(true);
     try {
-      await spinRush(uid, turtle, prize.hours);
+      // WHAT CAME OFF, not what was won — and they are not always the same
+      // number. A six-hour prize on a trip with two hours left takes the two
+      // hours and finishes it, which is correct and was never said out loud:
+      // the panel announced "6 hours off his trip" and the trip went to zero,
+      // so a player checking the clock saw a number that did not match. It was
+      // reported as the wheel doing nothing at all.
+      const was = turtle.quest?.ms || 0;
+      const left = await spinRush(uid, turtle, prize.hours);
       // Tagged with the trip it was won on. The panel hides itself once the
       // spin is spent, so the result has to outlive that — but only for THIS
       // quest: without the tag, a turtle sent straight back out would show the
       // last quest's prize again over a wheel that cannot be spun.
-      setSpin({ ...prize, questAt: stampMs(turtle.quest?.startedAt) });
+      setSpin({ ...prize, took: Math.max(0, was - left), questAt: stampMs(turtle.quest?.startedAt) });
       setSpinning(true);
     } catch (e) { say(e?.message || 'Could not spin'); }
     setBusy(false);
@@ -1032,7 +1039,21 @@ function DailyWheel({ turtle, now, busy, spin, spinning, onSpin, onSettled }) {
       <SpinWheel result={spin} spinning={spinning} onSettled={onSettled} />
       {spin && !spinning ? (
         <div className="tt-spin-won">
-          <b>{spin.hours} hour{spin.hours === 1 ? '' : 's'}</b> off his trip.
+          {/* THE PRIZE, AND THEN WHAT IT WAS WORTH HERE. A wheel that announces
+              six hours and takes two is not wrong — two is all there was — but
+              a player who reads the first number and then looks at the clock
+              has been told something that did not happen.
+
+              A MINUTE OF SLACK, because the two numbers are measured a moment
+              apart: the prize is chosen, then the write computes what is left
+              from the clock as it is by then. Without it, a two-hour prize on a
+              trip with two hours to run reports itself as clamped over three
+              seconds of drift — a caveat about nothing, on the common case. */}
+          <b>{spin.hours} hour{spin.hours === 1 ? '' : 's'}</b>
+          {typeof spin.took === 'number' && spin.took < spin.hours * 3600000 - 60000
+            ? <> — more than the trip had left. The last <b>{human(spin.took)}</b> came
+              off and he is home.</>
+            : <> off his trip.</>}
         </div>
       ) : (
         <div className="tt-note">

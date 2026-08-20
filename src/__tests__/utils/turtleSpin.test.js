@@ -150,6 +150,81 @@ describe('what a prize is worth on a given trip', () => {
 });
 
 /**
+ * WHAT THE WHEEL TAKES OFF, versus what it says it took off.
+ *
+ * REPORTED: "6 hours off the trip but it didn't take any time off." The guess
+ * that came with it was that the prize was ignored for being larger than the
+ * time left. It is not — rushMs clamps to whatever remains and takes ALL of it,
+ * which is the right thing and is tested below.
+ *
+ * What was actually wrong is quieter and is the reason the report reads the way
+ * it does: the panel announced the WHEEL's number and nothing else. A six-hour
+ * prize on a trip with two hours left correctly takes two hours and finishes
+ * the trip — and a player who reads "6 hours off his trip" and then looks at
+ * the clock has been told something that did not happen.
+ *
+ * So the pair that matters is (prize announced, time actually removed), and the
+ * screen has to be able to tell them apart. See the reward line in DailyWheel.
+ */
+describe('a prize larger than the trip has left', () => {
+  const HOURS = (h) => h * HOUR;
+  /** A turtle `left` from home on a 24-hour road. */
+  const nearlyHome = (left) => out({
+    quest: { tier: 'epic', startedAt: at(24 * HOUR - left), ms: 24 * HOUR },
+  });
+
+  it('TAKES EVERYTHING THAT IS LEFT, rather than ignoring the prize', () => {
+    // The guess in the report, refuted. If this ever became true the wheel
+    // would silently do nothing on exactly the trips a player most wants it on.
+    const t = nearlyHome(HOURS(2));
+    expect(s.rushMs(t, 6), 'the prize was ignored for being too big').toBeGreaterThan(0);
+    expect(s.rushMs(t, 6)).toBe(HOURS(2));
+  });
+
+  it('LEAVES THE TRIP DUE, never negative', () => {
+    // A negative length is a quest that ended before it started, and every
+    // clock in the game reads off that number.
+    for (const left of [HOURS(0.1), HOURS(2), HOURS(5.9)]) {
+      const t = nearlyHome(left);
+      const next = s.rushedQuestMs(t, 6);
+      expect(next).toBeGreaterThanOrEqual(0);
+      expect(next, 'the trip is not actually finished').toBe(24 * HOUR - left);
+    }
+  });
+
+  it('NEVER TAKES MORE THAN THE PRIZE on a long trip', () => {
+    // The other side. A twelve-hour prize must not finish a twenty-four hour
+    // road just because the clamp exists.
+    const t = nearlyHome(HOURS(20));
+    expect(s.rushMs(t, 6)).toBe(HOURS(6));
+    expect(s.rushedQuestMs(t, 6)).toBe(24 * HOUR - HOURS(6));
+  });
+
+  it('IS DISTINGUISHABLE FROM A FULL PRIZE, which is what the screen needs', () => {
+    // The screen decides its wording by comparing what came off against the
+    // prize. If those were ever equal in the clamped case there would be no way
+    // to tell a player the truth.
+    const clamped = nearlyHome(HOURS(2));
+    expect(s.rushMs(clamped, 6)).toBeLessThan(HOURS(6));
+    const full = nearlyHome(HOURS(20));
+    expect(s.rushMs(full, 6)).toBe(HOURS(6));
+  });
+
+  it('never asks for a drop the rules would refuse, at any remaining time', () => {
+    // The clamp interacts with the rules' twelve-hour ceiling, and the case
+    // that matters is the biggest prize on the longest road.
+    for (const left of [HOURS(0.5), HOURS(6), HOURS(13), HOURS(23)]) {
+      for (const p of s.SPIN_PRIZES) {
+        const t = nearlyHome(left);
+        const drop = (t.quest.ms) - s.rushedQuestMs(t, p.hours);
+        expect(drop, `${p.hours}h with ${left / HOUR}h left`).toBeLessThanOrEqual(s.MAX_SPIN_MS);
+        expect(drop).toBeGreaterThanOrEqual(0);
+      }
+    }
+  });
+});
+
+/**
  * WHEN THE PANEL IS ON SCREEN AT ALL.
  *
  * The rule is now the simple one — it is there exactly when the wheel can be

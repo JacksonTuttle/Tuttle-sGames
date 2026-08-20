@@ -66,7 +66,14 @@ vi.mock('../../utils/turtle', async (importOriginal) => {
     markAttempt: async () => { h.calls.push(['attempt']); },
     prestigeTurtle: async () => { h.calls.push(['prestige']); return 1; },
     spendArtifact: async (uid, t, id) => { h.calls.push(['artifact', id]); return { id }; },
-    spinRush: async (uid, t, hours) => { h.calls.push(['spin', hours]); return 1; },
+    // The REAL clamp, so the wording on screen is driven by what the model
+    // would actually take off rather than by a made-up number. A stub that
+    // always returned a full reduction could never show the clamped case, which
+    // is the case that was reported.
+    spinRush: async (uid, t, hours) => {
+      h.calls.push(['spin', hours]);
+      return realSpin.rushedQuestMs(t, hours);
+    },
     resolveEscape: async (uid, t, misses) => {
       h.calls.push(['escape', misses]);
       return { freed: misses !== null, coins: misses !== null ? 90000 : 0, tier: real.tierById('epic'), misses };
@@ -868,6 +875,55 @@ describe('the daily wheel', () => {
     await waitForPrize();
     expect(won().textContent).toMatch(new RegExp(`^${written} hours?`));
     expect(document.querySelector('.tt-spin'), 'the prize vanished before it was read').toBeTruthy();
+  }, 20000);
+
+  /**
+   * REPORTED: "6 hours off the trip but it didn't take any time off."
+   *
+   * The maths was right — a six-hour prize on a trip with two hours left takes
+   * the two hours and finishes it. The PANEL was not: it announced the wheel's
+   * number and nothing else, so a player read "6 hours off his trip", looked at
+   * a clock that had moved by two, and reasonably concluded the wheel had done
+   * nothing.
+   */
+  it('SAYS WHAT ACTUALLY CAME OFF when the prize is bigger than the trip', async () => {
+    // FORTY-FIVE MINUTES LEFT, which is less than the smallest prize on the
+    // wheel — so whatever it lands on, the clamped case is the one under test
+    // and the assertion below has no branch to hide in.
+    const START = Date.now() - (24 * HOUR_MS - 45 * 60000);
+    h.turtle = turtle({
+      quest: { tier: 'epic', startedAt: { toMillis: () => START }, ms: 24 * HOUR_MS },
+    });
+    render(<TurtleTycoonGame />);
+    await waitFor(() => expect(screen.getByText('Spin')).toBeTruthy());
+    fireEvent.click(screen.getByText('Spin'));
+    await waitFor(() => expect(h.calls.some(c => c[0] === 'spin')).toBe(true));
+    await waitForPrize();
+
+    const hours = h.calls.find(c => c[0] === 'spin')[1];
+    const text = won().textContent;
+    // The prize is still named — it is what the wheel landed on, and hiding it
+    // would be a different lie.
+    expect(text, 'the prize it landed on is not mentioned').toMatch(new RegExp(`${hours} hour`));
+    expect(text, `announced ${hours}h on a trip with 45m left and said nothing about it`)
+      .toMatch(/more than the trip had left/i);
+    expect(text, 'it does not say he is home').toMatch(/home/i);
+  }, 20000);
+
+  it('SAYS THE PLAIN THING when the whole prize fits', async () => {
+    // The common case must not gain a caveat it does not need.
+    const START = Date.now() - 2 * HOUR_MS;                     // 22 hours left
+    h.turtle = turtle({
+      quest: { tier: 'epic', startedAt: { toMillis: () => START }, ms: 24 * HOUR_MS },
+    });
+    render(<TurtleTycoonGame />);
+    await waitFor(() => expect(screen.getByText('Spin')).toBeTruthy());
+    fireEvent.click(screen.getByText('Spin'));
+    await waitFor(() => expect(h.calls.some(c => c[0] === 'spin')).toBe(true));
+    await waitForPrize();
+    expect(won().textContent).toMatch(/off his trip/);
+    expect(won().textContent, 'it warned about a clamp that did not happen')
+      .not.toMatch(/more than the trip had left/i);
   }, 20000);
 
   it('DOES NOT CARRY A PRIZE OVER ONTO THE NEXT TRIP', async () => {
