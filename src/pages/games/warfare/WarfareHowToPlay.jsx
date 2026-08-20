@@ -65,6 +65,28 @@ export function WarfareRules() {
         things becomes available at once.
       </p>
 
+      <h3>Edit mode</h3>
+      <p>
+        Everything you do to your own base — build, upgrade, move, remove — happens
+        in <strong>Edit base</strong>, the button under the board on the Base tab.
+        It is its own screen, with the board pinned at the top and the build tray
+        under it, so what you are placing and where it is going are never on
+        different screens.
+      </p>
+      <p>
+        <strong>Building takes two taps.</strong> The first shows a ghost where it
+        would go, at its real size, with the ring showing how far it would shoot
+        and any blind spot underneath it; the second buys it. The tray stays
+        armed afterwards, so a row of walls is tap-tap, tap-tap.
+      </p>
+      <p>
+        <strong>Moving lands on one tap</strong>, because it costs nothing and you
+        can always move it back — select a building, tap <strong>Move</strong>, then
+        tap where it goes. Removing is free as well and gives nothing back: it is
+        a layout tool, not a way to turn buildings into coins. The Headquarters can
+        be moved like anything else.
+      </p>
+
       <h3>Building</h3>
       <table className="golf-card-table">
         <thead>

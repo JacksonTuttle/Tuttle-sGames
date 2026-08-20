@@ -380,3 +380,99 @@
 /* A firing tower and a selected one both override the frame glow, so neither
    is hidden behind a gold one. */
 .wf-b.firing, .wf-b.on { animation: none; }
+
+/* ── EDIT MODE ───────────────────────────────────────────────────────────────
+   The board and the tools on one screen.
+
+   THE STICKY BLOCK IS THE WHOLE FEATURE. Building used to mean scrolling down
+   to a tray under the grid, tapping a wall, scrolling back up to the board,
+   tapping twice, and scrolling down again for the next one — the two halves of
+   every action a swipe apart. Here the board and the action bar are pinned and
+   the tray scrolls underneath them, so what you picked and where it is going
+   are never on different screens.
+
+   `top: 0` against the page scroller rather than a height calculation: the
+   header above this is not a fixed height on every device, and a wrong offset
+   would leave the board either clipped or floating. */
+.wf-edit-top {
+  position: sticky; top: 0; z-index: 5;
+  padding: 0 0 6px;
+  /* A DELIBERATE PANEL RATHER THAN A MATCH. The screen behind this is a
+     gradient running from sky to jungle, so there is no single colour that
+     could sit under a sticky bar without being wrong somewhere down the
+     scroll. A dark translucent slab with a blur behind it reads as a toolbar
+     floating over the board instead of as a failed colour match — and it has
+     to be opaque enough on its own, because backdrop-filter is the part a
+     browser is allowed not to have. */
+  background: rgba(14, 34, 40, 0.94);
+  backdrop-filter: blur(8px);
+  box-shadow: 0 6px 14px rgba(0, 0, 0, 0.35);
+}
+.wf-edit-bar {
+  display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+  padding: 6px 2px 8px;
+  font-size: 0.8rem;
+}
+.wf-edit-bar b { color: var(--wf-gold, #f0cf8c); }
+/* `.tt-btn` is a full-width block by default — every other screen in the game
+   stacks its buttons — so in a toolbar they each take a row of their own and
+   push the board off the bottom. */
+.wf-edit-bar .tt-btn {
+  flex: 0 0 auto; width: auto;
+  min-height: 0; padding: 6px 11px; font-size: 0.72rem;
+}
+.wf-edit-hq {
+  font-size: 0.68rem; font-weight: 700; opacity: 0.7;
+  padding: 2px 7px; border-radius: 999px;
+  border: 1px solid rgba(232, 213, 169, 0.25);
+}
+
+/* ONE BAR, AND IT KEEPS ITS HEIGHT. It used to be three rows that appeared and
+   disappeared under the board, so every tap shoved everything below them up or
+   down — which on a phone means the tray you were aiming at moves as you reach
+   for it. A minimum height costs a few pixels and buys a board that does not
+   jump. */
+.wf-edit-act {
+  display: flex; align-items: center; gap: 7px; flex-wrap: wrap;
+  min-height: 40px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  border: 1.5px solid rgba(240, 207, 140, 0.35);
+  background: rgba(240, 207, 140, 0.1);
+  font-size: 0.76rem;
+}
+.wf-edit-act b { color: var(--wf-gold, #f0cf8c); }
+.wf-edit-act .tt-btn {
+  flex: 0 0 auto; width: auto;
+  min-height: 0; padding: 6px 11px; font-size: 0.72rem;
+}
+.wf-edit-what { display: inline-flex; align-items: baseline; gap: 4px; flex-wrap: wrap; }
+.wf-edit-hint { opacity: 0.72; font-size: 0.73rem; }
+
+/* Two rows of tray on a phone rather than one long horizontal scroll: at 58px
+   a tile, one row shows five of twenty-four, and a tray you have to swipe
+   through is the thing this screen exists to stop. */
+.wf-edit-tray {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(66px, 1fr));
+  gap: 6px;
+  overflow-x: visible;
+  padding-top: 8px;
+}
+.wf-edit-tray .wf-tray-btn { min-width: 0; width: 100%; }
+
+/* THE BOARD IS CAPPED BY THE VIEWPORT HEIGHT, not only by its width.
+   A square board on a 390px phone is 390px tall, and with the toolbar and the
+   action bar above it that leaves the tray below the fold — which is the exact
+   problem this screen exists to solve, reintroduced by geometry. `52vh` keeps
+   the board, the bar and two rows of tray on one screen on a small phone, and
+   `min()` means a wide screen still stops at the normal 460px rather than
+   growing a board nobody asked for. */
+.wf-edit-top .wf-grid-wrap {
+  /* 100% FIRST, and it is not redundant. A board capped only by `52vh` is
+     439px tall AND WIDE on a 390px phone — it is square — so it pushes the
+     whole edit block past the viewport and takes the toolbar and the tray off
+     the right-hand edge with it. The width cap has to be in the same min(). */
+  max-width: min(100%, 460px, 52vh);
+  margin-inline: auto;
+}

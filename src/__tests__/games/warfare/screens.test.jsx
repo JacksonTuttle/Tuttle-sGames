@@ -91,6 +91,27 @@ const draw = async (node) => {
   await act(async () => {});
   return out;
 };
+
+/**
+ * Draw the game and go into EDIT MODE, which is where building now happens.
+ *
+ * It used to happen on the Base tab, underneath the treasury row, the shield
+ * row and the Headquarters panel, with the tray BELOW the grid — so the board
+ * and the thing you were placing were never on screen together. Editing is now
+ * its own screen, the way a raid and a replay already are.
+ *
+ * Every test that BUILDS goes through here rather than through draw(), which
+ * is the honest version of what a player does: the tray is not on the Base tab
+ * any more, and a test that could still find it there would be testing a
+ * screen nobody sees.
+ */
+const drawEditing = async (node = <TurtleWarfareGame />) => {
+  const out = await draw(node);
+  const btn = [...document.querySelectorAll('button')].find(b => /Edit base/.test(b.textContent));
+  expect(btn, 'there is no way into edit mode from the Base tab').toBeTruthy();
+  await act(async () => { btn.click(); });
+  return out;
+};
 const body = () => document.body.textContent;
 /** Pixels per grid cell in the mocked board. Taps are computed from this and
  *  from GRID rather than from a literal 120, which is what silently aimed
@@ -120,6 +141,12 @@ const tapCell = async (gx, gy) => {
  * a tower would shoot until you had been raided for it.
  */
 const placeAt = async (gx, gy) => { await tapCell(gx, gy); await tapCell(gx, gy); };
+/** Select the building at layout index `i` by tapping its own tile. */
+const selectTile = async (i) => {
+  const tiles = [...document.querySelectorAll('.wf-b')];
+  expect(tiles[i], `there is no building tile at index ${i}`).toBeTruthy();
+  await act(async () => { tiles[i].click(); });
+};
 const tapText = async (re) => {
   const btn = [...document.querySelectorAll('button')].find(b => re.test(b.textContent));
   expect(btn, `no button matching ${re}`).toBeTruthy();
@@ -169,7 +196,7 @@ describe('the base tab', () => {
   it('PRICES THE TRAY FROM THE CATALOGUE, not from a second list', async () => {
     // A tray with its own numbers is a shop quoting prices the till does not
     // charge — and the till is buildOrUpgrade, which reads base.js.
-    await draw(<TurtleWarfareGame />);
+    await drawEditing();
     const tray = [...document.querySelectorAll('.wf-tray-btn')];
     // WHAT IS BUYABLE PLUS WHAT IS NEXT, not all twenty-four. At Headquarters
     // 2 the other eighteen are padlocks a player would have to swipe past to
@@ -197,7 +224,7 @@ describe('the base tab', () => {
   it('PLACES A BUILDING WHERE YOU TAP, and tells the store which one', async () => {
     // The whole editor in one path: pick from the tray, tap the grid, and a
     // real build reaches the store with the coordinates you chose.
-    await draw(<TurtleWarfareGame />);
+    await drawEditing();
     await tapText(/Wall/);
     await placeAt(0, 0);
     expect(h.built, 'the tap never reached the store').toHaveLength(1);
@@ -209,7 +236,7 @@ describe('the base tab', () => {
     // THE POINT OF THE WHOLE CHANGE. One tap used to buy the building, so a
     // two-million-coin tower was bought by feel: no footprint, no reach, and no
     // way back. The first tap now shows a ghost and spends nothing.
-    await draw(<TurtleWarfareGame />);
+    await drawEditing();
     await tapText(/Wall/);
     await tapCell(0, 0);
     expect(h.built, 'the first tap bought something').toHaveLength(0);
@@ -219,7 +246,7 @@ describe('the base tab', () => {
   });
 
   it('MOVES THE GHOST RATHER THAN BUYING TWO, when you aim somewhere else', async () => {
-    await draw(<TurtleWarfareGame />);
+    await drawEditing();
     await tapText(/Wall/);
     await tapCell(0, 0);
     await tapCell(0, 3);
@@ -233,7 +260,7 @@ describe('the base tab', () => {
     // The other half of the feedback: you could not tell how big a thing was
     // until it was on the board and paid for.
     h.base = atHq(B.MAX_LEVEL);
-    await draw(<TurtleWarfareGame />);
+    await drawEditing();
     await tapText(/Bolt Tower/);
     await tapCell(0, 0);
     const ghost = document.querySelector('.wf-b.ghost');
@@ -246,7 +273,7 @@ describe('the base tab', () => {
 
   it('SHOWS THE REACH OF WHAT YOU ARE PLACING, before you pay for it', async () => {
     h.base = atHq(B.MAX_LEVEL);
-    await draw(<TurtleWarfareGame />);
+    await drawEditing();
     await tapText(/Bolt Tower/);
     await tapCell(0, 0);
     const ring = document.querySelector('.wf-range');
@@ -258,7 +285,7 @@ describe('the base tab', () => {
   });
 
   it('SAYS A SPOT IS BLOCKED BEFORE YOU COMMIT, not after', async () => {
-    await draw(<TurtleWarfareGame />);
+    await drawEditing();
     await tapText(/Wall/);
     const hq = B.layoutOf(h.base).find(b => b.type === B.HQ_TYPE);
     await tapCell(hq.x, hq.y);
@@ -271,10 +298,10 @@ describe('the base tab', () => {
   });
 
   it('COMMITS FROM THE BUTTON TOO, for a thumb that cannot reach the grid', async () => {
-    await draw(<TurtleWarfareGame />);
+    await drawEditing();
     await tapText(/Wall/);
     await tapCell(0, 0);
-    await tapText(/Build here/);
+    await tapText(/^Build ·/);
     expect(h.built, 'the confirm button did not build').toHaveLength(1);
   });
 
@@ -293,7 +320,7 @@ describe('the base tab', () => {
   });
 
   it('REFUSES A SPOT THAT IS TAKEN, and says so', async () => {
-    await draw(<TurtleWarfareGame />);
+    await drawEditing();
     await tapText(/Wall/);
     // Aimed at the Headquarters, wherever newBase actually puts it.
     const hq = B.layoutOf(h.base).find(b => b.type === B.HQ_TYPE);
@@ -304,7 +331,7 @@ describe('the base tab', () => {
 
   it('WILL NOT SPEND COINS YOU DO NOT HAVE', async () => {
     h.coins = 0;
-    await draw(<TurtleWarfareGame />);
+    await drawEditing();
     await tapText(/Wall/);
     await placeAt(0, 0);
     expect(h.built).toHaveLength(0);
@@ -338,7 +365,12 @@ describe('moving a building', () => {
       grid.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: cx, clientY: cy }));
     });
   };
-  /** Aim, then confirm — a move commits on the second tap, like a build. */
+  /**
+   * A MOVE COMMITS ON THE FIRST TAP now — see the one-tap-moves block. The
+   * second tap is harmless (nothing is armed by then, so it just deselects)
+   * and is kept so these tests read as what a player does rather than as a
+   * count of taps: what they assert is where the building ended up.
+   */
   const moveTo = async (cx, cy) => { await tapGrid(cx, cy); await tapGrid(cx, cy); };
   /** Select the building at layout index `i` by tapping its own tile. */
   const selectBuilding = async (i) => {
@@ -349,14 +381,14 @@ describe('moving a building', () => {
   it('OFFERS A MOVE ON ANY BUILDING, the Headquarters included', async () => {
     // Where the thing everybody is aiming at sits is the single biggest
     // decision in a layout, so it would be an odd one to freeze.
-    await draw(<TurtleWarfareGame />);
+    await drawEditing();
     const keep = B.layoutOf(h.base).findIndex(b => b.type === 'outpost');
     await selectBuilding(keep);
     expect(body(), 'the Headquarters cannot be moved').toMatch(/Move/);
   });
 
   it('MOVES IT WHERE YOU TAP, and charges nothing for it', async () => {
-    await draw(<TurtleWarfareGame />);
+    await drawEditing();
     const i = B.layoutOf(h.base).findIndex(b => b.type === 'cannon');
     await selectBuilding(i);
     await tapText(/^Move$/);
@@ -370,7 +402,7 @@ describe('moving a building', () => {
   it('LEAVES EVERY OTHER BUILDING WHERE IT WAS', async () => {
     // A move that rewrites the layout is one keystroke from a move that
     // reorders or drops something, and nothing on screen would show it.
-    await draw(<TurtleWarfareGame />);
+    await drawEditing();
     const before = B.layoutOf(h.base);
     const i = before.findIndex(b => b.type === 'mine');
     await selectBuilding(i);
@@ -398,7 +430,7 @@ describe('moving a building', () => {
     // nothing. What is wanted is a square that is free ONLY because the
     // building being moved is discounted, and both halves are asserted so this
     // cannot quietly become a test of an ordinary empty cell.
-    await draw(<TurtleWarfareGame />);
+    await drawEditing();
     const layout = B.layoutOf(h.base);
     const i = layout.findIndex(b => b.type === 'cannon');
     const b = layout[i];
@@ -418,7 +450,7 @@ describe('moving a building', () => {
   });
 
   it('REFUSES A SPOT SOMETHING ELSE IS ON, and says so', async () => {
-    await draw(<TurtleWarfareGame />);
+    await drawEditing();
     const layout = B.layoutOf(h.base);
     const i = layout.findIndex(b => b.type === 'mine');
     const keep = layout.find(b => b.type === 'outpost');
@@ -431,7 +463,7 @@ describe('moving a building', () => {
   });
 
   it('REFUSES A SPOT THAT HANGS OFF THE GRID', async () => {
-    await draw(<TurtleWarfareGame />);
+    await drawEditing();
     const i = B.layoutOf(h.base).findIndex(b => b.type === 'cannon');
     await selectBuilding(i);
     await tapText(/^Move$/);
@@ -444,7 +476,7 @@ describe('moving a building', () => {
   });
 
   it('CAN BE CANCELLED, and then the grid is not a destination picker', async () => {
-    await draw(<TurtleWarfareGame />);
+    await drawEditing();
     const i = B.layoutOf(h.base).findIndex(b => b.type === 'cannon');
     await selectBuilding(i);
     await tapText(/^Move$/);
@@ -457,7 +489,7 @@ describe('moving a building', () => {
     // The two modes look alike on screen and are different transactions — one
     // costs coins and adds, the other is free and moves. Leaving a move armed
     // under a tray selection is how a tap does the wrong one.
-    await draw(<TurtleWarfareGame />);
+    await drawEditing();
     const i = B.layoutOf(h.base).findIndex(b => b.type === 'cannon');
     await selectBuilding(i);
     await tapText(/^Move$/);
@@ -465,6 +497,148 @@ describe('moving a building', () => {
     await placeAt(0, 0);
     expect(h.saved, 'the move was still armed under a build').toHaveLength(0);
     expect(h.built, 'the build did not happen either').toHaveLength(1);
+  });
+});
+
+/**
+ * EDIT MODE.
+ *
+ * Reported as building being hard work. Nothing about it was WRONG — every tap
+ * did what it said — but the tray sat below the grid under a treasury row, a
+ * shield row and the Headquarters panel, so the board and the thing you were
+ * placing were never on screen together. Pick a wall, scroll up, tap, tap,
+ * scroll down, pick another.
+ *
+ * These are the properties that make it a fix rather than a rearrangement:
+ * there is one way in, editing is not still lying around on the Base tab, and
+ * the board and the tray come out on the same screen.
+ */
+describe('edit mode', () => {
+  it('IS THE ONLY PLACE THE BUILD TRAY LIVES', async () => {
+    // Two ways to edit is worse than one hard way — a player who finds the old
+    // one never discovers the good one, and the two drift.
+    await draw(<TurtleWarfareGame />);
+    expect(document.querySelectorAll('.wf-tray-btn'), 'the tray is still on the Base tab')
+      .toHaveLength(0);
+    await drawEditing();
+    expect(document.querySelectorAll('.wf-tray-btn').length,
+      'edit mode has no tray').toBeGreaterThan(0);
+  });
+
+  it('PUTS THE BOARD AND THE TRAY ON ONE SCREEN', async () => {
+    // The whole point. Not a layout preference: this is the thing that was
+    // reported, and a test that only checked the tray exists would pass with
+    // the tray back below three panels of something else.
+    await drawEditing();
+    expect(document.querySelector('.wf-edit-top .wf-grid'),
+      'the board is not in the pinned block').toBeTruthy();
+    expect(document.querySelector('.wf-edit-tray'), 'there is no tray').toBeTruthy();
+    // And nothing between them but the one action bar.
+    const top = document.querySelector('.wf-edit-top');
+    expect(top.querySelector('.wf-edit-act'), 'the action bar is not with the board')
+      .toBeTruthy();
+    expect(top.querySelector('.wf-hq'), 'the Headquarters panel followed us in').toBeNull();
+  });
+
+  it('LEAVES THE TREASURY AND THE HEADQUARTERS BEHIND', async () => {
+    // Everything that is not editing is gone. On a phone those three panels
+    // are the difference between the board being on screen and not.
+    await drawEditing();
+    expect(document.querySelector('.wf-hq'), 'the Headquarters panel is still here').toBeNull();
+    expect(body()).not.toMatch(/Collect/);
+  });
+
+  it('COMES BACK OUT, and forgets what you were holding', async () => {
+    await drawEditing();
+    await tapText(/Wall/);
+    await tapText(/^Done$/);
+    expect(document.querySelector('.wf-hq'), 'Done did not return to the Base tab').toBeTruthy();
+    // Back in, nothing is armed — a wall still selected from last time would
+    // turn the next two stray taps into a purchase.
+    //
+    // TWO TAPS, not one. One tap only ever aims, so a single tap buys nothing
+    // whether the tray is armed or not — which is exactly the shape of test
+    // that passes while the thing it names is broken.
+    await tapText(/Edit base/);
+    await tapCell(1, 1);
+    await tapCell(1, 1);
+    expect(h.built, 'it was still holding a wall from before').toHaveLength(0);
+  });
+
+  it('IS IN THE RULES, because a control that moved has to be findable', async () => {
+    // The rules page has gone stale on this app before — three rules shipped
+    // that a player could not read anywhere. Editing moving to its own screen
+    // is exactly the kind of change that leaves a rules page describing a
+    // screen nobody sees any more.
+    const { container } = await draw(<WarfareRules />);
+    const text = container.textContent;
+    expect(text, 'the rules never mention edit mode').toMatch(/Edit base/);
+    expect(text, 'the rules do not say a build takes two taps').toMatch(/two taps/i);
+    expect(text, 'the rules do not say a move takes one').toMatch(/one tap/i);
+  });
+
+  it('STILL SHOWS THE BASE ON THE BASE TAB', async () => {
+    // Moving the editing out must not take the board with it — the Base tab is
+    // where you look at what you own and check what your defences cover.
+    await draw(<TurtleWarfareGame />);
+    expect(document.querySelectorAll('.wf-b').length)
+      .toBe(B.layoutOf(h.base).length);
+  });
+});
+
+/**
+ * A MOVE LANDS ON ONE TAP, and a build still takes two.
+ *
+ * The difference is what the confirm step is FOR. A build spends coins, so the
+ * ghost is a chance to see a 2x2's real footprint and its real reach before
+ * paying. A move spends nothing and is undone by moving it back, so a confirm
+ * there was a tap charging for nothing.
+ */
+describe('one-tap moves', () => {
+  const armMove = async () => {
+    await drawEditing();
+    const i = B.layoutOf(h.base).findIndex(b => b.type === 'cannon');
+    await selectTile(i);
+    await tapText(/^Move$/);
+    return i;
+  };
+
+  it('MOVES ON THE FIRST TAP, with no confirm', async () => {
+    await armMove();
+    await tapCell(1, 12);
+    expect(h.saved, 'the move needed a second tap').toHaveLength(1);
+    const moved = h.saved[0].find(b => b.type === 'cannon');
+    expect([moved.x, moved.y]).toEqual([1, 12]);
+  });
+
+  it('STILL TAKES TWO TAPS TO BUY SOMETHING', async () => {
+    // The other half, and the reason this is not just "fewer taps everywhere":
+    // a build is the one that costs money, and the ghost is what stops it
+    // being bought by feel.
+    await drawEditing();
+    await tapText(/Wall/);
+    await tapCell(1, 12);
+    expect(h.built, 'the first tap bought it').toHaveLength(0);
+    await tapCell(1, 12);
+    expect(h.built).toHaveLength(1);
+  });
+
+  it('REFUSES AN IMPOSSIBLE SQUARE RATHER THAN LANDING ON IT', async () => {
+    // Landing on the first tap is only safe because it cannot land somewhere
+    // illegal. Without this, one-tap moves would be one-tap mistakes.
+    await armMove();
+    const hq = B.layoutOf(h.base).find(b => b.type === B.HQ_TYPE);
+    await tapCell(hq.x, hq.y);
+    expect(h.saved, 'it dropped a tower on top of the Headquarters').toHaveLength(0);
+    expect(body()).toMatch(/already|room|there/i);
+  });
+
+  it('leaves the move armed after a refusal, so the next tap still works', async () => {
+    await armMove();
+    const hq = B.layoutOf(h.base).find(b => b.type === B.HQ_TYPE);
+    await tapCell(hq.x, hq.y);
+    await tapCell(1, 12);
+    expect(h.saved, 'a refused tap cancelled the move').toHaveLength(1);
   });
 });
 
@@ -604,7 +778,7 @@ describe('how upgraded a building looks', () => {
   });
 
   it('SAYS THE TIER IN WORDS, and when it changes next', async () => {
-    await draw(<TurtleWarfareGame />);
+    await drawEditing();
     const i = B.layoutOf(h.base).findIndex(b => b.type === 'cannon');
     const tiles = [...document.querySelectorAll('.wf-b')];
     await act(async () => { tiles[i].click(); });
@@ -706,7 +880,7 @@ describe('the Headquarters panel', () => {
     // Shown and locked, not hidden. A player who cannot see the Catapult does
     // not know it exists, so the upgrade that unlocks it buys them nothing they
     // were looking forward to.
-    await draw(<TurtleWarfareGame />);
+    await drawEditing();
     const locked = [...document.querySelectorAll('.wf-tray-btn')]
       .filter(b => b.className.includes('locked'));
     expect(locked.length, 'nothing in the tray is gated at HQ 1').toBeGreaterThan(0);
