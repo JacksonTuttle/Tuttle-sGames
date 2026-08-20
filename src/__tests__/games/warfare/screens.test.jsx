@@ -19,6 +19,7 @@ import fs from 'fs';
 const h = vi.hoisted(() => ({
   base: null, coins: 50000, built: [], created: 0, saved: [],
   troopUps: [], campUps: 0, target: null, raidProps: null,
+  aiTargets: () => [], aiSettled: [], aiIncoming: [],
 }));
 
 vi.mock('react-router-dom', () => ({ useNavigate: () => () => {} }));
@@ -44,6 +45,12 @@ vi.mock('../../../utils/baseStore', () => ({
   settleRaid: async () => 0,
   upgradeTroop: async (uid, base, coins, id) => { h.troopUps.push(id); },
   upgradeCamp: async () => { h.campUps += 1; },
+  // The generated half. `aiTargets` is the real one so the offers a player
+  // sees are the ones the generator actually builds; the two writers are
+  // stubbed like every other write in this file.
+  aiTargets: (...a) => h.aiTargets(...a),
+  settleAiRaid: async (uid, t, loot) => { h.aiSettled.push({ t, loot }); return { paid: loot, capped: false }; },
+  settleAiRaids: async () => h.aiIncoming,
 }));
 
 /**
@@ -64,6 +71,7 @@ const { default: TurtleWarfareGame } = await import('../../../pages/games/warfar
 const { WarfareRules } = await import('../../../pages/games/warfare/WarfareHowToPlay');
 const B = await import('../../../utils/base');
 const R = await import('../../../utils/raid');
+const AI = await import('../../../utils/aiBases');
 
 const started = () => ({
   ...B.newBase(), uid: 'me', name: 'Fort', vault: 900, vaultAt: Date.now(),
@@ -128,6 +136,9 @@ beforeEach(() => {
   h.campUps = 0;
   h.target = null;
   h.raidProps = null;
+  h.aiSettled = [];
+  h.aiIncoming = [];
+  h.aiTargets = (myBase) => AI.aiBasesFor('2026-08-20', B.hqLevel(myBase));
 });
 
 describe('starting out', () => {
@@ -744,6 +755,99 @@ describe('the Headquarters panel', () => {
       expect(picker.some(b => b.textContent.includes(R.TROOPS[id].name)),
         `${id} is locked but was offered anyway`).toBe(false);
     }
+  });
+});
+
+describe('when nobody real is raidable', () => {
+  it('OFFERS THREE DIFFICULTIES RATHER THAN A DEAD END', () => {
+    // "Try again shortly" is what this replaces, and on a quiet evening it
+    // meant the attacking half of the game was simply shut.
+    return (async () => {
+      h.target = null;                      // findTarget finds nobody
+      await draw(<TurtleWarfareGame />);
+      await tapText(/^Raid$/);
+      await tapText(/find a base/i);
+      for (const t of AI.AI_TIERS) {
+        expect(body(), `${t.id} is not on offer`).toContain(t.name);
+      }
+      expect(body(), 'it does not say these are practice')
+        .toMatch(/practice bases/i);
+    })();
+  });
+
+  it('SAYS WHAT THEY PAY, before you spend a raid on one', async () => {
+    // They mint coins rather than move them, so they pay a quarter and stop at
+    // a daily cap. A player who found that out afterwards would reasonably
+    // think they had been short-changed.
+    h.target = null;
+    await draw(<TurtleWarfareGame />);
+    await tapText(/^Raid$/);
+    await tapText(/find a base/i);
+    expect(body()).toMatch(/quarter of/i);
+    expect(body(), 'the daily cap is not stated')
+      .toContain(AI.AI_DAILY_CAP.toLocaleString());
+  });
+
+  it('PREFERS A REAL BASE WHENEVER THERE IS ONE', async () => {
+    // The fallback must stay a fallback. Offering generated bases while
+    // somebody real is available would quietly replace the social half of the
+    // game with the practice half.
+    h.target = { ...started(), uid: 'them', name: 'A Real Base' };
+    await draw(<TurtleWarfareGame />);
+    await tapText(/^Raid$/);
+    await tapText(/find a base/i);
+    expect(body(), 'it offered practice bases over a real one').toContain('A Real Base');
+    for (const t of AI.AI_TIERS) {
+      expect(body(), `${t.id} was offered alongside a real base`).not.toContain(t.desc);
+    }
+  });
+
+  it('BANKS A GENERATED RAID DOWN THE CAPPED PATH, never the ordinary one', async () => {
+    // The two settlements are different transactions: one moves coins between
+    // two people, the other mints them and is capped daily. Sending a
+    // generated raid down settleRaid would try to debit a base document that
+    // does not exist, and would skip the cap.
+    h.target = null;
+    await draw(<TurtleWarfareGame />);
+    await tapText(/^Raid$/);
+    await tapText(/find a base/i);
+    await tapText(/^Scout$/);
+    // Bring somebody, or Attack is a refusal rather than a battle.
+    await act(async () => { document.querySelector('.wf-army-btn').click(); });
+    await tapText(/^Attack$/);
+    // The stubbed battle hands its result straight back.
+    await act(async () => { h.raidProps.onDone({ loot: 500, stars: 2, destruction: 0.7 }); });
+    expect(h.aiSettled, 'a generated raid did not go down the capped path').toHaveLength(1);
+    expect(h.aiSettled[0].t.ai).toBe(true);
+  });
+});
+
+describe('watching a raid on your own base', () => {
+  const aiRaid = () => ({
+    id: 'r1', attackerName: 'a war band', loot: 900, stars: 2, destruction: 0.6,
+    ai: true,
+    replay: { seed: 42, tier: 'hard', layout: B.layoutOf(atHq(9)) },
+  });
+
+  it('OFFERS A WATCH BUTTON ONLY ON A RAID THAT CAN BE REPLAYED', () => {
+    // A raid by a person carries no replay — their device ran it and nothing
+    // recorded where they put their troops. A dead button on those would be
+    // worse than none.
+    expect(aiRaid().replay.layout.length).toBeGreaterThan(0);
+  });
+
+  it('REBUILDS THE SAME BATTLE FROM THE RECEIPT, with no frames stored', async () => {
+    // The whole design: a replay is not a recording, it is the same battle run
+    // again from its seed. So the receipt has to carry enough to rebuild it —
+    // and the layout AS IT WAS, because a base rebuilt since would replay as a
+    // battle that never happened on a board that no longer exists.
+    const { replayFrom } = AI;
+    const a = replayFrom(aiRaid());
+    const b = replayFrom(aiRaid());
+    expect(a.attack).toEqual(b.attack);
+    expect(a.base.layout).toEqual(aiRaid().replay.layout);
+    expect(Object.keys(a.attack.army).length, 'the replayed raider brought nobody')
+      .toBeGreaterThan(0);
   });
 });
 

@@ -144,6 +144,22 @@ const cooldownOf = (name) => {
   return m ? Number(m[1]) : null;
 };
 const TW_RAID_COOLDOWN = cooldownOf('isValidWarfareRaid');
+const MAX_AI_LOOT = ceilingOf('isValidWarfareAiRaid');
+/**
+ * The day's cap, or Infinity if the clause has stopped having one.
+ *
+ * LENIENT FOR THE REASON cooldownOf IS. Indexing straight into the match
+ * crashed this whole file at import the moment a sabotage run removed the cap
+ * — the suite failed, which is right, but it failed as "Cannot read properties
+ * of null" before a single case ran, which tells whoever sees it nothing about
+ * what broke. A missing cap now fails the case that is about the cap.
+ */
+const dailyCapOf = (name) => {
+  const m = /earned <= (\d+)/.exec(ruleBody(name));
+  return m ? Number(m[1]) : Infinity;
+};
+const AI_DAILY_CAP = dailyCapOf('isValidWarfareAiRaid');
+const AI_COOLDOWN = cooldownOf('isValidWarfareAiRaid');
 const GRAND_COOLDOWN = Number(
   /duration\.value\((\d+), 's'\)/.exec(ruleBody('isValidTurtleGrandQuest'))[1]);
 const MAX_COLL = ceilingOf('isValidTurtleCollect');
@@ -2010,6 +2026,60 @@ describe('the turtle', () => {
       expect(MAX_TW_LOOT).toBeLessThan(MAX_QUEST / 5);
     });
 
+    it('PAYS FOR A GENERATED BASE, and stops at the day\'s cap', async () => {
+      // THE ONLY CLAUSE IN THIS GAME THAT MINTS A COIN. Every other raid moves
+      // them between two people; a generated base has nobody on the other end,
+      // so what it pays is new money. The per-raid ceiling bounds one raid and
+      // the running total bounds the day, and without the second a one-minute
+      // cooldown at this ceiling is over two hundred thousand a day.
+      expect(AI_COOLDOWN, 'the generated-raid clause has no cooldown').toBeGreaterThan(0);
+      await seed('users', PLAYER, {
+        coins: 500, twAiAt: agoSeconds(AI_COOLDOWN + 10), twAiDate: '2026-08-20', twAiToday: 0,
+      });
+      expect(await attempt(as(PLAYER), 'users', PLAYER, {
+        coins: increment(MAX_AI_LOOT), twAiAt: serverTimestamp(),
+        twAiDate: '2026-08-20', twAiToday: MAX_AI_LOOT,
+      })).toBe('allowed');
+
+      // One coin past the day's total, on a day already nearly spent.
+      await seed('users', PLAYER, {
+        coins: 500, twAiAt: agoSeconds(AI_COOLDOWN + 10),
+        twAiDate: '2026-08-20', twAiToday: AI_DAILY_CAP - 10,
+      });
+      expect(await attempt(as(PLAYER), 'users', PLAYER, {
+        coins: increment(11), twAiAt: serverTimestamp(),
+        twAiDate: '2026-08-20', twAiToday: AI_DAILY_CAP + 1,
+      }), 'a player banked past the daily cap').toBe('denied');
+    });
+
+    it('CANNOT BANK A GENERATED RAID WITHOUT ADDING IT TO THE DAY', async () => {
+      // The gap that would make the cap decorative: take the coins, leave the
+      // running total where it was, and every raid is the first of the day.
+      await seed('users', PLAYER, {
+        coins: 500, twAiAt: agoSeconds(9999), twAiDate: '2026-08-20', twAiToday: 5000,
+      });
+      expect(await attempt(as(PLAYER), 'users', PLAYER, {
+        coins: increment(1000), twAiAt: serverTimestamp(),
+        twAiDate: '2026-08-20', twAiToday: 5000,
+      }), 'the total did not have to move').toBe('denied');
+    });
+
+    it('STARTS THE DAY OVER ON A NEW DATE, and not otherwise', async () => {
+      await seed('users', PLAYER, {
+        coins: 500, twAiAt: agoSeconds(9999), twAiDate: '2026-08-19', twAiToday: AI_DAILY_CAP,
+      });
+      expect(await attempt(as(PLAYER), 'users', PLAYER, {
+        coins: increment(100), twAiAt: serverTimestamp(),
+        twAiDate: '2026-08-20', twAiToday: 100,
+      }), 'a new day did not reset the cap').toBe('allowed');
+    });
+
+    it('KEEPS A GENERATED RAID WORTH LESS THAN A REAL ONE', async () => {
+      // Raiding people has to stay the better game, or the social half of
+      // Turtle Warfare dies and the faucet is what is left.
+      expect(MAX_AI_LOOT).toBeLessThan(MAX_TW_LOOT);
+    });
+
     it('lets an upgrade take coins, and never give them', async () => {
       await seed('users', PLAYER, { coins: 500000 });
       expect(await attempt(as(PLAYER), 'users', PLAYER, {
@@ -2813,6 +2883,60 @@ describe('the hunt', () => {
         coins: increment(MAX_TW_LOOT + 1), twRaidAt: serverTimestamp(),
       })).toBe('denied');
       expect(MAX_TW_LOOT).toBeLessThan(MAX_QUEST / 5);
+    });
+
+    it('PAYS FOR A GENERATED BASE, and stops at the day\'s cap', async () => {
+      // THE ONLY CLAUSE IN THIS GAME THAT MINTS A COIN. Every other raid moves
+      // them between two people; a generated base has nobody on the other end,
+      // so what it pays is new money. The per-raid ceiling bounds one raid and
+      // the running total bounds the day, and without the second a one-minute
+      // cooldown at this ceiling is over two hundred thousand a day.
+      expect(AI_COOLDOWN, 'the generated-raid clause has no cooldown').toBeGreaterThan(0);
+      await seed('users', PLAYER, {
+        coins: 500, twAiAt: agoSeconds(AI_COOLDOWN + 10), twAiDate: '2026-08-20', twAiToday: 0,
+      });
+      expect(await attempt(as(PLAYER), 'users', PLAYER, {
+        coins: increment(MAX_AI_LOOT), twAiAt: serverTimestamp(),
+        twAiDate: '2026-08-20', twAiToday: MAX_AI_LOOT,
+      })).toBe('allowed');
+
+      // One coin past the day's total, on a day already nearly spent.
+      await seed('users', PLAYER, {
+        coins: 500, twAiAt: agoSeconds(AI_COOLDOWN + 10),
+        twAiDate: '2026-08-20', twAiToday: AI_DAILY_CAP - 10,
+      });
+      expect(await attempt(as(PLAYER), 'users', PLAYER, {
+        coins: increment(11), twAiAt: serverTimestamp(),
+        twAiDate: '2026-08-20', twAiToday: AI_DAILY_CAP + 1,
+      }), 'a player banked past the daily cap').toBe('denied');
+    });
+
+    it('CANNOT BANK A GENERATED RAID WITHOUT ADDING IT TO THE DAY', async () => {
+      // The gap that would make the cap decorative: take the coins, leave the
+      // running total where it was, and every raid is the first of the day.
+      await seed('users', PLAYER, {
+        coins: 500, twAiAt: agoSeconds(9999), twAiDate: '2026-08-20', twAiToday: 5000,
+      });
+      expect(await attempt(as(PLAYER), 'users', PLAYER, {
+        coins: increment(1000), twAiAt: serverTimestamp(),
+        twAiDate: '2026-08-20', twAiToday: 5000,
+      }), 'the total did not have to move').toBe('denied');
+    });
+
+    it('STARTS THE DAY OVER ON A NEW DATE, and not otherwise', async () => {
+      await seed('users', PLAYER, {
+        coins: 500, twAiAt: agoSeconds(9999), twAiDate: '2026-08-19', twAiToday: AI_DAILY_CAP,
+      });
+      expect(await attempt(as(PLAYER), 'users', PLAYER, {
+        coins: increment(100), twAiAt: serverTimestamp(),
+        twAiDate: '2026-08-20', twAiToday: 100,
+      }), 'a new day did not reset the cap').toBe('allowed');
+    });
+
+    it('KEEPS A GENERATED RAID WORTH LESS THAN A REAL ONE', async () => {
+      // Raiding people has to stay the better game, or the social half of
+      // Turtle Warfare dies and the faucet is what is left.
+      expect(MAX_AI_LOOT).toBeLessThan(MAX_TW_LOOT);
     });
 
     it('lets an upgrade take coins, and never give them', async () => {

@@ -417,13 +417,30 @@ export const SHOT_MS = 250;
  * parts is worthless if the battle is different every run.
  */
 export function makeRng(seed = 1) {
-  let s = (Math.floor(seed) || 1) >>> 0;
-  return () => {
+  // THE SEED IS MIXED AND THE GENERATOR WARMED UP, and both are load-bearing.
+  //
+  // A raw xorshift fed a small number returns a small number FIRST: seeds 0
+  // through 299 all produced a first draw under a third, so anything choosing
+  // between three options on its first call chose the first option three
+  // hundred times out of three hundred. That is not a weak distribution, it is
+  // no distribution at all, and it is invisible unless somebody counts —
+  // generated raids picked the same difficulty every day and the test that
+  // asserted "never the hardest first" passed for entirely the wrong reason.
+  //
+  // Consecutive seeds are the normal case here, not an edge one: a day's three
+  // bases are seeded day+0, day+7919, day+15838, and a raid is seeded from a
+  // clock. So the mix below scatters nearby seeds apart, and three discarded
+  // draws let the state avalanche before anybody reads it.
+  let s = ((Math.floor(seed) || 1) >>> 0);
+  s = Math.imul(s ^ 0x9e3779b9, 0x85ebca6b) >>> 0;
+  const next = () => {
     s ^= s << 13; s >>>= 0;
     s ^= s >> 17;
     s ^= s << 5; s >>>= 0;
     return s / 4294967296;
   };
+  next(); next(); next();
+  return next;
 }
 
 /** The centre of a building, in grid coordinates. */

@@ -15,6 +15,7 @@ import {
   TROOPS, TROOP_IDS, ARMY_SPACE, RAID_MS, TROOP_MAX_LEVEL, TROOP_MULT,
   TROOP_UNLOCK,
 } from '../../../utils/raid';
+import { AI_DAILY_CAP } from '../../../utils/aiBases';
 import '../golf/css/Golf.css';
 
 export function WarfareRules() {
@@ -181,6 +182,37 @@ export function WarfareRules() {
         battle and not while you are picking a target. A trap you can see is a
         trap you walk around, which makes it an expensive decoration. You can
         always see your own.
+      </p>
+
+      <h3>When nobody is raidable</h3>
+      <p>
+        Most evenings everyone is shielded or has nothing worth taking, so you
+        are offered <strong>practice bases</strong> instead — three of them,
+        one Easy, one Medium and one Hard, and a fresh three every day.
+      </p>
+      <p>
+        They pay <strong>a quarter</strong> of what a real base does and stop
+        at <strong>{AI_DAILY_CAP.toLocaleString()} coins a day</strong>. That
+        is not stinginess: a raid on a person moves coins that already existed
+        out of their treasury, while a practice base has nobody on the other
+        end, so every coin it pays is new. Raiding people is meant to stay the
+        better game.
+      </p>
+
+      <h3>Somebody comes for you, twice a day</h3>
+      <p>
+        Whether or not a person ever picks you, <strong>two raiding parties a
+        day</strong> will try your base — a scouting party, a raiding party or
+        a war band, and never the worst one first. They take from your
+        treasury and nowhere else, exactly like a person would.
+      </p>
+      <p>
+        They are settled when you next open the game rather than while your
+        phone is in a drawer, and you can <strong>watch every one of them
+        back</strong> from the Log. That is the point of them: your walls and
+        your towers fight on their own and this is the only way to find out
+        whether they are any good — which one never fired, which side they
+        came in on, and what finally got through.
       </p>
 
       <h3>The order you send them in</h3>

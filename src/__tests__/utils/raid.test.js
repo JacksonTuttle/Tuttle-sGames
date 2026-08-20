@@ -1387,3 +1387,38 @@ describe('a raid that has already won', () => {
     expect(R.destruction(s), 'they never reached the core').toBe(1);
   });
 });
+
+describe('the random this game is seeded from', () => {
+  it('SPREADS ON ITS FIRST DRAW, from consecutive seeds', () => {
+    // THE BUG THIS EXISTS FOR, and it is invisible without counting.
+    //
+    // A raw xorshift fed a small number returns a small number first. Seeds 0
+    // through 299 all produced a first draw under a third, so anything
+    // choosing between three options on its first call chose the first option
+    // three hundred times out of three hundred — generated raids picked the
+    // same difficulty every single day, and the case asserting "never the
+    // hardest first" passed for entirely the wrong reason.
+    //
+    // Consecutive seeds are the normal case here, not an edge one: a day's
+    // three bases are seeded day+0, day+7919, day+15838, and a live raid is
+    // seeded from a clock.
+    for (const step of [1, 7, 7919, 104729]) {
+      const buckets = [0, 0, 0, 0];
+      for (let seed = 0; seed < 400; seed++) {
+        buckets[Math.floor(R.makeRng(seed * step)() * 4)] += 1;
+      }
+      for (let i = 0; i < 4; i++) {
+        expect(buckets[i], `seeds stepping by ${step} never land in quarter ${i}: ${buckets}`)
+          .toBeGreaterThan(50);
+      }
+    }
+  });
+
+  it('IS STILL DETERMINISTIC — the same seed gives the same sequence', () => {
+    // The whole game leans on this: a replay is the same battle run again.
+    const a = Array.from({ length: 8 }, (() => { const r = R.makeRng(1234); return () => r(); })());
+    const b = Array.from({ length: 8 }, (() => { const r = R.makeRng(1234); return () => r(); })());
+    expect(b).toEqual(a);
+    expect(new Set(a).size, 'the generator is stuck on one value').toBeGreaterThan(1);
+  });
+});

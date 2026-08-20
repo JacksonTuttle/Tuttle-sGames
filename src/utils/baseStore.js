@@ -53,8 +53,13 @@ import {
   newBase, layoutOf, vaultNow, vaultCap, placeCost, upgradeCost, clampLevel,
   placeBlockedReason, MAX_VAULT, SHIELD_MS, isShielded, baseStrength, tsMillis,
   campLevel, campUpgradeCost, campBlockedReason, upgradeBlockedReason,
+  hqLevel, LOOT_SHARE,
 } from './base';
 import { troopLevel, troopUpgradeCost, troopUpgradeBlockedReason } from './raid';
+import {
+  aiBasesFor, aiAttack, aiRaidTier, AI_RAIDS_PER_DAY, MAX_AI_LOOT,
+  AI_DAILY_CAP,
+} from './aiBases';
 
 const ref = (uid) => doc(db, 'bases', uid);
 
@@ -225,6 +230,11 @@ export async function findTarget(uid, myBase, { skip = [] } = {}) {
     .map(d => ({ uid: d.id, ...d.data() }))
     .filter(b => b.uid !== uid && !skip.includes(b.uid) && !isShielded(b, now))
     .filter(b => layoutOf(b).length > 0);
+  // NOBODY HOME. This is a game a family plays, so most evenings the whole
+  // collection is three people who are all shielded or all asleep — and the
+  // attacking half of the game would simply be unavailable to whoever had sat
+  // down to play it. Generated opponents are what that returns instead; see
+  // aiBases.js for what they cost the economy and how that is held down.
   if (!options.length) return null;
   // Closest in strength, with a nudge toward bases carrying something worth
   // taking — an empty treasury is a raid nobody wants to be offered.
@@ -234,6 +244,143 @@ export async function findTarget(uid, myBase, { skip = [] } = {}) {
     return score(a) - score(b);
   });
   return options[0];
+}
+
+/**
+ * The generated opponents on offer today, one per difficulty.
+ *
+ * Offered only when there is nobody real to hit, and rebuilt from the DATE
+ * rather than freshly rolled per tap: a new base on every tap would make
+ * "find another" an infinite reroll until an easy one turned up, which is not
+ * a choice between three difficulties.
+ */
+export function aiTargets(myBase, dateStr = todayStr()) {
+  const hq = hqLevel(myBase);
+  return aiBasesFor(dateStr, hq);
+}
+
+/** Today, in the local day the rest of this app counts by. */
+export function todayStr(d = new Date()) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+/**
+ * Bank a raid on a GENERATED base.
+ *
+ * Its own function rather than a branch inside settleRaid, because almost
+ * nothing is shared: there is no defender document to debit, no shield to
+ * grant, and — the part that matters — this is the one path in Turtle Warfare
+ * that MINTS a coin rather than moving one. It is bounded twice, here and in
+ * the rules: a per-raid ceiling and a running daily total.
+ */
+export async function settleAiRaid(uid, target, loot, summary, today = todayStr()) {
+  const want = Math.max(0, Math.min(MAX_AI_LOOT, Math.floor(loot)));
+  let paid = 0;
+
+  if (want > 0) {
+    // The day's total so far, read before the write so the cap is applied to
+    // what is actually banked rather than to what was asked for.
+    const snap = await getDoc(doc(db, 'users', uid));
+    const u = snap.exists() ? snap.data() : {};
+    const already = u.twAiDate === today ? Math.max(0, Number(u.twAiToday) || 0) : 0;
+    paid = Math.max(0, Math.min(want, AI_DAILY_CAP - already));
+    if (paid > 0) {
+      await updateDoc(doc(db, 'users', uid), {
+        coins: increment(paid),
+        twAiAt: serverTimestamp(),
+        twAiDate: today,
+        twAiToday: already + paid,
+      });
+      logCoins({
+        uid, source: 'turtleWarfareRaid', amount: paid,
+        detail: `Raided ${target.name || 'an empty base'}`,
+      });
+    }
+  }
+
+  try {
+    await setDoc(doc(collection(db, 'raids')), {
+      attackerUid: uid,
+      attackerName: String(summary?.attackerName || '').slice(0, 20),
+      defenderUid: target.uid,
+      defenderName: String(target.name || '').slice(0, 20),
+      loot: paid,
+      stars: Math.max(0, Math.min(3, Math.floor(summary?.stars ?? 0))),
+      destruction: Math.max(0, Math.min(1, Number(summary?.destruction) || 0)),
+      createdAt: serverTimestamp(),
+    });
+  } catch (e) {
+    console.error('ai raid receipt failed:', e);
+  }
+  return { paid, capped: paid < want };
+}
+
+/**
+ * SETTLE THE RAIDS THAT CAME FOR YOU WHILE YOU WERE AWAY.
+ *
+ * There is no server here. Nothing runs while the app is shut, so a generated
+ * raider cannot attack you at three in the morning — what it can do is have
+ * ALREADY attacked you by the time you next open the game, which is
+ * indistinguishable from the outside and needs no infrastructure at all.
+ *
+ * Everything about each raid is derived from (your id, the date, which number
+ * it is), so it is the same raid whenever it is worked out and the same raid
+ * every time it is replayed. `runOne` is passed in rather than imported so the
+ * sim does not have to be dragged into this file — the caller runs the battle
+ * and hands back what happened.
+ *
+ * IT ONLY EVER TAKES. There is no coin write anywhere in here: the loot comes
+ * out of the defender's own treasury and nobody receives it. That is a sink,
+ * and it is why this needs none of the bounding the other direction does.
+ */
+export async function settleAiRaids(uid, base, runOne, today = todayStr()) {
+  if (isGuest() || !base) return [];
+  if (base.aiDate === today) return [];          // already done today
+  const now = Date.now();
+  if (isShielded(base, now)) return [];
+
+  const seed = `${uid}:${today}`.split('')
+    .reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 11);
+
+  const out = [];
+  let vault = vaultNow(base, now);
+  for (let i = 0; i < AI_RAIDS_PER_DAY; i++) {
+    const tier = aiRaidTier(seed, i);
+    const attack = aiAttack(seed + i * 7919, tier, base);
+    const result = runOne(attack, base);
+    const took = Math.max(0, Math.min(vault, Math.floor(vault * LOOT_SHARE * (result?.destruction || 0))));
+    vault -= took;
+    out.push({ ...attack, ...result, loot: took });
+  }
+
+  await updateDoc(ref(uid), {
+    vault: Math.max(0, vault),
+    vaultAt: serverTimestamp(),
+    aiDate: today,
+  });
+
+  for (const r of out) {
+    try {
+      await setDoc(doc(collection(db, 'raids')), {
+        attackerUid: `ai:${r.tier}:${r.seed}`,
+        attackerName: String(r.name || 'A raiding party').slice(0, 20),
+        defenderUid: uid,
+        defenderName: String(base.name || '').slice(0, 20),
+        loot: r.loot,
+        stars: Math.max(0, Math.min(3, Math.floor(r.stars ?? 0))),
+        destruction: Math.max(0, Math.min(1, Number(r.destruction) || 0)),
+        ai: true,
+        // Everything needed to watch it again. The layout is stored as it was
+        // AT THE TIME, because a base you have rebuilt since would replay as a
+        // battle that never happened on a board that no longer exists.
+        replay: { seed: r.seed, tier: r.tier, layout: layoutOf(base) },
+        createdAt: serverTimestamp(),
+      });
+    } catch (e) {
+      console.error('ai raid receipt failed:', e);
+    }
+  }
+  return out;
 }
 
 /**

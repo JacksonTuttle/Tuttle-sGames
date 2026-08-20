@@ -15,6 +15,7 @@ import LoadingDots from '../../../components/LoadingDots';
 import { WarfareRules } from './WarfareHowToPlay';
 import BaseGrid from './BaseGrid';
 import RaidScreen from './RaidScreen';
+import ReplayScreen from './ReplayScreen';
 import { listenUserCoins, STARTING_COINS } from '../../../utils/coins';
 import { isGuest } from '../../../utils/guest';
 import { setActiveGame, clearActiveGame } from '../../../utils/friends';
@@ -33,7 +34,13 @@ import {
 import {
   listenBase, createBase, saveLayout, buildOrUpgrade, collectVault,
   findTarget, settleRaid, listenRaidsOnMe, upgradeTroop, upgradeCamp,
+  aiTargets, settleAiRaid, settleAiRaids,
 } from '../../../utils/baseStore';
+import { aiTier, AI_DAILY_CAP } from '../../../utils/aiBases';
+import {
+  startRaid, step as simStep, deploy as simDeploy,
+  destruction as destructionOf, stars as starsOf,
+} from '../../../utils/raid';
 import '../golf/css/Golf.css';
 import '../turtle/TurtleTycoon.css';
 import './css/Warfare.css';
@@ -111,6 +118,10 @@ export default function TurtleWarfareGame() {
   const [target, setTarget] = useState(null);
   const [army, setArmy] = useState({});
   const [raiding, setRaiding] = useState(false);
+  // Generated opponents, offered only when there is nobody real to hit.
+  const [offers, setOffers] = useState(null);
+  // A raid on your own base, being watched back.
+  const [replay, setReplay] = useState(null);
 
   const say = useCallback((m) => {
     setToast(m);
@@ -143,6 +154,40 @@ export default function TurtleWarfareGame() {
     setActiveGame('turtleWarfare');
     return () => clearActiveGame();
   }, []);
+
+  /**
+   * WHAT HAPPENED WHILE YOU WERE AWAY.
+   *
+   * There is no server here, so nothing can attack you at three in the
+   * morning. What it can do is have already attacked you by the time you next
+   * open the game, which from the outside is the same thing — the battle is
+   * run right here, on the base as it stood, and the result is written down.
+   *
+   * Fired once per base load and guarded by a date on the document, so opening
+   * the game five times in an evening is still two raids.
+   */
+  const settledRef = useRef(false);
+  useEffect(() => {
+    if (!uid || !base || settledRef.current) return;
+    settledRef.current = true;
+    settleAiRaids(uid, base, (attack, onBase) => {
+      const s = startRaid(onBase, attack.army, attack.seed, attack.levels);
+      const q = [...attack.script].sort((a, b) => a[0] - b[0]);
+      let i = 0;
+      let ticks = 0;
+      while (!s.over && ticks < 5000) {
+        while (i < q.length && q[i][0] * 1000 <= s.t) {
+          simDeploy(s, q[i][1], q[i][2], q[i][3]);
+          i += 1;
+        }
+        simStep(s);
+        ticks += 1;
+      }
+      return { destruction: destructionOf(s), stars: starsOf(s) };
+    }).then(rs => {
+      if (rs.length) say(`${rs.length} raids hit you while you were away`);
+    }).catch(() => {});
+  }, [uid, base, say]);
 
   const layout = layoutOf(base);
   const vault = vaultNow(base);
@@ -235,22 +280,39 @@ export default function TurtleWarfareGame() {
   const skipped = useRef([]);
   const lookForTarget = () => run(async () => {
     const found = await findTarget(uid, base, { skip: skipped.current });
-    if (!found) { say('Nobody to raid right now — try again shortly'); return; }
-    setTarget(found);
+    if (found) {
+      setOffers(null);
+      setTarget(found);
+      setTab('raid');
+      return;
+    }
+    // NOBODY REAL IS AVAILABLE. Rather than "try again shortly" — which on a
+    // quiet evening means the attacking half of the game is simply shut — the
+    // player picks a difficulty and fights a generated one.
+    setOffers(aiTargets(base));
     setTab('raid');
   });
 
   const raidDone = (result) => {
     if (!target) return;
-    settleRaid(uid, target, result.loot, {
+    const summary = {
       attackerName: user?.displayName || 'Someone',
       stars: result.stars,
       destruction: result.destruction,
-    }).catch(e => say(e?.message || 'The loot did not bank — try again shortly'));
+    };
+    // A generated base has no owner to debit and mints what it pays, so it is
+    // banked through its own capped path — see settleAiRaid.
+    const done = target.ai
+      ? settleAiRaid(uid, target, result.loot, summary)
+        .then(({ capped }) => {
+          if (capped) say(`That is today's ${n(AI_DAILY_CAP)} from empty bases`);
+        })
+      : settleRaid(uid, target, result.loot, summary);
+    done.catch(e => say(e?.message || 'The loot did not bank — try again shortly'));
   };
 
   const endRaid = () => {
-    if (target) skipped.current = [...skipped.current, target.uid].slice(-10);
+    if (target && !target.ai) skipped.current = [...skipped.current, target.uid].slice(-10);
     setRaiding(false);
     setTarget(null);
     setArmy({});
@@ -310,6 +372,14 @@ export default function TurtleWarfareGame() {
             Found your base
           </button>
         </div>
+      </Screen>
+    );
+  }
+
+  if (replay) {
+    return (
+      <Screen coins={coins} toast={toast} onBack={() => navigate('/home')}>
+        <ReplayScreen raid={replay} onDone={() => setReplay(null)} />
       </Screen>
     );
   }
@@ -654,7 +724,39 @@ export default function TurtleWarfareGame() {
         </>
       )}
 
-      {tab === 'raid' && !target && (
+      {tab === 'raid' && !target && offers && (
+        <>
+          <div className="tt-note">
+            Nobody is raidable right now — everyone is shielded or has nothing
+            worth taking. These are <b>practice bases</b>: they pay a quarter of
+            what a real one does, and only up to <b>{n(AI_DAILY_CAP)} a day</b>.
+          </div>
+          {offers.map(b => {
+            const t = aiTier(b.aiTier);
+            return (
+              <div key={b.uid} className="wf-row">
+                <span className={`dc-chip dc-chip-${t.tone}`}>{t.name}</span>
+                <span><b>{b.name}</b></span>
+                <span className="wf-spacer" />
+                <span style={{ fontSize: '0.7rem', opacity: 0.75 }}>{t.desc}</span>
+                {/* "Scout" rather than "Attack": this picks the target, and
+                    the Attack button further down is what starts the battle.
+                    Two buttons a tap apart both saying Attack is how somebody
+                    ends up in a raid they thought they were previewing. */}
+                <button className="tt-btn tt-btn-go" disabled={busy}
+                  onClick={() => { setOffers(null); setTarget(b); }}>
+                  Scout
+                </button>
+              </div>
+            );
+          })}
+          <button className="tt-btn" disabled={busy} onClick={lookForTarget}>
+            Look for a real base again
+          </button>
+        </>
+      )}
+
+      {tab === 'raid' && !target && !offers && (
         <div className="tt-panel">
           <p style={{ fontSize: '0.8rem', lineHeight: 1.45 }}>
             Find a base about as strong as yours and take what is in its treasury.
@@ -730,6 +832,13 @@ export default function TurtleWarfareGame() {
               <span className="wf-log-loot">
                 {r.loot > 0 ? `−${n(r.loot)} 🪙` : 'held'}
               </span>
+              {/* Only what carries a replay. A raid by a person does not, yet
+                  — their device ran it and nothing recorded where they put
+                  their troops. Showing a dead button on those would be worse
+                  than showing none. */}
+              {r.replay?.layout && (
+                <button className="tt-btn" onClick={() => setReplay(r)}>Watch</button>
+              )}
             </div>
           ))}
         </>
