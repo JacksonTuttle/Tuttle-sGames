@@ -54,12 +54,20 @@ const TURTLE = {
 // A hand-cranked frame clock. Real ids, and a cancel that really cancels —
 // a no-op cancel would let a torn-down loop keep running and quietly pass the
 // StrictMode case below.
-let pending, nextId;
+let pending, nextId, clock;
 beforeEach(() => {
   pending = new Map();
   nextId = 1;
+  clock = 0;
   vi.stubGlobal('requestAnimationFrame', (cb) => { pending.set(nextId, cb); return nextId++; });
   vi.stubGlobal('cancelAnimationFrame', (id) => { pending.delete(id); });
+  // ONE CLOCK FOR THE WHOLE HARNESS. The component stamps each frame with the
+  // timestamp rAF hands it, and reads performance.now() when judging a tap —
+  // the same clock in a browser, two unrelated ones here unless this is
+  // stubbed. Without it a "held" press below would measure the gap between a
+  // synthetic frame number and real wall time, which is not a test of
+  // anything.
+  vi.stubGlobal('performance', { ...performance, now: () => clock });
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
@@ -85,27 +93,46 @@ const lives = () => document.querySelectorAll('.tt-lives b.on').length;
 /** Run frames until the needle satisfies `pred`, at a fine step so it can be
  *  parked precisely. Returns false if it never got there. */
 function sweepUntil(pred, maxFrames = 600, stepMs = 16) {
-  let t = 16;
   for (let i = 0; i < maxFrames; i += 1) {
-    t += stepMs;
+    clock += stepMs;
     const due = [...pending.values()];
     pending.clear();
-    for (const cb of due) cb(t);
+    for (const cb of due) cb(clock);
     if (pred(at())) return true;
   }
   return false;
+}
+
+/**
+ * Hold a press for `holdMs` and then release it, the way a thumb does.
+ *
+ * FRAMES KEEP RUNNING WHILE THE FINGER IS DOWN, which is the whole point and
+ * was missing from the first version of this helper. It advanced the clock
+ * without running any frames, so the needle never actually moved during the
+ * hold — and the sabotage of putting the judgement back on release passed all
+ * twenty-three cases. A press-versus-release test that does not move the
+ * needle between the two is not testing anything.
+ */
+function pressAndRelease(el, holdMs) {
+  fireEvent.pointerDown(el);
+  for (let held = 0; held < holdMs; held += 16) {
+    clock += 16;
+    const due = [...pending.values()];
+    pending.clear();
+    for (const cb of due) cb(clock);
+  }
+  fireEvent.click(el);
 }
 
 /** Run n frames and return the position after each one. 64ms is the clamp the
  *  loop applies, so this is the fastest honest wall-clock it will ever see. */
 function sweep(frames, stepMs = 64) {
   const trace = [];
-  let t = 16;
   for (let i = 0; i < frames; i++) {
-    t += stepMs;
+    clock += stepMs;
     const due = [...pending.values()];
     pending.clear();
-    for (const cb of due) cb(t);
+    for (const cb of due) cb(clock);
     trace.push(at());
   }
   return trace;
@@ -267,6 +294,80 @@ describe('the green you see is the green you are judged against', () => {
 
     expect(document.body.textContent).toMatch(/Lock 1/);
     expect(lives()).toBe(ESCAPE_LIVES - 1);
+  });
+
+  it('JUDGES THE PRESS, NOT THE RELEASE — the bug players reported', () => {
+    // "People hit the green and it says they didn't."
+    //
+    // A click fires when the finger comes UP. A deliberate tap on a phone
+    // holds for something between eighty and two hundred milliseconds, and on
+    // the third lock the needle is inside the green for a hundred and ten — so
+    // a player pressing dead centre was routinely judged after the needle had
+    // left. Every test in this file fired a bare click, which in jsdom is
+    // instantaneous, so none of them could see it.
+    render(<EscapeGame turtle={TURTLE} onFinish={() => {}} onGiveUp={() => {}} />);
+    const z = drawnZone();
+    const mid = (z.lo + z.hi) / 2;
+    expect(sweepUntil((p) => p !== null && Math.abs(p - mid) < z.width / 8)).toBe(true);
+
+    // Hold for longer than the needle spends inside the green, derived from
+    // the game's own numbers rather than picked. On the third lock that window
+    // is 110ms, which is shorter than an ordinary deliberate tap — so this is
+    // not a contrived hold, it is the common case at the hardest lock.
+    const windowMs = (z.width / escapeSpeed(0)) * 1000;
+    pressAndRelease(screen.getByText('Pick the lock'), Math.ceil(windowMs * 1.5));
+
+    expect(document.body.textContent, 'a press dead centre of the green was scored a miss')
+      .toMatch(/Lock 2/);
+    expect(lives()).toBe(ESCAPE_LIVES);
+  });
+
+  it('DOES NOT SCORE THE SAME TAP TWICE', () => {
+    // The click still fires after the press. If both were judged, one tap
+    // would spend two locks — or two lives.
+    render(<EscapeGame turtle={TURTLE} onFinish={() => {}} onGiveUp={() => {}} />);
+    const z = drawnZone();
+    const target = z.lo > 0.3 ? z.lo / 2 : (z.hi + 1) / 2;
+    expect(sweepUntil((p) => p !== null && Math.abs(p - target) < 0.03)).toBe(true);
+
+    pressAndRelease(screen.getByText('Pick the lock'), 60);
+    expect(lives(), 'one tap cost two lives').toBe(ESCAPE_LIVES - 1);
+  });
+
+  it('STILL WORKS FROM THE KEYBOARD, which has no press to judge', () => {
+    // A click with no pointer event before it is somebody on a keyboard. If
+    // the duplicate guard swallowed those, the minigame would be unplayable
+    // without a touchscreen.
+    render(<EscapeGame turtle={TURTLE} onFinish={() => {}} onGiveUp={() => {}} />);
+    const z = drawnZone();
+    const mid = (z.lo + z.hi) / 2;
+    expect(sweepUntil((p) => p !== null && Math.abs(p - mid) < z.width / 8)).toBe(true);
+    fireEvent.click(screen.getByText('Pick the lock'));
+    expect(document.body.textContent, 'a keyboard tap did nothing at all')
+      .toMatch(/Lock 2/);
+  });
+
+  it('READS THE NEEDLE AT THE TAP, not where the last frame left it', () => {
+    // A frame is sixteen milliseconds and the hardest window is a hundred and
+    // ten, so judging against a stale frame throws away a seventh of it. Park
+    // the needle just short of the green, let real time pass WITHOUT running a
+    // frame, and press: the needle has moved into the zone even though nothing
+    // has been drawn yet.
+    render(<EscapeGame turtle={TURTLE} onFinish={() => {}} onGiveUp={() => {}} />);
+    const z = drawnZone();
+    // Just outside the near edge, travelling towards it.
+    const reached = sweepUntil((p, prev) => {
+      void prev;
+      return p !== null && p < z.lo && z.lo - p < 0.02;
+    });
+    if (!reached) return;               // the roll put the green against a wall
+    const before = at();
+    expect(before).toBeLessThan(z.lo);
+    // No frames run — only the clock moves, as it does between two frames.
+    clock += 40;
+    fireEvent.pointerDown(screen.getByText('Pick the lock'));
+    const moved = document.body.textContent.match(/Lock 2/) || lives() === ESCAPE_LIVES;
+    expect(moved, 'the tap was judged against a stale frame').toBeTruthy();
   });
 
   it('does not move the target out from under a lock in progress', () => {

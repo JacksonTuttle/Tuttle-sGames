@@ -808,7 +808,9 @@
   box-shadow: 0 0 8px rgba(255, 255, 255, 0.9);
 }
 
-.tt-escape-tap { font-size: 1.05rem; min-height: 58px; }
+/* touch-action so a phone does not sit on the press waiting to see whether it
+   becomes a double-tap zoom. The press is what this button is judged on. */
+.tt-escape-tap { font-size: 1.05rem; min-height: 58px; touch-action: manipulation; }
 .tt-give-up {
   min-height: 38px;
   padding: 8px;

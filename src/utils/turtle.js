@@ -197,6 +197,34 @@ export function escapeSpeed(lockIndex) {
   return [0.72, 0.88, 1.05][Math.min(lockIndex, 2)];
 }
 
+/**
+ * MOVE THE NEEDLE, and the reason this is a function rather than four lines
+ * inside the animation loop.
+ *
+ * Two places need the needle's position and they must agree exactly: the frame
+ * loop that draws it, and the tap that judges whether you were in the green.
+ * While the loop owned the arithmetic, the tap could only read whatever the
+ * last frame happened to leave behind — up to a frame stale, which is a sixth
+ * of the window on the hardest lock. One function, two callers, no drift; the
+ * same argument this file already makes about the target zone.
+ *
+ * IT REFLECTS OFF THE WALLS rather than clamping to them. Clamping parked the
+ * needle exactly on 0 or 1 for the leftover slice of a frame, which is a
+ * fraction of a beat where the needle is not where a constant sweep says it
+ * should be — small, but this is a game about exactly where the needle is.
+ */
+export function advanceNeedle(pos, dir, speed, dt) {
+  let p = pos + dir * speed * dt;
+  let d = dir;
+  // A loop rather than a single test: a backgrounded tab can hand back a large
+  // dt, and one bounce would leave the needle off the bar.
+  while (p > 1 || p < 0) {
+    if (p > 1) { p = 2 - p; d = -1; }
+    if (p < 0) { p = -p; d = 1; }
+  }
+  return { pos: p, dir: d };
+}
+
 /** How close to a wall the target may be placed. */
 export const ESCAPE_MARGIN = 0.06;
 

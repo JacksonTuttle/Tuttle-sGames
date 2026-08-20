@@ -23,7 +23,7 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import Turtle from '../../../components/Turtle';
 import {
   ESCAPE_LOCKS, ESCAPE_LIVES, ESCAPE_MULT, escapeZoneAt, escapeSpeed, escapeReward,
-  ranks, tierById,
+  advanceNeedle, ranks, tierById,
 } from '../../../utils/turtle';
 import './TurtleTycoon.css';
 
@@ -88,9 +88,9 @@ export default function EscapeGame({ turtle, onFinish, onGiveUp, equipped }) {
       const dt = Math.min(64, t - lastRef.current) / 1000;   // clamped, so a
       lastRef.current = t;                                   // backgrounded tab
       const speed = escapeSpeed(lockRef.current);            // cannot teleport
-      posRef.current += dirRef.current * speed * dt;         // the needle
-      if (posRef.current >= 1) { posRef.current = 1; dirRef.current = -1; }
-      if (posRef.current <= 0) { posRef.current = 0; dirRef.current = 1; }
+      const nx = advanceNeedle(posRef.current, dirRef.current, speed, dt);
+      posRef.current = nx.pos;
+      dirRef.current = nx.dir;
       if (needleRef.current) {
         needleRef.current.style.transform = `translateX(${posRef.current * 100}%)`;
       }
@@ -107,9 +107,41 @@ export default function EscapeGame({ turtle, onFinish, onGiveUp, equipped }) {
     cancelAnimationFrame(rafRef.current);
   }, []);
 
+  /**
+   * Where the needle is RIGHT NOW, not where the last frame left it.
+   *
+   * posRef is written once a frame, so reading it straight gives a position up
+   * to sixteen milliseconds old. Against the hardest lock — where the needle
+   * is inside the green for a hundred and ten milliseconds — that is a seventh
+   * of the whole window handed away for nothing.
+   */
+  const posNow = () => {
+    if (!lastRef.current) return posRef.current;
+    // FLOORED AT ZERO as well as capped. The frame loop is stamped with the
+    // clock requestAnimationFrame hands it and this reads the clock directly;
+    // they share an origin in a browser, and anywhere they did not, a negative
+    // gap would run the needle BACKWARDS at the exact moment it is being
+    // judged. Zero just means "wherever the last frame left it", which is the
+    // old behaviour and is never wrong, only slightly stale.
+    const gap = performance.now() - lastRef.current;
+    const dt = Math.max(0, Math.min(64, gap)) / 1000;
+    return advanceNeedle(
+      posRef.current, dirRef.current, escapeSpeed(lockRef.current), dt).pos;
+  };
+
+  // When a press was last judged, so the click that follows it is ignored.
+  // Kept as a time rather than a boolean: a press that never produces a click
+  // — a finger sliding off the button — would leave a flag stuck true and
+  // silently swallow the next keyboard tap.
+  // Starts at -Infinity rather than 0, and that is not tidiness: a clock that
+  // begins near zero — a freshly loaded page, or any test harness — makes 0
+  // read as "a press just happened", so the first keyboard tap of the attempt
+  // would be swallowed as a duplicate of a press that never occurred.
+  const pressedAt = useRef(-Infinity);
+
   const tap = () => {
     if (done) return;
-    const at = posRef.current;
+    const at = posNow();
     const z = zoneOf(lockRef.current);
     const hit = at >= z.lo && at <= z.hi;
 
@@ -127,6 +159,12 @@ export default function EscapeGame({ turtle, onFinish, onGiveUp, equipped }) {
     setFlash('miss');
     setTimeout(() => setFlash(null), 260);
     if (m >= ESCAPE_LIVES) { stop(); setDone('lost'); onFinish(null); }
+  };
+
+  const onPress = () => { pressedAt.current = performance.now(); tap(); };
+  const onClick = () => {
+    if (performance.now() - pressedAt.current < 700) return;
+    tap();
   };
 
   if (done) {
@@ -182,7 +220,20 @@ export default function EscapeGame({ turtle, onFinish, onGiveUp, equipped }) {
         <div className="tt-bar-needle" ref={needleRef} />
       </div>
 
-      <button className="tt-btn tt-primary tt-escape-tap" onClick={tap}>
+      {/* JUDGED ON PRESS, NOT ON RELEASE, and this is the whole bug report:
+          "people hit the green and it says they didn't".
+
+          A click fires when the finger comes UP. A deliberate tap on a phone
+          holds for something between eighty and two hundred milliseconds, and
+          on the third lock the needle is inside the green for a hundred and
+          ten — so a player pressing dead centre was routinely judged after the
+          needle had already left. The press is the moment they meant.
+
+          The click handler stays for the keyboard, which has no pointer event
+          at all, and ignores anything that follows a press it already
+          judged. */}
+      <button className="tt-btn tt-primary tt-escape-tap"
+        onPointerDown={onPress} onClick={onClick}>
         Pick the lock
       </button>
       <button className="tt-btn tt-give-up" onClick={onGiveUp}>
