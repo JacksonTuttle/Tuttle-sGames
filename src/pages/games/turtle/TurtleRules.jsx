@@ -180,6 +180,11 @@ export default function TurtleRules() {
         Rougher roads turn them up more often, and he can find one even on a trip that
         went badly. A chest never holds something he has already got.
       </p>
+      <p>
+        Everything a chest has ever given him is listed in the <strong>Finds</strong> tab —
+        both the artifacts and the rare looks. Wearing a look is the <strong>Look</strong>{' '}
+        tab&rsquo;s job; knowing you have it is the Finds tab&rsquo;s.
+      </p>
 
       <h3>🧭 The grand roads</h3>
       <p>

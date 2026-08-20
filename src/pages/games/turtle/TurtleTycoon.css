@@ -485,6 +485,37 @@
 }
 .tt-chest-name { font-size: 1.05rem; font-weight: 800; color: var(--tt-gold); }
 
+/* The rare looks, listed on the Finds tab BY NAME. A chest that hands you a
+   shell colour used to leave nothing behind but one more tappable square in a
+   grid of squares, which is why a player who found Ember came here, read
+   0 / 5, and reported the chest as empty. */
+.tt-finds-looks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  width: 100%;
+}
+.tt-find-look {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.24);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: var(--tt-gold);
+}
+.tt-find-look.locked { opacity: 0.4; color: inherit; font-weight: 600; }
+.tt-find-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 1px solid rgba(0, 0, 0, 0.4);
+}
+.tt-find-look.locked .tt-find-dot { filter: grayscale(0.85); }
+
 /* A look he has not found yet. Shown, never hidden — a wardrobe with gaps is
    a reason to send him out again; one you cannot see is not a wardrobe. */
 .tt-swatch.locked, .tt-pattern.locked {

@@ -79,6 +79,7 @@ const realModel = await vi.importActual('../../utils/turtle');
 const realSpin = await vi.importActual('../../utils/turtleSpin');
 const realAdmin = await vi.importActual('../../utils/turtleAdmin');
 const realArti = await vi.importActual('../../utils/turtleArtifacts');
+const realRewards = await vi.importActual('../../utils/turtleRewards');
 
 const HOUR = 3600000;
 const turtle = (over = {}) => ({
@@ -1200,6 +1201,106 @@ describe('the Finds tab', () => {
     expect(body()).toMatch(/Golden Staff/);
     expect(body()).toMatch(/Finds tab/i);
   });
+
+  /**
+   * A FOUND LOOK HAS TO LEAVE A TRACE SOMEWHERE THAT SAYS "FOUND".
+   *
+   * This is the reported bug. A chest handed a player Ember, the card said so,
+   * and the only screen in the game that counts found things read 0 / 5 —
+   * because it counted artifacts and a rare shell is not one. The shell was in
+   * the wardrobe as one more tappable square among twelve, unnamed. From the
+   * player's side that is indistinguishable from having been given nothing,
+   * and that is exactly what they reported.
+   */
+  it('COUNTS RARE LOOKS TOO, so a found shell is not invisible', async () => {
+    h.turtle = turtle({ artifacts: [], cosmetics: ['ember'] });
+    await openFinds();
+    // Named, not merely coloured. A swatch that quietly became tappable is not
+    // a receipt for anything.
+    expect(body(), 'the found look is not named on the Finds tab').toMatch(/Ember/);
+    expect(body()).toMatch(/1 \/ 9/);
+    // The ones still out there are shown as well — the pull of a chest is
+    // knowing what is left in it.
+    expect(body()).toMatch(/Obsidian/);
+    expect(document.querySelectorAll('.tt-find-look').length)
+      .toBe(realRewards.RARE_COSMETICS.length);
+    expect(document.querySelectorAll('.tt-find-look.locked').length)
+      .toBe(realRewards.RARE_COSMETICS.length - 1);
+  });
+
+  it('shows none found when he has opened nothing', async () => {
+    h.turtle = turtle({ artifacts: [], cosmetics: [] });
+    await openFinds();
+    expect(body()).toMatch(/0 \/ 9/);
+    expect(document.querySelectorAll('.tt-find-look.locked').length)
+      .toBe(realRewards.RARE_COSMETICS.length);
+  });
+});
+
+/**
+ * EVERY TAB THE GAME SENDS YOU TO IS A TAB THAT EXISTS.
+ *
+ * The chest card told a player who had just found a rare shell to put it on
+ * him "in the Turtle tab". That tab had been renamed to Look months earlier,
+ * so the directions pointed at nothing — and the player, hunting for a find
+ * they had been told they had, concluded the chest was empty.
+ *
+ * It is the cheapest possible class of bug and it cost a real player a real
+ * reward, so it is checked directly: any copy of the form "<Name> tab" must
+ * name a button that is actually in the tab strip.
+ */
+describe('copy that gives directions', () => {
+  const tabNames = () =>
+    [...document.querySelectorAll('.tt-tabs .tt-tab')].map(b => b.textContent.trim());
+
+  const claimWith = async (chest) => {
+    h.turtle = turtle({
+      quest: { tier: 'epic', startedAt: { toMillis: () => Date.now() - 48 * HOUR }, ms: 24 * HOUR },
+    });
+    h.claim = { coins: 0, tier: realModel.tierById('epic'), chest };
+    render(<TurtleTycoonGame />);
+    await waitFor(() => expect(screen.getByText('Welcome him home')).toBeTruthy());
+    fireEvent.click(screen.getByText('Welcome him home'));
+    await waitFor(() => expect(body()).toMatch(/A chest on the road/i));
+  };
+
+  /** Every "<Something> tab" the screen currently says, wherever it says it. */
+  const namedTabs = () => [...body().matchAll(/(\w+) tab\b/g)].map(m => m[1]);
+
+  it('NAMES A REAL TAB when a chest holds a look', async () => {
+    await claimWith({ ...realRewards.RARE_COSMETICS[0], slot: 'look' });
+    const named = namedTabs();
+    expect(named.length, 'the look chest gives no directions at all')
+      .toBeGreaterThan(0);
+    for (const name of named) {
+      expect(tabNames(), `the copy sends players to a "${name}" tab that does not exist`)
+        .toContain(name);
+    }
+  });
+
+  it('names a real tab when a chest holds an artifact', async () => {
+    await claimWith({ ...realArti.ARTIFACTS[0], slot: 'artifact' });
+    const named = namedTabs();
+    expect(named.length).toBeGreaterThan(0);
+    for (const name of named) {
+      expect(tabNames(), `the copy sends players to a "${name}" tab that does not exist`)
+        .toContain(name);
+    }
+  });
+
+  it('names a real tab on the Finds tab itself', async () => {
+    h.turtle = turtle({ artifacts: [], cosmetics: [] });
+    render(<TurtleTycoonGame />);
+    await waitFor(() => expect(screen.getByText('Finds')).toBeTruthy());
+    fireEvent.click(screen.getByText('Finds'));
+    await waitFor(() => expect(document.querySelector('.tt-arti')).toBeTruthy());
+    const named = namedTabs();
+    expect(named.length).toBeGreaterThan(0);
+    for (const name of named) {
+      expect(tabNames(), `the copy sends players to a "${name}" tab that does not exist`)
+        .toContain(name);
+    }
+  });
 });
 
 describe('a road found on the trip', () => {
@@ -1420,3 +1521,4 @@ describe('the Hunt tab', () => {
     expect(body()).not.toMatch(/Rank 10 \/ 10/);
   });
 });
+

@@ -59,6 +59,35 @@ import './TurtleTycoon.css';
 
 const n = (x) => Math.round(x).toLocaleString();
 
+/**
+ * THE TABS, AND WHY THEY LIVE IN A CONSTANT.
+ *
+ * "Look" rather than "Turtle", which is what this tab used to be called. The
+ * switch above it now has a Turtle button of its own, and two controls on one
+ * screen reading Turtle and meaning different things is a coin toss every time
+ * somebody wants to repaint him.
+ *
+ * The rename is also what broke the chest. The reward card told a player who
+ * had just found a rare shell to "put it on him in the Turtle tab" — a tab
+ * that had not existed for months. They went looking, found the only tab that
+ * counts found things (Finds) reading 0 / 5, and reported the chest as empty.
+ * The shell was in the wardrobe the whole time; the directions were not.
+ *
+ * So the names are written ONCE and every piece of copy that sends a player
+ * somewhere reads them from here. A tab that gets renamed again now renames
+ * itself everywhere, and `tabLabel` throws on an id that is not a real tab
+ * rather than quietly printing "undefined tab".
+ */
+const TABS = [
+  ['quests', 'Quests'], ['upgrades', 'Upgrades'], ['finds', 'Finds'], ['look', 'Look'],
+];
+
+function tabLabel(id) {
+  const found = TABS.find(([k]) => k === id);
+  if (!found) throw new Error(`No such tab: ${id}`);
+  return found[1];
+}
+
 /** A duration as something you can read at a glance. Deliberately coarse above
  *  an hour — "6h 12m" is what you want to know, "6h 12m 04s" is a stopwatch. */
 function human(ms) {
@@ -492,14 +521,7 @@ export default function TurtleTycoonGame() {
       )}
 
       <div className="tt-tabs">
-        {/*
-          "Look" rather than "Turtle", which is what this tab used to be called.
-          The switch above it now has a Turtle button of its own, and two
-          controls on one screen reading Turtle and meaning different things is
-          a coin toss every time somebody wants to repaint him.
-        */}
-        {[['quests', 'Quests'], ['upgrades', 'Upgrades'],
-          ['finds', 'Finds'], ['look', 'Look']].map(([k, label]) => (
+        {TABS.map(([k, label]) => (
           <button key={k} className={`tt-tab ${tab === k ? 'on' : ''}`} onClick={() => setTab(k)}>
             {label}
           </button>
@@ -838,9 +860,21 @@ function Looks({ turtle, uid, userDoc, say, onSaved }) {
  * Every artifact is SHOWN whether it has been found or not, greyed until it
  * turns up. A list that only fills in is a list nobody knows the length of —
  * and half the pull of a chest is knowing what is still out there.
+ *
+ * RARE LOOKS ARE LISTED HERE TOO, and that is a fix rather than a flourish.
+ * A chest holds one of two things, and only one of them used to leave a trace
+ * anywhere a player would go looking: an artifact landed on this tab under the
+ * word FINDS, while a shell colour landed as one more tappable swatch in a grid
+ * of swatches, unnamed. A player who opened a chest, was told they had found
+ * "Ember", and came to the only screen in the game that counts found things saw
+ * 0 / 5 — and reported, reasonably, that the chest had been empty.
+ *
+ * So both halves of a chest are counted on the tab called Finds. Wearing one is
+ * still the Look tab's job; knowing you HAVE one is this tab's.
  */
 function Artifacts({ turtle, now, busy, onUse }) {
   const found = foundArtifacts(turtle);
+  const looks = foundCosmetics(turtle);
   return (
     <div className="tt-arti">
       <div className="tt-panel">
@@ -851,6 +885,30 @@ function Artifacts({ turtle, now, busy, onUse }) {
         <div className="tt-note">
           Chests on the road hold these. Coins cannot buy them, and they are never
           used up — each just needs a rest afterwards.
+        </div>
+      </div>
+
+      {/* The other half of a chest. Named, not just coloured — a swatch that
+          quietly became tappable is not a receipt for anything. */}
+      <div className="tt-panel">
+        <div className="tt-row">
+          <span className="tt-label">🎨 Rare looks</span>
+          <span className="tt-value">{looks.length} <em>/ {RARE_COSMETICS.length}</em></span>
+        </div>
+        <div className="tt-note">
+          Chests hold these too — shells and patterns coins cannot buy. Put a found
+          one on him in the {tabLabel('look')} tab.
+        </div>
+        <div className="tt-finds-looks">
+          {RARE_COSMETICS.map(c => {
+            const have = looks.includes(c.id);
+            return (
+              <span key={c.id} className={`tt-find-look${have ? '' : ' locked'}`}>
+                {c.shell && <i className="tt-find-dot" style={{ background: c.shell }} />}
+                {have ? c.name : `🔒 ${c.name}`}
+              </span>
+            );
+          })}
         </div>
       </div>
 
@@ -1214,9 +1272,10 @@ function RewardModal({ reward, turtle, onClose }) {
             <div className="tt-modal-sub">
               {reward.chest.slot === 'artifact'
                 ? <>{reward.chest.blurb} Coins cannot buy this one — it is yours for good,
-                    in the Finds tab.</>
+                    in the <b>{tabLabel('finds')}</b> tab.</>
                 : <>A rare {reward.chest.kind === 'color' ? 'shell' : 'pattern'} — coins
-                    cannot buy this one. Put it on him in the Turtle tab.</>}
+                    cannot buy this one. It is in the <b>{tabLabel('finds')}</b> tab, and
+                    you put it on him in the <b>{tabLabel('look')}</b> tab.</>}
             </div>
           </div>
         )}
