@@ -91,12 +91,39 @@ export function isBetaEmail(email, betaEmails) {
   return Array.isArray(betaEmails) && betaEmails.includes(email);
 }
 
-/** Streams the per-game status doc, defaulting any missing game to 'enabled'. */
+/**
+ * Streams the per-game status doc, defaulting any missing game to 'enabled'.
+ *
+ * ── AN ERROR NEVER TAKES BACK AN ANSWER THAT ALREADY ARRIVED ────────────────
+ *
+ * Both of these listeners used to answer a failed read by calling back with
+ * the built-in fallback, and that is a worse thing than it looks. The
+ * fallbacks are RESTRICTIVE — DEFAULT_STATUS is 'test-admin' for every game
+ * that has an entry, and the beta list falls back to empty — so "we could not
+ * read this" and "you are not allowed in here" arrived at every caller as the
+ * same value.
+ *
+ * A player reported being thrown out of Word Hunt fifteen seconds into a
+ * round, back to the home page, having done nothing. This is how: one dropped
+ * listener — a phone walking out of wifi is enough — and GameGate was told the
+ * game had become admin-only, so it navigated away and the round went with it.
+ *
+ * So a fallback is only ever sent when nothing has been delivered yet. Once a
+ * real answer has arrived, a later error leaves it standing: the connection
+ * being unavailable is not news about what the game's status is, and the
+ * listener will deliver again when it recovers. Cold-start is unchanged — a
+ * caller who has never had an answer still gets the conservative one rather
+ * than being left with nothing to render.
+ */
 export function listenGameStatus(callback) {
+  let answered = false;
   return onSnapshot(
     doc(db, 'appConfig', 'games'),
-    snap => callback({ ...DEFAULT_STATUS, ...(snap.exists() ? snap.data() : {}) }),
-    () => callback({ ...DEFAULT_STATUS })
+    snap => {
+      answered = true;
+      callback({ ...DEFAULT_STATUS, ...(snap.exists() ? snap.data() : {}) });
+    },
+    () => { if (!answered) callback({ ...DEFAULT_STATUS }); }
   );
 }
 
@@ -104,12 +131,19 @@ export async function setGameStatus(game, status) {
   await setDoc(doc(db, 'appConfig', 'games'), { [game]: status }, { merge: true });
 }
 
-/** Streams the beta-user email list from Firestore. */
+/** Streams the beta-user email list from Firestore. Same rule as above: a
+ *  failed read does not retract a list that already arrived, because an empty
+ *  beta list is the restrictive answer and a dropped connection is not a
+ *  reason to stop being a beta tester. */
 export function listenBetaEmails(callback) {
+  let answered = false;
   return onSnapshot(
     doc(db, 'appConfig', 'roles'),
-    snap => callback(snap.exists() ? (snap.data().betaEmails || []) : []),
-    () => callback([])
+    snap => {
+      answered = true;
+      callback(snap.exists() ? (snap.data().betaEmails || []) : []);
+    },
+    () => { if (!answered) callback([]); }
   );
 }
 

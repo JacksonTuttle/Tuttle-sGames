@@ -117,6 +117,72 @@ describe('listenGameStatus', () => {
   });
 });
 
+/**
+ * WHAT A DROPPED LISTENER IS ALLOWED TO SAY.
+ *
+ * Both of these streams have a restrictive fallback — every game defaults to
+ * 'test-admin' and the beta list defaults to empty — and they used to send it
+ * on ANY error. That made "we could not read this" and "you are not allowed in
+ * here" the same value at every call site.
+ *
+ * It cost a player a Word Hunt round: fifteen seconds in, one dropped listener
+ * on a phone, and GameGate was told the game had gone admin-only and navigated
+ * them home. The round was not saved anywhere, because it was still being
+ * played.
+ */
+describe('a listener that drops mid-session', () => {
+  /** Run the listener, then fire its error handler, and report every value
+   *  the caller was given. */
+  const afterError = (listen, first) => {
+    let onError;
+    mockOnSnapshot.mockImplementation((_ref, onNext, onErr) => {
+      onError = onErr;
+      if (first) onNext(first);
+      return () => {};
+    });
+    const callback = vi.fn();
+    listen(callback);
+    const before = callback.mock.calls.length;
+    onError(new Error('unavailable'));
+    return { callback, sentOnError: callback.mock.calls.slice(before) };
+  };
+
+  it('DOES NOT RETRACT A GAME STATUS THAT ALREADY ARRIVED', () => {
+    const { callback, sentOnError } = afterError(
+      adminModule.listenGameStatus,
+      { exists: () => true, data: () => ({ dailyWordHunt: 'enabled' }) },
+    );
+    expect(sentOnError, 'the error overwrote a status that had already arrived')
+      .toEqual([]);
+    // And what the caller is still holding is the real answer, not the
+    // admin-only fallback that would send a player home.
+    const last = callback.mock.calls.at(-1)[0];
+    expect(last.dailyWordHunt).toBe('enabled');
+  });
+
+  it('DOES NOT RETRACT A BETA LIST THAT ALREADY ARRIVED', () => {
+    const { callback, sentOnError } = afterError(
+      adminModule.listenBetaEmails,
+      { exists: () => true, data: () => ({ betaEmails: ['tester@example.com'] }) },
+    );
+    expect(sentOnError, 'the error emptied a beta list that had already arrived')
+      .toEqual([]);
+    expect(callback.mock.calls.at(-1)[0]).toEqual(['tester@example.com']);
+  });
+
+  it('still answers a COLD failure, so nothing is left with nothing to render', () => {
+    // The other half. A caller that has never had an answer must still get
+    // one — the conservative one — or GameGate renders null for ever and the
+    // games list is a blank screen.
+    const status = afterError(adminModule.listenGameStatus, null);
+    expect(status.sentOnError).toHaveLength(1);
+    expect(status.sentOnError[0][0].dailyWordHunt).toBe('test-admin');
+
+    const beta = afterError(adminModule.listenBetaEmails, null);
+    expect(beta.sentOnError).toEqual([[[]]]);
+  });
+});
+
 describe('setGameStatus', () => {
   it('merges the status for the given game', async () => {
     await adminModule.setGameStatus('fivecrowns', 'test');
