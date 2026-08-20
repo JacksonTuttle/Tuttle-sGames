@@ -226,7 +226,67 @@ function shellPattern(pattern, c) {
   );
 }
 
+/**
+ * THE PATTERNS, FREE ONES AND FOUND ONES.
+ *
+ * The three at the top — shards, waves and scales — come out of chests, and
+ * until this existed they were not drawn at all: every id this function did not
+ * recognise fell through to plates at the bottom, so finding a rare pattern
+ * unlocked a swatch that painted the turtle exactly as he already was.
+ *
+ * They are drawn inside the same clip as the other four (see shellPattern), so
+ * none of them can wander off the rim, and they use the same two derived
+ * colours — a dark line and a light fill off the shell's own colour — which is
+ * what keeps a found pattern looking like it belongs on any shell rather than
+ * like a sticker.
+ */
 function patternBody(pattern, line, fill) {
+  if (pattern === 'shards') {
+    // Angular splinters off the spine. Deliberately the only pattern with
+    // straight edges, so it reads as different from rings and scales at the
+    // size this actually renders at — about 40px on the quest board.
+    return (
+      <g opacity="0.75">
+        <g fill={fill}>
+          <path d="M86 36 L112 74 L86 88 Z" />
+          <path d="M86 36 L60 74 L86 88 Z" opacity="0.72" />
+          <path d="M40 58 L66 96 L34 92 Z" opacity="0.6" />
+          <path d="M132 58 L106 96 L138 92 Z" opacity="0.6" />
+          <path d="M86 88 L114 118 L58 118 Z" opacity="0.66" />
+        </g>
+        <g fill="none" stroke={line} strokeWidth="2.5" opacity="0.85">
+          <path d="M86 36 L112 74 L86 88 L60 74 Z" />
+          <path d="M86 88 L114 118 L58 118 Z" />
+        </g>
+      </g>
+    );
+  }
+  if (pattern === 'waves') {
+    // Bands following the curve of the shell rather than straight lines, so
+    // they look like they are ON something round.
+    return (
+      <g fill="none" stroke={line} strokeWidth="3.5" opacity="0.62" strokeLinecap="round">
+        <path d="M20 60 q22 -12 44 0 q22 12 44 0 q22 -12 44 0" />
+        <path d="M16 84 q22 -12 44 0 q22 12 44 0 q22 -12 44 0" stroke={fill} opacity="0.9" />
+        <path d="M20 108 q22 -12 44 0 q22 12 44 0 q22 -12 44 0" />
+      </g>
+    );
+  }
+  if (pattern === 'scales') {
+    // Overlapping arcs in offset rows, which is the one shape here that reads
+    // as texture rather than as a drawing.
+    return (
+      <g fill="none" stroke={line} strokeWidth="2.5" opacity="0.6">
+        {[52, 74, 96, 118].map((y, row) => (
+          <g key={y} transform={row % 2 ? 'translate(11 0)' : undefined}>
+            {[20, 42, 64, 86, 108, 130, 152].map(x => (
+              <path key={x} d={`M${x - 11} ${y} a11 9 0 0 1 22 0`} />
+            ))}
+          </g>
+        ))}
+      </g>
+    );
+  }
   if (pattern === 'rings') {
     return (
       <g fill="none" stroke={line} strokeWidth="3" opacity="0.7">

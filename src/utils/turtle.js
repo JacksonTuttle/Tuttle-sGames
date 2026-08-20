@@ -37,7 +37,7 @@ import {
 import { db } from '../firebase';
 import { isGuest } from './guest';
 import { logCoins } from './coinLog';
-import { rollChest, tokensAvailable, hasCosmetic } from './turtleRewards';
+import { rollChest, tokensAvailable, hasCosmetic, RARE_COSMETICS } from './turtleRewards';
 import { spinBlockedReason, rushedQuestMs } from './turtleSpin';
 import { artifactBlockedReason, stampField, artifactById } from './turtleArtifacts';
 import {
@@ -999,7 +999,42 @@ export const PATTERNS = [
   { id: 'stripe', name: 'Stripe' },
 ];
 
-export const colorById = (id) => SHELL_COLORS.find(c => c.id === id) || SHELL_COLORS[0];
+/**
+ * A shell colour by id, FREE ONES AND FOUND ONES.
+ *
+ * It used to look in SHELL_COLORS only — the six a turtle hatches with — and
+ * fall through to `SHELL_COLORS[0]` for anything else. Every colour a chest can
+ * hand out is in RARE_COSMETICS, not in that list, so all six of them came back
+ * as Moss.
+ *
+ * WHAT THAT LOOKED LIKE FROM THE OUTSIDE is the part worth writing down,
+ * because nothing about it read as broken. The chest opened, the wardrobe
+ * unlocked the swatch, the swatch painted itself the right colour (it reads
+ * RARE_COSMETICS directly), the rules allowed the write and the write landed.
+ * Then the turtle was green. A player reported it as some of the colours not
+ * working, and it is very likely the other half of "it says I got the chest but
+ * I got nothing" — the chest was real and the reward was invisible.
+ *
+ * The fallback stays, because an unknown id has to draw SOMETHING, but it is
+ * now only reachable by an id that is in neither list.
+ */
+export const colorById = (id) =>
+  SHELL_COLORS.find(c => c.id === id)
+  || RARE_COSMETICS.find(c => c.kind === 'color' && c.id === id)
+  || SHELL_COLORS[0];
+
+/** Every colour that can be worn, free and found — which is what a test that
+ *  asks "does each of these actually draw as itself" has to iterate. */
+export const ALL_COLORS = () => [
+  ...SHELL_COLORS,
+  ...RARE_COSMETICS.filter(c => c.kind === 'color'),
+];
+
+/** Every pattern that can be worn, same reasoning. */
+export const ALL_PATTERNS = () => [
+  ...PATTERNS,
+  ...RARE_COSMETICS.filter(c => c.kind === 'pattern'),
+];
 
 /**
  * HOW GEARED-UP HE LOOKS, from the sum of all four ranks (4 at the start, 40
