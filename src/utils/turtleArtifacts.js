@@ -76,7 +76,9 @@ export const ARTIFACTS = [
     id: 'staff', name: 'Golden Staff', icon: '🪄',
     blurb: 'Ends a journey on the spot, however long was left.',
     note: 'Once a week, and never while he is in a net — getting him out is the best thing '
-        + 'in the game and this will not skip it.',
+        + 'in the game and this will not skip it. If you have just banked another haul it '
+        + 'ends the trip a few minutes from now rather than this second, so the coins '
+        + 'always land.',
     cooldown: 7 * DAY_MS,
   },
 ];

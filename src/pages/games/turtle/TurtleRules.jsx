@@ -323,6 +323,12 @@ export default function TurtleRules() {
         they can be generous without the rest of the game having to pay for it. The one
         exception is the Golden Staff, and it gets a week between uses.
       </p>
+      <p>
+        <strong>A haul is never lost.</strong> If you have just banked one, he holds the
+        next for a few minutes before handing it over rather than dropping it — so a
+        Staff used straight after a claim ends the trip a moment from now instead of
+        this second.
+      </p>
 
       <h3>Lost?</h3>
       <p>

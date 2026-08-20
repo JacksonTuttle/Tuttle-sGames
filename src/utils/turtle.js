@@ -979,6 +979,90 @@ export const MAX_COLLECT =
   Math.round(BASE_RATE_PER_HOUR * FORTUNE_MULT[MAX_RANK - 1] * PRESTIGE_MULT[MAX_PRESTIGE])
     * SATCHEL_HOURS[MAX_RANK - 1];
 
+/**
+ * ── WHEN A PAYOUT CAN ACTUALLY BE BANKED ────────────────────────────────────
+ *
+ * Three coin clauses in firestore.rules carry a cooldown, and until a player
+ * reported losing a Great Voyage the client did not know any of them existed.
+ *
+ * WHAT THAT COST, because it is worse than a refused write. claimQuest clears
+ * the quest FIRST and pays second — deliberately, so a failure between the two
+ * leaves somebody unpaid rather than holding a quest they can claim twice. But
+ * if the coin write is REFUSED rather than merely failing, that ordering turns
+ * a "not yet" into a "never": the quest is gone, the haul with it, and all the
+ * player sees is a toast about permissions. The report was exactly that — "the
+ * timer on the staff works, I was just never given coins".
+ *
+ * THE GOLDEN STAFF IS WHAT MADE IT REACHABLE. The 80-minute quest cooldown is
+ * the shortest a quest can legitimately be, so two honest claims are never
+ * closer together than that — which is the whole reason the number is 80
+ * minutes. The Staff ends a journey on the spot, so it can put a claim minutes
+ * after the last one. That is the third way to shorten a road, and the grand
+ * clause's comment had already worried about the other two.
+ *
+ * These are the client's copy of those cooldowns, and turtleRules.test.js holds
+ * each one equal to the rules file — a copy nothing checks is the bug this
+ * codebase has shipped before.
+ */
+export const QUEST_CLAIM_COOLDOWN_MS = 4800 * 1000;
+export const ESCAPE_CLAIM_COOLDOWN_MS = 21600 * 1000;
+export const GRAND_CLAIM_COOLDOWN_MS = GRAND_COOLDOWN_S * 1000;
+
+/**
+ * A margin on top, and it is not padding for its own sake.
+ *
+ * The rules compare against `request.time` — the SERVER's clock — and every
+ * number here is worked out from `Date.now()`. A phone running a minute fast
+ * would aim at the exact moment the cooldown lifts and land a minute before it,
+ * which is the one failure this whole section exists to stop.
+ */
+export const CLAIM_MARGIN_MS = 60 * 1000;
+
+/** Which stamp bounds this tier's haul, and which bounds its rescue. A grand
+ *  road uses one clock for both — see MAX_GRAND_HAUL. */
+export const questStampFor = (tier) => (tier?.grand ? 'ttGrandAt' : 'ttQuestAt');
+export const escapeStampFor = (tier) => (tier?.grand ? 'ttGrandAt' : 'ttEscapeAt');
+
+const cooldownFor = (stamp) => (
+  stamp === 'ttGrandAt' ? GRAND_CLAIM_COOLDOWN_MS
+    : stamp === 'ttEscapeAt' ? ESCAPE_CLAIM_COOLDOWN_MS
+    : QUEST_CLAIM_COOLDOWN_MS
+);
+
+/**
+ * How long until a payout on this stamp would be accepted, in millis.
+ *
+ * Zero means now. Pure, so the whole of it is testable without a database —
+ * `stampAt` is whatever the user document holds.
+ */
+export function payoutWaitMs(stampAt, stamp, now = Date.now()) {
+  const prev = tsMillis(stampAt);
+  if (!prev) return 0;
+  return Math.max(0, (prev + cooldownFor(stamp) + CLAIM_MARGIN_MS) - now);
+}
+
+/** The same question against the live user document. */
+export async function payoutWaitFor(uid, stamp, now = Date.now()) {
+  try {
+    const snap = await getDoc(doc(db, 'users', uid));
+    return payoutWaitMs(snap.exists() ? snap.data()[stamp] : null, stamp, now);
+  } catch {
+    // A read that failed is not a reason to refuse a claim. The worst case is
+    // the old behaviour, and the common case is somebody offline for a moment.
+    return 0;
+  }
+}
+
+/** How that reads to a player. Deliberately a sentence about the turtle rather
+ *  than about a cooldown, which is not a thing this game has ever mentioned. */
+export function bankWaitReason(waitMs) {
+  if (waitMs <= 0) return null;
+  const mins = Math.ceil(waitMs / 60000);
+  const when = mins >= 120 ? `${Math.ceil(mins / 60)} hours`
+    : mins >= 60 ? `about an hour` : `${mins} minutes`;
+  return `He is still counting the last haul — give him ${when}.`;
+}
+
 // ── LOOKS ───────────────────────────────────────────────────────────────────
 
 /** Shell colours, free from the start. Cosmetics bought in the shop come
@@ -1221,6 +1305,16 @@ export async function markCaptured(uid, turtle) {
  * So it is written first, and the screen says so plainly before you tap.
  */
 export async function markAttempt(uid, turtle) {
+  // AND THE SAME CHECK, BEFORE THE ATTEMPT IS SPENT rather than after it is
+  // won. A rescue payout is refused inside six hours of the last one, and two
+  // captured Short Trips can land well inside that — captures run from four to
+  // thirty percent, so back-to-back is ordinary rather than exotic. Checked
+  // here because the write below is what makes walking away count as losing:
+  // refusing after the minigame has been played and won would take the one
+  // attempt as well as the coins.
+  const tier = tierById(turtle?.quest?.tier);
+  const wait = await payoutWaitFor(uid, escapeStampFor(tier));
+  if (wait > 0) throw new Error(bankWaitReason(wait));
   await updateDoc(turtleRef(uid), { quest: { ...turtle.quest, captured: true, tried: true } });
 }
 
@@ -1269,6 +1363,22 @@ export async function claimQuest(
   const tier = tierById(turtle?.quest?.tier);
   if (!tier) throw new Error('He is not on a quest');
   if (!questDone(turtle)) throw new Error('He is still out');
+
+  // THE HAUL IS NOT BANKABLE YET — so do not touch anything.
+  //
+  // Checked BEFORE the write that clears the quest, which is the entire point:
+  // the coin write is a separate transaction the rules can refuse, and the
+  // ordering below means a refusal after the quest is cleared loses the haul
+  // outright. Refusing here instead costs the player a wait and nothing else —
+  // the quest is still there, still due, still worth exactly what it was.
+  //
+  // The Staff is what made this reachable; see payoutWaitMs. It is left as a
+  // guard on the ordinary path too, because a second device, a clock that
+  // jumped, or any future way of shortening a road all arrive here the same
+  // way, and none of them should be able to eat a Great Voyage.
+  const wait = await payoutWaitFor(uid, questStampFor(tier));
+  if (wait > 0) throw new Error(bankWaitReason(wait));
+
   const result = resolveQuest(tier, turtle, rand, equipped);
 
   // A Shellward Charm turns a capture into an ordinary homecoming. Note what
@@ -1635,9 +1745,27 @@ export async function spendArtifact(uid, turtle, id) {
     // Ends the journey where it stands. `ms` is cut to exactly how long he has
     // been gone, so the quest is due NOW rather than retroactively shorter —
     // the difference matters because everything else reads that number.
-    const elapsed = Math.max(0, Date.now() - tsMillis(turtle.quest.startedAt));
+    const started = tsMillis(turtle.quest.startedAt);
+    const elapsed = Math.max(0, Date.now() - started);
+    // ...BUT NEVER BEFORE THE HAUL CAN BE BANKED.
+    //
+    // This is what the report was. The rules refuse a quest payout inside 80
+    // minutes of the last one, because 80 minutes is the shortest a quest can
+    // legitimately be — so two honest claims are never closer. The Staff is the
+    // one thing that can put a claim minutes after the previous one, and
+    // claimQuest clears the quest before it pays: the refusal did not delay the
+    // haul, it destroyed it.
+    //
+    // So the Staff ends the journey now or at the first moment it can be paid
+    // for, whichever is later. In practice that is always now — you have to
+    // have claimed something in the last 80 minutes for it to be anything else
+    // — and when it is not, the player waits minutes instead of losing 75,000
+    // coins.
+    const tier = tierById(turtle.quest.tier);
+    const wait = await payoutWaitFor(uid, questStampFor(tier));
+    const ms = Math.min(turtle.quest.ms || 0, elapsed + wait);
     await updateDoc(turtleRef(uid), {
-      quest: { ...turtle.quest, ms: Math.min(turtle.quest.ms || 0, elapsed) },
+      quest: { ...turtle.quest, ms },
       [stamp]: serverTimestamp(),
     });
     return artifactById(id);
