@@ -80,6 +80,14 @@ export function WarfareRules() {
         armed afterwards, so a row of walls is tap-tap, tap-tap.
       </p>
       <p>
+        Selecting one of something you have several of — walls, most of all — also
+        offers <strong>Upgrade all</strong>, which lifts every one of them a level in
+        a single tap. It works through the <strong>lowest first</strong>, since the
+        weakest wall is the one a raider walks through, and the button says how many
+        it will do and what it will cost before you tap it. If you cannot afford the
+        whole sweep it does as many as you can and tells you so.
+      </p>
+      <p>
         <strong>Moving lands on one tap</strong>, because it costs nothing and you
         can always move it back — select a building, tap <strong>Move</strong>, then
         tap where it goes. Removing is free as well and gives nothing back: it is

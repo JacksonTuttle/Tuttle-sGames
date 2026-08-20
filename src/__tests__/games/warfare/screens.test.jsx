@@ -19,7 +19,7 @@ import fs from 'fs';
 const h = vi.hoisted(() => ({
   base: null, coins: 50000, built: [], created: 0, saved: [],
   troopUps: [], campUps: 0, target: null, raidProps: null,
-  aiTargets: () => [], aiSettled: [], aiIncoming: [],
+  aiTargets: () => [], aiSettled: [], aiIncoming: [], swept: [],
 }));
 
 vi.mock('react-router-dom', () => ({ useNavigate: () => () => {} }));
@@ -51,6 +51,13 @@ vi.mock('../../../utils/baseStore', () => ({
   aiTargets: (...a) => h.aiTargets(...a),
   settleAiRaid: async (uid, t, loot) => { h.aiSettled.push({ t, loot }); return { paid: loot, capped: false }; },
   settleAiRaids: async () => h.aiIncoming,
+  upgradeAll: async (uid, base, coins, type) => {
+    // The REAL planner, so what the button quotes and what the store would
+    // charge are the same number rather than two guesses.
+    const plan = B.bulkUpgradePlan(B.layoutOf(base), type, coins);
+    h.swept.push({ type, coins, done: plan.indices.length, spent: plan.cost });
+    return { done: plan.indices.length, spent: plan.cost };
+  },
 }));
 
 /**
@@ -165,6 +172,7 @@ beforeEach(() => {
   h.raidProps = null;
   h.aiSettled = [];
   h.aiIncoming = [];
+  h.swept = [];
   h.aiTargets = (myBase) => AI.aiBasesFor('2026-08-20', B.hqLevel(myBase));
 });
 
@@ -639,6 +647,126 @@ describe('one-tap moves', () => {
     await tapCell(hq.x, hq.y);
     await tapCell(1, 12);
     expect(h.saved, 'a refused tap cancelled the move').toHaveLength(1);
+  });
+});
+
+/**
+ * UPGRADING A WHOLE TYPE AT ONCE.
+ *
+ * Asked for because a base at Headquarters 15 holds ninety walls, and levelling
+ * them meant selecting each one: "so you don't have to go around clicking on
+ * every wall".
+ *
+ * What is checked here is the thing a unit test cannot see — that the button is
+ * on the screen, that its label is the truth, and that the number on it is the
+ * number the store is asked for. It is the one control in the editor that can
+ * spend most of a treasury in a single tap.
+ */
+describe('upgrading every one of a type', () => {
+  /** A base with `n` walls at `level`, Headquarters high enough to lift them. */
+  const walled = (n, level = 1, hq = 10) => {
+    const b = started();
+    // ON DISTINCT CELLS. layoutOf drops a building standing on one already
+    // taken, so a row of walls all at the same y is a base with far fewer walls
+    // than the test thinks — which is exactly how the first version of this
+    // block asserted 20 and measured 14.
+    const taken = new Set(b.layout.map(x => `${x.x},${x.y}`));
+    const walls = [];
+    for (let y = 0; y < B.GRID && walls.length < n; y++) {
+      for (let x = 0; x < B.GRID && walls.length < n; x++) {
+        if (taken.has(`${x},${y}`)) continue;
+        walls.push({ type: 'wall', x, y, level });
+      }
+    }
+    b.layout = [...b.layout.map(x => (x.type === B.HQ_TYPE ? { ...x, level: hq } : x)), ...walls];
+    expect(B.layoutOf(b).filter(x => x.type === 'wall'), `only some of ${n} walls fit`)
+      .toHaveLength(n);
+    return b;
+  };
+  const selectWall = async () => {
+    const i = B.layoutOf(h.base).findIndex(x => x.type === 'wall');
+    await selectTile(i);
+  };
+  const sweepBtn = () => [...document.querySelectorAll('button')]
+    .find(b => /^(Upgrade all|Upgrade \d+ of|All )/.test(b.textContent));
+
+  it('OFFERS THE SWEEP WHEN THERE IS MORE THAN ONE', async () => {
+    h.base = walled(20);
+    h.coins = 5000000;
+    await drawEditing();
+    await selectWall();
+    expect(sweepBtn(), 'there is no way to upgrade them all').toBeTruthy();
+    expect(sweepBtn().textContent).toMatch(/Upgrade all 20/);
+  });
+
+  it('DOES NOT OFFER IT FOR A LONE BUILDING', async () => {
+    // "Upgrade all 1 wall" is a second button saying what the first one says.
+    h.base = walled(1);
+    h.coins = 5000000;
+    await drawEditing();
+    await selectWall();
+    expect(sweepBtn(), 'it offered to sweep a single wall').toBeFalsy();
+  });
+
+  it('QUOTES THE CATALOGUE PRICE FOR THE WHOLE SWEEP', async () => {
+    h.base = walled(12, 3);
+    h.coins = 5000000;
+    await drawEditing();
+    await selectWall();
+    const each = B.upgradeCost('wall', 3);
+    expect(sweepBtn().textContent, 'the button invented a price')
+      .toContain((each * 12).toLocaleString());
+  });
+
+  it('SAYS HOW MANY IT CAN ACTUALLY DO when the coins are short', async () => {
+    // The half-truth this replaces: a button reading "Upgrade all 20" that
+    // silently does four.
+    h.base = walled(20, 1);
+    h.coins = B.upgradeCost('wall', 1) * 4;
+    await drawEditing();
+    await selectWall();
+    expect(sweepBtn().textContent).toMatch(/Upgrade 4 of 20/);
+  });
+
+  it('ASKS THE STORE FOR EXACTLY WHAT THE BUTTON SAID', async () => {
+    h.base = walled(16, 2);
+    h.coins = 5000000;
+    await drawEditing();
+    await selectWall();
+    await act(async () => { sweepBtn().click(); });
+    expect(h.swept, 'the sweep never reached the store').toHaveLength(1);
+    expect(h.swept[0].type).toBe('wall');
+    expect(h.swept[0].done, 'the store did a different number than the label').toBe(16);
+    expect(h.swept[0].spent).toBe(B.upgradeCost('wall', 2) * 16);
+    // And it reports what actually landed, not what it set out to do.
+    expect(body()).toMatch(/16 × Wall/);
+  });
+
+  it('IS DEAD WHEN NOT ONE OF THEM IS AFFORDABLE', async () => {
+    // Rather than a tap that spends nothing and says nothing.
+    h.base = walled(20, 5);
+    h.coins = 1;
+    await drawEditing();
+    await selectWall();
+    expect(sweepBtn().disabled, 'it offered a sweep with no coins').toBe(true);
+    expect(sweepBtn().textContent, 'it does not say what the sweep would cost')
+      .toContain('All 20');
+  });
+
+  it('IS IN THE RULES, since it is the one tap that can empty a treasury', async () => {
+    const { container } = await draw(<WarfareRules />);
+    expect(container.textContent, 'the rules never mention the sweep')
+      .toMatch(/Upgrade all/);
+    expect(container.textContent, 'the rules do not say which order it works in')
+      .toMatch(/lowest first/i);
+  });
+
+  it('is not offered when the Headquarters caps them all', async () => {
+    h.base = walled(20, 4, 4);
+    h.coins = 5000000;
+    await drawEditing();
+    await selectWall();
+    expect(sweepBtn(), 'it offered levels the Headquarters refuses').toBeFalsy();
   });
 });
 

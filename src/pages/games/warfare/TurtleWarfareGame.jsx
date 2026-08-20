@@ -24,7 +24,7 @@ import {
   upgradeCost, placeBlockedReason, clampLevel, shieldMsLeft,
   CAMP_MAX, campLevel, campSpace, campUpgradeCost, campBlockedReason,
   hqLevel, allowedCount, unlocksAt, upgradeBlockedReason, hqUnlockLines, HQ_TYPE,
-  tierName, nextTierAt,
+  tierName, nextTierAt, bulkUpgradePlan,
 } from '../../../utils/base';
 import {
   TROOPS, TROOP_IDS, armySpace, armyCost, armyBlockedReason,
@@ -34,7 +34,7 @@ import {
 import {
   listenBase, createBase, saveLayout, buildOrUpgrade, collectVault,
   findTarget, settleRaid, listenRaidsOnMe, upgradeTroop, upgradeCamp,
-  aiTargets, settleAiRaid, settleAiRaids,
+  aiTargets, settleAiRaid, settleAiRaids, upgradeAll,
 } from '../../../utils/baseStore';
 import { aiTier, AI_DAILY_CAP } from '../../../utils/aiBases';
 import {
@@ -308,6 +308,12 @@ export default function TurtleWarfareGame() {
   const sel = selected >= 0 ? layout[selected] : null;
   const selCost = sel ? upgradeCost(sel.type, sel.level) : null;
   const selBlocked = sel ? upgradeBlockedReason(layout, selected) : null;
+  // LEVELLING THE WHOLE TYPE. Two plans, because the button has two jobs: what
+  // it would do with the coins on hand, and how much is there to do at all —
+  // "Upgrade all 12" and "12 of 56" are different sentences and a player needs
+  // whichever is true.
+  const sweep = sel ? bulkUpgradePlan(layout, sel.type, coins) : null;
+  const sweepAll = sel ? bulkUpgradePlan(layout, sel.type) : null;
 
   // ── Raiding ───────────────────────────────────────────────────────────────
 
@@ -541,6 +547,27 @@ export default function TurtleWarfareGame() {
                         say(`${BUILDINGS[sel.type].name} upgraded`);
                       })}>
                       Upgrade · {n(selCost)} 🪙
+                    </button>
+                  )}
+                  {/* LEVEL THE WHOLE TYPE. Only when there is more than one of
+                      them, because "Upgrade all 1 wall" is a second button
+                      saying what the first one says.
+
+                      The label carries the count and the price, so a sweep is
+                      never a tap into the dark: it is the one control here that
+                      can spend most of a treasury in one go. */}
+                  {sweepAll && sweepAll.able > 1 && (
+                    <button className="tt-btn" disabled={busy || sweep.indices.length === 0}
+                      title={`Upgrade every ${BUILDINGS[sel.type].name} you can afford`}
+                      onClick={() => run(async () => {
+                        const r = await upgradeAll(uid, base, coins, sel.type);
+                        say(`${r.done} × ${BUILDINGS[sel.type].name} · ${n(r.spent)} 🪙`);
+                      })}>
+                      {sweep.indices.length === 0
+                        ? `All ${sweepAll.able} · ${n(sweepAll.cost)} 🪙`
+                        : sweep.indices.length < sweepAll.able
+                          ? `Upgrade ${sweep.indices.length} of ${sweepAll.able} · ${n(sweep.cost)} 🪙`
+                          : `Upgrade all ${sweepAll.able} · ${n(sweep.cost)} 🪙`}
                     </button>
                   )}
                   {/* Moving is free and always allowed, the Headquarters

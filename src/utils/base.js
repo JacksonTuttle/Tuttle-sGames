@@ -705,6 +705,93 @@ export function upgradeBlockedReason(layout, index) {
 }
 
 /**
+ * ── UPGRADING A WHOLE TYPE AT ONCE ──────────────────────────────────────────
+ *
+ * A base at Headquarters 15 holds NINETY WALLS. Levelling them one tap at a
+ * time is ninety selections, ninety Upgrade buttons and ninety round trips to
+ * the server, and it was reported as exactly that: having to go round clicking
+ * on every wall.
+ *
+ * The plan is worked out HERE, pure, rather than in the screen — it decides
+ * what a player is charged, and a number the screen invents is a number the
+ * store never agreed to.
+ *
+ * ONE LEVEL EACH, LOWEST FIRST, and both halves of that are deliberate:
+ *
+ *   ONE LEVEL, not "spend everything I have". A button that empties a treasury
+ *   is a button nobody taps twice, and tapping it again is now cheap. What the
+ *   caller shows on it is exactly what it will do.
+ *
+ *   LOWEST FIRST, because the weakest wall is the one a raider walks through,
+ *   and because it is also the cheapest — so a player who cannot afford the
+ *   whole sweep gets the half that matters most for the least money. The two
+ *   reasons happen to agree, which is the only reason this needs no setting.
+ *
+ * Anything the Headquarters caps is left out rather than refused later, which
+ * is the same rule the tray follows: an offer that cannot be taken reads as the
+ * editor being broken.
+ */
+export function bulkUpgradePlan(layout, type, coins = Infinity) {
+  const list = Array.isArray(layout) ? layout : [];
+  const able = list
+    .map((b, i) => ({ b, i }))
+    .filter(({ b, i }) => b?.type === type
+      && upgradeCost(b.type, b.level) !== null
+      && !upgradeBlockedReason(list, i))
+    .sort((a, z) => clampLevel(a.b.level) - clampLevel(z.b.level));
+
+  const indices = [];
+  let cost = 0;
+  for (const { b, i } of able) {
+    const step = upgradeCost(b.type, b.level);
+    if (cost + step > coins) break;
+    indices.push(i);
+    cost += step;
+  }
+  return { indices, cost, able: able.length, total: list.filter(b => b?.type === type).length };
+}
+
+/** The plan applied — a new layout, nothing mutated. */
+export const applyBulkUpgrade = (layout, indices) => {
+  const set = new Set(indices);
+  return layout.map((b, i) => (set.has(i) ? { ...b, level: clampLevel(b.level) + 1 } : b));
+};
+
+/**
+ * The most coins one write may spend, mirrored from firestore.rules.
+ *
+ * It matters here and nowhere else in the game, because every other purchase is
+ * a single item well under it and a sweep of ninety walls is not: the dearest
+ * one-level sweep is over twenty-three million, seven times what a single write
+ * is allowed to move. So a sweep is PAID AND APPLIED IN BATCHES under this
+ * number rather than as one refused write — see upgradeAll in baseStore.js.
+ *
+ * base.test.js holds it equal to the rules file. A copy nothing checks is how
+ * this app has shipped a limit that refused the one purchase somebody had been
+ * saving for.
+ */
+export const MAX_WARFARE_DEBIT = 3120000;
+
+/** A sweep split into batches no single write would be refused for. */
+export function bulkUpgradeBatches(layout, indices) {
+  const out = [];
+  let batch = [];
+  let cost = 0;
+  for (const i of indices) {
+    const step = upgradeCost(layout[i].type, layout[i].level);
+    if (batch.length && cost + step > MAX_WARFARE_DEBIT) {
+      out.push({ indices: batch, cost });
+      batch = [];
+      cost = 0;
+    }
+    batch.push(i);
+    cost += step;
+  }
+  if (batch.length) out.push({ indices: batch, cost });
+  return out;
+}
+
+/**
  * What the NEXT Headquarters level opens up, as lines a player can read.
  *
  * Generated from the tables rather than written out, because a hand-written

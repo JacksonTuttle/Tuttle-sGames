@@ -53,7 +53,7 @@ import {
   newBase, layoutOf, vaultNow, vaultCap, placeCost, upgradeCost, clampLevel,
   placeBlockedReason, MAX_VAULT, SHIELD_MS, isShielded, baseStrength, tsMillis,
   campLevel, campUpgradeCost, campBlockedReason, upgradeBlockedReason,
-  hqLevel, LOOT_SHARE,
+  hqLevel, LOOT_SHARE, bulkUpgradePlan, applyBulkUpgrade, bulkUpgradeBatches,
 } from './base';
 import { troopLevel, troopUpgradeCost, troopUpgradeBlockedReason } from './raid';
 import {
@@ -140,6 +140,66 @@ export async function buildOrUpgrade(uid, base, coins, type, at) {
   logCoins({ uid, source: 'turtleWarfare', amount: -cost, detail: `Built ${type}` });
   await updateDoc(ref(uid), { layout: next });
   return next;
+}
+
+/**
+ * LEVEL A WHOLE TYPE AT ONCE — every wall, every Bolt Tower.
+ *
+ * Ninety walls is ninety selections and a hundred and eighty writes the old
+ * way. This is the same purchase, batched.
+ *
+ * ── PAID AND APPLIED ONE BATCH AT A TIME, and that is the whole design ──────
+ *
+ * The rules refuse a single write that moves more than MAX_WARFARE_DEBIT, and
+ * the dearest one-level sweep of ninety walls is over twenty-three million —
+ * seven times that. So a sweep cannot be one debit however much simpler that
+ * would read.
+ *
+ * It could be all the debits and then one layout write. It deliberately is
+ * not: a failure partway through that version leaves a player charged for
+ * levels they never received, and the more expensive the sweep the worse it
+ * gets. Paying and applying each batch in turn means a failure stops the
+ * sweep somewhere consistent — everything charged for is on the board, and
+ * everything not charged for simply did not happen.
+ *
+ * Within a batch the order is still coins first, for the same reason it is
+ * everywhere else in this file: out of pocket with no building is a complaint
+ * an admin can fix, and a building nobody paid for is a bug that spreads.
+ *
+ * Returns how many levels actually landed, which is what the screen says out
+ * loud — a sweep that stopped early must not report the number it set out to
+ * do.
+ */
+export async function upgradeAll(uid, base, coins, type) {
+  if (isGuest()) throw new Error('Create an account to build a base');
+  let layout = layoutOf(base);
+  const plan = bulkUpgradePlan(layout, type, coins);
+  if (!plan.indices.length) {
+    // Which of the two reasons it is, because they need different answers: one
+    // is "wait for your treasury", the other is "there is nothing left to do".
+    const any = bulkUpgradePlan(layout, type);
+    throw new Error(any.indices.length
+      ? `Needs ${any.cost.toLocaleString()} coins for the cheapest one`
+      : 'Nothing there can take another level');
+  }
+
+  let done = 0;
+  let spent = 0;
+  for (const batch of bulkUpgradeBatches(layout, plan.indices)) {
+    await updateDoc(doc(db, 'users', uid), {
+      coins: increment(-batch.cost),
+      twUpgradeAt: serverTimestamp(),
+    });
+    logCoins({
+      uid, source: 'turtleWarfare', amount: -batch.cost,
+      detail: `${batch.indices.length} × ${type} upgraded`,
+    });
+    layout = applyBulkUpgrade(layout, batch.indices);
+    await updateDoc(ref(uid), { layout });
+    done += batch.indices.length;
+    spent += batch.cost;
+  }
+  return { done, spent, layout };
 }
 
 /**
