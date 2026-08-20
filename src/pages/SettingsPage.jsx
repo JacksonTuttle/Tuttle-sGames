@@ -6,6 +6,7 @@ import { getSoundEnabled, setSoundEnabled } from "../utils/preferences";
 import { adminListUsers, adminGrantCoins, adminResetBonus, adminResetCoins, adminSetStreak, canClaimDailyBonus, currentDailyStreak, IMPLAUSIBLE_BALANCE, MAX_ADMIN_STREAK } from "../utils/coins";
 import { isAdmin, isRealAdmin, isViewingAsPlayer, setViewingAsPlayer, listenGameStatus, setGameStatus, statusFor, GAME_STATUSES, listenBetaEmails, setBetaEmails } from "../utils/admin";
 import { resetDailyGolfScore } from "../utils/dailyGolf";
+import { resetDailyWordHuntScore } from "../utils/dailyWordHunt";
 import { resetDailyRacerTime, clearLocalRacerPractice } from "../utils/dailyRacer";
 import { runPlacementAudit, repairPlayerPlacements } from "../utils/statsAudit";
 import {
@@ -13,6 +14,7 @@ import {
 } from "../utils/customTag";
 import CoinTracker from "../components/CoinTracker";
 import { adminResetTurtle } from "../utils/turtle";
+import { adminResetBase } from "../utils/baseStore";
 import "./css/SettingsPage.css";
 
 const ADMIN_GAMES = [
@@ -235,10 +237,45 @@ export default function SettingsPage() {
     setCoinBusy(null);
   };
 
+  /**
+   * Start somebody's Turtle Warfare base over.
+   *
+   * Worded to say what a reset actually costs, because this is the most
+   * expensive button on the panel: a maxed base is millions of coins of
+   * buildings, troop levels and camp space, and none of it comes back. The
+   * confirm names the treasury too — it is coins, sitting there, and an admin
+   * about to delete somebody's savings should have been told so.
+   */
+  const handleResetWarfare = async (uid, name) => {
+    if (!window.confirm(
+      `Start ${name || 'this player'}'s Turtle Warfare base over?\n\n`
+      + 'Their base is deleted — every building and its level, troop levels, camp '
+      + 'space, whatever is in the treasury, and their shield. Next time they open '
+      + 'the game they build a new base from scratch. The raids against them go '
+      + 'with it; the record of raids THEY made is kept, because that is the audit '
+      + 'trail for coins they were paid. Their coin balance is not touched.')) return;
+    setCoinBusy(uid);
+    try {
+      await adminResetBase(uid);
+    } catch (e) {
+      console.error('Admin warfare reset failed:', e);
+      alert(`Reset failed${e?.code ? ` (${e.code})` : ''} — check Firestore admin rules.`);
+    }
+    setCoinBusy(null);
+  };
+
   const handleResetGolfScore = async (uid, name) => {
     if (!window.confirm(`Delete ${name || 'this player'}'s Daily Golf score for today? They'll be able to play again.`)) return;
     setCoinBusy(uid);
     const ok = await resetDailyGolfScore(uid);
+    if (!ok) alert('Reset failed — check Firestore admin rules.');
+    setCoinBusy(null);
+  };
+
+  const handleResetWordHuntScore = async (uid, name) => {
+    if (!window.confirm(`Delete ${name || 'this player'}'s Word Hunt score for today? They'll be able to play again.`)) return;
+    setCoinBusy(uid);
+    const ok = await resetDailyWordHuntScore(uid);
     if (!ok) alert('Reset failed — check Firestore admin rules.');
     setCoinBusy(null);
   };
@@ -428,8 +465,10 @@ export default function SettingsPage() {
             <div className="settings-toggle-row" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 8 }}>
               <span className="settings-toggle-hint">
                 Grant coins, reset a daily bonus, reset a balance back to 100, or clear an
-                individual player's today's Daily Golf score, or their Daily Racer times (official run
-                and practice best), so they can replay.
+                individual player's today's Daily Golf score, Word Hunt score, or their Daily
+                Racer times (official run and practice best), so they can replay. Reset Turtle
+                and Reset Warfare are different in kind — they delete the whole thing and the
+                player starts that game over, so both ask first.
               </span>
               {coinUsers === null ? (
                 <button className="admin-status-btn" onClick={() => loadCoinUsers('name')}>Load Players</button>
@@ -548,6 +587,14 @@ export default function SettingsPage() {
                   <button
                     className="admin-status-btn"
                     disabled={coinBusy === u.uid}
+                    title="Delete their Word Hunt score for today"
+                    onClick={() => handleResetWordHuntScore(u.uid, u.displayName)}
+                  >
+                    Reset Word Hunt
+                  </button>
+                  <button
+                    className="admin-status-btn"
+                    disabled={coinBusy === u.uid}
                     title="Delete their Daily Racer official time and practice best for today"
                     onClick={() => handleResetRacerTime(u.uid, u.displayName)}
                   >
@@ -560,6 +607,14 @@ export default function SettingsPage() {
                     onClick={() => handleResetTurtle(u.uid, u.displayName)}
                   >
                     Reset Turtle
+                  </button>
+                  <button
+                    className="admin-status-btn"
+                    disabled={coinBusy === u.uid}
+                    title="Delete their Turtle Warfare base entirely — they build a new one from scratch"
+                    onClick={() => handleResetWarfare(u.uid, u.displayName)}
+                  >
+                    Reset Warfare
                   </button>
                 </div>
               ))}

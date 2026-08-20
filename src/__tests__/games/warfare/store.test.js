@@ -21,25 +21,53 @@
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-const w = vi.hoisted(() => ({ users: [], bases: [], logs: [] }));
-
-vi.mock('firebase/firestore', () => ({
-  doc: (_db, col, id) => ({ col, id }),
-  collection: () => ({}),
-  query: () => ({}),
-  where: () => ({}),
-  orderBy: () => ({}),
-  limit: () => ({}),
-  getDoc: async () => ({ exists: () => false, data: () => ({}) }),
-  getDocs: async () => ({ docs: [] }),
-  onSnapshot: () => () => {},
-  setDoc: async () => {},
-  updateDoc: async (ref, payload) => {
-    (ref.col === 'users' ? w.users : w.bases).push(payload);
-  },
-  increment: (n) => ({ inc: n }),
-  serverTimestamp: () => ({ ts: true }),
+const w = vi.hoisted(() => ({
+  users: [], bases: [], logs: [], deleted: [],
+  // What a `getDocs` should hand back, keyed by collection. The mock carries
+  // the collection name through `collection`/`query` so a test can stock the
+  // raids collection without also stocking the bases one — an admin reset that
+  // deleted whatever the last query happened to return would pass a mock that
+  // could not tell them apart.
+  docs: {},
 }));
+
+vi.mock('firebase/firestore', () => {
+  const rows = (name) => (w.docs[name] || []).map(d => ({
+    id: d.id, data: () => d, ref: { col: name, id: d.id },
+  }));
+  return {
+    doc: (_db, col, id) => ({ col, id }),
+    collection: (_db, name) => ({ name }),
+    query: (col, ...parts) => ({ name: col?.name, parts }),
+    where: (f, op, v) => ({ where: [f, op, v] }),
+    orderBy: () => ({}),
+    limit: () => ({}),
+    getDoc: async () => ({ exists: () => false, data: () => ({}) }),
+    getDocs: async (q) => {
+      // Honour the query's filters, so a test cannot pass by deleting rows the
+      // real query would never have returned.
+      let out = rows(q?.name);
+      for (const p of q?.parts || []) {
+        if (!p?.where) continue;
+        const [field, , value] = p.where;
+        out = out.filter(r => r.data()[field] === value);
+      }
+      return { docs: out, empty: out.length === 0, size: out.length };
+    },
+    onSnapshot: () => () => {},
+    setDoc: async () => {},
+    deleteDoc: async (ref) => { w.deleted.push(`${ref.col}/${ref.id}`); },
+    writeBatch: () => ({
+      delete: (ref) => { w.deleted.push(`${ref.col}/${ref.id}`); },
+      commit: async () => {},
+    }),
+    updateDoc: async (ref, payload) => {
+      (ref.col === 'users' ? w.users : w.bases).push(payload);
+    },
+    increment: (n) => ({ inc: n }),
+    serverTimestamp: () => ({ ts: true }),
+  };
+});
 vi.mock('../../../firebase', () => ({ db: {} }));
 vi.mock('../../../utils/guest', () => ({ isGuest: () => false }));
 vi.mock('../../../utils/coinLog', () => ({ logCoins: (x) => w.logs.push(x) }));
@@ -57,7 +85,9 @@ const at = (level, extra = {}) => ({
 
 const RICH = 10_000_000;
 
-beforeEach(() => { w.users = []; w.bases = []; w.logs = []; });
+beforeEach(() => {
+  w.users = []; w.bases = []; w.logs = []; w.deleted = []; w.docs = {};
+});
 
 /** Nothing was written anywhere — the refusal cost the player nothing. */
 const wroteNothing = () => {
@@ -144,5 +174,71 @@ describe('and still refuses what it always refused', () => {
     await S.upgradeCamp('me', at(B.MAX_LEVEL), RICH);
     expect(w.users[0].coins, 'the debit is not a debit').toEqual({ inc: -B.CAMP_COST[1] });
     expect(w.logs[0].amount).toBeLessThan(0);
+  });
+});
+
+/**
+ * AN ADMIN STARTING SOMEBODY'S BASE OVER.
+ *
+ * Turtle Warfare's version of Reset Turtle, and it inherits that feature's two
+ * rules: delete rather than blank, and leave the security clocks alone. What is
+ * new here is the receipts, because a raid document names two players and only
+ * one of them is being reset.
+ */
+describe('an admin starting somebody over', () => {
+  const raids = () => {
+    w.docs.raids = [
+      { id: 'r1', defenderUid: 'someone', attackerUid: 'ai:hard:7' },
+      { id: 'r2', defenderUid: 'someone', attackerUid: 'them' },
+      // Theirs. The audit trail for coins that were paid INTO their balance.
+      { id: 'r3', defenderUid: 'them', attackerUid: 'someone' },
+      // Somebody else's fight entirely.
+      { id: 'r4', defenderUid: 'them', attackerUid: 'other' },
+    ];
+  };
+
+  it('DELETES the base rather than blanking it', async () => {
+    // The difference is the whole feature: a deleted base means the player
+    // lands on the invitation to build one. A blanked base would take away
+    // their progress AND their fresh start in the same stroke.
+    await S.adminResetBase('someone');
+    expect(w.deleted).toContain('bases/someone');
+    expect(w.bases, 'it wrote a blank base back').toHaveLength(0);
+  });
+
+  it('CLEARS THE RAIDS AGAINST THEM — the defence report', async () => {
+    raids();
+    await S.adminResetBase('someone');
+    expect(w.deleted).toContain('raids/r1');
+    expect(w.deleted).toContain('raids/r2');
+  });
+
+  it('KEEPS THE RAIDS THEY MADE, because that is the coin audit trail', async () => {
+    // Those receipts are what lets the coin tracker line a raider's gains up
+    // against raids anybody can see. A reset is not a reason to destroy the
+    // record of coins that were actually paid — Reset Coins does not wipe the
+    // coin log either.
+    raids();
+    await S.adminResetBase('someone');
+    expect(w.deleted, 'it deleted the record of a raid they were paid for')
+      .not.toContain('raids/r3');
+    expect(w.deleted, "it deleted somebody else's raid").not.toContain('raids/r4');
+  });
+
+  it('touches nothing on the user doc', async () => {
+    // The stamps there are not progress — they are the clocks the security
+    // rules measure a payout against. Clearing twAt would hand the fresh base
+    // an instant treasury collection, and clearing twAiToday would hand back a
+    // whole day's generated-raid allowance. Both are rewards for being reset.
+    raids();
+    await S.adminResetBase('someone');
+    expect(w.users, 'it wrote to the user document').toHaveLength(0);
+    expect(w.deleted.some(d => d.startsWith('users/'))).toBe(false);
+  });
+
+  it('survives a player who has never been raided', async () => {
+    w.docs.raids = [];
+    await expect(S.adminResetBase('someone')).resolves.toBe(0);
+    expect(w.deleted).toEqual(['bases/someone']);
   });
 });

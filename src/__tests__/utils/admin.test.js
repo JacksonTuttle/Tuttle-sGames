@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import * as adminModule from '../../utils/admin';
+import fs from 'fs';
 
 vi.mock('../../firebase', () => ({ db: {} }));
 
@@ -193,5 +194,105 @@ describe('the view-as-player escape hatch', () => {
     expect(adminModule.isAdmin(admin), 'the preview shows admin sections').toBe(false);
     adminModule.setViewingAsPlayer(false);
     expect(adminModule.isAdmin(admin)).toBe(true);
+  });
+});
+
+/**
+ * THE RESET BUTTONS, AS A ROW RATHER THAN ONE AT A TIME.
+ *
+ * There are six of them now and they were added one per feature over months,
+ * each wired by hand: a label, an onClick, a handler, an import, a util. Five
+ * links, six times, and nothing in the app notices when one of them is missed
+ * — a button pointing at a handler that no longer exists renders perfectly and
+ * throws when an admin taps it, in the one panel nobody has automated tests
+ * clicking through.
+ *
+ * So the panel is checked as a set. Two properties, and they are different
+ * kinds of thing:
+ *
+ *   · EVERY reset button is wired end to end. This is the mechanical one.
+ *   · The ones that DELETE A WHOLE GAME ask first. This is the human one, and
+ *     it is the reason Reset Turtle's confirm spells out what is lost. A
+ *     maxed Warfare base is millions of coins of buildings; an admin about to
+ *     delete somebody's savings should have been told so before they tapped.
+ */
+describe('the admin reset buttons', () => {
+  const page = () => fs.readFileSync('src/pages/SettingsPage.jsx', 'utf8');
+
+  /** Every "Reset ..." button in the panel, as [label, handler]. */
+  const buttons = () => [...page().matchAll(
+    /onClick=\{\(\) => (handle\w+)\([^)]*\)\}\s*>\s*(Reset [^<]+?)\s*</g,
+  )].map(m => [m[2], m[1]]);
+
+  it('FINDS THEM ALL, so the cases below are not testing an empty set', () => {
+    const labels = buttons().map(b => b[0]);
+    for (const want of ['Reset Bonus', 'Reset Coins', 'Reset Golf Score',
+      'Reset Word Hunt', 'Reset Racer Times', 'Reset Turtle', 'Reset Warfare']) {
+      expect(labels, `${want} is not in the admin panel`).toContain(want);
+    }
+  });
+
+  it('EVERY ONE IS WIRED TO A HANDLER THAT EXISTS', () => {
+    const src = page();
+    for (const [label, handler] of buttons()) {
+      expect(src, `${label} calls ${handler}, which is not defined on the page`)
+        .toContain(`const ${handler} = async (`);
+    }
+  });
+
+  it('EVERY HANDLER CALLS A REAL UTIL, imported', () => {
+    // The other end of the wire. A handler whose util import was dropped is a
+    // button that throws on tap, and the page still renders.
+    const src = page();
+    const imported = [...src.matchAll(/import \{([^}]+)\} from ["']\.\.\/utils\/[^"']+["']/g)]
+      .flatMap(m => m[1].split(',').map(s => s.trim()));
+    for (const [label, handler] of buttons()) {
+      const from = src.indexOf(`const ${handler} = async (`);
+      const body = src.slice(from, src.indexOf('\n  };', from));
+      const called = [...body.matchAll(/\b(admin\w+|reset\w+)\(/g)].map(m => m[1]);
+      expect(called.length, `${label}'s handler calls no reset util at all`)
+        .toBeGreaterThan(0);
+      for (const fn of called) {
+        expect(imported, `${label} calls ${fn}, which is not imported`).toContain(fn);
+      }
+    }
+  });
+
+  it('THE ONES THAT DELETE A WHOLE GAME ASK FIRST, and say what is lost', () => {
+    const src = page();
+    // Both of these throw away months of play and cannot be undone. A daily
+    // score reset is a different kind of thing — it gives a replay back — so
+    // it is not held to this.
+    for (const [handler, mustSay] of [
+      ['handleResetTurtle', [/every upgrade/, /coin balance is not touched/]],
+      ['handleResetWarfare', [/every building/, /treasury/, /coin balance is not touched/]],
+    ]) {
+      const from = src.indexOf(`const ${handler} = async (`);
+      expect(from, `${handler} is gone`).toBeGreaterThan(-1);
+      const body = src.slice(from, src.indexOf('\n  };', from));
+      expect(body, `${handler} deletes without asking`).toMatch(/window\.confirm\(/);
+      // The confirm must come before the write, or it is a receipt rather
+      // than a question.
+      expect(body.indexOf('window.confirm('))
+        .toBeLessThan(body.search(/\bawait admin\w+\(/));
+      for (const phrase of mustSay) {
+        expect(body, `${handler} does not say what a reset costs`).toMatch(phrase);
+      }
+    }
+  });
+
+  it('and the whole-game resets are admin-allowed in the rules', () => {
+    const rules = fs.readFileSync('firestore.rules', 'utf8');
+    const block = (head) => {
+      const from = rules.indexOf(head);
+      expect(from, `${head} is gone from the rules`).toBeGreaterThan(-1);
+      return rules.slice(from, rules.indexOf('\n    }', from));
+    };
+    expect(block('match /turtles/{ownerUid}')).toContain('allow delete: if isAdminEmail();');
+    // Warfare's base is covered by a blanket admin write rather than a delete
+    // clause of its own; either spelling is fine, an admin who cannot delete
+    // is not.
+    expect(block('match /bases/{uid}')).toMatch(/allow (write|delete):[^\n]*isAdminEmail\(\)/);
+    expect(block('match /raids/{raidId}')).toMatch(/allow delete:[^\n]*isAdminEmail\(\)/);
   });
 });

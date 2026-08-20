@@ -11,7 +11,7 @@
  *     player could read the raw collection early, accepted like the
  *     app's other client-trust trade-offs.
  */
-import { collection, doc, setDoc, getDoc, getDocs, writeBatch, query, where, orderBy, limit, onSnapshot, updateDoc, increment, serverTimestamp } from 'firebase/firestore';
+import { collection, doc, setDoc, getDoc, getDocs, deleteDoc, writeBatch, query, where, orderBy, limit, onSnapshot, updateDoc, increment, serverTimestamp } from 'firebase/firestore';
 import { db } from '../firebase';
 import { todayDateStr, PLACEMENT_COINS, commitPlacements } from './dailyGolf';
 import { FUN_DAILY_COIN_CAP, funCoinsForRound } from '../pages/games/wordHunt/utils/gameLogic';
@@ -201,6 +201,30 @@ export async function settleDailyWordHuntPlacements(uid) {
 }
 
 // ── ADMIN TOOLS ──────────────────────────────────────────────────────────────
+
+/**
+ * Admin: delete ONE player's official score for today so they can play again.
+ *
+ * The counterpart to resetDailyGolfScore, and it stops at exactly the same
+ * place: the score document, and nothing else.
+ *
+ * WHAT IS DELIBERATELY LEFT ALONE is their fun-mode earnings for the day
+ * (`whFunDate` / `whFunEarnedToday` on the user doc). That is not
+ * progress, it is the clock a payout ceiling is measured against — the same
+ * reasoning that keeps adminResetTurtle away from `ttAt`. Clearing it would
+ * turn "let them replay the daily board" into "hand them a second day's worth
+ * of fun-mode coins", which is a reward for being reset.
+ *
+ * Their placement counters and the `wordHuntPlacementsThrough` watermark are
+ * left alone too. Today has not been settled yet — settlement only ever looks
+ * at days that are over — so there is nothing there for today to undo.
+ */
+export async function resetDailyWordHuntScore(uid) {
+  try {
+    await deleteDoc(doc(db, 'dailyWordHuntScores', `${todayDateStr()}_${uid}`));
+    return true;
+  } catch { return false; }
+}
 
 /** Admin: wipe every score submitted today so the day can be replayed. */
 export async function resetAllDailyWordHuntScores() {

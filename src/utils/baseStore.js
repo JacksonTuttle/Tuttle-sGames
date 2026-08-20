@@ -44,7 +44,7 @@
  */
 import {
   doc, collection, query, where, orderBy, limit, getDoc, getDocs,
-  onSnapshot, setDoc, updateDoc, increment, serverTimestamp,
+  onSnapshot, setDoc, updateDoc, deleteDoc, writeBatch, increment, serverTimestamp,
 } from 'firebase/firestore';
 import { db } from '../firebase';
 import { isGuest } from './guest';
@@ -456,6 +456,50 @@ export function listenMyRaids(uid, cb) {
     rows.sort((a, b) => tsMillis(b.createdAt) - tsMillis(a.createdAt));
     cb(rows);
   }, () => cb([]));
+}
+
+/**
+ * Admin: start somebody's base over.
+ *
+ * Same shape and the same reasoning as adminResetTurtle: the document is
+ * DELETED rather than blanked, so the next time they open the game they get
+ * the invitation to build a base exactly as a new player does. A blanked base
+ * would take away their progress and their fresh start in one stroke.
+ *
+ * Everything Warfare counts as progress lives on that one document — the
+ * layout, every building level, troop levels, the camp, the treasury and the
+ * shield — so deleting it is the whole reset. Their coin balance is not
+ * touched, and neither are the rate-limit stamps on their user document
+ * (`twAt`, `twRaidAt`, `twAiAt`, `twAiDate`, `twAiToday`). Those are not
+ * progress either: they are the clocks the security rules measure a payout
+ * against, and clearing them would hand a fresh base an instant treasury
+ * collection and a fresh day's worth of generated-raid loot. A reset is not
+ * supposed to be worth asking for.
+ *
+ * ── THE RECEIPTS, AND WHY ONLY HALF OF THEM GO ──────────────────────────────
+ *
+ * A raid receipt is one document naming two players, so "their raids" means
+ * two different things and they deserve different answers.
+ *
+ *   · Raids AGAINST them are the defence report, and after a reset they
+ *     describe a base that no longer exists — including a replay of a layout
+ *     they never had. Those go.
+ *
+ *   · Raids BY them are the audit trail for coins that were actually paid
+ *     into their balance. That is what lets the coin tracker line a raider's
+ *     gains up against raids anybody can see, and a reset is not a reason to
+ *     destroy it — the same way Reset Coins does not wipe the coin log.
+ *     Those stay.
+ */
+export async function adminResetBase(uid) {
+  await deleteDoc(ref(uid));
+  const snap = await getDocs(query(
+    collection(db, 'raids'), where('defenderUid', '==', uid), limit(300)));
+  if (snap.empty) return 0;
+  const batch = writeBatch(db);
+  snap.docs.forEach(d => batch.delete(d.ref));
+  await batch.commit();
+  return snap.size;
 }
 
 export { MAX_VAULT, vaultCap, orderBy };
