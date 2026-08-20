@@ -393,6 +393,63 @@ export async function settleAiRaids(uid, base, runOne, today = todayStr()) {
  * coins out of a raid that never happened, which is the one ordering that
  * cannot be allowed to fail.
  */
+/**
+ * The most deploys one raid can hold, and why it is bounded at all.
+ *
+ * An army is capped by camp space, which tops out at 150 — and the cheapest
+ * troop houses at 1, so 150 taps is the honest maximum. This is the sanity
+ * bound above it, matched by the rules, and it is on the ATTACKER'S write into
+ * somebody else's log: without it a stranger could park a document of any size
+ * in your defence report, which the log then fetches twenty at a time.
+ */
+export const MAX_SCRIPT = 160;
+
+/**
+ * The replay block for a receipt, or null if there is nothing to watch.
+ *
+ * The LAYOUT IS TAKEN HERE, from the base as it was raided, rather than left to
+ * be read off the defender's document at watch time — a base rebuilt since
+ * would replay as a battle that never happened, on a board that no longer
+ * exists.
+ *
+ * Everything is clamped rather than trusted. The rules bound this too, and both
+ * ends checking is deliberate: the rules stop a forged one, and this stops an
+ * honest client tripping over the rules and losing the whole receipt — which
+ * would take the loot line with it.
+ */
+function replayOf(replay, target) {
+  const script = Array.isArray(replay?.script) ? replay.script : null;
+  if (!script?.length) return null;
+  return {
+    seed: Math.max(0, Math.floor(Number(replay.seed) || 0)),
+    script: script.slice(0, MAX_SCRIPT).map(scriptToWire),
+    army: replay.army || {},
+    levels: replay.levels || {},
+    layout: layoutOf(target),
+  };
+}
+
+/**
+ * A script entry, on the wire.
+ *
+ * FIRESTORE CANNOT STORE AN ARRAY INSIDE AN ARRAY. It is a hard limit of the
+ * data model, not a rule this project chose, and it is the reason the stored
+ * form is a list of maps while the sim's form stays a tuple — `[t, id, x, y]`
+ * is the right shape for something destructured on every tick of a replay, and
+ * `{ t, id, x, y }` is the only shape that survives the trip.
+ *
+ * The generated raids never met this because their receipts store a seed and
+ * derive the script at watch time; a person's raid has no seed to derive from,
+ * so it is the first script that has ever been written down. The rules test
+ * suite is what found it — every one of these fields round-trips through a real
+ * emulator, and the write was simply refused.
+ *
+ * Converted back by replayFrom, which is the only reader.
+ */
+export const scriptToWire = ([t, id, x, y]) => ({
+  t: Number(t) || 0, id: String(id), x: Number(x) || 0, y: Number(y) || 0,
+});
+
 export async function settleRaid(uid, target, loot, summary) {
   const amount = Math.max(0, Math.floor(loot));
   const now = Date.now();
@@ -417,6 +474,15 @@ export async function settleRaid(uid, target, loot, summary) {
   // The receipt. Not proof — nothing here can be proved, the battle ran on one
   // phone — but a signed, capped, readable record, which is what lets the coin
   // tracker line a raider's gains up against raids anybody can see.
+  //
+  // AND, NOW, ENOUGH TO WATCH IT AGAIN. A raid by a person used to reach the
+  // defender's log carrying nothing but a score, so the Watch button appeared
+  // on generated raids and never on the ones a defender actually cares about —
+  // reported as exactly that. What it takes is small, because a replay is not a
+  // recording: the sim is a pure function of a state and a tick, so the seed,
+  // the army, the levels, the layout as it was, and the times the raider tapped
+  // are the whole battle. See replayFrom.
+  const replay = replayOf(summary?.replay, target);
   try {
     await setDoc(doc(collection(db, 'raids')), {
       attackerUid: uid,
@@ -426,6 +492,7 @@ export async function settleRaid(uid, target, loot, summary) {
       loot: amount,
       stars: Math.max(0, Math.min(3, Math.floor(summary?.stars ?? 0))),
       destruction: Math.max(0, Math.min(1, Number(summary?.destruction) || 0)),
+      ...(replay ? { replay } : {}),
       createdAt: serverTimestamp(),
     });
   } catch (e) {

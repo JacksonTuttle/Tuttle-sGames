@@ -20,9 +20,10 @@
  * at all" — a gate that charges you and then refuses is worse than no gate.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import fs from 'fs';
 
 const w = vi.hoisted(() => ({
-  users: [], bases: [], logs: [], deleted: [],
+  users: [], bases: [], logs: [], deleted: [], raids: [],
   // What a `getDocs` should hand back, keyed by collection. The mock carries
   // the collection name through `collection`/`query` so a test can stock the
   // raids collection without also stocking the bases one — an admin reset that
@@ -36,7 +37,10 @@ vi.mock('firebase/firestore', () => {
     id: d.id, data: () => d, ref: { col: name, id: d.id },
   }));
   return {
-    doc: (_db, col, id) => ({ col, id }),
+    // Both call shapes. `doc(db, 'raids', id)` names a document; the receipt
+    // uses `doc(collection(db, 'raids'))` to get an auto-id, and without this
+    // branch that ref carries no collection and the receipt is invisible here.
+    doc: (a, col, id) => (col === undefined ? { col: a?.name, id: 'auto' } : { col, id }),
     collection: (_db, name) => ({ name }),
     query: (col, ...parts) => ({ name: col?.name, parts }),
     where: (f, op, v) => ({ where: [f, op, v] }),
@@ -55,7 +59,9 @@ vi.mock('firebase/firestore', () => {
       return { docs: out, empty: out.length === 0, size: out.length };
     },
     onSnapshot: () => () => {},
-    setDoc: async () => {},
+    // Captured, not swallowed. The raid receipt is written through setDoc, and
+    // it is the only place a defender's replay can come from.
+    setDoc: async (ref, payload) => { if (ref?.col === 'raids') w.raids.push(payload); },
     deleteDoc: async (ref) => { w.deleted.push(`${ref.col}/${ref.id}`); },
     writeBatch: () => ({
       delete: (ref) => { w.deleted.push(`${ref.col}/${ref.id}`); },
@@ -75,6 +81,7 @@ vi.mock('../../../utils/coinLog', () => ({ logCoins: (x) => w.logs.push(x) }));
 const S = await import('../../../utils/baseStore');
 const B = await import('../../../utils/base');
 const R = await import('../../../utils/raid');
+const A = await import('../../../utils/aiBases');
 
 /** A base with its Headquarters at `level` and nothing else in the way. */
 const at = (level, extra = {}) => ({
@@ -86,7 +93,7 @@ const at = (level, extra = {}) => ({
 const RICH = 10_000_000;
 
 beforeEach(() => {
-  w.users = []; w.bases = []; w.logs = []; w.deleted = []; w.docs = {};
+  w.users = []; w.bases = []; w.logs = []; w.deleted = []; w.docs = {}; w.raids = [];
 });
 
 /** Nothing was written anywhere — the refusal cost the player nothing. */
@@ -240,5 +247,230 @@ describe('an admin starting somebody over', () => {
     w.docs.raids = [];
     await expect(S.adminResetBase('someone')).resolves.toBe(0);
     expect(w.deleted).toEqual(['bases/someone']);
+  });
+});
+
+/**
+ * WATCHING A RAID A PERSON MADE.
+ *
+ * Reported plainly: "when a human attacked me in warfare, I didn't get the
+ * Watch in my logs." Generated raids carried a replay and people's raids did
+ * not, so the button appeared on exactly the raids a defender cares least
+ * about. The gap was real and the code said so — the log row had a comment
+ * explaining that a person's raid does not carry one "yet".
+ *
+ * The reason it is cheap to fix is worth restating, because it is what these
+ * tests lean on: NOTHING IS RECORDED FRAME BY FRAME. The sim is a pure function
+ * of a state and a tick, so given the same layout, army, levels and seed, the
+ * only thing that can make two runs differ is when troops landed. Record that
+ * and the battle reruns exactly.
+ *
+ * Which makes the real test of this feature a round trip, not a field check:
+ * replay the receipt and see whether the same battle comes out.
+ */
+describe('the receipt a defender can watch', () => {
+  /** A base worth attacking, with room to walk into. */
+  const theirBase = () => ({
+    uid: 'them', name: 'Their base', vault: 0, vaultAt: null,
+    // DELIBERATELY MORE THAN THIS ARMY CAN FLATTEN. A fixture the raid clears
+    // outright finishes at 100% however it is replayed, which makes "the same
+    // battle came out" true for a replay of a completely different battle —
+    // that is exactly how a broken replayFrom passed the first version of these
+    // tests. A partial result is a number that has to agree.
+    layout: [
+      { type: 'outpost', x: 7, y: 7, level: 8 },
+      { type: 'cannon', x: 5, y: 7, level: 8 },
+      { type: 'cannon', x: 10, y: 10, level: 8 },
+      { type: 'mine', x: 9, y: 7, level: 8 },
+      { type: 'vault', x: 9, y: 4, level: 8 },
+      // Clear of the Bolt Tower's two-by-two, or layoutOf drops them as
+      // overlapping and the fixture quietly becomes a base with no walls.
+      { type: 'wall', x: 4, y: 7, level: 8 },
+      { type: 'wall', x: 4, y: 8, level: 8 },
+    ],
+  });
+
+  const ARMY = { grunt: 4, ram: 2 };
+  const LEVELS = { grunt: 10, ram: 10 };
+
+  /**
+   * Play a raid the way RaidScreen does, recording as it goes.
+   *
+   * Deliberately built out of the SAME two exports the screen uses —
+   * scriptEntry to record and deploy to act — rather than a hand-written list
+   * of times. A test that invented its own script would be testing a format
+   * nobody writes.
+   */
+  function liveRaid(base, { seed = 4242, at = [[3, 'grunt', 0, 7], [12, 'ram', 0, 8], [25, 'grunt', 13.5, 7]] } = {}) {
+    const s = R.startRaid(base, ARMY, seed, LEVELS);
+    const script = [];
+    let ticks = 0;
+    let i = 0;
+    while (!s.over && ticks < 5000) {
+      // Deploy on chosen TICK NUMBERS rather than round seconds, so the times
+      // that land in the script are the awkward ones a real thumb produces.
+      while (i < at.length && at[i][0] === ticks) {
+        const [, id, x, y] = at[i];
+        expect(R.deploy(s, id, x, y).ok, 'the fixture dropped a troop off the edge').toBe(true);
+        script.push(R.scriptEntry(s, id, x, y));
+        // The recorded time IS the sim clock at the moment the troop landed.
+        // Checked here rather than left to the round trip: a recorder off by a
+        // constant is replayed off by the same constant, so the two agree with
+        // each other while disagreeing with the battle that was fought.
+        expect(script.at(-1)[0], 'the script recorded the wrong instant')
+          .toBe(ticks * R.TICK_MS / 1000);
+        i += 1;
+      }
+      R.step(s);
+      ticks += 1;
+    }
+    return { seed, script, result: { destruction: R.destruction(s), stars: R.stars(s) } };
+  }
+
+  /** Rerun whatever a receipt describes, the way ReplayScreen does. */
+  function watch(receipt) {
+    const { base, attack } = A.replayFrom(receipt);
+    const s = R.startRaid(base, attack.army, attack.seed, attack.levels);
+    let cursor = 0;
+    let ticks = 0;
+    while (!s.over && ticks < 5000) {
+      cursor = R.deployDue(s, attack.script, cursor);
+      R.step(s);
+      ticks += 1;
+    }
+    return { destruction: R.destruction(s), stars: R.stars(s), troops: s.troops.length };
+  }
+
+  /** Settle a raid and hand back the receipt that reached the collection. */
+  async function settled(base, live, loot = 0) {
+    await S.settleRaid('me', base, loot, {
+      attackerName: 'Raider', stars: live.result.stars,
+      destruction: live.result.destruction,
+      replay: { seed: live.seed, script: live.script, army: ARMY, levels: LEVELS },
+    });
+    expect(w.raids, 'no receipt was written at all').toHaveLength(1);
+    return w.raids[0];
+  }
+
+  it('WRITES A REPLAY ON A RAID BY A PERSON', async () => {
+    const base = theirBase();
+    const r = await settled(base, liveRaid(base));
+    expect(r.replay, 'a person’s raid still reaches the log with nothing to watch')
+      .toBeTruthy();
+    // Everything the sim needs, and the log row keys the button off `layout`.
+    expect(r.replay.layout.length, 'the fixture lost buildings to layoutOf')
+      .toBe(base.layout.length);
+    expect(r.replay.script.length).toBe(3);
+    expect(r.replay.army).toEqual(ARMY);
+    expect(r.replay.levels).toEqual(LEVELS);
+  });
+
+  it('REPLAYS TO THE SAME BATTLE THAT WAS FOUGHT', async () => {
+    // The whole feature in one assertion. If the seed, the army, the levels,
+    // the layout or the deploy times are dropped, reordered or rounded on the
+    // way through, the reruns diverge and this is what notices.
+    const base = theirBase();
+    const live = liveRaid(base);
+    const receipt = await settled(base, live);
+
+    // What the replay is built FROM, asserted directly. The round trip below
+    // can coincide — two different armies can both flatten a small base — and
+    // a replay that quietly fell back to deriving a generated attack from the
+    // seed would then pass while showing the defender a battle that never
+    // happened.
+    const { attack } = A.replayFrom(receipt);
+    expect(attack.script).toEqual(live.script);
+    expect(attack.army).toEqual(ARMY);
+    expect(attack.levels).toEqual(LEVELS);
+
+    const again = watch(receipt);
+    expect(again.destruction).toBe(live.result.destruction);
+    expect(again.stars).toBe(live.result.stars);
+    // And a raid that neither bounced off nor flattened the place, so the
+    // equality above is a real number agreeing rather than two saturated ones.
+    expect(live.result.destruction).toBeGreaterThan(0);
+    expect(live.result.destruction).toBeLessThan(1);
+  });
+
+  it('lands every troop that was deployed, not one fewer', async () => {
+    // The vacuous version of the test above: a replay where NOTHING is
+    // deployed also reruns consistently, at 0%. It has to actually fight.
+    const base = theirBase();
+    const live = liveRaid(base);
+    const again = watch(await settled(base, live));
+    expect(again.troops).toBe(live.script.length);
+    expect(live.result.destruction, 'the fixture is a raid that does nothing')
+      .toBeGreaterThan(0);
+  });
+
+  it('SNAPSHOTS THE LAYOUT AS IT WAS RAIDED', async () => {
+    // Not read off the defender's document at watch time. A base rebuilt since
+    // would otherwise replay as a battle that never happened, on a board that
+    // no longer exists.
+    const base = theirBase();
+    const r = await settled(base, liveRaid(base));
+    const rebuilt = { ...base, layout: [{ type: 'outpost', x: 1, y: 1, level: 1 }] };
+    expect(r.replay.layout).not.toEqual(rebuilt.layout);
+    expect(A.replayFrom(r).base.layout).toEqual(B.layoutOf(base));
+    expect(A.replayFrom(r).base.layout.length).toBe(base.layout.length);
+  });
+
+  it('STORES THE SCRIPT AS MAPS, because Firestore cannot nest arrays', async () => {
+    // The first version wrote `[t, id, x, y]` and every receipt was refused by
+    // the real emulator — an array inside an array is a hard limit of the data
+    // model. The rules suite caught it; this is the fast test that keeps it
+    // caught, because a refactor back to tuples looks perfectly reasonable and
+    // fails nowhere else until a raid is settled against a live Firestore.
+    const base = theirBase();
+    const r = await settled(base, liveRaid(base));
+    for (const e of r.replay.script) {
+      expect(Array.isArray(e), 'a script entry is an array — Firestore refuses this')
+        .toBe(false);
+      expect(Object.keys(e).sort()).toEqual(['id', 't', 'x', 'y']);
+    }
+    // Nothing else in the block nests either.
+    expect(r.replay.layout.every(b => !Array.isArray(b))).toBe(true);
+  });
+
+  it('writes no replay when there is nothing to watch', async () => {
+    // An older client sends no script. A `replay` key holding an empty script
+    // would put a Watch button on a raid that cannot be watched, which is
+    // worse than no button.
+    const base = theirBase();
+    await S.settleRaid('me', base, 0, { attackerName: 'Raider', stars: 0, destruction: 0 });
+    expect(w.raids[0].replay).toBeUndefined();
+    expect('replay' in w.raids[0]).toBe(false);
+  });
+
+  it('CLAMPS THE SCRIPT, because this is a stranger writing into your log', async () => {
+    const base = theirBase();
+    const live = liveRaid(base);
+    const long = Array.from({ length: 400 }, () => live.script[0]);
+    await S.settleRaid('me', base, 0, {
+      attackerName: 'Raider', stars: 0, destruction: 0,
+      replay: { seed: 1, script: long, army: ARMY, levels: LEVELS },
+    });
+    expect(w.raids[0].replay.script.length).toBe(S.MAX_SCRIPT);
+  });
+
+  it('LEAVES ROOM FOR THE BIGGEST HONEST ARMY', async () => {
+    // The bound is a sanity check, not a game rule — clamping below what a
+    // maxed camp can bring would silently truncate real raids. Camp space tops
+    // out at the end of ARMY_SPACE and the cheapest troop houses at 1, so that
+    // number IS the most deploys a raid can hold.
+    const cheapest = Math.min(...Object.values(R.TROOPS).map(t => t.housing));
+    const most = Math.max(...B.ARMY_SPACE) / cheapest;
+    expect(S.MAX_SCRIPT).toBeGreaterThanOrEqual(most);
+  });
+
+  it('AGREES WITH THE BOUND IN THE RULES, which cannot import it', async () => {
+    // The number is written twice — once here and once in firestore.rules,
+    // which has no imports — so the two are held equal by reading the rules
+    // file rather than by trusting anybody to update both.
+    const rules = fs.readFileSync('firestore.rules', 'utf8');
+    const fn = rules.slice(rules.indexOf('function isBoundedReplay()'));
+    const script = fn.match(/get\('script', \[\]\)\.size\(\) <= (\d+)/);
+    expect(script, 'the rules no longer bound the script at all').toBeTruthy();
+    expect(Number(script[1])).toBe(S.MAX_SCRIPT);
   });
 });

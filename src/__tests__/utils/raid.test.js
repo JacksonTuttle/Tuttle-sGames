@@ -1422,3 +1422,76 @@ describe('the random this game is seeded from', () => {
     expect(new Set(a).size, 'the generator is stuck on one value').toBeGreaterThan(1);
   });
 });
+
+/**
+ * PLAYING A SCRIPT BACK ON THE CLOCK IT WAS RECORDED ON.
+ *
+ * deployDue is the whole of what makes a battle watchable twice, and it is four
+ * lines with one subtlety that is invisible by inspection: script times are in
+ * SECONDS while the sim runs in whole 100ms ticks, so a troop dropped at 3050ms
+ * is stored as 3.05 — and 3.05 * 1000 is 3050.0000000000005 in binary floating
+ * point, which is NOT <= 3050.
+ *
+ * Without the rounding every deploy landing on an odd tick replays exactly one
+ * tick late. That is a fifth of a second per troop, it never throws, it never
+ * looks wrong on screen, and it is a replay of a slightly different battle.
+ */
+describe('replaying a deployment script', () => {
+  const base = { layout: [{ type: 'outpost', x: 6, y: 6, level: 2 }] };
+  const at = (t) => ({ ...R.startRaid(base, { grunt: 3 }, 1, {}), t });
+
+  it('DEPLOYS ON THE EXACT TICK IT WAS RECORDED ON, odd tenths included', () => {
+    // 3.05 seconds is the case the naive comparison gets wrong.
+    const script = [[3.05, 'grunt', 0, 6]];
+    const early = at(3000);
+    expect(R.deployDue(early, script, 0), 'it deployed before its time').toBe(0);
+    expect(early.troops).toHaveLength(0);
+
+    const due = at(3050);
+    expect(R.deployDue(due, script, 0), 'it missed the tick it was recorded on').toBe(1);
+    expect(due.troops).toHaveLength(1);
+  });
+
+  it('holds for every tick in a raid, not just the one that was picked', () => {
+    // The property. Any tick, recorded and played back, has to come due on
+    // itself — the fixture above only proves one number.
+    for (let ms = 0; ms <= R.RAID_MS; ms += R.TICK_MS) {
+      const s = { ...R.startRaid(base, { grunt: 1 }, 1, {}), t: ms };
+      const entry = R.scriptEntry({ t: ms }, 'grunt', 0, 6);
+      expect(R.deployDue(s, [entry], 0), `${ms}ms did not come due on itself`).toBe(1);
+    }
+  });
+
+  it('takes everything already due, in order, and stops', () => {
+    const script = [[0.1, 'grunt', 0, 6], [0.2, 'grunt', 0, 7], [9, 'grunt', 0, 8]];
+    const s = at(500);
+    expect(R.deployDue(s, script, 0)).toBe(2);
+    expect(s.troops).toHaveLength(2);
+    // The cursor is carried, not rescanned — a second call at the same instant
+    // must not land the same troops again.
+    expect(R.deployDue(s, script, 2)).toBe(2);
+    expect(s.troops).toHaveLength(2);
+  });
+
+  it('RECORDS THE INSTANT THE TROOP LANDED, and the value is checked absolutely', () => {
+    // Pinned to a literal on purpose. A round trip cannot catch this on its
+    // own: if the recorder is off by a constant, the replay is off by the same
+    // constant and the two agree with each other while disagreeing with the
+    // battle that was actually fought. The only way to catch it is to say what
+    // the number should be.
+    const s = R.startRaid(base, { grunt: 2 }, 1, {});
+    R.step(s); R.step(s);
+    expect(s.t).toBe(2 * R.TICK_MS);
+    const entry = R.scriptEntry(s, 'grunt', 0, 6);
+    expect(entry).toEqual([0.2, 'grunt', 0, 6]);
+    // And it comes due on that very tick when played back.
+    expect(R.deployDue(at(200), [entry], 0)).toBe(1);
+    expect(R.deployDue(at(100), [entry], 0)).toBe(0);
+  });
+
+  it('survives an empty script', () => {
+    const s = at(1000);
+    expect(R.deployDue(s, [], 0)).toBe(0);
+    expect(s.troops).toHaveLength(0);
+  });
+});

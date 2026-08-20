@@ -535,6 +535,38 @@ export function deploy(state, troopId, x, y) {
 }
 
 /**
+ * Play a deployment script forward to wherever the clock has got to.
+ *
+ * A SCRIPT IS WHAT MAKES A BATTLE REPLAYABLE. Nothing is recorded frame by
+ * frame anywhere in this game — the sim is a pure function of a state and a
+ * tick, so given the same layout, army, levels and seed, the only thing that
+ * can make two runs differ is WHEN troops landed. Record that and the battle
+ * can be run again exactly; the receipt carries a script rather than a film.
+ *
+ * `from` is the cursor into the script, returned so the caller can carry it to
+ * the next tick instead of rescanning the whole list every time.
+ *
+ * THE ROUNDING IS NOT COSMETIC. Script times are in SECONDS, and a tick is
+ * 100ms, so a troop dropped at 3050ms is stored as 3.05 — and 3.05 * 1000 is
+ * 3050.0000000000005 in binary floating point, which is not <= 3050. Without
+ * the round, every deploy whose tick does not land on a whole tenth of a second
+ * replays exactly one tick late, and a replay that runs one tick out of step is
+ * a replay of a different battle.
+ */
+export function deployDue(state, script, from = 0) {
+  let i = from;
+  while (i < script.length && Math.round(script[i][0] * 1000) <= state.t) {
+    const [, id, x, y] = script[i];
+    deploy(state, id, x, y);
+    i += 1;
+  }
+  return i;
+}
+
+/** One entry for the script above, taken at the instant a troop lands. */
+export const scriptEntry = (state, troopId, x, y) => [state.t / 1000, troopId, x, y];
+
+/**
  * WHAT A TROOP WANTS TO HIT.
  *
  * Preference first, then distance. A Brute walks past a vault to reach a

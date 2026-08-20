@@ -299,6 +299,10 @@ export default function TurtleWarfareGame() {
       attackerName: user?.displayName || 'Someone',
       stars: result.stars,
       destruction: result.destruction,
+      // Where this player put their troops, and when. It is what turns the
+      // defender's log row into something they can watch — see replayOf. A
+      // generated base has nobody to show it to, so settleAiRaid ignores it.
+      replay: result.replay,
     };
     // A generated base has no owner to debit and mints what it pays, so it is
     // banked through its own capped path — see settleAiRaid.
@@ -832,10 +836,12 @@ export default function TurtleWarfareGame() {
               <span className="wf-log-loot">
                 {r.loot > 0 ? `−${n(r.loot)} 🪙` : 'held'}
               </span>
-              {/* Only what carries a replay. A raid by a person does not, yet
-                  — their device ran it and nothing recorded where they put
-                  their troops. Showing a dead button on those would be worse
-                  than showing none. */}
+              {/* Only what carries a replay, which is now both kinds: a
+                  generated raid carries the seed it was derived from, and a
+                  person's carries the script their device recorded as they
+                  tapped. Older rows from before people's raids recorded
+                  anything have neither, and showing a dead button on those
+                  would be worse than showing none. */}
               {r.replay?.layout && (
                 <button className="tt-btn" onClick={() => setReplay(r)}>Watch</button>
               )}

@@ -2277,6 +2277,52 @@ describe('the turtle', () => {
       expect(await attempt(as(PLAYER), 'raids', 'r7', { loot: 1 })).toBe('denied');
       expect(await attempt(as(OTHER), 'raids', 'r7', { loot: 1 })).toBe('denied');
     });
+
+    /**
+     * THE REPLAY, which is a stranger writing into YOUR defence log.
+     *
+     * Nothing in it is worth forging — it moves no coins, and the loot on the
+     * same document is bounded by the clauses above whatever the replay claims.
+     * What is worth bounding is SIZE: the log fetches twenty rows, and without
+     * a cap one raid could park a document of any size in there.
+     */
+    // MAPS, NOT TUPLES, and that is not a style choice: Firestore cannot store
+    // an array inside an array. This suite is what found it — the first version
+    // of the replay wrote `[t, id, x, y]` and every write was refused, on a
+    // path the unit tests could not see because they never touch a real
+    // Firestore. See scriptToWire.
+    const script = (n) => Array.from({ length: n }, (_, i) => ({ t: i * 0.1, id: 'grunt', x: 0, y: 6 }));
+    const layout = (n) => Array.from({ length: n }, (_, i) => ({ type: 'wall', x: i % 14, y: 1, level: 1 }));
+
+    it('CARRIES A REPLAY, so a defender can watch a raid a person made', async () => {
+      expect(await create(as(PLAYER), 'r8', receipt({
+        replay: { seed: 7, script: script(150), layout: layout(120), army: { grunt: 150 }, levels: { grunt: 5 } },
+      }))).toBe('allowed');
+    });
+
+    it('LEAVES ROOM FOR THE BIGGEST HONEST RAID', async () => {
+      // Camp space tops out at 150 and the cheapest troop houses at 1, so 150
+      // deploys is a real raid. A bound that refused one would fail the receipt
+      // after the loot had already been banked.
+      expect(await create(as(PLAYER), 'r9', receipt({
+        replay: { seed: 7, script: script(160), layout: layout(160) },
+      }))).toBe('allowed');
+    });
+
+    it('REFUSES A REPLAY BIGGER THAN THAT', async () => {
+      expect(await create(as(PLAYER), 'r10', receipt({
+        replay: { seed: 7, script: script(161), layout: layout(10) },
+      }))).toBe('denied');
+      expect(await create(as(PLAYER), 'r11', receipt({
+        replay: { seed: 7, script: script(10), layout: layout(161) },
+      }))).toBe('denied');
+    });
+
+    it('still allows a receipt with no replay at all', async () => {
+      // An older client sends none, and a rule that INSISTED on one would
+      // refuse every raid from every phone still holding the previous bundle.
+      expect(await create(as(PLAYER), 'r12', receipt())).toBe('allowed');
+    });
   });
 
   describe('the battle receipt', () => {

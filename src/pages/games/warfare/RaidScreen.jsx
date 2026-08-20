@@ -15,7 +15,7 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
 import BaseGrid from './BaseGrid';
 import {
-  startRaid, step, deploy, destruction, stars, lootFor,
+  startRaid, step, deploy, destruction, stars, lootFor, scriptEntry,
   TROOPS, TROOP_IDS, TICK_MS, RAID_MS,
 } from '../../../utils/raid';
 import { lootAvailable } from '../../../utils/base';
@@ -39,10 +39,27 @@ export default function RaidScreen({ target, army, levels, onDone, onQuit }) {
   // `levels` is read ONCE here, at mount, along with everything else about the
   // battle. Deliberately not a dependency of anything: a troop upgrade landing
   // mid-raid must not change the numbers of troops already on the field.
-  const [sim] = useState(() => startRaid(target, army, Date.now() & 0xffff, levels));
+  //
+  // THE SEED IS KEPT rather than thrown away into startRaid. It is half of
+  // what makes this battle repeatable, and the defender is going to want to
+  // watch it — see the script below.
+  const [{ sim, seed, roster }] = useState(() => {
+    const s = Date.now() & 0xffff;
+    // Snapshotted alongside the sim, and for the same reason it is: the replay
+    // has to be built from what the battle actually ran on, not from whatever
+    // the props hold two minutes later.
+    const roster = { army: { ...army }, levels: { ...levels } };
+    return { sim: startRaid(target, roster.army, s, roster.levels), seed: s, roster };
+  });
   const [, setFrame] = useState(0);
   const [finished, setFinished] = useState(null);
   const doneRef = useRef(false);
+
+  // WHERE THIS PLAYER PUT THEIR TROOPS, AND WHEN. Nothing else about the
+  // battle needs recording: the sim is a pure function of a state and a tick,
+  // so the layout, the army, the levels and the seed fix everything except the
+  // choices a person made. Those are the choices.
+  const scriptRef = useRef([]);
 
   const finish = useCallback(() => {
     if (doneRef.current) return;
@@ -51,10 +68,11 @@ export default function RaidScreen({ target, army, levels, onDone, onQuit }) {
       destruction: destruction(sim),
       stars: stars(sim),
       loot: lootFor(sim, target),
+      replay: { seed, script: scriptRef.current, army: roster.army, levels: roster.levels },
     };
     setFinished(result);
     onDone?.(result);
-  }, [onDone, target, sim]);
+  }, [onDone, target, sim, seed, roster]);
 
   useEffect(() => {
     let raf = 0;
@@ -75,7 +93,13 @@ export default function RaidScreen({ target, army, levels, onDone, onQuit }) {
   const left = Math.max(0, RAID_MS - sim.t);
   const pct = destruction(sim);
   const onCell = (x, y) => {
-    if (deploy(sim, pick, x, y).ok) setFrame(f => f + 1);
+    // Recorded only when the deploy ACTUALLY LANDED. A refused tap — off the
+    // edge, none of that troop left — changes nothing about the battle, and a
+    // script holding one would replay as a troop appearing out of nowhere.
+    if (deploy(sim, pick, x, y).ok) {
+      scriptRef.current.push(scriptEntry(sim, pick, x, y));
+      setFrame(f => f + 1);
+    }
   };
 
   if (finished) {

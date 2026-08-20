@@ -396,7 +396,36 @@ export function aiAttack(seed, tierId, defenderBase) {
  * never happened on a board that no longer exists.
  */
 export function replayFrom(raid) {
-  const layout = Array.isArray(raid?.replay?.layout) ? raid.replay.layout : [];
+  const r = raid?.replay;
+  const layout = Array.isArray(r?.layout) ? r.layout : [];
   const base = { layout, vault: 0, vaultAt: null };
-  return { base, attack: aiAttack(raid?.replay?.seed ?? 1, raid?.replay?.tier ?? 'medium', base) };
+
+  // A PERSON'S RAID CARRIES ITS OWN SCRIPT. There is no seed to derive their
+  // army or their choices from — a person is not a function of a number — so
+  // their device records where it put each troop and when, and that list plus
+  // the seed is the whole battle. This is the branch that was missing: raids by
+  // people reached the defence log with no replay at all, so the Watch button
+  // never appeared on the ones a defender most wants to watch.
+  if (Array.isArray(r?.script)) {
+    return {
+      base,
+      attack: {
+        seed: r.seed ?? 1,
+        army: r.army || {},
+        levels: r.levels || {},
+        // Back from the wire form. Firestore cannot store an array inside an
+        // array, so a stored script is a list of maps while the sim's is a list
+        // of tuples — see scriptToWire, which is the only writer.
+        script: r.script.map(e => [
+          Number(e?.t) || 0, String(e?.id), Number(e?.x) || 0, Number(e?.y) || 0,
+        ]),
+        name: raid?.attackerName || 'A raiding party',
+      },
+    };
+  }
+
+  // A generated one carries a seed instead, and the army and the script are
+  // derived from it exactly as they were when the raid happened — the two
+  // agreeing is the whole reason the replay shows what actually occurred.
+  return { base, attack: aiAttack(r?.seed ?? 1, r?.tier ?? 'medium', base) };
 }

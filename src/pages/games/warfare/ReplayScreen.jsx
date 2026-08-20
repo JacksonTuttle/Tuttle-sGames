@@ -15,7 +15,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import BaseGrid from './BaseGrid';
-import { startRaid, step, deploy, destruction, stars, TICK_MS } from '../../../utils/raid';
+import { startRaid, step, deployDue, destruction, stars, TICK_MS } from '../../../utils/raid';
 import { replayFrom } from '../../../utils/aiBases';
 
 const MAX_CATCHUP_MS = 1000;
@@ -45,13 +45,11 @@ export default function ReplayScreen({ raid, onDone }) {
       last = now;
       while (carry >= TICK_MS && !sim.s.over) {
         // The script is played back on the same clock the battle runs on, so
-        // the replay lands its troops at the moments the raid did.
-        while (nextRef.current < sim.script.length
-          && sim.script[nextRef.current][0] * 1000 <= sim.s.t) {
-          const [, id, x, y] = sim.script[nextRef.current];
-          deploy(sim.s, id, x, y);
-          nextRef.current += 1;
-        }
+        // the replay lands its troops at the moments the raid did. The cursor
+        // and the rounding both live in deployDue, which is also what the
+        // tests run — one implementation, or the replay drifts from the battle
+        // by exactly the amount nobody is watching for.
+        nextRef.current = deployDue(sim.s, sim.script, nextRef.current);
         step(sim.s);
         carry -= TICK_MS;
       }
