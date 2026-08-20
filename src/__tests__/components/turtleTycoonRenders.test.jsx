@@ -806,30 +806,36 @@ describe('the daily wheel', () => {
     expect(screen.getByText('Spin').disabled).toBe(false);
   });
 
-  it('STAYS PUT FOR THE STATES THE PLAYER CAN ACT ON, and says why', async () => {
-    // A quest already home still holds an unspent wheel. Hiding it here would
-    // take a reward away rather than tidy the screen — this is exactly the case
-    // the "always say why" argument was written for, so it keeps its panel and
-    // its explanation.
+  /**
+   * IT IS GONE WHENEVER IT CANNOT BE TURNED.
+   *
+   * These two used to assert the opposite — that the panel STAYED for a quest
+   * already home and for a captured turtle, on the argument that the player was
+   * about to act and the spin was still live. They are not and it is not:
+   * collecting and escaping both clear the quest, so the spin can never be
+   * spent on it. Reported from the phone, where the wheel is most of a screen:
+   * it takes up a lot of room and cannot be used.
+   */
+  it('IS GONE ONCE HE IS HOME — collecting ends the trip anyway', async () => {
     h.turtle = turtle({
       quest: { tier: 'short', startedAt: { toMillis: () => Date.now() - 5 * HOUR_MS }, ms: 2 * HOUR_MS },
     });
     render(<TurtleTycoonGame />);
-    await waitFor(() => expect(document.querySelector('.tt-spin')).toBeTruthy());
-    expect(body()).toMatch(/already home/i);
-    expect(document.querySelector('.tt-spin-btn').disabled).toBe(true);
+    await waitFor(() => expect(document.querySelector('.tt-tabs')).toBeTruthy());
+    expect(document.querySelector('.tt-spin'), 'the wheel is still taking up the screen')
+      .toBeNull();
+    // And it is gone rather than merely quiet: no leftover explanation either.
+    expect(body()).not.toMatch(/already home — no time left/i);
   });
 
-  it('NEVER SAYS "Not today" — the cooldown is the one state it is never seen in', async () => {
-    // The button said that for every blocked reason. It means the daily
-    // cooldown, and the cooldown now hides the panel outright, so leaving it
-    // there would have made it a wrong answer in every case it could be read.
-    h.turtle = turtle({
-      quest: { tier: 'short', startedAt: { toMillis: () => Date.now() - 5 * HOUR_MS }, ms: 2 * HOUR_MS },
-    });
+  it('IS GONE ON A GRAND ROAD, which the wheel never reached', async () => {
+    // The longest one to sit through: a grand road runs for up to three days,
+    // and NO_WHEEL_TIERS means the wheel was never on offer for a minute of it.
+    h.turtle = away({ quest: { tier: 'leviathan', startedAt: { toMillis: () => Date.now() - HOUR_MS }, ms: 72 * HOUR_MS } });
     render(<TurtleTycoonGame />);
-    await waitFor(() => expect(document.querySelector('.tt-spin')).toBeTruthy());
-    expect(body()).not.toMatch(/Not today/i);
+    await waitFor(() => expect(document.querySelector('.tt-tabs')).toBeTruthy());
+    expect(document.querySelector('.tt-spin'), 'the wheel showed up on a grand road')
+      .toBeNull();
   });
 
   it('DOES NOT VANISH MID-SPIN, which is what taking the spin would otherwise do', async () => {

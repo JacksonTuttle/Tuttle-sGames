@@ -152,11 +152,13 @@ describe('what a prize is worth on a given trip', () => {
 /**
  * WHEN THE PANEL IS ON SCREEN AT ALL.
  *
- * A separate question from whether the wheel can be SPUN, and the two must not
- * be collapsed into one. Of the four ways to be blocked, two are things the
- * player is about to fix with a live spin still waiting — those keep the panel
- * and say why. The other two are a reward with nothing to apply to and a
- * reward already taken; neither is worth a panel.
+ * The rule is now the simple one — it is there exactly when the wheel can be
+ * spun — and the interesting tests are the ones that hold it to that, because
+ * the previous version kept the panel up for three blocked states on the
+ * argument that the player was about to unblock them. They were not: in all
+ * three the spin could not be spent on that quest whatever the player did next,
+ * so the panel was a wheel that would never turn, taking up most of a phone
+ * screen. See spinPanelVisible for the case-by-case.
  */
 describe('whether the wheel is worth showing', () => {
   it('SHOWS IT ON A TRIP THAT HAS NOT BEEN SPUN', () => {
@@ -180,34 +182,46 @@ describe('whether the wheel is worth showing', () => {
     expect(s.spinPanelVisible(out({ rushedAt: at(s.SPIN_COOLDOWN_MS + 1000) }))).toBe(true);
   });
 
-  it('KEEPS IT FOR THE TWO STATES THE PLAYER CAN ACT ON', () => {
-    // A captured turtle wants getting out of the net and a finished quest wants
-    // collecting. Both still hold an unspent wheel, so hiding it would take
-    // away a reward rather than tidy the screen — these are exactly the cases
-    // the "always say why" argument was written for.
-    const captured = out({ quest: { tier: 'epic', ms: 24 * HOUR, startedAt: at(2 * HOUR), captured: true } });
-    expect(s.spinPanelVisible(captured)).toBe(true);
-    expect(s.spinBlockedReason(captured)).toMatch(/net/);
-
-    const home = out({ quest: { tier: 'short', ms: HOUR, startedAt: at(5 * HOUR) } });
-    expect(s.spinPanelVisible(home)).toBe(true);
-    expect(s.spinBlockedReason(home)).toMatch(/already home/);
+  it('HIDES IT ON A GRAND ROAD, where it never applied at all', () => {
+    // The worst of the three, and the one nothing tested. A grand road runs for
+    // up to three days, and the wheel does not reach any of them — so this was
+    // a wheel that could not be turned sitting on the screen for the whole trip.
+    for (const tier of s.NO_WHEEL_TIERS) {
+      const t = out({ quest: { tier, ms: 36 * HOUR, startedAt: at(HOUR) } });
+      expect(s.spinPanelVisible(t), `${tier} still shows the wheel`).toBe(false);
+    }
   });
 
-  it('IS NEVER SHOWN WHERE THE COOLDOWN IS THE REASON', () => {
-    // The button used to say "Not today" for every blocked state. That sentence
-    // means the cooldown — and the cooldown is now the one state this panel is
-    // never seen in, so any copy leaning on it would be wrong every time it
-    // could be read.
-    for (const t of [
+  it('HIDES IT WHILE HE IS IN THE NET — getting him out ends the trip', () => {
+    // This one kept the panel on the argument that the player was about to act.
+    // They are: they play the lockpick. But resolveEscape clears the quest
+    // whichever way it goes, so there is no trip left to take hours off, and
+    // the spin was never spendable here.
+    const captured = out({ quest: { tier: 'epic', ms: 24 * HOUR, startedAt: at(2 * HOUR), captured: true } });
+    expect(s.spinPanelVisible(captured)).toBe(false);
+  });
+
+  it('HIDES IT ONCE HE IS HOME — collecting ends the trip too', () => {
+    const home = out({ quest: { tier: 'short', ms: HOUR, startedAt: at(5 * HOUR) } });
+    expect(s.spinPanelVisible(home)).toBe(false);
+  });
+
+  it('IS NEVER ON SCREEN IN ANY STATE THAT BLOCKS THE SPIN', () => {
+    // The property, rather than the five cases one at a time — a sixth reason
+    // added to spinBlockedReason later has to be hidden too, and whoever adds
+    // it should not have to remember to come back here.
+    const blocked = [
+      null,
+      { name: 'Shelly' },
+      out({ quest: null }),
       out({ rushedAt: at(HOUR) }),
-      out({ rushedAt: at(HOUR), quest: null }),
-    ]) {
-      expect(s.spinPanelVisible(t)).toBe(false);
-    }
-    // And every state that IS visible has a reason that is not the cooldown.
-    for (const t of [out(), out({ quest: { tier: 'short', ms: HOUR, startedAt: at(5 * HOUR) } })]) {
-      expect(s.msUntilSpin(t)).toBe(0);
+      out({ quest: { tier: 'leviathan', ms: 72 * HOUR, startedAt: at(HOUR) } }),
+      out({ quest: { tier: 'epic', ms: 24 * HOUR, startedAt: at(2 * HOUR), captured: true } }),
+      out({ quest: { tier: 'short', ms: HOUR, startedAt: at(5 * HOUR) } }),
+    ];
+    for (const t of blocked) {
+      expect(s.spinBlockedReason(t), 'this fixture is not actually blocked').not.toBeNull();
+      expect(s.spinPanelVisible(t), `shown while blocked: ${s.spinBlockedReason(t)}`).toBe(false);
     }
   });
 });

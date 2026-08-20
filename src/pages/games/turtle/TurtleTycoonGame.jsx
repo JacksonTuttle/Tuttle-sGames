@@ -504,8 +504,7 @@ export default function TurtleTycoonGame() {
 
       {/*
         ── The daily wheel ───────────────────────────────────────────────
-        Hidden when it has nothing to offer — no trip to take hours off, or
-        already spun today. See spinPanelVisible.
+        On screen only when it can be spun. See spinPanelVisible.
 
         THE TWO EXTRA TERMS ARE NOT OPTIONAL. The spin WRITES before it
         animates, so the moment it is taken the panel's own test says hide —
@@ -1006,18 +1005,14 @@ function AdminPanel({ uid, turtle, say }) {
 /**
  * THE DAILY WHEEL.
  *
- * On screen when it has something to offer, and silent otherwise — the caller
- * decides, see spinPanelVisible. It used to be there on every day including the
- * ones it could not be used, on the argument that a greyed button with no
- * explanation is the most annoying thing a daily reward can do. That argument
- * still holds for the states it can still be seen in, and both of them say WHY
- * rather than greying out mutely: a captured turtle and a quest already home
- * are things the player is about to fix, with a live spin still waiting.
- *
- * WHICH IS WHY THE BUTTON NO LONGER SAYS "Not today" FOR ALL OF THEM. That
- * sentence means the daily cooldown, and the cooldown is now the one state this
- * panel is never seen in — leaving it there would have made it a wrong answer
- * in every case it could still be read.
+ * On screen when the wheel can actually be turned, and silent otherwise — the
+ * caller decides, see spinPanelVisible. It used to be there on every day
+ * including the ones it could not be used, on the argument that a greyed button
+ * with no explanation is the most annoying thing a daily reward can do. The
+ * trouble is that the wheel is a large piece of art on a phone screen, and in
+ * every blocked state it was kept for, the spin could not be spent on that
+ * quest whatever the player did next. It was reported as exactly that: it takes
+ * up a lot of room and cannot be used. turtleSpin.js has the case-by-case.
  *
  * The result stays up after the wheel stops rather than flashing past, because
  * the thing it changed is a timer three panels away that the player was not

@@ -143,31 +143,45 @@ export const canSpin = (turtle, now = Date.now()) => spinBlockedReason(turtle, n
 /**
  * Should the wheel be on the screen at all?
  *
- * IT USED TO ALWAYS BE, and the reasoning for that is directly above
- * spinBlockedReason: a greyed button with no explanation is the most annoying
- * thing a daily reward can do, so it stayed put and said why. That argument is
- * right for the states it was written about and wrong for two of them, which is
- * what this separates out.
+ * IT USED TO ALWAYS BE, on the reasoning directly above spinBlockedReason: a
+ * greyed button with no explanation is the most annoying thing a daily reward
+ * can do, so it stayed put and said why. Then it was narrowed to hide for two
+ * of the blocked states and keep the other three, on the argument that those
+ * three were things the player was about to fix "with a live spin still
+ * waiting".
  *
- * A panel is worth its space when it tells you something you can act on. Two of
- * the four blocked reasons cannot be acted on at all:
+ * THAT ARGUMENT WAS WRONG, and it is worth writing down why rather than just
+ * deleting it, because it reads convincingly. Check what each of those three
+ * states actually leads to:
  *
- *   NO QUEST. The wheel takes hours off a trip, so with no trip running it is
- *   not a reward being withheld — it is a reward that has nothing to apply to.
- *   Explaining that every time somebody looks at a turtle sitting at home is
- *   explaining a thing they did not ask about.
+ *   CAPTURED. The way out of the net is resolveEscape, and resolveEscape sets
+ *   `quest: null`. The trip is over either way, so there is no trip left to
+ *   take hours off.
  *
- *   ALREADY SPUN. It is done, it is a day away, and a countdown to a wheel is
- *   not something anybody is waiting on.
+ *   ALREADY HOME. The way to act on it is claimQuest, and claimQuest sets
+ *   `quest: null` too. Same thing.
  *
- * The other two stay visible, because both are things you are about to fix and
- * the wheel is still live for this quest: a captured turtle wants getting out
- * of the net, and a quest already due wants collecting. Those are exactly the
- * cases the "say why" argument was written for.
+ *   A GRAND ROAD. The wheel never reaches those at all — see NO_WHEEL_TIERS —
+ *   so the panel sat there through every hour of a trip that can run for three
+ *   days, offering something that was never on offer.
+ *
+ * In all three the spin is not waiting for the player to do something; it
+ * cannot be spent on this quest at all, whatever they do next. So the panel was
+ * a wheel that would never turn, and the wheel is a large piece of art on a
+ * phone screen — which is how it was reported: it takes up a lot of room and
+ * cannot be used.
+ *
+ * So the rule is now the simple one. The panel is on screen exactly when the
+ * wheel can be spun. Nothing is lost by it: there is no state where hiding this
+ * costs somebody a spin they could otherwise have taken.
+ *
+ * The two states the SCREEN keeps it for are not blocked states at all — the
+ * spin has just been taken and is animating, or its prize is still on show —
+ * and they are handled at the call site, because both are about what the player
+ * is in the middle of watching rather than about what the turtle is doing.
  */
 export function spinPanelVisible(turtle, now = Date.now()) {
-  if (!turtle?.quest) return false;
-  return msUntilSpin(turtle, now) === 0;
+  return canSpin(turtle, now);
 }
 
 function questIsDue(turtle, now) {

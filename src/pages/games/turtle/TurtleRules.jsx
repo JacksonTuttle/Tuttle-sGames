@@ -272,6 +272,12 @@ export default function TurtleRules() {
         it was always going to be; you just get it sooner. And it only works on a trip
         already underway, so send him out first.
       </p>
+      <p>
+        The wheel is <strong>only on the screen when you can actually turn it</strong>. If
+        it is not there, it is one of: he is home, you have already spun today, he is in
+        a net, his trip is already up, or he is on a grand road. It is a big thing to
+        leave sitting on a phone screen doing nothing.
+      </p>
 
       <h3>Prestige</h3>
       <p>
