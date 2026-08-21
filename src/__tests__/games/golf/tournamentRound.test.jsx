@@ -167,13 +167,39 @@ describe('leaving a round gets back to the tournament', () => {
     expect(container.textContent, 'the hub is not back').toMatch(/Round 1 · open now/);
   });
 
-  it('offers a way to bin a ruined card, since the lobby is gone', async () => {
-    // Starting over costs nothing — an attempt is only spent on a finished
-    // card — and auto-resuming used to be escapable through the menu.
+  /**
+   * ── TWO ATTEMPTS MEANS TWO GOES AT THE COURSE ─────────────────────────────
+   *
+   * The attempt is spent when a card is POSTED, which is the only thing a
+   * security rule can count. So anything that lets a player abandon a round
+   * and tee off again from hole 1 hands them unlimited golf: play to hole 17,
+   * see a bad score, start again, and only ever post the good one.
+   *
+   * A "Start Over" in the quit dialog did exactly that for one afternoon. It
+   * is not enough to have removed the button — what has to be true is that
+   * NO route out of a round leads back to the first tee.
+   */
+  it('CANNOT RESTART A ROUND — no free re-roll', async () => {
     await pressPlay();
     await act(async () => { fireEvent.click(document.querySelector('.dg-back-btn')); });
-    expect([...document.querySelectorAll('button')].map(b => b.textContent.trim()))
-      .toContain('Start Over');
+    const labels = [...document.querySelectorAll('button')].map(b => b.textContent.trim());
+    expect(labels, 'a tournament round can be restarted for free')
+      .not.toContain('Start Over');
+    expect(labels, 'and not under another name either')
+      .not.toEqual(expect.arrayContaining([expect.stringMatching(/start (over|fresh)|restart/i)]));
+  });
+
+  it('COMES BACK TO THE HOLE THEY LEFT, not to the first tee', async () => {
+    // The other half of the same rule. If leaving and re-entering dealt a
+    // fresh eighteen, removing the button would have changed nothing.
+    const key = `dg_save_tour_${T.tournamentIdFor(h.today)}_r1`;
+    localStorage.setItem(key, JSON.stringify({
+      holeIdx: 6, holeStrokes: [3, 4, 3, 5, 4, 4], ballState: null, courseVersion: 0,
+    }));
+    const { container } = await pressPlay();
+    expect(container.textContent, 'a saved card was dealt a fresh round instead')
+      .not.toMatch(/Hole 1\/18/);
+    expect(container.textContent).toMatch(/Hole 7\/18/);
   });
 });
 
@@ -219,5 +245,18 @@ describe('the weekly course keeps its menu', () => {
     expect(txt).toMatch(/Weekly Golf/);
     expect(txt, 'the weekly menu lost its board').toMatch(/View Weekly Leaderboard/);
     expect(txt, 'the weekly menu lost its course listing').toMatch(/This Week's Course/);
+  });
+
+  it('KEEPS ITS FREE RESTART, which costs nothing there', async () => {
+    // The weekly course is unlimited attempts all week by design, so starting
+    // fresh is not a loophole in it — it is the game. The tournament rule must
+    // not be applied to it by accident.
+    localStorage.setItem(`dg_save_week_${(await import('../../../utils/dailyGolf')).thisWeekStr()}`,
+      JSON.stringify({ holeIdx: 3, holeStrokes: [3, 4, 3], ballState: null, courseVersion: 0 }));
+    const { default: Round } = await import('../../../pages/games/dailyGolf/WeeklyGolfGame');
+    const { container } = render(<Round />);
+    await act(async () => {});
+    expect([...container.querySelectorAll('button')].map(b => b.textContent.trim()))
+      .toContain('Start Fresh Round');
   });
 });

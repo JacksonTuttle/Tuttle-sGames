@@ -36,6 +36,14 @@ export default function GolfTournamentRules() {
         chance to improve, never a way to add up — and a worse round still
         costs you the attempt, so there is no free re-roll.
       </p>
+      <p>
+        A round you have started has to be <strong>finished, not restarted</strong>.
+        Step away whenever you like — your card is saved and you come back to
+        the hole you left — but there is no way to bin a bad card and tee off
+        again, because that would be an extra go at the course. Finishing a bad
+        one is safe: only your best card counts, so a poor round can cost you an
+        attempt but can never cost you a score.
+      </p>
 
       <h3>The cut</h3>
       <p>

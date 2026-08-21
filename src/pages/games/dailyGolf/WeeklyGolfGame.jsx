@@ -955,13 +955,23 @@ export default function WeeklyGolfGame({ tour = null, onLeave = null }) {
         <ConfirmModal
           title="Leave Game?"
           message={tour
-            ? 'Your progress is saved — coming back into this round picks it up where you left it. An attempt is only spent when a card is finished, so starting over costs nothing.'
+            ? 'Your card is saved — coming back into this round picks it up on the hole you left it. A tournament round has to be finished, not restarted, so there is nothing to lose by stepping away.'
             : "Your progress is saved. Resume from the menu when you're ready."}
+          /**
+           * NO RESTART IN A TOURNAMENT. There was one here for an afternoon,
+           * and it handed out unlimited golf: the attempt is only spent when a
+           * card is POSTED, so a player could reach hole 17, see a bad score,
+           * start over, and go again until a card was worth keeping. Two
+           * attempts became two posted cards off as many goes as you liked,
+           * and the rules page's "there is no free re-roll" was a lie.
+           *
+           * Leaving saves the card, and coming back resumes it — so the only
+           * ways out of a round you dislike are to finish it (which spends the
+           * attempt, and cannot hurt you, since only your best card counts) or
+           * to walk away and keep the card you already had.
+           */
           actions={tour ? [
             { label: 'Leave',        className: 'golf-modal-btn', onClick: () => { setShowQuit(false); leaveTour(); } },
-            // The lobby used to hold this. Without it, auto-resuming a ruined
-            // card would be the only thing a player could do with it.
-            { label: 'Start Over',   className: 'golf-modal-btn', onClick: () => { setShowQuit(false); startRound(false); } },
             { label: 'Keep Playing', className: 'golf-btn',       onClick: () => setShowQuit(false) },
           ] : [
             { label: 'Leave',        className: 'golf-modal-btn', onClick: () => { setShowQuit(false); setBootState('menu'); } },
