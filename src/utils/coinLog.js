@@ -80,11 +80,6 @@ export const COIN_SOURCES = {
   wordHunt:    { label: 'Word Hunt',            flow: 'faucet' },
   wordHuntFun: { label: 'Word Hunt · For Fun',  flow: 'faucet' },
   placement:   { label: 'Placements',           flow: 'faucet' },
-  // The single biggest payout in the game — a quarter of a million to whoever
-  // takes the weekly golf tournament. Its own source rather than folded into
-  // `placement` precisely because of the size: a number that large hiding
-  // inside a total is the one this page exists to surface.
-  golfTournament: { label: 'Golf Tournament',   flow: 'faucet' },
   jackpot:     { label: 'Slots Jackpot',        flow: 'faucet' },
   sellBack:    { label: 'Sell-Backs',           flow: 'faucet' },
   // Not a faucet like the others: it is the one that is supposed to be rare,
