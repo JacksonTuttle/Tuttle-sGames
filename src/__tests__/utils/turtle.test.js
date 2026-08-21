@@ -779,47 +779,99 @@ describe('prestige', () => {
     expect(t.canPrestige(topped({ prestige: t.MAX_PRESTIGE }))).toBe(false);
   });
 
-  it('WANTS THE CLAWS MAXED TOO, because the hunt is half the game', () => {
-    // The tiger shares this document and is half of what there is to build, so
-    // a prestige that ignored it would be a milestone for one limb of a
-    // two-limbed game.
+  /**
+   * THE TIGER IS NO LONGER PART OF THIS, and the reason is worth keeping.
+   *
+   * Prestige used to require the tiger's claws at ten as well. The reasoning
+   * was sound — the hunt shares this document and is half of what there is to
+   * build — and it still cost players a day of confusion, because NOTHING ELSE
+   * IN THE GAME AGREED WITH IT.
+   *
+   * The rules page said "once every track is at rank 10, you can send him
+   * round again". The button said "Needs every track at rank 10". Only the gate
+   * knew about the claws, so a player who maxed all four tracks read a button
+   * telling them to do the thing they had just finished doing, with no way to
+   * find out what was actually missing.
+   *
+   * It was reported exactly that way: they max everything and still cannot
+   * prestige. Dropped rather than documented, because dropping it is what every
+   * piece of copy already promised.
+   */
+  it('DOES NOT ASK ABOUT THE TIGER AT ALL', () => {
+    // The whole of the reported bug, in one assertion: four maxed tracks and
+    // claws at 1 is a turtle who can go round again.
     for (const claw of ['huntPower', 'huntSpeed', 'huntFury']) {
-      expect(t.canPrestige(topped({ [claw]: 9 })), `${claw} at 9 still prestiges`).toBe(false);
+      expect(t.canPrestige(topped({ [claw]: 1 })), `${claw} still gates prestige`).toBe(true);
     }
-  });
-
-  it('TAKES A HUNT PRESTIGE AS PROOF THE CLAWS WERE MAXED', () => {
-    // The trap this closes. The tiger has its own ladder now and climbing it
-    // RESETS the claws — so a player who maxed everything, was eligible for
-    // both, and took the tiger's first would have found the turtle's silently
-    // locked behind a grind they had already done. Losing something you earned,
-    // with no warning and no explanation on the button, is the worst shape a
-    // requirement can take.
-    const justPrestigedTheTiger = topped({
-      huntPower: 1, huntSpeed: 1, huntFury: 1, huntPrestige: 1,
-    });
-    expect(t.canPrestige(justPrestigedTheTiger)).toBe(true);
-  });
-
-  it('still refuses a turtle whose tiger has done NEITHER', () => {
-    // The half that keeps the requirement meaning anything. A hunt prestige is
-    // strictly stronger evidence than current claw ranks — there is no way to
-    // have one without having maxed all three — but with neither, the hunt has
-    // not been built and the requirement stands.
-    expect(t.canPrestige(topped({
-      huntPower: 1, huntSpeed: 1, huntFury: 1, huntPrestige: 0,
-    }))).toBe(false);
-    expect(t.canPrestige(topped({
-      huntPower: 1, huntSpeed: 1, huntFury: 1,
-    }))).toBe(false);
-  });
-
-  it('reads a turtle who never woke a tiger as un-maxed', () => {
-    // Correct, and the cost of the change: the tiger arrives after a single
-    // voyage, so nobody reaches a maxed turtle without having been offered one.
     const noTiger = { ...topped() };
     delete noTiger.huntPower; delete noTiger.huntSpeed; delete noTiger.huntFury;
-    expect(t.canPrestige(noTiger)).toBe(false);
+    expect(t.canPrestige(noTiger), 'a turtle who never woke a tiger is still blocked')
+      .toBe(true);
+  });
+
+  /**
+   * AND EVERY REMAINING REASON SAYS SO OUT LOUD.
+   *
+   * The button printed one fixed sentence whatever was wrong, which is what
+   * made a hidden requirement undiscoverable. A reason rather than a boolean is
+   * the pattern the rest of this game already uses — spinBlockedReason,
+   * artifactBlockedReason, upgradeBlockedReason — and it is what stops a gate
+   * quietly disagreeing with its own button again.
+   */
+  describe('why he cannot go round again', () => {
+    it('says nothing at all when he can', () => {
+      expect(t.prestigeBlockedReason(topped())).toBeNull();
+    });
+
+    it('NAMES THE TRACK when exactly one is short', () => {
+      const reason = t.prestigeBlockedReason(topped({ satchel: 9 }));
+      expect(reason, 'it does not name the track that is short').toMatch(/Satchel/i);
+      expect(reason).toMatch(/10/);
+    });
+
+    it('COUNTS THEM when several are short', () => {
+      expect(t.prestigeBlockedReason(topped({ satchel: 9, shell: 8 }))).toMatch(/2 tracks/);
+    });
+
+    it('SAYS TO BRING HIM HOME rather than blaming the ranks', () => {
+      // A maxed turtle mid-quest used to be told to max his tracks.
+      const away = topped({ quest: { tier: 'epic', ms: 1, startedAt: null } });
+      expect(t.canPrestige(away)).toBe(false);
+      expect(t.prestigeBlockedReason(away)).toMatch(/home/i);
+    });
+
+    it('says when there is nothing above him', () => {
+      expect(t.prestigeBlockedReason(topped({ prestige: t.MAX_PRESTIGE })))
+        .toMatch(/ladder/i);
+    });
+  });
+
+  /**
+   * THE THREE PLACES THIS RULE IS WRITTEN DOWN MUST AGREE.
+   *
+   * That they did not is the whole bug. The gate, the button and the rules page
+   * each described prestige, and the one nobody could read was the one doing
+   * the enforcing.
+   */
+  it('IS DESCRIBED THE SAME WAY BY THE RULES PAGE AND THE GATE', () => {
+    const rules = fs.readFileSync('src/pages/games/turtle/TurtleRules.jsx', 'utf8');
+    const prestigeSection = rules.slice(rules.indexOf('<h3>Prestige</h3>'),
+      rules.indexOf('<h3>Finds</h3>'));
+
+    // What the page promises: the four tracks at rank 10, and the tiger
+    // explicitly excused. The second half of that sentence is why this test
+    // cannot just forbid the word — the page has to SAY the tiger does not
+    // count, because players spent a fortnight believing it did.
+    expect(prestigeSection, 'the rules page no longer promises rank 10 on the tracks')
+      .toMatch(/rank 10/i);
+    expect(prestigeSection, 'the rules page no longer says the tiger is not part of it')
+      .toMatch(/tiger has nothing to do with it/i);
+
+    // What the gate enforces. This is the half that was lying: it asked for
+    // the tiger while every word the player could read said it did not.
+    expect(String(t.canPrestige) + String(t.prestigeBlockedReason),
+      'the gate asks about the tiger again, and the rules page says it does not')
+      .not.toMatch(/hunt|claw|tiger/i);
   });
 
   it('never lets a legitimate turtle exceed a ceiling the rules enforce', () => {

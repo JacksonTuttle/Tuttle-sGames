@@ -175,11 +175,28 @@ describe('at home', () => {
   });
 
   it('will not offer an upgrade you cannot afford', async () => {
+    /**
+     * THIS TEST USED TO PASS FOR THE WRONG REASON.
+     *
+     * It waited for the word "Needs" to appear anywhere on the page — and the
+     * text it was matching came from the PRESTIGE button, which said "Needs
+     * every track at rank 10" no matter what. Nothing about the upgrade rows
+     * was being checked at all, and the moment that button's copy changed the
+     * test went red for a completely unrelated reason.
+     *
+     * Now it looks at the upgrade buttons themselves.
+     */
     h.coins = 0;
     render(<TurtleTycoonGame />);
     fireEvent.click(screen.getByText('Upgrades'));
-    await waitFor(() => expect(body()).toMatch(/Needs/));
-    expect(h.calls).toEqual([]);
+    await waitFor(() => expect(document.querySelectorAll('.tt-upgrade').length).toBeGreaterThan(0));
+    const buys = [...document.querySelectorAll('.tt-upgrade button')];
+    expect(buys.length, 'no upgrade buttons to check').toBeGreaterThan(0);
+    for (const b of buys) {
+      expect(b.disabled, `${b.textContent} is buyable with no coins`).toBe(true);
+    }
+    fireEvent.click(buys[0]);
+    expect(h.calls, 'a broke turtle bought an upgrade').toEqual([]);
   });
 
   it('renders the customise tab', async () => {
@@ -657,11 +674,36 @@ describe('prestige', () => {
     expect(body()).toMatch(/Max every track/i);
   });
 
-  it('DOES NOT LET AN UNREADY TURTLE DO IT', async () => {
+  it('DOES NOT LET AN UNREADY TURTLE DO IT, and says which track', async () => {
+    // The button used to print one fixed sentence whatever was wrong — which
+    // is how a hidden requirement went undiscovered: a player with every track
+    // at rank 10 was told to get every track to rank 10.
     h.turtle = topped({ satchel: 9 });
     await openUpgrades();
-    const btn = screen.getByText(/Needs every track at rank 10/);
+    // By class, not by text: "Satchel" also labels the track row above it, and
+    // getByText refuses an ambiguous match.
+    const btn = document.querySelector('.tt-prestige-btn');
     expect(btn.disabled).toBe(true);
+    expect(btn.textContent, 'it does not name the track that is short')
+      .toMatch(/Satchel/);
+  });
+
+  it('SAYS TO BRING HIM HOME when that is the actual problem', async () => {
+    h.turtle = topped({ quest: { tier: 'epic', ms: 1, startedAt: null } });
+    await openUpgrades();
+    const btn = [...document.querySelectorAll('.tt-prestige-btn')][0];
+    expect(btn, 'no prestige button at all').toBeTruthy();
+    expect(btn.textContent, 'it blamed the ranks for a turtle who is out')
+      .toMatch(/home/i);
+  });
+
+  it('OFFERS IT TO A MAXED TURTLE WHOSE TIGER IS UNTOUCHED', async () => {
+    // The reported bug. Prestige used to require the tiger's claws too, and
+    // nothing on screen ever said so.
+    h.turtle = topped({ huntPower: 1, huntSpeed: 1, huntFury: 1 });
+    await openUpgrades();
+    expect(screen.getByText('Prestige 1').disabled,
+      'a maxed turtle is still blocked by the tiger').toBe(false);
   });
 
   it('offers it once every track is maxed', async () => {

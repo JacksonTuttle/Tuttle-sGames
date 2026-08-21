@@ -281,9 +281,13 @@ export default function TurtleRules() {
 
       <h3>Prestige</h3>
       <p>
-        Once <strong>every track is at rank 10</strong>, you can send him round again. All
-        four go back to rank 1 — and from then on he earns a permanent multiplier on the
-        trickle and on every haul.
+        Once <strong>all four of his tracks are at rank 10</strong> and he is
+        <strong> home</strong>, you can send him round again. All four go back to rank 1 —
+        and from then on he earns a permanent multiplier on the trickle and on every haul.
+      </p>
+      <p>
+        That is the whole requirement. <strong>The tiger has nothing to do with it</strong> —
+        the hunt has its own ladder, and neither one is waiting on the other.
       </p>
       <table className="golf-card-table">
         <thead><tr><th>Prestige</th><th>He earns</th></tr></thead>

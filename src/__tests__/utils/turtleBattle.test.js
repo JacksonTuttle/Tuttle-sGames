@@ -486,11 +486,17 @@ describe('sending him round again', () => {
     expect(h.updates).toHaveLength(0);
   });
 
-  it('REFUSES ONE WHOSE CLAWS ARE NOT MAXED EITHER', async () => {
-    // The hunt shares this document and is half of what there is to build.
-    await expect(t.prestigeTurtle('me', topped({ huntFury: 9 })))
-      .rejects.toThrow(/not ready/i);
-    expect(h.updates).toHaveLength(0);
+  it('SENDS ONE ROUND WHOSE CLAWS ARE UNTOUCHED', async () => {
+    // This used to refuse. It was the bug: the hunt shares the document, so
+    // the gate quietly asked for the tiger too — while the button and the
+    // rules page both promised the four turtle tracks and nothing else.
+    // Players maxed all four, were told to max all four, and were stuck.
+    // The tiger has its own ladder; neither waits on the other.
+    const lvl = await t.prestigeTurtle('me', topped({ huntName: null, huntPower: 1, huntSpeed: 1, huntFury: 1 }));
+    expect(lvl).toBe(1);
+    expect(write().data).toEqual({
+      fortune: 1, speed: 1, shell: 1, satchel: 1, prestige: 1,
+    });
   });
 
   it('LEAVES THE CLAWS ALONE when it does go round again', async () => {

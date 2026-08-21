@@ -36,7 +36,8 @@ import {
   upgradeCost, ranks, tsMillis, validateTurtleName, gearTier,
   isCaptured, escapeSpent, markAttempt, resolveEscape, escapeReward, ESCAPE_MULT,
   pendingBattles, settleBattle,
-  canPrestige, prestigeLevel, prestigeMult, nextPrestige, prestigeTurtle, MAX_PRESTIGE,
+  canPrestige, prestigeBlockedReason, prestigeLevel, prestigeMult, nextPrestige,
+  prestigeTurtle, MAX_PRESTIGE,
   spinRush, rankAllowed, upgradeBlockedReason, spendArtifact,
 } from '../../../utils/turtle';
 import {
@@ -1098,8 +1099,12 @@ function Prestige({ turtle, busy, onAsk }) {
           <div className="tt-note">
             Next: all four tracks back to rank 1, and <b>{next.mult}×</b> from then on.
           </div>
+          {/* THE REAL REASON, not a guess at it. This button used to say
+              "Needs every track at rank 10" whatever was actually wrong —
+              including to players whose every track WAS at rank 10, which is
+              what made the hidden requirement impossible to discover. */}
           <button className="tt-btn tt-prestige-btn" disabled={busy || !ready} onClick={onAsk}>
-            {ready ? `Prestige ${next.level}` : 'Needs every track at rank 10'}
+            {ready ? `Prestige ${next.level}` : prestigeBlockedReason(turtle)}
           </button>
         </>
       ) : (

@@ -606,25 +606,45 @@ export const prestigeLevel = (t) =>
 export const prestigeMult = (t) => PRESTIGE_MULT[prestigeLevel(t)];
 
 /**
- * Only a fully-maxed turtle can go round again.
+ * THE TURTLE'S FOUR TRACKS, AND NOTHING ELSE.
  *
- * FULLY MAXED NOW MEANS THE WHOLE GAME, claws included. The hunt shares this
- * document and is half of what there is to build, so a prestige that ignored
- * it would be a milestone for one limb of a two-limbed game. It also makes the
- * requirement mean something again: four tracks is a week, seven is the point.
+ * This used to require the tiger's claws at ten as well, on the reasoning that
+ * the hunt is half of a two-limbed game and a prestige ignoring it is a
+ * milestone for one limb. That reasoning is fine and it still cost players a
+ * day of confusion, because NOTHING ELSE IN THE GAME AGREED WITH IT.
  *
- * A turtle who never woke a tiger reads as un-maxed, which is correct and is
- * the cost of the change — the claws are part of the game, and the tiger
- * arrives after a single voyage, so there is no way to reach a maxed turtle
- * without having been offered one.
+ * The rules page said "once every track is at rank 10, you can send him round
+ * again". The button said "Needs every track at rank 10". Only the gate knew
+ * about the claws — so a player maxed all four tracks, read a button telling
+ * them to do the thing they had just done, and had no way to discover what was
+ * actually missing. Three descriptions of one rule, and the one nobody could
+ * read was the one enforcing it.
+ *
+ * The fix could have gone either way: name the claws everywhere, or drop them.
+ * Dropped, because that is what every piece of copy already promised and what
+ * players had already been told to expect. The hunt keeps its own prestige.
+ *
+ * `prestigeBlockedReason` below is the other half — every remaining way this
+ * can be false now says so out loud, so a gate can never quietly disagree with
+ * its button again.
  */
 export function canPrestige(t) {
-  if (!t || t.quest) return false;               // never mid-quest
+  return prestigeBlockedReason(t) === null;
+}
+
+/** Why he cannot go round again, or null if he can. */
+export function prestigeBlockedReason(t) {
+  if (!t) return 'No turtle yet';
+  if (t.quest) return 'Bring him home first';
+  if (prestigeLevel(t) >= MAX_PRESTIGE) return 'The whole ladder is climbed';
   const r = ranks(t);
-  return r.fortune === MAX_RANK && r.speed === MAX_RANK
-    && r.shell === MAX_RANK && r.satchel === MAX_RANK
-    && tigerFullyRaised(t)
-    && prestigeLevel(t) < MAX_PRESTIGE;
+  const short = TRACKS.filter(track => r[track.id] < MAX_RANK);
+  if (short.length) {
+    return short.length === 1
+      ? `${short[0].name} is not at rank ${MAX_RANK} yet`
+      : `${short.length} tracks are not at rank ${MAX_RANK} yet`;
+  }
+  return null;
 }
 
 /**

@@ -165,14 +165,13 @@ describe('the states it sets up are the real ones', () => {
   });
 
   it('maxes him in a way that really unlocks prestige', async () => {
-    // Prestige wants the CLAWS at ten as well now, so maxing the four turtle
-    // tracks is no longer enough — which is exactly the kind of drift this
-    // whole file exists to catch: a shortcut that no longer reaches the state
-    // it is named after is worse than no shortcut, because it looks like it
-    // worked.
+    // Prestige asks for the four turtle tracks and nothing else, so the
+    // turtle-only shortcut has to be enough on its own. A shortcut that no
+    // longer reaches the state it is named after is worse than no shortcut,
+    // because it looks like it worked.
     await a.setRanks('me', 10);
     expect(t.canPrestige({ ...turtle(), ...last() }),
-      'the turtle-only shortcut should NOT reach prestige any more').toBe(false);
+      'the turtle-only shortcut should reach prestige by itself').toBe(true);
 
     await a.maxEverything('me');
     expect(t.canPrestige({ ...turtle(), ...last() })).toBe(true);
