@@ -1,0 +1,223 @@
+/**
+ * tournamentRound.test.jsx — what pressing Play on the hub actually opens.
+ *
+ * IT OPENED A SECOND HUB. WeeklyGolfGame boots onto a menu — play, view the
+ * board, read the eighteen holes — and that menu is right for the weekly
+ * course, where it is the only place those things live. In a tournament they
+ * all live one screen back: the hub names the round, holds every board with
+ * the cut drawn on it, and its Play button already carries the attempts left.
+ *
+ * So pressing "Play Round 1" landed the player on "Play Round 1", above a
+ * board wearing Weekly Golf's chrome — week arrows and "resets Monday midnight
+ * CT" over tournament scores. Two screens deep in a tournament, being shown
+ * the weekly game.
+ *
+ * Every test here goes through the hub and clicks the real button, because the
+ * bug was never in a function — both screens were correct on their own. It was
+ * in what one of them opened.
+ */
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, act, fireEvent } from '@testing-library/react';
+
+const h = vi.hoisted(() => ({
+  rounds: { 1: [], 2: [], 3: [] }, prev: { 1: [], 2: [], 3: [] },
+  card: null, cardRound: 1, today: '2026-08-21', navigated: [],
+}));
+
+const T0 = await import('../../../utils/golfTournament');
+
+// jsdom has no WebGL. Everything else on the playing screen — the header, the
+// scorecard, the quit modal, every callback — is ordinary React and runs.
+vi.mock('../../../pages/games/dailyGolf/DailyGolfScene', () => ({
+  default: () => <div data-testid="scene" />,
+}));
+vi.mock('react-router-dom', () => ({
+  useNavigate: () => (to) => { h.navigated.push(to); },
+}));
+vi.mock('../../../firebase', () => ({
+  db: {}, auth: { currentUser: { uid: 'me', displayName: 'Me', email: 'me@x.com' } },
+}));
+vi.mock('../../../utils/guest', async (io) => ({ ...(await io()), isGuest: () => false }));
+vi.mock('../../../utils/friends', () => ({
+  setActiveGame: vi.fn(), clearActiveGame: vi.fn(),
+  listenFriendUids: (uid, cb) => { cb([]); return () => {}; },
+  listenOutgoingRequests: (uid, cb) => { cb([]); return () => {}; },
+}));
+vi.mock('../../../utils/shop', async (io) => ({
+  ...(await io()), fetchEquipped: async () => ({}),
+}));
+vi.mock('../../../utils/challengeHooks', () => ({
+  reportGolfHole: vi.fn(), reportGolfRound: vi.fn(),
+}));
+vi.mock('../../../hooks/useMyPhotoURL', () => ({ useMyPhotoURL: () => [null] }));
+// Real course generation and real scoring — only the network is stubbed, so
+// the weekly menu below is the real weekly menu.
+vi.mock('../../../utils/dailyGolf', async (io) => ({
+  ...(await io()),
+  fetchWeeklyBest: async () => null,
+  fetchWeeklyCourseOverride: async () => null,
+  settleWeeklyPlacements: async () => null,
+  settleGolfHoleCoins: vi.fn(),
+  submitWeeklyGolfScore: async () => {},
+  listenWeeklyLeaderboard: (w, cb) => { cb([]); return () => {}; },
+}));
+vi.mock('../../../utils/golfTournamentStore', async (io) => ({
+  ...(await io()),
+  fetchRound: async (id, r) => (id === T0.tournamentIdFor(h.today)
+    ? (h.rounds[r] || []) : (h.prev?.[r] || [])),
+  fetchMyCard: async (id, r) => (r === h.cardRound ? h.card : null),
+  listenRound: (id, r, cb) => { cb(h.rounds[r] || []); return () => {}; },
+  postRound: async () => ({ attempts: 1, best: 60, improved: true }),
+  todayStr: () => h.today,
+}));
+
+const { default: Hub } = await import('../../../pages/games/dailyGolf/GolfTournamentGame');
+const T = await import('../../../utils/golfTournament');
+
+/** Exactly what postRound writes. */
+const card = (uid, name, totalStrokes, postedAt = 0, attempts = 1) => ({
+  tournament: T.tournamentIdFor(h.today), round: 1, uid, name,
+  holeStrokes: [], totalStrokes, totalPar: 54,
+  scoreToPar: totalStrokes - 54, attempts, postedAt,
+});
+
+/** Mount the hub and let both loads settle. */
+const openHub = async () => {
+  const out = render(<Hub />);
+  await act(async () => {});
+  return out;
+};
+
+/** Mount the hub, then press the real Play button on it. */
+const pressPlay = async () => {
+  const out = await openHub();
+  const play = [...out.container.querySelectorAll('button')]
+    .find(b => /Play Round/.test(b.textContent));
+  expect(play, 'the hub offered no round to play').toBeTruthy();
+  await act(async () => { fireEvent.click(play); });
+  await act(async () => {});
+  return out;
+};
+
+beforeEach(() => {
+  h.rounds = { 1: [], 2: [], 3: [] };
+  h.prev = { 1: [], 2: [], 3: [] };
+  h.card = null;
+  h.cardRound = 1;
+  h.today = T.KICKOFF;
+  h.navigated = [];
+  localStorage.clear();
+});
+
+describe('pressing Play opens the course, not another menu', () => {
+  it('IS ON THE FIRST TEE, not on a second Play button', async () => {
+    const { container } = await pressPlay();
+    const txt = container.textContent;
+    expect(txt, 'still on a lobby — Play opened another Play')
+      .not.toMatch(/Play Round 1/);
+    expect(txt, 'the first hole is not on screen').toMatch(/Hole 1\/18/);
+    expect(container.querySelector('[data-testid="scene"]'),
+      'the course itself never rendered').toBeTruthy();
+  });
+
+  it('DOES NOT MAKE THEM SCROLL THE EIGHTEEN HOLES FIRST', async () => {
+    // The old lobby listed every hole with its par and yardage, below the
+    // button, on a phone.
+    const { container } = await pressPlay();
+    expect(container.textContent, 'the course listing is still in the way')
+      .not.toMatch(/Round 1 Course/);
+  });
+
+  it('SAYS WHICH ROUND IT IS, not "Weekly Golf"', async () => {
+    // Same engine, different competition. The header was the weekly one.
+    const { container } = await pressPlay();
+    expect(container.textContent).toMatch(/Round 1/);
+    expect(container.textContent, 'a tournament round is calling itself Weekly Golf')
+      .not.toMatch(/Weekly Golf/);
+  });
+
+  it('never shows the weekly board inside a tournament round', async () => {
+    // The screenshot that started this: tournament scores under week arrows
+    // and "resets Monday midnight CT".
+    const { container } = await pressPlay();
+    expect(container.textContent).not.toMatch(/resets Monday midnight/i);
+    expect(container.textContent).not.toMatch(/Weekly Leaderboard/i);
+  });
+});
+
+describe('leaving a round gets back to the tournament', () => {
+  /**
+   * THE HUB RENDERS THE ROUND INSIDE ITSELF, at /golf-tournament. So the
+   * round's own `navigate('/golf-tournament')` was navigating to the page it
+   * was already on: React kept the hub mounted with `playing` still true, and
+   * the back arrow did nothing at all. It has to tell the hub, not the router.
+   */
+  it('BACK OUT OF A ROUND LANDS ON THE HUB', async () => {
+    const { container } = await pressPlay();
+    const back = container.querySelector('.dg-back-btn');
+    await act(async () => { fireEvent.click(back); });
+    // Leaving mid-round asks first — progress is saved either way.
+    const leave = [...document.querySelectorAll('button')]
+      .find(b => b.textContent.trim() === 'Leave');
+    expect(leave, 'no way out of the round').toBeTruthy();
+    await act(async () => { fireEvent.click(leave); });
+    await act(async () => {});
+    expect(container.textContent, 'still inside the round after leaving it')
+      .toMatch(/Play Round 1/);
+    expect(container.textContent, 'the hub is not back').toMatch(/Round 1 · open now/);
+  });
+
+  it('offers a way to bin a ruined card, since the lobby is gone', async () => {
+    // Starting over costs nothing — an attempt is only spent on a finished
+    // card — and auto-resuming used to be escapable through the menu.
+    await pressPlay();
+    await act(async () => { fireEvent.click(document.querySelector('.dg-back-btn')); });
+    expect([...document.querySelectorAll('button')].map(b => b.textContent.trim()))
+      .toContain('Start Over');
+  });
+});
+
+describe('a round that cannot be played still explains itself', () => {
+  it('SAYS WHY INSTEAD OF OPENING A COURSE', async () => {
+    // Round 2, and this player was cut. The hub does not offer the button, so
+    // this is the guard behind it — reached by rendering the round directly.
+    h.today = T.addDays(T.KICKOFF, 1);
+    h.rounds[1] = [card('a', 'A', 50), card('b', 'B', 52),
+                   card('me', 'Me', 80), card('d', 'D', 82)];
+    const { default: Round } = await import('../../../pages/games/dailyGolf/WeeklyGolfGame');
+    const { container } = render(
+      <Round tour={{
+        tournamentId: T.tournamentIdFor(h.today), round: 2,
+        qualifiers: { 1: T.qualifiersFrom(1, h.rounds[1]), 2: [] },
+      }} onLeave={() => { h.navigated.push('left'); }} />,
+    );
+    await act(async () => {});
+    expect(container.textContent, 'a cut player was handed a course anyway')
+      .not.toMatch(/Hole 1\/18/);
+    expect(container.textContent).toMatch(/Not in this round/i);
+    const back = [...container.querySelectorAll('button')]
+      .find(b => /Back to Tournament/.test(b.textContent));
+    expect(back, 'no way back from a round they cannot play').toBeTruthy();
+    fireEvent.click(back);
+    expect(h.navigated).toContain('left');
+  });
+});
+
+describe('the weekly course keeps its menu', () => {
+  /**
+   * The whole point of `tour` being a prop is that the free weekly game is
+   * untouched by any of this. Its menu is not a duplicate of anything — it is
+   * the only place its board, its course and its Play button live, so skipping
+   * it there would be deleting a screen rather than removing one.
+   */
+  it('STILL OPENS ON ITS LOBBY when there is no tournament', async () => {
+    const { default: Round } = await import('../../../pages/games/dailyGolf/WeeklyGolfGame');
+    const { container } = render(<Round />);
+    await act(async () => {});
+    const txt = container.textContent;
+    expect(txt, 'the weekly course was dropped onto a tee too').not.toMatch(/Hole 1\/18/);
+    expect(txt).toMatch(/Weekly Golf/);
+    expect(txt, 'the weekly menu lost its board').toMatch(/View Weekly Leaderboard/);
+    expect(txt, 'the weekly menu lost its course listing').toMatch(/This Week's Course/);
+  });
+});

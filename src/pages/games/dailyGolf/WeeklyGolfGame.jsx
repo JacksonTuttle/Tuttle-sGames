@@ -32,7 +32,7 @@ import { windArrow, chipClass, holeYards, roundWord, coinsForDiff, shiftWeek } f
 import { saveProgress, loadProgress, clearProgress } from './utils/persistence';
 import Leaderboard from './components/Leaderboard';
 import {
-  roundByNumber, attemptsFor, holesForRound, playStatus, PRIZES,
+  roundByNumber, attemptsFor, holesForRound, playStatus,
 } from '../../../utils/golfTournament';
 import {
   postRound, fetchMyCard, listenRound, todayStr,
@@ -48,14 +48,49 @@ import {
  *
  * Every weekly binding keeps its original behaviour when `tour` is absent, so
  * the free weekly course is untouched by this.
+ *
+ * ── A TOURNAMENT ROUND HAS NO LOBBY ─────────────────────────────────────────
+ *
+ * The weekly course opens on a menu — play, view the board, read the eighteen
+ * holes — because that menu is the only place those things live.
+ *
+ * A tournament round has all three ALREADY, one screen back: the hub names the
+ * round, holds every board with the cut line drawn on it, and its Play button
+ * carries the attempts left. Booting into the menu here put a second copy of
+ * that hub in front of the course — the same Play button, a board wearing
+ * Weekly Golf's chrome (week arrows, "resets Monday midnight CT") over
+ * tournament scores, and eighteen holes to scroll past. Pressing Play landed
+ * you on Play.
+ *
+ * So in tour mode the menu is skipped: Play on the hub goes to the first tee.
+ * The menu is still rendered for the ONE case that is not a duplicate — a
+ * round you cannot play — where it exists to say why.
+ *
+ * `onLeave` is how every exit gets back. The hub renders this component inside
+ * itself at /golf-tournament, so navigating to that path is navigating to the
+ * page you are already on: React keeps the hub mounted, `playing` stays true,
+ * and the back arrow does nothing at all.
  */
-export default function WeeklyGolfGame({ tour = null }) {
+export default function WeeklyGolfGame({ tour = null, onLeave = null }) {
   const navigate = useNavigate();
   // Pulled out as scalars: the effects below key on WHICH tournament and WHICH
   // round, and depending on the object instead would re-subscribe on every
   // render of the parent for no reason.
   const tourId = tour?.tournamentId ?? null;
   const tourRound = tour?.round ?? 0;
+  const roundName = tour ? (roundByNumber(tour.round)?.name || `Round ${tour.round}`) : '';
+  // Back to the hub. The fallback navigate is for a tour round reached by some
+  // other route later; from inside the hub it would be a no-op, which is why
+  // onLeave exists.
+  const leaveTour = useCallback(() => {
+    if (onLeave) onLeave();
+    else navigate('/golf-tournament');
+  }, [onLeave, navigate]);
+  // Boot reads the qualifiers ONCE, to decide whether this round can be played
+  // at all. Depending on the object would re-run boot — and so re-decide a
+  // round already in progress — every time the hub re-rendered.
+  const tourRef = useRef(tour);
+  tourRef.current = tour;
   const user     = auth.currentUser;
   const [myPhotoURL] = useMyPhotoURL(user?.uid);
   const admin    = isAdmin(user);
@@ -163,18 +198,20 @@ export default function WeeklyGolfGame({ tour = null }) {
       return d <= -2 ? '🦅' : d === -1 ? '🐦' : d === 0 ? '⛳' : d === 1 ? '🟠' : '🔴';
     }).join('');
     const place = standingLine(leaderboard, user?.uid, { valueOf: e => e.totalStrokes, better: 'low' });
-    const text = `Weekly Golf (week of ${weekStr})\n${relStr} (${total} strokes · par ${totalPar})`
+    const title = tour ? `Golf Tournament — ${roundName}` : 'Weekly Golf';
+    const heading = tour ? title : `Weekly Golf (week of ${weekStr})`;
+    const text = `${heading}\n${relStr} (${total} strokes · par ${totalPar})`
       + (place ? `\n${place}` : '')
       + `\n${emojis}\ntuttlesgames.com`;
     if (navigator.share) {
-      navigator.share({ title: 'Weekly Golf', text }).catch(() => {});
+      navigator.share({ title, text }).catch(() => {});
     } else {
       navigator.clipboard?.writeText(text).then(() => {
         setShareToast(true);
         setTimeout(() => setShareToast(false), 2200);
       });
     }
-  }, [weekStr, leaderboard, user]);
+  }, [weekStr, leaderboard, user, tour, roundName]);
 
   // Friends see "Playing Golf" while a round is in progress
   useEffect(() => {
@@ -199,11 +236,22 @@ export default function WeeklyGolfGame({ tour = null }) {
     if (tourId) {
       (async () => {
         const card = await fetchMyCard(tourId, tourRound, user?.uid);
-        setAttemptsUsed(Math.max(0, Number(card?.attempts) || 0));
+        const used = Math.max(0, Number(card?.attempts) || 0);
+        setAttemptsUsed(used);
         setMyBest(card || null);
         const saved = loadProgress(saveKey);
         setSavedProgress(saved || null);
-        setBootState('menu');
+        // STRAIGHT TO THE TEE. The only reason to stop here is a round that
+        // cannot be played, and then the menu is the notice explaining it —
+        // the attempts have to be read first to know which case this is.
+        const status = playStatus({
+          uid: user?.uid,
+          now: todayStr(),
+          tournamentId: tourId,
+          qualifiers: tourRef.current?.qualifiers || {},
+          attemptsUsed: used,
+        });
+        setBootState(status.playable ? 'starting' : 'menu');
       })();
       return;
     }
@@ -318,6 +366,18 @@ export default function WeeklyGolfGame({ tour = null }) {
     }
     setBootState('done');
   }, [weekHoles, initHole, savedProgress, saveKey]);
+
+  /**
+   * 'starting' is boot's way of saying "play it" without having to reach into
+   * startRound's closure from inside the boot effect — by the time this runs,
+   * the saved progress it just read is committed state, so a half-played round
+   * resumes exactly as the old Resume button resumed it.
+   *
+   * It lasts one render, because startRound moves to 'done'.
+   */
+  useEffect(() => {
+    if (bootState === 'starting') startRound(true);
+  }, [bootState, startRound]);
 
   useEffect(() => {
     clubDefRef.current = CLUBS[club];
@@ -468,42 +528,66 @@ export default function WeeklyGolfGame({ tour = null }) {
   };
 
   // ── SCREENS ────────────────────────────────────────────────────────────────
-  if (bootState === 'loading') return (
+  if (bootState === 'loading' || bootState === 'starting') return (
     <div className="dg-screen">
       <div className="dg-header">
-        <button className="dg-back-btn" onClick={() => navigate('/home')}>&#8592;</button>
-        <h2>Weekly Golf</h2>
+        <button className="dg-back-btn" onClick={() => (tour ? leaveTour() : navigate('/home'))}>&#8592;</button>
+        <h2>{tour ? roundName : 'Weekly Golf'}</h2>
       </div>
-      <div className="dg-loading"><LoadingDots label="Loading this week's course" /></div>
+      <div className="dg-loading">
+        <LoadingDots label={tour ? 'Loading the course' : "Loading this week's course"} />
+      </div>
     </div>
   );
 
-  if (bootState === 'menu') {
-    const totalPar = weekHoles.reduce((a, h) => a + h.par, 0);
-    const hasSave  = !!savedProgress;
-    /**
-     * WHY THIS PLAYER CAN OR CANNOT PLAY, in one word and a sentence.
-     *
-     * A tournament has more ways to be un-playable than anything else here —
-     * not your round, you were cut, your attempts are gone, it is over — and
-     * every one of them is a dead button unless it is named. `playStatus` in
-     * golfTournament.js decides; this only renders it.
-     */
-    const status = tour ? playStatus({
+  /**
+   * A TOURNAMENT ROUND STOPS HERE ONLY WHEN IT CANNOT BE PLAYED.
+   *
+   * Not your round, you were cut, your attempts are gone, it is over —
+   * `playStatus` in golfTournament.js decides which, and every one of them is a
+   * dead button unless it is named. There is deliberately nothing else on this
+   * screen: the board, the holes and the prizes are all one tap back on the
+   * hub, and putting them here again is what made the round feel like a second
+   * copy of Weekly Golf.
+   */
+  if (bootState === 'menu' && tour) {
+    const status = playStatus({
       uid: user?.uid,
       now: todayStr(),
       tournamentId: tour.tournamentId,
       qualifiers: tour.qualifiers || {},
       attemptsUsed: attemptsUsed ?? 0,
-    }) : null;
-    const roundName = tour ? (roundByNumber(tour.round)?.name || `Round ${tour.round}`) : '';
-    const left = tour ? (status?.attemptsLeft ?? 0) : 0;
+    });
     return (
       <div className="dg-screen">
         <div className="dg-header">
-          <button className="dg-back-btn" onClick={() => navigate(tour ? '/golf-tournament' : '/home')}>&#8592;</button>
-          <h2>{tour ? roundName : 'Weekly Golf'}</h2>
-          <span className="dg-date">{tour ? `${weekHoles.length} holes` : `wk ${weekStr}`}</span>
+          <button className="dg-back-btn" onClick={leaveTour}>&#8592;</button>
+          <h2>{roundName}</h2>
+          <span className="dg-date">{weekHoles.length} holes</span>
+        </div>
+        <div className="dg-scroll">
+          <div className="dg-result-card" style={{ marginBottom: 10, border: '1px solid rgba(250,204,21,0.35)' }}>
+            <div className="dg-result-title" style={{ color: '#fde047' }}>
+              {status.state === 'cut' ? 'Not in this round'
+                : status.state === 'spent' ? 'Rounds posted' : 'Closed'}
+            </div>
+            <div style={{ fontSize: '0.85rem', marginTop: 6 }}>{status.reason}</div>
+          </div>
+          <button className="dg-btn primary" onClick={leaveTour}>Back to Tournament</button>
+        </div>
+      </div>
+    );
+  }
+
+  if (bootState === 'menu') {
+    const totalPar = weekHoles.reduce((a, h) => a + h.par, 0);
+    const hasSave  = !!savedProgress;
+    return (
+      <div className="dg-screen">
+        <div className="dg-header">
+          <button className="dg-back-btn" onClick={() => navigate('/home')}>&#8592;</button>
+          <h2>Weekly Golf</h2>
+          <span className="dg-date">wk {weekStr}</span>
         </div>
         <div className="dg-scroll">
           {placementEarned && (
@@ -524,45 +608,26 @@ export default function WeeklyGolfGame({ tour = null }) {
             </div>
           )}
           {/* Actions first — no scrolling past 18 holes just to hit Play */}
-          {tour && !status.playable && (
-            <div className="dg-result-card" style={{ marginBottom: 10, border: '1px solid rgba(250,204,21,0.35)' }}>
-              <div className="dg-result-title" style={{ color: '#fde047' }}>
-                {status.state === 'cut' ? 'Not in this round' : status.state === 'spent' ? 'Rounds posted' : 'Closed'}
-              </div>
-              <div style={{ fontSize: '0.85rem', marginTop: 6 }}>{status.reason}</div>
-            </div>
-          )}
-          {(!tour || status.playable) && (
-            <button className="dg-btn primary" style={{ marginBottom: 10 }} onClick={() => startRound(true)}>
-              {hasSave ? 'Resume Round'
-                : tour ? `Play ${roundName} · ${left} ${left === 1 ? 'attempt' : 'attempts'} left`
-                : myBest ? 'Play Again' : 'Play This Week\'s Course'}
-            </button>
-          )}
-          {hasSave && (!tour || status.playable) && (
+          <button className="dg-btn primary" style={{ marginBottom: 10 }} onClick={() => startRound(true)}>
+            {hasSave ? 'Resume Round' : myBest ? 'Play Again' : 'Play This Week\'s Course'}
+          </button>
+          {hasSave && (
             <button className="dg-btn" style={{ marginBottom: 10 }} onClick={() => startRound(false)}>
               Start Fresh Round
             </button>
           )}
           <button className="dg-btn" style={{ marginBottom: 16 }} onClick={() => openLeaderboard('menu')}>
-            {tour ? `View ${roundName} Board` : 'View Weekly Leaderboard'}
+            View Weekly Leaderboard
           </button>
           <div className="dg-result-card" style={{ marginBottom: 16 }}>
-            <div className="dg-result-title">{tour ? `${roundName} Course` : "This Week's Course"}</div>
+            <div className="dg-result-title">This Week&apos;s Course</div>
             <div style={{ fontSize: '1.1rem', fontWeight: 700, margin: '4px 0 6px', color: '#4ade80' }}>
               {weekHoles.length} Holes · Par {totalPar}
             </div>
             <div style={{ fontSize: '0.78rem', color: 'rgba(255,255,255,0.5)', marginBottom: 12 }}>
-              {tour ? <>
-                {attemptsFor(tour.round)} attempts — only your best round counts.
-                A different course every round. Winner takes{' '}
-                {PRIZES[1].toLocaleString()} coins, runner-up {PRIZES[2].toLocaleString()}.
-                {myBest && <> Your best: <strong style={{ color: '#4ade80' }}>{myBest.totalStrokes}</strong> ({myBest.scoreToPar === 0 ? 'E' : myBest.scoreToPar > 0 ? `+${myBest.scoreToPar}` : myBest.scoreToPar})</>}
-              </> : <>
               Unlimited attempts all week — only your best round counts.
               Weekly podium pays 🥇 {WEEKLY_PLACEMENT_COINS[1].toLocaleString()} ·{' '}🥈 {WEEKLY_PLACEMENT_COINS[2].toLocaleString()} ·{' '}🥉 {WEEKLY_PLACEMENT_COINS[3].toLocaleString()} coins.
               {myBest && <> Your best: <strong style={{ color: '#4ade80' }}>{myBest.totalStrokes}</strong> ({myBest.scoreToPar === 0 ? 'E' : myBest.scoreToPar > 0 ? `+${myBest.scoreToPar}` : myBest.scoreToPar})</>}
-              </>}
             </div>
             {weekHoles.map((h, i) => (
               <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '7px 0', borderBottom: i < weekHoles.length - 1 ? '1px solid rgba(255,255,255,0.06)' : 'none' }}>
@@ -572,7 +637,7 @@ export default function WeeklyGolfGame({ tour = null }) {
               </div>
             ))}
           </div>
-          {admin && !tour && <>
+          {admin && <>
             <button className="dg-btn" style={{ marginBottom: 6, background: 'rgba(239,68,68,0.18)', color: '#f87171', border: '1px solid rgba(239,68,68,0.3)' }} onClick={() => setAdminConfirm('course')}>
               Admin: Change Course
             </button>
@@ -636,12 +701,21 @@ export default function WeeklyGolfGame({ tour = null }) {
     const par    = weekHoles.reduce((a, h) => a + h.par, 0);
     const rel    = total - par;
     const relStr = rel === 0 ? 'Even' : rel > 0 ? `+${rel}` : `${rel}`;
+    /**
+     * ATTEMPTS LEFT IS ONLY KNOWN ONCE THE CARD IS POSTED — the count comes
+     * back from the write. Offering "Play Again · 2 attempts left" while that
+     * write is still in the air would be quoting the number from before this
+     * round. If the write FAILED the round never counted, so playing again is
+     * still allowed; it just cannot be given a count.
+     */
+    const tourLeft = tour ? Math.max(0, attemptsFor(tour.round) - (attemptsUsed ?? 0)) : 0;
+    const canReplay = tour ? (submitted ? tourLeft > 0 : submitError) : true;
     return (
       <div className="dg-screen">
         <div className="dg-header">
-          <button className="dg-back-btn" onClick={() => navigate('/home')}>&#8592;</button>
-          <h2>Weekly Golf</h2>
-          <span className="dg-date">wk {weekStr}</span>
+          <button className="dg-back-btn" onClick={() => (tour ? leaveTour() : navigate('/home'))}>&#8592;</button>
+          <h2>{tour ? roundName : 'Weekly Golf'}</h2>
+          <span className="dg-date">{tour ? `${weekHoles.length} holes` : `wk ${weekStr}`}</span>
         </div>
         <div className="dg-scroll">
           <div className="dg-result-card">
@@ -664,25 +738,49 @@ export default function WeeklyGolfGame({ tour = null }) {
             </div>
             {!submitted && !submitError && beatBest && <p className="dg-saving">Saving your new best…</p>}
             {submitError && <p className="dg-save-error">Failed to save. Check connection.</p>}
-            {submitted && beatBest  && <p className="dg-saved">🏆 New personal best this week!</p>}
-            {submitted && !beatBest && (
-              <p className="dg-comeback">Didn't beat your best of {myBest?.totalStrokes} — try again!</p>
+            {submitted && beatBest  && (
+              <p className="dg-saved">🏆 {tour ? 'Your best card in this round!' : 'New personal best this week!'}</p>
             )}
-            <p className="dg-comeback">New 18-hole course Monday at midnight CT</p>
-            <button className="dg-btn primary" style={{ marginTop: 10 }} onClick={() => startRound(false)}>
-              Play Again
-            </button>
+            {submitted && !beatBest && (
+              <p className="dg-comeback">
+                {tour
+                  ? `Didn't beat your ${myBest?.totalStrokes} — that one still stands.`
+                  : `Didn't beat your best of ${myBest?.totalStrokes} — try again!`}
+              </p>
+            )}
+            <p className="dg-comeback">
+              {tour
+                ? (tourLeft > 0 ? 'Only your best card in this round counts.'
+                  : 'That is both attempts — this card is the one that counts.')
+                : 'New 18-hole course Monday at midnight CT'}
+            </p>
+            {canReplay && (
+              <button className="dg-btn primary" style={{ marginTop: 10 }} onClick={() => startRound(false)}>
+                {tour && submitted
+                  ? `Play Again · ${tourLeft} ${tourLeft === 1 ? 'attempt' : 'attempts'} left`
+                  : 'Play Again'}
+              </button>
+            )}
             <button className="dg-btn dg-share-btn" style={{ marginTop: 8 }} onClick={() => handleShare(holeStrokes, weekHoles)}>
               Share Score
             </button>
-            {/* Reachable from here rather than only by going Home and back in. */}
-            <button className="dg-btn" style={{ marginTop: 8 }} onClick={() => openLeaderboard('done')}>
-              View Leaderboard
+            {/* Reachable from here rather than only by going Home and back in.
+                The tournament's boards are all on the hub, and the round's own
+                board is already directly below this card. */}
+            {!tour && (
+              <button className="dg-btn" style={{ marginTop: 8 }} onClick={() => openLeaderboard('done')}>
+                View Leaderboard
+              </button>
+            )}
+            <button className="dg-btn" style={{ marginTop: 8 }}
+              onClick={() => (tour ? leaveTour() : navigate('/home'))}>
+              {tour ? 'Back to Tournament' : 'Home'}
             </button>
-            <button className="dg-btn" style={{ marginTop: 8 }} onClick={() => navigate('/home')}>Home</button>
           </div>
           {shareToast && <div className="dg-share-toast">Copied to clipboard!</div>}
-          <div className="golf-section-label" style={{ marginBottom: 8 }}>Weekly Leaderboard</div>
+          <div className="golf-section-label" style={{ marginBottom: 8 }}>
+            {tour ? `${roundName} Board` : 'Weekly Leaderboard'}
+          </div>
           <Leaderboard entries={leaderboard} myUid={user?.uid} loaded={lbLoaded} todayHoles={weekHoles} />
         </div>
       </div>
@@ -698,7 +796,7 @@ export default function WeeklyGolfGame({ tour = null }) {
       <div className="dg-header">
         <button className="dg-back-btn" onClick={() => setShowQuit(true)}>&#8592;</button>
         <div className="dg-header-title">
-          <span className="dg-header-game">Weekly Golf</span>
+          <span className="dg-header-game">{tour ? roundName : 'Weekly Golf'}</span>
           <span className="dg-header-holename">{hole?.name || ''}</span>
         </div>
         <div className="dg-header-right">
@@ -856,8 +954,16 @@ export default function WeeklyGolfGame({ tour = null }) {
       {showQuit && (
         <ConfirmModal
           title="Leave Game?"
-          message="Your progress is saved. Resume from the menu when you're ready."
-          actions={[
+          message={tour
+            ? 'Your progress is saved — coming back into this round picks it up where you left it. An attempt is only spent when a card is finished, so starting over costs nothing.'
+            : "Your progress is saved. Resume from the menu when you're ready."}
+          actions={tour ? [
+            { label: 'Leave',        className: 'golf-modal-btn', onClick: () => { setShowQuit(false); leaveTour(); } },
+            // The lobby used to hold this. Without it, auto-resuming a ruined
+            // card would be the only thing a player could do with it.
+            { label: 'Start Over',   className: 'golf-modal-btn', onClick: () => { setShowQuit(false); startRound(false); } },
+            { label: 'Keep Playing', className: 'golf-btn',       onClick: () => setShowQuit(false) },
+          ] : [
             { label: 'Leave',        className: 'golf-modal-btn', onClick: () => { setShowQuit(false); setBootState('menu'); } },
             { label: 'Keep Playing', className: 'golf-btn',       onClick: () => setShowQuit(false) },
           ]}
