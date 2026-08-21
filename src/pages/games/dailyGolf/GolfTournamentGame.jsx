@@ -95,6 +95,11 @@ export default function GolfTournamentGame() {
   // opens in the same instant, so without this the champion opens the app on
   // Monday to a fresh Round 1 and no mention that they won anything.
   const [lastResult, setLastResult] = useState(null);
+  // A READ THAT FAILED IS NOT AN EMPTY TOURNAMENT. The store used to swallow
+  // the error and hand back [], so a query Firestore could not serve rendered
+  // as "nobody has posted a round yet" — which is exactly what happened on the
+  // first day this shipped, while everybody's scores sat in the database.
+  const [readError, setReadError] = useState(false);
   const [myCards, setMyCards] = useState({});
   const [playing, setPlaying] = useState(false);
   // Which board is expanded. `null` means "not chosen yet", and the DEFAULT is
@@ -116,8 +121,15 @@ export default function GolfTournamentGame() {
   useEffect(() => {
     let live = true;
     (async () => {
-      const [r1, r2, r3] = await Promise.all([1, 2, 3].map(r => fetchRound(id, r)));
+      let r1; let r2; let r3;
+      try {
+        [r1, r2, r3] = await Promise.all([1, 2, 3].map(r => fetchRound(id, r)));
+      } catch {
+        if (live) { setReadError(true); setRounds({ 1: [], 2: [], 3: [] }); }
+        return;
+      }
       if (!live) return;
+      setReadError(false);
       setRounds({ 1: r1, 2: r2, 3: r3 });
       if (user?.uid) {
         const cards = await Promise.all([1, 2, 3].map(r => fetchMyCard(id, r, user.uid)));
@@ -126,10 +138,15 @@ export default function GolfTournamentGame() {
       }
       const prevId = previousTournamentId(id);
       if (prevId) {
-        const [p1, p2, p3] = await Promise.all([1, 2, 3].map(r => fetchRound(prevId, r)));
-        if (!live) return;
-        const res = resultFor({ r1: p1, r2: p2, final: p3 });
-        if (res.winner) setLastResult({ id: prevId, ...res });
+        try {
+          const [p1, p2, p3] = await Promise.all([1, 2, 3].map(r => fetchRound(prevId, r)));
+          if (!live) return;
+          const res = resultFor({ r1: p1, r2: p2, final: p3 });
+          if (res.winner) setLastResult({ id: prevId, ...res });
+        } catch {
+          // Last week is a nicety; this week is the screen. Losing it must not
+          // take the live board down with it.
+        }
       }
     })();
     return () => { live = false; };
@@ -178,6 +195,19 @@ export default function GolfTournamentGame() {
       </div>
       <div className="dg-scroll">
         {!rounds ? <LoadingDots label="Reading the board" /> : <>
+          {readError && (
+            <div className="dg-result-card" style={{ marginBottom: 12, border: '1px solid rgba(248,113,113,0.5)' }}>
+              <div className="dg-result-title" style={{ color: '#f87171' }}>
+                Could not read the board
+              </div>
+              <div style={{ fontSize: '0.85rem', marginTop: 6 }}>
+                Scores that were posted are safe — this is the reading of them
+                that failed. Try again in a moment.
+              </div>
+              <button className="dg-btn" style={{ marginTop: 10 }}
+                onClick={() => setReload(n => n + 1)}>Retry</button>
+            </div>
+          )}
           {/* LAST WEEK'S CHAMPION, first — it is the only place a winner ever
               finds out, and on Monday morning it is the news. */}
           {lastResult && (

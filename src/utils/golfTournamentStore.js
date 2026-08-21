@@ -29,7 +29,7 @@
  * of the file does not change.
  */
 import {
-  doc, collection, query, where, orderBy, limit,
+  doc, collection, query, where, limit,
   getDoc, getDocs, onSnapshot, setDoc, updateDoc, serverTimestamp,
 } from 'firebase/firestore';
 import { db } from '../firebase';
@@ -48,16 +48,49 @@ export const scoreId = (tournamentId, round, uid) => `${tournamentId}_${round}_$
 
 export const todayStr = () => todayDateStr();
 
-/** Everything posted in one round, newest read wins. */
+/**
+ * ── ONE EQUALITY FILTER, AND NO orderBy. THIS IS NOT A STYLE CHOICE ─────────
+ *
+ * The first version of these queries asked for
+ * `where(tournament ==) + where(round ==) + orderBy(totalStrokes)`, which
+ * Firestore can only serve from a COMPOSITE INDEX — and this project has no
+ * way to deploy one. There is no firestore.indexes.json and firebase.json has
+ * no indexes entry; the workflow ships rules and nothing else. The same
+ * constraint is written down in baseStore.js, where a strength-ordered query
+ * was rejected for exactly this reason.
+ *
+ * So the query failed, `catch` turned that into an empty list, and the board
+ * said "nobody has posted a round yet" while everybody's scores sat safely in
+ * the database. Players had played; the screen could not read them.
+ *
+ * A single equality filter is served by the automatic single-field index that
+ * Firestore builds for every field, with no deployment of any kind. The round
+ * split and the ordering happen HERE instead — and the ordering was redundant
+ * anyway, because standingsFor sorts the table itself.
+ *
+ * The limit is per TOURNAMENT rather than per round now, so it has to hold all
+ * three rounds at once.
+ */
+const ROUND_LIMIT = 300;
+
+const ofRound = (docs, round) => docs.filter(d => Number(d?.round) === Number(round));
+
 export function listenRound(tournamentId, round, cb) {
   const q = query(
     collection(db, COL),
     where('tournament', '==', tournamentId),
-    where('round', '==', round),
-    orderBy('totalStrokes', 'asc'),
-    limit(100),
+    limit(ROUND_LIMIT),
   );
-  return onSnapshot(q, snap => cb(snap.docs.map(d => d.data())), () => cb([]));
+  return onSnapshot(
+    q,
+    snap => cb(ofRound(snap.docs.map(d => d.data()), round)),
+    (err) => {
+      // LOUD, because silence here is what made a broken read look like an
+      // empty tournament for a whole day.
+      console.error('tournament board read failed:', err);
+      cb([]);
+    },
+  );
 }
 
 export async function fetchRound(tournamentId, round) {
@@ -65,13 +98,14 @@ export async function fetchRound(tournamentId, round) {
     const q = query(
       collection(db, COL),
       where('tournament', '==', tournamentId),
-      where('round', '==', round),
-      orderBy('totalStrokes', 'asc'),
-      limit(100),
+      limit(ROUND_LIMIT),
     );
     const snap = await getDocs(q);
-    return snap.docs.map(d => d.data());
-  } catch { return []; }
+    return ofRound(snap.docs.map(d => d.data()), round);
+  } catch (err) {
+    console.error('tournament board read failed:', err);
+    throw err;
+  }
 }
 
 /** My card for one round, or null if I have not posted in it. */
