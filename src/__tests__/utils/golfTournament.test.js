@@ -14,8 +14,23 @@
 import { describe, it, expect } from 'vitest';
 import * as T from '../../utils/golfTournament';
 
-/** A posted score. `at` orders ties, which is the only tiebreak there is. */
-const score = (uid, strokes, at = 0) => ({ uid, strokes, postedAt: at });
+/**
+ * A posted score, IN THE SHAPE THE STORE ACTUALLY WRITES.
+ *
+ * This used to build `{ uid, strokes }`, which no document in this app has
+ * ever had — every golf card, daily and weekly, carries `totalStrokes`. The
+ * whole file passed anyway, because the fixture and the model agreed with each
+ * other and neither agreed with the data. Against real scores the table came
+ * back empty and the cut, the qualifiers and the winner all quietly became
+ * nothing.
+ *
+ * So the fixture is now built from the same fields postRound writes, and the
+ * test below holds it to that by name.
+ */
+const score = (uid, strokes, at = 0) => ({
+  uid, name: uid, totalStrokes: strokes, totalPar: 54,
+  scoreToPar: strokes - 54, attempts: 1, postedAt: at,
+});
 const uids = (rows) => rows.map(r => r.uid);
 
 describe('the schedule', () => {
@@ -99,6 +114,28 @@ describe('the kickoff weekend', () => {
   });
 });
 
+describe('the tournament before this one', () => {
+  it('EXISTS, so a winner can find out they won', () => {
+    // A tournament ends at midnight on Sunday and the next opens in the same
+    // instant. Without this the champion opens the app on Monday to a fresh
+    // Round 1 and no mention that they took the week.
+    const monday = '2026-08-31';
+    expect(T.previousTournamentId(monday)).toBe('2026-08-24');
+  });
+
+  it('STEPS BACK TO THE KICKOFF WEEKEND, not to a week that never ran', () => {
+    // The awkward one: kickoff sits inside the week before the first normal
+    // Monday, so stepping back seven days lands on an ordinary week nobody
+    // played.
+    const firstNormalMonday = T.addDays(T.KICKOFF, 3);
+    expect(T.previousTournamentId(firstNormalMonday)).toBe(T.KICKOFF);
+  });
+
+  it('has nothing before the very first one', () => {
+    expect(T.previousTournamentId(T.KICKOFF)).toBeNull();
+  });
+});
+
 describe('the courses', () => {
   it('GIVES EVERY ROUND EIGHTEEN HOLES', () => {
     for (const r of [1, 2, 3]) {
@@ -176,6 +213,41 @@ describe('the standings', () => {
   it('ignores anybody who has not posted a score', () => {
     const table = T.standingsFor([score('a', 54), { uid: 'b' }, null, score('c', 50)]);
     expect(uids(table)).toEqual(['c', 'a']);
+  });
+});
+
+/**
+ * THE FIXTURE AND THE STORE MUST AGREE, or every test above is measuring a
+ * shape that never reaches this code.
+ */
+describe('the shape a real card has', () => {
+  it('RANKS THE FIELD THE STORE WRITES', () => {
+    // Written out by hand rather than through the helper, so a helper that
+    // drifts back to an invented field cannot hide it. These are exactly the
+    // keys postRound sets.
+    const real = [
+      { tournament: '2026-08-24', round: 1, uid: 'a', name: 'A',
+        holeStrokes: [], totalStrokes: 61, totalPar: 54, scoreToPar: 7,
+        attempts: 1, postedAt: 2 },
+      { tournament: '2026-08-24', round: 1, uid: 'b', name: 'B',
+        holeStrokes: [], totalStrokes: 58, totalPar: 54, scoreToPar: 4,
+        attempts: 2, postedAt: 1 },
+    ];
+    const table = T.standingsFor(real);
+    expect(table, 'a real card was filtered out of the standings').toHaveLength(2);
+    expect(table[0].uid, 'the lower total is not first').toBe('b');
+    expect(table[0].place).toBe(1);
+  });
+
+  it('IGNORES A CARD WITH NO TOTAL, rather than ranking it as zero', () => {
+    // A document mid-write, or one from an older shape. Ranking it would put
+    // it top of the board on a score it does not have.
+    const table = T.standingsFor([
+      { uid: 'a', totalStrokes: 60 },
+      { uid: 'ghost' },
+      { uid: 'b', strokes: 40 },
+    ]);
+    expect(table.map(r => r.uid)).toEqual(['a']);
   });
 });
 

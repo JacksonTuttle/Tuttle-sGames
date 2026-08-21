@@ -31,9 +31,31 @@ import { CLUBS, updateFlying, updateRolling, checkCup, autoSelectClub } from './
 import { windArrow, chipClass, holeYards, roundWord, coinsForDiff, shiftWeek } from './utils/scoring';
 import { saveProgress, loadProgress, clearProgress } from './utils/persistence';
 import Leaderboard from './components/Leaderboard';
+import {
+  roundByNumber, attemptsFor, holesForRound, playStatus, PRIZES,
+} from '../../../utils/golfTournament';
+import {
+  postRound, fetchMyCard, listenRound, todayStr,
+} from '../../../utils/golfTournamentStore';
 
-export default function WeeklyGolfGame() {
+/**
+ * `tour` turns this screen into a TOURNAMENT ROUND instead of the weekly
+ * course, and it is a prop rather than a second copy of this file on purpose:
+ * the 700 lines below are the golf — physics, holes, the swing meter, the
+ * scorecard — and none of that differs between the two competitions. What
+ * differs is which eighteen holes, where the score goes, who is allowed to
+ * post one, and how many times. That is what the prop carries.
+ *
+ * Every weekly binding keeps its original behaviour when `tour` is absent, so
+ * the free weekly course is untouched by this.
+ */
+export default function WeeklyGolfGame({ tour = null }) {
   const navigate = useNavigate();
+  // Pulled out as scalars: the effects below key on WHICH tournament and WHICH
+  // round, and depending on the object instead would re-subscribe on every
+  // render of the parent for no reason.
+  const tourId = tour?.tournamentId ?? null;
+  const tourRound = tour?.round ?? 0;
   const user     = auth.currentUser;
   const [myPhotoURL] = useMyPhotoURL(user?.uid);
   const admin    = isAdmin(user);
@@ -41,7 +63,9 @@ export default function WeeklyGolfGame() {
   const [bootState, setBootState] = useState('loading'); // loading|menu|leaderboard|done
   // Seeded course computed once per mount so it can't swap mid-round on
   // rollover; an admin course override (fetched at boot) replaces it.
-  const [weekHoles, setWeekHoles] = useState(() => getWeeklyHoles(thisWeekStr(), HOLES));
+  const [weekHoles, setWeekHoles] = useState(() => (
+    tour ? holesForRound(tour.tournamentId, tour.round, HOLES) : getWeeklyHoles(thisWeekStr(), HOLES)
+  ));
   const [myBest,    setMyBest]    = useState(null);      // my stored best round this week (or null)
   const [placementEarned, setPlacementEarned] = useState(null); // weekly coins just credited at boot
   const courseVersionRef = useRef(0);
@@ -92,7 +116,7 @@ export default function WeeklyGolfGame() {
   }, []);
   // Captured once per mount so the course can't silently swap mid-round if
   // the week rolls over while playing.
-  const [weekStr] = useState(() => thisWeekStr());
+  const [weekStr] = useState(() => (tour ? tour.tournamentId : thisWeekStr()));
   /**
    * WHICH WEEK'S BOARD IS BEING LOOKED AT, which is not the same as which week
    * is being PLAYED.
@@ -103,13 +127,23 @@ export default function WeeklyGolfGame() {
    * became unreachable the moment Monday rolled over. The daily board has had
    * this since it shipped; the weekly one simply never got it.
    */
-  const [lbWeek, setLbWeek] = useState(() => thisWeekStr());
+  const [lbWeek, setLbWeek] = useState(() => (tour ? tour.tournamentId : thisWeekStr()));
   // The course a PAST week was played on, so the per-hole columns line up with
   // the round the scores came from. Null means "this week", which weekHoles
   // already holds.
   const [lbWeekHoles, setLbWeekHoles] = useState(null);
-  const [saveKey] = useState(() => `week_${thisWeekStr()}`); // shares the daily save store, distinct key
-  const [savedProgress, setSavedProgress] = useState(() => loadProgress(`week_${thisWeekStr()}`));
+  // A distinct save key per competition AND per round, so a half-finished
+  // tournament round is never resumed as the weekly course or as a different
+  // round — which would post eighteen holes from the wrong board.
+  const [saveKey] = useState(() => (
+    tour ? `tour_${tour.tournamentId}_r${tour.round}` : `week_${thisWeekStr()}`
+  ));
+  const [savedProgress, setSavedProgress] = useState(() => loadProgress(
+    tour ? `tour_${tour.tournamentId}_r${tour.round}` : `week_${thisWeekStr()}`,
+  ));
+  // How many of this round's attempts are already spent, and therefore whether
+  // there is anything to play. Null until the card has been read.
+  const [attemptsUsed, setAttemptsUsed] = useState(null);
 
   const handlePowerChange = useCallback((power) => {
     if (!powerFillRef.current) return;
@@ -156,10 +190,22 @@ export default function WeeklyGolfGame() {
   // ── BOOT ───────────────────────────────────────────────────────────────────
   useEffect(() => {
     // Credit any finished weeks' placement coins, and tell the player.
-    if (user?.uid) {
+    // Weekly only — a tournament pays its prizes from the board, not here.
+    if (user?.uid && !tourId) {
       settleWeeklyPlacements(user.uid).then((earned) => {
         if (earned?.coins > 0) setPlacementEarned(earned);
       });
+    }
+    if (tourId) {
+      (async () => {
+        const card = await fetchMyCard(tourId, tourRound, user?.uid);
+        setAttemptsUsed(Math.max(0, Number(card?.attempts) || 0));
+        setMyBest(card || null);
+        const saved = loadProgress(saveKey);
+        setSavedProgress(saved || null);
+        setBootState('menu');
+      })();
+      return;
     }
     (async () => {
       // Admin override first (same pattern as the daily course), so every
@@ -180,7 +226,7 @@ export default function WeeklyGolfGame() {
       setMyBest(best);
       setBootState('menu');
     })();
-  }, [user?.uid, weekStr, saveKey]);
+  }, [user?.uid, weekStr, saveKey, tourId, tourRound]);
 
   // Loading resets (setLbLoaded(false)) happen at the click/finish sites that
   // open a leaderboard view — this effect only subscribes.
@@ -190,11 +236,17 @@ export default function WeeklyGolfGame() {
     // round just played, so it always shows the week that round belongs to.
     const viewWeek = bootState === 'leaderboard' ? lbWeek : weekStr;
     setLbLoaded(false);
+    if (tourId) {
+      return listenRound(tourId, tourRound, (entries) => {
+        setLeaderboard(entries);
+        setLbLoaded(true);
+      });
+    }
     return listenWeeklyLeaderboard(viewWeek, (entries) => {
       setLeaderboard(entries);
       setLbLoaded(true);
     });
-  }, [bootState, showGameOver, weekStr, lbWeek]);
+  }, [bootState, showGameOver, weekStr, lbWeek, tourId, tourRound]);
 
   /**
    * The viewed week's course, for the per-hole breakdown.
@@ -368,9 +420,33 @@ export default function WeeklyGolfGame() {
       setShowGameOver(true);
       const totalStrokes = completed.reduce((a, b) => a + b, 0);
       const totalPar     = weekHoles.reduce((a, h) => a + h.par, 0);
-      // Unlimited attempts — only a round that beats (or sets) the week's
-      // best is written; the rules also refuse any non-improving update.
-      if (myBest == null || totalStrokes < myBest.totalStrokes) {
+      /**
+       * A TOURNAMENT ROUND IS ALWAYS POSTED, even when it is worse.
+       *
+       * That is the whole difference from the weekly course, where a
+       * non-improving round is simply not written. Here an attempt is a
+       * limited thing: the card keeps the better score and the attempt count
+       * goes up regardless, because a bad round you are allowed to discard is
+       * an unlimited round.
+       */
+      if (tour) {
+        reportGolfRound(user.uid);
+        setBeatBest(myBest == null || totalStrokes < myBest.totalStrokes);
+        postRound({
+          uid: user.uid,
+          name: user.displayName || 'Player',
+          photoURL: myPhotoURL || user.photoURL || null,
+          round: tour.round,
+          tournamentId: tour.tournamentId,
+          totalStrokes, holeStrokes: completed, totalPar,
+        }).then((res) => {
+          setSubmitted(true);
+          setAttemptsUsed(res.attempts);
+          if (res.improved) {
+            setMyBest({ totalStrokes, holeStrokes: completed, totalPar, scoreToPar: totalStrokes - totalPar });
+          }
+        }).catch((e) => { console.error('Tournament round submit failed:', e); setSubmitError(true); });
+      } else if (myBest == null || totalStrokes < myBest.totalStrokes) {
         setBeatBest(true);
         reportGolfRound(user.uid);
         submitWeeklyGolfScore({
@@ -405,12 +481,29 @@ export default function WeeklyGolfGame() {
   if (bootState === 'menu') {
     const totalPar = weekHoles.reduce((a, h) => a + h.par, 0);
     const hasSave  = !!savedProgress;
+    /**
+     * WHY THIS PLAYER CAN OR CANNOT PLAY, in one word and a sentence.
+     *
+     * A tournament has more ways to be un-playable than anything else here —
+     * not your round, you were cut, your attempts are gone, it is over — and
+     * every one of them is a dead button unless it is named. `playStatus` in
+     * golfTournament.js decides; this only renders it.
+     */
+    const status = tour ? playStatus({
+      uid: user?.uid,
+      now: todayStr(),
+      tournamentId: tour.tournamentId,
+      qualifiers: tour.qualifiers || {},
+      attemptsUsed: attemptsUsed ?? 0,
+    }) : null;
+    const roundName = tour ? (roundByNumber(tour.round)?.name || `Round ${tour.round}`) : '';
+    const left = tour ? (status?.attemptsLeft ?? 0) : 0;
     return (
       <div className="dg-screen">
         <div className="dg-header">
-          <button className="dg-back-btn" onClick={() => navigate('/home')}>&#8592;</button>
-          <h2>Weekly Golf</h2>
-          <span className="dg-date">wk {weekStr}</span>
+          <button className="dg-back-btn" onClick={() => navigate(tour ? '/golf-tournament' : '/home')}>&#8592;</button>
+          <h2>{tour ? roundName : 'Weekly Golf'}</h2>
+          <span className="dg-date">{tour ? `${weekHoles.length} holes` : `wk ${weekStr}`}</span>
         </div>
         <div className="dg-scroll">
           {placementEarned && (
@@ -431,26 +524,45 @@ export default function WeeklyGolfGame() {
             </div>
           )}
           {/* Actions first — no scrolling past 18 holes just to hit Play */}
-          <button className="dg-btn primary" style={{ marginBottom: 10 }} onClick={() => startRound(true)}>
-            {hasSave ? 'Resume Round' : myBest ? 'Play Again' : 'Play This Week\'s Course'}
-          </button>
-          {hasSave && (
+          {tour && !status.playable && (
+            <div className="dg-result-card" style={{ marginBottom: 10, border: '1px solid rgba(250,204,21,0.35)' }}>
+              <div className="dg-result-title" style={{ color: '#fde047' }}>
+                {status.state === 'cut' ? 'Not in this round' : status.state === 'spent' ? 'Rounds posted' : 'Closed'}
+              </div>
+              <div style={{ fontSize: '0.85rem', marginTop: 6 }}>{status.reason}</div>
+            </div>
+          )}
+          {(!tour || status.playable) && (
+            <button className="dg-btn primary" style={{ marginBottom: 10 }} onClick={() => startRound(true)}>
+              {hasSave ? 'Resume Round'
+                : tour ? `Play ${roundName} · ${left} ${left === 1 ? 'attempt' : 'attempts'} left`
+                : myBest ? 'Play Again' : 'Play This Week\'s Course'}
+            </button>
+          )}
+          {hasSave && (!tour || status.playable) && (
             <button className="dg-btn" style={{ marginBottom: 10 }} onClick={() => startRound(false)}>
               Start Fresh Round
             </button>
           )}
           <button className="dg-btn" style={{ marginBottom: 16 }} onClick={() => openLeaderboard('menu')}>
-            View Weekly Leaderboard
+            {tour ? `View ${roundName} Board` : 'View Weekly Leaderboard'}
           </button>
           <div className="dg-result-card" style={{ marginBottom: 16 }}>
-            <div className="dg-result-title">This Week's Course</div>
+            <div className="dg-result-title">{tour ? `${roundName} Course` : "This Week's Course"}</div>
             <div style={{ fontSize: '1.1rem', fontWeight: 700, margin: '4px 0 6px', color: '#4ade80' }}>
               {weekHoles.length} Holes · Par {totalPar}
             </div>
             <div style={{ fontSize: '0.78rem', color: 'rgba(255,255,255,0.5)', marginBottom: 12 }}>
+              {tour ? <>
+                {attemptsFor(tour.round)} attempts — only your best round counts.
+                A different course every round. Winner takes{' '}
+                {PRIZES[1].toLocaleString()} coins, runner-up {PRIZES[2].toLocaleString()}.
+                {myBest && <> Your best: <strong style={{ color: '#4ade80' }}>{myBest.totalStrokes}</strong> ({myBest.scoreToPar === 0 ? 'E' : myBest.scoreToPar > 0 ? `+${myBest.scoreToPar}` : myBest.scoreToPar})</>}
+              </> : <>
               Unlimited attempts all week — only your best round counts.
               Weekly podium pays 🥇 {WEEKLY_PLACEMENT_COINS[1].toLocaleString()} ·{' '}🥈 {WEEKLY_PLACEMENT_COINS[2].toLocaleString()} ·{' '}🥉 {WEEKLY_PLACEMENT_COINS[3].toLocaleString()} coins.
               {myBest && <> Your best: <strong style={{ color: '#4ade80' }}>{myBest.totalStrokes}</strong> ({myBest.scoreToPar === 0 ? 'E' : myBest.scoreToPar > 0 ? `+${myBest.scoreToPar}` : myBest.scoreToPar})</>}
+              </>}
             </div>
             {weekHoles.map((h, i) => (
               <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '7px 0', borderBottom: i < weekHoles.length - 1 ? '1px solid rgba(255,255,255,0.06)' : 'none' }}>
@@ -460,7 +572,7 @@ export default function WeeklyGolfGame() {
               </div>
             ))}
           </div>
-          {admin && <>
+          {admin && !tour && <>
             <button className="dg-btn" style={{ marginBottom: 6, background: 'rgba(239,68,68,0.18)', color: '#f87171', border: '1px solid rgba(239,68,68,0.3)' }} onClick={() => setAdminConfirm('course')}>
               Admin: Change Course
             </button>

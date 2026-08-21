@@ -137,6 +137,27 @@ export function tournamentIdFor(dateStr) {
 }
 
 /**
+ * The tournament BEFORE this one, or null if there is none.
+ *
+ * It exists so a winner can find out they won. A tournament ends at midnight
+ * on Sunday and the next one opens in the same instant, so a hub that only
+ * ever looks at "the current tournament" announces a result for no time at
+ * all — the champion opens the app on Monday and sees a fresh Round 1 with no
+ * mention that they took the week.
+ *
+ * The kickoff weekend is the awkward one: it sits INSIDE the week before the
+ * first normal Monday, so stepping back seven days from that Monday lands on
+ * an ordinary week that never ran. Stepping back one day and asking whether
+ * that was kickoff is what gets it right.
+ */
+export function previousTournamentId(id) {
+  if (id === KICKOFF) return null;
+  if (isKickoffWeek(addDays(id, -1))) return KICKOFF;
+  const prev = addDays(id, -7);
+  return prev < KICKOFF ? null : prev;
+}
+
+/**
  * The rounds of a tournament as day ranges, `[startDateStr, endDateStr)`.
  *
  * Half-open on purpose: the end of one round IS the start of the next, so
@@ -230,13 +251,22 @@ export const survivorCount = (n) => Math.max(0, n) - cutSize(n);
  * did.
  */
 export function standingsFor(scores) {
+  // `totalStrokes` — the field every golf score document in this app actually
+  // carries, daily and weekly alike, and the one golfTournamentStore writes.
+  //
+  // This read `strokes` at first, which no document has ever had. Every test
+  // in this file passed because they all built rows the same wrong way, so the
+  // model was self-consistent and disconnected from its data: against real
+  // scores the table came back EMPTY, which silently made the cut zero people,
+  // the qualifiers nobody, and the winner null. Caught by rendering the board
+  // and seeing "5 players" above "nobody has posted a round yet".
   const rows = (Array.isArray(scores) ? scores : [])
-    .filter(s => s && typeof s.strokes === 'number' && s.uid)
+    .filter(s => s && typeof s.totalStrokes === 'number' && s.uid)
     .slice()
-    .sort((a, b) => (a.strokes - b.strokes) || ((a.postedAt || 0) - (b.postedAt || 0)));
+    .sort((a, b) => (a.totalStrokes - b.totalStrokes) || ((a.postedAt || 0) - (b.postedAt || 0)));
   return rows.map((row, i) => ({
     ...row,
-    place: 1 + rows.filter(o => o.strokes < row.strokes).length,
+    place: 1 + rows.filter(o => o.totalStrokes < row.totalStrokes).length,
     order: i,
   }));
 }

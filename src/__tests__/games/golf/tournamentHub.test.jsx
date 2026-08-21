@@ -1,0 +1,177 @@
+/**
+ * tournamentHub.test.jsx — the tournament screen.
+ *
+ * The model is tested hard elsewhere. What is checked here is the wiring, and
+ * one thing in particular that a unit test cannot see: THE BOARD HAS TO READ
+ * THE DOCUMENTS THE STORE WRITES.
+ *
+ * It did not. standingsFor filtered on `strokes`, and every golf card in this
+ * app carries `totalStrokes` — so against real scores the table came back
+ * empty, the cut was nobody and the winner was null. Every model test passed,
+ * because they all built rows the same wrong way. It was caught by rendering
+ * the board and seeing "5 players" sitting above "nobody has posted a round
+ * yet", which is why the fixtures below are the store's shape and nothing else.
+ */
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, act } from '@testing-library/react';
+
+const h = vi.hoisted(() => ({
+  rounds: { 1: [], 2: [], 3: [] }, prev: { 1: [], 2: [], 3: [] },
+  card: null, today: '2026-08-21',
+}));
+const T0 = await import('../../../utils/golfTournament');
+
+vi.mock('react-router-dom', () => ({ useNavigate: () => () => {} }));
+vi.mock('../../../firebase', () => ({
+  db: {}, auth: { currentUser: { uid: 'me', displayName: 'Me', email: 'me@x.com' } },
+}));
+vi.mock('../../../utils/guest', async (io) => ({ ...(await io()), isGuest: () => false }));
+vi.mock('../../../utils/golfTournamentStore', async (io) => ({
+  ...(await io()),
+  // Two tournaments: the current one and the one before it, because the hub
+  // reads both — the result of a finished week is only ever visible from the
+  // week after.
+  fetchRound: async (id, r) => (id === h.today || id === T0.tournamentIdFor(h.today)
+    ? (h.rounds[r] || []) : (h.prev?.[r] || [])),
+  fetchMyCard: async (id, r) => (r === h.cardRound ? h.card : null),
+  todayStr: () => h.today,
+}));
+
+const { default: Hub } = await import('../../../pages/games/dailyGolf/GolfTournamentGame');
+const T = await import('../../../utils/golfTournament');
+
+/** Exactly what postRound writes — no invented fields. */
+const card = (uid, name, totalStrokes, postedAt = 0, attempts = 1) => ({
+  tournament: '2026-08-21', round: 1, uid, name,
+  holeStrokes: [], totalStrokes, totalPar: 54,
+  scoreToPar: totalStrokes - 54, attempts, postedAt,
+});
+
+const draw = async () => {
+  const out = render(<Hub />);
+  await act(async () => {});
+  return out.container.textContent;
+};
+
+beforeEach(() => {
+  h.rounds = { 1: [], 2: [], 3: [] };
+  h.prev = { 1: [], 2: [], 3: [] };
+  h.card = null;
+  h.cardRound = 1;
+  h.today = T.KICKOFF;
+});
+
+describe('the board reads what the store writes', () => {
+  it('RANKS A REAL FIELD rather than showing an empty round', () => {
+    h.rounds[1] = [
+      card('a', 'Jackson', 58, 1), card('me', 'Me', 61, 2), card('c', 'Dad', 63, 3),
+      card('d', 'Mom', 66, 4), card('e', 'Sam', 70, 5),
+    ];
+    return draw().then((txt) => {
+      expect(txt, 'the board is empty despite five cards').not.toMatch(/Nobody has posted/);
+      for (const n of ['Jackson', 'Dad', 'Mom', 'Sam']) expect(txt).toMatch(new RegExp(n));
+      expect(txt).toMatch(/5 players/);
+    });
+  });
+
+  it('DRAWS THE CUT WHERE IT ACTUALLY FALLS — three of five', () => {
+    // The number that decides somebody's week. Five players cut two.
+    h.rounds[1] = [card('a', 'A', 58), card('b', 'B', 60), card('c', 'C', 62),
+                   card('d', 'D', 64), card('e', 'E', 66)];
+    return draw().then(txt => expect(txt).toMatch(/Half the field goes through — 3 of 5/));
+  });
+
+  it('marks the player as themselves', () => {
+    h.rounds[1] = [card('me', 'Me', 61)];
+    return draw().then(txt => expect(txt).toMatch(/Me \(you\)/));
+  });
+});
+
+describe('who is offered a round', () => {
+  it('OFFERS ROUND 1 TO ANYBODY, with the attempts spelled out', () => {
+    return draw().then((txt) => {
+      expect(txt).toMatch(/Play Round 1/);
+      expect(txt, 'it does not say how many attempts are left').toMatch(/2 attempts left/);
+    });
+  });
+
+  it('COUNTS AN ATTEMPT THAT IS ALREADY SPENT', () => {
+    h.card = card('me', 'Me', 61, 1, 1);
+    return draw().then(txt => expect(txt).toMatch(/1 attempt left/));
+  });
+
+  it('STOPS OFFERING ONCE BOTH ARE IN, and says so', () => {
+    h.card = card('me', 'Me', 61, 1, 2);
+    return draw().then((txt) => {
+      expect(txt, 'it still offered a third round').not.toMatch(/Play Round 1/);
+      expect(txt).toMatch(/Your rounds are in/);
+    });
+  });
+
+  it('TELLS A CUT PLAYER WHY, AND LEAVES THEM THE BOARD', () => {
+    // The half of this feature that is not about playing: losing must not make
+    // the tournament disappear.
+    h.today = T.addDays(T.KICKOFF, 1);              // Round 2
+    h.rounds[1] = [card('a', 'Winner', 50), card('b', 'Second', 52),
+                   card('me', 'Me', 80), card('d', 'D', 82)];
+    return draw().then((txt) => {
+      expect(txt, 'a cut player was offered a round').not.toMatch(/Play Round 2/);
+      expect(txt).toMatch(/not in this round/i);
+      expect(txt, 'it took the board away too').toMatch(/Winner/);
+      expect(txt, 'it does not say they can still follow it').toMatch(/board/i);
+    });
+  });
+
+  it('lets a survivor into Round 2', () => {
+    h.today = T.addDays(T.KICKOFF, 1);
+    h.rounds[1] = [card('me', 'Me', 50), card('b', 'B', 52),
+                   card('c', 'C', 80), card('d', 'D', 82)];
+    return draw().then(txt => expect(txt).toMatch(/Play Round 2/));
+  });
+});
+
+describe('when the week is done', () => {
+  it('NAMES THE WINNER AND WHAT THEY ARE OWED', () => {
+    // On the MONDAY AFTER, which is when a champion actually opens the app.
+    // The new tournament has already started by then, so the result has to
+    // come from the previous one or nobody ever sees it.
+    h.today = T.addDays(T.KICKOFF, 3);
+    h.prev = { 1: [], 2: [], 3: [card('a', 'Jackson', 54, 1), card('b', 'Dad', 57, 2)] };
+    return draw().then((txt) => {
+      expect(txt).toMatch(/Jackson took last week/);
+      expect(txt).toMatch(/250,000 coins/);
+      expect(txt, 'the runner-up is not named or not paid').toMatch(/Dad/);
+      expect(txt, 'no runner-up medal').toMatch(/🥈/);
+      expect(txt, 'it does not say who hands the prize over').toMatch(/admin/i);
+    });
+  });
+
+  it('SAYS NOTHING rather than inventing a winner for a week nobody played', () => {
+    h.today = T.addDays(T.KICKOFF, 3);
+    h.prev = { 1: [], 2: [], 3: [] };
+    return draw().then((txt) => {
+      expect(txt, 'it announced a champion of an empty tournament')
+        .not.toMatch(/took last week/);
+      // The medals, not the prize numbers: the footer always quotes those, and
+      // `/50,000 coins/` is a substring of "250,000 coins" anyway. Both of
+      // those cost a test here before they were pinned this way.
+      expect(txt, 'it paid somebody for a week nobody played').not.toMatch(/🥇/);
+    });
+  });
+
+  it('PAYS A LONE ENTRANT, with no runner-up', () => {
+    h.today = T.addDays(T.KICKOFF, 3);
+    h.prev = { 1: [card('solo', 'Solo', 61)], 2: [], 3: [] };
+    return draw().then((txt) => {
+      expect(txt).toMatch(/Solo took last week/);
+      expect(txt, 'the winner is not paid').toMatch(/🥇/);
+      expect(txt, 'it paid a runner-up who never existed').not.toMatch(/🥈/);
+    });
+  });
+
+  it('TELLS THE WINNER IT IS THEM', () => {
+    h.today = T.addDays(T.KICKOFF, 3);
+    h.prev = { 1: [], 2: [], 3: [card('me', 'Me', 54, 1), card('b', 'B', 57, 2)] };
+    return draw().then(txt => expect(txt).toMatch(/that is you/));
+  });
+});

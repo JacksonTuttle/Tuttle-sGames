@@ -391,13 +391,20 @@ export default function GamesPage({ onOpenSettings }) {
             <div style={{ padding: "0 0 10px", fontSize: "0.85rem", color: "rgba(255,255,255,0.6)", lineHeight: 1.5 }}>
               A 5-hole course every day (one attempt), plus an 18-hole weekly course you can
               replay all week for your best score — or play a fresh course for fun, as often
-              as you like.
+              as you like. The weekly <strong>Tournament</strong> is a knockout: everyone
+              starts, half are cut, two reach the championship.
             </div>
             <button className={btnCls("daily")} onClick={go("/daily-golf", "daily")}>
               Daily Course
             </button>
             <button className={btnCls("daily")} onClick={go("/weekly-golf", "daily")}>
               Weekly Course (18 Holes)
+            </button>
+            {/* The knockout, and it goes ABOVE Play for Fun on purpose: it is
+                the one mode with a deadline, and a competition you can only
+                enter on Monday and Tuesday is one you have to be able to see. */}
+            <button className={btnCls("daily")} onClick={go("/golf-tournament", "daily")}>
+              🏆 Tournament
             </button>
             {/* Its own way in, rather than something you find two screens deep
                 inside the daily. It is the mode with nothing gating it, so

@@ -44,6 +44,7 @@ import TurtleTycoonGame from "./pages/games/turtle/TurtleTycoonGame";
 import TurtleWarfareGame from "./pages/games/warfare/TurtleWarfareGame";
 import WarfareHowToPlay from "./pages/games/warfare/WarfareHowToPlay";
 import WeeklyGolfGame from "./pages/games/dailyGolf/WeeklyGolfGame";
+import GolfTournamentGame from "./pages/games/dailyGolf/GolfTournamentGame";
 import DailyRacerGame from "./pages/games/dailyRacer/DailyRacerGame";
 import WordHuntGame from "./pages/games/wordHunt/WordHuntGame";
 import GrandPrixHostGame from "./pages/games/grandPrix/GrandPrixHostGame";
@@ -162,6 +163,9 @@ export default function App() {
                   new level of access. */}
               <Route path="/golf-for-fun" element={<DailyGolfGame startInFun />} />
               <Route path="/weekly-golf" element={<WeeklyGolfGame />} />
+              {/* The weekly knockout. Same gate as the other golf: it pays real
+                  prizes and the board has to know who you are. */}
+              <Route path="/golf-tournament" element={<GolfTournamentGame />} />
             </Route>
             <Route element={<GameGate game="dailyRacer" />}>
               <Route path="/daily-racer" element={<DailyRacerGame />} />
