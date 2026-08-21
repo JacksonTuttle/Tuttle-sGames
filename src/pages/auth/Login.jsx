@@ -3,6 +3,8 @@ import { Link, useNavigate } from "react-router-dom";
 import { signInWithEmailAndPassword, onAuthStateChanged } from "firebase/auth";
 import { auth } from "../../firebase";
 import { signInAsGuest, isGuestModeDisabled } from "../../utils/guest";
+import { completeRedirectSignIn, providerErrorMessage } from "../../utils/authProviders";
+import ProviderButtons from "./ProviderButtons";
 import AuthLayout from "./AuthLayout";
 import styles from "./Login.module.css";
 
@@ -22,6 +24,18 @@ export default function Login() {
   const [error, setError] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [guestBusy, setGuestBusy] = useState(false);
+
+  // A sign-in that finished by REDIRECT lands back here already signed in, and
+  // the effect above sends it on to /home. This is only for the other outcome:
+  // without it a failed redirect returns to a login screen that never says
+  // why, which is indistinguishable from the button doing nothing.
+  useEffect(() => {
+    let live = true;
+    completeRedirectSignIn().then(({ error }) => {
+      if (live && error) setError(providerErrorMessage(error, "google"));
+    });
+    return () => { live = false; };
+  }, []);
 
   // Guest mode depends on the Anonymous provider being switched on in the
   // Firebase console. If it isn't, say so plainly rather than showing the
@@ -92,6 +106,12 @@ export default function Login() {
         <button className={styles.button} onClick={handleLogin}>
           SIGN IN
         </button>
+
+        {/* One tap instead of an email and a password. Below the form rather
+            than above it, because the people already holding an account here
+            hold an email one — putting a new path first would ask every
+            returning player to read past it. */}
+        <ProviderButtons onSignedIn={() => navigate("/home")} onError={setError} />
 
         <Link to="/forgot-password" className={styles.forgot}>
           Forgot Password?

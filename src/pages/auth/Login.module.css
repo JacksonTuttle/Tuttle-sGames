@@ -300,3 +300,53 @@
 .eyeIcon:hover {
   color: white;
 }
+
+/* ── Google and Apple ────────────────────────────────────────────────────────
+   Full width and stacked rather than two side-by-side pills: on a 390px phone
+   two of these next to each other truncate to "Continue with Go…", and the
+   whole point of the button is that a player recognises which account it is
+   about to use. */
+.providerRow {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 14px 0 4px;
+}
+
+.providerButton {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  padding: 13px 18px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 2px;
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: #f4efe4;
+  cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
+  transition: background 0.15s, transform 0.15s;
+}
+
+.providerButton:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.12);
+  transform: translateY(-1px);
+}
+
+.providerButton:disabled { opacity: 0.55; cursor: default; }
+
+/* A fixed box so both marks sit on the same vertical line — the Apple glyph is
+   taller than the Google G and the two labels stagger without it. */
+.providerMark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+}

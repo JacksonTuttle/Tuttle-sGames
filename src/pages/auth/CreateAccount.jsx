@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { createUserWithEmailAndPassword, updateProfile, fetchSignInMethodsForEmail } from "firebase/auth";
 import { auth } from "../../firebase";
+import ProviderButtons from "./ProviderButtons";
 import AuthLayout from "./AuthLayout";
 import styles from "./Login.module.css";
 
@@ -129,6 +130,16 @@ export default function CreateAccount() {
         <h1 className={styles.title}>Create Account</h1>
 
         {firebaseError && <p className={styles.errorText}>{firebaseError}</p>}
+
+        {/* ABOVE THE FORM here, and below it on the sign-in screen, and the
+            difference is deliberate: somebody on this page has no account yet,
+            so the shortest way to one belongs first. The same tap signs them in
+            next time — a provider account has no separate "sign up". */}
+        <ProviderButtons
+          onSignedIn={() => navigate("/home")}
+          onError={setFirebaseError}
+        />
+        <div className={styles.guestDivider}><span>or</span></div>
 
         <form onSubmit={handleSubmit}>
           {/* FIRST NAME */}
