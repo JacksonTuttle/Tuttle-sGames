@@ -250,6 +250,39 @@ export const survivorCount = (n) => Math.max(0, n) - cutSize(n);
  * tiebreak available that is not arbitrary and is at least a thing the player
  * did.
  */
+/**
+ * Does this document carry a round somebody actually finished?
+ *
+ * A document can also exist with an attempt spent and NO card — that is what a
+ * forfeit writes when a player bins a round in flight (see forfeitAttempt).
+ * The attempt is real and the rules count it; there is simply no score, so it
+ * must not rank, must not be counted as a player, and must not be part of any
+ * cut. Everything that reads a round goes through this.
+ */
+export const hasCard = (s) => !!s && typeof s.totalStrokes === 'number' && !!s.uid;
+
+/** How many people have actually posted a round — NOT how many documents
+ *  exist, which is the same number only until somebody forfeits. */
+export const postedCount = (scores) =>
+  (Array.isArray(scores) ? scores : []).filter(hasCard).length;
+
+/**
+ * MAY A PLAYER BIN A ROUND IN FLIGHT AND TEE OFF AGAIN?
+ *
+ * Only if binning it still leaves them a round to play. Starting fresh SPENDS
+ * the attempt — that is what stops it being a free re-roll — so with two
+ * attempts it is available exactly once, from a player who has posted nothing,
+ * and never again.
+ *
+ * The alternative, letting anyone restart at any time, was live for one
+ * afternoon and it meant unlimited golf: play to hole 17, dislike the card,
+ * start again, and only ever post a good one.
+ */
+export function canStartFresh(roundNumber, attemptsUsed) {
+  const left = attemptsFor(roundNumber) - Math.max(0, Number(attemptsUsed) || 0);
+  return left >= 2;
+}
+
 export function standingsFor(scores) {
   // `totalStrokes` — the field every golf score document in this app actually
   // carries, daily and weekly alike, and the one golfTournamentStore writes.
@@ -261,7 +294,7 @@ export function standingsFor(scores) {
   // the qualifiers nobody, and the winner null. Caught by rendering the board
   // and seeing "5 players" above "nobody has posted a round yet".
   const rows = (Array.isArray(scores) ? scores : [])
-    .filter(s => s && typeof s.totalStrokes === 'number' && s.uid)
+    .filter(hasCard)
     .slice()
     .sort((a, b) => (a.totalStrokes - b.totalStrokes) || ((a.postedAt || 0) - (b.postedAt || 0)));
   return rows.map((row, i) => ({

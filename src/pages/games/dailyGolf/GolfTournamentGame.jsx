@@ -28,7 +28,7 @@ import WeeklyGolfGame from './WeeklyGolfGame';
 import GolfTournamentRules from './GolfTournamentRules';
 import {
   ROUNDS, roundByNumber, attemptsFor, roundOn, isOver, scheduleFor,
-  playStatus, qualifiersFrom, resultFor, standingsFor, PRIZES, survivorCount,
+  playStatus, qualifiersFrom, resultFor, standingsFor, PRIZES, survivorCount, postedCount,
   previousTournamentId,
 } from '../../../utils/golfTournament';
 import {
@@ -294,10 +294,18 @@ export default function GolfTournamentGame() {
           {ROUNDS.map(r => {
             const scores = rounds[r.n];
             const isOpenRound = r.n === round;
+            /**
+             * PLAYERS, NOT DOCUMENTS. `scores.length` was the count until a
+             * forfeit could leave a document behind with an attempt spent and
+             * no card — which would have read as a player who is in the round
+             * and in the cut's denominator while ranking nowhere on the board.
+             * "3 of 5" over four visible names is the shape that bug takes.
+             */
+            const played = postedCount(scores);
             // The cut line is only meaningful on Round 1 (half go through) and
             // Round 2 (two do). The championship has no line, it has a winner.
-            const cutAfter = r.n === 1 ? survivorCount(standingsFor(scores).length)
-              : r.n === 2 ? Math.min(2, standingsFor(scores).length)
+            const cutAfter = r.n === 1 ? survivorCount(played)
+              : r.n === 2 ? Math.min(2, played)
               : null;
             return (
               <div key={r.n} className="dg-result-card" style={{ marginBottom: 10 }}>
@@ -311,7 +319,7 @@ export default function GolfTournamentGame() {
                       {r.name}{isOpenRound && !over ? ' · open now' : ''}
                     </span>
                     <span style={{ fontSize: '0.75rem', opacity: 0.6 }}>
-                      {scores.length} {scores.length === 1 ? 'player' : 'players'}
+                      {played} {played === 1 ? 'player' : 'players'}
                     </span>
                     <span style={{ opacity: 0.5 }}>{openRound === r.n ? '▾' : '▸'}</span>
                   </div>
@@ -320,10 +328,10 @@ export default function GolfTournamentGame() {
                   <div style={{ marginTop: 8 }}>
                     <RoundBoard round={r.n} scores={scores} meUid={user?.uid}
                       cutAfter={r.n === 3 ? null : cutAfter} />
-                    {r.n < 3 && scores.length > 0 && (
+                    {r.n < 3 && played > 0 && (
                       <div style={{ fontSize: '0.7rem', opacity: 0.5, marginTop: 8 }}>
                         {r.n === 1
-                          ? `Half the field goes through — ${cutAfter} of ${scores.length}.`
+                          ? `Half the field goes through — ${cutAfter} of ${played}.`
                           : 'The top two play the championship.'}
                       </div>
                     )}

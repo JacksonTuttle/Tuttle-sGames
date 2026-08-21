@@ -32,10 +32,10 @@ import { windArrow, chipClass, holeYards, roundWord, coinsForDiff, shiftWeek } f
 import { saveProgress, loadProgress, clearProgress } from './utils/persistence';
 import Leaderboard from './components/Leaderboard';
 import {
-  roundByNumber, attemptsFor, holesForRound, playStatus,
+  roundByNumber, attemptsFor, holesForRound, playStatus, hasCard, canStartFresh,
 } from '../../../utils/golfTournament';
 import {
-  postRound, fetchMyCard, listenRound, todayStr,
+  postRound, fetchMyCard, listenRound, todayStr, forfeitAttempt,
 } from '../../../utils/golfTournamentStore';
 
 /**
@@ -95,7 +95,12 @@ export default function WeeklyGolfGame({ tour = null, onLeave = null }) {
   const [myPhotoURL] = useMyPhotoURL(user?.uid);
   const admin    = isAdmin(user);
 
-  const [bootState, setBootState] = useState('loading'); // loading|menu|leaderboard|done
+  // loading|starting|resume|menu|leaderboard|done
+  const [bootState, setBootState] = useState('loading');
+  // Giving up a round in flight: the confirm, the write, and its failure.
+  const [confirmFresh, setConfirmFresh] = useState(false);
+  const [busyFresh, setBusyFresh] = useState(false);
+  const [freshError, setFreshError] = useState(false);
   // Seeded course computed once per mount so it can't swap mid-round on
   // rollover; an admin course override (fetched at boot) replaces it.
   const [weekHoles, setWeekHoles] = useState(() => (
@@ -238,12 +243,20 @@ export default function WeeklyGolfGame({ tour = null, onLeave = null }) {
         const card = await fetchMyCard(tourId, tourRound, user?.uid);
         const used = Math.max(0, Number(card?.attempts) || 0);
         setAttemptsUsed(used);
-        setMyBest(card || null);
+        // ONLY A DOCUMENT WITH A SCORE IS A BEST. A forfeit leaves one behind
+        // with an attempt spent and no card at all, and taking that as "your
+        // best" would put an undefined into every sentence that quotes it.
+        setMyBest(hasCard(card) ? card : null);
         const saved = loadProgress(saveKey);
         setSavedProgress(saved || null);
-        // STRAIGHT TO THE TEE. The only reason to stop here is a round that
-        // cannot be played, and then the menu is the notice explaining it —
-        // the attempts have to be read first to know which case this is.
+        /**
+         * WHERE A TOURNAMENT ROUND OPENS. Three answers:
+         *
+         *   · can't play it   → the notice saying which reason applies;
+         *   · half a card saved → ASK, rather than silently dropping them back
+         *     on hole seven with no idea what happened to hole one;
+         *   · otherwise       → straight to the first tee.
+         */
         const status = playStatus({
           uid: user?.uid,
           now: todayStr(),
@@ -251,7 +264,9 @@ export default function WeeklyGolfGame({ tour = null, onLeave = null }) {
           qualifiers: tourRef.current?.qualifiers || {},
           attemptsUsed: used,
         });
-        setBootState(status.playable ? 'starting' : 'menu');
+        if (!status.playable) setBootState('menu');
+        else if (saved && saved.holeIdx > 0) setBootState('resume');
+        else setBootState('starting');
       })();
       return;
     }
@@ -378,6 +393,41 @@ export default function WeeklyGolfGame({ tour = null, onLeave = null }) {
   useEffect(() => {
     if (bootState === 'starting') startRound(true);
   }, [bootState, startRound]);
+
+  /**
+   * Give up the round in flight and deal a fresh one.
+   *
+   * THE ATTEMPT IS SPENT FIRST, AND THE FRESH ROUND ONLY STARTS IF THAT WRITE
+   * LANDED. Dealing the new eighteen first would mean a failed write leaves a
+   * player who has thrown away one card and paid nothing — which is the free
+   * re-roll this whole thing exists to prevent, reachable by turning the wifi
+   * off at the right moment.
+   */
+  const doStartFresh = useCallback(async () => {
+    if (!tour || busyFresh) return;
+    setBusyFresh(true);
+    setFreshError(false);
+    try {
+      const used = await forfeitAttempt({
+        uid: user?.uid,
+        name: user?.displayName || 'Player',
+        photoURL: myPhotoURL || user?.photoURL || null,
+        round: tour.round,
+        tournamentId: tour.tournamentId,
+      });
+      setAttemptsUsed(used);
+      setConfirmFresh(false);
+      clearProgress(saveKey);
+      setSavedProgress(null);
+      startRound(false);
+    } catch (e) {
+      console.error('giving up a tournament round failed:', e);
+      setConfirmFresh(false);
+      setFreshError(true);
+    } finally {
+      setBusyFresh(false);
+    }
+  }, [tour, busyFresh, user, myPhotoURL, saveKey, startRound]);
 
   useEffect(() => {
     clubDefRef.current = CLUBS[club];
@@ -550,6 +600,83 @@ export default function WeeklyGolfGame({ tour = null, onLeave = null }) {
    * hub, and putting them here again is what made the round feel like a second
    * copy of Weekly Golf.
    */
+  /**
+   * ── COMING BACK TO HALF A ROUND ─────────────────────────────────────────
+   *
+   * The card resumes, which used to happen silently — you pressed Play and
+   * appeared on hole seven with no explanation of where holes one to six had
+   * gone. So it asks.
+   *
+   * STARTING FRESH SPENDS THE ATTEMPT, which is why it is not always offered.
+   * The cost is what stops it being a free re-roll, and it means the option is
+   * only honest when binning this round still leaves a round to play: with two
+   * attempts, that is exactly once, from a player who has posted nothing.
+   * `canStartFresh` is the whole rule and it lives in the model.
+   */
+  if (bootState === 'resume' && tour) {
+    const onHole = Math.min(weekHoles.length, (savedProgress?.holeIdx ?? 0) + 1);
+    const fresh = canStartFresh(tour.round, attemptsUsed ?? 0);
+    const left = Math.max(0, attemptsFor(tour.round) - (attemptsUsed ?? 0));
+    return (
+      <div className="dg-screen">
+        <div className="dg-header">
+          <button className="dg-back-btn" onClick={leaveTour}>&#8592;</button>
+          <h2>{roundName}</h2>
+          <span className="dg-date">{weekHoles.length} holes</span>
+        </div>
+        <div className="dg-scroll">
+          <div className="dg-result-card" style={{ marginBottom: 12 }}>
+            <div className="dg-result-title">Round in progress</div>
+            <div style={{ fontSize: '0.9rem', marginTop: 6 }}>
+              You left off on <strong style={{ color: '#4ade80' }}>hole {onHole}</strong> of{' '}
+              {weekHoles.length}. Your card is exactly as you left it.
+            </div>
+          </div>
+          <button className="dg-btn primary" style={{ marginBottom: 10 }}
+            onClick={() => startRound(true)}>
+            Resume Round
+          </button>
+          {fresh && (
+            <>
+              <button className="dg-btn" style={{ marginBottom: 6 }} disabled={busyFresh}
+                onClick={() => setConfirmFresh(true)}>
+                {busyFresh ? 'Giving it up…' : 'Start Fresh · uses an attempt'}
+              </button>
+              <div style={{ fontSize: '0.72rem', color: 'rgba(255,255,255,0.45)', marginBottom: 12 }}>
+                Giving this round up costs one of your {left} attempts and posts
+                no score. You would have {left - 1} left to play.
+              </div>
+            </>
+          )}
+          {!fresh && (
+            <div style={{ fontSize: '0.72rem', color: 'rgba(255,255,255,0.45)', marginBottom: 12 }}>
+              This is your last attempt in this round, so it has to be finished
+              rather than restarted. Only your best card counts, so a poor round
+              can never cost you a score.
+            </div>
+          )}
+          {freshError && (
+            <div style={{ fontSize: '0.8rem', color: '#f87171', marginBottom: 10 }}>
+              Couldn&apos;t give the round up — check your connection and try again.
+              Your card is untouched.
+            </div>
+          )}
+          <button className="dg-btn" onClick={leaveTour}>Back to Tournament</button>
+        </div>
+        {confirmFresh && (
+          <ConfirmModal
+            title="Give this round up?"
+            message={`Your card on hole ${onHole} is thrown away and a fresh ${weekHoles.length} holes are dealt. It costs one attempt, and you cannot get it back.`}
+            actions={[
+              { label: 'Give it up', className: 'golf-modal-btn', onClick: doStartFresh },
+              { label: 'Keep my card', className: 'golf-btn', onClick: () => setConfirmFresh(false) },
+            ]}
+          />
+        )}
+      </div>
+    );
+  }
+
   if (bootState === 'menu' && tour) {
     const status = playStatus({
       uid: user?.uid,

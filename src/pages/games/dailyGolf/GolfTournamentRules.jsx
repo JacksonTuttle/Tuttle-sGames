@@ -37,12 +37,18 @@ export default function GolfTournamentRules() {
         costs you the attempt, so there is no free re-roll.
       </p>
       <p>
-        A round you have started has to be <strong>finished, not restarted</strong>.
-        Step away whenever you like — your card is saved and you come back to
-        the hole you left — but there is no way to bin a bad card and tee off
-        again, because that would be an extra go at the course. Finishing a bad
-        one is safe: only your best card counts, so a poor round can cost you an
-        attempt but can never cost you a score.
+        Step away mid-round whenever you like. Your card is saved and coming
+        back drops you on the hole you left, with the option to{' '}
+        <strong>resume</strong> it.
+      </p>
+      <p>
+        You can also <strong>give the round up and start fresh</strong> — but it
+        spends the attempt, exactly as playing the bad round out would have. So
+        it is only offered while you still have another attempt to play with:
+        with two, that means once, and never on your last one. Giving up posts
+        no score at all; it simply costs you the go. Finishing a bad round
+        instead is always safe — only your best card counts, so a poor round can
+        cost you an attempt but never a score.
       </p>
 
       <h3>The cut</h3>

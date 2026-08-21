@@ -2895,11 +2895,36 @@ service cloud.firestore {
      * write). So a forged card buys a line on a board that everybody else can
      * read, next to the scores of the people who actually played.
      */
-    function golfTourRoundOk(data) {
+    function golfTourAttemptsOk(data) {
       return data.round is int && data.round >= 1 && data.round <= 3
         && data.attempts is int && data.attempts >= 1
-        && data.attempts <= (data.round == 3 ? 3 : 2)
-        && weeklyGolfRoundOk(data);
+        && data.attempts <= (data.round == 3 ? 3 : 2);
+    }
+    function golfTourRoundOk(data) {
+      return golfTourAttemptsOk(data) && weeklyGolfRoundOk(data);
+    }
+    /**
+     * ── A FORFEIT: AN ATTEMPT SPENT WITH NO CARD ──────────────────────────
+     *
+     * A player who has made a mess of a round can give it up and tee off
+     * again. That has to COST the attempt — the attempt is spent when a card
+     * is posted, so a restart writing nothing would be a free re-roll: play to
+     * hole 17, dislike the card, start again, and post only a good one.
+     *
+     * There is no score to write, so the document carries the count alone.
+     * A card-less document is the shape that makes it invisible to the board:
+     * standingsFor and postedCount both drop anything without a totalStrokes,
+     * so a forfeit ranks nowhere, counts as nobody, and is in no cut.
+     *
+     * The three score fields must be ABSENT rather than null or zero. A
+     * forfeit carrying `totalStrokes: 0` would be a hole-in-one on all
+     * eighteen, and the board reads a number wherever it finds one.
+     */
+    function golfTourHasCard(data) {
+      return 'totalStrokes' in data && 'holeStrokes' in data && 'scoreToPar' in data;
+    }
+    function golfTourForfeitOk(data) {
+      return golfTourAttemptsOk(data) && !golfTourHasCard(data);
     }
 
     match /golfTournamentScores/{docId} {
@@ -2909,15 +2934,22 @@ service cloud.firestore {
         && docId == request.resource.data.tournament + '_'
              + string(request.resource.data.round) + '_' + request.auth.uid
         && request.resource.data.attempts == 1
-        && golfTourRoundOk(request.resource.data);
+        && (golfTourRoundOk(request.resource.data)
+            || golfTourForfeitOk(request.resource.data));
       /**
-       * A SECOND OR THIRD ATTEMPT. Attempts step by exactly one and the card
-       * may only ever IMPROVE — a worse round still costs an attempt and
-       * leaves the score alone, which is what the client writes.
+       * A SECOND OR THIRD ATTEMPT. Attempts step by exactly one, and then one
+       * of two things is being written:
        *
-       * Letting the score RISE would make an extra attempt a way to post a
-       * worse card on purpose, which sounds harmless until you notice it is
-       * also how you dodge a cut you would otherwise have made.
+       *   A CARD — which must be eighteen real holes and may only ever
+       *   IMPROVE on the stored one. Letting the score RISE would make an
+       *   extra attempt a way to post a worse card on purpose, which sounds
+       *   harmless until you notice it is also how you dodge a cut you would
+       *   otherwise have made. The default of 9999999 is for a card landing
+       *   on top of a FORFEIT, where there is no stored total to beat.
+       *
+       *   A FORFEIT — the count moves and nothing else does. It may not erase
+       *   a card that is already stored, which is what the second branch says:
+       *   a document that has a card must still have one afterwards.
        */
       allow update: if !isGuest() && request.auth != null
         && request.auth.uid == resource.data.uid
@@ -2925,8 +2957,12 @@ service cloud.firestore {
         && request.resource.data.tournament == resource.data.tournament
         && request.resource.data.round == resource.data.round
         && request.resource.data.attempts == resource.data.attempts + 1
-        && request.resource.data.totalStrokes <= resource.data.totalStrokes
-        && golfTourRoundOk(request.resource.data);
+        && (golfTourHasCard(request.resource.data)
+            ? (golfTourRoundOk(request.resource.data)
+               && request.resource.data.totalStrokes
+                    <= resource.data.get('totalStrokes', 9999999))
+            : (golfTourForfeitOk(request.resource.data)
+               && !golfTourHasCard(resource.data)));
       allow delete: if isAdminEmail();
     }
 

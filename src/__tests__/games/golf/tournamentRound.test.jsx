@@ -22,6 +22,7 @@ import { render, act, fireEvent } from '@testing-library/react';
 const h = vi.hoisted(() => ({
   rounds: { 1: [], 2: [], 3: [] }, prev: { 1: [], 2: [], 3: [] },
   card: null, cardRound: 1, today: '2026-08-21', navigated: [],
+  forfeits: [], forfeitFails: false,
 }));
 
 const T0 = await import('../../../utils/golfTournament');
@@ -68,6 +69,11 @@ vi.mock('../../../utils/golfTournamentStore', async (io) => ({
   fetchMyCard: async (id, r) => (r === h.cardRound ? h.card : null),
   listenRound: (id, r, cb) => { cb(h.rounds[r] || []); return () => {}; },
   postRound: async () => ({ attempts: 1, best: 60, improved: true }),
+  forfeitAttempt: async (args) => {
+    if (h.forfeitFails) throw new Error('offline');
+    h.forfeits.push(args);
+    return (Number(h.card?.attempts) || 0) + 1;
+  },
   todayStr: () => h.today,
 }));
 
@@ -99,6 +105,17 @@ const pressPlay = async () => {
   return out;
 };
 
+/** Leave a round half played, exactly as the game saves it. */
+const saveHalfARound = (holeIdx) => localStorage.setItem(
+  `dg_save_tour_${T.tournamentIdFor(h.today)}_r1`,
+  JSON.stringify({
+    holeIdx,
+    holeStrokes: Array(holeIdx).fill(4),
+    ballState: null,
+    courseVersion: 0,
+  }),
+);
+
 beforeEach(() => {
   h.rounds = { 1: [], 2: [], 3: [] };
   h.prev = { 1: [], 2: [], 3: [] };
@@ -106,6 +123,8 @@ beforeEach(() => {
   h.cardRound = 1;
   h.today = T.KICKOFF;
   h.navigated = [];
+  h.forfeits = [];
+  h.forfeitFails = false;
   localStorage.clear();
 });
 
@@ -192,14 +211,98 @@ describe('leaving a round gets back to the tournament', () => {
   it('COMES BACK TO THE HOLE THEY LEFT, not to the first tee', async () => {
     // The other half of the same rule. If leaving and re-entering dealt a
     // fresh eighteen, removing the button would have changed nothing.
-    const key = `dg_save_tour_${T.tournamentIdFor(h.today)}_r1`;
-    localStorage.setItem(key, JSON.stringify({
-      holeIdx: 6, holeStrokes: [3, 4, 3, 5, 4, 4], ballState: null, courseVersion: 0,
-    }));
+    saveHalfARound(6);
     const { container } = await pressPlay();
+    await act(async () => {
+      fireEvent.click([...container.querySelectorAll('button')]
+        .find(b => /Resume Round/.test(b.textContent)));
+    });
     expect(container.textContent, 'a saved card was dealt a fresh round instead')
       .not.toMatch(/Hole 1\/18/);
     expect(container.textContent).toMatch(/Hole 7\/18/);
+  });
+});
+
+/**
+ * ── COMING BACK TO HALF A ROUND ───────────────────────────────────────────
+ *
+ * It used to resume silently: you pressed Play and appeared on hole seven with
+ * no account of holes one to six. Now it asks — and the second option, giving
+ * the round up, SPENDS THE ATTEMPT, which is the only thing that keeps it from
+ * being the free re-roll all over again.
+ */
+describe('resuming, or giving the round up', () => {
+  it('ASKS INSTEAD OF SILENTLY RESUMING, and says which hole', async () => {
+    saveHalfARound(6);
+    const { container } = await pressPlay();
+    expect(container.textContent, 'it dropped them straight back into the round')
+      .not.toMatch(/Hole 7\/18/);
+    expect(container.textContent).toMatch(/Resume Round/);
+    expect(container.textContent, 'it does not say where they left off')
+      .toMatch(/hole 7/i);
+  });
+
+  it('OFFERS START FRESH ONLY WITH AN ATTEMPT TO SPARE', async () => {
+    saveHalfARound(6);
+    const { container } = await pressPlay();
+    expect(container.textContent).toMatch(/Start Fresh/);
+  });
+
+  it('REFUSES START FRESH ON THE LAST ATTEMPT', async () => {
+    // One card already posted, one attempt left. Binding this round would
+    // leave nothing to play, so the round has to be finished.
+    h.card = card('me', 'Me', 61, 1, 1);
+    saveHalfARound(6);
+    const { container } = await pressPlay();
+    expect(container.textContent, 'a last attempt could still be thrown away')
+      .not.toMatch(/Start Fresh/);
+    expect(container.textContent).toMatch(/Resume Round/);
+    expect(container.textContent, 'it does not explain why').toMatch(/last attempt/i);
+  });
+
+  it('SPENDS THE ATTEMPT BEFORE DEALING THE NEW ROUND', async () => {
+    saveHalfARound(6);
+    const { container } = await pressPlay();
+    await act(async () => {
+      fireEvent.click([...container.querySelectorAll('button')]
+        .find(b => /Start Fresh/.test(b.textContent)));
+    });
+    await act(async () => {
+      fireEvent.click([...document.querySelectorAll('button')]
+        .find(b => /Give it up/.test(b.textContent)));
+    });
+    expect(h.forfeits, 'the round was thrown away without charging the attempt')
+      .toHaveLength(1);
+    expect(h.forfeits[0]).toMatchObject({ round: 1, uid: 'me' });
+    expect(container.textContent, 'the fresh round did not start').toMatch(/Hole 1\/18/);
+  });
+
+  it('KEEPS THE CARD when the forfeit write fails', async () => {
+    // Turning the wifi off at the right moment must not be a way to throw a
+    // round away for nothing.
+    h.forfeitFails = true;
+    saveHalfARound(6);
+    const { container } = await pressPlay();
+    await act(async () => {
+      fireEvent.click([...container.querySelectorAll('button')]
+        .find(b => /Start Fresh/.test(b.textContent)));
+    });
+    await act(async () => {
+      fireEvent.click([...document.querySelectorAll('button')]
+        .find(b => /Give it up/.test(b.textContent)));
+    });
+    expect(container.textContent, 'a failed forfeit still dealt a fresh round')
+      .not.toMatch(/Hole 1\/18/);
+    expect(container.textContent).toMatch(/Couldn't give the round up/i);
+    expect(container.textContent, 'the saved card is no longer resumable')
+      .toMatch(/Resume Round/);
+  });
+
+  it('does not ask when there is no round in flight', async () => {
+    const { container } = await pressPlay();
+    expect(container.textContent, 'asked to resume a round nobody started')
+      .not.toMatch(/Resume Round/);
+    expect(container.textContent).toMatch(/Hole 1\/18/);
   });
 });
 

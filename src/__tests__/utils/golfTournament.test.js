@@ -419,3 +419,86 @@ describe('who wins', () => {
     expect(T.MAX_PRIZE).toBe(250000);
   });
 });
+
+/**
+ * ── GIVING UP A ROUND ───────────────────────────────────────────────────────
+ *
+ * A player can bin a round in flight and tee off again, and it SPENDS THE
+ * ATTEMPT. The cost is the whole point: the attempt is charged when a card is
+ * posted, so a restart that cost nothing would be a free re-roll — play to
+ * hole seventeen, dislike the card, start again, post only a good one.
+ *
+ * What the forfeit leaves behind is a document with an attempt and no card,
+ * and every count in this file has to know the difference between that and a
+ * player.
+ */
+describe('a forfeited round', () => {
+  const forfeit = (uid) => ({ tournament: '2026-08-21', round: 1, uid, name: uid, attempts: 1 });
+
+  it('IS NOT A PLAYER ON THE BOARD', () => {
+    const scores = [
+      { uid: 'a', totalStrokes: 60, scoreToPar: 6, attempts: 1 },
+      forfeit('quitter'),
+      { uid: 'b', totalStrokes: 58, scoreToPar: 4, attempts: 1 },
+    ];
+    expect(T.standingsFor(scores).map(r => r.uid), 'a forfeit was ranked')
+      .toEqual(['b', 'a']);
+    expect(T.postedCount(scores), 'a forfeit was counted as a player').toBe(2);
+  });
+
+  it('IS NOT IN THE CUT, on either side of the line', () => {
+    // Four cards and a forfeit. Counting the forfeit would cut five in half
+    // and send three through — one of them a player who posted nothing.
+    const scores = [
+      { uid: 'a', totalStrokes: 50, attempts: 1 }, { uid: 'b', totalStrokes: 52, attempts: 1 },
+      { uid: 'c', totalStrokes: 54, attempts: 1 }, { uid: 'd', totalStrokes: 56, attempts: 1 },
+      forfeit('quitter'),
+    ];
+    expect(T.qualifiersFrom(1, scores).map(r => r.uid)).toEqual(['a', 'b']);
+  });
+
+  it('cannot win a tournament it never posted a card in', () => {
+    const res = T.resultFor({ r1: [], r2: [], final: [forfeit('quitter')] });
+    expect(res.winner, 'a forfeit was crowned champion').toBeFalsy();
+  });
+
+  it('tells a card from a document that only has an attempt', () => {
+    expect(T.hasCard({ uid: 'a', totalStrokes: 60 })).toBe(true);
+    expect(T.hasCard(forfeit('q'))).toBe(false);
+    expect(T.hasCard(null)).toBe(false);
+    // Zero is a real number and would rank first on the board, so a forfeit
+    // must never carry one — the rules refuse the shape, and so does this.
+    expect(T.hasCard({ uid: 'a', totalStrokes: 0 })).toBe(true);
+  });
+});
+
+describe('when starting fresh is offered', () => {
+  it('IS OFFERED WITH BOTH ATTEMPTS IN HAND', () => {
+    expect(T.canStartFresh(1, 0)).toBe(true);
+  });
+
+  it('IS REFUSED ON THE LAST ATTEMPT — the round must be finished', () => {
+    // The rule the player feels: binning this one would leave nothing to play.
+    expect(T.canStartFresh(1, 1)).toBe(false);
+    expect(T.canStartFresh(2, 1)).toBe(false);
+  });
+
+  it('follows the championship having three', () => {
+    expect(T.canStartFresh(3, 0)).toBe(true);
+    expect(T.canStartFresh(3, 1)).toBe(true);
+    expect(T.canStartFresh(3, 2), 'offered on the last of three').toBe(false);
+  });
+
+  it('READS THE ATTEMPTS FROM THE ROUND rather than assuming two', () => {
+    // Drift guard: if a round's attempts change in ROUNDS, this follows.
+    for (const r of T.ROUNDS) {
+      expect(T.canStartFresh(r.n, r.attempts - 2), `${r.name} with two left`).toBe(true);
+      expect(T.canStartFresh(r.n, r.attempts - 1), `${r.name} with one left`).toBe(false);
+    }
+  });
+
+  it('never offers it to somebody with no attempts at all', () => {
+    expect(T.canStartFresh(1, 2)).toBe(false);
+    expect(T.canStartFresh(1, 99)).toBe(false);
+  });
+});

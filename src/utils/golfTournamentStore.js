@@ -158,7 +158,13 @@ export async function postRound({
   if (used >= allowed) throw new Error('You have used all your attempts in this round');
 
   // BEST, not latest. A card that got worse is still an attempt spent.
-  const improved = totalStrokes < prev.totalStrokes;
+  //
+  // `prevBest` is Infinity when the stored document has NO card — which is
+  // what a forfeit leaves behind. Comparing against a missing field instead
+  // would make `totalStrokes < undefined` false, and the first real card
+  // posted after a forfeit would spend an attempt and never be written.
+  const prevBest = typeof prev.totalStrokes === 'number' ? prev.totalStrokes : Infinity;
+  const improved = totalStrokes < prevBest;
   await updateDoc(ref, {
     attempts: used + 1,
     updatedAt: serverTimestamp(),
@@ -169,6 +175,55 @@ export async function postRound({
     } : {}),
   });
   return { attempts: used + 1, best: improved ? totalStrokes : prev.totalStrokes, improved };
+}
+
+/**
+ * ── GIVING UP A ROUND IN FLIGHT ─────────────────────────────────────────────
+ *
+ * Spends an attempt and writes NO card. That is the whole point: a player who
+ * has made a mess of a round can bin it and tee off again, and the cost is the
+ * attempt — the same cost as playing the bad round out, minus the eleven holes
+ * of playing it out.
+ *
+ * WHY IT HAS TO COST SOMETHING. The attempt is spent when a card is POSTED,
+ * because that is the only thing a security rule can count — counting starts
+ * would mean counting documents, and a rule cannot run a query. So a restart
+ * that wrote nothing would be a free re-roll: play to hole 17, dislike it,
+ * start again, and post only the good one. Two attempts, unlimited golf.
+ *
+ * The forfeit document has an `attempts` count and no score at all, which is
+ * exactly how the board ignores it — standingsFor and postedCount both go
+ * through `hasCard`. The player has spent an attempt and posted nothing, and
+ * both of those are true on every device that reads the round.
+ */
+export async function forfeitAttempt({
+  uid, name, photoURL, round, tournamentId = tournamentIdFor(todayStr()),
+}) {
+  if (isGuest()) throw new Error('Create an account to enter the tournament');
+  if (!uid) throw new Error('Sign in to play');
+  const ref = doc(db, COL, scoreId(tournamentId, round, uid));
+  const existing = await getDoc(ref);
+
+  if (!existing.exists()) {
+    await setDoc(ref, {
+      tournament: tournamentId, round, uid,
+      name: String(name || 'Player').slice(0, 40),
+      photoURL: photoURL || null,
+      attempts: 1,
+      forfeited: true,
+      updatedAt: serverTimestamp(),
+    });
+    return 1;
+  }
+
+  const used = Math.max(0, Number(existing.data().attempts) || 0);
+  if (used >= attemptsFor(round)) {
+    throw new Error('You have used all your attempts in this round');
+  }
+  // Only the count moves. Any card already stored is left exactly as it is —
+  // giving up a second round must never disturb the first one's score.
+  await updateDoc(ref, { attempts: used + 1, updatedAt: serverTimestamp() });
+  return used + 1;
 }
 
 /**
