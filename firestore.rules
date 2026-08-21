@@ -2869,8 +2869,32 @@ service cloud.firestore {
       allow delete: if !isGuest() && request.auth != null && (request.auth.uid == resource.data.uid || isAdminEmail());
     }
 
-    // ── THE GOLF TOURNAMENT ──────────────────────────────────────────────────
-    // One document per player per round, id'd `{tournament}_{round}_{uid}`.
+    /**
+     * ── THE GOLF TOURNAMENT ──────────────────────────────────────────────────
+     *
+     * One document per player per round, id'd `{tournament}_{round}_{uid}`, so
+     * a rule can tell from the path alone whose round it is and refuse a write
+     * into somebody else's.
+     *
+     * WHAT THIS CAN CHECK: that a card is eighteen real holes, that the total
+     * is the sum of them, that the writer owns it, that the round is one of
+     * three, and that ATTEMPTS ONLY EVER RISE BY ONE and never past what the
+     * round allows. That last one is why a player has one document per round
+     * rather than one per attempt — counting attempts is a query, and a rule
+     * cannot run a query.
+     *
+     * WHAT THIS CANNOT CHECK, said plainly rather than papered over: whether
+     * the player QUALIFIED. That is a fact about the whole field — who else
+     * played Round 1 and what they shot — and a rule sees one document. So a
+     * determined player could post a Round 2 card after being cut.
+     *
+     * That is survivable because NO COINS MOVE HERE. The prizes are announced
+     * from the board and handed over by an admin, for now — `users/{uid}` sits
+     * exactly on Firestore's 1000-statement ceiling and has no room for a
+     * payout clause of any shape (the first attempt broke a marketplace escrow
+     * write). So a forged card buys a line on a board that everybody else can
+     * read, next to the scores of the people who actually played.
+     */
     function golfTourRoundOk(data) {
       return data.round is int && data.round >= 1 && data.round <= 3
         && data.attempts is int && data.attempts >= 1
@@ -2886,6 +2910,15 @@ service cloud.firestore {
              + string(request.resource.data.round) + '_' + request.auth.uid
         && request.resource.data.attempts == 1
         && golfTourRoundOk(request.resource.data);
+      /**
+       * A SECOND OR THIRD ATTEMPT. Attempts step by exactly one and the card
+       * may only ever IMPROVE — a worse round still costs an attempt and
+       * leaves the score alone, which is what the client writes.
+       *
+       * Letting the score RISE would make an extra attempt a way to post a
+       * worse card on purpose, which sounds harmless until you notice it is
+       * also how you dodge a cut you would otherwise have made.
+       */
       allow update: if !isGuest() && request.auth != null
         && request.auth.uid == resource.data.uid
         && request.resource.data.uid == resource.data.uid
