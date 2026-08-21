@@ -1,0 +1,196 @@
+/**
+ * golfTournamentStore.js — the tournament's writes and reads.
+ *
+ * The model in golfTournament.js decides everything; this file only moves it.
+ * Keeping the two apart is what lets the cut, the qualification and the prize
+ * be tested without a database, and it is why the hard part of this feature has
+ * no Firestore in it at all.
+ *
+ * ── WHAT THE RULES CAN AND CANNOT CHECK, STATED PLAINLY ─────────────────────
+ *
+ * A security rule sees ONE DOCUMENT. It can check that a round is eighteen
+ * holes, that the total is the sum of them, that a player is writing their own
+ * score, and that they have not used more attempts than the round allows —
+ * every one of those is a fact about the document in front of it.
+ *
+ * It cannot check that somebody QUALIFIED, because that is a fact about the
+ * whole field: who else played Round 1 and what they shot. The same is true of
+ * the prize. So neither is enforced by a rule, and pretending otherwise would
+ * be worse than saying so.
+ *
+ * WHAT BOUNDS THE FORGERY INSTEAD, for now, is that NO COINS MOVE FROM HERE AT
+ * ALL. The prize is announced and handed over by an admin — see prizeOwed at
+ * the bottom of this file for why, which is a Firestore expression ceiling
+ * rather than a decision. A player who fakes their way into a championship
+ * they were cut from wins a line on a board that everybody else can read, next
+ * to the scores of the people who actually played.
+ *
+ * When there is room for a payout clause, this is where it goes, and the rest
+ * of the file does not change.
+ */
+import {
+  doc, collection, query, where, orderBy, limit,
+  getDoc, getDocs, onSnapshot, setDoc, updateDoc, serverTimestamp,
+} from 'firebase/firestore';
+import { db } from '../firebase';
+import { isGuest } from './guest';
+import { todayDateStr } from './dailyGolf';
+import {
+  tournamentIdFor, roundOn, attemptsFor, qualifiersFrom, resultFor, PRIZES,
+} from './golfTournament';
+
+const COL = 'golfTournamentScores';
+
+/** One document per player per round. The id carries all three so a player
+ *  cannot write into somebody else's round, and the rule can say so by
+ *  comparing the id against the fields. */
+export const scoreId = (tournamentId, round, uid) => `${tournamentId}_${round}_${uid}`;
+
+export const todayStr = () => todayDateStr();
+
+/** Everything posted in one round, newest read wins. */
+export function listenRound(tournamentId, round, cb) {
+  const q = query(
+    collection(db, COL),
+    where('tournament', '==', tournamentId),
+    where('round', '==', round),
+    orderBy('totalStrokes', 'asc'),
+    limit(100),
+  );
+  return onSnapshot(q, snap => cb(snap.docs.map(d => d.data())), () => cb([]));
+}
+
+export async function fetchRound(tournamentId, round) {
+  try {
+    const q = query(
+      collection(db, COL),
+      where('tournament', '==', tournamentId),
+      where('round', '==', round),
+      orderBy('totalStrokes', 'asc'),
+      limit(100),
+    );
+    const snap = await getDocs(q);
+    return snap.docs.map(d => d.data());
+  } catch { return []; }
+}
+
+/** My card for one round, or null if I have not posted in it. */
+export async function fetchMyCard(tournamentId, round, uid) {
+  if (!uid) return null;
+  try {
+    const snap = await getDoc(doc(db, COL, scoreId(tournamentId, round, uid)));
+    return snap.exists() ? snap.data() : null;
+  } catch { return null; }
+}
+
+/**
+ * Post a round.
+ *
+ * ONE DOCUMENT PER PLAYER PER ROUND, holding their BEST card and how many
+ * attempts they have spent. A worse attempt still costs an attempt and leaves
+ * the card alone — which is the only shape that lets the rules bound both
+ * things at once: `attempts` may only ever go up by one, and `totalStrokes` may
+ * only ever come down.
+ *
+ * The alternative — a document per attempt — would have meant the rules could
+ * not count them at all, since counting is a query and a rule cannot run one.
+ */
+export async function postRound({
+  uid, name, photoURL, round, holeStrokes, totalStrokes, totalPar,
+  tournamentId = tournamentIdFor(todayStr()),
+}) {
+  if (isGuest()) throw new Error('Create an account to enter the tournament');
+  if (!uid) throw new Error('Sign in to play');
+  const ref = doc(db, COL, scoreId(tournamentId, round, uid));
+  const existing = await getDoc(ref);
+
+  if (!existing.exists()) {
+    await setDoc(ref, {
+      tournament: tournamentId, round, uid,
+      name: String(name || 'Player').slice(0, 40),
+      photoURL: photoURL || null,
+      holeStrokes, totalStrokes, totalPar,
+      scoreToPar: totalStrokes - totalPar,
+      attempts: 1,
+      postedAt: Date.now(),
+      updatedAt: serverTimestamp(),
+    });
+    return { attempts: 1, best: totalStrokes, improved: true };
+  }
+
+  const prev = existing.data();
+  const used = Math.max(0, Number(prev.attempts) || 0);
+  const allowed = attemptsFor(round);
+  if (used >= allowed) throw new Error('You have used all your attempts in this round');
+
+  // BEST, not latest. A card that got worse is still an attempt spent.
+  const improved = totalStrokes < prev.totalStrokes;
+  await updateDoc(ref, {
+    attempts: used + 1,
+    updatedAt: serverTimestamp(),
+    ...(improved ? {
+      holeStrokes, totalStrokes, totalPar,
+      scoreToPar: totalStrokes - totalPar,
+      postedAt: Date.now(),
+    } : {}),
+  });
+  return { attempts: used + 1, best: improved ? totalStrokes : prev.totalStrokes, improved };
+}
+
+/**
+ * The whole tournament in one shape: every round's board, and who came through
+ * each one.
+ *
+ * Read as three queries rather than derived from one, because the rounds are
+ * separate documents and a player who was cut still needs to see all of it —
+ * following the board is the whole of what a cut player can do.
+ */
+export async function fetchTournament(tournamentId) {
+  const [r1, r2, final] = await Promise.all([1, 2, 3].map(r => fetchRound(tournamentId, r)));
+  return {
+    id: tournamentId,
+    rounds: { 1: r1, 2: r2, 3: final },
+    qualifiers: { 1: qualifiersFrom(1, r1), 2: qualifiersFrom(2, r2) },
+    result: resultFor({ r1, r2, final }),
+  };
+}
+
+/**
+ * ── THE PRIZE, AND WHY IT IS NOT PAID FROM HERE YET ─────────────────────────
+ *
+ * The prizes are real — 250,000 and 50,000 — and the tournament works out who
+ * is owed them. What it does NOT do is move the coins, and that is a limit of
+ * firestore.rules rather than a design choice.
+ *
+ * `users/{uid}` sits exactly on Firestore's 1000-statement ceiling. Adding a
+ * payout clause of ANY shape — including one reusing the placement function
+ * that is already there — breaks a marketplace escrow write, which is the most
+ * expensive thing on that document and had no headroom left. The rules file
+ * predicted this in a comment above the market branches; the tournament is
+ * simply what tipped it.
+ *
+ * So until there is room, the winner is ANNOUNCED rather than paid: the board
+ * names them and the exact amount, and an admin hands it over from the coin
+ * panel that already exists. That is honest, it is one tap, and it is a family
+ * game — nobody is waiting on a payment processor.
+ *
+ * WHAT THIS DELIBERATELY DOES NOT DO is invent a way round the ceiling. The
+ * shapes that would work are all worse than waiting: widening an existing
+ * clause's ceiling to 250,000 would hand that ceiling to every write the clause
+ * covers, and paying through the admin grant path from a player's device would
+ * mean shipping an admin bypass.
+ */
+
+/** What the tournament owes, as something to show and to hand over. */
+export function prizeOwed(result) {
+  const rows = [];
+  if (result?.winner) {
+    rows.push({ place: 1, uid: result.winner.uid, name: result.winner.name, coins: PRIZES[1] });
+  }
+  if (result?.runnerUp) {
+    rows.push({ place: 2, uid: result.runnerUp.uid, name: result.runnerUp.name, coins: PRIZES[2] });
+  }
+  return rows;
+}
+
+export { tournamentIdFor, roundOn };

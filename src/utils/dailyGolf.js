@@ -1,4 +1,5 @@
 import { collection, doc, setDoc, getDoc, deleteDoc, getDocs, writeBatch, query, where, orderBy, limit, onSnapshot, updateDoc, increment, serverTimestamp, runTransaction } from 'firebase/firestore';
+import { mulberry32, seedFromStr } from './seededRng';
 import { db } from '../firebase';
 import { isGuest } from './guest';
 import { GOLF_FUN_DAILY_COIN_CAP, funCoinsForHole } from '../pages/games/dailyGolf/utils/scoring';
@@ -180,21 +181,8 @@ function placementDetail(throughField, earned) {
 export { commitPlacements };
 
 // ── SEEDED RNG ─────────────────────────────────────────────────────────────────
-
-function seedFromStr(str) {
-  let h = 0xdeadbeef;
-  for (let i = 0; i < str.length; i++) h = Math.imul(h ^ str.charCodeAt(i), 2654435761);
-  return (h ^ (h >>> 16)) >>> 0;
-}
-
-function mulberry32(seed) {
-  return () => {
-    seed = (seed + 0x6D2B79F5) | 0;
-    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
+// Moved to utils/seededRng.js when the tournament needed the same shuffle:
+// this file imports Firestore, and a pure calculation should not need one.
 
 export function todayDateStr() {
   // Midnight Central Time (America/Chicago handles CST/CDT automatically)

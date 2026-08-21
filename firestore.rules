@@ -2869,6 +2869,34 @@ service cloud.firestore {
       allow delete: if !isGuest() && request.auth != null && (request.auth.uid == resource.data.uid || isAdminEmail());
     }
 
+    // ── THE GOLF TOURNAMENT ──────────────────────────────────────────────────
+    // One document per player per round, id'd `{tournament}_{round}_{uid}`.
+    function golfTourRoundOk(data) {
+      return data.round is int && data.round >= 1 && data.round <= 3
+        && data.attempts is int && data.attempts >= 1
+        && data.attempts <= (data.round == 3 ? 3 : 2)
+        && weeklyGolfRoundOk(data);
+    }
+
+    match /golfTournamentScores/{docId} {
+      allow read: if request.auth != null;
+      allow create: if !isGuest() && request.auth != null
+        && request.auth.uid == request.resource.data.uid
+        && docId == request.resource.data.tournament + '_'
+             + string(request.resource.data.round) + '_' + request.auth.uid
+        && request.resource.data.attempts == 1
+        && golfTourRoundOk(request.resource.data);
+      allow update: if !isGuest() && request.auth != null
+        && request.auth.uid == resource.data.uid
+        && request.resource.data.uid == resource.data.uid
+        && request.resource.data.tournament == resource.data.tournament
+        && request.resource.data.round == resource.data.round
+        && request.resource.data.attempts == resource.data.attempts + 1
+        && request.resource.data.totalStrokes <= resource.data.totalStrokes
+        && golfTourRoundOk(request.resource.data);
+      allow delete: if isAdminEmail();
+    }
+
     // ── DAILY RACER ────────────────────────────────────────────────────────────
     // Sector splits are optional on both dailyRacerTimes and dailyRacerBests;
     // when present they must be 3 positive numbers that actually sum to the
