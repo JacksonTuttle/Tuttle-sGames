@@ -21,6 +21,7 @@ import {
 } from 'firebase/firestore';
 import { db } from '../firebase';
 import { isGuest, isGuestProfile } from './guest';
+import { STARTING_COINS } from './coins';
 
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const FRIEND_CODE_ATTEMPTS = 5;
@@ -93,7 +94,31 @@ export async function syncDisplayName(user) {
     const data = snap.exists() ? snap.data() : {};
     // Never fight an admin rename (same guard as the Friends-page sync)
     if (!data.adminRenamed && data.displayName !== name) {
-      await setDoc(ref, { displayName: name }, { merge: true });
+      /**
+       * A PROFILE IS BORN WITH A BALANCE, and it has to be.
+       *
+       * This is usually the FIRST thing ever written to a new player's
+       * document — it runs on every app start, and nothing else creates one —
+       * so for a moment the profile existed with a display name and no `coins`
+       * field at all. That is not the same as a hundred coins to the security
+       * rules: every payout clause is written as
+       * `after.coins == before.get('coins', 100) + payout`, while an
+       * `increment` on a field that is not there commits the payout alone. The
+       * two disagree by exactly a hundred and the write is refused.
+       *
+       * A new account could therefore fail to claim its daily bonus, on the
+       * first screen it ever saw, and be told to check its connection. Which
+       * of the two writes landed first decided whether it happened.
+       *
+       * The balance is only ever seeded on CREATION — `snap.exists()` guards
+       * it — because writing it on an update would hand every returning player
+       * a hundred coins and delete whatever they had.
+       */
+      await setDoc(
+        ref,
+        snap.exists() ? { displayName: name } : { displayName: name, coins: STARTING_COINS },
+        { merge: true },
+      );
     }
   } catch { /* best-effort — retried next app start */ }
 }

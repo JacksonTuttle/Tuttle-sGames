@@ -7,7 +7,7 @@
  * to a cap. Coins are spent in the wagering games, the shop and the loot
  * boxes.
  */
-import { doc, getDoc, getDocs, onSnapshot, setDoc, increment, serverTimestamp, collection, query, limit, runTransaction } from 'firebase/firestore';
+import { doc, getDoc, getDocs, onSnapshot, setDoc, serverTimestamp, collection, query, limit, runTransaction } from 'firebase/firestore';
 import { db } from '../firebase';
 import { isGuest } from './guest';
 import { logCoins, AUDIT_SOURCE } from './coinLog';
@@ -220,8 +220,29 @@ export async function claimDailyBonus(uid, _retried = false) {
       if (data.lastBonusDate === today) return { claimed: false, reason: 'already' };
       const streak = nextBonusStreak(data.lastBonusDate || null, data.bonusStreak || 0);
       const amount = bonusForStreak(streak);
+      /**
+       * AN ABSOLUTE BALANCE, NOT AN INCREMENT, and this is the whole of a bug
+       * that stopped a brand-new account claiming anything.
+       *
+       * `increment` treats a MISSING field as zero. The rule does not: it reads
+       * `before.get('coins', 100)` and demands the balance land on exactly that
+       * plus the payout. So on a profile that exists but has never had a
+       * `coins` field, increment(100) commits 100 where the rule insists on
+       * 200, and the claim is refused — which reaches the player as "couldn't
+       * claim the bonus, check your connection", on a connection that is fine.
+       *
+       * A document like that is not exotic: syncDisplayName creates one on
+       * every first app start, with a display name and nothing else. Whether a
+       * new account hit this came down to which of the two writes went first.
+       *
+       * Safe inside a transaction, where increment's whole point does not
+       * apply — the read is guaranteed current at commit, and Firestore re-runs
+       * the whole block if it was not. It also makes the client's arithmetic
+       * the SAME arithmetic the rule checks, defaulting the same way.
+       */
+      const have = typeof data.coins === 'number' ? data.coins : STARTING_COINS;
       tx.update(ref, {
-        coins: increment(amount),
+        coins: have + amount,
         lastBonusDate: today,
         lastDailyBonusAt: serverTimestamp(),
         bonusStreak: streak,

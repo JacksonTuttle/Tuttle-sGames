@@ -3353,6 +3353,53 @@ describe('the daily login bonus', () => {
     });
     expect(await attempt(as(PLAYER), 'users', PLAYER, claim(9))).toBe('denied');
   });
+
+  /**
+   * A PROFILE THAT HAS NEVER HAD A `coins` FIELD.
+   *
+   * Reported by a brand-new account, signed up with Google, told to "check
+   * your connection" on a connection that was fine.
+   *
+   * syncDisplayName is usually the first thing ever written to a new player's
+   * document, and it wrote a display name and nothing else. `increment` treats
+   * a missing field as ZERO; this rule reads `before.get('coins', 100)` and
+   * demands the balance land on exactly that plus the payout. They disagree by
+   * exactly a hundred, so the claim was refused.
+   *
+   * EVERY OTHER TEST IN THIS BLOCK SEEDS `coins`, which is precisely why none
+   * of them saw it.
+   */
+  describe('on a profile created without a balance', () => {
+    it('REFUSES AN INCREMENT, which is the bug as it was', async () => {
+      await seed('users', PLAYER, { displayName: 'New Player' });
+      expect(await attempt(as(PLAYER), 'users', PLAYER, claim(1)),
+        'increment on a missing field is no longer refused — the fix below is moot')
+        .toBe('denied');
+    });
+
+    it('ALLOWS THE ABSOLUTE BALANCE the client now writes', async () => {
+      // What claimDailyBonus sends after the fix: the balance it read, or 100
+      // when there was none, plus the payout — the same arithmetic, defaulting
+      // the same way, as the rule itself.
+      await seed('users', PLAYER, { displayName: 'New Player' });
+      expect(await attempt(as(PLAYER), 'users', PLAYER, {
+        coins: 100 + bonusFor(1),
+        lastBonusDate: '2026-08-12',
+        lastDailyBonusAt: serverTimestamp(),
+        bonusStreak: 1,
+      })).toBe('allowed');
+    });
+
+    it('still refuses an absolute balance that is simply wrong', async () => {
+      await seed('users', PLAYER, { displayName: 'New Player' });
+      expect(await attempt(as(PLAYER), 'users', PLAYER, {
+        coins: 999999,
+        lastBonusDate: '2026-08-12',
+        lastDailyBonusAt: serverTimestamp(),
+        bonusStreak: 1,
+      })).toBe('denied');
+    });
+  });
 });
 
 // ── COINS OUT OF NOWHERE ────────────────────────────────────────────────────

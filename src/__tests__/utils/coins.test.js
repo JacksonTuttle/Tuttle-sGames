@@ -91,6 +91,70 @@ describe('canClaimDailyBonus / secondsUntilNextBonus', () => {
   });
 });
 
+/**
+ * THE BALANCE A CLAIM WRITES, and why it is not an increment.
+ *
+ * A brand-new account, signed up with Google, could not claim its daily bonus
+ * and was told to check its connection. The connection was fine.
+ *
+ * syncDisplayName is usually the first thing ever written to a new player's
+ * document, and it wrote a display name and nothing else. `increment` treats a
+ * MISSING field as zero; the security rule reads `before.get('coins', 100)` and
+ * demands the balance land on exactly that plus the payout. They disagree by
+ * exactly a hundred, so the write was refused — and refused is not a word the
+ * modal has, so it said "check your connection".
+ *
+ * Whether a new account hit it came down to which write went first, which is
+ * why it survived: every emulator test of this clause seeded `coins`, and so
+ * did every test here.
+ *
+ * The claim now computes the balance the same way the RULE does, defaulting the
+ * same way, inside a transaction where the read is guaranteed current — so
+ * increment buys nothing here and costs the only thing that matters.
+ */
+describe('the balance a bonus claim writes', () => {
+  it('PAYS A PROFILE THAT HAS NEVER HAD A COINS FIELD', () => {
+    // The reported case. Written as an absolute number the rule can check
+    // against its own default, rather than a delta it cannot see.
+    committed({ displayName: 'New Player' });
+    return coins.claimDailyBonus('uid1').then((result) => {
+      expect(result).toEqual({ claimed: true, amount: 100, streak: 1 });
+      const written = txUpdate.mock.calls[0][1];
+      expect(written.coins, 'an increment would commit 100 where the rule wants 200')
+        .toBe(coins.STARTING_COINS + 100);
+      expect(typeof written.coins, 'still writing a delta the rule cannot check')
+        .toBe('number');
+    });
+  });
+
+  it('AGREES WITH THE RULE ON EVERY RUNG, from a balance and from none', async () => {
+    // The rule is `after.coins == before.get('coins', 100) + payout`. This is
+    // that sentence, evaluated on the client, over the whole ladder.
+    for (let streak = 1; streak <= 10; streak++) {
+      for (const start of [undefined, 0, 100, 5000]) {
+        vi.clearAllMocks();
+        const before = start === undefined ? {} : { coins: start };
+        committed({ ...before, lastBonusDate: yesterdayStr(), bonusStreak: streak - 1 });
+        const { amount } = await coins.claimDailyBonus('uid1');
+        const ruleBase = typeof start === 'number' ? start : coins.STARTING_COINS;
+        expect(txUpdate.mock.calls[0][1].coins,
+          `streak ${streak} from ${start === undefined ? 'no balance' : start}`)
+          .toBe(ruleBase + amount);
+      }
+    }
+  });
+
+  it('does not lose coins earned since the page loaded', async () => {
+    // The one thing increment was doing for us. It still holds, because the
+    // balance is read INSIDE the transaction — Firestore re-runs the whole
+    // block if the document moved under it, so what is added to is the
+    // committed balance rather than a stale one.
+    committed({ coins: 7777 });
+    await coins.claimDailyBonus('uid1');
+    expect(txUpdate.mock.calls[0][1].coins).toBe(7777 + 100);
+  });
+});
+
 describe('claimDailyBonus', () => {
   it('claims +100 with today stamped and a fresh streak of 1 when there is no prior claim', async () => {
     committed({});
@@ -99,7 +163,8 @@ describe('claimDailyBonus', () => {
     expect(txUpdate).toHaveBeenCalledWith(
       expect.anything(),
       {
-        coins: { _increment: 100 },
+        // An ABSOLUTE balance, not an increment — see the block below.
+        coins: coins.STARTING_COINS + 100,
         lastBonusDate: coins.bonusDateStr(),
         lastDailyBonusAt: 'SERVER_TS',
         bonusStreak: 1,
@@ -108,13 +173,13 @@ describe('claimDailyBonus', () => {
   });
 
   it('extends the streak (and scales the payout) when the last claim was yesterday', async () => {
-    committed({ lastBonusDate: yesterdayStr(), bonusStreak: 2 });
+    committed({ coins: 5000, lastBonusDate: yesterdayStr(), bonusStreak: 2 });
     const result = await coins.claimDailyBonus('uid1');
     expect(result).toEqual({ claimed: true, amount: 400, streak: 3 });
     expect(txUpdate).toHaveBeenCalledWith(
       expect.anything(),
       {
-        coins: { _increment: 400 },
+        coins: 5400,
         lastBonusDate: coins.bonusDateStr(),
         lastDailyBonusAt: 'SERVER_TS',
         bonusStreak: 3,
