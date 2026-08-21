@@ -1,5 +1,5 @@
 /**
- * authProviders.test.js — signing in with Google or Apple.
+ * authProviders.test.js — signing in with a Google account.
  *
  * Almost none of this is arithmetic, so what is worth pinning is the handful
  * of decisions that are invisible in the happy path and expensive when wrong:
@@ -12,10 +12,14 @@
  *   is the worst outcome a sign-in button has, and it is what a blocked popup
  *   looks like from the outside.
  *
- *   A PROVIDER THAT IS NOT SWITCHED ON SAYS SO. Apple needs a paid developer
- *   account, a Services ID and a key before the toggle means anything, so the
- *   likeliest failure for months is a console step — and one generic "sign-in
- *   failed" would make that read as a bug in the game.
+ *   A PROVIDER THAT IS NOT SWITCHED ON SAYS SO. A console toggle is the
+ *   likeliest failure by far, and one generic "sign-in failed" would make a
+ *   setting nobody has flipped read as a bug in the game.
+ *
+ *   APPLE STAYS BUILT WHILE NOT BEING OFFERED. It needs a paid developer
+ *   account, a Services ID and a signing key before its toggle means anything,
+ *   so its button is off — but the provider, its scopes and its error copy are
+ *   all still tested, which is what keeps the way back to one string.
  */
 import { describe, it, expect, vi } from 'vitest';
 
@@ -41,8 +45,25 @@ const A = await import('../../utils/authProviders');
 const fail = (code) => Object.assign(new Error(code), { code });
 
 describe('the providers on offer', () => {
-  it('offers Google and Apple', () => {
-    expect(A.AUTH_PROVIDERS.map(p => p.id)).toEqual(['google', 'apple']);
+  it('OFFERS GOOGLE AND NOT APPLE', () => {
+    // Apple needs a paid developer account, a Services ID and a signing key
+    // before its Firebase toggle means anything, so its button could only ever
+    // fail — and a sign-in button that cannot work is worse than no button on
+    // the one screen where a player cannot tell a setup step from a bug.
+    expect(A.AUTH_PROVIDERS.map(p => p.id)).toEqual(['google']);
+  });
+
+  it('KEEPS APPLE BUILT, so switching it on is one string', () => {
+    // The whole point of not deleting it. If this ever fails, turning Apple
+    // back on has quietly become a feature to write again rather than an
+    // addition to OFFERED.
+    expect(A.ALL_PROVIDERS.map(p => p.id)).toContain('apple');
+    expect(A.providerName('apple'), 'an Apple error would name it wrongly').toBe('Apple');
+    expect(() => A.providerFor('apple')).not.toThrow();
+  });
+
+  it('offers exactly what OFFERED names, in that order', () => {
+    expect(A.AUTH_PROVIDERS.map(p => p.id)).toEqual(A.OFFERED);
   });
 
   it('ALWAYS ASKS WHICH GOOGLE ACCOUNT', () => {

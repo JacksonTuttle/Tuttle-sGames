@@ -39,11 +39,13 @@
  *
  * APPLE NEEDS MORE THAN A TOGGLE, and the code cannot do any of it: a paid
  * Apple Developer account, a Services ID, and a signing key uploaded to
- * Firebase. Until that is done, Apple sign-in fails with
- * `auth/operation-not-allowed` — so that error is reported as the setup step it
- * is, exactly the way guest mode already reports the Anonymous provider being
- * off. The button is not hidden behind a build flag on purpose: switching a
- * provider on should not need a deploy.
+ * Firebase. So Apple is built and tested but NOT OFFERED — see OFFERED below.
+ * A sign-in button that can only fail is worse than no button, on the one
+ * screen where a player cannot tell a setup step from a broken app.
+ *
+ * The error copy for it stays regardless, because a provider being switched off
+ * is reportable the moment somebody adds it back — the same way guest mode
+ * already reports the Anonymous provider being off.
  */
 import {
   GoogleAuthProvider, OAuthProvider,
@@ -51,14 +53,34 @@ import {
 } from 'firebase/auth';
 import { auth } from '../firebase';
 
-/** The providers offered, in the order they are shown. */
-export const AUTH_PROVIDERS = [
-  { id: 'google', name: 'Google', icon: 'G' },
-  { id: 'apple', name: 'Apple', icon: '' },
+/** Everything this file knows how to sign in with. */
+export const ALL_PROVIDERS = [
+  { id: 'google', name: 'Google' },
+  { id: 'apple', name: 'Apple' },
 ];
 
+/**
+ * WHICH OF THEM THE SCREENS ACTUALLY OFFER.
+ *
+ * Apple is built, tested and ready, and it is not offered — because it needs a
+ * paid Apple Developer account, a Services ID and a signing key before its
+ * Firebase toggle means anything, and until that exists the button can only
+ * fail. A sign-in button that cannot work is worse than no button: it is the
+ * first thing a new player sees, and the one screen where they have no way to
+ * tell a setup step from a broken app.
+ *
+ * TURNING IT ON IS ADDING 'apple' TO THIS LIST. Nothing else changes — the
+ * provider, the scopes, the error copy and their tests all stay where they are,
+ * so the path back is one string rather than a feature to write again.
+ */
+export const OFFERED = ['google'];
+
+export const AUTH_PROVIDERS = ALL_PROVIDERS.filter(p => OFFERED.includes(p.id));
+
+/** Reads the FULL list, not the offered one: an error about Apple should say
+ *  "Apple" even in a build that is not showing the button. */
 export const providerName = (id) =>
-  AUTH_PROVIDERS.find(p => p.id === id)?.name || id;
+  ALL_PROVIDERS.find(p => p.id === id)?.name || id;
 
 /** A configured provider object. Throws on an id nobody offers, rather than
  *  handing Firebase something it will refuse in a less obvious way. */

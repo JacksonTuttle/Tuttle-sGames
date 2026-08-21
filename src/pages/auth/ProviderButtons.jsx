@@ -1,5 +1,5 @@
 /**
- * ProviderButtons — "Continue with Google" / "Continue with Apple".
+ * ProviderButtons — "Continue with Google", and whatever else is offered.
  *
  * ONE COMPONENT ON BOTH SCREENS, because on a provider sign-in there is no
  * difference between signing in and signing up: the same tap creates the
@@ -7,7 +7,11 @@
  * buttons would be two places for that to drift, and the wording that promises
  * it ("Continue with") would only be true on one of them.
  *
- * The Apple mark is drawn rather than fetched. Everything in this app is
+ * WHICH providers appear is decided by OFFERED in utils/authProviders — Apple
+ * is built and currently not offered, so its mark below is unused on purpose
+ * and comes back the moment its id is added to that list.
+ *
+ * The marks are drawn rather than fetched. Everything in this app is
  * self-hosted on GitHub Pages, and a logo pulled from a CDN is a login screen
  * that half-renders on a bad connection — on the one screen where a player has
  * no way to tell a broken image from a broken app.

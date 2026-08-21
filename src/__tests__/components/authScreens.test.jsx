@@ -1,15 +1,23 @@
 /**
- * authScreens.test.jsx — the two screens that offer Google and Apple.
+ * authScreens.test.jsx — the two ways into the app.
  *
  * The model being right is worth nothing if the buttons are not on the page,
  * and this is the one screen where a player has no other way in — everything
  * else in the app is behind it. So what is checked is what a person sees and
  * what happens when they tap.
  *
- * THE PAIR THAT MATTERS is that BOTH screens offer it. A provider account has
- * no separate sign-up: the same tap creates one if there is not one and opens
- * it if there is. Offering it on only one of the two would leave the other
- * asking for a password that a Google player has never had.
+ * TWO THINGS MATTER, and they pull in opposite directions.
+ *
+ * BOTH SCREENS OFFER THE SAME SET. A provider account has no separate sign-up:
+ * the same tap creates one if there is not one and opens it if there is.
+ * Offering it on only one of the two would leave the other asking for a
+ * password that a Google player has never had.
+ *
+ * AND NEITHER OFFERS APPLE. It is built and tested, and it cannot work until a
+ * paid Apple Developer account, a Services ID and a signing key exist — so its
+ * button would be a guaranteed failure on the first screen anybody sees. Both
+ * halves are asserted, because "offer everything" and "offer only what works"
+ * are each one edit away from the other.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, act } from '@testing-library/react';
@@ -67,12 +75,20 @@ beforeEach(() => {
   h.signIn = async () => ({ uid: 'u1', isAnonymous: false });
 });
 
-describe('both ways in offer both providers', () => {
+describe('both ways in offer the same providers', () => {
   for (const [name, Screen] of [['the sign-in screen', Login], ['the sign-up screen', CreateAccount]]) {
-    it(`${name} offers Google and Apple`, async () => {
+    it(`${name} offers Google`, async () => {
       await draw(<Screen />);
       expect(screen.queryByText(/Continue with Google/), 'no Google button').toBeTruthy();
-      expect(screen.queryByText(/Continue with Apple/), 'no Apple button').toBeTruthy();
+    });
+
+    it(`${name} does NOT offer Apple, which cannot work yet`, async () => {
+      // It needs a paid Apple Developer account, a Services ID and a signing
+      // key first. Showing the button anyway puts a guaranteed failure on the
+      // first screen anybody sees.
+      await draw(<Screen />);
+      expect(screen.queryByText(/Continue with Apple/), 'a button that can only fail')
+        .toBeFalsy();
     });
 
     it(`${name} signs in and goes to the game`, async () => {
@@ -88,14 +104,14 @@ describe('both ways in offer both providers', () => {
 
 describe('when it does not work', () => {
   it('SAYS WHICH PROVIDER IS NOT SWITCHED ON, on the screen', async () => {
-    // Apple will fail this way until a paid developer account, a Services ID
-    // and a key are set up — none of which any code here can do — so this is
-    // the message most likely to be read.
+    // The message that names the console step rather than blaming the game.
+    // Checked on Google because Apple has no button — and Google reaches this
+    // state too, for as long as its provider is off in Firebase.
     const err = Object.assign(new Error('x'), { code: 'auth/operation-not-allowed' });
     h.signIn = async () => { throw err; };
     await draw(<Login />);
-    await tap(/Continue with Apple/);
-    expect(document.body.textContent).toContain(providerErrorMessage(err, 'apple'));
+    await tap(/Continue with Google/);
+    expect(document.body.textContent).toContain(providerErrorMessage(err, 'google'));
     expect(h.nav, 'it went to the game after failing to sign in').toEqual([]);
   });
 
