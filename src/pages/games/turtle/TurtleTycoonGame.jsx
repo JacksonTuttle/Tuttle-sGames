@@ -44,7 +44,7 @@ import {
   spinWheel, spinBlockedReason, msUntilSpin, spinPanelVisible, stampMs, SPIN_PRIZES,
 } from '../../../utils/turtleSpin';
 import {
-  TUT, TUT_TOTAL, tutorialStep, recordMilestone, skipTutorial,
+  TUT, TUT_TOTAL, tutorialStep, recordMilestone, skipTutorial, tourShown, markTourShown,
 } from '../../../utils/turtleTutorial';
 import {
   MILESTONES, RARE_COSMETICS, nextMilestone, milestonesPassed, tokensAvailable,
@@ -162,6 +162,38 @@ export default function TurtleTycoonGame() {
   // game that are DAYS away — captures, fights, prestige — in a sandbox that
   // writes nothing.
   const [tour, setTour] = useState(false);
+
+  /**
+   * A PLAYER STARTING FRESH IS TAKEN THROUGH THE WALKTHROUGH.
+   *
+   * It used to be a button on the hatchery, which a new player could walk
+   * straight past — and the whole game is quests, upgrades, captures, fights
+   * and prestige, none of which explains itself from a naming screen.
+   *
+   * `turtle === undefined` means "not known yet", and treating that as "no
+   * turtle" would throw a tutorial at somebody who has played for weeks every
+   * time Firestore is slow. `null` is the real answer.
+   *
+   * WHETHER IT HAS BEEN SHOWN BEFORE IS READ ONCE, at mount, and held. It has
+   * to be: recording that it has been shown changes what `tourShown` returns,
+   * so a value re-read every render would open the walkthrough and close it
+   * again on the very next one.
+   *
+   * Guests are left alone. The screen cannot show the difference — their own
+   * message renders first either way — but the RECORD can: without this a
+   * guest is marked as having seen a tutorial they never saw, and an account
+   * made later on the same device never gets it.
+   */
+  const [tourWasShown] = useState(() => tourShown(uid));
+  const [autoTourDone, setAutoTourDone] = useState(false);
+  const autoTour = !guest && turtle === null && !tourWasShown && !autoTourDone;
+
+  /** Marked on the way IN, not on the way out: being interrupted thirty
+   *  seconds in must not mean being shown all five minutes again tomorrow.
+   *  Sets no state, so it cannot cascade a render. */
+  useEffect(() => {
+    if (autoTour) markTourShown(uid);
+  }, [autoTour, uid]);
 
   useEffect(() => listenTurtle(uid, setTurtle), [uid]);
   useEffect(() => listenUserCoins(uid, d => { setCoins(d.coins); setUserDoc(d); }), [uid]);
@@ -367,7 +399,9 @@ export default function TurtleTycoonGame() {
     );
   }
 
-  if (tour) return <TurtleTutorial onClose={() => setTour(false)} />;
+  if (tour || autoTour) {
+    return <TurtleTutorial onClose={() => { setTour(false); setAutoTourDone(true); }} />;
+  }
 
   if (!turtle) {
     return (

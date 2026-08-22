@@ -101,6 +101,12 @@ beforeEach(() => {
   // it between tests. Without this the first test to finish the tutorial
   // silently switches the coach off for every test after it.
   window.localStorage.clear();
+  // A player with no turtle is now taken straight into the five-minute
+  // walkthrough, so every test below would open on that instead of the screen
+  // it is about. This is the state all but the very first visit is in: it has
+  // been shown once already. The auto-open has its own file — see
+  // games/turtle/autoTutorial.test.jsx.
+  window.localStorage.setItem('tt.tour.me', '1');
   h.admin = false;
   h.email = 'me@example.com';
 });
