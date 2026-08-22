@@ -7,11 +7,10 @@
  *      and it hands off to WeeklyGolfGame with a `tour` prop — the golf is the
  *      same golf, so it is the same screen rather than a second copy.
  *
- *   2. SHOW EVERYBODY ELSE WHAT IS HAPPENING. Half the field is cut on
- *      Wednesday and they are not done with the week: they can read every
- *      board, see who went through, and watch the championship. A knockout
- *      where losing means the game disappears is a knockout most people play
- *      once.
+ *   2. SHOW EVERYBODY ELSE WHAT IS HAPPENING. Half the field is cut after
+ *      day one and they are not done: they can read every board, see who went
+ *      through, and watch the championship. A knockout where losing means the
+ *      game disappears is a knockout most people play once.
  *
  * THE BRACKET IS COMPUTED, NEVER STORED. Who survived Round 1 is a fact about
  * the Round 1 scores, worked out on each device by golfTournament.js. There is
@@ -28,7 +27,7 @@ import WeeklyGolfGame from './WeeklyGolfGame';
 import GolfTournamentRules from './GolfTournamentRules';
 import {
   ROUNDS, roundByNumber, attemptsFor, roundOn, isOver, scheduleFor,
-  playStatus, qualifiersFrom, resultFor, standingsFor, PRIZES, survivorCount, postedCount,
+  playStatus, qualifiersFrom, resultFor, standingsFor, PRIZES, CUT_PRIZE, survivorCount, postedCount,
   previousTournamentId,
 } from '../../../utils/golfTournament';
 import {
@@ -37,6 +36,25 @@ import {
 import './css/DailyGolf.css';
 
 const rel = (n) => (n === 0 ? 'E' : n > 0 ? `+${n}` : `${n}`);
+
+/**
+ * One line of the payout list.
+ *
+ * `why` rather than the medal alone, because a player can now be owed for two
+ * separate things at once — the champion both won it and made the cut — and a
+ * single 🥇 beside 260,000 coins is a number nobody can check.
+ */
+function PrizeRow({ p, me }) {
+  const badge = p.place === 1 ? '🥇' : p.place === 2 ? '🥈' : '⛳';
+  return (
+    <div style={{ fontSize: '0.85rem', marginTop: 6 }}>
+      {badge} <strong>{p.name}</strong> —{' '}
+      <span style={{ color: '#fde047' }}>{p.coins.toLocaleString()} coins</span>
+      <span style={{ opacity: 0.55 }}> ({p.why.join(' + ')})</span>
+      {me ? ' — that is you' : ''}
+    </div>
+  );
+}
 
 /** One round's board, with the cut line drawn where it actually falls. */
 function RoundBoard({ round, scores, meUid, cutAfter }) {
@@ -55,8 +73,8 @@ function RoundBoard({ round, scores, meUid, cutAfter }) {
             display: 'flex', alignItems: 'center', gap: 10, padding: '7px 2px',
             borderBottom: i < table.length - 1 ? '1px solid rgba(255,255,255,0.06)' : 'none',
             // The cut line, drawn rather than explained. Everything above it
-            // is still in; everything below is out, and on Wednesday morning
-            // that is the only thing anybody wants to know.
+            // is still in; everything below is out, and the morning the cut
+            // lands that is the only thing anybody wants to know.
             borderTop: cutAfter != null && i === cutAfter
               ? '2px dashed rgba(248,113,113,0.6)' : undefined,
             opacity: cutAfter != null && !through ? 0.55 : 1,
@@ -91,9 +109,9 @@ export default function GolfTournamentGame() {
   const [today] = useState(() => todayStr());
   const [id] = useState(() => tournamentIdFor(todayStr()));
   const [rounds, setRounds] = useState(null);        // null = loading
-  // LAST WEEK'S RESULT. A tournament ends at midnight on Sunday and the next
-  // opens in the same instant, so without this the champion opens the app on
-  // Monday to a fresh Round 1 and no mention that they won anything.
+  // THE LAST TOURNAMENT'S RESULT. One ends at midnight and the next opens in
+  // the same instant, so without this the champion opens the app to a fresh
+  // Round 1 and no mention that they won anything.
   const [lastResult, setLastResult] = useState(null);
   // A READ THAT FAILED IS NOT AN EMPTY TOURNAMENT. The store used to swallow
   // the error and hand back [], so a query Firestore could not serve rendered
@@ -110,7 +128,7 @@ export default function GolfTournamentGame() {
 
   const round = roundOn(today, id);
   const over = isOver(today, id);
-  // Open the round that is live, or the championship once the week is done.
+  // Open the round that is live, or the championship once it is done.
   const openRound = open ?? (round || 3);
 
   // Bumped to re-read the board. Coming back from a round has to refetch —
@@ -208,19 +226,15 @@ export default function GolfTournamentGame() {
                 onClick={() => setReload(n => n + 1)}>Retry</button>
             </div>
           )}
-          {/* LAST WEEK'S CHAMPION, first — it is the only place a winner ever
-              finds out, and on Monday morning it is the news. */}
+          {/* THE LAST CHAMPION, first — it is the only place a winner ever
+              finds out, and the morning after it is the news. */}
           {lastResult && (
             <div className="dg-result-card" style={{ marginBottom: 12, border: '1px solid rgba(250,204,21,0.45)' }}>
               <div className="dg-result-title" style={{ color: '#fde047' }}>
-                🏆 {lastResult.winner.name} took last week
+                🏆 {lastResult.winner.name} took the last one
               </div>
               {prizeOwed(lastResult).map(p => (
-                <div key={p.uid} style={{ fontSize: '0.85rem', marginTop: 6 }}>
-                  {p.place === 1 ? '🥇' : '🥈'} <strong>{p.name}</strong> —{' '}
-                  <span style={{ color: '#fde047' }}>{p.coins.toLocaleString()} coins</span>
-                  {p.uid === user?.uid ? ' — that is you' : ''}
-                </div>
+                <PrizeRow key={p.uid} p={p} me={p.uid === user?.uid} />
               ))}
               <div style={{ fontSize: '0.68rem', opacity: 0.45, marginTop: 8 }}>
                 Prizes are handed out by an admin.
@@ -228,14 +242,14 @@ export default function GolfTournamentGame() {
             </div>
           )}
 
-          {/* WHERE THE WEEK IS, before anything else. */}
+          {/* WHERE THE TOURNAMENT IS, before anything else. */}
           <div className="dg-result-card" style={{ marginBottom: 12 }}>
             <div className="dg-result-title">
               {over ? 'Finished' : `${roundByNumber(round)?.name} is open`}
             </div>
             <div style={{ fontSize: '0.8rem', opacity: 0.65, marginTop: 6 }}>
               {over
-                ? 'The next tournament opens on Monday.'
+                ? 'The next tournament opens tomorrow.'
                 : `18 holes, ${attemptsFor(round)} attempts, best round counts. `
                   + `Closes ${sched.find(r => r.n === round)?.to}.`}
             </div>
@@ -251,10 +265,7 @@ export default function GolfTournamentGame() {
                 <div style={{ fontSize: '0.78rem', opacity: 0.7, marginTop: 6 }}>{result.reason}</div>
               )}
               {owed.map(p => (
-                <div key={p.uid} style={{ fontSize: '0.85rem', marginTop: 6 }}>
-                  {p.place === 1 ? '🥇' : '🥈'} <strong>{p.name}</strong> —{' '}
-                  <span style={{ color: '#fde047' }}>{p.coins.toLocaleString()} coins</span>
-                </div>
+                <PrizeRow key={p.uid} p={p} me={p.uid === user?.uid} />
               ))}
               {owed.length > 0 && (
                 <div style={{ fontSize: '0.68rem', opacity: 0.45, marginTop: 8 }}>
@@ -347,7 +358,9 @@ export default function GolfTournamentGame() {
 
           <div style={{ fontSize: '0.72rem', opacity: 0.5, padding: '4px 2px 20px' }}>
             Winner takes {PRIZES[1].toLocaleString()} coins, runner-up{' '}
-            {PRIZES[2].toLocaleString()}. A different course every round.
+            {PRIZES[2].toLocaleString()}, and {CUT_PRIZE.toLocaleString()} for
+            everyone who makes the cut. Three days, a round a day, a different
+            course every round.
           </div>
         </>}
       </div>

@@ -36,7 +36,7 @@ import { db } from '../firebase';
 import { isGuest } from './guest';
 import { todayDateStr } from './dailyGolf';
 import {
-  tournamentIdFor, roundOn, attemptsFor, qualifiersFrom, resultFor, PRIZES,
+  tournamentIdFor, roundOn, attemptsFor, qualifiersFrom, resultFor, PRIZES, CUT_PRIZE,
 } from './golfTournament';
 
 const COL = 'golfTournamentScores';
@@ -270,16 +270,30 @@ export async function fetchTournament(tournamentId) {
  * mean shipping an admin bypass.
  */
 
-/** What the tournament owes, as something to show and to hand over. */
+/**
+ * What the tournament owes, as something to show and to hand over.
+ *
+ * One row per player rather than one per reason: the champion has both won
+ * and made the cut, and an admin paying out reads a list of people and
+ * amounts, not a list of achievements to add up in their head.
+ */
 export function prizeOwed(result) {
-  const rows = [];
-  if (result?.winner) {
-    rows.push({ place: 1, uid: result.winner.uid, name: result.winner.name, coins: PRIZES[1] });
-  }
-  if (result?.runnerUp) {
-    rows.push({ place: 2, uid: result.runnerUp.uid, name: result.runnerUp.name, coins: PRIZES[2] });
-  }
-  return rows;
+  const rows = new Map();
+  const add = (player, coins, why, place) => {
+    if (!player?.uid || !(coins > 0)) return;
+    const row = rows.get(player.uid)
+      || { place: place ?? 99, uid: player.uid, name: player.name, coins: 0, why: [] };
+    row.coins += coins;
+    row.why.push(why);
+    if (place != null && place < row.place) row.place = place;
+    rows.set(player.uid, row);
+  };
+
+  add(result?.winner, PRIZES[1], 'won it', 1);
+  add(result?.runnerUp, PRIZES[2], 'runner-up', 2);
+  for (const p of result?.cutMade || []) add(p, CUT_PRIZE, 'made the cut', null);
+
+  return [...rows.values()].sort((a, b) => a.place - b.place || b.coins - a.coins);
 }
 
 export { tournamentIdFor, roundOn };

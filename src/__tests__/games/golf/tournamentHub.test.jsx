@@ -130,15 +130,15 @@ describe('who is offered a round', () => {
   });
 });
 
-describe('when the week is done', () => {
+describe('when a tournament is done', () => {
   it('NAMES THE WINNER AND WHAT THEY ARE OWED', () => {
-    // On the MONDAY AFTER, which is when a champion actually opens the app.
-    // The new tournament has already started by then, so the result has to
-    // come from the previous one or nobody ever sees it.
+    // On the day AFTER it ended, which is when a champion actually opens the
+    // app. The next tournament has already started by then, so the result has
+    // to come from the previous one or nobody ever sees it.
     h.today = T.addDays(T.KICKOFF, 3);
     h.prev = { 1: [], 2: [], 3: [card('a', 'Jackson', 54, 1), card('b', 'Dad', 57, 2)] };
     return draw().then((txt) => {
-      expect(txt).toMatch(/Jackson took last week/);
+      expect(txt).toMatch(/Jackson took the last one/);
       expect(txt).toMatch(/250,000 coins/);
       expect(txt, 'the runner-up is not named or not paid').toMatch(/Dad/);
       expect(txt, 'no runner-up medal').toMatch(/🥈/);
@@ -151,7 +151,7 @@ describe('when the week is done', () => {
     h.prev = { 1: [], 2: [], 3: [] };
     return draw().then((txt) => {
       expect(txt, 'it announced a champion of an empty tournament')
-        .not.toMatch(/took last week/);
+        .not.toMatch(/took the last one/);
       // The medals, not the prize numbers: the footer always quotes those, and
       // `/50,000 coins/` is a substring of "250,000 coins" anyway. Both of
       // those cost a test here before they were pinned this way.
@@ -163,7 +163,7 @@ describe('when the week is done', () => {
     h.today = T.addDays(T.KICKOFF, 3);
     h.prev = { 1: [card('solo', 'Solo', 61)], 2: [], 3: [] };
     return draw().then((txt) => {
-      expect(txt).toMatch(/Solo took last week/);
+      expect(txt).toMatch(/Solo took the last one/);
       expect(txt, 'the winner is not paid').toMatch(/🥇/);
       expect(txt, 'it paid a runner-up who never existed').not.toMatch(/🥈/);
     });
@@ -173,5 +173,45 @@ describe('when the week is done', () => {
     h.today = T.addDays(T.KICKOFF, 3);
     h.prev = { 1: [], 2: [], 3: [card('me', 'Me', 54, 1), card('b', 'B', 57, 2)] };
     return draw().then(txt => expect(txt).toMatch(/that is you/));
+  });
+});
+
+/**
+ * ── THE CUT PRIZE ON THE SCREEN ─────────────────────────────────────────────
+ *
+ * The model decides who is owed what; this is whether the hub says so. A prize
+ * nobody is told about is a prize nobody claims — and it is an admin who hands
+ * these over, so the list has to name every person and every reason.
+ */
+describe('what the payout list says', () => {
+  it('NAMES EVERYONE WHO MADE THE CUT, not just the top two', () => {
+    h.today = T.addDays(T.KICKOFF, 3);
+    h.prev = {
+      1: [card('a', 'Jackson', 54, 1), card('b', 'Dad', 57, 2),
+          card('c', 'Mom', 60, 3), card('d', 'Sam', 70, 4),
+          card('e', 'Alex', 72, 5), card('f', 'Chris', 74, 6)],
+      2: [], 3: [],
+    };
+    return draw().then((txt) => {
+      expect(txt, 'a player who made the cut is not on the payout list').toMatch(/Mom/);
+      expect(txt, 'the cut prize is not shown').toMatch(/10,000 coins/);
+      expect(txt, 'a cut player was paid').not.toMatch(/Sam/);
+    });
+  });
+
+  it('SAYS WHY EACH PLAYER IS OWED, since the champion is owed twice', () => {
+    h.today = T.addDays(T.KICKOFF, 3);
+    h.prev = {
+      1: [card('a', 'Jackson', 54, 1), card('b', 'Dad', 57, 2)],
+      2: [], 3: [],
+    };
+    return draw().then((txt) => {
+      expect(txt, 'the winner is not shown both prizes').toMatch(/260,000 coins/);
+      expect(txt, 'nothing explains what the total is made of').toMatch(/won it \+ made the cut/);
+    });
+  });
+
+  it('quotes the cut prize in the footer, where the stakes are listed', () => {
+    return draw().then(txt => expect(txt).toMatch(/10,000 for everyone who makes the cut/));
   });
 });

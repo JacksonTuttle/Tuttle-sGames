@@ -5,7 +5,7 @@
  * is worse than none, and this app has shipped one before.
  */
 import {
-  ROUNDS, PRIZES, ROUND_HOLES, KICKOFF, addDays,
+  ROUNDS, PRIZES, CUT_PRIZE, ROUND_HOLES, CYCLE_DAYS,
 } from '../../../utils/golfTournament';
 import '../golf/css/Golf.css';
 
@@ -14,20 +14,27 @@ export default function GolfTournamentRules() {
     <div className="golf-howto">
       <h3>The idea</h3>
       <p>
-        A knockout, over one week. Everybody starts, half go home on Wednesday,
-        and two are left for a championship on Friday. The winner is decided at
-        <strong> midnight on Sunday</strong>.
+        A knockout over <strong>{CYCLE_DAYS} days — a round a day</strong>.
+        Everybody starts, half go home after day one, and two are left for a
+        championship on day three. It finishes at <strong>midnight</strong>,
+        and the next one opens the same instant.
+      </p>
+      <p>
+        There is always one running. Start Monday and it is done Wednesday; the
+        next starts Thursday and is done Saturday, and so on — so the day a
+        tournament opens walks around the week rather than always being a
+        Monday.
       </p>
 
-      <h3>The week</h3>
+      <h3>The three days</h3>
       <table className="golf-card-table">
         <thead>
           <tr><th>Round</th><th>When</th><th>Attempts</th><th>Who plays</th></tr>
         </thead>
         <tbody>
-          <tr><td>{ROUNDS[0].name}</td><td>Mon–Tue</td><td>{ROUNDS[0].attempts}</td><td>Anyone</td></tr>
-          <tr><td>{ROUNDS[1].name}</td><td>Wed–Thu</td><td>{ROUNDS[1].attempts}</td><td>Half the field</td></tr>
-          <tr><td>{ROUNDS[2].name}</td><td>Fri–Sun</td><td>{ROUNDS[2].attempts}</td><td>The top two</td></tr>
+          <tr><td>{ROUNDS[0].name}</td><td>Day 1</td><td>{ROUNDS[0].attempts}</td><td>Anyone</td></tr>
+          <tr><td>{ROUNDS[1].name}</td><td>Day 2</td><td>{ROUNDS[1].attempts}</td><td>Half the field, and ties</td></tr>
+          <tr><td>{ROUNDS[2].name}</td><td>Day 3</td><td>{ROUNDS[2].attempts}</td><td>The top two, and ties</td></tr>
         </tbody>
       </table>
       <p>
@@ -58,35 +65,40 @@ export default function GolfTournamentRules() {
         in. If only one person enters, they are not cut — they are the
         champion.
       </p>
+      <p>
+        <strong>Anyone level with the last qualifying place goes through too.</strong>{' '}
+        A tie is not a result, so nobody is sent home over who posted first —
+        which means a round can send more than half through, and never fewer.
+      </p>
 
       <h3>If nobody turns up</h3>
       <p>
-        The week still ends with a result. If a round goes unplayed, the last
-        round anybody <em>did</em> play decides it — so two finalists who both
-        skip the championship do not throw the week away, and whoever was
-        leading takes it. A tournament nobody entered pays nothing.
+        It still ends with a result. If a round goes unplayed, the last round
+        anybody <em>did</em> play decides it — so two finalists who both skip
+        the championship do not throw it away, and whoever was leading takes
+        it. A tournament nobody entered pays nothing.
       </p>
 
       <h3>Prizes</h3>
       <p>
-        <strong>{PRIZES[1].toLocaleString()} coins</strong> to the winner and{' '}
-        <strong>{PRIZES[2].toLocaleString()}</strong> to the runner-up. A
-        one-player tournament pays the winner only, because there was nobody to
-        come second. Prizes are handed out by an admin.
+        <strong>{PRIZES[1].toLocaleString()} coins</strong> to the winner,{' '}
+        <strong>{PRIZES[2].toLocaleString()}</strong> to the runner-up, and{' '}
+        <strong>{CUT_PRIZE.toLocaleString()}</strong> to everyone who makes the
+        cut. A one-player tournament pays the winner only, because there was
+        nobody to come second.
+      </p>
+      <p>
+        The cut prize is for <strong>getting through</strong>, not for playing
+        Round 2 — qualify and it is yours whether or not you come back. The
+        prizes stack, so the champion is paid for winning and for making the
+        cut. Prizes are handed out by an admin.
       </p>
 
       <h3>Missed the cut?</h3>
       <p>
-        You keep the board. Every round is readable by everybody all week —
-        who went through, who is leading, and how the championship finishes.
-      </p>
-
-      <h3>This first week</h3>
-      <p>
-        The opening tournament is a short one so it can start straight away:
-        <strong> Round 1 on Friday</strong> ({KICKOFF}), Round 2 on Saturday,
-        the championship on Sunday, finishing at midnight. The normal Monday
-        schedule begins on {addDays(KICKOFF, 3)}.
+        You keep the board. Every round is readable by everybody the whole way
+        through — who went through, who is leading, and how the championship
+        finishes.
       </p>
     </div>
   );

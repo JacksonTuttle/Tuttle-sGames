@@ -1,9 +1,11 @@
 /**
- * golfTournament.js — the weekly knockout, as pure functions.
+ * golfTournament.js — the rolling knockout, as pure functions.
  *
- * Three rounds of eighteen holes over one week. Everybody who enters plays
- * Round 1; half the field is cut; the survivors play Round 2; the top two play
- * the championship; the winner is decided at midnight on Sunday.
+ * Three rounds of eighteen holes over three days, a round a day, and then the
+ * next tournament opens. Everybody who enters plays Round 1; half the field
+ * and everyone tied with the line goes through; the survivors play Round 2;
+ * the top two play the championship; the winner is decided at midnight on the
+ * third day, which is the instant the next one starts.
  *
  * ── EVERYTHING HERE IS DERIVED FROM A DATE ──────────────────────────────────
  *
@@ -19,23 +21,16 @@
  *
  * ── THE SCHEDULE ────────────────────────────────────────────────────────────
  *
- * A normal week, in Central Time, the same clock every other daily in this app
- * is measured on:
+ * Every tournament, in Central Time — the same clock every other daily in
+ * this app is measured on:
  *
- *   Monday 00:00 → Wednesday 00:00    ROUND 1   two attempts
- *   Wednesday 00:00 → Friday 00:00    ROUND 2   two attempts, half the field
- *   Friday 00:00 → Monday 00:00       FINAL     three attempts, top two
+ *   day 1    ROUND 1        two attempts, anybody may enter
+ *   day 2    ROUND 2        two attempts, half the field and ties
+ *   day 3    CHAMPIONSHIP   three attempts, the top two and ties
  *
- * "The winner is decided on Sunday at midnight" is the end of Sunday, which is
- * Monday at 00:00 — the same instant the next tournament opens. Written as one
- * boundary rather than two so there is no minute where neither is running.
- *
- * ── AND ONE WEEK THAT IS NOT NORMAL ─────────────────────────────────────────
- *
- * The first tournament starts on a Friday rather than a Monday, and runs a
- * round a day: Friday, Saturday, Sunday. It is a real tournament with real
- * prizes, not a rehearsal, and the normal Monday schedule begins the day after
- * it ends. See KICKOFF.
+ * Then it is over at midnight, which is the same instant the next one opens.
+ * Written as one boundary rather than two so there is no minute where neither
+ * is running.
  */
 import { HOLES } from '../pages/games/dailyGolf/utils/courses';
 import { mulberry32, seedFromStr } from './seededRng';
@@ -75,7 +70,23 @@ export const FINALISTS = 2;
  */
 export const PRIZES = { 1: 250000, 2: 50000 };
 export const prizeFor = (place) => PRIZES[place] || 0;
-export const MAX_PRIZE = Math.max(...Object.values(PRIZES));
+
+/**
+ * MAKING THE CUT PAYS, WHETHER OR NOT YOU GO ON TO WIN.
+ *
+ * Surviving Round 1 is the thing most players actually achieve, and until now
+ * it paid nothing at all — a tournament where only two people out of the field
+ * are ever paid is one most people play once. Ten thousand is deliberately a
+ * different order of magnitude from the championship: it says "you got
+ * through", not "you won".
+ *
+ * It is paid for QUALIFYING, not for playing Round 2. A player who makes the
+ * cut and never posts a second card has still made the cut, and taking it back
+ * for not showing up would make the prize a chore rather than a reward.
+ */
+export const CUT_PRIZE = 10000;
+
+export const MAX_PRIZE = Math.max(...Object.values(PRIZES), CUT_PRIZE);
 
 // ── THE CALENDAR ────────────────────────────────────────────────────────────
 
@@ -99,61 +110,74 @@ export const addDays = (dateStr, n) => {
   return strOf(d);
 };
 
-/** 0 = Monday … 6 = Sunday. The week starts on Monday here, like thisWeekStr. */
+/**
+ * 0 = Monday … 6 = Sunday.
+ *
+ * Kept although the schedule no longer turns on the day of the week: it is
+ * what lets a test say "this tournament opens on a Thursday" and check that
+ * the cycle really does walk around the week. `mondayOf` went with the weekly
+ * schedule — nothing asked it anything once every tournament was three days.
+ */
 export const weekdayOf = (dateStr) => (dayOf(dateStr).getUTCDay() + 6) % 7;
 
-/** The Monday of the week a date falls in. */
-export const mondayOf = (dateStr) => addDays(dateStr, -weekdayOf(dateStr));
-
 /**
- * ── THE ONE-OFF FIRST WEEK ──────────────────────────────────────────────────
+ * ── THE CYCLE ───────────────────────────────────────────────────────────────
  *
- * The first tournament starts on a Friday and runs a round a day, so that the
- * feature is playable the day it ships rather than sitting dark until the
- * following Monday. Friday is Round 1, Saturday is Round 2, Sunday is the
- * championship, and it ends at midnight on Sunday like every other week.
+ * A TOURNAMENT IS THREE DAYS: a round a day, then the next one opens.
  *
- * ONE CONSTANT, and it is the only thing about this that is hand-written. If
- * the ship date moves, this moves with it and everything else follows —
- * including which week counts as "the first normal week", which is simply the
- * Monday after.
+ * Start Monday, finish Wednesday, the next starts Thursday, and it keeps
+ * going — which means the start day walks around the week rather than always
+ * being a Monday. That is the point of a cycle rather than a calendar: there
+ * is no such thing as a week that got skipped, and somebody who can only play
+ * at weekends still gets a tournament that opens on one.
+ *
+ * IT USED TO BE A WEEK, with Round 1 over Monday and Tuesday, Round 2 over
+ * Wednesday and Thursday, and three days for the championship — plus a
+ * one-off opening weekend that ran a round a day because waiting until the
+ * following Monday would have left the feature dark for three days.
+ *
+ * That opening weekend turned out to be the better shape, and this is it made
+ * permanent. The special case is gone with it: every tournament is now what
+ * the first one was, so there is nothing left for a `isKickoffWeek` to be
+ * true of.
+ *
+ * KICKOFF is still where the cycle is anchored — every block is a multiple of
+ * three days from it — so the tournament that is running keeps its id and its
+ * schedule, and nothing that has been played changes meaning.
  */
-export const KICKOFF = '2026-08-21';        // a Friday
+export const CYCLE_DAYS = 3;
 
-/** True while the given date is inside the one-off opening weekend. */
-export const isKickoffWeek = (dateStr) =>
-  dateStr >= KICKOFF && dateStr < addDays(KICKOFF, 3);
+/** The day the very first tournament opened, and the anchor every block since
+ *  is measured from. */
+export const KICKOFF = '2026-08-21';
 
 /**
  * WHICH TOURNAMENT A DATE BELONGS TO, as an id.
  *
  * The id is the date it opened, which makes it sortable, readable in a
- * document path, and impossible to confuse with a week number that would need
- * a year beside it.
+ * document path, and impossible to confuse with a cycle number that would
+ * need a year beside it.
+ *
+ * Dates before the first tournament belong to no tournament, and answering
+ * with a block from before the anchor would invent one — so they are pinned
+ * to KICKOFF, which is the first that exists.
  */
 export function tournamentIdFor(dateStr) {
-  if (isKickoffWeek(dateStr)) return KICKOFF;
-  return mondayOf(dateStr);
+  const since = daysBetween(KICKOFF, dateStr);
+  if (since < 0) return KICKOFF;
+  return addDays(KICKOFF, Math.floor(since / CYCLE_DAYS) * CYCLE_DAYS);
 }
 
 /**
  * The tournament BEFORE this one, or null if there is none.
  *
- * It exists so a winner can find out they won. A tournament ends at midnight
- * on Sunday and the next one opens in the same instant, so a hub that only
- * ever looks at "the current tournament" announces a result for no time at
- * all — the champion opens the app on Monday and sees a fresh Round 1 with no
- * mention that they took the week.
- *
- * The kickoff weekend is the awkward one: it sits INSIDE the week before the
- * first normal Monday, so stepping back seven days from that Monday lands on
- * an ordinary week that never ran. Stepping back one day and asking whether
- * that was kickoff is what gets it right.
+ * It exists so a winner can find out they won. One ends at midnight and the
+ * next opens in the same instant, so a hub that only ever looks at the
+ * current tournament announces a result for no time at all — the champion
+ * opens the app and sees a fresh Round 1 with no mention that they took it.
  */
 export function previousTournamentId(id) {
-  if (id === KICKOFF) return null;
-  if (isKickoffWeek(addDays(id, -1))) return KICKOFF;
-  const prev = addDays(id, -7);
+  const prev = addDays(id, -CYCLE_DAYS);
   return prev < KICKOFF ? null : prev;
 }
 
@@ -164,18 +188,11 @@ export function previousTournamentId(id) {
  * there is no day that belongs to neither and none that belongs to both.
  */
 export function scheduleFor(tournamentId) {
-  if (tournamentId === KICKOFF) {
-    return [
-      { n: 1, from: KICKOFF, to: addDays(KICKOFF, 1) },
-      { n: 2, from: addDays(KICKOFF, 1), to: addDays(KICKOFF, 2) },
-      { n: 3, from: addDays(KICKOFF, 2), to: addDays(KICKOFF, 3) },
-    ];
-  }
-  return [
-    { n: 1, from: tournamentId, to: addDays(tournamentId, 2) },        // Mon–Tue
-    { n: 2, from: addDays(tournamentId, 2), to: addDays(tournamentId, 4) }, // Wed–Thu
-    { n: 3, from: addDays(tournamentId, 4), to: addDays(tournamentId, 7) }, // Fri–Sun
-  ];
+  return ROUNDS.map(r => ({
+    n: r.n,
+    from: addDays(tournamentId, r.n - 1),
+    to: addDays(tournamentId, r.n),
+  }));
 }
 
 /** When the whole thing is over — the instant the next one opens. */
@@ -431,7 +448,12 @@ export function resultFor({ r1 = [], r2 = [], final = [] } = {}) {
     { n: 1, table: standingsFor(r1) },
   ];
   const last = played.find(p => p.table.length > 0);
-  if (!last) return { winner: null, runnerUp: null, decidedBy: 0, reason: 'Nobody entered.' };
+  // `cutMade` is here too, not just on the branch below: every caller reads it
+  // as a list, and a tournament nobody entered would otherwise hand back
+  // undefined and take `.some` down with it.
+  if (!last) {
+    return { winner: null, runnerUp: null, cutMade: [], decidedBy: 0, reason: 'Nobody entered.' };
+  }
 
   const [winner = null, runnerUp = null] = last.table;
   return {
@@ -439,16 +461,33 @@ export function resultFor({ r1 = [], r2 = [], final = [] } = {}) {
     // A runner-up only exists if somebody was actually second. A one-player
     // tournament pays one prize.
     runnerUp: runnerUp || null,
+    /**
+     * EVERYONE WHO CAME THROUGH ROUND 1, because that is what the cut prize
+     * is paid for. Read off Round 1's own scores rather than off who turned
+     * up for Round 2 — a player who makes the cut and never posts a second
+     * card has still made the cut, and taking the prize back for not showing
+     * up would make it a chore rather than a reward.
+     */
+    cutMade: qualifiersFrom(1, r1),
     decidedBy: last.n,
     reason: last.n === 3 ? null
       : `Decided on Round ${last.n} — nobody posted a score after that.`,
   };
 }
 
-/** What a finished tournament owes a given player. */
+/**
+ * What a finished tournament owes a given player, all of it.
+ *
+ * THE PRIZES STACK. Making the cut pays for making the cut; winning pays for
+ * winning; the champion did both. Paying a winner only the larger of the two
+ * would mean the player who came second in a big field took home more than
+ * the one who won a small one, for no reason anybody could explain.
+ */
 export function prizeForPlayer(uid, result) {
   if (!uid || !result) return 0;
-  if (result.winner?.uid === uid) return prizeFor(1);
-  if (result.runnerUp?.uid === uid) return prizeFor(2);
-  return 0;
+  let total = 0;
+  if (result.winner?.uid === uid) total += prizeFor(1);
+  else if (result.runnerUp?.uid === uid) total += prizeFor(2);
+  if ((result.cutMade || []).some(p => p.uid === uid)) total += CUT_PRIZE;
+  return total;
 }

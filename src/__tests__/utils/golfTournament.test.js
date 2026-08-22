@@ -34,58 +34,70 @@ const score = (uid, strokes, at = 0) => ({
 const uids = (rows) => rows.map(r => r.uid);
 
 describe('the schedule', () => {
-  const WEEK = '2026-08-24';   // a Monday, the first normal week after kickoff
+  const T1 = '2026-08-24';   // a Monday, three days after the first tournament
 
-  it('RUNS MONDAY TO MONDAY, with no day belonging to neither round', () => {
-    // Half-open ranges: the end of one round IS the start of the next. A gap
-    // would be a day the tournament is not playable and nobody can say why.
-    const seen = [];
-    for (let i = 0; i < 7; i++) seen.push(T.roundOn(T.addDays(WEEK, i), WEEK));
+  it('IS THREE DAYS, A ROUND A DAY', () => {
+    // Start Monday, finish Wednesday. It used to be a week — Round 1 over
+    // Monday and Tuesday, Round 2 over Wednesday and Thursday, three days for
+    // the championship — and was changed by request to a rolling three-day
+    // cycle so a tournament is never more than two days away.
+    expect(T.CYCLE_DAYS).toBe(3);
+    const seen = [0, 1, 2].map(i => T.roundOn(T.addDays(T1, i), T1));
     expect(seen, 'a day fell between two rounds').not.toContain(0);
-    expect(seen).toEqual([1, 1, 2, 2, 3, 3, 3]);
+    expect(seen).toEqual([1, 2, 3]);
   });
 
-  it('OPENS ROUND 2 WHEN WEDNESDAY HITS and the final when Friday does', () => {
-    expect(T.roundOn(T.addDays(WEEK, 1), WEEK), 'Tuesday is not Round 1').toBe(1);
-    expect(T.roundOn(T.addDays(WEEK, 2), WEEK), 'Wednesday is not Round 2').toBe(2);
-    expect(T.roundOn(T.addDays(WEEK, 3), WEEK), 'Thursday is not Round 2').toBe(2);
-    expect(T.roundOn(T.addDays(WEEK, 4), WEEK), 'Friday is not the championship').toBe(3);
+  it('IS OVER AT MIDNIGHT ON THE THIRD DAY, which is when the next opens', () => {
+    expect(T.roundOn(T.addDays(T1, 2), T1), 'the third day is not still playable').toBe(3);
+    expect(T.isOver(T.addDays(T1, 2), T1)).toBe(false);
+    expect(T.isOver(T.addDays(T1, 3), T1), 'it ran into the next tournament').toBe(true);
+    expect(T.endsOn(T1)).toBe(T.addDays(T1, 3));
   });
 
-  it('IS OVER AT MIDNIGHT ON SUNDAY, which is the next Monday', () => {
-    expect(T.roundOn(T.addDays(WEEK, 6), WEEK), 'Sunday is not still playable').toBe(3);
-    expect(T.isOver(T.addDays(WEEK, 6), WEEK)).toBe(false);
-    expect(T.isOver(T.addDays(WEEK, 7), WEEK), 'it ran into Monday').toBe(true);
-    expect(T.endsOn(WEEK)).toBe(T.addDays(WEEK, 7));
+  it('HANDS THE NEXT DAY TO THE NEXT TOURNAMENT, with no day unclaimed', () => {
+    expect(T.tournamentIdFor(T.addDays(T1, 3))).toBe(T.addDays(T1, 3));
+    expect(T.tournamentIdFor(T.addDays(T1, 2))).toBe(T1);
   });
 
-  it('HANDS THE NEXT MONDAY TO THE NEXT TOURNAMENT, with no week unclaimed', () => {
-    // The boundary that decides whether a tournament ends and another starts,
-    // or whether there is a Monday belonging to both.
-    expect(T.tournamentIdFor(T.addDays(WEEK, 7))).toBe(T.addDays(WEEK, 7));
-    expect(T.tournamentIdFor(T.addDays(WEEK, 6))).toBe(WEEK);
+  it('puts all three of its days in the same tournament', () => {
+    for (let i = 0; i < 3; i++) {
+      expect(T.tournamentIdFor(T.addDays(T1, i)), `day ${i}`).toBe(T1);
+    }
   });
 
-  it('puts every day of a normal week in that week’s tournament', () => {
-    for (let i = 0; i < 7; i++) {
-      expect(T.tournamentIdFor(T.addDays(WEEK, i)), `day ${i}`).toBe(WEEK);
+  it('KEEPS CYCLING, and lets the start day walk around the week', () => {
+    // Monday, then Thursday, then Sunday — the point of a cycle rather than a
+    // calendar. A player who can only play at weekends still gets one that
+    // opens on a Saturday eventually.
+    expect(T.tournamentIdFor('2026-08-27')).toBe('2026-08-27');   // Thursday
+    expect(T.tournamentIdFor('2026-08-30')).toBe('2026-08-30');   // Sunday
+    expect(T.weekdayOf('2026-08-27')).toBe(3);
+    expect(T.weekdayOf('2026-08-30')).toBe(6);
+  });
+
+  it('NEVER LEAVES A DAY WITHOUT A TOURNAMENT, over a long stretch', () => {
+    // The property, rather than a handful of dates: every day for a year
+    // belongs to exactly one three-day block that contains it.
+    for (let i = 0; i < 365; i++) {
+      const d = T.addDays(T.KICKOFF, i);
+      const id = T.tournamentIdFor(d);
+      expect(d >= id, `${d} was given a tournament that starts after it`).toBe(true);
+      expect(d < T.addDays(id, 3), `${d} was given a tournament it outlives`).toBe(true);
+      expect(T.roundOn(d, id), `${d} fell between rounds`).toBeGreaterThan(0);
     }
   });
 });
 
 /**
- * THE ONE-OFF OPENING WEEKEND.
+ * THE FIRST TOURNAMENT, which is now simply the first block of the cycle.
  *
- * Asked for so the feature is playable the day it ships rather than sitting
- * dark until Monday: Friday is Round 1, Saturday is Round 2, Sunday is the
- * championship, and the normal schedule starts the Monday after.
+ * It ran a round a day from a Friday so the feature was playable the day it
+ * shipped. That shape became the rule, so there is no longer a special case —
+ * and because the cycle is anchored to it, its id and its three days are
+ * exactly what they always were.
  */
-describe('the kickoff weekend', () => {
-  it('STARTS ON A FRIDAY', () => {
-    expect(T.weekdayOf(T.KICKOFF), 'the kickoff constant is not a Friday').toBe(4);
-  });
-
-  it('RUNS A ROUND A DAY — Friday, Saturday, Sunday', () => {
+describe('the first tournament', () => {
+  it('IS STILL THE ANCHOR, and still runs a round a day', () => {
     expect(T.roundOn(T.KICKOFF)).toBe(1);
     expect(T.roundOn(T.addDays(T.KICKOFF, 1))).toBe(2);
     expect(T.roundOn(T.addDays(T.KICKOFF, 2))).toBe(3);
@@ -97,38 +109,40 @@ describe('the kickoff weekend', () => {
     }
   });
 
-  it('ENDS AT MIDNIGHT ON SUNDAY and hands over to the normal Monday', () => {
-    const monday = T.addDays(T.KICKOFF, 3);
-    expect(T.weekdayOf(monday), 'the kickoff weekend does not end on a Sunday night').toBe(0);
-    expect(T.isOver(monday, T.KICKOFF)).toBe(true);
-    expect(T.tournamentIdFor(monday), 'the normal schedule did not resume').toBe(monday);
-    expect(T.roundOn(monday), 'the first normal week did not open on Round 1').toBe(1);
+  it('KEPT ITS SCHEDULE WHEN THE WEEK BECAME A CYCLE', () => {
+    // The tournament that was live when this changed. Its id and its three
+    // days have to be what they were, or the cards already posted in it would
+    // belong to a tournament that no longer exists.
+    expect(T.tournamentIdFor('2026-08-21')).toBe('2026-08-21');
+    expect(T.tournamentIdFor('2026-08-22')).toBe('2026-08-21');
+    expect(T.tournamentIdFor('2026-08-23')).toBe('2026-08-21');
+    expect(T.isOver('2026-08-24', T.KICKOFF)).toBe(true);
   });
 
-  it('DOES NOT SWALLOW THE DAYS BEFORE IT', () => {
-    // The Monday of kickoff week is BEFORE the kickoff, and must not be treated
-    // as a tournament that opened and was never playable.
+  it('DOES NOT INVENT TOURNAMENTS BEFORE IT', () => {
+    // A date before the first one belongs to no tournament, and answering with
+    // a block from before the anchor would create one that never ran.
     const before = T.addDays(T.KICKOFF, -1);
-    expect(T.isKickoffWeek(before)).toBe(false);
-    expect(T.tournamentIdFor(before)).toBe(T.mondayOf(before));
+    expect(T.tournamentIdFor(before)).toBe(T.KICKOFF);
+    expect(T.previousTournamentId(T.KICKOFF)).toBe(null);
   });
 });
 
 describe('the tournament before this one', () => {
   it('EXISTS, so a winner can find out they won', () => {
-    // A tournament ends at midnight on Sunday and the next opens in the same
-    // instant. Without this the champion opens the app on Monday to a fresh
-    // Round 1 and no mention that they took the week.
-    const monday = '2026-08-31';
-    expect(T.previousTournamentId(monday)).toBe('2026-08-24');
+    // One ends at midnight and the next opens in the same instant. Without
+    // this the champion opens the app to a fresh Round 1 and no mention that
+    // they took the last one.
+    expect(T.previousTournamentId('2026-08-27')).toBe('2026-08-24');
   });
 
-  it('STEPS BACK TO THE KICKOFF WEEKEND, not to a week that never ran', () => {
-    // The awkward one: kickoff sits inside the week before the first normal
-    // Monday, so stepping back seven days lands on an ordinary week nobody
-    // played.
-    const firstNormalMonday = T.addDays(T.KICKOFF, 3);
-    expect(T.previousTournamentId(firstNormalMonday)).toBe(T.KICKOFF);
+  it('STEPS BACK ONE CYCLE, never one week', () => {
+    // It used to step back seven days, which under a three-day cycle lands on
+    // a tournament that is two cycles and a day away — a result nobody played.
+    const second = T.addDays(T.KICKOFF, T.CYCLE_DAYS);
+    expect(T.previousTournamentId(second)).toBe(T.KICKOFF);
+    expect(T.previousTournamentId(T.addDays(T.KICKOFF, 6)))
+      .toBe(T.addDays(T.KICKOFF, 3));
   });
 
   it('has nothing before the very first one', () => {
@@ -304,9 +318,11 @@ describe('who may play', () => {
  * and every one of them is a dead button unless it is named.
  */
 describe('what the screen says', () => {
-  const WEEK = '2026-08-24';
+  // Day 0 is Round 1, day 1 is Round 2, day 2 is the championship, day 3 is
+  // over — the whole cycle.
+  const T1 = '2026-08-24';
   const at = (day, over = {}) => T.playStatus({
-    uid: 'me', now: T.addDays(WEEK, day), tournamentId: WEEK, ...over,
+    uid: 'me', now: T.addDays(T1, day), tournamentId: T1, ...over,
   });
 
   it('lets a Round 1 player play', () => {
@@ -316,7 +332,8 @@ describe('what the screen says', () => {
   });
 
   it('SAYS THEY WERE CUT rather than greying out', () => {
-    const s = at(2, { qualifiers: { 1: [score('someone-else', 50)] } });
+    // Day 1 is Round 2, and this player is not among Round 1's survivors.
+    const s = at(1, { qualifiers: { 1: [score('someone-else', 50)] } });
     expect(s.playable).toBe(false);
     expect(s.state).toBe('cut');
     expect(s.reason, 'it does not say they can still watch').toMatch(/board/i);
@@ -326,19 +343,19 @@ describe('what the screen says', () => {
     const two = at(0, { attemptsUsed: 2 });
     expect(two.playable).toBe(false);
     expect(two.reason).toMatch(/Both/);
-    const three = at(4, { qualifiers: { 2: [score('me', 50)] }, attemptsUsed: 3 });
+    const three = at(2, { qualifiers: { 2: [score('me', 50)] }, attemptsUsed: 3 });
     expect(three.playable).toBe(false);
     expect(three.reason, 'the championship still says "both"').toMatch(/three/i);
   });
 
   it('says it is finished once it is', () => {
-    const s = at(7);
+    const s = at(3);
     expect(s.state).toBe('over');
     expect(s.playable).toBe(false);
   });
 
   it('gives the championship three attempts', () => {
-    const s = at(4, { qualifiers: { 2: [score('me', 50)] } });
+    const s = at(2, { qualifiers: { 2: [score('me', 50)] } });
     expect(s.attemptsLeft).toBe(3);
   });
 });
@@ -375,7 +392,10 @@ describe('who wins', () => {
     const r = T.resultFor({ r1: [score('solo', 61)] });
     expect(r.winner.uid).toBe('solo');
     expect(r.runnerUp, 'it invented a runner-up out of a one-player field').toBeNull();
-    expect(T.prizeForPlayer('solo', r)).toBe(250000);
+    // They won it AND they made the cut, so both prizes. The two stack: one
+    // is for getting through, the other for winning, and the same player did
+    // both things.
+    expect(T.prizeForPlayer('solo', r)).toBe(250000 + T.CUT_PRIZE);
   });
 
   it('FALLS BACK TO THE LAST ROUND ANYBODY PLAYED', () => {
@@ -400,7 +420,8 @@ describe('who wins', () => {
   });
 
   it('PAYS THE ONE PERSON WHO TURNED UP TO ROUND 2', () => {
-    // The case in the request, spelled out: everyone qualified, one played.
+    // The case in the request, spelled out: a Round 2 that one person played,
+    // which then decides the whole tournament.
     const r = T.resultFor({
       r1: [score('a', 60), score('b', 62), score('c', 64), score('d', 66)],
       r2: [score('c', 59)],
@@ -408,8 +429,16 @@ describe('who wins', () => {
     });
     expect(r.winner.uid).toBe('c');
     expect(r.runnerUp, 'it paid a runner-up nobody played for').toBeNull();
+    // 250,000 and NOT the cut prize: four players means two survive, and 'c'
+    // shot 64 — they were cut, and posted a Round 2 card anyway, which no rule
+    // can stop (qualifying is a fact about the whole field). They win on the
+    // fallback, but they did not make the cut and are not paid for making it.
     expect(T.prizeForPlayer('c', r)).toBe(250000);
-    expect(T.prizeForPlayer('a', r), 'it paid somebody who did not play the last round').toBe(0);
+    // 'a' made the cut and did not play Round 2. The cut prize is paid for
+    // QUALIFYING, so they still get it — taking it back for not showing up
+    // would make it a chore rather than a reward. What they do not get is any
+    // part of the championship money.
+    expect(T.prizeForPlayer('a', r), 'the cut prize was not paid').toBe(T.CUT_PRIZE);
   });
 
   it('pays 250,000 and 50,000, and nothing to anybody else', () => {
@@ -580,5 +609,74 @@ describe('ties on the cut line', () => {
     const leaderClear = [c('a', 50, 1), c('b', 54, 2), c('c', 54, 3), c('d', 54, 4)];
     expect(T.qualifiersFrom(1, leaderClear), 'the leader dragged the tie through')
       .toHaveLength(4);
+  });
+});
+
+/**
+ * ── MAKING THE CUT PAYS ─────────────────────────────────────────────────────
+ *
+ * Asked for directly: "if you make it to round 2, you get 10k coins". Until
+ * now only two people in the whole field were ever paid, which is a knockout
+ * most people enter once.
+ *
+ * It is paid for QUALIFYING, not for playing Round 2 — see cutMade.
+ */
+describe('the cut prize', () => {
+  it('IS TEN THOUSAND, and a different order from the championship', () => {
+    expect(T.CUT_PRIZE).toBe(10000);
+    expect(T.CUT_PRIZE, 'the cut pays more than the runner-up').toBeLessThan(T.PRIZES[2]);
+  });
+
+  it('PAYS EVERYONE WHO CAME THROUGH ROUND 1', () => {
+    // Six players, three survive — enough that the third survivor is neither
+    // the winner nor the runner-up, so the cut prize can be seen on its own.
+    // With a four-player field both survivors are also the top two, and every
+    // number would be a sum of two prizes.
+    const r = T.resultFor({
+      r1: [score('a', 50), score('b', 52), score('c', 54),
+           score('d', 60), score('e', 62), score('f', 64)],
+    });
+    expect(r.cutMade.map(p => p.uid)).toEqual(['a', 'b', 'c']);
+    expect(T.prizeForPlayer('c', r), 'a survivor was not paid for surviving')
+      .toBe(T.CUT_PRIZE);
+    expect(T.prizeForPlayer('d', r), 'a cut player was paid').toBe(0);
+  });
+
+  it('PAYS SOMEBODY WHO QUALIFIED AND NEVER CAME BACK', () => {
+    // The rule stated plainly. They made the cut; not showing up for Round 2
+    // does not un-make it.
+    const r = T.resultFor({
+      r1: [score('a', 50), score('b', 52), score('c', 60), score('d', 62)],
+      r2: [score('a', 48)],
+    });
+    expect(T.prizeForPlayer('b', r)).toBe(T.CUT_PRIZE);
+  });
+
+  it('STACKS WITH THE CHAMPIONSHIP, because they are two different things', () => {
+    const r = T.resultFor({
+      r1: [score('a', 50), score('b', 52), score('c', 60), score('d', 62)],
+      r2: [score('a', 48), score('b', 49)],
+      final: [score('a', 47), score('b', 48)],
+    });
+    expect(T.prizeForPlayer('a', r), 'the winner lost their cut prize')
+      .toBe(T.PRIZES[1] + T.CUT_PRIZE);
+    expect(T.prizeForPlayer('b', r), 'the runner-up lost their cut prize')
+      .toBe(T.PRIZES[2] + T.CUT_PRIZE);
+  });
+
+  it('TAKES THE TIED PLAYERS WITH IT, like the cut itself does', () => {
+    // The cut sends everyone level with the line through, so the prize has to
+    // follow the same list or one of them goes through unpaid.
+    const r = T.resultFor({
+      r1: [score('a', 50), score('b', 56, 1), score('c', 56, 2), score('d', 62)],
+    });
+    expect(r.cutMade.map(p => p.uid)).toEqual(['a', 'b', 'c']);
+    expect(T.prizeForPlayer('c', r)).toBe(T.CUT_PRIZE);
+  });
+
+  it('pays nothing for a tournament nobody entered', () => {
+    const r = T.resultFor({ r1: [], r2: [], final: [] });
+    expect(r.cutMade).toEqual([]);
+    expect(T.prizeForPlayer('a', r)).toBe(0);
   });
 });
