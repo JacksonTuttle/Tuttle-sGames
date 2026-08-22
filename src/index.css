@@ -29,36 +29,40 @@
   --font-body: "Manrope", -apple-system, BlinkMacSystemFont, sans-serif;
 
   /* ── LAYOUT ────────────────────────────────────────────────────────────
-     TWO WIDTHS, AND EVERY SCREEN USES ONE OF THEM.
+     ONE WIDTH: THE APP FILLS A LAPTOP, AND CENTRES ON ANYTHING BIGGER.
 
-     --app-max is the APP COLUMN: how wide the whole app is allowed to get
-     before it stops growing and centres itself on the monitor. Everything
-     lives inside it, because it is capped on #root rather than page by
-     page — which is what stopped each of the twenty-odd game stylesheets
+     --app-max is the app column. It is capped on #root rather than page by
+     page, which is what saved each of the twenty-odd game stylesheets from
      needing its own opinion about desktop.
 
-     --app-read is a READABLE COLUMN inside that, for the screens that are
-     a single vertical stack of buttons and cards. They are phone-shaped by
-     design, and a phone-shaped screen stretched to 1,080px is a button a
-     metre wide with its label marooned in the middle. The grid pages —
-     Games, Shop, Friends — deliberately do NOT use it: their grids are
-     auto-fit, so the extra width turns into more columns, which is the
-     whole point of having it.
+     THIS HAS BEEN WRONG IN BOTH DIRECTIONS, so both are written down.
 
-     This was edge-to-edge before, on purpose ("a desktop uses its full
-     monitor"). Changed by request: on a wide screen it read as a phone app
-     stretched sideways rather than a desktop one, with nothing centred and
-     names at one edge of the window with their scores at the other.
+     It was edge-to-edge (100%) to begin with, deliberately — "a desktop
+     uses its full monitor". On a wide screen that read as a phone app
+     pulled sideways: nothing centred, a button a metre wide with its label
+     marooned in the middle, and player names against one edge of the window
+     with their scores against the other.
 
-     BELOW 1,080px NONE OF THIS APPLIES — a max-width that is never reached
+     The fix for that overshot: the stack screens were given a separate,
+     much narrower column (640px) so their buttons stayed button-shaped.
+     Centred, yes — but on a big monitor the whole app became a strip down
+     the middle with felt either side, which is emptier than the problem it
+     replaced. Reported as "parts of the app still look like this".
+
+     So --app-read is now the SAME as --app-max: every screen fills the
+     column. What stops a filled screen from being an empty one is the rule
+     further down that turns card LISTS into grids on a wide viewport —
+     the room becomes more cards per row rather than longer ones.
+
+     BELOW 1,440px NONE OF THIS APPLIES — a max-width that is never reached
      does nothing, so the phone layout is untouched by every line of it.
 
      Two things stay capped where they are defined: the bottom nav's
      BUTTONS (.bottom-nav-inner, 620px, so they cluster instead of flying
      to opposite corners) and the settings rows (.settings-container,
      760px, so a label and its control don't sit at opposite ends). */
-  --app-max: 1080px;
-  --app-read: 640px;
+  --app-max: 1440px;
+  --app-read: 1440px;
   --app-gutter: 20px;
 }
 
@@ -105,9 +109,9 @@ html, body, #root {
 }
 
 /**
- * The screens that are one vertical column of content. Capped narrower
- * than the app column so a button is a button rather than a stripe, and
- * centred so the column sits under the header rather than beside it.
+ * The game screens. Capped and centred like everything else — they read
+ * --app-read rather than --app-max only so a future narrower column for
+ * them is one value away, having already been tried once and reverted.
  *
  * Word Hunt is here by way of `.dg-screen`, which it borrows.
  */
@@ -120,6 +124,43 @@ html, body, #root {
 .golf-game-screen {
   max-width: var(--app-read);
   margin-inline: auto;
+}
+
+/**
+ * ── LISTS BECOME GRIDS ON A WIDE SCREEN ────────────────────────────────
+ *
+ * Filling the width is not the same as USING it. A stack of cards stretched
+ * to 1,400px is one card per row with its text hugging the left and half a
+ * screen of nothing after it — wide, and emptier than it was narrow.
+ *
+ * These are the lists where the cards are self-contained and reflow
+ * cleanly, so the room turns into MORE CARDS PER ROW instead of longer
+ * ones. auto-fit means the count follows the width rather than a
+ * breakpoint guessing at it, and it collapses back to one column on a
+ * phone by arithmetic rather than by a second rule.
+ *
+ * A note or a caption at the end of a list spans the row, because it
+ * describes all of them rather than sitting beside the last one.
+ *
+ * The screen class is repeated in each selector on purpose. Every game's
+ * stylesheet is imported by its component and therefore lands AFTER this
+ * file in the bundle, so `.tt-board { display: flex }` beats a bare
+ * `.tt-board` here no matter what a media query says — source order
+ * decides between equal specificities. This lost silently the first time:
+ * the rule was in the built CSS and did nothing at all.
+ */
+@media (min-width: 900px) {
+  .tt-screen .tt-board {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+    gap: 10px;
+    align-items: start;
+  }
+
+  .tt-screen .tt-board > .tt-note,
+  .tt-screen .tt-board > .tt-board-note {
+    grid-column: 1 / -1;
+  }
 }
 
 body {

@@ -8,10 +8,18 @@
  * the middle, player names against the left edge of the window and their
  * scores against the right, and no page centred on anything.
  *
- * WHAT HOLDS IT TOGETHER NOW is two widths in index.css — the app column
- * (#root) and a readable column for the screens that are a single vertical
- * stack. Both are max-widths, so below them nothing happens at all and the
- * phone layout is untouched.
+ * THEN THE FIX OVERSHOT. The game screens were given a much narrower column
+ * so their buttons stayed button-shaped, and on a big monitor that turned the
+ * whole app into a strip down the middle — centred, and emptier than the
+ * problem it replaced. Both mistakes are pinned below, because the width has
+ * now been wrong in both directions and either would look like a tidy-up to
+ * somebody who had not seen the other.
+ *
+ * WHAT HOLDS IT TOGETHER NOW is one width that fills a laptop, plus a rule
+ * that turns card lists into grids on a wide viewport — so the room becomes
+ * more cards per row rather than longer ones. All of it is max-widths and a
+ * min-width media query, so below them nothing happens and the phone is
+ * untouched.
  *
  * WHY THIS TEST EXISTS RATHER THAN A SCREENSHOT. jsdom has no layout engine,
  * so nothing in this suite can measure a rendered width — the actual widths
@@ -35,8 +43,46 @@ function walk(dir, out = []) {
   return out;
 }
 
+/** Every .jsx/.js in the app, for checking that a styled class is rendered. */
+function walkSource(dir, out = []) {
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    const p = path.join(dir, e.name);
+    if (e.isDirectory()) walkSource(p, out);
+    else if (/\.(jsx|js)$/.test(e.name) && !p.includes('__tests__')) out.push(p);
+  }
+  return out;
+}
+
 const cssFiles = walk('src');
 const index = read('src/index.css');
+
+/**
+ * The stylesheet with its comments removed.
+ *
+ * Needed because the comments in index.css talk ABOUT the variables — the
+ * sentence "--app-read is now the SAME as --app-max: every screen fills the
+ * column" matches a naive /--app-max:\s*([^;]+)/ and parses as NaN, which is
+ * how a test asserting the width is at least 1,280 passed a prose paragraph.
+ */
+const code = index.replace(/\/\*[\s\S]*?\*\//g, '');
+
+/** One `@media (...) { ... }` block, ending at its own closing brace rather
+ *  than running to the end of the file. */
+function mediaBlock(source, header) {
+  const start = source.indexOf(header);
+  if (start < 0) return '';
+  let depth = 0;
+  for (let i = source.indexOf('{', start); i < source.length; i += 1) {
+    if (source[i] === '{') depth += 1;
+    else if (source[i] === '}') {
+      depth -= 1;
+      if (depth === 0) return source.slice(start, i + 1);
+    }
+  }
+  return source.slice(start);
+}
+
+const wideBlock = mediaBlock(code, '@media (min-width: 900px)');
 
 /** The rule in index.css that caps the single-column screens. */
 const capBlock = index.slice(index.indexOf('.dg-screen,'), index.indexOf('var(--app-read)') + 40);
@@ -63,15 +109,55 @@ describe('the app column', () => {
     expect(root, '#root is not centred').toMatch(/margin-inline:\s*auto/);
   });
 
-  it('has a real width to cap to, not the old full-bleed 100%', () => {
-    const max = index.match(/--app-max:\s*([^;]+);/)?.[1]?.trim();
-    const read_ = index.match(/--app-read:\s*([^;]+);/)?.[1]?.trim();
+  it('FILLS A LAPTOP — not full-bleed, and not a strip down the middle', () => {
+    // Both mistakes, pinned. 100% is the original edge-to-edge layout where
+    // nothing centred; a narrow game column was the overcorrection, which
+    // centred everything into a strip with felt either side on a big
+    // monitor and got reported as "parts of the app still look like this".
+    const max = code.match(/--app-max:\s*([^;]+);/)?.[1]?.trim();
+    const read_ = code.match(/--app-read:\s*([^;]+);/)?.[1]?.trim();
     expect(max, '--app-max is missing').toBeTruthy();
     expect(max, 'the app is full-bleed again — nothing will centre').not.toBe('100%');
-    expect(Number.parseInt(max, 10)).toBeGreaterThan(600);
+    expect(Number.parseInt(max, 10), 'too narrow to fill a laptop').toBeGreaterThanOrEqual(1280);
     expect(read_, '--app-read is missing').toBeTruthy();
-    expect(Number.parseInt(read_, 10), 'the readable column is wider than the app column')
-      .toBeLessThan(Number.parseInt(max, 10));
+    expect(Number.parseInt(read_, 10), 'the game screens are a strip again')
+      .toBeGreaterThanOrEqual(1280);
+  });
+
+  it('MAKES THE WIDTH INTO CONTENT, not just longer cards', () => {
+    // Filling the width is not using it: a stack of cards stretched to
+    // 1,440px is one card per row with half a screen of nothing after it.
+    // At least one list has to become a grid on a wide viewport.
+    expect(wideBlock, 'no list turns into a grid — a wide screen is just a stretched one')
+      .toMatch(/grid-template-columns:\s*repeat\(auto-fit/);
+  });
+
+  it('BEATS THE GAME STYLESHEET IT IS OVERRIDING', () => {
+    // Every game's CSS is imported by its component and lands after this
+    // file in the bundle, so a bare `.tt-board` here loses to `.tt-board`
+    // there on source order however specific the media query looks. The
+    // first version of the grid rule did exactly that: present in the built
+    // CSS, doing nothing at all. Each selector carries its screen class.
+    const selectors = [...wideBlock.matchAll(/^\s{2}(\.[^{]+?)[,{]/gm)].map(m => m[1].trim());
+    expect(selectors.length, 'the grid block has no selectors').toBeGreaterThan(0);
+    for (const sel of selectors) {
+      expect(sel.split(/\s+/).length,
+        `${sel} is a bare class — the game stylesheet will win on source order`)
+        .toBeGreaterThan(1);
+    }
+  });
+
+  it('ONLY STYLES CLASSES THE APP ACTUALLY HAS', () => {
+    // Written after inventing two: `.tt-finds-grid` and `.dg-lb-list`, both
+    // of which looked plausible, neither of which exists. A rule for a class
+    // nobody renders is dead CSS that reads like a working feature.
+    const classes = new Set([...wideBlock.matchAll(/\.([a-z][a-z0-9-]+)/g)].map(m => m[1]));
+    const haystack = [...cssFiles.filter(f => !f.endsWith('index.css')).map(read),
+      ...walkSource('src').map(read)].join('\n');
+    for (const cls of classes) {
+      expect(haystack, `.${cls} is styled for desktop but nothing renders it`)
+        .toContain(cls);
+    }
   });
 
   it('LEAVES THE PHONE ALONE — every layout width is a max, never a fixed one', () => {
