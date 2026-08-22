@@ -400,6 +400,26 @@ export default function DailyGolfGame({ startInFun = false }) {
   const handleAdminResetScores  = useCallback(() => setAdminConfirm('reset'), []);
   const handleAdminChangeCourse = useCallback(() => setAdminConfirm('course'), []);
 
+  /**
+   * ONE DEFINITION, RENDERED BY BOTH SCREENS THAT OFFER THE DO-OVER.
+   *
+   * The button is on the menu and on the score screen, and each screen
+   * returns its own tree — so a modal written inside one of them simply does
+   * not exist for the other. Copying it would work today and drift tomorrow,
+   * which is how the wording of a confirmation ends up different depending on
+   * which button you pressed to get there.
+   */
+  const retryConfirmModal = showRetryConfirm ? (
+    <ConfirmModal
+      title="Use Golf Do-Over?"
+      message="This replaces today's score with whatever you shoot this round. Your current score stays until you finish the new one."
+      actions={[
+        { label: retryBusy ? 'Starting…' : 'Retry Today', className: 'golf-btn', onClick: handleUseRetry },
+        { label: 'Cancel', className: 'golf-modal-btn', onClick: () => setShowRetryConfirm(false) },
+      ]}
+    />
+  ) : null;
+
   const adminConfirmModal = adminConfirm ? (
     <ConfirmModal
       title={adminConfirm === 'reset' ? 'Reset All Scores?' : "Change Today's Course?"}
@@ -626,13 +646,40 @@ export default function DailyGolfGame({ startInFun = false }) {
           <button className="dg-btn primary" style={{ marginBottom: 10 }} onClick={handlePlay}>
             {todayScore ? 'View Your Score' : savedProgressRef.current ? 'Resume Round' : "Play Today's Course"}
           </button>
-          {/* Practice Round and Play for Fun used to sit here and no longer do.
-              This screen is about TODAY'S round — the one attempt that counts —
-              and stacking two unlimited alternatives underneath it buried the
-              thing the screen is for. Neither is lost: both are on the score
-              screen this page's own button leads to, and Play for Fun has its
-              own button on the Games page, which is a better front door than
-              two taps inside the daily. */}
+          {/**
+            * THE DO-OVER BELONGS WHERE PLAYING BELONGS.
+            *
+            * Reported twice, the second time with the words that name the bug:
+            * "I'm not able to retry — when I go to the game I don't see an
+            * option to play again", and then "I found it under view my score,
+            * you would think it would be right here where the play [button
+            * is]". Somebody who has BOUGHT a Do-Over opens the daily to use
+            * it, and this screen — the one with every button about today's
+            * round — did not mention it existed.
+            *
+            * Practice Round and Play for Fun were deliberately taken off this
+            * screen and stay off: they are unlimited alternatives, and
+            * stacking them under the one attempt that counts buried it.
+            *
+            * A Do-Over is not one of those. It IS today's round — the same
+            * course, the same leaderboard, the one score that counts, bought
+            * and paid for. It only appears when there is one to spend, so on
+            * every other day this screen is exactly as it was.
+            */}
+          {todayScore && retryAvailable && (
+            <button
+              className="dg-btn"
+              style={{
+                marginBottom: 10,
+                background: 'rgba(192,132,252,0.14)',
+                color: '#c084fc',
+                border: '1px solid rgba(192,132,252,0.4)',
+              }}
+              onClick={() => setShowRetryConfirm(true)}
+            >
+              🔁 Use Golf Do-Over
+            </button>
+          )}
           <button className="dg-btn" onClick={() => openLeaderboard('menu')}>
             View Leaderboard
           </button>
@@ -649,6 +696,7 @@ export default function DailyGolfGame({ startInFun = false }) {
           </>}
         </div>
         {adminConfirmModal}
+        {retryConfirmModal}
       </div>
     );
   }
@@ -716,16 +764,7 @@ export default function DailyGolfGame({ startInFun = false }) {
       onAdminChangeCourse={admin ? handleAdminChangeCourse : null}
     />
     {adminConfirmModal}
-    {showRetryConfirm && (
-      <ConfirmModal
-        title="Use Golf Do-Over?"
-        message="This replaces today's score with whatever you shoot this round. Your current score stays until you finish the new one."
-        actions={[
-          { label: retryBusy ? 'Starting…' : 'Retry Today', className: 'golf-btn', onClick: handleUseRetry },
-          { label: 'Cancel', className: 'golf-modal-btn', onClick: () => setShowRetryConfirm(false) },
-        ]}
-      />
-    )}
+    {retryConfirmModal}
     </>
   );
 
