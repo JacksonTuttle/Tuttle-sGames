@@ -161,6 +161,11 @@ const tapText = async (re) => {
 };
 
 beforeEach(() => {
+  // A player with no base is now taken straight into the walkthrough, so the
+  // founding screen would never be reached. This is the state every visit
+  // after the first is in: it has been shown once already. The auto-open has
+  // its own file — see warfareTutorial.test.jsx.
+  window.localStorage.setItem('wf.tour.me', '1');
   h.base = started();
   h.coins = 50000;
   h.built = [];

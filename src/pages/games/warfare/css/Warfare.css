@@ -476,3 +476,29 @@
   max-width: min(100%, 460px, 52vh);
   margin-inline: auto;
 }
+
+/**
+ * ── THE WALKTHROUGH ────────────────────────────────────────────────────────
+ *
+ * The tutorial borrows the Tycoon's card chrome (.tt-tut-*), which Warfare
+ * already loads. These are only the bits that are its own: a panel sized to sit
+ * in the art slot without pushing the words off a phone, and the row of troop
+ * buttons the army scene asks a player to tap.
+ */
+.wf-tut-panel {
+  width: 100%;
+  max-width: 340px;
+  margin: 0 auto;
+}
+
+.wf-tut-troops {
+  display: flex;
+  gap: 8px;
+  margin: 10px 0 6px;
+}
+
+.wf-tut-troops .tt-btn {
+  flex: 1;
+  font-size: 0.78rem;
+  padding: 8px 6px;
+}

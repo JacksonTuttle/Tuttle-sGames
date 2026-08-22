@@ -112,42 +112,6 @@ export function recordMilestone(uid, milestone) {
  *  back after being dismissed is a tutorial nobody trusts the × on. */
 export function skipTutorial(uid) { recordMilestone(uid, TUT_DONE); }
 
-/**
- * ── THE FULL WALKTHROUGH, OPENED ONCE BY ITSELF ─────────────────────────────
- *
- * Separate from the milestones above, which track the coach bar — the hints
- * that point at real controls during the first loop. This is the five-minute
- * sandbox tour, and until now it was a button on the hatchery that a new
- * player could walk straight past.
- *
- * A player starting fresh is taken through it automatically instead. ONCE:
- * this records that it has been shown, so it never ambushes anybody twice.
- *
- * MARKED WHEN IT OPENS, NOT WHEN IT FINISHES, and that is the important half.
- * Marking it on the way out would mean anybody who closed the app thirty
- * seconds in — or was interrupted, or lost signal — gets a five-minute
- * tutorial thrown at them again the next time they open the game, which is
- * exactly the behaviour that makes people learn where the Skip button is
- * rather than read anything.
- *
- * Stored per device, like the milestones. That is right rather than merely
- * convenient: it only ever fires for a player with NO TURTLE, so somebody who
- * has already hatched one will never see it again on a new device either way.
- */
-const TOUR_KEY = (uid) => `tt.tour.${uid}`;
-
-/** Has the walkthrough already been put in front of this player? Any storage
- *  failure reads as "yes", because the cost of being wrong that way is one
- *  missed tutorial, and the other way is one that cannot be got rid of. */
-export function tourShown(uid) {
-  try { return window.localStorage.getItem(TOUR_KEY(uid)) === '1'; }
-  catch { return true; }
-}
-
-export function markTourShown(uid) {
-  try { window.localStorage.setItem(TOUR_KEY(uid), '1'); } catch { /* see above */ }
-}
-
 /** How far along this player really is. */
 export function milestone(uid, turtle) {
   return Math.max(derivedMilestone(turtle), storedMilestone(uid));

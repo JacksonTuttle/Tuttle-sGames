@@ -15,6 +15,8 @@ import LoadingDots from '../../../components/LoadingDots';
 import { WarfareRules } from './WarfareHowToPlay';
 import BaseGrid from './BaseGrid';
 import RaidScreen from './RaidScreen';
+import WarfareTutorial from './WarfareTutorial';
+import { tourShown, markTourShown } from '../../../utils/tourSeen';
 import ReplayScreen from './ReplayScreen';
 import { listenUserCoins, STARTING_COINS } from '../../../utils/coins';
 import { isGuest } from '../../../utils/guest';
@@ -85,6 +87,27 @@ export default function TurtleWarfareGame() {
   const guest = isGuest(user);
 
   const [base, setBase] = useState(undefined);      // undefined = loading
+  /**
+   * A PLAYER STARTING FRESH IS TAKEN THROUGH THE WALKTHROUGH.
+   *
+   * Warfare is the hardest game here to arrive at cold: the treasury fills
+   * while you are away, the defences fight without you, and the first raid
+   * most people see is one that already happened to them. The founding screen
+   * explains none of that, and the ? panel is a wall of text nobody opens
+   * before they have a problem.
+   *
+   * `base === undefined` is still loading and `null` is "there isn't one" —
+   * treating the first as the second would throw a five-minute tutorial at
+   * somebody with a base every time Firestore was slow.
+   *
+   * Whether it has been shown is read ONCE at mount and held: recording it
+   * changes what tourShown returns, so a value re-read every render would open
+   * the walkthrough and close it again on the following one. Same shape as the
+   * Tycoon's, and the same reasons.
+   */
+  const [tourWasShown] = useState(() => tourShown('wf', uid));
+  const [tourDone, setTourDone] = useState(false);
+  const [tourManual, setTourManual] = useState(false);
   const [coins, setCoins] = useState(STARTING_COINS);
   const [tab, setTab] = useState('base');
   const [busy, setBusy] = useState(false);
@@ -153,6 +176,15 @@ export default function TurtleWarfareGame() {
     if (!uid) return undefined;
     return listenBase(uid, setBase);
   }, [uid]);
+
+  /**
+   * Marked on the way IN, not on the way out: being interrupted thirty seconds
+   * into a five-minute walkthrough must not mean being shown all of it again
+   * tomorrow. Sets no state, so it cannot cascade a render.
+   */
+  useEffect(() => {
+    if (!guest && base === null && !tourWasShown && !tourDone) markTourShown('wf', uid);
+  }, [guest, base, tourWasShown, tourDone, uid]);
 
   useEffect(() => {
     if (!uid) return undefined;
@@ -367,6 +399,8 @@ export default function TurtleWarfareGame() {
   const used = armyCost(army);
   const armyReason = target ? armyBlockedReason(base, army) : null;
   const levels = base?.troops || {};
+
+  const autoTour = !guest && base === null && !tourWasShown && !tourDone;
   const campCost = campUpgradeCost(base);
   const campBlocked = campBlockedReason(base);
   const hq = hqLevel(layout);
@@ -394,6 +428,12 @@ export default function TurtleWarfareGame() {
 
   if (base === undefined) return <Screen coins={coins} toast={toast} onBack={() => navigate('/home')}><div className="tt-empty"><LoadingDots label="Reading your base" /></div></Screen>;
 
+  if (autoTour || tourManual) {
+    return (
+      <WarfareTutorial onClose={() => { setTourManual(false); setTourDone(true); }} />
+    );
+  }
+
   if (base === null) {
     return (
       <Screen coins={coins} toast={toast} onBack={() => navigate('/home')}>
@@ -414,6 +454,12 @@ export default function TurtleWarfareGame() {
               say('Base founded');
             })}>
             Found your base
+          </button>
+          {/* The walkthrough opens by itself the first time and never again,
+              so this is the way back to it. */}
+          <button className="tt-btn" style={{ marginTop: 8 }}
+            onClick={() => setTourManual(true)}>
+            📖 Play the walkthrough
           </button>
         </div>
       </Screen>

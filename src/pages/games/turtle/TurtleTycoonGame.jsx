@@ -44,8 +44,9 @@ import {
   spinWheel, spinBlockedReason, msUntilSpin, spinPanelVisible, stampMs, SPIN_PRIZES,
 } from '../../../utils/turtleSpin';
 import {
-  TUT, TUT_TOTAL, tutorialStep, recordMilestone, skipTutorial, tourShown, markTourShown,
+  TUT, TUT_TOTAL, tutorialStep, recordMilestone, skipTutorial,
 } from '../../../utils/turtleTutorial';
+import { tourShown, markTourShown } from '../../../utils/tourSeen';
 import {
   MILESTONES, RARE_COSMETICS, nextMilestone, milestonesPassed, tokensAvailable,
   foundCosmetics, lifetimeOf,
@@ -184,7 +185,7 @@ export default function TurtleTycoonGame() {
    * guest is marked as having seen a tutorial they never saw, and an account
    * made later on the same device never gets it.
    */
-  const [tourWasShown] = useState(() => tourShown(uid));
+  const [tourWasShown] = useState(() => tourShown('tt', uid));
   const [autoTourDone, setAutoTourDone] = useState(false);
   const autoTour = !guest && turtle === null && !tourWasShown && !autoTourDone;
 
@@ -192,7 +193,7 @@ export default function TurtleTycoonGame() {
    *  seconds in must not mean being shown all five minutes again tomorrow.
    *  Sets no state, so it cannot cascade a render. */
   useEffect(() => {
-    if (autoTour) markTourShown(uid);
+    if (autoTour) markTourShown('tt', uid);
   }, [autoTour, uid]);
 
   useEffect(() => listenTurtle(uid, setTurtle), [uid]);
