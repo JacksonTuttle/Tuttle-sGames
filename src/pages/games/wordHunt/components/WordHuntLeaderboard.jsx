@@ -5,7 +5,7 @@
  * racing-specific parts (sectors, DNFs, best-possible-lap) stripped.
  * Right side shows points with the word count beneath.
  */
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { doc, getDoc } from 'firebase/firestore';
 import { auth, db } from '../../../../firebase';
 import PlayerAvatar from '../../../../components/PlayerAvatar';
@@ -13,6 +13,7 @@ import LoadingDots from '../../../../components/LoadingDots';
 import { isAdmin, adminSetUserName } from '../../../../utils/admin';
 import { sendFriendRequest, listenFriendUids, listenOutgoingRequests } from '../../../../utils/friends';
 import { tagBadgeLabel } from '../../../../utils/customTag';
+import { finderCounts, displayWords } from '../utils/leaderboardWords';
 
 /**
  * `canReveal` — whether the viewer may see players' found-word lists:
@@ -44,6 +45,16 @@ export default function WordHuntLeaderboard({ entries, myUid, loaded, canReveal 
     })).then(pairs => { if (alive) setProfiles(Object.fromEntries(pairs)); });
     return () => { alive = false; };
   }, [entries]);
+
+  /**
+   * Who found what, over the WHOLE field — `entries`, not the filtered tab.
+   *
+   * "Nobody else found it" has to mean nobody at all. Counted against the
+   * Friends tab it would mean "nobody else among my friends", so switching
+   * tabs would repaint half of somebody's list purple without a word of theirs
+   * changing.
+   */
+  const finders = useMemo(() => finderCounts(entries), [entries]);
 
   if (!loaded) return <p className="dg-lb-empty"><LoadingDots /></p>;
   if (!entries.length) return <p className="dg-lb-empty">No scores yet — set the bar!</p>;
@@ -188,15 +199,32 @@ export default function WordHuntLeaderboard({ entries, myUid, loaded, canReveal 
               </span>
               {canExpand && <span className="dg-lb-chevron">{isExpanded ? '▲' : '▼'}</span>}
             </div>
-            {isExpanded && (
-              <div className="dg-lb-breakdown">
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                  {e.foundWords.map(w => (
-                    <span key={w} className="wh-found-chip">{w}</span>
-                  ))}
+            {isExpanded && (() => {
+              const rows = displayWords(e.foundWords, finders);
+              const mine = rows.filter(r => r.unique).length;
+              return (
+                <div className="dg-lb-breakdown">
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                    {rows.map(r => (
+                      <span
+                        key={r.word}
+                        className={`wh-found-chip${r.unique ? ' wh-found-only' : ''}`}
+                        title={r.unique ? 'Nobody else found this one' : undefined}
+                      >
+                        {r.word}
+                      </span>
+                    ))}
+                  </div>
+                  {/* Purple means nothing unless it is said once. */}
+                  {mine > 0 && (
+                    <div style={{ marginTop: 8, fontSize: '0.66rem', color: 'rgba(255,255,255,0.45)' }}>
+                      <span className="wh-found-chip wh-found-only wh-found-key">A word</span>
+                      {' '}nobody else found — {mine} of {rows.length}.
+                    </div>
+                  )}
                 </div>
-              </div>
-            )}
+              );
+            })()}
           </div>
         );
       })}

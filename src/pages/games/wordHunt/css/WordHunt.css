@@ -217,6 +217,30 @@
 .wh-found-chip.big { font-size: 0.85rem; }
 .wh-found-chip small { color: #16a34a; font-weight: 700; margin-left: 2px; }
 
+/**
+ * A word nobody else on the board found.
+ *
+ * Purple rather than a brighter green because green already means "found" on
+ * every other chip in this game, and a second green would read as more of the
+ * same thing. This is a different kind of fact.
+ *
+ * The dark ink on a light purple is deliberate: these chips sit on a white
+ * background in the found list, so a purple-on-purple chip would be the one
+ * thing on the row nobody can read.
+ */
+.wh-found-chip.wh-found-only {
+  background: #e9d5ff;
+  color: #4c1d95;
+  box-shadow: inset 0 0 0 1px rgba(124, 58, 237, 0.55);
+}
+
+/* The same chip shrunk into the line of text that explains it. */
+.wh-found-chip.wh-found-key {
+  padding: 1px 7px;
+  font-size: 0.62rem;
+  vertical-align: middle;
+}
+
 .wh-results-words {
   display: flex;
   flex-wrap: wrap;
