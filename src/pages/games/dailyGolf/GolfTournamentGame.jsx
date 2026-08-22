@@ -302,11 +302,15 @@ export default function GolfTournamentGame() {
              * "3 of 5" over four visible names is the shape that bug takes.
              */
             const played = postedCount(scores);
-            // The cut line is only meaningful on Round 1 (half go through) and
-            // Round 2 (two do). The championship has no line, it has a winner.
-            const cutAfter = r.n === 1 ? survivorCount(played)
-              : r.n === 2 ? Math.min(2, played)
-              : null;
+            /**
+             * THE LINE IS DRAWN WHERE THE CUT ACTUALLY FALLS, which is why it
+             * is asked of qualifiersFrom rather than worked out again here.
+             * Ties on the line all go through, so the real number is not
+             * always half — and a board drawing the line at half while the
+             * bracket sent four through would be the screen and the model
+             * telling a player two different things about their week.
+             */
+            const cutAfter = r.n === 3 ? null : qualifiersFrom(r.n, scores).length;
             return (
               <div key={r.n} className="dg-result-card" style={{ marginBottom: 10 }}>
                 <button
@@ -331,8 +335,8 @@ export default function GolfTournamentGame() {
                     {r.n < 3 && played > 0 && (
                       <div style={{ fontSize: '0.7rem', opacity: 0.5, marginTop: 8 }}>
                         {r.n === 1
-                          ? `Half the field goes through — ${cutAfter} of ${played}.`
-                          : 'The top two play the championship.'}
+                          ? `Half the field goes through — ${cutAfter} of ${played}${cutAfter > survivorCount(played) ? ', ties included' : ''}.`
+                          : `The top two play the championship${cutAfter > 2 ? ', and everyone tied with them' : ''}.`}
                       </div>
                     )}
                   </div>

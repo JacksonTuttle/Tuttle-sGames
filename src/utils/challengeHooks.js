@@ -22,6 +22,7 @@
  * them, so the two cannot drift apart.
  */
 import { bumpChallenge } from './challengeProgress';
+import { todayDateStr } from './dailyGolf';
 
 /**
  * One finished golf hole, scored (not practice). `diff` is strokes relative
@@ -38,10 +39,78 @@ export function reportGolfHole(uid, diff) {
   if (diff <= -3) bumpChallenge(uid, 'golfAlbatross', 1);
 }
 
-/** A completed round of golf, daily or weekly. */
+/**
+ * A completed round of golf — the daily, the weekly course, or a tournament
+ * round. EVERY finished round, whatever it scored.
+ *
+ * It used to be called from inside the weekly "did this beat your best?"
+ * branch, which made "finish a round of golf" quietly mean "finish your best
+ * round yet" — so once somebody's best got good, an afternoon of golf moved
+ * the bar not at all. What decides now is roundFinishPlan, which answers that
+ * question apart from the scoreboard's.
+ */
 export function reportGolfRound(uid) {
   bumpChallenge(uid, 'golfRounds', 1);
 }
+
+/**
+ * ── FOR-FUN HOLES ADD UP TO ROUNDS ──────────────────────────────────────────
+ *
+ * The for-fun mode deals five holes at a time and is unlimited, so it is not
+ * a round and never was: it pays coins per hole against a daily cap and posts
+ * no card anywhere. But somebody who plays eighteen of them has played
+ * eighteen holes of golf, and being told that counts for nothing is what
+ * "golf isn't counting towards the challenges" meant.
+ *
+ * So they are TALLIED, and every eighteen becomes one round.
+ *
+ * THE TALLY IS PER DAY, AND PER DEVICE. Per day because the challenges it
+ * feeds reset at Central midnight and a remainder carried over would hand out
+ * a cheap round the next morning. Per device because localStorage is where it
+ * lives — this is a counter of holes, not a score, and the alternative is a
+ * Firestore write on every for-fun hole to store a number that is thrown away
+ * seventeen times out of eighteen.
+ *
+ * Per-hole challenges — holes, pars, birdies — still only count in scored
+ * golf. That is unchanged and deliberate: this converts for-fun play into the
+ * one thing it genuinely is, a quantity of golf, and nothing more.
+ */
+export const FUN_HOLES_PER_ROUND = 18;
+
+const FUN_TALLY_KEY = 'golf_fun_hole_tally';
+
+function readFunTally(date) {
+  try {
+    const raw = JSON.parse(localStorage.getItem(FUN_TALLY_KEY) || 'null');
+    // A tally from another day is not a tally, it is yesterday's leftovers.
+    return raw && raw.date === date ? Math.max(0, Number(raw.holes) || 0) : 0;
+  } catch { return 0; }
+}
+
+function writeFunTally(date, holes) {
+  // Private mode, a full quota, an embedded browser. A challenge counter must
+  // never be able to break a golf hole, so a tally that cannot be kept is
+  // simply a tally that is not kept.
+  try {
+    localStorage.setItem(FUN_TALLY_KEY, JSON.stringify({ date, holes }));
+  } catch { /* not worth a hole */ }
+}
+
+/**
+ * One finished for-fun hole. Returns how many rounds it just completed —
+ * normally 0, and 1 on every eighteenth.
+ */
+export function reportFunGolfHole(uid, date = todayDateStr()) {
+  const tally = readFunTally(date) + 1;
+  const rounds = Math.floor(tally / FUN_HOLES_PER_ROUND);
+  writeFunTally(date, tally % FUN_HOLES_PER_ROUND);
+  if (rounds > 0) bumpChallenge(uid, 'golfRounds', rounds);
+  return rounds;
+}
+
+/** How many for-fun holes are banked towards the next round, for the screen
+ *  to show. Reading it must never disturb it. */
+export const funHolesBanked = (date = todayDateStr()) => readFunTally(date);
 
 /** A finished Word Hunt round, on either board. */
 export function reportWordHuntRound(uid, points, found = []) {

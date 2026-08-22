@@ -317,10 +317,35 @@ export function standingsFor(scores) {
  * has no survivors, and the tournament ends with whatever the previous round
  * decided.
  */
+/**
+ * ── THE LINE, AND EVERYONE LEVEL WITH IT ───────────────────────────────────
+ *
+ * `keep` is where the cut would fall on count alone. Anybody TIED WITH THE
+ * LAST PLAYER INSIDE IT comes through too.
+ *
+ * This used to slice at `keep` exactly, and the order within a tie is settled
+ * by who posted first — so with seven players and two of them level on the
+ * line, one went through to the next round and the other went home over a
+ * timestamp. Neither had been beaten by the other. Real golf cuts this way for
+ * the same reason: a tie is not a result, and the tiebreak that was available
+ * here ("you uploaded sooner") is not one anybody played for.
+ *
+ * It means a round can send MORE than half through, and that is the intended
+ * cost — three players level on the line all survive. It can never send fewer.
+ */
+function throughWithTies(table, keep) {
+  const n = Math.max(0, Math.min(keep, table.length));
+  if (n === 0 || n >= table.length) return table.slice(0, n);
+  const lastIn = table[n - 1].totalStrokes;
+  let end = n;
+  while (end < table.length && table[end].totalStrokes === lastIn) end += 1;
+  return table.slice(0, end);
+}
+
 export function qualifiersFrom(roundNumber, scores) {
   const table = standingsFor(scores);
-  if (roundNumber === 1) return table.slice(0, survivorCount(table.length));
-  if (roundNumber === 2) return table.slice(0, Math.min(FINALISTS, table.length));
+  if (roundNumber === 1) return throughWithTies(table, survivorCount(table.length));
+  if (roundNumber === 2) return throughWithTies(table, Math.min(FINALISTS, table.length));
   return table;
 }
 

@@ -13,7 +13,7 @@ import {
   awardFunGolfHole, fetchGolfFunEarnedToday, getFunHoles,
 } from '../../../utils/dailyGolf';
 import { setActiveGame, clearActiveGame } from '../../../utils/friends';
-import { reportGolfHole, reportGolfRound } from '../../../utils/challengeHooks';
+import { reportGolfHole, reportGolfRound, reportFunGolfHole } from '../../../utils/challengeHooks';
 import { standingLine } from '../../../utils/standings';
 import { fetchEquipped, fetchRetryState, spendRetryToken } from '../../../utils/shop';
 import DailyGolfScene from './DailyGolfScene';
@@ -467,6 +467,10 @@ export default function DailyGolfGame({ startInFun = false }) {
           setHoleCoins(paid);
           setFunEarnedToday(earnedToday);
         });
+        // Eighteen of these make a round. The mode deals five at a time, so
+        // the tally has to outlive the round it was played in — see
+        // reportFunGolfHole, which keeps it for the day.
+        reportFunGolfHole(user.uid);
       }
       return;
     }

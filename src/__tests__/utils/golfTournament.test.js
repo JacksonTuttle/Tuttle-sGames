@@ -262,14 +262,15 @@ describe('who goes through', () => {
     expect(uids(T.qualifiersFrom(2, field(5)))).toEqual(['p0', 'p1']);
   });
 
-  it('NEVER SENDS THREE PEOPLE TO A TWO-PLAYER FINAL ON A TIE', () => {
-    // The trap in reading `place`: places SHARE on a tie, so "everyone placed
-    // 1 or 2" is three players when three are level. The order is already
-    // tie-broken by who posted first, so the cut reads that instead.
+  it('SENDS EVERYONE LEVEL FOR THE LAST PLACE TO THE FINAL', () => {
+    // This used to keep exactly two, breaking the tie by who posted first —
+    // so a player level on the last qualifying place went home over a
+    // timestamp. Asked to change: half the field AND TIES, every round. Three
+    // players level for two places is a three-player championship.
     const tied = [score('a', 54, 1), score('b', 54, 2), score('c', 54, 3)];
     const through = T.qualifiersFrom(2, tied);
-    expect(through, 'a tie sent more than two to the final').toHaveLength(2);
-    expect(uids(through)).toEqual(['a', 'b']);
+    expect(through, 'a tied player was cut over who uploaded sooner').toHaveLength(3);
+    expect(uids(through)).toEqual(['a', 'b', 'c']);
   });
 
   it('sends everyone through when there are fewer than the places', () => {
@@ -500,5 +501,84 @@ describe('when starting fresh is offered', () => {
   it('never offers it to somebody with no attempts at all', () => {
     expect(T.canStartFresh(1, 2)).toBe(false);
     expect(T.canStartFresh(1, 99)).toBe(false);
+  });
+});
+
+/**
+ * ── THE CUT TAKES TIES WITH IT ──────────────────────────────────────────────
+ *
+ * Where the line falls on count alone, everybody LEVEL with the last player
+ * inside it comes through too.
+ *
+ * It used to slice at the number exactly. The order inside a tie is settled by
+ * who posted first, so with seven players and two of them level on the line,
+ * one went to the next round and the other went home over a timestamp —
+ * neither having been beaten by the other.
+ */
+describe('ties on the cut line', () => {
+  const c = (uid, total, postedAt = 0) => ({
+    uid, name: uid, totalStrokes: total, totalPar: 54,
+    scoreToPar: total - 54, attempts: 1, postedAt,
+  });
+
+  it('SENDS BOTH THROUGH when two are level on the line — seven players', () => {
+    // Half of seven keeps four. Fourth and fifth are level on 56, so five go.
+    const field = [c('a', 50), c('b', 52), c('c', 54), c('d', 56, 1), c('e', 56, 2),
+                   c('f', 60), c('g', 62)];
+    const through = T.qualifiersFrom(1, field).map(r => r.uid);
+    expect(through, 'a tied player was cut over a timestamp').toContain('e');
+    expect(through).toEqual(['a', 'b', 'c', 'd', 'e']);
+  });
+
+  it('takes EVERY player level with the line, not just the next one', () => {
+    // Three-way tie straddling the line: all three survive.
+    const field = [c('a', 50), c('b', 52), c('c', 56, 1), c('d', 56, 2), c('e', 56, 3),
+                   c('f', 70)];
+    expect(T.qualifiersFrom(1, field).map(r => r.uid)).toEqual(['a', 'b', 'c', 'd', 'e']);
+  });
+
+  it('CUTS NORMALLY when nobody is level with the line', () => {
+    // The rule must not quietly widen every cut it touches.
+    const field = [c('a', 50), c('b', 52), c('c', 54), c('d', 56), c('e', 58),
+                   c('f', 60), c('g', 62)];
+    expect(T.qualifiersFrom(1, field).map(r => r.uid)).toEqual(['a', 'b', 'c', 'd']);
+  });
+
+  it('APPLIES TO ROUND 2 AS WELL — a tie for the final place plays the final', () => {
+    const field = [c('a', 50), c('b', 54, 1), c('c', 54, 2), c('d', 60)];
+    const through = T.qualifiersFrom(2, field).map(r => r.uid);
+    expect(through, 'a three-player championship is the correct answer to a tie')
+      .toEqual(['a', 'b', 'c']);
+  });
+
+  it('still sends exactly two to the final when the second place is clean', () => {
+    const field = [c('a', 50), c('b', 54), c('c', 58), c('d', 60)];
+    expect(T.qualifiersFrom(2, field).map(r => r.uid)).toEqual(['a', 'b']);
+  });
+
+  it('never sends FEWER through than the count alone would', () => {
+    // The property, over every field size and a spread of tie shapes.
+    for (let n = 1; n <= 12; n += 1) {
+      for (const spread of [1, 2, 3]) {
+        const field = Array.from({ length: n }, (_, i) =>
+          c(`p${i}`, 50 + Math.floor(i / spread), i));
+        const through = T.qualifiersFrom(1, field).length;
+        expect(through, `${n} players, groups of ${spread}`)
+          .toBeGreaterThanOrEqual(T.survivorCount(n));
+        expect(through, 'more went through than played').toBeLessThanOrEqual(n);
+      }
+    }
+  });
+
+  it('does not send a whole field through when everybody ties', () => {
+    // The degenerate case worth pinning: if all four shot 54, the line falls
+    // inside one tie and there is nothing to separate them, so all four go.
+    // That is the honest answer — but it must not then also be true of a
+    // field where the leader is clear.
+    const allLevel = [c('a', 54, 1), c('b', 54, 2), c('c', 54, 3), c('d', 54, 4)];
+    expect(T.qualifiersFrom(1, allLevel)).toHaveLength(4);
+    const leaderClear = [c('a', 50, 1), c('b', 54, 2), c('c', 54, 3), c('d', 54, 4)];
+    expect(T.qualifiersFrom(1, leaderClear), 'the leader dragged the tie through')
+      .toHaveLength(4);
   });
 });

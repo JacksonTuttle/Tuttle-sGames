@@ -30,6 +30,7 @@ import './css/DailyGolf.css';
 import { CLUBS, updateFlying, updateRolling, checkCup, autoSelectClub } from './utils/physics';
 import { windArrow, chipClass, holeYards, roundWord, coinsForDiff, shiftWeek } from './utils/scoring';
 import { saveProgress, loadProgress, clearProgress } from './utils/persistence';
+import { roundFinishPlan } from './utils/roundFinish';
 import Leaderboard from './components/Leaderboard';
 import {
   roundByNumber, attemptsFor, holesForRound, playStatus, hasCard, canStartFresh,
@@ -531,17 +532,21 @@ export default function WeeklyGolfGame({ tour = null, onLeave = null }) {
       const totalStrokes = completed.reduce((a, b) => a + b, 0);
       const totalPar     = weekHoles.reduce((a, h) => a + h.par, 0);
       /**
-       * A TOURNAMENT ROUND IS ALWAYS POSTED, even when it is worse.
+       * WHAT A FINISHED ROUND MEANS is worked out in one place — see
+       * roundFinish.js — because the two questions it answers were being
+       * answered by one `if`, and the wrong one won.
        *
-       * That is the whole difference from the weekly course, where a
-       * non-improving round is simply not written. Here an attempt is a
-       * limited thing: the card keeps the better score and the attempt count
-       * goes up regardless, because a bad round you are allowed to discard is
-       * an unlimited round.
+       * A TOURNAMENT ROUND IS ALWAYS POSTED, even when it is worse: the
+       * attempt is spent either way and the card keeps the better score. The
+       * weekly board stores only an improvement. And EVERY finished round
+       * counts towards a challenge, which is the part that was broken — it sat
+       * inside the weekly improvement branch, so "finish a round of golf"
+       * silently meant "finish your best round yet".
        */
-      if (tour) {
-        reportGolfRound(user.uid);
-        setBeatBest(myBest == null || totalStrokes < myBest.totalStrokes);
+      const plan = roundFinishPlan({ tour: !!tour, myBest, totalStrokes });
+      if (plan.countsAsRound) reportGolfRound(user.uid);
+      setBeatBest(plan.beatBest);
+      if (plan.postsTournamentCard) {
         postRound({
           uid: user.uid,
           name: user.displayName || 'Player',
@@ -556,9 +561,7 @@ export default function WeeklyGolfGame({ tour = null, onLeave = null }) {
             setMyBest({ totalStrokes, holeStrokes: completed, totalPar, scoreToPar: totalStrokes - totalPar });
           }
         }).catch((e) => { console.error('Tournament round submit failed:', e); setSubmitError(true); });
-      } else if (myBest == null || totalStrokes < myBest.totalStrokes) {
-        setBeatBest(true);
-        reportGolfRound(user.uid);
+      } else if (plan.submitsWeeklyBest) {
         submitWeeklyGolfScore({
           uid: user.uid,
           name: user.displayName || 'Player',
