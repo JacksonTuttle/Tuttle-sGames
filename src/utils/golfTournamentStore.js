@@ -18,25 +18,30 @@
  * the prize. So neither is enforced by a rule, and pretending otherwise would
  * be worse than saying so.
  *
- * WHAT BOUNDS THE FORGERY INSTEAD, for now, is that NO COINS MOVE FROM HERE AT
- * ALL. The prize is announced and handed over by an admin — see prizeOwed at
- * the bottom of this file for why, which is a Firestore expression ceiling
- * rather than a decision. A player who fakes their way into a championship
- * they were cut from wins a line on a board that everybody else can read, next
- * to the scores of the people who actually played.
+ * WHAT BOUNDS THE FORGERY INSTEAD is the same thing that bounds every other
+ * placement payout in this app: a WATERMARK on the player's own document,
+ * which only ever moves forward, so a tournament can be settled once and never
+ * again. See settleTournamentPrizes at the bottom of this file, and the note
+ * beside its clause in firestore.rules — that clause is deliberately the
+ * leanest in the dispatcher, because the ordinary placement shape was written
+ * first, measured, and found to tip users/{uid} over Firestore's
+ * 1000-expression budget.
  *
- * When there is room for a payout clause, this is where it goes, and the rest
- * of the file does not change.
+ * A player who fakes their way into a championship they were cut from wins a
+ * line on a board that everybody else can read, next to the scores of the
+ * people who actually played.
  */
 import {
   doc, collection, query, where, limit,
-  getDoc, getDocs, onSnapshot, setDoc, updateDoc, serverTimestamp,
+  getDoc, getDocs, onSnapshot, setDoc, updateDoc, increment, serverTimestamp,
 } from 'firebase/firestore';
 import { db } from '../firebase';
 import { isGuest } from './guest';
+import { logCoins } from './coinLog';
 import { todayDateStr } from './dailyGolf';
 import {
-  tournamentIdFor, roundOn, attemptsFor, qualifiersFrom, resultFor, PRIZES, CUT_PRIZE,
+  tournamentIdFor, roundOn, attemptsFor, qualifiersFrom, resultFor, prizeForPlayer,
+  previousTournamentId, PRIZES, CUT_PRIZE,
 } from './golfTournament';
 
 const COL = 'golfTournamentScores';
@@ -297,3 +302,108 @@ export function prizeOwed(result) {
 }
 
 export { tournamentIdFor, roundOn };
+
+/**
+ * ── PAYING THE PRIZES ───────────────────────────────────────────────────────
+ *
+ * The tournament used to announce what it owed and leave an admin to hand it
+ * over, because `users/{uid}` had no room for a payout clause. It has one now
+ * — the leanest branch in that dispatcher, and the note beside it in
+ * firestore.rules says exactly what had to be given up to fit.
+ *
+ * SAME SHAPE AS EVERY OTHER PLACEMENT IN THIS APP: a watermark on the player's
+ * own document says which tournaments have been settled, and this catches up
+ * everything newer. That is what makes a prize payable exactly once — not a
+ * flag on the tournament, which every player shares, but a mark on the player,
+ * which only they can advance.
+ *
+ * ONE TOURNAMENT PER WRITE. The rule caps a single credit at what one
+ * tournament can owe one player, so the cap is only a real bound if a write
+ * never covers two. Stretches that owe nothing are skipped in a single
+ * watermark-only write rather than one write per empty tournament.
+ *
+ * NOTHING HERE THROWS. A prize that fails to pay must not take the hub down
+ * with it — the tournament is still readable, and the next visit tries again
+ * because the watermark did not move.
+ */
+
+/** How far back a returning player is caught up. Eight tournaments is most of
+ *  a month at three days each; past that the coins are gone, which is the same
+ *  bargain every other placement in this app makes. */
+const MAX_CATCHUP = 8;
+
+/** The finished tournaments this player has not been paid for, oldest first. */
+function unpaidSince(through, today) {
+  const out = [];
+  // The one running now has not finished, so the newest settleable is the one
+  // before it.
+  let id = previousTournamentId(tournamentIdFor(today));
+  while (id && id > through && out.length < MAX_CATCHUP) {
+    out.unshift(id);
+    id = previousTournamentId(id);
+  }
+  return out;
+}
+
+export async function settleTournamentPrizes(uid, today = todayStr()) {
+  if (!uid || isGuest()) return null;
+  try {
+    const userRef = doc(db, 'users', uid);
+    const snap = await getDoc(userRef);
+    const through = snap.exists() ? String(snap.data().tourPlacementsThrough || '') : '';
+    const pending = unpaidSince(through, today);
+    if (!pending.length) return null;
+
+    const earned = { wins: 0, seconds: 0, cuts: 0, thirds: 0, coins: 0 };
+    // What the watermark on the document actually says, as this goes along.
+    let writtenThrough = through;
+
+    for (const id of pending) {
+      const [r1, r2, final] = await Promise.all([1, 2, 3].map(r => fetchRound(id, r)));
+      const result = resultFor({ r1, r2, final });
+      const owed = prizeForPlayer(uid, result);
+      if (owed > 0) {
+        await updateDoc(userRef, {
+          coins: increment(owed),
+          tourPlacementsThrough: id,
+        });
+        const won = result.winner?.uid === uid;
+        const second = !won && result.runnerUp?.uid === uid;
+        const cut = (result.cutMade || []).some(p => p.uid === uid);
+        if (won) earned.wins += 1;
+        else if (second) earned.seconds += 1;
+        if (cut) earned.cuts += 1;
+        earned.coins += owed;
+        writtenThrough = id;
+        // Every faucet in this app is logged, and this is one — see
+        // coinLogCoverage, which fails the build for a file that moves coins
+        // without saying so.
+        logCoins({
+          uid,
+          source: 'placement',
+          amount: owed,
+          detail: `Golf Tournament ${id} — ${[
+            won && 'won it', second && 'runner-up', cut && 'made the cut',
+          ].filter(Boolean).join(' + ')}`,
+        });
+      }
+    }
+
+    /**
+     * The tail that owed nothing.
+     *
+     * Every tournament this player did not place in leaves the watermark where
+     * it was, so without this they are read again on every visit forever. One
+     * write with no coins in it moves the mark past the lot.
+     */
+    const newest = pending[pending.length - 1];
+    if (writtenThrough !== newest) {
+      await updateDoc(userRef, { coins: increment(0), tourPlacementsThrough: newest });
+    }
+
+    return earned.coins > 0 ? earned : null;
+  } catch (e) {
+    console.error('tournament prize settle failed:', e);
+    return null;
+  }
+}

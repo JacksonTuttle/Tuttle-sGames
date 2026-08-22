@@ -8,6 +8,7 @@ import DailyChallenges from "../components/DailyChallenges";
 import { can, isGuest } from "../utils/guest";
 import GuestUpsell from "../components/GuestUpsell";
 import { settleDailyPlacements, settleWeeklyPlacements } from "../utils/dailyGolf";
+import { settleTournamentPrizes } from "../utils/golfTournamentStore";
 import { settleDailyRacerPlacements } from "../utils/dailyRacer";
 import { settleDailyWordHuntPlacements } from "../utils/dailyWordHunt";
 import "./css/GamesPage.css";
@@ -19,18 +20,27 @@ const PLACEMENT_GAMES = [
   { key: 'weeklyGolf', label: 'Weekly Golf', settle: settleWeeklyPlacements },
   { key: 'dailyRacer', label: 'Daily Racer', settle: settleDailyRacerPlacements },
   { key: 'dailyWordHunt', label: 'Word Hunt', settle: settleDailyWordHuntPlacements },
+  // The tournament pays here rather than on its own hub, so a player who has
+  // not opened the golf menu in three days still gets told. It is the only
+  // one of these that also pays for MAKING THE CUT, which is why the summary
+  // below knows about a fourth kind of placement.
+  { key: 'golfTournament', label: 'Golf Tournament', settle: settleTournamentPrizes },
 ];
 
 /** "winning twice, 2nd place once" — plain-language placement recap, with
  *  zero-count placements skipped. Pairs with the game's own label to read
  *  as e.g. "You won 1,250 coins for winning Daily Golf twice, 2nd place
  *  in Daily Golf once". */
-function placementSummary({ wins, seconds, thirds }) {
+function placementSummary({ wins, seconds, thirds, cuts }) {
   const times = (n) => (n === 1 ? 'once' : n === 2 ? 'twice' : `${n}×`);
   const parts = [];
   if (wins)    parts.push(`🥇 winning ${times(wins)}`);
   if (seconds) parts.push(`🥈 2nd place ${times(seconds)}`);
   if (thirds)  parts.push(`🥉 3rd place ${times(thirds)}`);
+  // Only the tournament pays for this, and it is not a placing — a player can
+  // make the cut and win, so it reads alongside the others rather than
+  // instead of them.
+  if (cuts)    parts.push(`⛳ making the cut ${times(cuts)}`);
   return parts.join(', ');
 }
 

@@ -184,3 +184,98 @@ describe('the attempt limit itself', () => {
     expect(await tryUpdate(as(ME), 1, { ...card(80), attempts: 2 })).toBe('denied');
   });
 });
+
+/**
+ * ── THE PAYOUT ──────────────────────────────────────────────────────────────
+ *
+ * The tournament pays itself now. This is the clause that lets it, and it is
+ * the leanest branch in the users/{uid} dispatcher on purpose — the ordinary
+ * placement shape was written first and MEASURED, and it tipped that document
+ * over Firestore's 1000-expression budget, which showed up as the marketplace
+ * escrow write failing.
+ *
+ * So what is left has to carry the weight: the watermark must strictly
+ * advance, and the credit is capped at what one tournament can owe one player.
+ * Both are tested here, along with everything the branch must refuse.
+ */
+describe('paying a tournament prize', () => {
+  const PLAYER = 'player1';
+  const seedUser = (data) => env.withSecurityRulesDisabled(
+    (ctx) => setDoc(doc(ctx.firestore(), 'users', PLAYER), data));
+  const tryPay = async (payload, uid = PLAYER) => {
+    try { await updateDoc(doc(as(uid), 'users', PLAYER), payload); return 'allowed'; }
+    catch { return 'denied'; }
+  };
+
+  it('PAYS THE CHAMPIONSHIP AND THE CUT TOGETHER', async () => {
+    // 250,000 + 10,000 — the most one tournament can owe one player, and the
+    // exact number the cap is set to.
+    await seedUser({ coins: 500, tourPlacementsThrough: '2026-08-21' });
+    expect(await tryPay({ coins: 260500, tourPlacementsThrough: '2026-08-24' }))
+      .toBe('allowed');
+  });
+
+  it('pays a cut on its own', async () => {
+    await seedUser({ coins: 500, tourPlacementsThrough: '2026-08-21' });
+    expect(await tryPay({ coins: 10500, tourPlacementsThrough: '2026-08-24' }))
+      .toBe('allowed');
+  });
+
+  it('lets the watermark move with no coins, for a tournament that owed nothing', async () => {
+    await seedUser({ coins: 500, tourPlacementsThrough: '2026-08-21' });
+    expect(await tryPay({ coins: 500, tourPlacementsThrough: '2026-08-27' }))
+      .toBe('allowed');
+  });
+
+  it('REFUSES A REPLAY OF THE SAME TOURNAMENT', async () => {
+    // Paying yourself the same tournament twice, which is what the watermark
+    // exists to stop.
+    //
+    // NOT A TEST OF THIS CLAUSE, and it took a sabotage run to find that out:
+    // delete the watermark condition entirely and this still passes. Writing a
+    // field its existing value leaves `coins` as the only affected key, which
+    // makes other branches of the dispatcher eligible, and one of them errors
+    // on a document that is not there — and an error in a rule denies the
+    // request outright. The refusal is real and worth pinning; the reason for
+    // it is somewhere else. The clause's own guard is the case below.
+    await seedUser({ coins: 500, tourPlacementsThrough: '2026-08-24' });
+    expect(await tryPay({ coins: 260500, tourPlacementsThrough: '2026-08-24' }))
+      .toBe('denied');
+  });
+
+  it('REFUSES A WATERMARK THAT GOES BACKWARDS', async () => {
+    // Rewinding it would make every tournament payable again.
+    await seedUser({ coins: 500, tourPlacementsThrough: '2026-08-24' });
+    expect(await tryPay({ coins: 260500, tourPlacementsThrough: '2026-08-21' }))
+      .toBe('denied');
+  });
+
+  it('REFUSES MORE THAN ONE TOURNAMENT CAN OWE', async () => {
+    // The cap is only a real bound because the client settles one tournament
+    // per write. A write claiming two championships is refused.
+    await seedUser({ coins: 500, tourPlacementsThrough: '2026-08-21' });
+    expect(await tryPay({ coins: 500 + 260001, tourPlacementsThrough: '2026-08-24' }))
+      .toBe('denied');
+  });
+
+  it('refuses a payout into somebody else\'s document', async () => {
+    await seedUser({ coins: 500, tourPlacementsThrough: '2026-08-21' });
+    expect(await tryPay({ coins: 260500, tourPlacementsThrough: '2026-08-24' }, 'player2'))
+      .toBe('denied');
+  });
+
+  it('REFUSES SMUGGLING ANOTHER FIELD ALONG WITH IT', async () => {
+    // hasOnly is what stops this branch being a way to write anything else on
+    // the document while a legitimate prize is in flight.
+    await seedUser({ coins: 500, tourPlacementsThrough: '2026-08-21', bonusStreak: 1 });
+    expect(await tryPay({
+      coins: 10500, tourPlacementsThrough: '2026-08-24', bonusStreak: 99,
+    })).toBe('denied');
+  });
+
+  it('refuses taking coins away', async () => {
+    await seedUser({ coins: 500, tourPlacementsThrough: '2026-08-21' });
+    expect(await tryPay({ coins: 100, tourPlacementsThrough: '2026-08-24' }))
+      .toBe('denied');
+  });
+});

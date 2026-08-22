@@ -91,7 +91,9 @@ export default function GolfTournamentRules() {
         The cut prize is for <strong>getting through</strong>, not for playing
         Round 2 — qualify and it is yours whether or not you come back. The
         prizes stack, so the champion is paid for winning and for making the
-        cut. Prizes are handed out by an admin.
+        cut. Prizes are paid automatically — they land in your balance the
+        next time you open the app after the tournament finishes, with a
+        popup saying what you won.
       </p>
 
       <h3>Missed the cut?</h3>

@@ -142,7 +142,8 @@ describe('when a tournament is done', () => {
       expect(txt).toMatch(/250,000 coins/);
       expect(txt, 'the runner-up is not named or not paid').toMatch(/Dad/);
       expect(txt, 'no runner-up medal').toMatch(/🥈/);
-      expect(txt, 'it does not say who hands the prize over').toMatch(/admin/i);
+      expect(txt, 'it does not say how the prize reaches them')
+        .toMatch(/paid into your balance/i);
     });
   });
 

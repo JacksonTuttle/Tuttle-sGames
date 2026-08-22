@@ -237,7 +237,7 @@ export default function GolfTournamentGame() {
                 <PrizeRow key={p.uid} p={p} me={p.uid === user?.uid} />
               ))}
               <div style={{ fontSize: '0.68rem', opacity: 0.45, marginTop: 8 }}>
-                Prizes are handed out by an admin.
+                Prizes are paid into your balance the next time you open the app.
               </div>
             </div>
           )}
@@ -269,7 +269,7 @@ export default function GolfTournamentGame() {
               ))}
               {owed.length > 0 && (
                 <div style={{ fontSize: '0.68rem', opacity: 0.45, marginTop: 8 }}>
-                  Prizes are handed out by an admin.
+                  Prizes are paid into your balance the next time you open the app.
                 </div>
               )}
             </div>

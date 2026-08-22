@@ -38,6 +38,7 @@ service cloud.firestore {
               'weeklyGolfWins', 'weeklyGolfRunnerUps', 'weeklyGolfThirds', 'weeklyGolfPlacementsThrough',
               'racerWins', 'racerRunnerUps', 'racerThirds', 'racerPlacementsThrough',
               'wordHuntWins', 'wordHuntRunnerUps', 'wordHuntThirds', 'wordHuntPlacementsThrough',
+              'tourPlacementsThrough',
               'bjLastSettledRound', 'bjBustRound', 'bjBustPaid', 'crapsLastRollAt', 'rouletteLastSpinAt',
               'slotsLastSpinAt', 'dgLastHoleAwardAt', 'whFunLastAwardAt',
               'whFunDate', 'whFunEarnedToday', 'dgFunDate', 'dgFunEarnedToday',
@@ -1552,6 +1553,33 @@ service cloud.firestore {
               && isValidMarketBuy(before, after))
         || (affected.hasOnly(['coins', 'mktRef', 'mktAt']) && mktCooled(before, after)
               && isValidMarketCollectCoins(before, after))
+        // THE GOLF TOURNAMENT — deliberately the leanest branch in this
+        // dispatcher. See the note above it in golfTournamentStore.js: the
+        // ordinary placement shape (three counters, exact payout arithmetic)
+        // was written first and MEASURED, and it tipped users/{uid} over
+        // Firestore's 1000-expression budget — the marketplace escrow write
+        // started failing, which is the same breakage this file has seen
+        // twice before. One branch in and one out fitted, so the cost had to
+        // come out of this branch rather than out of somebody else's.
+        //
+        // What is left is the two invariants that actually matter: the
+        // watermark must STRICTLY ADVANCE, so a tournament can be settled
+        // once and never again, and the credit is capped at what a single
+        // tournament can possibly owe one player — the championship plus the
+        // cut, which is the largest legal payout there is.
+        //
+        // WHAT THIS GIVES UP, said plainly: the rule no longer checks that
+        // the amount matches a real placement, so a crafted write could claim
+        // 260,000 for a tournament it lost. That is the same trust model as
+        // every other placement here — they are all self-reported, and what
+        // bounds them is the watermark rather than the arithmetic — but it is
+        // one clause weaker, and the number behind it is the biggest in the
+        // game. The client settles ONE tournament per write so the cap is a
+        // real bound rather than a formality.
+        || (affected.hasOnly(['tourPlacementsThrough', 'coins'])
+              && after.get('tourPlacementsThrough', '') > before.get('tourPlacementsThrough', '')
+              && after.get('coins', 100) - before.get('coins', 100) >= 0
+              && after.get('coins', 100) - before.get('coins', 100) <= 260000)
         ));
     }
 
