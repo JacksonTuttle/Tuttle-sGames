@@ -1,185 +1,485 @@
 # TuttlesGames
 
-A mobile-first multiplayer game platform built with React, Three.js and Firebase.
-Play card games against friends in real time, challenge an AI, or grind the
-brutal 3D **Daily Golf** course — all from your phone at
-[tuttlesgames.com](https://tuttlesgames.com).
+**[tuttlesgames.com](https://tuttlesgames.com)**
 
-## Games
+A dozen games, one coin economy, and no backend.
 
-### Daily Golf (3D)
-A daily mini-golf challenge rendered in Three.js. Everyone plays the **same 3
-holes each day** (seeded by the date); one official round per day, then the
-global leaderboard settles it.
+TuttlesGames is a phone-first arcade: 3D mini golf, a word game, two racing
+modes, two idle games, two card games and a small casino — all sharing one
+currency, one friends list, one set of daily challenges and one leaderboard
+convention. It's a React app talking straight to Firestore. There is no
+server, no cloud function, and nothing that runs on a schedule. Everything
+that looks like it happened overnight was actually *derived from the date* the
+moment you opened the app.
 
-- **110-hole course pool**, par 3–5 only, tuned to the real ball physics: max
-  driver carry is ~305 units, so par-4+ cups are provably unreachable in one
-  shot (a test suite enforces this for every hole)
-- **Hazards & gimmicks** — water, bunkers, OB trees, wind that curves flight,
-  one-way **teleporters**, conveyor **speed boosts**, **bounce pads**, and
-  floating **elevated platforms**
-- **Scoring** — full tour vocabulary from Condor (−4) to Double Bogey, with
-  tour-style tie ranks (T1, T2, …) on the leaderboard
-- **Leaderboards** — Global and Friends tabs, browsable back through previous
-  days, with live-resolved names/photos and a Founder badge
-- **Stats** — rounds played, best round, daily Wins / Runner-ups / Thirds
-- Admins can swap the day's course (synced to all players via Firestore),
-  reset scores, play any hole, and rename players
+That single constraint — **no server** — is the reason for most of the design
+decisions in this repository, and the rest of this document is largely about
+what it costs and how it's paid for.
 
-### Golf (card game)
-A 6-card game where the goal is the **lowest score**. Cards sit in a 3×2 grid;
-matching cards in a column cancel to zero. Knocking ends the round — but the
-**Curt Rule** stacks +10 penalties on a knocker who gets beaten.
+---
 
-### Five Crowns (card game)
-An 11-round rummy variant on a 116-card, 5-suit deck. Each round deals more
-cards and shifts the wild rank; build books and runs and go out cheap. A live
-"Sitting at" readout shows what your hand would score right now.
+## Table of contents
 
-### Blackjack *(test mode)*
-A single persistent 6-seat table, AI-filled until humans sit down. Coin
-economy with a daily bonus, chip betting, and Perfect Pairs / 21+3 /
-Insurance side bets. The table drives itself transactionally — no host needed.
+- [The games](#the-games)
+- [The platform around them](#the-platform-around-them)
+- [How it's built](#how-its-built)
+- [The no-server problem](#the-no-server-problem)
+- [Firestore as the entire backend](#firestore-as-the-entire-backend)
+- [The `users/{uid}` expression budget](#the-usersuid-expression-budget)
+- [Trust boundaries: what actually holds](#trust-boundaries-what-actually-holds)
+- [Testing](#testing)
+- [Running it](#running-it)
+- [Deploying](#deploying)
+- [Project layout](#project-layout)
 
-**Shared multiplayer features (Golf & Five Crowns)**
-- Real-time rooms over Firestore snapshots (no polling), 6-character join codes
-- Up to 8 players; host can add up to 6 AI opponents (Easy/Medium/Hard) and
-  kick AI seats from the lobby to free them for humans
-- Disconnected players are replaced by AI and can reconnect mid-game;
-  host migration if the host leaves
-- Lobby chat, friend invites, ready-up flow, win streaks
+---
 
-**Platform features**
-- Friends system (6-char friend codes, requests, DMs, game invites)
-- Per-game rules available in-game via the "?" button
-- App-wide sound toggle (synthesized Web Audio effects — no audio files)
-- Admin controls: per-game rollout status (enabled / test / hidden), beta users
+## The games
 
-## Tech Stack
+### ⛳ Golf — 3D mini golf
 
-| Layer | Library |
+The biggest thing here, and four modes on one course engine.
+
+| Mode | What it is |
+|---|---|
+| **Daily** | 5 holes, the same 5 for everybody, one official attempt. Top three split placement coins the next day. |
+| **Weekly** | An 18-hole course that stands all week. Replay it as often as you like; your best round is the one that counts. |
+| **Tournament** | A three-round knockout, a round a day, a new one every three days. Everyone who enters plays Round 1, **half the field and everyone tied on the line** goes through, the survivors play Round 2, and the top two play a championship. Two attempts a round — three in the championship — and no free re-roll: making the cut pays 10,000 on its own. |
+| **Play for fun** | A fresh course, unlimited, nothing recorded. Coins are capped per day so it can't out-earn everything else. |
+
+- A **260-hole pool**, par 3–5 only, tuned to the actual ball physics. Maximum
+  driver carry is ~305 units, so a par-4 cup is *provably* unreachable in one
+  shot — and a test proves it, hole by hole, for all 260.
+- Water, bunkers, out-of-bounds trees, wind that curves flight, one-way
+  teleporters, conveyor speed boosts, bounce pads and floating platforms.
+- Full tour vocabulary from Condor (−4) to Double Bogey, with tour-style tie
+  ranks (T1, T2, …).
+- Global and Friends leaderboards, browsable back through previous days.
+
+### 🔤 Word Hunt
+
+A 90-second board. Drag through adjacent tiles — diagonals count — to spell
+3+ letter words. Scoring doubles per letter: 3 letters = 100, 4 = 200, 5 =
+400, and up. **Daily** is one official attempt on the same seeded board as
+everyone else; **For Fun** is a fresh random board as often as you want.
+
+The leaderboard expands each player's words biggest-first, and marks in purple
+any word **nobody else found**.
+
+### 🏎️ Racing
+
+- **Daily Time Trial** — one track a day from a **118-track pool**, one
+  official run, plus practice runs against a ghost car recorded from the day's
+  fastest lap.
+- **Grand Prix** — real-time multiplayer racing against friends, bumping
+  included, or against AI.
+
+Tracks are authored as Trackmania-style segment recipes (`straight`, `turn`)
+and compiled into a centreline the physics and the renderer share. The compiler
+closes every lap into a real circuit itself, using a **Dubins path** — the
+shortest route between two poses with a bounded turn radius — so the connector
+can never kink or curl its walls back over the road.
+
+### 🐢 Turtle Traveler Tycoon
+
+An idle game. Your turtle finds coins while the app is shut and goes on quests
+that take *real* hours — two, six, twelve. Upgrade his fortune, speed, shell
+and satchel; he brings back artifacts, hits milestones, and eventually earns a
+tiger to hunt with while you wait. A prestige loop resets him for permanent
+multipliers.
+
+Time is the server's, always: `serverTimestamp()` stamps the departure and the
+security rules refuse a claim before it's due. A player who changes their phone
+clock gets nothing.
+
+### ⚔️ Turtle Warfare
+
+Build a base on a grid, let its mines fill a treasury while you sleep, and let
+your walls and towers fight off whoever comes for it. Then go and take someone
+else's.
+
+The important design decision: **a raid can only ever reach the treasury**,
+and even a perfect one leaves half of it. Your coins from golf, the tables and
+the road aren't in this game at all. Losing buys you a shield — the worse your
+day goes, the more protected you are — which is what stops the weakest base
+being farmed all day by everybody.
+
+The battle sim (`utils/raid.js`) is a pure function of state and a tick:
+pathfinding, target selection, splash damage and defence fire, with nothing in
+it that touches React, Firestore or the clock. The screen draws whatever the
+state currently says.
+
+Both idle games open a **walkthrough by themselves** the first time you start
+fresh. Warfare's raid scene isn't a mockup — it's the real `RaidScreen`
+running the real sim against a real generated base, for free.
+
+### 🃏 Card games
+
+- **Golf (cards)** — six cards in a 3×2 grid, lowest score wins, columns that
+  match cancel to zero. Knocking ends the round, but the **Curt Rule** stacks
+  +10 on a knocker who gets beaten.
+- **Five Crowns** — an 11-round rummy variant on a 116-card, 5-suit deck. Each
+  round deals one more card and moves the wild rank. A live "Sitting at"
+  readout shows what your hand scores right now.
+
+Both play against AI (Easy/Medium/Hard) or in real-time rooms: 6-character
+join codes, up to 8 players, AI seats the host can add and kick, disconnected
+players replaced by AI and able to reconnect mid-game, host migration, lobby
+chat and friend invites.
+
+### 🎰 The casino
+
+**Tuttle Slot Time** (with a four-tier progressive jackpot), **Blackjack** (a
+single persistent 6-seat table that drives itself transactionally — no host),
+**Roulette** and **Craps**. All in play money, all with a house edge, and all
+under one hard daily ceiling on net winnings (see
+[Trust boundaries](#trust-boundaries-what-actually-holds)).
+
+---
+
+## The platform around them
+
+**Coins.** One play-money currency across everything (no real-world value, no
+purchases). The daily bonus starts at 100 and **doubles every day of your
+streak** up to 25,000; miss a day and it resets.
+
+**Tuttle's Challenges.** Three a day — one Easy, one Medium, one Hard — paying
+an Uncommon, Rare and Legendary loot box. The day's three are derived from the
+date, so everyone gets the same set with no server involved. A challenge can
+only ask for something a game already counts, which is what stops the
+catalogue growing faster than the games can report.
+
+**The shop** is a five-item window onto the cosmetics catalogue that moves
+every midnight, picked **longest-unseen-first** rather than by a daily dice
+roll — an unlucky item would otherwise go months without appearing.
+
+**Loot boxes** pay a shop item worth somewhere in the box's advertised range.
+The roll is deliberately *not* uniform — it's `min + span · rᵏ`, crowding
+results toward the bottom so the top end is a genuine jackpot while each tier
+still returns about 90% of its price on average.
+
+**The marketplace** lets players sell items to each other. It's the only place
+in the app where one person's write moves another person's property, and
+Firestore rules cannot bind two documents' writes together — so listing an
+item *removes* it from your inventory into the listing doc, meaning for the
+whole life of a listing nobody holds the item and two people can't claim it.
+
+**Friends** — 6-character friend codes, requests, DMs, game invites, live
+"Playing …" status, and a shared cross-game win streak.
+
+**Guests** can play without an account. A guest is a Firebase *anonymous* auth
+user, not a parallel identity system, so they hold a real uid and can sit in
+real rooms — they just carry no balance, no stats and no leaderboard entries.
+What a guest may do lives in one table (`utils/guest.js`) that every screen
+asks, so the answer can't drift between the games list, the route guard and
+the thing being guarded.
+
+**Admin** controls per-game rollout (`enabled` / `test-all` / `test-admin` /
+`disabled`), beta users, course and track overrides, daily resets, and coin
+grants. Only admins can give out coins.
+
+---
+
+## How it's built
+
+| Layer | Choice |
 |---|---|
 | UI | React 19 + Vite 7 |
-| 3D | Three.js via @react-three/fiber + drei |
+| 3D | Three.js via `@react-three/fiber` + `drei` |
 | Routing | React Router 7 |
-| Auth | Firebase Auth |
+| Auth | Firebase Auth (email/password, Google, Apple, anonymous) |
 | Database | Cloud Firestore |
-| Styling | Hand-built CSS design system + Tailwind CSS v4 utilities |
-| Testing | Vitest + Testing Library (jsdom) |
+| Styling | A hand-built CSS design system + Tailwind v4 utilities |
+| Tests | Vitest + Testing Library (jsdom), plus the Firestore emulator |
 | Icons | Lucide React |
-| Deploy | GitHub Pages via `gh-pages` |
+| Hosting | GitHub Pages via `gh-pages` |
 
-**Tailwind note:** Tailwind v4 runs in utilities-only mode — Preflight (the
-base reset) is deliberately not imported, so the hand-built "Midnight Card
-Lounge" design system keeps full control of base styles. One caveat: Tailwind
-emits utilities inside `@layer utilities`, and the legacy game CSS is
-unlayered — unlayered CSS always wins over layered CSS. So use Tailwind
-freely on **new** elements, but when overriding a legacy class (e.g. width or
-padding on `.dg-btn`), use an inline `style` — a utility class will silently
-lose that fight.
+**Tailwind note.** Tailwind v4 runs in utilities-only mode — Preflight is
+deliberately not imported, so the hand-built "Midnight Card Lounge" design
+system keeps control of base styles. One caveat: Tailwind emits utilities
+inside `@layer utilities`, and the legacy game CSS is unlayered — and
+unlayered CSS always beats layered CSS. Use Tailwind freely on **new**
+elements; when overriding a legacy class, use an inline `style`, because a
+utility class will silently lose that fight.
 
-## Getting Started
+**CSS source order.** Every game stylesheet is imported by its own component,
+so it lands *after* `index.css`. A bare class selector in `index.css` loses to
+a game's own rule no matter what media query wraps it — app-wide rules for
+game screens must carry the screen's own class.
+
+---
+
+## The no-server problem
+
+There is no backend. Nothing runs at midnight. So anything that has to "happen"
+on a schedule is instead **computed from the date** by every client
+independently, and every client has to get the same answer.
+
+That shape shows up everywhere:
+
+- **Today's course, board, track and challenges** are drawn by a seeded RNG
+  keyed on the date. There is exactly one generator in the app
+  (`utils/seededRng.js`) and it is frozen: change a constant in it and every
+  course anybody has ever played changes with it.
+- **Placements settle lazily.** Nobody pays out yesterday's top three. Instead
+  each player's document carries a **watermark** — the last period they've been
+  paid through — and the next time they open the app, the client works out which
+  periods are unpaid, ranks the leaderboard itself, and writes its own prize
+  while advancing the watermark. The rule requires the watermark to strictly
+  advance, so the same prize can never be paid twice. The tournament pays the
+  same way, into the same "Your Winnings" modal as the daily games.
+- **The tournament schedule** is a function of the date: which round is live,
+  who made the cut, when the next one opens.
+- **Midnight is Central Time**, everywhere, for everything — one rollover for
+  the bonus, the courses, the shop, the challenges and the caps.
+
+The upside is that the whole app is a static bundle on GitHub Pages. The
+downside is that the client is the one doing the arithmetic, which is what the
+next two sections are about.
+
+---
+
+## Firestore as the entire backend
+
+`firestore.rules` is ~3,200 lines and is, functionally, the server. It's the
+only thing between a browser console and the database, so it's written to be
+read: every non-obvious clause carries a comment saying what attack it stops.
+
+Collections: `users`, `turtles`, `bases`, `raids`, `battles`, `listings`,
+`coinLog`, `casinoBets`, `slotsJackpot`, `challengeDays`, `challengeConfig`,
+`challengeBacklog`, `golfRooms`, `fivecrownRooms`, `grandPrixRooms`,
+`blackjackTables`, `friendCodes`, `friendRequests`, `friendships`,
+`gameInvites`, `dmThreads`, `shopTags`, `customTags`, `appConfig`,
+`dailyGolfScores`, `dailyGolfCourses`, `weeklyGolfScores`,
+`weeklyGolfCourses`, `golfTournamentScores`, `dailyRacerTimes`,
+`dailyRacerBests`, `dailyRacerGhosts`, `dailyRacerTracks`,
+`dailyWordHuntScores`, `dailyWordHuntBoards`.
+
+Two Firestore facts shaped a lot of the code:
+
+**Rules cannot bind two documents' writes together.** Each write in a batch is
+judged on its own, against the state that existed *before* the batch, and a
+`get()` inside a rule reads committed state — never the batch it's part of. So
+"the buyer paid **and** the seller was paid" is not something a rule can
+require. The marketplace is built to make that unenforceable step as small as
+possible rather than to pretend it isn't there.
+
+**This project can't deploy composite indexes.** Every query is therefore a
+single equality filter with no `orderBy`, and the sorting happens on the
+client. That's why leaderboards read a day's documents and rank them in JS
+rather than asking Firestore for the top ten.
+
+---
+
+## The `users/{uid}` expression budget
+
+Worth its own section, because it's the constraint most likely to bite the next
+change.
+
+Firestore caps a rule at **1000 expressions**, and `users/{uid}` sits at that
+cap. It's the most-written document in the app — coins, streaks, stats,
+placements, inventory, equipped items, challenge progress, per-game rate-limit
+stamps — and its rule is a dispatcher of thirty-odd narrow clauses, each
+allowing exactly one kind of move.
+
+Three things measured the hard way:
+
+1. Adding a standard placement branch broke the marketplace escrow write —
+   not because the branches conflicted, but because the whole ruleset stopped
+   compiling.
+2. **Moving the branch later in the dispatcher does not help.** The cost is
+   the entire expression tree, not the path a given write takes through it.
+3. Removing one existing branch while adding one fits exactly. The gap is one
+   branch wide.
+
+So a new capability on the user document is a budget negotiation, not an
+append. The tournament payout branch, for instance, is written as leanly as it
+can be while still being safe:
+
+```
+|| (affected.hasOnly(['tourPlacementsThrough', 'coins'])
+      && after.get('tourPlacementsThrough', '') > before.get('tourPlacementsThrough', '')
+      && after.get('coins', 100) - before.get('coins', 100) >= 0
+      && after.get('coins', 100) - before.get('coins', 100) <= 260000)
+```
+
+When something new needs state, the first question is whether it can live in
+its own collection instead — which is why the turtle lives in `turtles/{uid}`
+and the base in `bases/{uid}` rather than as fields on the user.
+
+---
+
+## Trust boundaries: what actually holds
+
+The client computes payouts. That's a deliberate trade-off, so the rules are
+written to bound the *damage* rather than to re-derive the answer.
+
+**Server timestamps are the clock.** Every rate-limited action — a spin, a
+roll, a hole, a raid, a quest claim — stamps `serverTimestamp()` and the rule
+compares against it. A device clock is never trusted for anything that pays.
+
+**Bounds that can't be compounded.** For a long time each casino write was
+bounded against the player's own balance: "a win can't exceed N times what
+you're holding." That bounds one write and nothing else — every win raises the
+balance the next win is measured against. At the Slots multiplier it compounded
+from 100 coins past a billion in three writes, one per second. The fix was a
+**daily ceiling on net winnings** (`utils/gamblingLedger.js`): however many
+writes are sent, and however fast, the day's total gain stops. A ceiling cannot
+be compounded past.
+
+**Watermarks, not idempotency keys.** Placement prizes advance a monotonic
+watermark field in the same write that pays them, so a replayed write is
+rejected by the rule rather than deduplicated by the client.
+
+**Every coin that moves is logged.** `coinLog` records uid, source, amount and
+balance for every faucet and sink in the app — the daily bonus, golf, Word
+Hunt, placements, the shop, boxes, the marketplace, sell-backs, admin grants
+and the tables. A test walks the source and fails if a code path moves coins
+without logging where they came from.
+
+**Audits are read-only.** `statsAudit.js` reconciles the placement counters on
+a user document against the leaderboards they were derived from, because an
+earlier non-atomic settle inflated some counters for admin accounts (which
+match `allow write: if isAdminEmail()` and bypass every validator).
+
+---
+
+## Testing
+
+```
+5,571 unit tests    across 128 files          npm run test:run
+  330 rules tests   against the emulator      npm run test:rules
+```
+
+A few conventions that the suite leans on hard:
+
+**Sabotage verification.** A test that claims to enforce something is only
+believed once the rule it guards has been broken on purpose and the test has
+been watched to fail. The failure mode this catches is subtle: a sabotage that
+produces a rules *error* rather than a laxer rule will also "fail" the test, so
+it has to be checked that the sabotage actually applied.
+
+**Vacuous tests are the recurring enemy.** A test that renders a component and
+asserts something that was never on screen passes forever. Several in this repo
+carry comments naming the exact bug they used to miss — a guest guard that
+tested nothing, a watermark test that passed with the comparison inverted, a
+detector that matched the tutorial's own artwork instead of the raid screen.
+
+**Executable design rules.** `courses.test.js` validates every one of the 260
+holes: par 3–5 only, tee-to-cup distance scaling with par, par-4+ cups beyond
+a single wind-assisted maximum flight, islands either exactly connected or ≥ 24
+units apart, every hop flyable, every special pad on a platform. The track pool
+is checked the same way — no track's road may run inside another section of its
+own road.
+
+**`repoIntegrity.test.js`** checks that every file the code imports exists in
+`git ls-files`, not just on disk. It exists because a case-only filename
+mismatch, bridged by an untracked symlink, made the repository unbuildable by
+anybody but the machine it was written on — and stayed hidden for months.
+
+**`desktopLayout.test.js`** parses the built CSS and asserts that every class
+styled in the wide-screen block is actually rendered somewhere, because
+"model correct but never reaches the DOM" is the most common bug class here.
+
+---
+
+## Running it
 
 ```bash
 npm install
-npm run dev        # vite dev server
-npm run test:run   # full vitest suite
-npm run build      # production build (version injected from package.json)
+npm run dev          # Vite dev server
+npm run test:run     # the full unit suite
+npm run test:rules   # rules tests against the Firestore emulator
+npm run build        # production build (version injected from package.json)
 ```
+
+`npm run test:rules` starts a Firestore emulator, so it needs the proxy
+environment variables cleared if you're behind one:
+
+```bash
+env -u HTTP_PROXY -u HTTPS_PROXY -u http_proxy -u https_proxy npm run test:rules
+```
+
+Versions are `major.minor.patch.build` in `package.json`, injected into the
+bundle at build time and shown in Settings — so a bug report can name the
+build it came from.
+
+---
 
 ## Deploying
 
+There are **two** deploys, and they are not the same one.
+
 ```bash
-git add . && git commit -m "..." && git push   # commit source first
-npm run deploy                                  # build + publish to gh-pages
+git add . && git commit -m "..." && git push   # source to main
+npm run deploy                                 # build + publish to gh-pages
 ```
 
 GitHub Pages serves the `gh-pages` branch at tuttlesgames.com (CNAME in
-`public/`). GitHub's automatic "pages build and deployment" workflow
-occasionally fails with *"Deployment failed, try again later"* — re-running
-`npm run deploy` (or re-running the failed job in the Actions tab) sorts it out.
+`public/`). GitHub's automatic "pages build and deployment" job occasionally
+fails with *"Deployment failed, try again later"* — re-running `npm run deploy`
+sorts it out.
 
-## Project Structure
+**Firestore rules deploy separately.** `npm run deploy` does not touch
+Firebase. `.github/workflows/deploy-firestore-rules.yml` publishes
+`firestore.rules` on any push to `main` that changes it, using a service
+account scoped to Firebase Rules Admin and nothing else. **When a change
+includes a rules change, wait for that workflow to go green before deploying
+the site** — shipping a client that writes fields the live rules still reject
+means every one of those writes fails silently. That gap has caused real bugs
+before: guest limits enforced only in the client, and Daily Racer rejecting
+every run on 51 tracks.
+
+---
+
+## Project layout
 
 ```
 src/
-├── components/          # shared UI: PlayingCard, CardGrid, RulesButton,
-│                        #   LobbyPlayerList, PlayerAvatar, ConfirmModal, …
-├── hooks/               # shared hooks: presence, turn alerts, win streaks, …
-├── utils/               # shared logic: deck, friends, dailyGolf (Firestore),
-│                        #   admin/roles, preferences, synthesized sound, …
+├── components/            shared UI: PlayingCard, CardGrid, RulesButton,
+│                          PlayerAvatar, ConfirmModal, LobbyPlayerList, …
+├── hooks/                 presence, turn alerts, win streaks, playtime
+├── utils/                 the models. Pure logic and Firestore access, with
+│                          no JSX: coins, challenges, shop, lootBox,
+│                          marketplace, escrow, friends, guest, admin,
+│                          seededRng, golfTournament, turtle, base, raid,
+│                          slots/roulette/craps, coinLog, gamblingLedger, …
 ├── pages/
-│   ├── auth/            # login, signup, profile, ProtectedRoute guard
+│   ├── auth/              login, signup, profile, ProtectedRoute
 │   ├── games/
-│   │   ├── golf/        # card golf: AI + multiplayer + lobby + rules + logic
-│   │   ├── fivecrowns/  # five crowns: AI + multiplayer + lobby + rules + logic
-│   │   ├── blackjack/   # persistent table + rules + logic
-│   │   └── dailyGolf/
-│   │       ├── DailyGolfGame.jsx    # game controller + screens + HUD
-│   │       ├── DailyGolfScene.jsx   # Three.js scene: input, ball, camera, aim
-│   │       ├── scene/               # scene modules:
-│   │       │   ├── constants.js     #   world scale + coordinate helpers
-│   │       │   ├── Platform.jsx     #   segments, rough, seamless walls
-│   │       │   ├── water.jsx        #   shimmer textures + downwind drift
-│   │       │   ├── decor.jsx        #   palms, rocks, shader grass field
-│   │       │   ├── pads.jsx         #   teleporter/boost/bounce visuals
-│   │       │   └── objects.jsx      #   bunkers, cup, waving flag, trees
-│   │       ├── components/          # Leaderboard (+CommentBox),
-│   │       │                        #   AlreadyPlayedScreen
-│   │       └── utils/
-│   │           ├── physics.js       # the ball engine (pure, unit-tested)
-│   │           ├── scoring.js       # chip classes, yardage, date helpers
-│   │           ├── persistence.js   # localStorage round progress
-│   │           └── courses.js       # the 110-hole course pool
-│   ├── GamesPage.jsx    # game selection / home
-│   ├── MyStatsPage.jsx  # win streaks, records, Daily Golf placements
-│   └── SettingsPage.jsx # sound toggle + admin rollout controls
+│   │   ├── dailyGolf/     the 3D golf engine
+│   │   │   ├── DailyGolfScene.jsx    Three.js scene: input, ball, camera
+│   │   │   ├── scene/                platform, water, decor, pads, objects
+│   │   │   └── utils/
+│   │   │       ├── physics.js        the ball engine (pure, unit-tested)
+│   │   │       ├── scoring.js        chip classes, yardage, date helpers
+│   │   │       └── courses.js        the 260-hole pool
+│   │   ├── dailyRacer/    time trial + the 118-track pool and its compiler
+│   │   ├── grandPrix/     real-time multiplayer racing
+│   │   ├── wordHunt/      daily + for-fun boards
+│   │   ├── turtle/        Turtle Traveler Tycoon (and the tiger)
+│   │   ├── warfare/       Turtle Warfare: base editor, raid screen, tutorial
+│   │   ├── golf/          card golf: AI, multiplayer, lobby, rules
+│   │   ├── fivecrowns/    five crowns: AI, multiplayer, lobby, rules
+│   │   └── blackjack|craps|roulette|slots/
+│   ├── GamesPage.jsx      the home screen: bonus, challenges, game cards
+│   ├── MyStatsPage.jsx    records, streaks, placements
+│   ├── ShopPage.jsx       shop, loot boxes, inventory, marketplace
+│   └── SettingsPage.jsx   sound, admin rollout controls
 │
-└── __tests__/           # mirrors src/ — includes a course validator that
-                         #   checks all 110 holes against the physics rules
+├── __tests__/             mirrors src/, plus repoIntegrity and desktopLayout
+└── firestore.rules        the backend
 ```
 
-## Architecture Notes
+### A note on the comments
 
-**Daily Golf physics as pure functions** — the entire ball simulation
-(`utils/physics.js`) mutates a plain game-state object and knows nothing about
-React or Three.js. The scene calls `updateFlying`/`updateRolling`/`checkCup`
-per frame; tests drive the same functions headlessly.
+Files in `utils/` open with a long header explaining not just what the module
+does but **what went wrong before it worked that way**. That's deliberate. Most
+of the non-obvious code here is non-obvious because of a specific bug, a
+specific Firestore limit, or a specific thing a player did — and a comment that
+only describes the current behaviour gets deleted by the next person who thinks
+they see a simpler way.
 
-**Course design rules are executable** — `courses.test.js` validates every
-hole: par 3–5 only, tee→cup distance scaling with par (≥ 260/340/400), par-4+
-cups beyond a single wind-assisted max flight (~305 units + drift), islands
-either exactly connected or ≥ 24 units apart (closer breaks wall rendering and
-lets the ball bridge the gap), all hops flyable, and every special pad on a
-platform.
+---
 
-**Shared card components** — `PlayingCard` and `CardGrid` are game-agnostic.
-Adding a new card game means importing these instead of rebuilding card
-rendering from scratch.
-
-**Multiplayer sync** — all card-game state lives in a single Firestore
-document per room. Every client subscribes via `onSnapshot`; the host is the
-only client that writes AI moves and round transitions. Blackjack instead uses
-`runTransaction` so any connected client can safely drive the shared table.
-
-**Profiles resolve live** — score docs and room seats freeze a copy of
-name/photo at write time, but display surfaces resolve fresh values from
-`users/{uid}` so renames and new pictures propagate. Friend requests use
-deterministic `fromUid_toUid` doc ids so duplicates are structurally impossible.
-
-**"Midnight Card Lounge" theme** — a shared art-deco felt-and-gold visual
-identity (`--felt`, `--ink`, `--gold` custom properties in `index.css`)
-underlies every screen; each game layers its own accent on top (e.g. Five
-Crowns' garnet `.fc-scope` overrides).
-
-## Firestore
-
-Collections: `golfRooms`, `fivecrownRooms`, `blackjackTables`, `users`,
-`friendCodes`, `friendRequests`, `friendships`, `gameInvites`, `dmThreads`,
-`dailyGolfScores`, `dailyGolfCourses`, `appConfig`.
-
-Security rules live in the Firebase console. Key invariants:
-- every doc is writable only by the user(s) it names — no cross-user writes,
-  with a narrow `friendUids` exception and admin-email overrides
-- `dailyGolfCourses` and `appConfig` are admin-write only
-- daily scores are self-write; admins may delete for daily resets
+*Play money only. No real-world value, no purchases, nothing to cash out.*
