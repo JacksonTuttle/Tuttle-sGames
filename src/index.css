@@ -29,19 +29,36 @@
   --font-body: "Manrope", -apple-system, BlinkMacSystemFont, sans-serif;
 
   /* ── LAYOUT ────────────────────────────────────────────────────────────
-     One shared content width for the whole app, so every page lines up
-     instead of each file picking its own breakpoint. The column is
-     edge-to-edge at every size — only the gutter grows on wider screens,
-     so a desktop uses its full monitor instead of leaving felt on both
-     sides of a centred strip.
+     TWO WIDTHS, AND EVERY SCREEN USES ONE OF THEM.
 
-     The two things that genuinely don't want to stretch stay capped where
-     they are defined: the bottom nav's BUTTONS (.bottom-nav-inner, 620px
-     on desktop, so they cluster instead of flying to opposite corners) and
-     the settings rows (.settings-container, 760px, so a label and its
-     control don't sit at opposite ends of the screen). The card grids are
-     auto-fit, so the extra width turns into more columns, not longer rows. */
-  --app-max: 100%;
+     --app-max is the APP COLUMN: how wide the whole app is allowed to get
+     before it stops growing and centres itself on the monitor. Everything
+     lives inside it, because it is capped on #root rather than page by
+     page — which is what stopped each of the twenty-odd game stylesheets
+     needing its own opinion about desktop.
+
+     --app-read is a READABLE COLUMN inside that, for the screens that are
+     a single vertical stack of buttons and cards. They are phone-shaped by
+     design, and a phone-shaped screen stretched to 1,080px is a button a
+     metre wide with its label marooned in the middle. The grid pages —
+     Games, Shop, Friends — deliberately do NOT use it: their grids are
+     auto-fit, so the extra width turns into more columns, which is the
+     whole point of having it.
+
+     This was edge-to-edge before, on purpose ("a desktop uses its full
+     monitor"). Changed by request: on a wide screen it read as a phone app
+     stretched sideways rather than a desktop one, with nothing centred and
+     names at one edge of the window with their scores at the other.
+
+     BELOW 1,080px NONE OF THIS APPLIES — a max-width that is never reached
+     does nothing, so the phone layout is untouched by every line of it.
+
+     Two things stay capped where they are defined: the bottom nav's
+     BUTTONS (.bottom-nav-inner, 620px, so they cluster instead of flying
+     to opposite corners) and the settings rows (.settings-container,
+     760px, so a label and its control don't sit at opposite ends). */
+  --app-max: 1080px;
+  --app-read: 640px;
   --app-gutter: 20px;
 }
 
@@ -65,6 +82,44 @@ html {
 html, body, #root {
   width: 100%;
   height: 100%;
+}
+
+/**
+ * THE APP COLUMN. Capped here, once, so every route is centred without
+ * twenty stylesheets having to agree about it.
+ *
+ * WHY NOTHING FIXED HAD TO MOVE, which is the part that would otherwise
+ * make this risky: every `position: fixed` element in the app is either
+ * centred on the viewport (toasts, win flashes — `left: 50%` with a
+ * translate) or covers all of it (modal backdrops, `inset: 0`). A column
+ * that is ITSELF centred keeps every one of those aligned over it, so the
+ * bottom nav, the toasts and the overlays all still land where they
+ * should. Turning #root into a containing block for them — the usual
+ * transform trick — would have bought nothing and put a compositing layer
+ * under every 3D canvas in the app.
+ */
+#root {
+  max-width: var(--app-max);
+  margin-inline: auto;
+  position: relative;
+}
+
+/**
+ * The screens that are one vertical column of content. Capped narrower
+ * than the app column so a button is a button rather than a stripe, and
+ * centred so the column sits under the header rather than beside it.
+ *
+ * Word Hunt is here by way of `.dg-screen`, which it borrows.
+ */
+.dg-screen,
+.tt-screen,
+.wf-screen,
+.dr-screen,
+.tg-screen,
+.golf-container,
+.golf-game-screen {
+  max-width: var(--app-read);
+  margin-inline: auto;
 }
 
 body {
