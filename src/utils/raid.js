@@ -505,19 +505,84 @@ export function startRaid(base, army, seed = 1, levels = null) {
 const alive = (s) => s.buildings.filter(b => b.hp > 0 && b.kind !== 'wall');
 
 /**
- * Put a troop on the field.
+ * HOW MUCH ROOM YOU HAVE TO LEAVE ROUND THE BASE, in cells.
  *
- * DEPLOYMENT IS EDGE-ONLY, and it is the one rule that makes a layout mean
- * anything. Allowed to drop troops anywhere, a player would simply place them
- * next to the vault and every wall in the game would be decoration.
+ * DEPLOYMENT USED TO BE EDGE-ONLY, and that rule was doing one job worth
+ * keeping and one worth dropping. The job worth keeping: a player who can drop
+ * troops anywhere drops them next to the vault, and every wall in the game
+ * becomes decoration. The job worth dropping: on a 14x14 board holding a base
+ * that fits inside ten of those cells, the raider was pinned to a one-cell
+ * picture frame and the whole middle of the field — ground with nothing built
+ * on it for six cells in any direction — was off limits for no reason anybody
+ * could name.
+ *
+ * A CLEARANCE IS THE RULE THAT KEEPS THE FIRST JOB WITHOUT THE SECOND. Stay a
+ * block off anything standing and you may stand wherever you like. A base
+ * packed tight has no cell inside it a block clear of its own bricks, so there
+ * is still nowhere to drop but beside it; a base with a courtyard in the
+ * middle can be dropped into, which is a thing the defender chose and can
+ * unchoose. Both of those are layout decisions, which is the point — under the
+ * old rule the layout could not affect where troops landed at all.
  */
+export const DEPLOY_CLEAR = 1;
+
+/**
+ * Does this building hold troops off?
+ *
+ * TRAPS DO NOT, and that is deliberate twice over. A trap is hidden from the
+ * raider, so a trap that refused a tap would refuse it for a reason the player
+ * cannot see — and the moment you draw the refused ground you have drawn the
+ * trap. Ignoring them entirely means the keep-out looks exactly as it would if
+ * the trap were not there, which is the only version that leaks nothing. It
+ * also means you can drop a troop straight onto one and set it off, which is
+ * what a trap is for.
+ *
+ * RUBBLE DOES NOT EITHER. A building at zero hit points is gone, and the
+ * ground it was standing on opens up for the rest of the raid.
+ */
+export const blocksDeploy = (b) => !!b && !BUILDINGS[b.type]?.once && !(b.hp <= 0);
+
+/**
+ * Cells between a point and a building's footprint — negative inside it.
+ *
+ * Chebyshev rather than straight-line: the gap is measured per axis and the
+ * bigger one wins, so the clear zone is a square ring one cell thick rather
+ * than a circle. A circle would leave the diagonals at a building's corners
+ * legal and its flat sides not, which is not a rule anyone could read off a
+ * board.
+ */
+export function deployGap(b, x, y) {
+  const size = BUILDINGS[b.type]?.size || 1;
+  return Math.max(b.x - x, x - (b.x + size), b.y - y, y - (b.y + size));
+}
+
+/**
+ * THE EDGE IS ALWAYS LEGAL, whatever is built on it.
+ *
+ * Not nostalgia for the old rule — a guarantee. The clearance on its own can
+ * be satisfied by nowhere at all: a base built wall to wall across the board
+ * would leave no cell a block clear of anything, and a raid you cannot deploy
+ * into is a raid that is lost before it starts. Keeping the picture frame
+ * means there is always somewhere to stand, so the clearance is only ever
+ * extra room and can never take the game away.
+ */
+export const onDeployEdge = (x, y) =>
+  x <= 0.75 || y <= 0.75 || x >= GRID - 0.75 || y >= GRID - 0.75;
+
+/** Whether troops may land here, given everything currently standing. */
+export const canDeployAt = (buildings, x, y) =>
+  onDeployEdge(x, y)
+  || buildings.every(b => !blocksDeploy(b) || deployGap(b, x, y) >= DEPLOY_CLEAR);
+
+/** Put a troop on the field. */
 export function deploy(state, troopId, x, y) {
   if (state.over) return { ok: false, reason: 'The raid is over' };
   const t = TROOPS[troopId];
   if (!t) return { ok: false, reason: 'No such troop' };
   if (!(state.reserve[troopId] > 0)) return { ok: false, reason: 'None left' };
-  const onEdge = x <= 0.75 || y <= 0.75 || x >= GRID - 0.75 || y >= GRID - 0.75;
-  if (!onEdge) return { ok: false, reason: 'Deploy around the edge' };
+  if (!canDeployAt(state.buildings, x, y)) {
+    return { ok: false, reason: 'Too close to the base' };
+  }
   state.reserve[troopId] -= 1;
   // RESOLVED ONCE, HERE, rather than looked up every tick. A troop that read
   // its level out of the state on each of twelve hundred ticks would also be a

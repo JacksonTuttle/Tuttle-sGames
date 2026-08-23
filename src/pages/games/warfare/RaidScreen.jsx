@@ -94,9 +94,9 @@ export default function RaidScreen({ target, army, levels, onDone, onQuit }) {
   const left = Math.max(0, RAID_MS - sim.t);
   const pct = destruction(sim);
   const onCell = (x, y) => {
-    // Recorded only when the deploy ACTUALLY LANDED. A refused tap — off the
-    // edge, none of that troop left — changes nothing about the battle, and a
-    // script holding one would replay as a troop appearing out of nowhere.
+    // Recorded only when the deploy ACTUALLY LANDED. A refused tap — too close
+    // to the base, none of that troop left — changes nothing about the battle,
+    // and a script holding one would replay as a troop out of nowhere.
     if (deploy(sim, pick, x, y).ok) {
       scriptRef.current.push(scriptEntry(sim, pick, x, y));
       setFrame(f => f + 1);
@@ -140,7 +140,7 @@ export default function RaidScreen({ target, army, levels, onDone, onQuit }) {
         onCell={onCell}
         conceal
         deployable
-        label={`${target.name || 'Enemy base'} — tap the edge to send ${TROOPS[pick].name}s in`}
+        label={`${target.name || 'Enemy base'} — tap clear ground to send ${TROOPS[pick].name}s in`}
       />
 
       <div className="wf-army">

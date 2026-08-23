@@ -18,7 +18,7 @@
 import {
   GRID, BUILDINGS, clampLevel, tierOf, maxLevelOf, isConcealed,
 } from '../../../utils/base';
-import { TROOPS, SHOT_MS } from '../../../utils/raid';
+import { TROOPS, SHOT_MS, blocksDeploy, DEPLOY_CLEAR } from '../../../utils/raid';
 import TroopArt from './TroopArt';
 import BuildingArt from './BuildingArt';
 import './css/Warfare.css';
@@ -170,6 +170,43 @@ function Shots({ shots }) {
 }
 
 /**
+ * THE GROUND YOU MAY NOT LAND ON, drawn as one dark patch.
+ *
+ * The rule is a clearance now rather than a rectangle — stay a block off
+ * anything standing — and a clearance has a shape you cannot describe in a
+ * sentence a player will read mid-raid. So it is not described: the illegal
+ * ground is shaded and everything else is fair, which takes no reading at all.
+ *
+ * ONE BOX PER BUILDING, GROWN BY THE CLEARANCE. The boxes overlap constantly —
+ * on a walled base, every brick's halo laps the two beside it — so the fade
+ * lives on the WRAPPER rather than on the boxes. A wrapper with an opacity is
+ * flattened before the alpha is applied, which is what makes forty overlapping
+ * halos read as one patch instead of a stack of ever-darker squares.
+ *
+ * The clip is the other half of the rule: the outermost band is legal whatever
+ * is built on it, so the shading never reaches it — see onDeployEdge.
+ *
+ * Traps are absent because they do not hold troops off, and drawn ground round
+ * a hidden trap would be a drawing of the trap — see blocksDeploy.
+ */
+function NoDropZone({ layout }) {
+  return (
+    <div className="wf-nodrop" aria-hidden="true">
+      {layout.map((b, i) => {
+        if (!blocksDeploy(b)) return null;
+        const size = BUILDINGS[b.type]?.size || 1;
+        return (
+          <span key={`nd-${b.type}-${b.x}-${b.y}-${i}`} style={{
+            left: pc(b.x - DEPLOY_CLEAR), top: pc(b.y - DEPLOY_CLEAR),
+            width: pc(size + DEPLOY_CLEAR * 2), height: pc(size + DEPLOY_CLEAR * 2),
+          }} />
+        );
+      })}
+    </div>
+  );
+}
+
+/**
  * @param layout    buildings to draw — plain ones, or sim ones with hp
  * @param troops    live troops, during a battle
  * @param onCell    tapping empty ground; gets grid coordinates
@@ -181,7 +218,7 @@ function Shots({ shots }) {
  * @param shots     what fired at what this instant, drawn as beams
  * @param now       the sim clock, for ageing the hit flash
  * @param showRanges draw every defence's reach at once, for planning cover
- * @param deployable draws the edge band you may deploy onto
+ * @param deployable shades the ground troops may not land on
  */
 export default function BaseGrid({
   layout = [], troops = [], shots = [], now = 0, onCell, onBuilding,
@@ -215,9 +252,9 @@ export default function BaseGrid({
           size lives in exactly one place — see --wf-cell in Warfare.css. */}
       <div className="wf-grid" onClick={tap} role="presentation"
         style={{ '--wf-cell': pc(1) }}>
-        {/* The deploy band. Drawn rather than explained, because "around the
-            edge" is a rule nobody reads and everybody understands on sight. */}
-        {deployable && <div className="wf-deploy-band" aria-hidden="true" />}
+        {/* Drawn rather than explained, because where you may stand is a rule
+            nobody reads and everybody understands on sight. */}
+        {deployable && <NoDropZone layout={layout} />}
         {/* Rings go under the buildings so a tower is never hidden by its own
             reach, and every ring is under every building rather than under its
             own — otherwise a big ring paints over the towers beside it. */}

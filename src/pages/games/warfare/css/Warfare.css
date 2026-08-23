@@ -40,27 +40,44 @@
   touch-action: manipulation;
 }
 
-/* The band you may drop troops onto. Drawn rather than explained, because
-   "around the edge" is a rule nobody reads and everybody understands on sight.
+/* ── THE GROUND YOU MAY NOT LAND ON ───────────────────────────────────────
+   This used to be the other way round: a dashed frame one cell in from the
+   board's rim, with everything outside it tinted, because deployment was
+   edge-only. The rule is a clearance now — stay a block off anything standing
+   — so the legal ground is most of the board and an irregular shape, and the
+   thing worth drawing is the small illegal part.
 
-   THE OUTLINE TRICK, and it is here because the obvious way does not work:
-   `border-width` does not accept percentages, so a one-cell border written as
-   one cell silently renders as nothing at all — which is exactly what the first
-   version of this did, leaving the one affordance the battle depends on
-   invisible. An enormous outline on an inset box fills everything outside it
-   instead, and the grid's own overflow:hidden clips it to the board. */
-.wf-deploy-band {
+   CLIP-PATH RATHER THAN INSET. The outermost band stays legal whatever is
+   built on it, so the shading has to stop short of the rim; insetting this
+   wrapper would do that and would also move the origin its children are
+   positioned against, quietly shifting every halo off the building it belongs
+   to. A clip leaves the coordinate system alone and cuts the paint. */
+.wf-nodrop {
   position: absolute;
-  inset: var(--wf-cell);
-  border: 1.5px dashed rgba(240, 207, 140, 0.55);
-  border-radius: 4px;
-  outline: 600px solid rgba(240, 207, 140, 0.13);
+  inset: 0;
+  clip-path: inset(calc(var(--wf-cell) * 0.75));
   pointer-events: none;
-  animation: wf-band 2.4s ease-in-out infinite;
+  /* ON THE WRAPPER, NOT THE BOXES. Halos overlap constantly — on a walled base
+     every brick's laps the two beside it — and semi-transparent boxes stacked
+     on each other paint an ever-darker square at every overlap, which draws a
+     map of the walls rather than of the rule. A wrapper is flattened before
+     its alpha is applied, so forty halos read as one patch. */
+  opacity: 0.5;
+  animation: wf-nodrop 3s ease-in-out infinite;
 }
-@keyframes wf-band {
-  0%, 100% { outline-color: rgba(240, 207, 140, 0.09); }
-  50%      { outline-color: rgba(240, 207, 140, 0.2); }
+.wf-nodrop > span {
+  position: absolute;
+  background: #050d08;
+  border-radius: 4px;
+}
+@keyframes wf-nodrop {
+  0%, 100% { opacity: 0.42; }
+  50%      { opacity: 0.56; }
+}
+/* The breathing is a nudge towards noticing the patch, not information. The
+   patch itself carries the rule and is just as legible held still. */
+@media (prefers-reduced-motion: reduce) {
+  .wf-nodrop { animation: none !important; }
 }
 
 .wf-b {

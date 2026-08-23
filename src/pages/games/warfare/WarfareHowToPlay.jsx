@@ -171,9 +171,14 @@ export function WarfareRules() {
 
       <h3>Raiding</h3>
       <p>
-        Pick an army, then <strong>tap around the edge</strong> to send troops
-        in — you can only deploy on the outside, which is what makes where
-        somebody put their walls matter. A raid lasts{' '}
+        Pick an army, then <strong>tap the ground</strong> to send troops in —
+        anywhere that is not shaded, which means anywhere a block clear of
+        whatever is still standing, plus the rim of the board however tight the
+        base is. That clearance is what still makes where somebody put their
+        walls matter: a base packed tight leaves no room inside it that is a
+        block off its own bricks, so there is nowhere to drop but beside it.
+        Leave a courtyard, though, and a raider can stand in it — and as
+        buildings come down their ground opens up behind them. A raid lasts{' '}
         <strong>{Math.round(RAID_MS / 1000)} seconds</strong>, or until every
         troop you brought is down.
       </p>

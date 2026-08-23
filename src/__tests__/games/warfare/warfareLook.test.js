@@ -318,3 +318,54 @@ describe('a generated base is built around the middle', () => {
     expect(spread.size, 'every building landed on the same square').toBe(inner.length);
   });
 });
+
+/**
+ * THE KEEP-OUT PATCH, and the two ways of drawing it that render beautifully
+ * and mean the wrong thing.
+ *
+ * It is one box per standing building, grown by the clearance, and on a walled
+ * base those boxes overlap constantly. Both hazards come out of that overlap.
+ */
+describe('the ground a raider may not land on', () => {
+  const css = read('src/pages/games/warfare/css/Warfare.css');
+
+  it('FADES THE WRAPPER, NOT THE BOXES, so overlaps do not draw a map of the walls', () => {
+    // Semi-transparent boxes stacked on each other are DARKER where they lap.
+    // On a base ringed in ninety bricks that is ninety overlaps, and the patch
+    // stops being a patch: it becomes a picture of where the walls are, drawn
+    // in shades of black, which is a rule nobody can read off a board.
+    //
+    // A wrapper with an opacity is flattened before its alpha is applied, so
+    // the union is uniform however many boxes went into it. That only holds
+    // while the boxes themselves are opaque.
+    const wrap = ruleBody(css, '.wf-nodrop');
+    expect(wrap, '.wf-nodrop is gone or was renamed').toBeTruthy();
+    expect(wrap, 'the fade is not on the wrapper, so overlapping halos stack')
+      .toMatch(/opacity:\s*0?\.\d+/);
+    const box = ruleBody(css, '.wf-nodrop > span');
+    expect(box, '.wf-nodrop > span is gone or was renamed').toBeTruthy();
+    const bg = /background:\s*([^;]+)/.exec(box);
+    expect(bg, 'the boxes have no fill at all').toBeTruthy();
+    expect(bg[1], 'a see-through box stacks at every overlap — put the alpha on the wrapper')
+      .not.toMatch(/rgba|hsla|transparent/);
+  });
+
+  it('CLIPS THE PATCH INSTEAD OF INSETTING IT, so the halos stay on their buildings', () => {
+    // The rim is legal whatever is built on it, so the shading must stop short
+    // of it. Insetting the wrapper would do that AND move the origin its
+    // children are positioned against — every halo would slide off the
+    // building it belongs to, by exactly the inset, in a way that looks like a
+    // plausible base until you compare it with where the taps are refused.
+    const wrap = ruleBody(css, '.wf-nodrop');
+    expect(wrap, 'the patch is inset, which shifts every halo off its building')
+      .toMatch(/(^|\s)inset:\s*0\s*;/);
+    expect(wrap, 'nothing keeps the shading off the rim').toMatch(/clip-path:\s*inset\(/);
+  });
+
+  it('does not swallow taps', () => {
+    // It sits over the board, and the board is one big tap target. Without
+    // this the patch eats every deploy aimed near the base — including the
+    // legal ones just outside it.
+    expect(ruleBody(css, '.wf-nodrop')).toMatch(/pointer-events:\s*none/);
+  });
+});

@@ -75,6 +75,7 @@ vi.mock('../../../pages/games/warfare/RaidScreen', () => ({
 }));
 
 const { default: TurtleWarfareGame } = await import('../../../pages/games/warfare/TurtleWarfareGame');
+const { default: BaseGrid } = await import('../../../pages/games/warfare/BaseGrid');
 const { WarfareRules } = await import('../../../pages/games/warfare/WarfareHowToPlay');
 const B = await import('../../../utils/base');
 const R = await import('../../../utils/raid');
@@ -1043,6 +1044,100 @@ describe('how upgraded a building looks', () => {
       .toContain(B.tierName(sel.level, sel.type));
     expect(body(), 'it does not say when the look changes')
       .toContain(`new look at ${B.nextTierAt(sel.level, sel.type)}`);
+  });
+});
+
+/**
+ * THE SHADED GROUND, which is the only explanation of the deploy rule a player
+ * ever gets.
+ *
+ * Deployment is a clearance now — a block off anything standing — and the
+ * shape of that is not something anybody is going to read a sentence about
+ * mid-raid. So the board draws it. Which makes the drawing load-bearing in a
+ * way a decoration never is: ground shown as clear and then refused, or shown
+ * as shaded and actually fine, is worse than no drawing at all.
+ */
+describe('the ground a raider is shown they cannot use', () => {
+  /** The shaded boxes, back in grid coordinates. */
+  const shaded = () => [...document.querySelectorAll('.wf-nodrop > span')].map(el => {
+    const n = (v) => (parseFloat(v) / 100) * B.GRID;
+    return {
+      x: n(el.style.left), y: n(el.style.top),
+      w: n(el.style.width), h: n(el.style.height),
+    };
+  });
+
+  const covered = (boxes, x, y) =>
+    boxes.some(b => x > b.x && x < b.x + b.w && y > b.y && y < b.y + b.h);
+
+  it('DRAWS EXACTLY THE GROUND THE SIM WOULD REFUSE', () => {
+    // The assertion this whole block exists for, and it is a cell-by-cell
+    // comparison rather than a spot check because the failure being guarded
+    // against is an OFF-BY-ONE: a halo drawn a cell small looks completely
+    // right and refuses a ring of taps that appear legal.
+    //
+    // The rim is left out because it is legal whatever is built there and the
+    // shading is clipped off it in CSS, which jsdom does not apply — that half
+    // is checked in warfareLook.
+    const base = {
+      layout: [
+        { type: 'outpost', x: 5, y: 5, level: 3 },
+        { type: 'wall', x: 2, y: 9, level: 1 },
+        { type: 'cannon', x: 10, y: 3, level: 1 },
+      ],
+      vault: 0, vaultAt: null,
+    };
+    const sim = R.startRaid(base, { grunt: 1 }, 1);
+    render(<BaseGrid layout={sim.buildings} deployable />);
+    const boxes = shaded();
+    const wrong = [];
+    for (let x = 1; x < B.GRID - 1; x++) {
+      for (let y = 1; y < B.GRID - 1; y++) {
+        const canLand = R.canDeployAt(sim.buildings, x + 0.5, y + 0.5);
+        if (canLand === covered(boxes, x + 0.5, y + 0.5)) wrong.push(`${x},${y}`);
+      }
+    }
+    expect(wrong, `the board disagrees with the rule at:\n${wrong.join(' ')}`).toEqual([]);
+    // And it drew something at all — an empty overlay agrees with nothing and
+    // would sail through the loop above if the rule ever refused nothing.
+    expect(boxes.length, 'nothing was shaded').toBe(3);
+  });
+
+  it('NEVER DRAWS THE GROUND ROUND A TRAP', () => {
+    // A trap is hidden. Shading its clearance would be a picture of it, which
+    // is why traps do not hold troops off in the first place — see
+    // blocksDeploy. The two halves have to agree or the concealment leaks.
+    const trapType = B.BUILD_MENU.find(t => B.BUILDINGS[t].once);
+    const base = {
+      layout: [
+        { type: 'outpost', x: 5, y: 5, level: 3 },
+        { type: trapType, x: 1, y: 11, level: 1 },
+      ],
+      vault: 0, vaultAt: null,
+    };
+    const sim = R.startRaid(base, { grunt: 1 }, 1);
+    render(<BaseGrid layout={sim.buildings} deployable conceal />);
+    const boxes = shaded();
+    expect(boxes, 'the trap was given a halo of its own').toHaveLength(1);
+    expect(covered(boxes, 1.5, 11.5), 'the board drew the trap by refusing it').toBe(false);
+  });
+
+  it('CLEARS THE SHADING OFF A BUILDING THAT HAS FALLEN', () => {
+    // Rubble is not in the way, and the board has to say so — otherwise a
+    // player who has flattened half a base is still being told to keep off it.
+    const base = { layout: [{ type: 'outpost', x: 5, y: 5, level: 3 }], vault: 0, vaultAt: null };
+    const sim = R.startRaid(base, { grunt: 1 }, 1);
+    const { rerender } = render(<BaseGrid layout={sim.buildings} deployable />);
+    expect(shaded(), 'nothing was shaded while it was standing').toHaveLength(1);
+    sim.buildings[0].hp = 0;
+    rerender(<BaseGrid layout={[...sim.buildings]} deployable />);
+    expect(shaded(), 'the ruin was still holding ground').toHaveLength(0);
+  });
+
+  it('does not shade anything on your own base, where you are not deploying', () => {
+    const base = { layout: [{ type: 'outpost', x: 5, y: 5, level: 3 }], vault: 0, vaultAt: null };
+    render(<BaseGrid layout={B.layoutOf(base)} />);
+    expect(document.querySelectorAll('.wf-nodrop')).toHaveLength(0);
   });
 });
 

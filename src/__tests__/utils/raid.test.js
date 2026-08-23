@@ -102,9 +102,8 @@ describe('troops actually get somewhere', () => {
   });
 
   it('WILL NOT LET YOU DROP TROOPS ON TOP OF THE VAULT', () => {
-    // Edge-only deployment is the one rule that makes a layout mean anything.
-    // Without it a player drops next to the loot and every wall in the game is
-    // decoration.
+    // The clearance is what makes a layout mean anything. Without it a player
+    // drops next to the loot and every wall in the game is decoration.
     const s = R.startRaid(bare(), { grunt: 4 }, 1);
     expect(R.deploy(s, 'grunt', 6, 6).ok, 'deployed into the middle of the base').toBe(false);
     expect(R.deploy(s, 'grunt', 0.5, 6).ok).toBe(true);
@@ -116,6 +115,126 @@ describe('troops actually get somewhere', () => {
     expect(R.deploy(s, 'grunt', 0.5, 0.5).ok).toBe(true);
     expect(R.deploy(s, 'grunt', 0.5, 0.5).ok, 'deployed a troop out of thin air').toBe(false);
     expect(R.deploy(s, 'brute', 0.5, 0.5).ok).toBe(false);
+  });
+});
+
+/**
+ * WHERE YOU MAY STAND.
+ *
+ * Deployment used to be the outermost band of the board and nothing else, on a
+ * fourteen-by-fourteen field holding bases that fit in a third of it. The rule
+ * is a clearance now — a block off anything standing — and these are the four
+ * things that have to stay true of it: the open field opens up, the base does
+ * not, the rim never closes, and a hidden trap neither refuses a tap nor gets
+ * drawn by refusing one.
+ */
+describe('where troops are allowed to land', () => {
+  // The Headquarters is 2x2 at (5,5), so it covers 5 and 6 on both axes. Cell
+  // 4 and cell 7 touch it; cell 3 and cell 8 are the first with a block of
+  // daylight in between.
+  const hq = () => R.startRaid(bare(), { grunt: 400 }, 1);
+
+  it('LETS YOU STAND IN THE OPEN FIELD, NOT JUST ON THE RIM', () => {
+    // The whole request. Cell 3 is five cells in from every edge — under the
+    // old rule this was refused, and there was nothing there.
+    const s = hq();
+    expect(R.deploy(s, 'grunt', 3.5, 3.5).ok, 'refused open ground').toBe(true);
+    expect(R.deploy(s, 'grunt', 8.5, 8.5).ok, 'refused open ground').toBe(true);
+    expect(R.deploy(s, 'grunt', 3.5, 10.5).ok, 'refused open ground').toBe(true);
+  });
+
+  it('KEEPS A BLOCK CLEAR OF THE BUILDING ITSELF', () => {
+    // The cells that touch it, on all four sides and on a corner. If any of
+    // these opens up, the clearance is not a clearance and troops can be
+    // handed to the Headquarters at arm's length.
+    const s = hq();
+    for (const [x, y] of [[4.5, 5.5], [7.5, 5.5], [5.5, 4.5], [5.5, 7.5], [4.5, 4.5], [7.5, 7.5]]) {
+      expect(R.deploy(s, 'grunt', x, y).ok, `landed touching the base at ${x},${y}`).toBe(false);
+    }
+    // And the far side of that ring is fine, which is what makes the two lines
+    // above a boundary rather than a blanket refusal.
+    expect(R.deploy(s, 'grunt', 3.5, 5.5).ok).toBe(true);
+    expect(R.deploy(s, 'grunt', 8.5, 5.5).ok).toBe(true);
+  });
+
+  it('MEASURES THE CLEARANCE SQUARE, SO A CORNER IS NO DIFFERENT FROM A SIDE', () => {
+    // Straight-line distance would make the diagonal of that ring further away
+    // than the flat of it — 1.41 against 1 — and open the corners while the
+    // sides stayed shut. Nobody could read that off a board.
+    const s = hq();
+    expect(R.deploy(s, 'grunt', 4.5, 4.5).ok, 'a corner cell was treated as further off').toBe(false);
+    expect(R.deploy(s, 'grunt', 3.5, 3.5).ok).toBe(true);
+  });
+
+  it('STILL TAKES THE RIM WHATEVER IS BUILT THERE', () => {
+    // A base built wall to wall leaves no cell a block clear of anything. If
+    // the rim ever stopped being legal, that raid could not be started at all
+    // — the army would have nowhere to land and the raid is lost on the clock.
+    // A ring one cell in from the rim, compartmented every third row — 74 of
+    // the 90 bricks the catalogue allows, so none of it is dropped on the way
+    // in. Nothing inside it is a block clear of a brick, and there is no
+    // ground outside it that is not the rim.
+    const packed = [];
+    for (let i = 1; i <= 12; i++) {
+      packed.push({ type: 'wall', x: i, y: 1, level: 1 });
+      packed.push({ type: 'wall', x: i, y: 12, level: 1 });
+    }
+    for (let i = 2; i <= 11; i++) {
+      packed.push({ type: 'wall', x: 1, y: i, level: 1 });
+      packed.push({ type: 'wall', x: 12, y: i, level: 1 });
+      for (const y of [4, 7, 10]) packed.push({ type: 'wall', x: i, y, level: 1 });
+    }
+    const s = R.startRaid({ layout: packed, vault: 0, vaultAt: null }, { grunt: 300 }, 1);
+    expect(s.buildings, 'the fixture lost bricks to the catalogue cap').toHaveLength(packed.length);
+    // Nowhere off the rim at all — which is the situation the rim exists for.
+    const inland = [];
+    for (let x = 1; x < B.GRID - 1; x++) {
+      for (let y = 1; y < B.GRID - 1; y++) {
+        if (R.canDeployAt(s.buildings, x + 0.5, y + 0.5)) inland.push(`${x},${y}`);
+      }
+    }
+    expect(inland, 'the fixture left clear ground, so it proves nothing').toEqual([]);
+    expect(R.deploy(s, 'grunt', 7.5, 6.5).ok).toBe(false);
+    // But the rim takes them, so there is always a raid to fight.
+    expect(R.deploy(s, 'grunt', 0.5, 7).ok, 'a packed base could not be raided at all').toBe(true);
+    expect(R.deploy(s, 'grunt', EDGE, 7).ok).toBe(true);
+    expect(R.deploy(s, 'grunt', 7, 0.5).ok).toBe(true);
+    expect(R.deploy(s, 'grunt', 7, EDGE).ok).toBe(true);
+  });
+
+  it('LETS A TRAP BE STOOD ON, SO IT NEVER REFUSES A TAP IT CANNOT EXPLAIN', () => {
+    // A trap is hidden from the raider. A trap that held troops off would be
+    // refusing taps for a reason the player cannot see — and the refused
+    // ground would BE the drawing of the trap. Ignoring them leaves the board
+    // looking exactly as it would if the trap were not there.
+    const trap = { type: 'spikePit', x: 2, y: 2, level: 1 };
+    expect(B.BUILDINGS[trap.type]?.once, 'the fixture is not a trap').toBe(true);
+    const s = R.startRaid(bare([trap]), { grunt: 4 }, 1);
+    expect(R.deploy(s, 'grunt', 2.5, 2.5).ok, 'a hidden trap refused a tap').toBe(true);
+    expect(R.deploy(s, 'grunt', 1.5, 2.5).ok).toBe(true);
+  });
+
+  it('OPENS THE GROUND BACK UP AS BUILDINGS COME DOWN', () => {
+    // Rubble is not in the way. This also keeps the drawing honest: the screen
+    // shades whatever blocksDeploy says, off the same live sim buildings, so a
+    // flattened base cannot leave a shadow you are still refused.
+    const s = hq();
+    expect(R.deploy(s, 'grunt', 4.5, 5.5).ok).toBe(false);
+    s.buildings.find(b => b.kind === 'core').hp = 0;
+    expect(R.deploy(s, 'grunt', 4.5, 5.5).ok, 'rubble was still holding troops off').toBe(true);
+  });
+
+  it('agrees with the predicate the screen shades the board with', () => {
+    // Two implementations of one rule is how a board comes to show ground you
+    // are then refused. There is one, and this is the assertion that says so.
+    const s = hq();
+    for (let x = 0; x < B.GRID; x++) {
+      for (let y = 0; y < B.GRID; y++) {
+        const drawn = R.canDeployAt(s.buildings, x + 0.5, y + 0.5);
+        const took = R.deploy(s, 'grunt', x + 0.5, y + 0.5).ok;
+        expect(took, `the board and the sim disagree at ${x},${y}`).toBe(drawn);
+      }
+    }
   });
 });
 
