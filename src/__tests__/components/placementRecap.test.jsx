@@ -22,7 +22,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, act } from '@testing-library/react';
 
-const h = vi.hoisted(() => ({ settle: {} }));
+const h = vi.hoisted(() => ({ settle: {}, bonusReady: false }));
 
 vi.mock('react-router-dom', () => ({
   useNavigate: () => () => {},
@@ -55,7 +55,13 @@ vi.mock('../../utils/coins', async (io) => {
   const real = await io();
   return {
     ...real,
-    listenUserCoins: (uid, cb) => { cb({ coins: 500, lastBonusDate: real.bonusDateStr(), bonusStreak: 3 }); return () => {}; },
+    // `lastBonusDate` of today means the bonus is already claimed, so its
+    // modal stays down; clearing it makes the bonus ready and puts that modal
+    // in front of the recap.
+    listenUserCoins: (uid, cb) => {
+      cb({ coins: 500, lastBonusDate: h.bonusReady ? '2020-01-01' : real.bonusDateStr(), bonusStreak: 3 });
+      return () => {};
+    },
   };
 });
 
@@ -97,6 +103,7 @@ const heading = (c) => c.querySelector('.games-bonus-title')?.textContent?.trim(
 beforeEach(() => {
   localStorage.clear();
   h.settle = {};
+  h.bonusReady = false;
 });
 
 describe('the winnings recap', () => {
@@ -197,6 +204,37 @@ describe('an unclaimed recap survives leaving the page', () => {
     expect(recap(container), 'the player was paid and never told').toBeTruthy();
     expect(container.textContent).toMatch(/making the cut once/);
     expect(container.textContent).toMatch(/10,000/);
+  });
+
+  it('SHOWS IT ONCE AND THEN STOPS, WITHOUT NEEDING A TAP', async () => {
+    // THE REPORT: "I have gotten that pop up like a lot of times."
+    //
+    // This screen remounts every time you switch tabs, so requiring the button
+    // meant anybody who read the popup and went back to Friends got it again,
+    // and again. What was meant to stop a prize being paid in silence turned
+    // into the same congratulation on every visit.
+    h.settle.golfTournament = settlesOnce(CUT);
+    const first = await draw();
+    expect(recap(first.container), 'it never appeared at all').toBeTruthy();
+    first.unmount();                       // read it, went somewhere else
+
+    const second = await draw();
+    expect(recap(second.container), 'the same prize was announced twice').toBeFalsy();
+  });
+
+  it('DOES NOT MARK IT SHOWN WHILE THE DAILY BONUS IS IN FRONT OF IT', async () => {
+    // The bonus modal renders over the top of this one. Clearing the record
+    // while it is underneath would be the silent payment again, by another
+    // route — so the "shown" test has to mean shown, not merely mounted.
+    h.settle.golfTournament = settlesOnce(CUT);
+    h.bonusReady = true;
+    const first = await draw();
+    expect(recap(first.container), 'the recap rendered through the bonus modal').toBeFalsy();
+    first.unmount();
+
+    h.bonusReady = false;
+    const second = await draw();
+    expect(recap(second.container), 'a prize was lost behind the daily bonus').toBeTruthy();
   });
 
   it('STOPS SHOWING IT once the player has actually dismissed it', async () => {

@@ -224,9 +224,37 @@ export default function GamesPage({ onOpenSettings }) {
     return () => { cancelled = true; };
   }, []);
 
-  /** Dismissing is the ONLY thing that clears the record — not rendering it,
-   *  and not unmounting. Until the player has actually seen and closed it, the
-   *  prize is still un-announced. */
+  /**
+   * ── SHOWN IS SHOWN ────────────────────────────────────────────────────────
+   *
+   * The record is cleared the moment the popup is ACTUALLY ON SCREEN, not when
+   * the button is tapped.
+   *
+   * It used to need the tap, on the reasoning that a prize is not announced
+   * until somebody has closed the thing announcing it. That is wrong here, and
+   * badly so: this screen REMOUNTS EVERY TIME YOU SWITCH TABS — see the note
+   * on the daily bonus, which keeps a localStorage mark for the same reason —
+   * so anybody who read the popup and went back to Friends got it again. And
+   * again. What was meant to stop a prize being paid in silence turned into
+   * the same congratulation on every visit.
+   *
+   * Being on screen is the right bar. It still survives the case the record
+   * exists for — a settle that resolves after this screen has gone, which
+   * writes the coins and has nobody to tell — because that never renders, so
+   * it is never cleared, and the next visit shows it once.
+   *
+   * `bonusReady` is in the condition because the daily bonus modal renders IN
+   * FRONT of this one: marking it shown while it is underneath would be the
+   * silent payment again, by a different route.
+   */
+  const recapOnScreen = !bonusReady && !placementsDismissed && placementQueue.length > 0;
+  useEffect(() => {
+    // Writes localStorage only — no state, so this cannot cascade a render.
+    if (recapOnScreen) writeRecap(auth.currentUser?.uid, []);
+  }, [recapOnScreen]);
+
+  /** The button just closes it. The record is already gone by now, and
+   *  clearing again costs nothing and covers the case where it was not. */
   const handleClaimPlacement = () => {
     writeRecap(auth.currentUser?.uid, []);
     setPlacementsDismissed(true);
@@ -377,7 +405,7 @@ export default function GamesPage({ onOpenSettings }) {
           Placing in all four on the same day meant dismissing four almost
           identical modals in a row, which read as the same message
           repeating rather than four separate prizes. */}
-      {!bonusReady && !placementsDismissed && placementQueue.length > 0 && (() => {
+      {recapOnScreen && (() => {
         const total = placementQueue.reduce((sum, p) => sum + p.coins, 0);
         return (
           <div className="games-bonus-overlay">
