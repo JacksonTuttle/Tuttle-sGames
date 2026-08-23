@@ -278,3 +278,38 @@ describe('paying out on championship day', () => {
     expect(credits, 'somebody who missed the cut was paid').toHaveLength(0);
   });
 });
+
+/**
+ * WHAT IT SAYS IT PAID FOR.
+ *
+ * The recap popup on GamesPage refuses to announce a prize it has already
+ * announced, and it recognises one by the tournament id the settle hands back.
+ * With no id the check is inert and the popup falls back to announcing
+ * everything — which is the bug it was built to stop, silently restored. So
+ * the ids are part of the contract, not a detail.
+ */
+describe('naming the tournaments it paid for', () => {
+  const DAY_AFTER = T.addDays(T.KICKOFF, 3);
+
+  it('HANDS BACK THE TOURNAMENT ID, so the popup can tell one prize from another', async () => {
+    field(T.KICKOFF, [['a', 50], ['b', 52], ['me', 54], ['d', 60], ['e', 62], ['f', 64]]);
+    const earned = await store.settleTournamentPrizes('me', DAY_AFTER);
+    expect(earned.ids, 'the prize came back with no name on it').toEqual([T.KICKOFF]);
+  });
+
+  it('names every tournament in a catch-up, not just the last', async () => {
+    field(T.KICKOFF, [['a', 50], ['b', 52], ['me', 54], ['d', 60], ['e', 62], ['f', 64]]);
+    field(T.addDays(T.KICKOFF, 3), [['a', 50], ['b', 52], ['me', 54], ['d', 60], ['e', 62], ['f', 64]]);
+    const earned = await store.settleTournamentPrizes('me', T.addDays(T.KICKOFF, 6));
+    expect(earned.ids).toEqual([T.KICKOFF, T.addDays(T.KICKOFF, 3)]);
+  });
+
+  it('does not name a tournament whose write never landed', async () => {
+    // The id says "this was paid and announced". Naming one that was refused
+    // would teach the popup to stay quiet about coins nobody ever got.
+    field(T.KICKOFF, [['a', 50], ['b', 52], ['me', 54], ['d', 60], ['e', 62], ['f', 64]]);
+    h.failWriteAfter = 0;
+    const earned = await store.settleTournamentPrizes('me', DAY_AFTER);
+    expect(earned, 'a refused payment was reported as earned').toBeNull();
+  });
+});

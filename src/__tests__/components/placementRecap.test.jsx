@@ -271,3 +271,119 @@ describe('an unclaimed recap survives leaving the page', () => {
     expect(recap(container)).toBeTruthy();
   });
 });
+
+/**
+ * ── A PRIZE IS ANNOUNCED ONCE, WHATEVER THE SETTLER SAYS ────────────────────
+ *
+ * THE REPORT: "I have clicked Nice! multiple times now, it keeps popping back
+ * up." Ten thousand coins for making the cut, over and over.
+ *
+ * The block above covers a settler that behaves — pays, moves its watermark,
+ * and answers null from then on. Every settler in this app is built that way
+ * and, tested directly against a fake Firestore, every one of them does it:
+ * a plain repeat, a catch-up across four tournaments, a run of visits and a
+ * run where every write is refused all settle exactly once. The repeat could
+ * not be reproduced from the settler.
+ *
+ * Which is the reason for this block rather than an argument against it. The
+ * old "have I shown this yet" flag had no name on the prize, so it could only
+ * ever be as reliable as the thing feeding it — and there are ways for that
+ * feed to stutter that no test on this machine can stage: a getDoc served from
+ * a stale cache on a phone that has been asleep, the same account open on a
+ * second device, a clock that disagrees about the date. These are the cases
+ * where the settler DOES repeat itself, and what has to be true then.
+ */
+describe('a prize that has already been announced', () => {
+  const CUT = (id) => ({ wins: 0, seconds: 0, thirds: 0, cuts: 1, coins: 10000, ids: [id] });
+  const TOUR = '2026-08-21';
+
+  it('IS NOT ANNOUNCED AGAIN, EVEN BY A SETTLER THAT KEEPS REPORTING IT', async () => {
+    // The settler here never stops offering the same tournament. Four visits.
+    h.settle.golfTournament = CUT(TOUR);
+    const first = await draw();
+    expect(recap(first.container), 'it never appeared at all').toBeTruthy();
+    first.unmount();
+
+    for (const n of [2, 3, 4]) {
+      const again = await draw();
+      expect(recap(again.container), `the same prize was announced on visit ${n}`).toBeFalsy();
+      again.unmount();
+    }
+  });
+
+  it('DOES NOT SILENCE THE NEXT TOURNAMENT', async () => {
+    // The failure mode of the fix: remember too much and the prize three days
+    // later — a different tournament, the same wording, the same amount — is
+    // swallowed, which is the silent payment this whole area exists to stop.
+    h.settle.golfTournament = CUT(TOUR);
+    const first = await draw();
+    expect(recap(first.container)).toBeTruthy();
+    first.unmount();
+
+    h.settle.golfTournament = CUT('2026-08-24');
+    const { container } = await draw();
+    expect(recap(container), 'the next tournament was mistaken for the last one').toBeTruthy();
+    expect(container.textContent).toMatch(/10,000/);
+  });
+
+  it('does not confuse two games that both count in dates', async () => {
+    // Word Hunt and the racer are both settled per day, so the ids collide
+    // unless the game is part of the name.
+    h.settle.dailyWordHunt = { wins: 1, seconds: 0, thirds: 0, coins: 500, ids: ['2026-08-21'] };
+    const first = await draw();
+    expect(recap(first.container)).toBeTruthy();
+    first.unmount();
+
+    h.settle.dailyWordHunt = null;
+    h.settle.dailyRacer = { wins: 1, seconds: 0, thirds: 0, coins: 500, ids: ['2026-08-21'] };
+    const { container } = await draw();
+    expect(recap(container), 'one game silenced another on a shared date').toBeTruthy();
+  });
+
+  it('STILL ANNOUNCES A PRIZE THAT CAME WITH NO NAME ON IT', async () => {
+    // A settler that does not say what it paid gets the old behaviour. Better
+    // a popup that might repeat than a prize dropped in silence — the coins
+    // are already in the account by this point either way.
+    h.settle.golfTournament = { wins: 0, seconds: 0, thirds: 0, cuts: 1, coins: 10000 };
+    const first = await draw();
+    expect(recap(first.container)).toBeTruthy();
+    first.unmount();
+
+    const { container } = await draw();
+    expect(recap(container), 'an unnamed prize was dropped instead of shown').toBeTruthy();
+  });
+
+  it('MARKS IT SEEN WHEN THE SETTLE LANDS WITH THE POPUP ALREADY UP', async () => {
+    // The popup renders from the stored record, THEN a settle comes back and
+    // swaps the queue under it. That does not change whether the popup is on
+    // screen, so an effect watching only that never re-ran — and the row the
+    // settle had just filed sat in storage waiting to be shown a second time.
+    localStorage.setItem('placementRecap_me', JSON.stringify([
+      { key: 'weeklyGolf', wins: 1, seconds: 0, thirds: 0, coins: 500, ids: ['w1'] },
+    ]));
+    h.settle.golfTournament = CUT(TOUR);
+    const first = await draw();
+    expect(recap(first.container), 'the stored prize never showed').toBeTruthy();
+    first.unmount();
+
+    h.settle.golfTournament = null;
+    const { container } = await draw();
+    expect(recap(container), 'a prize shown once was left in storage to show again')
+      .toBeFalsy();
+  });
+
+  it('keeps the record from growing without limit', async () => {
+    // It lives in localStorage on a phone. A list that only ever grows is a
+    // list that eventually cannot be written at all, which would take the
+    // ordinary recap down with it.
+    for (let i = 0; i < 80; i++) {
+      h.settle.golfTournament = CUT(`t${String(i).padStart(3, '0')}`);
+      const v = await draw();
+      v.unmount();
+    }
+    const seen = JSON.parse(localStorage.getItem('placementSeen_me') || '[]');
+    expect(seen.length, 'the seen list grows for ever').toBeLessThanOrEqual(60);
+    // And it kept the RECENT ones, which are the ones at risk of coming back.
+    expect(seen.at(-1)).toBe('golfTournament:t079');
+  });
+});

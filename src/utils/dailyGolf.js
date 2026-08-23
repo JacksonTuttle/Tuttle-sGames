@@ -140,7 +140,11 @@ async function commitPlacements({ uid, periods, throughField, fields, payouts })
     const todo = periods.filter(p => p.period > already);
     if (!todo.length) return null;
 
-    const earned = { wins: 0, seconds: 0, thirds: 0, coins: 0 };
+    // `ids` NAMES WHAT WAS PAID — the days or weeks this write settles. The
+    // recap popup remembers what it has already announced and refuses to
+    // announce it twice, and it needs a name on the prize to do that. See
+    // SEEN_KEY in GamesPage.
+    const earned = { wins: 0, seconds: 0, thirds: 0, coins: 0, ids: todo.map(p => String(p.period)) };
     for (const { rank } of todo) {
       if (rank === 1)      { earned.wins++;    earned.coins += payouts[1]; }
       else if (rank === 2) { earned.seconds++; earned.coins += payouts[2]; }

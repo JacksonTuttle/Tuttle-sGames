@@ -379,7 +379,13 @@ export async function settleTournamentPrizes(uid, today = todayStr()) {
    * coins it has already credited. The watermark advanced for them too, so no
    * later visit puts it right.
    */
-  const earned = { wins: 0, seconds: 0, cuts: 0, thirds: 0, coins: 0 };
+  /**
+   * `ids` NAMES WHAT WAS PAID, and it is not bookkeeping — it is what stops
+   * the popup announcing the same ten thousand coins over and over. The recap
+   * on GamesPage remembers the ids it has shown and refuses a repeat; without
+   * a name on the prize it has nothing to compare. See SEEN_KEY there.
+   */
+  const earned = { wins: 0, seconds: 0, cuts: 0, thirds: 0, coins: 0, ids: [] };
   try {
     const userRef = doc(db, 'users', uid);
     const snap = await getDoc(userRef);
@@ -415,6 +421,7 @@ export async function settleTournamentPrizes(uid, today = todayStr()) {
         else if (second) earned.seconds += 1;
         if (cut) earned.cuts += 1;
         earned.coins += owed;
+        earned.ids.push(id);
         writtenThrough = id;
         // Every faucet in this app is logged, and this is one — see
         // coinLogCoverage, which fails the build for a file that moves coins
