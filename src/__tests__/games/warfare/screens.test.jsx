@@ -19,7 +19,7 @@ import fs from 'fs';
 const h = vi.hoisted(() => ({
   base: null, coins: 50000, built: [], created: 0, saved: [],
   troopUps: [], campUps: 0, target: null, raidProps: null,
-  aiTargets: () => [], aiSettled: [], aiIncoming: [], swept: [],
+  aiTargets: () => [], aiSettled: [], aiIncoming: [], swept: [], findCalls: [],
 }));
 
 vi.mock('react-router-dom', () => ({ useNavigate: () => () => {} }));
@@ -41,7 +41,7 @@ vi.mock('../../../utils/baseStore', () => ({
   buildOrUpgrade: async (uid, base, coins, type, at) => { h.built.push({ type, at }); },
   __esModule: true,
   collectVault: async () => 1234,
-  findTarget: async () => h.target,
+  findTarget: async (uid, myBase, opts) => { h.findCalls.push(opts || {}); return h.target; },
   settleRaid: async () => 0,
   upgradeTroop: async (uid, base, coins, id) => { h.troopUps.push(id); },
   upgradeCamp: async () => { h.campUps += 1; },
@@ -174,6 +174,7 @@ beforeEach(() => {
   h.troopUps = [];
   h.campUps = 0;
   h.target = null;
+  h.findCalls = [];
   h.raidProps = null;
   h.aiSettled = [];
   h.aiIncoming = [];
@@ -212,6 +213,64 @@ describe('starting out', () => {
  * the DOM that a test can hold. What the pixels look like was checked by
  * screenshotting it; what stops it drifting back is this.
  */
+/**
+ * ── "FIND ANOTHER" HAS TO FIND ANOTHER ──────────────────────────────────────
+ *
+ * THE REPORT: "Find another base doesn't find another base."
+ *
+ * It did exactly what it said and nothing happened, which is the worst shape a
+ * button can have — nothing errors, nothing changes, and there is no way to
+ * tell a broken control from an unlucky one.
+ *
+ * The cause was that the skip list was only ever appended to in `endRaid`,
+ * AFTER you had actually fought somebody. So this ran with an unchanged list
+ * against `findTarget`, which sorts the whole collection by a deterministic
+ * score and hands back the top one — the same base, every tap, for ever.
+ */
+describe('finding another base', () => {
+  const onRaidTab = async () => {
+    h.base = started();
+    h.target = { ...started(), uid: 'them', name: 'Theirs' };
+    await draw(<TurtleWarfareGame />);
+    await tapText(/^Raid$/);
+    await tapText(/find a base/i);      // the first search, before any skipping
+  };
+
+  it('SKIPS THE BASE IT IS ALREADY SHOWING YOU', async () => {
+    await onRaidTab();
+    h.findCalls = [];
+    await tapText(/Find another/);
+    expect(h.findCalls, 'it never asked for another base').toHaveLength(1);
+    expect(h.findCalls[0].skip, 'it asked again without ruling out the one on screen')
+      .toContain('them');
+  });
+
+  it('KEEPS RULING OUT EVERY ONE IT HAS ALREADY OFFERED', async () => {
+    // Otherwise two taps cycle between the same two bases for ever.
+    await onRaidTab();
+    await tapText(/Find another/);
+    h.target = { ...started(), uid: 'other', name: 'Another' };
+    await tapText(/Find another/);
+    h.findCalls = [];
+    await tapText(/Find another/);
+    expect(h.findCalls[0].skip).toEqual(expect.arrayContaining(['them']));
+  });
+
+  it('does not try to skip a generated base', async () => {
+    // Generated opponents are not fetched — they come from aiTargets, seeded
+    // from the date so that "find another" cannot be rerolled until an easy
+    // one turns up. Putting one in the skip list would be meaningless.
+    h.base = started();
+    h.target = { ...started(), uid: 'ai:easy:1', name: 'Bot', ai: true };
+    await draw(<TurtleWarfareGame />);
+    await tapText(/^Raid$/);
+    await tapText(/find a base/i);
+    h.findCalls = [];
+    await tapText(/Find another/);
+    expect(h.findCalls[0].skip || []).not.toContain('ai:easy:1');
+  });
+});
+
 describe('the base tab leads with the board', () => {
   /** Where something sits in the tab, as a document position. */
   const at = (sel) => {

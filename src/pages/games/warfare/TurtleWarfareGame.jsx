@@ -357,6 +357,23 @@ export default function TurtleWarfareGame() {
 
   const skipped = useRef([]);
   const lookForTarget = () => run(async () => {
+    /**
+     * TAPPING "FIND ANOTHER" IS WHAT MAKES IT ANOTHER ONE.
+     *
+     * The skip list was only ever appended to in endRaid — after you had
+     * actually fought somebody. So this ran with an unchanged list, and
+     * findTarget sorts the whole collection by a deterministic score and
+     * returns the top one: the same base, every tap, for ever. The button did
+     * exactly what it said and nothing happened.
+     *
+     * Skipping the base ON OFFER is the whole meaning of the button. Generated
+     * ones are not skipped because they are not fetched — they come from
+     * aiTargets, which is seeded from the date on purpose so that "find
+     * another" cannot be rerolled until an easy one turns up.
+     */
+    if (target && !target.ai && target.uid) {
+      skipped.current = [...skipped.current, target.uid].slice(-10);
+    }
     const found = await findTarget(uid, base, { skip: skipped.current });
     if (found) {
       setOffers(null);

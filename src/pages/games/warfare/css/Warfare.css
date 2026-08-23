@@ -210,10 +210,26 @@
 .wf-troop-max { font-size: 0.72rem; opacity: 0.7; font-weight: 700; }
 
 /* ── The battle bar ─────────────────────────────────────────────────────── */
-.wf-army { display: flex; gap: 6px; justify-content: center; padding: 6px 0; flex-wrap: wrap; }
+/* ── THE TROOP PICKER SWIPES SIDEWAYS ─────────────────────────────────────
+   Same reasoning as the build tray, and the same growth problem: it wrapped,
+   so the roster piled up in rows under the board and pushed everything down
+   as troops unlocked — twenty of them at the top Headquarters level. One row
+   that swipes keeps the board and the picker on screen together however long
+   the roster gets.
+
+   `justify-content` is FLEX-START rather than centre on purpose: a centred
+   flex row whose content overflows puts its first items off the left edge
+   where nothing can scroll back to them. Left-aligned is the version you can
+   actually reach every troop in. */
+.wf-army {
+  display: flex; gap: 6px; padding: 6px 0;
+  overflow-x: auto; overflow-y: hidden;
+  scroll-snap-type: x proximity; scrollbar-width: thin;
+}
 .wf-army-btn {
   display: flex; flex-direction: column; align-items: center; gap: 1px;
-  min-width: 54px; padding: 5px 6px;
+  flex: 0 0 auto; width: 80px; scroll-snap-align: start;
+  padding: 5px 6px;
   border-radius: 10px;
   border: 1.5px solid rgba(232, 213, 169, 0.22);
   background: rgba(0, 0, 0, 0.3);

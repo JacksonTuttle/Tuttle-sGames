@@ -184,6 +184,33 @@ describe('the build tray scrolls sideways, not down', () => {
   });
 });
 
+describe('the troop picker scrolls sideways too', () => {
+  const css2 = read('src/pages/games/warfare/css/Warfare.css');
+  const army = () => ruleBody(css2, '.wf-army');
+
+  it('SCROLLS ON X AND NOT ON Y', () => {
+    expect(army(), '.wf-army is gone or was renamed').toBeTruthy();
+    expect(army(), 'nothing lets it scroll sideways').toMatch(/overflow-x:\s*auto/);
+    expect(army(), 'it can still scroll vertically').toMatch(/overflow-y:\s*hidden/);
+  });
+
+  it('DOES NOT WRAP — the roster is twenty troops at the top level', () => {
+    expect(army(), 'it wraps, so it still grows downwards').not.toMatch(/flex-wrap:\s*wrap/);
+  });
+
+  it('DOES NOT CENTRE A ROW THAT CAN OVERFLOW', () => {
+    // A centred flex row whose content overflows puts its first items off the
+    // left edge, where no amount of scrolling reaches them. Left-aligned is
+    // the version you can actually get to every troop in.
+    expect(army(), 'centred, so the first troops become unreachable')
+      .not.toMatch(/justify-content:\s*center/);
+  });
+
+  it('gives the tiles a fixed width, so the last one is clipped', () => {
+    expect(ruleBody(css2, '.wf-army-btn')).toMatch(/width:\s*\d+px/);
+  });
+});
+
 describe('buttons do not animate their own layout', () => {
   const css = read('src/pages/games/turtle/TurtleTycoon.css');
   const body = ruleBody(css, '.tt-btn');
