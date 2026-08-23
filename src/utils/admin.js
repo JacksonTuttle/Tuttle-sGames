@@ -38,6 +38,46 @@ export async function adminSetUserName(uid, displayName) {
 
 export const GAME_STATUSES = ['enabled', 'test-all', 'test-admin', 'disabled'];
 
+/**
+ * ── EVERY GAME THE ADMIN CAN TOGGLE, AND THE ONLY LIST OF THEM ──────────────
+ *
+ * THIS LIVED IN SettingsPage AND TURTLE WARFARE WAS NOT ON IT. Everything else
+ * about Warfare was wired: its route sits behind a GameGate, the Games page
+ * reads its status and hides the card, DEFAULT_STATUS starts it at
+ * 'test-admin'. The one missing piece was a row of buttons — so the game was
+ * held at whatever appConfig happened to say and there was no way in the app
+ * to change it. A gate with no switch is worse than no gate: it is a game
+ * nobody can turn on, and nothing anywhere reports it.
+ *
+ * It is here rather than in the screen because a screen is the wrong home for
+ * a fact three other files depend on, and because a test can reach it here —
+ * see adminGames, which reads the GameGate routes out of App.jsx and the
+ * statusFor calls out of GamesPage and insists every one of them has a row.
+ * That is the guard the next game needs; remembering is what failed this time.
+ *
+ * THE LABELS ARE THE ADMIN'S, not gameLabel's, and deliberately. "Golf" is two
+ * different games here — a card game and a course — and the person deciding
+ * which one to disable is the one person who has to be able to tell them
+ * apart.
+ */
+export const ADMIN_GAMES = [
+  { key: 'golf', label: 'Golf (Cards)' },
+  { key: 'fivecrowns', label: 'Five Crowns' },
+  { key: 'blackjack', label: 'Blackjack' },
+  { key: 'craps', label: 'Craps' },
+  { key: 'turtleTycoon', label: 'Turtle Traveler Tycoon' },
+  { key: 'turtleWarfare', label: 'Turtle Warfare' },
+  { key: 'roulette', label: 'Roulette' },
+  { key: 'slots', label: 'Tuttle Slot Time' },
+  { key: 'dailyGolf', label: 'Golf (Daily + Weekly)' },
+  { key: 'dailyRacer', label: 'Daily Racer' },
+  { key: 'dailyWordHunt', label: 'Word Hunt' },
+  { key: 'grandPrix', label: 'Grand Prix' },
+];
+
+/** Just the keys, for the places that only need to know what is toggleable. */
+export const ADMIN_GAME_KEYS = ADMIN_GAMES.map(g => g.key);
+
 // Hidden from normal users (non-beta, non-admin)
 export const HIDDEN_FOR_NON_ADMIN = ['test-admin', 'disabled'];
 // Hidden even from beta users

@@ -4,7 +4,7 @@ import { auth } from "../firebase";
 import { useNavigate } from "react-router-dom";
 import { getSoundEnabled, setSoundEnabled } from "../utils/preferences";
 import { adminListUsers, adminGrantCoins, adminResetBonus, adminResetCoins, adminSetStreak, canClaimDailyBonus, currentDailyStreak, IMPLAUSIBLE_BALANCE, MAX_ADMIN_STREAK } from "../utils/coins";
-import { isAdmin, isRealAdmin, isViewingAsPlayer, setViewingAsPlayer, listenGameStatus, setGameStatus, statusFor, GAME_STATUSES, listenBetaEmails, setBetaEmails } from "../utils/admin";
+import { isAdmin, isRealAdmin, isViewingAsPlayer, setViewingAsPlayer, listenGameStatus, setGameStatus, statusFor, GAME_STATUSES, ADMIN_GAMES, listenBetaEmails, setBetaEmails } from "../utils/admin";
 import { resetDailyGolfScore } from "../utils/dailyGolf";
 import { resetDailyWordHuntScore } from "../utils/dailyWordHunt";
 import { resetDailyRacerTime, clearLocalRacerPractice } from "../utils/dailyRacer";
@@ -16,20 +16,6 @@ import CoinTracker from "../components/CoinTracker";
 import { adminResetTurtle } from "../utils/turtle";
 import { adminResetBase } from "../utils/baseStore";
 import "./css/SettingsPage.css";
-
-const ADMIN_GAMES = [
-  { key: "golf", label: "Golf" },
-  { key: "fivecrowns", label: "Five Crowns" },
-  { key: "blackjack", label: "Blackjack" },
-  { key: "craps", label: "Craps" },
-  { key: "turtleTycoon", label: "Turtle Traveler Tycoon" },
-  { key: "roulette", label: "Roulette" },
-  { key: "slots", label: "Tuttle Slot Time" },
-  { key: "dailyGolf", label: "Golf (Daily + Weekly)" },
-  { key: "dailyRacer", label: "Daily Racer" },
-  { key: "dailyWordHunt", label: "Word Hunt" },
-  { key: "grandPrix", label: "Grand Prix" },
-];
 
 const STATUS_LABELS = {
   enabled: "Enabled",
