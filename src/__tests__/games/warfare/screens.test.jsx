@@ -20,6 +20,10 @@ const h = vi.hoisted(() => ({
   base: null, coins: 50000, built: [], created: 0, saved: [],
   troopUps: [], campUps: 0, target: null, raidProps: null,
   aiTargets: () => [], aiSettled: [], aiIncoming: [], swept: [], findCalls: [],
+  // Held open to catch the screen MID-SEARCH. Everything else in this file is
+  // an instant promise, which is exactly the state a loading label does not
+  // exist for — it would be set and cleared inside one act() and never seen.
+  findGate: null, findThrows: false,
 }));
 
 vi.mock('react-router-dom', () => ({ useNavigate: () => () => {} }));
@@ -41,7 +45,12 @@ vi.mock('../../../utils/baseStore', () => ({
   buildOrUpgrade: async (uid, base, coins, type, at) => { h.built.push({ type, at }); },
   __esModule: true,
   collectVault: async () => 1234,
-  findTarget: async (uid, myBase, opts) => { h.findCalls.push(opts || {}); return h.target; },
+  findTarget: async (uid, myBase, opts) => {
+    h.findCalls.push(opts || {});
+    if (h.findGate) await h.findGate;
+    if (h.findThrows) throw new Error('the network went away');
+    return h.target;
+  },
   settleRaid: async () => 0,
   upgradeTroop: async (uid, base, coins, id) => { h.troopUps.push(id); },
   upgradeCamp: async () => { h.campUps += 1; },
@@ -176,6 +185,8 @@ beforeEach(() => {
   h.campUps = 0;
   h.target = null;
   h.findCalls = [];
+  h.findGate = null;
+  h.findThrows = false;
   h.raidProps = null;
   h.aiSettled = [];
   h.aiIncoming = [];
@@ -269,6 +280,79 @@ describe('finding another base', () => {
     h.findCalls = [];
     await tapText(/Find another/);
     expect(h.findCalls[0].skip || []).not.toContain('ai:easy:1');
+  });
+});
+
+/**
+ * SAYING SO WHILE IT LOOKS.
+ *
+ * findTarget fetches up to forty base documents before it can score any of
+ * them, and on a phone that is a second or two in which the only thing that
+ * happens is the button going grey. Grey and flat is what a button that
+ * ignored you looks like, so people tap it again — which does nothing, because
+ * `busy` is already up, which confirms the reading.
+ */
+describe('while it is looking for a base', () => {
+  /** Tap something and leave the promise it started still in the air. */
+  const tapAndHold = async (re) => {
+    let open;
+    h.findGate = new Promise(r => { open = r; });
+    const btn = [...document.querySelectorAll('button')].find(b => re.test(b.textContent));
+    expect(btn, `no button matching ${re}`).toBeTruthy();
+    await act(async () => { btn.click(); });
+    return async () => { await act(async () => { open(); await h.findGate; }); };
+  };
+
+  const label = (re) =>
+    [...document.querySelectorAll('button')].find(b => re.test(b.textContent))?.textContent;
+
+  it('SAYS SO ON THE BUTTON INSTEAD OF JUST GOING GREY', async () => {
+    h.target = { ...started(), uid: 'them', name: 'Theirs' };
+    await draw(<TurtleWarfareGame />);
+    await tapText(/^Raid$/);
+    const settle = await tapAndHold(/Find a base/);
+    expect(label(/Searching/), 'the button says nothing while the query is out')
+      .toMatch(/^Searching\.+$/);
+    // And it goes back to being a button once the answer lands, rather than
+    // reading "Searching" at a screen that has finished searching.
+    await settle();
+    expect(document.body.textContent, 'it was still saying Searching after the answer came')
+      .not.toMatch(/Searching/);
+  });
+
+  it('SAYS SO ON "FIND ANOTHER" TOO, which is the one people tap repeatedly', async () => {
+    h.target = { ...started(), uid: 'them', name: 'Theirs' };
+    await draw(<TurtleWarfareGame />);
+    await tapText(/^Raid$/);
+    await tapText(/Find a base/);
+    const settle = await tapAndHold(/Find another/);
+    expect(label(/Searching/)).toMatch(/^Searching\.+$/);
+    await settle();
+    expect(label(/Find another/), 'the button never came back').toBeTruthy();
+  });
+
+  it('PUTS IT DOWN AGAIN WHEN THE SEARCH FAILS', async () => {
+    // run() catches and toasts, so a throw does not unwind through the label.
+    // Without a finally the button would read "Searching" for the rest of the
+    // session with nothing running behind it — the one state worse than no
+    // label at all, because it is a lie rather than a silence.
+    h.findThrows = true;
+    await draw(<TurtleWarfareGame />);
+    await tapText(/^Raid$/);
+    await tapText(/Find a base/);
+    expect(document.body.textContent, 'a failed search left the button searching for ever')
+      .not.toMatch(/Searching/);
+    expect(label(/Find a base/), 'the button did not come back after a failure').toBeTruthy();
+  });
+
+  it('does not claim to be searching because some other job is running', async () => {
+    // `busy` is every action in the game. If the label were keyed off that,
+    // emptying the treasury would put "Searching" on a button on another tab.
+    const jsx = fs.readFileSync('src/pages/games/warfare/TurtleWarfareGame.jsx', 'utf8');
+    const uses = [...jsx.matchAll(/\{(\w+) \? <LoadingDots/g)].map(m => m[1]);
+    expect(uses.length, 'nothing shows a loading label at all').toBeGreaterThan(0);
+    expect([...new Set(uses)], 'a loading label is keyed off the shared busy flag')
+      .toEqual(['searching']);
   });
 });
 

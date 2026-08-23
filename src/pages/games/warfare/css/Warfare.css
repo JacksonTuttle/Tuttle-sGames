@@ -552,8 +552,13 @@
    42px between them is what gave the stale tile above something to expose.
    Wide enough for the longer of the two, so the row never reflows and there
    is no strip for a phantom to sit in — a floor, not a fixed width, so the
-   Upgrade button beside it is unaffected. */
-.wf-edit-act .wf-btn-steady { min-width: 6.5rem; }
+   Upgrade button beside it is unaffected.
+
+   UNSCOPED, because the edit bar is not the only place a label changes under
+   the player: "Find another" becomes "Searching" while the query is out, in a
+   row with the loot figure beside it, and the same shrink drags that figure
+   sideways on every tap. */
+.wf-btn-steady { min-width: 6.5rem; }
 .wf-edit-what { display: inline-flex; align-items: baseline; gap: 4px; flex-wrap: wrap; }
 .wf-edit-hint { opacity: 0.72; font-size: 0.73rem; }
 

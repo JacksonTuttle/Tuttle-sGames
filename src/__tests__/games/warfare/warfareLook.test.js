@@ -113,7 +113,7 @@ describe('the editor toolbar cannot leave a phantom behind', () => {
   it('GIVES THE LABEL-CHANGING BUTTON A STEADY WIDTH', () => {
     // "Move" and "Cancel move" are one control. If its box resizes, the row
     // reflows and there is a strip for a phantom to sit in.
-    expect(ruleBody(css, '.wf-edit-act .wf-btn-steady'),
+    expect(ruleBody(css, '.wf-btn-steady'),
       'nothing stops the Move button resizing when its label changes')
       .toMatch(/min-width:/);
   });

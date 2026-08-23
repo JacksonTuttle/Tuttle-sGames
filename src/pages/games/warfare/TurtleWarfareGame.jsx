@@ -167,6 +167,22 @@ export default function TurtleWarfareGame() {
   const [offers, setOffers] = useState(null);
   // A raid on your own base, being watched back.
   const [replay, setReplay] = useState(null);
+  /**
+   * A SEARCH IS IN FLIGHT — its own flag, not `busy`.
+   *
+   * `busy` is every action in the game: building, upgrading, collecting, a
+   * whole-type sweep. Keying the label off it would have the Find button say
+   * "Searching" while a Treasury was being emptied, which is a lie the player
+   * has no way to see through — and would leave the button reading "Searching"
+   * on the tab they are not even looking at.
+   *
+   * WORTH SHOWING AT ALL because the wait is real: findTarget fetches up to
+   * forty base documents from Firestore before it can score any of them, and
+   * on a phone that is a second or two of a button that has gone grey and
+   * flat. Grey and flat is what a button that ignored you looks like, which is
+   * exactly the reading this is here to stop.
+   */
+  const [searching, setSearching] = useState(false);
 
   const say = useCallback((m) => {
     setToast(m);
@@ -374,18 +390,27 @@ export default function TurtleWarfareGame() {
     if (target && !target.ai && target.uid) {
       skipped.current = [...skipped.current, target.uid].slice(-10);
     }
-    const found = await findTarget(uid, base, { skip: skipped.current });
-    if (found) {
-      setOffers(null);
-      setTarget(found);
+    // IN A FINALLY, because the flag has to come down on the path where the
+    // fetch THREW as well. run() catches and toasts, so a search that failed
+    // on a dropped connection would otherwise leave the button reading
+    // "Searching" for the rest of the session with nothing still running.
+    setSearching(true);
+    try {
+      const found = await findTarget(uid, base, { skip: skipped.current });
+      if (found) {
+        setOffers(null);
+        setTarget(found);
+        setTab('raid');
+        return;
+      }
+      // NOBODY REAL IS AVAILABLE. Rather than "try again shortly" — which on a
+      // quiet evening means the attacking half of the game is simply shut —
+      // the player picks a difficulty and fights a generated one.
+      setOffers(aiTargets(base));
       setTab('raid');
-      return;
+    } finally {
+      setSearching(false);
     }
-    // NOBODY REAL IS AVAILABLE. Rather than "try again shortly" — which on a
-    // quiet evening means the attacking half of the game is simply shut — the
-    // player picks a difficulty and fights a generated one.
-    setOffers(aiTargets(base));
-    setTab('raid');
   });
 
   const raidDone = (result) => {
@@ -996,7 +1021,7 @@ export default function TurtleWarfareGame() {
             );
           })}
           <button className="tt-btn" disabled={busy} onClick={lookForTarget}>
-            Look for a real base again
+            {searching ? <LoadingDots label="Looking" /> : 'Look for a real base again'}
           </button>
         </>
       )}
@@ -1008,8 +1033,9 @@ export default function TurtleWarfareGame() {
             Your camp holds <b>{space}</b> space — upgrade it on the Troops tab
             to bring more.
           </p>
-          <button className="tt-btn tt-btn-go" disabled={busy} onClick={lookForTarget}>
-            Find a base
+          <button className="tt-btn tt-btn-go wf-btn-steady" disabled={busy}
+            onClick={lookForTarget}>
+            {searching ? <LoadingDots label="Searching" /> : 'Find a base'}
           </button>
         </div>
       )}
@@ -1024,7 +1050,14 @@ export default function TurtleWarfareGame() {
           <div className="wf-row">
             <span className="wf-stat">💰 up to <b>{n(Math.floor(vaultNow(target) * 0.5))}</b> 🪙</span>
             <span className="wf-spacer" />
-            <button className="tt-btn" disabled={busy} onClick={lookForTarget}>Find another</button>
+            {/* STEADY WIDTH, because this one lives in a row with the loot
+                figure beside it. A button that shrinks from "Find another" to
+                "Searching" drags that figure sideways every time you tap it —
+                and a row that jumps as it loads reads as a glitch rather than
+                as progress. */}
+            <button className="tt-btn wf-btn-steady" disabled={busy} onClick={lookForTarget}>
+              {searching ? <LoadingDots label="Searching" /> : 'Find another'}
+            </button>
           </div>
 
           <div className="wf-army">
