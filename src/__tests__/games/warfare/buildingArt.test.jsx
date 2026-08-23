@@ -270,3 +270,100 @@ describe('a defence facing what it is firing at', () => {
     expect(rule[1]).toMatch(/transition:\s*transform\s/);
   });
 });
+
+/**
+ * ── AN UPGRADE HAS TO SHOW ──────────────────────────────────────────────────
+ *
+ * THE REQUEST: "can we make the troops/defences visually change when you
+ * upgrade them? Like a tower might get a second missile."
+ *
+ * base.js has called the tiers Rough, Stone, Bronze, Silver and Gold since the
+ * catalogue was written, and until now the only thing that changed when you
+ * poured two million coins into a tower was the colour of the thin frame round
+ * its button. A base somebody had spent a month on looked exactly like the one
+ * the game hands out on day one.
+ *
+ * Two things have to hold at once, and they pull against each other: every
+ * building has to LOOK different as it climbs, and every building has to stay
+ * ITSELF while it does. A tier that repaints the body wins the first and loses
+ * the second — see what it did to the troops, in troopArt's own file.
+ */
+describe('a building wearing its upgrades', () => {
+  const atTier = (type, tier) => render(
+    <BuildingArt type={type} targets={BUILDINGS[type]?.targets} tier={tier} />)
+    .container.innerHTML;
+
+  it('DRAWS EVERY BUILDING DIFFERENTLY AT THE TOP OF ITS LADDER', () => {
+    // The whole request, as one assertion over the whole catalogue. A building
+    // added later with no tier treatment fails here rather than shipping as
+    // the one thing on the board that never changes.
+    const same = BUILD_MENU.filter(t => atTier(t, 1) === atTier(t, 5));
+    expect(same, `these look identical at Rough and at Gold: ${same.join(', ')}`).toEqual([]);
+  });
+
+  it('CHANGES MORE THAN ONCE ON THE WAY UP', () => {
+    // Five tiers that produce two pictures is a ladder with one rung in it.
+    // Three distinct drawings is the floor: something at Stone, something
+    // later, and the top.
+    const thin = BUILD_MENU
+      .map(t => [t, new Set([1, 2, 3, 4, 5].map(n => atTier(t, n))).size])
+      .filter(([, n]) => n < 3);
+    expect(thin, `these barely change across five tiers: ${thin.map(([t, n]) => `${t}(${n})`).join(', ')}`)
+      .toEqual([]);
+  });
+
+  it('KEEPS EVERY BUILDING RECOGNISABLE AS ITSELF AT GOLD', () => {
+    // The failure the troops had first: the tier metal went round the whole
+    // shell, and a maxed army came out as twenty identical gold blobs. A
+    // building's own stone is what says which building it is, so it has to
+    // survive to the top of the ladder.
+    const lost = BUILD_MENU.filter(t => artFor(t) && !atTier(t, 5).includes(artFor(t).stone));
+    expect(lost, `the tier painted over these: ${lost.join(', ')}`).toEqual([]);
+  });
+
+  it('DOES NOT SPEND THE TRIM, WHICH MEANS SOMETHING ELSE', () => {
+    // The trim is what a defence can shoot — orange ground, blue air, green
+    // both — and it is the fact that loses raids. A tier that took that
+    // channel would be trading a fact for a decoration.
+    for (const type of ['cannon', 'flak', 'eagle']) {
+      const want = AIM[BUILDINGS[type].targets];
+      for (const n of [1, 3, 5]) {
+        expect(atTier(type, n), `${type} lost its aim colour at tier ${n}`).toContain(want);
+      }
+    }
+  });
+
+  it('KEEPS THE WALL CHEAP EVEN AT GOLD', () => {
+    // Ninety of the hundred and fifty buildings on a full base, and a maxed
+    // base is exactly where they are all at the top tier at once. One extra
+    // rect is the entire budget.
+    const shapes = (n) => render(<BuildingArt type="wall" tier={n} />)
+      .container.querySelectorAll('*').length;
+    expect(shapes(5), 'the gold wall got expensive').toBeLessThanOrEqual(6);
+    expect(shapes(5) - shapes(1), 'a wall gained more than one shape').toBeLessThanOrEqual(2);
+  });
+
+  it('gives a second barrel to the heads that have a barrel', () => {
+    // The change the request actually named. Counted rather than matched: the
+    // twin is another rect of the same colour, so the only honest way to see
+    // it is that there is one more shape than there was.
+    const shapes = (type, n) => render(
+      <BuildingArt type={type} targets={BUILDINGS[type].targets} tier={n} />)
+      .container.querySelectorAll('.bs-turret > *').length;
+    for (const type of ['cannon', 'sniper', 'wallGun', 'archerTower', 'flak']) {
+      expect(shapes(type, 4), `${type} never grew a second barrel`)
+        .toBeGreaterThan(shapes(type, 3));
+    }
+  });
+
+  it('CARRIES THE LEVEL FROM THE BOARD ONTO THE SPRITE', () => {
+    // The wiring, which is the half that unit tests above cannot see: both
+    // sides can be perfect while the prop between them was never passed, and
+    // then every building on a real base is drawn at Rough for ever.
+    const one = render(<BaseGrid layout={[{ type: 'cannon', x: 2, y: 2, level: 1 }]} />)
+      .container.querySelector('.bs').outerHTML;
+    const maxed = render(<BaseGrid layout={[{ type: 'cannon', x: 2, y: 2, level: 15 }]} />)
+      .container.querySelector('.bs').outerHTML;
+    expect(maxed, 'the board draws a maxed tower exactly like a new one').not.toBe(one);
+  });
+});

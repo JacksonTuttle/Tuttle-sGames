@@ -180,3 +180,133 @@ describe('the sprites stay off the main thread', () => {
       .toMatch(/prefers-reduced-motion[\s\S]{0,200}animation:\s*none/);
   });
 });
+
+/**
+ * ── A TROOP WEARING ITS UPGRADES ────────────────────────────────────────────
+ *
+ * THE REQUEST: "can we make the troops/defences visually change when you
+ * upgrade them?" Fifteen levels of Footsoldier all looked like the same
+ * Footsoldier.
+ *
+ * ── THE FIRST VERSION OF THIS WAS WRONG, AND IT IS WORTH SAYING HOW ─────────
+ *
+ * The tier's metal went round the WHOLE shell as a rim. It read beautifully on
+ * one sprite and was a disaster on twenty: the shell colour is the only thing
+ * telling a green Footsoldier from a purple Archer, and at gold the rim ate
+ * enough of each one that the whole army came out as identical gold blobs. The
+ * roster stopped being told apart at exactly the point somebody has spent most
+ * on it.
+ *
+ * So the metal is a PLATE on one corner and a helmet on the head. Both tests
+ * below exist because of that: one says the upgrade must show, the other says
+ * the troop must survive showing it, and neither is safe on its own.
+ */
+describe('a troop wearing its upgrades', () => {
+  const atTier = (id, tier) => render(
+    <TroopArt id={id} state="idle" tier={tier} />).container.innerHTML;
+
+  it('DRAWS EVERY TROOP DIFFERENTLY AT THE TOP OF ITS LADDER', () => {
+    const same = ART_IDS.filter(id => atTier(id, 1) === atTier(id, 5));
+    expect(same, `these look identical at Rough and at Gold: ${same.join(', ')}`).toEqual([]);
+  });
+
+  it('CHANGES MORE THAN ONCE ON THE WAY UP', () => {
+    const thin = ART_IDS
+      .map(id => [id, new Set([1, 2, 3, 4, 5].map(n => atTier(id, n))).size])
+      .filter(([, n]) => n < 3);
+    expect(thin, `these barely change across five tiers: ${thin.map(([i, n]) => `${i}(${n})`).join(', ')}`)
+      .toEqual([]);
+  });
+
+  it('KEEPS EVERY TROOP RECOGNISABLE AS ITSELF AT GOLD', () => {
+    // The shell colour is still ON the sprite at the top tier.
+    //
+    // ON ITS OWN THIS PROVES ALMOST NOTHING, and it is worth saying so: the
+    // body is drawn first, so its colour is in the markup whether or not
+    // anything was painted over the top of it. This passed with the gold-blob
+    // version deliberately restored. The test below is the one with teeth.
+    const lost = ART_IDS.filter(id => !atTier(id, 5).includes(artFor(id).shell));
+    expect(lost, `the tier painted over these: ${lost.join(', ')}`).toEqual([]);
+  });
+
+  it('DOES NOT LET THE TIER MARK COVER THE TROOP IT IS ON', () => {
+    // THE ONE THAT CATCHES THE FIRST ATTEMPT. The metal went round the whole
+    // shell as a rim, and at gold the army came out as twenty identical gold
+    // blobs — the shell colour was still in the markup, underneath, doing
+    // nothing.
+    //
+    // The gear is found by DIFFING the top tier against the bottom rather than
+    // by tagging it: the shapes an upgrade adds are exactly the shapes that
+    // are in one and not the other, so this cannot drift out of date with the
+    // sprites and there is no class anybody has to remember to add.
+    const BOX = 24 * 24;
+    const area = (el) => {
+      const n = (a) => Number(el.getAttribute(a) || 0);
+      if (el.tagName === 'ellipse') return Math.PI * n('rx') * n('ry');
+      if (el.tagName === 'circle') return Math.PI * n('r') ** 2;
+      if (el.tagName === 'rect') return n('width') * n('height');
+      // Paths are measured by nothing here — jsdom has no getBBox — and that
+      // is a real hole, stated rather than hidden. What it does still catch is
+      // the shape a repaint actually takes: covering the body means covering
+      // the middle of the sprite, and the two rules below say so.
+      return 0;
+    };
+    const covers = (el) => {
+      const n = (a) => Number(el.getAttribute(a) || 0);
+      if (el.tagName === 'ellipse') {
+        return ((12 - n('cx')) / n('rx')) ** 2 + ((12 - n('cy')) / n('ry')) ** 2 <= 1;
+      }
+      if (el.tagName === 'circle') return Math.hypot(12 - n('cx'), 12 - n('cy')) <= n('r');
+      if (el.tagName === 'rect') {
+        return 12 >= n('x') && 12 <= n('x') + n('width')
+          && 12 >= n('y') && 12 <= n('y') + n('height');
+      }
+      return false;
+    };
+    const gearOf = (id) => {
+      const base = new Set([...render(<TroopArt id={id} state="idle" tier={1} />)
+        .container.querySelectorAll('*')].map(e => e.outerHTML));
+      return [...render(<TroopArt id={id} state="idle" tier={5} />)
+        .container.querySelectorAll('*')].filter(e => !base.has(e.outerHTML));
+    };
+
+    const bad = [];
+    for (const id of ART_IDS) {
+      const gear = gearOf(id);
+      expect(gear.length, `${id} gained nothing at gold`).toBeGreaterThan(0);
+      for (const el of gear) {
+        // A quarter of the sprite is generous — a helmet is nearer a
+        // twentieth — and still far under the rim, which was most of the body.
+        if (area(el) > BOX * 0.25) bad.push(`${id}: <${el.tagName}> covers ${Math.round(area(el))} of ${BOX}`);
+        // Filled, not stroked: an outline THROUGH the middle is a rim round
+        // the body, which is the bug. A fill through the middle is a repaint.
+        if (covers(el)) bad.push(`${id}: <${el.tagName}> sits over the middle of the troop`);
+      }
+    }
+    expect(bad, `the tier mark has become the character:\n${bad.join('\n')}`).toEqual([]);
+  });
+
+  it('does not let the gear crowd out the troop', () => {
+    // The other half of the same guard, by area rather than by colour: a
+    // sprite that doubled in shapes at gold is one where the armour has become
+    // the character.
+    const shapes = (id, n) => render(<TroopArt id={id} state="idle" tier={n} />)
+      .container.querySelectorAll('*').length;
+    const bloated = ART_IDS.filter(id => shapes(id, 5) > shapes(id, 1) + 4);
+    expect(bloated, `these grew more than four shapes: ${bloated.join(', ')}`).toEqual([]);
+  });
+
+  it('CARRIES THE LEVEL FROM THE SIM ONTO THE BOARD', () => {
+    // The wiring, which is the half a sprite test cannot see. `lvl` is put on
+    // the troop in deploy(); if the board stops reading it, every troop in
+    // every raid is drawn at Rough and nothing above would notice.
+    const troop = (lvl) => ({
+      id: 't1', type: 'grunt', x: 4, y: 4, hp: 10, maxHp: 10, lvl,
+    });
+    const one = render(<BaseGrid layout={[]} troops={[troop(1)]} />)
+      .container.querySelector('.ts').outerHTML;
+    const maxed = render(<BaseGrid layout={[]} troops={[troop(15)]} />)
+      .container.querySelector('.ts').outerHTML;
+    expect(maxed, 'the board draws a maxed troop exactly like a new one').not.toBe(one);
+  });
+});

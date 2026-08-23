@@ -50,7 +50,7 @@ function Building({ b, selected, onTap, ghost, bad, firing }) {
       disabled={!onTap}
       aria-label={`${d.name} level ${lvl}`}
     >
-      <BuildingArt type={b.type} targets={d.targets} dead={dead} aim={b.aim} />
+      <BuildingArt type={b.type} targets={d.targets} dead={dead} aim={b.aim} tier={tier} />
       {!dead && <span className="wf-b-lvl">{lvl}</span>}
       {/* A damage bar only while it is being damaged. A building at full health
           in the editor showing an empty bar reads as broken. */}
@@ -115,7 +115,8 @@ function Troop({ t, hit }) {
   const frac = Math.max(0, t.hp / t.maxHp);
   return (
     <span className={`wf-t${hit ? ' hit' : ''}`} style={{ left: pc(t.x), top: pc(t.y) }}>
-      <TroopArt id={t.type} state={t.hitting ? 'attack' : 'walk'} facing={t.face ?? 1} />
+      <TroopArt id={t.type} state={t.hitting ? 'attack' : 'walk'} facing={t.face ?? 1}
+        tier={tierOf(t.lvl)} />
       {frac < 1 && <span className="wf-t-hp"><span style={{ width: `${frac * 100}%` }} /></span>}
     </span>
   );

@@ -485,7 +485,15 @@ export function startRaid(base, army, seed = 1, levels = null) {
     reserve: { ...Object.fromEntries(TROOP_IDS.map(id => [id, 0])), ...army },
     // The ATTACKER's troop levels. Carried on the state rather than looked up
     // per tick, and resolved onto each troop as it lands — see deploy.
-    levels: levels || {},
+    //
+    // COPIED, NOT HELD BY REFERENCE. The line above is the whole point of this
+    // field — a troop whose numbers changed under it mid-raid — and holding
+    // the caller's object gave that away for free: an upgrade landing during a
+    // battle would reach every troop deployed after it, so half an army would
+    // be fighting at one level and half at another. The screen happens to hand
+    // in a snapshot of its own today, which is exactly the kind of safety that
+    // is one refactor from gone.
+    levels: { ...(levels || {}) },
     rng: makeRng(seed),
     over: false,
     events: [],
@@ -595,6 +603,13 @@ export function deploy(state, troopId, x, y) {
   state.troops.push({
     id: `${troopId}-${state.troops.length}`,
     type: troopId, x, y, hp: at.hp, maxHp: at.hp, dps: at.dps,
+    // WHAT LEVEL THIS ONE IS, resolved here with everything else about it.
+    // Only the screen reads it — a troop wears its upgrades, the same way a
+    // building does — but it belongs on the troop rather than being looked up
+    // per frame, for the same reason its numbers do: the levels prop can
+    // change under a raid that is already running, and a sprite that changed
+    // kit mid-battle would be showing something that is not fighting.
+    lvl: troopLevel(state.levels, troopId),
     // Healing scales with the level like everything else, or a maxed Shell
     // Mender would be keeping a maxed Leviathan alive with level 1 numbers.
     heal: (TROOPS[troopId].heals || 0) * TROOP_MULT[troopLevel(state.levels, troopId) - 1],

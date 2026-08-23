@@ -1721,3 +1721,35 @@ describe('replaying a deployment script', () => {
     expect(s.troops).toHaveLength(0);
   });
 });
+
+describe('a deployed troop remembers what level it is', () => {
+  it('CARRIES ITS LEVEL ONTO THE FIELD, so the board can draw its upgrades', () => {
+    // Resolved at deploy with everything else about the troop, and for the
+    // same reason its numbers are: the levels prop can change under a raid
+    // that is already running, and a sprite that swapped kit mid-battle would
+    // be showing something that is not the thing fighting.
+    const s = R.startRaid(bare(), { grunt: 1, archer: 1 }, 1, { grunt: 12, archer: 3 });
+    R.deploy(s, 'grunt', 0.5, 0.5);
+    R.deploy(s, 'archer', 0.5, 1.5);
+    expect(s.troops.map(t => t.lvl), 'the troops landed with no level on them')
+      .toEqual([12, 3]);
+  });
+
+  it('says level 1 for a troop nobody has upgraded', () => {
+    const s = R.startRaid(bare(), { grunt: 1 }, 1);
+    R.deploy(s, 'grunt', 0.5, 0.5);
+    expect(s.troops[0].lvl).toBe(1);
+  });
+
+  it('does not change under a raid that is already running', () => {
+    // The levels object is snapshotted into the sim at startRaid. Mutating it
+    // afterwards is what an upgrade landing mid-battle would look like.
+    const levels = { grunt: 4 };
+    const s = R.startRaid(bare(), { grunt: 2 }, 1, levels);
+    R.deploy(s, 'grunt', 0.5, 0.5);
+    levels.grunt = 15;
+    R.deploy(s, 'grunt', 0.5, 1.5);
+    expect(s.troops.map(t => t.lvl), 'an upgrade reached troops already fighting')
+      .toEqual([4, 4]);
+  });
+});

@@ -28,7 +28,7 @@ import {
   upgradeCost, placeBlockedReason, clampLevel, shieldMsLeft,
   CAMP_MAX, campLevel, campSpace, campUpgradeCost, campBlockedReason,
   hqLevel, allowedCount, unlocksAt, upgradeBlockedReason, hqUnlockLines, HQ_TYPE,
-  tierName, nextTierAt, bulkUpgradePlan,
+  tierName, nextTierAt, tierOf, bulkUpgradePlan,
 } from '../../../utils/base';
 import {
   TROOPS, TROOP_IDS, armySpace, armyCost, armyBlockedReason,
@@ -600,7 +600,8 @@ export default function TurtleWarfareGame() {
                 <>
                   <span className="wf-edit-what">
                     <span className="wf-what-art">
-                      <BuildingArt type={ghost.type} targets={BUILDINGS[ghost.type].targets} />
+                      <BuildingArt type={ghost.type} targets={BUILDINGS[ghost.type].targets}
+                        tier={tierOf(clampLevel(ghost.level), ghost.type)} />
                     </span>
                     <b>{BUILDINGS[ghost.type].name}</b>
                     {BUILDINGS[ghost.type].size > 1 && ` · ${BUILDINGS[ghost.type].size}×${BUILDINGS[ghost.type].size}`}
@@ -624,7 +625,8 @@ export default function TurtleWarfareGame() {
                 <>
                   <span className="wf-edit-what">
                     <span className="wf-what-art">
-                      <BuildingArt type={sel.type} targets={BUILDINGS[sel.type].targets} />
+                      <BuildingArt type={sel.type} targets={BUILDINGS[sel.type].targets}
+                        tier={tierOf(clampLevel(sel.level), sel.type)} />
                     </span>
                     <b>{BUILDINGS[sel.type].name}</b>
                     {' '}lvl {clampLevel(sel.level)}
@@ -857,7 +859,9 @@ export default function TurtleWarfareGame() {
               aria-expanded={hqOpen}
               onClick={() => setHqOpen(v => !v)}
             >
-              <span className="wf-hq-icon"><BuildingArt type={HQ_TYPE} /></span>
+              <span className="wf-hq-icon">
+                <BuildingArt type={HQ_TYPE} tier={tierOf(hq, HQ_TYPE)} />
+              </span>
               <b>Headquarters {hq}</b>
               <span className="wf-hq-cap">caps everything at level {hq}</span>
               {unlockLines.length > 0 && (
@@ -935,7 +939,7 @@ export default function TurtleWarfareGame() {
                 <div key={id} className={`wf-troop-card${open ? '' : ' locked'}`}>
                   <div className="wf-troop-head">
                     <span className="wf-troop-icon">
-                      {open ? <TroopArt id={id} state="idle" /> : '🔒'}
+                      {open ? <TroopArt id={id} state="idle" tier={tierOf(lvl)} /> : '🔒'}
                     </span>
                     <b>{TROOPS[id].name}</b>
                     <span className="wf-troop-lvl">
@@ -1069,7 +1073,9 @@ export default function TurtleWarfareGame() {
                 <button key={id} type="button" className="wf-army-btn"
                   disabled={!room}
                   onClick={() => setArmy(a => ({ ...a, [id]: (a[id] || 0) + 1 }))}>
-                  <span className="wf-army-icon"><TroopArt id={id} state="idle" /></span>
+                  <span className="wf-army-icon">
+                    <TroopArt id={id} state="idle" tier={tierOf(troopLevel(levels, id))} />
+                  </span>
                   <span>{t.name} <span style={{ opacity: 0.6 }}>lvl {troopLevel(levels, id)}</span></span>
                   <span className="wf-army-left">{count} · {t.housing} sp</span>
                 </button>

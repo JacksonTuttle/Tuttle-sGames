@@ -35,6 +35,7 @@
  * from a timer here: walking, hitting something, or floating if it flies.
  */
 import { LOOK } from '../../../utils/troopLooks';
+import { metalOf, shadeOf, at } from '../../../utils/tierLook';
 
 /** An eye, in the one place it is defined, because a face drawn twice is a
  *  face that ends up in two places. */
@@ -152,7 +153,7 @@ function Kit({ kit, metal, shell }) {
 }
 
 /** The turtle everything else is a variation of. */
-function Turtle({ look }) {
+function Turtle({ look, tier }) {
   const { shell, skin, kit, metal } = look;
   return (
     <>
@@ -162,10 +163,32 @@ function Turtle({ look }) {
       </g>
       <g className="ts-body">
         <ellipse cx="11.6" cy="13.2" rx="7" ry="5.4" fill={shell} />
+        {/* A PLATE ON THE SHOULDER, not a rim round the whole shell.
+            The shell colour is WHICH TROOP THIS IS — a green Footsoldier, a
+            purple Archer — and the first version of this outlined the lot in
+            the tier's metal. At gold it worked exactly as badly as you would
+            expect: every troop in the army came out a gold blob and the
+            roster stopped being told apart at all. A plate is armour on one
+            corner, so the identity colour keeps the area it had. */}
+        {at(tier, 'metal') && (
+          <path d="M13.4 8.6 q 4 0.6 4.6 3.6 q -2.8 -1.6 -5.2 0.2 Z" fill={metalOf(tier)} />
+        )}
         <path d="M5.4 12.4 q 6.2 -3.4 12.4 0" stroke="rgba(0,0,0,0.22)" strokeWidth="0.9" fill="none" />
         <ellipse cx="11.6" cy="13.2" rx="2.6" ry="2" fill="rgba(255,255,255,0.14)" />
+        {at(tier, 'twin') && (
+          <path d="M6.2 10.6 q 5.4 -2.6 10.8 0" stroke={shadeOf(tier)} strokeWidth="1.2" fill="none" />
+        )}
         <g className="ts-head">
           <circle cx="18.4" cy="11.4" r="3.1" fill={skin} />
+          {/* A HELMET, which is the bit people actually notice. It is on the
+              head group so it turns and bobs with the head rather than
+              hovering where the head used to be. */}
+          {at(tier, 'footing') && (
+            <path d="M15.4 10.4 a 3.1 3.1 0 0 1 6 0 Z" fill={metalOf(tier)} />
+          )}
+          {at(tier, 'crest') && (
+            <path d="M18 7.6 q 2.6 0.6 2.2 2.6 q -1.4 -1.2 -2.2 -0.4 Z" fill={metalOf(tier)} />
+          )}
           <Eye cx={19.4} cy={10.8} />
         </g>
         {/* The arm. Without it every kit is an object floating beside a
@@ -181,7 +204,7 @@ function Turtle({ look }) {
 
 /** The swarm. One gnat drawn three times at different offsets, because a
  *  swarm that is one insect is not a swarm. */
-function Bug({ look }) {
+function Bug({ look, tier }) {
   const { shell, skin } = look;
   /**
    * PLACEMENT AND ANIMATION ON SEPARATE GROUPS, and this is not tidiness.
@@ -199,6 +222,13 @@ function Bug({ look }) {
         <ellipse className="ts-wing-a" cx="-1" cy="-2.4" rx="3" ry="1.3" fill="rgba(230,244,255,0.7)" />
         <ellipse className="ts-wing-b" cx="1.4" cy="-2.4" rx="3" ry="1.3" fill="rgba(230,244,255,0.55)" />
         <ellipse cx="0" cy="0" rx="3.2" ry="2.2" fill={shell} />
+        {/* THE ONE PLACE A RIM IS RIGHT. A gnat is three pixels across on a
+            real board; a plate on it would be a dot nobody sees, and there is
+            no identity colour to protect because the swarm is grey already. */}
+        {at(tier, 'metal') && (
+          <ellipse cx="0" cy="0" rx="3.2" ry="2.2" fill="none"
+            stroke={metalOf(tier)} strokeWidth="0.8" />
+        )}
         <ellipse cx="-0.6" cy="-0.5" rx="1.3" ry="0.8" fill="rgba(255,255,255,0.2)" />
         <circle cx="3" cy="-0.3" r="1.4" fill={skin} />
         <circle cx="3.5" cy="-0.5" r="0.55" fill="#1c2430" />
@@ -216,7 +246,7 @@ function Bug({ look }) {
 
 /** The fliers. A shelled body with real wings, so "this one ignores your
  *  walls" is visible from the board rather than only in the rules. */
-function Bird({ look }) {
+function Bird({ look, tier }) {
   const { shell, skin } = look;
   return (
     <g className="ts-body">
@@ -224,7 +254,12 @@ function Bird({ look }) {
       <ellipse cx="12" cy="13.4" rx="6" ry="4.2" fill={shell} />
       <ellipse cx="12" cy="13.4" rx="2.2" ry="1.5" fill="rgba(255,255,255,0.16)" />
       <path d="M6.4 14.6 q -3.4 1 -4.6 3.4" stroke={shell} strokeWidth="1.6" fill="none" strokeLinecap="round" />
+      {at(tier, 'metal') && (
+        <path d="M13.6 9.8 q 3.4 1.2 3.8 4 q -2.6 -1.6 -4.8 -0.4 Z" fill={metalOf(tier)} />
+      )}
       <circle cx="18" cy="11.6" r="2.8" fill={skin} />
+      {at(tier, 'footing') && <path d="M15.4 10.8 a 2.8 2.8 0 0 1 5.2 0 Z" fill={metalOf(tier)} />}
+      {at(tier, 'crest') && <path d="M17.6 7.8 q 2.4 0.8 1.8 2.6 q -1.2 -1.2 -1.8 -0.6 Z" fill={metalOf(tier)} />}
       <path d="M20.4 11.4 L 23.6 12.4 L 20.4 13.4 Z" fill="#e8a84a" />
       <Eye cx={18.8} cy={11} r={0.85} />
       <ellipse className="ts-wing-b" cx="10.4" cy="10.2" rx="6.8" ry="2.4" fill={shell} />
@@ -233,7 +268,7 @@ function Bird({ look }) {
 }
 
 /** The drifting bomb: a shell slung under a balloon. */
-function Float({ look }) {
+function Float({ look, tier }) {
   const { shell, skin } = look;
   return (
     <g className="ts-body">
@@ -241,14 +276,18 @@ function Float({ look }) {
       <path d="M9 5.4 a 4.4 5 0 0 1 2.6 -1.6" stroke="rgba(255,255,255,0.4)" strokeWidth="1" fill="none" strokeLinecap="round" />
       <line x1="10.4" y1="16" x2="10.4" y2="18.4" stroke="#4a3f34" strokeWidth="0.6" />
       <line x1="13.6" y1="16" x2="13.6" y2="18.4" stroke="#4a3f34" strokeWidth="0.6" />
+      {at(tier, 'metal') && (
+        <path d="M6.4 11.6 q 5.6 2.6 11.2 0" stroke={metalOf(tier)} strokeWidth="1.1" fill="none" />
+      )}
       <rect x="9" y="18" width="6" height="4" rx="1.4" fill={skin} />
+      {at(tier, 'footing') && <rect x="8.6" y="17.6" width="6.8" height="1.2" rx="0.6" fill={metalOf(tier)} />}
       <circle className="ts-spark" cx="12" cy="20" r="1.1" fill="#ffd166" />
     </g>
   );
 }
 
 /** The battering ram: a log on wheels, and nothing about it says turtle. */
-function Log({ look }) {
+function Log({ look, tier }) {
   const { shell, skin } = look;
   return (
     <>
@@ -260,7 +299,14 @@ function Log({ look }) {
         <rect x="3.4" y="9.4" width="17.4" height="6.6" rx="3.3" fill={shell} />
         <path d="M6 11 h 13" stroke={skin} strokeWidth="0.9" opacity="0.6" />
         <path d="M6 14.4 h 13" stroke="rgba(0,0,0,0.2)" strokeWidth="0.9" />
-        <rect x="19.6" y="8.6" width="3.6" height="8.2" rx="1.4" fill="#8f98a8" />
+        {at(tier, 'metal') && (
+          <>
+            <rect x="7.4" y="9.4" width="1.6" height="6.6" fill={metalOf(tier)} />
+            <rect x="15.4" y="9.4" width="1.6" height="6.6" fill={metalOf(tier)} />
+          </>
+        )}
+        <rect x="19.6" y="8.6" width="3.6" height="8.2" rx="1.4"
+          fill={at(tier, 'footing') ? metalOf(tier) : '#8f98a8'} />
       </g>
     </>
   );
@@ -268,7 +314,7 @@ function Log({ look }) {
 
 /** The heavy ones. Rock rather than shell — they are the two that go through
  *  a base rather than around it. */
-function Rock({ look }) {
+function Rock({ look, tier }) {
   const { shell, skin } = look;
   return (
     <>
@@ -278,6 +324,15 @@ function Rock({ look }) {
       </g>
       <g className="ts-body">
         <path d="M4.6 13.6 L 7 7.4 L 15.8 6.4 L 19.6 11 L 17.8 17 L 7.4 17.6 Z" fill={shell} />
+        {/* Same reasoning as the turtle's plate: a Stone Shell and a Leviathan
+            are told apart by the colour of the rock, so the metal goes over a
+            corner of it rather than round all of it. */}
+        {at(tier, 'metal') && (
+          <path d="M6.6 7.6 L 15.6 6.6 L 16.4 8.8 L 7.2 9.8 Z" fill={metalOf(tier)} />
+        )}
+        {at(tier, 'footing') && (
+          <path d="M15.8 6.4 L 19.6 11 L 18.4 13.4 L 15 8.4 Z" fill={shadeOf(tier)} />
+        )}
         <path d="M7 7.4 L 11 11.4 L 7.4 17.6" stroke="rgba(255,255,255,0.16)" strokeWidth="1" fill="none" />
         <path d="M15.8 6.4 L 12.6 11.6 L 17.8 17" stroke="rgba(0,0,0,0.2)" strokeWidth="1" fill="none" />
         <circle cx="9.6" cy="11.6" r="1.5" fill={skin} />
@@ -298,8 +353,14 @@ const PLANS = { turtle: Turtle, bug: Bug, bird: Bird, float: Float, log: Log, ro
  * @param state  'walk' | 'attack' | 'idle'  — what it is doing
  * @param facing 1 for right, -1 for left. Mirrors the whole sprite, which is
  *               why every shape above is drawn facing right and only once.
+ * @param tier   1..5, from tierOf in base.js — the same Rough/Stone/Bronze/
+ *               Silver/Gold ladder the buildings climb, so a maxed
+ *               Footsoldier and a maxed Bolt Tower are wearing the same gold.
+ *               Defaults to 1, which is every caller that has no levels to
+ *               hand: the Troops tab's own catalogue, the walkthrough, the
+ *               rules page.
  */
-export default function TroopArt({ id, state = 'walk', facing = 1, className = '' }) {
+export default function TroopArt({ id, state = 'walk', facing = 1, tier = 1, className = '' }) {
   const look = LOOK[id];
   // NO SILENT FALLBACK TO A DEFAULT SHAPE. A troop with no art would come out
   // looking like a Footsoldier, which is worse than coming out blank: the
@@ -315,7 +376,7 @@ export default function TroopArt({ id, state = 'walk', facing = 1, className = '
       aria-hidden="true"
       focusable="false"
     >
-      <Plan look={look} />
+      <Plan look={look} tier={tier} />
     </svg>
   );
 }
