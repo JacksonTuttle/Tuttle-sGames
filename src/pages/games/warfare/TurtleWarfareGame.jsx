@@ -624,7 +624,7 @@ export default function TurtleWarfareGame() {
                       included — where the thing everybody is aiming at sits is
                       the single biggest decision in a layout, so it would be
                       an odd one to freeze. */}
-                  <button className="tt-btn" disabled={busy}
+                  <button className="tt-btn wf-btn-steady" disabled={busy}
                     onClick={() => {
                       setMoving(moving === selected ? -1 : selected);
                       setPlacing(null);

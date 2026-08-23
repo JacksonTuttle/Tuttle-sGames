@@ -434,12 +434,21 @@
   /* A DELIBERATE PANEL RATHER THAN A MATCH. The screen behind this is a
      gradient running from sky to jungle, so there is no single colour that
      could sit under a sticky bar without being wrong somewhere down the
-     scroll. A dark translucent slab with a blur behind it reads as a toolbar
-     floating over the board instead of as a failed colour match — and it has
-     to be opaque enough on its own, because backdrop-filter is the part a
-     browser is allowed not to have. */
-  background: rgba(14, 34, 40, 0.94);
-  backdrop-filter: blur(8px);
+     scroll. A dark slab reads as a toolbar floating over the board instead of
+     as a failed colour match.
+     IT IS FULLY OPAQUE, AND HAS NO BACKDROP-FILTER. It used to be alpha 0.94
+     with `blur(8px)` behind it — six per cent of a blur under a slab that
+     dark is not visible anyway, and `backdrop-filter` on a POSITION: STICKY
+     element is a known way to get stale composited tiles in iOS Safari: the
+     backdrop is snapshotted and not re-invalidated when the content above it
+     changes size, so whatever used to be painted there stays painted.
+     That is the doubled button text after moving a building. Measured in
+     Chromium: the same button, at the same x, went from 95px wide as "Cancel
+     move" to 53px as "Move", and the 42px it gave up is exactly where the
+     tail of the old label sat — a phantom reading "move" beside the real one
+     reading "Move". The button holds its width now (see .wf-btn-steady) so
+     there is no strip to expose, and there is no cached backdrop either. */
+  background: rgb(14, 34, 40);
   box-shadow: 0 6px 14px rgba(0, 0, 0, 0.35);
 }
 .wf-edit-bar {
@@ -480,6 +489,13 @@
   flex: 0 0 auto; width: auto;
   min-height: 0; padding: 6px 11px; font-size: 0.72rem;
 }
+/* A BUTTON WHOSE LABEL CHANGES LENGTH KEEPS ITS BOX.
+   "Move" and "Cancel move" are the same control, and letting it shrink by
+   42px between them is what gave the stale tile above something to expose.
+   Wide enough for the longer of the two, so the row never reflows and there
+   is no strip for a phantom to sit in — a floor, not a fixed width, so the
+   Upgrade button beside it is unaffected. */
+.wf-edit-act .wf-btn-steady { min-width: 6.5rem; }
 .wf-edit-what { display: inline-flex; align-items: baseline; gap: 4px; flex-wrap: wrap; }
 .wf-edit-hint { opacity: 0.72; font-size: 0.73rem; }
 

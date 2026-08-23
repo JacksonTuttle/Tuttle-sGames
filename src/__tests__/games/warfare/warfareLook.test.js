@@ -67,6 +67,69 @@ describe('the base grid can be drawn at a readable size', () => {
   });
 });
 
+/**
+ * ── THE PHANTOM BUTTON, AND WHY THE FIRST FIX MISSED IT ─────────────────────
+ *
+ * After moving a building, the editor showed two overlapping buttons: a real
+ * one reading "Move" and a clipped one beside it reading "move".
+ *
+ * The first attempt blamed `transition: all` animating width — which IS a real
+ * defect and is still fixed below, but it was the wrong culprit: two
+ * screenshots seconds apart both showed the phantom, and a 150ms animation
+ * does not persist.
+ *
+ * MEASURED IN A REAL BROWSER instead of reasoned about. The same button, at
+ * the same x, is 95px wide as "Cancel move" and 53px as "Move" — it shrinks in
+ * place and gives up 42px, which is exactly where the tail of the longer label
+ * sat. Something was leaving that strip painted, and the bar it lives in is
+ * `position: sticky` with `backdrop-filter` — the combination that leaves
+ * stale composited tiles in iOS Safari, because the backdrop is snapshotted
+ * and not re-invalidated when the content above it resizes.
+ *
+ * Two things are held here, because either alone would have fixed it and both
+ * are worth keeping: nothing for a stale tile to expose (the button keeps its
+ * width), and nothing doing the caching (no backdrop-filter on the sticky bar).
+ */
+describe('the editor toolbar cannot leave a phantom behind', () => {
+  const css = read('src/pages/games/warfare/css/Warfare.css');
+
+  it('KEEPS NO BACKDROP-FILTER ON THE STICKY BAR', () => {
+    const body = ruleBody(css, '.wf-edit-top');
+    expect(body, '.wf-edit-top is gone or was renamed').toBeTruthy();
+    expect(body, 'sticky + backdrop-filter is what cached the stale tile')
+      .not.toMatch(/backdrop-filter/);
+    expect(body, 'it is still sticky, so the background has to stand on its own')
+      .toMatch(/position:\s*sticky/);
+  });
+
+  it('PAINTS THAT BAR OPAQUE, since there is no blur holding it up any more', () => {
+    const body = ruleBody(css, '.wf-edit-top');
+    const bg = body.match(/background:\s*([^;]+);/);
+    expect(bg, '.wf-edit-top has no background at all').toBeTruthy();
+    expect(bg[1], 'a translucent toolbar over a gradient, with the blur removed')
+      .not.toMatch(/rgba|transparent/);
+  });
+
+  it('GIVES THE LABEL-CHANGING BUTTON A STEADY WIDTH', () => {
+    // "Move" and "Cancel move" are one control. If its box resizes, the row
+    // reflows and there is a strip for a phantom to sit in.
+    expect(ruleBody(css, '.wf-edit-act .wf-btn-steady'),
+      'nothing stops the Move button resizing when its label changes')
+      .toMatch(/min-width:/);
+  });
+
+  it('puts that class on the button that actually changes label', () => {
+    const jsx = fs.readFileSync('src/pages/games/warfare/TurtleWarfareGame.jsx', 'utf8');
+    const i = jsx.indexOf("'Cancel move' : 'Move'");
+    expect(i, 'the Move/Cancel move button is gone or was reworded')
+      .toBeGreaterThan(-1);
+    // The class has to be on THIS button, not merely defined somewhere.
+    expect(jsx.slice(Math.max(0, i - 600), i),
+      'the steady-width class is not on the button whose label changes')
+      .toMatch(/wf-btn-steady/);
+  });
+});
+
 describe('buttons do not animate their own layout', () => {
   const css = read('src/pages/games/turtle/TurtleTycoon.css');
   const body = ruleBody(css, '.tt-btn');
