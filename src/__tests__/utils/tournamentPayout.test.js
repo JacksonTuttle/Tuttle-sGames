@@ -62,6 +62,12 @@ const field = (tournament, uids) => {
     card(tournament, 1, uid, strokes, i));
 };
 
+/** Add a later round's cards to a tournament that already has a Round 1. */
+const roundField = (tournament, round, uids) => {
+  h.rounds[tournament] = (h.rounds[tournament] || []).concat(
+    uids.map(([uid, strokes], i) => card(tournament, round, uid, strokes, i)));
+};
+
 const paid = () => h.writes.reduce((sum, w) => sum + (w.coins?.__inc || 0), 0);
 const marks = () => h.writes.map(w => w.tourPlacementsThrough);
 
@@ -151,5 +157,106 @@ describe('who gets paid, and when', () => {
     await store.settleTournamentPrizes('me', T.addDays(T.KICKOFF, 40 * 3));
     const credits = h.writes.filter(w => (w.coins?.__inc || 0) > 0);
     expect(credits.length, 'the catch-up window is not bounded').toBeLessThanOrEqual(8);
+  });
+});
+
+/**
+ * ── PAID THE DAY IT IS DECIDED, NOT THE DAY AFTER ───────────────────────────
+ *
+ * Making the cut is settled at the end of Round 1 and never moves again. The
+ * settle used to wait for the whole tournament to finish anyway, so somebody
+ * who came through and did not reach the final spent the entire championship
+ * day owed ten thousand coins the app would not hand over until the morning.
+ *
+ * The line is "can this player still win something here", not "is the
+ * tournament over" — which is why the finalists have to keep waiting, and why
+ * the danger is paying somebody early and moving their watermark past the
+ * championship they were about to take.
+ *
+ * The three days of a tournament that opened on KICKOFF:
+ *   KICKOFF+0  Round 1
+ *   KICKOFF+1  Round 2
+ *   KICKOFF+2  Championship
+ *   KICKOFF+3  over — and the next one opens
+ */
+describe('paying out on championship day', () => {
+  const R2_DAY = T.addDays(T.KICKOFF, 1);
+  const FINAL_DAY = T.addDays(T.KICKOFF, 2);
+
+  /** Six play Round 1; the top three come through. Of those, a and b reach
+   *  the final on Round 2 and `me` does not. */
+  const cutButNotFinalist = () => {
+    field(T.KICKOFF, [['a', 50], ['b', 52], ['me', 54], ['d', 60], ['e', 62], ['f', 64]]);
+    roundField(T.KICKOFF, 2, [['a', 50], ['b', 52], ['me', 58]]);
+  };
+
+  it('PAYS THE CUT PRIZE ON CHAMPIONSHIP DAY, not the day after', async () => {
+    cutButNotFinalist();
+    const earned = await store.settleTournamentPrizes('me', FINAL_DAY);
+    expect(earned, 'nothing was paid on the day it was already decided').toBeTruthy();
+    expect(earned.coins).toBe(T.CUT_PRIZE);
+    expect(earned.cuts).toBe(1);
+    expect(marks()).toContain(T.KICKOFF);
+  });
+
+  it('does not pay them twice when the tournament then ends', async () => {
+    cutButNotFinalist();
+    await store.settleTournamentPrizes('me', FINAL_DAY);
+    h.user = { tourPlacementsThrough: T.KICKOFF };
+    h.writes = [];
+    expect(await store.settleTournamentPrizes('me', T.addDays(T.KICKOFF, 3))).toBeNull();
+    expect(h.writes, 'the cut prize was paid a second time').toHaveLength(0);
+  });
+
+  it('MAKES A FINALIST WAIT — their championship is still to come', async () => {
+    // `a` leads Round 2 and is in the final. Paying their cut prize now would
+    // advance the watermark past the 250,000 they are about to win.
+    cutButNotFinalist();
+    expect(await store.settleTournamentPrizes('a', FINAL_DAY)).toBeNull();
+    expect(h.writes, 'a finalist was settled before the final').toHaveLength(0);
+  });
+
+  it('pays that finalist everything once the final is done', async () => {
+    cutButNotFinalist();
+    roundField(T.KICKOFF, 3, [['a', 49], ['b', 51]]);
+    const earned = await store.settleTournamentPrizes('a', T.addDays(T.KICKOFF, 3));
+    expect(earned.coins).toBe(T.PRIZES[1] + T.CUT_PRIZE);
+    expect(earned.wins).toBe(1);
+  });
+
+  it('WAITS FOR WHOEVER WOULD WIN IT ON A FALLBACK, not just the finalists', async () => {
+    // Nobody played Round 2, so there are no qualifiers at all — and resultFor
+    // decides the championship on Round 1 instead. Its leader wins 250,000
+    // that a "not a finalist, pay them now" test would have locked them out of.
+    field(T.KICKOFF, [['me', 50], ['b', 52], ['c', 60], ['d', 62]]);
+    expect(await store.settleTournamentPrizes('me', FINAL_DAY)).toBeNull();
+    expect(h.writes, 'the Round 1 leader was settled for their cut alone').toHaveLength(0);
+  });
+
+  it('still pays nothing on Round 2 day — everyone left can still win', async () => {
+    cutButNotFinalist();
+    expect(await store.settleTournamentPrizes('me', R2_DAY)).toBeNull();
+    expect(h.writes).toHaveLength(0);
+  });
+
+  it('NEVER MOVES THE MARK PAST AN UNSETTLED TOURNAMENT', async () => {
+    // The old tail-skip wrote the mark to the newest id it had CONSIDERED.
+    // With the running tournament now in that list, an unsettleable one at the
+    // end would have buried the finished one before it — and the prize with it.
+    field(T.KICKOFF, [['a', 50], ['b', 52], ['me', 54], ['d', 60], ['e', 62], ['f', 64]]);
+    const running = T.addDays(T.KICKOFF, 3);
+    field(running, [['me', 50], ['b', 52]]);           // me leads, could still win
+    const earned = await store.settleTournamentPrizes('me', T.addDays(T.KICKOFF, 5));
+    expect(earned.coins, 'the finished tournament went unpaid').toBe(T.CUT_PRIZE);
+    expect(marks(), 'the mark jumped over a tournament still owing a prize')
+      .not.toContain(running);
+  });
+
+  it('leaves a player who was cut alone until the day it is over', async () => {
+    // They are owed nothing either way, so this is only about not writing.
+    field(T.KICKOFF, [['a', 50], ['b', 52], ['me', 80], ['d', 82]]);
+    await store.settleTournamentPrizes('me', FINAL_DAY);
+    const credits = h.writes.filter(w => (w.coins?.__inc || 0) > 0);
+    expect(credits, 'somebody who missed the cut was paid').toHaveLength(0);
   });
 });

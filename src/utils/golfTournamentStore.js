@@ -41,7 +41,7 @@ import { logCoins } from './coinLog';
 import { todayDateStr } from './dailyGolf';
 import {
   tournamentIdFor, roundOn, attemptsFor, qualifiersFrom, resultFor, prizeForPlayer,
-  previousTournamentId, PRIZES, CUT_PRIZE,
+  previousTournamentId, endsOn, PRIZES, CUT_PRIZE,
 } from './golfTournament';
 
 const COL = 'golfTournamentScores';
@@ -250,32 +250,6 @@ export async function fetchTournament(tournamentId) {
 }
 
 /**
- * ── THE PRIZE, AND WHY IT IS NOT PAID FROM HERE YET ─────────────────────────
- *
- * The prizes are real — 250,000 and 50,000 — and the tournament works out who
- * is owed them. What it does NOT do is move the coins, and that is a limit of
- * firestore.rules rather than a design choice.
- *
- * `users/{uid}` sits exactly on Firestore's 1000-statement ceiling. Adding a
- * payout clause of ANY shape — including one reusing the placement function
- * that is already there — breaks a marketplace escrow write, which is the most
- * expensive thing on that document and had no headroom left. The rules file
- * predicted this in a comment above the market branches; the tournament is
- * simply what tipped it.
- *
- * So until there is room, the winner is ANNOUNCED rather than paid: the board
- * names them and the exact amount, and an admin hands it over from the coin
- * panel that already exists. That is honest, it is one tap, and it is a family
- * game — nobody is waiting on a payment processor.
- *
- * WHAT THIS DELIBERATELY DOES NOT DO is invent a way round the ceiling. The
- * shapes that would work are all worse than waiting: widening an existing
- * clause's ceiling to 250,000 would hand that ceiling to every write the clause
- * covers, and paying through the admin grant path from a player's device would
- * mean shipping an admin bypass.
- */
-
-/**
  * What the tournament owes, as something to show and to hand over.
  *
  * One row per player rather than one per reason: the champion has both won
@@ -322,6 +296,11 @@ export { tournamentIdFor, roundOn };
  * never covers two. Stretches that owe nothing are skipped in a single
  * watermark-only write rather than one write per empty tournament.
  *
+ * WHEN IT PAYS: the moment there is nothing left for that player to win. For
+ * a finalist that is when the tournament ends; for everybody else it is
+ * CHAMPIONSHIP DAY, because the cut they were paid for was decided two days
+ * earlier and cannot move. See settledForPlayer.
+ *
  * NOTHING HERE THROWS. A prize that fails to pay must not take the hub down
  * with it — the tournament is still readable, and the next visit tries again
  * because the watermark did not move.
@@ -332,17 +311,61 @@ export { tournamentIdFor, roundOn };
  *  bargain every other placement in this app makes. */
 const MAX_CATCHUP = 8;
 
-/** The finished tournaments this player has not been paid for, oldest first. */
+/**
+ * The tournaments this player has not been paid for, oldest first.
+ *
+ * THE ONE RUNNING NOW IS IN THE LIST. It used to stop at the tournament before
+ * it, on the reasoning that an unfinished tournament cannot be settled — which
+ * is true of the CHAMPIONSHIP and of nothing else. Making the cut is decided at
+ * the end of Round 1 and never changes after it, so a player who came through
+ * and did not reach the final spent all of championship day owed ten thousand
+ * coins that the app would not hand over until the next morning.
+ *
+ * Whether the running one is actually settleable is a per-player question and
+ * belongs to settledForPlayer below. This only says which ids to consider.
+ */
 function unpaidSince(through, today) {
   const out = [];
-  // The one running now has not finished, so the newest settleable is the one
-  // before it.
-  let id = previousTournamentId(tournamentIdFor(today));
+  let id = tournamentIdFor(today);
   while (id && id > through && out.length < MAX_CATCHUP) {
     out.unshift(id);
     id = previousTournamentId(id);
   }
   return out;
+}
+
+/**
+ * ── IS THIS TOURNAMENT FINISHED, AS FAR AS THIS PLAYER IS CONCERNED? ────────
+ *
+ * Once it is over, for everybody. Before that, on CHAMPIONSHIP DAY, for
+ * anybody who can no longer be named winner or runner-up: the cut was decided
+ * two days ago and the only thing still moving is the final, which they are
+ * not in. Everything they are owed is already known, so they are paid now.
+ *
+ * THE WATERMARK IS WHY THIS HAS TO BE ALL-OR-NOTHING. There is one mark per
+ * player, and advancing it says "this tournament is done with me" — so paying
+ * a finalist their cut prize early would move the mark past the championship
+ * they are about to win. A player is either owed nothing further, or they wait.
+ *
+ * That also makes championship day the EARLIEST a cut prize can possibly be
+ * paid under one mark. Round 2 day is too early: everyone who made the cut can
+ * still win, and everyone who did not is owed nothing anyway, so settling then
+ * would pay precisely nobody.
+ *
+ * WHO IS STILL IN CONTENTION is deliberately wider than "the two finalists".
+ * resultFor falls back to the last round anybody played, so if Round 2 went
+ * unplayed the championship is decided on Round 1 and its leaders win it
+ * without ever being finalists. Both sources are unioned rather than reasoned
+ * about, because getting this wrong pays somebody their consolation prize and
+ * then locks them out of the two hundred and fifty thousand.
+ */
+function settledForPlayer(uid, id, today, r2, result) {
+  if (today >= endsOn(id)) return true;
+  if (roundOn(today, id) !== 3) return false;
+  const open = new Set(qualifiersFrom(2, r2).map(q => q.uid));
+  if (result.winner?.uid) open.add(result.winner.uid);
+  if (result.runnerUp?.uid) open.add(result.runnerUp.uid);
+  return !open.has(uid);
 }
 
 export async function settleTournamentPrizes(uid, today = todayStr()) {
@@ -357,10 +380,19 @@ export async function settleTournamentPrizes(uid, today = todayStr()) {
     const earned = { wins: 0, seconds: 0, cuts: 0, thirds: 0, coins: 0 };
     // What the watermark on the document actually says, as this goes along.
     let writtenThrough = through;
+    // The newest tournament this visit actually finished with. NOT
+    // pending[last] any more: the running one may still owe this player a
+    // championship, and the mark must never move past a prize.
+    let settledThrough = null;
 
     for (const id of pending) {
       const [r1, r2, final] = await Promise.all([1, 2, 3].map(r => fetchRound(id, r)));
       const result = resultFor({ r1, r2, final });
+      // Oldest first, and everything older than the running tournament is
+      // over — so this can only ever stop on the last one. Written as a break
+      // rather than a filter so that stays true if the schedule changes.
+      if (!settledForPlayer(uid, id, today, r2, result)) break;
+      settledThrough = id;
       const owed = prizeForPlayer(uid, result);
       if (owed > 0) {
         await updateDoc(userRef, {
@@ -395,10 +427,12 @@ export async function settleTournamentPrizes(uid, today = todayStr()) {
      * Every tournament this player did not place in leaves the watermark where
      * it was, so without this they are read again on every visit forever. One
      * write with no coins in it moves the mark past the lot.
+     *
+     * Up to `settledThrough`, not to the newest id considered — a tournament
+     * that broke out of the loop above still owes this player something.
      */
-    const newest = pending[pending.length - 1];
-    if (writtenThrough !== newest) {
-      await updateDoc(userRef, { coins: increment(0), tourPlacementsThrough: newest });
+    if (settledThrough && writtenThrough !== settledThrough) {
+      await updateDoc(userRef, { coins: increment(0), tourPlacementsThrough: settledThrough });
     }
 
     return earned.coins > 0 ? earned : null;

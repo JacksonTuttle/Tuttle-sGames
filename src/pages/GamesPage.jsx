@@ -127,12 +127,12 @@ export default function GamesPage({ onOpenSettings }) {
   // matches the "Day N streak" in the claim modal.
   const dailyStreak = currentDailyStreak(coinsData.lastBonusDate, coinsData.bonusStreak);
 
-  // ── Placement winnings (top-3 on Daily Golf/Weekly Golf/Daily Racer) ──────
-  // Each settle*Placements(uid) call is a no-op unless that game has an
-  // uncredited top-3 finish sitting behind its watermark field, so calling
-  // all three here is cheap and safe to repeat every time this page mounts.
-  // Results show behind the Daily Bonus modal (see the !bonusReady guard
-  // below), combined into a single recap listing every game you placed in.
+  // ── Placement winnings ────────────────────────────────────────────────────
+  // Every settle*(uid) call is a no-op unless that game has an uncredited
+  // finish sitting behind its watermark field, so calling all five here is
+  // cheap and safe to repeat every time this page mounts. Results show behind
+  // the Daily Bonus modal (see the !bonusReady guard below), combined into a
+  // single recap listing every game you placed in.
   const [placementQueue, setPlacementQueue] = useState([]);
   const [placementsDismissed, setPlacementsDismissed] = useState(false);
 
@@ -140,8 +140,26 @@ export default function GamesPage({ onOpenSettings }) {
     const uid = auth.currentUser?.uid;
     if (!uid) return;
     let cancelled = false;
-    Promise.all(PLACEMENT_GAMES.map(g => g.settle(uid).then(r => r && { key: g.key, label: g.label, ...r })))
-      .then(results => { if (!cancelled) setPlacementQueue(results.filter(Boolean)); });
+    /**
+     * ONE GAME FAILING MUST NOT SWALLOW THE OTHER FOUR.
+     *
+     * This was a bare Promise.all with no catch on it. Every settler happens
+     * to trap its own errors today, so it worked — but the failure it sets up
+     * is the worst kind this screen has: a settler that throws takes the whole
+     * recap down, and the coins have ALREADY BEEN WRITTEN by the ones that
+     * succeeded. The player is silently paid and never told, and the watermark
+     * has moved so they are never told again either.
+     *
+     * allSettled keeps each game's answer to itself.
+     */
+    Promise.allSettled(PLACEMENT_GAMES.map(g => g.settle(uid)))
+      .then((results) => {
+        if (cancelled) return;
+        setPlacementQueue(results.flatMap((res, i) => {
+          if (res.status !== 'fulfilled' || !res.value) return [];
+          return [{ key: PLACEMENT_GAMES[i].key, label: PLACEMENT_GAMES[i].label, ...res.value }];
+        }));
+      });
     return () => { cancelled = true; };
   }, []);
 
