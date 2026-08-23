@@ -49,6 +49,93 @@ describe.each(TRACKS.map(t => [t.name, t]))('%s', (_name, t) => {
     expect(Math.hypot(a.x - b.x, a.z - b.z)).toBeLessThan(0.01);
     expect(Math.abs(t.headings[0] - t.headings[t.finishIdx])).toBeLessThan(0.01);
   });
+
+  it('NEVER RUNS THROUGH ITSELF — no wall stands inside another part of the road', () => {
+    expect(worstClearance(t)).toBeGreaterThanOrEqual(0);
+  });
+});
+
+/**
+ * ── THE "RANDOM WALLS IN THE MIDDLE OF THE TRACK" TEST ──────────────────────
+ *
+ * A track is a centreline plus a road width plus a wall gap. Nothing in
+ * buildTrack stops the authored lap from CROSSING ITSELF: three tracks
+ * shipped that way, and what a player saw was a wall standing across the
+ * middle of a straight, out of nowhere, with the road carrying on behind it.
+ * Verglas Veer crossed at 6% and 39% of the lap, dead square, so the wall of
+ * the later section sat right through the opening straight.
+ *
+ * buildTrack DOES guard the closing connector against the body — but only the
+ * connector, and only as far as its own last-resort fallback, which is allowed
+ * to graze when nothing else clears. Neither half covers the lap crossing
+ * itself, which is where all three real cases were.
+ *
+ * MEASURED, NOT EYEBALLED. The check is: for any two points on the route that
+ * are far apart ALONG the route, is the gap between them at least the two
+ * half-widths plus the two wall gaps? If it is not, one section's furniture is
+ * inside the other section's driving surface.
+ *
+ * "Far apart along the route" is loop-aware — these are closed circuits, so
+ * the start and the finish are neighbours, not a 2000-unit-long overlap. That
+ * detail is the whole reason the first version of this scan reported every
+ * track as broken.
+ *
+ * The threshold is 0 rather than something generous on purpose: measured
+ * across the pool, the three broken tracks sat at −13 to −14 and every healthy
+ * one at +0.1 or better. Nothing lives in between, so 0 separates them without
+ * a made-up margin — and the tracks nearest the line (Driftwood Drop, Bramble
+ * Bight) are fine to drive, they simply run close to themselves.
+ */
+const APART = 25;   // route points, ~150 units — past any legitimate hairpin
+
+export function worstClearance(t) {
+  const p = t.points, w = t.widths, g = t.wallGaps, N = p.length;
+  let worst = Infinity;
+  for (let i = 0; i < N; i += 1) {
+    for (let j = i + 1; j < N; j += 1) {
+      const along = Math.min(j - i, N - (j - i));
+      if (along < APART) continue;
+      const gap = Math.hypot(p[i].x - p[j].x, p[i].z - p[j].z);
+      const needs = w[i] / 2 + w[j] / 2 + g[i] + g[j];
+      if (gap - needs < worst) worst = gap - needs;
+    }
+  }
+  return worst;
+}
+
+describe('the self-intersection scan itself', () => {
+  // A completeness claim needs an inverted test, or it is a claim that the
+  // scan runs — not that it detects anything.
+  it('CATCHES A LAP THAT DOUBLES BACK THROUGH ITSELF', () => {
+    const crossing = buildTrack({
+      name: 'Figure Eight', difficulty: 'Hard',
+      segments: [
+        { type: 'straight', len: 240 },
+        { type: 'turn', dir: 1, r: 40, deg: 80 },
+        { type: 'straight', len: 150 },
+        { type: 'turn', dir: 1, r: 45, deg: 165 },
+        { type: 'straight', len: 260 },
+      ],
+    });
+    expect(worstClearance(crossing)).toBeLessThan(0);
+  });
+
+  it('passes a plain circuit, which comes nowhere near itself', () => {
+    // Three sides and a bit, left for the connector to close — a recipe that
+    // lands EXACTLY back on the start line instead leaves the connector with
+    // nothing to do but loop its own runways over the start, which is a
+    // degenerate case rather than a self-crossing lap.
+    const box = buildTrack({
+      name: 'Box', difficulty: 'Easy',
+      segments: [
+        { type: 'straight', len: 420 }, { type: 'turn', dir: 1, r: 110, deg: 90 },
+        { type: 'straight', len: 320 }, { type: 'turn', dir: 1, r: 110, deg: 90 },
+        { type: 'straight', len: 420 }, { type: 'turn', dir: 1, r: 110, deg: 90 },
+        { type: 'straight', len: 140 },
+      ],
+    });
+    expect(worstClearance(box)).toBeGreaterThan(0);
+  });
 });
 
 describe('buildTrack', () => {

@@ -3050,12 +3050,12 @@ service cloud.firestore {
         'Windrow Way': 24500, 'Xenon Xing': 33489, 'Yarrow Yaw': 34086,
         'Zenith Zip': 25097, 'Anvil Apex': 24206, 'Bramble Bight': 28250,
         'Cinnabar Chute': 28336, 'Driftwood Drop': 31380, 'Elkhorn Elbow': 35750,
-        'Flint Fork': 28945, 'Gulch Gauntlet': 23717, 'Hollow Hook': 30608,
+        'Flint Fork': 28945, 'Gulch Gauntlet': 23804, 'Hollow Hook': 30608,
         'Inlet Inversion': 21206, 'Jetty Jolt': 23358, 'Kiln Kink': 21923,
         'Limestone Loop': 37478, 'Mirage Meander': 33858, 'Northwind Notch': 27054,
         'Onyx Overpass': 30195, 'Pinnacle Plunge': 30576, 'Quiver Quay': 30467,
         'Rimrock Ribbon': 29130, 'Saltflat Straight': 36847, 'Talon Twist': 22586,
-        'Updraft Uphill': 34217, 'Verglas Veer': 22010, 'Willow Wend': 29434,
+        'Updraft Uphill': 34217, 'Verglas Veer': 23434, 'Willow Wend': 29434,
         'Zircon Zag': 24608
       };
     }

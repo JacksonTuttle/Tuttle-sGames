@@ -297,6 +297,24 @@ export function buildTrack(def) {
     // Last resort: shortest direct candidate that at least keeps the seam
     // clean, or the shortest overall — curvature is bounded either way, so
     // the road can never fold, only graze the body road somewhere.
+    //
+    // "ONLY GRAZE" IS STILL WALLS ON THE ROAD, and this branch is silent
+    // about taking it. Two things are worth knowing before trusting the
+    // guards above:
+    //
+    //   · NOTHING HERE CHECKS THE RUNWAYS. They are bolted on below, after
+    //     the search, so they are the same for every candidate — a lap whose
+    //     body loops through either corridor puts road there whichever
+    //     connector wins. Measured while reshaping three tracks: that, and
+    //     not the connector, was what failed almost every otherwise-clean
+    //     shape.
+    //   · NOTHING HERE CHECKS THE LAP AGAINST ITSELF. A recipe that crosses
+    //     its own road compiles happily, and three shipped that way.
+    //
+    // Both are caught by the self-intersection scan in
+    // __tests__/games/dailyRacer/tracks.test.js, which measures the FINISHED
+    // track — runways, connector and body alike — so a recipe that needs this
+    // fallback fails the suite instead of shipping a wall across a straight.
     if (!legs) {
       const fallback = all.find((c) => noSeamFold(c.pts)) || all[0];
       legs = [fallback.pts];
@@ -1104,10 +1122,16 @@ const DEFS = [
     { type: 'straight', len: 140 }, { type: 'turn', dir: -1, r: 50, deg: 93 },
     { type: 'turn', dir: 1, r: 55, deg: 120 },
   ] },
+  // Reshaped: the old lap crossed itself at 37% and 66%. It was one left
+  // sweeper followed by three rights, and that shape FOLDS BACK — a search
+  // over 182,000 variations of it found not one set of numbers that both
+  // clears itself and leaves room for the closing connector. So the sweepers
+  // all turn the same way now: a flowing three-corner circuit, which is what
+  // an Easy track is for anyway, at exactly the length it was before.
   { name: 'Windrow Way', difficulty: 'Easy', segments: [
-    { type: 'straight', len: 345, width: 20, wallGap: 6 }, { type: 'turn', dir: -1, r: 140, deg: 89, width: 13, wallGap: 0.5 },
-    { type: 'straight', len: 395 }, { type: 'turn', dir: 1, r: 95, deg: 103 },
-    { type: 'turn', dir: 1, r: 90, deg: 69 }, { type: 'turn', dir: 1, r: 105, deg: 98 },
+    { type: 'straight', len: 345, width: 20, wallGap: 6 }, { type: 'turn', dir: -1, r: 140, deg: 100, width: 13, wallGap: 0.5 },
+    { type: 'straight', len: 440 }, { type: 'turn', dir: -1, r: 130, deg: 100 },
+    { type: 'straight', len: 305 }, { type: 'turn', dir: -1, r: 140, deg: 100 },
   ] },
   { name: 'Xenon Xing', difficulty: 'Medium', segments: [
     { type: 'straight', len: 330, width: 19, wallGap: 4 }, { type: 'turn', dir: -1, r: 60, deg: 81, width: 13, wallGap: 0.5 },
@@ -1165,11 +1189,16 @@ const DEFS = [
     { type: 'turn', dir: -1, r: 75, deg: 111 }, { type: 'turn', dir: 1, r: 70, deg: 57 },
     { type: 'straight', len: 300 },
   ] },
+  // Reshaped: the old lap crossed ITSELF at 38% and 69%, so the walls of the
+  // later section stood inside the earlier one's road. Same nine segments,
+  // same character, but the two right-handers now open the loop out instead
+  // of folding it back over itself. See the self-intersection test in
+  // __tests__/games/dailyRacer/tracks.test.js.
   { name: 'Gulch Gauntlet', difficulty: 'Hard', segments: [
-    { type: 'straight', len: 240, width: 19, wallGap: 5 }, { type: 'turn', dir: 1, r: 45, deg: 119, width: 13, wallGap: 0.5 },
+    { type: 'straight', len: 240, width: 19, wallGap: 5 }, { type: 'turn', dir: 1, r: 45, deg: 150, width: 13, wallGap: 0.5 },
     { type: 'straight', len: 175 }, { type: 'turn', dir: -1, r: 40, deg: 85 },
-    { type: 'straight', len: 160 }, { type: 'turn', dir: 1, r: 55, deg: 97 },
-    { type: 'straight', len: 190 }, { type: 'turn', dir: -1, r: 40, deg: 146 },
+    { type: 'straight', len: 135 }, { type: 'turn', dir: 1, r: 55, deg: 135 },
+    { type: 'straight', len: 190 }, { type: 'turn', dir: -1, r: 40, deg: 115 },
     { type: 'straight', len: 150, width: 19, wallGap: 3 },
   ] },
   { name: 'Hollow Hook', difficulty: 'Easy', segments: [
@@ -1262,11 +1291,17 @@ const DEFS = [
     { type: 'straight', len: 205 }, { type: 'turn', dir: -1, r: 85, deg: 66 },
     { type: 'straight', len: 185 },
   ] },
+  // Reshaped: THIS IS THE ONE PEOPLE REPORTED — "random walls in the middle
+  // of the track". The lap crossed itself square at 6% and 39%, so the wall
+  // of the fifth segment stood right across the opening straight, with the
+  // road carrying on behind it. The 166° hairpin was what folded it back;
+  // opening it to 100° over a wider radius sends the return leg past the
+  // start instead of through it.
   { name: 'Verglas Veer', difficulty: 'Hard', segments: [
-    { type: 'straight', len: 230 }, { type: 'turn', dir: 1, r: 40, deg: 81 },
-    { type: 'straight', len: 150 }, { type: 'turn', dir: 1, r: 45, deg: 166 },
-    { type: 'straight', len: 255 }, { type: 'turn', dir: 1, r: 60, deg: 125 },
-    { type: 'straight', len: 170 }, { type: 'turn', dir: -1, r: 60, deg: 150 },
+    { type: 'straight', len: 230 }, { type: 'turn', dir: 1, r: 40, deg: 70 },
+    { type: 'straight', len: 180 }, { type: 'turn', dir: 1, r: 60, deg: 100 },
+    { type: 'straight', len: 255 }, { type: 'turn', dir: 1, r: 60, deg: 105 },
+    { type: 'straight', len: 145 }, { type: 'turn', dir: -1, r: 60, deg: 150 },
     { type: 'straight', len: 195 },
   ] },
   { name: 'Willow Wend', difficulty: 'Easy', segments: [
