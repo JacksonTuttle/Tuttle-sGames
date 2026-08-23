@@ -82,6 +82,58 @@ function Screen({ children, coins, toast, onBack }) {
   );
 }
 
+/**
+ * WHAT IS SELECTED, and what it would cost to improve it.
+ *
+ * ONE COPY, USED TWICE. The edit bar has offered this since editing became its
+ * own screen; the Base tab now offers it too, because tapping a tower to see
+ * what it covers and then being told to go somewhere else to upgrade it is a
+ * trip nobody was asking to make. Two copies of a button that spends coins is
+ * two places for a price to drift from the one the store will actually charge,
+ * which is the failure this app has already shipped once.
+ *
+ * DECLARED AT MODULE SCOPE, like Screen above and for the same reason: a
+ * component defined inside a render is a new component TYPE every render, so
+ * React throws the subtree away and builds it again — every animation restarts
+ * and anything with focus loses it.
+ */
+function SelectedBuilding({ sel }) {
+  const d = BUILDINGS[sel.type];
+  const lvl = clampLevel(sel.level);
+  return (
+    <span className="wf-edit-what">
+      <span className="wf-what-art">
+        <BuildingArt type={sel.type} targets={d.targets} tier={tierOf(lvl, sel.type)} />
+      </span>
+      <b>{d.name}</b>
+      {' '}lvl {lvl}
+      {' · '}<span style={{ opacity: 0.75 }}>{tierName(sel.level, sel.type)}</span>
+      {nextTierAt(sel.level, sel.type) && (
+        <span style={{ opacity: 0.6, fontSize: '0.68rem' }}>
+          {' '}· new look at {nextTierAt(sel.level, sel.type)}
+        </span>
+      )}
+    </span>
+  );
+}
+
+/** The upgrade itself, or the reason there is not one. */
+function UpgradeAction({ name, cost, blocked, busy, coins, onUpgrade }) {
+  if (blocked || cost === null) {
+    return (
+      <span style={{ opacity: 0.7, fontSize: '0.72rem' }}>
+        {blocked || 'Fully upgraded'}
+      </span>
+    );
+  }
+  return (
+    <button className="tt-btn" disabled={busy || coins < cost}
+      onClick={onUpgrade} title={`Upgrade ${name}`}>
+      Upgrade · {n(cost)} 🪙
+    </button>
+  );
+}
+
 export default function TurtleWarfareGame() {
   const navigate = useNavigate();
   const user = auth.currentUser;
@@ -362,6 +414,13 @@ export default function TurtleWarfareGame() {
   const sel = selected >= 0 ? layout[selected] : null;
   const selCost = sel ? upgradeCost(sel.type, sel.level) : null;
   const selBlocked = sel ? upgradeBlockedReason(layout, selected) : null;
+  /** Buy the selected building's next level. Shared by the Base tab and the
+   *  edit bar, so the two cannot end up charging different things. */
+  const upgradeSelected = () => run(async () => {
+    if (!sel) return;
+    await buildOrUpgrade(uid, base, coins, sel.type, selected);
+    say(`${BUILDINGS[sel.type].name} upgraded`);
+  });
   // LEVELLING THE WHOLE TYPE. Two plans, because the button has two jobs: what
   // it would do with the coins on hand, and how much is there to do at all —
   // "Upgrade all 12" and "12 of 56" are different sentences and a player needs
@@ -623,34 +682,11 @@ export default function TurtleWarfareGame() {
                 </>
               ) : sel ? (
                 <>
-                  <span className="wf-edit-what">
-                    <span className="wf-what-art">
-                      <BuildingArt type={sel.type} targets={BUILDINGS[sel.type].targets}
-                        tier={tierOf(clampLevel(sel.level), sel.type)} />
-                    </span>
-                    <b>{BUILDINGS[sel.type].name}</b>
-                    {' '}lvl {clampLevel(sel.level)}
-                    {' · '}<span style={{ opacity: 0.75 }}>{tierName(sel.level, sel.type)}</span>
-                    {nextTierAt(sel.level, sel.type) && (
-                      <span style={{ opacity: 0.6, fontSize: '0.68rem' }}>
-                        {' '}· new look at {nextTierAt(sel.level, sel.type)}
-                      </span>
-                    )}
-                  </span>
+                  <SelectedBuilding sel={sel} />
                   <span className="wf-spacer" />
-                  {selBlocked || selCost === null ? (
-                    <span style={{ opacity: 0.7, fontSize: '0.72rem' }}>
-                      {selBlocked || 'Fully upgraded'}
-                    </span>
-                  ) : (
-                    <button className="tt-btn" disabled={busy || coins < selCost}
-                      onClick={() => run(async () => {
-                        await buildOrUpgrade(uid, base, coins, sel.type, selected);
-                        say(`${BUILDINGS[sel.type].name} upgraded`);
-                      })}>
-                      Upgrade · {n(selCost)} 🪙
-                    </button>
-                  )}
+                  <UpgradeAction name={BUILDINGS[sel.type].name} cost={selCost}
+                    blocked={selBlocked} busy={busy} coins={coins}
+                    onUpgrade={upgradeSelected} />
                   {/* LEVEL THE WHOLE TYPE. Only when there is more than one of
                       them, because "Upgrade all 1 wall" is a second button
                       saying what the first one says.
@@ -803,8 +839,33 @@ export default function TurtleWarfareGame() {
             showRanges={showRanges}
             label={sel
               ? `${BUILDINGS[sel.type].name} — level ${clampLevel(sel.level)}`
-              : 'Tap a defence to see how far it shoots'}
+              : 'Tap a building to see its reach and upgrade it'}
           />
+
+          {/* ── UPGRADING WITHOUT GOING INTO EDIT MODE ──────────────────────
+              Tapping a tower here has always shown what it covers, and then
+              said nothing about the one thing a player wants to do next.
+              Upgrading lived in edit mode only, on the reasoning that
+              everything which CHANGES the base belongs together — which is
+              right for building, moving and selling, and wrong for this: an
+              upgrade does not move anything, cannot fail on space, and is
+              the whole loop of the game. Sending somebody through a mode
+              switch to press a button that was already under their thumb is
+              a trip nobody asked to make.
+
+              THE SWEEP STAYS IN EDIT MODE. "Upgrade all 56 walls" can spend
+              most of a treasury in one tap, and a control like that is worth
+              the deliberate step of opening the editor for. One building at
+              a time, at a price on the button, is not. */}
+          {sel && (
+            <div className="wf-row wf-acts wf-sel-row">
+              <SelectedBuilding sel={sel} />
+              <span className="wf-spacer" />
+              <UpgradeAction name={BUILDINGS[sel.type].name} cost={selCost}
+                blocked={selBlocked} busy={busy} coins={coins}
+                onUpgrade={upgradeSelected} />
+            </div>
+          )}
 
           <div className="wf-row wf-acts">
             <button className="tt-btn tt-btn-go" onClick={() => {

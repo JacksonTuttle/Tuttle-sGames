@@ -407,6 +407,122 @@ describe('the base tab leads with the board', () => {
   });
 });
 
+/**
+ * ── UPGRADING WITHOUT GOING INTO EDIT MODE ──────────────────────────────────
+ *
+ * THE REPORT: "when I click on an object in non edit mode, I should be able to
+ * still upgrade it."
+ *
+ * Tapping a tower on the Base tab has always shown what it covers, and then
+ * said nothing about the one thing anybody wants to do next. Everything that
+ * CHANGED the base lived in edit mode, which is right for building, moving and
+ * selling — they need the tray, they can fail on space, and they rearrange
+ * things — and wrong for an upgrade, which does none of that and is the whole
+ * loop of the game.
+ */
+describe('upgrading from the base tab', () => {
+  /** Tap the first building of a type on the board. */
+  const tapBuilding = async (name) => {
+    const btn = [...document.querySelectorAll('.wf-b')]
+      .find(b => b.getAttribute('aria-label')?.startsWith(name));
+    expect(btn, `no ${name} on the board`).toBeTruthy();
+    await act(async () => { btn.click(); });
+  };
+  const upgradeBtn = () => [...document.querySelectorAll('button')]
+    .find(b => /^Upgrade · /.test(b.textContent));
+
+  /** A base with room to grow: the Headquarters is high enough that its cap is
+   *  not what is stopping the upgrade. */
+  const roomy = () => {
+    const b = atHq(10);
+    b.layout = [...b.layout.filter(x => x.type !== 'cannon'),
+      { type: 'cannon', x: 10, y: 10, level: 2 },
+      ...[[2, 2], [3, 2], [4, 2]].map(([x, y]) => ({ type: 'wall', x, y, level: 2 }))];
+    return b;
+  };
+
+  it('OFFERS THE UPGRADE THE MOMENT A BUILDING IS TAPPED', async () => {
+    h.base = roomy();
+    await draw(<TurtleWarfareGame />);
+    expect(upgradeBtn(), 'the Base tab offered an upgrade before anything was selected')
+      .toBeFalsy();
+    await tapBuilding('Bolt Tower');
+    expect(upgradeBtn(), 'tapping a tower still offers no way to upgrade it').toBeTruthy();
+  });
+
+  it('CHARGES WHAT THE CATALOGUE CHARGES, and buys the one that was tapped', async () => {
+    // A second price written anywhere is a shop quoting what the till will not
+    // take. The till is buildOrUpgrade, which reads base.js.
+    h.base = roomy();
+    await draw(<TurtleWarfareGame />);
+    await tapBuilding('Bolt Tower');
+    const want = B.upgradeCost('cannon', 2);
+    expect(upgradeBtn().textContent).toContain(want.toLocaleString());
+
+    await act(async () => { upgradeBtn().click(); });
+    expect(h.built, 'the tap bought nothing').toHaveLength(1);
+    expect(h.built[0].type).toBe('cannon');
+    // The INDEX, not the type: buying "a Bolt Tower" would upgrade whichever
+    // one the store happened to find first, which on a base with four of them
+    // is three chances to improve the wrong building.
+    const layout = B.layoutOf(h.base);
+    expect(h.built[0].at, 'it upgraded a different building from the one tapped')
+      .toBe(layout.findIndex(x => x.type === 'cannon'));
+  });
+
+  it('SAYS WHY WHEN THERE IS NO UPGRADE TO SELL', async () => {
+    // A Headquarters caps everything under it. Going quiet here would read as
+    // a broken button rather than as a rule, and the rule is the thing that
+    // tells a player what to upgrade next.
+    h.base = started();
+    await draw(<TurtleWarfareGame />);
+    await tapBuilding('Bolt Tower');
+    expect(upgradeBtn(), 'it offered an upgrade the Headquarters forbids').toBeFalsy();
+    expect(document.body.textContent, 'it went silent instead of saying why')
+      .toMatch(/Headquarters \d+ caps this/);
+  });
+
+  it('KEEPS THE SWEEP IN EDIT MODE', async () => {
+    // "Upgrade all 56 walls" can spend most of a treasury in one tap. That is
+    // worth the deliberate step of opening the editor for; one building at a
+    // time, with the price on the button, is not.
+    h.base = roomy();
+    await draw(<TurtleWarfareGame />);
+    await tapBuilding('Wall');
+    const sweep = [...document.querySelectorAll('button')]
+      .find(b => /Upgrade all|Upgrade \d+ of/.test(b.textContent));
+    expect(sweep, 'the whole-type sweep leaked onto the Base tab').toBeFalsy();
+  });
+
+  it('does not put the rest of the editor on the base tab', async () => {
+    // Move, remove and the build tray still belong to edit mode — they need
+    // the board to themselves.
+    h.base = roomy();
+    await draw(<TurtleWarfareGame />);
+    await tapBuilding('Bolt Tower');
+    const labels = [...document.querySelectorAll('button')].map(b => b.textContent);
+    expect(labels.some(t => /^Move$/.test(t)), 'Move leaked onto the Base tab').toBe(false);
+    expect(document.querySelector('.wf-edit-tray'), 'the build tray leaked onto the Base tab')
+      .toBeFalsy();
+  });
+
+  it('ONE COPY OF THE BUTTON, SO THE TWO SCREENS CANNOT DRIFT', async () => {
+    // Read off the source, because the failure is not visible in either
+    // screen on its own: two upgrade buttons that quote prices from two
+    // places agree right up until somebody edits one of them.
+    const jsx = fs.readFileSync('src/pages/games/warfare/TurtleWarfareGame.jsx', 'utf8');
+    expect([...jsx.matchAll(/function UpgradeAction\b/g)],
+      'there is not exactly one upgrade control to share').toHaveLength(1);
+    expect([...jsx.matchAll(/<UpgradeAction\b/g)],
+      'the shared control is not being used by both screens').toHaveLength(2);
+    // And both of them go through the one handler, rather than each calling
+    // the store with its own idea of what is being bought.
+    expect([...jsx.matchAll(/onUpgrade=\{upgradeSelected\}/g)],
+      'a screen wired its own call to the store instead of the shared one')
+      .toHaveLength(2);
+  });
+});
+
 describe('the base tab', () => {
   it('DRAWS EVERY BUILDING THE BASE ACTUALLY HAS', async () => {
     await draw(<TurtleWarfareGame />);
