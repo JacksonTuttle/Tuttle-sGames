@@ -144,6 +144,19 @@
 .wf-row b { color: var(--wf-gold, #f0cf8c); }
 .wf-spacer { flex: 1; }
 
+/* ── A ROW WHOSE BUTTONS SHARE IT ─────────────────────────────────────────
+   `.tt-btn` is a full-width block, because everywhere else in this game
+   buttons stack — so a `.wf-row` holding two of them is two tall rows, and
+   with a stat line above them, three. Under the board on the Base tab that
+   pushed the treasury and the Headquarters off the screen the board had just
+   been given. These share the width instead. Scoped to its own class rather
+   than applied to `.wf-row`, which the Troops and Raid tabs also use and
+   which are stacks on purpose. */
+.wf-row.wf-acts .tt-btn {
+  flex: 1 1 0; width: auto; min-width: 0;
+  min-height: 40px; padding: 9px 10px; font-size: 0.8rem;
+}
+
 .wf-stat { font-size: 0.75rem; font-weight: 700; }
 .wf-stat span { opacity: 0.7; font-weight: 600; }
 
@@ -221,6 +234,20 @@
   background: rgba(240, 207, 140, 0.07);
 }
 .wf-hq-head { display: flex; align-items: center; gap: 7px; font-size: 0.84rem; }
+/* The header doubles as the disclosure. Full width and a real tap target,
+   because a chevron on its own is a 12px target on a phone. */
+.wf-hq-toggle {
+  width: 100%; padding: 2px 0 4px;
+  background: none; border: 0; color: inherit; font: inherit;
+  text-align: left; cursor: pointer;
+}
+.wf-hq-chev { opacity: 0.6; font-size: 0.8rem; padding-left: 2px; }
+.wf-hq-peek {
+  display: block; width: 100%; margin-top: 6px;
+  background: none; border: 0; color: var(--wf-gold, #f0cf8c);
+  font: inherit; font-size: 0.72rem; opacity: 0.75;
+  text-decoration: underline; cursor: pointer; padding: 4px 0 0;
+}
 .wf-hq-icon { font-size: 1.25rem; }
 .wf-hq-cap { margin-left: auto; opacity: 0.65; font-size: 0.68rem; }
 .wf-hq-next {

@@ -199,6 +199,70 @@ describe('starting out', () => {
   });
 });
 
+/**
+ * ── THE BASE TAB SHOWS THE BASE ─────────────────────────────────────────────
+ *
+ * It opened on a treasury row and a ten-line Headquarters panel, and the board
+ * — the thing the tab is named after — started below the fold on a phone. You
+ * tapped "Base" and had to scroll to find your base.
+ *
+ * ORDER IS THE THING TO TEST, not size. jsdom has no layout engine so nothing
+ * here can measure a fold, but "the board is the first thing in the tab" is
+ * exactly what a fold check would be standing in for, and it is a fact about
+ * the DOM that a test can hold. What the pixels look like was checked by
+ * screenshotting it; what stops it drifting back is this.
+ */
+describe('the base tab leads with the board', () => {
+  /** Where something sits in the tab, as a document position. */
+  const at = (sel) => {
+    const el = document.querySelector(sel);
+    expect(el, `${sel} is not on the Base tab at all`).toBeTruthy();
+    return [...document.querySelectorAll('*')].indexOf(el);
+  };
+
+  it('PUTS THE BOARD BEFORE THE TREASURY AND THE HEADQUARTERS PANEL', async () => {
+    await draw(<TurtleWarfareGame />);
+    expect(at('.wf-grid-wrap'), 'the treasury row is above the board')
+      .toBeLessThan(at('.wf-row'));
+    expect(at('.wf-grid-wrap'), 'the Headquarters panel is above the board')
+      .toBeLessThan(at('.wf-hq'));
+  });
+
+  it('KEEPS THE UNLOCK LIST SHUT until it is asked for', async () => {
+    // Ten lines of reference, read once per level and in the way every time
+    // after. It is what pushed the board off the screen.
+    await draw(<TurtleWarfareGame />);
+    expect(document.querySelector('.wf-hq-list'),
+      'the unlock list is open on arrival, which is what buried the board').toBeFalsy();
+  });
+
+  it('STILL SHOWS THE UPGRADE BUTTON WHILE SHUT', async () => {
+    // Collapsing the panel must not collapse the one thing on it you can DO.
+    // Hiding that would trade a scroll for a hunt, which is a worse bargain.
+    await draw(<TurtleWarfareGame />);
+    const btn = [...document.querySelectorAll('button')]
+      .find(b => /Upgrade Headquarters/.test(b.textContent));
+    expect(btn, 'the only action on the panel went behind the disclosure').toBeTruthy();
+  });
+
+  it('opens the list when asked, and says what is behind it first', async () => {
+    await draw(<TurtleWarfareGame />);
+    const peek = [...document.querySelectorAll('button')]
+      .find(b => /See what Headquarters \d+ unlocks/.test(b.textContent));
+    expect(peek, 'nothing names what the disclosure is hiding').toBeTruthy();
+    await act(async () => { peek.click(); });
+    expect(document.querySelector('.wf-hq-list'), 'it did not open').toBeTruthy();
+  });
+
+  it('has no disclosure at all once there is nothing left to unlock', async () => {
+    h.base = atHq(B.maxLevelOf(B.HQ_TYPE));
+    await draw(<TurtleWarfareGame />);
+    expect(body()).toMatch(/Fully upgraded/);
+    expect(document.querySelector('.wf-hq-peek'),
+      'it offers to show unlocks that do not exist').toBeFalsy();
+  });
+});
+
 describe('the base tab', () => {
   it('DRAWS EVERY BUILDING THE BASE ACTUALLY HAS', async () => {
     await draw(<TurtleWarfareGame />);
@@ -986,6 +1050,14 @@ describe('the Headquarters panel', () => {
     await draw(<TurtleWarfareGame />);
     const hq = document.querySelector('.wf-hq');
     expect(hq, 'there is no Headquarters panel').toBeTruthy();
+    // The list is behind a tap now, so that the Base tab opens on the base —
+    // see "the base tab leads with the board". Opened here rather than
+    // dropped: WHAT the next level buys is still the reason the panel exists,
+    // and a test that stopped checking it would stop protecting that.
+    await act(async () => {
+      [...hq.querySelectorAll('button')]
+        .find(b => /See what Headquarters/.test(b.textContent)).click();
+    });
     for (const line of B.hqUnlockLines(1)) {
       expect(hq.textContent, `"${line}" is missing from the panel`).toContain(line);
     }
@@ -993,7 +1065,11 @@ describe('the Headquarters panel', () => {
 
   it('UPGRADES THE HEADQUARTERS ITSELF, at the catalogue price', async () => {
     await draw(<TurtleWarfareGame />);
-    const btn = [...document.querySelectorAll('.wf-hq button')][0];
+    // BY ITS LABEL, not by being the first button in the panel — the header is
+    // a disclosure now, so an index picked that instead and this failed with
+    // "the price is missing" while the price was on screen the whole time.
+    const btn = [...document.querySelectorAll('.wf-hq button')]
+      .find(b => /Upgrade Headquarters/.test(b.textContent));
     expect(btn, 'the Headquarters cannot be upgraded from its own panel').toBeTruthy();
     expect(btn.textContent).toContain(B.upgradeCost(B.HQ_TYPE, 1).toLocaleString());
     await act(async () => { btn.click(); });

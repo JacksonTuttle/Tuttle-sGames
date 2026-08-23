@@ -136,6 +136,10 @@ export default function TurtleWarfareGame() {
   // Every defence's reach at once. The planning view, and the only way to see
   // that the whole left half of your base is uncovered.
   const [showRanges, setShowRanges] = useState(false);
+  /** The Headquarters unlock list, which is reference rather than news: read
+   *  once when you reach a level, and in the way every time after that. Shut
+   *  by default so the Base tab opens on the base. */
+  const [hqOpen, setHqOpen] = useState(false);
   /**
    * EDIT MODE — the board and the tools, and nothing else.
    *
@@ -719,7 +723,54 @@ export default function TurtleWarfareGame() {
 
       {tab === 'base' && (
         <>
-          <div className="wf-row">
+          {/* ── THE BASE TAB SHOWS THE BASE ────────────────────────────────
+              It used to open on a treasury row and a ten-line Headquarters
+              panel, and the board — the thing the tab is named after, the
+              thing somebody came to look at — started below the fold on a
+              phone. You tapped "Base" and had to scroll to find your base.
+
+              So the board is first and everything else is one row. The
+              Headquarters panel still leads with what it is for, which is
+              answering "what do I do next", but its list of unlocks is
+              behind a tap now: that is reference, read once per level, and
+              it was costing the board its place on every visit.
+
+              Everything that CHANGES the base lives in edit mode. Tapping a
+              defence here still shows its reach, because "what does this
+              cover" is a question you ask while planning, not only while
+              building. */}
+          <BaseGrid
+            layout={layout}
+            onBuilding={(i) => setSelected(i === selected ? -1 : i)}
+            selected={selected}
+            showRanges={showRanges}
+            label={sel
+              ? `${BUILDINGS[sel.type].name} — level ${clampLevel(sel.level)}`
+              : 'Tap a defence to see how far it shoots'}
+          />
+
+          <div className="wf-row wf-acts">
+            <button className="tt-btn tt-btn-go" onClick={() => {
+              setSelected(-1);
+              setEditing(true);
+            }}>
+              ✏️ Edit base
+            </button>
+            <button className={`tt-btn${showRanges ? ' tt-btn-go' : ''}`}
+              onClick={() => setShowRanges(v => !v)}>
+              {showRanges ? 'Hide ranges' : 'Show all ranges'}
+            </button>
+          </div>
+          {(showRanges || (sel && BUILDINGS[sel.type].kind === 'defence')) && (
+            <div className="wf-legend">
+              <span className="g">Hits ground</span>
+              <span className="a">Hits air</span>
+              <span className="b">Hits both</span>
+              <span style={{ color: '#ff9c9c' }}>Blind spot</span>
+            </div>
+          )}
+
+          <div className="wf-row wf-acts">
             <span className="wf-stat">💰 <b>{n(vault)}</b><span> / {n(cap)}</span></span>
             <span className="wf-stat"><span>{n(ratePerHour(base))}/hr</span></span>
             <span className="wf-spacer" />
@@ -741,23 +792,35 @@ export default function TurtleWarfareGame() {
             </div>
           )}
 
-          {/* THE HEADQUARTERS PANEL, and it sits above the grid because it is
-              the answer to "what do I do next" — which was previously
-              unanswerable, so everybody upgraded whatever was cheapest. */}
           <div className="wf-hq">
-            <div className="wf-hq-head">
+            {/* The header is the toggle. The UPGRADE BUTTON STAYS OUT here
+                whether or not the list is open — collapsing the one action
+                on the panel would have traded a scroll for a hunt. */}
+            <button
+              type="button"
+              className="wf-hq-head wf-hq-toggle"
+              aria-expanded={hqOpen}
+              onClick={() => setHqOpen(v => !v)}
+            >
               <span className="wf-hq-icon">{BUILDINGS[HQ_TYPE].icon}</span>
               <b>Headquarters {hq}</b>
               <span className="wf-hq-cap">caps everything at level {hq}</span>
-            </div>
+              {unlockLines.length > 0 && (
+                <span className="wf-hq-chev">{hqOpen ? '▴' : '▾'}</span>
+              )}
+            </button>
             {unlockLines.length === 0 ? (
               <div className="wf-hq-max">Fully upgraded — everything in the game is open.</div>
             ) : (
               <>
-                <div className="wf-hq-next">Headquarters {hq + 1} unlocks</div>
-                <ul className="wf-hq-list">
-                  {unlockLines.map(line => <li key={line}>{line}</li>)}
-                </ul>
+                {hqOpen && (
+                  <>
+                    <div className="wf-hq-next">Headquarters {hq + 1} unlocks</div>
+                    <ul className="wf-hq-list">
+                      {unlockLines.map(line => <li key={line}>{line}</li>)}
+                    </ul>
+                  </>
+                )}
                 <button className="tt-btn tt-btn-go"
                   disabled={busy || hqCost === null || coins < hqCost || hqIndex < 0}
                   onClick={() => run(async () => {
@@ -766,52 +829,13 @@ export default function TurtleWarfareGame() {
                   })}>
                   Upgrade Headquarters · {n(hqCost)} 🪙
                 </button>
+                {!hqOpen && (
+                  <button type="button" className="wf-hq-peek" onClick={() => setHqOpen(true)}>
+                    See what Headquarters {hq + 1} unlocks
+                  </button>
+                )}
               </>
             )}
-          </div>
-
-          {/* THE BOARD, TO LOOK AT. Everything that CHANGES it now lives in
-              edit mode — see the button below, and the state comment on
-              `editing`. Tapping a defence still shows its reach, because
-              "what does this cover" is a question you ask while planning a
-              raid or reading a defence log, not only while building. */}
-          <BaseGrid
-            layout={layout}
-            onBuilding={(i) => setSelected(i === selected ? -1 : i)}
-            selected={selected}
-            showRanges={showRanges}
-            label={sel
-              ? `${BUILDINGS[sel.type].name} — level ${clampLevel(sel.level)}`
-              : 'Tap a defence to see how far it shoots'}
-          />
-
-          <div className="wf-row">
-            <button className="tt-btn tt-btn-go" onClick={() => {
-              setSelected(-1);
-              setEditing(true);
-            }}>
-              ✏️ Edit base
-            </button>
-            <button className={`tt-btn${showRanges ? ' tt-btn-go' : ''}`}
-              onClick={() => setShowRanges(v => !v)}>
-              {showRanges ? 'Hide ranges' : 'Show all ranges'}
-            </button>
-          </div>
-          {(showRanges || (sel && BUILDINGS[sel.type].kind === 'defence')) && (
-            <div className="wf-legend">
-              <span className="g">Hits ground</span>
-              <span className="a">Hits air</span>
-              <span className="b">Hits both</span>
-              <span style={{ color: '#ff9c9c' }}>Blind spot</span>
-            </div>
-          )}
-
-          <div className="tt-note">
-            <b>Edit base</b> is where you build, move, upgrade and remove things
-            — the board and the tray on one screen so you are not scrolling
-            between them. Mines fill the treasury while you are away, and it
-            stops at the cap — so a bigger treasury is worth as much as another
-            mine. Everything else is there to make somebody regret coming.
           </div>
         </>
       )}
