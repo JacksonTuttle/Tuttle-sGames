@@ -50,7 +50,7 @@ function Building({ b, selected, onTap, ghost, bad, firing }) {
       disabled={!onTap}
       aria-label={`${d.name} level ${lvl}`}
     >
-      <BuildingArt type={b.type} targets={d.targets} dead={dead} />
+      <BuildingArt type={b.type} targets={d.targets} dead={dead} aim={b.aim} />
       {!dead && <span className="wf-b-lvl">{lvl}</span>}
       {/* A damage bar only while it is being damaged. A building at full health
           in the editor showing an empty bar reads as broken. */}

@@ -469,6 +469,10 @@ export function startRaid(base, army, seed = 1, levels = null) {
     // setting one off would hand the raider free destruction.
     spent: false,
     cooldown: 0,
+    // WHICH WAY IT IS POINTING, in degrees clockwise from east — the same
+    // bearing the sprites are drawn along. Zero to start, so a base that has
+    // not been shot at yet looks exactly as it does in the editor.
+    aim: 0,
   }));
   return {
     t: 0,
@@ -1065,6 +1069,24 @@ export function step(state) {
       if (td < markD) { markD = td; mark = troop; }
     }
     if (!mark) continue;
+    /**
+     * IT TURNS TO FACE WHOEVER IT IS SHOOTING.
+     *
+     * Set HERE, at the branch that picked the target, for the same reason a
+     * troop's `hitting` and `face` are: a renderer working the angle out for
+     * itself would be a second copy of the targeting rules, and a worse one.
+     * It would have only the beams to go on — and a beam lives a quarter of a
+     * second, so between shots the tower would snap back to due east and the
+     * whole thing would read as a twitch rather than as a gun tracking.
+     *
+     * It is not cleared when the target dies. A tower left pointing where it
+     * last fired is what a tower does; swinging back to a default bearing the
+     * moment a troop falls is the twitch again, by another route.
+     *
+     * Whole degrees, because this ends up in a style attribute forty times a
+     * second and 37.42981231 buys nothing a thumb can see.
+     */
+    b.aim = Math.round(Math.atan2(mark.y - centre.y, mark.x - centre.x) * 180 / Math.PI);
     b.cooldown = 0.5;
     const dmg = d.dps[lvl - 1] * 0.5;
 

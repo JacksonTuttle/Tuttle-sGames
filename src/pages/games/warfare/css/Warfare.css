@@ -740,6 +740,28 @@
 /* Only while it is shooting. `.firing` is set from the live shot list. */
 .wf-b.firing .bs-turret { animation: bs-recoil 0.22s ease-out; }
 
+/* ── A TOWER POINTS AT WHOEVER IT IS SHOOTING ──────────────────────────────
+   The angle itself is an inline style off the sim — see `b.aim` in raid.js.
+   What lives here is the pivot, and the pivot is the whole difficulty.
+
+   `.bs *` above sets `transform-box: fill-box; transform-origin: center` on
+   everything in a sprite, which is right for the wobbles and wrong for this:
+   the fill box of a turret head is the box its own shapes happen to occupy,
+   so a long barrel would swing about the middle of the BARREL and lever the
+   gun off its mount. `view-box` measures against the sprite's own 24x24
+   instead, which makes 12px 10.4px mean what it looks like it means — the top
+   of the plinth, where a real turret is bolted down.
+
+   Two classes deep so it beats `.bs *` outright rather than by source order.
+
+   The transition is what makes it a gun tracking rather than a gun teleporting
+   — and it is transform-only, so it costs a phone nothing. */
+.bs .bs-aim {
+  transform-box: view-box;
+  transform-origin: 12px 10.4px;
+  transition: transform 0.12s linear;
+}
+
 .bs .bs-flag { transform-origin: left center; animation: bs-flag 2.6s ease-in-out infinite; }
 .bs .bs-glint { animation: bs-glint 2.2s ease-in-out infinite; }
 .bs .bs-glint2 { animation: bs-glint 2.9s ease-in-out infinite -1s; }
@@ -755,6 +777,10 @@
 
 @media (prefers-reduced-motion: reduce) {
   .bs *, .bs { animation: none !important; }
+  /* The SWING is the motion, not the bearing. Killing the transition leaves
+     every tower still pointing at what it is shooting — the information is
+     kept and only the sweep between bearings goes. */
+  .bs .bs-aim { transition: none; }
 }
 
 /* Boxes for the drawn buildings outside the board: the build tray, the edit

@@ -154,3 +154,119 @@ describe('a base of a hundred and fifty buildings still moves', () => {
     expect(css).toMatch(/prefers-reduced-motion[\s\S]{0,300}\.bs[\s\S]{0,120}animation:\s*none/);
   });
 });
+
+/**
+ * ── A TOWER POINTS AT WHOEVER IT IS SHOOTING ────────────────────────────────
+ *
+ * THE REPORT: "can we make it so the bolt tower moves the point and it is like
+ * shooting at the enemy? So it isn't just in one place the entire time."
+ *
+ * The bearing comes off the sim as `b.aim` — see raid.js, where it is set at
+ * the branch that picks the target. What is checked here is the drawing: that
+ * the angle reaches the sprite, that it reaches the RIGHT group, and that the
+ * heads which cannot survive being rotated are not rotated.
+ */
+describe('a defence facing what it is firing at', () => {
+  const aimAt = (type, aim) => render(
+    <BuildingArt type={type} targets={BUILDINGS[type]?.targets} aim={aim} />).container;
+
+  /** The head is inside `.bs-turret`; the aiming group is the one wrapping it. */
+  const aimGroup = (c) => c.querySelector('.bs-aim');
+
+  it('TURNS A BARREL TO THE BEARING THE SIM GAVE IT', () => {
+    // The Bolt Tower is the one that was reported. Straight down, which under
+    // the old sprite was drawn pointing due east while shooting somebody
+    // standing underneath it.
+    const g = aimGroup(aimAt('cannon', 90));
+    expect(g, 'the Bolt Tower has no aiming group at all').toBeTruthy();
+    expect(g.style.transform, 'the bearing never reached the sprite').toBe('rotate(90deg)');
+    expect(aimGroup(aimAt('cannon', -148)).style.transform).toBe('rotate(-148deg)');
+  });
+
+  it('DOES NOT PUT THE ROTATION ON THE GROUP THAT RECOILS', () => {
+    // In SVG a CSS transform REPLACES the element's own transform rather than
+    // combining with it, and the recoil is a CSS transform on `.bs-turret`.
+    // Share one group and every shot snaps the barrel back to due east for the
+    // 0.22s the recoil runs — which is a bug that only shows up in motion, on
+    // a phone, for a fifth of a second at a time.
+    const c = aimAt('cannon', 90);
+    const aim = aimGroup(c);
+    expect(aim.classList.contains('bs-turret'),
+      'the aim and the recoil are fighting over one transform').toBe(false);
+    expect(aim.querySelector('.bs-turret'), 'the recoil group is not inside the aiming one')
+      .toBeTruthy();
+    // And the recoil really is a transform, which is what makes the above
+    // matter rather than being a rule about nothing.
+    expect(css, 'the recoil stopped being a transform, so this pair can be merged')
+      .toMatch(/@keyframes bs-recoil\s*\{[^}]*transform:/);
+  });
+
+  it('FLIPS THE HEADS THAT HAVE AN UP, RATHER THAN TURNING THEM OVER', () => {
+    // The Sky Eagle has an eye. Rotated to face something on its left it comes
+    // out upside down and reads as dead rather than as aiming, so it mirrors —
+    // the same thing every troop sprite in this game already does.
+    expect(aimGroup(aimAt('eagle', 20)).style.transform).toBe('scaleX(1)');
+    expect(aimGroup(aimAt('eagle', 160)).style.transform).toBe('scaleX(-1)');
+    // Never a rotation, at any bearing — that is the whole point of the split.
+    for (const a of [0, 45, 90, 135, 180, -135, -90, -45]) {
+      expect(aimGroup(aimAt('eagle', a)).style.transform,
+        `the eagle was rotated at ${a}, which draws it upside down`)
+        .toMatch(/^scaleX\(-?1\)$/);
+    }
+  });
+
+  it('leaves a head with no direction alone entirely', () => {
+    // A Quill Post throws every way at once and a Spike Ring is spikes
+    // standing up. Turning those does not read as aiming, it reads as the
+    // sprite having come loose — and on the radial ones it is invisible
+    // anyway, so there is nothing to win.
+    for (const type of ['repeater', 'tesla', 'coilTower']) {
+      expect(aimGroup(aimAt(type, 130)), `${type} was given an aim it cannot show`)
+        .toBeFalsy();
+    }
+  });
+
+  it('faces the way it is drawn when nothing has been aimed at', () => {
+    // The editor and the build tray pass no aim at all. A base sitting at rest
+    // showing every tower pointing somewhere different would read as a fort
+    // mid-fight on a screen where nothing is happening.
+    expect(aimGroup(draw('cannon')).style.transform).toBe('rotate(0deg)');
+    expect(aimGroup(draw('eagle')).style.transform).toBe('scaleX(1)');
+  });
+
+  it('PIVOTS ON THE MOUNT, NOT ON THE MIDDLE OF THE BARREL', () => {
+    // `.bs *` sets `transform-box: fill-box` on everything in a sprite, which
+    // is right for the wobbles and wrong for this: a fill box is whatever the
+    // shapes happen to occupy, so a Longshot Perch would swing about the
+    // middle of its own barrel and lever the gun off the tower.
+    const rule = /\.bs \.bs-aim\s*\{([^}]*)\}/.exec(css);
+    expect(rule, '.bs .bs-aim is gone or was renamed').toBeTruthy();
+    expect(rule[1], 'the pivot is the sprite box, so a long barrel levers off its mount')
+      .toMatch(/transform-box:\s*view-box/);
+    expect(rule[1], 'nothing pins the pivot to the mount').toMatch(/transform-origin:/);
+  });
+
+  it('CARRIES THE BEARING FROM THE SIM ALL THE WAY ONTO THE BOARD', () => {
+    // THE HAZARD THIS REPO KEEPS HITTING: the model is right, the sprite is
+    // right, and the prop between them was never passed — so every tower on a
+    // real board still faces east while a hundred unit tests agree it should
+    // not. Both halves above pass with that wire cut. This is the one that
+    // does not: a whole board, drawn from sim buildings, checked for the angle
+    // the sim put on them.
+    const layout = [
+      { type: 'cannon', x: 4, y: 4, level: 5, id: 0, hp: 10, maxHp: 10, aim: 90 },
+      { type: 'sniper', x: 9, y: 9, level: 5, id: 1, hp: 10, maxHp: 10, aim: -148 },
+    ];
+    const { container } = render(<BaseGrid layout={layout} />);
+    const turned = [...container.querySelectorAll('.bs-aim')].map(g => g.style.transform);
+    expect(turned, 'the board drew every tower facing the same way')
+      .toEqual(['rotate(90deg)', 'rotate(-148deg)']);
+  });
+
+  it('sweeps between bearings instead of teleporting', () => {
+    const rule = /\.bs \.bs-aim\s*\{([^}]*)\}/.exec(css);
+    // Transform only — a transition on anything else would put a phone drawing
+    // twenty towers back on the layout path every frame.
+    expect(rule[1]).toMatch(/transition:\s*transform\s/);
+  });
+});

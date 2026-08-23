@@ -191,12 +191,66 @@ function Head({ head, trim, accent }) {
   }
 }
 
-const Turret = ({ look, trim }) => (
-  <>
-    <Plinth stone={look.stone} accent={look.accent} />
-    <Head head={look.head} trim={trim} accent={look.accent} />
-  </>
-);
+/**
+ * ── HOW EACH HEAD FACES THE THING IT IS SHOOTING ────────────────────────────
+ *
+ * Three answers, and which one a head gets was decided by drawing all twenty
+ * of them at four bearings and looking, not by reasoning about it.
+ *
+ * TURNS: a barrel on a mount, and nothing about it that has to stay upright.
+ * These read perfectly at any angle — the Bolt Tower pointing straight down at
+ * something beneath it is exactly right.
+ *
+ * FLIPS: it has a direction AND an up. A catapult arm, a bow, the Sky
+ * Piercer's raised barrels, the Sky Eagle's head with an eye in it. Rotated a
+ * hundred and eighty degrees these come out upside down and read as a sprite
+ * that has come off its mount — the eagle in particular just looks dead. So
+ * they turn to face left or right and stay the right way up, which is what
+ * every 2D sprite in this game already does; the troops have had it all along.
+ *
+ * NEITHER: a Spike Ring is spikes standing up, a Quill Post throws in every
+ * direction at once, a Bog Vent is a hole in the ground. There is no direction
+ * to show. These are also the ones where rotation would be INVISIBLE — a ring
+ * of eight quills turned 45° is the same ring — so there is nothing to win
+ * against the cost of looking broken.
+ *
+ * Facts about the DRAWING, not about the catalogue, which is why they live
+ * here beside the shapes rather than in buildingLooks with the colours.
+ */
+const TURNS = new Set(['bolt', 'long', 'stub', 'cross']);
+const FLIPS = new Set(['arm', 'tube', 'bow', 'beak', 'skyward']);
+
+/** Which way a bearing points, as a sprite that only has two sides. Due north
+ *  and due south round to facing right, which is the way they are drawn. */
+const facesLeft = (aim) => Math.abs(aim) > 90;
+
+/**
+ * TWO NESTED GROUPS, AND IT HAS TO BE TWO.
+ *
+ * The recoil is a CSS animation on `.bs-turret` — `transform: translateX()` —
+ * and in SVG a CSS transform REPLACES the element's own transform rather than
+ * combining with it. Put the aim on the same group and every shot would snap
+ * the barrel back to due east for the 0.22s the recoil runs, which is the
+ * exact bug the Gnat Swarm had. One group aims, the one inside it recoils, and
+ * the two never touch each other.
+ */
+const Turret = ({ look, trim, aim }) => {
+  const head = <Head head={look.head} trim={trim} accent={look.accent} />;
+  const turn = TURNS.has(look.head);
+  const flip = FLIPS.has(look.head);
+  return (
+    <>
+      <Plinth stone={look.stone} accent={look.accent} />
+      {turn || flip ? (
+        <g className="bs-aim" style={{
+          transform: turn ? `rotate(${aim}deg)` : `scaleX(${facesLeft(aim) ? -1 : 1})`,
+        }}>
+          {head}
+        </g>
+      ) : head}
+    </>
+  );
+};
 
 /** The Headquarters. The one building on the board with a flag on it, because
  *  it is the one everybody is aiming at. */
@@ -279,8 +333,13 @@ const PLANS = { turret: Turret, core: Core, vault: Vault, mine: Mine, wall: Wall
  *                this file has no business owning a second copy of it.
  * @param dead    destroyed: drawn as rubble rather than hidden, because a
  *                wrecked building still occupies its ground.
+ * @param aim     bearing in degrees from east, straight off the sim — see
+ *                `b.aim` in raid.js. Absent everywhere except a live battle,
+ *                which is why it defaults to facing the way the sprite is
+ *                drawn: a base in the editor looks like a base, not like a
+ *                fort mid-fight.
  */
-export default function BuildingArt({ type, targets, dead = false, className = '' }) {
+export default function BuildingArt({ type, targets, dead = false, aim = 0, className = '' }) {
   const look = LOOK[type];
   // No silent fallback — see the note on TroopArt. A building drawn as the
   // wrong building is a board that lies about what is there.
@@ -294,7 +353,7 @@ export default function BuildingArt({ type, targets, dead = false, className = '
       aria-hidden="true"
       focusable="false"
     >
-      <Plan look={look} trim={trim} />
+      <Plan look={look} trim={trim} aim={aim} />
     </svg>
   );
 }

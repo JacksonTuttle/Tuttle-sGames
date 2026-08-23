@@ -238,6 +238,113 @@ describe('where troops are allowed to land', () => {
   });
 });
 
+/**
+ * ── WHICH WAY A TOWER IS POINTING ───────────────────────────────────────────
+ *
+ * THE REPORT: "can we make it so the bolt tower moves the point and it is like
+ * shooting at the enemy? So it isn't just in one place the entire time."
+ *
+ * The bearing is set HERE rather than worked out by the screen, for the same
+ * reason a troop's `hitting` and `face` are: a renderer deriving it would be a
+ * second copy of the targeting rules, and it would have only the beams to work
+ * from — a beam lives a quarter of a second, so between shots every tower
+ * would snap back to due east and the whole thing would read as a twitch.
+ */
+describe('a defence turning to face what it shoots', () => {
+  /**
+   * ONE TOWER ON AN EMPTY BOARD, and nothing else — no Headquarters, so the
+   * only thing a troop can walk at is the tower itself. That is what makes the
+   * bearing predictable: a troop dropped on the west edge approaches from the
+   * west and stays there, so "which way is it pointing" has an answer a test
+   * can state without recomputing the angle the code just computed.
+   */
+  const alone = (type, level = 5) => ({
+    layout: [{ type, x: 9, y: 9, level }], vault: 0, vaultAt: null,
+  });
+
+  /** Wind on until it fires, and hand back the tower. */
+  const shootFrom = (at, type = 'cannon') => {
+    const s = R.startRaid(alone(type), { grunt: 1 }, 1);
+    expect(R.deploy(s, 'grunt', at[0], at[1]).ok, 'the fixture dropped its troop nowhere').toBe(true);
+    const b = s.buildings.find(x => x.type === type);
+    expect(b, 'the fixture tower is not on the board').toBeTruthy();
+    for (let i = 0; i < 600 && b.aim === 0 && !s.over; i++) R.step(s);
+    return { s, b };
+  };
+
+  it('POINTS AT WHOEVER IT IS SHOOTING, not east for ever', () => {
+    // The Bolt Tower is the one that was reported. Coming at it from the west,
+    // it should be pointing west — under the old sprite every tower on the
+    // board faced due east for the whole raid.
+    const { b } = shootFrom([0.5, 10]);
+    expect(b.aim, 'the tower never turned at all').not.toBe(0);
+    expect(Math.abs(b.aim), 'it was not pointing at the troop').toBeGreaterThan(150);
+  });
+
+  it('MEASURES IT CLOCKWISE FROM EAST, on a board whose y grows DOWNWARD', () => {
+    // Get this sign backwards and every tower aims at the mirror image of the
+    // fight — which looks entirely plausible, because towers still move.
+    expect(shootFrom([10, EDGE]).b.aim, 'a troop below the tower did not read as below')
+      .toBeGreaterThan(0);
+    expect(shootFrom([10, 0.5]).b.aim, 'a troop above the tower did not read as above')
+      .toBeLessThan(0);
+    // And east really is zero, which is what the sprites are drawn along.
+    expect(Math.abs(shootFrom([EDGE, 10]).b.aim)).toBeLessThan(30);
+  });
+
+  it('HOLDS ITS BEARING once there is nothing left to shoot', () => {
+    // A tower left pointing where it last fired is what a tower does. Swinging
+    // back to a default the moment a troop falls is a twitch, not a gun.
+    //
+    // A GNAT SWARM IS ON THE BOARD THE WHOLE TIME, and it is the entire point
+    // of the fixture. The first version of this killed every troop and wound
+    // on — which ENDS THE RAID, so step() returned early, the defence loop
+    // never ran and nothing could have cleared the bearing whatever the code
+    // said. It passed with the fix deliberately broken. A flier keeps the raid
+    // alive while giving a ground-only Bolt Tower nothing it may shoot at,
+    // which is the state this is actually about.
+    const s = R.startRaid(alone('cannon'), { grunt: 1, swarmling: 1 }, 1);
+    expect(B.BUILDINGS.cannon.targets, 'the Bolt Tower can hit the flier now').toBe('ground');
+    R.deploy(s, 'grunt', 0.5, 10);
+    R.deploy(s, 'swarmling', EDGE, 0.5);
+    const b = s.buildings.find(x => x.type === 'cannon');
+    for (let i = 0; i < 600 && b.aim === 0 && !s.over; i++) R.step(s);
+    const held = b.aim;
+    expect(held, 'the fixture never fired, so this proves nothing').not.toBe(0);
+
+    for (const t of s.troops) { if (t.type === 'grunt') t.hp = 0; }
+    for (let i = 0; i < 40; i++) R.step(s);
+    expect(s.over, 'the raid ended, so the defences never got a tick to clear it').toBe(false);
+    expect(b.aim, 'it swung back to a default when its target died').toBe(held);
+  });
+
+  it('starts flat, so a base at rest looks like a base at rest', () => {
+    // The editor draws from the same sprites. Every tower pointing somewhere
+    // different on a screen where nothing is happening reads as a fort
+    // mid-fight, which is a lie about a base nobody has attacked.
+    const s = R.startRaid(alone('cannon'), { grunt: 1 }, 1);
+    expect(s.buildings.every(b => b.aim === 0),
+      'a base nobody has attacked is already pointing somewhere').toBe(true);
+  });
+
+  it('does not give a bearing to something that has no direction', () => {
+    // A Bog Vent hits everything in range at once. There is nobody it is
+    // pointing at, and no barrel to point — see the split in BuildingArt. A
+    // number here would be a fact about nothing, and the sprite would be told
+    // to aim while drawn as a hole in the ground.
+    const vent = B.BUILD_MENU.find(t => B.BUILDINGS[t].aura);
+    expect(vent, 'no aura defence in the catalogue to test with').toBeTruthy();
+    const s = R.startRaid(alone(vent), { grunt: 4 }, 1);
+    for (let i = 0; i < 4; i++) R.deploy(s, 'grunt', 0.5, 9.5 + i * 0.4);
+    for (let i = 0; i < 600 && !s.over; i++) R.step(s);
+    const b = s.buildings.find(x => x.type === vent);
+    // It really did fire — otherwise this passes by the vent doing nothing.
+    expect(b.hp < b.maxHp || s.troops.some(t => t.hp < t.maxHp),
+      'the vent never got into a fight at all').toBe(true);
+    expect(b.aim, 'an aura defence was given a direction it does not have').toBe(0);
+  });
+});
+
 describe('walls, which is where a sim like this really goes wrong', () => {
   it('BREAKS INTO A FULLY ENCLOSED BASE rather than standing there forever', () => {
     // THE FREEZE. Treat walls as impassable and troops stop dead the moment
