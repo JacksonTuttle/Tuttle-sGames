@@ -130,6 +130,60 @@ describe('the editor toolbar cannot leave a phantom behind', () => {
   });
 });
 
+/**
+ * ── THE BUILD TRAY SWIPES SIDEWAYS ──────────────────────────────────────────
+ *
+ * It was a wrapping grid, chosen so the whole catalogue could be taken in at a
+ * glance rather than swiped through. That reasoning held while the tray was
+ * five tiles. It is a dozen by Headquarters 3 and grows with every unlock, so
+ * the rows multiplied and pushed the tray off the bottom — and reaching the
+ * buildings by scrolling the PAGE takes the board out of view at the same
+ * time, which is the exact thing the edit screen exists to prevent.
+ *
+ * The board's height cap moved with it: `52vh` was sized for two wrapped rows,
+ * and one row of taller tiles left the tray 42px below the fold on a short
+ * phone. Measured at 47vh it lands exactly on the fold, and it does not bind
+ * at all on a tall phone.
+ */
+describe('the build tray scrolls sideways, not down', () => {
+  const css = read('src/pages/games/warfare/css/Warfare.css');
+  const tray = () => ruleBody(css, '.wf-edit-tray');
+
+  it('SCROLLS ON X AND NOT ON Y', () => {
+    expect(tray(), '.wf-edit-tray is gone or was renamed').toBeTruthy();
+    expect(tray(), 'nothing lets it scroll sideways').toMatch(/overflow-x:\s*auto/);
+    // Without this a sideways drag can turn into a vertical one mid-swipe.
+    expect(tray(), 'it can still scroll vertically').toMatch(/overflow-y:\s*hidden/);
+  });
+
+  it('DOES NOT WRAP INTO ROWS, which is the thing being replaced', () => {
+    expect(tray(), 'it is a wrapping grid again').not.toMatch(/grid-template-columns/);
+    expect(tray(), 'it wraps, so it is still growing downwards').not.toMatch(/flex-wrap:\s*wrap/);
+  });
+
+  it('GIVES THE TILES A FIXED WIDTH, so the last one is clipped', () => {
+    // A fitted fraction (`1fr`, or `width: 100%`) makes the row end exactly on
+    // the edge, and a row that ends flush looks finished. A half tile hanging
+    // off the right is the only thing saying there is more.
+    const tile = ruleBody(css, '.wf-edit-tray .wf-tray-btn');
+    expect(tile, 'the tray tile rule is gone').toBeTruthy();
+    expect(tile).toMatch(/width:\s*\d+px/);
+    expect(tile, 'a fitted tile ends the row flush and hides that it scrolls')
+      .not.toMatch(/width:\s*100%/);
+  });
+
+  it('leaves the board a cap that fits one row of tray under it', () => {
+    const board = ruleBody(css, '.wf-edit-top .wf-grid-wrap');
+    const m = board.match(/max-width:\s*min\(([^)]*)\)/);
+    expect(m, 'the board lost its viewport-height cap').toBeTruthy();
+    const vh = Number((m[1].match(/(\d+)vh/) || [])[1]);
+    expect(vh, 'no vh cap, so a tall board can push the tray off a short phone')
+      .toBeGreaterThan(0);
+    expect(vh, 'still sized for the two wrapped rows the tray no longer has')
+      .toBeLessThanOrEqual(48);
+  });
+});
+
 describe('buttons do not animate their own layout', () => {
   const css = read('src/pages/games/turtle/TurtleTycoon.css');
   const body = ruleBody(css, '.tt-btn');

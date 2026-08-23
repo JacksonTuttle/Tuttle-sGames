@@ -499,32 +499,65 @@
 .wf-edit-what { display: inline-flex; align-items: baseline; gap: 4px; flex-wrap: wrap; }
 .wf-edit-hint { opacity: 0.72; font-size: 0.73rem; }
 
-/* Two rows of tray on a phone rather than one long horizontal scroll: at 58px
-   a tile, one row shows five of twenty-four, and a tray you have to swipe
-   through is the thing this screen exists to stop. */
+/* ── THE TRAY SWIPES SIDEWAYS ──────────────────────────────────────────────
+   It was a wrapping grid, on the reasoning that a tray you have to swipe
+   through is worse than one you can take in at a glance. That held while the
+   tray was five tiles. It is a dozen by Headquarters 3 and grows with every
+   unlock, so the rows kept multiplying and pushed the tray off the bottom —
+   and scrolling the PAGE to reach the buildings takes the board out of view at
+   the same time, which is the exact problem this screen exists to solve.
+
+   One row that swipes leaves the board where it is, however long the
+   catalogue gets. `overflow-y: hidden` so a sideways drag cannot become a
+   vertical one, and the tiles are a FIXED width rather than a fitted fraction
+   so the last visible one is clipped — a half tile at the edge is the only
+   thing that says there is more to the right. */
 .wf-edit-tray {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(66px, 1fr));
+  display: flex;
   gap: 6px;
-  overflow-x: visible;
-  padding-top: 8px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scroll-snap-type: x proximity;
+  scrollbar-width: thin;
+  /* The board's own bottom margin already separates the two; 8px on top of it
+     was the last of the overhang on a short phone. */
+  padding-top: 4px;
 }
-.wf-edit-tray .wf-tray-btn { min-width: 0; width: 100%; }
+.wf-edit-tray .wf-tray-btn {
+  flex: 0 0 auto;
+  width: 68px; min-width: 68px;
+  scroll-snap-align: start;
+  /* Tighter than the Troops tray. A name like "Longshot Perch" takes two
+     lines at this width whatever is done to it, so the tile is as tall as its
+     longest label and the whole row is as tall as the tallest tile — which is
+     height taken off the board on a short phone. */
+  padding: 5px 4px; font-size: 0.58rem;
+}
+.wf-edit-tray .wf-tray-icon { font-size: 1rem; }
 
 /* THE BOARD IS CAPPED BY THE VIEWPORT HEIGHT, not only by its width.
    A square board on a 390px phone is 390px tall, and with the toolbar and the
    action bar above it that leaves the tray below the fold — which is the exact
-   problem this screen exists to solve, reintroduced by geometry. `52vh` keeps
-   the board, the bar and two rows of tray on one screen on a small phone, and
+   problem this screen exists to solve, reintroduced by geometry. `47vh` keeps
+   the board, the bar and the whole tray on one screen on a small phone, and
    `min()` means a wide screen still stops at the normal 460px rather than
-   growing a board nobody asked for. */
+   growing a board nobody asked for.
+
+   MEASURED, not picked. On a 580px-tall viewport everything above the tray
+   comes to 195px of fixed furniture, so the board and the tray have 385px
+   between them. It was 52vh — sized when the tray was two wrapped rows and
+   sat 42px below the fold once it became one long row of taller tiles. 47vh
+   is what fits, and it does not bind at all on a tall phone: 47vh of 932 is
+   438, so `min()` still lands on the 460px width cap and the board there is
+   exactly the size it was. */
 .wf-edit-top .wf-grid-wrap {
   /* 100% FIRST, and it is not redundant. A board capped only by `52vh` is
      439px tall AND WIDE on a 390px phone — it is square — so it pushes the
      whole edit block past the viewport and takes the toolbar and the tray off
      the right-hand edge with it. The width cap has to be in the same min(). */
-  max-width: min(100%, 460px, 52vh);
+  max-width: min(100%, 460px, 47vh);
   margin-inline: auto;
+  margin-bottom: 6px;
 }
 
 /**
