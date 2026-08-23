@@ -20,6 +20,7 @@ import {
 } from '../../../utils/base';
 import { TROOPS, SHOT_MS } from '../../../utils/raid';
 import TroopArt from './TroopArt';
+import BuildingArt from './BuildingArt';
 import './css/Warfare.css';
 
 const pc = (n) => `${(n / GRID) * 100}%`;
@@ -49,7 +50,7 @@ function Building({ b, selected, onTap, ghost, bad, firing }) {
       disabled={!onTap}
       aria-label={`${d.name} level ${lvl}`}
     >
-      <span className="wf-b-icon">{d.icon}</span>
+      <BuildingArt type={b.type} targets={d.targets} dead={dead} />
       {!dead && <span className="wf-b-lvl">{lvl}</span>}
       {/* A damage bar only while it is being damaged. A building at full health
           in the editor showing an empty bar reads as broken. */}

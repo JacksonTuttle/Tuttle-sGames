@@ -69,7 +69,13 @@
   padding: 0;
   border-radius: 7px;
   border: 1.5px solid rgba(0, 0, 0, 0.35);
-  background: rgba(120, 132, 150, 0.5);
+  /* NEARLY NOTHING. The fill used to BE the building — a coloured tile with an
+     emoji on it — so each kind had its own. The sprite carries that now, and a
+     solid tile behind it turned the base into a grid of boxes rather than a
+     fort. What is left is enough to show the footprint of a 2x2 and to give a
+     finger something to aim at. The BORDER stays as it was: it carries the
+     upgrade tier (stone, bronze, silver, gold) and that is real information. */
+  background: rgba(20, 28, 22, 0.22);
   color: #fff;
   font-family: inherit;
   line-height: 1;
@@ -77,14 +83,16 @@
   transition: transform 0.1s;
 }
 .wf-b:disabled { cursor: default; }
-.wf-b-core    { background: rgba(150, 116, 60, 0.75); border-color: #f0cf8c; }
-.wf-b-vault   { background: rgba(160, 130, 45, 0.7); }
-.wf-b-mine    { background: rgba(90, 110, 80, 0.75); }
-.wf-b-defence { background: rgba(96, 108, 132, 0.8); }
-.wf-b-wall    { background: rgba(122, 118, 108, 0.85); border-radius: 3px; }
+/* The Headquarters keeps its gold edge — it is the one building the whole
+   raid is aimed at, and it should be findable at a glance. The rest are told
+   apart by what they are drawn as now. */
+.wf-b-core    { border-color: #f0cf8c; }
+.wf-b-wall    { border-radius: 3px; }
 .wf-b.on { outline: 2px solid var(--wf-gold, #f0cf8c); transform: scale(1.04); z-index: 3; }
 .wf-b.ghost { opacity: 0.55; pointer-events: none; }
-.wf-b.dead { opacity: 0.22; filter: grayscale(1); }
+/* Loosened from 0.22, which was right when a dead building was a greyed-out
+   emoji and is too far when it is a drawn ruin somebody is meant to read. */
+.wf-b.dead { opacity: 0.5; filter: grayscale(1); }
 
 .wf-b-icon { font-size: 0.9rem; }
 .wf-b-lvl {
@@ -672,3 +680,48 @@
 @media (prefers-reduced-motion: reduce) {
   .ts *, .ts { animation: none !important; }
 }
+
+/* ── BUILDING SPRITES ─────────────────────────────────────────────────────
+   The drawn buildings (see BuildingArt.jsx). Far tighter budget than the
+   troops: a base at the top Headquarters level is 150 buildings, 90 of them
+   walls, and a raid puts fifty troops on top. So NOTHING HERE ANIMATES unless
+   the sim says the building is firing — which is also the better fort, because
+   the one thing worth noticing mid-raid is which tower just shot.
+
+   The two standing exceptions are the two there is at most one or two of: the
+   Headquarters flag and the Treasury's glint. Three moving things on a full
+   base rather than a hundred and fifty. */
+.bs { display: block; width: 100%; height: 100%; }
+.bs * { transform-box: fill-box; transform-origin: center; }
+
+@keyframes bs-recoil  { 0% { transform: translateX(0); } 30% { transform: translateX(-1.6px); } 100% { transform: translateX(0); } }
+@keyframes bs-flag    { 0%, 100% { transform: skewY(0deg); } 50% { transform: skewY(-7deg); } }
+@keyframes bs-glint   { 0%, 100% { opacity: 0.75; } 50% { opacity: 1; } }
+@keyframes bs-flicker { 0%, 100% { transform: scaleY(1); opacity: 0.9; } 50% { transform: scaleY(1.18); opacity: 1; } }
+
+/* Only while it is shooting. `.firing` is set from the live shot list. */
+.wf-b.firing .bs-turret { animation: bs-recoil 0.22s ease-out; }
+
+.bs .bs-flag { transform-origin: left center; animation: bs-flag 2.6s ease-in-out infinite; }
+.bs .bs-glint { animation: bs-glint 2.2s ease-in-out infinite; }
+.bs .bs-glint2 { animation: bs-glint 2.9s ease-in-out infinite -1s; }
+.bs .bs-flicker { animation: bs-flicker 0.5s ease-in-out infinite; }
+
+/* WRECKED, NOT VANISHED — a destroyed building still occupies its ground and
+   a raider needs to see what they have already flattened.
+   NO OPACITY HERE. `.wf-b.dead` already fades the whole button to 0.22, which
+   was tuned for an emoji; fading the sprite again on top multiplied out to
+   about a tenth and the middle of a half-destroyed base came out looking
+   empty. The button's fade is loosened below and the sprite only desaturates. */
+.bs-dead { filter: grayscale(0.9); }
+
+@media (prefers-reduced-motion: reduce) {
+  .bs *, .bs { animation: none !important; }
+}
+
+/* Boxes for the drawn buildings outside the board: the build tray, the edit
+   bar's "what is selected" line, and the Headquarters panel. The font-size on
+   each stays for the padlock a locked tray tile still shows. */
+.wf-tray-icon { width: 26px; height: 26px; display: flex; align-items: center; justify-content: center; }
+.wf-hq-icon { width: 30px; height: 30px; flex: 0 0 auto; }
+.wf-what-art { width: 22px; height: 22px; display: inline-flex; align-self: center; }

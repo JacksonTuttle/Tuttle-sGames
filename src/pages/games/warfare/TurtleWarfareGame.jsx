@@ -17,6 +17,7 @@ import BaseGrid from './BaseGrid';
 import RaidScreen from './RaidScreen';
 import WarfareTutorial from './WarfareTutorial';
 import TroopArt from './TroopArt';
+import BuildingArt from './BuildingArt';
 import { tourShown, markTourShown } from '../../../utils/tourSeen';
 import ReplayScreen from './ReplayScreen';
 import { listenUserCoins, STARTING_COINS } from '../../../utils/coins';
@@ -556,7 +557,10 @@ export default function TurtleWarfareGame() {
               {ghost ? (
                 <>
                   <span className="wf-edit-what">
-                    {BUILDINGS[ghost.type].icon} <b>{BUILDINGS[ghost.type].name}</b>
+                    <span className="wf-what-art">
+                      <BuildingArt type={ghost.type} targets={BUILDINGS[ghost.type].targets} />
+                    </span>
+                    <b>{BUILDINGS[ghost.type].name}</b>
                     {BUILDINGS[ghost.type].size > 1 && ` · ${BUILDINGS[ghost.type].size}×${BUILDINGS[ghost.type].size}`}
                   </span>
                   <span className="wf-spacer" />
@@ -577,7 +581,10 @@ export default function TurtleWarfareGame() {
               ) : sel ? (
                 <>
                   <span className="wf-edit-what">
-                    {BUILDINGS[sel.type].icon} <b>{BUILDINGS[sel.type].name}</b>
+                    <span className="wf-what-art">
+                      <BuildingArt type={sel.type} targets={BUILDINGS[sel.type].targets} />
+                    </span>
+                    <b>{BUILDINGS[sel.type].name}</b>
                     {' '}lvl {clampLevel(sel.level)}
                     {' · '}<span style={{ opacity: 0.75 }}>{tierName(sel.level, sel.type)}</span>
                     {nextTierAt(sel.level, sel.type) && (
@@ -650,7 +657,10 @@ export default function TurtleWarfareGame() {
               ) : placing ? (
                 <>
                   <span className="wf-edit-what">
-                    {BUILDINGS[placing].icon} <b>{BUILDINGS[placing].name}</b>
+                    <span className="wf-what-art">
+                      <BuildingArt type={placing} targets={BUILDINGS[placing].targets} />
+                    </span>
+                    <b>{BUILDINGS[placing].name}</b>
                     {' · '}{n(placeCost(placing))} 🪙
                   </span>
                   <span className="wf-spacer" />
@@ -690,7 +700,9 @@ export default function TurtleWarfareGame() {
                     setPending(null);
                     setPlacing(placing === type ? null : type);
                   }}>
-                  <span className="wf-tray-icon">{locked ? '🔒' : d.icon}</span>
+                  <span className="wf-tray-icon">
+                    {locked ? '🔒' : <BuildingArt type={type} targets={d.targets} />}
+                  </span>
                   <span>{d.name}</span>
                   <span className="wf-tray-cost">
                     {locked ? `HQ ${unlocksAt(type)}` : full ? 'max' : n(cost)}
@@ -803,7 +815,7 @@ export default function TurtleWarfareGame() {
               aria-expanded={hqOpen}
               onClick={() => setHqOpen(v => !v)}
             >
-              <span className="wf-hq-icon">{BUILDINGS[HQ_TYPE].icon}</span>
+              <span className="wf-hq-icon"><BuildingArt type={HQ_TYPE} /></span>
               <b>Headquarters {hq}</b>
               <span className="wf-hq-cap">caps everything at level {hq}</span>
               {unlockLines.length > 0 && (
