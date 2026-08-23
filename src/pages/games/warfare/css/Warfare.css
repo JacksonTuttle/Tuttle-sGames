@@ -11,7 +11,14 @@
    laid out at the new one. */
 .wf-grid { --wf-cell: 7.142857%; }
 
-.wf-grid-wrap { position: relative; margin: 0 auto 10px; max-width: 460px; }
+/* WIDTH: 100% IS LOAD-BEARING, not tidiness. The grid inside is `width: 100%`
+   of this wrapper, so the wrapper is the only thing that decides how big a
+   base is drawn. A block in normal flow fills its parent anyway — but drop it
+   into a flex column with `align-items: center` and it shrinks to fit-content
+   instead, and fit-content of a box whose only child sizes off the parent is
+   almost nothing. That is exactly what the walkthrough does, and the base came
+   out a 110px thumbnail of overlapping emoji that nobody could read. */
+.wf-grid-wrap { position: relative; width: 100%; margin: 0 auto 10px; max-width: 460px; }
 .wf-grid-label {
   font-size: 0.72rem; font-weight: 800; letter-spacing: 0.04em;
   opacity: 0.75; margin-bottom: 5px; text-align: center;

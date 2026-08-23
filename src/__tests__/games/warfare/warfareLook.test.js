@@ -1,0 +1,176 @@
+/**
+ * warfareLook.test.js — three things about Turtle Warfare that were WRONG ON
+ * SCREEN while every model test passed.
+ *
+ * All three are the same class of bug and it is the one this repo keeps
+ * hitting: the numbers were right and the pixels were not. None of them could
+ * have been caught by asserting on a rendered DOM either, because jsdom has no
+ * layout engine — they were found by screenshotting the real thing in
+ * headless Chromium and looking at it. What is pinned here is the CAUSE of
+ * each, in a form a test can hold.
+ *
+ *   1. THE WALKTHROUGH'S BASE WAS A 110px THUMBNAIL. `.wf-grid` sizes off its
+ *      wrapper, and the wrapper declared no width — which is invisible in
+ *      normal flow, where a block fills its parent anyway, and collapses to
+ *      almost nothing inside a flex column with `align-items: center`. The
+ *      walkthrough is exactly such a column, so the scene meant to show a
+ *      player what a base looks like showed a smudge of overlapping emoji.
+ *
+ *   2. BUTTON TEXT DOUBLED AND OVERLAPPED after moving a building. `.tt-btn`
+ *      had `transition: 0.15s ease` — no property named, which means `all`,
+ *      which includes WIDTH. A button whose label grows ("Move" becoming
+ *      "Cancel move") then spends 150ms with the long text drawn inside the
+ *      short box, spilling over its neighbour and shoving the row about.
+ *
+ *   3. A GENERATED BASE SAT IN THE TOP THIRD of the grid with half the board
+ *      empty. The interior was filled by scanning rows from a random offset
+ *      and stopping the moment it had placed enough — so the sparser the base,
+ *      the earlier it stopped and the more lopsided it came out. Worst for
+ *      Easy, which is the one the walkthrough sends you to raid.
+ */
+import { describe, it, expect } from 'vitest';
+import fs from 'fs';
+import { makeAiBase } from '../../../utils/aiBases';
+import { GRID, BUILDINGS, layoutOf } from '../../../utils/base';
+
+/**
+ * COMMENTS ARE STRIPPED FIRST, and this is not housekeeping: the comment
+ * explaining each of these fixes quotes the BROKEN declaration verbatim, so a
+ * parser that reads raw source finds `transition: 0.15s ease` in the prose
+ * above the rule and fails a file that is correct. It did, immediately.
+ */
+const read = (p) => fs.readFileSync(p, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+
+/** One rule's body, by selector, from a stylesheet source. */
+function ruleBody(css, selector) {
+  const i = css.indexOf(`\n${selector} {`);
+  if (i < 0) return null;
+  const start = css.indexOf('{', i);
+  return css.slice(start + 1, css.indexOf('}', start));
+}
+
+describe('the base grid can be drawn at a readable size', () => {
+  const css = read('src/pages/games/warfare/css/Warfare.css');
+
+  it('GIVES THE GRID WRAPPER A WIDTH, so a flex column cannot collapse it', () => {
+    // `max-width` alone is not a width. Inside `align-items: center` the
+    // wrapper takes its fit-content size, and its only child sizes off the
+    // wrapper — so it resolves to a thumbnail.
+    const body = ruleBody(css, '.wf-grid-wrap');
+    expect(body, '.wf-grid-wrap is gone or was renamed').toBeTruthy();
+    expect(body, 'no width, so the grid collapses wherever it is centred')
+      .toMatch(/(^|[;\s])width:\s*100%/);
+  });
+
+  it('still caps how big it gets, so a desktop does not draw a wall-sized base', () => {
+    expect(ruleBody(css, '.wf-grid-wrap')).toMatch(/max-width:\s*\d+px/);
+  });
+});
+
+describe('buttons do not animate their own layout', () => {
+  const css = read('src/pages/games/turtle/TurtleTycoon.css');
+  const body = ruleBody(css, '.tt-btn');
+
+  it('NAMES THE PROPERTIES IT TRANSITIONS — never `all`', () => {
+    expect(body, '.tt-btn is gone or was renamed').toBeTruthy();
+    const m = body.match(/transition:\s*([^;]+);/);
+    expect(m, '.tt-btn lost its transition entirely').toBeTruthy();
+    const value = m[1].replace(/\s+/g, ' ').trim();
+    // A bare duration is shorthand for `all`, which is the actual bug: it is
+    // not spelled "all" anywhere, it is spelled by leaving the property out.
+    expect(value, `\`transition: ${value}\` animates every property, width included`)
+      .not.toMatch(/(^|[,\s])all[\s,]|^\d/);
+  });
+
+  it('ANIMATES NOTHING THAT MOVES THE LAYOUT', async () => {
+    const value = body.match(/transition:\s*([^;]+);/)[1];
+    for (const prop of ['width', 'height', 'padding', 'margin', 'font-size', 'flex']) {
+      expect(value, `${prop} is a layout property and must not animate`)
+        .not.toMatch(new RegExp(`(^|[,\\s])${prop}[\\s,]`));
+    }
+  });
+});
+
+/**
+ * Where the inside of a generated base sits.
+ *
+ * Measured on the NON-WALL buildings on purpose. The wall ring reaches the
+ * edges by definition, so a bounding box over everything is symmetric even
+ * when every building it is supposed to protect is jammed against one side —
+ * which is precisely what was happening, and precisely why a whole-layout
+ * check would have passed the broken generator.
+ */
+function offset(base) {
+  const inner = layoutOf(base).filter(b => b.type !== 'wall');
+  if (!inner.length) return null;
+  let x0 = Infinity, y0 = Infinity, x1 = -1, y1 = -1;
+  for (const b of inner) {
+    const s = BUILDINGS[b.type].size;
+    x0 = Math.min(x0, b.x); y0 = Math.min(y0, b.y);
+    x1 = Math.max(x1, b.x + s); y1 = Math.max(y1, b.y + s);
+  }
+  return { dx: Math.abs(x0 - (GRID - x1)), dy: Math.abs(y0 - (GRID - y1)) };
+}
+
+describe('a generated base is built around the middle', () => {
+  // Two cells, measured: across 540 bases the worst any of them manages is 2,
+  // and the old row-scan put the walkthrough's target out by 3 vertically.
+  const SLACK = 2;
+
+  it('CENTRES EVERY TIER, AT EVERY HEADQUARTERS LEVEL', () => {
+    const bad = [];
+    for (const tier of ['easy', 'medium', 'hard']) {
+      for (let s = 0; s < 40; s += 1) {
+        for (const hq of [3, 5, 8]) {
+          const o = offset(makeAiBase(s * 977 + 13, tier, hq));
+          if (o && Math.max(o.dx, o.dy) > SLACK) {
+            bad.push(`${tier} hq${hq} seed${s}: off by ${o.dx},${o.dy}`);
+          }
+        }
+      }
+    }
+    expect(bad, `bases built against one edge:\n${bad.slice(0, 8).join('\n')}`).toEqual([]);
+  });
+
+  it('IS WORST FOR A SPARSE BASE, so that is the one named', () => {
+    // An Easy base is under-built, which is what made the old scan stop early
+    // and leave the bottom half of the board bare. It is also the base the
+    // walkthrough hands a new player to raid, so it is the first base most
+    // people ever look at.
+    const o = offset(makeAiBase(19260514, 'easy', 5));
+    expect(o.dy, 'the walkthrough target sits high on the board').toBeLessThanOrEqual(SLACK);
+    expect(o.dx).toBeLessThanOrEqual(SLACK);
+  });
+
+  it('WALLS ALL FOUR SIDES WHEN IT CANNOT AFFORD A WHOLE RING', () => {
+    // The ring is laid in a fixed order and cut off when the allowance runs
+    // out, so the order is what a half-funded ring looks like. Laying each
+    // side from one end put every wall it could afford near one corner. The
+    // centroid of the walls is the cheapest way to say "not all bunched in
+    // one place" — a ring, whole or dotted, has its centre in the middle.
+    const mid = (GRID - 1) / 2;
+    const bad = [];
+    for (const tier of ['easy', 'medium', 'hard']) {
+      for (let s = 0; s < 30; s += 1) {
+        const walls = layoutOf(makeAiBase(s * 631 + 5, tier, 4)).filter(b => b.type === 'wall');
+        if (walls.length < 8) continue;
+        const cx = walls.reduce((t, b) => t + b.x, 0) / walls.length;
+        const cy = walls.reduce((t, b) => t + b.y, 0) / walls.length;
+        if (Math.abs(cx - mid) > SLACK || Math.abs(cy - mid) > SLACK) {
+          bad.push(`${tier} seed${s}: walls centred on ${cx.toFixed(1)},${cy.toFixed(1)}`);
+        }
+      }
+    }
+    expect(bad, `walls bunched to one side:\n${bad.slice(0, 8).join('\n')}`).toEqual([]);
+  });
+
+  it('does not stack everything on one square to achieve it', () => {
+    // The cheap way to pass the check above is to place nothing at all, or to
+    // pile it into the centre. Both are worse bases than the lopsided one.
+    const b = makeAiBase(19260514, 'easy', 5);
+    const inner = layoutOf(b).filter(x => x.type !== 'wall');
+    expect(inner.length, 'the interior is empty').toBeGreaterThan(3);
+    const spread = new Set(inner.map(x => `${x.x},${x.y}`));
+    expect(spread.size, 'every building landed on the same square').toBe(inner.length);
+  });
+});

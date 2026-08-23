@@ -160,8 +160,25 @@ export function makeAiBase(seed, tierId, playerHq = 5) {
   // twenty-three walls of the ninety it was allowed and a ring full of holes —
   // because fifty-three defences had already taken the perimeter. "Sealed" is
   // most of what makes a Hard base hard, so it cannot be whatever is left over.
+  /**
+   * EACH SIDE IS WALLED FROM ITS ENDS INWARDS, not left to right.
+   *
+   * The ring is laid in this order and then truncated the moment the wall
+   * allowance runs out, so the order decides what a half-funded ring looks
+   * like. Walking each side from one end spent the entire budget near one
+   * corner: top and bottom covered only their left halves, the columns only
+   * their top halves, and the base read as though somebody had sliced it in
+   * two. Working inwards from both ends keeps the corners — which is what
+   * anybody actually building a wall would do — and loses the middle of each
+   * side evenly, so it stays symmetric however little it can afford.
+   */
+  const order = [];
+  for (let a = 1, b = GRID - 2; a <= b; a += 1, b -= 1) {
+    order.push(a);
+    if (b !== a) order.push(b);
+  }
   const ring = [];
-  for (let i = 1; i < GRID - 1; i++) {
+  for (const i of order) {
     ring.push([i, 1], [i, GRID - 2], [1, i], [GRID - 2, i]);
   }
   const holes = new Set();
@@ -174,6 +191,37 @@ export function makeAiBase(seed, tierId, playerHq = 5) {
     walls += 1;
   });
 
+  /**
+   * ── WHERE THE INSIDE OF A BASE GOES: MIDDLE FIRST ─────────────────────────
+   *
+   * This used to scan the interior band row by row from a random offset and
+   * stop the instant it had placed enough. Fine for a Hard base, which fills
+   * the band anyway — and wrong for every sparse one, because an under-built
+   * base is exactly the case where the scan stops early. Everything it owned
+   * landed in the first couple of rows it reached and the rest of the grid was
+   * bare: the walkthrough's target came out with its whole base squeezed into
+   * the top third and half the board empty underneath.
+   *
+   * Ordering the candidate cells by distance from the middle fixes it at the
+   * source rather than nudging the finished layout about. It is also the
+   * better base: valuables belong behind the defences, not parked against a
+   * wall where the nearest edge reaches them first.
+   *
+   * The jitter keeps that from making every base the same concentric rings —
+   * it is under a cell wide, so it reorders neighbours without letting
+   * anything jump the queue by much. Drawn ONCE, before the type loop, so the
+   * ordering is a property of the base rather than of how many kinds of
+   * building it happens to own.
+   */
+  const mid = (GRID - 1) / 2;
+  const spots = [];
+  for (let y = 2; y <= GRID - 3; y++) {
+    for (let x = 2; x <= GRID - 3; x++) {
+      spots.push({ x, y, d: Math.hypot(x - mid, y - mid) + rng() * 0.9 });
+    }
+  }
+  spots.sort((a, b) => a.d - b.d);
+
   // Everything else it is allowed, biggest first so the 2x2s get their room,
   // and only `fill` of the allowance — an Easy base is under-built as well as
   // under-levelled.
@@ -184,20 +232,13 @@ export function makeAiBase(seed, tierId, playerHq = 5) {
     const allowed = HQ_LIMITS[type][hq - 1];
     const want = Math.round(allowed * tier.fill);
     let done = 0;
-    // A random start on each pass, so two bases with the same buildings do not
-    // put them in the same places.
-    const x0 = 2 + Math.floor(rng() * 3);
-    const y0 = 2 + Math.floor(rng() * 3);
-    for (let dy = 0; dy < GRID && done < want; dy++) {
-      for (let dx = 0; dx < GRID && done < want; dx++) {
-        const x = (x0 + dx) % (GRID - 4) + 2;
-        const y = (y0 + dy) % (GRID - 4) + 2;
-        if (!fits(type, x, y)) continue;
-        // Levels wobble around the Headquarters level rather than all matching
-        // it, which is what a base somebody actually built looks like.
-        put(type, x, y, Math.max(1, hq - Math.floor(rng() * 3)));
-        done += 1;
-      }
+    for (const s of spots) {
+      if (done >= want) break;
+      if (!fits(type, s.x, s.y)) continue;
+      // Levels wobble around the Headquarters level rather than all matching
+      // it, which is what a base somebody actually built looks like.
+      put(type, s.x, s.y, Math.max(1, hq - Math.floor(rng() * 3)));
+      done += 1;
     }
   }
 
