@@ -160,7 +160,12 @@ export default function GolfTournamentGame() {
           const [p1, p2, p3] = await Promise.all([1, 2, 3].map(r => fetchRound(prevId, r)));
           if (!live) return;
           const res = resultFor({ r1: p1, r2: p2, final: p3 });
-          if (res.winner) setLastResult({ id: prevId, ...res });
+          // ANYTHING OWED, not just a champion. A tournament whose final went
+          // unplayed has no winner and still owes every player who made the
+          // cut ten thousand coins — and this card was the only place the hub
+          // mentioned it, so those people opened the app to a screen with
+          // nothing on it about the week they had just played.
+          if (res.winner || prizeOwed(res).length) setLastResult({ id: prevId, ...res });
         } catch {
           // Last week is a nicety; this week is the screen. Losing it must not
           // take the live board down with it.
@@ -231,8 +236,15 @@ export default function GolfTournamentGame() {
           {lastResult && (
             <div className="dg-result-card" style={{ marginBottom: 12, border: '1px solid rgba(250,204,21,0.45)' }}>
               <div className="dg-result-title" style={{ color: '#fde047' }}>
-                🏆 {lastResult.winner.name} took the last one
+                {lastResult.winner
+                  ? `🏆 ${lastResult.winner.name} took the last one`
+                  : 'Nobody played the last championship'}
               </div>
+              {!lastResult.winner && (
+                <div style={{ fontSize: '0.78rem', opacity: 0.7, marginTop: 6 }}>
+                  So there is no champion and no runner-up. Making the cut still pays.
+                </div>
+              )}
               {prizeOwed(lastResult).map(p => (
                 <PrizeRow key={p.uid} p={p} me={p.uid === user?.uid} />
               ))}
@@ -258,8 +270,23 @@ export default function GolfTournamentGame() {
           {/* THE RESULT, once there is one — including who is owed what. */}
           {over && result && (
             <div className="dg-result-card" style={{ marginBottom: 12, border: '1px solid rgba(250,204,21,0.45)' }}>
+              {/* THREE ENDINGS, NOT TWO. A week with a champion, a week
+                  nobody entered, and a week people played that nobody
+                  finished — that last one owes cut prizes and calling it
+                  "Nobody entered" told the people owed them that their
+                  tournament never happened. `reason` carries the detail; this
+                  line only has to name which of the three it was.
+
+                  NOT COVERED BY A TEST, and it is fair to say why: `over` is
+                  `today >= endsOn(id)` where `id` was resolved from today at
+                  mount, so it is false for the whole life of a normal visit.
+                  The only way here is a session left open across a tournament
+                  boundary. The card players actually read is the one above,
+                  which shows the previous tournament and is tested. */}
               <div className="dg-result-title" style={{ color: '#fde047' }}>
-                {result.winner ? `🏆 ${result.winner.name} wins` : 'Nobody entered'}
+                {result.winner
+                  ? `🏆 ${result.winner.name} wins`
+                  : result.cutMade.length ? 'No champion' : 'Nobody entered'}
               </div>
               {result.reason && (
                 <div style={{ fontSize: '0.78rem', opacity: 0.7, marginTop: 6 }}>{result.reason}</div>

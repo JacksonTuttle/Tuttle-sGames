@@ -428,50 +428,70 @@ export function playStatus({
  *   NOBODY PLAYED AT ALL. No winner, no runner-up, no coins. A tournament
  *   nobody entered did not happen.
  *
- *   ONE PERSON PLAYED ROUND 1 AND NOBODY ELSE DID. They are not cut (the cut
- *   rounds down), they are the only finalist, and they win. There is no
- *   runner-up, because there was nobody to be one.
+ *   NOBODY PLAYED THE CHAMPIONSHIP. No winner and no runner-up, so neither the
+ *   250,000 nor the 50,000 is paid. The cut prizes still stand — see below.
  *
- *   A ROUND NOBODY PLAYED. The field simply carries forward from the last
- *   round that WAS played — otherwise a championship where neither finalist
- *   turned up would have no winner despite two people having earned their way
- *   there. Whoever was leading when the golf stopped wins it.
+ *   ONE PERSON PLAYED THE CHAMPIONSHIP. They win it. There is no runner-up,
+ *   because there was nobody to be one.
  *
- * That last one is the important call: a player who qualified and then did not
- * show up cannot beat one who did, but if NEITHER shows up the earlier round
- * still decided something and it stands.
+ * ── THE CHAMPIONSHIP IS DECIDED BY THE CHAMPIONSHIP, AND ONLY BY IT ─────────
+ *
+ * This used to fall back: with an empty Round 3 the winner was read off Round
+ * 2, and off Round 1 if that was empty too, on the reasoning that two players
+ * had earned their way to a final and somebody was leading when the golf
+ * stopped. That reasoning is fine and the consequence is not. The 250,000 is
+ * the largest number in this game by a factor of five, and the fallback paid
+ * it — plus the 50,000 — for a round nobody turned up to. In a field the size
+ * this game actually has, one person could post a single Round 1 card on day
+ * one, never play again, and collect 260,000 for it.
+ *
+ * So the title has to be won. The cut prize is untouched by this and is meant
+ * to be: it is paid for getting through Round 1, that is decided by Round 1,
+ * and it cannot be taken back by what anybody does or does not do later.
+ *
+ * A SOLO QUALIFIER STILL WINS — they just have to turn up. Somebody who is
+ * the only player in Round 2 carries on alone, and if they play the final
+ * alone they take the 250,000 with nobody to beat. What is gone is winning it
+ * without playing it.
  */
 export function resultFor({ r1 = [], r2 = [], final = [] } = {}) {
-  const played = [
-    { n: 3, table: standingsFor(final) },
-    { n: 2, table: standingsFor(r2) },
-    { n: 1, table: standingsFor(r1) },
-  ];
-  const last = played.find(p => p.table.length > 0);
-  // `cutMade` is here too, not just on the branch below: every caller reads it
-  // as a list, and a tournament nobody entered would otherwise hand back
-  // undefined and take `.some` down with it.
-  if (!last) {
+  const entered = standingsFor(r1).length + standingsFor(r2).length + standingsFor(final).length;
+  const table = standingsFor(final);
+  /**
+   * EVERYONE WHO CAME THROUGH ROUND 1, because that is what the cut prize is
+   * paid for. Read off Round 1's own scores rather than off who turned up for
+   * Round 2 — a player who makes the cut and never posts a second card has
+   * still made the cut, and taking the prize back for not showing up would
+   * make it a chore rather than a reward.
+   */
+  const cutMade = qualifiersFrom(1, r1);
+
+  // `cutMade` is a list on every branch, not just the ones with a winner:
+  // every caller reads it with `.some`, and one branch handing back undefined
+  // would take the settle down with it.
+  if (!entered) {
     return { winner: null, runnerUp: null, cutMade: [], decidedBy: 0, reason: 'Nobody entered.' };
   }
+  if (!table.length) {
+    return {
+      winner: null,
+      runnerUp: null,
+      cutMade,
+      decidedBy: 0,
+      reason: 'Nobody played the championship, so it has no winner. '
+        + 'Prizes for making the cut still stand.',
+    };
+  }
 
-  const [winner = null, runnerUp = null] = last.table;
+  const [winner = null, runnerUp = null] = table;
   return {
     winner: winner || null,
-    // A runner-up only exists if somebody was actually second. A one-player
-    // tournament pays one prize.
+    // A runner-up only exists if somebody was actually second. A championship
+    // one player turned up to pays one prize.
     runnerUp: runnerUp || null,
-    /**
-     * EVERYONE WHO CAME THROUGH ROUND 1, because that is what the cut prize
-     * is paid for. Read off Round 1's own scores rather than off who turned
-     * up for Round 2 — a player who makes the cut and never posts a second
-     * card has still made the cut, and taking the prize back for not showing
-     * up would make it a chore rather than a reward.
-     */
-    cutMade: qualifiersFrom(1, r1),
-    decidedBy: last.n,
-    reason: last.n === 3 ? null
-      : `Decided on Round ${last.n} — nobody posted a score after that.`,
+    cutMade,
+    decidedBy: 3,
+    reason: null,
   };
 }
 

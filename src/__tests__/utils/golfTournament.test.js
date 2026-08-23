@@ -386,10 +386,10 @@ describe('who wins', () => {
     expect(T.prizeForPlayer('anyone', r), 'a tournament nobody played paid out').toBe(0);
   });
 
-  it('IS THE ONLY ENTRANT WHEN ONE PERSON PLAYED', () => {
-    // They are not cut — the cut rounds down — so they are the only finalist
-    // and they win. There is no runner-up because there was nobody to be one.
-    const r = T.resultFor({ r1: [score('solo', 61)] });
+  it('IS THE ONLY ENTRANT WHEN ONE PERSON PLAYED THE CHAMPIONSHIP', () => {
+    // They are not cut — the cut rounds down — so they are the only finalist,
+    // they turn up, and they win. No runner-up: nobody was second.
+    const r = T.resultFor({ r1: [score('solo', 61)], final: [score('solo', 59)] });
     expect(r.winner.uid).toBe('solo');
     expect(r.runnerUp, 'it invented a runner-up out of a one-player field').toBeNull();
     // They won it AND they made the cut, so both prizes. The two stack: one
@@ -398,46 +398,100 @@ describe('who wins', () => {
     expect(T.prizeForPlayer('solo', r)).toBe(250000 + T.CUT_PRIZE);
   });
 
-  it('FALLS BACK TO THE LAST ROUND ANYBODY PLAYED', () => {
-    // Two people earned their way to the championship and neither turned up.
-    // Round 2 still decided something, and it stands.
+  it('PAYS NO CHAMPIONSHIP PRIZE WHEN NOBODY PLAYED THE CHAMPIONSHIP', () => {
+    // THE RULE THIS REPLACED: the winner used to fall back to Round 2, and to
+    // Round 1 if that was empty too. The 250,000 is the largest number in this
+    // game by a factor of five and the fallback paid it — plus the 50,000 —
+    // for a round nobody turned up to.
     const r = T.resultFor({
       r1: [score('a', 60), score('b', 62), score('c', 70)],
       r2: [score('b', 55), score('a', 57)],
       final: [],
     });
-    expect(r.winner.uid, 'a no-show championship threw the week away').toBe('b');
-    expect(r.runnerUp.uid).toBe('a');
-    expect(r.decidedBy).toBe(2);
-    expect(r.reason, 'it does not say why it was decided early').toMatch(/Round 2/);
+    expect(r.winner, 'somebody won a championship nobody played').toBeNull();
+    expect(r.runnerUp, 'somebody came second in a championship nobody played').toBeNull();
+    expect(T.prizeForPlayer('b', r), 'the Round 2 leader was paid for winning')
+      .toBe(T.CUT_PRIZE);
+    expect(T.prizeForPlayer('a', r)).toBe(T.CUT_PRIZE);
+    expect(r.reason, 'it does not say why there is no champion').toMatch(/championship/i);
   });
 
-  it('FALLS ALL THE WAY BACK TO ROUND 1 when nothing after it was played', () => {
+  it('STILL PAYS THE CUT, which Round 1 decided and nothing later can undo', () => {
+    // The half that must NOT change. Making the cut is earned in Round 1 and
+    // is not a down payment on turning up again — taking it back for a final
+    // nobody played would punish the people who did play for the people who
+    // did not.
+    const r = T.resultFor({
+      r1: [score('a', 60), score('b', 62), score('c', 70), score('d', 72)],
+      r2: [], final: [],
+    });
+    expect(r.cutMade.map(p => p.uid).sort(), 'the cut moved when the final went unplayed')
+      .toEqual(['a', 'b']);
+    expect(T.prizeForPlayer('a', r)).toBe(T.CUT_PRIZE);
+    expect(T.prizeForPlayer('c', r), 'somebody who missed the cut was paid').toBe(0);
+  });
+
+  it('PAYS NOBODY THE TITLE FOR A ROUND 1 NOTHING FOLLOWED', () => {
+    // The loophole the fallback opened, spelled out: in a field the size this
+    // game has, one card on day one and never playing again used to be worth
+    // 260,000.
     const r = T.resultFor({ r1: [score('a', 60), score('b', 62)], r2: [], final: [] });
-    expect(r.winner.uid).toBe('a');
-    expect(r.runnerUp.uid).toBe('b');
-    expect(r.decidedBy).toBe(1);
+    expect(r.winner).toBeNull();
+    expect(r.decidedBy, 'it claims a round decided the title').toBe(0);
+    expect(T.prizeForPlayer('a', r)).toBe(T.CUT_PRIZE);
   });
 
-  it('PAYS THE ONE PERSON WHO TURNED UP TO ROUND 2', () => {
-    // The case in the request, spelled out: a Round 2 that one person played,
-    // which then decides the whole tournament.
+  it('TELLS THE TWO EMPTY TOURNAMENTS APART', () => {
+    // "Nobody entered" and "nobody played the final" are different weeks and
+    // the screen says so — one had golf in it and owes the cut prizes.
+    const none = T.resultFor({});
+    const noFinal = T.resultFor({ r1: [score('a', 60), score('b', 62)] });
+    expect(none.reason).toMatch(/nobody entered/i);
+    expect(noFinal.reason, 'a week people played was reported as one nobody entered')
+      .not.toMatch(/nobody entered/i);
+    expect(none.cutMade, 'a tournament nobody entered made a cut').toEqual([]);
+    expect(noFinal.cutMade.length).toBeGreaterThan(0);
+  });
+
+  it('LETS THE ONE PERSON WHO TURNED UP TO ROUND 2 WIN IT — BY PLAYING IT', () => {
+    /**
+     * TWO REQUESTS MEET HERE AND BOTH ARE KEPT.
+     *
+     * The first was "if no one plays round 2 except one person, that person
+     * automatically wins": nothing stops a lone player carrying on, and with
+     * nobody to beat they take the 250,000. The second was "if no one plays
+     * the championship, no one gets the 250k or 50k". The join is that a solo
+     * qualifier still has to turn up for the final — and when they do, they
+     * win it with nobody in their way.
+     */
+    const field = [score('a', 60), score('b', 62), score('c', 64), score('d', 66)];
+
+    // Played it alone: the title is theirs, and there is no runner-up.
+    const won = T.resultFor({ r1: field, r2: [score('a', 59)], final: [score('a', 57)] });
+    expect(won.winner.uid, 'a lone finalist did not win the final they played').toBe('a');
+    expect(won.runnerUp, 'it paid a runner-up nobody played for').toBeNull();
+    expect(T.prizeForPlayer('a', won)).toBe(250000 + T.CUT_PRIZE);
+
+    // Did not play it: they keep the cut prize and nothing else. This is the
+    // half that changed — the title used to fall to them anyway.
+    const skipped = T.resultFor({ r1: field, r2: [score('a', 59)], final: [] });
+    expect(skipped.winner, 'the title was handed to somebody who skipped the final').toBeNull();
+    expect(T.prizeForPlayer('a', skipped)).toBe(T.CUT_PRIZE);
+  });
+
+  it('does not pay the cut to somebody who missed it, whatever they do later', () => {
+    // Four players means two survive. 'c' shot 64 and was cut, and can still
+    // post cards after it — qualifying is a fact about the whole field, not a
+    // lock on the button. Winning the final pays for winning the final; it
+    // does not retroactively make the cut.
     const r = T.resultFor({
       r1: [score('a', 60), score('b', 62), score('c', 64), score('d', 66)],
       r2: [score('c', 59)],
-      final: [],
+      final: [score('c', 58)],
     });
     expect(r.winner.uid).toBe('c');
-    expect(r.runnerUp, 'it paid a runner-up nobody played for').toBeNull();
-    // 250,000 and NOT the cut prize: four players means two survive, and 'c'
-    // shot 64 — they were cut, and posted a Round 2 card anyway, which no rule
-    // can stop (qualifying is a fact about the whole field). They win on the
-    // fallback, but they did not make the cut and are not paid for making it.
-    expect(T.prizeForPlayer('c', r)).toBe(250000);
-    // 'a' made the cut and did not play Round 2. The cut prize is paid for
-    // QUALIFYING, so they still get it — taking it back for not showing up
-    // would make it a chore rather than a reward. What they do not get is any
-    // part of the championship money.
+    expect(T.prizeForPlayer('c', r), 'a cut player was paid the cut prize').toBe(250000);
+    // And the two who did make it keep theirs whether or not they played on.
     expect(T.prizeForPlayer('a', r), 'the cut prize was not paid').toBe(T.CUT_PRIZE);
   });
 

@@ -65,6 +65,20 @@ const field = (tournament, uids) => {
     card(tournament, 1, uid, strokes, i));
 };
 
+/**
+ * A tournament played all the way through, with `uids[0]` winning the final.
+ *
+ * MOST OF THESE FIXTURES USED TO BE ROUND 1 ALONE, because the championship
+ * fell back to whatever round had been played. It does not any more — no final,
+ * no champion — so a fixture that wants a winner has to play the final.
+ */
+const wholeTournament = (tournament, uids) => {
+  field(tournament, uids);
+  const through = uids.slice(0, Math.max(1, Math.floor(uids.length / 2)));
+  roundField(tournament, 2, through.map(([uid], i) => [uid, 58 + i]));
+  roundField(tournament, 3, through.slice(0, 2).map(([uid], i) => [uid, 54 + i]));
+};
+
 /** Add a later round's cards to a tournament that already has a Round 1. */
 const roundField = (tournament, round, uids) => {
   h.rounds[tournament] = (h.rounds[tournament] || []).concat(
@@ -88,7 +102,7 @@ describe('who gets paid, and when', () => {
   const DAY_AFTER = T.addDays(T.KICKOFF, 3);
 
   it('PAYS A CHAMPION THE CHAMPIONSHIP AND THE CUT', async () => {
-    field(T.KICKOFF, [['me', 50], ['b', 52], ['c', 60], ['d', 62]]);
+    wholeTournament(T.KICKOFF, [['me', 50], ['b', 52], ['c', 60], ['d', 62]]);
     const earned = await store.settleTournamentPrizes('me', DAY_AFTER);
     expect(earned.coins).toBe(T.PRIZES[1] + T.CUT_PRIZE);
     expect(earned.wins).toBe(1);
@@ -228,13 +242,30 @@ describe('paying out on championship day', () => {
     expect(earned.wins).toBe(1);
   });
 
-  it('WAITS FOR WHOEVER WOULD WIN IT ON A FALLBACK, not just the finalists', async () => {
-    // Nobody played Round 2, so there are no qualifiers at all — and resultFor
-    // decides the championship on Round 1 instead. Its leader wins 250,000
-    // that a "not a finalist, pay them now" test would have locked them out of.
+  it('SETTLES A ROUND 1 LEADER WHOSE CHAMPIONSHIP CAN NO LONGER BE PLAYED', async () => {
+    // Nobody played Round 2, so nobody qualified for the final and nobody can
+    // enter it — canPlayRound reads the Round 2 qualifiers, and there are
+    // none. There is nothing left for this player to win, so they are settled
+    // now for their cut rather than left waiting for a round that cannot
+    // happen.
+    //
+    // THIS TEST USED TO ASSERT THE OPPOSITE, and it was right to: the winner
+    // fell back to Round 1, so its leader had 250,000 coming and settling them
+    // early would have locked them out of it. There is no fallback now.
     field(T.KICKOFF, [['me', 50], ['b', 52], ['c', 60], ['d', 62]]);
+    const earned = await store.settleTournamentPrizes('me', FINAL_DAY);
+    expect(earned?.coins, 'the cut prize went unpaid').toBe(T.CUT_PRIZE);
+    expect(earned.wins, 'somebody won a championship nobody could enter').toBe(0);
+  });
+
+  it('STILL WAITS FOR SOMEBODY WHO CAN STILL PLAY THE FINAL', async () => {
+    // The half that must not change: a qualifier on championship day has
+    // 250,000 in front of them, and settling them now would move the mark
+    // past it for ever.
+    field(T.KICKOFF, [['me', 50], ['b', 52], ['c', 60], ['d', 62]]);
+    roundField(T.KICKOFF, 2, [['me', 55], ['b', 56]]);
     expect(await store.settleTournamentPrizes('me', FINAL_DAY)).toBeNull();
-    expect(h.writes, 'the Round 1 leader was settled for their cut alone').toHaveLength(0);
+    expect(h.writes, 'a finalist was settled before the final').toHaveLength(0);
   });
 
   it('still pays nothing on Round 2 day — everyone left can still win', async () => {
@@ -249,7 +280,11 @@ describe('paying out on championship day', () => {
     // end would have buried the finished one before it — and the prize with it.
     field(T.KICKOFF, [['a', 50], ['b', 52], ['me', 54], ['d', 60], ['e', 62], ['f', 64]]);
     const running = T.addDays(T.KICKOFF, 3);
-    field(running, [['me', 50], ['b', 52]]);           // me leads, could still win
+    // Round 2 played, so 'me' is a finalist and the running tournament still
+    // owes them a shot at the championship — which is what makes burying it
+    // under the tail-skip a real loss rather than a tidy-up.
+    field(running, [['me', 50], ['b', 52]]);
+    roundField(running, 2, [['me', 49], ['b', 51]]);
     const earned = await store.settleTournamentPrizes('me', T.addDays(T.KICKOFF, 5));
     expect(earned.coins, 'the finished tournament went unpaid').toBe(T.CUT_PRIZE);
     expect(marks(), 'the mark jumped over a tournament still owing a prize')
@@ -261,8 +296,8 @@ describe('paying out on championship day', () => {
     // through leaves the earlier ones PAID. Swallowing the whole thing means
     // the app cannot mention coins it has already credited — and the watermark
     // moved for those, so no later visit puts it right.
-    field(T.KICKOFF, [['me', 50], ['b', 52]]);
-    field(T.addDays(T.KICKOFF, 3), [['me', 50], ['b', 52]]);
+    wholeTournament(T.KICKOFF, [['me', 50], ['b', 52]]);
+    wholeTournament(T.addDays(T.KICKOFF, 3), [['me', 50], ['b', 52]]);
     h.failWriteAfter = 1;                      // the first tournament pays, the second does not
     const earned = await store.settleTournamentPrizes('me', T.addDays(T.KICKOFF, 6));
     expect(earned, 'coins were credited and then never mentioned').toBeTruthy();
@@ -311,5 +346,79 @@ describe('naming the tournaments it paid for', () => {
     h.failWriteAfter = 0;
     const earned = await store.settleTournamentPrizes('me', DAY_AFTER);
     expect(earned, 'a refused payment was reported as earned').toBeNull();
+  });
+});
+
+/**
+ * ── NO CHAMPIONSHIP, NO CHAMPIONSHIP MONEY ──────────────────────────────────
+ *
+ * THE REQUEST: "make error handling for if no one plays the championship, no
+ * one gets the 250k or 50k coins."
+ *
+ * resultFor is where the rule lives and golfTournament.test.js pins it there.
+ * These run it through the thing that actually MOVES COINS, because that is
+ * the failure that matters: a rule can be right in the model and the settle
+ * can still write a credit, and by the time anybody notices the coins are in
+ * somebody's balance and the watermark has moved past the tournament they came
+ * from. Nothing puts that right.
+ */
+describe('a championship nobody played', () => {
+  const DAY_AFTER = T.addDays(T.KICKOFF, 3);
+
+  it('CREDITS NOBODY THE 250,000 OR THE 50,000', () => {
+    // Four players, a full Round 2, and then nothing. Under the old fallback
+    // the Round 2 leader banked 250,000 and the runner-up 50,000 for a round
+    // neither of them turned up to.
+    field(T.KICKOFF, [['a', 50], ['b', 52], ['c', 60], ['d', 62]]);
+    roundField(T.KICKOFF, 2, [['a', 55], ['b', 56]]);
+    return (async () => {
+      for (const uid of ['a', 'b', 'c', 'd']) {
+        h.user = {};
+        h.writes = [];
+        const earned = await store.settleTournamentPrizes(uid, DAY_AFTER);
+        expect(earned?.wins || 0, `${uid} was paid for winning a final nobody played`).toBe(0);
+        expect(earned?.seconds || 0, `${uid} was paid runner-up of a final nobody played`).toBe(0);
+        expect(paid(), `${uid} was credited more than the cut prize`)
+          .toBeLessThanOrEqual(T.CUT_PRIZE);
+      }
+    })();
+  });
+
+  it('STILL CREDITS THE CUT, which Round 1 decided', () => {
+    // The half that must not change with it. Four players means two survive,
+    // and both of them are owed ten thousand whatever happens afterwards.
+    field(T.KICKOFF, [['a', 50], ['b', 52], ['c', 60], ['d', 62]]);
+    return (async () => {
+      const earned = await store.settleTournamentPrizes('a', DAY_AFTER);
+      expect(earned?.coins, 'a player who made the cut was paid nothing').toBe(T.CUT_PRIZE);
+      expect(earned.cuts).toBe(1);
+      expect(paid()).toBe(T.CUT_PRIZE);
+    })();
+  });
+
+  it('pays nobody at all for a tournament nobody entered', () => {
+    return (async () => {
+      expect(await store.settleTournamentPrizes('a', DAY_AFTER)).toBeNull();
+      expect(paid(), 'an empty tournament moved coins').toBe(0);
+    })();
+  });
+
+  it('STILL PAYS A CHAMPIONSHIP THAT ONE PERSON TURNED UP TO', () => {
+    // The rule is about the round being played, not about the field being
+    // big. Somebody who walks the final alone has won it.
+    field(T.KICKOFF, [['a', 50], ['b', 52], ['c', 60], ['d', 62]]);
+    roundField(T.KICKOFF, 2, [['a', 55], ['b', 56]]);
+    roundField(T.KICKOFF, 3, [['a', 53]]);
+    return (async () => {
+      const earned = await store.settleTournamentPrizes('a', DAY_AFTER);
+      expect(earned.coins, 'a solo finalist was not paid for winning').toBe(T.PRIZES[1] + T.CUT_PRIZE);
+      expect(earned.wins).toBe(1);
+      // And there is nobody to be runner-up, so nobody is paid for it.
+      h.user = {};
+      h.writes = [];
+      const other = await store.settleTournamentPrizes('b', DAY_AFTER);
+      expect(other?.seconds || 0, 'a no-show was paid runner-up').toBe(0);
+      expect(other?.coins).toBe(T.CUT_PRIZE);
+    })();
   });
 });

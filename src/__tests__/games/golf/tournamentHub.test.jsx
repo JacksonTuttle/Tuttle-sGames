@@ -160,15 +160,46 @@ describe('when a tournament is done', () => {
     });
   });
 
-  it('PAYS A LONE ENTRANT, with no runner-up', () => {
+  it('PAYS A LONE ENTRANT WHO PLAYED THE FINAL, with no runner-up', () => {
     h.today = T.addDays(T.KICKOFF, 3);
-    h.prev = { 1: [card('solo', 'Solo', 61)], 2: [], 3: [] };
+    h.prev = { 1: [card('solo', 'Solo', 61)], 2: [], 3: [card('solo', 'Solo', 59)] };
     return draw().then((txt) => {
       expect(txt).toMatch(/Solo took the last one/);
       expect(txt, 'the winner is not paid').toMatch(/🥇/);
       expect(txt, 'it paid a runner-up who never existed').not.toMatch(/🥈/);
     });
   });
+
+  it('CROWNS NOBODY WHEN THE CHAMPIONSHIP WENT UNPLAYED', () => {
+    // The rule this screen has to reflect: no final, no 250,000 and no
+    // 50,000. The cut prizes are a separate thing and still owed, which is
+    // why this checks the medals rather than "is there a payout list".
+    h.today = T.addDays(T.KICKOFF, 3);
+    h.prev = {
+      1: [card('a', 'Jackson', 54, 1), card('b', 'Dad', 57, 2),
+          card('c', 'Mom', 60, 3), card('d', 'Sam', 70, 4)],
+      2: [card('a', 'Jackson', 55, 1), card('b', 'Dad', 56, 2)],
+      3: [],
+    };
+    return draw().then((txt) => {
+      expect(txt, 'it crowned a champion of a final nobody played')
+        .not.toMatch(/took the last one/);
+      expect(txt, 'it paid the 250,000 for a round nobody played').not.toMatch(/🥇/);
+      expect(txt, 'it paid a runner-up for a round nobody played').not.toMatch(/🥈/);
+      // AND IT SAYS SO. Going quiet is what this screen used to do — the card
+      // only appeared when there was a winner — so everybody owed a cut prize
+      // opened the app to nothing at all about the week they had just played.
+      expect(txt, 'the hub said nothing about a week people played')
+        .toMatch(/Nobody played the last championship/);
+      expect(txt, 'it does not say the cut prizes still stand')
+        .toMatch(/Making the cut still pays/);
+      // The people owed are still named and still paid.
+      expect(txt, 'a player owed the cut prize is not on the list').toMatch(/Jackson/);
+      expect(txt, 'the cut prize is not shown').toMatch(/10,000 coins/);
+      expect(txt, 'somebody who missed the cut was paid').not.toMatch(/Sam/);
+    });
+  });
+
 
   it('TELLS THE WINNER IT IS THEM', () => {
     h.today = T.addDays(T.KICKOFF, 3);
@@ -191,7 +222,8 @@ describe('what the payout list says', () => {
       1: [card('a', 'Jackson', 54, 1), card('b', 'Dad', 57, 2),
           card('c', 'Mom', 60, 3), card('d', 'Sam', 70, 4),
           card('e', 'Alex', 72, 5), card('f', 'Chris', 74, 6)],
-      2: [], 3: [],
+      2: [card('a', 'Jackson', 55, 1), card('b', 'Dad', 56, 2)],
+      3: [card('a', 'Jackson', 53, 1), card('b', 'Dad', 55, 2)],
     };
     return draw().then((txt) => {
       expect(txt, 'a player who made the cut is not on the payout list').toMatch(/Mom/);
@@ -204,7 +236,8 @@ describe('what the payout list says', () => {
     h.today = T.addDays(T.KICKOFF, 3);
     h.prev = {
       1: [card('a', 'Jackson', 54, 1), card('b', 'Dad', 57, 2)],
-      2: [], 3: [],
+      2: [card('a', 'Jackson', 55, 1), card('b', 'Dad', 56, 2)],
+      3: [card('a', 'Jackson', 53, 1), card('b', 'Dad', 55, 2)],
     };
     return draw().then((txt) => {
       expect(txt, 'the winner is not shown both prizes').toMatch(/260,000 coins/);
