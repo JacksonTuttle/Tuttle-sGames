@@ -14,7 +14,7 @@
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-const h = vi.hoisted(() => ({ user: {}, rounds: {}, writes: [], guest: false }));
+const h = vi.hoisted(() => ({ user: {}, rounds: {}, writes: [], guest: false, failWriteAfter: Infinity }));
 
 vi.mock('../../firebase', () => ({ db: {} }));
 vi.mock('../../utils/guest', () => ({ isGuest: () => h.guest }));
@@ -42,7 +42,10 @@ vi.mock('firebase/firestore', () => ({
     const rows = want === undefined ? all : all.filter(d => d.tournament === want);
     return { docs: rows.map(d => ({ data: () => d })) };
   },
-  updateDoc: async (ref, payload) => { h.writes.push({ id: ref.id, ...payload }); },
+  updateDoc: async (ref, payload) => {
+    if (h.writes.length >= h.failWriteAfter) throw new Error('permission-denied');
+    h.writes.push({ id: ref.id, ...payload });
+  },
 }));
 
 const store = await import('../../utils/golfTournamentStore');
@@ -76,6 +79,7 @@ beforeEach(() => {
   h.rounds = {};
   h.writes = [];
   h.guest = false;
+  h.failWriteAfter = Infinity;
 });
 
 describe('who gets paid, and when', () => {
@@ -250,6 +254,20 @@ describe('paying out on championship day', () => {
     expect(earned.coins, 'the finished tournament went unpaid').toBe(T.CUT_PRIZE);
     expect(marks(), 'the mark jumped over a tournament still owing a prize')
       .not.toContain(running);
+  });
+
+  it('STILL REPORTS WHAT LANDED WHEN A LATER WRITE FAILS', async () => {
+    // A catch-up pays each tournament in its own write, so a failure part way
+    // through leaves the earlier ones PAID. Swallowing the whole thing means
+    // the app cannot mention coins it has already credited — and the watermark
+    // moved for those, so no later visit puts it right.
+    field(T.KICKOFF, [['me', 50], ['b', 52]]);
+    field(T.addDays(T.KICKOFF, 3), [['me', 50], ['b', 52]]);
+    h.failWriteAfter = 1;                      // the first tournament pays, the second does not
+    const earned = await store.settleTournamentPrizes('me', T.addDays(T.KICKOFF, 6));
+    expect(earned, 'coins were credited and then never mentioned').toBeTruthy();
+    expect(earned.coins).toBe(T.PRIZES[1] + T.CUT_PRIZE);
+    expect(h.writes).toHaveLength(1);
   });
 
   it('leaves a player who was cut alone until the day it is over', async () => {

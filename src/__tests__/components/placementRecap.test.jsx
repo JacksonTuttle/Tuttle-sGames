@@ -59,10 +59,13 @@ vi.mock('../../utils/coins', async (io) => {
   };
 });
 
-// Each settler answers from the fixture, or throws if the fixture says to.
+// Each settler answers from the fixture: a value, an Error to throw, or a
+// function — which is how a ONE-SHOT settle is expressed, since settling is a
+// write and the second ask correctly finds nothing owed.
 const settler = (key) => async () => {
   const v = h.settle[key];
   if (v instanceof Error) throw v;
+  if (typeof v === 'function') return v();
   return v ?? null;
 };
 vi.mock('../../utils/golfTournamentStore', async (io) => ({
@@ -89,6 +92,7 @@ const draw = async () => {
 };
 const recap = (c) => c.querySelector('.games-win-list');
 const rows = (c) => [...c.querySelectorAll('.games-win-row')].map(r => r.textContent);
+const heading = (c) => c.querySelector('.games-bonus-title')?.textContent?.trim();
 
 beforeEach(() => {
   localStorage.clear();
@@ -105,6 +109,17 @@ describe('the winnings recap', () => {
     expect(container.textContent).toMatch(/Golf Tournament/);
     expect(container.textContent).toMatch(/making the cut once/);
     expect(container.textContent).toMatch(/10,000/);
+    // The heading NAMES the game when there is only one. Asserted separately
+    // from the body because the row underneath also says "Golf Tournament", so
+    // a blank heading passes a textContent match and looks fine in the diff.
+    expect(heading(container), 'the popup had no title').toBe('Golf Tournament');
+  });
+
+  it('titles a multi-game recap generically', async () => {
+    h.settle.dailyGolf = { wins: 1, seconds: 0, thirds: 0, coins: 500 };
+    h.settle.golfTournament = { wins: 0, seconds: 0, thirds: 0, cuts: 1, coins: 10000 };
+    const { container } = await draw();
+    expect(heading(container)).toBe('Your Winnings');
   });
 
   it('adds up a champion who also made the cut', async () => {
@@ -136,5 +151,85 @@ describe('the winnings recap', () => {
   it('says nothing at all when nothing was won', async () => {
     const { container } = await draw();
     expect(recap(container), 'a popup with no winnings in it').toBeFalsy();
+  });
+});
+
+/**
+ * ── THE TELLING HAS TO OUTLIVE THE SCREEN ───────────────────────────────────
+ *
+ * Settling is a WRITE. By the time the recap could render, the coins are in
+ * the account and the watermark has moved — so the settle is a one-shot: ask
+ * again and it correctly answers "nothing owed".
+ *
+ * That made the announcement a race. The queue lived in component state, and
+ * anything that took this screen away before the settle resolved threw the
+ * only copy away: switching to Friends, the app being backgrounded mid-flight,
+ * a slow read finishing after a tap. The player was paid, in full, and never
+ * told — and could never be told afterwards, because the money is indeed
+ * already theirs and the watermark says so.
+ *
+ * It is worst for the tournament, whose prize is the largest in the game and
+ * arrives three days after the round that earned it, so there is nothing on
+ * screen to connect it to. "I made the cut and never got anything" is what
+ * this looks like from the outside, and the coins are sitting right there.
+ *
+ * So an unclaimed recap is written down, and survives until it is actually
+ * dismissed.
+ */
+describe('an unclaimed recap survives leaving the page', () => {
+  /** Settles once, like the real thing: the watermark has moved by the second
+   *  ask, so it answers null from then on. */
+  const settlesOnce = (earned) => {
+    let done = false;
+    return () => { if (done) return null; done = true; return earned; };
+  };
+  const CUT = { wins: 0, seconds: 0, thirds: 0, cuts: 1, coins: 10000 };
+
+  it('SHOWS THE PRIZE ON THE NEXT VISIT when the first one was cut short', async () => {
+    h.settle.golfTournament = settlesOnce(CUT);
+    // Opened the Games tab and moved on before the settle came back. The coins
+    // are written by then either way — only the telling was lost.
+    const first = render(<GamesPage />);
+    first.unmount();
+    await act(async () => {});
+
+    const { container } = await draw();
+    expect(recap(container), 'the player was paid and never told').toBeTruthy();
+    expect(container.textContent).toMatch(/making the cut once/);
+    expect(container.textContent).toMatch(/10,000/);
+  });
+
+  it('STOPS SHOWING IT once the player has actually dismissed it', async () => {
+    h.settle.golfTournament = settlesOnce(CUT);
+    const first = await draw();
+    expect(recap(first.container)).toBeTruthy();
+    await act(async () => {
+      [...first.container.querySelectorAll('button')]
+        .find(b => /Nice!/.test(b.textContent)).click();
+    });
+    first.unmount();
+
+    const { container } = await draw();
+    expect(recap(container), 'a dismissed recap came back').toBeFalsy();
+  });
+
+  it('files the record under the player it belongs to', async () => {
+    h.settle.golfTournament = settlesOnce(CUT);
+    const first = render(<GamesPage />);
+    first.unmount();
+    await act(async () => {});
+    expect(Object.keys(localStorage).filter(k => k.startsWith('placementRecap_')))
+      .toEqual(['placementRecap_me']);
+  });
+
+  it('keeps a prize waiting while the daily bonus is in front of it', async () => {
+    // The bonus modal renders over the top of this one. A recap that expired
+    // while it was covered would be the same silent payment by another route.
+    h.settle.golfTournament = settlesOnce(CUT);
+    const first = render(<GamesPage />);
+    first.unmount();
+    await act(async () => {});
+    const { container } = await draw();
+    expect(recap(container)).toBeTruthy();
   });
 });

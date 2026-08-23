@@ -27,6 +27,60 @@ const PLACEMENT_GAMES = [
   { key: 'golfTournament', label: 'Golf Tournament', settle: settleTournamentPrizes },
 ];
 
+/** The game a stored recap row belongs to, looked up rather than stored, so a
+ *  renamed game does not leave an old name sitting in somebody's localStorage. */
+const PLACEMENT_LABELS = Object.fromEntries(PLACEMENT_GAMES.map(g => [g.key, g.label]));
+
+/**
+ * ── AN UNCLAIMED RECAP IS WRITTEN DOWN ──────────────────────────────────────
+ *
+ * Settling is a WRITE. By the time the popup could appear the coins are in the
+ * account and the watermark has moved, so asking again correctly answers
+ * "nothing owed" — the announcement gets exactly one chance.
+ *
+ * It used to live in component state alone, which made that chance a race.
+ * Anything that took this screen away before the settle resolved threw the only
+ * copy away: switching to the Friends tab, the app being backgrounded, a slow
+ * read landing after a tap. The player was paid in full and never told, and
+ * could not be told later, because the money really is already theirs.
+ *
+ * Worst for the tournament, whose prize is the biggest in the game and lands
+ * three days after the round that earned it, with nothing on screen to connect
+ * it to. From the outside that is "I made the cut and never got anything",
+ * while the coins sit in the balance.
+ */
+const RECAP_KEY = (uid) => `placementRecap_${uid}`;
+
+function readRecap(uid) {
+  if (!uid) return [];
+  try {
+    const rows = JSON.parse(localStorage.getItem(RECAP_KEY(uid)) || '[]');
+    return Array.isArray(rows) ? rows.filter(r => r && r.key && r.coins > 0) : [];
+  } catch { return []; }
+}
+
+function writeRecap(uid, rows) {
+  if (!uid) return;
+  try {
+    if (rows.length) localStorage.setItem(RECAP_KEY(uid), JSON.stringify(rows));
+    else localStorage.removeItem(RECAP_KEY(uid));
+  } catch { /* best-effort; the popup still shows this time round */ }
+}
+
+/** Fold today's winnings into whatever is still waiting to be shown, so two
+ *  visits that each settle something do not lose the earlier one. */
+function mergeRecap(waiting, fresh) {
+  const by = new Map(waiting.map(r => [r.key, { ...r }]));
+  for (const row of fresh) {
+    const cur = by.get(row.key);
+    if (!cur) { by.set(row.key, { ...row }); continue; }
+    for (const f of ['wins', 'seconds', 'thirds', 'cuts', 'coins']) {
+      cur[f] = (cur[f] || 0) + (row[f] || 0);
+    }
+  }
+  return [...by.values()];
+}
+
 /** "winning twice, 2nd place once" — plain-language placement recap, with
  *  zero-count placements skipped. Pairs with the game's own label to read
  *  as e.g. "You won 1,250 coins for winning Daily Golf twice, 2nd place
@@ -133,7 +187,8 @@ export default function GamesPage({ onOpenSettings }) {
   // cheap and safe to repeat every time this page mounts. Results show behind
   // the Daily Bonus modal (see the !bonusReady guard below), combined into a
   // single recap listing every game you placed in.
-  const [placementQueue, setPlacementQueue] = useState([]);
+  // Seeded from anything a previous visit paid for and never got to announce.
+  const [placementQueue, setPlacementQueue] = useState(() => readRecap(auth.currentUser?.uid));
   const [placementsDismissed, setPlacementsDismissed] = useState(false);
 
   useEffect(() => {
@@ -154,16 +209,28 @@ export default function GamesPage({ onOpenSettings }) {
      */
     Promise.allSettled(PLACEMENT_GAMES.map(g => g.settle(uid)))
       .then((results) => {
-        if (cancelled) return;
-        setPlacementQueue(results.flatMap((res, i) => {
+        const fresh = results.flatMap((res, i) => {
           if (res.status !== 'fulfilled' || !res.value) return [];
-          return [{ key: PLACEMENT_GAMES[i].key, label: PLACEMENT_GAMES[i].label, ...res.value }];
-        }));
+          return [{ key: PLACEMENT_GAMES[i].key, ...res.value }];
+        });
+        if (!fresh.length) return;
+        // FILED BEFORE THE CANCELLED CHECK, DELIBERATELY. If this screen has
+        // gone the coins have still been written, so the one thing that must
+        // not depend on anybody still watching is the record that they were.
+        const merged = mergeRecap(readRecap(uid), fresh);
+        writeRecap(uid, merged);
+        if (!cancelled) setPlacementQueue(merged);
       });
     return () => { cancelled = true; };
   }, []);
 
-  const handleClaimPlacement = () => setPlacementsDismissed(true);
+  /** Dismissing is the ONLY thing that clears the record — not rendering it,
+   *  and not unmounting. Until the player has actually seen and closed it, the
+   *  prize is still un-announced. */
+  const handleClaimPlacement = () => {
+    writeRecap(auth.currentUser?.uid, []);
+    setPlacementsDismissed(true);
+  };
 
   const handleClaimBonus = async () => {
     const uid = auth.currentUser?.uid;
@@ -317,12 +384,14 @@ export default function GamesPage({ onOpenSettings }) {
             <div className="games-bonus-modal">
               <div className="games-bonus-icon">🏆</div>
               <h2 className="games-bonus-title">
-                {placementQueue.length > 1 ? 'Your Winnings' : placementQueue[0].label}
+                {placementQueue.length > 1
+                  ? 'Your Winnings'
+                  : (PLACEMENT_LABELS[placementQueue[0].key] || 'Your Winnings')}
               </h2>
               <div className="games-win-list">
                 {placementQueue.map(p => (
                   <div className="games-win-row" key={p.key}>
-                    <span className="games-win-game">{p.label}</span>
+                    <span className="games-win-game">{PLACEMENT_LABELS[p.key] || p.key}</span>
                     <span className="games-win-how">{placementSummary(p)}</span>
                     <span className="games-win-coins">+{p.coins.toLocaleString()}</span>
                   </div>

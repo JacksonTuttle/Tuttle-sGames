@@ -370,6 +370,16 @@ function settledForPlayer(uid, id, today, r2, result) {
 
 export async function settleTournamentPrizes(uid, today = todayStr()) {
   if (!uid || isGuest()) return null;
+  /**
+   * Declared out here so the catch can still hand back what DID land.
+   *
+   * A catch-up walks several tournaments and pays each in its own write, so a
+   * failure half way through leaves the earlier ones paid — and returning null
+   * from the catch threw those away, which is the app being unable to mention
+   * coins it has already credited. The watermark advanced for them too, so no
+   * later visit puts it right.
+   */
+  const earned = { wins: 0, seconds: 0, cuts: 0, thirds: 0, coins: 0 };
   try {
     const userRef = doc(db, 'users', uid);
     const snap = await getDoc(userRef);
@@ -377,7 +387,6 @@ export async function settleTournamentPrizes(uid, today = todayStr()) {
     const pending = unpaidSince(through, today);
     if (!pending.length) return null;
 
-    const earned = { wins: 0, seconds: 0, cuts: 0, thirds: 0, coins: 0 };
     // What the watermark on the document actually says, as this goes along.
     let writtenThrough = through;
     // The newest tournament this visit actually finished with. NOT
@@ -438,6 +447,7 @@ export async function settleTournamentPrizes(uid, today = todayStr()) {
     return earned.coins > 0 ? earned : null;
   } catch (e) {
     console.error('tournament prize settle failed:', e);
-    return null;
+    // Whatever was credited before it broke, so the player is still told.
+    return earned.coins > 0 ? earned : null;
   }
 }
