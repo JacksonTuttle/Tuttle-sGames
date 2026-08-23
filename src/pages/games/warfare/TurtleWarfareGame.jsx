@@ -16,6 +16,7 @@ import { WarfareRules } from './WarfareHowToPlay';
 import BaseGrid from './BaseGrid';
 import RaidScreen from './RaidScreen';
 import WarfareTutorial from './WarfareTutorial';
+import TroopArt from './TroopArt';
 import { tourShown, markTourShown } from '../../../utils/tourSeen';
 import ReplayScreen from './ReplayScreen';
 import { listenUserCoins, STARTING_COINS } from '../../../utils/coins';
@@ -879,7 +880,9 @@ export default function TurtleWarfareGame() {
               return (
                 <div key={id} className={`wf-troop-card${open ? '' : ' locked'}`}>
                   <div className="wf-troop-head">
-                    <span className="wf-troop-icon">{open ? TROOPS[id].icon : '🔒'}</span>
+                    <span className="wf-troop-icon">
+                      {open ? <TroopArt id={id} state="idle" /> : '🔒'}
+                    </span>
                     <b>{TROOPS[id].name}</b>
                     <span className="wf-troop-lvl">
                       {open ? `lvl ${lvl}/${TROOP_MAX_LEVEL}` : `Headquarters ${TROOP_UNLOCK[id]}`}
@@ -1004,7 +1007,7 @@ export default function TurtleWarfareGame() {
                 <button key={id} type="button" className="wf-army-btn"
                   disabled={!room}
                   onClick={() => setArmy(a => ({ ...a, [id]: (a[id] || 0) + 1 }))}>
-                  <span className="wf-army-icon">{t.icon}</span>
+                  <span className="wf-army-icon"><TroopArt id={id} state="idle" /></span>
                   <span>{t.name} <span style={{ opacity: 0.6 }}>lvl {troopLevel(levels, id)}</span></span>
                   <span className="wf-army-left">{count} · {t.housing} sp</span>
                 </button>

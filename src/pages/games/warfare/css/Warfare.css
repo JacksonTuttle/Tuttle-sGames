@@ -100,20 +100,27 @@
 
 .wf-t {
   position: absolute;
-  width: 8%; height: 8%;
-  margin: -4% 0 0 -4%;
+  /* Bigger than the 8% it used to be, and the extra is all sprite. A drawn
+     troop needs room to have a silhouette; an emoji only needed room to be a
+     glyph. The anchor is still the troop's own coordinate, so the sim's
+     numbers and the picture stay in the same place. */
+  width: 12%; height: 12%;
+  margin: -6% 0 0 -6%;
   display: flex; align-items: center; justify-content: center;
-  font-size: 0.8rem;
   z-index: 4;
   pointer-events: none;
-  /* A dark disc behind each one. Emoji troops standing on emoji buildings are
-     the same size and roughly the same colour, and without this the board
-     reads as one texture the moment a push reaches a wall. */
-  border-radius: 50%;
-  background: rgba(10, 14, 20, 0.55);
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.25);
+  /* THE DARK DISC IS GONE. It was there because emoji troops standing on
+     emoji buildings were the same size and roughly the same colour, so the
+     board turned into one texture the moment a push reached a wall. Drawn
+     troops have their own silhouette and their own palette — the disc now
+     only covers up the thing it was compensating for. A soft shadow under
+     the feet does the grounding instead. */
+  filter: drop-shadow(0 0.7px 0.8px rgba(0, 0, 0, 0.55));
 }
-.wf-t-hp { top: -2px; left: 0; right: 0; }
+/* Tucked in over the sprite rather than spanning the whole anchor box. The
+   box grew from 8% to 12% for the drawn troops and the bar grew with it, so a
+   hurt troop was a bright yellow dash wider than the thing it belonged to. */
+.wf-t-hp { top: 1px; left: 24%; right: 24%; height: 2px; }
 .wf-t-hp span { background: #ffd166; }
 
 /* ── The build tray ─────────────────────────────────────────────────────── */
@@ -179,7 +186,13 @@
   background: rgba(0, 0, 0, 0.24);
 }
 .wf-troop-head { display: flex; align-items: center; gap: 7px; font-size: 0.82rem; }
-.wf-troop-icon { font-size: 1.2rem; }
+/* These hold a drawn troop now rather than a glyph, so they need a box. The
+   font-size stays for the padlock a locked troop still shows. */
+.wf-troop-icon {
+  font-size: 1.2rem;
+  width: 34px; height: 34px; flex: 0 0 auto;
+  display: flex; align-items: center; justify-content: center;
+}
 .wf-troop-lvl { margin-left: auto; opacity: 0.7; font-size: 0.72rem; font-weight: 700; }
 .wf-troop-stats {
   display: flex; gap: 12px; flex-wrap: wrap;
@@ -201,7 +214,11 @@
 }
 .wf-army-btn.on { border-color: var(--wf-gold, #f0cf8c); background: rgba(240, 207, 140, 0.18); }
 .wf-army-btn:disabled { opacity: 0.35; }
-.wf-army-icon { font-size: 1.15rem; }
+.wf-army-icon {
+  font-size: 1.15rem;
+  width: 28px; height: 28px; flex: 0 0 auto;
+  display: flex; align-items: center; justify-content: center;
+}
 .wf-army-left { opacity: 0.8; font-weight: 700; }
 
 .wf-timer {
@@ -584,4 +601,74 @@
   flex: 1;
   font-size: 0.78rem;
   padding: 8px 6px;
+}
+
+/* ── TROOP SPRITES ────────────────────────────────────────────────────────
+   The drawn troops (see TroopArt.jsx). Everything animated here is TRANSFORM
+   OR OPACITY and nothing else: a raid can put fifty of these on a phone, and
+   those are the two properties the compositor can run without asking the page
+   to lay out or repaint. Animating a fill, an r or a cx would hand the whole
+   board back to the main thread sixty times a second.
+
+   `transform-box: fill-box` because an SVG child's transform-origin defaults
+   to the origin of the whole viewBox, not to the shape — so `rotate(...)` on
+   a leg without it swings the leg around the sprite's top-left corner and the
+   limb flies off across the board. */
+.ts { display: block; width: 100%; height: 100%; overflow: visible; }
+.ts * { transform-box: fill-box; transform-origin: center; }
+
+/* Legs pivot at the hip, not at their middle. */
+.ts .ts-leg-a, .ts .ts-leg-b { transform-origin: center top; }
+.ts .ts-head { transform-origin: center; }
+
+@keyframes ts-step-a { 0%, 100% { transform: rotate(15deg); } 50% { transform: rotate(-15deg); } }
+@keyframes ts-step-b { 0%, 100% { transform: rotate(-15deg); } 50% { transform: rotate(15deg); } }
+@keyframes ts-bob    { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-0.7px); } }
+@keyframes ts-hover  { 0%, 100% { transform: translateY(-0.6px); } 50% { transform: translateY(0.9px); } }
+@keyframes ts-flap-a { 0%, 100% { transform: rotate(-13deg) scaleY(1); } 50% { transform: rotate(9deg) scaleY(0.55); } }
+@keyframes ts-flap-b { 0%, 100% { transform: rotate(11deg) scaleY(0.6); } 50% { transform: rotate(-10deg) scaleY(1); } }
+@keyframes ts-lunge  { 0%, 100% { transform: translateX(0) rotate(0); } 45% { transform: translateX(2.1px) rotate(-13deg); } }
+@keyframes ts-roll   { to { transform: rotate(360deg); } }
+@keyframes ts-spin   { to { transform: rotate(-360deg); } }
+@keyframes ts-spark  { 0%, 100% { transform: scale(0.75); opacity: 0.55; } 50% { transform: scale(1.25); opacity: 1; } }
+@keyframes ts-glow   { 0%, 100% { transform: scale(0.92); opacity: 0.8; } 50% { transform: scale(1.12); opacity: 1; } }
+
+/* Walking: legs alternate, body rides over them. */
+.ts-walk .ts-leg-a { animation: ts-step-a 0.5s ease-in-out infinite; }
+.ts-walk .ts-leg-b { animation: ts-step-b 0.5s ease-in-out infinite; }
+.ts-walk .ts-body  { animation: ts-bob 0.5s ease-in-out infinite; }
+.ts-walk .ts-wheel-a, .ts-walk .ts-wheel-b { animation: ts-roll 0.9s linear infinite; }
+
+/* Hitting something: the kit goes in, and the body leans after it. */
+.ts-attack .ts-kit  { animation: ts-lunge 0.42s ease-in-out infinite; }
+.ts-attack .ts-body { animation: ts-lunge 0.42s ease-in-out infinite; }
+.ts-attack .ts-leg-a, .ts-attack .ts-leg-b { animation: none; }
+
+/* Standing in the barracks. Alive, but not marching on the spot. */
+.ts-idle .ts-body { animation: ts-bob 1.9s ease-in-out infinite; }
+.ts-idle .ts-head { animation: ts-bob 2.6s ease-in-out infinite; }
+
+/* Fliers hover and flap whatever they are doing — a flier standing still on
+   the ground would say the opposite of what the troop actually does. */
+.ts-p-bird .ts-wing-a, .ts-p-bug .ts-wing-a { animation: ts-flap-a 0.24s linear infinite; }
+.ts-p-bird .ts-wing-b, .ts-p-bug .ts-wing-b { animation: ts-flap-b 0.24s linear infinite; }
+.ts-p-bird .ts-body, .ts-p-float .ts-body { animation: ts-hover 1.5s ease-in-out infinite; }
+/* The three gnats drift out of step, which is the only thing making them read
+   as a swarm rather than as one insect drawn three times. */
+.ts-p-bug .ts-bug-a { animation: ts-hover 1.1s ease-in-out infinite; }
+.ts-p-bug .ts-bug-b { animation: ts-hover 1.4s ease-in-out infinite -0.5s; }
+.ts-p-bug .ts-bug-c { animation: ts-hover 1.7s ease-in-out infinite -0.9s; }
+
+.ts .ts-spark { animation: ts-spark 0.7s ease-in-out infinite; }
+.ts .ts-glow  { animation: ts-glow 1.3s ease-in-out infinite; }
+.ts .ts-spin  { animation: ts-spin 1.6s linear infinite; }
+
+/* The scout leans into it. Static, so it costs nothing. */
+.ts-lean .ts-body { transform: rotate(-7deg); }
+
+/* SOMEBODY WHO ASKED NOT TO BE MOVED IS NOT MOVED. A marching army is exactly
+   the sort of thing prefers-reduced-motion exists for, and the sprites read
+   perfectly well standing still. */
+@media (prefers-reduced-motion: reduce) {
+  .ts *, .ts { animation: none !important; }
 }

@@ -13,6 +13,7 @@
  * and gets the one second it is owed, not sixty.
  */
 import { useEffect, useRef, useState, useCallback } from 'react';
+import TroopArt from './TroopArt';
 import BaseGrid from './BaseGrid';
 import {
   startRaid, step, deploy, destruction, stars, lootFor, scriptEntry,
@@ -148,7 +149,7 @@ export default function RaidScreen({ target, army, levels, onDone, onQuit }) {
             className={`wf-army-btn${pick === id ? ' on' : ''}`}
             disabled={sim.reserve[id] <= 0}
             onClick={() => setPick(id)}>
-            <span className="wf-army-icon">{TROOPS[id].icon}</span>
+            <span className="wf-army-icon"><TroopArt id={id} state="idle" /></span>
             <span>{TROOPS[id].name}</span>
             <span className="wf-army-left">{sim.reserve[id]} left</span>
           </button>

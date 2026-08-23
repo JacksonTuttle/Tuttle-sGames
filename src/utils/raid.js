@@ -898,7 +898,11 @@ export function step(state) {
     if (!target) continue;
 
     const d = dist(troop, centreOf(target)) - (BUILDINGS[target.type].size / 2);
+    // WHICH WAY IT IS LOOKING, kept even while it stands and hits, so a troop
+    // does not snap round to face right the moment it stops walking.
+    troop.face = Math.sign(centreOf(target).x - troop.x) || troop.face || 1;
     if (d <= t.range) {
+      troop.hitting = true;
       troop.cooldown -= dt;
       if (troop.cooldown <= 0) {
         troop.cooldown = 0.5;
@@ -916,6 +920,7 @@ export function step(state) {
     // stops to chew on bricks it could simply pass.
     if (t.flying || t.burrows) {
       const ang = Math.atan2(centreOf(target).y - troop.y, centreOf(target).x - troop.x);
+      troop.hitting = false;
       troop.x += Math.cos(ang) * speed * dt;
       troop.y += Math.sin(ang) * speed * dt;
       continue;
@@ -930,6 +935,7 @@ export function step(state) {
     const ny = troop.y + Math.sin(ang) * speed * dt;
     const blocking = standingAt(state, nx, ny);
     if (blocking && blocking.kind === 'wall' && blocking.id !== target.id) {
+      troop.hitting = true;
       troop.cooldown -= dt;
       if (troop.cooldown <= 0) {
         troop.cooldown = 0.5;
@@ -937,6 +943,8 @@ export function step(state) {
       }
       continue;
     }
+    troop.hitting = false;
+    troop.face = Math.sign(nx - troop.x) || troop.face || 1;
     troop.x = nx;
     troop.y = ny;
   }

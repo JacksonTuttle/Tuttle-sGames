@@ -19,6 +19,7 @@ import {
   GRID, BUILDINGS, clampLevel, tierOf, maxLevelOf, isConcealed,
 } from '../../../utils/base';
 import { TROOPS, SHOT_MS } from '../../../utils/raid';
+import TroopArt from './TroopArt';
 import './css/Warfare.css';
 
 const pc = (n) => `${(n / GRID) * 100}%`;
@@ -98,13 +99,22 @@ function RangeRing({ b, faint }) {
   );
 }
 
+/**
+ * A troop on the board.
+ *
+ * WHAT IT IS DOING COMES FROM THE SIM, not from watching it move. `hitting`
+ * and `face` are set in raid.js at the exact branch that decided them, so the
+ * animation cannot disagree with the fight — a renderer inferring "it must be
+ * attacking, it stopped moving" would be a second, worse copy of the rules,
+ * and it would be wrong for every troop that is merely frozen by a Frost Post.
+ */
 function Troop({ t, hit }) {
   const d = TROOPS[t.type];
   if (!d || t.hp <= 0) return null;
   const frac = Math.max(0, t.hp / t.maxHp);
   return (
     <span className={`wf-t${hit ? ' hit' : ''}`} style={{ left: pc(t.x), top: pc(t.y) }}>
-      <span className="wf-t-icon">{d.icon}</span>
+      <TroopArt id={t.type} state={t.hitting ? 'attack' : 'walk'} facing={t.face ?? 1} />
       {frac < 1 && <span className="wf-t-hp"><span style={{ width: `${frac * 100}%` }} /></span>}
     </span>
   );
