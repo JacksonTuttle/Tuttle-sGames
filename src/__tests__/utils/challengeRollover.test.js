@@ -158,9 +158,23 @@ describe('firestore.rules lets the rollover through, and only to clear', () => {
     // This is the one write that touches chClaimed without granting a box. If
     // it could leave anything behind, it would be a way to wipe a claim and
     // take a second box for the same day.
-    const fn = rules.slice(rules.indexOf('function isValidChallengeRollover'));
-    expect(fn.slice(0, 500)).toContain("before.get('chDate', '') != after.get('chDate', '')");
-    expect(fn.slice(0, 500)).toContain("after.get('chProg', {}).keys().size() == 0");
-    expect(fn.slice(0, 500)).toContain("after.get('chClaimed', []).size() == 0");
+    // The function's OWN body, not a guessed number of characters from its
+    // start — a fixed window silently stops covering the clause the moment
+    // somebody writes a long comment above it, which is exactly what happened.
+    const from = rules.indexOf('function isValidChallengeRollover');
+    const body = rules.slice(from, rules.indexOf('\n    }', from));
+    expect(body).toContain("before.get('chDate', '') != after.get('chDate', '')");
+    // ── AND THE DAY IS THE SERVER'S ───────────────────────────────────────
+    //
+    // The rollover asked only that chDate CHANGE — a client string, free, no
+    // cooldown — so a fake day cleared the claim list and unlocked three more
+    // free boxes, instantly and as often as you liked. MAX_FREE_BOXES bounded
+    // the stock; boxes are consumable, so nothing bounded the flow.
+    expect(body, 'the day is still whatever the writer says it is')
+      .toContain('dayStr(request.time)');
+    expect(body, 'a second rollover in one day is still free')
+      .toContain('sameDayAsLastClaim');
+    expect(body).toContain("after.get('chProg', {}).keys().size() == 0");
+    expect(body).toContain("after.get('chClaimed', []).size() == 0");
   });
 });

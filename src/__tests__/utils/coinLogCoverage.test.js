@@ -151,6 +151,15 @@ describe('every logged source is one the tracker knows', () => {
       // Either a literal, or a constant re-exported from coinLog — the audit's
       // own source is passed as AUDIT_SOURCE, and a scanner that only read
       // literals declared it unused and failed for the wrong reason.
+      // A TERNARY OF TWO LITERALS COUNTS AS BOTH. The slots jackpot logs
+      // `source: tier === 'jackpot' ? 'jackpot' : 'jackpotTier'`, because the
+      // grand tier is off the daily gambling ledger and the other three are on
+      // it — one source covering both would flag every grand winner as a
+      // discrepancy. A scanner that only read a leading literal saw neither
+      // and declared a live source unused, which is a failure for the wrong
+      // reason: the same shape as the AUDIT_SOURCE case just below.
+      const tern = call.match(/source:\s*[^,\n]*\?\s*'([a-zA-Z]+)'\s*:\s*'([a-zA-Z]+)'/);
+      if (tern) { used.add(tern[1]); used.add(tern[2]); continue; }
       const lit = call.match(/source:\s*'([a-zA-Z]+)'/);
       if (lit) { used.add(lit[1]); continue; }
       const ident = call.match(/source:\s*([A-Z][A-Z_0-9]*)/);

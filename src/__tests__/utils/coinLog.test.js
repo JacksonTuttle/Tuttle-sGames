@@ -217,7 +217,12 @@ describe('the one check that is not self-reported', () => {
     // raises the next allowed win. Now that its settlements write `gambNet`,
     // leaving it off here would report every honest Blackjack player as a
     // discrepancy on the tracker.
-    expect(log.LEDGER_SOURCES).toEqual(['slots', 'craps', 'roulette', 'blackjack']);
+    // 'jackpot' joined when the slots fixed tiers went on the ledger. The
+    // GRAND tier is deliberately not on it — the pot reaches 25,000,000 and
+    // the daily cap is 1,000,000, so it is bounded by a rate instead (one a
+    // day) and its lines are the reason this list is not simply "the casino".
+    expect(log.LEDGER_SOURCES)
+      .toEqual(['slots', 'craps', 'roulette', 'blackjack', 'jackpotTier']);
     const out = log.reconcile([user({ gambNet: -500 })], [
       line({ uid: 'u1', source: 'golf', amount: 450 }),
       line({ uid: 'u1', source: 'dailyBonus', amount: 100 }),

@@ -28,7 +28,7 @@ import fs from 'fs';
 import { initializeTestEnvironment } from '@firebase/rules-unit-testing';
 import {
   doc, getDoc, setDoc, updateDoc, deleteDoc, increment, serverTimestamp,
-  arrayUnion, arrayRemove, collection, query, where, limit, getDocs,
+  arrayUnion, arrayRemove, collection, query, where, limit, getDocs, writeBatch,
 } from 'firebase/firestore';
 
 let env;
@@ -396,15 +396,86 @@ describe('marketplace', () => {
     })).toBe('denied');
   });
 
+  // ── COLLECTING A SALE IS A BATCH, AND HAS TO BE ──────────────────────────
+  //
+  // The credit is now only valid if the listing is GONE once the batch lands
+  // (see mktConsumed). It used to be valid against a listing that merely said
+  // `sold`, and the delete that made it a one-shot lived in the client's batch
+  // as a convention rather than a rule — so re-sending the credit without the
+  // delete paid the listed price again, every three seconds, for ever.
+  //
+  // These write the batch the client actually writes (collectSale in
+  // marketplace.js), rather than the user half on its own, which is why they
+  // go through writeBatch instead of `attempt`.
+  const collect = async (uid, listingId, fields, { deleteListing = true } = {}) => {
+    const db = as(uid);
+    const batch = writeBatch(db);
+    batch.update(doc(db, 'users', uid), fields);
+    if (deleteListing) batch.delete(doc(db, 'listings', listingId));
+    try { await batch.commit(); return 'allowed'; } catch { return 'denied'; }
+  };
+
   it('lets a seller collect a real sale', async () => {
     await seed('listings', `${PLAYER}__ball_aurora`, {
       sellerUid: PLAYER, sellerName: 'Me', itemId: 'ball_aurora', kind: 'coins',
       price: 10000, wantItemId: '', status: 'sold', buyerUid: OTHER, createdAt: new Date(),
     });
     await seed('users', PLAYER, { coins: 500, inventory: [], mktAt: agoSeconds(60) });
-    expect(await attempt(as(PLAYER), 'users', PLAYER, {
+    expect(await collect(PLAYER, `${PLAYER}__ball_aurora`, {
       coins: increment(10000), mktRef: `${PLAYER}__ball_aurora`, mktAt: serverTimestamp(),
     })).toBe('allowed');
+  });
+
+  it('REFUSES A COLLECT THAT LEAVES THE LISTING STANDING', async () => {
+    // THE HOLE, in one write. `mktCooled` (3s) and a 1,000,000 price ceiling
+    // are a bound on ONE write, and this one could be repeated: an accomplice
+    // flips any listing to `sold` for nothing, then the seller credits
+    // themselves the ceiling every three seconds. Over a billion an hour, off
+    // a 250-coin item. marketplace.js's own header says the bound is "at most
+    // one listing's price, ONCE" — the `once` was never enforced anywhere.
+    await seed('listings', `${PLAYER}__ball_aurora`, {
+      sellerUid: PLAYER, sellerName: 'Me', itemId: 'ball_aurora', kind: 'coins',
+      price: 10000, wantItemId: '', status: 'sold', buyerUid: OTHER, createdAt: new Date(),
+    });
+    await seed('users', PLAYER, { coins: 500, inventory: [], mktAt: agoSeconds(60) });
+    expect(await collect(PLAYER, `${PLAYER}__ball_aurora`, {
+      coins: increment(10000), mktRef: `${PLAYER}__ball_aurora`, mktAt: serverTimestamp(),
+    }, { deleteListing: false })).toBe('denied');
+  });
+
+  it('REFUSES THE SAME SALE COLLECTED TWICE', async () => {
+    // The property behind it, driven rather than reasoned about: the first
+    // collect takes the listing with it, so the second has nothing to read and
+    // an erroring rule denies — which is the answer a replay deserves.
+    await seed('listings', `${PLAYER}__ball_aurora`, {
+      sellerUid: PLAYER, sellerName: 'Me', itemId: 'ball_aurora', kind: 'coins',
+      price: 10000, wantItemId: '', status: 'sold', buyerUid: OTHER, createdAt: new Date(),
+    });
+    await seed('users', PLAYER, { coins: 500, inventory: [], mktAt: agoSeconds(60) });
+    const pay = () => collect(PLAYER, `${PLAYER}__ball_aurora`, {
+      coins: increment(10000), mktRef: `${PLAYER}__ball_aurora`, mktAt: serverTimestamp(),
+    });
+    expect(await pay(), 'the honest collect was refused').toBe('allowed');
+    expect(await pay(), 'the same sale paid twice').toBe('denied');
+  });
+
+  it('REFUSES A CANCEL THAT LEAVES THE LISTING STANDING', async () => {
+    // The same one-shot, duplicating an ITEM rather than coins. Taking a
+    // listing down handed the item back and left the listing OPEN, so the
+    // copy could be laundered through somebody else's trade and the still-open
+    // original would then sell a second copy of a 1-of-1.
+    await seed('listings', `${PLAYER}__ball_aurora`, {
+      sellerUid: PLAYER, sellerName: 'Me', itemId: 'ball_aurora', kind: 'coins',
+      price: 10000, wantItemId: '', status: 'open', createdAt: new Date(),
+    });
+    await seed('users', PLAYER, { coins: 500, inventory: [], equipped: {}, mktAt: agoSeconds(60) });
+    const takeBack = (del) => collect(PLAYER, `${PLAYER}__ball_aurora`, {
+      inventory: arrayUnion('ball_aurora'), equipped: {},
+      mktRef: `${PLAYER}__ball_aurora`, mktAt: serverTimestamp(),
+    }, { deleteListing: del });
+    expect(await takeBack(false), 'the item came back and the listing stayed up')
+      .toBe('denied');
+    expect(await takeBack(true), 'an honest cancel was refused').toBe('allowed');
   });
 
   it('refuses a listing for an item the seller does not own', async () => {
@@ -434,7 +505,22 @@ describe('slots jackpots', () => {
   const POT = 4000000;
   const potState = async (amount = POT) =>
     seed('slotsJackpot', 'state', { amount, lastGrowthDate: '2026-01-01' });
-  const won = (fields) => ({ slotsJackpotWonAt: serverTimestamp(), ...fields });
+  // ── EVERY JACKPOT WIN NOW CARRIES THE DAILY GAMBLING LEDGER ───────────────
+  //
+  // Both jackpot clauses were the only casino paths left off it. A one-second
+  // cooldown is not a bound: the Major tier on a timer was 14,000 a second,
+  // and the grand tier paid the pot's whole amount every second against a pot
+  // nothing required to be reset. `gambleLedgerOk` is the ceiling many writes
+  // cannot climb past, and it was already built.
+  const gambDay = () => {
+    const n = new Date();
+    return n.getUTCFullYear() * 10000 + (n.getUTCMonth() + 1) * 100 + n.getUTCDate();
+  };
+  /** A win of `amount`, from a balance of `from`, with the ledger it needs. */
+  const won = (fields, amount = 0) => ({
+    slotsJackpotWonAt: serverTimestamp(),
+    gambDay: gambDay(), gambNet: amount, ...fields,
+  });
 
   beforeEach(async () => {
     await potState();
@@ -457,7 +543,7 @@ describe('slots jackpots', () => {
     expect(tierAmounts.mini, 'no mini amount found in the rule').toBeGreaterThan(0);
     expect(await attempt(as(PLAYER), 'users', PLAYER, won({
       coins: increment(tierAmounts.mini), slotsMiniWins: increment(1),
-    }))).toBe('allowed');
+    }, tierAmounts.mini))).toBe('allowed');
   });
 
   it('REFUSES THE OLD MINI AMOUNT — proof the two files moved together', async () => {
@@ -465,43 +551,137 @@ describe('slots jackpots', () => {
     // would be the one refused.
     expect(await attempt(as(PLAYER), 'users', PLAYER, won({
       coins: increment(15000), slotsMiniWins: increment(1),
-    }))).toBe('denied');
+    }, 15000))).toBe('denied');
   });
 
   it('pays minor and major at their amounts', async () => {
     expect(await attempt(as(PLAYER), 'users', PLAYER, won({
       coins: increment(tierAmounts.minor), slotsMinorWins: increment(1),
-    }))).toBe('allowed');
+    }, tierAmounts.minor))).toBe('allowed');
     await seed('users', OTHER, { coins: 5000, slotsJackpotWonAt: agoSeconds(60) });
     expect(await attempt(as(OTHER), 'users', OTHER, won({
       coins: increment(tierAmounts.major), slotsMajorWins: increment(1),
-    }))).toBe('allowed');
+    }, tierAmounts.major))).toBe('allowed');
   });
 
   it('REFUSES A BIGGER TIER’S MONEY FOR A SMALLER TIER’S COUNTER', async () => {
     // The whole reason each tier is gated on its own counter.
     expect(await attempt(as(PLAYER), 'users', PLAYER, won({
       coins: increment(20000), slotsMiniWins: increment(1),
-    }))).toBe('denied');
+    }, 20000))).toBe('denied');
+  });
+
+  // ── THE GRAND TIER IS BOUNDED BY A RATE, NOT BY THE GAMBLING LEDGER ───────
+  //
+  // Putting it on that ledger was the first fix and it FAILS: the cap is
+  // 1,000,000 and the pot climbs to 25,000,000, so every honest grand win
+  // above the base would have been refused — silently, inside a catch. The
+  // bound is one a day off the server's own clock instead, on a stamp of this
+  // tier's own.
+  const grand = (amount, over = {}) => ({
+    coins: increment(amount), slotsGrandWins: increment(1),
+    slotsJackpotWonAt: serverTimestamp(), slotsGrandAt: serverTimestamp(), ...over,
   });
 
   it('PAYS THE GRAND TIER EXACTLY THE LIVE POT', async () => {
-    expect(await attempt(as(PLAYER), 'users', PLAYER, won({
+    expect(await attempt(as(PLAYER), 'users', PLAYER, grand(POT))).toBe('allowed');
+  });
+
+  it('PAYS A POT FAR ABOVE THE DAILY GAMBLING CAP', async () => {
+    // The case that ruled the ledger out. A pot at its ceiling is twenty-five
+    // times that cap, and it has to be payable.
+    await seed('slotsJackpot', 'state', { amount: 25000000, lastGrowthDate: '2000-01-01' });
+    await seed('users', PLAYER, { coins: 5000, slotsJackpotWonAt: agoSeconds(60) });
+    expect(await attempt(as(PLAYER), 'users', PLAYER, grand(25000000))).toBe('allowed');
+  });
+
+  it('REFUSES A SECOND GRAND WIN THE SAME DAY', async () => {
+    // THE HOLE. The clause matched the payout against the live pot and stopped
+    // there — nothing required the pot to be reset and nothing marked the win
+    // as spent, so the same write on a timer paid the pot again every second.
+    await seed('users', PLAYER, {
+      coins: 5000, slotsJackpotWonAt: agoSeconds(60), slotsGrandAt: agoSeconds(60),
+    });
+    expect(await attempt(as(PLAYER), 'users', PLAYER, grand(POT))).toBe('denied');
+  });
+
+  it('lets yesterday’s grand winner win again today', async () => {
+    // The other side of the bound, so the test above pins ONE A DAY rather
+    // than "grand wins are refused".
+    await seed('users', PLAYER, {
+      coins: 5000, slotsJackpotWonAt: agoSeconds(60),
+      slotsGrandAt: agoSeconds(60 * 60 * 30),
+    });
+    expect(await attempt(as(PLAYER), 'users', PLAYER, grand(POT))).toBe('allowed');
+  });
+
+  it('REFUSES A GRAND WIN THAT DOES NOT STAMP ITS OWN CLOCK', async () => {
+    // Without the stamp there is nothing for tomorrow's check to read, so the
+    // once-a-day bound would be one write away from never applying.
+    expect(await attempt(as(PLAYER), 'users', PLAYER, {
       coins: increment(POT), slotsGrandWins: increment(1),
-    }))).toBe('allowed');
+      slotsJackpotWonAt: serverTimestamp(),
+    })).toBe('denied');
   });
 
   it('refuses a grand win for more than the pot holds', async () => {
-    expect(await attempt(as(PLAYER), 'users', PLAYER, won({
-      coins: increment(POT + 1), slotsGrandWins: increment(1),
-    }))).toBe('denied');
+    expect(await attempt(as(PLAYER), 'users', PLAYER, grand(POT + 1))).toBe('denied');
+  });
+
+  it('REFUSES A JACKPOT THAT LEAVES THE LEDGER ALONE', async () => {
+    // The obvious way round it: take the money and do not write the ledger.
+    expect(await attempt(as(PLAYER), 'users', PLAYER, {
+      slotsJackpotWonAt: serverTimestamp(),
+      coins: increment(tierAmounts.major), slotsMajorWins: increment(1),
+    })).toBe('denied');
+  });
+
+  it('REFUSES A GRAND WIN PAST THE DAY’S GAMBLING CEILING', async () => {
+    // THE HOLE. The clause matched the payout against the live pot and stopped
+    // there — nothing required the pot to be reset and nothing marked the win
+    // as spent, so the same write on a one-second timer paid the pot's whole
+    // amount again every second. At the pot's FLOOR that is a million a
+    // second. The daily ledger is the bound a cooldown cannot be.
+    await seed('users', PLAYER, {
+      coins: 5000, slotsJackpotWonAt: agoSeconds(60),
+      gambDay: gambDay(), gambNet: 900000,
+    });
+    expect(await attempt(as(PLAYER), 'users', PLAYER, {
+      slotsJackpotWonAt: serverTimestamp(),
+      coins: increment(POT), slotsGrandWins: increment(1),
+      gambDay: gambDay(), gambNet: 900000 + POT,
+    })).toBe('denied');
+  });
+
+  it('REFUSES A FIXED TIER PAST THE DAY’S GAMBLING CEILING', async () => {
+    await seed('users', PLAYER, {
+      coins: 5000, slotsJackpotWonAt: agoSeconds(60),
+      gambDay: gambDay(), gambNet: 1000000,
+    });
+    expect(await attempt(as(PLAYER), 'users', PLAYER, {
+      slotsJackpotWonAt: serverTimestamp(),
+      coins: increment(tierAmounts.major), slotsMajorWins: increment(1),
+      gambDay: gambDay(), gambNet: 1000000 + tierAmounts.major,
+    })).toBe('denied');
+  });
+
+  it('REFUSES A LEDGER STAMPED WITH A DAY THAT IS NOT TODAY', async () => {
+    await seed('users', PLAYER, {
+      coins: 5000, slotsJackpotWonAt: agoSeconds(60),
+      gambDay: gambDay(), gambNet: 1000000,
+    });
+    expect(await attempt(as(PLAYER), 'users', PLAYER, {
+      slotsJackpotWonAt: serverTimestamp(),
+      coins: increment(tierAmounts.major), slotsMajorWins: increment(1),
+      gambDay: gambDay() + 1, gambNet: tierAmounts.major,
+    })).toBe('denied');
   });
 
   it('refuses a second jackpot inside the cooldown', async () => {
     await seed('users', PLAYER, { coins: 5000, slotsJackpotWonAt: new Date() });
     expect(await attempt(as(PLAYER), 'users', PLAYER, won({
       coins: increment(2000), slotsMiniWins: increment(1),
-    }))).toBe('denied');
+    }, 2000))).toBe('denied');
   });
 
   describe('the pot itself', () => {
@@ -4097,5 +4277,215 @@ describe('placement watermarks', () => {
       expect(await attempt(as(PLAYER), 'users', PLAYER, write(`${EARLIER}a`)),
         `${throughField} took a mark that is not a date`).toBe('denied');
     }
+  });
+});
+
+// ── THE SECOND SWEEP ────────────────────────────────────────────────────────
+
+/**
+ * Eight more ways to mint, steal or destroy, all found after the first six
+ * were closed — and all of the same shape as those: a bound on ONE write
+ * mistaken for a bound, on a write that can be repeated.
+ *
+ * The marketplace and jackpot cases have their own tests above, beside the
+ * clauses they belong to. These are the rest.
+ */
+describe('the second sweep', () => {
+  const utcDay = (o = 0) => new Date(Date.now() + o * 86400000).toISOString().slice(0, 10);
+
+  describe('the daily-challenge rollover', () => {
+    // IT WAS A REFILLABLE FAUCET. The rollover asked only that `chDate`
+    // CHANGE — a client string, free, no cooldown — so `{chDate: '2099-01-01',
+    // chClaimed: []}` was legal instantly and as often as you liked. Each fake
+    // day cleared the claim list and unlocked three more free boxes, and a
+    // free box pays up to 50,000 while granting no item. MAX_FREE_BOXES
+    // bounded the STOCK, and boxes are consumable, so it never bounded the
+    // flow.
+    const roll = (date) => ({ chDate: date, chProg: {}, chClaimed: [], chClaimedIds: [] });
+
+    it('ROLLS OVER TO TODAY, once', async () => {
+      await seed('users', PLAYER, {
+        coins: 100, chDate: utcDay(-1), chClaimed: ['a'], chClaimedIds: ['a'],
+        chProg: { x: 1 }, chLastClaimAt: agoSeconds(60 * 60 * 30),
+      });
+      expect(await attempt(as(PLAYER), 'users', PLAYER, roll(utcDay(0)))).toBe('allowed');
+    });
+
+    it('REFUSES A DAY THE WRITER INVENTED', async () => {
+      await seed('users', PLAYER, {
+        coins: 100, chDate: utcDay(-1), chClaimed: ['a'], chClaimedIds: ['a'],
+        chProg: {}, chLastClaimAt: agoSeconds(60 * 60 * 30),
+      });
+      expect(await attempt(as(PLAYER), 'users', PLAYER, roll('2099-01-01'))).toBe('denied');
+      expect(await attempt(as(PLAYER), 'users', PLAYER, roll('not-a-date'))).toBe('denied');
+    });
+
+    it('REFUSES A SECOND ROLLOVER ON THE SAME DAY', async () => {
+      // What turned three free boxes a day into three every few seconds.
+      await seed('users', PLAYER, {
+        coins: 100, chDate: utcDay(-1), chClaimed: ['a'], chClaimedIds: ['a'],
+        chProg: {}, chLastClaimAt: agoSeconds(30),
+      });
+      expect(await attempt(as(PLAYER), 'users', PLAYER, roll(utcDay(0)))).toBe('denied');
+    });
+  });
+
+  describe('a loot-box open that grants an item', () => {
+    it('REFUSES ONE THAT PAID NOTHING', async () => {
+      // `dCoins <= 0` bounds what an open can PAY and says nothing about what
+      // it must COST — and zero is inside it. So a write granting a 3,000,000
+      // cosmetic and moving no coins was legal, every three seconds: the whole
+      // catalogue, including Dark Matter, which shopItemPrices() omits
+      // precisely so it can never be bought.
+      await seed('users', PLAYER, { coins: 5000000, inventory: [], lootOpens: 0 });
+      expect(await attempt(as(PLAYER), 'users', PLAYER, {
+        lootOpens: increment(1), lootLastOpenAt: serverTimestamp(),
+        inventory: arrayUnion('frame_seraphim'),
+      })).toBe('denied');
+    });
+
+    it('REFUSES ONE THAT PAID SOMETHING THAT IS NOT A BOX PRICE', async () => {
+      await seed('users', PLAYER, { coins: 5000000, inventory: [], lootOpens: 0 });
+      expect(await attempt(as(PLAYER), 'users', PLAYER, {
+        coins: increment(-1), lootOpens: increment(1),
+        lootLastOpenAt: serverTimestamp(), inventory: arrayUnion('frame_seraphim'),
+      })).toBe('denied');
+    });
+
+    it('still lets every real box buy an item', async () => {
+      // The other side, at all six prices — a bound that refused an honest
+      // open would take the shop's dearest boxes offline silently.
+      for (const price of [2000, 5000, 20000, 50000, 250000, 1500000]) {
+        await seed('users', PLAYER, { coins: 5000000, inventory: [], lootOpens: 0 });
+        expect(await attempt(as(PLAYER), 'users', PLAYER, {
+          coins: increment(-price), lootOpens: increment(1),
+          lootLastOpenAt: serverTimestamp(), inventory: arrayUnion('frame_seraphim'),
+        }), `a ${price} box was refused`).toBe('allowed');
+      }
+    });
+  });
+
+  describe('a shielded base', () => {
+    const base = (over = {}) => ({
+      ownerUid: PLAYER, vault: 9000, layout: [], troops: {}, camp: 1,
+      shieldUntil: agoSeconds(-60 * 60 * 22), ...over,
+    });
+
+    it('REFUSES A RAID ON A BASE THAT IS ALREADY SHIELDED', async () => {
+      // The raid required a NEW shield in the future and never read the
+      // existing one, and there is no cooldown — so the bound the comment
+      // claimed ("once per base per eight hours") was really "once per write".
+      // A stranger on a timer pinned any player's treasury at zero for ever.
+      await seed('bases', PLAYER, base());
+      expect(await attempt(as(OTHER), 'bases', PLAYER, {
+        vault: 0, vaultAt: serverTimestamp(),
+        shieldUntil: new Date(Date.now() + 8 * 3600000),
+        lastRaidedAt: serverTimestamp(),
+      })).toBe('denied');
+    });
+
+    it('REFUSES A SHIELD THAT IS ONLY SECONDS WIDE', async () => {
+      // Without a floor the shield could satisfy "in the future" and restore
+      // the every-200ms drain with one extra field.
+      await seed('bases', PLAYER, base({ shieldUntil: agoSeconds(60) }));
+      expect(await attempt(as(OTHER), 'bases', PLAYER, {
+        vault: 0, vaultAt: serverTimestamp(),
+        shieldUntil: new Date(Date.now() + 60000),
+        lastRaidedAt: serverTimestamp(),
+      })).toBe('denied');
+    });
+
+    it('lets a raid through once the shield has expired', async () => {
+      await seed('bases', PLAYER, base({ shieldUntil: agoSeconds(60) }));
+      expect(await attempt(as(OTHER), 'bases', PLAYER, {
+        vault: 0, vaultAt: serverTimestamp(),
+        shieldUntil: new Date(Date.now() + 8 * 3600000),
+        lastRaidedAt: serverTimestamp(),
+      })).toBe('allowed');
+    });
+  });
+
+  describe('a claim on a 1-of-1 tag', () => {
+    const claim = async (uid, tagId) => {
+      try {
+        await setDoc(doc(as(uid), 'shopTags', tagId),
+          { ownerUid: uid, claimedAt: Date.now() });
+        return 'allowed';
+      } catch { return 'denied'; }
+    };
+
+    it('REFUSES A CLAIM BY SOMEBODY WHO DOES NOT HOLD THE TAG', async () => {
+      // Sixteen writes and zero coins claimed every unique tag in the game —
+      // and because shop.js creates the claim inside the purchase batch
+      // against a create-only rule, a squatted id made the whole purchase fail
+      // for everybody, for ever.
+      // WRITTEN AS A CAPTURED RESULT, not as expect.fail inside a try. The
+      // first version did that, and the try's own catch swallowed the failure
+      // — so the test passed with the rule deleted. Found by sabotage.
+      await seed('users', PLAYER, { coins: 100000, inventory: [] });
+      expect(await claim(PLAYER, 'tag_goat'), 'an unpaid tag claim was allowed')
+        .toBe('denied');
+    });
+
+    it('lets somebody who actually bought it claim it', async () => {
+      // The other side, so the test above pins UNPAID rather than "claims are
+      // refused" — a rule that refused every claim would take unique tags out
+      // of the shop entirely, and shop.js creates the claim inside the
+      // purchase batch, so the whole purchase would fail.
+      await seed('users', PLAYER, { coins: 100000, inventory: ['tag_goat'] });
+      expect(await claim(PLAYER, 'tag_goat'), 'a paid tag claim was refused')
+        .toBe('allowed');
+    });
+
+    it('LETS AN ADMIN CLEAR A SQUATTED CLAIM', async () => {
+      // Delete was owner-only with no admin branch, so recovering a squat
+      // meant an admin taking ownership of the doc first and then deleting it.
+      await seed('shopTags', 'tag_goat', { ownerUid: OTHER, claimedAt: Date.now() });
+      try {
+        await deleteDoc(doc(as('admin', ADMIN_EMAIL), 'shopTags', 'tag_goat'));
+      } catch {
+        expect.fail('an admin could not clear a squatted tag');
+      }
+    });
+  });
+
+  describe('somebody else’s friend list', () => {
+    it('REFUSES WIPING IT', async () => {
+      // No uid check of any kind: `{friendUids: []}` on anybody's document
+      // un-friended them from everyone.
+      await seed('users', PLAYER, { coins: 100, friendUids: ['a', 'b', 'c'] });
+      expect(await attempt(as(OTHER), 'users', PLAYER, { friendUids: [] })).toBe('denied');
+    });
+
+    it('REFUSES PUTTING A THIRD PARTY ON SOMEBODY ELSE’S LIST', async () => {
+      // A stranger may only ever add or remove THEMSELF. Writing a third
+      // party onto a victim's list is an edit of somebody else's social graph.
+      //
+      // Note what is deliberately NOT refused: writing a stranger onto your
+      // OWN list. Befriending puts B in A's list and A in B's, so the
+      // self-write half legitimately names somebody else — an earlier version
+      // of this rule constrained both and would have broken every friend
+      // request in the app. This test found that.
+      await seed('users', PLAYER, { coins: 100, friendUids: [] });
+      expect(await attempt(as(OTHER), 'users', PLAYER, {
+        friendUids: ['somebody_else'],
+      })).toBe('denied');
+    });
+
+    it('lets you write your own list freely — that is how befriending works', async () => {
+      await seed('users', PLAYER, { coins: 100, friendUids: [] });
+      expect(await attempt(as(PLAYER), 'users', PLAYER, {
+        friendUids: [OTHER],
+      })).toBe('allowed');
+    });
+
+    it('still lets you add and remove YOURSELF', async () => {
+      await seed('users', PLAYER, { coins: 100, friendUids: [] });
+      expect(await attempt(as(OTHER), 'users', PLAYER, { friendUids: [OTHER] }))
+        .toBe('allowed');
+      await seed('users', PLAYER, { coins: 100, friendUids: [OTHER, 'x'] });
+      expect(await attempt(as(OTHER), 'users', PLAYER, { friendUids: ['x'] }))
+        .toBe('allowed');
+    });
   });
 });

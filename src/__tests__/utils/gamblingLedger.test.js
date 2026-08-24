@@ -140,7 +140,12 @@ describe('what the client writes', () => {
   it('writes a shape the rules admit, for each game', async () => {
     const branches = [...rules.matchAll(/affected\.hasOnly\((\[[^\]]*gambNet[^\]]*\])\)/g)]
       .map(m => m[1].match(/'([^']+)'/g).map(s => s.replace(/'/g, '')).sort());
-    expect(branches.length).toBe(3);
+    // FOUR NOW, not three. The slots fixed-tier jackpot joined the ledger —
+    // it was one of only two casino paths left off it, and a one-second
+    // cooldown was the whole of its bound: the Major tier on a timer was
+    // 14,000 a second. Pinned as a count so a branch quietly leaving the
+    // ledger fails here rather than nowhere.
+    expect(branches.length).toBe(4);
     for (const field of ['crapsLastRollAt', 'rouletteLastSpinAt', 'slotsLastSpinAt']) {
       h.writes.length = 0;
       await settleGamblingRound('u1', 100, field);

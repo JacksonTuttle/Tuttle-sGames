@@ -13,6 +13,7 @@ import { doc, getDoc, setDoc, updateDoc, writeBatch, increment, serverTimestamp,
 import { db } from '../firebase';
 import { todayDateStr } from './dailyGolf';
 import { logCoins } from './coinLog';
+import { gambDayNumber } from './gamblingLedger';
 
 export const JACKPOT_BASE = 1000000;
 /**
@@ -118,18 +119,54 @@ export async function growSlotsJackpotIfNeeded() {
  *  (the live pot amount for 'jackpot', the flat tier amount otherwise). */
 export async function settleSlotsJackpotWin(uid, tier, amount) {
   if (!uid || !tier || !amount) return;
+  // ── THE DAILY GAMBLING LEDGER, WHICH THIS PATH USED TO SKIP ───────────────
+  //
+  // Every other casino payout in the app is on it. These two were not, and a
+  // one-second cooldown is not a bound: the same write repeated on a timer
+  // paid the Major tier 14,000 a second, and the grand tier the pot's whole
+  // amount a second — against an untouched pot, because nothing required the
+  // reset and nothing marked a win as spent.
+  //
+  // Read before the write for the same reason gamblingLedger.js does it: the
+  // rule wants `gambNet` to land on exactly the day's prior net plus this
+  // payout, and on a fresh day the net is written absolutely rather than
+  // incremented so a rolled-over day cannot inherit yesterday's total.
+  const today = gambDayNumber();
+  let priorNet = 0;
+  try {
+    const snap = await getDoc(doc(db, 'users', uid));
+    if (snap.exists() && snap.data().gambDay === today) priorNet = snap.data().gambNet || 0;
+  } catch { /* unread — treat as a fresh day and write the net absolutely */ }
+
   const batch = writeBatch(db);
   batch.update(doc(db, 'users', uid), {
     coins: increment(amount),
     slotsJackpotWonAt: serverTimestamp(),
     [TIER_STAT_FIELD[tier]]: increment(1),
+    // Mini/Minor/Major only — see the jackpot branch below for why the grand
+    // tier is bounded by a rate instead.
+    ...(tier === 'jackpot' ? {} : { gambDay: today, gambNet: priorNet + amount }),
   });
   if (tier === 'jackpot') {
+    // THE GRAND TIER'S OWN SERVER STAMP, and its own bound: one a day. It is
+    // not on the gambling ledger like the other three, because the pot reaches
+    // 25,000,000 and that ledger caps a day at 1,000,000 — it would have
+    // refused every honest grand win above the base, silently. Five diamonds
+    // twice in a day is not a thing that happens, so the rate bound costs
+    // nothing and is the only one that fits a prize this size.
+    batch.update(doc(db, 'users', uid), { slotsGrandAt: serverTimestamp() });
     batch.set(JACKPOT_DOC(), { amount: JACKPOT_BASE, lastGrowthDate: todayDateStr() });
   }
   await batch.commit();
-  // Its own source rather than folded into Slots: the pot is credited by this
-  // batch and never touches the daily gambling ledger, so counting it as a
-  // Slots line would make every jackpot winner look like a discrepancy.
-  logCoins({ uid, source: 'jackpot', amount, detail: `${tier} jackpot` });
+  // Its own source rather than folded into Slots, because the STAKE is
+  // different — a jackpot is won off a spin that was already logged. It DOES
+  // move the daily gambling ledger now, so 'jackpot' is on LEDGER_SOURCES.
+  // The grand tier is off the daily gambling ledger and the other three are on
+  // it, so they cannot share a source: reconcile() compares the ledger against
+  // the lines, and one source covering both halves would flag every grand
+  // winner as a discrepancy. See COIN_SOURCES.
+  logCoins({
+    uid, source: tier === 'jackpot' ? 'jackpot' : 'jackpotTier',
+    amount, detail: `${tier} jackpot`,
+  });
 }

@@ -80,7 +80,16 @@ export const COIN_SOURCES = {
   wordHunt:    { label: 'Word Hunt',            flow: 'faucet' },
   wordHuntFun: { label: 'Word Hunt · For Fun',  flow: 'faucet' },
   placement:   { label: 'Placements',           flow: 'faucet' },
+  // TWO SOURCES, AND THE SPLIT IS NOT COSMETIC. The Mini/Minor/Major tiers go
+  // through the daily gambling ledger; the GRAND tier does not, because the
+  // pot reaches 25,000,000 and that ledger caps a day at 1,000,000 — it would
+  // have refused every honest grand win above the base, silently. The grand is
+  // bounded by a rate instead (one a day). reconcile() compares the ledger
+  // against the lines, so a single source covering both halves would report
+  // every grand winner as a discrepancy — which is precisely the kind of false
+  // alarm that makes a clean result stop meaning anything.
   jackpot:     { label: 'Slots Jackpot',        flow: 'faucet' },
+  jackpotTier: { label: 'Slots Mini/Minor/Major', flow: 'faucet' },
   sellBack:    { label: 'Sell-Backs',           flow: 'faucet' },
   // Not a faucet like the others: it is the one that is supposed to be rare,
   // and the whole reason an admin is reading this page. Kept separate so it
@@ -189,7 +198,7 @@ export const AUDIT_SOURCE = 'audit';
  *  written by settleGamblingRound and bounded by firestore.rules. ONLY these.
  *  Everything else on the list above moves coins by another path, so counting
  *  it in reconcile() would report honest players as discrepancies. */
-export const LEDGER_SOURCES = ['slots', 'craps', 'roulette', 'blackjack'];
+export const LEDGER_SOURCES = ['slots', 'craps', 'roulette', 'blackjack', 'jackpotTier'];
 
 /** The widest a single line may be. Well above any real movement, so this is
  *  not a game rule — it is what stops a forged line carrying a number so large

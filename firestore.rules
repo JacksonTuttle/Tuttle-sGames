@@ -51,7 +51,7 @@ service cloud.firestore {
               'twAiAt', 'twAiDate', 'twAiToday',
               'tgAt', 'tgUpgradeAt', 'tgDate', 'tgEarnedToday',
               'lootOpens', 'lootLastOpenAt',
-              'slotsJackpotWonAt', 'slotsMiniWins', 'slotsMinorWins', 'slotsMajorWins', 'slotsGrandWins',
+              'slotsJackpotWonAt', 'slotsGrandAt', 'slotsMiniWins', 'slotsMinorWins', 'slotsMajorWins', 'slotsGrandWins',
               'inventory', 'equipped', 'lastGolfRetryDate', 'lastRacerRetryDate',
               'pendingCustomTag', 'guest',
               'chDate', 'chProg', 'chClaimed', 'chClaimedIds', 'chLastClaimAt', 'freeBoxes',
@@ -1236,7 +1236,25 @@ service cloud.firestore {
     // used to wipe a claim and take a second box for the same day, which is
     // the only thing it would be worth abusing for.
     function isValidChallengeRollover(before, after) {
+      // ── THE DAY IT ROLLS OVER TO IS THE SERVER'S, NOT THE WRITER'S ───────
+      //
+      // This asked only that the date CHANGE. It was free, had no cooldown,
+      // and `chDate` is a string the client picks — so `{chDate: '2099-01-01',
+      // chClaimed: []}` was a legal write, instantly, as often as you liked.
+      // Each fake day cleared the claim list and unlocked three more free
+      // boxes, and a free box pays up to 50,000 coins while granting no item
+      // at all. Interleaving the two cooldowns was worth tens of millions an
+      // hour.
+      //
+      // MAX_FREE_BOXES bounded the STOCK, which is what the old comment here
+      // reasoned about — and boxes are consumable, so it never bounded the
+      // FLOW. This is the same shape as the tiger and AI-raid caps: the day
+      // has to come off request.time, and it has to actually be a new one by
+      // the clock rather than merely a different string.
       return before.get('chDate', '') != after.get('chDate', '')
+        && after.get('chDate', '').matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && after.get('chDate', '') <= dayStr(request.time)
+        && !sameDayAsLastClaim(before.get('chLastClaimAt', timestamp.date(1970, 1, 1)))
         && after.get('chProg', {}).keys().size() == 0
         && after.get('chClaimed', []).size() == 0
         && after.get('chClaimedIds', []).size() == 0;
@@ -1343,10 +1361,30 @@ service cloud.firestore {
     // box has stopped being a coin faucet of any size.
     function isValidLootBoxOpen(before, after) {
       let dCoins = after.get('coins', 100) - before.get('coins', 100);
+      let paid = -dCoins;
+      let grew = after.get('inventory', []).size() > before.get('inventory', []).size();
       return isValidLootBoxShape(before, after)
-        // The dearest box (Eternal, 1,500,000) is the most one open can take.
-        && dCoins >= -1500000
-        && dCoins <= 0;
+        // ── AN OPEN THAT HANDS OVER AN ITEM MUST HAVE BOUGHT A BOX ────────
+        //
+        // `dCoins <= 0` bounds what an open can PAY and says nothing about
+        // what it must COST — and zero is inside it. So a write that granted
+        // frame_seraphim, a 3,000,000-coin cosmetic, and moved no coins at all
+        // was legal, once every three seconds. That is the whole catalogue —
+        // Eternal, Mythic, and Dark Matter, which shopItemPrices() deliberately
+        // omits precisely so it can never be bought — for free.
+        //
+        // Six comparisons, not a price table. Naming the item's own price
+        // would need shopItemPrices(), 199 entries, which has already taken
+        // this path past Firestore's 1000-expression ceiling once and broke
+        // every item grant in the game. The BOX prices are six numbers, and
+        // an open is one of six things or it is not an open.
+        //
+        // The no-item branch keeps the old range because that is the duplicate
+        // refund, which pays back rather than charging — see duplicateRefund.
+        && (grew
+            ? (paid == 2000 || paid == 5000 || paid == 20000
+               || paid == 250000 || paid == 50000 || paid == 1500000)
+            : (dCoins >= -1500000 && dCoins <= 0));
     }
 
     // Opening a box won from a challenge. Same shape in every respect except
@@ -1520,7 +1558,16 @@ service cloud.firestore {
       // thresholds came down — Mini/Minor moved from three diamonds to two and
       // Major from four to three, so they land many times more often; the old
       // amounts at the new odds were +84% RTP on their own.
-      return cooledDown && (
+      // ── AND THE DAILY CEILING, WHICH THIS TIER HAD NO PART OF ──────────
+      //
+      // Every casino path in the app is on gambleLedgerOk. These two jackpot
+      // clauses were the exception, and a one-second cooldown is not a bound:
+      // the Major tier repeated on a timer is 14,000 a second — fifty million
+      // an hour — and nothing marked a win as spent, so the same amount was
+      // claimable for ever.
+      return cooledDown
+        && gambleLedgerOk(before, after, dCoins)
+        && (
         (dCoins == 1500 && dMini == 1 && dMinor == 0 && dMajor == 0) ||
         (dCoins == 3800 && dMinor == 1 && dMini == 0 && dMajor == 0) ||
         (dCoins == 14000 && dMajor == 1 && dMini == 0 && dMinor == 0)
@@ -1575,7 +1622,31 @@ service cloud.firestore {
       let cooledDown = request.time == after.get('slotsJackpotWonAt', timestamp.date(1970, 1, 1))
         && request.time > prevAt + duration.value(1, 's');
       let dGrand = after.get('slotsGrandWins', 0) - before.get('slotsGrandWins', 0);
-      return dCoins == pot.get('amount', 1000000) && dGrand == 1 && cooledDown;
+      // ── ONE GRAND JACKPOT PER PLAYER PER DAY ───────────────────────────
+      //
+      // THE HOLE. This matched the payout against the live pot and stopped
+      // there. Nothing required the pot to be RESET and nothing marked the win
+      // as spent, so the same write on a one-second timer paid the pot's
+      // amount again every second — at the pot's FLOOR, a million a second.
+      // The clause reasoned carefully about the pot's ceiling and never once
+      // about the win being repeatable.
+      //
+      // NOT THE DAILY GAMBLING LEDGER, and this is the interesting part. That
+      // is what every other casino path uses, and putting this on it was the
+      // first fix I wrote — it fails. The cap is 1,000,000 and the pot climbs
+      // to 25,000,000, so the ledger would have refused every honest grand win
+      // above the base amount. Silently, inside a catch: the biggest prize in
+      // the game would simply stop being payable and nothing would say why.
+      //
+      // So the bound is on the RATE instead, off the server's own clock and a
+      // stamp of this tier's own. Five diamonds is the rarest outcome the
+      // machine has; winning it twice in one day is not a thing that happens,
+      // so this costs an honest player nothing and takes the attacker from a
+      // million a second to one pot a day.
+      let prevGrand = before.get('slotsGrandAt', timestamp.date(1970, 1, 1));
+      return dCoins == pot.get('amount', 1000000) && dGrand == 1 && cooledDown
+        && request.time == after.get('slotsGrandAt', timestamp.date(1970, 1, 1))
+        && !sameDayAsLastClaim(prevGrand);
     }
 
     // ── MARKETPLACE ────────────────────────────────────────────────────────
@@ -1641,6 +1712,13 @@ service cloud.firestore {
         && newInv.size() == oldInv.size() + 1
         && newInv.hasAll(oldInv)
         && added.size() == 1
+        // THE SAME ONE-SHOT, and here it duplicates an ITEM rather than coins.
+        // Taking your listing down handed the item back and left the listing
+        // OPEN, because nothing required the delete. `mktEscrowed` only asks
+        // whether the seller still holds it, and that is satisfied again the
+        // moment the copy is laundered through somebody else's trade — so the
+        // still-open original then sold a second copy of a 1-of-1.
+        && mktConsumed(after)
         && ((l.get('status', '') == 'open' && added[0] == l.get('itemId', ''))
             || (l.get('status', '') == 'sold' && l.get('kind', '') == 'trade'
                 && added[0] == l.get('wantItemId', '')));
@@ -1690,11 +1768,37 @@ service cloud.firestore {
     // The seller taking delivery of a sale. The listing is deleted in the same
     // batch, which is what makes this a one-shot: a replay finds no listing to
     // read and errors out.
+    /**
+     * ── THE LISTING HAS TO BE GONE WHEN THE BATCH LANDS ────────────────────
+     *
+     * `mktListing` reads the listing as it was BEFORE the batch, so this said
+     * "a sold listing justifies this credit" and nothing said the listing was
+     * consumed. The delete that makes it a one-shot happened only in the
+     * client's own batch — a convention, not a rule. Re-sending the credit
+     * without the delete paid the listed price again, and again: one
+     * accomplice flipping any listing to `sold` (a write that costs nothing),
+     * then the seller crediting themselves the 1,000,000 ceiling every three
+     * seconds. Over a billion an hour, off a 250-coin item.
+     *
+     * The header of marketplace.js says the bound is "at most one listing's
+     * price, ONCE". The `once` was the part that was never enforced.
+     *
+     * `existsAfter` is the post-batch state of the listing, which is exactly
+     * the question: rules cannot bind two writes together, but they CAN ask
+     * what the document looks like once both have landed. A second access on a
+     * path already read, and about three expressions — measured on the
+     * marketplace branch, which is this file's budget canary.
+     */
+    function mktConsumed(after) {
+      return !existsAfter(/databases/$(database)/documents/listings/$(after.get('mktRef', 'none')));
+    }
+
     function isValidMarketCollectCoins(before, after) {
       let l = mktListing(after);
       return l.get('sellerUid', '') == request.auth.uid
         && l.get('status', '') == 'sold'
         && l.get('kind', '') == 'coins'
+        && mktConsumed(after)
         && after.get('coins', 100) == before.get('coins', 100) + l.get('price', 0);
     }
 
@@ -1789,7 +1893,8 @@ service cloud.firestore {
               && (isValidLootBoxOpen(before, after)
                   || isValidDarkMatterDrop(before, after)
                   || isValidGodDrop(before, after)))
-        || (affected.hasOnly(['coins', 'slotsJackpotWonAt', 'slotsMiniWins', 'slotsMinorWins', 'slotsMajorWins'])
+        || (affected.hasOnly(['coins', 'slotsJackpotWonAt', 'slotsMiniWins',
+                              'slotsMinorWins', 'slotsMajorWins', 'gambDay', 'gambNet'])
               && isValidJackpotFixedTierWin(before, after))
         || (affected.hasOnly(['golfPlayed', 'golfBestScore', 'golfBestScoreToPar', 'golfBestDate']) && isValidGolfStatsBump(before, after))
         || (affected.hasOnly(['coins', 'inventory', 'equipped'])
@@ -1946,13 +2051,38 @@ service cloud.firestore {
       // as blackjack above; Mini/Minor/Major go through isValidUsersSelfUpdate
       // instead since they're fixed amounts needing no cross-document read.
       allow update: if request.auth != null && request.auth.uid == uid
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['coins', 'slotsJackpotWonAt', 'slotsGrandWins'])
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['coins', 'slotsJackpotWonAt', 'slotsGrandWins', 'slotsGrandAt'])
         && isValidJackpotGrandWin(resource.data, request.resource.data);
 
-      // Friends system: anyone can add/remove themselves from another user's
-      // denormalized friendUids list (used to keep both sides in sync).
+      // ── FRIENDS: ADD OR REMOVE YOURSELF, AND NOBODY ELSE ─────────────────
+      //
+      // This has to be a cross-user write — befriending somebody means writing
+      // their list as well as your own — and it used to be ONLY that. No uid
+      // check of any kind, so `updateDoc(users/VICTIM, {friendUids: []})`
+      // un-friended anybody from everybody, and writing your OWN list to name
+      // a stranger satisfied the dmThreads precondition and forced an
+      // unsolicited DM thread on them.
+      //
+      // Both directions are constrained because only one of them is the
+      // dangerous one and neither is safe alone: what goes IN may only be you,
+      // and what comes OUT may only be you. A write that touches anybody
+      // else's membership is not a friendship, it is an edit of somebody
+      // else's social graph.
+      // YOUR OWN LIST IS YOURS — befriending writes B into A's list and A into
+      // B's, so the self-write half legitimately names somebody else and must
+      // stay open. It is only the write to SOMEBODY ELSE'S document that has
+      // to be narrowed, and there the delta may name nobody but the writer.
+      // Both directions of that delta, because only one is the dangerous one
+      // and neither is safe alone: what goes IN may only be you, and what
+      // comes OUT may only be you.
       allow update: if request.auth != null
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['friendUids']);
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['friendUids'])
+        && (request.auth.uid == uid
+            || (request.resource.data.get('friendUids', [])
+                  .removeAll(resource.data.get('friendUids', [])).hasOnly([request.auth.uid])
+                && resource.data.get('friendUids', [])
+                  .removeAll(request.resource.data.get('friendUids', [])).hasOnly([request.auth.uid])));
 
       // Every ordinary self-write funnels through one dispatcher (see cost
       // note above isValidUsersSelfUpdate) instead of ~15 separate
@@ -2033,8 +2163,24 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/users/$(request.auth.uid))
              .data.get('inventory', []).hasAny([request.resource.data.get('itemId', '')]);
 
-      // The one update: a buyer flipping it to sold and signing their name to
-      // it. Open to sold only, never back, and never by the seller.
+      // ── FLIPPING ONE TO SOLD, AND ACTUALLY PAYING FOR IT ──────────────────
+      //
+      // Open to sold only, never back, and never by the seller. That was the
+      // whole of it, and it made the flip FREE: signing your name to somebody
+      // else's listing moved no coins, and the seller could then collect the
+      // listed price for a sale that never happened. Capping the price at
+      // 1,000,000 bounded one forged flip and nothing stopped the next one.
+      //
+      // `getAfter` is what closes it. Rules cannot bind two writes together,
+      // but they can ask what a document looks like once BOTH have landed —
+      // and the buy is one batch: the buyer's coins fall by the price in the
+      // same commit that flips this flag. So the flag can now only be set by
+      // somebody who is, in that same instant, paying for it.
+      //
+      // A TRADE MOVES NO COINS, so it is checked on what it does move: the
+      // buyer must be handing over the item the listing asked for. Reading the
+      // buyer's own document twice is one access; this is a tiny ruleset with
+      // no budget pressure, unlike users/{uid}.
       allow update: if request.auth != null && !isGuest()
         && resource.data.get('status', '') == 'open'
         && request.resource.data.diff(resource.data).affectedKeys()
@@ -2042,7 +2188,14 @@ service cloud.firestore {
         && request.resource.data.get('status', '') == 'sold'
         && request.resource.data.get('buyerUid', '') == request.auth.uid
         && request.resource.data.get('buyerUid', '') != resource.data.get('sellerUid', '')
-        && request.resource.data.get('soldAt', timestamp.date(1970, 1, 1)) == request.time;
+        && request.resource.data.get('soldAt', timestamp.date(1970, 1, 1)) == request.time
+        && (resource.data.get('kind', '') == 'coins'
+            ? getAfter(/databases/$(database)/documents/users/$(request.auth.uid))
+                .data.get('coins', 100)
+              == get(/databases/$(database)/documents/users/$(request.auth.uid))
+                .data.get('coins', 100) - resource.data.get('price', 0)
+            : !getAfter(/databases/$(database)/documents/users/$(request.auth.uid))
+                .data.get('inventory', []).hasAny([resource.data.get('wantItemId', '')]));
 
       // Consumed by its seller — taking it down, or taking delivery. Whatever
       // that write hands them is judged on their own doc, against this listing
@@ -2164,6 +2317,32 @@ service cloud.firestore {
         && after.get('vault', 0) >= 0
         && after.get('vault', 0) <= before.get('vault', 0)
         && before.get('vault', 0) - after.get('vault', 0) <= 15000
+        // ── THE SHIELD ALREADY ON THE BASE, WHICH THIS NEVER LOOKED AT ────
+        //
+        // It required the raider to leave a NEW shield in the future and never
+        // once read the existing one, and there is no cooldown — so the bound
+        // the comment claims ("once per base per eight hours") was really
+        // "once per write". A stranger on a 200ms timer pinned any player's
+        // treasury at zero for ever, and isValidWarfareCollect needs dCoins >
+        // 0, so the victim could never collect from Turtle Warfare again.
+        // Griefing rather than theft — the raider's own gain is capped
+        // separately — but permanent, and nothing named who did it.
+        && before.get('shieldUntil', timestamp.date(1970, 1, 1)) < request.time
+        // AND THE SHIELD LEFT BEHIND HAS TO BE A REAL ONE. Without a floor it
+        // could be set a second wide, which satisfies "in the future" and
+        // restores the every-200ms drain with one extra field.
+        //
+        // SEVEN HOURS RATHER THAN THE EIGHT THE CLIENT WRITES, and the hour is
+        // not slack — it is the gap between the two clocks. baseStore stamps
+        // `now + SHIELD_MS` on the phone and this is evaluated at the server's
+        // `request.time`, which is strictly later: by the network round trip
+        // always, and by however far the phone's clock is behind besides.
+        // Demanding the full eight refuses an honest raid over a few
+        // milliseconds — and it refuses it silently, leaving the raider's
+        // battle unpaid. An hour of headroom costs the bound nothing: the
+        // attack this stops is a shield seconds wide, not one seven hours wide.
+        && after.get('shieldUntil', timestamp.date(1970, 1, 1))
+             >= request.time + duration.value(25200, 's')
         && after.get('shieldUntil', timestamp.date(1970, 1, 1)) > request.time
         && after.get('shieldUntil', timestamp.date(1970, 1, 1))
              < request.time + duration.value(86400, 's')
@@ -3061,12 +3240,33 @@ service cloud.firestore {
     // with the atomic purchase batch, exactly one player can ever own each tag
     // at a time. The current owner may DELETE it (only their own claim) to
     // resell it back to the shop, releasing it for the next buyer.
+    // ── A CLAIM ON A 1-OF-1 TAG ────────────────────────────────────────────
+    //
+    // The id IS the tag, so the claim doc is what makes "one of one" true.
+    //
+    // IT USED TO COST NOTHING. Create checked only that you named yourself as
+    // the owner — never that you had bought the thing — so sixteen writes and
+    // zero coins claimed every unique tag in the game. And because shop.js
+    // creates this doc inside the purchase batch against a create-only rule, a
+    // squatted id made the whole purchase FAIL for everybody, for ever.
+    //
+    // The claim must now be backed by the item actually being in the buyer's
+    // inventory after the batch. `getAfter` reads the post-transaction state,
+    // which is what lets the purchase and its claim be judged together — they
+    // are written in one batch, and neither is valid without the other.
+    //
+    // AND AN ADMIN CAN UNDO ONE. Delete was owner-only, with no admin branch,
+    // so recovering a squat meant an admin first taking ownership of the doc
+    // and then deleting it. That is a two-step nobody would work out under
+    // pressure.
     match /shopTags/{tagId} {
       allow read: if request.auth != null;
       allow create: if request.auth != null
-        && request.auth.uid == request.resource.data.ownerUid;
-      allow delete: if request.auth != null
-        && resource.data.ownerUid == request.auth.uid;
+        && request.auth.uid == request.resource.data.ownerUid
+        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid))
+             .data.get('inventory', []).hasAny([tagId]);
+      allow delete: if isAdminEmail()
+        || (request.auth != null && resource.data.ownerUid == request.auth.uid);
       allow update: if isAdminEmail();
     }
 
