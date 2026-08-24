@@ -858,9 +858,8 @@ export default function TurtleWarfareGame() {
               the deliberate step of opening the editor for. One building at
               a time, at a price on the button, is not. */}
           {sel && (
-            <div className="wf-row wf-acts wf-sel-row">
+            <div className="wf-row wf-sel-row">
               <SelectedBuilding sel={sel} />
-              <span className="wf-spacer" />
               <UpgradeAction name={BUILDINGS[sel.type].name} cost={selCost}
                 blocked={selBlocked} busy={busy} coins={coins}
                 onUpgrade={upgradeSelected} />

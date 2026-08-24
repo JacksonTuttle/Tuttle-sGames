@@ -560,6 +560,37 @@
    sideways on every tap. */
 .wf-btn-steady { min-width: 6.5rem; }
 .wf-edit-what { display: inline-flex; align-items: baseline; gap: 4px; flex-wrap: wrap; }
+
+/* ── THE SELECTED BUILDING, ON THE BASE TAB ────────────────────────────────
+   A LABEL AND ONE BUTTON, WHICH IS NOT WHAT `.wf-acts` IS FOR. This row was
+   given that class on the way in and it was the wrong one: `.wf-acts` makes
+   every button in the row `flex: 1 1 0; min-width: 0` so that two of them
+   share the width evenly. Beside a label that grows — a building's name, its
+   level, its tier and when it next changes look — the button was the only
+   thing able to shrink, so it did, all the way down. "Upgrade · 1,220" came
+   out stacked four words tall in a column at the edge of the screen and the
+   row was three times the height it needed.
+
+   So it gets its own rule. The label takes what it needs and wraps; the
+   button never shrinks and never breaks its line. `margin-left: auto` puts it
+   at the right whether the two fit on one line or the button drops to its
+   own, which on a phone it usually does — the name of a building is not a
+   fixed width and the layout should not care what it is. */
+.wf-sel-row { row-gap: 6px; }
+.wf-sel-row .wf-edit-what { flex: 1 1 auto; min-width: 0; }
+.wf-sel-row .tt-btn {
+  flex: 0 0 auto;
+  width: auto;
+  margin-left: auto;
+  min-height: 38px;
+  padding: 8px 14px;
+  font-size: 0.8rem;
+  white-space: nowrap;
+}
+/* The refusal — "Fully upgraded", or which Headquarters level is capping it —
+   sits where the button would. Same alignment so the row does not jump about
+   as you tap from one building to the next. */
+.wf-sel-row > span:not(.wf-edit-what) { margin-left: auto; text-align: right; }
 .wf-edit-hint { opacity: 0.72; font-size: 0.73rem; }
 
 /* ── THE TRAY SWIPES SIDEWAYS ──────────────────────────────────────────────

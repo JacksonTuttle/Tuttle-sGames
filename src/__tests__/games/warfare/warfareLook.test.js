@@ -369,3 +369,59 @@ describe('the ground a raider may not land on', () => {
     expect(ruleBody(css, '.wf-nodrop')).toMatch(/pointer-events:\s*none/);
   });
 });
+
+/**
+ * ── THE UPGRADE BUTTON THAT COLLAPSED INTO A COLUMN ─────────────────────────
+ *
+ * Reported as "the upgrade is kinda weird looking", and it was: "Upgrade ·
+ * 1,220" came out stacked four words tall in a narrow strip at the edge of
+ * the screen, with the row three times the height it needed.
+ *
+ * A CLASS COLLISION, not a missing style. The row was given `.wf-acts` on the
+ * way in — the class that makes two buttons SHARE a row evenly, by way of
+ * `flex: 1 1 0; min-width: 0`. That is right for "Edit base" beside "Show all
+ * ranges" and wrong here, where the button sits next to a label that grows: a
+ * building's name, its level, its tier and when it next changes look. The
+ * label took the width, the button was the only thing able to give it up, and
+ * `min-width: 0` let it give up all of it.
+ *
+ * The lesson is the reusable half: a utility class that says "share the row"
+ * is not a class that says "this is a row with buttons in it".
+ */
+describe('the selected building row on the base tab', () => {
+  const css = read('src/pages/games/warfare/css/Warfare.css');
+  const jsx = fs.readFileSync('src/pages/games/warfare/TurtleWarfareGame.jsx', 'utf8');
+
+  it('DOES NOT LET THE BUTTON SHRINK, whatever the label says', () => {
+    const body = ruleBody(css, '.wf-sel-row .tt-btn');
+    expect(body, '.wf-sel-row .tt-btn is gone or was renamed').toBeTruthy();
+    expect(body, 'the button can still be squeezed by a long building name')
+      .toMatch(/flex:\s*0\s+0\s+auto/);
+    expect(body, 'the price can still be broken across lines')
+      .toMatch(/white-space:\s*nowrap/);
+  });
+
+  it('KEEPS THE SHARE-THE-ROW CLASS OFF IT', () => {
+    // `.wf-acts` sets `flex: 1 1 0; min-width: 0` at two classes deep, so it
+    // beats anything `.wf-sel-row` says on its own. Fixing this by adding
+    // more CSS would leave the collision in place and the next row to reuse
+    // the class would hit it again.
+    const acts = ruleBody(css, '.wf-row.wf-acts .tt-btn');
+    expect(acts, 'the class this collided with is gone — check this still applies')
+      .toMatch(/min-width:\s*0/);
+    const row = /<div className="wf-row([^"]*)wf-sel-row([^"]*)"/.exec(jsx);
+    expect(row, 'the selected-building row is gone or was renamed').toBeTruthy();
+    expect(`${row[1]}${row[2]}`, 'the row carries the share-the-row class again')
+      .not.toMatch(/wf-acts/);
+  });
+
+  it('puts the refusal where the button was, so the row does not jump', () => {
+    // Tapping from an upgradeable building to a capped one swaps the button
+    // for a sentence. Left-aligning one and right-aligning the other moves
+    // the whole row under the thumb that is tapping through them.
+    expect(ruleBody(css, '.wf-sel-row .tt-btn')).toMatch(/margin-left:\s*auto/);
+    expect(ruleBody(css, '.wf-sel-row > span:not(.wf-edit-what)'),
+      'the blocked reason does not sit where the button does')
+      .toMatch(/margin-left:\s*auto/);
+  });
+});
