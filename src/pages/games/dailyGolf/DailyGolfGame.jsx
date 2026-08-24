@@ -24,6 +24,7 @@ import './css/DailyGolf.css';
 import { CLUBS, updateFlying, updateRolling, checkCup, autoSelectClub } from './utils/physics';
 import { windArrow, chipClass, holeYards, shiftDate, roundWord, coinsForDiff, GOLF_FUN_DAILY_COIN_CAP,
 } from './utils/scoring';
+import { scoreLabel, scoreToneClass, toParText } from '../../../utils/golf/scoreText';
 import { saveProgress, loadProgress, clearProgress } from './utils/persistence';
 import { makeBallPhaseHandler } from './utils/ballPhase';
 import LoadingDots from '../../../components/LoadingDots';
@@ -118,7 +119,7 @@ export default function DailyGolfGame({ startInFun = false }) {
     const totalPar = holesArr.reduce((a, h) => a + h.par, 0);
     const total    = holeStrokesArr.reduce((a, b) => a + b, 0);
     const rel      = total - totalPar;
-    const relStr   = rel === 0 ? 'E' : rel > 0 ? `+${rel}` : `${rel}`;
+    const relStr   = toParText(rel);
     const emojis   = holeStrokesArr.map((s, i) => {
       const d = s - (holesArr[i]?.par ?? 3);
       return d <= -2 ? '🦅' : d === -1 ? '🐦' : d === 0 ? '⛳' : d === 1 ? '🟠' : '🔴';
@@ -792,7 +793,7 @@ export default function DailyGolfGame({ startInFun = false }) {
     const total  = holeStrokes.reduce((a, b) => a + b, 0);
     const par    = todayHoles.reduce((a, h) => a + h.par, 0);
     const rel    = total - par;
-    const relStr = rel === 0 ? 'Even' : rel > 0 ? `+${rel}` : `${rel}`;
+    const relStr = toParText(rel, 'Even');
     return (
       <div className="dg-screen">
         <div className="dg-header">
@@ -806,7 +807,7 @@ export default function DailyGolfGame({ startInFun = false }) {
               {isFunRef.current ? 'For Fun Complete'
                 : isPracticeRef.current ? 'Practice Complete' : 'Course Complete'}
             </div>
-            <div className={`dg-big-score ${rel < 0 ? 'under' : rel === 0 ? 'even' : 'over'}`}>{relStr}</div>
+            <div className={`dg-big-score ${scoreToneClass(rel)}`}>{relStr}</div>
             <div className="dg-big-rel">{total} strokes · par {par}</div>
             <div className="dg-celebration-word">{roundWord(rel)}</div>
             <div className="dg-hole-scores">
@@ -901,8 +902,8 @@ export default function DailyGolfGame({ startInFun = false }) {
         const completedPar     = todayHoles.slice(0, uiHoleIdx).reduce((a, h) => a + h.par, 0);
         const completedStrokes = holeStrokes.reduce((a, b) => a + b, 0);
         const diff = completedStrokes - completedPar;
-        const relStr = diff === 0 ? 'E' : diff > 0 ? `+${diff}` : `${diff}`;
-        const relCls = diff < 0 ? 'under' : diff === 0 ? 'even' : 'over';
+        const relStr = toParText(diff);
+        const relCls = scoreToneClass(diff);
         return (
           <div className="dg-score-strip">
             <div className="dg-hud-shots">
@@ -1004,10 +1005,8 @@ export default function DailyGolfGame({ startInFun = false }) {
 
       {showHoleResult && hole && (() => {
         const diff  = uiStrokes - hole.par;
-        const label = diff <= -4 ? 'Condor' : diff === -3 ? 'Albatross' : diff === -2 ? 'Eagle'
-                    : diff === -1 ? 'Birdie' : diff === 0 ? 'Par'
-                    : diff === 1 ? 'Bogey' : diff === 2 ? 'Double Bogey' : `+${diff}`;
-        const cls   = diff < 0 ? 'under' : diff === 0 ? 'even' : 'over';
+        const label = scoreLabel(diff);
+        const cls   = scoreToneClass(diff);
         return (
           <div className="dg-modal-overlay">
             <div className="dg-modal">

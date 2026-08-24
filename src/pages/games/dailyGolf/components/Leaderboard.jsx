@@ -10,6 +10,7 @@ import { auth, db } from '../../../../firebase';
 import PlayerAvatar from '../../../../components/PlayerAvatar';
 import LoadingDots from '../../../../components/LoadingDots';
 import { isAdmin, adminSetUserName } from '../../../../utils/social/admin';
+import { toParText, scoreToneClass } from '../../../../utils/golf/scoreText';
 import { sendFriendRequest, listenFriendUids, listenOutgoingRequests } from '../../../../utils/social/friends';
 import { setDailyGolfComment } from '../../../../utils/golf/dailyGolf';
 import { tagBadgeLabel } from '../../../../utils/economy/customTag';
@@ -158,7 +159,7 @@ export default function Leaderboard({ entries, myUid, loaded, todayHoles }) {
         <p className="dg-lb-empty">No friends on the board yet — add some from the Global tab!</p>
       )}
       {shown.map((e, i) => {
-        const rel = e.scoreToPar === 0 ? 'E' : e.scoreToPar > 0 ? `+${e.scoreToPar}` : `${e.scoreToPar}`;
+        const rel = toParText(e.scoreToPar);
         const isMe       = e.uid === myUid;
         const isFriend   = friendUids.includes(e.uid);
         const isPending  = pendingUids.includes(e.uid);
@@ -227,7 +228,7 @@ export default function Leaderboard({ entries, myUid, loaded, todayHoles }) {
                 </button>
               )}
               <span className="dg-lb-strokes">{e.totalStrokes}</span>
-              <span className={`dg-lb-rel ${e.scoreToPar < 0 ? 'under' : e.scoreToPar === 0 ? 'even' : 'over'}`}>
+              <span className={`dg-lb-rel ${scoreToneClass(e.scoreToPar)}`}>
                 {rel}
               </span>
               <span className="dg-lb-chevron">{isExpanded ? '▲' : '▼'}</span>

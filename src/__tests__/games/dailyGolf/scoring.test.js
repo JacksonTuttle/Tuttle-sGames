@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  chipClass, scoreLabel, holeYards, shiftDate, roundWord, windArrow, coinsForDiff,
+  chipClass, holeYards, shiftDate, roundWord, windArrow, coinsForDiff,
   MAX_HOLE_COINS,
 } from '../../../pages/games/dailyGolf/utils/scoring';
 import fs from 'fs';
@@ -20,18 +20,7 @@ describe('chipClass', () => {
   });
 });
 
-describe('scoreLabel', () => {
-  it('matches the tour vocabulary', () => {
-    expect(scoreLabel(-4)).toBe('Condor');
-    expect(scoreLabel(-3)).toBe('Albatross');
-    expect(scoreLabel(-2)).toBe('Eagle');
-    expect(scoreLabel(-1)).toBe('Birdie');
-    expect(scoreLabel(0)).toBe('Par');
-    expect(scoreLabel(1)).toBe('Bogey');
-    expect(scoreLabel(2)).toBe('Double Bogey');
-    expect(scoreLabel(5)).toBe('+5');
-  });
-});
+// scoreLabel moved to src/utils/golf/scoreText.js — see scoreText.test.js.
 
 describe('coinsForDiff', () => {
   it('pays Par, Birdie, Eagle, and Albatross-or-better', () => {

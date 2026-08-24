@@ -11,8 +11,9 @@
  * or null (informational, never crowned).
  */
 import { formatPlaytime } from './format';
+import { toParText } from './golf/scoreText';
 
-const toPar = (n) => (n === 0 ? 'E' : n > 0 ? `+${n}` : String(n));
+const toPar = toParText;
 
 /**
  * Placement-scored games folded into the overall record, in section order,

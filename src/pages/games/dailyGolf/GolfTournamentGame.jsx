@@ -40,9 +40,10 @@ import {
 import {
   fetchRound, fetchMyCard, todayStr, tournamentIdFor, prizeOwed,
 } from '../../../utils/golf/golfTournamentStore';
+import { toParText } from '../../../utils/golf/scoreText';
 import './css/DailyGolf.css';
 
-const rel = (n) => (n === 0 ? 'E' : n > 0 ? `+${n}` : `${n}`);
+const rel = toParText;
 
 /**
  * One line of the payout list.

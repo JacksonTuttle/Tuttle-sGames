@@ -4,7 +4,7 @@ import {
   evaluatePerfectPairs, evaluate21Plus3, createShoe, createInitialTable,
   dealRound, applyPlayerAction, advanceAfterAction, runDealerTurn,
   startBettingPhase, sitDown, standUp, placeBet, joinQueue, leaveQueue,
-  placeInsurance, resolveInsurancePhase, sweepStaleSeats, SEAT_PRESENCE_STALE_MS,
+  placeInsurance, insuranceStake, resolveInsurancePhase, sweepStaleSeats, SEAT_PRESENCE_STALE_MS,
   bustLossForSeat, NUM_SEATS, BET_DENOMINATIONS, seatsToSettle,
 } from '../../../pages/games/blackjack/utils/gameLogic';
 
@@ -290,10 +290,10 @@ describe('bustLossForSeat', () => {
 });
 
 describe('insurance', () => {
-  function tableShowingAce() {
+  function tableShowingAce(bet = 10, sideBets = {}) {
     let table = createInitialTable();
     table = sitDown(table, 0, 'uid1', 'Alice');
-    table = placeBet(table, 0, 10, {});
+    table = placeBet(table, 0, bet, sideBets);
     table = { ...table, bettingEndsAt: 0 };
     table = dealRound(table);
     // Force the dealer's up-card to an Ace so the insurance window opens,
@@ -323,6 +323,79 @@ describe('insurance', () => {
     expect(table.seats[0].sideBets.insurance).toBe(0);
     expect(table.seats[0].sideBets.insuranceOptIn).toBe(false);
     expect(table.seats[0].sideBets.insuranceDecided).toBe(true);
+  });
+
+  /**
+   * ── THE FOUR PLACES THAT HAVE TO AGREE ────────────────────────────────────
+   *
+   * What insurance costs was written out as `Math.floor(bet / 2)` in four
+   * places doing four different jobs: the affordability check inside
+   * BlackjackTable's transaction, the number printed on the Insurance button,
+   * the stake dealRound records for a seat that opted in early, and the stake
+   * placeInsurance records at the prompt. Only the last two are what the player
+   * is actually charged — settleRound reads `sideBets.insurance` — so drift
+   * between them is not a crash and not a red test. It is a button quoting one
+   * number, a gate admitting another, and a seat staking a third.
+   *
+   * They now all call insuranceStake. These tests use an ODD bet, because that
+   * is the only input that can tell the four apart: `bet / 2` and `Math.round`
+   * both look identical on every even bet the chip denominations make easy to
+   * reach, and 25 is one tap.
+   */
+  /**
+   * A REAL deal with an Ace showing, stacked rather than forced.
+   *
+   * tableShowingAce above overwrites `dealer.cards[0]` AFTER dealRound has
+   * finished, which is fine for the tests that only need the insurance phase to
+   * be open — but it means dealRound itself computed `dealerHasAce` from
+   * whatever was actually dealt, and so the early-opt-in line inside it never
+   * runs. The first version of the test below used that helper and read a stake
+   * of 0 while asserting 12: the line it was aimed at had not executed.
+   *
+   * `draw()` pops from the END of the shoe, and with one seated player the
+   * order is seat's first card, dealer's up-card, seat's second, dealer's hole.
+   * So the last four entries are laid out in reverse of that. The rest of the
+   * shoe stays full-size, because a shoe under RESHUFFLE_THRESHOLD is replaced
+   * wholesale and the stacking would be thrown away.
+   */
+  function dealtWithAceUp(bet, sideBets) {
+    let table = createInitialTable();
+    table = sitDown(table, 0, 'uid1', 'Alice');
+    table = placeBet(table, 0, bet, sideBets);
+    const shoe = createShoe();
+    // Popped last → first: player 9, dealer A, player 7, dealer hole 9.
+    shoe.splice(-4, 4, card('9'), card('7'), card('A'), card('9'));
+    table = { ...table, shoe, bettingEndsAt: 0 };
+    return dealRound(table);
+  }
+
+  it('CHARGES THE SAME HALF-BET WHETHER TAKEN EARLY OR AT THE PROMPT', () => {
+    // 25 insures for 12, not 12.5 and not 13.
+    const optedIn = dealtWithAceUp(25, { insuranceOptIn: true });
+    const atPrompt = placeInsurance(tableShowingAce(25), 0, true);
+
+    // Guard first: if the deal did not put an Ace up, dealRound's insurance
+    // line never ran and everything below is vacuous.
+    expect(optedIn.dealer.cards[0].value, 'the stacked shoe did not deal an Ace up')
+      .toBe('A');
+    expect(optedIn.phase, 'no Ace showing means no insurance window').toBe('insurance');
+
+    expect(atPrompt.seats[0].sideBets.insurance).toBe(12);
+    expect(optedIn.seats[0].sideBets.insurance,
+      'the early opt-in staked a different amount than the prompt does')
+      .toBe(atPrompt.seats[0].sideBets.insurance);
+  });
+
+  it('quotes the button and gates the check on that same number', () => {
+    // BlackjackTable computes both of these with insuranceStake and nothing
+    // else, so this is the contract those two lines depend on. A whole-coin
+    // stake also matters on its own: a fractional side bet would reach
+    // Firestore and settle into a fractional balance.
+    expect(insuranceStake(25)).toBe(12);
+    expect(Number.isInteger(insuranceStake(25))).toBe(true);
+    expect(insuranceStake(1)).toBe(0);
+    expect(insuranceStake(0)).toBe(0);
+    expect(insuranceStake(undefined), 'a seat with no bet must not stake NaN').toBe(0);
   });
 
   it('moves to playerTurns once the insurance window resolves (no dealer blackjack)', () => {

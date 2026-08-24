@@ -20,12 +20,9 @@ export function chipClass(strokes, par) {
   return 'double';
 }
 
-/** Hole-result label shown on the end-of-hole popup. */
-export function scoreLabel(diff) {
-  return diff <= -4 ? 'Condor' : diff === -3 ? 'Albatross' : diff === -2 ? 'Eagle'
-       : diff === -1 ? 'Birdie' : diff === 0 ? 'Par'
-       : diff === 1 ? 'Bogey' : diff === 2 ? 'Double Bogey' : `+${diff}`;
-}
+/* scoreLabel moved to src/utils/golf/scoreText.js. It lived here, was tested
+ * here, and was imported by nobody: both games wrote the same ternary out by
+ * hand instead. See that file's header. */
 
 /** Coins awarded for a hole result, Par or better — officially-scored
  *  rounds only (not practice). Albatross-or-better (incl. Condor) all pay

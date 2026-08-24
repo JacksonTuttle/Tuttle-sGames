@@ -19,7 +19,7 @@ import { settleRoundPayouts } from './utils/settle';
 import {
   createInitialTable, dealRound, applyPlayerAction, advanceAfterAction,
   runDealerTurn, startBettingPhase, sitDown, standUp, placeBet, handValue,
-  placeInsurance, resolveInsurancePhase, joinQueue, leaveQueue, sweepStaleSeats,
+  placeInsurance, insuranceStake, resolveInsurancePhase, joinQueue, leaveQueue, sweepStaleSeats,
   bustLossForSeat, stakeForSeat, chipPiles, BET_DENOMINATIONS, NUM_SEATS,
 } from './utils/gameLogic';
 import '../golf/css/Golf.css';
@@ -445,7 +445,7 @@ export default function BlackjackTable() {
         if (takeInsurance) {
           const userSnap = await tx.get(userRef);
           const coins = userSnap.exists() && typeof userSnap.data().coins === 'number' ? userSnap.data().coins : STARTING_COINS;
-          const cost = Math.floor(t.seats[seatIndex].bet / 2);
+          const cost = insuranceStake(t.seats[seatIndex].bet);
           if (coins < cost) return;
         }
         tx.set(TABLE_REF, placeInsurance(t, seatIndex, takeInsurance));
@@ -671,7 +671,7 @@ export default function BlackjackTable() {
   // means queueing — the button says so rather than promising a seat.
   const canSitNow = hasOpenSeat && table.phase === 'betting';
 
-  const insuranceCost = mySeat ? Math.floor(mySeat.bet / 2) : 0;
+  const insuranceCost = mySeat ? insuranceStake(mySeat.bet) : 0;
   const showInsurancePrompt = table.phase === 'insurance' && mySeat
     && mySeat.hands.length > 0 && !mySeat.sideBets.insuranceDecided;
 

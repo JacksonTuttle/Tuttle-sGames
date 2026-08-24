@@ -29,6 +29,7 @@ import { playGolfHitSound, playGolfSplashSound, playGolfCupSound, playGolfWallSo
 import './css/DailyGolf.css';
 import { CLUBS, updateFlying, updateRolling, checkCup, autoSelectClub } from './utils/physics';
 import { windArrow, chipClass, holeYards, roundWord, coinsForDiff, shiftWeek } from './utils/scoring';
+import { scoreLabel, scoreToneClass, toParText } from '../../../utils/golf/scoreText';
 import { saveProgress, loadProgress, clearProgress, roundSaveKey } from './utils/persistence';
 import { makeBallPhaseHandler } from './utils/ballPhase';
 import { roundFinishPlan } from './utils/roundFinish';
@@ -215,7 +216,7 @@ export default function WeeklyGolfGame({ tour = null, onLeave = null }) {
     const totalPar = holesArr.reduce((a, h) => a + h.par, 0);
     const total    = holeStrokesArr.reduce((a, b) => a + b, 0);
     const rel      = total - totalPar;
-    const relStr   = rel === 0 ? 'E' : rel > 0 ? `+${rel}` : `${rel}`;
+    const relStr   = toParText(rel);
     const emojis   = holeStrokesArr.map((s, i) => {
       const d = s - (holesArr[i]?.par ?? 3);
       return d <= -2 ? '🦅' : d === -1 ? '🐦' : d === 0 ? '⛳' : d === 1 ? '🟠' : '🔴';
@@ -774,7 +775,7 @@ export default function WeeklyGolfGame({ tour = null, onLeave = null }) {
             <div style={{ fontSize: '0.78rem', color: 'rgba(255,255,255,0.5)', marginBottom: 12 }}>
               Unlimited attempts all week — only your best round counts.
               Weekly podium pays 🥇 {WEEKLY_PLACEMENT_COINS[1].toLocaleString()} ·{' '}🥈 {WEEKLY_PLACEMENT_COINS[2].toLocaleString()} ·{' '}🥉 {WEEKLY_PLACEMENT_COINS[3].toLocaleString()} coins.
-              {myBest && <> Your best: <strong style={{ color: '#4ade80' }}>{myBest.totalStrokes}</strong> ({myBest.scoreToPar === 0 ? 'E' : myBest.scoreToPar > 0 ? `+${myBest.scoreToPar}` : myBest.scoreToPar})</>}
+              {myBest && <> Your best: <strong style={{ color: '#4ade80' }}>{myBest.totalStrokes}</strong> ({toParText(myBest.scoreToPar)})</>}
             </div>
             {weekHoles.map((h, i) => (
               <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '7px 0', borderBottom: i < weekHoles.length - 1 ? '1px solid rgba(255,255,255,0.06)' : 'none' }}>
@@ -847,7 +848,7 @@ export default function WeeklyGolfGame({ tour = null, onLeave = null }) {
     const total  = holeStrokes.reduce((a, b) => a + b, 0);
     const par    = weekHoles.reduce((a, h) => a + h.par, 0);
     const rel    = total - par;
-    const relStr = rel === 0 ? 'Even' : rel > 0 ? `+${rel}` : `${rel}`;
+    const relStr = toParText(rel, 'Even');
     /**
      * ATTEMPTS LEFT IS ONLY KNOWN ONCE THE CARD IS POSTED — the count comes
      * back from the write. Offering "Play Again · 2 attempts left" while that
@@ -867,7 +868,7 @@ export default function WeeklyGolfGame({ tour = null, onLeave = null }) {
         <div className="dg-scroll">
           <div className="dg-result-card">
             <div className="dg-result-title">Round Complete</div>
-            <div className={`dg-big-score ${rel < 0 ? 'under' : rel === 0 ? 'even' : 'over'}`}>{relStr}</div>
+            <div className={`dg-big-score ${scoreToneClass(rel)}`}>{relStr}</div>
             <div className="dg-big-rel">{total} strokes · par {par}</div>
             <div className="dg-celebration-word">{roundWord(rel)}</div>
             <div className="dg-hole-scores">
@@ -959,8 +960,8 @@ export default function WeeklyGolfGame({ tour = null, onLeave = null }) {
         const completedPar     = weekHoles.slice(0, uiHoleIdx).reduce((a, h) => a + h.par, 0);
         const completedStrokes = holeStrokes.reduce((a, b) => a + b, 0);
         const diff = completedStrokes - completedPar;
-        const relStr = diff === 0 ? 'E' : diff > 0 ? `+${diff}` : `${diff}`;
-        const relCls = diff < 0 ? 'under' : diff === 0 ? 'even' : 'over';
+        const relStr = toParText(diff);
+        const relCls = scoreToneClass(diff);
         return (
           <div className="dg-score-strip">
             <div className="dg-hud-shots">
@@ -1062,10 +1063,8 @@ export default function WeeklyGolfGame({ tour = null, onLeave = null }) {
 
       {showHoleResult && hole && (() => {
         const diff  = uiStrokes - hole.par;
-        const label = diff <= -4 ? 'Condor' : diff === -3 ? 'Albatross' : diff === -2 ? 'Eagle'
-                    : diff === -1 ? 'Birdie' : diff === 0 ? 'Par'
-                    : diff === 1 ? 'Bogey' : diff === 2 ? 'Double Bogey' : `+${diff}`;
-        const cls   = diff < 0 ? 'under' : diff === 0 ? 'even' : 'over';
+        const label = scoreLabel(diff);
+        const cls   = scoreToneClass(diff);
         return (
           <div className="dg-modal-overlay">
             <div className="dg-modal">

@@ -135,6 +135,34 @@ export function evaluate21Plus3(playerCards, dealerUpcard) {
   return null;
 }
 
+/**
+ * What insurance costs: half the main bet, rounded DOWN.
+ *
+ * ── WHY THIS IS A FUNCTION AND NOT FOUR `Math.floor(bet / 2)`s ──────────────
+ *
+ * It was four, and they are four DIFFERENT JOBS that have to produce the same
+ * number or the table lies to somebody:
+ *
+ *   BlackjackTable  — the affordability check inside the transaction: "do you
+ *                     have this much?"
+ *   BlackjackTable  — the number printed on the Insurance button.
+ *   dealInitial     — the stake recorded when a seat opted in ahead of time.
+ *   placeInsurance  — the stake recorded when they take it at the prompt.
+ *
+ * Only the last two are what the player is actually charged (settleRound reads
+ * `sideBets.insurance`, so the payout follows whatever those wrote). The first
+ * two are a gate and a label. Drift between them is not a crash and not a
+ * failing test — it is a button that says 50, a check that lets 50 through, and
+ * a seat that quietly staked something else. The odd-bet rounding is where that
+ * would start: a 25-coin bet insures for 12, and any one of the four written as
+ * `bet / 2` or `Math.round` puts 12.5 or 13 on one of those lines.
+ *
+ * One function means an odd bet cannot round two ways in the same round.
+ */
+export function insuranceStake(bet) {
+  return Math.floor((Number(bet) || 0) / 2);
+}
+
 // ── SEAT / TABLE FACTORIES ───────────────────────────────────────────────────
 
 function emptySideBets() {
@@ -435,7 +463,7 @@ export function dealRound(table) {
       const tp = evaluate21Plus3(cards, dealerUpcard);
       sideBetResults.twentyOnePlusThree = { result: tp?.result || null, payout: tp?.payout || 0, bet: seat.sideBets.twentyOnePlusThree };
     }
-    const insurance = dealerHasAce && seat.sideBets.insuranceOptIn ? Math.floor(seat.bet / 2) : 0;
+    const insurance = dealerHasAce && seat.sideBets.insuranceOptIn ? insuranceStake(seat.bet) : 0;
     const hands = isBlackjack(cards) ? [{ ...seat.hands[0], status: 'blackjack' }] : seat.hands;
     return { ...seat, hands, sideBetResults, sideBets: { ...seat.sideBets, insurance } };
   });
@@ -469,7 +497,7 @@ export function placeInsurance(table, seatIndex, takeInsurance) {
   if (table.phase !== 'insurance') return table;
   const seats = table.seats.map((s, i) => {
     if (i !== seatIndex || !s.hands.length) return s;
-    const insurance = takeInsurance ? Math.floor(s.bet / 2) : 0;
+    const insurance = takeInsurance ? insuranceStake(s.bet) : 0;
     return { ...s, sideBets: { ...s.sideBets, insurance, insuranceOptIn: takeInsurance, insuranceDecided: true } };
   });
   return { ...table, seats };
