@@ -33,7 +33,7 @@ vi.mock('../../firebase', () => ({
 // The two streams, driven by hand. `h.status` and `h.beta` are the live
 // callbacks, so a test can deliver a snapshot at the moment it chooses —
 // which is the whole point: the bug was about WHEN a value arrived.
-vi.mock('../../utils/admin', async (importOriginal) => {
+vi.mock('../../utils/social/admin', async (importOriginal) => {
   const real = await importOriginal();
   return {
     ...real,

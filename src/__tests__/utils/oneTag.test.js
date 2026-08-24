@@ -21,7 +21,7 @@ import fs from 'fs';
 const h = vi.hoisted(() => ({ user: {}, tags: {} }));
 
 vi.mock('../../firebase', () => ({ db: {}, auth: { currentUser: null } }));
-vi.mock('../../utils/guest', () => ({ isGuest: () => false }));
+vi.mock('../../utils/social/guest', () => ({ isGuest: () => false }));
 vi.mock('firebase/firestore', () => ({
   doc: (_db, col, id) => ({ path: `${col}/${id}`, col, id }),
   getDoc: async (ref) => {
@@ -38,8 +38,8 @@ vi.mock('firebase/firestore', () => ({
   serverTimestamp: () => ({ __ts: true }),
 }));
 
-const shop = await import('../../utils/shop');
-const { requestCustomTag } = await import('../../utils/customTag');
+const shop = await import('../../utils/economy/shop');
+const { requestCustomTag } = await import('../../utils/economy/customTag');
 const rules = fs.readFileSync('firestore.rules', 'utf8');
 
 const CATALOGUE_TAG = shop.SHOP_ITEMS.find(i => i.type === 'tag');
@@ -121,7 +121,7 @@ describe('the rule enforces the half it can reach', () => {
   });
 
   it('is honest in writing about the half it cannot', () => {
-    const src = fs.readFileSync('src/utils/shop.js', 'utf8');
+    const src = fs.readFileSync('src/utils/economy/shop.js', 'utf8');
     expect(src).toMatch(/no way to pattern-match a list/);
   });
 });

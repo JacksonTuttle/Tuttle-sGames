@@ -24,8 +24,8 @@
 import { describe, it, expect } from 'vitest';
 import { render } from '@testing-library/react';
 import Turtle from '../../components/Turtle';
-import { colorById, SHELL_COLORS, PATTERNS, ALL_COLORS, ALL_PATTERNS } from '../../utils/turtle';
-import { RARE_COSMETICS } from '../../utils/turtleRewards';
+import { colorById, SHELL_COLORS, PATTERNS, ALL_COLORS, ALL_PATTERNS } from '../../utils/turtle/turtle';
+import { RARE_COSMETICS } from '../../utils/turtle/turtleRewards';
 
 /** Every colour actually painted in the drawing, lowercased. */
 const inkOf = (node) => {

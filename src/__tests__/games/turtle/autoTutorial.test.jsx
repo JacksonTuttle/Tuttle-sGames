@@ -25,14 +25,14 @@ vi.mock('react-router-dom', () => ({ useNavigate: () => () => {} }));
 vi.mock('../../../firebase', () => ({
   db: {}, auth: { currentUser: { uid: 'me', displayName: 'Me', email: 'me@x.com' } },
 }));
-vi.mock('../../../utils/guest', () => ({ isGuest: () => h.guest, can: () => true }));
-vi.mock('../../../utils/admin', async (io) => ({ ...(await io()), isAdmin: () => false }));
-vi.mock('../../../utils/friends', () => ({ setActiveGame: vi.fn(), clearActiveGame: vi.fn() }));
-vi.mock('../../../utils/coins', async (io) => ({
+vi.mock('../../../utils/social/guest', () => ({ isGuest: () => h.guest, can: () => true }));
+vi.mock('../../../utils/social/admin', async (io) => ({ ...(await io()), isAdmin: () => false }));
+vi.mock('../../../utils/social/friends', () => ({ setActiveGame: vi.fn(), clearActiveGame: vi.fn() }));
+vi.mock('../../../utils/economy/coins', async (io) => ({
   ...(await io()),
   listenUserCoins: (uid, cb) => { cb({ coins: h.coins }); return () => {}; },
 }));
-vi.mock('../../../utils/turtle', async (io) => {
+vi.mock('../../../utils/turtle/turtle', async (io) => {
   const real = await io();
   return {
     ...real,

@@ -5,7 +5,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import { statsSections, perGameRows, overallRecord, compareSections, statsHeadline } from '../../utils/statsView';
-import { currentDailyStreak } from '../../utils/coins';
+import { currentDailyStreak } from '../../utils/economy/coins';
 
 const mkStats = (over = {}) => ({
   winStreak: 3,

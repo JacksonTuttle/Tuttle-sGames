@@ -33,12 +33,12 @@ const {
   LOOT_TIERS, GOD_CHANCE, GOD_TIER_ID, GOD_IDS, GOD_VALUE,
   DARK_MATTER_IDS,
   rollsGod, rollLootBox, lootItemPool, rollLuckyDrop, tierById,
-} = await import('../../utils/lootBox');
+} = await import('../../utils/economy/lootBox');
 const {
   GOD_ITEMS, LOOT_ITEMS, LOOT_RARITY_COUNTS, LOOT_RARITY_ORDER,
   isEternal, isDarkMatter, isGod,
-} = await import('../../utils/lootItems');
-const { SHOP_ITEMS, RARITY_TIERS, itemRarity } = await import('../../utils/shop');
+} = await import('../../utils/economy/lootItems');
+const { SHOP_ITEMS, RARITY_TIERS, itemRarity } = await import('../../utils/economy/shop');
 
 const rules = fs.readFileSync('firestore.rules', 'utf8');
 const css = fs.readFileSync('src/index.css', 'utf8');
@@ -211,7 +211,7 @@ describe('the write that grants it', () => {
     // Half a set arriving alone is a state nobody could undo.
     expect(fn.slice(0, 900)).toContain('newInv.size() == oldInv.size() + 2');
     expect(fn.slice(0, 900)).toContain('newInv.hasAll(godIds())');
-    const box = fs.readFileSync('src/utils/lootBox.js', 'utf8');
+    const box = fs.readFileSync('src/utils/economy/lootBox.js', 'utf8');
     expect(box).toContain("if (result.kind === 'god') update.inventory = arrayUnion(...GOD_IDS);");
   });
 

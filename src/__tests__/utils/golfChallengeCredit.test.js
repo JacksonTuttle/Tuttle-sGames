@@ -18,12 +18,12 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 const h = vi.hoisted(() => ({ bumps: [], today: '2026-08-22' }));
 
-vi.mock('../../utils/challengeProgress', () => ({
+vi.mock('../../utils/daily/challengeProgress', () => ({
   bumpChallenge: (uid, metric, amount) => { h.bumps.push({ uid, metric, amount }); },
 }));
-vi.mock('../../utils/dailyGolf', () => ({ todayDateStr: () => h.today }));
+vi.mock('../../utils/golf/dailyGolf', () => ({ todayDateStr: () => h.today }));
 
-const hooks = await import('../../utils/challengeHooks');
+const hooks = await import('../../utils/daily/challengeHooks');
 const { roundFinishPlan } = await import('../../pages/games/dailyGolf/utils/roundFinish');
 
 const rounds = () => h.bumps.filter(b => b.metric === 'golfRounds')

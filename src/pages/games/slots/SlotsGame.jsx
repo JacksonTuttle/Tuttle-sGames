@@ -10,11 +10,11 @@ import { useNavigate } from 'react-router-dom';
 import { auth } from '../../../firebase';
 import RulesButton from '../../../components/RulesButton';
 import { SlotsRules } from './SlotsHowToPlay';
-import { listenUserCoins, STARTING_COINS } from '../../../utils/coins';
-import { settleSlotsSpin } from '../../../utils/slots';
-import { logCoins } from '../../../utils/coinLog';
-import { listenSlotsJackpot, growSlotsJackpotIfNeeded, fetchSlotsJackpot, settleSlotsJackpotWin, JACKPOT_BASE } from '../../../utils/slotsJackpot';
-import { setActiveGame, clearActiveGame } from '../../../utils/friends';
+import { listenUserCoins, STARTING_COINS } from '../../../utils/economy/coins';
+import { settleSlotsSpin } from '../../../utils/casino/slots';
+import { logCoins } from '../../../utils/economy/coinLog';
+import { listenSlotsJackpot, growSlotsJackpotIfNeeded, fetchSlotsJackpot, settleSlotsJackpotWin, JACKPOT_BASE } from '../../../utils/casino/slotsJackpot';
+import { setActiveGame, clearActiveGame } from '../../../utils/social/friends';
 import { playCardDrawSound, playBJWinSound, playBJLoseSound, playWinSound, playTurnChime } from '../../../utils/sound';
 import {
   SYMBOLS, PAYTABLE, PAYLINES, BET_OPTIONS, NUM_REELS, MAX_WIN_MULT,
@@ -23,7 +23,7 @@ import {
   spinReelsBoosted, spinReelsForcedBonus, spinReelsForcedCoins, resolveJackpotTier,
   spinReelsForcedJackpot, FREE_SPIN_JACKPOT_MULT, FREE_SPIN_WIN_WORD,
 } from './utils/gameLogic';
-import { isAdmin } from '../../../utils/admin';
+import { isAdmin } from '../../../utils/social/admin';
 import BonusPickOverlay from './components/BonusPickOverlay';
 import '../golf/css/Golf.css';
 import './css/Slots.css';

@@ -28,14 +28,14 @@ import { describe, it, expect, vi } from 'vitest';
 import fs from 'fs';
 
 vi.mock('../../firebase', () => ({ db: {}, auth: { currentUser: null } }));
-vi.mock('../../utils/guest', () => ({ isGuest: () => false }));
-vi.mock('../../utils/coinLog', () => ({ logCoins: () => Promise.resolve(true) }));
+vi.mock('../../utils/social/guest', () => ({ isGuest: () => false }));
+vi.mock('../../utils/economy/coinLog', () => ({ logCoins: () => Promise.resolve(true) }));
 vi.mock('firebase/firestore', () => ({
   doc: () => ({}), collection: () => ({}), getDoc: vi.fn(), writeBatch: vi.fn(),
   increment: vi.fn(), arrayUnion: vi.fn(), arrayRemove: vi.fn(), onSnapshot: vi.fn(),
 }));
 
-const { SHOP_ITEMS, EQUIP_SLOTS, TYPE_LABELS } = await import('../../utils/shop');
+const { SHOP_ITEMS, EQUIP_SLOTS, TYPE_LABELS } = await import('../../utils/economy/shop');
 
 const rules = fs.readFileSync('firestore.rules', 'utf8');
 

@@ -75,13 +75,13 @@ vi.mock('firebase/firestore', () => {
   };
 });
 vi.mock('../../../firebase', () => ({ db: {} }));
-vi.mock('../../../utils/guest', () => ({ isGuest: () => false }));
-vi.mock('../../../utils/coinLog', () => ({ logCoins: (x) => w.logs.push(x) }));
+vi.mock('../../../utils/social/guest', () => ({ isGuest: () => false }));
+vi.mock('../../../utils/economy/coinLog', () => ({ logCoins: (x) => w.logs.push(x) }));
 
-const S = await import('../../../utils/baseStore');
-const B = await import('../../../utils/base');
-const R = await import('../../../utils/raid');
-const A = await import('../../../utils/aiBases');
+const S = await import('../../../utils/warfare/baseStore');
+const B = await import('../../../utils/warfare/base');
+const R = await import('../../../utils/warfare/raid');
+const A = await import('../../../utils/warfare/aiBases');
 
 /** A base with its Headquarters at `level` and nothing else in the way. */
 const at = (level, extra = {}) => ({

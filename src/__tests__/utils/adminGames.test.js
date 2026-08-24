@@ -30,7 +30,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import fs from 'fs';
-import { ADMIN_GAMES, ADMIN_GAME_KEYS, GAME_STATUSES } from '../../utils/admin';
+import { ADMIN_GAMES, ADMIN_GAME_KEYS, GAME_STATUSES } from '../../utils/social/admin';
 
 const read = (p) => fs.readFileSync(p, 'utf8');
 
@@ -101,7 +101,7 @@ describe('the admin can switch every game the app gates', () => {
     // The default has to be restrictive, or a game half-built on main is a
     // game everybody can find. Warfare was right about this and wrong about
     // the switch; both halves are needed.
-    const admin = read('src/utils/admin.js');
+    const admin = read('src/utils/social/admin.js');
     const defaults = /const DEFAULT_STATUS = \{([^}]*)\}/.exec(admin);
     expect(defaults, 'DEFAULT_STATUS is gone or was renamed').toBeTruthy();
     const loose = [...defaults[1].matchAll(/(\w+):\s*'([\w-]+)'/g)]

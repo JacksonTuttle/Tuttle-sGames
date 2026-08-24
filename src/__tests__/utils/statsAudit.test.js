@@ -11,7 +11,7 @@ import fs from 'fs';
 import {
   tallyTruePlacements, comparePlacements, buildPlacementRepair, reachableFromByUid,
   AUDITED_GAMES,
-} from '../../utils/statsAudit';
+} from '../../utils/economy/statsAudit';
 
 const golf = { periodField: 'date', valueField: 'totalStrokes', direction: 'asc' };
 const hunt = { periodField: 'date', valueField: 'points', direction: 'desc' };
@@ -386,10 +386,10 @@ describe('AUDITED_GAMES lookbacks', () => {
     // will never reach it. Read the real numbers rather than trusting a
     // constant that was correct when it was written.
     const settlers = {
-      dailyGolf: ['src/utils/dailyGolf.js', 'settleDailyPlacements'],
-      weeklyGolf: ['src/utils/dailyGolf.js', 'settleWeeklyPlacements'],
-      dailyRacer: ['src/utils/dailyRacer.js', 'settleDailyRacerPlacements'],
-      dailyWordHunt: ['src/utils/dailyWordHunt.js', 'settleDailyWordHuntPlacements'],
+      dailyGolf: ['src/utils/golf/dailyGolf.js', 'settleDailyPlacements'],
+      weeklyGolf: ['src/utils/golf/dailyGolf.js', 'settleWeeklyPlacements'],
+      dailyRacer: ['src/utils/daily/dailyRacer.js', 'settleDailyRacerPlacements'],
+      dailyWordHunt: ['src/utils/daily/dailyWordHunt.js', 'settleDailyWordHuntPlacements'],
     };
     for (const game of AUDITED_GAMES) {
       const [file, fn] = settlers[game.key];

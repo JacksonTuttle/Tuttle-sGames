@@ -30,7 +30,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 const h = vi.hoisted(() => ({ user: {}, updates: [] }));
 
 vi.mock('../../firebase', () => ({ db: {} }));
-vi.mock('../../utils/coinLog', () => ({ logCoins: vi.fn() }));
+vi.mock('../../utils/economy/coinLog', () => ({ logCoins: vi.fn() }));
 vi.mock('firebase/firestore', () => ({
   doc: (db, col, id) => ({ col, id }),
   collection: () => ({}), query: () => ({}), where: () => ({}), orderBy: () => ({}),
@@ -45,9 +45,9 @@ vi.mock('firebase/firestore', () => ({
 }));
 
 const { placementLedgerFields, DAILY_PLACEMENT_CAP } =
-  await import('../../utils/placementLedger');
-const { gambDayNumber } = await import('../../utils/gamblingLedger');
-const { commitPlacements } = await import('../../utils/dailyGolf');
+  await import('../../utils/economy/placementLedger');
+const { gambDayNumber } = await import('../../utils/economy/gamblingLedger');
+const { commitPlacements } = await import('../../utils/golf/dailyGolf');
 
 const TODAY = gambDayNumber();
 const PAYOUTS = { 1: 5000, 2: 2500, 3: 1000 };

@@ -23,8 +23,8 @@ import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 
 vi.mock('../../firebase', () => ({ db: {}, auth: { currentUser: { uid: 'me' } } }));
-vi.mock('../../utils/guest', () => ({ isGuest: () => false }));
-vi.mock('../../utils/coinLog', () => ({ logCoins: () => Promise.resolve(true) }));
+vi.mock('../../utils/social/guest', () => ({ isGuest: () => false }));
+vi.mock('../../utils/economy/coinLog', () => ({ logCoins: () => Promise.resolve(true) }));
 vi.mock('firebase/firestore', () => ({
   doc: () => ({}), collection: () => ({}), query: () => ({}), where: () => ({}),
   limit: () => ({}), getDocs: async () => ({ forEach: () => {} }),
@@ -35,8 +35,8 @@ vi.mock('firebase/firestore', () => ({
 }));
 
 const { default: HuntTab } = await import('../../pages/games/turtle/HuntTab');
-const { SCENES } = await import('../../utils/turtleTour');
-const { todayKey } = await import('../../utils/tiger');
+const { SCENES } = await import('../../utils/turtle/turtleTour');
+const { todayKey } = await import('../../utils/turtle/tiger');
 
 /** A turtle who already owns a ranked-up tiger — the player who has questions. */
 const HUNTER = {

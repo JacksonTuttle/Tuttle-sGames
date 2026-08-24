@@ -10,13 +10,13 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { auth } from '../../../firebase';
-import { isAdmin } from '../../../utils/admin';
+import { isAdmin } from '../../../utils/social/admin';
 import { useMyPhotoURL } from '../../../hooks/useMyPhotoURL';
 import ConfirmModal from '../../../components/ConfirmModal';
 import RulesButton from '../../../components/RulesButton';
-import { setActiveGame, clearActiveGame } from '../../../utils/friends';
+import { setActiveGame, clearActiveGame } from '../../../utils/social/friends';
 import { standingLine } from '../../../utils/standings';
-import { fetchEquipped, fetchRetryState, spendRetryToken } from '../../../utils/shop';
+import { fetchEquipped, fetchRetryState, spendRetryToken } from '../../../utils/economy/shop';
 import { playRaceBeep, playRaceGo, playBJWinSound, playGolfWallSound, playRaceCrashSound } from '../../../utils/sound';
 import {
   todayDateStr, getDailyTrack,
@@ -24,11 +24,11 @@ import {
   listenRacerLeaderboard, listenRacerBestTimes, updateRacerBestIfImproved,
   settleDailyRacerPlacements, fetchTrackOverride, setTrackOverride,
   fetchRacerGhost, updateRacerGhostIfFaster, resetRacerGhost,
-} from '../../../utils/dailyRacer';
+} from '../../../utils/daily/dailyRacer';
 import { shiftDate } from '../dailyGolf/utils/scoring';
 import { TRACKS } from './utils/tracks';
 import { createRaceState, formatRaceTime, MAX_SPEED, sectorDurations } from './utils/physics';
-import { reportRacerRun } from '../../../utils/challengeHooks';
+import { reportRacerRun } from '../../../utils/daily/challengeHooks';
 import DailyRacerScene from './DailyRacerScene';
 import LoadingDots from '../../../components/LoadingDots';
 import RacerLeaderboard, { CommentBox } from './components/RacerLeaderboard';

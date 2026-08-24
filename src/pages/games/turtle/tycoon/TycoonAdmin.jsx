@@ -6,8 +6,8 @@
  * reason to change from every other line in the tycoon screen: it moves when
  * TESTING needs something, not when the game does.
  */
-import { ADMIN_ACTIONS, ADMIN_GROUPS, QUEST_SEED_ACTIONS } from '../../../../utils/turtleAdmin';
-import { GEAR_ADMIN_ACTIONS } from '../../../../utils/gearAdmin';
+import { ADMIN_ACTIONS, ADMIN_GROUPS, QUEST_SEED_ACTIONS } from '../../../../utils/turtle/turtleAdmin';
+import { GEAR_ADMIN_ACTIONS } from '../../../../utils/economy/gearAdmin';
 import { useState } from 'react';
 
 /**

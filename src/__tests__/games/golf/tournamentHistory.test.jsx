@@ -33,8 +33,8 @@ vi.mock('react-router-dom', () => ({ useNavigate: () => () => {} }));
 vi.mock('../../../firebase', () => ({
   db: {}, auth: { currentUser: { uid: 'me', displayName: 'Me', email: 'me@x.com' } },
 }));
-vi.mock('../../../utils/guest', async (io) => ({ ...(await io()), isGuest: () => false }));
-vi.mock('../../../utils/golfTournamentStore', async (io) => ({
+vi.mock('../../../utils/social/guest', async (io) => ({ ...(await io()), isGuest: () => false }));
+vi.mock('../../../utils/golf/golfTournamentStore', async (io) => ({
   ...(await io()),
   // EVERY tournament it reads is recorded. That list is the assertion.
   fetchRound: async (id, r) => {
@@ -47,7 +47,7 @@ vi.mock('../../../utils/golfTournamentStore', async (io) => ({
 }));
 
 const { default: Hub } = await import('../../../pages/games/dailyGolf/GolfTournamentGame');
-const T = await import('../../../utils/golfTournament');
+const T = await import('../../../utils/golf/golfTournament');
 
 const LIVE = T.addDays(T.KICKOFF, 6);
 const ONE_BACK = T.addDays(T.KICKOFF, 3);

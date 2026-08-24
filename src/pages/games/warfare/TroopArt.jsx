@@ -34,8 +34,8 @@
  * `state` is what the troop is doing, and it comes from the sim rather than
  * from a timer here: walking, hitting something, or floating if it flies.
  */
-import { LOOK } from '../../../utils/troopLooks';
-import { metalOf, shadeOf, at } from '../../../utils/tierLook';
+import { LOOK } from '../../../utils/warfare/troopLooks';
+import { metalOf, shadeOf, at } from '../../../utils/economy/tierLook';
 
 /** An eye, in the one place it is defined, because a face drawn twice is a
  *  face that ends up in two places. */

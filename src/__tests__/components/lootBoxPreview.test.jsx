@@ -25,7 +25,7 @@ vi.mock('../../pages/games/dailyGolf/scene/ballTexture', () => ({
 }));
 
 const { LootBoxPreview3D } = await import('../../components/ItemPreview');
-const { LOOT_TIERS } = await import('../../utils/lootBox');
+const { LOOT_TIERS } = await import('../../utils/economy/lootBox');
 
 describe('the box mesh', () => {
   it('builds a real box for every tier, not an icon', () => {

@@ -4,7 +4,7 @@ import { auth } from '../firebase';
 import PlayerAvatar from '../components/PlayerAvatar';
 import { shortName } from '../utils/format';
 import { useFriendStatus } from '../hooks/useFriendStatus';
-import { findUidByFriendCode, fetchUserProfiles, sendFriendRequest } from '../utils/friends';
+import { findUidByFriendCode, fetchUserProfiles, sendFriendRequest } from '../utils/social/friends';
 import './css/FriendsPage.css';
 
 // Landing page for a shared friend-code link (e.g. .../#/addfriend/ABC123) —

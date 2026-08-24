@@ -22,8 +22,8 @@ import { describe, it, expect, vi } from 'vitest';
 import { render } from '@testing-library/react';
 
 vi.mock('../../firebase', () => ({ db: {}, auth: { currentUser: { uid: 'me' } } }));
-vi.mock('../../utils/guest', () => ({ isGuest: () => false }));
-vi.mock('../../utils/coinLog', () => ({ logCoins: () => Promise.resolve(true) }));
+vi.mock('../../utils/social/guest', () => ({ isGuest: () => false }));
+vi.mock('../../utils/economy/coinLog', () => ({ logCoins: () => Promise.resolve(true) }));
 vi.mock('firebase/firestore', () => ({
   doc: () => ({}), collection: () => ({}), query: () => ({}), where: () => ({}),
   limit: () => ({}), getDocs: async () => ({ forEach: () => {} }),
@@ -34,7 +34,7 @@ vi.mock('firebase/firestore', () => ({
 }));
 
 const { default: HuntTab } = await import('../../pages/games/turtle/HuntTab');
-const turtle = await import('../../utils/turtle');
+const turtle = await import('../../utils/turtle/turtle');
 
 const show = (turtle) => {
   render(<HuntTab uid="me" turtle={turtle} coins={0} userDoc={{}} say={() => {}} />);

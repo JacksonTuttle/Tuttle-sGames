@@ -30,14 +30,14 @@ vi.mock('react-router-dom', () => ({ useNavigate: () => () => {} }));
 vi.mock('../../../firebase', () => ({
   db: {}, auth: { currentUser: { uid: 'me', displayName: 'Me', email: 'me@example.com' } },
 }));
-vi.mock('../../../utils/guest', async (io) => ({ ...(await io()), isGuest: () => false }));
-vi.mock('../../../utils/friends', () => ({ setActiveGame: vi.fn(), clearActiveGame: vi.fn() }));
-vi.mock('../../../utils/coinLog', () => ({ logCoins: vi.fn() }));
-vi.mock('../../../utils/coins', async (io) => ({
+vi.mock('../../../utils/social/guest', async (io) => ({ ...(await io()), isGuest: () => false }));
+vi.mock('../../../utils/social/friends', () => ({ setActiveGame: vi.fn(), clearActiveGame: vi.fn() }));
+vi.mock('../../../utils/economy/coinLog', () => ({ logCoins: vi.fn() }));
+vi.mock('../../../utils/economy/coins', async (io) => ({
   ...(await io()),
   listenUserCoins: (uid, cb) => { cb({ coins: h.coins }); return () => {}; },
 }));
-vi.mock('../../../utils/baseStore', () => ({
+vi.mock('../../../utils/warfare/baseStore', () => ({
   listenBase: (uid, cb) => { cb(h.base); return () => {}; },
   listenRaidsOnMe: (uid, cb) => { cb([]); return () => {}; },
   createBase: async () => { h.created += 1; return {}; },
@@ -86,9 +86,9 @@ vi.mock('../../../pages/games/warfare/RaidScreen', () => ({
 const { default: TurtleWarfareGame } = await import('../../../pages/games/warfare/TurtleWarfareGame');
 const { default: BaseGrid } = await import('../../../pages/games/warfare/BaseGrid');
 const { WarfareRules } = await import('../../../pages/games/warfare/WarfareHowToPlay');
-const B = await import('../../../utils/base');
-const R = await import('../../../utils/raid');
-const AI = await import('../../../utils/aiBases');
+const B = await import('../../../utils/warfare/base');
+const R = await import('../../../utils/warfare/raid');
+const AI = await import('../../../utils/warfare/aiBases');
 
 const started = () => ({
   ...B.newBase(), uid: 'me', name: 'Fort', vault: 900, vaultAt: Date.now(),

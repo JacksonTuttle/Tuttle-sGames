@@ -29,15 +29,15 @@ import Turtle from '../../../components/Turtle';
 import Tiger from '../../../components/Tiger';
 import EscapeGame from './EscapeGame';
 import SpinWheel from './SpinWheel';
-import { spinWheel } from '../../../utils/turtleSpin';
+import { spinWheel } from '../../../utils/turtle/turtleSpin';
 import {
   QUEST_TIERS, ESCAPE_MULT, TRACKS, SHELL_COLORS,
-} from '../../../utils/turtle';
+} from '../../../utils/turtle/turtle';
 import {
   TRACKS as HUNT_TRACKS, MAX_DAILY, IDLE_CAP_HOURS,
   creatureHp, tapDamage, swingDamage, swingInterval, foeAt,
-} from '../../../utils/tiger';
-import { SCENES, ready } from '../../../utils/turtleTour';
+} from '../../../utils/turtle/tiger';
+import { SCENES, ready } from '../../../utils/turtle/turtleTour';
 import './TurtleTycoon.css';
 // The hunt scenes borrow the real arena's styling, so the tutorial has to
 // carry its stylesheet too — the demo is the live layout, not a mock of it.

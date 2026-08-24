@@ -15,7 +15,7 @@
  * chosen yet.
  */
 import { useEffect, useRef } from 'react';
-import { SPIN_PRIZES } from '../../../utils/turtleSpin';
+import { SPIN_PRIZES } from '../../../utils/turtle/turtleSpin';
 import './TurtleTycoon.css';
 
 const TOTAL = SPIN_PRIZES.reduce((a, p) => a + p.weight, 0);

@@ -23,12 +23,12 @@ import TroopArt from './TroopArt';
 import {
   CAMP_MAX, campLevel, campSpace, campUpgradeCost, campBlockedReason,
   hqLevel, layoutOf, tierOf,
-} from '../../../utils/base';
+} from '../../../utils/warfare/base';
 import {
   TROOPS, TROOP_IDS, armySpace, TROOP_MAX_LEVEL, troopLevel, troopStats,
   troopUpgradeCost, TROOP_UNLOCK, troopUnlocked, troopUpgradeBlockedReason,
-} from '../../../utils/raid';
-import { upgradeTroop, upgradeCamp } from '../../../utils/baseStore';
+} from '../../../utils/warfare/raid';
+import { upgradeTroop, upgradeCamp } from '../../../utils/warfare/baseStore';
 import { num as n } from '../../../utils/format';
 
 export default function WarfareTroops({ base, coins, busy, uid, run, say }) {

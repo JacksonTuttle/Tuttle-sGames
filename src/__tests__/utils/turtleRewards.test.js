@@ -15,9 +15,9 @@
  */
 import { describe, it, expect } from 'vitest';
 import fs from 'fs';
-import * as r from '../../utils/turtleRewards';
-import * as art from '../../utils/turtleArtifacts';
-import { QUEST_TIERS, tierById, UPGRADE_COST } from '../../utils/turtle';
+import * as r from '../../utils/turtle/turtleRewards';
+import * as art from '../../utils/turtle/turtleArtifacts';
+import { QUEST_TIERS, tierById, UPGRADE_COST } from '../../utils/turtle/turtle';
 
 const turtle = (over = {}) => ({
   name: 'Shelly', fortune: 1, speed: 1, shell: 1, satchel: 1,

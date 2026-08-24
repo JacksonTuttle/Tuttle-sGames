@@ -26,11 +26,11 @@
 export {
   SUITS, VALUES, createShuffledDeck,
   cardScore, calcHandScore, isHandComplete,
-} from '../../../../utils/deck';
+} from '../../../../utils/casino/deck';
 
 import {
   cardScore, calcHandScore, isHandComplete, createShuffledDeck,
-} from '../../../../utils/deck';
+} from '../../../../utils/casino/deck';
 
 // ── ROUND INITIALIZATION ──────────────────────────────────────────────────────
 

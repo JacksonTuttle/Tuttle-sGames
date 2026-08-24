@@ -32,22 +32,22 @@ vi.mock('react-router-dom', () => ({ useNavigate: () => () => {} }));
 vi.mock('../../../firebase', () => ({
   db: {}, auth: { currentUser: { uid: 'me', displayName: 'Me', email: 'me@x.com' } },
 }));
-vi.mock('../../../utils/friends', () => ({
+vi.mock('../../../utils/social/friends', () => ({
   setActiveGame: vi.fn(), clearActiveGame: vi.fn(),
   listenFriendUids: (u, cb) => { cb([]); return () => {}; },
   listenOutgoingRequests: (u, cb) => { cb([]); return () => {}; },
 }));
-vi.mock('../../../utils/shop', async (io) => ({
+vi.mock('../../../utils/economy/shop', async (io) => ({
   ...(await io()),
   fetchEquipped: async () => ({}),
   fetchRetryState: async () => h.retry,
   spendRetryToken: async (uid, item, date) => { h.spent.push({ uid, item, date }); },
 }));
-vi.mock('../../../utils/challengeHooks', async (io) => ({
+vi.mock('../../../utils/daily/challengeHooks', async (io) => ({
   ...(await io()), reportGolfHole: vi.fn(), reportGolfRound: vi.fn(), reportFunGolfHole: vi.fn(),
 }));
 vi.mock('../../../hooks/useMyPhotoURL', () => ({ useMyPhotoURL: () => [null] }));
-vi.mock('../../../utils/dailyGolf', async (io) => {
+vi.mock('../../../utils/golf/dailyGolf', async (io) => {
   const real = await io();
   return {
     ...real,
@@ -61,7 +61,7 @@ vi.mock('../../../utils/dailyGolf', async (io) => {
 });
 
 const { default: Golf } = await import('../../../pages/games/dailyGolf/DailyGolfGame');
-const { todayDateStr } = await import('../../../utils/dailyGolf');
+const { todayDateStr } = await import('../../../utils/golf/dailyGolf');
 
 const played = () => ({
   date: todayDateStr(), uid: 'me', name: 'Me', photoURL: null,

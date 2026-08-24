@@ -49,8 +49,8 @@ const h = vi.hoisted(() => ({
 const TODAY = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Chicago' });
 
 vi.mock('../../firebase', () => ({ db: {}, auth: { currentUser: { uid: 'me' } } }));
-vi.mock('../../utils/guest', () => ({ isGuest: () => false }));
-vi.mock('../../utils/coinLog', () => ({ logCoins: () => Promise.resolve(true) }));
+vi.mock('../../utils/social/guest', () => ({ isGuest: () => false }));
+vi.mock('../../utils/economy/coinLog', () => ({ logCoins: () => Promise.resolve(true) }));
 vi.mock('firebase/firestore', () => ({
   doc: (_db, col, id) => ({ col, id }),
   getDoc: async (ref) => ({
@@ -79,8 +79,8 @@ vi.mock('firebase/firestore', () => ({
   },
 }));
 
-const { claimCoins, earnedToday, todayKey, MAX_DAILY } = await import('../../utils/tiger');
-const { listenUserCoins } = await import('../../utils/coins');
+const { claimCoins, earnedToday, todayKey, MAX_DAILY } = await import('../../utils/turtle/tiger');
+const { listenUserCoins } = await import('../../utils/economy/coins');
 
 const cub = () => ({ huntName: 'Rajah', huntPower: 1, huntSpeed: 1, huntFury: 1 });
 const maxed = () => ({ huntName: 'Rajah', huntPower: 10, huntSpeed: 10, huntFury: 10 });

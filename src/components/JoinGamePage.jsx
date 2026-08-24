@@ -1,7 +1,7 @@
 import { useState, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { auth } from '../firebase';
-import { joinRoomByCode, findRoomByCode } from '../utils/joinRoom';
+import { joinRoomByCode, findRoomByCode } from '../utils/social/joinRoom';
 import ConfirmModal from './ConfirmModal';
 import LoadingDots from './LoadingDots';
 

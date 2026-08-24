@@ -14,9 +14,9 @@
  */
 import { describe, it, expect } from 'vitest';
 import fs from 'fs';
-import * as A from '../../utils/aiBases';
-import * as B from '../../utils/base';
-import * as R from '../../utils/raid';
+import * as A from '../../utils/warfare/aiBases';
+import * as B from '../../utils/warfare/base';
+import * as R from '../../utils/warfare/raid';
 
 /** Run one generated attack against a base and report what it did. */
 function play(base, attack) {

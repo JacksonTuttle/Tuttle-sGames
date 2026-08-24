@@ -15,7 +15,7 @@
  * isolation would pass against exactly the bug this file exists to catch.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
-import * as tut from '../../utils/turtleTutorial';
+import * as tut from '../../utils/turtle/turtleTutorial';
 
 const HOUR = 3600000;
 const at = (msSince) => ({ toMillis: () => Date.now() - msSince });

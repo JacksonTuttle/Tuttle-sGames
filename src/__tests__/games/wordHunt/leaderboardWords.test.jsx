@@ -24,12 +24,12 @@ vi.mock('../../../firebase', () => ({
 vi.mock('firebase/firestore', () => ({
   doc: () => ({}), getDoc: async () => ({ exists: () => false, data: () => ({}) }),
 }));
-vi.mock('../../../utils/friends', () => ({
+vi.mock('../../../utils/social/friends', () => ({
   sendFriendRequest: vi.fn(),
   listenFriendUids: (uid, cb) => { cb([]); return () => {}; },
   listenOutgoingRequests: (uid, cb) => { cb([]); return () => {}; },
 }));
-vi.mock('../../../utils/admin', async (io) => ({ ...(await io()), isAdmin: () => false }));
+vi.mock('../../../utils/social/admin', async (io) => ({ ...(await io()), isAdmin: () => false }));
 
 const { finderCounts, displayWords } = await import(
   '../../../pages/games/wordHunt/utils/leaderboardWords');

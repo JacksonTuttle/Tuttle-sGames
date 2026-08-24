@@ -11,8 +11,8 @@
  */
 import { describe, it, expect } from 'vitest';
 import fs from 'fs';
-import { SHOP_ITEMS, EQUIP_SLOTS, UNIQUE_TAG_IDS, TYPE_LABELS } from '../../utils/shop';
-import { DARK_MATTER_IDS, GOD_IDS } from '../../utils/lootItems';
+import { SHOP_ITEMS, EQUIP_SLOTS, UNIQUE_TAG_IDS, TYPE_LABELS } from '../../utils/economy/shop';
+import { DARK_MATTER_IDS, GOD_IDS } from '../../utils/economy/lootItems';
 
 const rules = fs.readFileSync('firestore.rules', 'utf8');
 

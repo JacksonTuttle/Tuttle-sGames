@@ -1,9 +1,9 @@
 import { useState, useRef, useCallback, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { auth } from '../../../firebase';
-import { setActiveGame, clearActiveGame } from '../../../utils/friends';
+import { setActiveGame, clearActiveGame } from '../../../utils/social/friends';
 import { recordGameResult, AI_WIN_COINS } from '../../../utils/winStreak';
-import { fetchEquipped } from '../../../utils/shop';
+import { fetchEquipped } from '../../../utils/economy/shop';
 import { DeckPile, DiscardPile } from '../../../components/FeltPiles';
 import PlayerStandingsList from '../../../components/PlayerStandingsList';
 import ConfirmModal from '../../../components/ConfirmModal';

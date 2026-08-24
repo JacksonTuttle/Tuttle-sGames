@@ -23,12 +23,12 @@
 import { useState } from 'react';
 import BaseGrid from './BaseGrid';
 import RaidScreen from './RaidScreen';
-import { SCENES, ready } from '../../../utils/warfareTour';
-import { makeAiBase } from '../../../utils/aiBases';
+import { SCENES, ready } from '../../../utils/warfare/warfareTour';
+import { makeAiBase } from '../../../utils/warfare/aiBases';
 import {
   BUILDINGS, vaultCap, ratePerHour, LOOT_SHARE, SHIELD_MS, layoutOf, campSpace,
-} from '../../../utils/base';
-import { TROOPS } from '../../../utils/raid';
+} from '../../../utils/warfare/base';
+import { TROOPS } from '../../../utils/warfare/raid';
 import '../turtle/TurtleTycoon.css';
 import './css/Warfare.css';
 import { num as n } from '../../../utils/format';

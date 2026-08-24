@@ -12,7 +12,7 @@
  * tested first-class rather than as an afterthought.
  */
 import { describe, it, expect } from 'vitest';
-import * as T from '../../utils/golfTournament';
+import * as T from '../../utils/golf/golfTournament';
 
 /**
  * A posted score, IN THE SHAPE THE STORE ACTUALLY WRITES.

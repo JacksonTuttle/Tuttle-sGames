@@ -28,7 +28,7 @@ const h = vi.hoisted(() => ({ claim: null, calls: [] }));
 
 vi.mock('../../../firebase', () => ({ db: {}, auth: { currentUser: { uid: 'me' } } }));
 vi.mock('../../../components/Tiger', () => ({ default: () => <div /> }));
-vi.mock('../../../utils/tiger', async (importActual) => {
+vi.mock('../../../utils/turtle/tiger', async (importActual) => {
   const real = await importActual();
   return {
     ...real,
@@ -37,7 +37,7 @@ vi.mock('../../../utils/tiger', async (importActual) => {
 });
 
 const { default: HuntTab } = await import('../../../pages/games/turtle/HuntTab');
-const { todayKey, coinsPerKill } = await import('../../../utils/tiger');
+const { todayKey, coinsPerKill } = await import('../../../utils/turtle/tiger');
 
 const TURTLE = {
   name: 'Shelly', huntName: 'Rajah',
@@ -188,7 +188,7 @@ describe('the “Earned today” counter', () => {
  * quiet failures: offered too early it is a button that does nothing, and
  * fired without a confirmation it destroys days of upgrades on one tap.
  */
-const { MAX_RANK: R, MAX_HUNT_PRESTIGE } = await import('../../../utils/tiger');
+const { MAX_RANK: R, MAX_HUNT_PRESTIGE } = await import('../../../utils/turtle/tiger');
 
 const clawed = (over = {}) => ({
   ...TURTLE, huntPower: R, huntSpeed: R, huntFury: R, ...over,

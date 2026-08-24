@@ -20,7 +20,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import fs from 'fs';
-import { challengeStateFrom } from '../../utils/challengeProgress';
+import { challengeStateFrom } from '../../utils/daily/challengeProgress';
 
 const today = '2026-08-11';
 const yesterday = '2026-08-10';
@@ -132,7 +132,7 @@ describe('the Claim button is decided per challenge, not per difficulty', () => 
 });
 
 describe('the rollover is written, not just remembered', () => {
-  const src = fs.readFileSync('src/utils/challengeProgress.js', 'utf8');
+  const src = fs.readFileSync('src/utils/daily/challengeProgress.js', 'utf8');
 
   it('clears the stored counters when the day has moved on', () => {
     // Resetting only the in-memory cache is what produced the bug: the next

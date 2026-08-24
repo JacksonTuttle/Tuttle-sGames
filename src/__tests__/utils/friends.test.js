@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import * as friendsModule from '../../utils/friends';
+import * as friendsModule from '../../utils/social/friends';
 
 // ── Shared mock setup ─────────────────────────────────────────────────────────
 

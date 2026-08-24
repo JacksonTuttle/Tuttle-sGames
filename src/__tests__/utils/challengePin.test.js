@@ -37,9 +37,9 @@ vi.mock('firebase/firestore', () => ({
   serverTimestamp: () => ({ __ts: true }),
 }));
 
-const { resolveDayChallenges } = await import('../../utils/challengeAdmin');
+const { resolveDayChallenges } = await import('../../utils/daily/challengeAdmin');
 const { dailyChallenges, BASE_CHALLENGES, CHALLENGE_TIER_IDS } =
-  await import('../../utils/challenges');
+  await import('../../utils/daily/challenges');
 
 const DATE = '2026-08-12';
 

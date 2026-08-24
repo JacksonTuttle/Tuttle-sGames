@@ -3,18 +3,18 @@ import { signOut } from "firebase/auth";
 import { auth } from "../firebase";
 import { useNavigate } from "react-router-dom";
 import { getSoundEnabled, setSoundEnabled } from "../utils/preferences";
-import { adminListUsers, adminGrantCoins, adminResetBonus, adminResetCoins, adminSetStreak, canClaimDailyBonus, currentDailyStreak, IMPLAUSIBLE_BALANCE, MAX_ADMIN_STREAK } from "../utils/coins";
-import { isAdmin, isRealAdmin, isViewingAsPlayer, setViewingAsPlayer, listenGameStatus, setGameStatus, statusFor, GAME_STATUSES, ADMIN_GAMES, listenBetaEmails, setBetaEmails } from "../utils/admin";
-import { resetDailyGolfScore } from "../utils/dailyGolf";
-import { resetDailyWordHuntScore } from "../utils/dailyWordHunt";
-import { resetDailyRacerTime, clearLocalRacerPractice } from "../utils/dailyRacer";
-import { runPlacementAudit, repairPlayerPlacements } from "../utils/statsAudit";
+import { adminListUsers, adminGrantCoins, adminResetBonus, adminResetCoins, adminSetStreak, canClaimDailyBonus, currentDailyStreak, IMPLAUSIBLE_BALANCE, MAX_ADMIN_STREAK } from "../utils/economy/coins";
+import { isAdmin, isRealAdmin, isViewingAsPlayer, setViewingAsPlayer, listenGameStatus, setGameStatus, statusFor, GAME_STATUSES, ADMIN_GAMES, listenBetaEmails, setBetaEmails } from "../utils/social/admin";
+import { resetDailyGolfScore } from "../utils/golf/dailyGolf";
+import { resetDailyWordHuntScore } from "../utils/daily/dailyWordHunt";
+import { resetDailyRacerTime, clearLocalRacerPractice } from "../utils/daily/dailyRacer";
+import { runPlacementAudit, repairPlayerPlacements } from "../utils/economy/statsAudit";
 import {
   listenPendingCustomTags, approveCustomTag, denyCustomTag, CUSTOM_TAG_PRICE,
-} from "../utils/customTag";
+} from "../utils/economy/customTag";
 import CoinTracker from "../components/CoinTracker";
-import { adminResetTurtle } from "../utils/turtle";
-import { adminResetBase } from "../utils/baseStore";
+import { adminResetTurtle } from "../utils/turtle/turtle";
+import { adminResetBase } from "../utils/warfare/baseStore";
 import "./css/SettingsPage.css";
 
 const STATUS_LABELS = {

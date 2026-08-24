@@ -17,9 +17,9 @@ import {
   DARK_MATTER_ITEMS, DARK_MATTER_IDS, DARK_MATTER_VALUE,
   LOOT_RARITY_COUNTS, isLootOnly, isDarkMatter,
   GOD_ITEMS, GOD_IDS, GOD_VALUE,
-} from '../../utils/lootItems';
-import { SHOP_ITEMS, TYPE_LABELS, EQUIP_SLOTS } from '../../utils/shop';
-import { LOOT_TIERS, lootItemPool } from '../../utils/lootBox';
+} from '../../utils/economy/lootItems';
+import { SHOP_ITEMS, TYPE_LABELS, EQUIP_SLOTS } from '../../utils/economy/shop';
+import { LOOT_TIERS, lootItemPool } from '../../utils/economy/lootBox';
 
 const scene = fs.readFileSync('src/pages/games/dailyRacer/DailyRacerScene.jsx', 'utf8');
 const ballTex = fs.readFileSync('src/pages/games/dailyGolf/scene/ballTexture.js', 'utf8');
@@ -249,7 +249,12 @@ describe('the shop', () => {
     // SHOP_ITEMS directly would put all 52 on sale every day and nothing
     // would look wrong.
     expect(shop).toContain('dailyShopFor(type, shopDate, claimedTags)');
-    expect(shop).toContain("import { dailyShopFor, isOnSale, isRotatingType, SHOP_SLOTS_PER_TYPE } from '../utils/dailyShop';");
+    // Matched on WHAT is imported rather than on the exact specifier: the
+    // point is that the page reads the rotation module, and pinning the path
+    // as a literal means this fails for a reason that has nothing to do with
+    // the shop the day utils were sorted into folders.
+    expect(shop).toMatch(
+      /import \{[^}]*dailyShopFor[^}]*\} from '[^']*dailyShop';/);
   });
 
   it('refuses a purchase of anything not on the current shelf', () => {

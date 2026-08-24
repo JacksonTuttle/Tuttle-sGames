@@ -12,9 +12,9 @@ import {
   collection, query, where, getCountFromServer,
 } from 'firebase/firestore';
 import { db } from '../firebase';
-import { STARTING_COINS } from './coins';
-import { isGuest } from './guest';
-import { reportCardGame } from './challengeHooks';
+import { STARTING_COINS } from './economy/coins';
+import { isGuest } from './social/guest';
+import { reportCardGame } from './daily/challengeHooks';
 
 // Card-game win payouts: AI opponents are worth less than beating a human.
 //

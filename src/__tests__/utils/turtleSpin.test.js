@@ -14,7 +14,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import fs from 'fs';
-import * as s from '../../utils/turtleSpin';
+import * as s from '../../utils/turtle/turtleSpin';
 
 const HOUR = 3600000;
 const at = (ago) => ({ toMillis: () => Date.now() - ago });

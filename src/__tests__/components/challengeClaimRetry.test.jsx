@@ -37,8 +37,8 @@ const BOX_FOR = { uncommon: 'loot_uncommon', rare: 'loot_rare', legendary: 'loot
 vi.mock('../../firebase', () => ({
   db: {}, auth: { currentUser: { uid: 'me', displayName: 'Me', email: 'me@example.com' } },
 }));
-vi.mock('../../utils/guest', () => ({ isGuest: () => false }));
-vi.mock('../../utils/admin', async (io) => ({ ...(await io()), isAdmin: () => false }));
+vi.mock('../../utils/social/guest', () => ({ isGuest: () => false }));
+vi.mock('../../utils/social/admin', async (io) => ({ ...(await io()), isAdmin: () => false }));
 vi.mock('firebase/firestore', () => ({
   doc: () => ({}),
   onSnapshot: (_r, next) => { next({ exists: () => true, data: () => ({}) }); return () => {}; },
@@ -48,7 +48,7 @@ vi.mock('../../components/LootBoxOpener', () => ({
   default: ({ tier }) => <div data-testid="opener">{tier.id}</div>,
 }));
 
-vi.mock('../../utils/challengeProgress', async (io) => {
+vi.mock('../../utils/daily/challengeProgress', async (io) => {
   const real = await io();
   return {
     ...real,
@@ -60,7 +60,7 @@ vi.mock('../../utils/challengeProgress', async (io) => {
     },
   };
 });
-vi.mock('../../utils/lootBox', async (io) => {
+vi.mock('../../utils/economy/lootBox', async (io) => {
   const real = await io();
   return {
     ...real,
@@ -73,7 +73,7 @@ vi.mock('../../utils/lootBox', async (io) => {
 });
 // The day's three come from challengeAdmin, not challenges — mocking the
 // wrong module leaves `today` null and the card renders no buttons at all.
-vi.mock('../../utils/challengeAdmin', async (io) => {
+vi.mock('../../utils/daily/challengeAdmin', async (io) => {
   const real = await io();
   return {
     ...real,

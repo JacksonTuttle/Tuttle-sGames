@@ -20,7 +20,7 @@ import { render, act, fireEvent } from '@testing-library/react';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 
 const h = vi.hoisted(() => ({ rounds: { 1: [], 2: [], 3: [] }, today: '2026-08-21' }));
-const T0 = await import('../../../utils/golfTournament');
+const T0 = await import('../../../utils/golf/golfTournament');
 
 vi.mock('../../../pages/games/dailyGolf/DailyGolfScene', () => ({
   default: () => <div data-testid="scene" />,
@@ -28,18 +28,18 @@ vi.mock('../../../pages/games/dailyGolf/DailyGolfScene', () => ({
 vi.mock('../../../firebase', () => ({
   db: {}, auth: { currentUser: { uid: 'me', displayName: 'Me', email: 'me@x.com' } },
 }));
-vi.mock('../../../utils/guest', async (io) => ({ ...(await io()), isGuest: () => false }));
-vi.mock('../../../utils/friends', () => ({
+vi.mock('../../../utils/social/guest', async (io) => ({ ...(await io()), isGuest: () => false }));
+vi.mock('../../../utils/social/friends', () => ({
   setActiveGame: vi.fn(), clearActiveGame: vi.fn(),
   listenFriendUids: (uid, cb) => { cb([]); return () => {}; },
   listenOutgoingRequests: (uid, cb) => { cb([]); return () => {}; },
 }));
-vi.mock('../../../utils/shop', async (io) => ({ ...(await io()), fetchEquipped: async () => ({}) }));
-vi.mock('../../../utils/challengeHooks', () => ({
+vi.mock('../../../utils/economy/shop', async (io) => ({ ...(await io()), fetchEquipped: async () => ({}) }));
+vi.mock('../../../utils/daily/challengeHooks', () => ({
   reportGolfHole: vi.fn(), reportGolfRound: vi.fn(),
 }));
 vi.mock('../../../hooks/useMyPhotoURL', () => ({ useMyPhotoURL: () => [null] }));
-vi.mock('../../../utils/golfTournamentStore', async (io) => ({
+vi.mock('../../../utils/golf/golfTournamentStore', async (io) => ({
   ...(await io()),
   fetchRound: async (id, r) => (id === T0.tournamentIdFor(h.today) ? (h.rounds[r] || []) : []),
   fetchMyCard: async () => null,
@@ -48,7 +48,7 @@ vi.mock('../../../utils/golfTournamentStore', async (io) => ({
 }));
 
 const { default: Hub } = await import('../../../pages/games/dailyGolf/GolfTournamentGame');
-const T = await import('../../../utils/golfTournament');
+const T = await import('../../../utils/golf/golfTournament');
 
 beforeEach(() => {
   h.rounds = { 1: [], 2: [], 3: [] };

@@ -19,9 +19,9 @@ import fs from 'fs';
 import {
   SHOP_SLOTS_PER_TYPE, ROTATING_TYPES, isRotatingType,
   dayIndex, rotationPool, dailyShopFor, dailyShop, isOnSale,
-} from '../../utils/dailyShop';
-import { SHOP_ITEMS, TYPE_LABELS } from '../../utils/shop';
-import { DARK_MATTER_IDS } from '../../utils/lootItems';
+} from '../../utils/economy/dailyShop';
+import { SHOP_ITEMS, TYPE_LABELS } from '../../utils/economy/shop';
+import { DARK_MATTER_IDS } from '../../utils/economy/lootItems';
 
 /** `days` consecutive dates from a fixed start. */
 function dates(days, from = '2026-03-01') {

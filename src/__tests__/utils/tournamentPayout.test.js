@@ -17,7 +17,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 const h = vi.hoisted(() => ({ user: {}, rounds: {}, writes: [], guest: false, failWriteAfter: Infinity }));
 
 vi.mock('../../firebase', () => ({ db: {} }));
-vi.mock('../../utils/guest', () => ({ isGuest: () => h.guest }));
+vi.mock('../../utils/social/guest', () => ({ isGuest: () => h.guest }));
 vi.mock('firebase/firestore', () => ({
   doc: (db, col, id) => ({ col, id }),
   collection: () => ({}),
@@ -48,9 +48,9 @@ vi.mock('firebase/firestore', () => ({
   },
 }));
 
-const store = await import('../../utils/golfTournamentStore');
-const { gambDayNumber } = await import('../../utils/gamblingLedger');
-const T = await import('../../utils/golfTournament');
+const store = await import('../../utils/golf/golfTournamentStore');
+const { gambDayNumber } = await import('../../utils/economy/gamblingLedger');
+const T = await import('../../utils/golf/golfTournament');
 
 /** A card in the shape postRound writes. */
 const card = (tournament, round, uid, totalStrokes, postedAt = 0) => ({

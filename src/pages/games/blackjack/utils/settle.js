@@ -48,7 +48,7 @@
  */
 import { doc, getDoc, setDoc, increment } from 'firebase/firestore';
 import { db } from '../../../../firebase';
-import { gambDayNumber } from '../../../../utils/gamblingLedger';
+import { gambDayNumber } from '../../../../utils/economy/gamblingLedger';
 import { seatsToSettle } from './gameLogic';
 
 /** The starting balance a user document is assumed to hold if it has none. */

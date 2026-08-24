@@ -5,7 +5,7 @@ import {
   cardScore,
   calcHandScore,
   isHandComplete,
-} from '../../utils/deck';
+} from '../../utils/casino/deck';
 
 describe('SUITS and VALUES', () => {
   it('has 4 suits', () => expect(SUITS).toHaveLength(4));

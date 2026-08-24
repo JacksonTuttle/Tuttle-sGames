@@ -36,8 +36,8 @@ import {
 import { startingGridPosition, formatGap } from './utils/roomLogic';
 import GrandPrixScene from './GrandPrixScene';
 import ConfirmModal from '../../../components/ConfirmModal';
-import { setActiveGame, clearActiveGame } from '../../../utils/friends';
-import { fetchEquipped } from '../../../utils/shop';
+import { setActiveGame, clearActiveGame } from '../../../utils/social/friends';
+import { fetchEquipped } from '../../../utils/economy/shop';
 import { recordGrandPrixResult } from '../../../utils/grandPrix';
 import { playRaceBeep, playRaceGo, playBJWinSound, playGolfWallSound, playGoingOutSound } from '../../../utils/sound';
 import { shortName } from '../../../utils/format';

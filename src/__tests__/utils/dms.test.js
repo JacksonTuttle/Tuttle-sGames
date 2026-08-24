@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import * as dmsModule from '../../utils/dms';
+import * as dmsModule from '../../utils/social/dms';
 
 vi.mock('../../firebase', () => ({ db: {} }));
 

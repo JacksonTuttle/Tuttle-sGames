@@ -2,10 +2,10 @@ import { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { ChevronDown, ChevronUp } from "lucide-react";
 import { auth } from "../firebase";
-import { isAdmin, isBetaEmail, listenGameStatus, listenBetaEmails, statusFor, HIDDEN_FOR_NON_ADMIN, HIDDEN_FOR_BETA } from "../utils/admin";
-import { listenUserCoins, claimDailyBonus, canClaimDailyBonus, bonusDateStr, nextBonusStreak, bonusForStreak, currentDailyStreak, DAILY_BONUS_AMOUNT, DAILY_BONUS_CAP } from "../utils/coins";
+import { isAdmin, isBetaEmail, listenGameStatus, listenBetaEmails, statusFor, HIDDEN_FOR_NON_ADMIN, HIDDEN_FOR_BETA } from "../utils/social/admin";
+import { listenUserCoins, claimDailyBonus, canClaimDailyBonus, bonusDateStr, nextBonusStreak, bonusForStreak, currentDailyStreak, DAILY_BONUS_AMOUNT, DAILY_BONUS_CAP } from "../utils/economy/coins";
 import DailyChallenges from "../components/DailyChallenges";
-import { can, isGuest } from "../utils/guest";
+import { can, isGuest } from "../utils/social/guest";
 import GuestUpsell from "../components/GuestUpsell";
 import "./css/GamesPage.css";
 import {

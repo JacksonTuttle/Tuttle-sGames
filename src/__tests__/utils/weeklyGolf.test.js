@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { thisWeekStr, getWeeklyHoles, getDailyHoles } from '../../utils/dailyGolf';
+import { thisWeekStr, getWeeklyHoles, getDailyHoles } from '../../utils/golf/dailyGolf';
 import { HOLES } from '../../pages/games/dailyGolf/utils/courses';
 
 vi.mock('../../firebase', () => ({ db: {} }));

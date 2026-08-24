@@ -27,7 +27,7 @@ vi.mock('react-router-dom', () => ({ useNavigate: () => () => {} }));
 vi.mock('../../../firebase', () => ({
   db: {}, auth: { currentUser: { uid: 'me', displayName: 'Me', email: 'me@example.com' } },
 }));
-vi.mock('../../../utils/guest', () => ({ isGuest: () => false }));
+vi.mock('../../../utils/social/guest', () => ({ isGuest: () => false }));
 // The real friends module is kept (the Leaderboard imports several of its
 // exports) so its Firestore calls need somewhere harmless to land.
 vi.mock('firebase/firestore', () => ({
@@ -39,16 +39,16 @@ vi.mock('firebase/firestore', () => ({
   onSnapshot: () => () => {}, increment: (n) => n, arrayUnion: (...v) => v,
   serverTimestamp: () => new Date(), writeBatch: () => ({ set() {}, update() {}, commit: async () => {} }),
 }));
-vi.mock('../../../utils/admin', async (io) => ({ ...(await io()), isAdmin: () => false }));
-vi.mock('../../../utils/friends', async (io) => ({
+vi.mock('../../../utils/social/admin', async (io) => ({ ...(await io()), isAdmin: () => false }));
+vi.mock('../../../utils/social/friends', async (io) => ({
   ...(await io()), setActiveGame: vi.fn(), clearActiveGame: vi.fn(),
 }));
-vi.mock('../../../utils/challengeHooks', () => ({
+vi.mock('../../../utils/daily/challengeHooks', () => ({
   reportGolfHole: vi.fn(), reportGolfRound: vi.fn(),
 }));
 // Partial: the Leaderboard pulls SHOP_ITEMS in through the custom-tag list, so
 // a wholesale mock takes the component under test down with it.
-vi.mock('../../../utils/shop', async (io) => ({ ...(await io()), fetchEquipped: async () => ({}) }));
+vi.mock('../../../utils/economy/shop', async (io) => ({ ...(await io()), fetchEquipped: async () => ({}) }));
 // It destructures the result, so the shape matters: [url, ...].
 vi.mock('../../../hooks/useMyPhotoURL', () => ({ useMyPhotoURL: () => [null] }));
 vi.mock('../../../utils/sound', () => ({
@@ -58,7 +58,7 @@ vi.mock('../../../utils/sound', () => ({
 // The scene is a Three.js canvas and has nothing to do with a leaderboard.
 vi.mock('../../../pages/games/dailyGolf/DailyGolfScene', () => ({ default: () => <div /> }));
 
-vi.mock('../../../utils/dailyGolf', async (io) => {
+vi.mock('../../../utils/golf/dailyGolf', async (io) => {
   const real = await io();
   return {
     ...real,
@@ -75,7 +75,7 @@ vi.mock('../../../utils/dailyGolf', async (io) => {
 });
 
 const { default: WeeklyGolfGame } = await import('../../../pages/games/dailyGolf/WeeklyGolfGame');
-const { thisWeekStr } = await import('../../../utils/dailyGolf');
+const { thisWeekStr } = await import('../../../utils/golf/dailyGolf');
 const { shiftWeek } = await import('../../../pages/games/dailyGolf/utils/scoring');
 
 const THIS_WEEK = thisWeekStr();
@@ -178,7 +178,7 @@ describe('looking back through the weekly leaderboard', () => {
     // is asserted. An earlier version of this compared total par in the body
     // text — which the board never prints — and passed happily while the screen
     // used the wrong course.
-    const { getWeeklyHoles } = await import('../../../utils/dailyGolf');
+    const { getWeeklyHoles } = await import('../../../utils/golf/dailyGolf');
     const { HOLES } = await import('../../../pages/games/dailyGolf/utils/courses');
     const lastHoles = getWeeklyHoles(LAST_WEEK, HOLES);
     const thisHoles = getWeeklyHoles(THIS_WEEK, HOLES);

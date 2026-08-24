@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { auth } from '../firebase';
 import PlayerAvatar from './PlayerAvatar';
 import { shortName, isOnline } from '../utils/format';
-import { listenFriendUids, fetchUserProfiles, sendGameInvite } from '../utils/friends';
+import { listenFriendUids, fetchUserProfiles, sendGameInvite } from '../utils/social/friends';
 
 /**
  * "Invite a friend" panel for game lobbies — lists the host/joiner's friends

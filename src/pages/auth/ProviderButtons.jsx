@@ -19,7 +19,7 @@
 import { useState } from 'react';
 import {
   AUTH_PROVIDERS, signInWithProvider, providerErrorMessage,
-} from '../../utils/authProviders';
+} from '../../utils/social/authProviders';
 import styles from './Login.module.css';
 
 function GoogleMark() {

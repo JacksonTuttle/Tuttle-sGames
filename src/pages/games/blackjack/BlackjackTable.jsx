@@ -9,12 +9,12 @@ import ConfirmModal from '../../../components/ConfirmModal';
 import RulesButton from '../../../components/RulesButton';
 import { BlackjackRules } from './BlackjackHowToPlay';
 import { shortName } from '../../../utils/format';
-import { listenUserCoins, STARTING_COINS } from '../../../utils/coins';
+import { listenUserCoins, STARTING_COINS } from '../../../utils/economy/coins';
 import { useMyPhotoURL } from '../../../hooks/useMyPhotoURL';
-import { setActiveGame, clearActiveGame } from '../../../utils/friends';
+import { setActiveGame, clearActiveGame } from '../../../utils/social/friends';
 import { playTurnChime, playBJWinSound, playBJLoseSound, playCardDrawSound } from '../../../utils/sound';
-import { logCoins } from '../../../utils/coinLog';
-import { gambDayNumber } from '../../../utils/gamblingLedger';
+import { logCoins } from '../../../utils/economy/coinLog';
+import { gambDayNumber } from '../../../utils/economy/gamblingLedger';
 import { settleRoundPayouts } from './utils/settle';
 import {
   createInitialTable, dealRound, applyPlayerAction, advanceAfterAction,

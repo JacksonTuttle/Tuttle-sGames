@@ -9,15 +9,15 @@ import ConfirmModal from '../components/ConfirmModal';
 import FriendProfileModal from '../components/FriendProfileModal';
 import DMChatView from '../components/DMChatView';
 import { shortName, formatLastSeen, formatUserStatus, isOnline, lastSeenMillis } from '../utils/format';
-import { joinRoomByCode } from '../utils/joinRoom';
+import { joinRoomByCode } from '../utils/social/joinRoom';
 import { GAME_INFO } from '../utils/gameInfo';
 import { useGameInvites } from '../hooks/useGameInvites';
-import { dmThreadId, listenDMThreads } from '../utils/dms';
+import { dmThreadId, listenDMThreads } from '../utils/social/dms';
 import {
   fetchOrCreateFriendCode, findUidByFriendCode, sendFriendRequest, cancelFriendRequest,
   respondToFriendRequest, removeFriend, listenIncomingRequests, listenOutgoingRequests,
   listenFriendUids, fetchUserProfiles, listenUserProfiles, dismissGameInvite, syncFriendUids,
-} from '../utils/friends';
+} from '../utils/social/friends';
 import './css/FriendsPage.css';
 
 const SUB_TABS = [

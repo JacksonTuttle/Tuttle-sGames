@@ -9,10 +9,10 @@ import { doc, getDoc } from 'firebase/firestore';
 import { auth, db } from '../../../../firebase';
 import PlayerAvatar from '../../../../components/PlayerAvatar';
 import LoadingDots from '../../../../components/LoadingDots';
-import { isAdmin, adminSetUserName } from '../../../../utils/admin';
-import { sendFriendRequest, listenFriendUids, listenOutgoingRequests } from '../../../../utils/friends';
-import { setDailyGolfComment } from '../../../../utils/dailyGolf';
-import { tagBadgeLabel } from '../../../../utils/customTag';
+import { isAdmin, adminSetUserName } from '../../../../utils/social/admin';
+import { sendFriendRequest, listenFriendUids, listenOutgoingRequests } from '../../../../utils/social/friends';
+import { setDailyGolfComment } from '../../../../utils/golf/dailyGolf';
+import { tagBadgeLabel } from '../../../../utils/economy/customTag';
 import { chipClass } from '../utils/scoring';
 
 const MAX_COMMENT = 120;

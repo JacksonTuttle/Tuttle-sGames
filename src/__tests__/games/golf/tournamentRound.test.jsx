@@ -25,7 +25,7 @@ const h = vi.hoisted(() => ({
   forfeits: [], forfeitFails: false,
 }));
 
-const T0 = await import('../../../utils/golfTournament');
+const T0 = await import('../../../utils/golf/golfTournament');
 
 // jsdom has no WebGL. Everything else on the playing screen — the header, the
 // scorecard, the quit modal, every callback — is ordinary React and runs.
@@ -38,22 +38,22 @@ vi.mock('react-router-dom', () => ({
 vi.mock('../../../firebase', () => ({
   db: {}, auth: { currentUser: { uid: 'me', displayName: 'Me', email: 'me@x.com' } },
 }));
-vi.mock('../../../utils/guest', async (io) => ({ ...(await io()), isGuest: () => false }));
-vi.mock('../../../utils/friends', () => ({
+vi.mock('../../../utils/social/guest', async (io) => ({ ...(await io()), isGuest: () => false }));
+vi.mock('../../../utils/social/friends', () => ({
   setActiveGame: vi.fn(), clearActiveGame: vi.fn(),
   listenFriendUids: (uid, cb) => { cb([]); return () => {}; },
   listenOutgoingRequests: (uid, cb) => { cb([]); return () => {}; },
 }));
-vi.mock('../../../utils/shop', async (io) => ({
+vi.mock('../../../utils/economy/shop', async (io) => ({
   ...(await io()), fetchEquipped: async () => ({}),
 }));
-vi.mock('../../../utils/challengeHooks', () => ({
+vi.mock('../../../utils/daily/challengeHooks', () => ({
   reportGolfHole: vi.fn(), reportGolfRound: vi.fn(),
 }));
 vi.mock('../../../hooks/useMyPhotoURL', () => ({ useMyPhotoURL: () => [null] }));
 // Real course generation and real scoring — only the network is stubbed, so
 // the weekly menu below is the real weekly menu.
-vi.mock('../../../utils/dailyGolf', async (io) => ({
+vi.mock('../../../utils/golf/dailyGolf', async (io) => ({
   ...(await io()),
   fetchWeeklyBest: async () => null,
   fetchWeeklyCourseOverride: async () => null,
@@ -62,7 +62,7 @@ vi.mock('../../../utils/dailyGolf', async (io) => ({
   submitWeeklyGolfScore: async () => {},
   listenWeeklyLeaderboard: (w, cb) => { cb([]); return () => {}; },
 }));
-vi.mock('../../../utils/golfTournamentStore', async (io) => ({
+vi.mock('../../../utils/golf/golfTournamentStore', async (io) => ({
   ...(await io()),
   fetchRound: async (id, r) => (id === T0.tournamentIdFor(h.today)
     ? (h.rounds[r] || []) : (h.prev?.[r] || [])),
@@ -78,7 +78,7 @@ vi.mock('../../../utils/golfTournamentStore', async (io) => ({
 }));
 
 const { default: Hub } = await import('../../../pages/games/dailyGolf/GolfTournamentGame');
-const T = await import('../../../utils/golfTournament');
+const T = await import('../../../utils/golf/golfTournament');
 
 /** Exactly what postRound writes. */
 const card = (uid, name, totalStrokes, postedAt = 0, attempts = 1) => ({
@@ -355,7 +355,7 @@ describe('the weekly course keeps its menu', () => {
     // The weekly course is unlimited attempts all week by design, so starting
     // fresh is not a loophole in it — it is the game. The tournament rule must
     // not be applied to it by accident.
-    localStorage.setItem(`dg_save_week_${(await import('../../../utils/dailyGolf')).thisWeekStr()}`,
+    localStorage.setItem(`dg_save_week_${(await import('../../../utils/golf/dailyGolf')).thisWeekStr()}`,
       JSON.stringify({ holeIdx: 3, holeStrokes: [3, 4, 3], ballState: null, courseVersion: 0 }));
     const { default: Round } = await import('../../../pages/games/dailyGolf/WeeklyGolfGame');
     const { container } = render(<Round />);

@@ -14,11 +14,11 @@
  * check both halves.
  */
 import { describe, it, expect } from 'vitest';
-import { SHOP_ITEMS, RARITY_TIERS, itemRarity } from '../../utils/shop';
+import { SHOP_ITEMS, RARITY_TIERS, itemRarity } from '../../utils/economy/shop';
 import {
   COMMON_LOOT_ITEMS, RARE_LOOT_ITEMS, LEGENDARY_LOOT_ITEMS, DARK_MATTER_ITEMS,
   MYTHIC_LOOT_ITEMS, ETERNAL_LOOT_ITEMS, GOD_ITEMS,
-} from '../../utils/lootItems';
+} from '../../utils/economy/lootItems';
 
 const cosmetics = SHOP_ITEMS.filter(i => i.type !== 'tag' && i.type !== 'consumable');
 

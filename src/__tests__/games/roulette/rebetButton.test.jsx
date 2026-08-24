@@ -21,10 +21,10 @@ const render = (ui) => rawRender(<MemoryRouter>{ui}</MemoryRouter>);
 const h = vi.hoisted(() => ({ coins: 100000, push: null }));
 
 vi.mock('../../../firebase', () => ({ db: {}, auth: { currentUser: { uid: 'me' } } }));
-vi.mock('../../../utils/guest', () => ({
+vi.mock('../../../utils/social/guest', () => ({
   isGuest: () => false, can: () => true,
 }));
-vi.mock('../../../utils/coinLog', () => ({ logCoins: () => Promise.resolve(true) }));
+vi.mock('../../../utils/economy/coinLog', () => ({ logCoins: () => Promise.resolve(true) }));
 vi.mock('../../../utils/sound', () => ({
   playCardDrawSound: () => {}, playBJWinSound: () => {}, playBJLoseSound: () => {},
 }));
@@ -32,13 +32,13 @@ vi.mock('../../../utils/announcer', () => ({ announce: () => {}, announceSequenc
 vi.mock('../../../utils/preferences', () => ({
   getAnnouncerEnabled: () => false, setAnnouncerEnabled: () => {},
 }));
-vi.mock('../../../utils/friends', () => ({
+vi.mock('../../../utils/social/friends', () => ({
   setActiveGame: () => {}, clearActiveGame: () => {},
 }));
-vi.mock('../../../utils/roulette', () => ({ settleRouletteRoll: () => Promise.resolve() }));
+vi.mock('../../../utils/casino/roulette', () => ({ settleRouletteRoll: () => Promise.resolve() }));
 // Mocked under the names the screen ACTUALLY imports. A mock naming an export
 // the module does not have is a mock that silently does nothing.
-vi.mock('../../../utils/coins', () => ({
+vi.mock('../../../utils/economy/coins', () => ({
   listenUserCoins: (uid, cb) => {
     // Kept so a test can push a NEW balance into the live screen, which is the
     // only honest way to check the affordability gate: a fresh mount has no

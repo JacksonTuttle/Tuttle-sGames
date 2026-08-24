@@ -14,11 +14,11 @@
 import { useEffect, useState } from 'react';
 import {
   BASE_CHALLENGES, CHALLENGE_TIERS, CHALLENGE_TIER_IDS, METRICS, METRIC_IDS,
-} from '../utils/challenges';
+} from '../utils/daily/challenges';
 import {
   fetchChallengeEdits, setChallengeTier, clearChallengeTier,
   addBacklogChallenge, removeBacklogChallenge, resetTodaysChallenges,
-} from '../utils/challengeAdmin';
+} from '../utils/daily/challengeAdmin';
 import ConfirmModal from './ConfirmModal';
 import './DailyChallenges.css';
 

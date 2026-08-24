@@ -17,8 +17,8 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, act } from '@testing-library/react';
 import GearCloset from '../../components/GearCloset';
-import { TURTLE_GEAR, TIGER_GEAR } from '../../utils/animalGear';
-import { GEAR_STATS, itemEffect, GEAR_POINTS, TIGER_PER_POINT } from '../../utils/gearStats';
+import { TURTLE_GEAR, TIGER_GEAR } from '../../utils/economy/animalGear';
+import { GEAR_STATS, itemEffect, GEAR_POINTS, TIGER_PER_POINT } from '../../utils/economy/gearStats';
 
 vi.mock('../../firebase', () => ({ db: {}, auth: { currentUser: null } }));
 

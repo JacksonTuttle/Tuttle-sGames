@@ -7,7 +7,7 @@
  */
 import Turtle from '../../../../components/Turtle';
 import { num as n } from '../../../../utils/format';
-import { tierById, gearTier } from '../../../../utils/turtle';
+import { tierById, gearTier } from '../../../../utils/turtle/turtle';
 import { useEffect, useRef } from 'react';
 import { tabLabel } from './labels';
 

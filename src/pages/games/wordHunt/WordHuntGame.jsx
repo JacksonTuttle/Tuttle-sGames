@@ -41,10 +41,10 @@ import { auth } from '../../../firebase';
 import { useMyPhotoURL } from '../../../hooks/useMyPhotoURL';
 import RulesButton from '../../../components/RulesButton';
 import ConfirmModal from '../../../components/ConfirmModal';
-import { isAdmin } from '../../../utils/admin';
-import { can, isGuest } from '../../../utils/guest';
+import { isAdmin } from '../../../utils/social/admin';
+import { can, isGuest } from '../../../utils/social/guest';
 import GuestUpsell from '../../../components/GuestUpsell';
-import { setActiveGame, clearActiveGame } from '../../../utils/friends';
+import { setActiveGame, clearActiveGame } from '../../../utils/social/friends';
 import LoadingDots from '../../../components/LoadingDots';
 import { standingLine } from '../../../utils/standings';
 import { playCardPlaceSound, playBJWinSound, playRoundEndSound, playCountdownTick } from '../../../utils/sound';
@@ -53,9 +53,9 @@ import {
   listenWordHuntLeaderboard, settleDailyWordHuntPlacements, loadDictionary,
   resetAllDailyWordHuntScores, fetchBoardNonce, setBoardNonce,
   awardRoundCoins, awardFunRoundCoins,
-} from '../../../utils/dailyWordHunt';
-import { PLACEMENT_COINS } from '../../../utils/dailyGolf';
-import { reportWordHuntRound } from '../../../utils/challengeHooks';
+} from '../../../utils/daily/dailyWordHunt';
+import { PLACEMENT_COINS } from '../../../utils/golf/dailyGolf';
+import { reportWordHuntRound } from '../../../utils/daily/challengeHooks';
 import { shiftDate } from '../dailyGolf/utils/scoring';
 import {
   GRID, WORD_HUNT_SECONDS, MIN_WORD_LEN, POINTS_PER_COIN,
@@ -63,7 +63,7 @@ import {
   coinsForRound, FUN_DAILY_COIN_CAP,
 } from './utils/gameLogic';
 import WordHuntLeaderboard from './components/WordHuntLeaderboard';
-import { fetchEquipped } from '../../../utils/shop';
+import { fetchEquipped } from '../../../utils/economy/shop';
 import { boardStyle } from './utils/boards';
 import '../dailyGolf/css/DailyGolf.css';
 import './css/WordHunt.css';

@@ -12,7 +12,7 @@
 import { useState, useEffect } from 'react';
 import { doc, getDoc } from 'firebase/firestore';
 import { db } from '../firebase';
-import { isGuestProfile } from '../utils/guest';
+import { isGuestProfile } from '../utils/social/guest';
 
 const NO_FLAGS = {};
 

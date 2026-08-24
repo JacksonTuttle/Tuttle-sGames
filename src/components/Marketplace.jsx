@@ -10,16 +10,16 @@
  */
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { auth } from '../firebase';
-import { isAdmin } from '../utils/admin';
-import { isGuest } from '../utils/guest';
-import { SHOP_ITEMS, itemById, itemRarity, TYPE_LABELS } from '../utils/shop';
+import { isAdmin } from '../utils/social/admin';
+import { isGuest } from '../utils/social/guest';
+import { SHOP_ITEMS, itemById, itemRarity, TYPE_LABELS } from '../utils/economy/shop';
 import ItemPreview from './ItemPreview';
 import ConfirmModal from './ConfirmModal';
 import {
   MARKET_MIN_PRICE, MARKET_MAX_PRICE, listenListings, listForCoins, listForTrade,
   buyListing, takeTrade, cancelListing, collectAllSales, adminRemoveListing,
   sellableInventory, listingItem,
-} from '../utils/marketplace';
+} from '../utils/economy/marketplace';
 import './Marketplace.css';
 
 const coins = (n) => `🪙 ${Number(n || 0).toLocaleString()}`;

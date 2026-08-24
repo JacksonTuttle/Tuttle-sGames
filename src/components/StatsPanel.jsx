@@ -14,7 +14,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { auth } from '../firebase';
-import { isGuest } from '../utils/guest';
+import { isGuest } from '../utils/social/guest';
 import { fetchStats } from '../utils/winStreak';
 import { statsSections, perGameRows } from '../utils/statsView';
 import { GAME_LABELS } from '../utils/gameInfo';

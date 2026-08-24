@@ -59,10 +59,10 @@ vi.mock('firebase/firestore', () => ({
   arrayUnion: (...a) => a, arrayRemove: (...a) => a, deleteField: () => null,
   Timestamp: { now: () => ({ toMillis: () => Date.now() }) },
 }));
-vi.mock('../../utils/guest', async (io) => ({ ...(await io()), isGuest: () => false }));
-vi.mock('../../utils/admin', async (io) => ({ ...(await io()), isAdmin: () => false }));
+vi.mock('../../utils/social/guest', async (io) => ({ ...(await io()), isGuest: () => false }));
+vi.mock('../../utils/social/admin', async (io) => ({ ...(await io()), isAdmin: () => false }));
 
-vi.mock('../../utils/coins', async (io) => {
+vi.mock('../../utils/economy/coins', async (io) => {
   const real = await io();
   return {
     ...real,
@@ -76,7 +76,7 @@ vi.mock('../../utils/coins', async (io) => {
 });
 
 const { default: GamesPage } = await import('../../pages/GamesPage');
-const { bonusDateStr } = await import('../../utils/coins');
+const { bonusDateStr } = await import('../../utils/economy/coins');
 
 const yesterdayStr = () => {
   const [y, m, d] = bonusDateStr().split('-').map(Number);

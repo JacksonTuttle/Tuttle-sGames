@@ -22,10 +22,10 @@ import { describe, it, expect } from 'vitest';
 import { render } from '@testing-library/react';
 import fs from 'fs';
 import BuildingArt from '../../../pages/games/warfare/BuildingArt';
-import { ART_IDS, artFor, AIM } from '../../../utils/buildingLooks';
+import { ART_IDS, artFor, AIM } from '../../../utils/warfare/buildingLooks';
 import BaseGrid from '../../../pages/games/warfare/BaseGrid';
-import { BUILDINGS, BUILD_MENU, HQ_LIMITS } from '../../../utils/base';
-import { makeAiBase } from '../../../utils/aiBases';
+import { BUILDINGS, BUILD_MENU, HQ_LIMITS } from '../../../utils/warfare/base';
+import { makeAiBase } from '../../../utils/warfare/aiBases';
 
 const css = fs.readFileSync('src/pages/games/warfare/css/Warfare.css', 'utf8')
   .replace(/\/\*[\s\S]*?\*\//g, '');

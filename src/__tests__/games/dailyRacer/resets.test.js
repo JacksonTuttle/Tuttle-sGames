@@ -35,7 +35,7 @@ vi.mock('firebase/firestore', () => ({
   writeBatch: () => ({ delete: mockBatchDelete, commit: mockCommit }),
 }));
 
-const racer = await import('../../../utils/dailyRacer');
+const racer = await import('../../../utils/daily/dailyRacer');
 
 const deletedPaths = () => mockDeleteDoc.mock.calls.map(c => c[0]._path);
 

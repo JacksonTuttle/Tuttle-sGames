@@ -23,7 +23,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 const h = vi.hoisted(() => ({ added: [], guest: false, fail: false }));
 
 vi.mock('../../firebase', () => ({ db: {}, auth: { currentUser: { displayName: 'Signed In' } } }));
-vi.mock('../../utils/guest', () => ({ isGuest: () => h.guest }));
+vi.mock('../../utils/social/guest', () => ({ isGuest: () => h.guest }));
 vi.mock('firebase/firestore', () => ({
   addDoc: async (ref, data) => {
     if (h.fail) throw new Error('offline');
@@ -42,8 +42,8 @@ vi.mock('firebase/firestore', () => ({
   serverTimestamp: () => ({ __serverTimestamp: true }),
 }));
 
-const log = await import('../../utils/coinLog');
-const { gambDayNumber } = await import('../../utils/gamblingLedger');
+const log = await import('../../utils/economy/coinLog');
+const { gambDayNumber } = await import('../../utils/economy/gamblingLedger');
 
 /** A normalized line, as the tracker sees one. */
 const line = (over = {}) => log.normalizeLine('x', {
@@ -109,7 +109,7 @@ describe('writing a line', () => {
     // nothing at all covers a call that throws before a promise exists. Five
     // unrelated tests started failing with "No addDoc export" — which, in
     // production, would have been a payout swallowed by its own bookkeeping.
-    const { logCoins } = await import('../../utils/coinLog');
+    const { logCoins } = await import('../../utils/economy/coinLog');
     const real = (await import('firebase/firestore')).addDoc;
     try {
       (await import('firebase/firestore')).addDoc = undefined;

@@ -41,7 +41,7 @@ vi.mock('firebase/firestore', () => ({
 const {
   settlementFor, settleableSeats, settleRoundPayouts, STARTING_COINS,
 } = await import('../../../pages/games/blackjack/utils/settle');
-const { gambDayNumber } = await import('../../../utils/gamblingLedger');
+const { gambDayNumber } = await import('../../../utils/economy/gamblingLedger');
 
 const ROUND = 12;
 const ME = 'me';

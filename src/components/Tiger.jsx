@@ -24,7 +24,7 @@
  * lashes his tail, `strike` is the one-frame lunge a tap triggers.
  */
 import { GearPiece } from './gearArt';
-import { wornBy } from '../utils/animalGear';
+import { wornBy } from '../utils/economy/animalGear';
 import './Tiger.css';
 
 /** Coat colours. Two of them, because the whole animal is drawn from a base

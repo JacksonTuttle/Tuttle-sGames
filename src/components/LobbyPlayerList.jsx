@@ -6,7 +6,7 @@ import { useFriendStatus } from '../hooks/useFriendStatus';
 import { useGuestFlags } from '../hooks/useGuestFlags';
 import { aiAvatarEmoji } from '../utils/aiAvatars';
 import { auth } from '../firebase';
-import { sendFriendRequest } from '../utils/friends';
+import { sendFriendRequest } from '../utils/social/friends';
 
 /**
  * Renders the joined-players + AI-placeholder list shown on Host and Lobby

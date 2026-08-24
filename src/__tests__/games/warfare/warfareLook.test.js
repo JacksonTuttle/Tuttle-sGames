@@ -30,8 +30,8 @@
  */
 import { describe, it, expect } from 'vitest';
 import fs from 'fs';
-import { makeAiBase } from '../../../utils/aiBases';
-import { GRID, BUILDINGS, layoutOf } from '../../../utils/base';
+import { makeAiBase } from '../../../utils/warfare/aiBases';
+import { GRID, BUILDINGS, layoutOf } from '../../../utils/warfare/base';
 
 /**
  * COMMENTS ARE STRIPPED FIRST, and this is not housekeeping: the comment

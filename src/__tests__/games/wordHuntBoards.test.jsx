@@ -18,8 +18,8 @@ import { render } from '@testing-library/react';
 import fs from 'fs';
 
 vi.mock('../../firebase', () => ({ db: {}, auth: { currentUser: null } }));
-vi.mock('../../utils/guest', () => ({ isGuest: () => false }));
-vi.mock('../../utils/coinLog', () => ({ logCoins: () => Promise.resolve(true) }));
+vi.mock('../../utils/social/guest', () => ({ isGuest: () => false }));
+vi.mock('../../utils/economy/coinLog', () => ({ logCoins: () => Promise.resolve(true) }));
 vi.mock('firebase/firestore', () => ({
   doc: () => ({}), collection: () => ({}), getDoc: vi.fn(), writeBatch: vi.fn(),
   increment: vi.fn(), arrayUnion: vi.fn(), arrayRemove: vi.fn(), onSnapshot: vi.fn(),
@@ -28,7 +28,7 @@ vi.mock('firebase/firestore', () => ({
 const {
   WORD_BOARDS, BOARD_LIST, BOARD_KEYS, DEFAULT_BOARD, boardFor, boardStyle, boardItemId,
 } = await import('../../pages/games/wordHunt/utils/boards');
-const { SHOP_ITEMS } = await import('../../utils/shop');
+const { SHOP_ITEMS } = await import('../../utils/economy/shop');
 const { default: ItemPreview } = await import('../../components/ItemPreview');
 
 const css = fs.readFileSync('src/pages/games/wordHunt/css/WordHunt.css', 'utf8');

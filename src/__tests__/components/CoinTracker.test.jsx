@@ -12,22 +12,22 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 
 const h = vi.hoisted(() => ({ lines: [], users: [], pruned: 0, actions: [] }));
 
-vi.mock('../../utils/coinLog', async (importOriginal) => {
+vi.mock('../../utils/economy/coinLog', async (importOriginal) => {
   // The real arithmetic, a stubbed transport — the point is that the screen's
   // numbers come from summarize()/moneyFlow()/reconcile() and not from a
   // second copy of the same sums written inline in the JSX.
   const real = await importOriginal();
   return { ...real, listenCoinLog: (cb) => { cb(h.lines); return () => {}; }, pruneCoinLog: async () => h.pruned };
 });
-vi.mock('../../utils/coins', () => ({
+vi.mock('../../utils/economy/coins', () => ({
   adminListUsers: async () => h.users,
   setAuditBaseline: async (uid) => { h.actions.push(['baseline', uid]); },
   correctPlayerCoins: async (uid, n) => { h.actions.push(['correct', uid, n]); },
 }));
 
 const { default: CoinTracker } = await import('../../components/CoinTracker');
-const { normalizeLine } = await import('../../utils/coinLog');
-const { gambDayNumber } = await import('../../utils/gamblingLedger');
+const { normalizeLine } = await import('../../utils/economy/coinLog');
+const { gambDayNumber } = await import('../../utils/economy/gamblingLedger');
 
 let n = 0;
 const line = (over = {}) => normalizeLine(`l${n++}`, {

@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { auth } from '../firebase';
 import PlayerAvatar from './PlayerAvatar';
 import { isOnline, formatMessageTime, formatUserStatus } from '../utils/format';
-import { dmThreadId, sendDM, listenDMMessages, markDMRead } from '../utils/dms';
+import { dmThreadId, sendDM, listenDMMessages, markDMRead } from '../utils/social/dms';
 import './DMChatView.css';
 
 const MESSAGE_MAX_LENGTH = 500;

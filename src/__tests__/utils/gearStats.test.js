@@ -26,10 +26,10 @@ import { describe, it, expect, vi } from 'vitest';
 
 vi.mock('../../firebase', () => ({ db: {}, auth: { currentUser: null } }));
 
-const G = await import('../../utils/gearStats');
-const T = await import('../../utils/tiger');
-const TT = await import('../../utils/turtle');
-const { ANIMAL_GEAR, GEAR_SLOTS_BY_ANIMAL } = await import('../../utils/animalGear');
+const G = await import('../../utils/economy/gearStats');
+const T = await import('../../utils/turtle/tiger');
+const TT = await import('../../utils/turtle/turtle');
+const { ANIMAL_GEAR, GEAR_SLOTS_BY_ANIMAL } = await import('../../utils/economy/animalGear');
 
 /** The best item in a slot, by points. What a completionist ends up wearing. */
 const best = (slot) => ANIMAL_GEAR

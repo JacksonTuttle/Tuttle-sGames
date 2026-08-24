@@ -25,7 +25,7 @@ import fs from 'fs';
 const h = vi.hoisted(() => ({ batches: [], user: {}, listings: {}, myListed: [], listReadFails: false }));
 
 vi.mock('../../firebase', () => ({ db: {}, auth: { currentUser: null } }));
-vi.mock('../../utils/guest', () => ({ isGuest: () => false }));
+vi.mock('../../utils/social/guest', () => ({ isGuest: () => false }));
 vi.mock('firebase/firestore', () => ({
   doc: (_db, col, id) => ({ path: `${col}/${id}`, col, id }),
   getDoc: async (ref) => {
@@ -58,11 +58,11 @@ vi.mock('firebase/firestore', () => ({
   serverTimestamp: () => ({ __serverTimestamp: true }),
 }));
 
-const mkt = await import('../../utils/marketplace');
-const { SHOP_ITEMS, itemById } = await import('../../utils/shop');
+const mkt = await import('../../utils/economy/marketplace');
+const { SHOP_ITEMS, itemById } = await import('../../utils/economy/shop');
 
 const rules = fs.readFileSync('firestore.rules', 'utf8');
-const util = fs.readFileSync('src/utils/marketplace.js', 'utf8');
+const util = fs.readFileSync('src/utils/economy/marketplace.js', 'utf8');
 
 const ME = 'me-uid';
 const THEM = 'them-uid';
@@ -255,13 +255,13 @@ describe('an escrowed item is not a missing one', () => {
     // Granting on a failed read is how the item came back in the first place.
     const page = fs.readFileSync('src/pages/ShopPage.jsx', 'utf8');
     expect(page).toContain('if (listed === null) return;');
-    const esc = fs.readFileSync('src/utils/escrow.js', 'utf8');
+    const esc = fs.readFileSync('src/utils/economy/escrow.js', 'utf8');
     const fn = esc.slice(esc.indexOf('export async function fetchMyListedItemIds'));
     expect(fn.slice(0, 600)).toContain('return null;');
   });
 
   it('says something a player can act on when a sale is refused', () => {
-    const util = fs.readFileSync('src/utils/marketplace.js', 'utf8');
+    const util = fs.readFileSync('src/utils/economy/marketplace.js', 'utf8');
     expect(util).toContain('commitOrExplain');
     expect(util).toContain("e?.code === 'permission-denied'");
     expect(util).toMatch(/seller has the item back/);

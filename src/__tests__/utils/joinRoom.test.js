@@ -1,9 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { joinRoomByCode, findRoomByCode } from '../../utils/joinRoom';
+import { joinRoomByCode, findRoomByCode } from '../../utils/social/joinRoom';
 import { GAME_INFO } from '../../utils/gameInfo';
 
 vi.mock('../../firebase', () => ({ db: {} }));
-vi.mock('../../utils/profilePhoto', () => ({ fetchUserPhotoURL: vi.fn(async () => null) }));
+vi.mock('../../utils/social/profilePhoto', () => ({ fetchUserPhotoURL: vi.fn(async () => null) }));
 
 const mockGetDoc = vi.fn();
 const mockUpdateDoc = vi.fn();

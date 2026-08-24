@@ -17,12 +17,12 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import fs from 'fs';
 
 const bumps = [];
-vi.mock('../../utils/challengeProgress', () => ({
+vi.mock('../../utils/daily/challengeProgress', () => ({
   bumpChallenge: (uid, metric, n) => bumps.push({ uid, metric, n }),
 }));
 
-const { reportRacerRun } = await import('../../utils/challengeHooks');
-const { METRICS, BASE_CHALLENGES } = await import('../../utils/challenges');
+const { reportRacerRun } = await import('../../utils/daily/challengeHooks');
+const { METRICS, BASE_CHALLENGES } = await import('../../utils/daily/challenges');
 
 /** What one run credited, as { metric: total }. */
 const run = (colors) => {

@@ -10,12 +10,12 @@ import { useNavigate } from 'react-router-dom';
 import {
   BUILDINGS, BUILD_MENU, GRID, MAX_LEVEL, LOOT_SHARE, SHIELD_MS, CAMP_MAX,
   HQ_LIMITS, HQ_TYPE, unlocksAt, DEFENCE_IDS, maxLevelOf, TIER_NAMES,
-} from '../../../utils/base';
+} from '../../../utils/warfare/base';
 import {
   TROOPS, TROOP_IDS, ARMY_SPACE, RAID_MS, TROOP_MAX_LEVEL, TROOP_MULT,
   TROOP_UNLOCK,
-} from '../../../utils/raid';
-import { AI_DAILY_CAP } from '../../../utils/aiBases';
+} from '../../../utils/warfare/raid';
+import { AI_DAILY_CAP } from '../../../utils/warfare/aiBases';
 import '../golf/css/Golf.css';
 
 export function WarfareRules() {

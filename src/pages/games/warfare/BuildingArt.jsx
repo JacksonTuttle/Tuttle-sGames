@@ -23,8 +23,8 @@
  * Headquarters flag and the Treasury's glint — which come to three moving
  * things on a full base rather than a hundred and fifty.
  */
-import { LOOK, AIM } from '../../../utils/buildingLooks';
-import { metalOf, shadeOf, at } from '../../../utils/tierLook';
+import { LOOK, AIM } from '../../../utils/warfare/buildingLooks';
+import { metalOf, shadeOf, at } from '../../../utils/economy/tierLook';
 
 /**
  * The stone plinth every defence stands on, so a fort reads as one fort — and

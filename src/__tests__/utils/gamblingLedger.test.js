@@ -32,7 +32,7 @@ vi.mock('firebase/firestore', () => ({
 }));
 
 const { settleGamblingRound, gambDayNumber, DAILY_GAMBLING_CAP } =
-  await import('../../utils/gamblingLedger');
+  await import('../../utils/economy/gamblingLedger');
 const { MAX_WIN_MULT, BET_OPTIONS } = await import('../../pages/games/slots/utils/gameLogic');
 
 const rules = fs.readFileSync('firestore.rules', 'utf8');

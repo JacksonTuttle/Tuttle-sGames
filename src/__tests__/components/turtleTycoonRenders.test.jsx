@@ -26,19 +26,19 @@ vi.mock('../../firebase', () => ({
   // than against a stubbed answer.
   auth: { currentUser: { uid: 'me', displayName: 'Me', get email() { return h.email; } } },
 }));
-vi.mock('../../utils/guest', () => ({ isGuest: () => false }));
+vi.mock('../../utils/social/guest', () => ({ isGuest: () => false }));
 // `admin: null` hands the question back to the real module, so a test can drive
 // the genuine isAdmin/view-as-player wiring instead of a stub of it.
-vi.mock('../../utils/admin', async (io) => {
+vi.mock('../../utils/social/admin', async (io) => {
   const real = await io();
   return { ...real, isAdmin: (u) => (h.admin === null ? real.isAdmin(u) : h.admin) };
 });
-vi.mock('../../utils/friends', () => ({ setActiveGame: vi.fn(), clearActiveGame: vi.fn() }));
-vi.mock('../../utils/coins', () => ({
+vi.mock('../../utils/social/friends', () => ({ setActiveGame: vi.fn(), clearActiveGame: vi.fn() }));
+vi.mock('../../utils/economy/coins', () => ({
   STARTING_COINS: 100,
   listenUserCoins: (uid, cb) => { cb({ coins: h.coins }); return () => {}; },
 }));
-vi.mock('../../utils/turtle', async (importOriginal) => {
+vi.mock('../../utils/turtle/turtle', async (importOriginal) => {
   // The real maths — the screen's numbers have to come from the model, not
   // from a second copy of it written inline in the JSX — and a stubbed wire.
   const real = await importOriginal();
@@ -82,11 +82,11 @@ vi.mock('../../utils/turtle', async (importOriginal) => {
 });
 
 const { default: TurtleTycoonGame } = await import('../../pages/games/turtle/TurtleTycoonGame');
-const realModel = await vi.importActual('../../utils/turtle');
-const realSpin = await vi.importActual('../../utils/turtleSpin');
-const realAdmin = await vi.importActual('../../utils/turtleAdmin');
-const realArti = await vi.importActual('../../utils/turtleArtifacts');
-const realRewards = await vi.importActual('../../utils/turtleRewards');
+const realModel = await vi.importActual('../../utils/turtle/turtle');
+const realSpin = await vi.importActual('../../utils/turtle/turtleSpin');
+const realAdmin = await vi.importActual('../../utils/turtle/turtleAdmin');
+const realArti = await vi.importActual('../../utils/turtle/turtleArtifacts');
+const realRewards = await vi.importActual('../../utils/turtle/turtleRewards');
 
 const HOUR = 3600000;
 const turtle = (over = {}) => ({
@@ -760,7 +760,7 @@ describe('prestige', () => {
     // Derived from the constant: the ladder went from five rungs to
     // twenty-five, and a hard-coded 5 would have kept passing while testing a
     // level in the middle of the ladder rather than the end of it.
-    const { MAX_PRESTIGE } = await import('../../utils/turtle');
+    const { MAX_PRESTIGE } = await import('../../utils/turtle/turtle');
     h.turtle = topped({ prestige: MAX_PRESTIGE });
     await openUpgrades();
     expect(body()).toMatch(/nothing above this/i);
@@ -1081,7 +1081,7 @@ describe('the admin test panel', () => {
     // invariant the kit grant cannot satisfy (it writes the user document,
     // where the inventory lives). Counting one list would let another silently
     // vanish, which is how the road seeders would go missing.
-    const gearAdmin = await import('../../utils/gearAdmin');
+    const gearAdmin = await import('../../utils/economy/gearAdmin');
     expect(document.querySelectorAll('.tt-admin-btn').length).toBe(
       realAdmin.ADMIN_ACTIONS.length
       + realAdmin.QUEST_SEED_ACTIONS.length
@@ -1100,7 +1100,7 @@ describe('the admin test panel', () => {
     fireEvent.click(screen.getByText(/Test panel/));
     await waitFor(() => expect(document.querySelector('.tt-admin-btn')).toBeTruthy());
 
-    const t = await import('../../utils/turtle');
+    const t = await import('../../utils/turtle/turtle');
     for (const tier of t.QUEST_TIERS) {
       expect(body(), `no way to finish ${tier.id}`).toContain(tier.name);
     }
@@ -1126,14 +1126,14 @@ describe('the admin test panel', () => {
    */
   describe('with an admin previewing the app as a player', () => {
     const asRealAdmin = async () => {
-      const { ADMIN_EMAILS } = await import('../../utils/admin');
+      const { ADMIN_EMAILS } = await import('../../utils/social/admin');
       h.admin = null;                 // use the real isAdmin
       h.email = ADMIN_EMAILS[0];
     };
 
     it('HIDES THE TEST PANEL while view-as-player is on', async () => {
       await asRealAdmin();
-      const { setViewingAsPlayer } = await import('../../utils/admin');
+      const { setViewingAsPlayer } = await import('../../utils/social/admin');
       setViewingAsPlayer(true);
       h.turtle = turtle();
       render(<TurtleTycoonGame />);
@@ -1146,7 +1146,7 @@ describe('the admin test panel', () => {
       // The other side of the boundary. Without it, a screen that had simply
       // dropped its admin panel altogether would pass the case above.
       await asRealAdmin();
-      const { setViewingAsPlayer } = await import('../../utils/admin');
+      const { setViewingAsPlayer } = await import('../../utils/social/admin');
       setViewingAsPlayer(false);
       h.turtle = turtle();
       render(<TurtleTycoonGame />);
@@ -1157,7 +1157,7 @@ describe('the admin test panel', () => {
       // Two render paths, two chances to get it wrong — and the capture screen
       // is the one an admin is most likely to be looking at.
       await asRealAdmin();
-      const { setViewingAsPlayer } = await import('../../utils/admin');
+      const { setViewingAsPlayer } = await import('../../utils/social/admin');
       setViewingAsPlayer(true);
       h.turtle = turtle({
         quest: { tier: 'epic', startedAt: { toMillis: () => Date.now() - 30 * HOUR }, ms: 24 * HOUR, captured: true },

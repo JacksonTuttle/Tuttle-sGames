@@ -4,7 +4,7 @@ import PlayerAvatar from './PlayerAvatar';
 import LoadingDots from './LoadingDots';
 import ShareCodeButton from './ShareCodeButton';
 import { shortName, splitName, formatUserStatus, formatPlaytime } from '../utils/format';
-import { fetchFriendUids, fetchUserProfiles, sendFriendRequest } from '../utils/friends';
+import { fetchFriendUids, fetchUserProfiles, sendFriendRequest } from '../utils/social/friends';
 
 /**
  * Modal showing a friend's profile: full name, win streak, last-seen status,

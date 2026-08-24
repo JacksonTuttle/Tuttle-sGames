@@ -28,8 +28,8 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   COIN_SOURCES, LEDGER_SOURCES, listenCoinLog, summarize, groupBy, moneyFlow,
   reconcile, auditBalances, pruneCoinLog, sourceLabel,
-} from '../utils/coinLog';
-import { adminListUsers, setAuditBaseline, correctPlayerCoins } from '../utils/coins';
+} from '../utils/economy/coinLog';
+import { adminListUsers, setAuditBaseline, correctPlayerCoins } from '../utils/economy/coins';
 import LoadingDots from './LoadingDots';
 import './CoinTracker.css';
 

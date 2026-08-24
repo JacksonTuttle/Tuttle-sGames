@@ -18,7 +18,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import fs from 'fs';
-import * as B from '../../utils/base';
+import * as B from '../../utils/warfare/base';
 
 /**
  * A base whose Headquarters is at `hq`, plus `n` walls at `level`.

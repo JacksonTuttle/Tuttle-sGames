@@ -39,13 +39,13 @@ vi.mock('../../firebase', () => ({
 // The score screen renders the leaderboard, which subscribes to friend lists.
 // Those reach Firestore directly, so they need stubbing too — the symptom
 // otherwise is a bare `collection()` error from three components away.
-vi.mock('../../utils/friends', () => ({
+vi.mock('../../utils/social/friends', () => ({
   setActiveGame: vi.fn(), clearActiveGame: vi.fn(),
   listenFriendUids: (uid, cb) => { cb([]); return () => {}; },
   listenOutgoingRequests: (uid, cb) => { cb([]); return () => {}; },
   sendFriendRequest: vi.fn(),
 }));
-vi.mock('../../utils/dailyGolf', async (importOriginal) => {
+vi.mock('../../utils/golf/dailyGolf', async (importOriginal) => {
   // Real course generation and real scoring — only the network is stubbed, so
   // a mistake in getFunHoles or the menu's own arithmetic still shows up here.
   const real = await importOriginal();
@@ -81,9 +81,9 @@ describe('the mocks actually attach to something', () => {
   // already played today" quietly tests a player who has not. Checked rather
   // than eyeballed, because that is a failure with no symptom.
   it('mocks only names the module really exports', async () => {
-    const real = await vi.importActual('../../utils/dailyGolf');
+    const real = await vi.importActual('../../utils/golf/dailyGolf');
     const src = fs.readFileSync('src/__tests__/components/dailyGolfRenders.test.jsx', 'utf8');
-    const block = src.slice(src.indexOf("vi.mock('../../utils/dailyGolf'"),
+    const block = src.slice(src.indexOf("vi.mock('../../utils/golf/dailyGolf'"),
       src.indexOf('const { default: DailyGolfGame }'));
     const mocked = [...block.matchAll(/^ {4}(\w+):/gm)].map(m => m[1]);
     expect(mocked.length).toBeGreaterThan(5);

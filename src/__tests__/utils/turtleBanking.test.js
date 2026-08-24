@@ -27,8 +27,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import fs from 'fs';
 
 vi.mock('../../firebase', () => ({ db: {}, auth: { currentUser: null } }));
-vi.mock('../../utils/guest', () => ({ isGuest: () => false }));
-vi.mock('../../utils/coinLog', () => ({ logCoins: () => Promise.resolve(true) }));
+vi.mock('../../utils/social/guest', () => ({ isGuest: () => false }));
+vi.mock('../../utils/economy/coinLog', () => ({ logCoins: () => Promise.resolve(true) }));
 
 const h = vi.hoisted(() => ({ writes: [], user: {} }));
 vi.mock('firebase/firestore', () => ({
@@ -49,7 +49,7 @@ vi.mock('firebase/firestore', () => ({
   addDoc: vi.fn(), arrayUnion: (...v) => ({ __union: v }),
 }));
 
-const t = await import('../../utils/turtle');
+const t = await import('../../utils/turtle/turtle');
 
 const HOUR = 3600000;
 const MIN = 60000;

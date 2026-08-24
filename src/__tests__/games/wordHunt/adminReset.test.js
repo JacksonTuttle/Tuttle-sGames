@@ -28,10 +28,10 @@ vi.mock('firebase/firestore', () => ({
   serverTimestamp: () => ({ ts: true }),
 }));
 vi.mock('../../../firebase', () => ({ db: {} }));
-vi.mock('../../../utils/guest', () => ({ isGuest: () => false }));
-vi.mock('../../../utils/coinLog', () => ({ logCoins: () => {} }));
+vi.mock('../../../utils/social/guest', () => ({ isGuest: () => false }));
+vi.mock('../../../utils/economy/coinLog', () => ({ logCoins: () => {} }));
 
-const W = await import('../../../utils/dailyWordHunt');
+const W = await import('../../../utils/daily/dailyWordHunt');
 
 beforeEach(() => { h.deleted = []; h.wrote = []; });
 
@@ -51,7 +51,7 @@ describe('resetDailyWordHuntScore', () => {
     expect(h.wrote, 'it wrote to the user doc').toEqual([]);
     expect(h.deleted.some(d => d.startsWith('users/'))).toBe(false);
 
-    const src = fs.readFileSync('src/utils/dailyWordHunt.js', 'utf8');
+    const src = fs.readFileSync('src/utils/daily/dailyWordHunt.js', 'utf8');
     const fn = src.slice(src.indexOf('export async function resetDailyWordHuntScore'));
     expect(fn.slice(0, 300)).not.toMatch(/whFun|users|coins/);
   });

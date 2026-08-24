@@ -23,13 +23,13 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 vi.mock('../../firebase', () => ({ db: {}, auth: { currentUser: null } }));
-vi.mock('../../utils/guest', () => ({ isGuest: () => false }));
+vi.mock('../../utils/social/guest', () => ({ isGuest: () => false }));
 
 const h = vi.hoisted(() => ({
   updates: [], adds: [], logs: [], balance: 1000000, roster: [], defenderBattles: [],
 }));
 
-vi.mock('../../utils/coinLog', () => ({
+vi.mock('../../utils/economy/coinLog', () => ({
   logCoins: (line) => { h.logs.push(line); return Promise.resolve(true); },
 }));
 
@@ -55,8 +55,8 @@ vi.mock('firebase/firestore', () => ({
   serverTimestamp: () => ({ server: true }),
 }));
 
-const t = await import('../../utils/turtle');
-const art = await import('../../utils/turtleArtifacts');
+const t = await import('../../utils/turtle/turtle');
+const art = await import('../../utils/turtle/turtleArtifacts');
 
 const HOUR = 3600000;
 const turtle = (over = {}) => ({
@@ -328,7 +328,7 @@ describe('what gets banked towards a milestone', () => {
   const turtleWrite = () => h.updates.find(u => u.ref.col === 'turtles');
 
   it('banks a satchel collection', async () => {
-    const t2 = await import('../../utils/turtle');
+    const t2 = await import('../../utils/turtle/turtle');
     const him = turtle({ collectedAt: { toMillis: () => Date.now() - 3 * HOUR } });
     const got = await t2.collectSatchel('me', him);
     expect(turtleWrite().data.lifetime).toEqual({ inc: got });

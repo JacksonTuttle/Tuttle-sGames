@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import fs from 'fs';
-import * as coins from '../../utils/coins';
+import * as coins from '../../utils/economy/coins';
 import { auth } from '../../firebase';
 
 // `auth` is needed because coins.js now asks guest.js whether the current

@@ -26,8 +26,8 @@ const {
   CUSTOM_TAG_PRICE, CUSTOM_TAG_MAX_LEN, CUSTOM_TAG_RESELL_PRICE, RESERVED_TAG_TEXTS,
   slugify, validateTagText, tagBadgeLabel, customTagItem,
   customTagItemId, isCustomTagId, slugFromItemId,
-} = await import('../../utils/customTag');
-const { SHOP_ITEMS } = await import('../../utils/shop');
+} = await import('../../utils/economy/customTag');
+const { SHOP_ITEMS } = await import('../../utils/economy/shop');
 
 describe('validateTagText', () => {
   it('accepts a plain short tag', () => {
@@ -139,7 +139,7 @@ describe('customTagItem', () => {
 });
 
 describe('the request/approve/deny flow, as written', () => {
-  const src = fs.readFileSync('src/utils/customTag.js', 'utf8');
+  const src = fs.readFileSync('src/utils/economy/customTag.js', 'utf8');
   const between = (a, b) => src.slice(src.indexOf(a), src.indexOf(b));
 
   it('never touches the inventory when the tag is requested', () => {
@@ -246,7 +246,7 @@ describe('firestore.rules agreement', () => {
  * side that can actually enforce it.
  */
 describe('reselling a custom tag', () => {
-  const src = fs.readFileSync('src/utils/customTag.js', 'utf8');
+  const src = fs.readFileSync('src/utils/economy/customTag.js', 'utf8');
   const rules = fs.readFileSync('firestore.rules', 'utf8');
   const resell = src.slice(src.indexOf('export async function resellCustomTag'),
     src.indexOf('/** Frees a denied text'));

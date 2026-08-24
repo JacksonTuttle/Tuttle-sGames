@@ -10,7 +10,7 @@
  */
 
 import { useState, useEffect } from 'react';
-import { fetchUserPhotoURL } from '../utils/profilePhoto';
+import { fetchUserPhotoURL } from '../utils/social/profilePhoto';
 
 export function useMyPhotoURL(uid) {
   const [photoURL, setPhotoURL] = useState(null);

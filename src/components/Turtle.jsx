@@ -33,9 +33,9 @@
  *   sad       came home light
  * Reduced motion turns all of it off — he still reads perfectly still.
  */
-import { colorById } from '../utils/turtle';
+import { colorById } from '../utils/turtle/turtle';
 import { GearPiece } from './gearArt';
-import { wornBy } from '../utils/animalGear';
+import { wornBy } from '../utils/economy/animalGear';
 import './Turtle.css';
 
 /** Each gear tier keeps everything below it, so he accumulates kit rather than

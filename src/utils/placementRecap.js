@@ -1,7 +1,7 @@
-import { settleDailyPlacements, settleWeeklyPlacements } from './dailyGolf';
-import { settleTournamentPrizes } from './golfTournamentStore';
-import { settleDailyRacerPlacements } from './dailyRacer';
-import { settleDailyWordHuntPlacements } from './dailyWordHunt';
+import { settleDailyPlacements, settleWeeklyPlacements } from './golf/dailyGolf';
+import { settleTournamentPrizes } from './golf/golfTournamentStore';
+import { settleDailyRacerPlacements } from './daily/dailyRacer';
+import { settleDailyWordHuntPlacements } from './daily/dailyWordHunt';
 
 /**
  * placementRecap.js — what a player won while they were away, and whether they

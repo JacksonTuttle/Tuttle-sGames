@@ -18,8 +18,8 @@ import { describe, it, expect, vi } from 'vitest';
 import fs from 'fs';
 
 vi.mock('../../firebase', () => ({ db: {}, auth: { currentUser: null } }));
-vi.mock('../../utils/guest', () => ({ isGuest: () => false }));
-vi.mock('../../utils/coinLog', () => ({ logCoins: () => Promise.resolve(true) }));
+vi.mock('../../utils/social/guest', () => ({ isGuest: () => false }));
+vi.mock('../../utils/economy/coinLog', () => ({ logCoins: () => Promise.resolve(true) }));
 const h = vi.hoisted(() => ({ deleted: [] }));
 vi.mock('firebase/firestore', () => ({
   doc: (_db, col, id) => ({ col, id }),
@@ -28,8 +28,8 @@ vi.mock('firebase/firestore', () => ({
   onSnapshot: vi.fn(), increment: vi.fn(), serverTimestamp: vi.fn(),
 }));
 
-const t = await import('../../utils/turtle');
-const spin = await import('../../utils/turtleSpin');
+const t = await import('../../utils/turtle/turtle');
+const spin = await import('../../utils/turtle/turtleSpin');
 
 const HOUR = 3600000;
 const turtle = (over = {}) => ({
@@ -545,7 +545,7 @@ describe('an admin starting somebody over', () => {
     // security rules measure a payout against. Clearing ttAt would hand the
     // fresh turtle an instant full satchel, which is a reward for being
     // reset.
-    const src = fs.readFileSync('src/utils/turtle.js', 'utf8');
+    const src = fs.readFileSync('src/utils/turtle/turtle.js', 'utf8');
     const fn = src.slice(src.indexOf('export async function adminResetTurtle'));
     expect(fn.slice(0, 200)).not.toMatch(/users|ttAt|coins/);
   });

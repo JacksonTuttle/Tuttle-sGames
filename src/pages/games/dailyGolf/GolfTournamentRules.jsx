@@ -6,7 +6,7 @@
  */
 import {
   ROUNDS, PRIZES, CUT_PRIZE, ROUND_HOLES, CYCLE_DAYS, MIN_FIELD_TO_CUT,
-} from '../../../utils/golfTournament';
+} from '../../../utils/golf/golfTournament';
 import '../golf/css/Golf.css';
 
 export default function GolfTournamentRules() {

@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import fs from 'fs';
 import { JACKPOT_BASE, JACKPOT_CAP, JACKPOT_GROWTH_PER_DAY }
-  from '../../../utils/slotsJackpot';
+  from '../../../utils/casino/slotsJackpot';
 import {
   SYMBOLS, PAYTABLE, PAYLINES, REEL_STRIPS, BET_OPTIONS, BONUS_MULTS,
   NUM_REELS, NUM_ROWS, MAX_WIN_MULT, BONUS_BUY_MULT, BOOST_COST_MULT, COIN_BUY_MULT,

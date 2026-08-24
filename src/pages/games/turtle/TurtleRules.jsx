@@ -9,11 +9,11 @@
 import {
   BASE_RATE_PER_HOUR, MAX_RANK, QUEST_TIERS, SATCHEL_HOURS, FORTUNE_MULT, TRACKS,
   ESCAPE_MULT, PRESTIGE_MULT,
-} from '../../../utils/turtle';
+} from '../../../utils/turtle/turtle';
 
-import { ARTIFACTS } from '../../../utils/turtleArtifacts';
-import { GEAR_STATS } from '../../../utils/gearStats';
-import { GEAR_SLOTS_BY_ANIMAL, GEAR_SLOT_LABELS } from '../../../utils/animalGear';
+import { ARTIFACTS } from '../../../utils/turtle/turtleArtifacts';
+import { GEAR_STATS } from '../../../utils/economy/gearStats';
+import { GEAR_SLOTS_BY_ANIMAL, GEAR_SLOT_LABELS } from '../../../utils/economy/animalGear';
 import '../golf/css/Golf.css';
 
 export default function TurtleRules() {

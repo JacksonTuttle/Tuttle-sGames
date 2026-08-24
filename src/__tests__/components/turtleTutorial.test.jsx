@@ -45,7 +45,7 @@ vi.mock('firebase/firestore', async () => {
 });
 
 const { default: TurtleTutorial } = await import('../../pages/games/turtle/TurtleTutorial');
-const { SCENES } = await import('../../utils/turtleTour');
+const { SCENES } = await import('../../utils/turtle/turtleTour');
 
 beforeEach(() => { h.writes = 0; });
 const body = () => document.body.textContent;
@@ -183,7 +183,7 @@ function escape(str) {
  * forward — a genuine dead end, and one the walk-every-scene test sailed past
  * because it advances by giving up, which reports a number.
  */
-const { ready } = await import('../../utils/turtleTour');
+const { ready } = await import('../../utils/turtle/turtleTour');
 
 describe('finishing the lockpick, either way', () => {
   const escapeScene = SCENES.find(s => s.id === 'escape');

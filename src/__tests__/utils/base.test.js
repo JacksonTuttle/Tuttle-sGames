@@ -14,8 +14,8 @@
  */
 import { describe, it, expect } from 'vitest';
 import fs from 'fs';
-import * as B from '../../utils/base';
-import { TROOP_COST } from '../../utils/raid';
+import * as B from '../../utils/warfare/base';
+import { TROOP_COST } from '../../utils/warfare/raid';
 
 const HOUR = 3600000;
 

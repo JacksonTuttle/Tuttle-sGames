@@ -24,15 +24,15 @@ vi.mock('react-router-dom', () => ({ useNavigate: () => () => {} }));
 vi.mock('../../../firebase', () => ({
   db: {}, auth: { currentUser: { uid: 'me', displayName: 'Me', email: 'me@x.com' } },
 }));
-vi.mock('../../../utils/guest', () => ({ isGuest: () => h.guest, can: () => true }));
-vi.mock('../../../utils/admin', async (io) => ({ ...(await io()), isAdmin: () => false }));
-vi.mock('../../../utils/friends', () => ({ setActiveGame: vi.fn(), clearActiveGame: vi.fn() }));
-vi.mock('../../../utils/coins', async (io) => ({
+vi.mock('../../../utils/social/guest', () => ({ isGuest: () => h.guest, can: () => true }));
+vi.mock('../../../utils/social/admin', async (io) => ({ ...(await io()), isAdmin: () => false }));
+vi.mock('../../../utils/social/friends', () => ({ setActiveGame: vi.fn(), clearActiveGame: vi.fn() }));
+vi.mock('../../../utils/economy/coins', async (io) => ({
   ...(await io()),
   listenUserCoins: (uid, cb) => { cb({ coins: 50000 }); return () => {}; },
 }));
 // Every write this game can make, watched. None of them may fire.
-vi.mock('../../../utils/baseStore', async (io) => {
+vi.mock('../../../utils/warfare/baseStore', async (io) => {
   const real = await io();
   const spy = (name) => (...args) => { h.writes.push({ name, args }); return Promise.resolve(); };
   return {
@@ -49,7 +49,7 @@ vi.mock('../../../utils/baseStore', async (io) => {
 
 const { default: Warfare } = await import('../../../pages/games/warfare/TurtleWarfareGame');
 const { default: Tutorial } = await import('../../../pages/games/warfare/WarfareTutorial');
-const { SCENES, SCENE_IDS, ready } = await import('../../../utils/warfareTour');
+const { SCENES, SCENE_IDS, ready } = await import('../../../utils/warfare/warfareTour');
 
 const draw = async (el) => {
   const out = render(el);

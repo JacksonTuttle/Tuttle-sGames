@@ -4,7 +4,7 @@ import { auth } from '../../firebase';
 import {
   isAdmin, isBetaEmail, listenGameStatus, listenBetaEmails, statusFor,
   HIDDEN_FOR_NON_ADMIN, HIDDEN_FOR_BETA,
-} from '../../utils/admin';
+} from '../../utils/social/admin';
 
 /**
  * The one Join a Game screen. Passing no roomCollection puts JoinGamePage in

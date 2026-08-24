@@ -25,7 +25,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import Tiger from '../../../components/Tiger';
 import GearCloset from '../../../components/GearCloset';
-import { equipItem } from '../../../utils/shop';
+import { equipItem } from '../../../utils/economy/shop';
 import {
   TRACKS, MAX_RANK, MAX_NAME_LEN,
   createTiger, claimCoins, upgradeTrack, huntAwake,
@@ -34,7 +34,7 @@ import {
   remainingToday, earnedToday, upgradeCost, ranks, tsMillis, validateTigerName,
   IDLE_CAP_HOURS, MAX_HUNT_PRESTIGE,
   huntPrestigeLevel, huntPrestigeMult, nextHuntPrestige, canHuntPrestige, prestigeHunt,
-} from '../../../utils/tiger';
+} from '../../../utils/turtle/tiger';
 import './Hunt.css';
 import { num as n } from '../../../utils/format';
 

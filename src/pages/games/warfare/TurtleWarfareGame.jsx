@@ -22,28 +22,28 @@ import WarfareTroops from './WarfareTroops';
 import WarfareLog from './WarfareLog';
 import { tourShown, markTourShown } from '../../../utils/tourSeen';
 import ReplayScreen from './ReplayScreen';
-import { listenUserCoins, STARTING_COINS } from '../../../utils/coins';
-import { isGuest } from '../../../utils/guest';
-import { setActiveGame, clearActiveGame } from '../../../utils/friends';
+import { listenUserCoins, STARTING_COINS } from '../../../utils/economy/coins';
+import { isGuest } from '../../../utils/social/guest';
+import { setActiveGame, clearActiveGame } from '../../../utils/social/friends';
 import {
   BUILDINGS, BUILD_MENU, layoutOf, vaultNow, vaultCap, ratePerHour, placeCost,
   upgradeCost, placeBlockedReason, clampLevel, shieldMsLeft,
   CAMP_MAX, hqLevel, allowedCount, unlocksAt, upgradeBlockedReason, hqUnlockLines, HQ_TYPE,
   tierName, nextTierAt, tierOf, bulkUpgradePlan,
-} from '../../../utils/base';
+} from '../../../utils/warfare/base';
 import {
   TROOPS, TROOP_IDS, armySpace, armyCost, armyBlockedReason,
-  TROOP_MAX_LEVEL, troopLevel, TROOP_UNLOCK, unlockedTroops, } from '../../../utils/raid';
+  TROOP_MAX_LEVEL, troopLevel, TROOP_UNLOCK, unlockedTroops, } from '../../../utils/warfare/raid';
 import {
   listenBase, createBase, saveLayout, buildOrUpgrade, collectVault,
   findTarget, settleRaid, listenRaidsOnMe, aiTargets, settleAiRaid, settleAiRaids, upgradeAll,
-} from '../../../utils/baseStore';
-import { aiTier, AI_DAILY_CAP } from '../../../utils/aiBases';
+} from '../../../utils/warfare/baseStore';
+import { aiTier, AI_DAILY_CAP } from '../../../utils/warfare/aiBases';
 import { num as n } from '../../../utils/format';
 import {
   startRaid, step as simStep, deploy as simDeploy,
   destruction as destructionOf, stars as starsOf,
-} from '../../../utils/raid';
+} from '../../../utils/warfare/raid';
 import '../golf/css/Golf.css';
 import '../turtle/TurtleTycoon.css';
 import './css/Warfare.css';

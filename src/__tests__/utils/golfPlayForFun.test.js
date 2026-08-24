@@ -24,7 +24,7 @@ import fs from 'fs';
 const h = vi.hoisted(() => ({ user: {}, writes: [], readFails: false, writeFails: false, guest: false }));
 
 vi.mock('../../firebase', () => ({ db: {}, auth: { currentUser: null } }));
-vi.mock('../../utils/guest', () => ({ isGuest: () => h.guest }));
+vi.mock('../../utils/social/guest', () => ({ isGuest: () => h.guest }));
 vi.mock('firebase/firestore', () => ({
   doc: (_db, col, id) => ({ path: `${col}/${id}`, col, id }),
   getDoc: async () => {
@@ -42,7 +42,7 @@ vi.mock('firebase/firestore', () => ({
   serverTimestamp: () => ({ __serverTimestamp: true }),
 }));
 
-const golf = await import('../../utils/dailyGolf');
+const golf = await import('../../utils/golf/dailyGolf');
 const {
   GOLF_FUN_DAILY_COIN_CAP, funCoinsForHole, coinsForDiff,
 } = await import('../../pages/games/dailyGolf/utils/scoring');
@@ -285,7 +285,7 @@ describe('the client and the rule agree, or every payout is refused', () => {
     // two being alternated to halve the cooldown.
     expect(fn).toContain('isValidGolfHoleCoinAward(before, after)');
     expect(golf.awardFunGolfHole).toBeTypeOf('function');
-    const util = fs.readFileSync('src/utils/dailyGolf.js', 'utf8');
+    const util = fs.readFileSync('src/utils/golf/dailyGolf.js', 'utf8');
     expect(util).toContain('dgLastHoleAwardAt: serverTimestamp()');
   });
 

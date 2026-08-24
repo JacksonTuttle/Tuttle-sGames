@@ -22,9 +22,9 @@ vi.mock('../../firebase', () => ({ db: {}, auth: { currentUser: null } }));
 const {
   TURTLE_GEAR, TIGER_GEAR, ANIMAL_GEAR, GEAR_SLOTS, GEAR_SLOTS_BY_ANIMAL,
   GEAR_SLOT_LABELS, wornBy, gearForAnimal, isGearSlot,
-} = await import('../../utils/animalGear');
-const { SHOP_ITEMS, EQUIP_SLOTS, itemRarity, TYPE_LABELS } = await import('../../utils/shop');
-const { ROTATING_TYPES, rotationPool, SHOP_SLOTS_PER_TYPE } = await import('../../utils/dailyShop');
+} = await import('../../utils/economy/animalGear');
+const { SHOP_ITEMS, EQUIP_SLOTS, itemRarity, TYPE_LABELS } = await import('../../utils/economy/shop');
+const { ROTATING_TYPES, rotationPool, SHOP_SLOTS_PER_TYPE } = await import('../../utils/economy/dailyShop');
 const { default: Turtle } = await import('../../components/Turtle');
 const { default: Tiger } = await import('../../components/Tiger');
 
@@ -139,7 +139,7 @@ describe('the rest of the shop knows about them', () => {
     // Two economies, and the found ones are only worth finding while they stay
     // unbuyable. A gear id leaking into the chest table would quietly make the
     // whole hundred droppable from a quest.
-    const { RARE_COSMETICS } = await import('../../utils/turtleRewards');
+    const { RARE_COSMETICS } = await import('../../utils/turtle/turtleRewards');
     const gearIds = new Set(ANIMAL_GEAR.map(i => i.id));
     for (const c of RARE_COSMETICS) {
       expect(gearIds.has(c.id), `${c.id} is both found and bought`).toBe(false);

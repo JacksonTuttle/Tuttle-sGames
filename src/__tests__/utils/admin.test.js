@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import * as adminModule from '../../utils/admin';
+import * as adminModule from '../../utils/social/admin';
 import fs from 'fs';
 
 vi.mock('../../firebase', () => ({ db: {} }));
@@ -214,7 +214,7 @@ describe('setGameStatus', () => {
  * where the toggle lives and must stay reachable while the preview is on.
  */
 describe('the view-as-player escape hatch', () => {
-  const ALLOWED = ['src/utils/admin.js', 'src/pages/SettingsPage.jsx'];
+  const ALLOWED = ['src/utils/social/admin.js', 'src/pages/SettingsPage.jsx'];
 
   /** Comments stripped first. The fix for this bug left a note at the call
    *  site explaining which of the two names to use and why — the single most

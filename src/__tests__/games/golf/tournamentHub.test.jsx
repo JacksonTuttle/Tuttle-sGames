@@ -19,14 +19,14 @@ const h = vi.hoisted(() => ({
   rounds: { 1: [], 2: [], 3: [] }, prev: { 1: [], 2: [], 3: [] },
   card: null, today: '2026-08-21',
 }));
-const T0 = await import('../../../utils/golfTournament');
+const T0 = await import('../../../utils/golf/golfTournament');
 
 vi.mock('react-router-dom', () => ({ useNavigate: () => () => {} }));
 vi.mock('../../../firebase', () => ({
   db: {}, auth: { currentUser: { uid: 'me', displayName: 'Me', email: 'me@x.com' } },
 }));
-vi.mock('../../../utils/guest', async (io) => ({ ...(await io()), isGuest: () => false }));
-vi.mock('../../../utils/golfTournamentStore', async (io) => ({
+vi.mock('../../../utils/social/guest', async (io) => ({ ...(await io()), isGuest: () => false }));
+vi.mock('../../../utils/golf/golfTournamentStore', async (io) => ({
   ...(await io()),
   // Two tournaments: the current one and the one before it, because the hub
   // reads both — the result of a finished week is only ever visible from the
@@ -38,7 +38,7 @@ vi.mock('../../../utils/golfTournamentStore', async (io) => ({
 }));
 
 const { default: Hub } = await import('../../../pages/games/dailyGolf/GolfTournamentGame');
-const T = await import('../../../utils/golfTournament');
+const T = await import('../../../utils/golf/golfTournament');
 
 /** Exactly what postRound writes — no invented fields. */
 const card = (uid, name, totalStrokes, postedAt = 0, attempts = 1) => ({

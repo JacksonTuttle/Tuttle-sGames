@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { doc, getDoc } from 'firebase/firestore';
 import { db } from '../firebase';
-import { listenGameInvites, dismissGameInvite } from '../utils/friends';
+import { listenGameInvites, dismissGameInvite } from '../utils/social/friends';
 import { GAME_INFO } from '../utils/gameInfo';
 
 const INVITE_TTL_MS = 60_000;

@@ -33,7 +33,7 @@ const h = vi.hoisted(() => ({
 }));
 
 vi.mock('../../firebase', () => ({ db: {}, auth: { currentUser: null } }));
-vi.mock('../../utils/guest', () => ({ isGuest: () => false }));
+vi.mock('../../utils/social/guest', () => ({ isGuest: () => false }));
 vi.mock('firebase/firestore', () => ({
   doc: (_db, col, id) => ({ path: `${col}/${id}`, col, id }),
   getDoc: async (ref) => {
@@ -63,10 +63,10 @@ vi.mock('firebase/firestore', () => ({
   serverTimestamp: () => ({ __ts: true }),
 }));
 
-const { ownedIncludingListed, fetchMyListedItemIds } = await import('../../utils/escrow');
-const { openLootBox, tierById } = await import('../../utils/lootBox');
-const { purchaseItem, itemById, SHOP_ITEMS } = await import('../../utils/shop');
-const mkt = await import('../../utils/marketplace');
+const { ownedIncludingListed, fetchMyListedItemIds } = await import('../../utils/economy/escrow');
+const { openLootBox, tierById } = await import('../../utils/economy/lootBox');
+const { purchaseItem, itemById, SHOP_ITEMS } = await import('../../utils/economy/shop');
+const mkt = await import('../../utils/economy/marketplace');
 
 const ME = 'me-uid';
 const RING = itemById('frame_copper');

@@ -21,7 +21,7 @@
 import { describe, it, expect } from 'vitest';
 import fs from 'fs';
 
-const src = fs.readFileSync('src/utils/golfTournamentStore.js', 'utf8');
+const src = fs.readFileSync('src/utils/golf/golfTournamentStore.js', 'utf8');
 
 describe('this project cannot deploy composite indexes', () => {
   it('HAS NO INDEX CONFIG, which is the fact everything below rests on', () => {

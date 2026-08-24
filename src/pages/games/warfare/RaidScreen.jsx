@@ -18,8 +18,8 @@ import BaseGrid from './BaseGrid';
 import {
   startRaid, step, deploy, destruction, stars, lootFor, scriptEntry, troopLevel,
   TROOPS, TROOP_IDS, TICK_MS, RAID_MS,
-} from '../../../utils/raid';
-import { lootAvailable, tierOf } from '../../../utils/base';
+} from '../../../utils/warfare/raid';
+import { lootAvailable, tierOf } from '../../../utils/warfare/base';
 import { num as n } from '../../../utils/format';
 
 

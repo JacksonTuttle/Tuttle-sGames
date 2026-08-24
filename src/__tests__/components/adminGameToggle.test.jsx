@@ -39,7 +39,7 @@ vi.mock('firebase/firestore', () => ({
   arrayUnion: (...a) => a, arrayRemove: (...a) => a, deleteField: () => null,
   Timestamp: { now: () => ({ toMillis: () => Date.now() }) },
 }));
-vi.mock('../../utils/admin', async (io) => {
+vi.mock('../../utils/social/admin', async (io) => {
   const real = await io();
   return {
     ...real,
@@ -51,17 +51,17 @@ vi.mock('../../utils/admin', async (io) => {
     setGameStatus: async (game, status) => { h.wrote.push({ game, status }); },
   };
 });
-vi.mock('../../utils/coins', async (io) => ({
+vi.mock('../../utils/economy/coins', async (io) => ({
   ...(await io()),
   adminListUsers: async () => [],
 }));
-vi.mock('../../utils/customTag', async (io) => ({
+vi.mock('../../utils/economy/customTag', async (io) => ({
   ...(await io()),
   listenPendingCustomTags: (cb) => { cb([]); return () => {}; },
 }));
 
 const { default: SettingsPage } = await import('../../pages/SettingsPage');
-const { ADMIN_GAMES, GAME_STATUSES } = await import('../../utils/admin');
+const { ADMIN_GAMES, GAME_STATUSES } = await import('../../utils/social/admin');
 
 const draw = async () => {
   const out = render(<SettingsPage />);

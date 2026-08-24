@@ -7,11 +7,11 @@
  * being findable by name rather than at line 1,048 of something else.
  */
 import SpinWheel from '../SpinWheel';
-import { ARTIFACTS, foundArtifacts, hasArtifact, artifactBlockedReason, msUntilReady } from '../../../../utils/turtleArtifacts';
-import { MILESTONES, RARE_COSMETICS, nextMilestone, milestonesPassed, tokensAvailable, foundCosmetics, lifetimeOf } from '../../../../utils/turtleRewards';
-import { TRACKS, MAX_RANK, ranks, canPrestige, prestigeBlockedReason, prestigeLevel, prestigeMult, nextPrestige, MAX_PRESTIGE } from '../../../../utils/turtle';
+import { ARTIFACTS, foundArtifacts, hasArtifact, artifactBlockedReason, msUntilReady } from '../../../../utils/turtle/turtleArtifacts';
+import { MILESTONES, RARE_COSMETICS, nextMilestone, milestonesPassed, tokensAvailable, foundCosmetics, lifetimeOf } from '../../../../utils/turtle/turtleRewards';
+import { TRACKS, MAX_RANK, ranks, canPrestige, prestigeBlockedReason, prestigeLevel, prestigeMult, nextPrestige, MAX_PRESTIGE } from '../../../../utils/turtle/turtle';
 import { num as n } from '../../../../utils/format';
-import { spinBlockedReason, msUntilSpin, SPIN_PRIZES } from '../../../../utils/turtleSpin';
+import { spinBlockedReason, msUntilSpin, SPIN_PRIZES } from '../../../../utils/turtle/turtleSpin';
 import { ProgressBar } from './TycoonChrome';
 import { human, tabLabel } from './labels';
 

@@ -13,10 +13,10 @@
 import { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { auth } from '../../../firebase';
-import { isGuest } from '../../../utils/guest';
-import { isAdmin } from '../../../utils/admin';
-import { listenUserCoins, STARTING_COINS } from '../../../utils/coins';
-import { setActiveGame, clearActiveGame } from '../../../utils/friends';
+import { isGuest } from '../../../utils/social/guest';
+import { isAdmin } from '../../../utils/social/admin';
+import { listenUserCoins, STARTING_COINS } from '../../../utils/economy/coins';
+import { setActiveGame, clearActiveGame } from '../../../utils/social/friends';
 import RulesButton from '../../../components/RulesButton';
 import ConfirmModal from '../../../components/ConfirmModal';
 import LoadingDots from '../../../components/LoadingDots';
@@ -38,21 +38,21 @@ import {
   prestigeLevel, prestigeMult, nextPrestige,
   prestigeTurtle, MAX_PRESTIGE,
   spinRush, rankAllowed, upgradeBlockedReason, spendArtifact,
-} from '../../../utils/turtle';
+} from '../../../utils/turtle/turtle';
 import {
   spinWheel, spinPanelVisible, stampMs, SPIN_PRIZES,
-} from '../../../utils/turtleSpin';
+} from '../../../utils/turtle/turtleSpin';
 import {
   TUT, TUT_TOTAL, tutorialStep, recordMilestone, skipTutorial,
-} from '../../../utils/turtleTutorial';
+} from '../../../utils/turtle/turtleTutorial';
 import { tourShown, markTourShown } from '../../../utils/tourSeen';
 import {
   MILESTONES, RARE_COSMETICS, tokensAvailable,
-  } from '../../../utils/turtleRewards';
-import { ADMIN_ACTIONS, ADMIN_GROUPS, QUEST_SEED_ACTIONS } from '../../../utils/turtleAdmin';
-import { GEAR_ADMIN_ACTIONS } from '../../../utils/gearAdmin';
+  } from '../../../utils/turtle/turtleRewards';
+import { ADMIN_ACTIONS, ADMIN_GROUPS, QUEST_SEED_ACTIONS } from '../../../utils/turtle/turtleAdmin';
+import { GEAR_ADMIN_ACTIONS } from '../../../utils/economy/gearAdmin';
 import {
-  ARTIFACTS, } from '../../../utils/turtleArtifacts';
+  ARTIFACTS, } from '../../../utils/turtle/turtleArtifacts';
 import '../golf/css/Golf.css';
 import './TurtleTycoon.css';
 import { num as n } from '../../../utils/format';

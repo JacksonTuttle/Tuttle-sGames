@@ -21,8 +21,8 @@ import fs from 'node:fs';
 const h = vi.hoisted(() => ({ doc: null, writes: [] }));
 
 vi.mock('../../../firebase', () => ({ db: {} }));
-vi.mock('../../../utils/coinLog', () => ({ logCoins: () => Promise.resolve(true) }));
-vi.mock('../../../utils/dailyGolf', () => ({ todayDateStr: () => '2026-06-10' }));
+vi.mock('../../../utils/economy/coinLog', () => ({ logCoins: () => Promise.resolve(true) }));
+vi.mock('../../../utils/golf/dailyGolf', () => ({ todayDateStr: () => '2026-06-10' }));
 vi.mock('firebase/firestore', () => ({
   doc: () => ({}),
   getDoc: async () => ({
@@ -39,7 +39,7 @@ vi.mock('firebase/firestore', () => ({
 
 const {
   growSlotsJackpotIfNeeded, JACKPOT_BASE, JACKPOT_CAP, JACKPOT_GROWTH_PER_DAY,
-} = await import('../../../utils/slotsJackpot');
+} = await import('../../../utils/casino/slotsJackpot');
 
 const TODAY = '2026-06-10';
 beforeEach(() => { h.doc = null; h.writes = []; });

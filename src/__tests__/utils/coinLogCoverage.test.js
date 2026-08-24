@@ -79,7 +79,7 @@ const EXEMPT = {
        + 'payout stopped being part of the phase-change transaction — one '
        + 'refused write there stopped the whole table, forever.',
   },
-  'src/utils/gamblingLedger.js': {
+  'src/utils/economy/gamblingLedger.js': {
     count: 1,
     why: 'The shared settlement for Craps, Roulette and Slots. Each game logs at '
        + 'its own call site instead, because only the game knows what was staked '
@@ -135,7 +135,7 @@ describe('every coin write is accounted for', () => {
   });
 });
 
-const CONSTS = await import('../../utils/coinLog');
+const CONSTS = await import('../../utils/economy/coinLog');
 const { COIN_SOURCES } = CONSTS;
 
 describe('every logged source is one the tracker knows', () => {

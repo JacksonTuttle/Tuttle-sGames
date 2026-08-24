@@ -27,7 +27,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { auth } from '../../../firebase';
-import { isGuest } from '../../../utils/guest';
+import { isGuest } from '../../../utils/social/guest';
 import LoadingDots from '../../../components/LoadingDots';
 import RulesButton from '../../../components/RulesButton';
 import WeeklyGolfGame from './WeeklyGolfGame';
@@ -36,10 +36,10 @@ import {
   ROUNDS, roundByNumber, attemptsFor, roundOn, isOver, scheduleFor,
   playStatus, qualifiersFrom, resultFor, standingsFor, PRIZES, CUT_PRIZE, survivorCount, postedCount,
   previousTournamentId, nextTournamentId, tournamentLabel, MIN_FIELD_TO_CUT,
-} from '../../../utils/golfTournament';
+} from '../../../utils/golf/golfTournament';
 import {
   fetchRound, fetchMyCard, todayStr, tournamentIdFor, prizeOwed,
-} from '../../../utils/golfTournamentStore';
+} from '../../../utils/golf/golfTournamentStore';
 import './css/DailyGolf.css';
 
 const rel = (n) => (n === 0 ? 'E' : n > 0 ? `+${n}` : `${n}`);

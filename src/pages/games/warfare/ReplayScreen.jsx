@@ -15,8 +15,8 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import BaseGrid from './BaseGrid';
-import { startRaid, step, deployDue, destruction, stars, TICK_MS } from '../../../utils/raid';
-import { replayFrom } from '../../../utils/aiBases';
+import { startRaid, step, deployDue, destruction, stars, TICK_MS } from '../../../utils/warfare/raid';
+import { replayFrom } from '../../../utils/warfare/aiBases';
 
 const MAX_CATCHUP_MS = 1000;
 

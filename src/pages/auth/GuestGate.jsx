@@ -1,5 +1,5 @@
 import { Outlet } from 'react-router-dom';
-import { can } from '../../utils/guest';
+import { can } from '../../utils/social/guest';
 import GuestUpsell from '../../components/GuestUpsell';
 
 /**

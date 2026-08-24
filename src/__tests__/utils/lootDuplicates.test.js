@@ -22,17 +22,17 @@ import { describe, it, expect, vi } from 'vitest';
 import fs from 'fs';
 
 vi.mock('../../firebase', () => ({ db: {} }));
-vi.mock('../../utils/guest', () => ({ isGuest: () => false }));
-vi.mock('../../utils/escrow', () => ({ ownedIncludingListed: async (_u, inv) => inv }));
+vi.mock('../../utils/social/guest', () => ({ isGuest: () => false }));
+vi.mock('../../utils/economy/escrow', () => ({ ownedIncludingListed: async (_u, inv) => inv }));
 vi.mock('firebase/firestore', () => ({
   doc: vi.fn(), getDoc: vi.fn(), updateDoc: vi.fn(), increment: vi.fn(),
   arrayUnion: vi.fn(), serverTimestamp: vi.fn(),
 }));
 
 const { LOOT_TIERS, lootItemPool, rollLootBox, rollLootValue, tierById,
-  lootTierProgress, reachUpItems } = await import('../../utils/lootBox');
-const { SHOP_ITEMS } = await import('../../utils/shop');
-const { DARK_MATTER_IDS, GOD_IDS } = await import('../../utils/lootItems');
+  lootTierProgress, reachUpItems } = await import('../../utils/economy/lootBox');
+const { SHOP_ITEMS } = await import('../../utils/economy/shop');
+const { DARK_MATTER_IDS, GOD_IDS } = await import('../../utils/economy/lootItems');
 
 /** Deterministic uniform stream, so a rate test cannot flake. */
 function seeded(seed = 1) {

@@ -10,7 +10,7 @@
 import RulesButton from '../../../../components/RulesButton';
 import Turtle from '../../../../components/Turtle';
 import TurtleRules from '../TurtleRules';
-import { TUT_TOTAL } from '../../../../utils/turtleTutorial';
+import { TUT_TOTAL } from '../../../../utils/turtle/turtleTutorial';
 import { num as n } from '../../../../utils/format';
 
 /** The frame every state shares. */

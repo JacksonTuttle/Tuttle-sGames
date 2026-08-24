@@ -19,7 +19,7 @@ import { CARD_BACK_CLASSES } from './cardBacks';
 import { boardFor } from '../pages/games/wordHunt/utils/boards';
 import Turtle from './Turtle';
 import Tiger from './Tiger';
-import { isGearSlot } from '../utils/animalGear';
+import { isGearSlot } from '../utils/economy/animalGear';
 
 // The default R3F camera only points at the origin on resize, which these
 // fixed-size preview boxes never trigger — aim it explicitly, once.

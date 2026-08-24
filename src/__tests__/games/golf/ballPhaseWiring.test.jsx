@@ -69,8 +69,8 @@ vi.mock('react-router-dom', () => ({ useNavigate: () => () => {} }));
 vi.mock('../../../firebase', () => ({
   db: {}, auth: { currentUser: { uid: 'me', displayName: 'Me', email: 'me@example.com' } },
 }));
-vi.mock('../../../utils/guest', async (io) => ({ ...(await io()), isGuest: () => false }));
-vi.mock('../../../utils/friends', () => ({
+vi.mock('../../../utils/social/guest', async (io) => ({ ...(await io()), isGuest: () => false }));
+vi.mock('../../../utils/social/friends', () => ({
   setActiveGame: vi.fn(), clearActiveGame: vi.fn(),
   listenFriendUids: (uid, cb) => { cb([]); return () => {}; },
   listenOutgoingRequests: (uid, cb) => { cb([]); return () => {}; },
@@ -81,11 +81,11 @@ vi.mock('../../../utils/sound', () => ({
   playGolfHitSound: vi.fn(), playGolfSplashSound: vi.fn(),
   playGolfCupSound: vi.fn(), playGolfWallSound: vi.fn(), playTurnChime: vi.fn(),
 }));
-vi.mock('../../../utils/challengeHooks', () => ({
+vi.mock('../../../utils/daily/challengeHooks', () => ({
   reportGolfHole: vi.fn(), reportGolfRound: vi.fn(),
 }));
-vi.mock('../../../utils/shop', async (io) => ({ ...(await io()), fetchEquipped: async () => ({}) }));
-vi.mock('../../../utils/dailyGolf', async (io) => {
+vi.mock('../../../utils/economy/shop', async (io) => ({ ...(await io()), fetchEquipped: async () => ({}) }));
+vi.mock('../../../utils/golf/dailyGolf', async (io) => {
   const real = await io();
   return {
     ...real,
@@ -106,7 +106,7 @@ vi.mock('../../../utils/dailyGolf', async (io) => {
     listenWeeklyLeaderboard: (w, cb) => { cb([]); return () => {}; },
   };
 });
-vi.mock('../../../utils/golfTournamentStore', async (io) => ({
+vi.mock('../../../utils/golf/golfTournamentStore', async (io) => ({
   ...(await io()),
   fetchRound: async () => [],
   fetchMyCard: async () => null,
@@ -116,9 +116,9 @@ vi.mock('../../../utils/golfTournamentStore', async (io) => ({
 
 const { default: DailyGolfGame } = await import('../../../pages/games/dailyGolf/DailyGolfGame');
 const { default: WeeklyGolfGame } = await import('../../../pages/games/dailyGolf/WeeklyGolfGame');
-const { todayDateStr, thisWeekStr } = await import('../../../utils/dailyGolf');
-const { tournamentIdFor, todayStr } = await import('../../../utils/golfTournamentStore');
-const { roundOn } = await import('../../../utils/golfTournament');
+const { todayDateStr, thisWeekStr } = await import('../../../utils/golf/dailyGolf');
+const { tournamentIdFor, todayStr } = await import('../../../utils/golf/golfTournamentStore');
+const { roundOn } = await import('../../../utils/golf/golfTournament');
 const { roundSaveKey } = await vi.importActual('../../../pages/games/dailyGolf/utils/persistence');
 
 /**

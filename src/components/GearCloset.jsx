@@ -17,9 +17,9 @@
 import { useState } from 'react';
 import {
   GEAR_SLOTS_BY_ANIMAL, GEAR_SLOT_LABELS, gearForAnimal,
-} from '../utils/animalGear';
-import { itemRarity } from '../utils/shop';
-import { GEAR_STATS, itemEffect, loadout } from '../utils/gearStats';
+} from '../utils/economy/animalGear';
+import { itemRarity } from '../utils/economy/shop';
+import { GEAR_STATS, itemEffect, loadout } from '../utils/economy/gearStats';
 import './GearCloset.css';
 
 export default function GearCloset({

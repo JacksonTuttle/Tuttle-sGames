@@ -40,10 +40,10 @@ vi.mock('firebase/auth', () => ({
   fetchSignInMethodsForEmail: vi.fn(async () => []),
   onAuthStateChanged: () => () => {},
 }));
-vi.mock('../../utils/guest', () => ({
+vi.mock('../../utils/social/guest', () => ({
   signInAsGuest: vi.fn(), isGuestModeDisabled: () => false,
 }));
-vi.mock('../../utils/authProviders', async (io) => {
+vi.mock('../../utils/social/authProviders', async (io) => {
   const real = await io();
   return {
     ...real,
@@ -56,7 +56,7 @@ vi.mock('../../utils/authProviders', async (io) => {
 
 const { default: Login } = await import('../../pages/auth/Login');
 const { default: CreateAccount } = await import('../../pages/auth/CreateAccount');
-const { providerErrorMessage } = await import('../../utils/authProviders');
+const { providerErrorMessage } = await import('../../utils/social/authProviders');
 
 const draw = async (node) => {
   const out = render(<MemoryRouter>{node}</MemoryRouter>);

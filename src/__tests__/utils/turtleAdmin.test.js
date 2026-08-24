@@ -16,8 +16,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 const h = vi.hoisted(() => ({ writes: [] }));
 
 vi.mock('../../firebase', () => ({ db: {}, auth: { currentUser: null } }));
-vi.mock('../../utils/guest', () => ({ isGuest: () => false }));
-vi.mock('../../utils/coinLog', () => ({ logCoins: () => Promise.resolve(true) }));
+vi.mock('../../utils/social/guest', () => ({ isGuest: () => false }));
+vi.mock('../../utils/economy/coinLog', () => ({ logCoins: () => Promise.resolve(true) }));
 vi.mock('firebase/firestore', () => ({
   doc: (_db, col, id) => ({ col, id }),
   updateDoc: async (ref, data) => { h.writes.push({ ref, data }); },
@@ -27,9 +27,9 @@ vi.mock('firebase/firestore', () => ({
   getDocs: vi.fn(), addDoc: vi.fn(), arrayUnion: (...v) => ({ union: v }),
 }));
 
-const a = await import('../../utils/turtleAdmin');
-const t = await import('../../utils/turtle');
-const r = await import('../../utils/turtleRewards');
+const a = await import('../../utils/turtle/turtleAdmin');
+const t = await import('../../utils/turtle/turtle');
+const r = await import('../../utils/turtle/turtleRewards');
 
 const turtle = (over = {}) => ({
   name: 'Shelly', fortune: 1, speed: 1, shell: 1, satchel: 1, quest: null, ...over,

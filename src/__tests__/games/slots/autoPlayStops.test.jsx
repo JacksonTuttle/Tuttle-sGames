@@ -34,24 +34,24 @@ vi.mock('react-router-dom', () => ({ useNavigate: () => () => {} }));
 vi.mock('../../../firebase', () => ({
   db: {}, auth: { currentUser: { uid: 'me', displayName: 'Me', email: 'me@example.com' } },
 }));
-vi.mock('../../../utils/guest', () => ({ isGuest: () => false }));
-vi.mock('../../../utils/admin', async (io) => ({ ...(await io()), isAdmin: () => h.admin }));
-vi.mock('../../../utils/friends', () => ({ setActiveGame: vi.fn(), clearActiveGame: vi.fn() }));
-vi.mock('../../../utils/coinLog', () => ({ logCoins: vi.fn() }));
+vi.mock('../../../utils/social/guest', () => ({ isGuest: () => false }));
+vi.mock('../../../utils/social/admin', async (io) => ({ ...(await io()), isAdmin: () => h.admin }));
+vi.mock('../../../utils/social/friends', () => ({ setActiveGame: vi.fn(), clearActiveGame: vi.fn() }));
+vi.mock('../../../utils/economy/coinLog', () => ({ logCoins: vi.fn() }));
 vi.mock('../../../utils/sound', () => ({
   playCardDrawSound: vi.fn(), playBJWinSound: vi.fn(), playBJLoseSound: vi.fn(),
   playWinSound: vi.fn(), playTurnChime: vi.fn(),
 }));
-vi.mock('../../../utils/coins', () => ({
+vi.mock('../../../utils/economy/coins', () => ({
   STARTING_COINS: 1000,
   listenUserCoins: (uid, cb) => { cb({ coins: h.coins }); return () => {}; },
 }));
 // EVERY settled spin is recorded. That list is the assertion — a spin that
 // happens under the overlay lands here whatever the toggle says.
-vi.mock('../../../utils/slots', () => ({
+vi.mock('../../../utils/casino/slots', () => ({
   settleSlotsSpin: (uid, net) => { h.spins.push(net); return Promise.resolve(); },
 }));
-vi.mock('../../../utils/slotsJackpot', async (io) => ({
+vi.mock('../../../utils/casino/slotsJackpot', async (io) => ({
   ...(await io()),
   listenSlotsJackpot: (cb) => { cb(1000000); return () => {}; },
   growSlotsJackpotIfNeeded: async () => {},

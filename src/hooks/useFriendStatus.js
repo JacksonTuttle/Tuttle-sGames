@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { listenFriendUids, listenIncomingRequests, listenOutgoingRequests } from '../utils/friends';
+import { listenFriendUids, listenIncomingRequests, listenOutgoingRequests } from '../utils/social/friends';
 
 // Streams the current user's friend list and any pending (incoming or
 // outgoing) friend-request uids, so callers can show "Add Friend" only for

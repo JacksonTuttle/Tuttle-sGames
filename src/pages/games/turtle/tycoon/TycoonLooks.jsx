@@ -8,9 +8,9 @@
  */
 import GearCloset from '../../../../components/GearCloset';
 import Turtle from '../../../../components/Turtle';
-import { RARE_COSMETICS, foundCosmetics } from '../../../../utils/turtleRewards';
-import { SHELL_COLORS, PATTERNS, MAX_NAME_LEN, createTurtle, customizeTurtle, validateTurtleName, gearTier } from '../../../../utils/turtle';
-import { equipItem } from '../../../../utils/shop';
+import { RARE_COSMETICS, foundCosmetics } from '../../../../utils/turtle/turtleRewards';
+import { SHELL_COLORS, PATTERNS, MAX_NAME_LEN, createTurtle, customizeTurtle, validateTurtleName, gearTier } from '../../../../utils/turtle/turtle';
+import { equipItem } from '../../../../utils/economy/shop';
 import { useState } from 'react';
 import { Screen } from './TycoonChrome';
 

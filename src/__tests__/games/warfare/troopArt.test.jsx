@@ -26,10 +26,10 @@ import { describe, it, expect } from 'vitest';
 import { render } from '@testing-library/react';
 import fs from 'fs';
 import TroopArt from '../../../pages/games/warfare/TroopArt';
-import { ART_IDS, artFor } from '../../../utils/troopLooks';
+import { ART_IDS, artFor } from '../../../utils/warfare/troopLooks';
 import BaseGrid from '../../../pages/games/warfare/BaseGrid';
-import { TROOP_IDS, TROOPS, startRaid, deploy, step } from '../../../utils/raid';
-import { makeAiBase } from '../../../utils/aiBases';
+import { TROOP_IDS, TROOPS, startRaid, deploy, step } from '../../../utils/warfare/raid';
+import { makeAiBase } from '../../../utils/warfare/aiBases';
 
 const css = fs.readFileSync('src/pages/games/warfare/css/Warfare.css', 'utf8')
   .replace(/\/\*[\s\S]*?\*\//g, '');

@@ -8,11 +8,11 @@ import {
 } from 'firebase/auth';
 import { doc, getDoc, setDoc } from 'firebase/firestore';
 import { auth, db } from '../../firebase';
-import { todayDateStr } from '../../utils/dailyGolf';
+import { todayDateStr } from '../../utils/golf/dailyGolf';
 import AuthLayout from './AuthLayout';
 import styles from './Login.module.css';
 import PlayerAvatar from '../../components/PlayerAvatar';
-import { processAvatarFile, saveUserPhotoURL } from '../../utils/profilePhoto';
+import { processAvatarFile, saveUserPhotoURL } from '../../utils/social/profilePhoto';
 import { useMyPhotoURL } from '../../hooks/useMyPhotoURL';
 
 export default function EditProfile() {

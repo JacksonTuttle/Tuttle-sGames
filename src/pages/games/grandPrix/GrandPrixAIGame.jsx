@@ -7,8 +7,8 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { auth } from '../../../firebase';
-import { setActiveGame, clearActiveGame } from '../../../utils/friends';
-import { fetchEquipped } from '../../../utils/shop';
+import { setActiveGame, clearActiveGame } from '../../../utils/social/friends';
+import { fetchEquipped } from '../../../utils/economy/shop';
 import { recordGrandPrixResult } from '../../../utils/grandPrix';
 import { playRaceBeep, playRaceGo, playBJWinSound, playGolfWallSound, playGoingOutSound } from '../../../utils/sound';
 import { TRACKS } from '../dailyRacer/utils/tracks';

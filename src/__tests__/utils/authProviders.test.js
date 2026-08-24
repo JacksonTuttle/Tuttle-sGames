@@ -40,7 +40,7 @@ vi.mock('firebase/auth', () => ({
   getRedirectResult: vi.fn(),
 }));
 
-const A = await import('../../utils/authProviders');
+const A = await import('../../utils/social/authProviders');
 
 const fail = (code) => Object.assign(new Error(code), { code });
 

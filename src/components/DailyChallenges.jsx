@@ -14,16 +14,16 @@
 import { useEffect, useState } from 'react';
 import { auth, db } from '../firebase';
 import { doc, onSnapshot } from 'firebase/firestore';
-import { isGuest } from '../utils/guest';
-import { isAdmin } from '../utils/admin';
-import { todayDateStr } from '../utils/dailyGolf';
+import { isGuest } from '../utils/social/guest';
+import { isAdmin } from '../utils/social/admin';
+import { todayDateStr } from '../utils/golf/dailyGolf';
 import {
   CHALLENGE_TIERS, tierMeta,
   challengeProgress, isChallengeComplete, progressLabel,
-} from '../utils/challenges';
-import { challengeStateFrom, claimChallengeReward, freeBoxCount } from '../utils/challengeProgress';
-import { fetchChallengeEdits, resolveDayChallenges } from '../utils/challengeAdmin';
-import { LOOT_TIERS, openLootBox } from '../utils/lootBox';
+} from '../utils/daily/challenges';
+import { challengeStateFrom, claimChallengeReward, freeBoxCount } from '../utils/daily/challengeProgress';
+import { fetchChallengeEdits, resolveDayChallenges } from '../utils/daily/challengeAdmin';
+import { LOOT_TIERS, openLootBox } from '../utils/economy/lootBox';
 import LootBoxOpener from './LootBoxOpener';
 import ItemPreview from './ItemPreview';
 import LoadingDots from './LoadingDots';

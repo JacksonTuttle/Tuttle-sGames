@@ -25,7 +25,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 const h = vi.hoisted(() => ({ doc: null, writes: [] }));
 
 vi.mock('../../firebase', () => ({ db: {}, auth: { currentUser: null } }));
-vi.mock('../../utils/guest', () => ({ isGuest: () => false, isGuestProfile: () => false }));
+vi.mock('../../utils/social/guest', () => ({ isGuest: () => false, isGuestProfile: () => false }));
 vi.mock('firebase/firestore', () => ({
   doc: (_db, col, id) => ({ _col: col, _id: id }),
   getDoc: async () => ({ exists: () => h.doc !== null, data: () => h.doc || {} }),
@@ -40,8 +40,8 @@ vi.mock('firebase/firestore', () => ({
   documentId: vi.fn(),
 }));
 
-const { syncDisplayName } = await import('../../utils/friends');
-const { STARTING_COINS } = await import('../../utils/coins');
+const { syncDisplayName } = await import('../../utils/social/friends');
+const { STARTING_COINS } = await import('../../utils/economy/coins');
 
 const user = { uid: 'u1', displayName: 'New Player', email: 'new@example.com' };
 

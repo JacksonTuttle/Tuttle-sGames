@@ -9,7 +9,7 @@ import LoadingDots from '../../../components/LoadingDots';
 import { useState, useRef, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { auth } from '../../../firebase';
-import { isAdmin } from '../../../utils/admin';
+import { isAdmin } from '../../../utils/social/admin';
 import { useMyPhotoURL } from '../../../hooks/useMyPhotoURL';
 import ConfirmModal from '../../../components/ConfirmModal';
 import { HOLES } from './utils/courses';
@@ -17,11 +17,11 @@ import {
   thisWeekStr, getWeeklyHoles, fetchWeeklyBest, submitWeeklyGolfScore, listenWeeklyLeaderboard,
   fetchWeeklyCourseOverride, setWeeklyCourseOverride, resetAllWeeklyGolfScores, settleWeeklyPlacements,
   settleGolfHoleCoins, WEEKLY_PLACEMENT_COINS,
-} from '../../../utils/dailyGolf';
-import { setActiveGame, clearActiveGame } from '../../../utils/friends';
-import { reportGolfHole, reportGolfRound } from '../../../utils/challengeHooks';
+} from '../../../utils/golf/dailyGolf';
+import { setActiveGame, clearActiveGame } from '../../../utils/social/friends';
+import { reportGolfHole, reportGolfRound } from '../../../utils/daily/challengeHooks';
 import { standingLine } from '../../../utils/standings';
-import { fetchEquipped } from '../../../utils/shop';
+import { fetchEquipped } from '../../../utils/economy/shop';
 import DailyGolfScene from './DailyGolfScene';
 import DailyGolfRules from './DailyGolfRules';
 import RulesButton from '../../../components/RulesButton';
@@ -35,10 +35,10 @@ import { roundFinishPlan } from './utils/roundFinish';
 import Leaderboard from './components/Leaderboard';
 import {
   roundByNumber, attemptsFor, holesForRound, playStatus, hasCard, canStartFresh,
-} from '../../../utils/golfTournament';
+} from '../../../utils/golf/golfTournament';
 import {
   postRound, fetchMyCard, listenRound, todayStr, forfeitAttempt,
-} from '../../../utils/golfTournamentStore';
+} from '../../../utils/golf/golfTournamentStore';
 
 /**
  * `tour` turns this screen into a TOURNAMENT ROUND instead of the weekly

@@ -17,7 +17,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 const h = vi.hoisted(() => ({ user: {}, updates: [] }));
 
 vi.mock('../../firebase', () => ({ db: {} }));
-vi.mock('../../utils/coinLog', () => ({ logCoins: vi.fn() }));
+vi.mock('../../utils/economy/coinLog', () => ({ logCoins: vi.fn() }));
 vi.mock('firebase/firestore', () => ({
   doc: (db, col, id) => ({ col, id }),
   collection: () => ({}), query: () => ({}), where: () => ({}), orderBy: () => ({}),
@@ -30,7 +30,7 @@ vi.mock('firebase/firestore', () => ({
   }),
 }));
 
-const { commitPlacements } = await import('../../utils/dailyGolf');
+const { commitPlacements } = await import('../../utils/golf/dailyGolf');
 
 const PAYOUTS = { 1: 500, 2: 300, 3: 150 };
 const FIELDS = { wins: 'golfWins', seconds: 'golfRunnerUps', thirds: 'golfThirds' };

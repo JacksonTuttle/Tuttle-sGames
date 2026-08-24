@@ -28,9 +28,9 @@ const {
   LUCKY_DROP_CHANCE, LUCKY_OVERREACH_POWER,
   rollLootValue, lootItemPool, rollLootBox, rollsDarkMatter, rollLuckyDrop,
   luckyWeight, tierById,
-} = await import('../../utils/lootBox');
-const { SHOP_ITEMS } = await import('../../utils/shop');
-const { GOD_IDS, GOD_VALUE, GOD_ITEMS } = await import('../../utils/lootItems');
+} = await import('../../utils/economy/lootBox');
+const { SHOP_ITEMS } = await import('../../utils/economy/shop');
+const { GOD_IDS, GOD_VALUE, GOD_ITEMS } = await import('../../utils/economy/lootItems');
 
 /** Deterministic uniform stream, so a "random" test can't flake. */
 function seeded(seed = 1) {
@@ -504,7 +504,7 @@ describe('firestore.rules agreement', () => {
 });
 
 describe('opening, as written', () => {
-  const src = fs.readFileSync('src/utils/lootBox.js', 'utf8');
+  const src = fs.readFileSync('src/utils/economy/lootBox.js', 'utf8');
   const opener = fs.readFileSync('src/components/LootBoxOpener.jsx', 'utf8');
 
   it('pays before the animation, so a closed screen costs nothing', () => {
@@ -670,7 +670,7 @@ describe('Dark Matter', () => {
   });
 
   it('is written in one batch, so half a set can never land', () => {
-    const src = fs.readFileSync('src/utils/lootBox.js', 'utf8');
+    const src = fs.readFileSync('src/utils/economy/lootBox.js', 'utf8');
     expect(src).toContain("if (result.kind === 'darkMatter') update.inventory = arrayUnion(...DARK_MATTER_IDS)");
   });
 
@@ -925,7 +925,7 @@ describe('lucky drops', () => {
   });
 
   it('is granted to the inventory like any other item', () => {
-    const src = fs.readFileSync('src/utils/lootBox.js', 'utf8');
+    const src = fs.readFileSync('src/utils/economy/lootBox.js', 'utf8');
     expect(src).toContain("if (result.kind === 'item' || result.kind === 'lucky')");
   });
 

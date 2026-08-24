@@ -7,7 +7,7 @@ import ShareCodeButton from '../../../components/ShareCodeButton';
 import InviteFriendButton from '../../../components/InviteFriendButton';
 import ConfirmModal from '../../../components/ConfirmModal';
 import RoomChat from '../../../components/RoomChat';
-import { setActiveGame, clearActiveGame } from '../../../utils/friends';
+import { setActiveGame, clearActiveGame } from '../../../utils/social/friends';
 import '../golf/css/Golf.css';
 import './css/GrandPrix.css';
 

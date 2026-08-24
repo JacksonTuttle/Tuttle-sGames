@@ -18,15 +18,15 @@ import { describe, it, expect, vi } from 'vitest';
 import fs from 'fs';
 
 vi.mock('../../firebase', () => ({ db: {}, auth: { currentUser: null } }));
-vi.mock('../../utils/guest', () => ({ isGuest: () => false }));
-vi.mock('../../utils/coinLog', () => ({ logCoins: () => Promise.resolve(true) }));
+vi.mock('../../utils/social/guest', () => ({ isGuest: () => false }));
+vi.mock('../../utils/economy/coinLog', () => ({ logCoins: () => Promise.resolve(true) }));
 vi.mock('firebase/firestore', () => ({
   doc: (_db, col, id) => ({ col, id }),
   getDoc: vi.fn(), setDoc: vi.fn(), updateDoc: vi.fn(), deleteDoc: vi.fn(),
   onSnapshot: vi.fn(), increment: vi.fn(), serverTimestamp: vi.fn(),
 }));
 
-const t = await import('../../utils/tiger');
+const t = await import('../../utils/turtle/tiger');
 
 const HOUR = 3600000;
 const cub = (over = {}) => ({ huntName: 'Rajah', huntPower: 1, huntSpeed: 1, huntFury: 1, huntKills: 0, ...over });

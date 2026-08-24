@@ -27,7 +27,7 @@ import {
 } from '../../../pages/games/slots/utils/gameLogic';
 import {
   JACKPOT_BASE, JACKPOT_GROWTH_PER_DAY, JACKPOT_CAP,
-} from '../../../utils/slotsJackpot';
+} from '../../../utils/casino/slotsJackpot';
 
 vi.mock('react-router-dom', () => ({ useNavigate: () => () => {} }));
 vi.mock('../../../firebase', () => ({ db: {}, auth: { currentUser: null } }));

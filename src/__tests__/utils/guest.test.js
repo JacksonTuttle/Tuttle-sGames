@@ -10,7 +10,7 @@ import { describe, it, expect } from 'vitest';
 import {
   isGuest, isGuestProfile, can, limitCopy, limitForGame, randomGuestName,
   isGuestModeDisabled, GUEST_BLOCKED_GAMES, GUEST_LIMITS,
-} from '../../utils/guest';
+} from '../../utils/social/guest';
 
 const guest = { isAnonymous: true };
 const member = { isAnonymous: false, email: 'someone@example.com' };

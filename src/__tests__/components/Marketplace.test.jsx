@@ -16,9 +16,9 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import fs from 'fs';
 
 vi.mock('../../firebase', () => ({ db: {}, auth: { currentUser: { uid: 'me', displayName: 'Me' } } }));
-vi.mock('../../utils/guest', () => ({ isGuest: () => false }));
-vi.mock('../../utils/admin', () => ({ isAdmin: () => false }));
-vi.mock('../../utils/marketplace', async (orig) => ({
+vi.mock('../../utils/social/guest', () => ({ isGuest: () => false }));
+vi.mock('../../utils/social/admin', () => ({ isAdmin: () => false }));
+vi.mock('../../utils/economy/marketplace', async (orig) => ({
   ...(await orig()),
   listenListings: () => () => {},
   collectAllSales: async () => [],

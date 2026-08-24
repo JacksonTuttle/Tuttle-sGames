@@ -24,7 +24,7 @@ import Turtle from '../../../components/Turtle';
 import {
   ESCAPE_LOCKS, ESCAPE_LIVES, ESCAPE_MULT, escapeZoneAt, escapeSpeed, escapeReward,
   advanceNeedle, ranks, tierById,
-} from '../../../utils/turtle';
+} from '../../../utils/turtle/turtle';
 import './TurtleTycoon.css';
 import { num as n } from '../../../utils/format';
 

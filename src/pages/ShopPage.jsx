@@ -8,29 +8,29 @@ import { useState, useEffect, useRef } from 'react';
 import { ChevronDown, ChevronUp } from 'lucide-react';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { db, auth } from '../firebase';
-import { isGuest } from '../utils/guest';
-import { setActiveGame, clearActiveGame } from '../utils/friends';
+import { isGuest } from '../utils/social/guest';
+import { setActiveGame, clearActiveGame } from '../utils/social/friends';
 import GuestUpsell from '../components/GuestUpsell';
 import ConfirmModal from '../components/ConfirmModal';
 import LoadingDots from '../components/LoadingDots';
 import LootBoxOpener from '../components/LootBoxOpener';
-import { LOOT_TIERS, openLootBox, lootTierProgress } from '../utils/lootBox';
-import { LOOT_ITEMS, LOOT_RARITY_COUNTS } from '../utils/lootItems';
+import { LOOT_TIERS, openLootBox, lootTierProgress } from '../utils/economy/lootBox';
+import { LOOT_ITEMS, LOOT_RARITY_COUNTS } from '../utils/economy/lootItems';
 import { arrayUnion, updateDoc } from 'firebase/firestore';
-import { isAdmin } from '../utils/admin';
-import { freeBoxCount } from '../utils/challengeProgress';
+import { isAdmin } from '../utils/social/admin';
+import { freeBoxCount } from '../utils/daily/challengeProgress';
 import ChallengeAdmin from '../components/ChallengeAdmin';
 import Marketplace from '../components/Marketplace';
-import { fetchMyListedItemIds } from '../utils/escrow';
+import { fetchMyListedItemIds } from '../utils/economy/escrow';
 import ItemPreview, { LootBoxPreview3D } from '../components/ItemPreview';
-import { dailyShopFor, isOnSale, isRotatingType, SHOP_SLOTS_PER_TYPE } from '../utils/dailyShop';
-import { todayDateStr } from '../utils/dailyGolf';
-import { SHOP_ITEMS, TYPE_LABELS, EQUIP_SLOTS, TAG_RESELL_PRICE, itemById, itemRarity, tagsHeld, purchaseItem, equipItem, resellTag, listenTagClaims } from '../utils/shop';
+import { dailyShopFor, isOnSale, isRotatingType, SHOP_SLOTS_PER_TYPE } from '../utils/economy/dailyShop';
+import { todayDateStr } from '../utils/golf/dailyGolf';
+import { SHOP_ITEMS, TYPE_LABELS, EQUIP_SLOTS, TAG_RESELL_PRICE, itemById, itemRarity, tagsHeld, purchaseItem, equipItem, resellTag, listenTagClaims } from '../utils/economy/shop';
 import {
   CUSTOM_TAG_PRICE, CUSTOM_TAG_MAX_LEN, CUSTOM_TAG_RESELL_PRICE, slugify,
   validateTagText, customTagItem, isTagTextAvailable, requestCustomTag,
   listenMyCustomTags, resellCustomTag,
-} from '../utils/customTag';
+} from '../utils/economy/customTag';
 import '../components/Cards.css';
 import './ShopPage.css';
 

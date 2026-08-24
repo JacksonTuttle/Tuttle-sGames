@@ -98,8 +98,8 @@ describe('the name', () => {
       'src/utils/placementRecap.js',
       'src/pages/SettingsPage.jsx',
       'src/utils/statsView.js',
-      'src/utils/statsAudit.js',
-      'src/utils/guest.js',
+      'src/utils/economy/statsAudit.js',
+      'src/utils/social/guest.js',
     ];
     const stale = files.filter(f => fs.readFileSync(f, 'utf8').includes('Daily Word Hunt'));
     expect(stale, `still say "Daily Word Hunt": ${stale.join(', ')}`).toEqual([]);
@@ -357,7 +357,7 @@ describe('per-round coins', () => {
   it('leaves the daily board out of the allowance entirely', () => {
     // One round a day can't be farmed, and the daily board is the thing the
     // game most wants people turning up for — capping it would be backwards.
-    const util = fs.readFileSync('src/utils/dailyWordHunt.js', 'utf8');
+    const util = fs.readFileSync('src/utils/daily/dailyWordHunt.js', 'utf8');
     const daily = util.slice(util.indexOf('export async function awardRoundCoins'),
       util.indexOf('export async function fetchFunEarnedToday'));
     expect(daily).not.toContain('whFunEarnedToday');
@@ -390,13 +390,13 @@ describe('per-round coins', () => {
   });
 
   it('refuses guests at the helper, not only at the call site', () => {
-    const util = fs.readFileSync('src/utils/dailyWordHunt.js', 'utf8');
+    const util = fs.readFileSync('src/utils/daily/dailyWordHunt.js', 'utf8');
     const fn = util.slice(util.indexOf('export async function awardRoundCoins'));
     expect(fn.slice(0, 400)).toContain('isGuest()');
   });
 
   it('never lets a failed payout break the round', () => {
-    const util = fs.readFileSync('src/utils/dailyWordHunt.js', 'utf8');
+    const util = fs.readFileSync('src/utils/daily/dailyWordHunt.js', 'utf8');
     const fn = util.slice(util.indexOf('export async function awardRoundCoins'),
       util.indexOf("/** Today's official result"));
     expect(fn).toContain('catch');

@@ -17,8 +17,8 @@
  */
 import {
   GRID, BUILDINGS, clampLevel, tierOf, maxLevelOf, isConcealed,
-} from '../../../utils/base';
-import { TROOPS, SHOT_MS, blocksDeploy, DEPLOY_CLEAR } from '../../../utils/raid';
+} from '../../../utils/warfare/base';
+import { TROOPS, SHOT_MS, blocksDeploy, DEPLOY_CLEAR } from '../../../utils/warfare/raid';
 import TroopArt from './TroopArt';
 import BuildingArt from './BuildingArt';
 import './css/Warfare.css';

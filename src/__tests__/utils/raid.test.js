@@ -20,8 +20,8 @@
  *      so the money is the only thing standing between it and a coin printer.
  */
 import { describe, it, expect } from 'vitest';
-import * as R from '../../utils/raid';
-import * as B from '../../utils/base';
+import * as R from '../../utils/warfare/raid';
+import * as B from '../../utils/warfare/base';
 
 /** The far edge of the board. Written as a constant rather than as 11.5 in
  *  twenty places, which is what broke every one of them when the board grew

@@ -32,9 +32,9 @@
  */
 import { describe, it, expect } from 'vitest';
 import fs from 'fs';
-import { PLACEMENT_COINS, WEEKLY_PLACEMENT_COINS } from '../../utils/dailyGolf';
+import { PLACEMENT_COINS, WEEKLY_PLACEMENT_COINS } from '../../utils/golf/dailyGolf';
 import { AI_WIN_COINS, HUMAN_WIN_COINS } from '../../utils/winStreak';
-import { DAILY_BONUS_CAP, bonusForStreak } from '../../utils/coins';
+import { DAILY_BONUS_CAP, bonusForStreak } from '../../utils/economy/coins';
 import { coinsForDiff, MAX_HOLE_COINS } from '../../pages/games/dailyGolf/utils/scoring';
 import { ROUND_COIN_CAP, FUN_DAILY_COIN_CAP } from '../../pages/games/wordHunt/utils/gameLogic';
 

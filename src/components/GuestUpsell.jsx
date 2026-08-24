@@ -1,7 +1,7 @@
 import { useNavigate } from 'react-router-dom';
 import { signOut } from 'firebase/auth';
 import { auth } from '../firebase';
-import { limitCopy } from '../utils/guest';
+import { limitCopy } from '../utils/social/guest';
 
 /**
  * GuestUpsell — the wall a guest hits, and the pitch to get past it.

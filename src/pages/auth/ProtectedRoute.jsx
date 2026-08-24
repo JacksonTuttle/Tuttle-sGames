@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Navigate, Outlet } from 'react-router-dom';
 import { onAuthStateChanged } from 'firebase/auth';
 import { auth } from '../../firebase';
-import { syncFounderFlag } from '../../utils/admin';
+import { syncFounderFlag } from '../../utils/social/admin';
 
 /**
  * ProtectedRoute — layout route that guards all private pages.

@@ -22,10 +22,10 @@ import {
   BASE_CHALLENGES, CHALLENGE_TIERS, CHALLENGE_TIER_IDS, METRICS, METRIC_IDS,
   NO_REPEAT_DAYS, CHALLENGES_PER_TIER, challengePool, dailyChallenges, challengeDayIndex,
   challengeProgress, isChallengeComplete, progressLabel, isMetric, gameOf,
-} from '../../utils/challenges';
-import { LOOT_TIERS } from '../../utils/lootBox';
+} from '../../utils/daily/challenges';
+import { LOOT_TIERS } from '../../utils/economy/lootBox';
 
-const hooks = fs.readFileSync('src/utils/challengeHooks.js', 'utf8');
+const hooks = fs.readFileSync('src/utils/daily/challengeHooks.js', 'utf8');
 
 /** `days` consecutive dates from a fixed start. */
 function dates(n, from = '2026-08-11') {
@@ -426,7 +426,7 @@ describe("resetting today's challenges", () => {
     const rules = fs.readFileSync('firestore.rules', 'utf8');
     const fn = rules.slice(rules.indexOf('function isValidChallengeClaim'));
     expect(fn.slice(0, 1800)).toContain('newIds.hasAll(oldIds)');
-    const admin = fs.readFileSync('src/utils/challengeAdmin.js', 'utf8');
+    const admin = fs.readFileSync('src/utils/daily/challengeAdmin.js', 'utf8');
     const reseter = admin.slice(admin.indexOf('export async function resetTodaysChallenges'));
     expect(reseter, 'the reset is touching player documents').not.toContain("'users'");
   });
@@ -467,7 +467,7 @@ describe('progress', () => {
     // that paid out as though they were would be wrong in the player's favour
     // in a way they'd notice immediately.
     expect(METRICS.whPoints.mode).toBe('best');
-    const prog = fs.readFileSync('src/utils/challengeProgress.js', 'utf8');
+    const prog = fs.readFileSync('src/utils/daily/challengeProgress.js', 'utf8');
     expect(prog).toContain("mode === 'best' ? Math.max(old, amount) : old + amount");
   });
 });

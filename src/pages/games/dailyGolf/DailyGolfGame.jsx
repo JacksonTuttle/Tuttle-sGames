@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { auth } from '../../../firebase';
-import { isAdmin } from '../../../utils/admin';
+import { isAdmin } from '../../../utils/social/admin';
 import { useMyPhotoURL } from '../../../hooks/useMyPhotoURL';
 import ConfirmModal from '../../../components/ConfirmModal';
 import { HOLES } from './utils/courses';
@@ -11,11 +11,11 @@ import {
   updateGolfStats,
   fetchCourseOverride, setCourseOverride, settleDailyPlacements, settleGolfHoleCoins,
   awardFunGolfHole, fetchGolfFunEarnedToday, getFunHoles,
-} from '../../../utils/dailyGolf';
-import { setActiveGame, clearActiveGame } from '../../../utils/friends';
-import { reportGolfHole, reportGolfRound, reportFunGolfHole } from '../../../utils/challengeHooks';
+} from '../../../utils/golf/dailyGolf';
+import { setActiveGame, clearActiveGame } from '../../../utils/social/friends';
+import { reportGolfHole, reportGolfRound, reportFunGolfHole } from '../../../utils/daily/challengeHooks';
 import { standingLine } from '../../../utils/standings';
-import { fetchEquipped, fetchRetryState, spendRetryToken } from '../../../utils/shop';
+import { fetchEquipped, fetchRetryState, spendRetryToken } from '../../../utils/economy/shop';
 import DailyGolfScene from './DailyGolfScene';
 import DailyGolfRules from './DailyGolfRules';
 import RulesButton from '../../../components/RulesButton';

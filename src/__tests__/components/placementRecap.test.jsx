@@ -47,11 +47,11 @@ vi.mock('firebase/firestore', () => ({
   arrayUnion: (...a) => a, arrayRemove: (...a) => a, deleteField: () => null,
   Timestamp: { now: () => ({ toMillis: () => Date.now() }) },
 }));
-vi.mock('../../utils/guest', async (io) => ({ ...(await io()), isGuest: () => false }));
-vi.mock('../../utils/admin', async (io) => ({ ...(await io()), isAdmin: () => false }));
+vi.mock('../../utils/social/guest', async (io) => ({ ...(await io()), isGuest: () => false }));
+vi.mock('../../utils/social/admin', async (io) => ({ ...(await io()), isAdmin: () => false }));
 // No daily bonus waiting — it renders IN FRONT of the winnings recap, and a
 // test that forgot that would be reading an empty screen and calling it a bug.
-vi.mock('../../utils/coins', async (io) => {
+vi.mock('../../utils/economy/coins', async (io) => {
   const real = await io();
   return {
     ...real,
@@ -74,18 +74,18 @@ const settler = (key) => async () => {
   if (typeof v === 'function') return v();
   return v ?? null;
 };
-vi.mock('../../utils/golfTournamentStore', async (io) => ({
+vi.mock('../../utils/golf/golfTournamentStore', async (io) => ({
   ...(await io()), settleTournamentPrizes: (...a) => settler('golfTournament')(...a),
 }));
-vi.mock('../../utils/dailyGolf', async (io) => ({
+vi.mock('../../utils/golf/dailyGolf', async (io) => ({
   ...(await io()),
   settleDailyPlacements: (...a) => settler('dailyGolf')(...a),
   settleWeeklyPlacements: (...a) => settler('weeklyGolf')(...a),
 }));
-vi.mock('../../utils/dailyRacer', async (io) => ({
+vi.mock('../../utils/daily/dailyRacer', async (io) => ({
   ...(await io()), settleDailyRacerPlacements: (...a) => settler('dailyRacer')(...a),
 }));
-vi.mock('../../utils/dailyWordHunt', async (io) => ({
+vi.mock('../../utils/daily/dailyWordHunt', async (io) => ({
   ...(await io()), settleDailyWordHuntPlacements: (...a) => settler('dailyWordHunt')(...a),
 }));
 

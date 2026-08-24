@@ -43,7 +43,7 @@ vi.mock('firebase/firestore', () => ({
 const { default: EscapeGame } = await import('../../pages/games/turtle/EscapeGame');
 const {
   escapeZone, escapeZoneAt, escapeSpeed, ESCAPE_MARGIN, ESCAPE_LOCKS, ESCAPE_LIVES, MAX_RANK,
-} = await import('../../utils/turtle');
+} = await import('../../utils/turtle/turtle');
 
 const TURTLE = {
   name: 'Shelly', color: 'moss', pattern: 'plates',
