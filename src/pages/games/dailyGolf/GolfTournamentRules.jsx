@@ -5,7 +5,7 @@
  * is worse than none, and this app has shipped one before.
  */
 import {
-  ROUNDS, PRIZES, CUT_PRIZE, ROUND_HOLES, CYCLE_DAYS,
+  ROUNDS, PRIZES, CUT_PRIZE, ROUND_HOLES, CYCLE_DAYS, MIN_FIELD_TO_CUT,
 } from '../../../utils/golfTournament';
 import '../golf/css/Golf.css';
 
@@ -15,9 +15,10 @@ export default function GolfTournamentRules() {
       <h3>The idea</h3>
       <p>
         A knockout over <strong>{CYCLE_DAYS} days — a round a day</strong>.
-        Everybody starts, half go home after day one, and two are left for a
-        championship on day three. It finishes at <strong>midnight</strong>,
-        and the next one opens the same instant.
+        Everybody starts, half go home after day one <em>if enough people
+        played</em>, and two are left for a championship on day three. It
+        finishes at <strong>midnight</strong>, and the next one opens the same
+        instant.
       </p>
       <p>
         There is always one running. Start Monday and it is done Wednesday; the
@@ -33,7 +34,7 @@ export default function GolfTournamentRules() {
         </thead>
         <tbody>
           <tr><td>{ROUNDS[0].name}</td><td>Day 1</td><td>{ROUNDS[0].attempts}</td><td>Anyone</td></tr>
-          <tr><td>{ROUNDS[1].name}</td><td>Day 2</td><td>{ROUNDS[1].attempts}</td><td>Half the field, and ties</td></tr>
+          <tr><td>{ROUNDS[1].name}</td><td>Day 2</td><td>{ROUNDS[1].attempts}</td><td>Half the field, and ties — or everyone, under {MIN_FIELD_TO_CUT}</td></tr>
           <tr><td>{ROUNDS[2].name}</td><td>Day 3</td><td>{ROUNDS[2].attempts}</td><td>The top two, and ties</td></tr>
         </tbody>
       </table>
@@ -60,10 +61,16 @@ export default function GolfTournamentRules() {
 
       <h3>The cut</h3>
       <p>
-        Half the field goes through, and the <strong>cut rounds down</strong>:
-        nine players means four are cut and five carry on. The odd player stays
-        in. If only one person enters, they are not cut — they are the
-        champion.
+        <strong>It takes {MIN_FIELD_TO_CUT} players to make a cut.</strong>{' '}
+        {MIN_FIELD_TO_CUT - 1} or fewer in Round 1 and everybody carries on to
+        Round 2 — there is not enough field to knock half of it out on day one.
+        Round 2 still cuts to the last two whatever the numbers, so the
+        championship is always earned.
+      </p>
+      <p>
+        Once there are {MIN_FIELD_TO_CUT}, half the field goes through and the{' '}
+        <strong>cut rounds down</strong>: nine players means four are cut and
+        five carry on. The odd player stays in.
       </p>
       <p>
         <strong>Anyone level with the last qualifying place goes through too.</strong>{' '}

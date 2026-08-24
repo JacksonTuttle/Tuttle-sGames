@@ -271,13 +271,13 @@ describe('the cut', () => {
   it('ROUNDS THE CUT DOWN AT EVERY ODD FIELD', () => {
     // The generous direction: the odd player stays in. Rounding the other way
     // is a different tournament and would be invisible at even numbers.
-    for (const [field, survivors] of [[3, 2], [5, 3], [7, 4], [11, 6], [13, 7]]) {
+    for (const [field, survivors] of [[5, 3], [7, 4], [11, 6], [13, 7]]) {
       expect(T.survivorCount(field), `${field} players`).toBe(survivors);
     }
   });
 
   it('halves an even field exactly', () => {
-    for (const [field, survivors] of [[2, 1], [4, 2], [8, 4], [20, 10]]) {
+    for (const [field, survivors] of [[6, 3], [8, 4], [20, 10]]) {
       expect(T.survivorCount(field), `${field} players`).toBe(survivors);
     }
   });
@@ -286,6 +286,65 @@ describe('the cut', () => {
     // The case that would end a tournament with an empty championship.
     expect(T.survivorCount(1), 'a lone entrant was cut').toBe(1);
     expect(T.survivorCount(0)).toBe(0);
+  });
+});
+
+/**
+ * ── A FIELD TOO SMALL TO CUT ────────────────────────────────────────────────
+ *
+ * A cut needs somebody to cut. In a house this size a Round 1 of three or four
+ * meant half of everybody was out on day one, having played eighteen holes,
+ * with two days of tournament left to watch — and the two who survived then
+ * played a "cut" to a final that was already the same two people.
+ *
+ * Five is where halving starts to mean something. Below it Round 1 becomes a
+ * round rather than a gate. ROUND 2 IS UNTOUCHED and still cuts to two, which
+ * is what keeps this a knockout rather than a three-day exhibition.
+ */
+describe('the smallest field that gets cut', () => {
+  it('SENDS A FIELD OF FOUR STRAIGHT THROUGH', () => {
+    // The number that was asked for, named on its own line so a change to it
+    // fails here rather than somewhere downstream.
+    expect(T.MIN_FIELD_TO_CUT).toBe(5);
+    expect(T.cutSize(4), 'four players and somebody went home').toBe(0);
+    expect(T.survivorCount(4)).toBe(4);
+  });
+
+  it('CUTS AT FIVE, and that is the first size it does', () => {
+    // The boundary from both sides. A floor that was off by one would look
+    // entirely reasonable from either side alone.
+    expect(T.survivorCount(4), 'four was cut').toBe(4);
+    expect(T.survivorCount(5), 'five was not cut').toBe(3);
+    expect(T.cutSize(5)).toBe(2);
+  });
+
+  it('cuts nobody at any field below the floor', () => {
+    for (let n = 0; n < T.MIN_FIELD_TO_CUT; n += 1) {
+      expect(T.cutSize(n), `${n} players`).toBe(0);
+      expect(T.survivorCount(n), `${n} players`).toBe(n);
+    }
+  });
+
+  it('SENDS EVERY PLAYER OF A SMALL FIELD INTO ROUND 2', () => {
+    // Through qualifiersFrom rather than the count, because that is what the
+    // screen and the bracket actually ask — a floor that only lived in
+    // survivorCount and never reached the qualifier list would be a rule
+    // nobody plays under.
+    const field = [score('a', 50), score('b', 58), score('c', 62), score('d', 70)];
+    expect(T.qualifiersFrom(1, field).map(r => r.uid)).toEqual(['a', 'b', 'c', 'd']);
+  });
+
+  it('STILL CUTS ROUND 2 TO THE FINALISTS in a small field', () => {
+    // The half of the rule that did NOT change, and the one that keeps a
+    // championship a championship. Four through Round 1, two play the final.
+    const field = [score('a', 50), score('b', 58), score('c', 62), score('d', 70)];
+    expect(T.qualifiersFrom(2, field).map(r => r.uid)).toEqual(['a', 'b']);
+  });
+
+  it('does not touch a field that is big enough', () => {
+    // The floor must not quietly widen every cut it sits above.
+    const field = [score('a', 50), score('b', 52), score('c', 54), score('d', 56), score('e', 58)];
+    expect(T.qualifiersFrom(1, field).map(r => r.uid)).toEqual(['a', 'b', 'c']);
   });
 });
 
@@ -502,14 +561,18 @@ describe('who wins', () => {
     // is not a down payment on turning up again — taking it back for a final
     // nobody played would punish the people who did play for the people who
     // did not.
+    // FIVE PLAYERS, not four. Four is now below the floor and goes through
+    // whole (MIN_FIELD_TO_CUT), so on a field that size this would be
+    // asserting that a cut which never happened did not move.
     const r = T.resultFor({
-      r1: [score('a', 60), score('b', 62), score('c', 70), score('d', 72)],
+      r1: [score('a', 60), score('b', 62), score('c', 64),
+           score('d', 70), score('e', 72)],
       r2: [], final: [],
     });
     expect(r.cutMade.map(p => p.uid).sort(), 'the cut moved when the final went unplayed')
-      .toEqual(['a', 'b']);
+      .toEqual(['a', 'b', 'c']);
     expect(T.prizeForPlayer('a', r)).toBe(T.CUT_PRIZE);
-    expect(T.prizeForPlayer('c', r), 'somebody who missed the cut was paid').toBe(0);
+    expect(T.prizeForPlayer('d', r), 'somebody who missed the cut was paid').toBe(0);
   });
 
   it('PAYS NOBODY THE TITLE FOR A ROUND 1 NOTHING FOLLOWED', () => {
@@ -561,12 +624,16 @@ describe('who wins', () => {
   });
 
   it('does not pay the cut to somebody who missed it, whatever they do later', () => {
-    // Four players means two survive. 'c' shot 64 and was cut, and can still
-    // post cards after it — qualifying is a fact about the whole field, not a
-    // lock on the button. Winning the final pays for winning the final; it
-    // does not retroactively make the cut.
+    // FIVE players means three survive, and 'c' shot 68 to finish fourth —
+    // outside it. Four players would now go through whole, so the player this
+    // test is about has to be cut by a cut that actually happens.
+    //
+    // They can still post cards afterwards: qualifying is a fact about the
+    // whole field, not a lock on the button. Winning the final pays for
+    // winning the final; it does not retroactively make the cut.
     const r = T.resultFor({
-      r1: [score('a', 60), score('b', 62), score('c', 64), score('d', 66)],
+      r1: [score('a', 60), score('b', 62), score('d', 64),
+           score('c', 68), score('e', 70)],
       r2: [score('c', 59)],
       final: [score('c', 58)],
     });
@@ -612,14 +679,18 @@ describe('a forfeited round', () => {
   });
 
   it('IS NOT IN THE CUT, on either side of the line', () => {
-    // Four cards and a forfeit. Counting the forfeit would cut five in half
-    // and send three through — one of them a player who posted nothing.
+    // FOUR CARDS AND A FORFEIT, and four is exactly the right number now.
+    // Four real players are below the cut floor and all go through; counting
+    // the forfeit makes it five, which IS cut, and sends three — so 'd' goes
+    // home because somebody else quit. No other field size separates the two
+    // answers as cleanly: at five real cards, counting the forfeit gives six
+    // and three go through either way.
     const scores = [
       { uid: 'a', totalStrokes: 50, attempts: 1 }, { uid: 'b', totalStrokes: 52, attempts: 1 },
       { uid: 'c', totalStrokes: 54, attempts: 1 }, { uid: 'd', totalStrokes: 56, attempts: 1 },
       forfeit('quitter'),
     ];
-    expect(T.qualifiersFrom(1, scores).map(r => r.uid)).toEqual(['a', 'b']);
+    expect(T.qualifiersFrom(1, scores).map(r => r.uid)).toEqual(['a', 'b', 'c', 'd']);
   });
 
   it('cannot win a tournament it never posted a card in', () => {
@@ -802,11 +873,16 @@ describe('the cut prize', () => {
   it('TAKES THE TIED PLAYERS WITH IT, like the cut itself does', () => {
     // The cut sends everyone level with the line through, so the prize has to
     // follow the same list or one of them goes through unpaid.
+    // FIVE PLAYERS with the tie straddling the line: three would go through
+    // on count, and 'd' is level with the third, so four do. On a field of
+    // four nobody is cut at all now and the tie would have nothing to do.
     const r = T.resultFor({
-      r1: [score('a', 50), score('b', 56, 1), score('c', 56, 2), score('d', 62)],
+      r1: [score('a', 50), score('b', 56, 1), score('c', 56, 2),
+           score('d', 56, 3), score('e', 62)],
     });
-    expect(r.cutMade.map(p => p.uid)).toEqual(['a', 'b', 'c']);
-    expect(T.prizeForPlayer('c', r)).toBe(T.CUT_PRIZE);
+    expect(r.cutMade.map(p => p.uid)).toEqual(['a', 'b', 'c', 'd']);
+    expect(T.prizeForPlayer('d', r)).toBe(T.CUT_PRIZE);
+    expect(T.prizeForPlayer('e', r), 'somebody outside the tie was paid').toBe(0);
   });
 
   it('pays nothing for a tournament nobody entered', () => {

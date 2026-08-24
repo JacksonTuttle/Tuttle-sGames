@@ -311,7 +311,8 @@ describe('a round that cannot be played still explains itself', () => {
     // Round 2, and this player was cut. The hub does not offer the button, so
     // this is the guard behind it — reached by rendering the round directly.
     h.today = T.addDays(T.KICKOFF, 1);
-    h.rounds[1] = [card('a', 'A', 50), card('b', 'B', 52),
+    // Five, because four now goes through whole — see MIN_FIELD_TO_CUT.
+    h.rounds[1] = [card('a', 'A', 50), card('b', 'B', 52), card('c', 'C', 54),
                    card('me', 'Me', 80), card('d', 'D', 82)];
     const { default: Round } = await import('../../../pages/games/dailyGolf/WeeklyGolfGame');
     const { container } = render(

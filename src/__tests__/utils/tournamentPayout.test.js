@@ -125,14 +125,23 @@ describe('who gets paid, and when', () => {
   });
 
   it('pays nothing to somebody who was cut', async () => {
-    field(T.KICKOFF, [['a', 50], ['b', 52], ['me', 80], ['d', 82]]);
+    // FIVE PLAYERS, because four is below MIN_FIELD_TO_CUT and goes through
+    // whole — on a field that size there is no cut for 'me' to miss, and every
+    // test in this group would be asserting something about a player who
+    // actually qualified.
+    field(T.KICKOFF, [['a', 50], ['b', 52], ['c', 54], ['me', 80], ['e', 82]]);
     expect(await store.settleTournamentPrizes('me', DAY_AFTER)).toBeNull();
   });
 
   it('MOVES THE WATERMARK EVEN WHEN NOTHING WAS OWED', async () => {
     // Otherwise every visit for the rest of time re-reads the same
     // tournaments to find the same nothing.
-    field(T.KICKOFF, [['a', 50], ['b', 52], ['me', 80], ['d', 82]]);
+    //
+    // Five players so 'me' is genuinely outside the cut and genuinely owed
+    // nothing. At four the field now goes through whole, which would have made
+    // this a test about a tournament that paid 10,000 — still passing, and
+    // no longer about what its name says.
+    field(T.KICKOFF, [['a', 50], ['b', 52], ['c', 54], ['me', 80], ['e', 82]]);
     await store.settleTournamentPrizes('me', DAY_AFTER);
     expect(marks(), 'the mark never moved past a tournament that paid nothing')
       .toContain(T.KICKOFF);
@@ -215,7 +224,7 @@ describe('who gets paid, and when', () => {
     // to carry it. Without it that write is refused — and the same finished
     // tournaments are re-read on every visit, forever, which is the exact bug
     // the tail write was added to fix.
-    field(T.KICKOFF, [['a', 50], ['b', 52], ['me', 80], ['d', 82]]);
+    field(T.KICKOFF, [['a', 50], ['b', 52], ['c', 54], ['me', 80], ['e', 82]]);
     await store.settleTournamentPrizes('me', DAY_AFTER);
     expect(h.writes).toHaveLength(1);
     expect(h.writes[0].coins).toEqual({ __inc: 0 });
@@ -379,7 +388,7 @@ describe('paying out on championship day', () => {
 
   it('leaves a player who was cut alone until the day it is over', async () => {
     // They are owed nothing either way, so this is only about not writing.
-    field(T.KICKOFF, [['a', 50], ['b', 52], ['me', 80], ['d', 82]]);
+    field(T.KICKOFF, [['a', 50], ['b', 52], ['c', 54], ['me', 80], ['e', 82]]);
     await store.settleTournamentPrizes('me', FINAL_DAY);
     const credits = h.writes.filter(w => (w.coins?.__inc || 0) > 0);
     expect(credits, 'somebody who missed the cut was paid').toHaveLength(0);

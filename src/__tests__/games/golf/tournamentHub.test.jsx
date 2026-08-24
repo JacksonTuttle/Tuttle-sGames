@@ -47,10 +47,13 @@ const card = (uid, name, totalStrokes, postedAt = 0, attempts = 1) => ({
   scoreToPar: totalStrokes - 54, attempts, postedAt,
 });
 
-const draw = async () => {
+const draw = async () => (await drawEl()).textContent;
+/** The container itself, for the assertions that are about markup rather than
+ *  words — the dashed cut line has no text to match on. */
+const drawEl = async () => {
   const out = render(<Hub />);
   await act(async () => {});
-  return out.container.textContent;
+  return out.container;
 };
 
 beforeEach(() => {
@@ -71,6 +74,51 @@ describe('the board reads what the store writes', () => {
       expect(txt, 'the board is empty despite five cards').not.toMatch(/Nobody has posted/);
       for (const n of ['Jackson', 'Dad', 'Mom', 'Sam']) expect(txt).toMatch(new RegExp(n));
       expect(txt).toMatch(/5 players/);
+    });
+  });
+
+  // ── A FIELD TOO SMALL TO CUT ─────────────────────────────────────────────
+  //
+  // A cut needs somebody to cut. Under MIN_FIELD_TO_CUT everybody goes through
+  // — and the screen has to SAY so, because the caption is the only place a
+  // player finds out whether they are still in.
+  it('SAYS EVERYBODY GOES THROUGH WHEN THE FIELD IS TOO SMALL', () => {
+    h.rounds[1] = [card('a', 'A', 58), card('b', 'B', 60),
+                   card('c', 'C', 62), card('d', 'D', 64)];
+    return draw().then((txt) => {
+      expect(txt, 'four players were told half of them go home')
+        .not.toMatch(/Half the field/);
+      expect(txt).toMatch(/Everybody goes through/);
+      // The arithmetic nonsense the old sentence produced, pinned so it
+      // cannot come back: "Half the field goes through — 4 of 4."
+      expect(txt).not.toMatch(/4 of 4/);
+    });
+  });
+
+  it('DRAWS NO CUT LINE ON A FIELD TOO SMALL TO CUT', () => {
+    // The caption and the line are separate code paths, and the dashed line is
+    // the thing a player actually reads their own name against. A caption
+    // saying "everybody goes through" above a line drawn under the second
+    // player is the screen contradicting itself.
+    h.rounds[1] = [card('a', 'A', 58), card('b', 'B', 60),
+                   card('c', 'C', 62), card('d', 'D', 64)];
+    return drawEl().then((el) => {
+      const dashed = [...el.querySelectorAll('div')]
+        .filter(d => /dashed/.test(d.getAttribute('style') || ''));
+      expect(dashed, 'a cut line was drawn through a field nobody was cut from')
+        .toHaveLength(0);
+    });
+  });
+
+  it('STILL CUTS AT FIVE — the first field size that does', () => {
+    // The boundary from the other side, on the screen rather than in the
+    // model. A floor off by one would read as entirely reasonable from either
+    // side alone.
+    h.rounds[1] = [card('a', 'A', 58), card('b', 'B', 60), card('c', 'C', 62),
+                   card('d', 'D', 64), card('e', 'E', 66)];
+    return draw().then((txt) => {
+      expect(txt).toMatch(/Half the field goes through — 3 of 5/);
+      expect(txt).not.toMatch(/Everybody goes through/);
     });
   });
 
@@ -112,8 +160,10 @@ describe('who is offered a round', () => {
     // The half of this feature that is not about playing: losing must not make
     // the tournament disappear.
     h.today = T.addDays(T.KICKOFF, 1);              // Round 2
+    // FIVE, because four now goes through whole (MIN_FIELD_TO_CUT) and there
+    // would be no cut for this player to have missed.
     h.rounds[1] = [card('a', 'Winner', 50), card('b', 'Second', 52),
-                   card('me', 'Me', 80), card('d', 'D', 82)];
+                   card('c', 'Third', 54), card('me', 'Me', 80), card('d', 'D', 82)];
     return draw().then((txt) => {
       expect(txt, 'a cut player was offered a round').not.toMatch(/Play Round 2/);
       expect(txt).toMatch(/not in this round/i);
@@ -175,9 +225,13 @@ describe('when a tournament is done', () => {
     // 50,000. The cut prizes are a separate thing and still owed, which is
     // why this checks the medals rather than "is there a payout list".
     h.today = T.addDays(T.KICKOFF, 3);
+    // FIVE in Round 1 so there is a real cut for Sam to have missed — at four
+    // everybody goes through now, and the last line of this test ("somebody
+    // who missed the cut was paid") would be about a player who did not.
     h.prev = {
       1: [card('a', 'Jackson', 54, 1), card('b', 'Dad', 57, 2),
-          card('c', 'Mom', 60, 3), card('d', 'Sam', 70, 4)],
+          card('c', 'Mom', 60, 3), card('d', 'Sam', 70, 4),
+          card('e', 'Pat', 74, 5)],
       2: [card('a', 'Jackson', 55, 1), card('b', 'Dad', 56, 2)],
       3: [],
     };

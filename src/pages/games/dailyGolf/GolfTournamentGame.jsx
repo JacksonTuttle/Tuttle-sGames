@@ -7,10 +7,11 @@
  *      and it hands off to WeeklyGolfGame with a `tour` prop — the golf is the
  *      same golf, so it is the same screen rather than a second copy.
  *
- *   2. SHOW EVERYBODY ELSE WHAT IS HAPPENING. Half the field is cut after
- *      day one and they are not done: they can read every board, see who went
- *      through, and watch the championship. A knockout where losing means the
- *      game disappears is a knockout most people play once.
+ *   2. SHOW EVERYBODY ELSE WHAT IS HAPPENING. Half the field is cut after day
+ *      one — when there were enough of them to cut — and they are not done:
+ *      they can read every board, see who went through, and watch the
+ *      championship. A knockout where losing means the game disappears is a
+ *      knockout most people play once.
  *
  *   3. AND WHAT ALREADY HAPPENED. The arrows page the whole screen back
  *      through every tournament that has been played — the boards, the cut
@@ -34,7 +35,7 @@ import GolfTournamentRules from './GolfTournamentRules';
 import {
   ROUNDS, roundByNumber, attemptsFor, roundOn, isOver, scheduleFor,
   playStatus, qualifiersFrom, resultFor, standingsFor, PRIZES, CUT_PRIZE, survivorCount, postedCount,
-  previousTournamentId, nextTournamentId, tournamentLabel,
+  previousTournamentId, nextTournamentId, tournamentLabel, MIN_FIELD_TO_CUT,
 } from '../../../utils/golfTournament';
 import {
   fetchRound, fetchMyCard, todayStr, tournamentIdFor, prizeOwed,
@@ -491,8 +492,16 @@ export default function GolfTournamentGame() {
                       cutAfter={r.n === 3 ? null : cutAfter} />
                     {r.n < 3 && played > 0 && (
                       <div style={{ fontSize: '0.7rem', opacity: 0.5, marginTop: 8 }}>
+                        {/* A ROUND THAT CUTS NOBODY MUST NOT SAY "HALF".
+                            Under MIN_FIELD_TO_CUT everybody goes through, and
+                            the old sentence rendered that as "Half the field
+                            goes through — 4 of 4" — a line that is arithmetic
+                            nonsense and, worse, leaves the four players
+                            waiting to find out which two of them are out. */}
                         {r.n === 1
-                          ? `Half the field goes through — ${cutAfter} of ${played}${cutAfter > survivorCount(played) ? ', ties included' : ''}.`
+                          ? (played < MIN_FIELD_TO_CUT
+                            ? `Everybody goes through — it takes ${MIN_FIELD_TO_CUT} players to make a cut.`
+                            : `Half the field goes through — ${cutAfter} of ${played}${cutAfter > survivorCount(played) ? ', ties included' : ''}.`)
                           : `The top two play the championship${cutAfter > 2 ? ', and everyone tied with them' : ''}.`}
                       </div>
                     )}

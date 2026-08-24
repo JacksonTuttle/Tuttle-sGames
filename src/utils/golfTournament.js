@@ -296,15 +296,40 @@ export function holesForRound(tournamentId, roundNumber, allHoles = HOLES) {
 // ── THE FIELD ───────────────────────────────────────────────────────────────
 
 /**
- * HOW MANY SURVIVE A CUT: half, rounding the CUT down.
+ * THE SMALLEST FIELD THAT GETS CUT AT ALL. Four play, four go through.
+ *
+ * A cut needs somebody to cut. In a house this size a Round 1 of three or four
+ * meant half of everybody was out of the tournament on day one, having played
+ * eighteen holes, with two days of it left to watch — and the two who remained
+ * played a "cut" to a final that was already the same two people. The knockout
+ * was doing nothing but shortening the game for the people who turned up.
+ *
+ * Five is where halving starts to mean something: 5 → 3, and there is a real
+ * bracket underneath it. Below that Round 1 becomes a round rather than a
+ * gate, and ROUND 2 STILL CUTS TO TWO — so the tournament is still a knockout
+ * and the championship is still earned, it just does not decide itself before
+ * most of the field has played twice.
+ */
+export const MIN_FIELD_TO_CUT = 5;
+
+/**
+ * HOW MANY SURVIVE A CUT: half, rounding the CUT down — once there is a cut.
  *
  * Asked for exactly this way — "round down, so if 9 people play, only 4 get
  * cut" — and the direction matters at every odd number. Rounding the cut down
- * is the generous reading: the odd player stays in. It also means a field of
- * one is never cut to zero, which is the case that would otherwise end a
- * tournament with nobody in it.
+ * is the generous reading: the odd player stays in.
+ *
+ * The floor above subsumes what used to be said here about a field of one
+ * never being cut to zero: nothing under five is cut at all now, so the case
+ * that would have ended a tournament with nobody in it cannot arise from
+ * either rule.
+ *
+ * IT IS ONLY ROUND 1 THAT ASKS THIS. Round 2 cuts to the two finalists no
+ * matter how few turned up — see qualifiersFrom — which is what keeps a
+ * championship a championship in a small field.
  */
-export const cutSize = (n) => Math.max(0, Math.floor(Math.max(0, n) / 2));
+export const cutSize = (n) =>
+  (n < MIN_FIELD_TO_CUT ? 0 : Math.max(0, Math.floor(Math.max(0, n) / 2)));
 export const survivorCount = (n) => Math.max(0, n) - cutSize(n);
 
 /**
