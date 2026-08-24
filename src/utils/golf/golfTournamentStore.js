@@ -40,9 +40,15 @@ import { isGuest } from '../social/guest';
 import { logCoins } from '../economy/coinLog';
 import { placementLedgerFields } from '../economy/placementLedger';
 import { todayDateStr } from './dailyGolf';
+// PRIZES and CUT_PRIZE are deliberately NOT imported here, and prizeOwed's
+// header says why: this file used to add the prizes up itself, which made it a
+// second implementation of the payout rule, and the two had drifted. Every
+// amount is now asked of prizeForPlayer. Not importing the table is what makes
+// that structural rather than a promise — the arithmetic cannot come back
+// without the import coming back with it, and prizeOwed.test.js watches for it.
 import {
   tournamentIdFor, roundOn, attemptsFor, qualifiersFrom, resultFor, prizeForPlayer,
-  previousTournamentId, endsOn, PRIZES, CUT_PRIZE,
+  previousTournamentId, endsOn,
 } from './golfTournament';
 
 const COL = 'golfTournamentScores';
@@ -256,24 +262,49 @@ export async function fetchTournament(tournamentId) {
  * One row per player rather than one per reason: the champion has both won
  * and made the cut, and an admin paying out reads a list of people and
  * amounts, not a list of achievements to add up in their head.
+ *
+ * ── THE AMOUNT COMES FROM THE TILL, NOT FROM HERE ───────────────────────────
+ *
+ * This used to add the prizes up itself — PRIZES[1] for a win, PRIZES[2] for a
+ * runner-up, CUT_PRIZE for the cut — which made it a SECOND implementation of
+ * the payout rule, and the two had already drifted: prizeForPlayer pays the
+ * win OR the runner-up (`else if`), this one added both.
+ *
+ * That mattered because of which one is which. `prizeForPlayer` is what
+ * settleTournamentPrizes actually credits; this is what the hub PRINTS under
+ * "Prizes are paid into your balance the next time you open the app". A player
+ * reading one number and receiving another has no way to tell which is the
+ * bug — and a placement pays exactly once, watermarked, so it can never be
+ * topped up afterwards.
+ *
+ * So the rows and their labels are still built here, because that is
+ * presentation, and every `coins` figure is asked of prizeForPlayer. One
+ * function decides what a tournament owes; this one decides how to say it.
  */
 export function prizeOwed(result) {
   const rows = new Map();
-  const add = (player, coins, why, place) => {
-    if (!player?.uid || !(coins > 0)) return;
+  // `why` is the label, and it is the only thing this function still decides.
+  const note = (player, why, place) => {
+    if (!player?.uid) return;
     const row = rows.get(player.uid)
       || { place: place ?? 99, uid: player.uid, name: player.name, coins: 0, why: [] };
-    row.coins += coins;
     row.why.push(why);
     if (place != null && place < row.place) row.place = place;
     rows.set(player.uid, row);
   };
 
-  add(result?.winner, PRIZES[1], 'won it', 1);
-  add(result?.runnerUp, PRIZES[2], 'runner-up', 2);
-  for (const p of result?.cutMade || []) add(p, CUT_PRIZE, 'made the cut', null);
+  note(result?.winner, 'won it', 1);
+  note(result?.runnerUp, 'runner-up', 2);
+  for (const p of result?.cutMade || []) note(p, 'made the cut', null);
 
-  return [...rows.values()].sort((a, b) => a.place - b.place || b.coins - a.coins);
+  return [...rows.values()]
+    .map(row => ({ ...row, coins: prizeForPlayer(row.uid, result) }))
+    // A row worth nothing is not a prize. The filter runs AFTER the amount is
+    // looked up rather than before it is added, which is the one behavioural
+    // difference: a player in `cutMade` at a CUT_PRIZE of zero used to be
+    // dropped before a row existed, and is dropped here instead.
+    .filter(row => row.coins > 0)
+    .sort((a, b) => a.place - b.place || b.coins - a.coins);
 }
 
 export { tournamentIdFor, roundOn };
