@@ -363,3 +363,40 @@ describe('the weekly course keeps its menu', () => {
       .toContain('Start Fresh Round');
   });
 });
+
+/**
+ * ── THE SAME CONTROLS, FROM THE OTHER CALLER ────────────────────────────────
+ *
+ * The play screen is one shared component with two callers: the daily and this
+ * one. `dailyGolfRenders.test.jsx` pins it from the daily side; this pins it
+ * from here, and the pair is the point — a prop that only the tournament
+ * passes (the round's name, the tournament save key) can be dropped in the
+ * shared file while every daily test stays green.
+ *
+ * Before the two screens were shared these 160 lines existed twice, and the
+ * only thing asserted about either copy was the "Hole n/18" label.
+ */
+describe('the tournament round keeps the play screen it shares', () => {
+  it('SHOWS THE CLUB BAR AND THE SCORE STRIP HERE TOO', async () => {
+    const { container } = await pressPlay();
+    const clubs = container.querySelectorAll('.dg-club-btn');
+    expect(clubs.length, 'the club bar is empty in a tournament round')
+      .toBeGreaterThan(1);
+    expect([...clubs].filter(b => b.className.includes('active')),
+      'no club is selected').toHaveLength(1);
+    expect(container.querySelector('.dg-hud-shots'), 'no shot counter').toBeTruthy();
+    expect(container.querySelector('.dg-hud-round'), 'no round total').toBeTruthy();
+    expect(container.querySelector('.dg-back-btn'), 'no way out').toBeTruthy();
+  });
+
+  it('NAMES THE ROUND, which is the prop only this caller passes', async () => {
+    // The daily says "Golf — Daily" and this says the round's name. It is the
+    // single most likely thing to be lost when two screens become one, and
+    // losing it would leave a tournament round looking like a practice one.
+    const { container } = await pressPlay();
+    const title = container.querySelector('.dg-header-game')?.textContent || '';
+    expect(title, 'the round is not named on the screen you play it on')
+      .not.toMatch(/Daily/);
+    expect(title.length, 'the competition name is blank').toBeGreaterThan(0);
+  });
+});

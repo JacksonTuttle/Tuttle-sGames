@@ -25,6 +25,7 @@ import { CLUBS, updateFlying, updateRolling, checkCup, autoSelectClub } from './
 import { windArrow, chipClass, holeYards, shiftDate, roundWord, coinsForDiff, GOLF_FUN_DAILY_COIN_CAP,
 } from './utils/scoring';
 import { saveProgress, loadProgress, clearProgress } from './utils/persistence';
+import { makeBallPhaseHandler } from './utils/ballPhase';
 import LoadingDots from '../../../components/LoadingDots';
 import Leaderboard, { CommentBox } from './components/Leaderboard';
 import AlreadyPlayedScreen from './components/AlreadyPlayedScreen';
@@ -137,6 +138,25 @@ export default function DailyGolfGame({ startInFun = false }) {
     }
   }, [leaderboard, user]);
   const courseVersionRef = useRef(0);
+
+  /**
+   * The one part of the shared play screen that changes what the game DOES —
+   * the save and the auto-club. Built here rather than written inline in both
+   * screens, because the two copies differed only in which key to save under
+   * and were otherwise identical. See utils/ballPhase.js.
+   *
+   * DECLARED AFTER EVERYTHING IT READS. The first attempt put it up with the
+   * other handlers and hit a temporal dead zone on `dateStr` — a
+   * ReferenceError at mount, which is the blank screen this file's test suite
+   * exists to catch.
+   */
+  const onBallPhase = makeBallPhaseHandler({
+    saveKey: dateStr.current,
+    gsRef, uiHoleIdxRef, holeStrokesRef, courseVersionRef,
+    setUiDist, setClub,
+    sounds: { hit: playGolfHitSound, splash: playGolfSplashSound, cup: playGolfCupSound },
+  });
+
   const savedProgressRef = useRef(null);
   // `isPracticeRef` means "this round is not officially scored" — true of a
   // practice round AND of a for-fun one, since neither is submitted.
@@ -927,23 +947,7 @@ export default function DailyGolfGame({ startInFun = false }) {
           updateFlying={updateFlying}
           updateRolling={updateRolling}
           checkCup={checkCup}
-          onPhaseChange={(phase) => {
-            setUiPhase(phase);
-            if (phase === 'flying' || phase === 'rolling') playGolfHitSound();
-            if (phase === 'water' || phase === 'trees')   playGolfSplashSound();
-            if (phase === 'scored') { playGolfCupSound(); setUiDist(0); }
-            // Auto-save and auto-club when ball comes to rest after a shot
-            if (phase === 'idle') {
-              const gs = gsRef.current;
-              if (gs) setUiDist(Math.round(Math.hypot(gs.ball.x - gs.hole.cup.x, gs.ball.y - gs.hole.cup.y)));
-              if (gs && gs.strokes > 0) {
-                saveProgress(dateStr.current, uiHoleIdxRef.current, holeStrokesRef.current,
-                  { x: gs.ball.x, y: gs.ball.y, strokes: gs.strokes }, courseVersionRef.current);
-                const next = autoSelectClub(gs);
-                if (next) setClub(next);
-              }
-            }
-          }}
+          onPhaseChange={(phase) => { setUiPhase(phase); onBallPhase(phase); }}
           onStrokesChange={setUiStrokes}
           onShowHoleResult={() => setShowHoleResult(true)}
           onWallBounce={playGolfWallSound}

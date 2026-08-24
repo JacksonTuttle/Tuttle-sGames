@@ -149,3 +149,70 @@ describe('the Daily Golf screen', () => {
     expect(screen.getByText('Practice Round')).toBeTruthy();
   });
 });
+
+/**
+ * ── THE PLAY VIEW'S CONTROLS ────────────────────────────────────────────────
+ *
+ * WRITTEN BEFORE THE SCREEN WAS SHARED, and that is the whole point of it.
+ *
+ * The daily's play screen and the weekly/tournament one were 160 lines that
+ * differed in six tokens — the title, which holes array, and the save key.
+ * Everything else, including `autoSelectClub` and `saveProgress`, was
+ * character-for-character the same in both files. Nothing asserted any of it
+ * except the "Hole n/18" label, so the club bar, the score strip, the shot
+ * counter and the recentre button could all be deleted from either copy and
+ * the whole suite would stay green.
+ *
+ * That is not a safe thing to extract into a shared component. So the cover
+ * came first: this pins what the play view puts on screen, then the extraction
+ * happens, and if the extraction drops something these fail rather than a
+ * player finding out.
+ *
+ * WHAT THIS CANNOT REACH, said plainly: the power bar and the swing meter only
+ * exist mid-swing, and the scene itself is mocked. Those surfaces are still
+ * uncovered and a screenshot is the only thing that would catch them.
+ */
+describe('the daily play screen keeps its controls', () => {
+  const inRound = async () => {
+    const out = render(<DailyGolfGame startInFun />);
+    await waitFor(() => expect(screen.getByTestId('scene')).toBeTruthy());
+    return out.container;
+  };
+
+  it('SHOWS THE HOLE, THE PAR AND THE SHOT COUNT', async () => {
+    const c = await inRound();
+    expect(c.querySelector('.dg-hole-label')?.textContent, 'no hole number')
+      .toMatch(/Hole 1\/\d+/);
+    expect(c.querySelector('.dg-par-label'), 'no par').toBeTruthy();
+    expect(c.querySelector('.dg-hud-shots'), 'no shot counter').toBeTruthy();
+    expect(c.querySelector('.dg-hud-round'), 'no round total').toBeTruthy();
+  });
+
+  it('SHOWS A CLUB BAR WITH CLUBS IN IT', async () => {
+    // The control the whole game is played with. An empty bar renders fine.
+    const c = await inRound();
+    const clubs = c.querySelectorAll('.dg-club-btn');
+    expect(clubs.length, 'the club bar is empty').toBeGreaterThan(1);
+    expect([...clubs].every(b => b.querySelector('.dg-club-name')?.textContent),
+      'a club has no name on it').toBe(true);
+    // `active`, not `on` — the rest of this app marks a chosen control with
+    // `on` and this one does not, which is exactly the sort of thing a shared
+    // component gets wrong when it is assembled from two files by eye.
+    expect([...clubs].filter(b => b.className.includes('active')),
+      'no club is selected, so the first shot has nothing to hit with')
+      .toHaveLength(1);
+  });
+
+  it('keeps the way back out, and the way to re-aim', async () => {
+    const c = await inRound();
+    expect(c.querySelector('.dg-back-btn'), 'no way to leave a round').toBeTruthy();
+    expect(c.querySelector('.dg-recenter-btn'), 'no way to recentre the camera').toBeTruthy();
+  });
+
+  it('names the competition it is a round of', async () => {
+    // The one line that genuinely differs between the two screens, so it is
+    // the one most likely to be got wrong when they are shared.
+    const c = await inRound();
+    expect(c.querySelector('.dg-header-game')?.textContent).toMatch(/Golf/);
+  });
+});

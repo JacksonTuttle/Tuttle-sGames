@@ -30,6 +30,7 @@ import './css/DailyGolf.css';
 import { CLUBS, updateFlying, updateRolling, checkCup, autoSelectClub } from './utils/physics';
 import { windArrow, chipClass, holeYards, roundWord, coinsForDiff, shiftWeek } from './utils/scoring';
 import { saveProgress, loadProgress, clearProgress } from './utils/persistence';
+import { makeBallPhaseHandler } from './utils/ballPhase';
 import { roundFinishPlan } from './utils/roundFinish';
 import Leaderboard from './components/Leaderboard';
 import {
@@ -179,6 +180,24 @@ export default function WeeklyGolfGame({ tour = null, onLeave = null }) {
   const [saveKey] = useState(() => (
     tour ? `tour_${tour.tournamentId}_r${tour.round}` : `week_${thisWeekStr()}`
   ));
+
+  /**
+   * The one part of the shared play screen that changes what the game DOES —
+   * the save and the auto-club. Built here rather than written inline in both
+   * screens, because the two copies differed only in which key to save under
+   * and were otherwise identical. See utils/ballPhase.js.
+   *
+   * DECLARED AFTER EVERYTHING IT READS. The first attempt put it up with the
+   * other handlers and hit a temporal dead zone on `saveKey` — a
+   * ReferenceError at mount, which is the blank screen this file's test suite
+   * exists to catch.
+   */
+  const onBallPhase = makeBallPhaseHandler({
+    saveKey,
+    gsRef, uiHoleIdxRef, holeStrokesRef, courseVersionRef,
+    setUiDist, setClub,
+    sounds: { hit: playGolfHitSound, splash: playGolfSplashSound, cup: playGolfCupSound },
+  });
   const [savedProgress, setSavedProgress] = useState(() => loadProgress(
     tour ? `tour_${tour.tournamentId}_r${tour.round}` : `week_${thisWeekStr()}`,
   ));
@@ -988,22 +1007,7 @@ export default function WeeklyGolfGame({ tour = null, onLeave = null }) {
           updateFlying={updateFlying}
           updateRolling={updateRolling}
           checkCup={checkCup}
-          onPhaseChange={(phase) => {
-            setUiPhase(phase);
-            if (phase === 'flying' || phase === 'rolling') playGolfHitSound();
-            if (phase === 'water' || phase === 'trees')   playGolfSplashSound();
-            if (phase === 'scored') { playGolfCupSound(); setUiDist(0); }
-            if (phase === 'idle') {
-              const gs = gsRef.current;
-              if (gs) setUiDist(Math.round(Math.hypot(gs.ball.x - gs.hole.cup.x, gs.ball.y - gs.hole.cup.y)));
-              if (gs && gs.strokes > 0) {
-                saveProgress(saveKey, uiHoleIdxRef.current, holeStrokesRef.current,
-                  { x: gs.ball.x, y: gs.ball.y, strokes: gs.strokes }, courseVersionRef.current);
-                const next = autoSelectClub(gs);
-                if (next) setClub(next);
-              }
-            }
-          }}
+          onPhaseChange={(phase) => { setUiPhase(phase); onBallPhase(phase); }}
           onStrokesChange={setUiStrokes}
           onShowHoleResult={() => setShowHoleResult(true)}
           onWallBounce={playGolfWallSound}

@@ -88,10 +88,20 @@ four-line column.
 
 ## Constraints that are not negotiable
 
-- **No composite Firestore indexes.** There is no `firestore.indexes.json` and
-  the workflow ships rules only. Every query is a **single equality filter with
-  no `orderBy`**; sort client-side. A query needing an index fails at runtime,
-  gets swallowed by a `catch`, and renders as an empty screen.
+- **Indexes are not deployed from this repo.** There is no
+  `firestore.indexes.json` and the workflow ships rules only, so a composite
+  index exists only if an admin created it **by hand in the Firebase console**.
+  Several daily boards do use `where + orderBy` and rely on exactly that — see
+  the "check the browser console for the create-index link" message in
+  `DailyRacerGame.jsx`, which is what a missing one looks like.
+
+  So the rule is not "never use `orderBy`". It is: **a new query that needs a
+  composite index will fail at runtime until somebody makes it**, the failure
+  is usually swallowed by a `catch` and renders as an empty board, and nothing
+  in CI will tell you. Prefer a single equality filter and sort client-side —
+  `golfTournamentStore.js` was rewritten to do that after this bit it once —
+  and if you must add an indexed query, say so in the commit so the index gets
+  made.
 - **`users/{uid}` sits at Firestore's 1000-expression rule budget.** Adding a
   clause can break an unrelated one. Moving a branch does not help — the cost is
   the whole tree. Measure before adding.
