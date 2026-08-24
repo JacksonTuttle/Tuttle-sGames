@@ -55,7 +55,7 @@ service cloud.firestore {
               'inventory', 'equipped', 'lastGolfRetryDate', 'lastRacerRetryDate',
               'pendingCustomTag', 'guest',
               'chDate', 'chProg', 'chClaimed', 'chClaimedIds', 'chLastClaimAt', 'freeBoxes',
-              'mktRef', 'mktAt', 'gambDay', 'gambNet'];
+              'mktRef', 'mktAt', 'gambDay', 'gambNet', 'plDay', 'plNet'];
     }
 
     // Shop catalog prices — must match SHOP_ITEMS in src/utils/shop.js.
@@ -206,6 +206,32 @@ service cloud.firestore {
     // closes both: one row per player per period, and only your own.
     function ownsScoreDoc(docId, period) {
       return docId == period + '_' + request.auth.uid;
+    }
+
+    // ── A DATE THE WRITER DID NOT CHOOSE ──────────────────────────────────────
+    //
+    // Several documents in this app carry a `YYYY-MM-DD` stamp that gates how
+    // often something may happen. Where the writer supplies BOTH the stamp and
+    // the thing it gates, the gate is worth nothing — that is exactly how the
+    // tiger and AI-raid daily caps were resettable, and how the shared slots
+    // pot could be pumped to its ceiling in a single write.
+    //
+    // These build the date out of `request.time`, which is the server's clock
+    // and not negotiable.
+    //
+    // TWO DATES ARE ACCEPTED, AND THAT IS NOT SLACK. The app stamps a
+    // CHICAGO-local date (todayDateStr) and rules only have UTC. Chicago is
+    // five or six hours behind, so a stamp written in the Chicago evening
+    // legitimately carries yesterday's UTC date. Accepting only the UTC one
+    // would refuse every write made after 6pm Central — which is most of them,
+    // in this house.
+    function twoDigit(n) { return n < 10 ? '0' + string(n) : string(n); }
+    function dayStr(t) {
+      return string(t.year()) + '-' + twoDigit(t.month()) + '-' + twoDigit(t.day());
+    }
+    function isTodayish(d) {
+      return d == dayStr(request.time)
+          || d == dayStr(request.time - duration.value(1, 'd'));
     }
 
     // Unique tags can be sold back for a flat fee, releasing the claim doc.
@@ -446,6 +472,73 @@ service cloud.firestore {
     // `fields` is [winField, secondField, thirdField], `payouts` is the
     // matching [winCoins, secondCoins, thirdCoins] — grouped into lists
     // instead of 6 separate params since rules functions cap out at 7 args.
+    // ── THE WATERMARK, AND WHY "IT MUST ADVANCE" WAS NOT A BOUND ─────────────
+    //
+    // A prize is payable exactly once because the write that pays it moves a
+    // watermark forward on the player's own document, and this rule refuses a
+    // watermark that does not STRICTLY ADVANCE. Every placement in the app
+    // rests on that, and the amounts behind it run to 260,000 a write.
+    //
+    // The check used to be `after > before` on a string, and nothing anywhere
+    // said what kind of string. "2026-08-23a" is greater than "2026-08-23".
+    // So was "2026-08-23aa", and so on for as long as anybody cared to keep
+    // typing: the SAME day's prize, paid again on every write, without limit
+    // and without a single one of them looking odd. Five watermarks — daily
+    // golf, weekly golf, the racer, Word Hunt and the tournament — and one
+    // line of shape checking between all of them and unlimited coins.
+    //
+    // WHAT IT IS NOW. The mark must be a real calendar date and must not be
+    // in the future by the SERVER's clock, so the set of values it can take is
+    // the calendar and nothing else. Every watermark in the app is already a
+    // YYYY-MM-DD: the dailies are the day, the weekly is its Monday, and a
+    // tournament id is the day its cycle began (tournamentIdFor).
+    //
+    // Compared with `<=` today rather than `<` on purpose. The client stamps a
+    // CHICAGO date and this rule has UTC, which is never behind it, so a
+    // legitimate mark can never exceed today-UTC — but the settle lives inside
+    // a `catch` that returns null, so being one day too strict would mean
+    // players quietly not being paid, with nothing on any screen. The extra
+    // day costs nothing: it is still one date.
+    //
+    // WHAT IS LEFT, STATED PLAINLY. This bounds the SHAPE, not the rate. A
+    // determined attacker can still walk a watermark forward one real day at a
+    // time, claiming up to `maxCatchup` placements per step. That is why the
+    // ledger below exists — the shape check makes the walk finite, and the
+    // daily ceiling makes it slow enough to notice and small enough to undo.
+    function placementMarkOk(before, after, throughF) {
+      return after.get(throughF, '') > before.get(throughF, '')
+        && after.get(throughF, '').matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && after.get(throughF, '') <= dayStr(request.time);
+    }
+
+    // ── AND THE DAILY CEILING ON WHAT PLACEMENTS MAY PAY ─────────────────────
+    //
+    // The same shape as gambleLedgerOk, for the same reason and against the
+    // same failure: a per-write bound bounds one write and nothing else, and
+    // the watermark walk above is a great many writes. A running daily total
+    // cannot be compounded past however fast they arrive.
+    //
+    // Shared across all five placement paths, because they are all the same
+    // pot of money to a player and splitting it would just be five ceilings to
+    // climb instead of one. `gambDay()` is reused rather than copied — it is
+    // already the UTC day derived from request.time, and the point of both is
+    // that the writer cannot choose when the day turns over.
+    //
+    // THE FIGURE HAS TO CLEAR AN HONEST CATCH-UP, and the worst honest case is
+    // somebody returning after a long gap and settling everything at once:
+    // 14 daily golf days (70,000) + 8 weekly (160,000) + 14 racer (70,000) +
+    // 14 Word Hunt (70,000), plus a tournament at up to 260,000. A million
+    // clears that with room, and is the same number the casino games already
+    // live under.
+    function dailyPlacementCap() { return 1000000; }
+    function placementLedgerOk(before, after, dCoins) {
+      let today = gambDay();
+      let prior = before.get('plDay', 0) == today ? before.get('plNet', 0) : 0;
+      return after.get('plDay', 0) == today
+        && after.get('plNet', 0) == prior + dCoins
+        && after.get('plNet', 0) <= dailyPlacementCap();
+    }
+
     function isValidPlacementCatchupG(before, after, fields, throughF, payouts, maxCatchup) {
       let dWins   = after.get(fields[0], 0) - before.get(fields[0], 0);
       let dSecond = after.get(fields[1], 0) - before.get(fields[1], 0);
@@ -453,7 +546,8 @@ service cloud.firestore {
       let dCoins  = after.get('coins', 100) - before.get('coins', 100);
       return dWins >= 0 && dSecond >= 0 && dThird >= 0 && (dWins + dSecond + dThird) <= maxCatchup
         && dCoins == dWins * payouts[0] + dSecond * payouts[1] + dThird * payouts[2]
-        && after.get(throughF, '') > before.get(throughF, '');
+        && placementMarkOk(before, after, throughF)
+        && placementLedgerOk(before, after, dCoins);
     }
 
     // Per-round Daily Golf stats bump (updateGolfStats): played count only ever
@@ -531,6 +625,47 @@ service cloud.firestore {
       return round >= 0 && before.get('bjLastSettledRound', -1) != round
         && dCoins >= -base - 10
         && dCoins <= base * 120 + 5000
+        // ── A STRANGER MAY PAY YOU. A STRANGER MAY NOT TAKE FROM YOU. ───────
+        //
+        // This clause cannot demand a self-write — the table is host-less, so
+        // whoever ticks settles every seat. It used to demand nothing else
+        // either, and the table it checks the payout against is written by
+        // clients too. So ANY signed-in person could write a table holding a
+        // seat with somebody else's uid and a `lastNetChange` of minus their
+        // whole balance, then write that balance to zero. Two ordinary writes
+        // to empty anybody's account, and nothing about either of them looked
+        // unusual.
+        //
+        // The cost is that a player who loses a hand WITHOUT busting and
+        // closes the app before the payout phase escapes that loss, because
+        // only they can now apply it. The window is a few seconds, and a
+        // busted hand — the common way to lose — is already taken the instant
+        // it busts (isValidBustSettlement). Much the smaller hole.
+        //
+        // Measured on the REAL balance movement, not on `dCoins` — `dCoins`
+        // is taken against `base`, which has an already-deducted bust added
+        // back into it, so a busted round reads as -bet on a write that moves
+        // no coins at all. Gating on that would refuse the ordinary write the
+        // ticking client actually makes, and a refused write on a shared table
+        // is how it wedges.
+        && (request.auth.uid == uid || newCoins >= oldCoins)
+        // ── AND THE DAILY CEILING, WHICH IS WHAT STOPS THE COMPOUNDING ──────
+        //
+        // `dCoins <= base * 120 + 5000` bounds ONE write and nothing else:
+        // every win raises the balance, so the next allowed win is larger
+        // again. 100 coins became twenty-one billion in four writes, and the
+        // table those writes are checked against is one the attacker writes
+        // too. This is the exact failure the note above gambleLedgerOk
+        // describes for Craps, Roulette and Slots — the daily ledger was
+        // built for it, and Blackjack was simply never put on it.
+        //
+        // THE LEDGER TAKES THE REAL BALANCE MOVEMENT, NOT `dCoins`. `dCoins`
+        // is measured against `base`, which has the already-deducted bust
+        // added back into it — a notional figure, not what the balance
+        // actually does. Feeding that to the ledger would record a busted
+        // round's loss twice: once when the bust was taken and again here, on
+        // a write that moves no coins at all.
+        && gambleLedgerOk(before, after, newCoins - oldCoins)
         && t.phase == 'payout' && t.roundNumber == round
         && (
           bjSeatSettles(t, 0, uid, base, newCoins) || bjSeatSettles(t, 1, uid, base, newCoins) ||
@@ -574,6 +709,12 @@ service cloud.firestore {
         && before.get('bjLastSettledRound', -1) != round
         && newPaid > prevPaid
         && (newCoins == oldCoins - (newPaid - prevPaid) || (newCoins == 0 && oldCoins - (newPaid - prevPaid) <= 0))
+        // A bust is a gambling LOSS and the ledger has to see it, or the
+        // day's running net counts only the wins: the round settlement adds
+        // this deduction straight back, so its own delta is zero and a busted
+        // round would read as break-even. An honest player's losses would stop
+        // offsetting their winnings and their daily cap would bite hours early.
+        && gambleLedgerOk(before, after, newCoins - oldCoins)
         && (
           bjBustOwed(t, 0, uid) >= newPaid || bjBustOwed(t, 1, uid) >= newPaid ||
           bjBustOwed(t, 2, uid) >= newPaid || bjBustOwed(t, 3, uid) >= newPaid ||
@@ -881,11 +1022,36 @@ service cloud.firestore {
      * the server cannot referee — see the note on isValidWarfareRaid. What is
      * bounded is the money, and here it is bounded twice.
      */
+    /**
+     * ── IS THE PREVIOUS CLAIM FROM TODAY? ─────────────────────────────────────
+     *
+     * Read off the STAMP OF THE LAST CLAIM, never off a day string the writer
+     * supplied. Both daily caps that use this used to compare the client's own
+     * `before` and `after` day fields — which the writer controls on both
+     * sides — so shipping a fresh day string with every claim reset the running
+     * total to zero and the cap never bound anything. The tiger's 75,000 a day
+     * became 50 coins a second forever; the AI raid's 12,000 became 3,750 a
+     * minute.
+     *
+     * The stamp is trustworthy where the string is not: every clause using this
+     * also requires `request.time == after[stampField]`, so the value in
+     * `before` is a time the SERVER put there on the previous write.
+     *
+     * The day is UTC on both sides of the comparison, so it cannot drift the
+     * way a client's local date string does — the client's day is
+     * America/Chicago and would have disagreed with the server's for six hours
+     * out of every twenty-four.
+     */
+    function sameDayAsLastClaim(prev) {
+      return prev.year() == request.time.year()
+        && prev.month() == request.time.month()
+        && prev.day() == request.time.day();
+    }
+
     function isValidWarfareAiRaid(before, after) {
       let dCoins = after.get('coins', 100) - before.get('coins', 100);
       let prev = before.get('twAiAt', timestamp.date(1970, 1, 1));
-      let sameDay = before.get('twAiDate', '') == after.get('twAiDate', '');
-      let prevEarned = sameDay ? before.get('twAiToday', 0) : 0;
+      let prevEarned = sameDayAsLastClaim(prev) ? before.get('twAiToday', 0) : 0;
       let earned = after.get('twAiToday', 0);
       return request.time == after.get('twAiAt', timestamp.date(1970, 1, 1))
         && request.time > prev + duration.value(60, 's')
@@ -951,8 +1117,7 @@ service cloud.firestore {
       let dCoins = after.get('coins', 100) - before.get('coins', 100);
       let prev = before.get('tgAt', timestamp.date(1970, 1, 1));
       let elapsedMs = request.time.toMillis() - prev.toMillis();
-      let sameDay = before.get('tgDate', '') == after.get('tgDate', '');
-      let prevEarned = sameDay ? before.get('tgEarnedToday', 0) : 0;
+      let prevEarned = sameDayAsLastClaim(prev) ? before.get('tgEarnedToday', 0) : 0;
       let earned = after.get('tgEarnedToday', 0);
       return request.time == after.get('tgAt', timestamp.date(1970, 1, 1))
         && dCoins > 0
@@ -1093,8 +1258,9 @@ service cloud.firestore {
     // The outcome is rolled on the client, like every other payout here, so
     // what the rule enforces is the SHAPE of one open rather than the honesty
     // of the roll:
-    //   · coins move by no less than -(dearest box) and no more than the
-    //     largest reward any box can pay,
+    //   · a PAID open only ever moves coins DOWN, by no more than the dearest
+    //     box costs — see the long note on isValidLootBoxOpen for why that is
+    //     a bound rather than a check, and what it cost to make it true,
     //   · the open counter advances by exactly one, so a write is one box,
     //   · at most one open per 3 seconds of unforgeable server time,
     //   · at most ONE item is added, it must be a real catalogue item, and it
@@ -1117,8 +1283,16 @@ service cloud.firestore {
     // have produced. A forged open could already name the dearest real item
     // in the game and pass. What actually bounds this write is the coin
     // range and the one-new-item shape, and both are still here.
-    function isValidLootBoxOpen(before, after) {
-      let dCoins = after.get('coins', 100) - before.get('coins', 100);
+    // Everything about one open EXCEPT the coins: one box per write, one open
+    // per 3 seconds of server time, and at most one new item that is not
+    // already owned and is not half of the God pair.
+    //
+    // It is split from the coin bound because the paid open and the free one
+    // want OPPOSITE coin bounds — the paid one may only ever go down, the free
+    // one may only ever go up — and the old arrangement, where the free clause
+    // layered `coins >= before` on top of the paid clause's range, is what let
+    // a forged open take the widest of both.
+    function isValidLootBoxShape(before, after) {
       let prevAt = before.get('lootLastOpenAt', timestamp.date(1970, 1, 1));
       let cooledDown = request.time == after.get('lootLastOpenAt', timestamp.date(1970, 1, 1))
         && request.time > prevAt + duration.value(3, 's');
@@ -1127,13 +1301,6 @@ service cloud.firestore {
       let grew = newInv.size() == oldInv.size() + 1;
       return cooledDown
         && after.get('lootOpens', 0) == before.get('lootOpens', 0) + 1
-        // The dearest box (Eternal, 1,500,000) bounds what one open can take,
-        // and the dearest possible duplicate refund (that box's ceiling,
-        // 3,000,000) bounds what one can pay back. Both moved when the Mythic
-        // and Eternal boxes arrived; leaving them at the old Legendary
-        // numbers would have refused every Eternal open outright.
-        && dCoins >= -1500000
-        && dCoins <= 3000000
         && newInv.hasAll(oldInv)
         && (newInv.size() == oldInv.size()
             || (grew
@@ -1146,18 +1313,61 @@ service cloud.firestore {
                 && !(newInv[newInv.size() - 1] in godIds())));
     }
 
-    // Opening a box won from a challenge. Same open in every respect except
-    // that a counter is spent instead of coins — so the whole of
-    // isValidLootBoxOpen still applies, plus: exactly one box leaves the
-    // stockpile, and coins may not go DOWN (it's free; it can still pay out).
+    // ── A PAID BOX CAN NEVER LEAVE YOU WITH MORE COINS THAN YOU STARTED ──────
+    //
+    // THE HOLE THIS CLOSES. This used to read `dCoins >= -1500000 && dCoins
+    // <= 3000000` — the dearest box's price at one end and the dearest box's
+    // reward CEILING at the other. Nothing anywhere required the two to be
+    // related, and nothing required an item to be granted at all, so the
+    // cheapest exploit in the whole app was a bare updateDoc that bumped
+    // `lootOpens` by one, set `lootLastOpenAt` to the server clock and added
+    // 3,000,000 coins, granting nothing. Once every 3 seconds, forever: sixty
+    // million a minute out of a browser console.
+    //
+    // WHY IT CANNOT BE FIXED BY CHECKING THE PAYOUT INSTEAD. The only write
+    // that can pay coins is a DUPLICATE, and a duplicate is the one outcome
+    // that names nothing: the inventory does not change, so there is no id in
+    // the write for a rule to price. Pricing it would need shopItemPrices(),
+    // which is 199 entries and already blew this path past Firestore's
+    // 1000-expression ceiling once (see the note above). There is no check
+    // available here. There is only a bound.
+    //
+    // SO THE BOUND MOVED INTO THE GAME. `rollLootBox` now refunds a duplicate
+    // at `min(item.price, tier.price)` rather than the item's full price, which
+    // makes "a paid open never pays out more than it cost" true of the game
+    // and therefore checkable as `dCoins <= 0`. That is a real nerf and it is
+    // worth stating plainly: on a tier you have COMPLETED — the only state
+    // that can still produce a duplicate at all, because reachUpItems hands
+    // over a missing item otherwise — a lucky duplicate used to be able to pay
+    // back more than the box cost. It no longer can. The trade is that a loot
+    // box has stopped being a coin faucet of any size.
+    function isValidLootBoxOpen(before, after) {
+      let dCoins = after.get('coins', 100) - before.get('coins', 100);
+      return isValidLootBoxShape(before, after)
+        // The dearest box (Eternal, 1,500,000) is the most one open can take.
+        && dCoins >= -1500000
+        && dCoins <= 0;
+    }
+
+    // Opening a box won from a challenge. Same shape in every respect except
+    // that a counter is spent instead of coins: exactly one box leaves the
+    // stockpile, and coins may only go UP (it's free; it can still refund a
+    // duplicate).
+    //
+    // The ceiling is 50,000 because that is the dearest box a challenge can
+    // hand out — Legendary — and a duplicate now refunds at most the box's own
+    // price. So a free box is bounded twice over: by this figure, and by a
+    // `freeBoxes` counter that only isValidChallengeClaim can raise.
     function isValidFreeBoxOpen(before, after) {
+      let dCoins = after.get('coins', 100) - before.get('coins', 100);
       let oldBoxes = before.get('freeBoxes', {});
       let newBoxes = after.get('freeBoxes', {});
       let spent = (oldBoxes.get('loot_uncommon', 0) - newBoxes.get('loot_uncommon', 0))
                 + (oldBoxes.get('loot_rare', 0) - newBoxes.get('loot_rare', 0))
                 + (oldBoxes.get('loot_legendary', 0) - newBoxes.get('loot_legendary', 0));
-      return isValidLootBoxOpen(before, after)
-        && after.get('coins', 100) >= before.get('coins', 100)
+      return isValidLootBoxShape(before, after)
+        && dCoins >= 0
+        && dCoins <= 50000
         && spent == 1
         && newBoxes.get('loot_uncommon', 0) >= 0
         && newBoxes.get('loot_rare', 0) >= 0
@@ -1322,6 +1532,42 @@ service cloud.firestore {
     // was actually live — same eager-let cost note as isValidBlackjackSettlement
     // above: its affectedKeys() guard lives in the allow clause, not here,
     // so this get() only ever runs on an actual jackpot-shaped write.
+    // ── ONE DAY'S GROWTH, AND ONLY ONE ────────────────────────────────────────
+    //
+    // WHY THIS IS A FIXED STEP AND NO LONGER A CATCH-UP. It used to allow any
+    // positive multiple of 25,000 up to the ceiling, which meant one write
+    // could take the pot from base to 25,000,000. The catch-up shape was
+    // borrowed from the placement settlements, where it is safe because the
+    // watermark it advances lives on the player's OWN document and pays out
+    // once. Here the "watermark" was a date string the writer chose, on a
+    // document everybody may write, so it bounded nothing at all.
+    //
+    // With `lastGrowthDate` pinned to the server's day and required to
+    // strictly advance, the pot can move at most once a day — so the step can
+    // simply BE a day's growth, and there is nothing left to catch up.
+    //
+    // WHAT THAT COSTS. A stretch where nobody opens Slots no longer accrues.
+    // The pot grows 150,000 on each day somebody plays rather than 150,000 for
+    // each day on the calendar. For a game played most days that is the same
+    // number, and it is the difference between a bound and a suggestion.
+    //
+    // 150000 IS DUPLICATED FROM JACKPOT_GROWTH_PER_DAY in src/utils/
+    // slotsJackpot.js and 25000000 from JACKPOT_CAP. Rules cannot import, and
+    // a mismatch would mean every growth write is refused for ever, silently,
+    // inside that file's catch — so gameLogic.test.js reads this file and
+    // fails the build if the two drift apart.
+    function isValidJackpotGrowth() {
+      let now = resource.data.get('amount', 0);
+      let grown = now + 150000;
+      return request.resource.data.get('lastGrowthDate', '')
+             > resource.data.get('lastGrowthDate', '')
+        && ((grown <= 25000000 && request.resource.data.get('amount', 0) == grown)
+            // At the ceiling the honest write pins to it rather than stepping
+            // past — without this branch a capped pot could never record that
+            // a day had passed and every later write would be refused.
+            || (grown > 25000000 && request.resource.data.get('amount', 0) == 25000000));
+    }
+
     function isValidJackpotGrandWin(before, after) {
       let pot = get(/databases/$(database)/documents/slotsJackpot/state).data;
       let dCoins = after.get('coins', 100) - before.get('coins', 100);
@@ -1462,21 +1708,42 @@ service cloud.firestore {
     // circuits after only a few cheap checks instead of many.
     function isValidUsersSelfUpdate(before, after) {
       let affected = after.diff(before).affectedKeys();
-      // A guest may edit the unprotected part of their own doc (a display
-      // name, so lobbies read sensibly) and nothing else. Checked once, up
-      // front, rather than repeated across every branch below: no coins, no
-      // streak, no stats, no placements, no golfPlayed — the whole
-      // protected set is closed to anonymous sessions in a single clause.
-      return (!affected.hasAny(protectedUserFields()))
-        // The one protected field a guest may write, and only ever to true.
-        // It has to sit outside the members-only block below, since the
-        // writer here is by definition a guest. There is deliberately no
-        // clause setting it back to false: once a session has identified
-        // itself as a guest it cannot un-declare that from a console and
-        // start collecting friend requests.
-        || (affected.hasOnly(['guest']) && isGuest() && after.get('guest', false) == true)
+      // The one protected field a guest may write, and only ever to true. It
+      // has to sit outside the members-only block below, since the writer
+      // here is by definition a guest. There is deliberately no clause
+      // setting it back to false: once a session has identified itself as a
+      // guest it cannot un-declare that from a console and start collecting
+      // friend requests.
+      return (affected.hasOnly(['guest']) && isGuest() && after.get('guest', false) == true)
         || (!isGuest() && (
-        (affected.hasOnly(['coins', 'crapsLastRollAt', 'gambDay', 'gambNet'])
+        // ── MARKETPLACE, DELIBERATELY FIRST ────────────────────────────
+        //
+        // It used to be LAST, on the reasoning that these are the only
+        // branches here that read another document and `||` stops at the
+        // first true — so every other write short-circuits before paying for
+        // any of it. That is true, and it is the wrong way round, because it
+        // optimises for the writes that were never in danger. A market escrow
+        // write matches nothing above, so it paid for the WHOLE dispatcher
+        // before reaching its own branch, and it is the canary this file has
+        // now watched die three times: it is the first write to run out of
+        // Firestore's 1000-expression budget every single time the budget is
+        // crossed. The third time was putting Blackjack on the daily
+        // gambling ledger.
+        //
+        // Moving it to the front costs every other write three cheap
+        // affectedKeys().hasOnly() misses — a rounding error — and buys the
+        // market write the couple of hundred expressions it was short.
+        // Nothing about the ORDER is load-bearing for correctness: each
+        // branch carries its own hasOnly() guard and they are OR'd.
+        (affected.hasOnly(['inventory', 'equipped', 'mktRef', 'mktAt']) && mktCooled(before, after)
+              && (isValidMarketList(before, after)
+                  || isValidMarketGrant(before, after)
+                  || isValidMarketTake(before, after)))
+        || (affected.hasOnly(['coins', 'inventory', 'mktRef', 'mktAt']) && mktCooled(before, after)
+              && isValidMarketBuy(before, after))
+        || (affected.hasOnly(['coins', 'mktRef', 'mktAt']) && mktCooled(before, after)
+              && isValidMarketCollectCoins(before, after))
+        || (affected.hasOnly(['coins', 'crapsLastRollAt', 'gambDay', 'gambNet'])
               && isValidGamblingRoll(before, after, 'crapsLastRollAt', 10, 1000000))
         || (affected.hasOnly(['coins', 'rouletteLastSpinAt', 'gambDay', 'gambNet'])
               && isValidGamblingRoll(before, after, 'rouletteLastSpinAt', 40, 1000000))
@@ -1529,30 +1796,14 @@ service cloud.firestore {
               && (isValidTagResell(before, after) || isValidCustomTagResell(before, after)))
         || (affected.hasOnly(['inventory', 'lastGolfRetryDate']) && isValidRetryUse(before, after, 'retry_daily_golf', 'lastGolfRetryDate'))
         || (affected.hasOnly(['inventory', 'lastRacerRetryDate']) && isValidRetryUse(before, after, 'retry_daily_racer', 'lastRacerRetryDate'))
-        || (affected.hasOnly(['golfWins', 'golfRunnerUps', 'golfThirds', 'golfPlacementsThrough', 'coins'])
+        || (affected.hasOnly(['golfWins', 'golfRunnerUps', 'golfThirds', 'golfPlacementsThrough', 'coins', 'plDay', 'plNet'])
               && isValidPlacementCatchupG(before, after, ['golfWins', 'golfRunnerUps', 'golfThirds'], 'golfPlacementsThrough', [5000, 2500, 1000], 14))
-        || (affected.hasOnly(['weeklyGolfWins', 'weeklyGolfRunnerUps', 'weeklyGolfThirds', 'weeklyGolfPlacementsThrough', 'coins'])
+        || (affected.hasOnly(['weeklyGolfWins', 'weeklyGolfRunnerUps', 'weeklyGolfThirds', 'weeklyGolfPlacementsThrough', 'coins', 'plDay', 'plNet'])
               && isValidPlacementCatchupG(before, after, ['weeklyGolfWins', 'weeklyGolfRunnerUps', 'weeklyGolfThirds'], 'weeklyGolfPlacementsThrough', [20000, 10000, 5000], 8))
-        || (affected.hasOnly(['racerWins', 'racerRunnerUps', 'racerThirds', 'racerPlacementsThrough', 'coins'])
+        || (affected.hasOnly(['racerWins', 'racerRunnerUps', 'racerThirds', 'racerPlacementsThrough', 'coins', 'plDay', 'plNet'])
               && isValidPlacementCatchupG(before, after, ['racerWins', 'racerRunnerUps', 'racerThirds'], 'racerPlacementsThrough', [5000, 2500, 1000], 14))
-        || (affected.hasOnly(['wordHuntWins', 'wordHuntRunnerUps', 'wordHuntThirds', 'wordHuntPlacementsThrough', 'coins'])
+        || (affected.hasOnly(['wordHuntWins', 'wordHuntRunnerUps', 'wordHuntThirds', 'wordHuntPlacementsThrough', 'coins', 'plDay', 'plNet'])
               && isValidPlacementCatchupG(before, after, ['wordHuntWins', 'wordHuntRunnerUps', 'wordHuntThirds'], 'wordHuntPlacementsThrough', [5000, 2500, 1000], 14))
-        // Marketplace, deliberately LAST. These are the only branches here
-        // that read other documents, so they are the most expensive to
-        // evaluate — and `||` stops at the first true, which means every
-        // branch above short-circuits before paying for any of this. Adding
-        // them here costs existing writes nothing; if anything ever does run
-        // out of Firestore's 1000-expression budget it will be a market write,
-        // not a game one. (See the budget note above isValidTagResell for what
-        // that failure looked like the last time it happened.)
-        || (affected.hasOnly(['inventory', 'equipped', 'mktRef', 'mktAt']) && mktCooled(before, after)
-              && (isValidMarketList(before, after)
-                  || isValidMarketGrant(before, after)
-                  || isValidMarketTake(before, after)))
-        || (affected.hasOnly(['coins', 'inventory', 'mktRef', 'mktAt']) && mktCooled(before, after)
-              && isValidMarketBuy(before, after))
-        || (affected.hasOnly(['coins', 'mktRef', 'mktAt']) && mktCooled(before, after)
-              && isValidMarketCollectCoins(before, after))
         // THE GOLF TOURNAMENT — deliberately the leanest branch in this
         // dispatcher. See the note above it in golfTournamentStore.js: the
         // ordinary placement shape (three counters, exact payout arithmetic)
@@ -1576,11 +1827,34 @@ service cloud.firestore {
         // one clause weaker, and the number behind it is the biggest in the
         // game. The client settles ONE tournament per write so the cap is a
         // real bound rather than a formality.
-        || (affected.hasOnly(['tourPlacementsThrough', 'coins'])
-              && after.get('tourPlacementsThrough', '') > before.get('tourPlacementsThrough', '')
+        || (affected.hasOnly(['tourPlacementsThrough', 'coins', 'plDay', 'plNet'])
+              && placementMarkOk(before, after, 'tourPlacementsThrough')
               && after.get('coins', 100) - before.get('coins', 100) >= 0
-              && after.get('coins', 100) - before.get('coins', 100) <= 260000)
-        ));
+              && after.get('coins', 100) - before.get('coins', 100) <= 260000
+              && placementLedgerOk(before, after,
+                   after.get('coins', 100) - before.get('coins', 100)))
+        ))
+        // ── THE PLAIN PROFILE EDIT, DELIBERATELY LAST ──────────────────────
+        //
+        // A display name, an avatar, anything that is not on the protected
+        // list — allowed for members and guests alike, which is why it sits
+        // outside the members-only block.
+        //
+        // IT USED TO BE FIRST, and that was expensive in a way nothing about
+        // it looked. protectedUserFields() is a list of about eighty names
+        // and it is BUILT every time this line is evaluated — so every write
+        // in the app, including every one that goes on to match a game branch
+        // below, paid eighty expressions to find out it was not a profile
+        // edit. Against Firestore's hard ceiling of a thousand per request
+        // that is a twelfth of the whole budget, spent on the answer "no".
+        //
+        // Moving it last costs a real profile edit the walk down the chain of
+        // cheap affectedKeys() misses above, and gives every game write those
+        // eighty expressions back. That is what the golf tournament branch —
+        // the last and therefore the poorest — was short of when the
+        // placement ledger was added. Order carries no correctness meaning:
+        // every branch is independently guarded by its own field set.
+        || (!affected.hasAny(protectedUserFields()));
     }
 
     // ── CHALLENGES ─────────────────────────────────────────────────────────────
@@ -1656,11 +1930,16 @@ service cloud.firestore {
       // still guards its expensive get() behind a cheap field-set check
       // evaluated BEFORE the function is called (see the eager-let note
       // above isValidBlackjackSettlement).
+      // Both now carry the daily gambling ledger (`gambDay`/`gambNet`) — see
+      // gambleLedgerOk. Blackjack was the one casino game not on it, which is
+      // why it was the one that could be compounded into billions.
       allow update: if request.auth != null
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['coins', 'bjLastSettledRound'])
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['coins', 'bjLastSettledRound', 'gambDay', 'gambNet'])
         && isValidBlackjackSettlement(uid, resource.data, request.resource.data);
       allow update: if request.auth != null && request.auth.uid == uid
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['coins', 'bjBustRound', 'bjBustPaid'])
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['coins', 'bjBustRound', 'bjBustPaid', 'gambDay', 'gambNet'])
         && isValidBustSettlement(uid, resource.data, request.resource.data);
 
       // Slots progressive Jackpot (5 diamonds) — same get()-gating pattern
@@ -2620,31 +2899,53 @@ service cloud.firestore {
     match /slotsJackpot/state {
       allow read: if request.auth != null;
 
+      // ── HOW THIS POT USED TO BE WORTH 25,000,000 ON DEMAND ────────────────
+      //
+      // The growth clause asked for three things: a bigger amount, no more
+      // than 25,000,000, a step that was a whole multiple of 25,000, and a
+      // `lastGrowthDate` strictly greater than the stored one. NOTHING BOUNDED
+      // THE STEP AND NOTHING TIED THE DATE TO A CLOCK. Both are fields the
+      // writer supplies, so "the date must advance" only meant "pick a bigger
+      // string" — and 1,000,000 → 25,000,000 is a single legal step.
+      //
+      // From a browser console that was: write the pot to its ceiling, then
+      // write your own doc with +25,000,000 coins and slotsGrandWins + 1,
+      // which isValidJackpotGrandWin allows because the payout genuinely does
+      // match the live pot. The same batch resets the pot to base. The win is
+      // rate-limited to one a second. Twenty-five million a second.
+      //
+      // THE FIX IS TO TAKE THE CLOCK AWAY FROM THE WRITER. `lastGrowthDate`
+      // must now be today's date as the SERVER sees it (see isTodayish), and
+      // it must still strictly advance — so the pot moves at most once per
+      // day no matter how many writes are thrown at it. With that in place
+      // the step no longer needs to be a catch-up at all, so it is now exactly
+      // one day's growth: see isValidJackpotGrowth.
+      //
+      // A SEPARATE THING THE DATE PIN FIXES. The reset branch never checked
+      // `lastGrowthDate` either, so anyone could reset the pot to base with a
+      // stamp of '9999-99-99' and freeze its growth for ever — no real date
+      // would ever be greater. Vandalism rather than theft, but permanent, and
+      // nothing in the app could have undone it without an admin.
+
       // Seeds the doc at the base amount the very first time anyone opens
       // Slots after this feature ships.
       allow create: if request.auth != null
         && request.resource.data.get('amount', 0) == 1000000
+        && isTodayish(request.resource.data.get('lastGrowthDate', ''))
         && request.resource.data.keys().hasOnly(['amount', 'lastGrowthDate']);
 
       allow update: if request.auth != null
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['amount', 'lastGrowthDate'])
+        // EVERY branch below is pinned to the server's day. That is the whole
+        // security of this document — see the note above.
+        && isTodayish(request.resource.data.get('lastGrowthDate', ''))
         && (
-          // Daily growth: catches up any number of missed days in one
-          // write, always a positive multiple of 25000, capped at 25M, and
-          // the growth date must strictly advance — same "watermark can
-          // only move forward" shape as the placement catch-ups above.
-          //
-          // The step size stayed a multiple of 25,000 while the per-day growth
-          // rose to 250,000: a cap of twenty-five million reached 25,000 a day
-          // at a time is a cap nobody would live to see.
-          (request.resource.data.get('amount', 0) > resource.data.get('amount', 0)
-            && request.resource.data.get('amount', 0) <= 25000000
-            && (request.resource.data.get('amount', 0) - resource.data.get('amount', 0)) % 25000 == 0
-            && request.resource.data.get('lastGrowthDate', '') > resource.data.get('lastGrowthDate', ''))
+          isValidJackpotGrowth()
           ||
           // Reset straight back to the base right after someone wins the
           // Jackpot tier (see isValidJackpotGrandWin / settleSlotsJackpotWin
-          // — both docs are written in the same batch).
+          // — both docs are written in the same batch), and the lift used when
+          // the base itself is raised above a live pot.
           request.resource.data.get('amount', 0) == 1000000
         );
 

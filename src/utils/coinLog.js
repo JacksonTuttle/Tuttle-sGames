@@ -189,7 +189,7 @@ export const AUDIT_SOURCE = 'audit';
  *  written by settleGamblingRound and bounded by firestore.rules. ONLY these.
  *  Everything else on the list above moves coins by another path, so counting
  *  it in reconcile() would report honest players as discrepancies. */
-export const LEDGER_SOURCES = ['slots', 'craps', 'roulette'];
+export const LEDGER_SOURCES = ['slots', 'craps', 'roulette', 'blackjack'];
 
 /** The widest a single line may be. Well above any real movement, so this is
  *  not a game rule — it is what stops a forged line carrying a number so large

@@ -505,59 +505,139 @@ describe('slots jackpots', () => {
   });
 
   describe('the pot itself', () => {
+    // ── EVERY DATE HERE COMES FROM THE CLOCK, BECAUSE THE RULE'S DOES ────────
+    //
+    // `lastGrowthDate` used to be any string the writer liked. It is now
+    // required to be the server's own day — or the day before it, because the
+    // app stamps a Chicago-local date and rules only have UTC. Hardcoding
+    // '2026-01-02' here would have been fine against the old rule and is now
+    // simply "some day that is not today", which is what most of these assert.
+    const utcDay = (offset = 0) =>
+      new Date(Date.now() + offset * 86400000).toISOString().slice(0, 10);
+    const TODAY = utcDay(0);
+    const YESTERDAY = utcDay(-1);
+    // The step the rule hardcodes, read out of the rule rather than typed —
+    // the same reason the tier amounts above are read rather than typed.
+    const STEP = Number(/let grown = now \+ (\d+);/.exec(RULES_TEXT)[1]);
+    // A stored date far enough back that TODAY is unambiguously greater.
+    const potState = async (amount = POT) =>
+      seed('slotsJackpot', 'state', { amount, lastGrowthDate: '2000-01-01' });
+
+    beforeEach(async () => { await potState(); });
+
     it('grows by a day at a time', async () => {
       expect(await attempt(as(PLAYER), 'slotsJackpot', 'state', {
-        amount: POT + 250000, lastGrowthDate: '2026-01-02',
+        amount: POT + STEP, lastGrowthDate: TODAY,
       })).toBe('allowed');
     });
 
-    it('REFUSES GROWTH PAST THE CEILING', async () => {
-      await potState(25000000);
+    it('accepts YESTERDAY’S UTC DAY — the Chicago evening case', async () => {
+      // The app stamps a Chicago-local date and Chicago is five or six hours
+      // behind UTC, so anything written after 6pm Central carries what UTC
+      // already calls yesterday. Refusing it would refuse most of the writes
+      // this house actually makes — and silently, inside a catch.
       expect(await attempt(as(PLAYER), 'slotsJackpot', 'state', {
-        amount: 25250000, lastGrowthDate: '2026-01-02',
+        amount: POT + STEP, lastGrowthDate: YESTERDAY,
+      })).toBe('allowed');
+    });
+
+    // ── THE POT WAS WORTH 25,000,000 ON DEMAND ────────────────────────────
+    //
+    // Growth asked for a bigger amount, a step that was a whole multiple of
+    // 25,000, a ceiling of 25,000,000, and a `lastGrowthDate` lexically
+    // greater than the stored one. Every one of those is a field the writer
+    // supplies, and NOTHING bounded the size of the step — so base to ceiling
+    // was one legal write. The grand-win clause then paid it out honestly,
+    // because the pot really was that big, once a second.
+    it('REFUSES A SINGLE WRITE THAT JUMPS THE POT TO ITS CEILING', async () => {
+      expect(await attempt(as(PLAYER), 'slotsJackpot', 'state', {
+        amount: 25000000, lastGrowthDate: TODAY,
       })).toBe('denied');
     });
 
-    it('allows growth right up to the ceiling', async () => {
-      await potState(24750000);
+    it('REFUSES A DATE THE WRITER INVENTED', async () => {
+      // The other half of it: with the step now fixed, an attacker's route
+      // back to a big pot is many small writes — which only works if they can
+      // keep advancing the date themselves.
       expect(await attempt(as(PLAYER), 'slotsJackpot', 'state', {
-        amount: 25000000, lastGrowthDate: '2026-01-02',
+        amount: POT + STEP, lastGrowthDate: '2099-12-31',
+      })).toBe('denied');
+    });
+
+    it('REFUSES A RESET STAMPED WITH A DATE THAT FREEZES THE POT FOR EVER', async () => {
+      // Not theft — vandalism, and permanent. The reset branch never checked
+      // the date, so anyone could set the pot to base with '9999-99-99' and no
+      // real date would ever be greater. Growth would stop for good and
+      // nothing in the app could undo it.
+      expect(await attempt(as(PLAYER), 'slotsJackpot', 'state', {
+        amount: 1000000, lastGrowthDate: '9999-99-99',
+      })).toBe('denied');
+    });
+
+    it('REFUSES A SECOND DAY’S GROWTH ON THE SAME DAY', async () => {
+      await seed('slotsJackpot', 'state', { amount: POT, lastGrowthDate: TODAY });
+      expect(await attempt(as(PLAYER), 'slotsJackpot', 'state', {
+        amount: POT + STEP, lastGrowthDate: TODAY,
+      })).toBe('denied');
+    });
+
+    it('REFUSES GROWTH PAST THE CEILING', async () => {
+      await seed('slotsJackpot', 'state', { amount: 25000000, lastGrowthDate: '2000-01-01' });
+      expect(await attempt(as(PLAYER), 'slotsJackpot', 'state', {
+        amount: 25000000 + STEP, lastGrowthDate: TODAY,
+      })).toBe('denied');
+    });
+
+    it('pins a step that would overshoot the ceiling to the ceiling', async () => {
+      await seed('slotsJackpot', 'state', {
+        amount: 25000000 - STEP + 25000, lastGrowthDate: '2000-01-01',
+      });
+      expect(await attempt(as(PLAYER), 'slotsJackpot', 'state', {
+        amount: 25000000, lastGrowthDate: TODAY,
       })).toBe('allowed');
     });
 
-    it('refuses a step that is not a whole multiple', async () => {
+    it('allows growth right up to the ceiling', async () => {
+      await seed('slotsJackpot', 'state', { amount: 25000000 - STEP, lastGrowthDate: '2000-01-01' });
       expect(await attempt(as(PLAYER), 'slotsJackpot', 'state', {
-        amount: POT + 1, lastGrowthDate: '2026-01-02',
+        amount: 25000000, lastGrowthDate: TODAY,
+      })).toBe('allowed');
+    });
+
+    it('refuses a step that is not the day’s growth', async () => {
+      expect(await attempt(as(PLAYER), 'slotsJackpot', 'state', {
+        amount: POT + STEP + 1, lastGrowthDate: TODAY,
       })).toBe('denied');
     });
 
     it('refuses growth that does not advance the date', async () => {
+      await seed('slotsJackpot', 'state', { amount: POT, lastGrowthDate: TODAY });
       expect(await attempt(as(PLAYER), 'slotsJackpot', 'state', {
-        amount: POT + 250000, lastGrowthDate: '2026-01-01',
+        amount: POT + STEP, lastGrowthDate: YESTERDAY,
       })).toBe('denied');
     });
 
     it('RESETS TO THE BASE after somebody wins it', async () => {
       expect(await attempt(as(PLAYER), 'slotsJackpot', 'state', {
-        amount: 1000000, lastGrowthDate: '2026-01-02',
+        amount: 1000000, lastGrowthDate: TODAY,
       })).toBe('allowed');
     });
 
     it('ALLOWS LIFTING A BELOW-BASE POT STRAIGHT TO THE BASE', async () => {
       // The live pot was sitting at 450,000 when the base became a million.
       // Ordinary growth is gated on the date advancing, so the catch-up leans
-      // on the reset branch instead — which takes exactly the base, any time.
-      // If this were refused the pot would stay under its advertised floor and
-      // nothing would say so.
+      // on the reset branch instead — which takes exactly the base, on any day
+      // the server agrees is today. If this were refused the pot would stay
+      // under its advertised floor and nothing would say so.
       await potState(450000);
       expect(await attempt(as(PLAYER), 'slotsJackpot', 'state', {
-        amount: 1000000, lastGrowthDate: '2026-01-01',
+        amount: 1000000, lastGrowthDate: TODAY,
       })).toBe('allowed');
     });
 
     it('refuses a reset to some other number', async () => {
       expect(await attempt(as(PLAYER), 'slotsJackpot', 'state', {
-        amount: 250000, lastGrowthDate: '2026-01-02',
+        amount: 250000, lastGrowthDate: TODAY,
       })).toBe('denied');
     });
   });
@@ -586,6 +666,29 @@ describe('slots jackpots', () => {
 describe('blackjack payout', () => {
   const ROUND = 7;
 
+  // ── EVERY SETTLEMENT NOW CARRIES THE DAILY GAMBLING LEDGER ────────────────
+  //
+  // Blackjack was the one casino game not on it, and that is precisely why it
+  // was the one that could be compounded: the per-write bound is `balance *
+  // 120 + 5000`, so every win raises the next allowed win, and the table the
+  // payout is checked against is written by clients too. A hundred coins
+  // became twenty-one billion in four ordinary writes.
+  //
+  // `gambNet` must land on exactly the day's prior net plus THIS WRITE'S REAL
+  // balance movement — not the notional delta the payout bound uses, which
+  // has the already-taken bust added back into it. Seeds below carry no
+  // `gambDay`, so the prior net is zero and the ledger figure is simply the
+  // movement.
+  const gambDay = () => {
+    const n = new Date();
+    return n.getUTCFullYear() * 10000 + (n.getUTCMonth() + 1) * 100 + n.getUTCDate();
+  };
+  /** A settlement write: land on `coins`, from a balance of `from`. */
+  const settle = (coins, from, over = {}) => ({
+    coins, bjLastSettledRound: ROUND,
+    gambDay: gambDay(), gambNet: coins - from, ...over,
+  });
+
   /** A table parked in payout with PLAYER in seat 0. */
   const table = (seat0 = {}) => ({
     phase: 'payout',
@@ -607,9 +710,7 @@ describe('blackjack payout', () => {
       lastNetChange: -500, hands: [{ bet: 500, status: 'stand', cards: [] }],
     }));
     await seed('users', PLAYER, { coins: 5000 });
-    expect(await attempt(as(PLAYER), 'users', PLAYER, {
-      coins: 4500, bjLastSettledRound: ROUND,
-    })).toBe('allowed');
+    expect(await attempt(as(PLAYER), 'users', PLAYER, settle(4500, 5000))).toBe('allowed');
   });
 
   it('PAYS A SEAT WHOSE BUST WAS ALREADY DEDUCTED — the stuck table', async () => {
@@ -619,9 +720,10 @@ describe('blackjack payout', () => {
     // way the client can reach it. The rule demanded 4,000.
     await seed('blackjackTables', 'main', table());
     await seed('users', PLAYER, { coins: 4500, bjBustRound: ROUND, bjBustPaid: 500 });
-    expect(await attempt(as(PLAYER), 'users', PLAYER, {
-      coins: 4500, bjLastSettledRound: ROUND,
-    })).toBe('allowed');
+    // The balance does not move, so the ledger must not either — the bust
+    // write already recorded that 500. Recording it again here would count an
+    // honest player's loss twice and bring their daily cap down early.
+    expect(await attempt(as(PLAYER), 'users', PLAYER, settle(4500, 4500))).toBe('allowed');
   });
 
   it('pays a seat that busted one half of a split and won the other', async () => {
@@ -633,9 +735,7 @@ describe('blackjack payout', () => {
       ],
     }));
     await seed('users', PLAYER, { coins: 4500, bjBustRound: ROUND, bjBustPaid: 500 });
-    expect(await attempt(as(PLAYER), 'users', PLAYER, {
-      coins: 5000, bjLastSettledRound: ROUND,
-    })).toBe('allowed');
+    expect(await attempt(as(PLAYER), 'users', PLAYER, settle(5000, 4500))).toBe('allowed');
   });
 
   it('REFUSES A REFUND FOR A BUST THAT WAS NEVER PAID', async () => {
@@ -643,25 +743,19 @@ describe('blackjack payout', () => {
     // the deduction is simply inventing coins.
     await seed('blackjackTables', 'main', table());
     await seed('users', PLAYER, { coins: 5000 });
-    expect(await attempt(as(PLAYER), 'users', PLAYER, {
-      coins: 5000, bjLastSettledRound: ROUND,
-    })).toBe('denied');
+    expect(await attempt(as(PLAYER), 'users', PLAYER, settle(5000, 5000))).toBe('denied');
   });
 
   it('refuses a refund left over from an older round', async () => {
     await seed('blackjackTables', 'main', table());
     await seed('users', PLAYER, { coins: 4500, bjBustRound: ROUND - 1, bjBustPaid: 500 });
-    expect(await attempt(as(PLAYER), 'users', PLAYER, {
-      coins: 4500, bjLastSettledRound: ROUND,
-    })).toBe('denied');
+    expect(await attempt(as(PLAYER), 'users', PLAYER, settle(4500, 4500))).toBe('denied');
   });
 
   it('refuses a settlement for a seat that is not yours', async () => {
     await seed('blackjackTables', 'main', table());
     await seed('users', OTHER, { coins: 5000 });
-    expect(await attempt(as(OTHER), 'users', OTHER, {
-      coins: 9000, bjLastSettledRound: ROUND,
-    })).toBe('denied');
+    expect(await attempt(as(OTHER), 'users', OTHER, settle(9000, 5000))).toBe('denied');
   });
 
   it('refuses paying the same round twice', async () => {
@@ -673,9 +767,7 @@ describe('blackjack payout', () => {
     await seed('users', PLAYER, {
       coins: 4500, bjBustRound: ROUND, bjBustPaid: 500, bjLastSettledRound: ROUND,
     });
-    expect(await attempt(as(PLAYER), 'users', PLAYER, {
-      coins: 9000, bjLastSettledRound: ROUND,
-    })).toBe('denied');
+    expect(await attempt(as(PLAYER), 'users', PLAYER, settle(9000, 4500))).toBe('denied');
   });
 
   it('LETS ANOTHER PLAYER AT THE TABLE DRIVE THE PAYOUT', async () => {
@@ -685,9 +777,188 @@ describe('blackjack payout', () => {
     // everybody else.
     await seed('blackjackTables', 'main', table());
     await seed('users', PLAYER, { coins: 4500, bjBustRound: ROUND, bjBustPaid: 500 });
-    expect(await attempt(as(OTHER), 'users', PLAYER, {
-      coins: 4500, bjLastSettledRound: ROUND,
-    })).toBe('allowed');
+    expect(await attempt(as(OTHER), 'users', PLAYER, settle(4500, 4500))).toBe('allowed');
+  });
+
+  // ── TWO WRITES TO EMPTY ANYBODY'S ACCOUNT ─────────────────────────────────
+  //
+  // This clause cannot demand a self-write: the table is host-less, so
+  // whoever ticks settles every seat (the test above is that write). It used
+  // to demand nothing else either — and blackjackTables/main takes any shape
+  // from any signed-in user. So: write a table holding a seat with the
+  // victim's uid and a `lastNetChange` of minus their whole balance, then
+  // write that balance to zero. Both writes look entirely ordinary.
+  describe('a stranger settling somebody else', () => {
+    it('REFUSES A STRANGER’S WRITE THAT TAKES COINS AWAY', async () => {
+      await seed('blackjackTables', 'main', table({
+        uid: PLAYER, lastNetChange: -1000000,
+        hands: [{ bet: 1000000, status: 'stand', cards: [] }],
+      }));
+      await seed('users', PLAYER, { coins: 1000000 });
+      expect(await attempt(as(OTHER), 'users', PLAYER, settle(0, 1000000))).toBe('denied');
+    });
+
+    it('REFUSES A STRANGER’S WRITE THAT TAKES EVEN ONE COIN', async () => {
+      // The boundary. A drain rate is still a drain.
+      await seed('blackjackTables', 'main', table({
+        uid: PLAYER, lastNetChange: -1,
+        hands: [{ bet: 1, status: 'stand', cards: [] }],
+      }));
+      await seed('users', PLAYER, { coins: 1000000 });
+      expect(await attempt(as(OTHER), 'users', PLAYER, settle(999999, 1000000))).toBe('denied');
+    });
+
+    it('still lets a stranger PAY somebody — which is the point of the clause', async () => {
+      await seed('blackjackTables', 'main', table({
+        uid: PLAYER, lastNetChange: 500,
+        hands: [{ bet: 500, status: 'win', cards: [] }],
+      }));
+      await seed('users', PLAYER, { coins: 5000 });
+      expect(await attempt(as(OTHER), 'users', PLAYER, settle(5500, 5000))).toBe('allowed');
+    });
+
+    it('LETS THE ACCOUNT HOLDER TAKE THEIR OWN LOSS', async () => {
+      // The cost of the clause, pinned so it stays exactly this size: the
+      // loser's own client still settles the loss, so the only thing that
+      // escapes is a non-bust loss by somebody who closed the app in the few
+      // seconds before their own next tick.
+      await seed('blackjackTables', 'main', table({
+        uid: PLAYER, lastNetChange: -500,
+        hands: [{ bet: 500, status: 'stand', cards: [] }],
+      }));
+      await seed('users', PLAYER, { coins: 5000 });
+      expect(await attempt(as(PLAYER), 'users', PLAYER, settle(4500, 5000))).toBe('allowed');
+    });
+  });
+
+  // ── A HUNDRED COINS INTO TWENTY-ONE BILLION, IN FOUR WRITES ───────────────
+  //
+  // The payout is bounded at `balance * 120 + 5000` — right for one round (the
+  // 21+3 suited-trips side bet pays 100:1 and there is no table limit), and
+  // worth nothing across several, because each win raises the balance the next
+  // bound is taken from. 100 → 17,100 → 2,074,100 → 248,897,100 → 21,435,888,100.
+  // Every step needs a matching table, and any signed-in user may write one.
+  //
+  // The daily gambling ledger is what a per-write bound cannot be: a ceiling
+  // that many writes cannot climb past. It already existed for Craps, Roulette
+  // and Slots. Blackjack was simply never put on it.
+  describe('compounding a payout', () => {
+    const win = (from, to) => {
+      const net = to - from;
+      return seed('blackjackTables', 'main', table({
+        uid: PLAYER, lastNetChange: net,
+        hands: [{ bet: from, status: 'win', cards: [] }],
+      }));
+    };
+
+    it('REFUSES A PAYOUT PAST THE DAY’S GAMBLING CEILING', async () => {
+      // A win the PER-WRITE bound is perfectly happy with — 1,500,000 on a
+      // balance of 1,000,000 is nowhere near `balance * 120 + 5000` — and
+      // which only the day's ceiling refuses. Written this way on purpose:
+      // starting from 100 coins the per-write bound refuses it on its own, so
+      // the test would pass with the ledger deleted and prove nothing.
+      await win(1000000, 2500000);
+      await seed('users', PLAYER, { coins: 1000000 });
+      expect(await attempt(as(PLAYER), 'users', PLAYER, settle(2500000, 1000000)))
+        .toBe('denied');
+    });
+
+    it('still allows a large win that fits inside the day’s ceiling', async () => {
+      // The other side of the same boundary, so the test above is pinning the
+      // ceiling rather than just "big payouts are refused".
+      await win(1000000, 1900000);
+      await seed('users', PLAYER, { coins: 1000000 });
+      expect(await attempt(as(PLAYER), 'users', PLAYER, settle(1900000, 1000000)))
+        .toBe('allowed');
+    });
+
+    it('REFUSES THE SECOND STEP ONCE THE DAY IS SPENT', async () => {
+      // The compounding itself, not just one oversized write. The ledger is
+      // already at the cap from earlier rounds, so a payout the per-write
+      // bound would happily allow is refused anyway — which is the whole
+      // difference between bounding a write and bounding a day.
+      await win(1000000, 1500000);
+      await seed('users', PLAYER, {
+        coins: 1000000, gambDay: gambDay(), gambNet: 1000000,
+      });
+      expect(await attempt(as(PLAYER), 'users', PLAYER, {
+        coins: 1500000, bjLastSettledRound: ROUND,
+        gambDay: gambDay(), gambNet: 1500000,
+      })).toBe('denied');
+    });
+
+    it('REFUSES A SETTLEMENT THAT LEAVES THE LEDGER ALONE', async () => {
+      // The obvious way round it: pay yourself and simply do not write the
+      // ledger fields. The rule requires gambNet to land on exactly the prior
+      // net plus this write's movement, so an untouched ledger is a mismatch.
+      await win(5000, 100000);
+      await seed('users', PLAYER, { coins: 5000 });
+      expect(await attempt(as(PLAYER), 'users', PLAYER, {
+        coins: 100000, bjLastSettledRound: ROUND,
+      })).toBe('denied');
+    });
+
+    it('REFUSES A SETTLEMENT THAT UNDER-REPORTS ITSELF TO THE LEDGER', async () => {
+      // The subtler way: pay yourself 95,000 and tell the ledger it was 1.
+      await win(5000, 100000);
+      await seed('users', PLAYER, { coins: 5000 });
+      expect(await attempt(as(PLAYER), 'users', PLAYER, {
+        coins: 100000, bjLastSettledRound: ROUND,
+        gambDay: gambDay(), gambNet: 1,
+      })).toBe('denied');
+    });
+
+    it('REFUSES A LEDGER STAMPED WITH A DAY THAT IS NOT TODAY', async () => {
+      // And the way that would make the ceiling resettable at will: claim the
+      // day rolled over. gambDay() in the rules comes from request.time.
+      await win(5000, 100000);
+      await seed('users', PLAYER, {
+        coins: 5000, gambDay: gambDay(), gambNet: 1000000,
+      });
+      expect(await attempt(as(PLAYER), 'users', PLAYER, {
+        coins: 100000, bjLastSettledRound: ROUND,
+        gambDay: gambDay() + 1, gambNet: 95000,
+      })).toBe('denied');
+    });
+
+    it('still pays an ordinary winning hand', async () => {
+      // The bound has to leave the game playable — a rule that refuses the
+      // honest write wedges the whole table, not just one player.
+      await win(5000, 5500);
+      await seed('users', PLAYER, { coins: 5000 });
+      expect(await attempt(as(PLAYER), 'users', PLAYER, settle(5500, 5000))).toBe('allowed');
+    });
+  });
+
+  // ── AND THE BUST DEDUCTION, WHICH IS ON THE LEDGER TOO ────────────────────
+  describe('the instant bust deduction', () => {
+    const bust = (over = {}) => ({
+      coins: 4500, bjBustRound: ROUND, bjBustPaid: 500,
+      gambDay: gambDay(), gambNet: -500, ...over,
+    });
+
+    it('takes a busted hand and records the loss', async () => {
+      await seed('blackjackTables', 'main', table());
+      await seed('users', PLAYER, { coins: 5000 });
+      expect(await attempt(as(PLAYER), 'users', PLAYER, bust())).toBe('allowed');
+    });
+
+    it('REFUSES A BUST DEDUCTION THAT DOES NOT TELL THE LEDGER', async () => {
+      // Without this a player could take their losses off the ledger and
+      // leave only the wins on it, which raises the ceiling their winnings
+      // are measured against for the rest of the day.
+      await seed('blackjackTables', 'main', table());
+      await seed('users', PLAYER, { coins: 5000 });
+      expect(await attempt(as(PLAYER), 'users', PLAYER, {
+        coins: 4500, bjBustRound: ROUND, bjBustPaid: 500,
+      })).toBe('denied');
+    });
+
+    it('REFUSES A BUST DEDUCTION THAT REPORTS A GAIN', async () => {
+      await seed('blackjackTables', 'main', table());
+      await seed('users', PLAYER, { coins: 5000 });
+      expect(await attempt(as(PLAYER), 'users', PLAYER, bust({ gambNet: 500 }))).toBe('denied');
+    });
   });
 });
 
@@ -803,12 +1074,14 @@ describe('the Mythic and Eternal boxes', () => {
       .toBe('allowed');
   });
 
-  it('lets the dearest duplicate refund through', async () => {
-    // An Eternal box can roll 3,000,000, and a duplicate refunds the item's
-    // price — so the ceiling has to clear that or a big refund is refused.
+  it('lets the dearest duplicate refund through — which is a break-even one', async () => {
+    // An Eternal box can roll 3,000,000, but a duplicate now refunds the
+    // item's price capped at the BOX's — see duplicateRefund — so the very
+    // best a duplicate can do is give the 1,500,000 back. That write moves
+    // coins by zero, and it still has to be allowed: it is an honest open.
     await seed('users', PLAYER, { coins: 100, inventory: ['frame_seraphim'], lootOpens: 0 });
     expect(await attempt(as(PLAYER), 'users', PLAYER, {
-      coins: increment(3000000 - 1500000),
+      coins: increment(0),
       lootOpens: increment(1),
       lootLastOpenAt: serverTimestamp(),
     })).toBe('allowed');
@@ -863,6 +1136,104 @@ describe('the Mythic and Eternal boxes', () => {
       lootLastOpenAt: serverTimestamp(),
       inventory: arrayUnion('frame_darkmatter', 'banner_darkmatter'),
     })).toBe('allowed');
+  });
+
+  // ── A BOX THAT PAYS OUT MORE THAN IT COST ─────────────────────────────────
+  //
+  // This was the cheapest exploit in the app. The open rule bounded coins at
+  // [-1,500,000, +3,000,000] — the dearest box's PRICE at one end and the
+  // dearest box's REWARD CEILING at the other — with nothing requiring the two
+  // to be related and nothing requiring an item to be granted at all. So a
+  // bare updateDoc that bumped `lootOpens` by one, stamped `lootLastOpenAt`
+  // and added three million coins passed every clause. Once every three
+  // seconds. Sixty million a minute, out of a browser console, on a document
+  // the player is allowed to write to.
+  //
+  // The fix could not be a check — a duplicate is the only outcome that pays
+  // coins and the only one that names nothing in the write, so there is no id
+  // to price and no room in the expression budget to price it. It had to be a
+  // bound, and the bound had to be made true in the game first: a duplicate
+  // now refunds at most the box price, so a paid open can only ever move coins
+  // DOWN.
+  describe('an open that pays instead of costing', () => {
+    it('REFUSES A BOX OPEN THAT GRANTS NOTHING AND PAYS THE CEILING', async () => {
+      await seed('users', PLAYER, { coins: 100, inventory: [], lootOpens: 0 });
+      expect(await attempt(as(PLAYER), 'users', PLAYER, {
+        coins: increment(3000000),
+        lootOpens: increment(1),
+        lootLastOpenAt: serverTimestamp(),
+      })).toBe('denied');
+    });
+
+    it('REFUSES AN OPEN THAT PAYS EVEN ONE COIN MORE THAN IT COST', async () => {
+      // The boundary, not a round number — a ceiling anywhere above zero is a
+      // faucet, and the only question is how fast it runs.
+      await seed('users', PLAYER, { coins: 100, inventory: ['frame_seraphim'], lootOpens: 0 });
+      expect(await attempt(as(PLAYER), 'users', PLAYER, {
+        coins: increment(1),
+        lootOpens: increment(1),
+        lootLastOpenAt: serverTimestamp(),
+      })).toBe('denied');
+    });
+
+    it('REFUSES AN OPEN THAT PAYS AND GRANTS AN ITEM AS WELL', async () => {
+      // Granting a real item does not buy the write a positive balance. The
+      // old rule let this through too, which is worse than the version above:
+      // it is the exploit AND the cosmetic in one write.
+      await seed('users', PLAYER, { coins: 100, inventory: [], lootOpens: 0 });
+      expect(await attempt(as(PLAYER), 'users', PLAYER, {
+        coins: increment(2000000),
+        lootOpens: increment(1),
+        lootLastOpenAt: serverTimestamp(),
+        inventory: arrayUnion('frame_seraphim'),
+      })).toBe('denied');
+    });
+
+    it('REFUSES A FREE BOX THAT PAYS MORE THAN THE DEAREST BOX A CHALLENGE GIVES', async () => {
+      // The free clause used to layer "coins may not go down" ON TOP of the
+      // paid clause's range, so it inherited the +3,000,000 ceiling — a
+      // Legendary box won from a challenge could be cashed for sixty times
+      // what it is worth. The two clauses now carry their own bounds.
+      await seed('users', PLAYER, {
+        coins: 100, inventory: [], lootOpens: 0,
+        freeBoxes: { loot_legendary: 1 },
+      });
+      expect(await attempt(as(PLAYER), 'users', PLAYER, {
+        coins: increment(50001),
+        lootOpens: increment(1),
+        lootLastOpenAt: serverTimestamp(),
+        'freeBoxes.loot_legendary': increment(-1),
+      })).toBe('denied');
+    });
+
+    it('still lets a free box refund a duplicate up to the box price', async () => {
+      // The other half of the bound, so that tightening it did not simply
+      // break the honest write. A free Legendary duplicate pays 50,000.
+      await seed('users', PLAYER, {
+        coins: 100, inventory: ['frame_seraphim'], lootOpens: 0,
+        freeBoxes: { loot_legendary: 1 },
+      });
+      expect(await attempt(as(PLAYER), 'users', PLAYER, {
+        coins: increment(50000),
+        lootOpens: increment(1),
+        lootLastOpenAt: serverTimestamp(),
+        'freeBoxes.loot_legendary': increment(-1),
+      })).toBe('allowed');
+    });
+
+    it('still refuses a free box that spends no counter', async () => {
+      // Splitting the clause moved the `spent == 1` check; this is here so a
+      // future tidy-up cannot drop it and leave the counter unspent.
+      await seed('users', PLAYER, {
+        coins: 100, inventory: [], lootOpens: 0,
+        freeBoxes: { loot_legendary: 1 },
+      });
+      expect(await attempt(as(PLAYER), 'users', PLAYER, {
+        coins: increment(50000),
+        lootOpens: increment(1),
+        lootLastOpenAt: serverTimestamp(),
+      })).toBe('denied');
+    });
   });
 
   it('prices every new cosmetic, or the grant that hands one over is refused', async () => {
@@ -2065,8 +2436,13 @@ describe('the turtle', () => {
     });
 
     it('STARTS THE DAY OVER ON A NEW DATE, and not otherwise', async () => {
+      // THIRTY HOURS, not the 9,999 SECONDS this used to use. The day is read
+      // off the stamp of the last claim now rather than off a date string the
+      // writer supplied, so "a new day" has to actually be one — 2.8 hours ago
+      // is the same day and the cap correctly still binds. See
+      // sameDayAsLastClaim, and the attack that made this necessary.
       await seed('users', PLAYER, {
-        coins: 500, twAiAt: agoSeconds(9999), twAiDate: '2026-08-19', twAiToday: AI_DAILY_CAP,
+        coins: 500, twAiAt: agoSeconds(60 * 60 * 30), twAiDate: '2026-08-19', twAiToday: AI_DAILY_CAP,
       });
       expect(await attempt(as(PLAYER), 'users', PLAYER, {
         coins: increment(100), twAiAt: serverTimestamp(),
@@ -2675,14 +3051,14 @@ describe('the hunt', () => {
       // then a step over.
       const almost = TIGER_DAILY - 1000;
       await seed('users', PLAYER, {
-        coins: 500, tgAt: agoSeconds(200000), tgDate: '2026-08-13', tgEarnedToday: almost - 500,
+        coins: 500, tgAt: agoSeconds(200), tgDate: '2026-08-13', tgEarnedToday: almost - 500,
       });
       expect(await attempt(as(PLAYER), 'users', PLAYER, {
         coins: increment(500), tgAt: serverTimestamp(),
         tgDate: '2026-08-13', tgEarnedToday: almost,
       })).toBe('allowed');
       await seed('users', PLAYER, {
-        coins: 500, tgAt: agoSeconds(200000), tgDate: '2026-08-13', tgEarnedToday: almost,
+        coins: 500, tgAt: agoSeconds(200), tgDate: '2026-08-13', tgEarnedToday: almost,
       });
       expect(await attempt(as(PLAYER), 'users', PLAYER, {
         coins: increment(2000), tgAt: serverTimestamp(),
@@ -2970,8 +3346,13 @@ describe('the hunt', () => {
     });
 
     it('STARTS THE DAY OVER ON A NEW DATE, and not otherwise', async () => {
+      // THIRTY HOURS, not the 9,999 SECONDS this used to use. The day is read
+      // off the stamp of the last claim now rather than off a date string the
+      // writer supplied, so "a new day" has to actually be one — 2.8 hours ago
+      // is the same day and the cap correctly still binds. See
+      // sameDayAsLastClaim, and the attack that made this necessary.
       await seed('users', PLAYER, {
-        coins: 500, twAiAt: agoSeconds(9999), twAiDate: '2026-08-19', twAiToday: AI_DAILY_CAP,
+        coins: 500, twAiAt: agoSeconds(60 * 60 * 30), twAiDate: '2026-08-19', twAiToday: AI_DAILY_CAP,
       });
       expect(await attempt(as(PLAYER), 'users', PLAYER, {
         coins: increment(100), twAiAt: serverTimestamp(),
@@ -3482,5 +3863,239 @@ describe('the 1000-expression budget', () => {
       coins: increment(-25000), inventory: arrayUnion('frame_copper'),
       mktRef: `${OTHER}__frame_copper`, mktAt: serverTimestamp(),
     })).toBe('allowed');
+  });
+});
+
+/**
+ * ── DAILY CAPS THAT THE WRITER USED TO SET THE DAY FOR ──────────────────────
+ *
+ * Found by attacking the rules against this emulator, and both were real.
+ *
+ * The tiger's claim and the Warfare AI raid each cap what a player may earn in
+ * a day. Both decided "is this the same day as last time" by comparing the
+ * `before` and `after` copies of a day STRING — and the writer controls both
+ * sides of that comparison. So every claim could ship a fresh day string, the
+ * running total reset to zero, and the cap never bound anything:
+ *
+ *   · the tiger's 75,000 a day became 50 coins a second, ~4.3M a day;
+ *   · the AI raid's 12,000 a day became 3,750 a minute, ~5.4M a day.
+ *
+ * The rules' own comments claimed the opposite — "the daily cap turns that
+ * into a known, small number" — which is the worst kind of wrong, because it
+ * is the sentence somebody reads instead of checking.
+ *
+ * The day now comes off the STAMP OF THE LAST CLAIM, which the same clause
+ * already forces to equal `request.time`. See sameDayAsLastClaim.
+ */
+describe('a daily cap the player cannot reset', () => {
+  it('REFUSES A TIGER CLAIM ONCE THE DAY IS SPENT, however the day is labelled', async () => {
+    // The cap is already spent, and the previous claim was a moment ago —
+    // which is what makes it TODAY as far as the rule is concerned now.
+    await seed('users', PLAYER, {
+      coins: 100, tgAt: agoSeconds(30), tgDate: '2026-08-24', tgEarnedToday: 75000,
+    });
+    // The attack: a brand new day string alongside the claim.
+    const forged = await attempt(as(PLAYER), 'users', PLAYER, {
+      coins: 100 + 1500, tgDate: '2026-08-24 forged',
+      tgEarnedToday: 1500, tgAt: serverTimestamp(),
+    });
+    expect(forged, 'a fresh day string reset the tiger cap').toBe('denied');
+    // And relabelling it as an ordinary date does not help either.
+    const asDate = await attempt(as(PLAYER), 'users', PLAYER, {
+      coins: 100 + 1500, tgDate: '2099-01-01',
+      tgEarnedToday: 1500, tgAt: serverTimestamp(),
+    });
+    expect(asDate, 'a future day string reset the tiger cap').toBe('denied');
+  });
+
+  it('REFUSES AN AI RAID ONCE ITS DAY IS SPENT, the same way', async () => {
+    await seed('users', PLAYER, {
+      coins: 100, twAiAt: agoSeconds(120), twAiDate: '2026-08-24', twAiToday: 12000,
+    });
+    const forged = await attempt(as(PLAYER), 'users', PLAYER, {
+      coins: 100 + 3750, twAiDate: '2026-08-24 forged',
+      twAiToday: 3750, twAiAt: serverTimestamp(),
+    });
+    expect(forged, 'a fresh day string reset the AI raid cap').toBe('denied');
+  });
+
+  it('STILL LETS AN HONEST CLAIM THROUGH when the day really has rolled over', async () => {
+    // The half that matters as much: a player whose last claim was YESTERDAY
+    // must start again at zero. Refusing this would quietly cap the tiger at
+    // 75,000 for life.
+    await seed('users', PLAYER, {
+      coins: 100, tgAt: agoSeconds(60 * 60 * 30), tgDate: '2026-08-23', tgEarnedToday: 75000,
+    });
+    const fresh = await attempt(as(PLAYER), 'users', PLAYER, {
+      coins: 100 + 1500, tgDate: '2026-08-24',
+      tgEarnedToday: 1500, tgAt: serverTimestamp(),
+    });
+    expect(fresh, "yesterday's total was carried into today").toBe('allowed');
+  });
+
+  it('still pays an ordinary claim inside the day', async () => {
+    await seed('users', PLAYER, {
+      coins: 100, tgAt: agoSeconds(60), tgDate: '2026-08-24', tgEarnedToday: 1000,
+    });
+    const ok = await attempt(as(PLAYER), 'users', PLAYER, {
+      coins: 100 + 2000, tgDate: '2026-08-24',
+      tgEarnedToday: 3000, tgAt: serverTimestamp(),
+    });
+    expect(ok, 'an honest tiger claim was refused').toBe('allowed');
+  });
+});
+
+// ── PLACEMENT WATERMARKS ────────────────────────────────────────────────────
+
+/**
+ * THE BIGGEST MONEY IN THE GAME, AND IT HAD NO EMULATOR COVERAGE AT ALL.
+ *
+ * A placement prize is payable exactly once because the write that pays it
+ * moves a watermark forward on the player's own document, and the rule refuses
+ * a watermark that does not strictly advance. Daily Golf, Weekly Golf, the
+ * Daily Racer and Word Hunt all rest on that line, and so does the golf
+ * tournament at 260,000 a write.
+ *
+ * The line was `after > before` on a string, and nothing anywhere said what
+ * kind of string. "2026-08-23a" is greater than "2026-08-23". So is
+ * "2026-08-23aa", and so on for as long as anybody cares to keep typing — the
+ * SAME day's prize, paid again on every write, without limit, and not one of
+ * them looking odd from the outside.
+ *
+ * Two things hold it now, and they do different jobs. The mark must be a real
+ * YYYY-MM-DD no later than the server's today, which makes the values it can
+ * take the calendar and nothing else — that bounds the SHAPE and turns
+ * "unlimited" into "finite". And a daily ledger caps what placements may pay
+ * in a day however many writes arrive — that bounds the RATE, because a
+ * watermark can still be walked forward one real day at a time.
+ */
+describe('placement watermarks', () => {
+  const utcDay = (offset = 0) =>
+    new Date(Date.now() + offset * 86400000).toISOString().slice(0, 10);
+  const TODAY = utcDay(0);
+  const EARLIER = utcDay(-7);
+  const gambDay = () => {
+    const n = new Date();
+    return n.getUTCFullYear() * 10000 + (n.getUTCMonth() + 1) * 100 + n.getUTCDate();
+  };
+
+  /** One Daily Golf win: the counter, the exact payout, the mark, the ledger. */
+  const win = (through, over = {}) => ({
+    golfWins: increment(1),
+    coins: increment(5000),
+    golfPlacementsThrough: through,
+    plDay: gambDay(), plNet: 5000, ...over,
+  });
+
+  beforeEach(async () => {
+    await seed('users', PLAYER, { coins: 500, golfWins: 0, golfPlacementsThrough: EARLIER });
+  });
+
+  it('pays a win and advances the mark', async () => {
+    expect(await attempt(as(PLAYER), 'users', PLAYER, win(utcDay(-1)))).toBe('allowed');
+  });
+
+  it('REFUSES A MARK THAT IS NOT A DATE — the replay, in one write', async () => {
+    // Append a character to the mark you already hold and the same day pays
+    // again. Then append another. This was the whole exploit.
+    expect(await attempt(as(PLAYER), 'users', PLAYER, win(`${EARLIER}a`))).toBe('denied');
+  });
+
+  it('refuses a mark that is nearly a date', async () => {
+    // Checked against a few shapes rather than one, because a regex that
+    // accepted any of these would still let the walk run.
+    for (const mark of [`${EARLIER}T00:00:00`, '2026-8-24', '99999-01-01',
+      `${EARLIER} `, 'zzzz']) {
+      await seed('users', PLAYER, { coins: 500, golfWins: 0, golfPlacementsThrough: EARLIER });
+      expect(await attempt(as(PLAYER), 'users', PLAYER, win(mark)), mark).toBe('denied');
+    }
+  });
+
+  it('REFUSES A MARK IN THE FUTURE', async () => {
+    // A real-looking date the calendar has not reached would settle days that
+    // have not happened, and leave the mark somewhere no honest write could
+    // advance past — so it also freezes the player's own future prizes.
+    expect(await attempt(as(PLAYER), 'users', PLAYER, win(utcDay(3)))).toBe('denied');
+  });
+
+  it('still accepts TODAY, which is a day too generous on purpose', async () => {
+    // The client stamps a CHICAGO date and this rule has UTC, which is never
+    // behind it — so a legitimate mark can never actually exceed today-UTC.
+    // The settle lives inside a catch that returns null, so being one day too
+    // strict would mean players quietly not being paid with nothing on any
+    // screen. One extra day is still one date.
+    expect(await attempt(as(PLAYER), 'users', PLAYER, win(TODAY))).toBe('allowed');
+  });
+
+  it('REFUSES A MARK THAT GOES BACKWARDS', async () => {
+    expect(await attempt(as(PLAYER), 'users', PLAYER, win(utcDay(-30)))).toBe('denied');
+  });
+
+  it('REFUSES A PAYOUT PAST THE DAY’S PLACEMENT CEILING', async () => {
+    // What stops the walk. The shape check makes it finite; this makes it
+    // small enough to notice and undo.
+    await seed('users', PLAYER, {
+      coins: 500, golfWins: 0, golfPlacementsThrough: EARLIER,
+      plDay: gambDay(), plNet: 999000,
+    });
+    expect(await attempt(as(PLAYER), 'users', PLAYER,
+      win(utcDay(-1), { plNet: 1004000 }))).toBe('denied');
+  });
+
+  it('still pays a win that fits inside the ceiling', async () => {
+    // The other side of the boundary, so the test above is pinning the ceiling
+    // rather than "big writes are refused".
+    await seed('users', PLAYER, {
+      coins: 500, golfWins: 0, golfPlacementsThrough: EARLIER,
+      plDay: gambDay(), plNet: 900000,
+    });
+    expect(await attempt(as(PLAYER), 'users', PLAYER,
+      win(utcDay(-1), { plNet: 905000 }))).toBe('allowed');
+  });
+
+  it('REFUSES A PAYOUT THAT LEAVES THE LEDGER ALONE', async () => {
+    expect(await attempt(as(PLAYER), 'users', PLAYER, {
+      golfWins: increment(1), coins: increment(5000),
+      golfPlacementsThrough: utcDay(-1),
+    })).toBe('denied');
+  });
+
+  it('REFUSES A LEDGER STAMPED WITH A DAY THAT IS NOT TODAY', async () => {
+    await seed('users', PLAYER, {
+      coins: 500, golfWins: 0, golfPlacementsThrough: EARLIER,
+      plDay: gambDay(), plNet: 1000000,
+    });
+    expect(await attempt(as(PLAYER), 'users', PLAYER,
+      win(utcDay(-1), { plDay: gambDay() + 1 }))).toBe('denied');
+  });
+
+  it('refuses a payout that does not match the placements claimed', async () => {
+    // The arithmetic, which the mark and the ledger do not replace.
+    expect(await attempt(as(PLAYER), 'users', PLAYER,
+      win(utcDay(-1), { coins: increment(5001), plNet: 5001 }))).toBe('denied');
+  });
+
+  it('APPLIES THE SAME MARK RULE TO WEEKLY GOLF, THE RACER AND WORD HUNT', async () => {
+    // One shared helper serves all four, so a fix that only reached Daily Golf
+    // would be a fix in name. Each is exercised with the string that used to
+    // work, and each has its own payout table.
+    const cases = [
+      ['weeklyGolfWins', 'weeklyGolfPlacementsThrough', 20000],
+      ['racerWins', 'racerPlacementsThrough', 5000],
+      ['wordHuntWins', 'wordHuntPlacementsThrough', 5000],
+    ];
+    for (const [winField, throughField, payout] of cases) {
+      const base = { coins: 500, [winField]: 0, [throughField]: EARLIER };
+      const write = (mark) => ({
+        [winField]: increment(1), coins: increment(payout),
+        [throughField]: mark, plDay: gambDay(), plNet: payout,
+      });
+      await seed('users', PLAYER, base);
+      expect(await attempt(as(PLAYER), 'users', PLAYER, write(utcDay(-1))),
+        `${throughField} refused an honest win`).toBe('allowed');
+      await seed('users', PLAYER, base);
+      expect(await attempt(as(PLAYER), 'users', PLAYER, write(`${EARLIER}a`)),
+        `${throughField} took a mark that is not a date`).toBe('denied');
+    }
   });
 });

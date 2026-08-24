@@ -15,9 +15,17 @@ import { todayDateStr } from './dailyGolf';
 import { logCoins } from './coinLog';
 
 export const JACKPOT_BASE = 1000000;
-// Every step has to be a whole multiple of 25,000 — the security rule insists,
-// and a rate that is not would be refused every single day, silently, leaving
-// the pot frozen for ever.
+/**
+ * What the pot gains on a day somebody plays.
+ *
+ * THE RULE HARDCODES THIS NUMBER. Firestore rules cannot import, so
+ * `isValidJackpotGrowth` in firestore.rules carries its own copy of 150000 and
+ * demands the new amount be EXACTLY the old one plus it. A change here without
+ * a matching change there is refused on every growth write, for ever, silently
+ * — the write lives inside a catch — and the pot freezes at whatever it
+ * happened to be. gameLogic.test.js reads the rules file and fails the build if
+ * the two drift.
+ */
 export const JACKPOT_GROWTH_PER_DAY = 150000;
 export const JACKPOT_CAP = 25000000;
 
@@ -74,10 +82,27 @@ export async function growSlotsJackpotIfNeeded() {
     }
 
     const lastDate = data.lastGrowthDate || today;
-    if (lastDate >= today) return; // already caught up today
-    const daysBehind = Math.max(1, Math.round(
-      (Date.parse(`${today}T00:00:00Z`) - Date.parse(`${lastDate}T00:00:00Z`)) / 86400000));
-    const nextAmount = Math.min(JACKPOT_CAP, amount + JACKPOT_GROWTH_PER_DAY * daysBehind);
+    if (lastDate >= today) return; // already grown today
+
+    // ── ONE DAY'S GROWTH, NOT A CATCH-UP FOR EVERY DAY MISSED ────────────────
+    //
+    // This used to multiply by however many days had passed since the stored
+    // date. That number came from a date string on a document EVERY PLAYER MAY
+    // WRITE, and the rule bounding it asked only that the step be a multiple of
+    // 25,000 and the date be lexically bigger — so "I last grew in 1970" was a
+    // legal claim, and one write could take the pot from its base to its
+    // 25,000,000 ceiling. Winning it immediately afterwards was then a
+    // perfectly honest write, because the payout really did match the live pot.
+    //
+    // The rule now pins `lastGrowthDate` to the server's own day, which means
+    // the pot can move at most once per day however many writes arrive — and
+    // once that is true, a fixed step is all that is needed and the whole
+    // catch-up arithmetic (the part that was forgeable) has nothing left to do.
+    //
+    // THE TRADE, PLAINLY: a stretch where nobody opens Slots no longer accrues.
+    // The pot gains 150,000 on each day somebody plays rather than for each day
+    // on the calendar.
+    const nextAmount = Math.min(JACKPOT_CAP, amount + JACKPOT_GROWTH_PER_DAY);
     // Already at the cap — nothing to write (next call recomputes the same
     // no-op harmlessly; the amount-must-increase rule wouldn't allow a
     // lastGrowthDate-only bump anyway).

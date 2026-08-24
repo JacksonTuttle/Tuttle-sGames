@@ -26,6 +26,11 @@
  * refunds the ITEM'S price, so if it could outrun the roll the box would be a
  * money printer through the back door.
  *
+ * The refund is capped a second time, at the BOX'S price — see
+ * duplicateRefund. That cap is not about the roll, it is the only thing
+ * standing between the Firestore rule and a coin faucet, and the note on that
+ * function is the one to read before touching any of this.
+ *
  * The pick PREFERS something you do not already own, so a duplicate only
  * happens when every item the roll could reach is already yours. It used to
  * pick blind, which made duplicates the ordinary outcome for anybody with a
@@ -54,8 +59,9 @@ import { logCoins } from './coinLog';
  * roll, so there is nothing left for coins to be a consolation FOR.
  *
  * Duplicates still refund coins. That is a different thing — it is what you
- * get when the item you won is one you already own, and it is bounded by the
- * item's own price, which can never exceed the roll.
+ * get when the item you won is one you already own, and it is bounded twice:
+ * by the item's own price, which can never exceed the roll, and by the box's
+ * price, so an open can never come back worth more than it cost.
  */
 export const ITEM_CHANCE = 1;
 
@@ -397,6 +403,39 @@ export function lootTierProgress(tier, owned = []) {
   return { held, total: all.length, complete: all.length > 0 && held >= all.length };
 }
 
+/**
+ * What a duplicate pays back: the item's price, but never more than the box
+ * cost.
+ *
+ * ── WHY THE CAP EXISTS, AND WHAT IT COST ────────────────────────────────────
+ *
+ * A duplicate is the ONLY outcome that pays coins, and it is also the only one
+ * that names nothing in the write: the inventory does not change, so the
+ * Firestore rule has no id to price. Pricing it would need the 199-entry
+ * shopItemPrices() map, which has already pushed the loot path past
+ * Firestore's 1000-expression ceiling once and broke every item grant in the
+ * game. There is no check available on that write. There is only a bound.
+ *
+ * With the refund uncapped the honest bound was "no more than the dearest
+ * reward any box can pay" — 3,000,000 — and that is not a bound on a REFUND at
+ * all, it is a licence. A crafted write that advanced `lootOpens` by one, set
+ * `lootLastOpenAt` to the server clock, granted nothing and added 3,000,000
+ * coins satisfied it, once every three seconds, out of a browser console.
+ *
+ * Capping the refund at the price makes "a paid open never pays out more than
+ * it cost" true of the GAME, which lets the rule say `dCoins <= 0` and be
+ * right. The cost is real and worth stating: on a tier you have completed —
+ * the only state that still produces a duplicate at all, since reachUpItems
+ * hands over a missing item otherwise — a lucky duplicate used to be able to
+ * come back worth more than the box. It no longer can. In exchange a loot box
+ * is no longer a coin faucet of any size.
+ *
+ * A free box is unaffected in shape: it costs a counter rather than coins, so
+ * the same capped figure is a straight payout, bounded by this and by the
+ * counter that only a challenge claim can raise.
+ */
+export const duplicateRefund = (tier, item) => Math.min(item.price, tier.price);
+
 /** The cheapest thing a box may ever hand out, for the last-resort path in
  *  rollLootBox. Ties included, so the pick stays a pick. */
 export function cheapestLootItems() {
@@ -516,7 +555,7 @@ export function rollLootBox(tier, inventory = [], rand = Math.random) {
       // from — still reads true of this one.
       return { kind: 'item', item: better, coins: 0, value: better.price };
     }
-    return { kind: 'duplicate', item, coins: item.price, value };
+    return { kind: 'duplicate', item, coins: duplicateRefund(tier, item), value };
   }
   return { kind: 'item', item, coins: 0, value };
 }

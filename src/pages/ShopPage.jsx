@@ -678,8 +678,8 @@ export default function ShopPage() {
           title={`Open a ${lootConfirm.name}?`}
           message={(lootTierProgress(lootConfirm, inventory).complete
             ? `You already own all ${lootTierProgress(lootConfirm, inventory).total} items this box can give, so `
-              + `this one WILL be a duplicate — sold back at its shop price, which is usually less `
-              + `than the box costs. A dearer box has things you're missing. `
+              + `this one WILL be a duplicate — sold back at its shop price, never more than the `
+              + `box costs. A dearer box has things you're missing. `
             : '')
             + `${lootConfirm.free ? 'Won from a challenge — free to open.' : `${lootConfirm.price.toLocaleString()} coins for one box.`} The reward is `
             + `anywhere from ${lootConfirm.min.toLocaleString()} to `

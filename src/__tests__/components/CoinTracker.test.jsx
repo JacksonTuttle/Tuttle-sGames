@@ -249,7 +249,7 @@ describe('the gambling ledger check', () => {
     render(<CoinTracker />);
     fireEvent.click(screen.getByText('Check the gambling ledger'));
     return waitFor(() => {
-      expect(body()).toMatch(/Slots, Craps, Roulette only/i);
+      expect(body()).toMatch(/Slots, Craps, Roulette, Blackjack only/i);
       expect(body()).toMatch(/golf/i);
       expect(body()).toMatch(/marketplace/i);
     });

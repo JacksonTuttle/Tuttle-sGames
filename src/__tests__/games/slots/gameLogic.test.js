@@ -1012,16 +1012,37 @@ describe('the security rules agree on every jackpot number', () => {
   });
 
   it('AGREES ON THE CEILING', () => {
-    expect(rules).toContain(`request.resource.data.get('amount', 0) <= ${JACKPOT_CAP}`);
+    expect(rules).toContain(`grown <= ${JACKPOT_CAP}`);
+    expect(rules).toContain(`request.resource.data.get('amount', 0) == ${JACKPOT_CAP}`);
   });
 
-  it('keeps every growth step a multiple of what the rule allows', () => {
-    // The rule requires each catch-up to be a whole multiple of 25,000, so a
-    // per-day growth that is not would be refused every single day — silently,
-    // leaving the pot frozen for ever.
-    const step = /amount', 0\)\) % (\d+) == 0/.exec(rules);
+  it('AGREES ON THE GROWTH STEP EXACTLY', () => {
+    // The rule demands the new amount be exactly the old one plus this figure.
+    // A drift is not a slower pot — it is every growth write refused for ever,
+    // silently, inside the catch in growSlotsJackpotIfNeeded.
+    const step = /let grown = now \+ (\d+);/.exec(rules);
     expect(step, 'could not find the growth-step rule').toBeTruthy();
-    expect(JACKPOT_GROWTH_PER_DAY % Number(step[1])).toBe(0);
+    expect(Number(step[1])).toBe(JACKPOT_GROWTH_PER_DAY);
+  });
+
+  it('PINS THE POT’S DATE TO THE SERVER’S CLOCK, NOT THE WRITER’S', () => {
+    // THE HOLE THIS IS HERE FOR. Growth used to need only a bigger amount, a
+    // step that was a multiple of 25,000, and a `lastGrowthDate` lexically
+    // greater than the stored one — all three supplied by the writer. So one
+    // write took the pot from 1,000,000 to its 25,000,000 ceiling, and the
+    // grand-win clause then paid it out honestly, because the pot really was
+    // that big. Rate-limited to one win a second.
+    //
+    // Asserted over the pot's own match block rather than the whole file, so
+    // an isTodayish() somewhere else in the rules cannot satisfy it.
+    const from = rules.indexOf('match /slotsJackpot/state');
+    const block = rules.slice(from, rules.indexOf('\n    }', from));
+    expect(from, 'the pot block is not in firestore.rules').toBeGreaterThan(-1);
+    const pins = block.match(/isTodayish\(request\.resource\.data\.get\('lastGrowthDate', ''\)\)/g);
+    // BOTH the create and the update clause. The reset branch inside update
+    // never checked the date either, which let anyone stamp '9999-99-99' and
+    // freeze the pot's growth permanently — no real date would ever beat it.
+    expect(pins, 'the pot accepts a date its writer chose').toHaveLength(2);
   });
 
   it('can actually reach its ceiling in a sane amount of time', () => {

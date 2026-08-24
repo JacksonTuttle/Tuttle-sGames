@@ -5,9 +5,9 @@
  * every one of these paths runs on a player's phone and a refused write is
  * silent. The two ways that bites:
  *
- *   A GROWTH STEP THE RULE REFUSES freezes the pot for ever, invisibly. Every
- *   step has to be a whole multiple of 25,000, and nothing about a wrong number
- *   would look wrong — the pot simply never moves again.
+ *   A GROWTH STEP THE RULE REFUSES freezes the pot for ever, invisibly. The
+ *   step has to be EXACTLY the figure firestore.rules hardcodes, and nothing
+ *   about a wrong number would look wrong — the pot simply never moves again.
  *
  *   A POT BELOW THE BASE stays below it. Raising JACKPOT_BASE does nothing to a
  *   pot that is already live, because growth only ever adds to what is stored:
@@ -16,6 +16,7 @@
  *   it got there.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import fs from 'node:fs';
 
 const h = vi.hoisted(() => ({ doc: null, writes: [] }));
 
@@ -45,8 +46,15 @@ beforeEach(() => { h.doc = null; h.writes = []; });
 const lastWrite = () => h.writes[h.writes.length - 1];
 
 describe('the growth rate the rule will actually accept', () => {
-  it('IS A WHOLE MULTIPLE OF THE RULE’S STEP, or the pot freezes silently', () => {
-    expect(JACKPOT_GROWTH_PER_DAY % 25000).toBe(0);
+  it('IS THE EXACT STEP THE RULE HARDCODES, or the pot freezes silently', () => {
+    // The rule cannot import this constant, so it carries its own copy and
+    // demands the new amount be exactly the old one plus it. A drift here is
+    // not a smaller payout — it is every growth write refused, for ever,
+    // inside the catch in growSlotsJackpotIfNeeded, with nothing on screen.
+    const rules = fs.readFileSync('firestore.rules', 'utf8');
+    const step = /let grown = now \+ (\d+);/.exec(rules);
+    expect(step, 'could not find the growth step in firestore.rules').toBeTruthy();
+    expect(Number(step[1])).toBe(JACKPOT_GROWTH_PER_DAY);
     expect(JACKPOT_GROWTH_PER_DAY).toBeGreaterThan(0);
   });
 
@@ -69,10 +77,20 @@ describe('catching the pot up', () => {
     expect(lastWrite().data.amount).toBe(2000000 + JACKPOT_GROWTH_PER_DAY);
   });
 
-  it('catches up several missed days in one write', async () => {
+  it('ADDS ONE DAY’S GROWTH NO MATTER HOW MANY DAYS WERE MISSED', async () => {
+    // It used to multiply by the days between the stored date and today, and
+    // that arithmetic was the exploit: the stored date is a string on a
+    // document every player may write, so "I last grew in 1970" was a legal
+    // claim and one write took the pot from base to its ceiling. Winning it
+    // straight afterwards was then an honest write, because the payout really
+    // did match the live pot.
+    //
+    // The rule now pins the date to the server's day, so the pot moves at most
+    // once a day and the catch-up has nothing left to do. THE COST IS REAL and
+    // is the thing this test is really pinning: five missed days pay one.
     h.doc = { amount: 2000000, lastGrowthDate: '2026-06-05' };
     await growSlotsJackpotIfNeeded();
-    expect(lastWrite().data.amount).toBe(2000000 + JACKPOT_GROWTH_PER_DAY * 5);
+    expect(lastWrite().data.amount).toBe(2000000 + JACKPOT_GROWTH_PER_DAY);
   });
 
   it('never grows past the ceiling', async () => {

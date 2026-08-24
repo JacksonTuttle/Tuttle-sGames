@@ -14,11 +14,13 @@ import { useMyPhotoURL } from '../../../hooks/useMyPhotoURL';
 import { setActiveGame, clearActiveGame } from '../../../utils/friends';
 import { playTurnChime, playBJWinSound, playBJLoseSound, playCardDrawSound } from '../../../utils/sound';
 import { logCoins } from '../../../utils/coinLog';
+import { gambDayNumber } from '../../../utils/gamblingLedger';
+import { settleRoundPayouts } from './utils/settle';
 import {
   createInitialTable, dealRound, applyPlayerAction, advanceAfterAction,
   runDealerTurn, startBettingPhase, sitDown, standUp, placeBet, handValue,
   placeInsurance, resolveInsurancePhase, joinQueue, leaveQueue, sweepStaleSeats,
-  bustLossForSeat, stakeForSeat, chipPiles, BET_DENOMINATIONS, NUM_SEATS, seatsToSettle,
+  bustLossForSeat, stakeForSeat, chipPiles, BET_DENOMINATIONS, NUM_SEATS,
 } from './utils/gameLogic';
 import '../golf/css/Golf.css';
 import './css/Blackjack.css';
@@ -44,10 +46,23 @@ async function settleBustedHand(uid, roundNumber, totalOwed) {
     const prevPaid = data.bjBustRound === roundNumber ? (data.bjBustPaid || 0) : 0;
     const delta = totalOwed - prevPaid;
     if (delta <= 0) return;
+    // THE LEDGER TAKES THE LOSS TOO, NOT ONLY THE WINS.
+    //
+    // Blackjack now runs through the same daily gambling ledger as Craps,
+    // Roulette and Slots — a running net that a day's winnings cannot climb
+    // past however many writes are sent. A ledger that saw only the payouts
+    // would count a busted round as a break-even one (the round settlement
+    // adds this deduction straight back, so its own delta is zero), and an
+    // honest player's real losses would stop offsetting their wins. Their
+    // daily cap would then bite hours early, on a session they were losing.
+    const today = gambDayNumber();
+    const sameDay = data.gambDay === today;
     await updateDoc(userRef, {
       coins: increment(-delta),
       bjBustRound: roundNumber,
       bjBustPaid: totalOwed,
+      gambDay: today,
+      gambNet: sameDay ? increment(-delta) : -delta,
     });
   } catch { /* ignore — the full round settlement will still catch this eventually */ }
 }
@@ -203,8 +218,15 @@ export default function BlackjackTable() {
 
   // ── PHASE TRANSITION TICK (any client can drive the table forward) ──────────
   const tick = useCallback(async () => {
+    // The round whose payouts still have to be written, if this tick is the one
+    // that closes a round. Reset inside the callback rather than outside it
+    // because Firestore RE-RUNS the callback on contention — a value left over
+    // from an attempt that lost the race would settle a round this client did
+    // not actually close.
+    let toSettle = null;
     try {
       await runTransaction(db, async tx => {
+        toSettle = null;
         const snap = await tx.get(TABLE_REF);
         if (!snap.exists()) return;
         const t = snap.data();
@@ -244,32 +266,35 @@ export default function BlackjackTable() {
 
         if (t.phase === 'payout') {
           if (time < t.payoutEndsAt) return;
-          const humanSeats = seatsToSettle(t.seats);
-          const userSnaps = [];
-          for (const seat of humanSeats) {
-            const userRef = doc(db, 'users', seat.uid);
-            userSnaps.push({ seat, userRef, snap: await tx.get(userRef) });
-          }
-          for (const { seat, userRef, snap: us } of userSnaps) {
-            if (us.exists() && us.data().bjLastSettledRound === t.roundNumber) continue; // already paid
-            const current = us.exists() && typeof us.data().coins === 'number' ? us.data().coins : STARTING_COINS;
-            // Any busted-hand loss already deducted instantly this round
-            // (see settleBustedHand) is added back in here — lastNetChange
-            // still includes that hand's full -bet, so this cancels the
-            // portion already applied and leaves only what's still owed.
-            const alreadyBustPaid = us.exists() && us.data().bjBustRound === t.roundNumber ? (us.data().bjBustPaid || 0) : 0;
-            tx.set(userRef, {
-              coins: Math.max(0, current + seat.lastNetChange + alreadyBustPaid),
-              bjLastSettledRound: t.roundNumber,
-            }, { merge: true });
-          }
+          // THE PAYOUTS DELIBERATELY DO NOT HAPPEN IN HERE ANY MORE.
+          //
+          // They used to: every seat's balance and the table's next phase, one
+          // transaction, all or nothing. That is the tidiest arrangement right
+          // up to the moment one player's write is refused, and then it is the
+          // worst one — the whole transaction fails, the table never leaves
+          // 'payout', and this function treats the failure as ordinary
+          // contention and retries it every second for ever. One person's
+          // write stops the table for everybody, which has happened here
+          // before and is now likelier: the daily gambling ledger can refuse
+          // an honest player who has won a lot today, and a third party is no
+          // longer allowed to write a LOSS onto somebody else's balance.
+          //
+          // So the seats are settled one at a time outside the transaction
+          // (see settleRoundPayouts) and the table advances in here regardless.
+          // Nothing is lost by giving up the atomicity: `bjLastSettledRound`
+          // is what stops a round paying twice, and it is written in the same
+          // write as the coins.
+          toSettle = t;
           tx.set(TABLE_REF, startBettingPhase(t));
         }
       });
+      // Outside the transaction, and only once the table has actually moved on
+      // — so a settlement that is refused cannot cost anyone the next round.
+      if (toSettle) await settleRoundPayouts(toSettle.seats, toSettle.roundNumber, myUid);
     } catch {
       // contention with another client — ignore, will retry next tick
     }
-  }, []);
+  }, [myUid]);
 
   useEffect(() => {
     const id = setInterval(tick, 1000);
@@ -561,11 +586,12 @@ export default function BlackjackTable() {
     }
     // The casino tracker's line for this round.
     //
-    // It is NOT counted against the daily gambling ledger, and that is not an
-    // oversight: a Blackjack round settles through tick()'s payout
-    // transaction, which writes `coins` and `bjLastSettledRound` and never
-    // touches `gambNet`. casinoLog.js decides that from the game name, so
-    // there is nothing to remember here — see LEDGER_GAMES.
+    // It IS counted against the daily gambling ledger now. It used to be the
+    // one casino game that was not, and that is exactly why it was the one
+    // that could be compounded into billions — the per-write bound scales with
+    // the balance, so each win raises the next allowed win. settleRoundPayouts
+    // and settleBustedHand both write `gambDay`/`gambNet` now; casinoLog.js
+    // decides that from the game name, so LEDGER_GAMES has to agree.
     //
     // Logged from the PLAYER'S own
     // client rather than from tick()'s payout transaction, because that

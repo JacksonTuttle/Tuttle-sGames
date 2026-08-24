@@ -344,7 +344,7 @@ describe('rollLootBox', () => {
     expect(found.item.price).toBeLessThanOrEqual(found.value);
   });
 
-  it('sells a duplicate back at the ITEM price, not the box price', () => {
+  it('sells a duplicate back at the ITEM price when that is under the box price', () => {
     // The exact case asked for: 50,000 box, a 25,000 item you already own,
     // 25,000 back — not 50,000.
     const owned = SHOP_ITEMS.map(i => i.id);
@@ -352,24 +352,47 @@ describe('rollLootBox', () => {
     let dupe = null;
     for (let i = 0; i < 2000 && !dupe; i++) {
       const r = rollLootBox(byId.loot_legendary, owned, rand);
-      if (r.kind === 'duplicate') dupe = r;
+      if (r.kind === 'duplicate' && r.item.price < byId.loot_legendary.price) dupe = r;
     }
-    expect(dupe, 'no duplicate in 2000 boxes with a full inventory').toBeTruthy();
+    expect(dupe, 'no under-price duplicate in 2000 boxes with a full inventory').toBeTruthy();
     expect(dupe.coins).toBe(dupe.item.price);
     expect(dupe.coins).not.toBe(byId.loot_legendary.price);
   });
 
-  it('never refunds a duplicate for more than the value rolled', () => {
-    // The back-door money printer. Run every tier against a full inventory.
+  it('NEVER PAYS A PAID OPEN BACK MORE THAN THE BOX COST', () => {
+    // THE SECURITY INVARIANT, and the one the Firestore rule is standing on.
+    //
+    // A duplicate is the only outcome that moves coins and the only one that
+    // names nothing in the write — the inventory does not change, so there is
+    // no id for a rule to price, and pricing it would need the 199-entry
+    // shopItemPrices() map that has already taken this path past Firestore's
+    // 1000-expression ceiling once. The rule therefore cannot check the
+    // payout; it can only say `dCoins <= 0`, and that is only TRUE because of
+    // the cap asserted here. Break duplicateRefund and the rule starts
+    // refusing honest opens; widen it and the rule starts permitting a faucet.
+    //
+    // Run against a full inventory, which is the only state a duplicate can
+    // happen in at all, and over every tier — the Eternal box is the one that
+    // mattered, since its ceiling (3,000,000) is twice its price.
     const owned = SHOP_ITEMS.map(i => i.id);
     const rand = seeded(13);
+    let sawOverpricedItem = false;
     for (const tier of LOOT_TIERS) {
       for (let i = 0; i < 5000; i++) {
         const r = rollLootBox(tier, owned, rand);
+        expect(r.coins, `${tier.id} paid ${r.coins} on a ${tier.price} box`)
+          .toBeLessThanOrEqual(tier.price);
         expect(r.coins, `${tier.id} paid ${r.coins} on a roll of ${r.value}`)
           .toBeLessThanOrEqual(r.value);
+        if (r.kind === 'duplicate' && r.item.price > tier.price) sawOverpricedItem = true;
       }
     }
+    // WITHOUT THIS THE TEST ABOVE IS DECORATION. If no duplicate in the whole
+    // run ever landed on an item dearer than its box, the cap was never
+    // exercised and `coins <= tier.price` was true of the uncapped code too.
+    expect(sawOverpricedItem,
+      'no run ever rolled a duplicate worth more than its box — the cap was never tested')
+      .toBe(true);
   });
 
   it('still loses money over a long run against a full inventory', () => {
@@ -395,36 +418,77 @@ describe('firestore.rules agreement', () => {
   // Bounded to the function's OWN body. It used to run to the next comment
   // banner, which swept in neighbouring functions — so an assertion about
   // what this function does not contain could be satisfied by a different one.
-  const fn = (() => {
-    const from = rules.indexOf('function isValidLootBoxOpen');
+  const body = (name) => {
+    const from = rules.indexOf(`function ${name}(`);
+    expect(from, `${name} is not in firestore.rules at all`).toBeGreaterThan(-1);
     return rules.slice(from, rules.indexOf('\n    }', from));
-  })();
+  };
+  const fn = body('isValidLootBoxOpen');
+  const shape = body('isValidLootBoxShape');
+  const free = body('isValidFreeBoxOpen');
 
-  it('bounds a single open by what the dearest box costs and pays', () => {
+  it('LETS A PAID OPEN MOVE COINS ONE WAY ONLY — DOWN', () => {
+    // THE HOLE THIS IS HERE FOR. The ceiling used to be MAX_LOOT_REWARD —
+    // 3,000,000, the dearest thing a box can PAY — sitting next to a floor of
+    // MAX_LOOT_PRICE with nothing requiring the two to be related and nothing
+    // requiring an item to be granted at all. A bare updateDoc bumping
+    // lootOpens by one, stamping lootLastOpenAt and adding 3,000,000 coins
+    // satisfied every clause, once every three seconds, granting nothing.
+    //
+    // A duplicate now refunds at most the box price (see duplicateRefund), so
+    // "an open never pays out more than it cost" is true of the game and the
+    // rule can say so. Asserted as `<= 0` and NOT as "some number", because
+    // any positive ceiling here is a faucet whose size is an implementation
+    // detail.
     expect(fn).toContain(`dCoins >= -${MAX_LOOT_PRICE}`);
-    expect(fn).toContain(`dCoins <= ${MAX_LOOT_REWARD}`);
+    expect(fn).toContain('dCoins <= 0');
+    expect(fn, 'a paid open may not pay out at all')
+      .not.toMatch(/dCoins <= [1-9]/);
+  });
+
+  it('LETS A FREE OPEN MOVE COINS ONE WAY ONLY — UP, AND ONLY TO A BOX PRICE', () => {
+    // The mirror image, and the reason the two are separate functions: the
+    // free clause used to layer `coins >= before` ON TOP of the paid clause's
+    // range, so a forged free open got the widest of both — up to 3,000,000
+    // for a counter it may not even have spent honestly.
+    expect(free).toContain('dCoins >= 0');
+    // The dearest box a challenge hands out is Legendary. Read from the
+    // catalogue rather than typed, so re-pricing a box that a challenge can
+    // give fails here instead of silently widening the rule.
+    const dearestFree = Math.max(...['loot_uncommon', 'loot_rare', 'loot_legendary']
+      .map(id => byId[id].price));
+    expect(free).toContain(`dCoins <= ${dearestFree}`);
+    expect(free).toContain('spent == 1');
   });
 
   it('counts each open, so one write is one box', () => {
-    expect(fn).toContain("after.get('lootOpens', 0) == before.get('lootOpens', 0) + 1");
+    expect(shape).toContain("after.get('lootOpens', 0) == before.get('lootOpens', 0) + 1");
   });
 
   it('rate-limits off server time, not a client clock', () => {
-    expect(fn).toContain('request.time ==');
-    expect(fn).toContain("duration.value(3, 's')");
+    expect(shape).toContain('request.time ==');
+    expect(shape).toContain("duration.value(3, 's')");
+  });
+
+  it('APPLIES THE SHARED SHAPE TO BOTH KINDS OF OPEN', () => {
+    // Splitting the coin bounds out is only safe if the free path still gets
+    // the counter, the cooldown and the one-new-item rule. Dropping the call
+    // from either would leave that path with a coin bound and nothing else.
+    expect(fn).toContain('isValidLootBoxShape(before, after)');
+    expect(free).toContain('isValidLootBoxShape(before, after)');
   });
 
   it('lets at most one unowned item in, nothing out, and never a God half', () => {
-    expect(fn).toContain('newInv.hasAll(oldInv)');
-    expect(fn).toContain('!(newInv[newInv.size() - 1] in oldInv)');
+    expect(shape).toContain('newInv.hasAll(oldInv)');
+    expect(shape).toContain('!(newInv[newInv.size() - 1] in oldInv)');
     // It used to also require the id to be in shopItemPrices(). That map is
     // 199 entries rebuilt on every touch, and adding the Mythic and Eternal
     // cosmetics to it took this path past Firestore's 1000-expression
     // ceiling — every item grant started being refused. It bought little
     // anyway: it proved an id was real, not that this roll could have
     // produced it. The one thing worth keeping from it is cheap on its own.
-    expect(fn).not.toContain('in shopItemPrices()');
-    expect(fn).toContain('!(newInv[newInv.size() - 1] in godIds())');
+    expect(shape).not.toContain('in shopItemPrices()');
+    expect(shape).toContain('!(newInv[newInv.size() - 1] in godIds())');
   });
 
   it('protects the counter and the cooldown stamp', () => {

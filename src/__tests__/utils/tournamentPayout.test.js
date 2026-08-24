@@ -49,6 +49,7 @@ vi.mock('firebase/firestore', () => ({
 }));
 
 const store = await import('../../utils/golfTournamentStore');
+const { gambDayNumber } = await import('../../utils/gamblingLedger');
 const T = await import('../../utils/golfTournament');
 
 /** A card in the shape postRound writes. */
@@ -86,6 +87,11 @@ const roundField = (tournament, round, uids) => {
 };
 
 const paid = () => h.writes.reduce((sum, w) => sum + (w.coins?.__inc || 0), 0);
+/** What plNet should read on each of `writes`, in order: the running total. */
+const runningTotal = (writes) => {
+  let sum = 0;
+  return writes.map(w => { sum += w.coins?.__inc || 0; return sum; });
+};
 const marks = () => h.writes.map(w => w.tourPlacementsThrough);
 
 beforeEach(() => {
@@ -149,6 +155,72 @@ describe('who gets paid, and when', () => {
     const credits = h.writes.map(w => w.coins?.__inc || 0).filter(n => n > 0);
     expect(credits.length, 'two tournaments were paid in one write').toBe(2);
     for (const c of credits) expect(c).toBeLessThanOrEqual(260000);
+  });
+
+  // ── THE DAILY PLACEMENT LEDGER, ACROSS SEVERAL WRITES IN ONE VISIT ────────
+  //
+  // The watermark stops a tournament being paid twice. It used to be checked
+  // as `after > before` on a string, and "2026-08-21a" sorts above
+  // "2026-08-21" — so the same prize paid again on every write, without limit.
+  // The rule now pins the mark to a real date no later than the server's
+  // today, which makes that walk finite, and adds a running daily total, which
+  // makes it slow.
+  //
+  // THE PART THAT IS EASY TO GET WRONG IS HERE, not in the rule. This settle
+  // writes SEVERAL times in one visit, and the rule wants `plNet` to land on
+  // exactly the prior net plus what each write pays. Computing every write
+  // from the snapshot read at the top would report a total already stale by
+  // one prize — and the refusal is silent, inside the catch this whole
+  // function is wrapped in, so it would look like a player who just stopped
+  // being paid.
+  it('CARRIES THE LEDGER FORWARD ACROSS EVERY WRITE IN ONE VISIT', async () => {
+    field(T.KICKOFF, [['me', 50], ['b', 52]]);
+    field(T.addDays(T.KICKOFF, 3), [['me', 50], ['b', 52]]);
+    await store.settleTournamentPrizes('me', T.addDays(T.KICKOFF, 6));
+    const paying = h.writes.filter(w => (w.coins?.__inc || 0) > 0);
+    expect(paying.length, 'expected two separate prize writes').toBe(2);
+    // THE RULE'S OWN INVARIANT, asserted as arithmetic rather than as two
+    // hardcoded figures: each write's plNet is the running total INCLUDING
+    // itself. Typed numbers here would pin the prize table rather than the
+    // ledger, and would go stale the next time a prize moved.
+    expect(paying.map(w => w.plNet)).toEqual(runningTotal(paying));
+    expect(paying[1].plNet, 'the second write repeated the first total')
+      .toBeGreaterThan(paying[0].plNet);
+    for (const w of paying) expect(w.plDay).toBe(gambDayNumber());
+  });
+
+  it('STARTS FROM A TOTAL ALREADY ON THE DOCUMENT', async () => {
+    h.user = { plDay: gambDayNumber(), plNet: 40000 };
+    field(T.KICKOFF, [['me', 50], ['b', 52]]);
+    await store.settleTournamentPrizes('me', DAY_AFTER);
+    const owed = h.writes[0].coins.__inc;
+    expect(owed, 'the fixture paid nothing, so the check below is vacuous')
+      .toBeGreaterThan(0);
+    expect(h.writes[0].plNet, 'an earlier settle today was overwritten')
+      .toBe(40000 + owed);
+  });
+
+  it('does not carry yesterday’s total into today', async () => {
+    // Carrying it would mean a player who won a lot yesterday starts today at
+    // the ceiling and is refused their first honest prize — silently.
+    h.user = { plDay: gambDayNumber() - 1, plNet: 900000 };
+    field(T.KICKOFF, [['me', 50], ['b', 52]]);
+    await store.settleTournamentPrizes('me', DAY_AFTER);
+    expect(h.writes[0].plNet).toBe(h.writes[0].coins.__inc);
+  });
+
+  it('WRITES THE LEDGER ON THE TAIL THAT PAYS NOTHING', async () => {
+    // The rule checks the ledger on every branch carrying a watermark, so the
+    // no-coins write that moves the mark past finished tournaments still has
+    // to carry it. Without it that write is refused — and the same finished
+    // tournaments are re-read on every visit, forever, which is the exact bug
+    // the tail write was added to fix.
+    field(T.KICKOFF, [['a', 50], ['b', 52], ['me', 80], ['d', 82]]);
+    await store.settleTournamentPrizes('me', DAY_AFTER);
+    expect(h.writes).toHaveLength(1);
+    expect(h.writes[0].coins).toEqual({ __inc: 0 });
+    expect(h.writes[0].plDay, 'the tail write left the ledger off').toBe(gambDayNumber());
+    expect(h.writes[0].plNet).toBe(0);
   });
 
   it('DOES NOT PAY A TOURNAMENT ALREADY SETTLED', async () => {

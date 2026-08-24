@@ -38,6 +38,7 @@ import {
 import { db } from '../firebase';
 import { isGuest } from './guest';
 import { logCoins } from './coinLog';
+import { placementLedgerFields } from './placementLedger';
 import { todayDateStr } from './dailyGolf';
 import {
   tournamentIdFor, roundOn, attemptsFor, qualifiersFrom, resultFor, prizeForPlayer,
@@ -395,6 +396,13 @@ export async function settleTournamentPrizes(uid, today = todayStr()) {
 
     // What the watermark on the document actually says, as this goes along.
     let writtenThrough = through;
+    // THE DAILY PLACEMENT LEDGER, carried along the same way and for the same
+    // reason. This loop can write SEVERAL times in one visit, and the rule
+    // wants `plNet` to land on exactly the prior net plus what this write
+    // pays — so a second write computed from the snapshot read at the top
+    // would report a total that is already stale by one prize, and be refused.
+    // See placementLedger.js for what the ceiling is holding back.
+    let ledger = placementLedgerFields(snap.exists() ? snap.data() : null, 0);
     // The newest tournament this visit actually finished with. NOT
     // pending[last] any more: the running one may still owe this player a
     // championship, and the mark must never move past a prize.
@@ -410,9 +418,11 @@ export async function settleTournamentPrizes(uid, today = todayStr()) {
       settledThrough = id;
       const owed = prizeForPlayer(uid, result);
       if (owed > 0) {
+        ledger = placementLedgerFields(ledger, owed);
         await updateDoc(userRef, {
           coins: increment(owed),
           tourPlacementsThrough: id,
+          ...ledger,
         });
         const won = result.winner?.uid === uid;
         const second = !won && result.runnerUp?.uid === uid;
@@ -448,7 +458,15 @@ export async function settleTournamentPrizes(uid, today = todayStr()) {
      * that broke out of the loop above still owes this player something.
      */
     if (settledThrough && writtenThrough !== settledThrough) {
-      await updateDoc(userRef, { coins: increment(0), tourPlacementsThrough: settledThrough });
+      // Nothing is paid here, and the ledger fields still have to be written:
+      // the rule checks them on every branch that carries a watermark, so
+      // leaving them off turns a harmless no-op into a refusal — and a refused
+      // write here means the tail is read again on every visit, forever.
+      await updateDoc(userRef, {
+        coins: increment(0),
+        tourPlacementsThrough: settledThrough,
+        ...placementLedgerFields(ledger, 0),
+      });
     }
 
     return earned.coins > 0 ? earned : null;

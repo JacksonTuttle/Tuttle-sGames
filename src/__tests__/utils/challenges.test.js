@@ -511,10 +511,17 @@ describe('firestore.rules', () => {
   });
 
   it('lets a free box be opened without letting coins go down', () => {
+    // It used to layer `coins >= before` on top of isValidLootBoxOpen, which
+    // meant it inherited that clause's ceiling as well as its floor — and
+    // that ceiling was the dearest REWARD any box can pay (3,000,000) rather
+    // than anything to do with a free box. The two now carry their own coin
+    // bounds and share only the SHAPE: one box, one open, one new item.
     const fn = rules.slice(rules.indexOf('function isValidFreeBoxOpen'));
-    expect(fn.slice(0, 900)).toContain('isValidLootBoxOpen(before, after)');
-    expect(fn.slice(0, 900)).toContain("after.get('coins', 100) >= before.get('coins', 100)");
+    expect(fn.slice(0, 900)).toContain('isValidLootBoxShape(before, after)');
+    expect(fn.slice(0, 900)).toContain('dCoins >= 0');
     expect(fn.slice(0, 900)).toContain('spent == 1');
+    expect(fn.slice(0, 900), 'a free box may not inherit the paid clause')
+      .not.toContain('isValidLootBoxOpen(before, after)');
   });
 
   it('keeps the challenge collections readable by all and writable by admins', () => {

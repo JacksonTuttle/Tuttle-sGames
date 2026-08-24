@@ -207,11 +207,18 @@ describe('the one check that is not self-reported', () => {
     expect(out[0]).toMatchObject({ name: 'Ann', ledger: 400000, logged: -100, gap: 400100 });
   });
 
-  it('counts ONLY the three sources that write the ledger', () => {
+  it('counts ONLY the sources that write the ledger', () => {
     // Everything else moves coins by another path. Counting golf or a daily
     // bonus here would flag every player who did anything but gamble.
-    expect(log.LEDGER_SOURCES).toEqual(['slots', 'craps', 'roulette']);
-    const out = log.reconcile([user({ gambNet: 0 })], [
+    //
+    // BLACKJACK JOINED THE LIST. It was the one casino game not on the daily
+    // gambling ledger, which is exactly why it was the one whose payout could
+    // be compounded — the per-write bound scales with the balance, so each win
+    // raises the next allowed win. Now that its settlements write `gambNet`,
+    // leaving it off here would report every honest Blackjack player as a
+    // discrepancy on the tracker.
+    expect(log.LEDGER_SOURCES).toEqual(['slots', 'craps', 'roulette', 'blackjack']);
+    const out = log.reconcile([user({ gambNet: -500 })], [
       line({ uid: 'u1', source: 'golf', amount: 450 }),
       line({ uid: 'u1', source: 'dailyBonus', amount: 100 }),
       line({ uid: 'u1', source: 'blackjack', amount: -500 }),
@@ -220,6 +227,17 @@ describe('the one check that is not self-reported', () => {
       line({ uid: 'u1', source: 'marketSale', amount: 90000 }),
     ]);
     expect(out).toEqual([]);
+  });
+
+  it('FLAGS A BLACKJACK LEDGER THAT DOES NOT MATCH THE HANDS LOGGED', () => {
+    // The other half of the line above: adding blackjack to the list has to
+    // mean the check can actually SEE it, not merely that it stops
+    // complaining. A ledger showing a 400,000 win against a logged round of
+    // 500 is the shape a forged settlement leaves behind.
+    const out = log.reconcile([user({ gambNet: 400000 })], [
+      line({ uid: 'u1', source: 'blackjack', amount: 500 }),
+    ]);
+    expect(out).toHaveLength(1);
   });
 
   it('ignores players whose ledger is from another day', () => {

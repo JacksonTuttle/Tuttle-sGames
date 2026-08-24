@@ -196,5 +196,5 @@ function rewardSub(r) {
   // prefers anything you don't own, so reaching this line at all means the
   // whole reachable range is already yours — which reads as an achievement
   // rather than bad luck, and tells you the honest next step: a dearer box.
-  return `You already own everything this box can reach — ${r.item.name} refunded at its shop price. Try a dearer box.`;
+  return `You already own everything this box can reach — ${r.item.name} refunded at its shop price, up to what the box cost. Try a dearer box.`;
 }

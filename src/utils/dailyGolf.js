@@ -3,6 +3,7 @@ import { mulberry32, seedFromStr } from './seededRng';
 import { db } from '../firebase';
 import { isGuest } from './guest';
 import { GOLF_FUN_DAILY_COIN_CAP, funCoinsForHole } from '../pages/games/dailyGolf/utils/scoring';
+import { placementLedgerFields } from './placementLedger';
 import { logCoins } from './coinLog';
 
 /** Awards coins for a Par-or-better hole result on an officially-scored
@@ -156,6 +157,11 @@ async function commitPlacements({ uid, periods, throughField, fields, payouts })
       [fields.thirds]:  increment(earned.thirds),
       coins:            increment(earned.coins),
       [throughField]:   todo[todo.length - 1].period,
+      // THE DAILY PLACEMENT CEILING, in the same write as the coins because
+      // the rule checks them together. The watermark stops a period being
+      // paid twice; this stops a watermark that is being WALKED forward from
+      // paying an unbounded amount along the way. See placementLedger.js.
+      ...placementLedgerFields(snap.exists() ? snap.data() : null, earned.coins),
     });
     if (earned.coins > 0) {
       // One helper serves golf, weekly golf, the racer and Word Hunt, so the

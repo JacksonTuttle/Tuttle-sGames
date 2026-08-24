@@ -37,7 +37,25 @@ function walk(dir, out = []) {
  * function names, because the point is to catch a path nobody thought to
  * mention — including one written in a file that does not exist yet.
  */
-const WRITE_RE = /coins:\s*(increment\(|Math\.max\(|current\b)/g;
+const WRITE_RE = /coins:\s*(increment\(|Math\.max\(|current\b|[A-Za-z_$][\w$]*\.coins\b|[A-Za-z_$][\w$]*Coins\b)/g;
+
+/**
+ * WHY THE LAST TWO ALTERNATIVES ARE THERE.
+ *
+ * The pattern used to be `increment(`, `Math.max(` and `current` alone — the
+ * three shapes every coin write in the app happened to use at the time. Then
+ * the Blackjack payout was lifted out of its transaction into settle.js, where
+ * it writes a figure it has already worked out: `coins: s.coins`. That moves a
+ * balance, it is not on the exempt list, and this scanner could not see it —
+ * so the one test whose entire job is to catch an unaccounted-for faucet
+ * quietly stopped covering one.
+ *
+ * That is the failure mode this file exists for, aimed at itself: the hole is
+ * an ABSENCE, and nothing about it looks wrong. Matching a `.coins` or a
+ * `…Coins` on the right-hand side as well catches the shape it missed. Checked
+ * against the whole of src/ when it was widened: it adds exactly one site and
+ * no false positives, so it is not paid for in noise.
+ */
 
 /**
  * Writes that deliberately do NOT log, each with the reason. A file on this
@@ -46,13 +64,20 @@ const WRITE_RE = /coins:\s*(increment\(|Math\.max\(|current\b)/g;
  */
 const EXEMPT = {
   'src/pages/games/blackjack/BlackjackTable.jsx': {
-    count: 2,
-    why: 'Both are halves of a Blackjack round that is logged once, whole, from '
-       + "the player's own client. settleBustedHand pays part of a round early, and "
-       + "tick()'s payout transaction settles EVERY seat — it is run by whichever "
-       + 'client reaches the phase first, so a log there would carry another '
-       + "player's uid and the rules would refuse it. Logging either would "
-       + 'double-count the same coins.',
+    count: 1,
+    why: 'settleBustedHand, which pays part of a Blackjack round early. The '
+       + "round is logged once, whole, from the player's own client when the "
+       + 'payout phase arrives — logging the bust half here as well would '
+       + 'record the same coins twice.',
+  },
+  'src/pages/games/blackjack/utils/settle.js': {
+    count: 1,
+    why: 'The other half of the same round, and the half that CANNOT log: it '
+       + 'settles EVERY seat and is run by whichever client reaches the payout '
+       + "phase first, so a log here would carry another player's uid and the "
+       + 'rules would refuse it. It moved out of BlackjackTable.jsx when the '
+       + 'payout stopped being part of the phase-change transaction — one '
+       + 'refused write there stopped the whole table, forever.',
   },
   'src/utils/gamblingLedger.js': {
     count: 1,

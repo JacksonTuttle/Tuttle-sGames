@@ -210,18 +210,26 @@ describe('a duplicate is still possible when it is the honest answer', () => {
     expect(dupeRate(tierById('loot_rare'), owned, 300)).toBe(1);
   });
 
-  it('still refunds at the ITEM price, never above the roll', () => {
+  it('still refunds at the ITEM price, never above the roll OR THE BOX', () => {
     // The money-printer guard, re-checked on the path that can still reach a
     // duplicate — it is the one place the band walk still runs blind.
+    //
+    // The BOX price is the newer of the two ceilings and the one the security
+    // rule leans on: a duplicate is the only outcome that pays coins and the
+    // only one that names nothing in the write, so firestore.rules cannot
+    // price it and can only say `dCoins <= 0`. That is true because of this
+    // cap. See duplicateRefund.
     const owned = DROPPABLE.map(i => i.id);
     const rand = seeded(21);
     for (const tier of LOOT_TIERS) {
       for (let i = 0; i < 800; i++) {
         const r = rollLootBox(tier, owned, rand);
         if (r.kind !== 'duplicate') continue;
-        expect(r.coins).toBe(r.item.price);
+        expect(r.coins).toBe(Math.min(r.item.price, tier.price));
         expect(r.coins, `${tier.id} refunded ${r.coins} on a roll of ${r.value}`)
           .toBeLessThanOrEqual(r.value);
+        expect(r.coins, `${tier.id} refunded ${r.coins} on a ${tier.price} box`)
+          .toBeLessThanOrEqual(tier.price);
       }
     }
   });

@@ -145,8 +145,12 @@ describe('the rate-limited faucets stay rate-limited', () => {
   it('stamps every one of them with server time, never a client clock', () => {
     // A client-chosen timestamp makes the cooldown decorative — it can just
     // be set to whatever gets the write through.
+    // isValidLootBoxShape rather than isValidLootBoxOpen: the open clause was
+    // split in two when the paid and free boxes were given opposite coin
+    // bounds, and the cooldown went with the SHAPE half — which is the half
+    // both kinds of open still go through.
     for (const name of ['isValidGolfHoleCoinAward', 'isValidWordHuntRoundAward',
-      'isValidStreakUpdate', 'isValidLootBoxOpen']) {
+      'isValidStreakUpdate', 'isValidLootBoxShape']) {
       const fn = rules.slice(rules.indexOf(`function ${name}`));
       expect(fn.slice(0, 900), `${name} is not pinned to request.time`)
         .toContain('request.time ==');
