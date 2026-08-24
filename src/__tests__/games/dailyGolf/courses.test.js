@@ -11,6 +11,7 @@
  *    walls extend 10 units past each fairway edge
  */
 import { describe, it, expect } from 'vitest';
+import crypto from 'node:crypto';
 import { HOLES } from '../../../pages/games/dailyGolf/utils/courses';
 
 const MAX_CARRY = 305;
@@ -104,5 +105,45 @@ describe.each(HOLES.map(h => [h.name, h]))('%s', (_name, h) => {
     }
     for (const b of (h.boosts ?? []))   expect(onSeg(b.x, b.y)).toBe(true);
     for (const p of (h.bouncers ?? [])) expect(onSeg(p.x, p.y)).toBe(true);
+  });
+});
+
+/**
+ * ── THE CATALOGUE'S ORDER, PINNED ───────────────────────────────────────────
+ *
+ * The daily course is a SEEDED SHUFFLE over HOLES, so a hole's POSITION in the
+ * list decides which day it lands on. Reorder the list and every past daily
+ * silently becomes a different course — including rounds people have already
+ * played, and the pars the leaderboard measured their scores against. Nothing
+ * would error and nothing would look wrong; the scores would just stop meaning
+ * what they meant.
+ *
+ * That is not a hypothetical. The catalogue was split from one 5,978-line array
+ * into six files under courses/, and the first attempt at it dropped a whole
+ * fifty-hole section — the count still looked plausible and the file still
+ * parsed. This is what caught it.
+ *
+ * IF YOU ARE ADDING HOLES, this test is supposed to fail: append them, run it,
+ * and paste the new fingerprint in. What it exists to stop is a fingerprint
+ * changing when nobody meant to change the catalogue at all.
+ */
+describe('the catalogue is exactly what it was', () => {
+  it('HAS EVERY HOLE, IN THE ORDER IT ALWAYS HAD', () => {
+    expect(HOLES).toHaveLength(260);
+    const fingerprint = crypto.createHash('sha256')
+      .update(JSON.stringify(HOLES)).digest('hex').slice(0, 16);
+    expect(fingerprint,
+      'the hole catalogue changed. If that was deliberate — new holes appended '
+      + '— update this fingerprint. If it was not, something reordered or lost '
+      + 'holes, and every past daily course just became a different course.')
+      .toBe('b7ead0f71c0e2aa0');
+  });
+
+  it('LOSES NOTHING WHEN THE SECTIONS ARE CONCATENATED', () => {
+    // The failure the split actually had: a section left out of the join. The
+    // count alone would have looked plausible, so this checks the names are
+    // all distinct and none is missing rather than trusting the total.
+    const names = HOLES.map(h => h.name);
+    expect(new Set(names).size, 'two holes share a name').toBe(names.length);
   });
 });

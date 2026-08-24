@@ -57,10 +57,16 @@ const head = (s) => console.log(`\n── ${s}\n`);
  * rest of the list into a to-do.
  */
 const BY_DESIGN = {
-  'src/pages/games/dailyGolf/utils/courses.js':
-    'the hole catalogue — data, one export, split by course inside it',
+  'src/pages/games/dailyGolf/utils/courses/generated.js':
+    'hole data — one array, and its ORDER is what decides every past daily',
+  'src/pages/games/dailyGolf/utils/courses/gimmicks.js':
+    'hole data — same',
+  'src/pages/games/dailyGolf/utils/courses/expansionTwo.js':
+    'hole data — same',
+  'src/pages/games/dailyGolf/utils/courses/expansionPool.js':
+    'hole data — same',
   'src/pages/games/dailyRacer/utils/tracks.js':
-    'the track catalogue — data, same shape',
+    'the track catalogue — data, one export',
 };
 
 if (all || only('size')) {
