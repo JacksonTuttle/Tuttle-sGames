@@ -368,14 +368,19 @@ describe('the weekly course keeps its menu', () => {
 /**
  * ── THE SAME CONTROLS, FROM THE OTHER CALLER ────────────────────────────────
  *
- * The play screen is one shared component with two callers: the daily and this
- * one. `dailyGolfRenders.test.jsx` pins it from the daily side; this pins it
- * from here, and the pair is the point — a prop that only the tournament
- * passes (the round's name, the tournament save key) can be dropped in the
- * shared file while every daily test stays green.
+ * WeeklyGolfGame has two callers — the weekly board, which passes no `tour`,
+ * and the tournament, which does. This pins the play screen from the
+ * tournament side; `weeklyHistory.test.jsx` and the weekly cases exercise the
+ * other. A prop only the tournament passes (the round's name, the tournament
+ * save key) can be dropped while every weekly test stays green.
  *
- * Before the two screens were shared these 160 lines existed twice, and the
- * only thing asserted about either copy was the "Hole n/18" label.
+ * AN EARLIER VERSION OF THIS NOTE SAID THE DAILY SHARES THIS SCREEN. IT DOES
+ * NOT. DailyGolfGame carries its own copy of the ~160 lines of play-screen
+ * markup, and only the part that changes what the GAME DOES — the save and the
+ * auto-club — is shared, through makeBallPhaseHandler. So a daily test proves
+ * nothing about this screen and vice versa, which is the opposite of what that
+ * note implied and would have sent somebody looking for coverage that was
+ * never there.
  */
 describe('the tournament round keeps the play screen it shares', () => {
   it('SHOWS THE CLUB BAR AND THE SCORE STRIP HERE TOO', async () => {

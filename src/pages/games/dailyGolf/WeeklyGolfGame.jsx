@@ -29,7 +29,7 @@ import { playGolfHitSound, playGolfSplashSound, playGolfCupSound, playGolfWallSo
 import './css/DailyGolf.css';
 import { CLUBS, updateFlying, updateRolling, checkCup, autoSelectClub } from './utils/physics';
 import { windArrow, chipClass, holeYards, roundWord, coinsForDiff, shiftWeek } from './utils/scoring';
-import { saveProgress, loadProgress, clearProgress } from './utils/persistence';
+import { saveProgress, loadProgress, clearProgress, roundSaveKey } from './utils/persistence';
 import { makeBallPhaseHandler } from './utils/ballPhase';
 import { roundFinishPlan } from './utils/roundFinish';
 import Leaderboard from './components/Leaderboard';
@@ -177,9 +177,7 @@ export default function WeeklyGolfGame({ tour = null, onLeave = null }) {
   // A distinct save key per competition AND per round, so a half-finished
   // tournament round is never resumed as the weekly course or as a different
   // round — which would post eighteen holes from the wrong board.
-  const [saveKey] = useState(() => (
-    tour ? `tour_${tour.tournamentId}_r${tour.round}` : `week_${thisWeekStr()}`
-  ));
+  const [saveKey] = useState(() => roundSaveKey(tour, thisWeekStr()));
 
   /**
    * The one part of the shared play screen that changes what the game DOES —
@@ -198,9 +196,9 @@ export default function WeeklyGolfGame({ tour = null, onLeave = null }) {
     setUiDist, setClub,
     sounds: { hit: playGolfHitSound, splash: playGolfSplashSound, cup: playGolfCupSound },
   });
-  const [savedProgress, setSavedProgress] = useState(() => loadProgress(
-    tour ? `tour_${tour.tournamentId}_r${tour.round}` : `week_${thisWeekStr()}`,
-  ));
+  // The SAME key, through the same function — it was written out again here,
+  // and two copies of a key that drift apart save into a slot nothing loads.
+  const [savedProgress, setSavedProgress] = useState(() => loadProgress(saveKey));
   // How many of this round's attempts are already spent, and therefore whether
   // there is anything to play. Null until the card has been read.
   const [attemptsUsed, setAttemptsUsed] = useState(null);
