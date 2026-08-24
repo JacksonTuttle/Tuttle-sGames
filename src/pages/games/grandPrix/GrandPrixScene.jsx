@@ -16,8 +16,12 @@
 import { useRef } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
+// The track's own geometry moved into the racer's scene/ folder when that
+// file was split; the rest is still the scene component itself.
 import {
   RoadMesh, WallMeshes, EdgeLines, TrackMarkers, FinishAheadSign,
+} from '../dailyRacer/scene/trackGeometry';
+import {
   TrackEnvironment, StartGantry, Car, Explosion,
 } from '../dailyRacer/DailyRacerScene';
 import { MAX_SPEED } from './utils/physics';

@@ -91,6 +91,11 @@ describe('the name', () => {
     const files = [
       'src/pages/games/wordHunt/WordHuntGame.jsx',
       'src/pages/GamesPage.jsx',
+      // The placement labels moved out of GamesPage into their own module, and
+      // one of them is Word Hunt's. Left off this list the guard would have
+      // gone on passing over a file that no longer holds the string it is
+      // about — narrower, and green.
+      'src/utils/placementRecap.js',
       'src/pages/SettingsPage.jsx',
       'src/utils/statsView.js',
       'src/utils/statsAudit.js',
