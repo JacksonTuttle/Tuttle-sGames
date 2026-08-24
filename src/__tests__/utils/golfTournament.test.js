@@ -150,6 +150,87 @@ describe('the tournament before this one', () => {
   });
 });
 
+describe('the tournament after this one', () => {
+  // The pair to previousTournamentId, and what lets the hub be paged back
+  // through everything that has been played — which is the only way anybody
+  // looks up who won three tournaments ago.
+  const TODAY = T.addDays(T.KICKOFF, 10);     // mid-way through the fourth
+
+  it('STEPS FORWARD ONE CYCLE', () => {
+    expect(T.nextTournamentId(T.KICKOFF, TODAY)).toBe(T.addDays(T.KICKOFF, 3));
+    expect(T.nextTournamentId(T.addDays(T.KICKOFF, 3), TODAY))
+      .toBe(T.addDays(T.KICKOFF, 6));
+  });
+
+  it('WILL NOT PAGE INTO A TOURNAMENT THAT HAS NOT OPENED', () => {
+    // THE BOUND IS IN HERE RATHER THAN IN A `disabled` PROP on purpose. A
+    // tournament that has not started has no scores, and a board with no
+    // scores renders "Nobody has posted a round yet" — a sentence about a
+    // tournament that HAS happened. Paging forward past today would not look
+    // like a bug; it would look like a tournament everybody skipped.
+    const live = T.tournamentIdFor(TODAY);
+    expect(T.nextTournamentId(live, TODAY)).toBeNull();
+  });
+
+  it('stops at the live one however far in the cycle today is', () => {
+    // Checked on each day of the block rather than one, because the live
+    // tournament's id is the same on all three and an off-by-one that only
+    // bites on the last day would pass a single-day test.
+    const live = T.addDays(T.KICKOFF, 9);
+    for (let d = 0; d < T.CYCLE_DAYS; d += 1) {
+      const today = T.addDays(live, d);
+      expect(T.nextTournamentId(live, today), today).toBeNull();
+      expect(T.nextTournamentId(T.previousTournamentId(live), today), today).toBe(live);
+    }
+  });
+
+  it('WALKS BACK AND FORWARD TO THE SAME PLACE', () => {
+    // Two steps rather than one: a single step lands correctly from either
+    // direction by luck, so it cannot tell a real cycle from an off-by-one.
+    const live = T.tournamentIdFor(TODAY);
+    const back = T.previousTournamentId(T.previousTournamentId(live));
+    expect(T.nextTournamentId(T.nextTournamentId(back, TODAY), TODAY)).toBe(live);
+  });
+
+  it('answers without a date when nothing is asking about today', () => {
+    // The clamp is opt-in so the model stays usable for "what comes after
+    // this one" questions that have nothing to do with now.
+    expect(T.nextTournamentId(T.KICKOFF)).toBe(T.addDays(T.KICKOFF, 3));
+  });
+});
+
+describe('what a tournament is called on screen', () => {
+  it('NAMES THE DAYS IT RAN, not the id', () => {
+    // "2026-08-21" beside an arrow says nothing about which three days you
+    // are looking at, and once the hub pages backwards that is the only
+    // question the label has to answer.
+    expect(T.tournamentLabel('2026-08-21')).toBe('Aug 21–23');
+  });
+
+  it('COVERS EXACTLY THE DAYS THAT WERE PLAYED', () => {
+    // Three rounds, one a day — so the last day named must be the last day
+    // anybody could post, not the day the next tournament opens.
+    const id = '2026-08-21';
+    const lastPlayable = T.addDays(T.endsOn(id), -1);
+    expect(T.tournamentLabel(id)).toContain(String(Number(lastPlayable.slice(8))));
+    expect(T.roundOn(lastPlayable, id)).toBe(3);
+  });
+
+  it('SPANS A MONTH BOUNDARY without printing a smaller number after a bigger one', () => {
+    // "Aug 30–1" is not a date range anybody can read.
+    expect(T.tournamentLabel('2026-08-30')).toBe('Aug 30 – Sep 1');
+  });
+
+  it('DOES NOT SHIFT THE DATE BY A TIMEZONE', () => {
+    // The ids are UTC days and the phone is not. Built through a Date and
+    // toLocaleDateString, every label would read a day early for everybody
+    // west of Greenwich, which is this house — and the tournament somebody is
+    // reading about would be named as the one before it.
+    expect(T.tournamentLabel('2026-01-01')).toBe('Jan 1–3');
+    expect(T.tournamentLabel('2026-12-30')).toBe('Dec 30 – Jan 1');
+  });
+});
+
 describe('the courses', () => {
   it('GIVES EVERY ROUND EIGHTEEN HOLES', () => {
     for (const r of [1, 2, 3]) {

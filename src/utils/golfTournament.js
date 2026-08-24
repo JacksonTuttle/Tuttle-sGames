@@ -182,6 +182,55 @@ export function previousTournamentId(id) {
 }
 
 /**
+ * The tournament AFTER this one, or null if it has not opened yet.
+ *
+ * The pair to previousTournamentId, and it is what lets the hub be paged
+ * backwards through everything that has been played — which is the only way
+ * anybody can look up who won three tournaments ago.
+ *
+ * ── WHY THE BOUND LIVES IN HERE AND NOT IN THE SCREEN ───────────────────────
+ *
+ * A tournament that has not opened has no scores, and a board with no scores
+ * on it renders as "Nobody has posted a round yet" — which is a sentence about
+ * a tournament that HAS happened. Paging forward past today would therefore
+ * not look like a bug; it would look like an empty week, and it would say so
+ * in a tone of voice that suggests everybody skipped it. The weekly board
+ * disables its forward arrow for exactly this reason.
+ *
+ * Putting the clamp in the model rather than in a `disabled` prop means the
+ * screen cannot get it wrong, and means it is a thing a test can ask about
+ * without rendering anything.
+ */
+export function nextTournamentId(id, today) {
+  const next = addDays(id, CYCLE_DAYS);
+  return today && next > tournamentIdFor(today) ? null : next;
+}
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+                'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/**
+ * A tournament's dates, as a person would say them: "Aug 21–23".
+ *
+ * The id is the day it opened, which is the right thing to store and a poor
+ * thing to read — "2026-08-21" beside an arrow tells you nothing about which
+ * three days you are looking at, and once the hub can be paged backwards that
+ * is the only question the label has to answer.
+ *
+ * Built out of the string's own parts rather than through a Date and
+ * toLocaleDateString, because the ids are UTC days and the phone is not: the
+ * locale formatter would render `2026-08-21` as "Aug 20" for everybody west of
+ * Greenwich, which is this house.
+ */
+export function tournamentLabel(id) {
+  const last = addDays(id, CYCLE_DAYS - 1);
+  const [, m1, d1] = String(id).split('-').map(Number);
+  const [, m2, d2] = String(last).split('-').map(Number);
+  const from = `${MONTHS[m1 - 1] || '?'} ${d1}`;
+  return m1 === m2 ? `${from}–${d2}` : `${from} – ${MONTHS[m2 - 1] || '?'} ${d2}`;
+}
+
+/**
  * The rounds of a tournament as day ranges, `[startDateStr, endDateStr)`.
  *
  * Half-open on purpose: the end of one round IS the start of the next, so
