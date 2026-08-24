@@ -99,7 +99,7 @@ describe('skins draw as themselves, not as the default', () => {
   const scene = fs.readFileSync('src/pages/games/dailyRacer/DailyRacerScene.jsx', 'utf8');
   const ballTex = fs.readFileSync('src/pages/games/dailyGolf/scene/ballTexture.js', 'utf8');
   const trails = fs.readFileSync('src/pages/games/dailyGolf/scene/trailColors.js', 'utf8');
-  const burst = fs.readFileSync('src/pages/games/dailyGolf/DailyGolfScene.jsx', 'utf8');
+  const burst = fs.readFileSync('src/pages/games/dailyGolf/scene/burstLooks.js', 'utf8');
 
   it('GIVES EVERY HOLE EXPLOSION A BURST TO DRAW', () => {
     /**
