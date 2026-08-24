@@ -1,0 +1,171 @@
+# TuttlesGames — how to work in this repo
+
+A React + Vite + Firebase app of small games, played almost entirely on
+phones, by a family. Live at **tuttlesgames.com** (GitHub Pages).
+
+---
+
+## The standing rules
+
+1. **Every change goes all the way live.** Full suite → lint → bump the version
+   in `package.json` → commit → push `main` → `npm run deploy` → verify on
+   `gh-pages` → notify. `scripts/ship.mjs` does all of it; use it.
+2. **Notify on every deploy** (`PushNotification`). The owner is on a phone and
+   is not watching the terminal.
+3. **The repo is private.** The agent proxy returns 403 for tuttlesgames.com,
+   so *never* verify a deploy by fetching the site. Verify against what is
+   committed to the `gh-pages` branch — see `scripts/ship.mjs`.
+4. **Only admins give out coins.** Never add a path that mints coins to a
+   normal user.
+
+## Version numbers
+
+`major.minor.patch.build`. Bump the **patch** for a fix, the **minor** for a
+feature, and never ship without bumping — the app shows its version and the
+owner uses it to know whether a change landed on their phone.
+
+---
+
+## Two deploys, and they are not the same one
+
+```
+npm run deploy      # builds and publishes to gh-pages — the SITE
+```
+
+**`npm run deploy` does not touch Firebase.** Firestore rules ship through
+`.github/workflows/deploy-firestore-rules.yml`, which is path-filtered on
+`firestore.rules`. If a change touches the rules, **wait for that workflow to
+go green before deploying the site** — otherwise the app goes live asking for
+permissions the database has not been told to grant.
+
+---
+
+## The verification standard
+
+This repo's recurring bug is **"the model was right and the pixels were not"**,
+and its recurring test failure is **a test that passes with the fix removed**.
+Both have a required answer.
+
+### Sabotage every fix
+
+Before shipping, break the fix in the most plausible way and confirm the *right
+test* fails — not that *a* test fails. If nothing fails, the test is decoration.
+This has caught real holes on most changes in this repo.
+
+```bash
+cp src/x.js /tmp/x.bak && <break it> && npx vitest run <test> ; cp /tmp/x.bak src/x.js
+```
+
+### Watch for vacuous tests
+
+Real examples from this repo, all of which passed while the fix was deliberately
+broken:
+
+- A heading assertion satisfied by the row *below* it matching the same text.
+- "The sprite changes with tier" — satisfied by a `tier` class in the markup
+  rather than by any shape changing. **Delete the incidental difference rather
+  than working around it in the test.**
+- "The troop is still recognisable" — checked the colour was *present in the
+  markup*, which is true even when painted over. Had to measure coverage.
+- "The tower holds its bearing" — killed every troop first, which ends the raid,
+  so the code under test never ran.
+- A layout test aimed at a branch only reachable if a session is left open
+  across a tournament boundary. **Deleted it and documented why** rather than
+  leaving a passing test that proves nothing.
+
+### Look at it in a real browser
+
+jsdom has no layout engine. Anything about size, position, overflow, wrapping or
+colour must be **screenshotted**, not reasoned about. `scripts/shot.mjs` renders
+a component with the built CSS in headless Chromium.
+
+Bugs found only this way: a base rendered as a 110px thumbnail, a swarm
+collapsed into one smudge, kits floating above heads, destroyed buildings at 10%
+opacity, a maxed army of identical gold blobs, an Upgrade button squashed into a
+four-line column.
+
+---
+
+## Constraints that are not negotiable
+
+- **No composite Firestore indexes.** There is no `firestore.indexes.json` and
+  the workflow ships rules only. Every query is a **single equality filter with
+  no `orderBy`**; sort client-side. A query needing an index fails at runtime,
+  gets swallowed by a `catch`, and renders as an empty screen.
+- **`users/{uid}` sits at Firestore's 1000-expression rule budget.** Adding a
+  clause can break an unrelated one. Moving a branch does not help — the cost is
+  the whole tree. Measure before adding.
+- **Every coin faucet must call `logCoins`.** `coinLogCoverage.test.js` fails the
+  build for a file that moves coins without saying so.
+- **New files must be `git add`ed** before the suite passes — `repoIntegrity`
+  checks imports against `git ls-files`, not against the disk.
+
+---
+
+## Where the money is
+
+Nothing client-side is trusted, and it does not need to be — every payout is
+**bounded** rather than verified:
+
+- Raids can only take from the defender's vault, and vaults cap.
+- Placement prizes advance a **watermark on the player's own document**, so a
+  prize is payable exactly once. The rules enforce that the watermark strictly
+  advances.
+- Generated (AI) opponents have a per-raid ceiling and a daily total.
+
+When adding anything that pays, add a bound, not a check.
+
+---
+
+## Baselines
+
+| | |
+|---|---|
+| Unit tests | ~5,850, all passing — `npx vitest run --silent` |
+| Rules tests | ~330 — `npm run test:rules` |
+| Lint | **149 problems (89 errors, 60 warnings)** — pre-existing, do not "fix" |
+
+Lint above 149 means the change introduced something. The most common cause is
+`react-refresh/only-export-components`: **a component file must not export
+constants** — put the data in a `utils/*Looks.js` sibling.
+
+---
+
+## Environment gotchas
+
+- **Never `pkill -f`.** It has killed the agent's own shell here. Use
+  `ps -eo pid,args | grep "[p]attern" | awk '{print $1}' | while read p; do kill $p; done`.
+- Bare `sleep` in the foreground is blocked. Wait with
+  `T=$(( $(date +%s) + 60 )); until [ "$(date +%s)" -ge "$T" ]; do sleep 5; done`.
+- Rules tests must run with the proxy unset — `npm run test:rules` already does.
+- Chromium is at `/opt/pw-browsers/chromium-1194/chrome-linux/chrome`. Do not
+  run `playwright install`.
+
+---
+
+## Comment style
+
+Comments here explain **why**, and specifically **what went wrong that made this
+line necessary**. They are long on purpose and they are the reason bugs do not
+come back twice. Match the surrounding density; a fix with no explanation of the
+failure it prevents is half a fix.
+
+---
+
+## The specialists
+
+`.claude/agents/` holds review agents. Dispatch them **in parallel after the
+code is written and the tests pass**, not before:
+
+| Agent | When |
+|---|---|
+| `qa-adversary` | every change that adds or edits tests |
+| `security-breaker` | anything touching `firestore.rules`, coins, or a payout |
+| `refactor-scout` | periodically, or when a file passes ~800 lines |
+| `ux-scout` | when a screen is being reworked, or on request |
+| `sim-player` | before shipping anything a player touches on a phone |
+
+There is no "coder" agent on purpose: writing the change is the main session's
+job, and handing it to a cold agent means re-deriving all of the above.
+For code review, the built-in `/code-review` skill already exists — use it
+rather than a bespoke agent.
