@@ -58,8 +58,8 @@ import {
 } from '../../../utils/turtleArtifacts';
 import '../golf/css/Golf.css';
 import './TurtleTycoon.css';
+import { num as n } from '../../../utils/format';
 
-const n = (x) => Math.round(x).toLocaleString();
 
 /**
  * THE TABS, AND WHY THEY LIVE IN A CONSTANT.

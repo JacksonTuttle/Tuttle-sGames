@@ -99,6 +99,50 @@ describe('skins draw as themselves, not as the default', () => {
   const scene = fs.readFileSync('src/pages/games/dailyRacer/DailyRacerScene.jsx', 'utf8');
   const ballTex = fs.readFileSync('src/pages/games/dailyGolf/scene/ballTexture.js', 'utf8');
   const trails = fs.readFileSync('src/pages/games/dailyGolf/scene/trailColors.js', 'utf8');
+  const burst = fs.readFileSync('src/pages/games/dailyGolf/DailyGolfScene.jsx', 'utf8');
+
+  it('GIVES EVERY HOLE EXPLOSION A BURST TO DRAW', () => {
+    /**
+     * THE GAP THIS WAS ADDED FOR, and it had already shipped. Three cosmetic
+     * types were guarded here and holeExplosion was not — so eight of the
+     * twenty-one bursts had no entry in BURST_STYLES at all.
+     *
+     * CupBurst reads `BURST_STYLES[style]` and returns early when it is
+     * undefined. Nothing throws, nothing logs. The item bought, equipped,
+     * showed in the wardrobe, and then the ball dropped into the cup and
+     * NOTHING HAPPENED. Every one of the eight was Mythic or Eternal:
+     * 155,000 coins at the cheapest and 1,450,000 at the dearest.
+     *
+     * They come from LOOT_ITEMS, which shop.js spreads into SHOP_ITEMS — which
+     * is why grepping shop.js for "holeExplosion" finds thirteen and misses
+     * them. Read the catalogue, not the file it is partly written in.
+     */
+    const missing = SHOP_ITEMS.filter(i => i.type === 'holeExplosion'
+      && !new RegExp(`\\n\\s*${i.id}:\\s*\\{`).test(burst)).map(i => i.id);
+    expect(missing, `these would drop into the cup and do nothing: ${missing.join(', ')}`)
+      .toEqual([]);
+  });
+
+  it('MAKES EACH BURST A DIFFERENT SHAPE, not a recolour of the last one', () => {
+    // The failure mode of fixing the test above carelessly: add eight entries
+    // that differ only in `colors` and every one of them is the same puff in a
+    // new palette. This repo has shipped exactly that once already — a maxed
+    // army of twenty identical gold blobs — and a screenshot is what caught
+    // it. A 3D particle burst mid-flight is not something jsdom or a static
+    // shot can judge, so what is checked is the thing the shape is MADE of:
+    // no two styles may share a launch profile.
+    const block = /const BURST_STYLES = \{([\s\S]*?)\n\};/.exec(burst)[1];
+    const seen = new Map();
+    const clash = [];
+    for (const m of block.matchAll(/^\s{2}([a-z_]+):.*?up:\s*([\d.]+),\s*spread:\s*([\d.]+),\s*g:\s*([\d.]+)/gm)) {
+      const [, id, up, spread, g] = m;
+      const key = `${up}/${spread}/${g}`;
+      if (seen.has(key)) clash.push(`${id} is ${seen.get(key)} in another colour (${key})`);
+      seen.set(key, id);
+    }
+    expect(seen.size, 'the burst table did not parse').toBeGreaterThan(15);
+    expect(clash, `these are the same burst twice:\n${clash.join('\n')}`).toEqual([]);
+  });
 
   it('gives every car skin its three colours', () => {
     const missing = SHOP_ITEMS.filter(i => i.type === 'carSkin'

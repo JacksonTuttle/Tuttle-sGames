@@ -36,8 +36,8 @@ import {
   huntPrestigeLevel, huntPrestigeMult, nextHuntPrestige, canHuntPrestige, prestigeHunt,
 } from '../../../utils/tiger';
 import './Hunt.css';
+import { num as n } from '../../../utils/format';
 
-const n = (x) => Math.round(x).toLocaleString();
 
 /** How often the pending pile is banked. Small and frequent is what the
  *  server's rate ceiling is shaped for. */

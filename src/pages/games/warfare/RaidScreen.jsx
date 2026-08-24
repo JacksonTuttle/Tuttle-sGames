@@ -20,8 +20,8 @@ import {
   TROOPS, TROOP_IDS, TICK_MS, RAID_MS,
 } from '../../../utils/raid';
 import { lootAvailable, tierOf } from '../../../utils/base';
+import { num as n } from '../../../utils/format';
 
-const n = (x) => Math.round(x).toLocaleString();
 
 /** The most sim time one frame may cover, however long the tab was hidden. */
 const MAX_CATCHUP_MS = 1000;

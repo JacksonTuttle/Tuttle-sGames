@@ -42,8 +42,8 @@ import './TurtleTycoon.css';
 // The hunt scenes borrow the real arena's styling, so the tutorial has to
 // carry its stylesheet too — the demo is the live layout, not a mock of it.
 import './Hunt.css';
+import { num as n } from '../../../utils/format';
 
-const n = (x) => Math.round(x).toLocaleString();
 
 /** The pretend turtle. Ranks high enough that the numbers on screen look like
  *  a real turtle's rather than a beginner's rounding errors. */

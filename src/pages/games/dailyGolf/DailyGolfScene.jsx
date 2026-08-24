@@ -242,6 +242,33 @@ const BURST_STYLES = {
   explode_void:      { colors: ['#7c3aed', '#a855f7', '#4c1d95', '#e9d5ff'],             up: 3.0, spread: 1.7, g: 2.8 },
   explode_shockwave: { colors: ['#ffffff', '#f1f5f9', '#cbd5e1'],                        up: 0.6, spread: 3.4, g: 1.0 },
   explode_jackpot:   { colors: ['#fde047', '#eab308', '#ffffff', '#a5f3fc', '#f0abfc'],  up: 3.6, spread: 2.4, g: 3.8 },
+
+  /* ── MYTHIC AND ETERNAL ───────────────────────────────────────────────────
+     These eight were in the catalogue for months with no entry here. CupBurst
+     reads BURST_STYLES[style] and returns early when it is undefined, so they
+     bought, equipped, showed in the wardrobe — and then the ball dropped and
+     nothing happened. 155,000 coins at the cheapest, 1,450,000 at the dearest.
+     `shopPrices.test.js` guards the whole type now.
+
+     THE NUMBERS ARE THE POINT, NOT THE COLOURS. Eight recoloured puffs would
+     be the same failure wearing a different hat — the maxed-army-of-gold-blobs
+     bug that this repo has already shipped once. So each of these is a
+     different SHAPE and the palette follows it:
+
+       up      how hard it leaves the cup
+       spread  how wide it goes
+       g       gravity — LOW means it hangs, HIGH means it slams back down
+
+     A column is up-high/spread-low. A shower is up-low/spread-high/g-high. A
+     thing that ascends and does not return is g-near-zero. */
+  explode_quasar:    { colors: ['#a5f3fc', '#ffffff', '#38bdf8', '#0ea5e9'],             up: 5.4, spread: 0.35, g: 2.4 },
+  explode_meteor:    { colors: ['#f97316', '#fbbf24', '#7c2d12', '#fed7aa'],             up: 1.1, spread: 3.2, g: 6.2 },
+  explode_starstorm: { colors: ['#fef9c3', '#fde047', '#ffffff', '#c7d2fe', '#a5b4fc'],  up: 4.6, spread: 2.8, g: 1.9 },
+  explode_cataclysm: { colors: ['#7f1d1d', '#dc2626', '#f97316', '#1c1917', '#facc15'],  up: 4.4, spread: 3.6, g: 5.4 },
+  explode_ascension: { colors: ['#ffffff', '#fef3c7', '#fde68a', '#e0f2fe'],             up: 3.2, spread: 0.5, g: 0.12 },
+  explode_judgement: { colors: ['#ffffff', '#fef9c3', '#fbbf24', '#f8fafc'],             up: 6.2, spread: 0.22, g: 1.4 },
+  explode_rapture:   { colors: ['#ffffff', '#e9d5ff', '#f5d0fe', '#fae8ff'],             up: 2.0, spread: 4.2, g: 0.35 },
+  explode_genesis:   { colors: ['#312e81', '#7c3aed', '#f0abfc', '#ffffff', '#22d3ee'],  up: 3.0, spread: 2.6, g: 0.55 },
 };
 // Sinking a putt is the payoff of the whole hole, and the old burst was 18
 // small specks that faded inside 1.3s — easy to miss entirely if the camera

@@ -26,8 +26,8 @@ import {
   advanceNeedle, ranks, tierById,
 } from '../../../utils/turtle';
 import './TurtleTycoon.css';
+import { num as n } from '../../../utils/format';
 
-const n = (x) => Math.round(x).toLocaleString();
 
 export default function EscapeGame({ turtle, onFinish, onGiveUp, equipped }) {
   const tier = tierById(turtle?.quest?.tier);

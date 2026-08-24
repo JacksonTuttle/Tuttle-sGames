@@ -4,6 +4,34 @@ import { gameLabel } from './gameInfo';
  */
 
 /**
+ * A whole number with thousands separators — coins, prizes, hit points, space.
+ *
+ * ── EIGHT COPIES OF THIS EXISTED AND THEY DID NOT AGREE ─────────────────────
+ *
+ * Every screen that shows a coin balance had defined its own two-line `n()` at
+ * the top of the file. Six were `Math.round(x).toLocaleString()`, one was
+ * `Math.round(x || 0)...`, and one did not round at all. That is not a tidiness
+ * problem, it is a bug with eight places to hide in: `Math.round(undefined)` is
+ * NaN, and `NaN.toLocaleString()` is the string "NaN", so any of those screens
+ * would happily print
+ *
+ *     Upgrade · NaN 🪙
+ *
+ * the moment a value it was handed had not loaded yet. The null-safe variant
+ * existed precisely because somebody hit that once, in one file, and fixed it
+ * there.
+ *
+ * So: one copy, and it is the safe one. Call sites import it as `n` — the name
+ * they already used — but the export has a real name, because `n` is not
+ * something anybody should be reading in an import list.
+ *
+ * NOT A CURRENCY FORMATTER. It deliberately does not know about coins or add a
+ * symbol; the screens put the 🪙 where it belongs and some of these numbers are
+ * not coins at all.
+ */
+export const num = (x) => Math.round(Number(x) || 0).toLocaleString();
+
+/**
  * Shortens a full name to "First L." format for compact UI display.
  * Single-word names are returned as-is.
  *

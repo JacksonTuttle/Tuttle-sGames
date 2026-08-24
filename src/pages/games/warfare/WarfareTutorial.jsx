@@ -31,8 +31,8 @@ import {
 import { TROOPS } from '../../../utils/raid';
 import '../turtle/TurtleTycoon.css';
 import './css/Warfare.css';
+import { num as n } from '../../../utils/format';
 
-const n = (x) => Math.round(x).toLocaleString();
 
 /**
  * The base being taught on, and the base being raided.

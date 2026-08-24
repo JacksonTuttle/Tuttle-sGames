@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import fs from 'fs';
-import { shortName, formatLastSeen, isOnline, formatPlaytime, formatUserStatus } from '../../utils/format';
+import { execFileSync } from 'child_process';
+import { shortName, formatLastSeen, isOnline, formatPlaytime, formatUserStatus, num } from '../../utils/format';
 
 describe('shortName', () => {
   it('shortens a two-word name to "First L."', () => {
@@ -156,5 +157,55 @@ describe('the Games page sections', () => {
     expect(golf).toBeLessThan(wordHunt);
     expect(wordHunt).toBeLessThan(racing);
     expect(racing).toBeLessThan(cardGames);
+  });
+});
+
+/**
+ * ── ONE NUMBER FORMATTER, AND IT IS THE SAFE ONE ────────────────────────────
+ *
+ * Eight screens had each defined their own two-line `n()` at the top of the
+ * file. Six were `Math.round(x).toLocaleString()`, one was null-safe, and one
+ * did not round at all. That is a bug with eight places to hide in:
+ * `Math.round(undefined)` is NaN and `NaN.toLocaleString()` is the string
+ * "NaN", so any of those screens would print `Upgrade · NaN 🪙` the moment it
+ * was handed a value that had not loaded yet. The null-safe variant existed
+ * because somebody hit exactly that, once, and fixed it in one file.
+ */
+describe('the shared number formatter', () => {
+  it('NEVER PRINTS NaN, whatever it is handed', () => {
+    // The whole reason this is shared. Every one of these reached a screen at
+    // some point as a value that had not loaded.
+    for (const bad of [undefined, null, NaN, '', 'abc', {}]) {
+      expect(num(bad), `${String(bad)} printed as NaN`).toBe('0');
+    }
+  });
+
+  it('rounds, and groups thousands', () => {
+    expect(num(1220)).toBe('1,220');
+    expect(num(250000)).toBe('250,000');
+    expect(num(1220.4)).toBe('1,220');
+    expect(num(1220.6)).toBe('1,221');
+  });
+
+  it('keeps zero and negatives readable', () => {
+    // A vault can be empty and a loot line can be a debit.
+    expect(num(0)).toBe('0');
+    expect(num(-1220)).toBe('-1,220');
+  });
+
+  it('reads a numeric string, since props arrive from documents', () => {
+    expect(num('1220')).toBe('1,220');
+  });
+
+  it('IS NOT RE-DEFINED PER SCREEN, which is how the copies drifted apart', () => {
+    // The guard, not the behaviour. A new screen that writes its own `n()` at
+    // the top of the file is a ninth copy and the next NaN.
+    const out = execFileSync('git', ['grep', '-n', '-E', '^const n = \\(', '--', 'src'],
+      { encoding: 'utf8' }).trim().split('\n').filter(Boolean);
+    // Slots is the known exception and is deliberately different — it formats
+    // a payout table that is already whole and must not be rounded again.
+    const rogue = out.filter(l => !l.startsWith('src/pages/games/slots/'));
+    expect(rogue, `these define their own number formatter:\n${rogue.join('\n')}`)
+      .toEqual([]);
   });
 });
