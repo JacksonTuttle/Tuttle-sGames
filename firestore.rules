@@ -2315,7 +2315,55 @@ service cloud.firestore {
         && after.diff(before).affectedKeys()
              .hasOnly(['vault', 'vaultAt', 'shieldUntil', 'lastRaidedAt'])
         && after.get('vault', 0) >= 0
-        && after.get('vault', 0) <= before.get('vault', 0)
+        // ── A TREASURY IS A NUMBER AND A CLOCK, NOT A NUMBER ──────────────
+        //
+        // This used to be `after.vault <= before.vault`, which reads as
+        // obviously right and silently refused most honest raids.
+        //
+        // The stored `vault` is what the base held at `vaultAt`; the mines have
+        // been filling it ever since, and vaultNow() adds that accrual. So the
+        // client loots against the LIVE total and writes back `vaultNow - loot`
+        // — a number that is bigger than the stored one whenever the accrual
+        // since vaultAt exceeds the loot taken, which is most raids on anybody
+        // who has not collected in an hour or two.
+        //
+        // The write was refused, silently, and it is the FIRST of the raid's
+        // two writes — so the second, the raider's own coins, never ran at all.
+        // Reported as "just raided Jake, did not get the 1100 coins I robbed
+        // him of": the battle happened, the victory screen showed the loot, and
+        // nothing moved. The defender kept their treasury too.
+        //
+        // So the ceiling is what the vault COULD hold by now: what was banked,
+        // plus the fastest any base can fill, capped at the largest treasury
+        // the catalogue can build. Multiplied out rather than divided, because
+        // rules arithmetic is integer.
+        //
+        // 1280/hour is four mines at level 6, the most the catalogue allows —
+        // the same figure isValidWarfareCollect already uses, and both mirror
+        // MAX_RATE_PER_HOUR in base.js. 30000 is MAX_VAULT.
+        //
+        // AND THIS MINTS NOTHING, which is the part worth being sure of. A
+        // raider CAN now leave a larger number in a stranger's vault than they
+        // found. That is not coins: collecting a vault goes through
+        // isValidWarfareCollect, which bounds the payout by elapsed time at the
+        // same 1280/hour no matter what the field says. Inflating the number
+        // buys nobody a coin they had not already earned.
+        && after.get('vault', 0) <= 30000
+        //
+        // NO CLOCK MEANS NO ACCRUAL. The default is request.time rather than
+        // the epoch, so a document with no `vaultAt` allows exactly zero fill
+        // and this collapses back to the old, strict `after <= before`.
+        //
+        // Defaulting to 1970 instead — the pattern everywhere else in this file
+        // — hands a raider an accrual window of fifty years, so the ceiling
+        // becomes a flat MAX_VAULT and they can write 30,000 into the treasury
+        // of a base with no vault building at all. createBase stamps vaultAt
+        // and every collect and raid restamps it, so the only documents this
+        // affects are ones that never had a clock to begin with.
+        && after.get('vault', 0) * 3600000
+             <= before.get('vault', 0) * 3600000
+                + (request.time.toMillis()
+                   - before.get('vaultAt', request.time).toMillis()) * 1280
         && before.get('vault', 0) - after.get('vault', 0) <= 15000
         // ── THE SHIELD ALREADY ON THE BASE, WHICH THIS NEVER LOOKED AT ────
         //

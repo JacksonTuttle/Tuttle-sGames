@@ -920,6 +920,27 @@ export const lootAvailable = (base, now = Date.now()) =>
 /** The rules ceiling: a perfect raid on the fullest possible vault. */
 export const MAX_LOOT = Math.floor(MAX_VAULT * LOOT_SHARE);
 
+/**
+ * THE FASTEST ANY BASE CAN FILL, in coins per hour.
+ *
+ * Mirrored twice in firestore.rules — isValidWarfareCollect bounds a collect by
+ * elapsed time at this rate, and isWarfareRaidWrite uses it to work out how
+ * much a treasury could have gained since `vaultAt` while judging what a raider
+ * may leave behind.
+ *
+ * That second use is why this is now a named export rather than a number
+ * remembered in two places. The raid rule did not account for accrual at all —
+ * it compared the raider's write against the STORED vault, which is the total
+ * as of vaultAt and smaller than the live one by exactly this rate times the
+ * elapsed time. Honest raids were refused silently, and the raider was not paid.
+ *
+ * Derived, so a re-tune of the mine ladder or the mine limit cannot leave the
+ * rules judging raids against a rate the game no longer has — rulesMirror.test
+ * fails if the two stop agreeing.
+ */
+export const MAX_RATE_PER_HOUR =
+  BUILDINGS.mine.rate[ECONOMY_MAX - 1] * BUILDINGS.mine.max;
+
 // ── THE CAMP ────────────────────────────────────────────────────────────────
 
 /**

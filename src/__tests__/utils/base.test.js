@@ -248,6 +248,45 @@ describe('the numbers firestore.rules has to carry', () => {
     expect(body('isValidWarfareCollect')).toContain(`elapsedMs * ${maxRate}`);
   });
 
+  /**
+   * ── THE ACCRUAL BOUND, AND THE BUG THAT PUT IT THERE ──────────────────────
+   *
+   * isWarfareRaidWrite used to say `after.vault <= before.vault`, which reads as
+   * obviously correct and refused most honest raids. The stored `vault` is what
+   * the base held at `vaultAt`; vaultNow() adds what the mines have made since.
+   * The client loots against the live total and writes back `vaultNow - loot`,
+   * which is LARGER than the stored figure whenever the accrual beats the loot
+   * — most raids on anybody who has not collected in an hour or two.
+   *
+   * It failed silently on the FIRST of the raid's two writes, so the raider's
+   * coins were never written either. Reported as "just raided Jake, did not get
+   * the 1100 coins I robbed him of".
+   *
+   * The rule now allows what the treasury could have gained since vaultAt, at
+   * the fastest rate the catalogue permits, capped at the biggest treasury it
+   * can build. Both of those numbers are typed into the rules by hand, so both
+   * are checked here.
+   */
+  it('CARRIES THE FILL RATE THE RAID CLAUSE JUDGES ACCRUAL BY', () => {
+    expect(B.MAX_RATE_PER_HOUR,
+      'the derived rate is not what the mine table says')
+      .toBe(B.BUILDINGS.mine.rate[B.MAX_LEVEL - 1] * B.BUILDINGS.mine.max);
+    expect(body('isWarfareRaidWrite'),
+      'the raid clause is judging how full a treasury could be against a mining '
+      + 'rate the game no longer has — too low and honest raids are refused '
+      + 'silently, which is exactly the bug this clause was added to fix')
+      .toContain(`* ${B.MAX_RATE_PER_HOUR}`);
+  });
+
+  it('CARRIES THE TREASURY CEILING IN THE RAID CLAUSE TOO', () => {
+    // The accrual allowance grows without limit as vaultAt recedes — a month
+    // untouched is over 900,000 — so this cap is the only thing standing
+    // between a raider and writing any number they like into a stranger's
+    // vault.
+    expect(body('isWarfareRaidWrite'), 'the raid clause lost the treasury ceiling')
+      .toContain(`<= ${B.MAX_VAULT}`);
+  });
+
   it('CARRIES THE LOOT CEILING, in the clause AND on the receipt AND on the base', () => {
     // Three places, and they have to agree. A receipt capped below the coin
     // clause means a legitimate maximum raid banks the coins and then fails to

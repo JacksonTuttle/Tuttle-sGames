@@ -213,6 +213,8 @@ export default function TurtleWarfareGame() {
   const [target, setTarget] = useState(null);
   const [army, setArmy] = useState({});
   const [raiding, setRaiding] = useState(false);
+  /** Set when banking a raid's loot was refused — see raidDone. */
+  const [bankFailed, setBankFailed] = useState(null);
   // Generated opponents, offered only when there is nobody real to hit.
   const [offers, setOffers] = useState(null);
   // A raid on your own base, being watched back.
@@ -560,16 +562,30 @@ export default function TurtleWarfareGame() {
     };
     // A generated base has no owner to debit and mints what it pays, so it is
     // banked through its own capped path — see settleAiRaid.
+    setBankFailed(null);
     const done = target.ai
       ? settleAiRaid(uid, target, result.loot, summary)
         .then(({ capped }) => {
           if (capped) say(`That is today's ${n(AI_DAILY_CAP)} from empty bases`);
         })
       : settleRaid(uid, target, result.loot, summary);
-    done.catch(e => say(e?.message || 'The loot did not bank — try again shortly'));
+    // A toast AND the results screen. The toast is for the moment it happens;
+    // the screen is for the player still looking at the number thirty seconds
+    // later, wondering where their coins went — which is how this was
+    // reported.
+    done.catch((e) => {
+      const why = e?.message || 'The loot did not bank — try again shortly';
+      say(why);
+      setBankFailed(
+        'This did not bank. Their shield most likely went up while you were '
+        + 'fighting — somebody else got there first. Nothing was taken and '
+        + 'nothing was paid.',
+      );
+    });
   };
 
   const endRaid = () => {
+    setBankFailed(null);
     if (target && !target.ai) skipped.current = [...skipped.current, target.uid].slice(-10);
     setRaiding(false);
     setTarget(null);
@@ -657,7 +673,8 @@ export default function TurtleWarfareGame() {
   if (raiding && target) {
     return (
       <Screen coins={coins} toast={toast} onBack={() => navigate('/home')}>
-        <RaidScreen target={target} army={army} levels={levels} onDone={raidDone} onQuit={endRaid} />
+        <RaidScreen target={target} army={army} levels={levels} onDone={raidDone}
+          onQuit={endRaid} bankFailed={bankFailed} />
       </Screen>
     );
   }

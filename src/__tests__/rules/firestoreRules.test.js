@@ -2754,6 +2754,89 @@ describe('the turtle', () => {
       })).toBe('allowed');
     });
 
+    /**
+     * ── THE RAID THAT LOOKED FINE AND PAID NOTHING ────────────────────────────
+     *
+     * Reported as "just raided Jake — did not get the 1100 coins I robbed him
+     * of". The battle ran, the victory screen showed the loot, and the coins
+     * never arrived.
+     *
+     * A TREASURY IS NOT A NUMBER, IT IS A NUMBER AND A CLOCK. The stored `vault`
+     * is what it held at `vaultAt`, and mines have been filling it ever since;
+     * vaultNow() adds that accrual. So the client loots against the LIVE total
+     * and writes back `vaultNow - loot`, while this rule compares that against
+     * the STORED one — and the stored one is smaller by exactly the accrual.
+     *
+     * The write is therefore refused whenever the accrual since vaultAt is
+     * bigger than the loot taken, which is most raids on anybody who has not
+     * collected recently. It refuses SILENTLY, and it refuses the FIRST of the
+     * two writes, so the second — the raider's own coins — never runs at all.
+     *
+     * Every test above seeds a base with no vaultAt, so vaultNow equals vault
+     * and the accrual is zero. That is the one shape of defender that does not
+     * exist in the live game: a base is either being collected from or filling
+     * up.
+     */
+    it('PAYS A RAID ON A TREASURY THAT HAS BEEN FILLING SINCE IT WAS LAST TOUCHED', async () => {
+      // Jake: 500 in the vault as of two hours ago, mines running. The client
+      // sees vaultNow ≈ 2600, takes half of a well-destroyed base — call it
+      // 1100 — and writes back what is left.
+      const storedVault = 500;
+      const liveVault = 2600;          // what vaultNow() reports after accrual
+      const loot = 1100;
+      await seed('bases', PLAYER, base({
+        vault: storedVault,
+        vaultAt: new Date(Date.now() - 2 * 3600000),
+        layout: [
+          { type: 'outpost', x: 5, y: 5, level: 3 },
+          { type: 'mine', x: 2, y: 2, level: 5 },
+          { type: 'vault', x: 8, y: 8, level: 5 },
+        ],
+      }));
+      expect(await attempt(as(OTHER), 'bases', PLAYER, {
+        vault: liveVault - loot,       // 1500 — MORE than the 500 on the document
+        vaultAt: serverTimestamp(),
+        shieldUntil: new Date(Date.now() + 8 * 3600000),
+        lastRaidedAt: serverTimestamp(),
+      })).toBe('allowed');
+    });
+
+    it('still refuses a raid that leaves MORE THAN ANY TREASURY CAN HOLD', async () => {
+      // The other side of the same fix: allowing for accrual must not become
+      // "any number the raider likes".
+      //
+      // A MONTH SINCE THE LAST COLLECT, deliberately. The accrual allowance is
+      // elapsed time times the fastest fill rate, so at two hours it is about
+      // 2,500 and refuses a big number all by itself — which is how the first
+      // version of this test passed with the MAX_VAULT cap deleted. At a month
+      // the allowance is over 900,000 and the cap is the only thing left
+      // standing between a raider and any number they care to type.
+      await seed('bases', PLAYER, base({
+        vault: 500,
+        vaultAt: new Date(Date.now() - 30 * 86400000),
+        layout: [{ type: 'outpost', x: 5, y: 5, level: 1 }],
+      }));
+      expect(await attempt(as(OTHER), 'bases', PLAYER, {
+        vault: 900000,
+        vaultAt: serverTimestamp(),
+        shieldUntil: new Date(Date.now() + 8 * 3600000),
+        lastRaidedAt: serverTimestamp(),
+      })).toBe('denied');
+      // And 30,000 — the largest treasury the catalogue can build — is the
+      // exact line. A hair over is refused.
+      await seed('bases', PLAYER, base({
+        vault: 500,
+        vaultAt: new Date(Date.now() - 30 * 86400000),
+        layout: [{ type: 'outpost', x: 5, y: 5, level: 1 }],
+      }));
+      expect(await attempt(as(OTHER), 'bases', PLAYER, {
+        vault: 30001,
+        vaultAt: serverTimestamp(),
+        shieldUntil: new Date(Date.now() + 8 * 3600000),
+        lastRaidedAt: serverTimestamp(),
+      })).toBe('denied');
+    });
+
     it('WILL NOT LET A RAIDER DO ANYTHING ELSE TO YOUR BASE', async () => {
       // The whole reason the stranger write is narrow. Every one of these is a
       // way to wreck somebody's base rather than raid it.

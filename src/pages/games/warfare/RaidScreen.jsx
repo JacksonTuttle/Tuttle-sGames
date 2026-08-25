@@ -26,7 +26,7 @@ import { num as n } from '../../../utils/format';
 /** The most sim time one frame may cover, however long the tab was hidden. */
 const MAX_CATCHUP_MS = 1000;
 
-export default function RaidScreen({ target, army, levels, onDone, onQuit }) {
+export default function RaidScreen({ target, army, levels, onDone, onQuit, bankFailed }) {
   const [pick, setPick] = useState(() => TROOP_IDS.find(id => (army?.[id] || 0) > 0) || 'grunt');
   // The sim object is mutated in place a thousand times a raid — rebuilding
   // forty troops and thirty buildings every tick is work a phone does not need
@@ -110,11 +110,23 @@ export default function RaidScreen({ target, army, levels, onDone, onQuit }) {
         <div style={{ fontSize: '0.8rem', opacity: 0.8, margin: '4px 0 8px' }}>
           {Math.round(finished.destruction * 100)}% destroyed
         </div>
-        <div className="wf-result-loot">+{n(finished.loot)} 🪙</div>
+        {/* THE NUMBER HAS TO STOP BEING A PROMISE THE MOMENT IT IS BROKEN.
+            Banking the loot is a write to somebody else's base, and it can be
+            refused — most often because another raider got to them first and
+            the shield went up while this battle was being fought. The screen
+            used to show `+1,100 🪙` regardless, with the failure passing by as
+            a toast that is gone in a couple of seconds. Reported as coins
+            simply not arriving, which from the player's side is exactly what
+            it looked like. */}
+        <div className={`wf-result-loot${bankFailed ? ' wf-result-loot-failed' : ''}`}>
+          +{n(finished.loot)} 🪙
+        </div>
         <p style={{ fontSize: '0.74rem', opacity: 0.75, margin: '8px 0 12px' }}>
-          {finished.loot > 0
-            ? 'Taken from their treasury — their own coins were never at stake.'
-            : 'Nothing in their treasury to take. Find a fuller one.'}
+          {bankFailed
+            ? bankFailed
+            : finished.loot > 0
+              ? 'Taken from their treasury — their own coins were never at stake.'
+              : 'Nothing in their treasury to take. Find a fuller one.'}
         </p>
         <button className="tt-btn" onClick={onQuit}>Done</button>
       </div>

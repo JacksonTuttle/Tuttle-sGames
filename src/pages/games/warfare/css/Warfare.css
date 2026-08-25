@@ -121,6 +121,13 @@
    in the base as you pick something up makes the neighbours look like they
    moved, on a board where "did that shift?" is the whole question. */
 .wf-b.lifted { opacity: 0.25; }
+/* Loot that did not bank. Struck through rather than hidden, because the player
+   watched the battle earn it and a number that simply vanishes reads as the
+   game losing track — the point is that it was won and then refused. */
+.wf-result-loot-failed {
+  text-decoration: line-through;
+  opacity: 0.45;
+}
 /* No transition on a dragged ghost. .wf-b has none today, and if one is ever
    added the ghost has to opt out or it will chase the finger a beat behind —
    which reads as lag rather than as easing. */
