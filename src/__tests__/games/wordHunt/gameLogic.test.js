@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import fs from 'node:fs';
 import {
   BOGGLE_DICE, GRID, WORD_HUNT_SECONDS, MIN_WORD_LEN,
   getDailyBoard, isAdjacent, isValidPath, wordFromPath, scoreForWord,
@@ -86,6 +87,40 @@ describe('isValidPath', () => {
     expect(isValidPath([0, 16])).toBe(false);
     expect(isValidPath([-1])).toBe(false);
     expect(isValidPath([])).toBe(false);
+  });
+
+  /**
+   * ── AND THE GAME ACTUALLY ASKS IT ─────────────────────────────────────────
+   *
+   * Everything above was true, green, and decided nothing. isValidPath had no
+   * callers at all: the game builds the trace one tile at a time in its drag
+   * handler, checking `isAdjacent` and `!p.includes(idx)` inline, and scored
+   * whatever came out without ever asking whether the finished path was legal.
+   * Breaking either copy of the rule would have failed nothing here.
+   *
+   * This is a WIRING check, not a behavioural one, and the difference is worth
+   * being straight about: a path built through the UI is legal by construction
+   * today, so no reachable input makes the new guard fire. What it defends
+   * against is the invariant being spread across three handlers while the round
+   * pays coins — and what this test defends against is the guard being dropped
+   * and these assertions going back to proving nothing.
+   *
+   * Read from source in the same way playForFun.test.js already reads this
+   * component, because the alternative is driving pointer events across a
+   * sixteen-tile grid in jsdom to observe a branch that cannot be reached.
+   */
+  it('IS WHAT THE GAME CHECKS BEFORE SCORING A WORD', () => {
+    const src = fs.readFileSync('src/pages/games/wordHunt/WordHuntGame.jsx', 'utf8');
+    const up = src.slice(src.indexOf('const handlePointerUp'));
+    const body = up.slice(0, up.indexOf('\n  };'));
+    expect(body, 'handlePointerUp no longer reads like the submit path — this '
+      + 'test is not looking at what it thinks it is').toContain('wordFromPath');
+    expect(body, 'the finished trace is scored without ever being validated as '
+      + 'a whole — isValidPath is back to being tested and uncalled')
+      .toMatch(/isValidPath\(/);
+    expect(body.indexOf('isValidPath('), 'the path is validated only AFTER the '
+      + 'word has been scored, which is not a guard')
+      .toBeLessThan(body.indexOf('scoreForWord('));
   });
 });
 

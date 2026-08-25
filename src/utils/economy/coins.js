@@ -459,13 +459,21 @@ export async function adminResetCoins(uid) {
   return STARTING_COINS;
 }
 
-/** Adds (or subtracts, with a negative amount) coins, clamped at 0. */
-export async function adjustUserCoins(uid, delta) {
-  if (!uid || !delta) return;
-  if (isGuest()) return;   // guests have no balance to move — see guest.js
-  const ref = doc(db, 'users', uid);
-  const snap = await getDoc(ref);
-  const current = snap.exists() && typeof snap.data().coins === 'number' ? snap.data().coins : STARTING_COINS;
-  const coins = Math.max(0, current + delta);
-  await setDoc(ref, { coins }, { merge: true });
-}
+/*
+ * adjustUserCoins(uid, delta) was here and is deliberately gone.
+ *
+ * It was adminGrantCoins above with the logCoins call left off, and nothing in
+ * the app called it — an exported, unlogged way to move any player's balance,
+ * sitting one import away from anybody who wanted a quick way to add coins.
+ * The rule in this repo is that every faucet says so; this was a faucet that
+ * could not.
+ *
+ * It also could not be SEEN. coinLogCoverage's scanner matched `coins:` writes,
+ * and this one wrote the object-shorthand `{ coins }`, so the one test whose
+ * job is to catch an unaccounted-for faucet did not know it existed. That test
+ * now attributes each write to the function containing it and understands the
+ * shorthand — see its header.
+ *
+ * Anything that needs this behaviour should call adminGrantCoins, which does
+ * the same arithmetic and puts it on the ledger.
+ */

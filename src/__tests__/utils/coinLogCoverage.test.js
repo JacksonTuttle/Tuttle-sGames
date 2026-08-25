@@ -36,42 +36,74 @@ function walk(dir, out = []) {
  * A write that moves a balance. Matched on the field assignment rather than on
  * function names, because the point is to catch a path nobody thought to
  * mention — including one written in a file that does not exist yet.
+ *
+ * ── THE TWO SHAPES THAT WERE ADDED AFTER THEY WERE MISSED ───────────────────
+ *
+ * The pattern began as `increment(`, `Math.max(` and `current` alone — the
+ * three shapes every coin write happened to use at the time. Two got past it:
+ *
+ * `coins: s.coins` — the Blackjack payout, once it was lifted out of its
+ * transaction into settle.js and started writing a figure it had already
+ * worked out. Hence the `.coins` and `…Coins` alternatives.
+ *
+ * `{ coins }` — the OBJECT SHORTHAND, which is the same write with the field
+ * name left implicit. adjustUserCoins in coins.js used it to move any player's
+ * balance with no log at all, and this scanner could not see the write, so the
+ * one test whose job is to catch an unaccounted-for faucet did not know the
+ * function existed. It is deleted now; the shape is matched here so the next
+ * one is not invisible.
+ *
+ * Two things narrow the shorthand, and both were needed to stop it crying
+ * wolf. It is only counted INSIDE a Firestore write call — on its own
+ * `{ coins }` is how every component destructures its props and how a dozen
+ * `<Screen coins={coins}>` attributes read. And `coins` has to be in KEY
+ * position, straight after the brace or a comma: setAuditBaseline writes
+ * `{ auditBase: coins }`, which reads the balance to record a baseline and
+ * moves nothing, and a looser pattern flagged it on the first run.
  */
 const WRITE_RE = /coins:\s*(increment\(|Math\.max\(|current\b|[A-Za-z_$][\w$]*\.coins\b|[A-Za-z_$][\w$]*Coins\b)/g;
+const SHORTHAND_RE = /(?:setDoc|updateDoc|\.set)\(\s*[^;]{0,160}?\{(?:[^{}]*,)?\s*coins\s*[,}]/g;
 
 /**
- * WHY THE LAST TWO ALTERNATIVES ARE THERE.
+ * ── WHY THIS IS PER-FUNCTION AND NOT PER-FILE ───────────────────────────────
  *
- * The pattern used to be `increment(`, `Math.max(` and `current` alone — the
- * three shapes every coin write in the app happened to use at the time. Then
- * the Blackjack payout was lifted out of its transaction into settle.js, where
- * it writes a figure it has already worked out: `coins: s.coins`. That moves a
- * balance, it is not on the exempt list, and this scanner could not see it —
- * so the one test whose entire job is to catch an unaccounted-for faucet
- * quietly stopped covering one.
+ * It used to ask: does the FILE containing this write import coinLog anywhere?
+ * That is far too easy to satisfy. src/utils/economy/coins.js holds six coin
+ * writes and one logging admin grant, and that single import cleared all six.
  *
- * That is the failure mode this file exists for, aimed at itself: the hole is
- * an ABSENCE, and nothing about it looks wrong. Matching a `.coins` or a
- * `…Coins` on the right-hand side as well catches the shape it missed. Checked
- * against the whole of src/ when it was widened: it adds exactly one site and
- * no false positives, so it is not paid for in noise.
+ * Two real bugs were living in exactly that gap when this was tightened:
+ *
+ *   adjustUserCoins   moved any balance with no log, invisible twice over —
+ *                     wrong shape for the scanner AND in a file that passed.
+ *   denyCustomTag     refunded CUSTOM_TAG_PRICE and logged nothing, while the
+ *                     refund's logCoins call sat in approveCustomTag next door,
+ *                     which moves no coins at all. Every approval invented a
+ *                     50,000 refund and every denial hid a real one.
+ *
+ * Neither is catchable by a file-level question. Both are obvious the moment
+ * you ask it of the FUNCTION doing the writing, which is what this now does:
+ * find the write, walk back to the declaration containing it, and require a
+ * logCoins call inside that same body.
+ *
+ * Attribution is by top-level declaration, so a write inside a nested handler
+ * belongs to the component or function it sits in. That is the right grain: a
+ * component that moves coins has to say so somewhere in itself.
  */
+const DECL_RE = /^(?:export\s+)?(?:async\s+)?function\s+([A-Za-z_$][\w$]*)|^(?:export\s+)?const\s+([A-Za-z_$][\w$]*)\s*=\s*(?:async\s*)?[({]/gm;
 
 /**
- * Writes that deliberately do NOT log, each with the reason. A file on this
- * list is not "ignored" — it is a decision somebody wrote down, and the count
- * is pinned so a SECOND write in the same file cannot hide behind the first.
+ * Functions that move coins and deliberately do NOT log, each with the reason.
+ * Keyed by `file::function` — a name here is a decision somebody wrote down,
+ * and it covers that function only, so a second unlogged write elsewhere in
+ * the same file cannot shelter behind it.
  */
 const EXEMPT = {
-  'src/pages/games/blackjack/BlackjackTable.jsx': {
-    count: 1,
-    why: 'settleBustedHand, which pays part of a Blackjack round early. The '
-       + "round is logged once, whole, from the player's own client when the "
-       + 'payout phase arrives — logging the bust half here as well would '
-       + 'record the same coins twice.',
+  'src/pages/games/blackjack/BlackjackTable.jsx::settleBustedHand': {
+    why: 'Pays part of a Blackjack round early. The round is logged once, '
+       + "whole, from the player's own client when the payout phase arrives — "
+       + 'logging the bust half here as well would record the same coins twice.',
   },
-  'src/pages/games/blackjack/utils/settle.js': {
-    count: 1,
+  'src/pages/games/blackjack/utils/settle.js::settleRoundPayouts': {
     why: 'The other half of the same round, and the half that CANNOT log: it '
        + 'settles EVERY seat and is run by whichever client reaches the payout '
        + "phase first, so a log here would carry another player's uid and the "
@@ -79,8 +111,7 @@ const EXEMPT = {
        + 'payout stopped being part of the phase-change transaction — one '
        + 'refused write there stopped the whole table, forever.',
   },
-  'src/utils/economy/gamblingLedger.js': {
-    count: 1,
+  'src/utils/economy/gamblingLedger.js::settleGamblingRound': {
     why: 'The shared settlement for Craps, Roulette and Slots. Each game logs at '
        + 'its own call site instead, because only the game knows what was staked '
        + 'and what the dice or the reels actually did — logging here would record '
@@ -88,49 +119,85 @@ const EXEMPT = {
   },
 };
 
+/** The top-level declaration a character offset falls inside. */
+function ownerOf(src, offset) {
+  DECL_RE.lastIndex = 0;
+  let owner = null;
+  let end = src.length;
+  for (const m of src.matchAll(DECL_RE)) {
+    if (m.index < offset) owner = { name: m[1] || m[2], start: m.index };
+    else { end = m.index; break; }
+  }
+  return owner
+    ? { name: owner.name, body: src.slice(owner.start, end) }
+    : { name: '(top level)', body: src };
+}
+
 const files = walk('src');
 const sites = [];
 for (const f of files) {
   const src = fs.readFileSync(f, 'utf8');
-  const n = [...src.matchAll(WRITE_RE)].length;
-  if (n) sites.push({ file: f.replace(/\\/g, '/'), count: n, src });
+  const file = f.replace(/\\/g, '/');
+  const offsets = [
+    ...[...src.matchAll(WRITE_RE)].map(m => m.index),
+    ...[...src.matchAll(SHORTHAND_RE)].map(m => m.index),
+  ].sort((a, b) => a - b);
+  for (const offset of offsets) {
+    const owner = ownerOf(src, offset);
+    sites.push({ file, fn: owner.name, key: `${file}::${owner.name}`, body: owner.body });
+  }
 }
 
 describe('every coin write is accounted for', () => {
   it('found the coin writes at all — a scan matching nothing would pass everything', () => {
     // The way this test would silently stop working: a refactor renames the
-    // field or changes the shape, WRITE_RE matches zero sites, and every
+    // field or changes the shape, the patterns match zero sites, and every
     // assertion below becomes vacuously true.
     expect(sites.length, 'the scan found no coin writes — the pattern has drifted')
       .toBeGreaterThan(8);
   });
 
+  it('attributed them to real functions, not to one big blob', () => {
+    // And the way it would silently stop working NOW: the declaration pattern
+    // drifts, every write attributes to '(top level)', and the per-function
+    // question collapses back into the per-file one it replaced.
+    const named = sites.filter(s => s.fn !== '(top level)');
+    expect(named.length / sites.length,
+      'most coin writes no longer resolve to a named function — DECL_RE has drifted, '
+      + 'and this test has quietly gone back to being per-file')
+      .toBeGreaterThan(0.9);
+  });
+
   it('LOGS OR EXEMPTS every single one', () => {
     const unaccounted = [];
     for (const s of sites) {
-      if (EXEMPT[s.file]) continue;
-      if (!/from '\.{1,2}\/[^']*coinLog'/.test(s.src)) unaccounted.push(s.file);
+      if (EXEMPT[s.key]) continue;
+      if (!/logCoins\(/.test(s.body)) unaccounted.push(s.key);
     }
-    expect(unaccounted,
-      `these files move coins and never log it:\n  ${unaccounted.join('\n  ')}\n`
-      + 'Add a logCoins() call, or add the file to EXEMPT in this test with the reason.')
+    expect([...new Set(unaccounted)],
+      `these functions move coins and never log it:\n  ${unaccounted.join('\n  ')}\n`
+      + 'Add a logCoins() call inside the function that does the writing — not '
+      + 'merely somewhere in the file, and not in the function next to it — or '
+      + 'add it to EXEMPT in this test with the reason.')
       .toEqual([]);
   });
 
-  it('pins the exempt COUNT, so a second write cannot hide behind the first', () => {
-    for (const [file, { count, why }] of Object.entries(EXEMPT)) {
-      const found = sites.find(s => s.file === file);
-      expect(found, `${file} is exempt but no longer writes coins — remove it`).toBeTruthy();
-      expect(found.count,
-        `${file} now has ${found?.count} coin writes, not ${count}. The exemption said:\n  ${why}\n`
-        + 'Does the new one still fall under that reason? If not, it needs a log.')
-        .toBe(count);
+  it('keeps every exemption pointing at a function that still writes coins', () => {
+    // An exemption for a function that has been renamed or deleted is worse
+    // than no exemption: it looks like a considered decision and covers
+    // nothing, and the write it used to describe may have moved somewhere that
+    // is now silently unlogged.
+    for (const [key, { why }] of Object.entries(EXEMPT)) {
+      expect(sites.some(s => s.key === key),
+        `${key} is exempt but no longer writes coins — has it been renamed? `
+        + `Remove the exemption or repoint it. It said:\n  ${why}`)
+        .toBe(true);
     }
   });
 
   it('makes every exemption give a reason worth reading', () => {
-    for (const [file, { why }] of Object.entries(EXEMPT)) {
-      expect(why.length, `${file}'s exemption is a shrug, not a reason`).toBeGreaterThan(80);
+    for (const [key, { why }] of Object.entries(EXEMPT)) {
+      expect(why.length, `${key}'s exemption is a shrug, not a reason`).toBeGreaterThan(80);
     }
   });
 });

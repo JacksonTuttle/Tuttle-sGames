@@ -30,6 +30,7 @@
  *
  *   npm run quality              # everything
  *   npm run quality -- --size    # just the file-length table
+ *   npm run quality -- --orphans # just the exported-but-uncalled list
  */
 import { execFileSync, execSync } from 'child_process';
 
@@ -113,9 +114,19 @@ if (all || only('dupes')) {
     + '--min-lines 25 --min-tokens 120 --reporters console --silent').trim());
 }
 
+if (all || only('orphans')) {
+  head('exported, tested, and called by nothing');
+  console.log(run('node scripts/orphans.mjs --tested').trim());
+}
+
 if (all) {
   head('what to do with this');
   console.log([
+    '  The orphan list is the one to act on first. An exported FUNCTION that',
+    '  nothing calls, with tests against it, means the logic under test is not',
+    '  the logic that runs — this repo has shipped that twice (scoreLabel,',
+    '  isValidPath). Either wire it up or delete it and its tests.',
+    '',
     '  The size table is a list to REVIEW, not a limit to enforce. A file earns',
     '  its length if the thing it holds is genuinely one thing; it does not if',
     '  it holds four unrelated ones. `by design` entries are settled.',

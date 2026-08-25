@@ -59,7 +59,7 @@ import { reportWordHuntRound } from '../../../utils/daily/challengeHooks';
 import { shiftDate } from '../dailyGolf/utils/scoring';
 import {
   GRID, WORD_HUNT_SECONDS, MIN_WORD_LEN, POINTS_PER_COIN,
-  getDailyBoard, getRandomBoard, isAdjacent, wordFromPath, scoreForWord,
+  getDailyBoard, getRandomBoard, isAdjacent, isValidPath, wordFromPath, scoreForWord,
   coinsForRound, FUN_DAILY_COIN_CAP,
 } from './utils/gameLogic';
 import WordHuntLeaderboard from './components/WordHuntLeaderboard';
@@ -454,6 +454,16 @@ export default function WordHuntGame() {
     const p = pathRef.current;
     setPathBoth([]);
     if (!p.length || !board) return;
+    // Validate the WHOLE trace before scoring it, rather than trusting that
+    // three separate handlers kept it legal as it was built.
+    //
+    // The drag handler enforces adjacency and no-reuse one tile at a time, and
+    // backtracking pops the last tile, so a path built through the UI is legal
+    // by construction today. That is an invariant spread across handlers, and
+    // this round is worth coins — isValidPath is the one function that states
+    // the rule whole. It had twenty assertions against it and NO CALLERS: the
+    // tested version was not the one deciding anything.
+    if (!isValidPath(p)) return;
     const word = wordFromPath(board, p);
     if (word.length < MIN_WORD_LEN) return; // too short — silently clear
     const lower = word.toLowerCase();

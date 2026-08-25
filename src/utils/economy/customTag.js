@@ -190,10 +190,19 @@ export async function approveCustomTag(request) {
     pendingCustomTag: '',
   }, { merge: true });
   await batch.commit();
-  // A refund, so it goes back on the ledger as one — a denied request that
-  // showed only as money leaving would read as a sink that never returns.
-  logCoins({ uid: request.ownerUid, name: request.ownerName, source: 'customTag',
-    amount: request.price || CUSTOM_TAG_PRICE, detail: `Refund — "${request.slug}" denied` });
+  // NO logCoins HERE, deliberately, and it is worth saying why because there
+  // used to be one.
+  //
+  // Approving moves NO COINS. The player paid at request time, that purchase
+  // was logged as a sink then, and approving hands over the item they already
+  // bought. What sat here instead was the refund log belonging to
+  // denyCustomTag below — copied onto the wrong one of two adjacent functions,
+  // wording and all: it read `Refund — "slug" denied` on the APPROVE path.
+  //
+  // It was wrong in both directions at once. Every approval invented a
+  // +CUSTOM_TAG_PRICE refund that never happened, and every denial made a real
+  // one that went unrecorded, so the Coin Tracker over-counted by 50,000 a time
+  // on one path and under-counted by 50,000 on the other.
 }
 
 /**
@@ -214,6 +223,12 @@ export async function denyCustomTag(request, reason = '') {
     pendingCustomTag: '',
   }, { merge: true });
   await batch.commit();
+  // THIS is the refund, so this is where it goes on the ledger. A denied
+  // request that showed only as money leaving would read as a sink that never
+  // returns — which is exactly how it read, because this call had been written
+  // into approveCustomTag above instead. See the note there.
+  logCoins({ uid: request.ownerUid, name: request.ownerName, source: 'customTag',
+    amount: request.price || CUSTOM_TAG_PRICE, detail: `Refund — "${request.slug}" denied` });
 }
 
 /**

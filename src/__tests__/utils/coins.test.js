@@ -477,24 +477,11 @@ describe('nextBonusAmount', () => {
   });
 });
 
-describe('adjustUserCoins', () => {
-  it('adds coins to the existing balance', async () => {
-    mockGetDoc.mockResolvedValue({ exists: () => true, data: () => ({ coins: 50 }) });
-    mockSetDoc.mockResolvedValue();
-    await coins.adjustUserCoins('uid1', 25);
-    expect(mockSetDoc).toHaveBeenCalledWith(expect.anything(), { coins: 75 }, { merge: true });
-  });
-
-  it('clamps the result at 0 when subtracting more than the balance', async () => {
-    mockGetDoc.mockResolvedValue({ exists: () => true, data: () => ({ coins: 10 }) });
-    mockSetDoc.mockResolvedValue();
-    await coins.adjustUserCoins('uid1', -50);
-    expect(mockSetDoc).toHaveBeenCalledWith(expect.anything(), { coins: 0 }, { merge: true });
-  });
-
-  it('is a no-op when delta is 0', async () => {
-    await coins.adjustUserCoins('uid1', 0);
-    expect(mockGetDoc).not.toHaveBeenCalled();
-    expect(mockSetDoc).not.toHaveBeenCalled();
-  });
-});
+/*
+ * adjustUserCoins's tests were here. The function is gone — it was
+ * adminGrantCoins with the logCoins call left off and no callers anywhere, so
+ * these three assertions proved that an unlogged coin faucet nothing used
+ * rounded correctly. See the note where it was defined in coins.js.
+ *
+ * adminGrantCoins does the same arithmetic and is covered above.
+ */
