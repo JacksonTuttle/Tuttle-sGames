@@ -80,6 +80,48 @@ catch (e) {
 const counts = /Tests\s+(\d+) passed/.exec(testOut);
 console.log(counts ? `${counts[1]} tests passed` : testOut.split('\n').slice(-6).join('\n'));
 
+// ── 2b. The lockfile gate ───────────────────────────────────────────────────
+//
+// WHY THIS IS A GATE AND NOT A LINT RULE. The rules workflow runs `npm ci`,
+// which refuses to install when package.json and package-lock.json disagree.
+// So a lockfile left un-regenerated does not break anything locally, does not
+// fail the suite, and does not fail lint — it breaks the ONE deploy path that
+// nothing else in this repo can verify, and it breaks it silently.
+//
+// It happened: `eslint-plugin-sonarjs` and `jscpd` went into package.json when
+// the quality tooling was added and the lockfile was never updated. Everything
+// stayed green for four ships, because none of them touched firestore.rules.
+// The next rules change — a fix for raids paying nothing — pushed, went red on
+// `npm ci`, and would have been deployed to the site anyway by anybody who
+// assumed a red workflow meant their own change was wrong.
+//
+// Checked here rather than by running `npm ci` because npm ci deletes
+// node_modules, which is a minute of everybody's time on every ship to catch a
+// mistake that is two lines of JSON to detect.
+step('lockfile');
+const pkgJson = JSON.parse(fs.readFileSync('package.json', 'utf8'));
+const lock = JSON.parse(fs.readFileSync('package-lock.json', 'utf8'));
+const declared = { ...pkgJson.dependencies, ...pkgJson.devDependencies };
+const absent = Object.keys(declared).filter(d => !lock.packages?.[`node_modules/${d}`]);
+if (absent.length) {
+  die([
+    `package-lock.json is missing: ${absent.join(', ')}`,
+    '',
+    '`npm ci` refuses a lockfile that disagrees with package.json, and the',
+    'firestore-rules workflow runs `npm ci`. Nothing local will tell you —',
+    'the suite, the build and lint all pass without it.',
+    '',
+    'Fix: npm install --package-lock-only, then commit package-lock.json.',
+  ].join('\n'));
+}
+if (lock.packages?.['']?.version !== pkgJson.version) {
+  // Not fatal to npm ci on its own, but it means the lockfile was last written
+  // by hand or by an older ship, which is the same smell.
+  console.log(`  note: lockfile version ${lock.packages?.['']?.version} `
+    + `trails package.json ${pkgJson.version} — it will be restamped below`);
+}
+console.log(`  ✓ ${Object.keys(declared).length} declared packages all present in the lockfile`);
+
 // ── 3. The rules gate ───────────────────────────────────────────────────────
 const changed = run('git status --porcelain').split('\n')
   .map(l => l.slice(3).trim()).filter(Boolean);
