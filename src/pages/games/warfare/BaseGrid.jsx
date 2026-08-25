@@ -15,9 +15,13 @@
  * Everything is positioned in PERCENTAGES of the grid, so the same markup fits
  * a 320px phone and a desktop without a second set of numbers.
  */
+import { useRef } from 'react';
 import {
   GRID, BUILDINGS, clampLevel, tierOf, maxLevelOf, isConcealed,
 } from '../../../utils/warfare/base';
+import {
+  DRAG_START_PX, startedDragging, pointerCell, dragOrigin,
+} from '../../../utils/warfare/dragMove';
 import { TROOPS, SHOT_MS, blocksDeploy, DEPLOY_CLEAR } from '../../../utils/warfare/raid';
 import TroopArt from './TroopArt';
 import BuildingArt from './BuildingArt';
@@ -29,7 +33,7 @@ const pc = (n) => `${(n / GRID) * 100}%`;
  * A building. `hp`/`maxHp` are only present during a battle, and their absence
  * is what tells the editor from the fight — no separate mode flag to get wrong.
  */
-function Building({ b, selected, onTap, ghost, bad, firing }) {
+function Building({ b, selected, onTap, onGrab, ghost, bad, firing, lifted }) {
   const d = BUILDINGS[b.type];
   if (!d) return null;
   const hurt = typeof b.hp === 'number' && typeof b.maxHp === 'number';
@@ -44,9 +48,10 @@ function Building({ b, selected, onTap, ghost, bad, firing }) {
     <button
       type="button"
       className={`wf-b wf-b-${d.kind}${selected ? ' on' : ''}${dead ? ' dead' : ''}${ghost ? ' ghost' : ''}${bad ? ' bad' : ''}${firing ? ' firing' : ''}`
-        + ` wf-t${tier}${lvl >= maxLevelOf(b.type) ? ' maxed' : ''}`}
+        + `${lifted ? ' lifted' : ''} wf-t${tier}${lvl >= maxLevelOf(b.type) ? ' maxed' : ''}`}
       style={{ left: pc(b.x), top: pc(b.y), width: pc(d.size), height: pc(d.size) }}
       onClick={onTap ? (e) => { e.stopPropagation(); onTap(); } : undefined}
+      onPointerDown={onGrab}
       disabled={!onTap}
       aria-label={`${d.name} level ${lvl}`}
     >
@@ -220,11 +225,15 @@ function NoDropZone({ layout }) {
  * @param now       the sim clock, for ageing the hit flash
  * @param showRanges draw every defence's reach at once, for planning cover
  * @param deployable shades the ground troops may not land on
+ * @param onDragTo  a building is being dragged; gets (index, x, y) as it moves
+ * @param onDragEnd the finger came up; gets (index, x, y) — commit or refuse
+ * @param dragging  index of the building currently in the air, or -1
  */
 export default function BaseGrid({
   layout = [], troops = [], shots = [], now = 0, onCell, onBuilding,
   selected = -1, ghost = null, ghostBad = false, showRanges = false,
   conceal = false, deployable = false, label,
+  onDragTo, onDragEnd, dragging = -1,
 }) {
   // Which towers are mid-shot, so the thing that fired lights up as well as
   // the beam. Half of "what is attacking me" is finding the tower.
@@ -238,12 +247,107 @@ export default function BaseGrid({
   // rather than from a stored size, so it stays right through a rotation or a
   // keyboard opening and closing — the two things that resize a phone mid-tap.
   const tap = (e) => {
-    if (!onCell) return;
+    if (!onCell || swallowClick()) return;
     const r = e.currentTarget.getBoundingClientRect();
     const x = ((e.clientX - r.left) / r.width) * GRID;
     const y = ((e.clientY - r.top) / r.height) * GRID;
     if (x < 0 || y < 0 || x >= GRID || y >= GRID) return;
     onCell(x, y);
+  };
+
+  /**
+   * ── DRAGGING A BUILDING ───────────────────────────────────────────────────
+   *
+   * The gesture lives here and the arithmetic lives in dragMove.js, which is
+   * the only part a test can reach. What is here is the part that cannot be
+   * tested in jsdom and therefore has to be kept small enough to read.
+   *
+   * IN A REF, NOT IN STATE. Nothing in this component re-renders from the
+   * gesture — the ghost is the PARENT's, drawn from what onDragTo reports — so
+   * putting the in-flight pointer in state would re-render the whole board on
+   * every pointermove for no pixels. On a 14x14 grid with forty buildings that
+   * is the difference between a drag that tracks the finger and one that lags
+   * behind it.
+   *
+   * POINTER CAPTURE, so a fast drag that leaves the grid (or the finger sliding
+   * off the phone's edge) still delivers its move and its up. Without it the
+   * building is left stuck in the air with no way to put it down, which is a
+   * far worse bug than a slightly inaccurate drop.
+   */
+  const drag = useRef(null);
+  /**
+   * A DRAG IS FOLLOWED BY A CLICK, and that click has to be swallowed.
+   *
+   * The browser fires `click` after pointerup even when the pointer travelled a
+   * hundred pixels in between — it is the same gesture as far as it is
+   * concerned. Left alone that click lands on the building and then bubbles to
+   * the grid, and in the editor both of those mean something:
+   *
+   *   after a LEGAL drop   the building is re-selected. Harmless, and it looked
+   *                        fine, which is why this was nearly missed.
+   *   after a REFUSED drop the move is still live, so the click is read as
+   *                        "tap the building again" — which cancels the move and
+   *                        wipes the red ghost and the reason with it. The
+   *                        player sees the building snap home and no
+   *                        explanation, the one moment they most need one.
+   *
+   * One flag, cleared by whichever handler gets there first, so a genuine tap
+   * immediately afterwards still works.
+   */
+  const justDragged = useRef(false);
+
+  const grab = (i) => (e) => {
+    // Only the primary contact. A second finger landing during a drag would
+    // otherwise start a second one, and the two fight over the same ghost.
+    if (!onDragTo || !onDragEnd || e.button > 0 || drag.current) return;
+    const grid = e.currentTarget.parentElement;
+    if (!grid) return;
+    const b = layout[i];
+    const at = pointerCell(e.clientX, e.clientY, grid.getBoundingClientRect(), GRID);
+    drag.current = {
+      i, grid, moved: false,
+      startX: e.clientX, startY: e.clientY,
+      // Where inside the building the finger landed, kept for the whole drag.
+      grabDx: at.x - b.x, grabDy: at.y - b.y,
+      size: BUILDINGS[b.type]?.size || 1,
+    };
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+  };
+
+  const dragMove = (e) => {
+    const d = drag.current;
+    if (!d) return;
+    if (!d.moved) {
+      if (!startedDragging(e.clientX - d.startX, e.clientY - d.startY)) return;
+      d.moved = true;
+    }
+    // The board must not scroll or rubber-band under a drag. touch-action in
+    // the stylesheet stops most of it; this is the rest, and it is only ever
+    // called once the gesture is definitely a drag — preventing default on a
+    // press that turns out to be a tap would eat the tap.
+    e.preventDefault();
+    const at = pointerCell(e.clientX, e.clientY, d.grid.getBoundingClientRect(), GRID);
+    const o = dragOrigin({ px: at.x, py: at.y, grabDx: d.grabDx, grabDy: d.grabDy, size: d.size, grid: GRID });
+    d.last = o;
+    onDragTo(d.i, o.x, o.y);
+  };
+
+  const dragUp = () => {
+    const d = drag.current;
+    drag.current = null;
+    // Never moved far enough to be a drag — leave it alone and let the click
+    // that follows do the selecting, exactly as before.
+    if (!d || !d.moved) return;
+    justDragged.current = true;
+    const o = d.last || { x: layout[d.i].x, y: layout[d.i].y };
+    onDragEnd(d.i, o.x, o.y);
+  };
+
+  /** True once, immediately after a drag — see justDragged. */
+  const swallowClick = () => {
+    if (!justDragged.current) return false;
+    justDragged.current = false;
+    return true;
   };
 
   return (
@@ -252,6 +356,9 @@ export default function BaseGrid({
       {/* The cell size is handed to CSS rather than written there, so the board
           size lives in exactly one place — see --wf-cell in Warfare.css. */}
       <div className="wf-grid" onClick={tap} role="presentation"
+        onPointerMove={dragMove}
+        onPointerUp={dragUp}
+        onPointerCancel={dragUp}
         style={{ '--wf-cell': pc(1) }}>
         {/* Drawn rather than explained, because where you may stand is a rule
             nobody reads and everybody understands on sight. */}
@@ -277,7 +384,11 @@ export default function BaseGrid({
               b={b}
               selected={i === selected}
               firing={firing.has(b.id)}
-              onTap={onBuilding ? () => onBuilding(i) : undefined}
+              // The one in the air is drawn faint where it came FROM, so the
+              // square it would vacate stays readable while you decide.
+              lifted={i === dragging}
+              onTap={onBuilding ? () => { if (!swallowClick()) onBuilding(i); } : undefined}
+              onGrab={onDragTo ? grab(i) : undefined}
             />
           )
         ))}

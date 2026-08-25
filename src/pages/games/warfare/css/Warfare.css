@@ -37,7 +37,16 @@
     linear-gradient(90deg, rgba(255, 255, 255, 0.05) 1px, transparent 1px) 0 0 / var(--wf-cell) var(--wf-cell),
     radial-gradient(circle at 50% 40%, #3d5e34, #23331f 75%);
   overflow: hidden;
-  touch-action: manipulation;
+  /* `none`, not `manipulation`, and this is the line that makes dragging work
+     on a phone at all. `manipulation` only turns off double-tap zoom — it still
+     lets the browser claim a vertical swipe as a page scroll, and it claims it
+     the moment the finger moves, which is precisely when a drag begins. The
+     result is a building that follows your thumb for about four pixels and
+     then lets go while the page scrolls underneath.
+
+     Nothing inside the grid wants panning or pinching, so nothing is lost.
+     Tapping is unaffected: `none` disables browser gestures, not clicks. */
+  touch-action: none;
 }
 
 /* ── THE GROUND YOU MAY NOT LAND ON ───────────────────────────────────────
@@ -107,6 +116,15 @@
 .wf-b-wall    { border-radius: 3px; }
 .wf-b.on { outline: 2px solid var(--wf-gold, #f0cf8c); transform: scale(1.04); z-index: 3; }
 .wf-b.ghost { opacity: 0.55; pointer-events: none; }
+/* WHERE A DRAGGED BUILDING CAME FROM, left faint so the square it is about to
+   vacate stays readable while you decide. Not `display: none` — a hole opening
+   in the base as you pick something up makes the neighbours look like they
+   moved, on a board where "did that shift?" is the whole question. */
+.wf-b.lifted { opacity: 0.25; }
+/* No transition on a dragged ghost. .wf-b has none today, and if one is ever
+   added the ghost has to opt out or it will chase the finger a beat behind —
+   which reads as lag rather than as easing. */
+.wf-b.ghost { transition: none; }
 /* Loosened from 0.22, which was right when a dead building was a greyed-out
    emoji and is too far when it is a drawn ruin somebody is meant to read. */
 .wf-b.dead { opacity: 0.5; filter: grayscale(1); }

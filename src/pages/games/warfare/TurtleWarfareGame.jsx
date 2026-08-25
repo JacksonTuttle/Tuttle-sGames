@@ -309,7 +309,36 @@ export default function TurtleWarfareGame() {
     }).catch(() => {});
   }, [uid, base, say]);
 
-  const layout = layoutOf(base);
+  /**
+   * ── THE LAYOUT ON SCREEN, WHICH IS NOT ALWAYS THE ONE IN FIRESTORE ────────
+   *
+   * `base` comes from a live listener, so a saved move only appears once the
+   * write has gone to Firestore and come back. That is fine at three taps a
+   * move. It is not fine when the move is a DRAG: let go, and the building
+   * springs back to where it was for as long as the round trip takes, then
+   * jumps to where you put it. Doing that eighty times in a row is worse than
+   * the tapping it replaced.
+   *
+   * So a dropped building is moved here first and saved after, and `optimistic`
+   * holds that until the listener catches up or the write fails. It is cleared
+   * on the reply either way — on failure the listener's layout is the truth and
+   * the building visibly goes back, which is the right thing to show, with the
+   * reason said out loud beside it.
+   *
+   * It holds a LAYOUT rather than a flag because that is what makes it safe to
+   * be wrong: whatever the server says next simply replaces it, so a dropped
+   * write or a second device editing the same base cannot leave the screen
+   * permanently disagreeing with the database.
+   *
+   * Cleared on `base` itself rather than on layoutOf(base): layoutOf validates
+   * and rebuilds the array on every call, so a fresh reference comes back each
+   * render and an effect keyed on it would clear the optimistic layout
+   * immediately — leaving the rubber-band exactly as it was, with code that
+   * looks like it fixed it.
+   */
+  const [optimistic, setOptimistic] = useState(null);
+  useEffect(() => { setOptimistic(null); }, [base]);
+  const layout = optimistic || layoutOf(base);
   const vault = vaultNow(base);
   const cap = vaultCap(base);
   const shield = shieldMsLeft(base);
@@ -387,18 +416,30 @@ export default function TurtleWarfareGame() {
     });
   };
 
-  /** Put the building being moved down at these coordinates. */
-  const commitMoveTo = (x, y) => {
-    if (moving < 0) return;
-    const b = layout[moving];
+  /**
+   * Put a building down at these coordinates.
+   *
+   * `at` defaults to `moving` for the tap route. A drag passes its own index
+   * instead, because a drop happens in the same tick as the setMoving that
+   * picked the building up, and `moving` is still the OLD value at that point —
+   * reading it here moved the previously selected building, or nothing at all.
+   */
+  const commitMoveTo = (x, y, at = moving) => {
+    if (at < 0) return;
+    const b = layout[at];
     if (!b) return;
-    const why = placeBlockedReason(layout, b.type, x, y, moving);
+    const why = placeBlockedReason(layout, b.type, x, y, at);
     if (why) { say(why); return; }
+    // On screen first — see the note on `optimistic`. The listener replaces
+    // this with the server's answer, so a refused or dropped write puts the
+    // building back where it was rather than leaving a lie on the board.
+    const next = layout.map((o, i) => (i === at ? { ...o, x, y } : o));
+    setOptimistic(next);
+    setMoving(-1);
+    setPending(null);
     run(async () => {
-      await saveLayout(uid, layout.map((o, i) => (i === moving ? { ...o, x, y } : o)));
+      await saveLayout(uid, next);
       say(`${BUILDINGS[b.type].name} moved`);
-      setMoving(-1);
-      setPending(null);
     });
   };
 
@@ -407,6 +448,42 @@ export default function TurtleWarfareGame() {
   const commitMove = () => {
     if (!pending) return;
     commitMoveTo(pending.x, pending.y);
+  };
+
+  /**
+   * ── DRAGGING, WHICH IS THE SAME MOVE WITH A DIFFERENT GESTURE ─────────────
+   *
+   * Deliberately routed through `moving` and `pending` rather than given its
+   * own state. Everything a move already has — the ghost, its footprint, its
+   * range ring, the refusal reason under the board, the Move here / Cancel bar
+   * — is driven off those two, and a drag that carried its own position would
+   * be a second layout preview that has to be kept in step with the first.
+   *
+   * The tap route is untouched and still there. Dragging is not discoverable on
+   * its own, a thumb that would rather press buttons should not have to learn a
+   * gesture, and the walkthrough teaches the buttons.
+   */
+  const onDragTo = (i, x, y) => {
+    if (busy) return;
+    // Picking a building up IS selecting it, so letting go leaves the bar
+    // showing what you just moved rather than nothing.
+    if (moving !== i) { setMoving(i); setSelected(i); setPlacing(null); }
+    setPending(prev => (prev && prev.x === x && prev.y === y ? prev : { x, y }));
+  };
+
+  /**
+   * Dropped. A legal square lands it; an illegal one leaves the ghost where you
+   * pointed and says why, which is exactly what a tap-move does — the building
+   * stays in the air rather than snapping home, so the answer to "why not" is
+   * still on screen next to the square you tried.
+   */
+  const onDragEnd = (i, x, y) => {
+    const b = layout[i];
+    if (!b) { setMoving(-1); setPending(null); return; }
+    if (b.x === x && b.y === y) { setMoving(-1); setPending(null); return; }
+    const why = placeBlockedReason(layout, b.type, x, y, i);
+    if (why) { setPending({ x, y }); say(why); return; }
+    commitMoveTo(x, y, i);
   };
 
   const sel = selected >= 0 ? layout[selected] : null;
@@ -638,11 +715,18 @@ export default function TurtleWarfareGame() {
               ghost={ghost}
               ghostBad={!!ghostReason}
               showRanges={showRanges}
+              onDragTo={onDragTo}
+              onDragEnd={onDragEnd}
+              dragging={moving}
               label={
-                ghost ? (ghostReason || 'Tap the same square again to build it here')
+                // The ghost's own line stays about the ghost: a drag is aiming
+                // the same preview, so "tap the same square again" would be
+                // wrong advice for the finger already holding it.
+                ghost ? (ghostReason
+                  || (moving >= 0 ? 'Let go to drop it here' : 'Tap the same square again to build it here'))
                   : moving >= 0 ? `Tap where the ${BUILDINGS[layout[moving]?.type]?.name} goes`
                   : placing ? `Tap where the ${BUILDINGS[placing].name} goes`
-                  : 'Tap a building to upgrade, move or remove it'
+                  : 'Drag a building to move it · tap it to upgrade or remove'
               }
             />
 
