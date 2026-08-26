@@ -323,7 +323,6 @@ export default function GolfAIGame() {
     if (isHumanTurn && gs.turnStep === 'held') return handleSwapCard(idx);
   };
 
-  const allScoresThisRound = [gs.roundScoreHuman, ...gs.roundScoreAIs];
   const allTotals = [humanTotal, ...aiTotals];
   const bestTotal = gs.phase === 'gameOver' ? Math.min(...allTotals) : null;
 

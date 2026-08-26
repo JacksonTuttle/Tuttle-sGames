@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { createUserWithEmailAndPassword, updateProfile, fetchSignInMethodsForEmail } from "firebase/auth";
+import { signupErrors, passwordStrength as strengthOf } from "../../utils/auth/signupValidation";
 import { auth } from "../../firebase";
 import ProviderButtons from "./ProviderButtons";
 import AuthLayout from "./AuthLayout";
@@ -17,25 +18,20 @@ export default function CreateAccount() {
     confirmPassword: "",
   });
 
-  const [errors, setErrors] = useState({
-    email: "",
-    password: "",
-    confirmPassword: "",
-  });
+  // WORKED OUT WHILE RENDERING, not kept in state and refilled by an effect.
+  // Both of these are pure functions of what has been typed, and holding them
+  // in state meant they were always one keystroke behind the boxes — including
+  // for the Create Account button, which is gated on them. See
+  // utils/auth/signupValidation.js for what that let through.
+  const errors = signupErrors(form);
+  const passwordStrength = strengthOf(form.password);
 
-  const [passwordStrength, setPasswordStrength] = useState("");
   const [emailInUse, setEmailInUse] = useState(false);
   const [checkingEmail, setCheckingEmail] = useState(false);
   const [firebaseError, setFirebaseError] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
-  // Live validation
-  useEffect(() => {
-    validateEmail(form.email);
-    validatePassword(form.password);
-    validateConfirmPassword(form.password, form.confirmPassword);
-  }, [form.email, form.password, form.confirmPassword]);
 
   // Check if email already exists in Firebase
   useEffect(() => {
@@ -63,38 +59,8 @@ export default function CreateAccount() {
     setForm({ ...form, [name]: value });
   };
 
-  const validateEmail = (value) => {
-    if (!value.includes("@") || !value.includes(".")) {
-      setErrors((prev) => ({ ...prev, email: "Enter a valid email address." }));
-    } else {
-      setErrors((prev) => ({ ...prev, email: "" }));
-    }
-  };
 
-  const validatePassword = (value) => {
-    let error = "";
-    let strength = "";
 
-    if (value.length < 8) error = "Password must be at least 8 characters.";
-    else if (!/[!@#$%^&*(),.?":{}|<>]/.test(value))
-      error = "Password must contain one special character.";
-
-    if (!value) strength = "";
-    else if (value.length < 8) strength = "Weak";
-    else if (/[!@#$%^&*]/.test(value)) strength = "Strong";
-    else strength = "Medium";
-
-    setPasswordStrength(strength);
-    setErrors((prev) => ({ ...prev, password: error }));
-  };
-
-  const validateConfirmPassword = (password, confirm) => {
-    if (confirm && confirm !== password) {
-      setErrors((prev) => ({ ...prev, confirmPassword: "Passwords do not match." }));
-    } else {
-      setErrors((prev) => ({ ...prev, confirmPassword: "" }));
-    }
-  };
 
   const allFieldsFilled =
     form.firstName && form.lastName && form.email && form.password && form.confirmPassword;

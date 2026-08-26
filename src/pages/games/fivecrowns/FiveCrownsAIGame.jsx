@@ -242,8 +242,8 @@ export default function FiveCrownsAIGame() {
     const aiTotalsForWin = (gs?.aiScores ?? []).map(arr => arr.reduce((s, x) => s + x, 0));
     const didWin = !!gs && gs.phase === 'gameOver' && humanTotalForWin === Math.min(humanTotalForWin, ...aiTotalsForWin);
     useWinConfetti(didWin);
-    const recordedResultRef = useRef(false); // eslint-disable-line react-hooks/rules-of-hooks
-    useEffect(() => { // eslint-disable-line react-hooks/rules-of-hooks
+    const recordedResultRef = useRef(false);
+    useEffect(() => {
       if (!gs || gs.phase !== 'gameOver') { recordedResultRef.current = false; return; }
       if (recordedResultRef.current) return;
       recordedResultRef.current = true;
@@ -320,7 +320,6 @@ export default function FiveCrownsAIGame() {
   const deckClickable = isHumanTurn && gs.turnStep === 'draw' && gs.deck.length > 0;
   const discardClickable = isHumanTurn && gs.turnStep === 'draw' && gs.discard.length > 0;
 
-  const allScoresThisRound = [gs.roundScoreHuman, ...gs.roundScoreAIs];
   const allTotals = [humanTotal, ...aiTotals];
   const bestTotal = gs.phase === 'gameOver' ? Math.min(...allTotals) : null;
 

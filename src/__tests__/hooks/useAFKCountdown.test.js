@@ -75,4 +75,49 @@ describe('useAFKCountdown', () => {
     expect(result.current.showCountdown).toBe(false);
     expect(onTakeover).not.toHaveBeenCalled();
   });
+
+  it('TAKES OVER FROM AN EFFECT, NEVER FROM A RENDER', () => {
+    // ── WHY THIS IS ABOUT *WHEN*, NOT *WHETHER* ─────────────────────────────
+    //
+    // The takeover used to be fired from the hook's render body. Every test
+    // above passed with it there, because they only ask whether onTakeover was
+    // called and how many times — and it was, once, either way.
+    //
+    // But onTakeover is handleAFKTakeover, which writes the room document in
+    // Firestore to swap the stalling player for an AI. React is free to start
+    // a render, run it, and throw it away; this app runs in StrictMode, which
+    // deliberately renders more than once. A discarded render would still have
+    // sent the write AND still have set the ref that says "already taken over"
+    // — spending the one thing that rescues a stalled table on a render that
+    // never happened.
+    //
+    // ── HOW IT DETECTS THE RENDER PHASE ─────────────────────────────────────
+    //
+    // The probe sets a flag on the way into its render body and clears it on
+    // the way out, with the hook called in between. Anything the hook does
+    // synchronously happens while the flag is up; anything it defers to an
+    // effect happens after it has come down.
+    let rendering = false;
+    let calledDuringRender = false;
+    const onTakeover = vi.fn(() => { if (rendering) calledDuringRender = true; });
+
+    renderHook(() => {
+      rendering = true;
+      const r = useAFKCountdown({
+        currentUid: 'a', players, isHost: true, onTakeover, warnAfterMs: 90000, countdownMs: 15000,
+      });
+      rendering = false;
+      return r;
+    });
+
+    act(() => { vi.advanceTimersByTime(105000); });
+
+    expect(onTakeover, 'the probe never got as far as a takeover, so it proved nothing')
+      .toHaveBeenCalledTimes(1);
+    expect(calledDuringRender,
+      'the AFK takeover wrote to Firestore from inside a render. React may '
+      + 'discard a render after running it, which would send the write and burn '
+      + 'the once-only guard for a render that was never committed.')
+      .toBe(false);
+  });
 });

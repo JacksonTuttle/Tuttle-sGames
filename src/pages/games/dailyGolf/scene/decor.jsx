@@ -3,6 +3,7 @@
  * wind-swaying long-grass field around land holes (GPU shader instancing).
  */
 import { useRef, useMemo, useEffect } from 'react';
+import { mulberry32 } from '../../../../utils/seededRng';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { S, PH, FAIRWAY_Y, wx, wz } from './constants';
@@ -96,6 +97,11 @@ void main() {
 `;
 
 const GRASS_COUNT    = 680;
+// Arbitrary but fixed — they only have to be the same every time, not special.
+// Two separate streams so the blade a phase belongs to is not correlated with
+// where that blade stands, which would make the sway travel in visible bands.
+const GRASS_SEED     = 0x6c61776e; // "lawn"
+const PLACEMENT_SEED = 0x74757266; // "turf"
 const GRASS_GROUND_Y = -PH / 2 - 0.35;
 
 function GrassField({ gsRef }) {
@@ -106,8 +112,21 @@ function GrassField({ gsRef }) {
     const g = new THREE.PlaneGeometry(0.07, 0.28, 1, 3);
     g.translate(0, 0.14, 0); // pivot at root so bottom edge sits on ground
 
+    // SEEDED, not Math.random(), because a useMemo is a hint and not a promise:
+    // React is free to drop this and rebuild it, and with Math.random() every
+    // blade in the field would pick a new sway phase at that moment — which
+    // reads as the whole lawn twitching at once, for no reason a player could
+    // connect to anything they did.
+    //
+    // It does NOT make the golf screenshot reproducible, which was the first
+    // thing claimed here and was wrong: the sway is animated off the frame
+    // clock, so two runs still catch it at different points and the PNGs differ.
+    // What the seed buys is that the FIELD is the same field every time — same
+    // blades, same places — so a difference between two shots is no longer
+    // explainable as "the grass came out different".
+    const rand = mulberry32(GRASS_SEED);
     const phases = new Float32Array(GRASS_COUNT);
-    for (let i = 0; i < GRASS_COUNT; i++) phases[i] = Math.random() * Math.PI * 2;
+    for (let i = 0; i < GRASS_COUNT; i++) phases[i] = rand() * Math.PI * 2;
     g.setAttribute('aPhase', new THREE.InstancedBufferAttribute(phases, 1));
 
     const m = new THREE.ShaderMaterial({
@@ -126,15 +145,20 @@ function GrassField({ gsRef }) {
     const mesh = meshRef.current;
     if (!mesh) return;
     const dummy = new THREE.Object3D();
+    // Seeded for the same reason as the sway phases above — where the blades
+    // stand is scenery, not information, and it should not be a different lawn
+    // on every visit. This runs once per mount either way; the seed is about
+    // the field being the SAME field, not about how often it is built.
+    const rand = mulberry32(PLACEMENT_SEED);
     let placed = 0, tries = 0;
     while (placed < GRASS_COUNT && tries < GRASS_COUNT * 12) {
       tries++;
-      const x = (Math.random() - 0.5) * 44;
-      const z = (Math.random() - 0.5) * 44;
+      const x = (rand() - 0.5) * 44;
+      const z = (rand() - 0.5) * 44;
       if (Math.abs(x) < 7 && Math.abs(z) < 7) continue;
       dummy.position.set(x, GRASS_GROUND_Y, z);
-      dummy.rotation.y = Math.random() * Math.PI;
-      dummy.scale.setScalar(0.8 + Math.random() * 1.5);   // long grass
+      dummy.rotation.y = rand() * Math.PI;
+      dummy.scale.setScalar(0.8 + rand() * 1.5);   // long grass
       dummy.updateMatrix();
       mesh.setMatrixAt(placed++, dummy.matrix);
     }

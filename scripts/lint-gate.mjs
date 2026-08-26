@@ -33,25 +33,38 @@ import { execSync } from 'child_process';
  * leaving it high after a cleanup quietly re-opens room for new problems to be
  * introduced without anything noticing.
  *
- * ── WHAT 88 IS MADE OF, AND ONE DELIBERATE TRADE ────────────────────────────
+ * ── WHAT 80 IS MADE OF, AND ONE DELIBERATE TRADE ────────────────────────────
  *
  * 93 -> 88 was seven react-hooks/set-state-in-effect errors fixed (the stale
  * frames — see src/__tests__/hooks/staleFrames.test.jsx) MINUS three new
  * react-hooks/preserve-manual-memoization warnings, which were accepted on
  * purpose and should not be "fixed" by undoing what caused them.
  *
- * They are all on BlackjackTable's handlePlaceBet, and they appeared because
+ * Those three are all on BlackjackTable's handlePlaceBet, and they appeared because
  * the round-stamped bet logic moved into utils/roundBets.js: the React
  * Compiler cannot see through an import, so it stops optimising that callback.
  * Inlining the helper back into the component clears all three — and leaves the
  * helper with no callers, which is the orphaned-export shape this repo has been
  * bitten by before: tested code that nothing runs. A compiler declining to
  * optimise one callback is not a bug; a tested function the app does not call
- * is a trap. The eight set-state-in-effect errors that remain are one-shot
- * toasts, banners and sounds fired on a Firestore change, which are effects on
- * purpose.
+ * is a trap.
+ *
+ * 88 -> 80 was the render-phase batch: an AFK takeover that wrote to Firestore
+ * from inside a render, two refs assigned during render, sign-up validation
+ * that was a keystroke stale, seeded grass, and some dead code.
+ *
+ * ── WHAT IS LEFT, AND WHY IT IS STILL THERE ─────────────────────────────────
+ *
+ * The eight set-state-in-effect errors are one-shot toasts, banners and sounds
+ * fired on a Firestore change — effects on purpose.
+ *
+ * The five react-hooks/refs errors are all in useManualHandOrder, which is
+ * React's documented "adjust state while rendering" pattern. It drives card
+ * order in four games and its logic for telling a draw from a new round from a
+ * discard is subtle and hard-won. Rewriting it to satisfy the rule would risk
+ * real breakage for no change a player could see, so it stays.
  */
-export const BASELINE = 88;
+export const BASELINE = 80;
 
 /** eslint's own totals line, parsed. Returns null if it did not print one. */
 export function lintCount() {

@@ -378,7 +378,7 @@ export default function FiveCrownsMultiplayerGame() {
     && (gs.scores?.[myUid] || []).reduce((s, x) => s + x, 0)
        === Math.min(...(gs.players || []).map(p => (gs.scores?.[p.uid] || []).reduce((s, x) => s + x, 0)));
   useWinConfetti(iWon);
-  useEffect(() => { if (iWon) playWinSound(); }, [iWon]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (iWon) playWinSound(); }, [iWon]);
   useEffect(() => {
     if (!gs || gs.phase !== 'gameOver' || !myUid || recordedResultRef.current) return;
     recordedResultRef.current = true;

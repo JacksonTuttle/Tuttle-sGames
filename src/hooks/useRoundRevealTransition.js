@@ -20,7 +20,11 @@ import { useEffect, useRef } from 'react';
 
 export function useRoundRevealTransition(shouldRun, onTransition, delayMs = 1500) {
   const onTransitionRef = useRef(onTransition);
-  onTransitionRef.current = onTransition;
+  // Updated from an effect, not from the render body. Assigning to a ref while
+  // rendering is a write from a render React is allowed to throw away, and the
+  // ref is already seeded with the first onTransition by useRef above — so the
+  // timer below always has something to call even on the very first commit.
+  useEffect(() => { onTransitionRef.current = onTransition; });
 
   useEffect(() => {
     if (!shouldRun) return;

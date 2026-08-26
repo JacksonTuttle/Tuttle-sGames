@@ -28,13 +28,17 @@ export function useAFKCountdown({ currentUid, players, isHost, onTakeover, warnA
   // function form runs exactly once.
   const [now, setNow] = useState(() => Date.now());
   const turnStartedAtRef = useRef(null);
-  if (turnStartedAtRef.current === null) turnStartedAtRef.current = Date.now();
   const takenOverRef = useRef(false);
 
   const currentPlayer = players.find(p => p.uid === currentUid);
   const isAFKEligible = !!currentUid && !currentPlayer?.isAI;
 
-  // Reset the clock whenever the acting player changes
+  // Reset the clock whenever the acting player changes. This also does the
+  // first stamp — it used to be done in the render body with a
+  // `if (ref.current === null) ref.current = Date.now()`, which reads the clock
+  // during a render and so makes the render impure. Until this has run the
+  // elapsed time reads as zero, which is the truth about a turn that has only
+  // just started.
   useEffect(() => {
     turnStartedAtRef.current = Date.now();
     takenOverRef.current = false;
@@ -47,19 +51,45 @@ export function useAFKCountdown({ currentUid, players, isHost, onTakeover, warnA
     return () => clearInterval(id);
   }, [isAFKEligible]);
 
+  const startedAt = turnStartedAtRef.current;
+  const elapsed = startedAt === null ? 0 : now - startedAt;
+  const showCountdown = isAFKEligible && elapsed >= warnAfterMs;
+  const remaining = Math.max(0, warnAfterMs + countdownMs - elapsed);
+  const expired = showCountdown && remaining <= 0;
+
+  // The callback is reached through a ref so that firing the takeover does not
+  // depend on the host having passed a stable function, and updated from an
+  // effect rather than from the render body — assigning to a ref while
+  // rendering is a write from a render React is free to throw away.
+  const onTakeoverRef = useRef(onTakeover);
+  useEffect(() => { onTakeoverRef.current = onTakeover; });
+
+  // ── THE TAKEOVER FIRES FROM AN EFFECT, NOT FROM THE RENDER ────────────────
+  //
+  // This used to sit in the render body: reach zero, set takenOverRef, call
+  // onTakeover. But onTakeover is handleAFKTakeover, which WRITES TO FIRESTORE
+  // — it swaps the stalling player for an AI in the shared room document. A
+  // render is not allowed to do that, and this app runs in StrictMode, so
+  // renders are deliberately run more than once.
+  //
+  // The ref guard made it look safe, and that is the trap: React may start a
+  // render, run this line, and then throw the render away. The write has
+  // already gone out and the guard has already been set, so the one thing that
+  // rescues a stalled table can be spent on a render that never happened. An
+  // effect only runs for a render that was actually committed.
+  useEffect(() => {
+    if (!expired || !isHost || takenOverRef.current) return;
+    takenOverRef.current = true;
+    onTakeoverRef.current(currentUid);
+  }, [expired, isHost, currentUid]);
+
   if (!isAFKEligible) {
     return { showCountdown: false, secondsLeft: 0, afkUid: null };
   }
 
-  const elapsed = now - turnStartedAtRef.current;
-  const showCountdown = elapsed >= warnAfterMs;
-  const remaining = Math.max(0, warnAfterMs + countdownMs - elapsed);
-  const secondsLeft = Math.ceil(remaining / 1000);
-
-  if (showCountdown && remaining <= 0 && isHost && !takenOverRef.current) {
-    takenOverRef.current = true;
-    onTakeover(currentUid);
-  }
-
-  return { showCountdown, secondsLeft, afkUid: showCountdown ? currentUid : null };
+  return {
+    showCountdown,
+    secondsLeft: Math.ceil(remaining / 1000),
+    afkUid: showCountdown ? currentUid : null,
+  };
 }

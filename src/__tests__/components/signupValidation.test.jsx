@@ -1,0 +1,165 @@
+/**
+ * signupValidation.test.jsx — the Create Account button is never open on a
+ * form that is not valid.
+ *
+ * ── THE BUG ─────────────────────────────────────────────────────────────────
+ *
+ * `errors` used to be state, refilled by an effect on every keystroke. An
+ * effect runs after the render it reacts to, so the verdict on screen was
+ * always one keystroke old — and the submit button is gated on that verdict:
+ *
+ *   disabled={!allFieldsFilled || !noErrors || emailInUse || checkingEmail}
+ *
+ * Most of the time a stale verdict is invisible, because the two halves of the
+ * gate disagree and `allFieldsFilled` keeps the button shut anyway. The case
+ * that gets through is the one where a single keystroke flips BOTH halves at
+ * once: the last empty box is filled — so allFieldsFilled becomes true — with
+ * a value that is invalid — so the real verdict is "no", but the verdict on
+ * hand is still the one from when that box was empty, which was "yes".
+ *
+ * Both halves say yes in the same render and the button goes live on a form
+ * that has just become invalid. Tapping it then fails at Firebase rather than
+ * at the field, which is the worst place to find out.
+ *
+ * ── AND WHY THE FIRST TEST HERE IS NOT ENOUGH ON ITS OWN ────────────────────
+ *
+ * The pure-function tests below pin what counts as valid, but they cannot see
+ * the bug at all — signupErrors was always right, it was just consulted a
+ * render late. The bug lives in the gap between it and the button, so the last
+ * test drives the actual form and looks at the actual button.
+ */
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { Profiler } from 'react';
+import { render, screen, act, fireEvent } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import {
+  signupErrors, isSignupValid, passwordStrength,
+} from '../../utils/auth/signupValidation';
+
+vi.mock('../../firebase', () => ({ db: {}, auth: { currentUser: null } }));
+vi.mock('firebase/auth', () => ({
+  createUserWithEmailAndPassword: vi.fn(),
+  updateProfile: vi.fn(),
+  fetchSignInMethodsForEmail: vi.fn(async () => []),
+  onAuthStateChanged: () => () => {},
+}));
+vi.mock('../../utils/social/authProviders', async (io) => ({
+  ...(await io()),
+  signInWithProvider: vi.fn(),
+  completeRedirectSignIn: async () => ({ user: null, error: null }),
+}));
+
+const { default: CreateAccount } = await import('../../pages/auth/CreateAccount');
+
+const GOOD = {
+  firstName: 'Jack', lastName: 'Tuttle', email: 'jack@example.com',
+  password: 'turtles!1', confirmPassword: 'turtles!1',
+};
+
+describe('what counts as a valid sign-up', () => {
+  it('accepts a filled-in, consistent form', () => {
+    expect(isSignupValid(signupErrors(GOOD))).toBe(true);
+  });
+
+  it('wants an @ and a dot in the email', () => {
+    expect(signupErrors({ ...GOOD, email: 'jack' }).email).toBeTruthy();
+    expect(signupErrors({ ...GOOD, email: 'jack@example' }).email).toBeTruthy();
+    expect(signupErrors({ ...GOOD, email: 'jack@example.com' }).email).toBe('');
+  });
+
+  it('wants eight characters and a special one in the password', () => {
+    expect(signupErrors({ ...GOOD, password: 'turtle!' }).password)
+      .toMatch(/8 characters/);
+    expect(signupErrors({ ...GOOD, password: 'turtleturtle' }).password)
+      .toMatch(/special character/);
+    expect(signupErrors({ ...GOOD, password: 'turtles!1' }).password).toBe('');
+  });
+
+  it('wants the two passwords to match', () => {
+    expect(signupErrors({ ...GOOD, confirmPassword: 'turtles!2' }).confirmPassword)
+      .toBeTruthy();
+    // An empty confirm box is not yet a mismatch — it is a box not reached.
+    expect(signupErrors({ ...GOOD, confirmPassword: '' }).confirmPassword).toBe('');
+  });
+
+  it('rates the password for the strength bar', () => {
+    expect(passwordStrength('')).toBe('');
+    expect(passwordStrength('short')).toBe('Weak');
+    expect(passwordStrength('turtleturtle')).toBe('Medium');
+    expect(passwordStrength('turtles!1')).toBe('Strong');
+  });
+
+  it('says an untouched form is not ready, as it always has', () => {
+    // Preserved behaviour, not endorsed behaviour — see the note in
+    // signupValidation.js. Pinned so that changing it has to be a decision.
+    const fresh = signupErrors({ email: '', password: '', confirmPassword: '' });
+    expect(isSignupValid(fresh)).toBe(false);
+  });
+});
+
+describe('the Create Account button', () => {
+  beforeEach(() => { vi.clearAllMocks(); });
+
+  const type = (placeholder, value) =>
+    fireEvent.change(screen.getByPlaceholderText(placeholder), { target: { value } });
+
+  it('IS NEVER ENABLED ON AN INVALID FORM, not even for one render', async () => {
+    // Every commit is recorded, because the bug is a single frame: Testing
+    // Library flushes effects before an assertion runs, so checking the button
+    // after the fact finds it correctly disabled either way.
+    const enabledWhileInvalid = [];
+    const snap = () => {
+      const button = screen.queryByText('SUBMIT');
+      if (!button || button.disabled) return;
+      // The button is live. It is only allowed to be if the form really is
+      // valid, so read the boxes back and check for ourselves.
+      const read = (p) => screen.getByPlaceholderText(p).value;
+      const form = {
+        email: read('email@example.com'),
+        password: read('Password'),
+        confirmPassword: read('Confirm Password'),
+      };
+      if (!isSignupValid(signupErrors(form))) enabledWhileInvalid.push(form);
+    };
+
+    render(
+      <Profiler id="signup" onRender={snap}>
+        <MemoryRouter><CreateAccount /></MemoryRouter>
+      </Profiler>,
+    );
+
+    // Fill everything but the confirm box with a good form...
+    await act(async () => {
+      type('First Name', GOOD.firstName);
+      type('Last Name', GOOD.lastName);
+      type('email@example.com', GOOD.email);
+      type('Password', GOOD.password);
+    });
+
+    // ...then, in ONE keystroke, fill the last box with something that does not
+    // match. That single change makes allFieldsFilled true and the form invalid
+    // at the same moment, which is the only way both halves of the gate say yes
+    // together.
+    await act(async () => { type('Confirm Password', 'somethingelse!1'); });
+
+    expect(enabledWhileInvalid,
+      'the Create Account button was live on a form that was not valid. A tap '
+      + 'there gets rejected by Firebase instead of by the field that is wrong.')
+      .toEqual([]);
+  });
+
+  it('DOES enable once the form is actually valid', async () => {
+    // The guard against "fixing" this by leaving the button disabled for ever,
+    // which would pass the test above perfectly.
+    render(<MemoryRouter><CreateAccount /></MemoryRouter>);
+    await act(async () => {
+      type('First Name', GOOD.firstName);
+      type('Last Name', GOOD.lastName);
+      type('email@example.com', GOOD.email);
+      type('Password', GOOD.password);
+      type('Confirm Password', GOOD.confirmPassword);
+    });
+    expect(screen.getByText('SUBMIT').disabled,
+      'a complete, valid form could not be submitted').toBe(false);
+  });
+});
