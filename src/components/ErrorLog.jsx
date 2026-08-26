@@ -103,7 +103,7 @@ export default function ErrorLog() {
           </div>
 
           <button
-            className="tt-btn ct-prune"
+            className="golf-btn ct-prune"
             disabled={busy}
             onClick={async () => {
               setBusy(true);

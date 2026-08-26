@@ -65,6 +65,7 @@ import {
 import WordHuntLeaderboard from './components/WordHuntLeaderboard';
 import { fetchEquipped } from '../../../utils/economy/shop';
 import { boardStyle } from './utils/boards';
+import '../../css/GamesPage.css';
 import '../dailyGolf/css/DailyGolf.css';
 import './css/WordHunt.css';
 

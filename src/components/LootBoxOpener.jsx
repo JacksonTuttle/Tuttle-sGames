@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { playCardPlaceSound, playBJWinSound } from '../utils/sound';
 import { LootBoxPreview3D } from './ItemPreview';
+import '../pages/ShopPage.css';
 
 /**
  * LootBoxOpener — the five taps between paying and finding out.

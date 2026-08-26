@@ -23,6 +23,7 @@ import { useState, useEffect, useRef } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { Car } from '../pages/games/dailyRacer/DailyRacerScene';
 import { ballMaterialProps } from '../pages/games/dailyGolf/scene/ballTexture';
+import '../pages/ShopPage.css';
 
 // The default R3F camera only points at the origin on resize, which these
 // fixed-size preview boxes never trigger — aim it explicitly, once.

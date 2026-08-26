@@ -12,6 +12,7 @@ import Turtle from '../../../../components/Turtle';
 import TurtleRules from '../TurtleRules';
 import { TUT_TOTAL } from '../../../../utils/turtle/turtleTutorial';
 import { num as n } from '../../../../utils/format';
+import '../../dailyGolf/css/DailyGolf.css';
 
 /** The frame every state shares. */
 export function Screen({ children, onBack, coins }) {

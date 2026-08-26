@@ -16,6 +16,7 @@ import { statsSections, perGameRows, compareSections } from '../utils/statsView'
 import { useMyPhotoURL } from '../hooks/useMyPhotoURL';
 import PlayerAvatar from '../components/PlayerAvatar';
 import LoadingDots from '../components/LoadingDots';
+import './games/dailyGolf/css/DailyGolf.css';
 import './css/SettingsPage.css';
 import './css/MyStatsPage.css';
 

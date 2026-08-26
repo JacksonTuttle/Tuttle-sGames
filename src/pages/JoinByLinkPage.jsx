@@ -3,6 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { auth } from '../firebase';
 import { joinRoomByCode } from '../utils/social/joinRoom';
 import { GAME_INFO } from '../utils/gameInfo';
+import './css/SettingsPage.css';
 import './css/FriendsPage.css';
 
 // Landing page for a shared room-code link (e.g. .../#/join/golf/ABC123) —

@@ -44,6 +44,8 @@ import {
   startRaid, step as simStep, deploy as simDeploy,
   destruction as destructionOf, stars as starsOf,
 } from '../../../utils/warfare/raid';
+import '../dailyGolf/css/DailyGolf.css';
+import '../../../components/DailyChallenges.css';
 import '../golf/css/Golf.css';
 import '../turtle/TurtleTycoon.css';
 import './css/Warfare.css';

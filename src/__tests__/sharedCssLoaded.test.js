@@ -1,102 +1,85 @@
 /**
- * sharedCssLoaded.test.js — the screens that borrow golf's CSS actually get it.
+ * sharedCssLoaded.test.js — every screen loads the CSS it draws itself with.
  *
- * ── THE BUG THIS EXISTS TO MAKE IMPOSSIBLE ──────────────────────────────────
+ * ── REPORTED TWICE, A DAY APART, AS THE SAME SCREEN LOOKING WRONG ───────────
  *
- * Reported as "the friends section is all weird", with a screenshot of friend
- * rows stacked vertically instead of laid out, profile photos at full screen
- * width instead of small circles, Cancel rendered as a bare white pill, and the
- * page title overlapping the phone's status bar.
+ * "the friends section is all weird", with a screenshot of friend rows stacked
+ * vertically, profile photos at full screen width, and Cancel as a bare white
+ * pill. Then, after that was fixed: "it is better. But it is now being like cut
+ * off" — the page flush against the left edge with no gutter, the Requests tab
+ * clipped, and every stat value running off the right.
  *
- * None of it was a layout change. It was CSS that never loaded.
+ * One mistake, two stylesheets. FriendsPage renders .golf-btn and
+ * .golf-player-item, which live in Golf.css, and .settings-content and
+ * .settings-title, which live in SettingsPage.css. It imported neither.
  *
- * .golf-btn, .golf-player-item, .golf-modal, .golf-info, .golf-error and
- * .golf-input are not about golf. They are the app's button, list row, modal,
- * notice, error and text field, and about thirty screens with nothing to do
- * with golf use them. They live in Golf.css because golf was written first.
+ * That was harmless for as long as the app was ONE CSS bundle: something else
+ * always imported those files, so the rules were on the page regardless. When
+ * the bundle was split, a route began shipping only the CSS reachable through
+ * its own module graph — and every borrowed class became a class with no rules.
+ * Forty-four of them, across Friends, Add Friend, My Stats, the Shop's loot-box
+ * opener, the invite button in every lobby, and the Tycoon and Warfare headers.
  *
- * Every GAME screen imports Golf.css directly. The non-game screens never did —
- * and never needed to, while the whole app was one CSS bundle that included it.
- * Splitting the bundle put Golf.css in a lazily-loaded route chunk, and from
- * that moment Friends, Add Friend, My Stats, the Shop and the marketplace
- * rendered with no rules at all for those classes.
+ * ── WHY THIS IS THE ONLY THING THAT CAN SEE IT ──────────────────────────────
  *
- * ── WHY IT SURVIVED A RELEASE ───────────────────────────────────────────────
+ * The suite is blind to it: jsdom loads no stylesheets, so all six thousand
+ * tests passed through both reports. The screenshot harness is blind to it too,
+ * and worse — it has its own entry and imports every scene eagerly, so its
+ * bundle always holds every stylesheet. It photographs a broken build as
+ * perfect. That was checked, not assumed: shooting Friends with the fix
+ * deliberately removed produced a byte-identical picture.
  *
- * Opening any card or casino game pulls the chunk in, and it then styles every
- * screen for the rest of the session. So it looked perfect to anyone who
- * played something first, and broken only to somebody who opened the app and
- * went straight to Friends. Nothing in the suite could see it, because jsdom
- * loads no stylesheets and a screenshot of a game would always look right.
- *
- * That is the shape worth guarding: not "does this render" but "would the rules
- * for what it renders have arrived at all".
+ * So the check has to model the thing that actually broke, which is the
+ * chunking. scripts/css-audit.mjs walks each route's module graph, collects the
+ * stylesheets in it, and compares that against the classes the route renders.
  */
 import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
-import path from 'node:path';
+import { unstyledClasses, GLOBAL_CSS } from '../../scripts/css-audit.mjs';
 
-const GOLF_CSS = 'src/pages/games/golf/css/Golf.css';
 const ENTRY = 'src/main.jsx';
 
-/** Every .jsx under src, minus the tests. */
-function jsxFiles(dir, out = []) {
-  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-    const p = path.join(dir, entry.name);
-    if (entry.isDirectory()) { if (entry.name !== '__tests__') jsxFiles(p, out); }
-    else if (entry.name.endsWith('.jsx')) out.push(p);
-  }
-  return out;
-}
+describe('every route loads the CSS for what it renders', () => {
+  const { routes, problems } = unstyledClasses();
 
-/** Class names a file puts in a className, template literals included. */
-function classesUsed(src) {
-  const found = new Set();
-  for (const m of src.matchAll(/className=(?:"([^"]*)"|\{`([^`]*)`\}|\{"([^"]*)"\})/g)) {
-    const text = m[1] || m[2] || m[3] || '';
-    // Strip ${...} interpolations before splitting — the literal words around
-    // them are still real class names and worth checking.
-    //
-    // A token left ending in "-" is the STUB of an interpolated name, not a
-    // class: `golf-difficulty-${d}` becomes "golf-difficulty-", and the real
-    // classes are golf-difficulty-easy and friends. Those cannot be resolved by
-    // reading the source, so they are skipped rather than reported as missing —
-    // which is what the first run of this test did.
-    for (const c of text.replace(/\$\{[^}]*\}/g, ' ').split(/\s+/)) {
-      if (c.startsWith('golf-') && !c.endsWith('-')) found.add(c);
-    }
-  }
-  return found;
-}
-
-/** Class names a stylesheet defines. */
-function classesDefined(cssPath) {
-  const css = fs.readFileSync(cssPath, 'utf8');
-  return new Set([...css.matchAll(/\.([a-zA-Z0-9_-]+)/g)].map(m => m[1]));
-}
-
-describe('the shared UI primitives reach the screens that use them', () => {
-  const golfDefines = classesDefined(GOLF_CSS);
-
-  it('reads the stylesheet at all — an empty set makes everything below vacuous', () => {
-    expect(golfDefines.has('golf-btn')).toBe(true);
-    expect(golfDefines.has('golf-player-item')).toBe(true);
+  it('walked the routes at all — auditing nothing passes everything', () => {
+    // The failure this whole file is about is a check that quietly measures
+    // nothing, so the first thing asserted is that it measured something.
+    expect(routes.length, 'no routes found — App.jsx lazy imports moved?')
+      .toBeGreaterThan(30);
   });
 
-  it('LOADS GOLF.CSS FOR EVERY SCREEN, not just the ones that ask', () => {
-    const entry = fs.readFileSync(ENTRY, 'utf8');
-    expect(entry,
-      `${ENTRY} no longer imports Golf.css. Every non-game screen that uses a `
-      + 'golf- class — Friends, the Shop, My Stats, the confirm modal — goes '
-      + 'unstyled until something else happens to pull that chunk in.')
+  it('RENDERS NO CLASS WHOSE STYLESHEET THE ROUTE NEVER LOADS', () => {
+    const byClass = new Map();
+    for (const p of problems) {
+      const k = `.${p.cls} (in ${p.definedIn.join(', ')})`;
+      if (!byClass.has(k)) byClass.set(k, new Set());
+      byClass.get(k).add(p.route);
+    }
+    const lines = [...byClass].map(([cls, where]) =>
+      `  ${cls}\n      rendered by: ${[...where].slice(0, 3).join(', ')}`);
+    expect(lines,
+      'these classes have no rules on the routes that render them, so those '
+      + 'screens come up unstyled:\n' + lines.join('\n')
+      + '\n\nThe component must import the stylesheet it borrows from. It used '
+      + 'to work only because the whole app was one CSS bundle.')
+      .toEqual([]);
+  });
+});
+
+describe('the always-loaded stylesheets stay always-loaded', () => {
+  it('the entry imports Golf.css, which holds the shared button and list row', () => {
+    expect(fs.readFileSync(ENTRY, 'utf8'),
+      `${ENTRY} no longer imports Golf.css — see the note there.`)
       .toMatch(/import\s+['"]\.\/pages\/games\/golf\/css\/Golf\.css['"]/);
   });
 
-  it('LOADS IT AFTER index.css, because both set .golf-container', () => {
+  it('AND IMPORTS IT AFTER index.css, because both set .golf-container', () => {
     // Same selector, same specificity, different max-width — the app column in
-    // index.css, 480px in Golf.css — so whichever lands last wins. Golf.css has
-    // always landed second. Importing it first would fix a phone by silently
-    // resizing every golf screen on a desktop.
+    // index.css, 480px in Golf.css — so whichever lands last wins, and Golf.css
+    // has always landed second. Making it global the other obvious way, with an
+    // @import at the top of index.css, puts it FIRST and silently resizes every
+    // golf screen on a desktop: a phone fixed by breaking a laptop.
     const entry = fs.readFileSync(ENTRY, 'utf8');
     const indexAt = entry.indexOf("'./index.css'");
     const golfAt = entry.indexOf("'./pages/games/golf/css/Golf.css'");
@@ -107,34 +90,16 @@ describe('the shared UI primitives reach the screens that use them', () => {
   });
 
   it('and index.css does not @import it, which would put it first', () => {
-    // The other way to make it global, and the wrong one, for the same reason.
     expect(fs.readFileSync('src/index.css', 'utf8')).not.toContain('Golf.css');
   });
 
-  it('KNOWS OF NO golf- CLASS THAT NOTHING DEFINES', () => {
-    // The mirror image: a screen reaching for a shared primitive that does not
-    // exist looks identical on a phone to one whose stylesheet never loaded.
-    const missing = [];
-    for (const f of jsxFiles('src')) {
-      for (const c of classesUsed(fs.readFileSync(f, 'utf8'))) {
-        if (!golfDefines.has(c)) missing.push(`${f} — .${c}`);
-      }
-    }
-    // Some screens define their own golf-prefixed classes in their own
-    // stylesheet, so anything not in Golf.css must be defined SOMEWHERE.
-    const everyCss = [];
-    const walk = (d) => {
-      for (const e of fs.readdirSync(d, { withFileTypes: true })) {
-        const p = path.join(d, e.name);
-        if (e.isDirectory()) walk(p);
-        else if (e.name.endsWith('.css')) everyCss.push(p);
-      }
-    };
-    walk('src');
-    const anywhere = new Set(everyCss.flatMap(p => [...classesDefined(p)]));
-    const orphans = missing.filter(m => !anywhere.has(m.split('.').pop()));
-    expect(orphans,
-      'these screens use a golf- class that no stylesheet in the repo defines')
-      .toEqual([]);
+  it('the audit and the entry agree on what is global', () => {
+    // If someone makes another stylesheet global by importing it in main.jsx
+    // and does not tell the audit, the audit starts reporting classes that are
+    // in fact fine — and a check that cries wolf gets deleted.
+    const entry = fs.readFileSync(ENTRY, 'utf8');
+    const imported = [...entry.matchAll(/import\s+['"](\.[^'"]*\.css)['"]/g)]
+      .map(m => 'src/' + m[1].replace(/^\.\//, ''));
+    expect(imported.sort()).toEqual([...GLOBAL_CSS].sort());
   });
 });

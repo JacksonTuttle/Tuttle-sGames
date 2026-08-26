@@ -186,6 +186,7 @@ const SCENES = {
   warfaregame: TurtleWarfareGame,
   // The screen that shipped unstyled — see screenshots/friendsStub.js.
   friends: FriendsPage,
+  friendstats: FriendsPage,
   // Reported as looking wrong on a phone. jsdom has no layout, so the only way
   // to check where the bubbles and the input row actually sit is to look.
   dms: () => (

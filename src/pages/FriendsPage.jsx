@@ -18,6 +18,7 @@ import {
   respondToFriendRequest, removeFriend, listenIncomingRequests, listenOutgoingRequests,
   listenFriendUids, fetchUserProfiles, listenUserProfiles, dismissGameInvite, syncFriendUids,
 } from '../utils/social/friends';
+import './css/SettingsPage.css';
 import './css/FriendsPage.css';
 
 const SUB_TABS = [

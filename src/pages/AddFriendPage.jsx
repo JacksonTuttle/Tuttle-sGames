@@ -5,6 +5,7 @@ import PlayerAvatar from '../components/PlayerAvatar';
 import { shortName } from '../utils/format';
 import { useFriendStatus } from '../hooks/useFriendStatus';
 import { findUidByFriendCode, fetchUserProfiles, sendFriendRequest } from '../utils/social/friends';
+import './css/SettingsPage.css';
 import './css/FriendsPage.css';
 
 // Landing page for a shared friend-code link (e.g. .../#/addfriend/ABC123) —

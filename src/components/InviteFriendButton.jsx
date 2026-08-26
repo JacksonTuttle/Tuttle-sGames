@@ -3,6 +3,7 @@ import { auth } from '../firebase';
 import PlayerAvatar from './PlayerAvatar';
 import { shortName, isOnline } from '../utils/format';
 import { listenFriendUids, fetchUserProfiles, sendGameInvite } from '../utils/social/friends';
+import '../pages/css/FriendsPage.css';
 
 /**
  * "Invite a friend" panel for game lobbies — lists the host/joiner's friends

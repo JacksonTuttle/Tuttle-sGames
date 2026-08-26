@@ -31,6 +31,7 @@ import {
   validateTagText, customTagItem, isTagTextAvailable, requestCustomTag,
   listenMyCustomTags, resellCustomTag,
 } from '../utils/economy/customTag';
+import './css/GamesPage.css';
 import '../components/Cards.css';
 import './ShopPage.css';
 
