@@ -1,0 +1,1 @@
+import{j as o,_ as r}from"./index-D0XMCxk7.js";/* empty css             */function n(){return o.jsx(r,{roomCollection:"grandPrixRooms",gameRoute:"/grand-prix",title:"Join Grand Prix"})}export{n as default};
