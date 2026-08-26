@@ -47,6 +47,7 @@ import BlackjackTable from '../src/pages/games/blackjack/BlackjackTable';
 import TurtleTycoonGame from '../src/pages/games/turtle/TurtleTycoonGame';
 import TurtleWarfareGame from '../src/pages/games/warfare/TurtleWarfareGame';
 import DMChatView from '../src/components/DMChatView';
+import FriendsPage from '../src/pages/FriendsPage';
 import GrandPrixAIGame from '../src/pages/games/grandPrix/GrandPrixAIGame';
 import { HOLES } from '../src/pages/games/dailyGolf/utils/courses';
 import { TRACKS } from '../src/pages/games/dailyRacer/utils/tracks';
@@ -183,6 +184,8 @@ const SCENES = {
   blackjackbet: BlackjackTable,
   tycoon: TurtleTycoonGame,
   warfaregame: TurtleWarfareGame,
+  // The screen that shipped unstyled — see screenshots/friendsStub.js.
+  friends: FriendsPage,
   // Reported as looking wrong on a phone. jsdom has no layout, so the only way
   // to check where the bubbles and the input row actually sit is to look.
   dms: () => (

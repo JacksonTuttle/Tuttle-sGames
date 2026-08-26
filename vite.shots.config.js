@@ -38,6 +38,12 @@ export default defineConfig({
         find: /^.*\/utils\/social\/dms(\.js)?$/,
         replacement: path.resolve('screenshots/dmsStub.js'),
       },
+      // Friends draws itself from live listeners. See screenshots/friendsStub.js
+      // for why this screen is photographed at all.
+      {
+        find: /^.*\/utils\/social\/friends(\.js)?$/,
+        replacement: path.resolve('screenshots/friendsStub.js'),
+      },
     ],
   },
   build: {

@@ -185,5 +185,42 @@ const landed = files.some(f => {
 });
 if (!landed) die(`${version} is not in any bundle on gh-pages — the deploy did not land`);
 
+// ── 8. The shared UI primitives are in the stylesheet EVERY screen loads ─────
+//
+// This checks the artifact, because the artifact is where the bug was.
+//
+// .golf-btn, .golf-player-item and friends are the app's button and list row
+// despite the name — Friends, the Shop, My Stats and about thirty other screens
+// draw themselves with them. They live in Golf.css, every GAME screen imports
+// that directly, and while the app was one CSS bundle the non-game screens got
+// them for free. Splitting the bundle moved Golf.css into a lazily-loaded route
+// chunk and those screens went unstyled: rows stacked, avatars at full width,
+// buttons as bare pills. It shipped, and survived a release, because opening
+// any card game pulls the chunk in and fixes it for the rest of the session.
+//
+// NOTHING ELSE HERE COULD HAVE CAUGHT IT. jsdom loads no stylesheets, so the
+// suite was green. The screenshot harness has its own entry and imports every
+// scene eagerly, so its bundle always contains all the CSS — shooting the
+// broken build produces a byte-identical picture, which was tried. Only the
+// real built stylesheet knows.
+step('shared CSS is globally loaded');
+const cssFiles = run('git ls-tree -r origin/gh-pages --name-only').split('\n')
+  .filter(f => /assets\/index-.*\.css$/.test(f));
+if (!cssFiles.length) die('no index-*.css on gh-pages — cannot check the shared CSS');
+const globalCss = cssFiles.map(f => {
+  try { return run(`git show origin/gh-pages:${f}`); } catch { return ''; }
+}).join('');
+const REQUIRED = ['.golf-btn', '.golf-player-item', '.golf-modal', '.golf-info'];
+const missingCss = REQUIRED.filter(sel => !globalCss.includes(sel));
+if (missingCss.length) {
+  die(
+    `the always-loaded stylesheet is missing ${missingCss.join(', ')}.\n\n`
+    + 'Every non-game screen — Friends, the Shop, My Stats, the confirm modal —\n'
+    + 'renders with these classes and will come up unstyled for anyone who does\n'
+    + 'not open a game first. src/main.jsx must import Golf.css, AFTER index.css.',
+  );
+}
+console.log(`  ✓ ${REQUIRED.join(', ')} present`);
+
 console.log(`\n✓ ${version} is live on gh-pages`);
 console.log('  Now send a PushNotification — the owner is on a phone, not watching this.');

@@ -67,6 +67,7 @@ const SCENES = [
   // appear only once something is down. No other button on this screen has "25"
   // in its label — "21+3" and "Place Bet (0)" do not — so the match is safe.
   { id: 'blackjackbet', file: 'blackjack-betting', h: 900, wait: 12000, go: '25', alt: 'Blackjack — placing a bet: chip selector, running total and side bets' },
+  { id: 'friends', file: 'friends', h: 820, wait: 6000, alt: 'Friends — the list, with live status and unread badges' },
   { id: 'dms', file: 'dm-chat', h: 760, wait: 6000, alt: 'Direct messages — a conversation with a friend' },
   { id: 'slots', file: 'slots', h: 760, wait: 9000, alt: 'Slots — the reels, jackpot banner and bet controls' },
   { id: 'roulette', file: 'roulette', h: 760, wait: 9000, alt: 'Roulette — the wheel and the betting cloth' },
