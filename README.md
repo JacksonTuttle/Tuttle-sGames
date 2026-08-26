@@ -211,6 +211,8 @@ whole life of a listing nobody holds the item and two people can't claim it.
 **Friends** — 6-character friend codes, requests, DMs, game invites, live
 "Playing …" status, and a shared cross-game win streak.
 
+<img src="docs/screens/dm-chat.png" width="240" alt="Direct messages: a conversation with a friend, with read state and timestamps">
+
 **Guests** can play without an account. A guest is a Firebase *anonymous* auth
 user, not a parallel identity system, so they hold a real uid and can sit in
 real rooms — they just carry no balance, no stats and no leaderboard entries.

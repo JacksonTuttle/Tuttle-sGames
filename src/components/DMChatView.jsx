@@ -52,11 +52,28 @@ export default function DMChatView({ friend, onClose }) {
     markDMRead(threadId, myUid);
   }, [threadId, myUid, messages.length]);
 
+  // KEYED ON THE MESSAGES THEMSELVES, NOT ON HOW MANY THERE ARE.
+  //
+  // A count is not a proxy for the height of this list, and the case where the
+  // two disagree is the most common one in the whole screen: sending a message.
+  // The optimistic copy renders with no timestamp under it, because it has no
+  // createdAt until the server gives it one — so when the real message arrives
+  // and replaces it, the count is unchanged and the bubble is a LINE TALLER.
+  // Keyed on length, nothing ran, and the message you had just sent slid below
+  // the fold with the view still pinned to where the bottom used to be.
+  //
+  // (It survived before this only by accident: pruning the optimistic copy in a
+  // separate effect meant the list briefly held both copies, so the count went
+  // up and then back down and something fired on each. Batching those two
+  // writes correctly is what exposed this.)
+  //
+  // allMessages is a useMemo over [messages, pending], so its identity changes
+  // exactly when the content does.
   useEffect(() => {
     if (listRef.current) {
       listRef.current.scrollTop = listRef.current.scrollHeight;
     }
-  }, [allMessages.length]);
+  }, [allMessages]);
 
   const handleSend = async (e) => {
     e.preventDefault();

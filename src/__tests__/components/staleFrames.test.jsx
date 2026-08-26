@@ -96,8 +96,8 @@ function renderRecording(ui) {
   const wrap = (node) => (
     <Profiler id="screen" onRender={snap}>{node}</Profiler>
   );
-  const { rerender } = render(wrap(ui));
-  return { frames, rerender: (next) => rerender(wrap(next)) };
+  const { rerender, container } = render(wrap(ui));
+  return { frames, container, rerender: (next) => rerender(wrap(next)) };
 }
 
 /** How many times `text` appears in a frame. */
@@ -135,6 +135,64 @@ describe('DMChatView', () => {
       + 'optimistic copy and the real one rendered together, which is what '
       + 'pruning the copy in an effect looks like.')
       .toEqual([]);
+  });
+
+  it('STAYS SCROLLED TO THE BOTTOM when a sent message is confirmed', async () => {
+    // ── THE REGRESSION THIS EXISTS TO CATCH ─────────────────────────────────
+    //
+    // Reported as "the friends section is all weird". Batching the two writes
+    // above — which is what stops the duplicate — also stopped the message
+    // COUNT from changing at the moment a sent message is confirmed, and the
+    // scroll-to-bottom effect was keyed on that count.
+    //
+    // The count is not the height. An optimistic copy has no createdAt, so it
+    // renders with no timestamp line; the confirmed message has one. Same
+    // count, taller list, nothing scrolled — and your own last message sits
+    // below the fold.
+    //
+    // ── A FAKE LAYOUT, BECAUSE JSDOM HAS NONE ───────────────────────────────
+    //
+    // scrollHeight is 0 for everything in jsdom, which would make this pass no
+    // matter what. So the list gets a scrollHeight that actually depends on
+    // what is in it: a fixed height per message, plus more for each timestamp.
+    // That is the only property of real layout this test needs, and it is the
+    // exact one the bug turns on.
+    const { container } = renderRecording(
+      <DMChatView friend={friend} onClose={() => {}} />,
+    );
+    const list = document.querySelector('.dm-chat-messages');
+    expect(list, 'the message list is not where this test thinks it is').toBeTruthy();
+    Object.defineProperty(list, 'scrollHeight', {
+      configurable: true,
+      get() {
+        return this.querySelectorAll('.dm-chat-msg').length * 100
+          + this.querySelectorAll('.dm-chat-time').length * 20;
+      },
+    });
+
+    await act(async () => { sendMessage('are you playing tonight'); });
+    expect(list.scrollTop, 'never scrolled for the message being sent at all')
+      .toBe(list.scrollHeight);
+    const beforeConfirm = list.scrollHeight;
+
+    // The server confirms it, and hands back a createdAt — so the bubble grows
+    // by a timestamp line while the number of messages stays the same.
+    await act(async () => {
+      h.deliver([{
+        id: 'real-1', uid: 'me', text: 'are you playing tonight',
+        createdAt: { toDate: () => new Date(0) },
+      }]);
+    });
+
+    expect(list.scrollHeight,
+      'the list did not actually get taller, so this test proved nothing')
+      .toBeGreaterThan(beforeConfirm);
+    expect(list.scrollTop,
+      'the chat did not follow the message down. The bubble grew by a timestamp '
+      + 'line when the server confirmed it, and the view stayed where the '
+      + 'bottom used to be — so your own last message is under the fold.')
+      .toBe(list.scrollHeight);
+    expect(container).toBeTruthy();
   });
 
   it('still shows the message — once', async () => {
