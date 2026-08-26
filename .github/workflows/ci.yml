@@ -76,6 +76,19 @@ jobs:
 
   rules:
     name: security rules (emulator)
+    # ── ON PULL REQUESTS ONLY, AND THAT IS NOT A GAP ────────────────────────
+    #
+    # deploy-firestore-rules.yml runs these too, before it publishes — so on a
+    # push to main that touches firestore.rules they would run TWICE, and on a
+    # push that does not touch it they would be re-proving a ruleset that has
+    # not changed.
+    #
+    # Actions minutes on a private repository are finite, and this workflow
+    # doubling the other one is the kind of waste that ends with a queue and no
+    # runners exactly when a fix needs to go out. What still runs on every push
+    # is the unit suite, which includes the drift checks that compare
+    # firestore.rules against the catalogue it has to agree with.
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
