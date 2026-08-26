@@ -33,7 +33,7 @@ import { execSync } from 'child_process';
  * leaving it high after a cleanup quietly re-opens room for new problems to be
  * introduced without anything noticing.
  */
-export const BASELINE = 95;
+export const BASELINE = 93;
 
 /** eslint's own totals line, parsed. Returns null if it did not print one. */
 export function lintCount() {

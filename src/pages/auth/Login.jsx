@@ -46,7 +46,7 @@ export default function Login() {
     try {
       await signInAsGuest();
       navigate("/home");
-    } catch {
+    } catch (err) {
       setError(isGuestModeDisabled(err)
         ? "Guest mode isn't switched on yet. Enable Anonymous sign-in in Firebase."
         : "Couldn't start a guest session. Try again.");
@@ -66,7 +66,10 @@ export default function Login() {
     try {
       await signInWithEmailAndPassword(auth, email, password);
       navigate("/home"); // or your actual homepage
-    } catch (err) {
+    } catch {
+      // The reason is deliberately not shown. Firebase distinguishes "no such
+      // user" from "wrong password", and repeating that back tells anybody with
+      // a list of addresses which ones have accounts here.
       setError("Invalid email or password.");
     }
   };

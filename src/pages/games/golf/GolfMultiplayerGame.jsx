@@ -9,6 +9,8 @@ import { useWinConfetti } from '../../../hooks/useWinConfetti';
 import { recordGameResult, AI_WIN_COINS, HUMAN_WIN_COINS } from '../../../utils/winStreak';
 import { fetchEquipped } from '../../../utils/economy/shop';
 import { setActiveGame, clearActiveGame } from '../../../utils/social/friends';
+import { commitWithRetry } from '../../../utils/social/commitTurn';
+import { logClientError } from '../../../utils/errorLog';
 import { useAFKCountdown } from '../../../hooks/useAFKCountdown';
 import { useRoundRevealTransition } from '../../../hooks/useRoundRevealTransition';
 import ReconnectOverlay from '../../../components/game/ReconnectOverlay';
@@ -388,10 +390,19 @@ export default function GolfMultiplayerGame() {
       { ...gs, hands, deck, discard, drawnCard: null, drawnFrom: null },
       gs.currentPlayerUid, players, complete
     );
-    try { await updateDoc(roomRef, { gameState: newGs }); } catch {
-      // KNOWN GAP, not a shrug: this commits a TURN, and swallowing the failure
-      // loses it silently — see the same catch in FiveCrownsMultiplayerGame
-    }
+    // RETRIED, because this is the AI's turn and the host is the only one who
+    // can commit it. A dropped write here does not lose a move, it STOPS the
+    // game: the AI never plays, and everybody waits on a turn that will never
+    // end, looking at a screen with nothing visibly wrong.
+    await commitWithRetry(
+      () => updateDoc(roomRef, { gameState: newGs }),
+      {
+        onFail: (e) => {
+          setToast({ msg: "The AI's turn did not save — check your connection", id: Date.now() });
+          logClientError({ error: e, where: 'promise' });
+        },
+      },
+    );
   }, [gs, players, roomRef]);
 
   useAITurnTimer(

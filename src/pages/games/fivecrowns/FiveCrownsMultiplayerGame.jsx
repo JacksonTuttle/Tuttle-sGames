@@ -10,6 +10,8 @@ import { useWinConfetti } from '../../../hooks/useWinConfetti';
 import { recordGameResult, AI_WIN_COINS, HUMAN_WIN_COINS } from '../../../utils/winStreak';
 import { fetchEquipped } from '../../../utils/economy/shop';
 import { setActiveGame, clearActiveGame } from '../../../utils/social/friends';
+import { commitWithRetry } from '../../../utils/social/commitTurn';
+import { logClientError } from '../../../utils/errorLog';
 import { useAFKCountdown } from '../../../hooks/useAFKCountdown';
 import { useRoundRevealTransition } from '../../../hooks/useRoundRevealTransition';
 import { DeckPile, DiscardPile } from '../../../components/FeltPiles';
@@ -332,13 +334,18 @@ export default function FiveCrownsMultiplayerGame() {
     hands[gs.currentPlayerUid] = hand;
 
     const newGs = concludeTurnUid({ ...gs, hands, deck, discard }, gs.currentPlayerUid, players);
-    try { await updateDoc(roomRef, { lastActivityAt: Date.now(), gameState: newGs }); } catch {
-      // KNOWN GAP, not a shrug: this commits a TURN, and swallowing the failure
-      // loses it silently — the player sees their move and nobody else does. It
-      // is written down here rather than quietly fixed because surfacing it
-      // properly means a retry and an error path through every multiplayer
-      // screen
-    }
+    // RETRIED — see the same call in GolfMultiplayerGame. This commits the
+    // AI's turn on the host's behalf, so a dropped write stops the game for
+    // everybody rather than costing one player one move.
+    await commitWithRetry(
+      () => updateDoc(roomRef, { lastActivityAt: Date.now(), gameState: newGs }),
+      {
+        onFail: (e) => {
+          setToast({ msg: "The AI's turn did not save — check your connection", id: Date.now() });
+          logClientError({ error: e, where: 'promise' });
+        },
+      },
+    );
   }, [gs, players, roomRef]);
 
   useAITurnTimer(
