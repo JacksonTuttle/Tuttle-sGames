@@ -13,6 +13,7 @@ import {
   listenPendingCustomTags, approveCustomTag, denyCustomTag, CUSTOM_TAG_PRICE,
 } from "../utils/economy/customTag";
 import CoinTracker from "../components/CoinTracker";
+import ErrorLog from "../components/ErrorLog";
 import { adminResetTurtle } from "../utils/turtle/turtle";
 import { adminResetBase } from "../utils/warfare/baseStore";
 import "./css/SettingsPage.css";
@@ -443,6 +444,9 @@ export default function SettingsPage() {
         {/* Sits directly above the coin panel on purpose: "who has too many
             coins?" and "where did those coins come from?" are the same
             question asked twice, and the answer to the second is here. */}
+        {/* Above the coin tracker on purpose: "is anything broken" comes
+            before "where did the money go". */}
+        {admin && <ErrorLog />}
         {admin && <CoinTracker />}
 
         {admin && (

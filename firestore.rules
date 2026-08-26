@@ -3082,6 +3082,58 @@ service cloud.firestore {
     // that the casino lines sit beside `gambNet` on the user doc, which IS
     // bounded here; a ledger that moved further than the lines account for is
     // a discrepancy neither side can forge alone.
+    /**
+     * ── CLIENT ERROR REPORTS ──────────────────────────────────────────────
+     *
+     * Every bug this app has fixed was reported by a person noticing something
+     * odd. This is the app reporting its own, and an admin panel in Settings
+     * reads them back — see src/utils/errorLog.js.
+     *
+     * ADMIN-ONLY TO READ. A line carries the writer's uid, and who is hitting
+     * what error is not something the other players get to browse.
+     *
+     * THE INTERESTING PART IS THE WRITE. Any signed-in player can create one,
+     * which is a collection strangers can add rows to, so the bound is on
+     * SHAPE and SIZE rather than on truth. Nothing here is trusted: the whole
+     * document is a client's account of its own crash and can say anything.
+     * What it cannot do is be large, be attributed to somebody else, or be
+     * backdated.
+     *
+     * The volume bound is on the client (see the throttle in errorLog.js) and
+     * is deliberately NOT claimed here, because rules cannot count writes. A
+     * determined client can fill this collection; so can it fill any other
+     * collection in the app it is allowed to append to, and the answer is the
+     * same one — an admin prunes it. What the client throttle actually
+     * prevents is the realistic case, which is not malice: a render loop
+     * throwing sixty times a second, writing thousands of identical lines a
+     * minute because of the very bug the log exists to report.
+     */
+    match /clientErrors/{errorId} {
+      allow read: if isAdminEmail();
+
+      allow create: if request.auth != null && !isGuest()
+        && request.resource.data.get('uid', '') == request.auth.uid
+        && request.resource.data.keys()
+             .hasOnly(['uid', 'message', 'stack', 'fingerprint', 'where', 'route', 'version', 'at'])
+        // Server time, for the same reason every other log in here uses it: a
+        // report that can be backdated cannot be trusted to say WHEN a build
+        // started failing, which is most of what a version field is for.
+        && request.resource.data.get('at', timestamp.date(1970, 1, 1)) == request.time
+        // Sizes, so one report cannot be a megabyte of somebody's heap. These
+        // mirror MAX_MESSAGE and MAX_STACK in errorLog.js.
+        && request.resource.data.get('message', '').size() <= 300
+        && request.resource.data.get('stack', '').size() <= 1200
+        && request.resource.data.get('fingerprint', '').size() <= 200
+        && request.resource.data.get('where', '').size() <= 16
+        && request.resource.data.get('route', '').size() <= 120
+        && request.resource.data.get('version', '').size() <= 24;
+
+      // Write-once, like every other log here. A crash report that can be
+      // edited afterwards is a note.
+      allow update: if false;
+      allow delete: if isAdminEmail();
+    }
+
     match /coinLog/{lineId} {
       // Admin only. Everyone else's spending is nobody's business, and your
       // own tells you nothing you didn't just watch happen.

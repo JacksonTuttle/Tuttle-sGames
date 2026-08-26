@@ -139,6 +139,25 @@
 }
 .tt-btn:active:not(:disabled) { transform: translateY(1px); background: rgba(232, 213, 169, 0.16); }
 .tt-btn:disabled { opacity: 0.4; cursor: default; }
+
+/* THE HIGHLIGHTED ONE — and it styled NOTHING until now.
+ *
+ * `tt-btn-go` was written onto twelve buttons across Turtle Warfare and had no
+ * rule anywhere in the app, so every one of them looked exactly like the plain
+ * button beside it. Two of the twelve are not primary actions at all but
+ * SELECTED STATES — the replay speed picker and the Ranges toggle both add the
+ * class to whichever option is on — which means those two controls have been
+ * giving no feedback whatsoever about which setting is active.
+ *
+ * One rule serves both meanings, because they are the same request: this is
+ * the one that matters. Filled rather than outlined, so it reads as the
+ * chosen thing at a glance on a dark board. */
+.tt-btn-go {
+  background: rgba(240, 207, 140, 0.9);
+  border-color: #f0cf8c;
+  color: #1a2b1f;
+}
+.tt-btn-go:active:not(:disabled) { background: rgba(240, 207, 140, 0.75); }
 .tt-primary {
   background: linear-gradient(180deg, var(--tt-gold), #d29c3e);
   border-color: #f7d99a;

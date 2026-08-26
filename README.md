@@ -374,6 +374,51 @@ cannot touch data, billing or auth.
 
 ---
 
+## Knowing when it breaks
+
+<img src="docs/screens/errorlog.png" width="330" alt="The admin error panel: three grouped faults, each with how many times and how many people, the route, and the build">
+
+Every bug this project has fixed was reported by a person noticing something
+odd — someone texting "did not get the 1100 coins I robbed him of". That works
+until it doesn't, so the app reports its own now.
+
+`utils/errorLog.js` catches render errors (through an `ErrorBoundary`), thrown
+events and unhandled rejections, and writes them to a `clientErrors` collection
+an admin panel reads back. There is no server to send them to and no third
+party involved — Firestore is already loaded, authenticated and covered by
+rules, so a report costs nothing that isn't already paid for.
+
+Three things decide whether a tool like this is worth having:
+
+**It counts people separately from times.** One player hitting a bug fifty
+times is a bad screen; fifty players hitting it once is an outage. A raw feed
+shows those identically, so the panel groups by fault and puts both numbers on
+the row, newest first — a fault that stopped two builds ago is history.
+
+**It cannot flood.** The error most worth catching is a render loop, and a
+render loop throwing every frame would write thousands of documents a minute
+because of the very bug the log exists to report. Repeats are written once per
+fingerprint per ten minutes, with a hard per-session ceiling on top for a page
+falling apart in a new way each frame.
+
+**It cannot make things worse.** A logger that throws inside an error handler
+turns a caught bug into an uncaught one. Every path is wrapped, including the
+parts that run before a promise exists.
+
+What it keeps is the message, the stack, the route, the build and the writer's
+uid — and nothing else. The uid is there because the first question is always
+whether it hit one person or everyone. Routes are stripped of ids before they
+are written (`/golf/game/A7X2` → `/golf/game/:id`), because a room code names
+who was in it.
+
+Stacks are minified: no source maps are published, so a trace reads like
+`a.b is not a function (index-Dx.js:1:48213)`. Worth less than a Sentry trace
+and not worth nothing — the message, the route and the build locate most faults
+in a codebase this size. The component stack the boundary appends survives
+minification and is the readable half.
+
+---
+
 ## Testing
 
 ```

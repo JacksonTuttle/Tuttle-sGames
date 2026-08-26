@@ -51,7 +51,7 @@ if (!fragment || args.includes('--help')) {
   --width  N        viewport width in CSS pixels (default 390)
   --height N        viewport height (default 900)
   --out    FILE     where to write the PNG (default <fragment>.png)
-  --css    FILE     stylesheet (default: the newest dist/assets/index-*.css)
+  --css    FILE     one stylesheet only (default: every dist/assets/*.css)
   --measure SEL     print the box of every element matching SEL, and exit
                     without shooting
 
@@ -67,28 +67,49 @@ const height = Number(flag('height', 900));
 const out = flag('out', `${fragment.replace(/\.html$/, '')}-${width}.png`);
 const measure = flag('measure', null);
 
-/** The built stylesheet, which is the whole point — a screenshot against
- *  hand-written CSS is a screenshot of a page that does not exist. */
+/**
+ * The built stylesheets, which are the whole point — a screenshot against
+ * hand-written CSS is a screenshot of a page that does not exist.
+ *
+ * ── ALL OF THEM, NOT JUST index-*.css ───────────────────────────────────────
+ *
+ * This used to take the newest index-*.css and nothing else, which was correct
+ * for exactly as long as the app was one bundle. Once the routes were split,
+ * every screen's CSS moved into its own chunk — SettingsPage-*.css,
+ * DailyGolf-*.css — and a screenshot of anything but the shell came back
+ * UNSTYLED while the script cheerfully reported which stylesheet it had used.
+ *
+ * That is the worst failure this tool can have. Its entire job is answering
+ * "what does this actually look like", and an unstyled render does not look
+ * like a bug in the tool, it looks like a bug in the CSS being examined. It
+ * cost one round of exactly that.
+ *
+ * So: every stylesheet in dist/assets, in build order. They are one app's CSS
+ * split by route, not competing themes, so loading all of them reproduces what
+ * a browser has after navigating to the screen in question.
+ */
 function findCss() {
   const given = flag('css', null);
-  if (given) return path.resolve(given);
+  if (given) return [path.resolve(given)];
   const dir = path.resolve('dist/assets');
   if (!fs.existsSync(dir)) {
     console.error('no dist/assets — run `npx vite build` first');
     process.exit(1);
   }
   const files = fs.readdirSync(dir)
-    .filter(f => /^index-.*\.css$/.test(f))
+    .filter(f => /\.css$/.test(f))
     .map(f => path.join(dir, f))
-    .sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs);
+    // The entry sheet first: it holds the resets and the custom properties
+    // every other chunk's rules are written against.
+    .sort((a, b) => (/index-/.test(path.basename(b)) ? 1 : 0) - (/index-/.test(path.basename(a)) ? 1 : 0));
   if (!files.length) {
-    console.error('no index-*.css in dist/assets — run `npx vite build` first');
+    console.error('no *.css in dist/assets — run `npx vite build` first');
     process.exit(1);
   }
-  return files[0];
+  return files;
 }
 
-const css = findCss();
+const cssFiles = findCss();
 const body = fs.readFileSync(fragment, 'utf8');
 
 /**
@@ -109,7 +130,7 @@ const measureScript = measure ? `
   </script>` : '';
 
 const page = `<!doctype html><html><head><meta charset="utf-8">
-<link rel="stylesheet" href="file://${css}">
+${cssFiles.map(f => `<link rel="stylesheet" href="file://${f}">`).join('\n')}
 <style>
   /* Chromium will not open a window narrower than ~500px, so the page is
      pinned rather than the window. Without this every "phone" screenshot is
@@ -138,4 +159,4 @@ if (measure) {
 
 execFileSync(CHROME, [...base, `--screenshot=${out}`, `file://${pagePath}`],
   { stdio: ['ignore', 'ignore', 'ignore'] });
-console.log(`${out}  (${width}x${height}, css: ${path.basename(css)})`);
+console.log(`${out}  (${width}x${height}, ${cssFiles.length} stylesheets)`);

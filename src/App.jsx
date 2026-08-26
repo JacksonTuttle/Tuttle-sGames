@@ -15,6 +15,8 @@ import HomePage from "./pages/HomePage";
 import GlobalDMToast from "./components/GlobalDMToast";
 import UpdateBanner from "./components/UpdateBanner";
 import LoadingDots from "./components/LoadingDots";
+import ErrorBoundary from "./components/ErrorBoundary";
+import { installGlobalErrorLogging } from "./utils/errorLog";
 
 /**
  * What fills the screen while a route's chunk is on the wire.
@@ -113,6 +115,16 @@ export default function App() {
     syncGuestFlag(user);
   }), []);
 
+  /*
+   * Installed once, for the lifetime of the app.
+   *
+   * The ErrorBoundary below catches what React throws during render; this
+   * catches everything else, which in this codebase is most of it — a Firestore
+   * write that rejects, a game loop tick, an event handler. Neither covers the
+   * other, so both are needed to be able to say the app reports its errors.
+   */
+  useEffect(() => installGlobalErrorLogging(), []);
+
   useEffect(() => {
     const handleClick = (e) => {
       const el = e.target.closest('button, a[href]');
@@ -125,6 +137,10 @@ export default function App() {
 
   return (
     <Router>
+      {/* OUTSIDE the router, so a throw while rendering a route still leaves
+          something on screen. Inside it, the boundary is part of the tree the
+          fault is unmounting. */}
+      <ErrorBoundary>
       <GlobalDMToast />
       <UpdateBanner />
       {/* ONE boundary around the whole tree rather than one per route. A chunk
@@ -260,6 +276,7 @@ export default function App() {
 
       </Routes>
       </Suspense>
+      </ErrorBoundary>
     </Router>
   );
 }

@@ -3677,6 +3677,93 @@ describe('the audit baseline', () => {
 
 // ── THE COIN LOG ────────────────────────────────────────────────────────────
 
+/**
+ * ── CLIENT ERROR REPORTS ────────────────────────────────────────────────────
+ *
+ * A collection any signed-in player can append to, which is the whole reason
+ * these tests exist. Nothing in a report is trusted — it is a client's account
+ * of its own crash — so what the rules have to hold is that it cannot be big,
+ * cannot be attributed to somebody else, and cannot be read by the other
+ * players, whose uids are in it.
+ */
+describe('client error reports', () => {
+  const ERR = 'err1';
+  const report = (over = {}) => ({
+    uid: PLAYER, message: 'x is not a function', stack: 'at foo (index.js:1:1)',
+    fingerprint: 'x is not a function::at foo', where: 'render',
+    route: '/golf/game/:id', version: '2.61.0.0', at: serverTimestamp(), ...over,
+  });
+
+  const write = async (db, id, data) => {
+    try { await setDoc(doc(db, 'clientErrors', id), data); return 'allowed'; }
+    catch { return 'denied'; }
+  };
+  const canRead = async (db, id) => {
+    try { await getDoc(doc(db, 'clientErrors', id)); return true; } catch { return false; }
+  };
+
+  it('LETS THE APP REPORT ITS OWN CRASH', async () => {
+    expect(await write(as(PLAYER), ERR, report())).toBe('allowed');
+  });
+
+  it('WILL NOT LET ANYONE READ THEM BUT AN ADMIN', async () => {
+    // Each line carries the uid of whoever hit the error. Who is crashing, and
+    // on which screen, is not something the other players get to browse — and
+    // that includes the person who wrote the line.
+    await seed('clientErrors', ERR, {
+      uid: PLAYER, message: 'x', stack: '', fingerprint: 'x', where: 'render',
+      route: '/', version: '1', at: serverTimestamp(),
+    });
+    expect(await canRead(as(OTHER), ERR)).toBe(false);
+    expect(await canRead(as(PLAYER), ERR), 'your own crash is still not yours to read').toBe(false);
+    expect(await canRead(as('admin', ADMIN_EMAIL), ERR)).toBe(true);
+  });
+
+  it('REFUSES A REPORT SIGNED WITH SOMEBODY ELSE\'S NAME', async () => {
+    // Otherwise a report can be made to look like another player is the one
+    // whose app keeps falling over.
+    expect(await write(as(PLAYER), ERR, report({ uid: OTHER }))).toBe('denied');
+  });
+
+  it('REFUSES A REPORT BIG ENOUGH TO BE A PAYLOAD', async () => {
+    // A stack is a stack, not a channel for putting a megabyte of somebody's
+    // heap into a collection an admin has to read. These mirror MAX_MESSAGE
+    // and MAX_STACK in errorLog.js.
+    expect(await write(as(PLAYER), ERR, report({ message: 'x'.repeat(301) }))).toBe('denied');
+    expect(await write(as(PLAYER), ERR, report({ stack: 'x'.repeat(1201) }))).toBe('denied');
+    expect(await write(as(PLAYER), ERR, report({ route: 'x'.repeat(121) }))).toBe('denied');
+  });
+
+  it('refuses a backdated report, and any field nobody asked for', async () => {
+    // The version field's whole job is saying when a build started failing,
+    // which a client-set clock would make meaningless.
+    expect(await write(as(PLAYER), ERR, report({ at: new Date(Date.now() - 86400000) })))
+      .toBe('denied');
+    // And the shape is closed, so a report cannot smuggle in a field that some
+    // future screen reads and trusts.
+    expect(await write(as(PLAYER), ERR, report({ isAdmin: true }))).toBe('denied');
+    expect(await write(as(PLAYER), ERR, report({ coins: 999999 }))).toBe('denied');
+  });
+
+  it('is write-once, and only an admin prunes it', async () => {
+    await seed('clientErrors', ERR, {
+      uid: PLAYER, message: 'x', stack: '', fingerprint: 'x', where: 'render',
+      route: '/', version: '1', at: serverTimestamp(),
+    });
+    // A crash report that can be edited afterwards is a note.
+    expect(await attempt(as(PLAYER), 'clientErrors', ERR, { message: 'nothing to see' }))
+      .toBe('denied');
+    try {
+      await deleteDoc(doc(as(PLAYER), 'clientErrors', ERR));
+      expect.unreachable('a player deleted their own crash report');
+    } catch { /* expected — only an admin prunes */ }
+  });
+
+  it('REFUSES A REPORT FROM NOBODY AT ALL', async () => {
+    expect(await write(env.unauthenticatedContext().firestore(), ERR, report())).toBe('denied');
+  });
+});
+
 describe('the coin log', () => {
   const LINE = 'line1';
   const line = (over = {}) => ({
