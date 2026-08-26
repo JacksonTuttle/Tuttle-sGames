@@ -5,7 +5,10 @@ import reactRefresh from 'eslint-plugin-react-refresh'
 import { defineConfig, globalIgnores } from 'eslint/config'
 
 export default defineConfig([
-  globalIgnores(['dist']),
+  // `dist-shots` is the screenshot harness's build output — same reason as
+  // `dist`. Linting a bundle reports several hundred problems about minified
+  // code nobody wrote, which is enough to bury the ones that matter.
+  globalIgnores(['dist', 'dist-shots']),
   {
     files: ['**/*.{js,jsx}'],
     extends: [
@@ -74,5 +77,31 @@ export default defineConfig([
       'src/pages/games/**/scene/**/*.jsx',
     ],
     rules: { 'react-hooks/immutability': 'off' },
+  },
+
+  /*
+   * ── THE SCREENSHOT HARNESS ────────────────────────────────────────────────
+   *
+   * screenshots/ is a build-time tool, not part of the app: a second tiny Vite
+   * entry that mounts one game component so a browser can photograph it. Two
+   * rules there are asking about something that does not exist.
+   *
+   * react-refresh/only-export-components is about Fast Refresh, which needs a
+   * module to export only components so it can swap them without losing state.
+   * This is an ENTRY POINT — it renders into the DOM and exports nothing — and
+   * is never hot-reloaded by the app.
+   *
+   * react-hooks/refs fires on `if (!ref.current) ref.current = build()`, which
+   * is React's own documented idiom for a lazily-created value that must not be
+   * rebuilt every render. The race state it builds calls into the physics
+   * module; making it a hundred times a second to throw ninety-nine away is
+   * exactly what the idiom avoids.
+   */
+  {
+    files: ['screenshots/**/*.{js,jsx}'],
+    rules: {
+      'react-refresh/only-export-components': 'off',
+      'react-hooks/refs': 'off',
+    },
   },
 ])

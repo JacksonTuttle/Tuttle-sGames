@@ -1,0 +1,33 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>TuttlesGames — screenshot harness</title>
+    <style>
+      /*
+       * SHOT AT 500 WIDE, WHICH IS THE NARROWEST CHROMIUM WILL GO.
+       *
+       * --window-size=390 does not produce a 390px viewport: headless clamps
+       * to 500 and the screenshot is then a 390px CROP of a 500px layout. That
+       * is what sliced the casino reels off down the right-hand edge on the
+       * first run, on screens that are perfectly responsive.
+       *
+       * Pinning html/body to 390 does not fix it either — several screens use
+       * 100vw or position:fixed, which measure the visual viewport and ignore
+       * the body box entirely.
+       *
+       * So the shots are 500 wide. Every mobile breakpoint in this app is
+       * max-width:600, so that is still the phone layout — just a large
+       * phone.
+       */
+      html, body { margin: 0; }
+      html, body, #root { height: 100%; background: #0f1c14; }
+      #root { overflow: hidden; }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="./harness.jsx"></script>
+  </body>
+</html>

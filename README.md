@@ -7,14 +7,11 @@
 
 A dozen games, one coin economy, and no backend.
 
-<img src="docs/screens/editor.png" width="330" alt="The Turtle Warfare base editor with every defence's range drawn as overlapping rings">
+<img src="docs/screens/golf.png" width="250" alt="3D mini golf: a par 4 with a dogleg, a bunker and trees, ball on the tee">
+<img src="docs/screens/grandprix.png" width="250" alt="Grand Prix: four cars on the starting grid with live standings">
 
-<sub>Turtle Warfare's planning view. Every defence's reach at once, coloured by
-what it can shoot at — because "is the left half of my base covered?" used to be
-a question you could only answer by being raided. Rendered from the real
-components and the built stylesheet by <code>scripts/shot.mjs</code>, which is
-also how layout bugs get found: jsdom has no layout engine, so anything about
-size, position or colour has to be looked at in a real browser.</sub>
+<sub>Both of these are the app rendering itself — see the note at the end of the
+games section.</sub>
 
 TuttlesGames is a phone-first arcade: 3D mini golf, a word game, two racing
 modes, two idle games, two card games and a small casino — all sharing one
@@ -50,6 +47,9 @@ what it costs and how it's paid for.
 
 ### ⛳ Golf — 3D mini golf
 
+<img src="docs/screens/golf.png" width="240" alt="3D mini golf: a par 4 with a dogleg, bunker and trees, ball on the tee">
+
+
 The biggest thing here, and four modes on one course engine.
 
 | Mode | What it is |
@@ -70,6 +70,9 @@ The biggest thing here, and four modes on one course engine.
 
 ### 🔤 Word Hunt
 
+<img src="docs/screens/wordhunt.png" width="240" alt="Word Hunt: a 4x4 letter grid with a 90-second timer">
+
+
 A 90-second board. Drag through adjacent tiles — diagonals count — to spell
 3+ letter words. Scoring doubles per letter: 3 letters = 100, 4 = 200, 5 =
 400, and up. **Daily** is one official attempt on the same seeded board as
@@ -79,6 +82,10 @@ The leaderboard expands each player's words biggest-first, and marks in purple
 any word **nobody else found**.
 
 ### 🏎️ Racing
+
+<img src="docs/screens/racer.png" width="240" alt="Daily Racer: the car on the start line under the gantry">
+<img src="docs/screens/grandprix.png" width="240" alt="Grand Prix: four cars on the grid with live standings">
+
 
 - **Daily Time Trial** — one track a day from a **118-track pool**, one
   official run, plus practice runs against a ghost car recorded from the day's
@@ -94,6 +101,9 @@ can never kink or curl its walls back over the road.
 
 ### 🐢 Turtle Traveler Tycoon
 
+<img src="docs/screens/tycoon.png" width="240" alt="Turtle Traveler Tycoon: hatching a turtle, choosing colour and pattern">
+
+
 An idle game. Your turtle finds coins while the app is shut and goes on quests
 that take *real* hours — two, six, twelve. Upgrade his fortune, speed, shell
 and satchel; he brings back artifacts, hits milestones, and eventually earns a
@@ -105,6 +115,9 @@ security rules refuse a claim before it's due. A player who changes their phone
 clock gets nothing.
 
 ### ⚔️ Turtle Warfare
+
+<img src="docs/screens/warfare.png" width="300" alt="Turtle Warfare: the base editor with every defence's range drawn at once">
+
 
 Build a base on a grid, let its mines fill a treasury while you sleep, and let
 your walls and towers fight off whoever comes for it. Then go and take someone
@@ -127,6 +140,10 @@ running the real sim against a real generated base, for free.
 
 ### 🃏 Card games
 
+<img src="docs/screens/cardgolf.png" width="240" alt="Card Golf: a dealt table against an AI opponent">
+<img src="docs/screens/fivecrowns.png" width="240" alt="Five Crowns: a dealt hand">
+
+
 - **Golf (cards)** — six cards in a 3×2 grid, lowest score wins, columns that
   match cancel to zero. Knocking ends the round, but the **Curt Rule** stacks
   +10 on a knocker who gets beaten.
@@ -141,6 +158,12 @@ chat and friend invites.
 
 ### 🎰 The casino
 
+<img src="docs/screens/blackjack.png" width="240" alt="Blackjack: a live table, dealer and two seats dealt">
+<img src="docs/screens/slots.png" width="240" alt="Slots: the reels, jackpot banner and bet controls">
+<img src="docs/screens/roulette.png" width="240" alt="Roulette: the betting cloth and chip tray">
+<img src="docs/screens/craps.png" width="240" alt="Craps: the table layout">
+
+
 **Tuttle Slot Time** (with a four-tier progressive jackpot), **Blackjack** (a
 single persistent 6-seat table that drives itself transactionally — no host),
 **Roulette** and **Craps**. All in play money, all with a house edge, and all
@@ -148,6 +171,14 @@ under one hard daily ceiling on net winnings (see
 [Trust boundaries](#trust-boundaries-what-actually-holds)).
 
 ---
+
+> <sub>**Every screenshot on this page is the game itself, not a mock-up.**
+> `npm run shots` builds a harness that mounts each real component with the real
+> data — holes from the shipped course pool, tracks from the shipped catalogue,
+> a Blackjack table dealt by the same `dealRound()` the game uses — and drives a
+> headless browser at it. The 3D shots are the actual renderer: Chromium does
+> the WebGL in software, so a machine with no GPU still photographs the real
+> course. See `scripts/shots.mjs`.</sub>
 
 ## The platform around them
 
