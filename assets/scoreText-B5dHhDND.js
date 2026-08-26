@@ -1,0 +1,1 @@
+function n(r,e="E"){const o=Number(r)||0;return o===0?e:o>0?`+${o}`:String(o)}function t(r){const e=Number(r)||0;return e<0?"under":e===0?"even":"over"}function s(r){const e=Number(r)||0;return e<=-4?"Condor":e===-3?"Albatross":e===-2?"Eagle":e===-1?"Birdie":e===0?"Par":e===1?"Bogey":e===2?"Double Bogey":`+${e}`}export{s as a,t as s,n as t};

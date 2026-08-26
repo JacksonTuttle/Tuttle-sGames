@@ -1,0 +1,1 @@
+const r=(t,o)=>`${t}.tour.${o}`;function n(t,o){try{return window.localStorage.getItem(r(t,o))==="1"}catch{return!0}}function e(t,o){try{window.localStorage.setItem(r(t,o),"1")}catch{}}export{e as m,n as t};
