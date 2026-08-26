@@ -1,8 +1,20 @@
 # TuttlesGames
 
+[![CI](https://github.com/JacksonTuttle/Tuttle-sGames/actions/workflows/ci.yml/badge.svg)](https://github.com/JacksonTuttle/Tuttle-sGames/actions/workflows/ci.yml)
+[![Firestore rules](https://github.com/JacksonTuttle/Tuttle-sGames/actions/workflows/deploy-firestore-rules.yml/badge.svg)](https://github.com/JacksonTuttle/Tuttle-sGames/actions/workflows/deploy-firestore-rules.yml)
+
 **[tuttlesgames.com](https://tuttlesgames.com)**
 
 A dozen games, one coin economy, and no backend.
+
+<img src="docs/screens/editor.png" width="330" alt="The Turtle Warfare base editor with every defence's range drawn as overlapping rings">
+
+<sub>Turtle Warfare's planning view. Every defence's reach at once, coloured by
+what it can shoot at — because "is the left half of my base covered?" used to be
+a question you could only answer by being raided. Rendered from the real
+components and the built stylesheet by <code>scripts/shot.mjs</code>, which is
+also how layout bugs get found: jsdom has no layout engine, so anything about
+size, position or colour has to be looked at in a real browser.</sub>
 
 TuttlesGames is a phone-first arcade: 3D mini golf, a word game, two racing
 modes, two idle games, two card games and a small casino — all sharing one
@@ -342,14 +354,36 @@ a user document against the leaderboards they were derived from, because an
 earlier non-atomic settle inflated some counters for admin accounts (which
 match `allow write: if isAdminEmail()` and bypass every validator).
 
+### The Firebase config in `src/firebase.js` is not a leaked secret
+
+It gets flagged on sight, so it is worth stating plainly: a Firebase Web API
+key is a **public project identifier**, not a credential. It says which project
+a request is for. It grants nothing. Google publishes it in their own quickstart
+and documents that it is safe to include in client code, which is unavoidable
+anyway — a browser app has to ship whatever it uses to reach the backend.
+
+What actually controls access is `firestore.rules`, which is why that file is
+2,400 lines, has 406 tests against a real emulator, and deploys through its own
+gated workflow. A key with no rules behind it would be a disaster; rules are the
+security boundary, and here they are the thing under test.
+
+The one credential in this project that **is** secret is the service account the
+rules workflow authenticates with. It lives in a GitHub Actions secret, holds
+`roles/firebaserules.admin` and nothing else, and so can rewrite rules but
+cannot touch data, billing or auth.
+
 ---
 
 ## Testing
 
 ```
-5,571 unit tests    across 128 files          npm run test:run
-  330 rules tests   against the emulator      npm run test:rules
+6,000 unit tests    across 144 files          npm test
+  406 rules tests   against the emulator      npm run test:rules
 ```
+
+Both run on every push and every pull request — see
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml). The rules tests are a
+separate job so a red build says which half broke without opening the logs.
 
 A few conventions that the suite leans on hard:
 
@@ -388,9 +422,13 @@ styled in the wide-screen block is actually rendered somewhere, because
 ```bash
 npm install
 npm run dev          # Vite dev server
-npm run test:run     # the full unit suite
+npm test             # the full unit suite, once
+npm run test:watch   # the same, in watch mode
 npm run test:rules   # rules tests against the Firestore emulator
+npm run lint         # eslint against the baseline in scripts/lint-gate.mjs
+npm run ci           # lint + tests, the same pair CI runs
 npm run build        # production build (version injected from package.json)
+npm run quality      # file sizes, Sonar rules, copy-paste, orphaned exports
 ```
 
 `npm run test:rules` starts a Firestore emulator, so it needs the proxy
@@ -483,3 +521,12 @@ they see a simpler way.
 ---
 
 *Play money only. No real-world value, no purchases, nothing to cash out.*
+
+---
+
+## Licence
+
+[MIT](LICENSE). The code is free to read, learn from and reuse.
+
+The name, the artwork and the hosted game at tuttlesgames.com are not part of
+that — the licence covers the source, not the arcade.

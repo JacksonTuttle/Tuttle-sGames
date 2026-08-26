@@ -131,11 +131,23 @@ When adding anything that pays, add a bound, not a check.
 
 | | |
 |---|---|
-| Unit tests | ~5,850, all passing — `npx vitest run --silent` |
-| Rules tests | ~330 — `npm run test:rules` |
-| Lint | **149 problems (89 errors, 60 warnings)** — pre-existing, do not "fix" |
+| Unit tests | ~6,000, all passing — `npm test` |
+| Rules tests | ~406 — `npm run test:rules` |
+| Lint | **95 problems (35 errors, 60 warnings)** — the baseline, not a target |
 
-Lint above 149 means the change introduced something. The most common cause is
+**CI runs all of this on every push** — `.github/workflows/ci.yml`. It did not
+used to: the only workflow was path-filtered to `firestore.rules`, so the suite
+ran on one machine, and a stale `package-lock.json` sat on main for four
+releases because nothing ran `npm ci`.
+
+The lint baseline lives in ONE place, `scripts/lint-gate.mjs`, which both
+ship.mjs and CI import. **Lower it when a batch is fixed** — the gate is
+one-directional, so leaving it high after a cleanup silently re-opens the room.
+It was 149; the `no-empty` and `no-unused-vars` backlog is now cleared, and what
+is left is mostly `react-hooks/set-state-in-effect`, which needs case-by-case
+work inside live game logic rather than a sweep.
+
+Lint above the baseline means the change introduced something. The most common cause is
 `react-refresh/only-export-components`: **a component file must not export
 constants** — put the data in a `utils/*Looks.js` sibling.
 
