@@ -13,11 +13,16 @@ export default function JoinByLinkPage() {
   const user = auth.currentUser;
   const displayName = user?.displayName || user?.email?.split('@')[0] || 'Player';
 
-  const [error, setError] = useState('');
+  const [joinError, setJoinError] = useState('');
   const info = GAME_INFO[game];
+  // "Unknown game" is not something that has to be discovered — it is true the
+  // moment the route is read. Setting it from inside the effect meant one
+  // render of the bare "Joining…" screen for a link that was never going to
+  // work, so a bad link flashed a spinner before admitting it was bad.
+  const error = info ? joinError : 'Unknown game.';
 
   useEffect(() => {
-    if (!info) { setError('Unknown game.'); return; }
+    if (!info) return;
     let cancelled = false;
     (async () => {
       try {
@@ -26,7 +31,7 @@ export default function JoinByLinkPage() {
         });
         if (!cancelled) navigate(route, { replace: true });
       } catch (err) {
-        if (!cancelled) setError(err.message || 'Could not join that game.');
+        if (!cancelled) setJoinError(err.message || 'Could not join that game.');
       }
     })();
     return () => { cancelled = true; };

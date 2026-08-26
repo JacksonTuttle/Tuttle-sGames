@@ -52,7 +52,11 @@ describe('the betting UI', () => {
   });
 
   it('removes a chip by denomination, since piles have no click index', () => {
-    expect(src).toContain('s.lastIndexOf(d)');
+    // Matched without the variable name: this asserted `s.lastIndexOf(d)` and
+    // broke when the stacks were moved into one round-stamped object, which is
+    // a rename and not a regression. What has to stay true is that removal
+    // finds a chip of that DENOMINATION rather than indexing into a click list.
+    expect(src).toMatch(/\.lastIndexOf\(d\)/);
   });
 
   it('lets the pile row wrap instead of running off the screen', () => {

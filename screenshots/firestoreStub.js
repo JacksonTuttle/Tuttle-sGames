@@ -23,19 +23,35 @@ import {
   createInitialTable, sitDown, placeBet, dealRound,
 } from '../src/pages/games/blackjack/utils/gameLogic';
 
-function seededTable() {
+/** Two seats taken, nobody dealt yet — the betting window is still open. */
+function bettingTable() {
   let t = createInitialTable();
   t = sitDown(t, 1, 'shot', 'You');
   t = sitDown(t, 2, 'ai-1', 'Anthony');
-  t = placeBet(t, 1, 25, {});
   t = placeBet(t, 2, 50, {});
+  // Left wide open so the panel renders. The seat labelled "You" deliberately
+  // has NO bet down: the betting panel — chip selector, stack, Place Bet — only
+  // appears for a player who has not committed yet, and it is the half of this
+  // screen that had never been photographed. It is also where the round-stamped
+  // bet fix lives (utils/roundBets.js), so it is worth a look.
+  return { ...t, bettingEndsAt: Date.now() + 30_000 };
+}
+
+function seededTable() {
+  let t = bettingTable();
   // dealRound refuses while the betting window is open — the game closes it on
   // a timer, and here it just has to be closed.
+  t = placeBet(t, 1, 25, {});
   t = dealRound({ ...t, bettingEndsAt: 0 });
   return t;
 }
 
-const SEEDED = { 'blackjackTables/main': seededTable };
+// Which table the Blackjack screens get. `?s=blackjackbet` swaps in the
+// betting-phase one; anything else photographs the dealt table.
+const wantBetting = typeof window !== 'undefined'
+  && new URLSearchParams(window.location.search).get('s') === 'blackjackbet';
+
+const SEEDED = { 'blackjackTables/main': wantBetting ? bettingTable : seededTable };
 
 const snapFor = (path) => {
   const build = SEEDED[path];

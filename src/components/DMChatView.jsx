@@ -26,13 +26,24 @@ export default function DMChatView({ friend, onClose }) {
 
   useEffect(() => {
     if (!threadId) return;
-    return listenDMMessages(threadId, setMessages);
+    return listenDMMessages(threadId, (msgs) => {
+      setMessages(msgs);
+      // DROP THE OPTIMISTIC COPY IN THE SAME EVENT THAT DELIVERS THE REAL ONE.
+      //
+      // This used to be its own effect keyed on `messages`, and that made the
+      // message you had just sent appear TWICE. An effect runs after the render
+      // it reacts to, so the order was: the snapshot arrives with the real
+      // message -> React paints `messages + pending`, which now holds both
+      // copies -> the effect then prunes the pending one -> React paints again.
+      // One frame with a duplicate, every single time you sent anything.
+      //
+      // Both setState calls here are in the same listener callback, so React
+      // batches them into one render and the duplicate frame never exists.
+      setPending(p => (p.length
+        ? p.filter(pm => !msgs.some(m => m.uid === pm.uid && m.text === pm.text))
+        : p));
+    });
   }, [threadId]);
-
-  useEffect(() => {
-    if (pending.length === 0) return;
-    setPending(p => p.filter(pm => !messages.some(m => m.uid === pm.uid && m.text === pm.text)));
-  }, [messages]);
 
   const allMessages = useMemo(() => [...messages, ...pending], [messages, pending]);
 

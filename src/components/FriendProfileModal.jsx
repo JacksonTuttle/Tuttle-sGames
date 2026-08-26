@@ -16,8 +16,8 @@ import { fetchFriendUids, fetchUserProfiles, sendFriendRequest } from '../utils/
  * in the friend's friends list below.
  */
 export default function FriendProfileModal({ friend, me, relatedUids, onClose, onCompare, onMessage, onRemove, unread = 0 }) {
-  const [mutualFriends, setMutualFriends] = useState(null); // null = loading
-  const [loadError, setLoadError] = useState(false);
+  // Whose friend list this is, alongside the list — see the effect below.
+  const [loaded, setLoaded] = useState({ for: null, profiles: null, failed: false });
   const [sentUids, setSentUids] = useState(new Set());
   // Collapsed to start: 25 friends is a long scroll before you reach the
   // Message / Compare / Remove buttons, which are what the card is for.
@@ -25,21 +25,27 @@ export default function FriendProfileModal({ friend, me, relatedUids, onClose, o
   const [friendsOpen, setFriendsOpen] = useState(false);
   const { first, last } = splitName(friend.displayName || 'Player');
 
+  // The loaded list is stamped with whose it is. Clearing it with a setState at
+  // the top of the effect is a frame too late: tapping from one friend's card
+  // straight to another rendered the NEW name above the OLD friend list, which
+  // reads as a fact about the wrong person rather than as a loading state.
   useEffect(() => {
     let cancelled = false;
-    setMutualFriends(null);
-    setLoadError(false);
     (async () => {
       try {
         const uids = await fetchFriendUids(friend.uid);
         const profiles = await fetchUserProfiles(uids);
-        if (!cancelled) setMutualFriends(profiles);
+        if (!cancelled) setLoaded({ for: friend.uid, profiles, failed: false });
       } catch {
-        if (!cancelled) { setMutualFriends([]); setLoadError(true); }
+        if (!cancelled) setLoaded({ for: friend.uid, profiles: [], failed: true });
       }
     })();
     return () => { cancelled = true; };
   }, [friend.uid]);
+
+  // null means "still loading", which is what anyone else's list has to read as.
+  const mutualFriends = loaded.for === friend.uid ? loaded.profiles : null;
+  const loadError = loaded.for === friend.uid && loaded.failed;
 
   const handleAddFriend = (target) => {
     if (!me?.uid) return;

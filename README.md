@@ -159,6 +159,7 @@ chat and friend invites.
 ### 🎰 The casino
 
 <img src="docs/screens/blackjack.png" width="240" alt="Blackjack: a live table, dealer and two seats dealt">
+<img src="docs/screens/blackjack-betting.png" width="240" alt="Blackjack: placing a bet, with the chip selector, running total and side bets">
 <img src="docs/screens/slots.png" width="240" alt="Slots: the reels, jackpot banner and bet controls">
 <img src="docs/screens/roulette.png" width="240" alt="Roulette: the betting cloth and chip tray">
 <img src="docs/screens/craps.png" width="240" alt="Craps: the table layout">

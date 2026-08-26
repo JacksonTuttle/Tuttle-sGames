@@ -178,6 +178,8 @@ const SCENES = {
   cardgolf: GolfAIGame,
   fivecrowns: FiveCrownsAIGame,
   blackjack: BlackjackTable,
+  // Same screen, betting phase — see firestoreStub.js.
+  blackjackbet: BlackjackTable,
   tycoon: TurtleTycoonGame,
   warfaregame: TurtleWarfareGame,
   grandprix: GrandPrixAIGame,

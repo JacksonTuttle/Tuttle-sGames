@@ -62,6 +62,11 @@ const SCENES = [
   { id: 'cardgolf', file: 'cardgolf', h: 760, wait: 15000, go: 'Start Game', alt: 'Card Golf — a dealt table against an AI' },
   { id: 'fivecrowns', file: 'fivecrowns', h: 760, wait: 15000, go: 'Start Game', alt: 'Five Crowns — a dealt hand' },
   { id: 'blackjack', file: 'blackjack', h: 760, wait: 12000, alt: 'Blackjack — a live table with two seats dealt' },
+  // `go: '25'` presses the 25 chip, because an empty betting panel does not
+  // show what it is for: the stack, the running total and the Clear button all
+  // appear only once something is down. No other button on this screen has "25"
+  // in its label — "21+3" and "Place Bet (0)" do not — so the match is safe.
+  { id: 'blackjackbet', file: 'blackjack-betting', h: 900, wait: 12000, go: '25', alt: 'Blackjack — placing a bet: chip selector, running total and side bets' },
   { id: 'slots', file: 'slots', h: 760, wait: 9000, alt: 'Slots — the reels, jackpot banner and bet controls' },
   { id: 'roulette', file: 'roulette', h: 760, wait: 9000, alt: 'Roulette — the wheel and the betting cloth' },
   { id: 'craps', file: 'craps', h: 760, wait: 9000, alt: 'Craps — the table layout' },

@@ -14,9 +14,20 @@ const RECHECK_INTERVAL_MS = 5_000;
  *  - pointing at a room that's already started ('playing'), ended
  *    ('cancelled'), or no longer exists
  */
+/** No invites. Module-level so an empty result keeps a stable identity — the
+ *  caller pops a toast for anything new in this list, and a fresh [] every
+ *  render would restart that comparison. */
+const NONE = Object.freeze([]);
+
 export function useGameInvites(uid) {
-  const [invites, setInvites] = useState([]);
+  // Stamped with the uid the invites were streamed for. The reset used to be a
+  // setState inside the effect, a frame after the render that already returned
+  // the PREVIOUS account's invites — and HomePage toasts anything new in this
+  // list, so on a sign-out or account switch it could announce "so-and-so
+  // invited you" to the person who had just signed in.
+  const [invites, setInvites] = useState({ for: null, list: NONE });
   const rawRef = useRef([]);
+  const ownerRef = useRef(null);
 
   const refresh = useCallback(async () => {
     const now = Date.now();
@@ -43,16 +54,20 @@ export function useGameInvites(uid) {
 
       valid.push(inv);
     }
-    setInvites(valid);
+    setInvites({ for: ownerRef.current, list: valid });
   }, []);
 
   useEffect(() => {
-    if (!uid) { setInvites([]); rawRef.current = []; return; }
+    if (!uid) return;
+    ownerRef.current = uid;
     const unsub = listenGameInvites(uid, (raw) => {
       rawRef.current = raw;
       refresh();
     });
-    return unsub;
+    // rawRef is cleared on the way OUT rather than on the way in, so a late
+    // refresh() from the outgoing listener cannot republish the old account's
+    // invites under the new one's uid.
+    return () => { unsub(); rawRef.current = []; };
   }, [uid, refresh]);
 
   useEffect(() => {
@@ -61,5 +76,6 @@ export function useGameInvites(uid) {
     return () => clearInterval(id);
   }, [uid, refresh]);
 
-  return invites;
+  // Read as nothing until the list in hand is the one this uid asked for.
+  return invites.for === uid && uid ? invites.list : NONE;
 }

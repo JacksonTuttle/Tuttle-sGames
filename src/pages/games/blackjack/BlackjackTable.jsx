@@ -16,6 +16,7 @@ import { playTurnChime, playBJWinSound, playBJLoseSound, playCardDrawSound } fro
 import { logCoins } from '../../../utils/economy/coinLog';
 import { gambDayNumber } from '../../../utils/economy/gamblingLedger';
 import { settleRoundPayouts } from './utils/settle';
+import { FRESH_BETS, betsForRound, editBets, stackTotal } from './utils/roundBets';
 import {
   createInitialTable, dealRound, applyPlayerAction, advanceAfterAction,
   runDealerTurn, startBettingPhase, sitDown, standUp, placeBet, handValue,
@@ -130,30 +131,34 @@ export default function BlackjackTable() {
   const [loading, setLoading] = useState(true);
   // Lazy: the bare form reads the clock on every render — see useAFKCountdown.
   const [now, setNow] = useState(() => Date.now());
-  const [chipStack, setChipStack] = useState([]);
-  const [ppChips, setPpChips] = useState([]);
-  const [tpChips, setTpChips] = useState([]);
-  const [betTarget, setBetTarget] = useState('main');
-  const betAmount = chipStack.reduce((sum, d) => sum + d, 0);
-  const ppBet = ppChips.reduce((sum, d) => sum + d, 0);
-  const tpBet = tpChips.reduce((sum, d) => sum + d, 0);
+  // ── THE CHIPS BELONG TO ONE ROUND, AND SAY SO ─────────────────────────────
+  //
+  // These used to be four separate states wiped by an effect keyed on
+  // roundNumber, which left a frame where "Place Bet" was enabled and reading
+  // LAST round's total. See utils/roundBets.js for the whole story — the logic
+  // lives there so it can be tested as arithmetic rather than as a race.
+  const roundNumber = table?.roundNumber ?? null;
+  const [bets, setBets] = useState(FRESH_BETS);
+  const active = betsForRound(bets, roundNumber);
+  const chipStack = active.main;
+  const ppChips = active.pp;
+  const tpChips = active.tp;
+  const betTarget = active.target;
+  const betAmount = stackTotal(chipStack);
+  const ppBet = stackTotal(ppChips);
+  const tpBet = stackTotal(tpChips);
 
-  // Reset the chip stacks and side bets at the start of each new round.
-  useEffect(() => {
-    setChipStack([]);
-    setPpChips([]);
-    setTpChips([]);
-    setBetTarget('main');
-  }, [table?.roundNumber]);
+  const edit = (change) => setBets(b => editBets(b, roundNumber, change));
 
-  const STACK_SETTERS = { main: setChipStack, pp: setPpChips, tp: setTpChips };
   const STACKS = { main: chipStack, pp: ppChips, tp: tpChips };
-  const addChip = (target, d) => STACK_SETTERS[target](s => [...s, d]);
+  const setBetTarget = (target) => edit(() => ({ target }));
+  const clearStack = (target) => edit(() => ({ [target]: [] }));
+  const addChip = (target, d) => edit(b => ({ [target]: [...b[target], d] }));
   // Piles are per denomination, so removing takes one chip off that pile
   // rather than a specific click out of the middle of the stack.
-  const removeChip = (target, d) => STACK_SETTERS[target](s => {
-    const i = s.lastIndexOf(d);
-    return i === -1 ? s : s.filter((_, j) => j !== i);
+  const removeChip = (target, d) => edit(b => {
+    const i = b[target].lastIndexOf(d);
+    return i === -1 ? {} : { [target]: b[target].filter((_, j) => j !== i) };
   });
 
   const user = auth.currentUser;
@@ -863,7 +868,7 @@ export default function BlackjackTable() {
               </div>
               {STACKS[betTarget].length > 0 && (
                 <div className="bj-bet-row">
-                  <button className="golf-btn small" onClick={() => STACK_SETTERS[betTarget]([])}>Clear {BET_TARGETS.find(t => t.key === betTarget).label}</button>
+                  <button className="golf-btn small" onClick={() => clearStack(betTarget)}>Clear {BET_TARGETS.find(t => t.key === betTarget).label}</button>
                 </div>
               )}
               <div className="bj-chip-row">
