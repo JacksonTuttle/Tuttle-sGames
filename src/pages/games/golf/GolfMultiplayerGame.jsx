@@ -19,7 +19,7 @@ import { GolfRules } from './GolfHowToPlay';
 import {
   isHandComplete, createShuffledDeck,
   liveHandScore, computeAIMove, reshuffleIfNeeded,
-  nextPlayerUid, endRoundGs, concludeTurnUid,
+  concludeTurnUid,
   buildInitialMultiplayerState, autoFlipPlayerCards,
 } from './utils/gameLogic';
 import './css/Golf.css';
@@ -388,7 +388,10 @@ export default function GolfMultiplayerGame() {
       { ...gs, hands, deck, discard, drawnCard: null, drawnFrom: null },
       gs.currentPlayerUid, players, complete
     );
-    try { await updateDoc(roomRef, { gameState: newGs }); } catch {}
+    try { await updateDoc(roomRef, { gameState: newGs }); } catch {
+      // KNOWN GAP, not a shrug: this commits a TURN, and swallowing the failure
+      // loses it silently — see the same catch in FiveCrownsMultiplayerGame
+    }
   }, [gs, players, roomRef]);
 
   useAITurnTimer(

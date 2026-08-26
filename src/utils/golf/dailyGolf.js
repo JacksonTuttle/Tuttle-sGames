@@ -458,7 +458,10 @@ export async function updateGolfStats(uid, { totalStrokes, scoreToPar, dateStr: 
       updates.golfBestDate = ds;
     }
     await setDoc(userRef, updates, { merge: true });
-  } catch {}
+  } catch {
+    // lifetime stats are a running total, not the round. The round is already
+    // posted; a lost increment costs a number on a profile page
+  }
 }
 
 export async function setDailyGolfComment(uid, dateStr, comment) {

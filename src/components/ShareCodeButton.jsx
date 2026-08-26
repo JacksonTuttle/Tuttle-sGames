@@ -22,7 +22,10 @@ export default function ShareCodeButton({ roomId, gameName, shareText }) {
       await navigator.clipboard.writeText(shareText || roomId);
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
-    } catch {}
+    } catch {
+      // the clipboard API needs a secure context and permission; denied means
+      // the code is not copied, which the unchanged button label already says
+    }
   };
 
   return (

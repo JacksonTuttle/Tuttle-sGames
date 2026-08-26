@@ -123,7 +123,9 @@ export default function FiveCrownsHostGame() {
         'settings.numAI': next,
         maxHumanPlayers: 8 - next,
       });
-    } catch {}
+    } catch {
+      // the AI count stays where it was and the host can tap again
+    }
   };
 
   const handleKick = async (uid) => {
@@ -138,7 +140,10 @@ export default function FiveCrownsHostGame() {
         await updateDoc(roomRef, { players: newPlayers, ready: newReady });
       }
       clearActiveGame(uid);
-    } catch {}
+    } catch {
+      // leaving is a local navigation; a failed tidy-up of the room must not
+      // trap the player in it
+    }
   };
 
   if (phase === 'setup') {

@@ -26,7 +26,53 @@ export default defineConfig([
       },
     },
     rules: {
-      'no-unused-vars': ['error', { varsIgnorePattern: '^[A-Z_]' }],
+      /*
+       * `ignoreRestSiblings` is the one that needs explaining, because it looks
+       * like a rule being softened and is not.
+       *
+       * `const { justDrawn, ...rest } = card` is the idiom for COPYING AN
+       * OBJECT WITHOUT A FIELD, and the whole point of it is that the named
+       * binding is never used — that is what removing the field means. Without
+       * this, every such omission is reported as a mistake, which trains
+       * everybody to ignore the rule's output. The alternative spellings are
+       * all worse: a manual rebuild that silently drops any field added later,
+       * or a `delete` on a fresh copy.
+       *
+       * `caughtErrors: 'none'` is NOT set, deliberately. An unused `catch (e)`
+       * really is worth flagging: it means an error object was captured and
+       * then dropped, and the fix — `catch {` plus a comment saying why — is
+       * the same work as reading the warning.
+       */
+      'no-unused-vars': ['error', {
+        varsIgnorePattern: '^[A-Z_]',
+        ignoreRestSiblings: true,
+      }],
     },
+  },
+
+  /*
+   * ── THE 3D SCENES, WHERE MUTATION IS THE API ──────────────────────────────
+   *
+   * react-hooks/immutability exists to catch a React value being changed in
+   * place. Three.js objects are not React values: a camera, a material and a
+   * texture are long-lived mutable handles onto GPU state, and
+   * `camera.fov = 62; camera.updateProjectionMatrix()` is not a workaround for
+   * the immutable way — it IS the way, straight out of the react-three-fiber
+   * documentation. There is no `setFov`.
+   *
+   * So this is not a rule being softened where it is inconvenient. It is off in
+   * the four files that drive Three.js directly, and on everywhere else,
+   * because outside those files a mutated object really is a bug.
+   *
+   * NARROW ON PURPOSE. Scene files hold React state too, and the rest of the
+   * hooks rules still apply to them — only the one that cannot distinguish a
+   * GPU handle from a React value is disabled.
+   */
+  {
+    files: [
+      'src/pages/games/**/[A-Z]*Scene.jsx',
+      'src/pages/games/**/scene/**/*.jsx',
+    ],
+    rules: { 'react-hooks/immutability': 'off' },
   },
 ])

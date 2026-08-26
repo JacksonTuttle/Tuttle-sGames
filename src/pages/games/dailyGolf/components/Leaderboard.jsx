@@ -144,7 +144,9 @@ export default function Leaderboard({ entries, myUid, loaded, todayHoles }) {
         toName: e.name,
         toPhotoURL: e.photoURL || null,
       });
-    } catch {}
+    } catch {
+      // the nudge is a courtesy — a failed one must not look like a failed round
+    }
   };
 
   const medals = ['🥇', '🥈', '🥉'];

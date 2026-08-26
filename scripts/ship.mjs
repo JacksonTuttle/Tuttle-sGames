@@ -30,8 +30,11 @@
  */
 import { execFileSync, execSync } from 'child_process';
 import fs from 'fs';
-
-const LINT_BASELINE = 149;
+// ONE baseline for the whole repo. This gate and the CI workflow enforce the
+// same rule, and before this they were about to enforce it with the same number
+// typed in two files — which is the shape every drifted constant in here
+// started as. See scripts/lint-gate.mjs.
+import { BASELINE as LINT_BASELINE, lintCount } from './lint-gate.mjs';
 
 const args = process.argv.slice(2);
 const has = (f) => args.includes(`--${f}`);
@@ -52,19 +55,16 @@ if (!checkOnly && !message) die('no commit message — pass -m "..." or --check'
 
 // ── 1. Lint, against the baseline rather than against zero ──────────────────
 step('lint');
-let lintOut = '';
-try { lintOut = run('npx eslint .'); }
-catch (e) { lintOut = `${e.stdout || ''}${e.stderr || ''}`; }
-const found = /✖ (\d+) problems/.exec(lintOut);
-if (!found) die(`could not read a problem count from eslint:\n${lintOut.slice(-800)}`);
-const problems = Number(found[1]);
+const lint = lintCount();
+if (!lint) die('could not read a problem count from eslint');
+const problems = lint.total;
 if (problems > LINT_BASELINE) {
-  console.error(lintOut.split('\n').slice(-40).join('\n'));
+  console.error(lint.out.split('\n').slice(-40).join('\n'));
   die(`lint went ${LINT_BASELINE} → ${problems}. Something new was introduced.`);
 }
 if (problems < LINT_BASELINE) {
   console.log(`lint ${problems} — BELOW the ${LINT_BASELINE} baseline.`);
-  console.log('   Lower the LINT_BASELINE in this file so it cannot drift back up.');
+  console.log('   Lower BASELINE in scripts/lint-gate.mjs so it cannot drift back up.');
 } else {
   console.log(`lint ${problems} — at baseline`);
 }

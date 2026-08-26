@@ -8,7 +8,7 @@ import ShareCodeButton from '../components/ShareCodeButton';
 import ConfirmModal from '../components/ConfirmModal';
 import FriendProfileModal from '../components/FriendProfileModal';
 import DMChatView from '../components/DMChatView';
-import { shortName, formatLastSeen, formatUserStatus, isOnline, lastSeenMillis } from '../utils/format';
+import { shortName, formatUserStatus, isOnline, lastSeenMillis } from '../utils/format';
 import { joinRoomByCode } from '../utils/social/joinRoom';
 import { GAME_INFO } from '../utils/gameInfo';
 import { useGameInvites } from '../hooks/useGameInvites';

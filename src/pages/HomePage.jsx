@@ -77,7 +77,10 @@ export default function HomePage() {
         } else {
           clearActiveGame(uid);
         }
-      } catch {}
+      } catch {
+        // the rejoin card is a convenience; if the room cannot be read the
+        // player still has every game on the menu below it
+      }
     })();
   }, [uid]);
 
@@ -210,7 +213,10 @@ export default function HomePage() {
             setToast({ msg: `${shortName(p.displayName || 'A friend')} is now online`, id: Date.now() });
             playLobbyPing();
             notified.add(p.uid);
-            try { sessionStorage.setItem('onlineToasted', JSON.stringify([...notified])); } catch {}
+            try { sessionStorage.setItem('onlineToasted', JSON.stringify([...notified])); } catch {
+              // remembering which friends were announced is per-session polish —
+              // worst case is one repeated toast
+            }
           }
         }
       }

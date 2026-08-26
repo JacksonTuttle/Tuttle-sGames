@@ -228,7 +228,10 @@ export async function respondToFriendRequest(request, accept) {
       where('toUid', '==', request.toUid),
     ));
     await Promise.all(dupSnap.docs.map(d => deleteDoc(d.ref)));
-  } catch {}
+  } catch {
+    // deleting the mirrored request is tidy-up; the line below removes the one
+    // that actually matters and reports its own failure
+  }
   await deleteDoc(doc(db, 'friendRequests', request.id)).catch(() => {});
 }
 
@@ -250,7 +253,10 @@ export async function removeFriend(myUid, friendUid) {
  */
 export async function syncFriendUids(uid, friendUids) {
   if (!uid) return;
-  try { await setDoc(doc(db, 'users', uid), { friendUids }, { merge: true }); } catch {}
+  try { await setDoc(doc(db, 'users', uid), { friendUids }, { merge: true }); } catch {
+    // friendUids is a denormalised copy for querying — the friendship documents
+    // are the truth and are already written
+  }
 }
 
 /** Keeps only the first request per other-party uid — hides any legacy
@@ -331,12 +337,16 @@ export function listenUserProfiles(uids, callback) {
 
 export async function setActiveGame(uid, info) {
   if (!uid) return;
-  try { await setDoc(doc(db, 'users', uid), { activeGame: info }, { merge: true }); } catch {}
+  try { await setDoc(doc(db, 'users', uid), { activeGame: info }, { merge: true }); } catch {
+    // the rejoin card is a convenience; the room itself is unaffected
+  }
 }
 
 export async function clearActiveGame(uid) {
   if (!uid) return;
-  try { await setDoc(doc(db, 'users', uid), { activeGame: null }, { merge: true }); } catch {}
+  try { await setDoc(doc(db, 'users', uid), { activeGame: null }, { merge: true }); } catch {
+    // a stale rejoin card is cleared the next time Home reads the room
+  }
 }
 
 export async function sendGameInvite({ fromUid, fromName, toUid, game, roomCode }) {

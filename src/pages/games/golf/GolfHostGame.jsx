@@ -127,7 +127,9 @@ export default function GolfHostGame() {
         'settings.numAI': next,
         maxHumanPlayers: 8 - next,
       });
-    } catch {}
+    } catch {
+      // the AI count stays where it was and the host can tap again
+    }
   };
 
   const handleKick = async (uid) => {
@@ -142,7 +144,9 @@ export default function GolfHostGame() {
         await updateDoc(roomRef, { players: newPlayers, ready: newReady });
       }
       clearActiveGame(uid);
-    } catch {}
+    } catch {
+      // leaving is a local navigation; a failed tidy-up must not trap the player
+    }
   };
 
   // ── SETUP SCREEN ────────────────────────────────────────────────────

@@ -128,7 +128,8 @@ export default function BlackjackTable() {
   const navigate = useNavigate();
   const [table, setTable] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [now, setNow] = useState(Date.now());
+  // Lazy: the bare form reads the clock on every render — see useAFKCountdown.
+  const [now, setNow] = useState(() => Date.now());
   const [chipStack, setChipStack] = useState([]);
   const [ppChips, setPpChips] = useState([]);
   const [tpChips, setTpChips] = useState([]);

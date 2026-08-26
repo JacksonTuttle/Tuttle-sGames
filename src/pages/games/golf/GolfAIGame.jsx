@@ -28,8 +28,6 @@ import {
   computeAIMove,
   reshuffleIfNeeded,
   liveHandScore,
-  nextPlayer,
-  endRound,
   concludeTurn,
   buildGameState,
 } from './utils/gameLogic';
@@ -48,7 +46,7 @@ export default function GolfAIGame() {
   }, []);
 
   const navigate = useNavigate();
-  const [config, setConfig] = useState(null); // null = on setup screen
+  const [, setConfig] = useState(null); // null = on setup screen
   const [gs, setGs] = useState(null);
   const [showQuitModal, setShowQuitModal] = useState(false);
   const [alertBanner, setAlertBanner] = useState(null); // { msg, id }
@@ -326,7 +324,6 @@ export default function GolfAIGame() {
   };
 
   const allScoresThisRound = [gs.roundScoreHuman, ...gs.roundScoreAIs];
-  const bestThisRound = gs.phase === 'roundEnd' ? Math.min(...allScoresThisRound) : null;
   const allTotals = [humanTotal, ...aiTotals];
   const bestTotal = gs.phase === 'gameOver' ? Math.min(...allTotals) : null;
 

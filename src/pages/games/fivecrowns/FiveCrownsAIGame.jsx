@@ -19,8 +19,8 @@ import { useWinConfetti } from '../../../hooks/useWinConfetti';
 import { useRoundRevealTransition } from '../../../hooks/useRoundRevealTransition';
 import {
   initFCRound, computeFCAIMove, reshuffleIfNeeded,
-  fcHandScore, canGoOut, canGoOutByDiscarding, wildRank, handSize, CLASSIC_ROUNDS,
-  nextPlayer, revealPlayer, endRound, concludeTurn, buildGameState,
+  fcHandScore, canGoOutByDiscarding, wildRank, handSize, CLASSIC_ROUNDS,
+  concludeTurn, buildGameState,
 } from './utils/gameLogic';
 import { playGoingOutSound, playWinSound, playRoundStartSound, playRoundEndSound, playCardDrawSound, playCardPlaceSound, playOtherTurnSound } from '../../../utils/sound';
 import '../golf/css/Golf.css';
@@ -43,7 +43,7 @@ export default function FiveCrownsAIGame() {
   }, []);
 
   const navigate = useNavigate();
-  const [config, setConfig] = useState(null);
+  const [, setConfig] = useState(null);
   const [gs, setGs] = useState(null);
   const [showQuitModal, setShowQuitModal] = useState(false);
   const [toast, setToast] = useState(null); // { msg, id }
@@ -321,7 +321,6 @@ export default function FiveCrownsAIGame() {
   const discardClickable = isHumanTurn && gs.turnStep === 'draw' && gs.discard.length > 0;
 
   const allScoresThisRound = [gs.roundScoreHuman, ...gs.roundScoreAIs];
-  const bestThisRound = gs.phase === 'roundEnd' ? Math.min(...allScoresThisRound) : null;
   const allTotals = [humanTotal, ...aiTotals];
   const bestTotal = gs.phase === 'gameOver' ? Math.min(...allTotals) : null;
 

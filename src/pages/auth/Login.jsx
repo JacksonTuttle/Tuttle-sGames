@@ -46,7 +46,7 @@ export default function Login() {
     try {
       await signInAsGuest();
       navigate("/home");
-    } catch (err) {
+    } catch {
       setError(isGuestModeDisabled(err)
         ? "Guest mode isn't switched on yet. Enable Anonymous sign-in in Firebase."
         : "Couldn't start a guest session. Try again.");

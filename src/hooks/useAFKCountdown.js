@@ -22,8 +22,13 @@
 import { useEffect, useRef, useState } from 'react';
 
 export function useAFKCountdown({ currentUid, players, isHost, onTakeover, warnAfterMs = 30000, countdownMs = 15000 }) {
-  const [now, setNow] = useState(Date.now());
-  const turnStartedAtRef = useRef(Date.now());
+  // A lazy initialiser: `useState(Date.now())` reads the clock on EVERY
+  // render and discards the value after the first, which makes the render
+  // impure — and an impure render is one React may re-run at any time. The
+  // function form runs exactly once.
+  const [now, setNow] = useState(() => Date.now());
+  const turnStartedAtRef = useRef(null);
+  if (turnStartedAtRef.current === null) turnStartedAtRef.current = Date.now();
   const takenOverRef = useRef(false);
 
   const currentPlayer = players.find(p => p.uid === currentUid);

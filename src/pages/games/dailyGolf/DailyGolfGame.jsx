@@ -878,7 +878,6 @@ export default function DailyGolfGame({ startInFun = false }) {
 
   // ── PLAYING ────────────────────────────────────────────────────────────────
   const hole            = todayHoles[uiHoleIdx];
-  const totalStrokesNow = [...holeStrokes, uiStrokes].reduce((a, b) => a + b, 0);
   const inMotion        = uiPhase === 'flying' || uiPhase === 'rolling' || uiPhase === 'aiming';
 
   return (

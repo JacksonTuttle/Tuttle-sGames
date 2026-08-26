@@ -9,10 +9,13 @@
     "preview": "vite preview",
     "predeploy": "npm run build",
     "deploy": "gh-pages -d dist",
-    "test": "vitest",
+    "test": "vitest run",
+    "test:watch": "vitest",
     "test:run": "vitest run",
     "test:rules": "cross-env NO_PROXY=* no_proxy=* HTTP_PROXY= HTTPS_PROXY= http_proxy= https_proxy= npx --yes firebase-tools@15 emulators:exec --only firestore --project demo-rules \"vitest run --config vitest.rules.config.js\"",
-    "quality": "node scripts/quality.mjs"
+    "quality": "node scripts/quality.mjs",
+    "lint": "eslint .",
+    "ci": "npm run lint && npm run test"
   },
   "dependencies": {
     "@react-three/drei": "^10.7.7",

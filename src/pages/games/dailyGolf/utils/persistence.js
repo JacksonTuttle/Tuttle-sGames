@@ -34,7 +34,10 @@ export function roundSaveKey(tour, weekStr) {
 }
 
 export function saveProgress(date, holeIdx, holeStrokes, ballState = null, courseVersion = 0) {
-  try { localStorage.setItem(`dg_save_${date}`, JSON.stringify({ holeIdx, holeStrokes, ballState, courseVersion })); } catch {}
+  try { localStorage.setItem(`dg_save_${date}`, JSON.stringify({ holeIdx, holeStrokes, ballState, courseVersion })); } catch {
+    // a round in progress is a convenience, not the score; the score is in
+    // Firestore. Private mode and a full quota both throw
+  }
 }
 
 export function loadProgress(date) {
@@ -42,5 +45,7 @@ export function loadProgress(date) {
 }
 
 export function clearProgress(date) {
-  try { localStorage.removeItem(`dg_save_${date}`); } catch {}
+  try { localStorage.removeItem(`dg_save_${date}`); } catch {
+    // nothing to clear is the same outcome as clearing it
+  }
 }

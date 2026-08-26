@@ -69,7 +69,9 @@ export async function markDMRead(threadId, uid) {
   if (!threadId || !uid) return;
   try {
     await setDoc(doc(db, 'dmThreads', threadId), { unread: { [uid]: 0 } }, { merge: true });
-  } catch {}
+  } catch {
+    // the unread badge clears on the next read either way
+  }
 }
 
 /** Streams the total unread DM count across all of a user's threads. */

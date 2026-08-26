@@ -14,7 +14,10 @@ export function useWinConfetti(shouldCelebrate) {
       firedRef.current = true;
       try {
         confetti({ particleCount: 140, spread: 80, origin: { y: 0.6 } });
-      } catch {}
+      } catch {
+        // confetti is decoration — a canvas that will not initialise must not
+        // take the win screen down with it
+      }
     } else if (!shouldCelebrate) {
       firedRef.current = false;
     }

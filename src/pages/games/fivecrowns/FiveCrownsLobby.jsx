@@ -64,7 +64,10 @@ export default function FiveCrownsLobby() {
     if (!user?.uid || !roomId) return;
     try {
       await updateDoc(doc(db, 'fivecrownRooms', roomId), { [`ready.${user.uid}`]: !isReady });
-    } catch {}
+    } catch {
+      // the ready toggle reverts on the next snapshot, which is the truthful
+      // thing to show
+    }
   };
 
   const handleLeave = async () => {
@@ -78,7 +81,9 @@ export default function FiveCrownsLobby() {
         const newReady = Object.fromEntries(Object.entries(data.ready || {}).filter(([k]) => k !== user.uid));
         await updateDoc(roomRef, { players: newPlayers, ready: newReady });
       }
-    } catch {}
+    } catch {
+      // leaving is a local navigation; a failed tidy-up must not trap the player
+    }
     clearActiveGame(user.uid);
     navigate('/home');
   };

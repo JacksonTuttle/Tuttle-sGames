@@ -17,7 +17,10 @@ function loadFabPos() {
     if (!raw) return null;
     const pos = JSON.parse(raw);
     if (typeof pos?.x === 'number' && typeof pos?.y === 'number') return pos;
-  } catch {}
+  } catch {
+    // no saved position — private mode and disabled storage both throw here, and
+    // a chat bubble opening in its default corner is not worth a broken screen
+  }
   return null;
 }
 
@@ -114,7 +117,10 @@ export default function RoomChat({ roomCollection, roomId }) {
         suppressClickRef.current = true;
         setTimeout(() => { suppressClickRef.current = false; }, 50);
         setFabPos(p => {
-          if (p) { try { localStorage.setItem(POS_STORAGE_KEY, JSON.stringify(p)); } catch {} }
+          if (p) { try { localStorage.setItem(POS_STORAGE_KEY, JSON.stringify(p)); } catch {
+            // the bubble stays where it was dragged for this session and forgets
+            // by the next
+          } }
           return p;
         });
       }

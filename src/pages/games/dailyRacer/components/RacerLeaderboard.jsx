@@ -158,7 +158,9 @@ export default function RacerLeaderboard({
         toName: e.name,
         toPhotoURL: e.photoURL || null,
       });
-    } catch {}
+    } catch {
+      // the nudge is a courtesy — a failed one must not look like a failed race
+    }
   };
 
   return (

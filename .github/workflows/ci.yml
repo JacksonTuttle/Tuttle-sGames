@@ -1,0 +1,108 @@
+# Runs the whole suite on every push and every pull request.
+#
+# ── WHY THIS EXISTS ─────────────────────────────────────────────────────────
+#
+# It did not, for a long time, and the gap was invisible from the inside. There
+# were six thousand unit tests and four hundred security-rules tests, and they
+# ran on exactly one machine: whoever was shipping, via scripts/ship.mjs. The
+# only workflow in the repo was deploy-firestore-rules.yml, which is
+# path-filtered to firestore.rules — so a change to any of the four hundred
+# game files was pushed to main with nothing in CI looking at it at all.
+#
+# That is not a theoretical worry. A stale package-lock.json sat on main for
+# four releases doing no harm, because nothing ran `npm ci` until a rules
+# change finally did — and then the failure looked like it belonged to the
+# rules change rather than to a lockfile nobody had regenerated.
+#
+# ── AND WHY LINT IS COMPARED TO A NUMBER ────────────────────────────────────
+#
+# There is a backlog of pre-existing problems that is being worked down. A gate
+# at zero would have to be turned off on day one, and a gate that is off is
+# worse than no gate because it looks like one. So this holds the line at a
+# baseline and fails if the count goes UP — the same rule scripts/ship.mjs
+# applies locally, and the baseline lives in one place so the two cannot
+# disagree.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer push supersedes an in-flight one on the same branch. Nothing here
+# publishes anything, so cancelling a stale run costs nothing.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: lint and tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      # `npm ci` and not `npm install`, deliberately: it installs exactly what
+      # the lockfile says and REFUSES if the lockfile disagrees with
+      # package.json. That refusal is a feature — it is the check that was
+      # missing when the lockfile went stale.
+      - run: npm ci
+
+      # Against the baseline rather than against zero — see the header. The
+      # number is read from scripts/ship.mjs so there is one baseline in the
+      # repo and not two that drift.
+      - name: Lint (against the baseline)
+        run: node scripts/lint-gate.mjs
+
+      - name: Unit tests
+        run: npm test
+
+      # The build is its own check. Rollup resolves imports that eslint and
+      # vitest between them can miss — a build has passed here with five
+      # undefined identifiers in it, because nothing imported the file that
+      # would have thrown.
+      - name: Build
+        run: npm run build
+
+  rules:
+    name: security rules (emulator)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - run: npm ci
+
+      # The Firestore emulator is a Java program and firebase-tools refuses
+      # anything below JDK 21.
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      # These run the real ruleset against the real emulator and ask the only
+      # question that finally matters: given this document and this write, does
+      # Firestore say yes or no? Two bugs have been found here that no amount
+      # of reading the rules file would have surfaced — a payout bound written
+      # against the balance instead of the bet, and the hard 1000-expression
+      # evaluation budget, which is not visible in the text of a rule at all.
+      #
+      # A SEPARATE JOB from the unit tests, so a red one says which half broke
+      # without anybody opening the logs.
+      - name: Rules tests
+        run: npm run test:rules

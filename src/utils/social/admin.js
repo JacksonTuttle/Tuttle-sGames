@@ -26,7 +26,9 @@ export function isFounder(user) {
  *  resolves profiles from users/{uid} can render the Founder badge. */
 export async function syncFounderFlag(user) {
   if (!isFounder(user)) return;
-  try { await setDoc(doc(db, 'users', user.uid), { founder: true }, { merge: true }); } catch {}
+  try { await setDoc(doc(db, 'users', user.uid), { founder: true }, { merge: true }); } catch {
+    // the founder badge re-syncs on the next sign-in
+  }
 }
 
 /** Admin: overwrite another user's display name. `adminRenamed` stops the

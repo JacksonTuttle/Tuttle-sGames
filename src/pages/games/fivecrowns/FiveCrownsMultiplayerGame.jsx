@@ -27,7 +27,7 @@ import { aiAvatarEmoji } from '../../../utils/aiAvatars';
 import {
   fcHandScore, reshuffleIfNeeded, computeFCAIMove, canGoOutByDiscarding,
   wildRank, handSize, CLASSIC_ROUNDS, dealNextFCRound,
-  nextPlayerUid, revealPlayerUid, endRoundGs, concludeTurnUid,
+  concludeTurnUid,
   buildInitialFCState,
 } from './utils/gameLogic';
 import { playGoingOutSound, playWinSound, playRoundStartSound, playRoundEndSound, playCardDrawSound, playCardPlaceSound, playOtherTurnSound } from '../../../utils/sound';
@@ -332,7 +332,13 @@ export default function FiveCrownsMultiplayerGame() {
     hands[gs.currentPlayerUid] = hand;
 
     const newGs = concludeTurnUid({ ...gs, hands, deck, discard }, gs.currentPlayerUid, players);
-    try { await updateDoc(roomRef, { lastActivityAt: Date.now(), gameState: newGs }); } catch {}
+    try { await updateDoc(roomRef, { lastActivityAt: Date.now(), gameState: newGs }); } catch {
+      // KNOWN GAP, not a shrug: this commits a TURN, and swallowing the failure
+      // loses it silently — the player sees their move and nobody else does. It
+      // is written down here rather than quietly fixed because surfacing it
+      // properly means a retry and an error path through every multiplayer
+      // screen
+    }
   }, [gs, players, roomRef]);
 
   useAITurnTimer(

@@ -156,7 +156,9 @@ export default function GrandPrixHostGame() {
         'settings.numAI': next,
         maxHumanPlayers: MAX_RACERS - next,
       });
-    } catch {}
+    } catch {
+      // the AI count stays where it was and the host can tap again
+    }
   };
 
   const handleKick = async (uid) => {
@@ -171,7 +173,9 @@ export default function GrandPrixHostGame() {
         await updateDoc(roomRef, { players: newPlayers, ready: newReady });
       }
       clearActiveGame(uid);
-    } catch {}
+    } catch {
+      // leaving is a local navigation; a failed tidy-up must not trap the player
+    }
   };
 
   // ── SETUP SCREEN ────────────────────────────────────────────────────────

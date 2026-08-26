@@ -79,7 +79,11 @@ export default function EditProfile() {
         const scoreRef = doc(db, 'dailyGolfScores', `${todayDateStr()}_${user.uid}`);
         const snap = await getDoc(scoreRef);
         if (snap.exists()) await setDoc(scoreRef, { name: displayName }, { merge: true });
-      } catch {}
+      } catch {
+        // back-filling today's golf row with the new name. The profile itself is
+        // already saved; this only stops the leaderboard showing the old one
+        // until tomorrow
+      }
       setProfileSuccess('Name updated!');
     } catch {
       setProfileError('Failed to update name. Try again.');
