@@ -217,3 +217,14 @@
    deliberately-framed widths in their own stylesheets — a felt table has a
    natural size and shouldn't stretch to fill a monitor.
    ──────────────────────────────────────────────────────────────────────────── */
+
+/* While a tab's chunk is on the wire. Holds the body's height so the nav bar
+   underneath does not jump up to meet it and then back down — see the Suspense
+   boundary in HomePage.jsx. */
+.hp-tab-loading {
+  min-height: 60dvh;
+  display: grid;
+  place-items: center;
+  font-size: 0.85rem;
+  opacity: 0.7;
+}

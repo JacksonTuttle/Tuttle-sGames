@@ -575,15 +575,25 @@ describe('opening, as written', () => {
     // holding every slot in the shared WebGL budget. Queued, the car and the
     // ball never got one and sat on their fallback icon — which is exactly
     // what happened.
-    // Lives in components/ItemPreview.jsx now — lifted out of ShopPage so the
-    // challenges card can open boxes with the same real previews.
-    const prev = fs.readFileSync('src/components/ItemPreview.jsx', 'utf8');
+    // The WebGL previews live in components/ItemPreview3D.jsx — split out of
+    // ItemPreview so that importing a preview does not import Three.js, which
+    // put ~600 kB of it in the bundle every player downloads to sign in.
+    const prev = fs.readFileSync('src/components/ItemPreview3D.jsx', 'utf8');
     expect(prev).toMatch(/function InView\(\{[^}]*priority = false[^}]*\}\)/);
     expect(prev).toContain('useState(priority)');
     expect(prev).toContain('if (priority || !inView) return undefined;');
     for (const p of ['CarPreview3D', 'BallPreview3D']) {
       expect(prev, `${p} does not take priority`).toMatch(new RegExp(`function ${p}\\(\\{ skin, fallback, priority \\}\\)`));
     }
+    // AND THE LAZY WRAPPER HAS TO CARRY IT ACROSS. Splitting the 3D previews
+    // out put a Suspense boundary between the shop and the component that
+    // reads `priority`; a wrapper that dropped the prop would restore the
+    // original bug — an emoji where the reveal should spin — with every
+    // assertion above still passing.
+    const shell = fs.readFileSync('src/components/ItemPreview.jsx', 'utf8');
+    expect(shell, 'the lazy wrapper does not forward priority to the 3D preview')
+      .toMatch(/function Lazy3D\(\{[^}]*\.\.\.props[^}]*\}\)/);
+    expect(shell).toMatch(/<Preview3D[^>]*\{\.\.\.props\}/);
     // And both places that reveal a box must actually pass it.
     for (const f of ['src/pages/ShopPage.jsx', 'src/components/DailyChallenges.jsx']) {
       expect(fs.readFileSync(f, 'utf8'), `${f} reveals without priority`)

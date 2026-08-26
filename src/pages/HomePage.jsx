@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect, useRef } from "react";
+import { lazy, Suspense, useState, useMemo, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { doc, getDoc } from "firebase/firestore";
 import { db, auth } from "../firebase";
@@ -12,11 +12,29 @@ import { shortName, isOnline } from "../utils/format";
 import { playLobbyPing, playDMSound } from "../utils/sound";
 import { isGuest } from "../utils/social/guest";
 import GuestUpsell from "../components/GuestUpsell";
-import FriendsPage from "./FriendsPage";
 import GamesPage from "./GamesPage";
-import ShopPage from "./ShopPage";
-import SettingsPage from "./SettingsPage";
+import LoadingDots from "../components/LoadingDots";
 import "./css/HomePage.css";
+
+/*
+ * ── THE FOUR TABS ARE FOUR DOWNLOADS ────────────────────────────────────────
+ *
+ * Home is a tab container and only ever shows one of these at a time, but it
+ * used to import all four statically — so signing in downloaded the whole shop,
+ * the whole friends list and every settings panel before drawing the games
+ * menu, which is the tab it opens on.
+ *
+ * ShopPage is the expensive one and not obviously so: it renders item previews,
+ * the previews are 3D, and that pulls THREE.JS into the first thing anybody
+ * loads. Splitting the routes in App.jsx alone left it there, because Home is
+ * eager and Home reached it.
+ *
+ * GamesPage stays eager: it is the tab Home opens on, so deferring it would
+ * trade a render for a round trip and show a spinner where the menu goes.
+ */
+const FriendsPage = lazy(() => import("./FriendsPage"));
+const ShopPage = lazy(() => import("./ShopPage"));
+const SettingsPage = lazy(() => import("./SettingsPage"));
 
 // How often to refresh the global "last seen" timestamp while the app is open.
 // Friends only need a rough sense of "online now" vs "last seen X ago", so this
@@ -292,6 +310,9 @@ export default function HomePage() {
         </div>
       )}
       <div className="page-content">
+        {/* One boundary around the tab body. The nav bar below stays put while
+            a tab arrives, so the screen never loses its shape. */}
+        <Suspense fallback={<div className="hp-tab-loading"><LoadingDots /></div>}>
         {tab === "friends" && (isGuest(auth.currentUser)
           // Already on /home, so "keep looking around" has to move the tab —
           // navigating home from home would do nothing.
@@ -300,6 +321,7 @@ export default function HomePage() {
         {tab === "games" && <GamesPage onOpenSettings={() => setTab("settings")} />}
         {tab === "shop" && <ShopPage />}
         {tab === "settings" && <SettingsPage />}
+        </Suspense>
       </div>
 
       {/* Bottom Banner — bar spans the window, buttons stay centred (see CSS) */}

@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { lazy, Suspense, useEffect } from "react";
 import { HashRouter as Router, Routes, Route } from "react-router-dom";
 import { onAuthStateChanged } from "firebase/auth";
 import { auth } from "./firebase";
@@ -11,50 +11,94 @@ import { syncDisplayName } from "./utils/social/friends";
 import { syncGuestFlag } from "./utils/social/guest";
 import { usePlaytimeTracker } from "./hooks/usePlaytimeTracker";
 import Login from "./pages/auth/Login";
-import CreateAccount from "./pages/auth/CreateAccount";
-import ForgotPassword from "./pages/auth/ForgotPassword";
-import ResetPassword from "./pages/auth/Resetpassword";
 import HomePage from "./pages/HomePage";
-import EditProfile from "./pages/auth/EditProfile";
-import MyStatsPage from "./pages/MyStatsPage";
-import AddFriendPage from "./pages/AddFriendPage";
-import JoinByLinkPage from "./pages/JoinByLinkPage";
-import GolfHowToPlay from "./pages/games/golf/GolfHowToPlay";
-import GolfAIGame from "./pages/games/golf/GolfAIGame";
-import GolfHostGame from "./pages/games/golf/GolfHostGame";
-import GolfJoinGame from "./pages/games/golf/GolfJoinGame";
-import GolfLobby from "./pages/games/golf/GolfLobby";
-import GolfMultiplayerGame from "./pages/games/golf/GolfMultiplayerGame";
-import FiveCrownsHowToPlay from "./pages/games/fivecrowns/FiveCrownsHowToPlay";
-import FiveCrownsAIGame from "./pages/games/fivecrowns/FiveCrownsAIGame";
-import FiveCrownsHostGame from "./pages/games/fivecrowns/FiveCrownsHostGame";
-import FiveCrownsJoinGame from "./pages/games/fivecrowns/FiveCrownsJoinGame";
-import FiveCrownsLobby from "./pages/games/fivecrowns/FiveCrownsLobby";
-import FiveCrownsMultiplayerGame from "./pages/games/fivecrowns/FiveCrownsMultiplayerGame";
-import BlackjackTable from "./pages/games/blackjack/BlackjackTable";
-import BlackjackHowToPlay from "./pages/games/blackjack/BlackjackHowToPlay";
-import CrapsGame from "./pages/games/craps/CrapsGame";
-import CrapsHowToPlay from "./pages/games/craps/CrapsHowToPlay";
-import RouletteGame from "./pages/games/roulette/RouletteGame";
-import RouletteHowToPlay from "./pages/games/roulette/RouletteHowToPlay";
-import SlotsGame from "./pages/games/slots/SlotsGame";
-import SlotsHowToPlay from "./pages/games/slots/SlotsHowToPlay";
-import DailyGolfGame from "./pages/games/dailyGolf/DailyGolfGame";
-import TurtleTycoonGame from "./pages/games/turtle/TurtleTycoonGame";
-import TurtleWarfareGame from "./pages/games/warfare/TurtleWarfareGame";
-import WarfareHowToPlay from "./pages/games/warfare/WarfareHowToPlay";
-import WeeklyGolfGame from "./pages/games/dailyGolf/WeeklyGolfGame";
-import GolfTournamentGame from "./pages/games/dailyGolf/GolfTournamentGame";
-import DailyRacerGame from "./pages/games/dailyRacer/DailyRacerGame";
-import WordHuntGame from "./pages/games/wordHunt/WordHuntGame";
-import GrandPrixHostGame from "./pages/games/grandPrix/GrandPrixHostGame";
-import GrandPrixJoinGame from "./pages/games/grandPrix/GrandPrixJoinGame";
-import GrandPrixLobby from "./pages/games/grandPrix/GrandPrixLobby";
-import GrandPrixRace from "./pages/games/grandPrix/GrandPrixRace";
-import GrandPrixAIGame from "./pages/games/grandPrix/GrandPrixAIGame";
-import GrandPrixHowToPlay from "./pages/games/grandPrix/GrandPrixHowToPlay";
 import GlobalDMToast from "./components/GlobalDMToast";
 import UpdateBanner from "./components/UpdateBanner";
+import LoadingDots from "./components/LoadingDots";
+
+/**
+ * What fills the screen while a route's chunk is on the wire.
+ *
+ * DELIBERATELY QUIET, and centred on the same dark ground every screen in this
+ * app sits on. A chunk from cache arrives in tens of milliseconds, so the
+ * common case is that this is never seen at all — which means the thing to
+ * optimise for is what it looks like when it flashes for one frame. A spinner
+ * or a card would strobe; a line of text on the background colour does not.
+ */
+function RouteLoading() {
+  return (
+    <div style={{
+      minHeight: '100dvh', display: 'grid', placeItems: 'center',
+      background: '#0f1c14', color: 'rgba(232, 213, 169, 0.75)',
+      fontSize: '0.85rem', letterSpacing: '0.03em',
+    }}>
+      <LoadingDots />
+    </div>
+  );
+}
+
+
+/*
+ * ── EVERY SCREEN IS ITS OWN DOWNLOAD ────────────────────────────────────────
+ *
+ * This file used to import all fifty-seven screens statically, which put the
+ * whole arcade into one 2.7 MB bundle. Opening the app to sign in downloaded
+ * Three.js, three 3D scenes, a 260-hole course catalogue and every card game
+ * before it could draw a login box — on a phone, on mobile data, which is the
+ * only way anybody plays this.
+ *
+ * WHAT STAYS EAGER is the shell: the router guards, the login screen and the
+ * home page. Those are needed to render anything at all, so deferring them
+ * would buy a chunk request and no time.
+ *
+ * Everything else is a route, and a route nobody navigated to is bytes nobody
+ * needed. Rollup follows these into separate chunks by itself, and — the part
+ * that matters most here — hoists what several of them share. Three.js is
+ * imported by the golf, racer and Grand Prix scenes and lands in ONE shared
+ * chunk fetched the first time any of the three is opened, not three times and
+ * not on the login screen.
+ */
+const CreateAccount = lazy(() => import("./pages/auth/CreateAccount"));
+const ForgotPassword = lazy(() => import("./pages/auth/ForgotPassword"));
+const ResetPassword = lazy(() => import("./pages/auth/Resetpassword"));
+const EditProfile = lazy(() => import("./pages/auth/EditProfile"));
+const MyStatsPage = lazy(() => import("./pages/MyStatsPage"));
+const AddFriendPage = lazy(() => import("./pages/AddFriendPage"));
+const JoinByLinkPage = lazy(() => import("./pages/JoinByLinkPage"));
+const GolfHowToPlay = lazy(() => import("./pages/games/golf/GolfHowToPlay"));
+const GolfAIGame = lazy(() => import("./pages/games/golf/GolfAIGame"));
+const GolfHostGame = lazy(() => import("./pages/games/golf/GolfHostGame"));
+const GolfJoinGame = lazy(() => import("./pages/games/golf/GolfJoinGame"));
+const GolfLobby = lazy(() => import("./pages/games/golf/GolfLobby"));
+const GolfMultiplayerGame = lazy(() => import("./pages/games/golf/GolfMultiplayerGame"));
+const FiveCrownsHowToPlay = lazy(() => import("./pages/games/fivecrowns/FiveCrownsHowToPlay"));
+const FiveCrownsAIGame = lazy(() => import("./pages/games/fivecrowns/FiveCrownsAIGame"));
+const FiveCrownsHostGame = lazy(() => import("./pages/games/fivecrowns/FiveCrownsHostGame"));
+const FiveCrownsJoinGame = lazy(() => import("./pages/games/fivecrowns/FiveCrownsJoinGame"));
+const FiveCrownsLobby = lazy(() => import("./pages/games/fivecrowns/FiveCrownsLobby"));
+const FiveCrownsMultiplayerGame = lazy(() => import("./pages/games/fivecrowns/FiveCrownsMultiplayerGame"));
+const BlackjackTable = lazy(() => import("./pages/games/blackjack/BlackjackTable"));
+const BlackjackHowToPlay = lazy(() => import("./pages/games/blackjack/BlackjackHowToPlay"));
+const CrapsGame = lazy(() => import("./pages/games/craps/CrapsGame"));
+const CrapsHowToPlay = lazy(() => import("./pages/games/craps/CrapsHowToPlay"));
+const RouletteGame = lazy(() => import("./pages/games/roulette/RouletteGame"));
+const RouletteHowToPlay = lazy(() => import("./pages/games/roulette/RouletteHowToPlay"));
+const SlotsGame = lazy(() => import("./pages/games/slots/SlotsGame"));
+const SlotsHowToPlay = lazy(() => import("./pages/games/slots/SlotsHowToPlay"));
+const DailyGolfGame = lazy(() => import("./pages/games/dailyGolf/DailyGolfGame"));
+const TurtleTycoonGame = lazy(() => import("./pages/games/turtle/TurtleTycoonGame"));
+const TurtleWarfareGame = lazy(() => import("./pages/games/warfare/TurtleWarfareGame"));
+const WarfareHowToPlay = lazy(() => import("./pages/games/warfare/WarfareHowToPlay"));
+const WeeklyGolfGame = lazy(() => import("./pages/games/dailyGolf/WeeklyGolfGame"));
+const GolfTournamentGame = lazy(() => import("./pages/games/dailyGolf/GolfTournamentGame"));
+const DailyRacerGame = lazy(() => import("./pages/games/dailyRacer/DailyRacerGame"));
+const WordHuntGame = lazy(() => import("./pages/games/wordHunt/WordHuntGame"));
+const GrandPrixHostGame = lazy(() => import("./pages/games/grandPrix/GrandPrixHostGame"));
+const GrandPrixJoinGame = lazy(() => import("./pages/games/grandPrix/GrandPrixJoinGame"));
+const GrandPrixLobby = lazy(() => import("./pages/games/grandPrix/GrandPrixLobby"));
+const GrandPrixRace = lazy(() => import("./pages/games/grandPrix/GrandPrixRace"));
+const GrandPrixAIGame = lazy(() => import("./pages/games/grandPrix/GrandPrixAIGame"));
+const GrandPrixHowToPlay = lazy(() => import("./pages/games/grandPrix/GrandPrixHowToPlay"));
 
 export default function App() {
   usePlaytimeTracker();
@@ -83,6 +127,11 @@ export default function App() {
     <Router>
       <GlobalDMToast />
       <UpdateBanner />
+      {/* ONE boundary around the whole tree rather than one per route. A chunk
+          off a phone's cache arrives in a few tens of milliseconds, and a
+          fallback per route means a different flash of a different shape
+          depending on which link was tapped. */}
+      <Suspense fallback={<RouteLoading />}>
       <Routes>
 
         {/* ── PUBLIC (no login required) ── */}
@@ -210,6 +259,7 @@ export default function App() {
         </Route>
 
       </Routes>
+      </Suspense>
     </Router>
   );
 }

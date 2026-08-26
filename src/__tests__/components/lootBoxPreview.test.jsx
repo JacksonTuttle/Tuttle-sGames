@@ -24,7 +24,12 @@ vi.mock('../../pages/games/dailyGolf/scene/ballTexture', () => ({
   ballMaterialProps: () => ({ color: '#fff' }), BALL_SKIN_COLORS: {},
 }));
 
-const { LootBoxPreview3D } = await import('../../components/ItemPreview');
+// The REAL component, not the lazy shell ItemPreview re-exports. This test is
+// about the mesh — that a box is built rather than an emoji drawn — and going
+// through Suspense would only add a boundary that never resolves in a
+// synchronous jsdom render. That the shell forwards its props is checked by
+// source scan in lootBox.test.js.
+const { LootBoxPreview3D } = await import('../../components/ItemPreview3D');
 const { LOOT_TIERS } = await import('../../utils/economy/lootBox');
 
 describe('the box mesh', () => {
