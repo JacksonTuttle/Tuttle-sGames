@@ -169,7 +169,7 @@ export default function ChallengeAdmin() {
                       {CHALLENGE_TIER_IDS.map(t => <option key={t} value={t}>{t}</option>)}
                     </select>
                     {c.source === 'added' && (
-                      <button className="shop-sell-btn" disabled={busy} onClick={() => remove(c.id)}>✕</button>
+                      <button aria-label="Close" className="shop-sell-btn" disabled={busy} onClick={() => remove(c.id)}>✕</button>
                     )}
                   </div>
                 ))}

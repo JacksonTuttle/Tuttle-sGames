@@ -557,7 +557,7 @@ export default function WordHuntGame() {
     return (
       <div className="dg-screen wh-scope">
         <div className="dg-header">
-          <button className="dg-back-btn" onClick={() => navigate('/home')}>&#8592;</button>
+          <button aria-label="Back" className="dg-back-btn" onClick={() => navigate('/home')}>&#8592;</button>
           <h2>Word Hunt</h2>
         </div>
         <div className="dg-scroll"><p className="dg-lb-empty"><LoadingDots /></p></div>
@@ -660,7 +660,7 @@ export default function WordHuntGame() {
     return (
       <div className="dg-screen wh-scope">
         <div className="dg-header">
-          <button className="dg-back-btn" onClick={() => setBootState('menu')}>&#8592;</button>
+          <button aria-label="Back" className="dg-back-btn" onClick={() => setBootState('menu')}>&#8592;</button>
           <h2>Time's Up!</h2>
           <span className="dg-date">{mode === 'fun' ? 'Just for fun' : todayStr}</span>
         </div>
@@ -757,7 +757,7 @@ export default function WordHuntGame() {
     return (
       <div className="dg-screen wh-scope">
         <div className="dg-header">
-          <button className="dg-back-btn" onClick={() => setBootState('menu')}>&#8592;</button>
+          <button aria-label="Back" className="dg-back-btn" onClick={() => setBootState('menu')}>&#8592;</button>
           <h2>Leaderboard</h2>
         </div>
         <div className="dg-scroll">
@@ -786,7 +786,7 @@ export default function WordHuntGame() {
   return (
     <div className="dg-screen wh-scope">
       <div className="dg-header">
-        <button className="dg-back-btn" onClick={() => navigate('/home')}>&#8592;</button>
+        <button aria-label="Back" className="dg-back-btn" onClick={() => navigate('/home')}>&#8592;</button>
         <h2>Word Hunt</h2>
         <span className="dg-date">{todayStr}</span>
         <span style={{ marginLeft: 8 }}>

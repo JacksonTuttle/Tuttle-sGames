@@ -422,7 +422,7 @@ export default function SlotsGame() {
   return (
     <div className="golf-container golf-game-screen slots-scope">
       <div className="golf-header">
-        <button className="golf-back-btn" onClick={() => navigate('/home')}>&#8592;</button>
+        <button aria-label="Back" className="golf-back-btn" onClick={() => navigate('/home')}>&#8592;</button>
         <h2>Tuttle Slot Time</h2>
         <span style={{ marginLeft: 'auto', marginRight: 8 }}>
           <RulesButton title="How to Play Tuttle Slot Time"><SlotsRules /></RulesButton>
@@ -540,9 +540,9 @@ export default function SlotsGame() {
         <div className="slots-bet">
           <span className="slots-readout-label">Bet</span>
           <div className="slots-bet-stepper">
-            <button onClick={() => stepBet(-1)} disabled={spinning || BET_OPTIONS.indexOf(bet) === 0}>−</button>
+            <button aria-label="Decrease" onClick={() => stepBet(-1)} disabled={spinning || BET_OPTIONS.indexOf(bet) === 0}>−</button>
             <span className="slots-bet-value">{bet}</span>
-            <button
+            <button aria-label="Increase"
               onClick={() => stepBet(1)}
               disabled={spinning || BET_OPTIONS.indexOf(bet) === BET_OPTIONS.length - 1
                 || (BET_OPTIONS[BET_OPTIONS.indexOf(bet) + 1] ?? Infinity) > coinsData.coins}

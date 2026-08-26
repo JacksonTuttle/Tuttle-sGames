@@ -602,7 +602,7 @@ export default function WeeklyGolfGame({ tour = null, onLeave = null }) {
   if (bootState === 'loading' || bootState === 'starting') return (
     <div className="dg-screen">
       <div className="dg-header">
-        <button className="dg-back-btn" onClick={() => (tour ? leaveTour() : navigate('/home'))}>&#8592;</button>
+        <button aria-label="Back" className="dg-back-btn" onClick={() => (tour ? leaveTour() : navigate('/home'))}>&#8592;</button>
         <h2>{tour ? roundName : 'Weekly Golf'}</h2>
       </div>
       <div className="dg-loading">
@@ -641,7 +641,7 @@ export default function WeeklyGolfGame({ tour = null, onLeave = null }) {
     return (
       <div className="dg-screen">
         <div className="dg-header">
-          <button className="dg-back-btn" onClick={leaveTour}>&#8592;</button>
+          <button aria-label="Back" className="dg-back-btn" onClick={leaveTour}>&#8592;</button>
           <h2>{roundName}</h2>
           <span className="dg-date">{weekHoles.length} holes</span>
         </div>
@@ -709,7 +709,7 @@ export default function WeeklyGolfGame({ tour = null, onLeave = null }) {
     return (
       <div className="dg-screen">
         <div className="dg-header">
-          <button className="dg-back-btn" onClick={leaveTour}>&#8592;</button>
+          <button aria-label="Back" className="dg-back-btn" onClick={leaveTour}>&#8592;</button>
           <h2>{roundName}</h2>
           <span className="dg-date">{weekHoles.length} holes</span>
         </div>
@@ -733,7 +733,7 @@ export default function WeeklyGolfGame({ tour = null, onLeave = null }) {
     return (
       <div className="dg-screen">
         <div className="dg-header">
-          <button className="dg-back-btn" onClick={() => navigate('/home')}>&#8592;</button>
+          <button aria-label="Back" className="dg-back-btn" onClick={() => navigate('/home')}>&#8592;</button>
           <h2>Weekly Golf</h2>
           <span className="dg-date">wk {weekStr}</span>
         </div>
@@ -821,7 +821,7 @@ export default function WeeklyGolfGame({ tour = null, onLeave = null }) {
     return (
       <div className="dg-screen">
         <div className="dg-header">
-          <button className="dg-back-btn" onClick={() => setBootState(lbFrom)}>&#8592;</button>
+          <button aria-label="Back" className="dg-back-btn" onClick={() => setBootState(lbFrom)}>&#8592;</button>
           <h2>Weekly Golf</h2>
           <span className="dg-date">wk {weekStr}</span>
         </div>
@@ -861,7 +861,7 @@ export default function WeeklyGolfGame({ tour = null, onLeave = null }) {
     return (
       <div className="dg-screen">
         <div className="dg-header">
-          <button className="dg-back-btn" onClick={() => (tour ? leaveTour() : navigate('/home'))}>&#8592;</button>
+          <button aria-label="Back" className="dg-back-btn" onClick={() => (tour ? leaveTour() : navigate('/home'))}>&#8592;</button>
           <h2>{tour ? roundName : 'Weekly Golf'}</h2>
           <span className="dg-date">{tour ? `${weekHoles.length} holes` : `wk ${weekStr}`}</span>
         </div>
@@ -942,7 +942,7 @@ export default function WeeklyGolfGame({ tour = null, onLeave = null }) {
   return (
     <div className="dg-screen">
       <div className="dg-header">
-        <button className="dg-back-btn" onClick={() => setShowQuit(true)}>&#8592;</button>
+        <button aria-label="Back" className="dg-back-btn" onClick={() => setShowQuit(true)}>&#8592;</button>
         <div className="dg-header-title">
           <span className="dg-header-game">{tour ? roundName : 'Weekly Golf'}</span>
           <span className="dg-header-holename">{hole?.name || ''}</span>

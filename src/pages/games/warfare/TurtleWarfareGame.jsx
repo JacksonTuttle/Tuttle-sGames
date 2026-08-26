@@ -67,7 +67,7 @@ function Screen({ children, coins, toast, onBack }) {
   return (
     <div className="dg-screen tt-screen wf-screen">
       <div className="dg-header">
-        <button className="dg-back-btn" onClick={onBack}>&#8592;</button>
+        <button aria-label="Back" className="dg-back-btn" onClick={onBack}>&#8592;</button>
         <h2>Turtle Warfare</h2>
         <RulesButton title="Turtle Warfare"><WarfareRules /></RulesButton>
       </div>

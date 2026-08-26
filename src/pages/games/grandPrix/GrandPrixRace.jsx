@@ -733,7 +733,7 @@ export default function GrandPrixRace() {
   return (
     <div className="dg-screen dr-screen">
       <div className="dg-header dr-header">
-        <button className="dg-back-btn" onClick={() => setShowLeaveConfirm(true)}>&#8592;</button>
+        <button aria-label="Back" className="dg-back-btn" onClick={() => setShowLeaveConfirm(true)}>&#8592;</button>
         <div className="dg-header-title">
           <span className="dg-header-game">Grand Prix</span>
           <span className="dg-header-holename">{track.name}</span>

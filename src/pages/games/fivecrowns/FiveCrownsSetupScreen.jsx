@@ -17,7 +17,7 @@ export default function FiveCrownsSetupScreen({ onStart, onBack }) {
   return (
     <div className="golf-container fc-scope">
       <div className="golf-header">
-        <button className="golf-back-btn" onClick={onBack}>&#8592;</button>
+        <button aria-label="Back" className="golf-back-btn" onClick={onBack}>&#8592;</button>
         <h2>Five Crowns vs AI</h2>
       </div>
 

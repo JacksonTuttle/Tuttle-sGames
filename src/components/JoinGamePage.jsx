@@ -79,7 +79,7 @@ export default function JoinGamePage({ roomCollection, gameRoute, title, gameAva
   return (
     <div className={containerClassName}>
       <div className="golf-header">
-        <button className="golf-back-btn" onClick={() => navigate('/home')}>&#8592;</button>
+        <button aria-label="Back" className="golf-back-btn" onClick={() => navigate('/home')}>&#8592;</button>
         <h2>{title}</h2>
       </div>
 

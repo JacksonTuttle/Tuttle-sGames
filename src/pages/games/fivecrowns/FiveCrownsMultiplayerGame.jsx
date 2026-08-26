@@ -594,7 +594,7 @@ export default function FiveCrownsMultiplayerGame() {
 
       {/* ── HEADER ── */}
       <div className="golf-header">
-        <button className="golf-back-btn"
+        <button aria-label="Back" className="golf-back-btn"
           onClick={() => {
             if (gs.phase === 'gameOver') { clearActiveGame(myUid); navigate('/home'); }
             else setShowLeaveModal(true);

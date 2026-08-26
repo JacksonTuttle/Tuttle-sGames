@@ -184,7 +184,7 @@ export default function GrandPrixHostGame() {
       return (
         <div className="golf-container">
           <div className="golf-header">
-            <button className="golf-back-btn" onClick={() => setShowTrackPicker(false)}>&#8592;</button>
+            <button aria-label="Back" className="golf-back-btn" onClick={() => setShowTrackPicker(false)}>&#8592;</button>
             <h2>Pick a Track</h2>
           </div>
           <div className="golf-lobby">
@@ -219,7 +219,7 @@ export default function GrandPrixHostGame() {
     return (
       <div className="golf-container">
         <div className="golf-header">
-          <button className="golf-back-btn" onClick={() => navigate('/home')}>&#8592;</button>
+          <button aria-label="Back" className="golf-back-btn" onClick={() => navigate('/home')}>&#8592;</button>
           <h2>Host Grand Prix</h2>
         </div>
 
@@ -309,7 +309,7 @@ export default function GrandPrixHostGame() {
   return (
     <div className="golf-container">
       <div className="golf-header">
-        <button className="golf-back-btn" onClick={() => setShowLeaveConfirm(true)}>&#8592;</button>
+        <button aria-label="Back" className="golf-back-btn" onClick={() => setShowLeaveConfirm(true)}>&#8592;</button>
         <h2>Host Grand Prix</h2>
       </div>
 

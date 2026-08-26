@@ -636,7 +636,7 @@ export default function BlackjackTable() {
     return (
       <div className="golf-container golf-game-screen bj-scope">
         <div className="golf-header">
-          <button className="golf-back-btn" onClick={() => navigate('/home')}>&#8592;</button>
+          <button aria-label="Back" className="golf-back-btn" onClick={() => navigate('/home')}>&#8592;</button>
           <h2><LoadingDots label="Loading table" /></h2>
         </div>
       </div>
@@ -679,7 +679,7 @@ export default function BlackjackTable() {
   return (
     <div className="golf-container golf-game-screen bj-scope">
       <div className="golf-header">
-        <button
+        <button aria-label="Back"
           className="golf-back-btn"
           onClick={() => (mySeatIndex !== -1 ? setShowLeaveConfirm(true) : navigate('/home'))}
         >

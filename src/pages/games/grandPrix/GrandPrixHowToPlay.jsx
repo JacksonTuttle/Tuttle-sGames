@@ -61,7 +61,7 @@ export default function GrandPrixHowToPlay() {
   return (
     <div className="golf-container">
       <div className="golf-header">
-        <button className="golf-back-btn" onClick={() => navigate('/home')}>&#8592;</button>
+        <button aria-label="Back" className="golf-back-btn" onClick={() => navigate('/home')}>&#8592;</button>
         <h2>How to Play Racing</h2>
       </div>
       <h3 style={{ margin: '4px 0 -6px' }}>Daily Time Trial</h3>

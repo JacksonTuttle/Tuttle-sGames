@@ -18,7 +18,7 @@ export function Screen({ children, onBack, coins }) {
   return (
     <div className="dg-screen tt-screen">
       <div className="dg-header">
-        <button className="dg-back-btn" onClick={onBack}>&#8592;</button>
+        <button aria-label="Back" className="dg-back-btn" onClick={onBack}>&#8592;</button>
         <h2>Turtle Traveler Tycoon</h2>
         <RulesButton title="Turtle Traveler Tycoon"><TurtleRules /></RulesButton>
       </div>

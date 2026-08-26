@@ -87,7 +87,7 @@ export default function GrandPrixLobby() {
   return (
     <div className="golf-container">
       <div className="golf-header">
-        <button className="golf-back-btn" onClick={() => setShowLeaveConfirm(true)}>&#8592;</button>
+        <button aria-label="Back" className="golf-back-btn" onClick={() => setShowLeaveConfirm(true)}>&#8592;</button>
         <h2>Waiting Room</h2>
       </div>
 

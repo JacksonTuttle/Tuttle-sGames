@@ -15,7 +15,7 @@ export default function GolfSetupScreen({ onStart, onBack }) {
   return (
     <div className="golf-container">
       <div className="golf-header">
-        <button className="golf-back-btn" onClick={onBack}>&#8592;</button>
+        <button aria-label="Back" className="golf-back-btn" onClick={onBack}>&#8592;</button>
         <h2>Play Against AI</h2>
       </div>
 

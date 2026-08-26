@@ -359,7 +359,7 @@ export default function GolfAIGame() {
 
       {/* ── HEADER ── */}
       <div className="golf-header">
-        <button className="golf-back-btn" onClick={() => setShowQuitModal(true)}>&#8592;</button>
+        <button aria-label="Back" className="golf-back-btn" onClick={() => setShowQuitModal(true)}>&#8592;</button>
         <h2>Golf vs AI</h2>
         <span style={{ marginLeft: 'auto', fontSize: '0.78rem', color: 'rgba(255,255,255,0.45)' }}>
           Hole {gs.round}/{gs.totalRounds}

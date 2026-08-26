@@ -141,7 +141,7 @@ export default function EditProfile() {
 
         {/* Header */}
         <div style={{ display: 'flex', alignItems: 'center', marginBottom: 28 }}>
-          <button
+          <button aria-label="Back"
             onClick={() => navigate('/home')}
             style={{ background: 'none', border: 'none', color: 'white', fontSize: 22, cursor: 'pointer', padding: '0 12px 0 0', lineHeight: 1 }}
           >

@@ -210,7 +210,7 @@ export default function CrapsGame() {
   return (
     <div className="golf-container golf-game-screen craps-scope">
       <div className="golf-header">
-        <button className="golf-back-btn" onClick={() => navigate('/home')}>&#8592;</button>
+        <button aria-label="Back" className="golf-back-btn" onClick={() => navigate('/home')}>&#8592;</button>
         <h2>Craps</h2>
         <button
           className="craps-voice-btn"

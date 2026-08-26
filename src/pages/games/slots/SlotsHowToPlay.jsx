@@ -187,7 +187,7 @@ export default function SlotsHowToPlay() {
   return (
     <div className="golf-container slots-scope">
       <div className="golf-header">
-        <button className="golf-back-btn" onClick={() => navigate('/home')}>&#8592;</button>
+        <button aria-label="Back" className="golf-back-btn" onClick={() => navigate('/home')}>&#8592;</button>
         <h2>How to Play Tuttle Slot Time</h2>
       </div>
       <SlotsRules />

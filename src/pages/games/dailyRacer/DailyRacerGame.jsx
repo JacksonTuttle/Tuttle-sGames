@@ -656,7 +656,7 @@ export default function DailyRacerGame() {
   if (bootState === 'loading') return (
     <div className="dg-screen">
       <div className="dg-header">
-        <button className="dg-back-btn" onClick={() => navigate('/home')}>&#8592;</button>
+        <button aria-label="Back" className="dg-back-btn" onClick={() => navigate('/home')}>&#8592;</button>
         <h2>Daily Racer</h2>
       </div>
       <div className="dg-loading"><LoadingDots label="Loading today's track" /></div>
@@ -686,7 +686,7 @@ export default function DailyRacerGame() {
     return (
       <div className="dg-screen">
         <div className="dg-header">
-          <button className="dg-back-btn" onClick={() => setShowPicker(false)}>&#8592;</button>
+          <button aria-label="Back" className="dg-back-btn" onClick={() => setShowPicker(false)}>&#8592;</button>
           <h2>{pickerMode === 'setDaily' ? "Set Today's Track" : 'Pick a Track'}</h2>
           <span className="dg-date" style={{ color: '#f87171' }}>Admin</span>
         </div>
@@ -735,7 +735,7 @@ export default function DailyRacerGame() {
     return (
       <div className="dg-screen">
         <div className="dg-header">
-          <button className="dg-back-btn" onClick={() => navigate('/home')}>&#8592;</button>
+          <button aria-label="Back" className="dg-back-btn" onClick={() => navigate('/home')}>&#8592;</button>
           <h2>Daily Racer</h2>
           <span className="dg-date">{dateStr.current}</span>
           <span style={{ marginLeft: 8 }}>
@@ -906,7 +906,7 @@ export default function DailyRacerGame() {
     return (
       <div className="dg-screen">
         <div className="dg-header">
-          <button className="dg-back-btn" onClick={() => setBootState('menu')}>&#8592;</button>
+          <button aria-label="Back" className="dg-back-btn" onClick={() => setBootState('menu')}>&#8592;</button>
           <h2>Daily Racer</h2>
           <span className="dg-date">{dateStr.current}</span>
         </div>
@@ -982,7 +982,7 @@ export default function DailyRacerGame() {
   return (
     <div className="dg-screen dr-screen">
       <div className="dg-header dr-header">
-        <button className="dg-back-btn" onClick={handleBackFromRace}>
+        <button aria-label="Back" className="dg-back-btn" onClick={handleBackFromRace}>
           &#8592;
         </button>
         <div className="dg-header-title">

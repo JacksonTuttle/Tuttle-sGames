@@ -361,7 +361,7 @@ export default function FiveCrownsAIGame() {
 
       {/* ── HEADER ── */}
       <div className="golf-header">
-        <button className="golf-back-btn" onClick={() => setShowQuitModal(true)}>&#8592;</button>
+        <button aria-label="Back" className="golf-back-btn" onClick={() => setShowQuitModal(true)}>&#8592;</button>
         <h2>Five Crowns</h2>
         <div style={{ marginLeft: 'auto', fontSize: '0.78rem', color: 'rgba(255,255,255,0.45)' }}>
           Round {roundIndex + 1}/{totalRounds}

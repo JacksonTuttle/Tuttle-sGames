@@ -296,7 +296,7 @@ export default function GolfTournamentGame() {
   return (
     <div className="dg-screen">
       <div className="dg-header">
-        <button className="dg-back-btn" onClick={() => navigate('/home')}>&#8592;</button>
+        <button aria-label="Back" className="dg-back-btn" onClick={() => navigate('/home')}>&#8592;</button>
         <h2>Golf Tournament</h2>
         <RulesButton title="Golf Tournament"><GolfTournamentRules /></RulesButton>
       </div>

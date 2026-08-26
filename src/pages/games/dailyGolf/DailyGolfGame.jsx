@@ -577,7 +577,7 @@ export default function DailyGolfGame({ startInFun = false }) {
     return (
       <div className="dg-screen">
         <div className="dg-header">
-          <button className="dg-back-btn" onClick={() => setShowHolePicker(false)}>&#8592;</button>
+          <button aria-label="Back" className="dg-back-btn" onClick={() => setShowHolePicker(false)}>&#8592;</button>
           <h2>Pick a Hole</h2>
           <span className="dg-date" style={{ color: '#f87171' }}>Admin</span>
         </div>
@@ -615,7 +615,7 @@ export default function DailyGolfGame({ startInFun = false }) {
   if (bootState === 'loading') return (
     <div className="dg-screen">
       <div className="dg-header">
-        <button className="dg-back-btn" onClick={() => navigate('/home')}>&#8592;</button>
+        <button aria-label="Back" className="dg-back-btn" onClick={() => navigate('/home')}>&#8592;</button>
         <h2>Golf — Daily</h2>
       </div>
       <div className="dg-loading"><LoadingDots label="Loading today's course" /></div>
@@ -629,7 +629,7 @@ export default function DailyGolfGame({ startInFun = false }) {
     return (
       <div className="dg-screen">
         <div className="dg-header">
-          <button className="dg-back-btn" onClick={() => navigate('/home')}>&#8592;</button>
+          <button aria-label="Back" className="dg-back-btn" onClick={() => navigate('/home')}>&#8592;</button>
           <h2>Golf — Daily</h2>
           <span className="dg-date">{dateStr.current}</span>
         </div>
@@ -740,7 +740,7 @@ export default function DailyGolfGame({ startInFun = false }) {
     return (
       <div className="dg-screen">
         <div className="dg-header">
-          <button className="dg-back-btn" onClick={() => setBootState(lbFrom)}>&#8592;</button>
+          <button aria-label="Back" className="dg-back-btn" onClick={() => setBootState(lbFrom)}>&#8592;</button>
           <h2>Golf — Daily</h2>
           <span className="dg-date">{dateStr.current}</span>
         </div>
@@ -797,7 +797,7 @@ export default function DailyGolfGame({ startInFun = false }) {
     return (
       <div className="dg-screen">
         <div className="dg-header">
-          <button className="dg-back-btn" onClick={() => navigate('/home')}>&#8592;</button>
+          <button aria-label="Back" className="dg-back-btn" onClick={() => navigate('/home')}>&#8592;</button>
           <h2>Golf — Daily</h2>
           <span className="dg-date">{dateStr.current}</span>
         </div>
@@ -883,7 +883,7 @@ export default function DailyGolfGame({ startInFun = false }) {
   return (
     <div className="dg-screen">
       <div className="dg-header">
-        <button className="dg-back-btn" onClick={() => setShowQuit(true)}>&#8592;</button>
+        <button aria-label="Back" className="dg-back-btn" onClick={() => setShowQuit(true)}>&#8592;</button>
         <div className="dg-header-title">
           <span className="dg-header-game">Golf — Daily</span>
           <span className="dg-header-holename">{hole?.name || ''}</span>

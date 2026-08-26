@@ -333,7 +333,7 @@ export default function GrandPrixAIGame() {
       return (
         <div className="golf-container">
           <div className="golf-header">
-            <button className="golf-back-btn" onClick={() => setShowTrackPicker(false)}>&#8592;</button>
+            <button aria-label="Back" className="golf-back-btn" onClick={() => setShowTrackPicker(false)}>&#8592;</button>
             <h2>Pick a Track</h2>
           </div>
           <div className="golf-lobby">
@@ -368,7 +368,7 @@ export default function GrandPrixAIGame() {
     return (
       <div className="golf-container">
         <div className="golf-header">
-          <button className="golf-back-btn" onClick={() => navigate('/home')}>&#8592;</button>
+          <button aria-label="Back" className="golf-back-btn" onClick={() => navigate('/home')}>&#8592;</button>
           <h2>Grand Prix vs AI</h2>
         </div>
 
@@ -434,7 +434,7 @@ export default function GrandPrixAIGame() {
   return (
     <div className="dg-screen dr-screen">
       <div className="dg-header dr-header">
-        <button className="dg-back-btn" onClick={() => setShowQuitModal(true)}>&#8592;</button>
+        <button aria-label="Back" className="dg-back-btn" onClick={() => setShowQuitModal(true)}>&#8592;</button>
         <div className="dg-header-title">
           <span className="dg-header-game">Grand Prix · vs AI</span>
           <span className="dg-header-holename">{track.name}</span>

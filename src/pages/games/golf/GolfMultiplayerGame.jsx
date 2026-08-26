@@ -719,7 +719,7 @@ export default function GolfMultiplayerGame() {
 
       {/* ── HEADER ── */}
       <div className="golf-header">
-        <button
+        <button aria-label="Back"
           className="golf-back-btn"
           onClick={() => {
             if (gs.phase === 'gameOver') { clearActiveGame(myUid); navigate('/home'); }

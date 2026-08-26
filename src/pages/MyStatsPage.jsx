@@ -148,7 +148,7 @@ export default function MyStatsPage() {
                   <PlayerAvatar name={rival.profile.displayName} photoURL={rival.profile.photoURL} frame={rival.profile.frame} className="stats-cmp-avatar" />
                   <span>{rival.profile.displayName}</span>
                 </div>
-                <button className="stats-compare-exit" onClick={() => setRival(null)}>✕</button>
+                <button aria-label="Close" className="stats-compare-exit" onClick={() => setRival(null)}>✕</button>
               </div>
             )}
 

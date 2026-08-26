@@ -327,7 +327,7 @@ export default function WarfareHowToPlay() {
   return (
     <div className="golf-container">
       <div className="golf-header">
-        <button className="golf-back-btn" onClick={() => navigate('/home')}>&#8592;</button>
+        <button aria-label="Back" className="golf-back-btn" onClick={() => navigate('/home')}>&#8592;</button>
         <h2>How to Play Turtle Warfare</h2>
       </div>
       <WarfareRules />
