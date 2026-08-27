@@ -265,3 +265,23 @@ a.settings-item {
   font-weight: 700;
 }
 .admin-coin-input:focus { outline: none; border-color: rgba(250,204,21,0.6); }
+
+/* ── DELETING YOUR ACCOUNT ──────────────────────────────────────────────────
+   Set apart from the settings above it, because it is the only irreversible
+   button in the app and it should not read as one more toggle in the list. */
+.settings-danger {
+  margin-top: 34px;
+  border-top: 1px solid rgba(179, 71, 63, 0.35);
+  padding-top: 18px;
+}
+
+.settings-item-danger {
+  color: var(--ruby-text, #f0a19a);
+}
+
+.settings-note {
+  color: var(--ink-faint);
+  font-size: 0.82rem;
+  line-height: 1.5;
+  margin: 8px 2px 0;
+}

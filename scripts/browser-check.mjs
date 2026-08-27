@@ -102,6 +102,13 @@ const SCREENS = [
     sentinels: [['.settings-container', 'paddingLeft', '0px']],
   },
   { id: 'shop', route: '/home', go: 'Shop', settle: 30000, sentinels: [] },
+  // The legal pages are the only mostly-prose screens in the app, and prose is
+  // what runs off the side of a phone: a long email address or URL with nothing
+  // to wrap on.
+  { id: 'terms', route: '/terms', settle: 20000,
+    sentinels: [['.legal-page', 'maxWidth', 'none']] },
+  { id: 'privacy', route: '/privacy', settle: 20000,
+    sentinels: [['.legal-page', 'maxWidth', 'none']] },
   { id: 'golf-how-to', route: '/golf/how-to-play', settle: 20000, sentinels: [] },
   { id: 'blackjack', route: '/blackjack/table', settle: 30000, sentinels: [] },
   { id: 'slots', route: '/slots/table', settle: 25000, sentinels: [] },

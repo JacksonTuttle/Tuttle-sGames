@@ -65,6 +65,11 @@ const ForgotPassword = lazy(() => import("./pages/auth/ForgotPassword"));
 const ResetPassword = lazy(() => import("./pages/auth/Resetpassword"));
 const EditProfile = lazy(() => import("./pages/auth/EditProfile"));
 const MyStatsPage = lazy(() => import("./pages/MyStatsPage"));
+// The legal pages. Reachable WITHOUT an account on purpose: somebody deciding
+// whether to sign up is exactly the person who needs to read them, and an app
+// store reviewer needs to reach them without one too.
+const Terms = lazy(() => import("./pages/legal/Terms"));
+const PrivacyPolicy = lazy(() => import("./pages/legal/PrivacyPolicy"));
 const AddFriendPage = lazy(() => import("./pages/AddFriendPage"));
 const JoinByLinkPage = lazy(() => import("./pages/JoinByLinkPage"));
 const GolfHowToPlay = lazy(() => import("./pages/games/golf/GolfHowToPlay"));
@@ -163,6 +168,9 @@ export default function App() {
           <Route path="/join/:game/:code" element={<JoinByLinkPage />} />
           {/* One join screen for every game — the code picks the game. */}
           <Route path="/join-game" element={<JoinAnyGame />} />
+
+          <Route path="/terms" element={<Terms />} />
+          <Route path="/privacy" element={<PrivacyPolicy />} />
 
           {/* Account-only: progress and people */}
           <Route element={<GuestGate need="stats" />}>

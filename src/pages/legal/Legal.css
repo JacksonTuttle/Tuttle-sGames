@@ -1,0 +1,67 @@
+/**
+ * Legal.css — the terms and privacy pages.
+ *
+ * These are the only screens in the app that are mostly prose, so they are the
+ * only ones that need reading measures and paragraph rhythm. Everything else
+ * here is borrowed from SettingsPage.css, which both pages import.
+ */
+
+.legal-page {
+  /* A comfortable measure. Long lines are the main thing that makes a policy
+     unreadable on a wide screen, and this app's column goes to 1,440px. */
+  max-width: 720px;
+  margin-inline: auto;
+}
+
+.legal-updated {
+  color: var(--ink-faint);
+  font-size: 0.82rem;
+  margin: -14px 0 22px;
+}
+
+.legal-page p {
+  color: var(--ink-dim);
+  font-size: 0.95rem;
+  line-height: 1.65;
+  margin: 0 0 14px;
+}
+
+.legal-page h2 {
+  font-family: var(--font-display);
+  font-size: 1.15rem;
+  font-weight: 600;
+  color: var(--gold-bright);
+  margin: 26px 0 10px;
+}
+
+.legal-page ul {
+  margin: 0 0 16px;
+  padding-left: 20px;
+}
+
+.legal-page li {
+  color: var(--ink-dim);
+  font-size: 0.95rem;
+  line-height: 1.6;
+  margin-bottom: 8px;
+}
+
+.legal-page strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.legal-page a {
+  color: var(--gold-bright);
+  text-decoration: underline;
+  /* Long email addresses and URLs are the one thing on these pages that can
+     push a phone layout sideways. */
+  overflow-wrap: anywhere;
+}
+
+/* The back button is an inline block, so the title lands immediately under it
+   with nothing between them and the two read as one crowded lump. Screenshot,
+   not guesswork: docs/screens/privacy.png showed them touching. */
+.legal-page .golf-back-btn {
+  margin-bottom: 18px;
+}

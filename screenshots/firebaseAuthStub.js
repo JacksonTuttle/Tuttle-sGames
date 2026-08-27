@@ -34,3 +34,10 @@ export const getRedirectResult = () => Promise.resolve(null);
 export const fetchSignInMethodsForEmail = () => Promise.resolve([]);
 export const reauthenticateWithCredential = () => Promise.resolve({ user });
 export const updatePassword = () => Promise.resolve();
+
+// ── Account deletion (src/utils/account/deleteAccount.js) ───────────────────
+// Inert, like every other write in this harness. It exists because Rollup
+// resolves named imports at build time: one missing export fails the whole
+// build, not the one screen that would have called it.
+export const deleteUser = () => Promise.resolve();
+export const reauthenticateWithPopup = () => Promise.resolve({ user });

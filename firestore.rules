@@ -2090,6 +2090,20 @@ service cloud.firestore {
       // spelled out above.
       allow update: if request.auth != null && request.auth.uid == uid
         && isValidUsersSelfUpdate(resource.data, request.resource.data);
+
+      // ── DELETING YOUR OWN ACCOUNT ──────────────────────────────────────────
+      //
+      // This document is the person: display name, photo, email-derived name,
+      // friend list, coins, every stat. Deleting an account has to delete it,
+      // and only its owner may.
+      //
+      // KEPT DELIBERATELY TINY — three expressions, no get(), no exists(), no
+      // reference to the update dispatcher. This match block has twice hit
+      // Firestore's 1000-expression evaluation budget, and the budget is
+      // charged against the whole block rather than the one clause a request
+      // matches, so anything added here is paid for by every ordinary write a
+      // player makes. A delete does not need to inspect what it is deleting.
+      allow delete: if request.auth != null && request.auth.uid == uid;
       // (the admin full-access grant is at the TOP of this block — see there)
     }
 
@@ -2400,6 +2414,10 @@ service cloud.firestore {
     match /bases/{uid} {
       allow read: if request.auth != null;
       allow write: if isAdminEmail();
+
+      // Yours to delete, as part of deleting your account. Nothing else in the
+      // game removes a base — losing a raid damages one, it does not erase it.
+      allow delete: if request.auth != null && request.auth.uid == uid;
 
       // Yours to build. The treasury is bounded here rather than trusted,
       // because the collect clause on the user document pays out of it: a
@@ -3284,7 +3302,12 @@ service cloud.firestore {
     match /friendCodes/{code} {
       allow read: if request.auth != null;
       allow create: if request.auth != null && request.auth.uid == request.resource.data.uid;
-      allow update, delete: if false;
+      allow update: if false;
+      // DELETING YOUR OWN CODE IS PART OF DELETING YOUR ACCOUNT. It stays
+      // un-updatable — a code that could be reassigned is a code that can be
+      // stolen — but the person it belongs to may give it up. See
+      // utils/account/deleteAccount.js.
+      allow delete: if request.auth != null && request.auth.uid == resource.data.uid;
     }
 
     match /friendRequests/{requestId} {
@@ -3331,6 +3354,14 @@ service cloud.firestore {
           && request.auth.uid in get(/databases/$(database)/documents/dmThreads/$(threadId)).data.uids;
         allow create: if request.auth != null
           && request.auth.uid == request.resource.data.uid
+          && request.auth.uid in get(/databases/$(database)/documents/dmThreads/$(threadId)).data.uids;
+        // A PARTY TO THE THREAD MAY DELETE FROM IT, which is what account
+        // deletion needs: a thread's messages are a subcollection, so deleting
+        // the thread document alone would strand every message inside it
+        // beyond anybody's reach — including the person whose words they are.
+        // Either party, not just the author, because a deleted account has to
+        // be able to clear the whole conversation it was half of.
+        allow delete: if request.auth != null
           && request.auth.uid in get(/databases/$(database)/documents/dmThreads/$(threadId)).data.uids;
       }
     }
@@ -3592,7 +3623,10 @@ service cloud.firestore {
                     <= resource.data.get('totalStrokes', 9999999))
             : (golfTourForfeitOk(request.resource.data)
                && !golfTourHasCard(resource.data)));
-      allow delete: if isAdminEmail();
+      // Tournament rows carry the player's name. Their own are theirs to
+      // delete, which is what deleting an account needs.
+      allow delete: if isAdminEmail()
+        || (request.auth != null && request.auth.uid == resource.data.uid);
     }
 
     // ── DAILY RACER ────────────────────────────────────────────────────────────
@@ -3749,7 +3783,11 @@ service cloud.firestore {
         && request.resource.data.samples.size() >= 2
         && request.resource.data.samples.size() <= 2000
         && request.resource.data.timeMs < resource.data.get('timeMs', 1800001);
-      allow delete: if isAdminEmail();
+      // The day's ghost carries the driver's uid AND their name, so deleting an
+      // account has to be able to take it. Only the driver whose lap it is —
+      // which also means the day loses its ghost, correctly: it was theirs.
+      allow delete: if isAdminEmail()
+        || (request.auth != null && request.auth.uid == resource.data.uid);
     }
 
     match /dailyRacerTracks/{dateId} {

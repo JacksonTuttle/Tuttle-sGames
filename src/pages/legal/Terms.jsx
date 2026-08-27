@@ -1,0 +1,83 @@
+import { useNavigate } from 'react-router-dom';
+import '../css/SettingsPage.css';
+import './Legal.css';
+
+/**
+ * The terms of use.
+ *
+ * Short on purpose. Nobody reads a wall of clauses, and most of what a long
+ * one would say does not apply to a free game with no purchases, no ads and no
+ * business behind it. What IS worth saying clearly is the coin question — that
+ * they are play money with no value — because that is the one thing a player
+ * could otherwise reasonably misunderstand.
+ */
+export const LAST_UPDATED = '27 August 2026';
+
+export default function Terms() {
+  const navigate = useNavigate();
+  return (
+    <div className="settings-container settings-standalone legal-page">
+      <div className="settings-content">
+        <button aria-label="Back" className="golf-back-btn" onClick={() => navigate(-1)}>
+          &#8592;
+        </button>
+        <h1 className="settings-title">Terms of Use</h1>
+        <p className="legal-updated">Last updated {LAST_UPDATED}</p>
+
+        <p>
+          TuttlesGames is a free collection of games run by one person as a
+          hobby. Using it means agreeing to the following, which is short
+          because there is not much to it.
+        </p>
+
+        <h2>Your account</h2>
+        <p>
+          Keep your sign-in to yourself, and be the person you say you are.
+          Accounts that harass other players, cheat, or try to break the games
+          for everybody else can be removed. You can delete your own account at
+          any time in Settings.
+        </p>
+
+        <h2>Coins are not money</h2>
+        <p>
+          Every coin, prize and payout in these games is <strong>play money</strong>.
+          It cannot be bought, sold, exchanged, withdrawn or converted into
+          anything, and it has no value outside the games. The casino games are
+          played with it for the same reason a board game has paper money: there
+          is nothing real at stake, and there is no way to stake anything real.
+        </p>
+        <p>
+          Balances can be corrected. If a bug pays out coins that were not
+          earned, they may be taken back, and an account made to exploit one may
+          be reset.
+        </p>
+
+        <h2>What you post</h2>
+        <p>
+          You are responsible for your display name, your profile photo, and
+          anything you send in chat or messages. Keep it civil. Content that is
+          abusive, hateful, obscene, or somebody else&rsquo;s to publish may be
+          removed along with the account that posted it.
+        </p>
+
+        <h2>No promises about uptime</h2>
+        <p>
+          This is a hobby project provided as-is. It may be down, lose data, or
+          change without notice, and there is no warranty and no liability for
+          anything that happens as a result. Play accordingly: nothing here is
+          worth anything.
+        </p>
+
+        <h2>Changes</h2>
+        <p>
+          These terms may change. The date at the top says when they last did.
+        </p>
+
+        <h2>Getting in touch</h2>
+        <p>
+          <a href="mailto:jacksontuttlemail@gmail.com">jacksontuttlemail@gmail.com</a>.
+        </p>
+      </div>
+    </div>
+  );
+}

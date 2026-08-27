@@ -91,6 +91,37 @@ const ageTigerClock = (uid, seconds) => env.withSecurityRulesDisabled(
  * budget cases at the bottom of this file assert 'allowed' and let the
  * ordinary path carry the signal.
  */
+/**
+ * Attempt a DELETE: 'allowed' or 'denied'.
+ *
+ * Separate from attempt() because a delete carries no payload, and writing it
+ * as an update with an empty object is not the same request — Firestore
+ * evaluates `allow delete` for one and `allow update` for the other, so an
+ * update-shaped probe would test the wrong clause entirely.
+ */
+async function attemptDelete(db, path, id) {
+  try {
+    await deleteDoc(doc(db, path, id));
+    return 'allowed';
+  } catch {
+    return 'denied';
+  }
+}
+
+/** Seed a document in a subcollection, ignoring the rules. */
+const seedSub = (path, id, sub, subId, data) => env.withSecurityRulesDisabled(
+  (ctx) => setDoc(doc(ctx.firestore(), path, id, sub, subId), data));
+
+/** Attempt to delete a document in a subcollection. */
+async function attemptDeleteSub(db, path, id, sub, subId) {
+  try {
+    await deleteDoc(doc(db, path, id, sub, subId));
+    return 'allowed';
+  } catch {
+    return 'denied';
+  }
+}
+
 async function attempt(db, path, id, payload) {
   try {
     await updateDoc(doc(db, path, id), payload);
@@ -4656,6 +4687,129 @@ describe('the second sweep', () => {
       await seed('users', PLAYER, { coins: 100, friendUids: [OTHER, 'x'] });
       expect(await attempt(as(OTHER), 'users', PLAYER, { friendUids: ['x'] }))
         .toBe('allowed');
+    });
+  });
+});
+
+/**
+ * ── DELETING YOUR ACCOUNT ────────────────────────────────────────────────────
+ *
+ * Self-serve deletion is not a nicety: an app store will not list an app that
+ * creates accounts and cannot delete them, and GDPR/CCPA ask the same. With no
+ * server there is nobody to do it on the player's behalf, so the client does
+ * it — which means the rules have to permit exactly this and nothing more.
+ *
+ * The interesting half is not "can I delete my own things". It is that giving
+ * every one of these collections a delete permission must not hand anybody a
+ * way to delete SOMEBODY ELSE'S. Each case below is paired with its refusal.
+ */
+describe('deleting your own account', () => {
+  const otherDb = () => as(OTHER);
+
+  describe('the profile document', () => {
+    it('LETS YOU DELETE YOUR OWN — it is the name, photo, coins and every stat', async () => {
+      await seed('users', PLAYER, { coins: 100, displayName: 'Jack' });
+      expect(await attemptDelete(as(PLAYER), 'users', PLAYER)).toBe('allowed');
+    });
+
+    it('REFUSES TO LET ANYBODY DELETE SOMEBODY ELSE', async () => {
+      await seed('users', PLAYER, { coins: 100, displayName: 'Jack' });
+      expect(await attemptDelete(otherDb(), 'users', PLAYER)).toBe('denied');
+    });
+
+    it('refuses a signed-out delete', async () => {
+      await seed('users', PLAYER, { coins: 100 });
+      expect(await attemptDelete(env.unauthenticatedContext().firestore(), 'users', PLAYER))
+        .toBe('denied');
+    });
+
+    it('STILL LETS AN ORDINARY WRITE THROUGH — the expression budget survived', async () => {
+      // users/{uid} has twice hit Firestore's 1000-expression budget, and the
+      // budget is charged against the whole match block rather than the clause
+      // a request happens to match. So adding ANY clause here risks breaking
+      // every ordinary write a player makes. This is the canary.
+      await seed('users', PLAYER, { coins: 100, xp: 0 });
+      expect(await attempt(as(PLAYER), 'users', PLAYER, { xp: increment(5) }))
+        .toBe('allowed');
+    });
+  });
+
+  describe('the friend code', () => {
+    it('LETS THE OWNER GIVE UP THEIR OWN CODE', async () => {
+      await seed('friendCodes', 'ABC123', { uid: PLAYER });
+      expect(await attemptDelete(as(PLAYER), 'friendCodes', 'ABC123')).toBe('allowed');
+    });
+
+    it('REFUSES ANYBODY ELSE, so a code cannot be freed up and taken', async () => {
+      await seed('friendCodes', 'ABC123', { uid: PLAYER });
+      expect(await attemptDelete(otherDb(), 'friendCodes', 'ABC123')).toBe('denied');
+    });
+
+    it('is still not UPDATABLE by anyone, which is how it cannot be stolen', async () => {
+      await seed('friendCodes', 'ABC123', { uid: PLAYER });
+      expect(await attempt(as(PLAYER), 'friendCodes', 'ABC123', { uid: OTHER }))
+        .toBe('denied');
+    });
+  });
+
+  describe('your base', () => {
+    it('LETS YOU DELETE YOUR OWN', async () => {
+      await seed('bases', PLAYER, { vault: 0, layout: [] });
+      expect(await attemptDelete(as(PLAYER), 'bases', PLAYER)).toBe('allowed');
+    });
+
+    it('REFUSES TO LET A RAIDER DELETE THE BASE THEY ARE ATTACKING', async () => {
+      // The whole point of Warfare is that a raid damages a base. If a raider
+      // could delete one outright, the game's central object would be
+      // destructible by the person with the most reason to destroy it.
+      await seed('bases', PLAYER, { vault: 5000, layout: [] });
+      expect(await attemptDelete(otherDb(), 'bases', PLAYER)).toBe('denied');
+    });
+  });
+
+  describe('direct messages', () => {
+    const THREAD = `${PLAYER}_${OTHER}`;
+
+    it('LETS A PARTY TO THE THREAD DELETE ITS MESSAGES', async () => {
+      // Messages are a subcollection, so deleting the thread document alone
+      // would strand every message inside it beyond anybody's reach.
+      await seed('dmThreads', THREAD, { uids: [PLAYER, OTHER] });
+      await seedSub('dmThreads', THREAD, 'messages', 'm1', { uid: OTHER, text: 'hi' });
+      expect(await attemptDeleteSub(as(PLAYER), 'dmThreads', THREAD, 'messages', 'm1'))
+        .toBe('allowed');
+    });
+
+    it('REFUSES SOMEBODY WHO IS NOT IN THE CONVERSATION', async () => {
+      await seed('dmThreads', THREAD, { uids: [PLAYER, OTHER] });
+      await seedSub('dmThreads', THREAD, 'messages', 'm1', { uid: PLAYER, text: 'hi' });
+      expect(await attemptDeleteSub(as('stranger'), 'dmThreads', THREAD, 'messages', 'm1'))
+        .toBe('denied');
+    });
+  });
+
+  describe('the things that were already deletable, still are', () => {
+    it('your own score rows', async () => {
+      await seed('dailyGolfScores', `2026-01-01_${PLAYER}`, { uid: PLAYER, date: '2026-01-01' });
+      expect(await attemptDelete(as(PLAYER), 'dailyGolfScores', `2026-01-01_${PLAYER}`))
+        .toBe('allowed');
+    });
+
+    it('but NOT somebody else\'s score row', async () => {
+      await seed('dailyGolfScores', `2026-01-01_${PLAYER}`, { uid: PLAYER, date: '2026-01-01' });
+      expect(await attemptDelete(otherDb(), 'dailyGolfScores', `2026-01-01_${PLAYER}`))
+        .toBe('denied');
+    });
+
+    it('a friendship you are half of', async () => {
+      await seed('friendships', `${PLAYER}_${OTHER}`, { uids: [PLAYER, OTHER] });
+      expect(await attemptDelete(as(PLAYER), 'friendships', `${PLAYER}_${OTHER}`))
+        .toBe('allowed');
+    });
+
+    it('but NOT one you are no part of', async () => {
+      await seed('friendships', `${PLAYER}_${OTHER}`, { uids: [PLAYER, OTHER] });
+      expect(await attemptDelete(as('stranger'), 'friendships', `${PLAYER}_${OTHER}`))
+        .toBe('denied');
     });
   });
 });

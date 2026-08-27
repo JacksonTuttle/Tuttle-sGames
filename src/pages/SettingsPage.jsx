@@ -5,6 +5,8 @@ import { useNavigate } from "react-router-dom";
 import { getSoundEnabled, setSoundEnabled } from "../utils/preferences";
 import { adminListUsers, adminGrantCoins, adminResetBonus, adminResetCoins, adminSetStreak, canClaimDailyBonus, currentDailyStreak, IMPLAUSIBLE_BALANCE, MAX_ADMIN_STREAK } from "../utils/economy/coins";
 import { isAdmin, isRealAdmin, isViewingAsPlayer, setViewingAsPlayer, listenGameStatus, setGameStatus, statusFor, GAME_STATUSES, ADMIN_GAMES, listenBetaEmails, setBetaEmails } from "../utils/social/admin";
+import ConfirmModal from "../components/ConfirmModal";
+import { deleteAccount } from "../utils/account/deleteAccount";
 import { resetDailyGolfScore } from "../utils/golf/dailyGolf";
 import { resetDailyWordHuntScore } from "../utils/daily/dailyWordHunt";
 import { resetDailyRacerTime, clearLocalRacerPractice } from "../utils/daily/dailyRacer";
@@ -345,6 +347,31 @@ export default function SettingsPage() {
     } catch (error) {
       console.error("Logout error:", error);
     }
+  };
+
+  // ── ACCOUNT DELETION ──────────────────────────────────────────────────────
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteStep, setDeleteStep] = useState('');
+  const [deleteError, setDeleteError] = useState('');
+
+  const handleDeleteAccount = async () => {
+    if (deleting) return;                 // the button stays put while it works
+    setDeleting(true);
+    setDeleteError('');
+    const { ok, failed } = await deleteAccount({ onProgress: setDeleteStep });
+    setDeleting(false);
+    setConfirmDelete(false);
+    if (ok) {
+      // The auth user is gone, so every listener in the app is about to start
+      // failing. A hard reload lands on the sign-in screen with nothing stale
+      // still mounted behind it.
+      window.location.replace('/');
+      return;
+    }
+    // NOT SILENT. A deletion that half-worked and said nothing leaves somebody
+    // believing they are gone when they are not.
+    setDeleteError(failed.join(' · '));
   };
 
   const handleFeedback = () => {
@@ -779,8 +806,60 @@ export default function SettingsPage() {
           <button className="settings-item" onClick={handleFeedback}>
             Send Feedback
           </button>
+          <button className="settings-item" onClick={() => navigate('/terms')}>
+            Terms of Use
+          </button>
+          <button className="settings-item" onClick={() => navigate('/privacy')}>
+            Privacy Policy
+          </button>
+        </div>
+
+        {/* ── DELETING YOUR ACCOUNT ──────────────────────────────────────────
+            Last, and visually apart from everything above it. An app that
+            makes accounts has to let people unmake them — app stores require
+            it and so does GDPR — but it is also the only irreversible button
+            in the app, so it does not sit among the toggles. */}
+        <div className="settings-section settings-danger">
+          <h2 className="settings-section-label">Account</h2>
+          <button className="settings-item settings-item-danger"
+            onClick={() => { setDeleteError(''); setConfirmDelete(true); }}>
+            Delete Account
+          </button>
+          <p className="settings-note">
+            Removes your profile, scores, friends, messages, turtle and base,
+            and signs you out for good. This cannot be undone.
+          </p>
+          {deleteError && <div className="golf-error">{deleteError}</div>}
         </div>
       </div>
+
+      {confirmDelete && (
+        <ConfirmModal
+          title="Delete your account?"
+          /* THE CONSEQUENCES, NOT A SHRUG. "Are you sure?" tells somebody
+             nothing they did not already know; what they need is the list of
+             what goes and the fact that none of it comes back. While it runs,
+             the message becomes the stage it is on — this can take a few
+             seconds and a frozen modal reads as a crash. */
+          message={deleting
+            ? (deleteStep ? `${deleteStep}…` : 'Deleting…')
+            : 'Your profile, coins, scores, friends, messages, turtle and base '
+              + 'will be permanently deleted, and you will be signed out. '
+              + 'There is no backup and this cannot be undone.'}
+          actions={deleting ? [] : [
+            {
+              label: 'Delete everything',
+              className: 'golf-btn danger',
+              onClick: handleDeleteAccount,
+            },
+            {
+              label: 'Keep my account',
+              className: 'golf-btn',
+              onClick: () => setConfirmDelete(false),
+            },
+          ]}
+        />
+      )}
 
       <button className="logout-btn" onClick={handleLogout}>
         Logout
