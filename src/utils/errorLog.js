@@ -60,7 +60,7 @@
  */
 import {
   addDoc, collection, serverTimestamp, onSnapshot, query, orderBy,
-  limit as fbLimit, getDocs, deleteDoc, doc,
+  limit as fbLimit, getDocs, deleteDoc, doc, setDoc,
 } from 'firebase/firestore';
 import { db, auth } from '../firebase';
 import { isGuest } from './social/guest';
@@ -279,4 +279,70 @@ export async function pruneClientErrors({ max = 400 } = {}) {
     try { await deleteDoc(doc(db, COL, d.id)); gone += 1; } catch { /* leave it; the next prune tries again */ }
   }
   return gone;
+}
+
+// ── TRIAGE: WHETHER A FAULT HAS BEEN DEALT WITH ─────────────────────────────
+//
+// Kept in its own collection rather than on the reports, because the reports
+// are write-once and should stay that way — see utils/errorTriage.js for the
+// whole argument, including why "resolved" is a watermark rather than a flag.
+
+const TRIAGE_COL = 'errorTriage';
+
+/**
+ * The triage records, live, as { [key]: record }.
+ *
+ * Unfiltered and unordered, which is the same constraint listenClientErrors is
+ * under: a `where` beside an `orderBy` needs a composite index and this project
+ * has no way to deploy one. There is at most one record per distinct fault and
+ * faults are pruned with the log, so the whole collection is small.
+ */
+export function listenErrorTriage(callback) {
+  return onSnapshot(
+    collection(db, TRIAGE_COL),
+    (snap) => {
+      const by = {};
+      for (const d of snap.docs) by[d.id] = { key: d.id, ...d.data() };
+      callback(by);
+    },
+    (e) => {
+      // Loud, for the same reason as the log itself: silently empty triage
+      // makes every fault read as unresolved, which is the safe direction to
+      // fail but a confusing one to debug.
+      console.error('listenErrorTriage failed — every fault will read unresolved:', e);
+      callback({});
+    },
+  );
+}
+
+/**
+ * Mark a fault resolved, or put it back.
+ *
+ * `resolvedThrough` is a CLIENT time, deliberately, and it is the one place in
+ * this file that does not use serverTimestamp(). It is compared against the
+ * `at` of crash reports to decide whether anything newer has come in, and
+ * serverTimestamp() is null in the local snapshot until the server answers — so
+ * a server value would read as "not resolved" for the second after the tap, and
+ * the row would visibly flip back and forth. The value is an admin's own claim
+ * about their own bookkeeping; nothing is paid on it and nobody but an admin
+ * can write it.
+ */
+export async function setErrorResolved(key, resolved, meta = {}) {
+  if (!key) return false;
+  const ref = doc(db, TRIAGE_COL, key);
+  try {
+    await setDoc(ref, {
+      // Zero rather than a delete: "looked at, and not fixed" is a real state,
+      // and it is worth being able to see that somebody has been here.
+      resolvedThrough: resolved ? Date.now() : 0,
+      resolvedBy: auth.currentUser?.uid || '',
+      version: typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : 'dev',
+      note: String(meta.note || '').slice(0, 300),
+      at: serverTimestamp(),
+    }, { merge: true });
+    return true;
+  } catch (e) {
+    console.error('setErrorResolved failed:', e);
+    return false;
+  }
 }

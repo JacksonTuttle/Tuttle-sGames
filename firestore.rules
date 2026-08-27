@@ -3195,7 +3195,40 @@ service cloud.firestore {
 
       // Write-once, like every other log here. A crash report that can be
       // edited afterwards is a note.
+      //
+      // THIS STAYS FALSE EVEN THOUGH FAULTS CAN NOW BE MARKED RESOLVED. That
+      // was the obvious place to put a status field and it would have cost this
+      // property for nothing: resolution is about a FAULT, and a fault is fifty
+      // of these documents with one cause. It lives in errorTriage below, keyed
+      // by the fault, and nothing ever edits a report.
       allow update: if false;
+      allow delete: if isAdminEmail();
+    }
+
+    // ── WHETHER A FAULT HAS BEEN DEALT WITH ──────────────────────────────────
+    //
+    // One document per distinct fault, written by an admin in the panel or by
+    // the automatic fixer through the Admin SDK, which bypasses these rules.
+    //
+    // Admin-only in both directions. There is nothing here worth reading for
+    // anybody else — it is a to-do list about crashes — and a player who could
+    // write it could mark a live bug resolved and take it off the panel, which
+    // is the one thing this collection must not allow.
+    //
+    // `resolvedThrough` is a client clock and that is deliberate. It is the
+    // watermark a fault is judged against, an admin's own bookkeeping about
+    // their own queue, and nothing is paid on it — so the reason every other
+    // stamp in this file must be request.time does not apply. Bounded anyway,
+    // so a bad clock or a fat finger cannot write something absurd.
+    match /errorTriage/{faultKey} {
+      allow read: if isAdminEmail();
+      allow write: if isAdminEmail()
+        && request.resource.data.keys()
+             .hasOnly(['resolvedThrough', 'resolvedBy', 'version', 'note', 'at'])
+        && request.resource.data.get('resolvedThrough', 0) is int
+        && request.resource.data.get('resolvedThrough', 0) >= 0
+        && request.resource.data.get('note', '').size() <= 300
+        && request.resource.data.get('version', '').size() <= 24;
       allow delete: if isAdminEmail();
     }
 

@@ -1,0 +1,68 @@
+# Carries the in-app crash log across to something that can be worked on.
+#
+# ── WHY A WORKFLOW AND NOT A CLOUD FUNCTION ─────────────────────────────────
+#
+# A Firestore trigger would be more immediate, and it would need a GitHub token
+# in Secret Manager — another credential to create, rotate and lose. A runner
+# already holds FIREBASE_SERVICE_ACCOUNT for the rules deploy and is handed a
+# GITHUB_TOKEN for free, so this needs no new secret at all. An hour of delay on
+# a crash report that nobody was going to see until the morning is not worth a
+# fourth secret.
+#
+# ── WHAT IT DOES, IN BOTH DIRECTIONS ────────────────────────────────────────
+#
+#   Firestore -> GitHub   an unresolved fault becomes an open `error-triage`
+#                         issue, deduped on a hidden marker so an hourly job
+#                         does not open twenty-four issues a day for one bug
+#   GitHub -> Firestore   a CLOSED issue writes the resolution watermark, which
+#                         is what turns the label green in the in-app panel
+#
+# It never closes an issue itself. Closing is the fixer saying the work is done,
+# and it is the only route to "resolved" — see scripts/errorTriage.mjs.
+name: Error triage
+
+on:
+  schedule:
+    # Hourly. The Routine that wakes Claude to actually fix things runs on its
+    # own hourly schedule; this one only has to have refreshed the queue by the
+    # time it looks.
+    - cron: '17 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: error-triage
+  cancel-in-progress: false
+
+jobs:
+  triage:
+    # Same switch as the functions deploy: off until somebody turns it on, and
+    # SKIPPED rather than failed while it is off. A workflow that is red for a
+    # reason nobody intends to fix teaches everybody to ignore red workflows.
+    if: vars.ERROR_TRIAGE_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      # firebase-admin only. The script imports src/utils/errorTriage.js
+      # directly for the key and the status arithmetic — the same code the app
+      # runs, so the panel and the queue can never disagree about what is
+      # resolved — and that file has no imports of its own precisely so it can
+      # be loaded here without a bundler.
+      - name: Install
+        run: npm install --no-save --no-audit --no-fund firebase-admin@13
+
+      - name: Sync the queue
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: node scripts/errorTriage.mjs sync

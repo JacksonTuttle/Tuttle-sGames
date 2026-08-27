@@ -20,7 +20,11 @@
  * still being reported by an old tab is visibly that rather than a regression.
  */
 import { useEffect, useMemo, useState } from 'react';
-import { listenClientErrors, groupErrors, pruneClientErrors } from '../utils/errorLog';
+import {
+  listenClientErrors, groupErrors, pruneClientErrors,
+  listenErrorTriage, setErrorResolved,
+} from '../utils/errorLog';
+import { triageKey, triageStatus, triageLabel } from '../utils/errorTriage';
 import { shortName } from '../utils/format';
 import LoadingDots from './LoadingDots';
 import './CoinTracker.css';
@@ -37,12 +41,30 @@ const ago = (ms) => {
 
 export default function ErrorLog() {
   const [rows, setRows] = useState(null);
+  const [triage, setTriage] = useState({});
   const [open, setOpen] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [marking, setMarking] = useState(null);
 
   useEffect(() => listenClientErrors(setRows), []);
+  useEffect(() => listenErrorTriage(setTriage), []);
 
-  const groups = useMemo(() => groupErrors(rows || []), [rows]);
+  // Status is COMPUTED against the last time each fault was seen, never read
+  // out of the record as a stored boolean — so a fault marked fixed that comes
+  // back three builds later says so by itself. See utils/errorTriage.js.
+  const groups = useMemo(() => groupErrors(rows || []).map((g) => {
+    const key = triageKey(g.key);
+    const status = triageStatus(triage[key], g.last);
+    return { ...g, triageId: key, status };
+  }), [rows, triage]);
+
+  // Unresolved first, and only then by recency. The whole point of the label is
+  // that the list stops being a wall of things somebody has already dealt with.
+  const ordered = useMemo(
+    () => [...groups].sort((a, b) => (a.status.resolved - b.status.resolved) || (b.last - a.last)),
+    [groups],
+  );
+  const openCount = groups.filter(g => !g.status.resolved).length;
 
   if (rows === null) {
     return <div className="ct-wrap"><h3 className="ct-title">⚠️ Errors</h3><LoadingDots /></div>;
@@ -52,7 +74,9 @@ export default function ErrorLog() {
     <div className="ct-wrap">
       <h3 className="ct-title">
         ⚠️ Errors
-        {groups.length > 0 && <span className="el-count">{groups.length}</span>}
+        {/* The count is the UNRESOLVED count. A badge that includes things
+            already fixed is a badge nobody believes after the first week. */}
+        {openCount > 0 && <span className="el-count">{openCount}</span>}
       </h3>
 
       {groups.length === 0 ? (
@@ -63,11 +87,11 @@ export default function ErrorLog() {
       ) : (
         <>
           <div className="el-list">
-            {groups.map(g => (
+            {ordered.map(g => (
               <button
                 key={g.key}
                 type="button"
-                className={`el-row${open === g.key ? ' on' : ''}`}
+                className={`el-row${open === g.key ? ' on' : ''}${g.status.resolved ? ' el-done' : ''}`}
                 onClick={() => setOpen(open === g.key ? null : g.key)}
               >
                 <span className="el-row-top">
@@ -75,6 +99,12 @@ export default function ErrorLog() {
                   <span className="el-when">{ago(g.last)}</span>
                 </span>
                 <span className="el-row-meta">
+                  <span className={`el-pill el-status-${g.status.resolved ? 'done' : 'open'}`}>
+                    {triageLabel(g.status)}
+                  </span>
+                  {/* Fixed, then came back. Different from never looked at, and
+                      the one a person should read first. */}
+                  {g.status.recurred && <span className="el-pill el-status-again">came back</span>}
                   <span className={`el-pill el-pill-${g.where}`}>{g.where}</span>
                   <span className="el-pill">{g.routes.slice(0, 2).join(' · ') || '/'}</span>
                   {/* The two numbers the whole screen exists for. */}
@@ -96,6 +126,34 @@ export default function ErrorLog() {
                         trying to read it as source. The component stack the
                         boundary appends is the readable half. */}
                     <pre className="el-stack">{g.stack || '(no stack)'}</pre>
+                    {/* A span, not a button: this sits inside the row button,
+                        and a button inside a button is invalid markup that
+                        Safari resolves by dropping the inner one. */}
+                    <span
+                      role="button"
+                      tabIndex={0}
+                      className="golf-btn el-mark"
+                      aria-label={g.status.resolved
+                        ? 'Mark this fault unresolved'
+                        : 'Mark this fault resolved'}
+                      onClick={(e) => {
+                        e.stopPropagation();   // or the row collapses under the tap
+                        if (marking) return;
+                        setMarking(g.triageId);
+                        setErrorResolved(g.triageId, !g.status.resolved)
+                          .finally(() => setMarking(null));
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key !== 'Enter' && e.key !== ' ') return;
+                        e.preventDefault();
+                        e.stopPropagation();
+                        e.currentTarget.click();
+                      }}
+                    >
+                      {marking === g.triageId
+                        ? 'Saving…'
+                        : g.status.resolved ? 'Mark unresolved' : 'Mark resolved'}
+                    </span>
                   </span>
                 )}
               </button>

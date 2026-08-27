@@ -3793,6 +3793,63 @@ describe('client error reports', () => {
   it('REFUSES A REPORT FROM NOBODY AT ALL', async () => {
     expect(await write(env.unauthenticatedContext().firestore(), ERR, report())).toBe('denied');
   });
+
+  it('STAYS WRITE-ONCE EVEN FOR AN ADMIN, now that faults can be resolved', async () => {
+    // Resolution was very nearly a status field on the report, which would have
+    // cost this property for nothing — a fault is fifty of these documents with
+    // one cause, so the state belongs beside the fault, not on each crash.
+    await seed('clientErrors', ERR, {
+      uid: PLAYER, message: 'x', stack: '', fingerprint: 'x', where: 'render',
+      route: '/', version: '1', at: serverTimestamp(),
+    });
+    expect(await attempt(as('admin', ADMIN_EMAIL), 'clientErrors', ERR, { status: 'resolved' }))
+      .toBe('denied');
+  });
+});
+
+describe('marking a fault resolved', () => {
+  const KEY = 'eabc123';
+  const mark = (over = {}) => ({
+    resolvedThrough: 1700000000000, resolvedBy: 'admin', version: '2.0.0.0',
+    note: '', at: serverTimestamp(), ...over,
+  });
+  const put = async (db, id, data) => {
+    try { await setDoc(doc(db, 'errorTriage', id), data); return 'allowed'; }
+    catch { return 'denied'; }
+  };
+
+  it('lets an admin mark and unmark', async () => {
+    expect(await put(as('admin', ADMIN_EMAIL), KEY, mark())).toBe('allowed');
+    expect(await put(as('admin', ADMIN_EMAIL), KEY, mark({ resolvedThrough: 0 }))).toBe('allowed');
+  });
+
+  it('LETS NOBODY ELSE NEAR IT', async () => {
+    // The one thing this collection must not allow: a player marking a live bug
+    // resolved takes it straight off the panel and out of the fixer's queue.
+    expect(await put(as(PLAYER), KEY, mark())).toBe('denied');
+    expect(await put(env.unauthenticatedContext().firestore(), KEY, mark())).toBe('denied');
+  });
+
+  it('is not readable by a player — it is a to-do list about crashes', async () => {
+    await seed('errorTriage', KEY, mark());
+    try {
+      await getDoc(doc(as(PLAYER), 'errorTriage', KEY));
+      expect.unreachable('a player read the triage queue');
+    } catch { /* expected */ }
+  });
+
+  it('refuses a watermark that is not a whole number of milliseconds', async () => {
+    expect(await put(as('admin', ADMIN_EMAIL), KEY, mark({ resolvedThrough: 'soon' })))
+      .toBe('denied');
+    expect(await put(as('admin', ADMIN_EMAIL), KEY, mark({ resolvedThrough: -1 })))
+      .toBe('denied');
+  });
+
+  it('refuses unknown fields and oversized notes', async () => {
+    expect(await put(as('admin', ADMIN_EMAIL), KEY, mark({ coins: 999999 }))).toBe('denied');
+    expect(await put(as('admin', ADMIN_EMAIL), KEY, mark({ note: 'x'.repeat(301) })))
+      .toBe('denied');
+  });
 });
 
 describe('the coin log', () => {

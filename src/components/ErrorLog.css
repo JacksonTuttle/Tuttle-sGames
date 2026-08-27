@@ -76,3 +76,40 @@
   max-height: 190px;
   opacity: 0.8;
 }
+
+/* ── RESOLVED / UNRESOLVED ───────────────────────────────────────────────────
+   Colour is not the only signal: the word itself is in the pill, because these
+   are read on a phone in daylight and because a red/green pair is the exact
+   distinction a red-green colourblind reader cannot make. */
+.el-status-open {
+  background: rgba(220, 80, 70, 0.18);
+  border-color: rgba(220, 80, 70, 0.55);
+  color: #ffb9b3;
+}
+.el-status-done {
+  background: rgba(70, 170, 110, 0.16);
+  border-color: rgba(70, 170, 110, 0.5);
+  color: #a9e6c4;
+}
+/* Fixed and back again — the one worth noticing first, so it is the loudest. */
+.el-status-again {
+  background: rgba(230, 160, 40, 0.2);
+  border-color: rgba(230, 160, 40, 0.6);
+  color: #ffd79a;
+}
+/* A dealt-with row stops competing for attention but stays READABLE, and the
+   difference was measured rather than eyeballed: --ink at 0.62 over the row's
+   own background (black 0.25 over --felt) is 5.76:1, against the 4.5:1 AA asks
+   for normal text. It holds down to about 0.53, so this has room.
+   contrast.test.js cannot see this one — it checks palette variables used as
+   `color:`, and opacity multiplies whatever is already there. */
+.el-row.el-done { opacity: 0.62; }
+.el-row.el-done.on { opacity: 1; }
+
+.el-mark {
+  display: inline-block;
+  margin-top: 10px;
+  padding: 8px 14px;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
