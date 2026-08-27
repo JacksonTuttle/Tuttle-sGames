@@ -539,6 +539,40 @@ report saying "permissions" named neither the claim nor the box-open it chains
 into, and a fix aimed at the first looked like it had failed when the fault was
 in the second.
 
+### And fixing it without waiting for anybody
+
+`.github/workflows/error-autofix.yml` runs Claude Code against a filed fault the
+moment the issue is opened. It reads the issue, decides whether the fault is
+still true against `git log -- package.json`, writes the fix, sabotages it, and
+ships through `ship.mjs` — which means the suite and the lint gate are what stand
+between an unattended agent and everybody's phone, and both of them already
+refuse to deploy when they fail.
+
+**It fires on the issue, not on a timer, and that is the point.** A scheduled
+sweep is not "whenever a new error is detected", it is "up to an hour after".
+
+Three things about it are load-bearing and not obvious:
+
+**`allowed_bots` is what makes it run at all.** claude-code-action rejects a bot
+actor on every event unless the bot is named, specifically to stop bots
+triggering Claude in a loop — and every issue this workflow exists to answer is
+opened by `github-actions`, because `errorTriage.mjs` files it with the runner's
+token. Without that one line the workflow triggers correctly, starts a runner,
+and refuses to do anything, forever.
+
+**The label gate is separate from the on-switch.** `issues: [opened]` fires for
+every issue anybody opens by hand, and somebody filing "the golf camera feels
+weird" must not start an agent that ships to production. Only `errorTriage.mjs`
+applies `error-triage`.
+
+**It is told to stop rather than guess.** Anything about size, position or colour
+goes to a human, because jsdom has no layout engine and the runner has no browser
+set up to photograph it. So does anything needing a new payout or a change to a
+bound in the rules. So does a fault a previous run already "fixed" and which came
+back — that means the diagnosis was wrong, and a second guess at it is worth less
+than a person reading it. A comment saying "this needs somebody, and here is
+why" is a good outcome; a version bump that fixed nothing is not.
+
 **And the route is the least trustworthy field on the row.** A report is written
 after the retries around the failed write have run out, which can be the better
 part of ten seconds, so what gets recorded is wherever the player had navigated
@@ -632,14 +666,22 @@ mail carefully.
 
 ### The settings that live outside this repository
 
-Three switches are not files and cannot be set from here.
+None of these is a file, and nothing in this repository can set them.
 
-**`FUNCTIONS_ENABLED`** and **`ERROR_TRIAGE_ENABLED`** are repository *variables*
-(*Settings → Secrets and variables → Actions → Variables*). The first turns on
-the email-verification deploy; the second turns on the **hourly** error-triage
-run. Both default to off, and both fail safe: with `FUNCTIONS_ENABLED` unset the
-app uses Firebase's link email, and with `ERROR_TRIAGE_ENABLED` unset the
-scheduled sweep skips while manual dispatches still work.
+**Three repository *variables***, at *Settings → Secrets and variables → Actions
+→ Variables*. All default to off, and all fail safe rather than breaking:
+
+| Variable | Turns on | With it unset |
+|---|---|---|
+| `FUNCTIONS_ENABLED` | the email-verification deploy | the app uses Firebase's link email |
+| `ERROR_TRIAGE_ENABLED` | the hourly Firestore↔GitHub sync | the schedule skips; manual dispatches still work |
+| `AUTOFIX_ENABLED` | Claude fixing a filed fault on sight | issues are filed and wait for a person |
+
+**One secret, and only one of the two.** `error-autofix.yml` needs the [Claude
+GitHub App](https://github.com/apps/claude) installed and either
+`CLAUDE_CODE_OAUTH_TOKEN` (from `claude setup-token`, billed to a Claude
+subscription) or `ANTHROPIC_API_KEY` (billed per token). The workflow passes
+both, so whichever exists is the one used.
 
 **A spending alert for Actions minutes** is an account setting:
 *GitHub → Settings → Billing and plans → Spending limits*. Without it the first

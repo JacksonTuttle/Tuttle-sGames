@@ -1,0 +1,205 @@
+# Fixes a fault the app reported about itself, without waiting for anybody.
+#
+# ── WHY THIS IS A WORKFLOW AND NOT A SCHEDULED CLAUDE SESSION ───────────────
+#
+# Asked for directly: "whenever a new error is detected, auto fix it." Detection
+# was already automatic — errorLog.js writes the crash, error-triage.yml opens a
+# GitHub issue for it — and the missing half was something that could WRITE
+# CODE. That has to be a Claude session, and a session cannot be conjured by a
+# Firestore document appearing.
+#
+# The first attempt was a scheduled Claude Code Routine. It was refused three
+# times: the permission prompt that authorises one is not reachable from the
+# remote session this repository is developed in, so that route cannot be made
+# to work from here no matter how often it is retried.
+#
+# This is better anyway, for a reason worth stating rather than settling for.
+# An hourly Routine is not "whenever a new error is detected" — it is "up to an
+# hour after". This fires on the issue being OPENED, which is the moment the
+# fault becomes known, and it lives in the repository rather than in one
+# session's state, so it survives every container this project is ever built in.
+#
+# ── THE BOT CHECK, WHICH WOULD OTHERWISE FAIL EVERY SINGLE RUN ──────────────
+#
+# claude-code-action rejects a BOT actor on every event unless the bot is named
+# in `allowed_bots`, specifically so that bots cannot trigger Claude in a loop.
+# Every issue this workflow exists to answer is opened by `github-actions`,
+# because errorTriage.mjs files it with the runner's own token. So without the
+# `allowed_bots` line below, this workflow would be triggered correctly, start a
+# runner, and refuse to do anything, forever.
+#
+# ── AND THE LOOP THAT LINE IS PROTECTING AGAINST IS REAL HERE ───────────────
+#
+# This workflow ships to the live site. A shipped fix that is wrong produces new
+# crashes, which produce a new issue, which triggers this again. Four things
+# bound it: the label gate (only errorTriage.mjs applies `error-triage`), the
+# dedupe in errorTriage.mjs (one issue per fault, not one per crash), the
+# concurrency group below, and --max-turns. None of them is the important one.
+# The important one is that ship.mjs refuses to deploy when the suite or the
+# lint gate fails, so a fix that breaks something cannot reach anybody's phone.
+#
+# ── IT SHIPS, RATHER THAN OPENING A PULL REQUEST ────────────────────────────
+#
+# That is the standing rule for this repository — every change goes all the way
+# live — and it was chosen deliberately over a pull request nobody would be
+# awake to merge. To change it, tell the prompt below to open a PR instead of
+# calling ship.mjs; nothing else has to move.
+#
+# ── OFF UNTIL SOMEBODY TURNS IT ON ──────────────────────────────────────────
+#
+# Same switch shape as FUNCTIONS_ENABLED and ERROR_TRIAGE_ENABLED, and skipped
+# rather than failed while it is off, because a workflow that is red for a
+# reason nobody intends to fix teaches everybody to ignore red workflows. It
+# needs two things that cannot live in a repository:
+#
+#   1. the Claude GitHub App installed  →  https://github.com/apps/claude
+#   2. ONE of these repository secrets:
+#        CLAUDE_CODE_OAUTH_TOKEN  — `claude setup-token`, billed to the Claude
+#                                   subscription rather than to API credit
+#        ANTHROPIC_API_KEY        — from console.anthropic.com, billed per token
+#      Both are passed below; whichever one is set is the one that is used.
+#   3. the repository variable AUTOFIX_ENABLED set to "true"
+name: Auto-fix a reported fault
+
+on:
+  issues:
+    types: [opened, labeled]
+  workflow_dispatch:
+    inputs:
+      issue:
+        description: 'issue number to work on (blank = whatever is open)'
+        required: false
+
+permissions:
+  contents: write        # push the fix and publish gh-pages
+  issues: write          # comment on and close the fault's issue
+  pull-requests: write
+  id-token: write        # required by the action's GitHub App authentication
+  actions: read          # read CI results
+
+# NEVER two at once. Two sessions shipping different fixes to main in parallel
+# is a merge conflict resolved by whichever finishes second, and both of them
+# bumped the version.
+concurrency:
+  group: error-autofix
+  cancel-in-progress: false
+
+jobs:
+  fix:
+    # The label gate matters as much as the switch. `issues: [opened]` fires for
+    # every issue anybody opens by hand, and a person filing "the golf camera
+    # feels weird" should not start an unattended agent that ships to production.
+    # `error-triage` is applied by errorTriage.mjs and by nothing else.
+    if: >-
+      vars.AUTOFIX_ENABLED == 'true'
+      && (github.event_name == 'workflow_dispatch'
+          || contains(github.event.issue.labels.*.name, 'error-triage'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      # fetch-depth: 0 because the first thing the prompt asks for is
+      # `git log -- package.json`, to tell a live fault from one that was fixed
+      # three builds ago. A shallow clone cannot answer that.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - run: npm ci
+
+      - uses: anthropics/claude-code-action@v1
+        with:
+          # Whichever is set. An empty input is ignored, so both can be listed
+          # and the choice of billing is made by which secret exists.
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          # See the note at the top. Without this every run refuses to start.
+          allowed_bots: "github-actions[bot]"
+          claude_args: |
+            --model claude-opus-5
+            --max-turns 80
+          prompt: |
+            A fault the TuttlesGames app reported about itself has been filed as
+            a GitHub issue. Fix it and ship it, or explain why you did not.
+
+            ${{ github.event_name == 'workflow_dispatch'
+                && format('Work on issue {0}, or if that is blank, the oldest open `error-triage` issue.', inputs.issue)
+                || format('The issue is #{0}.', github.event.issue.number) }}
+
+            READ CLAUDE.md FIRST. Every standing rule in it applies to you, and
+            two of them decide whether your work counts at all: sabotage every
+            fix, and never verify a deploy by fetching tuttlesgames.com.
+
+            1. READ THE ISSUE. It carries the message, the `where` label, the
+               routes, the builds it was seen on, and the minified stack.
+
+            2. DECIDE WHETHER IT IS STILL TRUE, before writing any code. Compare
+               the build it was last seen on against the versions in
+               `git log -- package.json`. A fault last seen on a build that
+               predates its own fix is stale bookkeeping rather than a live bug —
+               say so in a comment and close the issue, which is what writes the
+               resolution watermark back into the app's error panel. Closing is
+               the ONLY route from here to "resolved".
+
+            3. LOCATE IT PROPERLY. `Missing or insufficient permissions.` is what
+               every denied Firestore write in this app says, so the message
+               alone names nothing. The `where` label names the WRITE and is the
+               field to trust. The recorded route is the least trustworthy thing
+               on the issue: logClientError writes the report after the retries
+               around the failed write have run out, which can be the better part
+               of ten seconds, so the route is wherever the player had navigated
+               to by then and may be a screen the failing code does not run on.
+
+            4. FIX IT, and prove the fix:
+               - Add a test that names the failure it prevents.
+               - SABOTAGE IT. Break the fix in the most plausible way and confirm
+                 the RIGHT test fails — not that A test fails. If nothing fails,
+                 the test is decoration and you have not verified anything. This
+                 repository's recurring failure is a test that passes with the
+                 fix removed; several in `src/__tests__/` carry comments naming
+                 the exact bug they used to miss.
+               - `git add` any new file before running the suite. repoIntegrity
+                 checks imports against `git ls-files`, not against the disk.
+               - Keep the comment style: explain WHY, and specifically what went
+                 wrong that made the line necessary.
+
+            5. SHIP IT:
+               `node scripts/ship.mjs --level patch -m "$(cat msg.txt)"`
+               It runs the full suite, checks lint against the baseline in
+               scripts/lint-gate.mjs, bumps the version, commits, pushes main,
+               deploys and verifies against the gh-pages branch. If the suite or
+               the lint gate fails, DO NOT SHIP and DO NOT try to get around the
+               gate — comment on the issue saying what failed, and stop.
+
+               If the fix touches `firestore.rules`, wait for
+               deploy-firestore-rules.yml to go green BEFORE the site deploy and
+               pass `--rules-green`. Shipping a client that writes fields the
+               live rules still reject means every one of those writes fails
+               silently.
+
+            6. CLOSE THE ISSUE once it is shipped, with a comment naming the
+               version that fixed it. Do not close an issue you did not deal
+               with.
+
+            STOP AND COMMENT INSTEAD OF SHIPPING when any of these is true — each
+            of them is a case where an unattended fix is worse than no fix:
+
+              · The fix is about size, position, overflow, wrapping or colour.
+                jsdom has no layout engine, so those must be screenshotted, and
+                this runner has no browser set up for it. Leave it for a human.
+              · The fix needs a new payout, a new coin faucet, or a change to a
+                bound in firestore.rules. Money decisions are not yours to make.
+                Say what you found and what the decision is.
+              · You cannot determine the cause from what the issue carries.
+                Guessing produces a version bump, a deploy, and no fix.
+              · The same fault has already been "fixed" by a previous run of this
+                workflow and came back. That means the diagnosis was wrong, and
+                a second guess at it is worth less than a human reading it.
+
+            Be honest about what you could not do. A comment saying "this needs a
+            person, and here is exactly why" is a good outcome. A version bump
+            that fixed nothing is not.
