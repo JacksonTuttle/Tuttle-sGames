@@ -216,3 +216,65 @@ jobs:
             --force
 
           rm -f "$key"
+
+      # ── A GREEN DEPLOY IS NOT PROOF THE FUNCTIONS CAN BE CALLED ─────────────
+      #
+      # This step exists because "Deploy complete!" has already been printed
+      # over two functions that refused every caller in the world.
+      #
+      # The invoker IAM binding is set in a SEPARATE step from creating the
+      # service, and it can fail on its own — that is the whole story of the
+      # deploy before this one. Worse, the retry did not fix it by itself:
+      # firebase saw unchanged source and logged
+      #
+      #     ✔ functions[confirmVerificationCode(us-central1)] Skipped (No
+      #       changes detected)
+      #
+      # which says nothing at all about whether the binding it failed to write
+      # last time is there now. Believing the tick is exactly the mistake this
+      # repo keeps making in CSS and would now start making in infrastructure.
+      #
+      # So: call them, anonymously, the way a phone would.
+      #
+      #   403 → the function exists and REFUSES the public. The bug. Fail.
+      #   401 → the function ran and threw HttpsError('unauthenticated'),
+      #         which is exactly right for a call with no ID token. It is
+      #         reachable and it is our code answering. Pass.
+      #
+      # No credentials are needed and nothing is sent: both callables check
+      # request.auth before doing anything, so this mails nobody and writes
+      # nothing. That is why the probe is safe to run on every deploy.
+      - name: The functions can actually be called
+        run: |
+          set -euo pipefail
+
+          failed=0
+          for fn in sendVerificationCode confirmVerificationCode; do
+            url="https://us-central1-tuttlesgames-3233e.cloudfunctions.net/$fn"
+            body="$RUNNER_TEMP/$fn.out"
+            status=$(curl -s -o "$body" -w '%{http_code}' \
+              -X POST "$url" \
+              -H 'Content-Type: application/json' \
+              --data '{"data":{}}' \
+              --max-time 60 --retry 3 --retry-connrefused || echo 000)
+
+            echo "--- $fn -> HTTP $status"
+            head -c 300 "$body" || true
+            echo
+
+            case "$status" in
+              401)
+                echo "$fn is reachable and answering."
+                ;;
+              403)
+                echo "::error::$fn is deployed but REFUSES ANONYMOUS CALLERS (403). The invoker binding is missing: grant Cloud Run Admin to the deploy service account, then re-run. Until then the app falls back to the link email, so signing up still works."
+                failed=1
+                ;;
+              *)
+                echo "::error::$fn answered HTTP $status, which is neither 401 (reachable) nor 403 (not invokable). Read the body above before trusting this deploy."
+                failed=1
+                ;;
+            esac
+          done
+
+          [ "$failed" -eq 0 ]
