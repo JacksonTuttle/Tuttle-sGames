@@ -39,6 +39,7 @@
  * Usage:
  *   node scripts/errorTriage.mjs sync     # both directions
  *   node scripts/errorTriage.mjs list     # print open faults, change nothing
+ *   node scripts/errorTriage.mjs resolve "<key or message>" "<note>"
  */
 import { readFileSync } from 'node:fs';
 import {
@@ -231,6 +232,61 @@ const version = () => {
   try { return JSON.parse(readFileSync('package.json', 'utf8')).version; } catch { return '?'; }
 };
 
+/**
+ * Mark faults resolved by hand, naming the build that fixed them.
+ *
+ * ── WHY THIS IS A MODE AND NOT A BUTTON ─────────────────────────────────────
+ *
+ * The panel has a button and it is the right way for a person to do this. But
+ * the person who fixes these is usually a Claude Code session, which has the
+ * repository and no Firebase credentials at all — so without this, "I fixed it"
+ * and "the log says it is fixed" could only ever be connected by somebody
+ * opening the app on their phone and tapping. That is exactly the kind of
+ * manual step that does not happen, and an error log full of things that were
+ * fixed weeks ago is one nobody reads.
+ *
+ * MATCHES ON THE MESSAGE, not only the key, because a key is a hash nobody can
+ * recognise and the thing being resolved is known by what it said. A match that
+ * hits more than one fault resolves all of them and prints each, which is
+ * correct — one fix routinely clears several fingerprints of the same fault.
+ *
+ * It refuses to match nothing silently: a resolve that quietly did nothing is
+ * indistinguishable from one that worked, and this is the one command whose
+ * whole purpose is to change what the panel says.
+ */
+async function resolve(needle, note) {
+  if (!needle) die('resolve needs a fault key or part of the message');
+  const db = await firestore();
+  const all = await faults(db);
+  const hay = needle.toLowerCase();
+  const hits = all.filter(f =>
+    f.key === needle || f.message.toLowerCase().includes(hay));
+
+  if (!hits.length) {
+    console.log('Nothing matched. Unresolved faults right now:');
+    for (const f of all.filter(x => !x.status.resolved)) {
+      console.log(`  ${f.key}  ${f.message.slice(0, 80)}`);
+    }
+    die(`no fault matched "${needle}"`);
+  }
+
+  for (const f of hits) {
+    // Watermarked at NOW, not at the last report. Anything that arrives after
+    // this reopens it by itself — which is the point, and the reason marking
+    // something resolved prematurely is self-correcting rather than a lie that
+    // sticks.
+    await db.collection('errorTriage').doc(f.key).set({
+      resolvedThrough: Date.now(),
+      resolvedBy: 'errorTriage-cli',
+      version: version(),
+      note: String(note || `Fixed in ${version()}`).slice(0, 300),
+      at: new Date(),
+    }, { merge: true });
+    console.log(`  resolved ${f.key}  ${f.message.slice(0, 70)}`);
+  }
+  console.log(`${hits.length} fault(s) marked resolved as of ${version()}`);
+}
+
 // Only when run as a command. Importing this file — which the tests do, for
 // the pure decisions above — must not start talking to Firestore.
 const invokedDirectly = process.argv[1]
@@ -240,5 +296,6 @@ if (invokedDirectly) {
   console.log(`errorTriage ${mode} — repo ${repo}, app ${version()}`);
   if (mode === 'sync') await sync();
   else if (mode === 'list') await list();
-  else die(`unknown mode "${mode}" — expected sync or list`);
+  else if (mode === 'resolve') await resolve(process.argv[3], process.argv[4]);
+  else die(`unknown mode "${mode}" — expected sync, list or resolve`);
 }

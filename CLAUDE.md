@@ -17,6 +17,17 @@ phones, by a family. Live at **tuttlesgames.com** (GitHub Pages).
    committed to the `gh-pages` branch — see `scripts/ship.mjs`.
 4. **Only admins give out coins.** Never add a path that mints coins to a
    normal user.
+5. **Fix an error from the log, mark it resolved.** The panel in Settings shows
+   every fault as Resolved or Unresolved, and a log full of things fixed weeks
+   ago is one nobody reads. A session has no Firebase credentials, so it cannot
+   write that directly — dispatch `error-triage.yml` with `mode: resolve` and
+   part of the message, which runs on a runner that does have them. A manual
+   dispatch works even while `ERROR_TRIAGE_ENABLED` is off.
+
+   Marking something resolved is not a promise. `resolvedThrough` is a
+   watermark, so any new report of the same fault reopens it by itself and the
+   row says "came back" — which is why marking too early corrects itself instead
+   of becoming a lie that sticks.
 
 ## Version numbers
 

@@ -28,6 +28,19 @@ on:
     # time it looks.
     - cron: '17 * * * *'
   workflow_dispatch:
+    inputs:
+      mode:
+        description: 'sync (both directions), list (read only), or resolve'
+        required: false
+        default: 'sync'
+        type: choice
+        options: [sync, list, resolve]
+      match:
+        description: 'resolve only — a fault key, or part of the message'
+        required: false
+      note:
+        description: 'resolve only — what fixed it'
+        required: false
 
 permissions:
   contents: read
@@ -39,10 +52,20 @@ concurrency:
 
 jobs:
   triage:
+    # ── THE SWITCH GATES THE SCHEDULE, NOT THE HANDLE ───────────────────────
+    #
     # Same switch as the functions deploy: off until somebody turns it on, and
-    # SKIPPED rather than failed while it is off. A workflow that is red for a
-    # reason nobody intends to fix teaches everybody to ignore red workflows.
-    if: vars.ERROR_TRIAGE_ENABLED == 'true'
+    # SKIPPED rather than failed while it is off, because a workflow that is red
+    # for a reason nobody intends to fix teaches everybody to ignore red
+    # workflows.
+    #
+    # But a MANUAL run is always allowed, even with the switch off. What the
+    # switch is really protecting against is an hourly job filing issues nobody
+    # asked for; a dispatch is somebody asking. Gating both meant the one
+    # command that marks a fixed fault resolved could not be run at all until an
+    # unrelated setting was changed, which is how an error log fills up with
+    # things that were fixed weeks ago.
+    if: github.event_name == 'workflow_dispatch' || vars.ERROR_TRIAGE_ENABLED == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -60,9 +83,15 @@ jobs:
       - name: Install
         run: npm install --no-save --no-audit --no-fund firebase-admin@13
 
-      - name: Sync the queue
+      - name: Run it
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}
-        run: node scripts/errorTriage.mjs sync
+          # Empty on a scheduled run, which is what makes the default `sync`.
+          MODE: ${{ inputs.mode }}
+          MATCH: ${{ inputs.match }}
+          NOTE: ${{ inputs.note }}
+        run: |
+          set -euo pipefail
+          node scripts/errorTriage.mjs "${MODE:-sync}" "${MATCH:-}" "${NOTE:-}"
