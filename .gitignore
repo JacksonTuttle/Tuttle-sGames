@@ -25,3 +25,4 @@ dist-ssr
 dist-shots
 dist-e2e
 functions/node_modules
+docs/screens/*.new.png

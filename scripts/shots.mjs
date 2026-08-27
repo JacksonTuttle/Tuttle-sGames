@@ -43,6 +43,9 @@ const CHROME = process.env.CHROME_BIN
   || '/opt/pw-browsers/chromium-1194/chrome-linux/chrome';
 const PORT = 4180;
 const OUT = 'docs/screens';
+/** Below this, a PNG is a solid colour rather than a screen. See the check. */
+const MIN_KB = 12;
+
 const WIDTH = 500;
 
 /**
@@ -125,21 +128,72 @@ for (const s of todo) {
   const url = `http://localhost:${PORT}/?s=${s.id}`
     + (s.go ? `&go=${encodeURIComponent(s.go)}` : '');
   try {
-    execFileSync(CHROME, [
-      '--headless', '--no-sandbox', '--disable-gpu',
-      // SwiftShader is what makes the 3D games photographable at all — it does
-      // real WebGL on the CPU, with no GPU present.
-      '--enable-unsafe-swiftshader',
-      '--hide-scrollbars',
-      `--window-size=${WIDTH},${s.h}`,
-      `--virtual-time-budget=${s.wait}`,
-      `--screenshot=${out}`, url,
-    ], { stdio: 'ignore', timeout: 120000 });
-    const kb = Math.round(fs.statSync(out).size / 1024);
-    // A tiny PNG is a blank screen. Worth flagging rather than leaving somebody
-    // to notice it in the README later.
-    console.log(`  ${kb < 12 ? '?' : '✓'} ${s.id.padEnd(12)} ${String(kb).padStart(4)} kB`
-      + (kb < 12 ? '   — suspiciously small, look at it' : ''));
+    // ── SHOT TO A TEMPORARY FILE, THEN MOVED INTO PLACE ───────────────────
+    //
+    // --screenshot writes straight to the path it is given, so a capture that
+    // came out blank used to overwrite a perfectly good screenshot with an
+    // empty rectangle, and the good one was gone. Landing it only once it has
+    // passed the check below means a bad run costs a re-run and nothing else.
+    //
+    // The suffix goes BEFORE the extension. Chromium picks its output format
+    // from the path, and `golf.png.new` is not a format it knows — it wrote
+    // nothing at all and every shot failed on a missing file. Caught by
+    // sabotaging the size check, which is the only reason the normal path was
+    // not left broken.
+    const tmp = out.replace(/\.png$/, '.new.png');
+
+    // ── AND TRIED AGAIN, BECAUSE A BLANK SHOT IS A FLAKE ──────────────────
+    //
+    // The golf scene renders correctly and then, on the next run with nothing
+    // changed, comes out empty. --virtual-time-budget bounds VIRTUAL time, but
+    // SwiftShader rasterises WebGL on the CPU in REAL time, so a busy machine
+    // can hit the budget before the first frame has been drawn. That is not a
+    // wrong answer to photograph, it is no answer yet.
+    //
+    // Detecting it was never the hard part — the tool already said
+    // "suspiciously small" and carried on. Retrying is what turns the detection
+    // into a screenshot.
+    let kb = 0;
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      execFileSync(CHROME, [
+        '--headless', '--no-sandbox', '--disable-gpu',
+        // SwiftShader is what makes the 3D games photographable at all — it
+        // does real WebGL on the CPU, with no GPU present.
+        '--enable-unsafe-swiftshader',
+        '--hide-scrollbars',
+        `--window-size=${WIDTH},${s.h}`,
+        // Longer on each go, since the reason for a blank is almost always
+        // that there was not time to draw.
+        `--virtual-time-budget=${s.wait * attempt}`,
+        `--screenshot=${tmp}`, url,
+      ], { stdio: 'ignore', timeout: 180000 });
+      kb = Math.round(fs.statSync(tmp).size / 1024);
+      if (kb >= MIN_KB) break;
+      fs.unlinkSync(tmp);
+      if (attempt < 3) console.log(`  … ${s.id.padEnd(12)} blank, trying again`);
+    }
+
+    // ── A BLANK SHOT IS A FAILURE, NOT A NOTE ─────────────────────────────
+    //
+    // This printed "? — suspiciously small, look at it" and carried on with
+    // exit code 0. So docs/screens/golf.png sat in the repository as a 2 kB
+    // dark-green rectangle, on the README twice including the hero image, and
+    // the tool HAD noticed and said so into a console nobody was reading.
+    //
+    // The size is not an arbitrary proxy. PNG compresses by similarity, so the
+    // compressed size IS a measure of how much is going on in the picture: a
+    // solid rectangle lands around 2 kB whatever its dimensions, while the
+    // plainest real screen here is 32 kB. Twelve leaves nearly three times the
+    // margin and still catches the blank.
+    if (kb < MIN_KB) {
+      failed += 1;
+      console.log(`  ✗ ${s.id.padEnd(12)} ${String(kb).padStart(4)} kB`
+        + `   — blank after 3 tries. Not kept; `
+        + `${fs.existsSync(out) ? 'the previous one stands' : 'nothing written'}.`);
+      continue;
+    }
+    fs.renameSync(tmp, out);
+    console.log(`  ✓ ${s.id.padEnd(12)} ${String(kb).padStart(4)} kB`);
   } catch (e) {
     failed += 1;
     console.log(`  ✗ ${s.id.padEnd(12)} ${e.message.split('\n')[0]}`);
