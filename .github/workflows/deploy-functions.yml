@@ -31,9 +31,21 @@
 #
 #   3. The FIREBASE_SERVICE_ACCOUNT already used by the rules workflow needs
 #      more roles than deploying rules took: Cloud Functions Admin, Service
-#      Account User, and Secret Manager Admin for the step below. A key that
-#      can deploy rules cannot necessarily deploy functions, and the error when
-#      it cannot is a permission denial that names neither.
+#      Account User, Secret Manager Admin for the step below — and CLOUD RUN
+#      ADMIN, which is the one that is easy to miss and cost a whole deploy.
+#
+#      Why Cloud Run Admin, for a thing called Cloud Functions: a 2nd-gen
+#      callable IS a Cloud Run service. Deploying one happens in two steps —
+#      create the service, then grant allUsers the invoker role so the browser
+#      can reach it — and the second step is `run.services.setIamPolicy`, which
+#      roles/editor does not include. Editor does not include setIamPolicy for
+#      anything.
+#
+#      The failure that causes is nasty, because the FIRST step succeeds: the
+#      functions are created, they answer, and they refuse every caller with a
+#      403. The deploy reports "Unable to set the invoker for the IAM policy"
+#      and suggests roles/functions.admin, which for a gen-2 function is not
+#      the role that is missing.
 #
 # ── UNTIL THEN, NOTHING BREAKS ──────────────────────────────────────────────
 #
@@ -184,9 +196,23 @@ jobs:
           printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$key"
           export GOOGLE_APPLICATION_CREDENTIALS="$key"
 
+          # --force, for a reason that has nothing to do with forcing anything
+          # dangerous. Every deploy of a gen-2 function pushes a new container
+          # image into Artifact Registry, and the old ones are kept for ever
+          # unless a cleanup policy says otherwise. firebase-tools offers to set
+          # that policy up, cannot ask a runner, and FAILS THE WHOLE DEPLOY over
+          # it — "Functions successfully deployed but could not set up cleanup
+          # policy", exit code 1, after the functions were already live. --force
+          # answers that prompt with yes.
+          #
+          # It also answers the other prompt --non-interactive would fail on:
+          # deleting a function that is no longer in index.js. That is the
+          # correct thing to do here — this file is deployed from main and main
+          # is the whole truth about which functions should exist.
           npx --yes firebase-tools@15 deploy \
             --only functions \
             --project tuttlesgames-3233e \
-            --non-interactive
+            --non-interactive \
+            --force
 
           rm -f "$key"

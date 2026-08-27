@@ -28,12 +28,36 @@ const REGION = 'us-central1';
 export const BY_CODE = 'code';
 export const BY_LINK = 'link';
 
-/** Error codes that mean "there is no code service here", not "it said no". */
+/**
+ * Error codes that mean "there is no code service here", not "it said no".
+ *
+ * `permission-denied` IS ON THIS LIST, AND THAT IS NOT AN OVERSIGHT. A gen-2
+ * callable is a Cloud Run service, and `firebase deploy` makes it reachable in
+ * two separate steps: it creates the service, then it grants allUsers the
+ * invoker role. The second step needs roles/run.admin, and a deploy run by a
+ * service account that has Editor but not that role does the first and fails
+ * the second — leaving two functions that exist, answer, and refuse every
+ * caller with HTTP 403. The callable SDK maps 403 to `functions/permission-
+ * denied`, so what reached this file was "the service is there and said no".
+ *
+ * That is exactly the branch below that stays on the code screen and reports a
+ * failure, so the screen announced "we sent a six-digit code" and offered a box
+ * for a code that nothing had sent — while the only mail actually in the
+ * inbox was the link CreateAccount sends at sign-up. It happened on the first
+ * real deploy of these functions.
+ *
+ * It is safe to treat as "not deployed" because NEITHER function ever throws
+ * permission-denied itself — see functions/index.js, which throws only
+ * unauthenticated, failed-precondition, resource-exhausted and invalid-argument.
+ * So permission-denied can only have come from the platform refusing the
+ * invocation, which is a service that is not usable, which is this list.
+ */
 const NOT_DEPLOYED = new Set([
   'functions/not-found',
   'functions/unimplemented',
   'functions/internal',
   'functions/unavailable',
+  'functions/permission-denied',
 ]);
 
 const callable = (name) => httpsCallable(getFunctions(app, REGION), name);
