@@ -223,8 +223,17 @@ async function list() {
   for (const f of open) {
     console.log(`\n--- ${f.key} ${f.status.recurred ? '(CAME BACK)' : ''}`);
     console.log(`${f.message}`);
-    console.log(`${f.count}x, ${f.people} people, routes ${f.routes.join(', ')}, builds ${f.versions.join(', ')}`);
+    // `where` names the code path that caught it — 'render', 'window',
+    // 'promise', or one of our own labels like 'ch-rollover'. Left out of the
+    // first version of this, and its absence turned "Missing or insufficient
+    // permissions" into an unanswerable question: that message is the same for
+    // every denied write in the app, and the label is the only thing in the
+    // report that says WHICH one.
+    console.log(`where ${f.where || '(none)'} · ${f.count}x, ${f.people} people`);
+    console.log(`routes ${f.routes.join(', ')} · builds ${f.versions.join(', ')}`);
     console.log(`last ${whenText(f.last)}`);
+    const frame = String(f.stack || '').split('\n').find(Boolean);
+    if (frame) console.log(`  ${frame.slice(0, 160)}`);
   }
 }
 
