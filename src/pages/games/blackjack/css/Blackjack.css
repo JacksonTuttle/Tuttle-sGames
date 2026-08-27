@@ -101,7 +101,7 @@
 .bj-insurance-line {
   text-align: center;
   font-size: 0.7rem;
-  color: var(--gold-dim);
+  color: var(--gold);  /* was --gold-dim: 1.94:1 on the felt, unreadable */
   text-transform: uppercase;
   letter-spacing: 0.12em;
   border-top: 1px solid rgba(212,175,106,0.25);

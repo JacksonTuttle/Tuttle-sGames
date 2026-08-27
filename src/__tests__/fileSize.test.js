@@ -1,0 +1,118 @@
+/**
+ * fileSize.test.js — the big files may shrink, and may not grow.
+ *
+ * ── WHY A RATCHET AND NOT A LIMIT ───────────────────────────────────────────
+ *
+ * Forty-one source files are over 500 lines and the largest is 1,862. Splitting
+ * them is worth doing and it is not worth doing all at once: these are live
+ * game screens, a refactor of one is a day's careful work, and a bad split
+ * makes a file harder to follow rather than easier. A hard 500-line limit would
+ * therefore have to be switched off on the day it was written, and a limit that
+ * is off is worse than none because it still looks like one on the repo page.
+ *
+ * So this works the way the lint gate works: whatever the biggest files are
+ * today is the ceiling, and they may only come down. That catches the thing
+ * that actually matters — a 1,100-line component quietly becoming 1,400 —
+ * while leaving the backlog to be paid off deliberately.
+ *
+ * LOWER THE NUMBERS WHEN A FILE IS SPLIT. The gate is one-directional, so
+ * leaving a stale ceiling silently re-opens the room that was just cleared.
+ *
+ * Data files are held to a looser standard on purpose: a 1,300-line list of
+ * race tracks is a list, and breaking it into four lists of 325 tracks makes
+ * nothing clearer. What this is really aimed at is the component and logic
+ * files, where length means branching.
+ */
+import { describe, it, expect } from 'vitest';
+import fs from 'node:fs';
+import path from 'node:path';
+
+/**
+ * The ceiling for each file that is currently over the line, as it stands
+ * today. A file not listed here must stay under GENERAL_LIMIT.
+ */
+const CEILINGS = {
+  'src/utils/turtle/turtle.js': 1862,
+  'src/pages/games/dailyGolf/utils/courses/gimmicks.js': 1451,
+  'src/pages/games/dailyRacer/utils/tracks.js': 1322,
+  'src/pages/games/dailyGolf/utils/courses/generated.js': 1317,
+  'src/utils/warfare/raid.js': 1241,
+  'src/pages/games/dailyGolf/utils/courses/expansionTwo.js': 1221,
+  'src/pages/games/warfare/TurtleWarfareGame.jsx': 1171,
+  'src/pages/games/dailyRacer/DailyRacerGame.jsx': 1150,
+  'src/pages/games/dailyGolf/WeeklyGolfGame.jsx': 1115,
+  'src/pages/games/blackjack/BlackjackTable.jsx': 1091,
+  'src/pages/games/dailyGolf/utils/courses/expansionPool.js': 1069,
+};
+
+/**
+ * What a file not already on the list is allowed to reach.
+ *
+ * Set above the current largest unlisted file rather than at some ideal, so it
+ * is a real gate from the day it lands instead of a wall of failures. It is the
+ * NEW files this is mostly protecting.
+ */
+const GENERAL_LIMIT = 1050;
+
+function sourceFiles(dir, out = []) {
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    const p = path.join(dir, e.name);
+    if (e.isDirectory()) { if (e.name !== '__tests__') sourceFiles(p, out); }
+    else if (/\.(js|jsx)$/.test(e.name)) out.push(p);
+  }
+  return out;
+}
+
+/**
+ * Counted the way `wc -l` counts, i.e. newlines — not split('\n').length,
+ * which is one MORE for any file ending in a newline (all of them). Every
+ * ceiling below was read off `wc -l`, so the first run of this failed on all
+ * eleven files by exactly one line.
+ */
+const lines = (f) => {
+  const text = fs.readFileSync(f, 'utf8');
+  let n = 0;
+  for (const ch of text) if (ch === '\n') n += 1;
+  return n;
+};
+
+describe('the big files are not getting bigger', () => {
+  const files = sourceFiles('src');
+
+  it('read the source at all', () => {
+    expect(files.length).toBeGreaterThan(200);
+  });
+
+  it('NOTHING HAS GROWN PAST ITS CEILING', () => {
+    const grown = [];
+    for (const f of files) {
+      const n = lines(f);
+      const cap = CEILINGS[f] ?? GENERAL_LIMIT;
+      if (n > cap) {
+        grown.push(`${f} is ${n} lines, over its ${cap}-line ceiling`
+          + (CEILINGS[f] ? '' : ` (the general limit for a file not on the list)`));
+      }
+    }
+    expect(grown,
+      grown.join('\n  ') + '\n\nSplit something out, or — if the growth is '
+      + 'genuinely warranted — raise that one ceiling deliberately and say why '
+      + 'in the commit.')
+      .toEqual([]);
+  });
+
+  it('AND THE CEILINGS THEMSELVES ARE NOT STALE', () => {
+    // The failure mode of a ratchet is a ceiling left high after the file was
+    // split, which quietly hands back all the room that was just won. If a
+    // listed file is now well under its ceiling, the ceiling should come down.
+    const slack = [];
+    for (const [f, cap] of Object.entries(CEILINGS)) {
+      if (!fs.existsSync(f)) {
+        slack.push(`${f} no longer exists — remove it from CEILINGS`);
+        continue;
+      }
+      const n = lines(f);
+      if (cap - n > 60) slack.push(`${f} is ${n} lines but its ceiling is ${cap} — lower it`);
+    }
+    expect(slack, slack.join('\n  ')).toEqual([]);
+  });
+});

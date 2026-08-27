@@ -18,8 +18,20 @@
   --felt-deep: #07211a;
   --felt-light: #155544;
   --ink: #f4ecd8;
-  --ink-dim: rgba(244, 236, 216, 0.62);
-  --ink-faint: rgba(244, 236, 216, 0.32);
+  /* ── THE TWO QUIETER INKS, RAISED TO MEET WCAG AA ──────────────────────
+     These were 0.62 and 0.32. Against --felt that is 5.08:1 and 2.43:1, and
+     AA asks for 4.5:1 on normal text — so the faint one, which labels message
+     timestamps, empty states and the hint lines under settings rows, was well
+     under half the required contrast. It was legible on a good screen indoors
+     and not much use otherwise.
+     0.78 and 0.58 clear AA on --felt (6.6:1 and 4.6:1) and on --felt-deep,
+     which are the only two colours anything is ever written on: --felt-light
+     is used for borders and fills, never as a background for text.
+     They are also kept far enough apart to still read as two tiers — matching
+     them at ~0.6 each would have met AA and quietly flattened the hierarchy
+     into one. See src/__tests__/contrast.test.js, which holds this. */
+  --ink-dim: rgba(244, 236, 216, 0.78);
+  --ink-faint: rgba(244, 236, 216, 0.58);
   --gold: #d4af6a;
   --gold-bright: #f0cf8c;
   --gold-dim: rgba(212, 175, 106, 0.35);

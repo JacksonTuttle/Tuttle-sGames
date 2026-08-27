@@ -451,6 +451,31 @@ and not worth nothing — the message, the route and the build locate most fault
 in a codebase this size. The component stack the boundary appends survives
 minification and is the readable half.
 
+### The site itself
+
+`.github/workflows/uptime.yml` fetches `version.json` from the live domain every
+two hours. That one file is the only thing in the build with a stable name —
+everything else Vite emits is content-hashed — so asking for it proves four
+things at once: Pages is up, the domain resolves, TLS is valid, and what came
+back is *this app* rather than a 404 page that happens to answer 200.
+
+A failure opens one issue and comments on it thereafter, rather than opening
+twelve a day about the same outage.
+
+Every two hours rather than every five minutes because GitHub bills a job by
+the minute rounded up, so a fifteen-second curl costs a full minute: twelve runs
+a day is about 360 minutes a month, where every thirty minutes would be 1,440 —
+most of the allowance spent watching a site that is nearly always fine, and no
+runners left for a fix when one is needed.
+
+### One thing only the owner can set
+
+**Turn on a spending alert for Actions minutes.** It is an account setting, not
+a file in this repo, so nothing here can do it:
+*GitHub → Settings → Billing and plans → Spending limits*. Without it the first
+sign that CI has eaten the allowance is a queue with no runners, which arrives
+at the same moment as whatever fix is waiting to go out.
+
 ---
 
 ## Testing

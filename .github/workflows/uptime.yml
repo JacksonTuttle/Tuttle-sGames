@@ -1,0 +1,130 @@
+# Is the site up, and is it serving the app?
+#
+# ── WHY ─────────────────────────────────────────────────────────────────────
+#
+# Nothing watched the live site. If Pages stopped serving, a deploy published a
+# broken build, or the custom domain's DNS lapsed, the way anybody found out
+# was by opening the app — and the owner plays on a phone, so "anybody" means
+# a family member texting to say it is broken.
+#
+# ── WHAT IT ASKS ────────────────────────────────────────────────────────────
+#
+# version.json is the one file in the build with a STABLE name — everything
+# else Vite emits is content-hashed. vite.config.js emits it precisely so the
+# running app can ask what the server is actually serving, and that makes it
+# the right thing to check: it proves Pages is up, the domain resolves, TLS is
+# valid, AND that what came back is this app rather than a 404 page that
+# happens to return 200.
+#
+# ── AND WHY EVERY TWO HOURS RATHER THAN EVERY FIVE MINUTES ──────────────────
+#
+# Actions minutes on a private repository are finite, and GitHub bills a job by
+# the minute, rounded UP — a fifteen-second curl costs a full minute. Every two
+# hours is twelve runs a day, about 360 minutes a month. Every thirty minutes
+# would be 1,440, which is most of the allowance spent watching a site that is
+# almost always fine, and would leave no runners for a fix when one is needed.
+#
+# There is no checkout step for the same reason: this needs the internet, not
+# the repository.
+name: Uptime
+
+on:
+  schedule:
+    - cron: '17 */2 * * *'   # :17 past, to avoid the top-of-hour rush
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write             # only to raise the alarm; see below
+
+concurrency:
+  group: uptime
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: tuttlesgames.com is serving the app
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Fetch version.json
+        id: fetch
+        run: |
+          set +e
+          # --fail turns an HTTP error into a non-zero exit; retries cover a
+          # single blip, which is not an outage and should not wake anybody.
+          body=$(curl --fail --silent --show-error --location \
+                      --retry 3 --retry-delay 5 --retry-all-errors \
+                      --max-time 20 \
+                      https://tuttlesgames.com/version.json 2>curl.err)
+          code=$?
+          if [ $code -ne 0 ]; then
+            echo "reason=could not fetch version.json: $(cat curl.err | head -1)" >> "$GITHUB_OUTPUT"
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # It answered — but a 200 is not proof it served the APP. A parked
+          # page or a Pages 404 can be a perfectly healthy 200.
+          version=$(printf '%s' "$body" | jq -r '.version // empty' 2>/dev/null)
+          if [ -z "$version" ]; then
+            echo "reason=version.json came back without a version field: $(printf '%s' "$body" | head -c 200)" >> "$GITHUB_OUTPUT"
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "site is up, serving $version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "ok=true" >> "$GITHUB_OUTPUT"
+
+      - name: Raise the alarm
+        if: steps.fetch.outputs.ok != 'true'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const reason = `${{ steps.fetch.outputs.reason }}`;
+            const marker = '<!-- uptime-check -->';
+            // ONE ISSUE, NOT ONE PER RUN. A site that is down stays down, and
+            // twelve issues a day about the same outage is a mute button
+            // waiting to be pressed. An existing open one is commented on
+            // instead, so the thread shows how long it has been going.
+            const open = await github.rest.issues.listForRepo({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              state: 'open',
+              labels: 'uptime',
+            });
+            const existing = open.data.find(i => (i.body || '').includes(marker));
+            const when = new Date().toISOString();
+            if (existing) {
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: existing.number,
+                body: `Still failing at ${when}.\n\n${reason}`,
+              });
+              return;
+            }
+            await github.rest.issues.create({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              title: 'tuttlesgames.com is not serving the app',
+              labels: ['uptime'],
+              body: [
+                marker,
+                `First seen: ${when}`,
+                '',
+                reason,
+                '',
+                'What this means: https://tuttlesgames.com/version.json either did not',
+                'answer, or answered with something that is not this app. Pages may be',
+                'down, the last deploy may have published a broken build, or the custom',
+                'domain may have stopped resolving.',
+                '',
+                'Close this issue once the site is back — the next failure opens a new one.',
+              ].join('\n'),
+            });
+
+      - name: Fail the run so it shows red
+        if: steps.fetch.outputs.ok != 'true'
+        run: |
+          echo "::error::${{ steps.fetch.outputs.reason }}"
+          exit 1
