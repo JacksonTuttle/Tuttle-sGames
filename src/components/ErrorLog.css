@@ -113,3 +113,46 @@
   font-size: 0.85rem;
   cursor: pointer;
 }
+
+/* ── THE SHELVES ─────────────────────────────────────────────────────────────
+   Unresolved / Resolved / All. Unresolved is the default because the question
+   this panel is open to answer is "is anything broken right now".
+
+   The count sits ON each tab so the shelf you are NOT looking at still tells
+   you whether it is worth looking at — a filter that hides how much it is
+   hiding is how a resolved pile quietly becomes a place bugs go to be lost. */
+.el-tabs {
+  display: flex;
+  gap: 6px;
+  margin: 0 0 10px;
+  /* Wraps rather than scrolls: three short tabs fit a 390px phone, and a
+     horizontal scroller for three items is a control people miss. */
+  flex-wrap: wrap;
+}
+.el-tab {
+  flex: 1 1 auto;
+  min-width: 96px;
+  /* 44px is the smallest thing a thumb hits reliably. */
+  min-height: 44px;
+  padding: 8px 10px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #b9c9c0;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(232, 213, 169, 0.18);
+  border-radius: 8px;
+  cursor: pointer;
+}
+.el-tab.on {
+  color: #f4ecd8;
+  background: rgba(232, 213, 169, 0.16);
+  border-color: rgba(232, 213, 169, 0.55);
+}
+.el-tab-n {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  background: rgba(0, 0, 0, 0.3);
+}

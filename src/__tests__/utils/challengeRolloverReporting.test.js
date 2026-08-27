@@ -52,7 +52,7 @@ vi.mock('firebase/firestore', () => ({
   serverTimestamp: () => ({ __serverTimestamp: true }),
 }));
 
-const { claimChallengeReward, resetChallengeCache } =
+const { claimChallengeReward, resetChallengeCache, MAX_FREE_BOXES } =
   await import('../../utils/daily/challengeProgress');
 
 /** A Firestore rejection carries a `code`; that is what marks it as one. */
@@ -111,5 +111,56 @@ describe('when the rollover goes through', () => {
     h.stored = { chDate: '2026-08-27', chProg: {}, chClaimed: [], chClaimedIds: [] };
     await claimChallengeReward('u1', 'uncommon', 'ch-1');
     expect(h.logged).toEqual([]);
+  });
+});
+
+
+describe('when the shelf of unopened boxes is full', () => {
+  /**
+   * ── THE CAP WAS DECLARED AND NEVER CHECKED ────────────────────────────────
+   *
+   * MAX_FREE_BOXES sat exported from challengeProgress.js, documented as the
+   * most anybody may hold unopened, and used by NOTHING. The rules enforce it
+   * — `newBoxes.get('loot_uncommon', 0) <= 5` — so somebody holding five of a
+   * tier had every claim of that tier refused permanently. Not slowed: refused.
+   * The four retries behind the button cannot help, because waiting does not
+   * change how many boxes you are holding.
+   *
+   * It showed up as four PERMISSION_DENIED faults in the error log, reading as
+   * a permissions bug, and as "Could not claim just now — try again in a
+   * moment" on the card, which was untrue in both halves.
+   */
+  it('REFUSES BEFORE WRITING, rather than letting the rules refuse it', async () => {
+    await expect(claimChallengeReward('u1', 'uncommon', 'ch-1', MAX_FREE_BOXES))
+      .rejects.toThrow(/most you can have/i);
+    expect(h.updates, 'it wrote anyway and left the rules to say no').toEqual([]);
+  });
+
+  it('says what to DO about it, not that something went wrong', async () => {
+    await expect(claimChallengeReward('u1', 'uncommon', 'ch-1', MAX_FREE_BOXES))
+      .rejects.toThrow(/open one/i);
+  });
+
+  it('THROWS A PLAIN ERROR, so the card shows it and the log ignores it', async () => {
+    // A full shelf is the app working correctly. Carrying a `code` would send
+    // it to the error log as a fault and hide the real message behind
+    // "try again in a moment" — the two behaviours are both keyed off `code`.
+    const err = await claimChallengeReward('u1', 'uncommon', 'ch-1', MAX_FREE_BOXES)
+      .catch(e => e);
+    expect(err.code).toBeUndefined();
+    expect(h.logged).toEqual([]);
+  });
+
+  it('still claims on the last free slot, not one short', async () => {
+    const res = await claimChallengeReward('u1', 'uncommon', 'ch-1', MAX_FREE_BOXES - 1);
+    expect(res.claimed).toBe(true);
+  });
+
+  it('does nothing different when the count is not known', async () => {
+    // The store is called with the count the card is already holding live. If a
+    // future caller has not got one, the old behaviour stands rather than every
+    // claim being blocked by an absent number.
+    expect((await claimChallengeReward('u1', 'uncommon', 'ch-1')).claimed).toBe(true);
+    expect((await claimChallengeReward('u1', 'rare', 'ch-2', null)).claimed).toBe(true);
   });
 });

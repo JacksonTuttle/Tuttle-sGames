@@ -218,10 +218,36 @@ export function challengeStateFrom(data = {}, date = todayDateStr()) {
  * challenge — the rules can't know today's three, so they check the shape
  * instead. Throws on a genuine failure so the button can say so.
  */
-export async function claimChallengeReward(uid, tier, challengeId) {
+export async function claimChallengeReward(uid, tier, challengeId, held = null) {
   if (!uid) throw new Error('Sign in to claim');
   if (isGuest()) throw new Error('Create an account to claim');
   if (!CHALLENGE_TIER_IDS.includes(tier)) throw new Error('Unknown challenge');
+
+  // ── THE CAP THE RULES ALREADY ENFORCE, CHECKED BEFORE THE WRITE ───────────
+  //
+  // MAX_FREE_BOXES was declared here, documented as the most anybody may hold
+  // unopened, and then used by NOTHING. The rules enforce it —
+  // `newBoxes.get('loot_uncommon', 0) <= 5` in isValidChallengeClaim — so once
+  // somebody was holding five of a tier, every claim of that tier was refused
+  // for good. Not slowed down: refused. The four retries behind the button
+  // cannot help, because nothing about waiting changes how many boxes you are
+  // holding.
+  //
+  // What the player saw was "Could not claim just now — try again in a moment",
+  // which was untrue in both halves, and four PERMISSION_DENIED faults in the
+  // error log that read as a permissions bug rather than a full shelf.
+  //
+  // A PLAIN Error, deliberately, with no `code`. That is what the card uses to
+  // tell our own refusals from Firestore's: ours are shown to the player as
+  // written, and are not written to the error log, because a full shelf is the
+  // app working correctly rather than a fault.
+  if (typeof held === 'number' && held >= MAX_FREE_BOXES) {
+    throw new Error(
+      `You are holding ${MAX_FREE_BOXES} unopened boxes of this kind — that is the most `
+      + 'you can have at once. Open one and then claim this.',
+    );
+  }
+
   const state = await ensureToday(uid);
   // Checked by challenge, not by difficulty — see claimedIdsOn. The tier list
   // is still written, because that is what the security rule bounds the box

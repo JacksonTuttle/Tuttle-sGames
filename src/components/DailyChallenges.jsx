@@ -156,14 +156,14 @@ export default function DailyChallenges() {
     setOpening({ tier: box, result });
   };
 
-  const claim = async (tier, challengeId) => {
+  const claim = async (tier, challengeId, held) => {
     setBusy(tier);
     try {
       // The two halves retry SEPARATELY. Claiming banks the box; opening spends
       // it. Wrapping both in one retry would re-run a claim that had already
       // succeeded, and the second attempt is refused as a duplicate — turning a
       // won box into an error message.
-      const { boxId } = await withRetry(() => claimChallengeReward(uid, tier, challengeId));
+      const { boxId } = await withRetry(() => claimChallengeReward(uid, tier, challengeId, held));
       if (boxId) await withRetry(() => openBox(boxId));
     } catch (e) {
       // The box is banked either way, so the row still offers to open it.
@@ -238,7 +238,7 @@ export default function DailyChallenges() {
               <button
                 className="dc-claim"
                 disabled={!done || guest || busy === tier.id}
-                onClick={() => claim(tier.id, c.id)}
+                onClick={() => claim(tier.id, c.id, banked)}
               >
                 {busy === tier.id ? '…' : done ? 'Claim' : 'Locked'}
               </button>

@@ -45,6 +45,10 @@ export default function ErrorLog() {
   const [open, setOpen] = useState(null);
   const [busy, setBusy] = useState(false);
   const [marking, setMarking] = useState(null);
+  // Which shelf is showing. Unresolved by default, because the question this
+  // panel is open to answer is "is anything broken right now" — and a list that
+  // opens on everything ever reported answers a different one.
+  const [tab, setTab] = useState('open');
 
   useEffect(() => listenClientErrors(setRows), []);
   useEffect(() => listenErrorTriage(setTriage), []);
@@ -58,13 +62,15 @@ export default function ErrorLog() {
     return { ...g, triageId: key, status };
   }), [rows, triage]);
 
-  // Unresolved first, and only then by recency. The whole point of the label is
-  // that the list stops being a wall of things somebody has already dealt with.
-  const ordered = useMemo(
-    () => [...groups].sort((a, b) => (a.status.resolved - b.status.resolved) || (b.last - a.last)),
-    [groups],
-  );
   const openCount = groups.filter(g => !g.status.resolved).length;
+  const doneCount = groups.length - openCount;
+
+  // Filtered, then sorted by recency alone. Sorting unresolved-first as well
+  // would be sorting by a thing the tab has already decided, and inside a tab
+  // it does nothing but leave "All" in an order that matches neither shelf.
+  const shown = useMemo(() => groups
+    .filter(g => (tab === 'all') || (tab === 'done' ? g.status.resolved : !g.status.resolved))
+    .sort((a, b) => b.last - a.last), [groups, tab]);
 
   if (rows === null) {
     return <div className="ct-wrap"><h3 className="ct-title">⚠️ Errors</h3><LoadingDots /></div>;
@@ -86,8 +92,37 @@ export default function ErrorLog() {
         <p className="el-none">Nothing reported. The app has not thrown anything it noticed.</p>
       ) : (
         <>
+          {/* The counts are ON the tabs, so the one you are not looking at
+              still tells you whether it is worth looking at. */}
+          <div className="el-tabs" role="tablist" aria-label="Filter errors">
+            {[
+              ['open', 'Unresolved', openCount],
+              ['done', 'Resolved', doneCount],
+              ['all', 'All', groups.length],
+            ].map(([id, label, n]) => (
+              <button
+                key={id}
+                type="button"
+                role="tab"
+                aria-selected={tab === id}
+                className={`el-tab${tab === id ? ' on' : ''}`}
+                onClick={() => { setTab(id); setOpen(null); }}
+              >
+                {label} <span className="el-tab-n">{n}</span>
+              </button>
+            ))}
+          </div>
+
+          {shown.length === 0 && (
+            <p className="el-none">
+              {tab === 'done'
+                ? 'Nothing has been marked resolved yet.'
+                : 'Nothing unresolved. Everything reported has been dealt with.'}
+            </p>
+          )}
+
           <div className="el-list">
-            {ordered.map(g => (
+            {shown.map(g => (
               <button
                 key={g.key}
                 type="button"
