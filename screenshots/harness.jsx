@@ -49,6 +49,7 @@ import TurtleWarfareGame from '../src/pages/games/warfare/TurtleWarfareGame';
 import DMChatView from '../src/components/DMChatView';
 import FriendsPage from '../src/pages/FriendsPage';
 import PrivacyPolicy from '../src/pages/legal/PrivacyPolicy';
+import VerifyEmail from '../src/pages/auth/VerifyEmail';
 import GrandPrixAIGame from '../src/pages/games/grandPrix/GrandPrixAIGame';
 import { HOLES } from '../src/pages/games/dailyGolf/utils/courses';
 import { TRACKS } from '../src/pages/games/dailyRacer/utils/tracks';
@@ -189,6 +190,7 @@ const SCENES = {
   friends: FriendsPage,
   friendstats: FriendsPage,
   privacy: PrivacyPolicy,
+  verifyemail: VerifyEmail,
   // Reported as looking wrong on a phone. jsdom has no layout, so the only way
   // to check where the bubbles and the input row actually sit is to look.
   dms: () => (

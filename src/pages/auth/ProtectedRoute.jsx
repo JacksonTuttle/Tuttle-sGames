@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
-import { Navigate, Outlet } from 'react-router-dom';
+import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import { onAuthStateChanged } from 'firebase/auth';
 import { auth } from '../../firebase';
 import { syncFounderFlag } from '../../utils/social/admin';
+import { needsEmailVerification } from '../../utils/auth/emailVerification';
 
 /**
  * ProtectedRoute — layout route that guards all private pages.
@@ -20,11 +21,14 @@ import { syncFounderFlag } from '../../utils/social/admin';
  */
 export default function ProtectedRoute() {
   const [authState, setAuthState] = useState('loading'); // 'loading' | 'in' | 'out'
+  const [user, setUser] = useState(null);
+  const location = useLocation();
 
   useEffect(() => {
-    const unsub = onAuthStateChanged(auth, user => {
-      setAuthState(user ? 'in' : 'out');
-      if (user) syncFounderFlag(user);  // stamp founder:true on the founder's users doc
+    const unsub = onAuthStateChanged(auth, u => {
+      setUser(u);
+      setAuthState(u ? 'in' : 'out');
+      if (u) syncFounderFlag(u);  // stamp founder:true on the founder's users doc
     });
     return unsub;
   }, []);
@@ -36,6 +40,18 @@ export default function ProtectedRoute() {
 
   if (authState === 'out') {
     return <Navigate to="/" replace />;
+  }
+
+  // ── A NEW ACCOUNT WAITS UNTIL ITS ADDRESS IS CONFIRMED ────────────────────
+  //
+  // Guests, Google sign-ins and every account made before this shipped go
+  // straight through — see utils/auth/emailVerification.js for why each.
+  //
+  // The verify screen is inside this guard (it needs a signed-in user to know
+  // whose address to confirm), so it has to be excluded here or the redirect
+  // would send it to itself for ever.
+  if (needsEmailVerification(user) && location.pathname !== '/verify-email') {
+    return <Navigate to="/verify-email" replace />;
   }
 
   return <Outlet />;

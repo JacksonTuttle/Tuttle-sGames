@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { createUserWithEmailAndPassword, updateProfile, fetchSignInMethodsForEmail } from "firebase/auth";
+import { createUserWithEmailAndPassword, updateProfile, fetchSignInMethodsForEmail, sendEmailVerification } from "firebase/auth";
 import { signupErrors, passwordStrength as strengthOf } from "../../utils/auth/signupValidation";
 import { auth } from "../../firebase";
 import ProviderButtons from "./ProviderButtons";
@@ -78,7 +78,21 @@ export default function CreateAccount() {
     await updateProfile(credential.user, {
       displayName: `${form.firstName.trim()} ${form.lastName.trim()}`,
     });
-    navigate("/home");
+    // SENT HERE, NOT ON THE VERIFY SCREEN. The screen can resend, but the first
+    // one goes out as part of creating the account: a person who closes the tab
+    // before it renders should still find the link waiting for them.
+    //
+    // A failure to send is deliberately not fatal. The account exists either
+    // way, and the verify screen has a resend button — bouncing somebody back
+    // to a signup form for an account that was already created would leave them
+    // unable to make it again ("this email is already registered") and unable
+    // to get in.
+    try {
+      await sendEmailVerification(credential.user);
+    } catch (sendErr) {
+      console.error('verification email did not send', sendErr);
+    }
+    navigate("/verify-email");
   } catch (err) {
     console.error(err);
 

@@ -68,6 +68,7 @@ const MyStatsPage = lazy(() => import("./pages/MyStatsPage"));
 // The legal pages. Reachable WITHOUT an account on purpose: somebody deciding
 // whether to sign up is exactly the person who needs to read them, and an app
 // store reviewer needs to reach them without one too.
+const VerifyEmail = lazy(() => import("./pages/auth/VerifyEmail"));
 const Terms = lazy(() => import("./pages/legal/Terms"));
 const PrivacyPolicy = lazy(() => import("./pages/legal/PrivacyPolicy"));
 const AddFriendPage = lazy(() => import("./pages/AddFriendPage"));
@@ -169,6 +170,7 @@ export default function App() {
           {/* One join screen for every game — the code picks the game. */}
           <Route path="/join-game" element={<JoinAnyGame />} />
 
+          <Route path="/verify-email" element={<VerifyEmail />} />
           <Route path="/terms" element={<Terms />} />
           <Route path="/privacy" element={<PrivacyPolicy />} />
 

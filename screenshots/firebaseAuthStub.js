@@ -10,7 +10,16 @@
  * sign-in helpers turned up here: the screenshot harness never rendered them,
  * and the e2e build, which is the real app, does.
  */
-const user = { uid: 'shot', displayName: 'You', email: 'you@example.com', isAnonymous: false };
+// emailVerified AND a creationTime well before the verification cutoff: the
+// harness must land on the app, not on the confirm-your-email screen. Both are
+// needed — see src/utils/auth/emailVerification.js.
+const user = {
+  uid: 'shot', displayName: 'You', email: 'you@example.com', isAnonymous: false,
+  emailVerified: true,
+  providerData: [{ providerId: 'password' }],
+  metadata: { creationTime: 'Mon, 01 Jan 2024 00:00:00 GMT' },
+  reload: () => Promise.resolve(),
+};
 export const getAuth = () => ({ currentUser: user, onAuthStateChanged: (cb) => { cb(user); return () => {}; } });
 export const onAuthStateChanged = (_a, cb) => { cb?.(user); return () => {}; };
 export const signInAnonymously = () => Promise.resolve({ user });
@@ -41,3 +50,4 @@ export const updatePassword = () => Promise.resolve();
 // build, not the one screen that would have called it.
 export const deleteUser = () => Promise.resolve();
 export const reauthenticateWithPopup = () => Promise.resolve({ user });
+export const sendEmailVerification = () => Promise.resolve();

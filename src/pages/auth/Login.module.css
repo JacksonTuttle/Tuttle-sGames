@@ -350,3 +350,17 @@
   width: 18px;
   height: 18px;
 }
+
+/* A button that reads as a link. Used on the confirm-your-email screen for
+   "Start over", which signs out — a real action, so a real <button>, but it
+   belongs in a sentence rather than looking like a third thing to press
+   alongside the two buttons above it. */
+.linkLikeBtn {
+  background: none;
+  border: none;
+  padding: 4px 2px;
+  font: inherit;
+  color: var(--gold-bright);
+  cursor: pointer;
+  text-decoration: underline;
+}

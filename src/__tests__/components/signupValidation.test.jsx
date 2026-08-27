@@ -37,11 +37,21 @@ import {
 } from '../../utils/auth/signupValidation';
 
 vi.mock('../../firebase', () => ({ db: {}, auth: { currentUser: null } }));
+const authH = vi.hoisted(() => ({ created: null, sentTo: [], navigated: [] }));
+
 vi.mock('firebase/auth', () => ({
-  createUserWithEmailAndPassword: vi.fn(),
-  updateProfile: vi.fn(),
+  createUserWithEmailAndPassword: vi.fn(async (_a, email) => {
+    authH.created = { uid: 'new1', email, emailVerified: false };
+    return { user: authH.created };
+  }),
+  updateProfile: vi.fn(async () => {}),
   fetchSignInMethodsForEmail: vi.fn(async () => []),
+  sendEmailVerification: vi.fn(async (u) => { authH.sentTo.push(u?.email); }),
   onAuthStateChanged: () => () => {},
+}));
+vi.mock('react-router-dom', async (io) => ({
+  ...(await io()),
+  useNavigate: () => (to) => authH.navigated.push(to),
 }));
 vi.mock('../../utils/social/authProviders', async (io) => ({
   ...(await io()),
@@ -161,5 +171,45 @@ describe('the Create Account button', () => {
     });
     expect(screen.getByText('SUBMIT').disabled,
       'a complete, valid form could not be submitted').toBe(false);
+  });
+});
+
+describe('creating the account', () => {
+  beforeEach(() => { authH.created = null; authH.sentTo = []; authH.navigated = []; });
+
+  const fill = () => {
+    const type = (p, v) =>
+      fireEvent.change(screen.getByPlaceholderText(p), { target: { value: v } });
+    type('First Name', GOOD.firstName);
+    type('Last Name', GOOD.lastName);
+    type('email@example.com', GOOD.email);
+    type('Password', GOOD.password);
+    type('Confirm Password', GOOD.confirmPassword);
+  };
+
+  it('SENDS THE VERIFICATION EMAIL — without it the gate is a trap', async () => {
+    // The confirm-your-email screen holds every new account until the link is
+    // followed. If signing up never sends one, that screen is a room with no
+    // door: the person waits for a message that was never posted, and cannot
+    // make the account again because the address is already taken.
+    render(<MemoryRouter><CreateAccount /></MemoryRouter>);
+    await act(async () => { fill(); });
+    await act(async () => {
+      screen.getByText('SUBMIT').closest('form')
+        .dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    });
+    expect(authH.created, 'the account was never created').toBeTruthy();
+    expect(authH.sentTo, 'no verification email was sent')
+      .toEqual([GOOD.email]);
+  });
+
+  it('and lands on the screen that waits for it', async () => {
+    render(<MemoryRouter><CreateAccount /></MemoryRouter>);
+    await act(async () => { fill(); });
+    await act(async () => {
+      screen.getByText('SUBMIT').closest('form')
+        .dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    });
+    expect(authH.navigated).toContain('/verify-email');
   });
 });
