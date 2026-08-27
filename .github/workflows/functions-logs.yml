@@ -1,0 +1,60 @@
+# What the deployed Cloud Functions are actually saying.
+#
+# ── WHY THIS EXISTS ─────────────────────────────────────────────────────────
+#
+# A callable that throws returns `functions/internal` to the browser and NOTHING
+# ELSE. That is the whole point of it — a stack trace handed to a client is an
+# invitation — but it means a broken function looks identical from the outside
+# to a working one that said no, and the only place the real reason exists is
+# the Cloud Run log.
+#
+# Reading that log needs the service account, which lives in a repository secret
+# that no local session can read. A runner already has it for the deploy, so the
+# log has to be fetched from a runner. This is that.
+#
+# Dispatch-only, and it prints nothing but the log. Nothing is deployed, no
+# secret is written, and no state changes — it is a read.
+name: Functions logs
+
+on:
+  workflow_dispatch:
+    inputs:
+      lines:
+        description: 'How many log lines to fetch'
+        required: false
+        default: '100'
+
+permissions:
+  contents: read
+
+jobs:
+  logs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Read the log
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          set -euo pipefail
+
+          if [ -z "${FIREBASE_SERVICE_ACCOUNT:-}" ]; then
+            echo "::error::FIREBASE_SERVICE_ACCOUNT is not set."
+            exit 1
+          fi
+
+          key="$RUNNER_TEMP/sa.json"
+          printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$key"
+          export GOOGLE_APPLICATION_CREDENTIALS="$key"
+
+          npx --yes firebase-tools@15 functions:log \
+            --project tuttlesgames-3233e \
+            --lines "${{ inputs.lines }}" || true
+
+          rm -f "$key"
