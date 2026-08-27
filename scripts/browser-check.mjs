@@ -159,9 +159,27 @@ console.log(`\n── serving on :${PORT}`);
 // next run dies on --strictPort for a reason that has nothing to do with the
 // next run. That happened on the first run of this script. Negating the pid
 // signals the group, so the actual server goes too.
+// ── --host 127.0.0.1, AND IT IS THE WHOLE REASON CI WAS RED ────────────────
+//
+// Vite preview binds `localhost` by default, and `localhost` is whatever the
+// machine's resolver says it is. On a GitHub runner it resolves to ::1 FIRST,
+// so vite listened on [::1]:4190 while this script connected to 127.0.0.1 —
+// a different socket, nothing listening, sixty seconds of nothing, and the
+// server printing its banner the whole time.
+//
+// It could not fail here: this container has no usable IPv6 at all (every
+// tool that tries ::1 logs EAFNOSUPPORT), so `localhost` came back as
+// 127.0.0.1 and the two ends agreed by accident. Every CI run since this check
+// was added has failed, and every local run has passed.
+//
+// Pinning the bind is the fix rather than teaching the check to try both,
+// because "which interface is the server on" should not be a thing this script
+// has to discover. canConnect tries both anyway, for the next environment that
+// disagrees with this one.
 const server = spawn('npx', [
   'vite', 'preview', '--config', 'vite.e2e.config.js',
   '--outDir', path.resolve(OUT), '--port', String(PORT), '--strictPort',
+  '--host', '127.0.0.1',
 ], { stdio: ['ignore', 'pipe', 'pipe'], detached: true });
 // BOTH STREAMS, KEPT AND PRINTED IF THE SERVER NEVER ANSWERS. With them
 // discarded, a server that refused to start was indistinguishable from one
@@ -185,13 +203,20 @@ process.on('SIGINT', () => { stop(); process.exit(130); });
 // name-resolution behaviour for a question that has nothing to do with either.
 // It cost a debugging round: vite was printing its "Local: http://localhost:
 // 4190/" banner while fetch() went on failing for a full sixty seconds.
-const canConnect = () => new Promise((resolve) => {
-  const sock = net.connect({ port: PORT, host: '127.0.0.1' });
+const connectTo = (host) => new Promise((resolve) => {
+  const sock = net.connect({ port: PORT, host });
   const done = (ok) => { sock.destroy(); resolve(ok); };
   sock.once('connect', () => done(true));
   sock.once('error', () => done(false));
   sock.setTimeout(1000, () => done(false));
 });
+
+// BOTH FAMILIES. The bind above pins the server to IPv4, so 127.0.0.1 is the
+// answer in practice — but a host that answers on one family and not the other
+// is exactly the failure this went red on for a day, and asking both costs a
+// socket that is thrown away either way.
+const canConnect = async () =>
+  (await connectTo('127.0.0.1')) || (await connectTo('::1'));
 
 async function ready() {
   for (let i = 0; i < 120; i++) {
