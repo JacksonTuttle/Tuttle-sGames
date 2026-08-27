@@ -28,7 +28,8 @@ import RulesButton from '../../../components/RulesButton';
 import { playGolfHitSound, playGolfSplashSound, playGolfCupSound, playGolfWallSound } from '../../../utils/sound';
 import './css/DailyGolf.css';
 import { CLUBS, updateFlying, updateRolling, checkCup, autoSelectClub } from './utils/physics';
-import { windArrow, chipClass, holeYards, roundWord, coinsForDiff, shiftWeek } from './utils/scoring';
+import { windArrow, holeYards, roundWord, coinsForDiff, shiftWeek } from './utils/scoring';
+import HoleChips from './components/HoleChips';
 import { scoreLabel, scoreToneClass, toParText } from '../../../utils/golf/scoreText';
 import { saveProgress, loadProgress, clearProgress, roundSaveKey } from './utils/persistence';
 import { makeBallPhaseHandler } from './utils/ballPhase';
@@ -871,19 +872,7 @@ export default function WeeklyGolfGame({ tour = null, onLeave = null }) {
             <div className={`dg-big-score ${scoreToneClass(rel)}`}>{relStr}</div>
             <div className="dg-big-rel">{total} strokes · par {par}</div>
             <div className="dg-celebration-word">{roundWord(rel)}</div>
-            <div className="dg-hole-scores">
-              {holeStrokes.map((s, i) => {
-                const holePar = weekHoles[i]?.par ?? 3;
-                const cc = chipClass(s, holePar);
-                return (
-                  <div key={i} className={`dg-hole-chip ${cc}`}>
-                    <span className="dg-hole-num">H{i + 1}</span>
-                    <span className={`dg-hole-val ${cc}`}>{s}</span>
-                    <span className="dg-hole-par">p{holePar}</span>
-                  </div>
-                );
-              })}
-            </div>
+            <HoleChips strokes={holeStrokes} holes={weekHoles} />
             {!submitted && !submitError && beatBest && <p className="dg-saving">Saving your new best…</p>}
             {submitError && <p className="dg-save-error">Failed to save. Check connection.</p>}
             {submitted && beatBest  && (

@@ -486,6 +486,19 @@
 
 .dg-saving    { font-size: 0.8rem; color: rgba(255,255,255,0.4); }
 .dg-saved     { font-size: 0.8rem; color: #4ade80; }
+/* The note explaining what for-fun holes count for. Deliberately NOT the faint
+   grey the rest of the card uses for asides: this is the answer to a question
+   two people have now asked out loud, so it has to be legible on a phone in
+   daylight. #d8d2c0 on the felt is 8.26:1, well past the 4.5:1 AA asks. */
+.dg-fun-note {
+  font-size: 0.74rem;
+  line-height: 1.5;
+  color: #d8d2c0;
+  margin: 6px auto 0;
+  max-width: 34ch;
+  text-wrap: balance;
+}
+.dg-fun-note strong { color: #ffd88a; }
 .dg-save-error { font-size: 0.8rem; color: #f87171; }
 
 /* ── LEADERBOARD ── */

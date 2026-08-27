@@ -13,7 +13,9 @@ import {
   awardFunGolfHole, fetchGolfFunEarnedToday, getFunHoles,
 } from '../../../utils/golf/dailyGolf';
 import { setActiveGame, clearActiveGame } from '../../../utils/social/friends';
-import { reportGolfHole, reportGolfRound, reportFunGolfHole } from '../../../utils/daily/challengeHooks';
+import {
+  reportGolfHole, reportGolfRound, reportFunGolfHole, funHolesToNextRound,
+} from '../../../utils/daily/challengeHooks';
 import { standingLine } from '../../../utils/standings';
 import { fetchEquipped, fetchRetryState, spendRetryToken } from '../../../utils/economy/shop';
 import DailyGolfScene from './DailyGolfScene';
@@ -22,7 +24,7 @@ import RulesButton from '../../../components/RulesButton';
 import { playGolfHitSound, playGolfSplashSound, playGolfCupSound, playGolfWallSound } from '../../../utils/sound';
 import './css/DailyGolf.css';
 import { CLUBS, updateFlying, updateRolling, checkCup, autoSelectClub } from './utils/physics';
-import { windArrow, chipClass, holeYards, shiftDate, roundWord, coinsForDiff, GOLF_FUN_DAILY_COIN_CAP,
+import { windArrow, holeYards, shiftDate, roundWord, coinsForDiff, GOLF_FUN_DAILY_COIN_CAP,
 } from './utils/scoring';
 import { scoreLabel, scoreToneClass, toParText } from '../../../utils/golf/scoreText';
 import { saveProgress, loadProgress, clearProgress } from './utils/persistence';
@@ -30,6 +32,8 @@ import { makeBallPhaseHandler } from './utils/ballPhase';
 import LoadingDots from '../../../components/LoadingDots';
 import Leaderboard, { CommentBox } from './components/Leaderboard';
 import AlreadyPlayedScreen from './components/AlreadyPlayedScreen';
+import FunRoundNotes from './components/FunRoundNotes';
+import HoleChips from './components/HoleChips';
 
 // ── MAIN GAME ─────────────────────────────────────────────────────────────────
 
@@ -174,6 +178,8 @@ export default function DailyGolfGame({ startInFun = false }) {
   // Course", and the leaderboard would render its pars against the wrong
   // holes.
   const dailyHolesRef    = useRef([]);
+  // Holes left before the next round credit — see FunRoundNotes.
+  const [funToNextRound, setFunToNextRound] = useState(null);
   // Today's for-fun allowance, so the screen can say when it is spent rather
   // than silently paying zero and looking broken.
   const [funEarnedToday, setFunEarnedToday] = useState(0);
@@ -512,6 +518,9 @@ export default function DailyGolfGame({ startInFun = false }) {
         // the tally has to outlive the round it was played in — see
         // reportFunGolfHole, which keeps it for the day.
         reportFunGolfHole(user.uid);
+        // Read back AFTER reporting, so the number on the result screen counts
+        // the hole that was just played rather than the one before it.
+        setFunToNextRound(funHolesToNextRound());
       }
       return;
     }
@@ -810,28 +819,16 @@ export default function DailyGolfGame({ startInFun = false }) {
             <div className={`dg-big-score ${scoreToneClass(rel)}`}>{relStr}</div>
             <div className="dg-big-rel">{total} strokes · par {par}</div>
             <div className="dg-celebration-word">{roundWord(rel)}</div>
-            <div className="dg-hole-scores">
-              {holeStrokes.map((s, i) => {
-                const holePar = todayHoles[i]?.par ?? 3;
-                const cc = chipClass(s, holePar);
-                return (
-                  <div key={i} className={`dg-hole-chip ${cc}`}>
-                    <span className="dg-hole-num">H{i + 1}</span>
-                    <span className={`dg-hole-val ${cc}`}>{s}</span>
-                    <span className="dg-hole-par">p{holePar}</span>
-                  </div>
-                );
-              })}
-            </div>
+            <HoleChips strokes={holeStrokes} holes={todayHoles} />
             {!isFunRef.current && !submitted && !submitError && <p className="dg-saving">Saving score…</p>}
             {!isFunRef.current && submitError && <p className="dg-save-error">Failed to save. Check connection.</p>}
             {!isFunRef.current && submitted   && <p className="dg-saved">Score saved!</p>}
             {isFunRef.current && (
-              <p className="dg-saved">
-                {funEarnedToday >= GOLF_FUN_DAILY_COIN_CAP
-                  ? "That's today's for-fun coins — the daily course and placements still pay in full"
-                  : `Coins earned · ${Math.max(0, GOLF_FUN_DAILY_COIN_CAP - funEarnedToday).toLocaleString()} more available today`}
-              </p>
+              <FunRoundNotes
+                earnedToday={funEarnedToday}
+                coinCap={GOLF_FUN_DAILY_COIN_CAP}
+                holesToNextRound={funToNextRound}
+              />
             )}
             {submitted && !isPracticeRef.current && (
               <CommentBox uid={user?.uid} dateStr={dateStr.current} initialComment={null} />

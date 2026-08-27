@@ -97,6 +97,19 @@ function writeFunTally(date, holes) {
 }
 
 /**
+ * How many more for-fun holes until the next round credit.
+ *
+ * Exported so the for-fun result screen can SAY it. The tally was invisible,
+ * and an invisible tally is indistinguishable from no tally at all — which is
+ * exactly what "golf isn't counting towards the challenges" meant the first
+ * time, and what "eagles don't count from play for fun" meant the second. The
+ * rule is not the problem; nothing ever told anybody what the rule was.
+ */
+export function funHolesToNextRound(date = todayDateStr()) {
+  return FUN_HOLES_PER_ROUND - readFunTally(date);
+}
+
+/**
  * One finished for-fun hole. Returns how many rounds it just completed —
  * normally 0, and 1 on every eighteenth.
  */
