@@ -109,7 +109,33 @@ export async function sendVerification(user = auth.currentUser) {
       // Reported, then fallen back on. Both halves matter: the person gets in,
       // and somebody finds out.
       logClientError({ error: e, where: 'verify-code' });
-    } else if (!NOT_DEPLOYED.has(code)) {
+    } else if (NOT_DEPLOYED.has(code)) {
+      // ── "NOT DEPLOYED" IS ALSO WORTH A LINE, NOW THAT IT IS DEPLOYED ───────
+      //
+      // This branch was silent, deliberately: before the functions existed,
+      // every single sign-up would have filed a fault about a thing nobody had
+      // set up yet, and a log full of those is a log nobody reads.
+      //
+      // It cost a whole investigation. Somebody reported still getting the LINK
+      // email, and answering "why" meant reading the gh-pages bundle to prove
+      // the call had shipped, then the Cloud Run log to prove the function was
+      // never invoked, then re-testing the CORS preflight — because the ONE
+      // place that knew what the browser had actually been told had thrown it
+      // away. The fallback worked perfectly and left no evidence.
+      //
+      // The functions are deployed now and the deploy proves on every run that
+      // a browser can call them, so reaching here means something has BROKEN
+      // rather than something not being set up yet — a revision that lost its
+      // invoker binding, a region change, a network refusing the preflight.
+      // That is a fault, and the panel should say so within the hour instead of
+      // it taking a person noticing their email.
+      //
+      // Still falls back. Nobody signing up is stranded because the code
+      // service is having a bad day; the only change is that it stops being
+      // invisible. And errorLog's own flood guard — one per fingerprint per ten
+      // minutes — bounds this even if every sign-up hits it at once.
+      logClientError({ error: e, where: 'verify-nocode' });
+    } else {
       // The service is there and refused — a cooldown, an hourly cap, or a
       // genuine fault. Stay on the code screen and say so; falling back to a
       // link here would quietly change the rules mid-signup.

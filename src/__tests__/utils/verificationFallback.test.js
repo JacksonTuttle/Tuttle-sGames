@@ -101,10 +101,30 @@ describe('when the code service is not usable', () => {
       // nothing is the same dead end in different words. The mail must go.
       expect(h.linksSentTo, 'no link email was actually sent').toEqual([USER.email]);
       expect(res.error).toBeFalsy();
-      // Nothing to report: a code service that was never deployed is the
-      // ordinary state of this project and logging it every sign-up would bury
-      // the faults that matter.
-      expect(h.logged, `${code} was reported as a fault`).toEqual([]);
+      // ── THIS USED TO ASSERT SILENCE, AND THE SILENCE COST A WHOLE EVENING ──
+      //
+      // The reasoning was sound when it was written: before the functions
+      // existed, reporting this would have filed a fault on every sign-up about
+      // a thing nobody had set up yet, and a log full of those is a log nobody
+      // reads.
+      //
+      // Then somebody reported still getting the LINK email, and answering
+      // "why" took reading the gh-pages bundle to prove the call had shipped,
+      // the Cloud Run log to prove the function was never invoked, and a fresh
+      // CORS preflight probe to rule that out — because the one place that knew
+      // what the browser had actually been told had thrown it away. The
+      // fallback worked perfectly and left no evidence anywhere.
+      //
+      // The functions are deployed now, and the deploy proves on every run that
+      // a browser can call them. So reaching here means something BROKE rather
+      // than something not being set up yet, and that is a fault.
+      expect(h.logged.length, `${code} was swallowed with no trace`).toBe(1);
+      expect(h.logged[0].where).toBe('verify-nocode');
+      // A DIFFERENT LABEL FROM `verify-code`, on purpose. "There is no code
+      // service" and "the code service threw" have different causes and
+      // different fixes, and one label covering two writes is the exact mistake
+      // that made ch-claim unanswerable.
+      expect(h.logged[0].where).not.toBe('verify-code');
     });
   }
 
