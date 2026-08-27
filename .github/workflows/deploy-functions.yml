@@ -217,6 +217,64 @@ jobs:
 
           rm -f "$key"
 
+      # ── MAKE THEM REACHABLE, BECAUSE THE DEPLOY WILL NOT DO IT AGAIN ────────
+      #
+      # firebase-tools grants allUsers the invoker role when it CREATES a
+      # function, and not afterwards. That is fine until a deploy creates the
+      # services and then fails on the IAM step — which is what happened here,
+      # because the deploy service account had Editor, and roles/editor does not
+      # include setIamPolicy for anything.
+      #
+      # The trap is that this does not heal. Both functions existed from then
+      # on, so every later deploy took the UPDATE path, which does not touch the
+      # invoker binding. A run that logged
+      #
+      #     ✔ functions[sendVerificationCode(us-central1)] Successful update
+      #       operation.
+      #     ✔ Deploy complete!
+      #
+      # left both functions returning 403 to the entire internet, and would have
+      # gone on doing that for ever. Granting the missing role fixed nothing by
+      # itself: there was no longer any code path that would use it.
+      #
+      # So the binding is set here, every time, explicitly. It is idempotent —
+      # re-granting a role that is already there is a no-op — which makes it a
+      # repair for the broken state AND a guarantee for every deploy after.
+      #
+      # ON allUsers, WHICH SHOULD LOOK ALARMING AND IS NOT. This is how every
+      # Firebase callable works: the endpoint is public and the AUTHENTICATION
+      # HAPPENS INSIDE IT. Both of ours read request.auth and throw
+      # 'unauthenticated' before doing anything at all, so an anonymous caller
+      # reaches the door and gets no further. Locking the door instead would
+      # lock out the browsers this exists to serve — they have a Firebase ID
+      # token, not a Google IAM identity.
+      - name: The functions are reachable by a browser
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          set -euo pipefail
+
+          if ! command -v gcloud >/dev/null 2>&1; then
+            echo "::error::gcloud is not on this runner, so the invoker binding cannot be set. It ships with ubuntu-latest; if that changed, install google-cloud-cli here."
+            exit 1
+          fi
+
+          key="$RUNNER_TEMP/firebase-service-account.json"
+          printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$key"
+          gcloud auth activate-service-account --key-file="$key" --quiet
+          rm -f "$key"
+
+          # Cloud Run service names are the function names lowercased.
+          for svc in sendverificationcode confirmverificationcode; do
+            echo "--- granting run.invoker on $svc"
+            gcloud run services add-iam-policy-binding "$svc" \
+              --region=us-central1 \
+              --project=tuttlesgames-3233e \
+              --member=allUsers \
+              --role=roles/run.invoker \
+              --quiet
+          done
+
       # ── A GREEN DEPLOY IS NOT PROOF THE FUNCTIONS CAN BE CALLED ─────────────
       #
       # This step exists because "Deploy complete!" has already been printed
