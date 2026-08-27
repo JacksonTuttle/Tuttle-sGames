@@ -132,8 +132,18 @@ export default function DailyChallenges() {
    * throws ("Create an account to claim") are plain Errors and are not faults;
    * they are the app working, and logging them would bury the real ones.
    */
-  const report = (e, fallback) => {
-    if (e?.code) logClientError({ error: e, where: 'ch-claim' });
+  /**
+   * `where` IS A PARAMETER BECAUSE ONE LABEL COVERED TWO WRITES.
+   *
+   * Claiming and opening are separate writes under separate rules — a claim is
+   * bounded by the three-a-day count and the free-box cap, an open by a
+   * three-second cooldown and the loot-box shape. Both reported as 'ch-claim',
+   * so a report saying "Missing or insufficient permissions" named neither, and
+   * a fix aimed at the claim looked like it had failed when the fault was
+   * actually in the open.
+   */
+  const report = (e, fallback, where) => {
+    if (e?.code) logClientError({ error: e, where });
     say(humanError(e, fallback));
   };
 
@@ -164,10 +174,19 @@ export default function DailyChallenges() {
       // succeeded, and the second attempt is refused as a duplicate — turning a
       // won box into an error message.
       const { boxId } = await withRetry(() => claimChallengeReward(uid, tier, challengeId, held));
-      if (boxId) await withRetry(() => openBox(boxId));
+      if (boxId) {
+        // ITS OWN CATCH, so a failed OPEN is not reported as a failed CLAIM —
+        // and so the message tells the truth. The claim has already landed at
+        // this point: the box is banked, the row will offer to open it, and
+        // "could not claim" would be a lie about work that succeeded.
+        try {
+          await withRetry(() => openBox(boxId));
+        } catch (e) {
+          report(e, 'Claimed. Could not open it just now — it is saved for you.', 'ch-openbox');
+        }
+      }
     } catch (e) {
-      // The box is banked either way, so the row still offers to open it.
-      report(e, 'Could not claim just now — try again in a moment.');
+      report(e, 'Could not claim just now — try again in a moment.', 'ch-claim');
     }
     setBusy(null);
   };
@@ -176,7 +195,7 @@ export default function DailyChallenges() {
   const openBanked = async (tier) => {
     setBusy(tier);
     try { await withRetry(() => openBox(tierMeta(tier).box)); }
-    catch (e) { report(e, 'Could not open it just now — try again in a moment.'); }
+    catch (e) { report(e, 'Could not open it just now — try again in a moment.', 'ch-openbox'); }
     setBusy(null);
   };
 
