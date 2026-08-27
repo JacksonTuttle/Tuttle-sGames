@@ -14,6 +14,7 @@ import { db } from '../../firebase';
 import { todayDateStr } from '../golf/dailyGolf';
 import { logCoins } from '../economy/coinLog';
 import { gambDayNumber } from '../economy/gamblingLedger';
+import { logClientError } from '../errorLog';
 
 export const JACKPOT_BASE = 1000000;
 /**
@@ -29,6 +30,11 @@ export const JACKPOT_BASE = 1000000;
  */
 export const JACKPOT_GROWTH_PER_DAY = 150000;
 export const JACKPOT_CAP = 25000000;
+
+/** How long to wait before a refused jackpot payout is tried again. Longer than
+ *  the rule's own one-second cooldown on slotsJackpotWonAt, which is the
+ *  refusal this exists to ride out. */
+export const JACKPOT_RETRY_MS = 1400;
 
 const JACKPOT_DOC = () => doc(db, 'slotsJackpot', 'state');
 
@@ -138,26 +144,63 @@ export async function settleSlotsJackpotWin(uid, tier, amount) {
     if (snap.exists() && snap.data().gambDay === today) priorNet = snap.data().gambNet || 0;
   } catch { /* unread — treat as a fresh day and write the net absolutely */ }
 
-  const batch = writeBatch(db);
-  batch.update(doc(db, 'users', uid), {
-    coins: increment(amount),
-    slotsJackpotWonAt: serverTimestamp(),
-    [TIER_STAT_FIELD[tier]]: increment(1),
-    // Mini/Minor/Major only — see the jackpot branch below for why the grand
-    // tier is bounded by a rate instead.
-    ...(tier === 'jackpot' ? {} : { gambDay: today, gambNet: priorNet + amount }),
-  });
-  if (tier === 'jackpot') {
-    // THE GRAND TIER'S OWN SERVER STAMP, and its own bound: one a day. It is
-    // not on the gambling ledger like the other three, because the pot reaches
-    // 25,000,000 and that ledger caps a day at 1,000,000 — it would have
-    // refused every honest grand win above the base, silently. Five diamonds
-    // twice in a day is not a thing that happens, so the rate bound costs
-    // nothing and is the only one that fits a prize this size.
-    batch.update(doc(db, 'users', uid), { slotsGrandAt: serverTimestamp() });
-    batch.set(JACKPOT_DOC(), { amount: JACKPOT_BASE, lastGrowthDate: todayDateStr() });
+  // ── BUILT FRESH EACH ATTEMPT ────────────────────────────────────────────
+  //
+  // A WriteBatch can be committed exactly once, so a retry needs its own. The
+  // serverTimestamp() sentinels are rebuilt with it, and that is the point:
+  // the thing being waited out is a comparison against request.time.
+  const commit = () => {
+    const batch = writeBatch(db);
+    batch.update(doc(db, 'users', uid), {
+      coins: increment(amount),
+      slotsJackpotWonAt: serverTimestamp(),
+      [TIER_STAT_FIELD[tier]]: increment(1),
+      // Mini/Minor/Major only — see the jackpot branch below for why the grand
+      // tier is bounded by a rate instead.
+      ...(tier === 'jackpot' ? {} : { gambDay: today, gambNet: priorNet + amount }),
+    });
+    if (tier === 'jackpot') {
+      // THE GRAND TIER'S OWN SERVER STAMP, and its own bound: one a day. It is
+      // not on the gambling ledger like the other three, because the pot reaches
+      // 25,000,000 and that ledger caps a day at 1,000,000 — it would have
+      // refused every honest grand win above the base, silently. Five diamonds
+      // twice in a day is not a thing that happens, so the rate bound costs
+      // nothing and is the only one that fits a prize this size.
+      batch.update(doc(db, 'users', uid), { slotsGrandAt: serverTimestamp() });
+      batch.set(JACKPOT_DOC(), { amount: JACKPOT_BASE, lastGrowthDate: todayDateStr() });
+    }
+    return batch.commit();
+  };
+
+  // ── THIS WAS ONE UNGUARDED await, ON A PAYOUT ───────────────────────────
+  //
+  // `await batch.commit()` with nothing around it, called WITHOUT await from
+  // both of its call sites in SlotsGame. So a refused commit rejected a
+  // promise nobody was holding: an unhandledrejection, which reached the error
+  // log as `where: promise` on /slots/table carrying the message every denied
+  // write in this app shares — and the player was simply not paid for a
+  // jackpot they had won.
+  //
+  // The refusal is usually legitimate and temporary. isValidJackpotFixedTierWin
+  // requires request.time > prevAt + 1s, and free spins can land two tiers
+  // inside the same second; the second is refused for being quick, not for
+  // being wrong. That is why the wait below is longer than the rule's second
+  // rather than an arbitrary pause.
+  try {
+    await commit();
+  } catch {
+    await new Promise(r => setTimeout(r, JACKPOT_RETRY_MS));
+    try {
+      await commit();
+    } catch (e) {
+      // A jackpot that could not be paid is exactly what must not be
+      // swallowed. Reported under its own label so the log says WHICH write
+      // failed — and this never rejects, so it can go on being called without
+      // await from a click handler.
+      logClientError({ error: e, where: 'slots-jackpot' });
+      return;
+    }
   }
-  await batch.commit();
   // Its own source rather than folded into Slots, because the STAKE is
   // different — a jackpot is won off a spin that was already logged. It DOES
   // move the daily gambling ledger now, so 'jackpot' is on LEDGER_SOURCES.
