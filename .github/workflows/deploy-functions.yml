@@ -302,27 +302,98 @@ jobs:
       # No credentials are needed and nothing is sent: both callables check
       # request.auth before doing anything, so this mails nobody and writes
       # nothing. That is why the probe is safe to run on every deploy.
-      - name: The functions can actually be called
+      # ── IT CALLS THEM THE WAY A BROWSER DOES, WHICH IS NOT ONE REQUEST ──────
+      #
+      # This probe used to send a bare POST with no Origin header and read the
+      # status. That proved the function was reachable FROM CURL and nothing
+      # else, and curl is not the client this exists to serve.
+      #
+      # A browser making a cross-origin callable request does TWO things, and
+      # the POST is the second of them:
+      #
+      #   1. an OPTIONS preflight carrying Origin and
+      #      Access-Control-Request-Method. If that is refused, THE POST IS
+      #      NEVER SENT — so Cloud Run logs no invocation at all, and from the
+      #      outside the function looks perfectly healthy while being unusable
+      #      by every phone in the world.
+      #   2. the POST, whose response the browser DISCARDS unless it carries
+      #      Access-Control-Allow-Origin. A 401 with no CORS header is not "the
+      #      function answered"; it is a network error as far as the callable
+      #      SDK is concerned.
+      #
+      # Both failures land in the same place in the app: verificationCode.js
+      # sees a code on the NOT_DEPLOYED list, falls back to Firebase's link
+      # email without a word, and somebody signing up is told to click a link
+      # when the whole point of this deploy was to send them six digits. That
+      # is the third time this project has been bitten by proving a property in
+      # an environment that cannot express its failure — the stale `dist` behind
+      # a screenshot, `localhost` resolving differently on a runner, and now a
+      # probe that skips the request the browser makes first.
+      - name: The functions can actually be called, from a browser
         run: |
           set -euo pipefail
 
+          origin='https://tuttlesgames.com'
           failed=0
+
           for fn in sendVerificationCode confirmVerificationCode; do
             url="https://us-central1-tuttlesgames-3233e.cloudfunctions.net/$fn"
+
+            # ── 1. THE PREFLIGHT ────────────────────────────────────────────
+            pre="$RUNNER_TEMP/$fn.pre"
+            pstatus=$(curl -s -o /dev/null -D "$pre" -w '%{http_code}' \
+              -X OPTIONS "$url" \
+              -H "Origin: $origin" \
+              -H 'Access-Control-Request-Method: POST' \
+              -H 'Access-Control-Request-Headers: content-type,authorization' \
+              --max-time 60 --retry 3 --retry-connrefused || echo 000)
+
+            echo "--- $fn  preflight -> HTTP $pstatus"
+
+            case "$pstatus" in
+              200|204)
+                if grep -qi '^access-control-allow-origin:' "$pre"; then
+                  echo "    preflight allowed, and it names an origin."
+                else
+                  echo "::error::$fn answered the preflight with $pstatus but no Access-Control-Allow-Origin. A browser treats that as a refusal and never sends the POST."
+                  failed=1
+                fi
+                ;;
+              403)
+                echo "::error::$fn REFUSES THE BROWSER PREFLIGHT (403). The POST is never sent, nothing appears in the function's log, and the app silently falls back to the link email. The invoker binding does not cover OPTIONS — check the gcloud grant in the step above."
+                failed=1
+                ;;
+              *)
+                echo "::error::$fn answered the preflight with HTTP $pstatus, which is neither a 200/204 allow nor a 403 refusal. Read the headers before trusting this deploy."
+                sed -n '1,20p' "$pre" || true
+                failed=1
+                ;;
+            esac
+
+            # ── 2. THE POST, WITH AN ORIGIN, AS A BROWSER SENDS IT ──────────
             body="$RUNNER_TEMP/$fn.out"
-            status=$(curl -s -o "$body" -w '%{http_code}' \
+            hdr="$RUNNER_TEMP/$fn.hdr"
+            status=$(curl -s -o "$body" -D "$hdr" -w '%{http_code}' \
               -X POST "$url" \
+              -H "Origin: $origin" \
               -H 'Content-Type: application/json' \
               --data '{"data":{}}' \
               --max-time 60 --retry 3 --retry-connrefused || echo 000)
 
-            echo "--- $fn -> HTTP $status"
+            echo "--- $fn  POST -> HTTP $status"
             head -c 300 "$body" || true
             echo
 
             case "$status" in
               401)
-                echo "$fn is reachable and answering."
+                # Reachable AND readable are two different things. Without the
+                # header the browser throws the answer away.
+                if grep -qi '^access-control-allow-origin:' "$hdr"; then
+                  echo "    reachable, answering, and the browser may read it."
+                else
+                  echo "::error::$fn answered 401 but sent no Access-Control-Allow-Origin, so a browser discards the response and the callable SDK reports a network failure. The app falls back to the link email without saying anything."
+                  failed=1
+                fi
                 ;;
               403)
                 echo "::error::$fn is deployed but REFUSES ANONYMOUS CALLERS (403). The invoker binding is missing: grant Cloud Run Admin to the deploy service account, then re-run. Until then the app falls back to the link email, so signing up still works."
