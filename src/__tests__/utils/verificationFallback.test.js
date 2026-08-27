@@ -37,9 +37,13 @@ const h = vi.hoisted(() => ({
   linksSentTo: [],
   linkThrows: null,
   calledFunctions: [],
+  logged: [],
 }));
 
 vi.mock('../../firebase', () => ({ app: {}, auth: { currentUser: null } }));
+vi.mock('../../utils/errorLog', () => ({
+  logClientError: (entry) => { h.logged.push(entry); return Promise.resolve(true); },
+}));
 
 vi.mock('firebase/functions', () => ({
   getFunctions: () => ({}),
@@ -71,6 +75,7 @@ beforeEach(() => {
   h.linksSentTo = [];
   h.linkThrows = null;
   h.calledFunctions = [];
+  h.logged = [];
 });
 
 describe('when the code service is not usable', () => {
@@ -81,7 +86,6 @@ describe('when the code service is not usable', () => {
     ['functions/permission-denied', 'deployed but nobody is allowed to call it'],
     ['functions/not-found', 'no such callable in this project'],
     ['functions/unimplemented', 'the callable is not there'],
-    ['functions/internal', 'a project with no functions at all'],
     ['functions/unavailable', 'the service is down'],
   ];
 
@@ -97,8 +101,35 @@ describe('when the code service is not usable', () => {
       // nothing is the same dead end in different words. The mail must go.
       expect(h.linksSentTo, 'no link email was actually sent').toEqual([USER.email]);
       expect(res.error).toBeFalsy();
+      // Nothing to report: a code service that was never deployed is the
+      // ordinary state of this project and logging it every sign-up would bury
+      // the faults that matter.
+      expect(h.logged, `${code} was reported as a fault`).toEqual([]);
     });
   }
+
+  it('DEPLOYED AND BROKEN IS REPORTED, not silently treated as absent', async () => {
+    // `internal` was on the not-deployed list, described as "a project with no
+    // functions at all". It is not that — a missing callable answers not-found.
+    // `internal` is a function that RAN AND THREW: a bad SMTP password, a
+    // refused write, any unhandled error. Treating it as absent meant a code
+    // service that was failing looked exactly like one that had never been
+    // deployed, and nothing anywhere said otherwise.
+    for (const code of ['functions/internal', 'functions/deadline-exceeded']) {
+      h.logged = [];
+      h.linksSentTo = [];
+      h.callableError = fnError(code, 'boom');
+
+      const res = await sendVerification(USER);
+
+      // Still falls back — nobody signing up is stranded because mail is down.
+      expect(res.method, code).toBe(BY_LINK);
+      expect(h.linksSentTo, code).toEqual([USER.email]);
+      // ...but somebody finds out.
+      expect(h.logged.length, `${code} was swallowed`).toBe(1);
+      expect(h.logged[0].where).toBe('verify-code');
+    }
+  });
 
   it('still reports a problem if the link email ALSO fails', async () => {
     h.callableError = fnError('functions/permission-denied');
@@ -131,6 +162,10 @@ describe('when the code service is working and refuses', () => {
       expect(res.method, 'quietly switched to a link').toBe(BY_CODE);
       expect(h.linksSentTo, 'sent a link behind the code screen').toEqual([]);
       expect(res.error).toBe('A code was just sent. Give it a moment.');
+      // A refusal the function meant is not a fault. resource-exhausted is the
+      // one-minute resend cooldown; logging it would fill the panel with the
+      // rate limiter doing its job.
+      expect(h.logged, `${code} was reported as a fault`).toEqual([]);
     });
   }
 

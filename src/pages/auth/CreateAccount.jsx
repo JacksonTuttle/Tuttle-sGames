@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { createUserWithEmailAndPassword, updateProfile, fetchSignInMethodsForEmail, sendEmailVerification } from "firebase/auth";
+import { createUserWithEmailAndPassword, updateProfile, fetchSignInMethodsForEmail } from "firebase/auth";
+import { sendVerification } from "../../utils/auth/verificationCode";
 import { signupErrors, passwordStrength as strengthOf } from "../../utils/auth/signupValidation";
 import { auth } from "../../firebase";
 import ProviderButtons from "./ProviderButtons";
@@ -87,8 +88,21 @@ export default function CreateAccount() {
     // to a signup form for an account that was already created would leave them
     // unable to make it again ("this email is already registered") and unable
     // to get in.
+    //
+    // THROUGH sendVerification, NOT sendEmailVerification. This called Firebase's
+    // link mail directly, hard-coded, which meant sign-up ignored the code
+    // service entirely: a new account got a LINK from here and then, if the
+    // callable was working, a CODE from the verify screen — two different proofs
+    // for one address, in whichever order the mail server felt like. And when
+    // the callable was NOT working the fallback happened twice over, which is
+    // how a fresh sign-up managed to hit Firebase's own rate limit and land on
+    // "Too many requests just now".
+    //
+    // sendVerification asks for a code and falls back to the link by itself, so
+    // there is one decision about which proof to ask for and it is made in one
+    // place.
     try {
-      await sendEmailVerification(credential.user);
+      await sendVerification(credential.user);
     } catch (sendErr) {
       console.error('verification email did not send', sendErr);
     }

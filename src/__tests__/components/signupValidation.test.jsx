@@ -36,8 +36,26 @@ import {
   signupErrors, isSignupValid, passwordStrength,
 } from '../../utils/auth/signupValidation';
 
-vi.mock('../../firebase', () => ({ db: {}, auth: { currentUser: null } }));
-const authH = vi.hoisted(() => ({ created: null, sentTo: [], navigated: [] }));
+vi.mock('../../firebase', () => ({ app: {}, db: {}, auth: { currentUser: null } }));
+const authH = vi.hoisted(() => ({
+  created: null, sentTo: [], navigated: [],
+  /** Which callables sign-up invoked, and what the next one does. */
+  calledFunctions: [], callableError: null,
+}));
+
+// Sign-up asks for a CODE now, through utils/auth/verificationCode, which falls
+// back to Firebase's link mail by itself. Mocked at the transport rather than
+// stubbing verificationCode out, so the decision about which proof to ask for
+// is the real one under test.
+vi.mock('firebase/functions', () => ({
+  getFunctions: () => ({}),
+  httpsCallable: (_fns, name) => async () => {
+    authH.calledFunctions.push(name);
+    if (authH.callableError) throw authH.callableError;
+    return { data: {} };
+  },
+}));
+vi.mock('../../utils/errorLog', () => ({ logClientError: () => Promise.resolve(true) }));
 
 vi.mock('firebase/auth', () => ({
   createUserWithEmailAndPassword: vi.fn(async (_a, email) => {
@@ -175,7 +193,20 @@ describe('the Create Account button', () => {
 });
 
 describe('creating the account', () => {
-  beforeEach(() => { authH.created = null; authH.sentTo = []; authH.navigated = []; });
+  beforeEach(() => {
+    authH.created = null; authH.sentTo = []; authH.navigated = [];
+    authH.calledFunctions = []; authH.callableError = null;
+  });
+
+  /** Fill the form and submit it. */
+  const signUp = async () => {
+    render(<MemoryRouter><CreateAccount /></MemoryRouter>);
+    await act(async () => { fill(); });
+    await act(async () => {
+      screen.getByText('SUBMIT').closest('form')
+        .dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    });
+  };
 
   const fill = () => {
     const type = (p, v) =>
@@ -187,29 +218,35 @@ describe('creating the account', () => {
     type('Confirm Password', GOOD.confirmPassword);
   };
 
-  it('SENDS THE VERIFICATION EMAIL — without it the gate is a trap', async () => {
-    // The confirm-your-email screen holds every new account until the link is
-    // followed. If signing up never sends one, that screen is a room with no
+  it('ASKS FOR A CODE — sign-up used to hard-code the link and ignore the service', async () => {
+    // This called sendEmailVerification directly, so sign-up ignored the code
+    // service entirely: a new account got a LINK from here and then, if the
+    // callable was working, a CODE from the verify screen — two proofs for one
+    // address, in whichever order the mail server felt like. Worse, when the
+    // callable was NOT working, the link went out twice and a fresh sign-up
+    // could hit Firebase's own rate limit: "Too many requests just now."
+    await signUp();
+    expect(authH.created, 'the account was never created').toBeTruthy();
+    expect(authH.calledFunctions, 'sign-up never asked for a code')
+      .toEqual(['sendVerificationCode']);
+    // The code went out, so no link should have.
+    expect(authH.sentTo, 'sent a link as well as a code').toEqual([]);
+  });
+
+  it('SENDS THE LINK INSTEAD when there is no code service — the gate is a trap otherwise', async () => {
+    // The confirm-your-email screen holds every new account until the address is
+    // proved. If signing up never sends anything, that screen is a room with no
     // door: the person waits for a message that was never posted, and cannot
     // make the account again because the address is already taken.
-    render(<MemoryRouter><CreateAccount /></MemoryRouter>);
-    await act(async () => { fill(); });
-    await act(async () => {
-      screen.getByText('SUBMIT').closest('form')
-        .dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
-    });
+    authH.callableError = Object.assign(new Error('nope'), { code: 'functions/not-found' });
+    await signUp();
     expect(authH.created, 'the account was never created').toBeTruthy();
-    expect(authH.sentTo, 'no verification email was sent')
+    expect(authH.sentTo, 'no verification email was sent at all')
       .toEqual([GOOD.email]);
   });
 
   it('and lands on the screen that waits for it', async () => {
-    render(<MemoryRouter><CreateAccount /></MemoryRouter>);
-    await act(async () => { fill(); });
-    await act(async () => {
-      screen.getByText('SUBMIT').closest('form')
-        .dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
-    });
+    await signUp();
     expect(authH.navigated).toContain('/verify-email');
   });
 });

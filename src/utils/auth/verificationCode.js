@@ -15,11 +15,14 @@
  * works after, and switches over by itself with nothing to remember.
  *
  * `functions/not-found` and `unimplemented` are what a callable that does not
- * exist answers with; `internal` covers a project with no functions at all.
+ * exist answers with. `internal` is NOT one of those and used to be treated as
+ * one — see the BROKEN set below, which is the distinction between a code
+ * service that was never deployed and one that is deployed and failing.
  */
 import { getFunctions, httpsCallable } from 'firebase/functions';
 import { sendEmailVerification } from 'firebase/auth';
 import { app, auth } from '../../firebase';
+import { logClientError } from '../errorLog';
 
 /** Must match the region the functions are deployed to (functions/index.js). */
 const REGION = 'us-central1';
@@ -55,9 +58,33 @@ export const BY_LINK = 'link';
 const NOT_DEPLOYED = new Set([
   'functions/not-found',
   'functions/unimplemented',
-  'functions/internal',
   'functions/unavailable',
   'functions/permission-denied',
+]);
+
+/**
+ * ── DEPLOYED, AND BROKEN, WHICH IS NOT THE SAME THING ───────────────────────
+ *
+ * `internal` used to be on the list above, described as "covers a project with
+ * no functions at all". It does not. A callable that is not there answers
+ * `not-found`; `internal` is what a callable that RAN and THREW answers, and
+ * the browser is told nothing else on purpose — a stack trace handed to a
+ * client is an invitation.
+ *
+ * Conflating the two meant a code service that was failing — a bad SMTP
+ * password, a Firestore write refused, any unhandled throw — was silently
+ * indistinguishable from one that had never been deployed. It fell back to the
+ * link, signing up kept working, and NOTHING ANYWHERE SAID the code service was
+ * broken. That is the same shape as the daily-boxes bug: a failure handled so
+ * gracefully that nobody could find out it was happening.
+ *
+ * So these still fall back — somebody signing up must not be stranded because a
+ * mail server is down — but they are reported first, and land in the error
+ * panel as an unresolved fault like anything else.
+ */
+const BROKEN = new Set([
+  'functions/internal',
+  'functions/deadline-exceeded',
 ]);
 
 const callable = (name) => httpsCallable(getFunctions(app, REGION), name);
@@ -78,7 +105,11 @@ export async function sendVerification(user = auth.currentUser) {
     return { method: BY_CODE };
   } catch (e) {
     const code = e?.code || '';
-    if (!NOT_DEPLOYED.has(code)) {
+    if (BROKEN.has(code)) {
+      // Reported, then fallen back on. Both halves matter: the person gets in,
+      // and somebody finds out.
+      logClientError({ error: e, where: 'verify-code' });
+    } else if (!NOT_DEPLOYED.has(code)) {
       // The service is there and refused — a cooldown, an hourly cap, or a
       // genuine fault. Stay on the code screen and say so; falling back to a
       // link here would quietly change the rules mid-signup.
