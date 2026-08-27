@@ -655,10 +655,19 @@ at the same moment as whatever fix is waiting to go out.
   436 rules tests   against the emulator      npm run test:rules
 ```
 
-Both run on every push and every pull request, alongside a third job that loads
-the real build in a real browser — see
-[`.github/workflows/ci.yml`](.github/workflows/ci.yml). Three separate jobs, so a
-red build says which of the three broke without opening the logs.
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) has three jobs, kept
+separate so a red build says which one broke without opening the logs.
+
+**Lint, the unit suite and the browser check run on every push and every pull
+request.** The rules job runs **on pull requests only**, and that is deliberate
+rather than a gap: `deploy-firestore-rules.yml` runs the same tests before it
+publishes, so on a push to `main` that touches `firestore.rules` they would run
+twice, and on a push that does not touch it they would be re-proving a ruleset
+that has not changed. Actions minutes on a private repository are finite, and
+this workflow doubling the other one is the kind of waste that ends with a queue
+and no runners exactly when a fix needs to go out. The drift checks that compare
+`firestore.rules` against the catalogues it has to agree with live in the unit
+suite, so they run every time regardless.
 
 A few conventions that the suite leans on hard:
 
