@@ -5,10 +5,11 @@ import reactRefresh from 'eslint-plugin-react-refresh'
 import { defineConfig, globalIgnores } from 'eslint/config'
 
 export default defineConfig([
-  // `dist-shots` is the screenshot harness's build output — same reason as
+  // `dist-shots` (the screenshot harness) and `dist-e2e` (the browser check's
+  // build of the real app) are build output — same reason as
   // `dist`. Linting a bundle reports several hundred problems about minified
   // code nobody wrote, which is enough to bury the ones that matter.
-  globalIgnores(['dist', 'dist-shots']),
+  globalIgnores(['dist', 'dist-shots', 'dist-e2e']),
   {
     files: ['**/*.{js,jsx}'],
     extends: [

@@ -3,6 +3,12 @@
  *
  * Screens read auth.currentUser to decide what to show; a null user sends most
  * of them to a sign-in redirect instead of the game.
+ *
+ * IT HAS TO EXPORT EVERYTHING THE APP IMPORTS, not just what it calls. Rollup
+ * resolves named imports at build time, so one missing export fails the whole
+ * build rather than the one screen that uses it — which is how the provider
+ * sign-in helpers turned up here: the screenshot harness never rendered them,
+ * and the e2e build, which is the real app, does.
  */
 const user = { uid: 'shot', displayName: 'You', email: 'you@example.com', isAnonymous: false };
 export const getAuth = () => ({ currentUser: user, onAuthStateChanged: (cb) => { cb(user); return () => {}; } });
@@ -17,3 +23,14 @@ export const updateProfile = () => Promise.resolve();
 export const sendPasswordResetEmail = () => Promise.resolve();
 export const confirmPasswordReset = () => Promise.resolve();
 export const verifyPasswordResetCode = () => Promise.resolve('you@example.com');
+
+// ── The provider sign-in path (src/utils/social/authProviders.js) ───────────
+export const OAuthProvider = class { constructor(id) { this.providerId = id; } };
+export const EmailAuthProvider = class {
+  static credential(email, password) { return { email, password }; }
+};
+export const signInWithRedirect = () => Promise.resolve();
+export const getRedirectResult = () => Promise.resolve(null);
+export const fetchSignInMethodsForEmail = () => Promise.resolve([]);
+export const reauthenticateWithCredential = () => Promise.resolve({ user });
+export const updatePassword = () => Promise.resolve();

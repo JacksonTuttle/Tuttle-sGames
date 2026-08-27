@@ -80,6 +80,25 @@ catch (e) {
 const counts = /Tests\s+(\d+) passed/.exec(testOut);
 console.log(counts ? `${counts[1]} tests passed` : testOut.split('\n').slice(-6).join('\n'));
 
+// ── 2a. The browser gate ────────────────────────────────────────────────────
+//
+// THE SUITE ABOVE CANNOT SEE A STYLESHEET. jsdom has no layout engine and loads
+// no CSS, so it was green while the friends screen went out with none of its
+// rules — twice, on consecutive days, both times found by the owner on a phone
+// rather than by anything here.
+//
+// This builds the real app with Firebase stubbed and loads every screen in a
+// 390px frame in headless Chromium: is anything wider than the screen, and did
+// the stylesheets arrive. It costs a couple of minutes and it is the only thing
+// standing between a CSS mistake and somebody's phone. CI runs it too, but CI
+// finishes after the deploy has already gone out.
+step('browser check');
+try {
+  run('node scripts/browser-check.mjs', { stdio: 'inherit' });
+} catch {
+  die('the browser check failed — see above. A screen is too wide, or its CSS did not load.');
+}
+
 // ── 2b. The lockfile gate ───────────────────────────────────────────────────
 //
 // WHY THIS IS A GATE AND NOT A LINT RULE. The rules workflow runs `npm ci`,

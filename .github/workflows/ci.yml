@@ -74,6 +74,38 @@ jobs:
       - name: Build
         run: npm run build
 
+  browser:
+    name: browser check (the real build, at 390px)
+    # ── THE ONLY JOB THAT LOADS A STYLESHEET ────────────────────────────────
+    #
+    # Two bugs reached a phone on consecutive days and neither was visible to
+    # anything above. The friends screen rendered with no CSS at all, because
+    # the shared button and list-row rules were in a game-only chunk; then, once
+    # that was fixed, it rendered with no page padding, because the padding was
+    # in another chunk. Six thousand unit tests were green through both — jsdom
+    # has no layout engine and loads no stylesheets, so it cannot see either.
+    #
+    # This builds the REAL app with Firebase stubbed, loads each screen in
+    # headless Chromium inside a 390px frame, and asks two questions: is
+    # anything wider than the screen, and did the stylesheets actually arrive.
+    # Both bugs fail it. See scripts/browser-check.mjs.
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - run: npm ci
+
+      # google-chrome is preinstalled on the ubuntu runner image; the script
+      # finds it, or any of the usual chromium paths, on its own.
+      - name: Browser check
+        run: node scripts/browser-check.mjs
+
   rules:
     name: security rules (emulator)
     # ── ON PULL REQUESTS ONLY, AND THAT IS NOT A GAP ────────────────────────

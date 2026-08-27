@@ -1,0 +1,194 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>probe</title>
+<!--
+  probe.html — loads one route of the real app at a real phone width and
+  measures what a browser actually did with it.
+
+  ── WHY AN IFRAME AND NOT JUST A NARROW WINDOW ─────────────────────────────
+
+  Headless Chromium clamps --window-size to a minimum width of 500px. Ask for
+  390 and you get a 390-wide SCREENSHOT of a 500-wide LAYOUT, which is worse
+  than useless here: the whole question is what happens at the width a phone
+  actually has, and 390 is the common one. An iframe gets its own viewport, so
+  vw units and media queries inside it resolve against 390 for real.
+
+  ── AND WHY THE ANSWER COMES BACK IN THE DOM ───────────────────────────────
+
+  There is no Playwright or Puppeteer in this project and adding one to run a
+  handful of assertions is not worth the dependency. Chromium's own --dump-dom
+  prints the final DOM, so results are written into <pre id="out"> and the
+  calling script reads them out of that. Same-origin, so reaching into the
+  frame to measure is allowed.
+
+  ── IT WAITS FOR THE APP RATHER THAN GUESSING A DELAY ──────────────────────
+
+  The first version measured after a fixed setTimeout and reported an empty
+  page. --virtual-time-budget fast-forwards timers, so a "6 second" wait can
+  elapse long before a lazily-imported route chunk has been fetched, parsed and
+  rendered. So it polls for the app actually being on screen and measures the
+  moment it is, with the timeout as a deadline rather than as the plan.
+-->
+<style>
+  html, body { margin: 0; background: #111; }
+  iframe { width: 390px; height: 844px; border: 0; display: block; }
+  pre { color: #eee; font: 12px monospace; white-space: pre-wrap; }
+</style>
+<iframe id="frame"></iframe>
+<pre id="out">PENDING</pre>
+<script>
+  const params = new URLSearchParams(location.search);
+  const route = params.get('r') || '/home';
+  // Sentinels: [cssSelector, styleProperty, "the value that means it is missing"].
+  const sentinels = JSON.parse(params.get('s') || '[]');
+  const deadlineMs = Number(params.get('t') || 8000);
+
+  const frame = document.getElementById('frame');
+  const errors = [];
+  frame.src = './index.html#' + route;
+
+  const done = (result) => {
+    document.getElementById('out').textContent =
+      'RESULT' + JSON.stringify(result) + 'ENDRESULT';
+  };
+
+  /**
+   * A real screen is on screen, and the app's own CSS has arrived.
+   *
+   * The bar is twenty characters rather than "any text at all", because the
+   * route-level Suspense fallback renders the word "Loading." while a lazy
+   * chunk is still coming. At a three-character bar this measured that
+   * fallback and then reported the page's own classes as missing — the chunk
+   * had not mounted yet, so of course they were.
+   */
+  function rendered(d) {
+    if (!d || !d.body) return false;
+    const text = (d.body.textContent || '').trim();
+    return text.length > 20 && d.styleSheets.length > 0;
+  }
+
+  /**
+   * Buttons to press once the app is up, by visible label, pipe-separated.
+   *
+   * Some screens are behind a tap rather than behind a URL: Friends is a tab on
+   * /home, and /home opens on a Daily Bonus modal that covers everything. A
+   * real <button> is found by its text and given a real click, so whatever the
+   * app does in response is whatever it does for a player — nothing here
+   * reaches inside a component to set state.
+   */
+  const clicks = (params.get('go') || '').split('|').map(s => s.trim()).filter(Boolean);
+  let clickIndex = 0;
+
+  /** Presses the next wanted button if it is on screen. True when all are done. */
+  function pressed(d) {
+    while (clickIndex < clicks.length) {
+      const want = clicks[clickIndex].toLowerCase();
+      const btn = [...d.querySelectorAll('button')].find(
+        b => (b.textContent || '').toLowerCase().includes(want) && !b.disabled);
+      if (!btn) return false;          // not there yet — try again next tick
+      btn.click();
+      clickIndex += 1;
+      return false;                    // let the click render before the next
+    }
+    return true;
+  }
+
+  const started = Date.now();
+  let capturedErrors = false;
+  // ~1.5s of ticks after the last tap, for the next screen's chunk to arrive.
+  let settleTicks = clicks.length ? 15 : 0;
+
+  function tick() {
+    let d, w;
+    try { d = frame.contentDocument; w = frame.contentWindow; }
+    catch (e) { return done({ route, ok: false, error: 'cannot reach the frame: ' + e.message }); }
+
+    // Listen inside the frame once it exists — a route that throws while
+    // rendering is the most useful thing this can report.
+    if (w && !capturedErrors) {
+      capturedErrors = true;
+      w.addEventListener('error', (e) => errors.push(String(e.message)));
+      w.addEventListener('unhandledrejection', (e) => errors.push('unhandled: ' + String(e.reason)));
+    }
+
+    const out = Date.now() - started > deadlineMs;
+    if (!out && !rendered(d)) return setTimeout(tick, 100);
+    // Rendered — now work through the taps before measuring anything.
+    if (!out && !pressed(d)) return setTimeout(tick, 100);
+    // AND THEN LET THE TAP LAND. A tab switch loads another lazy chunk, so
+    // measuring on the very next tick measures the screen being left, not the
+    // one being opened — the first version reported the Friends sentinels as
+    // "not on this screen" while sitting on the Games tab.
+    if (!out && settleTicks-- > 0) return setTimeout(tick, 100);
+
+    try {
+      const de = d.documentElement;
+
+      // ── OVERFLOW IS MEASURED PER ELEMENT, NOT JUST ON THE DOCUMENT ───────
+      //
+      // The first version compared documentElement.scrollWidth to clientWidth
+      // and would have MISSED the bug it was written for. The page container
+      // has `overflow-y: auto`, and CSS says an element with one axis not
+      // `visible` computes the other axis to `auto` — so content wider than
+      // that container scrolls INSIDE it and the document never grows at all.
+      // Deliberately making the tab row 620px wide in a 390px viewport was
+      // reported as "no overflow", which is when this was rewritten.
+      //
+      // So every element is asked whether its own content is wider than its
+      // own box. That catches both the page running off the side and a row
+      // quietly clipping half of itself.
+      const culprits = [];
+      for (const el of d.querySelectorAll('body *, body')) {
+        const over = el.scrollWidth - el.clientWidth;
+        if (over <= 1 || el.clientWidth === 0) continue;
+        const cls = el.className && el.className.baseVal !== undefined
+          ? el.className.baseVal : String(el.className || '');
+        culprits.push({
+          tag: el.tagName.toLowerCase(),
+          cls: cls.slice(0, 70),
+          over: Math.round(over),
+          width: Math.round(el.clientWidth),
+          // How this element handles the overflow decides whether it is a bug.
+          // `hidden`/`clip` is a deliberate crop — a decorative flourish drawn
+          // past the corner of a card is meant to be cut off. `visible` spills
+          // into the layout, and `auto`/`scroll` means a sideways scrollbar on
+          // a phone, which is the shape of the report this was written for.
+          ox: w.getComputedStyle(el).overflowX,
+        });
+      }
+      culprits.sort((a, b) => b.over - a.over);
+      const overflow = Math.max(
+        Math.round(de.scrollWidth - de.clientWidth),
+        culprits.length ? culprits[0].over : 0,
+      );
+
+      const styles = sentinels.map(([sel, prop, forbidden]) => {
+        const el = d.querySelector(sel);
+        if (!el) return { sel, prop, found: false };
+        return { sel, prop, found: true, value: w.getComputedStyle(el)[prop], forbidden };
+      });
+
+      done({
+        route,
+        ok: true,
+        timedOut: out,
+        viewport: de.clientWidth,
+        sheets: d.styleSheets.length,
+        overflow,
+        culprits: culprits.slice(0, 6),
+        styles,
+        errors: errors.slice(0, 4),
+        // What was on screen to press. When a `go` label does not match, this
+        // is the difference between "which button?" and reading the source.
+        buttons: [...d.querySelectorAll('button')]
+          .map(b => (b.textContent || '').trim().slice(0, 24)).slice(0, 14),
+        clicked: clickIndex,
+        bodyText: (d.body.textContent || '').trim().slice(0, 140),
+      });
+    } catch (e) {
+      done({ route, ok: false, error: String((e && e.message) || e), errors });
+    }
+  }
+
+  setTimeout(tick, 150);
+</script>

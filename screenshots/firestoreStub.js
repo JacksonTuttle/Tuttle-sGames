@@ -51,7 +51,28 @@ function seededTable() {
 const wantBetting = typeof window !== 'undefined'
   && new URLSearchParams(window.location.search).get('s') === 'blackjackbet';
 
-const SEEDED = { 'blackjackTables/main': wantBetting ? bettingTable : seededTable };
+/**
+ * EVERY GAME TURNED ON.
+ *
+ * GameGate guards each game's routes and defaults every game to 'test-admin'
+ * — hidden from non-admins — whenever it cannot read appConfig/games. Against
+ * a stub with no documents that is exactly what happens, so every game route
+ * bounced straight to /home and the browser check was measuring the games
+ * page over and over while believing it was looking at Blackjack.
+ *
+ * appConfig/roles is seeded too, as an empty beta list. GameGate waits for
+ * BOTH answers before deciding, and "no document" is a real answer here.
+ */
+const ALL_GAMES_ENABLED = () => Object.fromEntries(
+  ['blackjack', 'dailyGolf', 'dailyRacer', 'craps', 'grandPrix', 'roulette',
+    'slots', 'dailyWordHunt', 'turtleTycoon', 'turtleWarfare'].map(g => [g, 'enabled']),
+);
+
+const SEEDED = {
+  'blackjackTables/main': wantBetting ? bettingTable : seededTable,
+  'appConfig/games': ALL_GAMES_ENABLED,
+  'appConfig/roles': () => ({ betaEmails: [] }),
+};
 
 const snapFor = (path) => {
   const build = SEEDED[path];
@@ -59,18 +80,38 @@ const snapFor = (path) => {
   return { exists: () => !!data, data: () => data, id: path.split('/').pop() };
 };
 
-export const doc = (_db, ...parts) => ({ _path: parts.join('/') });
-export const collection = (_db, ...parts) => ({ _path: parts.join('/') });
+/**
+ * A DOC REF AND A COLLECTION REF ARE DIFFERENT THINGS, AND onSnapshot HAS TO
+ * KNOW WHICH IT WAS HANDED.
+ *
+ * Both used to be `{ _path }`, and onSnapshot answered every one of them with a
+ * document snapshot — `{ exists, data, id }`, with no `.docs`. Any listener on
+ * a COLLECTION then did `snap.docs.map(...)` on undefined and threw, which took
+ * the whole app down at startup with "Cannot read properties of undefined
+ * (reading 'map')" and a blank page.
+ *
+ * The screenshot harness never noticed because the only thing it reads is one
+ * Blackjack document. The e2e build renders the real app, where the first thing
+ * that happens after sign-in is a handful of collection listeners.
+ */
+export const doc = (_db, ...parts) => ({ _path: parts.join('/'), _kind: 'doc' });
+export const collection = (_db, ...parts) => ({ _path: parts.join('/'), _kind: 'collection' });
+
+/** An empty result set, shaped the way Firestore shapes one. */
+const emptyQuerySnap = () => ({ docs: [], empty: true, size: 0, forEach: () => {} });
 
 export const onSnapshot = (ref, next) => {
   const cb = typeof next === 'function' ? next : next?.next;
+  const snap = ref?._kind === 'collection' || !ref?._path
+    ? emptyQuerySnap()
+    : snapFor(ref._path);
   // Asynchronously, like the real thing — a component that setStates from a
   // snapshot must not be asked to do it during its own render.
-  setTimeout(() => cb?.(ref?._path ? snapFor(ref._path) : { docs: [], empty: true }), 0);
+  setTimeout(() => cb?.(snap), 0);
   return () => {};
 };
 export const getDoc = (ref) => Promise.resolve(snapFor(ref?._path || ''));
-export const getDocs = () => Promise.resolve({ docs: [], empty: true, forEach: () => {} });
+export const getDocs = () => Promise.resolve(emptyQuerySnap());
 
 // Writes go nowhere. The harness photographs screens; it never changes one.
 const nothing = () => Promise.resolve();
@@ -85,6 +126,8 @@ export const increment = (n) => n;
 export const arrayUnion = (...v) => v;
 export const arrayRemove = (...v) => v;
 export const deleteField = () => undefined;
+// query() must carry the ref's kind through, or a query on a collection
+// comes back looking like a document listener again.
 export const query = (r) => r;
 export const where = () => ({});
 export const orderBy = () => ({});
