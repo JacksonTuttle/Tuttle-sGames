@@ -15,19 +15,25 @@
 #      on Spark at all. Blaze is pay-as-you-go with a free tier that a family
 #      games app will not come close to using, but it needs a card on file.
 #
-#   2. Three secrets, set once, stored in Google Secret Manager:
+#   2. Three REPOSITORY SECRETS — Settings -> Secrets and variables -> Actions:
 #
-#        firebase functions:secrets:set SMTP_HOST      # e.g. smtp.gmail.com
-#        firebase functions:secrets:set SMTP_USER      # the sending address
-#        firebase functions:secrets:set SMTP_PASSWORD  # an APP password
+#        SMTP_HOST      e.g. smtp.gmail.com
+#        SMTP_USER      the sending address
+#        SMTP_PASSWORD  an APP password, not the account password
 #
-#      For Gmail that is an app password from the Google account's security
-#      page, not the account password — Google refuses plain SMTP logins.
+#      For Gmail that means turning on 2-Step Verification first, then
+#      generating an app password; Google refuses plain SMTP logins outright.
+#
+#      The documented Firebase way is three `firebase functions:secrets:set`
+#      commands in a terminal. These are GitHub secrets instead because this
+#      project is run from a phone, and the step below carries them into Google
+#      Secret Manager where the functions actually read them.
 #
 #   3. The FIREBASE_SERVICE_ACCOUNT already used by the rules workflow needs
-#      the Cloud Functions Admin and Service Account User roles as well. A key
-#      that can deploy rules cannot necessarily deploy functions, and the error
-#      when it cannot is a permission denial that names neither.
+#      more roles than deploying rules took: Cloud Functions Admin, Service
+#      Account User, and Secret Manager Admin for the step below. A key that
+#      can deploy rules cannot necessarily deploy functions, and the error when
+#      it cannot is a permission denial that names neither.
 #
 # ── UNTIL THEN, NOTHING BREAKS ──────────────────────────────────────────────
 #
@@ -89,6 +95,54 @@ jobs:
       - name: The entry point loads
         working-directory: functions
         run: node --input-type=module -e "await import('./index.js'); console.log('index.js loaded')"
+
+      # ── THE SMTP CREDENTIALS, PUT WHERE THE FUNCTIONS CAN READ THEM ────────
+      #
+      # A deploy of a function that declares defineSecret FAILS if the secret
+      # does not already exist in Google Secret Manager, so this has to happen
+      # first.
+      #
+      # WHY THIS RUNS HERE RATHER THAN BEING TYPED ONCE. The documented way is
+      # three `firebase functions:secrets:set` commands, which needs a terminal
+      # with firebase-tools logged in — and the person who runs this project
+      # does so from a phone. Adding them as GitHub secrets is a web form; this
+      # step carries them the rest of the way.
+      #
+      # They are only ever written, never read back: `secrets:set` takes the
+      # value on stdin, the temp file is inside $RUNNER_TEMP which is destroyed
+      # with the runner, and GitHub masks the values in any log output.
+      - name: Put the SMTP credentials in Secret Manager
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          SMTP_HOST: ${{ secrets.SMTP_HOST }}
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+        run: |
+          set -euo pipefail
+
+          if [ -z "${SMTP_HOST:-}" ] || [ -z "${SMTP_USER:-}" ] || [ -z "${SMTP_PASSWORD:-}" ]; then
+            echo "::error::SMTP_HOST, SMTP_USER and SMTP_PASSWORD must all be set as repository secrets. Without them the deploy would fail asking for them interactively, which no runner can answer."
+            exit 1
+          fi
+
+          key="$RUNNER_TEMP/firebase-service-account.json"
+          printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$key"
+          export GOOGLE_APPLICATION_CREDENTIALS="$key"
+
+          for name in SMTP_HOST SMTP_USER SMTP_PASSWORD; do
+            value_file="$RUNNER_TEMP/$name.txt"
+            # No trailing newline: a newline inside an SMTP password or hostname
+            # is invisible in every UI and breaks the login with an error that
+            # blames the credentials rather than the whitespace.
+            printf '%s' "${!name}" > "$value_file"
+            npx --yes firebase-tools@15 functions:secrets:set "$name" \
+              --project tuttlesgames-3233e \
+              --data-file "$value_file" \
+              --force
+            rm -f "$value_file"
+          done
+
+          rm -f "$key"
 
       - name: Deploy
         env:

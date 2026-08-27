@@ -500,8 +500,12 @@ arithmetic in `src/__tests__/utils/verificationCodes.test.js`.
 and falls back to Firebase's link email, so signing up works before the
 functions are deployed, works after, and switches over by itself. Turning it on
 needs three things that cannot live in a repository: the Blaze plan, three SMTP
-secrets, and the repository variable `FUNCTIONS_ENABLED` set to `true`. They are
-listed at the top of `.github/workflows/deploy-functions.yml`.
+credentials, and the repository variable `FUNCTIONS_ENABLED` set to `true`. All
+of it is done through web forms rather than a terminal — the credentials go in
+as repository *secrets* and the deploy workflow carries them into Google Secret
+Manager, because the documented `firebase functions:secrets:set` route needs a
+logged-in CLI and this project is run from a phone. The full list is at the top
+of `.github/workflows/deploy-functions.yml`.
 
 ### One thing only the owner can set
 
