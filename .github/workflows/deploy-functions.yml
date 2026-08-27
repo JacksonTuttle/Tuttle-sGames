@@ -117,11 +117,34 @@ jobs:
           SMTP_HOST: ${{ secrets.SMTP_HOST }}
           SMTP_USER: ${{ secrets.SMTP_USER }}
           SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+          # THE NAMES OF EVERY SECRET THIS JOB CAN SEE, and nothing else.
+          #
+          # Two runs were spent on "SMTP_PASSWORD is empty" without being able
+          # to tell WHICH of the four things had gone wrong: a misspelt name, a
+          # value saved on the Variables tab instead of the Secrets one, an
+          # Environment secret (which needs `environment:` on the job before it
+          # is visible at all), or the Dependabot tab. All four look identical
+          # from in here — the expression just expands to nothing.
+          #
+          # toJSON(secrets) is a map of NAME to value, and GitHub masks every
+          # secret value in log output, so what prints is the list of names with
+          # *** where each value would be. That is exactly the missing fact and
+          # none of the secret ones. Printed only when the check below has
+          # already failed, so a normal run logs nothing.
+          SECRET_NAMES: ${{ toJSON(secrets) }}
         run: |
           set -euo pipefail
 
-          if [ -z "${SMTP_HOST:-}" ] || [ -z "${SMTP_USER:-}" ] || [ -z "${SMTP_PASSWORD:-}" ]; then
-            echo "::error::SMTP_HOST, SMTP_USER and SMTP_PASSWORD must all be set as repository secrets. Without them the deploy would fail asking for them interactively, which no runner can answer."
+          missing=""
+          for name in SMTP_HOST SMTP_USER SMTP_PASSWORD; do
+            [ -n "${!name:-}" ] || missing="$missing $name"
+          done
+
+          if [ -n "$missing" ]; then
+            echo "These repository secrets are missing or empty:$missing"
+            echo "GitHub is supplying this job the following secret names:"
+            printf '%s\n' "$SECRET_NAMES"
+            echo "::error::Missing repository secret(s):$missing — add them under Settings -> Secrets and variables -> Actions, on the *Secrets* tab, as *Repository secrets*. Without them the deploy would fail asking for them interactively, which no runner can answer."
             exit 1
           fi
 
