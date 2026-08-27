@@ -10,7 +10,8 @@
  * The WebGL context budget below is shared across every caller, which is the
  * whole reason this is one module rather than a copy per page.
  */
-import { lazy, Suspense } from 'react';
+import { Suspense } from 'react';
+import { lazyRoute } from '../utils/lazyRoute';
 import { TRAIL_PREVIEW } from '../pages/games/dailyGolf/scene/trailColors';
 import { CARD_BACK_CLASSES } from './cardBacks';
 import { boardFor } from '../pages/games/wordHunt/utils/boards';
@@ -23,7 +24,7 @@ import '../pages/ShopPage.css';
  * The WebGL previews, fetched only when one is actually on screen — see
  * ItemPreview3D.jsx for why they are not in this file.
  */
-const Preview3D = lazy(() => import('./ItemPreview3D'));
+const Preview3D = lazyRoute(() => import('./ItemPreview3D'));
 
 /**
  * A 3D preview with the item's own emoji standing in until it arrives.

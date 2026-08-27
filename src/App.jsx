@@ -1,4 +1,5 @@
-import { lazy, Suspense, useEffect } from "react";
+import { Suspense, useEffect } from "react";
+import { lazyRoute } from "./utils/lazyRoute";
 import { HashRouter as Router, Routes, Route } from "react-router-dom";
 import { onAuthStateChanged } from "firebase/auth";
 import { auth } from "./firebase";
@@ -60,53 +61,53 @@ function RouteLoading() {
  * chunk fetched the first time any of the three is opened, not three times and
  * not on the login screen.
  */
-const CreateAccount = lazy(() => import("./pages/auth/CreateAccount"));
-const ForgotPassword = lazy(() => import("./pages/auth/ForgotPassword"));
-const ResetPassword = lazy(() => import("./pages/auth/Resetpassword"));
-const EditProfile = lazy(() => import("./pages/auth/EditProfile"));
-const MyStatsPage = lazy(() => import("./pages/MyStatsPage"));
+const CreateAccount = lazyRoute(() => import("./pages/auth/CreateAccount"));
+const ForgotPassword = lazyRoute(() => import("./pages/auth/ForgotPassword"));
+const ResetPassword = lazyRoute(() => import("./pages/auth/Resetpassword"));
+const EditProfile = lazyRoute(() => import("./pages/auth/EditProfile"));
+const MyStatsPage = lazyRoute(() => import("./pages/MyStatsPage"));
 // The legal pages. Reachable WITHOUT an account on purpose: somebody deciding
 // whether to sign up is exactly the person who needs to read them, and an app
 // store reviewer needs to reach them without one too.
-const VerifyEmail = lazy(() => import("./pages/auth/VerifyEmail"));
-const Terms = lazy(() => import("./pages/legal/Terms"));
-const PrivacyPolicy = lazy(() => import("./pages/legal/PrivacyPolicy"));
-const AddFriendPage = lazy(() => import("./pages/AddFriendPage"));
-const JoinByLinkPage = lazy(() => import("./pages/JoinByLinkPage"));
-const GolfHowToPlay = lazy(() => import("./pages/games/golf/GolfHowToPlay"));
-const GolfAIGame = lazy(() => import("./pages/games/golf/GolfAIGame"));
-const GolfHostGame = lazy(() => import("./pages/games/golf/GolfHostGame"));
-const GolfJoinGame = lazy(() => import("./pages/games/golf/GolfJoinGame"));
-const GolfLobby = lazy(() => import("./pages/games/golf/GolfLobby"));
-const GolfMultiplayerGame = lazy(() => import("./pages/games/golf/GolfMultiplayerGame"));
-const FiveCrownsHowToPlay = lazy(() => import("./pages/games/fivecrowns/FiveCrownsHowToPlay"));
-const FiveCrownsAIGame = lazy(() => import("./pages/games/fivecrowns/FiveCrownsAIGame"));
-const FiveCrownsHostGame = lazy(() => import("./pages/games/fivecrowns/FiveCrownsHostGame"));
-const FiveCrownsJoinGame = lazy(() => import("./pages/games/fivecrowns/FiveCrownsJoinGame"));
-const FiveCrownsLobby = lazy(() => import("./pages/games/fivecrowns/FiveCrownsLobby"));
-const FiveCrownsMultiplayerGame = lazy(() => import("./pages/games/fivecrowns/FiveCrownsMultiplayerGame"));
-const BlackjackTable = lazy(() => import("./pages/games/blackjack/BlackjackTable"));
-const BlackjackHowToPlay = lazy(() => import("./pages/games/blackjack/BlackjackHowToPlay"));
-const CrapsGame = lazy(() => import("./pages/games/craps/CrapsGame"));
-const CrapsHowToPlay = lazy(() => import("./pages/games/craps/CrapsHowToPlay"));
-const RouletteGame = lazy(() => import("./pages/games/roulette/RouletteGame"));
-const RouletteHowToPlay = lazy(() => import("./pages/games/roulette/RouletteHowToPlay"));
-const SlotsGame = lazy(() => import("./pages/games/slots/SlotsGame"));
-const SlotsHowToPlay = lazy(() => import("./pages/games/slots/SlotsHowToPlay"));
-const DailyGolfGame = lazy(() => import("./pages/games/dailyGolf/DailyGolfGame"));
-const TurtleTycoonGame = lazy(() => import("./pages/games/turtle/TurtleTycoonGame"));
-const TurtleWarfareGame = lazy(() => import("./pages/games/warfare/TurtleWarfareGame"));
-const WarfareHowToPlay = lazy(() => import("./pages/games/warfare/WarfareHowToPlay"));
-const WeeklyGolfGame = lazy(() => import("./pages/games/dailyGolf/WeeklyGolfGame"));
-const GolfTournamentGame = lazy(() => import("./pages/games/dailyGolf/GolfTournamentGame"));
-const DailyRacerGame = lazy(() => import("./pages/games/dailyRacer/DailyRacerGame"));
-const WordHuntGame = lazy(() => import("./pages/games/wordHunt/WordHuntGame"));
-const GrandPrixHostGame = lazy(() => import("./pages/games/grandPrix/GrandPrixHostGame"));
-const GrandPrixJoinGame = lazy(() => import("./pages/games/grandPrix/GrandPrixJoinGame"));
-const GrandPrixLobby = lazy(() => import("./pages/games/grandPrix/GrandPrixLobby"));
-const GrandPrixRace = lazy(() => import("./pages/games/grandPrix/GrandPrixRace"));
-const GrandPrixAIGame = lazy(() => import("./pages/games/grandPrix/GrandPrixAIGame"));
-const GrandPrixHowToPlay = lazy(() => import("./pages/games/grandPrix/GrandPrixHowToPlay"));
+const VerifyEmail = lazyRoute(() => import("./pages/auth/VerifyEmail"));
+const Terms = lazyRoute(() => import("./pages/legal/Terms"));
+const PrivacyPolicy = lazyRoute(() => import("./pages/legal/PrivacyPolicy"));
+const AddFriendPage = lazyRoute(() => import("./pages/AddFriendPage"));
+const JoinByLinkPage = lazyRoute(() => import("./pages/JoinByLinkPage"));
+const GolfHowToPlay = lazyRoute(() => import("./pages/games/golf/GolfHowToPlay"));
+const GolfAIGame = lazyRoute(() => import("./pages/games/golf/GolfAIGame"));
+const GolfHostGame = lazyRoute(() => import("./pages/games/golf/GolfHostGame"));
+const GolfJoinGame = lazyRoute(() => import("./pages/games/golf/GolfJoinGame"));
+const GolfLobby = lazyRoute(() => import("./pages/games/golf/GolfLobby"));
+const GolfMultiplayerGame = lazyRoute(() => import("./pages/games/golf/GolfMultiplayerGame"));
+const FiveCrownsHowToPlay = lazyRoute(() => import("./pages/games/fivecrowns/FiveCrownsHowToPlay"));
+const FiveCrownsAIGame = lazyRoute(() => import("./pages/games/fivecrowns/FiveCrownsAIGame"));
+const FiveCrownsHostGame = lazyRoute(() => import("./pages/games/fivecrowns/FiveCrownsHostGame"));
+const FiveCrownsJoinGame = lazyRoute(() => import("./pages/games/fivecrowns/FiveCrownsJoinGame"));
+const FiveCrownsLobby = lazyRoute(() => import("./pages/games/fivecrowns/FiveCrownsLobby"));
+const FiveCrownsMultiplayerGame = lazyRoute(() => import("./pages/games/fivecrowns/FiveCrownsMultiplayerGame"));
+const BlackjackTable = lazyRoute(() => import("./pages/games/blackjack/BlackjackTable"));
+const BlackjackHowToPlay = lazyRoute(() => import("./pages/games/blackjack/BlackjackHowToPlay"));
+const CrapsGame = lazyRoute(() => import("./pages/games/craps/CrapsGame"));
+const CrapsHowToPlay = lazyRoute(() => import("./pages/games/craps/CrapsHowToPlay"));
+const RouletteGame = lazyRoute(() => import("./pages/games/roulette/RouletteGame"));
+const RouletteHowToPlay = lazyRoute(() => import("./pages/games/roulette/RouletteHowToPlay"));
+const SlotsGame = lazyRoute(() => import("./pages/games/slots/SlotsGame"));
+const SlotsHowToPlay = lazyRoute(() => import("./pages/games/slots/SlotsHowToPlay"));
+const DailyGolfGame = lazyRoute(() => import("./pages/games/dailyGolf/DailyGolfGame"));
+const TurtleTycoonGame = lazyRoute(() => import("./pages/games/turtle/TurtleTycoonGame"));
+const TurtleWarfareGame = lazyRoute(() => import("./pages/games/warfare/TurtleWarfareGame"));
+const WarfareHowToPlay = lazyRoute(() => import("./pages/games/warfare/WarfareHowToPlay"));
+const WeeklyGolfGame = lazyRoute(() => import("./pages/games/dailyGolf/WeeklyGolfGame"));
+const GolfTournamentGame = lazyRoute(() => import("./pages/games/dailyGolf/GolfTournamentGame"));
+const DailyRacerGame = lazyRoute(() => import("./pages/games/dailyRacer/DailyRacerGame"));
+const WordHuntGame = lazyRoute(() => import("./pages/games/wordHunt/WordHuntGame"));
+const GrandPrixHostGame = lazyRoute(() => import("./pages/games/grandPrix/GrandPrixHostGame"));
+const GrandPrixJoinGame = lazyRoute(() => import("./pages/games/grandPrix/GrandPrixJoinGame"));
+const GrandPrixLobby = lazyRoute(() => import("./pages/games/grandPrix/GrandPrixLobby"));
+const GrandPrixRace = lazyRoute(() => import("./pages/games/grandPrix/GrandPrixRace"));
+const GrandPrixAIGame = lazyRoute(() => import("./pages/games/grandPrix/GrandPrixAIGame"));
+const GrandPrixHowToPlay = lazyRoute(() => import("./pages/games/grandPrix/GrandPrixHowToPlay"));
 
 export default function App() {
   usePlaytimeTracker();

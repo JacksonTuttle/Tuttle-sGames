@@ -1,4 +1,5 @@
-import { lazy, Suspense, useState, useMemo, useEffect, useRef } from "react";
+import { Suspense, useState, useMemo, useEffect, useRef } from "react";
+import { lazyRoute } from "../utils/lazyRoute";
 import { useNavigate } from "react-router-dom";
 import { doc, getDoc } from "firebase/firestore";
 import { db, auth } from "../firebase";
@@ -32,9 +33,9 @@ import "./css/HomePage.css";
  * GamesPage stays eager: it is the tab Home opens on, so deferring it would
  * trade a render for a round trip and show a spinner where the menu goes.
  */
-const FriendsPage = lazy(() => import("./FriendsPage"));
-const ShopPage = lazy(() => import("./ShopPage"));
-const SettingsPage = lazy(() => import("./SettingsPage"));
+const FriendsPage = lazyRoute(() => import("./FriendsPage"));
+const ShopPage = lazyRoute(() => import("./ShopPage"));
+const SettingsPage = lazyRoute(() => import("./SettingsPage"));
 
 // How often to refresh the global "last seen" timestamp while the app is open.
 // Friends only need a rough sense of "online now" vs "last seen X ago", so this
