@@ -24,3 +24,4 @@ dist-ssr
 *.sw?
 dist-shots
 dist-e2e
+functions/node_modules

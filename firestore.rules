@@ -3299,6 +3299,20 @@ service cloud.firestore {
     }
 
     // ── FRIENDS / SOCIAL ───────────────────────────────────────────────────────
+    // ── THE PENDING EMAIL CODES ──────────────────────────────────────────────
+    //
+    // SHUT TO EVERY CLIENT, INCLUDING THE PERSON THE CODE BELONGS TO. That is
+    // not caution, it is the entire mechanism: the code is checked by a Cloud
+    // Function using the Admin SDK, which bypasses these rules. If the browser
+    // could read this document it could read the code out of it and type it
+    // back, and a code the recipient already has verifies nothing at all.
+    //
+    // Not even admins. An admin has no reason to read somebody's live code, and
+    // an exception here would be the one hole worth finding.
+    match /emailCodes/{uid} {
+      allow read, write: if false;
+    }
+
     match /friendCodes/{code} {
       allow read: if request.auth != null;
       allow create: if request.auth != null && request.auth.uid == request.resource.data.uid;

@@ -1,0 +1,115 @@
+# Deploys the Cloud Functions, and only when they change.
+#
+# ── WHAT IS IN functions/ AND WHY ───────────────────────────────────────────
+#
+# Two callables that send and check the six-digit email confirmation code. They
+# exist because Firebase's own verification mail carries a LINK and nothing
+# else — its templates substitute %LINK%, %EMAIL%, %DISPLAY_NAME% and
+# %APP_NAME%, with no way to put six digits of our own in — so the mail has to
+# be ours, and once it is ours the code must be generated server-side or the
+# browser knows it and the whole thing is theatre. See functions/index.js.
+#
+# ── BEFORE THIS CAN WORK, THREE THINGS THAT ARE NOT IN THIS REPO ────────────
+#
+#   1. The project must be on the BLAZE plan. Cloud Functions are not available
+#      on Spark at all. Blaze is pay-as-you-go with a free tier that a family
+#      games app will not come close to using, but it needs a card on file.
+#
+#   2. Three secrets, set once, stored in Google Secret Manager:
+#
+#        firebase functions:secrets:set SMTP_HOST      # e.g. smtp.gmail.com
+#        firebase functions:secrets:set SMTP_USER      # the sending address
+#        firebase functions:secrets:set SMTP_PASSWORD  # an APP password
+#
+#      For Gmail that is an app password from the Google account's security
+#      page, not the account password — Google refuses plain SMTP logins.
+#
+#   3. The FIREBASE_SERVICE_ACCOUNT already used by the rules workflow needs
+#      the Cloud Functions Admin and Service Account User roles as well. A key
+#      that can deploy rules cannot necessarily deploy functions, and the error
+#      when it cannot is a permission denial that names neither.
+#
+# ── UNTIL THEN, NOTHING BREAKS ──────────────────────────────────────────────
+#
+# The app does not assume these exist. utils/auth/verificationCode.js treats
+# "no such function" as a normal answer and falls back to Firebase's link
+# email, so signing up works before this is deployed, works after, and switches
+# over on its own with nothing to remember.
+name: Deploy functions
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'functions/**'
+      - '.github/workflows/deploy-functions.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-functions
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    # ── OFF UNTIL SOMEBODY TURNS IT ON ──────────────────────────────────────
+    #
+    # Set the repository VARIABLE FUNCTIONS_ENABLED to "true" once the three
+    # things above are done (Settings -> Secrets and variables -> Actions ->
+    # Variables). Until then this job is skipped rather than run and failed.
+    #
+    # Skipped, not failing, on purpose: a workflow that is red for a reason
+    # nobody intends to fix teaches everybody to ignore a red workflow, and the
+    # badge for it sits at the top of the README. There is nothing wrong here
+    # while the functions are undeployed — the app falls back to the link email
+    # and works perfectly — so a red X would be reporting a problem that does
+    # not exist.
+    if: vars.FUNCTIONS_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      # The code-limit logic is tested by the main suite (it imports
+      # functions/lib/codes.js directly), and those tests run in ci.yml on
+      # every push. What is checked HERE is the part CI cannot see: that the
+      # functions' own dependencies install and the entry point actually loads.
+      # A missing export or a bad import in index.js is otherwise discovered by
+      # the deploy itself, half way through.
+      - name: Install function dependencies
+        working-directory: functions
+        run: npm install --no-audit --no-fund
+
+      - name: The entry point loads
+        working-directory: functions
+        run: node --input-type=module -e "await import('./index.js'); console.log('index.js loaded')"
+
+      - name: Deploy
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          set -euo pipefail
+
+          if [ -z "${FIREBASE_SERVICE_ACCOUNT:-}" ]; then
+            echo "::error::FIREBASE_SERVICE_ACCOUNT secret is not set — see the setup notes at the top of this workflow file."
+            exit 1
+          fi
+
+          # firebase-tools authenticates from a key FILE, so the secret has to
+          # be materialised. $RUNNER_TEMP is wiped when the runner is torn down.
+          key="$RUNNER_TEMP/firebase-service-account.json"
+          printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$key"
+          export GOOGLE_APPLICATION_CREDENTIALS="$key"
+
+          npx --yes firebase-tools@15 deploy \
+            --only functions \
+            --project tuttlesgames-3233e \
+            --non-interactive
+
+          rm -f "$key"

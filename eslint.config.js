@@ -9,7 +9,7 @@ export default defineConfig([
   // build of the real app) are build output — same reason as
   // `dist`. Linting a bundle reports several hundred problems about minified
   // code nobody wrote, which is enough to bury the ones that matter.
-  globalIgnores(['dist', 'dist-shots', 'dist-e2e']),
+  globalIgnores(['dist', 'dist-shots', 'dist-e2e', 'functions/node_modules']),
   {
     files: ['**/*.{js,jsx}'],
     extends: [

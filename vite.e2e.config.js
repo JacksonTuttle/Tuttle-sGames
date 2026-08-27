@@ -36,6 +36,7 @@ export default defineConfig({
       { find: 'firebase/firestore', replacement: path.resolve('screenshots/firestoreStub.js') },
       { find: 'firebase/app', replacement: path.resolve('screenshots/firebaseAppStub.js') },
       { find: 'firebase/auth', replacement: path.resolve('screenshots/firebaseAuthStub.js') },
+      { find: 'firebase/functions', replacement: path.resolve('screenshots/firebaseFunctionsStub.js') },
     ],
   },
   build: {

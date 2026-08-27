@@ -12,5 +12,5 @@
 const noop = () => {};
 export const db = {};
 export const auth = { currentUser: { uid: 'shot', displayName: 'Player' }, onAuthStateChanged: () => noop };
-export const app = {};
+export const app = {};   // exported by src/firebase.js for getFunctions(app)
 export default { db, auth, app };

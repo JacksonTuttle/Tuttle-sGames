@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { sendEmailVerification, signOut } from 'firebase/auth';
+import { signOut } from 'firebase/auth';
 import { auth } from '../../firebase';
+import { sendVerification, submitVerificationCode, BY_CODE } from '../../utils/auth/verificationCode';
 import AuthLayout from './AuthLayout';
 import styles from './Login.module.css';
 
@@ -37,6 +38,18 @@ export default function VerifyEmail() {
   const [error, setError] = useState('');
   const doneRef = useRef(false);
 
+  // WHICH PROOF THIS PROJECT CAN ACTUALLY ASK FOR.
+  //
+  // A typed code needs a Cloud Function; if none is deployed the app falls back
+  // to Firebase's own link email. Rather than guess, the screen asks — the
+  // first send reports which way it went, and the screen becomes that screen.
+  // Until it answers, neither the code box nor the link wording is shown: a
+  // form that changes shape a second after it renders is worse than one that
+  // takes a moment to arrive.
+  const [method, setMethod] = useState(null);
+  const [code, setCode] = useState('');
+  const [checking, setChecking] = useState(false);
+
   /** Ask Firebase whether the address has been confirmed since we last looked. */
   const recheck = useCallback(async (announce) => {
     const u = auth.currentUser;
@@ -61,6 +74,24 @@ export default function VerifyEmail() {
     return () => clearInterval(id);
   }, [recheck]);
 
+  // Ask once, on arrival, which kind of proof is available. CreateAccount has
+  // already sent the first one; this call is what tells the SCREEN which one it
+  // was, and it is why an already-sent code is answered with a cooldown rather
+  // than a second mail.
+  useEffect(() => {
+    let gone = false;
+    (async () => {
+      const res = await sendVerification();
+      if (gone) return;
+      setMethod(res.method);
+      if (res.alreadyVerified) { navigate('/home', { replace: true }); return; }
+      // A cooldown here is expected — the signup just sent one. Not an error.
+      if (res.error && !res.waitMs) setError(res.error);
+      if (res.method === BY_CODE) setCooldown(RESEND_COOLDOWN_S);
+    })();
+    return () => { gone = true; };
+  }, [navigate]);
+
   useEffect(() => {
     if (cooldown <= 0) return undefined;
     const id = setTimeout(() => setCooldown(c => c - 1), 1000);
@@ -73,16 +104,36 @@ export default function VerifyEmail() {
     setSending(true);
     setError('');
     setNote('');
-    try {
-      await sendEmailVerification(u);
-      setNote('Sent. It can take a minute, and it may land in spam.');
+    const res = await sendVerification(u);
+    setMethod(res.method);
+    if (res.error) {
+      setError(res.error);
+    } else {
+      setNote(res.method === BY_CODE
+        ? 'Sent. It can take a minute, and it may land in spam.'
+        : 'Link sent. It can take a minute, and it may land in spam.');
       setCooldown(RESEND_COOLDOWN_S);
-    } catch (e) {
-      setError(e?.code === 'auth/too-many-requests'
-        ? 'Too many requests just now. Wait a few minutes and try again.'
-        : 'Could not send it. Check your connection and try again.');
     }
     setSending(false);
+  };
+
+  const submit = async (e) => {
+    e?.preventDefault?.();
+    if (checking || code.trim().length !== 6) return;
+    setChecking(true);
+    setError('');
+    setNote('');
+    const res = await submitVerificationCode(code);
+    setChecking(false);
+    if (res.ok) {
+      doneRef.current = true;
+      navigate('/home', { replace: true });
+      return;
+    }
+    setError(res.error);
+    // A dead code is not worth retyping into. Clearing it stops somebody
+    // hammering the same six digits at a code that has expired or locked.
+    if (res.verdict === 'expired' || res.verdict === 'locked') setCode('');
   };
 
   const useAnotherAccount = async () => {
@@ -99,16 +150,45 @@ export default function VerifyEmail() {
         <h1 className={styles.title}>Confirm your email</h1>
 
         <p className={styles.guestHint}>
-          We sent a link to <strong>{user?.email || 'your email address'}</strong>.
-          Open it, and this page will let you straight in.
+          {method === BY_CODE
+            ? <>We sent a six-digit code to <strong>{user?.email || 'your email address'}</strong>.</>
+            : <>We sent a link to <strong>{user?.email || 'your email address'}</strong>.
+              Open it, and this page will let you straight in.</>}
         </p>
 
         {note && <p className={styles.successText}>{note}</p>}
         {error && <p className={styles.errorText}>{error}</p>}
 
-        <button className={styles.button} onClick={() => recheck(true)}>
-          I&rsquo;ve confirmed it
-        </button>
+        {method === BY_CODE ? (
+          <form onSubmit={submit}>
+            <input
+              className={styles.input}
+              value={code}
+              onChange={e => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+              placeholder="000000"
+              aria-label="Six-digit code"
+              /* inputMode numeric brings up the number pad rather than a full
+                 keyboard, and one-time-code lets a phone offer the code
+                 straight from the notification without opening the mail. */
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              maxLength={6}
+              style={{ textAlign: 'center', letterSpacing: '0.5em', fontSize: 22 }}
+            />
+            <button
+              className={styles.button}
+              type="submit"
+              disabled={checking || code.length !== 6}
+              style={{ opacity: checking || code.length !== 6 ? 0.5 : 1 }}
+            >
+              {checking ? 'Checking…' : 'Confirm'}
+            </button>
+          </form>
+        ) : (
+          <button className={styles.button} onClick={() => recheck(true)}>
+            I&rsquo;ve confirmed it
+          </button>
+        )}
 
         <button
           className={styles.button}

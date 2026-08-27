@@ -1,0 +1,100 @@
+/**
+ * verificationCode.js — asking the server for a code, and offering one back.
+ *
+ * ── IT FALLS BACK TO THE LINK, AND THAT IS THE IMPORTANT PART ───────────────
+ *
+ * The code flow needs a Cloud Function, which needs a billing plan, which is a
+ * thing a person does in a console on some particular afternoon. Shipping a
+ * screen that calls a function which is not deployed yet would break signing up
+ * for everybody in the meantime — a new account would sit on a screen asking
+ * for a code that nothing was ever going to send.
+ *
+ * So every call here is written to answer "the code service is not available"
+ * as a normal outcome rather than as an error, and the caller falls back to
+ * Firebase's own link email. The app works before the functions are deployed,
+ * works after, and switches over by itself with nothing to remember.
+ *
+ * `functions/not-found` and `unimplemented` are what a callable that does not
+ * exist answers with; `internal` covers a project with no functions at all.
+ */
+import { getFunctions, httpsCallable } from 'firebase/functions';
+import { sendEmailVerification } from 'firebase/auth';
+import { app, auth } from '../../firebase';
+
+/** Must match the region the functions are deployed to (functions/index.js). */
+const REGION = 'us-central1';
+
+/** How a caller should ask the person to prove the address. */
+export const BY_CODE = 'code';
+export const BY_LINK = 'link';
+
+/** Error codes that mean "there is no code service here", not "it said no". */
+const NOT_DEPLOYED = new Set([
+  'functions/not-found',
+  'functions/unimplemented',
+  'functions/internal',
+  'functions/unavailable',
+]);
+
+const callable = (name) => httpsCallable(getFunctions(app, REGION), name);
+
+/**
+ * Send whatever proof this project can send.
+ *
+ * @returns {Promise<{ method: 'code'|'link', error?: string, waitMs?: number }>}
+ *   `method` says which screen to show. An `error` alongside a method means the
+ *   send itself failed and can be retried — not that the method is unavailable.
+ */
+export async function sendVerification(user = auth.currentUser) {
+  if (!user) return { method: BY_LINK, error: 'Nobody is signed in.' };
+
+  try {
+    const res = await callable('sendVerificationCode')();
+    if (res?.data?.alreadyVerified) return { method: BY_CODE, alreadyVerified: true };
+    return { method: BY_CODE };
+  } catch (e) {
+    const code = e?.code || '';
+    if (!NOT_DEPLOYED.has(code)) {
+      // The service is there and refused — a cooldown, an hourly cap, or a
+      // genuine fault. Stay on the code screen and say so; falling back to a
+      // link here would quietly change the rules mid-signup.
+      return {
+        method: BY_CODE,
+        error: e?.message || 'Could not send a code just now.',
+        waitMs: e?.details?.waitMs,
+      };
+    }
+  }
+
+  // No code service deployed — Firebase's own link email instead.
+  try {
+    await sendEmailVerification(user);
+    return { method: BY_LINK };
+  } catch (e) {
+    return { method: BY_LINK, error: e?.code === 'auth/too-many-requests'
+      ? 'Too many requests just now. Wait a few minutes and try again.'
+      : 'Could not send it. Check your connection and try again.' };
+  }
+}
+
+/**
+ * Offer a typed code.
+ *
+ * @returns {Promise<{ ok: boolean, error?: string, verdict?: string }>}
+ */
+export async function submitVerificationCode(code) {
+  try {
+    await callable('confirmVerificationCode')({ code: String(code || '').trim() });
+    // The function has set emailVerified on the auth record; the client's
+    // cached token has not heard about it yet, so reload before anybody reads
+    // the flag. Without this the gate keeps holding somebody who has passed.
+    await auth.currentUser?.reload();
+    return { ok: true };
+  } catch (e) {
+    return {
+      ok: false,
+      verdict: e?.details?.verdict,
+      error: e?.message || 'That did not work. Try again.',
+    };
+  }
+}

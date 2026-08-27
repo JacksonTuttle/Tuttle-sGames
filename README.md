@@ -468,6 +468,41 @@ a day is about 360 minutes a month, where every thirty minutes would be 1,440 �
 most of the allowance spent watching a site that is nearly always fine, and no
 runners left for a fix when one is needed.
 
+### Confirming an email address
+
+New accounts made with an email and a password must confirm the address before
+they can play. Guests, Google sign-ins and every account that existed before
+this shipped are untouched — see `src/utils/auth/emailVerification.js` for why
+each, and note that the check reading only `emailVerified` would have locked out
+every current player on the day it deployed.
+
+The confirmation is a **six-digit code**, and that is the reason this repo now
+has a `functions/` directory at all. Firebase's own verification mail carries a
+LINK: its templates substitute `%LINK%`, `%EMAIL%`, `%DISPLAY_NAME%` and
+`%APP_NAME%`, and there is no way to put six digits of your own into it. So the
+mail has to be ours — and once it is ours, the code has to be generated
+server-side, or the browser that invented it knows it and anybody willing to
+open developer tools reads it out and types it back. A code the person being
+verified already holds verifies nothing.
+
+So one small server exists, and does only this: makes the code, hashes it,
+mails it, and checks it. No game logic moved.
+
+What makes six digits worth anything is not the digits — a million of anything
+is a short afternoon for a script. It is the three limits around them, each for
+a specific attack: **five attempts** per code, **fifteen minutes** of life, and
+a **one-minute cooldown with an hourly cap** on sends, because "resend" is
+otherwise a button that mails a stranger on demand. All three are tested as
+arithmetic in `src/__tests__/utils/verificationCodes.test.js`.
+
+**It is off until somebody turns it on, and nothing breaks meanwhile.**
+`utils/auth/verificationCode.js` treats "no such function" as a normal answer
+and falls back to Firebase's link email, so signing up works before the
+functions are deployed, works after, and switches over by itself. Turning it on
+needs three things that cannot live in a repository: the Blaze plan, three SMTP
+secrets, and the repository variable `FUNCTIONS_ENABLED` set to `true`. They are
+listed at the top of `.github/workflows/deploy-functions.yml`.
+
 ### One thing only the owner can set
 
 **Turn on a spending alert for Actions minutes.** It is an account setting, not
