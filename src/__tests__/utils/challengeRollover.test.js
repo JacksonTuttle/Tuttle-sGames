@@ -162,19 +162,50 @@ describe('firestore.rules lets the rollover through, and only to clear', () => {
     // start — a fixed window silently stops covering the clause the moment
     // somebody writes a long comment above it, which is exactly what happened.
     const from = rules.indexOf('function isValidChallengeRollover');
-    const body = rules.slice(from, rules.indexOf('\n    }', from));
+    // COMMENTS STRIPPED, and this file learned that the hard way twice over.
+    // The prose inside this clause now explains at length what the day bound
+    // USED to be, so a raw scan finds `dayStr(request.time)` in the comment
+    // describing why it is no longer there, and passes on rules that no longer
+    // contain it. That is the same failure the crypto-source test in
+    // verificationCodes.test.js was caught by — a test satisfied by the
+    // sentence explaining the bug rather than by the fix.
+    const body = rules.slice(from, rules.indexOf('\n    }', from))
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .replace(/\/\/.*$/gm, '');
     expect(body).toContain("before.get('chDate', '') != after.get('chDate', '')");
-    // ── AND THE DAY IS THE SERVER'S ───────────────────────────────────────
+    // ── AND THE DAY IS THE SERVER'S, IN THE ZONE THE APP MEANS ────────────
     //
     // The rollover asked only that chDate CHANGE — a client string, free, no
     // cooldown — so a fake day cleared the claim list and unlocked three more
     // free boxes, instantly and as often as you liked. MAX_FREE_BOXES bounded
     // the stock; boxes are consumable, so nothing bounded the flow.
-    expect(body, 'the day is still whatever the writer says it is')
-      .toContain('dayStr(request.time)');
-    expect(body, 'a second rollover in one day is still free')
-      .toContain('sameDayAsLastClaim');
+    //
+    // Then the bound that fixed that was UTC while chDate is Central, which
+    // broke it the other way: after 7pm Central the stamp of a claim is already
+    // tomorrow in UTC, so the next morning's rollover read as a second one on
+    // the same day and was refused — stranding the card on yesterday and
+    // putting the day's boxes out of reach. Both sides are Central now.
+    expect(body, 'the day bound is back on the UTC clock, five hours ahead of chDate')
+      .toContain('centralDayStr(request.time)');
+    expect(body, 'a second rollover in one day is free, or a first one is refused')
+      .toContain('sameCentralDayAsLastClaim');
     expect(body).toContain("after.get('chProg', {}).keys().size() == 0");
     expect(body).toContain("after.get('chClaimed', []).size() == 0");
+  });
+
+  it('measures the Central day in a direction that can only ever be early', () => {
+    // Chicago is UTC-5 in summer and UTC-6 in winter and rules have no timezone
+    // conversion, so one offset has to serve both. Five is the safe one: it is
+    // exact in summer and runs the computed day up to an hour EARLY in winter,
+    // and early only ever releases a guard sooner. Six would be exact in winter
+    // and up to an hour LATE in summer — and a day that arrives late refuses a
+    // legitimate rollover, which is the entire bug being fixed here, returning
+    // every summer night between midnight and 1am.
+    const from = rules.indexOf('function centralDayStr');
+    const body = rules.slice(from, rules.indexOf('\n    }', from))
+      .replace(/\/\/.*$/gm, '');
+    expect(body).toContain("duration.value(5, 'h')");
+    expect(body, 'six hours puts the rollover an hour late every summer night')
+      .not.toContain("duration.value(6, 'h')");
   });
 });

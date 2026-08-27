@@ -24,6 +24,7 @@ import {
 import { challengeStateFrom, claimChallengeReward, freeBoxCount } from '../utils/daily/challengeProgress';
 import { fetchChallengeEdits, resolveDayChallenges } from '../utils/daily/challengeAdmin';
 import { LOOT_TIERS, openLootBox } from '../utils/economy/lootBox';
+import { logClientError } from '../utils/errorLog';
 import LootBoxOpener from './LootBoxOpener';
 import ItemPreview from './ItemPreview';
 import LoadingDots from './LoadingDots';
@@ -119,6 +120,24 @@ export default function DailyChallenges() {
   const humanError = (e, fallback) => (e?.code || !e?.message ? fallback : e.message);
 
   /**
+   * Say it on screen AND write it down, which are two different audiences.
+   *
+   * humanError exists to keep `PERMISSION_DENIED` off a player's screen, and it
+   * worked so well that a rules bug ran for three days with nobody able to see
+   * anything but "try again in a moment". errorLog only records what nobody
+   * caught; everything here is caught on purpose.
+   *
+   * Only the ones carrying a `code` are worth a line. Those are Firestore's —
+   * a refused write, a dropped connection, something genuinely wrong. Our own
+   * throws ("Create an account to claim") are plain Errors and are not faults;
+   * they are the app working, and logging them would bury the real ones.
+   */
+  const report = (e, fallback) => {
+    if (e?.code) logClientError({ error: e, where: 'ch-claim' });
+    say(humanError(e, fallback));
+  };
+
+  /**
    * Claim, then open it here and now.
    *
    * Winning a box and being told to go and find it somewhere else is a worse
@@ -148,7 +167,7 @@ export default function DailyChallenges() {
       if (boxId) await withRetry(() => openBox(boxId));
     } catch (e) {
       // The box is banked either way, so the row still offers to open it.
-      say(humanError(e, 'Could not claim just now — try again in a moment.'));
+      report(e, 'Could not claim just now — try again in a moment.');
     }
     setBusy(null);
   };
@@ -157,7 +176,7 @@ export default function DailyChallenges() {
   const openBanked = async (tier) => {
     setBusy(tier);
     try { await withRetry(() => openBox(tierMeta(tier).box)); }
-    catch (e) { say(humanError(e, 'Could not open it just now — try again in a moment.')); }
+    catch (e) { report(e, 'Could not open it just now — try again in a moment.'); }
     setBusy(null);
   };
 

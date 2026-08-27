@@ -28,6 +28,7 @@
  */
 import { doc, getDoc, updateDoc, increment, serverTimestamp } from 'firebase/firestore';
 import { db } from '../../firebase';
+import { logClientError } from '../errorLog';
 import { isGuest } from '../social/guest';
 import { todayDateStr } from '../golf/dailyGolf';
 import { METRICS, isMetric, CHALLENGE_TIER_IDS, tierMeta } from './challenges';
@@ -124,8 +125,29 @@ async function ensureToday(uid) {
     // Its own write, and only ever a clearing one — see
     // isValidChallengeRollover. Awaited so the increments that follow are
     // counting up from zero rather than from yesterday.
-    await updateDoc(doc(db, 'users', uid),
-      { chDate: date, chProg: {}, chClaimed: [], chClaimedIds: [] });
+    try {
+      await updateDoc(doc(db, 'users', uid),
+        { chDate: date, chProg: {}, chClaimed: [], chClaimedIds: [] });
+    } catch (e) {
+      // ── WRITTEN DOWN BEFORE IT IS RE-THROWN ────────────────────────────────
+      //
+      // This is the write that clears yesterday, and when the rules refuse it
+      // the whole challenge card is stranded on yesterday's counters — the
+      // symptom being that the day's boxes cannot be claimed at all.
+      //
+      // It happened, for three days, and NOTHING RECORDED IT. Both callers
+      // handle the throw: bumpChallenge swallows it so a counter can never cost
+      // anybody a round, and claim() turns it into "try again in a moment" so a
+      // rules denial is not shown to a player as PERMISSION_DENIED. Both are
+      // right, and between them they made a rules bug invisible — errorLog only
+      // ever sees what nobody caught, and this was caught twice on purpose.
+      //
+      // So it is reported here, at the source, where it is still known to be a
+      // refused write rather than a friendly message. Re-thrown unchanged, so
+      // no caller's behaviour moves.
+      logClientError({ error: e, where: 'ch-rollover' });
+      throw e;
+    }
   }
   return cache;
 }

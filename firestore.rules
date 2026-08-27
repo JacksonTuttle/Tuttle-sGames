@@ -1048,6 +1048,47 @@ service cloud.firestore {
         && prev.day() == request.time.day();
     }
 
+    /**
+     * ── THE SAME QUESTION, ASKED IN THE DAY THE APP ACTUALLY USES ─────────────
+     *
+     * sameDayAsLastClaim above is right for the tiger and the AI raid: both
+     * sides of those comparisons are UTC and nothing else is involved, so it
+     * cannot drift.
+     *
+     * The challenge rollover is not that. It is about `chDate`, which is the
+     * CENTRAL day — todayDateStr() asks for America/Chicago — so asking "was the
+     * last claim today?" in UTC asks about a different day for five hours out of
+     * every twenty-four, and gets it wrong in both directions:
+     *
+     *   · A claim after 7pm Central carries a stamp that is ALREADY TOMORROW in
+     *     UTC. Next Central morning the two UTC days match, the guard says "you
+     *     already claimed today", and the rollover that clears yesterday's
+     *     counters is refused — so the challenge card is stuck on yesterday and
+     *     the boxes cannot be claimed at all. Reported as exactly that: the
+     *     daily boxes could not be opened in the morning.
+     *
+     *   · The other way, a claim at 6pm Central and a rollover at 8pm Central
+     *     were different UTC days, so the guard waved through a fresh day —
+     *     three more free boxes, roughly five hours early, every night.
+     *
+     * FIVE HOURS AND NOT SIX, DELIBERATELY. Chicago is UTC-5 in summer and UTC-6
+     * in winter, and rules have no timezone conversion, so one number has to
+     * serve. Five is exact in summer and rolls the computed day up to an hour
+     * EARLY in winter; six would be exact in winter and up to an hour LATE in
+     * summer. Late is the one that cannot be allowed — a day that arrives late
+     * refuses a legitimate rollover, which is the bug being fixed here, and it
+     * would reappear every summer night between midnight and 1am. Early only
+     * ever releases the guard sooner, and what it releases is still bounded by
+     * everything else: a new day string, three claims, a claim cooldown, and
+     * MAX_FREE_BOXES on the stockpile.
+     */
+    function centralDayStr(t) {
+      return dayStr(t - duration.value(5, 'h'));
+    }
+    function sameCentralDayAsLastClaim(prev) {
+      return centralDayStr(prev) == centralDayStr(request.time);
+    }
+
     function isValidWarfareAiRaid(before, after) {
       let dCoins = after.get('coins', 100) - before.get('coins', 100);
       let prev = before.get('twAiAt', timestamp.date(1970, 1, 1));
@@ -1253,8 +1294,14 @@ service cloud.firestore {
       // the clock rather than merely a different string.
       return before.get('chDate', '') != after.get('chDate', '')
         && after.get('chDate', '').matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
-        && after.get('chDate', '') <= dayStr(request.time)
-        && !sameDayAsLastClaim(before.get('chLastClaimAt', timestamp.date(1970, 1, 1)))
+        // Central on both sides now. This was dayStr(request.time) — the UTC
+        // day, which runs up to six hours AHEAD of the day the client is
+        // writing, so all evening it accepted tomorrow's date and handed out
+        // tomorrow's three boxes early. Comparing like with like closes that
+        // without touching a single legitimate write: the client sends the true
+        // Central date, and centralDayStr is never behind it.
+        && after.get('chDate', '') <= centralDayStr(request.time)
+        && !sameCentralDayAsLastClaim(before.get('chLastClaimAt', timestamp.date(1970, 1, 1)))
         && after.get('chProg', {}).keys().size() == 0
         && after.get('chClaimed', []).size() == 0
         && after.get('chClaimedIds', []).size() == 0;

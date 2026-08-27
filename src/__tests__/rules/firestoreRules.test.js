@@ -4492,8 +4492,6 @@ describe('placement watermarks', () => {
  * clauses they belong to. These are the rest.
  */
 describe('the second sweep', () => {
-  const utcDay = (o = 0) => new Date(Date.now() + o * 86400000).toISOString().slice(0, 10);
-
   describe('the daily-challenge rollover', () => {
     // IT WAS A REFILLABLE FAUCET. The rollover asked only that `chDate`
     // CHANGE — a client string, free, no cooldown — so `{chDate: '2099-01-01',
@@ -4504,30 +4502,147 @@ describe('the second sweep', () => {
     // flow.
     const roll = (date) => ({ chDate: date, chProg: {}, chClaimed: [], chClaimedIds: [] });
 
+    /**
+     * The day the APP means, not the day UTC means.
+     *
+     * These fixtures all said utcDay(), and that is how a whole describe block
+     * about the day rolling over managed to miss the day rolling over: `chDate`
+     * is written by todayDateStr(), which asks for America/Chicago. For most of
+     * the day the two agree, so the tests passed and went on passing — and for
+     * the five hours they disagree, they were testing a write no client makes.
+     */
+    const centralDay = (o = 0) => new Date(Date.now() + o * 86400000)
+      .toLocaleDateString('en-CA', { timeZone: 'America/Chicago' });
+
     it('ROLLS OVER TO TODAY, once', async () => {
       await seed('users', PLAYER, {
-        coins: 100, chDate: utcDay(-1), chClaimed: ['a'], chClaimedIds: ['a'],
+        coins: 100, chDate: centralDay(-1), chClaimed: ['a'], chClaimedIds: ['a'],
         chProg: { x: 1 }, chLastClaimAt: agoSeconds(60 * 60 * 30),
       });
-      expect(await attempt(as(PLAYER), 'users', PLAYER, roll(utcDay(0)))).toBe('allowed');
+      expect(await attempt(as(PLAYER), 'users', PLAYER, roll(centralDay(0)))).toBe('allowed');
     });
 
     it('REFUSES A DAY THE WRITER INVENTED', async () => {
       await seed('users', PLAYER, {
-        coins: 100, chDate: utcDay(-1), chClaimed: ['a'], chClaimedIds: ['a'],
+        coins: 100, chDate: centralDay(-1), chClaimed: ['a'], chClaimedIds: ['a'],
         chProg: {}, chLastClaimAt: agoSeconds(60 * 60 * 30),
       });
       expect(await attempt(as(PLAYER), 'users', PLAYER, roll('2099-01-01'))).toBe('denied');
       expect(await attempt(as(PLAYER), 'users', PLAYER, roll('not-a-date'))).toBe('denied');
     });
 
+    /**
+     * ── THIS ONE CAN ONLY RUN IN THE EVENING, AND SAYS SO ─────────────────────
+     *
+     * The date bound used to be `<= dayStr(request.time)` — the UTC day — while
+     * the value it bounds is the Central day. UTC runs five hours ahead, so from
+     * 7pm Central onwards the bound had already ticked over to tomorrow and
+     * accepted tomorrow's date: a rollover, three more free boxes, five hours
+     * early, every single night.
+     *
+     * Proving that needs the clock to be inside those five hours, and the
+     * emulator has no way to move `request.time` — it is the real wall clock. So
+     * this asserts nothing at all outside the window, and skipIf is the only
+     * honest way to say that: written as a plain assertion it PASSES with the
+     * fix reverted for nineteen hours out of twenty-four, which is decoration
+     * wearing a test's clothes. It was exactly that when first written here, and
+     * a sabotage caught it.
+     *
+     * In CI it runs whenever a push lands in the evening Central, which over a
+     * few days of ordinary work is often enough to be worth keeping.
+     */
+    const utcDayNow = new Date().toISOString().slice(0, 10);
+    it.skipIf(utcDayNow === centralDay(0))(
+      'REFUSES TOMORROW, even while UTC has already got there',
+      async () => {
+        await seed('users', PLAYER, {
+          coins: 100, chDate: centralDay(-1), chClaimed: ['a'], chClaimedIds: ['a'],
+          chProg: {}, chLastClaimAt: agoSeconds(60 * 60 * 30),
+        });
+        expect(await attempt(as(PLAYER), 'users', PLAYER, roll(centralDay(1)))).toBe('denied');
+      },
+    );
+
     it('REFUSES A SECOND ROLLOVER ON THE SAME DAY', async () => {
       // What turned three free boxes a day into three every few seconds.
       await seed('users', PLAYER, {
-        coins: 100, chDate: utcDay(-1), chClaimed: ['a'], chClaimedIds: ['a'],
+        coins: 100, chDate: centralDay(-1), chClaimed: ['a'], chClaimedIds: ['a'],
         chProg: {}, chLastClaimAt: agoSeconds(30),
       });
-      expect(await attempt(as(PLAYER), 'users', PLAYER, roll(utcDay(0)))).toBe('denied');
+      expect(await attempt(as(PLAYER), 'users', PLAYER, roll(centralDay(0)))).toBe('denied');
+    });
+
+    /**
+     * ── THE MORNING AFTER AN EVENING CLAIM ────────────────────────────────────
+     *
+     * Reported from a phone as "I cannot open the daily boxes this morning",
+     * and it was every morning that followed an evening.
+     *
+     * `chDate` is the CENTRAL day — todayDateStr() asks for America/Chicago —
+     * and the rollover guard asked its question in UTC. Central is five or six
+     * hours behind, so a claim made after 7pm Central carries a stamp whose UTC
+     * date is ALREADY TOMORROW. Come the next Central morning, the server's UTC
+     * day and the stamp's UTC day are the same one, the guard reads that as "you
+     * already claimed today", and the rollover is refused.
+     *
+     * The rollover write is what clears yesterday's counters, so refusing it
+     * strands the whole card: chProg and chClaimed stay on yesterday, and
+     * claimChallengeReward — which awaits ensureToday and does not swallow it —
+     * throws. Hence boxes that cannot be opened, every morning, until roughly
+     * 7pm made it look like it had fixed itself.
+     *
+     * WHY THE TESTS ABOVE ALL PASS ANYWAY, WHICH IS THE REAL LESSON HERE. They
+     * speak `utcDay()` and date the previous claim `agoSeconds(60 * 60 * 30)` —
+     * thirty hours, which is a different day in every timezone there is. The
+     * fixture could not construct the one combination real players produce every
+     * single night: a claim that is yesterday in Central and today in UTC. A
+     * whole describe block about day rollover, and the day it used was not the
+     * day the app uses.
+     */
+    it('ROLLS OVER THE MORNING AFTER AN EVENING CLAIM', async () => {
+      // An instant early in TODAY's UTC day, which is the previous evening in
+      // Central. Pinned to 00:30 UTC rather than an offset from now, so the
+      // scenario is the same one whatever hour CI happens to run at; if that is
+      // still ahead of the clock (a run in the first half-hour of the UTC day)
+      // a minute ago is early enough to be in the same window.
+      const startOfUtcDay = new Date().setUTCHours(0, 30, 0, 0);
+      const claimedAt = new Date(Math.min(startOfUtcDay, Date.now() - 60_000));
+
+      // Both dates are derived from that same instant rather than from `now`,
+      // so `before` really is the Central day the claim happened on and `after`
+      // really is the one after it — the write the app makes at breakfast.
+      const central = (d) => d.toLocaleDateString('en-CA', { timeZone: 'America/Chicago' });
+      const nextDay = (s) => new Date(Date.parse(`${s}T12:00:00Z`) + 86400000)
+        .toISOString().slice(0, 10);
+      const claimDay = central(claimedAt);
+
+      await seed('users', PLAYER, {
+        coins: 100, chDate: claimDay, chClaimed: ['a'], chClaimedIds: ['a'],
+        chProg: { x: 1 }, chLastClaimAt: claimedAt,
+      });
+
+      expect(
+        await attempt(as(PLAYER), 'users', PLAYER, roll(nextDay(claimDay))),
+        'the day moved on in Central but the guard was still counting in UTC',
+      ).toBe('allowed');
+    });
+
+    it('STILL REFUSES A RE-ROLL LATER THE SAME CENTRAL EVENING', async () => {
+      // The other half of the same confusion, and the reason the fix is not
+      // simply to delete the guard. Before this, a claim at 6pm Central and a
+      // rollover at 8pm Central were different UTC days — so the guard waved it
+      // through and paid out three more boxes five hours early, every night.
+      const central = (d) => d.toLocaleDateString('en-CA', { timeZone: 'America/Chicago' });
+      const claimedAt = new Date(Date.now() - 60_000);
+
+      await seed('users', PLAYER, {
+        coins: 100, chDate: central(claimedAt), chClaimed: ['a'], chClaimedIds: ['a'],
+        chProg: {}, chLastClaimAt: claimedAt,
+      });
+
+      const tomorrow = new Date(Date.parse(`${central(claimedAt)}T12:00:00Z`) + 86400000)
+        .toISOString().slice(0, 10);
+      expect(await attempt(as(PLAYER), 'users', PLAYER, roll(tomorrow))).toBe('denied');
     });
   });
 
