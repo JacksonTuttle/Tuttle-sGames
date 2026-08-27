@@ -5,7 +5,7 @@
 
 **[tuttlesgames.com](https://tuttlesgames.com)**
 
-A dozen games, one coin economy, and no backend.
+A dozen games, one coin economy, and no game server.
 
 <img src="docs/screens/golf.png" width="250" alt="3D mini golf: a par 4 with a dogleg, a bunker and trees, ball on the tee">
 <img src="docs/screens/grandprix.png" width="250" alt="Grand Prix: four cars on the starting grid with live standings">
@@ -16,14 +16,22 @@ games section.</sub>
 TuttlesGames is a phone-first arcade: 3D mini golf, a word game, two racing
 modes, two idle games, two card games and a small casino — all sharing one
 currency, one friends list, one set of daily challenges and one leaderboard
-convention. It's a React app talking straight to Firestore. There is no
-server, no cloud function, and nothing that runs on a schedule. Everything
-that looks like it happened overnight was actually *derived from the date* the
+convention. It's a React app talking straight to Firestore. **No part of any
+game runs on a server.** Nothing settles overnight; everything that looks like
+it happened while you were asleep was actually *derived from the date* the
 moment you opened the app.
 
-That single constraint — **no server** — is the reason for most of the design
-decisions in this repository, and the rest of this document is largely about
-what it costs and how it's paid for.
+There is now exactly one exception, and it is worth naming up front so the rest
+of this document reads honestly: a `functions/` directory holding two callables
+that mail a six-digit sign-up code and check it back. It exists because a
+verification code the browser invented is a code the person being verified
+already knows, which verifies nothing — see [Confirming an email
+address](#confirming-an-email-address). No game logic moved, and if those
+functions are switched off the app falls back and keeps working.
+
+That single constraint — **no server** — is still the reason for most of the
+design decisions in this repository, and the rest of this document is largely
+about what it costs and how it's paid for.
 
 ---
 
@@ -36,6 +44,8 @@ what it costs and how it's paid for.
 - [Firestore as the entire backend](#firestore-as-the-entire-backend)
 - [The `users/{uid}` expression budget](#the-usersuid-expression-budget)
 - [Trust boundaries: what actually holds](#trust-boundaries-what-actually-holds)
+- [Knowing when it breaks](#knowing-when-it-breaks) — the error log, the triage
+  loop, the uptime check, and confirming an email address
 - [Testing](#testing)
 - [Running it](#running-it)
 - [Deploying](#deploying)
@@ -193,6 +203,11 @@ date, so everyone gets the same set with no server involved. A challenge can
 only ask for something a game already counts, which is what stops the
 catalogue growing faster than the games can report.
 
+A won box is banked as a counter and opened as a separate write, so an open that
+fails leaves the box on the shelf rather than evaporating the win — and the shelf
+holds at most five of a kind, which is what keeps a crafted `chDate` worth a
+handful of boxes rather than a supply.
+
 **The shop** is a five-item window onto the cosmetics catalogue that moves
 every midnight, picked **longest-unseen-first** rather than by a daily dice
 roll — an unlucky item would otherwise go months without appearing.
@@ -200,7 +215,12 @@ roll — an unlucky item would otherwise go months without appearing.
 **Loot boxes** pay a shop item worth somewhere in the box's advertised range.
 The roll is deliberately *not* uniform — it's `min + span · rᵏ`, crowding
 results toward the bottom so the top end is a genuine jackpot while each tier
-still returns about 90% of its price on average.
+still returns about 90% of its price on average. Three things sit outside that
+curve: a **lucky drop** (1 in 200, any box, anything in the catalogue, never
+something you already own), and two **two-piece cosmetic sets** — Dark Matter on
+a Legendary box and the Eternal set on the box built for it. Neither set can be
+bought at any price, can drop twice, or can arrive as half of itself; each has
+its own security rule demanding both halves in one write.
 
 **The marketplace** lets players sell items to each other. It's the only place
 in the app where one person's write moves another person's property, and
@@ -257,9 +277,16 @@ game screens must carry the screen's own class.
 
 ## The no-server problem
 
-There is no backend. Nothing runs at midnight. So anything that has to "happen"
-on a schedule is instead **computed from the date** by every client
+There is no game backend, and nothing runs at midnight. So anything that has to
+"happen" on a schedule is instead **computed from the date** by every client
 independently, and every client has to get the same answer.
+
+(The two email-verification functions are not an exception to this. They hold no
+game state, are never consulted by anything that pays, and could be deleted
+tomorrow without a single score, coin or leaderboard changing. What *is*
+scheduled now lives in GitHub Actions and watches the app from outside it — an
+uptime check and the error-log sweep, both further down — rather than
+participating in it.)
 
 That shape shows up everywhere:
 
@@ -287,7 +314,7 @@ next two sections are about.
 
 ## Firestore as the entire backend
 
-`firestore.rules` is ~3,200 lines and is, functionally, the server. It's the
+`firestore.rules` is ~3,900 lines and is, functionally, the server. It's the
 only thing between a browser console and the database, so it's written to be
 read: every non-obvious clause carries a comment saying what attack it stops.
 
@@ -299,7 +326,7 @@ Collections: `users`, `turtles`, `bases`, `raids`, `battles`, `listings`,
 `dailyGolfScores`, `dailyGolfCourses`, `weeklyGolfScores`,
 `weeklyGolfCourses`, `golfTournamentScores`, `dailyRacerTimes`,
 `dailyRacerBests`, `dailyRacerGhosts`, `dailyRacerTracks`,
-`dailyWordHuntScores`, `dailyWordHuntBoards`.
+`dailyWordHuntScores`, `dailyWordHuntBoards`, `clientErrors`, `errorTriage`.
 
 Two Firestore facts shaped a lot of the code:
 
@@ -397,7 +424,7 @@ and documents that it is safe to include in client code, which is unavoidable
 anyway — a browser app has to ship whatever it uses to reach the backend.
 
 What actually controls access is `firestore.rules`, which is why that file is
-2,400 lines, has 406 tests against a real emulator, and deploys through its own
+~3,900 lines, has 436 tests against a real emulator, and deploys through its own
 gated workflow. A key with no rules behind it would be a disaster; rules are the
 security boundary, and here they are the thing under test.
 
@@ -410,7 +437,7 @@ cannot touch data, billing or auth.
 
 ## Knowing when it breaks
 
-<img src="docs/screens/errorlog.png" width="330" alt="The admin error panel: three grouped faults, each with how many times and how many people, the route, and the build">
+<img src="docs/screens/errorlog.png" width="360" alt="The admin error panel: Unresolved, Resolved and All tabs with counts, and two grouped faults showing status, the write each one came from, the route, how many times, how many people and the build">
 
 Every bug this project has fixed was reported by a person noticing something
 odd — someone texting "did not get the 1100 coins I robbed him of". That works
@@ -439,17 +466,85 @@ falling apart in a new way each frame.
 turns a caught bug into an uncaught one. Every path is wrapped, including the
 parts that run before a promise exists.
 
-What it keeps is the message, the stack, the route, the build and the writer's
-uid — and nothing else. The uid is there because the first question is always
-whether it hit one person or everyone. Routes are stripped of ids before they
-are written (`/golf/game/A7X2` → `/golf/game/:id`), because a room code names
-who was in it.
+What it keeps is the message, the stack, the route, the build, a `where` label
+naming the write it came from, and the writer's uid — and nothing else. The uid
+is there because the first question is always whether it hit one person or
+everyone. Routes are stripped of ids before they are written
+(`/golf/game/A7X2` → `/golf/game/:id`), because a room code names who was in it.
 
 Stacks are minified: no source maps are published, so a trace reads like
 `a.b is not a function (index-Dx.js:1:48213)`. Worth less than a Sentry trace
 and not worth nothing — the message, the route and the build locate most faults
 in a codebase this size. The component stack the boundary appends survives
 minification and is the readable half.
+
+### Unresolved, Resolved, All — and why the status is not stored
+
+The panel opens on **Unresolved**, because the question somebody opens it to
+answer is "is anything broken right now", and a list of everything ever reported
+answers a different one. Each tab carries its own count, so the shelf you are
+*not* looking at still says whether it is worth looking at — a filter that hides
+how much it is hiding is exactly how a resolved pile becomes a place bugs go to
+be lost.
+
+The other half of not-losing-things is that **"resolved" is a watermark, not a
+flag**. `errorTriage/{faultKey}` stores `resolvedThrough`, a millisecond
+timestamp, and a fault counts as resolved only while its most recent report is
+older than that mark. So a fault that comes back **leaves the resolved shelf by
+itself** and the row says "came back" — nobody has to remember to reopen it.
+
+That is what makes marking things resolved safe to do early and safe to do from
+a script: it is a claim about the past, not a promise about the future, and a
+wrong one corrects itself instead of becoming a lie that sticks.
+
+### Looking at the log, and fixing what's in it
+
+The person who fixes these faults is usually a Claude Code session, which has
+the repository and **no Firebase credentials** — the service account is a
+repository secret. So for a while "I fixed it" and "the log says it is fixed"
+could only be joined by somebody opening the app on their phone and tapping a
+button, which is precisely the manual step that never happens.
+
+`.github/workflows/error-triage.yml` closes that gap. It runs on a runner that
+*does* hold the credentials, and has three modes:
+
+| Mode | What it does |
+|---|---|
+| `list` | prints every unresolved fault — key, message, `where` label, times and people, routes, builds, when it was last seen, and the first stack frame |
+| `sync` | opens a GitHub `error-triage` issue per unresolved fault, deduped on a hidden marker; and writes the resolution watermark back for any such issue that has been **closed** |
+| `resolve` | writes the watermark directly, matching on a fault key *or* on part of the message |
+
+Two decisions in there earn their keep:
+
+**It never closes an issue itself.** Closing is the fixer saying the work is
+done, and it is the only route from GitHub back to "resolved".
+
+**A `resolve` that matches nothing is a hard failure** that prints the open
+faults. A resolve which quietly did nothing is indistinguishable from one that
+worked, and this is the one command whose entire purpose is to change what the
+panel says.
+
+The hourly schedule is gated on the repository variable
+`ERROR_TRIAGE_ENABLED`; a **manual dispatch always runs**, switch or no switch.
+The switch is there to stop an hourly job filing issues nobody asked for, and a
+dispatch is somebody asking — gating both meant the one command that marks a
+fixed fault resolved could not be run at all until an unrelated setting was
+changed.
+
+`where` is the field that makes any of this actionable. Every denied Firestore
+write in this app says `Missing or insufficient permissions.` and nothing else,
+so three faults can carry identical messages and be three different bugs. The
+label names the *write*: `ch-claim` and `ch-openbox` were one label until a
+report saying "permissions" named neither the claim nor the box-open it chains
+into, and a fix aimed at the first looked like it had failed when the fault was
+in the second.
+
+**And the route is the least trustworthy field on the row.** A report is written
+after the retries around the failed write have run out, which can be the better
+part of ten seconds, so what gets recorded is wherever the player had navigated
+to by then. A `ch-claim` fault filed against `/turtle` — a screen the challenge
+card does not appear on — is that, not a mystery. Trust the label and the stack
+over the route.
 
 ### The site itself
 
@@ -505,12 +600,48 @@ of it is done through web forms rather than a terminal — the credentials go in
 as repository *secrets* and the deploy workflow carries them into Google Secret
 Manager, because the documented `firebase functions:secrets:set` route needs a
 logged-in CLI and this project is run from a phone. The full list is at the top
-of `.github/workflows/deploy-functions.yml`.
+of `.github/workflows/deploy-functions.yml`. It is on now: both callables are
+deployed and answering.
 
-### One thing only the owner can set
+**"Deploy complete!" is not the same as "reachable", and that gap cost a
+release.** A gen-2 Firebase function is a Cloud Run service, and deploying it is
+two steps: create the service, then grant `allUsers` the invoker role. The
+second needs `run.services.setIamPolicy`, which `roles/editor` does *not*
+include — and `firebase-tools` attaches that binding **only when it creates a
+service, never when it updates one**, so a deploy that half-failed once never
+heals itself no matter how many times it is re-run. The result was two functions
+live, green in the logs, and returning `403` to the entire internet.
 
-**Turn on a spending alert for Actions minutes.** It is an account setting, not
-a file in this repo, so nothing here can do it:
+Nothing in the deploy said so, so the workflow now proves it rather than
+assuming it. It grants the binding explicitly with `gcloud run services
+add-iam-policy-binding`, then **calls each function unauthenticated** and reads
+the status code as an assertion:
+
+```
+403 → the function exists and refuses the public. That is the bug. Fail the run.
+401 → the function ran and threw our own "Sign in first." That is success.
+```
+
+The same distinction is made on the client. `functions/not-found`,
+`unimplemented`, `unavailable` and `permission-denied` all mean *not deployed*,
+so `verificationCode.js` falls back to the link email and says nothing.
+`functions/internal` means the opposite — it **ran and threw** — and is written
+to the error log, because a broken code service that silently fell back to
+Firebase's link email was invisible for exactly as long as nobody read their
+mail carefully.
+
+### The settings that live outside this repository
+
+Three switches are not files and cannot be set from here.
+
+**`FUNCTIONS_ENABLED`** and **`ERROR_TRIAGE_ENABLED`** are repository *variables*
+(*Settings → Secrets and variables → Actions → Variables*). The first turns on
+the email-verification deploy; the second turns on the **hourly** error-triage
+run. Both default to off, and both fail safe: with `FUNCTIONS_ENABLED` unset the
+app uses Firebase's link email, and with `ERROR_TRIAGE_ENABLED` unset the
+scheduled sweep skips while manual dispatches still work.
+
+**A spending alert for Actions minutes** is an account setting:
 *GitHub → Settings → Billing and plans → Spending limits*. Without it the first
 sign that CI has eaten the allowance is a queue with no runners, which arrives
 at the same moment as whatever fix is waiting to go out.
@@ -520,13 +651,14 @@ at the same moment as whatever fix is waiting to go out.
 ## Testing
 
 ```
-6,000 unit tests    across 144 files          npm test
-  406 rules tests   against the emulator      npm run test:rules
+6,232 unit tests    across 166 files          npm test
+  436 rules tests   against the emulator      npm run test:rules
 ```
 
-Both run on every push and every pull request — see
-[`.github/workflows/ci.yml`](.github/workflows/ci.yml). The rules tests are a
-separate job so a red build says which half broke without opening the logs.
+Both run on every push and every pull request, alongside a third job that loads
+the real build in a real browser — see
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml). Three separate jobs, so a
+red build says which of the three broke without opening the logs.
 
 A few conventions that the suite leans on hard:
 
@@ -558,6 +690,34 @@ anybody but the machine it was written on — and stayed hidden for months.
 styled in the wide-screen block is actually rendered somewhere, because
 "model correct but never reaches the DOM" is the most common bug class here.
 
+**jsdom has no layout engine, so some things have to be photographed.** Anything
+about size, position, overflow, wrapping or colour is checked by rendering it in
+headless Chromium with the built CSS (`scripts/shot.mjs`) and *looking* at it —
+and by measuring boxes, because a confident theory about which rule is at fault
+cost a whole round once when the answer turned out to be a stale composited tile.
+Bugs found only this way: a base rendered as a 110px thumbnail, a swarm collapsed
+into one smudge, kits floating above heads, destroyed buildings at a tenth of
+their intended opacity, an Upgrade button squashed into a four-line column.
+
+`scripts/browser-check.mjs` extends that to the whole app in CI: build, preview,
+and load the real thing at phone width, failing on a console error or a screen
+that renders nothing. It caught its own environment first — `vite preview` binds
+whatever `localhost` resolves to, which on a GitHub runner is `::1` and in this
+container is `127.0.0.1`, so the check passed locally and failed on every single
+CI run for a day. **A green result from a setup that cannot express the failure
+is the recurring trap here**, and it is the same shape as a screenshot taken
+against a stale `dist`.
+
+**A blank screenshot fails the run.** `npm run shots` used to print
+"suspiciously small, look at it" and exit 0, so a 2 kB rectangle of solid green
+went into the repository as the README's hero image and stayed there. PNG
+compresses by similarity, so the compressed size *is* a measure of how much is in
+the picture — a solid rectangle lands near 2 kB whatever its dimensions and the
+plainest real screen here is 32 kB. Shots now land in a temp file, retry three
+times with a longer budget (SwiftShader rasterises WebGL on the CPU in real time,
+so a busy machine can hit the virtual-time budget before the first frame exists),
+and are moved into place only once they pass.
+
 ---
 
 ## Running it
@@ -572,6 +732,7 @@ npm run lint         # eslint against the baseline in scripts/lint-gate.mjs
 npm run ci           # lint + tests, the same pair CI runs
 npm run build        # production build (version injected from package.json)
 npm run quality      # file sizes, Sonar rules, copy-paste, orphaned exports
+npm run shots        # re-photograph every game into docs/screens
 ```
 
 `npm run test:rules` starts a Firestore emulator, so it needs the proxy
@@ -596,6 +757,28 @@ git add . && git commit -m "..." && git push   # source to main
 npm run deploy                                 # build + publish to gh-pages
 ```
 
+In practice neither is run by hand. Every change here ends the same way — full
+suite, lint against a baseline, bump the version, commit, push, deploy, prove it
+landed — which is eight steps, identical every time, and a step skipped is
+invisible until somebody's phone is showing an old build. So it is one command:
+
+```bash
+node scripts/ship.mjs --level patch -m "$(cat msg.txt)"
+node scripts/ship.mjs --check      # run the gates, change nothing
+```
+
+Two of its gates are not optional. **Lint is compared to a baseline, not to
+zero** — there are pre-existing problems and fixing them is not any given
+change's job, but going *above* the baseline always means the change introduced
+something. A plain `eslint .` exits non-zero either way and so says nothing. The
+number lives in exactly one place, `scripts/lint-gate.mjs`, which both this
+script and CI import, because the alternative was the same figure typed into two
+files. **And if `firestore.rules` is in the diff it refuses to deploy** until
+told the rules workflow is green (`--rules-green`).
+
+Verification is against what is committed to the `gh-pages` branch, never by
+fetching the live site.
+
 GitHub Pages serves the `gh-pages` branch at tuttlesgames.com (CNAME in
 `public/`). GitHub's automatic "pages build and deployment" job occasionally
 fails with *"Deployment failed, try again later"* — re-running `npm run deploy`
@@ -611,6 +794,19 @@ means every one of those writes fails silently. That gap has caused real bugs
 before: guest limits enforced only in the client, and Daily Racer rejecting
 every run on 51 tracks.
 
+**A deploy breaks the tabs that are already open.** Every route is its own
+content-hashed chunk, fetched the first time somebody navigates to it, and
+`gh-pages -d dist` replaces the *whole branch* — so the moment a new build lands
+the old chunks are gone from the server. Anyone mid-session who then opens a
+screen they had not opened yet asks for a file that no longer exists, and React's
+`lazy()` turns that into a blank screen with a stack trace nobody can read.
+
+`utils/lazyRoute.js` wraps all 48 lazy imports. A failed chunk import reloads the
+page **once** — the mark is written to `sessionStorage` *before* the reload, not
+after, or a genuinely broken chunk becomes a reload loop — and the rejected
+import is replaced with a promise that never settles, so React renders nothing
+rather than flashing an error in the instant before the page goes.
+
 ---
 
 ## Project layout
@@ -621,10 +817,19 @@ src/
 │                          PlayerAvatar, ConfirmModal, LobbyPlayerList, …
 ├── hooks/                 presence, turn alerts, win streaks, playtime
 ├── utils/                 the models. Pure logic and Firestore access, with
-│                          no JSX: coins, challenges, shop, lootBox,
-│                          marketplace, escrow, friends, guest, admin,
-│                          seededRng, golfTournament, turtle, base, raid,
-│                          slots/roulette/craps, coinLog, gamblingLedger, …
+│   │                      no JSX — grouped by what they belong to:
+│   ├── economy/           coins, coinLog, shop, lootBox, marketplace, escrow
+│   ├── casino/            slots, roulette, craps, jackpots, gamblingLedger
+│   ├── daily/             challenges, progress, the day's three
+│   ├── golf/              dates, tournament schedule, scoring vocabulary
+│   ├── social/            friends, DMs, guest, admin
+│   ├── auth/              email verification and the six-digit code client
+│   ├── account/           deletion, and what it removes
+│   ├── turtle/ warfare/   the two idle games' models (base, raid, quests)
+│   ├── errorLog.js        the crash reporter
+│   ├── errorTriage.js     the key and the resolved/came-back arithmetic
+│   ├── lazyRoute.js       one reload when a chunk vanishes under a deploy
+│   └── seededRng.js       the one generator, frozen
 ├── pages/
 │   ├── auth/              login, signup, profile, ProtectedRoute
 │   ├── games/
@@ -648,8 +853,19 @@ src/
 │   ├── ShopPage.jsx       shop, loot boxes, inventory, marketplace
 │   └── SettingsPage.jsx   sound, admin rollout controls
 │
-├── __tests__/             mirrors src/, plus repoIntegrity and desktopLayout
-└── firestore.rules        the backend
+└── __tests__/             mirrors src/, plus repoIntegrity and desktopLayout
+
+firestore.rules            the backend
+functions/                 the two email-verification callables, and nothing else
+scripts/
+├── ship.mjs               the whole "make it go live" ritual, as one command
+├── lint-gate.mjs          the lint baseline — imported by ship.mjs AND by CI
+├── errorTriage.mjs        list / sync / resolve against the error log
+├── shots.mjs              re-photograph every game (the README's pictures)
+├── shot.mjs               render one component in Chromium and measure it
+├── browser-check.mjs      load the real app in a real browser, phone-width
+└── quality.mjs            file sizes, Sonar rules, copy-paste, orphaned exports
+docs/screens/              those photographs
 ```
 
 ### A note on the comments
