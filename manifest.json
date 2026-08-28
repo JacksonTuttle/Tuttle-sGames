@@ -15,6 +15,11 @@
   ],
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#000000",
-  "theme_color": "#000000"
+  "background_color": "#0f1c14",
+  "theme_color": "#0a1410",
+  "description": "A dozen games to play against your friends: 3D mini golf, Word Hunt, racing, Turtle Warfare, idle games, card games and a small casino.",
+  "categories": [
+    "games",
+    "entertainment"
+  ]
 }

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  ONE URL, AND THAT IS NOT AN OVERSIGHT. Every screen in this app lives behind
+  a hash (/#/golf, /#/home), which browsers never send to a server and crawlers
+  therefore cannot fetch as separate pages. Listing them would be listing URLs
+  that do not exist.
+-->
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url>
+    <loc>https://tuttlesgames.com/</loc>
+    <changefreq>weekly</changefreq>
+    <priority>1.0</priority>
+  </url>
+</urlset>
