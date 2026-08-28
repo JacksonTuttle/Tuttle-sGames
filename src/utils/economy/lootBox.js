@@ -514,14 +514,47 @@ export function rollsDarkMatter(tier, inventory = [], rand = Math.random) {
  *
  * `rand` is injectable so tests can pin an outcome.
  */
-export function rollLootBox(tier, inventory = [], rand = Math.random) {
+export function rollLootBox(tier, inventory = [], rand = Math.random, { free = false } = {}) {
+  // ── A FREE BOX CANNOT PAY A TWO-PIECE SET, AND THE RULES ARE WHY ──────────
+  //
+  // Both sets grant TWO items in one write and move no coins. Every rule that
+  // would accept such a write demands a purchase:
+  //
+  //   · isValidFreeBoxOpen goes through isValidLootBoxShape, which allows the
+  //     inventory to grow by AT MOST ONE.
+  //   · isValidDarkMatterDrop and isValidGodDrop each pin the coin move to a
+  //     box's exact price — 50,000 and 1,500,000 — so they only ever describe
+  //     a PAID open.
+  //
+  // A Hard challenge pays loot_legendary, and loot_legendary is the tier Dark
+  // Matter drops from. So one free box in five hundred rolled a jackpot that
+  // no rule would accept: the player finished a challenge, won the best thing
+  // in the game, and got "could not open it just now" instead. Nothing was
+  // granted and the box was spent.
+  //
+  // TWO WAYS TO FIX THAT, AND THIS IS THE CHEAP ONE. The other is a new rules
+  // branch bounding a free two-item grant — but users/{uid} sits at Firestore's
+  // 1000-expression cap, where adding a clause has broken unrelated ones
+  // before, and this buys the same correctness for one condition and no
+  // deploy risk.
+  //
+  // The design consequence is deliberate and worth stating: the two-piece sets
+  // are now something you BUY a box for. A challenge box can still pay any
+  // single item in the catalogue, including the dearest ones, through the
+  // ordinary roll and the lucky drop.
+  //
+  // `rollsGod` is guarded too even though loot_eternal is not a challenge
+  // reward today. The cost is one condition, and the failure it prevents is
+  // silent — a free Eternal box added later would hit exactly this, and the
+  // person adding it has no reason to look here.
+  //
   // The rarest thing first, so that on the vanishing chance both roll on the
   // same box the better one wins — see GOD_CHANCE.
-  if (rollsGod(tier, inventory, rand)) {
+  if (!free && rollsGod(tier, inventory, rand)) {
     return { kind: 'god', item: null, items: GOD_ITEMS, coins: 0, value: GOD_VALUE };
   }
   // Then Dark Matter, which also replaces everything — see DARK_MATTER_CHANCE.
-  if (rollsDarkMatter(tier, inventory, rand)) {
+  if (!free && rollsDarkMatter(tier, inventory, rand)) {
     return { kind: 'darkMatter', item: null, items: DARK_MATTER_ITEMS, coins: 0, value: DARK_MATTER_VALUE };
   }
   // Then the lucky drop, which also replaces the ordinary roll — see
@@ -599,7 +632,9 @@ export async function openLootBox(uid, tier, { free = false } = {}) {
   // picks something else or pays the duplicate refund — which is the honest
   // outcome, because a duplicate is exactly what it was.
   const owned = await ownedIncludingListed(uid, inventory);
-  const result = rollLootBox(tier, owned);
+  // `free` is passed through because it changes what may be rolled, not just
+  // what is charged — see the note at the top of rollLootBox.
+  const result = rollLootBox(tier, owned, Math.random, { free });
   const update = {
     coins: increment(result.coins - (free ? 0 : tier.price)),
     lootOpens: increment(1),
