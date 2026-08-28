@@ -1,0 +1,107 @@
+# The only thing in this project that is not in git.
+#
+# Code, rules and every shipped build are all recoverable from the repository.
+# The DATA is not: coin balances, turtles, base layouts, months of a family's
+# play, in one Firestore database with no copy anywhere. Firestore does not back
+# itself up, so a bad admin script or a deleted project is unrecoverable
+# without this.
+#
+# ── WHAT THIS IS NOT ─────────────────────────────────────────────────────────
+#
+# It is a daily snapshot, so the worst case is losing a day. It does NOT protect
+# against "somebody corrupted twenty minutes of writes and we noticed at once" —
+# that is what Point-in-Time Recovery is for, which is a one-time toggle on the
+# database itself and complements this rather than replacing it:
+#
+#   gcloud firestore databases update --enable-pitr --project=tuttlesgames-3233e
+#
+# ── FIRST RUN NEEDS A HUMAN, ONCE ────────────────────────────────────────────
+#
+# The bucket has to exist and the service account needs export rights. The
+# script checks both BEFORE starting anything and prints the exact commands, so
+# a first failure is a to-do list rather than a mystery.
+name: Firestore backup
+
+on:
+  schedule:
+    # 05:00 UTC, fifty minutes after the player count, so the two jobs never
+    # queue against each other on the same runner minute.
+    - cron: '0 5 * * *'
+  workflow_dispatch:
+    inputs:
+      list:
+        description: 'only list existing backups, change nothing'
+        type: boolean
+        default: false
+
+# Reads Firestore and writes to a bucket. Nothing in the repository changes,
+# so this needs no repository write at all.
+permissions:
+  contents: read
+
+concurrency:
+  group: firestore-backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    # ── NO ENABLE SWITCH ON THIS ONE, DELIBERATELY ──────────────────────────
+    #
+    # Every other scheduled job here is gated on a repository variable, because
+    # the cost of them running unasked is real and the cost of them not running
+    # is small. This one is the other way round: a backup that is off is
+    # indistinguishable from a backup that is working right up until the day it
+    # matters, and that is the entire failure mode it exists to prevent.
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      # firebase-admin only, and only to mint an access token from the service
+      # account. Everything else is two REST calls — see the note in the script
+      # about why not the Cloud SDK.
+      - name: Install
+        run: npm install --no-save --no-audit --no-fund firebase-admin@13
+
+      - name: Back it up
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          BACKUP_BUCKET: ${{ vars.BACKUP_BUCKET }}
+        run: |
+          node scripts/firestoreBackup.mjs ${{ inputs.list && '--list' || '' }}
+
+      # ── A FAILED BACKUP HAS TO BE LOUD ──────────────────────────────────────
+      #
+      # A red tick in a tab nobody opens is how a backup job is discovered to
+      # have been broken for four months. The uptime check already files an
+      # issue when the site is down; this does the same, and for a better
+      # reason — a site being down is visible to everybody within minutes, and
+      # a backup not running is visible to nobody, ever, until it is needed.
+      - name: Say so, where it will be seen
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          title="Firestore backup failed"
+          # One issue, reopened and commented on, rather than a new one a day.
+          num=$(gh issue list --repo "${{ github.repository }}" \
+            --search "$title in:title" --state all --limit 1 --json number \
+            --jq '.[0].number // empty')
+          body="The nightly Firestore backup failed on $(date -u +%Y-%m-%dT%H:%MZ).
+          Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
+          Until this is fixed there is no copy of the database anywhere.
+          The run log names the exact fix — usually a missing bucket or a
+          service account without roles/datastore.importExportAdmin."
+          if [ -n "$num" ]; then
+            gh issue reopen "$num" --repo "${{ github.repository }}" 2>/dev/null || true
+            gh issue comment "$num" --repo "${{ github.repository }}" --body "$body"
+          else
+            gh issue create --repo "${{ github.repository }}" \
+              --title "$title" --body "$body"
+          fi

@@ -242,3 +242,59 @@ describe('the sparkline', () => {
     expect(svg).not.toMatch(/NaN|Infinity/);
   });
 });
+
+describe('the badge at the top of the README', () => {
+  /**
+   * DRAWN, NOT FETCHED. The usual way to put a number in a badge is shields.io
+   * reading a JSON file over HTTP, and this repository is PRIVATE — there is no
+   * URL for shields to read, so that badge would say "invalid" for ever, and
+   * only to somebody looking at the README rather than to any test.
+   */
+  it('SAYS THE AVERAGE, and says what the number is', () => {
+    const svg = D.badgeSvg('avg daily players', 12.4);
+    expect(svg).toContain('avg daily players');
+    expect(svg).toContain('12.4');
+    expect(svg, 'the badge has no accessible name').toMatch(/aria-label="[^"]+"/);
+  });
+
+  it('AVERAGES OVER EVERYTHING RECORDED, not a window nobody can see', () => {
+    // "Average daily players" read at a glance must not silently mean "average
+    // over the last 7 days" — the windowed figures are in the table below,
+    // where they carry their own labels.
+    const s = [
+      { date: '2026-08-01', users: 2 }, { date: '2026-08-02', users: 4 },
+      { date: '2026-08-03', users: 6 },
+    ];
+    expect(D.headlineAverage(s).average, 'it averaged a subset').toBe(4);
+    expect(D.headlineAverage(s).over).toBe(3);
+  });
+
+  it('does not divide by zero on an empty series', () => {
+    expect(D.headlineAverage([]).average).toBe(0);
+    expect(D.badgeSvg('avg daily players', 0)).toContain('<svg');
+  });
+
+  it('WIDENS FOR A LONGER NUMBER, so three digits are not clipped', () => {
+    // The width is estimated from character counts rather than measured, so the
+    // property to hold is that it grows — a fixed width would clip the one part
+    // anybody is reading.
+    const narrow = Number(/width="(\d+)"/.exec(D.badgeSvg('avg daily players', 4))[1]);
+    const wide = Number(/width="(\d+)"/.exec(D.badgeSvg('avg daily players', 1234.5))[1]);
+    expect(wide, 'a longer number did not widen the badge').toBeGreaterThan(narrow);
+  });
+
+  it('produces valid markup with no NaN, whatever it is handed', () => {
+    for (const v of [undefined, null, NaN, '', 'lots']) {
+      const svg = D.badgeSvg('avg daily players', v);
+      expect(svg).toContain('</svg>');
+      expect(svg, `NaN leaked into the badge for ${String(v)}`).not.toMatch(/NaN|Infinity/);
+    }
+  });
+
+  it('does not let a label break out of the markup', () => {
+    // The label is ours today, but an SVG is committed to a repository and read
+    // by a browser; an unescaped angle bracket is a broken image at best.
+    const svg = D.badgeSvg('<script>x</script>', 3);
+    expect(svg).not.toContain('<script>');
+  });
+});

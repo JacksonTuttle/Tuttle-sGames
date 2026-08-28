@@ -136,6 +136,77 @@ export function sparklineSvg(series, { width = 600, height = 80, days = 30 } = {
     + `peaking at ${top}">${bars}</svg>\n`;
 }
 
+/**
+ * A badge for the top of the README, drawn rather than fetched.
+ *
+ * ── WHY IT IS NOT A SHIELDS.IO URL ──────────────────────────────────────────
+ *
+ * The usual way to get a number into a badge is shields.io reading a JSON file
+ * over HTTP. This repository is PRIVATE, so there is no URL for it to read —
+ * the badge would render as "invalid" for ever, and it would do it only for
+ * people looking at the README rather than in any test.
+ *
+ * So the SVG is generated here and committed next to the data it describes. It
+ * also means the badge works with no network at all, which is the same argument
+ * the login screen's hand-drawn Google mark is built on.
+ *
+ * ── THE WIDTHS ARE ESTIMATED, AND THAT IS FINE ──────────────────────────────
+ *
+ * Without a font metric the text width is a guess: ~6.2px per character at 11px
+ * Verdana, which is close enough that the padding absorbs the error. It is
+ * generous rather than tight on purpose — a slightly wide badge looks
+ * deliberate, and a narrow one clips the number, which is the one part anybody
+ * is reading.
+ */
+export function badgeSvg(label, value, { color = '#4f8a5b' } = {}) {
+  /**
+   * ── EVERYTHING THAT REACHES THE MARKUP GOES THROUGH HERE ──────────────────
+   *
+   * Two bugs a test found, both of which would only have shown up as a badge
+   * that renders as nothing:
+   *
+   *   · A NUMBER THAT IS NOT ONE. `String(NaN)` is "NaN", which would sit in
+   *     the README reading "avg daily players | NaN" — worse than no badge,
+   *     because it looks like a measurement. An em dash says "no answer".
+   *   · THE ARIA-LABEL WAS UNESCAPED. The visible text was cleaned and the
+   *     accessible name was not, so a bracket in a label closed the attribute
+   *     and broke the whole element.
+   */
+  const text = (s) => {
+    if (typeof s === 'number' && !Number.isFinite(s)) return '—';
+    return String(s ?? '').replace(/[<>&"']/g, '');
+  };
+  const w = (s) => Math.ceil(text(s).length * 6.2) + 20;
+  const lw = w(label);
+  const vw = w(value);
+  const total = lw + vw;
+  // `textLength` pins each label to the box that was measured for it, so a
+  // width estimate that is a little off shifts the padding rather than pushing
+  // the text out of its half.
+  const t = (s, x, boxW) =>
+    `<text x="${x}" y="15" fill="#fff" font-family="Verdana,DejaVu Sans,sans-serif" `
+    + `font-size="11" textLength="${Math.max(1, boxW - 20)}" `
+    + `lengthAdjust="spacingAndGlyphs">${text(s)}</text>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${total}" height="20" `
+    + `role="img" aria-label="${text(label)}: ${text(value)}">`
+    + `<rect width="${total}" height="20" rx="3" fill="#555"/>`
+    + `<rect x="${lw}" width="${vw}" height="20" rx="3" fill="${color}"/>`
+    + `<rect x="${lw}" width="4" height="20" fill="${color}"/>`
+    + t(label, 10, lw) + t(value, lw + 10, vw)
+    + '</svg>\n';
+}
+
+/**
+ * The headline number for the badge: players a day, averaged over everything
+ * recorded.
+ *
+ * ALL OF IT rather than the last seven days, because this is the number that
+ * gets read at a glance and "average daily players" should not silently mean
+ * "average over a window you cannot see from here". The seven- and thirty-day
+ * figures are in the table underneath, where they are labelled.
+ */
+export const headlineAverage = (series) => averageOver(series, (series || []).length || 1);
+
 /** Markers the README block is written between, so the rest is never touched. */
 export const BLOCK_START = '<!-- daily-users:start -->';
 export const BLOCK_END = '<!-- daily-users:end -->';
