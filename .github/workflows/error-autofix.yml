@@ -131,6 +131,11 @@ jobs:
       - run: npm ci
 
       - uses: anthropics/claude-code-action@v1
+        env:
+          # `gh` is preinstalled on ubuntu-latest but authenticates from this
+          # variable. It is how the run comments on and closes the fault's
+          # issue — see the note on allowedTools below for why not an MCP tool.
+          GH_TOKEN: ${{ github.token }}
         with:
           # Whichever is set. An empty input is ignored, so both can be listed
           # and the choice of billing is made by which secret exists.
@@ -138,9 +143,40 @@ jobs:
           anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
           # See the note at the top. Without this every run refuses to start.
           allowed_bots: "github-actions[bot]"
+          # ── WITHOUT --allowedTools, THE RUN CAN DO NOTHING AT ALL ──────────
+          #
+          # The first run of this workflow reported SUCCESS having changed
+          # nothing: no commit, no comment, the issue untouched. Its result
+          # block said why, and it is worth quoting because the failure is
+          # completely silent from outside:
+          #
+          #     "num_turns": 25,
+          #     "permission_denials_count": 17,
+          #     "total_cost_usd": 0.876
+          #
+          # Seventeen refused tool calls. In automation mode — which is what
+          # supplying `prompt` selects — Claude starts with NO shell, NO file
+          # access and NO GitHub access until this list grants them. So it spent
+          # twenty-five turns and eighty-eight cents being told it was not
+          # allowed to read a file, and the job went green.
+          #
+          # Interactive mode does not behave this way, which is what makes it
+          # easy to miss: every example of `@claude` responding to a comment
+          # works without this line.
+          #
+          # ── AND WHY `gh` RATHER THAN A GITHUB MCP TOOL ─────────────────────
+          #
+          # Commenting on and closing the issue needs a GitHub call. The action
+          # does provide MCP servers for that, but their exact tool names are
+          # not documented anywhere this could be checked against, and a
+          # misspelt entry here fails exactly the way the empty list just did —
+          # silently, at a cost, reported as success. `gh` is preinstalled on
+          # the runner, authenticates from GH_TOKEN above, and is reachable the
+          # moment Bash is allowed. One less name to get wrong.
           claude_args: |
             --model claude-opus-5
             --max-turns 80
+            --allowedTools Bash,Read,Edit,Write,Glob,Grep
           prompt: |
             A fault the TuttlesGames app reported about itself has been filed as
             a GitHub issue. Fix it and ship it, or explain why you did not.
@@ -202,7 +238,14 @@ jobs:
 
             6. CLOSE THE ISSUE once it is shipped, with a comment naming the
                version that fixed it. Do not close an issue you did not deal
-               with.
+               with. Use the `gh` CLI for both — it is installed and already
+               authenticated:
+
+                 gh issue comment <n> --body "..."
+                 gh issue close <n>
+
+               `gh issue list --label error-triage --state open` is how you find
+               the oldest one when no number was given.
 
             STOP AND COMMENT INSTEAD OF SHIPPING when any of these is true — each
             of them is a case where an unattended fix is worse than no fix:
@@ -222,3 +265,45 @@ jobs:
             Be honest about what you could not do. A comment saying "this needs a
             person, and here is exactly why" is a good outcome. A version bump
             that fixed nothing is not.
+
+      # ── A RUN THAT WAS REFUSED EVERYTHING MUST NOT REPORT SUCCESS ──────────
+      #
+      # The first run of this workflow was green, cost 88 cents, and did
+      # nothing — because the action exits 0 whether Claude accomplished the
+      # task or spent every turn being denied. Green meant "the process ran",
+      # not "the fault was worked on", and those are the two things this repo
+      # has repeatedly learned to stop conflating.
+      #
+      # `permission_denials_count` is the number in the result block that says
+      # it plainly. A correctly configured run has zero: every tool the prompt
+      # needs is in --allowedTools, so a denial means Claude reached for
+      # something the list does not carry, and the list is what needs changing.
+      #
+      # It reads the execution log rather than the exit code, for the same
+      # reason the deploy calls its own functions rather than trusting
+      # "Deploy complete!".
+      - name: The run was actually allowed to work
+        if: always()
+        run: |
+          set -euo pipefail
+          f="${{ runner.temp }}/claude-execution-output.json"
+
+          if [ ! -f "$f" ]; then
+            echo "::warning::No execution log at $f — cannot tell whether the run was allowed to act. If the action moved this file, update this step rather than deleting it."
+            exit 0
+          fi
+
+          node -e '
+            const fs = require("fs");
+            const raw = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
+            const msgs = Array.isArray(raw) ? raw : [raw];
+            const result = msgs.find(m => m && m.type === "result") || {};
+            const denials = result.permission_denials_count || 0;
+            const turns = result.num_turns || 0;
+            const cost = result.total_cost_usd || 0;
+            console.log(`turns ${turns} · denials ${denials} · $${cost.toFixed(4)}`);
+            if (denials > 0) {
+              console.log(`::error::Claude was DENIED ${denials} tool call(s), so this run may have accomplished nothing while reporting success. Every tool the prompt needs must be named in --allowedTools in claude_args. See the note above it.`);
+              process.exit(1);
+            }
+          ' "$f"
