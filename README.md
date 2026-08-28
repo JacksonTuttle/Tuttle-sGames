@@ -32,7 +32,18 @@ about what it costs and how it's paid for.
 ## Who is actually playing
 
 <!-- daily-users:start -->
-No days recorded yet — the counter starts with the first run.
+<img src="docs/stats/dau.svg" alt="Daily players over the last 30 days" width="100%">
+
+| | |
+|---|---|
+| Players on 2026-08-28 | **14** |
+| Average, last 1 day | **14** |
+| Average, last 1 day | **14** |
+| Busiest day | **14** on 2026-08-28 |
+
+<sub>Counted by sampling the presence heartbeat once a day: anybody seen in
+the previous 24 hours, each person once. A day the job did not run is a gap
+in the chart rather than a zero.</sub>
 <!-- daily-users:end -->
 
 The count comes from `.github/workflows/daily-users.yml`, which samples the
