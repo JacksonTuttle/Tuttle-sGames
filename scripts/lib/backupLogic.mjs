@@ -41,6 +41,35 @@ export function backupPrefix(now = Date.now()) {
 export const defaultBucket = (projectId) => `${projectId}-backups`;
 
 /**
+ * The Cloud Storage location that matches a Firestore one.
+ *
+ * ── TWO SERVICES, TWO VOCABULARIES FOR THE SAME PLACE ───────────────────────
+ *
+ * Firestore calls its US multi-region `nam5` and its European one `eur3`. Cloud
+ * Storage has never heard of either: it calls them `US` and `EU`. Reading the
+ * database's location and handing it straight to a bucket create looks obviously
+ * correct and fails with
+ *
+ *     HTTPError 400: The specified location constraint is not valid.
+ *
+ * which it did, on the first real attempt, to somebody following instructions
+ * this script printed. The instruction was confidently wrong, which is worse
+ * than vague.
+ *
+ * REGIONAL locations DO share a name — us-central1 is us-central1 to both — so
+ * this is a small table of exceptions and a pass-through, not a translation
+ * layer. An unknown value passes through unchanged, because being wrong about a
+ * name we have never seen is better than mangling one that was already right.
+ *
+ * The bucket has to match, not merely be nearby: Firestore refuses to export
+ * across locations.
+ */
+const GCS_FOR_FIRESTORE = { nam5: 'US', eur3: 'EU' };
+export const bucketLocationFor = (firestoreLocation) =>
+  GCS_FOR_FIRESTORE[String(firestoreLocation || '').toLowerCase()]
+  || String(firestoreLocation || '');
+
+/**
  * Is this long-running operation finished, and did it work?
  *
  * The Firestore export API returns an Operation that is `done: false` for

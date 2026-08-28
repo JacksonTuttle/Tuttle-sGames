@@ -10,7 +10,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   backupPrefix, defaultBucket, operationState, prunable, prefixTime,
-  exportIsReal, human,
+  exportIsReal, human, bucketLocationFor,
 } from '../../../scripts/lib/backupLogic.mjs';
 
 const DAY = 86_400_000;
@@ -34,6 +34,34 @@ describe('where a backup goes', () => {
 
   it('names a bucket per project', () => {
     expect(defaultBucket('tuttlesgames-3233e')).toBe('tuttlesgames-3233e-backups');
+  });
+
+  it('TRANSLATES FIRESTORE LOCATIONS INTO STORAGE ONES', () => {
+    /**
+     * ── A CONFIDENTLY WRONG INSTRUCTION ─────────────────────────────────────
+     *
+     * Firestore calls its US multi-region `nam5`. Cloud Storage has never heard
+     * of it and answers "The specified location constraint is not valid". The
+     * script reads the database's location to tell somebody which bucket to
+     * create, and the first version handed the Firestore name straight to
+     * `gcloud storage buckets create` — so it printed a command that could not
+     * work, and somebody ran it.
+     *
+     * Worse than a vague instruction, because it looked researched.
+     */
+    expect(bucketLocationFor('nam5'), 'a Firestore name reached a bucket create').toBe('US');
+    expect(bucketLocationFor('eur3')).toBe('EU');
+    expect(bucketLocationFor('NAM5'), 'the case of the API response mattered').toBe('US');
+  });
+
+  it('and leaves a REGIONAL location alone — both services use the same name', () => {
+    // The reason this is a table of exceptions rather than a translation layer.
+    // Mangling a name that was already right would be a new bug of the same
+    // shape pointing the other way.
+    expect(bucketLocationFor('us-central1')).toBe('us-central1');
+    expect(bucketLocationFor('europe-west1')).toBe('europe-west1');
+    expect(bucketLocationFor(''), 'an empty location invented one').toBe('');
+    expect(bucketLocationFor(undefined)).toBe('');
   });
 
   it('can be read back into the time it was written', () => {

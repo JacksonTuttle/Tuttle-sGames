@@ -33,6 +33,7 @@
  */
 import {
   backupPrefix, defaultBucket, operationState, prunable, exportIsReal, human,
+  bucketLocationFor,
 } from './lib/backupLogic.mjs';
 
 const PROJECT = process.env.FIREBASE_PROJECT || 'tuttlesgames-3233e';
@@ -126,7 +127,12 @@ if (!probe.ok) {
   // as advice. One extra GET makes it a fact.
   const db = await api(t,
     `https://firestore.googleapis.com/v1/projects/${PROJECT}/databases/(default)`);
-  const where = db.json?.locationId || 'nam5';
+  // TRANSLATED, not passed through. Firestore says `nam5`; Cloud Storage has
+  // never heard of it and answers "The specified location constraint is not
+  // valid" — which is what happened to the first person who followed this
+  // message. See bucketLocationFor.
+  const dbLocation = db.json?.locationId || 'nam5';
+  const where = bucketLocationFor(dbLocation);
   const guessed = !db.json?.locationId;
 
   die(`The backup bucket gs://${BUCKET} is not reachable (HTTP ${probe.status}).`,
@@ -135,7 +141,7 @@ if (!probe.ok) {
       probe.status === 404
         ? `It does not exist yet. Create it once, in ${where}${guessed
           ? ' — I could not read the database location, so CHECK THIS' : ''}, `
-          + 'which is where the database is:'
+          + `which is where the database is (Firestore calls it ${dbLocation}):`
         : `It exists but ${email} cannot read it. Grant access:`,
       '',
       probe.status === 404
