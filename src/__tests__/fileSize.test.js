@@ -32,7 +32,12 @@ import path from 'node:path';
  * today. A file not listed here must stay under GENERAL_LIMIT.
  */
 const CEILINGS = {
-  'src/utils/turtle/turtle.js': 1862,
+  // 1862 -> 1870: the seven lines explaining why the compass stamp is in the
+  // quest-board seed. The compass silently did nothing from the day it shipped
+  // until a player said so, and the comment is what stops the next person
+  // "simplifying" the seed back to collectedAt alone. Raised deliberately
+  // rather than deleting the explanation to fit.
+  'src/utils/turtle/turtle.js': 1870,
   'src/pages/games/dailyGolf/utils/courses/gimmicks.js': 1451,
   'src/pages/games/dailyRacer/utils/tracks.js': 1322,
   'src/pages/games/dailyGolf/utils/courses/generated.js': 1317,

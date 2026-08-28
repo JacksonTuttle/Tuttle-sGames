@@ -518,7 +518,15 @@ export const boardSize = (t) =>
  * convenient.
  */
 export function questBoard(turtle) {
-  const seed = (tsMillis(turtle?.collectedAt) || 0) + (turtle?.name?.length || 0);
+  // THE COMPASS STAMP IS IN HERE BECAUSE OTHERWISE IT DOES NOTHING. It is sold
+  // as "deals a fresh hand", spendArtifact writes only its cooldown stamp, and
+  // this seed did not read that stamp — so it burned twelve hours, re-rendered,
+  // and dealt the identical three roads. Every time, for everybody, since it
+  // shipped. ADDED to collectedAt rather than replacing it: coming home and
+  // using the compass both mean "deal again". stampField, not the literal
+  // 'compassAt', so it cannot drift from what spendArtifact writes.
+  const seed = (tsMillis(turtle?.collectedAt) || 0)
+    + (tsMillis(turtle?.[stampField('compass')]) || 0) + (turtle?.name?.length || 0);
   const rand = mulberry(seed >>> 0);
   // Only roads he knows, and only as many as his board has room for.
   const known = knownTiers(turtle);
