@@ -115,6 +115,34 @@ describe('the verify screen itself', () => {
     expect(screen.getByText(/jack@exmaple\.com/)).toBeTruthy();
   });
 
+  it('ASKS FOR A CODE, AND ONLY A CODE', async () => {
+    // ── THE BUTTON THAT SHOULD NOT HAVE BEEN THERE ──────────────────────────
+    //
+    // This screen used to choose its own shape from what the first send
+    // returned: a six-digit box if the code service answered, or link wording
+    // and an "I've confirmed it" button if it had fallen back to Firebase's own
+    // email. Which flow somebody got depended on a thing they could not see,
+    // and when the code service broke — a Gmail app password Google refused —
+    // every new account silently got the link flow instead.
+    //
+    // It was reported by a person looking at their inbox, which is the same way
+    // every other bug in this project has been found, and the reason nothing
+    // caught it is that nothing in the suite had ever asserted what this screen
+    // renders. It does now.
+    h.user = account();
+    const { default: VerifyEmail } = await import('../../pages/auth/VerifyEmail');
+    await act(async () => {
+      render(<MemoryRouter><VerifyEmail /></MemoryRouter>);
+    });
+
+    // The box, addressed by the label a phone reads out.
+    expect(screen.getByLabelText(/six-digit code/i), 'no code box').toBeTruthy();
+    // And NOT the link flow, in either half — the button or the wording.
+    expect(screen.queryByText(/confirmed it/i), 'the link flow came back').toBeNull();
+    expect(document.body.textContent, 'still tells people to follow a link')
+      .not.toMatch(/follow (this|the) link|open it, and this page/i);
+  });
+
   it('OFFERS A WAY OFF — an unreachable inbox is otherwise a dead end', async () => {
     // Somebody who typed their address wrong cannot confirm and cannot make the
     // account again ("this email is already registered"). Without a way out,

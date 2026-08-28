@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { signOut } from 'firebase/auth';
 import { auth } from '../../firebase';
-import { sendVerification, submitVerificationCode, BY_CODE } from '../../utils/auth/verificationCode';
+import { sendVerification, submitVerificationCode } from '../../utils/auth/verificationCode';
 import AuthLayout from './AuthLayout';
 import styles from './Login.module.css';
 
@@ -11,18 +11,26 @@ import styles from './Login.module.css';
  *  player as a broken button rather than as "you already did that". */
 export const RESEND_COOLDOWN_S = 60;
 
-/** How often to ask Firebase whether the link has been followed yet. */
+/** How often to ask Firebase whether the address has been confirmed yet. */
 const POLL_MS = 4000;
 
 /**
  * VerifyEmail — the screen a brand-new account waits on.
  *
- * ── IT CHECKS BY ITSELF ─────────────────────────────────────────────────────
+ * ── A CODE, AND NOTHING ELSE ────────────────────────────────────────────────
  *
- * The link opens in whatever app owns email on that phone, and coming back to
- * the game is a separate deliberate act — so a screen that only offered a
- * "I've verified" button would be asking somebody to do the same thing twice.
- * It polls instead, and the button stays for anyone who would rather press it.
+ * Six digits, typed here. There is no link and no "I've confirmed it" button:
+ * this screen used to grow those whenever the code service could not be
+ * reached, which meant the flow somebody got depended on a thing they could not
+ * see. See verificationCode.js — the fallback is gone at the source, so there
+ * is only one shape to render.
+ *
+ * ── IT STILL POLLS, FOR THE ACCOUNT THAT WAS CONFIRMED SOMEWHERE ELSE ───────
+ *
+ * Typing the code navigates by itself, so the poll is not what normally gets
+ * anybody off this screen. It is here for the session that is already verified
+ * when it arrives — a second tab, another device, an admin — which would
+ * otherwise sit on a code box for an address that needs no confirming.
  *
  * The poll is `user.reload()` rather than a re-render, because emailVerified is
  * baked into the cached ID token: the flag does not change on its own, no
@@ -38,15 +46,16 @@ export default function VerifyEmail() {
   const [error, setError] = useState('');
   const doneRef = useRef(false);
 
-  // WHICH PROOF THIS PROJECT CAN ACTUALLY ASK FOR.
+  // ── ONE WAY IN ────────────────────────────────────────────────────────────
   //
-  // A typed code needs a Cloud Function; if none is deployed the app falls back
-  // to Firebase's own link email. Rather than guess, the screen asks — the
-  // first send reports which way it went, and the screen becomes that screen.
-  // Until it answers, neither the code box nor the link wording is shown: a
-  // form that changes shape a second after it renders is worse than one that
-  // takes a moment to arrive.
-  const [method, setMethod] = useState(null);
+  // This screen used to decide its own shape from what the first send returned:
+  // a six-digit box if the code service answered, or link wording and an
+  // "I've confirmed it" button if it had fallen back. So the flow a person got
+  // depended on something they could not see, and when the code service broke
+  // the screen silently became a different screen.
+  //
+  // It is a code, always. sendVerification no longer falls back, so there is no
+  // second shape to render and nothing to wait for before rendering the first.
   const [code, setCode] = useState('');
   const [checking, setChecking] = useState(false);
 
@@ -61,7 +70,7 @@ export default function VerifyEmail() {
         navigate('/home', { replace: true });
         return;
       }
-      if (announce) setNote('Not confirmed yet — the link may still be on its way.');
+      if (announce) setNote('Not confirmed yet — the code may still be on its way.');
     } catch {
       // A failed reload is a network blip, not a verdict. Saying "not verified"
       // here would accuse somebody of not having done the thing they just did.
@@ -74,20 +83,19 @@ export default function VerifyEmail() {
     return () => clearInterval(id);
   }, [recheck]);
 
-  // Ask once, on arrival, which kind of proof is available. CreateAccount has
-  // already sent the first one; this call is what tells the SCREEN which one it
-  // was, and it is why an already-sent code is answered with a cooldown rather
-  // than a second mail.
+  // Ask once, on arrival. CreateAccount has already sent a code, so this is
+  // usually answered by the resend cooldown rather than by a second mail — and
+  // that is not an error, which is why a `waitMs` refusal is not shown. It is
+  // also what catches an address confirmed before this screen loaded.
   useEffect(() => {
     let gone = false;
     (async () => {
       const res = await sendVerification();
       if (gone) return;
-      setMethod(res.method);
       if (res.alreadyVerified) { navigate('/home', { replace: true }); return; }
       // A cooldown here is expected — the signup just sent one. Not an error.
       if (res.error && !res.waitMs) setError(res.error);
-      if (res.method === BY_CODE) setCooldown(RESEND_COOLDOWN_S);
+      setCooldown(RESEND_COOLDOWN_S);
     })();
     return () => { gone = true; };
   }, [navigate]);
@@ -105,13 +113,10 @@ export default function VerifyEmail() {
     setError('');
     setNote('');
     const res = await sendVerification(u);
-    setMethod(res.method);
     if (res.error) {
       setError(res.error);
     } else {
-      setNote(res.method === BY_CODE
-        ? 'Sent. It can take a minute, and it may land in spam.'
-        : 'Link sent. It can take a minute, and it may land in spam.');
+      setNote('Sent. It can take a minute, and it may land in spam.');
       setCooldown(RESEND_COOLDOWN_S);
     }
     setSending(false);
@@ -150,45 +155,36 @@ export default function VerifyEmail() {
         <h1 className={styles.title}>Confirm your email</h1>
 
         <p className={styles.guestHint}>
-          {method === BY_CODE
-            ? <>We sent a six-digit code to <strong>{user?.email || 'your email address'}</strong>.</>
-            : <>We sent a link to <strong>{user?.email || 'your email address'}</strong>.
-              Open it, and this page will let you straight in.</>}
+          We sent a six-digit code to <strong>{user?.email || 'your email address'}</strong>.
         </p>
 
         {note && <p className={styles.successText}>{note}</p>}
         {error && <p className={styles.errorText}>{error}</p>}
 
-        {method === BY_CODE ? (
-          <form onSubmit={submit}>
-            <input
-              className={styles.input}
-              value={code}
-              onChange={e => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-              placeholder="000000"
-              aria-label="Six-digit code"
-              /* inputMode numeric brings up the number pad rather than a full
-                 keyboard, and one-time-code lets a phone offer the code
-                 straight from the notification without opening the mail. */
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              maxLength={6}
-              style={{ textAlign: 'center', letterSpacing: '0.5em', fontSize: 22 }}
-            />
-            <button
-              className={styles.button}
-              type="submit"
-              disabled={checking || code.length !== 6}
-              style={{ opacity: checking || code.length !== 6 ? 0.5 : 1 }}
-            >
-              {checking ? 'Checking…' : 'Confirm'}
-            </button>
-          </form>
-        ) : (
-          <button className={styles.button} onClick={() => recheck(true)}>
-            I&rsquo;ve confirmed it
+        <form onSubmit={submit}>
+          <input
+            className={styles.input}
+            value={code}
+            onChange={e => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+            placeholder="000000"
+            aria-label="Six-digit code"
+            /* inputMode numeric brings up the number pad rather than a full
+               keyboard, and one-time-code lets a phone offer the code
+               straight from the notification without opening the mail. */
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            maxLength={6}
+            style={{ textAlign: 'center', letterSpacing: '0.5em', fontSize: 22 }}
+          />
+          <button
+            className={styles.button}
+            type="submit"
+            disabled={checking || code.length !== 6}
+            style={{ opacity: checking || code.length !== 6 ? 0.5 : 1 }}
+          >
+            {checking ? 'Checking…' : 'Confirm'}
           </button>
-        )}
+        </form>
 
         <button
           className={styles.button}

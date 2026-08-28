@@ -19,6 +19,9 @@
 # fault becomes known, and it lives in the repository rather than in one
 # session's state, so it survives every container this project is ever built in.
 #
+# There is a three-hourly sweep underneath that, and it is not decoration: see
+# the note on the schedule below for the blind spot it exists to cover.
+#
 # ── THE BOT CHECK, WHICH WOULD OTHERWISE FAIL EVERY SINGLE RUN ──────────────
 #
 # claude-code-action rejects a BOT actor on every event unless the bot is named
@@ -50,7 +53,7 @@
 # Same switch shape as FUNCTIONS_ENABLED and ERROR_TRIAGE_ENABLED, and skipped
 # rather than failed while it is off, because a workflow that is red for a
 # reason nobody intends to fix teaches everybody to ignore red workflows. It
-# needs two things that cannot live in a repository:
+# needs three things that cannot live in a repository:
 #
 #   1. the Claude GitHub App installed  →  https://github.com/apps/claude
 #   2. ONE of these repository secrets:
@@ -64,6 +67,22 @@ name: Auto-fix a reported fault
 on:
   issues:
     types: [opened, labeled]
+  # ── AND A SWEEP, BECAUSE `opened` ONLY EVER FIRES ONCE ──────────────────────
+  #
+  # The event trigger above is the fast path and it has a blind spot that showed
+  # up immediately: `issues: [opened]` fires when an issue is CREATED, so every
+  # fault filed before this workflow existed — five of them, on the day it was
+  # written — could never trigger it. The queue was full, the switch was on, and
+  # nothing was ever going to run. A workflow that only handles faults reported
+  # after it was installed is not "whenever a new error is detected", it is
+  # "whenever a new error is detected from now on, and never mind the backlog".
+  #
+  # Three hours rather than hourly because this one costs Claude tokens as well
+  # as runner minutes, and a fault that has been open for three hours is not
+  # meaningfully worse than one open for one. The `opened` trigger is what makes
+  # the common case immediate; this is only the net underneath it.
+  schedule:
+    - cron: '40 */3 * * *'
   workflow_dispatch:
     inputs:
       issue:
@@ -92,7 +111,7 @@ jobs:
     # `error-triage` is applied by errorTriage.mjs and by nothing else.
     if: >-
       vars.AUTOFIX_ENABLED == 'true'
-      && (github.event_name == 'workflow_dispatch'
+      && (github.event_name != 'issues'
           || contains(github.event.issue.labels.*.name, 'error-triage'))
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -126,9 +145,9 @@ jobs:
             A fault the TuttlesGames app reported about itself has been filed as
             a GitHub issue. Fix it and ship it, or explain why you did not.
 
-            ${{ github.event_name == 'workflow_dispatch'
-                && format('Work on issue {0}, or if that is blank, the oldest open `error-triage` issue.', inputs.issue)
-                || format('The issue is #{0}.', github.event.issue.number) }}
+            ${{ github.event_name == 'issues'
+                && format('The issue is #{0}.', github.event.issue.number)
+                || format('Work on issue {0}, or if that is blank, the OLDEST open `error-triage` issue — one issue only, so a backlog is worked through one run at a time rather than all at once.', inputs.issue) }}
 
             READ CLAUDE.md FIRST. Every standing rule in it applies to you, and
             two of them decide whether your work counts at all: sabotage every

@@ -233,16 +233,39 @@ describe('creating the account', () => {
     expect(authH.sentTo, 'sent a link as well as a code').toEqual([]);
   });
 
-  it('SENDS THE LINK INSTEAD when there is no code service — the gate is a trap otherwise', async () => {
-    // The confirm-your-email screen holds every new account until the address is
-    // proved. If signing up never sends anything, that screen is a room with no
-    // door: the person waits for a message that was never posted, and cannot
-    // make the account again because the address is already taken.
+  it('SENDS NOTHING ELSE when there is no code service — a code or nothing', async () => {
+    // ── THIS TEST USED TO ASSERT THE OPPOSITE, AND THE REASON MATTERS ────────
+    //
+    // It required a LINK to go out when the code service was unreachable, and
+    // the argument was good: the confirm-your-email screen holds every new
+    // account until the address is proved, so if signing up sends nothing that
+    // screen is a room with no door — the person waits for a message that was
+    // never posted and cannot make the account again, because the address is
+    // already taken.
+    //
+    // The fallback is gone anyway, asked for directly: it should only ever be a
+    // code. So the trade is now accepted rather than avoided, and it is worth
+    // writing down plainly — A BROKEN CODE SERVICE BLOCKS NEW SIGN-UPS. That is
+    // the same trade the rest of this app makes, refusing a payout it cannot
+    // verify rather than approximating one, and it is only tolerable because
+    // the room has a door after all:
+    //
+    //   · the screen SAYS the send failed rather than pretending it worked,
+    //   · "Send it again" retries it,
+    //   · "Start over" signs out, so the address can be freed and reused,
+    //   · and the failure files a fault (`verify-nocode` / `verify-code`), so
+    //     it is in the error panel within the hour rather than waiting for
+    //     somebody to mention their inbox.
+    //
+    // The first three are asserted in verifyEmailGate.test.jsx; the fourth in
+    // verificationFallback.test.js. What is checked HERE is only that sign-up
+    // does not quietly post a second kind of proof.
     authH.callableError = Object.assign(new Error('nope'), { code: 'functions/not-found' });
     await signUp();
     expect(authH.created, 'the account was never created').toBeTruthy();
-    expect(authH.sentTo, 'no verification email was sent at all')
-      .toEqual([GOOD.email]);
+    expect(authH.sentTo, 'fell back to a link behind the code flow').toEqual([]);
+    expect(authH.calledFunctions, 'never even asked for a code')
+      .toEqual(['sendVerificationCode']);
   });
 
   it('and lands on the screen that waits for it', async () => {

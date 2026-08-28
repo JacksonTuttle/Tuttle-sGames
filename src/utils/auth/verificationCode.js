@@ -1,35 +1,52 @@
 /**
  * verificationCode.js — asking the server for a code, and offering one back.
  *
- * ── IT FALLS BACK TO THE LINK, AND THAT IS THE IMPORTANT PART ───────────────
+ * ── IT IS A CODE OR IT IS NOTHING ───────────────────────────────────────────
  *
- * The code flow needs a Cloud Function, which needs a billing plan, which is a
- * thing a person does in a console on some particular afternoon. Shipping a
- * screen that calls a function which is not deployed yet would break signing up
- * for everybody in the meantime — a new account would sit on a screen asking
- * for a code that nothing was ever going to send.
+ * This used to fall back to Firebase's own LINK email whenever the code service
+ * was unavailable, and that was the right call while the Cloud Functions did
+ * not exist yet: shipping a screen that asks for a code nothing will ever send
+ * would have broken signing up for everybody in the meantime.
  *
- * So every call here is written to answer "the code service is not available"
- * as a normal outcome rather than as an error, and the caller falls back to
- * Firebase's own link email. The app works before the functions are deployed,
- * works after, and switches over by itself with nothing to remember.
+ * The functions are deployed now, and the fallback turned out to cost more than
+ * it bought. A person signing up was shown a screen offering a six-digit box,
+ * or a link and an "I've confirmed it" button, depending on something they
+ * could not see and had no way to influence — and when the code service broke,
+ * the flow silently became a different flow rather than reporting a fault. The
+ * mail said "follow this link" while everything else in the product had been
+ * built to say "type these six digits".
+ *
+ * So there is one way in now. If the code cannot be sent, that is an error,
+ * said out loud on the screen and written to the error log — not a quiet
+ * substitution of one proof for another mid-signup.
+ *
+ * THE PRICE, STATED PLAINLY: a broken code service now blocks new sign-ups
+ * instead of degrading to links. That is deliberate. It is the same trade the
+ * rest of this app makes — a payout that cannot be verified is refused rather
+ * than approximated — and it means the failure is loud, in the error panel,
+ * the same hour rather than whenever somebody happens to read their email.
  *
  * `functions/not-found` and `unimplemented` are what a callable that does not
- * exist answers with. `internal` is NOT one of those and used to be treated as
- * one — see the BROKEN set below, which is the distinction between a code
- * service that was never deployed and one that is deployed and failing.
+ * exist answers with. `internal` is NOT one of those — see the BROKEN set
+ * below, which is the distinction between a code service that was never
+ * deployed and one that is deployed and failing.
  */
 import { getFunctions, httpsCallable } from 'firebase/functions';
-import { sendEmailVerification } from 'firebase/auth';
 import { app, auth } from '../../firebase';
 import { logClientError } from '../errorLog';
 
 /** Must match the region the functions are deployed to (functions/index.js). */
 const REGION = 'us-central1';
 
-/** How a caller should ask the person to prove the address. */
+/**
+ * How a caller should ask the person to prove the address.
+ *
+ * There is only one, and the constant is kept rather than inlined because every
+ * caller reads `res.method` and a bare string there would be the sort of thing
+ * that quietly grows a second value again. BY_LINK was removed with the
+ * fallback — see the header.
+ */
 export const BY_CODE = 'code';
-export const BY_LINK = 'link';
 
 /**
  * Error codes that mean "there is no code service here", not "it said no".
@@ -78,9 +95,11 @@ const NOT_DEPLOYED = new Set([
  * broken. That is the same shape as the daily-boxes bug: a failure handled so
  * gracefully that nobody could find out it was happening.
  *
- * So these still fall back — somebody signing up must not be stranded because a
- * mail server is down — but they are reported first, and land in the error
- * panel as an unresolved fault like anything else.
+ * Both of these are reported, and both now STOP the sign-up rather than turning
+ * it into a link flow. They are separated from NOT_DEPLOYED only so the error
+ * panel can tell "the code service is missing" from "the code service threw" —
+ * the person on the screen is told the same thing either way, because there is
+ * nothing different for them to do about it.
  */
 const BROKEN = new Set([
   'functions/internal',
@@ -90,14 +109,16 @@ const BROKEN = new Set([
 const callable = (name) => httpsCallable(getFunctions(app, REGION), name);
 
 /**
- * Send whatever proof this project can send.
+ * Ask the server to mail a six-digit code.
  *
- * @returns {Promise<{ method: 'code'|'link', error?: string, waitMs?: number }>}
- *   `method` says which screen to show. An `error` alongside a method means the
- *   send itself failed and can be retried — not that the method is unavailable.
+ * @returns {Promise<{ method: 'code', error?: string, waitMs?: number,
+ *                     alreadyVerified?: boolean }>}
+ *   `method` is always BY_CODE — it is kept so callers have one shape to read
+ *   and so a second proof cannot quietly reappear. An `error` means the send
+ *   failed and can be retried; `waitMs` is how long a cooldown has left.
  */
 export async function sendVerification(user = auth.currentUser) {
-  if (!user) return { method: BY_LINK, error: 'Nobody is signed in.' };
+  if (!user) return { method: BY_CODE, error: 'Nobody is signed in.' };
 
   try {
     const res = await callable('sendVerificationCode')();
@@ -106,10 +127,18 @@ export async function sendVerification(user = auth.currentUser) {
   } catch (e) {
     const code = e?.code || '';
     if (BROKEN.has(code)) {
-      // Reported, then fallen back on. Both halves matter: the person gets in,
-      // and somebody finds out.
+      // Deployed and throwing. `internal` carries no detail to the browser on
+      // purpose, so there is nothing here worth putting on screen — the reason
+      // is in the Cloud Run log, and the fault in the panel is what points
+      // somebody at it.
       logClientError({ error: e, where: 'verify-code' });
-    } else if (NOT_DEPLOYED.has(code)) {
+      return {
+        method: BY_CODE,
+        error: 'We could not send a code just now. Try again in a moment.',
+      };
+    }
+
+    if (NOT_DEPLOYED.has(code)) {
       // ── "NOT DEPLOYED" IS ALSO WORTH A LINE, NOW THAT IT IS DEPLOYED ───────
       //
       // This branch was silent, deliberately: before the functions existed,
@@ -121,7 +150,9 @@ export async function sendVerification(user = auth.currentUser) {
       // the call had shipped, then the Cloud Run log to prove the function was
       // never invoked, then re-testing the CORS preflight — because the ONE
       // place that knew what the browser had actually been told had thrown it
-      // away. The fallback worked perfectly and left no evidence.
+      // away. The fallback worked perfectly and left no evidence. (The answer,
+      // in the end, was a Gmail app password Google was refusing: 535 EAUTH,
+      // visible only in the function's own log.)
       //
       // The functions are deployed now and the deploy proves on every run that
       // a browser can call them, so reaching here means something has BROKEN
@@ -130,31 +161,23 @@ export async function sendVerification(user = auth.currentUser) {
       // That is a fault, and the panel should say so within the hour instead of
       // it taking a person noticing their email.
       //
-      // Still falls back. Nobody signing up is stranded because the code
-      // service is having a bad day; the only change is that it stops being
-      // invisible. And errorLog's own flood guard — one per fingerprint per ten
-      // minutes — bounds this even if every sign-up hits it at once.
+      // errorLog's own flood guard — one per fingerprint per ten minutes —
+      // bounds this even if every sign-up in the family hits it at once.
       logClientError({ error: e, where: 'verify-nocode' });
-    } else {
-      // The service is there and refused — a cooldown, an hourly cap, or a
-      // genuine fault. Stay on the code screen and say so; falling back to a
-      // link here would quietly change the rules mid-signup.
       return {
         method: BY_CODE,
-        error: e?.message || 'Could not send a code just now.',
-        waitMs: e?.details?.waitMs,
+        error: 'We could not send a code just now. Try again in a moment.',
       };
     }
-  }
 
-  // No code service deployed — Firebase's own link email instead.
-  try {
-    await sendEmailVerification(user);
-    return { method: BY_LINK };
-  } catch (e) {
-    return { method: BY_LINK, error: e?.code === 'auth/too-many-requests'
-      ? 'Too many requests just now. Wait a few minutes and try again.'
-      : 'Could not send it. Check your connection and try again.' };
+    // The service is there and refused — a cooldown, an hourly cap, or a
+    // genuine fault. Say so, in its own words: those messages ("A code was just
+    // sent. Give it a moment.") are the ones worth reading.
+    return {
+      method: BY_CODE,
+      error: e?.message || 'Could not send a code just now.',
+      waitMs: e?.details?.waitMs,
+    };
   }
 }
 

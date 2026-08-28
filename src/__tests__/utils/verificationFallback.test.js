@@ -1,31 +1,43 @@
 /**
- * verificationFallback.test.js — a code service that is not usable must hand
- * back to the link email, and one that is usable must never be talked over.
+ * verificationFallback.test.js — there is no fallback, and this is what holds
+ * it that way.
  *
- * ── THE BUG THIS EXISTS FOR ─────────────────────────────────────────────────
+ * ── THE NAME IS KEPT ON PURPOSE ─────────────────────────────────────────────
  *
- * The first real deploy of the Cloud Functions half-succeeded. A gen-2 callable
- * is a Cloud Run service and `firebase deploy` makes it reachable in two steps:
- * create the service, then grant allUsers the invoker role. The second step
- * needs roles/run.admin; the deploy service account had Editor, which does not
- * include it. So both functions existed, answered, and refused every caller
- * with HTTP 403 — which the callable SDK reports as
- * `functions/permission-denied`.
+ * This file was written to pin the fallback: a code service that could not be
+ * reached handed back to Firebase's own LINK email, and the screen turned into
+ * a link-and-"I've confirmed it" flow. That was right while the Cloud Functions
+ * did not exist — without it, shipping the code screen would have broken
+ * signing up for everybody until somebody finished a console setup.
  *
- * That code was not on the not-deployed list, so it landed in the branch that
- * means "the service is there and refused you": the screen stayed on the code
- * form, announced that a six-digit code had been sent, and offered a box for a
- * code that nothing had ever sent. The only mail in the inbox was the link
- * CreateAccount sends at sign-up, which still worked — so it was recoverable,
- * and it looked exactly like a broken app while it lasted.
+ * It is gone now, asked for directly: it should only ever be a code. So every
+ * test here is inverted, and the file keeps its name because what it guards is
+ * the same seam — what happens when the code service cannot be used — and a
+ * rename would lose the history of why that seam is delicate.
  *
- * ── WHY THE OTHER HALF OF THIS FILE MATTERS JUST AS MUCH ────────────────────
+ * ── WHAT WENT WRONG WHILE THE FALLBACK EXISTED ──────────────────────────────
  *
- * The lazy fix is to fall back on any error at all, and that is worse than the
- * bug. A cooldown ("a code was just sent, give it a moment") would then mail a
- * LINK instead — silently changing which proof is being asked for, mid-signup,
- * as a reward for pressing resend too fast. So the refusals the functions
- * genuinely raise are pinned here too, and they must NOT fall back.
+ * Twice, and both times it was the SILENCE rather than the substitution:
+ *
+ *   · The first deploy half-succeeded. A gen-2 callable is a Cloud Run service
+ *     and `firebase deploy` makes it reachable in two steps; the second needs
+ *     roles/run.admin, which Editor does not include. Both functions existed,
+ *     answered, and refused everybody with 403 → `permission-denied`.
+ *   · Then a Gmail app password Google would not accept. The function ran,
+ *     wrote the code, and threw at `sendMail` → `internal`, 535 EAUTH, visible
+ *     only in the Cloud Run log.
+ *
+ * Both times the app quietly mailed a link instead and said nothing, so the
+ * only symptom was somebody noticing the wrong email hours later. The proof
+ * being asked for now never changes, and a failure to send is a fault with a
+ * label on it.
+ *
+ * ── THE HALF THAT WAS ALWAYS RIGHT ──────────────────────────────────────────
+ *
+ * The refusals the functions genuinely raise — a cooldown, an hourly cap, an
+ * expired token — must NOT be treated as "the service is broken". They are the
+ * function working, they carry a message worth reading, and they are not
+ * faults. That half of the file is unchanged.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
@@ -61,7 +73,7 @@ vi.mock('firebase/auth', () => ({
   },
 }));
 
-const { sendVerification, BY_CODE, BY_LINK } = await import('../../utils/auth/verificationCode');
+const { sendVerification, BY_CODE } = await import('../../utils/auth/verificationCode');
 
 const USER = { uid: 'u1', email: 'jack@example.com' };
 
@@ -79,9 +91,8 @@ beforeEach(() => {
 });
 
 describe('when the code service is not usable', () => {
-  // The list, one case each. permission-denied is the one that was missing and
-  // the reason this file exists; the rest are here so that removing any single
-  // entry from the set fails a test that names it.
+  // The list, one case each, so that removing any single entry from the set
+  // fails a test that names it.
   const unusable = [
     ['functions/permission-denied', 'deployed but nobody is allowed to call it'],
     ['functions/not-found', 'no such callable in this project'],
@@ -90,51 +101,36 @@ describe('when the code service is not usable', () => {
   ];
 
   for (const [code, why] of unusable) {
-    it(`falls back to the link email on ${code} — ${why}`, async () => {
+    it(`SAYS SO rather than mailing a link on ${code} — ${why}`, async () => {
       h.callableError = fnError(code);
 
       const res = await sendVerification(USER);
 
-      expect(res.method, 'stayed on the code screen').toBe(BY_LINK);
-      // Saying BY_LINK is not enough on its own: the caller shows link wording
-      // either way, and a screen that says "we sent you a link" having sent
-      // nothing is the same dead end in different words. The mail must go.
-      expect(h.linksSentTo, 'no link email was actually sent').toEqual([USER.email]);
-      expect(res.error).toBeFalsy();
-      // ── THIS USED TO ASSERT SILENCE, AND THE SILENCE COST A WHOLE EVENING ──
+      // ── THE FALLBACK IS GONE, AND THAT IS THE POINT OF THIS FILE NOW ───────
       //
-      // The reasoning was sound when it was written: before the functions
-      // existed, reporting this would have filed a fault on every sign-up about
-      // a thing nobody had set up yet, and a log full of those is a log nobody
-      // reads.
-      //
-      // Then somebody reported still getting the LINK email, and answering
-      // "why" took reading the gh-pages bundle to prove the call had shipped,
-      // the Cloud Run log to prove the function was never invoked, and a fresh
-      // CORS preflight probe to rule that out — because the one place that knew
-      // what the browser had actually been told had thrown it away. The
-      // fallback worked perfectly and left no evidence anywhere.
-      //
-      // The functions are deployed now, and the deploy proves on every run that
-      // a browser can call them. So reaching here means something BROKE rather
-      // than something not being set up yet, and that is a fault.
+      // It used to send Firebase's link email here and return BY_LINK, so the
+      // screen changed shape into a link-and-"I've confirmed it" flow. Which
+      // proof somebody was asked for depended on a thing they could not see,
+      // and a broken code service silently became a different product rather
+      // than a reported fault.
+      expect(res.method, `${code} switched the proof out mid-signup`).toBe(BY_CODE);
+      expect(h.linksSentTo, `${code} mailed a link`).toEqual([]);
+      // Told, in words that do not name a Firebase error code.
+      expect(res.error, `${code} failed silently`).toMatch(/could not send a code/i);
+      // And written down, under the label that says the service is MISSING as
+      // opposed to present-and-throwing. See the BROKEN set.
       expect(h.logged.length, `${code} was swallowed with no trace`).toBe(1);
       expect(h.logged[0].where).toBe('verify-nocode');
-      // A DIFFERENT LABEL FROM `verify-code`, on purpose. "There is no code
-      // service" and "the code service threw" have different causes and
-      // different fixes, and one label covering two writes is the exact mistake
-      // that made ch-claim unanswerable.
-      expect(h.logged[0].where).not.toBe('verify-code');
     });
   }
 
-  it('DEPLOYED AND BROKEN IS REPORTED, not silently treated as absent', async () => {
-    // `internal` was on the not-deployed list, described as "a project with no
-    // functions at all". It is not that — a missing callable answers not-found.
-    // `internal` is a function that RAN AND THREW: a bad SMTP password, a
-    // refused write, any unhandled error. Treating it as absent meant a code
-    // service that was failing looked exactly like one that had never been
-    // deployed, and nothing anywhere said otherwise.
+  it('DEPLOYED AND BROKEN IS REPORTED under its own label', async () => {
+    // `internal` was once on the not-deployed list, described as "a project
+    // with no functions at all". It is not that — a missing callable answers
+    // not-found. `internal` is a function that RAN AND THREW: a bad SMTP
+    // password, a refused write, any unhandled error. That is exactly what a
+    // Gmail app password Google refuses looks like from the browser, and it
+    // took reading the Cloud Run log to find out.
     for (const code of ['functions/internal', 'functions/deadline-exceeded']) {
       h.logged = [];
       h.linksSentTo = [];
@@ -142,23 +138,34 @@ describe('when the code service is not usable', () => {
 
       const res = await sendVerification(USER);
 
-      // Still falls back — nobody signing up is stranded because mail is down.
-      expect(res.method, code).toBe(BY_LINK);
-      expect(h.linksSentTo, code).toEqual([USER.email]);
-      // ...but somebody finds out.
+      expect(res.method, code).toBe(BY_CODE);
+      expect(h.linksSentTo, code).toEqual([]);
       expect(h.logged.length, `${code} was swallowed`).toBe(1);
       expect(h.logged[0].where).toBe('verify-code');
     }
   });
 
-  it('still reports a problem if the link email ALSO fails', async () => {
-    h.callableError = fnError('functions/permission-denied');
-    h.linkThrows = Object.assign(new Error('no'), { code: 'auth/too-many-requests' });
-
+  it('NEVER shows the raw error for a broken service', async () => {
+    // `internal` carries no useful detail to the browser on purpose. Putting it
+    // on screen would show somebody signing up the word "INTERNAL".
+    h.callableError = fnError('functions/internal', 'INTERNAL');
     const res = await sendVerification(USER);
+    expect(res.error).toMatch(/could not send a code/i);
+    expect(res.error).not.toMatch(/internal/i);
+  });
 
-    expect(res.method).toBe(BY_LINK);
-    expect(res.error).toMatch(/too many/i);
+  it('does not mail a link under ANY failure', async () => {
+    // The property the whole change rests on, checked across every code this
+    // file knows about rather than one at a time.
+    for (const code of ['functions/permission-denied', 'functions/not-found',
+      'functions/unimplemented', 'functions/unavailable', 'functions/internal',
+      'functions/deadline-exceeded', 'functions/resource-exhausted',
+      'functions/unauthenticated', 'functions/failed-precondition', '']) {
+      h.linksSentTo = [];
+      h.callableError = fnError(code, 'no');
+      await sendVerification(USER);
+      expect(h.linksSentTo, `${code || '(no code)'} mailed a link`).toEqual([]);
+    }
   });
 });
 
@@ -179,7 +186,7 @@ describe('when the code service is working and refuses', () => {
 
       const res = await sendVerification(USER);
 
-      expect(res.method, 'quietly switched to a link').toBe(BY_CODE);
+      expect(res.method).toBe(BY_CODE);
       expect(h.linksSentTo, 'sent a link behind the code screen').toEqual([]);
       expect(res.error).toBe('A code was just sent. Give it a moment.');
       // A refusal the function meant is not a fault. resource-exhausted is the
@@ -212,7 +219,7 @@ describe('when the code service works', () => {
 
   it('does not call anything when nobody is signed in', async () => {
     const res = await sendVerification(null);
-    expect(res.method).toBe(BY_LINK);
+    expect(res.method).toBe(BY_CODE);
     expect(res.error).toBeTruthy();
     expect(h.calledFunctions).toEqual([]);
     expect(h.linksSentTo).toEqual([]);
