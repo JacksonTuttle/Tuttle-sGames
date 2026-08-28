@@ -116,15 +116,30 @@ if (listOnly) {
 // switches off.
 const probe = await api(t, `https://storage.googleapis.com/storage/v1/b/${BUCKET}`);
 if (!probe.ok) {
+  // ── ASK THE DATABASE WHERE IT LIVES, RATHER THAN GUESSING ─────────────────
+  //
+  // An export will not write to a bucket in a different location from the
+  // database, so the `--location` in the instruction below is not cosmetic:
+  // getting it wrong means creating a bucket, running the job, and failing
+  // again on a different error. The first version of this message hard-coded
+  // `nam5` because that is the common default, which is a coin flip dressed up
+  // as advice. One extra GET makes it a fact.
+  const db = await api(t,
+    `https://firestore.googleapis.com/v1/projects/${PROJECT}/databases/(default)`);
+  const where = db.json?.locationId || 'nam5';
+  const guessed = !db.json?.locationId;
+
   die(`The backup bucket gs://${BUCKET} is not reachable (HTTP ${probe.status}).`,
     [
       '',
       probe.status === 404
-        ? `It does not exist yet. Create it once, in the same region as Firestore:`
+        ? `It does not exist yet. Create it once, in ${where}${guessed
+          ? ' — I could not read the database location, so CHECK THIS' : ''}, `
+          + 'which is where the database is:'
         : `It exists but ${email} cannot read it. Grant access:`,
       '',
       probe.status === 404
-        ? `  gcloud storage buckets create gs://${BUCKET} --project=${PROJECT} --location=nam5`
+        ? `  gcloud storage buckets create gs://${BUCKET} --project=${PROJECT} --location=${where}`
         : '',
       `  gcloud projects add-iam-policy-binding ${PROJECT} \\`,
       `    --member=serviceAccount:${email} \\`,

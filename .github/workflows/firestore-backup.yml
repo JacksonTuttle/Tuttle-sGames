@@ -34,10 +34,14 @@ on:
         type: boolean
         default: false
 
-# Reads Firestore and writes to a bucket. Nothing in the repository changes,
-# so this needs no repository write at all.
+# Reads Firestore and writes to a bucket, so nothing in the repository changes
+# — but the failure path FILES AN ISSUE, and `contents: read` alone made that
+# step die with "Resource not accessible by integration (createIssue)". Which
+# meant the one job whose whole point is being loud when it breaks was silent
+# about breaking, on its first run.
 permissions:
   contents: read
+  issues: write
 
 concurrency:
   group: firestore-backup
