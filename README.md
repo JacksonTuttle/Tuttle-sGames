@@ -7,12 +7,6 @@
 
 A dozen games, one coin economy, and no game server.
 
-<img src="docs/screens/golf.png" width="250" alt="3D mini golf: a par 4 with a dogleg, a bunker and trees, ball on the tee">
-<img src="docs/screens/grandprix.png" width="250" alt="Grand Prix: four cars on the starting grid with live standings">
-
-<sub>Both of these are the app rendering itself — see the note at the end of the
-games section.</sub>
-
 TuttlesGames is a phone-first arcade: 3D mini golf, a word game, two racing
 modes, two idle games, two card games and a small casino — all sharing one
 currency, one friends list, one set of daily challenges and one leaderboard
@@ -35,8 +29,27 @@ about what it costs and how it's paid for.
 
 ---
 
+## Who is actually playing
+
+<!-- daily-users:start -->
+No days recorded yet — the counter starts with the first run.
+<!-- daily-users:end -->
+
+The count comes from `.github/workflows/daily-users.yml`, which samples the
+presence heartbeat once a day and commits the number. It has to be sampled
+rather than queried: `users/{uid}.lastSeen` is overwritten every fifteen
+seconds while somebody is playing, so it can say who is here now and nothing
+at all about last Tuesday. Committing the sample makes the git history the
+place the series lives.
+
+One field is read per account and a single integer comes out — no names, no
+uids. A repository history is a bad place to change your mind about that.
+
+---
+
 ## Table of contents
 
+- [Who is actually playing](#who-is-actually-playing)
 - [The games](#the-games)
 - [The platform around them](#the-platform-around-them)
 - [How it's built](#how-its-built)
@@ -143,6 +156,14 @@ The battle sim (`utils/raid.js`) is a pure function of state and a tick:
 pathfinding, target selection, splash damage and defence fire, with nothing in
 it that touches React, Firestore or the clock. The screen draws whatever the
 state currently says.
+
+Buildings you take off the board go to a **shelf** rather than being destroyed,
+and come back at the level they left at. That started as a player report — "I
+accidentally deleted two upgraded towers" — and the first fix was a
+confirmation dialog; his follow-up was the better one. Nothing is refunded,
+because nothing is sold. What makes it safe is that a shelved building is still
+*owned*: every Headquarters limit counts it, or the shelf would be a way to buy
+past the caps by shelving four Coin Mines and buying four more.
 
 Both idle games open a **walkthrough by themselves** the first time you start
 fresh. Warfare's raid scene isn't a mockup — it's the real `RaidScreen`
@@ -424,7 +445,7 @@ and documents that it is safe to include in client code, which is unavoidable
 anyway — a browser app has to ship whatever it uses to reach the backend.
 
 What actually controls access is `firestore.rules`, which is why that file is
-~3,900 lines, has 436 tests against a real emulator, and deploys through its own
+~3,900 lines, has 437 tests against a real emulator, and deploys through its own
 gated workflow. A key with no rules behind it would be a disaster; rules are the
 security boundary, and here they are the thing under test.
 
@@ -617,6 +638,24 @@ verified already holds verifies nothing.
 So one small server exists, and does only this: makes the code, hashes it,
 mails it, and checks it. No game logic moved.
 
+Sign-up also asks people to agree to the [Terms](src/pages/legal/Terms.jsx) and
+the [Privacy Policy](src/pages/legal/PrivacyPolicy.jsx). Both documents have
+existed since account deletion shipped; nobody was ever *asked*, which makes
+them documents the site has rather than terms anybody agreed to. The box starts
+unticked — a pre-ticked box is a notice, not an agreement — and it gates the
+Google button as well as Submit, because on that screen "Continue with Google"
+creates an account and a checkbox guarding only one of the two routes guards
+neither.
+
+**The password reset screen fills the address in and locks it.** Worth being
+exact about why, because the obvious reading is wrong: typing somebody else's
+address was never a way into their account. `confirmPasswordReset` takes the
+`oobCode` and reads the account out of *that* — Firebase issued it and mailed it
+to that address, and nothing typed on the page is consulted. What the editable
+field actually did was make people prove an address the form already knew, and
+answer a mistype with "Email does not match this reset request" on the one
+screen somebody reaches because they are already locked out.
+
 What makes six digits worth anything is not the digits — a million of anything
 is a short afternoon for a script. It is the three limits around them, each for
 a specific attack: **five attempts** per code, **fifteen minutes** of life, and
@@ -693,8 +732,8 @@ at the same moment as whatever fix is waiting to go out.
 ## Testing
 
 ```
-6,232 unit tests    across 166 files          npm test
-  436 rules tests   against the emulator      npm run test:rules
+6,316 unit tests    across 171 files          npm test
+  437 rules tests   against the emulator      npm run test:rules
 ```
 
 [`.github/workflows/ci.yml`](.github/workflows/ci.yml) has three jobs, kept

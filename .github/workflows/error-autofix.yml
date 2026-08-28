@@ -117,21 +117,58 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
+      # ── IS THERE ANYTHING TO FIX? ───────────────────────────────────────────
+      #
+      # THE SWEEP SPINS A RUNNER EIGHT TIMES A DAY WHETHER OR NOT THE QUEUE HAS
+      # ANYTHING IN IT, and the expensive part — `npm ci`, then a Claude session
+      # with a 45-minute ceiling — used to start before anything had checked.
+      # A run that found nothing to do still cost a full checkout and install;
+      # a run that found something took 22 minutes. GitHub bills by the minute,
+      # and on a good week every one of those eight daily sweeps finds an empty
+      # queue.
+      #
+      # This is one API call with no checkout in front of it, so the cost of a
+      # quiet day drops to the minute the runner takes to start. Everything
+      # below is gated on its answer.
+      #
+      # ONLY THE SCHEDULE IS GATED. An `issues` event carries the issue that
+      # triggered it, and a dispatch is somebody asking for a run — deciding
+      # either of those was unnecessary would make the handle not work.
+      - name: Is there anything to fix?
+        id: queue
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event_name }}" != "schedule" ]; then
+            echo "any=true" >> "$GITHUB_OUTPUT"
+            echo "${{ github.event_name }} — running without checking the queue"
+            exit 0
+          fi
+          open=$(gh api -X GET "repos/${{ github.repository }}/issues" \
+            -f labels=error-triage -f state=open -f per_page=1 --jq 'length')
+          echo "any=$([ "$open" -gt 0 ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          echo "open error-triage issues: $open"
+
       # fetch-depth: 0 because the first thing the prompt asks for is
       # `git log -- package.json`, to tell a live fault from one that was fixed
       # three builds ago. A shallow clone cannot answer that.
       - uses: actions/checkout@v4
+        if: steps.queue.outputs.any == 'true'
         with:
           fetch-depth: 0
 
       - uses: actions/setup-node@v4
+        if: steps.queue.outputs.any == 'true'
         with:
           node-version: '22'
           cache: npm
 
       - run: npm ci
+        if: steps.queue.outputs.any == 'true'
 
       - uses: anthropics/claude-code-action@v1
+        if: steps.queue.outputs.any == 'true'
         env:
           # `gh` is preinstalled on ubuntu-latest but authenticates from this
           # variable. It is how the run comments on and closes the fault's
@@ -308,8 +345,13 @@ jobs:
       # It reads the execution log rather than the exit code, for the same
       # reason the deploy calls its own functions rather than trusting
       # "Deploy complete!".
+      # `always()` so a failed Claude step is still audited — that is the whole
+      # point of it — but AND-ed with the queue check, because on a sweep that
+      # found nothing there is no execution log to read and the missing-file
+      # warning below would fire on every quiet run. A warning that appears
+      # daily when nothing is wrong is how a real one gets scrolled past.
       - name: The run was actually allowed to work
-        if: always()
+        if: always() && steps.queue.outputs.any == 'true'
         run: |
           set -euo pipefail
           f="${{ runner.temp }}/claude-execution-output.json"
