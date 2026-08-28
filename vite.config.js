@@ -41,6 +41,20 @@ export default defineConfig({
     // this suite must not require — it has to stay runnable anywhere with
     // just node. They have their own config and their own script:
     // `npm run test:rules`, which starts the emulator around them.
-    exclude: ['node_modules/**', 'dist/**', 'src/__tests__/rules/**'],
+    //
+    // ── `**/node_modules/**`, NOT `node_modules/**` ─────────────────────────
+    //
+    // Setting `exclude` REPLACES vitest's default rather than adding to it, and
+    // the default is `**/node_modules/**`. Writing the root-anchored version
+    // silently narrowed it to the top-level directory, so any NESTED
+    // node_modules was fair game — and functions/ has its own dependency tree,
+    // which the deploy installs on every run and anyone touching the Cloud
+    // Functions installs locally.
+    //
+    // What that looks like when it bites: the suite starts running third-party
+    // packages' OWN test files, and the run dies on somebody else's deprecated
+    // `done()` callback inside lru-memoizer. Nothing about the failure points
+    // at this line.
+    exclude: ['**/node_modules/**', 'dist/**', 'src/__tests__/rules/**'],
   },
 })
