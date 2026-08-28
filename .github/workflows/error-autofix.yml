@@ -94,7 +94,8 @@ permissions:
   issues: write          # comment on and close the fault's issue
   pull-requests: write
   id-token: write        # required by the action's GitHub App authentication
-  actions: read          # read CI results
+  actions: write         # read CI results, AND dispatch error-triage.yml to
+                         # write the resolution watermark — see step 7
 
 # NEVER two at once. Two sessions shipping different fixes to main in parallel
 # is a merge conflict resolved by whichever finishes second, and both of them
@@ -222,7 +223,20 @@ jobs:
                - Keep the comment style: explain WHY, and specifically what went
                  wrong that made the line necessary.
 
-            5. SHIP IT:
+            5. EVERY TEST MUST PASS BEFORE ANYTHING SHIPS. This is not advice
+               and there is no case where it does not apply — not a one-line
+               change, not a comment, not a fix you are confident in. The full
+               suite and the lint gate are the only things standing between an
+               unattended agent and everybody's phone.
+
+               ship.mjs enforces this itself, and that is the point: run it and
+               let it refuse. Do NOT run the deploy by hand, do NOT pass a flag
+               to skip a gate, do NOT delete or weaken a failing test to get
+               past it, and do NOT lower the lint baseline in scripts/
+               lint-gate.mjs. If a test fails, the fix is wrong until the test
+               passes — say so on the issue and stop.
+
+            6. SHIP IT:
                `node scripts/ship.mjs --level patch -m "$(cat msg.txt)"`
                It runs the full suite, checks lint against the baseline in
                scripts/lint-gate.mjs, bumps the version, commits, pushes main,
@@ -236,13 +250,25 @@ jobs:
                live rules still reject means every one of those writes fails
                silently.
 
-            6. CLOSE THE ISSUE once it is shipped, with a comment naming the
-               version that fixed it. Do not close an issue you did not deal
-               with. Use the `gh` CLI for both — it is installed and already
-               authenticated:
+            7. CLOSE THE ISSUE, AND THEN MARK IT RESOLVED IN THE APP. These are
+               two different things and only doing the first leaves the error
+               panel on Jackson's phone still showing the fault.
 
-                 gh issue comment <n> --body "..."
+                 gh issue comment <n> --body "Fixed in 2.69.x — <what changed>"
                  gh issue close <n>
+                 gh workflow run error-triage.yml -f mode=sync
+
+               The sync is what writes `resolvedThrough` back into Firestore for
+               every error-triage issue that is now closed, which is what turns
+               the row green in Settings. It runs hourly on its own; dispatching
+               it here is what makes the panel agree with reality within a
+               minute of the fix instead of within an hour.
+
+               Do NOT close an issue you did not actually deal with, and do not
+               dispatch a resolve for one. Marking something resolved is not a
+               promise — `resolvedThrough` is a watermark, so a new report of
+               the same fault reopens it by itself — but it is still a claim
+               about work you did.
 
                `gh issue list --label error-triage --state open` is how you find
                the oldest one when no number was given.
