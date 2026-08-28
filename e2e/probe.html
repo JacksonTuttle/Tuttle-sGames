@@ -63,6 +63,21 @@
    */
   function rendered(d) {
     if (!d || !d.body) return false;
+    /**
+     * ── THE PLACEHOLDER IS TEXT, AND TEXT USED TO MEAN "MOUNTED" ────────────
+     *
+     * index.html now ships a real paragraph inside #root — the only thing a
+     * crawler or a link-preview bot ever sees, since the app is a client-side
+     * render behind a login. It is also about three hundred characters, so the
+     * "more than twenty characters of text" bar below started passing on the
+     * FIRST tick, while the bundle was still on the wire.
+     *
+     * The probe then looked for .bottom-nav and .legal-page, found neither,
+     * and reported them as missing stylesheets on four screens that were
+     * perfectly fine. React clears #root on mount, so the marker being gone is
+     * the one signal that actually means the app is up.
+     */
+    if (d.querySelector('[data-prerender]')) return false;
     const text = (d.body.textContent || '').trim();
     return text.length > 20 && d.styleSheets.length > 0;
   }

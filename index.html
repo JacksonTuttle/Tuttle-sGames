@@ -3,6 +3,51 @@
   <head>
     <meta charset="UTF-8" />
 
+    <!--
+      ── WHY THERE IS SO MUCH HERE, WHEN THERE USED TO BE ALMOST NOTHING ──────
+
+      Searching "TuttlesGames" found the site at number one and showed a bare
+      title with NO description under it, while every unrelated result below it
+      had a full snippet. Google was not confused about which site to rank; it
+      had nothing to SAY about it.
+
+      Two reasons, both fixed below:
+
+        · There was no <meta name="description">, so there was no sentence to
+          quote.
+        · The body was `<div id="root"></div>` and nothing else. A crawler that
+          does not execute JavaScript — and every link preview in every
+          messaging app — saw a blank page. Even one that does execute it lands
+          on a login screen, which has no prose in it either.
+
+      So: a description, a real sentence of static content inside #root, and
+      the sharing tags that make a link posted in a group chat render as a card
+      instead of a naked URL. That last one matters more than the search
+      ranking here, because this app is shared by text message far more often
+      than it is searched for.
+    -->
+    <title>Tuttle's Games — 3D mini golf, Word Hunt, racing and card games</title>
+    <meta name="description" content="A dozen free games to play against your friends: 3D mini golf, Word Hunt, racing, Turtle Warfare, idle games, card games and a small casino — one shared coin balance, daily challenges and leaderboards." />
+    <link rel="canonical" href="https://tuttlesgames.com/" />
+
+    <!-- ── LINK PREVIEWS ─────────────────────────────────────────────────────
+         What iMessage, WhatsApp, Discord and Facebook read. Absolute URLs are
+         required: a preview is fetched by somebody else's server, which has no
+         idea what "/og.png" is relative to. -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Tuttle's Games" />
+    <meta property="og:url" content="https://tuttlesgames.com/" />
+    <meta property="og:title" content="Tuttle's Games" />
+    <meta property="og:description" content="A dozen games. One coin balance. Play against your friends." />
+    <meta property="og:image" content="https://tuttlesgames.com/og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Tuttle's Games — 3D mini golf, Word Hunt, racing, Turtle Warfare, idle tycoon, card games and casino" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Tuttle's Games" />
+    <meta name="twitter:description" content="A dozen games. One coin balance. Play against your friends." />
+    <meta name="twitter:image" content="https://tuttlesgames.com/og.png" />
+
     <!-- Favicon / PWA Icons -->
     <link rel="icon" type="image/png" sizes="192x192" href="/icon.png">
     <link rel="icon" type="image/png" sizes="512x512" href="/icon.png">
@@ -23,11 +68,66 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="theme-color" content="#0a1410" />
-    <title>Tuttle's Games</title>
+
+    <!-- What kind of thing this is, in the form a search engine parses rather
+         than infers. Kept deliberately modest: claiming ratings or prices that
+         do not exist is how a site earns a manual penalty. -->
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "WebApplication",
+      "name": "Tuttle's Games",
+      "url": "https://tuttlesgames.com/",
+      "applicationCategory": "GameApplication",
+      "operatingSystem": "Any browser",
+      "browserRequirements": "Requires JavaScript",
+      "description": "A dozen free browser games with one shared coin balance: 3D mini golf, Word Hunt, racing, Turtle Warfare, idle games, card games and a small casino.",
+      "image": "https://tuttlesgames.com/og.png",
+      "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
+    }
+    </script>
   </head>
 
   <body>
-    <div id="root"></div>
+    <!--
+      ── REAL WORDS, FOR ANYTHING THAT CANNOT RUN THE APP ──────────────────────
+
+      React replaces every child of #root on mount, so this is on screen for the
+      moment before the bundle arrives and never again. That makes it three
+      things at once, and all three were missing:
+
+        · the only text a crawler or a link-preview bot sees;
+        · something other than a black rectangle on a slow phone;
+        · an honest message when JavaScript is off, instead of a blank page.
+
+      It is styled inline on purpose. The stylesheet is in the bundle, so
+      anything relying on a class would be unstyled at exactly the moment this
+      is visible — which is all of the time it is visible.
+    -->
+    <div id="root">
+      <!-- data-prerender is READ BY THE BROWSER CHECK. e2e/probe.html decides
+           the app has mounted by looking for text on the page, and this
+           placeholder is text — so without a marker the probe measures THIS and
+           reports every one of the app's own classes as missing. React removes
+           it on mount, so its absence is the honest "we are up" signal. -->
+      <div data-prerender="1" style="min-height:100dvh;display:flex;align-items:center;justify-content:center;
+                  background:#0f1c14;color:#f3e2bd;text-align:center;padding:24px;
+                  font-family:Georgia,'Times New Roman',serif;">
+        <div style="max-width:34rem">
+          <h1 style="font-size:2rem;margin:0 0 .6rem;color:#f0cf8c">Tuttle's Games</h1>
+          <p style="font-size:1rem;line-height:1.5;margin:0 0 .8rem;
+                    font-family:Helvetica,Arial,sans-serif;opacity:.9">
+            A dozen games to play against your friends, free and in your browser:
+            3D mini golf, Word Hunt, two racing modes, Turtle Warfare, an idle
+            turtle tycoon, card games and a small casino — all sharing one coin
+            balance, daily challenges and leaderboards.
+          </p>
+          <p style="font-size:.8rem;opacity:.6;font-family:Helvetica,Arial,sans-serif;margin:0">
+            Loading… this game needs JavaScript switched on.
+          </p>
+        </div>
+      </div>
+    </div>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>

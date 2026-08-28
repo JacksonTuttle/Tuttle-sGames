@@ -1,0 +1,7 @@
+# Everything here is one page. The app is a hash-router SPA, so /#/golf and the
+# rest are fragments — a crawler never requests them as URLs and there is
+# nothing to allow or disallow about them.
+User-agent: *
+Allow: /
+
+Sitemap: https://tuttlesgames.com/sitemap.xml
