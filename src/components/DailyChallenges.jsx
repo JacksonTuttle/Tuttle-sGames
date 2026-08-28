@@ -11,7 +11,7 @@
  * you're part-way through, so the challenge is what earns the space above the
  * games.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { auth, db } from '../firebase';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { isGuest } from '../utils/social/guest';
@@ -38,7 +38,18 @@ export default function DailyChallenges() {
   // can't swap the challenge out from under a Claim tap.
   const [date] = useState(todayDateStr);
   const [state, setState] = useState({ prog: {}, claimed: [], claimedIds: [], freeBoxes: {} });
-  const [busy, setBusy] = useState(null);
+  // A SET, not one id. It used to be a single value, so tapping the second
+  // Claim wiped the "…" off the first row and the first one to finish cleared
+  // it off every row — three taps, one spinner, and rows that looked untouched
+  // while their write was still queued behind the cooldown. An untouched-looking
+  // row invites another tap, which is one more write against the same
+  // once-every-five-seconds budget the taps are already fighting over.
+  const [busy, setBusy] = useState(() => new Set());
+  const mark = (tier, on) => setBusy((b) => {
+    const next = new Set(b);
+    if (on) next.add(tier); else next.delete(tier);
+    return next;
+  });
   const [toast, setToast] = useState(null);
   const [opening, setOpening] = useState(null);   // { tier, result }
 
@@ -166,8 +177,53 @@ export default function DailyChallenges() {
     setOpening({ tier: box, result });
   };
 
-  const claim = async (tier, challengeId, held) => {
-    setBusy(tier);
+  /**
+   * ONE OF THESE WRITES AT A TIME, BECAUSE THE COOLDOWN IS PER PLAYER.
+   *
+   * THE REPORT: `ch-claim`, `Missing or insufficient permissions.`, over and
+   * over, on build after build — including the two builds whose whole point was
+   * fixing it. It survived the free-box cap check and it survived the label
+   * being split into ch-claim and ch-openbox, which is what finally proved it
+   * was the CLAIM being refused rather than the open it chains into.
+   *
+   * All three challenges finish claimable at the same moment and the three
+   * buttons sit in a row, so all three get tapped inside a second. The rules
+   * allow one claim every five seconds (isValidChallengeClaim), and the retry
+   * below is four attempts spanning 7.7s — enough patience for ONE cooldown.
+   * Run concurrently, the taps do not each wait out one cooldown; they queue
+   * behind each other's successes. The second tap wins at ~8s and pushes the
+   * player's chLastClaimAt forward, so the third tap now needs to survive to
+   * ~13s and runs out of attempts at 8.3s. Every time: two boxes, one refusal,
+   * one PERMISSION_DENIED in the error log, and a card saying "could not claim
+   * just now" about a challenge that was genuinely finished.
+   *
+   * Lengthening the retry was the wrong lever — it would have to outlast one
+   * cooldown per row, so the wait grows with the card, and a genuinely broken
+   * claim would sit spinning for twenty seconds before saying so. Serialising
+   * is what makes the existing budget correct: each write starts only after the
+   * one before it has finished, so each has one cooldown to outlast, which is
+   * exactly what the retry is sized for.
+   *
+   * The banked-box opens go through the same queue. That write has its own
+   * cooldown (three seconds, lootLastOpenAt) and three "Open it" buttons can be
+   * tapped just as fast, so it is the same fault with a different label on it.
+   */
+  const queue = useRef(Promise.resolve());
+  const enqueue = (run) => {
+    // .then(run, run) — a rejection upstream must not poison the queue. Nothing
+    // here rejects (both bodies catch), but a queue that stops on one failure
+    // fails in the least visible way possible: silently, for the rest of the
+    // session, on the taps that come after.
+    queue.current = queue.current.then(run, run);
+    return queue.current;
+  };
+
+  const claim = (tier, challengeId, held) => {
+    mark(tier, true);
+    return enqueue(() => runClaim(tier, challengeId, held));
+  };
+
+  const runClaim = async (tier, challengeId, held) => {
     try {
       // The two halves retry SEPARATELY. Claiming banks the box; opening spends
       // it. Wrapping both in one retry would re-run a claim that had already
@@ -188,15 +244,19 @@ export default function DailyChallenges() {
     } catch (e) {
       report(e, 'Could not claim just now — try again in a moment.', 'ch-claim');
     }
-    setBusy(null);
+    mark(tier, false);
   };
 
   /** A box that was claimed but whose open didn't land. */
-  const openBanked = async (tier) => {
-    setBusy(tier);
+  const openBanked = (tier) => {
+    mark(tier, true);
+    return enqueue(() => runOpenBanked(tier));
+  };
+
+  const runOpenBanked = async (tier) => {
     try { await withRetry(() => openBox(tierMeta(tier).box)); }
     catch (e) { report(e, 'Could not open it just now — try again in a moment.', 'ch-openbox'); }
-    setBusy(null);
+    mark(tier, false);
   };
 
   return (
@@ -245,8 +305,8 @@ export default function DailyChallenges() {
               </div>
             </div>
             {claimed && banked > 0 ? (
-              <button className="dc-claim done" disabled={busy === tier.id} onClick={() => openBanked(tier.id)}>
-                {busy === tier.id ? '…' : 'Open it'}
+              <button className="dc-claim done" disabled={busy.has(tier.id)} onClick={() => openBanked(tier.id)}>
+                {busy.has(tier.id) ? '…' : 'Open it'}
               </button>
             ) : claimed ? (
               // Claimed and opened. No button at all — the one that used to
@@ -256,10 +316,10 @@ export default function DailyChallenges() {
             ) : (
               <button
                 className="dc-claim"
-                disabled={!done || guest || busy === tier.id}
+                disabled={!done || guest || busy.has(tier.id)}
                 onClick={() => claim(tier.id, c.id, banked)}
               >
-                {busy === tier.id ? '…' : done ? 'Claim' : 'Locked'}
+                {busy.has(tier.id) ? '…' : done ? 'Claim' : 'Locked'}
               </button>
             )}
           </div>
