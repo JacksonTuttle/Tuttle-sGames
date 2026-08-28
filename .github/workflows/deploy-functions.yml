@@ -108,6 +108,61 @@ jobs:
         working-directory: functions
         run: node --input-type=module -e "await import('./index.js'); console.log('index.js loaded')"
 
+      # ── THE MAIL SERVER ACTUALLY ACCEPTS US ────────────────────────────────
+      #
+      # THE DAY THIS COST. Everything else about the code service was proved:
+      # the functions deployed, the invoker binding was set, a browser's
+      # preflight and POST both came back correct. And every sign-up still got
+      # Firebase's link email, because the very last step — logging in to Gmail —
+      # was being refused with `535-5.7.8 Username and Password not accepted`.
+      # The function ran, wrote the code, and threw at sendMail. Nothing in the
+      # deploy knew, nothing in the app said so, and the only place the reason
+      # existed was the Cloud Run log.
+      #
+      # The cause was mundane: an account password where an APP PASSWORD was
+      # needed. Google refuses plain account passwords for SMTP outright, and
+      # that failure is indistinguishable, from outside, from a working service.
+      #
+      # `verify()` does the full SMTP handshake and AUTH and then hangs up
+      # without sending anything, so this costs one connection, mails nobody,
+      # and is safe to run on every deploy. It runs BEFORE the deploy on
+      # purpose: a credential Gmail will not accept should fail the run rather
+      # than ship a code service that cannot send a code.
+      #
+      # It reads the GITHUB secrets rather than Secret Manager, which is the
+      # same value the next step is about to upload — so what is tested is what
+      # is about to be deployed.
+      - name: The mail server accepts these credentials
+        working-directory: functions
+        env:
+          SMTP_HOST: ${{ secrets.SMTP_HOST }}
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+        run: |
+          node --input-type=module -e "
+            import nodemailer from 'nodemailer';
+            const { SMTP_HOST, SMTP_USER, SMTP_PASSWORD } = process.env;
+            if (!SMTP_HOST || !SMTP_USER || !SMTP_PASSWORD) {
+              console.log('::error::One of SMTP_HOST, SMTP_USER or SMTP_PASSWORD is empty.');
+              process.exit(1);
+            }
+            const t = nodemailer.createTransport({
+              host: SMTP_HOST, port: 465, secure: true,
+              auth: { user: SMTP_USER, pass: SMTP_PASSWORD },
+            });
+            try {
+              await t.verify();
+              console.log('SMTP login accepted — the code service can send mail.');
+            } catch (e) {
+              // The 535 body names the cause and contains no secret of ours.
+              console.log('::error::SMTP REFUSED THE LOGIN: ' + (e.response || e.message));
+              if (String(e.response || '').includes('535')) {
+                console.log('::error::535 means the username/password pair was rejected. For Gmail this is almost always an ACCOUNT password where a 16-character APP PASSWORD is required (myaccount.google.com/apppasswords, 2-Step Verification must be on first), or an app password pasted WITH the spaces Google displays it with. Check SMTP_USER is the full address that owns the app password.');
+              }
+              process.exit(1);
+            }
+          "
+
       # ── THE SMTP CREDENTIALS, PUT WHERE THE FUNCTIONS CAN READ THEM ────────
       #
       # A deploy of a function that declares defineSecret FAILS if the secret
