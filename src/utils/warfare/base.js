@@ -506,6 +506,28 @@ export function placeCost(type) {
   return d ? d.cost[0] : null;
 }
 
+/**
+ * Everything spent to get this building where it stands — the placement, plus
+ * every upgrade since. Removing gives nothing back on purpose, which is defensible and brutal to
+ * discover by accident — and somebody did: "I accidentally deleted two upgraded
+ * towers." Remove sits next to Move in the same row, and one tap was the whole
+ * transaction. So the confirmation names the loss in the only unit it is felt
+ * in — the coins it would take to build again. A level is a label; 340,000 is
+ * a decision.
+ *
+ * Sums the cost ladder rather than tracking spend on the document, because the
+ * ladder IS the spend — every level was paid at its listed price, no discounts
+ * anywhere — which keeps this a pure function with nothing to migrate.
+ */
+export function investedIn(type, level) {
+  const d = def(type);
+  if (!d) return 0;
+  const lvl = clampLevel(level);
+  let total = 0;
+  for (let i = 0; i < lvl; i++) total += d.cost[i] ?? 0;
+  return total;
+}
+
 /** How many of this type a base may hold. */
 export const buildingMax = (type) => def(type)?.max ?? 0;
 

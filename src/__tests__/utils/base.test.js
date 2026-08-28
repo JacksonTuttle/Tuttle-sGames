@@ -218,6 +218,77 @@ describe('placing a building', () => {
   });
 });
 
+describe('what a standing building cost to get there', () => {
+  /**
+   * ── THIS NUMBER IS SHOWN TO A PLAYER AS THE REASON TO SAY NO ────────────────
+   *
+   * investedIn is the figure in the "Remove this Cannon?" confirmation — the
+   * whole point of which is that a level is a label and 340,000 is a decision.
+   * A wrong number there is worse than no number: it is a confident lie told at
+   * the exact moment somebody is deciding whether to destroy something.
+   *
+   * The component test cannot catch that. It renders the modal and checks that
+   * whatever investedIn returned appears in the warning, so it passes for any
+   * arithmetic at all — a sabotage that made this return only the LAST upgrade's
+   * price sailed through all 94 tests in screens.test.jsx. The arithmetic needs
+   * checking where the arithmetic lives.
+   */
+  it('IS THE WHOLE LADDER, not the last rung', () => {
+    // Written as the sum from the table rather than a hardcoded total, so a
+    // re-tune of the cost curve does not turn this into a failing test about
+    // nothing. The property is "every level was paid for", which survives tuning.
+    const sumTo = (type, lvl) =>
+      B.BUILDINGS[type].cost.slice(0, lvl).reduce((a, c) => a + c, 0);
+
+    for (const type of ['cannon', 'wall', 'mine', 'outpost']) {
+      for (const lvl of [1, 2, 5, B.maxLevelOf(type)]) {
+        expect(B.investedIn(type, lvl), `${type} at level ${lvl}`).toBe(sumTo(type, lvl));
+      }
+    }
+  });
+
+  it('and is STRICTLY MORE than the last upgrade alone, above level 1', () => {
+    // The sabotage stated as a property. `cost[lvl - 1]` is the plausible wrong
+    // answer — it is the number upgradeCost deals in, it is right at level 1,
+    // and it is wrong by most of the total everywhere else.
+    const lvl = 6;
+    const lastRungOnly = B.BUILDINGS.cannon.cost[lvl - 1];
+    expect(B.investedIn('cannon', lvl),
+      'investedIn is reporting one upgrade rather than the whole build')
+      .toBeGreaterThan(lastRungOnly);
+  });
+
+  it('at level 1 is exactly what placing it cost', () => {
+    for (const type of ['cannon', 'wall', 'mine']) {
+      expect(B.investedIn(type, 1)).toBe(B.placeCost(type));
+    }
+  });
+
+  it('CLIMBS with every level, so the warning can never understate a build', () => {
+    let prev = 0;
+    for (let lvl = 1; lvl <= B.maxLevelOf('cannon'); lvl++) {
+      const now = B.investedIn('cannon', lvl);
+      expect(now, `level ${lvl} is not more than level ${lvl - 1}`).toBeGreaterThan(prev);
+      prev = now;
+    }
+  });
+
+  it('answers 0 for a type that does not exist, rather than throwing', () => {
+    // A corrupt layout must not take the editor down — the same argument as
+    // clampLevel. The modal would rather say 0 than crash on open.
+    expect(B.investedIn('nope', 4)).toBe(0);
+    expect(B.investedIn(undefined, 1)).toBe(0);
+  });
+
+  it('clamps a nonsense level instead of indexing off the end of the table', () => {
+    expect(B.investedIn('cannon', 0)).toBe(B.placeCost('cannon'));
+    expect(B.investedIn('cannon', -3)).toBe(B.placeCost('cannon'));
+    expect(B.investedIn('cannon', 999)).toBe(B.investedIn('cannon', B.MAX_LEVEL));
+    expect(Number.isFinite(B.investedIn('cannon', 999)),
+      'a silly level produced NaN, which would render as "NaN 🪙"').toBe(true);
+  });
+});
+
 describe('the base everybody starts with', () => {
   it('IS ALREADY A REAL BASE, not an empty grid', () => {
     // An empty grid makes the first raid against a new player a formality and

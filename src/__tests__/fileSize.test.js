@@ -43,7 +43,14 @@ const CEILINGS = {
   'src/pages/games/dailyGolf/utils/courses/generated.js': 1317,
   'src/utils/warfare/raid.js': 1241,
   'src/pages/games/dailyGolf/utils/courses/expansionTwo.js': 1221,
-  'src/pages/games/warfare/TurtleWarfareGame.jsx': 1171,
+  // 1171 -> 1203: the "are you sure" on Remove. Remove sits in the same button
+  // row as Move, fired on one tap, and gives nothing back by design — so a
+  // slipped thumb while rearranging permanently destroyed everything sunk into
+  // an upgraded building. It did, twice, to a real player. The 32 lines are a
+  // modal that names the building, its level and the coins it took to build it;
+  // there is no shorter way to say that, and squeezing it into the button's
+  // onClick would put a destructive confirmation somewhere nobody looks.
+  'src/pages/games/warfare/TurtleWarfareGame.jsx': 1203,
   'src/pages/games/dailyRacer/DailyRacerGame.jsx': 1150,
   'src/pages/games/dailyGolf/WeeklyGolfGame.jsx': 1115,
   'src/pages/games/blackjack/BlackjackTable.jsx': 1091,

@@ -11,6 +11,7 @@ import { useEffect, useState, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { auth } from '../../../firebase';
 import RulesButton from '../../../components/RulesButton';
+import ConfirmModal from '../../../components/ConfirmModal';
 import LoadingDots from '../../../components/LoadingDots';
 import { WarfareRules } from './WarfareHowToPlay';
 import BaseGrid from './BaseGrid';
@@ -29,7 +30,7 @@ import {
   BUILDINGS, BUILD_MENU, layoutOf, vaultNow, vaultCap, ratePerHour, placeCost,
   upgradeCost, placeBlockedReason, clampLevel, shieldMsLeft,
   CAMP_MAX, hqLevel, allowedCount, unlocksAt, upgradeBlockedReason, hqUnlockLines, HQ_TYPE,
-  tierName, nextTierAt, tierOf, bulkUpgradePlan,
+  tierName, nextTierAt, tierOf, bulkUpgradePlan, investedIn,
 } from '../../../utils/warfare/base';
 import {
   TROOPS, TROOP_IDS, armySpace, armyCost, armyBlockedReason,
@@ -178,6 +179,8 @@ export default function TurtleWarfareGame() {
   // moves. Sharing one piece of state is how a move ends up charging for a
   // building somebody already owns.
   const [moving, setMoving] = useState(-1);
+  // The index awaiting a "yes, really remove it", or -1. See the Remove button.
+  const [confirmRemove, setConfirmRemove] = useState(-1);
   // WHERE THE GHOST IS STANDING, and nothing is bought until it is confirmed.
   //
   // Placing used to commit on the first tap on the grid, which on a 14x14 board
@@ -819,16 +822,17 @@ export default function TurtleWarfareGame() {
                     }}>
                     {moving === selected ? 'Cancel move' : 'Move'}
                   </button>
-                  {/* Removing is free and gives nothing back — it is a layout
-                      tool, not an economy one. Selling buildings back would
-                      make the treasury a piggy bank you could rebuild out of. */}
+                  {/* REMOVING ASKS FIRST. It gives nothing back on purpose —
+                      selling buildings back would make the treasury a piggy
+                      bank you could rebuild out of — and that rule stays.
+                      Discovering it by accident does not. Reported: "I
+                      accidentally deleted two upgraded towers." Remove sits
+                      NEXT TO MOVE, fired on one tap, and could not be undone,
+                      so a slipped thumb while rearranging destroyed every coin
+                      sunk into a building. */}
                   {sel.type !== 'outpost' && (
                     <button className="tt-btn" disabled={busy}
-                      onClick={() => run(async () => {
-                        await saveLayout(uid, layout.filter((_, i) => i !== selected));
-                        setSelected(-1);
-                        say('Removed');
-                      })}>
+                      onClick={() => setConfirmRemove(selected)}>
                       Remove
                     </button>
                   )}
@@ -900,6 +904,33 @@ export default function TurtleWarfareGame() {
             often as you like.
           </div>
         </div>
+
+      {/* Named in coins, because that is the only unit the loss is felt in: a
+          level is a label, and "218,000 back to level 1" is a decision. */}
+      {confirmRemove >= 0 && layout[confirmRemove] && (
+        <ConfirmModal
+          title={`Remove this ${BUILDINGS[layout[confirmRemove].type].name}?`}
+          message={`It is level ${clampLevel(layout[confirmRemove].level)}, and `
+            + `${n(investedIn(layout[confirmRemove].type, layout[confirmRemove].level))} 🪙 `
+            + 'went into building it. Removing gives none of that back and cannot be undone.'}
+          actions={[
+            { label: 'Keep it', onClick: () => setConfirmRemove(-1) },
+            {
+              label: 'Remove it',
+              className: 'golf-btn danger',
+              onClick: () => {
+                const i = confirmRemove;
+                setConfirmRemove(-1);
+                run(async () => {
+                  await saveLayout(uid, layout.filter((_, k) => k !== i));
+                  setSelected(-1);
+                  say('Removed');
+                });
+              },
+            },
+          ]}
+        />
+      )}
       </Screen>
     );
   }
@@ -1166,6 +1197,7 @@ export default function TurtleWarfareGame() {
       {tab === 'log' && (
         <WarfareLog raids={raidsOnMe} onWatch={setReplay} />
       )}
+
     </Screen>
   );
 }

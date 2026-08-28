@@ -1637,3 +1637,90 @@ describe('the rules page', () => {
     expect(body()).toMatch(/attacker.{0,3}s phone/i);
   });
 });
+
+describe('removing a building asks first', () => {
+  /**
+   * ── "I ACCIDENTALLY DELETED TWO UPGRADED TOWERS" ───────────────────────────
+   *
+   * Reported by a player, about rearranging a base. Remove sits in the same row
+   * of buttons as MOVE — the two things pressed in the same breath — fired on a
+   * single tap, refunded nothing by design, and could not be undone. So a
+   * slipped thumb permanently destroyed every coin sunk into a building.
+   *
+   * The no-refund rule is deliberate and stays: selling buildings back would
+   * make the treasury a piggy bank you could rebuild out of. What changes is
+   * that it can no longer happen by accident, and that the warning is priced in
+   * coins rather than levels — a level is a label, the rebuild cost is the loss.
+   */
+  const tapBuilding = async (name) => {
+    const btn = [...document.querySelectorAll('.wf-b')]
+      .find(b => b.getAttribute('aria-label')?.startsWith(name));
+    expect(btn, `no ${name} on the board`).toBeTruthy();
+    await act(async () => { btn.click(); });
+  };
+  const btnByText = (re) => [...document.querySelectorAll('button')]
+    .find(b => re.test(b.textContent));
+
+  /** A base carrying an upgraded tower — the thing that was lost. */
+  const withTower = (level = 6) => {
+    const b = atHq(10);
+    b.layout = [...b.layout.filter(x => x.type !== 'cannon'),
+      { type: 'cannon', x: 10, y: 10, level }];
+    return b;
+  };
+
+  beforeEach(() => { h.saved = []; });
+
+  it('DOES NOT REMOVE ANYTHING ON THE FIRST TAP', async () => {
+    // The whole bug in one assertion: before this, that tap was the entire
+    // transaction and the building was gone.
+    h.base = withTower();
+    await drawEditing();
+    await tapBuilding('Bolt Tower');
+    await act(async () => { btnByText(/^Remove$/).click(); });
+    expect(h.saved, 'a single tap still destroyed the building').toEqual([]);
+  });
+
+  it('SAYS WHAT IS BEING DESTROYED, IN COINS', async () => {
+    h.base = withTower(6);
+    await drawEditing();
+    await tapBuilding('Bolt Tower');
+    await act(async () => { btnByText(/^Remove$/).click(); });
+
+    // Read the figure out of base.js rather than writing it here, so this
+    // cannot quietly disagree with the catalogue the way a second price always
+    // eventually does.
+    const spent = B.investedIn('cannon', 6);
+    expect(spent, 'investedIn returned nothing for a level 6 tower').toBeGreaterThan(0);
+    expect(body(), 'the warning does not say what it costs')
+      .toContain(spent.toLocaleString());
+    expect(body(), 'the warning does not say it is permanent')
+      .toMatch(/cannot be undone/i);
+  });
+
+  it('KEEPS IT when the answer is no', async () => {
+    h.base = withTower();
+    await drawEditing();
+    await tapBuilding('Bolt Tower');
+    await act(async () => { btnByText(/^Remove$/).click(); });
+    await act(async () => { btnByText(/Keep it/).click(); });
+    expect(h.saved, 'saying no removed it anyway').toEqual([]);
+  });
+
+  it('and REMOVES IT when the answer is yes — the feature still works', async () => {
+    // The control. A confirmation that never removes anything would pass every
+    // test above and be worse than the bug.
+    h.base = withTower();
+    const before = B.layoutOf(h.base).length;
+    await drawEditing();
+    await tapBuilding('Bolt Tower');
+    await act(async () => { btnByText(/^Remove$/).click(); });
+    await act(async () => { btnByText(/Remove it/).click(); });
+
+    expect(h.saved, 'confirming removed nothing').toHaveLength(1);
+    expect(h.saved[0]).toHaveLength(before - 1);
+    expect(h.saved[0].some(x => x.type === 'cannon'), 'it removed the wrong building')
+      .toBe(false);
+  });
+});
+
