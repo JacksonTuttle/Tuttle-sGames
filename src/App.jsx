@@ -163,6 +163,25 @@ export default function App() {
         <Route path="/forgot-password" element={<ForgotPassword />} />
         <Route path="/reset-password" element={<ResetPassword />} />
 
+        {/* ── THE LEGAL PAGES ARE PUBLIC, AND HAVE TO BE ────────────────────
+            They were inside ProtectedRoute, which redirects anybody signed
+            out to the login screen. So the Terms and the Privacy Policy were
+            readable only by people who already had an account — and the sign-up
+            screen now ASKS people to agree to both before they have one.
+            Reported exactly that way: "when I click on terms of use or privacy
+            policy, it doesn't show them and it just takes me back to the home
+            page."
+
+            Asking somebody to accept a document they are not allowed to read
+            is the wrong way round however the routing got there, and it was
+            wrong before the checkbox existed too: a person deciding whether to
+            sign up at all could not see what they would be agreeing to.
+
+            Neither page reads auth state — they are static text with a back
+            button — so there is nothing here that needs a session. */}
+        <Route path="/terms" element={<Terms />} />
+        <Route path="/privacy" element={<PrivacyPolicy />} />
+
         {/* ── PROTECTED (redirects to / if not signed in) ── */}
         <Route element={<ProtectedRoute />}>
           <Route path="/home" element={<HomePage />} />
@@ -172,8 +191,6 @@ export default function App() {
           <Route path="/join-game" element={<JoinAnyGame />} />
 
           <Route path="/verify-email" element={<VerifyEmail />} />
-          <Route path="/terms" element={<Terms />} />
-          <Route path="/privacy" element={<PrivacyPolicy />} />
 
           {/* Account-only: progress and people */}
           <Route element={<GuestGate need="stats" />}>

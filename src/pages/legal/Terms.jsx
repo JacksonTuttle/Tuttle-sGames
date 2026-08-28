@@ -1,4 +1,4 @@
-import { useNavigate } from 'react-router-dom';
+import { useBackOrHome } from '../../hooks/useBackOrHome';
 import '../css/SettingsPage.css';
 import './Legal.css';
 
@@ -14,11 +14,13 @@ import './Legal.css';
 export const LAST_UPDATED = '27 August 2026';
 
 export default function Terms() {
-  const navigate = useNavigate();
+  // Not navigate(-1) directly: these two are opened in a NEW TAB from the
+  // sign-up screen, where there is no history to go back to. See the hook.
+  const goBack = useBackOrHome();
   return (
     <div className="settings-container settings-standalone legal-page">
       <div className="settings-content">
-        <button aria-label="Back" className="golf-back-btn" onClick={() => navigate(-1)}>
+        <button aria-label="Back" className="golf-back-btn" onClick={goBack}>
           &#8592;
         </button>
         <h1 className="settings-title">Terms of Use</h1>
