@@ -167,15 +167,35 @@ export function renderBlock(series, { today = null } = {}) {
   const month = averageOver(series, 30);
   const best = busiestDay(series);
   const label = today && last.date !== today ? `${last.date} (last recorded)` : last.date;
+
+  /**
+   * ── A ROW THAT WOULD SAY WHAT THE ROW ABOVE IT SAYS IS LEFT OUT ────────────
+   *
+   * Found by running this for real rather than by reading it. On the first day
+   * the table came out as:
+   *
+   *     | Players on 2026-08-28 | 14 |
+   *     | Average, last 1 day   | 14 |
+   *     | Average, last 1 day   | 14 |
+   *     | Busiest day           | 14 on 2026-08-28 |
+   *
+   * — the same number four times, with one row printed twice, which reads as a
+   * broken table rather than a young one. The averages only differ once the
+   * series is long enough for them to differ, and the busiest day is only
+   * interesting once it is not also today.
+   */
+  const rows = [`| Players on ${label} | **${last.users}** |`];
+  const days = (n) => `${n} day${n === 1 ? '' : 's'}`;
+  if (week.over > 1) rows.push(`| Average, last ${days(week.over)} | **${week.average}** |`);
+  if (month.over > week.over) rows.push(`| Average, last ${days(month.over)} | **${month.average}** |`);
+  if (series.length > 1) rows.push(`| Busiest day | **${best.users}** on ${best.date} |`);
+
   return [
     '<img src="docs/stats/dau.svg" alt="Daily players over the last 30 days" width="100%">',
     '',
     '| | |',
     '|---|---|',
-    `| Players on ${label} | **${last.users}** |`,
-    `| Average, last ${week.over} day${week.over === 1 ? '' : 's'} | **${week.average}** |`,
-    `| Average, last ${month.over} day${month.over === 1 ? '' : 's'} | **${month.average}** |`,
-    `| Busiest day | **${best.users}** on ${best.date} |`,
+    ...rows,
     '',
     '<sub>Counted by sampling the presence heartbeat once a day: anybody seen in',
     'the previous 24 hours, each person once. A day the job did not run is a gap',

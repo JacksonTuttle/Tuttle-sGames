@@ -170,6 +170,35 @@ describe('what gets written into the README', () => {
     expect(body, 'a stale count was presented as current').toMatch(/last recorded/);
   });
 
+  it('DOES NOT PRINT THE SAME ROW TWICE ON A YOUNG SERIES', () => {
+    /**
+     * Found by running the job for real, not by reading the code. On day one
+     * the table came out with "Average, last 1 day | 14" printed twice and a
+     * busiest day that was also today — the same number four times, which
+     * reads as a broken table rather than a young one.
+     */
+    const body = D.renderBlock([{ date: '2026-08-28', users: 14 }], { today: '2026-08-28' });
+    const avgRows = (body.match(/\| Average, last/g) || []).length;
+    expect(avgRows, 'the two averages were printed identically').toBeLessThan(2);
+    expect(body, 'the busiest day just restated today').not.toMatch(/Busiest day/);
+    expect(body, 'the count itself went missing').toContain('**14**');
+  });
+
+  it('and DOES print both averages once they actually differ', () => {
+    // The control. A version that dropped the second average for ever would
+    // pass the test above and lose the feature.
+    const long = Array.from({ length: 20 }, (_, i) => ({
+      date: `2026-08-${String(i + 1).padStart(2, '0')}`,
+      users: i < 10 ? 2 : 20,
+    }));
+    const body = D.renderBlock(long, { today: '2026-08-20' });
+    expect((body.match(/\| Average, last/g) || []).length,
+      'a long series stopped showing both averages').toBe(2);
+    expect(body).toMatch(/Average, last 7 days/);
+    expect(body).toMatch(/Average, last 20 days/);
+    expect(body, 'the busiest day vanished from a long series').toMatch(/Busiest day/);
+  });
+
   it('says so when there is nothing recorded yet', () => {
     expect(D.renderBlock([])).toMatch(/starts with the first run/i);
   });
