@@ -48,6 +48,28 @@ jobs:
         with:
           node-version: '22'
 
+      # ── IS THE SCHEDULE ACTUALLY ARMED? ───────────────────────────────────
+      #
+      # The job runs on a manual dispatch whether or not the switch is on, which
+      # is deliberate — a dispatch is somebody asking — but it means a hand-run
+      # goes green and says nothing about whether tomorrow's 04:10 will fire. A
+      # variable that was never created, or created as `DAILY_USER_ENABLED`, or
+      # set to `True`, all look identical from here: silence.
+      #
+      # And the failure is invisible by design. A day the job does not run is a
+      # HOLE in the series, not a zero, so a switch that was never really on
+      # produces a chart that simply never gains a second bar — which reads as
+      # "nobody played" rather than as "the job is off".
+      - name: Will tomorrow's run fire?
+        env:
+          SWITCH: ${{ vars.DAILY_USERS_ENABLED }}
+        run: |
+          if [ "$SWITCH" = "true" ]; then
+            echo "DAILY_USERS_ENABLED=true — the 04:10 UTC schedule is armed."
+          else
+            echo "::warning::DAILY_USERS_ENABLED is '${SWITCH:-(not set)}', not 'true'. This run happened because it was started by hand; the daily schedule will NOT fire. The value is case-sensitive."
+          fi
+
       - name: Install
         run: npm install --no-save --no-audit --no-fund firebase-admin@13
 
