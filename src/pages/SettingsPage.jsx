@@ -27,7 +27,11 @@ const STATUS_LABELS = {
   disabled: "Disable",
 };
 
-const FEEDBACK_EMAIL = "jacksontuttlemail@gmail.com";
+// THE PROJECT MAILBOX, NOT THE PERSONAL ONE. It is the address the app already
+// sends verification codes from, so a reply lands in the same place as the rest
+// of the site's mail rather than in the middle of somebody's personal inbox —
+// and it can be handed to somebody else without handing over a private account.
+const FEEDBACK_EMAIL = "tuttlesgames@gmail.com";
 const FEEDBACK_SUBJECT = "TuttlesGames Feedback";
 const FEEDBACK_BODY = "Hey Jackson,\n\n";
 

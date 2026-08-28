@@ -50,7 +50,8 @@ import { db } from '../../firebase';
 import { isGuest } from '../social/guest';
 import { logCoins } from '../economy/coinLog';
 import {
-  newBase, layoutOf, vaultNow, vaultCap, placeCost, upgradeCost, clampLevel,
+  newBase, layoutOf, storedOf, fitsBlockedReason, HQ_TYPE,
+  vaultNow, vaultCap, placeCost, upgradeCost, clampLevel,
   placeBlockedReason, MAX_VAULT, SHIELD_MS, isShielded, baseStrength, tsMillis,
   campLevel, campUpgradeCost, campBlockedReason, upgradeBlockedReason,
   hqLevel, LOOT_SHARE, bulkUpgradePlan, applyBulkUpgrade, bulkUpgradeBatches,
@@ -100,6 +101,66 @@ export async function saveLayout(uid, layout) {
 }
 
 /**
+ * TAKE A BUILDING OFF THE BOARD AND PUT IT ON THE SHELF.
+ *
+ * ── ONE WRITE, AND IT HAS TO BE ONE WRITE ───────────────────────────────────
+ *
+ * Both fields go in a single updateDoc. Two writes would put a gap between "off
+ * the board" and "on the shelf", and a failure in that gap either DUPLICATES
+ * the building — it is in both places, so putting it back gives you two — or
+ * DESTROYS it, which is the exact thing this feature exists to stop. Firestore
+ * applies the fields of one update together, so there is no gap to fail in.
+ *
+ * That is a different decision from the coins-first ordering everywhere else in
+ * this file, and it is different because it can be: nothing here spends
+ * anything, so there are not two documents to keep in step, only two fields of
+ * one. Where the choice is available, take it.
+ *
+ * NO COINS MOVE, so there is no logCoins call and nothing for the coin-faucet
+ * test to cover. Storing refunds nothing; placing charges nothing.
+ */
+export async function storeBuilding(uid, base, at) {
+  if (isGuest()) throw new Error('Create an account to build a base');
+  const layout = layoutOf(base);
+  const b = layout[at];
+  if (!b) throw new Error('Nothing to store');
+  // The Headquarters is the base's own level — shelving it would take every
+  // limit in the game down with it, and the ceiling on what you may put back.
+  if (b.type === HQ_TYPE) throw new Error('The Headquarters stays put');
+  const stored = storedOf(base);
+  const next = {
+    layout: layout.filter((_, i) => i !== at),
+    stored: [...stored, { type: b.type, level: clampLevel(b.level) }],
+  };
+  await updateDoc(ref(uid), next);
+  return next;
+}
+
+/**
+ * PUT ONE BACK.
+ *
+ * Only the square is checked, not the cap — see fitsBlockedReason. The building
+ * has counted against the limit the whole time it sat on the shelf, so the
+ * board and the shelf together hold the same number of them after this as
+ * before, and running the full check here would refuse the last one home.
+ */
+export async function placeStored(uid, base, storeIndex, x, y) {
+  if (isGuest()) throw new Error('Create an account to build a base');
+  const layout = layoutOf(base);
+  const stored = storedOf(base);
+  const s = stored[storeIndex];
+  if (!s) throw new Error('That is not on the shelf');
+  const why = fitsBlockedReason(layout, s.type, x, y);
+  if (why) throw new Error(why);
+  const next = {
+    layout: [...layout, { type: s.type, x, y, level: clampLevel(s.level) }],
+    stored: stored.filter((_, i) => i !== storeIndex),
+  };
+  await updateDoc(ref(uid), next);
+  return next;
+}
+
+/**
  * Buy a building, or a level on one you have.
  *
  * The coin debit and the layout are two writes and rules cannot bind them —
@@ -128,7 +189,15 @@ export async function buildOrUpgrade(uid, base, coins, type, at) {
     if (blocked) throw new Error(blocked);
     next = layout.map((b, i) => (i === at ? { ...b, level: clampLevel(b.level) + 1 } : b));
   } else {
-    const reason = placeBlockedReason(layout, type, at?.x ?? 0, at?.y ?? 0);
+    // THE SHELF IS PASSED IN, and leaving it out is the exploit this feature
+    // could have shipped with: buy four Coin Mines, shelve them, buy four more,
+    // put the first four back and stand on eight. Full price each time, which
+    // the gate does not care about — the gate is a cap on how many can exist,
+    // and eight mines is double the production of the only building that makes
+    // coins. Checked HERE and not only on the screen, for the same reason the
+    // upgrade gate is: a stale tab must not be able to buy what the gate
+    // refuses.
+    const reason = placeBlockedReason(layout, type, at?.x ?? 0, at?.y ?? 0, -1, storedOf(base));
     if (reason) throw new Error(reason);
     next = [...layout, { type, x: at.x, y: at.y, level: 1 }];
   }

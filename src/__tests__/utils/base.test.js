@@ -218,6 +218,109 @@ describe('placing a building', () => {
   });
 });
 
+describe('the shelf', () => {
+  /**
+   * ── WHAT MAKES STORAGE SAFE ────────────────────────────────────────────────
+   *
+   * A shelved building is still OWNED, and every limit in the game counts it.
+   * Without that the shelf is a way to buy past the caps: build four Coin
+   * Mines, shelve them, build four more, put the first four back, stand on
+   * eight — paying full price each time, which the gate does not care about,
+   * and doubling the production of the only building in the game that makes
+   * coins.
+   *
+   * The tests below are the two halves of that one property. Counting has to be
+   * strict enough to refuse the fifth purchase, and loose enough to let the
+   * fourth one HOME — those pull in opposite directions and getting either
+   * wrong is invisible until somebody is at their cap.
+   */
+  const hqAt = (level) => [{ type: 'outpost', x: 0, y: 0, level }];
+
+  it('COUNTS AGAINST THE LIMIT, which is what stops it minting mines', () => {
+    const layout = [...hqAt(10), { type: 'mine', x: 5, y: 5, level: 1 }];
+    const allowed = B.allowedCount(layout, 'mine');
+    // Everything else on the shelf, so the board plus the shelf is exactly at
+    // the cap and the next purchase must be refused.
+    const stored = Array.from({ length: allowed - 1 }, () => ({ type: 'mine', level: 1 }));
+    expect(B.placeBlockedReason(layout, 'mine', 8, 8, -1, stored),
+      'the shelf let a purchase past the Headquarters cap').toBeTruthy();
+    // And with one fewer on the shelf there is room again — otherwise this
+    // would pass by refusing everything.
+    expect(B.placeBlockedReason(layout, 'mine', 8, 8, -1, stored.slice(1)),
+      'it refused a purchase there was room for').toBeNull();
+  });
+
+  it('and PUTTING ONE BACK IS NEVER REFUSED BY THE CAP', () => {
+    // The other direction, and the off-by-one that only bites at the ceiling.
+    // The full check counts the building being placed — it has been on the
+    // shelf against the cap the whole time — so the last one home comes back
+    // "Headquarters 10 allows 4". fitsBlockedReason is the answer.
+    const layout = [...hqAt(10)];
+    const allowed = B.allowedCount(layout, 'mine');
+    for (let k = 0; k < allowed - 1; k++) layout.push({ type: 'mine', x: k * 2, y: 12, level: 1 });
+    const stored = [{ type: 'mine', level: 1 }];
+
+    expect(B.placeBlockedReason(layout, 'mine', 8, 8, -1, stored),
+      'the full check should refuse this — it counts the one being placed')
+      .toBeTruthy();
+    expect(B.fitsBlockedReason(layout, 'mine', 8, 8),
+      'the last mine home was refused as over the limit').toBeNull();
+  });
+
+  it('still refuses a square that is off the grid or already taken', () => {
+    // fitsBlockedReason drops the CAP check and must not drop the others with
+    // it — a version that returned null for everything would satisfy the test
+    // above and let buildings be stacked on each other.
+    const layout = [...hqAt(10), { type: 'mine', x: 5, y: 5, level: 1 }];
+    expect(B.fitsBlockedReason(layout, 'mine', 5, 5), 'it stacked two buildings')
+      .toMatch(/already/i);
+    expect(B.fitsBlockedReason(layout, 'mine', -1, 0)).toMatch(/grid/i);
+    expect(B.fitsBlockedReason(layout, 'mine', B.GRID, 0)).toMatch(/grid/i);
+    expect(B.fitsBlockedReason(layout, 'nope', 3, 3)).toBeTruthy();
+    expect(B.fitsBlockedReason(layout, 'mine', 8, 8), 'a clear square was refused')
+      .toBeNull();
+  });
+
+  it('reads a shelf off a document, and drops what could not be there', () => {
+    const base = {
+      layout: [...hqAt(10), { type: 'mine', x: 5, y: 5, level: 3 }],
+      stored: [
+        { type: 'mine', level: 2 },
+        { type: 'nope', level: 1 },        // not a building
+        { type: 'cannon', level: 99 },     // clamped, not dropped
+      ],
+    };
+    const stored = B.storedOf(base);
+    expect(stored.map(s => s.type)).toEqual(['mine', 'cannon']);
+    expect(stored[1].level).toBe(B.MAX_LEVEL);
+    expect(B.storedOf({}), 'a base with no shelf should read as an empty one').toEqual([]);
+    expect(B.storedOf({ stored: 'nonsense' })).toEqual([]);
+  });
+
+  it('TRIMS A FORGED SHELF at the catalogue maximum, counting the board first', () => {
+    // The same defence layoutOf runs, for the same reason: this reads a
+    // document the reader did not write. A legitimate shelf can never reach
+    // this — you cannot buy the one that would exceed it — so it only ever
+    // trims a forged one.
+    const max = B.BUILDINGS.mine.max;
+    const base = {
+      layout: [...hqAt(15), ...Array.from({ length: max },
+        (_, k) => ({ type: 'mine', x: k * 2, y: 12, level: 1 }))],
+      stored: Array.from({ length: 5 }, () => ({ type: 'mine', level: 6 })),
+    };
+    expect(B.storedOf(base), 'a forged shelf smuggled mines past the catalogue max')
+      .toEqual([]);
+  });
+
+  it('adds up what you own across the board and the shelf', () => {
+    const layout = [...hqAt(10), { type: 'mine', x: 5, y: 5, level: 1 }];
+    expect(B.ownedCount(layout, [{ type: 'mine', level: 1 }], 'mine')).toBe(2);
+    expect(B.ownedCount(layout, [], 'mine')).toBe(1);
+    expect(B.ownedCount(layout, [{ type: 'cannon', level: 1 }], 'mine')).toBe(1);
+    expect(B.ownedCount(layout, null, 'mine'), 'a missing shelf should count as none').toBe(1);
+  });
+});
+
 describe('what a standing building cost to get there', () => {
   /**
    * ── THIS NUMBER IS SHOWN TO A PLAYER AS THE REASON TO SAY NO ────────────────

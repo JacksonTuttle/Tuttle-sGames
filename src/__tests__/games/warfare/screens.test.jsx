@@ -42,6 +42,8 @@ vi.mock('../../../utils/warfare/baseStore', () => ({
   listenRaidsOnMe: (uid, cb) => { cb([]); return () => {}; },
   createBase: async () => { h.created += 1; return {}; },
   saveLayout: async (uid, layout) => { h.saved.push(layout); },
+  storeBuilding: async (uid, base, at) => { h.shelved.push(at); },
+  placeStored: async (uid, base, i, x, y) => { h.unshelved.push({ i, x, y }); },
   buildOrUpgrade: async (uid, base, coins, type, at) => { h.built.push({ type, at }); },
   __esModule: true,
   collectVault: async () => 1234,
@@ -181,6 +183,8 @@ beforeEach(() => {
   h.built = [];
   h.created = 0;
   h.saved = [];
+  h.shelved = [];
+  h.unshelved = [];
   h.troopUps = [];
   h.campUps = 0;
   h.target = null;
@@ -1638,19 +1642,25 @@ describe('the rules page', () => {
   });
 });
 
-describe('removing a building asks first', () => {
+describe('a building goes on the shelf instead of being destroyed', () => {
   /**
    * ── "I ACCIDENTALLY DELETED TWO UPGRADED TOWERS" ───────────────────────────
    *
-   * Reported by a player, about rearranging a base. Remove sits in the same row
+   * Reported by a player, about rearranging a base. Remove sat in the same row
    * of buttons as MOVE — the two things pressed in the same breath — fired on a
    * single tap, refunded nothing by design, and could not be undone. So a
    * slipped thumb permanently destroyed every coin sunk into a building.
    *
-   * The no-refund rule is deliberate and stays: selling buildings back would
-   * make the treasury a piggy bank you could rebuild out of. What changes is
-   * that it can no longer happen by accident, and that the warning is priced in
-   * coins rather than levels — a level is a label, the rebuild cost is the loss.
+   * The first fix was a confirmation. His was better, and it is the one that
+   * shipped: "instead of remove it could be storage and you can place it
+   * later." An undo beats an are-you-sure — nothing is destroyed, so there is
+   * nothing to guard, and no dialog stands between a thumb and the ninetieth
+   * wall.
+   *
+   * THE ECONOMY RULE IS UNTOUCHED, which is the thing to be sure of. Nothing is
+   * refunded, because nothing is sold: the building is still yours, it is just
+   * not on the board. No coins move in either direction, which is why there is
+   * no logCoins call anywhere near it.
    */
   const tapBuilding = async (name) => {
     const btn = [...document.querySelectorAll('.wf-b')]
@@ -1660,6 +1670,7 @@ describe('removing a building asks first', () => {
   };
   const btnByText = (re) => [...document.querySelectorAll('button')]
     .find(b => re.test(b.textContent));
+  const shelfTiles = () => [...document.querySelectorAll('.wf-shelf .wf-tray-btn')];
 
   /** A base carrying an upgraded tower — the thing that was lost. */
   const withTower = (level = 6) => {
@@ -1669,58 +1680,140 @@ describe('removing a building asks first', () => {
     return b;
   };
 
-  beforeEach(() => { h.saved = []; });
+  beforeEach(() => { h.saved = []; h.shelved = []; h.unshelved = []; });
 
-  it('DOES NOT REMOVE ANYTHING ON THE FIRST TAP', async () => {
-    // The whole bug in one assertion: before this, that tap was the entire
-    // transaction and the building was gone.
+  it('SHELVES IT RATHER THAN DELETING IT', async () => {
+    // The whole bug in one assertion. Before this, that tap was the entire
+    // transaction and the building was gone — h.saved would carry a layout with
+    // the tower cut out of it, and nothing anywhere would carry the tower.
     h.base = withTower();
     await drawEditing();
     await tapBuilding('Bolt Tower');
-    await act(async () => { btnByText(/^Remove$/).click(); });
-    expect(h.saved, 'a single tap still destroyed the building').toEqual([]);
+    await act(async () => { btnByText(/^Store$/).click(); });
+
+    expect(h.shelved, 'Store did not put anything on the shelf').toHaveLength(1);
+    expect(h.saved, 'it wrote a layout with the building cut out of it').toEqual([]);
+    const i = h.shelved[0];
+    expect(B.layoutOf(h.base)[i], 'it shelved the wrong building')
+      .toMatchObject({ type: 'cannon' });
   });
 
-  it('SAYS WHAT IS BEING DESTROYED, IN COINS', async () => {
-    h.base = withTower(6);
-    await drawEditing();
-    await tapBuilding('Bolt Tower');
-    await act(async () => { btnByText(/^Remove$/).click(); });
-
-    // Read the figure out of base.js rather than writing it here, so this
-    // cannot quietly disagree with the catalogue the way a second price always
-    // eventually does.
-    const spent = B.investedIn('cannon', 6);
-    expect(spent, 'investedIn returned nothing for a level 6 tower').toBeGreaterThan(0);
-    expect(body(), 'the warning does not say what it costs')
-      .toContain(spent.toLocaleString());
-    expect(body(), 'the warning does not say it is permanent')
-      .toMatch(/cannot be undone/i);
-  });
-
-  it('KEEPS IT when the answer is no', async () => {
+  it('OFFERS NO WAY TO DESTROY ONE AT ALL', async () => {
+    // The point of the feature, stated as an absence. A Remove button left
+    // beside Store would leave the original bug one thumb-width away.
     h.base = withTower();
     await drawEditing();
     await tapBuilding('Bolt Tower');
-    await act(async () => { btnByText(/^Remove$/).click(); });
-    await act(async () => { btnByText(/Keep it/).click(); });
-    expect(h.saved, 'saying no removed it anyway').toEqual([]);
+    expect(btnByText(/^Remove$/), 'Remove is still on the bar').toBeFalsy();
+    expect(body(), 'the bar still offers to destroy things')
+      .not.toMatch(/cannot be undone/i);
   });
 
-  it('and REMOVES IT when the answer is yes — the feature still works', async () => {
-    // The control. A confirmation that never removes anything would pass every
-    // test above and be worse than the bug.
+  it('REFUSES TO SHELVE THE HEADQUARTERS', async () => {
+    // It is the base's own level. Shelving it would take every limit in the
+    // game down with it — including the ceiling on what you may put back.
     h.base = withTower();
-    const before = B.layoutOf(h.base).length;
     await drawEditing();
-    await tapBuilding('Bolt Tower');
-    await act(async () => { btnByText(/^Remove$/).click(); });
-    await act(async () => { btnByText(/Remove it/).click(); });
+    const hqIndex = B.layoutOf(h.base).findIndex(b => b.type === B.HQ_TYPE);
+    const tiles = [...document.querySelectorAll('.wf-b')];
+    await act(async () => { tiles[hqIndex].click(); });
+    expect(btnByText(/^Store$/), 'the Headquarters can be shelved').toBeFalsy();
+  });
 
-    expect(h.saved, 'confirming removed nothing').toHaveLength(1);
-    expect(h.saved[0]).toHaveLength(before - 1);
-    expect(h.saved[0].some(x => x.type === 'cannon'), 'it removed the wrong building')
-      .toBe(false);
+  describe('and the shelf gives it back', () => {
+    /** A base with one upgraded tower already put away. */
+    const withShelf = (level = 6) => {
+      const b = withTower(level);
+      b.stored = [{ type: 'cannon', level }];
+      return b;
+    };
+
+    it('LISTS WHAT IS ON IT, priced by what it took to build', async () => {
+      // A level alone does not tell you which of six shelved things matters —
+      // a level 6 wall and a level 6 Bolt Tower are two orders of magnitude
+      // apart. Read out of base.js rather than written here, so this cannot
+      // quietly disagree with the catalogue.
+      h.base = withShelf(6);
+      await drawEditing();
+      expect(shelfTiles(), 'the shelf is not on screen').toHaveLength(1);
+      const spent = B.investedIn('cannon', 6);
+      expect(spent, 'investedIn returned nothing for a level 6 tower').toBeGreaterThan(0);
+      expect(shelfTiles()[0].textContent, 'the shelf does not say what it cost')
+        .toContain(spent.toLocaleString());
+      expect(shelfTiles()[0].textContent, 'the shelf does not say what level it is')
+        .toMatch(/lvl 6/);
+    });
+
+    it('IS NOT ON SCREEN WHEN IT IS EMPTY', async () => {
+      // An empty rack would take a third of a phone screen to say nothing.
+      h.base = withTower();
+      await drawEditing();
+      expect(shelfTiles(), 'an empty shelf is taking up the screen').toHaveLength(0);
+    });
+
+    it('PUTS ONE BACK WHERE YOU TAP, AND CHARGES NOTHING', async () => {
+      h.base = withShelf();
+      await drawEditing();
+      await act(async () => { shelfTiles()[0].click(); });
+      await tapCell(1, 12);
+
+      expect(h.unshelved, 'the building never came off the shelf').toHaveLength(1);
+      expect(h.unshelved[0]).toMatchObject({ i: 0, x: 1, y: 12 });
+      expect(h.built, 'putting a building back charged for a new one').toHaveLength(0);
+    });
+
+    it('LANDS THE LAST ONE HOME — the off-by-one at the cap', async () => {
+      /**
+       * ── THE BUG THIS EXISTS TO CATCH ──────────────────────────────────────
+       *
+       * A shelved building counts against the Headquarters limit the whole time
+       * it sits there, which is what stops the shelf being a way to buy past
+       * the caps. Run the FULL placement check on the way back and that same
+       * accounting refuses the building being placed, because it counts itself:
+       * with four Coin Mines allowed, three on the board and the fourth on the
+       * shelf, the last one home is refused with "Headquarters 10 allows 4".
+       *
+       * It only bites at the ceiling, which is where nobody tests and everybody
+       * eventually plays. So the board is filled to the cap deliberately.
+       */
+      const b = atHq(10);
+      const allowed = B.allowedCount(B.layoutOf(b), 'mine');
+      b.layout = [...b.layout.filter(x => x.type !== 'mine')];
+      // Every mine but one on the board, and the last one on the shelf: owned
+      // is exactly at the cap.
+      for (let k = 0; k < allowed - 1; k++) b.layout.push({ type: 'mine', x: k * 2, y: 13, level: 1 });
+      b.stored = [{ type: 'mine', level: 4 }];
+      h.base = b;
+
+      await drawEditing();
+      await act(async () => { shelfTiles()[0].click(); });
+      await tapCell(1, 1);
+
+      expect(h.unshelved, 'the last mine home was refused as over the limit')
+        .toHaveLength(1);
+      expect(body(), 'it was refused with a Headquarters message')
+        .not.toMatch(/allows \d/);
+    });
+
+    it('KEEPS THE TRAY HONEST — a shelved building still counts as owned', async () => {
+      // The exploit if it does not: buy four mines, shelve them, buy four more,
+      // put the first four back and stand on eight. The tray must show the cap
+      // as reached, or it offers a purchase the store will refuse.
+      const b = atHq(10);
+      const allowed = B.allowedCount(B.layoutOf(b), 'mine');
+      b.layout = [...b.layout.filter(x => x.type !== 'mine')];
+      for (let k = 0; k < allowed - 1; k++) b.layout.push({ type: 'mine', x: k * 2, y: 13, level: 1 });
+      b.stored = [{ type: 'mine', level: 1 }];
+      h.base = b;
+
+      await drawEditing();
+      const tile = [...document.querySelectorAll('.wf-edit-tray .wf-tray-btn')]
+        .find(t => /Coin Mine/.test(t.textContent));
+      expect(tile, 'no Coin Mine in the build tray').toBeTruthy();
+      expect(tile.textContent, `the tray offered a mine past the cap of ${allowed}`)
+        .toMatch(new RegExp(`${allowed}/${allowed}`));
+      expect(tile.disabled, 'the tray still offers to buy one past the cap').toBe(true);
+    });
   });
 });
 

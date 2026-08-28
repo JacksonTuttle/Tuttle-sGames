@@ -75,7 +75,7 @@ export default function Terms() {
 
         <h2>Getting in touch</h2>
         <p>
-          <a href="mailto:jacksontuttlemail@gmail.com">jacksontuttlemail@gmail.com</a>.
+          <a href="mailto:tuttlesgames@gmail.com">tuttlesgames@gmail.com</a>.
         </p>
       </div>
     </div>

@@ -42,15 +42,29 @@ const CEILINGS = {
   'src/pages/games/dailyRacer/utils/tracks.js': 1322,
   'src/pages/games/dailyGolf/utils/courses/generated.js': 1317,
   'src/utils/warfare/raid.js': 1241,
+  // Joins the list at 1131. It was 1049 — one line under the general limit,
+  // which is a place a file only sits by accident — and the shelf added the
+  // model behind it: storedOf, ownedCount, and the split of placeBlockedReason
+  // into "may you own another" and "does it fit here". That split is the whole
+  // safety argument of the feature and both halves belong beside the limits
+  // they are about. Listed rather than trimmed because the alternative was
+  // deleting the explanation of why putting a building back skips the cap
+  // check, which is the one thing a future reader will otherwise "simplify".
+  'src/utils/warfare/base.js': 1131,
   'src/pages/games/dailyGolf/utils/courses/expansionTwo.js': 1221,
-  // 1171 -> 1203: the "are you sure" on Remove. Remove sits in the same button
-  // row as Move, fired on one tap, and gives nothing back by design — so a
-  // slipped thumb while rearranging permanently destroyed everything sunk into
-  // an upgraded building. It did, twice, to a real player. The 32 lines are a
-  // modal that names the building, its level and the coins it took to build it;
-  // there is no shorter way to say that, and squeezing it into the button's
-  // onClick would put a destructive confirmation somewhere nobody looks.
-  'src/pages/games/warfare/TurtleWarfareGame.jsx': 1203,
+  // 1171 -> 1260: the shelf. Remove sat in the same button row as Move, fired
+  // on one tap, and gave nothing back by design — so a slipped thumb while
+  // rearranging permanently destroyed everything sunk into an upgraded
+  // building. It did, twice, to a real player, who then proposed the better
+  // fix: store it instead, and place it later.
+  //
+  // A confirmation shipped first and cost 32 lines of this file; the shelf
+  // replaced it and gave those back. What is left is the third placement mode
+  // — free like a move, from nowhere on the board like a build — which needs
+  // its own state, its own branch in onCell, and its own row on the action bar.
+  // The tiles themselves were moved out to StoredShelf.jsx rather than raising
+  // this further.
+  'src/pages/games/warfare/TurtleWarfareGame.jsx': 1260,
   'src/pages/games/dailyRacer/DailyRacerGame.jsx': 1150,
   'src/pages/games/dailyGolf/WeeklyGolfGame.jsx': 1115,
   'src/pages/games/blackjack/BlackjackTable.jsx': 1091,

@@ -213,6 +213,38 @@
 }
 
 /* SIGN UP LINK */
+/* ── THE TERMS AGREEMENT ─────────────────────────────────────────────────────
+   The whole row is a <label>, so the words are as tappable as the box itself —
+   a 13px checkbox is under half the 44px a thumb needs, and on a phone that is
+   the difference between agreeing and thinking the button is broken.
+
+   `align-items: flex-start` because the sentence wraps to two lines on a narrow
+   phone and a centred box would float beside the middle of the paragraph. The
+   box is nailed to the first line with a small top margin instead. */
+.agreeRow {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 16px 0 4px;
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--ink-dim);
+  cursor: pointer;
+}
+.agreeRow input {
+  /* Bigger than the browser default, which is about 13px — this is a control
+     somebody has to hit on the way into the app. */
+  width: 20px; height: 20px;
+  margin-top: 1px;
+  flex: 0 0 auto;
+  accent-color: var(--gold-bright);
+  cursor: pointer;
+}
+.agreeRow a {
+  color: var(--gold-bright);
+  text-decoration: underline;
+}
+
 .bottomText {
   margin-top: 20px;
   font-size: 15px;

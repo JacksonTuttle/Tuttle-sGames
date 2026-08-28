@@ -45,13 +45,32 @@ function AppleMark() {
 
 const MARKS = { google: <GoogleMark />, apple: <AppleMark /> };
 
-export default function ProviderButtons({ onSignedIn, onError }) {
+/**
+ * `blocked` is a REASON or null, and it exists because of the sign-up screen.
+ *
+ * A tap on "Continue with Google" over there CREATES an account — that is the
+ * whole point of the wording — so the terms checkbox has to gate it as surely
+ * as it gates the Submit button. Without this the agreement was one tap away
+ * from being optional, and the tap that skipped it was the fastest way in.
+ *
+ * A reason rather than a boolean so the button can say why it is dead. A
+ * disabled control with no explanation reads as a broken app, which on a login
+ * screen is the one place a player cannot work around it.
+ *
+ * Left null on the SIGN-IN screen, where these buttons open an account that
+ * already exists and agreed once.
+ */
+export default function ProviderButtons({ onSignedIn, onError, blocked = null }) {
   // Which provider is mid-flight, so only that button says so — disabling both
   // with one flag makes the other look broken rather than busy.
   const [busy, setBusy] = useState(null);
 
   const go = async (id) => {
     if (busy) return;
+    // Checked here as well as on the button's `disabled`, because a disabled
+    // attribute is advice: it does nothing for a keyboard Enter on a stale
+    // render, and nothing at all for anybody who has opened the inspector.
+    if (blocked) { onError(blocked); return; }
     onError('');
     setBusy(id);
     try {
@@ -74,7 +93,9 @@ export default function ProviderButtons({ onSignedIn, onError }) {
           key={p.id}
           type="button"
           className={styles.providerButton}
-          disabled={busy === p.id}
+          disabled={busy === p.id || !!blocked}
+          title={blocked || undefined}
+          style={blocked ? { opacity: 0.5, cursor: 'not-allowed' } : undefined}
           onClick={() => go(p.id)}
         >
           <span className={styles.providerMark}>{MARKS[p.id]}</span>

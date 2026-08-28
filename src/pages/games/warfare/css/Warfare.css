@@ -654,6 +654,32 @@
 }
 .wf-edit-tray .wf-tray-icon { font-size: 1rem; }
 
+/* ── THE SHELF ──────────────────────────────────────────────────────────────
+   Buildings you own that are off the board. Marked off from the build tray
+   directly above it with a rule and its own tint, because the two rows look
+   alike and mean opposite things: one spends coins, one spends nothing. A
+   player who mistook the shelf for the tray would think they were being
+   charged twice for the same tower.
+
+   Its tiles reuse .wf-tray-btn at the same 68px as the edit tray — see the
+   note there about a row being as tall as its tallest tile. */
+.wf-shelf {
+  margin-top: 6px; padding-top: 6px;
+  border-top: 1px solid rgba(232, 213, 169, 0.18);
+}
+.wf-shelf-head {
+  display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap;
+  font-size: 0.68rem; margin-bottom: 2px;
+}
+.wf-shelf-hint { opacity: 0.65; font-size: 0.62rem; line-height: 1.25; }
+.wf-shelf .wf-tray-btn {
+  flex: 0 0 auto;
+  width: 68px; min-width: 68px;
+  padding: 5px 4px; font-size: 0.58rem;
+  background: rgba(240, 207, 140, 0.06);
+}
+.wf-shelf .wf-tray-icon { font-size: 1rem; }
+
 /* THE BOARD IS CAPPED BY THE VIEWPORT HEIGHT, not only by its width.
    A square board on a 390px phone is 390px tall, and with the toolbar and the
    action bar above it that leaves the tray below the fold — which is the exact

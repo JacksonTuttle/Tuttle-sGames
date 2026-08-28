@@ -70,6 +70,14 @@ const tap = async (re) => {
   return btn;
 };
 
+/** Tick the "I agree to the Terms" box on the sign-up screen. */
+const agree = async () => {
+  const box = document.querySelector('input[type="checkbox"]');
+  expect(box, 'no agreement checkbox on the sign-up screen').toBeTruthy();
+  await act(async () => { box.click(); });
+  return box;
+};
+
 beforeEach(() => {
   h.nav = [];
   h.signIn = async () => ({ uid: 'u1', isAnonymous: false });
@@ -95,6 +103,10 @@ describe('both ways in offer the same providers', () => {
       const asked = [];
       h.signIn = async (id) => { asked.push(id); return { uid: 'u1' }; };
       await draw(<Screen />);
+      // On the SIGN-UP screen this tap creates an account, so the terms box
+      // gates it — see the agreement block below. On the sign-in screen there
+      // is no box and nothing to tick.
+      if (Screen === CreateAccount) await agree();
       await tap(/Continue with Google/);
       expect(asked, 'the button did not ask for Google').toEqual(['google']);
       expect(h.nav, 'it signed in and stayed on the login screen').toEqual(['/home']);
@@ -138,5 +150,126 @@ describe('when it does not work', () => {
     // The button has to come back, not stay stuck on "Opening…".
     await tap(/Continue with Google/);
     expect(h.nav).toEqual(['/home']);
+  });
+});
+
+describe('signing up means agreeing to the terms', () => {
+  /**
+   * ── NOBODY WAS EVER ASKED ──────────────────────────────────────────────────
+   *
+   * Both documents have existed and been linked from Settings since account
+   * deletion shipped. What was missing was the asking: an account could be made
+   * without either one ever being put in front of anybody, which makes them
+   * documents the site has rather than terms anybody agreed to.
+   *
+   * THE GOOGLE BUTTON IS THE HALF THAT GETS FORGOTTEN. On this screen that tap
+   * CREATES an account — that is what "Continue with" means — so a checkbox
+   * that only gated Submit would leave the agreement one tap away from
+   * optional, and that tap is the fastest way in.
+   */
+  const submitBtn = () => [...document.querySelectorAll('button')]
+    .find(b => /^SUBMIT$/i.test(b.textContent.trim()));
+  const googleBtn = () => [...document.querySelectorAll('button')]
+    .find(b => /Continue with Google/.test(b.textContent));
+
+  /** Everything a valid sign-up needs typed in, so the only thing left is the box. */
+  const fillForm = async () => {
+    const set = async (name, value) => {
+      const el = document.querySelector(`input[name="${name}"]`);
+      expect(el, `no ${name} field`).toBeTruthy();
+      const setter = Object.getOwnPropertyDescriptor(
+        window.HTMLInputElement.prototype, 'value').set;
+      await act(async () => {
+        setter.call(el, value);
+        el.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+    };
+    await set('firstName', 'Grant');
+    await set('lastName', 'Tuttle');
+    await set('email', 'grant@example.com');
+    await set('password', 'Str0ngPass!23');
+    await set('confirmPassword', 'Str0ngPass!23');
+  };
+
+  it('ASKS, and the box does not arrive already ticked', async () => {
+    // A pre-ticked box is a notice, not an agreement — the one detail that
+    // makes the difference legally as well as honestly.
+    await draw(<CreateAccount />);
+    const box = document.querySelector('input[type="checkbox"]');
+    expect(box, 'sign-up never mentions the terms').toBeTruthy();
+    expect(box.checked, 'the agreement box arrives already ticked').toBe(false);
+    expect(document.body.textContent).toMatch(/Terms of Use/i);
+    expect(document.body.textContent).toMatch(/Privacy Policy/i);
+  });
+
+  it('LINKS TO BOTH DOCUMENTS, without throwing the form away', async () => {
+    // A same-tab link would discard a filled-in form — name, email, both
+    // passwords — to go and read a document.
+    await draw(<CreateAccount />);
+    // Found by "a link inside a label" rather than by class: CSS modules hash
+    // the class name at build time, so a selector written against `.agreeRow`
+    // matches nothing here and the test would pass by finding no links at all.
+    const links = [...document.querySelectorAll('label a')];
+    expect(links.length, 'no links inside the agreement row').toBeGreaterThan(1);
+    const hrefs = links.map(a => a.getAttribute('href'));
+    expect(hrefs, 'the terms are not linked').toContain('/terms');
+    expect(hrefs, 'the privacy policy is not linked').toContain('/privacy');
+    for (const a of links) {
+      expect(a.getAttribute('target'), `${a.getAttribute('href')} opens in the same tab`)
+        .toBe('_blank');
+    }
+  });
+
+  it('WILL NOT CREATE AN ACCOUNT UNTIL IT IS TICKED', async () => {
+    const { createUserWithEmailAndPassword } = await import('firebase/auth');
+    createUserWithEmailAndPassword.mockClear();
+    await draw(<CreateAccount />);
+    await fillForm();
+
+    expect(submitBtn().disabled, 'a full form could be submitted unticked').toBe(true);
+    // And the handler refuses even if the button is reached another way — a
+    // disabled attribute is advice, not a gate.
+    await act(async () => {
+      document.querySelector('form').dispatchEvent(
+        new Event('submit', { bubbles: true, cancelable: true }));
+    });
+    expect(createUserWithEmailAndPassword, 'an account was created without agreeing')
+      .not.toHaveBeenCalled();
+  });
+
+  it('AND THE GOOGLE BUTTON IS GATED TOO — the tap that skips the form', async () => {
+    const asked = [];
+    h.signIn = async (id) => { asked.push(id); return { uid: 'u1' }; };
+    await draw(<CreateAccount />);
+
+    expect(googleBtn().disabled, 'Google sign-up ignored the terms box').toBe(true);
+    await act(async () => { googleBtn().click(); });
+    expect(asked, 'a Google account was created without agreeing').toEqual([]);
+    expect(h.nav, 'it went into the game without agreeing').toEqual([]);
+  });
+
+  it('and LETS THEM THROUGH once it is ticked — both routes', async () => {
+    // The control. A gate that never opens would pass every test above and be
+    // worse than no gate at all.
+    const asked = [];
+    h.signIn = async (id) => { asked.push(id); return { uid: 'u1' }; };
+    await draw(<CreateAccount />);
+    await fillForm();
+    await agree();
+
+    expect(submitBtn().disabled, 'a ticked, valid form still could not be submitted')
+      .toBe(false);
+    expect(googleBtn().disabled, 'Google stayed dead after agreeing').toBe(false);
+    await act(async () => { googleBtn().click(); });
+    expect(asked, 'agreeing did not unlock Google').toEqual(['google']);
+  });
+
+  it('does NOT ask on the sign-in screen', async () => {
+    // Signing in opens an account that agreed when it was made. Asking again
+    // every time would be a checkbox between a player and the game they are
+    // already using.
+    await draw(<Login />);
+    expect(document.querySelector('input[type="checkbox"]'),
+      'the sign-in screen asks people to re-agree every time').toBeFalsy();
   });
 });

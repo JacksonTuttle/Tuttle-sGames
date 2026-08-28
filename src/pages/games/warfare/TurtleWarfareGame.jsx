@@ -11,7 +11,6 @@ import { useEffect, useState, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { auth } from '../../../firebase';
 import RulesButton from '../../../components/RulesButton';
-import ConfirmModal from '../../../components/ConfirmModal';
 import LoadingDots from '../../../components/LoadingDots';
 import { WarfareRules } from './WarfareHowToPlay';
 import BaseGrid from './BaseGrid';
@@ -19,6 +18,7 @@ import RaidScreen from './RaidScreen';
 import WarfareTutorial from './WarfareTutorial';
 import TroopArt from './TroopArt';
 import BuildingArt from './BuildingArt';
+import StoredShelf from './StoredShelf';
 import WarfareTroops from './WarfareTroops';
 import WarfareLog from './WarfareLog';
 import { tourShown, markTourShown } from '../../../utils/tourSeen';
@@ -27,16 +27,18 @@ import { listenUserCoins, STARTING_COINS } from '../../../utils/economy/coins';
 import { isGuest } from '../../../utils/social/guest';
 import { setActiveGame, clearActiveGame } from '../../../utils/social/friends';
 import {
-  BUILDINGS, BUILD_MENU, layoutOf, vaultNow, vaultCap, ratePerHour, placeCost,
+  BUILDINGS, BUILD_MENU, layoutOf, storedOf, ownedCount, fitsBlockedReason,
+  vaultNow, vaultCap, ratePerHour, placeCost,
   upgradeCost, placeBlockedReason, clampLevel, shieldMsLeft,
   CAMP_MAX, hqLevel, allowedCount, unlocksAt, upgradeBlockedReason, hqUnlockLines, HQ_TYPE,
-  tierName, nextTierAt, tierOf, bulkUpgradePlan, investedIn,
+  tierName, nextTierAt, tierOf, bulkUpgradePlan,
 } from '../../../utils/warfare/base';
 import {
   TROOPS, TROOP_IDS, armySpace, armyCost, armyBlockedReason,
   TROOP_MAX_LEVEL, troopLevel, TROOP_UNLOCK, unlockedTroops, } from '../../../utils/warfare/raid';
 import {
   listenBase, createBase, saveLayout, buildOrUpgrade, collectVault,
+  storeBuilding, placeStored,
   findTarget, settleRaid, listenRaidsOnMe, aiTargets, settleAiRaid, settleAiRaids, upgradeAll,
 } from '../../../utils/warfare/baseStore';
 import { aiTier, AI_DAILY_CAP } from '../../../utils/warfare/aiBases';
@@ -179,8 +181,12 @@ export default function TurtleWarfareGame() {
   // moves. Sharing one piece of state is how a move ends up charging for a
   // building somebody already owns.
   const [moving, setMoving] = useState(-1);
-  // The index awaiting a "yes, really remove it", or -1. See the Remove button.
-  const [confirmRemove, setConfirmRemove] = useState(-1);
+  // Which shelved building is looking for a square, or -1. A THIRD piece of
+  // state next to `placing` and `moving` for the same reason those two are
+  // apart: this is free like a move but comes from nowhere on the board like a
+  // build, so folding it into either one gives it the wrong half of the rules —
+  // charged for, or given an index into a layout it is not in.
+  const [placingStored, setPlacingStored] = useState(-1);
   // WHERE THE GHOST IS STANDING, and nothing is bought until it is confirmed.
   //
   // Placing used to commit on the first tap on the grid, which on a 14x14 board
@@ -346,6 +352,11 @@ export default function TurtleWarfareGame() {
   const [optimistic, setOptimistic] = useState(null);
   useEffect(() => { setOptimistic(null); }, [base]);
   const layout = optimistic || layoutOf(base);
+  /** What is on the shelf, and which one of it is being placed. The shelf gets
+   *  no optimistic copy: storing and placing are one write each and the
+   *  listener answers in the same beat, so there is no rubber-band to hide. */
+  const stored = storedOf(base);
+  const shelved = placingStored >= 0 ? stored[placingStored] : null;
   const vault = vaultNow(base);
   const cap = vaultCap(base);
   const shield = shieldMsLeft(base);
@@ -385,9 +396,20 @@ export default function TurtleWarfareGame() {
       // A REFUSED square still only aims. Landing on the first tap is safe
       // because it cannot land somewhere illegal — the reason is said out loud
       // and the ghost stays red where you pointed.
-      const why = placeBlockedReason(layout, b.type, gx, gy, moving);
+      const why = placeBlockedReason(layout, b.type, gx, gy, moving, stored);
       if (why) { setPending({ x: gx, y: gy }); say(why); return; }
       commitMoveTo(gx, gy);
+      return;
+    }
+
+    // COMING BACK OFF THE SHELF LANDS ON THE FIRST TAP, like a move and unlike
+    // a build, and the rule behind that is "does this tap spend anything". It
+    // does not — the building was paid for once, when it was new — so a confirm
+    // step would be a tap charging for nothing, and storing it again undoes it.
+    if (shelved) {
+      const why = fitsBlockedReason(layout, shelved.type, gx, gy);
+      if (why) { setPending({ x: gx, y: gy }); say(why); return; }
+      commitPlaceStored(gx, gy);
       return;
     }
 
@@ -399,15 +421,35 @@ export default function TurtleWarfareGame() {
   /** What the ghost is, and why it cannot go where it is standing. */
   const ghost = pending
     ? {
-      type: moving >= 0 ? layout[moving]?.type : placing,
+      type: shelved ? shelved.type : moving >= 0 ? layout[moving]?.type : placing,
       x: pending.x,
       y: pending.y,
-      level: moving >= 0 ? clampLevel(layout[moving]?.level) : 1,
+      level: shelved ? clampLevel(shelved.level)
+        : moving >= 0 ? clampLevel(layout[moving]?.level) : 1,
     }
     : null;
+  // THE SHELF ASKS ONLY ABOUT THE SQUARE. Running the full check on something
+  // coming home would count the very building being placed — it has been on the
+  // shelf against the cap the whole time — and refuse the last one back with
+  // "Headquarters 4 allows 4". See fitsBlockedReason.
   const ghostReason = ghost
-    ? placeBlockedReason(layout, ghost.type, ghost.x, ghost.y, moving)
+    ? (shelved
+      ? fitsBlockedReason(layout, ghost.type, ghost.x, ghost.y)
+      : placeBlockedReason(layout, ghost.type, ghost.x, ghost.y, moving, stored))
     : null;
+
+  /** Off the shelf and onto the board. One write, so it cannot land in both
+   *  places or neither — see storeBuilding. */
+  const commitPlaceStored = (x, y) => {
+    const i = placingStored;
+    if (i < 0) return;
+    setPlacingStored(-1);
+    setPending(null);
+    run(async () => {
+      await placeStored(uid, base, i, x, y);
+      say(`${BUILDINGS[stored[i].type].name} placed`);
+    });
+  };
 
   const commitPlace = () => {
     if (!pending || !placing) return;
@@ -435,7 +477,7 @@ export default function TurtleWarfareGame() {
     if (at < 0) return;
     const b = layout[at];
     if (!b) return;
-    const why = placeBlockedReason(layout, b.type, x, y, at);
+    const why = placeBlockedReason(layout, b.type, x, y, at, stored);
     if (why) { say(why); return; }
     // On screen first — see the note on `optimistic`. The listener replaces
     // this with the server's answer, so a refused or dropped write puts the
@@ -488,7 +530,7 @@ export default function TurtleWarfareGame() {
     const b = layout[i];
     if (!b) { setMoving(-1); setPending(null); return; }
     if (b.x === x && b.y === y) { setMoving(-1); setPending(null); return; }
-    const why = placeBlockedReason(layout, b.type, x, y, i);
+    const why = placeBlockedReason(layout, b.type, x, y, i, stored);
     if (why) { setPending({ x, y }); say(why); return; }
     commitMoveTo(x, y, i);
   };
@@ -747,8 +789,9 @@ export default function TurtleWarfareGame() {
                 ghost ? (ghostReason
                   || (moving >= 0 ? 'Let go to drop it here' : 'Tap the same square again to build it here'))
                   : moving >= 0 ? `Tap where the ${BUILDINGS[layout[moving]?.type]?.name} goes`
+                  : shelved ? `Tap where the ${BUILDINGS[shelved.type].name} goes`
                   : placing ? `Tap where the ${BUILDINGS[placing].name} goes`
-                  : 'Drag a building to move it · tap it to upgrade or remove'
+                  : 'Drag a building to move it · tap it to upgrade or store'
               }
             />
 
@@ -772,13 +815,18 @@ export default function TurtleWarfareGame() {
                     ? <span className="wf-confirm-bad">{ghostReason}</span>
                     : (
                       <button className="tt-btn tt-btn-go"
-                        disabled={busy || (moving < 0 && coins < placeCost(ghost.type))}
-                        onClick={() => (moving >= 0 ? commitMove() : commitPlace())}>
-                        {moving >= 0 ? 'Move here' : `Build · ${n(placeCost(ghost.type))} 🪙`}
+                        disabled={busy || (!shelved && moving < 0 && coins < placeCost(ghost.type))}
+                        onClick={() => (moving >= 0 ? commitMove()
+                          : shelved ? commitPlaceStored(pending.x, pending.y)
+                          : commitPlace())}>
+                        {moving >= 0 ? 'Move here' : shelved ? 'Place here'
+                          : `Build · ${n(placeCost(ghost.type))} 🪙`}
                       </button>
                     )}
                   <button className="tt-btn" disabled={busy}
-                    onClick={() => { setPending(null); setMoving(-1); setPlacing(null); }}>
+                    onClick={() => {
+                      setPending(null); setMoving(-1); setPlacing(null); setPlacingStored(-1);
+                    }}>
                     Cancel
                   </button>
                 </>
@@ -822,20 +870,40 @@ export default function TurtleWarfareGame() {
                     }}>
                     {moving === selected ? 'Cancel move' : 'Move'}
                   </button>
-                  {/* REMOVING ASKS FIRST. It gives nothing back on purpose —
-                      selling buildings back would make the treasury a piggy
-                      bank you could rebuild out of — and that rule stays.
-                      Discovering it by accident does not. Reported: "I
-                      accidentally deleted two upgraded towers." Remove sits
-                      NEXT TO MOVE, fired on one tap, and could not be undone,
-                      so a slipped thumb while rearranging destroyed every coin
-                      sunk into a building. */}
-                  {sel.type !== 'outpost' && (
+                  {/* STORE, WHERE REMOVE USED TO BE.
+                      "I accidentally deleted two upgraded towers." Remove sat
+                      NEXT TO MOVE, fired on one tap, and gave nothing back, so
+                      a slipped thumb while rearranging destroyed every coin
+                      sunk into a building. The first answer was a confirmation;
+                      his was better — "instead of remove it could be storage
+                      and you can place it later." An undo beats an are-you-sure,
+                      and it needs no dialog in the way of the ninety-ninth wall.
+                      The economy rule is untouched: nothing is refunded,
+                      because nothing is sold. It is still your building. */}
+                  {sel.type !== HQ_TYPE && (
                     <button className="tt-btn" disabled={busy}
-                      onClick={() => setConfirmRemove(selected)}>
-                      Remove
+                      onClick={() => run(async () => {
+                        await storeBuilding(uid, base, selected);
+                        setSelected(-1);
+                        say(`${BUILDINGS[sel.type].name} → shelf`);
+                      })}>
+                      Store
                     </button>
                   )}
+                </>
+              ) : shelved ? (
+                <>
+                  <span className="wf-edit-what">
+                    <span className="wf-what-art">
+                      <BuildingArt type={shelved.type} targets={BUILDINGS[shelved.type].targets}
+                        tier={tierOf(shelved.level, shelved.type)} />
+                    </span>
+                    <b>{BUILDINGS[shelved.type].name}</b>
+                    {' '}lvl {shelved.level}
+                    {' · '}<span style={{ opacity: 0.75 }}>free — already paid for</span>
+                  </span>
+                  <span className="wf-spacer" />
+                  <button className="tt-btn" onClick={() => setPlacingStored(-1)}>Cancel</button>
                 </>
               ) : placing ? (
                 <>
@@ -865,7 +933,12 @@ export default function TurtleWarfareGame() {
           <div className="wf-tray wf-edit-tray">
             {BUILD_MENU.filter(type => (unlocksAt(type) || 1) <= hq + 2).map(type => {
               const d = BUILDINGS[type];
-              const have = layout.filter(b => b.type === type).length;
+              // ON THE BOARD *OR* ON THE SHELF. Counting only the board would
+              // show "3/4" with the fourth sitting in storage, offer the tap,
+              // and have the store refuse it — the tray promising a purchase
+              // the gate will not allow is the exact thing the `allowed`
+              // comment below says it exists to prevent.
+              const have = ownedCount(layout, stored, type);
               const cost = placeCost(type);
               // ALLOWED, not the catalogue maximum. A tray that offers what the
               // Headquarters refuses is a tray of taps that do nothing, which
@@ -881,6 +954,7 @@ export default function TurtleWarfareGame() {
                     setSelected(-1);
                     setMoving(-1);
                     setPending(null);
+                    setPlacingStored(-1);
                     setPlacing(placing === type ? null : type);
                   }}>
                   <span className="wf-tray-icon">
@@ -896,6 +970,15 @@ export default function TurtleWarfareGame() {
             })}
           </div>
 
+          <StoredShelf stored={stored} placing={placingStored} busy={busy}
+            onPick={(i) => {
+              setSelected(-1);
+              setMoving(-1);
+              setPending(null);
+              setPlacing(null);
+              setPlacingStored(i);
+            }} />
+
           <div className="tt-note">
             Building is <b>two taps</b>: the first shows a ghost where it would
             go, with its real size and how far it would shoot; the second buys
@@ -905,32 +988,6 @@ export default function TurtleWarfareGame() {
           </div>
         </div>
 
-      {/* Named in coins, because that is the only unit the loss is felt in: a
-          level is a label, and "218,000 back to level 1" is a decision. */}
-      {confirmRemove >= 0 && layout[confirmRemove] && (
-        <ConfirmModal
-          title={`Remove this ${BUILDINGS[layout[confirmRemove].type].name}?`}
-          message={`It is level ${clampLevel(layout[confirmRemove].level)}, and `
-            + `${n(investedIn(layout[confirmRemove].type, layout[confirmRemove].level))} 🪙 `
-            + 'went into building it. Removing gives none of that back and cannot be undone.'}
-          actions={[
-            { label: 'Keep it', onClick: () => setConfirmRemove(-1) },
-            {
-              label: 'Remove it',
-              className: 'golf-btn danger',
-              onClick: () => {
-                const i = confirmRemove;
-                setConfirmRemove(-1);
-                run(async () => {
-                  await saveLayout(uid, layout.filter((_, k) => k !== i));
-                  setSelected(-1);
-                  say('Removed');
-                });
-              },
-            },
-          ]}
-        />
-      )}
       </Screen>
     );
   }

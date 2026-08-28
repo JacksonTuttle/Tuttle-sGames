@@ -474,3 +474,152 @@ describe('the receipt a defender can watch', () => {
     expect(Number(script[1])).toBe(S.MAX_SCRIPT);
   });
 });
+
+describe('the shelf, at the only layer where it can actually go wrong', () => {
+  /**
+   * ── ONE WRITE, OR THE FEATURE EATS BUILDINGS ───────────────────────────────
+   *
+   * Storing is two facts that have to become true together: off the board, and
+   * on the shelf. Written separately there is a gap between them, and a failure
+   * in that gap either DUPLICATES the building — in both places, so putting it
+   * back gives you two — or DESTROYS it, which is the exact thing this feature
+   * was built to stop. Firestore applies the fields of one update together, so
+   * the fix is to have no gap: one updateDoc carrying both fields.
+   *
+   * The mock records every write, so "how many writes" is a thing this file can
+   * actually assert, and a two-write version fails on the count rather than on
+   * some downstream symptom nobody would trace back here.
+   */
+  const shelfBase = (extra = {}) => ({
+    layout: [{ type: 'outpost', x: 5, y: 5, level: 10 },
+      { type: 'cannon', x: 0, y: 0, level: 4 }],
+    camp: 1, troops: {}, vault: 0, vaultAt: null, ...extra,
+  });
+
+  it('MOVES A BUILDING IN ONE WRITE, off the board and onto the shelf together', async () => {
+    await S.storeBuilding('me', shelfBase(), 1);
+
+    expect(w.bases, 'storing was more than one write — there is a gap to fail in')
+      .toHaveLength(1);
+    const [payload] = w.bases;
+    expect(payload.layout.some(b => b.type === 'cannon'), 'it is still on the board')
+      .toBe(false);
+    expect(payload.stored, 'it did not reach the shelf')
+      .toEqual([{ type: 'cannon', level: 4 }]);
+  });
+
+  it('AND SPENDS NOTHING IN EITHER DIRECTION', async () => {
+    // The economy rule. Storing refunds nothing, because nothing is sold; and
+    // placing charges nothing, because it was paid for when it was new. No coin
+    // write means nothing for logCoins to record and no faucet to bound.
+    await S.storeBuilding('me', shelfBase(), 1);
+    await S.placeStored('me', shelfBase({ stored: [{ type: 'cannon', level: 4 }] }), 0, 9, 9);
+
+    expect(w.users, 'the shelf moved coins on the user document').toHaveLength(0);
+    expect(w.logs, 'the shelf wrote to the coin log').toHaveLength(0);
+  });
+
+  it('PUTS ONE BACK IN ONE WRITE TOO, at the level it went in at', async () => {
+    const base = shelfBase({ stored: [{ type: 'cannon', level: 4 }] });
+    await S.placeStored('me', base, 0, 9, 9);
+
+    expect(w.bases, 'placing was more than one write').toHaveLength(1);
+    const [payload] = w.bases;
+    expect(payload.stored, 'it is still on the shelf as well as on the board').toEqual([]);
+    // The level is the whole point. Coming back at level 1 would destroy every
+    // coin sunk into it just as surely as Remove did, only quietly.
+    expect(payload.layout.find(b => b.x === 9 && b.y === 9))
+      .toMatchObject({ type: 'cannon', level: 4, x: 9, y: 9 });
+  });
+
+  it('GIVES BACK THE SAME BUILDING — the round trip, which is the whole feature', async () => {
+    /**
+     * "I accidentally deleted two upgraded towers." Everything else in this
+     * block checks one leg of the journey; this one checks that the journey
+     * ends where it started, which is the sentence the feature actually
+     * promises. A level 11 tower goes on the shelf and a level 11 tower comes
+     * back — not a level 1 one, and not nothing.
+     *
+     * Deliberately run against the SECOND write's own output rather than a
+     * hand-written shelf, so a storeBuilding that writes a shelf placeStored
+     * cannot read is caught here instead of passing both halves separately.
+     */
+    const start = { layout: [{ type: 'outpost', x: 5, y: 5, level: 15 },
+      { type: 'cannon', x: 0, y: 0, level: 11 }],
+    camp: 1, troops: {}, vault: 0, vaultAt: null };
+
+    await S.storeBuilding('me', start, 1);
+    const shelved = { ...start, ...w.bases[0] };
+    expect(shelved.layout.some(b => b.type === 'cannon'), 'still on the board').toBe(false);
+
+    await S.placeStored('me', shelved, 0, 9, 9);
+    const back = w.bases[1];
+    expect(back.stored, 'it stayed on the shelf as well').toEqual([]);
+    expect(back.layout.find(b => b.type === 'cannon'),
+      'the tower did not come back, or came back at the wrong level')
+      .toMatchObject({ type: 'cannon', level: 11, x: 9, y: 9 });
+  });
+
+  it('LANDS THE LAST ONE HOME, at the cap, where the off-by-one lives', async () => {
+    /**
+     * A shelved building counts against the Headquarters limit the whole time
+     * it sits there — that is what stops the shelf being a way to buy past the
+     * caps. Run the FULL placement check on the way back and that same
+     * accounting refuses the building being placed, because it counts itself:
+     * four mines allowed, three on the board, the fourth on the shelf, and the
+     * last one home comes back "Headquarters 10 allows 4".
+     *
+     * Checked HERE and not only on the screen, because this is where a refusal
+     * is real — the argument at the top of this file. The screen's copy of the
+     * rule can be stale; this one cannot.
+     */
+    const layout = [{ type: 'outpost', x: 5, y: 5, level: 10 }];
+    const allowed = B.allowedCount(layout, 'mine');
+    for (let k = 0; k < allowed - 1; k++) layout.push({ type: 'mine', x: k * 2, y: 12, level: 1 });
+    const base = { layout, camp: 1, troops: {}, vault: 0, vaultAt: null,
+      stored: [{ type: 'mine', level: 5 }] };
+
+    await S.placeStored('me', base, 0, 1, 1);
+    expect(w.bases, 'the last mine home was refused as over the limit').toHaveLength(1);
+    expect(w.bases[0].layout.filter(b => b.type === 'mine'), 'it did not land')
+      .toHaveLength(allowed);
+  });
+
+  it('REFUSES A SQUARE THAT IS TAKEN, and writes nothing when it does', async () => {
+    const base = shelfBase({ stored: [{ type: 'cannon', level: 4 }] });
+    await expect(S.placeStored('me', base, 0, 5, 5)).rejects.toThrow(/already/i);
+    expect(w.bases, 'a refused placement still wrote').toHaveLength(0);
+  });
+
+  it('REFUSES TO SHELVE THE HEADQUARTERS', async () => {
+    // It is the base's own level: shelving it takes every limit in the game
+    // down with it, including the ceiling on what may be put back.
+    await expect(S.storeBuilding('me', shelfBase(), 0)).rejects.toThrow(/Headquarters/);
+    expect(w.bases).toHaveLength(0);
+  });
+
+  it('WILL NOT BUY PAST A CAP THE SHELF IS ALREADY HOLDING', async () => {
+    /**
+     * THE EXPLOIT THIS CLOSES, and the reason it is checked in the store and
+     * not only on the screen — the same argument as the Headquarters gate at
+     * the top of this file. Build four Coin Mines, shelve them, build four
+     * more, put the first four back and stand on eight: full price each time,
+     * which the gate does not care about, and double the production of the only
+     * building in the game that makes coins.
+     */
+    const layout = [{ type: 'outpost', x: 5, y: 5, level: 10 }];
+    const allowed = B.allowedCount(layout, 'mine');
+    for (let k = 0; k < allowed - 1; k++) layout.push({ type: 'mine', x: k * 2, y: 12, level: 1 });
+    const base = { layout, camp: 1, troops: {}, vault: 0, vaultAt: null,
+      stored: [{ type: 'mine', level: 1 }] };
+
+    await expect(S.buildOrUpgrade('me', base, RICH, 'mine', { x: 1, y: 1 }))
+      .rejects.toThrow(/allows|only have/i);
+    wroteNothing();
+
+    // AND THE SAME PURCHASE IS ALLOWED WITH THE SHELF EMPTY, or this passes by
+    // refusing every mine and proves nothing about the shelf.
+    await S.buildOrUpgrade('me', { ...base, stored: [] }, RICH, 'mine', { x: 1, y: 1 });
+    expect(w.bases, 'it refused a purchase there was room for').toHaveLength(1);
+  });
+});

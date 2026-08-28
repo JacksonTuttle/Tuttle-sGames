@@ -32,6 +32,19 @@ export default function CreateAccount() {
   const [firebaseError, setFirebaseError] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  /**
+   * AGREED TO THE TERMS AND THE PRIVACY POLICY.
+   *
+   * Unticked to start, and it has to stay that way: a box that arrives already
+   * ticked is not an agreement, it is a notice, and it is the one detail that
+   * makes the difference legally as well as honestly.
+   *
+   * Both documents already exist and are already linked from Settings — what
+   * was missing was anybody ever being ASKED. See the note on the Google
+   * buttons for why this gates those too.
+   */
+  const [agreed, setAgreed] = useState(false);
+  const AGREE_FIRST = "Please agree to the Terms and the Privacy Policy first.";
 
 
   // Check if email already exists in Firebase
@@ -72,6 +85,10 @@ export default function CreateAccount() {
   e.preventDefault();
   setFirebaseError("");
 
+  // The button below is disabled without this, but a disabled attribute is
+  // advice — it does nothing for a stale render or for anybody with the
+  // inspector open. The gate that matters is the one in the handler.
+  if (!agreed) { setFirebaseError(AGREE_FIRST); return; }
   if (!allFieldsFilled || !noErrors || emailInUse) return;
 
   try {
@@ -132,6 +149,7 @@ export default function CreateAccount() {
         <ProviderButtons
           onSignedIn={() => navigate("/home")}
           onError={setFirebaseError}
+          blocked={agreed ? null : AGREE_FIRST}
         />
         <div className={styles.guestDivider}><span>or</span></div>
 
@@ -224,15 +242,33 @@ export default function CreateAccount() {
             <p className={styles.errorText}>{errors.confirmPassword}</p>
           )}
 
+          {/* AGREEING IS A TAP ON THE BOX, AND THE LINKS OPEN IN A NEW TAB.
+              Same-tab links here would throw away everything typed into the
+              form — name, email, both passwords — to go and read a document,
+              and a player who did that once would not do it again. */}
+          <label className={styles.agreeRow}>
+            <input
+              type="checkbox"
+              checked={agreed}
+              onChange={(e) => setAgreed(e.target.checked)}
+            />
+            <span>
+              I agree to the{" "}
+              <Link to="/terms" target="_blank" rel="noopener noreferrer">Terms of Use</Link>
+              {" "}and the{" "}
+              <Link to="/privacy" target="_blank" rel="noopener noreferrer">Privacy Policy</Link>.
+            </span>
+          </label>
+
           {/* SUBMIT */}
           <button
             className={styles.button}
             type="submit"
-            disabled={!allFieldsFilled || !noErrors || emailInUse || checkingEmail}
+            disabled={!agreed || !allFieldsFilled || !noErrors || emailInUse || checkingEmail}
             style={{
-              opacity: !allFieldsFilled || !noErrors || emailInUse || checkingEmail ? 0.5 : 1,
+              opacity: !agreed || !allFieldsFilled || !noErrors || emailInUse || checkingEmail ? 0.5 : 1,
               cursor:
-                !allFieldsFilled || !noErrors || emailInUse || checkingEmail
+                !agreed || !allFieldsFilled || !noErrors || emailInUse || checkingEmail
                   ? "not-allowed"
                   : "pointer",
             }}

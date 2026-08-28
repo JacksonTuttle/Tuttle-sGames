@@ -115,7 +115,7 @@ export default function PrivacyPolicy() {
         <h2>Getting in touch</h2>
         <p>
           Questions, or a request to remove something, go to{' '}
-          <a href="mailto:jacksontuttlemail@gmail.com">jacksontuttlemail@gmail.com</a>.
+          <a href="mailto:tuttlesgames@gmail.com">tuttlesgames@gmail.com</a>.
         </p>
       </div>
     </div>

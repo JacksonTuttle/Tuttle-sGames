@@ -571,6 +571,63 @@ export function layoutOf(base) {
   return out;
 }
 
+/**
+ * ── THE SHELF ───────────────────────────────────────────────────────────────
+ *
+ * Buildings you own that are not on the board. Same shape as a layout entry
+ * minus the coordinates, because that is exactly what being in storage is: a
+ * building with no square.
+ *
+ * WHY IT EXISTS. Remove destroyed things outright and gave nothing back, which
+ * is a defensible economy rule right up until somebody's thumb slips while
+ * rearranging: "I accidentally deleted two upgraded towers." The confirmation
+ * that shipped first was the obvious answer and the worse one — his was better.
+ * "Instead of remove it could be storage and you can place it later." An undo
+ * beats an are-you-sure: nothing is destroyed, so nothing has to be guarded.
+ *
+ * NOTHING HERE MOVES A COIN, in either direction, and that is what keeps it out
+ * of the economy entirely. Storing refunds nothing and placing charges nothing,
+ * because the building was paid for once already and never stopped being owned.
+ * There is no faucet to bound and nothing for logCoins to record.
+ *
+ * COUNTED AGAINST THE HEADQUARTERS LIMIT, WHICH IS THE WHOLE SAFETY ARGUMENT.
+ * If the shelf were free of the caps it would be a way to buy past them: build
+ * four Coin Mines, shelve them, buy four more, then put the first four back and
+ * stand on eight — paying full price each time, which the gate does not care
+ * about, and doubling the only building in the game that produces coins. So
+ * "owned" means on the board OR on the shelf, everywhere a limit is checked.
+ *
+ * The pleasant consequence of counting that way is that PUTTING SOMETHING BACK
+ * CAN NEVER BREAK A CAP — it was already counted while it sat there — so the
+ * return trip only has to ask whether the square is free. See
+ * unstoreBlockedReason.
+ */
+export function storedOf(base) {
+  const raw = Array.isArray(base?.stored) ? base.stored : [];
+  // Counting from what is already on the board, for the same reason layoutOf
+  // counts as it goes: this runs against a document the reader did not write,
+  // and the catalogue maximum is the one bound that must hold however the
+  // fields got there. A legitimate document can never reach it — you cannot buy
+  // the one that would exceed it — so this only ever trims a forged one.
+  const counts = {};
+  for (const b of layoutOf(base)) counts[b.type] = (counts[b.type] || 0) + 1;
+  const out = [];
+  for (const b of raw) {
+    const d = def(b?.type);
+    if (!d) continue;
+    if ((counts[b.type] || 0) >= d.max) continue;
+    counts[b.type] = (counts[b.type] || 0) + 1;
+    out.push({ type: b.type, level: clampLevel(b.level) });
+  }
+  return out;
+}
+
+/** How many of a type you own altogether — on the board and on the shelf. */
+export function ownedCount(layout, stored, type) {
+  return (layout || []).filter(b => b.type === type).length
+    + (stored || []).filter(b => b.type === type).length;
+}
+
 /** The grid cells one building covers, as "x,y" keys. */
 export function cellsOf(b) {
   const size = def(b?.type)?.size || 1;
@@ -586,20 +643,45 @@ export function cellsOf(b) {
  * that silently does nothing is the fastest way to make somebody think the
  * editor is broken — the same argument as upgradeBlockedReason on the turtle.
  */
-export function placeBlockedReason(layout, type, x, y, ignoreIndex = -1) {
+export function placeBlockedReason(layout, type, x, y, ignoreIndex = -1, stored = []) {
   const d = def(type);
   if (!d) return 'Not a building';
-  if (x < 0 || y < 0 || x + d.size > GRID || y + d.size > GRID) return 'Off the grid';
-  const others = layout.filter((_, i) => i !== ignoreIndex);
   const allowed = allowedCount(layout, type);
   if (allowed <= 0) {
     return `${d.name} needs Headquarters ${unlocksAt(type)}`;
   }
-  if (others.filter(b => b.type === type).length >= allowed) {
+  // THE SHELF COUNTS. A building in storage is a building you own, and leaving
+  // it out of this total would make the shelf a way to buy past the caps —
+  // shelve four mines, buy four more, put the first four back. See storedOf.
+  const others = layout.filter((_, i) => i !== ignoreIndex);
+  if (ownedCount(others, stored, type) >= allowed) {
     return allowed < d.max
       ? `Headquarters ${hqLevel(layout)} allows ${allowed} — upgrade it for more`
       : `You can only have ${allowed} ${allowed === 1 ? '' : 'of those'}`.trim();
   }
+  return fitsBlockedReason(layout, type, x, y, ignoreIndex);
+}
+
+/**
+ * Whether this square can physically take the building — on the grid, and
+ * nothing already standing there.
+ *
+ * Split out of placeBlockedReason so that TAKING SOMETHING OFF THE SHELF can
+ * ask this and nothing else. It cannot break a limit: it was counted against
+ * the cap for the whole time it sat in storage, so the board plus the shelf
+ * holds exactly the same number of them after as before.
+ *
+ * Getting that wrong is an off-by-one that only bites at the ceiling — with
+ * four mines allowed, three on the board and the fourth on the shelf, running
+ * the full check would count the very building being placed and refuse it with
+ * "Headquarters 4 allows 4". The last one back is the one you would notice
+ * least and the hardest to explain.
+ */
+export function fitsBlockedReason(layout, type, x, y, ignoreIndex = -1) {
+  const d = def(type);
+  if (!d) return 'Not a building';
+  if (x < 0 || y < 0 || x + d.size > GRID || y + d.size > GRID) return 'Off the grid';
+  const others = layout.filter((_, i) => i !== ignoreIndex);
   const want = cellsOf({ type, x, y });
   const taken = new Set(others.flatMap(cellsOf));
   if (want.some(c => taken.has(c))) return 'Something is already there';

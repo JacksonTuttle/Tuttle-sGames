@@ -2765,6 +2765,30 @@ describe('the turtle', () => {
       expect(await attempt(as(PLAYER), 'bases', PLAYER, { vault: 99999999 })).toBe('denied');
     });
 
+    it('LETS THE OWNER SHELVE A BUILDING, and bounds how much they can shelve', async () => {
+      // The shelf: buildings you own that are off the board. It moves no coins
+      // in either direction, so there is nothing here to mint — what the rule
+      // bounds is document SIZE, the same job and the same number as the
+      // layout bound beside it.
+      await seed('bases', PLAYER, base());
+      expect(await attempt(as(PLAYER), 'bases', PLAYER, {
+        layout: [{ type: 'outpost', x: 5, y: 5, level: 1 }],
+        stored: [{ type: 'cannon', level: 4 }],
+      })).toBe('allowed');
+
+      await seed('bases', PLAYER, base());
+      expect(await attempt(as(PLAYER), 'bases', PLAYER, {
+        stored: Array.from({ length: 161 }, () => ({ type: 'cannon', level: 1 })),
+      })).toBe('denied');
+
+      // And 160 exactly is fine, or the bound is off by one and the test above
+      // would pass against a rule that refused every shelf.
+      await seed('bases', PLAYER, base());
+      expect(await attempt(as(PLAYER), 'bases', PLAYER, {
+        stored: Array.from({ length: 160 }, () => ({ type: 'cannon', level: 1 })),
+      })).toBe('allowed');
+    });
+
     it('WILL NOT LET YOU SHIELD YOURSELF', async () => {
       // A shield is what a RAIDER leaves behind. Self-served, it would make a
       // base unraidable for ever, which is the whole game switched off by one

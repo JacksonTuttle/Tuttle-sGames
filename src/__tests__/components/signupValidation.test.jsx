@@ -79,6 +79,13 @@ vi.mock('../../utils/social/authProviders', async (io) => ({
 
 const { default: CreateAccount } = await import('../../pages/auth/CreateAccount');
 
+/** The Terms / Privacy Policy checkbox — the only one on this screen. */
+const agreeBox = () => {
+  const box = document.querySelector('input[type="checkbox"]');
+  if (!box) throw new Error('no agreement checkbox on the sign-up screen');
+  return box;
+};
+
 const GOOD = {
   firstName: 'Jack', lastName: 'Tuttle', email: 'jack@example.com',
   password: 'turtles!1', confirmPassword: 'turtles!1',
@@ -186,6 +193,7 @@ describe('the Create Account button', () => {
       type('email@example.com', GOOD.email);
       type('Password', GOOD.password);
       type('Confirm Password', GOOD.confirmPassword);
+      agreeBox().click();
     });
     expect(screen.getByText('SUBMIT').disabled,
       'a complete, valid form could not be submitted').toBe(false);
@@ -216,6 +224,11 @@ describe('creating the account', () => {
     type('email@example.com', GOOD.email);
     type('Password', GOOD.password);
     type('Confirm Password', GOOD.confirmPassword);
+    // A COMPLETE FORM NOW INCLUDES AGREEING. Sign-up asks for the Terms and the
+    // Privacy Policy to be accepted, and both the button and the submit handler
+    // are gated on it — see authScreens.test.jsx, where the gate itself is what
+    // is being tested. Here it is just part of filling the form in.
+    agreeBox().click();
   };
 
   it('ASKS FOR A CODE — sign-up used to hard-code the link and ignore the service', async () => {

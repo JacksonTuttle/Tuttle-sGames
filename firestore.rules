@@ -2490,6 +2490,21 @@ service cloud.firestore {
         // because it would have to count each type separately and this file
         // has a thousand-expression budget to live inside.
         && request.resource.data.get('layout', []).size() <= 160
+        // THE SHELF — buildings you own that are not on the board. Bounded for
+        // the same reason and to the same number as the layout: it is a sanity
+        // bound on how big this document can get, not a game rule. The game
+        // rule is that a shelved building still counts against HQ_LIMITS, which
+        // a rule cannot check for the same reason it cannot check the layout —
+        // counting each type separately does not fit the expression budget.
+        //
+        // NOTHING HERE NEEDS BOUNDING AGAINST FORGERY, which is worth saying
+        // plainly. Storing and placing move no coins in either direction, so a
+        // forged shelf mints nothing: it is the same trade the building-level
+        // clause above already accepts, where a forged document skips paying
+        // and buys nothing that could not have been bought honestly. The mines
+        // are the one building that produces, and a forged pile of those is
+        // still bounded by the vault ceiling and the collect rate below.
+        && request.resource.data.get('stored', []).size() <= 160
         // A shield cannot be granted to yourself — it is what a RAIDER leaves
         // behind, and a self-served one would make a base unraidable for ever.
         && request.resource.data.get('shieldUntil', timestamp.date(1970, 1, 1))

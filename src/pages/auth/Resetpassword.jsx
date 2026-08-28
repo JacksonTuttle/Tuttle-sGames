@@ -14,7 +14,6 @@ export default function ResetPassword() {
   const [loading, setLoading] = useState(true);
   const [validCode, setValidCode] = useState(false);
 
-  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
 
@@ -65,11 +64,6 @@ useEffect(() => {
     e.preventDefault();
     setError("");
 
-    if (email.trim().toLowerCase() !== firebaseEmail.toLowerCase()) {
-      setError("Email does not match this reset request.");
-      return;
-    }
-
     if (password !== confirmPassword) {
       setError("Passwords do not match.");
       return;
@@ -93,12 +87,25 @@ useEffect(() => {
       <div className={styles.loginBox}>
         <h1 className={styles.title}>Reset Password</h1>
 
-        {error && !validCode && (
+        {/* ── EVERY ERROR IS SHOWN, NOT JUST THE DEAD-LINK ONE ─────────────────
+            This was `error && !validCode`, so anything that went wrong AFTER the
+            link checked out was set into state and never rendered: mismatched
+            passwords and a failed reset both left the player tapping Update
+            Password and watching nothing happen. On the screen somebody reaches
+            because they are already locked out.
+
+            The "Request New Reset Link" button stays behind !validCode, because
+            that is the only error a new link would fix — offering it for a typo
+            in the confirm box would send somebody back to their inbox to solve
+            a problem that is on the page in front of them. */}
+        {error && (
           <>
             <p className={styles.errorText}>{error}</p>
-            <button className={styles.button} onClick={() => navigate("/forgot-password")}>
-              Request New Reset Link
-            </button>
+            {!validCode && (
+              <button className={styles.button} onClick={() => navigate("/forgot-password")}>
+                Request New Reset Link
+              </button>
+            )}
           </>
         )}
 
@@ -106,13 +113,29 @@ useEffect(() => {
 
         {validCode && !success && (
           <form onSubmit={handleSubmit}>
-            <label className={styles.label}>Email</label>
+            {/* ── WHOSE PASSWORD THIS RESETS IS NOT A FIELD ──────────────────
+                It is decided by the oobCode in the link, which Firebase issued
+                and mailed to that account, and confirmPasswordReset below reads
+                the account out of the code — never out of anything typed here.
+                So this box is an ANSWER, not a question: it shows whose reset
+                link was opened, and it is read-only because there is nothing a
+                different value could change.
+
+                It used to be a blank input you had to fill in, checked against
+                the code's address before submitting. That check protected
+                nothing — a wrong address could only ever refuse your own reset —
+                and it turned a mistyped email into "Email does not match this
+                reset request", which reads as an accusation on the one screen
+                where somebody is already locked out and anxious. */}
+            <label className={styles.label}>Resetting the password for</label>
             <input
               type="email"
               className={styles.input}
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="email@example.com"
+              value={firebaseEmail}
+              readOnly
+              aria-readonly="true"
+              tabIndex={-1}
+              style={{ opacity: 0.75, cursor: "not-allowed" }}
             />
 
             <label className={styles.label}>New Password</label>
