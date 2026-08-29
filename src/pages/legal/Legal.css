@@ -9,7 +9,10 @@
 .legal-page {
   /* A comfortable measure. Long lines are the main thing that makes a policy
      unreadable on a wide screen, and this app's column goes to 1,440px. */
-  max-width: 720px;
+  /* The app's prose measure, from index.css — the same token the settings
+     rules read, so the one screen that stays a narrow column says so in the
+     same vocabulary as the screens that do not. */
+  max-width: var(--measure-prose);
   margin-inline: auto;
 }
 

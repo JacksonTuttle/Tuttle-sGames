@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>widths</title>
+<style>html,body{margin:0;padding:0}iframe{border:0;display:block}</style>
+</head>
+<body>
+<iframe id="frame" width="100%" height="900"></iframe>
+<pre id="out"></pre>
+<script>
+/**
+ * widths.html — how wide is the CONTENT on this screen, on a desktop?
+ *
+ * ── THE COMPLAINT THIS ANSWERS ──────────────────────────────────────────────
+ *
+ * "Multiple points in the app it changes the size of the width. The friends dm
+ * takes up the whole space, while the main page is only some of it in the
+ * middle and the settings is like tiny."
+ *
+ * All three of those are invisible to the unit suite, because jsdom has no
+ * layout engine and every one of them is a real measurement. They are also
+ * invisible to browser-check.mjs, which drives every screen at 390px — a phone,
+ * where none of these caps are reached and every screen looks identical.
+ *
+ * ── WHAT IT MEASURES, AND WHY THAT PARTICULAR THING ─────────────────────────
+ *
+ * Walking down from <body>, the first element that is NARROWER than the
+ * viewport is the one deciding the page's column. That is the number a person
+ * actually sees as "how wide is this screen", and it is comparable across
+ * screens that share no class names — which is the whole difficulty here, since
+ * the settings page, the DM thread and the home tabs are capped by three
+ * different rules in three different stylesheets.
+ *
+ * It reports the class that set it, so the answer names the rule to go and fix
+ * rather than just the symptom.
+ */
+const params = new URLSearchParams(location.search);
+const route = params.get('r') || '/home';
+const deadlineMs = Number(params.get('t') || 8000);
+const frame = document.getElementById('frame');
+frame.src = './index.html#' + route;
+
+const done = (r) => { document.getElementById('out').textContent =
+  'RESULT' + JSON.stringify(r) + 'ENDRESULT'; };
+
+function rendered(d) {
+  if (!d || !d.body) return false;
+  if (d.querySelector('[data-prerender]')) return false;
+  return (d.body.textContent || '').trim().length > 20 && d.styleSheets.length > 0;
+}
+
+const clicks = (params.get('go') || '').split('|').map(s => s.trim()).filter(Boolean);
+let clickIndex = 0;
+function pressed(d) {
+  while (clickIndex < clicks.length) {
+    const want = clicks[clickIndex].toLowerCase();
+    const btn = [...d.querySelectorAll('button')].find(
+      b => (b.textContent || '').toLowerCase().includes(want) && !b.disabled);
+    if (!btn) return false;
+    btn.click();
+    clickIndex += 1;
+    return false;
+  }
+  return true;
+}
+
+const label = (el) => el.tagName.toLowerCase()
+  + (el.id ? '#' + el.id : '')
+  + (el.className && typeof el.className === 'string'
+    ? '.' + el.className.trim().split(/\s+/).slice(0, 2).join('.') : '');
+
+/**
+ * The page's main content panel, by area.
+ *
+ * ── WHY NOT "THE FIRST BOX NARROWER THAN THE WINDOW" ────────────────────────
+ *
+ * That was the first version and it lied on five screens. It walks down from
+ * body following the widest child, and on Word Hunt, Warfare, the racer and
+ * the daily golf screens every child of the screen root is auto-width — so the
+ * walk stepped into the page's <h2> and solemnly reported the app's content
+ * column as 83px. Not a layout bug: a measuring bug, and one that would have
+ * sent somebody hunting for a 83px rule that does not exist.
+ *
+ * Largest AREA among the boxes that are narrower than the window and tall
+ * enough to be a panel rather than a heading. That is selector-independent,
+ * which matters because the screens being compared share no class names — the
+ * whole difficulty of the report being investigated.
+ */
+function column(d, w, viewport) {
+  let best = null;
+  for (const el of d.querySelectorAll('div, main, section, form')) {
+    const st = w.getComputedStyle(el);
+    if (st.display === 'none' || st.visibility === 'hidden') continue;
+    if (st.position === 'fixed') continue;          // a nav or a toast
+    const r = el.getBoundingClientRect();
+    if (r.width < 120 || r.height < 150) continue;  // not a content panel
+    if (r.width > viewport - 1) continue;           // uncapped: keep looking
+    const area = r.width * Math.min(r.height, 2000);
+    if (!best || area > best.area) {
+      best = { area, width: Math.round(r.width), left: Math.round(r.left), el: label(el) };
+    }
+  }
+  if (!best) {
+    return { width: viewport, left: 0, el: '(nothing narrower than the window)' };
+  }
+  return { width: best.width, left: best.left, el: best.el };
+}
+
+const started = Date.now();
+let settleTicks = clicks.length ? 15 : 0;
+function tick() {
+  let d, w;
+  try { d = frame.contentDocument; w = frame.contentWindow; }
+  catch (e) { return done({ ok: false, error: String(e.message) }); }
+  if (rendered(d) && pressed(d)) {
+    if (settleTicks-- > 0) return setTimeout(tick, 100);
+    const viewport = w.innerWidth;
+    return done({ ok: true, route, viewport, ...column(d, w, viewport) });
+  }
+  if (Date.now() - started > deadlineMs) {
+    return done({ ok: false, error: 'timed out waiting for the screen', route });
+  }
+  setTimeout(tick, 100);
+}
+tick();
+</script>
+</body>
+</html>

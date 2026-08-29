@@ -197,3 +197,121 @@ describe('the app column', () => {
       .not.toContain('.home-container');
   });
 });
+
+/**
+ * ── THE THIRD MISTAKE, AND THE ONE THIS FILE DID NOT CATCH ──────────────────
+ *
+ * The two above are about the app being too wide and then too narrow. The
+ * third is about it being BOTH AT ONCE, which is what was reported:
+ *
+ *   "Multiple points in the app it changes the size of the width. The friends
+ *    dm takes up the whole space, while the main page is only some of it in
+ *    the middle and the setting is like tiny. There are many many points of
+ *    this throughout the app."
+ *
+ * Measured at 1,440px with scripts/desktop-widths.mjs, the app had SIX
+ * different content widths across seventeen screens: 520, 720, 760, 1400,
+ * 1408 and 1440. Settings sat in a 760px column, Friends — the same screen,
+ * one tab over — filled 1,400px, and a DM filled the entire window.
+ *
+ * Every test above passed the whole time, because each asked "is this screen
+ * capped" and every screen was. What none of them asked is whether the caps
+ * AGREE with each other.
+ *
+ * The rules below are the system that replaced it: the page is always the
+ * same size, and content that should not stretch becomes columns rather than
+ * making the page small. They are checked as source, because the widths
+ * themselves need a browser — `node scripts/desktop-widths.mjs` is what
+ * actually measures them, and it is what found this.
+ */
+describe('the caps agree with each other', () => {
+  const settings = read('src/pages/css/SettingsPage.css');
+  const settingsCode = settings.replace(/\/\*[\s\S]*?\*\//g, '');
+
+  it('DEFINES THE MEASURES IN ONE PLACE', () => {
+    // Six widths existed because six stylesheets each invented one. A screen
+    // that wants a short measure now asks for the same token as every other.
+    for (const token of ['--measure-rows', '--measure-prose', '--measure-chat']) {
+      expect(code, `${token} is not defined in index.css`).toMatch(
+        new RegExp(`${token}\\s*:\\s*\\S`));
+    }
+  });
+
+  it('DOES NOT CAP THE SETTINGS PAGE ITSELF ANY MORE', () => {
+    /**
+     * The specific rule that made Settings "tiny": a 760px cap on the whole
+     * CONTAINER, which shrank the page rather than the rows. Its replacement
+     * caps `.settings-content` — the rows — and lets the container fill the
+     * shell like every other screen.
+     *
+     * Written as "the container is not capped" rather than "the content is",
+     * because the failure mode is somebody reaching for the container again.
+     */
+    const containerCap = /\.settings-container\s*\{[^}]*max-width/.test(settingsCode);
+    expect(containerCap,
+      'the whole settings page is capped again — that is what made it "tiny"')
+      .toBe(false);
+    expect(settingsCode, 'the rows lost their measure').toMatch(
+      /\.settings-content\s*\{[^}]*max-width:\s*var\(--measure-rows\)/);
+  });
+
+  it('TURNS THE ROOM INTO COLUMNS rather than a narrower page', () => {
+    expect(settingsCode, 'the settings rows never become columns on a wide screen')
+      .toMatch(/grid-template-columns:\s*1fr\s+1fr/);
+  });
+
+  it('CAPS A CONVERSATION — the DM that filled the window', () => {
+    const dm = read('src/components/DMChatView.css').replace(/\/\*[\s\S]*?\*\//g, '');
+    expect(dm, 'the DM thread is uncapped again and fills the whole monitor')
+      .toMatch(/max-width:\s*var\(--measure-chat\)/);
+  });
+
+  it('CAPS A NOTICE, which is a sentence and not a banner', () => {
+    const golf = read('src/pages/games/golf/css/Golf.css').replace(/\/\*[\s\S]*?\*\//g, '');
+    expect(golf, "the Friends tab's one-line empty state stretches again")
+      .toMatch(/\.golf-info\s*\{[^}]*max-width:\s*var\(--measure-rows\)/);
+  });
+
+  it('and LEAVES THE TURTLE BOARDS ALONE, which want the width', () => {
+    /**
+     * The exclusion that makes the daily-game cap safe. Tycoon and Warfare
+     * render .dg-scroll too, and index.css deliberately turns .tt-board into a
+     * multi-column grid at 900px so it can USE a wide screen. Capping them at
+     * a reading measure would undo that — and they are reachable only through
+     * the same selector, so the guard is a :not() rather than a list of names.
+     */
+    const daily = read('src/pages/games/dailyGolf/css/DailyGolf.css')
+      .replace(/\/\*[\s\S]*?\*\//g, '');
+    expect(daily, 'the daily-game menus are uncapped again')
+      .toMatch(/\.dg-scroll/);
+    expect(daily, 'the cap now catches Tycoon and Warfare, whose boards want the room')
+      .toMatch(/\.dg-screen:not\(\.tt-screen\)\s+\.dg-scroll/);
+  });
+
+  it('gives every centred flex item an explicit width', () => {
+    /**
+     * The trap that bit twice, in two stylesheets, with identical symptoms.
+     * `.settings-content` and `.dg-scroll` are both flex items, so they are
+     * stretched by default — and `margin-inline: auto` on a stretched item
+     * makes the auto margins consume the free space and the item collapse to
+     * its CONTENT width. Each screen then sized itself to its own longest row:
+     * 385, 438, 577, 792, 1045, 1256. Different numbers, same bug, and it
+     * looks exactly like the problem being fixed.
+     */
+    for (const [file, sel] of [
+      ['src/pages/css/SettingsPage.css', '.settings-content'],
+      ['src/pages/games/dailyGolf/css/DailyGolf.css', '.dg-scroll'],
+    ]) {
+      const src = read(file).replace(/\/\*[\s\S]*?\*\//g, '');
+      const rules = [...src.matchAll(/\{([^}]*margin-inline:\s*auto[^}]*)\}/g)]
+        .map(m => m[1]);
+      expect(rules.length, `${sel} no longer centres itself in ${file}`)
+        .toBeGreaterThan(0);
+      for (const body of rules) {
+        expect(body, `a centred flex item in ${file} has no explicit width, `
+          + 'so it will collapse to its content')
+          .toMatch(/width:\s*100%/);
+      }
+    }
+  });
+});

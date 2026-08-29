@@ -116,7 +116,12 @@ export default function MyStatsPage() {
   return (
     <div className="settings-container settings-standalone">
       <div className="settings-content">
-        <div style={{ display: 'flex', alignItems: 'center', marginBottom: 20 }}>
+        {/* Named so the desktop grid can span it. Unclassed, it was just the
+            first grid item — so on a wide screen the page title sat in column
+            one with "Compare with a friend" beside it in column two, reading
+            as a card rather than as the top of the page. */}
+        <div className="settings-pagehead"
+          style={{ display: 'flex', alignItems: 'center', marginBottom: 20 }}>
           <button
             onClick={() => navigate('/home')}
             aria-label="Back"

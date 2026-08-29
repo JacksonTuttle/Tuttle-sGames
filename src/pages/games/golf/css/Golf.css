@@ -583,6 +583,12 @@
   padding: 13px 16px;
   border-radius: 12px;
   font-size: 0.95rem;
+  /* A NOTICE IS A SENTENCE, and a sentence does not get wider because the
+     monitor did. The Friends tab's empty state — one line of text — was
+     stretched across 1,400px with the words huddled at the left end, which is
+     what an empty screen looked like on a desktop. Unset below the measure,
+     so the phone is untouched. */
+  max-width: var(--measure-rows);
 }
 
 /* "+N coins" callout on game-over screens */

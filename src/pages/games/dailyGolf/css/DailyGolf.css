@@ -430,6 +430,48 @@
   box-shadow: 0 4px 24px rgba(0,0,0,0.35);
 }
 
+/* ── ON A DESKTOP A GAME IS A PANEL, NOT A BANNER ─────────────────────────
+   Word Hunt, Daily Golf, the Weekly, the Tournament and the Racer all render
+   their menu into .dg-scroll. Left uncapped it filled the 1,400px shell, so
+   "Play Today's Board" was a button a metre wide with its label marooned in
+   the middle — the exact thing desktopLayout.test.js was written about, still
+   true on the game menus after it had been fixed on the shell.
+
+   ── THE COLUMN, NOT THE CARDS ─────────────────────────────────────────────
+
+   Capping .dg-result-card was the first attempt and it made things worse: the
+   cards centred at 760px while the bare <button>s between them — which are
+   not cards — stayed at 1,400px. One rule on the scrolling column catches
+   everything inside it, in one place, and cannot drift out of step with
+   whatever the next screen puts in there.
+
+   ── :not(.tt-screen) IS LOAD-BEARING ──────────────────────────────────────
+
+   Turtle Tycoon and Turtle Warfare also render .dg-scroll — they carry
+   .dg-screen too — and their boards are the opposite case: index.css turns
+   .tt-board into a multi-column grid at 900px precisely so it can USE a wide
+   screen. Capping them at 760px would undo that. Both carry .tt-screen and
+   the daily games do not, which is what makes the exclusion exact rather than
+   a list of names to keep updated.
+
+   A centred panel rather than columns, because these cards are read in ORDER
+   — puzzle, then play, then leaderboard — and columns would scramble it. It
+   also matches the casino tables, which are already framed and centred: the
+   app shell fills the window, a game sits in the middle of it. */
+@media (min-width: 900px) {
+  .dg-screen:not(.tt-screen) .dg-scroll {
+    /* WIDTH 100% FIRST, for the same reason .settings-content needs it: this
+       is a flex item, so it is stretched by default — and `margin-inline:
+       auto` on a stretched item makes the auto margins eat the free space and
+       the item collapse to its CONTENT width. Without it the three menus came
+       out 385px, 577px and 792px: each screen sized to its own longest line,
+       which is the bug being fixed, reintroduced by the fix. */
+    width: 100%;
+    max-width: calc(var(--measure-rows) + 32px);   /* + the column's padding */
+    margin-inline: auto;
+  }
+}
+
 .dg-result-title {
   font-size: 0.85rem;
   color: rgba(255,255,255,0.5);

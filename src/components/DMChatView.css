@@ -17,6 +17,36 @@
   padding: calc(16px + env(safe-area-inset-top)) 16px calc(16px + env(safe-area-inset-bottom));
 }
 
+/* ── ON A MONITOR THIS IS A PANEL, NOT THE WHOLE WINDOW ────────────────────
+   `flex: 1` inside a fixed, inset-0 overlay means "take everything", which is
+   exactly right on the phone this was built for and wrong on a desktop: the
+   thread filled 1,440px, so a two-word message sat alone on a line a metre
+   wide with its timestamp at the far edge. Reported as "the friends dm takes
+   up the whole space".
+
+   A conversation has a measure like any other text. Capped and centred, with
+   a rounded edge and a shadow so it reads as a deliberate panel over the app
+   rather than as a page that failed to fill. Below 720px none of this is
+   reached and the phone keeps the full-screen thread it should have. */
+@media (min-width: 720px) {
+  .dm-chat-overlay {
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+  }
+
+  .dm-chat-view {
+    flex: 0 1 var(--measure-chat);
+    width: 100%;
+    max-width: var(--measure-chat);
+    max-height: min(760px, calc(100dvh - 48px));
+    border-radius: 16px;
+    border: 1px solid rgba(255, 255, 255, 0.10);
+    box-shadow: 0 32px 80px rgba(0, 0, 0, 0.6);
+    padding: 20px;
+  }
+}
+
 .dm-chat-header {
   display: flex;
   align-items: center;

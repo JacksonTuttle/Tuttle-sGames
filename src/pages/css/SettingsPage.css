@@ -233,24 +233,133 @@ a.settings-item {
 }
 
 /* ── DESKTOP ──────────────────────────────────────────────────────────────
-   Shared by Settings, My Stats, and Friends (all render .settings-container).
-   These are label/value lists, so they get a reading-width cap rather than
-   the full shell column — a settings row stretched across 1300px puts its
-   label and its control at opposite ends of the monitor. */
+   Shared by Settings, My Stats, Friends and the legal pages — all of them
+   render .settings-container.
+
+   ── WHAT THIS USED TO DO, AND WHY IT WAS HALF RIGHT ──────────────────────
+
+   It capped the whole CONTAINER at 760px, for a good reason: a settings row
+   stretched across 1,300px puts its label at one edge of the monitor and its
+   control at the other. The reason was right and the lever was wrong. Capping
+   the container shrinks THE PAGE, so Settings sat in a 760px column while
+   Friends — which opted out below — filled 1,400px, and moving between two
+   tabs of the same screen moved the title, the edges and the furniture.
+
+   Reported as "the setting is like tiny", next to a DM that "takes up the
+   whole space". Measured, the app had six different content widths.
+
+   So the page now fills the shell like every other screen, and the rows get
+   their short measure by becoming COLUMNS instead — the room turns into more
+   list per screen rather than longer rows. Same trick as .tt-board in
+   index.css, and the same reason.
+
+   Prose is the one genuine exception, further down: a paragraph does not
+   become two columns, it just gets hard to read. */
+/**
+ * ── ONE COLUMN, THEN TWO. WRITTEN OUT, AFTER auto-fit LIED TWICE ──────────
+ *
+ * Both auto-fit attempts are worth recording, because both look correct and
+ * neither is:
+ *
+ *   minmax(760px, 1fr)              → ONE track, stretched to 1,400px. Two
+ *     760px tracks need 1,552px, so only one fitted and `1fr` grew it across
+ *     the whole page — the exact label-at-one-edge bug the old cap prevented.
+ *
+ *   minmax(min(100%,480px), 760px)  → ONE track of 760px. When a track's MAX
+ *     is a definite length, auto-fit counts repetitions using that max, not
+ *     the min: floor(1432 / 792) = 1. The floor never got a say.
+ *
+ * The second is a genuine trap — the rule reads as "at least 480, at most
+ * 760, fit what you can" and behaves as "760 each". So the columns are just
+ * declared, at a width where two of them demonstrably fit, and the arithmetic
+ * is visible instead of inferred.
+ */
 @media (min-width: 640px) {
-  .settings-container {
-    max-width: 760px;
-    margin: 0 auto;
+  /* ── FRIENDS IS EXCLUDED, AND IT IS NOT AN OVERSIGHT ─────────────────────
+     Settings and My Stats are stacks of INDEPENDENT sections, which is what
+     makes columns work: each block is self-contained and reading order across
+     them barely matters. Friends is not that shape — it is a tab bar with one
+     panel under it, and its list is already a multi-column grid of its own
+     (.golf-player-list). Given the rules below it put the tab bar in column
+     one and the panel BESIDE it in column two, so the empty-state notice
+     appeared level with the tabs instead of under them. */
+  .settings-container:not(.friends-page) .settings-content {
+    /* WIDTH 100% IS LOAD-BEARING, and its absence is not obvious. This is a
+       flex item in a column container, so it is stretched to full width by
+       default — but `margin-inline: auto` on a stretched item makes the auto
+       margins eat the free space and the item collapse to its CONTENT width.
+       Without this line each screen sized itself to its own longest row: My
+       Stats came out 438px, Settings 1,045px, Friends 1,256px. Three screens,
+       three widths, which is the bug this whole change exists to fix,
+       reintroduced one line into fixing it. */
+    width: 100%;
+    max-width: var(--measure-rows);
+    margin-inline: auto;
   }
 }
 
-/* Friends is the exception: its list is a multi-column grid (.golf-player-list
-   in Golf.css), so it earns the full shell column and turns the extra space
-   into more columns instead of longer rows. */
-@media (min-width: 1024px) {
-  .settings-container.friends-page {
-    max-width: var(--app-max);
+@media (min-width: 1120px) {
+  .settings-container:not(.friends-page) .settings-content {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0 32px;
+    align-content: start;
+    /* Two full measures plus the gap. Below this the columns simply share
+       what there is; above it they stop growing, so a row never gets long
+       enough to separate its label from its control. */
+    max-width: calc(var(--measure-rows) * 2 + 32px);
   }
+
+  /* ── A CONTROL THAT SPANS IS STILL A CONTROL ─────────────────────────────
+     The danger section and the logout button run the full width on purpose —
+     they are page-level, not one column's business, and the rule above them
+     reads as a divider across the page. What must NOT inherit that is the
+     BUTTON: "Logout" centred in a 1,400px target is a click box a metre wide
+     for a one-word action, and "Delete Account" the same, which is worse. */
+  .settings-danger .settings-item,
+  .settings-container > .logout-btn {
+    /* LEFT, not centred. Every label, row and hint on this page starts at the
+       same left edge; a centred Logout under a left-aligned Delete Account
+       reads as two different pages stacked. */
+    max-width: var(--measure-rows);
+    margin-inline: 0;
+  }
+
+  /* Outside the grid entirely — a direct child of the flex column — so it is
+     stretched rather than laid out by the rules above. */
+  .settings-container > .logout-btn {
+    width: 100%;
+  }
+
+  /* The page's own furniture spans every column — a title or a back button
+     sitting in column one with a stat block beside it reads as a stray card
+     rather than as the top of the page. */
+  .settings-content > .settings-title,
+  .settings-content > .settings-pagehead,
+  .settings-content > .settings-danger,
+  .settings-content > .settings-version,
+  .settings-content > .settings-footer,
+  .settings-content > .golf-info,
+  .settings-content > .golf-error {
+    grid-column: 1 / -1;
+  }
+}
+
+/* ── PROSE STAYS A COLUMN ─────────────────────────────────────────────────
+   The Terms and the Privacy Policy are the only running text in the app, and
+   running text has a measure that has nothing to do with how big the monitor
+   is: past about 70 characters the eye loses the start of the next line.
+   Two columns would be worse, not better — this is the one screen where a
+   narrow centred column is the right answer rather than a symptom. */
+.legal-page .settings-content {
+  /* JUST THE DISPLAY. The measure belongs to .legal-page in Legal.css, which
+     already capped these pages at 720px — an earlier version of this rule
+     added a SECOND, narrower cap inside that one, and the two pages came out
+     at 720px and 605px depending on which box happened to be measured.
+     What is needed here is only to undo the grid: `display: block` stops the
+     rule above turning a paragraph into two columns, which is the one thing
+     prose must never do. */
+  display: block;
 }
 
 /* Admin coin panel: type an amount rather than tapping a preset repeatedly. */

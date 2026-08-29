@@ -69,13 +69,47 @@
      BELOW 1,440px NONE OF THIS APPLIES — a max-width that is never reached
      does nothing, so the phone layout is untouched by every line of it.
 
-     Two things stay capped where they are defined: the bottom nav's
-     BUTTONS (.bottom-nav-inner, 620px, so they cluster instead of flying
-     to opposite corners) and the settings rows (.settings-container,
-     760px, so a label and its control don't sit at opposite ends). */
+     The bottom nav's BUTTONS stay capped where they are defined
+     (.bottom-nav-inner, 620px, so they cluster instead of flying to
+     opposite corners).
+
+     The settings rows USED to be listed here too, as ".settings-container,
+     760px". That is no longer true and the difference matters: capping the
+     container shrank the page, which is what made Settings look "tiny" beside
+     a full-width Friends tab. The rows get their measure from the columns
+     described below instead. */
   --app-max: 1440px;
   --app-read: 1440px;
   --app-gutter: 20px;
+
+  /**
+   * ── MEASURES: HOW WIDE A KIND OF CONTENT WANTS TO BE ─────────────────────
+   *
+   * Reported, after both of the mistakes above had been made and fixed:
+   *
+   *   "Multiple points in the app it changes the size of the width. The
+   *    friends dm takes up the whole space, while the main page is only some
+   *    of it in the middle and the setting is like tiny."
+   *
+   * Measured at 1,440px, that was exactly right — six different content
+   * widths across seventeen screens: 520, 720, 760, 1400, 1408 and 1440. The
+   * app looked like six apps.
+   *
+   * The mistake underneath it was treating "this content should not be a
+   * metre wide" as a fact about THE PAGE. Settings capped the whole screen at
+   * 760px so a label and its control would not sit at opposite ends of a
+   * monitor — a real problem with a real fix — but the cost was that the page
+   * itself shrank, so switching from Friends to Settings moved the title, the
+   * edges and everything else.
+   *
+   * THE PAGE IS ALWAYS THE SAME SIZE. What varies is the measure the content
+   * inside it asks for, and a list of rows answers a wide screen by becoming
+   * COLUMNS rather than by making the page small. Below these widths none of
+   * it applies, so the phone is untouched.
+   */
+  --measure-rows: 760px;    /* a label/value list, a form: one column of it */
+  --measure-prose: 720px;   /* running text — the legal pages, and only those */
+  --measure-chat: 720px;    /* a conversation; wider and it reads as a spreadsheet */
 }
 
 @media (min-width: 640px)  { :root { --app-gutter: 24px; } }
