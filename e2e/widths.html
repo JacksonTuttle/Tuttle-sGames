@@ -1,10 +1,19 @@
 <!doctype html>
 <html lang="en">
 <head><meta charset="utf-8"><title>widths</title>
-<style>html,body{margin:0;padding:0}iframe{border:0;display:block}</style>
+<style>
+  html,body{margin:0;padding:0;background:#0f1c14}
+  /* ── THE IFRAME IS THE VIEWPORT, NOT THE WINDOW ────────────────────────────
+     Headless Chromium clamps --window-size to a minimum width of about 500px,
+     so asking for 390 silently gives ~500 — which is worse than useless when
+     the question is "did the phone change". An iframe gets its own viewport at
+     whatever width it is given. Set from the `w` parameter so one runner can
+     measure a phone and a monitor. */
+  iframe{border:0;display:block}
+</style>
 </head>
 <body>
-<iframe id="frame" width="100%" height="900"></iframe>
+<iframe id="frame"></iframe>
 <pre id="out"></pre>
 <script>
 /**
@@ -37,6 +46,9 @@ const params = new URLSearchParams(location.search);
 const route = params.get('r') || '/home';
 const deadlineMs = Number(params.get('t') || 8000);
 const frame = document.getElementById('frame');
+const vw = Number(params.get('w') || 0);
+if (vw) { frame.style.width = vw + 'px'; frame.style.height = '844px'; }
+else { frame.style.width = '100%'; frame.style.height = '900px'; }
 frame.src = './index.html#' + route;
 
 const done = (r) => { document.getElementById('out').textContent =

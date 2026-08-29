@@ -100,13 +100,16 @@ console.log(`\n── measuring at ${WIDTH}px\n`);
 const rows = [];
 for (const s of todo) {
   const url = `http://127.0.0.1:${PORT}/widths.html`
-    + `?r=${encodeURIComponent(s.route)}&t=${s.settle}`
+    + `?r=${encodeURIComponent(s.route)}&t=${s.settle}&w=${WIDTH < 500 ? WIDTH : 0}`
     + (s.go ? `&go=${encodeURIComponent(s.go)}` : '');
   let dom = '';
   try {
     dom = execFileSync(CHROME, [
       '--headless', '--no-sandbox', '--disable-gpu', '--enable-unsafe-swiftshader',
-      '--hide-scrollbars', `--window-size=${WIDTH},900`,
+      // Below ~500px Chromium clamps the WINDOW, so a narrow run is done by
+      // sizing the iframe instead and opening the window wide enough to hold
+      // it — see the note in e2e/widths.html.
+      '--hide-scrollbars', `--window-size=${Math.max(WIDTH, 520)},900`,
       `--virtual-time-budget=${s.settle + 30000}`,
       ...(SHOT_DIR ? [`--screenshot=${path.join(SHOT_DIR, s.id + '.png')}`] : []),
       '--dump-dom', url,

@@ -84,6 +84,36 @@ broken:
   across a tournament boundary. **Deleted it and documented why** rather than
   leaving a passing test that proves nothing.
 
+### Prove the phone did not change
+
+**Mobile is in a good spot and must stay there.** Every desktop change edits a
+stylesheet the phone also loads, so "the phone is untouched" is a claim that
+needs a picture, not an argument.
+
+```bash
+node scripts/phone-diff.mjs origin/main        # every screen, ~20 min
+node scripts/phone-diff.mjs origin/main settings friends   # a subset, ~4 min
+```
+
+It renders every screen at a REAL 390px viewport before and after and compares
+the pixels. Two things make it trustworthy rather than noisy:
+
+- **A real 390px.** Headless Chromium clamps a WINDOW to about 500px, so the
+  app is rendered in a 390px iframe. Asking for a 390px window silently gives a
+  tablet and reports a phone.
+- **A noise floor.** Blackjack deals random cards, the slot reels spin and
+  Friends prints a "last seen" time, so those screens differ every run whatever
+  the code says. The current build is captured TWICE and each screen is
+  compared against itself; a screen only counts as changed when it moves more
+  than it moves on its own.
+
+`browser-check.mjs` is not a substitute — it asks whether anything OVERFLOWS at
+390px, and a screen can move, re-wrap or lose a border without overflowing
+anything.
+
+Expect one standing difference: the settings screen's last 14 rows are the
+version number, which changes on every ship.
+
 ### Look at it in a real browser
 
 jsdom has no layout engine. Anything about size, position, overflow, wrapping or
