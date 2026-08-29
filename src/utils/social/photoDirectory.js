@@ -167,13 +167,19 @@ export function watchPhoto(uid, onChange) {
 }
 
 /**
- * Seed the cache with a photo that has just come back from setProfilePhoto.
+ * Seed the cache with a value that already came from users/{uid}.photoURL.
  *
- * Only for your own photo, immediately after the SERVER accepted it — this is
- * not a way to put an unmoderated image on screen, because the value being
- * seeded is the one the server just wrote. Without it, changing your picture
- * in Edit Profile would leave the old one showing everywhere else in the app
- * until the TTL ran out, which reads as "it didn't save".
+ * ── THE ONE RULE FOR CALLING THIS ───────────────────────────────────────────
+ *
+ * The value must have come from the moderated field itself. It is not a way to
+ * put an arbitrary image on screen, and it is the only door in this module that
+ * could be used as one.
+ *
+ * Two callers satisfy that. Edit Profile seeds the photo setProfilePhoto has
+ * just ACCEPTED and written — without it, changing your picture leaves the old
+ * one showing everywhere else until the TTL runs out, which reads as "it didn't
+ * save". The admin photo panel seeds the pictures it has just read off the user
+ * documents, so its rows do not re-query for values it is already holding.
  */
 export function primePhoto(uid, url) {
   if (!uid) return;

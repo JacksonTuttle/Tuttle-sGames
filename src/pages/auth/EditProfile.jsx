@@ -12,7 +12,7 @@ import { todayDateStr } from '../../utils/golf/dailyGolf';
 import AuthLayout from './AuthLayout';
 import styles from './Login.module.css';
 import PlayerAvatar from '../../components/PlayerAvatar';
-import { processAvatarFile, saveUserPhotoURL } from '../../utils/social/profilePhoto';
+import { processAvatarFile, saveUserPhotoURL, clearUserPhoto } from '../../utils/social/profilePhoto';
 import { useTrustedPhoto } from '../../hooks/useTrustedPhoto';
 import { primePhoto } from '../../utils/social/photoDirectory';
 
@@ -56,6 +56,32 @@ export default function EditProfile() {
     } finally {
       setPhotoSaving(false);
     }
+  };
+
+  /**
+   * Taking your own picture down.
+   *
+   * It goes through setProfilePhoto's { clear: true } path rather than writing
+   * the field, because `photoURL` is in protectedUserFields() and the rules
+   * refuse it to the client whatever the value — null included. A direct
+   * setDoc here would fail in production and nowhere else; the rules test
+   * "A PLAYER CANNOT CLEAR THEIR OWN PHOTO EITHER" is what says so out loud.
+   *
+   * No confirmation. Removing a photo costs one tap to undo — you pick another
+   * one — and this repo has already learned once, from a player who lost an
+   * upgraded building to a slipped thumb, that a confirmation is for things
+   * that cannot be got back.
+   */
+  const handlePhotoRemove = async () => {
+    setPhotoError('');
+    setPhotoSaving(true);
+    try {
+      await clearUserPhoto();
+      primePhoto(user.uid, null);
+    } catch (err) {
+      setPhotoError(err?.message || 'Could not remove your photo. Try again.');
+    }
+    setPhotoSaving(false);
   };
 
   const [currentPassword, setCurrentPassword] = useState('');
@@ -182,6 +208,21 @@ export default function EditProfile() {
               onChange={handlePhotoChange}
               style={{ display: 'none' }}
             />
+            {photoURL && (
+              <button
+                className={styles.button}
+                style={{
+                  width: 'auto', margin: '8px 0 0', padding: '10px 18px',
+                  background: 'rgba(239,68,68,0.18)', color: '#f87171',
+                  border: '1px solid rgba(239,68,68,0.3)',
+                  opacity: photoSaving ? 0.6 : 1,
+                }}
+                onClick={handlePhotoRemove}
+                disabled={photoSaving}
+              >
+                Remove Photo
+              </button>
+            )}
             {photoError && <p className={styles.errorText} style={{ marginTop: 8, marginBottom: 0 }}>{photoError}</p>}
           </div>
         </div>

@@ -6,6 +6,7 @@ import { getSoundEnabled, setSoundEnabled } from "../utils/preferences";
 import { adminListUsers, adminGrantCoins, adminResetBonus, adminResetCoins, adminSetStreak, canClaimDailyBonus, currentDailyStreak, IMPLAUSIBLE_BALANCE, MAX_ADMIN_STREAK } from "../utils/economy/coins";
 import { isAdmin, isRealAdmin, isViewingAsPlayer, setViewingAsPlayer, listenGameStatus, setGameStatus, statusFor, GAME_STATUSES, ADMIN_GAMES, listenBetaEmails, setBetaEmails } from "../utils/social/admin";
 import ConfirmModal from "../components/ConfirmModal";
+import PhotoModeration from "../components/PhotoModeration";
 import { deleteAccount } from "../utils/account/deleteAccount";
 import { resetDailyGolfScore } from "../utils/golf/dailyGolf";
 import { resetDailyWordHuntScore } from "../utils/daily/dailyWordHunt";
@@ -690,6 +691,8 @@ export default function SettingsPage() {
                 </div>
               ))}
             </div>
+
+            <PhotoModeration />
 
             <h2 className="settings-section-label">Admin — Placement Audit</h2>
             <div className="settings-toggle-row" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 8 }}>

@@ -4261,6 +4261,75 @@ describe('the daily login bonus', () => {
       expect(await attempt(as(PLAYER), 'users', PLAYER, { displayName: 'Jack Two' }),
         'renaming yourself broke when the photo was locked').toBe('allowed');
     });
+
+    /**
+     * ── AND AN ADMIN MUST STILL BE ABLE TO TAKE ONE DOWN ────────────────────
+     *
+     * Vision is a classifier and the thresholds are a judgement: "racy" is held
+     * at LIKELY on purpose, because at POSSIBLE it refuses ordinary beach and
+     * swimming photographs and this is a family app full of those. So a picture
+     * that is unpleasant without being explicit gets through BY DESIGN, and
+     * something has to be able to remove it afterwards.
+     *
+     * That is the admin photo panel, and it writes the field DIRECTLY rather
+     * than through setProfilePhoto — a takedown needs no checking, there is
+     * nothing left to look at, and routing it through a Cloud Function would
+     * make the one action you want to work in a hurry the one that fails when
+     * the function is cold or wedged on the very Vision quota that caused the
+     * problem.
+     *
+     * It works because `allow write: if isAdminEmail()` sits FIRST in
+     * users/{uid} and is OR'd ahead of every validator. That ordering is load
+     * bearing for this and easy to lose in a reshuffle, which is why it is
+     * pinned here rather than assumed.
+     */
+    it('AN ADMIN CAN CLEAR SOMEBODY ELSE\'S PHOTO', async () => {
+      await seed('users', PLAYER, {
+        displayName: 'Jack', coins: 100, photoURL: 'data:image/jpeg;base64,AAAA',
+      });
+      expect(await attempt(as('admin', ADMIN_EMAIL), 'users', PLAYER, { photoURL: null }),
+        'an admin cannot take a photo down, so nothing can').toBe('allowed');
+    });
+
+    it('and an admin can also SET one — the panel is trusted, the player is not', async () => {
+      // Not a hole, and worth stating rather than leaving to be discovered:
+      // admins are already the only source of coins in this app. The line is
+      // between a player and an admin, not between a takedown and a write.
+      await seed('users', PLAYER, { displayName: 'Jack', coins: 100 });
+      expect(await attempt(as('admin', ADMIN_EMAIL), 'users', PLAYER,
+        { photoURL: 'data:image/jpeg;base64,BBBB' })).toBe('allowed');
+    });
+
+    /**
+     * ── AND A PLAYER CANNOT EVEN CLEAR THEIR OWN, WHICH LOOKS WRONG ─────────
+     *
+     * Removing your own picture is obviously harmless — there is nothing left
+     * to look at — so the instinct is that the lock should allow it. It does
+     * not, and that is the right answer for a reason about the NEXT change
+     * rather than this one: protectedUserFields() works on the field being
+     * present in the write, not on its value, and carving out "but null is
+     * fine" turns one rule anybody can check into two that have to agree.
+     *
+     * What this pins is a constraint on the CLIENT: the remove-photo path has
+     * to call setProfilePhoto with { clear: true }, and anybody who later
+     * "simplifies" it into a direct setDoc will find the button silently
+     * failing in production and nowhere else. This test is where they find out
+     * instead.
+     *
+     * A first version of this test asserted that another PLAYER could not
+     * clear your photo. It passed with the photo lock removed entirely — the
+     * owner-only rule was doing all the work, and the test three lines above
+     * already covers that. Deleted rather than left looking like proof.
+     */
+    it('A PLAYER CANNOT CLEAR THEIR OWN PHOTO EITHER — it must go through the function',
+      async () => {
+        await seed('users', PLAYER, {
+          displayName: 'Jack', coins: 100, photoURL: 'data:image/jpeg;base64,AAAA',
+        });
+        expect(await attempt(as(PLAYER), 'users', PLAYER, { photoURL: null }),
+          'the client can write photoURL directly as long as the value is null')
+          .toBe('denied');
+      });
   });
 
   describe('on a profile created without a balance', () => {

@@ -62,9 +62,30 @@ page out at 390.`);
   process.exit(fragment ? 0 : 1);
 }
 
+/**
+ * ABSOLUTE, ALWAYS.
+ *
+ * This used to keep the fragment path exactly as typed, and build the page's
+ * URL as `file://` + that path. Given a RELATIVE path — `shots/scene.html`,
+ * which is what anybody standing in the repo root types — that produced
+ * `file://shots/scene-390.page.html`, which is not a file URL at all. Chromium
+ * refused it with ERR_INVALID_URL, screenshotted its own "This site can't be
+ * reached" page, exited 0, and this script printed the usual cheerful
+ * "390x900, 23 stylesheets".
+ *
+ * A picture of a Chrome error page reported as a successful render is the
+ * worst thing this tool can do, because its whole job is to be believed about
+ * what a screen looks like. The check below is the other half of the fix.
+ */
+const fragmentPath = path.resolve(fragment);
+if (!fs.existsSync(fragmentPath)) {
+  console.error(`no such fragment: ${fragmentPath}`);
+  process.exit(1);
+}
+
 const width = Number(flag('width', 390));
 const height = Number(flag('height', 900));
-const out = flag('out', `${fragment.replace(/\.html$/, '')}-${width}.png`);
+const out = path.resolve(flag('out', `${fragmentPath.replace(/\.html$/, '')}-${width}.png`));
 const measure = flag('measure', null);
 
 /**
@@ -110,7 +131,7 @@ function findCss() {
 }
 
 const cssFiles = findCss();
-const body = fs.readFileSync(fragment, 'utf8');
+const body = fs.readFileSync(fragmentPath, 'utf8');
 
 /**
  * Elements are measured by writing their boxes into `document.title` and
@@ -141,7 +162,7 @@ ${cssFiles.map(f => `<link rel="stylesheet" href="file://${f}">`).join('\n')}
 </style>
 </head><body><div id="root">${body}</div>${measureScript}</body></html>`;
 
-const pagePath = `${fragment.replace(/\.html$/, '')}-${width}.page.html`;
+const pagePath = `${fragmentPath.replace(/\.html$/, '')}-${width}.page.html`;
 fs.writeFileSync(pagePath, page);
 
 const win = `${Math.max(width, 520)},${height}`;
@@ -157,6 +178,32 @@ if (measure) {
   process.exit(0);
 }
 
-execFileSync(CHROME, [...base, `--screenshot=${out}`, `file://${pagePath}`],
-  { stdio: ['ignore', 'ignore', 'ignore'] });
+/**
+ * ── PROVE THE BROWSER ACTUALLY RENDERED THE FRAGMENT ────────────────────────
+ *
+ * --dump-dom alongside --screenshot costs nothing extra: one launch, and the
+ * DOM Chromium ACTUALLY had comes back on stdout. Without it the only evidence
+ * this script ever had that the shot was of the right page was that Chromium
+ * exited 0 — which it does just as happily after rendering its own error page,
+ * or a blank document, or a fragment whose contents never arrived.
+ *
+ * That is the same shape as every other false green tick this repo has had to
+ * replace with a measurement, and it cost a round the day a relative path was
+ * passed: the PNG was a "This site can't be reached" page and the script said
+ * 390x900, 23 stylesheets.
+ */
+const dom = execFileSync(CHROME,
+  [...base, `--screenshot=${out}`, '--dump-dom', `file://${pagePath}`],
+  { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'ignore'] });
+
+if (!/id="root"/.test(dom)) {
+  console.error(`✗ ${out} is NOT a picture of ${path.basename(fragmentPath)}.`);
+  console.error('  Chromium rendered something else — most likely its own error page.');
+  console.error(`  It was asked for file://${pagePath}`);
+  process.exit(1);
+}
+if (!fs.existsSync(out) || fs.statSync(out).size === 0) {
+  console.error(`✗ no screenshot was written to ${out}`);
+  process.exit(1);
+}
 console.log(`${out}  (${width}x${height}, ${cssFiles.length} stylesheets)`);
