@@ -448,7 +448,9 @@ export default function GolfMultiplayerGame() {
     // and the original AI seat count is preserved.
     const humanPlayersForRematch = players
       .filter(p => !p.isAI || p.wasHuman)
-      .map(p => ({ uid: p.uid, name: p.name, photoURL: p.photoURL ?? null }));
+      // No photo is carried into the rematch room — see the same note in
+      // FiveCrownsMultiplayerGame. Avatars resolve by uid now.
+      .map(p => ({ uid: p.uid, name: p.name }));
     const numAIForRematch = players.filter(p => p.isAI && !p.wasHuman).length;
     const newGameState = buildInitialMultiplayerState(humanPlayersForRematch, {
       numAI: numAIForRematch, difficulty: gs.difficulty, totalRounds,
@@ -657,13 +659,13 @@ export default function GolfMultiplayerGame() {
   // Standings data for PlayerStandingsList — lowest score wins in Golf
   const playerLabel = (p) => (p.uid === myUid ? 'You' : shortName(p.name));
   const roundScoreEntries = gs.phase === 'roundEnd' && gs.roundScores
-    ? players.map(p => ({ key: p.uid, name: playerLabel(p), photoURL: p.photoURL, value: gs.roundScores[p.uid] ?? 0 }))
+    ? players.map(p => ({ key: p.uid, name: playerLabel(p), uid: p.uid, value: gs.roundScores[p.uid] ?? 0 }))
     : [];
   const runningTotalEntries = gs.phase === 'roundEnd' && gs.roundScores
-    ? players.map(p => ({ key: p.uid, name: playerLabel(p), photoURL: p.photoURL, value: getTotal(p.uid) + (gs.roundScores[p.uid] ?? 0) }))
+    ? players.map(p => ({ key: p.uid, name: playerLabel(p), uid: p.uid, value: getTotal(p.uid) + (gs.roundScores[p.uid] ?? 0) }))
     : [];
   const finalStandingEntries = gs.phase === 'gameOver'
-    ? players.map(p => ({ key: p.uid, name: playerLabel(p), photoURL: p.photoURL, value: getTotal(p.uid) }))
+    ? players.map(p => ({ key: p.uid, name: playerLabel(p), uid: p.uid, value: getTotal(p.uid) }))
     : [];
 
   const mySelectableIndices = (() => {
@@ -775,7 +777,7 @@ export default function GolfMultiplayerGame() {
                 <div className="golf-ai-seat-label">
                   <PlayerAvatar
                     name={p.name}
-                    photoURL={p.photoURL}
+                    uid={p.uid}
                     emoji={p.isAI ? aiAvatarEmoji(p.uid) : undefined}
                     className="golf-seat-avatar"
                   />

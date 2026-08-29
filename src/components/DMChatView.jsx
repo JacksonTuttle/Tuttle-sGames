@@ -96,7 +96,7 @@ export default function DMChatView({ friend, onClose }) {
       <div className="dm-chat-view" onClick={e => e.stopPropagation()}>
         <div className="dm-chat-header">
           <button className="dm-chat-back" onClick={onClose} aria-label="Close chat">&times;</button>
-          <PlayerAvatar name={friend.displayName || 'Player'} photoURL={friend.photoURL} />
+          <PlayerAvatar uid={friend.uid} name={friend.displayName || 'Player'} />
           <div className="dm-chat-header-info">
             <span className="dm-chat-header-name">{friend.displayName || 'Player'}</span>
             <span className={`dm-chat-header-status${online ? ' online' : ''}`}>{formatUserStatus(friend.lastSeen, friend.activeGame)}</span>

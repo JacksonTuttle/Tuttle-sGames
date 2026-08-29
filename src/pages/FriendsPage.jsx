@@ -214,7 +214,7 @@ export default function FriendsPage() {
             <div className="golf-player-list">
               {invites.map(invite => (
                 <div key={invite.id} className="golf-player-item friend-invite-item">
-                  <PlayerAvatar name={invite.fromName} photoURL={null} />
+                  <PlayerAvatar uid={invite.fromUid} name={invite.fromName} />
                   <span>
                     <strong>{shortName(invite.fromName)}</strong> invited you to {GAME_INFO[invite.game]?.label || invite.game}
                   </span>
@@ -262,8 +262,8 @@ export default function FriendsPage() {
                       <span className={`friend-status-dot${online ? ' online' : ''}`} />
                       <PlayerAvatar
                         frame={friend.equipped?.profileFrame}
+                        uid={friend.uid}
                         name={friend.displayName || 'Player'}
-                        photoURL={friend.photoURL}
                       />
                       <span className="friend-row-info">
                         <span className="friend-row-name">{shortName(friend.displayName || 'Player')}</span>
@@ -341,7 +341,7 @@ export default function FriendsPage() {
               <div className="golf-player-list">
                 {incoming.map(req => (
                   <div key={req.id} className="golf-player-item friend-row">
-                    <PlayerAvatar name={req.fromName} photoURL={req.fromPhotoURL} />
+                    <PlayerAvatar uid={req.fromUid} name={req.fromName} />
                     <span className="friend-row-info">
                       <span className="friend-row-name">{shortName(req.fromName)}</span>
                     </span>
@@ -361,7 +361,7 @@ export default function FriendsPage() {
               <div className="golf-player-list">
                 {outgoing.map(req => (
                   <div key={req.id} className="golf-player-item friend-row">
-                    <PlayerAvatar name={req.toName} photoURL={req.toPhotoURL} />
+                    <PlayerAvatar uid={req.toUid} name={req.toName} />
                     <span className="friend-row-info">
                       <span className="friend-row-name">{shortName(req.toName)}</span>
                       <span className="friend-row-status">Pending</span>

@@ -76,7 +76,7 @@ export default function AddFriendPage() {
           {status === 'ready' && target && (
             <>
               <div className="golf-player-item friend-row">
-                <PlayerAvatar name={target.displayName || 'Player'} photoURL={target.photoURL} />
+                <PlayerAvatar uid={target.uid} name={target.displayName || 'Player'} />
                 <span className="friend-row-info">
                   <span className="friend-row-name">{shortName(target.displayName || 'Player')}</span>
                 </span>

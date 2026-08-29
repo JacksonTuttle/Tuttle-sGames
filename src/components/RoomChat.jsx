@@ -236,7 +236,7 @@ export default function RoomChat({ roomCollection, roomId }) {
             {messages.map(m => (
               <div key={m.id} className={`room-chat-msg${m.uid === myUid ? ' mine' : ''}`}>
                 {m.uid !== myUid && (
-                  <PlayerAvatar name={m.name} photoURL={m.photoURL} className="room-chat-avatar" />
+                  <PlayerAvatar uid={m.uid} name={m.name} className="room-chat-avatar" />
                 )}
                 <div className="room-chat-bubble">
                   {m.uid !== myUid && <div className="room-chat-name">{shortName(m.name)}</div>}

@@ -15,7 +15,6 @@ import PlayerStandingsList from '../../../components/PlayerStandingsList';
 import ConfirmModal from '../../../components/ConfirmModal';
 import PlayerAvatar from '../../../components/PlayerAvatar';
 import { aiAvatarEmoji } from '../../../utils/aiAvatars';
-import { useMyPhotoURL } from '../../../hooks/useMyPhotoURL';
 import { useAITurnTimer } from '../../../hooks/useAITurnTimer';
 import { useActiveSeatScroll } from '../../../hooks/useActiveSeatScroll';
 import { useTurnAlert } from '../../../hooks/useTurnAlert';
@@ -51,7 +50,6 @@ export default function GolfAIGame() {
   const [showQuitModal, setShowQuitModal] = useState(false);
   const [alertBanner, setAlertBanner] = useState(null); // { msg, id }
   const [revealCard, setRevealCard] = useState(null); // { card, source: 'deck' | 'discard' }
-  const [myPhotoURL] = useMyPhotoURL(auth.currentUser?.uid);
   const [cardBack, setCardBack] = useState(undefined);
   useEffect(() => { fetchEquipped(auth.currentUser?.uid).then(eq => setCardBack(eq.cardBack || undefined)); }, []);
   const activeSeatRef = useRef(null);
@@ -328,16 +326,16 @@ export default function GolfAIGame() {
 
   // Standings data for PlayerStandingsList — lowest score wins in Golf
   const roundScoreEntries = gs.phase === 'roundEnd' ? [
-    { key: 'human', name: 'You', photoURL: myPhotoURL, value: gs.roundScoreHuman },
-    ...gs.roundScoreAIs.map((s, i) => ({ key: `ai${i}`, name: `AI ${i + 1}`, photoURL: null, value: s })),
+    { key: 'human', name: 'You', uid: auth.currentUser?.uid, value: gs.roundScoreHuman },
+    ...gs.roundScoreAIs.map((s, i) => ({ key: `ai${i}`, name: `AI ${i + 1}`, value: s })),
   ] : [];
   const runningTotalEntries = gs.phase === 'roundEnd' ? [
-    { key: 'human', name: 'You', photoURL: myPhotoURL, value: humanTotal + gs.roundScoreHuman },
-    ...gs.roundScoreAIs.map((s, i) => ({ key: `ai${i}`, name: `AI ${i + 1}`, photoURL: null, value: aiTotals[i] + s })),
+    { key: 'human', name: 'You', uid: auth.currentUser?.uid, value: humanTotal + gs.roundScoreHuman },
+    ...gs.roundScoreAIs.map((s, i) => ({ key: `ai${i}`, name: `AI ${i + 1}`, value: aiTotals[i] + s })),
   ] : [];
   const finalStandingEntries = gs.phase === 'gameOver' ? [
-    { key: 'human', name: 'You', photoURL: myPhotoURL, value: humanTotal },
-    ...aiTotals.map((t, i) => ({ key: `ai${i}`, name: `AI ${i + 1}`, photoURL: null, value: t })),
+    { key: 'human', name: 'You', uid: auth.currentUser?.uid, value: humanTotal },
+    ...aiTotals.map((t, i) => ({ key: `ai${i}`, name: `AI ${i + 1}`, value: t })),
   ] : [];
 
   // ── RENDER ────────────────────────────────────────────────────────────
@@ -450,7 +448,7 @@ export default function GolfAIGame() {
         {/* ── YOUR HAND (bottom) ── */}
         <div className={`golf-you-zone${isHumanTurn ? ' your-turn-glow' : ''}`}>
           <div className="golf-you-label">
-            <PlayerAvatar name="You" photoURL={myPhotoURL} className="golf-seat-avatar" />
+            <PlayerAvatar uid={auth.currentUser?.uid} name="You" className="golf-seat-avatar" />
             You
             {isHumanTurn && gs.phase === 'playing' && (
               <span className="golf-your-turn-badge">Your turn</span>

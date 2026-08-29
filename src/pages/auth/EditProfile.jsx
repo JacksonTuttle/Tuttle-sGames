@@ -13,7 +13,8 @@ import AuthLayout from './AuthLayout';
 import styles from './Login.module.css';
 import PlayerAvatar from '../../components/PlayerAvatar';
 import { processAvatarFile, saveUserPhotoURL } from '../../utils/social/profilePhoto';
-import { useMyPhotoURL } from '../../hooks/useMyPhotoURL';
+import { useTrustedPhoto } from '../../hooks/useTrustedPhoto';
+import { primePhoto } from '../../utils/social/photoDirectory';
 
 export default function EditProfile() {
   const navigate = useNavigate();
@@ -27,7 +28,11 @@ export default function EditProfile() {
   const [profileError, setProfileError] = useState('');
   const [profileSaving, setProfileSaving] = useState(false);
 
-  const [photoURL, setPhotoURL] = useMyPhotoURL(user?.uid);
+  // Read from the same directory every other avatar reads from, rather than
+  // keeping a second copy in local state. The two used to drift: this screen
+  // showed the new picture the instant it saved while every other screen in the
+  // app still had the old one, which reads as "it half-saved".
+  const photoURL = useTrustedPhoto(user?.uid);
   const [photoSaving, setPhotoSaving] = useState(false);
   const [photoError, setPhotoError] = useState('');
   const fileInputRef = useRef(null);
@@ -41,7 +46,11 @@ export default function EditProfile() {
     try {
       const dataUrl = await processAvatarFile(file);
       await saveUserPhotoURL(user.uid, dataUrl);
-      setPhotoURL(dataUrl);
+      // Seed the directory with what the SERVER just accepted, so the change
+      // shows here and everywhere else immediately instead of waiting out the
+      // cache. This is not a way round the moderation — control only reaches
+      // this line if setProfilePhoto approved and wrote the photo.
+      primePhoto(user.uid, dataUrl);
     } catch (err) {
       setPhotoError(err.message || 'Failed to update photo. Try again.');
     } finally {
@@ -153,8 +162,8 @@ export default function EditProfile() {
         {/* ── PROFILE PHOTO ─────────────────────────────────────── */}
         <div style={{ display: 'flex', alignItems: 'center', gap: 16, marginBottom: 28 }}>
           <PlayerAvatar
+            uid={user?.uid}
             name={user?.displayName}
-            photoURL={photoURL}
             style={{ width: 72, height: 72, fontSize: '1.6rem' }}
           />
           <div>

@@ -4,7 +4,8 @@ import ScoreRow from './ScoreRow';
  * Renders players ranked by `value`, lowest first (Golf and Five Crowns both
  * score "lowest wins"), so 1st place always appears at the top.
  *
- * players: [{ key, name, photoURL, value }]
+ * players: [{ key, uid, name, value }] — `uid` so the avatar can look the
+ * photo up from the moderated profile; see PlayerAvatar.
  * showRank: prefix each row with its standing (1, 2, 3...)
  * highlightBest: color the best value green and the rest red
  */
@@ -18,7 +19,7 @@ export default function PlayerStandingsList({ players, showRank = false, highlig
         <ScoreRow
           key={p.key}
           name={p.name}
-          photoURL={p.photoURL}
+          uid={p.uid}
           value={p.value}
           rank={showRank ? i + 1 : null}
           valueClassName={highlightBest ? (p.value === best ? 'win-color' : 'lose-color') : undefined}

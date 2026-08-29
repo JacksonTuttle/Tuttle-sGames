@@ -13,7 +13,6 @@ import { GAME_LABELS } from '../utils/gameInfo';
 import { fetchEquipped } from '../utils/economy/shop';
 import { fetchFriendUids, fetchUserProfiles } from '../utils/social/friends';
 import { statsSections, perGameRows, compareSections } from '../utils/statsView';
-import { useMyPhotoURL } from '../hooks/useMyPhotoURL';
 import PlayerAvatar from '../components/PlayerAvatar';
 import LoadingDots from '../components/LoadingDots';
 import './games/dailyGolf/css/DailyGolf.css';
@@ -32,11 +31,11 @@ export default function MyStatsPage() {
   const compareName = location.state?.compareName || 'Player';
   const comparePhoto = location.state?.comparePhoto || null;
 
-  // Profile photos live on users/{uid}.photoURL in Firestore, which is what
-  // fetchUserProfiles reads for the rival. auth.currentUser.photoURL is a
-  // separate Firebase Auth field this app never writes, so reading my own
-  // avatar from there rendered a blank next to a friend's real picture.
-  const [myPhotoURL] = useMyPhotoURL(uid);
+  // No photo is fetched here any more. It used to be, because
+  // auth.currentUser.photoURL is a separate Firebase Auth field this app never
+  // writes, so reading my own avatar from there rendered a blank next to a
+  // friend's real picture — the fix was to read users/{uid}.photoURL instead.
+  // PlayerAvatar now does that lookup itself, for everyone, from one place.
   const [myFrame, setMyFrame] = useState(null);
   useEffect(() => {
     if (!uid) return undefined;
@@ -146,12 +145,12 @@ export default function MyStatsPage() {
             ) : (
               <div className="stats-compare-head">
                 <div className="stats-compare-who">
-                  <PlayerAvatar name={myName} photoURL={myPhotoURL} frame={myFrame} className="stats-cmp-avatar" />
+                  <PlayerAvatar uid={uid} name={myName} frame={myFrame} className="stats-cmp-avatar" />
                   <span>{myName}</span>
                 </div>
                 <span className="stats-vs">VS</span>
                 <div className="stats-compare-who">
-                  <PlayerAvatar name={rival.profile.displayName} photoURL={rival.profile.photoURL} frame={rival.profile.frame} className="stats-cmp-avatar" />
+                  <PlayerAvatar uid={rival.profile.uid} name={rival.profile.displayName} frame={rival.profile.frame} className="stats-cmp-avatar" />
                   <span>{rival.profile.displayName}</span>
                 </div>
                 <button aria-label="Close" className="stats-compare-exit" onClick={() => setRival(null)}>✕</button>
@@ -174,7 +173,7 @@ export default function MyStatsPage() {
                   ) : (
                     friends.map(f => (
                       <button key={f.uid} className="stats-picker-row" onClick={() => pickFriend(f)}>
-                        <PlayerAvatar name={f.displayName} photoURL={f.photoURL} frame={f.frame} className="stats-cmp-avatar" />
+                        <PlayerAvatar uid={f.uid} name={f.displayName} frame={f.frame} className="stats-cmp-avatar" />
                         <span>{f.displayName}</span>
                       </button>
                     ))

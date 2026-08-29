@@ -75,8 +75,8 @@ export default function FriendProfileModal({ friend, me, relatedUids, onClose, o
         <div className="friend-profile-header">
           <PlayerAvatar
             frame={friend.equipped?.profileFrame}
+            uid={friend.uid}
             name={friend.displayName || 'Player'}
-            photoURL={friend.photoURL}
           />
           <div>
             <h3 style={{ margin: 0 }}>{first}{last && ` ${last}`}</h3>
@@ -143,8 +143,8 @@ export default function FriendProfileModal({ friend, me, relatedUids, onClose, o
                 <div key={f.uid} className="golf-player-item friend-row">
                   <PlayerAvatar
                     frame={f.equipped?.profileFrame}
+                    uid={f.uid}
                     name={f.displayName || 'Player'}
-                    photoURL={f.photoURL}
                   />
                   <span className="friend-row-info">
                     <span className="friend-row-name">{shortName(f.displayName || 'Player')}</span>

@@ -52,7 +52,7 @@ export default function LobbyPlayerList({ players, numAI, difficulty, currentUid
         const requestSent = sentUids.has(p.uid) || pendingUids.has(p.uid);
         return (
           <div key={p.uid} className="golf-player-item">
-            <PlayerAvatar name={p.name} photoURL={p.photoURL} />
+            <PlayerAvatar uid={p.uid} name={p.name} />
             <span>{shortName(p.name)}{showYou && p.uid === currentUid ? ' (You)' : ''}</span>
             {streaks[p.uid] >= 1 && <span className="golf-status-badge win-streak-badge">🔥{streaks[p.uid]}</span>}
             {i === 0 && <span className="golf-status-badge">Host</span>}
@@ -74,7 +74,7 @@ export default function LobbyPlayerList({ players, numAI, difficulty, currentUid
       })}
       {Array.from({ length: numAI }, (_, i) => (
         <div key={`ai_${i}`} className="golf-player-item">
-          <PlayerAvatar name="AI" photoURL={null} emoji={aiAvatarEmoji(`ai_${i}`)} style={aiAvatarStyle} />
+          <PlayerAvatar name="AI" emoji={aiAvatarEmoji(`ai_${i}`)} style={aiAvatarStyle} />
           <span>AI {i + 1}</span>
           <span className="golf-status-badge" style={aiBadgeStyle}>{difficulty}</span>
           {onKickAI && (

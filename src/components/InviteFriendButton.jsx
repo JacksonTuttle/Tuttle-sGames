@@ -73,7 +73,7 @@ export default function InviteFriendButton({ game, gameLabel, roomCode, players 
             return (
               <div key={f.uid} className="golf-player-item">
                 <span className="friend-status-dot online" />
-                <PlayerAvatar name={f.displayName || 'Player'} photoURL={f.photoURL} />
+                <PlayerAvatar uid={f.uid} name={f.displayName || 'Player'} />
                 <span style={{ flex: 1 }}>
                   <span style={{ display: 'block' }}>{shortName(f.displayName || 'Player')}</span>
                 </span>

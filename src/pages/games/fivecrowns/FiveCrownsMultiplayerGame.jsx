@@ -397,7 +397,11 @@ export default function FiveCrownsMultiplayerGame() {
     // and the original AI seat count/difficulty is preserved.
     const humanPlayersForRematch = players
       .filter(p => !p.isAI || p.wasHuman)
-      .map(p => ({ uid: p.uid, name: p.name, photoURL: p.photoURL ?? null }));
+      // No photo is carried into the rematch room. It used to be copied here so
+      // the new lobby could render it, and that copy — written by an ordinary
+      // client — was one of the six ways an unmoderated image reached a screen.
+      // Avatars look the photo up by uid now; see photoDirectory.js.
+      .map(p => ({ uid: p.uid, name: p.name }));
     const aiPlayers = players.filter(p => p.isAI && !p.wasHuman);
     const difficulty = aiPlayers[0]?.difficulty || 'medium';
     const newGameState = buildInitialFCState(humanPlayersForRematch, {
@@ -541,13 +545,13 @@ export default function FiveCrownsMultiplayerGame() {
   // Standings data for PlayerStandingsList — lowest score wins in Five Crowns
   const playerLabel = (p) => (p.uid === myUid ? 'You' : shortName(p.name));
   const roundScoreEntries = gs.phase === 'roundEnd' && gs.roundScores
-    ? players.map(p => ({ key: p.uid, name: playerLabel(p), photoURL: p.photoURL, value: gs.roundScores[p.uid] ?? 0 }))
+    ? players.map(p => ({ key: p.uid, name: playerLabel(p), uid: p.uid, value: gs.roundScores[p.uid] ?? 0 }))
     : [];
   const runningTotalEntries = gs.phase === 'roundEnd' && gs.roundScores
-    ? players.map(p => ({ key: p.uid, name: playerLabel(p), photoURL: p.photoURL, value: getTotal(p.uid) + (gs.roundScores[p.uid] ?? 0) }))
+    ? players.map(p => ({ key: p.uid, name: playerLabel(p), uid: p.uid, value: getTotal(p.uid) + (gs.roundScores[p.uid] ?? 0) }))
     : [];
   const finalStandingEntries = gs.phase === 'gameOver'
-    ? players.map(p => ({ key: p.uid, name: playerLabel(p), photoURL: p.photoURL, value: getTotal(p.uid) }))
+    ? players.map(p => ({ key: p.uid, name: playerLabel(p), uid: p.uid, value: getTotal(p.uid) }))
     : [];
 
   const wr = wildRank(gs.round);
@@ -659,7 +663,7 @@ export default function FiveCrownsMultiplayerGame() {
                 <div className="golf-ai-seat-label">
                   <PlayerAvatar
                     name={p.name}
-                    photoURL={p.photoURL}
+                    uid={p.uid}
                     emoji={p.isAI ? aiAvatarEmoji(p.uid) : undefined}
                     className="golf-seat-avatar"
                   />

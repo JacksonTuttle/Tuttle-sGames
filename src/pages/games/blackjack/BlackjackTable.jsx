@@ -998,8 +998,8 @@ function SeatView({ seat, seatIndex, isMe, isNext, isActive, activeHand, phase, 
       {isNext && !isActive && <span className="bj-next-tag">NEXT</span>}
       <div className="bj-seat-header">
         <PlayerAvatar
+          uid={seat.uid}
           name={seat.name}
-          photoURL={seat.photoURL}
           className="bj-seat-avatar"
         />
         <span className="bj-seat-name">{shortName(seat.name)}</span>

@@ -227,7 +227,7 @@ export default function RacerLeaderboard({
               <PlayerAvatar
                 frame={profiles[e.uid]?.equipped?.profileFrame}
                 name={profiles[e.uid]?.displayName || e.name}
-                photoURL={profiles[e.uid]?.photoURL ?? e.photoURL}
+                uid={e.uid}
                 className="dg-lb-avatar"
               />
               <span className="dg-lb-name">
