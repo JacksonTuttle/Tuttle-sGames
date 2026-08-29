@@ -15,6 +15,7 @@ import * as THREE from 'three';
 import { TRACK_WIDTH, WALL_GAP } from './utils/tracks';
 import { themeForTrack } from './utils/themes';
 import { stepCar, MAX_SPEED } from './utils/physics';
+import { ghostPoseAt } from './utils/ghostPath';
 import { ROAD_Y, STAND_LENGTH } from './scene/constants';
 import { RoadMesh, WallMeshes, EdgeLines, TrackMarkers, FinishAheadSign } from './scene/trackGeometry';
 import { Mountains, Grandstands, Trees } from './scene/scenery';
@@ -236,28 +237,16 @@ function GhostCar({ rsRef, trajectory }) {
     }
     g.visible = true;
 
-    const elapsed = performance.now() - rs.startedAt;
-    if (elapsed < trajectory[idxRef.current]?.t) idxRef.current = 0; // fresh run
-    let i = idxRef.current;
-    while (i < trajectory.length - 2 && trajectory[i + 1].t <= elapsed) i++;
-    idxRef.current = i;
+    // idxRef survives across runs and across GHOST SWAPS — a faster lap has
+    // fewer samples, so the index can point past the end of the array it is
+    // handed. That crashed the frame loop on a phone until ghostPoseAt started
+    // treating the index as a hint it is allowed to throw away; see ghostPath.js.
+    const pose = ghostPoseAt(trajectory, performance.now() - rs.startedAt, idxRef.current);
+    if (!pose) { g.visible = false; return; }
+    idxRef.current = pose.idx;
 
-    const last = trajectory[trajectory.length - 1];
-    if (elapsed >= last.t) {
-      g.position.set(last.x, 0, last.z);
-      g.rotation.y = -last.h;
-      return;
-    }
-
-    const a = trajectory[i], b = trajectory[i + 1];
-    const span = b.t - a.t;
-    const frac = span > 0 ? Math.max(0, Math.min(1, (elapsed - a.t) / span)) : 0;
-    let dh = b.h - a.h;
-    while (dh > Math.PI) dh -= Math.PI * 2;
-    while (dh < -Math.PI) dh += Math.PI * 2;
-
-    g.position.set(a.x + (b.x - a.x) * frac, 0, a.z + (b.z - a.z) * frac);
-    g.rotation.y = -(a.h + dh * frac);
+    g.position.set(pose.x, 0, pose.z);
+    g.rotation.y = -pose.h;
   });
 
   return (
