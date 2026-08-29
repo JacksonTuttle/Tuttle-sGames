@@ -30,7 +30,7 @@ import fs from 'fs';
 import { execSync } from 'child_process';
 
 const mockGetDocs = vi.fn(async () => ({ docs: [] }));
-vi.mock('../../firebase', () => ({ db: {} }));
+vi.mock('../../firebase', () => ({ db: {}, auth: { currentUser: { uid: 'me' } } }));
 vi.mock('firebase/firestore', () => ({
   collection: vi.fn(() => 'users'),
   documentId: vi.fn(() => '__name__'),

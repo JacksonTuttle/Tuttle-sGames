@@ -20,9 +20,10 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor, fireEvent, act } from '@testing-library/react';
 
 const mockSetDoc = vi.fn(async () => {});
+const mockDeleteDoc = vi.fn(async () => {});
 const mockAdminListUsers = vi.fn();
 
-vi.mock('../../firebase', () => ({ db: {} }));
+vi.mock('../../firebase', () => ({ db: {}, auth: { currentUser: { uid: 'admin' } } }));
 vi.mock('firebase/firestore', () => ({
   collection: vi.fn(() => 'users'),
   documentId: vi.fn(() => '__name__'),
@@ -31,6 +32,9 @@ vi.mock('firebase/firestore', () => ({
   getDocs: vi.fn(async () => ({ docs: [] })),
   doc: vi.fn((_db, col, id) => ({ col, id })),
   setDoc: (...args) => mockSetDoc(...args),
+  deleteDoc: (...args) => mockDeleteDoc(...args),
+  serverTimestamp: vi.fn(() => 'NOW'),
+  writeBatch: vi.fn(() => ({ delete: vi.fn(), commit: vi.fn(async () => {}) })),
 }));
 vi.mock('../../utils/economy/coins', () => ({
   adminListUsers: (...args) => mockAdminListUsers(...args),
@@ -45,6 +49,7 @@ const OTHER_PIC = 'data:image/jpeg;base64,BBBB';
 
 beforeEach(() => {
   mockSetDoc.mockClear();
+  mockDeleteDoc.mockClear();
   mockAdminListUsers.mockReset();
   _resetPhotoDirectory();
 });

@@ -3450,6 +3450,52 @@ service cloud.firestore {
         && (request.auth.uid == resource.data.fromUid || request.auth.uid == resource.data.toUid);
     }
 
+    /**
+     * ── REPORTING A PROFILE PHOTO ─────────────────────────────────────────
+     *
+     * Cloud Vision checks every photo before it is written, and the admin
+     * photo panel is a gallery of all of them. This is the third leg: a
+     * player who sees something wrong can say so without having to find an
+     * adult first, which for a child is the difference between the check
+     * happening today and happening never.
+     *
+     * THE DOC ID IS DETERMINISTIC — `{reporter}_{target}` — so reporting the
+     * same person twice overwrites one document instead of filling the
+     * collection. Somebody annoyed cannot turn the button into a thousand
+     * writes, and the panel counts distinct reporters rather than taps.
+     *
+     * NO IMAGE IS STORED HERE, deliberately. Copying the photo into the
+     * report would recreate exactly the problem the last release removed —
+     * an image living outside users/{uid}, written by an ordinary client,
+     * that something might later render. The report names a uid; the panel
+     * shows whatever that person's photo is NOW. If they have changed it in
+     * the meantime the report is moot, which is the correct answer.
+     *
+     * READ IS ADMIN-ONLY. Who reported whom is not something the reported
+     * person, or anybody else, gets to enumerate.
+     */
+    match /photoReports/{reportId} {
+      allow read, delete: if isAdminEmail();
+
+      // Report as yourself, about somebody else. A guest cannot report:
+      // they are throwaway sessions, so a report from one is unattributable
+      // and there is nothing to lose by abusing it.
+      allow create, update: if !isGuest() && request.auth != null
+        && request.auth.uid == request.resource.data.reporterUid
+        && request.resource.data.targetUid is string
+        && request.resource.data.targetUid != request.auth.uid
+        // The id is what makes re-reporting idempotent, so it has to be the
+        // id the client claims it is — otherwise one reporter can write as
+        // many documents as they like by varying it.
+        && reportId == request.auth.uid + '_' + request.resource.data.targetUid
+        // Bounded, because everything a client writes is bounded. The name is
+        // a convenience for the panel; the uid is the fact.
+        && request.resource.data.get('targetName', '') is string
+        && request.resource.data.get('targetName', '').size() <= 60
+        && request.resource.data.get('reason', '') is string
+        && request.resource.data.get('reason', '').size() <= 300;
+    }
+
     match /friendships/{pairId} {
       allow read, delete: if request.auth != null && request.auth.uid in resource.data.uids;
       allow create: if !isGuest() && request.auth != null && request.auth.uid in request.resource.data.uids;

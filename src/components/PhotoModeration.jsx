@@ -2,6 +2,7 @@ import { useState } from 'react';
 import PlayerAvatar from './PlayerAvatar';
 import { adminListPhotos, adminClearPhoto } from '../utils/social/photoModeration';
 import { primePhoto } from '../utils/social/photoDirectory';
+import { adminCountPhotoReports, adminClearReportsFor } from '../utils/social/photoReports';
 
 /**
  * PhotoModeration — every profile photo in the app, on one screen, with a
@@ -29,6 +30,10 @@ import { primePhoto } from '../utils/social/photoDirectory';
  */
 export default function PhotoModeration() {
   const [photos, setPhotos] = useState(null);
+  // uid -> how many DISTINCT people reported them. Not who: a reporter being
+  // identifiable to the person they reported is how a report button stops
+  // being used, so the panel never learns it either.
+  const [reports, setReports] = useState({});
   const [busy, setBusy] = useState(null);
   const [error, setError] = useState('');
   // Which uid is one tap from being cleared. Taking a photo down is not
@@ -55,7 +60,23 @@ export default function PhotoModeration() {
        * documents — so seeding them is not a way round anything.
        */
       for (const p of list) primePhoto(p.uid, p.photoURL);
-      setPhotos(list);
+
+      /**
+       * ── THE REPORTS ARE A SORT KEY, NOT A SECOND SCREEN ──────────────────
+       *
+       * A separate "reported photos" queue would be a page that is empty every
+       * day until the one day it matters, and a page like that is one nobody
+       * has the habit of opening. So reported faces float to the top of the
+       * gallery an admin already looks at, with a count beside them.
+       *
+       * Reports are loaded SECOND and never block the photos. If the reports
+       * query fails the panel is still a working takedown screen — losing the
+       * ordering is an inconvenience, losing the gallery is losing the tool.
+       */
+      let counts = {};
+      try { counts = await adminCountPhotoReports(); } catch { counts = {}; }
+      setReports(counts);
+      setPhotos([...list].sort((a, b) => (counts[b.uid] || 0) - (counts[a.uid] || 0)));
     } catch (e) {
       setError(`Could not load photos${e?.code ? ` (${e.code})` : ''}.`);
       setPhotos([]);
@@ -67,6 +88,10 @@ export default function PhotoModeration() {
     setError('');
     try {
       await adminClearPhoto(uid);
+      // The photo is gone, so the reports about it are answered. Leaving them
+      // would keep a face that has already been dealt with floating to the top
+      // of this panel, and a queue that shows finished work stops being read.
+      await adminClearReportsFor(uid);
       // Drop the row rather than re-reading the list. A re-read costs a
       // hundred-document query for one change, and leaving the row in place
       // with the picture still in it is exactly the ambiguity a takedown
@@ -76,6 +101,19 @@ export default function PhotoModeration() {
       setError(`Could not remove that photo${e?.code ? ` (${e.code})` : ''}.`);
     }
     setConfirming(null);
+    setBusy(null);
+  };
+
+  /** Clear the flags without touching the photo. */
+  const dismiss = async (uid) => {
+    setBusy(uid);
+    setError('');
+    try {
+      await adminClearReportsFor(uid);
+      setReports(r => ({ ...r, [uid]: 0 }));
+    } catch (e) {
+      setError(`Could not clear those reports${e?.code ? ` (${e.code})` : ''}.`);
+    }
     setBusy(null);
   };
 
@@ -89,7 +127,8 @@ export default function PhotoModeration() {
           Every profile photo in the app. Each one was checked by Google Vision before it
           was saved, but that check is deliberately lenient about ordinary beach and
           swimming photos, so anything it waved through that shouldn&apos;t have been is
-          taken down here. Removing one is permanent — the player has to upload again.
+          taken down here, and so is anything a player has flagged with ⚑. Removing one is
+          permanent — the player has to upload again.
         </span>
 
         {error && <span className="golf-error">{error}</span>}
@@ -122,6 +161,18 @@ export default function PhotoModeration() {
             }}>
               {p.displayName || p.uid.slice(0, 8)}
             </span>
+            {reports[p.uid] > 0 && (
+              <span
+                className="settings-toggle-hint"
+                style={{
+                  fontSize: '0.72rem', fontWeight: 800, color: '#f87171',
+                  border: '1px solid rgba(239,68,68,0.35)', borderRadius: 999,
+                  padding: '2px 8px', whiteSpace: 'nowrap',
+                }}
+              >
+                ⚑ {reports[p.uid]}
+              </span>
+            )}
             {confirming === p.uid ? (
               /**
                * THE TWO CHOICES TAKE THEIR OWN LINE, TOGETHER.
@@ -159,9 +210,47 @@ export default function PhotoModeration() {
                 </button>
               </div>
             ) : (
-              <button className="admin-status-btn" onClick={() => setConfirming(p.uid)}>
-                Remove
-              </button>
+              /**
+               * THE ACTIONS STAY ON ONE LINE AS A GROUP.
+               *
+               * A flagged row has two buttons, and at 390px they do not fit
+               * beside a 72px avatar, a name and the flag badge — so "It's
+               * fine" stayed on the row and "Remove" dropped onto a line of its
+               * own under the picture. Exactly the same orphaning as the
+               * confirm pair above, found the same way: screenshotted, because
+               * jsdom has no layout engine and every test was green with the
+               * buttons in two different places.
+               *
+               * flexBasis only when there are two of them: a single Remove
+               * button fits beside the name perfectly well, and giving it a
+               * whole line would make every unflagged row taller for nothing.
+               */
+              <div style={{
+                display: 'flex', gap: 8,
+                ...(reports[p.uid] > 0 ? { flexBasis: '100%' } : null),
+              }}>
+                {/* The other verdict, and it has to exist. Most reports on a
+                    family app will be about a photo that is perfectly fine, and
+                    without a way to say so the only way to clear the flag is to
+                    take down a picture that did nothing wrong. */}
+                {reports[p.uid] > 0 && (
+                  <button
+                    className="admin-status-btn"
+                    style={{ flex: 1 }}
+                    disabled={busy === p.uid}
+                    onClick={() => dismiss(p.uid)}
+                  >
+                    It&apos;s fine
+                  </button>
+                )}
+                <button
+                  className="admin-status-btn"
+                  style={reports[p.uid] > 0 ? { flex: 1 } : undefined}
+                  onClick={() => setConfirming(p.uid)}
+                >
+                  Remove
+                </button>
+              </div>
             )}
           </div>
         ))}

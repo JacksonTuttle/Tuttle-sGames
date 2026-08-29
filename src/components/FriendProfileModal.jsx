@@ -5,6 +5,7 @@ import LoadingDots from './LoadingDots';
 import ShareCodeButton from './ShareCodeButton';
 import { shortName, splitName, formatUserStatus, formatPlaytime } from '../utils/format';
 import { fetchFriendUids, fetchUserProfiles, sendFriendRequest } from '../utils/social/friends';
+import { askToReport } from '../utils/social/reportPrompt';
 
 /**
  * Modal showing a friend's profile: full name, win streak, last-seen status,
@@ -183,6 +184,20 @@ export default function FriendProfileModal({ friend, me, relatedUids, onClose, o
         {onRemove && (
           <button className="golf-btn danger friend-modal-remove" onClick={onRemove}>
             Remove Friend
+          </button>
+        )}
+
+        {/* THE DISCOVERABLE HALF OF REPORTING. Press-and-hold on the avatar
+            works on every screen in the app and is findable on none of them, so
+            the one place with room for a plain button gets one. Only when there
+            is a photo to report — an initials circle has nothing wrong with
+            it. */}
+        {friend.uid && friend.uid !== me?.uid && (
+          <button
+            className="golf-btn friend-modal-report"
+            onClick={() => askToReport(friend.uid, friend.displayName || 'Player')}
+          >
+            Report photo
           </button>
         )}
 

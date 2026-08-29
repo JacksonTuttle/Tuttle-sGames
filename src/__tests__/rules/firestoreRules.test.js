@@ -5129,3 +5129,133 @@ describe('deleting your own account', () => {
     });
   });
 });
+
+
+/**
+ * ── REPORTING A PROFILE PHOTO ───────────────────────────────────────────────
+ *
+ * The third leg of photo moderation. Vision checks every picture before it is
+ * written, the admin panel is a gallery of all of them, and this is how a
+ * player who sees something wrong says so without having to find an adult
+ * first — which for a child is the difference between the check happening
+ * today and happening never.
+ *
+ * The thing these tests are really protecting is that a report button, which
+ * by design is available to everybody about anybody, cannot be turned into a
+ * write amplifier or a way to read who reported whom.
+ */
+describe('photoReports', () => {
+  const REPORTER = 'reporter1';
+  const TARGET = 'target1';
+  const idFor = (from, to) => `${from}_${to}`;
+  const report = (over = {}) => ({
+    reporterUid: REPORTER, targetUid: TARGET, targetName: 'Someone', reason: '', ...over,
+  });
+  /** A guest session: an anonymous Firebase sign-in, which is what guest.js makes. */
+  const asGuest = (uid) => env.authenticatedContext(uid, {
+    email: `${uid}@example.com`,
+    firebase: { sign_in_provider: 'anonymous' },
+  }).firestore();
+
+  const put = async (db, id, data) => {
+    try { await setDoc(doc(db, 'photoReports', id), data); return 'allowed'; }
+    catch { return 'denied'; }
+  };
+
+  it('lets a player report somebody else', async () => {
+    expect(await put(as(REPORTER), idFor(REPORTER, TARGET), report()), 'the button does nothing')
+      .toBe('allowed');
+  });
+
+  it('THE DOC ID MUST MATCH THE REPORTER AND TARGET', async () => {
+    /**
+     * The whole anti-spam property rests on this. The id is deterministic —
+     * `{reporter}_{target}` — so reporting the same person twice overwrites one
+     * document. If the client could choose any id, one annoyed player could
+     * write a thousand documents by varying it, and the panel's "how many
+     * people reported this" would count taps rather than people.
+     */
+    expect(await put(as(REPORTER), 'anything-i-like', report()),
+      'a reporter can choose the document id, so one person can report a thousand times')
+      .toBe('denied');
+    expect(await put(as(REPORTER), idFor(REPORTER, 'someone-else'), report()),
+      'the id and the payload can disagree').toBe('denied');
+  });
+
+  it('AND YOU CANNOT REPORT AS SOMEBODY ELSE', async () => {
+    expect(await put(as('mallory'), idFor(REPORTER, TARGET), report())).toBe('denied');
+  });
+
+  it('nor report yourself, which is only ever a mistake or noise', async () => {
+    expect(await put(as(REPORTER), idFor(REPORTER, REPORTER),
+      report({ targetUid: REPORTER }))).toBe('denied');
+  });
+
+  it('REFUSES A REPORT FROM A GUEST', async () => {
+    // Guests are throwaway anonymous sessions, so a report from one is
+    // unattributable and costs nothing to abuse — sign in and it counts.
+    expect(await put(asGuest(REPORTER), idFor(REPORTER, TARGET), report())).toBe('denied');
+  });
+
+  it('and from nobody at all', async () => {
+    expect(await put(env.unauthenticatedContext().firestore(),
+      idFor(REPORTER, TARGET), report())).toBe('denied');
+  });
+
+  it('BOUNDS WHAT A REPORT CAN CARRY', async () => {
+    // Everything a client writes is bounded. Without this the reason field is
+    // an unmetered write of any size into a collection anybody can create in.
+    expect(await put(as(REPORTER), idFor(REPORTER, TARGET),
+      report({ reason: 'x'.repeat(301) })), 'an unbounded reason was accepted').toBe('denied');
+    expect(await put(as(REPORTER), idFor(REPORTER, TARGET),
+      report({ targetName: 'x'.repeat(61) })), 'an unbounded name was accepted').toBe('denied');
+    expect(await put(as(REPORTER), idFor(REPORTER, TARGET),
+      report({ reason: 'x'.repeat(300) })), 'a reason at the limit was refused').toBe('allowed');
+  });
+
+  it('NO IMAGE IS EVER STORED IN A REPORT', async () => {
+    /**
+     * The point of the previous release was that a photo lives in exactly one
+     * document. A report that carried a copy of the picture would recreate the
+     * hole in a new collection — an image written by an ordinary client, in a
+     * place something might later render it.
+     *
+     * The rule does not enumerate allowed fields, so this asserts the property
+     * that actually matters: whatever else a report carries, the bound on it
+     * is small enough that an image cannot fit.
+     */
+    expect(await put(as(REPORTER), idFor(REPORTER, TARGET),
+      report({ reason: `data:image/jpeg;base64,${'A'.repeat(400)}` })),
+      'a photo fitted inside a report').toBe('denied');
+  });
+
+  it('ONLY AN ADMIN CAN READ WHO REPORTED WHOM', async () => {
+    // Not the reported person, and not a bystander. A reporter being
+    // identifiable to the person they reported is how a report button stops
+    // being used.
+    await seed('photoReports', idFor(REPORTER, TARGET), report());
+    const canRead = async (db) => {
+      try { await getDoc(doc(db, 'photoReports', idFor(REPORTER, TARGET))); return 'allowed'; }
+      catch { return 'denied'; }
+    };
+    expect(await canRead(as(TARGET)), 'the reported player can see who reported them')
+      .toBe('denied');
+    expect(await canRead(as('bystander'))).toBe('denied');
+    expect(await canRead(as(REPORTER)), 'even the reporter does not need to read it back')
+      .toBe('denied');
+    expect(await canRead(as('admin', ADMIN_EMAIL))).toBe('allowed');
+  });
+
+  it('and only an admin clears one', async () => {
+    await seed('photoReports', idFor(REPORTER, TARGET), report());
+    try {
+      await deleteDoc(doc(as(REPORTER), 'photoReports', idFor(REPORTER, TARGET)));
+      expect.unreachable('a reporter deleted their own report');
+    } catch { /* expected */ }
+    try {
+      await deleteDoc(doc(as('admin', ADMIN_EMAIL), 'photoReports', idFor(REPORTER, TARGET)));
+    } catch {
+      expect.unreachable('an admin could not clear a report');
+    }
+  });
+});

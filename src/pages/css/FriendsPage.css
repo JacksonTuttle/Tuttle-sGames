@@ -255,6 +255,23 @@
   margin-top: 10px;
 }
 
+/* Sits under Remove Friend, and is deliberately NOT styled as destructive:
+   reporting is not something to be nervous about doing, and a second red
+   button beside a red button reads as two versions of the same warning.
+
+   It lives HERE rather than in ReportPhotoSheet.css with the rest of the
+   report styling, even though that is where it conceptually belongs. The
+   sheet's stylesheet is imported by a component App.jsx loads eagerly, so in
+   practice the rule would have been in the main bundle — but sharedCssLoaded
+   caught it anyway, and it is right to: this class is rendered by the friend
+   card, on a lazily-loaded route, and a rule that depends on some OTHER
+   component happening to be eager is the same fragile arrangement that once
+   left thirty screens without their buttons. */
+.friend-modal-report {
+  width: 100%;
+  margin-top: 10px;
+}
+
 /* The friend card is the tallest modal in the app, so its Close button falls
    below the fold on a phone. The modal scrolls now (see .golf-modal), but a
    control you have to go looking for is still a control you have to go

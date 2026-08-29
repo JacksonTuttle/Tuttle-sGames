@@ -14,6 +14,7 @@ import { usePlaytimeTracker } from "./hooks/usePlaytimeTracker";
 import Login from "./pages/auth/Login";
 import HomePage from "./pages/HomePage";
 import GlobalDMToast from "./components/GlobalDMToast";
+import ReportPhotoSheet from "./components/ReportPhotoSheet";
 import UpdateBanner from "./components/UpdateBanner";
 import LoadingDots from "./components/LoadingDots";
 import ErrorBoundary from "./components/ErrorBoundary";
@@ -149,6 +150,11 @@ export default function App() {
           fault is unmounting. */}
       <ErrorBoundary>
       <GlobalDMToast />
+      {/* One host for the whole app. The gesture that raises it lives on
+          PlayerAvatar, which every photo in the app goes through; the sheet
+          cannot live there because a leaderboard is twenty avatars and would
+          be twenty full-screen portals. */}
+      <ReportPhotoSheet />
       <UpdateBanner />
       {/* ONE boundary around the whole tree rather than one per route. A chunk
           off a phone's cache arrives in a few tens of milliseconds, and a

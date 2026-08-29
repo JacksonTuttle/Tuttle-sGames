@@ -1,0 +1,57 @@
+/* ── REPORT A PHOTO ────────────────────────────────────────────────────────
+   Raised by a press-and-hold on any avatar in the app, so it is mounted once
+   in App.jsx and its CSS has to be in the stylesheet EVERY screen loads. If
+   this were imported from a route component instead it would land in that
+   route's chunk, and the sheet would come up unstyled on every screen that had
+   not happened to visit it — the same split-bundle failure that once left
+   Friends, the Shop and thirty other screens without their buttons. */
+
+.report-sheet-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0,0,0,0.78);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  z-index: 1200;   /* above the DM overlay (1000): you can report from inside one */
+}
+
+.report-sheet {
+  width: 100%;
+  /* A short question at a readable measure. Without the cap it stretched the
+     full width of a monitor, which is the same complaint the DM thread got. */
+  max-width: 420px;
+  background: var(--felt, #14322a);
+  border: 1px solid rgba(255,255,255,0.14);
+  border-radius: 16px;
+  padding: 18px;
+  box-shadow: 0 18px 50px rgba(0,0,0,0.55);
+}
+
+.report-sheet-title {
+  margin: 0 0 8px;
+  font-size: 1.05rem;
+  font-weight: 800;
+}
+
+.report-sheet-body {
+  margin: 0 0 12px;
+  font-size: 0.85rem;
+  line-height: 1.45;
+  opacity: 0.8;
+}
+
+.report-sheet-reason {
+  width: 100%;
+  box-sizing: border-box;   /* or the padding pushes it past its own container */
+  margin-bottom: 12px;
+  padding: 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(255,255,255,0.18);
+  background: rgba(0,0,0,0.28);
+  color: inherit;
+  font: inherit;
+  font-size: 0.85rem;
+  resize: vertical;
+}
