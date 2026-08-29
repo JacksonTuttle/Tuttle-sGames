@@ -6,8 +6,9 @@
  * Firebase service needs to be enabled. Images are downscaled to a small
  * square so the resulting string comfortably fits Firestore's 1MB doc limit.
  */
-import { doc, getDoc, setDoc } from 'firebase/firestore';
-import { db } from '../../firebase';
+import { doc, getDoc } from 'firebase/firestore';
+import { getFunctions, httpsCallable } from 'firebase/functions';
+import { db, app } from '../../firebase';
 
 const MAX_DIMENSION = 256;
 const JPEG_QUALITY = 0.82;
@@ -57,6 +58,46 @@ export async function fetchUserPhotoURL(uid) {
   }
 }
 
+/**
+ * ── THE PHOTO IS SET BY THE SERVER, NOT BY THIS BROWSER ─────────────────────
+ *
+ * This used to be `setDoc(users/{uid}, { photoURL })` — a direct write, with no
+ * check anywhere. A profile photo renders beside its owner's name in DMs, room
+ * chat, lobbies, standings and every leaderboard, in front of the children who
+ * play this, so "no check anywhere" was the wrong number of checks.
+ *
+ * Adding one HERE would have been theatre: the write went straight from the
+ * browser to Firestore, so anybody with developer tools open skips whatever
+ * this file decides. `photoURL` is in protectedUserFields() in firestore.rules
+ * now, which refuses it to the client outright, and the setProfilePhoto
+ * function — running Vision SafeSearch, writing with the Admin SDK — is the
+ * only thing that can set it.
+ *
+ * ── AND THERE IS DELIBERATELY NO FALLBACK ───────────────────────────────────
+ *
+ * The email codes fall back to a link when their function is unreachable,
+ * because the alternative is nobody being able to sign up. There is no
+ * equivalent here: a fallback that wrote the photo directly would be a
+ * documented way around the moderation, and going without a profile picture
+ * for an hour costs nothing. If the function is down, the change fails and
+ * says so.
+ */
+const REGION = 'us-central1';
+
 export async function saveUserPhotoURL(uid, photoURL) {
-  await setDoc(doc(db, 'users', uid), { photoURL }, { merge: true });
+  const call = httpsCallable(getFunctions(app, REGION), 'setProfilePhoto');
+  try {
+    await call({ photoURL });
+  } catch (err) {
+    // The function's own sentence, when it sent one — "That photo looks
+    // explicit" is far more use than "internal error", and it is written for
+    // the person rather than for a log.
+    throw new Error(err?.message || 'Could not update your photo just now.');
+  }
+}
+
+/** Take a photo down. Needs no checking — there is nothing to look at. */
+export async function clearUserPhoto() {
+  const call = httpsCallable(getFunctions(app, REGION), 'setProfilePhoto');
+  await call({ clear: true });
 }

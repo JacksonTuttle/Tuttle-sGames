@@ -4212,6 +4212,57 @@ describe('the daily login bonus', () => {
    * EVERY OTHER TEST IN THIS BLOCK SEEDS `coins`, which is precisely why none
    * of them saw it.
    */
+  describe('the profile photo, which the client may not set', () => {
+    /**
+     * ── WHY THIS FIELD IS LOCKED ──────────────────────────────────────────
+     *
+     * A profile photo renders beside its owner's name in DMs, room chat,
+     * lobbies, standings and every leaderboard — in front of the children who
+     * play this. The browser used to write users/{uid}.photoURL directly, so
+     * any check added to the app would have been advice: a person with
+     * developer tools open skips it in seconds.
+     *
+     * It is in protectedUserFields() now. The setProfilePhoto Cloud Function
+     * runs Vision SafeSearch and writes it with the Admin SDK, which bypasses
+     * rules — making that function the only route to the field, and therefore
+     * the only place the decision has to be enforced. Same shape as the coin
+     * rules: bound it where the write happens.
+     */
+    it('REFUSES A CLIENT SETTING ITS OWN PHOTO', async () => {
+      await seed('users', PLAYER, { displayName: 'Jack', coins: 100 });
+      expect(await attempt(as(PLAYER), 'users', PLAYER, {
+        photoURL: 'data:image/jpeg;base64,AAAA',
+      }), 'the browser can still write its own photo, so moderation is optional')
+        .toBe('denied');
+    });
+
+    it('refuses it alongside a change that WOULD be allowed on its own', async () => {
+      // The smuggling case: a legal displayName edit carrying a photo with it.
+      // hasAny over the protected list is what catches this, and a rule that
+      // only inspected the field in isolation would not.
+      await seed('users', PLAYER, { displayName: 'Jack', coins: 100 });
+      expect(await attempt(as(PLAYER), 'users', PLAYER, {
+        displayName: 'Jack Two',
+        photoURL: 'data:image/jpeg;base64,AAAA',
+      }), 'a photo rode in on a name change').toBe('denied');
+    });
+
+    it('AND SOMEBODY ELSE CANNOT SET YOURS EITHER', async () => {
+      await seed('users', PLAYER, { displayName: 'Jack', coins: 100 });
+      expect(await attempt(as(OTHER), 'users', PLAYER, {
+        photoURL: 'data:image/jpeg;base64,AAAA',
+      })).toBe('denied');
+    });
+
+    it('but a NAME change on its own still works — the lock is not too wide', async () => {
+      // The control. Locking the whole document would pass every test above
+      // and break the profile screen.
+      await seed('users', PLAYER, { displayName: 'Jack', coins: 100 });
+      expect(await attempt(as(PLAYER), 'users', PLAYER, { displayName: 'Jack Two' }),
+        'renaming yourself broke when the photo was locked').toBe('allowed');
+    });
+  });
+
   describe('on a profile created without a balance', () => {
     it('REFUSES AN INCREMENT, which is the bug as it was', async () => {
       await seed('users', PLAYER, { displayName: 'New Player' });

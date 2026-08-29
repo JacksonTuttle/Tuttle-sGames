@@ -42,11 +42,15 @@ import { initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
 import nodemailer from 'nodemailer';
+import { ImageAnnotatorClient } from '@google-cloud/vision';
 
 import {
   generateCode, newSalt, newRecord, recordAfterResend, canSend, verdictFor,
   attemptsLeft, CODE_TTL_MS, MAX_ATTEMPTS,
 } from './lib/codes.js';
+import {
+  parseDataUrl, verdictFor as photoVerdictFor,
+} from './lib/photoCheck.js';
 
 const SMTP_HOST = defineSecret('SMTP_HOST');
 const SMTP_USER = defineSecret('SMTP_USER');
@@ -59,6 +63,24 @@ initializeApp();
 const codeDoc = (uid) => getFirestore().collection('emailCodes').doc(uid);
 
 const REGION = 'us-central1';
+
+/**
+ * The Vision client, built on first use rather than at module load.
+ *
+ * Constructing it reaches for credentials, and doing that at import time makes
+ * EVERY function in this file — including the mail ones, which have nothing to
+ * do with Vision — fail to start if the API is not enabled yet. Lazy keeps the
+ * blast radius on the one call that needs it.
+ */
+let _vision = null;
+function visionClient() {
+  if (!_vision) {
+    // Imported here for the same reason: a top-level import of the Vision
+    // client runs its own setup at load.
+    _vision = new ImageAnnotatorClient();
+  }
+  return _vision;
+}
 
 function mailer() {
   return nodemailer.createTransport({
@@ -185,5 +207,78 @@ export const confirmVerificationCode = onCall(
       }[verdict],
       { verdict, attemptsLeft: left, maxAttempts: MAX_ATTEMPTS },
     );
+  },
+);
+
+// ── PROFILE PHOTOS ──────────────────────────────────────────────────────────
+
+/**
+ * Set the signed-in user's profile photo, if the picture is allowed.
+ *
+ * ── WHY THIS IS A FUNCTION AND NOT A FIRESTORE WRITE ────────────────────────
+ *
+ * A profile photo renders beside its owner's name in DMs, room chat, lobbies,
+ * standings and every leaderboard — in front of the children who play this.
+ * Until now the browser wrote `users/{uid}.photoURL` straight to Firestore
+ * with no check of any kind, and any check ADDED to the browser would have
+ * been advice: a person with developer tools open skips it in seconds.
+ *
+ * So `photoURL` is in protectedUserFields() in firestore.rules, which refuses
+ * it to the client outright. The Admin SDK below bypasses rules, which makes
+ * this the only route to that field — and therefore the only place a decision
+ * has to be enforced. That is the same shape as the coin rules: bound it where
+ * the write happens, do not trust the caller.
+ *
+ * ── AN UNCHECKED PHOTO IS REFUSED ───────────────────────────────────────────
+ *
+ * If Vision errors, is not enabled on the project, or answers with something
+ * unrecognisable, nothing is written and the caller is told to try again. The
+ * tempting alternative — let it through so the feature "keeps working" — means
+ * an outage silently turns moderation off and nobody ever finds out. See
+ * verdictFor in lib/photoCheck.js, which fails closed for exactly that reason.
+ */
+export const setProfilePhoto = onCall(
+  { region: REGION, memory: '512MiB' },
+  async (request) => {
+    const uid = request.auth?.uid;
+    if (!uid) throw new HttpsError('unauthenticated', 'Sign in first.');
+
+    // Clearing is always allowed and needs no checking — there is nothing to
+    // look at. It is also how the report flow and an admin take a photo down.
+    if (request.data?.clear === true) {
+      await getFirestore().collection('users').doc(uid)
+        .set({ photoURL: null }, { merge: true });
+      return { cleared: true };
+    }
+
+    const parsed = parseDataUrl(request.data?.photoURL);
+    if (!parsed.ok) throw new HttpsError('invalid-argument', parsed.message);
+
+    let annotation = null;
+    try {
+      const [result] = await visionClient().safeSearchDetection({
+        image: { content: parsed.base64 },
+      });
+      annotation = result?.safeSearchAnnotation ?? null;
+    } catch (err) {
+      // Logged rather than swallowed: "the photo was refused" and "Vision is
+      // switched off on this project" look identical to the player, and only
+      // one of them is something to go and fix. functions-logs.yml surfaces
+      // these without a console.
+      console.error('safeSearchDetection failed', err?.message || err);
+    }
+
+    const verdict = photoVerdictFor(annotation);
+    if (!verdict.ok) {
+      throw new HttpsError(
+        verdict.reason === 'unchecked' ? 'unavailable' : 'failed-precondition',
+        verdict.message,
+        { reason: verdict.reason },
+      );
+    }
+
+    await getFirestore().collection('users').doc(uid)
+      .set({ photoURL: request.data.photoURL }, { merge: true });
+    return { ok: true };
   },
 );

@@ -54,6 +54,23 @@ service cloud.firestore {
               'slotsJackpotWonAt', 'slotsGrandAt', 'slotsMiniWins', 'slotsMinorWins', 'slotsMajorWins', 'slotsGrandWins',
               'inventory', 'equipped', 'lastGolfRetryDate', 'lastRacerRetryDate',
               'pendingCustomTag', 'guest',
+              // ── THE PROFILE PHOTO ────────────────────────────────────────
+              // It renders beside its owner's name in DMs, room chat, lobbies,
+              // standings and every leaderboard, in front of the children who
+              // play this. The browser used to write it directly, so any check
+              // in the app was advice a person with developer tools skips.
+              //
+              // Refused to the client here; the setProfilePhoto function runs
+              // Cloud Vision SafeSearch and writes it with the Admin SDK,
+              // which bypasses rules. That makes the function the only route
+              // to this field and therefore the only place a decision has to
+              // be enforced.
+              //
+              // ONE NAME IN AN EXISTING LIST, which is why this was affordable:
+              // users/{uid} sits at the 1000-expression cap and a new BRANCH
+              // would not have fitted. Adding to protectedUserFields() costs a
+              // list element, not a clause.
+              'photoURL',
               'chDate', 'chProg', 'chClaimed', 'chClaimedIds', 'chLastClaimAt', 'freeBoxes',
               'mktRef', 'mktAt', 'gambDay', 'gambNet', 'plDay', 'plNet'];
     }
