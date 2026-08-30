@@ -3429,6 +3429,49 @@ service cloud.firestore {
       allow write: if isAdminEmail();
     }
 
+    /**
+     * ── WHAT A ROOM CHAT MESSAGE MAY BE ──────────────────────────────────────
+     *
+     * These three subcollections were `allow read, write: if request.auth
+     * != null` — the whole of the validation. A message carried `uid`, `name`
+     * and `photoURL`, all supplied by the writer and none of them checked, so
+     * from a browser console anybody signed in could:
+     *
+     *   · post a message under ANOTHER PLAYER'S NAME AND FACE, in a chat
+     *     children use. This is the one that matters. It is not a coin exploit
+     *     and it is worth more than one.
+     *   · REWRITE or DELETE anything anybody had already said, because `write`
+     *     covers update and delete and nothing narrowed it.
+     *   · write a message of any size at all.
+     *
+     * The fix is the same shape as the profile-photo one: a message now carries
+     * a uid and a sentence, and the name and picture are looked up from
+     * users/{uid}, which another player cannot write. `hasOnly` is what makes
+     * that stick — a future client cannot quietly start denormalising the name
+     * back in, because the write would be refused.
+     *
+     * GUESTS MAY STILL CHAT. They can sit in rooms and play, so silencing them
+     * would be a behaviour change dressed as a security fix, and the forgery
+     * this closes was never about who was allowed to speak.
+     */
+    function isValidChatMessage() {
+      return request.auth != null
+        && request.resource.data.get('uid', '') == request.auth.uid
+        && request.resource.data.keys().hasOnly(['uid', 'text', 'createdAt'])
+        && request.resource.data.get('text', '') is string
+        && request.resource.data.get('text', '').size() > 0
+        && request.resource.data.get('text', '').size() <= 300
+        // Server time. A message that can be backdated sorts itself wherever it
+        // likes in a conversation, which is its own kind of forgery.
+        && request.resource.data.get('createdAt', timestamp.date(1970, 1, 1)) == request.time;
+    }
+
+    /** Said things stay said. Only the author — or an admin — takes one back. */
+    function mayDeleteChatMessage() {
+      return isAdminEmail()
+        || (request.auth != null && request.auth.uid == resource.data.get('uid', ''));
+    }
+
     // ── MULTIPLAYER ROOMS ──────────────────────────────────────────────────────
     // Host-authoritative by design (no server); accepted trade-off for now
     // since there's no real currency at stake here, unlike coins/blackjack.
@@ -3441,7 +3484,10 @@ service cloud.firestore {
       allow write: if request.auth != null;
     }
     match /golfRooms/{roomId}/chat/{messageId} {
-      allow read, write: if request.auth != null;
+      allow read: if request.auth != null;
+      allow create: if isValidChatMessage();
+      allow update: if false;
+      allow delete: if mayDeleteChatMessage();
     }
     match /fivecrownRooms/{roomId} {
       allow get: if request.auth != null;
@@ -3449,7 +3495,10 @@ service cloud.firestore {
       allow write: if request.auth != null;
     }
     match /fivecrownRooms/{roomId}/chat/{messageId} {
-      allow read, write: if request.auth != null;
+      allow read: if request.auth != null;
+      allow create: if isValidChatMessage();
+      allow update: if false;
+      allow delete: if mayDeleteChatMessage();
     }
     match /grandPrixRooms/{roomId} {
       allow get: if request.auth != null;
@@ -3457,7 +3506,10 @@ service cloud.firestore {
       allow write: if request.auth != null;
     }
     match /grandPrixRooms/{roomId}/chat/{messageId} {
-      allow read, write: if request.auth != null;
+      allow read: if request.auth != null;
+      allow create: if isValidChatMessage();
+      allow update: if false;
+      allow delete: if mayDeleteChatMessage();
     }
     // Per-racer live telemetry during a race — one doc per racer (single
     // writer each), which keeps every doc under Firestore's per-document

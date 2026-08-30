@@ -181,6 +181,38 @@ four-line column.
 
 ---
 
+## Security posture
+
+Every control is a **Firestore rule**, never a check in the app, and the reason
+is worth stating plainly: **the Firebase API key is not a secret.** It is in the
+bundle by design. Anyone can lift the config, sign in with a real account, and
+talk to the database from a twenty-line script with no browser involved. So a
+check the app performs is advice; a rule is a control.
+
+**App Check is wired up and switched off.** `src/utils/appCheck.js` has an empty
+`SITE_KEY` and does nothing until one is pasted in. It adds the second question
+in front of every rule — not "who are you" but "are you the real app" — which is
+what stops the scripted case above. Three steps, in order, and the order matters:
+
+1. Firebase console → App Check → register the web app for **reCAPTCHA v3**.
+2. Paste the site key into `SITE_KEY` (it is public, like the API key) and ship.
+3. **Wait days**, watch the App Check metrics until verified traffic is
+   essentially all of it, and only then turn on **enforcement** for Firestore and
+   Functions. Enforcing early locks out real players — old phones, script
+   blockers — and it locks out everybody at once.
+
+**Room chat carries a uid and a sentence, and nothing else.** Names and photos
+are looked up from `users/{uid}`, which another player cannot write. The rules
+`hasOnly` that shape, so a future client cannot quietly denormalise a name back
+in. This is what stopped a message being posted under somebody else's name and
+face — the most player-harmful hole this app has had, and not a coin exploit.
+
+**Known and accepted:** multiplayer rooms and blackjack tables are
+host-authoritative, so a player already in a game can cheat *within that game*.
+Coins are not reachable that way — every payout goes through a bounded validator
+on `users/{uid}` — and closing it properly means a server, which this does not
+have.
+
 ## Where the money is
 
 Nothing client-side is trusted, and it does not need to be — every payout is

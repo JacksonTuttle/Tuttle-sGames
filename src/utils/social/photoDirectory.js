@@ -44,7 +44,20 @@
 import { collection, documentId, getDocs, query, where } from 'firebase/firestore';
 import { db } from '../../firebase';
 
-/** uid → { url, at }. `url` is null for "no photo", which is a real answer. */
+/**
+ * uid → { url, name, at }. `url` is null for "no photo", which is a real answer.
+ *
+ * ── WHY THE NAME IS IN HERE TOO ─────────────────────────────────────────────
+ *
+ * The same argument as the photo, one collection later. Room chat wrote the
+ * sender's DISPLAY NAME into every message and the rules validated none of it,
+ * so a crafted write posted a message under somebody else's name — in a chat
+ * children use. Names are looked up by uid now, from the one document that
+ * cannot be written by another player, and the message carries only a uid.
+ *
+ * It costs nothing extra: this already reads the whole user document to get the
+ * photo out of it, and was throwing the rest away.
+ */
 const cache = new Map();
 /** uid → Set of callbacks, so only the avatars showing a uid re-render. */
 const watchers = new Map();
@@ -69,6 +82,13 @@ export function photoFor(uid) {
   // alternative is every avatar on screen blinking back to initials on the
   // ten-minute boundary, which looks like a bug to everyone who sees it.
   return entry ? entry.url : null;
+}
+
+/** The trusted display name for a uid, or null until it has been looked up. */
+export function nameFor(uid) {
+  if (!uid) return null;
+  const entry = cache.get(uid);
+  return entry ? entry.name : null;
 }
 
 function announce(uid) {
@@ -116,24 +136,26 @@ async function flush() {
      * on screen. Announcing it anyway re-renders every row of a leaderboard
      * full of people without photos, for no visible difference.
      */
-    const settle = (uid, url) => {
+    const settle = (uid, url, name) => {
       const before = cache.get(uid);
-      const shown = before ? before.url : null;
-      cache.set(uid, { url, at: Date.now() });
-      if (shown !== url) announce(uid);
+      const shownUrl = before ? before.url : null;
+      const shownName = before ? before.name : null;
+      cache.set(uid, { url, name, at: Date.now() });
+      if (shownUrl !== url || shownName !== name) announce(uid);
     };
 
     const seen = new Set();
     for (const d of docs) {
       seen.add(d.id);
-      settle(d.id, d.data()?.photoURL || null);
+      const data = d.data() || {};
+      settle(d.id, data.photoURL || null, data.displayName || null);
     }
     // A uid the query did not return is a user document that does not exist —
     // a deleted account, or a guest. That IS an answer ("no photo"), and
     // caching it is what stops the same missing uid being asked for on every
     // single render.
     for (const uid of batch) {
-      if (!seen.has(uid)) settle(uid, null);
+      if (!seen.has(uid)) settle(uid, null, null);
     }
   }));
 }
@@ -183,7 +205,11 @@ export function watchPhoto(uid, onChange) {
  */
 export function primePhoto(uid, url) {
   if (!uid) return;
-  cache.set(uid, { url: url || null, at: Date.now() });
+  const before = cache.get(uid);
+  // Keeps any name already looked up. Seeding a photo must not blank the name,
+  // which would make every chat line from that person read "Player" until the
+  // next refresh.
+  cache.set(uid, { url: url || null, name: before ? before.name : null, at: Date.now() });
   announce(uid);
 }
 

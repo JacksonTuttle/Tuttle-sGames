@@ -38,6 +38,20 @@ import './index.css'
  */
 import './pages/games/golf/css/Golf.css'
 import App from './App.jsx'
+/**
+ * App Check goes up BEFORE React does, and that ordering is the whole point.
+ *
+ * It attaches a "this really is the app" token to Firebase requests, so it has
+ * to be running before the first one goes out — and the first one goes out
+ * during App's own mount, when auth resolves. Starting it inside a component
+ * would leave the opening requests of every session unverified, which is
+ * precisely the window a script would use once enforcement is on.
+ *
+ * It is a no-op until a site key is set. See utils/appCheck.js.
+ */
+import { startAppCheck } from './utils/appCheck'
+
+startAppCheck()
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>

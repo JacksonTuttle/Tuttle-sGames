@@ -5411,3 +5411,106 @@ describe('perfSamples', () => {
     expect(await canRead(as('admin', ADMIN_EMAIL))).toBe('allowed');
   });
 });
+
+
+/**
+ * ── ROOM CHAT ───────────────────────────────────────────────────────────────
+ *
+ * The most player-harmful hole this app has had, and not a coin exploit.
+ *
+ * These three subcollections were `allow read, write: if request.auth != null`
+ * and nothing else. A message carried `uid`, `name` and `photoURL`, all
+ * supplied by the writer, none of them checked. So from a browser console
+ * anybody signed in could post under another player's name and face, in a chat
+ * children use — and could rewrite or delete anything anybody had already said,
+ * because `write` covers update and delete.
+ */
+describe('room chat', () => {
+  const ROOM = 'ROOM01';
+  const msg = (over = {}) => ({ uid: PLAYER, text: 'hello', at: null, ...over });
+  const send = async (db, data, id = 'm1') => {
+    try {
+      await setDoc(doc(db, 'golfRooms', ROOM, 'chat', id),
+        { ...data, createdAt: serverTimestamp() });
+      return 'allowed';
+    } catch { return 'denied'; }
+  };
+
+  it('lets a player say something as themselves', async () => {
+    const { at, ...m } = msg();
+    void at;
+    expect(await send(as(PLAYER), m), 'nobody can chat at all now').toBe('allowed');
+  });
+
+  it('REFUSES A MESSAGE SENT UNDER SOMEBODY ELSE\'S uid', async () => {
+    // The forgery this exists to stop.
+    const { at, ...m } = msg({ uid: OTHER });
+    void at;
+    expect(await send(as(PLAYER), m),
+      'a player can post a message that appears to be from someone else')
+      .toBe('denied');
+  });
+
+  it('REFUSES A NAME OR A PHOTO IN THE MESSAGE AT ALL', async () => {
+    /**
+     * Not merely "an unvalidated name is refused" — the FIELDS are refused, so
+     * a future client cannot quietly start denormalising them back in and
+     * reopen this. Same argument as the profile photo: the name and face come
+     * from users/{uid}, which another player cannot write.
+     */
+    const { at, ...m } = msg();
+    void at;
+    expect(await send(as(PLAYER), { ...m, name: 'Grant' }),
+      'a message can carry a display name again').toBe('denied');
+    expect(await send(as(PLAYER), { ...m, photoURL: 'data:image/jpeg;base64,AAAA' }),
+      'a message can carry an image again').toBe('denied');
+  });
+
+  it('BOUNDS THE MESSAGE, and refuses an empty one', async () => {
+    const { at, ...m } = msg();
+    void at;
+    expect(await send(as(PLAYER), { ...m, text: 'x'.repeat(301) })).toBe('denied');
+    expect(await send(as(PLAYER), { ...m, text: '' })).toBe('denied');
+    expect(await send(as(PLAYER), { ...m, text: 'x'.repeat(300) }),
+      'a message at the limit was refused').toBe('allowed');
+  });
+
+  it('refuses a backdated message, which sorts itself wherever it likes', async () => {
+    try {
+      await setDoc(doc(as(PLAYER), 'golfRooms', ROOM, 'chat', 'm2'),
+        { uid: PLAYER, text: 'earlier', createdAt: new Date(Date.now() - 86400000) });
+      expect.unreachable('a message could be backdated');
+    } catch { /* expected */ }
+  });
+
+  it('SAID THINGS STAY SAID — nobody edits a message, not even its author',
+    async () => {
+      await seedSub('golfRooms', ROOM, 'chat', 'm3', { uid: PLAYER, text: 'the original' });
+      expect(await attempt(as(OTHER), 'golfRooms/' + ROOM + '/chat', 'm3', { text: 'changed' }),
+        'anybody can rewrite what somebody else said').toBe('denied');
+      expect(await attempt(as(PLAYER), 'golfRooms/' + ROOM + '/chat', 'm3', { text: 'changed' }),
+        'a message can be edited after the fact').toBe('denied');
+    });
+
+  it('AND ONLY THE AUTHOR OR AN ADMIN TAKES ONE BACK', async () => {
+    await seedSub('golfRooms', ROOM, 'chat', 'm4', { uid: PLAYER, text: 'mine' });
+    expect(await attemptDeleteSub(as(OTHER), 'golfRooms', ROOM, 'chat', 'm4'),
+      'anybody can delete anybody\'s message').toBe('denied');
+    expect(await attemptDeleteSub(as(PLAYER), 'golfRooms', ROOM, 'chat', 'm4'))
+      .toBe('allowed');
+
+    await seedSub('golfRooms', ROOM, 'chat', 'm5', { uid: PLAYER, text: 'mine' });
+    expect(await attemptDeleteSub(as('admin', ADMIN_EMAIL), 'golfRooms', ROOM, 'chat', 'm5'),
+      'an admin cannot remove a message').toBe('allowed');
+  });
+
+  it('holds for every room type, not just golf', async () => {
+    for (const col of ['fivecrownRooms', 'grandPrixRooms']) {
+      try {
+        await setDoc(doc(as(PLAYER), col, ROOM, 'chat', 'x'),
+          { uid: OTHER, text: 'forged', createdAt: serverTimestamp() });
+        expect.unreachable(`${col} chat still accepts a forged sender`);
+      } catch { /* expected */ }
+    }
+  });
+});

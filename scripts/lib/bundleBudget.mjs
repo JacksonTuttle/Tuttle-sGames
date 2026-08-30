@@ -83,7 +83,26 @@ export function measureCriticalPath(dir = DIST) {
  * The headroom is deliberately small — a few kB, not tens. A budget with room
  * to spare is not a budget, it is a delay before the same conversation.
  */
-export const BUDGET_BYTES = 242 * 1024;
+/**
+ * RAISED FROM 242 TO 246 FOR APP CHECK, deliberately and once.
+ *
+ * firebase/app-check is 2.4kB gzipped on the critical path and it buys the one
+ * control this app did not have: proof that a request came from the real app
+ * rather than from a script holding the (public, unavoidably public) API key.
+ *
+ * It is a STATIC import even though it does nothing until a site key is set,
+ * and that is the considered choice rather than the lazy one. Loading it
+ * dynamically would cost nothing today — but the token has to be attached
+ * before the first Firebase request of the session, and the first request goes
+ * out while auth resolves. A dynamic import turns that into a race, and the
+ * requests that lose the race are exactly the ones at the start of a session,
+ * which is the window anybody attacking this would use. A security control with
+ * a race in it is not one worth 2.4kB of savings.
+ *
+ * The extra headroom above the measured 241.9 is because a budget with 0.1kB
+ * left fails the next trivial change for no reason anybody can act on.
+ */
+export const BUDGET_BYTES = 246 * 1024;
 
 /**
  * Modules that must NOT be statically reachable from the entry.

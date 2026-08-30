@@ -1,8 +1,8 @@
 import { useState, useEffect, useRef } from 'react';
 import { collection, query, orderBy, limit, onSnapshot, addDoc, serverTimestamp } from 'firebase/firestore';
 import { db, auth } from '../firebase';
-import { useMyPhotoURL } from '../hooks/useMyPhotoURL';
 import PlayerAvatar from './PlayerAvatar';
+import { useTrustedName } from '../hooks/useTrustedPhoto';
 import { shortName } from '../utils/format';
 import './RoomChat.css';
 
@@ -69,6 +69,27 @@ function clampFabPos(pos) {
  * Floating chat button + slide-up panel for a game room (lobby or in-game).
  * Messages live in `{roomCollection}/{roomId}/chat`, ordered by `createdAt`.
  */
+/**
+ * A sender's name and face, both looked up from their uid.
+ *
+ * Neither is read from the message. See the note by the write below: the two
+ * fields a message used to carry were the two a forger would want, and neither
+ * was doing work the uid could not do.
+ *
+ * While the lookup is in flight the name is a neutral placeholder rather than
+ * anything from the message, because falling back to untrusted data is the same
+ * hole with an extra step in front of it.
+ */
+function ChatName({ uid }) {
+  const name = useTrustedName(uid);
+  return <div className="room-chat-name">{name ? shortName(name) : 'Player'}</div>;
+}
+
+function ChatAvatar({ uid }) {
+  const name = useTrustedName(uid);
+  return <PlayerAvatar uid={uid} name={name || 'Player'} className="room-chat-avatar" />;
+}
+
 export default function RoomChat({ roomCollection, roomId }) {
   const [open, setOpen] = useState(false);
   const [messages, setMessages] = useState([]);
@@ -149,9 +170,7 @@ export default function RoomChat({ roomCollection, roomId }) {
 
   const user = auth.currentUser;
   const myUid = user?.uid;
-  const myName = user?.displayName || user?.email?.split('@')[0] || 'Player';
   // Same story as friend requests: the Auth field is always empty here.
-  const [myPhotoURL] = useMyPhotoURL(myUid);
 
   useEffect(() => {
     if (!roomId) return;
@@ -199,10 +218,21 @@ export default function RoomChat({ roomCollection, roomId }) {
     if (!trimmed || !myUid || !roomId) return;
     setText('');
     try {
+      /**
+       * ── A MESSAGE CARRIES A uid AND A SENTENCE, AND NOTHING ELSE ──────────
+       *
+       * It used to carry the sender's name and photo as well, and the rules
+       * validated none of the three. A crafted write could post a message that
+       * looked like it came from another player — their name, their picture —
+       * into a chat that children use. Neither field was doing any work the
+       * uid could not do: the avatar has been resolved by uid since the photo
+       * moderation went in, and the name is now resolved the same way.
+       *
+       * The rules refuse any other field, so this shape is not a convention
+       * that can drift — see the chat block in firestore.rules.
+       */
       await addDoc(collection(db, roomCollection, roomId, 'chat'), {
         uid: myUid,
-        name: myName,
-        photoURL: myPhotoURL || null,
         text: trimmed.slice(0, 300),
         createdAt: serverTimestamp(),
       });
@@ -236,10 +266,10 @@ export default function RoomChat({ roomCollection, roomId }) {
             {messages.map(m => (
               <div key={m.id} className={`room-chat-msg${m.uid === myUid ? ' mine' : ''}`}>
                 {m.uid !== myUid && (
-                  <PlayerAvatar uid={m.uid} name={m.name} className="room-chat-avatar" />
+                  <ChatAvatar uid={m.uid} />
                 )}
                 <div className="room-chat-bubble">
-                  {m.uid !== myUid && <div className="room-chat-name">{shortName(m.name)}</div>}
+                  {m.uid !== myUid && <ChatName uid={m.uid} />}
                   <div className="room-chat-text">{m.text}</div>
                 </div>
               </div>

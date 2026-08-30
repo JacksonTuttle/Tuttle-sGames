@@ -19,7 +19,7 @@
  * when it changes.
  */
 import { useCallback, useSyncExternalStore } from 'react';
-import { photoFor, watchPhoto } from '../utils/social/photoDirectory';
+import { nameFor, photoFor, watchPhoto } from '../utils/social/photoDirectory';
 
 /** @param {string|null|undefined} uid @returns {string|null} */
 export function useTrustedPhoto(uid) {
@@ -27,5 +27,25 @@ export function useTrustedPhoto(uid) {
   // getSnapshot returns a string or null — a primitive, so React's identity
   // check is a value comparison and this cannot loop.
   const get = useCallback(() => photoFor(uid), [uid]);
+  return useSyncExternalStore(subscribe, get, get);
+}
+
+/**
+ * The display name for a uid, from the same lookup.
+ *
+ * ── WHY A NAME NEEDS THIS AT ALL ────────────────────────────────────────────
+ *
+ * Room chat used to write the sender's name INTO each message, and the rules
+ * validated none of it — so a crafted write posted under somebody else's name,
+ * in a chat children use. The message carries a uid now and the name is read
+ * from the one document another player cannot write.
+ *
+ * Returns null until the lookup lands. Callers show a neutral placeholder for
+ * that moment rather than falling back to anything the message carried, because
+ * a fallback to untrusted data is the hole with extra steps.
+ */
+export function useTrustedName(uid) {
+  const subscribe = useCallback((onChange) => watchPhoto(uid, onChange), [uid]);
+  const get = useCallback(() => nameFor(uid), [uid]);
   return useSyncExternalStore(subscribe, get, get);
 }

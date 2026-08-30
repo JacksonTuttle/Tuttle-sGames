@@ -1,0 +1,83 @@
+/**
+ * appCheck.js — proving a request came from THIS app, not from a script.
+ *
+ * ── THE GAP THIS FILLS, AND WHY IT IS THE BIGGEST ONE ───────────────────────
+ *
+ * A Firebase web app's API key is not a secret. It is an identifier, it is in
+ * the JavaScript bundle by design, and there is nothing to be done about that.
+ * The consequence is the thing worth understanding: ANYBODY CAN TALK TO THE
+ * DATABASE WITHOUT THE APP. Take the config out of the bundle, sign in with a
+ * real account, and a twenty-line script has exactly the same access the
+ * browser does — no screens, no buttons, no client-side checks.
+ *
+ * Which is why every control in this project is a Firestore rule and not a
+ * check in the app. That was already the right design and it is unchanged.
+ * What App Check adds is a second question in front of all of it: not "who are
+ * you" but "are you the real app". Google hands the real app a token, Firestore
+ * refuses requests without one, and the script above stops working even with a
+ * valid login.
+ *
+ * ── IT IS DELIBERATELY INERT UNTIL A KEY EXISTS ─────────────────────────────
+ *
+ * SITE_KEY below is empty until somebody registers the app for reCAPTCHA v3 in
+ * the Firebase console. Until then this does nothing at all, and the app
+ * behaves exactly as it did — which is the only safe way to ship a control
+ * whose failure mode is LOCKING EVERY PLAYER OUT.
+ *
+ * The site key is public. It appears in the page for every visitor by design,
+ * exactly like the API key, so it lives in the repo rather than in a CI secret
+ * — a build-time secret that only exists on one machine is how a deploy from
+ * anywhere else silently ships an app with no App Check at all.
+ *
+ * ── AND ENFORCEMENT IS A SEPARATE, LATER STEP ───────────────────────────────
+ *
+ * Registering a key makes the app SEND tokens. It does not make Firestore
+ * require them; that is a second switch in the console, and turning it on
+ * before the console shows verified traffic locks out every real player — most
+ * memorably the ones on old phones or with a browser extension that blocks
+ * Google scripts. The order is: key → ship → watch the App Check metrics for a
+ * few days → enforce.
+ */
+import { initializeAppCheck, ReCaptchaV3Provider } from 'firebase/app-check';
+import { app } from '../firebase';
+
+/**
+ * The reCAPTCHA v3 site key, from Firebase console → App Check → Apps → your
+ * web app → reCAPTCHA v3. Paste it here; it is public.
+ *
+ * Empty means "not set up yet", and everything below is skipped.
+ */
+export const SITE_KEY = '';
+
+let started = false;
+
+/**
+ * Start App Check, if there is a key.
+ *
+ * The key is a parameter defaulting to SITE_KEY so the "a key exists" path can
+ * be tested without one being committed. main.jsx calls it with no argument.
+ *
+ * NEVER THROWS. This runs before anything a player can see, and a security
+ * control that can white-screen the app is worse than the risk it covers — a
+ * blocked reCAPTCHA script, an offline first load, a key that has been revoked
+ * are all things that must degrade to "no token" rather than to "no app".
+ */
+export function startAppCheck(key = SITE_KEY) {
+  if (started || !key) return false;
+  started = true;
+  try {
+    initializeAppCheck(app, {
+      provider: new ReCaptchaV3Provider(key),
+      // Refreshes the token in the background so a long session — a card game
+      // that runs for an hour — does not start failing halfway through once
+      // enforcement is on.
+      isTokenAutoRefreshEnabled: true,
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Test seam — module state would otherwise leak between cases. */
+export function _resetAppCheck() { started = false; }
