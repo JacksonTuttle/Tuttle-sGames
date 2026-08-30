@@ -5,7 +5,18 @@
   left: 0;
   right: 0;
   bottom: 0;
-  z-index: 400;                 /* over every game screen, under nothing */
+  /* ── ABOVE EVERYTHING, AND THIS IS LOAD-BEARING ───────────────────────
+     This was 400, with a comment claiming it sat "over every game screen,
+     under nothing". That was false and had been for a long time: the casino
+     overlays are 900, Five Crowns 999, DM chat 1000, the report sheet 1200,
+     the walkthrough 1500 and the games page 1600. So the one notice whose
+     entire job is to say "you are running an old build" was painted
+     underneath most of the app.
+     It is how a stale phone went unreported for a whole release — the banner
+     WAS firing, correctly, from behind a full-screen tutorial.
+     3000 is deliberately clear of the top of that range, and
+     updateBanner.test.js fails the build if anything ever outranks it. */
+  z-index: 3000;
   display: flex;
   align-items: center;
   gap: 10px;
