@@ -20,7 +20,7 @@ const mockInit = vi.fn();
 vi.mock('../../firebase', () => ({ app: {} }));
 vi.mock('firebase/app-check', () => ({
   initializeAppCheck: (...args) => mockInit(...args),
-  ReCaptchaV3Provider: class { constructor(key) { this.key = key; } },
+  ReCaptchaEnterpriseProvider: class { constructor(key) { this.key = key; } },
 }));
 
 beforeEach(() => { mockInit.mockReset(); vi.resetModules(); });

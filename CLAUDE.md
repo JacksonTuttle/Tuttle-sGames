@@ -194,7 +194,12 @@ check the app performs is advice; a rule is a control.
 in front of every rule — not "who are you" but "are you the real app" — which is
 what stops the scripted case above. Three steps, in order, and the order matters:
 
-1. Firebase console → App Check → register the web app for **reCAPTCHA v3**.
+1. Google Cloud console → reCAPTCHA Enterprise → create a **Website** key for
+   `tuttlesgames.com` (plus `localhost` for dev), then Firebase console → App
+   Check → register the web app for **reCAPTCHA Enterprise** with that site key.
+   **Not** plain reCAPTCHA — the console marks it deprecated, and the two use
+   different provider classes, so a key from the wrong flow fails at runtime and
+   nowhere else.
 2. Paste the site key into `SITE_KEY` (it is public, like the API key) and ship.
 3. **Wait days**, watch the App Check metrics until verified traffic is
    essentially all of it, and only then turn on **enforcement** for Firestore and

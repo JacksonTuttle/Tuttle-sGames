@@ -19,8 +19,8 @@
  *
  * ── IT IS DELIBERATELY INERT UNTIL A KEY EXISTS ─────────────────────────────
  *
- * SITE_KEY below is empty until somebody registers the app for reCAPTCHA v3 in
- * the Firebase console. Until then this does nothing at all, and the app
+ * SITE_KEY below is empty until somebody registers the app for reCAPTCHA
+ * Enterprise in the Firebase console. Until then this does nothing at all, and the app
  * behaves exactly as it did — which is the only safe way to ship a control
  * whose failure mode is LOCKING EVERY PLAYER OUT.
  *
@@ -38,12 +38,30 @@
  * Google scripts. The order is: key → ship → watch the App Check metrics for a
  * few days → enforce.
  */
-import { initializeAppCheck, ReCaptchaV3Provider } from 'firebase/app-check';
+import { initializeAppCheck, ReCaptchaEnterpriseProvider } from 'firebase/app-check';
 import { app } from '../firebase';
 
 /**
- * The reCAPTCHA v3 site key, from Firebase console → App Check → Apps → your
- * web app → reCAPTCHA v3. Paste it here; it is public.
+ * The reCAPTCHA ENTERPRISE site key. Paste it here; it is public.
+ *
+ * ── WHY ENTERPRISE AND NOT PLAIN reCAPTCHA v3 ───────────────────────────────
+ *
+ * The Firebase App Check SDK offers both, and the plain one was the obvious
+ * pick for an app this size: free, no Cloud setup, no billing. The console
+ * settles it instead — registering for plain reCAPTCHA now shows "reCAPTCHA is
+ * deprecated, please use reCAPTCHA Enterprise instead".
+ *
+ * Building a security control on a provider Google has already marked
+ * deprecated is the wrong trade at any size. Something that is meant to be
+ * switched on for years should not start life on the path being wound down —
+ * the failure mode is not an outage, it is a control that quietly stops
+ * verifying at a moment nobody is watching for it.
+ *
+ * The two are not interchangeable in code, which is the part worth flagging:
+ * the provider class differs, and the two console forms even ask for different
+ * things — plain reCAPTCHA wants the SECRET key (the pair is made elsewhere
+ * first), Enterprise wants the SITE key. A key from the wrong flow pasted here
+ * fails at runtime and nowhere else.
  *
  * Empty means "not set up yet", and everything below is skipped.
  */
@@ -67,7 +85,7 @@ export function startAppCheck(key = SITE_KEY) {
   started = true;
   try {
     initializeAppCheck(app, {
-      provider: new ReCaptchaV3Provider(key),
+      provider: new ReCaptchaEnterpriseProvider(key),
       // Refreshes the token in the background so a long session — a card game
       // that runs for an hour — does not start failing halfway through once
       // enforcement is on.
