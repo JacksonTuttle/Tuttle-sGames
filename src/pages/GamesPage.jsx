@@ -5,6 +5,7 @@ import { auth } from "../firebase";
 import { isAdmin, isBetaEmail, listenGameStatus, listenBetaEmails, statusFor, HIDDEN_FOR_NON_ADMIN, HIDDEN_FOR_BETA } from "../utils/social/admin";
 import { listenUserCoins, claimDailyBonus, canClaimDailyBonus, bonusDateStr, nextBonusStreak, bonusForStreak, currentDailyStreak, DAILY_BONUS_AMOUNT, DAILY_BONUS_CAP } from "../utils/economy/coins";
 import DailyChallenges from "../components/DailyChallenges";
+import Collapsible from "../components/Collapsible";
 import { can, isGuest } from "../utils/social/guest";
 import GuestUpsell from "../components/GuestUpsell";
 import "./css/GamesPage.css";
@@ -397,14 +398,24 @@ export default function GamesPage({ onOpenSettings }) {
       {/* One Join a Game for every game. A room code identifies the room on
           its own, so making people first guess whether their friend's code
           was Golf or Five Crowns only ever produced "Room not found". */}
-      <button className="games-join-card" onClick={() => navigate('/join-game')}>
-        <span className="games-join-icon">🎟️</span>
-        <span className="games-join-text">
-          <strong>Join a Game</strong>
-          <span>Got a room code from a friend? Enter it here.</span>
-        </span>
-        <span className="games-stats-chevron">›</span>
-      </button>
+      {/* THE TITLE LIVES IN THE HEADER, NOT IN BOTH.
+          Wrapping the old card whole put "Join a Game" in the fold header and
+          again inside it, which made the OPEN state taller than what it
+          replaced — a minimise that costs space when you are not using it. So
+          the body is only the thing you tap. */}
+      <Collapsible
+        id="joingame"
+        className="bare"
+        title={<>🎟️ <strong>Join a Game</strong></>}
+        summary="got a code?"
+      >
+        <button className="games-join-card" onClick={() => navigate('/join-game')}>
+          <span className="games-join-text">
+            <span>Got a room code from a friend? Enter it here.</span>
+          </span>
+          <span className="games-stats-chevron">›</span>
+        </button>
+      </Collapsible>
 
       {/* Daily challenges sit where the stats card used to. A record is
           something you look up; a challenge is something you're part-way

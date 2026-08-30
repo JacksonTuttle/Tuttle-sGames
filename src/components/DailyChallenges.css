@@ -14,7 +14,10 @@
 .dc-head {
   display: flex;
   align-items: baseline;
-  justify-content: space-between;
+  /* flex-end, not space-between: the title moved up into the fold header, so
+     this row holds only the reset note. space-between with one child parks it
+     on the left, where it reads as a heading rather than a footnote. */
+  justify-content: flex-end;
   gap: 8px;
   margin-bottom: 8px;
 }

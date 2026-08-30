@@ -25,6 +25,8 @@ import { challengeStateFrom, claimChallengeReward, freeBoxCount } from '../utils
 import { fetchChallengeEdits, resolveDayChallenges } from '../utils/daily/challengeAdmin';
 import { logClientError } from '../utils/errorLog';
 import LoadingDots from './LoadingDots';
+import { challengeSummary } from '../utils/daily/challengeSummary';
+import Collapsible from './Collapsible';
 import './DailyChallenges.css';
 
 /**
@@ -325,10 +327,31 @@ export default function DailyChallenges() {
     mark(tier, false);
   };
 
+  /**
+   * What the header says while the card is folded. The counting lives in
+   * utils/daily/challengeSummary so the "a fold must never hide a loot box"
+   * property can be tested without standing up a Firestore-backed card.
+   */
+  const counts = challengeSummary({ today, state, guest });
+  const summary = !counts ? null
+    : counts.ready > 0
+      ? <span className="clps-summary is-live">{counts.ready} to claim</span>
+      : `${counts.done}/${counts.total} done`;
+
   return (
+    <Collapsible
+      id="challenges"
+      className="bare"
+      title={<>🎯 <strong>Tuttle&apos;s Challenges</strong></>}
+      summary={summary}
+    >
     <div className="dc-card">
+      {/* NO SECOND HEADER. The fold header above already says "Tuttle's
+          Challenges", so keeping the card's own title row made the OPEN state
+          taller than what it replaced — a minimise that charges you space for
+          not using it. Only the reset note survives, which the title never
+          carried. */}
       <div className="dc-head">
-        <span className="dc-title">🎯 <strong>Tuttle's Challenges</strong></span>
         <span className="dc-sub">Resets at midnight</span>
       </div>
 
@@ -428,5 +451,6 @@ export default function DailyChallenges() {
         </Suspense>
       )}
     </div>
+    </Collapsible>
   );
 }
