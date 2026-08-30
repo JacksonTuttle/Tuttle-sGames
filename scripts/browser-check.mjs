@@ -116,6 +116,23 @@ const SCREENS = [
   { id: 'craps', route: '/craps/table', settle: 25000, sentinels: [] },
   { id: 'warfare', route: '/warfare', settle: 30000, sentinels: [] },
   { id: 'word-hunt', route: '/word-hunt', settle: 25000, sentinels: [] },
+  /**
+   * THE THREE HEAVIEST SCREENS, ADDED AFTER ONE OF THEM SHIPPED A CRASH PAST
+   * A GREEN RUN.
+   *
+   * They were the only game screens this check did not open — the two 3D ones
+   * and the tycoon — presumably because they are slow. So when the racing
+   * screen started throwing on first render, this reported fourteen screens
+   * with nothing off the side and was entirely correct: it had never looked at
+   * the fifteenth. The crash was found by a phone-diff screenshot, which is
+   * luck, not a process.
+   *
+   * They cost about a minute between them, which is the right price for the
+   * screens most likely to break.
+   */
+  { id: 'racer', route: '/daily-racer', settle: 30000, sentinels: [] },
+  { id: 'daily-golf', route: '/daily-golf', settle: 30000, sentinels: [] },
+  { id: 'turtle', route: '/turtle', settle: 30000, sentinels: [] },
 ];
 
 /**

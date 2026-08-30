@@ -42,6 +42,7 @@ import RouletteGame from '../src/pages/games/roulette/RouletteGame';
 import CrapsGame from '../src/pages/games/craps/CrapsGame';
 import WordHuntGame from '../src/pages/games/wordHunt/WordHuntGame';
 import GolfAIGame from '../src/pages/games/golf/GolfAIGame';
+import DailyRacerTutorial from '../src/pages/games/dailyRacer/DailyRacerTutorial';
 import FiveCrownsAIGame from '../src/pages/games/fivecrowns/FiveCrownsAIGame';
 import BlackjackTable from '../src/pages/games/blackjack/BlackjackTable';
 import TurtleTycoonGame from '../src/pages/games/turtle/TurtleTycoonGame';
@@ -112,6 +113,14 @@ function GolfScene() {
   );
 }
 
+function RacerTutorialScene() {
+  return (
+    <div style={{ width: '100%', height: '100%' }}>
+      <DailyRacerTutorial onClose={() => {}} />
+    </div>
+  );
+}
+
 function RacerScene() {
   const track = TRACKS[2] || TRACKS[0];
   // THE REAL STATE FACTORY, not a hand-written object. The scene calls
@@ -174,6 +183,11 @@ function WarfareRaid() {
 const SCENES = {
   golf: GolfScene,
   racer: RacerScene,
+  // The walkthrough's practice lap, which IS the racing screen — see the
+  // note in DailyRacerTutorial. Photographed because it shipped once as a
+  // top-down SVG that looked nothing like the game, and only a picture of it
+  // running with real WebGL shows whether that is fixed.
+  racertut: RacerTutorialScene,
   warfare: WarfareRaid,
   slots: SlotsGame,
   roulette: RouletteGame,

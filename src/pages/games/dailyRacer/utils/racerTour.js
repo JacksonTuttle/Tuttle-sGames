@@ -151,10 +151,10 @@ export const SCENES = [
     title: 'At full speed the car physically cannot turn tightly enough',
     body: `Flat out, the tightest circle it can draw has a radius of about `
         + `${TOP_SPEED_RADIUS}. The tightest corner on this track is ${CORNER_RADIUS}. `
-        + `Steering harder does nothing — the wheel is already on the stop, so flat out `
-        + `you WILL touch the wall there. About ${CORNER_THROTTLE_PCT}% is where the car `
-        + `starts to fit, and getting there BEFORE the corner rather than in the middle `
-        + `of it is the whole skill.`,
+        + `Steering harder does nothing — the stick is already all the way over, so flat `
+        + `out you WILL touch the wall there. About ${CORNER_THROTTLE_PCT}% throttle is `
+        + `where the car starts to fit, and easing back BEFORE the corner rather than in `
+        + `the middle of it is the whole skill.`,
     action: 'What if I hit the wall?',
   },
   {
@@ -168,20 +168,19 @@ export const SCENES = [
   },
   {
     id: 'play', art: null,
-    title: 'One lap, from above',
-    body: 'The real car, the real track and the real physics — shown from overhead so you '
-        + 'can see the line you are taking. Hold LIFT for the corners. Holding it the '
-        + 'whole way round is clean and very slow, which is its own lesson. Nothing is '
-        + 'timed against anybody and nothing is recorded.',
+    title: 'One lap, for real',
+    body: 'This is the actual game — same car, same track, same controls. Drag anywhere: '
+        + 'up to accelerate, sideways to steer, down to brake. Ease off BEFORE the '
+        + 'corners. Nothing here is timed against anybody and nothing is recorded.',
     // No action: the lap has to be finished (or given up on).
     action: null,
   },
   {
     id: 'done', art: 'done',
     title: 'That is the Daily Racer',
-    body: 'In the real thing you sit in the car rather than above it, and a ghost of '
-        + 'your best lap drives alongside you. Same track for everybody, one lap, once '
-        + 'a day.',
+    body: 'The real run adds the five-light start — hold before they go out and you get '
+        + 'nothing — and a ghost of your best lap driving alongside you. Same track for '
+        + 'everybody, one lap, once a day.',
     action: 'Drive for real',
   },
 ];

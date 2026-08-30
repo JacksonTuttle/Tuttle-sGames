@@ -65,8 +65,11 @@ const CEILINGS = {
   // The tiles themselves were moved out to StoredShelf.jsx rather than raising
   // this further.
   'src/pages/games/warfare/TurtleWarfareGame.jsx': 1260,
-  // 1150 → 1151 for the one import line that wires up DailyRacerTutorial.
-  'src/pages/games/dailyRacer/DailyRacerGame.jsx': 1151,
+  // 1151 → 1091: the joystick moved out to useRacerJoystick.js so the
+  // walkthrough could drive with the same control instead of a lookalike. Down
+  // 60 net — the hook took ~72 lines with it and left behind a long note about
+  // why its call sits above startRun rather than where the old effect did.
+  'src/pages/games/dailyRacer/DailyRacerGame.jsx': 1091,
   'src/pages/games/dailyGolf/WeeklyGolfGame.jsx': 1115,
   // 1091 -> 1092: one line, the import of BlackjackTutorial. The walkthrough
   // itself lives in its own file; this is the single import that reaches it.

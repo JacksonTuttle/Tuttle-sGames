@@ -125,6 +125,25 @@ function tick() {
   catch (e) { return done({ ok: false, error: String(e.message) }); }
   if (rendered(d) && pressed(d)) {
     if (settleTicks-- > 0) return setTimeout(tick, 100);
+    /**
+     * A CRASHED SCREEN IS A FAILURE, NOT A NARROW COLUMN.
+     *
+     * This checked overflow and nothing else, so when the racing screen started
+     * throwing on first render — a hook declared below the dependency array
+     * that named it — every screen still came back "no overflow" and the run
+     * was green. An error page does not overflow anything. It was caught by a
+     * phone-diff screenshot instead, which is luck rather than a process.
+     *
+     * ErrorBoundary's heading is the marker: it renders for any screen that
+     * throws, and nothing else in the app says it.
+     */
+    if ((d.body.textContent || '').includes('That screen fell over')) {
+      const detail = [...d.querySelectorAll('*')]
+        .map(el => (el.children.length === 0 ? (el.textContent || '').trim() : ''))
+        .find(t => t && !t.includes('That screen fell over') && t.length < 200
+          && !/Back to Home|Reload|written down/.test(t)) || '';
+      return done({ ok: false, route, error: `the screen threw: ${detail}` });
+    }
     const viewport = w.innerWidth;
     return done({ ok: true, route, viewport, ...column(d, w, viewport) });
   }

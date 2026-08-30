@@ -5,38 +5,43 @@ import {
   TOP_SPEED_RADIUS, CORNER_RADIUS, CORNER_THROTTLE_PCT,
 } from './utils/racerTour';
 import { TRACKS } from './utils/tracks';
-import {
-  createRaceState, stepCar, formatRaceTime, MAX_WALL_HITS_BEFORE_CRASH,
-} from './utils/physics';
+import DailyRacerScene from './DailyRacerScene';
+import { useRacerJoystick } from './useRacerJoystick';
+import { createRaceState, formatRaceTime, MAX_WALL_HITS_BEFORE_CRASH } from './utils/physics';
 import './css/DailyRacer.css';
 
 const TRACK = TRACKS[TOUR_TRACK_INDEX];
 
 /**
- * DailyRacerTutorial — one real lap, seen from above.
+ * The start gantry, permanently green.
  *
- * ── WHY OVERHEAD, WHEN THE GAME IS A CHASE CAMERA ───────────────────────────
+ * The real game runs a five-light sequence with a random hold, because that is
+ * a reaction test worth points. A tutorial that made somebody sit through it —
+ * and could fail them for a jump start — would be testing before it had
+ * taught, so the practice lap simply begins with the lights already out.
+ */
+const LIGHTS_OUT = { current: { lit: 5, out: true } };
+
+/**
+ * DailyRacerTutorial — three things nobody can see from inside the car, then a
+ * lap of the actual game.
  *
- * This is the one tutorial that deliberately shows the game from an angle the
- * game never uses, and it is the whole reason it teaches anything.
+ * ── THE PRACTICE IS THE REAL SCREEN ─────────────────────────────────────────
  *
- * What costs a new driver their first three attempts is the LINE — that flat
- * out the car's turning circle is more than twice as wide as the corner, so it
- * has to be slowed BEFORE the corner rather than in it. From inside the car you
- * cannot see the line you took; you see a wall arriving. From above you can
- * watch yourself run wide, and the lesson is obvious without anybody writing it
- * down.
+ * It was not, at first, and that is the note worth keeping. Version one drove a
+ * top-down SVG map with three tap buttons, reasoning that from above you can
+ * see the line you took. The owner played it and said it "is nothing like the
+ * actual game" — which was the correct verdict. It now renders DailyRacerScene
+ * with useRacerJoystick: the same chase camera, the same car, the same control.
  *
- * ── IT IS STILL THE REAL CAR ────────────────────────────────────────────────
+ * ── THE DIAGRAMS ARE STILL DIAGRAMS, AND THAT IS FINE ───────────────────────
  *
- * createRaceState, stepCar and the track come from the live game — same
- * understeer, same wall scrape, same checkpoints, same clock. Only the camera
- * is different. A tutorial with hand-written "physics" would teach a car that
- * does not exist, and the first real lap would undo all of it.
- *
- * It also means no Three.js: the racing game's 3D scene is 868kB of
- * react-three-fiber, and rendering a path from track.points as an SVG costs
- * nothing and shows more.
+ * The teaching scenes before the lap still draw a map and a pair of circles.
+ * That is not the same mistake: nobody mistakes a diagram of two turning
+ * circles for gameplay, and the circles make an argument the 3D view cannot —
+ * you genuinely cannot see, from behind the car, that its turning circle is
+ * more than twice the width of the corner ahead. What was wrong was the thing
+ * you PLAY being a different game.
  */
 export default function DailyRacerTutorial({ onClose }) {
   const [lap, setLap] = useState(null);
@@ -72,13 +77,14 @@ export default function DailyRacerTutorial({ onClose }) {
 }
 
 /**
- * The track drawn from its own centreline points.
+ * The track drawn from its own centreline points — a MAP, and nothing more.
  *
- * `slice` shows only part of it, for the corner illustration. `car` puts a dot
- * where the car is; `trail` draws where it has been, which is the entire point
- * of looking from above.
+ * It used to also plot the car and the line it had driven, because the
+ * practice lap was played on it. The lap is the real 3D scene now, so all that
+ * is left is the two jobs a map is actually good at: showing the shape of the
+ * circuit, and framing one corner (`slice`) for the turning-circle diagram.
  */
-function TrackMap({ slice, car, trail, height = 210 }) {
+function TrackMap({ slice, height = 210 }) {
   const pts = TRACK.points;
   const from = slice ? Math.floor(pts.length * slice[0]) : 0;
   const to = slice ? Math.floor(pts.length * slice[1]) : pts.length;
@@ -107,46 +113,11 @@ function TrackMap({ slice, car, trail, height = 210 }) {
         strokeWidth={TRACK.widths?.[from] ?? 15}
         strokeLinecap="round" strokeLinejoin="round"
       />
-      {/**
-        * ── EVERYTHING BELOW IS SIZED IN SCREEN PIXELS, NOT TRACK UNITS ───────
-        *
-        * The road above scales, because road width is a real distance the car
-        * is constrained by and it should shrink with the map. The car and its
-        * line are not distances — they are annotations, and they were sized in
-        * track units like everything else.
-        *
-        * Measured: the whole circuit is 831 units across, drawn into a 390px
-        * column. That is 0.31 px per unit, so the 2.6-unit car dot came out
-        * 0.8px across and the 1.6-unit racing line came out a 0.5px hairline.
-        * The scene's own instruction is "watch the green line: that is your
-        * racing line", and the green line was invisible.
-        *
-        * `vector-effect="non-scaling-stroke"` pins a stroke to screen pixels
-        * whatever the viewBox does. The car is a zero-length round-capped line
-        * for the same reason — `r` has no non-scaling equivalent, but a round
-        * cap on a point is a dot of exactly the stroke's width.
-        */}
       <polyline
         points={shown.map(map).join(' ')}
         fill="none" stroke="rgba(255,255,255,0.28)"
         strokeWidth="1" strokeDasharray="3 5" vectorEffect="non-scaling-stroke"
       />
-      {trail && trail.length > 1 && (
-        <polyline
-          points={trail.map(map).join(' ')}
-          fill="none" stroke="#4ade80" strokeWidth="3"
-          strokeLinecap="round" strokeLinejoin="round"
-          vectorEffect="non-scaling-stroke"
-        />
-      )}
-      {car && (
-        <line
-          x1={car.x - minX + pad} y1={car.z - minZ + pad}
-          x2={car.x - minX + pad} y2={car.z - minZ + pad}
-          stroke="#fbbf24" strokeWidth="10" strokeLinecap="round"
-          vectorEffect="non-scaling-stroke"
-        />
-      )}
     </svg>
   );
 }
@@ -235,219 +206,115 @@ function Art({ scene }) {
   );
 }
 
-/**
- * Starting and running a lap, OUTSIDE the component.
- *
- * Not a stylistic choice: `performance.now()` inside a component body is
- * `react-hooks` "Cannot call impure function during render", even when the only
- * caller is an onClick. The rule cannot tell an event handler from render, and
- * this repo's lint gate is a ratchet — so the loop lives out here, where it is
- * plainly not render code, rather than being silenced with a disable comment.
- */
-function beginLap() {
-  const rs = createRaceState(TRACK);
-  rs.phase = 'racing';
-  rs.startedAt = performance.now();
-  rs.throttle = 1;
-  return rs;
-}
-
-/** What the throttle drops to while Lift is held — the figure the corner scene
- *  told them they needed, so practising it is practising that sentence. */
-export const LIFT_THROTTLE = CORNER_THROTTLE_PCT / 100;
-
-function runLap({ rs, steerRef, throttleRef, onFrame, onFinish, setRaf }) {
-  let last = performance.now();
-  const frame = () => {
-    const now = performance.now();
-    // CLAMPED. A backgrounded tab hands back a dt of several seconds, and a
-    // single step that large teleports the car through a wall — the clamp is
-    // what stops "I switched apps" from ending the lap in a hedge.
-    const dt = Math.min(0.05, (now - last) / 1000);
-    last = now;
-    rs.steer = steerRef.current;
-    rs.throttle = throttleRef.current;
-    stepCar(rs, dt);
-    onFrame();
-
-    if (lapEnded(rs.phase, now - rs.startedAt)) {
-      onFinish({ timeMs: rs.timeMs, wallHits: rs.wallHits, crashed: rs.phase === 'crashed' });
-      return;
-    }
-    setRaf(requestAnimationFrame(frame));
-  };
-  return requestAnimationFrame(frame);
-}
 
 /**
- * ── A REAL LAP, DRIVEN WITH THE REAL PHYSICS ────────────────────────────────
+ * ── THE PRACTICE LAP IS THE ACTUAL GAME SCREEN ──────────────────────────────
  *
- * Deliberately NOT DailyRacerGame. That screen owns the 3D scene, the ghost
- * car, the daily track, the leaderboard write and the coin payout. What this
- * shares is stepCar — so the understeer, the wall scrape, the checkpoints and
- * the clock are all the ones that will decide the first real lap.
+ * It was not, and that is the note worth keeping. The first version drove a
+ * top-down SVG map with three tap buttons, on the reasoning that from above
+ * you can see the line you took and the 3D scene is 868kB of
+ * react-three-fiber.
+ * The owner played it and said it "is nothing like the actual game", which was
+ * exactly right: every other walkthrough in this app practises on the real
+ * thing — the real dealer, the real dictionary, the real board — and this one
+ * had swapped in a different game that happened to share a physics module.
  *
- * THREE BUTTONS, HELD DOWN, rather than a joystick. A thumb-stick needs to be
- * under a thumb on a real screen, and a tutorial that spends its practice lap
- * teaching somebody to find the joystick has taught them the wrong thing.
+ * So it renders DailyRacerScene, the same chase camera and car the game uses,
+ * driven by useRacerJoystick, the same control. Not a lookalike of either: the
+ * same components, so they cannot drift apart.
  *
- * ── LIFT IS NOT OPTIONAL, AND IT WAS MISSING ────────────────────────────────
+ * The bundle argument turned out to be backwards as well. DailyRacerGame
+ * imports DailyRacerScene at the top of the file, and the tutorial is only ever
+ * opened FROM that screen — so by the time anybody can reach this, three.js is
+ * already loaded. It costs nothing and it never was going to.
  *
- * This started as two buttons — left and right, with the throttle welded open,
- * on the theory that the car washing wide IS the lesson so the power should
- * stay on. Simulated, that is what a practice lap actually did: full throttle
- * down the opening straight, into the wall at the first hairpin at ~90, and
- * then PINNED there at 35 for the rest of the lap, the nearest track index
- * never advancing again.
- *
- * Which makes it the worst kind of tutorial. The scene immediately before this
- * one says, with a number taken from the physics, that getting down to roughly
- * half throttle BEFORE the corner is the whole skill — and then handed over a
- * car on which that skill was not expressible. Teaching something and then
- * withholding the control that practises it is the same failure as a test that
- * passes with the fix removed.
- *
- * So: left, LIFT, right. The lift drops to exactly the figure the previous
- * scene quoted.
+ * WHAT IS LEFT OUT is only what would make it count: no lights sequence, no
+ * ghost car, no leaderboard, no coins, no daily track. The lap starts in
+ * 'racing' immediately, and nothing is written anywhere.
  */
 function PracticeLap({ onDone, onSkip }) {
-  const rafRef = useRef(0);
-  const steerRef = useRef(0);
-  const throttleRef = useRef(1);
+  const wrapRef = useRef(null);
+  const joyBaseRef = useRef(null);
+  const joyKnobRef = useRef(null);
+  const rsRef = useRef(null);
   const doneRef = useRef(false);
-  const [phase, setPhase] = useState('ready');   // ready | racing | done
-  /**
-   * A SNAPSHOT PER FRAME, IN STATE — not the race state read out of a ref.
-   *
-   * The loop mutates one long-lived object sixty times a second, so the
-   * instinct is to keep it in a ref and read it while rendering. That is
-   * `react-hooks` "Cannot access refs during render", and the rule is right:
-   * a ref read during render is a value React has not been told changed, so
-   * what is on screen and what is in the ref can disagree.
-   *
-   * The loop copies out the three things the screen actually needs instead.
-   * It also removes the forced re-render this used to need, because the
-   * snapshot IS the re-render.
-   */
-  const [snap, setSnap] = useState(null);
+  if (rsRef.current == null) rsRef.current = createRaceState(TRACK);
 
-  useEffect(() => () => cancelAnimationFrame(rafRef.current), []);
+  const [hud, setHud] = useState({ speed: 0, hits: 0, ms: 0 });
+  const [started, setStarted] = useState(false);
+
+  useRacerJoystick({ active: started, wrapRef, rsRef, joyBaseRef, joyKnobRef });
+
+  /**
+   * A DISPLAY loop, and only a display loop.
+   *
+   * The scene owns the driving — ChaseRig calls stepCar from its own useFrame —
+   * so there is no second copy of the simulation here to drift from the game's.
+   * This reads the numbers out for the HUD and asks whether the lap is over,
+   * which is exactly what DailyRacerGame's own HUD state does.
+   */
+  useEffect(() => {
+    if (!started) return undefined;
+    let raf = 0;
+    const tick = () => {
+      const rs = rsRef.current;
+      if (rs) {
+        const ms = rs.startedAt ? performance.now() - rs.startedAt : 0;
+        setHud({ speed: Math.round(Math.abs(rs.car.speed)), hits: rs.wallHits, ms });
+        if (!doneRef.current && lapEnded(rs.phase, ms)) {
+          doneRef.current = true;
+          onDone({ timeMs: rs.timeMs, wallHits: rs.wallHits, crashed: rs.phase === 'crashed' });
+          return;
+        }
+      }
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [started, onDone]);
 
   const start = () => {
-    const rs = beginLap();
-    setPhase('racing');
-    rafRef.current = runLap({
-      rs,
-      steerRef,
-      throttleRef,
-      onFrame: () => setSnap({
-        car: { x: rs.car.x, z: rs.car.z },
-        speed: Math.round(Math.abs(rs.car.speed)),
-        lifting: rs.throttle < 1,
-        wallHits: rs.wallHits,
-        // Sliced so the array identity changes, which is what tells React the
-        // trail grew — mutating one in place would render the old line.
-        trail: rs.trajectory.slice(),
-      }),
-      onFinish: (result) => {
-        if (doneRef.current) return;
-        doneRef.current = true;
-        setPhase(result.crashed ? 'crashed' : 'done');
-        onDone(result);
-      },
-      setRaf: (id) => { rafRef.current = id; },
-    });
+    const rs = rsRef.current;
+    rs.startedAt = performance.now();
+    rs.phase = 'racing';
+    setStarted(true);
   };
 
   return (
     <div className="tut-wrap">
-      <div className="tut">
+      <div className="tut tut-full">
         <div className="tut-head">
-          {/* The scrape count is shown AS A LIMIT — "3/5" rather than "3" —
-              because a bare number does not tell anybody they are two away
-              from the run ending, which is the only reason to show it. */}
-          <span
-            className="tut-n"
-            style={snap && snap.wallHits >= FREE_HITS - 1 ? { color: '#f87171' } : undefined}
-          >
-            {phase === 'racing' && snap
-              ? `${snap.speed} · ${snap.wallHits}/${FREE_HITS} scrapes`
-              : 'Practice lap'}
+          <span className="tut-n" style={hud.hits >= FREE_HITS - 1 ? { color: '#f87171' } : undefined}>
+            {started ? `${hud.speed} km/h · ${hud.hits}/${FREE_HITS} damage` : 'Practice lap'}
           </span>
           <button className="tut-skip" onClick={onSkip}>Skip the lap</button>
         </div>
 
-        <TrackMap
-          car={snap?.car}
-          trail={snap?.trail?.length > 1 ? snap.trail : null}
-          height={240}
-        />
+        <div className="dr-canvas-wrap tut-canvas" ref={wrapRef}>
+          <DailyRacerScene
+            rsRef={rsRef}
+            track={TRACK}
+            lightsRef={LIGHTS_OUT}
+            ghostTrajectory={null}
+          />
+          <div className="dr-timer">{formatRaceTime(started ? hud.ms : 0)}</div>
+          <div className="dr-speed">{hud.speed} <span>km/h</span></div>
 
-        <div className="tut-body" style={{ minHeight: '2.4em' }}>
-          {phase === 'ready'
-            ? 'The throttle is on unless you hold LIFT. Steer with the arrows, and lift '
-              + 'BEFORE the corners rather than in them.'
-            : phase === 'crashed'
-              ? `That was ${MAX_WALL_HITS_BEFORE_CRASH} walls — the car is broken and the lap is over.`
-              : phase === 'done'
-                ? 'Lap done.'
-                : `Hold LIFT before a corner — it drops you to ${CORNER_THROTTLE_PCT}%, which is `
-              + 'what fits. Watch the green line: that is your racing line.'}
-        </div>
-
-        {phase === 'ready' && (
-          <button className="golf-btn primary tut-go" onClick={start}>Go</button>
-        )}
-
-        {/**
-         * THE HANDLERS ARE WRITTEN OUT ON EACH BUTTON, four times over,
-         * rather than produced by a `hold(ref, on, off)` helper.
-         *
-         * The helper is the obvious way to write this and it is a lint
-         * error: `react-hooks/refs` reports "passing a ref to a function may
-         * read its value during render" for `hold(steerRef, ...)`, and
-         * hiding the ref behind a setter closure does not help — the rule
-         * follows the closure. It cannot tell a helper that only ever WRITES
-         * from an event apart from one that reads during render, and this
-         * repo's lint gate is a ratchet, so the repetition is the price of
-         * not adding a disable comment.
-         */}
-        {phase === 'racing' && (
-          <div className="tut-choices">
-            <button
-              className="tut-choice" style={{ fontSize: '1.4rem' }}
-              aria-label="Steer left"
-              onPointerDown={(e) => { e.preventDefault(); steerRef.current = -1; }}
-              onPointerUp={() => { steerRef.current = 0; }}
-              onPointerLeave={() => { steerRef.current = 0; }}
-              onPointerCancel={() => { steerRef.current = 0; }}
-            >◀</button>
-            <button
-              className="tut-choice"
-              style={{
-                fontWeight: 900,
-                // Lit while it is doing something, because a held button that
-                // looks identical held and released teaches nothing about what
-                // it did to the car.
-                color: snap?.lifting ? '#4ade80' : undefined,
-              }}
-              onPointerDown={(e) => { e.preventDefault(); throttleRef.current = LIFT_THROTTLE; }}
-              onPointerUp={() => { throttleRef.current = 1; }}
-              onPointerLeave={() => { throttleRef.current = 1; }}
-              onPointerCancel={() => { throttleRef.current = 1; }}
-            >
-              LIFT
-            </button>
-            <button
-              className="tut-choice" style={{ fontSize: '1.4rem' }}
-              aria-label="Steer right"
-              onPointerDown={(e) => { e.preventDefault(); steerRef.current = 1; }}
-              onPointerUp={() => { steerRef.current = 0; }}
-              onPointerLeave={() => { steerRef.current = 0; }}
-              onPointerCancel={() => { steerRef.current = 0; }}
-            >▶</button>
+          {/* The same drag-anywhere stick as the game, from the same hook. */}
+          <div className="dr-joystick" ref={joyBaseRef}>
+            <div className="dr-joy-knob" ref={joyKnobRef} />
           </div>
-        )}
+
+          {!started && (
+            <div className="tut-overlay">
+              <button className="golf-btn primary tut-go" onClick={start}>Go</button>
+              <div className="tut-overlay-note">
+                Drag anywhere: up to accelerate, sideways to steer, down to brake.
+                Ease off before the corners.
+              </div>
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );

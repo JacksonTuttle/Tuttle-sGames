@@ -60,6 +60,9 @@ const WIDTH = 500;
 const SCENES = [
   { id: 'golf', file: 'golf', h: 620, wait: 15000, alt: '3D mini golf — a par 4 with a dogleg, bunker and trees' },
   { id: 'racer', file: 'racer', h: 620, wait: 9000, alt: 'Daily Racer — the start line under the gantry' },
+  { id: 'racertut', file: 'racer-tutorial', h: 760, wait: 14000,
+    go: 'How do I go faster?|What if I hit the wall?|Let me drive|Go',
+    alt: "Daily Racer's walkthrough — the practice lap, which is the real racing screen" },
   { id: 'grandprix', file: 'grandprix', h: 760, wait: 16000, go: 'Start', alt: 'Grand Prix — four cars on the grid with live standings' },
   { id: 'wordhunt', file: 'wordhunt', h: 760, wait: 11000, go: 'Play for Fun', alt: 'Word Hunt — the letter grid' },
   { id: 'cardgolf', file: 'cardgolf', h: 760, wait: 15000, go: 'Start Game', alt: 'Card Golf — a dealt table against an AI' },

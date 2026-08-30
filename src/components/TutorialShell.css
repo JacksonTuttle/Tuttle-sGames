@@ -133,3 +133,60 @@
   border-color: #4ade80;
   background: rgba(74, 222, 128, 0.18);
 }
+
+/* ── A SCENE THAT IS THE GAME SCREEN, NOT A CARD ─────────────────────────────
+ *
+ * Used by the Daily Racer walkthrough, whose practice lap renders the real 3D
+ * scene. A 3D chase camera squeezed into a 520px centred card with a margin
+ * round it is a picture of the game rather than the game — and "it looks
+ * nothing like the real thing" is precisely the report this was written to
+ * answer. So the shell gets out of the way: full height, no max-width, and the
+ * canvas takes everything the header does not.
+ *
+ * `.tut-wrap` scrolls by default, which would let a full-height child bounce
+ * on a phone; `.tut-full` pins it instead.
+ */
+.tut.tut-full {
+  /* `.tut-wrap` is fixed at inset:0, so 100% here IS the viewport.
+     Note for anyone screenshotting this: scripts/shots.mjs cannot be used to
+     compare layout variants of a 3D scene. Under --virtual-time-budget the
+     WebGL context comes up only some of the time — the same commit shot three
+     times running gave a rendered canvas, a blank one, and a blank one. A
+     blank shot here says nothing about the CSS, and one round was lost
+     concluding otherwise. Check the canvas against the plain `racer` scene,
+     which fails the same way for the same reason. */
+  max-width: none;
+  height: 100%;
+  margin: 0;
+  gap: 8px;
+  padding: 8px 10px 0;
+  overflow: hidden;
+}
+.tut-full .tut-canvas {
+  flex: 1;
+  min-height: 0;
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+/* The pre-lap panel: sits over the canvas so the track is already visible
+   behind it, rather than making people press Go at an empty screen. */
+.tut-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 20px;
+  text-align: center;
+  background: rgba(4, 12, 20, 0.55);
+  z-index: 14;
+}
+.tut-overlay-note {
+  font-size: 0.82rem;
+  max-width: 300px;
+  color: rgba(255, 255, 255, 0.88);
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.8);
+}

@@ -696,6 +696,49 @@ describe('the Daily Racer walkthrough', () => {
     expect(RC.lapEnded('racing', RC.LAP_LIMIT_MS + 1)).toBe(true);
   });
 
+  it('THE PRACTICE LAP IS THE GAME SCREEN, NOT A LOOKALIKE', () => {
+    /**
+     * The one this walkthrough actually failed on, reported by the person
+     * playing it: "the racing tutorial is nothing like the actual game."
+     *
+     * It was true. The real thing is a chase camera behind the car and a
+     * drag-anywhere analogue joystick; the practice lap was a top-down SVG map
+     * with three tap buttons. Every other walkthrough here practises on the
+     * real thing — the real dealer, the real dictionary, the real board — and
+     * this one had substituted a different game that shared a physics module,
+     * which is a distinction only somebody reading the source would make.
+     *
+     * Checked by reading the imports rather than by rendering, because the
+     * failure is architectural: the moment somebody reimplements the camera or
+     * the controls "just for the tutorial", it is a lookalike again, and it
+     * will still render and still look deliberate.
+     */
+    const src = fs.readFileSync('src/pages/games/dailyRacer/DailyRacerTutorial.jsx', 'utf8');
+    expect(src.includes("from './DailyRacerScene'"),
+      'the practice lap does not render the real scene').toBe(true);
+    expect(src.includes("from './useRacerJoystick'"),
+      'the practice lap does not use the real controls').toBe(true);
+
+    // And the game has to be on the same control, or "the same" is a lie.
+    const game = fs.readFileSync('src/pages/games/dailyRacer/DailyRacerGame.jsx', 'utf8');
+    expect(game.includes("from './useRacerJoystick'"),
+      'the game stopped using the shared joystick, so the tutorial now teaches '
+      + 'controls the game does not have').toBe(true);
+
+    /**
+     * AND THERE IS ONLY ONE COPY OF THE INPUT MATHS. Both files importing the
+     * hook proves nothing if one of them also hand-rolls a pointer handler
+     * beside it — which is exactly how the two drifted the first time.
+     */
+    for (const [name, text] of [['tutorial', src], ['game', game]]) {
+      expect(text.includes("addEventListener('pointerdown'"),
+        `${name} wires its own driving pointer handler beside the shared hook`).toBe(false);
+      expect(text.includes('JOY_R'),
+        `${name} does its own stick maths instead of leaving it to useRacerJoystick`)
+        .toBe(false);
+    }
+  });
+
   it('both new walkthroughs gate their practice scene', () => {
     for (const [name, mod, key] of [
       ['word hunt', WH, 'traced'], ['daily racer', RC, 'driven'],

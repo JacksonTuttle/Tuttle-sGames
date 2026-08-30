@@ -136,6 +136,30 @@
     // "not on this screen" while sitting on the Games tab.
     if (!out && settleTicks-- > 0) return setTimeout(tick, 100);
 
+    /**
+     * A CRASHED SCREEN IS A FAILURE, NOT A TIDY LAYOUT.
+     *
+     * This asked whether anything overflows and nothing else, so when the
+     * racing screen began throwing on first render — a hook declared below the
+     * dependency array that named it — all 14 screens still came back "nothing
+     * off the side" and the run was green. An error page does not overflow
+     * anything. The crash was caught by a phone-diff screenshot instead, which
+     * is luck rather than a process.
+     *
+     * ErrorBoundary's heading is the marker: it renders for any screen that
+     * throws, and nothing else in the app uses that sentence.
+     */
+    if ((d.body.textContent || '').indexOf('That screen fell over') !== -1) {
+      var why = '';
+      var nodes = d.querySelectorAll('code, pre, .eb-detail, p');
+      for (var i = 0; i < nodes.length; i++) {
+        var t = (nodes[i].textContent || '').trim();
+        if (t && t.length < 200 && t.indexOf('fell over') === -1
+            && t.indexOf('written down') === -1) { why = t; break; }
+      }
+      return done({ route: route, ok: false, error: 'the screen threw: ' + why, errors: errors });
+    }
+
     try {
       const de = d.documentElement;
 

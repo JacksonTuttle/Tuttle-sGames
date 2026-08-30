@@ -7,6 +7,7 @@ import {
   MAX_DRAG_3D, BALL_W, wx, wz, wh, xw, zw, segElevAt,
 } from './scene/constants';
 import { meterProfile, meterNeedlePos, meterResult } from './utils/physics';
+import { meterGradient } from './utils/meterLook';
 import { Platform } from './scene/Platform';
 import { WaterAnimator, WaterHazard, getOceanTex } from './scene/water';
 import { IslandDecor, GrassField } from './scene/decor';
@@ -737,13 +738,10 @@ function SceneContent({
       const profile = meterProfile(gs.club, powerRef.current, gs.strokes);
       meterPhaseRef.current = (meterPhaseRef.current + profile.speed * dt) % 1;
       if (meterTrackRef?.current) {
-        const g = 50 * profile.green, y = 50 * profile.yellow, o = 50 * profile.orange;
-        const bg =
-          `linear-gradient(90deg,`
-          + ` #ef4444 0%, #ef4444 ${(50 - o).toFixed(1)}%, #f97316 ${(50 - o).toFixed(1)}%, #f97316 ${(50 - y).toFixed(1)}%,`
-          + ` #facc15 ${(50 - y).toFixed(1)}%, #facc15 ${(50 - g).toFixed(1)}%, #4ade80 ${(50 - g).toFixed(1)}%, #4ade80 ${(50 + g).toFixed(1)}%,`
-          + ` #facc15 ${(50 + g).toFixed(1)}%, #facc15 ${(50 + y).toFixed(1)}%, #f97316 ${(50 + y).toFixed(1)}%, #f97316 ${(50 + o).toFixed(1)}%,`
-          + ` #ef4444 ${(50 + o).toFixed(1)}%, #ef4444 100%)`;
+        // Built by utils/meterLook.js, which the walkthrough draws its meter
+        // from too — one definition of the bands, so a tutorial cannot teach a
+        // sweet spot the physics does not use.
+        const bg = meterGradient(profile);
         if (bg !== meterBgRef.current) {
           meterTrackRef.current.style.background = bg;
           meterBgRef.current = bg;

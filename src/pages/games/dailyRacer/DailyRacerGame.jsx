@@ -31,6 +31,7 @@ import { TRACKS } from './utils/tracks';
 import { createRaceState, formatRaceTime, MAX_SPEED, sectorDurations } from './utils/physics';
 import { reportRacerRun } from '../../../utils/daily/challengeHooks';
 import DailyRacerScene from './DailyRacerScene';
+import { useRacerJoystick } from './useRacerJoystick';
 import LoadingDots from '../../../components/LoadingDots';
 import RacerLeaderboard, { CommentBox } from './components/RacerLeaderboard';
 import DailyRacerRules from './DailyRacerRules';
@@ -110,7 +111,6 @@ export default function DailyRacerGame() {
   const [finishAheadMsg, setFinishAheadMsg] = useState(false);
   const [lbError, setLbError] = useState(false);
   const [shareToast, setShareToast] = useState(false);
-  const joyValidRef = useRef(false);
   const [submitState, setSubmitState] = useState('idle'); // idle|saving|saved|error
   const isPracticeRef = useRef(false);
   const raceTrackRef = useRef(null);
@@ -237,6 +237,26 @@ export default function DailyRacerGame() {
     countdownTimersRef.current = [];
   };
 
+  // ── JOYSTICK ───────────────────────────────────────────────────────────────
+  // Lives in useRacerJoystick so the walkthrough drives with the SAME control
+  // rather than a lookalike — see the note in that file.
+  //
+  // DECLARED ABOVE startRun ON PURPOSE. startRun closes over joystickIsHeld and
+  // lists it in its dependency array, and a dependency array is evaluated where
+  // it is written — so with this left further down the component, where the old
+  // inline joystick effect used to live, the racing screen threw "Cannot access
+  // 'joystickIsHeld' before initialization" on first render and the whole route
+  // rendered the error boundary instead of the game.
+  //
+  // Nothing caught it but a picture. The unit suite never renders this screen,
+  // lint had no opinion, and it does not reproduce until the module is bundled
+  // — it was found by the phone-diff screenshot coming back as the crash page.
+  const joyBaseRef = useRef(null);
+  const joyKnobRef = useRef(null);
+  const joystickIsHeld = useRacerJoystick({
+    active: bootState === 'racing', wrapRef, rsRef, joyBaseRef, joyKnobRef,
+  });
+
   const startRun = useCallback((runTrack, practice) => {
     clearCountdownTimers();
     isPracticeRef.current = practice;
@@ -285,10 +305,10 @@ export default function DailyRacerGame() {
     countdownTimersRef.current.push(setTimeout(() => {
       lightsRef.current = { lit: 5, out: true };
       // Anyone holding early gets NOTHING — inputs are wiped and a fresh
-      // press is required (joyValidRef only arms on a post-lights pointerdown)
+      // press is required (the stick only arms on a post-lights pointerdown)
       rsRef.current.throttle = 0;
       rsRef.current.steer = 0;
-      if (joyOriginRef.current) {
+      if (joystickIsHeld()) {
         setJumpMsg(true);
         setTimeout(() => setJumpMsg(false), 2400);
       }
@@ -297,7 +317,7 @@ export default function DailyRacerGame() {
       setRunPhase('racing');
       playRaceGo();
     }, 600 + 5 * LIGHT_INTERVAL_MS + holdMs));
-  }, [ghost]);
+  }, [ghost, joystickIsHeld]);
 
   const retryAvailable = retryState.inventory.includes('retry_daily_racer')
     && retryState.lastRacerRetryDate !== dateStr.current;
@@ -514,86 +534,6 @@ export default function DailyRacerGame() {
     }
   }, [user, myPhotoURL, leaderboard, bestEntries, mergeBestSectors]);
 
-  // ── JOYSTICK (drag anywhere: up = gas, down = brake/reverse, x = steer) ────
-  const joyBaseRef = useRef(null);
-  const joyKnobRef = useRef(null);
-  const joyOriginRef = useRef(null);
-  const JOY_R = 58;
-
-  useEffect(() => {
-    if (bootState !== 'racing') return;
-    const el = wrapRef.current;
-    if (!el) return;
-
-    const apply = (dx, dy) => {
-      const len = Math.hypot(dx, dy);
-      const k = len > JOY_R ? JOY_R / len : 1;
-      const cx = dx * k, cy = dy * k;
-      if (joyKnobRef.current) joyKnobRef.current.style.transform = `translate(${cx}px, ${cy}px)`;
-      if (rsRef.current && joyValidRef.current) {
-        rsRef.current.steer = Math.max(-1, Math.min(1, cx / JOY_R));
-        rsRef.current.throttle = Math.max(-1, Math.min(1, -cy / JOY_R));
-      }
-    };
-    const down = (e) => {
-      const x = e.clientX, y = e.clientY;
-      joyOriginRef.current = { x, y };
-      // Presses made before lights-out never count — release and press again
-      joyValidRef.current = rsRef.current?.phase === 'racing' || rsRef.current?.phase === 'finished';
-      if (joyBaseRef.current) {
-        joyBaseRef.current.style.display = 'flex';
-        joyBaseRef.current.style.left = `${x}px`;
-        joyBaseRef.current.style.top = `${y}px`;
-      }
-      apply(0, 0);
-    };
-    const move = (e) => {
-      const o = joyOriginRef.current;
-      if (!o) return;
-      apply(e.clientX - o.x, e.clientY - o.y);
-    };
-    const up = () => {
-      joyOriginRef.current = null;
-      joyValidRef.current = false;
-      if (joyBaseRef.current) joyBaseRef.current.style.display = 'none';
-      if (rsRef.current) { rsRef.current.steer = 0; rsRef.current.throttle = 0; }
-    };
-
-    el.addEventListener('pointerdown', down);
-    window.addEventListener('pointermove', move);
-    window.addEventListener('pointerup', up);
-    window.addEventListener('pointercancel', up);
-
-    // Desktop keys as a bonus
-    const keys = { l: false, r: false, u: false, d: false };
-    const earlyKeys = new Set();
-    const key = (e, on) => {
-      if (on && rsRef.current?.phase !== 'racing') { earlyKeys.add(e.code); return; }
-      if (on && earlyKeys.has(e.code)) return;     // held through the lights
-      if (!on) earlyKeys.delete(e.code);
-      if (e.code === 'ArrowUp' || e.code === 'KeyW') keys.u = on;
-      if (e.code === 'ArrowDown' || e.code === 'KeyS') keys.d = on;
-      if (e.code === 'ArrowLeft' || e.code === 'KeyA') keys.l = on;
-      if (e.code === 'ArrowRight' || e.code === 'KeyD') keys.r = on;
-      if (rsRef.current) {
-        rsRef.current.throttle = (keys.u ? 1 : 0) - (keys.d ? 1 : 0);
-        rsRef.current.steer = (keys.r ? 1 : 0) - (keys.l ? 1 : 0);
-      }
-    };
-    const kd = (e) => key(e, true);
-    const ku = (e) => key(e, false);
-    window.addEventListener('keydown', kd);
-    window.addEventListener('keyup', ku);
-
-    return () => {
-      el.removeEventListener('pointerdown', down);
-      window.removeEventListener('pointermove', move);
-      window.removeEventListener('pointerup', up);
-      window.removeEventListener('pointercancel', up);
-      window.removeEventListener('keydown', kd);
-      window.removeEventListener('keyup', ku);
-    };
-  }, [bootState]);
 
   // ── ADMIN ──────────────────────────────────────────────────────────────────
   const doAdminResetTimes = useCallback(async () => {
