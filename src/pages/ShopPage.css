@@ -24,6 +24,21 @@
     align-items: start;
   }
   .shop-section-label { grid-column: 1 / -1; }
+
+  /**
+   * THE CATEGORY HEADER SPANS THE ROW, and this is the whole desktop bug.
+   *
+   * .shop-group becomes a four-column grid here, and the header was just
+   * another grid ITEM — so a COLLAPSED category sat in column one and left
+   * three columns of nothing beside it. With every category shut, the shop
+   * was a narrow strip of headers down the left of a 1,400px page and an
+   * empty right half: the first thing reported about the desktop view.
+   *
+   * Spanning it makes a closed category a full-width bar and an open one a
+   * bar with its items gridded underneath, which is what it always looked
+   * like it was meant to be.
+   */
+  .shop-section-toggle { grid-column: 1 / -1; }
 }
 .shop-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
 .shop-header h1 { font-size: 1.35rem; margin: 0; }
