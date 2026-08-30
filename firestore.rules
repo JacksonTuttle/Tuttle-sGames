@@ -3205,6 +3205,74 @@ service cloud.firestore {
      * throwing sixty times a second, writing thousands of identical lines a
      * minute because of the very bug the log exists to report.
      */
+    /**
+     * ── HOW FAST THE APP ACTUALLY IS, ON REAL PHONES ──────────────────────
+     *
+     * perf-budget.mjs gates what a launch COSTS in bytes, which is the thing a
+     * change controls. It cannot say whether the app is fast for the people
+     * playing it: a build can be well under budget and still take eight
+     * seconds on an old phone on one bar, and nothing here would ever know.
+     * Same blind spot the error log closed, for a different kind of fault.
+     *
+     * ── THE BOUND IS THE DOCUMENT ID ──────────────────────────────────────
+     *
+     * `{uid}_{YYYY-MM-DD}`, enforced below, so a player has at most one of
+     * these per day however many times they open the app. A collection that
+     * grew once per page view would be a bill and a junk pile the first time
+     * somebody left a tab reloading — and a rate limit would be the wrong
+     * shape, because the honest behaviour here IS to write on every session.
+     * Bounded, not checked, like everything else that writes in this app.
+     *
+     * UPDATE IS ALLOWED, unlike clientErrors, and that is the point rather
+     * than an oversight: each session merges its numbers into the day's
+     * document, keeping the worst reading and a running total. A crash report
+     * that can be edited is a note; a daily measurement that cannot be added
+     * to is one session a day.
+     *
+     * READ IS ADMIN-ONLY. Nothing here is sensitive on its own, but it is a
+     * per-player record of when somebody was using the app, and that is not a
+     * thing other players get to enumerate.
+     */
+    match /perfSamples/{sampleId} {
+      allow read, delete: if isAdminEmail();
+
+      allow create, update: if request.auth != null && !isGuest()
+        && request.resource.data.get('uid', '') == request.auth.uid
+        // The id IS the bound, so it has to be the id the client claims.
+        && sampleId == request.auth.uid + '_' + request.resource.data.get('day', '')
+        && request.resource.data.get('day', '').size() == 10
+        && request.resource.data.get('at', timestamp.date(1970, 1, 1)) == request.time
+        && request.resource.data.get('route', '').size() <= 120
+        && request.resource.data.get('version', '').size() <= 24
+        // A count that can be set to anything makes every average meaningless,
+        // and it is the one field an average divides BY. 500 sessions in a day
+        // is already far more than anybody plays.
+        && request.resource.data.get('n', 0) is int
+        && request.resource.data.get('n', 0) > 0
+        && request.resource.data.get('n', 0) <= 500
+        // No sample may be a number that is not a measurement. MAX_PLAUSIBLE_MS
+        // in perfSample.js rejects these client-side; this is the half that
+        // holds when the client is not ours. The sums are allowed to be larger
+        // because they accumulate across a day's sessions.
+        && perfMetricsSane();
+
+      function perfMetricsSane() {
+        return perfMax('lcp') && perfMax('ttfb')
+          && perfMax('slowestTap') && perfMax('clsx1000');
+      }
+      function perfMax(key) {
+        return request.resource.data.get(key + 'Max', 0) is int
+          && request.resource.data.get(key + 'Max', 0) >= 0
+          && request.resource.data.get(key + 'Max', 0) <= 120000
+          && request.resource.data.get(key + 'Sum', 0) is int
+          && request.resource.data.get(key + 'Sum', 0) >= 0
+          && request.resource.data.get(key + 'Sum', 0) <= 60000000
+          && request.resource.data.get(key + 'N', 0) is int
+          && request.resource.data.get(key + 'N', 0) >= 0
+          && request.resource.data.get(key + 'N', 0) <= 500;
+      }
+    }
+
     match /clientErrors/{errorId} {
       allow read: if isAdminEmail();
 

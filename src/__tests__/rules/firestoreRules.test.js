@@ -4800,21 +4800,50 @@ describe('the second sweep', () => {
      * whole describe block about day rollover, and the day it used was not the
      * day the app uses.
      */
+    /**
+     * ── THIS TEST USED TO GO RED EVERY CENTRAL EVENING ───────────────────────
+     *
+     * The version below this comment built its "yesterday" from
+     * `Math.min(startOfUtcDay, Date.now() - 60_000)` and then rolled to the day
+     * AFTER it. Between 00:00 and roughly 05:00 UTC — which is Central evening,
+     * a perfectly ordinary time to push — that min() picks "a minute ago",
+     * whose Central day is TODAY, so the test asked to roll to TOMORROW. Rule
+     * line ~1320 refuses a chDate later than the Central day, correctly, and the
+     * suite went red for a reason that had nothing to do with anything anybody
+     * had changed. A CI that is red five hours out of twenty-four is a CI whose
+     * red means nothing, which is worse than not having it.
+     *
+     * ── AND THE SCENARIO GENUINELY CANNOT EXIST IN THAT WINDOW ───────────────
+     *
+     * The regression needs a claim that is YESTERDAY in Central and TODAY in
+     * UTC. Central is five hours behind, so the instants that satisfy both are
+     * 00:00–05:00 UTC — and to have already PASSED, "now" has to be later than
+     * that. At 19:00 Central there is no such instant, so no fixture can
+     * construct one; the bug it is about cannot happen at that hour either.
+     *
+     * So the rollover itself is asserted at every hour, because that must always
+     * work, and the UTC-versus-Central discrimination is asserted only when the
+     * clock can produce it — and says out loud when it cannot, rather than
+     * quietly passing and looking like proof.
+     *
+     * THE GUARD IS STILL COVERED AT EVERY HOUR, and that was checked rather than
+     * hoped: putting the bug back (centralDayStr counting in UTC again) at 00:30
+     * UTC, when this test cannot discriminate, still fails "REFUSES TOMORROW,
+     * even while UTC has already got there" below. So the five hours this one
+     * cannot prove anything are not five hours of no coverage.
+     */
     it('ROLLS OVER THE MORNING AFTER AN EVENING CLAIM', async () => {
-      // An instant early in TODAY's UTC day, which is the previous evening in
-      // Central. Pinned to 00:30 UTC rather than an offset from now, so the
-      // scenario is the same one whatever hour CI happens to run at; if that is
-      // still ahead of the clock (a run in the first half-hour of the UTC day)
-      // a minute ago is early enough to be in the same window.
-      const startOfUtcDay = new Date().setUTCHours(0, 30, 0, 0);
-      const claimedAt = new Date(Math.min(startOfUtcDay, Date.now() - 60_000));
-
-      // Both dates are derived from that same instant rather than from `now`,
-      // so `before` really is the Central day the claim happened on and `after`
-      // really is the one after it — the write the app makes at breakfast.
       const central = (d) => d.toLocaleDateString('en-CA', { timeZone: 'America/Chicago' });
-      const nextDay = (s) => new Date(Date.parse(`${s}T12:00:00Z`) + 86400000)
-        .toISOString().slice(0, 10);
+      const today = central(new Date());
+
+      // The evening claim: the latest instant that is still the PREVIOUS Central
+      // day. Found by stepping back an hour at a time rather than by doing
+      // offset arithmetic, because the offset is -5 or -6 depending on daylight
+      // saving and a fixture that is wrong twice a year is worse than a loop.
+      let claimedAt = new Date();
+      while (central(claimedAt) === today) {
+        claimedAt = new Date(claimedAt.getTime() - 3600000);
+      }
       const claimDay = central(claimedAt);
 
       await seed('users', PLAYER, {
@@ -4822,10 +4851,28 @@ describe('the second sweep', () => {
         chProg: { x: 1 }, chLastClaimAt: claimedAt,
       });
 
+      // The write the app makes at breakfast. Rolling to TODAY's Central day is
+      // the only roll a real client ever performs, and it must always be
+      // allowed whatever hour the suite runs at.
       expect(
-        await attempt(as(PLAYER), 'users', PLAYER, roll(nextDay(claimDay))),
+        await attempt(as(PLAYER), 'users', PLAYER, roll(today)),
         'the day moved on in Central but the guard was still counting in UTC',
       ).toBe('allowed');
+
+      // What makes the assertion above discriminating rather than decorative:
+      // the seeded claim has to be a DIFFERENT Central day and the SAME UTC day
+      // as the rollover. When the clock cannot produce that, say so — a passing
+      // test that could not have failed is the thing this repo keeps having to
+      // delete.
+      const utcDay = (d) => new Date(d).toISOString().slice(0, 10);
+      const discriminating = claimDay !== today && utcDay(claimedAt) === utcDay(Date.now());
+      if (!discriminating) {
+        expect(claimDay, 'the fixture stopped being the previous Central day')
+          .not.toBe(today);
+        console.log('  note: run at %sZ — the UTC/Central collision this test is '
+          + 'about cannot exist at this hour, so only the rollover itself is proved.',
+        new Date().toISOString().slice(11, 16));
+      }
     });
 
     it('STILL REFUSES A RE-ROLL LATER THE SAME CENTRAL EVENING', async () => {
@@ -5257,5 +5304,110 @@ describe('photoReports', () => {
     } catch {
       expect.unreachable('an admin could not clear a report');
     }
+  });
+});
+
+
+/**
+ * ── PERFORMANCE SAMPLES ─────────────────────────────────────────────────────
+ *
+ * How fast the app actually is on real phones, which perf-budget.mjs cannot
+ * say: it gates the BYTES a launch costs, and a build well under budget can
+ * still take eight seconds on an old phone on one bar.
+ *
+ * What these protect is the bound. This is a collection every signed-in player
+ * writes to on every session, which is the shape that becomes a bill and a junk
+ * pile the first time somebody leaves a tab reloading. The bound is the
+ * document id — one per player per day — and an average is only worth reading
+ * if the count it divides by cannot be set to anything.
+ */
+describe('perfSamples', () => {
+  const DAY = '2026-08-30';
+  const idFor = (uid, day) => `${uid}_${day}`;
+  const sample = (over = {}) => ({
+    uid: PLAYER, day: DAY, version: '2.75.0.0', route: '/home', n: 1,
+    lcpMax: 1800, lcpSum: 1800, lcpN: 1,
+    at: serverTimestamp(), ...over,
+  });
+  const asGuest = (uid) => env.authenticatedContext(uid, {
+    email: `${uid}@example.com`,
+    firebase: { sign_in_provider: 'anonymous' },
+  }).firestore();
+  const put = async (db, id, data) => {
+    try { await setDoc(doc(db, 'perfSamples', id), data); return 'allowed'; }
+    catch { return 'denied'; }
+  };
+
+  it('lets a player record their own session', async () => {
+    expect(await put(as(PLAYER), idFor(PLAYER, DAY), sample()),
+      'the monitor cannot write anything at all').toBe('allowed');
+  });
+
+  it('THE ID IS THE BOUND, so it has to match the sender and the day', async () => {
+    // One document per player per day is the only thing stopping this
+    // collection growing once per page view. If the client picks the id, that
+    // bound does not exist — a tab reloading in a loop writes for ever.
+    expect(await put(as(PLAYER), 'whatever-i-like', sample()),
+      'a player can choose the id, so the per-day bound does not exist')
+      .toBe('denied');
+    expect(await put(as(PLAYER), idFor(PLAYER, '2026-08-31'), sample()),
+      'the id and the day it claims can disagree').toBe('denied');
+    expect(await put(as(PLAYER), idFor(OTHER, DAY), sample({ uid: OTHER })),
+      'a player can write a sample for somebody else').toBe('denied');
+  });
+
+  it('REFUSES A COUNT THAT WOULD MAKE EVERY AVERAGE A LIE', async () => {
+    // `n` is what the panel divides by. Left unbounded, one write makes every
+    // typical figure in the panel meaningless — and a wrong number that looks
+    // fine is worse than a missing one.
+    expect(await put(as(PLAYER), idFor(PLAYER, DAY), sample({ n: 0 }))).toBe('denied');
+    expect(await put(as(PLAYER), idFor(PLAYER, DAY), sample({ n: -5 }))).toBe('denied');
+    expect(await put(as(PLAYER), idFor(PLAYER, DAY), sample({ n: 100000 }))).toBe('denied');
+  });
+
+  it('REFUSES A TIMING THAT IS NOT A MEASUREMENT', async () => {
+    // The client rejects these too (MAX_PLAUSIBLE_MS), which is the half that
+    // holds when the client is ours. This is the half that holds when it isn't.
+    expect(await put(as(PLAYER), idFor(PLAYER, DAY), sample({ lcpMax: 999999999 })),
+      'one absurd reading can dominate every chart in the panel').toBe('denied');
+    expect(await put(as(PLAYER), idFor(PLAYER, DAY), sample({ lcpMax: -1 }))).toBe('denied');
+    expect(await put(as(PLAYER), idFor(PLAYER, DAY), sample({ slowestTap: 5, slowestTapMax: 999999 })))
+      .toBe('denied');
+  });
+
+  it('and a backdated sample, so a build cannot be blamed for another one', async () => {
+    expect(await put(as(PLAYER), idFor(PLAYER, DAY),
+      sample({ at: new Date(Date.now() - 86400000) }))).toBe('denied');
+  });
+
+  it('REFUSES A GUEST, whose uid is new every session', async () => {
+    // Keyed by uid, and an anonymous session gets a fresh one each time — so
+    // every guest visit would create a document nothing ever writes to again,
+    // which is the unbounded collection the id bound exists to prevent.
+    expect(await put(asGuest(PLAYER), idFor(PLAYER, DAY), sample())).toBe('denied');
+  });
+
+  it('LETS THE DAY BE ADDED TO, unlike a crash report', async () => {
+    // Deliberately different from clientErrors, which is write-once. Each
+    // session merges into the day's document; a daily measurement that cannot
+    // be updated is one session a day.
+    await put(as(PLAYER), idFor(PLAYER, DAY), sample());
+    expect(await put(as(PLAYER), idFor(PLAYER, DAY),
+      sample({ n: 2, lcpMax: 2400, lcpSum: 4200, lcpN: 2 })),
+      'a second session of the day could not be recorded').toBe('allowed');
+  });
+
+  it('ONLY AN ADMIN READS THEM', async () => {
+    // Not sensitive on its own, but it is a per-player record of when somebody
+    // was using the app, and that is not for other players to enumerate.
+    await seed('perfSamples', idFor(PLAYER, DAY), sample({ at: null }));
+    const canRead = async (db) => {
+      try { await getDoc(doc(db, 'perfSamples', idFor(PLAYER, DAY))); return 'allowed'; }
+      catch { return 'denied'; }
+    };
+    expect(await canRead(as(OTHER))).toBe('denied');
+    expect(await canRead(as(PLAYER)), 'a player can enumerate their own usage log')
+      .toBe('denied');
+    expect(await canRead(as('admin', ADMIN_EMAIL))).toBe('allowed');
   });
 });

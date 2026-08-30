@@ -19,6 +19,7 @@ import UpdateBanner from "./components/UpdateBanner";
 import LoadingDots from "./components/LoadingDots";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { installGlobalErrorLogging } from "./utils/errorLog";
+import { startPerfMonitoring } from "./utils/perf/perfMonitor";
 
 /**
  * What fills the screen while a route's chunk is on the wire.
@@ -132,6 +133,16 @@ export default function App() {
    * other, so both are needed to be able to say the app reports its errors.
    */
   useEffect(() => installGlobalErrorLogging(), []);
+  /**
+   * Watch what a launch actually costs on this phone, and write it down when
+   * the app is closed or backgrounded.
+   *
+   * Started here rather than in main.jsx because it must not run before React
+   * has mounted: the observers are `buffered: true`, so they still see the
+   * entries that happened during startup, and starting them earlier would put
+   * work in the middle of the thing being timed.
+   */
+  useEffect(() => startPerfMonitoring(), []);
 
   useEffect(() => {
     const handleClick = (e) => {
