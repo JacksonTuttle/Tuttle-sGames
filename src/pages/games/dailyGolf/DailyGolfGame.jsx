@@ -21,6 +21,7 @@ import { fetchEquipped, fetchRetryState, spendRetryToken } from '../../../utils/
 import DailyGolfScene from './DailyGolfScene';
 import DailyGolfRules from './DailyGolfRules';
 import RulesButton from '../../../components/RulesButton';
+import DailyGolfTutorial from './DailyGolfTutorial';
 import { playGolfHitSound, playGolfSplashSound, playGolfCupSound, playGolfWallSound } from '../../../utils/sound';
 import './css/DailyGolf.css';
 import { CLUBS, updateFlying, updateRolling, checkCup, autoSelectClub } from './utils/physics';
@@ -641,6 +642,18 @@ export default function DailyGolfGame({ startInFun = false }) {
           <button aria-label="Back" className="dg-back-btn" onClick={() => navigate('/home')}>&#8592;</button>
           <h2>Golf — Daily</h2>
           <span className="dg-date">{dateStr.current}</span>
+          {/* ON THE MENU, NOT ONLY MID-ROUND.
+              The other RulesButton in this file lives in the in-round header,
+              so the walkthrough was offering itself to somebody who had
+              already started their one official round of the day — which is
+              precisely the round it exists to stop being the first one. */}
+          <span style={{ marginLeft: 8 }}>
+            <RulesButton
+              title="How to Play Golf"
+              tutorial={DailyGolfTutorial}
+              gameKey="dailygolf"
+            ><DailyGolfRules /></RulesButton>
+          </span>
         </div>
         <div className="dg-scroll">
           {placementEarned && (
@@ -890,7 +903,10 @@ export default function DailyGolfGame({ startInFun = false }) {
           <span className="dg-par-label">Par {hole?.par} · {hole ? holeYards(hole) : 0} yd</span>
         </div>
         <span style={{ marginLeft: 8 }}>
-          <RulesButton title="How to Play Golf"><DailyGolfRules /></RulesButton>
+          {/* No gameKey: the first-visit prompt belongs on the menu, above.
+              Popping it up mid-hole would be an interruption, and it would
+              also burn the one-time offer on somebody already playing. */}
+          <RulesButton title="How to Play Golf" tutorial={DailyGolfTutorial}><DailyGolfRules /></RulesButton>
         </span>
       </div>
 

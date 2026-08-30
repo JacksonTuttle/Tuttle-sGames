@@ -71,6 +71,11 @@ const CEILINGS = {
   // why its call sits above startRun rather than where the old effect did.
   'src/pages/games/dailyRacer/DailyRacerGame.jsx': 1091,
   'src/pages/games/dailyGolf/WeeklyGolfGame.jsx': 1115,
+  // Over the 1050 general limit by 12: the tutorial import, and a second
+  // RulesButton on the MENU. The existing one is in the in-round header, so the
+  // walkthrough was only offered to somebody already playing their one official
+  // round of the day — the round it exists to stop being their first.
+  'src/pages/games/dailyGolf/DailyGolfGame.jsx': 1062,
   // 1091 -> 1092: one line, the import of BlackjackTutorial. The walkthrough
   // itself lives in its own file; this is the single import that reaches it.
   'src/pages/games/blackjack/BlackjackTable.jsx': 1092,

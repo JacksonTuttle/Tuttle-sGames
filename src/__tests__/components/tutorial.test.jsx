@@ -42,6 +42,8 @@ const slLogic = await import('../../pages/games/slots/utils/gameLogic');
 const WH = await import('../../pages/games/wordHunt/utils/wordHuntTour');
 const whLogic = await import('../../pages/games/wordHunt/utils/gameLogic');
 const RC = await import('../../pages/games/dailyRacer/utils/racerTour');
+const DG = await import('../../pages/games/dailyGolf/utils/dailyGolfTour');
+const dgPhysics = await import('../../pages/games/dailyGolf/utils/physics');
 const rcPhysics = await import('../../pages/games/dailyRacer/utils/physics');
 const { TRACKS } = await import('../../pages/games/dailyRacer/utils/tracks');
 
@@ -751,6 +753,108 @@ describe('the Daily Racer walkthrough', () => {
       for (const s of mod.SCENES.filter(x => x.id !== 'play')) {
         expect(mod.ready(s, {}), `${name}/${s.id} cannot be left`).toBe(true);
       }
+    }
+  });
+});
+
+describe('the Daily Golf walkthrough', () => {
+  it('ITS "SECONDS IN THE GREEN" IS WHAT THE REAL NEEDLE DOES', () => {
+    /**
+     * The scene's headline is a pair of times — about a second for a gentle
+     * iron, under a tenth for a driver off the deck — and those are the whole
+     * argument for easing off. They come from greenSeconds(), a closed form.
+     *
+     * So this does not check the formula against itself. It SWEEPS THE REAL
+     * NEEDLE with meterNeedlePos at a fine step, counts how long it actually
+     * spends inside the band meterResult calls green, and compares. If the
+     * needle's shape or the band ever changed, the printed number would be a
+     * confident lie and nothing else would notice.
+     */
+    for (const { profile, label } of DG.PROFILES) {
+      const step = 0.0005;
+      const cycle = 1 / profile.speed;
+      let inGreen = 0;
+      for (let t = 0; t < cycle; t += step) {
+        const pos = dgPhysics.meterNeedlePos(t, profile.speed);
+        if (dgPhysics.meterResult(pos, profile).zone === 'green') inGreen += step;
+      }
+      const claimed = DG.greenSeconds(profile);
+      expect(Math.abs(inGreen - claimed) / claimed,
+        `${label}: the tutorial says ${claimed.toFixed(3)}s in the green and the real `
+        + `needle spends ${inGreen.toFixed(3)}s there`).toBeLessThan(0.02);
+    }
+  });
+
+  it('AND THE SWINGS REALLY DO GET HARDER, IN THE ORDER IT SHOWS THEM', () => {
+    /**
+     * The practice hands them over easiest first on purpose — given the hard
+     * one cold everybody misses and concludes the game is a reflex test. That
+     * only teaches anything if the order is actually a difficulty ramp.
+     */
+    const windows = DG.PROFILES.map(p => DG.greenSeconds(p.profile));
+    for (let i = 1; i < windows.length; i++) {
+      expect(windows[i], `swing ${i + 1} (${DG.PROFILES[i].label}) is not harder than `
+        + `the one before it`).toBeLessThan(windows[i - 1]);
+    }
+    // And the headline ratio is worth saying out loud, not a rounding artefact.
+    expect(DG.WINDOW_RATIO).toBeGreaterThan(3);
+    expect(DG.WINDOW_RATIO).toBe(Math.round(windows[0] / windows[windows.length - 1]));
+  });
+
+  it('THE DRIVER TRAP IS REAL: THE TEE SHOT IS FORGIVEN AND THE NEXT ONE IS NOT', () => {
+    // The scene claims any drive AFTER the tee shot is the hardest swing in
+    // the game. That is a `strokes > 0` branch in meterProfile, and it is the
+    // entire reason the scene exists — the club is auto-picked, so it arrives
+    // without the player choosing it.
+    expect(DG.TEE_DRIVER.green).toBeGreaterThan(DG.DECK_DRIVER.green);
+    expect(DG.DECK_DRIVER.speed).toBeGreaterThan(DG.TEE_DRIVER.speed);
+    // A tee driver is no harder than the full iron it is compared against.
+    expect(DG.TEE_DRIVER.green).toBe(dgPhysics.meterProfile('iron', 1, 1).green);
+  });
+
+  it('every swing it teaches is one the game would actually give you', () => {
+    // A profile built from a club the game does not have, or a power outside
+    // 0..1, would be a meter nobody will ever see.
+    for (const s of DG.SWINGS) {
+      expect(Object.keys(dgPhysics.CLUBS), `${s.club} is not a club`).toContain(s.club);
+      expect(s.power).toBeGreaterThanOrEqual(0);
+      expect(s.power).toBeLessThanOrEqual(1);
+      // And the putter has no meter at all, so it must not be in here.
+      expect(dgPhysics.CLUBS[s.club].loft, 'the putter has no swing meter to practise')
+        .toBeGreaterThan(0);
+    }
+  });
+
+  it('AND THE SCENE PRINTS THOSE COMPUTED NUMBERS, NOT TYPED-IN ONES', () => {
+    /**
+     * greenSeconds being correct is worth nothing if the sentence beside it
+     * quotes a number somebody typed. The body is a template string today, so
+     * this is really a guard against a future "just hardcode it, it never
+     * changes" edit — which is exactly how the racing scene ended up claiming
+     * a wall could not end a run.
+     */
+    const power = DG.SCENES.find(s => s.id === 'power');
+    const text = `${power.title} ${power.body}`;
+    const fmt = (n) => `${n.toFixed(n < 1 ? 2 : 1)}s`;
+    expect(text.includes(fmt(DG.EASIEST_SECONDS)),
+      `the easy window is ${fmt(DG.EASIEST_SECONDS)} and the scene does not say so`)
+      .toBe(true);
+    expect(text.includes(fmt(DG.HARDEST_SECONDS)),
+      `the hard window is ${fmt(DG.HARDEST_SECONDS)} and the scene does not say so`)
+      .toBe(true);
+    expect(text.includes(String(DG.WINDOW_RATIO)),
+      'the scene never states how much smaller the hard window is').toBe(true);
+  });
+
+  it('gates its practice on all three swings being taken', () => {
+    const play = DG.SCENES.find(s => s.id === 'play');
+    expect(play.action, 'the practice scene has a button to tap past it').toBe(null);
+    expect(DG.ready(play, { swingsTaken: 0 })).toBe(false);
+    expect(DG.ready(play, { swingsTaken: DG.SWINGS.length - 1 }),
+      'the practice can be left part-way through').toBe(false);
+    expect(DG.ready(play, { swingsTaken: DG.SWINGS.length })).toBe(true);
+    for (const s of DG.SCENES.filter(x => x.id !== 'play')) {
+      expect(DG.ready(s, {}), `${s.id} cannot be left`).toBe(true);
     }
   });
 });
