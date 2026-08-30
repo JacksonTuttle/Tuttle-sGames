@@ -206,6 +206,31 @@ what stops the scripted case above. Three steps, in order, and the order matters
    Functions. Enforcing early locks out real players — old phones, script
    blockers — and it locks out everybody at once.
 
+   **Steps 1 and 2 are done.** The key is live and the console shows
+   `tuttlesgames-web` registered for reCAPTCHA Enterprise. Step 3 is not.
+
+   **What the numbers actually looked like**, measured 14 hours after the key
+   shipped, because "essentially all of it" is not a number anybody can act on:
+
+   | | Verified | Unverified |
+   |---|---|---|
+   | Cloud Firestore | 84% | 16% |
+   | Authentication (preview) | 77% | 23% |
+
+   **Enforce Firestore at 99%+, and not before.** Most of that 16% is almost
+   certainly STALE CACHED BUILDS rather than attackers — phones still running a
+   bundle from before App Check existed, which send no token at all. We know
+   they were out there: the owner's own phone was three versions behind on the
+   day this was measured, because the update banner was painted behind the app
+   (fixed in 2.82.1.0). So the figure should climb on its own now that phones
+   are actually told to update, and the climb IS the signal.
+
+   **Never enforce Authentication.** It is a preview API, it was the worse of
+   the two numbers, and its failure mode is not a broken screen — it is nobody
+   being able to sign in, with no way back for the person hitting it.
+
+   The undo is **Unenforce** on the same row, and it takes effect immediately.
+
 **Room chat carries a uid and a sentence, and nothing else.** Names and photos
 are looked up from `users/{uid}`, which another player cannot write. The rules
 `hasOnly` that shape, so a future client cannot quietly denormalise a name back
