@@ -174,7 +174,6 @@ function createEmptySeat() {
     occupied: false,
     uid: null,
     name: null,
-    photoURL: null,
     bet: 0,
     sideBets: emptySideBets(),
     hands: [],

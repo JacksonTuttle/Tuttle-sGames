@@ -4,8 +4,7 @@
  * daily top-3 placement coins settled through a watermark field.
  *
  * Collections:
- *   dailyWordHuntScores/{date}_{uid} — { date, uid, name, photoURL,
- *     points, words, foundWords, completedAt }. The foundWords list is
+ *   dailyWordHuntScores/{date}_{uid} — { date, uid, name, *     points, words, foundWords, completedAt }. The foundWords list is
  *     only ever DISPLAYED to viewers who have finished that day's hunt
  *     themselves (client-gated in WordHuntLeaderboard) — a determined
  *     player could read the raw collection early, accepted like the
@@ -130,11 +129,28 @@ export async function fetchTodayWordHuntScore(uid) {
   } catch { return null; }
 }
 
-export async function submitDailyWordHuntScore({ uid, name, photoURL, points, words, foundWords = [] }) {
+/**
+ * ── NO PHOTO IS COPIED ONTO A SCORE ROW ─────────────────────────────────────
+ *
+ * A profile picture is a data URI living on users/{uid}.photoURL, moderated by
+ * a Cloud Function and refused to clients by protectedUserFields(). These score
+ * documents are written by ordinary players under ordinary rules, so copying
+ * the picture in put an UNMODERATED image next to a name on a leaderboard: a
+ * hand-crafted write could carry any picture at all, without the moderated
+ * field ever being touched.
+ *
+ * The screens render <PlayerAvatar uid=…/> and look the photo up themselves —
+ * avatarSource.test.jsx fails if one ever goes back to rendering a handed-in
+ * one — so the copy was doing nothing but keeping that hole open and adding
+ * tens of kilobytes to a row that is otherwise a few hundred bytes.
+ *
+ * `name` is still written, and is still read as a fallback when a profile has
+ * not loaded. It is a few bytes and it is not an image.
+ */
+export async function submitDailyWordHuntScore({ uid, name, points, words, foundWords = [] }) {
   const dateStr = todayDateStr();
   await setDoc(doc(db, 'dailyWordHuntScores', `${dateStr}_${uid}`), {
     date: dateStr, uid, name,
-    photoURL: photoURL || null,
     points,
     words,
     foundWords,

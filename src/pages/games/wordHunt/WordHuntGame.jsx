@@ -38,7 +38,6 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { auth } from '../../../firebase';
-import { useMyPhotoURL } from '../../../hooks/useMyPhotoURL';
 import RulesButton from '../../../components/RulesButton';
 import WordHuntTutorial from './WordHuntTutorial';
 import ConfirmModal from '../../../components/ConfirmModal';
@@ -152,7 +151,6 @@ export default function WordHuntGame() {
   const guest = isGuest(user);
   const canDaily = can('daily', user);
   const [dailyPitch, setDailyPitch] = useState(false);
-  const [myPhotoURL] = useMyPhotoURL(user?.uid);
   const [todayStr] = useState(todayDateStr); // frozen for the session — a midnight rollover mid-visit keeps the board consistent
   const [boardNonce, setBoardNonceState] = useState('');
   const [adminConfirm, setAdminConfirm] = useState(null); // 'scores' | 'board'
@@ -341,7 +339,6 @@ export default function WordHuntGame() {
       submitDailyWordHuntScore({
         uid: u.uid,
         name: u.displayName || 'Player',
-        photoURL: myPhotoURL || u.photoURL || null,
         points, words,
         foundWords: foundRef.current.map(f => f.word),
       })
@@ -351,7 +348,7 @@ export default function WordHuntGame() {
         })
         .catch(() => setSubmitState('error'));
     }
-  }, [myPhotoURL, todayStr, payRound, payFunRound]);
+  }, [todayStr, payRound, payFunRound]);
 
   // The ticker polls at 250ms for a smooth bar, so the last-10-seconds
   // countdown sound is gated on the whole second actually changing.
@@ -402,7 +399,6 @@ export default function WordHuntGame() {
     if (u) {
       submitDailyWordHuntScore({
         uid: u.uid, name: u.displayName || 'Player',
-        photoURL: myPhotoURL || u.photoURL || null,
         points: 0, words: 0,
       }).catch(() => {});
     }

@@ -11,7 +11,6 @@ import { useState, useRef, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { auth } from '../../../firebase';
 import { isAdmin } from '../../../utils/social/admin';
-import { useMyPhotoURL } from '../../../hooks/useMyPhotoURL';
 import ConfirmModal from '../../../components/ConfirmModal';
 import RulesButton from '../../../components/RulesButton';
 import DailyRacerTutorial from './DailyRacerTutorial';
@@ -63,7 +62,6 @@ export default function DailyRacerGame() {
   const [showRetryConfirm, setShowRetryConfirm] = useState(false);
   useEffect(() => { fetchRetryState(auth.currentUser?.uid).then(setRetryState); }, []);
   const user = auth.currentUser;
-  const [myPhotoURL] = useMyPhotoURL(user?.uid);
   const admin = isAdmin(user);
 
   const [bootState, setBootState] = useState('loading'); // loading | menu | leaderboard | racing
@@ -387,11 +385,10 @@ export default function DailyRacerGame() {
       submitDailyRacerDNF({
         uid: user.uid,
         name: user.displayName || 'Player',
-        photoURL: myPhotoURL || user.photoURL || null,
         trackName,
       }).catch(() => {});
     }
-  }, [user, myPhotoURL]);
+  }, [user]);
 
   // HUD ticker while racing
   useEffect(() => {
@@ -483,7 +480,6 @@ export default function DailyRacerGame() {
         updateRacerBestIfImproved({
           uid: user.uid,
           name: user.displayName || 'Player',
-          photoURL: myPhotoURL || user.photoURL || null,
           timeMs: ev.timeMs,
           trackName: raceTrackRef.current?.name,
           sectorMs,
@@ -503,7 +499,6 @@ export default function DailyRacerGame() {
         submitDailyRacerTime({
           uid: user.uid,
           name: user.displayName || 'Player',
-          photoURL: myPhotoURL || user.photoURL || null,
           timeMs: ev.timeMs,
           trackName: raceTrackRef.current?.name,
           sectorMs,
@@ -524,7 +519,6 @@ export default function DailyRacerGame() {
         submitDailyRacerDNF({
           uid: user.uid,
           name: user.displayName || 'Player',
-          photoURL: myPhotoURL || user.photoURL || null,
           trackName: raceTrackRef.current?.name,
         }).then(() => {
           setSubmitState('saved');
@@ -532,7 +526,7 @@ export default function DailyRacerGame() {
         }).catch(() => setSubmitState('error'));
       }
     }
-  }, [user, myPhotoURL, leaderboard, bestEntries, mergeBestSectors]);
+  }, [user, leaderboard, bestEntries, mergeBestSectors]);
 
 
   // ── ADMIN ──────────────────────────────────────────────────────────────────

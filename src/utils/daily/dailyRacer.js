@@ -4,7 +4,7 @@
  * admin track override synced to all players.
  *
  * Collections:
- *   dailyRacerTimes/{date}_{uid}   — { date, uid, name, photoURL, timeMs, ... }
+ *   dailyRacerTimes/{date}_{uid}   — { date, uid, name, timeMs, ... }
  *   dailyRacerBests/{date}_{uid}   — best time today incl. practice attempts
  *   dailyRacerGhosts/{date}        — recorded trajectory of TODAY's fastest
  *                                     real lap (official or practice), for
@@ -53,11 +53,28 @@ export async function fetchTodayTime(uid) {
   } catch { return null; }
 }
 
-export async function submitDailyRacerTime({ uid, name, photoURL, timeMs, trackName, sectorMs }) {
+/**
+ * ── NO PHOTO IS COPIED ONTO A SCORE ROW ─────────────────────────────────────
+ *
+ * A profile picture is a data URI living on users/{uid}.photoURL, moderated by
+ * a Cloud Function and refused to clients by protectedUserFields(). These score
+ * documents are written by ordinary players under ordinary rules, so copying
+ * the picture in put an UNMODERATED image next to a name on a leaderboard: a
+ * hand-crafted write could carry any picture at all, without the moderated
+ * field ever being touched.
+ *
+ * The screens render <PlayerAvatar uid=…/> and look the photo up themselves —
+ * avatarSource.test.jsx fails if one ever goes back to rendering a handed-in
+ * one — so the copy was doing nothing but keeping that hole open and adding
+ * tens of kilobytes to a row that is otherwise a few hundred bytes.
+ *
+ * `name` is still written, and is still read as a fallback when a profile has
+ * not loaded. It is a few bytes and it is not an image.
+ */
+export async function submitDailyRacerTime({ uid, name, timeMs, trackName, sectorMs }) {
   const dateStr = todayDateStr();
   await setDoc(doc(db, 'dailyRacerTimes', `${dateStr}_${uid}`), {
     date: dateStr, uid, name,
-    photoURL: photoURL || null,
     timeMs,
     trackName,
     sectorMs: sectorMs || null,
@@ -74,11 +91,10 @@ export const RACER_DNF_SENTINEL_MS = 1800001;
 
 /** Backing out of an official run mid-race forfeits the day — still shows up
  *  on the leaderboard (as DNF, no rank) via the sentinel timeMs above. */
-export async function submitDailyRacerDNF({ uid, name, photoURL, trackName }) {
+export async function submitDailyRacerDNF({ uid, name, trackName }) {
   const dateStr = todayDateStr();
   await setDoc(doc(db, 'dailyRacerTimes', `${dateStr}_${uid}`), {
     date: dateStr, uid, name,
-    photoURL: photoURL || null,
     dnf: true,
     timeMs: RACER_DNF_SENTINEL_MS,
     trackName,
@@ -226,7 +242,7 @@ export async function settleDailyRacerPlacements(uid) {
  *  fastest split for EACH sector across every run — a lap can be slower
  *  overall yet still set your (or the field's) fastest sector 1, and that
  *  split must count toward the "Best Possible Lap" numbers. */
-export async function updateRacerBestIfImproved({ uid, name, photoURL, timeMs, trackName, sectorMs }) {
+export async function updateRacerBestIfImproved({ uid, name, timeMs, trackName, sectorMs }) {
   if (!uid) return;
   const dateStr = todayDateStr();
   const ref = doc(db, 'dailyRacerBests', `${dateStr}_${uid}`);
@@ -249,7 +265,6 @@ export async function updateRacerBestIfImproved({ uid, name, photoURL, timeMs, t
     }
     await setDoc(ref, {
       date: dateStr, uid, name,
-      photoURL: photoURL || null,
       bestMs: timeMs,
       trackName,
       sectorMs: sectorMs || null,

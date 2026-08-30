@@ -9,7 +9,6 @@ import ShareCodeButton from '../../../components/ShareCodeButton';
 import InviteFriendButton from '../../../components/InviteFriendButton';
 import ConfirmModal from '../../../components/ConfirmModal';
 import RoomChat from '../../../components/RoomChat';
-import { fetchUserPhotoURL } from '../../../utils/social/profilePhoto';
 import { setActiveGame, clearActiveGame } from '../../../utils/social/friends';
 import { playLobbyPing } from '../../../utils/sound';
 import '../golf/css/Golf.css';
@@ -93,12 +92,13 @@ export default function GrandPrixHostGame() {
     setError('');
     const code = generateRoomCode();
     try {
-      const photoURL = await fetchUserPhotoURL(user.uid);
       await setDoc(doc(db, 'grandPrixRooms', code), {
         code,
         hostUid: user.uid,
         status: 'waiting',
-        players: [{ uid: user.uid, name: displayName, photoURL }],
+        // No photo on the room entry — lobbies render <PlayerAvatar uid=…/>
+        // and look the moderated one up. See joinRoom.
+        players: [{ uid: user.uid, name: displayName }],
         ready: { [user.uid]: true },
         presence: { [user.uid]: Date.now() },
         settings: { trackName, laps, numAI, difficulty },
@@ -123,7 +123,9 @@ export default function GrandPrixHostGame() {
     try {
       const track = TRACKS.find((t) => t.name === trackName) || TRACKS[0];
       const allPlayers = [
-        ...players.map((p) => ({ uid: p.uid, name: p.name, photoURL: p.photoURL ?? null })),
+        // No photoURL — the race screen looks each driver's picture up from
+        // users/{uid}; see joinRoom.
+        ...players.map((p) => ({ uid: p.uid, name: p.name })),
         ...Array.from({ length: startAI }, (_, i) => ({ uid: `ai-${i + 1}`, name: `AI ${i + 1}`, isAI: true, difficulty })),
       ];
       gameStartedRef.current = true;

@@ -2,7 +2,6 @@ import { useState, useRef, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { auth } from '../../../firebase';
 import { isAdmin } from '../../../utils/social/admin';
-import { useMyPhotoURL } from '../../../hooks/useMyPhotoURL';
 import ConfirmModal from '../../../components/ConfirmModal';
 import { HOLES } from './utils/courses';
 import {
@@ -47,7 +46,6 @@ import HoleChips from './components/HoleChips';
 export default function DailyGolfGame({ startInFun = false }) {
   const navigate = useNavigate();
   const user     = auth.currentUser;
-  const [myPhotoURL] = useMyPhotoURL(user?.uid);
   const admin    = isAdmin(user);
 
   const [bootState, setBootState]   = useState('loading');
@@ -560,7 +558,6 @@ export default function DailyGolfGame({ startInFun = false }) {
         const scoreRecord = {
           date: dateStr.current, uid: user.uid,
           name: user.displayName || 'Player',
-          photoURL: myPhotoURL || user.photoURL || null,
           totalStrokes, holeStrokes: completed, totalPar, scoreToPar,
         };
         reportGolfRound(user.uid);

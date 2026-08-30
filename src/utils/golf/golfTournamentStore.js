@@ -141,8 +141,24 @@ export async function fetchMyCard(tournamentId, round, uid) {
  * The alternative — a document per attempt — would have meant the rules could
  * not count them at all, since counting is a query and a rule cannot run one.
  */
+/**
+ * ── NO PHOTO IS COPIED ONTO A SCORECARD ─────────────────────────────────────
+ *
+ * A profile picture is a data URI on users/{uid}.photoURL, moderated by a Cloud
+ * Function and refused to clients by protectedUserFields(). These documents are
+ * written by ordinary players under ordinary rules, so copying the picture in
+ * put an UNMODERATED image next to a name on a leaderboard — a hand-crafted
+ * write could carry any picture at all without the moderated field ever being
+ * touched.
+ *
+ * The screens render <PlayerAvatar uid=…/> and look it up; avatarSource.test.jsx
+ * fails if one ever goes back to rendering a handed-in photo. So the copy kept
+ * that hole open and added tens of kilobytes to every row for nothing.
+ *
+ * `name` is still written and still read as a fallback before a profile loads.
+ */
 export async function postRound({
-  uid, name, photoURL, round, holeStrokes, totalStrokes, totalPar,
+  uid, name, round, holeStrokes, totalStrokes, totalPar,
   tournamentId = tournamentIdFor(todayStr()),
 }) {
   if (isGuest()) throw new Error('Create an account to enter the tournament');
@@ -154,7 +170,6 @@ export async function postRound({
     await setDoc(ref, {
       tournament: tournamentId, round, uid,
       name: String(name || 'Player').slice(0, 40),
-      photoURL: photoURL || null,
       holeStrokes, totalStrokes, totalPar,
       scoreToPar: totalStrokes - totalPar,
       attempts: 1,
@@ -209,7 +224,7 @@ export async function postRound({
  * both of those are true on every device that reads the round.
  */
 export async function forfeitAttempt({
-  uid, name, photoURL, round, tournamentId = tournamentIdFor(todayStr()),
+  uid, name, round, tournamentId = tournamentIdFor(todayStr()),
 }) {
   if (isGuest()) throw new Error('Create an account to enter the tournament');
   if (!uid) throw new Error('Sign in to play');
@@ -220,7 +235,6 @@ export async function forfeitAttempt({
     await setDoc(ref, {
       tournament: tournamentId, round, uid,
       name: String(name || 'Player').slice(0, 40),
-      photoURL: photoURL || null,
       attempts: 1,
       forfeited: true,
       updatedAt: serverTimestamp(),

@@ -246,11 +246,28 @@ export async function fetchWeeklyBest(uid) {
 
 /** Unlimited attempts — only the best (lowest) round is kept, and the rules
  *  enforce that an update must actually improve on the stored total. */
-export async function submitWeeklyGolfScore({ uid, name, photoURL, totalStrokes, holeStrokes, totalPar }) {
+/**
+ * ── NO PHOTO IS COPIED ONTO A SCORE ROW ─────────────────────────────────────
+ *
+ * A profile picture is a data URI living on users/{uid}.photoURL, moderated by
+ * a Cloud Function and refused to clients by protectedUserFields(). These score
+ * documents are written by ordinary players under ordinary rules, so copying
+ * the picture in put an UNMODERATED image next to a name on a leaderboard: a
+ * hand-crafted write could carry any picture at all, without the moderated
+ * field ever being touched.
+ *
+ * The screens render <PlayerAvatar uid=…/> and look the photo up themselves —
+ * avatarSource.test.jsx fails if one ever goes back to rendering a handed-in
+ * one — so the copy was doing nothing but keeping that hole open and adding
+ * tens of kilobytes to a row that is otherwise a few hundred bytes.
+ *
+ * `name` is still written, and is still read as a fallback when a profile has
+ * not loaded. It is a few bytes and it is not an image.
+ */
+export async function submitWeeklyGolfScore({ uid, name, totalStrokes, holeStrokes, totalPar }) {
   const weekStr = thisWeekStr();
   await setDoc(doc(db, 'weeklyGolfScores', `${weekStr}_${uid}`), {
     week: weekStr, uid, name,
-    photoURL: photoURL || null,
     totalStrokes,
     holeStrokes,
     totalPar,
@@ -367,11 +384,10 @@ export async function fetchTodayScore(uid) {
   } catch { return null; }
 }
 
-export async function submitDailyGolfScore({ uid, name, photoURL, totalStrokes, holeStrokes, totalPar }) {
+export async function submitDailyGolfScore({ uid, name, totalStrokes, holeStrokes, totalPar }) {
   const dateStr = todayDateStr();
   await setDoc(doc(db, 'dailyGolfScores', `${dateStr}_${uid}`), {
     date: dateStr, uid, name,
-    photoURL: photoURL || null,
     totalStrokes,
     holeStrokes,
     totalPar,

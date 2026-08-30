@@ -1,7 +1,6 @@
 import { useState, useEffect, useMemo } from 'react';
 import StatsPanel from '../components/StatsPanel';
 import { useNavigate } from 'react-router-dom';
-import { useMyPhotoURL } from '../hooks/useMyPhotoURL';
 import { auth } from '../firebase';
 import PlayerAvatar from '../components/PlayerAvatar';
 import ShareCodeButton from '../components/ShareCodeButton';
@@ -35,7 +34,6 @@ export default function FriendsPage() {
   const myName = user?.displayName || user?.email?.split('@')[0] || 'Player';
   // Photos live on users/{uid}.photoURL; auth.currentUser.photoURL is a
   // separate field this app never writes.
-  const [myPhotoURL] = useMyPhotoURL(myUid);
 
   const [subTab, setSubTab] = useState('friends');
   const [myCode, setMyCode] = useState(null);
@@ -143,7 +141,7 @@ export default function FriendsPage() {
       const [target] = await fetchUserProfiles([targetUid]);
       await sendFriendRequest({
         fromUid: myUid, fromName: myName,
-        toUid: targetUid, toName: target?.displayName, toPhotoURL: target?.photoURL,
+        toUid: targetUid, toName: target?.displayName,
       });
       setSearchSent(true);
       setSearchCode('');
@@ -394,7 +392,7 @@ export default function FriendsPage() {
           // you open somebody else's card.
           key={viewedFriend.uid}
           friend={viewedFriend}
-          me={{ uid: myUid, name: myName, photoURL: myPhotoURL }}
+          me={{ uid: myUid, name: myName }}
           relatedUids={new Set([myUid, ...friendUids, ...pendingUidSet])}
           unread={dmUnreadByUid.get(viewedFriend.uid) || 0}
           onMessage={() => { setChatFriend(viewedFriend); setViewedFriend(null); }}

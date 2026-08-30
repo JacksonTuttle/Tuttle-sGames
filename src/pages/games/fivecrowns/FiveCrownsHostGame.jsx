@@ -8,7 +8,6 @@ import ShareCodeButton from '../../../components/ShareCodeButton';
 import InviteFriendButton from '../../../components/InviteFriendButton';
 import ConfirmModal from '../../../components/ConfirmModal';
 import RoomChat from '../../../components/RoomChat';
-import { fetchUserPhotoURL } from '../../../utils/social/profilePhoto';
 import { setActiveGame, clearActiveGame } from '../../../utils/social/friends';
 import { playLobbyPing } from '../../../utils/sound';
 import '../golf/css/Golf.css';
@@ -80,12 +79,13 @@ export default function FiveCrownsHostGame() {
     setError('');
     const code = generateRoomCode();
     try {
-      const photoURL = await fetchUserPhotoURL(user.uid);
       await setDoc(doc(db, 'fivecrownRooms', code), {
         code,
         hostUid: user.uid,
         status: 'waiting',
-        players: [{ uid: user.uid, name: displayName, photoURL }],
+        // No photo on the room entry — lobbies render <PlayerAvatar uid=…/>
+        // and look the moderated one up. See joinRoom.
+        players: [{ uid: user.uid, name: displayName }],
         ready: { [user.uid]: true },
         gameState: null,
         settings: { numAI, difficulty, manualGrouping, gameMode },

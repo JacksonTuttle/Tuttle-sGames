@@ -32,7 +32,7 @@ export default function LobbyPlayerList({ players, numAI, difficulty, currentUid
     try {
       await sendFriendRequest({
         fromUid: currentUid, fromName: myName,
-        toUid: p.uid, toName: p.name, toPhotoURL: p.photoURL || null,
+        toUid: p.uid, toName: p.name,
       });
     } catch {
       setSentUids(prev => { const next = new Set(prev); next.delete(p.uid); return next; });

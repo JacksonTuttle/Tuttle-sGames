@@ -53,7 +53,7 @@ export default function AddFriendPage() {
     try {
       await sendFriendRequest({
         fromUid: myUid, fromName: myName,
-        toUid: target.uid, toName: target.displayName, toPhotoURL: target.photoURL,
+        toUid: target.uid, toName: target.displayName,
       });
       setSent(true);
     } catch {

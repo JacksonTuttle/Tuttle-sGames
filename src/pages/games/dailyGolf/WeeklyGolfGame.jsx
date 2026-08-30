@@ -10,7 +10,6 @@ import { useState, useRef, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { auth } from '../../../firebase';
 import { isAdmin } from '../../../utils/social/admin';
-import { useMyPhotoURL } from '../../../hooks/useMyPhotoURL';
 import ConfirmModal from '../../../components/ConfirmModal';
 import { HOLES } from './utils/courses';
 import {
@@ -96,7 +95,6 @@ export default function WeeklyGolfGame({ tour = null, onLeave = null }) {
   const tourRef = useRef(tour);
   tourRef.current = tour;
   const user     = auth.currentUser;
-  const [myPhotoURL] = useMyPhotoURL(user?.uid);
   const admin    = isAdmin(user);
 
   // loading|starting|resume|menu|leaderboard|done
@@ -431,7 +429,6 @@ export default function WeeklyGolfGame({ tour = null, onLeave = null }) {
       const used = await forfeitAttempt({
         uid: user?.uid,
         name: user?.displayName || 'Player',
-        photoURL: myPhotoURL || user?.photoURL || null,
         round: tour.round,
         tournamentId: tour.tournamentId,
       });
@@ -447,7 +444,7 @@ export default function WeeklyGolfGame({ tour = null, onLeave = null }) {
     } finally {
       setBusyFresh(false);
     }
-  }, [tour, busyFresh, user, myPhotoURL, saveKey, startRound]);
+  }, [tour, busyFresh, user, saveKey, startRound]);
 
   useEffect(() => {
     clubDefRef.current = CLUBS[club];
@@ -569,7 +566,6 @@ export default function WeeklyGolfGame({ tour = null, onLeave = null }) {
         postRound({
           uid: user.uid,
           name: user.displayName || 'Player',
-          photoURL: myPhotoURL || user.photoURL || null,
           round: tour.round,
           tournamentId: tour.tournamentId,
           totalStrokes, holeStrokes: completed, totalPar,
@@ -584,7 +580,6 @@ export default function WeeklyGolfGame({ tour = null, onLeave = null }) {
         submitWeeklyGolfScore({
           uid: user.uid,
           name: user.displayName || 'Player',
-          photoURL: myPhotoURL || user.photoURL || null,
           totalStrokes, holeStrokes: completed, totalPar,
         }).then(() => {
           setSubmitted(true);

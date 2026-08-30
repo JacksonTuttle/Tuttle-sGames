@@ -153,10 +153,8 @@ export default function RacerLeaderboard({
       await sendFriendRequest({
         fromUid: me.uid,
         fromName: me.displayName || 'Player',
-        fromPhotoURL: me.photoURL || null,
         toUid: e.uid,
         toName: e.name,
-        toPhotoURL: e.photoURL || null,
       });
     } catch {
       // the nudge is a courtesy — a failed one must not look like a failed race

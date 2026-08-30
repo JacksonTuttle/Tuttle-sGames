@@ -151,35 +151,40 @@ describe('sendFriendRequest', () => {
     expect(mockSetDoc).not.toHaveBeenCalled();
   });
 
-  it("fills in the sender's photo from their profile", async () => {
-    // Callers used to pass auth.currentUser.photoURL, which this app never
-    // writes — so requests arrived with no picture of the sender.
+  it('WRITES NO PHOTO ONTO THE REQUEST, AND DOES NOT GO LOOKING FOR ONE', async () => {
+    /**
+     * These two assertions used to say the opposite: the function fetched the
+     * sender's real photo from users/{uid} and stamped it on the request,
+     * because callers kept passing auth.currentUser.photoURL, which this app
+     * never writes.
+     *
+     * All of it is gone. A friendRequest is written by an ordinary client
+     * under ordinary rules, so a picture copied onto it is an UNMODERATED
+     * image displayed next to a name — the same hole closed everywhere else.
+     * FriendsPage renders <PlayerAvatar uid={req.fromUid} /> and looks the
+     * moderated photo up itself.
+     *
+     * The second half matters as much as the first: no photo field AND no
+     * extra read. That lookup ran on every single friend request.
+     */
     mockGetDoc
-      .mockResolvedValueOnce({ exists: () => true, data: () => ({}) })       // target: not a guest
-      .mockResolvedValueOnce({ exists: () => false })                        // not friends
-      .mockResolvedValueOnce({ exists: () => true, data: () => ({ photoURL: 'https://img/me.png' }) });
+      .mockResolvedValueOnce({ exists: () => true, data: () => ({}) })   // target: not a guest
+      .mockResolvedValueOnce({ exists: () => false });                   // not friends
     mockDocs.mockResolvedValue({ empty: true, docs: [] });
     mockSetDoc.mockResolvedValue();
 
     await friendsModule.sendFriendRequest({ fromUid: 'a', toUid: 'b', toName: 'Bob' });
 
     const [, data] = mockSetDoc.mock.calls[0];
-    expect(data.fromPhotoURL).toBe('https://img/me.png');
-  });
-
-  it('sends anyway when the sender has no photo to look up', async () => {
-    mockGetDoc
-      .mockResolvedValueOnce({ exists: () => true, data: () => ({}) })       // target: not a guest
-      .mockResolvedValueOnce({ exists: () => false })                        // not friends
-      .mockResolvedValueOnce({ exists: () => false });                       // no profile photo
-    mockDocs.mockResolvedValue({ empty: true, docs: [] });
-    mockSetDoc.mockResolvedValue();
-
-    await friendsModule.sendFriendRequest({ fromUid: 'a', toUid: 'b', toName: 'Bob' });
-
-    const [, data] = mockSetDoc.mock.calls[0];
-    expect(data.fromPhotoURL).toBeNull();
-    expect(mockSetDoc).toHaveBeenCalled();   // a missing avatar never blocks the request
+    expect(Object.keys(data).some(k => /photo/i.test(k)),
+      `a photo was written onto the request: ${Object.keys(data).join(', ')}`).toBe(false);
+    // Two reads: the guest check and the already-friends check. A third would
+    // be the profile lookup coming back.
+    expect(mockGetDoc.mock.calls.length,
+      'an extra profile read crept back in to fetch a photo nothing renders').toBe(2);
+    // And the parts that ARE read as a label survive.
+    expect(data.fromUid).toBe('a');
+    expect(data.toName).toBe('Bob');
   });
 
   it('still allows a request aimed at an account with no guest flag', async () => {

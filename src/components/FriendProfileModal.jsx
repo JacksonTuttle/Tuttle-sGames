@@ -11,7 +11,8 @@ import { askToReport } from '../utils/social/reportPrompt';
  * Modal showing a friend's profile: full name, win streak, last-seen status,
  * and the list of people they're friends with.
  *
- * `me` describes the signed-in viewer ({ uid, name, photoURL }), and
+ * `me` describes the signed-in viewer ({ uid, name }) — no photo, because a
+ * friend request no longer carries one; see sendFriendRequest. And
  * `relatedUids` is the set of uids the viewer is already friends with or has
  * a pending request with — used to decide which "Add Friend" buttons to show
  * in the friend's friends list below.
@@ -52,8 +53,8 @@ export default function FriendProfileModal({ friend, me, relatedUids, onClose, o
     if (!me?.uid) return;
     setSentUids(prev => new Set(prev).add(target.uid));
     sendFriendRequest({
-      fromUid: me.uid, fromName: me.name, fromPhotoURL: me.photoURL || null,
-      toUid: target.uid, toName: target.displayName, toPhotoURL: target.photoURL || null,
+      fromUid: me.uid, fromName: me.name,
+      toUid: target.uid, toName: target.displayName,
     }).catch(() => {});
   };
 

@@ -131,7 +131,7 @@ export async function findUidByFriendCode(code) {
   return snap.exists() ? snap.data().uid : null;
 }
 
-export async function sendFriendRequest({ fromUid, fromName, fromPhotoURL, toUid, toName, toPhotoURL }) {
+export async function sendFriendRequest({ fromUid, fromName, toUid, toName }) {
   if (!fromUid || !toUid || fromUid === toUid) return;
 
   // Guests are not addable, in either direction. They sit in lobbies like
@@ -174,25 +174,32 @@ export async function sendFriendRequest({ fromUid, fromName, fromPhotoURL, toUid
     return;
   }
 
-  // Callers historically passed auth.currentUser.photoURL here, which this
-  // app never writes — profile photos live on users/{uid}.photoURL — so every
-  // request arrived showing no picture of the sender. Resolving it here
-  // rather than at each call site means the six places that send a request
-  // (lobbies, the Friends page, Add Friend, the profile modal, the racer
-  // leaderboard) all get it right, and a seventh would too.
-  let senderPhoto = fromPhotoURL || null;
-  if (!senderPhoto) {
-    try {
-      const mine = await getDoc(doc(db, 'users', fromUid));
-      senderPhoto = mine.data()?.photoURL || null;
-    } catch { senderPhoto = null; }   // a missing avatar must never block the request
-  }
-
-  // Deterministic doc id (fromUid_toUid): re-sending just overwrites the same
-  // request doc, so duplicate requests to the same person are impossible.
+  /**
+   * ── NO PICTURES ON A REQUEST ──────────────────────────────────────────────
+   *
+   * This used to carry fromPhotoURL and toPhotoURL, and went to some trouble
+   * to fill the first in: callers kept passing auth.currentUser.photoURL,
+   * which this app never writes, so the code did an extra read of
+   * users/{fromUid} to fetch the real one.
+   *
+   * All of it is gone, for two reasons. A friendRequest is written by an
+   * ordinary client under ordinary rules, so a picture copied onto it is an
+   * UNMODERATED image shown next to a name — the same hole that was closed
+   * everywhere else. And the screens no longer read it anyway: FriendsPage
+   * renders <PlayerAvatar uid={req.fromUid} />, which looks the moderated
+   * photo up itself.
+   *
+   * Dropping it also removes a Firestore read from every single request.
+   *
+   * `fromName`/`toName` stay: they are read as a fallback label before a
+   * profile has loaded, they are a few bytes, and they are not an image.
+   *
+   * Deterministic doc id (fromUid_toUid): re-sending just overwrites the same
+   * request doc, so duplicate requests to the same person are impossible.
+   */
   await setDoc(doc(db, 'friendRequests', `${fromUid}_${toUid}`), {
-    fromUid, fromName, fromPhotoURL: senderPhoto,
-    toUid, toName: toName || 'Player', toPhotoURL: toPhotoURL || null,
+    fromUid, fromName,
+    toUid, toName: toName || 'Player',
     status: 'pending',
     createdAt: serverTimestamp(),
   });

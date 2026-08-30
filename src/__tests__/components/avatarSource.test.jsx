@@ -139,4 +139,50 @@ describe('what PlayerAvatar actually draws', () => {
     expect(container.querySelector('.pa-frame.pa-gold')).toBeTruthy();
     expect(container.querySelector('.pa-frame > img')).toBeTruthy();
   });
+
+  it('AND NO PHOTO IS COPIED INTO ANOTHER COLLECTION IN THE FIRST PLACE', () => {
+    /**
+     * The other half of the same property, and the one that stops the hole
+     * being re-openable rather than merely unused.
+     *
+     * The test above says no component RENDERS a handed-in photo. This says
+     * none is WRITTEN either — the browser used to copy users/{uid}.photoURL
+     * onto room player entries, friend requests and every leaderboard row, all
+     * of which are written by ordinary clients under ordinary rules. Nothing
+     * read those copies any more, but they were still there: a full base64
+     * data URI on every score row, and a loaded gun for the next screen that
+     * decided to render one.
+     *
+     * Scoped to `photoURL:` as an object KEY being written, which is what a
+     * denormalised copy looks like. Reading the field off a users/{uid}
+     * profile is fine and is how the moderated path works.
+     */
+    const files = execSync('git ls-files "src/**/*.js" "src/**/*.jsx"',
+      { encoding: 'utf8' }).split('\n').filter(Boolean)
+      .filter(f => !f.includes('__tests__'))
+      // The moderated path itself, the directory that caches it, and the hooks
+      // that read it are the legitimate owners of the field.
+      .filter(f => !/profilePhoto\.js|photoModeration\.js|photoDirectory\.js|useMyPhotoURL|useTrustedPhoto/.test(f));
+
+    const offenders = [];
+    for (const f of files) {
+      const src = fs.readFileSync(f, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+      for (const line of src.split('\n')) {
+        if (/^\s*(\/\/|\*)/.test(line)) continue;
+        // `photoURL: <something>` — writing the field into an object literal.
+        if (/\bphotoURL:\s*[^,\n]/.test(line)) offenders.push(`${f}: ${line.trim().slice(0, 80)}`);
+      }
+    }
+
+    /**
+     * MyStatsPage is the one allowed writer: it builds an in-memory profile
+     * object out of users/{uid} to hand to a component, and passes a compared
+     * friend's photo through router state. Neither ever reaches Firestore.
+     */
+    const allowed = offenders.filter(o => o.startsWith('src/pages/MyStatsPage.jsx'));
+    const real = offenders.filter(o => !allowed.includes(o));
+
+    expect(real, 'a profile photo is being copied into another document again:\n  '
+      + real.join('\n  ')).toEqual([]);
+  });
 });

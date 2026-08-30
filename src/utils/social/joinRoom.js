@@ -5,7 +5,6 @@
  */
 import { doc, getDoc, updateDoc, arrayUnion } from 'firebase/firestore';
 import { db } from '../../firebase';
-import { fetchUserPhotoURL } from './profilePhoto';
 import { GAME_INFO } from '../gameInfo';
 
 /**
@@ -81,9 +80,13 @@ export async function joinRoomByCode({ roomCollection, gameRoute, code, user, di
     if (data.players.length >= maxHumans) {
       throw new Error(`This room is full (${maxHumans} human player${maxHumans > 1 ? 's' : ''} max).`);
     }
-    const photoURL = await fetchUserPhotoURL(user.uid);
+    // NO PHOTO ON THE ROOM ENTRY, and no read to fetch one. A room document
+    // is written by whoever joins, so a picture copied onto a player entry is
+    // an unmoderated image shown beside a name in a lobby — the hole closed
+    // everywhere else. Lobbies render <PlayerAvatar uid=…/> and look the
+    // moderated photo up themselves.
     await updateDoc(roomRef, {
-      players: arrayUnion({ uid: user.uid, name: displayName, photoURL }),
+      players: arrayUnion({ uid: user.uid, name: displayName }),
     });
   }
 
