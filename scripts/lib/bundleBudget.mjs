@@ -102,7 +102,10 @@ export function measureCriticalPath(dir = DIST) {
  * The extra headroom above the measured 241.9 is because a budget with 0.1kB
  * left fails the next trivial change for no reason anybody can act on.
  */
-export const BUDGET_BYTES = 246 * 1024;
+// 246 → 244: removing the denormalised profile-photo writes took 4.3kB off the
+// first load. The gate is a one-directional ratchet, so the room it cleared is
+// closed behind it rather than left for the next thing to fill silently.
+export const BUDGET_BYTES = 244 * 1024;
 
 /**
  * Modules that must NOT be statically reachable from the entry.
