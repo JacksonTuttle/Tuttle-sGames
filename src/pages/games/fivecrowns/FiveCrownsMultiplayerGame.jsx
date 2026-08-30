@@ -24,6 +24,7 @@ import PlayerAvatar from '../../../components/PlayerAvatar';
 import RoomChat from '../../../components/RoomChat';
 import LoadingDots from '../../../components/LoadingDots';
 import RulesButton from '../../../components/RulesButton';
+import FiveCrownsTutorial from './FiveCrownsTutorial';
 import { FiveCrownsRules } from './FiveCrownsHowToPlay';
 import { aiAvatarEmoji } from '../../../utils/aiAvatars';
 import {
@@ -607,7 +608,7 @@ export default function FiveCrownsMultiplayerGame() {
         </button>
         <h2>Five Crowns</h2>
         <span style={{ marginLeft: 'auto', marginRight: 10 }}>
-          <RulesButton title="How to Play Five Crowns"><FiveCrownsRules /></RulesButton>
+          <RulesButton title="How to Play Five Crowns" tutorial={FiveCrownsTutorial} gameKey="fivecrowns"><FiveCrownsRules /></RulesButton>
         </span>
         <div style={{ textAlign: 'right' }}>
           <div style={{ fontSize: '0.82rem', color: 'rgba(255,255,255,0.5)' }}>

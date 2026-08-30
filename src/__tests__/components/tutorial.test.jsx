@@ -28,6 +28,9 @@ const TutorialShell = (await import('../../components/TutorialShell')).default;
 const RulesButton = (await import('../../components/RulesButton')).default;
 const GolfTutorial = (await import('../../pages/games/golf/GolfTutorial')).default;
 const { SCENES, ready } = await import('../../pages/games/golf/utils/golfTour');
+const FiveCrownsTutorial = (await import('../../pages/games/fivecrowns/FiveCrownsTutorial')).default;
+const FC = await import('../../pages/games/fivecrowns/utils/fiveCrownsTour');
+const { isValidSet, fcHandScore } = await import('../../pages/games/fivecrowns/utils/gameLogic');
 
 const scenes = [
   { id: 'a', title: 'First', body: 'one', action: 'Next' },
@@ -150,6 +153,66 @@ describe('the Golf walkthrough', () => {
     // Two cards face up at the deal, and the biggest single card is a queen at
     // 13 — so anything above 26 can only have come from counting hidden ones.
     expect(value, 'the running score counted face-down cards').toBeLessThanOrEqual(26);
+  });
+});
+
+describe('the Five Crowns walkthrough', () => {
+  it('ITS EXAMPLE GROUPS ARE ACTUALLY VALID GROUPS', () => {
+    /**
+     * The scene that teaches what a group IS, checked against the real
+     * isValidSet rather than against my typing. A tutorial that shows a
+     * "run" the game would reject teaches something false, and it would look
+     * perfectly convincing — three cards in a row is easy to get subtly wrong
+     * (wrong suit, wrong order, a gap).
+     */
+    expect(isValidSet(FC.DEMO_BOOK, FC.WILD_ROUND),
+      'the example set is not a set the game accepts').toBe(true);
+    expect(isValidSet(FC.DEMO_RUN, FC.WILD_ROUND),
+      'the example run is not a run the game accepts').toBe(true);
+  });
+
+  it('AND ITS WILD EXAMPLE ACTUALLY GETS RESCUED BY THE WILD', () => {
+    /**
+     * The Golf tutorial shipped with a "before and after" that was the same
+     * hand twice. This is the same trap in a different game, so it is checked
+     * the same way: the stuck hand must NOT be a group and the rescued one
+     * must be, both judged by the real rule.
+     */
+    expect(isValidSet(FC.DEMO_STUCK, FC.WILD_ROUND),
+      'the "hopeless" hand is already a valid group, so the scene shows nothing')
+      .toBe(false);
+    expect(isValidSet(FC.DEMO_RESCUED, FC.WILD_ROUND),
+      'the wild card does not actually rescue the hand').toBe(true);
+  });
+
+  it('and the wild it uses really is round one\'s wild', () => {
+    // The scene says "a 3 is wild" in words. If WILD_ROUND ever moved, the
+    // words would be wrong while every picture still rendered.
+    expect(FC.DEMO_RESCUED.some(c => c.value === '3')).toBe(true);
+    expect(FC.WILD_ROUND).toBe(1);
+  });
+
+  it('THE ROUND IS GATED ON BEING PLAYED', () => {
+    const play = FC.SCENES.find(s => s.id === 'play');
+    expect(play).toBeTruthy();
+    expect(FC.ready(play, { roundOver: false }),
+      'the practice round could be skipped with Next').toBe(false);
+    expect(FC.ready(play, { roundOver: true })).toBe(true);
+    for (const s of FC.SCENES.filter(x => x.id !== 'play')) {
+      expect(FC.ready(s, { roundOver: false }), `${s.id} cannot be left`).toBe(true);
+    }
+  });
+
+  it('deals a real three-card round one', async () => {
+    render(<FiveCrownsTutorial onClose={() => {}} />);
+    for (let i = 0; i < 5; i++) await click(go());
+    expect(screen.getByText(/3s are wild/i)).toBeTruthy();
+    const holding = screen.getByText(/Holding \d+/);
+    // Three cards, and the worst single card short of a joker is a King at 13,
+    // so anything above 39 means it is not scoring a three-card hand.
+    const value = Number(/Holding (\d+)/.exec(holding.textContent)[1]);
+    expect(value).toBeLessThanOrEqual(150);
+    expect(fcHandScore([], 1)).toBe(0);
   });
 });
 

@@ -8,6 +8,7 @@ import { DeckPile, DiscardPile } from '../../../components/FeltPiles';
 import PlayerStandingsList from '../../../components/PlayerStandingsList';
 import ConfirmModal from '../../../components/ConfirmModal';
 import RulesButton from '../../../components/RulesButton';
+import FiveCrownsTutorial from './FiveCrownsTutorial';
 import { FiveCrownsRules } from './FiveCrownsHowToPlay';
 import PlayerAvatar from '../../../components/PlayerAvatar';
 import { aiAvatarEmoji } from '../../../utils/aiAvatars';
@@ -364,7 +365,7 @@ export default function FiveCrownsAIGame() {
           Round {roundIndex + 1}/{totalRounds}
         </div>
         <span style={{ marginLeft: 10 }}>
-          <RulesButton title="How to Play Five Crowns"><FiveCrownsRules /></RulesButton>
+          <RulesButton title="How to Play Five Crowns" tutorial={FiveCrownsTutorial} gameKey="fivecrowns"><FiveCrownsRules /></RulesButton>
         </span>
       </div>
 
