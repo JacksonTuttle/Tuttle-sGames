@@ -25,14 +25,52 @@ vi.mock('firebase/app-check', () => ({
 
 beforeEach(() => { mockInit.mockReset(); vi.resetModules(); });
 
-describe('before a site key exists', () => {
-  it('DOES NOTHING AT ALL, so shipping it changes nothing', async () => {
-    // The only safe way to ship a control whose failure mode is locking every
-    // player out: inert until somebody deliberately turns it on.
+describe('the committed site key', () => {
+  /**
+   * ── THIS TEST EXISTS TO FIRE WHEN THE KEY CHANGES ────────────────────────
+   *
+   * It used to assert SITE_KEY was EMPTY, with the message "a key was
+   * committed — check it is the intended one", and it did exactly that job the
+   * moment a real key went in. The assertion moves rather than disappears,
+   * because the thing worth guarding was never "there is no key" — it was
+   * "nobody changed the key without noticing".
+   */
+  it('IS A REAL ENTERPRISE SITE KEY, not a placeholder', async () => {
+    const { SITE_KEY } = await import('../../utils/appCheck');
+    expect(SITE_KEY, 'the App Check key was cleared').toBeTruthy();
+    // reCAPTCHA site keys are 40 characters and begin 6L. A truncated paste is
+    // the likeliest way this breaks, and it fails at runtime and nowhere else.
+    expect(SITE_KEY, 'the key does not look like a reCAPTCHA site key')
+      .toMatch(/^6L[A-Za-z0-9_-]{38}$/);
+  });
+
+  it('IS NOT GOOGLE\'S PUBLIC TEST KEY', async () => {
+    /**
+     * The one substitution that would leave every screen looking perfectly
+     * healthy while the control did nothing: Google's documented test key
+     * always returns a passing score, for anybody, from anywhere. An app
+     * running on it sends valid-looking tokens and verifies nothing.
+     */
+    const { SITE_KEY } = await import('../../utils/appCheck');
+    expect(SITE_KEY, 'the app is running on the always-passes test key')
+      .not.toBe('6LeIxAcTAAAAAJcZVRqyHh71UMIEGNQ_MXjiZKhI');
+  });
+
+  it('starts App Check on its own, with no argument', async () => {
+    // What main.jsx actually calls. The parameter exists for the tests below;
+    // the real path takes the default.
     const m = await import('../../utils/appCheck');
     m._resetAppCheck();
-    expect(m.SITE_KEY, 'a key was committed — check it is the intended one').toBe('');
-    expect(m.startAppCheck()).toBe(false);
+    expect(m.startAppCheck(), 'App Check does not start from the committed key')
+      .toBe(true);
+  });
+
+  it('and still does nothing when handed no key at all', async () => {
+    // The path that protected every build before the key existed, kept because
+    // it is what a revoked or removed key falls back to.
+    const m = await import('../../utils/appCheck');
+    m._resetAppCheck();
+    expect(m.startAppCheck('')).toBe(false);
     expect(mockInit, 'App Check initialised without a key').not.toHaveBeenCalled();
   });
 });

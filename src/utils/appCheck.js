@@ -63,9 +63,13 @@ import { app } from '../firebase';
  * first), Enterprise wants the SITE key. A key from the wrong flow pasted here
  * fails at runtime and nowhere else.
  *
- * Empty means "not set up yet", and everything below is skipped.
+ * Empty means "not set up yet", and everything below is skipped. It is set now:
+ * the key is a Website, score-based, domain-verified Enterprise key for
+ * tuttlesgames.com and localhost, and NOT a test key — a test key always
+ * returns a passing score, which would make the whole control decorative while
+ * looking exactly like it was working.
  */
-export const SITE_KEY = '';
+export const SITE_KEY = '6LfH5Z4tAAAAAKk3UtRGrqYEI2gQkTY--gFoxW4j';
 
 let started = false;
 
