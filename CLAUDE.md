@@ -114,6 +114,34 @@ anything.
 Expect one standing difference: the settings screen's last 14 rows are the
 version number, which changes on every ship.
 
+### Know what a change costs a phone
+
+Nothing here could see the app getting slower. The suite is green whatever the
+bundle weighs, lint has no opinion, and `browser-check.mjs` asks whether
+anything overflows — not what it cost to get there. So the first load grew for
+months on imports nobody decided to add:
+
+- `golfTournament.js` named the daily-golf course catalogue as a **default
+  argument**. Nothing ever took that default. Every phone downloaded ~180kB of
+  hole data to look at the home screen.
+- `DailyChallenges` is on the home screen and statically imported the loot-box
+  opener, which imports the reward preview, which imports the turtle simulation
+  and every piece of gear art in the game.
+
+```bash
+node scripts/perf-budget.mjs            # the gate — ship.mjs and CI both run it
+node scripts/perf-budget.mjs --report   # what is in the entry chunk, biggest first
+```
+
+It builds its own copy with sourcemaps, so a failure names **the module** and
+not just the number. The budget is a one-directional ratchet like the lint gate
+— **lower `BUDGET_BYTES` when a build comes in under**, or the room just cleared
+silently re-opens.
+
+**One remaining static path is enough.** Deferring an import in one file does
+nothing while another file still imports the same module eagerly; that cost a
+round here, and the rebuild said so when reading the files would not have.
+
 ### Look at it in a real browser
 
 jsdom has no layout engine. Anything about size, position, overflow, wrapping or
@@ -172,9 +200,10 @@ When adding anything that pays, add a bound, not a check.
 
 | | |
 |---|---|
-| Unit tests | ~6,000, all passing — `npm test` |
-| Rules tests | ~406 — `npm run test:rules` |
-| Lint | **95 problems (35 errors, 60 warnings)** — the baseline, not a target |
+| Unit tests | ~6,400, all passing — `npm test` |
+| Rules tests | ~455 — `npm run test:rules` |
+| Lint | **80 problems** — the baseline, not a target |
+| First load | **238.5kB gzipped** — `node scripts/perf-budget.mjs`, budget 242kB |
 
 **CI runs all of this on every push** — `.github/workflows/ci.yml`. It did not
 used to: the only workflow was path-filtered to `firestore.rules`, so the suite

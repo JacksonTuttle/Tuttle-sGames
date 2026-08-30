@@ -13,6 +13,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import * as T from '../../utils/golf/golfTournament';
+import { HOLES } from '../../pages/games/dailyGolf/utils/courses';
 
 /**
  * A posted score, IN THE SHAPE THE STORE ACTUALLY WRITES.
@@ -232,29 +233,45 @@ describe('what a tournament is called on screen', () => {
 });
 
 describe('the courses', () => {
+  /**
+   * ── THE HOLES ARE PASSED IN, NOT IMPORTED ────────────────────────────────
+   *
+   * holesForRound used to default its third argument to the whole daily-golf
+   * course catalogue, and these tests were the only thing that ever took that
+   * default. The app's one real caller always passed HOLES itself — but the
+   * import at the top of golfTournament.js was not conditional on anything, so
+   * ~180kB of hole data sat on the critical path of every phone opening the
+   * app, to serve a default argument nothing used.
+   *
+   * So the tests supply the catalogue, the way the app does. Imported HERE
+   * rather than in the module under test, which is the entire point: a test
+   * may pull in whatever it likes; the entry chunk may not.
+   */
+  const holes = (id, r) => T.holesForRound(id, r, HOLES);
+
   it('GIVES EVERY ROUND EIGHTEEN HOLES', () => {
     for (const r of [1, 2, 3]) {
-      expect(T.holesForRound('2026-08-24', r)).toHaveLength(T.ROUND_HOLES);
+      expect(holes('2026-08-24', r)).toHaveLength(T.ROUND_HOLES);
     }
   });
 
   it('GIVES EVERY ROUND A DIFFERENT COURSE', () => {
     // A championship played on the course everybody has had four attempts at
     // is not a championship.
-    const [a, b, c] = [1, 2, 3].map(r => T.holesForRound('2026-08-24', r).map(h => h.name).join());
+    const [a, b, c] = [1, 2, 3].map(r => holes('2026-08-24', r).map(h => h.name).join());
     expect(a).not.toBe(b);
     expect(b).not.toBe(c);
     expect(a).not.toBe(c);
   });
 
   it('gives every tournament a different course', () => {
-    const one = T.holesForRound('2026-08-24', 1).map(h => h.name).join();
-    const two = T.holesForRound('2026-08-31', 1).map(h => h.name).join();
+    const one = holes('2026-08-24', 1).map(h => h.name).join();
+    const two = holes('2026-08-31', 1).map(h => h.name).join();
     expect(one).not.toBe(two);
   });
 
   it('is the same course every time it is asked, which is what makes it fair', () => {
-    expect(T.holesForRound('2026-08-24', 2)).toEqual(T.holesForRound('2026-08-24', 2));
+    expect(holes('2026-08-24', 2)).toEqual(holes('2026-08-24', 2));
   });
 });
 

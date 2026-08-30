@@ -74,6 +74,19 @@ jobs:
       - name: Build
         run: npm run build
 
+      # ── WHAT THE BUILD COSTS A PHONE ────────────────────────────────────
+      #
+      # The build above proves the app compiles. It has nothing to say about
+      # how big it got, and nothing else here does either — so the first load
+      # grew for months on imports nobody decided to add. Two of them: a golf
+      # course catalogue pulled in as an unused DEFAULT ARGUMENT, and the loot
+      # box art, statically imported by a component on the home screen.
+      #
+      # This builds its own copy with sourcemaps, so when it fails it can name
+      # the module rather than only the number.
+      - name: Performance budget (first load)
+        run: node scripts/perf-budget.mjs
+
   browser:
     name: browser check (the real build, at 390px)
     # ── THE ONLY JOB THAT LOADS A STYLESHEET ────────────────────────────────

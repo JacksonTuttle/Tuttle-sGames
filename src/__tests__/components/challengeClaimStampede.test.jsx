@@ -135,6 +135,20 @@ vi.mock('../../utils/daily/challengeAdmin', async (io) => {
   };
 });
 
+/**
+ * The loot table is fetched by a dynamic import — it is 16kB of shop catalogue
+ * that nothing needs to draw a challenge row, so it is off the critical path
+ * (see DailyChallenges.jsx). Vitest cannot resolve a dynamic import once fake
+ * timers are installed: not on advanceTimersByTimeAsync, and not even after
+ * switching back to real timers. So it is loaded HERE, before any fake clock
+ * exists, which puts it in the module cache and lets the component's `await`
+ * settle the way it does in a browser.
+ *
+ * This is not a workaround for the code under test. Nothing about the retry
+ * behaviour these tests cover is changed by it — remove the retry and they
+ * still fail.
+ */
+await import('../../utils/economy/lootBox');
 const { default: DailyChallenges } = await import('../../components/DailyChallenges');
 
 const buttonsSaying = (re) =>

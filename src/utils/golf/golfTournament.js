@@ -32,7 +32,6 @@
  * Written as one boundary rather than two so there is no minute where neither
  * is running.
  */
-import { HOLES } from '../../pages/games/dailyGolf/utils/courses';
 import { mulberry32, seedFromStr } from '../seededRng';
 
 /** Holes in a tournament round. The same eighteen the weekly course uses. */
@@ -283,7 +282,28 @@ export function daysLeftInRound(dateStr, id = tournamentIdFor(dateStr)) {
  * tournament round never silently comes out identical to the week's free
  * eighteen — which would let a player rehearse the final for nothing.
  */
-export function holesForRound(tournamentId, roundNumber, allHoles = HOLES) {
+/**
+ * ── allHoles IS REQUIRED, AND THAT IS A PERFORMANCE FIX ─────────────────────
+ *
+ * It used to default to HOLES, imported from the daily-golf course catalogue at
+ * the top of this file. That default was never used by the app — the one real
+ * caller, WeeklyGolfGame, has always passed HOLES explicitly — but the IMPORT
+ * is not conditional on the default being taken. So every phone opening the app
+ * downloaded roughly 180kB of hole data, because:
+ *
+ *   HomePage → GamesPage → placementRecap → golfTournamentStore
+ *            → golfTournament → courses → every course ever written
+ *
+ * GamesPage is eager on purpose (it is the tab Home opens on, and deferring it
+ * would put a spinner where the menu goes), so everything it can reach is on
+ * the critical path. Nothing about that chain is visible from any one file, and
+ * nothing failed — the app was simply slower to start than it needed to be, for
+ * everybody, for one unused default argument.
+ *
+ * bundleBudget.mjs now fails the build if the courses become reachable from the
+ * entry again, which is the only way this stays fixed.
+ */
+export function holesForRound(tournamentId, roundNumber, allHoles) {
   const rng = mulberry32(seedFromStr(`tour:${tournamentId}:r${roundNumber}`));
   const src = [...allHoles];
   for (let i = src.length - 1; i > 0; i--) {

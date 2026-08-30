@@ -1,0 +1,121 @@
+/**
+ * bundleBudget.mjs — what a phone has to download before the app does anything.
+ *
+ * ── WHY THIS IS THE NUMBER, AND NOT A LIGHTHOUSE SCORE ──────────────────────
+ *
+ * Everybody who plays this is on a phone, usually on mobile data, and the thing
+ * that decides whether the app feels instant or feels broken is how many bytes
+ * have to arrive and be parsed before the first screen can render. On a slow
+ * connection that is the whole story; everything else is noise around it.
+ *
+ * A Lighthouse-style score would be a better description of the experience and
+ * a far worse gate: it varies run to run, it depends on the machine CI happens
+ * to get, and a number that moves on its own is one people learn to ignore. The
+ * bytes on the critical path are exactly reproducible from a build, so they can
+ * be a ratchet — and a ratchet is what actually stops a regression, because it
+ * fails the build on the day it is introduced rather than a month later when
+ * somebody notices the app got slow.
+ *
+ * ── WHAT COUNTS AS "CRITICAL PATH" ──────────────────────────────────────────
+ *
+ * The entry chunk and the entry stylesheet, gzipped. Not the whole dist: the
+ * route chunks are the point of splitting them, and counting a 3D racing game
+ * nobody has opened against the home screen's budget would make the number
+ * meaningless and the gate un-actionable.
+ *
+ * GZIPPED, because that is what crosses the wire. Raw bytes flatter minified
+ * code that compresses well and punish data tables that do not, which is the
+ * opposite of what matters to somebody waiting.
+ */
+import fs from 'fs';
+import path from 'path';
+import zlib from 'zlib';
+
+/** Where a built site lives, relative to the repo root. */
+export const DIST = 'dist/assets';
+
+const gz = (file) => zlib.gzipSync(fs.readFileSync(file), { level: 9 }).length;
+
+/**
+ * Measure the entry chunk and entry stylesheet of a build.
+ *
+ * Throws rather than returning zeroes for a missing build. A budget check that
+ * quietly passes because there was nothing to measure is the same false green
+ * tick this repo keeps having to replace with a measurement.
+ */
+export function measureCriticalPath(dir = DIST) {
+  if (!fs.existsSync(dir)) {
+    throw new Error(`no ${dir} — run \`npx vite build\` first`);
+  }
+  const files = fs.readdirSync(dir);
+  const pick = (re, what) => {
+    const hit = files.filter(f => re.test(f));
+    if (hit.length !== 1) {
+      throw new Error(`expected exactly one ${what} in ${dir}, found ${hit.length}`);
+    }
+    return path.join(dir, hit[0]);
+  };
+  const js = pick(/^index-[^.]+\.js$/, 'entry chunk');
+  const css = pick(/^index-[^.]+\.css$/, 'entry stylesheet');
+  const jsBytes = gz(js);
+  const cssBytes = gz(css);
+  return {
+    js: path.basename(js),
+    css: path.basename(css),
+    jsBytes,
+    cssBytes,
+    total: jsBytes + cssBytes,
+  };
+}
+
+/**
+ * ── THE BUDGET ──────────────────────────────────────────────────────────────
+ *
+ * A ceiling, in gzipped bytes, on what the first screen costs. It works the way
+ * the lint gate and the file-size ratchet work: whatever it is today is the
+ * limit, and it may only come down.
+ *
+ * LOWER IT WHEN A BUILD COMES IN UNDER. The gate is one-directional, so leaving
+ * a stale ceiling after a win silently re-opens exactly the room that was just
+ * cleared — which is how the lint baseline sat at 149 for months after the work
+ * that should have moved it.
+ *
+ * The headroom is deliberately small — a few kB, not tens. A budget with room
+ * to spare is not a budget, it is a delay before the same conversation.
+ */
+export const BUDGET_BYTES = 242 * 1024;
+
+/**
+ * Modules that must NOT be statically reachable from the entry.
+ *
+ * ── WHY A LIST OF NAMES AND NOT JUST A BYTE COUNT ───────────────────────────
+ *
+ * The byte ceiling says the first load got bigger. This says WHY, on the day it
+ * happens, in the words of the thing that caused it — and the difference
+ * matters because the cause is never obvious from the number.
+ *
+ * Every entry here was found in the entry chunk, and every one arrived by
+ * accident rather than by decision:
+ *
+ *   - the whole daily-golf course catalogue, ~180kB of hole data, pulled in
+ *     because golfTournament.js named HOLES as a DEFAULT ARGUMENT to
+ *     holesForRound(). The one real caller already passed it explicitly. One
+ *     unused default, and every phone downloaded every golf course to look at
+ *     the home screen.
+ *
+ *   - the turtle simulation, 85kB, reached through
+ *     DailyChallenges → ItemPreview → Turtle → turtle.js, so that a reward
+ *     preview shown when you open a loot box was loaded by everybody who opened
+ *     the app.
+ *
+ * Neither was a decision anybody made, both were invisible, and both would come
+ * straight back the first time somebody adds an import that looks harmless.
+ */
+export const FORBIDDEN_IN_ENTRY = [
+  'pages/games/dailyGolf/utils/courses',
+  'utils/turtle/turtle.js',
+  'components/gearArt.jsx',
+  'utils/economy/lootBox.js',
+];
+
+export const fmt = (bytes) => `${(bytes / 1024).toFixed(1)}kB`;

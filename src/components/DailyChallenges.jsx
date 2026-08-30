@@ -11,7 +11,7 @@
  * you're part-way through, so the challenge is what earns the space above the
  * games.
  */
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { auth, db } from '../firebase';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { isGuest } from '../utils/social/guest';
@@ -23,12 +23,77 @@ import {
 } from '../utils/daily/challenges';
 import { challengeStateFrom, claimChallengeReward, freeBoxCount } from '../utils/daily/challengeProgress';
 import { fetchChallengeEdits, resolveDayChallenges } from '../utils/daily/challengeAdmin';
-import { LOOT_TIERS, openLootBox } from '../utils/economy/lootBox';
 import { logClientError } from '../utils/errorLog';
-import LootBoxOpener from './LootBoxOpener';
-import ItemPreview from './ItemPreview';
 import LoadingDots from './LoadingDots';
 import './DailyChallenges.css';
+
+/**
+ * ── THE REWARD ART IS LOADED WHEN A BOX IS OPENED, NOT BEFORE ───────────────
+ *
+ * ItemPreview draws whatever came out of a loot box, so it reaches every piece
+ * of art in the game: ItemPreview → Turtle → turtle.js (85kB of simulation) and
+ * ItemPreview → Tiger → gearArt.jsx. None of it renders until somebody actually
+ * opens a box.
+ *
+ * It was a static import, and this component is on the home screen —
+ * HomePage → GamesPage → DailyChallenges — so every phone opening the app
+ * downloaded the entire reward catalogue before it could show the menu. Nothing
+ * failed and nothing looked wrong; the app was just slower to start than it
+ * needed to be, for everybody, all the time.
+ *
+ * lootBox.js goes the same way for the same reason, except it is not a
+ * component: LOOT_TIERS and openLootBox are only ever touched inside the tap
+ * handler, so it can simply be imported there.
+ *
+ * bundleBudget.mjs fails the build if either becomes reachable from the entry
+ * chunk again. Without that this comes back the first time somebody adds an
+ * import that looks harmless, which is exactly how it got here.
+ */
+const ItemPreview = lazy(() => import('./ItemPreview'));
+/**
+ * LootBoxOpener HAS TO BE LAZY TOO, and finding that out is why this was
+ * measured rather than reasoned about.
+ *
+ * Deferring ItemPreview alone changed nothing: LootBoxOpener imports it as
+ * well, LootBoxOpener was static, and one remaining static path is all it takes
+ * — the bundler needs EVERY route to a module to be dynamic before the module
+ * can leave the chunk. The rebuild said turtle.js was still there, in exactly
+ * the same place, which no amount of reading either file would have suggested.
+ *
+ * They share a chunk, which is right: nothing ever opens a box without showing
+ * what came out of it.
+ */
+const LootBoxOpener = lazy(() => import('./LootBoxOpener'));
+
+/**
+ * ── THE LOOT TABLE IS FETCHED IN PARALLEL AT BOOT, NOT ON THE TAP ───────────
+ *
+ * lootBox.js pulls in the shop catalogue, the dark-matter items and the escrow
+ * rules — 16kB gzipped — and none of it is needed to draw a challenge row. But
+ * it is needed the instant somebody taps Claim, and that tap is the moment a
+ * player collects something they earned.
+ *
+ * So the import is STARTED here, at module scope, and awaited in the handler.
+ * It leaves the entry chunk (an `import()` is always a split point) but the
+ * fetch begins as soon as the app boots, in parallel with everything else,
+ * rather than when the button is pressed. By the time anyone has finished a
+ * challenge it has long since arrived.
+ *
+ * ── AND IT IS AT MODULE SCOPE FOR A SECOND REASON ──────────────────────────
+ *
+ * `await import()` INSIDE the handler broke two tests, and they were right to
+ * break. Once vitest installs fake timers a dynamic import never resolves at
+ * all — not on advanceTimersByTimeAsync, not after switching back to real
+ * timers — so the claim-retry tests, which are fake-timer tests covering a real
+ * reported failure ("she completed the daily tasks but can't open the boxes"),
+ * saw the box never open.
+ *
+ * Weakening those to keep a 16kB saving would have been the wrong trade. Here
+ * the import starts when the module is evaluated, which is before any test
+ * installs fake timers, so it resolves normally — and the production behaviour
+ * is better than the version that broke them.
+ */
+const lootBoxModule = import('../utils/economy/lootBox');
 
 export default function DailyChallenges() {
   const uid = auth.currentUser?.uid;
@@ -171,6 +236,7 @@ export default function DailyChallenges() {
    * evaporating because the second half didn't land.
    */
   const openBox = async (boxId) => {
+    const { LOOT_TIERS, openLootBox } = await lootBoxModule;
     const box = LOOT_TIERS.find(t => t.id === boxId);
     if (!box) return;
     const result = await openLootBox(uid, box, { free: true });
@@ -345,15 +411,21 @@ export default function DailyChallenges() {
       {toast && <div className="dc-toast">{toast}</div>}
 
       {opening && (
+        <Suspense fallback={null}>
         <LootBoxOpener
           tier={opening.tier}
           result={opening.result}
-          preview={opening.result.item ? <ItemPreview item={opening.result.item} priority /> : null}
+          preview={opening.result.item
+            ? <Suspense fallback={null}><ItemPreview item={opening.result.item} priority /></Suspense>
+            : null}
           previews={opening.result.items
-            ? opening.result.items.map(i => <ItemPreview key={i.id} item={i} priority />)
+            ? opening.result.items.map(i => (
+              <Suspense key={i.id} fallback={null}><ItemPreview item={i} priority /></Suspense>
+            ))
             : null}
           onClose={() => setOpening(null)}
         />
+        </Suspense>
       )}
     </div>
   );

@@ -141,6 +141,20 @@ if (lock.packages?.['']?.version !== pkgJson.version) {
 }
 console.log(`  ✓ ${Object.keys(declared).length} declared packages all present in the lockfile`);
 
+// ── 2c. The performance budget ──────────────────────────────────────────────
+//
+// Runs before the version is bumped, so a bundle regression stops the ship
+// rather than being discovered after it is live on everybody's phone. It costs
+// about twenty seconds — it does its own build with sourcemaps, which is the
+// only way to name the module that did it instead of just the number.
+step('performance budget');
+try {
+  console.log(run('node scripts/perf-budget.mjs').trim());
+} catch (e) {
+  console.error(`${e.stdout || ''}${e.stderr || ''}`.trim());
+  die('the first load is over budget — see scripts/lib/bundleBudget.mjs');
+}
+
 // ── 3. The rules gate ───────────────────────────────────────────────────────
 const changed = run('git status --porcelain').split('\n')
   .map(l => l.slice(3).trim()).filter(Boolean);
