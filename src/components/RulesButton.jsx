@@ -5,7 +5,7 @@
  * Self-contained styling (inline) so it drops into any game's header
  * regardless of which game CSS is loaded.
  */
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 const btnStyle = {
   width: 30, height: 30, borderRadius: '50%', flexShrink: 0,
@@ -32,12 +32,127 @@ const headerStyle = {
   padding: '14px 18px', borderBottom: '1px solid rgba(255,255,255,0.08)',
 };
 
-export default function RulesButton({ title = 'How to Play', children }) {
+const walkBtnStyle = {
+  width: '100%', margin: '14px 0 4px', padding: '11px 14px',
+  borderRadius: 10, border: '1px solid rgba(74,222,128,0.35)',
+  background: 'rgba(74,222,128,0.15)', color: '#bbf7d0',
+  fontSize: '0.9rem', fontWeight: 800, cursor: 'pointer',
+};
+
+/**
+ * @param {{
+ *   title?: string,
+ *   children?: import('react').ReactNode,
+ *   tutorial?: import('react').ComponentType<{ onClose: () => void }>,
+ * }} props
+ *
+ * ── WHY THE TUTORIAL HANGS OFF THIS BUTTON ──────────────────────────────────
+ *
+ * Every game in the app already mounts a RulesButton, so passing a `tutorial`
+ * here puts "Walk me through it" into all of them at once, in the place people
+ * already go when they do not know what they are doing. The alternative was a
+ * second button in fifteen game headers, and a game header at 390px has no room
+ * for a second button.
+ *
+ * THE RULES OVERLAY CLOSES BEFORE THE TUTORIAL OPENS. Two stacked full-screen
+ * modals with two different Close buttons is a trap — people close the top one,
+ * find themselves still in a modal, and conclude the app is stuck.
+ */
+/**
+ * ── THE FIRST-VISIT OFFER ───────────────────────────────────────────────────
+ *
+ * A tutorial nobody knows about is a tutorial nobody does, and "Walk me through
+ * it" is behind a "?" that people only tap once they are already lost. So the
+ * first time somebody opens a game they have never opened, it offers.
+ *
+ * ONCE, AND NEVER AGAIN. The flag is written the moment the offer is SHOWN, not
+ * when it is answered — somebody who backs out of the screen has still seen it,
+ * and an offer that reappears because you did not tap the right button is an
+ * advert.
+ *
+ * localStorage, not Firestore, and that is a deliberate trade rather than
+ * laziness. Firestore would cost a read on every game open, a write, a rules
+ * clause and a field on users/{uid} — which sits at the 1000-expression cap —
+ * to remember something whose only consequence is one prompt. The cost of being
+ * wrong is that a new phone offers a tutorial once to somebody who has already
+ * seen it, which is close to no cost at all.
+ */
+const seenKey = (game) => `tg.tutorialSeen.${game}`;
+
+function markSeen(game) {
+  try { localStorage.setItem(seenKey(game), '1'); } catch { /* private mode */ }
+}
+
+function alreadySeen(game) {
+  // A THROW HERE MUST NOT BREAK THE GAME. Safari in private mode throws on
+  // localStorage access rather than returning null, and a game screen that
+  // white-screens because it could not remember a tutorial prompt would be a
+  // spectacularly bad trade. Unreadable means "assume seen", so the failure
+  // mode is a missing prompt rather than a broken game or a prompt every time.
+  try { return localStorage.getItem(seenKey(game)) === '1'; } catch { return true; }
+}
+
+const offerStyle = {
+  position: 'fixed', left: 12, right: 12, bottom: 'calc(12px + env(safe-area-inset-bottom))',
+  zIndex: 1400, margin: '0 auto', maxWidth: 420,
+  display: 'flex', alignItems: 'center', gap: 10,
+  padding: '11px 13px', borderRadius: 12,
+  background: 'rgba(12,32,42,0.96)', border: '1px solid rgba(74,222,128,0.35)',
+  boxShadow: '0 10px 30px rgba(0,0,0,0.45)',
+};
+
+export default function RulesButton({
+  title = 'How to Play', children, tutorial: Tutorial, gameKey,
+}) {
   const [open, setOpen] = useState(false);
+  const [walking, setWalking] = useState(false);
+  /**
+   * Decided in the initialiser rather than in an effect, and the effect only
+   * WRITES. The obvious version — an effect that reads localStorage and then
+   * calls setOffering(true) — is `react-hooks/set-state-in-effect`, which is
+   * almost the whole of this repo's remaining lint baseline and not a category
+   * worth growing for a prompt. Reading storage to decide initial state is what
+   * a lazy initialiser is for; marking it seen is the side effect, and side
+   * effects go in effects.
+   */
+  const [offering, setOffering] = useState(
+    () => !!gameKey && !!Tutorial && !alreadySeen(gameKey),
+  );
+  useEffect(() => { if (offering) markSeen(gameKey); }, [offering, gameKey]);
+
+  if (walking && Tutorial) return <Tutorial onClose={() => setWalking(false)} />;
 
   return (
     <>
       <button style={btnStyle} onClick={() => setOpen(true)} title="How to play" aria-label="How to play">?</button>
+
+      {/* A BAR, NOT A MODAL. The player has just arrived at a game they chose
+          to open; blocking the screen to ask whether they would like a lesson
+          is the behaviour of a thing people learn to dismiss without reading.
+          This sits at the bottom, over nothing that matters, and both buttons
+          make it go away for good. */}
+      {offering && (
+        <div style={offerStyle}>
+          <span style={{ flex: 1, fontSize: '0.82rem', color: '#dbeafe' }}>
+            First time here? Have a quick walk-through.
+          </span>
+          <button
+            style={{ ...walkBtnStyle, width: 'auto', margin: 0, padding: '8px 12px' }}
+            onClick={() => { setOffering(false); setWalking(true); }}
+          >
+            Show me
+          </button>
+          <button
+            style={{
+              border: 0, background: 'none', color: 'rgba(255,255,255,0.6)',
+              fontSize: '0.8rem', cursor: 'pointer', padding: '8px 4px',
+            }}
+            onClick={() => setOffering(false)}
+          >
+            No thanks
+          </button>
+        </div>
+      )}
       {open && (
         <div style={overlayStyle} onClick={() => setOpen(false)}>
           <div style={modalStyle} onClick={e => e.stopPropagation()}>
@@ -52,6 +167,18 @@ export default function RulesButton({ title = 'How to Play', children }) {
               </button>
             </div>
             <div style={{ overflowY: 'auto', padding: '4px 18px 18px', textAlign: 'left' }}>
+              {/* ABOVE the rules text, not below it. Somebody who has opened
+                  this because they do not understand the game is not going to
+                  scroll to the bottom of the thing they did not understand to
+                  find the offer of help. */}
+              {Tutorial && (
+                <button
+                  style={walkBtnStyle}
+                  onClick={() => { setOpen(false); setWalking(true); }}
+                >
+                  ▶ Walk me through it
+                </button>
+              )}
               {children}
             </div>
           </div>

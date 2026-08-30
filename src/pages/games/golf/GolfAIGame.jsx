@@ -8,6 +8,7 @@ import { recordGameResult, AI_WIN_COINS } from '../../../utils/winStreak';
 import { fetchEquipped } from '../../../utils/economy/shop';
 import PlayingCard from '../../../components/PlayingCard';
 import RulesButton from '../../../components/RulesButton';
+import GolfTutorial from './GolfTutorial';
 import { GolfRules } from './GolfHowToPlay';
 import CardGrid from '../../../components/CardGrid';
 import { DeckPile, DiscardPile } from '../../../components/FeltPiles';
@@ -362,7 +363,7 @@ export default function GolfAIGame() {
           Hole {gs.round}/{gs.totalRounds}
         </span>
         <span style={{ marginLeft: 10 }}>
-          <RulesButton title="How to Play Golf"><GolfRules /></RulesButton>
+          <RulesButton title="How to Play Golf" tutorial={GolfTutorial} gameKey="golf"><GolfRules /></RulesButton>
         </span>
       </div>
 

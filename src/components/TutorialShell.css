@@ -1,0 +1,135 @@
+/* ── THE INTERACTIVE TUTORIAL FRAME ────────────────────────────────────────
+   Shared by every tutorial except the two turtle ones, which predate it and
+   keep their own `tt-tut-*` rules in TurtleTycoon.css.
+
+   Deliberately close to those rules rather than a redesign: somebody who has
+   been through the Warfare walkthrough should recognise this instantly, and
+   "the tutorials look slightly different from each other" is a thing players
+   notice and developers do not. */
+
+.tut-wrap {
+  position: fixed;
+  inset: 0;
+  /* Above everything a game draws. It does NOT need to beat the rules overlay
+     at 2000, because the rules overlay closes itself before opening this —
+     two stacked full-screen modals with two Close buttons is a trap. */
+  z-index: 1500;
+  display: flex;
+  overflow-y: auto;
+  /* THE PAGE MUST NEVER SCROLL SIDEWAYS. A flex child defaults to
+     min-width:auto, so one wide row inside a scene — a card grid, a roulette
+     board — pushes the whole tutorial off the edge. This bit the turtle
+     tutorial first; it is copied here rather than rediscovered. */
+  overflow-x: hidden;
+  background: linear-gradient(180deg, #0b1f2e 0%, #123a4a 55%, #1d5f63 100%);
+  padding: 18px var(--app-gutter, 14px) 40px;
+}
+
+.tut {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+  max-width: 520px;
+  /* `auto` on all four sides centres it vertically as well as horizontally,
+     and unlike align-items:center it does not clip the top of a scene taller
+     than the screen — it starts scrolling instead. */
+  margin: auto;
+}
+
+.tut-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.tut-n {
+  font-size: 0.68rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  opacity: 0.6;
+  color: #e8dcc0;
+}
+
+.tut-back,
+.tut-skip {
+  border: 0;
+  background: none;
+  color: #e8dcc0;
+  opacity: 0.6;
+  font-size: 0.76rem;
+  padding: 4px 2px;
+  cursor: pointer;
+}
+.tut-skip { text-decoration: underline; }
+/* Holds the same width as the Back button so the "N of M" counter does not
+   jump sideways between the first scene and the second. */
+.tut-back-empty { visibility: hidden; }
+
+.tut-art {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 210px;
+}
+
+.tut-title {
+  font-size: 1.3rem;
+  font-weight: 900;
+  color: #fff;
+  text-align: center;
+}
+
+.tut-body {
+  /* `anywhere` rather than break-word: a card value or a bet name with no
+     spaces in it is still not allowed to widen the column. */
+  overflow-wrap: anywhere;
+  font-size: 0.9rem;
+  line-height: 1.6;
+  color: #e8dcc0;
+  opacity: 0.9;
+  text-align: center;
+  margin: 0;
+}
+
+.tut-note {
+  font-size: 0.86rem;
+  color: #b8f0c8;
+  text-align: center;
+  background: rgba(0, 0, 0, 0.25);
+  border-radius: 10px;
+  padding: 9px 12px;
+}
+
+.tut-go { width: 100%; }
+
+/* The row of choices a scene can ask for — a bet, a difficulty, a card back.
+   Wraps rather than scrolls, because a horizontal scroller inside a modal on a
+   phone is a control people do not discover. */
+.tut-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: center;
+  width: 100%;
+}
+.tut-choice {
+  flex: 1 1 auto;
+  min-width: 96px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.06);
+  color: #fff;
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.tut-choice.on {
+  border-color: #4ade80;
+  background: rgba(74, 222, 128, 0.18);
+}
