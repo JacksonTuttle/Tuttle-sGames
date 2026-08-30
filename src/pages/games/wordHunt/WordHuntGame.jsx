@@ -40,6 +40,7 @@ import { useNavigate } from 'react-router-dom';
 import { auth } from '../../../firebase';
 import { useMyPhotoURL } from '../../../hooks/useMyPhotoURL';
 import RulesButton from '../../../components/RulesButton';
+import WordHuntTutorial from './WordHuntTutorial';
 import ConfirmModal from '../../../components/ConfirmModal';
 import { isAdmin } from '../../../utils/social/admin';
 import { can, isGuest } from '../../../utils/social/guest';
@@ -791,7 +792,7 @@ export default function WordHuntGame() {
         <h2>Word Hunt</h2>
         <span className="dg-date">{todayStr}</span>
         <span style={{ marginLeft: 8 }}>
-          <RulesButton title="How to Play Word Hunt"><WordHuntRules /></RulesButton>
+          <RulesButton title="How to Play Word Hunt" tutorial={WordHuntTutorial} gameKey="wordhunt"><WordHuntRules /></RulesButton>
         </span>
       </div>
       <div className="dg-scroll">

@@ -39,6 +39,11 @@ const RO = await import('../../pages/games/roulette/utils/rouletteTour');
 const roLogic = await import('../../pages/games/roulette/utils/gameLogic');
 const SL = await import('../../pages/games/slots/utils/slotsTour');
 const slLogic = await import('../../pages/games/slots/utils/gameLogic');
+const WH = await import('../../pages/games/wordHunt/utils/wordHuntTour');
+const whLogic = await import('../../pages/games/wordHunt/utils/gameLogic');
+const RC = await import('../../pages/games/dailyRacer/utils/racerTour');
+const rcPhysics = await import('../../pages/games/dailyRacer/utils/physics');
+const { TRACKS } = await import('../../pages/games/dailyRacer/utils/tracks');
 
 const scenes = [
   { id: 'a', title: 'First', body: 'one', action: 'Next' },
@@ -373,6 +378,331 @@ describe('the casino walkthroughs', () => {
     ]) {
       const play = mod.SCENES.find(s => s.id === 'play');
       expect(play, `${name} has no practice scene`).toBeTruthy();
+      expect(mod.ready(play, { [key]: false }), `${name} can be tapped past`).toBe(false);
+      expect(mod.ready(play, { [key]: true })).toBe(true);
+      for (const s of mod.SCENES.filter(x => x.id !== 'play')) {
+        expect(mod.ready(s, {}), `${name}/${s.id} cannot be left`).toBe(true);
+      }
+    }
+  });
+});
+
+describe('the Word Hunt walkthrough', () => {
+  it('ITS DEMO WORD IS ACTUALLY TRACEABLE ON ITS DEMO BOARD', () => {
+    /**
+     * The whole first scene is a picture of a word drawn on a grid. A
+     * hand-built board and a hand-typed path are two things that can drift
+     * apart in a single careless edit, and the failure is silent — the art
+     * still renders a line and some letters, it just draws a line through
+     * tiles that do not touch and spells something other than what the
+     * caption underneath claims.
+     */
+    const { DEMO_BOARD, DEMO_PATH, DEMO_WORD } = WH;
+    expect(DEMO_BOARD.length, 'the demo board is not a full grid')
+      .toBe(whLogic.GRID * whLogic.GRID);
+    expect(whLogic.isValidPath(DEMO_PATH), 'the demo path is not a legal trace').toBe(true);
+    expect(whLogic.wordFromPath(DEMO_BOARD, DEMO_PATH),
+      'the demo path does not spell the word the caption promises').toBe(DEMO_WORD);
+  });
+
+  it('AND THE PICTURE ACTUALLY CONTAINS THE DIAGONAL IT IS THERE TO TEACH', () => {
+    /**
+     * The scene's one job is "diagonals count, and people miss them". A path
+     * that only ever goes across and down illustrates the opposite while
+     * saying the right words — which is exactly the vacuous-art failure this
+     * repo keeps hitting. So: at least one step has to move a row AND a
+     * column at once.
+     */
+    const { DEMO_PATH } = WH;
+    const g = whLogic.GRID;
+    const diagonals = DEMO_PATH.slice(1).filter((idx, i) => {
+      const prev = DEMO_PATH[i];
+      return Math.floor(idx / g) !== Math.floor(prev / g) && (idx % g) !== (prev % g);
+    });
+    expect(diagonals.length,
+      'the demo word is traced without a single diagonal step').toBeGreaterThan(0);
+  });
+
+  it('ITS "EVERY LETTER DOUBLES" CLAIM IS WHAT scoreForWord ACTUALLY DOES', () => {
+    // The scene's headline, and the numbers it prints, both come from the real
+    // scoring function — so this is checking the SENTENCE, which is typed in.
+    const { SCORE_LENGTHS } = WH;
+    for (let i = 1; i < SCORE_LENGTHS.length; i++) {
+      const shorter = whLogic.scoreForWord('x'.repeat(SCORE_LENGTHS[i - 1]));
+      const longer = whLogic.scoreForWord('x'.repeat(SCORE_LENGTHS[i]));
+      expect(longer, `${SCORE_LENGTHS[i]} letters is not double ${SCORE_LENGTHS[i - 1]}`)
+        .toBe(shorter * 2);
+    }
+    // The two comparisons the body text states in words, checked as numbers.
+    expect(whLogic.scoreForWord('xxxxx')).toBe(whLogic.scoreForWord('xxx') * 4);
+    expect(whLogic.scoreForWord('xxxxxxx')).toBe(whLogic.scoreForWord('xxx') * 16);
+  });
+
+  it('and the shortest length it advertises is one the game would accept', () => {
+    // Printing a row for a length below MIN_WORD_LEN would advertise a score
+    // of zero as if it were the entry level.
+    expect(Math.min(...WH.SCORE_LENGTHS)).toBe(whLogic.MIN_WORD_LEN);
+    expect(whLogic.scoreForWord('x'.repeat(whLogic.MIN_WORD_LEN))).toBeGreaterThan(0);
+  });
+
+  it('says the same number of seconds the clock actually runs for', () => {
+    // The title says "Ninety seconds" in words; the art prints the constant.
+    // If the round is ever retuned, those two disagree on screen — here first.
+    expect(whLogic.WORD_HUNT_SECONDS, 'the scene text says ninety and the game does not')
+      .toBe(90);
+  });
+});
+
+describe('the Daily Racer walkthrough', () => {
+  it('drives a track that exists, and the gentlest one', () => {
+    const t = TRACKS[RC.TOUR_TRACK_INDEX];
+    expect(t, 'the tour points at a track that is not in the catalogue').toBeTruthy();
+    expect(t.points.length).toBeGreaterThan(10);
+    expect(t.checkpoints.length).toBeGreaterThan(0);
+    expect(t.difficulty, 'the walkthrough drives a hard track — a first lap on a '
+      + 'technical circuit teaches that the game is unfair').toBe('Easy');
+  });
+
+  it('ITS TURNING-CIRCLE MATHS IS WHAT stepCar ACTUALLY DOES', () => {
+    /**
+     * The corner scene prints three numbers on screen, and they come from a
+     * closed form derived by reading stepCar's steering line rather than by
+     * running it. That is only safe while the two agree, so: drive the real
+     * car in a circle at each speed and compare.
+     *
+     * Measured as a HEADING RATE, not a distance. stepCar clamps x/z back to
+     * the wall line whenever the car is outside the barrier, so a radius
+     * measured from distance travelled is measuring the teleport — the first
+     * version of this probe reported a turning circle of 300,000 units. It
+     * never touches heading, so omega is clean, and radius = speed / omega.
+     */
+    // 8 IS IN HERE ON PURPOSE. stepCar scales steering authority by
+    // min(1, speed / 12), so below 12 the car turns lazily however hard you
+    // pull. Every other speed here is above that cutoff, and with only those
+    // the term could be deleted from the closed form and nothing would notice
+    // — checked, and it did not.
+    for (const speed of [8, 20, 30, 46, 60, rcPhysics.MAX_SPEED]) {
+      const rs = rcPhysics.createRaceState(TRACKS[RC.TOUR_TRACK_INDEX]);
+      rs.phase = 'racing';
+      rs.startedAt = performance.now();
+      rs.steer = 1;
+      rs.throttle = speed / rcPhysics.MAX_SPEED;   // holds the cap
+      rs.car.speed = speed;
+      const h0 = rs.car.heading;
+      const frames = 20;
+      for (let f = 0; f < frames; f++) rcPhysics.stepCar(rs, 1 / 60);
+      const omega = Math.abs(rs.car.heading - h0) / (frames / 60);
+      const measured = rs.car.speed / omega;
+      expect(Math.abs(measured - RC.turnRadiusAt(speed)),
+        `turnRadiusAt(${speed}) says ${RC.turnRadiusAt(speed).toFixed(1)} and the car `
+        + `drives ${measured.toFixed(1)}`).toBeLessThan(0.5);
+    }
+  });
+
+  it('AND THE CORNER REALLY IS TIGHTER THAN THE CAR CAN TURN FLAT OUT', () => {
+    /**
+     * The claim the whole scene rests on, and the reason it exists.
+     *
+     * The scene it replaced said "full throttle is not the fastest way round",
+     * which is received racing wisdom and, for THIS car, false — simulated
+     * against the real physics, a competent full-throttle line got round the
+     * tour track twelve seconds faster than lifting did, without touching a
+     * wall. Received wisdom on a teaching screen is the same failure as the
+     * craps tutorial that taught the wrong game.
+     *
+     * What is true is geometric: flat out the car draws a circle far wider
+     * than the corner. If a track edit ever made that false, the scene would
+     * be printing "you cannot" about something you can.
+     */
+    expect(RC.CORNER_RADIUS,
+      'the tightest corner is no tighter than the car turns flat out — the scene '
+      + 'claims the opposite').toBeLessThan(RC.TOP_SPEED_RADIUS);
+    // And it is not a hair's breadth: the picture draws these as two circles,
+    // and two circles the same size illustrate nothing.
+    expect(RC.TOP_SPEED_RADIUS / RC.CORNER_RADIUS).toBeGreaterThan(1.5);
+
+    // The throttle figure the body text quotes has to be a real answer.
+    expect(RC.CORNER_THROTTLE_PCT).toBeGreaterThan(10);
+    expect(RC.CORNER_THROTTLE_PCT).toBeLessThan(100);
+    const speed = rcPhysics.MAX_SPEED * (RC.CORNER_THROTTLE_PCT / 100);
+    expect(RC.turnRadiusAt(speed),
+      'the throttle the scene tells you to use still will not fit the corner')
+      .toBeLessThanOrEqual(RC.CORNER_RADIUS + 1);
+  });
+
+  it('ITS CORNER ILLUSTRATION ACTUALLY CONTAINS A CORNER', () => {
+    /**
+     * CORNER_SLICE is two fractions, and the scene built from it is titled
+     * "full throttle is not the fastest way round". Point it at a straight and
+     * the tutorial draws a straight line under a caption about corners — it
+     * renders, it looks deliberate, and it teaches nothing. So measure the
+     * heading actually turned across the slice.
+     */
+    const t = TRACKS[RC.TOUR_TRACK_INDEX];
+    const [a, b] = RC.CORNER_SLICE;
+    const from = Math.floor(t.points.length * a);
+    const to = Math.floor(t.points.length * b);
+    expect(to - from, 'the corner slice is too short to draw').toBeGreaterThan(4);
+
+    let turned = 0;
+    for (let i = from + 1; i < to; i++) {
+      let d = t.headings[i] - t.headings[i - 1];
+      while (d > Math.PI) d -= Math.PI * 2;
+      while (d < -Math.PI) d += Math.PI * 2;
+      turned += Math.abs(d);
+    }
+    expect(turned, 'the "corner" the tutorial draws barely bends')
+      .toBeGreaterThan(Math.PI / 3);
+  });
+
+  it('THE WALL SCENE TELLS THE TRUTH ABOUT THE SIXTH HIT', () => {
+    /**
+     * This is the one that caught a real lie. The first draft of the scene
+     * said a wall "costs you speed, not the run" and that scraping "does not
+     * end anything" — while stepCar breaks the car on the
+     * MAX_WALL_HITS_BEFORE_CRASH'th hit: phase 'crashed', timeMs null, DNF.
+     *
+     * Somebody taught that the wall is harmless, whose run then ends at the
+     * sixth one, concludes the game is broken. So the scene must name the
+     * limit, and the limit it names must be the simulation's.
+     */
+    const wall = RC.SCENES.find(s => s.id === 'wall');
+    const text = `${wall.title} ${wall.body}`;
+    expect(RC.FREE_HITS).toBe(rcPhysics.MAX_WALL_HITS_BEFORE_CRASH - 1);
+    expect(text.includes(String(RC.FREE_HITS)),
+      'the wall scene never says how many scrapes you get').toBe(true);
+    expect(/ends the run|breaks the car/.test(text),
+      'the wall scene still implies a scrape is free').toBe(true);
+    expect(/does not end anything|not the run/.test(text),
+      'the wall scene claims a scrape cannot end the run — it can').toBe(false);
+  });
+
+  it('AND THE REAL CAR REALLY DOES DIE ON THAT HIT, NOT THE ONE BEFORE', () => {
+    /**
+     * The claim checked against the simulation rather than against another
+     * constant. Driven into the wall over and over: the run must survive
+     * FREE_HITS scrapes and end on the next one, with no time recorded.
+     */
+    const track = TRACKS[RC.TOUR_TRACK_INDEX];
+    const rs = rcPhysics.createRaceState(track);
+    rs.phase = 'racing';
+    rs.startedAt = performance.now();
+    rs.throttle = 1;
+
+    // Steer hard one way, then release far enough to come off the wall so the
+    // next contact counts as a fresh hit rather than one long grind.
+    let seen = 0;
+    for (let i = 0; i < 4000 && rs.phase === 'racing'; i++) {
+      rs.steer = rs.touchingWall ? -1 : 1;
+      rcPhysics.stepCar(rs, 0.02);
+      if (rs.wallHits > seen) {
+        seen = rs.wallHits;
+        expect(rs.phase, `the car died on scrape ${seen}, before the stated limit`)
+          .toBe(seen >= rcPhysics.MAX_WALL_HITS_BEFORE_CRASH ? 'crashed' : 'racing');
+      }
+    }
+    expect(rs.phase, 'the car never crashed at all — the scene promises it can')
+      .toBe('crashed');
+    expect(rs.wallHits).toBe(rcPhysics.MAX_WALL_HITS_BEFORE_CRASH);
+    expect(rs.timeMs, 'a crashed run still recorded a time').toBe(null);
+  });
+
+  it('THE PRACTICE LAP CAN ACTUALLY DO THE THING IT JUST TAUGHT', () => {
+    /**
+     * The lap started out with two buttons — left and right — and the throttle
+     * welded open, on the theory that the car running wide IS the lesson.
+     * Simulated against the real physics, that lap goes full throttle down the
+     * opening straight, hits the wall at the first hairpin at about 90, and is
+     * then PINNED against it at 35 for the remaining two minutes: the nearest
+     * track index never advances again.
+     *
+     * Which made it the worst shape a tutorial can have. The scene immediately
+     * before it says, with a number computed from the physics, that getting
+     * down to about half throttle BEFORE the corner is the whole skill — and
+     * then handed over a car on which that skill did not exist. Teaching
+     * something and withholding the control that practises it is the same
+     * failure as a test that passes with the fix removed.
+     *
+     * So this drives the real car through the real corner twice, on the two
+     * throttle settings the tutorial's own buttons produce, and asserts that
+     * the lesson is true of the car: flat out gets stuck, lifting gets through.
+     */
+    const T = TRACKS[RC.TOUR_TRACK_INDEX];
+
+    /**
+     * The driver STEERS. The first version of this held the wheel straight and
+     * compared throttles, which proves nothing: a car that never turns misses
+     * every corner at every speed. It has to be someone actually trying to
+     * follow the road, with the throttle as the only difference.
+     */
+    const lap = (throttle) => {
+      const rs = rcPhysics.createRaceState(T);
+      rs.phase = 'racing';
+      rs.startedAt = performance.now();
+      let frames = 0;
+      for (let f = 0; f < 6000 && rs.phase === 'racing'; f++) {
+        rs.throttle = throttle;
+        const tgt = T.points[Math.min(T.points.length - 1, rs.nearestIdx + 5)];
+        const want = Math.atan2(tgt.x - rs.car.x, -(tgt.z - rs.car.z));
+        let d = want - rs.car.heading;
+        while (d > Math.PI) d -= Math.PI * 2;
+        while (d < -Math.PI) d += Math.PI * 2;
+        rs.steer = Math.max(-1, Math.min(1, d * 2.5));
+        rcPhysics.stepCar(rs, 1 / 60);
+        frames++;
+      }
+      return { hits: rs.wallHits, phase: rs.phase, frames };
+    };
+
+    const flat = lap(1);
+    const lifted = lap(RC.CORNER_THROTTLE_PCT / 100);
+
+    expect(flat.hits, 'flat out no longer touches a wall anywhere — the corner scene '
+      + 'is built on the car not fitting').toBeGreaterThan(0);
+    expect(lifted.hits, 'lifting to the throttle the tutorial teaches still puts the car '
+      + 'in the wall, so the lesson is not true of the car it is taught about').toBe(0);
+
+    /**
+     * AND THE OTHER HALF, which is why the practice scene says it out loud:
+     * lifting everywhere is CLEAN AND SLOW. Flat out scrapes twice and gets
+     * round in about 31 seconds; held at the corner throttle the whole way it
+     * never touches anything and takes about 55. A tutorial that only taught
+     * the first half would be teaching people to crawl.
+     */
+    expect(lifted.frames, 'lifting the whole way round is not actually slower, so the '
+      + 'practice scene is warning about nothing').toBeGreaterThan(flat.frames);
+    expect(flat.phase, 'the flat-out lap did not even finish').toBe('finished');
+    expect(lifted.phase).toBe('finished');
+  });
+
+  it('A CRASH ENDS THE PRACTICE LAP, NOT JUST A FINISH', () => {
+    /**
+     * The same lie, in the code this time. The animation loop's exit condition
+     * only looked for 'finished' — and a car that has hit its sixth wall is
+     * 'crashed', which never becomes 'finished'. The lap would have carried on
+     * running with a stopped car and dead steering buttons for the whole
+     * two-minute limit, which reads as the tutorial having hung.
+     *
+     * Tested through lapEnded rather than through the component because the
+     * condition lives inside a requestAnimationFrame callback, where jsdom
+     * cannot get at it. That is why it is a function.
+     */
+    expect(RC.lapEnded('crashed', 1000),
+      'a crashed car leaves the lap running until the timeout').toBe(true);
+    expect(RC.lapEnded('finished', 1000)).toBe(true);
+    expect(RC.lapEnded('racing', 1000), 'the lap ends while it is still being driven')
+      .toBe(false);
+    // And the backstop still works, for a lap nobody ever finishes.
+    expect(RC.lapEnded('racing', RC.LAP_LIMIT_MS + 1)).toBe(true);
+  });
+
+  it('both new walkthroughs gate their practice scene', () => {
+    for (const [name, mod, key] of [
+      ['word hunt', WH, 'traced'], ['daily racer', RC, 'driven'],
+    ]) {
+      const play = mod.SCENES.find(s => s.id === 'play');
+      expect(play, `${name} has no practice scene`).toBeTruthy();
+      expect(play.action, `${name}'s practice scene has a button to tap past it`).toBe(null);
       expect(mod.ready(play, { [key]: false }), `${name} can be tapped past`).toBe(false);
       expect(mod.ready(play, { [key]: true })).toBe(true);
       for (const s of mod.SCENES.filter(x => x.id !== 'play')) {

@@ -65,7 +65,8 @@ const CEILINGS = {
   // The tiles themselves were moved out to StoredShelf.jsx rather than raising
   // this further.
   'src/pages/games/warfare/TurtleWarfareGame.jsx': 1260,
-  'src/pages/games/dailyRacer/DailyRacerGame.jsx': 1150,
+  // 1150 → 1151 for the one import line that wires up DailyRacerTutorial.
+  'src/pages/games/dailyRacer/DailyRacerGame.jsx': 1151,
   'src/pages/games/dailyGolf/WeeklyGolfGame.jsx': 1115,
   // 1091 -> 1092: one line, the import of BlackjackTutorial. The walkthrough
   // itself lives in its own file; this is the single import that reaches it.

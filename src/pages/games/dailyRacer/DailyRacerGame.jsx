@@ -14,6 +14,7 @@ import { isAdmin } from '../../../utils/social/admin';
 import { useMyPhotoURL } from '../../../hooks/useMyPhotoURL';
 import ConfirmModal from '../../../components/ConfirmModal';
 import RulesButton from '../../../components/RulesButton';
+import DailyRacerTutorial from './DailyRacerTutorial';
 import { setActiveGame, clearActiveGame } from '../../../utils/social/friends';
 import { standingLine } from '../../../utils/standings';
 import { fetchEquipped, fetchRetryState, spendRetryToken } from '../../../utils/economy/shop';
@@ -739,7 +740,7 @@ export default function DailyRacerGame() {
           <h2>Daily Racer</h2>
           <span className="dg-date">{dateStr.current}</span>
           <span style={{ marginLeft: 8 }}>
-            <RulesButton title="How to Play Daily Racer"><DailyRacerRules /></RulesButton>
+            <RulesButton title="How to Play Daily Racer" tutorial={DailyRacerTutorial} gameKey="dailyracer"><DailyRacerRules /></RulesButton>
           </span>
         </div>
         <div className="dg-scroll">
