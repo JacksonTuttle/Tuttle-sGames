@@ -6,7 +6,7 @@ import {
 } from './utils/racerTour';
 import { TRACKS } from './utils/tracks';
 import DailyRacerScene from './DailyRacerScene';
-import { useRacerJoystick } from './useRacerJoystick';
+import { useRacerJoystick } from '../../../hooks/useRacerJoystick';
 import { createRaceState, formatRaceTime, MAX_WALL_HITS_BEFORE_CRASH } from './utils/physics';
 import './css/DailyRacer.css';
 

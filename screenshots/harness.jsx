@@ -43,6 +43,7 @@ import CrapsGame from '../src/pages/games/craps/CrapsGame';
 import WordHuntGame from '../src/pages/games/wordHunt/WordHuntGame';
 import GolfAIGame from '../src/pages/games/golf/GolfAIGame';
 import DailyRacerTutorial from '../src/pages/games/dailyRacer/DailyRacerTutorial';
+import GrandPrixTutorial from '../src/pages/games/grandPrix/GrandPrixTutorial';
 import FiveCrownsAIGame from '../src/pages/games/fivecrowns/FiveCrownsAIGame';
 import BlackjackTable from '../src/pages/games/blackjack/BlackjackTable';
 import TurtleTycoonGame from '../src/pages/games/turtle/TurtleTycoonGame';
@@ -109,6 +110,14 @@ function GolfScene() {
         recenterRef={recenterRef}
         cosmetics={{}}
       />
+    </div>
+  );
+}
+
+function GpTutorialScene() {
+  return (
+    <div style={{ width: '100%', height: '100%' }}>
+      <GrandPrixTutorial onClose={() => {}} />
     </div>
   );
 }
@@ -188,6 +197,9 @@ const SCENES = {
   // top-down SVG that looked nothing like the game, and only a picture of it
   // running with real WebGL shows whether that is fixed.
   racertut: RacerTutorialScene,
+  // Grand Prix's walkthrough, whose practice race is the real screen with two
+  // cars on it — photographed for the same reason as the racer's.
+  gptut: GpTutorialScene,
   warfare: WarfareRaid,
   slots: SlotsGame,
   roulette: RouletteGame,

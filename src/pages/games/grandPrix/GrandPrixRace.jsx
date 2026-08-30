@@ -23,12 +23,13 @@
  * results written to the room doc). Host disconnect is handled by the same
  * presence-heartbeat + migration trick Golf uses.
  */
-import { useState, useRef, useEffect, useCallback } from 'react';
+import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { doc, collection, onSnapshot, updateDoc, setDoc } from 'firebase/firestore';
 import { db, auth } from '../../../firebase';
 import { TRACKS } from '../dailyRacer/utils/tracks';
 import { formatRaceTime } from '../dailyRacer/utils/physics';
+import { useRacerJoystick } from '../../../hooks/useRacerJoystick';
 import {
   createGpCarState, stepGpCar, resolveCarCollisions, computeGpAIInput, raceProgress, updateDraftBoosts,
   fastForwardToFinish,
@@ -329,84 +330,33 @@ export default function GrandPrixRace() {
     }
   }, [roomData?.status, roomData?.results, myUid]);
 
-  // ── JOYSTICK INPUT (same feel as Daily Racer) ─────────────────────────────
+  // ── JOYSTICK INPUT ────────────────────────────────────────────────────────
+  //
+  // The shared hook, not a copy. This screen used to carry its own inline
+  // version of the whole effect, and so did GrandPrixAIGame — three copies of
+  // the same clamping and the same JOY_R, drifting apart. They had: this one's
+  // keyboard handler had no jump-start guard, so on a desktop you could hold
+  // W through the lights and launch for free, which the rules say the
+  // synchronized start exists to prevent. Moving to the hook closes that.
+  //
+  // The hook wants an rsRef; the cars live in a map keyed by uid. A getter
+  // object bridges it and is memoised so the hook's deps do not churn — it
+  // reads at call time from inside an event handler, never during render.
   const joyBaseRef = useRef(null);
   const joyKnobRef = useRef(null);
-  const joyOriginRef = useRef(null);
-  const joyValidRef = useRef(false);
-  const JOY_R = 58;
-
-  // NOTE: `track` in the deps is load-bearing — the wrapper div doesn't
-  // exist until loading finishes, so this must re-run once the race screen
-  // actually renders or the controls never attach at all.
-  useEffect(() => {
-    const el = wrapRef.current;
-    if (!el || !myUid) return;
-    const apply = (dx, dy) => {
-      const len = Math.hypot(dx, dy);
-      const k = len > JOY_R ? JOY_R / len : 1;
-      const cx = dx * k, cy = dy * k;
-      if (joyKnobRef.current) joyKnobRef.current.style.transform = `translate(${cx}px, ${cy}px)`;
-      const rs = carsRef.current[myUid];
-      if (rs && joyValidRef.current) {
-        rs.steer = Math.max(-1, Math.min(1, cx / JOY_R));
-        rs.throttle = Math.max(-1, Math.min(1, -cy / JOY_R));
-      }
-    };
-    const down = (e) => {
-      joyOriginRef.current = { x: e.clientX, y: e.clientY };
-      const rs = carsRef.current[myUid];
-      joyValidRef.current = rs?.phase === 'racing' || rs?.phase === 'finished';
-      if (joyBaseRef.current) {
-        joyBaseRef.current.style.display = 'flex';
-        joyBaseRef.current.style.left = `${e.clientX}px`;
-        joyBaseRef.current.style.top = `${e.clientY}px`;
-      }
-      apply(0, 0);
-    };
-    const move = (e) => {
-      const o = joyOriginRef.current;
-      if (!o) return;
-      apply(e.clientX - o.x, e.clientY - o.y);
-    };
-    const up = () => {
-      joyOriginRef.current = null;
-      joyValidRef.current = false;
-      if (joyBaseRef.current) joyBaseRef.current.style.display = 'none';
-      const rs = carsRef.current[myUid];
-      if (rs) { rs.steer = 0; rs.throttle = 0; }
-    };
-    el.addEventListener('pointerdown', down);
-    window.addEventListener('pointermove', move);
-    window.addEventListener('pointerup', up);
-    window.addEventListener('pointercancel', up);
-
-    const keys = { l: false, r: false, u: false, d: false };
-    const key = (e, on) => {
-      if (e.code === 'ArrowUp' || e.code === 'KeyW') keys.u = on;
-      if (e.code === 'ArrowDown' || e.code === 'KeyS') keys.d = on;
-      if (e.code === 'ArrowLeft' || e.code === 'KeyA') keys.l = on;
-      if (e.code === 'ArrowRight' || e.code === 'KeyD') keys.r = on;
-      const rs = carsRef.current[myUid];
-      if (rs) {
-        rs.throttle = (keys.u ? 1 : 0) - (keys.d ? 1 : 0);
-        rs.steer = (keys.r ? 1 : 0) - (keys.l ? 1 : 0);
-      }
-    };
-    const kd = (e) => key(e, true);
-    const ku = (e) => key(e, false);
-    window.addEventListener('keydown', kd);
-    window.addEventListener('keyup', ku);
-
-    return () => {
-      el.removeEventListener('pointerdown', down);
-      window.removeEventListener('pointermove', move);
-      window.removeEventListener('pointerup', up);
-      window.removeEventListener('pointercancel', up);
-      window.removeEventListener('keydown', kd);
-      window.removeEventListener('keyup', ku);
-    };
-  }, [myUid, track]);
+  const myCarRef = useMemo(
+    () => ({ get current() { return carsRef.current[myUid]; } }),
+    [myUid],
+  );
+  useRacerJoystick({
+    // `track` gates it because the wrapper div does not exist until loading
+    // finishes — without waiting the listeners attach to nothing.
+    active: !!myUid && !!track,
+    wrapRef,
+    rsRef: myCarRef,
+    joyBaseRef,
+    joyKnobRef,
+  });
 
   // ── HUD TICKER (time/speed/lap + lap alerts + wrong-way detection) ──────
   useEffect(() => {

@@ -4,7 +4,7 @@
  * collisions) is simulated locally in one rAF loop, same relationship to
  * GrandPrixRace.jsx that GolfAIGame.jsx has to GolfMultiplayerGame.jsx.
  */
-import { useState, useRef, useEffect, useCallback } from 'react';
+import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { auth } from '../../../firebase';
 import { setActiveGame, clearActiveGame } from '../../../utils/social/friends';
@@ -12,6 +12,10 @@ import { fetchEquipped } from '../../../utils/economy/shop';
 import { recordGrandPrixResult } from '../../../utils/grandPrix';
 import { playRaceBeep, playRaceGo, playBJWinSound, playGolfWallSound, playGoingOutSound } from '../../../utils/sound';
 import { TRACKS } from '../dailyRacer/utils/tracks';
+import { useRacerJoystick } from '../../../hooks/useRacerJoystick';
+import RulesButton from '../../../components/RulesButton';
+import GrandPrixTutorial from './GrandPrixTutorial';
+import { GrandPrixRules } from './GrandPrixHowToPlay';
 import { formatRaceTime } from '../dailyRacer/utils/physics';
 import {
   createGpCarState, stepGpCar, resolveCarCollisions, computeGpAIInput, raceProgress, updateDraftBoosts,
@@ -196,81 +200,22 @@ export default function GrandPrixAIGame() {
   }, [banner?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── JOYSTICK ──────────────────────────────────────────────────────────
+  // The shared hook — this was the third hand-written copy of the same effect
+  // (Daily Racer, Grand Prix and here), all clamping to the same JOY_R and
+  // drifting independently.
   const joyBaseRef = useRef(null);
   const joyKnobRef = useRef(null);
-  const joyOriginRef = useRef(null);
-  const joyValidRef = useRef(false);
-  const JOY_R = 58;
-
-  useEffect(() => {
-    if (phase !== 'racing') return;
-    const el = wrapRef.current;
-    if (!el) return;
-    const apply = (dx, dy) => {
-      const len = Math.hypot(dx, dy);
-      const k = len > JOY_R ? JOY_R / len : 1;
-      const cx = dx * k, cy = dy * k;
-      if (joyKnobRef.current) joyKnobRef.current.style.transform = `translate(${cx}px, ${cy}px)`;
-      const rs = carsRef.current[MY_UID];
-      if (rs && joyValidRef.current) {
-        rs.steer = Math.max(-1, Math.min(1, cx / JOY_R));
-        rs.throttle = Math.max(-1, Math.min(1, -cy / JOY_R));
-      }
-    };
-    const down = (e) => {
-      joyOriginRef.current = { x: e.clientX, y: e.clientY };
-      const rs = carsRef.current[MY_UID];
-      joyValidRef.current = rs?.phase === 'racing' || rs?.phase === 'finished';
-      if (joyBaseRef.current) {
-        joyBaseRef.current.style.display = 'flex';
-        joyBaseRef.current.style.left = `${e.clientX}px`;
-        joyBaseRef.current.style.top = `${e.clientY}px`;
-      }
-      apply(0, 0);
-    };
-    const move = (e) => {
-      const o = joyOriginRef.current;
-      if (!o) return;
-      apply(e.clientX - o.x, e.clientY - o.y);
-    };
-    const up = () => {
-      joyOriginRef.current = null;
-      joyValidRef.current = false;
-      if (joyBaseRef.current) joyBaseRef.current.style.display = 'none';
-      const rs = carsRef.current[MY_UID];
-      if (rs) { rs.steer = 0; rs.throttle = 0; }
-    };
-    el.addEventListener('pointerdown', down);
-    window.addEventListener('pointermove', move);
-    window.addEventListener('pointerup', up);
-    window.addEventListener('pointercancel', up);
-
-    const keys = { l: false, r: false, u: false, d: false };
-    const key = (e, on) => {
-      if (e.code === 'ArrowUp' || e.code === 'KeyW') keys.u = on;
-      if (e.code === 'ArrowDown' || e.code === 'KeyS') keys.d = on;
-      if (e.code === 'ArrowLeft' || e.code === 'KeyA') keys.l = on;
-      if (e.code === 'ArrowRight' || e.code === 'KeyD') keys.r = on;
-      const rs = carsRef.current[MY_UID];
-      if (rs) {
-        rs.throttle = (keys.u ? 1 : 0) - (keys.d ? 1 : 0);
-        rs.steer = (keys.r ? 1 : 0) - (keys.l ? 1 : 0);
-      }
-    };
-    const kd = (e) => key(e, true);
-    const ku = (e) => key(e, false);
-    window.addEventListener('keydown', kd);
-    window.addEventListener('keyup', ku);
-
-    return () => {
-      el.removeEventListener('pointerdown', down);
-      window.removeEventListener('pointermove', move);
-      window.removeEventListener('pointerup', up);
-      window.removeEventListener('pointercancel', up);
-      window.removeEventListener('keydown', kd);
-      window.removeEventListener('keyup', ku);
-    };
-  }, [phase]);
+  const myCarRef = useMemo(
+    () => ({ get current() { return carsRef.current[MY_UID]; } }),
+    [],
+  );
+  useRacerJoystick({
+    active: phase === 'racing',
+    wrapRef,
+    rsRef: myCarRef,
+    joyBaseRef,
+    joyKnobRef,
+  });
 
   // ── PER-FRAME SIM (fully local — I'm always "host" of my own race) ─────
   const handleFrame = useCallback((dt) => {
@@ -370,6 +315,16 @@ export default function GrandPrixAIGame() {
         <div className="golf-header">
           <button aria-label="Back" className="golf-back-btn" onClick={() => navigate('/home')}>&#8592;</button>
           <h2>Grand Prix vs AI</h2>
+          {/* ON THE SETUP SCREEN, not inside a race. This is where somebody
+              lands before their first Grand Prix, and the walkthrough's whole
+              job is to be seen BEFORE it rather than during. */}
+          <span style={{ marginLeft: 8 }}>
+            <RulesButton
+              title="How to Play Grand Prix"
+              tutorial={GrandPrixTutorial}
+              gameKey="grandprix"
+            ><GrandPrixRules /></RulesButton>
+          </span>
         </div>
 
         <div className="golf-setup">

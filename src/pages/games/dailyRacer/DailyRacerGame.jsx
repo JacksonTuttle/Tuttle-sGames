@@ -31,7 +31,7 @@ import { TRACKS } from './utils/tracks';
 import { createRaceState, formatRaceTime, MAX_SPEED, sectorDurations } from './utils/physics';
 import { reportRacerRun } from '../../../utils/daily/challengeHooks';
 import DailyRacerScene from './DailyRacerScene';
-import { useRacerJoystick } from './useRacerJoystick';
+import { useRacerJoystick } from '../../../hooks/useRacerJoystick';
 import LoadingDots from '../../../components/LoadingDots';
 import RacerLeaderboard, { CommentBox } from './components/RacerLeaderboard';
 import DailyRacerRules from './DailyRacerRules';

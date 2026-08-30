@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef } from 'react';
 
 /**
- * useRacerJoystick — the Daily Racer controls, in one place.
+ * useRacerJoystick — the driving controls for every racing screen, in one
+ * place: Daily Racer, its walkthrough, Grand Prix, and Grand Prix vs AI.
  *
  * ── WHY THIS WAS PULLED OUT OF DailyRacerGame ───────────────────────────────
  *
@@ -17,6 +18,13 @@ import { useCallback, useEffect, useRef } from 'react';
  * The fix is not "make the tutorial's buttons more joystick-like". It is that
  * there should only be one set of controls, so a tutorial cannot drift from
  * the game by construction. Hence a hook rather than a copied effect.
+ *
+ * ── AND THERE WERE THREE COPIES OF IT ───────────────────────────────────────
+ *
+ * Extracting it for Daily Racer turned up the same effect written out again in
+ * GrandPrixRace and a third time in GrandPrixAIGame — same JOY_R, same
+ * clamping, same jump-start guard, drifting independently. It lives in hooks/
+ * rather than under one game's folder now, because it belongs to all of them.
  *
  * ── WHAT THE CONTROL ACTUALLY IS ────────────────────────────────────────────
  *

@@ -44,6 +44,9 @@ const whLogic = await import('../../pages/games/wordHunt/utils/gameLogic');
 const RC = await import('../../pages/games/dailyRacer/utils/racerTour');
 const DG = await import('../../pages/games/dailyGolf/utils/dailyGolfTour');
 const dgPhysics = await import('../../pages/games/dailyGolf/utils/physics');
+const GP = await import('../../pages/games/grandPrix/utils/grandPrixTour');
+const gpPhysics = await import('../../pages/games/grandPrix/utils/physics');
+const { startingGridPosition } = await import('../../pages/games/grandPrix/utils/roomLogic');
 const rcPhysics = await import('../../pages/games/dailyRacer/utils/physics');
 const { TRACKS } = await import('../../pages/games/dailyRacer/utils/tracks');
 
@@ -718,12 +721,12 @@ describe('the Daily Racer walkthrough', () => {
     const src = fs.readFileSync('src/pages/games/dailyRacer/DailyRacerTutorial.jsx', 'utf8');
     expect(src.includes("from './DailyRacerScene'"),
       'the practice lap does not render the real scene').toBe(true);
-    expect(src.includes("from './useRacerJoystick'"),
+    expect(src.includes('hooks/useRacerJoystick'),
       'the practice lap does not use the real controls').toBe(true);
 
     // And the game has to be on the same control, or "the same" is a lie.
     const game = fs.readFileSync('src/pages/games/dailyRacer/DailyRacerGame.jsx', 'utf8');
-    expect(game.includes("from './useRacerJoystick'"),
+    expect(game.includes('hooks/useRacerJoystick'),
       'the game stopped using the shared joystick, so the tutorial now teaches '
       + 'controls the game does not have').toBe(true);
 
@@ -855,6 +858,260 @@ describe('the Daily Golf walkthrough', () => {
     expect(DG.ready(play, { swingsTaken: DG.SWINGS.length })).toBe(true);
     for (const s of DG.SCENES.filter(x => x.id !== 'play')) {
       expect(DG.ready(s, {}), `${s.id} cannot be left`).toBe(true);
+    }
+  });
+});
+
+describe('the Grand Prix walkthrough', () => {
+  /** Two cars nose-to-tail on a straight, at speed, ready to step. */
+  const lineUp = ({ gap, lateral = 0, speed = 60 }) => {
+    const track = TRACKS[GP.TOUR_TRACK_INDEX];
+    const mk = (slot) => {
+      const rs = gpPhysics.createGpCarState(track, 1);
+      const g = startingGridPosition(track, slot);
+      rs.car.x = g.x; rs.car.z = g.z; rs.car.heading = g.heading;
+      rs.phase = 'racing';
+      rs.startedAt = performance.now();
+      rs.car.speed = speed;
+      return rs;
+    };
+    const lead = mk(0);
+    const chase = mk(0);
+    // Put the chaser `gap` units directly BEHIND the leader, along its heading.
+    const fx = Math.sin(lead.car.heading), fz = -Math.cos(lead.car.heading);
+    chase.car.x = lead.car.x - fx * gap + Math.cos(lead.car.heading) * lateral;
+    chase.car.z = lead.car.z - fz * gap + Math.sin(lead.car.heading) * lateral;
+    return { lead, chase };
+  };
+
+  it('THE SLIPSTREAM IT TEACHES IS THE ONE THE PHYSICS GIVES', () => {
+    /**
+     * The scene this whole walkthrough exists for. It quotes a distance, an
+     * offset and a top speed, and all three have to be what updateDraftBoosts
+     * actually enforces — a tutorial that taught "sit anywhere behind them"
+     * would send people hunting for a tow they never get, and they would
+     * conclude the mechanic does not exist.
+     */
+    const inside = lineUp({ gap: gpPhysics.DRAFT_RANGE - 4 });
+    gpPhysics.updateDraftBoosts([inside.lead, inside.chase]);
+    expect(inside.chase.draftBoost,
+      'a car well inside the stated tow range gets no boost').toBe(1);
+    expect(inside.lead.draftBoost, 'the car in front is drafting off nobody').toBe(0);
+
+    /**
+     * THE NEGATIVES USE FIXED DISTANCES, NOT `DRAFT_RANGE + n`.
+     *
+     * They were written the derived way first and both were vacuous: widening
+     * the constant to 400 widened the test's own probe with it, so the tow
+     * could reach right across the track and nothing failed. The tutorial's
+     * claim is that the tow is SHORT and NARROW — an absolute claim — so these
+     * are absolute numbers. If the game ever legitimately makes the tow reach
+     * 150 units, the scene teaching "tuck in close" is wrong and should fail.
+     */
+    const far = lineUp({ gap: 150 });
+    gpPhysics.updateDraftBoosts([far.lead, far.chase]);
+    expect(far.chase.draftBoost,
+      'a car 150 units back is towed — the scene teaches tucking in CLOSE').toBe(0);
+
+    // Off to the side — "DIRECTLY behind" is load-bearing in the copy.
+    const wide = lineUp({ gap: 12, lateral: 40 });
+    gpPhysics.updateDraftBoosts([wide.lead, wide.chase]);
+    expect(wide.chase.draftBoost,
+      'a car 40 units off line is towed — the scene teaches being DIRECTLY behind')
+      .toBe(0);
+  });
+
+  it('AND THE TOW IS WORTH THE TOP SPEED IT ADVERTISES', () => {
+    /**
+     * Not "a boost exists" — the exact number on screen. Driven with stepGpCar
+     * at full throttle for long enough to reach the cap, with and without the
+     * flag set, and the two are compared against what the scene prints.
+     */
+    const run = (draftBoost) => {
+      const track = TRACKS[GP.TOUR_TRACK_INDEX];
+      const rs = gpPhysics.createGpCarState(track, 1);
+      rs.phase = 'racing';
+      rs.startedAt = performance.now();
+      rs.throttle = 1;
+      rs.steer = 0;
+      for (let f = 0; f < 900; f++) {
+        // PINNED TO THE CENTRELINE EACH FRAME. Left to drive, the car wanders
+        // off a curving track and grinds a barrier, and WALL_SCRAPE holds it
+        // well under the cap — the first version of this measured 76 and read
+        // as the boost being wrong when it was the wall. Resetting the
+        // position isolates the one thing being asserted: the speed cap.
+        rs.car.x = track.points[0].x;
+        rs.car.z = track.points[0].z;
+        rs.car.heading = track.headings[0];
+        rs.nearestIdx = 0;
+        rs.touchingWall = false;
+        rs.draftBoost = draftBoost;   // stepGpCar reads it every frame
+        gpPhysics.stepGpCar(rs, 1 / 60);
+      }
+      return rs.car.speed;
+    };
+    expect(Math.round(run(0))).toBe(GP.PLAIN_TOP_SPEED);
+    expect(Math.round(run(1)), `the scene promises ${GP.DRAFT_TOP_SPEED} in the tow`)
+      .toBe(GP.DRAFT_TOP_SPEED);
+    expect(GP.DRAFT_TOP_SPEED).toBeGreaterThan(GP.PLAIN_TOP_SPEED);
+  });
+
+  it('NOTHING CRASHES, WHICH IS THE OPPOSITE OF WHAT DAILY RACER TAUGHT', () => {
+    /**
+     * The first scene spends itself unteaching the Daily Racer rule, so the
+     * two had better actually differ. Daily Racer's own tutorial asserts the
+     * sixth wall ends the run; here, hammer the wall far past that and the
+     * race must still be going.
+     */
+    const track = TRACKS[GP.TOUR_TRACK_INDEX];
+    const rs = gpPhysics.createGpCarState(track, 1);
+    rs.phase = 'racing';
+    rs.startedAt = performance.now();
+    rs.throttle = 1;
+    for (let f = 0; f < 3000 && rs.phase === 'racing'; f++) {
+      rs.steer = rs.touchingWall ? -1 : 1;
+      gpPhysics.stepGpCar(rs, 1 / 60);
+    }
+    expect(rs.wallHits, 'the car never reached a wall, so this proves nothing')
+      .toBeGreaterThan(rcPhysics.MAX_WALL_HITS_BEFORE_CRASH);
+    expect(rs.phase, 'Grand Prix crashed a car — the first scene says it cannot')
+      .not.toBe('crashed');
+  });
+
+  it('and a wall caps your speed at the figure the scene quotes', () => {
+    const track = TRACKS[GP.TOUR_TRACK_INDEX];
+    const rs = gpPhysics.createGpCarState(track, 1);
+    rs.phase = 'racing';
+    rs.startedAt = performance.now();
+    rs.throttle = 1;
+    let capped = null;
+    for (let f = 0; f < 3000 && capped == null; f++) {
+      rs.steer = 1;
+      const before = rs.wallHits;
+      gpPhysics.stepGpCar(rs, 1 / 60);
+      if (rs.wallHits > before) capped = rs.car.speed;
+    }
+    expect(capped, 'never hit a wall').not.toBe(null);
+    expect(capped).toBeLessThanOrEqual(gpPhysics.WALL_HIT_SPEED_CAP + 0.001);
+  });
+
+  it('BARGING COSTS THE ATTACKER MORE SPEED — WHICH IS NOT THE OBVIOUS WAY ROUND', () => {
+    /**
+     * This test rewrote the scene it guards.
+     *
+     * The bump scene was drafted the way every racing game works: the driver
+     * who goes in wins, they get shoved and scrubbed, you keep your line. The
+     * physics says otherwise. The attacker pays a FLAT 25 off their speed
+     * while the victim loses a PERCENTAGE — and 20% of a car at this game's
+     * top speed is 18.4, so the victim can never lose as much speed as the
+     * attacker does. Barging always costs you more.
+     *
+     * What the victim actually loses is their line: shoved sideways and spun
+     * up to 20°. The scene says that now, and this is what makes sure it
+     * keeps saying something true.
+     */
+    const track = TRACKS[GP.TOUR_TRACK_INDEX];
+    const mk = (speed) => {
+      const rs = gpPhysics.createGpCarState(track, 1);
+      const g = startingGridPosition(track, 0);
+      rs.car.x = g.x; rs.car.z = g.z; rs.car.heading = g.heading;
+      rs.phase = 'racing';
+      rs.car.speed = speed;
+      return rs;
+    };
+    /**
+     * ASSERTED AS PROPERTIES, NOT AS THE CONSTANTS.
+     *
+     * The first version compared each car's speed to `X - BUMP_ATTACKER_SPEED_DROP`
+     * and `X * BUMP_SPEED_SCRUB`, which is the constant checking itself:
+     * setting the attacker's cost to zero left it passing while the scene went
+     * on promising a cost. These are the three things the scene actually
+     * claims, none of which a retune can satisfy by collapsing to nothing.
+     */
+    const bump = (aSpeed, vSpeed) => {
+      const attacker = mk(aSpeed);
+      const victim = mk(vSpeed);
+      const fx = Math.sin(attacker.car.heading), fz = -Math.cos(attacker.car.heading);
+      attacker.car.x = victim.car.x - fx * (gpPhysics.CAR_COLLIDE_RADIUS * 1.2);
+      attacker.car.z = victim.car.z - fz * (gpPhysics.CAR_COLLIDE_RADIUS * 1.2);
+      gpPhysics.resolveCarCollisions([attacker, victim]);
+      return { attackerLost: aSpeed - attacker.car.speed, victimLost: vSpeed - victim.car.speed };
+    };
+
+    // 1. Ramming is not free.
+    const fast = bump(80, 60);
+    expect(fast.attackerLost, 'driving into somebody costs the attacker nothing').
+      toBeGreaterThan(0);
+
+    // 2. THE HEADLINE: it costs the attacker MORE speed than the victim, and
+    //    that holds even with the victim flat out, because the victim's loss
+    //    is capped by their own top speed while the attacker's is flat.
+    const flatOut = bump(90, rcPhysics.MAX_SPEED);
+    expect(flatOut.victimLost,
+      'the victim now loses more speed than the attacker, so the scene saying '
+      + 'barging costs YOU more is no longer true').toBeLessThan(flatOut.attackerLost);
+    expect(GP.VICTIM_MAX_SPEED_LOSS, 'the quoted worst case is not the real worst case')
+      .toBeCloseTo(rcPhysics.MAX_SPEED * gpPhysics.BUMP_SPEED_SCRUB === 0 ? 0
+        : rcPhysics.MAX_SPEED * (1 - gpPhysics.BUMP_SPEED_SCRUB), 0);
+
+    // 3. The victim pays a PERCENTAGE and the attacker a FLAT amount — which
+    //    is the mechanism behind (2), so it is worth pinning separately.
+    const slow = bump(80, 20);
+    expect(slow.victimLost, 'the victim\'s loss does not scale with their speed')
+      .toBeLessThan(fast.victimLost);
+    expect(slow.attackerLost, 'the attacker\'s cost is not flat')
+      .toBeCloseTo(fast.attackerLost, 5);
+
+    // 4. And what the victim really loses — the line — is non-zero, since that
+    //    is what the scene now tells people to go after.
+    expect(GP.VICTIM_SPIN_DEG, 'a bump no longer spins the car it hits, so the '
+      + 'scene\'s "take their corner away" advice has nothing behind it')
+      .toBeGreaterThan(0);
+  });
+
+  it('every figure the scenes print is read from the physics', () => {
+    expect(GP.DRAFT_PCT).toBe(Math.round(gpPhysics.DRAFT_BOOST * 100));
+    expect(GP.ATTACKER_DROP).toBe(gpPhysics.BUMP_ATTACKER_SPEED_DROP);
+    expect(GP.VICTIM_KEEPS_PCT).toBe(Math.round(gpPhysics.BUMP_SPEED_SCRUB * 100));
+    // And the slipstream scene actually says the number it computed.
+    const draft = GP.SCENES.find(s => s.id === 'draft');
+    const text = `${draft.title} ${draft.body}`;
+    expect(text.includes(String(GP.DRAFT_PCT))).toBe(true);
+    expect(text.includes(String(GP.DRAFT_TOP_SPEED))).toBe(true);
+  });
+
+  it('THE PRACTICE RACE IS THE GAME SCREEN, NOT A LOOKALIKE', () => {
+    // The lesson the racing walkthrough had to be told twice.
+    const src = fs.readFileSync('src/pages/games/grandPrix/GrandPrixTutorial.jsx', 'utf8');
+    expect(src.includes("from './GrandPrixScene'"),
+      'the practice race does not render the real scene').toBe(true);
+    expect(src.includes('hooks/useRacerJoystick'),
+      'the practice race does not use the real controls').toBe(true);
+    for (const fn of ['stepGpCar', 'updateDraftBoosts', 'resolveCarCollisions', 'computeGpAIInput']) {
+      expect(src.includes(fn), `the practice race does not run the real ${fn}`).toBe(true);
+    }
+    expect(src.includes('JOY_R'),
+      'the tutorial does its own stick maths instead of the shared hook').toBe(false);
+  });
+
+  it('and it starts you BEHIND the AI, or the tow never comes up', () => {
+    /**
+     * You cannot draft a car that is behind you. The whole race exists so the
+     * slipstream is felt once, so starting on pole would quietly make the
+     * practice unable to teach the thing it is for.
+     */
+    const src = fs.readFileSync('src/pages/games/grandPrix/GrandPrixTutorial.jsx', 'utf8');
+    expect(/\[RIVAL,\s*0\]/.test(src) && /\[ME,\s*1\]/.test(src),
+      'the player no longer starts behind the AI').toBe(true);
+  });
+
+  it('gates its practice scene', () => {
+    const play = GP.SCENES.find(s => s.id === 'play');
+    expect(play.action, 'the practice race has a button to tap past it').toBe(null);
+    expect(GP.ready(play, { raced: false })).toBe(false);
+    expect(GP.ready(play, { raced: true })).toBe(true);
+    for (const s of GP.SCENES.filter(x => x.id !== 'play')) {
+      expect(GP.ready(s, {}), `${s.id} cannot be left`).toBe(true);
     }
   });
 });
