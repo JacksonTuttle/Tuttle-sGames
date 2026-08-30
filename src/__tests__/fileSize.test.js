@@ -67,7 +67,9 @@ const CEILINGS = {
   'src/pages/games/warfare/TurtleWarfareGame.jsx': 1260,
   'src/pages/games/dailyRacer/DailyRacerGame.jsx': 1150,
   'src/pages/games/dailyGolf/WeeklyGolfGame.jsx': 1115,
-  'src/pages/games/blackjack/BlackjackTable.jsx': 1091,
+  // 1091 -> 1092: one line, the import of BlackjackTutorial. The walkthrough
+  // itself lives in its own file; this is the single import that reaches it.
+  'src/pages/games/blackjack/BlackjackTable.jsx': 1092,
   'src/pages/games/dailyGolf/utils/courses/expansionPool.js': 1069,
 };
 

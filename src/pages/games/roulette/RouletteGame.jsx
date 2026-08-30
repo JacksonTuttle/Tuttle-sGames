@@ -2,6 +2,7 @@ import { useState, useCallback, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { auth } from '../../../firebase';
 import RulesButton from '../../../components/RulesButton';
+import RouletteTutorial from './RouletteTutorial';
 import { RouletteRules } from './RouletteHowToPlay';
 import { listenUserCoins, STARTING_COINS } from '../../../utils/economy/coins';
 import { settleRouletteRoll } from '../../../utils/casino/roulette';
@@ -215,7 +216,7 @@ export default function RouletteGame() {
           {voiceOn ? '🔊' : '🔇'}
         </button>
         <span style={{ marginRight: 8 }}>
-          <RulesButton title="How to Play Roulette"><RouletteRules /></RulesButton>
+          <RulesButton title="How to Play Roulette" tutorial={RouletteTutorial} gameKey="roulette"><RouletteRules /></RulesButton>
         </span>
         <div style={{ textAlign: 'right' }}>
           <div className="roulette-coins">🪙 {coinsData.coins}</div>

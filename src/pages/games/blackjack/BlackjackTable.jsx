@@ -7,6 +7,7 @@ import PlayerAvatar from '../../../components/PlayerAvatar';
 import LoadingDots from '../../../components/LoadingDots';
 import ConfirmModal from '../../../components/ConfirmModal';
 import RulesButton from '../../../components/RulesButton';
+import BlackjackTutorial from './BlackjackTutorial';
 import { BlackjackRules } from './BlackjackHowToPlay';
 import { shortName } from '../../../utils/format';
 import { listenUserCoins, STARTING_COINS } from '../../../utils/economy/coins';
@@ -697,7 +698,7 @@ export default function BlackjackTable() {
           </button>
         )}
         <span style={{ marginLeft: 'auto', marginRight: 8 }}>
-          <RulesButton title="How to Play Blackjack"><BlackjackRules /></RulesButton>
+          <RulesButton title="How to Play Blackjack" tutorial={BlackjackTutorial} gameKey="blackjack"><BlackjackRules /></RulesButton>
         </span>
         <div style={{ textAlign: 'right' }}>
           <div className="bj-coins">🪙 {coinsData.coins}</div>

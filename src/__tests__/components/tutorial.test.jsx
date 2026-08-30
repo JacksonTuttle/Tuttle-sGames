@@ -31,6 +31,14 @@ const { SCENES, ready } = await import('../../pages/games/golf/utils/golfTour');
 const FiveCrownsTutorial = (await import('../../pages/games/fivecrowns/FiveCrownsTutorial')).default;
 const FC = await import('../../pages/games/fivecrowns/utils/fiveCrownsTour');
 const { isValidSet, fcHandScore } = await import('../../pages/games/fivecrowns/utils/gameLogic');
+const BJ = await import('../../pages/games/blackjack/utils/blackjackTour');
+const bjLogic = await import('../../pages/games/blackjack/utils/gameLogic');
+const CR = await import('../../pages/games/craps/utils/crapsTour');
+const crLogic = await import('../../pages/games/craps/utils/gameLogic');
+const RO = await import('../../pages/games/roulette/utils/rouletteTour');
+const roLogic = await import('../../pages/games/roulette/utils/gameLogic');
+const SL = await import('../../pages/games/slots/utils/slotsTour');
+const slLogic = await import('../../pages/games/slots/utils/gameLogic');
 
 const scenes = [
   { id: 'a', title: 'First', body: 'one', action: 'Next' },
@@ -213,6 +221,164 @@ describe('the Five Crowns walkthrough', () => {
     const value = Number(/Holding (\d+)/.exec(holding.textContent)[1]);
     expect(value).toBeLessThanOrEqual(150);
     expect(fcHandScore([], 1)).toBe(0);
+  });
+});
+
+/**
+ * ── THE CASINO WALKTHROUGHS ─────────────────────────────────────────────────
+ *
+ * Every one of these teaches with a hand-built example, and every hand-built
+ * example is a chance to teach something the game does not actually do. The
+ * Golf tutorial shipped a "before and after" that was the same hand twice, and
+ * it looked entirely convincing. So each example here is put through the REAL
+ * evaluator for its own game rather than checked by eye.
+ */
+describe('the casino walkthroughs', () => {
+  it('BLACKJACK: its soft-ace example really does change value', () => {
+    // The scene shows the same ace worth 11 and then worth 1. If both hands
+    // scored the same the picture would demonstrate nothing, while reading
+    // perfectly well.
+    const high = bjLogic.handValue(BJ.DEMO_SOFT);
+    const low = bjLogic.handValue(BJ.DEMO_SOFT_HIT);
+    expect(high.soft, 'the "soft" hand is not soft').toBe(true);
+    expect(high.value, 'the ace is not being counted high').toBe(17);
+    expect(low.value, 'the ace did not drop to 1, so the scene shows nothing')
+      .toBeLessThanOrEqual(21);
+    expect(low.soft).toBe(false);
+  });
+
+  it('BLACKJACK: its dealer example matches the real dealer rule', () => {
+    expect(bjLogic.dealerShouldHit(BJ.DEMO_DEALER_HITS),
+      'the "must take another" hand would actually stand').toBe(true);
+    expect(bjLogic.dealerShouldHit(BJ.DEMO_DEALER_STANDS),
+      'the "must stop" hand would actually hit').toBe(false);
+  });
+
+  it('BLACKJACK: blackjack is blackjack and 21 is not', () => {
+    // The distinction the scene is entirely about, and it pays differently.
+    expect(bjLogic.isBlackjack(BJ.DEMO_BLACKJACK)).toBe(true);
+    expect(bjLogic.handValue(BJ.DEMO_PLAIN_21).value).toBe(21);
+    expect(bjLogic.isBlackjack(BJ.DEMO_PLAIN_21),
+      'the "not blackjack" 21 is actually a blackjack').toBe(false);
+    expect(bjLogic.handValue(BJ.DEMO_BUST).value,
+      'the busting hand does not bust').toBeGreaterThan(21);
+  });
+
+  it('CRAPS: the come-out groups are exactly the real ones', () => {
+    /**
+     * The heart of the tutorial, and the easiest thing to get subtly wrong —
+     * every total from 2 to 12 has to appear exactly once, or the scene
+     * teaches that some roll does nothing on the come-out.
+     */
+    const all = CR.COME_OUT.flatMap(g => g.totals).sort((a, b) => a - b);
+    expect(all, 'the come-out chart does not cover every total exactly once')
+      .toEqual([2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+  });
+
+  it('CRAPS: and the real table agrees with every one of them', () => {
+    // Checked against resolveRoll rather than against the rules as remembered.
+    const fresh = () => crLogic.placeBet(crLogic.createInitialState(), 'passLine', 10);
+    const outcome = (total) => {
+      const [d1, d2] = CR.FACES_FOR[total];
+      const { state, events } = crLogic.resolveRoll(fresh(), d1, d2);
+      if (events.some(e => e.type === 'passLine' && e.result === 'win')) return 'win';
+      if (events.some(e => e.type === 'passLine' && e.result === 'lose')) return 'lose';
+      return state.phase === 'point' ? 'point' : 'nothing';
+    };
+    const expected = { win: 'win', lose: 'lose', point: 'point' };
+    for (const group of CR.COME_OUT) {
+      for (const total of group.totals) {
+        expect(outcome(total), `a come-out ${total} is not "${group.tone}"`)
+          .toBe(expected[group.tone]);
+      }
+    }
+  });
+
+  it('CRAPS: A SEVEN REVERSES ONCE THERE IS A POINT', () => {
+    // The one fact the whole tutorial exists for: the same 7 that wins on the
+    // come-out loses afterwards.
+    const start = crLogic.placeBet(crLogic.createInitialState(), 'passLine', 10);
+    const comeOutSeven = crLogic.resolveRoll(start, 3, 4);
+    expect(comeOutSeven.events.some(e => e.type === 'passLine' && e.result === 'win'),
+      'a seven on the come-out does not win').toBe(true);
+
+    const withPoint = crLogic.resolveRoll(start, 3, 3).state;
+    expect(withPoint.phase).toBe('point');
+    const laterSeven = crLogic.resolveRoll(withPoint, 3, 4);
+    expect(laterSeven.events.some(e => e.type === 'passLine' && e.result === 'lose'),
+      'a seven after the point does not lose — the tutorial teaches a lie').toBe(true);
+  });
+
+  it('and its dice faces really do add up to the totals they are drawn for', () => {
+    // The art picks two faces per total. A wrong pair draws dice that plainly
+    // do not make the number written beside them.
+    for (const [total, faces] of Object.entries(CR.FACES_FOR)) {
+      expect(faces[0] + faces[1], `the dice drawn for ${total} do not total ${total}`)
+        .toBe(Number(total));
+      for (const f of faces) expect(f >= 1 && f <= 6).toBe(true);
+    }
+  });
+
+  it('ROULETTE: its odds claim matches the real wheel and paytable', () => {
+    // The scene's whole argument is a comparison of two numbers. Both come
+    // from the game rather than from the sentence.
+    expect(RO.POCKET_COUNT, 'the wheel is not 38 pockets').toBe(38);
+    expect(RO.RED_POCKETS).toBe(18);
+    expect(roLogic.PAYOUTS.straight, 'a single number does not pay 35 to 1').toBe(35);
+    expect(roLogic.PAYOUTS.outside.red).toBe(1);
+  });
+
+  it('ROULETTE: green really does beat every outside bet', () => {
+    // The house-edge scene, checked rather than asserted in prose.
+    for (const pocket of ['0', '00']) {
+      expect(roLogic.numberColor(pocket)).toBe('green');
+      for (const key of ['red', 'black', 'odd', 'even', 'low', 'high']) {
+        const state = roLogic.placeBet(
+          roLogic.createInitialState(), roLogic.outsideZone(key), 10,
+        );
+        const { events } = roLogic.resolveSpin(state, pocket);
+        expect(events[0].result, `${key} does not lose on ${pocket}`).toBe('lose');
+      }
+    }
+  });
+
+  it('SLOTS: ITS "THIS PAYS" GRID PAYS, AND ITS "THIS DOES NOT" DOES NOT', () => {
+    /**
+     * The exact shape of the bug the Golf tutorial shipped. Both grids carry
+     * three turtles; only the arrangement differs, and if the evaluator
+     * disagreed the scene would teach the opposite of the rule it is about.
+     */
+    const pays = slLogic.evaluateSpin(SL.DEMO_PAYS, 45);
+    const nope = slLogic.evaluateSpin(SL.DEMO_NO_PAY, 45);
+    expect(pays.lineWins.length, 'the "pays" example does not pay').toBeGreaterThan(0);
+    expect(pays.lineWins[0].count).toBeGreaterThanOrEqual(3);
+    expect(nope.lineWins.length, 'the "scattered, nothing" example actually pays')
+      .toBe(0);
+  });
+
+  it('SLOTS: and both examples really do hold the same three symbols', () => {
+    // The comparison only means anything if the symbols are the same and only
+    // their positions differ.
+    const count = (g, sym) => g.flat().filter(s => s === sym).length;
+    expect(count(SL.DEMO_PAYS, 'turtle'), 'the paying grid does not hold three turtles')
+      .toBe(3);
+    expect(count(SL.DEMO_NO_PAY, 'turtle'),
+      'the non-paying grid does not hold the same three turtles').toBe(3);
+  });
+
+  it('every casino walkthrough gates its practice scene', () => {
+    for (const [name, mod, key] of [
+      ['blackjack', BJ, 'handOver'], ['craps', CR, 'resolved'],
+      ['roulette', RO, 'spun'], ['slots', SL, 'spun'],
+    ]) {
+      const play = mod.SCENES.find(s => s.id === 'play');
+      expect(play, `${name} has no practice scene`).toBeTruthy();
+      expect(mod.ready(play, { [key]: false }), `${name} can be tapped past`).toBe(false);
+      expect(mod.ready(play, { [key]: true })).toBe(true);
+      for (const s of mod.SCENES.filter(x => x.id !== 'play')) {
+        expect(mod.ready(s, {}), `${name}/${s.id} cannot be left`).toBe(true);
+      }
+    }
   });
 });
 

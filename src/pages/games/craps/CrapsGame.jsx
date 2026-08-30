@@ -2,6 +2,7 @@ import { useState, useCallback, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { auth } from '../../../firebase';
 import RulesButton from '../../../components/RulesButton';
+import CrapsTutorial from './CrapsTutorial';
 import { CrapsRules } from './CrapsHowToPlay';
 import { listenUserCoins, STARTING_COINS } from '../../../utils/economy/coins';
 import { settleCrapsRoll } from '../../../utils/casino/craps';
@@ -222,7 +223,7 @@ export default function CrapsGame() {
           {voiceOn ? '🔊' : '🔇'}
         </button>
         <span style={{ marginRight: 8 }}>
-          <RulesButton title="How to Play Craps"><CrapsRules /></RulesButton>
+          <RulesButton title="How to Play Craps" tutorial={CrapsTutorial} gameKey="craps"><CrapsRules /></RulesButton>
         </span>
         <div style={{ textAlign: 'right' }}>
           <div className="craps-coins">🪙 {coinsData.coins}</div>

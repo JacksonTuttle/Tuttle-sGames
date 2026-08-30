@@ -9,6 +9,7 @@ import { useState, useCallback, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { auth } from '../../../firebase';
 import RulesButton from '../../../components/RulesButton';
+import SlotsTutorial from './SlotsTutorial';
 import { SlotsRules } from './SlotsHowToPlay';
 import { listenUserCoins, STARTING_COINS } from '../../../utils/economy/coins';
 import { settleSlotsSpin } from '../../../utils/casino/slots';
@@ -425,7 +426,7 @@ export default function SlotsGame() {
         <button aria-label="Back" className="golf-back-btn" onClick={() => navigate('/home')}>&#8592;</button>
         <h2>Tuttle Slot Time</h2>
         <span style={{ marginLeft: 'auto', marginRight: 8 }}>
-          <RulesButton title="How to Play Tuttle Slot Time"><SlotsRules /></RulesButton>
+          <RulesButton title="How to Play Tuttle Slot Time" tutorial={SlotsTutorial} gameKey="slots"><SlotsRules /></RulesButton>
         </span>
         <div style={{ textAlign: 'right' }}>
           <div className="slots-coins">🪙 {coinsData.coins}</div>
