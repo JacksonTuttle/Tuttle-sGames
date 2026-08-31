@@ -40,6 +40,7 @@ import {
   DRAFT_BOOST, DRAFT_RANGE, DRAFT_LATERAL, DRAFT_LINGER_MS,
   BUMP_SPEED_SCRUB, BUMP_ATTACKER_SPEED_DROP, BUMP_HEADING_KICK,
   WALL_HIT_SPEED_CAP, MAX_SPEED,
+  CATCHUP_LAST_BOOST, CATCHUP_BOOST_BY_PLACE,
 } from './physics';
 
 /** +15% as a whole number, for the sentence. */
@@ -65,6 +66,14 @@ export const VICTIM_MAX_SPEED_LOSS = Math.round(MAX_SPEED * (1 - BUMP_SPEED_SCRU
 /** How far a full-speed hit can spin the car that got hit, in degrees. */
 export const VICTIM_SPIN_DEG = Math.round(BUMP_HEADING_KICK * (180 / Math.PI));
 export const DRAFT_LINGER_SEC = (DRAFT_LINGER_MS / 1000).toFixed(1);
+
+/** The catch-up table as whole percentages, straight off the physics. */
+export const CATCHUP_LAST_PCT = Math.round(CATCHUP_LAST_BOOST * 100);
+export const CATCHUP_THIRD_PCT = Math.round(CATCHUP_BOOST_BY_PLACE[3] * 100);
+export const CATCHUP_SECOND_PCT = Math.round(CATCHUP_BOOST_BY_PLACE[2] * 100);
+/** Last place, in a tow, flat out — the fastest a car can legally be moving. */
+export const CATCHUP_TOP_SPEED =
+  Math.round(MAX_SPEED * (1 + DRAFT_BOOST + CATCHUP_LAST_BOOST));
 
 export const SCENES = [
   {
@@ -97,6 +106,19 @@ export const SCENES = [
         + `${DRAFT_TOP_SPEED}. It does not work in corners and it does not work at crawling `
         + `pace. Best part: the tow carries for ${DRAFT_LINGER_SEC}s AFTER you pull out, `
         + `which is exactly enough to complete the pass.`,
+    action: 'What if I fall behind?',
+  },
+  {
+    id: 'catchup', art: 'catchup',
+    title: `Last place is ${CATCHUP_LAST_PCT}% faster than the leader`,
+    body: `Drop back and the car gives some of it back: last place gets `
+        + `+${CATCHUP_LAST_PCT}% top speed, third +${CATCHUP_THIRD_PCT}%, second `
+        + `+${CATCHUP_SECOND_PCT}%, and whoever is leading gets nothing. Everybody is `
+        + `on the same table, so it is not the game being kind to you — it is the same `
+        + `help the car behind you is getting. It STACKS with the slipstream: last `
+        + `place, tucked in on a straight, is ${CATCHUP_TOP_SPEED} against the `
+        + `leader's ${PLAIN_TOP_SPEED}. A bad first lap is not the end of the race, `
+        + `and a good one is not the end of it either.`,
     action: 'Let me race one',
   },
   {

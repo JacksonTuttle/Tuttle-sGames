@@ -4,10 +4,11 @@ import {
   SCENES, ready, TOUR_TRACK_INDEX, TOUR_LAPS, TOUR_AI_DIFFICULTY,
   DRAFT_PCT, DRAFT_TOP_SPEED, PLAIN_TOP_SPEED,
   VICTIM_LOSES_PCT, ATTACKER_DROP, VICTIM_MAX_SPEED_LOSS, VICTIM_SPIN_DEG,
+  CATCHUP_LAST_PCT, CATCHUP_THIRD_PCT, CATCHUP_SECOND_PCT, CATCHUP_TOP_SPEED,
 } from './utils/grandPrixTour';
 import {
   createGpCarState, stepGpCar, resolveCarCollisions, computeGpAIInput,
-  updateDraftBoosts, DRAFT_RANGE, DRAFT_LATERAL, WALL_HIT_SPEED_CAP,
+  updateRaceBoosts, DRAFT_RANGE, DRAFT_LATERAL, WALL_HIT_SPEED_CAP,
 } from './utils/physics';
 import { startingGridPosition } from './utils/roomLogic';
 import { TRACKS } from '../dailyRacer/utils/tracks';
@@ -51,7 +52,7 @@ const RACE_LIMIT_MS = 180000;
  * ── THE PRACTICE IS THE REAL SCREEN ─────────────────────────────────────────
  *
  * GrandPrixScene, useRacerJoystick and the real physics loop — the same
- * updateDraftBoosts → stepGpCar → resolveCarCollisions the live race runs, and
+ * updateRaceBoosts → stepGpCar → resolveCarCollisions the live race runs, and
  * the same computeGpAIInput driving the rival. Learned the hard way on the
  * racing walkthrough, which shipped a top-down lookalike and was told, fairly,
  * that it was "nothing like the actual game".
@@ -186,6 +187,54 @@ function Art({ scene }) {
     );
   }
 
+  if (scene.art === 'catchup') {
+    /**
+     * The whole table at once, as four bars, because the shape of it IS the
+     * lesson: the help does not arrive gradually, it is nothing at all in the
+     * lead and a big step at the back.
+     *
+     * Bars sized off the same constants the sentence quotes, so a retune of
+     * the boost table moves the picture with it. The Daily Racer walkthrough
+     * shipped twice with art that contradicted its own caption — a demo word
+     * with no diagonals under a paragraph about diagonals, and a bump scene
+     * drawn the wrong way round — and both times the cause was a picture drawn
+     * from what the author believed rather than from the numbers.
+     */
+    const rows = [
+      { place: '1st', pct: 0 },
+      { place: '2nd', pct: CATCHUP_SECOND_PCT },
+      { place: '3rd', pct: CATCHUP_THIRD_PCT },
+      { place: 'Last', pct: CATCHUP_LAST_PCT },
+    ];
+    const max = CATCHUP_LAST_PCT;
+    return (
+      <div style={{ width: '100%', maxWidth: 300, margin: '0 auto' }}>
+        {rows.map(({ place, pct }) => (
+          <div key={place} style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 7 }}>
+            <span style={{
+              width: 38, textAlign: 'right', fontSize: '0.76rem', fontWeight: 700,
+              opacity: pct ? 1 : 0.5,
+            }}>{place}</span>
+            <div style={{ flex: 1, height: 18, background: 'rgba(255,255,255,0.06)', borderRadius: 4 }}>
+              <div style={{
+                width: `${(pct / max) * 100}%`, height: '100%', borderRadius: 4,
+                background: pct === max ? '#4ade80' : 'rgba(74,222,128,0.5)',
+              }} />
+            </div>
+            <span style={{
+              width: 40, fontSize: '0.74rem', fontWeight: 700,
+              color: pct ? '#4ade80' : 'rgba(255,255,255,0.4)',
+            }}>{pct ? `+${pct}%` : '—'}</span>
+          </div>
+        ))}
+        <div style={{ fontSize: '0.72rem', opacity: 0.85, marginTop: 8, textAlign: 'center' }}>
+          last place, in a tow: <b style={{ color: '#4ade80' }}>{CATCHUP_TOP_SPEED}</b>
+          {' '}vs the leader's {PLAIN_TOP_SPEED}
+        </div>
+      </div>
+    );
+  }
+
   return null;
 }
 
@@ -194,7 +243,7 @@ function Art({ scene }) {
  *
  * Deliberately not GrandPrixAIGame — that screen owns the lobby, the results
  * table and the coin payout. What this shares is everything that decides the
- * racing: the scene, the joystick, stepGpCar, updateDraftBoosts,
+ * racing: the scene, the joystick, stepGpCar, updateRaceBoosts,
  * resolveCarCollisions and computeGpAIInput.
  *
  * THE AI STARTS ON POLE, on purpose. The slipstream is the thing this whole
@@ -246,7 +295,7 @@ function PracticeRace({ onDone, onSkip }) {
     const mine = cars[ME];
     if (!mine || !startedAtRef.current) return;
 
-    updateDraftBoosts(Object.values(cars));
+    updateRaceBoosts(Object.values(cars));
     stepGpCar(mine, dt);
     if (mine.draftBoost) draftedRef.current = true;
 

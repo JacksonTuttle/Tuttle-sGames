@@ -70,10 +70,65 @@ export const DRAFT_PASS_LOCKOUT_MS = 500; // once you're passed via a tow, no fr
 const DRAFT_MIN_SPEED = 30;         // no tow at parade pace
 const DRAFT_MAX_CURVE = 0.12;       // rad of road bend over ~24 units — beyond this it's a corner
 
-/** Marks each car's `draftBoost` (0 or 1) for this frame: 1 when it's close
- *  behind another car on a straight — and for a short LINGER after leaving
- *  the tow, so pulling out to overtake keeps the boost through the pass
- *  instead of cutting it the instant you move off the leader's line.
+/**
+ * ── THE CATCH-UP BOOST ──────────────────────────────────────────────────────
+ *
+ * Fall behind and the car gives you some of it back: last place is 10% faster,
+ * third 5%, second 3%, and the leader gets nothing. Everybody is on the same
+ * table — it is not an AI handicap, and a player who drops to last gets the
+ * same 10% an AI would.
+ *
+ * ── WHY LAST PLACE BEATS THIRD PLACE WHEN A CAR IS BOTH ─────────────────────
+ *
+ * Grand Prix runs up to four cars, so in a full field the four places map
+ * straight onto the table. In a three-car race the last car is ALSO third, and
+ * in a two-car race the last car is also second. It takes the LAST-place value
+ * both times, because "last" is the more specific description of where it is
+ * and because the alternative is a duel where the trailing car gets 3% — which
+ * is not enough to be worth having and would make the feature look broken in
+ * the smallest race, the one two people are most likely to run.
+ *
+ * A SOLO CAR GETS NOTHING, which is the edge case worth stating: one car is
+ * simultaneously first and last, and reading it as "last" would hand a
+ * permanent 10% to anybody practising alone. The guard is on the count, not on
+ * the place.
+ */
+export const CATCHUP_LAST_BOOST = 0.10;
+export const CATCHUP_BOOST_BY_PLACE = { 2: 0.03, 3: 0.05 };
+
+/**
+ * The boost for a car in `place` (1-indexed) of `racing` cars still going.
+ * Exported so the walkthrough quotes the same numbers the race runs on rather
+ * than a second copy of them typed into a sentence.
+ */
+export function catchupBoostFor(place, racing) {
+  if (racing < 2) return 0;
+  if (place >= racing) return CATCHUP_LAST_BOOST;
+  return CATCHUP_BOOST_BY_PLACE[place] || 0;
+}
+
+/** Every speed modifier for this frame, for every car on track.
+ *
+ *  ── WHY THE TWO BOOSTS SHARE ONE FUNCTION AND ONE NAME ─────────────────────
+ *
+ *  This was `updateDraftBoosts` and it did only the tow. Adding the catch-up
+ *  boost as a second exported function would have meant a second call, in a
+ *  fixed order, in three separate per-frame loops — the live race, the vs-AI
+ *  race and the walkthrough's practice race — and the fourth screen to run a
+ *  race would have called one and not the other. That is not a hypothetical
+ *  failure mode in this file: the tow itself is invisible, so a screen missing
+ *  the call would look completely normal and simply race wrong.
+ *
+ *  One pass, one name, one thing to remember. The name says what it does now
+ *  rather than what it used to.
+ *
+ *  Sets `draftBoost` (0 or 1): 1 when a car is close behind another on a
+ *  straight — and for a short LINGER after leaving the tow, so pulling out to
+ *  overtake keeps the boost through the pass instead of cutting it the instant
+ *  you move off the leader's line.
+ *
+ *  Sets `catchupBoost` (a fraction): what the car's place in the running order
+ *  is worth — see catchupBoostFor.
  *
  *  Also detects a COMPLETED pass: if a car was actively drafting `other` and
  *  `other` is no longer ahead of it this frame, that draft just finished an
@@ -86,7 +141,7 @@ const DRAFT_MAX_CURVE = 0.12;       // rad of road bend over ~24 units — beyon
  *  Call once per frame with every car on track (interpolated remote cars
  *  count — the tow doesn't care who's simulating the car ahead), before
  *  stepping the cars you simulate. */
-export function updateDraftBoosts(rsList) {
+export function updateRaceBoosts(rsList) {
   const now = performance.now();
   for (const rs of rsList) {
     const prevTarget = rs._draftTarget;
@@ -128,6 +183,30 @@ export function updateDraftBoosts(rsList) {
       break;
     }
   }
+
+  /**
+   * ── AND THE RUNNING ORDER ────────────────────────────────────────────────
+   *
+   * Ranked among the cars STILL RACING, not among everybody on track. Once the
+   * leader crosses the line they keep driving as an obstacle (see stepGpCar),
+   * and counting them would leave the new leader of the actual race collecting
+   * a second-place boost while nobody is ahead of them any more. You are racing
+   * the people you can still beat.
+   *
+   * By raceProgress, which is laps plus position around the lap — the same
+   * ordering the finishing results use, so the boost a player is getting always
+   * matches the position the HUD is showing them. Deriving it from anything
+   * else would produce a car on +10% that the screen says is second, and a
+   * mechanic that contradicts the display reads as a bug.
+   */
+  for (const rs of rsList) rs.catchupBoost = 0;
+  const contenders = rsList.filter((rs) => rs.phase === 'racing');
+  if (contenders.length >= 2) {
+    const order = [...contenders].sort((a, b) => raceProgress(b) - raceProgress(a));
+    for (let i = 0; i < order.length; i++) {
+      order[i].catchupBoost = catchupBoostFor(i + 1, order.length);
+    }
+  }
 }
 
 export function createGpCarState(track, totalLaps) {
@@ -150,6 +229,7 @@ export function createGpCarState(track, totalLaps) {
     wallHits: 0,
     wallContactSec: 0,
     draftBoost: 0,
+    catchupBoost: 0,
     draftLingerUntil: 0,
     slipstreamLockedUntil: 0,
     _draftTarget: null,
@@ -182,8 +262,17 @@ export function stepGpCar(rs, dt) {
   const th = Math.max(-1, Math.min(1, rs.throttle || 0));
 
   if (th > 0.05) {
-    // A slipstream tow (see updateDraftBoosts) raises the speed cap
-    const cap = MAX_SPEED * th * (1 + DRAFT_BOOST * (rs.draftBoost || 0));
+    // A slipstream tow and a catch-up boost (see updateRaceBoosts) both
+    // raise the speed cap
+    //
+    // ADDITIVE, NOT MULTIPLICATIVE. A car last on the road and in a tow gets
+    // 1 + 0.15 + 0.10 = 115, not 92 x 1.15 x 1.10 = 116. The difference is one
+    // unit and nobody would feel it; the reason to pick addition anyway is that
+    // it is the version a player can do in their head from the two numbers the
+    // walkthrough gives them, and a mechanic nobody can predict is a mechanic
+    // that reads as the game cheating.
+    const cap = MAX_SPEED * th
+      * (1 + DRAFT_BOOST * (rs.draftBoost || 0) + (rs.catchupBoost || 0));
     car.speed += (cap - car.speed) * Math.min(1, ACCEL * dt);
   } else if (th < -0.05) {
     if (car.speed > 1) {
@@ -618,7 +707,7 @@ export function computeGpAIInput(rs, difficulty = 'medium', others = []) {
        * out, which is what makes the late move the right one.
        *
        * ONLY ON A STRAIGHT, because the tow does not work in corners — see
-       * updateDraftBoosts — so tucking in through a bend would be giving up
+       * updateRaceBoosts — so tucking in through a bend would be giving up
        * the racing line for a boost that is not there.
        */
       const towing = profile.drafts

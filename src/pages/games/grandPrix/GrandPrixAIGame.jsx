@@ -18,7 +18,7 @@ import GrandPrixTutorial from './GrandPrixTutorial';
 import { GrandPrixRules } from './GrandPrixHowToPlay';
 import { formatRaceTime } from '../dailyRacer/utils/physics';
 import {
-  createGpCarState, stepGpCar, resolveCarCollisions, computeGpAIInput, raceProgress, updateDraftBoosts,
+  createGpCarState, stepGpCar, resolveCarCollisions, computeGpAIInput, raceProgress, updateRaceBoosts,
   fastForwardToFinish,
 } from './utils/physics';
 import { startingGridPosition, computeResults, formatGap } from './utils/roomLogic';
@@ -225,7 +225,7 @@ export default function GrandPrixAIGame() {
     const myRs = cars[MY_UID];
     if (!myRs) return;
 
-    updateDraftBoosts(Object.values(cars));
+    updateRaceBoosts(Object.values(cars));
     const wallsBefore = myRs.wallHits || 0;
     stepGpCar(myRs, dt);
     if ((myRs.wallHits || 0) > wallsBefore) playGolfWallSound();

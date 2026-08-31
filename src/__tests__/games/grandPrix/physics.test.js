@@ -3,8 +3,8 @@ import { TRACKS, buildTrack } from '../../../pages/games/dailyRacer/utils/tracks
 import { WALL_LIMIT } from '../../../pages/games/dailyRacer/utils/physics';
 import {
   createGpCarState, stepGpCar, resolveCarCollisions, computeGpAIInput, raceProgress,
-  nearestOnTrackLooped, updateDraftBoosts, CAR_COLLIDE_RADIUS, MAX_SPEED, DRAFT_BOOST,
-  fastForwardToFinish,
+  nearestOnTrackLooped, updateRaceBoosts, CAR_COLLIDE_RADIUS, MAX_SPEED, DRAFT_BOOST,
+  fastForwardToFinish, catchupBoostFor, CATCHUP_LAST_BOOST, CATCHUP_BOOST_BY_PLACE,
 } from '../../../pages/games/grandPrix/utils/physics';
 import { computeResults, startingGridPosition, formatGap } from '../../../pages/games/grandPrix/utils/roomLogic';
 
@@ -582,18 +582,18 @@ describe('slipstream', () => {
 
   it('the car tucked in behind gets the tow; the car ahead does not', () => {
     const { rear, front } = racingPair(15);
-    updateDraftBoosts([rear, front]);
+    updateRaceBoosts([rear, front]);
     expect(rear.draftBoost).toBe(1);
     expect(front.draftBoost).toBe(0);
   });
 
   it('no tow when too far behind or too far off-line', () => {
     const far = racingPair(60);
-    updateDraftBoosts([far.rear, far.front]);
+    updateRaceBoosts([far.rear, far.front]);
     expect(far.rear.draftBoost).toBe(0);
 
     const offset = racingPair(15, 8);
-    updateDraftBoosts([offset.rear, offset.front]);
+    updateRaceBoosts([offset.rear, offset.front]);
     expect(offset.rear.draftBoost).toBe(0);
   });
 
@@ -612,29 +612,29 @@ describe('slipstream', () => {
     rear.car.heading = bendy.headings[idx];
     front.car.x = rear.car.x + Math.sin(rear.car.heading) * 12;
     front.car.z = rear.car.z - Math.cos(rear.car.heading) * 12;
-    updateDraftBoosts([rear, front]);
+    updateRaceBoosts([rear, front]);
     expect(rear.draftBoost).toBe(0);
   });
 
   it('the tow lingers briefly after pulling out to pass', () => {
     const { rear, front } = racingPair(15);
-    updateDraftBoosts([rear, front]);
+    updateRaceBoosts([rear, front]);
     expect(rear.draftBoost).toBe(1);
     // Pull way off the leader's line — the tow itself is gone, but the
     // linger keeps the boost so the pass can be completed
     rear.car.x += Math.cos(rear.car.heading) * 8;
     rear.car.z += Math.sin(rear.car.heading) * 8;
-    updateDraftBoosts([rear, front]);
+    updateRaceBoosts([rear, front]);
     expect(rear.draftBoost).toBe(1);
     // Once the linger window has expired, the boost drops
     rear.draftLingerUntil = performance.now() - 1;
-    updateDraftBoosts([rear, front]);
+    updateRaceBoosts([rear, front]);
     expect(rear.draftBoost).toBe(0);
   });
 
   it('locks out the car that just got passed via the tow from getting a fresh tow', () => {
     const { rear, front } = racingPair(15);
-    updateDraftBoosts([rear, front]);
+    updateRaceBoosts([rear, front]);
     expect(rear.draftBoost).toBe(1);
     expect(rear._draftTarget).toBe(front);
 
@@ -644,33 +644,33 @@ describe('slipstream', () => {
     const fx = Math.sin(rear.car.heading), fz = -Math.cos(rear.car.heading);
     rear.car.x += fx * 20; rear.car.z += fz * 20;
 
-    updateDraftBoosts([rear, front]);
+    updateRaceBoosts([rear, front]);
     expect(front.slipstreamLockedUntil).toBeGreaterThan(performance.now());
     expect(front.draftBoost).toBe(0); // no immediate re-tow off the car that just passed it
   });
 
   it('the lockout expires and a normal tow resumes after it', () => {
     const { rear, front } = racingPair(15);
-    updateDraftBoosts([rear, front]);
+    updateRaceBoosts([rear, front]);
     const fx = Math.sin(rear.car.heading), fz = -Math.cos(rear.car.heading);
     rear.car.x += fx * 20; rear.car.z += fz * 20;
-    updateDraftBoosts([rear, front]);
+    updateRaceBoosts([rear, front]);
     expect(front.draftBoost).toBe(0);
 
     front.slipstreamLockedUntil = performance.now() - 1; // window elapsed
-    updateDraftBoosts([rear, front]);
+    updateRaceBoosts([rear, front]);
     expect(front.draftBoost).toBe(1); // now behind rear within range — tow resumes
   });
 
   it('a pass with no active tow (outbraking, not drafting) locks no one out', () => {
     const { rear, front } = racingPair(60); // too far back for a tow
-    updateDraftBoosts([rear, front]);
+    updateRaceBoosts([rear, front]);
     expect(rear.draftBoost).toBe(0);
     expect(rear._draftTarget).toBeNull();
 
     const fx = Math.sin(rear.car.heading), fz = -Math.cos(rear.car.heading);
     rear.car.x += fx * 65; rear.car.z += fz * 65; // rear passes front anyway
-    updateDraftBoosts([rear, front]);
+    updateRaceBoosts([rear, front]);
     expect(front.slipstreamLockedUntil).toBe(0);
   });
 
@@ -824,42 +824,68 @@ describe('the Verstappen difficulty', () => {
     expect(walls, 'the racing line is putting the car into the wall').toBeLessThanOrEqual(20);
   });
 
-  it('wins from LAST on the grid against three hard AI, on most tracks', () => {
+  it('beats a car of its own grid slot driven by hard, over 118 races', () => {
     // Pole would prove nothing about whether it can pass anybody, and passing
     // is where the slipstream discipline shows up — a solo lap cannot see it.
-    let wins = 0;
-    for (const t of TRACKS) {
-      const levels = ['hard', 'hard', 'hard', 'verstappen'];
-      const cars = levels.map((level, i) => {
-        const rs = createGpCarState(t, 2);
-        const g = startingGridPosition(t, i);
-        rs.car.x = g.x; rs.car.z = g.z; rs.car.heading = g.heading;
-        rs.phase = 'racing';
-        rs.startedAt = performance.now();
-        rs.lapStartedAt = performance.now();
-        rs.level = level;
-        return rs;
-      });
-      const finished = [];
-      for (let f = 0; f < 60 * 400 && finished.length < cars.length; f++) {
-        updateDraftBoosts(cars);
-        for (const rs of cars) {
-          const { throttle, steer } = computeGpAIInput(rs, rs.level, cars);
-          rs.throttle = throttle; rs.steer = steer;
-          stepGpCar(rs, 1 / 60);
-          if (rs.phase === 'finished' && !finished.includes(rs)) finished.push(rs);
+    //
+    // ── WHY THIS COMPARES TWO FIELDS INSTEAD OF ASSERTING A NUMBER ──────────
+    //
+    // The first version of this test asserted "wins more than 80% from the
+    // back of the grid" and it was worth less than it looked. Grid slot 3 is
+    // only ~18 units behind pole — about two tenths of a second — so "starting
+    // last" is barely a handicap here, and an identical car in that seat won 60
+    // of 118 all by itself. A threshold on the raw number was therefore mostly
+    // measuring that a car can drive.
+    //
+    // Worse, the catch-up boost then landed and moved the number to 66 without
+    // anything about the DRIVER changing: every car behind gets 3/5/10% back,
+    // so the fastest one wins less often by design. A hard-coded bar would have
+    // failed and looked like a regression in the AI.
+    //
+    // So the assertion is the comparison: the same seat, the same three
+    // opponents, the same 118 circuits, one field driven by verstappen and one
+    // by hard. That is a measurement of the driver and nothing else, and it
+    // holds whatever the boost table is retuned to.
+    const winsFromLast = (level) => {
+      let wins = 0;
+      for (const t of TRACKS) {
+        const levels = ['hard', 'hard', 'hard', level];
+        const cars = levels.map((lv, i) => {
+          const rs = createGpCarState(t, 2);
+          const g = startingGridPosition(t, i);
+          rs.car.x = g.x; rs.car.z = g.z; rs.car.heading = g.heading;
+          rs.phase = 'racing';
+          rs.startedAt = performance.now();
+          rs.lapStartedAt = performance.now();
+          rs.level = lv;
+          rs.mine = i === 3;
+          return rs;
+        });
+        const finished = [];
+        for (let f = 0; f < 60 * 400 && finished.length < cars.length; f++) {
+          updateRaceBoosts(cars);
+          for (const rs of cars) {
+            const { throttle, steer } = computeGpAIInput(rs, rs.level, cars);
+            rs.throttle = throttle; rs.steer = steer;
+            stepGpCar(rs, 1 / 60);
+            if (rs.phase === 'finished' && !finished.includes(rs)) finished.push(rs);
+          }
+          resolveCarCollisions(cars);
         }
-        resolveCarCollisions(cars);
+        if (finished[0]?.mine) wins++;
       }
-      if (finished[0]?.level === 'verstappen') wins++;
-    }
-    // 105/118 when this was written. The bar is set below that rather than at
-    // it because the number is a property of 118 hand-drawn circuits, and a
-    // new track that happens not to suit it is not a regression — a tuning
-    // change that stopped it winning most races is.
-    expect(wins, `only won ${wins} of ${TRACKS.length} from the back of the grid`)
-      .toBeGreaterThan(TRACKS.length * 0.8);
-  });
+      return wins;
+    };
+    const v = winsFromLast('verstappen');
+    const h = winsFromLast('hard');
+    // 66 vs 45 when this was written. The margin is the assertion; the numbers
+    // are a record of what it was, not a target to hit.
+    expect(v, `verstappen won ${v} from the back seat, hard won ${h}`)
+      .toBeGreaterThan(h + 10);
+    // 236 full races at 60Hz. Slow for a unit test and worth it: this is the
+    // only assertion in the file that exercises overtaking, the slipstream and
+    // the catch-up boost together, which is the combination the player meets.
+  }, 60000);
 
   it('leaves easy, medium and hard exactly as they were', () => {
     // The new level shares one function with the other three, so the risk is
@@ -878,4 +904,180 @@ describe('the Verstappen difficulty', () => {
       }
     }
   });
+});
+
+/**
+ * ── THE CATCH-UP BOOST ──────────────────────────────────────────────────────
+ *
+ * "If you are in last you get a 10% boost, 3rd 5%, 2nd 3%."
+ *
+ * The table itself is a lookup and barely worth testing; what is worth testing
+ * is everything AROUND it, because every bug this feature can have is an
+ * off-by-one in who counts as what: a solo practice car reading as "last", a
+ * finished car still occupying a place, a two-car race giving the trailing car
+ * the second-place value instead of the last-place one.
+ */
+describe('the catch-up boost', () => {
+  const at = (t, along, lap = 0) => {
+    const rs = createGpCarState(t, 3);
+    rs.phase = 'racing';
+    rs.nearestIdx = along;
+    rs.lapsCompleted = lap;
+    return rs;
+  };
+
+  it('pays the table the game was asked for', () => {
+    // Four cars: the full field, where every place is distinct.
+    expect(catchupBoostFor(1, 4)).toBe(0);
+    expect(catchupBoostFor(2, 4)).toBe(0.03);
+    expect(catchupBoostFor(3, 4)).toBe(0.05);
+    expect(catchupBoostFor(4, 4)).toBe(CATCHUP_LAST_BOOST);
+    expect(CATCHUP_LAST_BOOST).toBe(0.10);
+    expect(CATCHUP_BOOST_BY_PLACE[2]).toBe(0.03);
+    expect(CATCHUP_BOOST_BY_PLACE[3]).toBe(0.05);
+  });
+
+  it('gives a car that is both third AND last the LAST-place value', () => {
+    // Three cars: the third car is also the last one, and 5% would be the
+    // wrong read. Same again in a duel, where the trailing car is second and
+    // last at once — 3% there would make the smallest race, the one two people
+    // are most likely to run, look like the feature does not work.
+    expect(catchupBoostFor(3, 3)).toBe(CATCHUP_LAST_BOOST);
+    expect(catchupBoostFor(2, 2)).toBe(CATCHUP_LAST_BOOST);
+  });
+
+  it('GIVES A SOLO CAR NOTHING, though it is both first and last', () => {
+    // The edge case that would be a permanent 10% for anybody practising
+    // alone, and it would be invisible: there is nobody to compare against.
+    expect(catchupBoostFor(1, 1)).toBe(0);
+    const solo = at(track, 20);
+    updateRaceBoosts([solo]);
+    expect(solo.catchupBoost).toBe(0);
+  });
+
+  it('ranks by race progress, so the boost matches the position on the HUD', () => {
+    const leader = at(track, 60);
+    const second = at(track, 40);
+    const third = at(track, 20);
+    const backmarker = at(track, 5);
+    updateRaceBoosts([third, leader, backmarker, second]);   // deliberately unsorted
+    expect(leader.catchupBoost).toBe(0);
+    expect(second.catchupBoost).toBe(0.03);
+    expect(third.catchupBoost).toBe(0.05);
+    expect(backmarker.catchupBoost).toBe(CATCHUP_LAST_BOOST);
+    // A lap up beats any position around the lap.
+    const lapped = at(track, 90, 0);
+    const alead = at(track, 5, 1);
+    updateRaceBoosts([lapped, alead]);
+    expect(alead.catchupBoost).toBe(0);
+    expect(lapped.catchupBoost).toBe(CATCHUP_LAST_BOOST);
+  });
+
+  it('stops counting a car once it has FINISHED', () => {
+    // A finished car keeps driving as an obstacle. If it still held a place,
+    // the leader of the race that is still going would collect a second-place
+    // boost with nobody ahead of them.
+    const done = at(track, 60);
+    done.phase = 'finished';
+    const leader = at(track, 40);
+    const chaser = at(track, 20);
+    updateRaceBoosts([done, leader, chaser]);
+    expect(done.catchupBoost, 'a finished car is still being handed a boost').toBe(0);
+    expect(leader.catchupBoost, 'the leader is being paid for the finished car ahead').toBe(0);
+    expect(chaser.catchupBoost).toBe(CATCHUP_LAST_BOOST);
+  });
+
+  it('actually raises the car\'s top speed, and stacks with the tow', () => {
+    // The table is worthless if stepGpCar ignores it. Measured the way the
+    // slipstream scene is measured: pinned to the centreline so the only thing
+    // moving the number is the speed cap.
+    const flatOut = (draftBoost, catchupBoost) => {
+      const rs = createGpCarState(track, 1);
+      rs.phase = 'racing';
+      rs.throttle = 1;
+      rs.steer = 0;
+      for (let f = 0; f < 900; f++) {
+        rs.car.x = track.points[0].x;
+        rs.car.z = track.points[0].z;
+        rs.car.heading = track.headings[0];
+        rs.nearestIdx = 0;
+        rs.touchingWall = false;
+        rs.draftBoost = draftBoost;
+        rs.catchupBoost = catchupBoost;
+        stepGpCar(rs, 1 / 60);
+      }
+      return Math.round(rs.car.speed);
+    };
+    const plain = flatOut(0, 0);
+    expect(plain).toBe(Math.round(MAX_SPEED));
+    expect(flatOut(0, CATCHUP_LAST_BOOST), 'last place is no faster than the leader')
+      .toBe(Math.round(MAX_SPEED * (1 + CATCHUP_LAST_BOOST)));
+    // ADDITIVE, not multiplicative — 1 + 0.15 + 0.10, not 1.15 x 1.10.
+    expect(flatOut(1, CATCHUP_LAST_BOOST), 'the two boosts do not stack')
+      .toBe(Math.round(MAX_SPEED * (1 + DRAFT_BOOST + CATCHUP_LAST_BOOST)));
+  });
+
+  it('closes a race up rather than leaving it alone', () => {
+    // The point of the feature, stated as the thing a player would notice: the
+    // gap from the winner to the last car home, averaged over 30 circuits, with
+    // the boost and without it. If this were wired up but doing nothing, every
+    // other test above would still pass.
+    //
+    // ── WHY THE SPREAD AND NOT "POLE WINS LESS OFTEN" ───────────────────────
+    //
+    // That was the first version and it measured nothing: the grid slots are
+    // only ~18 units apart, so in an identical four-car field the winner is
+    // close to arbitrary already — pole took 4 of 30 without the boost and 5 of
+    // 30 with it, which is noise pointing the wrong way. How far apart the cars
+    // FINISH is the quantity the feature actually acts on.
+    const spread = (boosts) => {
+      let total = 0;
+      let races = 0;
+      for (const t of TRACKS.slice(0, 30)) {
+        const cars = [0, 1, 2, 3].map((i) => {
+          const rs = createGpCarState(t, 2);
+          const g = startingGridPosition(t, i);
+          rs.car.x = g.x; rs.car.z = g.z; rs.car.heading = g.heading;
+          rs.phase = 'racing';
+          rs.startedAt = performance.now();
+          rs.lapStartedAt = performance.now();
+          return rs;
+        });
+        // The frame each car crosses the line on, which is unambiguous — the
+        // wall-clock timeMs on these states is not meaningful in a simulation
+        // stepped faster than real time.
+        const at = new Map();
+        let f = 0;
+        for (; f < 60 * 400 && at.size < cars.length; f++) {
+          // updateRaceBoosts ALWAYS runs; the control arm zeroes only the
+          // catch-up half afterwards.
+          //
+          // The first version skipped the whole call in the control arm, which
+          // silently turned the SLIPSTREAM off too — so it was comparing
+          // "draft plus catch-up" against "neither", and it passed even with
+          // the catch-up boost deleted from stepGpCar entirely. Caught by
+          // sabotage, which is the only thing that would have caught it.
+          updateRaceBoosts(cars);
+          if (!boosts) for (const rs of cars) rs.catchupBoost = 0;
+          for (const rs of cars) {
+            const { throttle, steer } = computeGpAIInput(rs, 'hard', cars);
+            rs.throttle = throttle; rs.steer = steer;
+            stepGpCar(rs, 1 / 60);
+            if (rs.phase === 'finished' && !at.has(rs)) at.set(rs, f);
+          }
+          resolveCarCollisions(cars);
+        }
+        if (at.size < cars.length) continue;
+        const frames = [...at.values()];
+        total += (Math.max(...frames) - Math.min(...frames)) / 60;
+        races += 1;
+      }
+      return total / races;
+    };
+    const withBoost = spread(true);
+    const without = spread(false);
+    expect(withBoost, `spread ${withBoost.toFixed(2)}s with the boost, `
+      + `${without.toFixed(2)}s without — the boost is not closing races up`)
+      .toBeLessThan(without);
+  }, 60000);
 });

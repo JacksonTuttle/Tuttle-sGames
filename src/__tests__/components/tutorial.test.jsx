@@ -887,13 +887,13 @@ describe('the Grand Prix walkthrough', () => {
   it('THE SLIPSTREAM IT TEACHES IS THE ONE THE PHYSICS GIVES', () => {
     /**
      * The scene this whole walkthrough exists for. It quotes a distance, an
-     * offset and a top speed, and all three have to be what updateDraftBoosts
+     * offset and a top speed, and all three have to be what updateRaceBoosts
      * actually enforces — a tutorial that taught "sit anywhere behind them"
      * would send people hunting for a tow they never get, and they would
      * conclude the mechanic does not exist.
      */
     const inside = lineUp({ gap: gpPhysics.DRAFT_RANGE - 4 });
-    gpPhysics.updateDraftBoosts([inside.lead, inside.chase]);
+    gpPhysics.updateRaceBoosts([inside.lead, inside.chase]);
     expect(inside.chase.draftBoost,
       'a car well inside the stated tow range gets no boost').toBe(1);
     expect(inside.lead.draftBoost, 'the car in front is drafting off nobody').toBe(0);
@@ -909,13 +909,13 @@ describe('the Grand Prix walkthrough', () => {
      * 150 units, the scene teaching "tuck in close" is wrong and should fail.
      */
     const far = lineUp({ gap: 150 });
-    gpPhysics.updateDraftBoosts([far.lead, far.chase]);
+    gpPhysics.updateRaceBoosts([far.lead, far.chase]);
     expect(far.chase.draftBoost,
       'a car 150 units back is towed — the scene teaches tucking in CLOSE').toBe(0);
 
     // Off to the side — "DIRECTLY behind" is load-bearing in the copy.
     const wide = lineUp({ gap: 12, lateral: 40 });
-    gpPhysics.updateDraftBoosts([wide.lead, wide.chase]);
+    gpPhysics.updateRaceBoosts([wide.lead, wide.chase]);
     expect(wide.chase.draftBoost,
       'a car 40 units off line is towed — the scene teaches being DIRECTLY behind')
       .toBe(0);
@@ -1087,7 +1087,7 @@ describe('the Grand Prix walkthrough', () => {
       'the practice race does not render the real scene').toBe(true);
     expect(src.includes('hooks/useRacerJoystick'),
       'the practice race does not use the real controls').toBe(true);
-    for (const fn of ['stepGpCar', 'updateDraftBoosts', 'resolveCarCollisions', 'computeGpAIInput']) {
+    for (const fn of ['stepGpCar', 'updateRaceBoosts', 'resolveCarCollisions', 'computeGpAIInput']) {
       expect(src.includes(fn), `the practice race does not run the real ${fn}`).toBe(true);
     }
     expect(src.includes('JOY_R'),
