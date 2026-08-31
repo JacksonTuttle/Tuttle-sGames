@@ -35,6 +35,7 @@ import fs from 'fs';
 // typed in two files — which is the shape every drifted constant in here
 // started as. See scripts/lint-gate.mjs.
 import { BASELINE as LINT_BASELINE, lintCount } from './lint-gate.mjs';
+import { pushWithRebase, shipStage } from './lib/pushWithRebase.mjs';
 
 const args = process.argv.slice(2);
 const has = (f) => args.includes(`--${f}`);
@@ -174,8 +175,32 @@ if (touchesRules && !has('rules-green')) {
 if (checkOnly) { console.log('\n✓ gates passed (nothing changed)'); process.exit(0); }
 
 // ── 4. Version ──────────────────────────────────────────────────────────────
+//
+// ── RESUMABLE, BECAUSE A HALF-DONE SHIP USED TO COMPOUND ────────────────────
+//
+// When the push above died, the version had already been bumped and committed.
+// Re-running then bumped it AGAIN and made a SECOND commit for the same change
+// — which is how this repo once ended up with duplicate commits at 2.83 and
+// 2.84 for one change, and a manual squash to clean up.
+//
+// So: if there is nothing to commit but there IS an unpushed commit, the last
+// run got this far and stopped. Pick up its version and go straight to the
+// push. The tree being clean is the whole signal — in a normal ship there are
+// always changes, because changes are the reason to run it.
 step('version');
 const pkgPath = 'package.json';
+run('git fetch origin main -q');
+const dirty = run('git status --porcelain').trim().length > 0;
+const ahead = Number(run('git rev-list --count origin/main..HEAD').trim()) || 0;
+const stage = shipStage({ dirty, ahead });
+if (stage === 'nothing') {
+  die('nothing to ship — no changes to commit and nothing unpushed.');
+}
+if (stage === 'resume') {
+  const resumed = JSON.parse(fs.readFileSync(pkgPath, 'utf8')).version;
+  console.log(`resuming an interrupted ship at ${resumed} — `
+    + `${ahead} commit(s) already made, not bumping again`);
+}
 const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
 const parts = pkg.version.split('.').map(Number);
 if (parts.length !== 4 || parts.some(Number.isNaN)) {
@@ -183,23 +208,100 @@ if (parts.length !== 4 || parts.some(Number.isNaN)) {
 }
 const idx = { major: 0, minor: 1, patch: 2, build: 3 }[level];
 if (idx === undefined) die(`--level must be major, minor, patch or build`);
-parts[idx] += 1;
-for (let i = idx + 1; i < parts.length; i++) parts[i] = 0;
+if (stage === 'commit') {
+  parts[idx] += 1;
+  for (let i = idx + 1; i < parts.length; i++) parts[i] = 0;
+}
 const version = parts.join('.');
 // A targeted replace rather than a re-serialise: rewriting the whole file
 // reformats it and buries the one line that changed in a wall of diff.
-fs.writeFileSync(pkgPath,
-  fs.readFileSync(pkgPath, 'utf8').replace(`"version": "${pkg.version}"`, `"version": "${version}"`));
-console.log(`${pkg.version} → ${version}`);
+if (stage === 'commit') {
+  fs.writeFileSync(pkgPath,
+    fs.readFileSync(pkgPath, 'utf8').replace(`"version": "${pkg.version}"`, `"version": "${version}"`));
+  console.log(`${pkg.version} → ${version}`);
+}
 
 // ── 5. Commit and push ──────────────────────────────────────────────────────
+//
+// ── WHY THIS IS TWENTY LINES INSTEAD OF ONE ─────────────────────────────────
+//
+// It used to be `run('git push -u origin main')` with no error handling, and it
+// killed this script three times in one afternoon — each time AFTER the version
+// had been bumped and committed, so the ship was half-done and the only output
+// was a raw execSync error object with `stdout: null` and a node version. That
+// is the least actionable failure a script can produce: it does not say which
+// step, it does not say why, and it does not say what state the repo is in.
+//
+// The cause is routine here rather than exotic. Scheduled workflows commit to
+// main — the daily-players job, error triage — so a push landing behind the
+// remote is an ordinary Tuesday, not an emergency. The right response to a
+// non-fast-forward is to fetch, rebase and try again, which is what a person
+// does by hand every time it happens.
+//
+// A network failure is a different thing and wants a different answer: wait and
+// retry, with a backoff, because rebasing solves nothing when the problem is
+// that the packet did not arrive.
 step('commit and push');
-run('git add -A');
-execFileSync('git', ['commit', '-q', '-F', '-'], { input: message, stdio: ['pipe', 'inherit', 'inherit'] });
+if (stage === 'commit') {
+  run('git add -A');
+  execFileSync('git', ['commit', '-q', '-F', '-'],
+    { input: message, stdio: ['pipe', 'inherit', 'inherit'] });
+}
 console.log(run('git log --oneline -1').trim());
-run('git push -u origin main', { stdio: 'inherit' });
+
+/**
+ * The push itself lives in scripts/lib/pushWithRebase.mjs so it can be TESTED —
+ * see src/__tests__/pushWithRebase.test.js, which makes real repositories in a
+ * temp directory, moves the remote underneath them, and checks the commit
+ * arrives. A thing that has broken three times deserves a test, and it cannot
+ * have one while it is inline in a script whose other steps run the full suite
+ * and deploy a website.
+ */
+const result = pushWithRebase({
+  run: (cmd) => {
+    try { return { ok: true, out: run(cmd, { stdio: 'pipe' }) }; }
+    catch (e) { return { ok: false, out: `${e.stdout || ''}${e.stderr || ''}` }; }
+  },
+  sleep: (secs) => { execFileSync('sh', ['-c', `sleep ${secs}`]); },
+  log: (line) => console.log(line),
+});
+if (!result.ok) {
+  const safe = [
+    '',
+    `Your work is COMMITTED at ${version} and is not lost. NOTHING HAS BEEN`,
+    'DEPLOYED — this script never deploys before the push lands, so the site is',
+    'still on the previous version and the repo is consistent.',
+    '',
+    'Re-run this script when it is sorted: it resumes from the push rather than',
+    'bumping the version a second time.',
+  ];
+  if (result.reason === 'rebase') {
+    die(['the rebase onto origin/main hit a conflict.', ...safe.slice(0, 3),
+      '', 'Resolve it by hand:',
+      '  git status              # see the conflict',
+      '  git rebase --continue   # or: git rebase --abort',
+      ...safe.slice(3)].join('\n'));
+  }
+  if (result.reason === 'fetch') die(['could not fetch origin/main.', ...safe].join('\n'));
+  console.error((result.out || '').split('\n').slice(-12).join('\n'));
+  die([`could not push after ${result.attempts} attempts.`, ...safe].join('\n'));
+}
+if (result.rebases) {
+  console.log(`  rebased ${result.rebases}x onto work that landed while the gates ran`);
+}
 
 // ── 6. Deploy ───────────────────────────────────────────────────────────────
+//
+// AFTER THE PUSH, ALWAYS, and the ordering is load-bearing rather than tidy: a
+// site deployed from a commit that is not on main is a version nobody can
+// check out, and the next person to build from main produces a different
+// bundle than the one people are running.
+//
+// It nearly went out the other way by hand once — `git push | tail && deploy`,
+// where the pipe swallowed git's exit code, so a REJECTED push still ran the
+// deploy. Nothing in this script can stop somebody typing that, but this
+// script itself will never do it: the push loop above exits the process rather
+// than falling through.
 step('deploy');
 run('npm run deploy', { stdio: 'inherit' });
 
@@ -217,6 +319,32 @@ const landed = files.some(f => {
   catch { return false; }
 });
 if (!landed) die(`${version} is not in any bundle on gh-pages — the deploy did not land`);
+
+// ── AND THAT IT IS *THIS* BUILD, NOT MERELY THIS VERSION NUMBER ─────────────
+//
+// The check above greps for the version string, which proves a build carrying
+// that number is up there and nothing more. It cannot tell two builds of the
+// same version apart — and that is not hypothetical: a hand-run deploy went
+// out from a tree that was one commit behind, then the tree was rebased and
+// rebuilt. Same version, different code, and the string check was perfectly
+// happy with the stale one.
+//
+// Vite's entry chunk is content-hashed, so its FILENAME is a fingerprint of
+// the bundle. If the name on gh-pages is not the name just built locally, what
+// is live is not what was built here, whatever the version says.
+const localEntry = fs.readdirSync('dist/assets').find(f => /^index-.*\.js$/.test(f));
+const remoteEntry = files.map(f => f.split('/').pop())
+  .find(f => /^index-.*\.js$/.test(f));
+if (localEntry && remoteEntry && localEntry !== remoteEntry) {
+  die([
+    `gh-pages is serving ${remoteEntry} but this build produced ${localEntry}.`,
+    '',
+    'Same version number, different bundle — so what is live was built from a',
+    'different tree than the one you are standing in. Usually this means a',
+    'deploy ran from a stale dist/. Re-run: npx vite build && npm run deploy',
+  ].join('\n'));
+}
+console.log(`  ✓ entry chunk ${localEntry} matches what is on gh-pages`);
 
 // ── 8. The shared UI primitives are in the stylesheet EVERY screen loads ─────
 //
