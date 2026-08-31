@@ -545,6 +545,50 @@ export function resolveCarCollisions(cars) {
 //   apexBias      takes a RACING LINE instead of the centreline — wide in,
 //                 clip the apex, drift out. Same road, longer radius, higher
 //                 corner speed, and it is essentially the whole of the gain.
+//
+// ── maxThrottleTurn 0.92, AND IT SHIPPED AT 1.0 ────────────────────────────
+//
+// Reported by the owner, playing it: "a lot of crashes happen". They were
+// right, and the cause was the one number in this profile that looked like the
+// point of it.
+//
+// maxThrottleTurn is how much throttle the AI will still carry through the
+// bend, and setting it to 1.0 does not mean "brave" — read the expression it
+// feeds, `topSpeedFrac * (1 - curveSeverity * (1 - maxThrottleTurn))`, and at
+// 1.0 the whole correction multiplies out to nothing. The car NEVER lifts for
+// a corner, at any severity, on any track. It was flat out from lights to flag
+// with the late-braking bound as its only defence, so every bit of tracking
+// error arrived at the barrier. This repo has learned the same thing once
+// before, in the Daily Racer walkthrough, which shipped a scene claiming full
+// throttle was not the fastest way round; that claim was false about the car
+// and this one was false about the driver.
+//
+// Measured over one flying lap on all 118 tracks, and a four-car race on 40:
+//
+//     1.00 (shipped)   10 solo wall hits   +0.83s a lap   6.85 walls a race
+//     0.95              9                  +0.52s         6.35
+//     0.92              0                  +0.42s         6.40
+//     hard (0.90)       2                  --             5.90
+//
+// brakeAngleThresh went 0.85 -> 1.2 in the same pass, which is what buys back
+// most of the pace the lift costs: it widens what counts as a corner worth
+// lifting for, so the car eases only for the bends that need it instead of for
+// every kink. 1.6 was tried and put a wall contact back.
+//
+// It is a CLIFF, not a dial — 0.93 puts four wall hits back and 0.94 puts nine
+// back — so 0.92 is a chosen edge rather than a round number, and moving it up
+// even a hundredth undoes this.
+//
+// The cost is real and worth stating: the level is less dominant than it was,
+// +0.35s a lap over hard instead of +0.83s. That is the right trade, because
+// an opponent advertised as driving perfectly and visibly grinding the
+// barriers is not a hard opponent, it is a broken one — which is exactly how
+// it was reported.
+//
+// apexBias stays at 1.0. Narrowing the racing line was the other obvious lever
+// and it made contact WORSE in traffic (6.97 at 0.8, 7.10 at 0.6): a narrower
+// line puts four cars on the same piece of road, and they bump each other into
+// the barriers instead.
 //   drafts        it will sit in a tow instead of pulling out of it early.
 //                 The same +15% any player gets, taken deliberately.
 //
@@ -576,7 +620,7 @@ const AI_PROFILES = {
   medium: { lookahead: 12, maxThrottleTurn: 0.78, brakeAngleThresh: 0.35, reactionSec: 0.45, topSpeedFrac: 0.86 },
   hard:   { lookahead: 18, maxThrottleTurn: 0.90, brakeAngleThresh: 0.50, reactionSec: 0,    topSpeedFrac: 1.0 },
   verstappen: {
-    lookahead: 24, maxThrottleTurn: 1.0, brakeAngleThresh: 0.85, reactionSec: 0,
+    lookahead: 24, maxThrottleTurn: 0.92, brakeAngleThresh: 1.2, reactionSec: 0,
     topSpeedFrac: 1.0, apexBias: 1.0, drafts: true,
   },
 };
