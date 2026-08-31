@@ -451,7 +451,10 @@ export default function GrandPrixRace() {
     //    Slipstream first: mark who's in a tow using everyone's current
     //    on-screen positions (last frame's interpolation for remote cars).
     const allCars = players.map((p) => cars[p.uid]).filter(Boolean);
-    updateRaceBoosts(allCars);
+    // `!== false` rather than a truthy read: a room created before this
+    // setting existed has no `catchup` key at all, and those rooms should race
+    // the way they were created — with the boost on, which is the default.
+    updateRaceBoosts(allCars, { catchup: roomDataRef.current?.settings?.catchup !== false });
     const wallsBefore = myRs.wallHits || 0;
     // Once I've finished, AI takes over MY car so it keeps lapping instead
     // of parking dead at the finish line for everyone still racing.

@@ -1,5 +1,11 @@
 /**
- * aiLevels.js — the AI difficulties a player can pick, and what they are called.
+ * raceSetup.js — everything the pre-race screens offer, and what it is called.
+ *
+ * Was aiLevels.js for exactly one release. Renamed rather than extended when
+ * the catch-up toggle arrived, because a file named aiLevels.js exporting a
+ * CATCHUP description is how a module stops being findable — and both screens
+ * that import it ask the same question of it: what are the choices on this
+ * setup screen, and what do I call them?
  *
  * ── WHY THIS IS A FILE AND NOT TWO ARRAYS ───────────────────────────────────
  *
@@ -48,4 +54,32 @@ export const AI_LEVEL_DESC = {
   hard: 'Tight line, late braking. Good luck.',
   verstappen: 'Same car as yours, driven perfectly — a real racing line through '
     + 'every corner and it sits in your slipstream before it passes.',
+};
+
+
+/**
+ * ── THE CATCH-UP BOOST IS A RACE SETTING ────────────────────────────────────
+ *
+ * On by default, and it is a setting rather than a fixed rule because the two
+ * things it is asked to do genuinely pull against each other and no single
+ * number splits them. Measured over 472 races — the Verstappen level taking
+ * each grid slot in turn against three Hard:
+ *
+ *     catch-up off   296 wins / 472    the field finishes 1.10s apart
+ *     catch-up on    227 wins          0.96s apart
+ *
+ * That is the whole trade, and it is not a bug in the tuning: the leader is the
+ * only car that never gets help, so a mechanic that keeps races close must cost
+ * the fastest driver something. Retuning the table does not escape it — a
+ * softer 6/3/2 measured 229 wins and a stronger 14/7/4 measured 281, neither
+ * cleanly better, and a gap-scaled version was worse on both counts (see the
+ * note in physics.js).
+ *
+ * So it is offered instead of decided. A family race wants the field together;
+ * somebody trying to beat Verstappen fairly wants it off.
+ */
+export const CATCHUP_LABEL = { on: 'Catch-up on', off: 'Catch-up off' };
+export const CATCHUP_DESC = {
+  on: 'Fall behind and you get some speed back — last +10%, 3rd +5%, 2nd +3%. Keeps races close.',
+  off: 'No help for anyone. The fastest driver wins by as much as they earn.',
 };

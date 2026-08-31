@@ -26,7 +26,7 @@ import GrandPrixScene from './GrandPrixScene';
 import ConfirmModal from '../../../components/ConfirmModal';
 import '../dailyGolf/css/DailyGolf.css';
 import '../dailyRacer/css/DailyRacer.css';
-import { AI_LEVELS, AI_LEVEL_LABEL, AI_LEVEL_DESC } from './utils/aiLevels';
+import { AI_LEVELS, AI_LEVEL_LABEL, AI_LEVEL_DESC, CATCHUP_LABEL, CATCHUP_DESC } from './utils/raceSetup';
 import './css/GrandPrix.css';
 
 const LIGHT_INTERVAL_MS = 700;
@@ -60,6 +60,13 @@ export default function GrandPrixAIGame() {
   const [laps, setLaps] = useState(3);
   const [numAI, setNumAI] = useState(3);
   const [difficulty, setDifficulty] = useState('medium');
+  const [catchup, setCatchup] = useState(true);
+  /* THROUGH A REF, not the state value. handleFrame is a useCallback driven by
+     the render loop, and listing `catchup` in its deps would rebuild the frame
+     handler — the setting cannot change mid-race anyway, so the ref is both
+     correct and the one that does not touch the loop. */
+  const catchupRef = useRef(catchup);
+  useEffect(() => { catchupRef.current = catchup; }, [catchup]);
 
   const [racePhase, setRacePhase] = useState('countdown');
   const [hudTime, setHudTime] = useState(0);
@@ -225,7 +232,7 @@ export default function GrandPrixAIGame() {
     const myRs = cars[MY_UID];
     if (!myRs) return;
 
-    updateRaceBoosts(Object.values(cars));
+    updateRaceBoosts(Object.values(cars), { catchup: catchupRef.current });
     const wallsBefore = myRs.wallHits || 0;
     stepGpCar(myRs, dt);
     if ((myRs.wallHits || 0) > wallsBefore) playGolfWallSound();
@@ -380,6 +387,24 @@ export default function GrandPrixAIGame() {
                 the car is the same and names the two things the AI does that a
                 player can also do. */}
             <span className="golf-difficulty-desc">{AI_LEVEL_DESC[difficulty]}</span>
+          </div>
+
+          <div className="golf-setup-group">
+            <label>Catch-up boost</label>
+            <div className="golf-option-row">
+              {[true, false].map((on) => (
+                <button
+                  key={String(on)}
+                  className={`golf-option-btn${catchup === on ? ' selected' : ''}`}
+                  onClick={() => setCatchup(on)}
+                >
+                  {on ? CATCHUP_LABEL.on : CATCHUP_LABEL.off}
+                </button>
+              ))}
+            </div>
+            <span className="golf-difficulty-desc">
+              {catchup ? CATCHUP_DESC.on : CATCHUP_DESC.off}
+            </span>
           </div>
 
           <button className="golf-start-btn" onClick={handleStart}>

@@ -12,7 +12,7 @@ import RoomChat from '../../../components/RoomChat';
 import { setActiveGame, clearActiveGame } from '../../../utils/social/friends';
 import { playLobbyPing } from '../../../utils/sound';
 import '../golf/css/Golf.css';
-import { AI_LEVELS, AI_LEVEL_LABEL, AI_LEVEL_DESC } from './utils/aiLevels';
+import { AI_LEVELS, AI_LEVEL_LABEL, AI_LEVEL_DESC, CATCHUP_LABEL, CATCHUP_DESC } from './utils/raceSetup';
 import './css/GrandPrix.css';
 
 const AI_AVATAR_STYLE = { background: '#60a5fa', color: '#0b1220' };
@@ -36,6 +36,7 @@ export default function GrandPrixHostGame() {
   const [laps, setLaps] = useState(3);
   const [numAI, setNumAI] = useState(0);
   const [difficulty, setDifficulty] = useState('medium');
+  const [catchup, setCatchup] = useState(true);
 
   const [phase, setPhase] = useState('setup'); // 'setup' | 'lobby' | 'starting'
   const [roomId, setRoomId] = useState(null);
@@ -96,7 +97,7 @@ export default function GrandPrixHostGame() {
         players: [{ uid: user.uid, name: displayName }],
         ready: { [user.uid]: true },
         presence: { [user.uid]: Date.now() },
-        settings: { trackName, laps, numAI, difficulty },
+        settings: { trackName, laps, numAI, difficulty, catchup },
         maxHumanPlayers: MAX_RACERS - numAI,
         positions: null,
         inputs: null,
@@ -132,7 +133,7 @@ export default function GrandPrixHostGame() {
       await updateDoc(doc(db, 'grandPrixRooms', roomId), {
         status: 'playing',
         players: allPlayers,
-        settings: { trackName: track.name, laps, numAI: startAI, difficulty },
+        settings: { trackName: track.name, laps, numAI: startAI, difficulty, catchup },
         raceStartAt: null,
         loaded: {},
         results: null,
@@ -282,6 +283,28 @@ export default function GrandPrixHostGame() {
               <span className="golf-difficulty-desc">{AI_LEVEL_DESC[difficulty]}</span>
             </div>
           )}
+
+          {/* OUTSIDE the numAI > 0 block: the catch-up boost applies to human
+              cars too, so a room of four people with no AI in it still needs
+              the setting. It was written inside that block first, which hid it
+              from exactly the race most likely to want it. */}
+          <div className="golf-setup-group">
+            <label>Catch-up boost</label>
+            <div className="golf-option-row">
+              {[true, false].map((on) => (
+                <button
+                  key={String(on)}
+                  className={`golf-option-btn${catchup === on ? ' selected' : ''}`}
+                  onClick={() => setCatchup(on)}
+                >
+                  {on ? CATCHUP_LABEL.on : CATCHUP_LABEL.off}
+                </button>
+              ))}
+            </div>
+            <span className="golf-difficulty-desc">
+              {catchup ? CATCHUP_DESC.on : CATCHUP_DESC.off}
+            </span>
+          </div>
 
           {error && <div className="golf-error">{error}</div>}
 

@@ -107,6 +107,36 @@ export function catchupBoostFor(place, racing) {
   return CATCHUP_BOOST_BY_PLACE[place] || 0;
 }
 
+/**
+ * ── THE GAP-SCALED VERSION THAT MEASURED BACKWARDS ──────────────────────────
+ *
+ * Recorded because it is the obvious next idea and it is wrong, and the next
+ * person to have it should be able to read this instead of spending an evening
+ * on it.
+ *
+ * The proposal: pay the table above as a CEILING rather than a flat amount,
+ * ramping in with the gap to the leader — nothing at all while you are within
+ * a car length or two (you already have the slipstream for that), the full
+ * value once you are genuinely out of it. It sounds strictly better. It reads
+ * as "rescue a bad lap without taxing being in front".
+ *
+ * It does the opposite, and the reason is obvious in hindsight: a boost that
+ * GROWS with the gap is a rubber band, and a flat one is not. Pull away under
+ * the flat table and the deficit compounds, because the car behind gets the
+ * same 10% whether it is 5 units back or 500. Pull away under the ramp and the
+ * field's help increases the further you go — so the harder you drive, the
+ * harder the game pulls you back.
+ *
+ * Measured, 472 races, the Verstappen level in every grid slot in turn:
+ *
+ *     no boost at all      296 wins / 472    field finishes 1.10s apart
+ *     flat table (shipped) 227 wins          0.96s apart
+ *     gap-scaled ramp      160 wins          0.90s apart
+ *
+ * The ramp is simply MORE rubber band on both axes. If it is ever wanted, want
+ * it for that reason and not for the one above.
+ */
+
 /** Every speed modifier for this frame, for every car on track.
  *
  *  ── WHY THE TWO BOOSTS SHARE ONE FUNCTION AND ONE NAME ─────────────────────
@@ -141,7 +171,7 @@ export function catchupBoostFor(place, racing) {
  *  Call once per frame with every car on track (interpolated remote cars
  *  count — the tow doesn't care who's simulating the car ahead), before
  *  stepping the cars you simulate. */
-export function updateRaceBoosts(rsList) {
+export function updateRaceBoosts(rsList, { catchup = true } = {}) {
   const now = performance.now();
   for (const rs of rsList) {
     const prevTarget = rs._draftTarget;
@@ -200,7 +230,11 @@ export function updateRaceBoosts(rsList) {
    * mechanic that contradicts the display reads as a bug.
    */
   for (const rs of rsList) rs.catchupBoost = 0;
-  const contenders = rsList.filter((rs) => rs.phase === 'racing');
+  // DEFAULTS TO ON, so a caller that has not heard of the setting — the
+  // walkthrough's practice race, and every test written before it existed —
+  // races the way the game does. Off is the deliberate choice, not the
+  // accidental one.
+  const contenders = catchup ? rsList.filter((rs) => rs.phase === 'racing') : [];
   if (contenders.length >= 2) {
     const order = [...contenders].sort((a, b) => raceProgress(b) - raceProgress(a));
     for (let i = 0; i < order.length; i++) {

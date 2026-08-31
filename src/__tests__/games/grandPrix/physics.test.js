@@ -1081,3 +1081,53 @@ describe('the catch-up boost', () => {
       .toBeLessThan(without);
   }, 60000);
 });
+
+describe('the catch-up boost can be switched off', () => {
+  const at = (along) => {
+    const rs = createGpCarState(track, 3);
+    rs.phase = 'racing';
+    rs.nearestIdx = along;
+    return rs;
+  };
+
+  it('pays nobody when the race is set up without it', () => {
+    const leader = at(60);
+    const backmarker = at(5);
+    updateRaceBoosts([leader, backmarker], { catchup: false });
+    expect(backmarker.catchupBoost, 'the setting is ignored').toBe(0);
+    expect(leader.catchupBoost).toBe(0);
+  });
+
+  it('DEFAULTS TO ON, for a caller that has never heard of the setting', () => {
+    // The walkthrough's practice race and every test written before the toggle
+    // existed call this with one argument. Defaulting to off would have
+    // silently turned the mechanic off everywhere except the two screens that
+    // pass the flag, and nothing would have failed.
+    const leader = at(60);
+    const backmarker = at(5);
+    updateRaceBoosts([leader, backmarker]);
+    expect(backmarker.catchupBoost).toBe(CATCHUP_LAST_BOOST);
+    updateRaceBoosts([leader, backmarker], {});
+    expect(backmarker.catchupBoost).toBe(CATCHUP_LAST_BOOST);
+  });
+
+  it('still gives the slipstream when the catch-up boost is off', () => {
+    // The two boosts share one pass, so switching one off must not take the
+    // other with it — which is precisely the mistake that made an earlier
+    // version of the "closes a race up" test vacuous.
+    const t = TRACKS[0];
+    const lead = createGpCarState(t, 3);
+    lead.phase = 'racing';
+    lead.car.speed = 80;
+    const tucked = createGpCarState(t, 3);
+    tucked.phase = 'racing';
+    tucked.car.speed = 80;
+    // Directly behind the leader, well inside DRAFT_RANGE and DRAFT_LATERAL.
+    const h = t.headings[0];
+    lead.car.x = t.points[0].x + Math.sin(h) * 12;
+    lead.car.z = t.points[0].z - Math.cos(h) * 12;
+    updateRaceBoosts([lead, tucked], { catchup: false });
+    expect(tucked.draftBoost, 'switching off catch-up killed the slipstream too').toBe(1);
+    expect(tucked.catchupBoost).toBe(0);
+  });
+});

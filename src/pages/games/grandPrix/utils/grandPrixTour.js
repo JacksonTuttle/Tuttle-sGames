@@ -118,7 +118,7 @@ export const SCENES = [
         + `help the car behind you is getting. It STACKS with the slipstream: last `
         + `place, tucked in on a straight, is ${CATCHUP_TOP_SPEED} against the `
         + `leader's ${PLAIN_TOP_SPEED}. A bad first lap is not the end of the race, `
-        + `and a good one is not the end of it either.`,
+        + `and a good one is not the end of it either. It can be switched off in the race setup if you would rather nobody got any help.`,
     action: 'Let me race one',
   },
   {
