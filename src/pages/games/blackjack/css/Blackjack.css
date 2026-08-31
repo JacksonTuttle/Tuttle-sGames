@@ -1034,6 +1034,69 @@
   }
 }
 
+/* ── A REAL TABLE IS LANDSCAPE ─────────────────────────────────────────────
+ *
+ * Reported from a desktop screenshot: 760px of felt in the middle of a 1440px
+ * monitor, a wide empty band of green between the dealer and the seats, and
+ * the bottom row of seats scrolled off under the action panel.
+ *
+ * Nothing was broken. `.golf-game-screen` is `height: 100dvh`, `.bj-felt` is
+ * `flex: 1` so it takes every spare pixel, and `.bj-seats` has
+ * `margin-top: auto` so the seats hang off the bottom rail. On a 390x844
+ * phone that is exactly a card table. Give the same three rules a monitor and
+ * the free space they distribute grows by hundreds of pixels with nothing in
+ * the middle to take it, so the felt becomes a corridor.
+ *
+ * Two separate fixes, and BOTH are needed — this was tried as one and each
+ * half alone still looks wrong:
+ *
+ *   WIDTH. 1040px instead of 760, so the six seats spread out across the
+ *   arc the way a real table's do instead of stacking in a column.
+ *
+ *   HEIGHT. `flex: 0 1 auto` so the felt sizes to its CONTENT and stops
+ *   swallowing a tall window. Deliberately NOT paired with a max-height: a
+ *   `max-height: 640px` was tried first and clipped the bottom seat row and
+ *   the decision panel outright, because the seat grid is simply taller than
+ *   that. Letting the content decide needs no magic number and cannot be
+ *   wrong at a viewport height nobody tested.
+ *
+ * 1024px, not 640: a 760px felt at 700px tall is still fine, and tablets in
+ * portrait genuinely do want the full-height version.
+ *
+ * The first draft of this block also carried a `.golf-table-body` rule that
+ * matched nothing: the scroller in this markup is `.bj-table-body`, and the
+ * golf- prefix was guessed from the shared shell instead of read out of the
+ * JSX. Worth recording because it is invisible — a selector that matches
+ * nothing produces no warning anywhere, and the rest of the block working made
+ * it look like it had done something.
+ *
+ * Recorded for the same reason: the first screenshots of this appeared to show
+ * the bottom seat row and the decision panel CLIPPED, and a baseline shot
+ * appeared to confirm it was pre-existing. Both were wrong. Headless Chromium
+ * captures about 819px of a 900px window, so the cut was in the picture and
+ * not on the page — measuring the boxes puts header + body + panel at exactly
+ * 900. Screenshots answer "what does it look like"; only a measurement answers
+ * "does it fit". */
+@media (min-width: 1024px) {
+  .bj-scope.golf-game-screen { max-width: 1040px; }
+
+  .bj-scope .bj-felt {
+    flex: 0 1 auto;
+    width: 100%;
+  }
+
+  /* A content-sized felt no longer reaches the bottom of its scroller, so the
+     leftover height has to go somewhere. Split, it reads as a table standing
+     in a room; all at the bottom it reads as a table that slid up the screen.
+
+     `safe center` and not plain `center`: this is a scroll container, and a
+     centred flex item that grows TALLER than the box overflows equally in both
+     directions — the top goes above scroll position zero and becomes
+     unreachable. `safe` falls back to start-alignment exactly then, which is
+     the case on a short window. */
+  .bj-scope .bj-table-body { justify-content: safe center; }
+}
+
 /* Neutral gold flash for double-down results */
 .bj-flash.info .bj-flash-title {
   color: var(--ink);

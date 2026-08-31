@@ -592,3 +592,28 @@
     max-width: 760px;
   }
 }
+
+/* ── AND ON A MONITOR, THE FELT SITS IN THE MIDDLE ─────────────────────────
+ *
+ * Measured at 1440x900: the header is 73px, the chip tray is 119px, and the
+ * scroller between them is 708px holding a 386px felt. That is 322px of empty
+ * table pinned under the board, which reads as a screen that failed to finish
+ * loading rather than as a felt.
+ *
+ * The cap stays at 760 on purpose. The number board is laid out in ABSOLUTE
+ * pixels from CELL_W/CELL_H in RouletteGame.jsx, so a wider scope does not
+ * make the numbers any bigger — it only stretches the outside bets around a
+ * board that stays 546px wide, which is worse than the narrow version. Only
+ * the vertical is fixable from CSS alone, so only the vertical is fixed.
+ *
+ * `safe center`, not `center`: this is a scroll container. A centred item
+ * taller than the box overflows in BOTH directions and the top of it ends up
+ * above scroll position zero, unreachable — which is the state a phone in
+ * landscape would be in. `safe` reverts to start-alignment exactly then. */
+@media (min-width: 1024px) {
+  .roulette-scope .roulette-body {
+    display: flex;
+    flex-direction: column;
+    justify-content: safe center;
+  }
+}

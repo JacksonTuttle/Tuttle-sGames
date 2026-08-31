@@ -643,3 +643,62 @@
     max-width: 760px;
   }
 }
+
+/* ── THE FELT SPLITS IN TWO ON A MONITOR ───────────────────────────────────
+ *
+ * Craps has more printed on it than any other table in here, and at 760px it
+ * did not fit: measured at 1440x900 the felt is 737px tall inside a 708px
+ * scroller, so the FIELD — a single-tap bet that on a real table is the first
+ * thing a new player reaches for — was below the fold, while 340px of window
+ * sat empty on each side. Every other casino screen here has spare height and
+ * spare width; this one has spare width and a shortage of height, which is
+ * exactly the trade a second column makes.
+ *
+ * The split follows a real table rather than the DOM: the line and place bets
+ * are the left half, the proposition strip and the Field are the right. Both
+ * halves come out around 300px tall, so nothing is below the fold any more.
+ *
+ * `display: contents` off the shelf is what keeps this honest on a phone —
+ * see the note in CrapsGame.jsx. Below 1024px the two wrappers are not boxes,
+ * so the felt's own `flex-direction: column; gap: 12px` lays every row out in
+ * source order exactly as it did before they were added. */
+.craps-felt-col { display: contents; }
+
+@media (min-width: 1024px) {
+  .craps-scope.golf-game-screen { max-width: 1100px; }
+
+  .craps-scope .craps-felt {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    /* Rows size to content instead of stretching to fill a tall window, so
+       the felt stays a felt rather than a corridor of green — the same thing
+       Blackjack.css has to do to its own table on a monitor. */
+    align-content: start;
+    column-gap: 16px;
+  }
+
+  /* The banner names the game and shows the puck. It belongs over the whole
+     table, not over the left half of it. */
+  .craps-scope .craps-felt-banner { grid-column: 1 / -1; }
+
+  /* Real boxes now, and they have to restate the felt's own gap: it applies
+     between GRID items, and the rows are children of these wrappers rather
+     than of the grid. Leaving it out collapsed each column into a solid block
+     of touching bet spots. */
+  .craps-scope .craps-felt-col {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  /* Halving the felt's height hands ~280px straight back to the scroller, and
+     an unbalanced gap under a table looks like a screen that failed to finish
+     loading. `safe center`, not `center`: this scrolls, and a centred child
+     taller than the box overflows both ways with its top above scroll position
+     zero where nothing can reach it. `safe` reverts to the top exactly then. */
+  .craps-scope .craps-body {
+    display: flex;
+    flex-direction: column;
+    justify-content: safe center;
+  }
+}

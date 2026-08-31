@@ -743,3 +743,34 @@
     max-width: 760px;
   }
 }
+
+/* ── A SLOT MACHINE ON A MONITOR IS A BIG SLOT MACHINE ─────────────────────
+ *
+ * The reels are the game. On a desktop screenshot they were a 390px cabinet
+ * floating at the top of a 760px column with ~220px of empty navy under them,
+ * because `.slots-cell` is `clamp(52px, 16vw, 74px)` and 16vw stopped being
+ * the binding term the moment the window passed ~460px. Everything above
+ * 460px therefore looked identical, and the extra 900px of monitor bought the
+ * player nothing at all.
+ *
+ * So the cell gets a bigger fixed size here rather than a bigger clamp: the vw
+ * term exists to shrink the reels on a NARROW phone, and re-tuning it to also
+ * grow them on a monitor would move every phone size in between for no reason.
+ * 104px keeps the five reels at ~560px, comfortably inside the 760 cap.
+ *
+ * The blurred spin strip needs nothing: `slots-reel-scroll` translates it by
+ * -50% of its OWN height, so it tracks whatever the cells end up being. A
+ * pixel value there would have desynced the blur from the reel at this size,
+ * which is the kind of thing that only shows up mid-spin.
+ *
+ * `safe center` on the scroller for the leftover height — plain `center` in a
+ * scroll container puts the top of an over-tall child above scroll position
+ * zero, where it cannot be reached. */
+@media (min-width: 1024px) {
+  .slots-scope .slots-cell {
+    width: 104px;
+    height: 98px;
+  }
+  .slots-scope .slots-sym { font-size: 3.1rem; }
+  .slots-scope .slots-body { justify-content: safe center; }
+}
