@@ -272,20 +272,40 @@ describe('the caps agree with each other', () => {
       .toMatch(/\.golf-info\s*\{[^}]*max-width:\s*var\(--measure-rows\)/);
   });
 
-  it('and LEAVES THE TURTLE BOARDS ALONE, which want the width', () => {
+  it('and LEAVES THE TURTLE BOARD ALONE, which wants the width', () => {
     /**
      * The exclusion that makes the daily-game cap safe. Tycoon and Warfare
      * render .dg-scroll too, and index.css deliberately turns .tt-board into a
      * multi-column grid at 900px so it can USE a wide screen. Capping them at
      * a reading measure would undo that — and they are reachable only through
      * the same selector, so the guard is a :not() rather than a list of names.
+     *
+     * ── THE BOARD, AND ONLY THE BOARD ───────────────────────────────────────
+     *
+     * That exemption was originally the whole screen, and it was too broad by
+     * everything except one grid: the hatchery form, the satchel bar, both rows
+     * of tabs and "Found your base" all ran to the full 1,408px shell, which is
+     * the exact complaint the cap above exists to answer. So Tycoon and Warfare
+     * now get their own pair of rules — a wide column so the board still deals
+     * three cards across, and the reading measure for everything in it that is
+     * not the board.
+     *
+     * The second half is asserted as `> *:not(.tt-board)` ON PURPOSE, because
+     * the alternative shape is the bug. A list of the classes that should be
+     * narrow (.tt-panel, .tt-tabs, .tt-halves…) goes stale the first time a
+     * screen grows a new block and nothing fails; naming the ONE thing that
+     * should stay wide cannot.
      */
     const daily = read('src/pages/games/dailyGolf/css/DailyGolf.css')
       .replace(/\/\*[\s\S]*?\*\//g, '');
     expect(daily, 'the daily-game menus are uncapped again')
       .toMatch(/\.dg-scroll/);
-    expect(daily, 'the cap now catches Tycoon and Warfare, whose boards want the room')
+    expect(daily, 'the daily-game cap no longer skips Tycoon and Warfare')
       .toMatch(/\.dg-screen:not\(\.tt-screen\)\s+\.dg-scroll/);
+    expect(daily, 'the turtle screens are uncapped again, so their forms stretch')
+      .toMatch(/\.tt-screen\s+\.dg-scroll\s*\{/);
+    expect(daily, 'the turtle cap now swallows the quest board, which wants the room')
+      .toMatch(/\.tt-screen\s+\.dg-scroll\s*>\s*\*:not\(\.tt-board\)/);
   });
 
   it('gives every centred flex item an explicit width', () => {

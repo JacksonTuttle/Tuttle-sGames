@@ -472,6 +472,73 @@
   }
 }
 
+/* ── THE EXCLUSION ABOVE WAS TOO BROAD ────────────────────────────────────
+   The board is not the only thing on a turtle screen, and excluding
+   .tt-screen let everything ELSE on those two screens run to the full 1,408px
+   shell: a "Name him" field and a "Hatch him" button a metre wide on the
+   hatchery, a satchel bar and a "Collect 188 coins" button the same on the
+   live screen, "Found your base" the same on Warfare, and both rows of tabs
+   stretched to a quarter of a monitor each. Exactly the complaint the rule
+   above was written to answer, on the two screens it exempted.
+
+   ── HOW THIS WAS MISSED, WHICH IS THE PART WORTH RECORDING ────────────────
+
+   desktop-widths.mjs reported turtle and warfare as 520px — the NARROWEST
+   screens in the app — and 520px is not a number that makes anybody go
+   looking for something stretched too wide. It was measuring the walkthrough:
+   both games open their tutorial on a first visit, the harness had no reason
+   to dismiss it, and the largest box narrower than the window was the
+   walkthrough card. So the tool confidently answered a question about a
+   screen it had never reached. It now skips past the tutorial — see the note
+   on the `go` field in that file.
+
+   ── THE SHAPE OF THE FIX ──────────────────────────────────────────────────
+
+   Two caps rather than one, because these screens genuinely want two widths.
+   The column gets 1,132px so the quest board still deals three cards across
+   — which is the whole reason for the exemption, and it is kept. Everything
+   in that column EXCEPT the board is a form, a bar, a row of tabs or a
+   paragraph, and every one of those is read at the same 760px measure the
+   rest of the app uses.
+
+   `> *:not(.tt-board)` and not a list of class names on purpose. The list
+   today would be .tt-halves, .tt-stage, .tt-panel, .tt-tabs and a stray
+   .tt-btn, and the next screen added to this game would silently not be on
+   it — which is the failure mode the comment above already describes for
+   .dg-result-card. Opting the one wide thing OUT cannot go stale; naming the
+   narrow things can. */
+@media (min-width: 900px) {
+  .tt-screen .dg-scroll {
+    width: 100%;
+    /* Three 320px-minimum tracks and their gaps, plus the column's padding. */
+    max-width: 1132px;
+    margin-inline: auto;
+  }
+
+  .tt-screen .dg-scroll > *:not(.tt-board) {
+    /* `width: 100%` for the reason desktopLayout.test.js enforces it on every
+       auto-margined rule in this file: an item that is STRETCHED by default —
+       any flex item — collapses to its content width the moment auto margins
+       are given something to eat, and each screen then sizes itself to its own
+       longest line. That is not what these particular boxes do today, because
+       .dg-scroll is a block container and its children fill it already. It is
+       one character of insurance against the day .dg-scroll becomes a flex
+       column, which is the trap that has already been sprung twice here in two
+       different stylesheets with six different wrong numbers. */
+    width: 100%;
+    max-width: var(--measure-rows);
+    margin-inline: auto;
+  }
+
+  /* A <button> is inline-block by default, and auto margins do nothing to an
+     inline-level box — so "Play the walkthrough again" took the 760px cap and
+     then sat hard against the left edge of a 1,100px column while every panel
+     above it was centred. Measured, not guessed: the rule above had visibly
+     worked on all four other blocks, which is exactly why one block quietly
+     not centring is the kind of thing that ships. */
+  .tt-screen .dg-scroll > button { display: block; }
+}
+
 .dg-result-title {
   font-size: 0.85rem;
   color: rgba(255,255,255,0.5);

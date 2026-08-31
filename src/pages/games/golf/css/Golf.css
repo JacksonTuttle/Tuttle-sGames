@@ -375,6 +375,31 @@
   line-height: 1.65;
 }
 
+/* ── RULES ARE PROSE, AND PROSE HAS A MEASURE ─────────────────────────────
+   Every how-to page in the app renders into this class, and on a monitor they
+   were running the full 1,400px shell — about 200 characters a line, which is
+   roughly twice what anybody can read without losing their place on the way
+   back to the left margin. The legal pages already use --measure-prose for
+   exactly this; the rules pages are the same kind of text and had simply
+   never been given it.
+
+   720px and not the 760px used for forms and row lists, because this is
+   running text rather than a label beside a value: the narrower measure is
+   the one index.css defines for reading, and the difference is the point of
+   having two tokens.
+
+   It is on .golf-howto rather than on .golf-container because the same class
+   is also the body of the RulesButton MODAL, which is already narrower than
+   this — so the cap does nothing there and cannot drift apart from the page
+   version. Below the measure none of it applies, so the phone is untouched. */
+@media (min-width: 900px) {
+  .golf-howto {
+    width: 100%;
+    max-width: var(--measure-prose);
+    margin-inline: auto;
+  }
+}
+
 .golf-howto h3 {
   color: var(--gold-bright);
   font-family: var(--font-display);

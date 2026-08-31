@@ -44,7 +44,28 @@ const FLAGS = new Set(['--width', '--shots']);
 const wanted = argv.filter((a, i) =>
   !a.startsWith('--') && !FLAGS.has(argv[i - 1]));
 
-/** The same screens browser-check drives, reached the same way. */
+/**
+ * The same screens browser-check drives, reached the same way.
+ *
+ * ── `go` IS SOMETIMES HOW YOU REACH THE SCREEN AT ALL ───────────────────────
+ *
+ * It started as "click through to the tab I want to measure". It is also the
+ * only way past a screen that opens something ON TOP of itself, and missing
+ * that made this tool lie for as long as it has existed:
+ *
+ * Turtle Tycoon and Turtle Warfare both open their walkthrough on a first
+ * visit, and every run here is a first visit. The largest box narrower than
+ * the window was therefore the walkthrough CARD, so both games were reported
+ * at 520px — the two narrowest screens in the app — while the screens
+ * underneath were running uncapped at 1,408px with a "Hatch him" button a
+ * metre wide. The number was not merely wrong, it pointed the opposite way:
+ * nobody investigates the narrowest screen in the app for being too wide.
+ *
+ * Dismissing the tutorial is therefore part of reaching the screen, not a
+ * convenience. If the Skip button ever stops existing this run TIMES OUT
+ * rather than quietly measuring whatever is on top, which is the failure that
+ * should be loud.
+ */
 const SCREENS = [
   { id: 'home', route: '/home', settle: 25000 },
   { id: 'friends', route: '/home', go: 'Friends', settle: 30000 },
@@ -58,9 +79,9 @@ const SCREENS = [
   { id: 'slots', route: '/slots/table', settle: 25000 },
   { id: 'roulette', route: '/roulette/table', settle: 25000 },
   { id: 'craps', route: '/craps/table', settle: 25000 },
-  { id: 'warfare', route: '/warfare', settle: 30000 },
+  { id: 'warfare', route: '/warfare', go: 'Skip', settle: 30000 },
   { id: 'word-hunt', route: '/word-hunt', settle: 25000 },
-  { id: 'turtle', route: '/turtle', settle: 30000 },
+  { id: 'turtle', route: '/turtle', go: 'Skip', settle: 30000 },
   { id: 'daily-golf', route: '/daily-golf', settle: 30000 },
   { id: 'racer', route: '/daily-racer', settle: 30000 },
 ];
