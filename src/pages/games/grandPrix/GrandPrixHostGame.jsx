@@ -12,7 +12,7 @@ import RoomChat from '../../../components/RoomChat';
 import { setActiveGame, clearActiveGame } from '../../../utils/social/friends';
 import { playLobbyPing } from '../../../utils/sound';
 import '../golf/css/Golf.css';
-import { AI_LEVELS, AI_LEVEL_LABEL, AI_LEVEL_DESC, CATCHUP_LABEL, CATCHUP_DESC, CATCHUP_DEFAULT_FOR } from './utils/raceSetup';
+import { AI_LEVELS, AI_LEVEL_LABEL, AI_LEVEL_DESC, CATCHUP_LABEL, CATCHUP_DESC, CATCHUP_DEFAULT_FOR, DEFAULT_TRACK_NAME } from './utils/raceSetup';
 import './css/GrandPrix.css';
 
 const AI_AVATAR_STYLE = { background: '#60a5fa', color: '#0b1220' };
@@ -30,7 +30,12 @@ const SORTERS = {
 export default function GrandPrixHostGame() {
   const navigate = useNavigate();
 
-  const [trackName, setTrackName] = useState(TRACKS[0].name);
+  /* Boulevard Blast by name, not by index. TRACKS is a hand-ordered list that
+     has grown to 118 entries and gets appended to; TRACKS[0] means "whatever is
+     first today", which is how a default silently moves. The fallbacks below
+     already resolve an unknown name to TRACKS[0], so a rename cannot break the
+     screen — it just puts the default back to the top of the list. */
+  const [trackName, setTrackName] = useState(DEFAULT_TRACK_NAME);
   const [trackSort, setTrackSort] = useState('name');
   const [showTrackPicker, setShowTrackPicker] = useState(false);
   const [laps, setLaps] = useState(3);

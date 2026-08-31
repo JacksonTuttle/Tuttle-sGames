@@ -85,21 +85,38 @@ export const CATCHUP_DESC = {
 };
 
 /**
- * ── WHAT THE CATCH-UP BOOST SHOULD DEFAULT TO FOR A GIVEN DIFFICULTY ────────
+ * ── WHAT THE CATCH-UP BOOST DEFAULTS TO: ON, FOR EVERY DIFFICULTY ───────────
  *
- * On for everything except Verstappen, where it is off.
+ * Including Verstappen. This briefly defaulted to OFF for that one level, on
+ * the measurement above — the boost is worth more over a race than the level's
+ * +0.42s a lap, so with it on the hardest opponent finishes about as often as
+ * Hard (43 wins against 45, over 118 races from the back of the grid; 98
+ * against 60 with it off).
  *
- * The reason is in the numbers above: that level is +0.42s a lap over Hard,
- * the boost hands the cars behind up to 10%, and over a race the second is
- * larger than the first. Racing it from the back of the grid against three
- * Hard, over 118 tracks, it wins 98 with the boost off and 43 with it on —
- * against Hard's own 45. So a player who picks the hardest opponent in a
- * default race is choosing a driver whose advantage the very next setting then
- * cancels, and gets a race that is not noticeably different from Medium.
+ * The owner asked for it back on, having played both, and that is the right
+ * call to defer to: the numbers say what the setting COSTS, not what a race is
+ * like to be in, and the person racing it is the one who knows. Close racing
+ * against a driver who never makes a mistake is a different thing from a
+ * procession behind one, even when the procession is the harder challenge.
  *
- * Two settings that quietly undo each other is worse than either default, so
- * picking a difficulty moves this one to whatever suits it — UNLESS the player
- * has already touched it themselves, in which case their choice stands. An
- * explicit tap is a decision; a default is only a starting point.
+ * Kept as a function rather than folded into the useState default so the
+ * measurement above stays attached to the decision. If a level ever wants a
+ * different default again, this is where it goes and the numbers are already
+ * here.
  */
-export const CATCHUP_DEFAULT_FOR = (level) => level !== 'verstappen';
+export const CATCHUP_DEFAULT_FOR = () => true;
+
+/**
+ * ── THE TRACK BOTH SETUP SCREENS OPEN ON ────────────────────────────────────
+ *
+ * Asked for by name by the owner, who plays it. Held here rather than as
+ * TRACKS[0] in two files because that index means "whatever happens to be
+ * first", and TRACKS is a hand-ordered list of 118 circuits that gets appended
+ * to — a default that moves when somebody reorders the list is a default
+ * nobody chose.
+ *
+ * Both screens resolve an unknown name back to TRACKS[0], so renaming the
+ * circuit cannot break the screen; it just returns the default to the top of
+ * the list, loudly enough to notice and harmlessly enough to ship.
+ */
+export const DEFAULT_TRACK_NAME = 'Boulevard Blast';

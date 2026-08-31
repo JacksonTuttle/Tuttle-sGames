@@ -1307,27 +1307,53 @@ describe('the Verstappen level races cleanly', () => {
   });
 });
 
-describe('the catch-up default that goes with each difficulty', () => {
-  it('is ON for everything except Verstappen', async () => {
+describe('what the setup screens open on', () => {
+  it('DEFAULTS THE CATCH-UP BOOST ON, for every difficulty including Verstappen', async () => {
+    /**
+     * This defaulted to OFF for Verstappen for exactly one release, on the
+     * measurement in the sibling test below: with the boost on, that level wins
+     * 43 races of 118 against Hard's 45, and with it off, 98 against 60.
+     *
+     * The owner played both and asked for it back on. Recorded rather than
+     * argued because the number does not settle it — it says what the setting
+     * costs the fastest driver, not what the race is like to be in.
+     */
     const { CATCHUP_DEFAULT_FOR, AI_LEVELS } =
       await import('../../../pages/games/grandPrix/utils/raceSetup');
     for (const level of AI_LEVELS) {
-      expect(CATCHUP_DEFAULT_FOR(level), `${level} got the wrong catch-up default`)
-        .toBe(level !== 'verstappen');
+      expect(CATCHUP_DEFAULT_FOR(level), `${level} no longer starts with the boost on`)
+        .toBe(true);
+    }
+  });
+
+  it('opens on the same named track on BOTH screens', async () => {
+    /**
+     * By NAME, and asserted to be a real circuit. TRACKS[0] was the old default
+     * and it means "whatever is first today" — the list is hand-ordered, 118
+     * long and appended to, so that default moves whenever somebody reorders
+     * it. A default nobody chose is the thing this guards.
+     *
+     * Source-checked on both files for the reason raceSetup.js exists at all:
+     * these two screens held the same literals separately once and drifted.
+     */
+    const { DEFAULT_TRACK_NAME } =
+      await import('../../../pages/games/grandPrix/utils/raceSetup');
+    expect(TRACKS.some((t) => t.name === DEFAULT_TRACK_NAME),
+      `${DEFAULT_TRACK_NAME} is not a track in the game`).toBe(true);
+    for (const file of ['GrandPrixAIGame', 'GrandPrixHostGame']) {
+      const src = fs.readFileSync(`src/pages/games/grandPrix/${file}.jsx`, 'utf8');
+      expect(src.includes('useState(DEFAULT_TRACK_NAME)'),
+        `${file} still opens on whatever track happens to be first`).toBe(true);
     }
   });
 
   it('is wired to the difficulty buttons on BOTH setup screens', () => {
     /**
-     * A source check rather than a render, because these two screens have
-     * always been the pair that drifts — the AI level list was inline in both
-     * and the descriptions in only one, which is why raceSetup.js exists at
-     * all. The failure this guards is one screen getting the behaviour and the
-     * other not, which nothing else here would catch.
-     *
-     * `catchupTouched` is named explicitly because without it the pairing is
-     * not the feature that was asked for: it would also silently undo a player
-     * who had already turned the boost on for a Verstappen race.
+     * The pairing is a no-op while every level wants the same default, and it
+     * stays wired anyway: it is the seam a per-level default goes back into,
+     * and it has already been needed once. Unhooking it would mean rediscovering
+     * this — and `catchupTouched` with it, which is what stops a default from
+     * overriding somebody who set the toggle deliberately.
      */
     for (const file of ['GrandPrixAIGame', 'GrandPrixHostGame']) {
       const src = fs.readFileSync(`src/pages/games/grandPrix/${file}.jsx`, 'utf8');
