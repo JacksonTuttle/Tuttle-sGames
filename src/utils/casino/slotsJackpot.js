@@ -125,31 +125,42 @@ export async function growSlotsJackpotIfNeeded() {
  *  (the live pot amount for 'jackpot', the flat tier amount otherwise). */
 export async function settleSlotsJackpotWin(uid, tier, amount) {
   if (!uid || !tier || !amount) return;
-  // ── THE DAILY GAMBLING LEDGER, WHICH THIS PATH USED TO SKIP ───────────────
-  //
-  // Every other casino payout in the app is on it. These two were not, and a
-  // one-second cooldown is not a bound: the same write repeated on a timer
-  // paid the Major tier 14,000 a second, and the grand tier the pot's whole
-  // amount a second — against an untouched pot, because nothing required the
-  // reset and nothing marked a win as spent.
-  //
-  // Read before the write for the same reason gamblingLedger.js does it: the
-  // rule wants `gambNet` to land on exactly the day's prior net plus this
-  // payout, and on a fresh day the net is written absolutely rather than
-  // incremented so a rolled-over day cannot inherit yesterday's total.
-  const today = gambDayNumber();
-  let priorNet = 0;
-  try {
-    const snap = await getDoc(doc(db, 'users', uid));
-    if (snap.exists() && snap.data().gambDay === today) priorNet = snap.data().gambNet || 0;
-  } catch { /* unread — treat as a fresh day and write the net absolutely */ }
 
-  // ── BUILT FRESH EACH ATTEMPT ────────────────────────────────────────────
+  // ── BUILT FRESH EACH ATTEMPT, INCLUDING THE LEDGER READ ──────────────────
   //
   // A WriteBatch can be committed exactly once, so a retry needs its own. The
   // serverTimestamp() sentinels are rebuilt with it, and that is the point:
-  // the thing being waited out is a comparison against request.time.
-  const commit = () => {
+  // one of the refusals being waited out is a comparison against request.time.
+  //
+  // THE READ IS INSIDE HERE, AND THAT IS THE FIX. It used to sit above, once,
+  // so both attempts wrote the same `gambNet` — which meant a retry could only
+  // ever ride out the cooldown. Anything that made the FIRST attempt's number
+  // stale made the second attempt stale in exactly the same way, and the
+  // player lost the jackpot with `where: slots-jackpot` in the log. See below.
+  const commit = async () => {
+    // ── THE DAILY GAMBLING LEDGER, WHICH THIS PATH USED TO SKIP ─────────────
+    //
+    // Every other casino payout in the app is on it. These two were not, and a
+    // one-second cooldown is not a bound: the same write repeated on a timer
+    // paid the Major tier 14,000 a second, and the grand tier the pot's whole
+    // amount a second — against an untouched pot, because nothing required the
+    // reset and nothing marked a win as spent.
+    //
+    // Read before the write for the same reason gamblingLedger.js does it: the
+    // rule wants `gambNet` to land on exactly the day's prior net plus this
+    // payout, and on a fresh day the net is written absolutely rather than
+    // incremented so a rolled-over day cannot inherit yesterday's total.
+    const today = gambDayNumber();
+    let sameDay = false;
+    try {
+      // The grand tier is off the ledger entirely (see the jackpot branch
+      // below), so it has nothing to read and skips the round-trip.
+      if (tier !== 'jackpot') {
+        const snap = await getDoc(doc(db, 'users', uid));
+        sameDay = snap.exists() && snap.data().gambDay === today;
+      }
+    } catch { /* unread — treat as a fresh day and write the net absolutely */ }
+
     const batch = writeBatch(db);
     batch.update(doc(db, 'users', uid), {
       coins: increment(amount),
@@ -157,7 +168,28 @@ export async function settleSlotsJackpotWin(uid, tier, amount) {
       [TIER_STAT_FIELD[tier]]: increment(1),
       // Mini/Minor/Major only — see the jackpot branch below for why the grand
       // tier is bounded by a rate instead.
-      ...(tier === 'jackpot' ? {} : { gambDay: today, gambNet: priorNet + amount }),
+      //
+      // ── increment(), NOT priorNet + amount ────────────────────────────────
+      //
+      // THE FAULT THIS COMES FROM. SlotsGame fires settleSlotsSpin() and this
+      // function back to back and awaits NEITHER, so two writes to users/{uid}
+      // are in the air at once and both move `gambNet`. settleGamblingRound
+      // increments; this one read the net first and wrote the sum absolutely.
+      // Whichever landed second lost the other's delta, and the rule's
+      // `after.gambNet == before.gambNet + dCoins` refused it — so a player who
+      // had genuinely hit a tier was not paid, twice in twenty minutes, which
+      // is what issue #19 is. The spin's delta is a LOSS on most jackpot spins
+      // (the tier pays through this path, not through the spin), so the number
+      // written was too big by exactly the bet and the refusal was reliable
+      // rather than occasional.
+      //
+      // An increment is order-independent: the server adds it to whatever is
+      // stored at the moment the write lands, so the two settlements commute
+      // and neither has to know about the other.
+      ...(tier === 'jackpot' ? {} : {
+        gambDay: today,
+        gambNet: sameDay ? increment(amount) : amount,
+      }),
     });
     if (tier === 'jackpot') {
       // THE GRAND TIER'S OWN SERVER STAMP, and its own bound: one a day. It is
