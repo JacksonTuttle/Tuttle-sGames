@@ -6,6 +6,7 @@ import {
   createGpCarState, stepGpCar, resolveCarCollisions, computeGpAIInput, raceProgress,
   nearestOnTrackLooped, updateRaceBoosts, CAR_COLLIDE_RADIUS, MAX_SPEED, DRAFT_BOOST,
   fastForwardToFinish, catchupBoostFor, CATCHUP_LAST_BOOST, CATCHUP_BOOST_BY_PLACE,
+  wallLimitAt,
 } from '../../../pages/games/grandPrix/utils/physics';
 import { computeResults, startingGridPosition, formatGap } from '../../../pages/games/grandPrix/utils/roomLogic';
 
@@ -1362,5 +1363,96 @@ describe('what the setup screens open on', () => {
       expect(src.includes('onClick={() => pickDifficulty(d)}'),
         `${file}'s difficulty buttons bypass the pairing`).toBe(true);
     }
+  });
+});
+
+describe('the Verstappen level passes without hitting anybody', () => {
+  /**
+   * Reported after the rear-end fix shipped: "keeps hitting players a lot when
+   * passing". A different failure from the last one — side contact during the
+   * overtake itself, not running into the back of a queue — and invisible to
+   * every bench in this file, because all of those put AI against AI and AI
+   * cars politely drive the same line at the same pace.
+   *
+   * So this one models a PLAYER: a car holding a fixed line at a fixed speed,
+   * caught by the AI at a much higher one. Seven positions across the road, on
+   * five circuits, one overtake each.
+   */
+  const holdLine = (rs, wantLat, speed) => {
+    const t = rs.track;
+    const nh = t.headings[rs.nearestIdx] ?? rs.car.heading;
+    const np = t.points[rs.nearestIdx];
+    let he = nh - rs.car.heading;
+    while (he > Math.PI) he -= Math.PI * 2;
+    while (he < -Math.PI) he += Math.PI * 2;
+    const lat = (rs.car.x - np.x) * Math.cos(nh) + (rs.car.z - np.z) * Math.sin(nh);
+    const cross = Math.atan2(-1.4 * (lat - wantLat), Math.max(10, Math.abs(rs.car.speed)));
+    return {
+      throttle: rs.car.speed < speed ? 1 : -0.2,
+      steer: Math.max(-1, Math.min(1, (he + cross) * 1.6)),
+    };
+  };
+
+  const overtakes = (level) => {
+    const R = CAR_COLLIDE_RADIUS * 2;
+    let contacts = 0, completed = 0, runs = 0;
+    for (const frac of [-0.9, -0.6, -0.3, 0, 0.3, 0.6, 0.9]) {
+      for (const ti of [0, 4, 9, 15, 22]) {
+        const t = TRACKS[ti], start = 10;
+        const h = t.headings[start], p = t.points[start];
+        const wantLat = (wallLimitAt(t, start) - 3) * frac;
+        const me = createGpCarState(t, 3);
+        me.phase = 'racing'; me.raceTimeSec = 5; me.nearestIdx = start;
+        me.car.x = p.x; me.car.z = p.z; me.car.heading = h; me.car.speed = 70;
+        const you = createGpCarState(t, 3);
+        you.phase = 'racing'; you.nearestIdx = start;
+        you.car.x = p.x + Math.sin(h) * 24 + Math.cos(h) * wantLat;
+        you.car.z = p.z - Math.cos(h) * 24 + Math.sin(h) * wantLat;
+        you.car.heading = h; you.car.speed = 45;
+        const cars = [me, you];
+        let touching = false, passed = false;
+        for (let f = 0; f < 60 * 25; f++) {
+          updateRaceBoosts(cars, { catchup: false });
+          const a = computeGpAIInput(me, level, cars);
+          me.throttle = a.throttle; me.steer = a.steer;
+          const b = holdLine(you, wantLat, 45);
+          you.throttle = b.throttle; you.steer = b.steer;
+          stepGpCar(me, 1 / 60); stepGpCar(you, 1 / 60);
+          const d = Math.hypot(me.car.x - you.car.x, me.car.z - you.car.z);
+          if (d < R) { if (!touching) { contacts++; touching = true; } } else touching = false;
+          resolveCarCollisions(cars);
+          const fx = Math.sin(you.car.heading), fz = -Math.cos(you.car.heading);
+          if ((me.car.x - you.car.x) * fx + (me.car.z - you.car.z) * fz > 6) passed = true;
+        }
+        completed += passed ? 1 : 0;
+        runs++;
+      }
+    }
+    return { contacts, completed, runs };
+  };
+
+  it('IS NO DIRTIER THAN HARD when it comes past a car holding a line', () => {
+    /**
+     * Against `hard` rather than against a fixed number, because five of these
+     * contacts belong to the overtake logic every level shares — all five are
+     * the case where the other car sits dead on the centreline, and `hard`
+     * collects exactly the same five. Pinning an absolute would make this test
+     * fail the day somebody improves that shared path.
+     *
+     * It was 26 when this was written, against hard's 5.
+     */
+    const v = overtakes('verstappen');
+    const h = overtakes('hard');
+    expect(v.contacts, `verstappen made ${v.contacts} contacts in ${v.runs} `
+      + `overtakes; hard made ${h.contacts}`).toBeLessThanOrEqual(h.contacts);
+  });
+
+  it('still actually gets past — a clean pass that never happens is not a pass', () => {
+    // The trap this whole area keeps falling into. Two separate attempts at
+    // clean racing reached zero contacts by never overtaking anything: one won
+    // 0 races of 118, the other 6. Cleanliness is only worth having alongside
+    // the pass being completed, so both are asserted together.
+    const v = overtakes('verstappen');
+    expect(v.completed, 'it stopped completing overtakes').toBe(v.runs);
   });
 });
