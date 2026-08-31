@@ -12,18 +12,13 @@ import RoomChat from '../../../components/RoomChat';
 import { setActiveGame, clearActiveGame } from '../../../utils/social/friends';
 import { playLobbyPing } from '../../../utils/sound';
 import '../golf/css/Golf.css';
+import { AI_LEVELS, AI_LEVEL_LABEL, AI_LEVEL_DESC } from './utils/aiLevels';
 import './css/GrandPrix.css';
 
 const AI_AVATAR_STYLE = { background: '#60a5fa', color: '#0b1220' };
 const AI_BADGE_STYLE = { background: 'rgba(96,165,250,0.15)', color: '#60a5fa' };
 const MAX_RACERS = 4;
 const MAX_AI = 2;
-
-const DIFFICULTY_DESC = {
-  easy: 'Loose line, brakes early. Good for beginners.',
-  medium: 'Solid pace, occasional mistakes.',
-  hard: 'Tight line, late braking. Good luck.',
-};
 
 const DIFFICULTY_ORDER = { Easy: 0, Medium: 1, Hard: 2 };
 const SORTERS = {
@@ -274,17 +269,17 @@ export default function GrandPrixHostGame() {
             <div className="golf-setup-group">
               <label>AI Difficulty</label>
               <div className="golf-option-row">
-                {['easy', 'medium', 'hard'].map((d) => (
+                {AI_LEVELS.map((d) => (
                   <button
                     key={d}
                     className={`golf-option-btn golf-difficulty-${d}${difficulty === d ? ' selected' : ''}`}
                     onClick={() => setDifficulty(d)}
                   >
-                    {d.charAt(0).toUpperCase() + d.slice(1)}
+                    {AI_LEVEL_LABEL[d]}
                   </button>
                 ))}
               </div>
-              <span className="golf-difficulty-desc">{DIFFICULTY_DESC[difficulty]}</span>
+              <span className="golf-difficulty-desc">{AI_LEVEL_DESC[difficulty]}</span>
             </div>
           )}
 

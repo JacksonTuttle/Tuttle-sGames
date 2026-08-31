@@ -965,6 +965,26 @@
   gap: 22px;
 }
 
+/* Every pre-race setup panel in the app — Grand Prix vs AI, Host a Race, and
+   the card games' — is a stack of label/option rows, which is exactly what
+   --measure-rows is for: at 1,440px the eight Lap buttons were 170px each and
+   "Start Race" was a metre wide with its label marooned in the middle.
+
+   Found while adding the fourth AI difficulty, because that is what put the
+   Grand Prix setup screen in front of desktop-widths.mjs for the first time —
+   it was in neither this tool's list nor browser-check's, so no automated
+   thing in the repo had ever rendered it at any width. Fixed here rather than
+   filed, because it is the same one-rule idiom already applied to the settings
+   page, the daily-game menus and the turtle screens, and shipping a change
+   whose own screenshot shows the bug is not a good trade. */
+@media (min-width: 900px) {
+  .golf-setup {
+    width: 100%;
+    max-width: var(--measure-rows);
+    margin-inline: auto;
+  }
+}
+
 .golf-setup h2 {
   font-family: var(--font-display);
   font-size: 1.5rem;
@@ -1026,6 +1046,34 @@
 .golf-difficulty-easy.selected   { background: rgba(104,211,145,0.18); border-color: #68d391; color: #68d391; }
 .golf-difficulty-medium.selected { background: rgba(246,224,94,0.18);  border-color: #f6e05e; color: #f6e05e; }
 .golf-difficulty-hard.selected   { background: rgba(252,129,129,0.18); border-color: #fc8181; color: #fc8181; }
+/* Purple because in motor racing purple is the fastest lap — it is the one
+   colour that already means "quicker than everything else on the board", which
+   is precisely this level's relationship to Hard. Green/yellow/red is a scale
+   that has run out at red; this reads as off the end of it rather than as a
+   fourth step along it. */
+.golf-difficulty-verstappen.selected { background: rgba(167,139,250,0.18); border-color: #a78bfa; color: #a78bfa; }
+
+/* FOUR OPTIONS NO LONGER FIT ON ONE PHONE ROW. `.golf-option-row` is
+   `flex-wrap: wrap` with `flex: 1; min-width: 60px` per button, which was
+   right for Easy/Medium/Hard and is not right for a fourth button whose label
+   is ten characters: at 390px the four came out ~92px wide and "Verstappen"
+   does not fit in 92px. Two by two is the honest answer at phone width.
+
+   KEYED ON `.golf-difficulty-verstappen`, NOT ON `.golf-difficulty-easy`.
+   That was the first version and it was wrong in a way the Grand Prix
+   screenshot could never have shown: EVERY difficulty row in the app carries
+   .golf-difficulty-easy, including the card games', and those still have three
+   options — `flex-basis: 50%` would have re-laid them out as 2 + 1 with the
+   last button stretched across the full width. Matching the row by the button
+   that only exists when there are four of them touches exactly the rows that
+   have the problem, and no others. The lap-count and car-count rows above,
+   which have up to eight short options and wrap perfectly well, are untouched
+   either way. */
+@media (max-width: 460px) {
+  .golf-option-row:has(.golf-difficulty-verstappen) .golf-option-btn {
+    flex: 1 1 calc(50% - 4px);
+  }
+}
 
 .golf-difficulty-desc {
   font-size: 0.88rem;

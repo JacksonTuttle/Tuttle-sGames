@@ -26,6 +26,7 @@ import GrandPrixScene from './GrandPrixScene';
 import ConfirmModal from '../../../components/ConfirmModal';
 import '../dailyGolf/css/DailyGolf.css';
 import '../dailyRacer/css/DailyRacer.css';
+import { AI_LEVELS, AI_LEVEL_LABEL, AI_LEVEL_DESC } from './utils/aiLevels';
 import './css/GrandPrix.css';
 
 const LIGHT_INTERVAL_MS = 700;
@@ -362,16 +363,23 @@ export default function GrandPrixAIGame() {
           <div className="golf-setup-group">
             <label>AI Difficulty</label>
             <div className="golf-option-row">
-              {['easy', 'medium', 'hard'].map((d) => (
+              {AI_LEVELS.map((d) => (
                 <button
                   key={d}
                   className={`golf-option-btn golf-difficulty-${d}${difficulty === d ? ' selected' : ''}`}
                   onClick={() => setDifficulty(d)}
                 >
-                  {d.charAt(0).toUpperCase() + d.slice(1)}
+                  {AI_LEVEL_LABEL[d]}
                 </button>
               ))}
             </div>
+            {/* This screen never showed a description, which was survivable
+                while the levels were Easy/Medium/Hard and self-explanatory. It
+                is not survivable for a level named after a person: without the
+                line under it, "Verstappen" reads as "the AI cheats". It says
+                the car is the same and names the two things the AI does that a
+                player can also do. */}
+            <span className="golf-difficulty-desc">{AI_LEVEL_DESC[difficulty]}</span>
           </div>
 
           <button className="golf-start-btn" onClick={handleStart}>

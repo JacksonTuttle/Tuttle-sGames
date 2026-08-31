@@ -408,10 +408,54 @@ export function resolveCarCollisions(cars) {
 // topSpeedFrac caps the AI's straight-line top speed as a fraction of
 // MAX_SPEED (the fastest a human can drive): hard drives flat out — the same
 // ceiling a human has — medium is held back a bit, easy more so.
+//
+// ── WHERE "VERSTAPPEN" GETS ITS TIME, AND WHERE IT DOES NOT ─────────────────
+//
+// `hard` was ALREADY at topSpeedFrac 1.0 and reactionSec 0 before this level
+// existed, so there was nothing left to take from the straights: a faster AI
+// had to be a BETTER DRIVER, not a faster car. That is the constraint this
+// whole profile is built around, and it is not merely a matter of taste —
+// MAX_SPEED is the ceiling a human has, and an opponent that exceeded it
+// would not be hard, it would be broken. Every one of these numbers is a
+// driving skill a person could in principle match:
+//
+//   apexBias      takes a RACING LINE instead of the centreline — wide in,
+//                 clip the apex, drift out. Same road, longer radius, higher
+//                 corner speed, and it is essentially the whole of the gain.
+//   drafts        it will sit in a tow instead of pulling out of it early.
+//                 The same +15% any player gets, taken deliberately.
+//
+// ── THE THING THAT SOUNDED RIGHT AND MEASURED WRONG ────────────────────────
+//
+// This profile also carried a `cornerMargin`, and it is worth recording why it
+// is not here any more. Every level brakes for a corner whose speed limit is
+// radius × STEER_RATE × 0.7 — a 30% margin below the grip the tyres actually
+// have — so "Verstappen brakes later, at 0.82" is the obvious next lever and it
+// reads perfectly well in a comment. Benched over all 118 tracks it was a loss:
+//
+//     margin 0.70   +0.83s a lap vs hard    10 wall hits    0 tracks slower
+//     margin 0.74   +1.01s a lap            55 wall hits    5 tracks slower
+//     margin 0.82   +1.04s a lap           146 wall hits   13 tracks slower
+//
+// The extra tenth of entry speed buys a wall, and a wall caps you at
+// WALL_HIT_SPEED_CAP (45) — less than half of MAX_SPEED. So on real circuits
+// the later braking made the "perfect" AI SLOWER than `hard` on more than a
+// dozen of them, which is the opposite of the feature. The margin stays at the
+// 0.7 everybody else uses, and the racing line does the work.
+//
+// The two remaining fields are defaulted at the point of use rather than
+// repeated on easy/medium/hard, so adding this level did not touch a single
+// number belonging to the three that already existed — which is what makes
+// "the existing difficulties are unchanged" a fact rather than a hope, and the
+// bench confirmed their lap times are identical to the millisecond.
 const AI_PROFILES = {
   easy:   { lookahead: 8,  maxThrottleTurn: 0.60, brakeAngleThresh: 0.25, reactionSec: 1.0,  topSpeedFrac: 0.72 },
   medium: { lookahead: 12, maxThrottleTurn: 0.78, brakeAngleThresh: 0.35, reactionSec: 0.45, topSpeedFrac: 0.86 },
   hard:   { lookahead: 18, maxThrottleTurn: 0.90, brakeAngleThresh: 0.50, reactionSec: 0,    topSpeedFrac: 1.0 },
+  verstappen: {
+    lookahead: 24, maxThrottleTurn: 1.0, brakeAngleThresh: 0.85, reactionSec: 0,
+    topSpeedFrac: 1.0, apexBias: 1.0, drafts: true,
+  },
 };
 
 /** AI driver. Steering is Stanley-style centerline tracking — align with the
@@ -490,6 +534,50 @@ export function computeGpAIInput(rs, difficulty = 'medium', others = []) {
   // slightly and hold position.
   let desiredLat = 0;
   let boxedIn = false;
+  const roomLimit = wallLimitAt(track, rs.nearestIdx) - 3;
+
+  /**
+   * ── THE RACING LINE ────────────────────────────────────────────────────
+   *
+   * Every other difficulty tracks the CENTRELINE, which is why they are all
+   * beatable by a human who knows to go wide before a corner: the centreline
+   * through a bend is the tightest arc on offer, and the tightest arc has the
+   * lowest speed limit. Out-in-out uses the width of the road to stretch that
+   * radius, and it is the one skill that separates a fast driver from a
+   * flat-out one.
+   *
+   * `inside` is how hard the road bends AT the car, `coming` how hard it
+   * bends at the lookahead, both signed (positive = right-hand bend, since
+   * increasing heading rotates the direction vector toward the road's right
+   * normal — the same convention latOff is measured in).
+   *
+   *   in a steady bend  inside ≈ coming ≈ ±1  → sit on the INSIDE, at the apex
+   *   straight, bend ahead  inside 0, coming ±1 → swing to the OUTSIDE for entry
+   *   genuine straight  both 0 → centreline, exactly as before
+   *
+   * The `(1 - |inside|)` factor is what stops the two terms fighting: the
+   * entry swing fades out as the car actually reaches the bend, so it does
+   * not keep pulling the car to the outside at the apex. Without it the line
+   * oscillated across the road through long constant-radius corners, which
+   * costs more time than the line saves.
+   *
+   * K_REF is a curvature that counts as "a proper corner" — about the arc of
+   * a 45-unit-radius turn. Anything sharper is already clamped to the full
+   * offset, so hairpins do not ask for a line wider than the road.
+   */
+  if (profile.apexBias) {
+    const K_REF = 1 / 45;
+    const hFarLine = track.headings[lookIdx] ?? nh;
+    let dhLine = hFarLine - nh;
+    while (dhLine > Math.PI) dhLine -= Math.PI * 2;
+    while (dhLine < -Math.PI) dhLine += Math.PI * 2;
+    const clamp1 = (v) => Math.max(-1, Math.min(1, v));
+    const inside = clamp1(kappa / K_REF);
+    const coming = clamp1(dhLine / (profile.lookahead * 6) / K_REF);
+    desiredLat = clamp1(inside - 0.6 * coming * (1 - Math.abs(inside)))
+      * roomLimit * profile.apexBias;
+  }
+
   if (others && others.length > 1) {
     const fx = Math.sin(car.heading), fz = -Math.cos(car.heading);
     const rx = Math.cos(car.heading), rz = Math.sin(car.heading);
@@ -505,7 +593,6 @@ export function computeGpAIInput(rs, difficulty = 'medium', others = []) {
     }
     if (leadCar) {
       const leadLat = (leadCar.x - np.x) * Math.cos(nh) + (leadCar.z - np.z) * Math.sin(nh);
-      const roomLimit = wallLimitAt(track, rs.nearestIdx) - 3;
       const sideBlocked = (s) => others.some((o2) => {
         const c2 = o2.car || o2;
         if (c2 === car || c2 === leadCar) return false;
@@ -514,14 +601,42 @@ export function computeGpAIInput(rs, difficulty = 'medium', others = []) {
         const sd2 = dx2 * rx + dz2 * rz;
         return ah2 > -6 && ah2 < 26 && Math.sign(sd2) === s && Math.abs(sd2) < 7;
       });
-      let side = leadLat > 0 ? -1 : 1;   // pass on the emptier half of the road
-      if (sideBlocked(side)) side = -side;
-      if (sideBlocked(side)) {
-        boxedIn = true;                  // nowhere to go — hold station
+      /**
+       * ── TAKE THE TOW FIRST, THEN PULL OUT ──────────────────────────────
+       *
+       * Every other difficulty offsets to one side the instant a car appears
+       * within 30 units ahead, which means it is never DIRECTLY behind
+       * anybody and therefore never once gets a slipstream — the tow needs
+       * you within DRAFT_LATERAL (4 units) of their line. They give up the
+       * biggest single speed advantage in the game by trying to overtake too
+       * early, which is exactly the mistake the Grand Prix walkthrough was
+       * written to stop a player making.
+       *
+       * So this level sits in the dirty air while the tow is doing the work
+       * and only moves offline once it is close enough for the pass to
+       * finish. DRAFT_LINGER_MS keeps the boost alive for 1.2s after pulling
+       * out, which is what makes the late move the right one.
+       *
+       * ONLY ON A STRAIGHT, because the tow does not work in corners — see
+       * updateDraftBoosts — so tucking in through a bend would be giving up
+       * the racing line for a boost that is not there.
+       */
+      const towing = profile.drafts
+        && leadAhead > 9
+        && Math.abs(kappa) < 1 / 90
+        && Math.abs(car.speed) > DRAFT_MIN_SPEED;
+      if (towing) {
+        desiredLat = Math.max(-roomLimit, Math.min(roomLimit, leadLat));
       } else {
-        // 7.5 units center-to-center leaves real air between the cars
-        // (bodies touch at ~3.2) so a pass doesn't scrape their sides
-        desiredLat = Math.max(-roomLimit, Math.min(roomLimit, leadLat + side * 7.5));
+        let side = leadLat > 0 ? -1 : 1;   // pass on the emptier half of the road
+        if (sideBlocked(side)) side = -side;
+        if (sideBlocked(side)) {
+          boxedIn = true;                  // nowhere to go — hold station
+        } else {
+          // 7.5 units center-to-center leaves real air between the cars
+          // (bodies touch at ~3.2) so a pass doesn't scrape their sides
+          desiredLat = Math.max(-roomLimit, Math.min(roomLimit, leadLat + side * 7.5));
+        }
       }
     }
   }

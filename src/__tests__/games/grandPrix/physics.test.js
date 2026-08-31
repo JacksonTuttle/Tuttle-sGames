@@ -724,3 +724,158 @@ describe('startingGridPosition', () => {
     expect(new Set(keys).size).toBe(4);
   });
 });
+
+/**
+ * ── THE VERSTAPPEN LEVEL ────────────────────────────────────────────────────
+ *
+ * "PERFECT and almost impossible to beat" is a claim about lap times, so these
+ * are lap times. The whole simulation is deterministic — no randomness anywhere
+ * in stepGpCar or computeGpAIInput — so a measured lap is a fixed number, not a
+ * sample, and comparing two of them is a real assertion rather than a flake.
+ *
+ * These are written against the SPECIFIC WAY this could be cheap rather than
+ * good, which is the thing worth guarding: the easy way to make an unbeatable
+ * AI is to give it a faster car, and a faster car is not a harder opponent, it
+ * is a broken one. So the first test here is the one that would fail if
+ * somebody ever "fixed" this level by raising its ceiling.
+ */
+describe('the Verstappen difficulty', () => {
+  /** One flying lap, alone on track. Returns seconds and wall contacts. */
+  const soloLap = (t, level) => {
+    const rs = createGpCarState(t, 2);
+    rs.phase = 'racing';
+    rs.startedAt = performance.now();
+    rs.lapStartedAt = performance.now();
+    let frames = 0;
+    let topSpeed = 0;
+    for (; frames < 60 * 180 && rs.lapsCompleted < 1; frames++) {
+      const { throttle, steer } = computeGpAIInput(rs, level);
+      rs.throttle = throttle; rs.steer = steer;
+      stepGpCar(rs, 1 / 60);
+      topSpeed = Math.max(topSpeed, Math.abs(rs.car.speed));
+    }
+    return { sec: frames / 60, laps: rs.lapsCompleted, walls: rs.wallHits, topSpeed };
+  };
+
+  it('NEVER EXCEEDS THE SPEED A HUMAN CAN DRIVE — it is a better driver, not a faster car', () => {
+    // The one that matters. `hard` was already at topSpeedFrac 1.0, so if this
+    // level found time on the straights it found it by being handed something
+    // the player cannot have.
+    for (const t of [TRACKS[0], TRACKS[4], TRACKS[9]]) {
+      expect(soloLap(t, 'verstappen').topSpeed, `${t.name}: verstappen out-runs MAX_SPEED`)
+        .toBeLessThanOrEqual(MAX_SPEED + 1e-6);
+    }
+
+    // SAME CAR, asserted where the engine is the only thing in play: the
+    // throttle this AI is willing to ask for on a piece of road that is not
+    // bending. topSpeedFrac is the field that would have to move to give it a
+    // faster car, and on a straight it IS the commanded throttle.
+    //
+    // Two earlier versions of this assertion were wrong, and both are worth
+    // recording because both looked right:
+    //
+    //   Comparing top speed lap-for-lap on a real circuit FAILED at
+    //   91.99999 vs 91.97069. Same asymptote toward MAX_SPEED (92) — the
+    //   racing line just holds full throttle longer, so it gets a few
+    //   thousandths closer. That is the feature working.
+    //
+    //   Comparing top speed on `straight` failed harder, 58.25 vs 50.46,
+    //   because buildTrack CLOSES ITS LOOP: a single 2,400-unit straight
+    //   segment is a long thin circuit with a hairpin at each end, not a
+    //   drag strip. It was measuring cornering, which is the one thing this
+    //   assertion is meant to hold constant.
+    const onTheStraight = (level) => {
+      const rs = createGpCarState(straight, 2);
+      rs.phase = 'racing';
+      rs.raceTimeSec = 2;          // past every level's reaction delay
+      rs.car.speed = MAX_SPEED / 2;
+      return computeGpAIInput(rs, level).throttle;
+    };
+    expect(onTheStraight('verstappen'), 'verstappen asks for more than full throttle')
+      .toBeLessThanOrEqual(1);
+    expect(onTheStraight('verstappen'), 'verstappen has a bigger engine than hard')
+      .toBeCloseTo(onTheStraight('hard'), 6);
+  });
+
+  it('is faster than hard on every track, and gets there without hitting walls', () => {
+    // Measured over all of them rather than a favourable one: an AI that is
+    // quicker on average and slower on a dozen circuits is not "perfect", and
+    // that is not hypothetical — raising the corner-entry margin, which is the
+    // obvious way to find more time, did exactly that. It cost more in wall
+    // contacts (WALL_HIT_SPEED_CAP is 45, less than half of MAX_SPEED) than
+    // late braking ever returned.
+    let slower = 0;
+    let totalGain = 0;
+    let walls = 0;
+    for (const t of TRACKS) {
+      const v = soloLap(t, 'verstappen');
+      const h = soloLap(t, 'hard');
+      expect(v.laps, `${t.name}: verstappen never completed a lap`).toBeGreaterThanOrEqual(1);
+      totalGain += h.sec - v.sec;
+      walls += v.walls;
+      if (v.sec > h.sec) slower++;
+    }
+    expect(slower, 'verstappen is slower than hard on some tracks').toBe(0);
+    expect(totalGain / TRACKS.length, 'the racing line stopped paying').toBeGreaterThan(0.6);
+    // A driver who grinds the barriers is not the one being advertised. `hard`
+    // manages 2 contacts across the whole track list; a small budget above that
+    // is the cost of running an apex, and a regression that doubled it would be
+    // a real change in behaviour rather than noise.
+    expect(walls, 'the racing line is putting the car into the wall').toBeLessThanOrEqual(20);
+  });
+
+  it('wins from LAST on the grid against three hard AI, on most tracks', () => {
+    // Pole would prove nothing about whether it can pass anybody, and passing
+    // is where the slipstream discipline shows up — a solo lap cannot see it.
+    let wins = 0;
+    for (const t of TRACKS) {
+      const levels = ['hard', 'hard', 'hard', 'verstappen'];
+      const cars = levels.map((level, i) => {
+        const rs = createGpCarState(t, 2);
+        const g = startingGridPosition(t, i);
+        rs.car.x = g.x; rs.car.z = g.z; rs.car.heading = g.heading;
+        rs.phase = 'racing';
+        rs.startedAt = performance.now();
+        rs.lapStartedAt = performance.now();
+        rs.level = level;
+        return rs;
+      });
+      const finished = [];
+      for (let f = 0; f < 60 * 400 && finished.length < cars.length; f++) {
+        updateDraftBoosts(cars);
+        for (const rs of cars) {
+          const { throttle, steer } = computeGpAIInput(rs, rs.level, cars);
+          rs.throttle = throttle; rs.steer = steer;
+          stepGpCar(rs, 1 / 60);
+          if (rs.phase === 'finished' && !finished.includes(rs)) finished.push(rs);
+        }
+        resolveCarCollisions(cars);
+      }
+      if (finished[0]?.level === 'verstappen') wins++;
+    }
+    // 105/118 when this was written. The bar is set below that rather than at
+    // it because the number is a property of 118 hand-drawn circuits, and a
+    // new track that happens not to suit it is not a regression — a tuning
+    // change that stopped it winning most races is.
+    expect(wins, `only won ${wins} of ${TRACKS.length} from the back of the grid`)
+      .toBeGreaterThan(TRACKS.length * 0.8);
+  });
+
+  it('leaves easy, medium and hard exactly as they were', () => {
+    // The new level shares one function with the other three, so the risk is
+    // not that it is wrong — it is that adding it moved them. Every new field
+    // is read behind a `profile.x &&` guard for this reason, and this is the
+    // measurement that says the guards hold. Lap times to the frame.
+    const expected = {
+      easy: [46.98, 44.03, 42.92],
+      medium: [38.22, 34.47, 35.32],
+      hard: [32.53, 29.48, 31.00],
+    };
+    for (const [level, times] of Object.entries(expected)) {
+      for (let i = 0; i < times.length; i++) {
+        expect(soloLap(TRACKS[i], level).sec, `${level} on ${TRACKS[i].name} moved`)
+          .toBeCloseTo(times[i], 2);
+      }
+    }
+  });
+});

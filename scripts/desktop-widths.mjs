@@ -84,6 +84,11 @@ const SCREENS = [
   { id: 'turtle', route: '/turtle', go: 'Skip', settle: 30000 },
   { id: 'daily-golf', route: '/daily-golf', settle: 30000 },
   { id: 'racer', route: '/daily-racer', settle: 30000 },
+  // The Grand Prix setup screen was in neither this list nor browser-check's,
+  // so its option rows had never been rendered at 390px by anything. That was
+  // survivable while every row held short labels; adding a fourth AI level
+  // called "Verstappen" is the kind of change that only shows up here.
+  { id: 'grand-prix', route: '/grand-prix/ai', settle: 25000 },
 ];
 
 const todo = wanted.length ? SCREENS.filter(s => wanted.includes(s.id)) : SCREENS;
