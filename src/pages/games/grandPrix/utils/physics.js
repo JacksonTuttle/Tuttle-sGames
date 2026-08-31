@@ -70,6 +70,26 @@ export const DRAFT_PASS_LOCKOUT_MS = 500; // once you're passed via a tow, no fr
 const DRAFT_MIN_SPEED = 30;         // no tow at parade pace
 const DRAFT_MAX_CURVE = 0.12;       // rad of road bend over ~24 units — beyond this it's a corner
 
+/* How much air a clean driver leaves the car in front, and how far back it
+   gives up the tow to commit to a pass. Both in track units; a car body is
+   about 3.2 across, so 6 is real daylight rather than a paint-swap.
+
+   SWEPT RATHER THAN CHOSEN, over 118 races from the back of the grid, counting
+   distinct contacts where this car ran into something ahead of it:
+
+       as shipped, no following rule    98 wins   3.53 rear-end contacts a race
+       gap 6, release 12                97        1.00
+       gap 6, release  9                97        1.20
+       gap 4, release  9                97        2.31
+       gap 8, release 16                40        1.36
+
+   Two thirds of the contact gone for one win in 118. The 8/16 row is the
+   cautious-looking one and it is the trap: back the car off far enough and it
+   spends the race queueing instead of racing, which is the opposite of the
+   complaint this was answering. */
+const CLEAN_SAFE_GAP = 6;
+const CLEAN_TOW_RELEASE = 12;
+
 /**
  * ── THE CATCH-UP BOOST ──────────────────────────────────────────────────────
  *
@@ -621,7 +641,7 @@ const AI_PROFILES = {
   hard:   { lookahead: 18, maxThrottleTurn: 0.90, brakeAngleThresh: 0.50, reactionSec: 0,    topSpeedFrac: 1.0 },
   verstappen: {
     lookahead: 24, maxThrottleTurn: 0.92, brakeAngleThresh: 1.2, reactionSec: 0,
-    topSpeedFrac: 1.0, apexBias: 1.0, drafts: true,
+    topSpeedFrac: 1.0, apexBias: 1.0, drafts: true, cleanRacing: true,
   },
 };
 
@@ -701,6 +721,14 @@ export function computeGpAIInput(rs, difficulty = 'medium', others = []) {
   // slightly and hold position.
   let desiredLat = 0;
   let boxedIn = false;
+  /* Hoisted out of the overtake block below so the BRAKING section can see it
+     too. Before this, the only thing the AI ever braked for was the shape of
+     the road — there was no following-distance term anywhere in the file, at
+     any difficulty. Measured: 6 units behind a car doing 25 while doing 92, it
+     asked for full throttle. */
+  let leadCar = null;
+  let leadAhead = Infinity;
+  let leadLat = 0;
   const roomLimit = wallLimitAt(track, rs.nearestIdx) - 3;
 
   /**
@@ -748,7 +776,6 @@ export function computeGpAIInput(rs, difficulty = 'medium', others = []) {
   if (others && others.length > 1) {
     const fx = Math.sin(car.heading), fz = -Math.cos(car.heading);
     const rx = Math.cos(car.heading), rz = Math.sin(car.heading);
-    let leadCar = null, leadAhead = Infinity;
     for (const o of others) {
       const oc = o.car || o;
       if (oc === car) continue;
@@ -759,7 +786,7 @@ export function computeGpAIInput(rs, difficulty = 'medium', others = []) {
       if (ahead < leadAhead) { leadAhead = ahead; leadCar = oc; }
     }
     if (leadCar) {
-      const leadLat = (leadCar.x - np.x) * Math.cos(nh) + (leadCar.z - np.z) * Math.sin(nh);
+      leadLat = (leadCar.x - np.x) * Math.cos(nh) + (leadCar.z - np.z) * Math.sin(nh);
       const sideBlocked = (s) => others.some((o2) => {
         const c2 = o2.car || o2;
         if (c2 === car || c2 === leadCar) return false;
@@ -787,9 +814,19 @@ export function computeGpAIInput(rs, difficulty = 'medium', others = []) {
        * ONLY ON A STRAIGHT, because the tow does not work in corners — see
        * updateRaceBoosts — so tucking in through a bend would be giving up
        * the racing line for a boost that is not there.
+       *
+       * ── AND IT LETS GO EARLIER THAN IT USED TO ──────────────────────────
+       *
+       * The release was 9 units, which is about two car lengths, and it is
+       * what made this level sit square in the back of anything slower. On a
+       * probe at 10 units behind a car doing 25 while doing 92 it steered
+       * 0.00 — dead straight at them — where `hard` at least steered aside.
+       * Reported as "I want it to feel like racing instead of hitting
+       * people", and that is the line it was tucked into. It now commits to
+       * the pass from further back.
        */
       const towing = profile.drafts
-        && leadAhead > 9
+        && leadAhead > CLEAN_TOW_RELEASE
         && Math.abs(kappa) < 1 / 90
         && Math.abs(car.speed) > DRAFT_MIN_SPEED;
       if (towing) {
@@ -832,6 +869,44 @@ export function computeGpAIInput(rs, difficulty = 'medium', others = []) {
     const dist = Math.max(0, (k - 1) * 6 - 8);            // brake a touch before the arc
     allowedNow = Math.min(allowedNow, cornerSpeed + BRAKE * dist);
   }
+  /**
+   * ── AND DO NOT DRIVE INTO THE BACK OF ANYBODY ────────────────────────────
+   *
+   * The same bounded-approach form as the corner bound above, applied to the
+   * car ahead instead of to an arc: I may be going exactly as fast as they
+   * are, plus whatever braking can wash off over the gap I have left. Close
+   * from any speed while there is room; be matched to them by the time the gap
+   * is down to CLEAN_SAFE_GAP.
+   *
+   * ── ONLY WHEN IT IS NOT ALREADY GOING AROUND ────────────────────────────
+   *
+   * Both conditions are load-bearing and the first version had neither, which
+   * made this level win ZERO races out of 118: braking from 40 units back while
+   * still sitting on the leader's line, it settled into a stand-off — brake,
+   * drop back, allowance grows, accelerate, close, brake — and never got past
+   * anything for the whole race. A following-distance rule that fires while
+   * you are pulling out to overtake is not caution, it is a handbrake.
+   *
+   * So it applies only when the car has NOT committed to a different line
+   * (`goingAround`), and only inside the distance where it would have given up
+   * the tow anyway. Outside that it races; inside it, it waits.
+   *
+   * Gated on the profile because it changes how a car drives, and the other
+   * three difficulties are load-bearing — their lap times are asserted to the
+   * millisecond. It is also the right shape for this level specifically: the
+   * one that deliberately parks itself in another car's slipstream is the one
+   * that most needs to know when to lift out of it. That barging is cheap is a
+   * deliberate property of Grand Prix for PLAYERS (see BUMP_ATTACKER_SPEED_DROP
+   * and the walkthrough scene about it); a driver advertised as perfect should
+   * not be taking it.
+   */
+  const goingAround = leadCar && Math.abs(desiredLat - leadLat) > 4;
+  if (profile.cleanRacing && leadCar && !goingAround && leadAhead < CLEAN_TOW_RELEASE) {
+    const theirSpeed = Math.abs(leadCar.speed || 0);
+    const room = Math.max(0, leadAhead - CLEAN_SAFE_GAP);
+    allowedNow = Math.min(allowedNow, theirSpeed + BRAKE * room);
+  }
+
   if (Math.abs(car.speed) > allowedNow) {
     return { throttle: -1, steer };
   }

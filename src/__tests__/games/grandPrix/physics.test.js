@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import fs from 'fs';
 import { TRACKS, buildTrack } from '../../../pages/games/dailyRacer/utils/tracks';
 import { WALL_LIMIT } from '../../../pages/games/dailyRacer/utils/physics';
 import {
@@ -1201,4 +1202,139 @@ describe('the catch-up boost against the fastest driver', () => {
     expect(on, `verstappen won ${on}/40 with the boost and ${off}/40 without — `
       + 'the boost has stopped levelling the field').toBeLessThan(off);
   }, 60000);
+});
+
+describe('the Verstappen level races cleanly', () => {
+  const straightTrack = buildTrack({
+    name: 'Clean Straight', difficulty: 'Easy',
+    segments: [{ type: 'straight', len: 2400 }],
+  });
+
+  /** Me at full speed, `gap` units behind a car doing `theirSpeed`. */
+  const closingOn = (level, gap, theirSpeed) => {
+    const idx = 20;
+    const p = straightTrack.points[idx], h = straightTrack.headings[idx];
+    const me = createGpCarState(straightTrack, 3);
+    me.phase = 'racing'; me.raceTimeSec = 5; me.nearestIdx = idx;
+    me.car.x = p.x; me.car.z = p.z; me.car.heading = h; me.car.speed = MAX_SPEED;
+    const them = createGpCarState(straightTrack, 3);
+    them.phase = 'racing'; them.nearestIdx = idx;
+    them.car.x = p.x + Math.sin(h) * gap;
+    them.car.z = p.z - Math.cos(h) * gap;
+    them.car.heading = h; them.car.speed = theirSpeed;
+    return computeGpAIInput(me, level, [me, them]);
+  };
+
+  it('BRAKES FOR A CAR IN FRONT, which nothing in this file used to do', () => {
+    /**
+     * Reported as "I want it to feel like racing instead of hitting people",
+     * and the cause was a hole rather than a tuning error: computeGpAIInput
+     * braked for the shape of the ROAD and for nothing else. There was no
+     * following-distance term at any difficulty. Probed at six units behind a
+     * car doing 25 while doing 92, every level asked for FULL THROTTLE.
+     *
+     * Worse for this level specifically, because `drafts` deliberately parks
+     * it in the other car's slipstream — dead straight at them — so the one
+     * profile most likely to be there was the one with no reason to lift.
+     *
+     * ── BOXED IN, BECAUSE THAT IS WHEN LIFTING IS THE ONLY OPTION ──────────
+     *
+     * The first version of this test put one slow car on an open straight and
+     * expected braking. It got full throttle, and it was RIGHT to: with the
+     * whole width of the road available the car goes around, which is racing.
+     * The rule only has to fire when going around is not on offer. So the
+     * scenario is a car ahead and both sides blocked — and getting that wrong
+     * would have had me "fixing" correct behaviour.
+     */
+    const idx = 20;
+    const p = straightTrack.points[idx], h = straightTrack.headings[idx];
+    const fwd = { x: Math.sin(h), z: -Math.cos(h) };
+    const side = { x: Math.cos(h), z: Math.sin(h) };
+    const place = (ahead, lat, speed) => {
+      const rs = createGpCarState(straightTrack, 3);
+      rs.phase = 'racing'; rs.nearestIdx = idx;
+      rs.car.x = p.x + fwd.x * ahead + side.x * lat;
+      rs.car.z = p.z + fwd.z * ahead + side.z * lat;
+      rs.car.heading = h; rs.car.speed = speed;
+      return rs;
+    };
+    const me = place(0, 0, MAX_SPEED);
+    me.raceTimeSec = 5;
+    const field = [me, place(6, 0, 25), place(5, -5, 25), place(5, 5, 25)];
+    expect(computeGpAIInput(me, 'verstappen', field).throttle,
+      'boxed in behind a car doing a quarter its speed, it still floors it')
+      .toBeLessThan(0);
+    // And the levels that are not advertised as clean still barge, which is
+    // their existing tested behaviour and not this change's business.
+    expect(computeGpAIInput(me, 'hard', field).throttle).toBeGreaterThan(0);
+  });
+
+  it('does NOT brake for a car it has already pulled out to pass', () => {
+    /**
+     * The half of the rule that is easy to leave out, and leaving it out was
+     * not a small bug: the first version braked from 40 units back while still
+     * on the leader's line and settled into a stand-off — brake, drop back,
+     * allowance grows, accelerate, close, brake — winning ZERO of 118 races.
+     * A following rule that fires while you are overtaking is a handbrake.
+     *
+     * Alongside rather than behind: same gap, but off to the side, where the
+     * car ahead is no longer in the way.
+     */
+    const idx = 20;
+    const p = straightTrack.points[idx], h = straightTrack.headings[idx];
+    const me = createGpCarState(straightTrack, 3);
+    me.phase = 'racing'; me.raceTimeSec = 5; me.nearestIdx = idx;
+    me.car.x = p.x; me.car.z = p.z; me.car.heading = h; me.car.speed = MAX_SPEED;
+    const them = createGpCarState(straightTrack, 3);
+    them.phase = 'racing'; them.nearestIdx = idx;
+    them.car.x = p.x + Math.sin(h) * 8 + Math.cos(h) * 9;   // eight ahead, nine to the side
+    them.car.z = p.z - Math.cos(h) * 8 + Math.sin(h) * 9;
+    them.car.heading = h; them.car.speed = 25;
+    expect(computeGpAIInput(me, 'verstappen', [me, them]).throttle,
+      'it lifts for a car that is no longer in its way').toBeGreaterThan(0);
+  });
+
+  it('leaves the other three difficulties driving exactly as they did', () => {
+    // The rule is gated on the profile, and this is the measurement that says
+    // the gate holds — the other levels still drive into the back of people,
+    // which is their existing, tested behaviour and not this change's business.
+    for (const level of ['easy', 'medium', 'hard']) {
+      for (const gap of [6, 10, 16, 25]) {
+        expect(closingOn(level, gap, 25).throttle, `${level} started braking for traffic`)
+          .toBeGreaterThan(0);
+      }
+    }
+  });
+});
+
+describe('the catch-up default that goes with each difficulty', () => {
+  it('is ON for everything except Verstappen', async () => {
+    const { CATCHUP_DEFAULT_FOR, AI_LEVELS } =
+      await import('../../../pages/games/grandPrix/utils/raceSetup');
+    for (const level of AI_LEVELS) {
+      expect(CATCHUP_DEFAULT_FOR(level), `${level} got the wrong catch-up default`)
+        .toBe(level !== 'verstappen');
+    }
+  });
+
+  it('is wired to the difficulty buttons on BOTH setup screens', () => {
+    /**
+     * A source check rather than a render, because these two screens have
+     * always been the pair that drifts — the AI level list was inline in both
+     * and the descriptions in only one, which is why raceSetup.js exists at
+     * all. The failure this guards is one screen getting the behaviour and the
+     * other not, which nothing else here would catch.
+     *
+     * `catchupTouched` is named explicitly because without it the pairing is
+     * not the feature that was asked for: it would also silently undo a player
+     * who had already turned the boost on for a Verstappen race.
+     */
+    for (const file of ['GrandPrixAIGame', 'GrandPrixHostGame']) {
+      const src = fs.readFileSync(`src/pages/games/grandPrix/${file}.jsx`, 'utf8');
+      expect(src.includes('CATCHUP_DEFAULT_FOR'), `${file} never reads the default`).toBe(true);
+      expect(src.includes('catchupTouched'), `${file} would override a deliberate choice`).toBe(true);
+      expect(src.includes('onClick={() => pickDifficulty(d)}'),
+        `${file}'s difficulty buttons bypass the pairing`).toBe(true);
+    }
+  });
 });

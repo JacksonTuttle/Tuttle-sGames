@@ -26,7 +26,7 @@ import GrandPrixScene from './GrandPrixScene';
 import ConfirmModal from '../../../components/ConfirmModal';
 import '../dailyGolf/css/DailyGolf.css';
 import '../dailyRacer/css/DailyRacer.css';
-import { AI_LEVELS, AI_LEVEL_LABEL, AI_LEVEL_DESC, CATCHUP_LABEL, CATCHUP_DESC } from './utils/raceSetup';
+import { AI_LEVELS, AI_LEVEL_LABEL, AI_LEVEL_DESC, CATCHUP_LABEL, CATCHUP_DESC, CATCHUP_DEFAULT_FOR } from './utils/raceSetup';
 import './css/GrandPrix.css';
 
 const LIGHT_INTERVAL_MS = 700;
@@ -61,6 +61,14 @@ export default function GrandPrixAIGame() {
   const [numAI, setNumAI] = useState(3);
   const [difficulty, setDifficulty] = useState('medium');
   const [catchup, setCatchup] = useState(true);
+  /* Once the player taps the catch-up buttons themselves, picking a difficulty
+     stops moving it. A default is a starting point; a tap is a decision. */
+  const [catchupTouched, setCatchupTouched] = useState(false);
+  const pickDifficulty = (d) => {
+    setDifficulty(d);
+    if (!catchupTouched) setCatchup(CATCHUP_DEFAULT_FOR(d));
+  };
+  const pickCatchup = (on) => { setCatchup(on); setCatchupTouched(true); };
   /* THROUGH A REF, not the state value. handleFrame is a useCallback driven by
      the render loop, and listing `catchup` in its deps would rebuild the frame
      handler — the setting cannot change mid-race anyway, so the ref is both
@@ -374,7 +382,7 @@ export default function GrandPrixAIGame() {
                 <button
                   key={d}
                   className={`golf-option-btn golf-difficulty-${d}${difficulty === d ? ' selected' : ''}`}
-                  onClick={() => setDifficulty(d)}
+                  onClick={() => pickDifficulty(d)}
                 >
                   {AI_LEVEL_LABEL[d]}
                 </button>
@@ -396,7 +404,7 @@ export default function GrandPrixAIGame() {
                 <button
                   key={String(on)}
                   className={`golf-option-btn${catchup === on ? ' selected' : ''}`}
-                  onClick={() => setCatchup(on)}
+                  onClick={() => pickCatchup(on)}
                 >
                   {on ? CATCHUP_LABEL.on : CATCHUP_LABEL.off}
                 </button>

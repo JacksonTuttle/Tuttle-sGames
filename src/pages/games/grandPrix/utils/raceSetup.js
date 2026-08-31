@@ -83,3 +83,23 @@ export const CATCHUP_DESC = {
   on: 'Fall behind and you get some speed back — last +10%, 3rd +5%, 2nd +3%. Keeps races close.',
   off: 'No help for anyone. The fastest driver wins by as much as they earn.',
 };
+
+/**
+ * ── WHAT THE CATCH-UP BOOST SHOULD DEFAULT TO FOR A GIVEN DIFFICULTY ────────
+ *
+ * On for everything except Verstappen, where it is off.
+ *
+ * The reason is in the numbers above: that level is +0.42s a lap over Hard,
+ * the boost hands the cars behind up to 10%, and over a race the second is
+ * larger than the first. Racing it from the back of the grid against three
+ * Hard, over 118 tracks, it wins 98 with the boost off and 43 with it on —
+ * against Hard's own 45. So a player who picks the hardest opponent in a
+ * default race is choosing a driver whose advantage the very next setting then
+ * cancels, and gets a race that is not noticeably different from Medium.
+ *
+ * Two settings that quietly undo each other is worse than either default, so
+ * picking a difficulty moves this one to whatever suits it — UNLESS the player
+ * has already touched it themselves, in which case their choice stands. An
+ * explicit tap is a decision; a default is only a starting point.
+ */
+export const CATCHUP_DEFAULT_FOR = (level) => level !== 'verstappen';
