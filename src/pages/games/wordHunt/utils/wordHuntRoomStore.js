@@ -145,7 +145,29 @@ export function fireGo(code) {
 }
 
 /** Host: move the lobby into the loading barrier for this round. */
-export function beginRound(code) {
+export async function beginRound(code) {
+  /**
+   * ── THE ENTRIES ARE CLEARED HERE, NOT WHEN THE LAST ROUND ENDED ───────────
+   *
+   * nextRound used to delete them, and it did it BEFORE moving the room out of
+   * the reveal. Every phone was still drawing the final table from `entries` at
+   * that moment, so the deletions arrived as snapshots and the table shrank on
+   * screen — one player watched their own row disappear and the other player's
+   * stay, and the winner banner went with it. Reported as "when I click play
+   * again anyway, for some reason it only showed Lilly and not myself".
+   *
+   * Reordering nextRound would have closed that window, but the honest fix is
+   * that the deletion never belonged there. The invariant wanted is "a round
+   * begins with no entries", and the place that says a round is beginning is
+   * this function. Between the reveal and here the old entries sit around
+   * harmlessly: the lobby draws its roster from `players`, and nothing on that
+   * screen reads an entry.
+   *
+   * A failed delete is not swallowed — it would mean somebody's previous round
+   * showing up in the next reveal, which is worse than the round not starting.
+   */
+  const stale = await getDocs(entriesRef(code));
+  await Promise.all(stale.docs.map(d => deleteDoc(d.ref)));
   return updateDoc(roomRef(code), {
     phase: 'loading', status: 'playing', loaded: {}, startAt: null,
     // Both cleared here rather than in nextRound, so a round started from the
@@ -219,8 +241,9 @@ export function setReady(code, uid, ready) {
  * somebody last round's words.
  */
 export async function nextRound(code, round) {
-  const existing = await getDocs(entriesRef(code));
-  await Promise.all(existing.docs.map(d => deleteDoc(d.ref)));
+  // NOTHING IS DELETED HERE. This function's whole job is to move the room out
+  // of the reveal; the old entries are cleared by beginRound, once nobody is
+  // looking at them. See the note there.
   await updateDoc(roomRef(code), {
     phase: 'lobby',
     status: 'waiting',
