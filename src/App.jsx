@@ -104,6 +104,7 @@ const WeeklyGolfGame = lazyRoute(() => import("./pages/games/dailyGolf/WeeklyGol
 const GolfTournamentGame = lazyRoute(() => import("./pages/games/dailyGolf/GolfTournamentGame"));
 const DailyRacerGame = lazyRoute(() => import("./pages/games/dailyRacer/DailyRacerGame"));
 const WordHuntGame = lazyRoute(() => import("./pages/games/wordHunt/WordHuntGame"));
+const WordHuntFriendsGame = lazyRoute(() => import("./pages/games/wordHunt/WordHuntFriendsGame"));
 const GrandPrixHostGame = lazyRoute(() => import("./pages/games/grandPrix/GrandPrixHostGame"));
 const GrandPrixJoinGame = lazyRoute(() => import("./pages/games/grandPrix/GrandPrixJoinGame"));
 const GrandPrixLobby = lazyRoute(() => import("./pages/games/grandPrix/GrandPrixLobby"));
@@ -303,6 +304,7 @@ export default function App() {
               on the route, because the route serves both modes. */}
           <Route element={<GameGate game="dailyWordHunt" />}>
             <Route path="/word-hunt" element={<WordHuntGame />} />
+            <Route path="/word-hunt/friends" element={<WordHuntFriendsGame />} />
           </Route>
 
           {/* Grand Prix — AI and joining are open to guests; hosting isn't */}

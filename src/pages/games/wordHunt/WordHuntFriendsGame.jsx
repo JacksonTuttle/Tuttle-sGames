@@ -1,0 +1,483 @@
+/**
+ * WordHuntFriendsGame — a room code, up to six people, one board, ninety
+ * seconds, and a reveal at the end.
+ *
+ * ── WHY THIS IS ITS OWN SCREEN AND NOT A THIRD MODE IN WordHuntGame ─────────
+ *
+ * WordHuntGame already has two modes and nine hundred lines, and almost none of
+ * what a room needs — a lobby, a start barrier, six people's submissions, a
+ * reveal that plays in phases — has anything to say to the daily board. Bolting
+ * a third mode on would have meant every `if (mode === …)` in that file growing
+ * a third arm, on the screen that owns the app's one ranked leaderboard.
+ *
+ * What the two DO share is the fiddly part — dragging a path across the grid —
+ * and that is shared properly, as useWordTrace. See the note in that file.
+ *
+ * ── THE START BARRIER ───────────────────────────────────────────────────────
+ *
+ * Reused from Grand Prix, where it was arrived at the hard way. The host must
+ * not write "go" when it taps Start: its own write echoes locally with zero
+ * delay while joiners see it a network round-trip later, so the host gets a
+ * real head start on a round where every second is a word. Instead everyone
+ * reports `loaded`, the host fires a go signal whose value is never compared to
+ * a clock, and each phone runs its own fixed countdown from the moment the
+ * signal ARRIVES. See wordHuntRoomStore.js.
+ */
+import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { auth } from '../../../firebase';
+import PlayerAvatar from '../../../components/PlayerAvatar';
+import ConfirmModal from '../../../components/ConfirmModal';
+import LoadingDots from '../../../components/LoadingDots';
+import { useWordTrace } from '../../../hooks/useWordTrace';
+import { setActiveGame, clearActiveGame } from '../../../utils/social/friends';
+import { playCardPlaceSound, playBJWinSound } from '../../../utils/sound';
+import {
+  GRID, MIN_WORD_LEN, WORD_HUNT_SECONDS, getRandomBoard, wordFromPath, scoreForWord,
+} from './utils/gameLogic';
+import { loadDictionary } from '../../../utils/daily/dailyWordHunt';
+import {
+  MAX_ROOM_PLAYERS, buildReveal, standings, readyToReveal,
+} from './utils/wordHuntRoom';
+import {
+  createRoom, joinRoom, listenRoom, listenEntries, markLoaded, fireGo, beginRound,
+  submitEntry, revealRoom, nextRound, closeRoom, leaveRoom, GO_FALLBACK_MS,
+} from './utils/wordHuntRoomStore';
+import '../dailyGolf/css/DailyGolf.css';
+import './css/WordHunt.css';
+import './css/WordHuntFriends.css';
+
+/** Countdown before a round, in seconds. Long enough to put a thumb down. */
+const COUNT_FROM = 3;
+/** How long each reveal step holds on screen. */
+const STEP_MS = { shared: 1400, player: 2200, winner: 1e9 };
+
+const JOIN_ERRORS = {
+  'no-room': 'No room with that code. Check the letters and try again.',
+  'in-progress': 'That round has already started. Ask them to deal you in on the next one.',
+  full: `That room is full — ${MAX_ROOM_PLAYERS} players is the limit.`,
+};
+
+export default function WordHuntFriendsGame() {
+  const navigate = useNavigate();
+  const user = auth.currentUser;
+  const myUid = user?.uid;
+  const myName = user?.displayName || 'Player';
+
+  const [code, setCode] = useState(null);
+  const [room, setRoom] = useState(null);
+  const [entries, setEntries] = useState([]);
+  const [joinCode, setJoinCode] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [confirmLeave, setConfirmLeave] = useState(false);
+
+  // ── ROUND STATE ───────────────────────────────────────────────────────────
+  const [count, setCount] = useState(null);      // 3, 2, 1 then null
+  const [secondsLeft, setSecondsLeft] = useState(WORD_HUNT_SECONDS);
+  const [found, setFound] = useState([]);
+  const [banner, setBanner] = useState(null);
+  const [stepIdx, setStepIdx] = useState(0);
+  const gridRef = useRef(null);
+  const dictRef = useRef(null);
+  const foundRef = useRef([]);
+  const submittedRef = useRef(false);
+  const goSeenRef = useRef(false);
+  const timersRef = useRef([]);
+
+  const isHost = room?.hostUid === myUid;
+  const players = useMemo(() => room?.players || [], [room]);
+  // The seed is pulled out first so the memo depends on a plain string rather
+  // than on an optional chain into a changing object — the React compiler
+  // refuses to preserve the second shape ("existing memoization could not be
+  // preserved"), and an un-memoised board here would re-shake the dice on
+  // every snapshot, which is every keystroke of somebody else's round.
+  const boardSeed = room?.boardSeed ?? null;
+  const board = useMemo(
+    () => (boardSeed ? getRandomBoard(() => boardSeed) : null),
+    [boardSeed],
+  );
+
+  useEffect(() => { loadDictionary().then(s => { dictRef.current = s; }).catch(() => {}); }, []);
+  useEffect(() => () => timersRef.current.forEach(clearTimeout), []);
+
+  useEffect(() => {
+    if (!code) return undefined;
+    const a = listenRoom(code, (data) => {
+      if (!data) { setRoom(null); setCode(null); setError('The host closed the room.'); return; }
+      setRoom(data);
+    });
+    const b = listenEntries(code, setEntries);
+    return () => { a(); b(); };
+  }, [code]);
+
+  useEffect(() => {
+    if (!myUid || !code) return undefined;
+    setActiveGame(myUid, { game: 'wordHunt', roomCode: code, status: 'friends' });
+    return () => clearActiveGame(myUid);
+  }, [myUid, code]);
+
+  // ── HOST / JOIN ───────────────────────────────────────────────────────────
+  const handleHost = async () => {
+    if (!myUid) return;
+    setBusy(true); setError('');
+    try { setCode(await createRoom(myUid, myName)); }
+    catch { setError('Could not open a room. Check your connection.'); }
+    setBusy(false);
+  };
+
+  const handleJoin = async () => {
+    const c = joinCode.trim().toUpperCase();
+    if (c.length !== 6 || !myUid) return;
+    setBusy(true); setError('');
+    try {
+      const r = await joinRoom(c, myUid, myName);
+      if (r.ok) setCode(c);
+      else setError(JOIN_ERRORS[r.reason] || 'Could not join that room.');
+    } catch { setError('Could not join. Check your connection.'); }
+    setBusy(false);
+  };
+
+  // ── THE BARRIER, THEN THE COUNTDOWN ───────────────────────────────────────
+  //
+  // Everyone reports loaded once their board exists; the host fires go when
+  // they all have, or when the fallback window closes so one stuck phone
+  // cannot hold the room forever.
+  useEffect(() => {
+    if (room?.phase !== 'loading' || !board || !myUid || !code) return;
+    markLoaded(code, myUid);
+  }, [room?.phase, board, myUid, code]);
+
+  useEffect(() => {
+    if (!isHost || room?.phase !== 'loading' || !code) return undefined;
+    const everyone = players.every(p => room?.loaded?.[p.uid]);
+    if (everyone) { fireGo(code); return undefined; }
+    const t = setTimeout(() => fireGo(code), GO_FALLBACK_MS);
+    return () => clearTimeout(t);
+  }, [isHost, room?.phase, room?.loaded, players, code]);
+
+  // The go signal ARRIVING is the start gun — never its value, which is only a
+  // session tag. Comparing a host's wall clock to other phones' clocks is the
+  // bug this replaces.
+  useEffect(() => {
+    if (room?.phase !== 'playing' || goSeenRef.current) return;
+    goSeenRef.current = true;
+    submittedRef.current = false;
+    foundRef.current = [];
+    let n = COUNT_FROM;
+    // EVERY setState here is deferred by a tick. Doing them synchronously in
+    // the effect body cascades renders — the lint rule says so, and this
+    // particular effect fires on the exact frame the go signal lands, which is
+    // the one moment in the round where a stutter is expensive.
+    const open = () => { setFound([]); setStepIdx(0); setSecondsLeft(WORD_HUNT_SECONDS); setCount(n); };
+    timersRef.current.push(setTimeout(open, 0));
+    const tick = () => {
+      n -= 1;
+      if (n > 0) { setCount(n); timersRef.current.push(setTimeout(tick, 1000)); return; }
+      setCount(null);
+      const endsAt = Date.now() + WORD_HUNT_SECONDS * 1000;
+      const beat = () => {
+        const left = Math.max(0, Math.round((endsAt - Date.now()) / 1000));
+        setSecondsLeft(left);
+        if (left > 0) { timersRef.current.push(setTimeout(beat, 250)); return; }
+        if (!submittedRef.current) {
+          submittedRef.current = true;
+          submitEntry(code, myUid, myName, foundRef.current.map(f => f.word), room?.round)
+            .catch(() => {});
+        }
+      };
+      beat();
+    };
+    timersRef.current.push(setTimeout(tick, 1000));
+  }, [room?.phase, code, myUid, myName, room?.round]);
+
+  useEffect(() => { if (room?.phase === 'lobby') goSeenRef.current = false; }, [room?.phase]);
+
+  // Host decides when the reveal starts: everybody in, or the grace expired.
+  useEffect(() => {
+    if (!isHost || room?.phase !== 'playing' || secondsLeft > 0 || !code) return undefined;
+    const check = () => {
+      if (readyToReveal({ players, entries, endedAt: Date.now() - 1, now: Date.now() })) revealRoom(code);
+    };
+    const done = new Set(entries.filter(e => e.done).map(e => e.uid));
+    if (players.every(p => done.has(p.uid))) { revealRoom(code); return undefined; }
+    const t = setTimeout(check, 6000);
+    return () => clearTimeout(t);
+  }, [isHost, room?.phase, secondsLeft, entries, players, code]);
+
+  // ── PLAYING ───────────────────────────────────────────────────────────────
+  const playing = room?.phase === 'playing' && count === null && secondsLeft > 0;
+
+  const onWord = useCallback((p) => {
+    if (!board) return;
+    const word = wordFromPath(board, p);
+    if (word.length < MIN_WORD_LEN) return;
+    if (foundRef.current.some(f => f.word === word)) {
+      setBanner({ text: 'Already found!', kind: 'dup', id: Date.now() }); return;
+    }
+    if (!dictRef.current?.has(word.toLowerCase())) {
+      setBanner({ text: `${word} — not a word`, kind: 'bad', id: Date.now() }); return;
+    }
+    const next = [...foundRef.current, { word, points: scoreForWord(word) }];
+    foundRef.current = next;
+    setFound(next);
+    setBanner({ text: `${word} +${scoreForWord(word)}`, kind: 'good', id: Date.now() });
+  }, [board]);
+
+  const { path, handlers } = useWordTrace({
+    gridRef, active: playing, onWord, onTouch: playCardPlaceSound,
+  });
+
+  // ── THE REVEAL ────────────────────────────────────────────────────────────
+  const steps = useMemo(
+    () => (room?.phase === 'reveal' ? buildReveal(entries) : []),
+    [room?.phase, entries],
+  );
+  const table = useMemo(() => standings(entries), [entries]);
+  const nameOf = useCallback(
+    (uid) => players.find(p => p.uid === uid)?.name || 'Player', [players],
+  );
+
+  useEffect(() => {
+    if (room?.phase !== 'reveal' || !steps.length) return undefined;
+    if (stepIdx >= steps.length - 1) return undefined;
+    const t = setTimeout(() => setStepIdx(i => i + 1), STEP_MS[steps[stepIdx]?.kind] ?? 1500);
+    return () => clearTimeout(t);
+  }, [room?.phase, steps, stepIdx]);
+
+  useEffect(() => {
+    if (room?.phase === 'reveal' && steps.length && stepIdx === steps.length - 1) playBJWinSound();
+  }, [room?.phase, steps.length, stepIdx]);
+
+  // ── SCREENS ───────────────────────────────────────────────────────────────
+  if (!code) {
+    return (
+      <div className="dg-screen wh-friends">
+        <div className="dg-header">
+          <button aria-label="Back" className="dg-back-btn" onClick={() => navigate('/games')}>&#8592;</button>
+          <h2>Play with Friends</h2>
+        </div>
+        <div className="dg-scroll">
+          <div className="dg-result-card">
+            <div className="dg-result-title">Start a room</div>
+            <p className="wh-friends-note">
+              Up to {MAX_ROOM_PLAYERS} of you, the same board, {WORD_HUNT_SECONDS} seconds.
+              Everyone starts together.
+            </p>
+            <button className="dg-btn primary" disabled={busy} onClick={handleHost}>
+              Host a room
+            </button>
+          </div>
+          <div className="dg-result-card">
+            <div className="dg-result-title">Join a room</div>
+            <input
+              className="wh-friends-code" value={joinCode} maxLength={6}
+              placeholder="ROOM CODE" autoCapitalize="characters" autoCorrect="off"
+              onChange={e => setJoinCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))}
+            />
+            <button className="dg-btn" disabled={busy || joinCode.length !== 6} onClick={handleJoin}>
+              Join
+            </button>
+          </div>
+          {error && <div className="golf-error">{error}</div>}
+        </div>
+      </div>
+    );
+  }
+
+  const roster = (
+    <div className="wh-friends-roster">
+      {players.map(p => (
+        <div key={p.uid} className="wh-friends-player">
+          <PlayerAvatar uid={p.uid} name={p.name} />
+          <span className="wh-friends-name">{p.name}</span>
+          {p.uid === room?.hostUid && <span className="wh-friends-host">HOST</span>}
+        </div>
+      ))}
+    </div>
+  );
+
+  if (room?.phase === 'lobby' || room?.phase === 'loading') {
+    return (
+      <div className="dg-screen wh-friends">
+        <div className="dg-header">
+          <button aria-label="Back" className="dg-back-btn" onClick={() => setConfirmLeave(true)}>&#8592;</button>
+          <h2>Room {room.code}</h2>
+        </div>
+        <div className="dg-scroll">
+          <div className="dg-result-card">
+            <div className="dg-result-title">Room code</div>
+            <div className="wh-friends-bigcode">{room.code}</div>
+            <p className="wh-friends-note">
+              Read that out. {players.length} of {MAX_ROOM_PLAYERS} in
+              {room.round > 1 ? ` · round ${room.round}` : ''}
+            </p>
+          </div>
+          <div className="dg-result-card">
+            <div className="dg-result-title">Players</div>
+            {roster}
+          </div>
+          {isHost ? (
+            <button
+              className="dg-btn primary" disabled={players.length < 2 || room.phase === 'loading'}
+              onClick={() => beginRound(code)}
+            >
+              {room.phase === 'loading' ? 'Starting'
+                : players.length < 2 ? 'Waiting for one more…' : 'Start the round'}
+            </button>
+          ) : (
+            <p className="wh-friends-note"><LoadingDots label="Waiting for the host to start" /></p>
+          )}
+        </div>
+        {confirmLeave && (
+          <ConfirmModal
+            title={isHost ? 'Close the room?' : 'Leave the room?'}
+            message={isHost
+              ? 'This ends it for everybody in the room.'
+              : 'You can rejoin with the code while they are still in the lobby.'}
+            actions={[
+              {
+                label: isHost ? 'Close it' : 'Leave',
+                className: 'golf-btn danger',
+                onClick: async () => { await leaveRoom(code, myUid, isHost); navigate('/games'); },
+              },
+              { label: 'Stay', onClick: () => setConfirmLeave(false) },
+            ]}
+          />
+        )}
+      </div>
+    );
+  }
+
+  if (room?.phase === 'playing') {
+    return (
+      <div className="dg-screen wh-friends">
+        <div className="wh-hud">
+          <div className="wh-hud-stat">
+            <span className="wh-hud-label">Time</span>
+            <span className="wh-hud-value">{secondsLeft}</span>
+          </div>
+          <div className="wh-hud-stat">
+            <span className="wh-hud-label">Words</span>
+            <span className="wh-hud-value">{found.length}</span>
+          </div>
+          <div className="wh-hud-stat">
+            <span className="wh-hud-label">Room</span>
+            <span className="wh-hud-value">{room.code}</span>
+          </div>
+        </div>
+        <div className="wh-banner-area">
+          {banner && <div key={banner.id} className={`wh-banner ${banner.kind}`}>{banner.text}</div>}
+        </div>
+        {count !== null ? (
+          <div className="wh-friends-count">{count}</div>
+        ) : (
+          <div className="wh-grid" ref={gridRef} {...handlers}>
+            {(board || []).map((letter, i) => (
+              <div key={i} className={`wh-tile${path.includes(i) ? ' selected' : ''}`}>{letter}</div>
+            ))}
+          </div>
+        )}
+        <div className="wh-found-strip">
+          {found.slice(-6).reverse().map(f => (
+            <span key={f.word} className="wh-found-chip">{f.word}</span>
+          ))}
+        </div>
+        {secondsLeft === 0 && (
+          <p className="wh-friends-note"><LoadingDots label="Time. Waiting for everyone else" /></p>
+        )}
+      </div>
+    );
+  }
+
+  if (room?.phase === 'reveal') {
+    const step = steps[stepIdx];
+    const atEnd = stepIdx >= steps.length - 1;
+    return (
+      <div className="dg-screen wh-friends">
+        <div className="dg-header"><h2>Round {room.round}</h2></div>
+        <div className="dg-scroll">
+          <div className="wh-reveal-stage">
+            {step?.kind === 'shared' && (
+              <>
+                <div className="wh-reveal-label">Everyone found</div>
+                <div className="wh-reveal-word">{step.word}</div>
+                <div className="wh-reveal-finders">
+                  {step.finders.map(uid => (
+                    <div key={uid} className="wh-friends-player">
+                      <PlayerAvatar uid={uid} name={nameOf(uid)} />
+                      <span className="wh-friends-name">{nameOf(uid)}</span>
+                    </div>
+                  ))}
+                </div>
+                <div className="wh-reveal-points">+{step.points} each</div>
+              </>
+            )}
+            {step?.kind === 'player' && (
+              <>
+                <div className="wh-reveal-label">Only {nameOf(step.uid)} found</div>
+                {step.words.length ? (
+                  <div className="wh-reveal-list">
+                    {step.words.map(w => (
+                      <span key={w.word} className="wh-found-chip big">{w.word} +{w.points}</span>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="wh-reveal-word small">nothing nobody else had</div>
+                )}
+              </>
+            )}
+            {step?.kind === 'winner' && (
+              <>
+                <div className="wh-reveal-label">
+                  {step.tied.length > 1 ? 'It is a tie' : 'Winner'}
+                </div>
+                <div className="wh-reveal-word">
+                  {step.tied.map(nameOf).join(' & ')}
+                </div>
+                <div className="wh-reveal-points">{step.score} points</div>
+              </>
+            )}
+          </div>
+
+          {atEnd && (
+            <>
+              <div className="dg-result-card">
+                <div className="dg-result-title">Final</div>
+                {table.map((r, i) => (
+                  <div key={r.uid} className="wh-friends-row">
+                    <span className="wh-friends-rank">{i + 1}</span>
+                    <PlayerAvatar uid={r.uid} name={nameOf(r.uid)} />
+                    <span className="wh-friends-name">{nameOf(r.uid)}</span>
+                    <span className="wh-friends-score">{r.score}</span>
+                  </div>
+                ))}
+              </div>
+              {isHost ? (
+                <>
+                  <button className="dg-btn primary" onClick={() => nextRound(code, room.round)}>
+                    Play again
+                  </button>
+                  <button
+                    className="dg-btn"
+                    onClick={async () => { await closeRoom(code); navigate('/games'); }}
+                  >
+                    Finish up
+                  </button>
+                </>
+              ) : (
+                <p className="wh-friends-note"><LoadingDots label="Waiting to see if the host deals another" /></p>
+              )}
+            </>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="dg-screen wh-friends">
+      <div className="dg-scroll"><p className="wh-friends-note"><LoadingDots label="Opening the room" /></p></div>
+    </div>
+  );
+}

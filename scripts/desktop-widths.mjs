@@ -89,6 +89,10 @@ const SCREENS = [
   // survivable while every row held short labels; adding a fourth AI level
   // called "Verstappen" is the kind of change that only shows up here.
   { id: 'grand-prix', route: '/grand-prix/ai', settle: 25000 },
+  // The Word Hunt friends room's entry screen — host or join. Its lobby and
+  // reveal need a real room and cannot be reached from here, but this at least
+  // means the mode's first screen is rendered by something other than a person.
+  { id: 'wh-friends', route: '/word-hunt/friends', settle: 25000 },
 ];
 
 const todo = wanted.length ? SCREENS.filter(s => wanted.includes(s.id)) : SCREENS;

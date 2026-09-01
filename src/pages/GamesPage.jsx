@@ -505,16 +505,30 @@ export default function GamesPage({ onOpenSettings }) {
           <div
             className="game-expand"
             style={{
-              maxHeight: whOpen ? "300px" : "0px",
+              maxHeight: whOpen ? "400px" : "0px",
               opacity: whOpen ? 1 : 0,
               padding: whOpen ? "15px 0" : "0",
               pointerEvents: whOpen ? "auto" : "none",
             }}
           >
             {/* Not gated on "daily": Word Hunt's Play for Fun mode is open to
-                guests, and the screen locks the daily board itself. */}
+                guests, and the screen locks the daily board itself.
+
+                THREE BUTTONS, AND THE FIRST ONE SAYS WHICH GAME IT IS. It used
+                to say just "Play", which was fine while there was one thing to
+                play and became a guess the moment there were three — the daily
+                board is the ranked one and the only one you get a single
+                attempt at, so it says so. Play for Fun moved off the game
+                screen and up here beside it, because a mode you reach by
+                opening a different mode first is a mode people do not find. */}
             <button className="game-btn" onClick={() => navigate("/word-hunt")}>
-              Play
+              Play Daily
+            </button>
+            <button className="game-btn" onClick={() => navigate("/word-hunt?mode=fun")}>
+              Play for Fun
+            </button>
+            <button className="game-btn" onClick={() => navigate("/word-hunt/friends")}>
+              Play with Friends
             </button>
           </div>
         </div>

@@ -1,0 +1,160 @@
+/* WordHuntFriends.css — the room screens.
+ *
+ * Only what the friends mode adds. The board, the tiles, the HUD and the found
+ * chips are Word Hunt's own and come from WordHunt.css unchanged, which is the
+ * point: the round should look and feel exactly like the game people already
+ * know, and the only new furniture is the room around it. */
+
+.wh-friends-note {
+  font-size: 0.88rem;
+  color: rgba(255, 255, 255, 0.65);
+  line-height: 1.5;
+  margin: 0 0 12px;
+}
+
+/* The code is read ALOUD across a room, so it is set big, spaced and in the
+   display face — the failure mode is somebody mishearing B for D, not somebody
+   failing to see it. */
+.wh-friends-bigcode {
+  font-family: var(--font-display);
+  font-size: 2.4rem;
+  font-weight: 800;
+  letter-spacing: 0.28em;
+  text-align: center;
+  color: var(--gold-bright);
+  padding: 6px 0 10px;
+  /* The trailing letter-spacing pushes the block off-centre; this puts it back. */
+  text-indent: 0.28em;
+}
+
+.wh-friends-code {
+  width: 100%;
+  padding: 14px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(0, 0, 0, 0.25);
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-size: 1.4rem;
+  font-weight: 800;
+  letter-spacing: 0.2em;
+  text-align: center;
+  text-transform: uppercase;
+  margin-bottom: 12px;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.wh-friends-roster {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.wh-friends-player {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  min-width: 68px;
+}
+
+.wh-friends-name {
+  font-size: 0.78rem;
+  font-weight: 700;
+  max-width: 78px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wh-friends-host {
+  font-size: 0.58rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: var(--gold-bright);
+}
+
+.wh-friends-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+}
+.wh-friends-row:last-child { border-bottom: none; }
+.wh-friends-rank { width: 20px; font-weight: 800; opacity: 0.6; }
+.wh-friends-score {
+  margin-left: auto;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: var(--gold-bright);
+}
+
+/* The 3-2-1. Sized to the board it replaces so the grid does not jump into
+   place when it clears. */
+.wh-friends-count {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  aspect-ratio: 1;
+  font-family: var(--font-display);
+  font-size: 5rem;
+  font-weight: 800;
+  color: var(--gold-bright);
+}
+
+/* ── THE REVEAL ────────────────────────────────────────────────────────────
+   A fixed-height stage, because the steps are different heights and a stage
+   that resized between them would bounce the standings table underneath it up
+   and down for the whole sequence. */
+.wh-reveal-stage {
+  min-height: 240px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 18px 12px;
+  text-align: center;
+}
+
+.wh-reveal-label {
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.55);
+}
+
+.wh-reveal-word {
+  font-family: var(--font-display);
+  font-size: 2.1rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: var(--ink);
+  animation: wh-reveal-pop 0.28s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.wh-reveal-word.small { font-size: 1.1rem; opacity: 0.6; }
+
+.wh-reveal-points {
+  font-weight: 800;
+  color: var(--gold-bright);
+}
+
+.wh-reveal-finders,
+.wh-reveal-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: center;
+}
+
+@keyframes wh-reveal-pop {
+  from { transform: scale(0.82); opacity: 0; }
+  to   { transform: scale(1); opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wh-reveal-word { animation: none; }
+}

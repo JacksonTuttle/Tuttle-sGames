@@ -1,0 +1,206 @@
+/**
+ * wordHuntRoomStore.js — the Firestore wiring for a Word Hunt friends room.
+ *
+ * The rules of the room live in wordHuntRoom.js and are pure. This file is the
+ * plumbing: create, join, listen, submit, next round, close.
+ *
+ * ── THE ROOM CARRIES A SEED, NOT A BOARD ────────────────────────────────────
+ *
+ * Word Hunt boards are derived from a seed string — getRandomBoard(() => seed)
+ * shakes the same sixteen dice the same way every time. So "everyone gets the
+ * same board" is one short field rather than sixteen letters, and it is
+ * impossible for a client to render a board that disagrees with anybody
+ * else's: there is only one input and they all have it.
+ *
+ * ── NO COINS. AT ALL. ───────────────────────────────────────────────────────
+ *
+ * The daily board and Play for Fun both pay, within caps. A friends room pays
+ * NOTHING, and that is a decision rather than an omission.
+ *
+ * A room is six people who chose each other, playing rounds back to back with a
+ * Play Again button. Any per-round payout there is a faucet whose rate is set
+ * by how fast a family can tap, and the honest ways to bound it — a daily cap
+ * shared with Play for Fun, a per-room ledger — are all more machinery than a
+ * private game between cousins is worth. This repo's rule is that every payout
+ * gets a bound, not a check; the cheapest correct bound available here is zero,
+ * and it costs the mode nothing, because the thing people want out of it is the
+ * reveal and the bragging.
+ *
+ * It is also why this whole feature needed no change to users/{uid}, which sits
+ * at Firestore's 1000-expression rule budget.
+ */
+import {
+  doc, collection, setDoc, updateDoc, deleteDoc, onSnapshot, getDoc, getDocs,
+  serverTimestamp, deleteField,
+} from 'firebase/firestore';
+import { db } from '../../../../firebase';
+import { MAX_ROOM_PLAYERS } from './wordHuntRoom';
+
+const ROOMS = 'wordHuntRooms';
+
+/** Same alphabet the other room games use — no O/0, no I/1. */
+export function generateRoomCode() {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  return Array.from({ length: 6 }, () => chars[Math.floor(Math.random() * chars.length)]).join('');
+}
+
+/** A fresh board seed. Any string will do; this one is unguessable and short. */
+export function newBoardSeed() {
+  return `${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+}
+
+export function roomRef(code) { return doc(db, ROOMS, code); }
+export function entriesRef(code) { return collection(db, ROOMS, code, 'entries'); }
+
+/**
+ * Open a room and put the host in it.
+ *
+ * NO PHOTO on the player entry, deliberately, and the same everywhere below.
+ * Lobbies render <PlayerAvatar uid=…/> and look the moderated picture up from
+ * users/{uid}, which another player cannot write. Denormalising a name and a
+ * face into a room document is exactly the shape that let a message be posted
+ * under somebody else's identity, and it was removed from every other
+ * collection in this app for that reason.
+ */
+export async function createRoom(uid, name) {
+  const code = generateRoomCode();
+  await setDoc(roomRef(code), {
+    code,
+    hostUid: uid,
+    phase: 'lobby',
+    players: [{ uid, name }],
+    round: 1,
+    boardSeed: newBoardSeed(),
+    startAt: null,
+    loaded: {},
+    createdAt: serverTimestamp(),
+  });
+  return code;
+}
+
+/**
+ * Join by code.
+ *
+ * Returns a reason rather than throwing, because every one of these is a thing
+ * a person can reasonably do — mistype a code, arrive after the round started,
+ * be the seventh — and each deserves its own sentence on screen rather than
+ * "something went wrong".
+ */
+export async function joinRoom(code, uid, name) {
+  const snap = await getDoc(roomRef(code));
+  if (!snap.exists()) return { ok: false, reason: 'no-room' };
+  const data = snap.data();
+  if (data.players?.some(p => p.uid === uid)) return { ok: true, rejoined: true };
+  if (data.phase !== 'lobby') return { ok: false, reason: 'in-progress' };
+  if ((data.players?.length || 0) >= MAX_ROOM_PLAYERS) return { ok: false, reason: 'full' };
+  await updateDoc(roomRef(code), { players: [...(data.players || []), { uid, name }] });
+  return { ok: true };
+}
+
+export function listenRoom(code, cb) {
+  return onSnapshot(roomRef(code), (snap) => cb(snap.exists() ? snap.data() : null));
+}
+
+export function listenEntries(code, cb) {
+  return onSnapshot(entriesRef(code), (snap) => cb(snap.docs.map(d => d.data())));
+}
+
+/**
+ * ── THE START BARRIER ───────────────────────────────────────────────────────
+ *
+ * Lifted wholesale from GrandPrixRace, where it was arrived at the hard way,
+ * and the reason is worth repeating because Word Hunt would have reproduced the
+ * bug exactly:
+ *
+ * If the host writes the go time when it taps Start, its OWN write echoes
+ * locally with zero delay while every joiner sees it a full network round-trip
+ * later — so the host gets a real head start on a 90-second round where every
+ * second is a word. And comparing a host's wall clock against other phones'
+ * clocks is worse, because the skew is arbitrary.
+ *
+ * So: everyone reports `loaded` once their board is on screen; the host waits
+ * for all of them (or for the fallback window); the host writes a go signal
+ * whose VALUE is only a session tag, never compared to a clock; and each phone
+ * runs its own fixed countdown from the moment the signal ARRIVES.
+ */
+export const GO_FALLBACK_MS = 6000;
+
+export function markLoaded(code, uid) {
+  return updateDoc(roomRef(code), { [`loaded.${uid}`]: true }).catch(() => {});
+}
+
+export function fireGo(code) {
+  return updateDoc(roomRef(code), { phase: 'playing', startAt: Date.now() }).catch(() => {});
+}
+
+/** Host: move the lobby into the loading barrier for this round. */
+export function beginRound(code) {
+  return updateDoc(roomRef(code), { phase: 'loading', loaded: {}, startAt: null });
+}
+
+/**
+ * Submit this player's words.
+ *
+ * Written to their OWN document under entries/{uid} — one writer each. Six
+ * people submitting at the same instant on one contended document is exactly
+ * the write-throughput problem that made Grand Prix "super laggy, jumping
+ * around everywhere" before it was split the same way, and a straggler's late
+ * write here cannot clobber anybody else's round.
+ */
+export function submitEntry(code, uid, name, words, round) {
+  return setDoc(doc(entriesRef(code), uid), {
+    uid, name, round, words: words || [], done: true, at: Date.now(),
+  });
+}
+
+/** Host: everybody has submitted (or the grace ran out) — show the reveal. */
+export function revealRoom(code) {
+  return updateDoc(roomRef(code), { phase: 'reveal', endedAt: Date.now() }).catch(() => {});
+}
+
+/**
+ * Host: another round, same room, same people, new board.
+ *
+ * The old entries are DELETED rather than kept under a round number. A room is
+ * a sitting, not a season — nothing in the mode ever looks back at round three
+ * once round four starts — and leaving them would mean every reveal had to
+ * filter by round, which is a filter that will one day be forgotten and show
+ * somebody last round's words.
+ */
+export async function nextRound(code, round) {
+  const existing = await getDocs(entriesRef(code));
+  await Promise.all(existing.docs.map(d => deleteDoc(d.ref)));
+  await updateDoc(roomRef(code), {
+    phase: 'lobby',
+    round: (round || 1) + 1,
+    boardSeed: newBoardSeed(),
+    startAt: null,
+    loaded: {},
+    endedAt: deleteField(),
+  });
+}
+
+/** Host: close the room for everybody. */
+export async function closeRoom(code) {
+  const existing = await getDocs(entriesRef(code)).catch(() => ({ docs: [] }));
+  await Promise.all(existing.docs.map(d => deleteDoc(d.ref).catch(() => {})));
+  await deleteDoc(roomRef(code)).catch(() => {});
+}
+
+/**
+ * A player leaves.
+ *
+ * If the host leaves, the room CLOSES rather than migrating to somebody else.
+ * Golf and Grand Prix both migrate, because those are long games and losing one
+ * to a host's flat battery is a real loss. A Word Hunt round is ninety seconds:
+ * by the time a migration settled, the round it was rescuing would be over, and
+ * "the host left, start a new one" is a sentence everybody understands.
+ */
+export async function leaveRoom(code, uid, isHost) {
+  if (isHost) return closeRoom(code);
+  const snap = await getDoc(roomRef(code));
+  if (!snap.exists()) return undefined;
+  const players = (snap.data().players || []).filter(p => p.uid !== uid);
+  await deleteDoc(doc(entriesRef(code), uid)).catch(() => {});
+  return updateDoc(roomRef(code), { players, [`loaded.${uid}`]: deleteField() });
+}

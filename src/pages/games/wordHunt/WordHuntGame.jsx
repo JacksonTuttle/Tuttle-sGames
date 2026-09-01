@@ -36,7 +36,7 @@
  * confirm is open, which is why the modal shows it counting down.
  */
 import { useState, useRef, useEffect, useCallback } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { auth } from '../../../firebase';
 import RulesButton from '../../../components/RulesButton';
 import WordHuntTutorial from './WordHuntTutorial';
@@ -144,6 +144,7 @@ function WordHuntRules() {
 
 export default function WordHuntGame() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const user = auth.currentUser;
   const admin = isAdmin(user);
   // A guest gets Play for Fun and nothing else here: the daily board writes a
@@ -403,6 +404,35 @@ export default function WordHuntGame() {
       }).catch(() => {});
     }
   };
+
+  /**
+   * ?mode=fun starts a for-fun round straight away.
+   *
+   * The games menu now links to the three Word Hunt modes separately, and a
+   * button that says "Play for Fun" landing you on the daily board's start
+   * screen — where Play for Fun is a card further down — is a button that lied.
+   * Waits for the dictionary, because startGame refuses without one and a
+   * silent no-op would look like the button doing nothing at all.
+   *
+   * DECLARED BELOW startGame ON PURPOSE. It was above, and eslint caught it:
+   * "Cannot access variable before it is declared". That is the same fault
+   * that took the whole racing screen down once — a useCallback listing a
+   * const declared further down, valid syntax, green build, blank page — and
+   * the only reason it did not ship twice is that the rule now runs.
+   */
+  const autoFunRef = useRef(false);
+  useEffect(() => {
+    if (autoFunRef.current || dictStatus !== 'ready') return;
+    if (searchParams.get('mode') !== 'fun') return;
+    if (bootState !== 'menu') return;
+    autoFunRef.current = true;
+    // Deferred a tick rather than called straight out of the effect. startGame
+    // sets six pieces of state, and doing that synchronously inside an effect
+    // cascades renders — which the lint rule says and which on a slow phone is
+    // a visible stutter between tapping the button and the board appearing.
+    const t = setTimeout(() => startGame('fun'), 0);
+    return () => clearTimeout(t);
+  });
 
   // ── PATH INPUT (pointer events + rect math) ───────────────────────────────
   const cellAt = (clientX, clientY) => {

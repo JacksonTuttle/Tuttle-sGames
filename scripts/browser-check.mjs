@@ -75,7 +75,7 @@ const SCREENS = [
   // Friends is the screen both reports were about, and it is a TAB rather than
   // a URL — reached by tapping the bottom nav on /home.
   {
-    id: 'friends', route: '/home', go: 'Friends', settle: 30000,
+    id: 'friends', route: '/home', go: '=Friends', settle: 30000,
     sentinels: [
       // .golf-info lives in Golf.css and is the friends list's empty state.
       // Bug one: unstyled, it has no border at all.

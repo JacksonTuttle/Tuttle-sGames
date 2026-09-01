@@ -97,9 +97,26 @@
   /** Presses the next wanted button if it is on screen. True when all are done. */
   function pressed(d) {
     while (clickIndex < clicks.length) {
-      const want = clicks[clickIndex].toLowerCase();
-      const btn = [...d.querySelectorAll('button')].find(
-        b => (b.textContent || '').toLowerCase().includes(want) && !b.disabled);
+      // A leading '=' asks for the WHOLE label rather than a substring.
+      //
+      // Substring matching is what these harnesses have always done, and it
+      // broke the moment the games menu grew a button called "Play with
+      // Friends": the Friends TAB is reached by clicking "Friends", and the
+      // new button matched first, so the check silently measured the Word Hunt
+      // room instead and reported the Friends tab as missing its stylesheet.
+      // A checker that lands on the wrong screen and says so in the language
+      // of a CSS failure is worse than one that does not run.
+      const raw = clicks[clickIndex];
+      const exact = raw.startsWith('=');
+      const want = (exact ? raw.slice(1) : raw).toLowerCase();
+      const wantKey = want.replace(/[^a-z0-9]/g, '');
+      const btn = [...d.querySelectorAll('button')].find((b) => {
+        // Letters and digits only, so the nav's "👥 Friends" still matches
+          // "=Friends" while "Play with Friends" does not.
+          const t = (b.textContent || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+        const rawText = (b.textContent || '').toLowerCase();
+          return (exact ? t === wantKey : rawText.includes(want)) && !b.disabled;
+      });
       if (!btn) return false;          // not there yet — try again next tick
       btn.click();
       clickIndex += 1;
