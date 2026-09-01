@@ -92,23 +92,21 @@ export async function createRoom(uid, name) {
 }
 
 /**
- * Join by code.
+ * ── THERE IS NO joinRoom HERE, ON PURPOSE ───────────────────────────────────
  *
- * Returns a reason rather than throwing, because every one of these is a thing
- * a person can reasonably do — mistype a code, arrive after the round started,
- * be the seventh — and each deserves its own sentence on screen rather than
- * "something went wrong".
+ * There was one, behind a ROOM CODE box on the friends screen. Both are gone.
+ *
+ * Joining is the shared joinRoomByCode in utils/social/joinRoom, reached from
+ * Join a Game on the home screen, which searches every collection in GAME_INFO
+ * at once. That is the whole point of it: a friend saying "join my game, code
+ * ABC123" should not require you to know which game, and a per-game door meant
+ * picking wrong just said "Room not found" when the code was fine.
+ *
+ * It works on this collection because the room document carries `status` and
+ * `maxHumanPlayers` (see createRoom) and Word Hunt is registered in GAME_INFO.
+ * Removing those, or unregistering the game, silently makes every code
+ * unjoinable — routesExist.test.js is the guard for the second.
  */
-export async function joinRoom(code, uid, name) {
-  const snap = await getDoc(roomRef(code));
-  if (!snap.exists()) return { ok: false, reason: 'no-room' };
-  const data = snap.data();
-  if (data.players?.some(p => p.uid === uid)) return { ok: true, rejoined: true };
-  if (data.phase !== 'lobby') return { ok: false, reason: 'in-progress' };
-  if ((data.players?.length || 0) >= MAX_ROOM_PLAYERS) return { ok: false, reason: 'full' };
-  await updateDoc(roomRef(code), { players: [...(data.players || []), { uid, name }] });
-  return { ok: true };
-}
 
 export function listenRoom(code, cb) {
   return onSnapshot(roomRef(code), (snap) => cb(snap.exists() ? snap.data() : null));

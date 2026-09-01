@@ -44,7 +44,7 @@ import {
   MAX_ROOM_PLAYERS, buildReveal, standings, readyToReveal, allReady, SUBMIT_GRACE_MS,
 } from './utils/wordHuntRoom';
 import {
-  createRoom, joinRoom, listenRoom, listenEntries, markLoaded, fireGo, beginRound,
+  createRoom, listenRoom, listenEntries, markLoaded, fireGo, beginRound,
   submitEntry, revealRoom, nextRound, closeRoom, leaveRoom, setReady, markRoundEnded,
   GO_FALLBACK_MS,
 } from './utils/wordHuntRoomStore';
@@ -56,12 +56,6 @@ import './css/WordHuntFriends.css';
 const COUNT_FROM = 3;
 /** How long each reveal step holds on screen. */
 const STEP_MS = { shared: 1400, player: 2200, winner: 1e9 };
-
-const JOIN_ERRORS = {
-  'no-room': 'No room with that code. Check the letters and try again.',
-  'in-progress': 'That round has already started. Ask them to deal you in on the next one.',
-  full: `That room is full — ${MAX_ROOM_PLAYERS} players is the limit.`,
-};
 
 export default function WordHuntFriendsGame() {
   const navigate = useNavigate();
@@ -79,7 +73,6 @@ export default function WordHuntFriendsGame() {
   const [code, setCode] = useState(codeFromUrl ? codeFromUrl.toUpperCase() : null);
   const [room, setRoom] = useState(null);
   const [entries, setEntries] = useState([]);
-  const [joinCode, setJoinCode] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [confirmLeave, setConfirmLeave] = useState(false);
@@ -144,18 +137,6 @@ export default function WordHuntFriendsGame() {
     setBusy(true); setError('');
     try { setCode(await createRoom(myUid, myName)); }
     catch { setError('Could not open a room. Check your connection.'); }
-    setBusy(false);
-  };
-
-  const handleJoin = async () => {
-    const c = joinCode.trim().toUpperCase();
-    if (c.length !== 6 || !myUid) return;
-    setBusy(true); setError('');
-    try {
-      const r = await joinRoom(c, myUid, myName);
-      if (r.ok) setCode(c);
-      else setError(JOIN_ERRORS[r.reason] || 'Could not join that room.');
-    } catch { setError('Could not join. Check your connection.'); }
     setBusy(false);
   };
 
@@ -318,15 +299,26 @@ export default function WordHuntFriendsGame() {
               Host a room
             </button>
           </div>
+          {/* ── NO JOIN BOX HERE. ONE DOOR, ON THE HOME SCREEN. ─────────────
+              This screen used to have its own ROOM CODE field, which is the
+              exact arrangement the rest of the app moved away from: three
+              per-game join screens meant a friend saying "join my game, code
+              ABC123" left you picking the game yourself, and picking wrong just
+              said "Room not found" — the code was fine, the door was.
+
+              Word Hunt is registered in GAME_INFO now, so the home screen's
+              Join a Game finds a wordHuntRooms code on its own and lands the
+              player straight in this room's lobby. A second box here would put
+              back the thing that was removed, and would be the one place a
+              typo still said the room did not exist. */}
           <div className="dg-result-card">
-            <div className="dg-result-title">Join a room</div>
-            <input
-              className="wh-friends-code" value={joinCode} maxLength={6}
-              placeholder="ROOM CODE" autoCapitalize="characters" autoCorrect="off"
-              onChange={e => setJoinCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))}
-            />
-            <button className="dg-btn" disabled={busy || joinCode.length !== 6} onClick={handleJoin}>
-              Join
+            <div className="dg-result-title">Got a code?</div>
+            <p className="wh-friends-note">
+              Use <strong>Join a Game</strong> on the home screen — it finds the
+              room whichever game it belongs to, so you don't have to know.
+            </p>
+            <button className="dg-btn" onClick={() => navigate('/join-game')}>
+              Join a Game
             </button>
           </div>
           {error && <div className="golf-error">{error}</div>}

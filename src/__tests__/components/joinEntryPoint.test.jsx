@@ -28,6 +28,64 @@ describe('the Games page', () => {
   });
 });
 
+describe('no game screen keeps its own join box', () => {
+  /**
+   * The Games page is covered above; this is the other half of the same rule.
+   * A game SCREEN can re-add a per-game door without touching the Games page at
+   * all, which is exactly what Word Hunt's friends mode shipped with: a ROOM
+   * CODE field and a Join button, sitting beside Host a room.
+   *
+   * That is the arrangement the app deliberately moved away from. Three
+   * per-game join screens meant a friend saying "join my game, code ABC123"
+   * left you picking the game yourself, and picking wrong just said "Room not
+   * found" — the code was fine, the door was. Join a Game searches every
+   * collection in GAME_INFO at once so nobody has to know.
+   *
+   * Checked by walking the room games' own screens for the machinery a code box
+   * needs, rather than by listing files: a new room game that adds one has to
+   * fail this without anybody remembering to add it here.
+   */
+  function gameScreens(dir = 'src/pages/games', out = []) {
+    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+      const p = `${dir}/${e.name}`;
+      if (e.isDirectory()) gameScreens(p, out);
+      else if (/\.jsx$/.test(e.name)) out.push(p);
+    }
+    return out;
+  }
+
+  it('finds game screens to check, so the sweep is not over an empty list', () => {
+    expect(gameScreens().length).toBeGreaterThan(20);
+  });
+
+  it('has no room-code input on any game screen', () => {
+    // Every join now goes through /join-game, so no game screen should be
+    // collecting a code. Matched on the placeholder rather than a filename:
+    // a NEW room game adding one fails this without anybody remembering to
+    // list it here, which is the whole point.
+    const offenders = gameScreens().filter(f =>
+      /placeholder=["'{][^"'}]*[Cc][Oo][Dd][Ee]/.test(fs.readFileSync(f, 'utf8')));
+    expect(offenders, 'a per-game join box is back').toEqual([]);
+  });
+
+  it('has no game screen joining a room by itself', () => {
+    // The other half: a screen could read a code from a URL or a prop and call
+    // its own store's joinRoom. joinRoomByCode — the shared one — is fine and
+    // is what JoinAnyGame uses, so the pattern deliberately excludes it.
+    const offenders = gameScreens().filter((f) => {
+      const src = fs.readFileSync(f, 'utf8');
+      return /(?<!ByCode)\bjoinRoom\s*\(/.test(src.replace(/joinRoomByCode\s*\(/g, 'SHARED('));
+    });
+    expect(offenders, 'a game screen is joining rooms itself again').toEqual([]);
+  });
+
+  it('sends people holding a code to the shared join screen', () => {
+    const src = fs.readFileSync('src/pages/games/wordHunt/WordHuntFriendsGame.jsx', 'utf8');
+    expect(src, 'the friends screen no longer points anywhere for a code')
+      .toContain("navigate('/join-game')");
+  });
+});
+
 describe('the join route', () => {
   it('is registered and signed-in only', () => {
     expect(app).toContain('path="/join-game"');
