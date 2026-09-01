@@ -19,6 +19,7 @@ import WarfareTutorial from './WarfareTutorial';
 import TroopArt from './TroopArt';
 import BuildingArt from './BuildingArt';
 import StoredShelf from './StoredShelf';
+import { SelectedBuilding, UpgradeAction } from './SelectedBuilding';
 import WarfareTroops from './WarfareTroops';
 import WarfareLog from './WarfareLog';
 import { tourShown, markTourShown } from '../../../utils/tourSeen';
@@ -31,7 +32,7 @@ import {
   vaultNow, vaultCap, ratePerHour, placeCost,
   upgradeCost, placeBlockedReason, clampLevel, shieldMsLeft,
   CAMP_MAX, hqLevel, allowedCount, unlocksAt, upgradeBlockedReason, hqUnlockLines, HQ_TYPE,
-  tierName, nextTierAt, tierOf, bulkUpgradePlan,
+  tierOf, bulkUpgradePlan,
 } from '../../../utils/warfare/base';
 import {
   TROOPS, TROOP_IDS, armySpace, armyCost, armyBlockedReason,
@@ -82,58 +83,6 @@ function Screen({ children, coins, toast, onBack }) {
         {toast && <div className="tt-toast">{toast}</div>}
       </div>
     </div>
-  );
-}
-
-/**
- * WHAT IS SELECTED, and what it would cost to improve it.
- *
- * ONE COPY, USED TWICE. The edit bar has offered this since editing became its
- * own screen; the Base tab now offers it too, because tapping a tower to see
- * what it covers and then being told to go somewhere else to upgrade it is a
- * trip nobody was asking to make. Two copies of a button that spends coins is
- * two places for a price to drift from the one the store will actually charge,
- * which is the failure this app has already shipped once.
- *
- * DECLARED AT MODULE SCOPE, like Screen above and for the same reason: a
- * component defined inside a render is a new component TYPE every render, so
- * React throws the subtree away and builds it again — every animation restarts
- * and anything with focus loses it.
- */
-function SelectedBuilding({ sel }) {
-  const d = BUILDINGS[sel.type];
-  const lvl = clampLevel(sel.level);
-  return (
-    <span className="wf-edit-what">
-      <span className="wf-what-art">
-        <BuildingArt type={sel.type} targets={d.targets} tier={tierOf(lvl, sel.type)} />
-      </span>
-      <b>{d.name}</b>
-      {' '}lvl {lvl}
-      {' · '}<span style={{ opacity: 0.75 }}>{tierName(sel.level, sel.type)}</span>
-      {nextTierAt(sel.level, sel.type) && (
-        <span style={{ opacity: 0.6, fontSize: '0.68rem' }}>
-          {' '}· new look at {nextTierAt(sel.level, sel.type)}
-        </span>
-      )}
-    </span>
-  );
-}
-
-/** The upgrade itself, or the reason there is not one. */
-function UpgradeAction({ name, cost, blocked, busy, coins, onUpgrade }) {
-  if (blocked || cost === null) {
-    return (
-      <span style={{ opacity: 0.7, fontSize: '0.72rem' }}>
-        {blocked || 'Fully upgraded'}
-      </span>
-    );
-  }
-  return (
-    <button className="tt-btn" disabled={busy || coins < cost}
-      onClick={onUpgrade} title={`Upgrade ${name}`}>
-      Upgrade · {n(cost)} 🪙
-    </button>
   );
 }
 
@@ -247,10 +196,19 @@ export default function TurtleWarfareGame() {
    */
   const [searching, setSearching] = useState(false);
 
+  // The toast's own timer, cancelled on unmount. It used to be a bare
+  // setTimeout, so leaving the screen inside 2.6s left a timer that woke up and
+  // called setState on a component that was gone. In the app that is a leak
+  // nobody sees; in the suite it surfaced as "window is not defined" thrown
+  // from react-dom, attributed to whichever test file happened to be running
+  // when it fired rather than to this one.
+  const toastTimerRef = useRef(null);
   const say = useCallback((m) => {
     setToast(m);
-    setTimeout(() => setToast(t => (t === m ? null : t)), 2600);
+    clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = setTimeout(() => setToast(t => (t === m ? null : t)), 2600);
   }, []);
+  useEffect(() => () => clearTimeout(toastTimerRef.current), []);
 
   useEffect(() => {
     if (!uid) return undefined;

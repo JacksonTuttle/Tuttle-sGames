@@ -514,10 +514,20 @@ describe('upgrading from the base tab', () => {
     // Read off the source, because the failure is not visible in either
     // screen on its own: two upgrade buttons that quote prices from two
     // places agree right up until somebody edits one of them.
-    const jsx = fs.readFileSync('src/pages/games/warfare/TurtleWarfareGame.jsx', 'utf8');
+    //
+    // BOTH FILES, because the component moved. UpgradeAction and
+    // SelectedBuilding now live in SelectedBuilding.jsx — they are pure
+    // presentation and TurtleWarfareGame.jsx is the largest file in the repo —
+    // while the two USES stay in the game shell. Scanning only the shell made
+    // this fail with "expected 0", which is the right way for a guard to
+    // notice a move; counting across both is what keeps it honest afterwards,
+    // rather than pinning it to whichever file it happens to sit in today.
+    const shell = fs.readFileSync('src/pages/games/warfare/TurtleWarfareGame.jsx', 'utf8');
+    const parts = fs.readFileSync('src/pages/games/warfare/SelectedBuilding.jsx', 'utf8');
+    const jsx = shell + parts;
     expect([...jsx.matchAll(/function UpgradeAction\b/g)],
       'there is not exactly one upgrade control to share').toHaveLength(1);
-    expect([...jsx.matchAll(/<UpgradeAction\b/g)],
+    expect([...shell.matchAll(/<UpgradeAction\b/g)],
       'the shared control is not being used by both screens').toHaveLength(2);
     // And both of them go through the one handler, rather than each calling
     // the store with its own idea of what is being bought.

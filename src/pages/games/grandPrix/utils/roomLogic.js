@@ -3,7 +3,7 @@
  * Firestore doc shape they operate on is documented in GrandPrixRace.jsx /
  * GrandPrixHostGame.jsx.
  */
-import { raceProgress } from './physics';
+import { raceProgress, MAX_SPEED } from './physics';
 
 export { generateRoomCode } from '../../golf/utils/gameLogic';
 
@@ -23,14 +23,48 @@ export function startingGridPosition(track, gridIndex) {
 }
 
 /**
- * Live standings gap for the in-race HUD: how far `racer` is behind
- * `leader`, as a display string. Whole laps read "+N lap(s)"; sub-lap gaps
- * are converted from track distance to a rough seconds estimate using the
- * chasing car's current pace (an F1-style delta, not a precise split —
- * plenty for "how close is everyone" at a glance). Both args take the
- * broadcast-position shape { lap, progress, speed, phase, finishedAt }.
+ * A stable reference pace for turning a distance gap into seconds.
+ *
+ * ── WHY A CONSTANT AND NOT THE CHASING CAR'S SPEED ──────────────────────────
+ *
+ * This used `Math.max(25, |racer.speed|)` — the chasing car's INSTANTANEOUS
+ * speed — and it made the HUD lie whenever a car slowed down.
+ *
+ * Race pace is around 90 units a second; the floor was 25. So the moment a car
+ * spun, clipped a wall, or simply lifted for a corner, the same distance was
+ * divided by a number nearly four times too small and the gap on screen jumped:
+ *
+ *     gap of 5% of a lap    real 1.3s     displayed 4.8s
+ *     gap of 15% of a lap   real 4.0s     displayed 14.4s
+ *     gap of 30% of a lap   real 8.0s     displayed 28.8s
+ *
+ * Then the car got going again and it snapped back. Reported as "the AI
+ * randomly dropped like 10 seconds... it then fixed but it was weird", which is
+ * exactly the arithmetic above: nothing happened to the car, only to the
+ * divisor.
+ *
+ * A constant is the honest fix rather than a bigger floor. The gap is then a
+ * pure function of DISTANCE, so it moves when the cars move and at no other
+ * time — which is the entire job of a delta on a timing screen. It reads as
+ * "this far behind, in seconds of racing", and it can never swing because the
+ * car it describes touched a kerb.
+ */
+export const GAP_PACE = MAX_SPEED;
+
+/**
+ * Live standings gap for the in-race HUD: how far `racer` is behind `leader`,
+ * as a display string. Whole laps read "+N lap(s)"; sub-lap gaps are converted
+ * from track distance to a seconds estimate at GAP_PACE (an F1-style delta, not
+ * a precise split — plenty for "how close is everyone" at a glance). Both args
+ * take the broadcast-position shape { lap, progress, speed, phase, finishedAt }.
+ *
+ * A racer with NO position yet returns '—' rather than a number. See the note
+ * on `unknown` in GrandPrixRace's standings: a car whose sample has not arrived
+ * used to be rendered as lap 0 at the start line, which showed as a gap of
+ * several whole laps until the next sample landed.
  */
 export function formatGap(leader, racer, trackLength) {
+  if (racer?.unknown || leader?.unknown) return '—';
   if (leader.phase === 'finished' && racer.phase === 'finished'
       && leader.finishedAt != null && racer.finishedAt != null) {
     return `+${((racer.finishedAt - leader.finishedAt) / 1000).toFixed(1)}s`;
@@ -41,8 +75,7 @@ export function formatGap(leader, racer, trackLength) {
     return `+${laps} lap${laps > 1 ? 's' : ''}`;
   }
   if (gap <= 0) return '+0.0s';
-  const pace = Math.max(25, Math.abs(racer.speed ?? 0));
-  return `+${((gap * trackLength) / pace).toFixed(1)}s`;
+  return `+${((gap * trackLength) / GAP_PACE).toFixed(1)}s`;
 }
 
 /**

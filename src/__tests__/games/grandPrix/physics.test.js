@@ -9,7 +9,7 @@ import {
   catchupOutrunsTheTow,
   wallLimitAt,
 } from '../../../pages/games/grandPrix/utils/physics';
-import { computeResults, startingGridPosition, formatGap } from '../../../pages/games/grandPrix/utils/roomLogic';
+import { computeResults, startingGridPosition, formatGap, GAP_PACE } from '../../../pages/games/grandPrix/utils/roomLogic';
 
 const track = TRACKS[0];
 const straight = buildTrack({ name: 'Test Straight', difficulty: 'Easy', segments: [{ type: 'straight', len: 2400 }] });
@@ -698,9 +698,64 @@ describe('formatGap', () => {
     expect(formatGap(racing(4, 0.5), racing(1, 0.4), 2000)).toBe('+3 laps');
   });
 
-  it('estimates a sub-lap gap in seconds from track distance and pace', () => {
-    // 0.3 of a 2000-unit track = 600 units at 60 u/s -> ~10s
-    expect(formatGap(racing(2, 0.5), racing(2, 0.2), 2000)).toBe('+10.0s');
+  it('estimates a sub-lap gap in seconds from track distance', () => {
+    // 0.3 of a 2000-unit track = 600 units at the reference pace.
+    expect(formatGap(racing(2, 0.5), racing(2, 0.2), 2000))
+      .toBe(`+${(600 / GAP_PACE).toFixed(1)}s`);
+  });
+
+  it('DOES NOT MOVE WHEN THE CHASING CAR SLOWS DOWN', () => {
+    /**
+     * The bug, stated as the rule that prevents it.
+     *
+     * The gap used to be `distance / max(25, |racer.speed|)` — the chasing
+     * car's INSTANTANEOUS speed. Race pace is around 90 units a second and the
+     * floor was 25, so the moment a car spun, clipped a wall, or simply lifted
+     * for a corner, the same distance was divided by a number nearly four times
+     * too small and the number on screen jumped:
+     *
+     *     gap of 15% of a lap    real 4.0s    displayed 14.4s
+     *     gap of 30% of a lap    real 8.0s    displayed 28.8s
+     *
+     * Then the car got going again and it snapped back. Reported as an AI that
+     * "randomly dropped like 10 seconds… it then fixed but it was weird" —
+     * which is exactly this arithmetic. Nothing happened to the car; only to
+     * the divisor.
+     *
+     * A gap is a function of DISTANCE. Same positions, any speed, same answer.
+     */
+    const leader = racing(2, 0.5);
+    const flatOut = formatGap(leader, racing(2, 0.2, 92), 2000);
+    for (const speed of [0, 1, 12, 25, 40, 60, 92, 140]) {
+      expect(formatGap(leader, racing(2, 0.2, speed), 2000),
+        `the gap moved when the car behind was doing ${speed}`)
+        .toBe(flatOut);
+    }
+  });
+
+  it('reports a car we have never heard from as unknown, not as lapped', () => {
+    /**
+     * The other half of the same report: "said it was like behind by 4 laps.
+     * It then fixed."
+     *
+     * A car whose live sample had not arrived — or whose buffer had just been
+     * emptied by a restart — used to fall back to `lap: 0, progress: 0`, which
+     * does not mean "we have not heard from this car", it means "this car is
+     * on the grid". So it was rendered several whole laps down until the next
+     * sample landed.
+     */
+    const leader = racing(3, 0.4);
+    const notHeardFrom = { unknown: true, lap: 0, progress: 0, speed: 0, phase: 'prestart' };
+    expect(formatGap(leader, notHeardFrom, 2000),
+      'a car with no position yet is shown as lapped').toBe('—');
+    // And the same in reverse — an unknown LEADER cannot make everyone lapped.
+    expect(formatGap({ unknown: true, lap: 0, progress: 0, speed: 0, phase: 'prestart' },
+      racing(1, 0.2), 2000)).toBe('—');
+  });
+
+  it('still reports a genuinely lapped car as lapped', () => {
+    // The guard above must not swallow the real case it resembles.
+    expect(formatGap(racing(3, 0.4), racing(1, 0.2), 2000)).toBe('+2 laps');
   });
 
   it('shows the exact time gap between two finishers', () => {

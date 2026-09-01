@@ -103,6 +103,10 @@ export default function GrandPrixRace() {
   const carsRef = useRef({});
   const roomDataRef = useRef(null);
   const remoteHistoryRef = useRef({});
+  // The last position we actually heard for each car, so a dropped or
+  // not-yet-arrived sample shows the car where it was rather than on the grid.
+  // Cleared with the rest of the race state — see the restart effect.
+  const lastStandingRef = useRef({});
   // Which AI cars I have already taken over — see adoptLapState.
   const adoptedRef = useRef(new Set());
   const lightsRef = useRef({ lit: 0, out: false });
@@ -345,7 +349,14 @@ export default function GrandPrixRace() {
         // used to be `data.seq !== last.seq`, which let a stale sample land at
         // the END of the buffer, and the newest sample in the buffer is what
         // the ghost's lap number is read from.
-        acceptLiveSample(buf, data, now);
+        // 'restarted' means this sample belongs to a NEW race and everything
+        // held for that car was thrown away. The last-known position has to go
+        // with it, or the standings would carry a car's finishing spot from
+        // the previous race into the first seconds of this one — which is the
+        // same class of wrong reading as the lap-0 fallback, just staler.
+        if (acceptLiveSample(buf, data, now) === 'restarted') {
+          delete lastStandingRef.current[uid];
+        }
       });
     });
     return unsub;
@@ -778,15 +789,34 @@ export default function GrandPrixRace() {
       const buf = remoteHistoryRef.current[p.uid];
       s = buf?.[buf.length - 1];
     }
+    /**
+     * ── A CAR WITH NO SAMPLE IS UNKNOWN, NOT AT THE START LINE ────────────
+     *
+     * These fell back to `lap: 0, progress: 0`, which does not mean "we have
+     * not heard from this car" — it means "this car is sitting on the grid".
+     * So a car whose sample had not arrived, or whose buffer had just been
+     * emptied by a restart, was rendered several whole laps down until the
+     * next one landed, and then snapped back.
+     *
+     * Reported as an AI that "said it was like behind by 4 laps. It then fixed
+     * but it was weird". Nothing had happened to the car.
+     *
+     * The last KNOWN position is kept and reused, because a car half a second
+     * stale is still very nearly right, and a car that has never been seen is
+     * flagged `unknown` so formatGap can say '—' rather than invent a number.
+     */
+    const known = s || lastStandingRef.current[p.uid];
+    if (s) lastStandingRef.current[p.uid] = s;
     return {
       uid: p.uid,
       name: p.name,
       color: CAR_COLORS[i % CAR_COLORS.length],
-      lap: s?.lap ?? 0,
-      progress: s?.progress ?? 0,
-      speed: s?.speed ?? 0,
-      phase: s?.phase ?? 'prestart',
-      finishedAt: s?.timeMs ?? null,   // race-relative — comparable across machines
+      unknown: !known,
+      lap: known?.lap ?? 0,
+      progress: known?.progress ?? 0,
+      speed: known?.speed ?? 0,
+      phase: known?.phase ?? 'prestart',
+      finishedAt: known?.timeMs ?? null,   // race-relative — comparable across machines
     };
   }).sort((a, b) => {
     if (a.phase === 'finished' && b.phase === 'finished') return (a.finishedAt ?? 0) - (b.finishedAt ?? 0);

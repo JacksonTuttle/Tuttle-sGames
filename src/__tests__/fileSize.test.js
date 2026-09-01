@@ -65,15 +65,15 @@ const CEILINGS = {
   // The tiles themselves were moved out to StoredShelf.jsx rather than raising
   // this further.
   //
-  // 1260 -> 1265, for a BUG FIX rather than a feature. This screen called
-  // setActiveGame with the game key in the uid argument, so it never once
-  // announced itself as "Playing Turtle Warfare" to a friend, and the failure
-  // was silent by design (see the note on setActiveGame). Correcting it costs
-  // one guard line and four of explanation, and there is no version of the fix
-  // that is free: the guard is what stops it writing before the uid arrives.
-  // Raised rather than paying for it by deleting the explanation, which is the
-  // only part that stops the same call being written the same way again.
-  'src/pages/games/warfare/TurtleWarfareGame.jsx': 1265,
+  // 1260 -> 1265 -> 1225. It was raised once for a presence bug fix, and then
+  // a leaked toast timer needed nine more lines on the same day — which is the
+  // point at which raising it again would have been the ratchet eroding rather
+  // than holding. SelectedBuilding and UpgradeAction moved out to their own
+  // file instead: they are pure presentation over props, with no state and no
+  // store access, and neither of the two fixes that hit this ceiling had
+  // anything to do with them. They were paying rent in a file they have no
+  // reason to be in.
+  'src/pages/games/warfare/TurtleWarfareGame.jsx': 1225,
   // 1151 → 1091: the joystick moved out to useRacerJoystick.js so the
   // walkthrough could drive with the same control instead of a lookalike. Down
   // 60 net — the hook took ~72 lines with it and left behind a long note about
