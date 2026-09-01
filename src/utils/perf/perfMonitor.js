@@ -144,15 +144,3 @@ export async function sendSample() {
     sent = false;
   }
 }
-
-/** Test seam — module state would otherwise leak between cases. */
-export function _resetPerfMonitor() {
-  live.lcp = null; live.ttfb = null; live.slowestTap = null; live.cls = 0;
-  started = false;
-  sent = false;
-}
-
-/** Test seam — stand in for what the observers would have seen. */
-export function _setLive(values) {
-  Object.assign(live, values);
-}

@@ -93,10 +93,6 @@ export function nextMilestone(turtle) {
   };
 }
 
-/** Milestones already reached, for the trophy row. */
-export const milestonesEarned = (turtle) =>
-  MILESTONES.slice(0, milestonesPassed(lifetimeOf(turtle)));
-
 // ── CHESTS ──────────────────────────────────────────────────────────────────
 
 /**

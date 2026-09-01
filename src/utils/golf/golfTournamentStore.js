@@ -253,24 +253,6 @@ export async function forfeitAttempt({
 }
 
 /**
- * The whole tournament in one shape: every round's board, and who came through
- * each one.
- *
- * Read as three queries rather than derived from one, because the rounds are
- * separate documents and a player who was cut still needs to see all of it —
- * following the board is the whole of what a cut player can do.
- */
-export async function fetchTournament(tournamentId) {
-  const [r1, r2, final] = await Promise.all([1, 2, 3].map(r => fetchRound(tournamentId, r)));
-  return {
-    id: tournamentId,
-    rounds: { 1: r1, 2: r2, 3: final },
-    qualifiers: { 1: qualifiersFrom(1, r1), 2: qualifiersFrom(2, r2) },
-    result: resultFor({ r1, r2, final }),
-  };
-}
-
-/**
  * What the tournament owes, as something to show and to hand over.
  *
  * One row per player rather than one per reason: the champion has both won

@@ -32,6 +32,7 @@ import { logClientError } from '../errorLog';
 import { isGuest } from '../social/guest';
 import { todayDateStr } from '../golf/dailyGolf';
 import { METRICS, isMetric, CHALLENGE_TIER_IDS, tierMeta } from './challenges';
+import { dayKeyOf } from '../dayKey';
 
 /** Most boxes of one difficulty anyone can be holding unopened. */
 export const MAX_FREE_BOXES = 5;
@@ -64,7 +65,7 @@ function claimsOn(data, date) {
   if (data.chDate !== date) return [];
   const at = data.chLastClaimAt;
   if (!at || typeof at.toDate !== 'function') return claimed;   // pending write
-  const on = at.toDate().toLocaleDateString('en-CA', { timeZone: 'America/Chicago' });
+  const on = dayKeyOf(at.toDate());
   return on === date ? claimed : [];
 }
 
@@ -179,24 +180,6 @@ export async function bumpChallenge(uid, metric, amount = 1) {
     });
   } catch {
     cache = null;   // the write may or may not have landed; re-read next time
-  }
-}
-
-/** Today's counters and claims, for rendering. Never throws. */
-export async function fetchChallengeState(uid) {
-  if (!uid || isGuest()) return { prog: {}, claimed: [], claimedIds: [], freeBoxes: {} };
-  try {
-    const snap = await getDoc(doc(db, 'users', uid));
-    const data = snap.exists() ? snap.data() : {};
-    const fresh = data.chDate === todayDateStr();
-    return {
-      prog: fresh && data.chProg ? data.chProg : {},
-      claimed: claimsOn(data, todayDateStr()),
-      claimedIds: claimedIdsOn(data, todayDateStr()),
-      freeBoxes: data.freeBoxes || {},
-    };
-  } catch {
-    return { prog: {}, claimed: [], claimedIds: [], freeBoxes: {} };
   }
 }
 

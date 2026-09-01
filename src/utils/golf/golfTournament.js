@@ -261,13 +261,6 @@ export function roundOn(dateStr, tournamentId = tournamentIdFor(dateStr)) {
 
 export const isOver = (dateStr, id = tournamentIdFor(dateStr)) => dateStr >= endsOn(id);
 
-/** Days left in the round that is open, counting the day you are on. */
-export function daysLeftInRound(dateStr, id = tournamentIdFor(dateStr)) {
-  const n = roundOn(dateStr, id);
-  if (!n) return 0;
-  return daysBetween(dateStr, scheduleFor(id).find(r => r.n === n).to);
-}
-
 // ── THE COURSES ─────────────────────────────────────────────────────────────
 
 /**

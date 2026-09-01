@@ -160,11 +160,6 @@ export const GEAR_STATS = {
   },
 };
 
-/** stat key → the slot it comes from, so a screen can go either way. */
-export const SLOT_FOR_STAT = Object.fromEntries(
-  Object.entries(GEAR_STATS).map(([slot, s]) => [s.key, slot]),
-);
-
 const BY_ID = Object.fromEntries(ANIMAL_GEAR.map(i => [i.id, i]));
 
 /** The item worn in a slot, or null. Guards against an id that is not gear at

@@ -1,5 +1,6 @@
 import { collection, doc, setDoc, getDoc, deleteDoc, getDocs, writeBatch, query, where, orderBy, limit, onSnapshot, updateDoc, increment, serverTimestamp, runTransaction } from 'firebase/firestore';
 import { mulberry32, seedFromStr } from '../seededRng';
+import { todayDateStr } from '../dayKey';
 import { db } from '../../firebase';
 import { isGuest } from '../social/guest';
 import { GOLF_FUN_DAILY_COIN_CAP, funCoinsForHole } from '../../pages/games/dailyGolf/utils/scoring';
@@ -194,10 +195,11 @@ export { commitPlacements };
 // Moved to utils/seededRng.js when the tournament needed the same shuffle:
 // this file imports Firestore, and a pure calculation should not need one.
 
-export function todayDateStr() {
-  // Midnight Central Time (America/Chicago handles CST/CDT automatically)
-  return new Date().toLocaleDateString('en-CA', { timeZone: 'America/Chicago' });
-}
+// THE NAME STAYS HERE, THE DEFINITION DOES NOT. Nineteen modules import
+// todayDateStr from this file and six test files mock this whole module to pin
+// the clock, so moving the import would silently un-mock them — see the note
+// in dayKey.js. Re-exported rather than redefined so there is one boundary.
+export { todayDateStr };
 
 // Pick 6 unique holes seeded from the date string, optionally excluding specific hole names
 export function getDailyHoles(dateStr, allHoles, excludeNames = []) {

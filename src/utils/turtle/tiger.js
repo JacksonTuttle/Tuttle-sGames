@@ -66,6 +66,7 @@ import {
 } from 'firebase/firestore';
 import { db } from '../../firebase';
 import { isGuest } from '../social/guest';
+import { todayDateStr } from '../dayKey';
 import { logCoins } from '../economy/coinLog';
 import {
   biteMult, focusBonus, ferocityBonus, prowlMult,
@@ -81,7 +82,6 @@ import {
  * this document and two tracks called Speed on one object is a bug waiting for
  * somebody to write the wrong one.
  */
-export const HUNT_UNLOCK_NOTE = 'Bring a quest home to wake him';
 
 // ── UPGRADES ────────────────────────────────────────────────────────────────
 
@@ -442,9 +442,14 @@ export const idleCap = (t) => Math.floor(idlePerHour(t) * IDLE_CAP_HOURS);
 
 // ── THE DAY ─────────────────────────────────────────────────────────────────
 
-/** The app's day boundary, matching every other daily reset in the game. */
-export const todayKey = () =>
-  new Date().toLocaleDateString('en-CA', { timeZone: 'America/Chicago' });
+/**
+ * The app's day boundary, matching every other daily reset in the game.
+ *
+ * That sentence was already the comment here, and it was a promise nothing
+ * kept: this carried its own copy of the expression, so "matching" held only
+ * for as long as nobody edited one of the four. It is now the same function.
+ */
+export const todayKey = todayDateStr;
 
 /** How much of today's budget is left. */
 export function remainingToday(t, user) {
@@ -564,16 +569,6 @@ export async function prestigeHunt(uid, tiger) {
     huntPrestige: next,
   });
   return next;
-}
-
-/** Admin: put the hunt back to sleep, so the naming screen can be seen again.
- *  Clears only the hunt's own fields — the turtle on the same document is
- *  untouched, which is the whole reason they are prefixed. */
-export async function adminResetTiger(uid) {
-  await updateDoc(tigerRef(uid), {
-    huntName: null, huntPower: null, huntSpeed: null, huntFury: null,
-    huntKills: null, huntAt: null, huntPrestige: null,
-  });
 }
 
 /** Firestore Timestamp | number | null → millis. */

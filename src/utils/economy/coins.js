@@ -11,6 +11,7 @@ import { doc, getDoc, getDocs, onSnapshot, setDoc, serverTimestamp, collection, 
 import { db } from '../../firebase';
 import { isGuest } from '../social/guest';
 import { logCoins, AUDIT_SOURCE } from './coinLog';
+import { todayDateStr, secondsUntilNextDay } from '../dayKey';
 
 export const STARTING_COINS = 100;
 export const DAILY_BONUS_AMOUNT = 100;
@@ -39,10 +40,15 @@ export function bonusForStreak(streak) {
   return Math.min(DAILY_BONUS_AMOUNT * 2 ** (streak - 1), DAILY_BONUS_CAP);
 }
 
-/** Today's date string (YYYY-MM-DD) in Central Time — bonus resets at midnight CT. */
-export function bonusDateStr() {
-  return new Date().toLocaleDateString('en-CA', { timeZone: 'America/Chicago' });
-}
+/**
+ * Today's date string (YYYY-MM-DD) — the bonus resets on the app's day.
+ *
+ * The NAME is kept because ~96 call sites use it and it says what it is for
+ * here; the definition is dayKey.js's, so the bonus cannot roll over at a
+ * different instant from every other daily reset in the game. It used to carry
+ * its own copy of the expression, which is precisely how that could happen.
+ */
+export const bonusDateStr = todayDateStr;
 
 /** Yesterday's date string in Central Time — computed from bonusDateStr's own
  *  date parts in UTC so DST can't shift it (same trick as thisWeekStr). */
@@ -148,16 +154,9 @@ export function canClaimDailyBonus(lastBonusDate) {
   return lastBonusDate !== bonusDateStr();
 }
 
-/** Seconds until the next midnight in Central Time (when the bonus resets). */
-export function secondsUntilNextBonus() {
-  const parts = new Intl.DateTimeFormat('en-US', {
-    timeZone: 'America/Chicago', hour12: false,
-    hour: '2-digit', minute: '2-digit', second: '2-digit',
-  }).formatToParts(new Date());
-  const get = t => Number(parts.find(p => p.type === t)?.value ?? 0);
-  const elapsed = (get('hour') % 24) * 3600 + get('minute') * 60 + get('second');
-  return 86400 - elapsed;
-}
+/** Seconds until the bonus resets — the same boundary, asked from the other
+ *  side, so it has to come from the same place. */
+export const secondsUntilNextBonus = secondsUntilNextDay;
 
 /**
  * Claims today's streak-scaled coin bonus if it hasn't been claimed since

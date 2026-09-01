@@ -11,7 +11,6 @@
 // ── CONSTANTS ─────────────────────────────────────────────────────────────────
 
 export const GRAVITY       = 0.12;
-export const BOUNCE_REST   = 0.38;
 export const LAND_FRIC     = 0.85;
 export const BALL_RADIUS   = 5;
 export const SEG_TOL       = 3;   // segment boundary tolerance; bridges junction gaps
@@ -75,7 +74,6 @@ function insetExcess(x, y, segs) {
 }
 
 export function inBunker(x, y, bunkers) { return bunkers.some(b => Math.hypot(x - b.cx, y - b.cy) < b.r - BALL_RADIUS * 0.5); }
-export function inWater(x, y, water)    { return water.some(w => x >= w.x && x <= w.x + w.w && y >= w.y && y <= w.y + w.h); }
 export function inTrees(x, y, trees)    { return Array.isArray(trees) && trees.some(t => Math.hypot(x - t.cx, y - t.cy) < t.r); }
 
 function getTerrainFriction(ball, hole, clubFr) {

@@ -312,5 +312,4 @@ export const LOOT_RARITY_ORDER = ['god', 'eternal', 'darkmatter', 'mythic', 'leg
 export const isLootOnly = (item) => !!item?.lootOnly;
 export const isDarkMatter = (item) => item?.rarity === 'darkmatter';
 export const isEternal = (item) => item?.rarity === 'eternal';
-export const isMythic = (item) => item?.rarity === 'mythic';
 export const isGod = (item) => item?.rarity === 'god';

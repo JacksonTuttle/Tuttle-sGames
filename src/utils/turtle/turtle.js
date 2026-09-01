@@ -44,8 +44,6 @@ import {
   guardMult, hardinessMult, wayfindingMult, nerveMult, MISHAP_FLOOR,
 } from '../economy/gearStats';
 
-export const TURTLE_GAME_KEY = 'turtleTycoon';
-
 // ── UPGRADES ────────────────────────────────────────────────────────────────
 
 /** Every track runs 1..10. Rank 1 is where a new turtle starts, so a "level 1"
@@ -656,28 +654,6 @@ export function prestigeBlockedReason(t) {
 }
 
 /**
- * HAS THE TIGER BEEN TAKEN ALL THE WAY UP? Claws at ten, or a prestige on the
- * board that proves they once were.
- *
- * The second half is not a loophole, it is the fix for one. The tiger has its
- * own prestige now and it RESETS THE CLAWS — so a player who maxed everything,
- * was eligible for both ladders, and took the tiger's first would have found
- * the turtle's silently locked behind a grind they had already done. Losing
- * access to something you earned, with no warning and no explanation on the
- * button, is the worst shape a requirement can take.
- *
- * A hunt prestige is strictly stronger evidence than current claw ranks: there
- * is no way to have one without having maxed all three. So the requirement
- * still means exactly what it was written to mean — you have built the whole
- * game, not half of it — while no longer punishing anyone for doing it twice.
- */
-export const tigerFullyRaised = (t) => {
-  const c = huntRanks(t);
-  return (c.power === MAX_RANK && c.speed === MAX_RANK && c.fury === MAX_RANK)
-    || huntPrestigeOf(t) > 0;
-};
-
-/**
  * The tiger's three claws and its prestige, read off the same document.
  *
  * Deliberately NOT imported from utils/tiger: that module pulls in Firestore
@@ -1211,14 +1187,6 @@ export function listenTurtle(uid, callback) {
   return onSnapshot(turtleRef(uid),
     snap => callback(snap.exists() ? { uid, ...snap.data() } : null),
     (e) => { console.error('listenTurtle failed:', e); callback(null); });
-}
-
-export async function fetchTurtle(uid) {
-  if (!uid) return null;
-  try {
-    const snap = await getDoc(turtleRef(uid));
-    return snap.exists() ? { uid, ...snap.data() } : null;
-  } catch { return null; }
 }
 
 /** Hatch a turtle. Create-only in the rules, so a second call cannot reset a

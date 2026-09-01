@@ -273,7 +273,3 @@ export async function releaseCustomTag(request) {
   batch.delete(doc(db, 'customTags', request.slug));
   await batch.commit();
 }
-
-/** Guards the catalogue against a reserved-list that has gone stale — used by
- *  tests, and cheap enough to keep exported. */
-export const CATALOGUE_TAG_IDS = UNIQUE_TAG_IDS;

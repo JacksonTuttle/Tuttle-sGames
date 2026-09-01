@@ -39,7 +39,6 @@ export const CHALLENGE_TIERS = [
 ];
 
 export const CHALLENGE_TIER_IDS = CHALLENGE_TIERS.map(t => t.id);
-export const isChallengeTier = (id) => CHALLENGE_TIER_IDS.includes(id);
 export const tierMeta = (id) => CHALLENGE_TIERS.find(t => t.id === id) || null;
 
 /**

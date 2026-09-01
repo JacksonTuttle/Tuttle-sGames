@@ -139,16 +139,6 @@ export function artifactBlockedReason(t, id, now = Date.now()) {
   return null;
 }
 
-export const canUseArtifact = (t, id, now = Date.now()) =>
-  artifactBlockedReason(t, id, now) === null;
-
-/** The charms currently hanging on his next quest. */
-export const activeCharms = (t) => ({
-  ward: !!t?.charms?.ward,
-  lure: !!t?.charms?.lure,
-  banner: !!t?.charms?.banner,
-});
-
 /**
  * How often a chest holds an artifact rather than a look.
  *

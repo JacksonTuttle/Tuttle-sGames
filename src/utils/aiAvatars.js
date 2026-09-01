@@ -9,8 +9,3 @@ export function aiAvatarEmoji(uid) {
   const idx = match ? parseInt(match[1], 10) : 0;
   return AI_AVATARS[idx % AI_AVATARS.length];
 }
-
-// For seats with no uid (e.g. Blackjack AI seats), pick by raw index instead.
-export function aiAvatarEmojiByIndex(index) {
-  return AI_AVATARS[(index || 0) % AI_AVATARS.length];
-}

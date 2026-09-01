@@ -48,15 +48,6 @@ export const WALL_SCRAPE  = 1.4;    // extra drag per second while grinding
 // stop and an instant DNF. Five free hits, then you're done.
 export const MAX_WALL_HITS_BEFORE_CRASH = 6;
 
-/** Angle (radians, 0..PI/2) between the car's heading and the wall's own
- *  direction — 0 means driving parallel to the wall (a graze), PI/2 means
- *  hitting it dead-on. Symmetric to driving either direction along the wall. */
-export function angleIntoWall(carHeading, wallHeading) {
-  let diff = (carHeading - wallHeading) % Math.PI;
-  if (diff < 0) diff += Math.PI;
-  return Math.min(diff, Math.PI - diff);
-}
-
 // Ghost trajectory sampling — sparse enough to keep the recorded path small
 // (a ~30s lap is ~300 samples), dense enough to interpolate smoothly.
 export const GHOST_SAMPLE_MS = 100;

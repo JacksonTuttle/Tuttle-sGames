@@ -72,11 +72,6 @@ export function listenBase(uid, cb) {
     () => cb(null));
 }
 
-export async function fetchBase(uid) {
-  const snap = await getDoc(ref(uid));
-  return snap.exists() ? { uid, ...snap.data() } : null;
-}
-
 /** Start one. The seeded layout is in base.js so a new base already has
  *  something to defend and something to lose. */
 export async function createBase(uid, name) {
@@ -636,17 +631,6 @@ export async function settleRaid(uid, target, loot, summary) {
 export function listenRaidsOnMe(uid, cb) {
   if (!uid) { cb([]); return () => {}; }
   const q = query(collection(db, 'raids'), where('defenderUid', '==', uid), limit(20));
-  return onSnapshot(q, (snap) => {
-    const rows = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-    rows.sort((a, b) => tsMillis(b.createdAt) - tsMillis(a.createdAt));
-    cb(rows);
-  }, () => cb([]));
-}
-
-/** And mine against everybody else. */
-export function listenMyRaids(uid, cb) {
-  if (!uid) { cb([]); return () => {}; }
-  const q = query(collection(db, 'raids'), where('attackerUid', '==', uid), limit(20));
   return onSnapshot(q, (snap) => {
     const rows = snap.docs.map(d => ({ id: d.id, ...d.data() }));
     rows.sort((a, b) => tsMillis(b.createdAt) - tsMillis(a.createdAt));

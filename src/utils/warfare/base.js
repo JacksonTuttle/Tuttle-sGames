@@ -528,9 +528,6 @@ export function investedIn(type, level) {
   return total;
 }
 
-/** How many of this type a base may hold. */
-export const buildingMax = (type) => def(type)?.max ?? 0;
-
 // ── THE LAYOUT ──────────────────────────────────────────────────────────────
 
 /**
