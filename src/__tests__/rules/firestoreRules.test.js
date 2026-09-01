@@ -5616,6 +5616,59 @@ describe('word hunt friends rooms', () => {
       'a player cannot read the entry the reveal is built from').toBe('allowed');
   });
 
+  it('lets the HOST clear the room, which is how a round begins', async () => {
+    /**
+     * ── THE FAULT IN THE LOG ────────────────────────────────────────────────
+     *
+     * Two unresolved "Missing or insufficient permissions." reports, both from
+     * /word-hunt/friends, both unhandled promise rejections.
+     *
+     * A round begins with no entries, and the host is the one who begins it —
+     * beginRound reads the entries collection and deletes what it finds. The
+     * rule was `request.auth.uid == playerId` for every write, so the host
+     * could delete its OWN entry and was refused on everybody else's. Nothing
+     * caught the rejection, so it went to the crash log instead of the screen.
+     *
+     * A player still cannot WRITE an entry under another uid — that is the
+     * rule that stops words appearing in somebody else's column, and it is
+     * unchanged. This is delete only, and only for the host of that room.
+     */
+    await seed('wordHuntRooms', ROOM, { code: ROOM, hostUid: PLAYER, phase: 'lobby' });
+    await seedSub('wordHuntRooms', ROOM, 'entries', OTHER, { uid: OTHER, words: ['THEIRS'] });
+    expect(await attemptDeleteSub(as(PLAYER), 'wordHuntRooms', ROOM, 'entries', OTHER),
+      'the host cannot clear the room, so no second round can start').toBe('allowed');
+  });
+
+  it('lets a player clear their own entry whoever is hosting', async () => {
+    // leaveRoom deletes the leaver's own entry, and the leaver is usually not
+    // the host.
+    await seed('wordHuntRooms', ROOM, { code: ROOM, hostUid: PLAYER, phase: 'lobby' });
+    await seedSub('wordHuntRooms', ROOM, 'entries', OTHER, { uid: OTHER, words: ['MINE'] });
+    expect(await attemptDeleteSub(as(OTHER), 'wordHuntRooms', ROOM, 'entries', OTHER))
+      .toBe('allowed');
+  });
+
+  it('does NOT let a non-host delete somebody else\'s entry', async () => {
+    /**
+     * The bound on the fix. Opening delete to the host is fine — they can close
+     * the room anyway. Opening it to everybody would let any player in the room
+     * wipe a rival's words before the reveal, which is a way to win.
+     */
+    await seed('wordHuntRooms', ROOM, { code: ROOM, hostUid: 'someone-else', phase: 'reveal' });
+    await seedSub('wordHuntRooms', ROOM, 'entries', OTHER, { uid: OTHER, words: ['RIVAL'] });
+    expect(await attemptDeleteSub(as(PLAYER), 'wordHuntRooms', ROOM, 'entries', OTHER),
+      'a player can delete a rival\'s words before they are revealed').toBe('denied');
+  });
+
+  it('still refuses an entry WRITTEN under somebody else\'s name', async () => {
+    // Unchanged by the delete fix, and re-asserted here because widening one
+    // verb is exactly when the neighbouring one gets widened by accident.
+    await seed('wordHuntRooms', ROOM, { code: ROOM, hostUid: PLAYER, phase: 'playing' });
+    expect(await attemptSetSub(as(PLAYER), 'wordHuntRooms', ROOM, 'entries', OTHER,
+      { uid: OTHER, words: ['FORGED'], done: true }),
+      'the host can now forge an entry under another player\'s name').toBe('denied');
+  });
+
   it('lets a non-host LIST the entries, which is what the reveal actually does', async () => {
     /**
      * The case above fetches ONE entry by id, and that is not the operation the

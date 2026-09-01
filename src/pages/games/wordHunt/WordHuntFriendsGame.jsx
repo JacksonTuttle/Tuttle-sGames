@@ -140,6 +140,22 @@ export default function WordHuntFriendsGame() {
   }, [myUid, code]);
 
   // ── HOST / JOIN ───────────────────────────────────────────────────────────
+  /**
+   * Run a room action, and put a failure on the SCREEN rather than in the log.
+   *
+   * beginRound, nextRound and leaveRoom were all called straight from an
+   * onClick with nothing catching them, so a refused or dropped write became an
+   * unhandled promise rejection — which is how two "Missing or insufficient
+   * permissions." faults reached the crash log with no sign of anything wrong
+   * in the app. The permission itself is fixed in firestore.rules; this is the
+   * other half, because a flat battery or a dead tunnel produces exactly the
+   * same rejection and always will.
+   */
+  const run = useCallback(async (fn, msg) => {
+    setError('');
+    try { await fn(); } catch { setError(msg); }
+  }, []);
+
   const handleHost = async () => {
     if (!myUid) return;
     setBusy(true); setError('');
@@ -455,7 +471,7 @@ export default function WordHuntFriendsGame() {
             <button
               className="dg-btn primary"
               disabled={players.length < 2 || room.phase === 'loading' || !everyoneReady}
-              onClick={() => beginRound(code)}
+              onClick={() => run(() => beginRound(code), "Couldn't start the round — check your connection.")}
             >
               {room.phase === 'loading' ? 'Starting'
                 : players.length < 2 ? 'Waiting for one more…'
@@ -469,6 +485,7 @@ export default function WordHuntFriendsGame() {
                 : `${readyCount} of ${players.length} ready`}
             </p>
           )}
+          {error && <div className="golf-error">{error}</div>}
           {/* ── THE GATE IS HARD, AND THAT WAS ASKED FOR ─────────────────────
               This shipped as "Start anyway", on the argument that a gate which
               cannot be overridden is a room held hostage by whoever put their
@@ -493,7 +510,9 @@ export default function WordHuntFriendsGame() {
               {
                 label: isHost ? 'Close it' : 'Leave',
                 className: 'golf-btn danger',
-                onClick: async () => { await leaveRoom(code, myUid, isHost); navigate('/home'); },
+                onClick: () => run(
+                  async () => { await leaveRoom(code, myUid, isHost); navigate('/home'); },
+                  "Couldn't leave the room — check your connection."),
               },
               { label: 'Stay', onClick: () => setConfirmLeave(false) },
             ]}
@@ -598,7 +617,9 @@ export default function WordHuntFriendsGame() {
               {
                 label: 'Leave',
                 className: 'golf-btn danger',
-                onClick: async () => { await leaveRoom(code, myUid, isHost); navigate('/home'); },
+                onClick: () => run(
+                  async () => { await leaveRoom(code, myUid, isHost); navigate('/home'); },
+                  "Couldn't leave the room — check your connection."),
               },
               { label: 'Keep playing', onClick: () => setConfirmLeave(false) },
             ]}
@@ -742,7 +763,8 @@ export default function WordHuntFriendsGame() {
                   <button
                     className="dg-btn primary"
                     disabled={!everyoneReady}
-                    onClick={() => nextRound(code, room.round)}
+                    onClick={() => run(() => nextRound(code, room.round),
+                      "Couldn't deal another round — check your connection.")}
                   >
                     {everyoneReady ? 'Play again'
                       : `Waiting on ${players.length - readyCount} of ${players.length}`}
@@ -761,6 +783,7 @@ export default function WordHuntFriendsGame() {
                     : `${readyCount} of ${players.length} ready for another`}
                 </p>
               )}
+              {error && <div className="golf-error">{error}</div>}
             </>
           )}
         </div>
@@ -774,7 +797,9 @@ export default function WordHuntFriendsGame() {
               {
                 label: isHost ? 'Close it' : 'Leave',
                 className: 'golf-btn danger',
-                onClick: async () => { await leaveRoom(code, myUid, isHost); navigate('/home'); },
+                onClick: () => run(
+                  async () => { await leaveRoom(code, myUid, isHost); navigate('/home'); },
+                  "Couldn't leave the room — check your connection."),
               },
               { label: 'Stay', onClick: () => setConfirmLeave(false) },
             ]}

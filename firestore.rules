@@ -3541,7 +3541,30 @@ service cloud.firestore {
     // needs every entry in the room.
     match /wordHuntRooms/{roomId}/entries/{playerId} {
       allow read: if request.auth != null;
-      allow write: if request.auth != null && request.auth.uid == playerId;
+
+      // WRITING one is still strictly your own, and that is the rule that
+      // matters: an entry written under somebody else's uid shows up in their
+      // column, with their name on it, on every phone in the room at once.
+      allow create, update: if request.auth != null && request.auth.uid == playerId;
+
+      // ── DELETE IS WIDER, BY EXACTLY ONE PERSON ──────────────────────────
+      //
+      // A round begins with no entries and the host is who begins it, so
+      // beginRound reads this collection and deletes what it finds. Under
+      // `uid == playerId` for every verb the host could clear its own entry
+      // and was refused on everybody else's, which surfaced as two unresolved
+      // "Missing or insufficient permissions." reports from /word-hunt/friends
+      // — unhandled, so they reached the crash log rather than the screen.
+      //
+      // The host and no wider. Any player being able to delete another's entry
+      // would let somebody wipe a rival's words before the reveal, which is a
+      // way to win rather than a tidy-up. The host can already close the room
+      // outright, so this grants nothing they did not have.
+      allow delete: if request.auth != null && (
+        request.auth.uid == playerId
+        || request.auth.uid ==
+             get(/databases/$(database)/documents/wordHuntRooms/$(roomId)).data.hostUid
+      );
     }
     match /grandPrixRooms/{roomId}/chat/{messageId} {
       allow read: if request.auth != null;
