@@ -532,6 +532,39 @@ export default function GrandPrixRace() {
         rs.car.heading += dh * k;
       }
       rs.car.speed = latest.speed;
+
+      /**
+       * ── AND THEIR PLACE IN THE RACE, WHICH IS NOT THE SAME AS THEIR
+       *    POSITION ON SCREEN ─────────────────────────────────────────────
+       *
+       * Everything above moves the ghost's BODY. These two lines move its
+       * standing, and leaving them out is what made the catch-up boost do
+       * nothing in a hosted race — reported as "the boost isn't applied".
+       *
+       * A ghost is never stepped, so nothing ever advanced its lapsCompleted
+       * or nearestIdx: they sat at 0 for the whole race. raceProgress reads
+       * exactly those two fields, so updateRaceBoosts saw every opponent
+       * parked on the start line and ranked the local player FIRST from lights
+       * to flag — and first place is the one place that gets no boost. The
+       * player could be half a lap down and still be told they were leading.
+       *
+       * It never showed up against AI because every car in a vs-AI race is
+       * simulated locally and has a real nearestIdx. It is only wrong for the
+       * cars belonging to other people, which is only the friends mode.
+       *
+       * The sample already carries both — the HUD's gap column has been using
+       * them all along — so this is reading a number that was already on the
+       * wire and never applied.
+       */
+      rs.lapsCompleted = latest.lap ?? rs.lapsCompleted;
+      if (latest.progress != null && rs.track?.points?.length) {
+        rs.nearestIdx = Math.round(latest.progress * (rs.track.points.length - 1));
+      }
+      // A ghost that has FINISHED must stop being ranked among the cars still
+      // racing, for the same reason a locally-finished car does: otherwise the
+      // leader of the real race collects a second-place boost with nobody
+      // ahead of them.
+      if (latest.phase) rs.phase = latest.phase;
     }
 
     // 3) Bumps, resolved locally: my simulated car(s) against everyone's

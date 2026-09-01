@@ -1456,3 +1456,64 @@ describe('the Verstappen level passes without hitting anybody', () => {
     expect(v.completed, 'it stopped completing overtakes').toBe(v.runs);
   });
 });
+
+describe('the catch-up boost in a race against other people', () => {
+  it('RANKS A CAR THAT IS NEVER STEPPED, which is every opponent online', () => {
+    /**
+     * Reported as "in play with friends on the racing, the boost isn't applied".
+     *
+     * In a hosted race each phone simulates only its OWN car; everybody else is
+     * a dead-reckoned ghost whose x/z/heading/speed are copied from telemetry.
+     * Nothing steps a ghost, so nothing advanced its lapsCompleted or
+     * nearestIdx — and raceProgress is exactly those two fields. Every opponent
+     * therefore looked parked on the start line, the local player ranked FIRST
+     * from lights to flag, and first place is the one place that gets no boost.
+     * A player could be half a lap down and still be told they were leading.
+     *
+     * Invisible against AI, because every car in a vs-AI race is simulated
+     * locally and has a real nearestIdx. Only wrong for cars belonging to other
+     * people — which is only the friends mode.
+     *
+     * This is the assertion the fix has to satisfy: given ghosts whose standing
+     * has been applied from their samples, the trailing car gets the boost.
+     */
+    const t = TRACKS[0];
+    const mk = (idx, laps = 0) => {
+      const rs = createGpCarState(t, 3);
+      rs.phase = 'racing';
+      rs.nearestIdx = idx;
+      rs.lapsCompleted = laps;
+      return rs;
+    };
+    const me = mk(10);                 // last on the road
+    const ghostA = mk(200);
+    const ghostB = mk(120);
+    updateRaceBoosts([me, ghostA, ghostB]);
+    expect(me.catchupBoost, 'the trailing player got no boost').toBe(CATCHUP_LAST_BOOST);
+    expect(ghostA.catchupBoost, 'the leader was paid a boost').toBe(0);
+
+    // And the shape the bug actually produced: ghosts stuck at zero progress.
+    const stuckA = mk(0);
+    const stuckB = mk(0);
+    const meAgain = mk(10);
+    updateRaceBoosts([meAgain, stuckA, stuckB]);
+    expect(meAgain.catchupBoost,
+      'with opponents stuck at the start line the local car is ranked first')
+      .toBe(0);
+  });
+
+  it('applies a remote sample\'s lap and progress, not just its position', () => {
+    // A source check, because the bug is in a screen that cannot be mounted
+    // here — it needs a live room, four phones and a Firestore subscription.
+    // What CAN be pinned is that the ghost update reads the two fields the
+    // ranking depends on, which are already on the wire for the HUD's gaps.
+    const src = fs.readFileSync('src/pages/games/grandPrix/GrandPrixRace.jsx', 'utf8');
+    const ghostBlock = src.slice(src.indexOf('rs.car.speed = latest.speed;'));
+    expect(ghostBlock.includes('rs.lapsCompleted = latest.lap'),
+      'a ghost\'s lap count is never applied, so it ranks as lap 0 forever').toBe(true);
+    expect(ghostBlock.includes('rs.nearestIdx ='),
+      'a ghost\'s progress round the lap is never applied').toBe(true);
+    expect(ghostBlock.includes('rs.phase = latest.phase'),
+      'a finished ghost keeps being ranked among the cars still racing').toBe(true);
+  });
+});

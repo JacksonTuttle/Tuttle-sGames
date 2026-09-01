@@ -254,7 +254,7 @@ export default function WordHuntFriendsGame() {
     return (
       <div className="dg-screen wh-friends">
         <div className="dg-header">
-          <button aria-label="Back" className="dg-back-btn" onClick={() => navigate('/games')}>&#8592;</button>
+          <button aria-label="Back" className="dg-back-btn" onClick={() => navigate('/home')}>&#8592;</button>
           <h2>Play with Friends</h2>
         </div>
         <div className="dg-scroll">
@@ -339,7 +339,7 @@ export default function WordHuntFriendsGame() {
               {
                 label: isHost ? 'Close it' : 'Leave',
                 className: 'golf-btn danger',
-                onClick: async () => { await leaveRoom(code, myUid, isHost); navigate('/games'); },
+                onClick: async () => { await leaveRoom(code, myUid, isHost); navigate('/home'); },
               },
               { label: 'Stay', onClick: () => setConfirmLeave(false) },
             ]}
@@ -460,7 +460,7 @@ export default function WordHuntFriendsGame() {
                   </button>
                   <button
                     className="dg-btn"
-                    onClick={async () => { await closeRoom(code); navigate('/games'); }}
+                    onClick={async () => { await closeRoom(code); navigate('/home'); }}
                   >
                     Finish up
                   </button>
