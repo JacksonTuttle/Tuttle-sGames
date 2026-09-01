@@ -147,8 +147,9 @@ export default function WordHuntGame() {
   const [searchParams] = useSearchParams();
   const user = auth.currentUser;
   const admin = isAdmin(user);
-  // A guest gets Play for Fun and nothing else here: the daily board writes a
-  // score, ranks it and pays coins, all of which need an account.
+  // A guest gets Play for Fun and nothing else in Word Hunt: the daily board
+  // writes a score, ranks it and pays coins, all of which need an account. That
+  // mode is reached from the games menu, which deliberately does not gate it.
   const guest = isGuest(user);
   const canDaily = can('daily', user);
   const [dailyPitch, setDailyPitch] = useState(false);
@@ -410,7 +411,8 @@ export default function WordHuntGame() {
    *
    * The games menu now links to the three Word Hunt modes separately, and a
    * button that says "Play for Fun" landing you on the daily board's start
-   * screen — where Play for Fun is a card further down — is a button that lied.
+   * screen — a different mode, which no longer offers this one at all — is a
+   * button that lied.
    * Waits for the dictionary, because startGame refuses without one and a
    * silent no-op would look like the button doing nothing at all.
    *
@@ -751,6 +753,20 @@ export default function WordHuntGame() {
               </div>
             </div>
           )}
+          {/* BEST THIS VISIT MOVED HERE from the menu's Play for Fun card when
+              that card was removed. It reads better here anyway: a for-fun
+              session is now launched straight from the games menu with
+              ?mode=fun and loops round to round on Play Again, so the menu
+              screen it used to sit on is one the player never passes through.
+              Only shown once there is a previous round to be better than. */}
+          {mode === 'fun' && funBest && funBest.points > score && (
+            <p style={{
+              fontSize: '0.85rem', color: '#fde047', fontWeight: 700,
+              textAlign: 'center', margin: '0 0 10px',
+            }}>
+              Best this visit: {funBest.points.toLocaleString()} · {funBest.words} word{funBest.words === 1 ? '' : 's'}
+            </p>
+          )}
           {mode === 'fun' ? (
             <button className="dg-btn primary" style={{ marginBottom: 10 }} onClick={() => startGame('fun')}>
               Play Again — New Board
@@ -844,7 +860,7 @@ export default function WordHuntGame() {
           <div style={{ fontSize: '0.88rem', color: 'rgba(255,255,255,0.6)', margin: '8px 0' }}>
             {canDaily
               ? `One 90-second attempt. Same board for everyone. Every ${POINTS_PER_COIN} points pays 1 coin, and the day's top 3 win more.`
-              : 'One 90-second attempt on the same board as everyone else, ranked on the daily leaderboard. Needs an account — Play for Fun below doesn\u2019t.'}
+              : 'One 90-second attempt on the same board as everyone else, ranked on the daily leaderboard. Needs an account — Play for Fun, on the games menu, doesn\u2019t.'}
           </div>
           {todayScore && (
             <div style={{ fontSize: '0.95rem', color: '#fde047', fontWeight: 700 }}>
@@ -872,7 +888,7 @@ export default function WordHuntGame() {
         ) : todayScore ? (
           <p style={{ fontSize: '0.78rem', color: 'rgba(255,255,255,0.45)', textAlign: 'center', margin: '0 0 10px' }}>
             You've played today — a new board drops at midnight Central Time.
-            Play for Fun below as much as you like in the meantime.
+            Play for Fun from the games menu as much as you like in the meantime.
           </p>
         ) : (
           <button
@@ -892,31 +908,17 @@ export default function WordHuntGame() {
           View Leaderboard
         </button>
 
-        {/* Play for Fun — unranked, unlimited, a new board every round. The
-            daily attempt is the whole game otherwise, which left nothing to
-            do for the rest of the day once you'd used it. */}
-        <div className="dg-result-card" style={{ marginBottom: 10 }}>
-          <div className="dg-result-title">Play for Fun{guest ? ' — No Account Needed' : ''}</div>
-          <div style={{ fontSize: '0.88rem', color: 'rgba(255,255,255,0.6)', margin: '8px 0' }}>
-            A brand-new random board, as many times as you like. Same
-            {' '}{POINTS_PER_COIN} points per coin as the daily board — it just
-            isn't ranked.
-            {guest && ' Coins need an account; the hunt doesn\u2019t.'}
-          </div>
-          {funBest && (
-            <div style={{ fontSize: '0.85rem', color: '#fde047', fontWeight: 700 }}>
-              Best this visit: {funBest.points.toLocaleString()} · {funBest.words} word{funBest.words === 1 ? '' : 's'}
-            </div>
-          )}
-          <button
-            className="dg-btn"
-            style={{ marginTop: 10 }}
-            disabled={dictStatus !== 'ready'}
-            onClick={() => startGame('fun')}
-          >
-            {dictStatus === 'ready' ? 'Play for Fun' : <LoadingDots label="Loading dictionary" />}
-          </button>
-        </div>
+        {/* ── PLAY FOR FUN USED TO HAVE A CARD HERE ──────────────────────────
+            It was the only way in when this screen was the whole of Word Hunt.
+            The games menu now offers Play Daily / Play for Fun / Play with
+            Friends side by side, and ?mode=fun deals a board straight away — so
+            a player choosing Play for Fun never passes this screen, while one
+            who came for the daily board was being offered a second game
+            underneath the one they asked for.
+
+            Removed rather than left as a second door. Two doors to one mode is
+            how the copy above came to tell people to look "below" for something
+            that had already moved to the menu. */}
         {admin && (
           <>
             <button

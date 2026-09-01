@@ -383,10 +383,42 @@ describe('per-round coins', () => {
   });
 
   it('is announced on both boards, so neither looks like it pays nothing', () => {
+    /**
+     * ── WHY THIS NO LONGER COUNTS TWO CARDS ON ONE SCREEN ──────────────────
+     *
+     * It used to slice the menu and insist POINTS_PER_COIN appeared at least
+     * twice — once in the daily card, once in the Play for Fun card sitting
+     * under it. That card is gone: Play for Fun is launched from the games
+     * menu with ?mode=fun and deals a board immediately, so a player choosing
+     * it never passes this screen and a card there could not tell them
+     * anything.
+     *
+     * The claim the test is actually making — neither mode looks like it pays
+     * nothing — is unchanged, so it is now checked where each mode states it:
+     * the daily card before you play, and the for-fun round on its own result
+     * screen. Matching the two sentences rather than counting occurrences also
+     * means the count cannot be satisfied by an unrelated third mention.
+     */
     const menu = src.slice(src.indexOf('// ── MENU'));
-    expect(menu).toContain('POINTS_PER_COIN');
-    expect(menu.match(/POINTS_PER_COIN/g).length,
-      'one of the two cards is not mentioning the payout').toBeGreaterThanOrEqual(2);
+    expect(menu, 'the daily card no longer says what it pays')
+      .toContain('POINTS_PER_COIN');
+
+    expect(src, 'a for-fun round never says what it paid')
+      .toContain('points earns 1 coin, up to ${FUN_DAILY_COIN_CAP.toLocaleString()} a day');
+    expect(src, 'the daily result no longer says what it pays')
+      .toContain('points earns 1 coin. Top 3 today wins more tomorrow');
+  });
+
+  it('no longer offers Play for Fun from inside the daily screen', () => {
+    // The removal itself. Two doors to one mode is how the daily card's copy
+    // came to tell people to look "below" for something that had moved to the
+    // games menu — so nothing on this screen should start a for-fun round or
+    // point at one.
+    const menu = src.slice(src.indexOf('// ── MENU'));
+    expect(menu, 'the menu can still start a for-fun round')
+      .not.toContain("startGame('fun')");
+    expect(src, 'copy still sends people "below" for Play for Fun')
+      .not.toContain('Play for Fun below');
   });
 
   it('refuses guests at the helper, not only at the call site', () => {
