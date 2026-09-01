@@ -1009,6 +1009,47 @@ describe('the catch-up boost', () => {
     expect(chaser.catchupBoost).toBe(CATCHUP_LAST_BOOST);
   });
 
+  it('pays BOTH boosts to a car running second inside a tow', () => {
+    /**
+     * ── THE ONE THE OWNER ASKED ABOUT ──────────────────────────────────────
+     *
+     * "During catch up mode on, if you are in second place [and] have the
+     * slipstream you should still have the second place boost."
+     *
+     * It already worked — measured at the time as +18% for exactly that car —
+     * but NOTHING PROVED IT THROUGH THE REAL PIPELINE. The test below this one
+     * checks that the two numbers add, and it does so by assigning draftBoost
+     * and catchupBoost by hand, which is a test of stepGpCar's arithmetic and
+     * says nothing about whether updateRaceBoosts hands a single car both.
+     *
+     * That is not a theoretical gap. updateRaceBoosts works out the tow in a
+     * loop full of early `continue`s and then ranks the field in a SECOND loop;
+     * folding those two loops together — an obvious tidy-up, and one that looks
+     * like a pure refactor — would make every one of those `continue`s skip the
+     * place boost as well, and the car that loses most is precisely the one in
+     * a tow. The symptom would be that towing costs you your catch-up boost,
+     * which is the thing being asked about, and every existing test here would
+     * still pass.
+     */
+    const leader = at(track, 40);
+    // Six units directly behind the leader, on the leader's own line — nose to
+    // tail, which is where a tow is earned.
+    const second = at(track, 40);
+    const h = track.headings[40];
+    second.car.x -= Math.sin(h) * 6;
+    second.car.z -= -Math.cos(h) * 6;
+    second.car.speed = 80;
+    leader.car.speed = 80;
+    const third = at(track, 20);
+
+    updateRaceBoosts([leader, second, third], { catchup: true });
+
+    expect(second.draftBoost, 'the car tucked in behind is not being towed').toBe(1);
+    expect(second.catchupBoost, 'being in the tow cost it the second-place boost')
+      .toBe(0.03);
+    expect(leader.draftBoost, 'the leader is drafting somebody').toBe(0);
+  });
+
   it('actually raises the car\'s top speed, and stacks with the tow', () => {
     // The table is worthless if stepGpCar ignores it. Measured the way the
     // slipstream scene is measured: pinned to the centreline so the only thing

@@ -25,6 +25,7 @@ import {
   TrackEnvironment, StartGantry, Car, Explosion,
 } from '../dailyRacer/DailyRacerScene';
 import { MAX_SPEED } from './utils/physics';
+import { tagText, fitFontSize } from './utils/nameTag';
 
 // Rocket League-style chase camera following the local player's car —
 // adapted from Daily Racer's ChaseRig, minus the physics stepping (that
@@ -105,6 +106,17 @@ function FrameDriver({ onFrame }) {
  * depthTest is off so the tag reads THROUGH the car in front of it. That is
  * deliberate: a nameplate you lose the moment somebody is in the way is a
  * nameplate that vanishes exactly when the pack is tight and you need it.
+ *
+ * ── FIRST NAME AND A LAST INITIAL ───────────────────────────────────────────
+ *
+ * Asked for directly — "can it just be the first name and last name initial?"
+ * — and it was already half broken without it. The tag drew the full display
+ * name hard-cut at twelve characters, so "Jackson Tuttle" reached the track as
+ * "Jackson Tutt": a truncation that looks like a typo rather than an
+ * abbreviation, on the one label whose whole job is telling you who that is.
+ *
+ * shortName is the same function the standings table and the results screen
+ * already use, so a driver reads the same in the pack as in the list beside it.
  */
 function NameTag({ rsRef, label, color }) {
   const spriteRef = useRef();
@@ -114,7 +126,7 @@ function NameTag({ rsRef, label, color }) {
     c.width = 256;
     c.height = 64;
     const g = c.getContext('2d');
-    const text = String(label || 'Player').slice(0, 12);
+    const text = tagText(label);
 
     // Rounded pill, inked in the car's own colour so the tag and the car it
     // belongs to are still connected when two names overlap at distance.
@@ -132,7 +144,12 @@ function NameTag({ rsRef, label, color }) {
     g.strokeStyle = color || '#ffffff';
     g.stroke();
 
-    g.font = 'bold 30px system-ui, -apple-system, sans-serif';
+    // Sized to the name rather than the name cut to the size — see fitFontSize.
+    const size = fitFontSize((px, t) => {
+      g.font = `bold ${px}px system-ui, -apple-system, sans-serif`;
+      return g.measureText(t).width;
+    }, text);
+    g.font = `bold ${size}px system-ui, -apple-system, sans-serif`;
     g.textAlign = 'center';
     g.textBaseline = 'middle';
     g.fillStyle = '#ffffff';
