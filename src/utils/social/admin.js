@@ -15,7 +15,12 @@
 import { doc, onSnapshot, setDoc } from 'firebase/firestore';
 import { db } from '../../firebase';
 
-export const ADMIN_EMAILS = ['admin@gmail.com', 'jacksontuttlemail@gmail.com'];
+// ONE ADDRESS. 'admin@gmail.com' used to sit alongside this one, here and in
+// firestore.rules, and it was a placeholder nobody in this family owns — an
+// UNCLAIMED account that would have made an admin of whoever registered it
+// first. The rule is the control (this list is advice, as always), but a stale
+// list here would put the badge and the admin screens in front of them too.
+export const ADMIN_EMAILS = ['jacksontuttlemail@gmail.com'];
 export const FOUNDER_EMAIL = 'jacksontuttlemail@gmail.com';
 
 export function isFounder(user) {

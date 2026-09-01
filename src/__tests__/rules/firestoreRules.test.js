@@ -54,7 +54,19 @@ beforeEach(async () => { if (env) await env.clearFirestore(); });
 const seed = (path, id, data) => env.withSecurityRulesDisabled(
   (ctx) => setDoc(doc(ctx.firestore(), path, id), data));
 
-const as = (uid, email) => env.authenticatedContext(uid, { email: email || `${uid}@example.com` }).firestore();
+/**
+ * A signed-in player. `email_verified` is TRUE because that is what a real
+ * token carries: the owner signs in with Google, which arrives verified, and
+ * ordinary accounts go through the VerifyEmail flow. isAdminEmail() now
+ * requires it — an unverified claim is one anybody can mint by registering an
+ * address — and the cases that check an UNVERIFIED token build their own
+ * context explicitly rather than relying on this default, so setting it here
+ * is describing reality rather than softening the gate.
+ */
+const as = (uid, email) => env.authenticatedContext(uid, {
+  email: email || `${uid}@example.com`,
+  email_verified: true,
+}).firestore();
 
 /** Read a document ignoring the rules, to check what a write actually stored.
  *  Only useful where the point is that a LATER write must reckon with it. */
@@ -5569,6 +5581,244 @@ describe('gamePlays', () => {
     expect(await canRead(as(PLAYER)), 'a player can enumerate their own play history')
       .toBe('denied');
     expect(await canRead(as('admin', ADMIN_EMAIL))).toBe('allowed');
+  });
+});
+
+
+/**
+ * ── THE FOUR HOLES A SECURITY SWEEP FOUND ───────────────────────────────────
+ *
+ * "Are we able to do some security checks now throughout the app?"
+ *
+ * Every payout clause in this file turned out to be sound: each pairs a
+ * per-write ceiling with a server-stamped cooldown or a server-day ledger, and
+ * none could be compounded. What was NOT sound was the state those clauses
+ * measure against. Every bound in this file is computed from `before`, and two
+ * separate paths let an attacker choose what `before` was.
+ *
+ * These are written as the exploit, not as the rule, so that they keep failing
+ * if the rule is ever rewritten in a way that happens to re-open the same door
+ * by another route.
+ */
+describe('the admin gate', () => {
+  const asEmail = (uid, email, verified) => env.authenticatedContext(uid, {
+    email, email_verified: verified,
+  }).firestore();
+
+  it('REFUSES AN UNVERIFIED ADMIN EMAIL', async () => {
+    /**
+     * The worst hole this app has had, and one line.
+     *
+     * isAdminEmail() trusted `request.auth.token.email` with no
+     * email_verified check, and Firebase puts that claim in the token the
+     * instant an account is registered — verification is never required for it
+     * to appear. Email/Password sign-up is enabled (CreateAccount.jsx), so
+     * anyone could register the address, get a token claiming it, and inherit
+     * `allow write: if isAdminEmail()` on users/{uid}: arbitrary balances for
+     * any account, plus read of coinLog, clientErrors, photoReports and every
+     * player's play history.
+     */
+    const db = asEmail('attacker', ADMIN_EMAIL, false);
+    let out;
+    try { await setDoc(doc(db, 'users', OTHER), { coins: 999999999 }, { merge: true }); out = 'allowed'; }
+    catch { out = 'denied'; }
+    expect(out, 'an UNVERIFIED token claiming the admin address has admin powers')
+      .toBe('denied');
+  });
+
+  it('REFUSES A PLACEHOLDER ADDRESS NOBODY IN THIS FAMILY OWNS', async () => {
+    /**
+     * 'admin@gmail.com' sat in the list beside the real one. It is a
+     * placeholder that is almost certainly not registered in this project, so
+     * it was not the owner's account — it was an unclaimed account, and
+     * whoever registered it first became an admin of this app.
+     */
+    for (const verified of [true, false]) {
+      const db = asEmail('squatter', 'admin@gmail.com', verified);
+      let out;
+      try { await setDoc(doc(db, 'users', OTHER), { coins: 5 }, { merge: true }); out = 'allowed'; }
+      catch { out = 'denied'; }
+      expect(out, `admin@gmail.com (verified=${verified}) is still an admin`).toBe('denied');
+    }
+  });
+
+  it('still lets the real admin in', async () => {
+    // The other half. A gate that denies everybody is not a fix.
+    const db = asEmail('owner', ADMIN_EMAIL, true);
+    let out;
+    try { await setDoc(doc(db, 'users', OTHER), { coins: 5 }, { merge: true }); out = 'allowed'; }
+    catch { out = 'denied'; }
+    expect(out, 'the owner locked themselves out').toBe('allowed');
+  });
+});
+
+describe('creating your own user document', () => {
+  /**
+   * ── A NEW DOCUMENT IS NOT A LOOPHOLE ────────────────────────────────────
+   *
+   * `allow create` pinned coins, winStreak and longestWinStreak, and left the
+   * other ~85 names on protectedUserFields() free. Those fields are what every
+   * payout clause measures against, and `allow delete` lets a player remove
+   * their own document — so "delete and re-create" was a way to choose the
+   * starting state that every bound in this file is computed from.
+   *
+   * Each case below is a separate faucet that opened from that one gap.
+   */
+  const create = async (db, uid, data) => {
+    try { await setDoc(doc(db, 'users', uid), data); return 'allowed'; }
+    catch { return 'denied'; }
+  };
+  const base = { coins: 100, winStreak: 0, longestWinStreak: 0 };
+
+  it('REFUSES A SEEDED FREE-BOX STOCK', async () => {
+    // isValidFreeBoxOpen bounds one open to 50,000 coins and never checks the
+    // remaining stock — the <= 5 ceiling lives only on the claim path. A
+    // million free boxes is 50,000 coins every three seconds, for ever.
+    expect(await create(as(PLAYER), PLAYER,
+      { ...base, freeBoxes: { loot_legendary: 1000000 }, lootOpens: 0 }))
+      .toBe('denied');
+  });
+
+  it('REFUSES A SEEDED GAMBLING LEDGER', async () => {
+    // gambleLedgerOk takes the prior day's net from the document. Seeded at
+    // -1e9, the 1,000,000-a-day casino cap becomes 1,001,000,000 a day.
+    expect(await create(as(PLAYER), PLAYER,
+      { ...base, gambDay: '2026-09-01', gambNet: -1000000000 })).toBe('denied');
+  });
+
+  it('REFUSES A BACKDATED PLACEMENT WATERMARK', async () => {
+    // The watermark must strictly advance, and it does. But starting it at
+    // 1970 means twenty thousand days of prizes are still owed, at up to
+    // 70,000 coins a write.
+    expect(await create(as(PLAYER), PLAYER,
+      { ...base, golfPlacementsThrough: '1970-01-01', plNet: -1000000000 }))
+      .toBe('denied');
+  });
+
+  it('REFUSES A SEEDED INVENTORY', async () => {
+    // Includes the items deliberately absent from shopItemPrices() so they
+    // cannot be bought at any price — which could then be listed on the
+    // marketplace and sold to real players for real coins.
+    expect(await create(as(PLAYER), PLAYER,
+      { ...base, inventory: ['frame_eternal', 'banner_darkmatter'] })).toBe('denied');
+  });
+
+  it('REFUSES A SEEDED PROFILE PHOTO, which is the moderation bypass', async () => {
+    /**
+     * Ranked above the coin faucets, given who plays this.
+     *
+     * photoURL is refused to the client so that setProfilePhoto — a Cloud
+     * Function running SafeSearch, which fails closed — is the only way a
+     * picture reaches a profile. That refusal was on UPDATE only. A throwaway
+     * account could put an unmoderated image beside a name in room chat, DMs,
+     * lobbies and every leaderboard in the game.
+     */
+    expect(await create(as(PLAYER), PLAYER,
+      { ...base, photoURL: 'data:image/png;base64,AAAA' })).toBe('denied');
+  });
+
+  it('REFUSES A SEEDED BONUS STREAK', async () => {
+    // Skips the nine-day ladder to its top rung on a day-old account.
+    expect(await create(as(PLAYER), PLAYER, { ...base, bonusStreak: 8 })).toBe('denied');
+  });
+
+  it('REFUSES A SEEDED AUDIT BASELINE, which is the detection control', async () => {
+    // protectedUserFields' own comment: "a player who could move their own
+    // would be able to declare any balance correct".
+    expect(await create(as(PLAYER), PLAYER, { ...base, auditBase: 99999999 })).toBe('denied');
+  });
+
+  it('REFUSES A GUEST DECLARING THEMSELVES NOT A GUEST', async () => {
+    const guest = env.authenticatedContext(PLAYER, {
+      email: `${PLAYER}@example.com`,
+      firebase: { sign_in_provider: 'anonymous' },
+    }).firestore();
+    expect(await create(guest, PLAYER, { ...base, guest: false })).toBe('denied');
+  });
+
+  it('STILL LETS A REAL FIRST WRITE THROUGH', async () => {
+    /**
+     * The half that matters more than any of the above: this must not break
+     * signing up. These are the three writes the app actually makes first —
+     * ensureUserDoc's {coins:100}, syncDisplayName's {displayName, coins:100},
+     * and syncGuestFlag's {guest:true} from an anonymous session.
+     */
+    expect(await create(as(PLAYER), PLAYER, { coins: 100 }),
+      'a new player cannot create their own profile').toBe('allowed');
+    expect(await create(as(OTHER), OTHER, { displayName: 'Bo', coins: 100 }))
+      .toBe('allowed');
+    const guest = env.authenticatedContext('anon1', {
+      email: 'anon1@example.com',
+      firebase: { sign_in_provider: 'anonymous' },
+    }).firestore();
+    expect(await create(guest, 'anon1', { guest: true }),
+      'a guest session cannot stamp itself as a guest').toBe('allowed');
+  });
+});
+
+describe('unsolicited direct messages', () => {
+  it('REFUSES A THREAD OPENED OFF YOUR OWN FRIEND LIST', async () => {
+    /**
+     * The cross-user half of this was fixed and the note recording it is still
+     * in the rules: "writing your OWN list to name a stranger satisfied the
+     * dmThreads precondition and forced an unsolicited DM thread on them".
+     * Only the half that writes SOMEBODY ELSE'S list was closed.
+     *
+     * dmThreads create checked the writer's own friendUids — a field the
+     * writer may set freely — so the precondition was one the attacker
+     * supplied. Victim uids are enumerable: the users list read is open and
+     * documented as accepted, and so is friendCodes.
+     */
+    await seed('users', PLAYER, { friendUids: [] });
+    await seed('users', OTHER, { friendUids: [] });
+    const db = as(PLAYER);
+    // Step one: name the stranger on your own list. This is allowed and is
+    // meant to be — it is your list.
+    try { await updateDoc(doc(db, 'users', PLAYER), { friendUids: [OTHER] }); } catch { /* fine */ }
+    let out;
+    try {
+      await setDoc(doc(db, 'dmThreads', `${PLAYER}_${OTHER}`), { uids: [PLAYER, OTHER] });
+      out = 'allowed';
+    } catch { out = 'denied'; }
+    expect(out, 'anybody can force a DM thread on any player they can name')
+      .toBe('denied');
+  });
+
+  it('still opens a thread when the OTHER person has you as a friend', async () => {
+    await seed('users', PLAYER, { friendUids: [OTHER] });
+    await seed('users', OTHER, { friendUids: [PLAYER] });
+    let out;
+    try {
+      await setDoc(doc(as(PLAYER), 'dmThreads', `${PLAYER}_${OTHER}`), { uids: [PLAYER, OTHER] });
+      out = 'allowed';
+    } catch { out = 'denied'; }
+    expect(out, 'real friends can no longer message each other').toBe('allowed');
+  });
+});
+
+describe('warfare base shields', () => {
+  it('REFUSES A SHIELD SET ON A FRESHLY CREATED BASE', async () => {
+    /**
+     * `allow update` pins shieldUntil to its previous value precisely so
+     * nobody can self-serve immunity. `allow delete` is owner-allowed and
+     * `allow create` only checked the vault — so delete-and-recreate handed
+     * out a thousand-year shield and took the player out of the raid pool for
+     * good while leaving them free to raid everybody else.
+     */
+    let out;
+    try {
+      await setDoc(doc(as(PLAYER), 'bases', PLAYER),
+        { vault: 0, shieldUntil: new Date('3000-01-01') });
+      out = 'allowed';
+    } catch { out = 'denied'; }
+    expect(out, 'a player can make themselves permanently unraidable').toBe('denied');
+  });
+
+  it('still lets an ordinary base be created', async () => {
+    let out;
+    try { await setDoc(doc(as(OTHER), 'bases', OTHER), { vault: 0 }); out = 'allowed'; }
+    catch { out = 'denied'; }
+    expect(out, 'nobody can start a base at all').toBe('allowed');
   });
 });
 

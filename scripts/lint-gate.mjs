@@ -64,7 +64,12 @@ import { execSync } from 'child_process';
  * discard is subtle and hard-won. Rewriting it to satisfy the rule would risk
  * real breakage for no change a player could see, so it stays.
  */
-export const BASELINE = 80;
+// 80 → 79: moving the casino chip palette out of BlackjackTable.jsx into
+// utils/casino/chipLooks.js removed an `export const` from a component file,
+// which is the react-refresh/only-export-components problem this baseline is
+// mostly made of. The gate is one-directional, so the room it cleared is
+// closed behind it.
+export const BASELINE = 79;
 
 /** eslint's own totals line, parsed. Returns null if it did not print one. */
 export function lintCount() {

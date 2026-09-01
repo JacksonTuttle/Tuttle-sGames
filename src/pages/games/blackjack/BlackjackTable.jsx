@@ -26,6 +26,9 @@ import {
 } from './utils/gameLogic';
 import '../golf/css/Golf.css';
 import './css/Blackjack.css';
+import {
+  CHIP_COLORS, CHIP_TEXT_COLORS, chipColorForAmount, chipTextColorForAmount,
+} from '../../../utils/casino/chipLooks';
 
 const TABLE_REF = doc(db, 'blackjackTables', 'main');
 
@@ -67,38 +70,6 @@ async function settleBustedHand(uid, roundNumber, totalOwed) {
       gambNet: sameDay ? increment(-delta) : -delta,
     });
   } catch { /* ignore — the full round settlement will still catch this eventually */ }
-}
-
-// Casino-chip colors per denomination, used for both the chip selector and
-// the chip stacks rendered on the felt.
-export const CHIP_COLORS = {
-  1: '#e5e7eb',
-  5: '#dc2626',
-  10: '#2563eb',
-  25: '#16a34a',
-  50: '#ea580c',
-  100: '#1f2937',
-  500: '#7c3aed',
-  1000: '#d4af6a',
-};
-
-// Light chip colors need dark text for contrast.
-const CHIP_TEXT_COLORS = { 1: '#1f2937' };
-
-function largestChipDenomination(amount) {
-  let chosen = BET_DENOMINATIONS[0];
-  for (const d of BET_DENOMINATIONS) {
-    if (d <= amount) chosen = d;
-  }
-  return chosen;
-}
-
-function chipColorForAmount(amount) {
-  return CHIP_COLORS[largestChipDenomination(amount)];
-}
-
-function chipTextColorForAmount(amount) {
-  return CHIP_TEXT_COLORS[largestChipDenomination(amount)] || '#fff';
 }
 
 // The three places a clicked chip can land — like the Main/PP/21+3 betting

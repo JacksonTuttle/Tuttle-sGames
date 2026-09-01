@@ -3,9 +3,32 @@ service cloud.firestore {
   match /databases/{database}/documents {
 
     // ── HELPERS ────────────────────────────────────────────────────────────────
+    /**
+     * ── VERIFIED, AND ONE ADDRESS ─────────────────────────────────────────
+     *
+     * This read `token.email in ['admin@gmail.com', 'jacksontuttlemail@...']`
+     * with no verification check, and it was a one-line full takeover.
+     *
+     * Firebase puts `email` in the ID token the moment an account is
+     * REGISTERED — verifying it is never required for the claim to appear —
+     * and Email/Password sign-up is enabled on this project. So anybody could
+     * register admin@gmail.com, or (with multiple-accounts-per-email enabled)
+     * the owner's own address, and inherit `allow write: if isAdminEmail()` on
+     * users/{uid}: any balance on any account, plus read of coinLog,
+     * clientErrors, photoReports, perfSamples and every player's history.
+     *
+     * admin@gmail.com was a placeholder nobody in this family owns, which made
+     * it strictly worse than a real address: it was an UNCLAIMED account, and
+     * whoever registered it first became an admin of this app.
+     *
+     * email_verified closes it, because it is set by Google after a round trip
+     * to the inbox and cannot be asserted by the client. The owner's account
+     * signs in with Google, which arrives verified.
+     */
     function isAdminEmail() {
       return request.auth != null
-        && request.auth.token.email in ['admin@gmail.com', 'jacksontuttlemail@gmail.com'];
+        && request.auth.token.get('email_verified', false) == true
+        && request.auth.token.email == 'jacksontuttlemail@gmail.com';
     }
 
     // Guest sessions are Firebase ANONYMOUS sign-ins (see utils/guest.js).
@@ -2061,12 +2084,50 @@ service cloud.firestore {
       // could exhaust the 1000-expression budget before ever reaching it.
       allow write: if isAdminEmail();
 
-      // First-time profile write: only the owner, and never seeded with an
-      // already-inflated balance/streak.
+      /**
+       * ── A NEW DOCUMENT IS NOT A LOOPHOLE ───────────────────────────────
+       *
+       * This pinned coins, winStreak and longestWinStreak and left the other
+       * ~85 names on protectedUserFields() free. Those fields are what EVERY
+       * payout clause in this file measures against — and `allow delete`
+       * below lets a player remove their own document — so "delete and
+       * re-create" was a way to choose the starting state that every bound
+       * here is computed from. The bounds were all sound; `before` was not.
+       *
+       * It opened, at least: a million free loot boxes (50,000 coins every
+       * three seconds, for ever — the stock ceiling lives only on the claim
+       * path); a gambling ledger seeded at -1e9, turning the 1,000,000-a-day
+       * casino cap into 1,001,000,000; placement watermarks backdated to 1970,
+       * leaving twenty thousand days of prizes owed; the whole cosmetic
+       * catalogue including items deliberately unpurchasable at any price,
+       * ready to be sold to real players on the marketplace; a bonus streak
+       * starting at the top of the nine-day ladder; auditBase, which is the
+       * control that would have DETECTED all of the above; and — worst, given
+       * who plays this — photoURL, which is refused to the client so that a
+       * Cloud Function running SafeSearch is the only route a picture reaches
+       * a profile. That refusal was on update only.
+       *
+       * The clause costs nothing on the hot path: Firestore evaluates only the
+       * statements matching the request's method, and a create happens once
+       * per account.
+       *
+       * `guest` is carved out because syncGuestFlag's {guest: true} can
+       * legitimately be the very first write of an anonymous session — and it
+       * may only ever be set TO true, BY a guest, or it becomes a way to shed
+       * the flag that gates every payout.
+       */
       allow create: if request.auth != null && request.auth.uid == uid
         && request.resource.data.get('coins', 100) == 100
         && request.resource.data.get('winStreak', 0) == 0
-        && request.resource.data.get('longestWinStreak', 0) == 0;
+        && request.resource.data.get('longestWinStreak', 0) == 0
+        && !request.resource.data.keys()
+             // `guest` is on protectedUserFields() too, so it has to come out
+             // of the key set here or the clause below can never be reached —
+             // it is validated on its own terms instead, immediately after.
+             .removeAll(['coins', 'winStreak', 'longestWinStreak', 'guest'])
+             .hasAny(protectedUserFields())
+        && (!('guest' in request.resource.data)
+            || (isGuest() && request.resource.data.guest == true));
 
       // ── THE NARROW CLAUSES GO FIRST, AND THE ORDER IS LOAD-BEARING ──────
       //
@@ -2487,9 +2548,15 @@ service cloud.firestore {
       // because the collect clause on the user document pays out of it: a
       // player who could write themselves a treasury of ten million would
       // still be rate-limited collecting it, but they would collect for ever.
+      // `allow update` pins shieldUntil to its previous value so nobody can
+      // self-serve immunity — but delete is owner-allowed and create only
+      // checked the vault, so delete-and-recreate handed out a thousand-year
+      // shield: out of the raid pool for good, and still free to raid everyone
+      // else. A new base cannot start with a shield already running.
       allow create: if request.auth != null && !isGuest()
         && request.auth.uid == uid
-        && request.resource.data.get('vault', 0) == 0;
+        && request.resource.data.get('vault', 0) == 0
+        && request.resource.data.get('shieldUntil', timestamp.date(1970, 1, 1)) <= request.time;
       // Camp and troop levels are NOT bounded here, deliberately, and the same
       // goes for building levels. None of them can mint a coin: army space and
       // troop stats only decide how much of somebody's base you flatten, and
@@ -3740,13 +3807,27 @@ service cloud.firestore {
     // yourself and only to a thread you're a party to.
     match /dmThreads/{threadId} {
       allow read, write: if request.auth != null && request.auth.uid in resource.data.uids;
+      /**
+       * ── THE OTHER PERSON'S LIST, NOT YOUR OWN ──────────────────────────
+       *
+       * This checked the WRITER's friendUids, which the writer may set freely
+       * — so the precondition was one the attacker supplied. Name any player
+       * on your own list and you could force a DM thread on them; uids are
+       * enumerable, since the users list read and friendCodes read are both
+       * open and documented as accepted.
+       *
+       * The note on friendUids above records this exact attack as fixed. Only
+       * the half that wrote SOMEBODY ELSE'S list was closed; this is the half
+       * that wrote your own. Reading the recipient's list instead makes the
+       * precondition something only they can grant.
+       */
       allow create: if request.auth != null && request.auth.uid in request.resource.data.uids
         && request.resource.data.uids.size() == 2
-        && (
-          request.resource.data.uids[0] == request.auth.uid
-            ? request.resource.data.uids[1] in get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('friendUids', [])
-            : request.resource.data.uids[0] in get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('friendUids', [])
-        );
+        && request.auth.uid in get(/databases/$(database)/documents/users/$(
+             request.resource.data.uids[0] == request.auth.uid
+               ? request.resource.data.uids[1]
+               : request.resource.data.uids[0]
+           )).data.get('friendUids', []);
 
       match /messages/{messageId} {
         allow read: if request.auth != null

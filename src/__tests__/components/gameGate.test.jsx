@@ -94,7 +94,7 @@ describe('letting people in, and turning them away', () => {
   });
 
   it('lets an admin into an admin-only game', () => {
-    h.email = 'admin@gmail.com';
+    h.email = 'jacksontuttlemail@gmail.com';
     mount();
     sayStatus('test-admin');
     sayBeta([]);

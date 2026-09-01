@@ -13,6 +13,9 @@ import { announce, announceSequence } from '../../../utils/announcer';
 import { getAnnouncerEnabled, setAnnouncerEnabled } from '../../../utils/preferences';
 import { BET_DENOMINATIONS } from '../blackjack/utils/gameLogic';
 import {
+  CHIP_COLORS, CHIP_TEXT_COLORS, chipColorForAmount, chipTextColorForAmount,
+} from '../../../utils/casino/chipLooks';
+import {
   createInitialState, placeBet, addOdds, removeBet, clearAllBets, totalAtRisk, resolveRoll, rollDice,
   numberCallLine, PLACE_NUMBERS, HARDWAY_NUMBERS, HARDWAY_ODDS,
 } from './utils/gameLogic';
@@ -22,18 +25,6 @@ import './css/Craps.css';
 
 // Same casino-chip palette as Blackjack, kept local — small and self-contained
 // enough that a shared module would be more indirection than it's worth.
-const CHIP_COLORS = {
-  1: '#e5e7eb', 5: '#dc2626', 10: '#2563eb', 25: '#16a34a',
-  50: '#ea580c', 100: '#1f2937', 500: '#7c3aed', 1000: '#d4af6a',
-};
-const CHIP_TEXT_COLORS = { 1: '#1f2937' };
-function largestChipDenomination(amount) {
-  let chosen = BET_DENOMINATIONS[0];
-  for (const d of BET_DENOMINATIONS) if (d <= amount) chosen = d;
-  return chosen;
-}
-function chipColorForAmount(amount) { return CHIP_COLORS[largestChipDenomination(amount)]; }
-function chipTextColorForAmount(amount) { return CHIP_TEXT_COLORS[largestChipDenomination(amount)] || '#fff'; }
 
 const PIP_PATTERNS = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
 function Die({ value }) {

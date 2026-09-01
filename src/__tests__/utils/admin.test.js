@@ -18,14 +18,27 @@ afterEach(() => vi.restoreAllMocks());
 
 describe('isAdmin', () => {
   it('is true only for the admin email', () => {
-    expect(adminModule.isAdmin({ email: 'admin@gmail.com' })).toBe(true);
+    expect(adminModule.isAdmin({ email: 'jacksontuttlemail@gmail.com' })).toBe(true);
     expect(adminModule.isAdmin({ email: 'someone@gmail.com' })).toBe(false);
     expect(adminModule.isAdmin(null)).toBe(false);
+  });
+
+  it('is NOT true for the placeholder address that used to be on the list', () => {
+    /**
+     * 'admin@gmail.com' sat in ADMIN_EMAILS beside the real address, here and
+     * in firestore.rules. It is a placeholder nobody in this family owns —
+     * which made it worse than a real address, because it was an UNCLAIMED
+     * account that would have made an admin of whoever registered it first.
+     * The rule is the control, but a stale list here would still have put the
+     * badge and the admin screens in front of them.
+     */
+    expect(adminModule.isAdmin({ email: 'admin@gmail.com' })).toBe(false);
+    expect(adminModule.ADMIN_EMAILS).toEqual(['jacksontuttlemail@gmail.com']);
   });
 });
 
 describe('view as a player', () => {
-  const theAdmin = { email: 'admin@gmail.com' };
+  const theAdmin = { email: 'jacksontuttlemail@gmail.com' };
   const aPlayer = { email: 'someone@gmail.com' };
 
   afterEach(() => adminModule.setViewingAsPlayer(false));
@@ -254,7 +267,7 @@ describe('the view-as-player escape hatch', () => {
   });
 
   it('behaves the way the two names promise', () => {
-    const admin = { email: 'admin@gmail.com' };
+    const admin = { email: 'jacksontuttlemail@gmail.com' };
     adminModule.setViewingAsPlayer(true);
     expect(adminModule.isRealAdmin(admin), 'the toggle would become unreachable').toBe(true);
     expect(adminModule.isAdmin(admin), 'the preview shows admin sections').toBe(false);
