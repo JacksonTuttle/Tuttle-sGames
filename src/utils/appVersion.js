@@ -97,3 +97,41 @@ export function applyUpdate(version, loc = window.location) {
   url.searchParams.set('v', version || String(Date.now()));
   loc.replace(url.toString());
 }
+
+/**
+ * How long to leave between asking the server what the current build is.
+ *
+ * The interval above is the background poll. This is the floor for the
+ * OPPORTUNISTIC checks — the ones triggered by the person using the app rather
+ * than by a clock — so moving between screens cannot turn into a request per
+ * tap.
+ */
+export const MIN_CHECK_GAP_MS = 60 * 1000;
+
+/**
+ * Is it time to ask again?
+ *
+ * ── WHY NAVIGATION IS A TRIGGER AT ALL ──────────────────────────────────────
+ *
+ * The checks used to be: once on mount, once whenever the app came back to the
+ * foreground, and otherwise every fifteen minutes. That is the right shape for
+ * a phone that is opened, used and put down — and it is exactly wrong for the
+ * way this app is actually played, which is one long sitting moving between
+ * games without ever backgrounding it.
+ *
+ * Measured against real behaviour: five releases went out in about an hour
+ * while the owner was playing, and their phone stayed on the build it had
+ * loaded at the start through all five. Three of the bugs reported in that hour
+ * were already fixed and live. The foreground trigger never fired because the
+ * app was never backgrounded, and the fifteen-minute poll is slower than the
+ * releases were landing.
+ *
+ * Moving between screens is the signal that was already there and unused: it
+ * happens constantly during play, it means the person is between things rather
+ * than mid-hand, and version.json is a couple of dozen bytes. Throttled so a
+ * burst of navigation is still one request.
+ */
+export function dueForCheck(lastCheckedAt, now, gap = MIN_CHECK_GAP_MS) {
+  if (!lastCheckedAt) return true;
+  return now - lastCheckedAt >= gap;
+}

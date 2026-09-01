@@ -25,6 +25,15 @@ const {
   compareVersions, updateAvailable, fetchDeployedVersion, applyUpdate, CURRENT_VERSION,
 } = await import('../../utils/appVersion');
 const { default: UpdateBanner } = await import('../../components/UpdateBanner');
+const { MemoryRouter } = await import('react-router-dom');
+
+/**
+ * The banner reads the route now — a screen change is one of the four things
+ * that make it ask whether the app is out of date, and the most useful of them
+ * during a long sitting where the app is never backgrounded. useLocation needs
+ * router context, so these mount it the way App.jsx does: inside a Router.
+ */
+const mount = () => render(<MemoryRouter><UpdateBanner /></MemoryRouter>);
 
 /** A server that answers with whatever version it is told to. */
 const serving = (version, { ok = true } = {}) =>
@@ -133,7 +142,7 @@ describe('the banner', () => {
   beforeEach(() => { vi.stubGlobal('fetch', serving(CURRENT_VERSION)); });
 
   it('STAYS AWAY when the running build is the current one', async () => {
-    render(<UpdateBanner />);
+    mount();
     await act(async () => {});
     expect(document.querySelector('.upd-banner')).toBeNull();
   });
@@ -141,7 +150,7 @@ describe('the banner', () => {
   it('appears, and names the build, when the server is ahead', async () => {
     const next = bump(CURRENT_VERSION);
     vi.stubGlobal('fetch', serving(next));
-    render(<UpdateBanner />);
+    mount();
     await waitFor(() => expect(document.querySelector('.upd-banner')).toBeTruthy());
     expect(document.body.textContent).toContain(next);
   });
@@ -154,7 +163,7 @@ describe('the banner', () => {
       href: 'https://tuttlesgames.com/#/turtle', replace,
     });
 
-    render(<UpdateBanner />);
+    mount();
     await waitFor(() => expect(document.querySelector('.upd-banner')).toBeTruthy());
     fireEvent.click(screen.getByText('Update'));
     expect(replace).toHaveBeenCalled();
@@ -166,13 +175,13 @@ describe('the banner', () => {
     // a phone sitting quietly on an old build.
     const next = bump(CURRENT_VERSION);
     vi.stubGlobal('fetch', serving(next));
-    const { unmount } = render(<UpdateBanner />);
+    const { unmount } = mount();
     await waitFor(() => expect(document.querySelector('.upd-banner')).toBeTruthy());
     fireEvent.click(screen.getByText('Later'));
     expect(document.querySelector('.upd-banner')).toBeNull();
 
     unmount();
-    render(<UpdateBanner />);
+    mount();
     await waitFor(() => expect(document.querySelector('.upd-banner')).toBeTruthy());
   });
 
@@ -183,7 +192,7 @@ describe('the banner', () => {
     const fetcher = vi.fn(async () => ({ ok: true, json: async () => ({ version: next }) }));
     vi.stubGlobal('fetch', fetcher);
 
-    render(<UpdateBanner />);
+    mount();
     await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(1));
 
     await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
@@ -193,7 +202,7 @@ describe('the banner', () => {
   it('stops asking once it is off the screen', async () => {
     const fetcher = serving(CURRENT_VERSION);
     vi.stubGlobal('fetch', fetcher);
-    const { unmount } = render(<UpdateBanner />);
+    const { unmount } = mount();
     await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(1));
     unmount();
     await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });

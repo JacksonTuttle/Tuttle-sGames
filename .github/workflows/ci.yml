@@ -119,6 +119,27 @@ jobs:
       - name: Browser check
         run: node scripts/browser-check.mjs
 
+      # ── DOES A STALE PHONE GET TOLD? ───────────────────────────────────────
+      #
+      # The one bug that hides every other bug. A phone that never fetches the
+      # new index.html keeps asking for the old content-hashed assets, the
+      # server keeps answering, and nothing looks broken — the app just stops
+      # receiving updates.
+      #
+      # It has happened repeatedly. In one session the owner reported three
+      # separate bugs that were already fixed and deployed, each time from a
+      # bundle several releases behind, and the same stale bundles are the
+      # likeliest explanation for the unverified App Check traffic that is
+      # holding enforcement back.
+      #
+      # Each piece was covered and the whole was not: compareVersions has unit
+      # tests, the banner's z-index is asserted against every other layer, and
+      # version.json is emitted by a build plugin. This runs the four of them
+      # together in a browser — serve a version.json claiming a newer build,
+      # and check the banner actually appears, on top, with a tappable button.
+      - name: Update path
+        run: node scripts/update-check.mjs
+
   rules:
     name: security rules (emulator)
     # ── ON PULL REQUESTS ONLY, AND THAT IS NOT A GAP ────────────────────────

@@ -16,6 +16,7 @@
  * comment — every z-index in the source, every time.
  */
 import { describe, it, expect } from 'vitest';
+import { dueForCheck, MIN_CHECK_GAP_MS, CHECK_EVERY_MS } from '../utils/appVersion';
 import fs from 'fs';
 import { execSync } from 'child_process';
 
@@ -72,5 +73,51 @@ describe('the update banner', () => {
     expect(bannerAt > routesStart && bannerAt < routesEnd,
       'the banner is mounted inside <Routes>, so a route can trap it in its own '
       + 'stacking context and its z-index stops meaning anything').toBe(false);
+  });
+});
+
+describe('how often the app asks whether it is out of date', () => {
+  /**
+   * The checks were mount, foreground and a fifteen-minute poll — right for a
+   * phone that is opened, used and put down, wrong for the way this app is
+   * played. Five releases went out in about an hour while the owner played
+   * without ever backgrounding the app, and their phone stayed on the build it
+   * started with through all five; three of the bugs reported in that hour were
+   * already fixed and live.
+   */
+  it('is due the very first time, having never asked', () => {
+    expect(dueForCheck(0, 1000)).toBe(true);
+    expect(dueForCheck(null, 1000)).toBe(true);
+  });
+
+  it('is not due again immediately, so tapping between screens is one request', () => {
+    expect(dueForCheck(1000, 1500)).toBe(false);
+  });
+
+  it('is due once the gap has passed', () => {
+    expect(dueForCheck(1000, 1000 + MIN_CHECK_GAP_MS)).toBe(true);
+    expect(dueForCheck(1000, 1000 + MIN_CHECK_GAP_MS - 1)).toBe(false);
+  });
+
+  it('keeps the gap short enough to catch a release during one sitting', () => {
+    // The whole point. A gap of the same order as the background poll would
+    // leave navigation contributing nothing.
+    expect(MIN_CHECK_GAP_MS).toBeLessThan(CHECK_EVERY_MS / 5);
+  });
+
+  it('checks on navigation, on foreground, on a timer and on mount', () => {
+    const hook = fs.readFileSync('src/hooks/useAppUpdate.js', 'utf8');
+    expect(hook, 'the route is no longer a trigger').toContain('useLocation');
+    expect(hook, 'nothing re-checks when the screen changes').toMatch(/\[pathname/);
+    expect(hook, 'the foreground check is gone').toContain('visibilitychange');
+    expect(hook, 'the background poll is gone').toContain('CHECK_EVERY_MS');
+  });
+
+  it('does not throttle the foreground and timer checks', () => {
+    // Those are already rare, and the foreground one is the most valuable
+    // check there is — a phone picked up after a week must not be told to wait
+    // a minute before it is allowed to ask.
+    const hook = fs.readFileSync('src/hooks/useAppUpdate.js', 'utf8');
+    expect(hook).toContain('check({ force: true })');
   });
 });

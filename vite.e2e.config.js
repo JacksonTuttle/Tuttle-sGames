@@ -25,11 +25,25 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import path from 'path';
+// Explicit rather than relying on a global: this file is linted with the
+// browser config, where `process` is not defined.
+import process from 'node:process';
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   base: './',
-  define: { __APP_VERSION__: JSON.stringify('e2e') },
+  /**
+   * 'e2e' by default, which keeps every screenshot run's version string
+   * constant — phone-diff compares two builds and a real version would differ
+   * between them on every settings screen.
+   *
+   * Overridable because 'e2e' is NOT A VERSION: compareVersions parses it,
+   * gets NaN, and correctly refuses to call anything newer than it. That is the
+   * right rule (a malformed version must never trigger a reload) and it makes
+   * this build unable to exercise the update banner at all — update-check.mjs
+   * sets a real one so the stale-build path can be driven end to end.
+   */
+  define: { __APP_VERSION__: JSON.stringify(process.env.E2E_APP_VERSION || 'e2e') },
   resolve: {
     alias: [
       { find: /^.*\/src\/firebase(\.js)?$/, replacement: path.resolve('screenshots/firebaseStub.js') },

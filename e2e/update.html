@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>update</title>
+<style>
+  html,body{margin:0;padding:0;background:#0f1c14}
+  iframe{border:0;display:block}
+</style>
+</head>
+<body>
+<iframe id="frame"></iframe>
+<pre id="out"></pre>
+<script>
+/**
+ * update.html — does the app actually notice it is out of date?
+ *
+ * ── WHY THIS IS DRIVEN IN A BROWSER ─────────────────────────────────────────
+ *
+ * The stale-build path is four pieces that only fail together: version.json has
+ * to be emitted and reachable, __APP_VERSION__ has to be baked in, the compare
+ * has to say "newer", and the banner has to render ON TOP of whatever screen is
+ * showing. The unit suite covers the compare and asserts the z-index from the
+ * stylesheet source; nothing has ever run the whole chain.
+ *
+ * It needed running. The owner's phone stayed on an old build through three
+ * separate releases in one session and reported three bugs that were already
+ * fixed, and the same stale bundles are the most likely explanation for the
+ * unverified App Check traffic that is holding enforcement back. A silent
+ * update path is expensive in a way nothing else here is: every other bug shows
+ * itself, and this one hides every other fix.
+ *
+ * The iframe is the viewport, for the same reason widths.html uses one:
+ * headless Chromium clamps a window to about 500px wide, so a "phone" run in a
+ * window is quietly a tablet.
+ */
+const params = new URLSearchParams(location.search);
+const route = params.get('r') || '/home';
+const deadlineMs = Number(params.get('t') || 25000);
+const frame = document.getElementById('frame');
+frame.style.width = '390px';
+frame.style.height = '844px';
+frame.src = './index.html#' + route;
+
+const done = (r) => { document.getElementById('out').textContent =
+  'RESULT' + JSON.stringify(r) + 'ENDRESULT'; };
+
+const started = Date.now();
+/**
+ * ── WHY THIS WAITS FOR A GOOD ANSWER RATHER THAN TIMING ONE ─────────────────
+ *
+ * The banner rises into place over 0.28s (upd-rise), so the instant it appears
+ * it is still below the fold and not yet hittable. The first attempt to handle
+ * that waited 500ms of Date.now() before measuring, and made things WORSE and
+ * flaky — because this runs under --virtual-time-budget, where timers and
+ * Date.now() are compressed but the animation is not, so the wait expired
+ * before the banner had moved and different screens lost the race on different
+ * runs.
+ *
+ * So there is no wait. Every poll measures, a usable banner passes immediately,
+ * and only the state at the deadline is reported as a failure. The question is
+ * "does the banner become usable", and that is answered by looking until it is
+ * or until time runs out — with no clock of my own in the middle of it.
+ */
+let last = null;
+
+function measure(d, banner) {
+  /**
+   * FINISH THE ENTRANCE ANIMATION BEFORE ASKING WHERE IT IS.
+   *
+   * upd-rise slides the banner up from translateY(100%). Under
+   * --virtual-time-budget the animation clock does not advance the way timers
+   * do, so on some screens it stays parked on its first frame forever — and a
+   * banner still at translateY(100%) measures as sitting exactly one banner
+   * below the fold, which reads as "off screen, painted behind something,
+   * button not clickable". All three were the same artifact.
+   *
+   * Finishing it is the honest fix rather than waiting longer: the question is
+   * whether the banner is usable ONCE IT HAS ARRIVED, and everything checked
+   * below — the z-index, what is painted over it, whether the Update button
+   * hit-tests — is about its settled position, not its entrance.
+   */
+  if (banner.getAnimations) {
+    for (const a of banner.getAnimations()) { try { a.finish(); } catch { /* already done */ } }
+  }
+  const r = banner.getBoundingClientRect();
+  const cs = frame.contentWindow.getComputedStyle(banner);
+  const mid = d.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+  const go = banner.querySelector('.upd-go');
+  const goRect = go ? go.getBoundingClientRect() : null;
+  const goTop = goRect
+    ? d.elementFromPoint(goRect.left + goRect.width / 2, goRect.top + goRect.height / 2)
+    : null;
+  return {
+    ok: true,
+    found: true,
+    width: Math.round(r.width),
+    height: Math.round(r.height),
+    onScreen: r.top < 844 && r.bottom > 0 && r.width > 100,
+    zIndex: cs.zIndex,
+    display: cs.display,
+    opacity: cs.opacity,
+    // Is the banner itself the thing under the cursor at its own centre?
+    covered: !(mid && (mid === banner || banner.contains(mid))),
+    // And is the Update BUTTON reachable — the only part that matters.
+    buttonHit: !!(goTop && (goTop === go || go.contains(goTop))),
+    text: (banner.textContent || '').trim().slice(0, 120),
+  };
+}
+
+const usable = (m) => m && m.onScreen && !m.covered && m.buttonHit
+  && m.display !== 'none' && Number(m.opacity) >= 0.9;
+
+const poll = setInterval(() => {
+  let d;
+  try { d = frame.contentDocument; } catch { d = null; }
+  if (!d || !d.body) return;
+
+  const banner = d.querySelector('.upd-banner');
+  if (banner) {
+    last = measure(d, banner);
+    if (usable(last)) { clearInterval(poll); done(last); return; }
+  }
+
+  if (Date.now() - started > deadlineMs) {
+    clearInterval(poll);
+    if (last) { done(last); return; }
+    const rendered = (d.body.textContent || '').trim().length > 20;
+    done({ ok: true, found: false, rendered, sheets: d.styleSheets.length });
+  }
+}, 250);
+</script>
+</body>
+</html>
