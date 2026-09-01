@@ -30,7 +30,8 @@
   padding: 6px 0 2px;
 }
 
-.dc-row {
+.dc-row,
+.dc-thanks-row {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -185,3 +186,50 @@
    diagnostic, not a feature, and it should look like one. */
 .dc-debug { margin-top: 8px; font-size: 0.6rem; color: rgba(255,255,255,0.35); }
 .dc-debug code { display: block; margin-top: 4px; word-break: break-all; line-height: 1.4; }
+
+/* ── THANKS FOR PLAYING ─────────────────────────────────────────────────────
+
+   The two login ladders, under the day's three challenges. Deliberately built
+   out of the SAME row parts (.dc-row / .dc-bar / .dc-claim) rather than a new
+   set: they are the same promise — do a thing, get a box — and a second visual
+   language for it on the same card would read as a different feature.
+
+   What separates them is the rule above and a violet accent, which is not used
+   by any challenge tier (green / blue / yellow), so the two groups stay
+   distinguishable at a glance without either shouting. */
+.dc-thanks {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.14);
+}
+.dc-thanks-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 2px;
+}
+.dc-thanks-title {
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: rgba(196, 181, 253, 0.85);
+}
+/* The separator above the whole group already divides it from the challenges,
+   so the first row's own top border would draw a second line 8px under the
+   first one. Selected as "the row that follows the heading" rather than with
+   :first-child or :first-of-type — neither matches, because the heading is a
+   div sibling sitting above every row. */
+.dc-thanks-head + .dc-thanks-row { border-top: none; }
+
+.dc-chip-thanks {
+  background: rgba(167,139,250,0.16);
+  border: 1px solid rgba(167,139,250,0.5);
+  color: #c4b5fd;
+  /* An emoji, not a word, so the letter-spacing the tier chips need for their
+     all-caps labels just pushes it off-centre. */
+  letter-spacing: 0;
+  font-size: 0.62rem;
+}
+.dc-fill-thanks { background: #a78bfa; }

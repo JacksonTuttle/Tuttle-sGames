@@ -22,6 +22,7 @@ import {
   challengeProgress, isChallengeComplete, progressLabel,
 } from '../utils/daily/challenges';
 import { challengeStateFrom, claimChallengeReward, freeBoxCount } from '../utils/daily/challengeProgress';
+import { loginBoxProgress } from '../utils/economy/loginBoxes';
 import { fetchChallengeEdits, resolveDayChallenges } from '../utils/daily/challengeAdmin';
 import { logClientError } from '../utils/errorLog';
 import LoadingDots from './LoadingDots';
@@ -97,6 +98,21 @@ const LootBoxOpener = lazy(() => import('./LootBoxOpener'));
  */
 const lootBoxModule = import('../utils/economy/lootBox');
 
+/**
+ * The thank-you ladders' WRITES, started at boot and awaited where they are
+ * used — the same trick as lootBoxModule above, for the same two reasons.
+ *
+ * loginBoxes.js (the arithmetic) stays a static import, because the card cannot
+ * draw a progress bar without it. loginBoxStore.js is only ever touched inside
+ * an effect or a tap handler, so nothing needs it to render the first frame.
+ *
+ * Worth 0.3kB gzipped on every launch, which sounds like nothing until you
+ * notice this feature came in at 1.1kB over a budget that was already at its
+ * ceiling. Module scope rather than `await import()` in the handler, because a
+ * dynamic import never resolves once a test installs fake timers.
+ */
+const loginBoxModule = import('../utils/economy/loginBoxStore');
+
 export default function DailyChallenges() {
   const uid = auth.currentUser?.uid;
   const guest = isGuest(auth.currentUser);
@@ -105,6 +121,11 @@ export default function DailyChallenges() {
   // can't swap the challenge out from under a Claim tap.
   const [date] = useState(todayDateStr);
   const [state, setState] = useState({ prog: {}, claimed: [], claimedIds: [], freeBoxes: {} });
+  // The raw user document, kept alongside the shaped challenge state because
+  // the thank-you ladders read four fields that challengeStateFrom has no
+  // business knowing about. Same snapshot either way — a second onSnapshot on
+  // the same document would be a second listener for nothing.
+  const [me, setMe] = useState(null);
   // A SET, not one id. It used to be a single value, so tapping the second
   // Claim wiped the "…" off the first row and the first one to finish cleared
   // it off every row — three taps, one spinner, and rows that looked untouched
@@ -143,10 +164,42 @@ export default function DailyChallenges() {
     if (!uid || guest) return undefined;
     return onSnapshot(
       doc(db, 'users', uid),
-      s => setState(challengeStateFrom(s.exists() ? s.data() : {}, date)),
+      (s) => {
+        const data = s.exists() ? s.data() : {};
+        setState(challengeStateFrom(data, date));
+        setMe(data);
+      },
       () => {},
     );
   }, [uid, guest, date]);
+
+  /**
+   * Credit today's login, once.
+   *
+   * ── WHY A REF AND NOT A DEPENDENCY ──────────────────────────────────────────
+   *
+   * The write this makes changes `lifeDays` and `lifeDayAt` on the very document
+   * the snapshot above is watching, so it comes straight back as a new `me` and
+   * re-runs this effect. Without the latch that is an infinite loop of writes:
+   * the second one is refused by the 20-hour cooldown, so nothing would be
+   * corrupted, but the app would sit there firing a denied write at Firestore
+   * for as long as the page was open, and every one of them lands in the error
+   * log as PERMISSION_DENIED.
+   *
+   * Once per mounted session is also exactly right on the merits. A day is
+   * credited for opening the app, and this component mounts when the app opens.
+   */
+  const creditedRef = useRef(false);
+  useEffect(() => {
+    if (!uid || guest || !me || creditedRef.current) return;
+    creditedRef.current = true;
+    // Nothing is shown if this fails. A day not credited is corrected by the
+    // next time the app is opened, and a toast about it would be a message
+    // about bookkeeping the player never asked to see.
+    loginBoxModule.then(m => m.creditLoginDay(uid, me)).catch(() => {});
+  }, [uid, guest, me]);
+
+  const ladders = loginBoxProgress(me);
 
 
   const say = (msg) => { setToast(msg); setTimeout(() => setToast(null), 2600); };
@@ -328,14 +381,67 @@ export default function DailyChallenges() {
   };
 
   /**
+   * Claim a thank-you box, and open it here.
+   *
+   * Rides the same queue as the challenge claims for the reason spelled out on
+   * `enqueue`: these writes share the free-box cooldown with those ones, and
+   * two buttons that can both be tapped inside a second will queue behind each
+   * other's cooldowns rather than each waiting out its own.
+   *
+   * `boxId` is used as the busy key, which keeps it out of the way of the
+   * challenge rows — those are keyed by tier id ('easy', 'medium', 'hard'), so
+   * the two namespaces cannot collide.
+   */
+  /** A thank-you box that was claimed but whose open didn't land. */
+  const runOpenLadder = async (ladder) => {
+    try { await withRetry(() => openBox(ladder.boxId)); }
+    catch (e) { report(e, 'Could not open it just now — try again in a moment.', 'lb-openbox'); }
+    mark(ladder.boxId, false);
+  };
+
+  const claimLadder = (ladder) => {
+    mark(ladder.boxId, true);
+    return enqueue(() => runLadderClaim(ladder));
+  };
+
+  const runLadderClaim = async (ladder) => {
+    try {
+      // Same separation as runClaim: the claim banks the box, the open spends
+      // it, and a failed open must not read as a failed claim. If the open does
+      // not land the box is still there and the row says "Open it".
+      const { claimLoginBox } = await loginBoxModule;
+      const paid = await withRetry(() => claimLoginBox(uid, me));
+      if (paid) {
+        try { await withRetry(() => openBox(paid.boxId)); }
+        catch (e) { report(e, 'Claimed. Could not open it just now — it is saved for you.', 'lb-openbox'); }
+      }
+    } catch (e) {
+      report(e, 'Could not claim just now — try again in a moment.', 'lb-claim');
+    }
+    mark(ladder.boxId, false);
+  };
+
+  /**
    * What the header says while the card is folded. The counting lives in
    * utils/daily/challengeSummary so the "a fold must never hide a loot box"
    * property can be tested without standing up a Firestore-backed card.
    */
   const counts = challengeSummary({ today, state, guest });
-  const summary = !counts ? null
-    : counts.ready > 0
-      ? <span className="clps-summary is-live">{counts.ready} to claim</span>
+  /**
+   * A READY THANK-YOU BOX COUNTS TOWARD THE FOLDED HEADER TOO.
+   *
+   * challengeSummary exists to enforce "a fold must never hide a loot box", and
+   * it counts today's three. A thank-you box that is sitting there claimable is
+   * the same thing wearing a different hat — and it is the one MORE likely to
+   * be missed, because unlike a challenge nothing the player did today put it
+   * there. Added here rather than inside challengeSummary because that function
+   * is about the day's challenges, and its own tests say so.
+   */
+  const laddersReady = guest ? 0 : ladders.filter(l => l.ready).length;
+  const ready = (counts?.ready || 0) + laddersReady;
+  const summary = !counts && !laddersReady ? null
+    : ready > 0
+      ? <span className="clps-summary is-live">{ready} to claim</span>
       : `${counts.done}/${counts.total} done`;
 
   return (
@@ -390,7 +496,12 @@ export default function DailyChallenges() {
               </div>
               <div className="dc-meta">
                 <span className="dc-count">{progressLabel(c, state.prog)}</span>
-                <span className="dc-prize">wins a {tier.label.toLowerCase() === 'easy' ? 'Uncommon' : tier.label.toLowerCase() === 'medium' ? 'Rare' : 'Legendary'} box</span>
+                {/* "an Uncommon box", not "a Uncommon box" — the article was
+                    hard-coded and the easy row has said the wrong one since
+                    this line was written. Spotted in a 390px screenshot; it is
+                    invisible to every test in the suite, because jsdom is happy
+                    to render either. */}
+                <span className="dc-prize">wins {tier.id === 'uncommon' ? 'an Uncommon' : tier.id === 'rare' ? 'a Rare' : 'a Legendary'} box</span>
               </div>
             </div>
             {claimed && banked > 0 ? (
@@ -414,6 +525,107 @@ export default function DailyChallenges() {
           </div>
         );
       })}
+
+      {/* ── THANKS FOR PLAYING ────────────────────────────────────────────
+          "It needs to be SHOWN like log on 7 days for a mythic box." So the
+          days are on screen with the target next to them, not buried in a
+          reward that appears out of nowhere on the seventh day. A player has
+          to be able to see it coming for it to be worth coming back for.
+
+          Days, not a streak — nothing here ever goes backwards, which is why
+          the bar has no "you lost it" state to draw. */}
+      {!guest && (
+        <div className="dc-thanks">
+          <div className="dc-thanks-head">
+            <span className="dc-thanks-title">Thanks for playing</span>
+            <span className="dc-sub">
+              {ladders[0].days === 1 ? '1 day logged' : `${ladders[0].days} days logged`}
+            </span>
+          </div>
+          {ladders.map((l) => {
+            const banked = freeBoxCount(state.freeBoxes, l.boxId);
+            const pct = Math.round(100 * l.into / l.every);
+            return (
+              /* NOT `dc-row`, and that is load-bearing rather than tidiness.
+                 challengeClaimStampede.test.jsx finds the day's three by
+                 `document.querySelectorAll('.dc-row')` and taps each one's
+                 button; sharing the class put two buttonless rows in that list
+                 and the test tapped a null. The layout is still shared — the
+                 CSS groups the two selectors — so this costs nothing visually
+                 and keeps `.dc-row` meaning "a challenge row". */
+              <div className="dc-thanks-row" key={l.boxId}>
+                <div className="dc-row-main">
+                  <div className="dc-row-top">
+                    <span className="dc-chip dc-chip-thanks">{l.icon}</span>
+                    {/* "Log on N days", which is how the ask was put — and it
+                        says DAYS rather than "in a row" on purpose, because
+                        not being a streak is the whole design. The article is
+                        computed: "a Eternal Loot Box" shipped once. */}
+                    <span className="dc-text">
+                      Log on {l.every} days for {/^[aeiou]/i.test(l.label) ? 'an' : 'a'} {l.label}
+                    </span>
+                  </div>
+                  <div className="dc-bar" aria-hidden="true">
+                    <div className="dc-bar-fill dc-fill-thanks" style={{ width: `${pct}%` }} />
+                  </div>
+                  <div className="dc-meta">
+                    <span className="dc-count">{l.into} / {l.every} days</span>
+                    <span className="dc-prize">
+                      {/* The owed count is shown when it is more than one,
+                          because "ready" alone would look like the second box
+                          had been swallowed — which is exactly the bug the
+                          advance-by-seven watermark exists to avoid. */}
+                      {/* The prize is NOT repeated here the way it is on a
+                          challenge row. A challenge row's top line is the task
+                          and says nothing about the reward, so the meta has to;
+                          this row's top line already names the box, and the
+                          390px shot had "Mythic Loot Box" twice within an inch
+                          of itself. */}
+                      {l.ready
+                        ? (l.owed > 1 ? `${l.owed} boxes ready` : 'ready to claim')
+                        : ''}
+                    </span>
+                  </div>
+                </div>
+                {/* ── THE RIGHT-HAND SLOT ────────────────────────────────────
+                    Always a button, never a bare glyph, and that came out of
+                    looking at it at 390px rather than reading it. The first
+                    version put the ladder's emoji here while it was still
+                    counting up — which repeated the chip on the left of the
+                    same row, and left the row's right column a different width
+                    from the three challenge rows above, so the bars no longer
+                    lined up down the card.
+
+                    Waiting shows the days left rather than "Locked": a
+                    challenge either is or is not available, but a ladder is
+                    always making progress, and the number is the thing worth
+                    saying twice. */}
+                {l.ready ? (
+                  <button
+                    className="dc-claim"
+                    disabled={busy.has(l.boxId)}
+                    onClick={() => claimLadder(l)}
+                  >
+                    {busy.has(l.boxId) ? '…' : 'Claim'}
+                  </button>
+                ) : banked > 0 ? (
+                  <button
+                    className="dc-claim done"
+                    disabled={busy.has(l.boxId)}
+                    onClick={() => { mark(l.boxId, true); enqueue(() => runOpenLadder(l)); }}
+                  >
+                    {busy.has(l.boxId) ? '…' : 'Open it'}
+                  </button>
+                ) : (
+                  <button className="dc-claim" disabled>
+                    {l.toGo === 1 ? '1 day' : `${l.toGo} days`}
+                  </button>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
 
       {admin && (
         // Read-only, admins only. Two reports of an uncollectable box came
