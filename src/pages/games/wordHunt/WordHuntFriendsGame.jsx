@@ -35,13 +35,16 @@ import ConfirmModal from '../../../components/ConfirmModal';
 import LoadingDots from '../../../components/LoadingDots';
 import { useWordTrace } from '../../../hooks/useWordTrace';
 import { setActiveGame, clearActiveGame } from '../../../utils/social/friends';
-import { playCardPlaceSound, playBJWinSound } from '../../../utils/sound';
+import {
+  playCardPlaceSound, playBJWinSound, playCountdownTick, playRoundEndSound,
+} from '../../../utils/sound';
 import {
   GRID, MIN_WORD_LEN, WORD_HUNT_SECONDS, getRandomBoard, wordFromPath, scoreForWord,
 } from './utils/gameLogic';
 import { loadDictionary } from '../../../utils/daily/dailyWordHunt';
 import {
   MAX_ROOM_PLAYERS, buildReveal, standings, readyToReveal, allReady, SUBMIT_GRACE_MS,
+  stepWait,
 } from './utils/wordHuntRoom';
 import {
   createRoom, listenRoom, listenEntries, markLoaded, fireGo, beginRound,
@@ -56,6 +59,8 @@ import './css/WordHuntFriends.css';
 const COUNT_FROM = 3;
 /** How long each reveal step holds on screen. */
 const STEP_MS = { shared: 1400, player: 2200, winner: 1e9 };
+/** Seconds left at which the clock starts ticking audibly, as the solo board. */
+const COUNTDOWN_TICK_FROM = 10;
 
 export default function WordHuntFriendsGame() {
   const navigate = useNavigate();
@@ -92,6 +97,9 @@ export default function WordHuntFriendsGame() {
   const foundRef = useRef([]);
   const submittedRef = useRef(false);
   const goSeenRef = useRef(false);
+  // When the reveal's current step should END. Held so a re-render resumes it
+  // rather than starting it again — see stepWait.
+  const stepDeadlineRef = useRef(0);
   const timersRef = useRef([]);
 
   const isHost = room?.hostUid === myUid;
@@ -174,19 +182,38 @@ export default function WordHuntFriendsGame() {
     const open = () => {
       setFound([]); setStepIdx(0); setSecondsLeft(WORD_HUNT_SECONDS); setCount(n);
       setOpenUid(null);
+      stepDeadlineRef.current = 0;
     };
     timersRef.current.push(setTimeout(open, 0));
+    // THE 3-2-1, OUT LOUD. The solo board ticks its countdown and its last ten
+    // seconds and the room did neither, so a round here started and ran out in
+    // silence — reported as "the count down doesn't have any sound" and "the 10
+    // second timer sound isn't there either".
+    playCountdownTick(false);
+    let lastTick = null;
     const tick = () => {
       n -= 1;
-      if (n > 0) { setCount(n); timersRef.current.push(setTimeout(tick, 1000)); return; }
+      if (n > 0) {
+        setCount(n);
+        playCountdownTick(n <= 1);      // the last one is the higher note
+        timersRef.current.push(setTimeout(tick, 1000));
+        return;
+      }
       setCount(null);
       const endsAt = Date.now() + WORD_HUNT_SECONDS * 1000;
       const beat = () => {
         const left = Math.max(0, Math.round((endsAt - Date.now()) / 1000));
         setSecondsLeft(left);
+        // Gated on the whole second CHANGING, because the bar is polled four
+        // times a second and would otherwise tick four times a second.
+        if (left > 0 && left <= COUNTDOWN_TICK_FROM && left !== lastTick) {
+          lastTick = left;
+          playCountdownTick(left <= 3);
+        }
         if (left > 0) { timersRef.current.push(setTimeout(beat, 250)); return; }
         if (!submittedRef.current) {
           submittedRef.current = true;
+          playRoundEndSound();
           submitEntry(code, myUid, myName, foundRef.current.map(f => f.word), room?.round)
             .catch(() => {});
         }
@@ -272,7 +299,21 @@ export default function WordHuntFriendsGame() {
   useEffect(() => {
     if (room?.phase !== 'reveal' || !steps.length) return undefined;
     if (stepIdx >= steps.length - 1) return undefined;
-    const t = setTimeout(() => setStepIdx(i => i + 1), STEP_MS[steps[stepIdx]?.kind] ?? 1500);
+    // RESUMES, never restarts. `steps` is rebuilt from `entries`, which is a
+    // fresh array on every snapshot, so this effect re-runs each time an entry
+    // lands — and it used to clear the pending timeout and start the step over.
+    // On a phone that joined, entries keep arriving after the reveal opens, so
+    // its reveal crawled while the host's marched. See stepWait.
+    const { deadline, wait } = stepWait({
+      deadline: stepDeadlineRef.current,
+      ms: STEP_MS[steps[stepIdx]?.kind] ?? 1500,
+      now: Date.now(),
+    });
+    stepDeadlineRef.current = deadline;
+    const t = setTimeout(() => {
+      stepDeadlineRef.current = 0;
+      setStepIdx(i => i + 1);
+    }, wait);
     return () => clearTimeout(t);
   }, [room?.phase, steps, stepIdx]);
 
@@ -413,13 +454,13 @@ export default function WordHuntFriendsGame() {
           {isHost ? (
             <button
               className="dg-btn primary"
-              disabled={players.length < 2 || room.phase === 'loading'}
+              disabled={players.length < 2 || room.phase === 'loading' || !everyoneReady}
               onClick={() => beginRound(code)}
             >
               {room.phase === 'loading' ? 'Starting'
                 : players.length < 2 ? 'Waiting for one more…'
                   : everyoneReady ? 'Start the round'
-                    : `Start anyway (${readyCount}/${players.length} ready)`}
+                    : `Waiting on ${players.length - readyCount} of ${players.length}`}
             </button>
           ) : (
             <p className="wh-friends-note">
@@ -428,10 +469,19 @@ export default function WordHuntFriendsGame() {
                 : `${readyCount} of ${players.length} ready`}
             </p>
           )}
-          {/* The host can always start early. A ready gate that CANNOT be
-              overridden is a room held hostage by whoever put their phone down,
-              and this mode already learned that lesson once with the loaded
-              barrier — which is why that one has a fallback timer too. */}
+          {/* ── THE GATE IS HARD, AND THAT WAS ASKED FOR ─────────────────────
+              This shipped as "Start anyway", on the argument that a gate which
+              cannot be overridden is a room held hostage by whoever put their
+              phone down. The owner asked for the opposite — "make it so that
+              the host can't start the game until everyone ready up" — and it is
+              their call: this mode is a family in one room, where the person
+              who is not ready is sitting next to you and can be asked.
+
+              The way out of a stuck room is therefore leaving rather than
+              starting. Anybody can leave, which drops them from `players` AND
+              deletes their ready key (see leaveRoom), so the gate closes behind
+              them; and the host can close the room outright. Neither needs the
+              missing player to do anything. */}
         </div>
         {confirmLeave && (
           <ConfirmModal
@@ -670,12 +720,16 @@ export default function WordHuntFriendsGame() {
               {readyButton}
               {isHost ? (
                 <>
+                  {/* Gated the same way as the lobby's Start. This is the
+                      button that wipes the entries and ends everybody's reveal,
+                      so it is the one the gate was really for. */}
                   <button
                     className="dg-btn primary"
+                    disabled={!everyoneReady}
                     onClick={() => nextRound(code, room.round)}
                   >
                     {everyoneReady ? 'Play again'
-                      : `Play again anyway (${readyCount}/${players.length} ready)`}
+                      : `Waiting on ${players.length - readyCount} of ${players.length}`}
                   </button>
                   <button
                     className="dg-btn"

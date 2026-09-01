@@ -232,3 +232,42 @@ export function readyToReveal({ players, entries, endedAt, now }) {
   if (everyone) return true;
   return endedAt != null && now - endedAt >= SUBMIT_GRACE_MS;
 }
+
+/**
+ * How long is left on the reveal's current step, given a deadline that may
+ * already be running.
+ *
+ * ── THE BUG THIS EXISTS FOR ─────────────────────────────────────────────────
+ *
+ * Reported as "when a game ends it will end for the host quickly but it won't
+ * end for the others that joined. So the host will see the final score WAY
+ * before the others."
+ *
+ * The reveal is a sequence of steps, each held on screen for a fixed time by a
+ * setTimeout, and the effect that owns that timeout depends on the steps array.
+ * That array is rebuilt from `entries` — a fresh array on every Firestore
+ * snapshot — so every entry that arrives is a new identity, which re-runs the
+ * effect, which CLEARS THE PENDING TIMEOUT and starts a new one from full.
+ *
+ * On the host that costs nothing: their own entry is already local and the rest
+ * have usually landed before the reveal starts, so the array settles and the
+ * steps march. On a phone that joined, entries keep arriving after the reveal
+ * opens — six players is six writes plus cache echoes — and each one restarts
+ * the step it is part-way through. The reveal crawls or stalls while the host's
+ * has finished. The host is not fast; everybody else is being reset.
+ *
+ * The cure is to hold the step's END TIME rather than its duration. A re-render
+ * then resumes the remaining wait instead of restarting it.
+ *
+ * @param {object} o
+ *   deadline  the ms timestamp this step should end at, or 0/null if not started
+ *   ms        how long this kind of step runs for
+ *   now       Date.now()
+ * @returns {{ deadline: number, wait: number }}
+ */
+export function stepWait({ deadline, ms, now }) {
+  // A deadline in the past is finished, not overdue by hours — a phone that was
+  // asleep through a reveal should move on, not sit on a negative timer.
+  const live = deadline && deadline > now ? deadline : now + ms;
+  return { deadline: live, wait: Math.max(0, live - now) };
+}

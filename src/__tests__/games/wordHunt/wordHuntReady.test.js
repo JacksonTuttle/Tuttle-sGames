@@ -12,8 +12,24 @@
  *      people found is listed under neither, and the final table had a score.
  */
 import { describe, it, expect } from 'vitest';
+import fs from 'fs';
 import { allReady, standings } from
   '../../../pages/games/wordHunt/utils/wordHuntRoom';
+
+const screen = fs.readFileSync(
+  'src/pages/games/wordHunt/WordHuntFriendsGame.jsx', 'utf8');
+
+/**
+ * The same file with its comments taken out.
+ *
+ * Needed because this repo's comments quote the behaviour they replaced — the
+ * note beside the ready gate says in so many words that it "shipped as 'Start
+ * anyway'". A check for that phrase matched the explanation of the fix and
+ * failed on the fixed code, which is a test reading prose rather than code.
+ */
+const code = screen
+  .replace(/\/\*[\s\S]*?\*\//g, '')
+  .split('\n').filter(l => !l.trim().startsWith('//')).join('\n');
 
 const PLAYERS = [{ uid: 'ann' }, { uid: 'bo' }, { uid: 'cy' }];
 
@@ -104,5 +120,65 @@ describe('the final table', () => {
     const ann = standings(ENTRIES).find(r => r.uid === 'ann');
     expect(ann.words).toBe(3);
     expect(ann.list).toHaveLength(3);
+  });
+});
+
+describe('the gate is hard', () => {
+  /**
+   * This shipped as "Start anyway", on the argument that a gate which cannot be
+   * overridden is a room held hostage by whoever put their phone down. The
+   * owner asked for the opposite — "make it so that the host can't start the
+   * game until everyone ready up" — and it is their call: a family in one room
+   * can ask the person who is not ready.
+   *
+   * Source-level because the alternative is mounting a screen that wants
+   * Firebase, a dictionary and a live room. What is being guarded is a
+   * `disabled` prop, and a `disabled` prop is legible in the source.
+   */
+  it('will not let the host start a round with somebody not ready', () => {
+    expect(screen, 'the lobby Start button is not gated on everyone being ready')
+      .toContain("disabled={players.length < 2 || room.phase === 'loading' || !everyoneReady}");
+  });
+
+  it('will not let the host start the NEXT round either', () => {
+    // Play again wipes the entries and ends everybody's reveal, so it is the
+    // button the gate was really for.
+    expect(screen, 'Play again can still be pressed while people are reading')
+      .toMatch(/disabled=\{!everyoneReady\}[\s\S]{0,200}nextRound/);
+  });
+
+  it('offers no override anywhere', () => {
+    expect(code, 'the "start anyway" escape hatch is back').not.toMatch(/anyway/i);
+  });
+
+  it('still lets anybody leave, which is the way out of a stuck room', () => {
+    // The gate has no timer, so a player who never readies would hold the room
+    // forever if leaving did not drop them from the count. leaveRoom deletes
+    // both their player entry and their ready key.
+    const store = fs.readFileSync(
+      'src/pages/games/wordHunt/utils/wordHuntRoomStore.js', 'utf8');
+    expect(store, 'a departed player still holds the ready gate shut')
+      .toContain('[`ready.${uid}`]: deleteField()');
+    expect(screen).toContain('leaveRoom(code, myUid, isHost)');
+  });
+});
+
+describe('the room makes the noises the solo board makes', () => {
+  it('ticks the 3-2-1', () => {
+    expect(screen, 'the countdown is silent').toContain('playCountdownTick(n <= 1)');
+  });
+
+  it('ticks the last ten seconds, once per second and not once per poll', () => {
+    expect(screen).toContain('playCountdownTick(left <= 3)');
+    expect(screen, 'the tick is not gated on the second changing, so it fires 4x a second')
+      .toContain('left !== lastTick');
+  });
+
+  it('plays the round-end sound when time runs out', () => {
+    expect(screen).toContain('playRoundEndSound()');
+  });
+
+  it('dings a found word', () => {
+    expect(screen).toContain('playBJWinSound()');
   });
 });
