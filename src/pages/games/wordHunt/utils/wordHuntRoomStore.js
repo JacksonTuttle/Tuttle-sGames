@@ -68,6 +68,18 @@ export async function createRoom(uid, name) {
     code,
     hostUid: uid,
     phase: 'lobby',
+    /**
+     * `status` and `maxHumanPlayers` are for the SHARED invite machinery, not
+     * for this file — joinRoomByCode and findRoomByCode read them on every
+     * room collection in the app, and a room without them cannot be invited
+     * to, joined by code from the home screen, or found at all.
+     *
+     * `phase` stays the field this mode actually runs on, because it has four
+     * states and status has two. Kept in step in beginRound/nextRound rather
+     * than derived, so there is exactly one write per transition.
+     */
+    status: 'waiting',
+    maxHumanPlayers: MAX_ROOM_PLAYERS,
     players: [{ uid, name }],
     round: 1,
     boardSeed: newBoardSeed(),
@@ -135,7 +147,9 @@ export function fireGo(code) {
 
 /** Host: move the lobby into the loading barrier for this round. */
 export function beginRound(code) {
-  return updateDoc(roomRef(code), { phase: 'loading', loaded: {}, startAt: null });
+  return updateDoc(roomRef(code), {
+    phase: 'loading', status: 'playing', loaded: {}, startAt: null,
+  });
 }
 
 /**
@@ -172,6 +186,7 @@ export async function nextRound(code, round) {
   await Promise.all(existing.docs.map(d => deleteDoc(d.ref)));
   await updateDoc(roomRef(code), {
     phase: 'lobby',
+    status: 'waiting',
     round: (round || 1) + 1,
     boardSeed: newBoardSeed(),
     startAt: null,

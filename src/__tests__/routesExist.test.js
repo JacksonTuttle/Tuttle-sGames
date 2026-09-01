@@ -88,3 +88,40 @@ describe('every navigate() lands on a real route', () => {
       'a deeper path matched a shallower route').toBe(false);
   });
 });
+
+describe('every room collection is registered for invites', () => {
+  it('is reachable by code and by invite, not just from inside its own screen', async () => {
+    /**
+     * Word Hunt's friends rooms shipped unregistered, and it broke two things
+     * at once — reported as "we can't invite players in word hunt" and "the
+     * rooms didn't exist either".
+     *
+     * Both are the same missing line. GAME_INFO is what findRoomByCode
+     * iterates, so the home screen's "Got a room code from a friend?" box
+     * searched golf, five crowns and grand prix and truthfully reported that no
+     * such room existed. It is also what InviteFriendButton and
+     * handleAcceptInvite key off, so there was no way to invite anybody either.
+     * The room itself was fine the whole time — nothing else in the app knew
+     * how to find it.
+     *
+     * The check is the other way round from the obvious one: rather than
+     * listing what SHOULD be registered, it finds every room collection the app
+     * actually writes to and insists each one is in the registry. A new room
+     * game cannot ship unregistered without this failing.
+     */
+    const { GAME_INFO } = await import('../utils/gameInfo');
+    const registered = new Set(Object.values(GAME_INFO).map(i => i.collection));
+
+    const used = new Set();
+    for (const file of jsxFiles()) {
+      const src = fs.readFileSync(file, 'utf8');
+      for (const m of src.matchAll(/['"`]([A-Za-z]+Rooms)['"`]/g)) used.add(m[1]);
+    }
+    expect(used.size, 'no room collections were found at all').toBeGreaterThan(2);
+
+    const orphans = [...used].filter(c => !registered.has(c));
+    expect(orphans,
+      'these rooms cannot be invited to, or found by code from the home screen')
+      .toEqual([]);
+  });
+});

@@ -42,4 +42,9 @@ export const GAME_INFO = {
   golf: { label: GAME_LABELS.golf, collection: 'golfRooms', route: '/golf' },
   fivecrowns: { label: GAME_LABELS.fivecrowns, collection: 'fivecrownRooms', route: '/fivecrowns' },
   grandPrix: { label: GAME_LABELS.grandPrix, collection: 'grandPrixRooms', route: '/grand-prix' },
+  // Word Hunt's friends rooms. Registering here is what makes them invitable,
+  // joinable by code from the home screen's "Got a room code?" box, and
+  // findable by findRoomByCode — all of which the mode shipped without,
+  // reported as "we can't invite players in word hunt".
+  wordHunt: { label: GAME_LABELS.wordHunt, collection: 'wordHuntRooms', route: '/word-hunt/friends' },
 };

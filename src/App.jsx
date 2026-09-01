@@ -305,6 +305,12 @@ export default function App() {
           <Route element={<GameGate game="dailyWordHunt" />}>
             <Route path="/word-hunt" element={<WordHuntGame />} />
             <Route path="/word-hunt/friends" element={<WordHuntFriendsGame />} />
+            {/* joinRoomByCode returns `${gameRoute}/lobby/${code}` for every
+                game, so accepting an invite lands here. One component serves
+                all three — it works out which screen to show from the room's
+                own phase, not from the URL. */}
+            <Route path="/word-hunt/friends/lobby/:code" element={<WordHuntFriendsGame />} />
+            <Route path="/word-hunt/friends/game/:code" element={<WordHuntFriendsGame />} />
           </Route>
 
           {/* Grand Prix — AI and joining are open to guests; hosting isn't */}

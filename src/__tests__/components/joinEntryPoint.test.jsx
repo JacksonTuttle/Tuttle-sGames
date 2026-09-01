@@ -38,10 +38,28 @@ describe('the join route', () => {
     expect(app.indexOf('path="/join-game"')).toBeGreaterThan(protectedStart);
   });
 
-  it('keeps each game its own join route for shared links', () => {
-    // JoinByLinkPage and old shared URLs still land on /golf/join etc.
-    for (const info of Object.values(GAME_INFO)) {
-      expect(app, `${info.route}/join went missing`).toContain(`path="${info.route}/join"`);
+  it('keeps the old per-game join routes alive for links already sent', () => {
+    /**
+     * These three are NAMED rather than derived from GAME_INFO, and the
+     * difference is the whole point of the test.
+     *
+     * What it protects is history: /golf/join, /fivecrowns/join and
+     * /grand-prix/join are screens that existed before the shared /join-game
+     * screen replaced them, and codes were shared as those URLs. Deleting one
+     * 404s a link somebody's cousin still has in a text message.
+     *
+     * GAME_INFO is not that list. It is the room/lobby wiring — collection,
+     * lobby route, invite label — and it grows every time a game gains rooms.
+     * Deriving from it read as "every room game must have a per-game join
+     * screen", which is the opposite of the rule this repo settled on: the
+     * shared join screen is the ONLY way in, and a new room game should not be
+     * adding a fourth door. Word Hunt's friends rooms tripped exactly that —
+     * registering them for invites demanded a legacy route for a mode that has
+     * no legacy, for links that have never existed.
+     */
+    for (const route of ['/golf/join', '/fivecrowns/join', '/grand-prix/join']) {
+      expect(app, `${route} went missing — old shared links now 404`)
+        .toContain(`path="${route}"`);
     }
   });
 

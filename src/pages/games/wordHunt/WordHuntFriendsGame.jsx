@@ -24,9 +24,12 @@
  * signal ARRIVES. See wordHuntRoomStore.js.
  */
 import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
 import { auth } from '../../../firebase';
 import PlayerAvatar from '../../../components/PlayerAvatar';
+import { boardStyle } from './utils/boards';
+import { fetchEquipped } from '../../../utils/economy/shop';
+import InviteFriendButton from '../../../components/InviteFriendButton';
 import ConfirmModal from '../../../components/ConfirmModal';
 import LoadingDots from '../../../components/LoadingDots';
 import { useWordTrace } from '../../../hooks/useWordTrace';
@@ -60,11 +63,18 @@ const JOIN_ERRORS = {
 
 export default function WordHuntFriendsGame() {
   const navigate = useNavigate();
+  /**
+   * An accepted invite lands on /word-hunt/friends/lobby/:code — that is the
+   * route joinRoomByCode returns for every game in the app, and it has already
+   * added this player to the room by the time we get here. So a code in the URL
+   * means "you are in, open it", not "try to join".
+   */
+  const { code: codeFromUrl } = useParams();
   const user = auth.currentUser;
   const myUid = user?.uid;
   const myName = user?.displayName || 'Player';
 
-  const [code, setCode] = useState(null);
+  const [code, setCode] = useState(codeFromUrl ? codeFromUrl.toUpperCase() : null);
   const [room, setRoom] = useState(null);
   const [entries, setEntries] = useState([]);
   const [joinCode, setJoinCode] = useState('');
@@ -78,6 +88,7 @@ export default function WordHuntFriendsGame() {
   const [found, setFound] = useState([]);
   const [banner, setBanner] = useState(null);
   const [stepIdx, setStepIdx] = useState(0);
+  const [boardSkin, setBoardSkin] = useState(null);
   const gridRef = useRef(null);
   const dictRef = useRef(null);
   const foundRef = useRef([]);
@@ -99,6 +110,11 @@ export default function WordHuntFriendsGame() {
   );
 
   useEffect(() => { loadDictionary().then(s => { dictRef.current = s; }).catch(() => {}); }, []);
+  // The board skin the player owns and has equipped — the same one the solo
+  // game uses, so a room round looks like their Word Hunt, not a stock one.
+  useEffect(() => {
+    fetchEquipped(myUid).then(eq => setBoardSkin(eq?.wordBoard || null)).catch(() => {});
+  }, [myUid]);
   useEffect(() => () => timersRef.current.forEach(clearTimeout), []);
 
   useEffect(() => {
@@ -252,7 +268,7 @@ export default function WordHuntFriendsGame() {
   // ── SCREENS ───────────────────────────────────────────────────────────────
   if (!code) {
     return (
-      <div className="dg-screen wh-friends">
+      <div className="dg-screen wh-scope wh-friends">
         <div className="dg-header">
           <button aria-label="Back" className="dg-back-btn" onClick={() => navigate('/home')}>&#8592;</button>
           <h2>Play with Friends</h2>
@@ -299,7 +315,7 @@ export default function WordHuntFriendsGame() {
 
   if (room?.phase === 'lobby' || room?.phase === 'loading') {
     return (
-      <div className="dg-screen wh-friends">
+      <div className="dg-screen wh-scope wh-friends">
         <div className="dg-header">
           <button aria-label="Back" className="dg-back-btn" onClick={() => setConfirmLeave(true)}>&#8592;</button>
           <h2>Room {room.code}</h2>
@@ -316,6 +332,12 @@ export default function WordHuntFriendsGame() {
           <div className="dg-result-card">
             <div className="dg-result-title">Players</div>
             {roster}
+            {/* Reading a code out loud works in one room. This is for the rest
+                of the time — the same invite button every other multiplayer
+                game in the app already had, which this mode shipped without. */}
+            <InviteFriendButton
+              game="wordHunt" gameLabel="Word Hunt" roomCode={room.code} players={players}
+            />
           </div>
           {isHost ? (
             <button
@@ -350,34 +372,67 @@ export default function WordHuntFriendsGame() {
   }
 
   if (room?.phase === 'playing') {
-    return (
-      <div className="dg-screen wh-friends">
-        <div className="wh-hud">
-          <div className="wh-hud-stat">
-            <span className="wh-hud-label">Time</span>
-            <span className="wh-hud-value">{secondsLeft}</span>
+    /**
+     * ── SAME WRAPPERS AS THE SOLO GAME, AND THAT IS THE WHOLE FIX ───────────
+     *
+     * This shipped as `dg-screen wh-friends`, which meant none of Word Hunt's
+     * own layout applied: no felt behind it, no centring, no board sizing, no
+     * timer bar, no back button. Reported as "why does it look like this? It
+     * doesn't look like the normal" — and it did not, because the round was
+     * wearing the daily-golf shell instead of Word Hunt's.
+     *
+     * `wh-scope` is the felt and the type; `wh-play` is the round layout. A
+     * round in a room should be indistinguishable from a round on your own —
+     * the only thing that differs is what is written in the corner.
+     */
+    const timerFrac = secondsLeft / WORD_HUNT_SECONDS;
+    const currentWord = path.length && board ? wordFromPath(board, path) : '';
+    if (count !== null) {
+      return (
+        <div className="dg-screen wh-scope wh-countdown-screen">
+          <div className="wh-countdown-label">Room {room.code}</div>
+          <div className="wh-countdown-num" key={count}>{count}</div>
+          <div className="wh-countdown-hint">
+            Everyone starts together — drag through touching tiles to spell words
           </div>
+        </div>
+      );
+    }
+    return (
+      <div className="dg-screen wh-scope wh-play">
+        <div className="wh-play-top">
+          <button className="wh-quit-btn" onClick={() => setConfirmLeave(true)} aria-label="Leave room">
+            &#8592;
+          </button>
+          <span className="wh-mode-tag">Room {room.code}</span>
+        </div>
+
+        <div className="wh-hud">
           <div className="wh-hud-stat">
             <span className="wh-hud-label">Words</span>
             <span className="wh-hud-value">{found.length}</span>
           </div>
+          <div className={`wh-timer${secondsLeft <= 10 ? ' urgent' : ''}`}>
+            <div className="wh-timer-bar" style={{ width: `${timerFrac * 100}%` }} />
+            <span className="wh-timer-text">{secondsLeft}s</span>
+          </div>
           <div className="wh-hud-stat">
-            <span className="wh-hud-label">Room</span>
-            <span className="wh-hud-value">{room.code}</span>
+            <span className="wh-hud-label">Players</span>
+            <span className="wh-hud-value">{players.length}</span>
           </div>
         </div>
+
         <div className="wh-banner-area">
-          {banner && <div key={banner.id} className={`wh-banner ${banner.kind}`}>{banner.text}</div>}
+          {banner && <div className={`wh-banner ${banner.kind}`} key={banner.id}>{banner.text}</div>}
+          {!banner && currentWord && <div className="wh-banner current">{currentWord}</div>}
         </div>
-        {count !== null ? (
-          <div className="wh-friends-count">{count}</div>
-        ) : (
-          <div className="wh-grid" ref={gridRef} {...handlers}>
-            {(board || []).map((letter, i) => (
-              <div key={i} className={`wh-tile${path.includes(i) ? ' selected' : ''}`}>{letter}</div>
-            ))}
-          </div>
-        )}
+
+        <div className="wh-grid" style={boardStyle(boardSkin)} ref={gridRef} {...handlers}>
+          {(board || []).map((letter, i) => (
+            <div key={i} className={`wh-tile${path.includes(i) ? ' selected' : ''}`}>{letter}</div>
+          ))}
+        </div>
+
         <div className="wh-found-strip">
           {found.slice(-6).reverse().map(f => (
             <span key={f.word} className="wh-found-chip">{f.word}</span>
@@ -385,6 +440,20 @@ export default function WordHuntFriendsGame() {
         </div>
         {secondsLeft === 0 && (
           <p className="wh-friends-note"><LoadingDots label="Time. Waiting for everyone else" /></p>
+        )}
+        {confirmLeave && (
+          <ConfirmModal
+            title="Leave the round?"
+            message="Your words so far still count — the round carries on without you."
+            actions={[
+              {
+                label: 'Leave',
+                className: 'golf-btn danger',
+                onClick: async () => { await leaveRoom(code, myUid, isHost); navigate('/home'); },
+              },
+              { label: 'Keep playing', onClick: () => setConfirmLeave(false) },
+            ]}
+          />
         )}
       </div>
     );
@@ -394,7 +463,7 @@ export default function WordHuntFriendsGame() {
     const step = steps[stepIdx];
     const atEnd = stepIdx >= steps.length - 1;
     return (
-      <div className="dg-screen wh-friends">
+      <div className="dg-screen wh-scope wh-friends">
         <div className="dg-header"><h2>Round {room.round}</h2></div>
         <div className="dg-scroll">
           <div className="wh-reveal-stage">
@@ -476,7 +545,7 @@ export default function WordHuntFriendsGame() {
   }
 
   return (
-    <div className="dg-screen wh-friends">
+    <div className="dg-screen wh-scope wh-friends">
       <div className="dg-scroll"><p className="wh-friends-note"><LoadingDots label="Opening the room" /></p></div>
     </div>
   );

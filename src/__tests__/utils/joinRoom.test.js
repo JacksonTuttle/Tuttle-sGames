@@ -79,8 +79,11 @@ describe('joinRoomByCode', () => {
 });
 
 describe('findRoomByCode', () => {
-  // Every room collection, in the order GAME_INFO declares them.
-  const cols = ['golfRooms', 'fivecrownRooms', 'grandPrixRooms'];
+  // Every room collection, in the order GAME_INFO declares them. Written out
+  // by hand on purpose — the last case below compares this against GAME_INFO,
+  // and deriving it from GAME_INFO would make that comparison a tautology that
+  // passes however many collections go missing.
+  const cols = ['golfRooms', 'fivecrownRooms', 'grandPrixRooms', 'wordHuntRooms'];
   const onlyIn = (col, data) => mockGetDoc.mockImplementation(ref =>
     Promise.resolve(ref._col === col
       ? { exists: () => true, data: () => data }
