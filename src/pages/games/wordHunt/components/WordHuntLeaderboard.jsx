@@ -106,10 +106,8 @@ export default function WordHuntLeaderboard({ entries, myUid, loaded, canReveal 
       await sendFriendRequest({
         fromUid: me.uid,
         fromName: me.displayName || 'Player',
-        fromPhotoURL: me.photoURL || null,
         toUid: e.uid,
         toName: e.name,
-        toPhotoURL: e.photoURL || null,
       });
     } catch { /* best-effort */ }
   };

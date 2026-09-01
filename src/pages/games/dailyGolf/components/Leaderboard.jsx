@@ -139,10 +139,8 @@ export default function Leaderboard({ entries, myUid, loaded, todayHoles }) {
       await sendFriendRequest({
         fromUid: me.uid,
         fromName: me.displayName || 'Player',
-        fromPhotoURL: me.photoURL || null,
         toUid: e.uid,
         toName: e.name,
-        toPhotoURL: e.photoURL || null,
       });
     } catch {
       // the nudge is a courtesy — a failed one must not look like a failed round
