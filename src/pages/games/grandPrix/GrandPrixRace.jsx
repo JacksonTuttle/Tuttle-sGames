@@ -35,7 +35,7 @@ import {
   fastForwardToFinish, adoptLapState,
 } from './utils/physics';
 import { startingGridPosition, formatGap } from './utils/roomLogic';
-import { acceptLiveSample } from './utils/liveFeed';
+import { acceptLiveSample, clampToTrack } from './utils/liveFeed';
 import GrandPrixScene from './GrandPrixScene';
 import ConfirmModal from '../../../components/ConfirmModal';
 import { setActiveGame, clearActiveGame } from '../../../utils/social/friends';
@@ -76,6 +76,11 @@ export default function GrandPrixRace() {
   const navigate = useNavigate();
   const [carSkin, setCarSkin] = useState(undefined);
   useEffect(() => { fetchEquipped(auth.currentUser?.uid).then(eq => setCarSkin(eq.carSkin || undefined)); }, []);
+  // Everyone else's paint, keyed by uid. Looked up from users/{uid} — the same
+  // moderated place PlayerAvatar reads a face from — rather than denormalised
+  // into the room document by whoever joined, which is the shape that let a
+  // room message be posted under somebody else's identity.
+  const [skins, setSkins] = useState({});
   const user = auth.currentUser;
   const myUid = user?.uid;
 
@@ -144,6 +149,27 @@ export default function GrandPrixRace() {
     setActiveGame(myUid, { game: 'grandPrix', roomCode: roomId, status: 'playing' });
     return () => clearActiveGame(myUid);
   }, [roomId, myUid]);
+
+  /**
+   * Every human racer's equipped car skin.
+   *
+   * Keyed on the JOINED UID LIST rather than on `players`, which is a fresh
+   * array on every room snapshot — presence pings alone rewrite that document
+   * every eight seconds per player, and depending on the array would re-fetch
+   * four profiles each time for the whole race.
+   *
+   * A failure is silently no skin: a stock car is a fine fallback and is what
+   * every opponent looked like before this existed anyway.
+   */
+  const humanUids = players.filter(p => !p.isAI).map(p => p.uid).sort().join(',');
+  useEffect(() => {
+    if (!humanUids) return undefined;
+    let live = true;
+    Promise.all(humanUids.split(',').map(uid =>
+      fetchEquipped(uid).then(eq => [uid, eq?.carSkin || undefined]).catch(() => [uid, undefined])))
+      .then((pairs) => { if (live) setSkins(Object.fromEntries(pairs)); });
+    return () => { live = false; };
+  }, [humanUids]);
 
   // ── PRESENCE HEARTBEAT ────────────────────────────────────────────────────
   useEffect(() => {
@@ -529,25 +555,48 @@ export default function GrandPrixRace() {
       const sentAtLocal = (latest.tSend ?? latest.seq * PUB_INTERVAL_MS) + minLag;
       const age = Math.min(MAX_EXTRAP_SEC, Math.max(0, (nowT - sentAtLocal) / 1000 + BASE_LATENCY_COMP_SEC));
 
-      const tx = latest.x + Math.sin(latest.heading) * latest.speed * age;
-      const tz = latest.z - Math.cos(latest.heading) * latest.speed * age;
+      let tx = latest.x + Math.sin(latest.heading) * latest.speed * age;
+      let tz = latest.z - Math.cos(latest.heading) * latest.speed * age;
+      /**
+       * The projection above is a STRAIGHT LINE and the track is not. On a
+       * corner at racing speed it runs tens of units past where the road went,
+       * which is how a ghost ends up inside the barrier — "it looked like at
+       * times players went through walls". The car being driven never does
+       * that because stepGpCar clamps it every frame; a ghost is never stepped,
+       * so nothing clamped it. Same limit, same geometry. See clampToTrack.
+       */
+      if (rs.track) {
+        const fixed = clampToTrack(rs.track, rs.nearestIdx, tx, tz);
+        tx = fixed.x; tz = fixed.z;
+      }
 
       let dh = latest.heading - rs.car.heading;
       while (dh > Math.PI) dh -= Math.PI * 2;
       while (dh < -Math.PI) dh += Math.PI * 2;
       const err = Math.hypot(tx - rs.car.x, tz - rs.car.z);
+      const k = 1 - Math.pow(0.002, dt);   // frame-rate-independent glide, ~150ms to close most of the gap
       if (!rs._netInit || err > 25) {
         // First sample ever, or a genuine discontinuity (rejoin, huge stall):
         // snapping is correct here — gliding across half the map is not.
         rs.car.x = tx; rs.car.z = tz; rs.car.heading = latest.heading;
+        rs.car.speed = latest.speed;
         rs._netInit = true;
       } else {
-        const k = 1 - Math.pow(0.002, dt);   // frame-rate-independent glide, ~150ms to close most of the gap
         rs.car.x += (tx - rs.car.x) * k;
         rs.car.z += (tz - rs.car.z) * k;
         rs.car.heading += dh * k;
       }
-      rs.car.speed = latest.speed;
+      /**
+       * SMOOTHED, not assigned. This used to take the reported speed whole, so
+       * a ghost's speed stepped in 10Hz jumps between samples — and speed is
+       * not just for show: resolveCarCollisions decides who is the attacker and
+       * who is the victim from the CLOSING speed between two cars, and the tow
+       * uses it too. A value that jumps every tenth of a second flips that
+       * decision back and forth during a single side-by-side moment, which is
+       * how a bump ends up feeling like nobody knows who hit whom. The same
+       * glide the body already uses, so speed and position stop disagreeing.
+       */
+      rs.car.speed += (latest.speed - rs.car.speed) * k;
 
       /**
        * ── AND THEIR PLACE IN THE RACE, WHICH IS NOT THE SAME AS THEIR
@@ -699,7 +748,13 @@ export default function GrandPrixRace() {
     );
   }
 
-  const carPlayers = players.map((p, i) => ({ uid: p.uid, bodyColor: CAR_COLORS[i % CAR_COLORS.length] }));
+  const carPlayers = players.map((p, i) => ({
+    uid: p.uid,
+    name: p.name,
+    isAI: !!p.isAI,
+    bodyColor: CAR_COLORS[i % CAR_COLORS.length],
+    skin: skins[p.uid],
+  }));
 
   // Standings from the freshest data available: my own sim for cars I run,
   // the newest live sample for everyone else. (Re-rendered by the 10Hz HUD

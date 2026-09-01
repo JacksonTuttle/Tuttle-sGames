@@ -429,7 +429,11 @@ export default function GrandPrixAIGame() {
   }
 
   // ── RACE SCREEN ────────────────────────────────────────────────────────
-  const carPlayers = playersRef.current.map((p, i) => ({ uid: p.uid, bodyColor: CAR_COLORS[i % CAR_COLORS.length] }));
+  // isAI is carried through so the scene suppresses name tags: this is a solo
+  // race and every other car is a computer, which needs no introduction.
+  const carPlayers = playersRef.current.map((p, i) => ({
+    uid: p.uid, name: p.name, isAI: !!p.isAI, bodyColor: CAR_COLORS[i % CAR_COLORS.length],
+  }));
   const totalLaps = laps;
 
   return (

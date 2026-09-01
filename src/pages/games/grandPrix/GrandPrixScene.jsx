@@ -13,7 +13,7 @@
  * / GrandPrixAIGame.jsx above the Canvas, mutating each car's rs object in
  * place every frame. This component just reads and renders that state.
  */
-import { useRef } from 'react';
+import { useRef, useMemo, useEffect } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 // The track's own geometry moved into the racer's scene/ folder when that
@@ -85,6 +85,85 @@ function FrameDriver({ onFrame }) {
   return null;
 }
 
+
+/**
+ * ── WHO IS THAT? ────────────────────────────────────────────────────────────
+ *
+ * A floating name over every other human's car. Four cars in four colours is
+ * fine on a track you know and useless in a pack: "when playing against friends
+ * it's easier to tell" was the ask, and colour alone does not answer it when
+ * two cars are side by side and half off the bottom of the screen.
+ *
+ * ── WHY A CANVAS SPRITE AND NOT drei's <Text> OR <Html> ─────────────────────
+ *
+ * <Text> pulls in troika-three-text and <Html> pulls in a DOM layer, and the
+ * first-load budget has under 2kB of headroom (242.3 of 244). A sprite with a
+ * canvas texture is plain three.js, already imported, and costs nothing to
+ * download. It also always faces the camera for free, which is the entire
+ * requirement — a billboarded label.
+ *
+ * depthTest is off so the tag reads THROUGH the car in front of it. That is
+ * deliberate: a nameplate you lose the moment somebody is in the way is a
+ * nameplate that vanishes exactly when the pack is tight and you need it.
+ */
+function NameTag({ rsRef, label, color }) {
+  const spriteRef = useRef();
+
+  const texture = useMemo(() => {
+    const c = document.createElement('canvas');
+    c.width = 256;
+    c.height = 64;
+    const g = c.getContext('2d');
+    const text = String(label || 'Player').slice(0, 12);
+
+    // Rounded pill, inked in the car's own colour so the tag and the car it
+    // belongs to are still connected when two names overlap at distance.
+    const r = 16;
+    g.beginPath();
+    g.moveTo(r, 4);
+    g.arcTo(252, 4, 252, 60, r);
+    g.arcTo(252, 60, 4, 60, r);
+    g.arcTo(4, 60, 4, 4, r);
+    g.arcTo(4, 4, 252, 4, r);
+    g.closePath();
+    g.fillStyle = 'rgba(8,10,14,0.78)';
+    g.fill();
+    g.lineWidth = 5;
+    g.strokeStyle = color || '#ffffff';
+    g.stroke();
+
+    g.font = 'bold 30px system-ui, -apple-system, sans-serif';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillStyle = '#ffffff';
+    g.fillText(text, 128, 34);
+
+    const tex = new THREE.CanvasTexture(c);
+    tex.anisotropy = 4;
+    return tex;
+  }, [label, color]);
+
+  // The texture holds a GPU allocation, and a race can be left and re-entered.
+  useEffect(() => () => texture.dispose(), [texture]);
+
+  useFrame(() => {
+    const rs = rsRef.current;
+    const s = spriteRef.current;
+    if (!rs || !s) return;
+    s.position.set(rs.car.x, 3.6, rs.car.z);
+    // Hidden once they finish: the results screen names everybody, and a tag
+    // still hovering over a car driving out its cooldown laps reads as a car
+    // still in the race.
+    s.visible = rs.phase !== 'finished';
+  });
+
+  return (
+    <sprite ref={spriteRef} scale={[6.4, 1.6, 1]}>
+      <spriteMaterial map={texture} transparent depthTest={false} />
+    </sprite>
+  );
+}
+
 /**
  * @param {object} props
  * @param {object} props.carsRef - ref whose .current is { [uid]: rsObject }, mutated in place every tick by the caller
@@ -113,8 +192,28 @@ export default function GrandPrixScene({ carsRef, players, myUid, track, lightsR
       <StartGantry track={track} lightsRef={lightsRef} />
 
       {players.map((p) => (
-        <Car key={p.uid} rsRef={{ get current() { return carsRef.current[p.uid]; } }} bodyColor={p.bodyColor} skin={p.uid === myUid ? mySkin : undefined} />
+        <Car
+          key={p.uid}
+          rsRef={{ get current() { return carsRef.current[p.uid]; } }}
+          bodyColor={p.bodyColor}
+          /* EVERY car wears its owner's skin, not just mine. This read
+             `p.uid === myUid ? mySkin : undefined`, so an opponent's paint
+             never arrived and every other car in the race was a stock body —
+             reported as "their car skins aren't showing". The caller looks each
+             player's equipped skin up from users/{uid}, the same moderated
+             place avatars come from, rather than trusting a skin copied into
+             the room document by whoever joined. */
+          skin={p.uid === myUid ? mySkin : p.skin}
+        />
       ))}
+      {players.map((p) => (p.isAI || p.uid === myUid ? null : (
+        <NameTag
+          key={`tag-${p.uid}`}
+          rsRef={{ get current() { return carsRef.current[p.uid]; } }}
+          label={p.name}
+          color={p.bodyColor}
+        />
+      )))}
       <Explosion crashInfoRef={crashInfoRef} />
       <GpChaseRig carsRef={carsRef} myUid={myUid} />
       <FrameDriver onFrame={onFrame} />

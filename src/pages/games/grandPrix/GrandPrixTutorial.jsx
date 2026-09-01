@@ -336,8 +336,11 @@ function PracticeRace({ onDone, onSkip }) {
 
   useEffect(() => () => { doneRef.current = true; }, []);
 
+  // isAI on the rival so the scene draws no name tag over it — the walkthrough
+  // is one person against one computer, and a floating "Player" label would be
+  // the first thing a new player ever saw.
   const players = [
-    { uid: RIVAL, bodyColor: '#f87171' },
+    { uid: RIVAL, bodyColor: '#f87171', isAI: true },
     { uid: ME, bodyColor: '#4ade80' },
   ];
 

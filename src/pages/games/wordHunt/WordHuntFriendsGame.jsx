@@ -30,6 +30,7 @@ import PlayerAvatar from '../../../components/PlayerAvatar';
 import { boardStyle } from './utils/boards';
 import { fetchEquipped } from '../../../utils/economy/shop';
 import InviteFriendButton from '../../../components/InviteFriendButton';
+import ShareCodeButton from '../../../components/ShareCodeButton';
 import ConfirmModal from '../../../components/ConfirmModal';
 import LoadingDots from '../../../components/LoadingDots';
 import { useWordTrace } from '../../../hooks/useWordTrace';
@@ -265,6 +266,11 @@ export default function WordHuntFriendsGame() {
     const next = [...foundRef.current, { word, points: scoreForWord(word) }];
     foundRef.current = next;
     setFound(next);
+    // THE DING. The solo board plays this on every accepted word and the room
+    // did not, so finding one here was silent — reported as "when someone gets
+    // a word it doesn't give us the ding sound". onTouch already ticks per
+    // tile; this is the one that says the word counted.
+    playBJWinSound();
     setBanner({ text: `${word} +${scoreForWord(word)}`, kind: 'good', id: Date.now() });
   }, [board]);
 
@@ -403,6 +409,17 @@ export default function WordHuntFriendsGame() {
                 game in the app already had, which this mode shipped without. */}
             <InviteFriendButton
               game="wordHunt" gameLabel="Word Hunt" roomCode={room.code} players={players}
+            />
+            {/* Invite reaches people already on your friends list and already
+                online. This is for everyone else — the share sheet, which on a
+                phone means a text message. Grand Prix and the card games have
+                had it since they had lobbies; this mode shipped without one,
+                reported as "we can't like text/share the code in word hunt like
+                how we can in other games". */}
+            <ShareCodeButton
+              roomId={room.code}
+              gameName="Word Hunt"
+              shareText={`Join my Word Hunt room — code ${room.code} — at tuttlesgames.com`}
             />
           </div>
           {room.phase === 'loading' ? null : readyButton}
@@ -559,7 +576,21 @@ export default function WordHuntFriendsGame() {
     const atEnd = stepIdx >= steps.length - 1;
     return (
       <div className="dg-screen wh-scope wh-friends">
-        <div className="dg-header"><h2>Round {room.round}</h2></div>
+        {/* ── AN EXIT, WHICH THIS SCREEN DID NOT HAVE ─────────────────────────
+            The lobby has a back button and the round has a quit button; the
+            reveal had neither, and the only control on it that left the room
+            was the HOST's "Finish up". So once a round ended, everyone who had
+            joined was held here until the host did something — reported as "a
+            player isn't able to leave the lobby I guess that joined the host".
+
+            Every screen in this mode can be left from now, and the confirm
+            modal is rendered on this branch too: it used to live only inside
+            the lobby and round branches, so a button here would have opened
+            nothing. */}
+        <div className="dg-header">
+          <button aria-label="Back" className="dg-back-btn" onClick={() => setConfirmLeave(true)}>&#8592;</button>
+          <h2>Round {room.round}</h2>
+        </div>
         <div className="dg-scroll">
           <div className="wh-reveal-stage">
             {step?.kind === 'shared' && (
@@ -676,6 +707,22 @@ export default function WordHuntFriendsGame() {
             </>
           )}
         </div>
+        {confirmLeave && (
+          <ConfirmModal
+            title={isHost ? 'Close the room?' : 'Leave the room?'}
+            message={isHost
+              ? 'This ends it for everybody in the room.'
+              : 'You can rejoin with the code while they are back in the lobby.'}
+            actions={[
+              {
+                label: isHost ? 'Close it' : 'Leave',
+                className: 'golf-btn danger',
+                onClick: async () => { await leaveRoom(code, myUid, isHost); navigate('/home'); },
+              },
+              { label: 'Stay', onClick: () => setConfirmLeave(false) },
+            ]}
+          />
+        )}
       </div>
     );
   }
