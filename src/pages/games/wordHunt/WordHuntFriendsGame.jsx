@@ -299,28 +299,23 @@ export default function WordHuntFriendsGame() {
               Host a room
             </button>
           </div>
-          {/* ── NO JOIN BOX HERE. ONE DOOR, ON THE HOME SCREEN. ─────────────
-              This screen used to have its own ROOM CODE field, which is the
-              exact arrangement the rest of the app moved away from: three
-              per-game join screens meant a friend saying "join my game, code
-              ABC123" left you picking the game yourself, and picking wrong just
-              said "Room not found" — the code was fine, the door was.
+          {/* ── NOTHING HERE JOINS A ROOM. NOT EVEN A SIGNPOST. ─────────────
+              This screen hosts, and that is all it does.
 
-              Word Hunt is registered in GAME_INFO now, so the home screen's
-              Join a Game finds a wordHuntRooms code on its own and lands the
-              player straight in this room's lobby. A second box here would put
-              back the thing that was removed, and would be the one place a
-              typo still said the room did not exist. */}
-          <div className="dg-result-card">
-            <div className="dg-result-title">Got a code?</div>
-            <p className="wh-friends-note">
-              Use <strong>Join a Game</strong> on the home screen — it finds the
-              room whichever game it belongs to, so you don't have to know.
-            </p>
-            <button className="dg-btn" onClick={() => navigate('/join-game')}>
-              Join a Game
-            </button>
-          </div>
+              It had a ROOM CODE field, which was removed because the app has
+              one join screen — Join a Game on the home screen searches every
+              collection in GAME_INFO at once, so a friend saying "join my game,
+              code ABC123" does not leave you picking the game yourself. What
+              replaced it was a card explaining that and a button through to it,
+              and that card is gone too: a door that only tells you about
+              another door is still something to read past on the way to the
+              one button this screen exists for.
+
+              The cost, stated plainly because it is real: somebody who opens
+              Play with Friends holding a code gets no hint here about where to
+              use it. Join a Game is on the home screen they just came from, and
+              an accepted invite bypasses the question entirely by landing
+              straight in the lobby. */}
           {error && <div className="golf-error">{error}</div>}
         </div>
       </div>

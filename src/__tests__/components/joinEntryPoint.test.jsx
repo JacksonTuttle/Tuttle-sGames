@@ -79,10 +79,22 @@ describe('no game screen keeps its own join box', () => {
     expect(offenders, 'a game screen is joining rooms itself again').toEqual([]);
   });
 
-  it('sends people holding a code to the shared join screen', () => {
+  it('leaves the Word Hunt friends screen hosting and nothing else', () => {
+    /**
+     * This assertion has been turned around once, and the reason is worth
+     * recording. It first required the screen to CONTAIN navigate('/join-game')
+     * — a card that explained where to take a code and a button through to it,
+     * which is what replaced the room-code box.
+     *
+     * That card is gone too. A door whose only job is to tell you about another
+     * door is still something to read past on the way to the one button the
+     * screen exists for, and the home screen the player just came from already
+     * has Join a Game on it. So the claim is now the stronger one: this screen
+     * hosts, and every route into a room is somewhere else.
+     */
     const src = fs.readFileSync('src/pages/games/wordHunt/WordHuntFriendsGame.jsx', 'utf8');
-    expect(src, 'the friends screen no longer points anywhere for a code')
-      .toContain("navigate('/join-game')");
+    expect(src, 'the friends screen offers a way to join again').not.toContain('/join-game');
+    expect(src, 'the friends screen can no longer host a room').toContain('handleHost');
   });
 });
 
