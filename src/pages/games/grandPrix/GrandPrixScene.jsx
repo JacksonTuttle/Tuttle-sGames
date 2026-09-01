@@ -19,7 +19,7 @@ import * as THREE from 'three';
 // The track's own geometry moved into the racer's scene/ folder when that
 // file was split; the rest is still the scene component itself.
 import {
-  RoadMesh, WallMeshes, EdgeLines, TrackMarkers, FinishAheadSign,
+  RoadMesh, WallMeshes, EdgeLines, CentreDashes, TrackMarkers, FinishAheadSign,
 } from '../dailyRacer/scene/trackGeometry';
 import {
   TrackEnvironment, StartGantry, Car, Explosion,
@@ -186,6 +186,8 @@ export default function GrandPrixScene({ carsRef, players, myUid, track, lightsR
 
       <RoadMesh track={track} />
       <EdgeLines track={track} />
+      {/* The speed cue. See CentreDashes. */}
+      <CentreDashes track={track} />
       <WallMeshes track={track} />
       <TrackMarkers track={track} />
       <FinishAheadSign track={track} />

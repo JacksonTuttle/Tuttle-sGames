@@ -9,6 +9,7 @@
 import * as THREE from 'three';
 import { ROAD_Y } from './constants';
 import { TRACK_WIDTH, WALL_GAP } from '../utils/tracks';
+import { dashSpans, spanCorners } from '../utils/roadMarkings';
 import { useMemo } from 'react';
 
 // ── ROAD RIBBON ───────────────────────────────────────────────────────────────
@@ -217,5 +218,67 @@ export function FinishAheadSign({ track }) {
         <meshBasicMaterial map={tex} side={THREE.DoubleSide} />
       </mesh>
     </group>
+  );
+}
+
+/**
+ * ── ROAD MARKINGS ───────────────────────────────────────────────────────────
+ *
+ * Reported as "the background at times is boring… the attention span is hard
+ * to keep going". A road that is one flat grey ribbon gives the eye nothing to
+ * measure speed against: at 90 units a second the scenery on the horizon barely
+ * moves, so the car reads as hovering. Dashes streaming under the nose are the
+ * single strongest speed cue a driving game has, and this track had none — only
+ * two hairline edge lines drawn as `line` primitives, which are one pixel wide
+ * and effectively invisible at speed.
+ *
+ * WHERE the dashes go is in `utils/roadMarkings.js`, deliberately: it is plain
+ * arithmetic, so it can be measured by the unit suite, and a marking painted on
+ * the grass or fused into one unbroken stripe is invisible to everything else
+ * we run.
+ *
+ * ── WHY ONE MERGED GEOMETRY AND NOT ONE MESH PER DASH ───────────────────────
+ *
+ * A lap is a few hundred centreline points, so a mesh per dash is a few hundred
+ * draw calls added to a scene that already has to hold 60fps on a phone while
+ * simulating four cars. Every dash goes into a single BufferGeometry instead —
+ * two triangles each, ONE draw call for the whole road, so a hundred dashes
+ * cost what one costs.
+ */
+
+/**
+ * Build one flat quad strip from a list of spans, at height `y`.
+ *
+ * The corner arithmetic lives in roadMarkings.js rather than here, so that the
+ * test which checks the paint lands on the road measures THIS code and not a
+ * second copy of it written in the test file — a copy agrees with the original
+ * by construction, whichever of the two is wrong.
+ */
+function stripGeometry(spans, y) {
+  const verts = [];
+  const idx = [];
+  spans.forEach((s, n) => {
+    for (const c of spanCorners(s)) verts.push(c.x, y, c.z);
+    const b = n * 4;
+    idx.push(b, b + 1, b + 2, b + 1, b + 3, b + 2);
+  });
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
+}
+
+export function CentreDashes({ track }) {
+  const geom = useMemo(() => stripGeometry(dashSpans(track), ROAD_Y + 0.03), [track]);
+
+  // Sits just above the road and below the cars. 0.03 is clear of z-fighting
+  // at the distances this camera works over, and meshBasicMaterial means the
+  // paint does not dim under the scene lighting the way the road does — a
+  // marking that fades in shadow is a marking that stops cueing speed.
+  return (
+    <mesh geometry={geom}>
+      <meshBasicMaterial color="#f2f2f5" />
+    </mesh>
   );
 }

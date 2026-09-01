@@ -15,9 +15,10 @@ import * as THREE from 'three';
 import { TRACK_WIDTH, WALL_GAP } from './utils/tracks';
 import { themeForTrack } from './utils/themes';
 import { stepCar, MAX_SPEED } from './utils/physics';
+import { setEngineSpeed } from '../../../utils/sound';
 import { ghostPoseAt } from './utils/ghostPath';
 import { ROAD_Y, STAND_LENGTH } from './scene/constants';
-import { RoadMesh, WallMeshes, EdgeLines, TrackMarkers, FinishAheadSign } from './scene/trackGeometry';
+import { RoadMesh, WallMeshes, EdgeLines, CentreDashes, TrackMarkers, FinishAheadSign } from './scene/trackGeometry';
 import { Mountains, Grandstands, Trees } from './scene/scenery';
 import { VegasSkyline, VegasSphere, BellagioFountain, NeonTrim } from './scene/vegas';
 
@@ -365,6 +366,10 @@ function ChaseRig({ rsRef, onPhaseEvent, crashInfoRef }) {
 
     const wallsBefore = rs.wallHits || 0;
     stepCar(rs, Math.min(dt, 0.05));
+    // The engine note follows the car. Started by the game shell when the
+    // lights go out and stopped when the screen unmounts — this only has to
+    // keep it in step, and it is a no-op until then.
+    setEngineSpeed(Math.abs(rs.car.speed) / MAX_SPEED);
     if ((rs.wallHits || 0) > wallsBefore) onPhaseEvent?.({ type: 'wall' });
 
     if ((rs.crashCount || 0) > lastCrashCountRef.current) {
@@ -440,6 +445,8 @@ export default function DailyRacerScene({ rsRef, track, lightsRef, onPhaseEvent,
 
       <RoadMesh track={track} />
       <EdgeLines track={track} />
+      {/* The speed cue. See CentreDashes. */}
+      <CentreDashes track={track} />
       <WallMeshes track={track} />
       <TrackMarkers track={track} />
       <FinishAheadSign track={track} />

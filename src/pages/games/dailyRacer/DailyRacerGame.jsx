@@ -31,6 +31,7 @@ import { createRaceState, formatRaceTime, MAX_SPEED, sectorDurations } from './u
 import { reportRacerRun } from '../../../utils/daily/challengeHooks';
 import DailyRacerScene from './DailyRacerScene';
 import { useRacerJoystick } from '../../../hooks/useRacerJoystick';
+import { useEngineSound } from '../../../hooks/useEngineSound';
 import LoadingDots from '../../../components/LoadingDots';
 import RacerLeaderboard, { CommentBox } from './components/RacerLeaderboard';
 import DailyRacerRules from './DailyRacerRules';
@@ -316,6 +317,10 @@ export default function DailyRacerGame() {
       playRaceGo();
     }, 600 + 5 * LIGHT_INTERVAL_MS + holdMs));
   }, [ghost, joystickIsHeld]);
+
+  // The engine runs while the car does, and stops for every way this
+  // screen can end. See useEngineSound.
+  useEngineSound(runPhase === 'racing');
 
   const retryAvailable = retryState.inventory.includes('retry_daily_racer')
     && retryState.lastRacerRetryDate !== dateStr.current;

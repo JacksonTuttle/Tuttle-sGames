@@ -6,10 +6,10 @@
  * given track and never lands on the racing line.
  */
 import * as THREE from 'three';
-import { ROAD_Y, STAND_LENGTH } from './constants';
+import { ROAD_Y } from './constants';
 import { TRACK_WIDTH, WALL_GAP } from '../utils/tracks';
 import { useRef, useMemo, useLayoutEffect } from 'react';
-import { seededRand, trackSeed, trackClearance } from './placement';
+import { seededRand, trackSeed, trackClearance, standPlacements } from './placement';
 
 // A ring of low-poly peaks well outside the walls — a mountain backdrop.
 export function Mountains({ track, rock = '#5a6b57' }) {
@@ -131,62 +131,14 @@ export function Grandstand({ point, heading, width, standLength = 26, dir = 1, s
 
 // Worst-case clearance across the stand's whole footprint (both ends of its
 // length, at the nearest AND farthest tier) — not just its anchor point.
-function standClearance(track, idx, dir, width) {
-  const p = track.points[idx], heading = track.headings[idx];
-  // Matches the Grandstand group's own transform: position at p, rotated by
-  // rotY = -heading — i.e. local (lx, lz) maps to world via +heading here.
-  const cosH = Math.cos(heading), sinH = Math.sin(heading);
-  const toWorld = (lx, lz) => ({
-    x: p.x + lx * cosH - lz * sinH,
-    z: p.z + lx * sinH + lz * cosH,
-  });
-  const nearOff = dir * (width / 2 + 5);
-  const farOff = dir * (width / 2 + 5 + 5 * 1.7);
-  let worst = Infinity;
-  for (const off of [nearOff, farOff]) {
-    for (const lz of [-STAND_LENGTH / 2, 0, STAND_LENGTH / 2]) {
-      const w = toWorld(off, lz);
-      worst = Math.min(worst, trackClearance(track, w.x, w.z));
-    }
-  }
-  return worst;
-}
-
 export function Grandstands({ track }) {
-  const stands = useMemo(() => {
-    const n = track.points.length;
-    const rand = seededRand(trackSeed(track.name, 0x1234abcd));
-    const out = [];
-    [0.04, 0.18, 0.32, 0.46, 0.60, 0.74, 0.88].forEach((f, i) => {
-      const center = Math.min(n - 1, Math.round(f * n));
-      // Search a window around the target spot, trying both sides, for the
-      // first placement whose whole footprint stays clear of every part of
-      // the (now looped) track — not just the point it's anchored to.
-      let best = null;
-      for (let d = 0; d <= 28 && !best; d += 4) {
-        for (const off of d === 0 ? [0] : [-d, d]) {
-          const idx = Math.min(n - 1, Math.max(0, center + off));
-          // Alternate which side each stand prefers so they don't all pile
-          // up on the same side of the track when both sides are clear.
-          for (const dir of i % 2 === 0 ? [1, -1] : [-1, 1]) {
-            if (standClearance(track, idx, dir, track.widths?.[idx] ?? TRACK_WIDTH) > 3) {
-              best = { idx, dir };
-              break;
-            }
-          }
-          if (best) break;
-        }
-      }
-      if (!best) return;   // no clear spot found near this target — just skip it
-      out.push({
-        point: track.points[best.idx], heading: track.headings[best.idx],
-        width: track.widths?.[best.idx] ?? TRACK_WIDTH,
-        dir: best.dir,
-        seed: Math.floor(rand() * 1e6) + i * 777,
-      });
-    });
-    return out;
-  }, [track]);
+  const stands = useMemo(() => standPlacements(track).map(s => ({
+    point: track.points[s.idx],
+    heading: track.headings[s.idx],
+    width: track.widths?.[s.idx] ?? TRACK_WIDTH,
+    dir: s.dir,
+    seed: s.seed,
+  })), [track]);
 
   return (
     <>
@@ -197,8 +149,6 @@ export function Grandstands({ track }) {
   );
 }
 
-// Sparse pine trees along both edges of the track, outside the wall — two
-// instanced draw calls (trunks + foliage) no matter how many trees there are.
 export function Trees({ track, foliage: foliageColor = '#2f6b34', trunk: trunkColor = '#5b4630' }) {
   const trees = useMemo(() => {
     const rand = seededRand(trackSeed(track.name, 0x51ed270b));

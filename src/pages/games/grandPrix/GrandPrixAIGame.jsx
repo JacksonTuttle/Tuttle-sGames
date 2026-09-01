@@ -10,15 +10,19 @@ import { auth } from '../../../firebase';
 import { setActiveGame, clearActiveGame } from '../../../utils/social/friends';
 import { fetchEquipped } from '../../../utils/economy/shop';
 import { recordGrandPrixResult } from '../../../utils/grandPrix';
-import { playRaceBeep, playRaceGo, playBJWinSound, playGolfWallSound, playGoingOutSound } from '../../../utils/sound';
+import {
+  playRaceBeep, playRaceGo, playBJWinSound, playGolfWallSound, playGoingOutSound,
+  setEngineSpeed,
+} from '../../../utils/sound';
 import { TRACKS } from '../dailyRacer/utils/tracks';
 import { useRacerJoystick } from '../../../hooks/useRacerJoystick';
+import { useEngineSound } from '../../../hooks/useEngineSound';
 import RulesButton from '../../../components/RulesButton';
 import GrandPrixTutorial from './GrandPrixTutorial';
 import { GrandPrixRules } from './GrandPrixHowToPlay';
 import { formatRaceTime } from '../dailyRacer/utils/physics';
 import {
-  createGpCarState, stepGpCar, resolveCarCollisions, computeGpAIInput, raceProgress, updateRaceBoosts,
+  MAX_SPEED, createGpCarState, stepGpCar, resolveCarCollisions, computeGpAIInput, raceProgress, updateRaceBoosts,
   fastForwardToFinish,
 } from './utils/physics';
 import { startingGridPosition, computeResults, formatGap } from './utils/roomLogic';
@@ -82,6 +86,9 @@ export default function GrandPrixAIGame() {
   useEffect(() => { catchupRef.current = catchup; }, [catchup]);
 
   const [racePhase, setRacePhase] = useState('countdown');
+  // The engine runs while the car does, and stops for every way this
+  // screen can end. See useEngineSound.
+  useEngineSound(racePhase === 'racing');
   const [hudTime, setHudTime] = useState(0);
   const [hudSpeed, setHudSpeed] = useState(0);
   const [hudLap, setHudLap] = useState(0);
@@ -248,6 +255,10 @@ export default function GrandPrixAIGame() {
     updateRaceBoosts(Object.values(cars), { catchup: catchupRef.current });
     const wallsBefore = myRs.wallHits || 0;
     stepGpCar(myRs, dt);
+    // THE ENGINE FOLLOWS THE CAR YOU ARE DRIVING, not the leader and not an
+    // average — it is the only one whose throttle the player is holding, and a
+    // note that rose when somebody else accelerated would read as broken.
+    setEngineSpeed(Math.abs(myRs.car.speed) / MAX_SPEED);
     if ((myRs.wallHits || 0) > wallsBefore) playGolfWallSound();
     if (myRs.phase === 'finished' && !myRs._announcedFinish) {
       myRs._announcedFinish = true;
