@@ -162,6 +162,13 @@ export function buildReveal(entries) {
  * plays, and the table underneath it is what people read afterwards.
  */
 export function standings(entries) {
+  /**
+   * WHO ELSE FOUND IT, computed once across the whole room rather than per
+   * player. A word is "unique" only relative to everybody else's list, so this
+   * cannot be worked out inside the map below — the same reason buildReveal
+   * takes the finders map before it walks the players.
+   */
+  const finders = wordFinders((entries || []).filter(e => e && e.uid));
   return (entries || [])
     .filter(e => e && e.uid)
     .map(e => ({
@@ -189,7 +196,17 @@ export function standings(entries) {
        * also the order that puts the words worth bragging about at the top.
        */
       list: cleanWords(e.words)
-        .map(w => ({ word: w, points: scoreForWord(w) }))
+        .map(w => ({
+          word: w,
+          points: scoreForWord(w),
+          // Painted purple in the expandable row, the same mark the daily
+          // leaderboard puts on a word nobody else found. Asked for as "label
+          // the unique words with the purple in the drop down like how it is in
+          // the leaderboard" — and it is the more interesting half of the list,
+          // because a long word four people also found is worth less bragging
+          // about than a short one only you saw.
+          unique: (finders.get(w) || []).length === 1,
+        }))
         .sort((a, b) => b.word.length - a.word.length || a.word.localeCompare(b.word)),
     }))
     .sort((a, b) => b.score - a.score || a.uid.localeCompare(b.uid));

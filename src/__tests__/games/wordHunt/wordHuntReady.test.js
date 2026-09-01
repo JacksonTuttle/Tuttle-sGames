@@ -182,3 +182,56 @@ describe('the room makes the noises the solo board makes', () => {
     expect(screen).toContain('playBJWinSound()');
   });
 });
+
+describe('purple marks the words nobody else found', () => {
+  /**
+   * The daily leaderboard already paints a word only you found in purple
+   * (.wh-found-only). Asked for the same thing in the room's expandable rows —
+   * and it is the more interesting half of a list, because a long word four
+   * people also found is worth less bragging about than a short one only you
+   * saw.
+   *
+   * Uniqueness is a fact about the WHOLE ROOM, so these cases all check one
+   * player's list against what the others had.
+   */
+  const FIELD = [
+    { uid: 'ann', name: 'Ann', words: ['RATES', 'SLATE', 'ATE'] },
+    { uid: 'bo', name: 'Bo', words: ['RATES', 'TALES'] },
+  ];
+  const listOf = (uid) => standings(FIELD).find(r => r.uid === uid).list;
+  const wordOf = (uid, w) => listOf(uid).find(x => x.word === w);
+
+  it('marks a word only one player found', () => {
+    expect(wordOf('ann', 'SLATE').unique).toBe(true);
+    expect(wordOf('bo', 'TALES').unique).toBe(true);
+  });
+
+  it('does NOT mark a word two players found', () => {
+    // The case that makes the mark mean anything. RATES is on both lists.
+    expect(wordOf('ann', 'RATES').unique).toBe(false);
+    expect(wordOf('bo', 'RATES').unique).toBe(false);
+  });
+
+  it('marks every word when a player is alone in the room', () => {
+    const solo = standings([{ uid: 'ann', words: ['RATES', 'ATE'] }]);
+    expect(solo[0].list.every(w => w.unique)).toBe(true);
+  });
+
+  it('counts a word as shared however the two players cased it', () => {
+    // cleanWords upper-cases before grouping; if uniqueness were computed on
+    // the raw strings, 'rates' and 'RATES' would both be marked unique and the
+    // purple would be a lie on both screens at once.
+    const mixed = standings([
+      { uid: 'ann', words: ['rates'] },
+      { uid: 'bo', words: ['RATES'] },
+    ]);
+    expect(mixed.find(r => r.uid === 'ann').list[0].unique).toBe(false);
+  });
+
+  it('paints the chip and explains the colour once', () => {
+    expect(screen, 'the dropdown does not use the leaderboard\'s purple chip')
+      .toContain("w.unique ? ' wh-found-only' : ''");
+    expect(screen, 'purple is used with nothing saying what it means')
+      .toContain('nobody else found —');
+  });
+});

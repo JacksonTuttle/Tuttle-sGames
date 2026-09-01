@@ -705,11 +705,27 @@ export default function WordHuntFriendsGame() {
                         players with thirty words each is 180 chips built on
                         every snapshot of a live room otherwise. */}
                     {openUid === r.uid && (
+                      <>
                       <div className="wh-final-words">
                         {r.list.length ? r.list.map(w => (
-                          <span key={w.word} className="wh-found-chip">{w.word} +{w.points}</span>
+                          <span
+                            key={w.word}
+                            className={`wh-found-chip${w.unique ? ' wh-found-only' : ''}`}
+                            title={w.unique ? 'Nobody else found this one' : undefined}
+                          >
+                            {w.word} +{w.points}
+                          </span>
                         )) : <span className="wh-friends-note">No words this round.</span>}
                       </div>
+                      {/* Purple means nothing unless it is said once — the same
+                          sentence the daily leaderboard puts under its list. */}
+                      {r.list.some(w => w.unique) && (
+                        <div className="wh-final-key">
+                          <span className="wh-found-chip wh-found-only wh-found-key">A word</span>
+                          {' '}nobody else found — {r.list.filter(w => w.unique).length} of {r.list.length}.
+                        </div>
+                      )}
+                      </>
                     )}
                   </div>
                 ))}
