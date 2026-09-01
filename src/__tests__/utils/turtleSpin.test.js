@@ -17,7 +17,21 @@ import fs from 'fs';
 import * as s from '../../utils/turtle/turtleSpin';
 
 const HOUR = 3600000;
-const at = (ago) => ({ toMillis: () => Date.now() - ago });
+/**
+ * A Firestore-ish timestamp `ago` milliseconds in the past.
+ *
+ * THE INSTANT IS FROZEN WHEN THE FIXTURE IS BUILT, not re-read on every call.
+ * This used to be `toMillis: () => Date.now() - ago`, so a fixture describing
+ * "two hours left" meant two hours before WHENEVER IT WAS ASKED — and a test
+ * that calls rushMs twice (once for the message, once for the value) reads the
+ * clock twice. If a millisecond ticked between them the second answer was
+ * 7200001 against an expected 7200000, at random, on whichever machine was
+ * slow that second.
+ */
+const at = (ago) => {
+  const ms = Date.now() - ago;
+  return { toMillis: () => ms };
+};
 
 const out = (over = {}) => ({
   name: 'Shelly', fortune: 1, speed: 1, shell: 1, satchel: 1,

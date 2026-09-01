@@ -240,11 +240,146 @@ describe('lap wrap-around (multi-lap loop tracking)', () => {
 describe('raceProgress', () => {
   it('increases with laps completed and centerline position', () => {
     const rs = createGpCarState(track, 5);
+    // phase MATTERS now — see the lap-boundary cases below. This fixture meant
+    // "a car mid-race" and only ever said so by implication.
+    rs.phase = 'racing';
     rs.lapsCompleted = 2;
     rs.nearestIdx = Math.floor(track.points.length / 2);
     const p = raceProgress(rs);
     expect(p).toBeGreaterThan(2);
     expect(p).toBeLessThan(3);
+  });
+
+  /**
+   * ── THE LAP BOUNDARY, WHICH IS WHERE THIS WENT WRONG ──────────────────────
+   *
+   * lapsCompleted flips when the car crosses the finish PLANE; the fraction
+   * comes from a nearest-point SEARCH. Two different tests, and they do not
+   * flip on the same frame — and the finish line is the LAST point of the list
+   * on all 118 tracks, so the fraction is ~1.0 on one side and ~0.0 on the
+   * other. For a frame or two every lap, the sum was a whole lap out.
+   *
+   * Locally that is 16ms and invisible. But positions BROADCAST at ~10Hz, so a
+   * sample taken on one of those frames is the newest thing every other player
+   * holds for up to a tenth of a second — long enough to draw, long enough to
+   * re-sort the standings. Reported as "on someone else's screen it will say I
+   * am like 10 seconds behind but then I would jump to first place": both
+   * directions of the same off-by-one-lap.
+   */
+  const atBoundary = (over) => {
+    const rs = createGpCarState(track, 5);
+    rs.phase = 'racing';
+    rs.nearestIdx = over ? track.points.length - 1 : 0;
+    return rs;
+  };
+
+  it('DOES NOT FLATTEN A CAR THAT MISSED A CHECKPOINT', () => {
+    /**
+     * The regression the first version of the guard shipped in this very file.
+     *
+     * cpNext resets to 0 at the line and climbs as checkpoints are passed — but
+     * a car that clips one and misses it keeps cpNext at 0 for the WHOLE lap.
+     * The guard was `cpNext === 0 && frac > 0.5`, so that car's progress
+     * collapsed to its lap count from halfway round, and it read as making no
+     * progress at all for the rest of the lap.
+     */
+    const rs = createGpCarState(track, 5);
+    rs.phase = 'racing';
+    rs.lapsCompleted = 2;
+    rs.cpNext = 0;                                    // missed the first checkpoint
+    rs.nearestIdx = Math.floor(track.points.length * 0.6);
+    expect(raceProgress(rs), 'a car that missed a checkpoint stopped making progress')
+      .toBeGreaterThan(2.5);
+  });
+
+  it('DOES NOT REPORT A LAP AHEAD when the plane fires before the search wraps', () => {
+    // Crossed the line — lap counted, cpNext reset — but the nearest point is
+    // still the last one in the list, so the raw fraction is 1.0.
+    const rs = atBoundary(true);
+    rs.lapsCompleted = 1;
+    rs.cpNext = 0;
+    expect(raceProgress(rs), 'a car that just crossed the line is a lap ahead')
+      .toBeCloseTo(1, 5);
+  });
+
+  it('DOES NOT REPORT A LAP BEHIND when the search wraps before the plane fires', () => {
+    // The mirror image: past the last point so the search has wrapped to 0,
+    // but the crossing has not registered, so the lap has not been counted.
+    const rs = atBoundary(false);
+    rs.lapsCompleted = 1;
+    rs.cpNext = track.checkpoints.length;   // all checkpoints done — final sector
+    expect(raceProgress(rs), 'a car about to cross the line is a lap behind')
+      .toBeCloseTo(2, 5);
+  });
+
+  it('leaves an ordinary mid-lap position alone', () => {
+    // The guard must not fire anywhere but the boundary, or it would flatten
+    // every position in the middle of the lap onto 0 or 1.
+    const rs = createGpCarState(track, 5);
+    rs.phase = 'racing';
+    rs.lapsCompleted = 1;
+    rs.nearestIdx = Math.floor(track.points.length * 0.4);
+    rs.cpNext = 1;
+    expect(raceProgress(rs)).toBeGreaterThan(1.3);
+    expect(raceProgress(rs)).toBeLessThan(1.5);
+  });
+
+  it('puts a car on the GRID at zero, not at a full lap', () => {
+    /**
+     * The grid is laid out BEHIND the finish line, which is the last point of
+     * the list — so every car sitting on it read as ~1.0, a whole lap done.
+     *
+     * HONEST NOTE ON WHAT THIS PINS: the outcome, not one guard. A car on the
+     * grid is caught by BOTH the phase check and the boundary check (cpNext
+     * starts at 0 and its raw fraction is ~1.0), so removing either one alone
+     * leaves this passing. It fails only with the whole reconciliation gone,
+     * which is the state that shipped. Kept as an outcome assertion rather
+     * than dressed up as something sharper than it is.
+     */
+    const rs = createGpCarState(track, 5);
+    rs.nearestIdx = track.points.length - 2;
+    expect(rs.phase).toBe('prestart');
+    expect(raceProgress(rs), 'a car that has not started has raced a lap').toBe(0);
+  });
+
+  it('holds a FINISHED car at exactly the laps it completed', () => {
+    // A finished car keeps driving on purpose, so it does not park across the
+    // line and block everyone still racing — so its nearestIdx keeps moving
+    // and its progress used to keep climbing past the race distance.
+    const rs = createGpCarState(track, 3);
+    rs.phase = 'finished';
+    rs.lapsCompleted = 3;
+    rs.nearestIdx = Math.floor(track.points.length * 0.7);
+    expect(raceProgress(rs)).toBe(3);
+  });
+
+  it('NEVER JUMPS A WHOLE LAP WHILE A CAR IS DRIVING', () => {
+    /**
+     * The end-to-end version, and the one that actually found this. Drive a
+     * car and watch progress frame by frame: it must never move further in one
+     * frame than a car can travel. Before the reconciliation this logged 130
+     * jumps over 130,000 frames, the worst a clean 1.000 of a lap.
+     */
+    const rs = createGpCarState(track, 4);
+    rs.phase = 'racing';
+    rs.aiLevel = 'normal';
+    const p0 = track.points[0];
+    rs.car.x = p0.x; rs.car.z = p0.z; rs.car.heading = track.headings[0];
+    rs.nearestIdx = 0;
+    let prev = raceProgress(rs);
+    let worst = 0;
+    for (let f = 0; f < 9000 && rs.phase === 'racing'; f++) {
+      const inp = computeGpAIInput(rs, [rs]);
+      rs.throttle = inp.throttle; rs.steer = inp.steer;
+      stepGpCar(rs, 1 / 60);
+      const now = raceProgress(rs);
+      worst = Math.max(worst, Math.abs(now - prev));
+      prev = now;
+    }
+    expect(rs.lapsCompleted, 'the car never completed a lap, so nothing was tested')
+      .toBeGreaterThan(1);
+    expect(worst, 'progress jumped further in one frame than a car can travel')
+      .toBeLessThan(0.1);
   });
 });
 

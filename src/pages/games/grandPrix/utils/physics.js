@@ -355,9 +355,72 @@ export function adoptLapState(rs) {
 
 /** Laps completed plus fractional progress around the current lap — used to
  *  rank cars that haven't finished (higher is further ahead). */
+/**
+ * How far round the race a car is, as laps-plus-fraction. The number every
+ * standing, gap and result is sorted by.
+ *
+ * ── THE TWO MECHANISMS THAT DID NOT AGREE ───────────────────────────────────
+ *
+ * `lapsCompleted` flips when the car crosses the finish PLANE. The fraction
+ * comes from a nearest-point SEARCH over the centreline. Those are two
+ * different tests and they do not flip on the same frame — and because the
+ * finish line is the LAST point of the list on all 118 tracks, the fraction is
+ * ~1.0 on one side of the flip and ~0.0 on the other.
+ *
+ * So for a frame or two at every single lap boundary the sum was a whole lap
+ * wrong, in one direction or the other:
+ *
+ *   - the plane fires first: laps N+1, fraction still ~1.0  →  a lap AHEAD
+ *   - the search wraps first: laps still N, fraction ~0.0    →  a lap BEHIND
+ *
+ * Measured before this guard: 130 single-frame jumps over 130,000 frames of
+ * driving, the worst a clean 1.000 of a lap.
+ *
+ * WHY IT ONLY SHOWED ON SOMEBODY ELSE'S SCREEN: locally the bad value lasts one
+ * frame and the next corrects it. But positions BROADCAST at ~10Hz, so a sample
+ * taken on one of those frames is the newest thing every other player holds for
+ * up to a tenth of a second — long enough to draw, long enough to re-sort.
+ * Reported as "on someone else's screen it will say I am like 10 seconds behind
+ * but then I would jump to first place": both directions of the same error.
+ *
+ * `cpNext` is the coarse answer to the same question, driven by the plane
+ * rather than the search — it resets on the crossing and climbs through the
+ * lap — so where the two disagree, the search is the one that has slipped.
+ */
 export function raceProgress(rs) {
+  /**
+   * THE TWO ENDS, THE SAME MISTAKE. The grid is laid out BEHIND the finish
+   * line — the last point of the list — so a car that has not started read as
+   * ~1.0, a whole lap done. And a finished car keeps driving on purpose (see
+   * stepGpCar) so it does not block the line, so its raw progress kept
+   * climbing past the laps it had actually completed. Neither is ambiguous.
+   */
+  // ONE LINE COVERS BOTH: a car on the grid has lapsCompleted 0, so this
+  // returns 0, and a finished car returns exactly the laps it completed. A
+  // separate `phase === 'prestart'` branch was written first and was dead —
+  // sabotaging it changed nothing, which is how it was caught.
+  if (rs.phase !== 'racing') return rs.lapsCompleted;
+
   const pts = rs.track.points;
-  const frac = pts.length > 1 ? rs.nearestIdx / (pts.length - 1) : 0;
+  let frac = pts.length > 1 ? rs.nearestIdx / (pts.length - 1) : 0;
+  const cps = rs.track.checkpoints;
+  if (cps?.length) {
+    /**
+     * ONLY WITHIN A WHISKER OF THE LINE. The first version used `frac > 0.5`,
+     * and cpNext === 0 is true for a WHOLE LAP if a car misses a checkpoint —
+     * so any car that clipped one and then passed halfway had its progress
+     * flattened to zero for the rest of the lap. A guard for a two-frame
+     * mismatch has no business firing in the middle of a lap.
+     *
+     * The mismatch only exists while the search and the plane disagree, and
+     * they are a couple of car lengths apart, so the window is the last and
+     * first few per cent of the list and nothing else.
+     */
+    // Lap counted at the plane, search still back at the end of the list.
+    if (rs.cpNext === 0 && frac > 0.9) frac = 0;
+    // Search already wrapped to the start, plane has not fired yet.
+    else if (rs.cpNext >= cps.length && frac < 0.1) frac = 1;
+  }
   return rs.lapsCompleted + frac;
 }
 
