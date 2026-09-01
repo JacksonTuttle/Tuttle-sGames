@@ -283,10 +283,15 @@ export default function TurtleWarfareGame() {
     return () => clearInterval(id);
   }, []);
 
+  // This read `setActiveGame('turtleWarfare')` — the game key passed as the
+  // UID — so it wrote nothing, silently, and Warfare never showed as "Playing"
+  // to a friend. setActiveGame swallows its own failures by design; see the
+  // note on it in friends.js.
   useEffect(() => {
-    setActiveGame('turtleWarfare');
-    return () => clearActiveGame();
-  }, []);
+    if (!uid) return undefined;
+    setActiveGame(uid, { game: 'turtleWarfare', status: 'playing' });
+    return () => clearActiveGame(uid);
+  }, [uid]);
 
   /**
    * WHAT HAPPENED WHILE YOU WERE AWAY.

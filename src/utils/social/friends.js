@@ -342,8 +342,47 @@ export function listenUserProfiles(uids, callback) {
   return () => unsubs.forEach(u => u());
 }
 
+/**
+ * Say what this player is doing, for a friend's "Playing …" card.
+ *
+ * ── THE ARGUMENT ORDER IS EASY TO GET WRONG AND FAILS SILENTLY ──────────────
+ *
+ * Turtle Warfare called `setActiveGame('turtleWarfare')` for its whole life:
+ * the game key passed as the UID, no info object at all. The `if (!uid)` guard
+ * and the catch below are both deliberate — a rejoin card is a convenience and
+ * is not worth failing a game screen over — so the mistake produced no error,
+ * no warning, and no card, and nobody noticed for months. Fixed in the same
+ * change that added the admin play counter, which is what surfaced it: a game
+ * that never calls this correctly is a game the counter reports as never
+ * played.
+ */
 export async function setActiveGame(uid, info) {
   if (!uid) return;
+  /**
+   * THE ADMIN "MOST PLAYED" COUNT RIDES ALONG HERE, DELIBERATELY.
+   *
+   * This is the one function every game screen already calls on mount, with
+   * exactly the two facts the count needs — which game, and whether the player
+   * is playing it or standing in a lobby beside it. A separate call from each
+   * screen would be twenty-five more call sites to add and, far worse, a
+   * twenty-sixth screen one day that calls one and not the other. A missing
+   * play count is invisible even in principle: the panel would simply report
+   * that nobody plays Craps. See gamePlayLog.js.
+   *
+   * Fired without awaiting, so a stats write can never delay a game screen's
+   * mount; noteGamePlay swallows its own failures.
+   *
+   * IMPORTED DYNAMICALLY, and that is not a style choice. friends.js is on the
+   * entry path — the home screen needs it — so a static import would pull the
+   * counter and its tables into the first-load chunk, which stands at 243.6kB
+   * against a 244kB budget. It measured at 0.9kB, which is more than twice the
+   * headroom left. None of this code can run before a game screen mounts, so it
+   * has no business being downloaded before the home screen paints. The repo
+   * has grown its first load this way twice before: a course catalogue named as
+   * a default argument nobody used, and the loot-box opener reached through the
+   * home screen's daily challenges.
+   */
+  import('../stats/gamePlayLog').then(m => m.noteGamePlay(uid, info)).catch(() => {});
   try { await setDoc(doc(db, 'users', uid), { activeGame: info }, { merge: true }); } catch {
     // the rejoin card is a convenience; the room itself is unaffected
   }
@@ -351,6 +390,10 @@ export async function setActiveGame(uid, info) {
 
 export async function clearActiveGame(uid) {
   if (!uid) return;
+  // Leaving the screen ends the visit, so the next time this game is opened it
+  // counts again. Deferred for the same reason as the import above; by the time
+  // any game screen unmounts, setActiveGame has already fetched the module.
+  import('../stats/gamePlayLog').then(m => m.endGamePlay()).catch(() => {});
   try { await setDoc(doc(db, 'users', uid), { activeGame: null }, { merge: true }); } catch {
     // a stale rejoin card is cleared the next time Home reads the room
   }

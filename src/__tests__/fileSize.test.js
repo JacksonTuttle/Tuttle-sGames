@@ -64,7 +64,16 @@ const CEILINGS = {
   // its own state, its own branch in onCell, and its own row on the action bar.
   // The tiles themselves were moved out to StoredShelf.jsx rather than raising
   // this further.
-  'src/pages/games/warfare/TurtleWarfareGame.jsx': 1260,
+  //
+  // 1260 -> 1265, for a BUG FIX rather than a feature. This screen called
+  // setActiveGame with the game key in the uid argument, so it never once
+  // announced itself as "Playing Turtle Warfare" to a friend, and the failure
+  // was silent by design (see the note on setActiveGame). Correcting it costs
+  // one guard line and four of explanation, and there is no version of the fix
+  // that is free: the guard is what stops it writing before the uid arrives.
+  // Raised rather than paying for it by deleting the explanation, which is the
+  // only part that stops the same call being written the same way again.
+  'src/pages/games/warfare/TurtleWarfareGame.jsx': 1265,
   // 1151 → 1091: the joystick moved out to useRacerJoystick.js so the
   // walkthrough could drive with the same control instead of a lookalike. Down
   // 60 net — the hook took ~72 lines with it and left behind a long note about

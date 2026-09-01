@@ -3273,6 +3273,52 @@ service cloud.firestore {
       }
     }
 
+    /**
+     * ── WHICH GAMES ACTUALLY GET PLAYED ───────────────────────────────────
+     *
+     * One row per player, per day, per game, holding a count of visits. Read by
+     * the admin "Most played" panel; written by every game screen through
+     * setActiveGame. See utils/stats/gamePlays.js.
+     *
+     * THE ID IS THE BOUND, exactly as it is for perfSamples above. A shared
+     * per-game counter would have been thirteen documents instead of many, and
+     * it was rejected because it cannot be guarded: the only rule you can write
+     * for a single shared `plays` field is "the new value is the old plus one",
+     * which lets one script inflate a game's total forever, one write at a
+     * time. Keyed by uid and day, a forged write can only touch that player's
+     * own row for that one day, and `n` caps it even there.
+     *
+     * Read is admin-only. It is aggregate and dull, but it is still a record of
+     * who opened what and when, and that is nobody else's business — same
+     * reasoning as coinLog.
+     */
+    match /gamePlays/{playId} {
+      allow read, delete: if isAdminEmail();
+
+      allow create, update: if request.auth != null && !isGuest()
+        && request.resource.data.keys().hasOnly(['uid', 'day', 'game', 'n', 'at'])
+        && request.resource.data.get('uid', '') == request.auth.uid
+        // The id IS the bound, so it has to be the id the client claims.
+        && playId == request.auth.uid + '_' + request.resource.data.get('day', '')
+             + '_' + request.resource.data.get('game', '')
+        && request.resource.data.get('day', '').size() == 10
+        // The same list GAME_LABELS holds. A key not on it is a typo or a
+        // forgery, and either way it would show up in the panel as a game
+        // nobody has heard of.
+        && request.resource.data.get('game', '') in [
+             'golf', 'fivecrowns', 'blackjack', 'craps', 'roulette', 'slots',
+             'dailyGolf', 'turtleTycoon', 'turtleWarfare', 'dailyRacer',
+             'wordHunt', 'dailyWordHunt', 'grandPrix'
+           ]
+        // A count that can be set to anything makes the ranking meaningless,
+        // and the ranking is the only thing this collection is for. 500 opens
+        // of one game between midnights is already far beyond anybody.
+        && request.resource.data.get('n', 0) is int
+        && request.resource.data.get('n', 0) > 0
+        && request.resource.data.get('n', 0) <= 500
+        && request.resource.data.get('at', timestamp.date(1970, 1, 1)) == request.time;
+    }
+
     match /clientErrors/{errorId} {
       allow read: if isAdminEmail();
 

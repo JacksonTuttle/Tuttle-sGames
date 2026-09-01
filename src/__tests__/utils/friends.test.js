@@ -18,6 +18,18 @@ const mockDeleteDoc = vi.fn();
 const mockDocs = vi.fn();
 const mockOnSnapshot = vi.fn();
 
+/**
+ * The admin play counter rides on setActiveGame — see the note there. Mocked so
+ * the tests below can assert the CALL happens without the real module reaching
+ * for Firestore; its own behaviour is covered in gamePlayLog.test.js.
+ */
+const mockNote = vi.fn();
+const mockEnd = vi.fn();
+vi.mock('../../utils/stats/gamePlayLog', () => ({
+  noteGamePlay: (...a) => mockNote(...a),
+  endGamePlay: (...a) => mockEnd(...a),
+}));
+
 vi.mock('firebase/firestore', () => ({
   doc: vi.fn((_db, col, id) => ({ _col: col, _id: id })),
   collection: vi.fn((_db, col) => ({ _col: col })),
@@ -261,5 +273,52 @@ describe('setActiveGame / clearActiveGame', () => {
     await friendsModule.setActiveGame(null, {});
     await friendsModule.clearActiveGame(undefined);
     expect(mockSetDoc).not.toHaveBeenCalled();
+  });
+});
+
+
+/**
+ * ── THE PLAY COUNTER'S CHOKE POINT ──────────────────────────────────────────
+ *
+ * "Can you also make an admin stat where it tells me what is the most
+ * frequently played games?"
+ *
+ * The count is taken here rather than from twenty-five screens calling a
+ * logGamePlay() of their own, precisely so a twenty-sixth screen cannot forget
+ * it. That design is only worth anything while this call actually exists, and
+ * deleting it breaks NOTHING otherwise: every game still plays, every rejoin
+ * card still works, and the admin panel just quietly reports smaller numbers.
+ *
+ * The same trap the Grand Prix physics carries a comment about — an invisible
+ * per-frame call that a screen can omit while looking completely normal.
+ */
+describe('setActiveGame feeds the play counter', () => {
+  it('tells the counter which game was opened', async () => {
+    mockSetDoc.mockResolvedValue();
+    await friendsModule.setActiveGame('ann', { game: 'blackjack', status: 'playing' });
+    // Deferred with a dynamic import to keep it off the first-load chunk, so
+    // the call lands several ticks after the write rather than inline — one
+    // `await Promise.resolve()` is not enough and this failed on exactly that.
+    await vi.waitFor(() => expect(mockNote, 'nothing is counting game plays any more')
+      .toHaveBeenCalledWith('ann', { game: 'blackjack', status: 'playing' }));
+  });
+
+  it('still writes the rejoin card when the counter throws', async () => {
+    // The counter is a stat; the rejoin card is the feature. A stats failure
+    // must never be able to take a game screen's presence write with it.
+    mockNote.mockImplementationOnce(() => { throw new Error('boom'); });
+    mockSetDoc.mockResolvedValue();
+    await friendsModule.setActiveGame('ann', { game: 'craps', status: 'playing' });
+    await vi.waitFor(() => expect(mockNote).toHaveBeenCalled());
+    expect(mockSetDoc).toHaveBeenCalled();
+  });
+
+  it('ends the visit when the screen is left', async () => {
+    // Without this the next visit to the same game is deduped away as a
+    // re-render and never counted at all.
+    mockSetDoc.mockResolvedValue();
+    await friendsModule.clearActiveGame('ann');
+    await vi.waitFor(() => expect(mockEnd, 'leaving a game no longer ends the counted visit')
+      .toHaveBeenCalled());
   });
 });

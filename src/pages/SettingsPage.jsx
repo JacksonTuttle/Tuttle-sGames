@@ -8,6 +8,7 @@ import { isAdmin, isRealAdmin, isViewingAsPlayer, setViewingAsPlayer, listenGame
 import ConfirmModal from "../components/ConfirmModal";
 import PhotoModeration from "../components/PhotoModeration";
 import PerfPanel from "../components/PerfPanel";
+import GamePlaysPanel from "../components/GamePlaysPanel";
 import { deleteAccount } from "../utils/account/deleteAccount";
 import { resetDailyGolfScore } from "../utils/golf/dailyGolf";
 import { resetDailyWordHuntScore } from "../utils/daily/dailyWordHunt";
@@ -696,6 +697,8 @@ export default function SettingsPage() {
             <PhotoModeration />
 
             <PerfPanel />
+
+            <GamePlaysPanel />
 
             <h2 className="settings-section-label">Admin — Placement Audit</h2>
             <div className="settings-toggle-row" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 8 }}>

@@ -5462,6 +5462,118 @@ describe('perfSamples', () => {
 
 
 /**
+ * ── WHICH GAMES ACTUALLY GET PLAYED ─────────────────────────────────────────
+ *
+ * "Can you also make an admin stat where it tells me what is the most
+ * frequently played games?" — one row per player, per day, per game.
+ *
+ * Same shape as perfSamples above and the same reasoning, which is worth
+ * stating once more because the obvious alternative is so much simpler: a
+ * single `gameStats/{game}` counter would be thirteen documents instead of
+ * many, and it CANNOT BE GUARDED. The only rule you can write for a shared
+ * `plays` field is "new value == old value + 1", and that lets one script
+ * inflate a game's total forever, one write at a time, until the ranking says
+ * whatever the attacker wanted it to say. Keyed by uid and day, a forged write
+ * only ever reaches that player's own row for that one day.
+ */
+describe('gamePlays', () => {
+  const DAY = '2026-08-30';
+  const idFor = (uid, day, game) => `${uid}_${day}_${game}`;
+  const play = (over = {}) => ({
+    uid: PLAYER, day: DAY, game: 'blackjack', n: 1, at: serverTimestamp(), ...over,
+  });
+  const asGuest = (uid) => env.authenticatedContext(uid, {
+    email: `${uid}@example.com`,
+    firebase: { sign_in_provider: 'anonymous' },
+  }).firestore();
+  const put = async (db, id, data) => {
+    try { await setDoc(doc(db, 'gamePlays', id), data); return 'allowed'; }
+    catch { return 'denied'; }
+  };
+
+  it('lets a player record opening a game', async () => {
+    expect(await put(as(PLAYER), idFor(PLAYER, DAY, 'blackjack'), play()),
+      'nothing can be counted at all').toBe('allowed');
+  });
+
+  it('THE ID IS THE BOUND — sender, day and game all have to match it', async () => {
+    // Without this the whole design is pointless: a client that picks its own
+    // id can write a row per page view, or a row under somebody else's name,
+    // and the per-player-per-day ceiling stops meaning anything.
+    expect(await put(as(PLAYER), 'whatever-i-like', play()),
+      'a player can choose the id, so the per-day bound does not exist')
+      .toBe('denied');
+    expect(await put(as(PLAYER), idFor(PLAYER, '2026-08-31', 'blackjack'), play()),
+      'the id and the day it claims can disagree').toBe('denied');
+    expect(await put(as(PLAYER), idFor(PLAYER, DAY, 'craps'), play()),
+      'the id and the GAME it claims can disagree — one game can be counted '
+      + 'under another name').toBe('denied');
+    expect(await put(as(PLAYER), idFor(OTHER, DAY, 'blackjack'), play({ uid: OTHER })),
+      'a player can log a play for somebody else').toBe('denied');
+  });
+
+  it('REFUSES A COUNT THAT WOULD DECIDE THE RANKING ON ITS OWN', async () => {
+    // The count IS the answer this collection exists to give. Unbounded, one
+    // write makes a game the most played in the app for ever — and a ranking
+    // that is wrong while looking fine is worse than no ranking.
+    expect(await put(as(PLAYER), idFor(PLAYER, DAY, 'blackjack'), play({ n: 0 }))).toBe('denied');
+    expect(await put(as(PLAYER), idFor(PLAYER, DAY, 'blackjack'), play({ n: -5 }))).toBe('denied');
+    expect(await put(as(PLAYER), idFor(PLAYER, DAY, 'blackjack'), play({ n: 999999 }))).toBe('denied');
+    expect(await put(as(PLAYER), idFor(PLAYER, DAY, 'blackjack'), play({ n: 1.5 }))).toBe('denied');
+  });
+
+  it('REFUSES A GAME THAT IS NOT ONE OF OURS', async () => {
+    // A key off the list is a typo or an invention, and either way it surfaces
+    // in the panel as a game nobody has heard of, next to the real ones.
+    expect(await put(as(PLAYER), idFor(PLAYER, DAY, 'chess'), play({ game: 'chess' })))
+      .toBe('denied');
+    expect(await put(as(PLAYER), idFor(PLAYER, DAY, ''), play({ game: '' })))
+      .toBe('denied');
+  });
+
+  it('REFUSES EXTRA FIELDS, so a row cannot carry anything else', async () => {
+    expect(await put(as(PLAYER), idFor(PLAYER, DAY, 'blackjack'),
+      play({ note: 'hello' }))).toBe('denied');
+  });
+
+  it('and a backdated row, so today cannot be written into last week', async () => {
+    expect(await put(as(PLAYER), idFor(PLAYER, DAY, 'blackjack'),
+      play({ at: new Date(Date.now() - 86400000) }))).toBe('denied');
+  });
+
+  it('REFUSES A GUEST, whose uid is new every session', async () => {
+    // Keyed by uid, and an anonymous session gets a fresh one each time, so
+    // every guest visit would leave a document nothing ever writes to again.
+    expect(await put(asGuest(PLAYER), idFor(PLAYER, DAY, 'blackjack'), play()))
+      .toBe('denied');
+  });
+
+  it('LETS THE DAY BE ADDED TO', async () => {
+    // A second visit to the same game on the same day has to be able to raise
+    // the count, or every row is stuck at one and the ranking is a list of
+    // which games were touched rather than how often.
+    await put(as(PLAYER), idFor(PLAYER, DAY, 'blackjack'), play());
+    expect(await put(as(PLAYER), idFor(PLAYER, DAY, 'blackjack'), play({ n: 2 })),
+      'a second visit could not be recorded').toBe('allowed');
+  });
+
+  it('ONLY AN ADMIN READS THEM', async () => {
+    // Aggregate and dull, but still a per-player record of who opened what and
+    // when. Same reasoning as coinLog: that is nobody else's business.
+    await seed('gamePlays', idFor(PLAYER, DAY, 'blackjack'), play({ at: null }));
+    const canRead = async (db) => {
+      try { await getDoc(doc(db, 'gamePlays', idFor(PLAYER, DAY, 'blackjack'))); return 'allowed'; }
+      catch { return 'denied'; }
+    };
+    expect(await canRead(as(OTHER))).toBe('denied');
+    expect(await canRead(as(PLAYER)), 'a player can enumerate their own play history')
+      .toBe('denied');
+    expect(await canRead(as('admin', ADMIN_EMAIL))).toBe('allowed');
+  });
+});
+
+
+/**
  * ── ROOM CHAT ───────────────────────────────────────────────────────────────
  *
  * The most player-harmful hole this app has had, and not a coin exploit.
