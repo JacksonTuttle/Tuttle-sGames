@@ -1,0 +1,185 @@
+/**
+ * wordHuntRoom.js — a Word Hunt room shared by up to six friends, and the
+ * end-of-round reveal.
+ *
+ * ── NO FIRESTORE IN HERE, ON PURPOSE ────────────────────────────────────────
+ *
+ * Everything below is a pure function of the entries handed to it. The room's
+ * rules — who won, whose word was unique, what order the reveal plays in — are
+ * the part worth being sure about, and they are impossible to be sure about
+ * inside a component that also owns a snapshot listener, a 90-second timer and
+ * a canvas. The wiring lives in wordHuntRoomStore.js; the thinking lives here
+ * and is tested against tables.
+ *
+ * ── THE REVEAL, WHICH IS THE POINT OF THE MODE ──────────────────────────────
+ *
+ * Asked for explicitly, modelled on how the Netflix word game does it, and the
+ * ORDER is the whole trick:
+ *
+ *   1. Every word that MORE THAN ONE person found, one word at a time, with
+ *      all of its finders shown together. This is the part that makes a room
+ *      feel like a room — you see that four of you spotted RATES, and you see
+ *      it at the same moment they do.
+ *   2. Then each player's UNIQUE words, one player at a time. This is where
+ *      the round is actually won, and it lands harder after the shared words
+ *      because by then you know what everybody had in common.
+ *   3. Then the winner.
+ *
+ * Shared before unique, never interleaved. The reason is that a unique word is
+ * only interesting once you know nobody else has it, and "nobody else has it"
+ * is a fact the player only has after the shared list is exhausted.
+ */
+import { scoreForWord } from './gameLogic';
+
+/** Six is the cap. A seventh player would not fit the lobby or the reveal. */
+export const MAX_ROOM_PLAYERS = 6;
+
+/** How long the room waits for a straggler's words before revealing anyway. */
+export const SUBMIT_GRACE_MS = 6000;
+
+/**
+ * Normalise one player's submitted words.
+ *
+ * Upper-cased and de-duplicated, because the reveal groups by the word itself
+ * and two players who found the same word must land in the same bucket however
+ * their client happened to case it. De-duplicating per player also stops one
+ * person's double-submit from inflating their own score.
+ */
+export function cleanWords(words) {
+  const seen = new Set();
+  for (const w of words || []) {
+    const up = String(w || '').trim().toUpperCase();
+    if (up) seen.add(up);
+  }
+  return [...seen];
+}
+
+/**
+ * Score one entry from its words, rather than trusting a submitted total.
+ *
+ * The client that found the words also reports the score, and it would be
+ * simpler to believe it. This does not, and the reason is not that a family
+ * member is going to cheat — it is that the score shown beside somebody's name
+ * during the reveal should be derived from the words being shown beside their
+ * name, or the two can disagree on screen and there is no way to tell which is
+ * wrong.
+ */
+export function scoreEntry(entry) {
+  return cleanWords(entry?.words).reduce((sum, w) => sum + scoreForWord(w), 0);
+}
+
+/**
+ * Group every word in the room by who found it.
+ *
+ * @returns Map<word, uid[]> with the uid lists in stable player order.
+ */
+export function wordFinders(entries) {
+  const finders = new Map();
+  for (const e of entries || []) {
+    for (const w of cleanWords(e.words)) {
+      if (!finders.has(w)) finders.set(w, []);
+      finders.get(w).push(e.uid);
+    }
+  }
+  return finders;
+}
+
+/**
+ * The reveal, as an ordered list of steps a screen can play one at a time.
+ *
+ * Steps are data rather than animation, so the ordering can be asserted in a
+ * test and the screen only has to decide how long to hold each one. Shapes:
+ *
+ *   { kind: 'shared', word, points, finders: [uid] }   phase 1
+ *   { kind: 'player', uid, words: [{word, points}], points }   phase 2
+ *   { kind: 'winner', uid, score, tied: [uid] }        phase 3
+ *
+ * ── THE ORDERING RULES, AND WHY EACH ONE IS DELIBERATE ──────────────────────
+ *
+ * Shared words come out SHORTEST FIRST. The instinct is longest first, because
+ * long words are worth more — but the shared list is the warm-up, and opening
+ * on the best word in the room and descending is a reveal that gets duller as
+ * it goes. Short to long builds.
+ *
+ * Unique words go LONGEST FIRST within a player, for the opposite reason: a
+ * player's own list is a short burst, and the biggest word is the one they want
+ * to see first.
+ *
+ * Players are revealed in ASCENDING score order, so the person who won is
+ * last, immediately before the winner card. Revealing the winner's haul first
+ * and then working down to whoever found two three-letter words is a countdown
+ * that ends on its weakest note.
+ *
+ * Ties in any of these orderings fall back to the word itself or the uid, so
+ * that the same round always reveals the same way — every player is running
+ * this independently on their own phone, and a reveal that ordered itself
+ * differently on each screen would have people cheering at different moments.
+ */
+export function buildReveal(entries) {
+  const list = (entries || []).filter(e => e && e.uid);
+  const finders = wordFinders(list);
+  const steps = [];
+
+  const shared = [...finders.entries()].filter(([, uids]) => uids.length > 1);
+  shared.sort((a, b) => a[0].length - b[0].length || a[0].localeCompare(b[0]));
+  for (const [word, uids] of shared) {
+    steps.push({ kind: 'shared', word, points: scoreForWord(word), finders: [...uids].sort() });
+  }
+
+  const scored = list.map(e => ({ uid: e.uid, score: scoreEntry(e) }));
+  const byUid = new Map(scored.map(s => [s.uid, s.score]));
+  const order = [...list].sort((a, b) =>
+    byUid.get(a.uid) - byUid.get(b.uid) || a.uid.localeCompare(b.uid));
+
+  for (const e of order) {
+    const unique = cleanWords(e.words)
+      .filter(w => finders.get(w).length === 1)
+      .map(w => ({ word: w, points: scoreForWord(w) }));
+    unique.sort((a, b) => b.word.length - a.word.length || a.word.localeCompare(b.word));
+    // A player with no unique words STILL GETS A STEP. Skipping them would
+    // quietly drop somebody out of the reveal for the crime of finding only
+    // what everyone else found, and the first thing they would think is that
+    // the game lost their round.
+    steps.push({
+      kind: 'player',
+      uid: e.uid,
+      words: unique,
+      points: unique.reduce((s, u) => s + u.points, 0),
+    });
+  }
+
+  const best = Math.max(0, ...scored.map(s => s.score));
+  const tied = scored.filter(s => s.score === best).map(s => s.uid).sort();
+  steps.push({ kind: 'winner', uid: tied[0] ?? null, score: best, tied });
+
+  return steps;
+}
+
+/**
+ * Final standings, highest first.
+ *
+ * Separate from the reveal because the screen needs both at once: the reveal
+ * plays, and the table underneath it is what people read afterwards.
+ */
+export function standings(entries) {
+  return (entries || [])
+    .filter(e => e && e.uid)
+    .map(e => ({ uid: e.uid, name: e.name || 'Player', score: scoreEntry(e), words: cleanWords(e.words).length }))
+    .sort((a, b) => b.score - a.score || a.uid.localeCompare(b.uid));
+}
+
+/**
+ * Is the room ready to reveal?
+ *
+ * Everybody has submitted, OR the grace window since the round ended has run
+ * out. The grace exists because a phone that locks, loses signal or gets a
+ * call mid-round would otherwise hold five other people on a spinner forever —
+ * and the round is over regardless of whether their words arrive, so the only
+ * question is how long to wait before saying so.
+ */
+export function readyToReveal({ players, entries, endedAt, now }) {
+  const submitted = new Set((entries || []).filter(e => e?.done).map(e => e.uid));
+  const everyone = (players || []).every(p => submitted.has(p.uid));
+  if (everyone) return true;
+  return endedAt != null && now - endedAt >= SUBMIT_GRACE_MS;
+}

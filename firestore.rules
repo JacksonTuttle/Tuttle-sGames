@@ -3505,6 +3505,44 @@ service cloud.firestore {
       allow list: if false;
       allow write: if request.auth != null;
     }
+
+    // ── WORD HUNT FRIENDS ROOMS ─────────────────────────────────────────────
+    //
+    // Same shape as the room collections above and for the same reasons: the
+    // room doc is client-driven because there is no server, so any signed-in
+    // player has to be able to advance it.
+    //
+    // `list` is DENIED, which is the one rule here doing real work. A room code
+    // is six characters from a 32-letter alphabet — fine as a thing you tell
+    // somebody, useless as a secret if the collection can be enumerated. With
+    // list off, a code has to be known to be used; with it on, every private
+    // game in the app is a query away.
+    //
+    // WHAT IS DELIBERATELY *NOT* HERE: anything about coins. A friends room
+    // pays nothing — see wordHuntRoomStore.js — so there is no payout to bound
+    // and no faucet to protect. That is a design choice rather than an
+    // oversight, and it is the reason this whole feature needed no change to
+    // users/{uid}, which sits at Firestore's 1000-expression rule budget.
+    match /wordHuntRooms/{roomId} {
+      allow get: if request.auth != null;
+      allow list: if false;
+      allow write: if request.auth != null;
+    }
+
+    // One document per player for the words they found — a single writer each,
+    // which keeps six people submitting at the same instant off one contended
+    // document, and means a straggler's late write cannot clobber the round.
+    //
+    // A player may only write their OWN entry. Not because a cousin is going to
+    // forge a word list, but because the reveal is built from these documents
+    // on six phones independently: an entry written under somebody else's uid
+    // would show up in their column, with their name on it, on everybody's
+    // screen at once. Read is open to any signed-in player because the reveal
+    // needs every entry in the room.
+    match /wordHuntRooms/{roomId}/entries/{playerId} {
+      allow read: if request.auth != null;
+      allow write: if request.auth != null && request.auth.uid == playerId;
+    }
     match /grandPrixRooms/{roomId}/chat/{messageId} {
       allow read: if request.auth != null;
       allow create: if isValidChatMessage();

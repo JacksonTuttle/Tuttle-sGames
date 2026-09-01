@@ -1,0 +1,206 @@
+/**
+ * wordHuntRoom.test.js — the friends-room rules, and the order of the reveal.
+ *
+ * The reveal is the reason the mode exists, and its ORDER is the whole of it:
+ * shared words first with everyone who found them shown together, then each
+ * player's unique words, then the winner. That is a sequence, which means it
+ * can be asserted exactly rather than eyeballed, which is why it is a pure
+ * function returning a list of steps instead of a component full of timeouts.
+ */
+import { describe, it, expect } from 'vitest';
+import {
+  buildReveal, standings, scoreEntry, cleanWords, wordFinders,
+  readyToReveal, SUBMIT_GRACE_MS, MAX_ROOM_PLAYERS,
+} from '../../../pages/games/wordHunt/utils/wordHuntRoom';
+import { scoreForWord } from '../../../pages/games/wordHunt/utils/gameLogic';
+
+/** Four players. RATES is found by three of them, STARE by two. */
+const FIELD = [
+  { uid: 'ann', name: 'Ann', words: ['RATES', 'STARE', 'ARTS', 'SEA'] },
+  { uid: 'bob', name: 'Bob', words: ['RATES', 'STARE', 'TEARS'] },
+  { uid: 'cat', name: 'Cat', words: ['RATES', 'EAT'] },
+  { uid: 'dan', name: 'Dan', words: ['ASTER'] },
+];
+
+const kinds = (steps) => steps.map(s => s.kind);
+
+describe('cleaning what a client submits', () => {
+  it('upper-cases and de-duplicates', () => {
+    // Two players who found the same word must land in the SAME bucket
+    // however their client cased it, or the reveal shows one word twice and
+    // calls both of them unique.
+    expect(cleanWords([' rates ', 'RATES', 'Rates']).sort()).toEqual(['RATES']);
+    expect(cleanWords(['a', '', null, undefined, '  '])).toEqual(['A']);
+    expect(cleanWords(null)).toEqual([]);
+  });
+
+  it('scores from the words, not from a submitted total', () => {
+    // The score beside somebody's name during the reveal has to be derived
+    // from the words being shown beside their name — otherwise the two can
+    // disagree on screen with no way to tell which is wrong.
+    const e = { uid: 'x', words: ['SEA', 'RATES'], score: 999999 };
+    expect(scoreEntry(e)).toBe(scoreForWord('SEA') + scoreForWord('RATES'));
+    // And a duplicate does not pay twice.
+    expect(scoreEntry({ uid: 'x', words: ['SEA', 'sea'] })).toBe(scoreForWord('SEA'));
+  });
+});
+
+describe('who found what', () => {
+  it('groups a word by every player who found it', () => {
+    const f = wordFinders(FIELD);
+    expect(f.get('RATES')).toEqual(['ann', 'bob', 'cat']);
+    expect(f.get('STARE')).toEqual(['ann', 'bob']);
+    expect(f.get('ASTER')).toEqual(['dan']);
+  });
+});
+
+describe('the reveal', () => {
+  it('plays EVERY shared word before ANY unique word', () => {
+    // The ordering rule the whole thing rests on. A unique word is only
+    // interesting once you know nobody else has it, and the player only knows
+    // that after the shared list has run out.
+    const steps = buildReveal(FIELD);
+    const k = kinds(steps);
+    const lastShared = k.lastIndexOf('shared');
+    const firstPlayer = k.indexOf('player');
+    expect(lastShared).toBeGreaterThan(-1);
+    expect(firstPlayer, 'a unique-word step came before the shared words ended')
+      .toBeGreaterThan(lastShared);
+  });
+
+  it('shows all of a shared word\'s finders together, in one step', () => {
+    const shared = buildReveal(FIELD).filter(s => s.kind === 'shared');
+    const rates = shared.find(s => s.word === 'RATES');
+    expect(rates.finders, 'the three who found RATES are not shown together')
+      .toEqual(['ann', 'bob', 'cat']);
+    // ...and a word only one person found is NOT in the shared phase.
+    expect(shared.map(s => s.word)).not.toContain('ASTER');
+    expect(shared.map(s => s.word).sort()).toEqual(['RATES', 'STARE']);
+  });
+
+  it('builds: shared words go SHORTEST first, a player\'s own go LONGEST first', () => {
+    /**
+     * Two opposite orders on purpose. The shared list is the warm-up, so it
+     * builds — opening on the best word in the room and descending is a reveal
+     * that gets duller as it runs. A player's own list is a short burst, so the
+     * biggest word leads.
+     */
+    const steps = buildReveal([
+      { uid: 'a', words: ['CAT', 'RATES', 'TEA'] },
+      { uid: 'b', words: ['CAT', 'RATES', 'TEA'] },
+      { uid: 'c', words: ['ASTER', 'ARTS', 'EAT'] },
+    ]);
+    const sharedWords = steps.filter(s => s.kind === 'shared').map(s => s.word);
+    expect(sharedWords.map(w => w.length), 'shared words are not shortest-first')
+      .toEqual([...sharedWords.map(w => w.length)].sort((x, y) => x - y));
+
+    const c = steps.find(s => s.kind === 'player' && s.uid === 'c');
+    expect(c.words.map(w => w.word), 'a player\'s unique words are not longest-first')
+      .toEqual(['ASTER', 'ARTS', 'EAT']);
+  });
+
+  it('reveals players in ASCENDING score, so the winner lands last', () => {
+    // A countdown that ends on its weakest note is not a countdown. The
+    // biggest haul should sit immediately before the winner card.
+    const steps = buildReveal(FIELD);
+    const players = steps.filter(s => s.kind === 'player');
+    const scores = players.map(p => scoreEntry(FIELD.find(e => e.uid === p.uid)));
+    expect(scores, 'players are not revealed weakest-first')
+      .toEqual([...scores].sort((a, b) => a - b));
+    expect(kinds(steps).at(-1)).toBe('winner');
+    const winner = steps.at(-1);
+    expect(players.at(-1).uid, 'the last player revealed is not the winner')
+      .toBe(winner.uid);
+  });
+
+  it('GIVES A STEP TO A PLAYER WITH NO UNIQUE WORDS', () => {
+    // Skipping them would drop somebody out of the reveal for the crime of
+    // finding only what everyone else found, and the first thing they would
+    // think is that the game lost their round.
+    const steps = buildReveal([
+      { uid: 'a', words: ['CAT', 'RATES'] },
+      { uid: 'b', words: ['CAT'] },          // every word shared
+    ]);
+    const b = steps.find(s => s.kind === 'player' && s.uid === 'b');
+    expect(b, 'the player with no unique words was left out entirely').toBeTruthy();
+    expect(b.words).toEqual([]);
+    expect(b.points).toBe(0);
+  });
+
+  it('is IDENTICAL on every phone, because everyone builds it themselves', () => {
+    /**
+     * Each player runs this on their own device from the same entries. If the
+     * order depended on the arrival order of the entries, people would cheer
+     * at different moments — so ties fall back to the word and the uid, and
+     * shuffling the input must not change a thing.
+     */
+    const a = buildReveal(FIELD);
+    const b = buildReveal([...FIELD].reverse());
+    expect(JSON.stringify(b)).toBe(JSON.stringify(a));
+  });
+
+  it('names the winner, and reports a tie as a tie', () => {
+    const clear = buildReveal(FIELD).at(-1);
+    expect(clear.uid).toBe('bob');          // RATES + STARE + TEARS
+    expect(clear.tied).toEqual(['bob']);
+
+    const drawn = buildReveal([
+      { uid: 'a', words: ['RATES'] },
+      { uid: 'b', words: ['STARE'] },       // same length, same points
+    ]).at(-1);
+    expect(drawn.tied, 'a draw was reported as a win').toEqual(['a', 'b']);
+    expect(drawn.score).toBe(scoreForWord('RATES'));
+  });
+
+  it('survives a room where nobody found anything', () => {
+    const steps = buildReveal([{ uid: 'a', words: [] }, { uid: 'b', words: [] }]);
+    expect(steps.filter(s => s.kind === 'shared')).toHaveLength(0);
+    expect(steps.filter(s => s.kind === 'player')).toHaveLength(2);
+    expect(steps.at(-1).score).toBe(0);
+  });
+});
+
+describe('standings', () => {
+  it('ranks highest first and counts words', () => {
+    const table = standings(FIELD);
+    expect(table.map(r => r.uid)).toEqual(['bob', 'ann', 'cat', 'dan']);
+    expect(table[0].score).toBeGreaterThan(table[1].score);
+    expect(table.find(r => r.uid === 'ann').words).toBe(4);
+  });
+});
+
+describe('when the room is ready to reveal', () => {
+  const players = [{ uid: 'a' }, { uid: 'b' }];
+
+  it('goes as soon as everybody has submitted', () => {
+    expect(readyToReveal({
+      players,
+      entries: [{ uid: 'a', done: true }, { uid: 'b', done: true }],
+      endedAt: 1000, now: 1001,
+    })).toBe(true);
+  });
+
+  it('WAITS for a straggler, but not forever', () => {
+    /**
+     * A phone that locks, loses signal or takes a call mid-round would
+     * otherwise hold five other people on a spinner with no way out. The round
+     * is over either way; the only question is how long to wait before saying
+     * so.
+     */
+    const waiting = { players, entries: [{ uid: 'a', done: true }], endedAt: 1000 };
+    expect(readyToReveal({ ...waiting, now: 1000 + SUBMIT_GRACE_MS - 1 })).toBe(false);
+    expect(readyToReveal({ ...waiting, now: 1000 + SUBMIT_GRACE_MS })).toBe(true);
+  });
+
+  it('does not reveal before the round has even ended', () => {
+    expect(readyToReveal({
+      players, entries: [{ uid: 'a', done: true }], endedAt: null, now: 9e9,
+    })).toBe(false);
+  });
+});
+
+describe('the room cap', () => {
+  it('is six', () => {
+    expect(MAX_ROOM_PLAYERS).toBe(6);
+  });
+});

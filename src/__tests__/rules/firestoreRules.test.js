@@ -122,6 +122,54 @@ async function attemptDeleteSub(db, path, id, sub, subId) {
   }
 }
 
+/**
+ * Attempt to LIST a collection.
+ *
+ * ── WHY THESE RETURN A STRING INSTEAD OF THROWING ───────────────────────────
+ *
+ * The obvious shape for a "this must be denied" case is
+ *
+ *     try { await getDocs(...); expect.unreachable('it was allowed'); }
+ *     catch { /* expected *\/ }
+ *
+ * and it CANNOT FAIL. `expect.unreachable` reports by throwing, and the throw
+ * lands in the very catch block that is there to absorb the permission error —
+ * so the case passes whether the rule denies the write or waves it through.
+ * Caught by sabotage: opening `list` to every signed-in user, and letting a
+ * player write an entry under somebody else's uid, both left the suite green.
+ *
+ * Returning a word and asserting on the word has no such hole.
+ */
+async function attemptList(db, path) {
+  try {
+    await getDocs(collection(db, path));
+    return 'allowed';
+  } catch {
+    return 'denied';
+  }
+}
+
+/** Attempt to CREATE a document in a subcollection. */
+async function attemptSetSub(db, path, id, sub, subId, data) {
+  try {
+    await setDoc(doc(db, path, id, sub, subId), data);
+    return 'allowed';
+  } catch {
+    return 'denied';
+  }
+}
+
+/** Attempt to READ a document, at any depth. Reads are a rule too, and the
+ *  room collections have real ones: a private game must not be listable. */
+async function attemptGetDoc(db, ...segments) {
+  try {
+    await getDoc(doc(db, ...segments));
+    return 'allowed';
+  } catch {
+    return 'denied';
+  }
+}
+
 async function attempt(db, path, id, payload) {
   try {
     await updateDoc(doc(db, path, id), payload);
@@ -5505,12 +5553,66 @@ describe('room chat', () => {
   });
 
   it('holds for every room type, not just golf', async () => {
-    for (const col of ['fivecrownRooms', 'grandPrixRooms']) {
-      try {
-        await setDoc(doc(as(PLAYER), col, ROOM, 'chat', 'x'),
-          { uid: OTHER, text: 'forged', createdAt: serverTimestamp() });
-        expect.unreachable(`${col} chat still accepts a forged sender`);
-      } catch { /* expected */ }
+    // Was the same swallowed-assertion shape as the word-hunt cases below and
+    // could not fail either; see the note on attemptList.
+    for (const col of [...['fivecrownRooms', 'grandPrixRooms']]) {
+      expect(await attemptSetSub(as(PLAYER), col, ROOM, 'chat', 'x',
+        { uid: OTHER, text: 'forged', createdAt: serverTimestamp() }),
+        `${col} chat accepts a forged sender`).toBe('denied');
     }
+  });
+});
+
+describe('word hunt friends rooms', () => {
+  const ROOM = 'WH1234';
+
+  it('needs the code — the collection cannot be listed', async () => {
+    /**
+     * The one rule here doing real work. A room code is six characters from a
+     * 32-letter alphabet: fine as something you read out to a cousin, useless
+     * as a secret the moment the collection can be enumerated. With `list`
+     * denied, a code has to be KNOWN to be used. With it allowed, every private
+     * game in the app is one query away.
+     */
+    await seed('wordHuntRooms', ROOM, { code: ROOM, hostUid: PLAYER, phase: 'lobby' });
+    expect(await attemptGetDoc(as(OTHER), 'wordHuntRooms', ROOM),
+      'a player with the code cannot open the room').toBe('allowed');
+    expect(await attemptList(as(OTHER), 'wordHuntRooms'),
+      'every private room in the app can be listed').toBe('denied');
+  });
+
+  it('lets any signed-in player advance the room, and nobody signed out', async () => {
+    // Client-driven, like every other room collection here: there is no server
+    // to move the phase along, so whoever is in the room has to be able to.
+    await seed('wordHuntRooms', ROOM, { code: ROOM, hostUid: PLAYER, phase: 'lobby' });
+    expect(await attempt(as(OTHER), 'wordHuntRooms', ROOM, { phase: 'playing' }))
+      .toBe('allowed');
+    expect(await attempt(env.unauthenticatedContext().firestore(),
+      'wordHuntRooms', ROOM, { phase: 'lobby' })).toBe('denied');
+  });
+
+  it('REFUSES AN ENTRY WRITTEN UNDER SOMEBODY ELSE\'S NAME', async () => {
+    /**
+     * Not because a cousin is going to forge a word list — because the reveal
+     * is built from these documents independently on six phones. An entry
+     * written under another player's uid appears in THEIR column, with THEIR
+     * name on it, on everybody's screen at once. That is the same shape as the
+     * worst hole this app has had: a room message posted under someone else's
+     * name and face.
+     */
+    await seed('wordHuntRooms', ROOM, { code: ROOM, hostUid: PLAYER, phase: 'playing' });
+    expect(await attemptSetSub(as(PLAYER), 'wordHuntRooms', ROOM, 'entries', OTHER,
+      { uid: OTHER, words: ['FORGED'], done: true }),
+      'a player can write an entry under somebody else\'s name').toBe('denied');
+    expect(await attemptSetSub(as(PLAYER), 'wordHuntRooms', ROOM, 'entries', PLAYER,
+      { uid: PLAYER, words: ['MINE'], done: true }),
+      'a player cannot write their own entry').toBe('allowed');
+  });
+
+  it('lets everyone in the room READ every entry, which the reveal needs', async () => {
+    await seed('wordHuntRooms', ROOM, { code: ROOM, hostUid: PLAYER, phase: 'reveal' });
+    await seedSub('wordHuntRooms', ROOM, 'entries', PLAYER, { uid: PLAYER, words: ['RATES'] });
+    expect(await attemptGetDoc(as(OTHER), 'wordHuntRooms', ROOM, 'entries', PLAYER),
+      'a player cannot read the entry the reveal is built from').toBe('allowed');
   });
 });
