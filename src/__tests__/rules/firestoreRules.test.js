@@ -5824,6 +5824,274 @@ describe('warfare base shields', () => {
 
 
 /**
+ * ── THE THANK-YOU BOXES ─────────────────────────────────────────────────────
+ *
+ * "When you have logged on 7 times (7 different days) then you get a mythic
+ * box. Then it resets and goes again", plus an eternal box at 21 days.
+ *
+ * This is a FAUCET, so the rule is the control and the client is advice. The
+ * two things that must hold are that a day cannot be conjured and that a box
+ * cannot be claimed twice — everything below is one of those two.
+ */
+describe('the login-day counter', () => {
+  const put = async (db, uid, data) => {
+    try { await updateDoc(doc(db, 'users', uid), data); return 'allowed'; }
+    catch { return 'denied'; }
+  };
+  const seedUser = (over = {}) => seed('users', PLAYER, {
+    coins: 100, winStreak: 0, longestWinStreak: 0, lifeDays: 0,
+    mythicDaysThrough: 0, eternalDaysThrough: 0, freeBoxes: {}, ...over,
+  });
+
+  it('credits the first day', async () => {
+    await seedUser();
+    expect(await put(as(PLAYER), PLAYER, { lifeDays: 1, lifeDayAt: serverTimestamp() }))
+      .toBe('allowed');
+  });
+
+  it('REFUSES A SECOND DAY INSIDE THE COOLDOWN', async () => {
+    // The whole bound. Without it a script credits 365 days in a second and
+    // walks away with fifty mythic boxes.
+    await seedUser({ lifeDays: 1, lifeDayAt: new Date() });
+    expect(await put(as(PLAYER), PLAYER, { lifeDays: 2, lifeDayAt: serverTimestamp() }),
+      'a day can be credited immediately after the last one').toBe('denied');
+  });
+
+  it('credits a day once the cooldown has passed', async () => {
+    await seedUser({ lifeDays: 4, lifeDayAt: new Date(Date.now() - 21 * 3600 * 1000) });
+    expect(await put(as(PLAYER), PLAYER, { lifeDays: 5, lifeDayAt: serverTimestamp() }))
+      .toBe('allowed');
+  });
+
+  it('REFUSES A JUMP OF MORE THAN ONE DAY', async () => {
+    await seedUser({ lifeDays: 1, lifeDayAt: new Date(Date.now() - 48 * 3600 * 1000) });
+    expect(await put(as(PLAYER), PLAYER, { lifeDays: 99, lifeDayAt: serverTimestamp() }))
+      .toBe('denied');
+    expect(await put(as(PLAYER), PLAYER, { lifeDays: 3, lifeDayAt: serverTimestamp() }))
+      .toBe('denied');
+  });
+
+  it('REFUSES A CLIENT-CHOSEN TIMESTAMP', async () => {
+    /**
+     * The reason the stamp is pinned to request.time and not merely compared
+     * against the previous one. Backdating what gets WRITTEN is how a client
+     * makes the next write look like it came a day later: credit a day, stamp
+     * it 48 hours ago, and the cooldown is already satisfied for the one after.
+     *
+     * ── THIS TEST WAS VACUOUS AS FIRST WRITTEN AND THAT IS THE WHOLE NOTE ───
+     *
+     * It seeded lifeDayAt at NOW, so the write was already inside the 20-hour
+     * cooldown and was denied by that — with `request.time == after.lifeDayAt`
+     * deleted, it still passed. It proved the cooldown twice and the pin not at
+     * all. The seed has to CLEAR the cooldown so the pin is the only thing left
+     * standing between the write and an "allowed".
+     */
+    await seedUser({ lifeDays: 1, lifeDayAt: new Date(Date.now() - 48 * 3600 * 1000) });
+    expect(await put(as(PLAYER), PLAYER,
+      { lifeDays: 2, lifeDayAt: new Date(Date.now() - 48 * 3600 * 1000) }),
+      'a backdated stamp was written, so tomorrow\'s day is already due').toBe('denied');
+    expect(await put(as(PLAYER), PLAYER,
+      { lifeDays: 2, lifeDayAt: new Date(Date.now() + 48 * 3600 * 1000) }),
+      'a client-chosen stamp reached the document').toBe('denied');
+    // And the control: the SAME write with a server stamp is allowed, so the
+    // two above are failing on the stamp and not on the seed.
+    expect(await put(as(PLAYER), PLAYER,
+      { lifeDays: 2, lifeDayAt: serverTimestamp() })).toBe('allowed');
+  });
+
+  it('REFUSES A DAY THAT ALSO PAYS COINS', async () => {
+    // An OUTCOME assertion, and worth saying which control produces it: not
+    // anything inside isValidLoginDay, but the clause's own
+    // `affected.hasOnly(['lifeDays', 'lifeDayAt'])`, which stops a write
+    // carrying `coins` from ever reaching the validator. Stated here because
+    // the obvious "fix" if this ever fails is to add a coins clause to the
+    // validator, and that would be adding an expression to answer a question
+    // hasOnly has already answered.
+    await seedUser({ lifeDays: 1, lifeDayAt: new Date(Date.now() - 48 * 3600 * 1000) });
+    expect(await put(as(PLAYER), PLAYER,
+      { lifeDays: 2, lifeDayAt: serverTimestamp(), coins: 999999 })).toBe('denied');
+  });
+});
+
+describe('claiming a thank-you box', () => {
+  const put = async (db, uid, data) => {
+    try { await updateDoc(doc(db, 'users', uid), data); return 'allowed'; }
+    catch { return 'denied'; }
+  };
+  const seedUser = (over = {}) => seed('users', PLAYER, {
+    coins: 100, winStreak: 0, longestWinStreak: 0, lifeDays: 0,
+    mythicDaysThrough: 0, eternalDaysThrough: 0, freeBoxes: {}, ...over,
+  });
+
+  it('pays a mythic box on the seventh day', async () => {
+    await seedUser({ lifeDays: 7 });
+    expect(await put(as(PLAYER), PLAYER,
+      { mythicDaysThrough: 7, 'freeBoxes.loot_mythic': 1 })).toBe('allowed');
+  });
+
+  it('REFUSES A CLAIM BEFORE THE DAYS ARE THERE', async () => {
+    await seedUser({ lifeDays: 6 });
+    expect(await put(as(PLAYER), PLAYER,
+      { mythicDaysThrough: 7, 'freeBoxes.loot_mythic': 1 }),
+      'a box can be claimed on day six').toBe('denied');
+  });
+
+  it('REFUSES THE SAME BOX TWICE', async () => {
+    // The watermark is what makes a box payable exactly once. A second claim
+    // at the same day count has no days left behind it.
+    await seedUser({ lifeDays: 7, mythicDaysThrough: 7, freeBoxes: { loot_mythic: 1 } });
+    expect(await put(as(PLAYER), PLAYER,
+      { mythicDaysThrough: 14, 'freeBoxes.loot_mythic': 2 })).toBe('denied');
+  });
+
+  it('REFUSES A WATERMARK THAT MOVES BY ANYTHING BUT THE LADDER', async () => {
+    // Moving it by one and banking a box each time is seven boxes a week.
+    await seedUser({ lifeDays: 21 });
+    expect(await put(as(PLAYER), PLAYER,
+      { mythicDaysThrough: 1, 'freeBoxes.loot_mythic': 1 })).toBe('denied');
+    expect(await put(as(PLAYER), PLAYER,
+      { mythicDaysThrough: 21, 'freeBoxes.loot_mythic': 1 })).toBe('denied');
+  });
+
+  it('REFUSES MORE THAN ONE BOX PER CLAIM', async () => {
+    await seedUser({ lifeDays: 21 });
+    expect(await put(as(PLAYER), PLAYER,
+      { mythicDaysThrough: 7, 'freeBoxes.loot_mythic': 3 })).toBe('denied');
+  });
+
+  it('REFUSES A CLAIM THAT ALSO CREDITS A DAY', async () => {
+    // Otherwise the two clauses compose into a loop: claim, gain a day, claim.
+    //
+    // Enforced by `affected.hasOnly(['mythicDaysThrough', 'freeBoxes'])` rather
+    // than by isValidLoginBoxClaim. The validator DID check it, until deleting
+    // that check failed nothing — hasOnly refuses the write before the
+    // validator runs. Left as an outcome assertion so widening hasOnly later
+    // cannot open the loop silently.
+    await seedUser({ lifeDays: 7 });
+    expect(await put(as(PLAYER), PLAYER,
+      { mythicDaysThrough: 7, 'freeBoxes.loot_mythic': 1, lifeDays: 8 })).toBe('denied');
+  });
+
+  it('REFUSES A CLAIM THAT ALSO PAYS COINS', async () => {
+    // Same shape as the one above: hasOnly is the control, this is the outcome.
+    await seedUser({ lifeDays: 7 });
+    expect(await put(as(PLAYER), PLAYER,
+      { mythicDaysThrough: 7, 'freeBoxes.loot_mythic': 1, coins: 500000 })).toBe('denied');
+  });
+
+  it('REFUSES A MYTHIC WATERMARK BUYING AN ETERNAL BOX', async () => {
+    // The cheap ladder must not pay the dear box.
+    await seedUser({ lifeDays: 21 });
+    expect(await put(as(PLAYER), PLAYER,
+      { mythicDaysThrough: 7, 'freeBoxes.loot_eternal': 1 })).toBe('denied');
+  });
+
+  it('pays the eternal box at twenty-one days, on its own watermark', async () => {
+    await seedUser({ lifeDays: 21, mythicDaysThrough: 21 });
+    expect(await put(as(PLAYER), PLAYER,
+      { eternalDaysThrough: 21, 'freeBoxes.loot_eternal': 1 })).toBe('allowed');
+  });
+
+  it('REFUSES THE ETERNAL BOX AT SEVEN DAYS', async () => {
+    await seedUser({ lifeDays: 7 });
+    expect(await put(as(PLAYER), PLAYER,
+      { eternalDaysThrough: 21, 'freeBoxes.loot_eternal': 1 })).toBe('denied');
+  });
+
+  it('LETS A RETURNING PLAYER CLAIM BOTH BOXES THEY BANKED', async () => {
+    // Fifteen days away is two mythic boxes earned. Advancing by seven each
+    // time is what hands over the second one rather than swallowing it.
+    await seedUser({ lifeDays: 15 });
+    expect(await put(as(PLAYER), PLAYER,
+      { mythicDaysThrough: 7, 'freeBoxes.loot_mythic': 1 })).toBe('allowed');
+    expect(await put(as(PLAYER), PLAYER,
+      { mythicDaysThrough: 14, 'freeBoxes.loot_mythic': 2 })).toBe('allowed');
+  });
+});
+
+describe('opening a big free box', () => {
+  const seedUser = (over = {}) => seed('users', PLAYER, {
+    coins: 100, winStreak: 0, longestWinStreak: 0, lootOpens: 0,
+    inventory: [], freeBoxes: {}, ...over,
+  });
+  const open = async (data) => {
+    try { await updateDoc(doc(as(PLAYER), 'users', PLAYER), data); return 'allowed'; }
+    catch { return 'denied'; }
+  };
+
+  it('LETS A MYTHIC FREE BOX ACTUALLY BE OPENED', async () => {
+    /**
+     * The gap that would have made the whole feature a dud. isValidFreeBoxOpen
+     * knew about three box ids, so a granted Mythic box counted as zero spent
+     * and the open was simply refused — a reward the player could look at and
+     * never use.
+     */
+    await seedUser({ freeBoxes: { loot_mythic: 1 } });
+    // 250,000 is the Mythic PRICE, which is the most a free open can pay: the
+    // only coins a free open moves are a duplicate refund, and that is
+    // min(item.price, tier.price). Not the tier's 1,200,000 `max` — that is
+    // what an ITEM out of the box can be worth, and an item arrives in the
+    // inventory rather than as coins.
+    expect(await open({
+      coins: 100 + 250000, lootOpens: 1, lootLastOpenAt: serverTimestamp(),
+      'freeBoxes.loot_mythic': 0,
+    })).toBe('allowed');
+  });
+
+  it('KEEPS THE CEILING PER TIER, so a cheap box cannot pay a dear price', async () => {
+    // A blanket ceiling raised to three million would throw away the 50,000
+    // bound on every other free box to make room for this feature.
+    await seedUser({ freeBoxes: { loot_uncommon: 1 } });
+    expect(await open({
+      coins: 100 + 900000, lootOpens: 1, lootLastOpenAt: serverTimestamp(),
+      'freeBoxes.loot_uncommon': 0,
+    }), 'an uncommon free box paid nine hundred thousand').toBe('denied');
+    // And the 50,000 bound that was there before this feature is still exactly
+    // where it was — one coin over is refused.
+    await seedUser({ freeBoxes: { loot_uncommon: 1 } });
+    expect(await open({
+      coins: 100 + 50001, lootOpens: 1, lootLastOpenAt: serverTimestamp(),
+      'freeBoxes.loot_uncommon': 0,
+    }), 'the pre-existing 50,000 ceiling moved').toBe('denied');
+  });
+
+  it('bounds the mythic box at its own price', async () => {
+    // One coin over. A ceiling that is merely "big" is not a bound, and the
+    // interesting failure is always at the edge — 2,500,000 would be refused by
+    // a rule that had thrown the bound away entirely and kept the Eternal one.
+    await seedUser({ freeBoxes: { loot_mythic: 1 } });
+    expect(await open({
+      coins: 100 + 250001, lootOpens: 1, lootLastOpenAt: serverTimestamp(),
+      'freeBoxes.loot_mythic': 0,
+    }), 'a mythic box paid more than a mythic box costs').toBe('denied');
+  });
+
+  it('lets the eternal box pay its own, larger price', async () => {
+    // The other side of the per-tier ceiling: 1,500,000 is refused for a Mythic
+    // box and allowed for an Eternal one, which is the whole point of picking
+    // the ceiling by the box that was spent.
+    await seedUser({ freeBoxes: { loot_eternal: 1, loot_mythic: 1 } });
+    expect(await open({
+      coins: 100 + 1500000, lootOpens: 1, lootLastOpenAt: serverTimestamp(),
+      'freeBoxes.loot_eternal': 0,
+    })).toBe('allowed');
+    await seedUser({ freeBoxes: { loot_mythic: 1 } });
+    expect(await open({
+      coins: 100 + 1500000, lootOpens: 1, lootLastOpenAt: serverTimestamp(),
+      'freeBoxes.loot_mythic': 0,
+    }), 'a mythic box paid an eternal price').toBe('denied');
+  });
+
+  it('REFUSES AN OPEN THAT SPENDS NO BOX', async () => {
+    await seedUser({ freeBoxes: { loot_mythic: 2 } });
+    expect(await open({
+      coins: 100 + 250000, lootOpens: 1, lootLastOpenAt: serverTimestamp(),
+    })).toBe('denied');
+  });
+});
+
+
+/**
  * ── ROOM CHAT ───────────────────────────────────────────────────────────────
  *
  * The most player-harmful hole this app has had, and not a coin exploit.

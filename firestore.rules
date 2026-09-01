@@ -62,6 +62,11 @@ service cloud.firestore {
               'racerWins', 'racerRunnerUps', 'racerThirds', 'racerPlacementsThrough',
               'wordHuntWins', 'wordHuntRunnerUps', 'wordHuntThirds', 'wordHuntPlacementsThrough',
               'tourPlacementsThrough',
+              // The login ladders. On protectedUserFields so a fresh document
+              // cannot be seeded with 9,999 days logged — the hole the create
+              // clause was widened to close, and this feature is exactly the
+              // kind of counter it was closed for.
+              'lifeDays', 'lifeDayAt', 'mythicDaysThrough', 'eternalDaysThrough',
               'bjLastSettledRound', 'bjBustRound', 'bjBustPaid', 'crapsLastRollAt', 'rouletteLastSpinAt',
               'slotsLastSpinAt', 'dgLastHoleAwardAt', 'whFunLastAwardAt',
               'whFunDate', 'whFunEarnedToday', 'dgFunDate', 'dgFunEarnedToday',
@@ -1483,20 +1488,101 @@ service cloud.firestore {
     // hand out — Legendary — and a duplicate now refunds at most the box's own
     // price. So a free box is bounded twice over: by this figure, and by a
     // `freeBoxes` counter that only isValidChallengeClaim can raise.
+    // ── THE TWO BIG TIERS, AND WHY THE CEILING IS PER TIER ──────────────────
+    //
+    // This used to know about three box ids and cap every open at 50,000,
+    // because a challenge could only ever hand out a Legendary. The login
+    // ladders hand out Mythic and Eternal boxes, and adding a grant without
+    // adding them here would have produced a box the player COULD NOT OPEN —
+    // `spent` would count zero and the write would simply be refused.
+    //
+    // The ceiling is per tier rather than one raised number. A blanket
+    // 3,000,000 would let a free UNCOMMON box pay out three million, which is
+    // the whole 50,000 bound thrown away to add a feature next to it.
+    //
+    // ── EACH FIGURE IS THAT TIER'S PRICE, NOT ITS `max` ─────────────────────
+    //
+    // The first draft used `max` — 1,200,000 and 3,000,000 — on the reasoning
+    // that a box should be allowed to pay what a box can pay. That is wrong
+    // about what this clause bounds. A FREE open moves coins only when the roll
+    // lands on something already owned, and `duplicateRefund` is
+    // `min(item.price, tier.price)`, so the most a free open can ever pay is
+    // the tier's PRICE. The item itself arrives in `inventory`, not as coins.
+    //
+    // Which is also why the pre-existing figure was 50,000: the Legendary box's
+    // price, even though a Legendary box can hand out a 1,000,000 item. Using
+    // `max` here would have widened the faucet by a factor of five for no
+    // behaviour the game actually has — lootBox.test.js reads these numbers out
+    // of the catalogue and is what caught it.
     function isValidFreeBoxOpen(before, after) {
       let dCoins = after.get('coins', 100) - before.get('coins', 100);
       let oldBoxes = before.get('freeBoxes', {});
       let newBoxes = after.get('freeBoxes', {});
+      let mythicSpent = oldBoxes.get('loot_mythic', 0) - newBoxes.get('loot_mythic', 0);
+      let eternalSpent = oldBoxes.get('loot_eternal', 0) - newBoxes.get('loot_eternal', 0);
       let spent = (oldBoxes.get('loot_uncommon', 0) - newBoxes.get('loot_uncommon', 0))
                 + (oldBoxes.get('loot_rare', 0) - newBoxes.get('loot_rare', 0))
-                + (oldBoxes.get('loot_legendary', 0) - newBoxes.get('loot_legendary', 0));
+                + (oldBoxes.get('loot_legendary', 0) - newBoxes.get('loot_legendary', 0))
+                + mythicSpent + eternalSpent;
       return isValidLootBoxShape(before, after)
         && dCoins >= 0
-        && dCoins <= 50000
+        && dCoins <= (eternalSpent == 1 ? 1500000 : (mythicSpent == 1 ? 250000 : 50000))
         && spent == 1
         && newBoxes.get('loot_uncommon', 0) >= 0
         && newBoxes.get('loot_rare', 0) >= 0
-        && newBoxes.get('loot_legendary', 0) >= 0;
+        && newBoxes.get('loot_legendary', 0) >= 0
+        && newBoxes.get('loot_mythic', 0) >= 0
+        && newBoxes.get('loot_eternal', 0) >= 0;
+    }
+
+    // ── THE THANK-YOU BOXES: A DAY, AND A CLAIM ─────────────────────────────
+    //
+    // "When you have logged on 7 times (7 different days) then you get a mythic
+    // box. Then it resets and goes again." Plus an eternal box at 21 days.
+    //
+    // A DAY IS A COOLDOWN, NOT A DATE. A date string is chosen by the client,
+    // and the posture here is that a check the app makes is advice while a rule
+    // is a control. Rules cannot format a Central-time date, but they can
+    // compare request.time — the server's own commit time, which no client can
+    // assert — against the last one stamped. Same instrument isValidStreakUpdate
+    // uses to stop wins being farmed.
+    //
+    // Twenty hours rather than twenty-four: at 24 a player who opened the app at
+    // 8pm on Monday earns nothing at 7pm on Tuesday, and being told "not yet"
+    // for turning up is the opposite of a thank-you. The cost is that a farmer
+    // creeps four hours earlier each time and earns about six days a week
+    // instead of five, which for a free cosmetic box is a rounding error.
+    function isValidLoginDay(before, after) {
+      let prevAt = before.get('lifeDayAt', timestamp.date(1970, 1, 1));
+      return after.get('lifeDays', 0) == before.get('lifeDays', 0) + 1
+        && request.time == after.get('lifeDayAt', timestamp.date(1970, 1, 1))
+        && request.time > prevAt + duration.value(20, 'h');
+    }
+
+    // A claim moves ONE ladder's watermark forward by exactly its length and
+    // banks exactly one box. Advancing by the ladder rather than to today is
+    // what pays a returning player both boxes they earned over a fortnight; the
+    // watermark still only ever goes forward, so a box is payable once.
+    //
+    // `lifeDays` and `coins` are deliberately NOT writable by a claim — a claim
+    // that also credited a day would compose with the day clause into a loop,
+    // and a claim that paid coins would be a faucet. Neither is checked HERE,
+    // and that is not an oversight: the dispatcher clause below is
+    // `affected.hasOnly(['<through>', 'freeBoxes'])`, so a write that touches
+    // either field never reaches this function at all.
+    //
+    // Both WERE checked here first. Sabotaging each one — deleting it and
+    // re-running the two tests aimed at it — failed nothing, because hasOnly
+    // had already refused the write. On a document sitting at Firestore's
+    // 1000-expression budget a clause that cannot fail is not free insurance,
+    // it is a clause charged against an unrelated rule, so they came out.
+    function isValidLoginBoxClaim(before, after, through, boxId, every) {
+      let was = before.get(through, 0);
+      let now = after.get(through, 0);
+      let boxes = after.get('freeBoxes', {}).get(boxId, 0);
+      return now == was + every
+        && before.get('lifeDays', 0) - was >= every
+        && boxes == before.get('freeBoxes', {}).get(boxId, 0) + 1;
     }
 
     // The Dark Matter set — the two-piece jackpot on a Legendary box.
@@ -1926,6 +2012,23 @@ service cloud.firestore {
         // market write the couple of hundred expressions it was short.
         // Nothing about the ORDER is load-bearing for correctness: each
         // branch carries its own hasOnly() guard and they are OR'd.
+        //
+        // ── HOW MUCH ROOM IS ACTUALLY LEFT, MEASURED ────────────────────────
+        //
+        // "Adding a clause can break an unrelated one" is true but unactionable
+        // without a number, so here is one. Pad this chain with clauses that
+        // never match, and binary-search the point where the marketplace write
+        // — the canary above, and the last branch to be measured — starts being
+        // refused. That is headroom in the unit that spends it: CLAUSES.
+        //
+        //   before the thank-you boxes:  46 spare
+        //   after (three clauses added): 43 spare
+        //
+        // One-for-one, which is the reassuring answer — a clause costs a clause
+        // and there is no multiplier hiding in the shape of these ones. Three
+        // dozen left is room, not comfort: the last three times this budget was
+        // crossed, nothing warned first and every write to every user document
+        // failed at once.
         (affected.hasOnly(['inventory', 'equipped', 'mktRef', 'mktAt']) && mktCooled(before, after)
               && (isValidMarketList(before, after)
                   || isValidMarketGrant(before, after)
@@ -1973,6 +2076,11 @@ service cloud.firestore {
               && isValidChallengeClaim(before, after))
         || (affected.hasOnly(['coins', 'lootOpens', 'lootLastOpenAt', 'inventory', 'freeBoxes'])
               && isValidFreeBoxOpen(before, after))
+        || (affected.hasOnly(['lifeDays', 'lifeDayAt']) && isValidLoginDay(before, after))
+        || (affected.hasOnly(['mythicDaysThrough', 'freeBoxes'])
+              && isValidLoginBoxClaim(before, after, 'mythicDaysThrough', 'loot_mythic', 7))
+        || (affected.hasOnly(['eternalDaysThrough', 'freeBoxes'])
+              && isValidLoginBoxClaim(before, after, 'eternalDaysThrough', 'loot_eternal', 21))
         || (affected.hasOnly(['coins', 'whFunLastAwardAt']) && isValidWordHuntRoundAward(before, after, 30))
         || (affected.hasOnly(['coins', 'whFunLastAwardAt', 'whFunDate', 'whFunEarnedToday'])
               && isValidWordHuntFunAward(before, after))

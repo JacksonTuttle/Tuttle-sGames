@@ -452,12 +452,44 @@ describe('firestore.rules agreement', () => {
     // range, so a forged free open got the widest of both — up to 3,000,000
     // for a counter it may not even have spent honestly.
     expect(free).toContain('dCoins >= 0');
-    // The dearest box a challenge hands out is Legendary. Read from the
-    // catalogue rather than typed, so re-pricing a box that a challenge can
-    // give fails here instead of silently widening the rule.
-    const dearestFree = Math.max(...['loot_uncommon', 'loot_rare', 'loot_legendary']
-      .map(id => byId[id].price));
-    expect(free).toContain(`dCoins <= ${dearestFree}`);
+    /**
+     * ── ONE CEILING PER TIER, AND EVERY ONE OF THEM IS THAT TIER'S PRICE ────
+     *
+     * There used to be one number here, because the only free boxes came from
+     * challenges and the dearest of those is Legendary. The login ladders add
+     * free Mythic and Eternal boxes, so the clause now picks a ceiling by which
+     * box was spent — and getting THAT wrong is how a feature next door throws
+     * away a bound that had nothing to do with it.
+     *
+     * The price, not `max`. A free open moves coins only on a duplicate, and
+     * duplicateRefund is min(item.price, tier.price), so the tier's price is
+     * genuinely the most one can pay. The first draft of the rule used `max`
+     * and widened the Mythic ceiling from 250,000 to 1,200,000 for a payout
+     * that cannot happen; this assertion is what failed.
+     *
+     * All of it read from the catalogue rather than typed, so re-pricing a box
+     * fails here instead of silently widening the rule.
+     */
+    const ceiling = id => byId[id].price;
+    // The clause is `dCoins <= (eternalSpent == 1 ? E : (mythicSpent == 1 ? M :
+    // L))`, so the three numbers are asserted individually rather than as one
+    // `dCoins <= N` string — there is no longer a single N.
+    expect(free).toContain('dCoins <=');
+    const challengeBoxes = Math.max(...['loot_uncommon', 'loot_rare', 'loot_legendary'].map(ceiling));
+    expect(free, 'the ceiling for a challenge box is no longer the Legendary price')
+      .toContain(`: ${challengeBoxes})`);
+    expect(free, 'the Mythic ceiling is not the Mythic price')
+      .toContain(`mythicSpent == 1 ? ${ceiling('loot_mythic')}`);
+    expect(free, 'the Eternal ceiling is not the Eternal price')
+      .toContain(`eternalSpent == 1 ? ${ceiling('loot_eternal')}`);
+    // And no ceiling anywhere in the clause is bigger than the dearest box.
+    // Without this the assertions above pass on a rule that ALSO carries a
+    // stray 3,000,000 — which is exactly what the first draft did.
+    const dearest = Math.max(...Object.values(byId).map(t => t.price));
+    for (const n of free.match(/\d{4,}/g) || []) {
+      expect(Number(n), `the free-open clause carries a ceiling of ${n}`)
+        .toBeLessThanOrEqual(dearest);
+    }
     expect(free).toContain('spent == 1');
   });
 
