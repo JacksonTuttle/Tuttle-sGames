@@ -164,8 +164,57 @@ export function buildReveal(entries) {
 export function standings(entries) {
   return (entries || [])
     .filter(e => e && e.uid)
-    .map(e => ({ uid: e.uid, name: e.name || 'Player', score: scoreEntry(e), words: cleanWords(e.words).length }))
+    .map(e => ({
+      uid: e.uid,
+      name: e.name || 'Player',
+      score: scoreEntry(e),
+      words: cleanWords(e.words).length,
+      /**
+       * ── THE WHOLE LIST, NOT JUST THE COUNT ────────────────────────────────
+       *
+       * `words` stays a COUNT because that is what it has always been and the
+       * row prints it; `list` is the words themselves, for the expandable row
+       * on the final table.
+       *
+       * Without this nobody could ever see their own round. The reveal shows
+       * shared words attributed to everyone who found them, then each player's
+       * UNIQUE words — so a word you found that one other person also found
+       * appears in the shared phase and never in yours, and the final table had
+       * only a score. Reported as "only the host got to see all of the words
+       * that they got", and asked for directly as "make it so that we are able
+       * to expand the list of the person to see the words they got just like in
+       * daily word hunt".
+       *
+       * Longest first, which is the order daily Word Hunt lists a round in and
+       * also the order that puts the words worth bragging about at the top.
+       */
+      list: cleanWords(e.words)
+        .map(w => ({ word: w, points: scoreForWord(w) }))
+        .sort((a, b) => b.word.length - a.word.length || a.word.localeCompare(b.word)),
+    }))
     .sort((a, b) => b.score - a.score || a.uid.localeCompare(b.uid));
+}
+
+/**
+ * Has everybody in the room pressed Ready?
+ *
+ * ── WHY A ROOM NEEDS THIS AT ALL ────────────────────────────────────────────
+ *
+ * The first version had the host alone decide when the next round started, and
+ * that quietly made the reveal the host's to end. Tapping Play again wipes the
+ * entries and moves the room to the lobby, so everybody else's reveal vanished
+ * mid-sentence — while the host, who had just watched the whole thing before
+ * deciding to tap, had seen all of it. One player controlling how long five
+ * other people get to read something is the bug, not the wiping.
+ *
+ * A missing `ready` map means nobody has readied — a room created before this
+ * existed reads as "everyone still deciding", which is the safe way round: it
+ * waits rather than starting a round under someone.
+ */
+export function allReady(players, ready) {
+  const list = players || [];
+  if (!list.length) return false;
+  return list.every(p => (ready || {})[p.uid] === true);
 }
 
 /**

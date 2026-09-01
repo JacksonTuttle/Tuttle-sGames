@@ -158,3 +158,79 @@
 @media (prefers-reduced-motion: reduce) {
   .wh-reveal-word { animation: none; }
 }
+
+/* ── READY ─────────────────────────────────────────────────────────────────
+   The button says two things at once — "I have finished reading the reveal"
+   and "I am ready to play" — so it has to read as a state and not an action.
+   Pressed is filled and green; unpressed is an outline. */
+.wh-ready-btn {
+  width: 100%;
+  margin-bottom: 10px;
+  border: 2px solid rgba(255, 255, 255, 0.22);
+}
+/* A 0.18 alpha wash was the first attempt and it was invisible against the
+   felt — screenshotted side by side with "Finish up", the two were the same
+   button. A toggle whose pressed state has to be looked for is not a toggle,
+   so this is a solid fill and a border with real contrast. */
+.wh-ready-btn.on {
+  background: #2f9e5a;
+  border-color: #7ff0a8;
+  color: #f2fff6;
+  font-weight: 800;
+}
+
+/* Under each face in the roster. Small on purpose: the question is "who are we
+   waiting for", which is answered by scanning for the ones that AREN'T green,
+   so the un-ready state must not shout. */
+.wh-ready-pip {
+  font-size: 0.56rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.38);
+}
+.wh-ready-pip.on { color: #4ade80; }
+
+/* ── THE FINAL TABLE, WHICH OPENS ──────────────────────────────────────────
+   Each row is a button. The row markup is shared with the reveal's standings
+   rows (.wh-friends-row) so the two look identical; this only adds what a
+   button needs and would otherwise inherit from the browser. */
+.wh-final-row { border-bottom: 1px solid rgba(255, 255, 255, 0.07); }
+.wh-final-row:last-child { border-bottom: none; }
+
+.wh-final-toggle {
+  width: 100%;
+  background: none;
+  border: none;
+  border-bottom: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.wh-final-toggle:active { background: rgba(255, 255, 255, 0.04); }
+
+.wh-final-count {
+  margin-left: auto;
+  font-size: 0.72rem;
+  color: rgba(255, 255, 255, 0.5);
+  white-space: nowrap;
+}
+/* The score sits between the count and the chevron, so its auto margin has to
+   go — two auto margins would split the space and push them apart. */
+.wh-final-toggle .wh-friends-score { margin-left: 0; }
+
+.wh-final-chev {
+  width: 14px;
+  text-align: center;
+  opacity: 0.55;
+  flex: none;
+}
+
+.wh-final-words {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 4px 0 12px 26px;
+}

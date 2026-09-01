@@ -240,6 +240,26 @@ export function updateRaceBoosts(rsList, { catchup = true } = {}) {
 
     if (now < (rs.slipstreamLockedUntil || 0)) { rs.draftBoost = 0; continue; }
 
+    /* THE LINGER IS A CLOCK, and ending it by distance was measured and
+       rejected. It looks wrong — a car that drops back keeps the tow for a
+       second and a bit, over a hundred units of open road with nobody near it,
+       reported as "if they are out of it they still get it". But cutting it
+       once the towed car is out of range costs the Verstappen difficulty its
+       whole margin, because a clean-racing AI runs at a deliberate distance and
+       leans on the linger far harder than a tailgating one. 118 races from the
+       back of the grid, verstappen wins / hard wins:
+
+           no distance cut (shipped)   passes, >20 clear
+           cut at 1.0x DRAFT_RANGE     34 / 32
+           cut at 1.5x                 27 / 43
+           cut at 2.0x                 30 / 50
+           cut at 3.0x                 30 / 58
+           cut at 4.0x                 44 / 60
+
+       Every threshold loses. The report is answered by the dead band below
+       instead, which explains both halves of it on its own: tucked right up
+       behind paid nothing while backing off paid full, which from the driver's
+       seat is exactly "get in and lose it, get out and keep it". */
     rs.draftBoost = now < (rs.draftLingerUntil || 0) ? 1 : 0;
     if (rs.phase !== 'racing') { rs.draftBoost = 0; continue; }
     const car = rs.car;
@@ -258,9 +278,27 @@ export function updateRaceBoosts(rsList, { catchup = true } = {}) {
       if (other === rs) continue;
       const dx = other.car.x - car.x, dz = other.car.z - car.z;
       const ahead = dx * fx + dz * fz;
-      if (ahead < 4 || ahead > DRAFT_RANGE) continue;
+      if (ahead <= 0 || ahead > DRAFT_RANGE) continue;
       const lat = dx * Math.cos(car.heading) + dz * Math.sin(car.heading);
       if (Math.abs(lat) > DRAFT_LATERAL) continue;
+      /**
+       * ── ALONGSIDE IS NOT A TOW, AND NOSE-TO-TAIL IS ────────────────────────
+       *
+       * This used to be `ahead < 4`, a flat distance meant to rule out a car
+       * running beside you rather than in front. It ruled out the best tow in
+       * the game instead: two cars touching sit CAR_COLLIDE_RADIUS * 2 = 3.2
+       * units apart, and the collision resolver parks them at exactly that. So
+       * tucking right up behind somebody — the thing a player does precisely to
+       * get a tow, and what the boost is FOR — landed in a 0.8-unit dead band
+       * and paid nothing, while backing off to five units paid full. Reported
+       * as "when someone gets into slipstream, they no longer get the boost".
+       *
+       * The real distinction was never distance, it was direction. Nose-to-tail
+       * the gap is almost all `ahead` and almost no `lat`; side by side it is
+       * the other way round. Comparing the two says which it is, at any range,
+       * with no magic number to fall into.
+       */
+      if (ahead <= Math.abs(lat)) continue;
       rs.draftBoost = 1;
       rs.draftLingerUntil = now + DRAFT_LINGER_MS;
       rs._draftTarget = other;

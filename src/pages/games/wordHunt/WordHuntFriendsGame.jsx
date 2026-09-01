@@ -40,11 +40,12 @@ import {
 } from './utils/gameLogic';
 import { loadDictionary } from '../../../utils/daily/dailyWordHunt';
 import {
-  MAX_ROOM_PLAYERS, buildReveal, standings, readyToReveal,
+  MAX_ROOM_PLAYERS, buildReveal, standings, readyToReveal, allReady, SUBMIT_GRACE_MS,
 } from './utils/wordHuntRoom';
 import {
   createRoom, joinRoom, listenRoom, listenEntries, markLoaded, fireGo, beginRound,
-  submitEntry, revealRoom, nextRound, closeRoom, leaveRoom, GO_FALLBACK_MS,
+  submitEntry, revealRoom, nextRound, closeRoom, leaveRoom, setReady, markRoundEnded,
+  GO_FALLBACK_MS,
 } from './utils/wordHuntRoomStore';
 import '../dailyGolf/css/DailyGolf.css';
 import './css/WordHunt.css';
@@ -89,6 +90,9 @@ export default function WordHuntFriendsGame() {
   const [banner, setBanner] = useState(null);
   const [stepIdx, setStepIdx] = useState(0);
   const [boardSkin, setBoardSkin] = useState(null);
+  // Which player's word list is open on the final table. One at a time —
+  // six open lists on a phone is a scroll, not a comparison.
+  const [openUid, setOpenUid] = useState(null);
   const gridRef = useRef(null);
   const dictRef = useRef(null);
   const foundRef = useRef([]);
@@ -185,7 +189,10 @@ export default function WordHuntFriendsGame() {
     // the effect body cascades renders — the lint rule says so, and this
     // particular effect fires on the exact frame the go signal lands, which is
     // the one moment in the round where a stutter is expensive.
-    const open = () => { setFound([]); setStepIdx(0); setSecondsLeft(WORD_HUNT_SECONDS); setCount(n); };
+    const open = () => {
+      setFound([]); setStepIdx(0); setSecondsLeft(WORD_HUNT_SECONDS); setCount(n);
+      setOpenUid(null);
+    };
     timersRef.current.push(setTimeout(open, 0));
     const tick = () => {
       n -= 1;
@@ -209,17 +216,38 @@ export default function WordHuntFriendsGame() {
 
   useEffect(() => { if (room?.phase === 'lobby') goSeenRef.current = false; }, [room?.phase]);
 
-  // Host decides when the reveal starts: everybody in, or the grace expired.
+  /**
+   * Host decides when the reveal starts: everybody in, or the grace expired.
+   *
+   * ── THE GRACE THAT COULD NEVER EXPIRE ──────────────────────────────────────
+   *
+   * readyToReveal takes the instant the round ended and gives up waiting
+   * SUBMIT_GRACE_MS after it. This used to hand it `Date.now() - 1`, so the
+   * elapsed time was a millisecond every single time it was asked, always less
+   * than the grace, and the give-up branch was unreachable code. The only way a
+   * reveal could ever start was for all six players to submit — so one phone
+   * that locked its screen held everybody else on a dead board with no way out
+   * but closing the room.
+   *
+   * The round's end is now written to the room when the host's own clock
+   * reaches zero, and read back from there.
+   */
   useEffect(() => {
     if (!isHost || room?.phase !== 'playing' || secondsLeft > 0 || !code) return undefined;
-    const check = () => {
-      if (readyToReveal({ players, entries, endedAt: Date.now() - 1, now: Date.now() })) revealRoom(code);
-    };
+    if (room?.roundEndedAt == null) { markRoundEnded(code); return undefined; }
     const done = new Set(entries.filter(e => e.done).map(e => e.uid));
     if (players.every(p => done.has(p.uid))) { revealRoom(code); return undefined; }
-    const t = setTimeout(check, 6000);
+    const fire = () => {
+      if (readyToReveal({ players, entries, endedAt: room.roundEndedAt, now: Date.now() })) {
+        revealRoom(code);
+      }
+    };
+    // Wake up exactly when the grace runs out rather than on a fixed poll, so a
+    // room whose straggler never arrives moves on the moment it is entitled to.
+    const wait = Math.max(0, room.roundEndedAt + SUBMIT_GRACE_MS - Date.now());
+    const t = setTimeout(fire, wait);
     return () => clearTimeout(t);
-  }, [isHost, room?.phase, secondsLeft, entries, players, code]);
+  }, [isHost, room?.phase, room?.roundEndedAt, secondsLeft, entries, players, code]);
 
   // ── PLAYING ───────────────────────────────────────────────────────────────
   const playing = room?.phase === 'playing' && count === null && secondsLeft > 0;
@@ -301,6 +329,28 @@ export default function WordHuntFriendsGame() {
     );
   }
 
+  /**
+   * ── READY ───────────────────────────────────────────────────────────────────
+   *
+   * Asked for as "there isn't a ready up button for word hunt, we need to add
+   * that", and it turns out to be the fix for a second report as well.
+   *
+   * Before this, the host alone decided when a round began — including the round
+   * AFTER a reveal. Tapping Play again wipes the entries and moves the room back
+   * to the lobby, so everyone else's reveal disappeared mid-sentence while the
+   * host, who had watched it all before deciding to tap, had seen the lot. That
+   * is "only the host got to see all of the words that they got". The reveal was
+   * never the host's to end.
+   *
+   * So the same button does both jobs: it says you have finished reading, and it
+   * says you are ready to play. The round starts when everybody has pressed it.
+   */
+  const ready = room?.ready || {};
+  const iAmReady = ready[myUid] === true;
+  const readyCount = players.filter(p => ready[p.uid] === true).length;
+  const everyoneReady = allReady(players, ready);
+  const toggleReady = () => setReady(code, myUid, !iAmReady);
+
   const roster = (
     <div className="wh-friends-roster">
       {players.map(p => (
@@ -308,9 +358,25 @@ export default function WordHuntFriendsGame() {
           <PlayerAvatar uid={p.uid} name={p.name} />
           <span className="wh-friends-name">{p.name}</span>
           {p.uid === room?.hostUid && <span className="wh-friends-host">HOST</span>}
+          {/* The tick is on the avatar rather than in a separate list, because
+              the question a player actually has is "who are we waiting for",
+              and that is answered by looking at the faces once. */}
+          <span className={`wh-ready-pip${ready[p.uid] ? ' on' : ''}`}>
+            {ready[p.uid] ? '✓ Ready' : 'Not ready'}
+          </span>
         </div>
       ))}
     </div>
+  );
+
+  const readyButton = (
+    <button
+      className={`dg-btn wh-ready-btn${iAmReady ? ' on' : ''}`}
+      onClick={toggleReady}
+      aria-pressed={iAmReady}
+    >
+      {iAmReady ? "✓ You're ready" : "I'm ready"}
+    </button>
   );
 
   if (room?.phase === 'lobby' || room?.phase === 'loading') {
@@ -339,17 +405,29 @@ export default function WordHuntFriendsGame() {
               game="wordHunt" gameLabel="Word Hunt" roomCode={room.code} players={players}
             />
           </div>
+          {room.phase === 'loading' ? null : readyButton}
           {isHost ? (
             <button
-              className="dg-btn primary" disabled={players.length < 2 || room.phase === 'loading'}
+              className="dg-btn primary"
+              disabled={players.length < 2 || room.phase === 'loading'}
               onClick={() => beginRound(code)}
             >
               {room.phase === 'loading' ? 'Starting'
-                : players.length < 2 ? 'Waiting for one more…' : 'Start the round'}
+                : players.length < 2 ? 'Waiting for one more…'
+                  : everyoneReady ? 'Start the round'
+                    : `Start anyway (${readyCount}/${players.length} ready)`}
             </button>
           ) : (
-            <p className="wh-friends-note"><LoadingDots label="Waiting for the host to start" /></p>
+            <p className="wh-friends-note">
+              {everyoneReady
+                ? <LoadingDots label="Everyone's ready — waiting for the host" />
+                : `${readyCount} of ${players.length} ready`}
+            </p>
           )}
+          {/* The host can always start early. A ready gate that CANNOT be
+              overridden is a room held hostage by whoever put their phone down,
+              and this mode already learned that lesson once with the loaded
+              barrier — which is why that one has a fallback timer too. */}
         </div>
         {confirmLeave && (
           <ConfirmModal
@@ -431,6 +509,23 @@ export default function WordHuntFriendsGame() {
           {(board || []).map((letter, i) => (
             <div key={i} className={`wh-tile${path.includes(i) ? ' selected' : ''}`}>{letter}</div>
           ))}
+          {/* THE LINE THROUGH THE TILES. Missing here while the solo board has
+              always had it, reported as "the lines aren't there when dragging
+              to find words". It is not decoration: on a 4x4 grid of identical
+              tiles the line is the only thing that shows which way a trace
+              went, and without it a long word is impossible to check as you
+              drag. Same viewBox and geometry as WordHuntGame — 100 units a
+              tile, centred at 50 — so the two boards draw the identical
+              stroke. */}
+          <svg className="wh-path-svg" viewBox="0 0 400 400" aria-hidden="true">
+            {path.length >= 2 && (
+              <polyline
+                points={path.map(i => `${(i % GRID) * 100 + 50},${Math.floor(i / GRID) * 100 + 50}`).join(' ')}
+                fill="none" stroke="var(--wh-path, rgba(255,255,255,0.85))" strokeWidth="16"
+                strokeLinecap="round" strokeLinejoin="round"
+              />
+            )}
+          </svg>
         </div>
 
         <div className="wh-found-strip">
@@ -513,19 +608,56 @@ export default function WordHuntFriendsGame() {
             <>
               <div className="dg-result-card">
                 <div className="dg-result-title">Final</div>
+                {/**
+                  * EVERY ROW OPENS. Asked for as "make it so that we are able to
+                  * expand the list of the person to see the words they got just
+                  * like in daily word hunt", and it is also the only way anybody
+                  * sees their OWN round in full: the reveal shows shared words
+                  * attributed to the group and then each player's UNIQUE words,
+                  * so a word two people found is never listed under either of
+                  * them, and the table had nothing but a score.
+                  */}
                 {table.map((r, i) => (
-                  <div key={r.uid} className="wh-friends-row">
-                    <span className="wh-friends-rank">{i + 1}</span>
-                    <PlayerAvatar uid={r.uid} name={nameOf(r.uid)} />
-                    <span className="wh-friends-name">{nameOf(r.uid)}</span>
-                    <span className="wh-friends-score">{r.score}</span>
+                  <div key={r.uid} className="wh-final-row">
+                    <button
+                      className="wh-friends-row wh-final-toggle"
+                      onClick={() => setOpenUid(openUid === r.uid ? null : r.uid)}
+                      aria-expanded={openUid === r.uid}
+                    >
+                      <span className="wh-friends-rank">{i + 1}</span>
+                      <PlayerAvatar uid={r.uid} name={nameOf(r.uid)} />
+                      <span className="wh-friends-name">{nameOf(r.uid)}</span>
+                      <span className="wh-final-count">
+                        {r.words} {r.words === 1 ? 'word' : 'words'}
+                      </span>
+                      <span className="wh-friends-score">{r.score}</span>
+                      <span className="wh-final-chev">{openUid === r.uid ? '▾' : '▸'}</span>
+                    </button>
+                    {/* Rendered only when open, not hidden with CSS — six
+                        players with thirty words each is 180 chips built on
+                        every snapshot of a live room otherwise. */}
+                    {openUid === r.uid && (
+                      <div className="wh-final-words">
+                        {r.list.length ? r.list.map(w => (
+                          <span key={w.word} className="wh-found-chip">{w.word} +{w.points}</span>
+                        )) : <span className="wh-friends-note">No words this round.</span>}
+                      </div>
+                    )}
                   </div>
                 ))}
               </div>
+
+              {/* The reveal is not the host's to end — see the note by the ready
+                  button. Everybody says when they have finished reading. */}
+              {readyButton}
               {isHost ? (
                 <>
-                  <button className="dg-btn primary" onClick={() => nextRound(code, room.round)}>
-                    Play again
+                  <button
+                    className="dg-btn primary"
+                    onClick={() => nextRound(code, room.round)}
+                  >
+                    {everyoneReady ? 'Play again'
+                      : `Play again anyway (${readyCount}/${players.length} ready)`}
                   </button>
                   <button
                     className="dg-btn"
@@ -535,7 +667,11 @@ export default function WordHuntFriendsGame() {
                   </button>
                 </>
               ) : (
-                <p className="wh-friends-note"><LoadingDots label="Waiting to see if the host deals another" /></p>
+                <p className="wh-friends-note">
+                  {everyoneReady
+                    ? <LoadingDots label="Everyone's ready — waiting for the host" />
+                    : `${readyCount} of ${players.length} ready for another`}
+                </p>
               )}
             </>
           )}

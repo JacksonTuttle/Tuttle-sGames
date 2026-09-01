@@ -85,6 +85,7 @@ export async function createRoom(uid, name) {
     boardSeed: newBoardSeed(),
     startAt: null,
     loaded: {},
+    ready: {},
     createdAt: serverTimestamp(),
   });
   return code;
@@ -149,6 +150,11 @@ export function fireGo(code) {
 export function beginRound(code) {
   return updateDoc(roomRef(code), {
     phase: 'loading', status: 'playing', loaded: {}, startAt: null,
+    // Both cleared here rather than in nextRound, so a round started from the
+    // lobby and a round started from "play again" begin in the same state.
+    // A stale `ready` would let the round after next start before anybody had
+    // pressed anything.
+    ready: {}, roundEndedAt: null,
   });
 }
 
@@ -167,9 +173,42 @@ export function submitEntry(code, uid, name, words, round) {
   });
 }
 
+/**
+ * Host: my own ninety seconds are up.
+ *
+ * ── WHY THIS IS WRITTEN DOWN RATHER THAN PASSED AROUND ──────────────────────
+ *
+ * The reveal waits for stragglers, then gives up after SUBMIT_GRACE_MS. That
+ * needs a fixed instant to measure from, and the first version passed
+ * `Date.now() - 1` — so the elapsed time was always about a millisecond, always
+ * less than the grace, and the give-up branch could never once fire. The only
+ * remaining way to start a reveal was for every single player to submit, which
+ * means one phone that locked its screen held the whole room forever with no
+ * way out but closing it.
+ *
+ * The host's own clock hitting zero is the round's end for this purpose. It is
+ * not the same instant on every phone — nothing here is — but it does not need
+ * to be: it is the start of a grace period, not a score.
+ */
+export function markRoundEnded(code) {
+  return updateDoc(roomRef(code), { roundEndedAt: Date.now() }).catch(() => {});
+}
+
 /** Host: everybody has submitted (or the grace ran out) — show the reveal. */
 export function revealRoom(code) {
   return updateDoc(roomRef(code), { phase: 'reveal', endedAt: Date.now() }).catch(() => {});
+}
+
+/**
+ * Say whether you are ready for the next round.
+ *
+ * Written by each player to their own key. The room document allows any signed
+ * in player to write it (a room is people who chose each other), so this needs
+ * no rules change — which matters, because users/{uid} sits at Firestore's
+ * expression budget and every avoided rule is room kept.
+ */
+export function setReady(code, uid, ready) {
+  return updateDoc(roomRef(code), { [`ready.${uid}`]: !!ready }).catch(() => {});
 }
 
 /**
@@ -191,6 +230,8 @@ export async function nextRound(code, round) {
     boardSeed: newBoardSeed(),
     startAt: null,
     loaded: {},
+    ready: {},
+    roundEndedAt: null,
     endedAt: deleteField(),
   });
 }
@@ -217,5 +258,13 @@ export async function leaveRoom(code, uid, isHost) {
   if (!snap.exists()) return undefined;
   const players = (snap.data().players || []).filter(p => p.uid !== uid);
   await deleteDoc(doc(entriesRef(code), uid)).catch(() => {});
-  return updateDoc(roomRef(code), { players, [`loaded.${uid}`]: deleteField() });
+  // Their `ready` goes with them. Leaving it behind would be harmless for the
+  // loaded barrier (which only ever waits on current players) but not for the
+  // ready gate, which reads every current player's key — a departed player's
+  // stale `true` is fine, a stale `false` would hold the room open forever.
+  return updateDoc(roomRef(code), {
+    players,
+    [`loaded.${uid}`]: deleteField(),
+    [`ready.${uid}`]: deleteField(),
+  });
 }

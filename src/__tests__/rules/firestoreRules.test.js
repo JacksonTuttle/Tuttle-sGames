@@ -5615,4 +5615,25 @@ describe('word hunt friends rooms', () => {
     expect(await attemptGetDoc(as(OTHER), 'wordHuntRooms', ROOM, 'entries', PLAYER),
       'a player cannot read the entry the reveal is built from').toBe('allowed');
   });
+
+  it('lets a non-host LIST the entries, which is what the reveal actually does', async () => {
+    /**
+     * The case above fetches ONE entry by id, and that is not the operation the
+     * app performs. listenEntries subscribes to the whole `entries` collection,
+     * which is a LIST, and list is a separate permission that a get rule does
+     * not imply — the room document one level up is `allow list: if false` for
+     * exactly that reason, so the distinction is live in this very file.
+     *
+     * Checked from the NON-HOST, because the reveal is built independently on
+     * every phone and the reported symptom was one-sided: "only the host got to
+     * see all of the words".
+     */
+    await seed('wordHuntRooms', ROOM, { code: ROOM, hostUid: PLAYER, phase: 'reveal' });
+    await seedSub('wordHuntRooms', ROOM, 'entries', PLAYER, { uid: PLAYER, words: ['RATES'] });
+    await seedSub('wordHuntRooms', ROOM, 'entries', OTHER, { uid: OTHER, words: ['SLATE'] });
+    expect(await attemptList(as(OTHER), `wordHuntRooms/${ROOM}/entries`),
+      'a non-host cannot list the entries, so their reveal is empty').toBe('allowed');
+    expect(await attemptList(as(PLAYER), `wordHuntRooms/${ROOM}/entries`),
+      'the host cannot list the entries either').toBe('allowed');
+  });
 });
