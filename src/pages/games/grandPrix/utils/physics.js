@@ -23,6 +23,21 @@ import {
   WALL_SCRAPE,
 } from '../../dailyRacer/utils/physics';
 import { TRACK_WIDTH } from '../../dailyRacer/utils/tracks';
+/**
+ * THE CATCH-UP TABLE LIVES IN ITS OWN FILE. It is pure arithmetic, it is the
+ * thing in here most often retuned, and it carries the two long notes that
+ * explain the numbers and the alternative that was measured and rejected.
+ * Re-exported so no importer — or test — has to move for a refactor of this
+ * file, the same rule dayKey.js follows for the day boundary.
+ */
+import {
+  CATCHUP_LAST_BOOST, CATCHUP_BOOST_BY_PLACE, catchupBoostFor,
+} from './catchup';
+export { CATCHUP_LAST_BOOST, CATCHUP_BOOST_BY_PLACE, catchupBoostFor };
+
+/** The floor from catchup.js's note, as something a test can ask. It lives
+ *  here because DRAFT_BOOST does. */
+export const catchupOutrunsTheTow = () => CATCHUP_LAST_BOOST >= DRAFT_BOOST;
 
 export { MAX_SPEED, wallLimitAt };
 
@@ -124,72 +139,6 @@ const CLEAN_TOW_RELEASE = 12;
  */
 const CLEAN_PULLOUT_SEC = 1.0;
 
-/**
- * ── THE CATCH-UP BOOST ──────────────────────────────────────────────────────
- *
- * Fall behind and the car gives you some of it back: last place is 10% faster,
- * third 5%, second 3%, and the leader gets nothing. Everybody is on the same
- * table — it is not an AI handicap, and a player who drops to last gets the
- * same 10% an AI would.
- *
- * ── WHY LAST PLACE BEATS THIRD PLACE WHEN A CAR IS BOTH ─────────────────────
- *
- * Grand Prix runs up to four cars, so in a full field the four places map
- * straight onto the table. In a three-car race the last car is ALSO third, and
- * in a two-car race the last car is also second. It takes the LAST-place value
- * both times, because "last" is the more specific description of where it is
- * and because the alternative is a duel where the trailing car gets 3% — which
- * is not enough to be worth having and would make the feature look broken in
- * the smallest race, the one two people are most likely to run.
- *
- * A SOLO CAR GETS NOTHING, which is the edge case worth stating: one car is
- * simultaneously first and last, and reading it as "last" would hand a
- * permanent 10% to anybody practising alone. The guard is on the count, not on
- * the place.
- */
-export const CATCHUP_LAST_BOOST = 0.10;
-export const CATCHUP_BOOST_BY_PLACE = { 2: 0.03, 3: 0.05 };
-
-/**
- * The boost for a car in `place` (1-indexed) of `racing` cars still going.
- * Exported so the walkthrough quotes the same numbers the race runs on rather
- * than a second copy of them typed into a sentence.
- */
-export function catchupBoostFor(place, racing) {
-  if (racing < 2) return 0;
-  if (place >= racing) return CATCHUP_LAST_BOOST;
-  return CATCHUP_BOOST_BY_PLACE[place] || 0;
-}
-
-/**
- * ── THE GAP-SCALED VERSION THAT MEASURED BACKWARDS ──────────────────────────
- *
- * Recorded because it is the obvious next idea and it is wrong, and the next
- * person to have it should be able to read this instead of spending an evening
- * on it.
- *
- * The proposal: pay the table above as a CEILING rather than a flat amount,
- * ramping in with the gap to the leader — nothing at all while you are within
- * a car length or two (you already have the slipstream for that), the full
- * value once you are genuinely out of it. It sounds strictly better. It reads
- * as "rescue a bad lap without taxing being in front".
- *
- * It does the opposite, and the reason is obvious in hindsight: a boost that
- * GROWS with the gap is a rubber band, and a flat one is not. Pull away under
- * the flat table and the deficit compounds, because the car behind gets the
- * same 10% whether it is 5 units back or 500. Pull away under the ramp and the
- * field's help increases the further you go — so the harder you drive, the
- * harder the game pulls you back.
- *
- * Measured, 472 races, the Verstappen level in every grid slot in turn:
- *
- *     no boost at all      296 wins / 472    field finishes 1.10s apart
- *     flat table (shipped) 227 wins          0.96s apart
- *     gap-scaled ramp      160 wins          0.90s apart
- *
- * The ramp is simply MORE rubber band on both axes. If it is ever wanted, want
- * it for that reason and not for the one above.
- */
 
 /** Every speed modifier for this frame, for every car on track.
  *

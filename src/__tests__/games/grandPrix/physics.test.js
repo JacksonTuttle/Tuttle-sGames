@@ -6,6 +6,7 @@ import {
   createGpCarState, stepGpCar, resolveCarCollisions, computeGpAIInput, raceProgress,
   nearestOnTrackLooped, updateRaceBoosts, CAR_COLLIDE_RADIUS, MAX_SPEED, DRAFT_BOOST,
   fastForwardToFinish, catchupBoostFor, CATCHUP_LAST_BOOST, CATCHUP_BOOST_BY_PLACE,
+  catchupOutrunsTheTow,
   wallLimitAt,
 } from '../../../pages/games/grandPrix/utils/physics';
 import { computeResults, startingGridPosition, formatGap } from '../../../pages/games/grandPrix/utils/roomLogic';
@@ -951,12 +952,42 @@ describe('the catch-up boost', () => {
   it('pays the table the game was asked for', () => {
     // Four cars: the full field, where every place is distinct.
     expect(catchupBoostFor(1, 4)).toBe(0);
-    expect(catchupBoostFor(2, 4)).toBe(0.03);
-    expect(catchupBoostFor(3, 4)).toBe(0.05);
+    expect(catchupBoostFor(2, 4)).toBe(0.08);
+    expect(catchupBoostFor(3, 4)).toBe(0.15);
     expect(catchupBoostFor(4, 4)).toBe(CATCHUP_LAST_BOOST);
-    expect(CATCHUP_LAST_BOOST).toBe(0.10);
-    expect(CATCHUP_BOOST_BY_PLACE[2]).toBe(0.03);
-    expect(CATCHUP_BOOST_BY_PLACE[3]).toBe(0.05);
+    expect(CATCHUP_LAST_BOOST).toBe(0.20);
+    expect(CATCHUP_BOOST_BY_PLACE[2]).toBe(0.08);
+    expect(CATCHUP_BOOST_BY_PLACE[3]).toBe(0.15);
+  });
+
+  it('PAYS LAST PLACE AT LEAST WHAT A SLIPSTREAM PAYS', () => {
+    /**
+     * The invariant behind the numbers, and the one worth keeping when
+     * somebody next retunes them.
+     *
+     * Past DRAFT_RANGE — 32 units — a car gets no tow at all. It is still
+     * racing cars who have one. So a last-place boost SMALLER than DRAFT_BOOST
+     * means a dropped car is mathematically slower than the pack for the rest
+     * of the race, however well it drives: it cannot close the gap, so it can
+     * never re-enter tow range, so it never gets the tow either. That is a
+     * one-way door, and it is what the old 10% against a 15% tow was.
+     *
+     * Reported as "people in 3rd/4th do not have a chance to win", and the
+     * bench agreed: with the back two 60+ units adrift they won 2 races in 24.
+     * At 20% they win 7.
+     */
+    expect(catchupOutrunsTheTow(),
+      'a car out of tow range is slower than the pack no matter what it does')
+      .toBe(true);
+    expect(CATCHUP_LAST_BOOST).toBeGreaterThanOrEqual(DRAFT_BOOST);
+  });
+
+  it('still leaves the leader with something to defend', () => {
+    // The other direction. A catch-up boost big enough to make leading
+    // pointless is a rubber band, not a race — the benched win spread stayed
+    // mixed at 9/6/9 by grid slot, which is what this ceiling protects.
+    expect(CATCHUP_LAST_BOOST).toBeLessThan(0.35);
+    expect(catchupBoostFor(1, 4), 'the leader is being paid to lead').toBe(0);
   });
 
   it('gives a car that is both third AND last the LAST-place value', () => {
@@ -984,8 +1015,8 @@ describe('the catch-up boost', () => {
     const backmarker = at(track, 5);
     updateRaceBoosts([third, leader, backmarker, second]);   // deliberately unsorted
     expect(leader.catchupBoost).toBe(0);
-    expect(second.catchupBoost).toBe(0.03);
-    expect(third.catchupBoost).toBe(0.05);
+    expect(second.catchupBoost).toBe(0.08);
+    expect(third.catchupBoost).toBe(0.15);
     expect(backmarker.catchupBoost).toBe(CATCHUP_LAST_BOOST);
     // A lap up beats any position around the lap.
     const lapped = at(track, 90, 0);
@@ -1046,7 +1077,7 @@ describe('the catch-up boost', () => {
 
     expect(second.draftBoost, 'the car tucked in behind is not being towed').toBe(1);
     expect(second.catchupBoost, 'being in the tow cost it the second-place boost')
-      .toBe(0.03);
+      .toBe(0.08);
     expect(leader.draftBoost, 'the leader is drafting somebody').toBe(0);
   });
 

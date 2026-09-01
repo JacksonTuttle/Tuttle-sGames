@@ -80,7 +80,7 @@ export const AI_LEVEL_DESC = {
  */
 export const CATCHUP_LABEL = { on: 'Catch-up on', off: 'Catch-up off' };
 export const CATCHUP_DESC = {
-  on: 'Fall behind and you get some speed back — last +10%, 3rd +5%, 2nd +3%. Keeps races close.',
+  on: 'Fall behind and you get some speed back — last +20%, 3rd +15%, 2nd +8%. Keeps races close.',
   off: 'No help for anyone. The fastest driver wins by as much as they earn.',
 };
 
