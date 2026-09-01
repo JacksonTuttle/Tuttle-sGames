@@ -327,6 +327,45 @@ export function createGpCarState(track, totalLaps) {
   };
 }
 
+/**
+ * Take over a car that has been a GHOST, and give its lap bookkeeping the state
+ * it would have had if this client had been driving it all along.
+ *
+ * ── WHY A CLIENT SUDDENLY OWNS A CAR IT WAS WATCHING ────────────────────────
+ *
+ * The host simulates every AI car; everyone else renders those cars from the
+ * host's published samples. If the host's phone locks, backgrounds, or drops
+ * its tunnel for long enough, the migration sweep hands host duties to another
+ * player, who starts stepping four AI cars that until that moment were ghosts.
+ *
+ * A ghost is never stepped, so nothing ever advanced its `cpNext`: it sits at
+ * 0 no matter how far round the circuit the car has been driven. The finish
+ * line is only counted once every checkpoint has been collected, so the newly
+ * adopted car crosses the line uncredited, then has to go all the way round
+ * again to pick up the checkpoints it "missed". It loses EXACTLY ONE LAP, at a
+ * moment nobody can connect to anything — reported as "at random times, during
+ * hosting a grand prix, the ai will randomly be behind a lap?? Like out of no
+ * where."
+ *
+ * The car's POSITION is trusted (it is why nearestIdx is maintained for ghosts
+ * at all), so the checkpoints behind it are checkpoints it genuinely drove
+ * through — crediting them is restoring a fact, not inventing one.
+ *
+ * On the original host at lights-out this is a no-op: a fresh car is at index 0
+ * with no checkpoint behind it, which is the value it already holds.
+ */
+export function adoptLapState(rs) {
+  const cps = rs.track?.checkpoints || [];
+  let passed = 0;
+  while (passed < cps.length && cps[passed] <= rs.nearestIdx) passed++;
+  rs.cpNext = passed;
+  // Left null on purpose rather than computed here. stepGpCar primes it from
+  // the car's own position the first frame it looks, which is the same answer
+  // with one less place for the finish-plane maths to be written down twice.
+  rs.finishAlongPrev = null;
+  return rs;
+}
+
 /** Laps completed plus fractional progress around the current lap — used to
  *  rank cars that haven't finished (higher is further ahead). */
 export function raceProgress(rs) {

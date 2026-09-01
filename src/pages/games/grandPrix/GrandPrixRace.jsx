@@ -32,9 +32,10 @@ import { formatRaceTime } from '../dailyRacer/utils/physics';
 import { useRacerJoystick } from '../../../hooks/useRacerJoystick';
 import {
   createGpCarState, stepGpCar, resolveCarCollisions, computeGpAIInput, raceProgress, updateRaceBoosts,
-  fastForwardToFinish,
+  fastForwardToFinish, adoptLapState,
 } from './utils/physics';
 import { startingGridPosition, formatGap } from './utils/roomLogic';
+import { acceptLiveSample } from './utils/liveFeed';
 import GrandPrixScene from './GrandPrixScene';
 import ConfirmModal from '../../../components/ConfirmModal';
 import { setActiveGame, clearActiveGame } from '../../../utils/social/friends';
@@ -93,6 +94,8 @@ export default function GrandPrixRace() {
   const carsRef = useRef({});
   const roomDataRef = useRef(null);
   const remoteHistoryRef = useRef({});
+  // Which AI cars I have already taken over — see adoptLapState.
+  const adoptedRef = useRef(new Set());
   const lightsRef = useRef({ lit: 0, out: false });
   const crashInfoRef = useRef(null); // unused — GP has no crashes, but the shared Explosion component expects it
   const lastPublishRef = useRef(0);
@@ -305,11 +308,11 @@ export default function GrandPrixRace() {
         const startAt = roomDataRef.current?.raceStartAt;
         if (startAt && data.startAt !== startAt) return; // stale doc from an older race
         const buf = remoteHistoryRef.current[uid] || (remoteHistoryRef.current[uid] = []);
-        const last = buf[buf.length - 1];
-        if (!last || data.seq !== last.seq) {
-          buf.push({ ...data, tArrive: now });
-          if (buf.length > 24) buf.shift(); // ~2.4s window — what the dead-reckoner's min-lag calibration looks across
-        }
+        // ORDERING, not just deduplication — see liveFeed.js. The guard here
+        // used to be `data.seq !== last.seq`, which let a stale sample land at
+        // the END of the buffer, and the newest sample in the buffer is what
+        // the ghost's lap number is read from.
+        acceptLiveSample(buf, data, now);
       });
     });
     return unsub;
@@ -473,10 +476,23 @@ export default function GrandPrixRace() {
         if (!p.isAI) continue;
         const rs = cars[p.uid];
         if (!rs) continue;
+        // The first frame I own this car, hand its lap bookkeeping the state a
+        // ghost never accumulates — otherwise a mid-race host migration costs
+        // every AI exactly one lap. See adoptLapState. A no-op on the original
+        // host, where the car has been mine since the lights went out.
+        if (!adoptedRef.current.has(p.uid)) {
+          adoptedRef.current.add(p.uid);
+          adoptLapState(rs);
+        }
         const { throttle, steer } = computeGpAIInput(rs, p.difficulty || 'medium', allCars);
         rs.throttle = throttle; rs.steer = steer;
         stepGpCar(rs, dt);
       }
+    } else if (adoptedRef.current.size) {
+      // Handed the role back (my own pipe blipped and somebody else claimed
+      // it). These cars are somebody else's again, so a future re-adoption has
+      // to re-seed rather than trust bookkeeping that stopped being updated.
+      adoptedRef.current.clear();
     }
 
     // 2) Remote cars: dead-reckon to NOW, then glide toward that estimate.
