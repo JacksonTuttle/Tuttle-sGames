@@ -25,6 +25,7 @@ const mockGetDocs = vi.fn(async () => {
   calls.push('read-entries');
   return { docs: [{ ref: { _id: 'ann' } }, { ref: { _id: 'bo' } }] };
 });
+const mockGetDoc = vi.fn(async () => ({ exists: () => false }));
 
 vi.mock('../../../firebase', () => ({ db: {} }));
 vi.mock('firebase/firestore', () => ({
@@ -33,7 +34,7 @@ vi.mock('firebase/firestore', () => ({
   setDoc: vi.fn(async () => {}),
   updateDoc: (...a) => mockUpdateDoc(...a),
   deleteDoc: (...a) => mockDeleteDoc(...a),
-  getDoc: vi.fn(async () => ({ exists: () => false })),
+  getDoc: (...a) => mockGetDoc(...a),
   getDocs: (...a) => mockGetDocs(...a),
   onSnapshot: vi.fn(() => () => {}),
   serverTimestamp: vi.fn(() => 'ts'),
@@ -109,5 +110,80 @@ describe('starting a round', () => {
       phase: 'loading', status: 'playing', loaded: {}, startAt: null,
       ready: {}, roundEndedAt: null,
     });
+  });
+});
+
+/**
+ * ── THE ROOM THAT WAS DELETED WHILE SOMEBODY WAS WRITING TO IT ──────────────
+ *
+ * "No document to update: …/wordHuntRooms/NS7A5T", reported by the app about
+ * itself from /word-hunt/friends/lobby/:id on 2.92.0.0. Its stack was pure
+ * Firestore internals — the error is built when the WRITE STREAM answers, a
+ * server round-trip after the tap, so nothing in this app was still on the
+ * stack to name.
+ *
+ * What happened is the ordinary end of a room: the host closes it, the document
+ * is deleted, and another phone's write to it lands a moment later. beginRound,
+ * nextRound and leaveRoom were all issued with no catch, so that rejection went
+ * to window.onunhandledrejection and became a bug report about behaviour that
+ * is not a bug. leaveRoom's cost was worse than the noise — it is `await`ed
+ * ahead of navigate('/home'), so the person who tapped Leave was never sent
+ * home.
+ *
+ * The pair of expectations below is the whole fix: `not-found` resolves,
+ * everything else still rejects. Forgiving all failures here would hide an
+ * offline or permission fault as a round that quietly never started.
+ */
+const gone = () => Object.assign(
+  new Error('No document to update: projects/tuttlesgames-3233e/databases/'
+    + '(default)/documents/wordHuntRooms/NS7A5T'),
+  { code: 'not-found' },
+);
+const denied = () => Object.assign(
+  new Error('Missing or insufficient permissions.'),
+  { code: 'permission-denied' },
+);
+/** A room that is still there when leaveRoom reads it, and gone when it writes. */
+const stillThere = () => mockGetDoc.mockResolvedValueOnce({
+  exists: () => true,
+  data: () => ({ players: [{ uid: 'ann', name: 'Ann' }, { uid: 'bo', name: 'Bo' }] }),
+});
+
+describe('the host closes the room mid-write', () => {
+  it('leaving resolves instead of rejecting, so the leaver still gets home', async () => {
+    // The exact race: leaveRoom reads the room, the host deletes it, leaveRoom
+    // writes. The read guard cannot see this one — it has already happened.
+    stillThere();
+    mockUpdateDoc.mockRejectedValueOnce(gone());
+    await expect(store.leaveRoom('NS7A5T', 'bo', false)).resolves.toBe(store.ROOM_GONE);
+  });
+
+  it('starting a round resolves — nothing awaits it, so a rejection is unhandled', async () => {
+    mockUpdateDoc.mockRejectedValueOnce(gone());
+    await expect(store.beginRound('NS7A5T')).resolves.toBe(store.ROOM_GONE);
+  });
+
+  it('play again resolves for the same reason', async () => {
+    mockUpdateDoc.mockRejectedValueOnce(gone());
+    await expect(store.nextRound('NS7A5T', 2)).resolves.toBe(store.ROOM_GONE);
+  });
+
+  it('leaving still rejects when the write failed for a REAL reason', async () => {
+    stillThere();
+    mockUpdateDoc.mockRejectedValueOnce(denied());
+    await expect(store.leaveRoom('NS7A5T', 'bo', false))
+      .rejects.toThrow('Missing or insufficient permissions.');
+  });
+
+  it('starting a round still rejects when the write failed for a REAL reason', async () => {
+    mockUpdateDoc.mockRejectedValueOnce(denied());
+    await expect(store.beginRound('NS7A5T'))
+      .rejects.toThrow('Missing or insufficient permissions.');
+  });
+
+  it('play again still rejects when the write failed for a REAL reason', async () => {
+    mockUpdateDoc.mockRejectedValueOnce(denied());
+    await expect(store.nextRound('NS7A5T', 2))
+      .rejects.toThrow('Missing or insufficient permissions.');
   });
 });

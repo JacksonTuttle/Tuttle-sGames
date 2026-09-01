@@ -53,6 +53,39 @@ export function roomRef(code) { return doc(db, ROOMS, code); }
 export function entriesRef(code) { return collection(db, ROOMS, code, 'entries'); }
 
 /**
+ * ── A ROOM THAT IS GONE IS AN ANSWER, NOT A FAULT ───────────────────────────
+ *
+ * Closing a room deletes its document, and every other phone in that room can
+ * be part-way through a write to it at that moment: the host tapping Start or
+ * Play again, or the second person tapping Leave in the same breath as the
+ * host tapped Close it. Firestore rejects those writes with `not-found` —
+ * "No document to update: …/wordHuntRooms/NS7A5T" — and it does so on the
+ * WEBCHANNEL WRITE STREAM, a server round-trip later, long after the tap.
+ *
+ * All three of those calls were fire-and-forget, so that rejection reached
+ * window.onunhandledrejection and THE APP FILED A BUG REPORT ABOUT ITSELF.
+ * That is the fault this exists for: reported once from
+ * /word-hunt/friends/lobby/:id on 2.92.0.0, and the stack was pure Firestore
+ * internals because nothing in this app was on it by then.
+ *
+ * It was never a bug. The room is closed, which is exactly what somebody asked
+ * for; the listener's null snapshot is already saying "The host closed the
+ * room." The second cost was worse than the noise, though: leaveRoom is
+ * `await`ed before navigate('/home'), so the rejection also meant the person
+ * who tapped Leave never got sent home.
+ *
+ * ONLY `not-found` is folded away. Offline and permission failures are real,
+ * and still reject — swallow those and a round that never started becomes a
+ * round that silently never started.
+ */
+export const ROOM_GONE = 'room-gone';
+
+function goneOrThrow(err) {
+  if (err?.code === 'not-found') return ROOM_GONE;
+  throw err;
+}
+
+/**
  * Open a room and put the host in it.
  *
  * NO PHOTO on the player entry, deliberately, and the same everywhere below.
@@ -168,6 +201,9 @@ export async function beginRound(code) {
    */
   const stale = await getDocs(entriesRef(code));
   await Promise.all(stale.docs.map(d => deleteDoc(d.ref)));
+  // A closed room resolves to ROOM_GONE rather than rejecting — see goneOrThrow.
+  // This one is called straight out of an onClick with nothing awaiting it, so
+  // a rejection here has nowhere to go but the unhandled-rejection handler.
   return updateDoc(roomRef(code), {
     phase: 'loading', status: 'playing', loaded: {}, startAt: null,
     // Both cleared here rather than in nextRound, so a round started from the
@@ -175,7 +211,7 @@ export async function beginRound(code) {
     // A stale `ready` would let the round after next start before anybody had
     // pressed anything.
     ready: {}, roundEndedAt: null,
-  });
+  }).catch(goneOrThrow);
 }
 
 /**
@@ -244,7 +280,9 @@ export async function nextRound(code, round) {
   // NOTHING IS DELETED HERE. This function's whole job is to move the room out
   // of the reveal; the old entries are cleared by beginRound, once nobody is
   // looking at them. See the note there.
-  await updateDoc(roomRef(code), {
+  // Same as beginRound: fired from an onClick, so a closed room must resolve
+  // rather than reject. See goneOrThrow.
+  return updateDoc(roomRef(code), {
     phase: 'lobby',
     status: 'waiting',
     round: (round || 1) + 1,
@@ -254,7 +292,7 @@ export async function nextRound(code, round) {
     ready: {},
     roundEndedAt: null,
     endedAt: deleteField(),
-  });
+  }).catch(goneOrThrow);
 }
 
 /** Host: close the room for everybody. */
@@ -283,9 +321,15 @@ export async function leaveRoom(code, uid, isHost) {
   // loaded barrier (which only ever waits on current players) but not for the
   // ready gate, which reads every current player's key — a departed player's
   // stale `true` is fine, a stale `false` would hold the room open forever.
+  //
+  // The getDoc above catches the room ALREADY being gone; goneOrThrow catches
+  // it going in the gap between the two, which is precisely the case of the
+  // host tapping Close it while somebody else taps Leave. Without it the caller
+  // — `await leaveRoom(…); navigate('/home')` — never reached the navigate, so
+  // the leaver stayed put and the app reported a fault at itself.
   return updateDoc(roomRef(code), {
     players,
     [`loaded.${uid}`]: deleteField(),
     [`ready.${uid}`]: deleteField(),
-  });
+  }).catch(goneOrThrow);
 }
