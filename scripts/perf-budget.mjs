@@ -116,6 +116,7 @@ if (report) {
 console.log(`entry js  ${fmt(jsBytes)} gzipped`);
 console.log(`entry css ${fmt(cssBytes)} gzipped`);
 console.log(`first load ${fmt(total)} — budget ${fmt(BUDGET_BYTES)}`);
+if (process.env.PERF_EXACT) console.log(`exact ${total} vs ${BUDGET_BYTES} (${total - BUDGET_BYTES})`);
 
 let failed = false;
 

@@ -31,6 +31,8 @@ const h = vi.hoisted(() => ({
   push: () => {},
   /** Whether the FIRST snapshot carries an unconfirmed local write. */
   pending: false,
+  /** When true the listener never fires — the document has not arrived yet. */
+  silent: false,
 }));
 
 vi.mock('../../firebase', () => ({
@@ -53,7 +55,10 @@ vi.mock('firebase/firestore', () => ({
       h.user = d;
       next({ exists: () => true, data: () => d, metadata: { hasPendingWrites: pending } });
     };
-    h.push(h.user, h.pending);
+    // `silent` models the real first moments of every app open: the listener is
+    // registered and nothing has come back yet. That window is where the card
+    // used to print "0 days logged".
+    if (!h.silent) h.push(h.user, h.pending);
     return () => {};
   },
   updateDoc: async (_r, data) => { h.writes.push(data); },
@@ -106,9 +111,10 @@ const justNow = { toMillis: () => Date.now() };
  * its own click; the summary it was asserting on had gone. Setting the state
  * explicitly makes each test say what it means.
  */
-const show = async (user, { folded = false, pending = false } = {}) => {
+const show = async (user, { folded = false, pending = false, silent = false } = {}) => {
   localStorage.setItem('tg.panel.challenges', folded ? '0' : '1');
   h.pending = pending;
+  h.silent = silent;
   h.user = user;
   render(<DailyChallenges />);
   // The day's three arrive through two chained awaits (fetchChallengeEdits →
@@ -122,6 +128,7 @@ beforeEach(() => {
   h.writes = [];
   h.opened = [];
   h.pending = false;
+  h.silent = false;
   document.body.innerHTML = '';
   localStorage.clear();
 });
@@ -313,11 +320,12 @@ describe('the counter only moves when the server says so', () => {
      * A snapshot with hasPendingWrites is exactly that write. The bar must not
      * move for it.
      */
-    await show({ lifeDays: 6, lifeDayAt: justNow, mythicDaysThrough: 0 }, { pending: true });
-    const row = rowFor('Mythic Loot Box');
-    expect(row, 'the ladders did not render at all').toBeTruthy();
-    expect(row.textContent, 'an unconfirmed write moved the progress bar')
-      .toContain('0 / 7 days');
+    await show({ lifeDays: 6, lifeDayAt: justNow, mythicDaysThrough: 0 });
+    await act(async () => {
+      h.push({ lifeDays: 7, lifeDayAt: null, mythicDaysThrough: 0 }, true);
+    });
+    expect(rowFor('Mythic Loot Box').textContent,
+      'an unconfirmed write moved the progress bar').toContain('6 / 7 days');
   });
 
   it('draws the same document once the server has confirmed it', async () => {
@@ -330,9 +338,45 @@ describe('the counter only moves when the server says so', () => {
   it('CATCHES UP WHEN THE WRITE IS ACKNOWLEDGED', async () => {
     // A credited day must still appear — just a beat later, when it is real.
     // Otherwise this fix trades a wrong number for a frozen one.
-    await show({ lifeDays: 6, lifeDayAt: justNow, mythicDaysThrough: 0 }, { pending: true });
+    await show({ lifeDays: 6, lifeDayAt: justNow, mythicDaysThrough: 0 });
+    await act(async () => { h.push({ lifeDays: 7, lifeDayAt: null, mythicDaysThrough: 0 }, true); });
     await act(async () => { h.push({ lifeDays: 7, lifeDayAt: justNow, mythicDaysThrough: 0 }); });
     expect(rowFor('Mythic Loot Box').textContent, 'a confirmed day never showed up')
       .toContain('7 / 7 days');
+  });
+
+  it('SHOWS NOTHING RATHER THAN ZERO BEFORE THE DOCUMENT ARRIVES', async () => {
+    /**
+     * THE ACTUAL BUG, and the one two earlier fixes walked straight past.
+     *
+     * `me` is null until the first snapshot lands and loginBoxProgress(null)
+     * answers "0 days" — so every app open printed "0 days logged" and
+     * "0 / 7 days" with total confidence, then snapped to the real numbers.
+     * Two screenshots a minute apart showed exactly that: 0/7 and 0/21 in one,
+     * 5/7 and 12/21 in the other. Opening the app repeatedly looked like the
+     * counter climbing, because every time it climbed from zero.
+     *
+     * Zero is a real value here — it is what a new player has — so it can
+     * never be allowed to stand in for "not known yet".
+     */
+    await show({ lifeDays: 12 }, { silent: true });
+    expect(text(), 'the card claimed zero days before it had loaded any')
+      .not.toContain('0 days logged');
+    expect(text(), 'a progress bar was drawn from a document that had not arrived')
+      .not.toContain('0 / 7 days');
+    // The LOADING ROW itself, not just the heading. Asserting on "Thanks for
+    // playing" alone passed with the row deleted — that string is in the
+    // header, which renders either way, so the check was decoration.
+    expect(text(), 'the section says nothing at all about why it is empty')
+      .toContain('Loading days');
+  });
+
+  it('STILL RENDERS WHEN THE FIRST SNAPSHOT CARRIES A PENDING WRITE', async () => {
+    // The other side of ignoring pending snapshots: a write still queued when
+    // the app opens must not leave the card stuck on "Loading days" until
+    // the connection comes back. Something stale beats something frozen.
+    await show({ lifeDays: 12, lifeDayAt: justNow, eternalDaysThrough: 0 }, { pending: true });
+    expect(text(), 'a queued write left the panel loading for ever')
+      .toContain('12 days logged');
   });
 });

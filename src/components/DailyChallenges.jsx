@@ -190,7 +190,12 @@ export default function DailyChallenges() {
          * claim there is a write the rules do allow, and the row going grey the
          * instant you tap it is the responsiveness that card was built for.
          */
-        if (!s.metadata?.hasPendingWrites) setMe(data);
+        // THE FIRST SNAPSHOT ALWAYS LANDS. Skipping pending ones outright means
+        // a write still queued when the app opens — offline, or a slow
+        // connection — leaves `me` null and the card stuck on "Loading your
+        // days" for as long as it takes to reconnect. Something stale beats
+        // something frozen; after that, only confirmed snapshots move it.
+        setMe(prev => (prev === null || !s.metadata?.hasPendingWrites ? data : prev));
       },
       () => {},
     );
@@ -557,15 +562,34 @@ export default function DailyChallenges() {
 
           Days, not a streak — nothing here ever goes backwards, which is why
           the bar has no "you lost it" state to draw. */}
+      {/* ── NOTHING IS DRAWN UNTIL THE DOCUMENT HAS ARRIVED ─────────────────
+          `me` is null until the first snapshot lands, and loginBoxProgress(null)
+          answers "0 days" — so the card confidently rendered "0 days logged"
+          and "0 / 7 days" on every single load, then snapped to the real
+          numbers a moment later.
+
+          That is what was reported, twice, as the counter going up each time
+          the app was opened. It was: from zero. Two screenshots a minute apart
+          showed 0/7 and 0/21 in one and 5/7 and 12/21 in the other, which is
+          the whole bug in one picture — and neither of the earlier fixes
+          touched it, because both were aimed at a write that turned out never
+          to have landed.
+
+          A progress bar toward a reward has no business guessing. Zero is a
+          real, meaningful value here — it is what a new player sees — so it
+          must never be used to mean "not known yet". */}
       {!guest && (
         <div className="dc-thanks">
           <div className="dc-thanks-head">
             <span className="dc-thanks-title">Thanks for playing</span>
-            <span className="dc-sub">
-              {ladders[0].days === 1 ? '1 day logged' : `${ladders[0].days} days logged`}
-            </span>
+            {me && (
+              <span className="dc-sub">
+                {ladders[0].days === 1 ? '1 day logged' : `${ladders[0].days} days logged`}
+              </span>
+            )}
           </div>
-          {ladders.map((l) => {
+          {!me && <div className="dc-guest"><LoadingDots label="Loading days" /></div>}
+          {me && ladders.map((l) => {
             const banked = freeBoxCount(state.freeBoxes, l.boxId);
             const pct = Math.round(100 * l.into / l.every);
             return (
