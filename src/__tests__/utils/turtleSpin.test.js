@@ -191,8 +191,14 @@ describe('a prize larger than the trip has left', () => {
     // The guess in the report, refuted. If this ever became true the wheel
     // would silently do nothing on exactly the trips a player most wants it on.
     const t = nearlyHome(HOURS(2));
-    expect(s.rushMs(t, 6), 'the prize was ignored for being too big').toBeGreaterThan(0);
-    expect(s.rushMs(t, 6)).toBe(HOURS(2));
+    // CALLED ONCE. rushMs reads the clock, so two calls are two different
+    // instants: this asserted 7200000 against a second reading taken a
+    // millisecond later and failed at 7199999, on nothing but timing. The
+    // fixture is already frozen at construction (see `at`) — this was the other
+    // half of the same lesson.
+    const rushed = s.rushMs(t, 6);
+    expect(rushed, 'the prize was ignored for being too big').toBeGreaterThan(0);
+    expect(rushed).toBe(HOURS(2));
   });
 
   it('LEAVES THE TRIP DUE, never negative', () => {

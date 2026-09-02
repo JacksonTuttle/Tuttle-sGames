@@ -25,6 +25,7 @@ import { challengeStateFrom, claimChallengeReward, freeBoxCount } from '../utils
 import { loginBoxProgress } from '../utils/economy/loginBoxes';
 import { fetchChallengeEdits, resolveDayChallenges } from '../utils/daily/challengeAdmin';
 import { logClientError } from '../utils/errorLog';
+import { CURRENT_VERSION } from '../utils/appVersion';
 import LoadingDots from './LoadingDots';
 import { challengeSummary } from '../utils/daily/challengeSummary';
 import Collapsible from './Collapsible';
@@ -680,8 +681,23 @@ export default function DailyChallenges() {
         // each time. This is what the card is actually deciding from.
         <details className="dc-debug">
           <summary>state</summary>
+          {/* ── THE LOGIN LADDER'S OWN STATE, AND THE BUILD IT IS RUNNING ────
+              Four rounds of "the counter went up again" were spent arguing
+              about a document nobody could see and a build nobody could name.
+              The two facts that would have ended it on the first message are
+              `lifeDayKey` — the day a credit last counted for, so "already
+              today?" is readable rather than inferred — and the version, since
+              a phone holding a stale bundle behaves exactly like a bug.
+
+              Admin-only, like the rest of this panel. */}
           <code>{JSON.stringify({
-            date,
+            v: CURRENT_VERSION,
+            today: date,
+            lifeDays: me?.lifeDays ?? null,
+            lifeDayKey: me?.lifeDayKey ?? null,
+            lifeDayAt: me?.lifeDayAt?.toMillis?.() ?? null,
+            mythicDaysThrough: me?.mythicDaysThrough ?? null,
+            eternalDaysThrough: me?.eternalDaysThrough ?? null,
             claimedIds: state.claimedIds || [],
             claimedTiers: state.claimed,
             freeBoxes: state.freeBoxes,
