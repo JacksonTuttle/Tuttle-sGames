@@ -70,6 +70,13 @@ const ItemPreview = lazy(() => import('./ItemPreview'));
 const LootBoxOpener = lazy(() => import('./LootBoxOpener'));
 
 /**
+ * Lazy for the same reason, and with a stronger one behind it: this card is on
+ * the home screen, so anything it imports statically is downloaded by every
+ * phone before anybody has tapped anything — and this renders for one account.
+ */
+const LoginDayRepair = lazy(() => import('./LoginDayRepair'));
+
+/**
  * ── THE LOOT TABLE IS FETCHED IN PARALLEL AT BOOT, NOT ON THE TAP ───────────
  *
  * lootBox.js pulls in the shop catalogue, the dark-matter items and the escrow
@@ -709,6 +716,11 @@ export default function DailyChallenges() {
             freeBoxes: state.freeBoxes,
             prog: state.prog,
           })}</code>
+          {/* The one thing the panel could show but not fix. See
+              LoginDayRepair — it only ever lowers the count. */}
+          <Suspense fallback={null}>
+            <LoginDayRepair uid={uid} current={me?.lifeDays} />
+          </Suspense>
         </details>
       )}
 

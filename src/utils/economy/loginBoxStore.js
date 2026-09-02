@@ -156,6 +156,49 @@ export async function creditLoginDay(uid, data) {
 }
 
 /**
+ * Correct a lifetime day count that is too high. ADMIN REPAIR, ONE DIRECTION.
+ *
+ * ── WHAT LEFT A WRONG NUMBER BEHIND ─────────────────────────────────────────
+ *
+ * `users/{uid}` carries `allow update: if isAdminEmail()`, an unconditional
+ * bypass taken before any validator runs. So while the 20-hour cooldown was the
+ * only thing standing between an app open and a credited day, seven opens in an
+ * afternoon really were seven days on the OWNER's account and really did pay a
+ * Mythic box. Every other player was bound by the cooldown the whole time,
+ * which is why exactly one account is wrong.
+ *
+ * The credit path is fixed - the calendar day is pinned before anything else
+ * runs, and a device latch sits in front of that - so the count cannot climb
+ * like that again. It does not un-count what already happened, and nothing else
+ * in the app can write `lifeDays` to a chosen value.
+ *
+ * ── WHY IT CANNOT RAISE THE COUNT ───────────────────────────────────────────
+ *
+ * A box is coins. `lifeDays` minus the ladder's watermark is what decides how
+ * many are owed, so a field that could be typed UPWARDS is a coin faucet with a
+ * text box in front of it - one fat-fingered zero on 22 would bank 200 days and
+ * hand over twenty-eight Mythic boxes. Refusing anything that is not strictly
+ * lower removes that entire class, and costs nothing: a correction of an
+ * over-count is a reduction by definition.
+ *
+ * ── AND WHY THE WATERMARKS ARE LEFT ALONE ───────────────────────────────────
+ *
+ * Deliberately, and it is the whole reason this is safe to do at all. Boxes
+ * already paid stay paid: `mythicDaysThrough` at 14 against a corrected count of
+ * 15 leaves `banked` at 1, so the next Mythic is six real days away. Dragging
+ * the watermark down to match would re-open boxes that have already been opened
+ * - which is the same faucet, taking the scenic route.
+ */
+export async function correctLoginDays(uid, days, current) {
+  if (!uid || isGuest()) return false;
+  const now = Math.max(0, Math.floor(Number(current) || 0));
+  const next = Math.floor(Number(days));
+  if (!Number.isFinite(next) || next < 0 || next >= now) return false;
+  await updateDoc(doc(db, 'users', uid), { lifeDays: next });
+  return true;
+}
+
+/**
  * Claim the next box that is owed, if one is.
  *
  * Returns the ladder that was paid, or null. One box per call on purpose: the
