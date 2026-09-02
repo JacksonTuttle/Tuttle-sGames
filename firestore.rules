@@ -10,7 +10,7 @@ service cloud.firestore {
      * with no verification check, and it was a one-line full takeover.
      *
      * Firebase puts `email` in the ID token the moment an account is
-     * REGISTERED — verifying it is never required for the claim to appear —
+     * REGISTERED - verifying it is never required for the claim to appear -
      * and Email/Password sign-up is enabled on this project. So anybody could
      * register admin@gmail.com, or (with multiple-accounts-per-email enabled)
      * the owner's own address, and inherit `allow write: if isAdminEmail()` on
@@ -63,10 +63,10 @@ service cloud.firestore {
               'wordHuntWins', 'wordHuntRunnerUps', 'wordHuntThirds', 'wordHuntPlacementsThrough',
               'tourPlacementsThrough',
               // The login ladders. On protectedUserFields so a fresh document
-              // cannot be seeded with 9,999 days logged — the hole the create
+              // cannot be seeded with 9,999 days logged - the hole the create
               // clause was widened to close, and this feature is exactly the
               // kind of counter it was closed for.
-              'lifeDays', 'lifeDayAt', 'mythicDaysThrough', 'eternalDaysThrough',
+              'lifeDays', 'lifeDayAt', 'lifeDayKey', 'mythicDaysThrough', 'eternalDaysThrough',
               'bjLastSettledRound', 'bjBustRound', 'bjBustPaid', 'crapsLastRollAt', 'rouletteLastSpinAt',
               'slotsLastSpinAt', 'dgLastHoleAwardAt', 'whFunLastAwardAt',
               'whFunDate', 'whFunEarnedToday', 'dgFunDate', 'dgFunEarnedToday',
@@ -103,7 +103,7 @@ service cloud.firestore {
               'mktRef', 'mktAt', 'gambDay', 'gambNet', 'plDay', 'plNet'];
     }
 
-    // Shop catalog prices — must match SHOP_ITEMS in src/utils/shop.js.
+    // Shop catalog prices - must match SHOP_ITEMS in src/utils/shop.js.
     // NOTE: add every new shop item here too, or its purchase is rejected.
     function carPrices() {
       return {
@@ -217,8 +217,8 @@ service cloud.firestore {
      *
      * This was ONE map of 214 entries and every write that reached a clause
      * needing a price built the whole thing. That is affordable exactly once.
-     * Adding the sell-back clause — which needs the same prices, to pay half of
-     * one — pushed the request past Firestore's 1000-expression budget and the
+     * Adding the sell-back clause - which needs the same prices, to pay half of
+     * one - pushed the request past Firestore's 1000-expression budget and the
      * emulator refused the sale in as many words.
      *
      * Splitting on the id prefix means a write only ever builds the slice it
@@ -227,7 +227,7 @@ service cloud.firestore {
      * and nothing had to be renamed to get it.
      *
      * A prefix with no branch here returns an EMPTY map, which refuses the
-     * write — the safe direction, and the one a new category will hit loudly
+     * write - the safe direction, and the one a new category will hit loudly
      * on its first purchase rather than quietly mispricing anything.
      *
      * This is also what unblocks a bigger shop. Adding sixty items to a
@@ -249,7 +249,7 @@ service cloud.firestore {
 
 
     /**
-     * THE ANIMALS' KIT, PRICED IN A MAP OF ITS OWN — and the split is not
+     * THE ANIMALS' KIT, PRICED IN A MAP OF ITS OWN - and the split is not
      * tidiness, it is Firestore's thousand-expression budget.
      *
      * A hundred entries added to shopItemPrices() put every purchase in the
@@ -258,13 +258,13 @@ service cloud.firestore {
      * the cost back where it was.
      *
      * Routing is by id, which is safe because every one of the hundred begins
-     * `tg_` or `tgr_` and nothing else in the catalogue does — a test holds the
+     * `tg_` or `tgr_` and nothing else in the catalogue does - a test holds the
      * two files to that, since a gear item named outside the pattern would fall
      * through to the other table, not be found, and be unbuyable.
      */
     function animalGearPrices() {
       return {
-        // -- The turtle's kit — see src/utils/animalGear.js --
+        // -- The turtle's kit - see src/utils/animalGear.js --
         'tg_hat_straw': 1600, 'tg_hat_deck': 2100, 'tg_hat_rag': 2600, 'tg_hat_shell': 4200,
         'tg_hat_tricorn': 5200, 'tg_hat_chef': 5800, 'tg_hat_drover': 6400, 'tg_hat_mariner': 15000,
         'tg_hat_raider': 18000, 'tg_hat_prop': 22000, 'tg_hat_archmage': 34000, 'tg_hat_coral': 60000,
@@ -304,7 +304,7 @@ service cloud.firestore {
     // Every per-player score doc is keyed `{period}_{uid}`, but validating
     // only the `uid` FIELD let anyone write to somebody else's key: pass your
     // own uid in the body and target `2026-08-07_<victim>` and their score is
-    // overwritten — erasing them from the day's leaderboard, which decides
+    // overwritten - erasing them from the day's leaderboard, which decides
     // real coin payouts. It also allowed spraying unlimited extra rows
     // (`2026-08-07_anything`) to flood a board. Binding the key to the writer
     // closes both: one row per player per period, and only your own.
@@ -316,7 +316,7 @@ service cloud.firestore {
     //
     // Several documents in this app carry a `YYYY-MM-DD` stamp that gates how
     // often something may happen. Where the writer supplies BOTH the stamp and
-    // the thing it gates, the gate is worth nothing — that is exactly how the
+    // the thing it gates, the gate is worth nothing - that is exactly how the
     // tiger and AI-raid daily caps were resettable, and how the shared slots
     // pot could be pumped to its ceiling in a single write.
     //
@@ -327,7 +327,7 @@ service cloud.firestore {
     // CHICAGO-local date (todayDateStr) and rules only have UTC. Chicago is
     // five or six hours behind, so a stamp written in the Chicago evening
     // legitimately carries yesterday's UTC date. Accepting only the UTC one
-    // would refuse every write made after 6pm Central — which is most of them,
+    // would refuse every write made after 6pm Central - which is most of them,
     // in this house.
     function twoDigit(n) { return n < 10 ? '0' + string(n) : string(n); }
     function dayStr(t) {
@@ -341,7 +341,7 @@ service cloud.firestore {
     // Unique tags can be sold back for a flat fee, releasing the claim doc.
     // Must stay in sync with UNIQUE_TAG_IDS in src/utils/shop.js.
     function tagResellPrice() { return 10000; }
-    // Player-written 1-of-1 tags — must match CUSTOM_TAG_PRICE in
+    // Player-written 1-of-1 tags - must match CUSTOM_TAG_PRICE in
     // src/utils/customTag.js.
     function customTagPrice() { return 50000; }
     function customTagResellPrice() { return 25000; }
@@ -357,27 +357,27 @@ service cloud.firestore {
     // `after.diff(before).affectedKeys().hasOnly([...])` guard, AND every one
     // of them lived behind its own separate top-level `allow update`
     // statement. Firestore evaluates `allow` statements in order until one
-    // returns true, and — critically — `diff()`/`affectedKeys()` are not
+    // returns true, and - critically - `diff()`/`affectedKeys()` are not
     // free: with ~18 separate statements each re-running that computation
     // from scratch, a write that only matches a clause near the bottom of
     // the list (e.g. a shop purchase) had to pay for every earlier clause's
     // full diff+guard first. As more games/features were added over time,
     // that cumulative cost quietly crossed Firestore's hard 1000-expression-
     // per-request budget, and EVERY write to ANY user doc started failing
-    // with permission-denied — including the admin bypass at the very
+    // with permission-denied - including the admin bypass at the very
     // bottom, which never got a chance to evaluate.
     //
     // Fix: `affected` (the changed top-level field-name set) is computed
     // ONCE in isValidUsersSelfUpdate() below and threaded into each
     // validator as a parameter, instead of every function re-deriving it.
     // The individual functions below assume their `affected` matches their
-    // own field set already — that's enforced by the caller, not repeated
+    // own field set already - that's enforced by the caller, not repeated
     // here.
 
     // Exactly one item left the inventory, and it was a unique tag. Uses
     // removeAll rather than enumerating every tag id in an OR-chain, so
     // adding tags to the catalog costs nothing at evaluation time (the
-    // old chain grew one comparison per tag — see the budget note below).
+    // old chain grew one comparison per tag - see the budget note below).
     function isValidTagResell(before, after) {
       let oldInv = before.get('inventory', []);
       let newInv = after.get('inventory', []);
@@ -406,7 +406,7 @@ service cloud.firestore {
     // TAGS ARE EXCLUDED and that is not tidiness. A unique tag is 1-of-1 and
     // its ownership lives in a claim document that the tag-resell path releases
     // on the way out; selling one through here would take the coins, drop the
-    // item, and leave the claim standing — so nobody else could ever buy that
+    // item, and leave the claim standing - so nobody else could ever buy that
     // tag again. Custom tags are excluded for free, because the text somebody
     // typed is not in the catalogue and so is not in the price table.
     //
@@ -418,7 +418,7 @@ service cloud.firestore {
       let newInv = after.get('inventory', []);
       let removed = oldInv.removeAll(newInv);
       let sold = removed.size() == 1 ? removed[0] : '';
-      // Bound ONCE — see the note on isValidShopPurchase. The catalogue map is
+      // Bound ONCE - see the note on isValidShopPurchase. The catalogue map is
       // ~90 entries and building it twice is not affordable.
       let prices = priceTableFor(sold);
       let oldEquipped = before.get('equipped', {});
@@ -429,12 +429,12 @@ service cloud.firestore {
       // `removed.size() == 1`, and sabotage showed BOTH were dead: deleting
       // either failed nothing. `sold` is bound to '' unless exactly one id was
       // removed, and '' is not in the price table, so a write that removes two
-      // items — or none — is already refused by `sold in prices` below.
+      // items - or none - is already refused by `sold in prices` below.
       //
       // They are gone rather than kept as documentation because this rule is
       // the one that blew the 1000-expression budget outright while it was
       // being written. A clause that cannot fail is not free here; it is
-      // charged to whatever runs after it. Do not add them back — the tests
+      // charged to whatever runs after it. Do not add them back - the tests
       // that look like they need them pass without them, which is the point.
       return oldInv.hasAll(newInv)
         && !(sold in tagIds())
@@ -442,22 +442,22 @@ service cloud.firestore {
         && after.get('coins', 0) == before.get('coins', 100) + prices[sold] / 2
         // AN ITEM YOU SOLD CANNOT STILL BE ON YOUR HEAD. Selling the frame you
         // are wearing has to clear the slot in the same write, or the profile
-        // renders a cosmetic the player no longer owns — and equipSlotOk would
+        // renders a cosmetic the player no longer owns - and equipSlotOk would
         // then refuse every later change to that slot.
         && newEquipped.diff(oldEquipped).affectedKeys().size() <= 1
         && !(sold in newEquipped.values());
     }
 
     // Selling a custom tag back: same shape as isValidTagResell, but the id is
-    // matched by pattern rather than against a fixed list — a custom tag's id
+    // matched by pattern rather than against a fixed list - a custom tag's id
     // is the text somebody typed, so there is no list to be in.
     //
     // The claim doc is released by the delete rule on customTags, which
     // refuses unless the item is gone from the seller's inventory afterwards.
     // That is the direction that matters: freeing the text while still
-    // wearing the badge would put two players in one tag. The reverse — a
+    // wearing the badge would put two players in one tag. The reverse - a
     // hand-crafted write that drops the item and takes the coins WITHOUT
-    // deleting the claim — is possible and deliberately not chased: it costs
+    // deleting the claim - is possible and deliberately not chased: it costs
     // the writer their tag for the same money and only burns their own text.
     function isValidCustomTagResell(before, after) {
       let oldInv = before.get('inventory', []);
@@ -475,7 +475,7 @@ service cloud.firestore {
     }
 
     // Spending a retry token drops exactly that one item from inventory and
-    // stamps the matching date field — no coins move (already paid for it
+    // stamps the matching date field - no coins move (already paid for it
     // at purchase). The date field must actually CHANGE (blocks re-using a
     // re-bought token the same day), same anti-replay trick as the bonus.
     function isValidRetryUse(before, after, itemId, dateField) {
@@ -493,7 +493,7 @@ service cloud.firestore {
       let oldInv = before.get('inventory', []);
       let newInv = after.get('inventory', []);
       let bought = newInv[newInv.size() - 1];
-      // Bound ONCE — the catalog map is ~90 entries and building it costs
+      // Bound ONCE - the catalog map is ~90 entries and building it costs
       // real evaluation budget, so calling shopItemPrices() twice (once to
       // test membership, once to read the price) is not affordable.
       let prices = priceTableFor(bought);
@@ -517,12 +517,12 @@ service cloud.firestore {
     // It costs a document read, on a write a player makes at most rarely.
     //
     // Nothing is added to `inventory` here on purpose. An unapproved tag must
-    // not be equippable, and equipSlotOk already refuses anything not owned —
+    // not be equippable, and equipSlotOk already refuses anything not owned -
     // so the approval, which is the write that grants ownership, is the only
     // thing that can put the tag on a name.
     function customTagClaimOk(slug) {
       // Bound in its own function so the document read only ever happens
-      // after the cheap shape checks below have passed — a getAfter() on a
+      // after the cheap shape checks below have passed - a getAfter() on a
       // path built from an empty or malformed slug is an error, not a false.
       let claim = getAfter(/databases/$(database)/documents/customTags/$(slug)).data;
       return claim.ownerUid == request.auth.uid
@@ -537,12 +537,12 @@ service cloud.firestore {
         && slug.matches('^[a-z0-9]+$')
         && after.get('coins', 0) == before.get('coins', 100) - customTagPrice()
         && customTagClaimOk(slug)
-        // Same one-tag rule as a catalogue tag — see isValidShopPurchase.
+        // Same one-tag rule as a catalogue tag - see isValidShopPurchase.
         && !before.get('inventory', []).hasAny(tagIds());
     }
 
     // Equipping is free, but every equipped slot must hold an OWNED item (or
-    // null) — no wearing cosmetics you never bought.
+    // null) - no wearing cosmetics you never bought.
     function equipSlotOk(after, inv, slot) {
       let v = after.get(['equipped', slot], null);
       return v == null || v in inv;
@@ -558,7 +558,7 @@ service cloud.firestore {
         && equipSlotOk(after, inv, 'profileBanner')
         && equipSlotOk(after, inv, 'tag')
         && equipSlotOk(after, inv, 'wordBoard')
-        // The turtle's and the tiger's kit — four slots each, so a shotgun and
+        // The turtle's and the tiger's kit - four slots each, so a shotgun and
         // a top hat are not alternatives. Same clause as every slot above:
         // null, or something the inventory actually holds.
         && equipSlotOk(after, inv, 'turtleHat')
@@ -572,20 +572,20 @@ service cloud.firestore {
     }
 
     // Daily bonus: coins must move by exactly the streak's payout and the
-    // bonus date must actually advance — closes both the read-then-write race
+    // bonus date must actually advance - closes both the read-then-write race
     // (Firestore re-validates against the true committed doc, not a stale
     // client read) and the "just setDoc coins:999999 / lastBonusDate:null"
     // direct exploit.
     //
     // The streak itself is self-reported (a gap resets it, consecutive days
-    // extend it — same trust model as every other self-reported date field
+    // extend it - same trust model as every other self-reported date field
     // here), but it's bounded to move by at most 1 per claim: either reset to
     // 1 or exactly prevStreak + 1, never an arbitrary jump. So the fastest
     // anyone can climb this ladder is one rung per calendar day, whatever the
-    // client claims — reaching the 25,000 rung takes nine real days.
+    // client claims - reaching the 25,000 rung takes nine real days.
     //
     // The payout must then match that streak exactly. It DOUBLES per day, and
-    // there is no pow() here, so it's a table — which is just as well, since
+    // there is no pow() here, so it's a table - which is just as well, since
     // the table is also where the cap lives. A streak past the table's end
     // reads the last rung, so the ladder flattens instead of overflowing.
     function dailyBonusFor(streak) {
@@ -603,7 +603,7 @@ service cloud.firestore {
 
     // Win streak only ever increments by 1 or resets to 0; longest streak only
     // ever tracks the max seen. A win may also credit AI_WIN_COINS(60) or
-    // HUMAN_WIN_COINS(400) (see recordGameResult) — the coin write MUST stamp
+    // HUMAN_WIN_COINS(400) (see recordGameResult) - the coin write MUST stamp
     // lastWinAt to the server's OWN commit time (unforgeable, unlike a
     // client-chosen value) and that time must be >60s past the previous
     // stamped win, throttling how fast a client can farm wins by calling this
@@ -625,11 +625,11 @@ service cloud.firestore {
 
     // Shared shape for every "N unsettled days of placements caught up in one
     // write" function (Daily Golf, Weekly Golf, Daily Racer, Daily Word Hunt)
-    // — same win/2nd/3rd bump + exact-payout-match + watermark-must-advance
+    // - same win/2nd/3rd bump + exact-payout-match + watermark-must-advance
     // invariants, just parameterized by field names/payout/window so the
     // logic (and its cost) exists once instead of four times over.
     // `fields` is [winField, secondField, thirdField], `payouts` is the
-    // matching [winCoins, secondCoins, thirdCoins] — grouped into lists
+    // matching [winCoins, secondCoins, thirdCoins] - grouped into lists
     // instead of 6 separate params since rules functions cap out at 7 args.
     // -- THE WATERMARK, AND WHY "IT MUST ADVANCE" WAS NOT A BOUND -------------
     //
@@ -642,8 +642,8 @@ service cloud.firestore {
     // said what kind of string. "2026-08-23a" is greater than "2026-08-23".
     // So was "2026-08-23aa", and so on for as long as anybody cared to keep
     // typing: the SAME day's prize, paid again on every write, without limit
-    // and without a single one of them looking odd. Five watermarks — daily
-    // golf, weekly golf, the racer, Word Hunt and the tournament — and one
+    // and without a single one of them looking odd. Five watermarks - daily
+    // golf, weekly golf, the racer, Word Hunt and the tournament - and one
     // line of shape checking between all of them and unlimited coins.
     //
     // WHAT IT IS NOW. The mark must be a real calendar date and must not be
@@ -654,7 +654,7 @@ service cloud.firestore {
     //
     // Compared with `<=` today rather than `<` on purpose. The client stamps a
     // CHICAGO date and this rule has UTC, which is never behind it, so a
-    // legitimate mark can never exceed today-UTC — but the settle lives inside
+    // legitimate mark can never exceed today-UTC - but the settle lives inside
     // a `catch` that returns null, so being one day too strict would mean
     // players quietly not being paid, with nothing on any screen. The extra
     // day costs nothing: it is still one date.
@@ -662,7 +662,7 @@ service cloud.firestore {
     // WHAT IS LEFT, STATED PLAINLY. This bounds the SHAPE, not the rate. A
     // determined attacker can still walk a watermark forward one real day at a
     // time, claiming up to `maxCatchup` placements per step. That is why the
-    // ledger below exists — the shape check makes the walk finite, and the
+    // ledger below exists - the shape check makes the walk finite, and the
     // daily ceiling makes it slow enough to notice and small enough to undo.
     function placementMarkOk(before, after, throughF) {
       return after.get(throughF, '') > before.get(throughF, '')
@@ -679,7 +679,7 @@ service cloud.firestore {
     //
     // Shared across all five placement paths, because they are all the same
     // pot of money to a player and splitting it would just be five ceilings to
-    // climb instead of one. `gambDay()` is reused rather than copied — it is
+    // climb instead of one. `gambDay()` is reused rather than copied - it is
     // already the UTC day derived from request.time, and the point of both is
     // that the writer cannot choose when the day turns over.
     //
@@ -728,18 +728,18 @@ service cloud.firestore {
         (newCoins == 0 && oldCoins + t.seats[i].lastNetChange <= 0)
       );
     }
-    // NOTE: this function's get() runs the instant it's called — `let`
-    // bindings evaluate eagerly, they don't short-circuit — so its
+    // NOTE: this function's get() runs the instant it's called - `let`
+    // bindings evaluate eagerly, they don't short-circuit - so its
     // affectedKeys() precondition lives in the `allow update` clause below,
     // BEFORE this function is invoked, not inside it. Every write to
     // users/{uid} tries every allow clause in the doc, so if the get() ran
     // unconditionally here it would fire on every unrelated write (a shop
     // purchase, a bonus claim, etc.) and burn through Firestore's 1000
-    // -expression-per-request budget — which is exactly what broke every
+    // -expression-per-request budget - which is exactly what broke every
     // purchase/claim/roll app-wide once blackjackTables/main grew large
     // enough for two unconditional reads of it (this + isValidBustSettlement)
     // to tip the total over the limit.
-    // SECURITY NOTE — why the payout is bounded as well as matched.
+    // SECURITY NOTE - why the payout is bounded as well as matched.
     //
     // This rule authorises a coin credit by comparing it against
     // seats[i].lastNetChange in blackjackTables/main. That document is
@@ -755,22 +755,22 @@ service cloud.firestore {
     // best per-coin payout at this table is the 21+3 suited-trips side bet
     // at 100:1, padded for headroom. A forged payout can now at most swing a
     // balance by that much in one round instead of minting any number at
-    // will, and — since `bal` is the TARGET's balance — nobody can inflate
+    // will, and - since `bal` is the TARGET's balance - nobody can inflate
     // (or drain beyond zero) somebody else's account either.
     function isValidBlackjackSettlement(uid, before, after) {
       let t = get(/databases/$(database)/documents/blackjackTables/main).data;
       let oldCoins = before.get('coins', 100);
       let newCoins = after.get('coins', 0);
       let round = after.get('bjLastSettledRound', -1);
-      // A BUSTED HAND WAS ALREADY PAID FOR, the instant it busted — see
+      // A BUSTED HAND WAS ALREADY PAID FOR, the instant it busted - see
       // isValidBustSettlement and settleBustedHand. `lastNetChange` still
       // carries that hand's full -bet, so the settlement adds the already-taken
       // amount back and the two cancel.
       //
       // Leaving this term out is what wedged the table. The rule refused the
       // one arithmetic the client can actually produce, the payout transaction
-      // threw, and the client — which treats a failed tick as ordinary
-      // contention — retried it every second forever. The table never left
+      // threw, and the client - which treats a failed tick as ordinary
+      // contention - retried it every second forever. The table never left
       // 'payout', and since only startBettingPhase honours `leavingAfterRound`,
       // nobody could stand up either.
       //
@@ -786,7 +786,7 @@ service cloud.firestore {
         && dCoins <= base * 120 + 5000
         // -- A STRANGER MAY PAY YOU. A STRANGER MAY NOT TAKE FROM YOU. -------
         //
-        // This clause cannot demand a self-write — the table is host-less, so
+        // This clause cannot demand a self-write - the table is host-less, so
         // whoever ticks settles every seat. It used to demand nothing else
         // either, and the table it checks the payout against is written by
         // clients too. So ANY signed-in person could write a table holding a
@@ -798,10 +798,10 @@ service cloud.firestore {
         // The cost is that a player who loses a hand WITHOUT busting and
         // closes the app before the payout phase escapes that loss, because
         // only they can now apply it. The window is a few seconds, and a
-        // busted hand — the common way to lose — is already taken the instant
+        // busted hand - the common way to lose - is already taken the instant
         // it busts (isValidBustSettlement). Much the smaller hole.
         //
-        // Measured on the REAL balance movement, not on `dCoins` — `dCoins`
+        // Measured on the REAL balance movement, not on `dCoins` - `dCoins`
         // is taken against `base`, which has an already-deducted bust added
         // back into it, so a busted round reads as -bet on a write that moves
         // no coins at all. Gating on that would refuse the ordinary write the
@@ -815,12 +815,12 @@ service cloud.firestore {
         // again. 100 coins became twenty-one billion in four writes, and the
         // table those writes are checked against is one the attacker writes
         // too. This is the exact failure the note above gambleLedgerOk
-        // describes for Craps, Roulette and Slots — the daily ledger was
+        // describes for Craps, Roulette and Slots - the daily ledger was
         // built for it, and Blackjack was simply never put on it.
         //
         // THE LEDGER TAKES THE REAL BALANCE MOVEMENT, NOT `dCoins`. `dCoins`
         // is measured against `base`, which has the already-deducted bust
-        // added back into it — a notional figure, not what the balance
+        // added back into it - a notional figure, not what the balance
         // actually does. Feeding that to the ledger would record a busted
         // round's loss twice: once when the bust was taken and again here, on
         // a write that moves no coins at all.
@@ -836,8 +836,8 @@ service cloud.firestore {
     // Blackjack instant-bust settlement: a busted hand is a certain loss the
     // moment it happens (unlike a win/push, which still depends on the
     // dealer's play), so the busting player can deduct it from their own
-    // balance right away instead of waiting for the whole round — every
-    // other seat's turns, then the dealer's play — to reach the shared
+    // balance right away instead of waiting for the whole round - every
+    // other seat's turns, then the dealer's play - to reach the shared
     // table's payout phase. bjBustPaid is the running total already
     // deducted this round (bjBustRound scopes it to the current round, and
     // is re-checked against the table's own roundNumber so a stale claim
@@ -846,7 +846,7 @@ service cloud.firestore {
     // can never claim more than they truly owe. Blocked once the whole
     // round has already been paid out (bjLastSettledRound == round) so a
     // late-arriving claim can't double-charge on top of the full
-    // settlement, which itself adds bjBustPaid back in — see tick()'s
+    // settlement, which itself adds bjBustPaid back in - see tick()'s
     // payout branch in BlackjackTable.jsx.
     function bjBustOwed(t, i, uid) {
       let seat = t.seats[i];
@@ -855,7 +855,7 @@ service cloud.firestore {
       let h1 = hands.size() > 1 && hands[1].status == 'bust' ? hands[1].bet : 0;
       return seat.uid == uid ? h0 + h1 : -1;
     }
-    // Same eager-get() note as isValidBlackjackSettlement above — its
+    // Same eager-get() note as isValidBlackjackSettlement above - its
     // affectedKeys() guard lives in the allow clause, not in here.
     function isValidBustSettlement(uid, before, after) {
       let t = get(/databases/$(database)/documents/blackjackTables/main).data;
@@ -887,15 +887,15 @@ service cloud.firestore {
     // Each game's best per-dollar payout sets its multiplier: Craps' Any
     // Craps pays a clean 7:1 (padded to 10x), Roulette's Straight-Up pays
     // 35:1 (padded to 40x), and Slots hard-caps any spin's total payout at
-    // 500x the bet. There's no fixed max-bet in any of these — total at
+    // 500x the bet. There's no fixed max-bet in any of these - total at
     // risk is capped only by the player's own balance (enforced
-    // client-side) — so the bound scales off the PRE-roll balance instead
+    // client-side) - so the bound scales off the PRE-roll balance instead
     // of a flat number, plus a flat floor so small balances aren't
     // over-constrained. A loss can never exceed what was at risk, which can
     // never exceed the balance itself.
     // The UTC day, as one number, derived from server time. The point is that
     // it CANNOT be chosen by the client: a ledger the writer can reset is not
-    // a ledger. Deliberately UTC rather than Central — this is an abuse bound,
+    // a ledger. Deliberately UTC rather than Central - this is an abuse bound,
     // not a daily bonus, so it does not need to agree with the player's idea
     // of midnight, it only needs to advance exactly once every 24 hours.
     function gambDay() {
@@ -908,7 +908,7 @@ service cloud.firestore {
     // of pure gains climbs.
     //
     // THIS is the bound that matters. A per-write limit scaled to the player's
-    // own balance — which is what used to be here alone — bounds one write and
+    // own balance - which is what used to be here alone - bounds one write and
     // nothing else: each win raises the balance, so the next allowed win is
     // larger again. At the slots multiplier that took 100 coins past a billion
     // in three writes. A daily ceiling cannot be compounded past, however many
@@ -927,7 +927,7 @@ service cloud.firestore {
     function dailyGamblingCap() { return 1000000; }
 
     // `mult` bounds a win against what was plausibly at stake; `maxWin` is the
-    // hard ceiling for a single settlement of this game — for slots that is
+    // hard ceiling for a single settlement of this game - for slots that is
     // exactly MAX_WIN_MULT (500) x the largest bet the machine offers (500),
     // so no legitimate spin is refused and nothing beyond one is admitted.
     function isValidGamblingRoll(before, after, atField, mult, maxWin) {
@@ -945,7 +945,7 @@ service cloud.firestore {
 
     // Daily/Weekly Golf hole-result coin award: a fixed per-hole reward for
     // Par or better (20/45/90/150 coins), not a wager, so a flat bound is
-    // right here instead of the gambling games' balance-scaled one — same
+    // right here instead of the gambling games' balance-scaled one - same
     // unforgeable-server-timestamp rate limit as the others.
     //
     // The cap must match MAX_HOLE_COINS in dailyGolf/utils/scoring.js: too
@@ -965,14 +965,14 @@ service cloud.firestore {
         && cooledDown;
     }
 
-    // PLAY FOR FUN — the same hole award plus a running daily total.
+    // PLAY FOR FUN - the same hole award plus a running daily total.
     //
     // Exactly the shape of isValidWordHuntFunAward, for exactly the same
     // reason: a for-fun round can be replayed forever, so the cooldown above
     // bounds it at a RATE rather than an amount. The running total is what
     // turns that rate into GOLF_FUN_DAILY_COIN_CAP (5,000) a day, and it is
-    // carried in the write itself — `dgFunEarnedToday` must land on exactly
-    // the old total plus this payout — so the sum is checked here rather than
+    // carried in the write itself - `dgFunEarnedToday` must land on exactly
+    // the old total plus this payout - so the sum is checked here rather than
     // the client being trusted to have stopped.
     //
     // It reuses `dgLastHoleAwardAt` rather than minting a second timestamp:
@@ -1008,8 +1008,8 @@ service cloud.firestore {
         && dCoins * 3600000 <= elapsedMs * 3628;
     }
 
-    // A QUEST HAUL. Not time-scaled like the trickle — a haul is a lump sum
-    // the quest earned over hours — so it is bounded by the dearest tier at
+    // A QUEST HAUL. Not time-scaled like the trickle - a haul is a lump sum
+    // the quest earned over hours - so it is bounded by the dearest tier at
     // full Fortune, and rate-limited to one claim per 80 minutes, which is the
     // shortest a quest can possibly be for the fastest turtle.
     function isValidTurtleQuest(before, after) {
@@ -1022,7 +1022,7 @@ service cloud.firestore {
     }
 
     // BUYING A RANK. Coins may only go DOWN, so this one needs no cooldown at
-    // all — the worst a forged one can do is cost the forger money.
+    // all - the worst a forged one can do is cost the forger money.
     function isValidTurtleUpgrade(before, after) {
       let dCoins = after.get('coins', 100) - before.get('coins', 100);
       return request.time == after.get('ttUpgradeAt', timestamp.date(1970, 1, 1))
@@ -1034,8 +1034,8 @@ service cloud.firestore {
     // that needs a ceiling of its own: the dearest tier at full Fortune, six
     // times over, is 450,000 in a single tap.
     //
-    // Rate-limited far harder than an ordinary quest claim — six hours rather
-    // than eighty minutes — because that is what bounds a forged one. Captures
+    // Rate-limited far harder than an ordinary quest claim - six hours rather
+    // than eighty minutes - because that is what bounds a forged one. Captures
     // are uncommon by design (four to thirty percent of quests, depending on
     // Shell) and a quest is at least eighty minutes, so no honest player comes
     // near this limit; a forger repeating it is held to four a day.
@@ -1049,12 +1049,12 @@ service cloud.firestore {
     }
 
     /**
-     * THE GRAND ROADS — 36, 48 and 72 hours, and the biggest ceiling in the game.
+     * THE GRAND ROADS - 36, 48 and 72 hours, and the biggest ceiling in the game.
      *
      * WHY THEY ARE NOT JUST BIGGER QUESTS. A rule sees a coin write, not a
      * road; it cannot tell a three-day haul from a two-hour one. So folding
      * these into isValidTurtleQuest would have meant raising THAT ceiling from
-     * 197,250 to 2,367,000 — and that is the ceiling a forger can claim every
+     * 197,250 to 2,367,000 - and that is the ceiling a forger can claim every
      * eighty minutes. Twelve times more, eighteen times a day, for every
      * account in the game, bought in exchange for a road most players walk once
      * a week. The whole point of a separate stamp is that the big number gets a
@@ -1068,8 +1068,8 @@ service cloud.firestore {
      * would halve this), and they cannot be started while another is running.
      *
      * ONE CEILING FOR BOTH THE HAUL AND THE RESCUE. A grand quest pays exactly
-     * once — either he came home with it or he was taken and picked his way out
-     * — so a second clause would buy nothing and cost expressions in a file
+     * once - either he came home with it or he was taken and picked his way out
+     * - so a second clause would buy nothing and cost expressions in a file
      * that has already been over its budget once. The number is the rescue,
      * which is the larger of the two.
      *
@@ -1087,14 +1087,14 @@ service cloud.firestore {
         && dCoins <= 2611800;
     }
 
-    // A BATTLE, SETTLED — the one turtle clause that moves coins in BOTH
+    // A BATTLE, SETTLED - the one turtle clause that moves coins in BOTH
     // directions, because a robbery has two sides and only one of them can
     // write to each balance.
     //
     // The debit needs no cooldown and no proof: coins going DOWN can only ever
     // cost the writer, exactly as with buying a rank. The credit is the half
     // that matters, and it is held to the same 75,000 the dearest quest is
-    // worth, on the same 80-minute clock — because a battle requires a quest,
+    // worth, on the same 80-minute clock - because a battle requires a quest,
     // and a quest cannot be shorter than that even for the fastest turtle.
     //
     // Being honest about what this does NOT do: no rule can tie this credit to
@@ -1115,7 +1115,7 @@ service cloud.firestore {
     }
 
     /**
-     * TURTLE WARFARE — COLLECTING YOUR OWN TREASURY.
+     * TURTLE WARFARE - COLLECTING YOUR OWN TREASURY.
      *
      * The one true faucet in that game, and so the one bounded by TIME rather
      * than by a flat ceiling. Four maxed mines make 1,280 an hour, so a
@@ -1143,7 +1143,7 @@ service cloud.firestore {
      *
      * This is the one genuinely forgeable number in Turtle Warfare. The battle
      * runs on the raider's phone, nothing witnesses it, and no rule can tell a
-     * flattened base from a claim typed into a console — the same position the
+     * flattened base from a claim typed into a console - the same position the
      * tiger is in, and unfixable for the same reason.
      *
      * So it is bounded twice and kept small. HALF of the fullest possible
@@ -1152,7 +1152,7 @@ service cloud.firestore {
      * hour than from a game that has been shipping for months.
      *
      * The cooldown is five minutes rather than hours because an honest raider
-     * really does raid several times an evening — a raid is two minutes long —
+     * really does raid several times an evening - a raid is two minutes long -
      * and a bound that refuses ordinary play is a bound that gets removed.
      */
     function isValidWarfareRaid(before, after) {
@@ -1178,7 +1178,7 @@ service cloud.firestore {
      * thousand an hour.
      *
      * A raid on a generated base by somebody who has not moved is still a raid
-     * the server cannot referee — see the note on isValidWarfareRaid. What is
+     * the server cannot referee - see the note on isValidWarfareRaid. What is
      * bounded is the money, and here it is bounded twice.
      */
     /**
@@ -1186,8 +1186,8 @@ service cloud.firestore {
      *
      * Read off the STAMP OF THE LAST CLAIM, never off a day string the writer
      * supplied. Both daily caps that use this used to compare the client's own
-     * `before` and `after` day fields — which the writer controls on both
-     * sides — so shipping a fresh day string with every claim reset the running
+     * `before` and `after` day fields - which the writer controls on both
+     * sides - so shipping a fresh day string with every claim reset the running
      * total to zero and the cap never bound anything. The tiger's 75,000 a day
      * became 50 coins a second forever; the AI raid's 12,000 became 3,750 a
      * minute.
@@ -1197,7 +1197,7 @@ service cloud.firestore {
      * `before` is a time the SERVER put there on the previous write.
      *
      * The day is UTC on both sides of the comparison, so it cannot drift the
-     * way a client's local date string does — the client's day is
+     * way a client's local date string does - the client's day is
      * America/Chicago and would have disagreed with the server's for six hours
      * out of every twenty-four.
      */
@@ -1215,26 +1215,26 @@ service cloud.firestore {
      * cannot drift.
      *
      * The challenge rollover is not that. It is about `chDate`, which is the
-     * CENTRAL day — todayDateStr() asks for America/Chicago — so asking "was the
+     * CENTRAL day - todayDateStr() asks for America/Chicago - so asking "was the
      * last claim today?" in UTC asks about a different day for five hours out of
      * every twenty-four, and gets it wrong in both directions:
      *
-     *   · A claim after 7pm Central carries a stamp that is ALREADY TOMORROW in
+     *   - A claim after 7pm Central carries a stamp that is ALREADY TOMORROW in
      *     UTC. Next Central morning the two UTC days match, the guard says "you
      *     already claimed today", and the rollover that clears yesterday's
-     *     counters is refused — so the challenge card is stuck on yesterday and
+     *     counters is refused - so the challenge card is stuck on yesterday and
      *     the boxes cannot be claimed at all. Reported as exactly that: the
      *     daily boxes could not be opened in the morning.
      *
-     *   · The other way, a claim at 6pm Central and a rollover at 8pm Central
-     *     were different UTC days, so the guard waved through a fresh day —
+     *   - The other way, a claim at 6pm Central and a rollover at 8pm Central
+     *     were different UTC days, so the guard waved through a fresh day -
      *     three more free boxes, roughly five hours early, every night.
      *
      * FIVE HOURS AND NOT SIX, DELIBERATELY. Chicago is UTC-5 in summer and UTC-6
      * in winter, and rules have no timezone conversion, so one number has to
      * serve. Five is exact in summer and rolls the computed day up to an hour
      * EARLY in winter; six would be exact in winter and up to an hour LATE in
-     * summer. Late is the one that cannot be allowed — a day that arrives late
+     * summer. Late is the one that cannot be allowed - a day that arrives late
      * refuses a legitimate rollover, which is the bug being fixed here, and it
      * would reappear every summer night between midnight and 1am. Early only
      * ever releases the guard sooner, and what it releases is still bounded by
@@ -1262,11 +1262,11 @@ service cloud.firestore {
     }
 
     // BUILDING, AND TROOPS, AND THE CAMP. Coins may only go DOWN, so like every
-    // other upgrade in this app it needs no cooldown — the worst a forged one
+    // other upgrade in this app it needs no cooldown - the worst a forged one
     // does is cost the forger.
     //
     // THE FLOOR IS THE MOST EXPENSIVE SINGLE PURCHASE IN THE GAME, and it has
-    // to be, because a floor below it does not refuse a cheat — it refuses the
+    // to be, because a floor below it does not refuse a cheat - it refuses the
     // one purchase a player has been saving up for. It has moved twice: from
     // 135,000 (the top building upgrade) to 170,000 when troop levels arrived,
     // and now to 3,120,000, which is the last Leviathan rung on a fifteen
@@ -1291,7 +1291,7 @@ service cloud.firestore {
      *
      * THE RATE, at fifty coins per elapsed second, measured off `tgAt` which
      * this write stamps itself. It is the satchel rule in different clothes,
-     * and it stops a burst — a second claim a minute after the first is
+     * and it stops a burst - a second claim a minute after the first is
      * allowed about a minute's worth, whatever the client claims it earned.
      *
      * THE DAY, at 75,000, which is what a fully-upgraded tiger at the top of
@@ -1299,14 +1299,14 @@ service cloud.firestore {
      * forger does not need bursts, they can claim the maximum rate
      * continuously all day and collect four million. The daily cap turns that
      * into a known, small number. Same shape as the golf and Word Hunt for-fun
-     * caps, including the date reset — a claim on a new date starts the count
+     * caps, including the date reset - a claim on a new date starts the count
      * again, and the count must equal the previous total plus exactly what this
      * write paid.
      *
      * THE PRESTIGE LADDER IS WHY THIS NUMBER IS 75,000 AND NOT 30,000, and the
      * trade is worth stating plainly because it is paid by everybody. Rules
-     * judging a write to the USER document cannot see the tiger — it lives on
-     * the turtle document — so they cannot know a claimant's ranks or prestige
+     * judging a write to the USER document cannot see the tiger - it lives on
+     * the turtle document - so they cannot know a claimant's ranks or prestige
      * and must allow whatever the best legitimate tiger could earn. That
      * ceiling is therefore also what a FORGED claim can mint. Ten prestiges at
      * 2.5x is what keeps the increase bounded, known, and paid once; an
@@ -1328,7 +1328,7 @@ service cloud.firestore {
     }
 
     // BUYING A RANK. Coins may only go DOWN, so like the turtle's upgrade this
-    // needs no cooldown at all — the worst a forged one does is cost the
+    // needs no cooldown at all - the worst a forged one does is cost the
     // forger money.
     function isValidTigerUpgrade(before, after) {
       let dCoins = after.get('coins', 100) - before.get('coins', 100);
@@ -1351,7 +1351,7 @@ service cloud.firestore {
     // Three a day, one per difficulty, each paying a loot box. See
     // src/utils/challenges.js for the catalogue and the rotation.
     //
-    // Progress is self-reported — there is no server here to referee "did
+    // Progress is self-reported - there is no server here to referee "did
     // they really hole an albatross", exactly as there is none to referee a
     // golf score. And the rules cannot check a claim against the day's
     // challenge either: today's three are derived from a seeded rotation over
@@ -1359,13 +1359,13 @@ service cloud.firestore {
     //
     // So what is enforced is the SHAPE of a claim, and it is enforced tightly
     // enough that the shape is the whole bound:
-    //   · exactly one difficulty is added to chClaimed per write,
-    //   · a difficulty already claimed today cannot be claimed again,
-    //   · at most three claims exist for a given chDate,
-    //   · the matching box counter goes up by exactly one and nothing else
+    //   - exactly one difficulty is added to chClaimed per write,
+    //   - a difficulty already claimed today cannot be claimed again,
+    //   - at most three claims exist for a given chDate,
+    //   - the matching box counter goes up by exactly one and nothing else
     //     moves,
-    //   · one claim per 60 seconds of unforgeable server time,
-    //   · and the stockpile is capped, so boxes cannot be hoarded.
+    //   - one claim per 60 seconds of unforgeable server time,
+    //   - and the stockpile is capped, so boxes cannot be hoarded.
     //
     // chDate is client-chosen, so a crafted write can start a new "day" and
     // claim three more. The cap below is what makes that not worth doing:
@@ -1392,7 +1392,7 @@ service cloud.firestore {
       // already present grows the list by nothing and the write was refused.
       // The player saw a Claim button that did nothing, with no way to tell
       // why. What actually needs bounding is how many boxes a day can produce
-      // — exactly one per write, at most three a day, one a minute — and none
+      // - exactly one per write, at most three a day, one a minute - and none
       // of that needs the difficulty list to be well-formed.
       return newIds.size() == oldIds.size() + 1
         && newIds.hasAll(oldIds)
@@ -1404,7 +1404,7 @@ service cloud.firestore {
         && newBoxes.get('loot_rare', 0) <= 5
         && newBoxes.get('loot_legendary', 0) <= 5
         // The difficulty list may grow alongside but can never shrink or run
-        // past three — it is a record, not the gate.
+        // past three - it is a record, not the gate.
         && after.get('chClaimed', []).size() <= 3
         && after.get('chClaimed', []).size() >= before.get('chClaimed', []).size()
         // FIVE SECONDS, NOT SIXTY, and the sixty was a real bug rather than a
@@ -1412,7 +1412,7 @@ service cloud.firestore {
         //
         // All three of the day's challenges become claimable at the same
         // moment, and the natural thing to do is tap all three Claim buttons.
-        // At a minute apart the first worked and the other two were refused —
+        // At a minute apart the first worked and the other two were refused -
         // and a rules denial is indistinguishable from a network failure at the
         // call site, so what the player was told was to check their connection.
         // It was reported, accurately, as "I finished the challenges and cannot
@@ -1432,14 +1432,14 @@ service cloud.firestore {
     //
     // Its own clause because it is the one write that touches chClaimed
     // WITHOUT granting a box, and it can only ever clear. The date must
-    // actually change, and both fields must land empty — so this can't be
+    // actually change, and both fields must land empty - so this can't be
     // used to wipe a claim and take a second box for the same day, which is
     // the only thing it would be worth abusing for.
     function isValidChallengeRollover(before, after) {
       // -- THE DAY IT ROLLS OVER TO IS THE SERVER'S, NOT THE WRITER'S -------
       //
       // This asked only that the date CHANGE. It was free, had no cooldown,
-      // and `chDate` is a string the client picks — so `{chDate: '2099-01-01',
+      // and `chDate` is a string the client picks - so `{chDate: '2099-01-01',
       // chClaimed: []}` was a legal write, instantly, as often as you liked.
       // Each fake day cleared the claim list and unlocked three more free
       // boxes, and a free box pays up to 50,000 coins while granting no item
@@ -1447,13 +1447,13 @@ service cloud.firestore {
       // hour.
       //
       // MAX_FREE_BOXES bounded the STOCK, which is what the old comment here
-      // reasoned about — and boxes are consumable, so it never bounded the
+      // reasoned about - and boxes are consumable, so it never bounded the
       // FLOW. This is the same shape as the tiger and AI-raid caps: the day
       // has to come off request.time, and it has to actually be a new one by
       // the clock rather than merely a different string.
       return before.get('chDate', '') != after.get('chDate', '')
         && after.get('chDate', '').matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
-        // Central on both sides now. This was dayStr(request.time) — the UTC
+        // Central on both sides now. This was dayStr(request.time) - the UTC
         // day, which runs up to six hours AHEAD of the day the client is
         // writing, so all evening it accepted tomorrow's date and handed out
         // tomorrow's three boxes early. Comparing like with like closes that
@@ -1467,7 +1467,7 @@ service cloud.firestore {
     }
 
     // Progress counters. Nothing but the counters and their day moves here,
-    // and they buy nothing on their own — a claim is what pays, and a claim
+    // and they buy nothing on their own - a claim is what pays, and a claim
     // is bounded above regardless of what the counters say. So this is
     // deliberately loose: refereeing self-reported progress is not something
     // it can do, and pretending otherwise would only cost honest players
@@ -1477,18 +1477,18 @@ service cloud.firestore {
         && after.get('chProg', {}).keys().size() <= 32;
     }
 
-    // Loot boxes — see src/utils/lootBox.js.
+    // Loot boxes - see src/utils/lootBox.js.
     //
     // The outcome is rolled on the client, like every other payout here, so
     // what the rule enforces is the SHAPE of one open rather than the honesty
     // of the roll:
-    //   · a PAID open only ever moves coins DOWN, by no more than the dearest
-    //     box costs — see the long note on isValidLootBoxOpen for why that is
+    //   - a PAID open only ever moves coins DOWN, by no more than the dearest
+    //     box costs - see the long note on isValidLootBoxOpen for why that is
     //     a bound rather than a check, and what it cost to make it true,
-    //   · the open counter advances by exactly one, so a write is one box,
-    //   · at most one open per 3 seconds of unforgeable server time,
-    //   · at most ONE item is added, it must be a real catalogue item, and it
-    //     must not already be owned — a duplicate pays coins instead, never a
+    //   - the open counter advances by exactly one, so a write is one box,
+    //   - at most one open per 3 seconds of unforgeable server time,
+    //   - at most ONE item is added, it must be a real catalogue item, and it
+    //     must not already be owned - a duplicate pays coins instead, never a
     //     second copy.
     //
     // Nothing may leave the inventory: a box that could remove an item would
@@ -1512,8 +1512,8 @@ service cloud.firestore {
     // already owned and is not half of the God pair.
     //
     // It is split from the coin bound because the paid open and the free one
-    // want OPPOSITE coin bounds — the paid one may only ever go down, the free
-    // one may only ever go up — and the old arrangement, where the free clause
+    // want OPPOSITE coin bounds - the paid one may only ever go down, the free
+    // one may only ever go up - and the old arrangement, where the free clause
     // layered `coins >= before` on top of the paid clause's range, is what let
     // a forged open take the widest of both.
     function isValidLootBoxShape(before, after) {
@@ -1531,7 +1531,7 @@ service cloud.firestore {
                 && !(newInv[newInv.size() - 1] in oldInv)
                 // The God pair has its own clause, which demands BOTH halves
                 // and the Eternal box's exact price. Without this the
-                // ordinary path would hand over a half on its own — the one
+                // ordinary path would hand over a half on its own - the one
                 // thing the price-table check used to prevent that was worth
                 // keeping, and it costs two comparisons instead of 199.
                 && !(newInv[newInv.size() - 1] in godIds())));
@@ -1540,7 +1540,7 @@ service cloud.firestore {
     // -- A PAID BOX CAN NEVER LEAVE YOU WITH MORE COINS THAN YOU STARTED ------
     //
     // THE HOLE THIS CLOSES. This used to read `dCoins >= -1500000 && dCoins
-    // <= 3000000` — the dearest box's price at one end and the dearest box's
+    // <= 3000000` - the dearest box's price at one end and the dearest box's
     // reward CEILING at the other. Nothing anywhere required the two to be
     // related, and nothing required an item to be granted at all, so the
     // cheapest exploit in the whole app was a bare updateDoc that bumped
@@ -1560,9 +1560,9 @@ service cloud.firestore {
     // at `min(item.price, tier.price)` rather than the item's full price, which
     // makes "a paid open never pays out more than it cost" true of the game
     // and therefore checkable as `dCoins <= 0`. That is a real nerf and it is
-    // worth stating plainly: on a tier you have COMPLETED — the only state
+    // worth stating plainly: on a tier you have COMPLETED - the only state
     // that can still produce a duplicate at all, because reachUpItems hands
-    // over a missing item otherwise — a lucky duplicate used to be able to pay
+    // over a missing item otherwise - a lucky duplicate used to be able to pay
     // back more than the box cost. It no longer can. The trade is that a loot
     // box has stopped being a coin faucet of any size.
     function isValidLootBoxOpen(before, after) {
@@ -1573,11 +1573,11 @@ service cloud.firestore {
         // -- AN OPEN THAT HANDS OVER AN ITEM MUST HAVE BOUGHT A BOX --------
         //
         // `dCoins <= 0` bounds what an open can PAY and says nothing about
-        // what it must COST — and zero is inside it. So a write that granted
+        // what it must COST - and zero is inside it. So a write that granted
         // frame_seraphim, a 3,000,000-coin cosmetic, and moved no coins at all
-        // was legal, once every three seconds. That is the whole catalogue —
+        // was legal, once every three seconds. That is the whole catalogue -
         // Eternal, Mythic, and Dark Matter, which shopItemPrices() deliberately
-        // omits precisely so it can never be bought — for free.
+        // omits precisely so it can never be bought - for free.
         //
         // Six comparisons, not a price table. Naming the item's own price
         // would need shopItemPrices(), 199 entries, which has already taken
@@ -1586,7 +1586,7 @@ service cloud.firestore {
         // an open is one of six things or it is not an open.
         //
         // The no-item branch keeps the old range because that is the duplicate
-        // refund, which pays back rather than charging — see duplicateRefund.
+        // refund, which pays back rather than charging - see duplicateRefund.
         && (grew
             ? (paid == 2000 || paid == 5000 || paid == 20000
                || paid == 250000 || paid == 50000 || paid == 1500000)
@@ -1599,7 +1599,7 @@ service cloud.firestore {
     // duplicate).
     //
     // The ceiling is 50,000 because that is the dearest box a challenge can
-    // hand out — Legendary — and a duplicate now refunds at most the box's own
+    // hand out - Legendary - and a duplicate now refunds at most the box's own
     // price. So a free box is bounded twice over: by this figure, and by a
     // `freeBoxes` counter that only isValidChallengeClaim can raise.
     // -- THE TWO BIG TIERS, AND WHY THE CEILING IS PER TIER ------------------
@@ -1607,7 +1607,7 @@ service cloud.firestore {
     // This used to know about three box ids and cap every open at 50,000,
     // because a challenge could only ever hand out a Legendary. The login
     // ladders hand out Mythic and Eternal boxes, and adding a grant without
-    // adding them here would have produced a box the player COULD NOT OPEN —
+    // adding them here would have produced a box the player COULD NOT OPEN -
     // `spent` would count zero and the write would simply be refused.
     //
     // The ceiling is per tier rather than one raised number. A blanket
@@ -1616,7 +1616,7 @@ service cloud.firestore {
     //
     // -- EACH FIGURE IS THAT TIER'S PRICE, NOT ITS `max` ---------------------
     //
-    // The first draft used `max` — 1,200,000 and 3,000,000 — on the reasoning
+    // The first draft used `max` - 1,200,000 and 3,000,000 - on the reasoning
     // that a box should be allowed to pay what a box can pay. That is wrong
     // about what this clause bounds. A FREE open moves coins only when the roll
     // lands on something already owned, and `duplicateRefund` is
@@ -1626,7 +1626,7 @@ service cloud.firestore {
     // Which is also why the pre-existing figure was 50,000: the Legendary box's
     // price, even though a Legendary box can hand out a 1,000,000 item. Using
     // `max` here would have widened the faucet by a factor of five for no
-    // behaviour the game actually has — lootBox.test.js reads these numbers out
+    // behaviour the game actually has - lootBox.test.js reads these numbers out
     // of the catalogue and is what caught it.
     function isValidFreeBoxOpen(before, after) {
       let dCoins = after.get('coins', 100) - before.get('coins', 100);
@@ -1657,8 +1657,8 @@ service cloud.firestore {
     // A DAY IS A COOLDOWN, NOT A DATE. A date string is chosen by the client,
     // and the posture here is that a check the app makes is advice while a rule
     // is a control. Rules cannot format a Central-time date, but they can
-    // compare request.time — the server's own commit time, which no client can
-    // assert — against the last one stamped. Same instrument isValidStreakUpdate
+    // compare request.time - the server's own commit time, which no client can
+    // assert - against the last one stamped. Same instrument isValidStreakUpdate
     // uses to stop wins being farmed.
     //
     // Twenty hours rather than twenty-four: at 24 a player who opened the app at
@@ -1670,7 +1670,13 @@ service cloud.firestore {
       let prevAt = before.get('lifeDayAt', timestamp.date(1970, 1, 1));
       return after.get('lifeDays', 0) == before.get('lifeDays', 0) + 1
         && request.time == after.get('lifeDayAt', timestamp.date(1970, 1, 1))
-        && request.time > prevAt + duration.value(20, 'h');
+        && request.time > prevAt + duration.value(20, 'h')
+        // The day the client says this counted for must not be the one already
+        // recorded. A string the client chooses cannot be a control on its own
+        // - but the cooldown above already bounds the RATE, so this can only
+        // ever make the rule stricter, never looser. It is what makes "once per
+        // calendar day" the same promise on the server as on the screen.
+        && after.get('lifeDayKey', '') != before.get('lifeDayKey', '');
     }
 
     // A claim moves ONE ladder's watermark forward by exactly its length and
@@ -1678,15 +1684,15 @@ service cloud.firestore {
     // what pays a returning player both boxes they earned over a fortnight; the
     // watermark still only ever goes forward, so a box is payable once.
     //
-    // `lifeDays` and `coins` are deliberately NOT writable by a claim — a claim
+    // `lifeDays` and `coins` are deliberately NOT writable by a claim - a claim
     // that also credited a day would compose with the day clause into a loop,
     // and a claim that paid coins would be a faucet. Neither is checked HERE,
     // and that is not an oversight: the dispatcher clause below is
     // `affected.hasOnly(['<through>', 'freeBoxes'])`, so a write that touches
     // either field never reaches this function at all.
     //
-    // Both WERE checked here first. Sabotaging each one — deleting it and
-    // re-running the two tests aimed at it — failed nothing, because hasOnly
+    // Both WERE checked here first. Sabotaging each one - deleting it and
+    // re-running the two tests aimed at it - failed nothing, because hasOnly
     // had already refused the write. On a document sitting at Firestore's
     // 1000-expression budget a clause that cannot fail is not free insurance,
     // it is a clause charged against an unrelated rule, so they came out.
@@ -1699,11 +1705,11 @@ service cloud.firestore {
         && boxes == before.get('freeBoxes', {}).get(boxId, 0) + 1;
     }
 
-    // The Dark Matter set — the two-piece jackpot on a Legendary box.
+    // The Dark Matter set - the two-piece jackpot on a Legendary box.
     //
     // Its own clause because it breaks two of isValidLootBoxOpen's rules on
     // purpose: it grants TWO items, and it pays no coins at all. Both halves
-    // must land together — half a set arriving is a state nobody could undo.
+    // must land together - half a set arriving is a state nobody could undo.
     //
     // The coin move is pinned to exactly the Legendary price. That is what
     // stops this clause being a free two-item grant: it can only ever be used
@@ -1725,19 +1731,19 @@ service cloud.firestore {
         && !oldInv.hasAny(darkMatterIds());
     }
 
-    // ETERNAL — the storm set, 1 in 10,000 Legendary boxes.
+    // ETERNAL - the storm set, 1 in 10,000 Legendary boxes.
     //
     // Same shape as the Dark Matter clause and for the same reasons: two
     // pieces in one write, no coins beyond the box's own price, and it can
     // only be used by someone who holds neither piece already. Its own clause
     // rather than a branch of that one because the two must not be able to
-    // stand in for each other — a write claiming Dark Matter and granting
+    // stand in for each other - a write claiming Dark Matter and granting
     // Eternal, or the reverse, would be a way to convert the commoner set
     // into the rarer one.
     //
     // Neither piece has a price in shopItemPrices(), so isValidShopPurchase
     // cannot sell them at any figure. Legendary-box-only is enforced by the
-    // 50,000 coin move — that is the only box that costs it.
+    // 50,000 coin move - that is the only box that costs it.
     function godIds() { return ['frame_eternal', 'banner_eternal']; }
     function isValidGodDrop(before, after) {
       let prevAt = before.get('lootLastOpenAt', timestamp.date(1970, 1, 1));
@@ -1760,19 +1766,19 @@ service cloud.firestore {
     // rule can actually enforce is the SHAPE of the faucet rather than the
     // honesty of one round: at most ROUND_COIN_CAP (1500) per award, and at
     // most one award per 30 seconds of unforgeable server time. A round takes
-    // 93 seconds to play, so the cooldown never bites a real player — it just
+    // 93 seconds to play, so the cooldown never bites a real player - it just
     // stops the payout being spammed in a loop.
     //
     // 1500 is far past any real round (37,500 points in 90 seconds), and the
     // client's own cap must match it or a huge score would be silently
-    // refused — see ROUND_COIN_CAP in wordHunt/utils/gameLogic.js.
+    // refused - see ROUND_COIN_CAP in wordHunt/utils/gameLogic.js.
     //
     // This is the DAILY BOARD's clause. That board is one round a day by
     // construction, so there's nothing here to farm.
     // THE TWO BOARDS GET DIFFERENT COOLDOWNS, AND THE REASON IS NOT COMFORT
     //
     // Both used to wait 30 seconds. A Word Hunt round runs 90, so back-to-back
-    // FULL rounds were never affected — but quitting keeps the words you found
+    // FULL rounds were never affected - but quitting keeps the words you found
     // and still pays, so a player who quit a bad board and started another was
     // refused on the second one. They saw a score, saw no coins, and were told
     // 25 points earns 1 coin. That is what "Word Hunt doesn't pay" looked like
@@ -1783,7 +1789,7 @@ service cloud.firestore {
     //
     //   PLAY FOR FUN goes through isValidWordHuntFunAward, which holds a
     //   running daily total and refuses anything past 5,000 coins a day. Its
-    //   hourly rate does not matter — the day is bounded whatever the rate —
+    //   hourly rate does not matter - the day is bounded whatever the rate -
     //   so it can afford a short cooldown, and gets 10 seconds.
     //
     //   THE DAILY BOARD has no such total. It is once a day by construction
@@ -1816,7 +1822,7 @@ service cloud.firestore {
     //
     // Being straight about what this is: the date is a client-chosen string,
     // so someone writing to Firestore by hand can reset their own allowance
-    // by changing it. This bounds honest play — which is what a balance dial
+    // by changing it. This bounds honest play - which is what a balance dial
     // is for. What bounds abuse is the cooldown above it, unchanged, and the
     // fact that every score here was always self-reported anyway.
     function isValidWordHuntFunAward(before, after) {
@@ -1828,7 +1834,7 @@ service cloud.firestore {
         && earned <= 5000;
     }
 
-    // Slots progressive jackpot — Mini/Minor/Major are flat fixed amounts
+    // Slots progressive jackpot - Mini/Minor/Major are flat fixed amounts
     // (see JACKPOT_TIER_AMOUNTS in gameLogic.js), each gated by its own
     // exact win-counter field so a client can't, say, pay itself 50000
     // while only bumping the mini counter. Same unforgeable-server-
@@ -1842,15 +1848,15 @@ service cloud.firestore {
       let dMinor = after.get('slotsMinorWins', 0) - before.get('slotsMinorWins', 0);
       let dMajor = after.get('slotsMajorWins', 0) - before.get('slotsMajorWins', 0);
       // Mirrors JACKPOT_TIER_AMOUNTS. These came DOWN when the diamond
-      // thresholds came down — Mini/Minor moved from three diamonds to two and
+      // thresholds came down - Mini/Minor moved from three diamonds to two and
       // Major from four to three, so they land many times more often; the old
       // amounts at the new odds were +84% RTP on their own.
       // -- AND THE DAILY CEILING, WHICH THIS TIER HAD NO PART OF ----------
       //
       // Every casino path in the app is on gambleLedgerOk. These two jackpot
       // clauses were the exception, and a one-second cooldown is not a bound:
-      // the Major tier repeated on a timer is 14,000 a second — fifty million
-      // an hour — and nothing marked a win as spent, so the same amount was
+      // the Major tier repeated on a timer is 14,000 a second - fifty million
+      // an hour - and nothing marked a win as spent, so the same amount was
       // claimable for ever.
       return cooledDown
         && gambleLedgerOk(before, after, dCoins)
@@ -1863,7 +1869,7 @@ service cloud.firestore {
 
     // The top Jackpot tier (5 diamonds) pays the LIVE shared pot, not a
     // fixed amount, so it needs a get() to check the payout matches what
-    // was actually live — same eager-let cost note as isValidBlackjackSettlement
+    // was actually live - same eager-let cost note as isValidBlackjackSettlement
     // above: its affectedKeys() guard lives in the allow clause, not here,
     // so this get() only ever runs on an actual jackpot-shaped write.
     // -- ONE DAY'S GROWTH, AND ONLY ONE ----------------------------------------
@@ -1877,7 +1883,7 @@ service cloud.firestore {
     // document everybody may write, so it bounded nothing at all.
     //
     // With `lastGrowthDate` pinned to the server's day and required to
-    // strictly advance, the pot can move at most once a day — so the step can
+    // strictly advance, the pot can move at most once a day - so the step can
     // simply BE a day's growth, and there is nothing left to catch up.
     //
     // WHAT THAT COSTS. A stretch where nobody opens Slots no longer accrues.
@@ -1888,7 +1894,7 @@ service cloud.firestore {
     // 150000 IS DUPLICATED FROM JACKPOT_GROWTH_PER_DAY in src/utils/
     // slotsJackpot.js and 25000000 from JACKPOT_CAP. Rules cannot import, and
     // a mismatch would mean every growth write is refused for ever, silently,
-    // inside that file's catch — so gameLogic.test.js reads this file and
+    // inside that file's catch - so gameLogic.test.js reads this file and
     // fails the build if the two drift apart.
     function isValidJackpotGrowth() {
       let now = resource.data.get('amount', 0);
@@ -1897,7 +1903,7 @@ service cloud.firestore {
              > resource.data.get('lastGrowthDate', '')
         && ((grown <= 25000000 && request.resource.data.get('amount', 0) == grown)
             // At the ceiling the honest write pins to it rather than stepping
-            // past — without this branch a capped pot could never record that
+            // past - without this branch a capped pot could never record that
             // a day had passed and every later write would be refused.
             || (grown > 25000000 && request.resource.data.get('amount', 0) == 25000000));
     }
@@ -1914,13 +1920,13 @@ service cloud.firestore {
       // THE HOLE. This matched the payout against the live pot and stopped
       // there. Nothing required the pot to be RESET and nothing marked the win
       // as spent, so the same write on a one-second timer paid the pot's
-      // amount again every second — at the pot's FLOOR, a million a second.
+      // amount again every second - at the pot's FLOOR, a million a second.
       // The clause reasoned carefully about the pot's ceiling and never once
       // about the win being repeatable.
       //
       // NOT THE DAILY GAMBLING LEDGER, and this is the interesting part. That
       // is what every other casino path uses, and putting this on it was the
-      // first fix I wrote — it fails. The cap is 1,000,000 and the pot climbs
+      // first fix I wrote - it fails. The cap is 1,000,000 and the pot climbs
       // to 25,000,000, so the ledger would have refused every honest grand win
       // above the base amount. Silently, inside a catch: the biggest prize in
       // the game would simply stop being payable and nothing would say why.
@@ -1954,7 +1960,7 @@ service cloud.firestore {
     }
 
     // The listing a write claims to be acting on. A `mktRef` naming a listing
-    // that does not exist makes this error, and an erroring rule denies —
+    // that does not exist makes this error, and an erroring rule denies -
     // which is exactly the answer a forged reference deserves.
     function mktListing(after) {
       return get(/databases/$(database)/documents/listings/$(after.get('mktRef', 'none'))).data;
@@ -1963,7 +1969,7 @@ service cloud.firestore {
     // Is the seller still holding the item they listed? They must not be. This
     // is what makes the escrow real rather than merely intended: it catches a
     // listing created without the matching removal, AND a cancel that took the
-    // item back without deleting the listing — which would otherwise leave an
+    // item back without deleting the listing - which would otherwise leave an
     // open listing for an item its seller still owns, and sell a second copy.
     function mktEscrowed(listing) {
       return !get(/databases/$(database)/documents/users/$(listing.get('sellerUid', 'none')))
@@ -1971,7 +1977,7 @@ service cloud.firestore {
     }
 
     // Putting an item up. Only ever removes, so there is nothing to prove and
-    // no listing to read — just as well, since the listing is created in this
+    // no listing to read - just as well, since the listing is created in this
     // same batch and does not exist yet to be read. Tags are excluded because
     // their ownership lives in shopTags, not in the inventory array, and this
     // path cannot move it.
@@ -2003,7 +2009,7 @@ service cloud.firestore {
         // Taking your listing down handed the item back and left the listing
         // OPEN, because nothing required the delete. `mktEscrowed` only asks
         // whether the seller still holds it, and that is satisfied again the
-        // moment the copy is laundered through somebody else's trade — so the
+        // moment the copy is laundered through somebody else's trade - so the
         // still-open original then sold a second copy of a 1-of-1.
         && mktConsumed(after)
         && ((l.get('status', '') == 'open' && added[0] == l.get('itemId', ''))
@@ -2031,7 +2037,7 @@ service cloud.firestore {
 
     // Taking a trade: the requested item out, the offered item in, nothing
     // else. Both halves are on the taker's own doc, so this side really is
-    // atomic — the seller's half is the collect below.
+    // atomic - the seller's half is the collect below.
     function isValidMarketTake(before, after) {
       let l = mktListing(after);
       let oldInv = before.get('inventory', []);
@@ -2061,7 +2067,7 @@ service cloud.firestore {
      * `mktListing` reads the listing as it was BEFORE the batch, so this said
      * "a sold listing justifies this credit" and nothing said the listing was
      * consumed. The delete that makes it a one-shot happened only in the
-     * client's own batch — a convention, not a rule. Re-sending the credit
+     * client's own batch - a convention, not a rule. Re-sending the credit
      * without the delete paid the listed price again, and again: one
      * accomplice flipping any listing to `sold` (a write that costs nothing),
      * then the seller crediting themselves the 1,000,000 ceiling every three
@@ -2073,7 +2079,7 @@ service cloud.firestore {
      * `existsAfter` is the post-batch state of the listing, which is exactly
      * the question: rules cannot bind two writes together, but they CAN ask
      * what the document looks like once both have landed. A second access on a
-     * path already read, and about three expressions — measured on the
+     * path already read, and about three expressions - measured on the
      * marketplace branch, which is this file's budget canary.
      */
     function mktConsumed(after) {
@@ -2093,7 +2099,7 @@ service cloud.firestore {
     // changed-field set ONCE (see cost note above `isValidTagResell`) and
     // dispatches to whichever narrow validator matches that shape. Ordered
     // roughly by expected real-world frequency (plain profile edits and
-    // active gameplay first, once-a-day catch-ups last) — the ordering
+    // active gameplay first, once-a-day catch-ups last) - the ordering
     // doesn't change correctness (every branch is independently guarded by
     // its own exact field set), it just means the common case short-
     // circuits after only a few cheap checks instead of many.
@@ -2111,7 +2117,7 @@ service cloud.firestore {
         //
         // It used to be LAST, on the reasoning that these are the only
         // branches here that read another document and `||` stops at the
-        // first true — so every other write short-circuits before paying for
+        // first true - so every other write short-circuits before paying for
         // any of it. That is true, and it is the wrong way round, because it
         // optimises for the writes that were never in danger. A market escrow
         // write matches nothing above, so it paid for the WHOLE dispatcher
@@ -2122,7 +2128,7 @@ service cloud.firestore {
         // gambling ledger.
         //
         // Moving it to the front costs every other write three cheap
-        // affectedKeys().hasOnly() misses — a rounding error — and buys the
+        // affectedKeys().hasOnly() misses - a rounding error - and buys the
         // market write the couple of hundred expressions it was short.
         // Nothing about the ORDER is load-bearing for correctness: each
         // branch carries its own hasOnly() guard and they are OR'd.
@@ -2132,27 +2138,27 @@ service cloud.firestore {
         // "Adding a clause can break an unrelated one" is true but unactionable
         // without a number, so here is one. Pad this chain with clauses that
         // never match, and binary-search the point where the marketplace write
-        // — the canary above, and the last branch to be measured — starts being
+        // - the canary above, and the last branch to be measured - starts being
         // refused. That is headroom in the unit that spends it: CLAUSES.
         //
         //   before the thank-you boxes:  46 spare
         //   after (three clauses added): 43 spare
         //
-        // One-for-one, which is the reassuring answer — a clause costs a clause
+        // One-for-one, which is the reassuring answer - a clause costs a clause
         // and there is no multiplier hiding in the shape of these ones. Three
         // dozen left is room, not comfort: the last three times this budget was
         // crossed, nothing warned first and every write to every user document
         // failed at once.
         // -- THE RESELL GROUP SITS AT THE TOP, ON COST ALONE --------------
         //
-        // Order carries no correctness meaning here — every branch guards
-        // itself and they are OR'd — so this is purely about the budget, and
+        // Order carries no correctness meaning here - every branch guards
+        // itself and they are OR'd - so this is purely about the budget, and
         // it is here because the budget is what refused it lower down.
         //
         // isValidShopResell has to look up a catalogue price. From the middle
         // of the chain, a sell write (`coins` + `inventory`) had already been
-        // measured against every clause whose field set it is a SUBSET of —
-        // hasOnly admits subsets — and ran out of expressions before reaching
+        // measured against every clause whose field set it is a SUBSET of -
+        // hasOnly admits subsets - and ran out of expressions before reaching
         // its own. The emulator named it: "the maximum of 1000 expressions to
         // evaluate has been reached".
         //
@@ -2210,7 +2216,8 @@ service cloud.firestore {
               && isValidChallengeClaim(before, after))
         || (affected.hasOnly(['coins', 'lootOpens', 'lootLastOpenAt', 'inventory', 'freeBoxes'])
               && isValidFreeBoxOpen(before, after))
-        || (affected.hasOnly(['lifeDays', 'lifeDayAt']) && isValidLoginDay(before, after))
+        || (affected.hasOnly(['lifeDays', 'lifeDayAt', 'lifeDayKey'])
+              && isValidLoginDay(before, after))
         || (affected.hasOnly(['mythicDaysThrough', 'freeBoxes'])
               && isValidLoginBoxClaim(before, after, 'mythicDaysThrough', 'loot_mythic', 7))
         || (affected.hasOnly(['eternalDaysThrough', 'freeBoxes'])
@@ -2236,11 +2243,11 @@ service cloud.firestore {
               && isValidPlacementCatchupG(before, after, ['racerWins', 'racerRunnerUps', 'racerThirds'], 'racerPlacementsThrough', [5000, 2500, 1000], 14))
         || (affected.hasOnly(['wordHuntWins', 'wordHuntRunnerUps', 'wordHuntThirds', 'wordHuntPlacementsThrough', 'coins', 'plDay', 'plNet'])
               && isValidPlacementCatchupG(before, after, ['wordHuntWins', 'wordHuntRunnerUps', 'wordHuntThirds'], 'wordHuntPlacementsThrough', [5000, 2500, 1000], 14))
-        // THE GOLF TOURNAMENT — deliberately the leanest branch in this
+        // THE GOLF TOURNAMENT - deliberately the leanest branch in this
         // dispatcher. See the note above it in golfTournamentStore.js: the
         // ordinary placement shape (three counters, exact payout arithmetic)
         // was written first and MEASURED, and it tipped users/{uid} over
-        // Firestore's 1000-expression budget — the marketplace escrow write
+        // Firestore's 1000-expression budget - the marketplace escrow write
         // started failing, which is the same breakage this file has seen
         // twice before. One branch in and one out fitted, so the cost had to
         // come out of this branch rather than out of somebody else's.
@@ -2248,14 +2255,14 @@ service cloud.firestore {
         // What is left is the two invariants that actually matter: the
         // watermark must STRICTLY ADVANCE, so a tournament can be settled
         // once and never again, and the credit is capped at what a single
-        // tournament can possibly owe one player — the championship plus the
+        // tournament can possibly owe one player - the championship plus the
         // cut, which is the largest legal payout there is.
         //
         // WHAT THIS GIVES UP, said plainly: the rule no longer checks that
         // the amount matches a real placement, so a crafted write could claim
         // 260,000 for a tournament it lost. That is the same trust model as
-        // every other placement here — they are all self-reported, and what
-        // bounds them is the watermark rather than the arithmetic — but it is
+        // every other placement here - they are all self-reported, and what
+        // bounds them is the watermark rather than the arithmetic - but it is
         // one clause weaker, and the number behind it is the biggest in the
         // game. The client settles ONE tournament per write so the cap is a
         // real bound rather than a formality.
@@ -2269,12 +2276,12 @@ service cloud.firestore {
         // -- THE PLAIN PROFILE EDIT, DELIBERATELY LAST ----------------------
         //
         // A display name, an avatar, anything that is not on the protected
-        // list — allowed for members and guests alike, which is why it sits
+        // list - allowed for members and guests alike, which is why it sits
         // outside the members-only block.
         //
         // IT USED TO BE FIRST, and that was expensive in a way nothing about
         // it looked. protectedUserFields() is a list of about eighty names
-        // and it is BUILT every time this line is evaluated — so every write
+        // and it is BUILT every time this line is evaluated - so every write
         // in the app, including every one that goes on to match a game branch
         // below, paid eighty expressions to find out it was not a profile
         // edit. Against Firestore's hard ceiling of a thousand per request
@@ -2282,15 +2289,15 @@ service cloud.firestore {
         //
         // Moving it last costs a real profile edit the walk down the chain of
         // cheap affectedKeys() misses above, and gives every game write those
-        // eighty expressions back. That is what the golf tournament branch —
-        // the last and therefore the poorest — was short of when the
+        // eighty expressions back. That is what the golf tournament branch -
+        // the last and therefore the poorest - was short of when the
         // placement ledger was added. Order carries no correctness meaning:
         // every branch is independently guarded by its own field set.
         || (!affected.hasAny(protectedUserFields()));
     }
 
     // -- CHALLENGES -------------------------------------------------------------
-    // Everyone reads these — they decide which three challenges the day
+    // Everyone reads these - they decide which three challenges the day
     // shows, so a client that can't read them can't render the page. Only an
     // admin writes them. Nothing here is secret; the catalogue ships in the
     // client either way.
@@ -2309,7 +2316,7 @@ service cloud.firestore {
       // `where(documentId(), 'in', [...10 ids])` list queries for regular
       // users (friend lists), so `list` can't be admin-only here the way it
       // is for rooms/tables below. That means a determined user COULD run an
-      // unfiltered query and enumerate every profile (coin balance, stats) —
+      // unfiltered query and enumerate every profile (coin balance, stats) -
       // accepted for now since coins are play money with no real value and
       // stats are already semi-public via leaderboards; closing it properly
       // would mean reworking the friends batch-fetch behind something that
@@ -2317,7 +2324,7 @@ service cloud.firestore {
       allow read: if request.auth != null;
 
       // Admin: full access (coin grants, bonus resets, renames). Deliberately
-      // FIRST — `allow` statements are evaluated in order and OR'd together,
+      // FIRST - `allow` statements are evaluated in order and OR'd together,
       // so putting the cheapest unconditional grant up front means an admin
       // write short-circuits immediately instead of grinding through every
       // validator below. It previously sat last, which meant admin writes
@@ -2329,21 +2336,21 @@ service cloud.firestore {
        *
        * This pinned coins, winStreak and longestWinStreak and left the other
        * ~85 names on protectedUserFields() free. Those fields are what EVERY
-       * payout clause in this file measures against — and `allow delete`
-       * below lets a player remove their own document — so "delete and
+       * payout clause in this file measures against - and `allow delete`
+       * below lets a player remove their own document - so "delete and
        * re-create" was a way to choose the starting state that every bound
        * here is computed from. The bounds were all sound; `before` was not.
        *
        * It opened, at least: a million free loot boxes (50,000 coins every
-       * three seconds, for ever — the stock ceiling lives only on the claim
+       * three seconds, for ever - the stock ceiling lives only on the claim
        * path); a gambling ledger seeded at -1e9, turning the 1,000,000-a-day
        * casino cap into 1,001,000,000; placement watermarks backdated to 1970,
        * leaving twenty thousand days of prizes owed; the whole cosmetic
        * catalogue including items deliberately unpurchasable at any price,
        * ready to be sold to real players on the marketplace; a bonus streak
        * starting at the top of the nine-day ladder; auditBase, which is the
-       * control that would have DETECTED all of the above; and — worst, given
-       * who plays this — photoURL, which is refused to the client so that a
+       * control that would have DETECTED all of the above; and - worst, given
+       * who plays this - photoURL, which is refused to the client so that a
        * Cloud Function running SafeSearch is the only route a picture reaches
        * a profile. That refusal was on update only.
        *
@@ -2352,7 +2359,7 @@ service cloud.firestore {
        * per account.
        *
        * `guest` is carved out because syncGuestFlag's {guest: true} can
-       * legitimately be the very first write of an anonymous session — and it
+       * legitimately be the very first write of an anonymous session - and it
        * may only ever be set TO true, BY a guest, or it becomes a way to shed
        * the flag that gates every payout.
        */
@@ -2362,7 +2369,7 @@ service cloud.firestore {
         && request.resource.data.get('longestWinStreak', 0) == 0
         && !request.resource.data.keys()
              // `guest` is on protectedUserFields() too, so it has to come out
-             // of the key set here or the clause below can never be reached —
+             // of the key set here or the clause below can never be reached -
              // it is validated on its own terms instead, immediately after.
              .removeAll(['coins', 'winStreak', 'longestWinStreak', 'guest'])
              .hasAny(protectedUserFields())
@@ -2373,14 +2380,14 @@ service cloud.firestore {
       //
       // `allow` statements are OR'd and stop at the first true, so a write
       // matching a clause LOW in this list has to pay for every clause above
-      // it. The dispatcher below is by far the most expensive thing here —
-      // ~25 branches, several with cross-document reads — and it is also the
+      // it. The dispatcher below is by far the most expensive thing here -
+      // ~25 branches, several with cross-document reads - and it is also the
       // one that matches nothing when the write is a blackjack settlement or
       // a friend-list edit. Leaving it above these meant those writes paid
       // for the whole dispatcher first and hit Firestore's hard
       // 1000-expression ceiling before reaching their own clause.
       //
-      // No clause is known to be failing this way today — every one of them
+      // No clause is known to be failing this way today - every one of them
       // is exercised against the emulator in rules.emulator.test.js and all
       // of them pass. This is headroom, not a repair: the note above
       // isValidTagResell records what happened the last time that budget was
@@ -2392,15 +2399,15 @@ service cloud.firestore {
       // list, so an ordinary self-write pays four cheap misses to get past
       // them. That is a rounding error next to what it saves.
       //
-      // Order carries no correctness meaning — every clause is independently
-      // guarded and they are OR'd — so this is purely about cost.
+      // Order carries no correctness meaning - every clause is independently
+      // guarded and they are OR'd - so this is purely about cost.
 
       // Blackjack settlements aren't self-writes (any seated player can push
       // the shared table forward), so they stay as their own clauses; each
       // still guards its expensive get() behind a cheap field-set check
       // evaluated BEFORE the function is called (see the eager-let note
       // above isValidBlackjackSettlement).
-      // Both now carry the daily gambling ledger (`gambDay`/`gambNet`) — see
+      // Both now carry the daily gambling ledger (`gambDay`/`gambNet`) - see
       // gambleLedgerOk. Blackjack was the one casino game not on it, which is
       // why it was the one that could be compounded into billions.
       allow update: if request.auth != null
@@ -2412,7 +2419,7 @@ service cloud.firestore {
              .hasOnly(['coins', 'bjBustRound', 'bjBustPaid', 'gambDay', 'gambNet'])
         && isValidBustSettlement(uid, resource.data, request.resource.data);
 
-      // Slots progressive Jackpot (5 diamonds) — same get()-gating pattern
+      // Slots progressive Jackpot (5 diamonds) - same get()-gating pattern
       // as blackjack above; Mini/Minor/Major go through isValidUsersSelfUpdate
       // instead since they're fixed amounts needing no cross-document read.
       allow update: if request.auth != null && request.auth.uid == uid
@@ -2421,8 +2428,8 @@ service cloud.firestore {
         && isValidJackpotGrandWin(resource.data, request.resource.data);
       // -- FRIENDS: ADD OR REMOVE YOURSELF, AND NOBODY ELSE -----------------
       //
-      // This has to be a cross-user write — befriending somebody means writing
-      // their list as well as your own — and it used to be ONLY that. No uid
+      // This has to be a cross-user write - befriending somebody means writing
+      // their list as well as your own - and it used to be ONLY that. No uid
       // check of any kind, so `updateDoc(users/VICTIM, {friendUids: []})`
       // un-friended anybody from everybody, and writing your OWN list to name
       // a stranger satisfied the dmThreads precondition and forced an
@@ -2433,7 +2440,7 @@ service cloud.firestore {
       // and what comes OUT may only be you. A write that touches anybody
       // else's membership is not a friendship, it is an edit of somebody
       // else's social graph.
-      // YOUR OWN LIST IS YOURS — befriending writes B into A's list and A into
+      // YOUR OWN LIST IS YOURS - befriending writes B into A's list and A into
       // B's, so the self-write half legitimately names somebody else and must
       // stay open. It is only the write to SOMEBODY ELSE'S document that has
       // to be narrowed, and there the delta may name nobody but the writer.
@@ -2461,14 +2468,14 @@ service cloud.firestore {
       // friend list, coins, every stat. Deleting an account has to delete it,
       // and only its owner may.
       //
-      // KEPT DELIBERATELY TINY — three expressions, no get(), no exists(), no
+      // KEPT DELIBERATELY TINY - three expressions, no get(), no exists(), no
       // reference to the update dispatcher. This match block has twice hit
       // Firestore's 1000-expression evaluation budget, and the budget is
       // charged against the whole block rather than the one clause a request
       // matches, so anything added here is paid for by every ordinary write a
       // player makes. A delete does not need to inspect what it is deleting.
       allow delete: if request.auth != null && request.auth.uid == uid;
-      // (the admin full-access grant is at the TOP of this block — see there)
+      // (the admin full-access grant is at the TOP of this block - see there)
     }
 
     // -- THE PINNED DAY -------------------------------------------------------
@@ -2477,7 +2484,7 @@ service cloud.firestore {
     //
     // It exists because the day used to be DERIVED, which meant any change to
     // the catalogue or to the admin edits rewrote today instantly, for
-    // everyone, mid-afternoon — swapping out challenges people were part-way
+    // everyone, mid-afternoon - swapping out challenges people were part-way
     // through and stranding the progress stored against the old ids.
     //
     // Create-only for players, so the second client through the door loses
@@ -2505,7 +2512,7 @@ service cloud.firestore {
     // -- MARKETPLACE LISTINGS -------------------------------------------------
     // One doc per item up for sale. The id is `{sellerUid}__{itemId}` and
     // creates are create-only, so "the same item listed twice" is not a check
-    // that can be forgotten — it is a document id that cannot exist twice.
+    // that can be forgotten - it is a document id that cannot exist twice.
     //
     // The item itself is escrowed: it left the seller's inventory when this
     // was created, and it exists nowhere else until this doc is consumed.
@@ -2513,7 +2520,7 @@ service cloud.firestore {
       // Everyone browses the market.
       allow read: if request.auth != null;
 
-      // Creating one proves ownership the only way a rule can — by reading the
+      // Creating one proves ownership the only way a rule can - by reading the
       // seller's inventory as it stands before this batch. The matching
       // removal rides along in the same batch and is judged on its own; it
       // only ever takes something away, so it needs no proof.
@@ -2526,7 +2533,7 @@ service cloud.firestore {
               'kind', 'price', 'wantItemId', 'status', 'createdAt'])
         && (
           // A price the seller picked. Capped not because anything is "worth"
-          // less, but because one forged sold-flag mints this much — see the
+          // less, but because one forged sold-flag mints this much - see the
           // header of src/utils/marketplace.js.
           (request.resource.data.get('kind', '') == 'coins'
             && request.resource.data.get('price', 0) >= 1
@@ -2550,7 +2557,7 @@ service cloud.firestore {
       // 1,000,000 bounded one forged flip and nothing stopped the next one.
       //
       // `getAfter` is what closes it. Rules cannot bind two writes together,
-      // but they can ask what a document looks like once BOTH have landed —
+      // but they can ask what a document looks like once BOTH have landed -
       // and the buy is one batch: the buyer's coins fall by the price in the
       // same commit that flips this flag. So the flag can now only be set by
       // somebody who is, in that same instant, paying for it.
@@ -2575,7 +2582,7 @@ service cloud.firestore {
             : !getAfter(/databases/$(database)/documents/users/$(request.auth.uid))
                 .data.get('inventory', []).hasAny([resource.data.get('wantItemId', '')]));
 
-      // Consumed by its seller — taking it down, or taking delivery. Whatever
+      // Consumed by its seller - taking it down, or taking delivery. Whatever
       // that write hands them is judged on their own doc, against this listing
       // as it stands right now. An admin can also remove one, which destroys
       // the escrowed item; the button says so.
@@ -2584,7 +2591,7 @@ service cloud.firestore {
     }
 
     // -- TURTLE TRAVELER TYCOON -----------------------------------------------
-    // turtles/{uid} — one turtle per player. Deliberately NOT on the user doc:
+    // turtles/{uid} - one turtle per player. Deliberately NOT on the user doc:
     // that dispatcher has twice hit Firestore's 1000-expression budget, and
     // hanging a whole game off it would make every golf hole pay the cost of
     // turtle validation. See the header of src/utils/turtle.js.
@@ -2593,14 +2600,14 @@ service cloud.firestore {
       // opponent means reading turtles that are out on the road right now, and
       // the report afterwards names the turtle you fought.
       //
-      // What that exposes is a name, four rank numbers, a colour and a quest —
+      // What that exposes is a name, four rank numbers, a colour and a quest -
       // a roster, and nothing more. No balance, no email, no inventory; those
       // live on the user document, which is as closed as it ever was. Writing
       // is unchanged: still only your own, still only through the six shapes
       // below.
       allow read: if request.auth != null;
 
-      // Hatching. Create-only, and every rank pinned to 1 — otherwise the
+      // Hatching. Create-only, and every rank pinned to 1 - otherwise the
       // cheapest possible exploit is to delete nothing and simply hatch a
       // fully-upgraded turtle.
       allow create: if request.auth != null && !isGuest()
@@ -2646,8 +2653,8 @@ service cloud.firestore {
       // days for each state, which means it does not get tested.
       //
       // What it costs is honest and small. An admin can already grant
-      // themselves coins outright — there is an `adminGrant` line on the coin
-      // tracker precisely for that — so this hands a trusted account nothing
+      // themselves coins outright - there is an `adminGrant` line on the coin
+      // tracker precisely for that - so this hands a trusted account nothing
       // it did not already have, by a shorter route. It grants nothing to
       // anybody else: every clause above still applies to every ordinary
       // player, and none of them was relaxed to make room for this.
@@ -2660,13 +2667,13 @@ service cloud.firestore {
 
     /**
      * A BASE. Readable by anybody signed in, because you cannot raid what you
-     * cannot see, and the document holds no secrets — a layout and a treasury
+     * cannot see, and the document holds no secrets - a layout and a treasury
      * total.
      *
      * THE INTERESTING HALF IS THAT A STRANGER CAN WRITE THREE FIELDS OF IT.
      *
      * A raid has to empty the treasury it just looted and raise the shield, and
-     * the raider is the only one there — the defender may be asleep for hours.
+     * the raider is the only one there - the defender may be asleep for hours.
      * The turtle solved the same problem with a receipt document and a
      * settle-on-next-open dance, which works but leaves the loser's state stale
      * in the meantime, so an inactive player can be farmed repeatedly before
@@ -2677,10 +2684,10 @@ service cloud.firestore {
      * three fields, and every one of them can only move against the writer's
      * interest:
      *
-     *   · `vault` may only go DOWN, and by at most one raid's worth;
-     *   · `shieldUntil` must be set FORWARD, which locks the raider out for
-     *     hours — a griefer emptying treasuries gets one per base per shield;
-     *   · `lastRaidedAt` is the server's own stamp.
+     *   - `vault` may only go DOWN, and by at most one raid's worth;
+     *   - `shieldUntil` must be set FORWARD, which locks the raider out for
+     *     hours - a griefer emptying treasuries gets one per base per shield;
+     *   - `lastRaidedAt` is the server's own stamp.
      *
      * The gain is a separate write to the raider's OWN balance under its own
      * ceiling and cooldown, so nothing here mints anything. The worst this
@@ -2701,12 +2708,12 @@ service cloud.firestore {
         // The stored `vault` is what the base held at `vaultAt`; the mines have
         // been filling it ever since, and vaultNow() adds that accrual. So the
         // client loots against the LIVE total and writes back `vaultNow - loot`
-        // — a number that is bigger than the stored one whenever the accrual
+        // - a number that is bigger than the stored one whenever the accrual
         // since vaultAt exceeds the loot taken, which is most raids on anybody
         // who has not collected in an hour or two.
         //
         // The write was refused, silently, and it is the FIRST of the raid's
-        // two writes — so the second, the raider's own coins, never ran at all.
+        // two writes - so the second, the raider's own coins, never ran at all.
         // Reported as "just raided Jake, did not get the 1100 coins I robbed
         // him of": the battle happened, the victory screen showed the loot, and
         // nothing moved. The defender kept their treasury too.
@@ -2716,7 +2723,7 @@ service cloud.firestore {
         // the catalogue can build. Multiplied out rather than divided, because
         // rules arithmetic is integer.
         //
-        // 1280/hour is four mines at level 6, the most the catalogue allows —
+        // 1280/hour is four mines at level 6, the most the catalogue allows -
         // the same figure isValidWarfareCollect already uses, and both mirror
         // MAX_RATE_PER_HOUR in base.js. 30000 is MAX_VAULT.
         //
@@ -2732,8 +2739,8 @@ service cloud.firestore {
         // the epoch, so a document with no `vaultAt` allows exactly zero fill
         // and this collapses back to the old, strict `after <= before`.
         //
-        // Defaulting to 1970 instead — the pattern everywhere else in this file
-        // — hands a raider an accrual window of fifty years, so the ceiling
+        // Defaulting to 1970 instead - the pattern everywhere else in this file
+        // - hands a raider an accrual window of fifty years, so the ceiling
         // becomes a flat MAX_VAULT and they can write 30,000 into the treasury
         // of a base with no vault building at all. createBase stamps vaultAt
         // and every collect and raid restamps it, so the only documents this
@@ -2746,25 +2753,25 @@ service cloud.firestore {
         // -- THE SHIELD ALREADY ON THE BASE, WHICH THIS NEVER LOOKED AT ----
         //
         // It required the raider to leave a NEW shield in the future and never
-        // once read the existing one, and there is no cooldown — so the bound
+        // once read the existing one, and there is no cooldown - so the bound
         // the comment claims ("once per base per eight hours") was really
         // "once per write". A stranger on a 200ms timer pinned any player's
         // treasury at zero for ever, and isValidWarfareCollect needs dCoins >
         // 0, so the victim could never collect from Turtle Warfare again.
-        // Griefing rather than theft — the raider's own gain is capped
-        // separately — but permanent, and nothing named who did it.
+        // Griefing rather than theft - the raider's own gain is capped
+        // separately - but permanent, and nothing named who did it.
         && before.get('shieldUntil', timestamp.date(1970, 1, 1)) < request.time
         // AND THE SHIELD LEFT BEHIND HAS TO BE A REAL ONE. Without a floor it
         // could be set a second wide, which satisfies "in the future" and
         // restores the every-200ms drain with one extra field.
         //
         // SEVEN HOURS RATHER THAN THE EIGHT THE CLIENT WRITES, and the hour is
-        // not slack — it is the gap between the two clocks. baseStore stamps
+        // not slack - it is the gap between the two clocks. baseStore stamps
         // `now + SHIELD_MS` on the phone and this is evaluated at the server's
         // `request.time`, which is strictly later: by the network round trip
         // always, and by however far the phone's clock is behind besides.
         // Demanding the full eight refuses an honest raid over a few
-        // milliseconds — and it refuses it silently, leaving the raider's
+        // milliseconds - and it refuses it silently, leaving the raider's
         // battle unpaid. An hour of headroom costs the bound nothing: the
         // attack this stops is a shield seconds wide, not one seven hours wide.
         && after.get('shieldUntil', timestamp.date(1970, 1, 1))
@@ -2780,7 +2787,7 @@ service cloud.firestore {
       allow write: if isAdminEmail();
 
       // Yours to delete, as part of deleting your account. Nothing else in the
-      // game removes a base — losing a raid damages one, it does not erase it.
+      // game removes a base - losing a raid damages one, it does not erase it.
       allow delete: if request.auth != null && request.auth.uid == uid;
 
       // Yours to build. The treasury is bounded here rather than trusted,
@@ -2788,7 +2795,7 @@ service cloud.firestore {
       // player who could write themselves a treasury of ten million would
       // still be rate-limited collecting it, but they would collect for ever.
       // `allow update` pins shieldUntil to its previous value so nobody can
-      // self-serve immunity — but delete is owner-allowed and create only
+      // self-serve immunity - but delete is owner-allowed and create only
       // checked the vault, so delete-and-recreate handed out a thousand-year
       // shield: out of the raid pool for good, and still free to raid everyone
       // else. A new base cannot start with a shield already running.
@@ -2801,23 +2808,23 @@ service cloud.firestore {
       // troop stats only decide how much of somebody's base you flatten, and
       // loot is already their treasury times that, capped at all of it. Both are
       // clamped to their maximum when read (campLevel, troopLevel), so a forged
-      // document buys nothing a player could not buy honestly — it only skips
+      // document buys nothing a player could not buy honestly - it only skips
       // paying, which is exactly what a forged building level already does.
       allow update: if request.auth != null && !isGuest()
         && request.auth.uid == uid
         && request.resource.data.get('vault', 0) >= 0
         && request.resource.data.get('vault', 0) <= 30000
-        // A base can hold 150 buildings at Headquarters 15 — ninety walls and
+        // A base can hold 150 buildings at Headquarters 15 - ninety walls and
         // sixty everything else. The cap is a sanity bound on document size,
         // not a game rule: the game rule is HQ_LIMITS, which a rule cannot see
         // because it would have to count each type separately and this file
         // has a thousand-expression budget to live inside.
         && request.resource.data.get('layout', []).size() <= 160
-        // THE SHELF — buildings you own that are not on the board. Bounded for
+        // THE SHELF - buildings you own that are not on the board. Bounded for
         // the same reason and to the same number as the layout: it is a sanity
         // bound on how big this document can get, not a game rule. The game
         // rule is that a shelved building still counts against HQ_LIMITS, which
-        // a rule cannot check for the same reason it cannot check the layout —
+        // a rule cannot check for the same reason it cannot check the layout -
         // counting each type separately does not fit the expression budget.
         //
         // NOTHING HERE NEEDS BOUNDING AGAINST FORGERY, which is worth saying
@@ -2828,7 +2835,7 @@ service cloud.firestore {
         // are the one building that produces, and a forged pile of those is
         // still bounded by the vault ceiling and the collect rate below.
         && request.resource.data.get('stored', []).size() <= 160
-        // A shield cannot be granted to yourself — it is what a RAIDER leaves
+        // A shield cannot be granted to yourself - it is what a RAIDER leaves
         // behind, and a self-served one would make a base unraidable for ever.
         && request.resource.data.get('shieldUntil', timestamp.date(1970, 1, 1))
              == resource.data.get('shieldUntil', timestamp.date(1970, 1, 1));
@@ -2839,7 +2846,7 @@ service cloud.firestore {
 
     /**
      * A RAID RECEIPT. Signed by the raider, immutable once written, and capped
-     * at what the loot clause allows — so the two agree and a legitimate
+     * at what the loot clause allows - so the two agree and a legitimate
      * maximum raid is not silently refused.
      *
      * Being honest about what it is: not proof. Nothing about that battle can
@@ -2868,7 +2875,7 @@ service cloud.firestore {
        * was raided.
        *
        * A generated raider has no device and no login, so the only machine
-       * that can record its visit is the defender's — which is why the clause
+       * that can record its visit is the defender's - which is why the clause
        * above cannot cover it: it requires the writer to be the ATTACKER and
        * forbids them from being the defender.
        *
@@ -2896,7 +2903,7 @@ service cloud.firestore {
       /**
        * HOW BIG A REPLAY IS ALLOWED TO BE.
        *
-       * A replay is not a recording — it is the seed, the army, the levels, the
+       * A replay is not a recording - it is the seed, the army, the levels, the
        * layout as it was, and the times the raider tapped, from which the sim
        * reruns the battle. So it is naturally small, and none of it is worth
        * forging: it moves no coins, and the loot on the same document is
@@ -2904,13 +2911,13 @@ service cloud.firestore {
        *
        * What it IS worth bounding is SIZE, and specifically on the attacker's
        * branch, because that is a write a stranger makes into YOUR defence log
-       * — which the game then fetches twenty rows of. Without this, one raid
+       * - which the game then fetches twenty rows of. Without this, one raid
        * could park a document of any size in there.
        *
        * 160 deploys against an honest maximum of 150 (camp space tops out at
        * 150 and the cheapest troop houses at 1), and 160 buildings, matching
        * the layout bound on the base document itself. Both are sanity bounds
-       * with headroom, not game rules — the game rules are on the base.
+       * with headroom, not game rules - the game rules are on the base.
        */
       function isBoundedReplay() {
         let r = request.resource.data.get('replay', {});
@@ -2926,7 +2933,7 @@ service cloud.firestore {
     // to settled.
     //
     // It exists because the transfer itself cannot be enforced. A rule cannot
-    // say "you may take 4,000 coins from him BECAUSE you beat him" — it sees
+    // say "you may take 4,000 coins from him BECAUSE you beat him" - it sees
     // one document at a time. So this is not proof, it is a RECEIPT: signed by
     // the raider, immutable in every field that matters, capped at one full
     // haul, and readable by both sides and by the coin tracker. A forger can
@@ -2940,7 +2947,7 @@ service cloud.firestore {
       // an open battle, and it has to be. RULES ARE NOT FILTERS: a query is
       // judged against the constraints it carries, and Firestore will not
       // reason that "unsettledFor == me" implies "defenderUid == me". Without
-      // this line the game's own "what do I owe" query is refused outright —
+      // this line the game's own "what do I owe" query is refused outright -
       // which the getDoc cases in the test suite could not see, and the query
       // cases now do.
       allow read: if request.auth != null
@@ -2950,8 +2957,8 @@ service cloud.firestore {
             || isAdminEmail());
 
       // Signed by the raider, and by nobody else. `amount` is capped at one
-      // dearest-tier haul at full Fortune — the same 75,000 the user-document
-      // clause allows — so the two agree and a legitimate maximum robbery is
+      // dearest-tier haul at full Fortune - the same 75,000 the user-document
+      // clause allows - so the two agree and a legitimate maximum robbery is
       // not silently refused.
       allow create: if request.auth != null && !isGuest()
         && request.resource.data.get('attackerUid', '') == request.auth.uid
@@ -2962,7 +2969,7 @@ service cloud.firestore {
              'settled', 'unsettledFor', 'createdAt'])
         // `unsettledFor` holds the victim's uid until he settles up, and is
         // blanked then. It exists so "battles I still owe" is ONE equality
-        // filter rather than two — this project ships rules but no indexes,
+        // filter rather than two - this project ships rules but no indexes,
         // so a composite index is not a thing it can deploy. Pinned to the
         // defender so it cannot be written pre-blanked, which would hide a
         // robbery from the only person who pays for it.
@@ -2977,7 +2984,7 @@ service cloud.firestore {
         && request.resource.data.get('createdAt', timestamp.date(1970, 1, 1)) == request.time;
 
       // The victim settling up. Only he can, only these two fields move, and
-      // only false to true — otherwise a battle could be un-settled and the
+      // only false to true - otherwise a battle could be un-settled and the
       // winnings claimed again, or the raider could quietly mark his own
       // robbery paid before the victim ever saw it.
       allow update: if request.auth != null
@@ -3002,7 +3009,7 @@ service cloud.firestore {
                .hasOnly(['name', 'color', 'pattern'])
         && request.resource.data.get('name', '').size() > 0
         && request.resource.data.get('name', '').size() <= 16
-        // A found look is worth no coins and never will be — the shop sells
+        // A found look is worth no coins and never will be - the shop sells
         // looks, and these are deliberately not for sale. But it IS worth
         // having found, and a rare shell anybody can simply select is not a
         // find. Cheap to check because the rare list is short and closed.
@@ -3014,7 +3021,7 @@ service cloud.firestore {
      * WHAT `lifetime` IS ALLOWED TO DO, and why it needs bounding at all.
      *
      * It is the running total of what the turtle has earned you, and it is
-     * what the milestones are measured against — so a forged one buys FREE
+     * what the milestones are measured against - so a forged one buys FREE
      * RANKS, and the dearest rank is worth 1,370,000 coins. That makes it the
      * one number on this document worth lying about.
      *
@@ -3059,7 +3066,7 @@ service cloud.firestore {
               'shards', 'waves', 'scales'];
     }
 
-    // SENDING HIM OUT — and the single most important check in the feature.
+    // SENDING HIM OUT - and the single most important check in the feature.
     //
     // `startedAt` must be the SERVER's time, not the phone's. Without this a
     // 24-hour quest is a 24-hour quest only for players who do not know how to
@@ -3082,7 +3089,7 @@ service cloud.firestore {
         && q.get('ms', 0) is int
         && q.get('ms', 0) >= 4896000
         // Three days, for the grand roads. This bound is NOT what protects the
-        // grand hauls — nothing here can tell a forged short leviathan from an
+        // grand hauls - nothing here can tell a forged short leviathan from an
         // honest one, because the tier and the length are written together by
         // the same client. What protects them is the cooldown on `ttGrandAt`,
         // which is measured against a server stamp the client never touches.
@@ -3112,7 +3119,7 @@ service cloud.firestore {
         && nq.get('startedAt', timestamp.date(1970, 1, 1)) == q.get('startedAt', timestamp.date(1971, 1, 1))
         && nq.get('ms', 0) == q.get('ms', 0)
         && nq.get('captured', false) == true
-        // A flag may be set but never cleared — otherwise the escape is
+        // A flag may be set but never cleared - otherwise the escape is
         // retryable by simply writing `tried: false` back.
         && (!q.get('captured', false) || nq.get('captured', false))
         && (!q.get('tried', false) || nq.get('tried', false));
@@ -3129,7 +3136,7 @@ service cloud.firestore {
                .hasOnly(['quest', 'collectedAt', 'lifetime', 'cosmetics',
                          'artifacts', 'charms', 'voyages', 'roads'])
         // A ROAD FOUND ON THE TRIP. At most one per homecoming, and it may
-        // only ever be added to — `roads` is what the quest board is built
+        // only ever be added to - `roads` is what the quest board is built
         // from, so a write that could shrink it could take a road away, and a
         // write that could add several could hand somebody the whole map in
         // one go. Which ids are real is checked by the tier list above the
@@ -3139,13 +3146,13 @@ service cloud.firestore {
         && request.resource.data.get('roads', []).size()
              >= resource.data.get('roads', []).size()
         // `voyages` counts homecomings, and is what unlocks the tiger. It may
-        // only ever sit still or step by one — this is the only write in the
+        // only ever sit still or step by one - this is the only write in the
         // game that ends a quest, so one homecoming is one voyage.
         //
         // Optional rather than required, deliberately: an older client that
         // has not been reloaded yet does not send it, and a rule that INSISTED
         // on it would refuse every quest claim from every phone still holding
-        // the previous bundle. That is not hypothetical here — the site and
+        // the previous bundle. That is not hypothetical here - the site and
         // these rules deploy through different pipelines.
         && request.resource.data.get('voyages', 0) >= resource.data.get('voyages', 0)
         && request.resource.data.get('voyages', 0) <= resource.data.get('voyages', 0) + 1
@@ -3163,7 +3170,7 @@ service cloud.firestore {
         && request.resource.data.get('collectedAt', timestamp.date(1970, 1, 1)) == request.time;
     }
 
-    // Emptying the satchel. Only the stamp moves here — what it is worth is
+    // Emptying the satchel. Only the stamp moves here - what it is worth is
     // decided on the user doc, where the coins are.
     function isTurtleCollect() {
       return request.resource.data.diff(resource.data).affectedKeys()
@@ -3176,13 +3183,13 @@ service cloud.firestore {
     // it is a separate write on the user doc; this is the half that says what
     // was bought.
     /**
-     * THE DAILY WHEEL — hours off a trip already in progress.
+     * THE DAILY WHEEL - hours off a trip already in progress.
      *
      * It shortens a quest and stamps the clock. Everything else about the
      * quest is pinned to what it already was, so a "spin" cannot quietly
      * become a longer, dearer quest, or a fresh one, on the way through.
      *
-     * `ms` may only go DOWN, and by at most twelve hours — the top prize on
+     * `ms` may only go DOWN, and by at most twelve hours - the top prize on
      * the wheel. A rule cannot know what a wheel landed on, so the client
      * picks and this bounds it: a forged spin takes the maximum every day
      * instead of the average, which is worth one extra quest cycle a day and
@@ -3214,7 +3221,7 @@ service cloud.firestore {
     }
 
     /**
-     * THE HUNT — the tycoon's active limb, on the same document as its passive
+     * THE HUNT - the tycoon's active limb, on the same document as its passive
      * one.
      *
      * It had its own collection when it was its own game. One game means one
@@ -3222,7 +3229,7 @@ service cloud.firestore {
      * means something else here: two tracks called Speed on one object is a
      * bug waiting for somebody to write the wrong one.
      *
-     * The combat is not verified and cannot be — a tap has no server-visible
+     * The combat is not verified and cannot be - a tap has no server-visible
      * clock. Nothing here knows about combat; the money is bounded on the user
      * document by a rate and a daily total, and that is the whole of it.
      */
@@ -3248,7 +3255,7 @@ service cloud.firestore {
         && request.resource.data.get('huntKills', 0) >= resource.data.get('huntKills', 0);
     }
 
-    // One track, up by one, in range — and never the turtle's own tracks,
+    // One track, up by one, in range - and never the turtle's own tracks,
     // which is what the prefix is for.
     function isHuntUpgrade() {
       let k = request.resource.data.diff(resource.data).affectedKeys();
@@ -3274,7 +3281,7 @@ service cloud.firestore {
      * anything but a full reset, so it cannot nudge a rank or skip the millions
      * of coins of upgrades that earned it.
      *
-     * `huntKills` is not in the key list, so it survives — it is the record of
+     * `huntKills` is not in the key list, so it survives - it is the record of
      * everything he has put down and it drives which creature appears. Nor is
      * `huntName`: a prestige is not a rename.
      *
@@ -3310,8 +3317,8 @@ service cloud.firestore {
      * a fight whose spoils are already capped on the user document. Spending
      * expressions to defend those would be paying for nothing on every write.
      *
-     * The Staff is different because it moves a payout CLOCK — it is the daily
-     * wheel without a ceiling — so it is server-stamped and gated at seven
+     * The Staff is different because it moves a payout CLOCK - it is the daily
+     * wheel without a ceiling - so it is server-stamped and gated at seven
      * days, the wheel's own pattern at a week instead of a day.
      */
     function isTurtleCharm() {
@@ -3346,7 +3353,7 @@ service cloud.firestore {
     }
 
     /**
-     * PRESTIGE — a maxed turtle sent back to the start.
+     * PRESTIGE - a maxed turtle sent back to the start.
      *
      * All four tracks must be AT the top before, and all four must be at one
      * after. That pairing is what makes it safe: there is no way to spend this
@@ -3354,13 +3361,13 @@ service cloud.firestore {
      * rank or to skip the ten million coins of upgrades that earned it.
      *
      * `lifetime` and `tokensUsed` are not in the key list, so they survive
-     * untouched — and that is the clause that matters most here. Letting a
+     * untouched - and that is the clause that matters most here. Letting a
      * prestige clear `tokensUsed` would hand out five fresh free ranks every
      * time round, which turns the whole ladder into a coin printer.
      *
      * Capped because every turtle ceiling in this file is derived from what a
      * legitimate maxed turtle earns, so the cap is what makes that increase
-     * bounded and paid once — see the note above MAX_PRESTIGE in turtle.js.
+     * bounded and paid once - see the note above MAX_PRESTIGE in turtle.js.
      *
      * Fifty now, and the ceilings above moved with it: levels 0-25 were left
      * exactly where they were (re-spacing them would have been a pay cut for
@@ -3389,7 +3396,7 @@ service cloud.firestore {
      *
      * No coins move at all, which is what makes this cheap to secure: there is
      * no balance write, so there is nothing on the user document to bound.
-     * Everything that stops free ranks being minted is here — `tokensUsed` may
+     * Everything that stops free ranks being minted is here - `tokensUsed` may
      * never run ahead of the milestones `lifetime` has actually passed, and
      * `lifetime` is bounded on every write that moves it.
      *
@@ -3413,7 +3420,7 @@ service cloud.firestore {
         && request.resource.data.diff(resource.data).affectedKeys().size() == 2
         && turtleRankStep('fortune') && turtleRankStep('speed')
         && turtleRankStep('shell') && turtleRankStep('satchel')
-        // A milestone token pays the COINS, never the work — otherwise the
+        // A milestone token pays the COINS, never the work - otherwise the
         // five free ranks are five ranks bought past the gate.
         && withinRankGate();
     }
@@ -3428,11 +3435,11 @@ service cloud.firestore {
     }
 
     /**
-     * THE WORK GATE — coins are not enough to buy a rank.
+     * THE WORK GATE - coins are not enough to buy a rank.
      *
      * Coins are fungible. Golf pays, Word Hunt pays, the casino pays up to a
      * million a day, so any price a dedicated turtle-keeper can meet in a week
-     * is one a casino player meets before breakfast — and any price high
+     * is one a casino player meets before breakfast - and any price high
      * enough to stop them takes half a year to earn honestly. There is no coin
      * number that solves it, which is why this exists alongside the price.
      *
@@ -3447,7 +3454,7 @@ service cloud.firestore {
      * rank 10 in a day.
      *
      * Scales with prestige, so each time round asks more than the last. The
-     * thresholds are repeated from RANK_GATE in turtle.js — a rule cannot
+     * thresholds are repeated from RANK_GATE in turtle.js - a rule cannot
      * import, and a test asserts the two still agree.
      */
     function withinRankGate() {
@@ -3485,7 +3492,7 @@ service cloud.firestore {
     //
     // Read the header of src/utils/coinLog.js before trusting a line. Payouts
     // in this app are client-rolled, so what these rules can hold to is the
-    // SHAPE of a line and nothing about its truth — your own uid, server time,
+    // SHAPE of a line and nothing about its truth - your own uid, server time,
     // sane numbers, and write-once. What makes the collection useful anyway is
     // that the casino lines sit beside `gambNet` on the user doc, which IS
     // bounded here; a ledger that moved further than the lines account for is
@@ -3495,7 +3502,7 @@ service cloud.firestore {
      *
      * Every bug this app has fixed was reported by a person noticing something
      * odd. This is the app reporting its own, and an admin panel in Settings
-     * reads them back — see src/utils/errorLog.js.
+     * reads them back - see src/utils/errorLog.js.
      *
      * ADMIN-ONLY TO READ. A line carries the writer's uid, and who is hitting
      * what error is not something the other players get to browse.
@@ -3511,7 +3518,7 @@ service cloud.firestore {
      * is deliberately NOT claimed here, because rules cannot count writes. A
      * determined client can fill this collection; so can it fill any other
      * collection in the app it is allowed to append to, and the answer is the
-     * same one — an admin prunes it. What the client throttle actually
+     * same one - an admin prunes it. What the client throttle actually
      * prevents is the realistic case, which is not malice: a render loop
      * throwing sixty times a second, writing thousands of identical lines a
      * minute because of the very bug the log exists to report.
@@ -3530,7 +3537,7 @@ service cloud.firestore {
      * `{uid}_{YYYY-MM-DD}`, enforced below, so a player has at most one of
      * these per day however many times they open the app. A collection that
      * grew once per page view would be a bill and a junk pile the first time
-     * somebody left a tab reloading — and a rate limit would be the wrong
+     * somebody left a tab reloading - and a rate limit would be the wrong
      * shape, because the honest behaviour here IS to write on every session.
      * Bounded, not checked, like everything else that writes in this app.
      *
@@ -3600,7 +3607,7 @@ service cloud.firestore {
      * own row for that one day, and `n` caps it even there.
      *
      * Read is admin-only. It is aggregate and dull, but it is still a record of
-     * who opened what and when, and that is nobody else's business — same
+     * who opened what and when, and that is nobody else's business - same
      * reasoning as coinLog.
      */
     match /gamePlays/{playId} {
@@ -3668,13 +3675,13 @@ service cloud.firestore {
     // the automatic fixer through the Admin SDK, which bypasses these rules.
     //
     // Admin-only in both directions. There is nothing here worth reading for
-    // anybody else — it is a to-do list about crashes — and a player who could
+    // anybody else - it is a to-do list about crashes - and a player who could
     // write it could mark a live bug resolved and take it off the panel, which
     // is the one thing this collection must not allow.
     //
     // `resolvedThrough` is a client clock and that is deliberate. It is the
     // watermark a fault is judged against, an admin's own bookkeeping about
-    // their own queue, and nothing is paid on it — so the reason every other
+    // their own queue, and nothing is paid on it - so the reason every other
     // stamp in this file must be request.time does not apply. Bounded anyway,
     // so a bad clock or a fat finger cannot write something absurd.
     match /errorTriage/{faultKey} {
@@ -3712,7 +3719,7 @@ service cloud.firestore {
         && request.resource.data.get('detail', '').size() <= 60;
 
       // Write-once. A line that can be edited afterwards is a note, not a
-      // record — and the whole point is that it cannot be tidied up later.
+      // record - and the whole point is that it cannot be tidied up later.
       allow update: if false;
       // Only an admin removes one, which is what the prune button does.
       allow delete: if isAdminEmail();
@@ -3726,7 +3733,7 @@ service cloud.firestore {
     }
 
     // -- SLOTS PROGRESSIVE JACKPOT --------------------------------------------
-    // One global doc every player reads and (lazily) grows — see
+    // One global doc every player reads and (lazily) grows - see
     // growSlotsJackpotIfNeeded() in src/utils/slotsJackpot.js. No Cloud
     // Function: whoever opens Slots first that day catches the pot up,
     // same lazy-settlement shape used everywhere else in this app.
@@ -3740,7 +3747,7 @@ service cloud.firestore {
       // `lastGrowthDate` strictly greater than the stored one. NOTHING BOUNDED
       // THE STEP AND NOTHING TIED THE DATE TO A CLOCK. Both are fields the
       // writer supplies, so "the date must advance" only meant "pick a bigger
-      // string" — and 1,000,000 → 25,000,000 is a single legal step.
+      // string" - and 1,000,000 -> 25,000,000 is a single legal step.
       //
       // From a browser console that was: write the pot to its ceiling, then
       // write your own doc with +25,000,000 coins and slotsGrandWins + 1,
@@ -3750,14 +3757,14 @@ service cloud.firestore {
       //
       // THE FIX IS TO TAKE THE CLOCK AWAY FROM THE WRITER. `lastGrowthDate`
       // must now be today's date as the SERVER sees it (see isTodayish), and
-      // it must still strictly advance — so the pot moves at most once per
+      // it must still strictly advance - so the pot moves at most once per
       // day no matter how many writes are thrown at it. With that in place
       // the step no longer needs to be a catch-up at all, so it is now exactly
       // one day's growth: see isValidJackpotGrowth.
       //
       // A SEPARATE THING THE DATE PIN FIXES. The reset branch never checked
       // `lastGrowthDate` either, so anyone could reset the pot to base with a
-      // stamp of '9999-99-99' and freeze its growth for ever — no real date
+      // stamp of '9999-99-99' and freeze its growth for ever - no real date
       // would ever be greater. Vandalism rather than theft, but permanent, and
       // nothing in the app could have undone it without an admin.
 
@@ -3771,14 +3778,14 @@ service cloud.firestore {
       allow update: if request.auth != null
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['amount', 'lastGrowthDate'])
         // EVERY branch below is pinned to the server's day. That is the whole
-        // security of this document — see the note above.
+        // security of this document - see the note above.
         && isTodayish(request.resource.data.get('lastGrowthDate', ''))
         && (
           isValidJackpotGrowth()
           ||
           // Reset straight back to the base right after someone wins the
           // Jackpot tier (see isValidJackpotGrandWin / settleSlotsJackpotWin
-          // — both docs are written in the same batch), and the lift used when
+          // - both docs are written in the same batch), and the lift used when
           // the base itself is raised above a live pot.
           request.resource.data.get('amount', 0) == 1000000
         );
@@ -3790,21 +3797,21 @@ service cloud.firestore {
      * -- WHAT A ROOM CHAT MESSAGE MAY BE --------------------------------------
      *
      * These three subcollections were `allow read, write: if request.auth
-     * != null` — the whole of the validation. A message carried `uid`, `name`
+     * != null` - the whole of the validation. A message carried `uid`, `name`
      * and `photoURL`, all supplied by the writer and none of them checked, so
      * from a browser console anybody signed in could:
      *
-     *   · post a message under ANOTHER PLAYER'S NAME AND FACE, in a chat
+     *   - post a message under ANOTHER PLAYER'S NAME AND FACE, in a chat
      *     children use. This is the one that matters. It is not a coin exploit
      *     and it is worth more than one.
-     *   · REWRITE or DELETE anything anybody had already said, because `write`
+     *   - REWRITE or DELETE anything anybody had already said, because `write`
      *     covers update and delete and nothing narrowed it.
-     *   · write a message of any size at all.
+     *   - write a message of any size at all.
      *
      * The fix is the same shape as the profile-photo one: a message now carries
      * a uid and a sentence, and the name and picture are looked up from
      * users/{uid}, which another player cannot write. `hasOnly` is what makes
-     * that stick — a future client cannot quietly start denormalising the name
+     * that stick - a future client cannot quietly start denormalising the name
      * back in, because the write would be refused.
      *
      * GUESTS MAY STILL CHAT. They can sit in rooms and play, so silencing them
@@ -3823,7 +3830,7 @@ service cloud.firestore {
         && request.resource.data.get('createdAt', timestamp.date(1970, 1, 1)) == request.time;
     }
 
-    /** Said things stay said. Only the author — or an admin — takes one back. */
+    /** Said things stay said. Only the author - or an admin - takes one back. */
     function mayDeleteChatMessage() {
       return isAdminEmail()
         || (request.auth != null && request.auth.uid == resource.data.get('uid', ''));
@@ -3870,13 +3877,13 @@ service cloud.firestore {
     // player has to be able to advance it.
     //
     // `list` is DENIED, which is the one rule here doing real work. A room code
-    // is six characters from a 32-letter alphabet — fine as a thing you tell
+    // is six characters from a 32-letter alphabet - fine as a thing you tell
     // somebody, useless as a secret if the collection can be enumerated. With
     // list off, a code has to be known to be used; with it on, every private
     // game in the app is a query away.
     //
     // WHAT IS DELIBERATELY *NOT* HERE: anything about coins. A friends room
-    // pays nothing — see wordHuntRoomStore.js — so there is no payout to bound
+    // pays nothing - see wordHuntRoomStore.js - so there is no payout to bound
     // and no faucet to protect. That is a design choice rather than an
     // oversight, and it is the reason this whole feature needed no change to
     // users/{uid}, which sits at Firestore's 1000-expression rule budget.
@@ -3886,7 +3893,7 @@ service cloud.firestore {
       allow write: if request.auth != null;
     }
 
-    // One document per player for the words they found — a single writer each,
+    // One document per player for the words they found - a single writer each,
     // which keeps six people submitting at the same instant off one contended
     // document, and means a straggler's late write cannot clobber the round.
     //
@@ -3911,7 +3918,7 @@ service cloud.firestore {
       // `uid == playerId` for every verb the host could clear its own entry
       // and was refused on everybody else's, which surfaced as two unresolved
       // "Missing or insufficient permissions." reports from /word-hunt/friends
-      // — unhandled, so they reached the crash log rather than the screen.
+      // - unhandled, so they reached the crash log rather than the screen.
       //
       // The host and no wider. Any player being able to delete another's entry
       // would let somebody wipe a rival's words before the reveal, which is a
@@ -3929,7 +3936,7 @@ service cloud.firestore {
       allow update: if false;
       allow delete: if mayDeleteChatMessage();
     }
-    // Per-racer live telemetry during a race — one doc per racer (single
+    // Per-racer live telemetry during a race - one doc per racer (single
     // writer each), which keeps every doc under Firestore's per-document
     // write-rate limits instead of funneling the whole race through the
     // room doc.
@@ -3937,8 +3944,8 @@ service cloud.firestore {
       allow read, write: if request.auth != null;
     }
     // The shared table is client-driven (no server), so any signed-in player
-    // has to be able to advance it. Deleting it is never part of that — it's
-    // pure griefing, and a missing table breaks the game for everyone — so
+    // has to be able to advance it. Deleting it is never part of that - it's
+    // pure griefing, and a missing table breaks the game for everyone - so
     // only create/update are allowed here. The coin payouts this table
     // authorises are separately bounded; see isValidBlackjackSettlement.
     match /blackjackTables/{tableId} {
@@ -3968,8 +3975,8 @@ service cloud.firestore {
       allow create: if request.auth != null && request.auth.uid == request.resource.data.uid;
       allow update: if false;
       // DELETING YOUR OWN CODE IS PART OF DELETING YOUR ACCOUNT. It stays
-      // un-updatable — a code that could be reassigned is a code that can be
-      // stolen — but the person it belongs to may give it up. See
+      // un-updatable - a code that could be reassigned is a code that can be
+      // stolen - but the person it belongs to may give it up. See
       // utils/account/deleteAccount.js.
       allow delete: if request.auth != null && request.auth.uid == resource.data.uid;
     }
@@ -3977,7 +3984,7 @@ service cloud.firestore {
     match /friendRequests/{requestId} {
       // Neither direction: a guest can't send one (their own token says so),
       // and nobody can send one AT a guest. The second half needs the target's
-      // profile, because a request's token describes the sender only — there
+      // profile, because a request's token describes the sender only - there
       // is no way to ask "is the recipient anonymous?" without reading the
       // flag syncGuestFlag() stamps on their doc. One extra document read,
       // on an action that happens rarely.
@@ -3997,13 +4004,13 @@ service cloud.firestore {
      * adult first, which for a child is the difference between the check
      * happening today and happening never.
      *
-     * THE DOC ID IS DETERMINISTIC — `{reporter}_{target}` — so reporting the
+     * THE DOC ID IS DETERMINISTIC - `{reporter}_{target}` - so reporting the
      * same person twice overwrites one document instead of filling the
      * collection. Somebody annoyed cannot turn the button into a thousand
      * writes, and the panel counts distinct reporters rather than taps.
      *
      * NO IMAGE IS STORED HERE, deliberately. Copying the photo into the
-     * report would recreate exactly the problem the last release removed —
+     * report would recreate exactly the problem the last release removed -
      * an image living outside users/{uid}, written by an ordinary client,
      * that something might later render. The report names a uid; the panel
      * shows whatever that person's photo is NOW. If they have changed it in
@@ -4023,7 +4030,7 @@ service cloud.firestore {
         && request.resource.data.targetUid is string
         && request.resource.data.targetUid != request.auth.uid
         // The id is what makes re-reporting idempotent, so it has to be the
-        // id the client claims it is — otherwise one reporter can write as
+        // id the client claims it is - otherwise one reporter can write as
         // many documents as they like by varying it.
         && reportId == request.auth.uid + '_' + request.resource.data.targetUid
         // Bounded, because everything a client writes is bounded. The name is
@@ -4055,7 +4062,7 @@ service cloud.firestore {
        * -- THE OTHER PERSON'S LIST, NOT YOUR OWN --------------------------
        *
        * This checked the WRITER's friendUids, which the writer may set freely
-       * — so the precondition was one the attacker supplied. Name any player
+       * - so the precondition was one the attacker supplied. Name any player
        * on your own list and you could force a DM thread on them; uids are
        * enumerable, since the users list read and friendCodes read are both
        * open and documented as accepted.
@@ -4082,7 +4089,7 @@ service cloud.firestore {
         // A PARTY TO THE THREAD MAY DELETE FROM IT, which is what account
         // deletion needs: a thread's messages are a subcollection, so deleting
         // the thread document alone would strand every message inside it
-        // beyond anybody's reach — including the person whose words they are.
+        // beyond anybody's reach - including the person whose words they are.
         // Either party, not just the author, because a deleted account has to
         // be able to clear the whole conversation it was half of.
         allow delete: if request.auth != null
@@ -4090,8 +4097,8 @@ service cloud.firestore {
       }
     }
 
-    // -- SHOP — one-of-a-kind tag claims ----------------------------------------
-    // A tag doc can only ever be CREATED by claiming it for yourself — combined
+    // -- SHOP - one-of-a-kind tag claims ----------------------------------------
+    // A tag doc can only ever be CREATED by claiming it for yourself - combined
     // with the atomic purchase batch, exactly one player can ever own each tag
     // at a time. The current owner may DELETE it (only their own claim) to
     // resell it back to the shop, releasing it for the next buyer.
@@ -4100,14 +4107,14 @@ service cloud.firestore {
     // The id IS the tag, so the claim doc is what makes "one of one" true.
     //
     // IT USED TO COST NOTHING. Create checked only that you named yourself as
-    // the owner — never that you had bought the thing — so sixteen writes and
+    // the owner - never that you had bought the thing - so sixteen writes and
     // zero coins claimed every unique tag in the game. And because shop.js
     // creates this doc inside the purchase batch against a create-only rule, a
     // squatted id made the whole purchase FAIL for everybody, for ever.
     //
     // The claim must now be backed by the item actually being in the buyer's
     // inventory after the batch. `getAfter` reads the post-transaction state,
-    // which is what lets the purchase and its claim be judged together — they
+    // which is what lets the purchase and its claim be judged together - they
     // are written in one batch, and neither is valid without the other.
     //
     // AND AN ADMIN CAN UNDO ONE. Delete was owner-only, with no admin branch,
@@ -4125,9 +4132,9 @@ service cloud.firestore {
       allow update: if isAdminEmail();
     }
 
-    // -- SHOP — player-written 1-of-1 tags --------------------------------------
+    // -- SHOP - player-written 1-of-1 tags --------------------------------------
     // The document id IS the tag text, lowercased, so uniqueness is Firestore
-    // refusing a second create at the same path — not a check the client runs
+    // refusing a second create at the same path - not a check the client runs
     // and could lose a race on.
     //
     // A player may only ever create their OWN claim, only as 'pending', and
@@ -4146,7 +4153,7 @@ service cloud.firestore {
       // A denied text stays claimed so nobody can buy the same refusal twice;
       // freeing one is a deliberate admin act.
       allow update: if isAdminEmail();
-      // The owner may release an APPROVED text by selling the tag back — but
+      // The owner may release an APPROVED text by selling the tag back - but
       // only as part of a write that also takes the item out of their
       // inventory. Without that condition they could free the text and keep
       // wearing the badge, and the next claimant would end up in the same
@@ -4170,7 +4177,7 @@ service cloud.firestore {
     // -- DAILY GOLF -------------------------------------------------------------
     // Every submitted stroke count must be a plausible per-hole score. Capped
     // generously (not at some "good" score) since water/trees hazards add
-    // automatic penalty strokes with no limit — a rough hole can legitimately
+    // automatic penalty strokes with no limit - a rough hole can legitimately
     // run up a high count.
     function golfStrokeOk(hs, i) {
       return hs[i] is int && hs[i] >= 1 && hs[i] <= 60;
@@ -4212,7 +4219,7 @@ service cloud.firestore {
 
     // -- WEEKLY GOLF ------------------------------------------------------------
     // The 18-hole weekly course: unlimited attempts, one doc per player per
-    // week holding only their BEST round — an update must strictly improve
+    // week holding only their BEST round - an update must strictly improve
     // the stored total, so a worse (or equal) replay can never overwrite it.
     function weeklyGolfRoundOk(data) {
       return data.holeStrokes.size() == 18
@@ -4264,16 +4271,16 @@ service cloud.firestore {
      * is the sum of them, that the writer owns it, that the round is one of
      * three, and that ATTEMPTS ONLY EVER RISE BY ONE and never past what the
      * round allows. That last one is why a player has one document per round
-     * rather than one per attempt — counting attempts is a query, and a rule
+     * rather than one per attempt - counting attempts is a query, and a rule
      * cannot run a query.
      *
      * WHAT THIS CANNOT CHECK, said plainly rather than papered over: whether
-     * the player QUALIFIED. That is a fact about the whole field — who else
-     * played Round 1 and what they shot — and a rule sees one document. So a
+     * the player QUALIFIED. That is a fact about the whole field - who else
+     * played Round 1 and what they shot - and a rule sees one document. So a
      * determined player could post a Round 2 card after being cut.
      *
      * That is survivable because NO COINS MOVE HERE. The prizes are announced
-     * from the board and handed over by an admin, for now — `users/{uid}` sits
+     * from the board and handed over by an admin, for now - `users/{uid}` sits
      * exactly on Firestore's 1000-statement ceiling and has no room for a
      * payout clause of any shape (the first attempt broke a marketplace escrow
      * write). So a forged card buys a line on a board that everybody else can
@@ -4291,7 +4298,7 @@ service cloud.firestore {
      * -- A FORFEIT: AN ATTEMPT SPENT WITH NO CARD --------------------------
      *
      * A player who has made a mess of a round can give it up and tee off
-     * again. That has to COST the attempt — the attempt is spent when a card
+     * again. That has to COST the attempt - the attempt is spent when a card
      * is posted, so a restart writing nothing would be a free re-roll: play to
      * hole 17, dislike the card, start again, and post only a good one.
      *
@@ -4324,14 +4331,14 @@ service cloud.firestore {
        * A SECOND OR THIRD ATTEMPT. Attempts step by exactly one, and then one
        * of two things is being written:
        *
-       *   A CARD — which must be eighteen real holes and may only ever
+       *   A CARD - which must be eighteen real holes and may only ever
        *   IMPROVE on the stored one. Letting the score RISE would make an
        *   extra attempt a way to post a worse card on purpose, which sounds
        *   harmless until you notice it is also how you dodge a cut you would
        *   otherwise have made. The default of 9999999 is for a card landing
        *   on top of a FORFEIT, where there is no stored total to beat.
        *
-       *   A FORFEIT — the count moves and nothing else does. It may not erase
+       *   A FORFEIT - the count moves and nothing else does. It may not erase
        *   a card that is already stored, which is what the second branch says:
        *   a document that has a card must still have one afterwards.
        */
@@ -4369,7 +4376,7 @@ service cloud.firestore {
 
     // Per-track physical floor: length / MAX_SPEED(92 u/s) * 1000, i.e. the
     // fastest a car could EVER cover that track at top speed with zero time
-    // spent accelerating or cornering — no real run can beat it, so anything
+    // spent accelerating or cornering - no real run can beat it, so anything
     // under it is provably fabricated. A flat "8000ms for any track" floor
     // let a forged 8001ms time pass on every track; this doesn't.
     // NOTE: when a new track is added to tracks.js, its floor must be added
@@ -4427,7 +4434,7 @@ service cloud.firestore {
     match /dailyRacerTimes/{docId} {
       allow read: if request.auth != null;
       // A DNF write carries the fixed sentinel timeMs 1800001 (RACER_DNF_SENTINEL_MS
-      // in dailyRacer.js) instead of no timeMs at all — a missing field would be
+      // in dailyRacer.js) instead of no timeMs at all - a missing field would be
       // silently excluded from the leaderboard's orderBy('timeMs') query, hiding
       // DNFs from the board entirely. The sentinel sorts after every real time
       // (capped at 1800000 by isPlausibleRacerTime below) so DNFs always land at
@@ -4445,7 +4452,7 @@ service cloud.firestore {
 
     // -- DAILY WORD HUNT --------------------------------------------------------
     // One official attempt per day (the client claims the day with a 0-score
-    // write at round start, then overwrites with the real result — hence
+    // write at round start, then overwrites with the real result - hence
     // update-by-owner is allowed). Points are client-reported like Racer's
     // times, bounded to plausibility: every word is worth a multiple of 100,
     // and 200k points / 300 words is far past what 90 seconds allows.
@@ -4473,7 +4480,7 @@ service cloud.firestore {
       allow write: if isAdminEmail();
     }
 
-    // "Best time today incl. practice" — same per-track floor, keyed off
+    // "Best time today incl. practice" - same per-track floor, keyed off
     // bestMs instead of timeMs.
     match /dailyRacerBests/{docId} {
       allow read: if request.auth != null;
@@ -4487,7 +4494,7 @@ service cloud.firestore {
 
     // Ghost car: the recorded trajectory of today's fastest real lap. Anyone
     // can claim it, but only by beating the currently-stored time (checked
-    // server-side against the live doc, not a stale client read) — and only
+    // server-side against the live doc, not a stale client read) - and only
     // as their own uid, with a plausible time and a bounded sample count so a
     // client can't upload a multi-megabyte or hours-long "trajectory".
     match /dailyRacerGhosts/{dateId} {
@@ -4508,7 +4515,7 @@ service cloud.firestore {
         && request.resource.data.samples.size() <= 2000
         && request.resource.data.timeMs < resource.data.get('timeMs', 1800001);
       // The day's ghost carries the driver's uid AND their name, so deleting an
-      // account has to be able to take it. Only the driver whose lap it is —
+      // account has to be able to take it. Only the driver whose lap it is -
       // which also means the day loses its ghost, correctly: it was theirs.
       allow delete: if isAdminEmail()
         || (request.auth != null && request.auth.uid == resource.data.uid);

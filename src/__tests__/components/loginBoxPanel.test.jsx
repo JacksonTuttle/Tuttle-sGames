@@ -259,6 +259,36 @@ describe('crediting the day', () => {
     expect(credit.lifeDayAt).toEqual({ __server: true });
   });
 
+  it('CREDITS NOTHING WHEN TODAY IS ALREADY COUNTED', async () => {
+    /**
+     * "I will log on 7 times in one day and I will get the mythic box... if you
+     * log on 100+ times in one day it should only count as 1."
+     *
+     * It really did, for one account. users/{uid} carries
+     * `allow update: if isAdminEmail()`, an unconditional bypass taken before
+     * any validator, so the 20-hour cooldown never applied to the owner —
+     * seven opens, seven days, a Mythic box. Every ordinary player was
+     * correctly stuck on one, which is why nobody else saw it.
+     *
+     * The day is pinned in the client now, against the real Central date, so it
+     * binds the account the rules cannot.
+     */
+    const { todayDateStr } = await import('../../utils/dayKey');
+    await show({ lifeDays: 3, lifeDayAt: longAgo, lifeDayKey: todayDateStr() });
+    expect(h.writes.find(w => 'lifeDays' in w),
+      'a day was credited twice on the same calendar day').toBeFalsy();
+  });
+
+  it('credits the first open of a NEW day, cooldown or not', async () => {
+    // The other half: yesterday's key must not freeze the ladder.
+    await show({ lifeDays: 3, lifeDayAt: longAgo, lifeDayKey: '2000-01-01' });
+    const credit = h.writes.find(w => 'lifeDays' in w);
+    expect(credit, 'a new day was never credited').toBeTruthy();
+    const { todayDateStr } = await import('../../utils/dayKey');
+    expect(credit.lifeDayKey, 'the write did not record which day it counted for')
+      .toBe(todayDateStr());
+  });
+
   it('CREDITS NOTHING INSIDE THE COOLDOWN', async () => {
     await show({ lifeDays: 3, lifeDayAt: justNow });
     expect(h.writes.find(w => 'lifeDays' in w),

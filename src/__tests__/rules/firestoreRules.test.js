@@ -5879,7 +5879,8 @@ describe('the login-day counter', () => {
 
   it('credits the first day', async () => {
     await seedUser();
-    expect(await put(as(PLAYER), PLAYER, { lifeDays: 1, lifeDayAt: serverTimestamp() }))
+    expect(await put(as(PLAYER), PLAYER,
+      { lifeDays: 1, lifeDayAt: serverTimestamp(), lifeDayKey: '2026-09-02' }))
       .toBe('allowed');
   });
 
@@ -5892,8 +5893,10 @@ describe('the login-day counter', () => {
   });
 
   it('credits a day once the cooldown has passed', async () => {
-    await seedUser({ lifeDays: 4, lifeDayAt: new Date(Date.now() - 21 * 3600 * 1000) });
-    expect(await put(as(PLAYER), PLAYER, { lifeDays: 5, lifeDayAt: serverTimestamp() }))
+    await seedUser({ lifeDays: 4, lifeDayAt: new Date(Date.now() - 21 * 3600 * 1000),
+      lifeDayKey: '2026-09-01' });
+    expect(await put(as(PLAYER), PLAYER,
+      { lifeDays: 5, lifeDayAt: serverTimestamp(), lifeDayKey: '2026-09-02' }))
       .toBe('allowed');
   });
 
@@ -5920,17 +5923,68 @@ describe('the login-day counter', () => {
      * all. The seed has to CLEAR the cooldown so the pin is the only thing left
      * standing between the write and an "allowed".
      */
-    await seedUser({ lifeDays: 1, lifeDayAt: new Date(Date.now() - 48 * 3600 * 1000) });
+    await seedUser({ lifeDays: 1, lifeDayAt: new Date(Date.now() - 48 * 3600 * 1000),
+      lifeDayKey: '2026-09-01' });
+    const key = { lifeDayKey: '2026-09-02' };
     expect(await put(as(PLAYER), PLAYER,
-      { lifeDays: 2, lifeDayAt: new Date(Date.now() - 48 * 3600 * 1000) }),
+      { lifeDays: 2, lifeDayAt: new Date(Date.now() - 48 * 3600 * 1000), ...key }),
       'a backdated stamp was written, so tomorrow\'s day is already due').toBe('denied');
     expect(await put(as(PLAYER), PLAYER,
-      { lifeDays: 2, lifeDayAt: new Date(Date.now() + 48 * 3600 * 1000) }),
+      { lifeDays: 2, lifeDayAt: new Date(Date.now() + 48 * 3600 * 1000), ...key }),
       'a client-chosen stamp reached the document').toBe('denied');
     // And the control: the SAME write with a server stamp is allowed, so the
     // two above are failing on the stamp and not on the seed.
     expect(await put(as(PLAYER), PLAYER,
-      { lifeDays: 2, lifeDayAt: serverTimestamp() })).toBe('allowed');
+      { lifeDays: 2, lifeDayAt: serverTimestamp(), ...key })).toBe('allowed');
+  });
+
+  it('REFUSES A SECOND DAY ON THE SAME DAY KEY', async () => {
+    /**
+     * The client sends the Central date it counted for. A string the client
+     * chooses is not a control on its own — the cooldown above bounds the rate
+     * — but requiring it to CHANGE can only ever make this stricter, and it is
+     * what makes "once per calendar day" the same promise on the server as on
+     * the screen.
+     */
+    await seedUser({ lifeDays: 4, lifeDayAt: new Date(Date.now() - 48 * 3600 * 1000),
+      lifeDayKey: '2026-09-02' });
+    expect(await put(as(PLAYER), PLAYER, {
+      lifeDays: 5, lifeDayAt: serverTimestamp(), lifeDayKey: '2026-09-02',
+    }), 'a day already counted was counted again').toBe('denied');
+    // And the same write with tomorrow's key is fine.
+    expect(await put(as(PLAYER), PLAYER, {
+      lifeDays: 5, lifeDayAt: serverTimestamp(), lifeDayKey: '2026-09-03',
+    })).toBe('allowed');
+  });
+
+  it('THE ADMIN BYPASS IS WHY THIS COULD NOT BE FIXED IN THE RULES ALONE', async () => {
+    /**
+     * Worth pinning as a FACT rather than leaving as folklore, because it is
+     * the whole reason the calendar day is enforced in the client.
+     *
+     * users/{uid} carries `allow update: if isAdminEmail()` — an unconditional
+     * bypass taken before any validator runs. So for the owner's account the
+     * 20-hour cooldown never applied: seven opens were seven days and paid out
+     * a Mythic box, while every ordinary player was correctly stuck on one.
+     *
+     * The bypass is not the thing to remove — it is how every admin tool in
+     * this app works. This asserts it is still there and still total, so that
+     * if it is ever narrowed, whoever does it finds the note explaining what
+     * depends on the client-side guard.
+     */
+    const ADMIN_UID = 'owner1';
+    await seed('users', ADMIN_UID, { coins: 100, lifeDays: 0, lifeDayAt: new Date() });
+    const admin = env.authenticatedContext(ADMIN_UID,
+      { email: ADMIN_EMAIL, email_verified: true }).firestore();
+    // No cooldown cleared, no day key, straight through.
+    let out;
+    try {
+      await updateDoc(doc(admin, 'users', ADMIN_UID), { lifeDays: 99 });
+      out = 'allowed';
+    } catch { out = 'denied'; }
+    expect(out, 'the admin bypass on users/{uid} is gone — the login-day guard '
+      + 'in loginBoxStore.js was written on the assumption it is there')
+      .toBe('allowed');
   });
 
   it('REFUSES A DAY THAT ALSO PAYS COINS', async () => {

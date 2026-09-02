@@ -64,20 +64,26 @@ describe('the ruleset fits', () => {
       .toBeLessThan(LIMIT - MARGIN);
   });
 
-  it('SPENDS NO MORE BYTES ON DECORATION THAN IT HAS TO', () => {
+  it('IS PURE ASCII, BECAUSE COMMENTS HERE ARE SHIPPED BYTES', () => {
     /**
-     * The specific mistake, guarded directly. Em dashes and the odd bullet are
-     * prose and stay; box-drawing characters are a comment's haircut and cost
-     * three bytes each. 2,563 of them was 5 KiB - twice the margin above.
+     * The specific mistake, guarded directly, and then widened once it bit a
+     * second time.
      *
-     * Written as a cap rather than zero, because a handful of genuine non-ASCII
-     * (an em dash in a sentence) is not worth a fight.
+     * First it was 2,563 box-drawing characters in the comment dividers at
+     * three bytes each - 5 KiB of a hard limit spent on the shape of a comment,
+     * and 770 bytes of it was the difference between a deploy and a bare HTTP
+     * 400. Adding one rule later, the em dashes were the next 695 bytes and the
+     * difference between passing this file's own margin and not.
+     *
+     * Prose punctuation is not worth a byte of a limit that fails silently, so
+     * the rule for this file is simply ASCII. Nowhere else in the repo - every
+     * other file is source or comments nobody ships.
      */
     const src = fs.readFileSync('firestore.rules', 'utf8');
-    const drawing = (src.match(/[─-╿]/g) || []).length;
-    expect(drawing, `${drawing} box-drawing characters in firestore.rules, at 3 `
-      + 'bytes each. Use ASCII "-" in the comment dividers — this file is close '
-      + 'enough to a hard byte limit that the difference has already cost a deploy.')
-      .toBe(0);
+    const wide = [...new Set([...src].filter(c => c.charCodeAt(0) > 127))];
+    expect(wide, `firestore.rules carries non-ASCII characters (${wide.join(' ')}), `
+      + 'each costing 2-3 bytes against a 256 KiB ceiling that fails with a bare '
+      + 'HTTP 400. Use ASCII in this file.')
+      .toEqual([]);
   });
 });

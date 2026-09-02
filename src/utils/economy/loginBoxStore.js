@@ -15,7 +15,8 @@
 import { doc, updateDoc, increment, serverTimestamp } from 'firebase/firestore';
 import { db } from '../../firebase';
 import { isGuest } from '../social/guest';
-import { dayIsDue, nextLoginBoxClaim } from './loginBoxes';
+import { todayDateStr } from '../dayKey';
+import { dayIsDue, dayAlreadyCounted, nextLoginBoxClaim } from './loginBoxes';
 
 /**
  * Credit today, if today is due.
@@ -33,6 +34,22 @@ import { dayIsDue, nextLoginBoxClaim } from './loginBoxes';
  */
 export async function creditLoginDay(uid, data) {
   if (!uid || isGuest()) return false;
+  // ── THE CALENDAR DAY COMES FIRST, AND IT BINDS THE ADMIN TOO ──────────────
+  //
+  // "If you log on 100+ times a day in one day, it should only count as 1."
+  //
+  // The rule's 20-hour cooldown is the server's approximation of that, and for
+  // an ordinary player it is exact enough — 20 hours after any morning is the
+  // next day. It did nothing at all for the OWNER: users/{uid} carries
+  // `allow update: if isAdminEmail()`, an unconditional bypass taken before any
+  // validator runs, so seven opens really were seven days and really did pay a
+  // Mythic box. An ordinary player was on 1 day after three opens the whole
+  // time, which is why this only ever happened to one account.
+  //
+  // So the day is pinned here, against the actual Central date, where it binds
+  // everybody the same.
+  const todayKey = todayDateStr();
+  if (dayAlreadyCounted(data, todayKey)) return false;
   const at = data?.lifeDayAt?.toMillis?.() ?? (data?.lifeDayAt ? +new Date(data.lifeDayAt) : null);
   // `lifeDays` is passed so a stamp that is merely IN FLIGHT is not mistaken
   // for a player who has never been credited — see dayIsDue. Without it,
@@ -41,6 +58,9 @@ export async function creditLoginDay(uid, data) {
   if (!dayIsDue(at, Date.now(), data?.lifeDays)) return false;
   await updateDoc(doc(db, 'users', uid), {
     lifeDays: increment(1),
+    // The day this counted for. Read back next time to answer "already today?"
+    // exactly, rather than inferring it from a rolling window.
+    lifeDayKey: todayKey,
     // serverTimestamp, not a local one: the rule requires the stamp to EQUAL
     // request.time, so a client-chosen value is not merely discouraged here,
     // it is refused. See isValidLoginDay.

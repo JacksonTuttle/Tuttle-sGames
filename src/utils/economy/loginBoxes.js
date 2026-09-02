@@ -43,7 +43,42 @@ export const LOGIN_LADDERS = [
 ];
 
 /** Every user field this feature owns. The rules pin the same list. */
-export const LOGIN_BOX_FIELDS = ['lifeDays', 'lifeDayAt', 'mythicDaysThrough', 'eternalDaysThrough'];
+export const LOGIN_BOX_FIELDS = [
+  'lifeDays', 'lifeDayAt', 'lifeDayKey', 'mythicDaysThrough', 'eternalDaysThrough',
+];
+
+/**
+ * Has today already been counted?
+ *
+ * ── ONE CALENDAR DAY, WHICH IS WHAT WAS ASKED FOR ───────────────────────────
+ *
+ * "If you log on 100+ times a day in one day, it should only count as 1 log on."
+ *
+ * The 20-hour cooldown below is the SERVER's approximation of that, and it has
+ * to be an approximation because a Firestore rule cannot format a Central-time
+ * date — it can only compare its own commit time against the last one. For an
+ * ordinary player the two agree: 20 hours after any morning is the following
+ * day, so a second credit inside one calendar day is impossible.
+ *
+ * IT DID NOT AGREE FOR THE OWNER, and that is the bug this function exists for.
+ * users/{uid} carries `allow update: if isAdminEmail()`, an unconditional
+ * bypass that every admin write takes before any validator runs — so the
+ * cooldown never applied to the one account that reported this. Seven opens,
+ * seven days, a Mythic box. Measured against the emulator: an ordinary player
+ * is on 1 day after three opens, the admin is on 7 after seven.
+ *
+ * The bypass is not the thing to remove; it is how every admin tool in the app
+ * works. So the day is pinned HERE, where it binds everybody equally, and it is
+ * pinned to the actual calendar day rather than a rolling window.
+ *
+ * `todayKey` is passed in rather than read, so this file stays free of the
+ * timezone helper — it is a static import on the home screen and the entry
+ * chunk has no room to spare.
+ */
+export function dayAlreadyCounted(user, todayKey) {
+  const key = user?.lifeDayKey;
+  return !!key && !!todayKey && key === todayKey;
+}
 
 /**
  * The gap a credited day must clear, in hours.

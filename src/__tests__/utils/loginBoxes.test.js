@@ -14,7 +14,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   LOGIN_LADDERS, LOGIN_BOX_FIELDS, DAY_GAP_HOURS,
-  dayIsDue, loginBoxProgress, nextLoginBoxClaim, claimWrite,
+  dayIsDue, dayAlreadyCounted, loginBoxProgress, nextLoginBoxClaim, claimWrite,
 } from '../../utils/economy/loginBoxes';
 import { LOOT_TIERS } from '../../utils/economy/lootBox';
 
@@ -98,6 +98,47 @@ describe('crediting a day', () => {
     // turning up is the opposite of a thank-you.
     expect(DAY_GAP_HOURS).toBeLessThan(24);
     expect(DAY_GAP_HOURS).toBeGreaterThan(12);
+  });
+});
+
+describe('one calendar day, however many times you open the app', () => {
+  /**
+   * "If you log on 100+ times a day in one day; it should only count as 1."
+   *
+   * The 20-hour cooldown in the rules is the server's approximation of this and
+   * for an ordinary player it is exact enough. It did nothing for the OWNER:
+   * users/{uid} carries `allow update: if isAdminEmail()`, an unconditional
+   * bypass taken before any validator runs, so seven opens were seven days and
+   * really did pay out a Mythic box. Measured on the emulator — an ordinary
+   * player is on 1 day after three opens, the admin on 7 after seven.
+   *
+   * So the calendar day is pinned in code that runs for everybody.
+   */
+  it('REFUSES A SECOND CREDIT ON A DAY ALREADY COUNTED', () => {
+    expect(dayAlreadyCounted({ lifeDayKey: '2026-09-02' }, '2026-09-02')).toBe(true);
+  });
+
+  it('allows the first credit of a new day', () => {
+    expect(dayAlreadyCounted({ lifeDayKey: '2026-09-01' }, '2026-09-02')).toBe(false);
+  });
+
+  it('does not block a player who has never been credited', () => {
+    // Everybody is in this state on the day this ships.
+    expect(dayAlreadyCounted({}, '2026-09-02')).toBe(false);
+    expect(dayAlreadyCounted(undefined, '2026-09-02')).toBe(false);
+    expect(dayAlreadyCounted({ lifeDays: 12 }, '2026-09-02')).toBe(false);
+  });
+
+  it('NEVER BLOCKS ON A MISSING TODAY, which would freeze the ladder for ever', () => {
+    // A blank key on both sides must not compare equal — that would read as
+    // "already counted today" on every single day, and nobody would ever be
+    // credited again.
+    expect(dayAlreadyCounted({ lifeDayKey: '' }, '')).toBe(false);
+    expect(dayAlreadyCounted({ lifeDayKey: '2026-09-02' }, '')).toBe(false);
+  });
+
+  it('names the field so the rules can pin the same one', () => {
+    expect(LOGIN_BOX_FIELDS).toContain('lifeDayKey');
   });
 });
 
