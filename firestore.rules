@@ -2,9 +2,9 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // ── HELPERS ────────────────────────────────────────────────────────────────
+    // -- HELPERS ----------------------------------------------------------------
     /**
-     * ── VERIFIED, AND ONE ADDRESS ─────────────────────────────────────────
+     * -- VERIFIED, AND ONE ADDRESS -----------------------------------------
      *
      * This read `token.email in ['admin@gmail.com', 'jacksontuttlemail@...']`
      * with no verification check, and it was a one-line full takeover.
@@ -82,7 +82,7 @@ service cloud.firestore {
               'slotsJackpotWonAt', 'slotsGrandAt', 'slotsMiniWins', 'slotsMinorWins', 'slotsMajorWins', 'slotsGrandWins',
               'inventory', 'equipped', 'lastGolfRetryDate', 'lastRacerRetryDate',
               'pendingCustomTag', 'guest',
-              // ── THE PROFILE PHOTO ────────────────────────────────────────
+              // -- THE PROFILE PHOTO ----------------------------------------
               // It renders beside its owner's name in DMs, room chat, lobbies,
               // standings and every leaderboard, in front of the children who
               // play this. The browser used to write it directly, so any check
@@ -213,7 +213,7 @@ service cloud.firestore {
       };
     }
     /**
-     * ── THE CATALOGUE, SPLIT BY PREFIX, AND WHY IT HAD TO BE ────────────────
+     * -- THE CATALOGUE, SPLIT BY PREFIX, AND WHY IT HAD TO BE ----------------
      *
      * This was ONE map of 214 entries and every write that reached a clause
      * needing a price built the whole thing. That is affordable exactly once.
@@ -264,7 +264,7 @@ service cloud.firestore {
      */
     function animalGearPrices() {
       return {
-        // ── The turtle's kit — see src/utils/animalGear.js ──
+        // -- The turtle's kit — see src/utils/animalGear.js --
         'tg_hat_straw': 1600, 'tg_hat_deck': 2100, 'tg_hat_rag': 2600, 'tg_hat_shell': 4200,
         'tg_hat_tricorn': 5200, 'tg_hat_chef': 5800, 'tg_hat_drover': 6400, 'tg_hat_mariner': 15000,
         'tg_hat_raider': 18000, 'tg_hat_prop': 22000, 'tg_hat_archmage': 34000, 'tg_hat_coral': 60000,
@@ -278,7 +278,7 @@ service cloud.firestore {
         'tg_body_barnacle': 3300, 'tg_body_navcape': 4800, 'tg_body_quiver': 6000, 'tg_body_carapace': 9200,
         'tg_body_kelp': 3400, 'tg_body_sail': 7400, 'tg_body_wings': 19000, 'tg_body_jet': 23000,
         'tg_body_admiral': 55000, 'tg_body_void': 380000,
-        // ── The tiger's kit ──
+        // -- The tiger's kit --
         'tgr_hat_cap': 1600, 'tgr_hat_band': 2400, 'tgr_hat_helm': 4400, 'tgr_hat_horns': 5600,
         'tgr_hat_drover': 6200, 'tgr_hat_antler': 8600, 'tgr_hat_crown': 13500, 'tgr_hat_phones': 16500,
         'tgr_hat_top': 19500, 'tgr_hat_crab': 23000, 'tgr_hat_wizard': 36000, 'tgr_hat_halo': 82000,
@@ -312,7 +312,7 @@ service cloud.firestore {
       return docId == period + '_' + request.auth.uid;
     }
 
-    // ── A DATE THE WRITER DID NOT CHOOSE ──────────────────────────────────────
+    // -- A DATE THE WRITER DID NOT CHOOSE --------------------------------------
     //
     // Several documents in this app carry a `YYYY-MM-DD` stamp that gates how
     // often something may happen. Where the writer supplies BOTH the stamp and
@@ -352,7 +352,7 @@ service cloud.firestore {
               'tag_sweaty', 'tag_lucky', 'tag_bot', 'tag_tryhard', 'tag_clutch', 'tag_whale'];
     }
 
-    // ── users/{uid} UPDATE VALIDATORS ────────────────────────────────────────
+    // -- users/{uid} UPDATE VALIDATORS ----------------------------------------
     // NOTE ON COST: every function below used to open with its own
     // `after.diff(before).affectedKeys().hasOnly([...])` guard, AND every one
     // of them lived behind its own separate top-level `allow update`
@@ -393,7 +393,7 @@ service cloud.firestore {
         && (newEquipped.get('tag', null) == null || newEquipped.get('tag', null) in newInv);
     }
 
-    // ── SELLING AN ORDINARY ITEM BACK, FOR HALF WHAT IT COST ────────────────
+    // -- SELLING AN ORDINARY ITEM BACK, FOR HALF WHAT IT COST ----------------
     //
     // "Make it so that you can sell items back to the shop for 50%."
     //
@@ -423,7 +423,7 @@ service cloud.firestore {
       let prices = priceTableFor(sold);
       let oldEquipped = before.get('equipped', {});
       let newEquipped = after.get('equipped', {});
-      // ── WHAT ENFORCES "EXACTLY ONE ITEM LEFT" IS THE BINDING ABOVE ────────
+      // -- WHAT ENFORCES "EXACTLY ONE ITEM LEFT" IS THE BINDING ABOVE --------
       //
       // This list began with `newInv.size() == oldInv.size() - 1` and
       // `removed.size() == 1`, and sabotage showed BOTH were dead: deleting
@@ -631,7 +631,7 @@ service cloud.firestore {
     // `fields` is [winField, secondField, thirdField], `payouts` is the
     // matching [winCoins, secondCoins, thirdCoins] — grouped into lists
     // instead of 6 separate params since rules functions cap out at 7 args.
-    // ── THE WATERMARK, AND WHY "IT MUST ADVANCE" WAS NOT A BOUND ─────────────
+    // -- THE WATERMARK, AND WHY "IT MUST ADVANCE" WAS NOT A BOUND -------------
     //
     // A prize is payable exactly once because the write that pays it moves a
     // watermark forward on the player's own document, and this rule refuses a
@@ -670,7 +670,7 @@ service cloud.firestore {
         && after.get(throughF, '') <= dayStr(request.time);
     }
 
-    // ── AND THE DAILY CEILING ON WHAT PLACEMENTS MAY PAY ─────────────────────
+    // -- AND THE DAILY CEILING ON WHAT PLACEMENTS MAY PAY ---------------------
     //
     // The same shape as gambleLedgerOk, for the same reason and against the
     // same failure: a per-write bound bounds one write and nothing else, and
@@ -784,7 +784,7 @@ service cloud.firestore {
       return round >= 0 && before.get('bjLastSettledRound', -1) != round
         && dCoins >= -base - 10
         && dCoins <= base * 120 + 5000
-        // ── A STRANGER MAY PAY YOU. A STRANGER MAY NOT TAKE FROM YOU. ───────
+        // -- A STRANGER MAY PAY YOU. A STRANGER MAY NOT TAKE FROM YOU. -------
         //
         // This clause cannot demand a self-write — the table is host-less, so
         // whoever ticks settles every seat. It used to demand nothing else
@@ -808,7 +808,7 @@ service cloud.firestore {
         // ticking client actually makes, and a refused write on a shared table
         // is how it wedges.
         && (request.auth.uid == uid || newCoins >= oldCoins)
-        // ── AND THE DAILY CEILING, WHICH IS WHAT STOPS THE COMPOUNDING ──────
+        // -- AND THE DAILY CEILING, WHICH IS WHAT STOPS THE COMPOUNDING ------
         //
         // `dCoins <= base * 120 + 5000` bounds ONE write and nothing else:
         // every win raises the balance, so the next allowed win is larger
@@ -984,7 +984,7 @@ service cloud.firestore {
     // reset their own allowance. This bounds honest play, which is what a
     // balance dial is for. What bounds abuse is the cooldown, unchanged, and
     // the fact that a golf score was always self-reported anyway.
-    // ── TURTLE TRAVELER TYCOON: THE COIN HALF ────────────────────────────
+    // -- TURTLE TRAVELER TYCOON: THE COIN HALF ----------------------------
     //
     // The turtle doc and the balance are two writes and rules cannot bind
     // them, so each is bounded alone. These are the bounds that matter,
@@ -1182,7 +1182,7 @@ service cloud.firestore {
      * bounded is the money, and here it is bounded twice.
      */
     /**
-     * ── IS THE PREVIOUS CLAIM FROM TODAY? ─────────────────────────────────────
+     * -- IS THE PREVIOUS CLAIM FROM TODAY? -------------------------------------
      *
      * Read off the STAMP OF THE LAST CLAIM, never off a day string the writer
      * supplied. Both daily caps that use this used to compare the client's own
@@ -1208,7 +1208,7 @@ service cloud.firestore {
     }
 
     /**
-     * ── THE SAME QUESTION, ASKED IN THE DAY THE APP ACTUALLY USES ─────────────
+     * -- THE SAME QUESTION, ASKED IN THE DAY THE APP ACTUALLY USES -------------
      *
      * sameDayAsLastClaim above is right for the tiger and the AI raid: both
      * sides of those comparisons are UTC and nothing else is involved, so it
@@ -1346,7 +1346,7 @@ service cloud.firestore {
         && earned <= 5000;
     }
 
-    // ── DAILY CHALLENGES ──────────────────────────────────────────────────
+    // -- DAILY CHALLENGES --------------------------------------------------
     //
     // Three a day, one per difficulty, each paying a loot box. See
     // src/utils/challenges.js for the catalogue and the rotation.
@@ -1436,7 +1436,7 @@ service cloud.firestore {
     // used to wipe a claim and take a second box for the same day, which is
     // the only thing it would be worth abusing for.
     function isValidChallengeRollover(before, after) {
-      // ── THE DAY IT ROLLS OVER TO IS THE SERVER'S, NOT THE WRITER'S ───────
+      // -- THE DAY IT ROLLS OVER TO IS THE SERVER'S, NOT THE WRITER'S -------
       //
       // This asked only that the date CHANGE. It was free, had no cooldown,
       // and `chDate` is a string the client picks — so `{chDate: '2099-01-01',
@@ -1537,7 +1537,7 @@ service cloud.firestore {
                 && !(newInv[newInv.size() - 1] in godIds())));
     }
 
-    // ── A PAID BOX CAN NEVER LEAVE YOU WITH MORE COINS THAN YOU STARTED ──────
+    // -- A PAID BOX CAN NEVER LEAVE YOU WITH MORE COINS THAN YOU STARTED ------
     //
     // THE HOLE THIS CLOSES. This used to read `dCoins >= -1500000 && dCoins
     // <= 3000000` — the dearest box's price at one end and the dearest box's
@@ -1570,7 +1570,7 @@ service cloud.firestore {
       let paid = -dCoins;
       let grew = after.get('inventory', []).size() > before.get('inventory', []).size();
       return isValidLootBoxShape(before, after)
-        // ── AN OPEN THAT HANDS OVER AN ITEM MUST HAVE BOUGHT A BOX ────────
+        // -- AN OPEN THAT HANDS OVER AN ITEM MUST HAVE BOUGHT A BOX --------
         //
         // `dCoins <= 0` bounds what an open can PAY and says nothing about
         // what it must COST — and zero is inside it. So a write that granted
@@ -1602,7 +1602,7 @@ service cloud.firestore {
     // hand out — Legendary — and a duplicate now refunds at most the box's own
     // price. So a free box is bounded twice over: by this figure, and by a
     // `freeBoxes` counter that only isValidChallengeClaim can raise.
-    // ── THE TWO BIG TIERS, AND WHY THE CEILING IS PER TIER ──────────────────
+    // -- THE TWO BIG TIERS, AND WHY THE CEILING IS PER TIER ------------------
     //
     // This used to know about three box ids and cap every open at 50,000,
     // because a challenge could only ever hand out a Legendary. The login
@@ -1614,7 +1614,7 @@ service cloud.firestore {
     // 3,000,000 would let a free UNCOMMON box pay out three million, which is
     // the whole 50,000 bound thrown away to add a feature next to it.
     //
-    // ── EACH FIGURE IS THAT TIER'S PRICE, NOT ITS `max` ─────────────────────
+    // -- EACH FIGURE IS THAT TIER'S PRICE, NOT ITS `max` ---------------------
     //
     // The first draft used `max` — 1,200,000 and 3,000,000 — on the reasoning
     // that a box should be allowed to pay what a box can pay. That is wrong
@@ -1649,7 +1649,7 @@ service cloud.firestore {
         && newBoxes.get('loot_eternal', 0) >= 0;
     }
 
-    // ── THE THANK-YOU BOXES: A DAY, AND A CLAIM ─────────────────────────────
+    // -- THE THANK-YOU BOXES: A DAY, AND A CLAIM -----------------------------
     //
     // "When you have logged on 7 times (7 different days) then you get a mythic
     // box. Then it resets and goes again." Plus an eternal box at 21 days.
@@ -1845,7 +1845,7 @@ service cloud.firestore {
       // thresholds came down — Mini/Minor moved from three diamonds to two and
       // Major from four to three, so they land many times more often; the old
       // amounts at the new odds were +84% RTP on their own.
-      // ── AND THE DAILY CEILING, WHICH THIS TIER HAD NO PART OF ──────────
+      // -- AND THE DAILY CEILING, WHICH THIS TIER HAD NO PART OF ----------
       //
       // Every casino path in the app is on gambleLedgerOk. These two jackpot
       // clauses were the exception, and a one-second cooldown is not a bound:
@@ -1866,7 +1866,7 @@ service cloud.firestore {
     // was actually live — same eager-let cost note as isValidBlackjackSettlement
     // above: its affectedKeys() guard lives in the allow clause, not here,
     // so this get() only ever runs on an actual jackpot-shaped write.
-    // ── ONE DAY'S GROWTH, AND ONLY ONE ────────────────────────────────────────
+    // -- ONE DAY'S GROWTH, AND ONLY ONE ----------------------------------------
     //
     // WHY THIS IS A FIXED STEP AND NO LONGER A CATCH-UP. It used to allow any
     // positive multiple of 25,000 up to the ceiling, which meant one write
@@ -1909,7 +1909,7 @@ service cloud.firestore {
       let cooledDown = request.time == after.get('slotsJackpotWonAt', timestamp.date(1970, 1, 1))
         && request.time > prevAt + duration.value(1, 's');
       let dGrand = after.get('slotsGrandWins', 0) - before.get('slotsGrandWins', 0);
-      // ── ONE GRAND JACKPOT PER PLAYER PER DAY ───────────────────────────
+      // -- ONE GRAND JACKPOT PER PLAYER PER DAY ---------------------------
       //
       // THE HOLE. This matched the payout against the live pot and stopped
       // there. Nothing required the pot to be RESET and nothing marked the win
@@ -1936,7 +1936,7 @@ service cloud.firestore {
         && !sameDayAsLastClaim(prevGrand);
     }
 
-    // ── MARKETPLACE ────────────────────────────────────────────────────────
+    // -- MARKETPLACE --------------------------------------------------------
     // Players selling and trading to each other. The full reasoning lives in
     // the header of src/utils/marketplace.js; the part that matters here is
     // that rules CANNOT bind two documents' writes together, so each half of a
@@ -2056,7 +2056,7 @@ service cloud.firestore {
     // batch, which is what makes this a one-shot: a replay finds no listing to
     // read and errors out.
     /**
-     * ── THE LISTING HAS TO BE GONE WHEN THE BATCH LANDS ────────────────────
+     * -- THE LISTING HAS TO BE GONE WHEN THE BATCH LANDS --------------------
      *
      * `mktListing` reads the listing as it was BEFORE the batch, so this said
      * "a sold listing justifies this credit" and nothing said the listing was
@@ -2107,7 +2107,7 @@ service cloud.firestore {
       // friend requests.
       return (affected.hasOnly(['guest']) && isGuest() && after.get('guest', false) == true)
         || (!isGuest() && (
-        // ── MARKETPLACE, DELIBERATELY FIRST ────────────────────────────
+        // -- MARKETPLACE, DELIBERATELY FIRST ----------------------------
         //
         // It used to be LAST, on the reasoning that these are the only
         // branches here that read another document and `||` stops at the
@@ -2127,7 +2127,7 @@ service cloud.firestore {
         // Nothing about the ORDER is load-bearing for correctness: each
         // branch carries its own hasOnly() guard and they are OR'd.
         //
-        // ── HOW MUCH ROOM IS ACTUALLY LEFT, MEASURED ────────────────────────
+        // -- HOW MUCH ROOM IS ACTUALLY LEFT, MEASURED ------------------------
         //
         // "Adding a clause can break an unrelated one" is true but unactionable
         // without a number, so here is one. Pad this chain with clauses that
@@ -2143,7 +2143,7 @@ service cloud.firestore {
         // dozen left is room, not comfort: the last three times this budget was
         // crossed, nothing warned first and every write to every user document
         // failed at once.
-        // ── THE RESELL GROUP SITS AT THE TOP, ON COST ALONE ──────────────
+        // -- THE RESELL GROUP SITS AT THE TOP, ON COST ALONE --------------
         //
         // Order carries no correctness meaning here — every branch guards
         // itself and they are OR'd — so this is purely about the budget, and
@@ -2266,7 +2266,7 @@ service cloud.firestore {
               && placementLedgerOk(before, after,
                    after.get('coins', 100) - before.get('coins', 100)))
         ))
-        // ── THE PLAIN PROFILE EDIT, DELIBERATELY LAST ──────────────────────
+        // -- THE PLAIN PROFILE EDIT, DELIBERATELY LAST ----------------------
         //
         // A display name, an avatar, anything that is not on the protected
         // list — allowed for members and guests alike, which is why it sits
@@ -2289,7 +2289,7 @@ service cloud.firestore {
         || (!affected.hasAny(protectedUserFields()));
     }
 
-    // ── CHALLENGES ─────────────────────────────────────────────────────────────
+    // -- CHALLENGES -------------------------------------------------------------
     // Everyone reads these — they decide which three challenges the day
     // shows, so a client that can't read them can't render the page. Only an
     // admin writes them. Nothing here is secret; the catalogue ships in the
@@ -2303,7 +2303,7 @@ service cloud.firestore {
       allow write: if isAdminEmail();
     }
 
-    // ── PROFILES ───────────────────────────────────────────────────────────────
+    // -- PROFILES ---------------------------------------------------------------
     match /users/{uid} {
       // NOTE: fetchUserProfiles/listenUserProfiles do legitimate bounded
       // `where(documentId(), 'in', [...10 ids])` list queries for regular
@@ -2325,7 +2325,7 @@ service cloud.firestore {
       allow write: if isAdminEmail();
 
       /**
-       * ── A NEW DOCUMENT IS NOT A LOOPHOLE ───────────────────────────────
+       * -- A NEW DOCUMENT IS NOT A LOOPHOLE -------------------------------
        *
        * This pinned coins, winStreak and longestWinStreak and left the other
        * ~85 names on protectedUserFields() free. Those fields are what EVERY
@@ -2369,7 +2369,7 @@ service cloud.firestore {
         && (!('guest' in request.resource.data)
             || (isGuest() && request.resource.data.guest == true));
 
-      // ── THE NARROW CLAUSES GO FIRST, AND THE ORDER IS LOAD-BEARING ──────
+      // -- THE NARROW CLAUSES GO FIRST, AND THE ORDER IS LOAD-BEARING ------
       //
       // `allow` statements are OR'd and stop at the first true, so a write
       // matching a clause LOW in this list has to pay for every clause above
@@ -2419,7 +2419,7 @@ service cloud.firestore {
         && request.resource.data.diff(resource.data).affectedKeys()
              .hasOnly(['coins', 'slotsJackpotWonAt', 'slotsGrandWins', 'slotsGrandAt'])
         && isValidJackpotGrandWin(resource.data, request.resource.data);
-      // ── FRIENDS: ADD OR REMOVE YOURSELF, AND NOBODY ELSE ─────────────────
+      // -- FRIENDS: ADD OR REMOVE YOURSELF, AND NOBODY ELSE -----------------
       //
       // This has to be a cross-user write — befriending somebody means writing
       // their list as well as your own — and it used to be ONLY that. No uid
@@ -2455,7 +2455,7 @@ service cloud.firestore {
       allow update: if request.auth != null && request.auth.uid == uid
         && isValidUsersSelfUpdate(resource.data, request.resource.data);
 
-      // ── DELETING YOUR OWN ACCOUNT ──────────────────────────────────────────
+      // -- DELETING YOUR OWN ACCOUNT ------------------------------------------
       //
       // This document is the person: display name, photo, email-derived name,
       // friend list, coins, every stat. Deleting an account has to delete it,
@@ -2471,7 +2471,7 @@ service cloud.firestore {
       // (the admin full-access grant is at the TOP of this block — see there)
     }
 
-    // ── THE PINNED DAY ───────────────────────────────────────────────────────
+    // -- THE PINNED DAY -------------------------------------------------------
     // One doc per date holding the three challenge ids for that day. The first
     // client to open the app on a date writes it; everyone else reads it.
     //
@@ -2502,7 +2502,7 @@ service cloud.firestore {
       allow update, delete: if isAdminEmail();
     }
 
-    // ── MARKETPLACE LISTINGS ─────────────────────────────────────────────────
+    // -- MARKETPLACE LISTINGS -------------------------------------------------
     // One doc per item up for sale. The id is `{sellerUid}__{itemId}` and
     // creates are create-only, so "the same item listed twice" is not a check
     // that can be forgotten — it is a document id that cannot exist twice.
@@ -2541,7 +2541,7 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/users/$(request.auth.uid))
              .data.get('inventory', []).hasAny([request.resource.data.get('itemId', '')]);
 
-      // ── FLIPPING ONE TO SOLD, AND ACTUALLY PAYING FOR IT ──────────────────
+      // -- FLIPPING ONE TO SOLD, AND ACTUALLY PAYING FOR IT ------------------
       //
       // Open to sold only, never back, and never by the seller. That was the
       // whole of it, and it made the flip FREE: signing your name to somebody
@@ -2583,7 +2583,7 @@ service cloud.firestore {
         && (resource.data.get('sellerUid', '') == request.auth.uid || isAdminEmail());
     }
 
-    // ── TURTLE TRAVELER TYCOON ───────────────────────────────────────────────
+    // -- TURTLE TRAVELER TYCOON -----------------------------------------------
     // turtles/{uid} — one turtle per player. Deliberately NOT on the user doc:
     // that dispatcher has twice hit Firestore's 1000-expression budget, and
     // hanging a whole game off it would make every golf hole pay the cost of
@@ -2656,7 +2656,7 @@ service cloud.firestore {
       allow delete: if isAdminEmail();
     }
 
-    // ── TURTLE WARFARE ───────────────────────────────────────────────────────
+    // -- TURTLE WARFARE -------------------------------------------------------
 
     /**
      * A BASE. Readable by anybody signed in, because you cannot raid what you
@@ -2693,7 +2693,7 @@ service cloud.firestore {
         && after.diff(before).affectedKeys()
              .hasOnly(['vault', 'vaultAt', 'shieldUntil', 'lastRaidedAt'])
         && after.get('vault', 0) >= 0
-        // ── A TREASURY IS A NUMBER AND A CLOCK, NOT A NUMBER ──────────────
+        // -- A TREASURY IS A NUMBER AND A CLOCK, NOT A NUMBER --------------
         //
         // This used to be `after.vault <= before.vault`, which reads as
         // obviously right and silently refused most honest raids.
@@ -2743,7 +2743,7 @@ service cloud.firestore {
                 + (request.time.toMillis()
                    - before.get('vaultAt', request.time).toMillis()) * 1280
         && before.get('vault', 0) - after.get('vault', 0) <= 15000
-        // ── THE SHIELD ALREADY ON THE BASE, WHICH THIS NEVER LOOKED AT ────
+        // -- THE SHIELD ALREADY ON THE BASE, WHICH THIS NEVER LOOKED AT ----
         //
         // It required the raider to leave a NEW shield in the future and never
         // once read the existing one, and there is no cooldown — so the bound
@@ -2919,7 +2919,7 @@ service cloud.firestore {
       }
     }
 
-    // ── BATTLES ──────────────────────────────────────────────────────────────
+    // -- BATTLES --------------------------------------------------------------
     // One document per fight on the road. It is the ONLY thing joining the two
     // players: the raider writes it when he claims a quest, and the victim
     // reads it the next time he opens the game, pays or is paid, and flips it
@@ -3478,7 +3478,7 @@ service cloud.firestore {
         || (after == before + 1 && after >= 1 && after <= 10);
     }
 
-    // ── COIN LOG ─────────────────────────────────────────────────────────────
+    // -- COIN LOG -------------------------------------------------------------
     // One immutable line per coin movement, anywhere in the app: bonuses,
     // golf, Word Hunt, placements, the shop, loot boxes, the marketplace and
     // the casino. Feeds the admin Coin Tracker.
@@ -3491,7 +3491,7 @@ service cloud.firestore {
     // bounded here; a ledger that moved further than the lines account for is
     // a discrepancy neither side can forge alone.
     /**
-     * ── CLIENT ERROR REPORTS ──────────────────────────────────────────────
+     * -- CLIENT ERROR REPORTS ----------------------------------------------
      *
      * Every bug this app has fixed was reported by a person noticing something
      * odd. This is the app reporting its own, and an admin panel in Settings
@@ -3517,7 +3517,7 @@ service cloud.firestore {
      * minute because of the very bug the log exists to report.
      */
     /**
-     * ── HOW FAST THE APP ACTUALLY IS, ON REAL PHONES ──────────────────────
+     * -- HOW FAST THE APP ACTUALLY IS, ON REAL PHONES ----------------------
      *
      * perf-budget.mjs gates what a launch COSTS in bytes, which is the thing a
      * change controls. It cannot say whether the app is fast for the people
@@ -3525,7 +3525,7 @@ service cloud.firestore {
      * seconds on an old phone on one bar, and nothing here would ever know.
      * Same blind spot the error log closed, for a different kind of fault.
      *
-     * ── THE BOUND IS THE DOCUMENT ID ──────────────────────────────────────
+     * -- THE BOUND IS THE DOCUMENT ID --------------------------------------
      *
      * `{uid}_{YYYY-MM-DD}`, enforced below, so a player has at most one of
      * these per day however many times they open the app. A collection that
@@ -3585,7 +3585,7 @@ service cloud.firestore {
     }
 
     /**
-     * ── WHICH GAMES ACTUALLY GET PLAYED ───────────────────────────────────
+     * -- WHICH GAMES ACTUALLY GET PLAYED -----------------------------------
      *
      * One row per player, per day, per game, holding a count of visits. Read by
      * the admin "Most played" panel; written by every game screen through
@@ -3662,7 +3662,7 @@ service cloud.firestore {
       allow delete: if isAdminEmail();
     }
 
-    // ── WHETHER A FAULT HAS BEEN DEALT WITH ──────────────────────────────────
+    // -- WHETHER A FAULT HAS BEEN DEALT WITH ----------------------------------
     //
     // One document per distinct fault, written by an admin in the panel or by
     // the automatic fixer through the Admin SDK, which bypasses these rules.
@@ -3725,7 +3725,7 @@ service cloud.firestore {
       allow read, delete: if isAdminEmail();
     }
 
-    // ── SLOTS PROGRESSIVE JACKPOT ────────────────────────────────────────────
+    // -- SLOTS PROGRESSIVE JACKPOT --------------------------------------------
     // One global doc every player reads and (lazily) grows — see
     // growSlotsJackpotIfNeeded() in src/utils/slotsJackpot.js. No Cloud
     // Function: whoever opens Slots first that day catches the pot up,
@@ -3733,7 +3733,7 @@ service cloud.firestore {
     match /slotsJackpot/state {
       allow read: if request.auth != null;
 
-      // ── HOW THIS POT USED TO BE WORTH 25,000,000 ON DEMAND ────────────────
+      // -- HOW THIS POT USED TO BE WORTH 25,000,000 ON DEMAND ----------------
       //
       // The growth clause asked for three things: a bigger amount, no more
       // than 25,000,000, a step that was a whole multiple of 25,000, and a
@@ -3787,7 +3787,7 @@ service cloud.firestore {
     }
 
     /**
-     * ── WHAT A ROOM CHAT MESSAGE MAY BE ──────────────────────────────────────
+     * -- WHAT A ROOM CHAT MESSAGE MAY BE --------------------------------------
      *
      * These three subcollections were `allow read, write: if request.auth
      * != null` — the whole of the validation. A message carried `uid`, `name`
@@ -3829,7 +3829,7 @@ service cloud.firestore {
         || (request.auth != null && request.auth.uid == resource.data.get('uid', ''));
     }
 
-    // ── MULTIPLAYER ROOMS ──────────────────────────────────────────────────────
+    // -- MULTIPLAYER ROOMS ------------------------------------------------------
     // Host-authoritative by design (no server); accepted trade-off for now
     // since there's no real currency at stake here, unlike coins/blackjack.
     // `list` is blocked (the app only ever fetches a room by its known code/id)
@@ -3863,7 +3863,7 @@ service cloud.firestore {
       allow write: if request.auth != null;
     }
 
-    // ── WORD HUNT FRIENDS ROOMS ─────────────────────────────────────────────
+    // -- WORD HUNT FRIENDS ROOMS ---------------------------------------------
     //
     // Same shape as the room collections above and for the same reasons: the
     // room doc is client-driven because there is no server, so any signed-in
@@ -3904,7 +3904,7 @@ service cloud.firestore {
       // column, with their name on it, on every phone in the room at once.
       allow create, update: if request.auth != null && request.auth.uid == playerId;
 
-      // ── DELETE IS WIDER, BY EXACTLY ONE PERSON ──────────────────────────
+      // -- DELETE IS WIDER, BY EXACTLY ONE PERSON --------------------------
       //
       // A round begins with no entries and the host is who begins it, so
       // beginRound reads this collection and deletes what it finds. Under
@@ -3948,8 +3948,8 @@ service cloud.firestore {
       allow delete: if isAdminEmail();
     }
 
-    // ── FRIENDS / SOCIAL ───────────────────────────────────────────────────────
-    // ── THE PENDING EMAIL CODES ──────────────────────────────────────────────
+    // -- FRIENDS / SOCIAL -------------------------------------------------------
+    // -- THE PENDING EMAIL CODES ----------------------------------------------
     //
     // SHUT TO EVERY CLIENT, INCLUDING THE PERSON THE CODE BELONGS TO. That is
     // not caution, it is the entire mechanism: the code is checked by a Cloud
@@ -3989,7 +3989,7 @@ service cloud.firestore {
     }
 
     /**
-     * ── REPORTING A PROFILE PHOTO ─────────────────────────────────────────
+     * -- REPORTING A PROFILE PHOTO -----------------------------------------
      *
      * Cloud Vision checks every photo before it is written, and the admin
      * photo panel is a gallery of all of them. This is the third leg: a
@@ -4052,7 +4052,7 @@ service cloud.firestore {
     match /dmThreads/{threadId} {
       allow read, write: if request.auth != null && request.auth.uid in resource.data.uids;
       /**
-       * ── THE OTHER PERSON'S LIST, NOT YOUR OWN ──────────────────────────
+       * -- THE OTHER PERSON'S LIST, NOT YOUR OWN --------------------------
        *
        * This checked the WRITER's friendUids, which the writer may set freely
        * — so the precondition was one the attacker supplied. Name any player
@@ -4090,12 +4090,12 @@ service cloud.firestore {
       }
     }
 
-    // ── SHOP — one-of-a-kind tag claims ────────────────────────────────────────
+    // -- SHOP — one-of-a-kind tag claims ----------------------------------------
     // A tag doc can only ever be CREATED by claiming it for yourself — combined
     // with the atomic purchase batch, exactly one player can ever own each tag
     // at a time. The current owner may DELETE it (only their own claim) to
     // resell it back to the shop, releasing it for the next buyer.
-    // ── A CLAIM ON A 1-OF-1 TAG ────────────────────────────────────────────
+    // -- A CLAIM ON A 1-OF-1 TAG --------------------------------------------
     //
     // The id IS the tag, so the claim doc is what makes "one of one" true.
     //
@@ -4125,7 +4125,7 @@ service cloud.firestore {
       allow update: if isAdminEmail();
     }
 
-    // ── SHOP — player-written 1-of-1 tags ──────────────────────────────────────
+    // -- SHOP — player-written 1-of-1 tags --------------------------------------
     // The document id IS the tag text, lowercased, so uniqueness is Firestore
     // refusing a second create at the same path — not a check the client runs
     // and could lose a race on.
@@ -4161,13 +4161,13 @@ service cloud.firestore {
                    .data.get('inventory', [])));
     }
 
-    // ── ADMIN CONFIG ───────────────────────────────────────────────────────────
+    // -- ADMIN CONFIG -----------------------------------------------------------
     match /appConfig/{doc} {
       allow read: if request.auth != null;
       allow write: if isAdminEmail();
     }
 
-    // ── DAILY GOLF ─────────────────────────────────────────────────────────────
+    // -- DAILY GOLF -------------------------------------------------------------
     // Every submitted stroke count must be a plausible per-hole score. Capped
     // generously (not at some "good" score) since water/trees hazards add
     // automatic penalty strokes with no limit — a rough hole can legitimately
@@ -4210,7 +4210,7 @@ service cloud.firestore {
       allow write: if isAdminEmail();
     }
 
-    // ── WEEKLY GOLF ────────────────────────────────────────────────────────────
+    // -- WEEKLY GOLF ------------------------------------------------------------
     // The 18-hole weekly course: unlimited attempts, one doc per player per
     // week holding only their BEST round — an update must strictly improve
     // the stored total, so a worse (or equal) replay can never overwrite it.
@@ -4254,7 +4254,7 @@ service cloud.firestore {
     }
 
     /**
-     * ── THE GOLF TOURNAMENT ──────────────────────────────────────────────────
+     * -- THE GOLF TOURNAMENT --------------------------------------------------
      *
      * One document per player per round, id'd `{tournament}_{round}_{uid}`, so
      * a rule can tell from the path alone whose round it is and refuse a write
@@ -4288,7 +4288,7 @@ service cloud.firestore {
       return golfTourAttemptsOk(data) && weeklyGolfRoundOk(data);
     }
     /**
-     * ── A FORFEIT: AN ATTEMPT SPENT WITH NO CARD ──────────────────────────
+     * -- A FORFEIT: AN ATTEMPT SPENT WITH NO CARD --------------------------
      *
      * A player who has made a mess of a round can give it up and tee off
      * again. That has to COST the attempt — the attempt is spent when a card
@@ -4353,7 +4353,7 @@ service cloud.firestore {
         || (request.auth != null && request.auth.uid == resource.data.uid);
     }
 
-    // ── DAILY RACER ────────────────────────────────────────────────────────────
+    // -- DAILY RACER ------------------------------------------------------------
     // Sector splits are optional on both dailyRacerTimes and dailyRacerBests;
     // when present they must be 3 positive numbers that actually sum to the
     // recorded time (whichever field that collection uses).
@@ -4443,7 +4443,7 @@ service cloud.firestore {
       allow delete: if !isGuest() && request.auth != null && (request.auth.uid == resource.data.uid || isAdminEmail());
     }
 
-    // ── DAILY WORD HUNT ────────────────────────────────────────────────────────
+    // -- DAILY WORD HUNT --------------------------------------------------------
     // One official attempt per day (the client claims the day with a 0-score
     // write at round start, then overwrites with the real result — hence
     // update-by-owner is allowed). Points are client-reported like Racer's

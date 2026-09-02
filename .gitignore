@@ -32,3 +32,8 @@ docs/screens/*.new.png
 # lock generated on some particular afternoon would silently pin the deployed
 # function tree to whatever npm resolved that day — reviewed by nobody.
 functions/package-lock.json
+
+# Screenshot scratch. scripts/shot.mjs writes fragments and PNGs here while a
+# change is being looked at; one of them reached a commit once, which is the
+# only reason this line exists.
+shots/
