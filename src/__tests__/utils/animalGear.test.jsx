@@ -162,7 +162,14 @@ describe('the rest of the shop knows about them', () => {
     // the gear table and is unbuyable for the same reason. Both directions are
     // checked, because only checking one leaves the other free to break.
     const rules = await import('fs').then(fs => fs.readFileSync('firestore.rules', 'utf8'));
-    const routing = /id\.matches\('([^']+)'\)/.exec(rules);
+    // SCOPED TO priceTableFor. This used to take the first `id.matches(...)`
+    // in the whole file, which was this one — until the catalogue was split by
+    // prefix and carPrices()'s own `^car_.*` became the first match instead.
+    // The test then checked gear ids against the CAR pattern and failed for a
+    // reason that had nothing to do with what it is about.
+    const table = /function priceTableFor\(id\)[\s\S]*?\n {4}\}/.exec(rules);
+    expect(table, 'priceTableFor() is gone — this guard is now blind').toBeTruthy();
+    const routing = /id\.matches\('([^']+)'\)/.exec(table[0]);
     expect(routing, 'the rules no longer route by id pattern').toBeTruthy();
     const re = new RegExp(routing[1]);
 

@@ -380,7 +380,11 @@ describe('Dark Matter', () => {
     // Matter there would have made it purchasable outright, whatever the
     // client showed.
     const rules = fs.readFileSync('firestore.rules', 'utf8');
-    const block = rules.match(/function shopItemPrices\(\)\s*\{(.*?)\n {4}\}/s)[1];
+    // Every *Prices() map in the rules, not just one: the catalogue is split
+    // by id prefix now, and reading a single block would report an item as
+    // unpriced when it is priced in the block next door.
+    const block = [...rules.matchAll(/function [A-Za-z]+Prices\(\)\s*\{(.*?)\n {4}\}/gs)]
+      .map(m => m[1]).join('\n');
     for (const id of DARK_MATTER_IDS) {
       expect(block, `${id} is purchasable`).not.toContain(`'${id}'`);
     }

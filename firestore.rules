@@ -105,89 +105,148 @@ service cloud.firestore {
 
     // Shop catalog prices — must match SHOP_ITEMS in src/utils/shop.js.
     // NOTE: add every new shop item here too, or its purchase is rejected.
-    function shopItemPrices() {
+    function carPrices() {
       return {
-        'car_usa': 2000, 'car_gold': 2000, 'ball_usa': 2000, 'ball_gold': 2000,
-        'trail_red': 1000, 'trail_blue': 1000, 'trail_rainbow': 1000,
-        'explode_fireworks': 2000, 'explode_confetti': 2000, 'explode_geyser': 2000,
-        'cards_shark': 5000, 'cards_turtle': 250, 'car_turtle': 250, 'ball_turtle': 250,
-        'car_neon': 2000, 'car_midnight': 2000, 'car_inferno': 2500, 'car_glacier': 2500,
+        'car_usa': 2000, 'car_gold': 2000, 'car_turtle': 250, 'car_neon': 2000,
+        'car_midnight': 2000, 'car_inferno': 2500, 'car_glacier': 2500,
         'car_bubblegum': 1500, 'car_camo': 1500, 'car_royal': 3000, 'car_sunset': 2000,
-        'car_shark': 3000, 'car_toxic': 2500, 'car_tank': 15000,
-        'ball_eight': 2500, 'ball_beach': 2000, 'ball_inferno': 2500, 'ball_camo': 1500,
-        'ball_neon': 1500, 'ball_glacier': 1500, 'ball_bubblegum': 1500, 'ball_royal': 3000,
-        'ball_toxic': 2500, 'ball_midnight': 2000,
-        'trail_green': 1000, 'trail_purple': 1000, 'trail_gold': 2000, 'trail_pink': 1000,
-        'trail_cyan': 1000, 'trail_fire': 2500, 'trail_ice': 2500, 'trail_toxic': 2500,
-        'trail_ghost': 1500,
-        'cards_royal': 5000, 'cards_flame': 4000, 'cards_ocean': 3000, 'cards_galaxy': 5000,
-        'cards_clover': 3000, 'cards_skull': 4000, 'cards_candy': 3000, 'cards_gold': 7500,
-        'cards_neon': 4000, 'cards_dice': 3000,
+        'car_shark': 3000, 'car_toxic': 2500, 'car_tank': 15000, 'car_quasar': 320000,
+        'car_eclipse': 380000, 'car_titan': 440000, 'car_helios': 500000,
+        'car_singularity': 560000, 'car_aeon': 1700000, 'car_empyrean': 1900000,
+        'car_olympus': 2100000, 'car_seraph': 2350000, 'car_eternity': 2600000,
+        'car_rust': 800, 'car_slate': 1000, 'car_mint': 1200, 'car_sand': 1200,
+        'car_lime': 1400, 'car_cherry': 1500, 'car_ink': 1800, 'car_frost': 2000,
+        'car_copper': 2200, 'car_ember': 2400, 'car_chrome': 10000, 'car_venom': 12000,
+        'car_magma': 16000, 'car_phantom': 55000
+      };
+    }
+    function ballPrices() {
+      return {
+        'ball_usa': 2000, 'ball_gold': 2000, 'ball_turtle': 250, 'ball_eight': 2500,
+        'ball_beach': 2000, 'ball_inferno': 2500, 'ball_camo': 1500, 'ball_neon': 1500,
+        'ball_glacier': 1500, 'ball_bubblegum': 1500, 'ball_royal': 3000,
+        'ball_toxic': 2500, 'ball_midnight': 2000, 'ball_quasar': 140000,
+        'ball_meteor': 165000, 'ball_helios': 190000, 'ball_titan': 220000,
+        'ball_pulsar': 250000, 'ball_oblivion': 290000, 'ball_aeon': 800000,
+        'ball_ambrosia': 950000, 'ball_seraph': 1100000, 'ball_olympus': 1250000,
+        'ball_ascension': 1400000, 'ball_eternity': 1600000, 'ball_moon': 900,
+        'ball_slate': 900, 'ball_coral': 1000, 'ball_jade': 1100, 'ball_plum': 1200,
+        'ball_lava': 1300, 'ball_honey': 1400, 'ball_abyss': 1600, 'ball_aurora': 10000,
+        'ball_obsidian': 11000, 'ball_prism': 14000, 'ball_supernova': 85000
+      };
+    }
+    function trailPrices() {
+      return {
+        'trail_red': 1000, 'trail_blue': 1000, 'trail_rainbow': 1000, 'trail_green': 1000,
+        'trail_purple': 1000, 'trail_gold': 2000, 'trail_pink': 1000, 'trail_cyan': 1000,
+        'trail_fire': 2500, 'trail_ice': 2500, 'trail_toxic': 2500, 'trail_ghost': 1500,
+        'trail_quasar': 125000, 'trail_eclipse': 150000, 'trail_solstice': 175000,
+        'trail_pulsar': 200000, 'trail_zenith': 230000, 'trail_singularity': 260000,
+        'trail_aeon': 750000, 'trail_empyrean': 880000, 'trail_seraph': 1000000,
+        'trail_covenant': 1150000, 'trail_judgement': 1300000, 'trail_infinity': 1500000,
+        'trail_ember': 1000, 'trail_mint': 1000, 'trail_plum': 1000, 'trail_sand': 1200,
+        'trail_blood': 1400, 'trail_sea': 2000, 'trail_dusk': 2400, 'trail_aurora': 10000,
+        'trail_venom': 12000, 'trail_starlight': 15000
+      };
+    }
+    function explodePrices() {
+      return {
+        'explode_fireworks': 2000, 'explode_confetti': 2000, 'explode_geyser': 2000,
         'explode_volcano': 3000, 'explode_blizzard': 2500, 'explode_emerald': 2500,
         'explode_bubbles': 1500, 'explode_starfall': 3000, 'explode_toxic': 2500,
         'explode_petals': 2000, 'explode_void': 3500, 'explode_shockwave': 3000,
-        'explode_jackpot': 5000,
-        'tag_goober': 15000, 'tag_girlfriend': 15000, 'tag_champ': 15000, 'tag_2nd': 15000,
-        'tag_loser': 15000, 'tag_gambler': 15000, 'tag_goat': 15000, 'tag_rookie': 15000,
-        'tag_menace': 15000, 'tag_legend': 15000, 'tag_sweaty': 15000, 'tag_lucky': 15000,
-        'tag_bot': 15000, 'tag_tryhard': 15000, 'tag_clutch': 15000, 'tag_whale': 15000,
+        'explode_jackpot': 5000, 'explode_quasar': 155000, 'explode_meteor': 185000,
+        'explode_starstorm': 215000, 'explode_cataclysm': 245000,
+        'explode_ascension': 850000, 'explode_judgement': 1050000,
+        'explode_rapture': 1250000, 'explode_genesis': 1450000
+      };
+    }
+    function bannerPrices() {
+      return {
+        'banner_forest': 3000, 'banner_sunset': 8000, 'banner_ocean': 8000,
+        'banner_ember': 15000, 'banner_aurora': 45000, 'banner_carbon': 45000,
+        'banner_prismatic': 180000, 'banner_millionaire': 1000000, 'banner_horizon': 640000,
+        'banner_cascade': 760000, 'banner_empyrean': 2200000, 'banner_olympus': 2500000,
+        'banner_slate': 1500, 'banner_moss': 1800, 'banner_clay': 2000, 'banner_dusk': 2600,
+        'banner_tide': 3000, 'banner_nebula': 10000, 'banner_magma': 14000,
+        'banner_circuit': 20000, 'banner_voidfire': 160000
+      };
+    }
+    function framePrices() {
+      return {
         'frame_bronze': 5000, 'frame_silver': 12000, 'frame_gold': 25000,
         'frame_emerald': 25000, 'frame_inferno': 75000, 'frame_glacier': 75000,
         'frame_galaxy': 120000, 'frame_rainbow': 150000, 'frame_millionaire': 1000000,
-        'banner_forest': 3000, 'banner_sunset': 8000, 'banner_ocean': 8000,
-        'banner_ember': 15000, 'banner_aurora': 45000, 'banner_carbon': 45000,
-        'banner_prismatic': 180000, 'banner_millionaire': 1000000,
-        'retry_daily_golf': 10000, 'retry_daily_racer': 10000,
-        // ── Word Hunt boards ──
-        'board_dusk': 1500, 'board_ocean': 1500, 'board_mint': 1500,
-        'board_rose': 2000, 'board_slate': 2000, 'board_dune': 2000,
-        'board_cherry': 2500, 'board_forest': 2500,
-        'board_candy': 3000, 'board_sunset': 3000,
-        'board_ember': 4000, 'board_midnight': 4000, 'board_toxic': 5000,
-        'board_gold': 12000, 'board_galaxy': 20000,
-        // ── Mythic box ──
-        'trail_quasar': 125000, 'trail_eclipse': 150000, 'trail_solstice': 175000,
-        'trail_pulsar': 200000, 'trail_zenith': 230000, 'trail_singularity': 260000,
-        'ball_quasar': 140000, 'ball_meteor': 165000, 'ball_helios': 190000,
-        'ball_titan': 220000, 'ball_pulsar': 250000, 'ball_oblivion': 290000,
-        'explode_quasar': 155000, 'explode_meteor': 185000, 'explode_starstorm': 215000,
-        'explode_cataclysm': 245000, 'car_quasar': 320000, 'car_eclipse': 380000,
-        'car_titan': 440000, 'car_helios': 500000, 'car_singularity': 560000,
-        'banner_horizon': 640000, 'banner_cascade': 760000, 'frame_halo': 820000,
-        'frame_orbit': 900000,
-        // ── Eternal box ──
-        'trail_aeon': 750000, 'trail_empyrean': 880000, 'trail_seraph': 1000000,
-        'trail_covenant': 1150000, 'trail_judgement': 1300000, 'trail_infinity': 1500000,
-        'ball_aeon': 800000, 'ball_ambrosia': 950000, 'ball_seraph': 1100000,
-        'ball_olympus': 1250000, 'ball_ascension': 1400000, 'ball_eternity': 1600000,
-        'explode_ascension': 850000, 'explode_judgement': 1050000, 'explode_rapture': 1250000,
-        'explode_genesis': 1450000, 'car_aeon': 1700000, 'car_empyrean': 1900000,
-        'car_olympus': 2100000, 'car_seraph': 2350000, 'car_eternity': 2600000,
-        'banner_empyrean': 2200000, 'banner_olympus': 2500000, 'frame_laurel': 2750000,
-        'frame_seraphim': 3000000,
-        // Loot-box exclusives — see src/utils/lootItems.js. Missing one
-        // here doesn't stop the drop being rolled, it stops the write
-        // that grants it, so the player pays and gets nothing.
-        // Dark Matter is deliberately ABSENT. shopItemPrices() is what
-        // isValidShopPurchase buys from, so listing it would have made the
-        // rarest set in the game purchasable for coins — which is the one
-        // thing it must never be. It's granted by isValidDarkMatterDrop
-        // instead, which checks no price at all.
-        'car_rust': 800, 'car_slate': 1000, 'car_mint': 1200, 'car_sand': 1200,
-        'car_lime': 1400, 'car_cherry': 1500, 'car_ink': 1800, 'car_frost': 2000,
-        'car_copper': 2200, 'car_ember': 2400, 'ball_moon': 900, 'ball_slate': 900,
-        'ball_coral': 1000, 'ball_jade': 1100, 'ball_plum': 1200, 'ball_lava': 1300,
-        'ball_honey': 1400, 'ball_abyss': 1600, 'trail_ember': 1000, 'trail_mint': 1000,
-        'trail_plum': 1000, 'trail_sand': 1200, 'trail_blood': 1400, 'trail_sea': 2000,
-        'trail_dusk': 2400, 'banner_slate': 1500, 'banner_moss': 1800, 'banner_clay': 2000,
-        'banner_dusk': 2600, 'banner_tide': 3000, 'car_chrome': 10000, 'car_venom': 12000,
-        'car_magma': 16000, 'ball_aurora': 10000, 'ball_obsidian': 11000, 'ball_prism': 14000,
-        'trail_aurora': 10000, 'trail_venom': 12000, 'trail_starlight': 15000, 'frame_copper': 10000,
-        'frame_amethyst': 13000, 'frame_storm': 18000, 'banner_nebula': 10000, 'banner_magma': 14000,
-        'banner_circuit': 20000, 'frame_eclipse': 35000, 'car_phantom': 55000, 'ball_supernova': 85000,
-        'banner_voidfire': 160000, 'frame_ouroboros': 300000
+        'frame_halo': 820000, 'frame_orbit': 900000, 'frame_laurel': 2750000,
+        'frame_seraphim': 3000000, 'frame_copper': 10000, 'frame_amethyst': 13000,
+        'frame_storm': 18000, 'frame_eclipse': 35000, 'frame_ouroboros': 300000
       };
     }
+    function tagPrices() {
+      return {
+        'tag_goober': 15000, 'tag_girlfriend': 15000, 'tag_champ': 15000, 'tag_2nd': 15000,
+        'tag_loser': 15000, 'tag_gambler': 15000, 'tag_goat': 15000, 'tag_rookie': 15000,
+        'tag_menace': 15000, 'tag_legend': 15000, 'tag_sweaty': 15000, 'tag_lucky': 15000,
+        'tag_bot': 15000, 'tag_tryhard': 15000, 'tag_clutch': 15000, 'tag_whale': 15000
+      };
+    }
+    function boardPrices() {
+      return {
+        'board_dusk': 1500, 'board_ocean': 1500, 'board_mint': 1500, 'board_rose': 2000,
+        'board_slate': 2000, 'board_dune': 2000, 'board_cherry': 2500, 'board_forest': 2500,
+        'board_candy': 3000, 'board_sunset': 3000, 'board_ember': 4000,
+        'board_midnight': 4000, 'board_toxic': 5000, 'board_gold': 12000,
+        'board_galaxy': 20000
+      };
+    }
+    function cardsPrices() {
+      return {
+        'cards_shark': 5000, 'cards_turtle': 250, 'cards_royal': 5000, 'cards_flame': 4000,
+        'cards_ocean': 3000, 'cards_galaxy': 5000, 'cards_clover': 3000,
+        'cards_skull': 4000, 'cards_candy': 3000, 'cards_gold': 7500, 'cards_neon': 4000,
+        'cards_dice': 3000
+      };
+    }
+    function retryPrices() {
+      return {
+        'retry_daily_golf': 10000, 'retry_daily_racer': 10000
+      };
+    }
+    /**
+     * ── THE CATALOGUE, SPLIT BY PREFIX, AND WHY IT HAD TO BE ────────────────
+     *
+     * This was ONE map of 214 entries and every write that reached a clause
+     * needing a price built the whole thing. That is affordable exactly once.
+     * Adding the sell-back clause — which needs the same prices, to pay half of
+     * one — pushed the request past Firestore's 1000-expression budget and the
+     * emulator refused the sale in as many words.
+     *
+     * Splitting on the id prefix means a write only ever builds the slice it
+     * could possibly match: selling a frame costs 18 entries, not 214. Every
+     * item id in this shop is `<type>_<name>`, so the prefix is already there
+     * and nothing had to be renamed to get it.
+     *
+     * A prefix with no branch here returns an EMPTY map, which refuses the
+     * write — the safe direction, and the one a new category will hit loudly
+     * on its first purchase rather than quietly mispricing anything.
+     *
+     * This is also what unblocks a bigger shop. Adding sixty items to a
+     * category now costs that category's own branch and nothing else.
+     */
+    function shopItemPrices(id) {
+      return id.matches('^car_.*') ? carPrices()
+        : id.matches('^ball_.*') ? ballPrices()
+        : id.matches('^trail_.*') ? trailPrices()
+        : id.matches('^explode_.*') ? explodePrices()
+        : id.matches('^banner_.*') ? bannerPrices()
+        : id.matches('^frame_.*') ? framePrices()
+        : id.matches('^tag_.*') ? tagPrices()
+        : id.matches('^board_.*') ? boardPrices()
+        : id.matches('^cards_.*') ? cardsPrices()
+        : id.matches('^retry_.*') ? retryPrices()
+        : {};
+    }
+
 
     /**
      * THE ANIMALS' KIT, PRICED IN A MAP OF ITS OWN — and the split is not
@@ -239,7 +298,7 @@ service cloud.firestore {
     /** Whichever table can price this id. The conditional is lazy, so only one
      *  of the two maps is ever built. */
     function priceTableFor(id) {
-      return id.matches('^tgr?_.*') ? animalGearPrices() : shopItemPrices();
+      return id.matches('^tgr?_.*') ? animalGearPrices() : shopItemPrices(id);
     }
 
     // Every per-player score doc is keyed `{period}_{uid}`, but validating
@@ -332,6 +391,61 @@ service cloud.firestore {
         && after.get('coins', 0) == before.get('coins', 100) + tagResellPrice()
         && newEquipped.diff(oldEquipped).affectedKeys().hasOnly(['tag'])
         && (newEquipped.get('tag', null) == null || newEquipped.get('tag', null) in newInv);
+    }
+
+    // ── SELLING AN ORDINARY ITEM BACK, FOR HALF WHAT IT COST ────────────────
+    //
+    // "Make it so that you can sell items back to the shop for 50%."
+    //
+    // The price comes out of the SAME table a purchase is checked against, so
+    // there is exactly one place a price lives and a re-priced item cannot be
+    // bought at one number and sold at another. Every price in the catalogue is
+    // even (asserted by a test, because the day one is not is the day this
+    // rule starts refusing an honest sale), so half is always a whole number.
+    //
+    // TAGS ARE EXCLUDED and that is not tidiness. A unique tag is 1-of-1 and
+    // its ownership lives in a claim document that the tag-resell path releases
+    // on the way out; selling one through here would take the coins, drop the
+    // item, and leave the claim standing — so nobody else could ever buy that
+    // tag again. Custom tags are excluded for free, because the text somebody
+    // typed is not in the catalogue and so is not in the price table.
+    //
+    // NOTHING NEW CAN BE MINTED HERE. The refund is half of a number the buyer
+    // already paid in full, and the item is gone: selling is a strict loss, so
+    // a loop of buy-and-sell drains a balance rather than growing it.
+    function isValidShopResell(before, after) {
+      let oldInv = before.get('inventory', []);
+      let newInv = after.get('inventory', []);
+      let removed = oldInv.removeAll(newInv);
+      let sold = removed.size() == 1 ? removed[0] : '';
+      // Bound ONCE — see the note on isValidShopPurchase. The catalogue map is
+      // ~90 entries and building it twice is not affordable.
+      let prices = priceTableFor(sold);
+      let oldEquipped = before.get('equipped', {});
+      let newEquipped = after.get('equipped', {});
+      // ── WHAT ENFORCES "EXACTLY ONE ITEM LEFT" IS THE BINDING ABOVE ────────
+      //
+      // This list began with `newInv.size() == oldInv.size() - 1` and
+      // `removed.size() == 1`, and sabotage showed BOTH were dead: deleting
+      // either failed nothing. `sold` is bound to '' unless exactly one id was
+      // removed, and '' is not in the price table, so a write that removes two
+      // items — or none — is already refused by `sold in prices` below.
+      //
+      // They are gone rather than kept as documentation because this rule is
+      // the one that blew the 1000-expression budget outright while it was
+      // being written. A clause that cannot fail is not free here; it is
+      // charged to whatever runs after it. Do not add them back — the tests
+      // that look like they need them pass without them, which is the point.
+      return oldInv.hasAll(newInv)
+        && !(sold in tagIds())
+        && sold in prices
+        && after.get('coins', 0) == before.get('coins', 100) + prices[sold] / 2
+        // AN ITEM YOU SOLD CANNOT STILL BE ON YOUR HEAD. Selling the frame you
+        // are wearing has to clear the slot in the same write, or the profile
+        // renders a cosmetic the player no longer owns — and equipSlotOk would
+        // then refuse every later change to that slot.
+        && newEquipped.diff(oldEquipped).affectedKeys().size() <= 1
+        && !(sold in newEquipped.values());
     }
 
     // Selling a custom tag back: same shape as isValidTagResell, but the id is
@@ -2029,7 +2143,27 @@ service cloud.firestore {
         // dozen left is room, not comfort: the last three times this budget was
         // crossed, nothing warned first and every write to every user document
         // failed at once.
-        (affected.hasOnly(['inventory', 'equipped', 'mktRef', 'mktAt']) && mktCooled(before, after)
+        // ── THE RESELL GROUP SITS AT THE TOP, ON COST ALONE ──────────────
+        //
+        // Order carries no correctness meaning here — every branch guards
+        // itself and they are OR'd — so this is purely about the budget, and
+        // it is here because the budget is what refused it lower down.
+        //
+        // isValidShopResell has to look up a catalogue price. From the middle
+        // of the chain, a sell write (`coins` + `inventory`) had already been
+        // measured against every clause whose field set it is a SUBSET of —
+        // hasOnly admits subsets — and ran out of expressions before reaching
+        // its own. The emulator named it: "the maximum of 1000 expressions to
+        // evaluate has been reached".
+        //
+        // Curiously the version that also clears an equipped slot got through,
+        // because carrying a third field made it FAIL more of those guards
+        // early and cheaply. A rule that pays out only when you happen to be
+        // wearing the thing is not a rule anybody could have reasoned about.
+        (affected.hasOnly(['coins', 'inventory', 'equipped'])
+              && (isValidTagResell(before, after) || isValidCustomTagResell(before, after)
+                  || isValidShopResell(before, after)))
+        || (affected.hasOnly(['inventory', 'equipped', 'mktRef', 'mktAt']) && mktCooled(before, after)
               && (isValidMarketList(before, after)
                   || isValidMarketGrant(before, after)
                   || isValidMarketTake(before, after)))
@@ -2092,8 +2226,6 @@ service cloud.firestore {
                               'slotsMinorWins', 'slotsMajorWins', 'gambDay', 'gambNet'])
               && isValidJackpotFixedTierWin(before, after))
         || (affected.hasOnly(['golfPlayed', 'golfBestScore', 'golfBestScoreToPar', 'golfBestDate']) && isValidGolfStatsBump(before, after))
-        || (affected.hasOnly(['coins', 'inventory', 'equipped'])
-              && (isValidTagResell(before, after) || isValidCustomTagResell(before, after)))
         || (affected.hasOnly(['inventory', 'lastGolfRetryDate']) && isValidRetryUse(before, after, 'retry_daily_golf', 'lastGolfRetryDate'))
         || (affected.hasOnly(['inventory', 'lastRacerRetryDate']) && isValidRetryUse(before, after, 'retry_daily_racer', 'lastRacerRetryDate'))
         || (affected.hasOnly(['golfWins', 'golfRunnerUps', 'golfThirds', 'golfPlacementsThrough', 'coins', 'plDay', 'plNet'])
@@ -2287,7 +2419,6 @@ service cloud.firestore {
         && request.resource.data.diff(resource.data).affectedKeys()
              .hasOnly(['coins', 'slotsJackpotWonAt', 'slotsGrandWins', 'slotsGrandAt'])
         && isValidJackpotGrandWin(resource.data, request.resource.data);
-
       // ── FRIENDS: ADD OR REMOVE YOURSELF, AND NOBODY ELSE ─────────────────
       //
       // This has to be a cross-user write — befriending somebody means writing

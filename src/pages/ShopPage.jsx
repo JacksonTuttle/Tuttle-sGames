@@ -25,7 +25,7 @@ import { fetchMyListedItemIds } from '../utils/economy/escrow';
 import ItemPreview, { LootBoxPreview3D } from '../components/ItemPreview';
 import { dailyShopFor, isOnSale, isRotatingType, SHOP_SLOTS_PER_TYPE } from '../utils/economy/dailyShop';
 import { todayDateStr } from '../utils/golf/dailyGolf';
-import { SHOP_ITEMS, TYPE_LABELS, EQUIP_SLOTS, TAG_RESELL_PRICE, itemById, itemRarity, tagsHeld, purchaseItem, equipItem, resellTag, listenTagClaims } from '../utils/economy/shop';
+import { SHOP_ITEMS, TYPE_LABELS, EQUIP_SLOTS, TAG_RESELL_PRICE, itemById, itemRarity, tagsHeld, purchaseItem, equipItem, resellTag, sellItemBack, sellBackPrice, listenTagClaims } from '../utils/economy/shop';
 import {
   CUSTOM_TAG_PRICE, CUSTOM_TAG_MAX_LEN, CUSTOM_TAG_RESELL_PRICE, slugify,
   validateTagText, customTagItem, isTagTextAvailable, requestCustomTag,
@@ -207,16 +207,32 @@ export default function ShopPage() {
     setBusy(false);
   };
 
+  /**
+   * What the shop pays for a given item, in ONE place.
+   *
+   * The button, the confirmation and the write all read this. Three copies of
+   * "is it a tag, and if so which kind" is how a button comes to promise one
+   * number while the write sends another — and the rule refuses the mismatch,
+   * so the player sees a failure rather than a price.
+   */
+  const sellPriceOf = (item) => (
+    item.custom ? CUSTOM_TAG_RESELL_PRICE
+      : item.type === 'tag' ? TAG_RESELL_PRICE
+        : sellBackPrice(item));
+
   const doResell = async (item) => {
     setResellItem(null);
     setBusy(true);
-    const price = item.custom ? CUSTOM_TAG_RESELL_PRICE : TAG_RESELL_PRICE;
+    const price = sellPriceOf(item);
     try {
       if (item.custom) await resellCustomTag(uid, item.id);
-      else await resellTag(uid, item);
-      showToast(`Sold ${item.name} for 🪙 ${price.toLocaleString()} — it's back up for grabs.`);
+      else if (item.type === 'tag') await resellTag(uid, item);
+      else await sellItemBack(uid, item);
+      showToast(item.type === 'tag'
+        ? `Sold ${item.name} for 🪙 ${price.toLocaleString()} — it's back up for grabs.`
+        : `Sold ${item.name} for 🪙 ${price.toLocaleString()}.`);
     } catch (e) {
-      console.error('Tag resell failed:', e);
+      console.error('Resell failed:', e);
       showToast('Sell failed — check connection.');
     }
     setBusy(false);
@@ -651,15 +667,18 @@ export default function ShopPage() {
                         >
                           {isEquipped ? 'Unequip' : 'Equip'}
                         </button>
-                        {item.type === 'tag' && (
-                          <button
-                            className="shop-sell-btn"
-                            disabled={busy}
-                            onClick={() => setResellItem(item)}
-                          >
-                            Sell 🪙 {(item.custom ? CUSTOM_TAG_RESELL_PRICE : TAG_RESELL_PRICE).toLocaleString()}
-                          </button>
-                        )}
+                        {/* SELL IS ON EVERY OWNED COSMETIC NOW, not only tags.
+                            Tags keep their own flat price and their own path,
+                            because a tag is 1-of-1 and selling it has to
+                            release the claim document that says who holds it.
+                            Everything else goes back for half of what it cost. */}
+                        <button
+                          className="shop-sell-btn"
+                          disabled={busy}
+                          onClick={() => setResellItem(item)}
+                        >
+                          Sell 🪙 {sellPriceOf(item).toLocaleString()}
+                        </button>
                       </div>
                     ) : (
                       <span className="shop-consumable-hint">Ready to use</span>
@@ -740,7 +759,7 @@ export default function ShopPage() {
       )}
 
       {resellItem && (() => {
-        const back = resellItem.custom ? CUSTOM_TAG_RESELL_PRICE : TAG_RESELL_PRICE;
+        const back = sellPriceOf(resellItem);
         return (
           <ConfirmModal
             title={`Sell ${resellItem.name}?`}
@@ -748,7 +767,12 @@ export default function ShopPage() {
               ? `You'll get 🪙 ${back.toLocaleString()} of the ${CUSTOM_TAG_PRICE.toLocaleString()} back, `
                 + `and the text goes back on the shelf — anyone can claim it, including you. `
                 + `Whoever does pays full price and waits for approval again.`
-              : `You'll get 🪙 ${back.toLocaleString()} back, but the tag is gone for good — anyone (including you) can buy it again.`}
+              : resellItem.type === 'tag'
+                ? `You'll get 🪙 ${back.toLocaleString()} back, but the tag is gone for good — anyone (including you) can buy it again.`
+                // The full price is stated next to the refund on purpose. Half
+                // is only obviously half if you can see what it was.
+                : `You'll get 🪙 ${back.toLocaleString()} back — half of the `
+                  + `🪙 ${resellItem.price.toLocaleString()} it cost. Buying it again costs full price.`}
             actions={[
               { label: `Sell for 🪙 ${back.toLocaleString()}`, className: 'golf-btn', onClick: () => doResell(resellItem) },
               { label: 'Cancel', className: 'golf-modal-btn', onClick: () => setResellItem(null) },

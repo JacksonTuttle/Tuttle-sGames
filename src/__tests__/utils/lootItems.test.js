@@ -170,7 +170,11 @@ describe('every item actually renders', () => {
 
 describe('firestore.rules', () => {
   const rulePrices = () => {
-    const block = rules.match(/function shopItemPrices\(\)\s*\{(.*?)\n {4}\}/s)[1];
+    // Every *Prices() map in the rules, not just one: the catalogue is split
+    // by id prefix now, and reading a single block would report an item as
+    // unpriced when it is priced in the block next door.
+    const block = [...rules.matchAll(/function [A-Za-z]+Prices\(\)\s*\{(.*?)\n {4}\}/gs)]
+      .map(m => m[1]).join('\n');
     const priced = {};
     for (const m of block.matchAll(/'([^']+)'\s*:\s*(\d+)/g)) priced[m[1]] = Number(m[2]);
     return priced;

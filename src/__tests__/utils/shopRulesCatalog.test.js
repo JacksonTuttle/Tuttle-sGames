@@ -49,13 +49,33 @@ const rules = fs.readFileSync('firestore.rules', 'utf8');
  * is priced. Parsing only the first would have this file report a hundred
  * missing prices that are not missing — which is the same as reporting nothing.
  */
+/**
+ * ── EVERY PRICE FUNCTION IN THE RULES, FOUND BY SHAPE ───────────────────────
+ *
+ * The catalogue used to be one `shopItemPrices()` map and these tests named it.
+ * It is now split by id prefix — carPrices(), framePrices(), and so on —
+ * because one 214-entry map built per request pushed the sell-back clause past
+ * Firestore's 1000-expression budget.
+ *
+ * So the functions are found by SHAPE rather than by a list of names. A list
+ * would have to be edited every time a category is added, and the failure mode
+ * of forgetting is this file reporting a hundred missing prices that are not
+ * missing — or worse, reporting that an item has no price when it has one.
+ */
+const RULE_PRICE_FNS = [...rules.matchAll(/function ([A-Za-z]+Prices)\(\)/g)].map(m => m[1]);
+
+const priceBlocks = () => {
+  if (!RULE_PRICE_FNS.length) throw new Error('no *Prices() functions found in firestore.rules');
+  return RULE_PRICE_FNS.map((name) => {
+    const body = new RegExp(`function ${name}\\(\\)\\s*\\{\\s*return\\s*\\{([\\s\\S]*?)\\n\\s*\\};`).exec(rules);
+    if (!body) throw new Error(`could not read ${name}() in firestore.rules`);
+    return body[1];
+  }).join('\n');
+};
+
 const rulePrices = (() => {
   const out = {};
-  for (const name of ['shopItemPrices', 'animalGearPrices']) {
-    const body = new RegExp(`function ${name}\\(\\)\\s*\\{\\s*return\\s*\\{([\\s\\S]*?)\\n\\s*\\};`).exec(rules);
-    if (!body) throw new Error(`could not find ${name}() in firestore.rules`);
-    for (const m of body[1].matchAll(/'([A-Za-z0-9_]+)'\s*:\s*(\d+)/g)) out[m[1]] = Number(m[2]);
-  }
+  for (const m of priceBlocks().matchAll(/'([A-Za-z0-9_]+)'\s*:\s*(\d+)/g)) out[m[1]] = Number(m[2]);
   return out;
 })();
 

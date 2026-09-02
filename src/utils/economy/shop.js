@@ -11,7 +11,7 @@
  * can only ever be created once, and the purchase batch is atomic, so two
  * buyers can't both win: the loser's whole purchase (coins included) fails.
  */
-import { doc, getDoc, writeBatch, increment, arrayUnion, arrayRemove, onSnapshot, collection } from 'firebase/firestore';
+import { doc, getDoc, writeBatch, increment, arrayUnion, arrayRemove, onSnapshot, collection, updateDoc } from 'firebase/firestore';
 import { db } from '../../firebase';
 import { isGuest } from '../social/guest';
 import { ownedIncludingListed } from './escrow';
@@ -20,6 +20,29 @@ import { ANIMAL_GEAR, GEAR_SLOTS } from './animalGear';
 import { logCoins } from './coinLog';
 
 export const TAG_RESELL_PRICE = 10000;
+
+/**
+ * What an ordinary item sells back for, as a fraction of what it cost.
+ *
+ * "Make it so that you can sell items back to the shop for 50%."
+ *
+ * HALF, AND NEVER MORE, AND THAT IS THE POINT rather than a tuning choice.
+ * Selling has to be a strict loss or buy-and-sell becomes a coin faucet that
+ * runs as fast as somebody can tap: at 100% it mints nothing but launders a
+ * balance around the cap, and at anything above it prints. The rule enforces
+ * exactly half from the same price table a purchase is checked against, so
+ * this constant is the client saying the same thing rather than deciding it.
+ */
+export const SELL_BACK_FRACTION = 0.5;
+
+/**
+ * What the shop pays for an item you already own.
+ *
+ * Every catalogue price is even, so half is always a whole number — there is a
+ * test that says so, because the day somebody adds an odd price is the day the
+ * rule starts refusing an honest sale and nothing on screen explains why.
+ */
+export const sellBackPrice = (item) => Math.floor((item?.price || 0) * SELL_BACK_FRACTION);
 
 // Every unique (1-of-1) tag id, kept as its own list because the resell
 // path needs to know "is this id a tag?" — see resellTag + the matching
@@ -343,6 +366,52 @@ export async function resellTag(uid, item) {
   batch.delete(doc(db, 'shopTags', item.id));
   await batch.commit();
   logCoins({ uid, source: 'sellBack', amount: TAG_RESELL_PRICE, detail: `Sold ${item.name}` });
+}
+
+/**
+ * Sell an ordinary owned item back to the shop for half what it cost.
+ *
+ * ── TAGS DO NOT COME THROUGH HERE ───────────────────────────────────────────
+ *
+ * A unique tag is 1-of-1 and its ownership lives in a claim document; selling
+ * one has to DELETE that claim in the same batch or the tag is gone from the
+ * shop for ever, owned by nobody. resellTag does that and is still the only
+ * way a tag goes back. The security rule excludes tags from this path too, so
+ * this check is the polite version of a refusal rather than the control.
+ *
+ * The write is one update, and it carries `equipped` because selling the frame
+ * off your own head has to take it off in the same breath — a slot pointing at
+ * something no longer owned renders a cosmetic the player does not have, and
+ * the rule refuses the sale outright rather than allow it.
+ */
+export async function sellItemBack(uid, item) {
+  if (isGuest()) throw new Error('Create an account to sell items');
+  if (!uid || !item) throw new Error('Nothing to sell');
+  if (isTagId(item.id)) throw new Error('Tags are sold back from the tag row');
+  const userRef = doc(db, 'users', uid);
+  const snap = await getDoc(userRef);
+  const data = snap.exists() ? snap.data() : {};
+  const inventory = data.inventory || [];
+  if (!inventory.includes(item.id)) throw new Error('Not owned');
+
+  // Clear every slot wearing it, not just the one it "belongs" to. A single
+  // item id can only sit in one slot today, but a map that still points at a
+  // sold item is exactly what the rule refuses, and finding that out from a
+  // PERMISSION_DENIED is a bad way to learn it.
+  const equipped = data.equipped || {};
+  const nextEquipped = {};
+  for (const [slot, id] of Object.entries(equipped)) {
+    nextEquipped[slot] = id === item.id ? null : id;
+  }
+
+  const paid = sellBackPrice(item);
+  await updateDoc(userRef, {
+    coins: increment(paid),
+    inventory: arrayRemove(item.id),
+    equipped: nextEquipped,
+  });
+  logCoins({ uid, source: 'sellBack', amount: paid, detail: `Sold ${item.name}` });
+  return paid;
 }
 
 /** Equip (or unequip with null) an owned item into its slot. */

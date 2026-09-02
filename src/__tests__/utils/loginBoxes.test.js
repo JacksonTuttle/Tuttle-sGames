@@ -59,6 +59,33 @@ describe('crediting a day', () => {
     expect(dayIsDue(now - 19 * 3600 * 1000, now)).toBe(false);
   });
 
+  it('DOES NOT CREDIT AGAIN WHILE THE STAMP IS STILL IN FLIGHT', () => {
+    /**
+     * THE REPORTED BUG: "you can just keep logging on and off the app over and
+     * over and that will change the mythic box and eternal box."
+     *
+     * lifeDayAt is a serverTimestamp(), and a server timestamp reads back as
+     * NULL on the writing client until the server confirms it. A document
+     * credited moments ago therefore looked identical to one never credited,
+     * so the app sent another credit on every app open.
+     *
+     * The server refused all of them — the 20-hour rule held and no day was
+     * ever really added — but the SDK applies a write locally first, so the bar
+     * moved and the box came closer before quietly going back.
+     *
+     * A missing stamp means "first day free" only when there are no days yet.
+     */
+    expect(dayIsDue(null, Date.now(), 5),
+      'a credited player with a pending stamp was credited again').toBe(false);
+    expect(dayIsDue(undefined, Date.now(), 1)).toBe(false);
+  });
+
+  it('still gives the very first day to somebody with no days at all', () => {
+    // The other half — without this the fix would mean nobody ever starts.
+    expect(dayIsDue(null, Date.now(), 0)).toBe(true);
+    expect(dayIsDue(null, Date.now(), undefined)).toBe(true);
+  });
+
   it('credits one once the gap has passed', () => {
     const now = Date.now();
     expect(dayIsDue(now - DAY_GAP_HOURS * 3600 * 1000, now)).toBe(true);

@@ -180,7 +180,11 @@ describe('it cannot be got any other way', () => {
   it('has no price the purchase rule could sell it at', () => {
     // isValidShopPurchase buys anything in shopItemPrices(). A price here
     // would put the rarest thing in the game on the counter for coins.
-    const block = rules.match(/function shopItemPrices\(\)\s*\{(.*?)\n {4}\}/s)[1];
+    // Every *Prices() map in the rules, not just one: the catalogue is split
+    // by id prefix now, and reading a single block would report an item as
+    // unpriced when it is priced in the block next door.
+    const block = [...rules.matchAll(/function [A-Za-z]+Prices\(\)\s*\{(.*?)\n {4}\}/gs)]
+      .map(m => m[1]).join('\n');
     for (const id of GOD_IDS) {
       expect(block, `${id} is purchasable`).not.toContain(`'${id}'`);
     }

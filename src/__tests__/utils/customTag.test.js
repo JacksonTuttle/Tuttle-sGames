@@ -307,9 +307,26 @@ describe('reselling a custom tag', () => {
   });
 
   it('shares the resell clause with catalogue tags, not a new field shape', () => {
-    // Both write coins+inventory+equipped; a separate hasOnly clause would be
-    // one more diff() against the rules' expression budget for every write.
-    expect(rules).toContain("affected.hasOnly(['coins', 'inventory', 'equipped'])\n"
-      + '              && (isValidTagResell(before, after) || isValidCustomTagResell(before, after))');
+    /**
+     * All three resells write coins+inventory+equipped, and they share ONE
+     * hasOnly clause. A separate clause each would be one more diff() charged
+     * to every write in the app against the rules' expression budget.
+     *
+     * Asserted as "one clause, and all three validators are inside it" rather
+     * than as a literal block of text: the ordinary sell-back joined this group
+     * and the group moved to the top of the dispatcher (on cost — it blew the
+     * budget lower down), so a pasted snippet went stale twice over while the
+     * property it was protecting never changed.
+     */
+    const clause = /affected\.hasOnly\(\['coins', 'inventory', 'equipped'\]\)([\s\S]{0,400}?)\)\)/
+      .exec(rules);
+    expect(clause, 'the shared resell clause is gone').toBeTruthy();
+    for (const fn of ['isValidTagResell', 'isValidCustomTagResell', 'isValidShopResell']) {
+      expect(clause[1], `${fn} is no longer in the shared resell clause`).toContain(fn);
+    }
+    // And there is only ONE such clause — two would be the duplicated diff()
+    // this test exists to prevent.
+    expect((rules.match(/affected\.hasOnly\(\['coins', 'inventory', 'equipped'\]\)/g) || []).length)
+      .toBe(1);
   });
 });

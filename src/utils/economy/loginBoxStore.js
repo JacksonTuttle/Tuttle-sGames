@@ -34,7 +34,11 @@ import { dayIsDue, nextLoginBoxClaim } from './loginBoxes';
 export async function creditLoginDay(uid, data) {
   if (!uid || isGuest()) return false;
   const at = data?.lifeDayAt?.toMillis?.() ?? (data?.lifeDayAt ? +new Date(data.lifeDayAt) : null);
-  if (!dayIsDue(at, Date.now())) return false;
+  // `lifeDays` is passed so a stamp that is merely IN FLIGHT is not mistaken
+  // for a player who has never been credited — see dayIsDue. Without it,
+  // logging off and on repeatedly fired a credit every time; the server refused
+  // them all, but the local cache showed each one landing first.
+  if (!dayIsDue(at, Date.now(), data?.lifeDays)) return false;
   await updateDoc(doc(db, 'users', uid), {
     lifeDays: increment(1),
     // serverTimestamp, not a local one: the rule requires the stamp to EQUAL

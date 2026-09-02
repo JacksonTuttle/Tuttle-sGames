@@ -69,9 +69,36 @@ export const LOGIN_BOX_FIELDS = ['lifeDays', 'lifeDayAt', 'mythicDaysThrough', '
  */
 export const DAY_GAP_HOURS = 20;
 
-/** Has enough time passed since the last credited day? */
-export function dayIsDue(lastAtMs, nowMs) {
-  if (!lastAtMs) return true;          // never credited — the first day is free
+/**
+ * Has enough time passed since the last credited day?
+ *
+ * `daysSoFar` is the player's `lifeDays`, and it is here to tell two states
+ * apart that both arrive as a missing stamp.
+ *
+ * ── THE BUG THIS ARGUMENT EXISTS FOR ────────────────────────────────────────
+ *
+ * Reported as: "you can just keep logging on and off the app over and over and
+ * that will change the mythic box and eternal box."
+ *
+ * `lifeDayAt` is written with serverTimestamp(), and a server timestamp reads
+ * back as NULL on the writing client until the server confirms it. So a
+ * document that had been credited moments ago looked exactly like one that had
+ * never been credited at all — `!lastAtMs` was true, this said the first day
+ * was free, and the app sent another credit.
+ *
+ * The server refused every one of them; the 20-hour rule in
+ * isValidLoginDay held, and no day was ever really added. But the Firestore SDK
+ * applies a write to its local cache IMMEDIATELY, so the snapshot fired with
+ * lifeDays + 1, the progress bar moved, and the box came closer — and then
+ * quietly went back when the rejection arrived. Everything the player saw said
+ * the counter was climbing.
+ *
+ * So: a missing stamp means "first day free" ONLY when the player has no days
+ * yet. With days on the clock and no stamp, the stamp is in flight and the
+ * honest answer is "not yet".
+ */
+export function dayIsDue(lastAtMs, nowMs, daysSoFar = 0) {
+  if (!lastAtMs) return !(Number(daysSoFar) > 0);
   return nowMs - lastAtMs >= DAY_GAP_HOURS * 3600 * 1000;
 }
 

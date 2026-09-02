@@ -34,11 +34,19 @@ function rulesPrices() {
   //
   // Reading only the first would have made this file report a hundred missing
   // prices that are not missing, which is the same as it reporting nothing.
+  //
+  // FOUND BY SHAPE, NOT BY A LIST OF NAMES. The catalogue is split by id prefix
+  // now — carPrices(), framePrices(), and so on — because one 214-entry map
+  // built per request pushed the sell-back clause past Firestore's
+  // 1000-expression budget. A hardcoded list would need editing for every new
+  // category, and forgetting would make this file report missing prices that
+  // are not missing.
+  const blocks = [...rules.matchAll(/function [A-Za-z]+Prices\(\)\s*\{(.*?)\n {4}\}/gs)];
+  expect(blocks.length, 'no *Prices() functions found in firestore.rules')
+    .toBeGreaterThan(1);
   const out = {};
-  for (const name of ['shopItemPrices', 'animalGearPrices']) {
-    const block = rules.match(new RegExp(`function ${name}\\(\\)\\s*\\{(.*?)\\n {4}\\}`, 's'));
-    expect(block, `${name}() not found in firestore.rules`).toBeTruthy();
-    for (const m of block[1].matchAll(/'([^']+)'\s*:\s*(\d+)/g)) out[m[1]] = Number(m[2]);
+  for (const b of blocks) {
+    for (const m of b[1].matchAll(/'([^']+)'\s*:\s*(\d+)/g)) out[m[1]] = Number(m[2]);
   }
   return out;
 }

@@ -247,6 +247,24 @@ describe('crediting the day', () => {
       'a second day was credited minutes after the first').toBeFalsy();
   });
 
+  it('CREDITS NOTHING ON A RELOAD WHILE THE STAMP IS STILL PENDING', async () => {
+    /**
+     * The reported bug, at the level a player meets it: "you can just keep
+     * logging on and off the app over and over and that will change the mythic
+     * box and eternal box."
+     *
+     * Logging off and on is a fresh MOUNT, so the once-per-session latch is
+     * gone. What stops a second credit has to be the document itself — and the
+     * document, moments after a credit, carries lifeDays but a NULL lifeDayAt,
+     * because a serverTimestamp reads back null until the server confirms it.
+     *
+     * That state is what this renders. A write here is the bug.
+     */
+    await show({ lifeDays: 4, lifeDayAt: null });
+    expect(h.writes.find(w => 'lifeDays' in w),
+      'a reload with the stamp still in flight credited another day').toBeFalsy();
+  });
+
   it('DOES NOT LOOP WHEN THE WRITE COMES BACK', async () => {
     /**
      * The one that would not look like a bug. The credit changes lifeDays on

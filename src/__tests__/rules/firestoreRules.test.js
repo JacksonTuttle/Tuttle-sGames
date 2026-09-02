@@ -6125,6 +6125,128 @@ describe('opening a big free box', () => {
 });
 
 
+
+/**
+ * ── SELLING AN ITEM BACK FOR HALF ───────────────────────────────────────────
+ *
+ * "Make it so that you can sell items back to the shop for 50%."
+ *
+ * The refund is read out of the same price table a purchase is checked
+ * against, so the two can never disagree. What can go wrong is all about the
+ * ARITHMETIC and about what a resell is allowed to touch on the way past.
+ */
+describe('selling an item back to the shop', () => {
+  const put = async (db, data) => {
+    try { await updateDoc(doc(db, 'users', PLAYER), data); return 'allowed'; }
+    catch { return 'denied'; }
+  };
+  // frame_copper is an ordinary catalogue item; its price is read from the
+  // rules' own table by buying it in the first test, so nothing here hard-codes
+  // a number that a re-pricing could make stale.
+  const ITEM = 'frame_copper';
+
+  it('PAYS EXACTLY HALF OF WHAT THE ITEM COSTS', async () => {
+    /**
+     * The whole feature in one assertion, and the reason it is written as
+     * buy-then-sell rather than against a typed price: if the catalogue moves,
+     * this follows it. A test that hard-coded 5,000 would keep passing while
+     * the shop charged something else.
+     */
+    await seed('users', PLAYER, { coins: 100000, inventory: [], equipped: {} });
+    expect(await put(as(PLAYER), {
+      coins: increment(-10000), inventory: arrayUnion(ITEM),
+    }), 'the control purchase was refused, so the price below is guesswork')
+      .toBe('allowed');
+    // Bought for 10,000 — so it sells for exactly 5,000, and not 4,999 or 5,001.
+    await seed('users', PLAYER, { coins: 90000, inventory: [ITEM], equipped: {} });
+    expect(await put(as(PLAYER), { coins: 95000, inventory: [] })).toBe('allowed');
+  });
+
+  it('REFUSES A REFUND OF MORE THAN HALF', async () => {
+    await seed('users', PLAYER, { coins: 90000, inventory: [ITEM], equipped: {} });
+    expect(await put(as(PLAYER), { coins: 95001, inventory: [] })).toBe('denied');
+    await seed('users', PLAYER, { coins: 90000, inventory: [ITEM], equipped: {} });
+    expect(await put(as(PLAYER), { coins: 100000, inventory: [] }),
+      'an item sold back for its full price').toBe('denied');
+  });
+
+  it('refuses a refund of less than half, which would be a silent short-change', async () => {
+    await seed('users', PLAYER, { coins: 90000, inventory: [ITEM], equipped: {} });
+    expect(await put(as(PLAYER), { coins: 94999, inventory: [] })).toBe('denied');
+  });
+
+  it('REFUSES SELLING SOMETHING THAT WAS NEVER OWNED', async () => {
+    // Coins out of nothing. The inventory has to actually shrink.
+    await seed('users', PLAYER, { coins: 90000, inventory: [], equipped: {} });
+    expect(await put(as(PLAYER), { coins: 95000, inventory: [] })).toBe('denied');
+  });
+
+  it('REFUSES SELLING TWO ITEMS AND BEING PAID FOR ONE — or the reverse', async () => {
+    await seed('users', PLAYER, {
+      coins: 90000, inventory: [ITEM, 'frame_gold'], equipped: {} });
+    expect(await put(as(PLAYER), { coins: 95000, inventory: [] }),
+      'two items left the inventory in one sale').toBe('denied');
+  });
+
+  it('CLEARS THE SLOT WHEN THE ITEM BEING SOLD IS WORN', async () => {
+    // Selling the frame off your own head has to take it off in the same
+    // write. Leaving it on renders a cosmetic the player no longer owns.
+    await seed('users', PLAYER, {
+      coins: 90000, inventory: [ITEM], equipped: { profileFrame: ITEM } });
+    expect(await put(as(PLAYER), { coins: 95000, inventory: [], equipped: {} }))
+      .toBe('allowed');
+    await seed('users', PLAYER, {
+      coins: 90000, inventory: [ITEM], equipped: { profileFrame: ITEM } });
+    expect(await put(as(PLAYER), { coins: 95000, inventory: [] }),
+      'the sold item is still equipped').toBe('denied');
+  });
+
+  it('REFUSES A SALE THAT QUIETLY RE-EQUIPS SOMETHING ELSE', async () => {
+    // A resell may clear the slot it emptied. It may not be a free equip of
+    // everything else while nobody is looking.
+    await seed('users', PLAYER, {
+      coins: 90000, inventory: [ITEM, 'frame_gold', 'banner_forest'], equipped: {} });
+    expect(await put(as(PLAYER), {
+      coins: 95000, inventory: ['frame_gold', 'banner_forest'],
+      equipped: { profileFrame: 'frame_gold', banner: 'banner_forest' },
+    })).toBe('denied');
+  });
+
+  it('REFUSES SELLING A UNIQUE TAG THROUGH THIS PATH', async () => {
+    /**
+     * A tag is 1-of-1 and its ownership lives in a claim document that the
+     * tag-resell path releases. Selling one here would take the coins, drop the
+     * item and leave the claim standing — so nobody could ever buy that tag
+     * again, and the only sign would be a tag permanently missing from the shop.
+     *
+     * The tag's own path still works and pays its own flat price; that is what
+     * the next assertion checks, so this is not merely "tags cannot be sold".
+     */
+    const tag = 'tag_goober';
+    await seed('users', PLAYER, { coins: 90000, inventory: [tag], equipped: {} });
+    // Half of the tag's own catalogue price, whatever that is — the point is
+    // that NO amount goes through this path, so a few plausible ones are tried.
+    for (const paid of [90000 + 2500, 90000 + 5000, 90000 + 7500, 90000 + 12500]) {
+      await seed('users', PLAYER, { coins: 90000, inventory: [tag], equipped: {} });
+      expect(await put(as(PLAYER), { coins: paid, inventory: [] }),
+        `a unique tag was sold for ${paid - 90000}, orphaning its claim`)
+        .toBe('denied');
+    }
+    await seed('users', PLAYER, { coins: 90000, inventory: [tag], equipped: {} });
+    expect(await put(as(PLAYER), { coins: 100000, inventory: [] }),
+      'the tag path itself is broken, so the test above proves nothing')
+      .toBe('allowed');
+  });
+
+  it('REFUSES SELLING SOMETHING THE SHOP DOES NOT SELL', async () => {
+    // A loot-box-only item has no catalogue price, so there is no half of it.
+    // Without the table lookup this clause would pay out for anything at all.
+    await seed('users', PLAYER, {
+      coins: 90000, inventory: ['frame_darkmatter'], equipped: {} });
+    expect(await put(as(PLAYER), { coins: 95000, inventory: [] })).toBe('denied');
+  });
+});
+
 /**
  * ── ROOM CHAT ───────────────────────────────────────────────────────────────
  *
