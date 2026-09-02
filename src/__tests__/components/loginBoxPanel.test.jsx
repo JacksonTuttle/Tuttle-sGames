@@ -29,6 +29,8 @@ const h = vi.hoisted(() => ({
   opened: [],
   /** Set by the onSnapshot mock: deliver a new version of the document. */
   push: () => {},
+  /** Whether the FIRST snapshot carries an unconfirmed local write. */
+  pending: false,
 }));
 
 vi.mock('../../firebase', () => ({
@@ -43,8 +45,15 @@ vi.mock('firebase/firestore', () => ({
   // re-render anything — which is how the loop test below came to pass with
   // the latch it exists to check deleted.
   onSnapshot: (_r, next) => {
-    h.push = (d) => { h.user = d; next({ exists: () => true, data: () => d }); };
-    h.push(h.user);
+    // `metadata.hasPendingWrites` is part of a real snapshot and the card now
+    // reads it — a snapshot carrying the client's own unconfirmed write must
+    // not move the ladders. Defaults to false so existing tests describe
+    // server-confirmed data, which is what they always meant.
+    h.push = (d, pending = false) => {
+      h.user = d;
+      next({ exists: () => true, data: () => d, metadata: { hasPendingWrites: pending } });
+    };
+    h.push(h.user, h.pending);
     return () => {};
   },
   updateDoc: async (_r, data) => { h.writes.push(data); },
@@ -97,8 +106,9 @@ const justNow = { toMillis: () => Date.now() };
  * its own click; the summary it was asserting on had gone. Setting the state
  * explicitly makes each test say what it means.
  */
-const show = async (user, { folded = false } = {}) => {
+const show = async (user, { folded = false, pending = false } = {}) => {
   localStorage.setItem('tg.panel.challenges', folded ? '0' : '1');
+  h.pending = pending;
   h.user = user;
   render(<DailyChallenges />);
   // The day's three arrive through two chained awaits (fetchChallengeEdits →
@@ -111,6 +121,7 @@ const show = async (user, { folded = false } = {}) => {
 beforeEach(() => {
   h.writes = [];
   h.opened = [];
+  h.pending = false;
   document.body.innerHTML = '';
   localStorage.clear();
 });
@@ -285,5 +296,43 @@ describe('crediting the day', () => {
     }
     expect(h.writes.filter(w => 'lifeDays' in w).length,
       'the day credit fired more than once').toBe(1);
+  });
+});
+
+describe('the counter only moves when the server says so', () => {
+  it('IGNORES A SNAPSHOT CARRYING THE CLIENT\'S OWN UNCONFIRMED WRITE', async () => {
+    /**
+     * The report, twice over: "when I log in each time the Thanks for playing
+     * increases, and it does each time I rejoin it in the same day."
+     *
+     * The day was never credited. The 20-hour rule refuses every repeat —
+     * four attempts in a row against the emulator leave lifeDays at 1. What
+     * the player saw was their own write, applied to the local cache before
+     * the server had a say, and rolled back a moment later.
+     *
+     * A snapshot with hasPendingWrites is exactly that write. The bar must not
+     * move for it.
+     */
+    await show({ lifeDays: 6, lifeDayAt: justNow, mythicDaysThrough: 0 }, { pending: true });
+    const row = rowFor('Mythic Loot Box');
+    expect(row, 'the ladders did not render at all').toBeTruthy();
+    expect(row.textContent, 'an unconfirmed write moved the progress bar')
+      .toContain('0 / 7 days');
+  });
+
+  it('draws the same document once the server has confirmed it', async () => {
+    // The control. Without this the test above passes on a card that never
+    // renders progress at all.
+    await show({ lifeDays: 6, lifeDayAt: justNow, mythicDaysThrough: 0 });
+    expect(rowFor('Mythic Loot Box').textContent).toContain('6 / 7 days');
+  });
+
+  it('CATCHES UP WHEN THE WRITE IS ACKNOWLEDGED', async () => {
+    // A credited day must still appear — just a beat later, when it is real.
+    // Otherwise this fix trades a wrong number for a frozen one.
+    await show({ lifeDays: 6, lifeDayAt: justNow, mythicDaysThrough: 0 }, { pending: true });
+    await act(async () => { h.push({ lifeDays: 7, lifeDayAt: justNow, mythicDaysThrough: 0 }); });
+    expect(rowFor('Mythic Loot Box').textContent, 'a confirmed day never showed up')
+      .toContain('7 / 7 days');
   });
 });

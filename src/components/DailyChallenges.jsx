@@ -167,7 +167,30 @@ export default function DailyChallenges() {
       (s) => {
         const data = s.exists() ? s.data() : {};
         setState(challengeStateFrom(data, date));
-        setMe(data);
+        /**
+         * ── THE LADDERS READ ONLY WHAT THE SERVER HAS CONFIRMED ─────────────
+         *
+         * Reported twice: "when I log in each time the Thanks for playing
+         * increases, and it does each time I rejoin in the same day."
+         *
+         * The day was never actually credited — the 20-hour rule refuses every
+         * repeat, and four attempts in a row against the emulator leave
+         * lifeDays at 1. What the player was seeing was their OWN unconfirmed
+         * write. The Firestore SDK applies a mutation to the local cache
+         * immediately and fires a snapshot from it, so the bar moved, the box
+         * came closer, and it all quietly went back when the rejection landed.
+         *
+         * `hasPendingWrites` is true for exactly those snapshots. Skipping them
+         * here means the ladders can only ever draw a number the server has
+         * agreed to — which is the honest thing for a progress bar toward a
+         * reward to do, and it closes the whole class rather than the one route
+         * that caused it this time.
+         *
+         * The CHALLENGE state above deliberately keeps the optimistic value: a
+         * claim there is a write the rules do allow, and the row going grey the
+         * instant you tap it is the responsiveness that card was built for.
+         */
+        if (!s.metadata?.hasPendingWrites) setMe(data);
       },
       () => {},
     );
