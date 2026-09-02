@@ -106,31 +106,26 @@ export function measureCriticalPath(dir = DIST) {
 // first load. The gate is a one-directional ratchet, so the room it cleared is
 // closed behind it rather than left for the next thing to fill silently.
 //
-// ── +256 BYTES, DELIBERATELY, AND WHAT IT IS BUYING ─────────────────────────
+// 244 -> 238: splitting the placement SETTLERS out of placementRecap.js took
+// 7.2kB off the first load. GamesPage imports that file for its labels and its
+// localStorage helpers, and the settlers used to sit in the same table - so the
+// home screen statically pulled in golfTournamentStore, golfTournament,
+// dailyGolf, dailyRacer and dailyWordHunt to draw a menu.
 //
-// The entry chunk had been sitting at EXACTLY 244.0kB for several ships, which
-// is not headroom, it is a coincidence holding. The fix for the thank-you panel
-// printing "0 days logged" before the document loaded came in 13 bytes over.
+// The +256 that used to be here is gone with it. That was a bounded, recorded
+// bump to land a correctness fix that came in THIRTEEN bytes over, on a gate
+// that had been pinned at exactly 244.0kB for several ships - which is not
+// headroom, it is a coincidence holding. Shaving those thirteen was not
+// engineering: dropping a string made the gzipped total go UP, because gzip is
+// not monotonic. The right answer was always to buy real room, and this is it.
 //
-// Thirteen. And shaving them back was not engineering: dropping a string made
-// the gzipped total go UP, from 13 over to 20, because gzip is not monotonic.
-// At that point the number being chased is compression noise rather than
-// anything a player would feel, and trading a correctness fix for it is the
-// wrong way round.
+// 238 leaves about a kilobyte spare, deliberately. A budget with nothing left
+// fails the next trivial change for a reason nobody can act on - which is
+// exactly what had been happening.
 //
-// So: a bounded 256 bytes, not a blank cheque, recorded here rather than
-// quietly rounded away. The message the gate prints is "0.0kB over", which
-// cannot tell 13 bytes from 500 — run it with PERF_EXACT=1 for the real
-// figure, which is how this was diagnosed at all.
-//
-// THE REAL ROOM IS 47kB AND IT IS NOT THIS. GamesPage imports placementRecap,
-// which imports the placement SETTLERS at module scope purely to name them in
-// a table, and that drags golfTournamentStore and golfTournament into the
-// entry chunk. Splitting the pure helpers from the settlers frees all of it.
-// It is deliberately not done here: it is a payout path, an earlier attempt at
-// the same saving deadlocked placementRecap.test.jsx, and it deserves its own
-// change rather than being rushed to reclaim twenty bytes.
-export const BUDGET_BYTES = 244 * 1024 + 256;
+// Run the gate with PERF_EXACT=1 for the byte figure; "0.0kB over" cannot tell
+// thirteen bytes from five hundred.
+export const BUDGET_BYTES = 238 * 1024;
 
 /**
  * Modules that must NOT be statically reachable from the entry.

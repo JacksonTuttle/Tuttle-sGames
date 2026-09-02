@@ -1,7 +1,3 @@
-import { settleDailyPlacements, settleWeeklyPlacements } from './golf/dailyGolf';
-import { settleTournamentPrizes } from './golf/golfTournamentStore';
-import { settleDailyRacerPlacements } from './daily/dailyRacer';
-import { settleDailyWordHuntPlacements } from './daily/dailyWordHunt';
 
 /**
  * placementRecap.js — what a player won while they were away, and whether they
@@ -32,23 +28,40 @@ import { settleDailyWordHuntPlacements } from './daily/dailyWordHunt';
  * is exactly why placementIds.test.js exists to make sure the names keep
  * arriving.
  */
-// Fixed display order for the placement-claim modal queue — shown one at a
-// time, after the Daily Bonus modal (if any), each as its own popup.
-export const PLACEMENT_GAMES = [
-  { key: 'dailyGolf', label: 'Daily Golf', settle: settleDailyPlacements },
-  { key: 'weeklyGolf', label: 'Weekly Golf', settle: settleWeeklyPlacements },
-  { key: 'dailyRacer', label: 'Daily Racer', settle: settleDailyRacerPlacements },
-  { key: 'dailyWordHunt', label: 'Word Hunt', settle: settleDailyWordHuntPlacements },
+/**
+ * Fixed display order for the placement-claim modal queue - shown one at a
+ * time, after the Daily Bonus modal (if any), each as its own popup.
+ *
+ * -- KEYS AND LABELS ONLY. THE SETTLERS LIVE NEXT DOOR ------------------------
+ *
+ * This list used to carry a `settle` function per game, which meant importing
+ * every settler here - and GamesPage imports this file, so the home screen
+ * statically pulled in golfTournamentStore, golfTournament, dailyGolf,
+ * dailyRacer and dailyWordHunt. That is 47kB of source in the entry chunk to
+ * draw a menu, and the first load had been sitting at its budget ceiling with
+ * sixty-six bytes to spare because of it.
+ *
+ * The settlers are only ever CALLED inside one effect, so they are in
+ * placementSettlers.js and fetched with an import(). What stayed here is what
+ * render needs: the order, and the names. See PLACEMENT_GAMES there, which
+ * rebuilds this list with its settlers attached so there is still exactly one
+ * ordering rather than two that have to be kept in step.
+ */
+export const PLACEMENT_GAME_KEYS = [
+  { key: 'dailyGolf', label: 'Daily Golf' },
+  { key: 'weeklyGolf', label: 'Weekly Golf' },
+  { key: 'dailyRacer', label: 'Daily Racer' },
+  { key: 'dailyWordHunt', label: 'Word Hunt' },
   // The tournament pays here rather than on its own hub, so a player who has
   // not opened the golf menu in three days still gets told. It is the only
   // one of these that also pays for MAKING THE CUT, which is why the summary
   // below knows about a fourth kind of placement.
-  { key: 'golfTournament', label: 'Golf Tournament', settle: settleTournamentPrizes },
+  { key: 'golfTournament', label: 'Golf Tournament' },
 ];
 
 /** The game a stored recap row belongs to, looked up rather than stored, so a
  *  renamed game does not leave an old name sitting in somebody's localStorage. */
-export const PLACEMENT_LABELS = Object.fromEntries(PLACEMENT_GAMES.map(g => [g.key, g.label]));
+export const PLACEMENT_LABELS = Object.fromEntries(PLACEMENT_GAME_KEYS.map(g => [g.key, g.label]));
 
 /**
  * ── AN UNCLAIMED RECAP IS WRITTEN DOWN ──────────────────────────────────────

@@ -10,9 +10,25 @@ import { can, isGuest } from "../utils/social/guest";
 import GuestUpsell from "../components/GuestUpsell";
 import "./css/GamesPage.css";
 import {
-  PLACEMENT_GAMES, PLACEMENT_LABELS, readRecap, writeRecap, mergeRecap,
+  PLACEMENT_LABELS, readRecap, writeRecap, mergeRecap,
   readSeen, addSeen, unannounced, placementSummary, idsOf,
 } from "../utils/placementRecap";
+
+/**
+ * The placement SETTLERS, fetched at boot and awaited in the effect below.
+ *
+ * They reach golfTournamentStore, golfTournament, dailyGolf, dailyRacer and
+ * dailyWordHunt - 47kB of source that this page statically pulled into the
+ * entry chunk to draw a menu, because the labels and the settlers used to live
+ * in one table. Nothing needs them to render; they are called once, after the
+ * screen is already up.
+ *
+ * Module scope rather than `await import()` inside the effect, for the reason
+ * spelled out on lootBoxModule in DailyChallenges: the fetch starts at boot in
+ * parallel with everything else, and a dynamic import never resolves once a
+ * test installs fake timers.
+ */
+const placementSettlers = import("../utils/placementSettlers");
 
 const ADMIN_BADGE_LABELS = {
   "test-all": "Test Mode (All)",
@@ -123,8 +139,10 @@ export default function GamesPage({ onOpenSettings }) {
      *
      * allSettled keeps each game's answer to itself.
      */
-    Promise.allSettled(PLACEMENT_GAMES.map(g => g.settle(uid)))
-      .then((results) => {
+    placementSettlers
+      .then(({ PLACEMENT_GAMES }) => Promise.allSettled(PLACEMENT_GAMES.map(g => g.settle(uid)))
+        .then(results => ({ results, PLACEMENT_GAMES })))
+      .then(({ results, PLACEMENT_GAMES }) => {
         const fresh = results.flatMap((res, i) => {
           if (res.status !== 'fulfilled' || !res.value) return [];
           return [{ key: PLACEMENT_GAMES[i].key, ...res.value }];

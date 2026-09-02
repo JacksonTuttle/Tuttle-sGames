@@ -91,9 +91,23 @@ vi.mock('../../utils/daily/dailyWordHunt', async (io) => ({
 
 const { default: GamesPage } = await import('../../pages/GamesPage');
 
+/**
+ * Loaded HERE, before anything renders, for the same reason
+ * challengeClaimStampede.test.jsx pre-loads the loot table: GamesPage fetches
+ * the placement settlers with a module-scope import() so 47kB of golf and racer
+ * code stays out of the home screen's bundle, and a dynamic import is another
+ * turn of the microtask queue before any settler is called.
+ */
+await import('../../utils/placementSettlers');
+
 const draw = async () => {
   const out = render(<GamesPage />);
-  await act(async () => {});
+  // SEVERAL FLUSHES, NOT ONE. The settle chain is now import() -> allSettled ->
+  // the recap write, and a single `await act(async () => {})` only got as far as
+  // the import. The symptom was every recap assertion failing with "nothing told
+  // the player about their prize", which reads like the feature being broken
+  // rather than the test stopping a beat early.
+  for (let i = 0; i < 6; i++) await act(async () => {});
   return out;
 };
 const recap = (c) => c.querySelector('.games-win-list');
