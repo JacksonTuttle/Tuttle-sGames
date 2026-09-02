@@ -1041,6 +1041,40 @@ describe('blackjack payout', () => {
     expect(await attempt(as(PLAYER), 'users', PLAYER, settle(9000, 4500))).toBe('denied');
   });
 
+  it('IS REFUSED ONCE THE TABLE HAS LEFT PAYOUT — the order the app sends in', async () => {
+    /**
+     * THE BUG EVERY OTHER TEST IN THIS BLOCK MISSED, and the reason it missed
+     * it is visible three lines up: they all seed a table parked in 'payout'
+     * and settle against it. The app did not do that.
+     *
+     * tick() committed startBettingPhase(t) INSIDE its transaction and sent
+     * the settlement writes afterwards. This rule does its own get() of
+     * blackjackTables/main and ends with `t.phase == 'payout' && t.roundNumber
+     * == round` — and by the time the writes landed the live table said
+     * 'betting' at roundNumber + 1 with every lastNetChange cleared. Every
+     * payout in the game was refused, for every seat, on every round, and
+     * settleRoundPayouts swallowed each refusal in a bare catch. The only
+     * symptom was that nobody's coins ever moved.
+     *
+     * The fix is in the client — settle first, advance after — so what this
+     * test pins is the CONSTRAINT the client has to respect. If someone
+     * reorders it again, this says why they cannot.
+     */
+    await seed('blackjackTables', 'main', {
+      phase: 'betting',
+      roundNumber: ROUND + 1,
+      dealer: { cards: [] },
+      seats: [
+        { occupied: true, uid: PLAYER, name: 'P', bet: 0, lastNetChange: null, hands: [] },
+        ...Array.from({ length: 5 }, () => ({ occupied: false, uid: null, hands: [], lastNetChange: null })),
+      ],
+    });
+    await seed('users', PLAYER, { coins: 5000 });
+    expect(await attempt(as(PLAYER), 'users', PLAYER, settle(5500, 5000)),
+      'a settlement was accepted against a table that had already moved on')
+      .toBe('denied');
+  });
+
   it('LETS ANOTHER PLAYER AT THE TABLE DRIVE THE PAYOUT', async () => {
     // Any client ticks the table forward, so the settling write for one seat
     // is signed by whoever happened to be looking. If this were self-only, a

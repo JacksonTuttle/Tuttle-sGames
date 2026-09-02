@@ -87,7 +87,7 @@ const CEILINGS = {
   'src/pages/games/dailyGolf/DailyGolfGame.jsx': 1062,
   // 1091 -> 1092: one line, the import of BlackjackTutorial. The walkthrough
   // itself lives in its own file; this is the single import that reaches it.
-  'src/pages/games/blackjack/BlackjackTable.jsx': 1092,
+  'src/pages/games/blackjack/BlackjackTable.jsx': 1070,
   'src/pages/games/dailyGolf/utils/courses/expansionPool.js': 1069,
 };
 

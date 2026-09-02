@@ -98,10 +98,13 @@ const DECL_RE = /^(?:export\s+)?(?:async\s+)?function\s+([A-Za-z_$][\w$]*)|^(?:e
  * the same file cannot shelter behind it.
  */
 const EXEMPT = {
-  'src/pages/games/blackjack/BlackjackTable.jsx::settleBustedHand': {
+  'src/pages/games/blackjack/utils/settle.js::settleBustedHand': {
     why: 'Pays part of a Blackjack round early. The round is logged once, '
        + "whole, from the player's own client when the payout phase arrives — "
-       + 'logging the bust half here as well would record the same coins twice.',
+       + 'logging the bust half here as well would record the same coins twice. '
+       + 'It moved out of BlackjackTable.jsx to sit beside settleRoundPayouts, '
+       + 'which adds this deduction back: the two halves being in different '
+       + 'files is part of why they were easy to get wrong together.',
   },
   'src/pages/games/blackjack/utils/settle.js::settleRoundPayouts': {
     why: 'The other half of the same round, and the half that CANNOT log: it '

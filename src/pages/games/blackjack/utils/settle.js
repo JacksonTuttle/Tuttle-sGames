@@ -46,9 +46,10 @@
  * was already taken the instant it busted (see settleBustedHand). That is a
  * much smaller hole than the one it replaces.
  */
-import { doc, getDoc, setDoc, increment } from 'firebase/firestore';
+import { doc, getDoc, setDoc, updateDoc, increment } from 'firebase/firestore';
 import { db } from '../../../../firebase';
 import { gambDayNumber } from '../../../../utils/economy/gamblingLedger';
+import { logClientError } from '../../../../utils/errorLog';
 import { seatsToSettle } from './gameLogic';
 
 /** The starting balance a user document is assumed to hold if it has none. */
@@ -105,6 +106,33 @@ export function settleableSeats(seats, roundNumber, myUid, userDataByUid) {
 }
 
 /**
+ * Close out a finished round: pay the seats, then move the table on.
+ *
+ * ── THE ORDER IS THE WHOLE POINT, WHICH IS WHY IT LIVES HERE ────────────────
+ *
+ * This was three lines inside tick()'s transaction callback and it was in the
+ * WRONG ORDER, which refused every payout in the game for every seat on every
+ * round. isValidBlackjackSettlement re-reads blackjackTables/main and ends with
+ * `t.phase == 'payout' && t.roundNumber == round`; the table had already been
+ * advanced to 'betting' at roundNumber + 1 before the settlement writes were
+ * sent, so both were false. Nothing looked wrong — the next round dealt
+ * normally and the refusals were swallowed — except that nobody's coins moved.
+ *
+ * Pulled out of the component so that ordering is a thing a test can watch,
+ * rather than a thing that has to be noticed while reading a callback.
+ *
+ * `advance` is called even when `settle` throws. A refused settlement is one
+ * player missing one round; a table that will not leave 'payout' is everybody
+ * stuck for ever, and this game has been there before.
+ */
+export async function finishPayoutRound({ table, myUid, settle, advance }) {
+  try {
+    await settle(table.seats, table.roundNumber, myUid);
+  } catch { /* settleRoundPayouts already catches per seat; belt and braces */ }
+  await advance(table.roundNumber);
+}
+
+/**
  * Reads every seat's document, then writes the ones this client may write.
  *
  * ONE WRITE PER SEAT, EACH IN ITS OWN try — see the header. A refusal here is
@@ -136,6 +164,104 @@ export async function settleRoundPayouts(seats, roundNumber, myUid) {
         gambDay: today,
         gambNet: sameDay ? increment(s.delta) : s.delta,
       }, { merge: true });
-    } catch { /* one player, one round — the table still moves on */ }
+    } catch (e) {
+      /**
+       * ── A REFUSED SETTLEMENT IS REPORTED NOW, NOT SWALLOWED ───────────────
+       *
+       * This catch used to be bare, and that is how the payout could break
+       * completely without leaving a single trace. Every settlement in the
+       * game was being refused — the table advanced inside tick()'s
+       * transaction BEFORE these writes were sent, so the rule's own read of
+       * blackjackTables/main saw phase 'betting' and roundNumber + 1, and its
+       * last two conditions were false every time. The player's coins simply
+       * never moved. The error log had nothing in it, the table kept dealing,
+       * and there was nothing anywhere to say a payout had ever failed.
+       *
+       * The write still must not throw — one player's refusal cannot be
+       * allowed to stop the table — but it has to be VISIBLE, because a
+       * payout that silently does nothing is the worst failure this game has.
+       *
+       * ── EXCEPT THE ONE BENIGN CASE ────────────────────────────────────────
+       *
+       * Any client may drive the table, so two of them can settle the same
+       * seat at once; the second is refused because `bjLastSettledRound` is
+       * already this round. That is the mechanism working, not a fault, and
+       * logging it would file an issue every round on a busy table. So the
+       * document is re-read on failure and a seat that turns out to be settled
+       * is passed over in silence. Only on failure — this costs nothing on the
+       * path that works.
+       */
+      let alreadyPaid = false;
+      try {
+        const snap = await getDoc(doc(db, 'users', s.uid));
+        alreadyPaid = snap.exists() && snap.data().bjLastSettledRound === roundNumber;
+      } catch { /* cannot tell — report it, an unreported payout is worse */ }
+      if (!alreadyPaid) {
+        /**
+         * The DIRECTION goes in `where`, and nothing else does.
+         *
+         * `where` is the fault key the triage queue dedups on, and it is
+         * truncated to 16 characters. Putting the round number or a uid in it
+         * would make every refusal a distinct fault and file an issue per
+         * round; putting nothing in it would merge "a player was not paid what
+         * they won" — the serious one — into the same row as a loss that
+         * failed to apply. Two stable keys is the useful split.
+         */
+        logClientError({
+          error: e,
+          where: s.delta >= 0 ? 'bj-settle-win' : 'bj-settle-loss',
+        });
+      }
+    }
   }
+}
+
+/**
+ * ── A BUSTED HAND IS PAID FOR THE MOMENT IT BUSTS ───────────────────────────
+ *
+ * Moved here from BlackjackTable.jsx, where it sat directly above the tick()
+ * that got the settlement order wrong. It is the other half of the same story
+ * — the deduction that `settlementFor` has to add back so the round settlement
+ * does not charge it twice — and the two being in different files is part of
+ * why the halves were easy to reason about separately and get wrong together.
+ *
+ */
+// A busted hand is a certain loss the instant it happens — unlike a win or
+// push, it doesn't depend on the dealer's play — so the busting player
+// deducts it from their own balance right away instead of waiting for the
+// whole round (every other seat's turns, then the dealer's) to reach the
+// shared table's payout phase. totalOwed is the seat's running total of
+// busted-hand bets (bustLossForSeat); bjBustPaid tracks how much of that
+// has already been paid this round so a second bust (from a split) only
+// pays the difference. See isValidBustSettlement in firestore.rules and
+// tick()'s payout branch below, which adds this back in so the eventual
+// full-round settlement doesn't double-charge it.
+export async function settleBustedHand(uid, roundNumber, totalOwed) {
+  if (!uid || totalOwed <= 0) return;
+  const userRef = doc(db, 'users', uid);
+  try {
+    const snap = await getDoc(userRef);
+    const data = snap.exists() ? snap.data() : {};
+    const prevPaid = data.bjBustRound === roundNumber ? (data.bjBustPaid || 0) : 0;
+    const delta = totalOwed - prevPaid;
+    if (delta <= 0) return;
+    // THE LEDGER TAKES THE LOSS TOO, NOT ONLY THE WINS.
+    //
+    // Blackjack now runs through the same daily gambling ledger as Craps,
+    // Roulette and Slots — a running net that a day's winnings cannot climb
+    // past however many writes are sent. A ledger that saw only the payouts
+    // would count a busted round as a break-even one (the round settlement
+    // adds this deduction straight back, so its own delta is zero), and an
+    // honest player's real losses would stop offsetting their wins. Their
+    // daily cap would then bite hours early, on a session they were losing.
+    const today = gambDayNumber();
+    const sameDay = data.gambDay === today;
+    await updateDoc(userRef, {
+      coins: increment(-delta),
+      bjBustRound: roundNumber,
+      bjBustPaid: totalOwed,
+      gambDay: today,
+      gambNet: sameDay ? increment(-delta) : -delta,
+    });
+  } catch { /* ignore — the full round settlement will still catch this eventually */ }
 }

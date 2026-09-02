@@ -1,6 +1,6 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { doc, getDoc, onSnapshot, runTransaction, updateDoc, increment } from 'firebase/firestore';
+import { doc, onSnapshot, runTransaction, updateDoc } from 'firebase/firestore';
 import { db, auth } from '../../../firebase';
 import PlayingCard from '../../../components/PlayingCard';
 import PlayerAvatar from '../../../components/PlayerAvatar';
@@ -15,8 +15,7 @@ import { useMyPhotoURL } from '../../../hooks/useMyPhotoURL';
 import { setActiveGame, clearActiveGame } from '../../../utils/social/friends';
 import { playTurnChime, playBJWinSound, playBJLoseSound, playCardDrawSound } from '../../../utils/sound';
 import { logCoins } from '../../../utils/economy/coinLog';
-import { gambDayNumber } from '../../../utils/economy/gamblingLedger';
-import { settleRoundPayouts } from './utils/settle';
+import { settleRoundPayouts, finishPayoutRound, settleBustedHand } from './utils/settle';
 import { FRESH_BETS, betsForRound, editBets, stackTotal } from './utils/roundBets';
 import {
   createInitialTable, dealRound, applyPlayerAction, advanceAfterAction,
@@ -31,46 +30,6 @@ import {
 } from '../../../utils/casino/chipLooks';
 
 const TABLE_REF = doc(db, 'blackjackTables', 'main');
-
-// A busted hand is a certain loss the instant it happens — unlike a win or
-// push, it doesn't depend on the dealer's play — so the busting player
-// deducts it from their own balance right away instead of waiting for the
-// whole round (every other seat's turns, then the dealer's) to reach the
-// shared table's payout phase. totalOwed is the seat's running total of
-// busted-hand bets (bustLossForSeat); bjBustPaid tracks how much of that
-// has already been paid this round so a second bust (from a split) only
-// pays the difference. See isValidBustSettlement in firestore.rules and
-// tick()'s payout branch below, which adds this back in so the eventual
-// full-round settlement doesn't double-charge it.
-async function settleBustedHand(uid, roundNumber, totalOwed) {
-  if (!uid || totalOwed <= 0) return;
-  const userRef = doc(db, 'users', uid);
-  try {
-    const snap = await getDoc(userRef);
-    const data = snap.exists() ? snap.data() : {};
-    const prevPaid = data.bjBustRound === roundNumber ? (data.bjBustPaid || 0) : 0;
-    const delta = totalOwed - prevPaid;
-    if (delta <= 0) return;
-    // THE LEDGER TAKES THE LOSS TOO, NOT ONLY THE WINS.
-    //
-    // Blackjack now runs through the same daily gambling ledger as Craps,
-    // Roulette and Slots — a running net that a day's winnings cannot climb
-    // past however many writes are sent. A ledger that saw only the payouts
-    // would count a busted round as a break-even one (the round settlement
-    // adds this deduction straight back, so its own delta is zero), and an
-    // honest player's real losses would stop offsetting their wins. Their
-    // daily cap would then bite hours early, on a session they were losing.
-    const today = gambDayNumber();
-    const sameDay = data.gambDay === today;
-    await updateDoc(userRef, {
-      coins: increment(-delta),
-      bjBustRound: roundNumber,
-      bjBustPaid: totalOwed,
-      gambDay: today,
-      gambNet: sameDay ? increment(-delta) : -delta,
-    });
-  } catch { /* ignore — the full round settlement will still catch this eventually */ }
-}
 
 // The three places a clicked chip can land — like the Main/PP/21+3 betting
 // spots painted on a real blackjack felt.
@@ -244,7 +203,7 @@ export default function BlackjackTable() {
 
         if (t.phase === 'payout') {
           if (time < t.payoutEndsAt) return;
-          // THE PAYOUTS DELIBERATELY DO NOT HAPPEN IN HERE ANY MORE.
+          // THE PAYOUTS DELIBERATELY DO NOT HAPPEN IN HERE.
           //
           // They used to: every seat's balance and the table's next phase, one
           // transaction, all or nothing. That is the tidiest arrangement right
@@ -257,18 +216,62 @@ export default function BlackjackTable() {
           // an honest player who has won a lot today, and a third party is no
           // longer allowed to write a LOSS onto somebody else's balance.
           //
-          // So the seats are settled one at a time outside the transaction
-          // (see settleRoundPayouts) and the table advances in here regardless.
-          // Nothing is lost by giving up the atomicity: `bjLastSettledRound`
-          // is what stops a round paying twice, and it is written in the same
-          // write as the coins.
+          // ── BUT THE TABLE MUST NOT ADVANCE UNTIL THEY ARE SENT ────────────
+          //
+          // It used to advance right here, in this transaction, and the
+          // settlements went out afterwards. That refused EVERY PAYOUT IN THE
+          // GAME, for every seat, on every round. isValidBlackjackSettlement
+          // does its own get() of blackjackTables/main and ends with
+          // `t.phase == 'payout' && t.roundNumber == round` — and by the time
+          // these writes landed, this transaction had already replaced the
+          // table with startBettingPhase(t): phase 'betting', roundNumber + 1,
+          // every seat's lastNetChange cleared. All three of the things the
+          // rule checks against were gone.
+          //
+          // Nothing looked wrong. The table dealt the next round on time, the
+          // refusals were swallowed by a bare catch in settleRoundPayouts, and
+          // the only symptom was that nobody's coins ever moved.
+          //
+          // So the round is settled FIRST, against the table the rule is still
+          // going to read, and the advance happens in its own transaction
+          // afterwards — which is below, outside this one, so that a refused
+          // settlement still cannot hold the table up.
           toSettle = t;
-          tx.set(TABLE_REF, startBettingPhase(t));
         }
       });
-      // Outside the transaction, and only once the table has actually moved on
-      // — so a settlement that is refused cannot cost anyone the next round.
-      if (toSettle) await settleRoundPayouts(toSettle.seats, toSettle.roundNumber, myUid);
+
+      if (toSettle) {
+        // Settle, THEN advance — see finishPayoutRound, which owns that order
+        // and the reason it matters.
+        await finishPayoutRound({
+          table: toSettle,
+          myUid,
+          settle: settleRoundPayouts,
+          // ── THE ADVANCE RE-CHECKS WHAT IT READ ──────────────────────────
+          //
+          // Its own transaction, and it only writes if the table is still in
+          // 'payout' at the round we settled. Two clients can reach here at
+          // once, and without that guard the second advances a round the first
+          // already advanced — dealing one round and skipping the next.
+          //
+          // If this client dies between the settlement and here, the table
+          // stays in 'payout' and the next tick from anybody picks it up:
+          // seats already settled return null from settlementFor, so nobody is
+          // paid twice. Strictly better than the old arrangement, where a
+          // client dying at the same moment left a round paid by nobody.
+          advance: async (roundNumber) => {
+            try {
+              await runTransaction(db, async tx => {
+                const snap = await tx.get(TABLE_REF);
+                if (!snap.exists()) return;
+                const t = snap.data();
+                if (t.phase !== 'payout' || t.roundNumber !== roundNumber) return;
+                tx.set(TABLE_REF, startBettingPhase(t));
+              });
+            } catch { /* contention — the next tick advances it */ }
+          },
+        });
+      }
     } catch {
       // contention with another client — ignore, will retry next tick
     }

@@ -24,8 +24,16 @@
  * ones the rule would refuse, and they are never sent.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import fs from 'fs';
 
-const h = vi.hoisted(() => ({ docs: {}, writes: [] }));
+const h = vi.hoisted(() => ({ docs: {}, writes: [], faults: [] }));
+
+// The error log is the whole point of the reporting tests below: a refused
+// payout that is not written down here is a payout that failed in silence,
+// which is how the settlement order stayed broken with an empty fault queue.
+vi.mock('../../../utils/errorLog', () => ({
+  logClientError: ({ where }) => { h.faults.push(where); },
+}));
 
 vi.mock('../../../firebase', () => ({ db: {} }));
 vi.mock('firebase/firestore', () => ({
@@ -39,7 +47,7 @@ vi.mock('firebase/firestore', () => ({
 }));
 
 const {
-  settlementFor, settleableSeats, settleRoundPayouts, STARTING_COINS,
+  settlementFor, settleableSeats, settleRoundPayouts, finishPayoutRound, STARTING_COINS,
 } = await import('../../../pages/games/blackjack/utils/settle');
 const { gambDayNumber } = await import('../../../utils/economy/gamblingLedger');
 
@@ -53,7 +61,7 @@ const seat = (uid, net, over = {}) => ({
   hands: [{ bet: 500, status: 'stand', cards: [] }], ...over,
 });
 
-beforeEach(() => { h.docs = {}; h.writes = []; });
+beforeEach(() => { h.docs = {}; h.writes = []; h.faults = []; });
 
 describe('what one seat does to one balance', () => {
   it('pays a win', () => {
@@ -232,5 +240,188 @@ describe('the writes it actually sends', () => {
     await settleRoundPayouts(seats, ROUND, ME);
     spy.mockRestore();
     expect(h.writes.map(w => w.uid), 'the second player was never paid').toEqual(['c']);
+  });
+});
+
+/**
+ * ── THE ORDER THE ROUND IS CLOSED IN ────────────────────────────────────────
+ *
+ * The bug this file's neighbours could not see, because they all seed a table
+ * parked in 'payout' and settle against it — which is not what the app did.
+ *
+ * tick() advanced the table INSIDE its transaction and sent the settlements
+ * afterwards. isValidBlackjackSettlement re-reads blackjackTables/main and
+ * ends with `t.phase == 'payout' && t.roundNumber == round`, and by then the
+ * table said 'betting' at roundNumber + 1 with every lastNetChange cleared. So
+ * every payout in the game was refused, for every seat, on every round — and
+ * the bare catch in settleRoundPayouts meant the only symptom was that coins
+ * never moved.
+ *
+ * Nothing about that is visible in a rule or in a diff. What makes it a thing
+ * a test can hold is that the sequence is now its own function.
+ */
+describe('closing out a finished round', () => {
+  const table = { roundNumber: 9, seats: [{ uid: 'a', lastNetChange: 100 }] };
+
+  it('SETTLES BEFORE IT ADVANCES THE TABLE', async () => {
+    const order = [];
+    await finishPayoutRound({
+      table,
+      myUid: 'a',
+      settle: async () => { order.push('settle'); },
+      advance: async () => { order.push('advance'); },
+    });
+    expect(order, 'the table advanced before the payouts were sent — every '
+      + 'settlement will be refused against a table that has left payout')
+      .toEqual(['settle', 'advance']);
+  });
+
+  it('hands the settler the round it is closing, not the next one', async () => {
+    let seen = null;
+    await finishPayoutRound({
+      table, myUid: 'a',
+      settle: async (seats, roundNumber) => { seen = { seats, roundNumber }; },
+      advance: async () => {},
+    });
+    expect(seen.roundNumber).toBe(9);
+    expect(seen.seats).toBe(table.seats);
+  });
+
+  it('ADVANCES EVEN WHEN THE SETTLEMENT THROWS', async () => {
+    // The wedge, guarded from the other side. A round that cannot be paid must
+    // still end, or one player's problem stops the table for everybody — which
+    // is exactly what the old all-in-one transaction did.
+    let advanced = false;
+    await finishPayoutRound({
+      table, myUid: 'a',
+      settle: async () => { throw new Error('PERMISSION_DENIED'); },
+      advance: async () => { advanced = true; },
+    });
+    expect(advanced, 'a refused settlement left the table stuck in payout').toBe(true);
+  });
+
+  it('tells the advance which round it settled, so it cannot skip one', async () => {
+    // The advance re-reads the table and only writes if it is still in payout
+    // at this round; two clients reaching it at once would otherwise deal one
+    // round and skip the next.
+    let seen = null;
+    await finishPayoutRound({
+      table, myUid: 'a',
+      settle: async () => {},
+      advance: async (roundNumber) => { seen = roundNumber; },
+    });
+    expect(seen).toBe(9);
+  });
+});
+
+describe('the component still closes the round in that order', () => {
+  /**
+   * A SOURCE SCAN, because the helper above can be correct while the caller
+   * has gone back to doing it inline — which is precisely the state this bug
+   * shipped in. The invariant is narrow and easy to state: tick()'s payout
+   * branch must not WRITE to the table. It may decide the round is over; the
+   * advance happens afterwards, once the settlements have been sent against a
+   * table that is still in 'payout'.
+   */
+  const src = () => fs.readFileSync('src/pages/games/blackjack/BlackjackTable.jsx', 'utf8');
+
+  /** The body of `if (t.phase === 'payout') { ... }` inside the transaction. */
+  const payoutBranch = (text) => {
+    const start = text.indexOf("if (t.phase === 'payout')");
+    expect(start, 'the payout branch has been renamed — this guard is now blind')
+      .toBeGreaterThan(-1);
+    // To the end of the transaction callback, which is the next line that
+    // closes it at this indentation.
+    const end = text.indexOf('\n      });', start);
+    expect(end).toBeGreaterThan(start);
+    return text.slice(start, end);
+  };
+
+  it('DOES NOT ADVANCE THE TABLE INSIDE THE TRANSACTION', () => {
+    expect(payoutBranch(src()),
+      'tick() writes the table during payout again. The settlement writes go '
+      + 'out after this transaction commits, and isValidBlackjackSettlement '
+      + 're-reads the table and requires phase payout at the same round — so '
+      + 'advancing here refuses every payout in the game, silently.')
+      .not.toMatch(/tx\.set/);
+  });
+
+  it('and the guard is looking at the right code', () => {
+    // The vacuous shape of the test above is a slice that found nothing. The
+    // branch must still be the one that decides a round is finished.
+    expect(payoutBranch(src())).toContain('payoutEndsAt');
+    expect(payoutBranch(src())).toContain('toSettle');
+    // And a control: tx.set IS present elsewhere in the file, so the assertion
+    // above is not passing because the string never appears at all.
+    expect(src()).toMatch(/tx\.set/);
+  });
+});
+
+describe('a payout that is refused', () => {
+  const ME = 'me';
+  const ROUND = 4;
+  const seat = (uid, lastNetChange) => ({ uid, lastNetChange });
+
+  /** Make every settlement write fail the way a rules refusal does. */
+  const refuseWrites = async () => {
+    const mod = await import('firebase/firestore');
+    return vi.spyOn(mod, 'setDoc').mockImplementation(async () => {
+      throw Object.assign(new Error('Missing or insufficient permissions.'),
+        { code: 'permission-denied' });
+    });
+  };
+
+  it('REPORTS A REFUSED PAYOUT instead of swallowing it', async () => {
+    /**
+     * The catch here was bare, and that is why a total payout outage produced
+     * an empty error log — the queue said "No unresolved faults" while not one
+     * player had been paid for as long as the bug had been live.
+     *
+     * A refusal still must not throw. It must be VISIBLE.
+     */
+    h.docs[ME] = { coins: 5000 };
+    const spy = await refuseWrites();
+    await settleRoundPayouts([seat(ME, 500)], ROUND, ME);
+    spy.mockRestore();
+    expect(h.faults, 'a player was not paid and nothing was written down')
+      .toEqual(['bj-settle-win']);
+  });
+
+  it('says which direction the money was going', async () => {
+    // Two stable keys, because "a player was not paid what they won" and "a
+    // loss failed to apply" are different bugs and must not share a row.
+    h.docs[ME] = { coins: 5000 };
+    const spy = await refuseWrites();
+    await settleRoundPayouts([seat(ME, -500)], ROUND, ME);
+    spy.mockRestore();
+    expect(h.faults).toEqual(['bj-settle-loss']);
+  });
+
+  it('SAYS NOTHING when another client settled the seat first', async () => {
+    /**
+     * Any client may drive the table, so two can settle the same seat at once
+     * and the second is refused because bjLastSettledRound is already this
+     * round. That is the mechanism working. Logging it would file an issue
+     * every round on a table with two people at it, and a queue full of
+     * non-faults is a queue nobody reads.
+     */
+    h.docs[ME] = { coins: 5000 };
+    const mod = await import('firebase/firestore');
+    const spy = vi.spyOn(mod, 'setDoc').mockImplementation(async () => {
+      // The other client's write lands, then ours is refused.
+      h.docs[ME] = { coins: 5500, bjLastSettledRound: ROUND };
+      throw Object.assign(new Error('Missing or insufficient permissions.'),
+        { code: 'permission-denied' });
+    });
+    await settleRoundPayouts([seat(ME, 500)], ROUND, ME);
+    spy.mockRestore();
+    expect(h.faults, 'a routine race was filed as a fault').toEqual([]);
+  });
+
+  it('never throws, whatever happens — the table has to keep moving', async () => {
+    h.docs[ME] = { coins: 5000 };
+    const spy = await refuseWrites();
+    await expect(settleRoundPayouts([seat(ME, 500)], ROUND, ME)).resolves.toBeUndefined();
+    spy.mockRestore();
   });
 });
