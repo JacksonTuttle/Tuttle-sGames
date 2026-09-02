@@ -12,7 +12,7 @@
  * there is no faucet here to log — the coins appear, if they appear at all,
  * when the box is opened, and openLootBox already calls logCoins for that.
  */
-import { doc, updateDoc, increment, serverTimestamp } from 'firebase/firestore';
+import { doc, getDoc, updateDoc, increment, serverTimestamp } from 'firebase/firestore';
 import { db } from '../../firebase';
 import { isGuest } from '../social/guest';
 import { todayDateStr } from '../dayKey';
@@ -49,14 +49,43 @@ export async function creditLoginDay(uid, data) {
   // So the day is pinned here, against the actual Central date, where it binds
   // everybody the same.
   const todayKey = todayDateStr();
+  // A cheap first pass on the snapshot we were handed. When it already says
+  // today, nothing further is needed and no read happens.
   if (dayAlreadyCounted(data, todayKey)) return false;
-  const at = data?.lifeDayAt?.toMillis?.() ?? (data?.lifeDayAt ? +new Date(data.lifeDayAt) : null);
+
+  // ── AND THEN THE AUTHORITATIVE ONE, READ FRESH ────────────────────────────
+  //
+  // The snapshot this function is given comes from the card's listener, taken
+  // when the component mounted. Four rounds of "the counter went up again" were
+  // spent on the assumption that it is current. It is not: a phone showed
+  // `lifeDayKey` already set to today in its own debug panel while the count
+  // went 20 -> 22 in the same minute, on the build that carries this guard.
+  // Every link in the deployed bundle checked out — the alias for
+  // dayAlreadyCounted, the alias for todayDateStr, the order of the checks —
+  // which leaves only the DATA being behind at the moment the decision is made.
+  //
+  // So the decision is no longer made from a snapshot at all. One extra read
+  // per app open was the thing being avoided here; it is a bad trade against a
+  // reward counter that has now been wrong four times over. `getDoc` goes to
+  // the server while online, so this sees what the rules will see.
+  const ref = doc(db, 'users', uid);
+  let fresh = data;
+  try {
+    const snap = await getDoc(ref);
+    fresh = snap.exists() ? snap.data() : {};
+  } catch {
+    // Offline. Fall back to the snapshot we were given rather than crediting
+    // blind — it is the same data the cheap check above already passed.
+  }
+  if (dayAlreadyCounted(fresh, todayKey)) return false;
+
+  const at = fresh?.lifeDayAt?.toMillis?.() ?? (fresh?.lifeDayAt ? +new Date(fresh.lifeDayAt) : null);
   // `lifeDays` is passed so a stamp that is merely IN FLIGHT is not mistaken
   // for a player who has never been credited — see dayIsDue. Without it,
   // logging off and on repeatedly fired a credit every time; the server refused
   // them all, but the local cache showed each one landing first.
-  if (!dayIsDue(at, Date.now(), data?.lifeDays)) return false;
-  await updateDoc(doc(db, 'users', uid), {
+  if (!dayIsDue(at, Date.now(), fresh?.lifeDays)) return false;
+  await updateDoc(ref, {
     lifeDays: increment(1),
     // The day this counted for. Read back next time to answer "already today?"
     // exactly, rather than inferring it from a rolling window.

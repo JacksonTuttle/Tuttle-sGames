@@ -149,7 +149,12 @@ describe('the catalogue', () => {
     for (const fn of exported) {
       expect(callers, `${fn} is exported but no game ever calls it`).toContain(`${fn}(`);
     }
-  });
+    // AN EXPLICIT TIMEOUT, because this reads every file under src/pages and
+    // src/utils. It takes about six seconds against vitest's five-second
+    // default, so it passes when run alone and fails when the whole suite is
+    // competing for the disk — which is a flake that says nothing about
+    // challenges and wastes a run to rediscover.
+  }, 60000);
 
   it('leaves no metric defined but unreachable', () => {
     // The other direction: a metric nobody can report is a trap for whoever

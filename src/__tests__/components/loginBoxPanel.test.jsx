@@ -33,6 +33,8 @@ const h = vi.hoisted(() => ({
   pending: false,
   /** When true the listener never fires — the document has not arrived yet. */
   silent: false,
+  /** The document as the SERVER holds it, when it differs from the snapshot. */
+  server: null,
 }));
 
 vi.mock('../../firebase', () => ({
@@ -62,6 +64,10 @@ vi.mock('firebase/firestore', () => ({
     return () => {};
   },
   updateDoc: async (_r, data) => { h.writes.push(data); },
+  // The SERVER's copy, which creditLoginDay now reads before deciding. Defaults
+  // to whatever the listener last delivered, so tests that do not care about
+  // staleness behave exactly as they did.
+  getDoc: async () => ({ exists: () => true, data: () => (h.server ?? h.user) }),
   increment: (n) => ({ __inc: n }),
   serverTimestamp: () => ({ __server: true }),
 }));
@@ -129,6 +135,7 @@ beforeEach(() => {
   h.opened = [];
   h.pending = false;
   h.silent = false;
+  h.server = null;
   document.body.innerHTML = '';
   localStorage.clear();
 });
@@ -408,5 +415,66 @@ describe('the counter only moves when the server says so', () => {
     await show({ lifeDays: 12, lifeDayAt: justNow, eternalDaysThrough: 0 }, { pending: true });
     expect(text(), 'a queued write left the panel loading for ever')
       .toContain('12 days logged');
+  });
+});
+
+describe('the snapshot the card mounted with can be behind', () => {
+  it('CREDITS NOTHING WHEN THE DOCUMENT ALREADY SAYS TODAY, however stale the snapshot', async () => {
+    /**
+     * THE REPORT, WITH ITS OWN EVIDENCE. A phone on the build carrying the
+     * calendar-day guard showed, in its own debug panel, `lifeDayKey` already
+     * set to today - while `lifeDays` went 20 to 22 inside one minute.
+     *
+     * Every link in the deployed bundle checked out: the minified alias for
+     * dayAlreadyCounted, the alias for todayDateStr, the order of the checks.
+     * What was left is the only thing static analysis could not see - the
+     * snapshot handed to creditLoginDay was BEHIND the document it describes.
+     *
+     * So the decision is no longer made from it. This is that exact shape: a
+     * mount snapshot with no day key at all, and a server document that has
+     * today's. One credit here is the bug.
+     */
+    const { todayDateStr } = await import('../../utils/dayKey');
+    h.server = { lifeDays: 22, lifeDayKey: todayDateStr(), lifeDayAt: justNow };
+    await show({ lifeDays: 20, lifeDayAt: longAgo });
+    await act(async () => { await new Promise(r => setTimeout(r, 0)); });
+    expect(h.writes.find(w => 'lifeDays' in w),
+      'a stale snapshot credited a day the document had already counted')
+      .toBeFalsy();
+  });
+
+  it('the fresh DAY KEY alone is enough to stop it', async () => {
+    // Isolates the key check: the fresh stamp is old, so the cooldown would
+    // wave this through. Without both cases the two guards cover for each
+    // other and neither is individually necessary — sabotaging either failed
+    // nothing until this existed.
+    const { todayDateStr } = await import('../../utils/dayKey');
+    h.server = { lifeDays: 22, lifeDayKey: todayDateStr(), lifeDayAt: longAgo };
+    await show({ lifeDays: 20, lifeDayAt: longAgo });
+    await act(async () => { await new Promise(r => setTimeout(r, 0)); });
+    expect(h.writes.find(w => 'lifeDays' in w),
+      'the day key was not consulted on the fresh copy').toBeFalsy();
+  });
+
+  it('the fresh COOLDOWN alone is enough to stop it', async () => {
+    // The mirror: no key on the server copy at all, but the stamp is recent.
+    // This is the shape of the reported document — 48 seconds between writes.
+    h.server = { lifeDays: 22, lifeDayAt: justNow };
+    await show({ lifeDays: 20, lifeDayAt: longAgo });
+    await act(async () => { await new Promise(r => setTimeout(r, 0)); });
+    expect(h.writes.find(w => 'lifeDays' in w),
+      'the cooldown was measured against the stale snapshot').toBeFalsy();
+  });
+
+  it('still credits when the SERVER agrees the day is new', async () => {
+    // The control. Without it the test above passes on a function that never
+    // credits anybody anything.
+    h.server = { lifeDays: 20, lifeDayKey: '2000-01-01', lifeDayAt: longAgo };
+    await show({ lifeDays: 20, lifeDayAt: longAgo });
+    await act(async () => { await new Promise(r => setTimeout(r, 0)); });
+    const { todayDateStr } = await import('../../utils/dayKey');
+    const credit = h.writes.find(w => 'lifeDays' in w);
+    expect(credit, 'a genuinely new day was never credited').toBeTruthy();
+    expect(credit.lifeDayKey).toBe(todayDateStr());
   });
 });
