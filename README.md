@@ -38,9 +38,9 @@ about what it costs and how it's paid for.
 
 | | |
 |---|---|
-| Players on 2026-09-01 | **13** |
-| Average, last 5 days | **13** |
-| Busiest day | **14** on 2026-08-28 |
+| Players on 2026-09-02 | **15** |
+| Average, last 6 days | **13.3** |
+| Busiest day | **15** on 2026-09-02 |
 
 <sub>Counted by sampling the presence heartbeat once a day: anybody seen in
 the previous 24 hours, each person once. A day the job did not run is a gap
