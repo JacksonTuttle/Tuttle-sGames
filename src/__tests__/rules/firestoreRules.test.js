@@ -1138,11 +1138,20 @@ describe('blackjack payout', () => {
 
   // ── A HUNDRED COINS INTO TWENTY-ONE BILLION, IN FOUR WRITES ───────────────
   //
-  // The payout is bounded at `balance * 120 + 5000` — right for one round (the
-  // 21+3 suited-trips side bet pays 100:1 and there is no table limit), and
-  // worth nothing across several, because each win raises the balance the next
-  // bound is taken from. 100 → 17,100 → 2,074,100 → 248,897,100 → 21,435,888,100.
-  // Every step needs a matching table, and any signed-in user may write one.
+  // The payout was bounded ONLY at `balance * 120 + 5000` — right for one round
+  // (the 21+3 suited-trips side bet pays 100:1 and there was no table limit),
+  // and worth nothing across several, because each win raises the balance the
+  // next bound is taken from. 100 → 17,100 → 2,074,100 → 248,897,100 →
+  // 21,435,888,100. Every step needs a matching table, and any signed-in user
+  // may write one.
+  //
+  // There are three bounds on a settlement now, and each one catches what the
+  // others cannot: the balance-scaled bound stops a small account being paid a
+  // large-but-under-500k number, `dCoins <= 500000` stops a rich one being paid
+  // an enormous single write, and the daily ledger stops any number of legal
+  // writes adding up. The tests below are written so that exactly one of the
+  // three is doing the refusing in each case — two guards covering the same
+  // case would make neither of them provably necessary.
   //
   // The daily gambling ledger is what a per-write bound cannot be: a ceiling
   // that many writes cannot climb past. It already existed for Craps, Roulette
@@ -1156,24 +1165,31 @@ describe('blackjack payout', () => {
       }));
     };
 
-    it('REFUSES A PAYOUT PAST THE DAY’S GAMBLING CEILING', async () => {
-      // A win the PER-WRITE bound is perfectly happy with — 1,500,000 on a
-      // balance of 1,000,000 is nowhere near `balance * 120 + 5000` — and
-      // which only the day's ceiling refuses. Written this way on purpose:
-      // starting from 100 coins the per-write bound refuses it on its own, so
-      // the test would pass with the ledger deleted and prove nothing.
-      await win(1000000, 2500000);
+    it('REFUSES A PAYOUT PAST THE ABSOLUTE PER-ROUND CEILING', async () => {
+      // 600,000 on a balance of 1,000,000 clears BOTH of the other bounds — it
+      // is nowhere near `balance * 120 + 5000`, and 600,000 is comfortably
+      // inside the day's 1,000,000 — so only `dCoins <= 500000` refuses it.
+      //
+      // That clause exists because the table now has a limit: MAX_BET 25,000
+      // and side bets at 2,500 make the worst legitimate round 450,000, a
+      // figure that does not move with anybody's balance. Before the limit no
+      // such figure existed, which is why the bound had to scale and why a rich
+      // account could be paid an enormous number in a single write.
+      await win(1000000, 1600000);
       await seed('users', PLAYER, { coins: 1000000 });
-      expect(await attempt(as(PLAYER), 'users', PLAYER, settle(2500000, 1000000)))
+      expect(await attempt(as(PLAYER), 'users', PLAYER, settle(1600000, 1000000)))
         .toBe('denied');
     });
 
-    it('still allows a large win that fits inside the day’s ceiling', async () => {
-      // The other side of the same boundary, so the test above is pinning the
-      // ceiling rather than just "big payouts are refused".
-      await win(1000000, 1900000);
+    it('still allows the worst round the table can really deal', async () => {
+      // The other side of that boundary: 450,000 is the derived maximum — two
+      // split hands doubled and won, insurance, and both side bets at their
+      // limits — and a rule that refuses it wedges the table for whoever has
+      // the best round of the year. See blackjackLimits.test.js, which
+      // recomputes the figure from the paytable.
+      await win(1000000, 1450000);
       await seed('users', PLAYER, { coins: 1000000 });
-      expect(await attempt(as(PLAYER), 'users', PLAYER, settle(1900000, 1000000)))
+      expect(await attempt(as(PLAYER), 'users', PLAYER, settle(1450000, 1000000)))
         .toBe('allowed');
     });
 

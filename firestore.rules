@@ -784,6 +784,18 @@ service cloud.firestore {
       return round >= 0 && before.get('bjLastSettledRound', -1) != round
         && dCoins >= -base - 10
         && dCoins <= base * 120 + 5000
+        // -- AND AN ABSOLUTE CEILING --
+        //
+        // The bound above scales with the player's balance, so a rich account
+        // could be paid an enormous number in one write. It had to scale,
+        // because the table had no bet limit and so no figure existed that a
+        // real round could not exceed. One does now: MAX_BET 25,000 and side
+        // bets 2,500 give a worst legitimate round of 450,000 - the arithmetic
+        // is on MAX_ROUND_WIN in gameLogic.js, and blackjackLimits.test.js
+        // recomputes it from the paytable so the two cannot drift.
+        //
+        // This bounds ONE write. The daily ledger still allows 1,000,000 a day.
+        && dCoins <= 500000
         // -- A STRANGER MAY PAY YOU. A STRANGER MAY NOT TAKE FROM YOU. -------
         //
         // This clause cannot demand a self-write - the table is host-less, so
@@ -2133,22 +2145,15 @@ service cloud.firestore {
         // Nothing about the ORDER is load-bearing for correctness: each
         // branch carries its own hasOnly() guard and they are OR'd.
         //
-        // -- HOW MUCH ROOM IS ACTUALLY LEFT, MEASURED ------------------------
+        // -- HOW MUCH ROOM IS LEFT, MEASURED ---------------------------------
         //
-        // "Adding a clause can break an unrelated one" is true but unactionable
-        // without a number, so here is one. Pad this chain with clauses that
-        // never match, and binary-search the point where the marketplace write
-        // - the canary above, and the last branch to be measured - starts being
-        // refused. That is headroom in the unit that spends it: CLAUSES.
-        //
-        //   before the thank-you boxes:  46 spare
-        //   after (three clauses added): 43 spare
-        //
-        // One-for-one, which is the reassuring answer - a clause costs a clause
-        // and there is no multiplier hiding in the shape of these ones. Three
-        // dozen left is room, not comfort: the last three times this budget was
-        // crossed, nothing warned first and every write to every user document
-        // failed at once.
+        // Pad this chain with clauses that never match and binary-search where
+        // the marketplace write - the canary above - starts being refused. That
+        // is headroom in the unit that spends it: CLAUSES. It was 46 before the
+        // thank-you boxes and 43 after, so a clause costs a clause and nothing
+        // multiplies. Three dozen is room, not comfort: the last three times
+        // this budget was crossed nothing warned first, and every write to
+        // every user document failed at once.
         // -- THE RESELL GROUP SITS AT THE TOP, ON COST ALONE --------------
         //
         // Order carries no correctness meaning here - every branch guards
