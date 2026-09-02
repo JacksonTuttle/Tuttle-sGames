@@ -478,3 +478,56 @@ describe('the snapshot the card mounted with can be behind', () => {
     expect(credit.lifeDayKey).toBe(todayDateStr());
   });
 });
+
+describe('the device latch', () => {
+  it('CREDITS NOTHING TWICE ON ONE DEVICE IN ONE DAY, whatever the document says', async () => {
+    /**
+     * The flattest possible statement of the ask - "if you log on 100+ times in
+     * one day it should only count as 1" - written where nothing can be stale.
+     *
+     * Five rounds fixed real things without stopping the report: the pending
+     * server timestamp, the unconfirmed-write render, the admin bypass, the
+     * calendar day, the stale mount snapshot. Each was correct. None of them
+     * ended it. This one does not depend on being right about why: the device
+     * remembers the day it credited and will not try again on that day.
+     *
+     * The document here is DELIBERATELY the shape that credits - old stamp, no
+     * key - so the latch is the only thing that can stop the second open.
+     */
+    const stale = { lifeDays: 20, lifeDayAt: longAgo };
+    h.server = { ...stale };
+    await show(stale);
+    await act(async () => { await new Promise(r => setTimeout(r, 0)); });
+    expect(h.writes.filter(w => 'lifeDays' in w),
+      'the first open of a new day was not credited').toHaveLength(1);
+
+    // Log out and back in: a brand new mount, everything reset except the
+    // device. This is the exact sequence in the report.
+    document.body.innerHTML = '';
+    h.writes = [];
+    await show(stale);
+    await act(async () => { await new Promise(r => setTimeout(r, 0)); });
+    expect(h.writes.filter(w => 'lifeDays' in w),
+      'logging out and back in credited a second day on the same device')
+      .toHaveLength(0);
+  });
+
+  it('does not latch a day it never credited', async () => {
+    // The control: a device that has credited nothing must still be able to.
+    // Otherwise this guard would quietly freeze the ladder for everybody.
+    const fresh = { lifeDays: 20, lifeDayAt: longAgo };
+    h.server = { ...fresh };
+    await show(fresh);
+    await act(async () => { await new Promise(r => setTimeout(r, 0)); });
+    expect(h.writes.filter(w => 'lifeDays' in w)).toHaveLength(1);
+  });
+
+  it('SAYS WHY IN THE ADMIN PANEL, so the next report is one line', async () => {
+    const { todayDateStr } = await import('../../utils/dayKey');
+    h.server = { lifeDays: 22, lifeDayKey: todayDateStr(), lifeDayAt: justNow };
+    await show({ lifeDays: 20, lifeDayAt: longAgo });
+    await act(async () => { await new Promise(r => setTimeout(r, 0)); });
+    const { lastCreditReason } = await import('../../utils/economy/loginBoxStore');
+    expect(lastCreditReason, 'the decision left no trace').toContain(todayDateStr());
+  });
+});

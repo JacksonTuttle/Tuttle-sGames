@@ -219,13 +219,18 @@ export default function DailyChallenges() {
    * credited for opening the app, and this component mounts when the app opens.
    */
   const creditedRef = useRef(false);
+  const [creditWhy, setCreditWhy] = useState('pending');
   useEffect(() => {
     if (!uid || guest || !me || creditedRef.current) return;
     creditedRef.current = true;
     // Nothing is shown if this fails. A day not credited is corrected by the
     // next time the app is opened, and a toast about it would be a message
     // about bookkeeping the player never asked to see.
-    loginBoxModule.then(m => m.creditLoginDay(uid, me)).catch(() => {});
+    // The REASON is kept so the admin state panel can show it. Five rounds of
+    // this were spent guessing at a decision nobody could see.
+    loginBoxModule
+      .then(async (m) => { await m.creditLoginDay(uid, me); setCreditWhy(m.lastCreditReason); })
+      .catch(e => setCreditWhy(`threw: ${e?.code || e?.message || 'unknown'}`));
   }, [uid, guest, me]);
 
   const ladders = loginBoxProgress(me);
@@ -693,6 +698,7 @@ export default function DailyChallenges() {
           <code>{JSON.stringify({
             v: CURRENT_VERSION,
             today: date,
+            credit: creditWhy,
             lifeDays: me?.lifeDays ?? null,
             lifeDayKey: me?.lifeDayKey ?? null,
             lifeDayAt: me?.lifeDayAt?.toMillis?.() ?? null,

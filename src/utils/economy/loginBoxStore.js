@@ -32,8 +32,49 @@ import { dayIsDue, dayAlreadyCounted, nextLoginBoxClaim } from './loginBoxes';
  * it. All this does is avoid sending a write that would certainly be refused,
  * which is a bandwidth question and not a security one.
  */
+/**
+ * A per-device latch on the day already credited.
+ *
+ * ── WHY A BELT AS WELL AS BRACES ────────────────────────────────────────────
+ *
+ * Five rounds have gone into this and every one of them fixed something real
+ * without stopping the report. The document says the day is already counted;
+ * the deployed bytes check that first; the count still climbs on a log-out and
+ * log-in inside one minute.
+ *
+ * So this does not depend on being right about why. It is the flattest possible
+ * statement of what was asked for - "if you log on 100+ times in one day it
+ * should only count as 1" - written where nothing can be stale: this device
+ * remembers the day it last credited, and refuses to try again on that day.
+ *
+ * It is NOT a security control. localStorage is the player's own, a different
+ * browser has its own copy, and clearing site data clears it. That is fine,
+ * because it is the third guard and not the only one - the calendar day on the
+ * document and the server's cooldown are still there underneath. What this adds
+ * is that the loop cannot even be entered on the device where it is happening.
+ */
+const LATCH = (uid) => `tg.loginDay.${uid}`;
+
+const latchedToday = (uid, todayKey) => {
+  try { return localStorage.getItem(LATCH(uid)) === todayKey; }
+  catch { return false; }   // private mode - fall through to the real checks
+};
+
+const latchToday = (uid, todayKey) => {
+  try { localStorage.setItem(LATCH(uid), todayKey); } catch { /* private mode */ }
+};
+
+/**
+ * Why the last credit decision went the way it did.
+ *
+ * Read by the admin state panel. Five rounds were spent guessing at a decision
+ * nobody could see; this makes the next report one line long.
+ */
+export let lastCreditReason = 'not run';
+
 export async function creditLoginDay(uid, data) {
-  if (!uid || isGuest()) return false;
+  lastCreditReason = 'started';
+  if (!uid || isGuest()) { lastCreditReason = 'guest'; return false; }
   // ── THE CALENDAR DAY COMES FIRST, AND IT BINDS THE ADMIN TOO ──────────────
   //
   // "If you log on 100+ times a day in one day, it should only count as 1."
@@ -49,9 +90,16 @@ export async function creditLoginDay(uid, data) {
   // So the day is pinned here, against the actual Central date, where it binds
   // everybody the same.
   const todayKey = todayDateStr();
-  // A cheap first pass on the snapshot we were handed. When it already says
-  // today, nothing further is needed and no read happens.
-  if (dayAlreadyCounted(data, todayKey)) return false;
+  // The device latch first: it needs no network and no document, so if today is
+  // already credited here nothing else has to be right.
+  if (latchedToday(uid, todayKey)) { lastCreditReason = `latched ${todayKey}`; return false; }
+  // A cheap pass on the snapshot we were handed. When it already says today,
+  // nothing further is needed and no read happens.
+  if (dayAlreadyCounted(data, todayKey)) {
+    latchToday(uid, todayKey);
+    lastCreditReason = `snapshot says ${todayKey}`;
+    return false;
+  }
 
   // ── AND THEN THE AUTHORITATIVE ONE, READ FRESH ────────────────────────────
   //
@@ -77,14 +125,21 @@ export async function creditLoginDay(uid, data) {
     // Offline. Fall back to the snapshot we were given rather than crediting
     // blind — it is the same data the cheap check above already passed.
   }
-  if (dayAlreadyCounted(fresh, todayKey)) return false;
+  if (dayAlreadyCounted(fresh, todayKey)) {
+    latchToday(uid, todayKey);
+    lastCreditReason = `document says ${todayKey}`;
+    return false;
+  }
 
   const at = fresh?.lifeDayAt?.toMillis?.() ?? (fresh?.lifeDayAt ? +new Date(fresh.lifeDayAt) : null);
   // `lifeDays` is passed so a stamp that is merely IN FLIGHT is not mistaken
   // for a player who has never been credited — see dayIsDue. Without it,
   // logging off and on repeatedly fired a credit every time; the server refused
   // them all, but the local cache showed each one landing first.
-  if (!dayIsDue(at, Date.now(), fresh?.lifeDays)) return false;
+  if (!dayIsDue(at, Date.now(), fresh?.lifeDays)) {
+    lastCreditReason = `cooldown, last at ${at}`;
+    return false;
+  }
   await updateDoc(ref, {
     lifeDays: increment(1),
     // The day this counted for. Read back next time to answer "already today?"
@@ -95,6 +150,8 @@ export async function creditLoginDay(uid, data) {
     // it is refused. See isValidLoginDay.
     lifeDayAt: serverTimestamp(),
   });
+  latchToday(uid, todayKey);
+  lastCreditReason = `credited ${todayKey} (was key ${fresh?.lifeDayKey ?? 'none'}, at ${at})`;
   return true;
 }
 
