@@ -30,6 +30,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import fs from 'fs';
+import { Buffer } from 'buffer';
 
 /** Firestore's documented hard limit for one ruleset. */
 const LIMIT = 256 * 1024;
