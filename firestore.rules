@@ -117,7 +117,10 @@ service cloud.firestore {
         'car_rust': 800, 'car_slate': 1000, 'car_mint': 1200, 'car_sand': 1200,
         'car_lime': 1400, 'car_cherry': 1500, 'car_ink': 1800, 'car_frost': 2000,
         'car_copper': 2200, 'car_ember': 2400, 'car_chrome': 10000, 'car_venom': 12000,
-        'car_magma': 16000, 'car_phantom': 55000
+        'car_magma': 16000, 'car_phantom': 55000,
+        'car_cider': 440, 'car_fern': 490, 'car_dune': 540,
+        'car_nightshade': 25000, 'car_stormfront': 26000, 'car_bloodmoon': 32000,
+        'car_corona': 125000, 'car_umbra': 125000, 'car_penumbra': 150000
       };
     }
     function ballPrices() {
@@ -132,7 +135,10 @@ service cloud.firestore {
         'ball_ascension': 1400000, 'ball_eternity': 1600000, 'ball_moon': 900,
         'ball_slate': 900, 'ball_coral': 1000, 'ball_jade': 1100, 'ball_plum': 1200,
         'ball_lava': 1300, 'ball_honey': 1400, 'ball_abyss': 1600, 'ball_aurora': 10000,
-        'ball_obsidian': 11000, 'ball_prism': 14000, 'ball_supernova': 85000
+        'ball_obsidian': 11000, 'ball_prism': 14000, 'ball_supernova': 85000,
+        'ball_pebble': 460, 'ball_clay': 510, 'ball_moss': 560,
+        'ball_thunderhead': 25000, 'ball_emberglass': 25000, 'ball_moonstone': 30000,
+        'ball_nova': 125000, 'ball_perihelion': 125000, 'ball_ionstorm': 140000
       };
     }
     function trailPrices() {
@@ -146,7 +152,11 @@ service cloud.firestore {
         'trail_covenant': 1150000, 'trail_judgement': 1300000, 'trail_infinity': 1500000,
         'trail_ember': 1000, 'trail_mint': 1000, 'trail_plum': 1000, 'trail_sand': 1200,
         'trail_blood': 1400, 'trail_sea': 2000, 'trail_dusk': 2400, 'trail_aurora': 10000,
-        'trail_venom': 12000, 'trail_starlight': 15000
+        'trail_venom': 12000, 'trail_starlight': 15000,
+        'trail_chalk': 470, 'trail_soot': 520,
+        'trail_wildfire': 25000, 'trail_glacierfall': 25000, 'trail_verdigris': 28000,
+        'trail_solarwind': 33000, 'trail_starfall': 125000, 'trail_voidlight': 125000,
+        'trail_lodestar': 132000, 'trail_magnetar': 160000
       };
     }
     function explodePrices() {
@@ -2125,52 +2135,36 @@ service cloud.firestore {
       // friend requests.
       return (affected.hasOnly(['guest']) && isGuest() && after.get('guest', false) == true)
         || (!isGuest() && (
-        // -- MARKETPLACE, DELIBERATELY FIRST ----------------------------
+        // -- ORDER HERE IS PURELY THE 1000-EXPRESSION BUDGET ----------------
         //
-        // It used to be LAST, on the reasoning that these are the only
-        // branches here that read another document and `||` stops at the
-        // first true - so every other write short-circuits before paying for
-        // any of it. That is true, and it is the wrong way round, because it
-        // optimises for the writes that were never in danger. A market escrow
-        // write matches nothing above, so it paid for the WHOLE dispatcher
-        // before reaching its own branch, and it is the canary this file has
-        // now watched die three times: it is the first write to run out of
-        // Firestore's 1000-expression budget every single time the budget is
-        // crossed. The third time was putting Blackjack on the daily
-        // gambling ledger.
+        // Nothing about the order is load-bearing for CORRECTNESS: every branch
+        // carries its own hasOnly() guard and they are OR'd. It is entirely
+        // about which writes can still afford to reach their own branch.
         //
-        // Moving it to the front costs every other write three cheap
-        // affectedKeys().hasOnly() misses - a rounding error - and buys the
-        // market write the couple of hundred expressions it was short.
-        // Nothing about the ORDER is load-bearing for correctness: each
-        // branch carries its own hasOnly() guard and they are OR'd.
+        // THE MARKET WRITE IS THE CANARY. It matches nothing above it, so it
+        // paid for the WHOLE dispatcher before reaching its branch, and it is
+        // the first write refused every single time this budget is crossed -
+        // three times now, most recently putting Blackjack on the daily
+        // gambling ledger. Moving it to the front costs every other write three
+        // cheap hasOnly() misses and bought it the couple of hundred
+        // expressions it was short.
         //
-        // -- HOW MUCH ROOM IS LEFT, MEASURED ---------------------------------
+        // THE RESELL GROUP IS HERE FOR THE SAME REASON, one step worse:
+        // isValidShopResell builds a catalogue price map, and hasOnly ADMITS
+        // SUBSETS, so a sell write (`coins` + `inventory`) was measured against
+        // every earlier clause whose field set it is a subset of and ran out
+        // before reaching its own - "the maximum of 1000 expressions to
+        // evaluate has been reached". Curiously the version that also cleared
+        // an equipped slot got through, because a third field made it FAIL
+        // those guards early and cheaply: a rule that pays out only when you
+        // happen to be wearing the thing.
         //
-        // Pad this chain with clauses that never match and binary-search where
-        // the marketplace write - the canary above - starts being refused. That
-        // is headroom in the unit that spends it: CLAUSES. It was 46 before the
-        // thank-you boxes and 43 after, so a clause costs a clause and nothing
-        // multiplies. Three dozen is room, not comfort: the last three times
-        // this budget was crossed nothing warned first, and every write to
-        // every user document failed at once.
-        // -- THE RESELL GROUP SITS AT THE TOP, ON COST ALONE --------------
-        //
-        // Order carries no correctness meaning here - every branch guards
-        // itself and they are OR'd - so this is purely about the budget, and
-        // it is here because the budget is what refused it lower down.
-        //
-        // isValidShopResell has to look up a catalogue price. From the middle
-        // of the chain, a sell write (`coins` + `inventory`) had already been
-        // measured against every clause whose field set it is a SUBSET of -
-        // hasOnly admits subsets - and ran out of expressions before reaching
-        // its own. The emulator named it: "the maximum of 1000 expressions to
-        // evaluate has been reached".
-        //
-        // Curiously the version that also clears an equipped slot got through,
-        // because carrying a third field made it FAIL more of those guards
-        // early and cheaply. A rule that pays out only when you happen to be
-        // wearing the thing is not a rule anybody could have reasoned about.
+        // HEADROOM IS MEASURED IN CLAUSES, by padding this chain with clauses
+        // that never match and binary-searching where the market write starts
+        // being refused. It was 46 before the thank-you boxes and 43 after, so
+        // a clause costs a clause and nothing multiplies. Three dozen is room,
+        // not comfort: nothing warns first, and when it goes, every write to
+        // every user document fails at once.
         (affected.hasOnly(['coins', 'inventory', 'equipped'])
               && (isValidTagResell(before, after) || isValidCustomTagResell(before, after)
                   || isValidShopResell(before, after)))

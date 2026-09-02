@@ -19,6 +19,14 @@ export const TRAIL_COLORS = {
   // ── Eternal box ──
   trail_aeon: '#d4af37', trail_empyrean: '#e0f2fe', trail_seraph: '#fff7ed',
   trail_covenant: '#f472b6', trail_judgement: '#fde68a', trail_infinity: '#c7d2fe',
+  // ── The floor of each tier (see the notes in lootItems.js) ──
+  // Flat where the tier is flat: the two commons are single colours like every
+  // other common, and the legendary and mythic entries that want a ramp are in
+  // TRAIL_GRADIENTS below rather than here.
+  trail_soot: '#44403c', trail_chalk: '#e7e5e4',
+  trail_verdigris: '#43a894', trail_solarwind: '#ffd07a',
+  trail_voidlight: '#cbb7f5', trail_lodestar: '#ffe9a8',
+  trail_magnetar: '#7dd3fc',
 };
 
 export const TRAIL_GRADIENTS = {
@@ -31,6 +39,14 @@ export const TRAIL_GRADIENTS = {
   trail_aurora:    ['#4ade80', '#a855f7', '#1e1b4b'],
   trail_venom:     ['#bef264', '#65a30d', '#0a0a0a'],
   trail_starlight: ['#ffffff', '#fcd34d', '#312e81'],
+  // ── Legendary, at the box's floor ──
+  // Ramps rather than flat colours, because that is what has always separated
+  // a legendary trail from a common one at a glance — the five dear legendaries
+  // animate, and these do not, so the ramp is what is left to mark them out.
+  trail_wildfire:    ['#fff1a8', '#f97316', '#7f1d1d'],
+  trail_glacierfall: ['#ffffff', '#93c5fd', '#1e3a8a'],
+  // ── Mythic, at the box's floor ──
+  trail_starfall:    ['#ffffff', '#c4b5fd', '#1e1b4b'],
 };
 
 /** Stops to draw for a shop preview swatch: a gradient's full ramp, or a

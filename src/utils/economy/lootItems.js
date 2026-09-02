@@ -104,6 +104,24 @@ export const COMMON_LOOT_ITEMS = [
   common('banner_clay',  'profileBanner', 'Terracotta',  2000, 'Warm baked earth.',                 '🏺'),
   common('banner_dusk',  'profileBanner', 'Dusk',        2600, 'The last of the light.',            '🌆'),
   common('banner_tide',  'profileBanner', 'Tide',        3000, 'Slow water rolling across the row.', '🌊'),
+  // ── THE EIGHT AT THE BOTTOM OF THE CURVE ──────────────────────────────────
+  //
+  // Priced 440–560, which looks arbitrary and is not: the Common box's median
+  // roll is 563, and the pool takes items priced 75–100% of the roll, so the
+  // window a typical open can actually pay from is roughly 422–563. NOTHING was
+  // priced in it — the cheapest cosmetic was 800 — so every ordinary open fell
+  // through to the widest band and picked from everything cheap, which is why
+  // the three 250-coin turtle items took 56.5% of all opens between them.
+  //
+  // See the measurement in lootConcentration.test.js.
+  common('car_cider',   'carSkin', 'Cider Press',   440,  'Pressed apple brown, faintly sweet.',    '🍎🏎️'),
+  common('ball_pebble', 'golfBall', 'Pebble',       460,  'A stone off the path, near enough.',     '🪨'),
+  common('trail_chalk', 'golfTrail', 'Chalk Trail', 470,  'A dry white line, like a touchline.',    '🥛'),
+  common('car_fern',    'carSkin', 'Fern',          490,  'Shaded green, from under the trees.',    '🌿🏎️'),
+  common('ball_clay',   'golfBall', 'Clay',         510,  'Fired earth, still a little rough.',     '🏺'),
+  common('trail_soot',  'golfTrail', 'Soot Trail',  520,  'What is left after the fire.',           '🕯️'),
+  common('car_dune',    'carSkin', 'Dunecrest',     540,  'Pale sand with the wind still in it.',   '🏜️🏎️'),
+  common('ball_moss',   'golfBall', 'Moss',         560,  'Soft green over something older.',       '🍃'),
 ];
 
 /**
@@ -148,6 +166,54 @@ export const LEGENDARY_LOOT_ITEMS = [
     'Cold fire crawling the length of your row.', '🔮'),
   legendary('frame_ouroboros', 'profileFrame', 'Ouroboros', 300000,
     'Gold and green, endlessly eating its own tail. The best a Legendary box has.', '🐍'),
+  // ── THE TEN THE TIER WAS MISSING, AND WHY THEY START AT THE FLOOR ─────────
+  //
+  // The five above are the tier as it was, and between them they were reachable
+  // by almost nobody. The Legendary box's skew is 48, so `r^48` is nil for
+  // nearly every roll and the value lands ON the floor: the measured median was
+  // 25,000 exactly and the 90th percentile only 31,365. The pool then takes
+  // items priced 75–100% of that, floored at the box's own minimum — so the
+  // window a typical open pays from was 25,000 to 25,000, and the only two
+  // things in it were the Gold Ring and the Emerald Ring. Ordinary shop frames.
+  //
+  // Measured over 50,000 opens: those two took 90.6% of every Legendary box,
+  // and only 4.3% paid an item marked legendary at all. Worse, once you owned
+  // both — three opens, on average — 90.3% of opens were DUPLICATES, refunding
+  // 25,000 against a 50,000 box. Not a bad run: the expected outcome.
+  //
+  // So five of these sit at exactly 25,000. That is the shape the Rare box
+  // already proves works — four rares priced at exactly its 10,000 floor, and
+  // no single one takes more than 7.2% of that box. The other five climb to
+  // 33,000, inside the 90th percentile, so a good roll has somewhere to go.
+  //
+  // NONE OF THEM IS A FRAME OR A BANNER, and that is deliberate twice over.
+  // Those two types are painted by rules in index.css, which every phone
+  // downloads before it can draw the home screen — ten new ones would be paid
+  // for by people who never open a box. And the drift test requires a legendary
+  // frame or banner to ANIMATE, which is what marks the dear five out; adding
+  // ten more animated rings at a seventh of the price would flatten exactly the
+  // distinction the tier is built on. Balls, trails and cars are data in a lazy
+  // chunk and cost the home screen nothing.
+  legendary('trail_wildfire', 'golfTrail', 'Wildfire', 25000,
+    'Pale gold at the head, going black behind it.', '🔥'),
+  legendary('ball_thunderhead', 'golfBall', 'Thunderhead', 25000,
+    'The colour of the sky ten minutes before it breaks.', '⛈️'),
+  legendary('car_nightshade', 'carSkin', 'Nightshade', 25000,
+    'Deep violet over black. Poisonous on purpose.', '🌑🏎️'),
+  legendary('trail_glacierfall', 'golfTrail', 'Glacierfall', 25000,
+    'White to meltwater blue to the deep underneath.', '🧊'),
+  legendary('ball_emberglass', 'golfBall', 'Emberglass', 25000,
+    'Glass pulled straight from the furnace.', '🫗'),
+  legendary('car_stormfront', 'carSkin', 'Stormfront', 26000,
+    'Slate grey with the lightning already in it.', '⚡🏎️'),
+  legendary('trail_verdigris', 'golfTrail', 'Verdigris', 28000,
+    'Old copper going green, drawn out behind you.', '🟢'),
+  legendary('ball_moonstone', 'golfBall', 'Moonstone', 30000,
+    'Pale blue with something moving under the surface.', '🌙'),
+  legendary('car_bloodmoon', 'carSkin', 'Blood Moon', 32000,
+    'Dark red, and it does not reflect much.', '🌕🏎️'),
+  legendary('trail_solarwind', 'golfTrail', 'Solar Wind', 33000,
+    'What the sun throws out and never gets back.', '☀️'),
 ];
 
 /**
@@ -192,6 +258,29 @@ export const MYTHIC_LOOT_ITEMS = [
   // Profile frames
   mythicLoot('frame_halo',  'profileFrame', 'Halo',    820000, 'A ring of solar fire, turning slowly.',              '🌞'),
   mythicLoot('frame_orbit', 'profileFrame', 'Orbital', 900000, 'Three bodies going round you, and never touching.',  '🪐'),
+  // ── SIX MORE ON THE FLOOR, AND FOUR JUST ABOVE IT ────────────────────────
+  //
+  // The note at the top of this list has the right instinct — price the
+  // cheapest mythic ON the box's floor, or the box spends its opens paying the
+  // tier below. It worked, and then it went one step too far: Quasar was the
+  // ONLY item at 125,000, so it became the only thing the median roll could
+  // buy. Measured over 50,000 opens, Quasar alone took 67.2% of every Mythic
+  // box, and a player who owns it takes a duplicate 64.8% of the time —
+  // 125,000 back against a 250,000 box.
+  //
+  // The floor was never the problem. Being alone on it was. Six items share it
+  // now, so the median roll picks between seven rather than one, and four more
+  // sit between 132,000 and 160,000 for the rolls that clear it.
+  mythicLoot('trail_starfall',  'golfTrail', 'Starfall',    125000, 'Everything above you, coming down at once.',    '💫'),
+  mythicLoot('ball_nova',       'golfBall', 'Nova',         125000, 'A star at the exact moment it gives up.',        '🌟'),
+  mythicLoot('car_corona',      'carSkin', 'Corona',        125000, 'The part of the sun you can only see in shadow.', '🌞🏎️'),
+  mythicLoot('trail_voidlight', 'golfTrail', 'Voidlight',   125000, 'Light with nothing behind it.',                  '🕳️'),
+  mythicLoot('ball_perihelion', 'golfBall', 'Perihelion',   125000, 'The closest it ever gets before it turns away.',  '☄️'),
+  mythicLoot('car_umbra',       'carSkin', 'Umbra',         125000, 'The dark middle of a shadow, moving fast.',      '🌑🏎️'),
+  mythicLoot('trail_lodestar',  'golfTrail', 'Lodestar',    132000, 'The one they steered by.',                       '🧭'),
+  mythicLoot('ball_ionstorm',   'golfBall', 'Ion Storm',    140000, 'Charged, and audible from a distance.',          '⚡'),
+  mythicLoot('car_penumbra',    'carSkin', 'Penumbra',      150000, 'The soft edge, where the light gives out.',      '🌘🏎️'),
+  mythicLoot('trail_magnetar',  'golfTrail', 'Magnetar',    160000, 'A field strong enough to be a problem.',         '🧲'),
 ];
 
 /**
@@ -301,7 +390,7 @@ export const LOOT_ITEMS = [
 
 /** How many of each rarity there should be — pinned so a stray edit shows up. */
 export const LOOT_RARITY_COUNTS = {
-  common: 30, rare: 15, legendary: 5, mythic: 25, darkmatter: 2, eternal: 25, god: 2,
+  common: 38, rare: 15, legendary: 15, mythic: 35, darkmatter: 2, eternal: 25, god: 2,
 };
 
 /** Rarest first. The one place the ladder is written down, so nothing has to

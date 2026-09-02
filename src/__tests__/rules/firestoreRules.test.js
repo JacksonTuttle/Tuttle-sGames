@@ -6232,6 +6232,40 @@ describe('selling an item back to the shop', () => {
     expect(await put(as(PLAYER), { coins: 95000, inventory: [] })).toBe('allowed');
   });
 
+  it('PRICES THE NEW FLOOR ITEMS, one out of each enlarged map', async () => {
+    /**
+     * The 28 cosmetics added to unclog the Legendary, Mythic and Common boxes
+     * put nine more entries into carPrices(), nine into ballPrices() and ten
+     * into trailPrices(). Both halves of that need proving on a real ruleset:
+     *
+     * THE PRICE IS THERE. shopPrices.test.js checks the catalogue against the
+     * rules text, which catches a missing entry but not a ruleset that no
+     * longer compiles or evaluates. Selling one is the end-to-end version.
+     *
+     * THE BUDGET STILL HOLDS. Map entries are charged to Firestore's
+     * 1000-expression budget — a hundred of them added to shopItemPrices() is
+     * exactly what forced the animals' kit into a table of its own. A sell
+     * write is the most expensive path in the dispatcher (see the note above
+     * the resell group), so the three biggest maps are each exercised here
+     * rather than trusting that nine more entries are free.
+     */
+    for (const [item, price] of [
+      ['car_penumbra', 150000],   // carPrices, the dearest new entry
+      ['ball_pebble', 460],       // ballPrices, the cheapest
+      ['trail_wildfire', 25000],  // trailPrices, on the Legendary floor
+    ]) {
+      await seed('users', PLAYER, { coins: 1000000, inventory: [item], equipped: {} });
+      expect(await put(as(PLAYER), { coins: 1000000 + price / 2, inventory: [] }),
+        `${item} could not be sold back — its rule price is missing or the `
+        + 'expression budget was crossed by the enlarged map').toBe('allowed');
+      // And the same write one coin over, so the assertion above is pinning the
+      // price rather than reporting that any sale at all is allowed.
+      await seed('users', PLAYER, { coins: 1000000, inventory: [item], equipped: {} });
+      expect(await put(as(PLAYER), { coins: 1000000 + price / 2 + 1, inventory: [] }),
+        `${item} sold back for more than half`).toBe('denied');
+    }
+  });
+
   it('REFUSES A REFUND OF MORE THAN HALF', async () => {
     await seed('users', PLAYER, { coins: 90000, inventory: [ITEM], equipped: {} });
     expect(await put(as(PLAYER), { coins: 95001, inventory: [] })).toBe('denied');

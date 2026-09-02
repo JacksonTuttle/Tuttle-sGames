@@ -30,8 +30,13 @@ const rules = fs.readFileSync('firestore.rules', 'utf8');
 const byRarity = (r) => LOOT_ITEMS.filter(i => i.rarity === r);
 
 describe('the set', () => {
-  it('is 30 common, 15 rare, 5 legendary, 25 mythic, 25 eternal, plus both sets', () => {
-    expect(LOOT_ITEMS).toHaveLength(104);
+  it('is 38 common, 15 rare, 15 legendary, 35 mythic, 25 eternal, plus both sets', () => {
+    // Was 30/15/5/25/25 and 104 in total. The 28 added are not a content drop
+    // for its own sake — they are priced into the window each box actually
+    // pays from, and lootConcentration.test.js is the measurement that says
+    // why. Legendary went 5 → 15 and Mythic 25 → 35 because those two tiers
+    // had two items and one item respectively in their own paying window.
+    expect(LOOT_ITEMS).toHaveLength(132);
     expect(COMMON_LOOT_ITEMS).toHaveLength(LOOT_RARITY_COUNTS.common);
     expect(RARE_LOOT_ITEMS).toHaveLength(LOOT_RARITY_COUNTS.rare);
     expect(LEGENDARY_LOOT_ITEMS).toHaveLength(LOOT_RARITY_COUNTS.legendary);

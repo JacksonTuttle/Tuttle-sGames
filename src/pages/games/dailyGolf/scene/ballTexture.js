@@ -201,6 +201,16 @@ export const BALL_SKIN_COLORS = {
   ball_olympus: '#f1f5f9',
   ball_ascension: '#e0f2fe',
   ball_eternity: '#c7d2fe',
+  // ── The floor of each tier (see the notes in lootItems.js) ──
+  ball_pebble: '#a8a29e',
+  ball_clay: '#b45309',
+  ball_moss: '#5f7a4a',
+  ball_thunderhead: '#4b5563',
+  ball_emberglass: '#c2410c',
+  ball_moonstone: '#a5c8e8',
+  ball_nova: '#fff3c4',
+  ball_perihelion: '#ffb26b',
+  ball_ionstorm: '#9fe8ff',
 };
 
 // Resolves a shop skin id to the <meshLambertMaterial> props for a ball
