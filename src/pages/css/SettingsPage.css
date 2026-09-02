@@ -299,15 +299,44 @@ a.settings-item {
 }
 
 @media (min-width: 1120px) {
+  /* ── COLUMNS THAT BALANCE, NOT A GRID THAT LINES UP ──────────────────────
+     This was `display: grid; grid-template-columns: 1fr 1fr`, and the two
+     columns were the right idea with the wrong mechanism.
+
+     A grid places children into ROWS, and every row is as tall as its tallest
+     cell. Settings for an ORDINARY PLAYER has three sections — Account,
+     Gameplay, About — so row one is [Account | Gameplay], row two is
+     [About | nothing], and the page renders as a full left column beside a
+     single Sound toggle with six hundred pixels of felt under it. That is the
+     "desktop dead space" report, and it is not an edge case: it is what every
+     non-admin sees, every time, because three is an odd number.
+
+     The admin view has the same fault for a different reason — the Error Log
+     and the Coin Tracker are tall, so whatever short section shares their row
+     leaves a gap the height of a log.
+
+     Multi-column balances by HEIGHT instead. The browser fills column one,
+     then column two, and evens them up; there are no rows, so nothing has to
+     line up with anything and an odd count costs nothing. The comment above
+     already says why this page can take it — "stacks of INDEPENDENT sections"
+     is the multi-column use case stated exactly.
+
+     `break-inside: avoid` is what keeps a section whole. Without it a column
+     boundary lands mid-section and the Gameplay label sits at the bottom of
+     one column with its toggle at the top of the next. A section taller than
+     the column still breaks, because the alternative is losing it — that is
+     the browser's decision and it is the right one. */
   .settings-container:not(.friends-page) .settings-content {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 0 32px;
-    align-content: start;
+    columns: 2;
+    column-gap: 32px;
     /* Two full measures plus the gap. Below this the columns simply share
        what there is; above it they stop growing, so a row never gets long
        enough to separate its label from its control. */
     max-width: calc(var(--measure-rows) * 2 + 32px);
+  }
+
+  .settings-container:not(.friends-page) .settings-content > * {
+    break-inside: avoid;
   }
 
   /* ── A CONTROL THAT SPANS IS STILL A CONTROL ─────────────────────────────
@@ -341,7 +370,15 @@ a.settings-item {
   .settings-content > .settings-footer,
   .settings-content > .golf-info,
   .settings-content > .golf-error {
-    grid-column: 1 / -1;
+    /* Was `grid-column: 1 / -1`, which does nothing outside a grid. Every one
+       of these is either the first thing on the page or the last, which is the
+       case multi-column spanning handles cleanly — a spanner in the MIDDLE
+       forces the browser to close both columns, balance what it has, and start
+       again underneath, which looks like two separate pages. Nothing here is
+       in the middle: the title opens, the danger block and the version close,
+       and .golf-error lives INSIDE .settings-danger rather than beside it, so
+       the `>` never matches it mid-flow. */
+    column-span: all;
   }
 }
 

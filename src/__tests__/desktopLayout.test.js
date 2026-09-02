@@ -257,7 +257,47 @@ describe('the caps agree with each other', () => {
 
   it('TURNS THE ROOM INTO COLUMNS rather than a narrower page', () => {
     expect(settingsCode, 'the settings rows never become columns on a wide screen')
-      .toMatch(/grid-template-columns:\s*1fr\s+1fr/);
+      .toMatch(/columns:\s*2/);
+  });
+
+  it('BALANCES THOSE COLUMNS instead of lining them up in rows', () => {
+    /**
+     * This was `display: grid; grid-template-columns: 1fr 1fr`, which is two
+     * columns and is still wrong, because a grid places children into ROWS and
+     * every row is as tall as its tallest cell.
+     *
+     * An ordinary player's Settings has three sections — Account, Gameplay,
+     * About. Row one is [Account | Gameplay]; row two is [About | nothing]; and
+     * the page renders as a full left column beside a lone Sound toggle with
+     * six hundred pixels of felt under it. Screenshotted at 1440px, which is
+     * the only way any of this is visible: jsdom has no layout engine and the
+     * unit suite was green through the whole of it.
+     *
+     * Not an edge case, and not only Settings — My Stats shares the rule, and
+     * there the row height stretched "Compare with a friend" into a metre-wide
+     * button 165px tall.
+     *
+     * So the assertion is the ABSENCE of the grid as much as the presence of
+     * the columns. Leaving `display: grid` in place beside `columns: 2` would
+     * keep the old behaviour exactly — grid wins, and multi-column does not
+     * apply to a grid container — while the test above went on passing.
+     */
+    const wide = settingsCode.slice(settingsCode.indexOf('@media (min-width: 1120px)'));
+    const rule = wide.slice(0, wide.indexOf('}'));
+    expect(rule, 'the settings columns are a grid again, so an odd number of '
+      + 'sections leaves a hole and a short section stretches to its row')
+      .not.toMatch(/display:\s*grid/);
+    expect(wide, 'nothing keeps a section whole, so a column boundary can land '
+      + 'between the Gameplay label and its toggle')
+      .toMatch(/break-inside:\s*avoid/);
+    // `grid-column: 1 / -1` is inert outside a grid, so the page-level blocks
+    // would quietly stop spanning and the danger section would sit in one
+    // column with the felt beside it.
+    expect(wide, 'the page-level blocks still span with a grid property that '
+      + 'does nothing in a multi-column layout')
+      .toMatch(/column-span:\s*all/);
+    expect(wide, 'a grid-only spanning rule was left behind')
+      .not.toMatch(/grid-column:\s*1\s*\/\s*-1/);
   });
 
   it('CAPS A CONVERSATION — the DM that filled the window', () => {
