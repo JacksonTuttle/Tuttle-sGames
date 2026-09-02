@@ -886,17 +886,52 @@ describe('prestige', () => {
   });
 
   it('AGREES WITH THE NUMBERS IN firestore.rules, all four of them', () => {
-    // The drift check. These are written as literals in the rules because a
-    // rule cannot import anything, so this is the only thing standing between
-    // a re-tune here and a maxed player's best payout being silently refused
-    // by the server.
+    /**
+     * The drift check. These are written as literals in the rules because a
+     * rule cannot import anything, so this is the only thing standing between
+     * a re-tune here and a maxed player's best payout being silently refused
+     * by the server.
+     *
+     * ── EACH ONE IS LOOKED FOR IN ITS OWN FUNCTION ──────────────────────────
+     *
+     * It used to search the whole file, and that made it partly decoration.
+     * MAX_QUEST_HAUL and MAX_STEAL are the same number and it appears in four
+     * places, so putting isValidTurtleQuest's ceiling back to a stale value
+     * left the other three occurrences to satisfy `toContain` — sabotaging it
+     * failed nothing. Scoped to the function that has to carry it, every one
+     * of those sabotages bites.
+     *
+     * The two GRAND ceilings were not checked here at all, which is how the
+     * dearest payout in the game came to have no drift check of its own.
+     */
     const rules = fs.readFileSync('firestore.rules', 'utf8');
-    expect(rules, 'quest haul ceiling').toContain(`dCoins <= ${t.MAX_QUEST_HAUL}`);
-    expect(rules, 'escape ceiling').toContain(`dCoins <= ${t.MAX_ESCAPE}`);
-    expect(rules, 'collect ceiling').toContain(`dCoins <= ${t.MAX_COLLECT}`);
-    expect(rules, 'battle ceiling').toContain(`dCoins <= ${t.MAX_STEAL}`);
+    const body = (fn) => {
+      const m = new RegExp(`function ${fn}\\([\\s\\S]*?\\n {4}\\}`).exec(rules);
+      expect(m, `${fn} is not in firestore.rules under that name`).toBeTruthy();
+      return m[0];
+    };
+    expect(body('isValidTurtleCollect'), 'collect ceiling')
+      .toContain(`dCoins <= ${t.MAX_COLLECT}`);
+    expect(body('isValidTurtleQuest'), 'quest haul ceiling')
+      .toContain(`dCoins <= ${t.MAX_QUEST_HAUL}`);
+    expect(body('isValidTurtleEscape'), 'escape ceiling')
+      .toContain(`dCoins <= ${t.MAX_ESCAPE}`);
+    expect(body('isValidTurtleGrandQuest'), 'grand haul/escape ceiling')
+      .toContain(`dCoins <= ${t.MAX_GRAND_ESCAPE}`);
+    expect(body('isValidTurtleBattle'), 'battle ceiling')
+      .toContain(`dCoins <= ${t.MAX_STEAL}`);
+    // The receipt ceiling is NOT inside a named function — it sits in the
+    // `allow create` for a raid receipt — so it stays a file-wide search. That
+    // is safe here and not safe above: `'amount', -1) <= ` appears exactly once
+    // in the whole ruleset, so there is no second occurrence to mask a stale
+    // first one. Asserted rather than assumed, because the day it appears twice
+    // is the day this check goes quiet.
+    expect((rules.match(/'amount', -1\) <= /g) || []).length,
+      'the receipt ceiling is no longer unique — scope this to its block')
+      .toBe(1);
     expect(rules, 'receipt ceiling').toContain(`'amount', -1) <= ${t.MAX_STEAL}`);
-    expect(rules, 'prestige cap').toContain(`next <= ${t.MAX_PRESTIGE}`);
+    expect(body('isTurtlePrestige'), 'prestige cap')
+      .toContain(`next <= ${t.MAX_PRESTIGE}`);
   });
 
   it('keeps the time-scaled collect bound in step with the rate', () => {
@@ -1016,10 +1051,17 @@ describe('finding new roads', () => {
     // The trade the whole feature rests on. A grand haul is worth six times the
     // dearest ordinary one; if any of these four numbers moved to hold it, the
     // increase would be paid by every account in the game on the FAST clocks.
-    expect(t.MAX_QUEST_HAUL).toBe(197250);
-    expect(t.MAX_ESCAPE).toBe(1183500);
-    expect(t.MAX_STEAL).toBe(197250);
-    expect(t.MAX_COLLECT).toBe(78912);
+    //
+    // They DID move once, and not for that reason: the prestige ladder went
+    // from 25 levels to 50 with levels 0-25 left where they were, so the top
+    // multiplier went 2.63x to 2.902x and every derived ceiling with it, 10.3%.
+    // The literals are restated rather than derived on purpose — deriving them
+    // here would make this test agree with any change automatically, and
+    // agreeing automatically is precisely what it exists not to do.
+    expect(t.MAX_QUEST_HAUL).toBe(217650);
+    expect(t.MAX_ESCAPE).toBe(1305900);
+    expect(t.MAX_STEAL).toBe(217650);
+    expect(t.MAX_COLLECT).toBe(87072);
   });
 
   it('BOUNDS THE GRAND CLAIM BY THE SHORTEST GRAND ROAD', () => {

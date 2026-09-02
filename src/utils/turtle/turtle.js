@@ -576,26 +576,39 @@ export const BASE_RATE_PER_HOUR = 25;
  * the fifth barely moves — so the ladder stays worth climbing without the top
  * of it running away from the rules that have to contain it.
  */
-export const MAX_PRESTIGE = 25;
+export const MAX_PRESTIGE = 50;
 
 /**
  * Indexed by prestige level, so PRESTIGE_MULT[0] is a turtle who has never
  * done it. Diminishing, for the reason above.
  *
- * THE FIRST SIX ENTRIES ARE UNTOUCHED, deliberately. They are what every
- * existing turtle is already earning, and a ladder that got longer should not
- * quietly restate what somebody already climbed.
+ * THE FIRST TWENTY-SIX ENTRIES ARE UNTOUCHED, deliberately, and the rule that
+ * makes them so is the same one that protected the first six when this went
+ * from five levels to twenty-five: a ladder that got longer must not quietly
+ * restate what somebody already climbed.
  *
- * From there it keeps rising and keeps SLOWING, and never speeds up again:
- * the old curve's last step is a twentieth, so nothing after it may be
- * larger. A twentieth a level through the teens, then four-hundredths, then
- * three. Getting that wrong is easy and invisible — a ladder whose rungs get
- * further apart is a ladder that pays most for being near the top, which is
- * the opposite of the intent — so a test walks every step. The top is 2.63x rather
- * than something grander because of the paragraph above — every ceiling in
- * firestore.rules is this number times a maxed turtle, so it is also how much
- * a FORGED claim could mint. Twenty-five levels at 2.65x costs those ceilings
- * about half again; twenty-five levels at 5x would have nearly tripled them.
+ * ── WHICH IS WHY FIFTY LEVELS COULD NOT KEEP THE OLD TOP ────────────────────
+ *
+ * The obvious way to double the ladder is to re-space it — fifty smaller steps
+ * between 1 and 2.63 — and that is wrong here, because it is a pay cut. A
+ * turtle sitting at prestige 20 earns 2.46x today; re-spaced, level 20 pays
+ * about 1.9x and they would have to climb twenty more levels to get back to
+ * what they already had. Nobody would read that as more to chase.
+ *
+ * So 0-25 stay exactly where they were and 26-50 continue past them, which
+ * necessarily moves the top: 2.63x becomes 2.902x. That is 10.3% more, and it
+ * is not free — every turtle ceiling in firestore.rules is this number times a
+ * maxed turtle, so it is also 10.3% more that a FORGED claim could mint. The
+ * ceilings below are DERIVED from this array rather than typed, so they moved
+ * with it, and a test checks the rules carry the same derived figures.
+ *
+ * From there it keeps rising and keeps SLOWING, and never speeds up again: the
+ * new steps start at 0.029 — just under the old curve's last step, so the join
+ * is not a jump — and decay to 0.002 by level fifty. Getting that wrong is easy
+ * and invisible; a ladder whose rungs get further apart is a ladder that pays
+ * most for being near the top, which is the opposite of the intent, so a test
+ * walks every step and checks each one is both absolutely no larger and
+ * proportionally smaller than the last.
  */
 export const PRESTIGE_MULT = [
   1, 1.25, 1.45, 1.6, 1.7, 1.75,
@@ -603,6 +616,13 @@ export const PRESTIGE_MULT = [
   2.10, 2.15, 2.20, 2.25, 2.30,
   2.34, 2.38, 2.42, 2.46, 2.50, 2.54,
   2.57, 2.60, 2.63,
+  // 26-50. Three decimals because two cannot express a step this small
+  // without either stalling (a rung worth nothing) or jumping.
+  2.659, 2.685, 2.709, 2.731, 2.751,
+  2.769, 2.785, 2.799, 2.812, 2.824,
+  2.834, 2.843, 2.851, 2.858, 2.865,
+  2.871, 2.876, 2.881, 2.885, 2.889,
+  2.892, 2.895, 2.898, 2.900, 2.902,
 ];
 
 export const prestigeLevel = (t) =>
