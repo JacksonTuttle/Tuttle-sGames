@@ -29,6 +29,7 @@
  * Kept out of the component so it can be tested as arithmetic rather than as a
  * race, which is the only way to test a frame that is supposed not to exist.
  */
+import { MAX_BET, MAX_SIDE_BET } from './gameLogic';
 
 /**
  * An untouched betting round.
@@ -73,4 +74,27 @@ export function editBets(bets, round, change) {
 /** What a stack of chips is worth. */
 export function stackTotal(stack) {
   return (stack || []).reduce((sum, d) => sum + d, 0);
+}
+
+/** The house limit on one of the three stacks. */
+export function stakeLimitFor(target) {
+  return target === 'main' ? MAX_BET : MAX_SIDE_BET;
+}
+
+/**
+ * Whether one more chip of `denomination` may go on `target`.
+ *
+ * ── WHY THE UI HAS TO KNOW, WHEN placeBet ALREADY CLAMPS ────────────────────
+ *
+ * placeBet clamps because the table document is written by clients and a stake
+ * above the limit is what a hand-rolled write puts on it. That is a CONTROL,
+ * and it is silent by design — it does not care that a person is watching.
+ *
+ * Without this the person watching taps 30 chips onto a 25,000 limit, the panel
+ * adds them all up to 30,000, the button says "Place Bet (30,000)", and the
+ * seat comes back holding 25,000. Nothing tells them where the other 5,000
+ * went, and the obvious reading is that the table stole it.
+ */
+export function chipFits(stacks, target, denomination) {
+  return stackTotal(stacks?.[target]) + denomination <= stakeLimitFor(target);
 }

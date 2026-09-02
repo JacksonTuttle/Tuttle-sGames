@@ -16,7 +16,7 @@ import { setActiveGame, clearActiveGame } from '../../../utils/social/friends';
 import { playTurnChime, playBJWinSound, playBJLoseSound, playCardDrawSound } from '../../../utils/sound';
 import { logCoins } from '../../../utils/economy/coinLog';
 import { settleRoundPayouts, finishPayoutRound, settleBustedHand } from './utils/settle';
-import { FRESH_BETS, betsForRound, editBets, stackTotal } from './utils/roundBets';
+import { FRESH_BETS, betsForRound, editBets, stackTotal, stakeLimitFor, chipFits } from './utils/roundBets';
 import {
   createInitialTable, dealRound, applyPlayerAction, advanceAfterAction,
   runDealerTurn, startBettingPhase, sitDown, standUp, placeBet, handValue,
@@ -850,12 +850,15 @@ export default function BlackjackTable() {
                 {BET_DENOMINATIONS.map(d => (
                   <button key={d} className="bj-denom-chip"
                     style={{ '--chip-color': CHIP_COLORS[d], color: CHIP_TEXT_COLORS[d] || '#fff' }}
-                    disabled={betAmount + ppBet + tpBet + d > coinsData.coins}
+                    // Two refusals, and only one is about money — see chipFits.
+                    // The hint below names the limit because both grey the chip.
+                    disabled={betAmount + ppBet + tpBet + d > coinsData.coins || !chipFits(STACKS, betTarget, d)}
                     onClick={() => addChip(betTarget, d)}>
                     {d}
                   </button>
                 ))}
               </div>
+              <div className="bj-chip-stack-hint">Table limit: {stakeLimitFor(betTarget).toLocaleString()} on {BET_TARGETS.find(t => t.key === betTarget).label}</div>
 
               <button className="golf-btn primary" disabled={betAmount <= 0} onClick={handlePlaceBet} style={{ width: '100%' }}>
                 Place Bet ({betAmount + ppBet + tpBet})

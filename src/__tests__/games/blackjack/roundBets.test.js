@@ -23,8 +23,9 @@
 import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import {
-  FRESH_BETS, betsForRound, editBets, stackTotal,
+  FRESH_BETS, betsForRound, editBets, stackTotal, stakeLimitFor, chipFits,
 } from '../../../pages/games/blackjack/utils/roundBets';
+import { MAX_BET, MAX_SIDE_BET } from '../../../pages/games/blackjack/utils/gameLogic';
 
 /** A player mid-way through betting round 7: 150 on the main, 25 on 21+3. */
 const round7 = { round: 7, main: [100, 50], pp: [], tp: [25], target: 'tp' };
@@ -134,5 +135,55 @@ describe('the table actually uses it', () => {
 
   it('sums the bet through stackTotal rather than re-deriving it', () => {
     expect(src).toContain('const betAmount = stackTotal(chipStack)');
+  });
+});
+
+describe('the house limit on a stack', () => {
+  const src = fs.readFileSync('src/pages/games/blackjack/BlackjackTable.jsx', 'utf8');
+  // The clamp inside placeBet is the control and is covered by
+  // blackjackLimits.test.js. These are about the PANEL: the number the player
+  // is watching add up has to be a number the table will actually accept, or
+  // the seat comes back holding less than the button promised.
+  it('lets a chip on while the stack is under the limit', () => {
+    expect(chipFits({ main: [1000] }, 'main', 1000)).toBe(true);
+    expect(chipFits({ pp: [1000] }, 'pp', 1000)).toBe(true);
+  });
+
+  it('refuses the chip that would carry the stack OVER, not the one that lands on it', () => {
+    // Exactly on the limit is a legal bet. Off-by-one here costs the player the
+    // top chip of the maximum hand.
+    expect(chipFits({ main: [MAX_BET - 1000] }, 'main', 1000)).toBe(true);
+    expect(chipFits({ main: [MAX_BET] }, 'main', 1)).toBe(false);
+    expect(chipFits({ tp: [MAX_SIDE_BET] }, 'tp', 1)).toBe(false);
+  });
+
+  it('holds the side bets to their own, much lower limit', () => {
+    // A side bet at the main limit would pay 2,500,000 on suited trips — more
+    // than the whole daily gambling cap. The two limits are not the same number
+    // and this is the cheapest possible statement of that.
+    expect(stakeLimitFor('main')).toBe(MAX_BET);
+    expect(stakeLimitFor('pp')).toBe(MAX_SIDE_BET);
+    expect(stakeLimitFor('tp')).toBe(MAX_SIDE_BET);
+    expect(chipFits({ pp: [MAX_SIDE_BET] }, 'pp', 1)).toBe(false);
+    // ...and the same stack on the main target is nowhere near its limit.
+    expect(chipFits({ main: [MAX_SIDE_BET] }, 'main', 1000)).toBe(true);
+  });
+
+  it('survives an absent stack', () => {
+    // betsForRound hands back FRESH_BETS for a stale round, and a target that
+    // has never been touched reads as undefined. Throwing here would take the
+    // whole betting panel down between rounds.
+    expect(chipFits({}, 'main', 100)).toBe(true);
+    expect(chipFits(undefined, 'main', 100)).toBe(true);
+  });
+
+  it('is what the chip buttons are disabled by', () => {
+    // Same wiring check as above: the helper being right is worth nothing if
+    // the panel still only asks whether the player can afford the chip.
+    expect(src, 'the denomination chips are not checking the table limit')
+      .toContain('!chipFits(STACKS, betTarget, d)');
+    expect(src, 'nothing on screen names the limit, so a greyed-out chip row '
+      + 'looks like a bug')
+      .toContain('Table limit:');
   });
 });

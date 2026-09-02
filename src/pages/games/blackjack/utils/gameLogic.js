@@ -328,6 +328,58 @@ export function sweepStaleSeats(table, now = Date.now(), staleMs = SEAT_PRESENCE
 
 // ── BETTING ──────────────────────────────────────────────────────────────────
 
+/**
+ * TABLE LIMITS, AND THE REASON THIS GAME NEEDED THEM.
+ *
+ * "Blackjack max should be 25k a hand."
+ *
+ * There was no maximum at all. Chips stacked as high as anybody tapped, so the
+ * only bound on a hand was the player's balance - and that is why the security
+ * rule for a settlement had to be balance-scaled (`base * 120 + 5000`). A
+ * balance-scaled bound cannot be an absolute ceiling, so a forged payout was
+ * limited only by the daily gambling ledger.
+ *
+ * A real table limit is what makes an absolute ceiling derivable at all. With
+ * these two numbers, the most a legitimate round can pay is a figure that does
+ * not move with anybody's balance, and firestore.rules can simply refuse
+ * anything above it. See MAX_ROUND_WIN below and isValidBlackjackSettlement.
+ */
+export const MAX_BET = 25000;
+
+/**
+ * Side bets are capped FAR lower, and the paytable is why.
+ *
+ * 21+3 pays 100:1 on suited trips and Perfect Pairs pays 30:1. At the main
+ * limit those would be 2,500,000 and 750,000 from one round - more than the
+ * whole daily gambling cap, which would make the ceiling below meaningless.
+ * A tenth of the main bet keeps the side games worth playing while leaving the
+ * round's maximum somewhere a rule can hold.
+ */
+export const MAX_SIDE_BET = 2500;
+
+/**
+ * The most a single legitimate round can pay a player, derived rather than
+ * guessed - the rules carry this number and refuse anything above it.
+ *
+ *   main:      one split max (two hands), each doubled, both won
+ *              2 x 25,000 x 2                                  = 100,000
+ *   insurance: 2:1 on half the main bet                         =  25,000
+ *   21+3:      100:1 on the side limit                          = 250,000
+ *   pairs:     30:1 on the side limit                           =  75,000
+ *                                                                --------
+ *                                                                 450,000
+ *
+ * Rounded up to 500,000 for headroom, because a ceiling that a real hand can
+ * touch is a ceiling that refuses somebody's best round of the year. It is not
+ * rounded further: every coin of slack is a coin a forged settlement can take.
+ */
+export const MAX_ROUND_WIN = 500000;
+
+/** Clamp a stake to the table limit. Applied where chips are added AND at
+ *  placeBet, because the first is advice and the second is what is written. */
+export const clampBet = (n, max = MAX_BET) =>
+  Math.max(0, Math.min(Math.floor(Number(n) || 0), max));
+
 export function placeBet(table, seatIndex, betAmount, sideBets = {}) {
   if (table.phase !== 'betting') return table;
   const seats = table.seats.map((s, i) => {
@@ -335,16 +387,22 @@ export function placeBet(table, seatIndex, betAmount, sideBets = {}) {
     return {
       ...s,
       idleRounds: 0,
-      // Remembered for the "Rebet" button next round
+      // Remembered for the "Rebet" button next round — and clamped, like the
+      // stakes below. Storing the raw request here would put a number the table
+      // never accepted on the Rebet button ("Rebet 90,000") and charge the
+      // limit instead, which reads as the table quietly pocketing the rest.
       lastBet: {
-        main: betAmount,
-        pp: sideBets.perfectPairs || 0,
-        tp: sideBets.twentyOnePlusThree || 0,
+        main: clampBet(betAmount),
+        pp: clampBet(sideBets.perfectPairs, MAX_SIDE_BET),
+        tp: clampBet(sideBets.twentyOnePlusThree, MAX_SIDE_BET),
       },
-      bet: betAmount,
+      // CLAMPED HERE, not only in the UI. The table is written by clients, so
+      // a stake above the limit is a thing a hand-rolled write can put on it -
+      // and every payout is measured against what the table says.
+      bet: clampBet(betAmount),
       sideBets: {
-        perfectPairs: sideBets.perfectPairs || 0,
-        twentyOnePlusThree: sideBets.twentyOnePlusThree || 0,
+        perfectPairs: clampBet(sideBets.perfectPairs, MAX_SIDE_BET),
+        twentyOnePlusThree: clampBet(sideBets.twentyOnePlusThree, MAX_SIDE_BET),
         insurance: 0,
         insuranceOptIn: !!sideBets.insuranceOptIn,
       },
