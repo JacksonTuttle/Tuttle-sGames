@@ -106,13 +106,15 @@ describe('one calendar day, however many times you open the app', () => {
    * "If you log on 100+ times a day in one day; it should only count as 1."
    *
    * The 20-hour cooldown in the rules is the server's approximation of this and
-   * for an ordinary player it is exact enough. It did nothing for the OWNER:
-   * users/{uid} carries `allow update: if isAdminEmail()`, an unconditional
-   * bypass taken before any validator runs, so seven opens were seven days and
-   * really did pay out a Mythic box. Measured on the emulator — an ordinary
-   * player is on 1 day after three opens, the admin on 7 after seven.
+   * for an ordinary player it is exact enough. It used to do nothing for the
+   * OWNER — `allow write: if isAdminEmail()` answered the write before any
+   * validator ran, so seven opens were seven days and paid out a Mythic box,
+   * while an ordinary player sat on 1 day after three opens. The bypass now
+   * carves out any write touching `lifeDayAt`, so the cooldown binds everybody.
    *
-   * So the calendar day is pinned in code that runs for everybody.
+   * The calendar day is still pinned here, and not only as belt and braces: the
+   * rule can measure a GAP but not a date, so "the same calendar day" is a
+   * promise only this code can keep exactly.
    */
   it('REFUSES A SECOND CREDIT ON A DAY ALREADY COUNTED', () => {
     expect(dayAlreadyCounted({ lifeDayKey: '2026-09-02' }, '2026-09-02')).toBe(true);

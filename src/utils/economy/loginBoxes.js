@@ -61,15 +61,20 @@ export const LOGIN_BOX_FIELDS = [
  * day, so a second credit inside one calendar day is impossible.
  *
  * IT DID NOT AGREE FOR THE OWNER, and that is the bug this function exists for.
- * users/{uid} carries `allow update: if isAdminEmail()`, an unconditional
- * bypass that every admin write takes before any validator runs — so the
- * cooldown never applied to the one account that reported this. Seven opens,
- * seven days, a Mythic box. Measured against the emulator: an ordinary player
- * is on 1 day after three opens, the admin is on 7 after seven.
+ * users/{uid} CARRIED `allow write: if isAdminEmail()`, an unconditional bypass
+ * that every admin write took before any validator ran — so the cooldown never
+ * applied to the one account that reported this. Seven opens, seven days, a
+ * Mythic box. Measured against the emulator: an ordinary player is on 1 day
+ * after three opens, the admin was on 7 after seven.
  *
- * The bypass is not the thing to remove; it is how every admin tool in the app
- * works. So the day is pinned HERE, where it binds everybody equally, and it is
- * pinned to the actual calendar day rather than a rolling window.
+ * THE BYPASS IS NARROWED NOW rather than removed — it is still how every other
+ * admin tool works, so it carves out only writes touching `lifeDayAt`, which a
+ * login-day credit is the sole writer of. That was the fix that finally held,
+ * after five that did not.
+ *
+ * The day is still pinned HERE, and not merely as a second guard: a rule can
+ * compare two commit times but cannot format a Central-time date, so "the same
+ * calendar day" is a promise only this code can keep exactly.
  *
  * `todayKey` is passed in rather than read, so this file stays free of the
  * timezone helper — it is a static import on the home screen and the entry

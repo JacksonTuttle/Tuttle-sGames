@@ -3,12 +3,12 @@
  *
  * ── WHAT IT IS REPAIRING ────────────────────────────────────────────────────
  *
- * `users/{uid}` carries `allow update: if isAdminEmail()`, an unconditional
- * bypass taken before any validator runs, so the login ladder's 20-hour cooldown
+ * `users/{uid}` CARRIED `allow write: if isAdminEmail()`, an unconditional
+ * bypass taken before any validator ran, so the login ladder's 20-hour cooldown
  * was the one rule the owner never had. Seven app opens in an afternoon were
- * seven days on that one account and paid a Mythic box. The credit path is fixed
- * — the calendar day is pinned first, with a device latch in front of it — but
- * nothing un-counts what was already banked.
+ * seven days on that one account and paid a Mythic box. The rules bind the
+ * owner now — the bypass carves out `lifeDayAt` — but closing the hole does not
+ * un-count what was already banked, which is what this control is for.
  *
  * ── THE ONLY WAY THIS FEATURE CAN GO WRONG ──────────────────────────────────
  *

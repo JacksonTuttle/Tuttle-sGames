@@ -3,18 +3,18 @@
  *
  * ── WHY THIS EXISTS AT ALL ──────────────────────────────────────────────────
  *
- * `users/{uid}` carries `allow update: if isAdminEmail()`, an unconditional
- * bypass taken before any validator runs. The login ladder's 20-hour cooldown
+ * `users/{uid}` CARRIED `allow write: if isAdminEmail()`, an unconditional
+ * bypass taken before any validator ran. The login ladder's 20-hour cooldown
  * was therefore the one rule the OWNER never had, so seven app opens in an
  * afternoon really were seven days on their account and really did pay a Mythic
  * box — while every other player sat behind the cooldown the whole time, which
  * is why exactly one account is wrong.
  *
- * The credit path is fixed: the calendar day is pinned before anything else
- * runs, with a device latch in front of it. That stops the count climbing. It
- * does not un-count the days that were already banked, and nothing else in the
- * app can write `lifeDays` to a chosen value — so without this the wrong number
- * is simply permanent.
+ * That hole is closed: the bypass now carves out any write touching
+ * `lifeDayAt`, so the cooldown binds the owner like anybody else. But closing
+ * it does not un-count the days already banked, and nothing else in the app can
+ * write `lifeDays` to a chosen value — so without this the wrong number would
+ * simply be permanent.
  *
  * ── IT ONLY GOES DOWN, AND THAT IS THE WHOLE SAFETY ARGUMENT ────────────────
  *

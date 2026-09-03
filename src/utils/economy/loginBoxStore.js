@@ -75,20 +75,23 @@ export let lastCreditReason = 'not run';
 export async function creditLoginDay(uid, data) {
   lastCreditReason = 'started';
   if (!uid || isGuest()) { lastCreditReason = 'guest'; return false; }
-  // ── THE CALENDAR DAY COMES FIRST, AND IT BINDS THE ADMIN TOO ──────────────
+  // ── THE CALENDAR DAY COMES FIRST, AND THE SERVER AGREES NOW ───────────────
   //
   // "If you log on 100+ times a day in one day, it should only count as 1."
   //
   // The rule's 20-hour cooldown is the server's approximation of that, and for
   // an ordinary player it is exact enough — 20 hours after any morning is the
-  // next day. It did nothing at all for the OWNER: users/{uid} carries
-  // `allow update: if isAdminEmail()`, an unconditional bypass taken before any
-  // validator runs, so seven opens really were seven days and really did pay a
-  // Mythic box. An ordinary player was on 1 day after three opens the whole
-  // time, which is why this only ever happened to one account.
+  // next day. It used to do nothing at all for the OWNER, because
+  // `allow write: if isAdminEmail()` on users/{uid} answered the write before
+  // any validator ran; that is why five rounds of fixes landed here in the
+  // client and none of them ended it. The bypass now carves out any write
+  // touching `lifeDayAt`, so the cooldown binds every account including the
+  // owner's — see firestore.rules.
   //
-  // So the day is pinned here, against the actual Central date, where it binds
-  // everybody the same.
+  // These checks stay, and are advice rather than control: they stop the app
+  // firing a write the rules would refuse, which would otherwise land in the
+  // error log on every app open. The day is pinned against the actual Central
+  // date because the rule can only measure a GAP, not a calendar.
   const todayKey = todayDateStr();
   // The device latch first: it needs no network and no document, so if today is
   // already credited here nothing else has to be right.
@@ -160,17 +163,17 @@ export async function creditLoginDay(uid, data) {
  *
  * ── WHAT LEFT A WRONG NUMBER BEHIND ─────────────────────────────────────────
  *
- * `users/{uid}` carries `allow update: if isAdminEmail()`, an unconditional
- * bypass taken before any validator runs. So while the 20-hour cooldown was the
+ * `users/{uid}` CARRIED `allow write: if isAdminEmail()`, an unconditional
+ * bypass taken before any validator ran. So while the 20-hour cooldown was the
  * only thing standing between an app open and a credited day, seven opens in an
  * afternoon really were seven days on the OWNER's account and really did pay a
  * Mythic box. Every other player was bound by the cooldown the whole time,
  * which is why exactly one account is wrong.
  *
- * The credit path is fixed - the calendar day is pinned before anything else
- * runs, and a device latch sits in front of that - so the count cannot climb
- * like that again. It does not un-count what already happened, and nothing else
- * in the app can write `lifeDays` to a chosen value.
+ * The hole is closed - the bypass carves out any write touching `lifeDayAt`, so
+ * the cooldown binds the owner too - but that does not un-count what already
+ * happened, and nothing else in the app can write `lifeDays` to a chosen
+ * value.
  *
  * ── WHY IT CANNOT RAISE THE COUNT ───────────────────────────────────────────
  *

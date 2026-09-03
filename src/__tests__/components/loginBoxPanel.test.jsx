@@ -271,14 +271,16 @@ describe('crediting the day', () => {
      * "I will log on 7 times in one day and I will get the mythic box... if you
      * log on 100+ times in one day it should only count as 1."
      *
-     * It really did, for one account. users/{uid} carries
-     * `allow update: if isAdminEmail()`, an unconditional bypass taken before
+     * It really did, for one account. users/{uid} carried
+     * `allow write: if isAdminEmail()`, an unconditional bypass taken before
      * any validator, so the 20-hour cooldown never applied to the owner —
      * seven opens, seven days, a Mythic box. Every ordinary player was
      * correctly stuck on one, which is why nobody else saw it.
      *
-     * The day is pinned in the client now, against the real Central date, so it
-     * binds the account the rules cannot.
+     * The rules bind the owner now too (the bypass carves out `lifeDayAt`).
+     * This check stays because it is the CALENDAR day, which a rule measuring a
+     * 20-hour gap cannot express — and because it stops the app sending a write
+     * the server would refuse.
      */
     const { todayDateStr } = await import('../../utils/dayKey');
     await show({ lifeDays: 3, lifeDayAt: longAgo, lifeDayKey: todayDateStr() });
