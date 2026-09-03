@@ -170,14 +170,14 @@ const CAR_SKINS = {
   car_magma:     { body: '#1c1917', cabin: '#0c0a09', spoiler: '#f97316' },
   car_phantom:   { body: '#0b0b12', cabin: '#1e1b4b', spoiler: '#a855f7' },
   // ── The floor of each tier (see the notes in lootItems.js) ──
-  car_cider:      { body: '#a86b3c', cabin: '#4a2c14', spoiler: '#d9a066' },
+  car_cider:      { body: '#9d4b32', cabin: '#40190f', spoiler: '#d99b72' },
   car_fern:       { body: '#4d7c4a', cabin: '#1f3320', spoiler: '#86b876' },
   car_dune:       { body: '#c8b48a', cabin: '#6b5a38', spoiler: '#e8dcc0' },
   car_nightshade: { body: '#2e1065', cabin: '#0f0620', spoiler: '#a855f7' },
   car_stormfront: { body: '#546274', cabin: '#1f2733', spoiler: '#e2e8f0' },
   car_bloodmoon:  { body: '#5c1418', cabin: '#1a0507', spoiler: '#c2410c' },
   car_corona:     { body: '#ffd97a', cabin: '#7c2d12', spoiler: '#fff7d6' },
-  car_umbra:      { body: '#1a1a24', cabin: '#08080d', spoiler: '#6d7280' },
+  car_umbra:      { body: '#2b2438', cabin: '#0d0a14', spoiler: '#8b7fa8' },
   car_penumbra:   { body: '#3f4557', cabin: '#14171f', spoiler: '#c8cfe0' },
 };
 export function Car({ rsRef, bodyColor = '#d4af6a', skin }) {

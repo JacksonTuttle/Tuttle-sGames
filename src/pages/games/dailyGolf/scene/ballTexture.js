@@ -203,9 +203,9 @@ export const BALL_SKIN_COLORS = {
   ball_eternity: '#c7d2fe',
   // ── The floor of each tier (see the notes in lootItems.js) ──
   ball_pebble: '#a8a29e',
-  ball_clay: '#b45309',
+  ball_clay: '#9c5b45',
   ball_moss: '#5f7a4a',
-  ball_thunderhead: '#4b5563',
+  ball_thunderhead: '#5b6b8a',
   ball_emberglass: '#c2410c',
   ball_moonstone: '#a5c8e8',
   ball_nova: '#fff3c4',
