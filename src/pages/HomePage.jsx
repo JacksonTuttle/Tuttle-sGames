@@ -1,9 +1,8 @@
-import { Suspense, useState, useMemo, useEffect, useRef } from "react";
+import { Suspense, useState, useEffect, useRef } from "react";
 import { lazyRoute } from "../utils/lazyRoute";
 import { useNavigate } from "react-router-dom";
 import { doc, getDoc } from "firebase/firestore";
 import { db, auth } from "../firebase";
-import { usePresence } from "../hooks/usePresence";
 import { listenIncomingRequests, respondToFriendRequest, dismissGameInvite, clearActiveGame, fetchUserProfiles, listenFriendUids, listenUserProfiles } from "../utils/social/friends";
 import { listenDMThreads } from "../utils/social/dms";
 import { useGameInvites } from "../hooks/useGameInvites";
@@ -37,12 +36,6 @@ const FriendsPage = lazyRoute(() => import("./FriendsPage"));
 const ShopPage = lazyRoute(() => import("./ShopPage"));
 const SettingsPage = lazyRoute(() => import("./SettingsPage"));
 
-// How often to refresh the global "last seen" timestamp while the app is open.
-// Friends only need a rough sense of "online now" vs "last seen X ago", so this
-// can be much less frequent than the in-game presence heartbeats.
-const PRESENCE_INTERVAL_MS = 45_000;
-
-
 export default function HomePage() {
   const navigate = useNavigate();
   const [tab, setTab] = useState("games");
@@ -53,8 +46,9 @@ export default function HomePage() {
   const user = auth.currentUser;
   const uid = user?.uid;
   const displayName = user?.displayName || user?.email?.split('@')[0] || 'Player';
-  const userDocRef = useMemo(() => (uid ? doc(db, "users", uid) : null), [uid]);
-  usePresence(userDocRef, PRESENCE_INTERVAL_MS);
+  // THE PRESENCE HEARTBEAT IS NOT HERE ANY MORE — see ProtectedRoute. This is
+  // a route, so it unmounted the moment anybody opened a game, and the player
+  // went offline to their friends two minutes into playing one.
 
   const invites = useGameInvites(uid);
   const mailCount = incomingRequestCount + invites.length + dmUnreadCount;

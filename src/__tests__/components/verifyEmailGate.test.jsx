@@ -24,6 +24,16 @@ vi.mock('firebase/auth', () => ({
   sendEmailVerification: vi.fn(async () => {}),
 }));
 vi.mock('../../utils/social/admin', () => ({ syncFounderFlag: () => {} }));
+// ProtectedRoute also carries the presence heartbeat now — it is the one place
+// mounted across every protected route, which is the whole reason it moved
+// there (see presenceEverywhere.test.jsx). Stubbed rather than left to the real
+// SDK, which throws on a `db` that is only `{}`. Nothing here asserts on it;
+// this file is about the gate.
+vi.mock('firebase/firestore', () => ({
+  doc: () => ({}),
+  updateDoc: async () => {},
+  serverTimestamp: () => '<server>',
+}));
 
 const { default: ProtectedRoute } = await import('../../pages/auth/ProtectedRoute');
 
