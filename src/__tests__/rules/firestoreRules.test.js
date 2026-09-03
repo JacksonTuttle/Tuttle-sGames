@@ -5973,34 +5973,100 @@ describe('the login-day counter', () => {
     })).toBe('allowed');
   });
 
-  it('THE ADMIN BYPASS IS WHY THIS COULD NOT BE FIXED IN THE RULES ALONE', async () => {
+  it('THE ADMIN IS BOUND BY THE COOLDOWN NOW, LIKE EVERYONE ELSE', async () => {
     /**
-     * Worth pinning as a FACT rather than leaving as folklore, because it is
-     * the whole reason the calendar day is enforced in the client.
+     * The root cause of five rounds of "the thank-you counter went up again",
+     * and the reason every one of those fixes was client-side.
      *
-     * users/{uid} carries `allow update: if isAdminEmail()` — an unconditional
-     * bypass taken before any validator runs. So for the owner's account the
-     * 20-hour cooldown never applied: seven opens were seven days and paid out
-     * a Mythic box, while every ordinary player was correctly stuck on one.
+     * users/{uid} carried `allow write: if isAdminEmail()` — unconditional, and
+     * evaluated FIRST, so for the owner's account the whole write was answered
+     * before isValidLoginDay ever ran. Seven opens were seven days and paid a
+     * Mythic box, while every ordinary player was correctly stuck on one. Each
+     * round then found a real client bug, fixed it, and the count kept
+     * climbing, because the client was the only thing checking.
      *
-     * The bypass is not the thing to remove — it is how every admin tool in
-     * this app works. This asserts it is still there and still total, so that
-     * if it is ever narrowed, whoever does it finds the note explaining what
-     * depends on the client-side guard.
+     * The report that ended it names the shape exactly: "if I log onto a
+     * different computer, and then log onto my phone, it increases the total."
+     * The per-device latch is localStorage, a second machine has its own, and
+     * behind it there was nothing but advice.
+     *
+     * So the bypass now carves out any write touching `lifeDayAt` — the one
+     * field only a credit writes — and that write falls through to the ordinary
+     * dispatcher instead.
      */
     const ADMIN_UID = 'owner1';
-    await seed('users', ADMIN_UID, { coins: 100, lifeDays: 0, lifeDayAt: new Date() });
+    const admin = () => env.authenticatedContext(ADMIN_UID,
+      { email: ADMIN_EMAIL, email_verified: true }).firestore();
+
+    // Credited an hour ago. Nowhere near the 20-hour gap.
+    await seed('users', ADMIN_UID, {
+      coins: 100, lifeDays: 4,
+      lifeDayAt: new Date(Date.now() - 1 * 3600 * 1000), lifeDayKey: '2026-09-03',
+    });
+    expect(await put(admin(), ADMIN_UID, {
+      lifeDays: 5, lifeDayAt: serverTimestamp(), lifeDayKey: '2026-09-03',
+    }), 'the owner can still credit a second day inside the cooldown — this is '
+      + 'the bug the last five rounds were chasing in the client')
+      .toBe('denied');
+
+    // The SAME write from a second device, which is what was reported: a fresh
+    // localStorage means no latch, so nothing client-side stops it. The rule
+    // has to, and the day key being reused is the second reason it does.
+    expect(await put(admin(), ADMIN_UID, {
+      lifeDays: 5, lifeDayAt: serverTimestamp(), lifeDayKey: '2026-09-04',
+    }), 'a new day key is not enough on its own — the 20-hour gap still applies')
+      .toBe('denied');
+  });
+
+  it('and can still credit an honest day once the gap is clear', async () => {
+    // The other side of the boundary. A rule that refused the owner outright
+    // would be a different bug with the same symptom, and this card is the one
+    // place the owner would not notice for a week.
+    const ADMIN_UID = 'owner2';
     const admin = env.authenticatedContext(ADMIN_UID,
       { email: ADMIN_EMAIL, email_verified: true }).firestore();
-    // No cooldown cleared, no day key, straight through.
-    let out;
-    try {
-      await updateDoc(doc(admin, 'users', ADMIN_UID), { lifeDays: 99 });
-      out = 'allowed';
-    } catch { out = 'denied'; }
-    expect(out, 'the admin bypass on users/{uid} is gone — the login-day guard '
-      + 'in loginBoxStore.js was written on the assumption it is there')
-      .toBe('allowed');
+    await seed('users', ADMIN_UID, {
+      coins: 100, lifeDays: 4,
+      lifeDayAt: new Date(Date.now() - 48 * 3600 * 1000), lifeDayKey: '2026-09-01',
+    });
+    expect(await put(admin, ADMIN_UID, {
+      lifeDays: 5, lifeDayAt: serverTimestamp(), lifeDayKey: '2026-09-03',
+    })).toBe('allowed');
+  });
+
+  it('KEEPS EVERY OTHER ADMIN POWER, which the carve-out must not touch', async () => {
+    /**
+     * The bypass is how every admin tool in this app works — coin grants,
+     * renames, bonus resets, and the day-count repair in Settings. Narrowing it
+     * by one field is only safe if the rest is provably untouched, and the
+     * failure mode is not subtle: the owner loses their own admin panel.
+     *
+     * The repair is the one to watch. It writes `lifeDays` and NOTHING else, on
+     * purpose, and it must keep going through the bypass — it exists to correct
+     * a count inflated during the years this rule did not apply.
+     */
+    const ADMIN_UID = 'owner3';
+    const admin = () => env.authenticatedContext(ADMIN_UID,
+      { email: ADMIN_EMAIL, email_verified: true }).firestore();
+    await seed('users', ADMIN_UID, {
+      coins: 100, lifeDays: 22, lifeDayAt: new Date(), lifeDayKey: '2026-09-03',
+    });
+
+    expect(await put(admin(), ADMIN_UID, { lifeDays: 15 }),
+      'the day-count repair in Settings is refused — it writes lifeDays alone '
+      + 'and must still reach the bypass').toBe('allowed');
+    expect(await put(admin(), ADMIN_UID, { coins: 999999 }),
+      'admin coin grants are refused').toBe('allowed');
+    expect(await put(admin(), ADMIN_UID, { displayName: 'Renamed' }),
+      'admin renames are refused').toBe('allowed');
+  });
+
+  it('and an ordinary player still cannot touch somebody else', async () => {
+    // The carve-out splits `allow write` into create/delete plus a narrowed
+    // update. Splitting an allow statement is exactly where a stray grant gets
+    // introduced, so the plainest possible check that it did not.
+    await seed('users', 'victim', { coins: 100 });
+    expect(await put(as(PLAYER), 'victim', { coins: 999999 })).toBe('denied');
   });
 
   it('REFUSES A DAY THAT ALSO PAYS COINS', async () => {

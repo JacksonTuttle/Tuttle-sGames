@@ -327,11 +327,31 @@ describe('an admin can see it and own it', () => {
     // isValidGodDrop demands -50,000 coins and an empty prior holding;
     // the admin grant moves no coins and re-runs on every visit, so it can
     // only be the unconditional isAdminEmail() write that lets it through.
+    /**
+     * The admin grant is an UPDATE (it appends ids to `inventory`), and the
+     * admin clauses have to come before the ordinary self-update validators or
+     * it grinds through every one of them and can exhaust the expression
+     * budget — which is what putting them first was for.
+     *
+     * Anchored on `isAdminEmail()` rather than on `allow write:` because that
+     * statement was SPLIT: create and delete keep the unconditional grant, and
+     * update carries a carve-out so a login-day credit falls through to
+     * isValidLoginDay like a player's. The old string still occurs later in the
+     * file on other collections, so the previous version of this test found one
+     * of those and compared the wrong two numbers.
+     */
     const users = rules.slice(rules.indexOf('match /users/{uid}'));
-    const admin = users.indexOf('allow write: if isAdminEmail()');
-    const selfUpdate = users.indexOf('allow update: if');
-    expect(admin, 'no admin clause on users/{uid}').toBeGreaterThan(-1);
+    const admin = users.indexOf('allow create, delete: if isAdminEmail()');
+    const adminUpdate = users.indexOf('allow update: if isAdminEmail()');
+    // The first self-update validator: an `allow update` that is not an admin
+    // one. Everything the admin clauses must precede starts here.
+    const selfUpdate = users.indexOf('allow update: if request.auth');
+    expect(admin, 'no admin create/delete clause on users/{uid}').toBeGreaterThan(-1);
+    expect(adminUpdate, 'no admin update clause on users/{uid}').toBeGreaterThan(-1);
+    expect(selfUpdate, 'no self-update validator to compare against').toBeGreaterThan(-1);
     expect(admin, 'admin clause sits after the validators').toBeLessThan(selfUpdate);
+    expect(adminUpdate, 'the admin update sits after the validators')
+      .toBeLessThan(selfUpdate);
   });
 
   it('gets a section in the admin catalogue, like every other rarity', () => {
