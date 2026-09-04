@@ -25,6 +25,7 @@ import { challengeStateFrom, claimChallengeReward, freeBoxCount } from '../utils
 import { loginBoxProgress } from '../utils/economy/loginBoxes';
 import { fetchChallengeEdits, resolveDayChallenges } from '../utils/daily/challengeAdmin';
 import { logClientError } from '../utils/errorLog';
+import { prefetchModule } from '../utils/prefetchModule';
 import { CURRENT_VERSION } from '../utils/appVersion';
 import LoadingDots from './LoadingDots';
 import { challengeSummary } from '../utils/daily/challengeSummary';
@@ -103,8 +104,18 @@ const LoginDayRepair = lazy(() => import('./LoginDayRepair'));
  * the import starts when the module is evaluated, which is before any test
  * installs fake timers, so it resolves normally — and the production behaviour
  * is better than the version that broke them.
+ *
+ * ── AND IT GOES THROUGH prefetchModule, WHICH IS NOT DECORATION ─────────────
+ *
+ * It used to be a bare `import()` held in this const. A promise sitting in a
+ * const has no handler on it until the Claim tap attaches one, so a chunk that
+ * would not load rejected into `window.onunhandledrejection` and the app filed
+ * a crash report about a deploy — "Importing a module script failed.",
+ * `where: promise`, `/home`. See utils/prefetchModule.js for the whole story,
+ * including why a failed prefetch used to break Claim for the rest of the
+ * session.
  */
-const lootBoxModule = import('../utils/economy/lootBox');
+const lootBoxModule = prefetchModule(() => import('../utils/economy/lootBox'));
 
 /**
  * The thank-you ladders' WRITES, started at boot and awaited where they are
@@ -118,8 +129,14 @@ const lootBoxModule = import('../utils/economy/lootBox');
  * notice this feature came in at 1.1kB over a budget that was already at its
  * ceiling. Module scope rather than `await import()` in the handler, because a
  * dynamic import never resolves once a test installs fake timers.
+ *
+ * Through prefetchModule for the same reason as lootBoxModule above. This one
+ * looked safer because the effect below does end in a `.catch` — it is not. The
+ * effect is gated on `me`, which arrives from a Firestore snapshot, so the catch
+ * goes on a round-trip after the import was started and the browser has long
+ * since decided the rejection was nobody's.
  */
-const loginBoxModule = import('../utils/economy/loginBoxStore');
+const loginBoxModule = prefetchModule(() => import('../utils/economy/loginBoxStore'));
 
 export default function DailyChallenges() {
   const uid = auth.currentUser?.uid;
@@ -235,7 +252,7 @@ export default function DailyChallenges() {
     // about bookkeeping the player never asked to see.
     // The REASON is kept so the admin state panel can show it. Five rounds of
     // this were spent guessing at a decision nobody could see.
-    loginBoxModule
+    loginBoxModule()
       .then(async (m) => { await m.creditLoginDay(uid, me); setCreditWhy(m.lastCreditReason); })
       .catch(e => setCreditWhy(`threw: ${e?.code || e?.message || 'unknown'}`));
   }, [uid, guest, me]);
@@ -332,7 +349,7 @@ export default function DailyChallenges() {
    * evaporating because the second half didn't land.
    */
   const openBox = async (boxId) => {
-    const { LOOT_TIERS, openLootBox } = await lootBoxModule;
+    const { LOOT_TIERS, openLootBox } = await lootBoxModule();
     const box = LOOT_TIERS.find(t => t.id === boxId);
     if (!box) return;
     const result = await openLootBox(uid, box, { free: true });
@@ -450,7 +467,7 @@ export default function DailyChallenges() {
       // Same separation as runClaim: the claim banks the box, the open spends
       // it, and a failed open must not read as a failed claim. If the open does
       // not land the box is still there and the row says "Open it".
-      const { claimLoginBox } = await loginBoxModule;
+      const { claimLoginBox } = await loginBoxModule();
       const paid = await withRetry(() => claimLoginBox(uid, me));
       if (paid) {
         try { await withRetry(() => openBox(paid.boxId)); }

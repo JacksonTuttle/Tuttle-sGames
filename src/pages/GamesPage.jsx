@@ -7,6 +7,7 @@ import { listenUserCoins, claimDailyBonus, canClaimDailyBonus, bonusDateStr, nex
 import DailyChallenges from "../components/DailyChallenges";
 import Collapsible from "../components/Collapsible";
 import { can, isGuest } from "../utils/social/guest";
+import { prefetchModule } from "../utils/prefetchModule";
 import GuestUpsell from "../components/GuestUpsell";
 import "./css/GamesPage.css";
 import {
@@ -27,8 +28,14 @@ import {
  * spelled out on lootBoxModule in DailyChallenges: the fetch starts at boot in
  * parallel with everything else, and a dynamic import never resolves once a
  * test installs fake timers.
+ *
+ * Through prefetchModule because it was a bare `import()` in a const, which is
+ * a promise nobody is holding: a chunk that would not load rejected straight
+ * into `window.onunhandledrejection` and the app filed a crash report about a
+ * deploy. This was the worst of the three, because the chain below attaches
+ * `.then`s and had no rejection handler anywhere on it at all.
  */
-const placementSettlers = import("../utils/placementSettlers");
+const placementSettlers = prefetchModule(() => import("../utils/placementSettlers"));
 
 const ADMIN_BADGE_LABELS = {
   "test-all": "Test Mode (All)",
@@ -139,10 +146,28 @@ export default function GamesPage({ onOpenSettings }) {
      *
      * allSettled keeps each game's answer to itself.
      */
-    placementSettlers
-      .then(({ PLACEMENT_GAMES }) => Promise.allSettled(PLACEMENT_GAMES.map(g => g.settle(uid)))
-        .then(results => ({ results, PLACEMENT_GAMES })))
-      .then(({ results, PLACEMENT_GAMES }) => {
+    placementSettlers()
+      .then(
+        ({ PLACEMENT_GAMES }) => Promise.allSettled(PLACEMENT_GAMES.map(g => g.settle(uid)))
+          .then(results => ({ results, PLACEMENT_GAMES })),
+        /**
+         * THE IMPORT'S OWN FAILURE, AND ONLY THE IMPORT'S.
+         *
+         * A two-argument .then rather than a .catch on the end of the chain, on
+         * purpose: this handler sees a chunk that would not load and nothing
+         * else, so a settler that throws or a recap that will not write still
+         * reaches the error log, where those belong. A trailing .catch would
+         * have hidden them too.
+         *
+         * Nothing is shown, because there is nothing useful to say and no prize
+         * is lost. Every settler is watermarked on the player's own document, so
+         * the next visit settles exactly what this one did not.
+         */
+        () => null,
+      )
+      .then((settled) => {
+        if (!settled) return;
+        const { results, PLACEMENT_GAMES } = settled;
         const fresh = results.flatMap((res, i) => {
           if (res.status !== 'fulfilled' || !res.value) return [];
           return [{ key: PLACEMENT_GAMES[i].key, ...res.value }];
