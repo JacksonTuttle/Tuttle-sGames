@@ -108,7 +108,27 @@
   cursor: pointer;
   transition: transform 0.1s;
 }
-.wf-b:disabled { cursor: default; }
+/* ── A BUILDING YOU CANNOT TAP MUST NOT EAT THE TAP ────────────────────────
+   Reported by a player: "you literally can't attack his base." Build walls
+   across the whole outer ring and the base became unraidable.
+
+   raid.js already guarantees the way in — onDeployEdge says the border is
+   always legal "whatever is built on it", precisely so a base packed wall to
+   wall still has somewhere to stand. The guarantee was sound and unreachable.
+   BaseGrid renders every building as a <button>, and a raid passes no
+   onBuilding, so they all render `disabled`. A disabled button is still the
+   hit-test target and a click on one is never dispatched — not to the button,
+   and not to the grid underneath it. Every edge cell carrying a wall was a
+   dead square.
+
+   Measured in headless Chromium rather than reasoned about, because it is a
+   hit-testing question and jsdom has no opinion on those. Tapping a walled
+   edge cell, elementFromPoint returns BUTTON.wf-b and the grid's own click
+   listener never fires; with this line it returns DIV.wf-grid and it does.
+
+   The editor is untouched: there buildings carry an onTap and are not
+   disabled, so they stay draggable and selectable. */
+.wf-b:disabled { cursor: default; pointer-events: none; }
 /* The Headquarters keeps its gold edge — it is the one building the whole
    raid is aimed at, and it should be findable at a glance. The rest are told
    apart by what they are drawn as now. */
