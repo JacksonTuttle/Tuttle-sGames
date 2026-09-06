@@ -37,7 +37,15 @@ const CEILINGS = {
   // until a player said so, and the comment is what stops the next person
   // "simplifying" the seed back to collectedAt alone. Raised deliberately
   // rather than deleting the explanation to fit.
-  'src/utils/turtle/turtle.js': 1870,
+  // Raised 1870 → 1875 for the batch that made claiming a quest atomic: a
+  // player reported welcoming their turtle home and never being paid, because
+  // the quest clear and the coin payment were two separate writes. The four
+  // lines are the batch itself, and the alternative was cutting the comment
+  // that records the bug — which is the trade this ceiling exists to prevent,
+  // not to force. THIS FILE WANTS SPLITTING: at 1,874 lines it is more than
+  // twice the ~800 CLAUDE.md sets as the point to call refactor-scout, and the
+  // ceiling is papering over that rather than holding it.
+  'src/utils/turtle/turtle.js': 1875,
   'src/pages/games/dailyGolf/utils/courses/gimmicks.js': 1451,
   'src/pages/games/dailyRacer/utils/tracks.js': 1322,
   'src/pages/games/dailyGolf/utils/courses/generated.js': 1317,

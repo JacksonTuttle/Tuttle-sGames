@@ -28,9 +28,9 @@ import fs from 'fs';
 
 vi.mock('../../firebase', () => ({ db: {}, auth: { currentUser: null } }));
 vi.mock('../../utils/social/guest', () => ({ isGuest: () => false }));
-vi.mock('../../utils/economy/coinLog', () => ({ logCoins: () => Promise.resolve(true) }));
+vi.mock('../../utils/economy/coinLog', () => ({ logCoins: vi.fn(() => Promise.resolve(true)) }));
 
-const h = vi.hoisted(() => ({ writes: [], user: {} }));
+const h = vi.hoisted(() => ({ writes: [], user: {}, commitFails: false, commits: 0 }));
 vi.mock('firebase/firestore', () => ({
   doc: (_db, col, id) => ({ col, id }),
   deleteDoc: vi.fn(),
@@ -39,7 +39,7 @@ vi.mock('firebase/firestore', () => ({
     data: () => (ref.col === 'users' ? h.user : {}),
   }),
   setDoc: vi.fn(),
-  updateDoc: async (ref, patch) => { h.writes.push({ ref: `${ref.col}/${ref.id}`, patch }); },
+  updateDoc: async (ref, patch) => { h.writes.push({ ref: `${ref.col}/${ref.id}`, patch, via: 'direct' }); },
   onSnapshot: vi.fn(),
   increment: (n) => ({ __inc: n }),
   serverTimestamp: () => ({ __server: true }),
@@ -47,6 +47,20 @@ vi.mock('firebase/firestore', () => ({
   query: (...a) => a, where: (...a) => a, limit: (...a) => a,
   getDocs: async () => ({ docs: [] }),
   addDoc: vi.fn(), arrayUnion: (...v) => ({ __union: v }),
+  // A batch that BUFFERS and only applies on commit, because that all-or-nothing
+  // behaviour is the thing being tested — a mock that wrote through on update()
+  // would report a partial write as fine.
+  writeBatch: () => {
+    const ops = [];
+    return {
+      update: (ref, patch) => { ops.push({ ref: `${ref.col}/${ref.id}`, patch, via: 'batch' }); },
+      commit: async () => {
+        if (h.commitFails) throw Object.assign(new Error('refused'), { code: 'permission-denied' });
+        h.writes.push(...ops);
+        h.commits += 1;
+      },
+    };
+  },
 }));
 
 const t = await import('../../utils/turtle/turtle');
@@ -62,7 +76,12 @@ const homeFromVoyage = () => ({
   quest: { tier: 'epic', startedAt: at(25 * HOUR), ms: 24 * HOUR },
 });
 
-beforeEach(() => { h.writes = []; h.user = {}; });
+beforeEach(() => {
+  h.writes = []; h.user = {}; h.commitFails = false; h.commits = 0;
+  // logCoins is a spy and its calls accumulate across a file. Without this the
+  // no-coin-line assertion below would depend on which tests ran before it.
+  vi.clearAllMocks();
+});
 
 describe('when a payout can be banked', () => {
   it('is now, for a player who has not been paid recently', () => {
@@ -109,6 +128,76 @@ describe('when a payout can be banked', () => {
     expect(t.bankWaitReason(5 * HOUR)).toMatch(/hours/);
     // Not a word this game has ever used at a player.
     expect(t.bankWaitReason(20 * MIN)).not.toMatch(/cooldown|permission/i);
+  });
+});
+
+describe('a payout that fails PART WAY THROUGH', () => {
+  /**
+   * REPORTED: "I went to welcome my turtle back and was never given the money.
+   * It was stuck on Welcome him back. I went back out and then back in and he
+   * was ready to set out but I never received the coins."
+   *
+   * The same haul-destroying shape as the bug at the top of this file, reached
+   * by a different road. The cooldown pre-check closes the case where the
+   * client can SEE the payout will be refused. It cannot close this one: the
+   * quest clear and the coin payment were two sequential writes to two
+   * different documents, so anything failing between them — a dropped
+   * connection, a closed tab, a refusal the pre-check missed — left the quest
+   * gone and the coins unpaid.
+   *
+   * payoutWaitFor cannot help here and is not meant to. It READS the stamp
+   * before deciding and its own catch returns 0 when that read fails, on the
+   * reasonable ground that a moment offline should not refuse a claim — so an
+   * offline moment walks past the guard and into a refused payout.
+   *
+   * The fix is a batch: all-or-nothing across both documents.
+   */
+  it('LEAVES THE QUEST ON THE TURTLE when the write is refused', async () => {
+    h.user = { ttQuestAt: at(3 * HOUR) };   // the pre-check is happy
+    h.commitFails = true;
+    await expect(t.claimQuest('me', homeFromVoyage(), () => 0.9)).rejects.toThrow();
+    expect(h.writes,
+      'the quest was cleared even though the payout failed — the haul is gone '
+      + 'and the player has nothing to show for it')
+      .toHaveLength(0);
+  });
+
+  it('writes NO COIN LINE for a payment that never landed', async () => {
+    // The coin log is what the admin tracker rebuilds a balance from. A line
+    // for coins that did not move makes every affected player fail that audit,
+    // which is why the log call sits after the commit rather than beside the
+    // write it describes.
+    const { logCoins } = await import('../../utils/economy/coinLog');
+    h.user = { ttQuestAt: at(3 * HOUR) };
+    h.commitFails = true;
+    await expect(t.claimQuest('me', homeFromVoyage(), () => 0.9)).rejects.toThrow();
+    expect(logCoins).not.toHaveBeenCalled();
+  });
+
+  it('SENDS BOTH DOCUMENTS IN ONE COMMIT, not two writes in a row', async () => {
+    // The property, stated directly. Two updateDoc calls in sequence pass every
+    // other test in this file and reintroduce the bug exactly.
+    h.user = { ttQuestAt: at(3 * HOUR) };
+    await t.claimQuest('me', homeFromVoyage(), () => 0.9);
+    expect(h.commits, 'the quest and the haul did not go in a single commit').toBe(1);
+    const turtleWrite = h.writes.find(w => w.ref === 'turtles/me');
+    const coinWrite = h.writes.find(w => w.ref === 'users/me');
+    // Tagged by the path each write arrived through, because the counts above
+    // are identical whether the two went in one batch or one went on its own
+    // first — which is precisely the bug, and it passed this test until the
+    // sabotage run said so.
+    expect(turtleWrite?.via, 'the quest clear went out on its own, before the '
+      + 'payout — a failure after it still loses the haul').toBe('batch');
+    expect(coinWrite?.via, 'the payout went out on its own').toBe('batch');
+  });
+
+  it('still commits the turtle when the haul is zero', async () => {
+    // A robbed turtle banks nothing, and the quest must still end — otherwise a
+    // lost battle leaves a quest that can be claimed again for another go.
+    h.user = { ttQuestAt: at(3 * HOUR) };
+    await t.claimQuest('me', { ...homeFromVoyage(), fortune: 1 }, () => 0.999);
+    expect(h.commits).toBe(1);
+    expect(h.writes.some(w => w.ref === 'turtles/me' && w.patch.quest === null)).toBe(true);
   });
 });
 

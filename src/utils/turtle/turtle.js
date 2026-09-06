@@ -32,7 +32,7 @@
  */
 import {
   doc, deleteDoc, getDoc, setDoc, updateDoc, onSnapshot, serverTimestamp, increment,
-  collection, query, where, limit, getDocs, addDoc, arrayUnion,
+  collection, query, where, limit, getDocs, addDoc, arrayUnion, writeBatch,
 } from 'firebase/firestore';
 import { db } from '../../firebase';
 import { isGuest } from '../social/guest';
@@ -1437,7 +1437,20 @@ export async function claimQuest(
   // turtle can come home robbed and still have found the way to somewhere new.
   const road = findRoad(tier, turtle, rand, equipped);
 
-  await updateDoc(turtleRef(uid), {
+  // ── CLEARING THE QUEST AND PAYING FOR IT ARE ONE WRITE ────────────────────
+  //
+  // "I went to welcome my turtle back and was never given the money… he was
+  // ready to set out but I never received the coins."
+  //
+  // These were two sequential writes to two documents: the quest cleared off
+  // turtles/{uid}, then the haul paid on users/{uid}. Anything failing between
+  // them — a dropped connection, a closed tab, a payout the cooldown refused —
+  // left the quest gone and the coins unpaid. payoutWaitFor above cannot close
+  // that: it READS the stamp to decide and its catch returns 0 when the read
+  // fails, so a moment offline walks past the guard into a refused payout.
+  // A batch is all-or-nothing, so a refusal now costs a retry and nothing else.
+  const batch = writeBatch(db);
+  batch.update(turtleRef(uid), {
     quest: null,
     collectedAt: serverTimestamp(),
     // Homecomings, which is a different thing from coins: it is what proves
@@ -1456,12 +1469,15 @@ export async function claimQuest(
     // A GRAND HAUL IS STAMPED SOMEWHERE ELSE. Its ceiling is eight times an
     // ordinary quest's, and the rules cannot tell which road paid — so the two
     // are kept on separate clocks rather than one ceiling wide enough for both.
-    await updateDoc(doc(db, 'users', uid), {
+    batch.update(doc(db, 'users', uid), {
       coins: increment(banked),
       ...(tier.grand ? { ttGrandAt: serverTimestamp() } : { ttQuestAt: serverTimestamp() }),
     });
-    logCoins({ uid, source: 'turtleQuest', amount: banked, detail: tier.name });
   }
+  await batch.commit();
+  // AFTER the commit: the log records coins that MOVED, and a line for a
+  // payment that never landed would fail the tracker's balance audit.
+  if (banked > 0) logCoins({ uid, source: 'turtleQuest', amount: banked, detail: tier.name });
 
   // The spoils are a SEPARATE write from the haul, under a bound of their own.
   // Folding them together would have meant widening the quest ceiling to hold

@@ -52,6 +52,17 @@ vi.mock('firebase/firestore', () => ({
   setDoc: vi.fn(), deleteDoc: vi.fn(), onSnapshot: vi.fn(),
   increment: (n) => ({ inc: n }),
   arrayUnion: (...v) => ({ union: v }),
+  // claimQuest sends the quest clear and the haul in ONE batch, so a failed
+  // payout can no longer leave the quest cleared and the coins unpaid — see
+  // turtleBanking.test.js. Buffered and applied on commit, like the real thing;
+  // these tests read h.updates and do not care which path a write arrived by.
+  writeBatch: () => {
+    const ops = [];
+    return {
+      update: (ref, data) => { ops.push({ ref, data }); },
+      commit: async () => { h.updates.push(...ops); },
+    };
+  },
   serverTimestamp: () => ({ server: true }),
 }));
 
