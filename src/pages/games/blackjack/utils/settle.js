@@ -124,11 +124,31 @@ export function settleableSeats(seats, roundNumber, myUid, userDataByUid) {
  * `advance` is called even when `settle` throws. A refused settlement is one
  * player missing one round; a table that will not leave 'payout' is everybody
  * stuck for ever, and this game has been there before.
+ *
+ * ── `hold`: PAY NOW, ADVANCE LATER ──────────────────────────────────────────
+ *
+ * The payout phase is two different things happening at once and they used to
+ * be welded together. One is the settlement, which nobody is waiting to WATCH;
+ * the other is a few seconds of the finished hand left on screen so the players
+ * can see who won. Sending the settlements only when the display window ended
+ * made the wait for coins the sum of the two — reported as "make the payout
+ * faster" — and dropped the balance change on the same frame as the next deal.
+ *
+ * So the caller now enters here on EVERY tick of the payout phase, with
+ * `hold` true until the display window is over. Settling early is inside what
+ * the rule permits rather than a way around it: isValidBlackjackSettlement ends
+ * with `t.phase == 'payout' && t.roundNumber == round`, and both are true for
+ * the whole phase. The bug documented above was settling AFTER the advance —
+ * the order below is untouched, and it is the order, not the timing, that the
+ * rule cares about.
  */
-export async function finishPayoutRound({ table, myUid, settle, advance }) {
+export async function finishPayoutRound({ table, myUid, settle, advance, hold = false }) {
   try {
     await settle(table.seats, table.roundNumber, myUid);
   } catch { /* settleRoundPayouts already catches per seat; belt and braces */ }
+  // The hand is still on screen. It is already paid for; only the next deal is
+  // waiting on the clock.
+  if (hold) return;
   await advance(table.roundNumber);
 }
 

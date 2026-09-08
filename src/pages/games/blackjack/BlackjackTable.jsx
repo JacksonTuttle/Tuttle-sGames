@@ -154,6 +154,8 @@ export default function BlackjackTable() {
   }, [myUid, isSeated]);
 
   // ── PHASE TRANSITION TICK (any client can drive the table forward) ──────────
+  // The last round this client sent settlements for — see the payout branch.
+  const settledRoundRef = useRef(0);
   const tick = useCallback(async () => {
     // The round whose payouts still have to be written, if this tick is the one
     // that closes a round. Reset inside the callback rather than outside it
@@ -161,9 +163,11 @@ export default function BlackjackTable() {
     // from an attempt that lost the race would settle a round this client did
     // not actually close.
     let toSettle = null;
+    let advanceDue = false;
     try {
       await runTransaction(db, async tx => {
         toSettle = null;
+        advanceDue = false;
         const snap = await tx.get(TABLE_REF);
         if (!snap.exists()) return;
         const t = snap.data();
@@ -202,51 +206,43 @@ export default function BlackjackTable() {
         }
 
         if (t.phase === 'payout') {
-          if (time < t.payoutEndsAt) return;
-          // THE PAYOUTS DELIBERATELY DO NOT HAPPEN IN HERE.
+          // THE PAYOUTS DELIBERATELY DO NOT HAPPEN IN HERE, and neither does
+          // the advance. Both used to, in this transaction, and each way round
+          // broke the game differently — one refusal wedging the table for
+          // everybody, then every payout in the game being refused silently.
+          // settle.js owns that ordering and the two failures behind it.
           //
-          // They used to: every seat's balance and the table's next phase, one
-          // transaction, all or nothing. That is the tidiest arrangement right
-          // up to the moment one player's write is refused, and then it is the
-          // worst one — the whole transaction fails, the table never leaves
-          // 'payout', and this function treats the failure as ordinary
-          // contention and retries it every second for ever. One person's
-          // write stops the table for everybody, which has happened here
-          // before and is now likelier: the daily gambling ledger can refuse
-          // an honest player who has won a lot today, and a third party is no
-          // longer allowed to write a LOSS onto somebody else's balance.
-          //
-          // ── BUT THE TABLE MUST NOT ADVANCE UNTIL THEY ARE SENT ────────────
-          //
-          // It used to advance right here, in this transaction, and the
-          // settlements went out afterwards. That refused EVERY PAYOUT IN THE
-          // GAME, for every seat, on every round. isValidBlackjackSettlement
-          // does its own get() of blackjackTables/main and ends with
-          // `t.phase == 'payout' && t.roundNumber == round` — and by the time
-          // these writes landed, this transaction had already replaced the
-          // table with startBettingPhase(t): phase 'betting', roundNumber + 1,
-          // every seat's lastNetChange cleared. All three of the things the
-          // rule checks against were gone.
-          //
-          // Nothing looked wrong. The table dealt the next round on time, the
-          // refusals were swallowed by a bare catch in settleRoundPayouts, and
-          // the only symptom was that nobody's coins ever moved.
-          //
-          // So the round is settled FIRST, against the table the rule is still
-          // going to read, and the advance happens in its own transaction
-          // afterwards — which is below, outside this one, so that a refused
-          // settlement still cannot hold the table up.
+          // AND IT NO LONGER WAITS FOR payoutEndsAt. It used to `return` until
+          // the hold expired and settle after, so the wait for coins was the
+          // display window PLUS the settlement, and the balance changed on the
+          // same frame as the next deal. The hold is time to look at the hand,
+          // not time for anything to happen — so the round is settled from the
+          // first payout tick and only the advance waits on the clock.
           toSettle = t;
+          advanceDue = time >= t.payoutEndsAt;
         }
       });
 
       if (toSettle) {
         // Settle, THEN advance — see finishPayoutRound, which owns that order
         // and the reason it matters.
+        const round = toSettle.roundNumber;
         await finishPayoutRound({
           table: toSettle,
           myUid,
-          settle: settleRoundPayouts,
+          // ONCE PER ROUND PER CLIENT. This is entered on every tick of the
+          // payout phase now, not just the last. settleRoundPayouts is
+          // idempotent — settlementFor declines a seat already paid for this
+          // round — but it finds that out by re-reading every seat's document,
+          // so unguarded this would multiply the reads on the busiest path in
+          // the game by the length of the hold, on every client at the table,
+          // for writes that are then all declined.
+          settle: settledRoundRef.current === round
+            ? async () => {}
+            : settleRoundPayouts,
+          // True while the finished hand is still on screen. The round is paid;
+          // it is the next deal that is waiting.
+          hold: !advanceDue,
           // ── THE ADVANCE RE-CHECKS WHAT IT READ ──────────────────────────
           //
           // Its own transaction, and it only writes if the table is still in
@@ -271,6 +267,10 @@ export default function BlackjackTable() {
             } catch { /* contention — the next tick advances it */ }
           },
         });
+        // After the attempt, not after a success: nothing in settleRoundPayouts
+        // throws (it catches per seat and reports), and the code this replaced
+        // got exactly one attempt per round anyway.
+        settledRoundRef.current = round;
       }
     } catch {
       // contention with another client — ignore, will retry next tick
@@ -945,9 +945,9 @@ function phaseMessage(table, mySeatIndex) {
       return `${shortName(seat?.name ?? 'Player')}'s turn...`;
     }
     // The two phases where nothing is asked of the player and the table just
-    // works. Payout holds for PAYOUT_DURATION_MS (8s) while it settles every
-    // seat, which is long enough to read as a freeze — animated dots are the
-    // difference between "it's working" and "it's hung".
+    // works. Both can sit still long enough to read as a freeze — the dealer
+    // draws on a 900ms step, and payout holds for PAYOUT_DURATION_MS — and
+    // animated dots are the difference between "it's working" and "it's hung".
     case 'dealerTurn': return <LoadingDots label="Dealer is playing" />;
     case 'payout': return <LoadingDots label="Paying out" />;
     default: return '';

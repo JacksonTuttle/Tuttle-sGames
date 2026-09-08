@@ -36,7 +36,22 @@ export function chipPiles(stack) {
 export const BETTING_DURATION_MS = 10000;
 export const INSURANCE_DURATION_MS = 8000;
 export const TURN_DURATION_MS = 20000;
-export const PAYOUT_DURATION_MS = 8000;
+/**
+ * How long the finished round stays on screen. 8000 -> 4000.
+ *
+ * Reported as "make the payout on blackjack faster", and it was slow twice
+ * over. This hold used to be dead time in the literal sense: tick() returned
+ * without doing anything until it expired and only THEN sent the settlements,
+ * so a winner watched "Paying out" for eight seconds, and their balance moved
+ * at the ninth — at the same moment the next round dealt and the result they
+ * were waiting to see was cleared off the felt.
+ *
+ * The round is settled on the FIRST payout tick now (see BlackjackTable's
+ * payout branch), which leaves this as what it always read as: time to look at
+ * who won. Four seconds covers the 2,600ms result flash with room to spare, and
+ * it is the gap between two hands rather than a wait for anything to happen.
+ */
+export const PAYOUT_DURATION_MS = 4000;
 export const DEALER_STEP_DELAY_MS = 900;
 export const SEAT_PRESENCE_STALE_MS = 2 * 60 * 1000; // 2 minutes
 
