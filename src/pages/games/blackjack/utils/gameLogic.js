@@ -695,6 +695,47 @@ export function stakeForSeat(seat) {
   return hands + (sb.perfectPairs || 0) + (sb.twentyOnePlusThree || 0) + (sb.insurance || 0);
 }
 
+/**
+ * What this seat still stands to LOSE if everything live goes against it.
+ *
+ * ── WHY THIS IS NOT JUST `hand.bet` ─────────────────────────────────────────
+ *
+ * Reported: "people are able to double down and go into debt."
+ *
+ * Blackjack here settles ONCE, at the end of the round — placing a bet writes
+ * no coins, and `coins` therefore still holds the player's whole balance while
+ * their stake is on the felt. So the affordability check on Double read
+ * `coins < hand.bet`, compared the doubling cost against a balance that had not
+ * yet paid for the FIRST half, and let somebody with 25,000 stake 50,000.
+ * Losing that is a settlement for more than they have.
+ *
+ * Everything at risk has to be counted: both halves of a split, all three side
+ * bets, and the hand being acted on. stakeForSeat already sums exactly that.
+ *
+ * A BUSTED HAND IS TAKEN OUT AGAIN, because a bust settles the instant it
+ * happens — see bustLossForSeat and isValidBustSettlement. Its stake has
+ * already left `coins`, so counting it here would charge the player twice and
+ * refuse a double they can comfortably afford.
+ */
+export function outstandingStake(seat) {
+  return Math.max(0, stakeForSeat(seat) - bustLossForSeat(seat));
+}
+
+/**
+ * Whether `coins` covers what is already at risk plus `extra` more.
+ *
+ * One function for the five places that ask — the Double, Split and Insurance
+ * transactions, and the two buttons that offer them. They had three different
+ * wrong answers between them, and the button and the transaction MUST agree: a
+ * Double that is lit but refused does nothing and says nothing, which is the
+ * worse half of the same bug.
+ */
+export function canAfford(seat, coins, extra = 0) {
+  const have = Number(coins);
+  if (!Number.isFinite(have)) return false;
+  return have >= outstandingStake(seat) + Math.max(0, Number(extra) || 0);
+}
+
 export function settleRound(table) {
   const dealerCards = table.dealer.cards;
   const dealerBJ = isBlackjack(dealerCards);

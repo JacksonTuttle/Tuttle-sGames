@@ -47,9 +47,21 @@ export const POINT_ODDS = {
 };
 // Place-bet payouts (standard crapless-table odds — below true odds, same
 // house-edge shape as every other payout on this table).
+//
+// 2 AND 12 PAY 11:2, AND THEY USED TO SAY 11:5. Reported as "I believe the
+// craps payouts are wrong", and they were: 11:5 is 2.2 against true odds of
+// 6:1, which is a 54.3% house edge on that one bet. Every other number on this
+// table sits between 1.52% and 7.14%. At the correct 11:2 the 2 and the 12 come
+// out at 7.14%, which is the published crapless figure and the dearest bet on
+// the layout — as it should be, since they are the hardest numbers to roll.
+//
+// The engine test could not catch it: it reads the ratio out of THIS TABLE and
+// checks the payout matches, so it proves the arithmetic and says nothing about
+// whether the odds are right. crapsHouseEdge.test.js derives the edge from the
+// 36 dice combinations instead, which is a statement this constant cannot move.
 export const PLACE_ODDS = {
-  2: [11, 5], 3: [11, 4], 4: [9, 5], 5: [7, 5], 6: [7, 6],
-  8: [7, 6], 9: [7, 5], 10: [9, 5], 11: [11, 4], 12: [11, 5],
+  2: [11, 2], 3: [11, 4], 4: [9, 5], 5: [7, 5], 6: [7, 6],
+  8: [7, 6], 9: [7, 5], 10: [9, 5], 11: [11, 4], 12: [11, 2],
 };
 export const HARDWAY_ODDS = { 4: [7, 1], 6: [9, 1], 8: [9, 1], 10: [7, 1] };
 // Field: 5/6/7/8 lose (absent from this table); 2 and 12 pay extra.

@@ -21,7 +21,7 @@ import {
   createInitialTable, dealRound, applyPlayerAction, advanceAfterAction,
   runDealerTurn, startBettingPhase, sitDown, standUp, placeBet, handValue,
   placeInsurance, insuranceStake, resolveInsurancePhase, joinQueue, leaveQueue, sweepStaleSeats,
-  bustLossForSeat, stakeForSeat, chipPiles, BET_DENOMINATIONS, NUM_SEATS,
+  bustLossForSeat, stakeForSeat, canAfford, chipPiles, BET_DENOMINATIONS, NUM_SEATS,
 } from './utils/gameLogic';
 import '../golf/css/Golf.css';
 import './css/Blackjack.css';
@@ -427,7 +427,7 @@ export default function BlackjackTable() {
           const userSnap = await tx.get(userRef);
           const coins = userSnap.exists() && typeof userSnap.data().coins === 'number' ? userSnap.data().coins : STARTING_COINS;
           const cost = insuranceStake(t.seats[seatIndex].bet);
-          if (coins < cost) return;
+          if (!canAfford(t.seats[seatIndex], coins, cost)) return;
         }
         tx.set(TABLE_REF, placeInsurance(t, seatIndex, takeInsurance));
       });
@@ -450,7 +450,8 @@ export default function BlackjackTable() {
           const userSnap = await tx.get(userRef);
           const coins = userSnap.exists() && typeof userSnap.data().coins === 'number' ? userSnap.data().coins : STARTING_COINS;
           const hand = t.seats[seatIndex].hands[t.activeHand];
-          if (coins < hand.bet) return;
+          // Against everything at risk, not this hand alone — see outstandingStake.
+          if (!canAfford(t.seats[seatIndex], coins, hand.bet)) return;
         }
 
         tx.set(TABLE_REF, applyPlayerAction(t, seatIndex, action, myUid));
@@ -630,7 +631,7 @@ export default function BlackjackTable() {
   const canDouble = !!myHand && myHand.cards.length === 2 && !myHand.fromSplit;
   const canSplit = !!myHand && myHand.cards.length === 2 && !myHand.fromSplit
     && mySeat.hands.length === 1 && myHand.cards[0].value === myHand.cards[1].value;
-  const canAffordExtra = mySeat && myHand ? coinsData.coins >= myHand.bet : false;
+  const canAffordExtra = !!mySeat && !!myHand && canAfford(mySeat, coinsData.coins, myHand.bet);
 
   const dealerValue = table.dealer.cards.every(c => c.faceUp) ? handValue(table.dealer.cards).value : null;
 
@@ -874,7 +875,7 @@ export default function BlackjackTable() {
           <div className="bj-countdown">Insurance closes in {secondsLeft(table.insuranceEndsAt)}s</div>
           <div className="bj-info">Dealer shows an Ace. Insurance costs {insuranceCost} and pays 2:1 if the dealer has Blackjack.</div>
           <div className="bj-action-row">
-            <button className="golf-btn primary" onClick={() => handleInsurance(true)} disabled={coinsData.coins < insuranceCost}>
+            <button className="golf-btn primary" onClick={() => handleInsurance(true)} disabled={!mySeat || !canAfford(mySeat, coinsData.coins, insuranceCost)}>
               Take Insurance ({insuranceCost})
             </button>
             <button className="golf-btn" onClick={() => handleInsurance(false)}>No Insurance</button>
