@@ -13,12 +13,15 @@
 import { settleGamblingRound } from '../economy/gamblingLedger';
 import { reportSlotsSpin } from '../daily/challengeHooks';
 
+/** Applies one spin's net coin change. Resolves to whether the coins actually
+ *  moved — a refusal is reported by settleGamblingRound and returned here so
+ *  the machine can say so instead of quietly paying nothing. */
 export async function settleSlotsSpin(uid, delta) {
-  if (!uid || !delta) return;
+  if (!uid || !delta) return true;   // nothing to move is not a failure
   // A settled round is a played round, win or lose — challenges count
   // rounds, not outcomes.
   reportSlotsSpin(uid);
   // The daily ledger rides along with the payout — see
   // gamblingLedger.js for why a per-write bound was not enough.
-  await settleGamblingRound(uid, delta, 'slotsLastSpinAt');
+  return settleGamblingRound(uid, delta, 'slotsLastSpinAt');
 }

@@ -544,12 +544,38 @@ export function spinReelsForcedJackpot(count) {
   return { stops, grid };
 }
 
-/** Buy Coin Bonus: pay 26× the bet for a spin guaranteed to show 3+ coins.
- *  The average pick-em (incl. the AGAIN chain and the rare 50× coin) pays
- *  ≈21× bet, so the price has to sit above that — otherwise buying the bonus
- *  on repeat is strictly +EV and becomes a coin printer. Was 20× before the
- *  50× coin existed, when the average was ≈17×. */
+/**
+ * Buy Coin Bonus: pay 21× the bet for a spin guaranteed to show 3+ coins.
+ *
+ * THE PRICE MUST SIT ABOVE WHAT THE FEATURE PAYS, or buying it on repeat is
+ * strictly +EV and the button is a coin printer. What it pays is
+ * PICK_EM_EXPECTED_MULT below — 17.19× — so 21 is a 22% margin, in line with
+ * BONUS_BUY_MULT's.
+ *
+ * THIS COMMENT USED TO SAY 26×, on a constant that is 21, and claimed the
+ * feature averaged ≈21× bet against a measured 17.19×. Both numbers were
+ * wrong in the same direction, which is the dangerous one: read at face value
+ * they say the price is barely above the payout when it is comfortably above,
+ * and the obvious "fix" would have been to put the price up on a feature that
+ * is priced correctly. That is why the figure is now derived from the game's
+ * own constants and pinned by a test instead of written down by hand.
+ */
 export const COIN_BUY_MULT = 21;
+
+/**
+ * What one Coin Bonus is worth, in bets — closed form, from the constants
+ * above, so it cannot drift away from the feature it describes.
+ *
+ *   1.5      rounds, because exactly one of the 9 prizes is AGAIN and 3 are
+ *            picked, so a round retriggers 1 time in 3: 1/(1 - 1/3)
+ *   × 8/3    coin prizes picked per round: 3 picks × 8 of 9 slots paying
+ *   × E[m]   what a coin is worth: the 2% chance of the 50× one, and the
+ *            BONUS_MULTS table the other 98% of the time
+ */
+export const PICK_EM_EXPECTED_MULT =
+  1.5 * (8 / 3) * ((1 - BONUS_JACKPOT_CHANCE)
+    * (BONUS_MULTS.reduce((a, b) => a + b, 0) / BONUS_MULTS.length)
+    + BONUS_JACKPOT_CHANCE * BONUS_JACKPOT_MULT);
 
 /** A Buy Coin Bonus spin — same forcing trick with coins. In the rare case
  *  the natural grid also has 3+ turtles, free spins take priority and the

@@ -14,13 +14,15 @@
 import { settleGamblingRound } from '../economy/gamblingLedger';
 import { reportCrapsRoll } from '../daily/challengeHooks';
 
-/** Applies one roll's net coin change (positive or negative) to the user's balance. */
+/** Applies one roll's net coin change (positive or negative) to the user's
+ *  balance. Resolves to whether the coins actually moved — see
+ *  settleGamblingRound, which reports a refusal rather than swallowing it. */
 export async function settleCrapsRoll(uid, delta) {
-  if (!uid || !delta) return;
+  if (!uid || !delta) return true;   // nothing to move is not a failure
   // A settled round is a played round, win or lose — challenges count
   // rounds, not outcomes.
   reportCrapsRoll(uid);
   // The daily ledger rides along with the payout — see
   // gamblingLedger.js for why a per-write bound was not enough.
-  await settleGamblingRound(uid, delta, 'crapsLastRollAt');
+  return settleGamblingRound(uid, delta, 'crapsLastRollAt');
 }

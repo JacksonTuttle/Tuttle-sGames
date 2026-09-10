@@ -27,6 +27,7 @@
  */
 import { doc, getDoc, updateDoc, increment, serverTimestamp } from 'firebase/firestore';
 import { db } from '../../firebase';
+import { logClientError } from '../errorLog';
 
 /** Mirrors dailyGamblingCap() in firestore.rules. 40x the whole rest of the
  *  game's daily earn cap — no honest session comes near it. */
@@ -45,6 +46,49 @@ export function gambDayNumber(now = new Date()) {
 }
 
 /**
+ * A payout that could not be written, said out loud.
+ *
+ * ── WHY THIS FUNCTION EXISTS ────────────────────────────────────────────────
+ *
+ * The catch below used to hold one comment — "best-effort, the round just
+ * isn't recorded" — and that is exactly what it did: a refused settlement left
+ * no trace. No log line, nothing on screen, nothing in the coin ledger.
+ * The player watched the machine say +400 and their balance not move, and
+ * there was no way — from the app, from an admin panel, or from the source —
+ * to find out why, because "why" was never written down.
+ *
+ * This is the same hole settleSlotsJackpotWin already closed for the jackpot
+ * ("a jackpot that could not be paid is exactly what must not be swallowed"),
+ * left open on the path that every ordinary spin, roll and wheel goes through.
+ *
+ * ── THE MESSAGE IS DELIBERATELY THE SAME EVERY TIME ─────────────────────────
+ *
+ * errorLog throttles on a fingerprint of the message, so one line lands per
+ * ten minutes per distinct message. Putting the delta or the running net in
+ * here would make every refused spin a NEW fingerprint — thousands of
+ * documents from a player on a broken connection, which is the flood the
+ * logger's own header calls worse than having no logger at all. So the
+ * numbers are turned into a CAUSE and the cause goes in the message.
+ *
+ * The cap is worth naming on its own because it is the one refusal that is
+ * working as designed: a player who has won DAILY_GAMBLING_CAP today stops
+ * being paid for the rest of the UTC day while their LOSSES still apply,
+ * which from the machine looks exactly like the payout being broken.
+ */
+function reportRefusedSettlement(atField, delta, priorNet, error) {
+  // 'slotsLastSpinAt' -> 'slots', 'crapsLastRollAt' -> 'craps'. The field is
+  // the only thing here that knows which game asked.
+  const game = String(atField).replace(/Last.*$/, '');
+  const capped = priorNet !== null && priorNet + delta > DAILY_GAMBLING_CAP;
+  logClientError({
+    error: new Error(`${game} payout refused`
+      + (capped ? ' (daily gambling ledger at its cap)' : '')
+      + `: ${error?.message || error}`),
+    where: 'casino-payout',
+  });
+}
+
+/**
  * Settle one round: the net coin delta, the game's own rate-limit stamp, and
  * the day's ledger, in a single write.
  *
@@ -54,17 +98,29 @@ export function gambDayNumber(now = new Date()) {
  * from clobbering each other. The one retry covers the narrow case where the
  * day turned over — or another write landed — between the read and the write;
  * without it, that spin's payout would simply be lost.
+ *
+ * Returns whether the coins actually moved, so a caller can tell the player
+ * rather than leaving them to notice. It never throws: these are called from
+ * click handlers and animation callbacks that do not await, and an unguarded
+ * rejection on a payout path is how the jackpot used to go missing.
  */
 export async function settleGamblingRound(uid, delta, atField) {
-  if (!uid || !delta) return;
+  if (!uid || !delta) return true;   // nothing to move is not a failure
   const ref = doc(db, 'users', uid);
+  // What the last read saw of today's net, kept for the report. A refusal is
+  // worth far more with the number that most likely caused it; null means the
+  // read itself failed, which is why the report says "unknown" rather than
+  // guessing the cap was clear.
+  let priorNet = null;
 
   const attempt = async () => {
     const today = gambDayNumber();
     let sameDay = false;
     try {
       const snap = await getDoc(ref);
-      sameDay = snap.exists() && snap.data().gambDay === today;
+      const data = snap.exists() ? snap.data() : null;
+      sameDay = data?.gambDay === today;
+      priorNet = sameDay ? (data.gambNet || 0) : 0;
     } catch { /* unread — treat as a fresh day and write the net absolutely */ }
     await updateDoc(ref, {
       coins: increment(delta),
@@ -76,7 +132,14 @@ export async function settleGamblingRound(uid, delta, atField) {
 
   try {
     await attempt();
+    return true;
   } catch {
-    try { await attempt(); } catch { /* best-effort — the round just isn't recorded */ }
+    try {
+      await attempt();
+      return true;
+    } catch (e) {
+      reportRefusedSettlement(atField, delta, priorNet, e);
+      return false;
+    }
   }
 }
