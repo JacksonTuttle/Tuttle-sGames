@@ -38,6 +38,15 @@ vi.mock('firebase/firestore', () => ({
     exists: () => ref.col === 'users',
     data: () => (ref.col === 'users' ? h.user : {}),
   }),
+  // payoutWaitFor reads the cooldown stamp FROM THE SERVER, because `getDoc`
+  // may answer out of the phone's cached copy and a stale stamp waves a claim
+  // through into a refusal. Left off this mock it is simply undefined, the
+  // read throws, payoutWaitFor's catch returns 0, and every case in this file
+  // about a cooldown holding passes for having no cooldown at all.
+  getDocFromServer: async (ref) => ({
+    exists: () => ref.col === 'users',
+    data: () => (ref.col === 'users' ? h.user : {}),
+  }),
   setDoc: vi.fn(),
   updateDoc: async (ref, patch) => { h.writes.push({ ref: `${ref.col}/${ref.id}`, patch, via: 'direct' }); },
   onSnapshot: vi.fn(),

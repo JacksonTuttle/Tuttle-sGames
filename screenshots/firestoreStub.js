@@ -111,6 +111,11 @@ export const onSnapshot = (ref, next) => {
   return () => {};
 };
 export const getDoc = (ref) => Promise.resolve(snapFor(ref?._path || ''));
+// The same answer. Real code reaches for this where a cached read would be
+// wrong — the turtle's payout cooldown, which must not be waved through by a
+// stale local copy — and there is no cache here to be stale, but a missing
+// export fails the whole e2e build rather than just that screen.
+export const getDocFromServer = getDoc;
 export const getDocs = () => Promise.resolve(emptyQuerySnap());
 
 // Writes go nowhere. The harness photographs screens; it never changes one.

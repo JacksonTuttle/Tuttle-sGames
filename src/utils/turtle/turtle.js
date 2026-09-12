@@ -31,13 +31,15 @@
  * the single most important line in the whole feature.
  */
 import {
-  doc, deleteDoc, getDoc, setDoc, updateDoc, onSnapshot, serverTimestamp, increment,
+  doc, deleteDoc, getDoc, getDocFromServer, setDoc, updateDoc, onSnapshot,
+  serverTimestamp, increment,
   collection, query, where, limit, getDocs, addDoc, arrayUnion, writeBatch,
 } from 'firebase/firestore';
 import { db } from '../../firebase';
+import { GEAR_TIERS, MAX_NAME_LEN, validateTurtleName } from './turtleLooks';
 import { isGuest } from '../social/guest';
 import { logCoins } from '../economy/coinLog';
-import { rollChest, tokensAvailable, hasCosmetic, RARE_COSMETICS } from './turtleRewards';
+import { rollChest, tokensAvailable, hasCosmetic } from './turtleRewards';
 import { spinBlockedReason, rushedQuestMs } from './turtleSpin';
 import { artifactBlockedReason, stampField, artifactById } from './turtleArtifacts';
 import {
@@ -1065,10 +1067,17 @@ export function payoutWaitMs(stampAt, stamp, now = Date.now()) {
   return Math.max(0, (prev + cooldownFor(stamp) + CLAIM_MARGIN_MS) - now);
 }
 
-/** The same question against the live user document. */
+/**
+ * The same question against the live user document, FROM THE SERVER rather
+ * than the cache. `getDoc` may answer out of the local copy, which on a phone
+ * shut in a pocket since the last claim can be hours stale — so it would
+ * report a cooldown clear that the server knows is not, wave the claim
+ * through, and leave the rule to refuse the payout instead. This function
+ * exists to STOP that; a cached read makes it advice.
+ */
 export async function payoutWaitFor(uid, stamp, now = Date.now()) {
   try {
-    const snap = await getDoc(doc(db, 'users', uid));
+    const snap = await getDocFromServer(doc(db, 'users', uid));
     return payoutWaitMs(snap.exists() ? snap.data()[stamp] : null, stamp, now);
   } catch {
     // A read that failed is not a reason to refuse a claim. The worst case is
@@ -1088,102 +1097,22 @@ export function bankWaitReason(waitMs) {
 }
 
 // ── LOOKS ───────────────────────────────────────────────────────────────────
+// The colours, patterns, gear stages and name rules live in turtleLooks.js —
+// see its header for why they were moved out rather than this file's ceiling
+// being raised a second time. Re-exported here so no call site had to change.
+export {
+  SHELL_COLORS, PATTERNS, colorById, ALL_COLORS, ALL_PATTERNS,
+  GEAR_TIERS, MAX_NAME_LEN, validateTurtleName,
+} from './turtleLooks';
 
-/** Shell colours, free from the start. Cosmetics bought in the shop come
- *  later; these are so a new turtle already looks like YOUR turtle. */
-export const SHELL_COLORS = [
-  { id: 'moss',    name: 'Moss',    shell: '#4b7f52', skin: '#7fae6b' },
-  { id: 'ocean',   name: 'Ocean',   shell: '#2f6f8f', skin: '#6fa8bf' },
-  { id: 'sand',    name: 'Sand',    shell: '#b08d57', skin: '#d8c295' },
-  { id: 'sunset',  name: 'Sunset',  shell: '#b5563f', skin: '#e08b64' },
-  { id: 'violet',  name: 'Violet',  shell: '#6a4a8f', skin: '#a486c4' },
-  { id: 'midnight',name: 'Midnight',shell: '#2f3646', skin: '#5d6b83' },
-];
-
-export const PATTERNS = [
-  { id: 'plates', name: 'Plates' },
-  { id: 'rings',  name: 'Rings' },
-  { id: 'spots',  name: 'Spots' },
-  { id: 'stripe', name: 'Stripe' },
-];
-
-/**
- * A shell colour by id, FREE ONES AND FOUND ONES.
- *
- * It used to look in SHELL_COLORS only — the six a turtle hatches with — and
- * fall through to `SHELL_COLORS[0]` for anything else. Every colour a chest can
- * hand out is in RARE_COSMETICS, not in that list, so all six of them came back
- * as Moss.
- *
- * WHAT THAT LOOKED LIKE FROM THE OUTSIDE is the part worth writing down,
- * because nothing about it read as broken. The chest opened, the wardrobe
- * unlocked the swatch, the swatch painted itself the right colour (it reads
- * RARE_COSMETICS directly), the rules allowed the write and the write landed.
- * Then the turtle was green. A player reported it as some of the colours not
- * working, and it is very likely the other half of "it says I got the chest but
- * I got nothing" — the chest was real and the reward was invisible.
- *
- * The fallback stays, because an unknown id has to draw SOMETHING, but it is
- * now only reachable by an id that is in neither list.
- */
-export const colorById = (id) =>
-  SHELL_COLORS.find(c => c.id === id)
-  || RARE_COSMETICS.find(c => c.kind === 'color' && c.id === id)
-  || SHELL_COLORS[0];
-
-/** Every colour that can be worn, free and found — which is what a test that
- *  asks "does each of these actually draw as itself" has to iterate. */
-export const ALL_COLORS = () => [
-  ...SHELL_COLORS,
-  ...RARE_COSMETICS.filter(c => c.kind === 'color'),
-];
-
-/** Every pattern that can be worn, same reasoning. */
-export const ALL_PATTERNS = () => [
-  ...PATTERNS,
-  ...RARE_COSMETICS.filter(c => c.kind === 'pattern'),
-];
-
-/**
- * HOW GEARED-UP HE LOOKS, from the sum of all four ranks (4 at the start, 40
- * at the top).
- *
- * Straight off the banner, which shows the turtle in five stages picking up a
- * hat, then goggles, then armour and a pack, then a jetpack. That progression
- * is the best idea in the artwork and it was missing from the game: ten ranks
- * across four tracks is a lot of coins to spend on numbers that only ever move
- * on a progress bar. Now the thing you are upgrading looks upgraded.
- *
- * Driven by the TOTAL rather than by any one track on purpose — it should read
- * as "this turtle has been invested in", not as a badge for whichever track
- * somebody happened to buy first.
- */
-export const GEAR_TIERS = [
-  { at: 4,  id: 'plain',   name: 'Fresh out of the egg' },
-  { at: 9,  id: 'hat',     name: 'Explorer' },
-  { at: 17, id: 'goggles', name: 'Pathfinder' },
-  { at: 25, id: 'pack',    name: 'Expedition' },
-  { at: 33, id: 'jet',     name: 'Legendary' },
-];
-
+// gearTier stays: it needs `ranks`, and turtleLooks importing this file back
+// would make the pair circular.
 export function gearTier(t) {
   const r = ranks(t);
   const total = r.fortune + r.speed + r.shell + r.satchel;
   let out = GEAR_TIERS[0];
   for (const g of GEAR_TIERS) if (total >= g.at) out = g;
   return { ...out, total };
-}
-
-export const MAX_NAME_LEN = 16;
-
-/** A turtle's name is shown to other players once battles arrive, so it is
- *  held to the same shape as everything else players can type. */
-export function validateTurtleName(raw) {
-  const name = String(raw || '').trim();
-  if (!name) return 'Give him a name';
-  if (name.length > MAX_NAME_LEN) return `${MAX_NAME_LEN} characters at most`;
-  if (!/^[a-zA-Z0-9 '-]+$/.test(name)) return 'Letters, numbers, spaces and hyphens only';
-  return null;
 }
 
 // ── FIRESTORE ───────────────────────────────────────────────────────────────
@@ -1237,27 +1166,38 @@ export async function customizeTurtle(uid, turtle, { name, color, pattern }) {
 /**
  * Empty the satchel into your balance.
  *
- * TWO WRITES, AND THE ORDER MATTERS. The turtle doc is stamped first; the
- * coins move second. If the second fails the player has lost that trickle,
- * which is the safe direction — the other order would pay out and then leave
- * the satchel full, and a player who noticed could tap it forever.
+ * THE STAMP IS `ttAt`. It was `ttCollectAt`, and the satchel therefore never
+ * paid: the rules dispatch a user-doc write by its exact changed-field set,
+ * `hasOnly(['coins', 'ttAt'])` is the satchel's only clause, and a write
+ * carrying `coins` + `ttCollectAt` matches nothing — nor the plain-profile-edit
+ * fallback, which refuses anything touching protectedUserFields() and `coins`
+ * is first on that list. The satchel emptied anyway, because the turtle-doc
+ * half is its own clause and that one was fine. Tap, reset, no coins. The
+ * rules test wrote `ttAt` — the rule's spelling — so it passed against a
+ * client that has never sent that field. See turtleFieldNames.test.js.
+ *
+ * AND BOTH HALVES ARE ONE BATCH. Stamped first and paid second used to be
+ * called the safe direction, and it is — it is also a payout that can vanish.
+ * All-or-nothing means a refusal costs a retry with the satchel still full.
  */
 export async function collectSatchel(uid, turtle) {
   if (isGuest()) throw new Error('Create an account to raise a turtle');
   const since = tsMillis(turtle?.collectedAt);
   const amount = pendingCoins(turtle, since);
   if (amount <= 0) return 0;
+  const batch = writeBatch(db);
   // `lifetime` rides along on the turtle write rather than getting one of its
   // own. It is what the milestones are measured against, so it has to move
   // exactly when the coins do — a separate write could fail on its own and
   // leave a player's landmarks permanently behind their earnings.
-  await updateDoc(turtleRef(uid), {
+  batch.update(turtleRef(uid), {
     collectedAt: serverTimestamp(), lifetime: increment(amount),
   });
-  await updateDoc(doc(db, 'users', uid), {
+  batch.update(doc(db, 'users', uid), {
     coins: increment(amount),
-    ttCollectAt: serverTimestamp(),
+    ttAt: serverTimestamp(),
   });
+  await batch.commit();
   logCoins({ uid, source: 'turtleIdle', amount, detail: `${turtle.name} brought back a satchel` });
   return amount;
 }
@@ -1339,27 +1279,60 @@ export async function markAttempt(uid, turtle) {
  *
  * `misses` is how many locks were fumbled; null means the attempt was
  * abandoned or lost outright, which pays nothing.
+ *
+ * ── A CHARM ON THE TURTLE BRICKED THE WHOLE RESCUE ──────────────────────────
+ *
+ * "I did the lock thing which was 6 times, which I would have got 990,000
+ * coins. It said not enough permission. I go out and go back in and it says
+ * the rescue was already spent. I never received the coins."
+ *
+ * This write goes through isTurtleQuestEnd, which ends with
+ * `request.resource.data.get('charms', null) == null` — a quest may not end
+ * with a charm still hung on it. claimQuest sends `charms: null` for that
+ * reason; this did not, so a player who hung a Trailmarker or a Banner and was
+ * then captured had the write that ends the rescue refused.
+ *
+ * And it STAYED refused. markAttempt had already written `tried: true`, so the
+ * screen showed "the rescue was already spent" — whose one button calls this
+ * with `misses: null`, sending the same shape and being refused the same way.
+ * The turtle could never come home and never be sent out again: not a lost
+ * payout, a bricked save. A Shellward Charm turns a capture into an ordinary
+ * homecoming, so the charm most people carry never reaches this path, which is
+ * why it took this long to surface.
+ *
+ * THE QUEST IS ALSO CLEARED IN THE SAME WRITE THAT PAYS. claimQuest was
+ * batched after the same report about a quest haul; its sibling was left
+ * behind, and that is the half the charm bug then landed on.
  */
 export async function resolveEscape(uid, turtle, misses) {
   const tier = tierById(turtle?.quest?.tier);
   if (!tier) throw new Error('He is not out');
   const freed = misses !== null && misses < ESCAPE_LIVES;
   const coins = freed ? escapeReward(tier, turtle, misses) : 0;
-  await updateDoc(turtleRef(uid), {
+  const batch = writeBatch(db);
+  batch.update(turtleRef(uid), {
     quest: null, collectedAt: serverTimestamp(), lifetime: increment(coins),
     // A rescue is still a homecoming. Counting it here as well as in
     // claimQuest is what stops a captured turtle being a voyage that never
     // happened — these are the only two ways a quest ever ends.
     voyages: increment(1),
+    // Win or lose. A capture IS that quest ending, so the charm hung on it is
+    // spent by it — see the header.
+    charms: null,
   });
   if (coins > 0) {
     // Same split as the haul, and for the same reason: a grand rescue is worth
     // twice the biggest haul in the game, and the ordinary escape ceiling is
     // one a forger reaches every six hours.
-    await updateDoc(doc(db, 'users', uid), {
+    batch.update(doc(db, 'users', uid), {
       coins: increment(coins),
       ...(tier.grand ? { ttGrandAt: serverTimestamp() } : { ttEscapeAt: serverTimestamp() }),
     });
+  }
+  await batch.commit();
+  // AFTER the commit, so the log only ever records coins that moved — a line
+  // for a payment that never landed fails the tracker's balance audit.
+  if (coins > 0) {
     logCoins({
       uid, source: 'turtleEscape', amount: coins,
       detail: `Freed from the ${tier.name}${misses === 0 ? ' — clean escape' : ''}`,
@@ -1713,15 +1686,17 @@ export async function upgradeTrack(uid, turtle, trackId, useToken = false) {
   const coins = snap.exists() && typeof snap.data().coins === 'number' ? snap.data().coins : 0;
   if (coins < cost) throw new Error('Not enough coins');
 
-  // Coins first here, and deliberately the opposite way round from the payouts
-  // above: every one of these pairs is written so that a failure between them
-  // costs the PLAYER's side nothing they had, rather than handing out something
-  // they did not pay for.
-  await updateDoc(doc(db, 'users', uid), {
+  // ONE BATCH, so there is no "between them" to lose anything in. This was
+  // coins first, under a comment saying that order costs the player nothing
+  // they had — which for a PURCHASE is backwards: paying and then failing is
+  // exactly losing what they had and buying nothing with it.
+  const batch = writeBatch(db);
+  batch.update(doc(db, 'users', uid), {
     coins: increment(-cost),
     ttUpgradeAt: serverTimestamp(),
   });
-  await updateDoc(turtleRef(uid), { [trackId]: rank + 1 });
+  batch.update(turtleRef(uid), { [trackId]: rank + 1 });
+  await batch.commit();
   logCoins({
     uid, source: 'turtleUpgrade', amount: -cost, stake: cost,
     detail: `${TRACKS.find(t => t.id === trackId)?.name} to rank ${rank + 1}`,
