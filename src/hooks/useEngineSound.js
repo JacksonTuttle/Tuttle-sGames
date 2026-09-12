@@ -31,7 +31,7 @@
  * twice, unmount stops once.
  */
 import { useEffect } from 'react';
-import { startEngineSound, stopEngineSound } from '../utils/sound';
+import { startEngineSound, stopEngineSound } from '../utils/engineSound';
 
 /**
  * @param {boolean} racing — true exactly while the player's car is under way.

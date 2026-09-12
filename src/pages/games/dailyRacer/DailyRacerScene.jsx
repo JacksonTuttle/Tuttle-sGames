@@ -15,7 +15,7 @@ import * as THREE from 'three';
 import { TRACK_WIDTH, WALL_GAP } from './utils/tracks';
 import { themeForTrack } from './utils/themes';
 import { stepCar, MAX_SPEED } from './utils/physics';
-import { setEngineSpeed } from '../../../utils/sound';
+import { setEngineSpeed } from '../../../utils/engineSound';
 import { ghostPoseAt } from './utils/ghostPath';
 import { ROAD_Y, STAND_LENGTH } from './scene/constants';
 import { RoadMesh, WallMeshes, EdgeLines, CentreDashes, TrackMarkers, FinishAheadSign } from './scene/trackGeometry';
@@ -379,7 +379,8 @@ function ChaseRig({ rsRef, onPhaseEvent, crashInfoRef }) {
     // The engine note follows the car. Started by the game shell when the
     // lights go out and stopped when the screen unmounts — this only has to
     // keep it in step, and it is a no-op until then.
-    setEngineSpeed(Math.abs(rs.car.speed) / MAX_SPEED);
+    // And the wheel, for the tyres — see tyreSqueal.js.
+    setEngineSpeed(Math.abs(rs.car.speed) / MAX_SPEED, rs.steer);
     if ((rs.wallHits || 0) > wallsBefore) onPhaseEvent?.({ type: 'wall' });
 
     if ((rs.crashCount || 0) > lastCrashCountRef.current) {

@@ -12,8 +12,8 @@ import { fetchEquipped } from '../../../utils/economy/shop';
 import { recordGrandPrixResult } from '../../../utils/grandPrix';
 import {
   playRaceBeep, playRaceGo, playBJWinSound, playGolfWallSound, playGoingOutSound,
-  setEngineSpeed,
 } from '../../../utils/sound';
+import { setEngineSpeed } from '../../../utils/engineSound';
 import { TRACKS } from '../dailyRacer/utils/tracks';
 import { useRacerJoystick } from '../../../hooks/useRacerJoystick';
 import { useEngineSound } from '../../../hooks/useEngineSound';
@@ -258,7 +258,8 @@ export default function GrandPrixAIGame() {
     // THE ENGINE FOLLOWS THE CAR YOU ARE DRIVING, not the leader and not an
     // average — it is the only one whose throttle the player is holding, and a
     // note that rose when somebody else accelerated would read as broken.
-    setEngineSpeed(Math.abs(myRs.car.speed) / MAX_SPEED);
+    // And the wheel, for the tyres — see tyreSqueal.js.
+    setEngineSpeed(Math.abs(myRs.car.speed) / MAX_SPEED, myRs.steer);
     if ((myRs.wallHits || 0) > wallsBefore) playGolfWallSound();
     if (myRs.phase === 'finished' && !myRs._announcedFinish) {
       myRs._announcedFinish = true;

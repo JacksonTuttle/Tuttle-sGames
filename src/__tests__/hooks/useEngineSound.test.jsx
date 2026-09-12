@@ -22,7 +22,7 @@ const stopped = vi.fn();
 /** Resolves the pending startEngineSound, so the await can be stepped over. */
 let releaseStart;
 
-vi.mock('../../utils/sound', () => ({
+vi.mock('../../utils/engineSound', () => ({
   startEngineSound: vi.fn(() => {
     started();
     return new Promise((res) => { releaseStart = res; });

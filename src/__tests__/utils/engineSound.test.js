@@ -33,9 +33,15 @@ function fakeCtx() {
     setTargetAtTime: vi.fn(function (v) { owner.log.push([name, v]); this.value = v; }),
   });
   const mk = (kind) => {
-    const node = { kind, log: [], connect: vi.fn(() => node), start: vi.fn(), stop: vi.fn() };
+    // connect() returns its DESTINATION, as Web Audio's does — a fake that
+    // returned the source would chain `a.connect(b).connect(c)` as a→b, a→c
+    // and any assertion on the wiring would be describing a graph that does
+    // not exist in the browser.
+    const node = { kind, log: [], connect: vi.fn((to) => to), start: vi.fn(), stop: vi.fn() };
     if (kind === 'gain') node.gain = param('gain', node);
     else node.frequency = param('frequency', node);
+    // The tyre squeal runs through a bandpass, which has a Q as well.
+    if (kind === 'filter') node.Q = param('Q', node);
     made.push(node);
     return node;
   };
@@ -46,6 +52,7 @@ function fakeCtx() {
     resume: vi.fn(async () => {}),
     createGain: () => mk('gain'),
     createOscillator: () => mk('osc'),
+    createBiquadFilter: () => mk('filter'),
     _made: made,
   };
 }
@@ -63,7 +70,7 @@ beforeEach(async () => {
   }));
   ctx = fakeCtx();
   window.AudioContext = function () { return ctx; };
-  sound = await import('../../utils/sound');
+  sound = await import('../../utils/engineSound');
 });
 
 afterEach(() => {
@@ -72,19 +79,25 @@ afterEach(() => {
   vi.doUnmock('../../utils/preferences');
 });
 
-/** Every gain value the master gain node was asked for, in order. */
-const gainLog = () => ctx._made
-  .filter(n => n.kind === 'gain')
-  .flatMap(n => n.log.filter(([p]) => p === 'gain').map(([, v]) => v));
+/**
+ * Every gain value the MASTER gain node was asked for, in order.
+ *
+ * The master is the first gain node made. This used to flatten every gain
+ * node's log and only meant "the master" by accident — it was the only one
+ * setEngineSpeed ever wrote to. The tyre squeal has a gain of its own, written
+ * after the master's every frame, so `.at(-1)` on the flattened list became the
+ * squeal's level and two Sound-toggle cases failed for a wheel that was
+ * straight.
+ */
+const gainLog = () => ctx._made.filter(n => n.kind === 'gain')[0]
+  .log.filter(([p]) => p === 'gain').map(([, v]) => v);
 
 /** The pitch of the main (sawtooth) oscillator right now. */
 const pitch = () => ctx._made.filter(n => n.kind === 'osc')[0].frequency.value;
 
 /** The pitch of the second (square) oscillator right now. */
 const edge = () => ctx._made.filter(n => n.kind === 'osc')[1].frequency.value;
-/** The master gain node — the first gain made — and what it was asked for. */
-const masterLog = () => ctx._made.filter(n => n.kind === 'gain')[0]
-  .log.filter(([p]) => p === 'gain').map(([, v]) => v);
+const masterLog = gainLog;
 
 /** Feed the engine a full-throttle run, one frame at a time, and hand back the
  *  pitch after each frame. Real setEngineSpeed, real gearbox, fake speakers. */
@@ -97,6 +110,100 @@ function drive(steps = 300) {
   }
   return out;
 }
+
+/** The tyre squeal's own gain node — the one fed by the bandpass filter — and
+ *  the level it currently sits at. Found by wiring rather than by creation
+ *  order, so a reordering of startEngineSound cannot make this read the
+ *  engine's gain and pass for the wrong node. */
+const squealLevel = () => {
+  const filter = ctx._made.find(n => n.kind === 'filter');
+  const target = filter.connect.mock.calls[0][0];
+  return target.gain.value;
+};
+
+describe('THE TYRES SQUEAL IN THE CORNERS — the second request', () => {
+  it('are silent on the straight, however fast', async () => {
+    // The control. A squeal that played at speed regardless of the wheel is
+    // a second engine, and every case below would pass on it.
+    await sound.startEngineSound();
+    sound.setEngineSpeed(1, 0);
+    expect(squealLevel()).toBe(0);
+  });
+
+  it('are silent on a gentle corner', async () => {
+    await sound.startEngineSound();
+    sound.setEngineSpeed(0.5, 0.25);
+    expect(squealLevel(), 'a quarter turn at half speed squeals — that is '
+      + 'every corner on the track, and Sound gets switched off').toBe(0);
+  });
+
+  it('SCREECH ON A HARD CORNER AT SPEED', async () => {
+    await sound.startEngineSound();
+    sound.setEngineSpeed(0.9, 0.9);
+    expect(squealLevel()).toBeGreaterThan(0);
+  });
+
+  it('get louder the harder the corner', async () => {
+    await sound.startEngineSound();
+    sound.setEngineSpeed(0.75, 0.75);
+    const some = squealLevel();
+    sound.setEngineSpeed(1, 1);
+    expect(some).toBeGreaterThan(0);
+    expect(squealLevel()).toBeGreaterThan(some);
+  });
+
+  it('do not care which way the car turns', async () => {
+    await sound.startEngineSound();
+    sound.setEngineSpeed(0.9, -0.9);
+    const left = squealLevel();
+    sound.setEngineSpeed(0.9, 0.9);
+    expect(left).toBeGreaterThan(0);
+    expect(squealLevel()).toBeCloseTo(left, 9);
+  });
+
+  it('are NOT lifted with the engine on a shift', async () => {
+    // Tyres do not care what gear you are in. The squeal has its own gain so
+    // the upshift lift does not put a hiccup in the middle of a corner.
+    await sound.startEngineSound();
+    sound.setEngineSpeed(0.9, 0.9);
+    const before = squealLevel();
+    // Drive through a shift point while still cornering.
+    ctx.currentTime = 1;
+    sound.setEngineSpeed(0.95, 0.9);
+    expect(squealLevel()).toBeGreaterThanOrEqual(before * 0.99);
+  });
+
+  it('ARE WIRED STRAIGHT TO THE SPEAKERS, not under the engine gain', async () => {
+    // Read off the graph, because the level assertions above cannot see it:
+    // a squeal routed through the engine's gain would still report its own
+    // gain node at full level while being lifted on every shift and scaled
+    // by the throttle underneath.
+    await sound.startEngineSound();
+    const filter = ctx._made.find(n => n.kind === 'filter');
+    const squealGain = filter.connect.mock.calls[0][0];
+    expect(squealGain.connect.mock.calls[0][0],
+      'the tyres are chained under the engine gain').toBe(ctx.destination);
+  });
+
+  it('go quiet when Sound is switched off mid-corner', async () => {
+    await sound.startEngineSound();
+    ctx.currentTime = 1;
+    sound.setEngineSpeed(0.9, 0.9);
+    expect(squealLevel()).toBeGreaterThan(0);
+    enabled = false;
+    ctx.currentTime = 2;   // past the recheck interval
+    sound.setEngineSpeed(0.9, 0.9);
+    expect(squealLevel(), 'the tyres kept squealing with Sound off').toBe(0);
+  });
+
+  it('still run an engine for a caller that passes no steer', async () => {
+    // The hook and any older call site pass speed alone.
+    await sound.startEngineSound();
+    expect(() => sound.setEngineSpeed(0.5)).not.toThrow();
+    expect(squealLevel()).toBe(0);
+    expect(pitch()).toBeGreaterThan(0);
+  });
+});
 
 describe('the engine follows the car', () => {
   it('rises in pitch as the car pulls away', async () => {
@@ -229,7 +336,7 @@ describe('the Sound toggle reaches an engine that is already running', () => {
     }));
     ctx = fakeCtx();
     window.AudioContext = function () { return ctx; };
-    const s2 = await import('../../utils/sound');
+    const s2 = await import('../../utils/engineSound');
     await s2.startEngineSound();
     reads = 0;
     // A second of racing at 60fps, with the clock advancing as it really would.

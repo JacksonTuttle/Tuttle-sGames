@@ -1,0 +1,252 @@
+/**
+ * engineSound.js — the racing engine: gears, tyres, and the note in between.
+ *
+ * ── WHY IT IS NOT IN sound.js ───────────────────────────────────────────────
+ *
+ * sound.js is every one-shot in the app and is imported by twenty-three files,
+ * the home screen's click tick among them — so it is in the first load, and so
+ * was everything in it. The engine only ever runs on three racing screens, and
+ * once it grew a gearbox and a set of tyres the perf budget refused the build
+ * at 0.1kB over: every phone was downloading a gearbox to paint the menu. Same
+ * lesson as the loot-box opener reached through the daily challenges, and the
+ * same fix — put it where only the screens that use it can reach it.
+ *
+ * It borrows ensureCtx from sound.js so there is still exactly one audio
+ * context and one Sound-toggle gate in the app.
+ */
+import { ensureCtx } from './sound';
+import { getSoundEnabled } from './preferences';
+import { engineStep } from './engineGearbox';
+import { squealFor } from './tyreSqueal';
+
+/**
+ * ── THE ENGINE ──────────────────────────────────────────────────────────────
+ *
+ * A continuous note whose pitch follows the car's speed, started when the
+ * lights go out and stopped at the flag.
+ *
+ * Reported as "the background at times is boring… the attention span is hard to
+ * keep going", and this is the half of that which is not visual: a ninety-second
+ * race was SILENT except for three beeps at the start, a thump on the wall and a
+ * chime at the end. Nothing told you how fast you were going, nothing changed
+ * when you lifted, and silence is what a screen feels like when nothing is
+ * happening.
+ *
+ * ── WHY IT IS ONE OSCILLATOR PAIR AND NOT A SAMPLE ──────────────────────────
+ *
+ * This app ships no audio files at all — every sound in it is oscillators and
+ * gain envelopes, which is why it has no asset budget for sound and no loading
+ * to do. An engine is the one case where that is an advantage rather than a
+ * constraint: a looped sample has to be pitch-shifted to follow speed and
+ * betrays its loop point, while an oscillator simply IS the pitch you ask for.
+ *
+ * A sawtooth alone reads as a kazoo. The second one, mixed low, is the edge on
+ * the note — and it is DETUNED off the exact octave, which this comment claimed
+ * for a long time while the code sat at exactly 2x. Two oscillators an exact
+ * octave apart are harmonically locked: there is no beat between them at all,
+ * and what the ear gets is a buzz rather than combustion. A couple of percent
+ * out is enough, and it is the right couple of percent because the beat rate
+ * then climbs with the revs the way a real engine's roughness does.
+ *
+ * ── AND WHY THE GAIN NEVER JUMPS ────────────────────────────────────────────
+ *
+ * Every value is set with setTargetAtTime rather than assigned. A frame-by-frame
+ * assignment to `frequency.value` at 60fps is sixty discontinuities a second,
+ * which is heard as a rasp on top of the note — the exact artefact that makes
+ * browser-generated engines sound broken. The short time constant smooths them
+ * into one continuous sweep without adding audible lag.
+ */
+let engine = null;
+
+/**
+ * How far off the exact octave the second oscillator sits. See the header: at
+ * 2.000 the two are locked and the engine is a buzz.
+ */
+const OCTAVE_DETUNE = 2.02;
+
+/** Idle and redline, in Hz, for the sawtooth. The square follows it. */
+const IDLE_HZ = 55;
+const REV_RANGE_HZ = 175;
+
+/** How long the volume lifts off for on an upshift, in seconds. Long enough to
+ *  hear as a gearchange, short enough not to read as a stumble. */
+const SHIFT_LIFT_S = 0.09;
+
+/**
+ * The tyres. A sawtooth through a narrow bandpass reads as a screech; the
+ * bandpass is what stops it reading as a second engine an octave up. Pitch
+ * sits where real squeal does, and moves only a little — see tyreSqueal.js.
+ */
+const SQUEAL_LOW_HZ = 1100;
+const SQUEAL_RANGE_HZ = 500;
+/** Loud enough to hear over the engine at full lock, never louder than the
+ *  wall thump it must not bury. */
+const SQUEAL_GAIN = 0.028;
+
+/** Start the engine loop. Safe to call twice; the second call is a no-op. */
+export async function startEngineSound() {
+  if (engine) return;
+  const ctx = await ensureCtx();
+  if (!ctx) return;
+  // ensureCtx is async, so two callers in the same tick can both get here.
+  if (engine) return;
+
+  const gain = ctx.createGain();
+  gain.gain.value = 0;
+  gain.connect(ctx.destination);
+
+  const low = ctx.createOscillator();
+  low.type = 'sawtooth';
+  low.frequency.value = IDLE_HZ;
+  const lowGain = ctx.createGain();
+  lowGain.gain.value = 0.5;
+  low.connect(lowGain).connect(gain);
+
+  const hi = ctx.createOscillator();
+  hi.type = 'square';
+  hi.frequency.value = IDLE_HZ * OCTAVE_DETUNE;
+  const hiGain = ctx.createGain();
+  // Quiet. The square is the edge on the note, not the note.
+  hiGain.gain.value = 0.12;
+  hi.connect(hiGain).connect(gain);
+
+  // THE TYRES, on their own gain and NOT under the engine's. The engine's gain
+  // is lifted on a shift and killed by the Sound toggle; the squeal has to
+  // answer the toggle too (below) but must not dip with the throttle — tyres
+  // do not care what gear you are in.
+  const squeal = ctx.createOscillator();
+  squeal.type = 'sawtooth';
+  squeal.frequency.value = SQUEAL_LOW_HZ;
+  const squealFilter = ctx.createBiquadFilter();
+  squealFilter.type = 'bandpass';
+  squealFilter.frequency.value = SQUEAL_LOW_HZ;
+  squealFilter.Q.value = 6;
+  const squealGain = ctx.createGain();
+  squealGain.gain.value = 0;
+  squeal.connect(squealFilter).connect(squealGain).connect(ctx.destination);
+
+  low.start();
+  hi.start();
+  squeal.start();
+  // `allowed` mirrors the Settings toggle and is refreshed on a timer by
+  // setEngineSpeed; ensureCtx has just confirmed it, so it starts true.
+  // `gear` is the gearbox's memory — see engineGearbox.gearFor, which cannot
+  // answer without knowing where it came from. `liftUntil` is the moment the
+  // upshift's volume lift ends.
+  engine = {
+    ctx, gain, low, hi, squeal, squealFilter, squealGain,
+    allowed: true, nextMuteCheck: 0, gear: 0, liftUntil: 0,
+  };
+}
+
+/**
+ * Follow the car. `frac` is speed as a fraction of top speed (0..1); `steer`
+ * is the wheel, -1..1, and drives the tyres — optional, because the hook's
+ * tests and any caller that only knows speed still get an engine.
+ *
+ * Called every frame, so it does no allocation and no lookups beyond the
+ * stored nodes — a per-frame function in this app has to be free.
+ */
+export function setEngineSpeed(frac, steer = 0) {
+  if (!engine) return;
+  const f = Math.max(0, Math.min(1, frac || 0));
+  const t = engine.ctx.currentTime;
+  /**
+   * THE SOUND TOGGLE HAS TO REACH A NOTE THAT IS ALREADY PLAYING.
+   *
+   * Every other sound in this app is a one-shot, so `ensureCtx`'s check at the
+   * start of it is the whole story: turn Sound off and the next beep simply
+   * never starts. An engine is the first continuous one, and it is started once
+   * at the lights — so with only that check, a player who opens Settings and
+   * turns Sound off mid-race would keep hearing it for the rest of the lap with
+   * no way to stop it short of leaving the game.
+   *
+   * Rechecking is deliberately NOT free-running: this is called every frame,
+   * and `getSoundEnabled` reads localStorage synchronously, which is not a
+   * thing to do sixty times a second on an old phone. A quarter second is far
+   * below what anyone reads as a delay and is 240x less storage traffic.
+   */
+  if (t >= engine.nextMuteCheck) {
+    engine.nextMuteCheck = t + 0.25;
+    engine.allowed = getSoundEnabled();
+  }
+  if (!engine.allowed) {
+    engine.gain.gain.setTargetAtTime(0, t, 0.05);
+    engine.squealGain.gain.setTargetAtTime(0, t, 0.05);
+    return;
+  }
+  /**
+   * ── PITCH FOLLOWS REVS, NOT ROAD SPEED ────────────────────────────────────
+   *
+   * This was `55 + 155 * f * f` — the note mapped straight onto how fast the
+   * car was going. A car in a race sits near the top of that range for almost
+   * the whole lap, so the note sat near the top of its range for almost the
+   * whole lap and never moved. "It just sounds like a static noise" is exactly
+   * what that is.
+   *
+   * Revs are road speed divided by the selected gear, so they climb, fall off a
+   * cliff at each upshift and climb again — and that sawtooth is the sound of a
+   * car accelerating. See engineGearbox.js, where the arithmetic lives and can
+   * be tested; the fake AudioContext these run against can say a frequency went
+   * down, which is a long way from saying the box shifts in the right places.
+   */
+  const step = engineStep(f, engine.gear);
+  engine.gear = step.gear;
+  engine.low.frequency.setTargetAtTime(IDLE_HZ + REV_RANGE_HZ * step.revs, t, 0.05);
+  // Held to the same note, an octave up and a shade off it — see OCTAVE_DETUNE.
+  engine.hi.frequency.setTargetAtTime(
+    (IDLE_HZ + REV_RANGE_HZ * step.revs) * OCTAVE_DETUNE, t, 0.05);
+
+  /**
+   * AND THE VOLUME LIFTS FOR A MOMENT ON EACH UPSHIFT.
+   *
+   * The pitch drop alone is a gear change on paper; what makes one audible in a
+   * car is the throttle closing while it happens. Without this the sweep just
+   * restarts lower and reads as the engine having been turned down.
+   *
+   * Timed off the audio clock rather than counted in frames, because this is
+   * called from a render loop whose rate is whatever the phone can manage — a
+   * frame count would make the lift twice as long on a slow one.
+   */
+  if (step.shifted) engine.liftUntil = t + SHIFT_LIFT_S;
+  // Audible when moving, near silent when stopped, and never loud enough to
+  // bury the countdown or the wall thump.
+  const level = 0.010 + 0.030 * f;
+  engine.gain.gain.setTargetAtTime(
+    t < engine.liftUntil ? level * 0.45 : level, t, 0.03);
+
+  /**
+   * ── AND THE TYRES, IN THE CORNERS ─────────────────────────────────────────
+   *
+   * "Change the sounds when the car moves as well, like during turns."
+   *
+   * The engine follows speed, and a car goes into a bend at much the same
+   * speed it came down the straight — so with the engine alone the ear was
+   * told nothing had happened. The squeal follows steering effort times speed,
+   * the same product the physics turns the car with, past a threshold that
+   * keeps gentle driving silent. tyreSqueal.js owns the numbers.
+   *
+   * A faster time constant on the way in than the engine uses: a squeal that
+   * eased in over a tenth of a second starts after the corner has.
+   */
+  const tyres = squealFor(steer, f);
+  engine.squealGain.gain.setTargetAtTime(SQUEAL_GAIN * tyres.level, t, 0.02);
+  const hz = SQUEAL_LOW_HZ + SQUEAL_RANGE_HZ * tyres.pitch;
+  engine.squeal.frequency.setTargetAtTime(hz, t, 0.03);
+  engine.squealFilter.frequency.setTargetAtTime(hz, t, 0.03);
+}
+
+/** Stop and tear down. Called on unmount as well as at the flag, so a player
+ *  who leaves mid-race does not carry an engine into the next screen. */
+export function stopEngineSound() {
+  if (!engine) return;
+  const { ctx, gain, low, hi, squeal, squealGain } = engine;
+  engine = null;
+  try {
+    gain.gain.setTargetAtTime(0, ctx.currentTime, 0.05);
+    squealGain.gain.setTargetAtTime(0, ctx.currentTime, 0.05);
+    low.stop(ctx.currentTime + 0.3);
+    hi.stop(ctx.currentTime + 0.3);
+    squeal.stop(ctx.currentTime + 0.3);
+  } catch { /* already stopped */ }
+}
