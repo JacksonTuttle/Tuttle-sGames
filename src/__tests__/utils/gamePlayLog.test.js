@@ -17,16 +17,28 @@
  * quiet kind: a wrong ranking looks exactly like a right one.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import fs from 'node:fs';
+
+const rules = fs.readFileSync('firestore.rules', 'utf8');
 
 const setDocMock = vi.fn(async () => {});
-let existing = null;
 let guest = false;
 
 vi.mock('../../firebase', () => ({ db: {}, auth: { currentUser: { uid: 'ann' } } }));
+/**
+ * NO getDoc IN THIS MOCK, AND THAT IS THE POINT.
+ *
+ * There used to be one, because noteGamePlay read the day's running total
+ * before writing total + 1. gamePlays is `allow read: if isAdminEmail()`, so
+ * that read threw permission-denied for every non-admin, the catch swallowed
+ * it, and nobody but the owner was ever counted — which is why the panel said
+ * "one person" for a month. If this mock ever needs getDoc back, the read is
+ * back too, and the counter is broken again for everybody else.
+ */
 vi.mock('firebase/firestore', () => ({
   doc: vi.fn((_db, col, id) => ({ _col: col, _id: id })),
-  getDoc: vi.fn(async () => ({ exists: () => existing !== null, data: () => existing })),
   setDoc: (...a) => setDocMock(...a),
+  increment: (n) => ({ __increment: n }),
   serverTimestamp: vi.fn(() => 'ts'),
 }));
 vi.mock('../../utils/social/guest', () => ({ isGuest: () => guest }));
@@ -36,7 +48,6 @@ const { noteGamePlay, endGamePlay, _resetGamePlayLog } = await import('../../uti
 
 beforeEach(() => {
   setDocMock.mockClear();
-  existing = null;
   guest = false;
   _resetGamePlayLog();
 });
@@ -49,14 +60,19 @@ describe('what gets counted', () => {
   it('records a play when a game screen opens', async () => {
     await noteGamePlay('ann', { game: 'blackjack', status: 'playing' });
     expect(setDocMock).toHaveBeenCalledTimes(1);
-    expect(written()).toMatchObject({ uid: 'ann', day: '2026-09-01', game: 'blackjack', n: 1 });
+    expect(written()).toMatchObject({ uid: 'ann', day: '2026-09-01', game: 'blackjack' });
     expect(writtenId()).toBe('ann_2026-09-01_blackjack');
   });
 
-  it('adds to a count already recorded today', async () => {
-    existing = { n: 4 };
+  it('ADDS TO TODAY\'S COUNT WITHOUT READING IT FIRST', async () => {
+    // The whole fix. An increment needs no read, and the read was the thing
+    // that made this collection admin-only in practice: gamePlays is
+    // `allow read: if isAdminEmail()`, so every other player's count was
+    // thrown away by a permission error before the write was attempted.
     await noteGamePlay('ann', { game: 'slots', status: 'playing' });
-    expect(written().n).toBe(5);
+    expect(written().n, 'the counter writes an absolute total again, which '
+      + 'means it had to read one, which nobody but an admin may do')
+      .toEqual({ __increment: 1 });
   });
 
   it('counts the Word Hunt friends room, which is a different status', async () => {
@@ -139,17 +155,26 @@ describe('one visit is one play', () => {
 });
 
 describe('the ceiling', () => {
-  it('stops climbing rather than being refused outright', async () => {
-    // The rule caps n at 500. Writing 501 is simply denied, and a denied write
-    // in a catch is silent — this way the row parks at the cap on purpose.
-    existing = { n: 500 };
+  /**
+   * IT IS THE RULE'S NOW, AND THE TWO CASES THAT USED TO BE HERE ARE GONE
+   * ON PURPOSE.
+   *
+   * They checked that the client parked the row at 500 rather than writing 501,
+   * and that a corrupt stored count restarted at 1 instead of poisoning the row
+   * with NaN. Both were about arithmetic done on a value READ back from the
+   * document — and that read is what stopped anybody but an admin ever being
+   * counted, because gamePlays is `allow read: if isAdminEmail()`.
+   *
+   * With an increment there is no read, no local total, and nothing to clamp or
+   * to corrupt: the five-hundred-and-first visit in one day is refused by the
+   * rule instead of held at the cap. Same outcome — the row stops climbing —
+   * for a player nobody has ever come close to being. Keeping tests for
+   * arithmetic that no longer exists would have meant keeping the arithmetic.
+   */
+  it('leaves the cap to the rule, and sends a bare increment', async () => {
     await noteGamePlay('ann', { game: 'slots', status: 'playing' });
-    expect(written().n).toBe(500);
-  });
-
-  it('treats a corrupt stored count as a fresh start', async () => {
-    existing = { n: 'lots' };
-    await noteGamePlay('ann', { game: 'slots', status: 'playing' });
-    expect(written().n, 'a broken row poisons every later write with NaN').toBe(1);
+    expect(written().n).toEqual({ __increment: 1 });
+    expect(rules, 'the rule no longer caps n, so nothing does')
+      .toMatch(/get\('n', 0\) <= 500/);
   });
 });

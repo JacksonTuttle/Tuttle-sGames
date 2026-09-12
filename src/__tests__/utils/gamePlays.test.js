@@ -227,3 +227,62 @@ describe('canonical game keys', () => {
     }
   });
 });
+
+/**
+ * ── WHO PLAYS IT, AND HOW MANY TIMES ────────────────────────────────────────
+ *
+ * "It keeps just saying one person. I want to know who all plays it, and how
+ * many times."
+ *
+ * The first half of that was a bug — see the note on the increment in
+ * gamePlayLog.js, where a read only an admin was allowed to make threw away
+ * every other player's count before the write. The second half is this: a count
+ * of DIFFERENT people stops one step short of the thing worth acting on. Five
+ * people is not a finding until you know whether it is five regulars or four
+ * who looked once and one who plays every night.
+ */
+describe('who played what', () => {
+  const row = (game, uid, n, day = '2026-09-01') => ({ game, uid, n, day });
+
+  it('BREAKS EACH GAME DOWN BY PLAYER', () => {
+    const out = rankGames([
+      row('slots', 'ann', 12), row('slots', 'bob', 2), row('slots', 'ann', 3, '2026-09-02'),
+    ]);
+    expect(out[0].byPlayer).toEqual([
+      { uid: 'ann', plays: 15 },
+      { uid: 'bob', plays: 2 },
+    ]);
+  });
+
+  it('puts the busiest player first, and breaks ties the same way every load', () => {
+    // A list that reorders between refreshes reads as the numbers moving when
+    // they have not — the same reason the games themselves are tie-broken.
+    const out = rankGames([row('craps', 'zoe', 4), row('craps', 'amy', 4)]);
+    expect(out[0].byPlayer.map(p => p.uid)).toEqual(['amy', 'zoe']);
+  });
+
+  it('adds the same player up across the two Word Hunt keys', () => {
+    // They are one game. A breakdown that listed somebody twice under one
+    // heading would be the merge bug again, one level down.
+    const out = rankGames([
+      row('wordHunt', 'ann', 3), row('dailyWordHunt', 'ann', 4),
+    ]);
+    expect(out[0].byPlayer).toEqual([{ uid: 'ann', plays: 7 }]);
+  });
+
+  it('agrees with the people count it sits under', () => {
+    const out = rankGames([
+      row('golf', 'a', 1), row('golf', 'b', 1), row('golf', 'a', 1, '2026-09-02'),
+    ]);
+    expect(out[0].byPlayer).toHaveLength(out[0].players);
+  });
+
+  it('counts an unattributable row toward the total without inventing a player', () => {
+    // A row with no uid still proves the game was opened. Making one up would
+    // put a phantom in the list; dropping it from `plays` would make the
+    // headline number disagree with the collection.
+    const out = rankGames([row('slots', 'ann', 5), { game: 'slots', n: 2, day: '2026-09-01' }]);
+    expect(out[0].plays).toBe(7);
+    expect(out[0].byPlayer).toEqual([{ uid: 'ann', plays: 5 }]);
+  });
+});

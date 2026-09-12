@@ -112,6 +112,19 @@ export const canonicalGame = (game) => CANONICAL_GAME[game] || game;
  * only, so such an index exists only if somebody made it by hand in the console
  * and the query simply fails at runtime until they do. golfTournamentStore.js
  * was rewritten to sort client-side after that bit once.
+ *
+ * ── AND `byPlayer`, WHICH IS THE QUESTION UNDERNEATH THE QUESTION ───────────
+ *
+ * "I want to know who all plays it, and how many times."
+ *
+ * A count of DIFFERENT people answers "is this one person's habit" and stops
+ * there. Which people, and how many times each, is what actually gets acted on
+ * — it is the difference between "five people play Blackjack" and "four of them
+ * opened it once in a month and one plays it every night". Same reasoning that
+ * put `players` next to `plays` in the first place, one step further along.
+ *
+ * Uids, not names: this file is pure and knows nothing about profiles. The
+ * panel resolves them, because it is the half that can read users/{uid}.
  */
 export function rankGames(rows) {
   const byGame = new Map();
@@ -123,14 +136,27 @@ export function rankGames(rows) {
     // so it counts as one rather than as nothing or as NaN.
     const plays = Number.isFinite(n) && n > 0 ? Math.min(n, MAX_PLAYS_PER_DAY) : 1;
     const e = byGame.get(game)
-      || { game, label: gameLabel(game), plays: 0, players: new Set(), lastDay: '' };
+      || { game, label: gameLabel(game), plays: 0, players: new Map(), lastDay: '' };
     e.plays += plays;
-    if (r.uid) e.players.add(r.uid);
+    // A row with no uid still counts toward the total — somebody played it —
+    // but it cannot be attributed, so it is not invented as a player. Summing
+    // byPlayer and comparing it to `plays` is therefore not a valid check, and
+    // a panel that did so would be reporting on the data's completeness rather
+    // than on who plays what.
+    if (r.uid) e.players.set(r.uid, (e.players.get(r.uid) || 0) + plays);
     if (r.day && r.day > e.lastDay) e.lastDay = r.day;
     byGame.set(game, e);
   }
   return [...byGame.values()]
-    .map(e => ({ ...e, players: e.players.size }))
+    .map(e => ({
+      ...e,
+      players: e.players.size,
+      // Busiest first, then by uid so two people on the same count cannot
+      // swap places between loads and read as the numbers moving.
+      byPlayer: [...e.players.entries()]
+        .map(([uid, plays]) => ({ uid, plays }))
+        .sort((a, b) => b.plays - a.plays || a.uid.localeCompare(b.uid)),
+    }))
     // Most played first; ties broken by name so the order cannot flicker
     // between loads, which reads as the numbers moving when they have not.
     .sort((a, b) => b.plays - a.plays || a.label.localeCompare(b.label));

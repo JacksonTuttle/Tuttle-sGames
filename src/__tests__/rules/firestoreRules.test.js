@@ -5632,6 +5632,66 @@ describe('gamePlays', () => {
       .toBe('denied');
     expect(await canRead(as('admin', ADMIN_EMAIL))).toBe('allowed');
   });
+
+  it('WHICH MEANS THE COUNTER MUST NEVER READ ONE — it did, for a month', async () => {
+    /**
+     * The case above and this one are two halves of one fact, and only the
+     * first half was ever written down.
+     *
+     * A player may not read their own row — deliberate, and right. noteGamePlay
+     * nonetheless opened with a getDoc to find the day's running total so it
+     * could write total + 1. For every non-admin that read threw
+     * permission-denied before the write was attempted, the catch swallowed it,
+     * and NO PLAY WAS EVER RECORDED. The only rows in the collection belonged
+     * to the one account allowed to read it, so the admin panel reported that
+     * one person played everything — which is what it was told.
+     *
+     * An increment needs no read, and the ceiling still holds: Firestore
+     * resolves the transform before evaluating request.resource, so `n <= 500`
+     * is checked against the value that will actually land.
+     */
+    const bump = async (db, times) => {
+      for (let i = 0; i < times; i++) {
+        await setDoc(doc(db, 'gamePlays', idFor(PLAYER, DAY, 'slots')), {
+          uid: PLAYER, day: DAY, game: 'slots', n: increment(1), at: serverTimestamp(),
+        }, { merge: true });
+      }
+    };
+    await expect(bump(as(PLAYER), 3),
+      'an ordinary player cannot count their own play without reading a row '
+      + 'they are not allowed to read').resolves.toBeUndefined();
+    const stored = await readAsAdmin('gamePlays', idFor(PLAYER, DAY, 'slots'));
+    expect(stored.n, 'the increments did not add up').toBe(3);
+  });
+
+  it('STILL REFUSES AN INCREMENT THAT WOULD CARRY THE COUNT PAST THE CAP', async () => {
+    /**
+     * The bound has to survive the switch, and this is the only way to know it
+     * does: a transform the rule could not see through would leave `n <= 500`
+     * as a ceiling in name only, and the numbers in this collection are the
+     * whole of what it is for.
+     *
+     * MERGED, like the client merges. A bare setDoc REPLACES the document, so
+     * the increment applies to a field that is not there, resolves to 1, and is
+     * allowed however high the stored count was — which is a true fact about a
+     * write this app never makes, and it is what this case asserted on the
+     * first attempt.
+     */
+    const bumpMerged = async (db) => {
+      try {
+        await setDoc(doc(db, 'gamePlays', idFor(PLAYER, DAY, 'slots')), {
+          uid: PLAYER, day: DAY, game: 'slots', n: increment(1), at: serverTimestamp(),
+        }, { merge: true });
+        return 'allowed';
+      } catch { return 'denied'; }
+    };
+    await seed('gamePlays', idFor(PLAYER, DAY, 'slots'),
+      { uid: PLAYER, day: DAY, game: 'slots', n: 499, at: null });
+    expect(await bumpMerged(as(PLAYER)), 'the 500th open was refused').toBe('allowed');
+    expect(await bumpMerged(as(PLAYER)),
+      'the rule cannot see through an increment, so the per-day ceiling is a '
+      + 'ceiling in name only').toBe('denied');
+  });
 });
 
 

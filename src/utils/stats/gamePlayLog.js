@@ -33,13 +33,11 @@
  * times in some screens, and without it Blackjack would score a play every time
  * a player sat down or stood up.
  */
-import { doc, getDoc, setDoc, serverTimestamp } from 'firebase/firestore';
+import { doc, setDoc, increment, serverTimestamp } from 'firebase/firestore';
 import { db, auth } from '../../firebase';
 import { isGuest } from '../social/guest';
 import { todayDateStr } from '../golf/dailyGolf';
-import {
-  isPlayingStatus, playIdFor, MAX_PLAYS_PER_DAY, COUNTABLE_GAMES,
-} from './gamePlays';
+import { isPlayingStatus, playIdFor, COUNTABLE_GAMES } from './gamePlays';
 
 const COL = 'gamePlays';
 
@@ -73,18 +71,37 @@ export async function noteGamePlay(uid, info) {
   counted = game;
   try {
     const day = todayDateStr();
-    const ref = doc(db, COL, playIdFor(uid, day, game));
-    const snap = await getDoc(ref);
-    const prev = Number(snap.exists() ? snap.data()?.n : 0);
-    await setDoc(ref, {
+    /**
+     * ── increment(), AND THE READ THAT USED TO BE HERE IS WHY NOBODY BUT THE
+     *    ADMIN WAS EVER COUNTED ─────────────────────────────────────────────
+     *
+     * "The most played isn't working, it keeps saying one person."
+     *
+     * It was right. One person was all it ever had. This did a getDoc first to
+     * find the day's running total and wrote total + 1 — and gamePlays is
+     * `allow read: if isAdminEmail()`, because a play log is not something one
+     * player should be able to read about another. So for EVERY non-admin the
+     * read threw permission-denied before the write was even attempted, the
+     * catch below swallowed it, and no play was ever recorded. The only rows in
+     * the collection belonged to the one account that could read it.
+     *
+     * An increment needs no read. The rule's bounds still hold — Firestore
+     * resolves the transform before evaluating request.resource, so `n is int`
+     * and `n <= 500` are checked against the value that will actually land, the
+     * same way every coin payout in this app is validated.
+     *
+     * WHAT IS LOST, stated plainly: the client can no longer clamp itself to
+     * MAX_PLAYS_PER_DAY, because it no longer knows the total. The
+     * five-hundred-and-first visit to one game in one day is refused by the
+     * rule instead of quietly held at the ceiling. That is the same outcome —
+     * the row stops climbing — for a player nobody has ever come close to
+     * being.
+     */
+    await setDoc(doc(db, COL, playIdFor(uid, day, game)), {
       uid,
       day,
       game,
-      // Clamped to the same ceiling the rule enforces. Without this the write
-      // is simply REFUSED on the five-hundred-and-first visit, and a rejected
-      // write in a catch is a silent one — the row would stop climbing either
-      // way, but this way it stops for a reason that is written down.
-      n: Math.min((Number.isFinite(prev) && prev > 0 ? prev : 0) + 1, MAX_PLAYS_PER_DAY),
+      n: increment(1),
       at: serverTimestamp(),
     }, { merge: true });
   } catch {

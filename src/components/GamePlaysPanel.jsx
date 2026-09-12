@@ -3,6 +3,7 @@ import { collection, getDocs, query, where } from 'firebase/firestore';
 import { db } from '../firebase';
 import { rankGames } from '../utils/stats/gamePlays';
 import { todayDateStr } from '../utils/golf/dailyGolf';
+import { adminListUsers } from '../utils/economy/coins';
 
 /**
  * GamePlaysPanel — which games actually get played.
@@ -27,6 +28,19 @@ import { todayDateStr } from '../utils/golf/dailyGolf';
  * fifteen games' internals. Visits are the right unit for the question anyway —
  * how often people REACH FOR a game — but a number labelled as something it is
  * not is how a stat quietly misleads the person acting on it.
+ *
+ * ── AND WHY EVERY ROW OPENS ─────────────────────────────────────────────────
+ *
+ * "It keeps just saying one person. I want to know who all plays it, and how
+ * many times."
+ *
+ * It said one person because it only ever HAD one person — see the note on the
+ * increment in gamePlayLog.js, where a read nobody but an admin was allowed to
+ * make was throwing away every other player's count before it was written. With
+ * that fixed the People column becomes real, and the number it lands on is
+ * immediately the wrong amount of detail: five people is a fact you cannot act
+ * on until you know whether it is five regulars or four people who looked once.
+ * So the names are one tap away, with each person's own count beside them.
  */
 const DAYS = 30;
 
@@ -42,6 +56,8 @@ function recentDays(n) {
 
 export default function GamePlaysPanel() {
   const [rows, setRows] = useState(null);
+  const [names, setNames] = useState({});
+  const [open, setOpen] = useState(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -70,6 +86,19 @@ export default function GamePlaysPanel() {
         return snap.docs.map(d => d.data());
       }))).flat();
       setRows(rankGames(raw));
+      /**
+       * NAMES ARE FETCHED SEPARATELY AND ARE ALLOWED TO FAIL.
+       *
+       * The ranking is the panel; the names are what makes a row readable. If
+       * the roster read is refused or slow, a table of uids is still the answer
+       * to "who plays it, and how many times" — a uid is ugly and it is not
+       * wrong. Folding this into the try above would have thrown the counts
+       * away to lose the labels, which is the wrong half to sacrifice.
+       */
+      try {
+        const users = await adminListUsers(200);
+        setNames(Object.fromEntries(users.map(u => [u.uid, u.displayName || ''])));
+      } catch { /* uids it is */ }
     } catch (e) {
       setError(`Could not load play counts${e?.code ? ` (${e.code})` : ''}.`);
       setRows([]);
@@ -107,9 +136,22 @@ export default function GamePlaysPanel() {
           <div key={r.game} style={{
             padding: '8px 10px', borderRadius: 8, background: 'rgba(255,255,255,0.04)',
           }}>
-            <div style={{
-              display: 'flex', alignItems: 'baseline', gap: 8, fontSize: '0.82rem',
-            }}>
+            {/* THE WHOLE ROW IS THE BUTTON, not a chevron beside it. This is
+                read on a phone, and a tap target the width of the row is the
+                difference between a thing people open and a thing they do not
+                find. Native <button> so it is reachable by keyboard and named
+                to a screen reader; the styling is stripped back to the div it
+                replaced so the table does not change shape. */}
+            <button
+              type="button"
+              onClick={() => setOpen(open === r.game ? null : r.game)}
+              aria-expanded={open === r.game}
+              style={{
+                display: 'flex', alignItems: 'baseline', gap: 8, fontSize: '0.82rem',
+                width: '100%', background: 'none', border: 0, padding: 0,
+                color: 'inherit', font: 'inherit', textAlign: 'left', cursor: 'pointer',
+              }}
+            >
               <span style={{ opacity: 0.5, fontWeight: 700, minWidth: 18 }}>{i + 1}</span>
               <span style={{ flex: 1, fontWeight: 800 }}>{r.label}</span>
               <span style={{ fontWeight: 800 }}>{r.plays}</span>
@@ -118,7 +160,10 @@ export default function GamePlaysPanel() {
               <span style={{ opacity: 0.45 }}>
                 {r.players === 1 ? 'person' : 'people'}
               </span>
-            </div>
+              <span style={{ opacity: 0.45, minWidth: 10 }}>
+                {open === r.game ? '▾' : '▸'}
+              </span>
+            </button>
             {/* A bar rather than only a number: the gap between first and fifth
                 is the actual finding, and a column of digits hides it. */}
             <div style={{
@@ -130,6 +175,24 @@ export default function GamePlaysPanel() {
                 height: '100%', borderRadius: 3, background: '#4ade80',
               }} />
             </div>
+            {open === r.game && (
+              <div style={{ marginTop: 7, display: 'flex', flexDirection: 'column', gap: 3 }}>
+                {r.byPlayer.map(p => (
+                  <div key={p.uid} style={{
+                    display: 'flex', gap: 8, fontSize: '0.78rem', paddingLeft: 26,
+                  }}>
+                    {/* The uid when there is no name, rather than "Unknown".
+                        A player whose profile could not be read is still a real
+                        person with a real count, and a row that hides which one
+                        makes the list add up to less than the total with no way
+                        to see why. */}
+                    <span style={{ flex: 1, opacity: 0.8 }}>{names[p.uid] || p.uid}</span>
+                    <span style={{ fontWeight: 800 }}>{p.plays}</span>
+                    <span style={{ opacity: 0.45 }}>opens</span>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         ))}
 
