@@ -121,6 +121,8 @@ describe('every racing loop hands the wheel over', () => {
    * Three screens drive a car; each has to pass its own car's wheel — and,
    * since the rumble arrived, its own car's grass, for the same reason.
    */
+  // Grand Prix also passes its tow (slipstream.test.js holds it to that);
+  // here only the wheel and the grass are the subject, so the tail is open.
   const loops = [
     ['src/pages/games/dailyRacer/DailyRacerScene.jsx', 'rs'],
     ['src/pages/games/grandPrix/GrandPrixRace.jsx', 'myRs'],
@@ -130,6 +132,6 @@ describe('every racing loop hands the wheel over', () => {
     const src = fs.readFileSync(file, 'utf8');
     expect(src, `${file} drives an engine but never passes its steer, so its `
       + 'corners are silent').toMatch(
-      new RegExp(`setEngineSpeed\\(Math\\.abs\\(${v}\\.car\\.speed\\) / MAX_SPEED, ${v}\\.steer, ${v}\\.offRoad\\)`));
+      new RegExp(`setEngineSpeed\\(Math\\.abs\\(${v}\\.car\\.speed\\) / MAX_SPEED, ${v}\\.steer, ${v}\\.offRoad[,)]`));
   });
 });

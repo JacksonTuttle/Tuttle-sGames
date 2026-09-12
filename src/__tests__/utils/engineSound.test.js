@@ -31,6 +31,10 @@ function fakeCtx() {
     value: 0,
     _name: name,
     setTargetAtTime: vi.fn(function (v) { owner.log.push([name, v]); this.value = v; }),
+    // The tow's spool is scheduled as a ramp in one call rather than driven a
+    // frame at a time; both ends are recorded so a test can see the sweep.
+    setValueAtTime: vi.fn(function (v) { owner.log.push([name, v]); this.value = v; }),
+    exponentialRampToValueAtTime: vi.fn(function (v) { owner.log.push([`${name}:ramp`, v]); this.value = v; }),
   });
   const mk = (kind) => {
     // connect() returns its DESTINATION, as Web Audio's does — a fake that
@@ -280,6 +284,85 @@ describe('THE GRASS RUMBLES — the third request', () => {
     const noise = ctx._made.find(n => n.kind === 'noise');
     sound.stopEngineSound();
     expect(noise.stop, 'the rumble outlives the engine').toHaveBeenCalled();
+  });
+});
+
+/** The tow's oscillator — the sine — and its gain, found by wiring. */
+const boostOsc = () => ctx._made.find(n => n.kind === 'osc' && n.type === 'sine');
+const boostLevelNow = () => boostOsc().connect.mock.calls[0][0].gain.value;
+
+describe('THE TOW WHINES — the boost', () => {
+  it('is silent with no tow, however fast', async () => {
+    await sound.startEngineSound();
+    sound.setEngineSpeed(1, 0, 0, 0);
+    expect(boostLevelNow()).toBe(0);
+  });
+
+  it('SOUNDS WHILE THE TOW LASTS', async () => {
+    await sound.startEngineSound();
+    sound.setEngineSpeed(0.8, 0, 0, 1);
+    expect(boostLevelNow()).toBeGreaterThan(0);
+    sound.setEngineSpeed(0.8, 0, 0, 1);
+    expect(boostLevelNow()).toBeGreaterThan(0);
+    sound.setEngineSpeed(0.8, 0, 0, 0);
+    expect(boostLevelNow()).toBe(0);
+  });
+
+  it('is silent for a tow on a crawling car', async () => {
+    await sound.startEngineSound();
+    sound.setEngineSpeed(0.05, 0, 0, 1);
+    expect(boostLevelNow()).toBe(0);
+  });
+
+  it('SPOOLS UP ONCE when the tow engages, and does not restart every frame', async () => {
+    // The ear knows a turbo by the sweep. Restarted on every frame of the
+    // tow it would never get past its first few milliseconds.
+    await sound.startEngineSound();
+    const osc = boostOsc();
+    const ramps = () => osc.log.filter(([p]) => p === 'frequency:ramp').length;
+    sound.setEngineSpeed(0.8, 0, 0, 1);
+    expect(ramps(), 'no spool on engage').toBe(1);
+    for (let i = 0; i < 20; i++) sound.setEngineSpeed(0.8, 0, 0, 1);
+    expect(ramps(), 'the spool restarts on every frame of the tow').toBe(1);
+    // The sweep goes UP.
+    const [, from] = osc.log.find(([p]) => p === 'frequency');
+    const [, to] = osc.log.find(([p]) => p === 'frequency:ramp');
+    expect(to).toBeGreaterThan(from * 1.5);
+  });
+
+  it('spools again on the NEXT tow', async () => {
+    await sound.startEngineSound();
+    const osc = boostOsc();
+    const ramps = () => osc.log.filter(([p]) => p === 'frequency:ramp').length;
+    sound.setEngineSpeed(0.8, 0, 0, 1);
+    sound.setEngineSpeed(0.8, 0, 0, 0);
+    sound.setEngineSpeed(0.8, 0, 0, 1);
+    expect(ramps()).toBe(2);
+  });
+
+  it('is a clean sine, above the rough notes, wired to the speakers', async () => {
+    await sound.startEngineSound();
+    const osc = boostOsc();
+    expect(osc, 'the tow is not a sine').toBeTruthy();
+    expect(osc.connect.mock.calls[0][0].connect.mock.calls[0][0]).toBe(ctx.destination);
+  });
+
+  it('goes quiet when Sound is switched off mid-tow', async () => {
+    await sound.startEngineSound();
+    ctx.currentTime = 1;
+    sound.setEngineSpeed(0.8, 0, 0, 1);
+    expect(boostLevelNow()).toBeGreaterThan(0);
+    enabled = false;
+    ctx.currentTime = 2;
+    sound.setEngineSpeed(0.8, 0, 0, 1);
+    expect(boostLevelNow()).toBe(0);
+  });
+
+  it('is stopped with the rest of the engine', async () => {
+    await sound.startEngineSound();
+    const osc = boostOsc();
+    sound.stopEngineSound();
+    expect(osc.stop).toHaveBeenCalled();
   });
 });
 

@@ -19,6 +19,7 @@ import { getSoundEnabled } from './preferences';
 import { engineStep } from './engineGearbox';
 import { squealFor } from './tyreSqueal';
 import { rumbleFor } from './offRoad';
+import { boostStep, boostLevel } from './slipstream';
 
 /**
  * ── THE ENGINE ──────────────────────────────────────────────────────────────
@@ -95,6 +96,20 @@ const RUMBLE_CUTOFF_HZ = 160;
 /** Under the engine at full, so the road still reads as the road. */
 const RUMBLE_GAIN = 0.05;
 
+/**
+ * The tow. A turbo is a whine that spools UP and then sits — so a sine that
+ * sweeps from low to high over a third of a second when the tow engages, and
+ * holds there for as long as it lasts. A sine rather than a sawtooth because
+ * the engine and the tyres already own the rough end of the spectrum, and a
+ * third rough note in the mix is mud; this one has to sit cleanly above them.
+ */
+const BOOST_LOW_HZ = 620;
+const BOOST_HIGH_HZ = 1480;
+const BOOST_SPOOL_S = 0.35;
+/** Clearly there, never over the engine — a boost that drowned the note it
+ *  is boosting would be telling the player less, not more. */
+const BOOST_GAIN = 0.022;
+
 /** Start the engine loop. Safe to call twice; the second call is a no-op. */
 export async function startEngineSound() {
   if (engine) return;
@@ -153,10 +168,19 @@ export async function startEngineSound() {
   rumbleGain.gain.value = 0;
   rumble.connect(rumbleFilter).connect(rumbleGain).connect(ctx.destination);
 
+  // THE TOW, its own chain like the others and for the same reasons.
+  const boost = ctx.createOscillator();
+  boost.type = 'sine';
+  boost.frequency.value = BOOST_LOW_HZ;
+  const boostGain = ctx.createGain();
+  boostGain.gain.value = 0;
+  boost.connect(boostGain).connect(ctx.destination);
+
   low.start();
   hi.start();
   squeal.start();
   rumble.start();
+  boost.start();
   // `allowed` mirrors the Settings toggle and is refreshed on a timer by
   // setEngineSpeed; ensureCtx has just confirmed it, so it starts true.
   // `gear` is the gearbox's memory — see engineGearbox.gearFor, which cannot
@@ -164,20 +188,25 @@ export async function startEngineSound() {
   // upshift's volume lift ends.
   engine = {
     ctx, gain, low, hi, squeal, squealFilter, squealGain, rumble, rumbleGain,
-    allowed: true, nextMuteCheck: 0, gear: 0, liftUntil: 0,
+    boost, boostGain,
+    // `boostOn` is the tow's memory — see slipstream.boostStep, which needs
+    // last frame's answer to report the engage once.
+    allowed: true, nextMuteCheck: 0, gear: 0, liftUntil: 0, boostOn: false,
   };
 }
 
 /**
  * Follow the car. `frac` is speed as a fraction of top speed (0..1); `steer`
  * is the wheel, -1..1, and drives the tyres; `offRoad` is how far onto the
- * grass the car is, 0..1, and drives the rumble. Both optional, because the
- * hook's tests and any caller that only knows speed still get an engine.
+ * grass the car is, 0..1, and drives the rumble; `draftBoost` is the physics'
+ * slipstream flag and drives the tow. All optional, because the hook's tests
+ * and any caller that only knows speed still get an engine — and Daily Racer
+ * has no tow to pass.
  *
  * Called every frame, so it does no allocation and no lookups beyond the
  * stored nodes — a per-frame function in this app has to be free.
  */
-export function setEngineSpeed(frac, steer = 0, offRoad = 0) {
+export function setEngineSpeed(frac, steer = 0, offRoad = 0, draftBoost = 0) {
   if (!engine) return;
   const f = Math.max(0, Math.min(1, frac || 0));
   const t = engine.ctx.currentTime;
@@ -204,6 +233,7 @@ export function setEngineSpeed(frac, steer = 0, offRoad = 0) {
     engine.gain.gain.setTargetAtTime(0, t, 0.05);
     engine.squealGain.gain.setTargetAtTime(0, t, 0.05);
     engine.rumbleGain.gain.setTargetAtTime(0, t, 0.05);
+    engine.boostGain.gain.setTargetAtTime(0, t, 0.05);
     return;
   }
   /**
@@ -278,21 +308,49 @@ export function setEngineSpeed(frac, steer = 0, offRoad = 0) {
    * utils/offRoad.js owns the numbers.
    */
   engine.rumbleGain.gain.setTargetAtTime(RUMBLE_GAIN * rumbleFor(offRoad, f), t, 0.03);
+
+  /**
+   * ── AND THE TOW ───────────────────────────────────────────────────────────
+   *
+   * "Add a boost sound too."
+   *
+   * The slipstream — the boost you do something to get; the catch-up boost is
+   * a standing handicap and stays silent, see slipstream.js. Two parts: on the
+   * frame it engages the pitch is dropped to the bottom and swept up over
+   * BOOST_SPOOL_S, which is the spool the ear knows as a turbo; while it holds
+   * the note sits at the top. Off, the pitch falls back so the next engage
+   * sweeps up again rather than starting where the last one left off.
+   *
+   * The sweep is scheduled on the audio clock in one call, not driven frame by
+   * frame — a per-frame ramp would be as smooth as the phone's frame rate,
+   * which on the phones this is played on is not smooth.
+   */
+  const tow = boostStep(draftBoost, f, engine.boostOn);
+  engine.boostOn = tow.on;
+  if (tow.engaged) {
+    engine.boost.frequency.setValueAtTime(BOOST_LOW_HZ, t);
+    engine.boost.frequency.exponentialRampToValueAtTime(BOOST_HIGH_HZ, t + BOOST_SPOOL_S);
+  } else if (!tow.on) {
+    engine.boost.frequency.setTargetAtTime(BOOST_LOW_HZ, t, 0.1);
+  }
+  engine.boostGain.gain.setTargetAtTime(BOOST_GAIN * boostLevel(tow.on), t, 0.04);
 }
 
 /** Stop and tear down. Called on unmount as well as at the flag, so a player
  *  who leaves mid-race does not carry an engine into the next screen. */
 export function stopEngineSound() {
   if (!engine) return;
-  const { ctx, gain, low, hi, squeal, squealGain, rumble, rumbleGain } = engine;
+  const { ctx, gain, low, hi, squeal, squealGain, rumble, rumbleGain, boost, boostGain } = engine;
   engine = null;
   try {
     gain.gain.setTargetAtTime(0, ctx.currentTime, 0.05);
     squealGain.gain.setTargetAtTime(0, ctx.currentTime, 0.05);
     rumbleGain.gain.setTargetAtTime(0, ctx.currentTime, 0.05);
+    boostGain.gain.setTargetAtTime(0, ctx.currentTime, 0.05);
     low.stop(ctx.currentTime + 0.3);
     hi.stop(ctx.currentTime + 0.3);
     squeal.stop(ctx.currentTime + 0.3);
     rumble.stop(ctx.currentTime + 0.3);
+    boost.stop(ctx.currentTime + 0.3);
   } catch { /* already stopped */ }
 }

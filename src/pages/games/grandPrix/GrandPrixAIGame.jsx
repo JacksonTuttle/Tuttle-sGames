@@ -258,9 +258,9 @@ export default function GrandPrixAIGame() {
     // THE ENGINE FOLLOWS THE CAR YOU ARE DRIVING, not the leader and not an
     // average — it is the only one whose throttle the player is holding, and a
     // note that rose when somebody else accelerated would read as broken.
-    // And the wheel for the tyres, and the grass for the rumble — see
-    // tyreSqueal.js and offRoad.js.
-    setEngineSpeed(Math.abs(myRs.car.speed) / MAX_SPEED, myRs.steer, myRs.offRoad);
+    // And the wheel for the tyres, the grass for the rumble, the tow for the
+    // boost — see tyreSqueal.js, offRoad.js and slipstream.js.
+    setEngineSpeed(Math.abs(myRs.car.speed) / MAX_SPEED, myRs.steer, myRs.offRoad, myRs.draftBoost);
     if ((myRs.wallHits || 0) > wallsBefore) playGolfWallSound();
     if (myRs.phase === 'finished' && !myRs._announcedFinish) {
       myRs._announcedFinish = true;
