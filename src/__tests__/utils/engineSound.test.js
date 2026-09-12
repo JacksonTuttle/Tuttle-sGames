@@ -80,29 +80,85 @@ const gainLog = () => ctx._made
 /** The pitch of the main (sawtooth) oscillator right now. */
 const pitch = () => ctx._made.filter(n => n.kind === 'osc')[0].frequency.value;
 
+/** The pitch of the second (square) oscillator right now. */
+const edge = () => ctx._made.filter(n => n.kind === 'osc')[1].frequency.value;
+/** The master gain node — the first gain made — and what it was asked for. */
+const masterLog = () => ctx._made.filter(n => n.kind === 'gain')[0]
+  .log.filter(([p]) => p === 'gain').map(([, v]) => v);
+
+/** Feed the engine a full-throttle run, one frame at a time, and hand back the
+ *  pitch after each frame. Real setEngineSpeed, real gearbox, fake speakers. */
+function drive(steps = 300) {
+  const out = [];
+  for (let i = 0; i <= steps; i++) {
+    ctx.currentTime = i / 60;
+    sound.setEngineSpeed(i / steps);
+    out.push(pitch());
+  }
+  return out;
+}
+
 describe('the engine follows the car', () => {
-  it('rises in pitch with speed', async () => {
+  it('rises in pitch as the car pulls away', async () => {
     await sound.startEngineSound();
     sound.setEngineSpeed(0);
     const idle = pitch();
-    sound.setEngineSpeed(0.5);
-    const half = pitch();
-    sound.setEngineSpeed(1);
-    const flat = pitch();
-    expect(half).toBeGreaterThan(idle);
-    expect(flat).toBeGreaterThan(half);
+    sound.setEngineSpeed(0.06);
+    expect(pitch()).toBeGreaterThan(idle);
   });
 
-  it('gives the top half of the range most of the pitch', async () => {
-    // Deliberately not linear: a driver spends most of a lap in the top half of
-    // the speed range, so a linear map spends most of the race in a narrow band
-    // and stops sounding like it is responding to anything.
+  it('SHIFTS — the pitch drops on the way up, and more than once', async () => {
+    /**
+     * The request. "Right now it just sounds like a static noise." The old map
+     * was road speed straight to pitch, and this case would have found ZERO
+     * drops on a full-throttle run: a note that only ever rises is a drone.
+     * engineGearbox.test.js pins where the shifts land; this pins that the
+     * audio actually follows them.
+     */
     await sound.startEngineSound();
-    sound.setEngineSpeed(0); const a = pitch();
-    sound.setEngineSpeed(0.5); const b = pitch();
-    sound.setEngineSpeed(1); const c = pitch();
-    expect(c - b, 'the pitch map is linear — the top of the range does nothing')
-      .toBeGreaterThan((b - a) * 1.5);
+    const run = drive();
+    const drops = run.filter((p, i) => i > 0 && p < run[i - 1] - 20).length;
+    expect(drops, 'the pitch never dropped on the way to top speed — no gears')
+      .toBeGreaterThanOrEqual(4);
+  });
+
+  it('still ends higher than it started', async () => {
+    // Gears or not, flat out in top must sit above idle, or the sweep is a
+    // series of drops that never gets anywhere.
+    await sound.startEngineSound();
+    const run = drive();
+    expect(run.at(-1)).toBeGreaterThan(run[0] + 100);
+  });
+
+  it('LIFTS THE VOLUME FOR A MOMENT ON THE SHIFT', async () => {
+    // The pitch drop is a gearchange on paper; the throttle closing under it
+    // is what makes one audible. Without the lift the sweep simply restarts
+    // lower and reads as the engine having been turned down.
+    await sound.startEngineSound();
+    drive();
+    const log = masterLog();
+    // The lift lasts several frames at sixty a second, so it is not a single
+    // low value between two normal ones — it is a step DOWN to under half of
+    // the previous frame, on the frame the gear changes, that the level then
+    // climbs back out of. Count the steps: one per upshift.
+    const steps = log.filter((v, i) => i > 0 && v < log[i - 1] * 0.55).length;
+    expect(steps, 'no volume lift accompanied any shift').toBeGreaterThanOrEqual(3);
+  });
+
+  it('KEEPS THE SECOND OSCILLATOR OFF THE EXACT OCTAVE', async () => {
+    /**
+     * The other half of "static noise". Two oscillators an exact octave apart
+     * are harmonically locked — no beat between them at all — and the file's
+     * own header had claimed a beat for as long as the code sat at 2.000x.
+     * The detune is what turns the buzz into roughness.
+     */
+    await sound.startEngineSound();
+    sound.setEngineSpeed(0.5);
+    const ratio = edge() / pitch();
+    expect(ratio, 'the square is locked to an exact octave — it will buzz')
+      .not.toBeCloseTo(2, 2);
+    expect(ratio).toBeGreaterThan(1.95);
+    expect(ratio).toBeLessThan(2.1);
   });
 
   it('does not start twice', async () => {

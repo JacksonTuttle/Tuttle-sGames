@@ -12,6 +12,7 @@
  */
 
 import { getSoundEnabled } from './preferences';
+import { engineStep } from './engineGearbox';
 
 let sharedCtx = null;
 
@@ -538,9 +539,13 @@ export async function playRaceCrashSound() {
  * constraint: a looped sample has to be pitch-shifted to follow speed and
  * betrays its loop point, while an oscillator simply IS the pitch you ask for.
  *
- * A sawtooth alone reads as a kazoo. The second, detuned an octave down and
- * mixed low, is what makes it read as an engine rather than a tone — the beat
- * between the two is the roughness the ear hears as combustion.
+ * A sawtooth alone reads as a kazoo. The second one, mixed low, is the edge on
+ * the note — and it is DETUNED off the exact octave, which this comment claimed
+ * for a long time while the code sat at exactly 2x. Two oscillators an exact
+ * octave apart are harmonically locked: there is no beat between them at all,
+ * and what the ear gets is a buzz rather than combustion. A couple of percent
+ * out is enough, and it is the right couple of percent because the beat rate
+ * then climbs with the revs the way a real engine's roughness does.
  *
  * ── AND WHY THE GAIN NEVER JUMPS ────────────────────────────────────────────
  *
@@ -551,6 +556,20 @@ export async function playRaceCrashSound() {
  * into one continuous sweep without adding audible lag.
  */
 let engine = null;
+
+/**
+ * How far off the exact octave the second oscillator sits. See the header: at
+ * 2.000 the two are locked and the engine is a buzz.
+ */
+const OCTAVE_DETUNE = 2.02;
+
+/** Idle and redline, in Hz, for the sawtooth. The square follows it. */
+const IDLE_HZ = 55;
+const REV_RANGE_HZ = 175;
+
+/** How long the volume lifts off for on an upshift, in seconds. Long enough to
+ *  hear as a gearchange, short enough not to read as a stumble. */
+const SHIFT_LIFT_S = 0.09;
 
 /** Start the engine loop. Safe to call twice; the second call is a no-op. */
 export async function startEngineSound() {
@@ -566,14 +585,14 @@ export async function startEngineSound() {
 
   const low = ctx.createOscillator();
   low.type = 'sawtooth';
-  low.frequency.value = 60;
+  low.frequency.value = IDLE_HZ;
   const lowGain = ctx.createGain();
   lowGain.gain.value = 0.5;
   low.connect(lowGain).connect(gain);
 
   const hi = ctx.createOscillator();
   hi.type = 'square';
-  hi.frequency.value = 120;
+  hi.frequency.value = IDLE_HZ * OCTAVE_DETUNE;
   const hiGain = ctx.createGain();
   // Quiet. The square is the edge on the note, not the note.
   hiGain.gain.value = 0.12;
@@ -583,7 +602,10 @@ export async function startEngineSound() {
   hi.start();
   // `allowed` mirrors the Settings toggle and is refreshed on a timer by
   // setEngineSpeed; ensureCtx has just confirmed it, so it starts true.
-  engine = { ctx, gain, low, hi, allowed: true, nextMuteCheck: 0 };
+  // `gear` is the gearbox's memory — see engineGearbox.gearFor, which cannot
+  // answer without knowing where it came from. `liftUntil` is the moment the
+  // upshift's volume lift ends.
+  engine = { ctx, gain, low, hi, allowed: true, nextMuteCheck: 0, gear: 0, liftUntil: 0 };
 }
 
 /**
@@ -619,13 +641,45 @@ export function setEngineSpeed(frac) {
     engine.gain.gain.setTargetAtTime(0, t, 0.05);
     return;
   }
-  // Idle at 55Hz, redline near 210Hz. Not linear: the top half of the range is
-  // where a driver spends most of a lap, so it gets most of the pitch.
-  engine.low.frequency.setTargetAtTime(55 + 155 * f * f, t, 0.05);
-  engine.hi.frequency.setTargetAtTime(110 + 310 * f * f, t, 0.05);
+  /**
+   * ── PITCH FOLLOWS REVS, NOT ROAD SPEED ────────────────────────────────────
+   *
+   * This was `55 + 155 * f * f` — the note mapped straight onto how fast the
+   * car was going. A car in a race sits near the top of that range for almost
+   * the whole lap, so the note sat near the top of its range for almost the
+   * whole lap and never moved. "It just sounds like a static noise" is exactly
+   * what that is.
+   *
+   * Revs are road speed divided by the selected gear, so they climb, fall off a
+   * cliff at each upshift and climb again — and that sawtooth is the sound of a
+   * car accelerating. See engineGearbox.js, where the arithmetic lives and can
+   * be tested; the fake AudioContext these run against can say a frequency went
+   * down, which is a long way from saying the box shifts in the right places.
+   */
+  const step = engineStep(f, engine.gear);
+  engine.gear = step.gear;
+  engine.low.frequency.setTargetAtTime(IDLE_HZ + REV_RANGE_HZ * step.revs, t, 0.05);
+  // Held to the same note, an octave up and a shade off it — see OCTAVE_DETUNE.
+  engine.hi.frequency.setTargetAtTime(
+    (IDLE_HZ + REV_RANGE_HZ * step.revs) * OCTAVE_DETUNE, t, 0.05);
+
+  /**
+   * AND THE VOLUME LIFTS FOR A MOMENT ON EACH UPSHIFT.
+   *
+   * The pitch drop alone is a gear change on paper; what makes one audible in a
+   * car is the throttle closing while it happens. Without this the sweep just
+   * restarts lower and reads as the engine having been turned down.
+   *
+   * Timed off the audio clock rather than counted in frames, because this is
+   * called from a render loop whose rate is whatever the phone can manage — a
+   * frame count would make the lift twice as long on a slow one.
+   */
+  if (step.shifted) engine.liftUntil = t + SHIFT_LIFT_S;
   // Audible when moving, near silent when stopped, and never loud enough to
   // bury the countdown or the wall thump.
-  engine.gain.gain.setTargetAtTime(0.010 + 0.030 * f, t, 0.08);
+  const level = 0.010 + 0.030 * f;
+  engine.gain.gain.setTargetAtTime(
+    t < engine.liftUntil ? level * 0.45 : level, t, 0.03);
 }
 
 /** Stop and tear down. Called on unmount as well as at the flag, so a player
