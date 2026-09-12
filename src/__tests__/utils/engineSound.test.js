@@ -53,6 +53,11 @@ function fakeCtx() {
     createGain: () => mk('gain'),
     createOscillator: () => mk('osc'),
     createBiquadFilter: () => mk('filter'),
+    // The rumble is a looped noise buffer. A real sampleRate so the buffer
+    // length is a real number; getChannelData hands back something writable.
+    sampleRate: 48000,
+    createBuffer: (_ch, len) => ({ getChannelData: () => new Float32Array(len) }),
+    createBufferSource: () => mk('noise'),
     _made: made,
   };
 }
@@ -202,6 +207,79 @@ describe('THE TYRES SQUEAL IN THE CORNERS — the second request', () => {
     expect(() => sound.setEngineSpeed(0.5)).not.toThrow();
     expect(squealLevel()).toBe(0);
     expect(pitch()).toBeGreaterThan(0);
+  });
+});
+
+/** The rumble's gain node — found by wiring from the noise source. */
+const rumbleLevel = () => {
+  const noise = ctx._made.find(n => n.kind === 'noise');
+  const filter = noise.connect.mock.calls[0][0];
+  return filter.connect.mock.calls[0][0].gain.value;
+};
+
+describe('THE GRASS RUMBLES — the third request', () => {
+  it('is silent on the road, however fast and however hard the corner', async () => {
+    // The control: a rumble tied to speed or to steering is a second engine.
+    await sound.startEngineSound();
+    sound.setEngineSpeed(1, 1, 0);
+    expect(rumbleLevel()).toBe(0);
+  });
+
+  it('RUMBLES ON THE GRASS AT SPEED', async () => {
+    await sound.startEngineSound();
+    sound.setEngineSpeed(0.7, 0, 0.6);
+    expect(rumbleLevel()).toBeGreaterThan(0);
+  });
+
+  it('is silent parked on the grass', async () => {
+    await sound.startEngineSound();
+    sound.setEngineSpeed(0, 0, 1);
+    expect(rumbleLevel(), 'a car sitting still on the grass is rumbling').toBe(0);
+  });
+
+  it('gets louder the further off the road', async () => {
+    await sound.startEngineSound();
+    sound.setEngineSpeed(0.7, 0, 0.3);
+    const near = rumbleLevel();
+    sound.setEngineSpeed(0.7, 0, 1);
+    expect(near).toBeGreaterThan(0);
+    expect(rumbleLevel()).toBeGreaterThan(near);
+  });
+
+  it('IS NOISE, NOT A NOTE — a looped buffer, not another oscillator', async () => {
+    // Gravel under a tyre has no pitch in it; a low sawtooth standing in for it
+    // reads as a second engine idling. Read off the graph.
+    await sound.startEngineSound();
+    const noise = ctx._made.find(n => n.kind === 'noise');
+    expect(noise, 'the rumble is not a buffer source').toBeTruthy();
+    expect(noise.loop).toBe(true);
+    expect(noise.start).toHaveBeenCalled();
+  });
+
+  it('is wired straight to the speakers, not under the engine gain', async () => {
+    await sound.startEngineSound();
+    const noise = ctx._made.find(n => n.kind === 'noise');
+    const filter = noise.connect.mock.calls[0][0];
+    const gainNode = filter.connect.mock.calls[0][0];
+    expect(gainNode.connect.mock.calls[0][0]).toBe(ctx.destination);
+  });
+
+  it('goes quiet when Sound is switched off on the grass', async () => {
+    await sound.startEngineSound();
+    ctx.currentTime = 1;
+    sound.setEngineSpeed(0.7, 0, 1);
+    expect(rumbleLevel()).toBeGreaterThan(0);
+    enabled = false;
+    ctx.currentTime = 2;
+    sound.setEngineSpeed(0.7, 0, 1);
+    expect(rumbleLevel(), 'the grass kept rumbling with Sound off').toBe(0);
+  });
+
+  it('is stopped with the rest of the engine', async () => {
+    await sound.startEngineSound();
+    const noise = ctx._made.find(n => n.kind === 'noise');
+    sound.stopEngineSound();
+    expect(noise.stop, 'the rumble outlives the engine').toHaveBeenCalled();
   });
 });
 

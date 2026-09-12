@@ -13,13 +13,13 @@
  *   phase: 'prestart' | 'racing' | 'finished',
  *   throttle: -1..1, steer: -1..1,
  *   track, totalLaps, lapsCompleted, lapTimes, lapStartedAt,
- *   nearestIdx, cpNext, finishAlongPrev, touchingWall, wallHits,
+ *   nearestIdx, cpNext, finishAlongPrev, touchingWall, wallHits, offRoad,
  *   startedAt, finishedAt, timeMs,
  * }
  */
 import {
   MAX_SPEED, REVERSE_MAX, ACCEL, BRAKE, COAST_DRAG, STEER_RATE, CP_RADIUS,
-  wallLimitAt,
+  wallLimitAt, offRoadAt,
   WALL_SCRAPE,
 } from '../../dailyRacer/utils/physics';
 import { TRACK_WIDTH } from '../../dailyRacer/utils/tracks';
@@ -301,6 +301,7 @@ export function createGpCarState(track, totalLaps) {
     cpNext: 0,
     finishAlongPrev: null,
     touchingWall: false,
+    offRoad: 0,           // 0 on the road, 1 at the wall line — see utils/offRoad.js
     wallHits: 0,
     wallContactSec: 0,
     draftBoost: 0,
@@ -478,6 +479,7 @@ export function stepGpCar(rs, dt) {
   const px = Math.cos(nh), pz = Math.sin(nh);
   const lateral = (car.x - np.x) * px + (car.z - np.z) * pz;
   const wallLimit = wallLimitAt(rs.track, idx);
+  rs.offRoad = offRoadAt(rs.track, idx, lateral);   // the grass — see Daily Racer's stepCar
   // Unlike Daily Racer, Grand Prix has NO crash/DNF: every wall hit — any
   // speed, any angle, human or AI — just slows the car and the race goes
   // on. Instead of bouncing (mirroring the heading threw cars right across

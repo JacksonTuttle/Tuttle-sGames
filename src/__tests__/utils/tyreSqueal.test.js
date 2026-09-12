@@ -118,7 +118,8 @@ describe('every racing loop hands the wheel over', () => {
    * setEngineSpeed takes `steer` as an OPTIONAL second argument, so a call
    * site that passes speed alone still compiles, still runs, still makes an
    * engine — and the corners go silent on that screen with nothing to say why.
-   * Three screens drive a car; each has to pass its own car's wheel.
+   * Three screens drive a car; each has to pass its own car's wheel — and,
+   * since the rumble arrived, its own car's grass, for the same reason.
    */
   const loops = [
     ['src/pages/games/dailyRacer/DailyRacerScene.jsx', 'rs'],
@@ -129,6 +130,6 @@ describe('every racing loop hands the wheel over', () => {
     const src = fs.readFileSync(file, 'utf8');
     expect(src, `${file} drives an engine but never passes its steer, so its `
       + 'corners are silent').toMatch(
-      new RegExp(`setEngineSpeed\\(Math\\.abs\\(${v}\\.car\\.speed\\) / MAX_SPEED, ${v}\\.steer\\)`));
+      new RegExp(`setEngineSpeed\\(Math\\.abs\\(${v}\\.car\\.speed\\) / MAX_SPEED, ${v}\\.steer, ${v}\\.offRoad\\)`));
   });
 });

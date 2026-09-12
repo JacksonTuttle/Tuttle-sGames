@@ -379,8 +379,9 @@ function ChaseRig({ rsRef, onPhaseEvent, crashInfoRef }) {
     // The engine note follows the car. Started by the game shell when the
     // lights go out and stopped when the screen unmounts — this only has to
     // keep it in step, and it is a no-op until then.
-    // And the wheel, for the tyres — see tyreSqueal.js.
-    setEngineSpeed(Math.abs(rs.car.speed) / MAX_SPEED, rs.steer);
+    // And the wheel for the tyres, and the grass for the rumble — see
+    // tyreSqueal.js and offRoad.js.
+    setEngineSpeed(Math.abs(rs.car.speed) / MAX_SPEED, rs.steer, rs.offRoad);
     if ((rs.wallHits || 0) > wallsBefore) onPhaseEvent?.({ type: 'wall' });
 
     if ((rs.crashCount || 0) > lastCrashCountRef.current) {

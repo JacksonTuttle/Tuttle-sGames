@@ -14,6 +14,7 @@
  * Units: game units & seconds. Top speed ~92 u/s → tracks run 20-45s.
  */
 import { TRACK_WIDTH, SHOULDER, WALL_GAP } from './tracks';
+import { offRoadFraction } from '../../../../utils/offRoad';
 
 export const MAX_SPEED    = 92;
 export const REVERSE_MAX  = 22;     // backing up is slow, like it should be
@@ -37,6 +38,30 @@ export function wallLimitAt(track, idx) {
   const width = track.widths?.[idx] ?? TRACK_WIDTH;
   const gap   = track.wallGaps?.[idx] ?? WALL_GAP;
   return width / 2 + gap - CAR_HALF_WIDTH - 0.05;
+}
+/**
+ * The lateral at which the car's OUTER WHEELS reach the painted edge — the
+ * near edge of the margin wallLimitAt marks the far edge of, in the same frame
+ * (the car's centre), for the same reason it is per-point.
+ *
+ * IN THE CENTRE'S FRAME, NOT THE ROAD'S. The first version returned width/2,
+ * where the paint ends, and every test placing a car on the grass read 0: on a
+ * default segment the wall limit sits at width/2 + 1 - 1 - 0.05, which is
+ * INSIDE width/2, because the body meets the wall before the centre meets the
+ * paint. Measured from the centre, the wheels are on the grass from
+ * width/2 - CAR_HALF_WIDTH, and the margin to the wall is the gap less the
+ * clearance — 0.95 units on a default segment, a real strip on a wide one.
+ * That is the physical truth of these tracks: the rumble is mostly a
+ * wide-section sound, and a hard-walled section goes from paint to thump in
+ * half a car width.
+ */
+export function roadHalfAt(track, idx) {
+  return (track.widths?.[idx] ?? TRACK_WIDTH) / 2 - CAR_HALF_WIDTH;
+}
+/** How far onto the grass a car at this lateral is, 0..1 — the one call both
+ *  games' steps make, so the road edge is defined in exactly one place. */
+export function offRoadAt(track, idx, lateral) {
+  return offRoadFraction(lateral, roadHalfAt(track, idx), wallLimitAt(track, idx));
 }
 export const WALL_HIT_KEEP = 0.4;   // a slow hit keeps 40% of your speed (bounce)
 export const WALL_SCRAPE  = 1.4;    // extra drag per second while grinding
@@ -64,6 +89,7 @@ export function createRaceState(track) {
     cpNext: 0,          // index into track.checkpoints
     finishAlongPrev: null,   // signed distance past the finish line last frame — for crossing detection
     touchingWall: false,
+    offRoad: 0,           // 0 on the road, 1 at the wall line — see utils/offRoad.js
     wallHits: 0,
     crashCount: 0,
     lastCrash: null,    // { x, z, heading } of the most recent high-speed impact
@@ -140,6 +166,10 @@ export function stepCar(rs, dt) {
   const px = Math.cos(nh), pz = Math.sin(nh);
   const lateral = (car.x - np.x) * px + (car.z - np.z) * pz;
   const wallLimit = wallLimitAt(rs.track, idx);
+  // Named in this file's state comment from the start and never assigned
+  // until the grass got a sound. A fraction, not a flag: two wheels on the
+  // grass and pinned to the wall are different events. See utils/offRoad.js.
+  rs.offRoad = offRoadAt(rs.track, idx, lateral);
   if (Math.abs(lateral) > wallLimit) {
     const clamped = Math.sign(lateral) * wallLimit;
     car.x = np.x + px * clamped;

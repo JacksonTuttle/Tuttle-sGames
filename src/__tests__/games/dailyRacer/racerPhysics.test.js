@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { TRACKS, buildTrack } from '../../../pages/games/dailyRacer/utils/tracks';
 import {
-  createRaceState, stepCar, formatRaceTime, nearestOnTrack,
+  createRaceState, stepCar, formatRaceTime, nearestOnTrack, roadHalfAt,
   MAX_SPEED, WALL_LIMIT, WALL_HIT_KEEP, sectorDurations, wallLimitAt,
 } from '../../../pages/games/dailyRacer/utils/physics';
 
@@ -260,5 +260,111 @@ describe('helpers', () => {
     const { idx, dist } = nearestOnTrack(track, p.x + 1, p.z + 1, 8);
     expect(idx).toBe(10);
     expect(dist).toBeLessThan(3);
+  });
+});
+
+/**
+ * ── THE GRASS ───────────────────────────────────────────────────────────────
+ *
+ * "Add a rumble when the car goes off road too."
+ *
+ * `offRoad` was named in this file's state comment from the start and never
+ * assigned, so the rumble it now drives could be wired up perfectly and play
+ * nothing. These place the car with the track's own geometry — the same
+ * centreline, heading and per-point widths the physics reads — and check the
+ * fraction the step reports, so the sound and the car cannot disagree about
+ * where the road ends.
+ */
+describe('how far off the road the step reports', () => {
+  /**
+   * A TRACK WITH GRASS ON IT. The default wall gap is one unit, and the car is
+   * two wide: on an ordinary segment the wheels are on the grass for 0.95
+   * units before the body meets the wall — paint to thump in half a car width.
+   * That is the physical truth of these tracks (see roadHalfAt), so the cases
+   * about being SOMEWHERE on the grass need a segment that actually has some.
+   */
+  const wide = buildTrack({
+    name: 'Test Meadow', difficulty: 'Easy', wallGap: 6,
+    segments: [{ type: 'straight', len: 2400 }],
+  });
+  const put = (rs, side) => {
+    const idx = rs.nearestIdx;
+    const np = rs.track.points[idx];
+    const nh = rs.track.headings[idx];
+    rs.car.x = np.x + Math.cos(nh) * side;
+    rs.car.z = np.z + Math.sin(nh) * side;
+  };
+  const rolling = (t = wide) => {
+    const rs = createRaceState(t);
+    rs.phase = 'racing';
+    rs.startedAt = performance.now();
+    rs.throttle = 1;
+    for (let i = 0; i < 30; i++) stepCar(rs, 1 / 60);   // up to a jog, still near the start
+    return rs;
+  };
+  const nudge = (rs) => stepCar(rs, 1 / 1000);   // a whisker, so the position is still ours
+
+  it('starts at 0, on the road', () => {
+    expect(createRaceState(straight).offRoad).toBe(0);
+  });
+
+  it('is 0 on the road, and stays 0 down a straight on it', () => {
+    const rs = rolling();
+    for (let i = 0; i < 120; i++) {
+      stepCar(rs, 1 / 60);
+      expect(rs.offRoad).toBe(0);
+    }
+  });
+
+  it('IS SET FROM THE REAL LATERAL when the car is on the grass', () => {
+    const rs = rolling();
+    const idx = rs.nearestIdx;
+    const road = roadHalfAt(rs.track, idx);
+    const wall = wallLimitAt(rs.track, idx);
+    expect(wall, 'this segment has no grass to test on').toBeGreaterThan(road + 2);
+    put(rs, road + (wall - road) / 2);
+    nudge(rs);
+    expect(rs.offRoad, 'the car is halfway across the grass and the step says road')
+      .toBeGreaterThan(0.4);
+    expect(rs.offRoad).toBeLessThan(0.6);
+  });
+
+  it('is the same on the left as on the right', () => {
+    const rs = rolling();
+    const idx = rs.nearestIdx;
+    const mid = (roadHalfAt(rs.track, idx) + wallLimitAt(rs.track, idx)) / 2;
+    put(rs, mid); nudge(rs); const right = rs.offRoad;
+    put(rs, -mid); nudge(rs); const left = rs.offRoad;
+    expect(right).toBeGreaterThan(0);
+    expect(left).toBeCloseTo(right, 1);
+  });
+
+  it('reads 1 against the wall, where the thump already is', () => {
+    const rs = rolling();
+    put(rs, wallLimitAt(rs.track, rs.nearestIdx) + 3);   // past it: the step clamps
+    nudge(rs);
+    expect(rs.offRoad).toBeCloseTo(1, 1);
+  });
+
+  it('reads 1 against a HARD wall too — half a car width of grass, then the thump', () => {
+    // The ordinary segment. The margin is 0.95 units; a car pinned to the wall
+    // is fully across it, and the rumble hands over to the wall sound rather
+    // than the wall being silent grass.
+    const rs = rolling(straight);
+    const idx = rs.nearestIdx;
+    expect(wallLimitAt(rs.track, idx) - roadHalfAt(rs.track, idx)).toBeCloseTo(0.95, 2);
+    put(rs, wallLimitAt(rs.track, idx) + 3);
+    nudge(rs);
+    expect(rs.offRoad).toBeCloseTo(1, 1);
+  });
+
+  it('comes back to 0 once the car is back on the road', () => {
+    const rs = rolling();
+    put(rs, wallLimitAt(rs.track, rs.nearestIdx) - 0.2);
+    nudge(rs);
+    expect(rs.offRoad).toBeGreaterThan(0);
+    put(rs, 0);
+    nudge(rs);
+    expect(rs.offRoad, 'the grass stuck to the car after it rejoined').toBe(0);
   });
 });

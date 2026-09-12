@@ -97,6 +97,13 @@ const CEILINGS = {
   // itself lives in its own file; this is the single import that reaches it.
   'src/pages/games/blackjack/BlackjackTable.jsx': 1070,
   'src/pages/games/dailyGolf/utils/courses/expansionPool.js': 1069,
+  // Over the 1050 general limit by 2: the grass. `offRoad: 0` in the state and
+  // one assignment in the step, from the lateral the step already computes for
+  // the walls. The road-edge maths itself lives in Daily Racer's physics as
+  // offRoadAt, shared by both games, so this is the smallest footprint that
+  // still puts the number where the physics is — the audio reads it from the
+  // state, and a rumble driven from anywhere else could disagree with the car.
+  'src/pages/games/grandPrix/utils/physics.js': 1052,
 };
 
 /**

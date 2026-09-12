@@ -18,6 +18,7 @@ import { ensureCtx } from './sound';
 import { getSoundEnabled } from './preferences';
 import { engineStep } from './engineGearbox';
 import { squealFor } from './tyreSqueal';
+import { rumbleFor } from './offRoad';
 
 /**
  * ── THE ENGINE ──────────────────────────────────────────────────────────────
@@ -83,6 +84,17 @@ const SQUEAL_RANGE_HZ = 500;
  *  wall thump it must not bury. */
 const SQUEAL_GAIN = 0.028;
 
+/**
+ * The grass. Noise, not an oscillator — an engine is a pitch and a squeal is a
+ * pitch, but gravel under a tyre is the one sound here with no note in it, and
+ * a low sawtooth stood in for it reads as a second engine idling. A second of
+ * white noise on a loop, through a lowpass that leaves only the thud, is the
+ * same recipe the splash and the wall thump already use for their bodies.
+ */
+const RUMBLE_CUTOFF_HZ = 160;
+/** Under the engine at full, so the road still reads as the road. */
+const RUMBLE_GAIN = 0.05;
+
 /** Start the engine loop. Safe to call twice; the second call is a no-op. */
 export async function startEngineSound() {
   if (engine) return;
@@ -125,29 +137,47 @@ export async function startEngineSound() {
   squealGain.gain.value = 0;
   squeal.connect(squealFilter).connect(squealGain).connect(ctx.destination);
 
+  // THE GRASS, its own chain to the speakers like the tyres, and for the same
+  // reason — it must neither lift with a shift nor scale with the throttle.
+  const seconds = 1;
+  const buf = ctx.createBuffer(1, Math.floor(ctx.sampleRate * seconds), ctx.sampleRate);
+  const data = buf.getChannelData(0);
+  for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+  const rumble = ctx.createBufferSource();
+  rumble.buffer = buf;
+  rumble.loop = true;
+  const rumbleFilter = ctx.createBiquadFilter();
+  rumbleFilter.type = 'lowpass';
+  rumbleFilter.frequency.value = RUMBLE_CUTOFF_HZ;
+  const rumbleGain = ctx.createGain();
+  rumbleGain.gain.value = 0;
+  rumble.connect(rumbleFilter).connect(rumbleGain).connect(ctx.destination);
+
   low.start();
   hi.start();
   squeal.start();
+  rumble.start();
   // `allowed` mirrors the Settings toggle and is refreshed on a timer by
   // setEngineSpeed; ensureCtx has just confirmed it, so it starts true.
   // `gear` is the gearbox's memory — see engineGearbox.gearFor, which cannot
   // answer without knowing where it came from. `liftUntil` is the moment the
   // upshift's volume lift ends.
   engine = {
-    ctx, gain, low, hi, squeal, squealFilter, squealGain,
+    ctx, gain, low, hi, squeal, squealFilter, squealGain, rumble, rumbleGain,
     allowed: true, nextMuteCheck: 0, gear: 0, liftUntil: 0,
   };
 }
 
 /**
  * Follow the car. `frac` is speed as a fraction of top speed (0..1); `steer`
- * is the wheel, -1..1, and drives the tyres — optional, because the hook's
- * tests and any caller that only knows speed still get an engine.
+ * is the wheel, -1..1, and drives the tyres; `offRoad` is how far onto the
+ * grass the car is, 0..1, and drives the rumble. Both optional, because the
+ * hook's tests and any caller that only knows speed still get an engine.
  *
  * Called every frame, so it does no allocation and no lookups beyond the
  * stored nodes — a per-frame function in this app has to be free.
  */
-export function setEngineSpeed(frac, steer = 0) {
+export function setEngineSpeed(frac, steer = 0, offRoad = 0) {
   if (!engine) return;
   const f = Math.max(0, Math.min(1, frac || 0));
   const t = engine.ctx.currentTime;
@@ -173,6 +203,7 @@ export function setEngineSpeed(frac, steer = 0) {
   if (!engine.allowed) {
     engine.gain.gain.setTargetAtTime(0, t, 0.05);
     engine.squealGain.gain.setTargetAtTime(0, t, 0.05);
+    engine.rumbleGain.gain.setTargetAtTime(0, t, 0.05);
     return;
   }
   /**
@@ -234,19 +265,34 @@ export function setEngineSpeed(frac, steer = 0) {
   const hz = SQUEAL_LOW_HZ + SQUEAL_RANGE_HZ * tyres.pitch;
   engine.squeal.frequency.setTargetAtTime(hz, t, 0.03);
   engine.squealFilter.frequency.setTargetAtTime(hz, t, 0.03);
+
+  /**
+   * ── AND THE GRASS ─────────────────────────────────────────────────────────
+   *
+   * "Add a rumble when the car goes off road too."
+   *
+   * The margin between the road edge and the wall made the same engine note as
+   * the road, so the one place a lap goes wrong quietly had no sound. The
+   * physics reports how far across that margin the car is; the loudness rises
+   * with that and with speed, and is nothing for a car parked on the grass.
+   * utils/offRoad.js owns the numbers.
+   */
+  engine.rumbleGain.gain.setTargetAtTime(RUMBLE_GAIN * rumbleFor(offRoad, f), t, 0.03);
 }
 
 /** Stop and tear down. Called on unmount as well as at the flag, so a player
  *  who leaves mid-race does not carry an engine into the next screen. */
 export function stopEngineSound() {
   if (!engine) return;
-  const { ctx, gain, low, hi, squeal, squealGain } = engine;
+  const { ctx, gain, low, hi, squeal, squealGain, rumble, rumbleGain } = engine;
   engine = null;
   try {
     gain.gain.setTargetAtTime(0, ctx.currentTime, 0.05);
     squealGain.gain.setTargetAtTime(0, ctx.currentTime, 0.05);
+    rumbleGain.gain.setTargetAtTime(0, ctx.currentTime, 0.05);
     low.stop(ctx.currentTime + 0.3);
     hi.stop(ctx.currentTime + 0.3);
     squeal.stop(ctx.currentTime + 0.3);
+    rumble.stop(ctx.currentTime + 0.3);
   } catch { /* already stopped */ }
 }
