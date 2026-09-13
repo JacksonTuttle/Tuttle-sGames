@@ -480,17 +480,33 @@
   /* 250px lets the four Casino cards share one row at 1440px wide, which is
      what keeps the whole catalogue on a single laptop screen. Cards are 1fr
      so shorter sections still fill their row. */
+  /* `start`, NOT `stretch`. Stretch was chosen so cards carrying different
+     numbers of admin badges would share a height — and it meant that opening
+     one card grew the whole row to match it: tap Golf and all five top-row
+     cards became 477px posters with a title in one corner, which is what
+     "some things on the main page do not look right on desktop" was. Only
+     the card you opened should get taller. */
   .games-row {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
     gap: 16px;
-    align-items: stretch;
+    align-items: start;
   }
 
   /* A lone card in a section shouldn't balloon to the full page width. */
   .games-row:has(> .game-card:only-child) {
     grid-template-columns: minmax(250px, 460px);
   }
+
+  /* AN OPEN CARD TAKES TWO COLUMNS. A phone gives an open panel the whole
+     screen; a five-across desktop row gives it a 267px column, where Golf's
+     description wrapped to eight lines and "Weekly Course (18 Holes)" broke
+     across two — a phone layout squeezed, not a desktop one. Two columns is
+     a 550px panel: three lines of description and every button on one line.
+     The cards after it reflow, which is the trade. A lone card already has
+     the row to itself and stays in its one (capped) column. */
+  .games-row > .game-card.open { grid-column: span 2; }
+  .games-row:has(> .game-card:only-child) > .game-card.open { grid-column: auto; }
 
   /* Desktop is a landscape screen with far less vertical room to spare than
      a phone, so the whole page tightens up: shorter cards, smaller gaps.
@@ -509,7 +525,13 @@
 
   /* Stacked status badges are what drive a row's height (Racing carries
      two); letting them sit inline keeps the tallest card short. */
-  .game-header h2 { flex-wrap: wrap; row-gap: 4px; }
+  /* 1.55rem rather than the phone's 1.85rem: in a 267px column the display
+     face put "Turtle Traveler Tycoon" on three lines and "Turtle Warfare" on
+     two, with the chevron squeezed against the second. The chevron is also
+     told not to shrink, so a long title wraps rather than crowding it. */
+  .game-header h2 { flex-wrap: wrap; row-gap: 4px; font-size: 1.55rem; min-width: 0; }
+  .game-header { gap: 10px; }
+  .game-header svg { flex-shrink: 0; }
 
   /* A one-line pill, not a banner stretched across the whole column. */
   .games-streak-banner {

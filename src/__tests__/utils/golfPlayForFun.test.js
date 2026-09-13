@@ -245,8 +245,19 @@ describe('it has its own way in from the Games page', () => {
   it('has room to be seen — max-height is the clip, not just the animation', () => {
     // A third button under a 300px cap is simply invisible, which is the
     // quietest possible way to ship nothing.
+    //
+    // THIS TEST PASSED WHILE THE BUTTON WAS CUT OFF. It pinned the cap at
+    // exactly "400px" — the number that had fitted three buttons — and 400
+    // was 18px short of what four needed on a phone (418, measured in a
+    // browser) and 59px short on a desktop (459). A test that asserts a
+    // number nobody measured is decoration. The real check is browser-check's
+    // home-open screen, which opens every card and fails the ship if a panel
+    // is shorter than its content; this only keeps the cap from drifting back
+    // under the height that run established.
     const card = games.slice(games.indexOf('GOLF (MINI GOLF) CARD'));
-    expect(card.slice(0, 1400)).toContain('maxHeight: dgOpen ? "400px"');
+    const m = /maxHeight: dgOpen \? "(\d+)px"/.exec(card.slice(0, 2400));
+    expect(m, 'the Golf card no longer caps its panel by number').not.toBeNull();
+    expect(Number(m[1])).toBeGreaterThanOrEqual(560);
   });
 
   it('is routed behind the same gates as the daily, not looser ones', () => {

@@ -90,6 +90,17 @@ const SCREENS = [
     id: 'home', route: '/home', settle: 25000,
     sentinels: [['.bottom-nav', 'position', 'static']],
   },
+  /**
+   * THE HOME SCREEN WITH EVERY CARD OPEN.
+   *
+   * Each card's panel is a max-height animation, and the max-height is the
+   * clip. The fourth Golf button, Play for Fun, shipped under a cap sized for
+   * three and was cut off on every phone — the panel wanted 418px of a 400px
+   * box — and nothing here saw it, because the ordinary home run measures the
+   * cards closed, where a clipped panel is 0px tall and hides nothing. This
+   * run opens all of them and fails on any panel shorter than its contents.
+   */
+  { id: 'home-open', route: '/home', open: 'all', settle: 25000, sentinels: [] },
   {
     id: 'my-stats', route: '/my-stats', settle: 35000,
     sentinels: [['.settings-container', 'paddingLeft', '0px']],
@@ -253,6 +264,7 @@ for (const s of todo) {
     + `?r=${encodeURIComponent(s.route)}`
     + `&t=${s.settle}`
     + (s.go ? `&go=${encodeURIComponent(s.go)}` : '')
+    + (s.open ? `&open=${encodeURIComponent(s.open)}` : '')
     + `&s=${encodeURIComponent(JSON.stringify(s.sentinels))}`;
   let dom = '';
   try {
@@ -304,6 +316,16 @@ for (const s of todo) {
     const who = real.map(c => `${c.tag}.${c.cls || '(no class)'} `
       + `overflows its own ${c.width}px box by ${c.over}px`).join('; ');
     problems.push(`content is ${worst}px too wide at ${r.viewport}px — ${who}`);
+  }
+  // An open panel that is shorter than what it holds is a button nobody can
+  // tap. Named by card, with the two heights, so the fix is a number rather
+  // than a hunt.
+  if (s.open && !r.opened) {
+    problems.push('no game card was opened — the check measured nothing');
+  }
+  for (const c of (r.clipped || [])) {
+    problems.push(`${c.title}'s open panel shows ${c.shown}px of ${c.needs}px — `
+      + 'its max-height cap in GamesPage.jsx clips the last button');
   }
   for (const st of r.styles) {
     if (!st.found) {

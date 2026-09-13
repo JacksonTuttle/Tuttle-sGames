@@ -125,6 +125,60 @@
     return true;
   }
 
+  /**
+   * Game cards to open on the home screen, by title, pipe-separated — or
+   * `all`. A card's panel is a max-height animation, and max-height is the
+   * CLIP as well as the animation: a button added without raising the cap is
+   * simply cut off, and that has now shipped twice (the third Golf button, and
+   * then the fourth). Nothing in jsdom can see it, and the home screen's
+   * ordinary run measures every card closed, where a clipped panel is 0px tall
+   * and hides nothing. So this opens them, and the clipped list below is what
+   * browser-check fails on.
+   *
+   * The header is a div, not a button, so `go` cannot reach it; a bubbling
+   * click is dispatched instead, and re-sent every few ticks until the panel
+   * actually has height — a screen that remounts after the click would
+   * otherwise be measured closed and reported fine.
+   */
+  const openWanted = (params.get('open') || '').split('|').map(s => s.trim().toLowerCase()).filter(Boolean);
+  let openTicks = 0;
+  let openSettled = false;
+  function cardsOf(d) {
+    return [...d.querySelectorAll('.game-card')].filter((c) => {
+      const t = ((c.querySelector('.game-header h2') || {}).textContent || '').trim().toLowerCase();
+      return openWanted.includes('all') || openWanted.some(w => t.startsWith(w));
+    });
+  }
+  function opened(d) {
+    if (!openWanted.length) return true;
+    const cards = cardsOf(d);
+    if (!cards.length) return false;
+    const shut = cards.filter(c => !(c.querySelector('.game-expand') || {}).clientHeight);
+    if (!shut.length) return true;
+    if (openTicks++ % 8 === 0) {
+      for (const c of shut) {
+        c.querySelector('.game-header').dispatchEvent(
+          new MouseEvent('click', { bubbles: true, cancelable: true, view: d.defaultView }));
+      }
+    }
+    return false;
+  }
+  /** Every open panel whose content is taller than the box that shows it. */
+  function clippedPanels(d) {
+    const out = [];
+    for (const c of d.querySelectorAll('.game-card')) {
+      const ex = c.querySelector('.game-expand');
+      if (!ex || !ex.clientHeight) continue;
+      if (ex.scrollHeight > ex.clientHeight + 1) {
+        out.push({
+          title: ((c.querySelector('.game-header h2') || {}).textContent || '').trim(),
+          shown: ex.clientHeight, needs: ex.scrollHeight,
+        });
+      }
+    }
+    return out;
+  }
+
   const started = Date.now();
   let capturedErrors = false;
   // ~1.5s of ticks after the last tap, for the next screen's chunk to arrive.
@@ -147,6 +201,12 @@
     if (!out && !rendered(d)) return setTimeout(tick, 100);
     // Rendered — now work through the taps before measuring anything.
     if (!out && !pressed(d)) return setTimeout(tick, 100);
+    if (!out && !opened(d)) return setTimeout(tick, 100);
+    // AND LET THE PANELS FINISH GROWING. The open is a 0.3s max-height
+    // transition, and measuring on the tick the height first became non-zero
+    // reported every panel as clipped — 322px of 406 — because it was still
+    // mid-animation. Ten ticks is three transitions' worth.
+    if (!out && openWanted.length && !openSettled) { openSettled = true; settleTicks = Math.max(settleTicks, 10); }
     // AND THEN LET THE TAP LAND. A tab switch loads another lazy chunk, so
     // measuring on the very next tick measures the screen being left, not the
     // one being opened — the first version reported the Friends sentinels as
@@ -233,6 +293,8 @@
         overflow,
         culprits: culprits.slice(0, 6),
         styles,
+        clipped: clippedPanels(d),
+        opened: [...d.querySelectorAll('.game-expand')].filter(e => e.clientHeight > 0).length,
         errors: errors.slice(0, 4),
         // What was on screen to press. When a `go` label does not match, this
         // is the difference between "which button?" and reading the source.

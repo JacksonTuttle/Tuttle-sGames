@@ -471,7 +471,7 @@ export default function GamesPage({ onOpenSettings }) {
       <div className="games-row">
       {/* GOLF (MINI GOLF) CARD — daily 5-hole round + weekly 18-hole course */}
       {showDg && (
-        <div className="game-card" style={{ backgroundImage: "url('/golf.png')" }}>
+        <div className={`game-card${dgOpen ? " open" : ""}`} style={{ backgroundImage: "url('/golf.png')" }}>
           <div className="game-header" onClick={() => setDgOpen(!dgOpen)}>
             <h2>
               Golf
@@ -489,10 +489,16 @@ export default function GamesPage({ onOpenSettings }) {
           <div
             className="game-expand"
             style={{
-              // 400 rather than 300 to fit a third button — max-height is the
-              // clip as well as the animation, so a button added without
-              // raising it is simply invisible.
-              maxHeight: dgOpen ? "400px" : "0px",
+              // max-height is the clip as well as the animation, so a button
+              // added without raising it is simply invisible — and that has now
+              // happened TWICE. 300 → 400 fitted a third button; the fourth,
+              // Play for Fun, shipped under the 400 and was cut off on every
+              // phone (the panel wanted 418px at 390 wide) and cut in half on a
+              // desktop, where the card is a 267px column and the description
+              // wraps to eight lines (459px). Measured in a browser, not
+              // guessed: browser-check's home-open screen now opens every card
+              // and fails the ship if any panel is shorter than its buttons.
+              maxHeight: dgOpen ? "560px" : "0px",
               opacity: dgOpen ? 1 : 0,
               padding: dgOpen ? "15px 0" : "0",
               pointerEvents: dgOpen ? "auto" : "none",
@@ -530,7 +536,7 @@ export default function GamesPage({ onOpenSettings }) {
           shape of thing: a daily board you play on your own. It had a
           "Family Games" heading to itself, which made a one-card section. */}
       {showWh && (
-        <div className="game-card" style={{ backgroundImage: "url('/wordhunt.png')" }}>
+        <div className={`game-card${whOpen ? " open" : ""}`} style={{ backgroundImage: "url('/wordhunt.png')" }}>
           <div className="game-header" onClick={() => setWhOpen(!whOpen)}>
             <h2>
               Word Hunt
@@ -579,7 +585,7 @@ export default function GamesPage({ onOpenSettings }) {
 
       {/* RACING CARD — Daily Time Trial + Grand Prix, one card, independent gating */}
       {(showDr || showGrandPrix) && (
-        <div className="game-card" style={{ backgroundImage: "url('/dailyracing.jpg')" }}>
+        <div className={`game-card${drOpen ? " open" : ""}`} style={{ backgroundImage: "url('/dailyracing.jpg')" }}>
           <div className="game-header" onClick={() => setDrOpen(!drOpen)}>
             <h2>
               Racing
@@ -600,7 +606,10 @@ export default function GamesPage({ onOpenSettings }) {
           <div
             className="game-expand"
             style={{
-              maxHeight: drOpen ? "400px" : "0px",
+              // Four buttons and a description: 361px in a desktop column,
+              // which is close enough to 400 that the real webfont could have
+              // tipped it. Same margin as Golf's.
+              maxHeight: drOpen ? "480px" : "0px",
               opacity: drOpen ? 1 : 0,
               padding: drOpen ? "15px 0" : "0",
               pointerEvents: drOpen ? "auto" : "none",
@@ -641,7 +650,7 @@ export default function GamesPage({ onOpenSettings }) {
           than the card table. Admin-only until its status is flipped in
           Settings; no deploy needed to open it up. */}
       {showTt && (
-        <div className="game-card tt-game-card">
+        <div className={`game-card tt-game-card${ttOpen ? " open" : ""}`}>
           <div className="game-header" onClick={() => setTtOpen(!ttOpen)}>
             <h2>
               Turtle Traveler Tycoon
@@ -682,7 +691,7 @@ export default function GamesPage({ onOpenSettings }) {
           which is 2.5MB and would be the heaviest thing on this page by a
           factor of twenty. */}
       {showTw && (
-        <div className="game-card" style={{ backgroundImage: "url('/turtlewarfare.jpg')" }}>
+        <div className={`game-card${twOpen ? " open" : ""}`} style={{ backgroundImage: "url('/turtlewarfare.jpg')" }}>
           <div className="game-header" onClick={() => setTwOpen(!twOpen)}>
             <h2>
               Turtle Warfare
@@ -725,7 +734,7 @@ export default function GamesPage({ onOpenSettings }) {
       <div className="games-row">
       {/* GOLF (CARD GAME) CARD */}
       {showGolf && (
-        <div className="game-card" style={{ backgroundImage: "url('/golfthecardgame.png')" }}>
+        <div className={`game-card${golfOpen ? " open" : ""}`} style={{ backgroundImage: "url('/golfthecardgame.png')" }}>
           <div className="game-header" onClick={() => setGolfOpen(!golfOpen)}>
             <h2>
               Golf (Card Game)
@@ -766,7 +775,7 @@ export default function GamesPage({ onOpenSettings }) {
 
       {/* FIVE CROWNS CARD */}
       {showFC && (
-        <div className="game-card" style={{ backgroundImage: "url('/five-crowns.jpg')" }}>
+        <div className={`game-card${fcOpen ? " open" : ""}`} style={{ backgroundImage: "url('/five-crowns.jpg')" }}>
           <div className="game-header" onClick={() => setFcOpen(!fcOpen)}>
             <h2>
               Five Crowns
@@ -812,7 +821,7 @@ export default function GamesPage({ onOpenSettings }) {
       <div className="games-row">
       {/* TUTTLE SLOT TIME CARD */}
       {showSlots && (
-        <div className="game-card" style={{ backgroundImage: "url('/tuttleslottime.jpg')" }}>
+        <div className={`game-card${slotsOpen ? " open" : ""}`} style={{ backgroundImage: "url('/tuttleslottime.jpg')" }}>
           <div className="game-header" onClick={() => setSlotsOpen(!slotsOpen)}>
             <h2>
               Tuttle Slot Time
@@ -849,7 +858,7 @@ export default function GamesPage({ onOpenSettings }) {
 
       {/* BLACKJACK CARD */}
       {showBj && (
-        <div className="game-card" style={{ backgroundImage: "url('/blackjack.jpg')" }}>
+        <div className={`game-card${bjOpen ? " open" : ""}`} style={{ backgroundImage: "url('/blackjack.jpg')" }}>
           <div className="game-header" onClick={() => setBjOpen(!bjOpen)}>
             <h2>
               Blackjack
@@ -886,7 +895,7 @@ export default function GamesPage({ onOpenSettings }) {
 
       {/* ROULETTE CARD */}
       {showRoulette && (
-        <div className="game-card" style={{ backgroundImage: "url('/roulette.jpg')" }}>
+        <div className={`game-card${rouletteOpen ? " open" : ""}`} style={{ backgroundImage: "url('/roulette.jpg')" }}>
           <div className="game-header" onClick={() => setRouletteOpen(!rouletteOpen)}>
             <h2>
               Roulette
@@ -923,7 +932,7 @@ export default function GamesPage({ onOpenSettings }) {
 
       {/* CRAPS CARD */}
       {showCraps && (
-        <div className="game-card" style={{ backgroundImage: "url('/craps.jpg')" }}>
+        <div className={`game-card${crapsOpen ? " open" : ""}`} style={{ backgroundImage: "url('/craps.jpg')" }}>
           <div className="game-header" onClick={() => setCrapsOpen(!crapsOpen)}>
             <h2>
               Craps
