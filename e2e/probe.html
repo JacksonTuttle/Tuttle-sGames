@@ -141,38 +141,65 @@
    * otherwise be measured closed and reported fine.
    */
   const openWanted = (params.get('open') || '').split('|').map(s => s.trim().toLowerCase()).filter(Boolean);
-  let openTicks = 0;
   let openSettled = false;
+  const clicked = new Set();
   function cardsOf(d) {
     return [...d.querySelectorAll('.game-card')].filter((c) => {
       const t = ((c.querySelector('.game-header h2') || {}).textContent || '').trim().toLowerCase();
       return openWanted.includes('all') || openWanted.some(w => t.startsWith(w));
     });
   }
+  /**
+   * OPEN MEANS THE INLINE CAP, NOT THE RENDERED HEIGHT. The first version
+   * waited for clientHeight to become non-zero and re-clicked every few
+   * ticks until it did. On the GitHub runner the max-height TRANSITION never
+   * advances under --virtual-time-budget, so the height stayed 0, the
+   * re-click toggled the card shut again, and CI reported "no game card was
+   * opened" for a change that had opened every card locally. React sets the
+   * inline max-height the instant the state flips, so that is the signal,
+   * and each header is clicked exactly once.
+   */
+  const capOf = (ex) => parseFloat((ex && ex.style && ex.style.maxHeight) || '0') || 0;
   function opened(d) {
     if (!openWanted.length) return true;
     const cards = cardsOf(d);
     if (!cards.length) return false;
-    const shut = cards.filter(c => !(c.querySelector('.game-expand') || {}).clientHeight);
-    if (!shut.length) return true;
-    if (openTicks++ % 8 === 0) {
-      for (const c of shut) {
-        c.querySelector('.game-header').dispatchEvent(
-          new MouseEvent('click', { bubbles: true, cancelable: true, view: d.defaultView }));
-      }
+    for (const c of cards) {
+      if (clicked.has(c) || capOf(c.querySelector('.game-expand')) > 0) continue;
+      clicked.add(c);
+      c.querySelector('.game-header').dispatchEvent(
+        new MouseEvent('click', { bubbles: true, cancelable: true, view: d.defaultView }));
     }
-    return false;
+    return cards.every(c => capOf(c.querySelector('.game-expand')) > 0);
   }
-  /** Every open panel whose content is taller than the box that shows it. */
+  /**
+   * Every open panel whose content is taller than its cap. scrollHeight is
+   * the content's own height whatever the transition has painted, and the
+   * cap is the clip - so this is the real question, measured without
+   * depending on an animation the runner may never play.
+   */
+  const px = (v) => parseFloat(v || '0') || 0;
+  // What the panel will need once its padding transition has finished:
+  // scrollHeight carries whatever padding is painted RIGHT NOW (0 at the
+  // start of the transition, which is where a virtual-time run measures),
+  // so swap the painted padding for the inline target. Golf reads 388 here
+  // mid-transition and 418 settled; only the second number is the truth.
+  function needsOf(d, ex) {
+    const cs = d.defaultView.getComputedStyle(ex);
+    return ex.scrollHeight - px(cs.paddingTop) - px(cs.paddingBottom)
+      + px(ex.style.paddingTop) + px(ex.style.paddingBottom);
+  }
   function clippedPanels(d) {
     const out = [];
     for (const c of d.querySelectorAll('.game-card')) {
       const ex = c.querySelector('.game-expand');
-      if (!ex || !ex.clientHeight) continue;
-      if (ex.scrollHeight > ex.clientHeight + 1) {
+      const cap = capOf(ex);
+      if (!cap) continue;
+      const needs = Math.round(needsOf(d, ex));
+      if (needs > cap + 1) {
         out.push({
           title: ((c.querySelector('.game-header h2') || {}).textContent || '').trim(),
-          shown: ex.clientHeight, needs: ex.scrollHeight,
+          shown: cap, needs,
         });
       }
     }
@@ -294,7 +321,7 @@
         culprits: culprits.slice(0, 6),
         styles,
         clipped: clippedPanels(d),
-        opened: [...d.querySelectorAll('.game-expand')].filter(e => e.clientHeight > 0).length,
+        opened: [...d.querySelectorAll('.game-expand')].filter(e => capOf(e) > 0).length,
         errors: errors.slice(0, 4),
         // What was on screen to press. When a `go` label does not match, this
         // is the difference between "which button?" and reading the source.

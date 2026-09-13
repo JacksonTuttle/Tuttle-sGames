@@ -161,11 +161,18 @@ describe('the rate-limited faucets stay rate-limited', () => {
 describe('the daily bonus is the biggest single faucet, and it is capped', () => {
   it('cannot be climbed faster than one rung per day', () => {
     // The whole safety of a 25,000/day payout is that the streak can only
-    // move by one per claim, and a claim needs the date to advance.
+    // move by one per claim, and a claim needs the date to advance — TO THE
+    // SERVER'S OWN DAY. This used to pin `before != after`, which is the
+    // hole the security sweep walked through: the client chooses the string,
+    // so "different" was six claims a second. The pin is now the rule's
+    // Central day, later than the last one. The behaviour itself is proved
+    // against the emulator by the [sweep] cases in firestoreRules.test.js.
     const fn = rules.slice(rules.indexOf('function isValidBonusClaim'));
-    expect(fn.slice(0, 500)).toContain('newStreak == 1 || newStreak == prevStreak + 1');
-    expect(fn.slice(0, 500))
-      .toContain("before.get('lastBonusDate', '') != after.get('lastBonusDate', '')");
+    expect(fn.slice(0, 900)).toContain('newStreak == 1 || newStreak == prevStreak + 1');
+    expect(fn.slice(0, 900)).toContain('day == centralDayStr(request.time)');
+    expect(fn.slice(0, 900)).toContain('day > prevDay');
+    expect(fn.slice(0, 900), 'the "merely different" check is back')
+      .not.toContain("before.get('lastBonusDate', '') != after.get('lastBonusDate', '')");
   });
 
   it('tops out where the client says it does', () => {
