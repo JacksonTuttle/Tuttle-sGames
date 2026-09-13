@@ -44,7 +44,7 @@ import { doc, getDoc, updateDoc, increment, arrayUnion, serverTimestamp } from '
 import { db } from '../../firebase';
 import { isGuest } from '../social/guest';
 import { ownedIncludingListed } from './escrow';
-import { SHOP_ITEMS } from './shop';
+import { SHOP_ITEMS, RARITY_TIERS, itemRarity } from './shop';
 import { DARK_MATTER_IDS, DARK_MATTER_ITEMS, DARK_MATTER_VALUE,
   GOD_IDS, GOD_ITEMS, GOD_VALUE } from './lootItems';
 import { logCoins } from './coinLog';
@@ -164,7 +164,7 @@ export { DARK_MATTER_IDS, DARK_MATTER_VALUE, GOD_IDS, GOD_VALUE };
  *
  * Expected value at these skews is min + span/(skew+1):
  *   Common     ≈ 1,600 of 2,000    (80%)
- *   Uncommon   ≈ 4,500 of 5,000    (90%)
+ *   Uncommon   ≈ 6,330 of 7,000    (90%)
  *   Rare       ≈ 18,000 of 20,000  (90%)
  *   Legendary  ≈ 44,900 of 50,000  (90%)
  *
@@ -208,8 +208,16 @@ export const LOOT_TIERS = [
   },
   {
     id: 'loot_uncommon', name: 'Uncommon Loot Box', tone: 'uncommon', icon: '🎊',
-    price: 5000, min: 250, max: 10000, skew: 1.294,
-    desc: 'A step up. An item worth up to 10,000, and over 3,000 more often than not.',
+    // 5,000 / 250 / 1.294 → 7,000 / 3,500 / 1.3. It paid an item that READ AS
+    // COMMON half the time — a 250 floor put half its rolls under the 3,500
+    // where the UNCOMMON label starts, and a 5,000 box handing over the same
+    // thing the 2,000 box does is the report this answers. The floor is now
+    // the bottom of its own label. A floor of 3,500 on a 5,000 box would
+    // guarantee 70% back and stop being a gamble (see the half-price rule in
+    // lootBox.test.js), so the price moved with it; the skew keeps the same
+    // ~90% return: 3,500 + 6,500/2.3 ≈ 6,330 of 7,000.
+    price: 7000, min: 3500, max: 10000, skew: 1.3,
+    desc: 'A step up. An item worth up to 10,000, and never one that reads Common.',
   },
   {
     id: 'loot_rare', name: 'Rare Loot Box', tone: 'rare', icon: '🎁',
@@ -280,13 +288,52 @@ export function rollLootValue(tier, rand = Math.random) {
  * the roll, because the fallback path — the only one that can still produce a
  * duplicate — uses exactly the bands it always did.
  */
-export function lootItemPool(tier, value, owned = []) {
-  // Everything a box is allowed to hand out at all, before value is
-  // considered: no 1-of-1 tags, and neither of the two sets that have their
-  // own drop paths.
-  const eligible = SHOP_ITEMS.filter(i => i.type !== 'tag'
+/**
+ * Everything a box is allowed to hand out at all, before value is considered.
+ *
+ * No 1-of-1 tags, neither of the two sets that have their own drop paths —
+ * and NOTHING THAT READS AS A LOWER RARITY THAN THE BOX. That last rule is
+ * new, and it answers two reports at once, both measured over 4,000 opens
+ * with nothing owned:
+ *
+ *   - the Uncommon box paid an item labelled COMMON 50% of the time, because
+ *     its floor sat at 250 and the COMMON label runs to 3,500;
+ *   - the Eternal box paid an item labelled MYTHIC 20% of the time, because
+ *     five Mythic cosmetics are priced between its 750,000 floor and a
+ *     million — and the Mythic box paid a LEGENDARY one 1% of the time for
+ *     the same reason at its end of the ladder.
+ *
+ * A box that can pay less than its name promised is a box people stop
+ * buying, and the label on the item is what they see. The rank comes from
+ * the same ladder the shop prints the label from (RARITY_TIERS, through
+ * itemRarity), so the two can never disagree. Reaching UP stays allowed: a
+ * Rare box paying a Legendary item is the upside the overlapping ranges are
+ * for.
+ *
+ * Every floor still has an item of the box's own rank standing exactly on
+ * it (asserted in lootBoxRank.test.js), so no roll a tier can make lands in
+ * an empty pool.
+ */
+const rankOf = (id) => RARITY_TIERS.findIndex(t => t.id === id);
+// Cached per tone: the catalogue is static, and this is asked three times
+// per open (pool, reach-up, lucky drop) by tests that open boxes twenty
+// thousand times — ranking every item on every call took one of them past
+// its timeout.
+const eligibleByTone = new Map();
+export function boxEligibleItems(tier) {
+  const tone = tier?.tone;
+  if (eligibleByTone.has(tone)) return eligibleByTone.get(tone);
+  const floor = rankOf(tone);
+  const list = SHOP_ITEMS.filter(i => i.type !== 'tag'
     && !DARK_MATTER_IDS.includes(i.id)
-    && !GOD_IDS.includes(i.id));
+    && !GOD_IDS.includes(i.id)
+    && rankOf(itemRarity(i)?.id) >= floor);
+  eligibleByTone.set(tone, list);
+  return list;
+}
+
+export function lootItemPool(tier, value, owned = []) {
+  const eligible = boxEligibleItems(tier);
   const affordable = eligible.filter(i => i.price <= value
     // The tier's own floor. A box may never hand out something worth less
     // than it promised, whatever the band widening does.
@@ -366,10 +413,7 @@ export function lootItemPool(tier, value, owned = []) {
  * duplicate money-printer guard is untouched.
  */
 export function reachUpItems(tier, value, owned = []) {
-  const pool = SHOP_ITEMS.filter(i => i.type !== 'tag'
-    && !DARK_MATTER_IDS.includes(i.id)
-    && !GOD_IDS.includes(i.id)
-    && i.price > value
+  const pool = boxEligibleItems(tier).filter(i => i.price > value
     && i.price <= tier.max
     && !owned.includes(i.id));
   if (!pool.length) return [];
@@ -388,10 +432,7 @@ export function reachUpItems(tier, value, owned = []) {
  * harm in that state is paying for a box that cannot surprise you.
  */
 export function reachableLootItems(tier) {
-  return SHOP_ITEMS.filter(i => i.type !== 'tag'
-    && !DARK_MATTER_IDS.includes(i.id)
-    && !GOD_IDS.includes(i.id)
-    && i.price >= tier.min
+  return boxEligibleItems(tier).filter(i => i.price >= tier.min
     && i.price <= tier.max);
 }
 
@@ -455,10 +496,9 @@ export function cheapestLootItems() {
  */
 export function rollLuckyDrop(tier, inventory = [], rand = Math.random) {
   if (rand() >= LUCKY_DROP_CHANCE) return null;
-  const pool = SHOP_ITEMS.filter(i => i.type !== 'tag'
-    && !DARK_MATTER_IDS.includes(i.id)
-    && !GOD_IDS.includes(i.id)
-    && i.price >= tier.min
+  // Same rank rule as the ordinary pool: a lucky drop is a better item, never
+  // one that reads below the box.
+  const pool = boxEligibleItems(tier).filter(i => i.price >= tier.min
     && !inventory.includes(i.id));
   if (!pool.length) return null;
   return weightedPick(pool, i => luckyWeight(tier, i), rand);

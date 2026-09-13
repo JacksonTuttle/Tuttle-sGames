@@ -48,7 +48,10 @@ const byId = Object.fromEntries(LOOT_TIERS.map(t => [t.id, t]));
 describe('the tiers', () => {
   it('are the six the shop advertises, at the prices it advertises', () => {
     expect(LOOT_TIERS.map(t => [t.id, t.price])).toEqual([
-      ['loot_common', 2000], ['loot_uncommon', 5000],
+      // Uncommon was 5,000 with a 250 floor and paid a COMMON-labelled item
+      // half the time. Its floor is now the bottom of its own label, 3,500,
+      // and the half-price rule below is why the price moved with it.
+      ['loot_common', 2000], ['loot_uncommon', 7000],
       ['loot_rare', 20000], ['loot_legendary', 50000],
       ['loot_mythic', 250000], ['loot_eternal', 1500000],
     ]);
@@ -56,7 +59,7 @@ describe('the tiers', () => {
 
   it('cover exactly the ranges the shop advertises', () => {
     expect([byId.loot_common.min, byId.loot_common.max]).toEqual([250, 8000]);
-    expect([byId.loot_uncommon.min, byId.loot_uncommon.max]).toEqual([250, 10000]);
+    expect([byId.loot_uncommon.min, byId.loot_uncommon.max]).toEqual([3500, 10000]);
     expect([byId.loot_rare.min, byId.loot_rare.max]).toEqual([10000, 50000]);
     expect([byId.loot_legendary.min, byId.loot_legendary.max]).toEqual([25000, 1000000]);
     expect([byId.loot_mythic.min, byId.loot_mythic.max]).toEqual([125000, 1200000]);
