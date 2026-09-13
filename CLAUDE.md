@@ -206,30 +206,37 @@ what stops the scripted case above. Three steps, in order, and the order matters
    Functions. Enforcing early locks out real players — old phones, script
    blockers — and it locks out everybody at once.
 
-   **Steps 1 and 2 are done.** The key is live and the console shows
-   `tuttlesgames-web` registered for reCAPTCHA Enterprise. Step 3 is not.
+   **ALL THREE STEPS ARE DONE. Cloud Firestore is ENFORCED** — switched on by
+   the owner on 2026-09-13, from the Firestore row of the App Check page, and
+   the app was confirmed working on a phone straight after. Do not walk anyone
+   through these steps again.
 
-   **What the numbers actually looked like**, measured 14 hours after the key
-   shipped, because "essentially all of it" is not a number anybody can act on:
+   **What the numbers looked like on the day it was enforced**, seven days of
+   traffic:
 
    | | Verified | Unverified |
    |---|---|---|
-   | Cloud Firestore | 84% | 16% |
-   | Authentication (preview) | 77% | 23% |
+   | Cloud Firestore | 100% (149K of 149K) | 36 outdated clients, 1 invalid |
+   | Authentication (preview) | 100% | 0% |
 
-   **Enforce Firestore at 99%+, and not before.** Most of that 16% is almost
-   certainly STALE CACHED BUILDS rather than attackers — phones still running a
-   bundle from before App Check existed, which send no token at all. We know
-   they were out there: the owner's own phone was three versions behind on the
-   day this was measured, because the update banner was painted behind the app
-   (fixed in 2.82.1.0). So the figure should climb on its own now that phones
-   are actually told to update, and the climb IS the signal.
+   And 14 hours after the key first shipped, for the record of how it climbed:
+   Firestore 84% verified, Authentication 77%. The gap was STALE CACHED BUILDS —
+   phones still running a bundle from before App Check existed, which send no
+   token at all — and it closed on its own once phones were actually told to
+   update (the update banner had been painted behind the app; fixed in
+   2.82.1.0). The rule was "enforce at 99%+, and not before", and it was met.
 
-   **Never enforce Authentication.** It is a preview API, it was the worse of
-   the two numbers, and its failure mode is not a broken screen — it is nobody
-   being able to sign in, with no way back for the person hitting it.
+   **What enforcement means for a bug report.** A phone on a build from before
+   App Check sends no token and is now REFUSED by Firestore: the app looks
+   empty and nothing saves. The fix is a reload, which picks up the current
+   build. If a whole family reports it at once, the undo is **Unenforce** on
+   the Cloud Firestore row of the App Check page, and it takes effect
+   immediately.
 
-   The undo is **Unenforce** on the same row, and it takes effect immediately.
+   **Never enforce Authentication.** It is a preview API, and its failure mode
+   is not a broken screen — it is nobody being able to sign in, with no way
+   back for the person hitting it. It stays in Monitoring. Functions are not
+   enforced either; nothing here calls one in a way that would need it.
 
 **Room chat carries a uid and a sentence, and nothing else.** Names and photos
 are looked up from `users/{uid}`, which another player cannot write. The rules
