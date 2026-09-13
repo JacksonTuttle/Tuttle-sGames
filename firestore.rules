@@ -603,12 +603,39 @@ service cloud.firestore {
         streak < 9 ? streak - 1 : 8
       ];
     }
+    // ── THE DATE IS PINNED TO THE SERVER CLOCK, NOT TO "DIFFERENT" ──────────
+    //
+    // This required only that lastBonusDate CHANGE, and the client chooses
+    // the string. The security sweep seeded a document at streak 9 - the
+    // 25,000 rung, which dailyBonusFor flattens onto forever - and six claims
+    // with six different strings were all allowed in under a second. That is
+    // 25,000 per WRITE, from the real app's own console with a valid App
+    // Check token, against a comment three screens up promising one rung per
+    // calendar day.
+    //
+    // The day is now the rule's own Central day (see centralDayStr), or the
+    // hour-early version of it that a winter client sends between 11pm and
+    // midnight, and it has to be LATER than the last one - so a past-date
+    // sweep from an empty history is refused too, and "today twice" is
+    // refused whatever the streak says. `is string` on the old value because
+    // an admin reset writes null there, and null does not compare.
     function isValidBonusClaim(before, after) {
       let prevStreak = before.get('bonusStreak', 0);
       let newStreak  = after.get('bonusStreak', 0);
+      let prevDay = before.get('lastBonusDate', '');
+      let day = after.get('lastBonusDate', '');
       return (newStreak == 1 || newStreak == prevStreak + 1)
         && after.get('coins', 0) == before.get('coins', 100) + dailyBonusFor(newStreak)
-        && before.get('lastBonusDate', '') != after.get('lastBonusDate', '');
+        // The second dayStr is only reached in the one UTC hour (05:xx) where a
+        // winter client's date is a day behind the rule's - every other claim
+        // pays for one day-string, not two. users/{uid} sits at Firestore's
+        // 1000-expression budget, and a bonus-shaped write that is refused
+        // here goes on to be tried against every later clause; the cheaper
+        // this is, the less of that budget a refusal burns.
+        && (day == centralDayStr(request.time)
+            || (request.time.hours() == 5
+                && day == dayStr(request.time - duration.value(6, 'h'))))
+        && (!(prevDay is string) || day > prevDay);
     }
 
     // Win streak only ever increments by 1 or resets to 0; longest streak only
@@ -1395,10 +1422,15 @@ service cloud.firestore {
     // kind, so the exploit ceiling is a handful of boxes rather than a
     // supply.
     function isValidChallengeClaim(before, after) {
-      let sameDay = before.get('chDate', '') == after.get('chDate', '');
-      // A write that also advances the date is starting a fresh day, so the
-      // previous day's ids count for nothing.
-      let oldIds = sameDay ? before.get('chClaimedIds', []) : [];
+      // A CLAIM DOES NOT GET TO SAY WHAT DAY IT IS. This used to read "already
+      // claimed today" off before.chDate vs after.chDate and let the claim
+      // write chDate itself - so a claim declaring any new string started
+      // from an empty claimed list, and a Legendary box was payable every
+      // five seconds: 36,000,000 coins an hour once opened. The rollover
+      // clause below had been pinned to the server clock for exactly this
+      // reason; the claim clause had not. Found by the security sweep. A new
+      // day now goes through the rollover, and a claim leaves the day alone.
+      let oldIds = before.get('chClaimedIds', []);
       let newIds = after.get('chClaimedIds', []);
       let oldBoxes = before.get('freeBoxes', {});
       let newBoxes = after.get('freeBoxes', {});
@@ -1416,10 +1448,19 @@ service cloud.firestore {
       // why. What actually needs bounding is how many boxes a day can produce
       // - exactly one per write, at most three a day, one a minute - and none
       // of that needs the difficulty list to be well-formed.
-      return newIds.size() == oldIds.size() + 1
+      return before.get('chDate', '') == after.get('chDate', '')
+        && newIds.size() == oldIds.size() + 1
         && newIds.hasAll(oldIds)
         && newIds.size() <= 3
-        // Exactly one box counter moves, by exactly one.
+        // Exactly one box counter moves, by exactly one - AND ONLY THE THREE
+        // A CHALLENGE CAN EARN MAY MOVE AT ALL. The caps below never named
+        // loot_mythic or loot_eternal, so a claim could carry
+        // `freeBoxes.loot_eternal: 1000000` beside its one honest box, and a
+        // free Eternal box pays 1,500,000 with no item and no ledger: the
+        // sweep took a zero balance to 4,500,000 in four writes. The diff
+        // closes every key the caps do not name.
+        && newBoxes.diff(oldBoxes).affectedKeys()
+             .hasOnly(['loot_uncommon', 'loot_rare', 'loot_legendary'])
         && dU + dR + dL == 1
         && dU >= 0 && dR >= 0 && dL >= 0
         && newBoxes.get('loot_uncommon', 0) <= 5
@@ -1708,10 +1749,16 @@ service cloud.firestore {
     function isValidLoginBoxClaim(before, after, through, boxId, every) {
       let was = before.get(through, 0);
       let now = after.get(through, 0);
+      let oldBoxes = before.get('freeBoxes', {});
       let boxes = after.get('freeBoxes', {}).get(boxId, 0);
       return now == was + every
         && before.get('lifeDays', 0) - was >= every
-        && boxes == before.get('freeBoxes', {}).get(boxId, 0) + 1;
+        && boxes == oldBoxes.get(boxId, 0) + 1
+        // ITS OWN SHELF AND NO OTHER. This checked the claimed box's count
+        // and said nothing about the other four keys, so a seventh-day
+        // Mythic claim could carry `loot_eternal: 999` with it. Found by the
+        // security sweep; same shape as the challenge claim's hole.
+        && after.get('freeBoxes', {}).diff(oldBoxes).affectedKeys().hasOnly([boxId]);
     }
 
     // The Dark Matter set - the two-piece jackpot on a Legendary box.

@@ -269,6 +269,12 @@ const TIGER_DAILY = ceilingOf('isValidTigerClaim');
 const gambDay = (d = new Date()) =>
   d.getUTCFullYear() * 10000 + (d.getUTCMonth() + 1) * 100 + d.getUTCDate();
 const agoSeconds = (n) => new Date(Date.now() - n * 1000);
+/** The Central day THE RULES compute — dayStr(now - 5h) — offset by `o` days.
+ *  The daily bonus is pinned to it now, so a test that claims "today" has to
+ *  say the same today the rule does; hard-coded dates were how the old tests
+ *  passed while the rule accepted any string that differed from the last. */
+const rulesCentralDay = (o = 0) =>
+  new Date(Date.now() - 5 * 3600 * 1000 + o * 86400000).toISOString().slice(0, 10);
 
 // ── THE CASINO ──────────────────────────────────────────────────────────────
 
@@ -4099,6 +4105,51 @@ describe('claiming the day\'s three challenges one after another', () => {
     })).toBe('allowed');
   });
 
+  /**
+   * ── A CLAIM DOES NOT GET TO SAY WHAT DAY IT IS ───────────────────────────
+   *
+   * Found by the security sweep. The claim clause read "already claimed
+   * today" off before.chDate vs after.chDate, and chDate was in its own
+   * write: declare a new string, the claimed list counts for nothing, and a
+   * Legendary box is yours every five seconds — 36,000,000 coins an hour
+   * once opened. The rollover clause had been hardened against exactly this
+   * and the claim clause had not. A claim now leaves the day alone; a new
+   * day goes through the rollover, which pins it to the server clock.
+   */
+  it('[sweep] REFUSES A CLAIM THAT MOVES THE DAY', async () => {
+    await seed('users', PLAYER, {
+      coins: 500, chDate: '2026-08-13', chClaimedIds: ['a', 'b', 'c'], chClaimed: ['uncommon', 'rare', 'legendary'],
+      chLastClaimAt: agoSeconds(60), freeBoxes: { loot_legendary: 1 }, inventory: [], lootOpens: 0,
+    });
+    for (const chDate of ['forged-day-2', '2026-08-14']) {
+      expect(await attempt(as(PLAYER), 'users', PLAYER, {
+        chDate, chClaimedIds: ['z'], chClaimed: ['uncommon', 'rare', 'legendary'],
+        chLastClaimAt: serverTimestamp(), 'freeBoxes.loot_legendary': 2,
+      }), `a claim declaring "${chDate}" restarted the day`).toBe('denied');
+    }
+  });
+
+  /**
+   * ── A CLAIM STOCKS ONE SHELF, AND ONLY THE THREE IT CAN EARN ─────────────
+   *
+   * Also the sweep's: the clause capped Uncommon, Rare and Legendary at five
+   * and never mentioned Mythic or Eternal, so a claim could carry
+   * `freeBoxes.loot_eternal: 1000000` alongside its one honest box. A free
+   * Eternal box pays 1,500,000 with no item and no ledger — 4,500,000 coins
+   * in four writes from a zero balance, then 1.8 billion an hour.
+   */
+  it('[sweep] REFUSES A CLAIM THAT TOUCHES A BOX IT DID NOT EARN', async () => {
+    await seedFresh();
+    expect(await attempt(as(PLAYER), 'users', PLAYER, {
+      chDate: '2026-08-13', chClaimedIds: ['a'], chClaimed: ['uncommon'],
+      chLastClaimAt: serverTimestamp(), 'freeBoxes.loot_uncommon': 1, 'freeBoxes.loot_eternal': 1000000,
+    })).toBe('denied');
+    expect(await attempt(as(PLAYER), 'users', PLAYER, {
+      chDate: '2026-08-13', chClaimedIds: ['a'], chClaimed: ['uncommon'],
+      chLastClaimAt: serverTimestamp(), 'freeBoxes.loot_uncommon': 1, 'freeBoxes.loot_mythic': 1,
+    })).toBe('denied');
+  });
+
   it('TAKES ALL THREE A FEW SECONDS APART — which it would not before', async () => {
     // The fix. The cooldown was a minute, so the second and third claims of a
     // completed day were refused and the card blamed the connection. It is five
@@ -4254,9 +4305,9 @@ describe('the daily login bonus', () => {
   // places — a doubling formula in coins.js and a literal ladder in the rules
   // — and if they ever disagree the write is refused with no explanation.
   const bonusFor = (streak) => Math.min(100 * 2 ** (streak - 1), 25000);
-  const claim = (streak) => ({
+  const claim = (streak, date = rulesCentralDay()) => ({
     coins: increment(bonusFor(streak)),
-    lastBonusDate: '2026-08-12',
+    lastBonusDate: date,
     lastDailyBonusAt: serverTimestamp(),
     bonusStreak: streak,
   });
@@ -4272,7 +4323,7 @@ describe('the daily login bonus', () => {
     // checked, because the two only diverge at the ends.
     for (let streak = 1; streak <= 12; streak++) {
       await seed('users', PLAYER, {
-        coins: 5000, lastBonusDate: '2026-08-11', bonusStreak: streak - 1,
+        coins: 5000, lastBonusDate: rulesCentralDay(-1), bonusStreak: streak - 1,
       });
       expect(await attempt(as(PLAYER), 'users', PLAYER, claim(streak)),
         `streak ${streak} (${bonusFor(streak)} coins) was refused`).toBe('allowed');
@@ -4288,9 +4339,54 @@ describe('the daily login bonus', () => {
 
   it('refuses a second claim on the same day', async () => {
     await seed('users', PLAYER, {
-      coins: 5000, lastBonusDate: '2026-08-12', bonusStreak: 3,
+      coins: 5000, lastBonusDate: rulesCentralDay(), bonusStreak: 3,
     });
     expect(await attempt(as(PLAYER), 'users', PLAYER, claim(4))).toBe('denied');
+  });
+
+  /**
+   * ── THE DATE IS NOT THE CLOCK ────────────────────────────────────────────
+   *
+   * Found by the security sweep: the rule required only that lastBonusDate
+   * CHANGE, and the client chooses the string. Seeded at streak 9 — the
+   * 25,000 rung — six claims with six different strings were all allowed in
+   * under a second: 25,000 per write, not per day, from the app's own console
+   * with a valid App Check token. The day now has to be the server's own
+   * Central day (or the hour-early version of it, see centralDayStr), and
+   * later than the last one.
+   */
+  it('[sweep] REFUSES A CLAIM WHOSE DATE IS NOT TODAY, however it differs', async () => {
+    for (const date of ['x1', '2020-05-05', rulesCentralDay(1), rulesCentralDay(-2)]) {
+      await seed('users', PLAYER, { coins: 5000, lastBonusDate: rulesCentralDay(), bonusStreak: 9 });
+      expect(await attempt(as(PLAYER), 'users', PLAYER, claim(10, date)),
+        `a claim dated "${date}" was paid`).toBe('denied');
+    }
+  });
+
+  it('[sweep] refuses a sweep of past dates from an empty history', async () => {
+    await seed('users', PLAYER, { coins: 5000 });
+    expect(await attempt(as(PLAYER), 'users', PLAYER, claim(1, '2024-01-01'))).toBe('denied');
+    await seed('users', PLAYER, { coins: 5000, lastBonusDate: '2024-01-01', bonusStreak: 1 });
+    expect(await attempt(as(PLAYER), 'users', PLAYER, claim(2, '2024-01-02'))).toBe('denied');
+  });
+
+  it('[sweep] refuses today twice even with the streak reset to 1', async () => {
+    await seed('users', PLAYER, { coins: 5000, lastBonusDate: rulesCentralDay(), bonusStreak: 3 });
+    expect(await attempt(as(PLAYER), 'users', PLAYER, claim(1))).toBe('denied');
+  });
+
+  it('[sweep] still pays the winter hour, where the rules day runs an hour early', async () => {
+    // Chicago is UTC-6 in winter and the rule uses a fixed -5h, so between
+    // 11pm and midnight in winter the client's true date is one behind the
+    // rule's. That claim has to go through.
+    const winterClient = new Date(Date.now() - 6 * 3600 * 1000).toISOString().slice(0, 10);
+    await seed('users', PLAYER, { coins: 5000, lastBonusDate: '2020-01-01', bonusStreak: 4 });
+    expect(await attempt(as(PLAYER), 'users', PLAYER, claim(1, winterClient))).toBe('allowed');
+  });
+
+  it('[sweep] pays a player whose date was reset to null by an admin', async () => {
+    await seed('users', PLAYER, { coins: 5000, lastBonusDate: null, bonusStreak: 0 });
+    expect(await attempt(as(PLAYER), 'users', PLAYER, claim(1))).toBe('allowed');
   });
 
   it('refuses a claim for more than the streak is worth', async () => {
@@ -4302,7 +4398,7 @@ describe('the daily login bonus', () => {
 
   it('refuses a streak that jumps', async () => {
     await seed('users', PLAYER, {
-      coins: 5000, lastBonusDate: '2026-08-11', bonusStreak: 1,
+      coins: 5000, lastBonusDate: rulesCentralDay(-1), bonusStreak: 1,
     });
     expect(await attempt(as(PLAYER), 'users', PLAYER, claim(9))).toBe('denied');
   });
@@ -4457,7 +4553,7 @@ describe('the daily login bonus', () => {
       await seed('users', PLAYER, { displayName: 'New Player' });
       expect(await attempt(as(PLAYER), 'users', PLAYER, {
         coins: 100 + bonusFor(1),
-        lastBonusDate: '2026-08-12',
+        lastBonusDate: rulesCentralDay(),
         lastDailyBonusAt: serverTimestamp(),
         bonusStreak: 1,
       })).toBe('allowed');
@@ -4467,7 +4563,7 @@ describe('the daily login bonus', () => {
       await seed('users', PLAYER, { displayName: 'New Player' });
       expect(await attempt(as(PLAYER), 'users', PLAYER, {
         coins: 999999,
-        lastBonusDate: '2026-08-12',
+        lastBonusDate: rulesCentralDay(),
         lastDailyBonusAt: serverTimestamp(),
         bonusStreak: 1,
       })).toBe('denied');
@@ -6164,6 +6260,17 @@ describe('claiming a thank-you box', () => {
     expect(await put(as(PLAYER), PLAYER,
       { mythicDaysThrough: 7, 'freeBoxes.loot_mythic': 1 }),
       'a box can be claimed on day six').toBe('denied');
+  });
+
+  it('[sweep] REFUSES A CLAIM THAT ALSO STOCKS ANOTHER SHELF', async () => {
+    // The clause checked its own box's count and nothing about the other
+    // four keys, so a seventh-day Mythic claim could carry
+    // `loot_eternal: 999` with it. Found by the security sweep.
+    await seedUser({ lifeDays: 7 });
+    expect(await put(as(PLAYER), PLAYER,
+      { mythicDaysThrough: 7, 'freeBoxes.loot_mythic': 1, 'freeBoxes.loot_eternal': 999 })).toBe('denied');
+    expect(await put(as(PLAYER), PLAYER,
+      { mythicDaysThrough: 7, 'freeBoxes.loot_mythic': 1, 'freeBoxes.loot_legendary': 5 })).toBe('denied');
   });
 
   it('REFUSES THE SAME BOX TWICE', async () => {
