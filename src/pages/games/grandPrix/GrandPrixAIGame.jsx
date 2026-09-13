@@ -13,7 +13,7 @@ import { recordGrandPrixResult } from '../../../utils/grandPrix';
 import {
   playRaceBeep, playRaceGo, playBJWinSound, playGolfWallSound, playGoingOutSound,
 } from '../../../utils/sound';
-import { setEngineSpeed } from '../../../utils/engineSound';
+import { setEngineSpeed, playCarBumpSound } from '../../../utils/engineSound';
 import { TRACKS } from '../dailyRacer/utils/tracks';
 import { useRacerJoystick } from '../../../hooks/useRacerJoystick';
 import { useEngineSound } from '../../../hooks/useEngineSound';
@@ -276,7 +276,11 @@ export default function GrandPrixAIGame() {
       rs.throttle = throttle; rs.steer = steer;
       stepGpCar(rs, dt);
     }
+    // Keyed off the count, like the wall thump: the resolver records a bump
+    // once per contact on each car it moves — see utils/carBump.js.
+    const bumpsBefore = myRs.bumps || 0;
     resolveCarCollisions(Object.values(cars));
+    if ((myRs.bumps || 0) > bumpsBefore) playCarBumpSound(myRs.lastBumpSpeed);
 
     const anyoneFinished = Object.values(cars).some((rs) => rs.phase === 'finished');
     if (anyoneFinished && finishGraceRef.current == null) {

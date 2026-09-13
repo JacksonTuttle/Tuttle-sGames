@@ -45,7 +45,7 @@ import { recordGrandPrixResult } from '../../../utils/grandPrix';
 import {
   playRaceBeep, playRaceGo, playBJWinSound, playGolfWallSound, playGoingOutSound,
 } from '../../../utils/sound';
-import { setEngineSpeed } from '../../../utils/engineSound';
+import { setEngineSpeed, playCarBumpSound } from '../../../utils/engineSound';
 import { shortName } from '../../../utils/format';
 import LoadingDots from '../../../components/LoadingDots';
 import '../dailyGolf/css/DailyGolf.css';
@@ -662,7 +662,11 @@ export default function GrandPrixRace() {
     //    knock, and the other player's own screen mirrors the same event
     //    from their side.
     if (myRs.phase === 'racing' || myRs.phase === 'finished') {
+      // Keyed off the count, like the wall thump: the resolver records a bump
+      // once per contact on each car it moves — see utils/carBump.js.
+      const bumpsBefore = myRs.bumps || 0;
       resolveCarCollisions(allCars);
+      if ((myRs.bumps || 0) > bumpsBefore) playCarBumpSound(myRs.lastBumpSpeed);
     }
 
     // 4) Publish the car(s) I simulate — each to its own doc (single writer,

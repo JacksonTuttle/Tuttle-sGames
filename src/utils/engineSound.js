@@ -20,6 +20,7 @@ import { engineStep } from './engineGearbox';
 import { squealFor } from './tyreSqueal';
 import { rumbleFor } from './offRoad';
 import { boostStep, boostLevel } from './slipstream';
+import { bumpStrength } from './carBump';
 
 /**
  * ── THE ENGINE ──────────────────────────────────────────────────────────────
@@ -353,4 +354,57 @@ export function stopEngineSound() {
     rumble.stop(ctx.currentTime + 0.3);
     boost.stop(ctx.currentTime + 0.3);
   } catch { /* already stopped */ }
+}
+
+/**
+ * A car hitting another car. ONE-SHOT, scaled by how hard.
+ *
+ * "Add a crash sound when you hit another car."
+ *
+ * Not playRaceCrashSound: that is the Daily Racer DNF — half a second of
+ * rumble and a sub-bass thump for a car that has just died, and a pass that
+ * rubs doors is not that. This is a clunk: a short burst of noise through a
+ * bandpass in the body-panel range, with a low knock under it, over in under
+ * a fifth of a second. Scaled by bumpStrength, which keeps a floor under it so
+ * the rub in a slow corner — the commonest contact in a race — is still heard,
+ * and is a proper hit at full speed.
+ *
+ * Here and not in sound.js for the reason the engine is: only Grand Prix ever
+ * hits another car, and sound.js is on the entry path.
+ */
+export async function playCarBumpSound(impactFrac = 0.5) {
+  try {
+    const ctx = await ensureCtx();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const k = bumpStrength(impactFrac);
+
+    // The clunk: noise, bandpassed to the body-panel range.
+    const len = Math.floor(ctx.sampleRate * 0.18);
+    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    const bpf = ctx.createBiquadFilter();
+    bpf.type = 'bandpass';
+    bpf.frequency.value = 520;
+    bpf.Q.value = 1.4;
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.42 * k, now);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.18);
+    src.connect(bpf).connect(gain).connect(ctx.destination);
+    src.start(now); src.stop(now + 0.18);
+
+    // The knock under it: a short sine drop, the weight behind the clunk.
+    const osc = ctx.createOscillator();
+    const oGain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(150, now);
+    osc.frequency.exponentialRampToValueAtTime(60, now + 0.12);
+    oGain.gain.setValueAtTime(0.3 * k, now);
+    oGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.14);
+    osc.connect(oGain).connect(ctx.destination);
+    osc.start(now); osc.stop(now + 0.14);
+  } catch { /* sound is a nicety; a race never waits on it */ }
 }

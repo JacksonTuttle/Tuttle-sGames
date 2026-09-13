@@ -23,6 +23,7 @@ import {
   WALL_SCRAPE,
 } from '../../dailyRacer/utils/physics';
 import { TRACK_WIDTH } from '../../dailyRacer/utils/tracks';
+import { noteContact } from '../../../../utils/carBump';
 /**
  * THE CATCH-UP TABLE LIVES IN ITS OWN FILE. It is pure arithmetic, it is the
  * thing in here most often retuned, and it carries the two long notes that
@@ -301,7 +302,7 @@ export function createGpCarState(track, totalLaps) {
     cpNext: 0,
     finishAlongPrev: null,
     touchingWall: false,
-    offRoad: 0,           // 0 on the road, 1 at the wall line — see utils/offRoad.js
+    offRoad: 0, bumps: 0, lastBumpAt: 0, lastBumpSpeed: 0,   // grass, and car-to-car contact — utils/offRoad.js, utils/carBump.js
     wallHits: 0,
     wallContactSec: 0,
     draftBoost: 0,
@@ -619,7 +620,7 @@ export const BUMP_ATTACKER_MARGIN = 10; // closing-speed edge required to call a
  *  When it's too close to call (see BUMP_ATTACKER_MARGIN above), both cars
  *  get an even, symmetric version of the same treatment instead. Cars of any
  *  phase (including already-finished ones) still act as solid obstacles. */
-export function resolveCarCollisions(cars) {
+export function resolveCarCollisions(cars, now = performance.now()) {
   const minDist = CAR_COLLIDE_RADIUS * 2;
   for (let i = 0; i < cars.length; i++) {
     for (let j = i + 1; j < cars.length; j++) {
@@ -642,6 +643,8 @@ export function resolveCarCollisions(cars) {
 
       const impactSpeed = Math.max(Math.abs(a.speed), Math.abs(b.speed));
       const kick = Math.min(1, impactSpeed / MAX_SPEED) * BUMP_HEADING_KICK;
+      // Counted here, above the three branches, so no kind of hit is silent.
+      noteContact(cars[i], cars[j], impactSpeed / MAX_SPEED, now);
 
       if (Math.abs(edge) < BUMP_ATTACKER_MARGIN) {
         a.x -= nx * overlap / 2; a.z -= nz * overlap / 2;

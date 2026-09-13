@@ -21,6 +21,7 @@
  * they are the cheap half.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import fs from 'node:fs';
 
 /* A WebAudio stand-in that records what was asked of it. jsdom has no audio at
    all, so without this every function under test takes its `catch` and passes
@@ -363,6 +364,72 @@ describe('THE TOW WHINES — the boost', () => {
     const osc = boostOsc();
     sound.stopEngineSound();
     expect(osc.stop).toHaveBeenCalled();
+  });
+});
+
+describe('HITTING ANOTHER CAR — the crash', () => {
+  /** Every gain node made AFTER the engine's own, i.e. by the one-shot. */
+  const oneShotGains = (before) => ctx._made.slice(before).filter(n => n.kind === 'gain');
+  const peak = (before) => Math.max(...oneShotGains(before)
+    .flatMap(n => n.log.filter(([p]) => p === 'gain').map(([, v]) => v)));
+
+  it('PLAYS A SHORT BURST OF NOISE with a knock under it', async () => {
+    const before = ctx._made.length;
+    await sound.playCarBumpSound(0.6);
+    const made = ctx._made.slice(before);
+    const noise = made.find(n => n.kind === 'noise');
+    expect(noise, 'no noise burst — the bump is silent').toBeTruthy();
+    expect(noise.start).toHaveBeenCalled();
+    expect(noise.stop).toHaveBeenCalled();
+    expect(made.find(n => n.kind === 'osc' && n.type === 'sine'), 'no knock under it').toBeTruthy();
+  });
+
+  it('is louder the harder the hit, and AUDIBLE FOR A TOUCH AT A STANDSTILL', async () => {
+    // Being nudged while stopped is an impact of zero. A version of this case
+    // that asked for "more than nothing" at 5% speed passed with the floor
+    // removed, because a square root of 0.05 is still more than nothing —
+    // the floor is the whole reason a touch is HEARD, so it is asked for at
+    // the one impact where nothing else contributes, and as a real level.
+    let before = ctx._made.length;
+    await sound.playCarBumpSound(0);
+    const touch = peak(before);
+    before = ctx._made.length;
+    await sound.playCarBumpSound(1);
+    const crash = peak(before);
+    expect(touch, 'a touch at a standstill is inaudible').toBeGreaterThan(0.1);
+    expect(crash).toBeGreaterThan(touch * 1.5);
+  });
+
+  it('is over in under a fifth of a second — a clunk, not the DNF crash', async () => {
+    const before = ctx._made.length;
+    ctx.currentTime = 3;
+    await sound.playCarBumpSound(0.8);
+    const noise = ctx._made.slice(before).find(n => n.kind === 'noise');
+    const stopAt = noise.stop.mock.calls[0][0];
+    expect(stopAt - 3).toBeLessThan(0.2);
+  });
+
+  it('plays nothing with Sound off', async () => {
+    enabled = false;
+    const before = ctx._made.length;
+    await sound.playCarBumpSound(1);
+    expect(ctx._made.length).toBe(before);
+  });
+
+  it('does not need the engine running', async () => {
+    // A bump can land in the frame after the flag, once the engine is stopped.
+    await expect(sound.playCarBumpSound(0.5)).resolves.toBeUndefined();
+  });
+
+  it('IS KEYED OFF THE BUMP COUNT IN BOTH GRAND PRIX LOOPS', () => {
+    // Like the wall thump. A loop that resolved collisions and never looked at
+    // the count would leave that mode's hits silent with nothing to say why.
+    for (const file of ['src/pages/games/grandPrix/GrandPrixRace.jsx',
+      'src/pages/games/grandPrix/GrandPrixAIGame.jsx']) {
+      const src = fs.readFileSync(file, 'utf8');
+      expect(src, `${file} never plays the bump`).toMatch(
+        /const bumpsBefore = myRs\.bumps \|\| 0;[\s\S]{0,200}resolveCarCollisions\([\s\S]{0,120}if \(\(myRs\.bumps \|\| 0\) > bumpsBefore\) playCarBumpSound\(myRs\.lastBumpSpeed\)/);
+    }
   });
 });
 
