@@ -68,8 +68,15 @@ let engine = null;
 const OCTAVE_DETUNE = 2.02;
 
 /** Idle and redline, in Hz, for the sawtooth. The square follows it. */
-const IDLE_HZ = 55;
+export const IDLE_HZ = 55;
 const REV_RANGE_HZ = 175;
+/** The engine's master gain at a standstill and flat out. Everything else in
+ *  the mix is set against ENGINE_MAX_GAIN — see racingMix.test.js. */
+export const ENGINE_IDLE_GAIN = 0.010;
+export const ENGINE_MAX_GAIN = 0.040;
+/** What the two oscillators under the master are mixed at. */
+export const ENGINE_SAW_MIX = 0.5;
+export const ENGINE_SQUARE_MIX = 0.12;
 
 /** How long the volume lifts off for on an upshift, in seconds. Long enough to
  *  hear as a gearchange, short enough not to read as a stumble. */
@@ -80,11 +87,11 @@ const SHIFT_LIFT_S = 0.09;
  * bandpass is what stops it reading as a second engine an octave up. Pitch
  * sits where real squeal does, and moves only a little — see tyreSqueal.js.
  */
-const SQUEAL_LOW_HZ = 1100;
+export const SQUEAL_LOW_HZ = 1100;
 const SQUEAL_RANGE_HZ = 500;
 /** Loud enough to hear over the engine at full lock, never louder than the
  *  wall thump it must not bury. */
-const SQUEAL_GAIN = 0.028;
+export const SQUEAL_GAIN = 0.028;
 
 /**
  * The grass. Noise, not an oscillator — an engine is a pitch and a squeal is a
@@ -93,9 +100,18 @@ const SQUEAL_GAIN = 0.028;
  * white noise on a loop, through a lowpass that leaves only the thud, is the
  * same recipe the splash and the wall thump already use for their bodies.
  */
-const RUMBLE_CUTOFF_HZ = 160;
-/** Under the engine at full, so the road still reads as the road. */
-const RUMBLE_GAIN = 0.05;
+export const RUMBLE_CUTOFF_HZ = 160;
+/**
+ * 0.05 -> 0.10, AND THE REASON IS THE FILTER. White noise through a 160Hz
+ * lowpass keeps about 160/24000 of the noise's power — under one percent — so
+ * what comes out has an RMS around eight percent of the gain and peaks around
+ * a quarter of it. At 0.05 the grass sat at half the engine's level and would
+ * have been lost under it. At 0.10 its peaks land level with the engine, which
+ * is what a car on the grass sounds like from the driver's seat. See
+ * racingMix.test.js, which does this arithmetic for every layer — and which
+ * caught the first retune at 0.35, three times the engine.
+ */
+export const RUMBLE_GAIN = 0.10;
 
 /**
  * The tow. A turbo is a whine that spools UP and then sits — so a sine that
@@ -104,12 +120,20 @@ const RUMBLE_GAIN = 0.05;
  * the engine and the tyres already own the rough end of the spectrum, and a
  * third rough note in the mix is mud; this one has to sit cleanly above them.
  */
-const BOOST_LOW_HZ = 620;
-const BOOST_HIGH_HZ = 1480;
+export const BOOST_LOW_HZ = 620;
+export const BOOST_HIGH_HZ = 1480;
 const BOOST_SPOOL_S = 0.35;
-/** Clearly there, never over the engine — a boost that drowned the note it
- *  is boosting would be telling the player less, not more. */
-const BOOST_GAIN = 0.022;
+/**
+ * 0.022 -> 0.007, AND THE REASON IS THE EAR. A pure sine at 1.4kHz is heard
+ * around ten decibels — roughly three times — louder than a 200Hz sawtooth
+ * of the same amplitude, because the ear's sensitivity peaks up there. So at
+ * 0.022 the tow sat well OVER the engine it was meant to sit under, and a
+ * boost that drowns the note it is boosting tells the player less, not more.
+ * At 0.007 it is heard at about four-fifths of the engine: clearly there,
+ * clearly underneath. See racingMix.test.js, which weights every layer the
+ * same way and caught the first retune at 0.012 as still over.
+ */
+export const BOOST_GAIN = 0.007;
 
 /** Start the engine loop. Safe to call twice; the second call is a no-op. */
 export async function startEngineSound() {
@@ -127,7 +151,7 @@ export async function startEngineSound() {
   low.type = 'sawtooth';
   low.frequency.value = IDLE_HZ;
   const lowGain = ctx.createGain();
-  lowGain.gain.value = 0.5;
+  lowGain.gain.value = ENGINE_SAW_MIX;
   low.connect(lowGain).connect(gain);
 
   const hi = ctx.createOscillator();
@@ -135,7 +159,7 @@ export async function startEngineSound() {
   hi.frequency.value = IDLE_HZ * OCTAVE_DETUNE;
   const hiGain = ctx.createGain();
   // Quiet. The square is the edge on the note, not the note.
-  hiGain.gain.value = 0.12;
+  hiGain.gain.value = ENGINE_SQUARE_MIX;
   hi.connect(hiGain).connect(gain);
 
   // THE TYRES, on their own gain and NOT under the engine's. The engine's gain
@@ -273,7 +297,7 @@ export function setEngineSpeed(frac, steer = 0, offRoad = 0, draftBoost = 0) {
   if (step.shifted) engine.liftUntil = t + SHIFT_LIFT_S;
   // Audible when moving, near silent when stopped, and never loud enough to
   // bury the countdown or the wall thump.
-  const level = 0.010 + 0.030 * f;
+  const level = ENGINE_IDLE_GAIN + (ENGINE_MAX_GAIN - ENGINE_IDLE_GAIN) * f;
   engine.gain.gain.setTargetAtTime(
     t < engine.liftUntil ? level * 0.45 : level, t, 0.03);
 

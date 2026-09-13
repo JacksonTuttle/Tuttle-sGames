@@ -26,6 +26,7 @@ import {
 } from './utils/gameLogic';
 import { isAdmin } from '../../../utils/social/admin';
 import BonusPickOverlay from './components/BonusPickOverlay';
+import PayoutRefused from '../../../components/PayoutRefused';
 import '../golf/css/Golf.css';
 import './css/Slots.css';
 
@@ -75,6 +76,8 @@ export default function SlotsGame() {
   const [lastWin, setLastWin] = useState(0);
   const [winCells, setWinCells] = useState(() => new Set()); // 'reel-row' keys
   const [pendingBonus, setPendingBonus] = useState(null); // { bonusId, prizes, lineWin, bet, cost }
+  // The moment a settlement was refused, for PayoutRefused. See settleOrWarn.
+  const [refusedAt, setRefusedAt] = useState(null);
   const [freeSpins, setFreeSpins] = useState(null); // { played, total, accrued } while the free-spins bonus runs
   const [autoPlay, setAutoPlay] = useState(false);
   const [boostOn, setBoostOn] = useState(false);
@@ -173,6 +176,20 @@ export default function SlotsGame() {
     return cells;
   };
 
+  /**
+   * Settle a spin and SAY SO IF IT DID NOT LAND.
+   *
+   * settleSlotsSpin resolves to whether the coins actually moved — false is a
+   * refusal that gamblingLedger.js has already reported with its cause. Four
+   * places on this screen settle (a plain spin, a jackpot spin, the free-spins
+   * session, the pick-em), and every one of them used to fire the write and
+   * look away: a refused payout showed +400 on the reels and nothing on the
+   * balance, with nothing to say why. One helper so a fifth cannot forget.
+   */
+  const settleOrWarn = useCallback((net) => {
+    settleSlotsSpin(myUid, net).then(ok => { if (ok === false) setRefusedAt(Date.now()); });
+  }, [myUid]);
+
   /** The turtle bonus: 10 free spins at the triggering bet, all wins
    *  doubled, and 2+ turtles on a free spin retrigger for more spins on a
    *  sliding scale (see RETRIGGER_TABLE). The whole session
@@ -190,7 +207,7 @@ export default function SlotsGame() {
     const finish = () => {
       const payout = Math.min(session.accrued, MAX_WIN_MULT * session.bet);
       setLastWin(payout);
-      if (myUid) settleSlotsSpin(myUid, payout - session.cost);
+      if (myUid) settleOrWarn(payout - session.cost);
       if (myUid) logCoins({ uid: myUid, source: 'slots', stake: session.cost, amount: payout - session.cost, detail: `Free spins x${session.total}` });
       playBJWinSound();
       setFlash({ kind: 'win', title: 'FREE SPINS PAID', sub: `+${payout} 🪙`, id: Date.now() });
@@ -254,7 +271,7 @@ export default function SlotsGame() {
     }
 
     timersRef.current.push(setTimeout(runOne, 1100));
-  }, [animateReels, myUid]);
+  }, [animateReels, myUid, settleOrWarn]);
 
   const runSpin = useCallback(async (kind) => {
     const cost = kind === 'buy' ? bet * BONUS_BUY_MULT
@@ -286,7 +303,7 @@ export default function SlotsGame() {
 
       if (jackpotResolved) {
         if (myUid) {
-          settleSlotsSpin(myUid, result.totalWin - cost);
+          settleOrWarn(result.totalWin - cost);
           settleSlotsJackpotWin(myUid, jackpotResolved.tier, jackpotResolved.amount);
           // Two lines, because the coins take two paths: the spin's own win
           // goes through the daily ledger, and the jackpot is credited by
@@ -331,7 +348,7 @@ export default function SlotsGame() {
       }
 
       const net = result.totalWin - cost;
-      if (myUid) settleSlotsSpin(myUid, net);
+      if (myUid) settleOrWarn(net);
       if (myUid) logCoins({ uid: myUid, source: 'slots', stake: cost, amount: net });
       if (result.totalWin > 0) {
         playBJWinSound();
@@ -346,7 +363,7 @@ export default function SlotsGame() {
       }
       setSpinning(false);
     });
-  }, [spinning, bet, boostOn, coinsData.coins, myUid, animateReels, startFreeSpins]);
+  }, [spinning, bet, boostOn, coinsData.coins, myUid, animateReels, startFreeSpins, settleOrWarn]);
 
   const handleSpin = useCallback(() => runSpin('normal'), [runSpin]);
   const handleBuyBonus = useCallback(() => runSpin('buy'), [runSpin]);
@@ -382,7 +399,7 @@ export default function SlotsGame() {
     const bonusWin = clampBonusWin(rawBonusCoins, pb.bet, pb.lineWin);
     const totalWin = pb.lineWin + bonusWin;
     setLastWin(totalWin);
-    if (myUid) settleSlotsSpin(myUid, totalWin - pb.cost);
+    if (myUid) settleOrWarn(totalWin - pb.cost);
     if (myUid) logCoins({ uid: myUid, source: 'slots', stake: pb.cost, amount: totalWin - pb.cost, detail: 'Pick-em bonus' });
     playBJWinSound();
     setFlash({ kind: 'win', title: 'BONUS WIN!', sub: `+${totalWin} 🪙`, id: Date.now() });
@@ -397,7 +414,7 @@ export default function SlotsGame() {
       return;
     }
     setSpinning(false);
-  }, [myUid, startFreeSpins]);
+  }, [myUid, startFreeSpins, settleOrWarn]);
 
   // Auto play: queue the next spin whenever the machine goes idle.
   const handleSpinRef = useRef(handleSpin);
@@ -566,6 +583,8 @@ export default function SlotsGame() {
           AUTO<br />PLAY
         </button>
       </div>
+
+      <PayoutRefused at={refusedAt} />
 
       {flash && (
         <div className={`slots-flash ${flash.kind}`} key={flash.id}>

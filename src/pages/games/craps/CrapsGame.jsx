@@ -22,6 +22,7 @@ import {
 import DiceRollOverlay from './components/DiceRollOverlay';
 import '../golf/css/Golf.css';
 import './css/Craps.css';
+import PayoutRefused from '../../../components/PayoutRefused';
 
 // Same casino-chip palette as Blackjack, kept local — small and self-contained
 // enough that a shared module would be more indirection than it's worth.
@@ -114,6 +115,8 @@ export default function CrapsGame() {
   const [diceShown, setDiceShown] = useState([1, 1]);
   const [pendingRoll, setPendingRoll] = useState(null);
   const [flash, setFlash] = useState(null); // { kind: 'win'|'lose', title, sub, id }
+  // The moment a settlement was refused, for PayoutRefused below.
+  const [refusedAt, setRefusedAt] = useState(null);
   const [coinsData, setCoinsData] = useState({ coins: STARTING_COINS, lastBonusDate: null, bonusStreak: 0 });
   const [voiceOn, setVoiceOn] = useState(getAnnouncerEnabled);
 
@@ -185,7 +188,11 @@ export default function CrapsGame() {
       playBJLoseSound();
       setFlash({ kind: 'lose', title: 'YOU LOST', sub: `${pr.netPayout} 🪙`, id: Date.now() });
     }
-    if (myUid && pr.netPayout !== 0) settleCrapsRoll(myUid, pr.netPayout);
+    // Resolves to whether the coins moved; a refusal is already in the error
+    // log with its cause, and this is the half the player sees.
+    if (myUid && pr.netPayout !== 0) {
+      settleCrapsRoll(myUid, pr.netPayout).then(ok => { if (ok === false) setRefusedAt(Date.now()); });
+    }
     // Logged separately from the settlement, and without its `!== 0` guard: a
     // roll that resolved bets and came out level is a round that happened, and
     // a tracker that quietly drops the pushes reports a losing streak as worse
@@ -391,6 +398,8 @@ export default function CrapsGame() {
           </button>
         </div>
       </div>
+
+      <PayoutRefused at={refusedAt} />
 
       {flash && (
         <div className={`craps-flash ${flash.kind}`} key={flash.id}>

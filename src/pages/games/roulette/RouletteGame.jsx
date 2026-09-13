@@ -23,6 +23,7 @@ import {
 import WheelSpinOverlay from './components/WheelSpinOverlay';
 import '../golf/css/Golf.css';
 import './css/Roulette.css';
+import PayoutRefused from '../../../components/PayoutRefused';
 
 // Same casino-chip palette as Craps/Blackjack, kept local.
 
@@ -87,6 +88,8 @@ export default function RouletteGame() {
   const [spinning, setSpinning] = useState(false);
   const [pendingRoll, setPendingRoll] = useState(null);
   const [flash, setFlash] = useState(null); // { kind: 'win'|'lose', title, sub, id }
+  // The moment a settlement was refused, for PayoutRefused below.
+  const [refusedAt, setRefusedAt] = useState(null);
   const [coinsData, setCoinsData] = useState({ coins: STARTING_COINS, lastBonusDate: null, bonusStreak: 0 });
   const [voiceOn, setVoiceOn] = useState(getAnnouncerEnabled);
   const [showScrollHint, setShowScrollHint] = useState(true);
@@ -184,7 +187,11 @@ export default function RouletteGame() {
       playBJLoseSound();
       setFlash({ kind: 'lose', title: 'YOU LOST', sub: `${pr.netPayout} 🪙`, id: Date.now() });
     }
-    if (myUid && pr.netPayout !== 0) settleRouletteRoll(myUid, pr.netPayout);
+    // Resolves to whether the coins moved; a refusal is already in the error
+    // log with its cause, and this is the half the player sees.
+    if (myUid && pr.netPayout !== 0) {
+      settleRouletteRoll(myUid, pr.netPayout).then(ok => { if (ok === false) setRefusedAt(Date.now()); });
+    }
     // Unconditional, unlike the settlement — see the note in CrapsGame.
     if (myUid) logCoins({ uid: myUid, source: 'roulette', stake: pr.staked, amount: pr.netPayout, detail: `Pocket ${pr.pocket}` });
     announce(pocketCallLine(pr.pocket));
@@ -347,6 +354,8 @@ export default function RouletteGame() {
           </button>
         </div>
       </div>
+
+      <PayoutRefused at={refusedAt} />
 
       {flash && (
         <div className={`roulette-flash ${flash.kind}`} key={flash.id}>
