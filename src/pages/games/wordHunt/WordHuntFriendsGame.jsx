@@ -55,6 +55,8 @@ import {
 import '../dailyGolf/css/DailyGolf.css';
 import './css/WordHunt.css';
 import './css/WordHuntFriends.css';
+import BestWordBoard from './components/BestWordBoard';
+import { longestWord } from './utils/bestWord';
 
 /** Countdown before a round, in seconds. Long enough to put a thumb down. */
 const COUNT_FROM = 3;
@@ -116,7 +118,12 @@ export default function WordHuntFriendsGame() {
     [boardSeed],
   );
 
-  useEffect(() => { loadDictionary().then(s => { dictRef.current = s; }).catch(() => {}); }, []);
+  // As state too, for the longest-word card on the reveal, which is derived
+  // during render and cannot read a ref.
+  const [dict, setDict] = useState(null);
+  useEffect(() => {
+    loadDictionary().then(s => { dictRef.current = s; setDict(s); }).catch(() => {});
+  }, []);
   // The board skin the player owns and has equipped — the same one the solo
   // game uses, so a room round looks like their Word Hunt, not a stock one.
   useEffect(() => {
@@ -323,6 +330,13 @@ export default function WordHuntFriendsGame() {
     [room?.phase, roundEntries],
   );
   const table = useMemo(() => standings(roundEntries), [roundEntries]);
+  // The longest word that was on this board, shown once the reveal has run.
+  // Memoised on the board, so six snapshots of a live room do not walk the
+  // grid six times.
+  const best = useMemo(
+    () => (room?.phase === 'reveal' && board && dict ? longestWord(board, dict) : null),
+    [room?.phase, board, dict],
+  );
   const nameOf = useCallback(
     (uid) => players.find(p => p.uid === uid)?.name || 'Player', [players],
   );
@@ -716,6 +730,14 @@ export default function WordHuntFriendsGame() {
 
           {atEnd && (
             <>
+              {best && (
+                <BestWordBoard
+                  board={board} best={best} skin={boardSkin}
+                  foundBy={roundEntries
+                    .filter(e => (e.words || []).some(w => String(w).toUpperCase() === best.word))
+                    .map(e => nameOf(e.uid))}
+                />
+              )}
               <div className="dg-result-card">
                 <div className="dg-result-title">Final</div>
                 {/**

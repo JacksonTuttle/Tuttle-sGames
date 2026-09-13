@@ -35,7 +35,7 @@
  * exactly as if the clock had run out. The clock does NOT pause while the
  * confirm is open, which is why the modal shows it counting down.
  */
-import { useState, useRef, useEffect, useCallback } from 'react';
+import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { auth } from '../../../firebase';
 import RulesButton from '../../../components/RulesButton';
@@ -68,6 +68,8 @@ import { boardStyle } from './utils/boards';
 import '../../css/GamesPage.css';
 import '../dailyGolf/css/DailyGolf.css';
 import './css/WordHunt.css';
+import BestWordBoard from './components/BestWordBoard';
+import { longestWord } from './utils/bestWord';
 
 // Seconds remaining at which the once-per-second countdown tick starts.
 const COUNTDOWN_TICK_FROM = 10;
@@ -163,6 +165,9 @@ export default function WordHuntGame() {
   const [todayScore, setTodayScore] = useState(null);
   const [dictStatus, setDictStatus] = useState('loading'); // loading | ready | error
   const dictRef = useRef(null);
+  // The same Set, as state, for the one thing that has to be derived from it
+  // during render: the longest word on a finished for-fun board.
+  const [dict, setDict] = useState(null);
 
   // 'daily' — the ranked once-a-day board. 'fun' — a random throwaway board.
   // The ref is what finishGame reads, so the running timer never closes over
@@ -225,7 +230,7 @@ export default function WordHuntGame() {
       }
     }
     loadDictionary()
-      .then(set => { dictRef.current = set; setDictStatus('ready'); })
+      .then(set => { dictRef.current = set; setDict(set); setDictStatus('ready'); })
       .catch(() => setDictStatus('error'));
     (async () => {
       const [s, nonce] = await Promise.all([
@@ -583,6 +588,14 @@ export default function WordHuntGame() {
   };
 
   // ── SCREENS ───────────────────────────────────────────────────────────────
+  // THE LONGEST WORD ON THE BOARD — for-fun rounds only. The daily board is
+  // the same for everybody all day, so its best word shown to the first
+  // finisher is handed to everyone after them; a test pins the gate.
+  const best = useMemo(
+    () => (bootState === 'results' && mode === 'fun' && board && dict ? longestWord(board, dict) : null),
+    [bootState, mode, board, dict],
+  );
+
   if (bootState === 'loading') {
     return (
       <div className="dg-screen wh-scope">
@@ -741,6 +754,12 @@ export default function WordHuntGame() {
               🔤 Share Score
             </button>
           </div>
+          {mode === 'fun' && best && (
+            <BestWordBoard
+              board={board} best={best} skin={boardSkin}
+              found={found.some(f => f.word === best.word)}
+            />
+          )}
           {found.length > 0 && (
             <div className="dg-result-card" style={{ marginBottom: 16 }}>
               <div className="dg-result-title">Your Words</div>

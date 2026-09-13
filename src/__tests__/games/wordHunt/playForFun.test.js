@@ -149,7 +149,10 @@ describe('the start countdown', () => {
 
 describe('quitting mid-round', () => {
   const css = fs.readFileSync('src/pages/games/wordHunt/css/WordHunt.css', 'utf8');
-  const playScreen = src.slice(src.indexOf("bootState === 'playing' && board"), src.indexOf("bootState === 'results'"));
+  // The branch itself, not the first mention of the phase: the longest-word
+  // memo above the branches names 'results' too, and slicing to that gave an
+  // empty screen that failed every check below with "expected ''".
+  const playScreen = src.slice(src.indexOf("bootState === 'playing' && board"), src.indexOf("if (bootState === 'results')"));
 
   it('puts a way out on the play screen, which otherwise has none', () => {
     expect(playScreen).toContain('wh-quit-btn');
