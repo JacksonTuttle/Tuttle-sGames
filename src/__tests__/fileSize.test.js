@@ -45,7 +45,16 @@ const CEILINGS = {
   // not to force. THIS FILE WANTS SPLITTING: at 1,874 lines it is more than
   // twice the ~800 CLAUDE.md sets as the point to call refactor-scout, and the
   // ceiling is papering over that rather than holding it.
-  'src/utils/turtle/turtle.js': 1875,
+  // 1875 -> 1235: three blocks moved out, as refactor-scout proposed. The rank
+  // tables, cost curve and prestige ladder went to turtleRanks.js (a module
+  // with no imports, so a cycle is not expressible); the quest catalogue and
+  // board to turtleQuests.js; the escape multiples and the lockpick to
+  // turtleEscape.js. Each is re-exported from here so no call site moved. The
+  // file had been at twice the split threshold for months and its ceiling had
+  // been raised once already to fit a payout fix. Still over the general limit
+  // — what is left is the rate model, the Firestore writes and the battles —
+  // but the ceiling now sits nine lines above the file rather than one.
+  'src/utils/turtle/turtle.js': 1235,
   'src/pages/games/dailyGolf/utils/courses/gimmicks.js': 1451,
   'src/pages/games/dailyRacer/utils/tracks.js': 1322,
   'src/pages/games/dailyGolf/utils/courses/generated.js': 1317,
