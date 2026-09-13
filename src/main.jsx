@@ -50,10 +50,13 @@ import App from './App.jsx'
  * It is a no-op until a site key is set. See utils/appCheck.js.
  */
 import { startAppCheck } from './utils/appCheck'
+// React's own "I recovered from that" notices, routed by their cause rather
+// than reported as "Minified React error #520" — see errorLog.js.
+import { onRecoverableError } from './utils/errorLog'
 
 startAppCheck()
 
-createRoot(document.getElementById('root')).render(
+createRoot(document.getElementById('root'), { onRecoverableError }).render(
   <StrictMode>
     <App />
   </StrictMode>,

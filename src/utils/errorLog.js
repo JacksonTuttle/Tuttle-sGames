@@ -64,6 +64,7 @@ import {
 } from 'firebase/firestore';
 import { db, auth } from '../firebase';
 import { isGuest } from './social/guest';
+import { isChunkLoadError } from './chunkLoad';
 
 const COL = 'clientErrors';
 
@@ -198,6 +199,36 @@ export function installGlobalErrorLogging() {
     window.removeEventListener('error', onError);
     window.removeEventListener('unhandledrejection', onRejection);
   };
+}
+
+/**
+ * What React is told to do with an error it recovered from on its own.
+ *
+ * ── "MINIFIED REACT ERROR #520" ─────────────────────────────────────────────
+ *
+ * That is the message that reached the log, and it is React 19's for "there
+ * was an error during concurrent rendering but React was able to recover by
+ * instead synchronously rendering the entire root". React's default handler
+ * for these is `reportError(error)`, which fires the window's 'error' event —
+ * so the global handler above wrote it down as a fault of its own, with a
+ * message that names nothing and a stack inside React.
+ *
+ * The thing that actually threw is on `error.cause`. When that is a screen's
+ * code failing to download, the boundary has already dealt with it (see
+ * ErrorBoundary and chunkLoad.js) and a second line saying "#520" is the
+ * duplicate that filled the log. Anything else is written down BY ITS CAUSE,
+ * so the row says what went wrong rather than what React did about it —
+ * still worth having, because a render that failed once and passed on the
+ * retry never reaches a boundary and would otherwise vanish.
+ *
+ * Wired in main.jsx: createRoot(el, { onRecoverableError }).
+ */
+export function onRecoverableError(error) {
+  try {
+    const cause = error?.cause ?? error;
+    if (isChunkLoadError(cause)) return;
+    logClientError({ error: cause, where: 'recovered' });
+  } catch { /* the same rule as everything else here: never make it worse */ }
 }
 
 /** Test seam — the throttle is module state and has to be resettable. */

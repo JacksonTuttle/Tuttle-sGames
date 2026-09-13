@@ -25,6 +25,7 @@
  */
 import { Component } from 'react';
 import { logClientError } from '../utils/errorLog';
+import { isChunkLoadError, chunkLoadReport } from '../utils/chunkLoad';
 
 export default class ErrorBoundary extends Component {
   constructor(props) {
@@ -37,6 +38,16 @@ export default class ErrorBoundary extends Component {
   }
 
   componentDidCatch(error, info) {
+    // A SCREEN THAT DID NOT DOWNLOAD IS NOT A SCREEN THAT CRASHED. Twelve
+    // reports in a minute for "Importing a module script failed." on a phone
+    // with no signal is what this branch answers — see chunkLoad.js. Offline
+    // writes nothing; online writes one normalised line, so the log can still
+    // say when a chunk is missing from a deploy.
+    if (isChunkLoadError(error)) {
+      const report = chunkLoadReport(error);
+      if (report) logClientError({ error: report, where: 'chunk' });
+      return;
+    }
     // The component stack is the useful half when the JS stack is minified: it
     // names the components by their real names, which survive the build.
     // Appended to the error's own stack rather than sent as a field, so
@@ -51,6 +62,57 @@ export default class ErrorBoundary extends Component {
   render() {
     const { error } = this.state;
     if (!error) return this.props.children;
+
+    // The connection screen, not the crash screen. Nothing is wrong with the
+    // route; the code for it did not arrive. Reload is the only retry there
+    // is — React.lazy remembers a rejected import, so navigating back to the
+    // same screen throws the same error without asking the network again.
+    if (isChunkLoadError(error)) {
+      return (
+        <div style={{
+          minHeight: '100dvh', display: 'grid', placeItems: 'center',
+          background: '#0f1c14', color: '#e8d5a9', padding: '24px',
+          textAlign: 'center', fontFamily: 'inherit',
+        }}>
+          <div style={{ maxWidth: 420 }}>
+            <div style={{ fontSize: '2rem', marginBottom: 12 }}>📡</div>
+            <h2 style={{ margin: '0 0 10px', fontSize: '1.15rem' }}>
+              Couldn&rsquo;t load that screen
+            </h2>
+            <p style={{ fontSize: '0.85rem', opacity: 0.8, margin: '0 0 20px' }}>
+              The app couldn&rsquo;t download it. Check your connection, then try
+              again &mdash; nothing was lost.
+            </p>
+            <div style={{ display: 'flex', gap: 10, justifyContent: 'center', flexWrap: 'wrap' }}>
+              <button
+                style={{
+                  padding: '11px 20px', borderRadius: 11, cursor: 'pointer',
+                  border: '1px solid #f0cf8c', background: 'rgba(240, 207, 140, 0.9)',
+                  color: '#1a2b1f', font: 'inherit', fontWeight: 700,
+                }}
+                onClick={() => window.location.reload()}
+              >
+                Try Again
+              </button>
+              <button
+                style={{
+                  padding: '11px 20px', borderRadius: 11, cursor: 'pointer',
+                  border: '1px solid rgba(232, 213, 169, 0.3)',
+                  background: 'rgba(232, 213, 169, 0.08)',
+                  color: '#e8d5a9', font: 'inherit', fontWeight: 700,
+                }}
+                onClick={() => {
+                  window.location.hash = '#/home';
+                  this.setState({ error: null });
+                }}
+              >
+                Back to Home
+              </button>
+            </div>
+          </div>
+        </div>
+      );
+    }
 
     return (
       <div style={{

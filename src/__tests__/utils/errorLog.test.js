@@ -39,8 +39,11 @@ vi.mock('../../firebase', () => ({
 let guest = false;
 vi.mock('../../utils/social/guest', () => ({ isGuest: () => guest }));
 
-const { logClientError, scrubRoute, installGlobalErrorLogging, groupErrors, __resetErrorThrottle } =
-  await import('../../utils/errorLog');
+const {
+  logClientError, scrubRoute, installGlobalErrorLogging, groupErrors, __resetErrorThrottle,
+  onRecoverableError,
+} = await import('../../utils/errorLog');
+import fs from 'node:fs';
 
 beforeEach(() => {
   addDoc.mockClear();
@@ -300,5 +303,42 @@ describe('grouping them for the panel', () => {
     // look, at a glance, like it was working.
     const g = groupErrors([line({ at: { toMillis: () => 5000 } })]);
     expect(g[0].last).toBe(5000);
+  });
+});
+
+describe("React's recoverable errors", () => {
+  // "Minified React error #520" reached the log: React retried a concurrent
+  // render synchronously after it threw, and its default handler reports that
+  // through the window's error event with the cause hidden inside.
+  const react520 = (cause) => Object.assign(new Error('Minified React error #520; visit https://react.dev/errors/520'), { cause });
+
+  it('WRITES THE CAUSE, not what React did about it', async () => {
+    onRecoverableError(react520(new Error('boom in a store')));
+    await Promise.resolve();
+    expect(addDoc).toHaveBeenCalledTimes(1);
+    const row = addDoc.mock.calls[0][1];
+    expect(row.message).toBe('boom in a store');
+    expect(row.message).not.toMatch(/#520/);
+    expect(row.where).toBe('recovered');
+  });
+
+  it('WRITES NOTHING when the cause is a screen that did not download', async () => {
+    // The boundary already dealt with that one; this was the duplicate line.
+    onRecoverableError(react520(new Error('Importing a module script failed.')));
+    await Promise.resolve();
+    expect(addDoc).not.toHaveBeenCalled();
+  });
+
+  it('copes with an error that has no cause', async () => {
+    onRecoverableError(new Error('bare'));
+    await Promise.resolve();
+    expect(addDoc.mock.calls[0][1].message).toBe('bare');
+  });
+
+  it('is what the root is created with', () => {
+    // Without this line React's default reportError() puts "#520" back in the
+    // log through the window handler.
+    const main = fs.readFileSync('src/main.jsx', 'utf8');
+    expect(main).toMatch(/createRoot\(document\.getElementById\('root'\), \{ onRecoverableError \}\)/);
   });
 });
