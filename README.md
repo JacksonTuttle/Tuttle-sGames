@@ -38,9 +38,9 @@ about what it costs and how it's paid for.
 
 | | |
 |---|---|
-| Players on 2026-09-12 | **10** |
-| Average, last 7 days | **11.3** |
-| Average, last 16 days | **12.2** |
+| Players on 2026-09-13 | **11** |
+| Average, last 7 days | **11.1** |
+| Average, last 17 days | **12.1** |
 | Busiest day | **15** on 2026-09-02 |
 
 <sub>Counted by sampling the presence heartbeat once a day: anybody seen in
