@@ -228,6 +228,30 @@ export function standings(entries) {
  * existed reads as "everyone still deciding", which is the safe way round: it
  * waits rather than starting a round under someone.
  */
+/**
+ * The entries that belong to the round on screen.
+ *
+ * ── WHY A ROUND FILTER, WHEN THE OLD ENTRIES ARE DELETED ANYWAY ─────────────
+ *
+ * They are — but no longer BEFORE the next round can start. "Play again" used
+ * to send the room back to the lobby, and the lobby was where the previous
+ * entries were cleared before beginRound moved on; that made everybody ready
+ * up twice per extra round, once on the reveal and once in a lobby they had
+ * no reason to be in. Now Play again deals the round straight from the reveal
+ * and the deletion follows the phase change, so there is a moment — short,
+ * but real on a slow connection — where the loading barrier is up and last
+ * round's documents still exist. Read unfiltered, one of those would count as
+ * a `done` submission for a player who has not started, and the host's reveal
+ * gate would open on it.
+ *
+ * So every reader of `entries` goes through this. An entry with no round at
+ * all is kept only when the room has none either: the pre-round-number shape,
+ * which no live room has any more, and a stale entry must never pass.
+ */
+export function entriesForRound(entries, round) {
+  return (entries || []).filter(e => e && e.uid && (e.round ?? null) === (round ?? null));
+}
+
 export function allReady(players, ready) {
   const list = players || [];
   if (!list.length) return false;

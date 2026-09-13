@@ -268,31 +268,59 @@ export function setReady(code, uid, ready) {
 }
 
 /**
- * Host: another round, same room, same people, new board.
+ * Host: another round, same room, same people, new board — STRAIGHT INTO IT.
  *
- * The old entries are DELETED rather than kept under a round number. A room is
- * a sitting, not a season — nothing in the mode ever looks back at round three
- * once round four starts — and leaving them would mean every reveal had to
- * filter by round, which is a filter that will one day be forgotten and show
- * somebody last round's words.
+ * ── WHY IT NO LONGER GOES THROUGH THE LOBBY ─────────────────────────────────
+ *
+ * "At the end of a round, to play another round, you basically have to ready
+ * up twice." True, and by construction: this moved the room to the lobby and
+ * cleared `ready`, so the people who had just pressed I'm ready on the reveal
+ * — which is the gate Play again waits on — arrived in a lobby that asked them
+ * again, and the host then had a second Start to press. Everybody had already
+ * said they were ready; the lobby was a second question with the same answer.
+ *
+ * So this deals the round: the loading barrier comes up, every phone reports
+ * its board, the host fires go. The same path beginRound takes from a real
+ * lobby, minus the lobby.
+ *
+ * ── THE ENTRIES ARE DELETED AFTER THE PHASE MOVES, NOT BEFORE ───────────────
+ *
+ * beginRound deletes first, because it runs from the lobby where nobody is
+ * looking at them. Here everybody is looking at them: the final table is
+ * drawn from `entries`, and deleting under it is the "it only showed Lilly and
+ * not myself" bug — rows vanishing one at a time in front of the people
+ * reading them. Moving the phase first takes every phone to the loading
+ * screen, which reads no entry, and only then are they cleared.
+ *
+ * That leaves a window where the barrier is up and last round's documents
+ * still exist. It is closed on the READ side: every consumer of `entries` on
+ * the screen filters by round (entriesForRound), so a stale document cannot
+ * count as a submission or appear in a reveal even if a delete here failed.
+ * The delete still rejects on failure rather than swallowing it, so the host
+ * sees the message — a collection that keeps growing is worth knowing about.
  */
 export async function nextRound(code, round) {
-  // NOTHING IS DELETED HERE. This function's whole job is to move the room out
-  // of the reveal; the old entries are cleared by beginRound, once nobody is
-  // looking at them. See the note there.
-  // Same as beginRound: fired from an onClick, so a closed room must resolve
-  // rather than reject. See goneOrThrow.
-  return updateDoc(roomRef(code), {
-    phase: 'lobby',
-    status: 'waiting',
+  // Fired from an onClick, so a closed room must resolve rather than reject.
+  // See goneOrThrow.
+  const moved = await updateDoc(roomRef(code), {
+    phase: 'loading',
+    status: 'playing',
     round: (round || 1) + 1,
     boardSeed: newBoardSeed(),
     startAt: null,
     loaded: {},
+    // Cleared for the SAME reason beginRound clears them: the presses that
+    // opened this round must not open the one after it.
     ready: {},
     roundEndedAt: null,
     endedAt: deleteField(),
   }).catch(goneOrThrow);
+  // A room that was closed under the tap has nothing left to clean; the
+  // sentinel goes back to the caller the way beginRound's does.
+  if (moved === ROOM_GONE) return ROOM_GONE;
+  const stale = await getDocs(entriesRef(code));
+  await Promise.all(stale.docs.map(d => deleteDoc(d.ref)));
+  return undefined;
 }
 
 /** Host: close the room for everybody. */

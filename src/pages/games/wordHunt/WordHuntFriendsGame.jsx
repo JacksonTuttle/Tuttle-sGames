@@ -44,6 +44,7 @@ import {
 import { loadDictionary } from '../../../utils/daily/dailyWordHunt';
 import {
   MAX_ROOM_PLAYERS, buildReveal, standings, readyToReveal, allReady, SUBMIT_GRACE_MS,
+  entriesForRound,
   stepWait,
 } from './utils/wordHuntRoom';
 import {
@@ -239,7 +240,21 @@ export default function WordHuntFriendsGame() {
     timersRef.current.push(setTimeout(tick, 1000));
   }, [room?.phase, code, myUid, myName, room?.round]);
 
-  useEffect(() => { if (room?.phase === 'lobby') goSeenRef.current = false; }, [room?.phase]);
+  // RE-ARMED ON 'loading' AS WELL AS 'lobby'. Play again now deals the next
+  // round straight from the reveal, so a room can reach 'playing' without ever
+  // passing through the lobby — and with only the lobby re-arming this, the
+  // second round's go signal was ignored: no countdown, no clock, no round.
+  useEffect(() => {
+    if (room?.phase === 'lobby' || room?.phase === 'loading') goSeenRef.current = false;
+  }, [room?.phase]);
+
+  // ONLY THIS ROUND'S ENTRIES, everywhere below. Play again clears the old
+  // ones after the phase moves, so for a moment the barrier is up and last
+  // round's documents still exist — see entriesForRound for what an unfiltered
+  // read of that moment does to the reveal gate.
+  const roundEntries = useMemo(
+    () => entriesForRound(entries, room?.round), [entries, room?.round],
+  );
 
   /**
    * Host decides when the reveal starts: everybody in, or the grace expired.
@@ -260,10 +275,10 @@ export default function WordHuntFriendsGame() {
   useEffect(() => {
     if (!isHost || room?.phase !== 'playing' || secondsLeft > 0 || !code) return undefined;
     if (room?.roundEndedAt == null) { markRoundEnded(code); return undefined; }
-    const done = new Set(entries.filter(e => e.done).map(e => e.uid));
+    const done = new Set(roundEntries.filter(e => e.done).map(e => e.uid));
     if (players.every(p => done.has(p.uid))) { revealRoom(code); return undefined; }
     const fire = () => {
-      if (readyToReveal({ players, entries, endedAt: room.roundEndedAt, now: Date.now() })) {
+      if (readyToReveal({ players, entries: roundEntries, endedAt: room.roundEndedAt, now: Date.now() })) {
         revealRoom(code);
       }
     };
@@ -272,7 +287,7 @@ export default function WordHuntFriendsGame() {
     const wait = Math.max(0, room.roundEndedAt + SUBMIT_GRACE_MS - Date.now());
     const t = setTimeout(fire, wait);
     return () => clearTimeout(t);
-  }, [isHost, room?.phase, room?.roundEndedAt, secondsLeft, entries, players, code]);
+  }, [isHost, room?.phase, room?.roundEndedAt, secondsLeft, roundEntries, players, code]);
 
   // ── PLAYING ───────────────────────────────────────────────────────────────
   const playing = room?.phase === 'playing' && count === null && secondsLeft > 0;
@@ -304,10 +319,10 @@ export default function WordHuntFriendsGame() {
 
   // ── THE REVEAL ────────────────────────────────────────────────────────────
   const steps = useMemo(
-    () => (room?.phase === 'reveal' ? buildReveal(entries) : []),
-    [room?.phase, entries],
+    () => (room?.phase === 'reveal' ? buildReveal(roundEntries) : []),
+    [room?.phase, roundEntries],
   );
-  const table = useMemo(() => standings(entries), [entries]);
+  const table = useMemo(() => standings(roundEntries), [roundEntries]);
   const nameOf = useCallback(
     (uid) => players.find(p => p.uid === uid)?.name || 'Player', [players],
   );
@@ -394,6 +409,12 @@ export default function WordHuntFriendsGame() {
    *
    * So the same button does both jobs: it says you have finished reading, and it
    * says you are ready to play. The round starts when everybody has pressed it.
+   *
+   * AND IT IS PRESSED ONCE PER ROUND. Play again used to send the room back to
+   * the lobby with `ready` cleared, so the people who had just readied on the
+   * reveal were asked again, and the host had a second Start to press —
+   * reported as "you basically have to ready up twice". Play again now deals
+   * the round from the reveal (see nextRound); the lobby is for the first one.
    */
   const ready = room?.ready || {};
   const iAmReady = ready[myUid] === true;
@@ -758,8 +779,9 @@ export default function WordHuntFriendsGame() {
               {isHost ? (
                 <>
                   {/* Gated the same way as the lobby's Start. This is the
-                      button that wipes the entries and ends everybody's reveal,
-                      so it is the one the gate was really for. */}
+                      button that ends everybody's reveal, so it is the one the
+                      gate was really for — and it DEALS the round rather than
+                      opening a lobby, so nobody readies up twice. */}
                   <button
                     className="dg-btn primary"
                     disabled={!everyoneReady}

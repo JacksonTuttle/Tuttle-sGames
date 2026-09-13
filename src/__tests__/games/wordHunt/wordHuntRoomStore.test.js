@@ -12,9 +12,11 @@
  * arrived as snapshots and the table shrank on screen, one row at a time, in
  * front of the people reading it.
  *
- * The fix is not to reorder nextRound — it is that the deletion never belonged
- * there. A round begins with no entries, and the place that says a round is
- * beginning is beginRound.
+ * The fix at the time was that the deletion never belonged there: a round
+ * begins with no entries, and the place that says a round is beginning is
+ * beginRound. Since then Play again has stopped routing through the lobby (so
+ * nobody readies up twice), which put a deletion back in nextRound — AFTER the
+ * phase moves, so every phone is on the loading screen before a row goes.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
@@ -45,19 +47,34 @@ const store = await import('../../../pages/games/wordHunt/utils/wordHuntRoomStor
 
 beforeEach(() => { calls.length = 0; vi.clearAllMocks(); });
 
-describe('ending a round', () => {
-  it('deletes nothing — it only moves the room out of the reveal', () => {
+describe('ending a round — Play again', () => {
+  it('DEALS THE NEXT ROUND, rather than opening a lobby that asks everyone again', async () => {
     /**
-     * The bug, stated as the rule that prevents it. Anything this function
-     * deletes is deleted while six phones are drawing the final table from it.
+     * "To play another round, you basically have to ready up twice." Play
+     * again is gated on everybody being ready, so a lobby after it that clears
+     * `ready` and waits for the same presses is a second question with the
+     * same answer.
      */
-    return store.nextRound('ABC123', 1).then(() => {
-      expect(mockDeleteDoc, 'nextRound is deleting entries out from under the reveal')
-        .not.toHaveBeenCalled();
-      expect(mockGetDocs, 'nextRound is still reading the entries to delete them')
-        .not.toHaveBeenCalled();
-      expect(calls).toEqual(['update:lobby']);
-    });
+    await store.nextRound('ABC123', 1);
+    const [, data] = mockUpdateDoc.mock.calls[0];
+    expect(data.phase, 'the room went back to the lobby').toBe('loading');
+    expect(data.status).toBe('playing');
+    expect(data.loaded).toEqual({});
+  });
+
+  it('moves the room BEFORE deleting anything, so no table shrinks under a reader', async () => {
+    /**
+     * The original bug, as the order that prevents it. Anything deleted while
+     * the phase is still 'reveal' is deleted while six phones are drawing the
+     * final table from it.
+     */
+    await store.nextRound('ABC123', 1);
+    expect(calls).toEqual([
+      'update:loading',
+      'read-entries',
+      'delete:ann',
+      'delete:bo',
+    ]);
   });
 
   it('bumps the round and deals a new board', async () => {
@@ -65,15 +82,20 @@ describe('ending a round', () => {
     const [, data] = mockUpdateDoc.mock.calls[0];
     expect(data.round).toBe(4);
     expect(data.boardSeed).toBeTruthy();
-    expect(data.phase).toBe('lobby');
-    expect(data.status).toBe('waiting');
   });
 
-  it('clears ready, so the next round cannot start on last round\'s presses', async () => {
+  it('clears ready, so the round after next cannot start on this round\'s presses', async () => {
     await store.nextRound('ABC123', 1);
     const [, data] = mockUpdateDoc.mock.calls[0];
     expect(data.ready).toEqual({});
     expect(data.roundEndedAt).toBeNull();
+  });
+
+  it('does not swallow a failed delete', async () => {
+    // Stale entries are filtered out on the read side, so a survivor cannot
+    // reach a reveal — but a collection that keeps growing is worth a message.
+    mockDeleteDoc.mockRejectedValueOnce(new Error('permission-denied'));
+    await expect(store.nextRound('ABC123', 1)).rejects.toThrow();
   });
 });
 
