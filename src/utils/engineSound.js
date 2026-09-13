@@ -408,3 +408,61 @@ export async function playCarBumpSound(impactFrac = 0.5) {
     osc.start(now); osc.stop(now + 0.14);
   } catch { /* sound is a nicety; a race never waits on it */ }
 }
+
+/**
+ * Crossing the finish line. ONE-SHOT, the checkered flag.
+ *
+ * "Add a sound when you cross the finish line."
+ *
+ * All three racing screens played playBJWinSound at the flag — the two-note
+ * chime that pays a blackjack hand — because it was the nearest thing to hand
+ * when the finish first needed a sound. A race is not a hand. This is a
+ * fanfare: four notes climbing a major arpeggio, then the top held with a
+ * shimmer on it, a touch over a second. Distinct from the lap cues on purpose
+ * (a lap is playRaceGo's single beep, the final lap playGoingOutSound's
+ * warning) so the line means one thing on the last crossing and another on
+ * every crossing before it.
+ *
+ * Here with the engine because only the racing screens cross a line and
+ * sound.js is on the entry path.
+ */
+export const FINISH_NOTES_HZ = [523.25, 659.25, 783.99, 1046.5];
+export const FINISH_HOLD_S = 0.7;
+export async function playFinishLineSound() {
+  try {
+    const ctx = await ensureCtx();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const step = 0.12;
+    FINISH_NOTES_HZ.forEach((hz, i) => {
+      const last = i === FINISH_NOTES_HZ.length - 1;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.value = hz;
+      osc.connect(gain).connect(ctx.destination);
+      const t = now + i * step;
+      const len = last ? FINISH_HOLD_S : step * 1.6;
+      gain.gain.setValueAtTime(0, t);
+      gain.gain.linearRampToValueAtTime(last ? 0.26 : 0.2, t + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + len);
+      osc.start(t);
+      osc.stop(t + len);
+    });
+    // The shimmer on the held note: the same top note a fifth up, quieter,
+    // detuned a shade so the two beat — what makes a held note sound like a
+    // flag and not a test tone.
+    const top = FINISH_NOTES_HZ[FINISH_NOTES_HZ.length - 1];
+    const t = now + (FINISH_NOTES_HZ.length - 1) * step;
+    const shimmer = ctx.createOscillator();
+    const sGain = ctx.createGain();
+    shimmer.type = 'sine';
+    shimmer.frequency.value = top * 1.5 * 1.004;
+    shimmer.connect(sGain).connect(ctx.destination);
+    sGain.gain.setValueAtTime(0, t);
+    sGain.gain.linearRampToValueAtTime(0.08, t + 0.05);
+    sGain.gain.exponentialRampToValueAtTime(0.0001, t + FINISH_HOLD_S);
+    shimmer.start(t);
+    shimmer.stop(t + FINISH_HOLD_S);
+  } catch { /* sound is a nicety; a race never waits on it */ }
+}

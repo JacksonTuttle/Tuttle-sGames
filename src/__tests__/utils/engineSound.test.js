@@ -36,6 +36,10 @@ function fakeCtx() {
     // frame at a time; both ends are recorded so a test can see the sweep.
     setValueAtTime: vi.fn(function (v) { owner.log.push([name, v]); this.value = v; }),
     exponentialRampToValueAtTime: vi.fn(function (v) { owner.log.push([`${name}:ramp`, v]); this.value = v; }),
+    // The flag fades its notes IN with a linear ramp. Left off, the first
+    // call threw inside the one-shot's try/catch after a single oscillator,
+    // and three cases failed for a method the real AudioParam has always had.
+    linearRampToValueAtTime: vi.fn(function (v) { owner.log.push([`${name}:ramp`, v]); this.value = v; }),
   });
   const mk = (kind) => {
     // connect() returns its DESTINATION, as Web Audio's does — a fake that
@@ -429,6 +433,70 @@ describe('HITTING ANOTHER CAR — the crash', () => {
       const src = fs.readFileSync(file, 'utf8');
       expect(src, `${file} never plays the bump`).toMatch(
         /const bumpsBefore = myRs\.bumps \|\| 0;[\s\S]{0,200}resolveCarCollisions\([\s\S]{0,120}if \(\(myRs\.bumps \|\| 0\) > bumpsBefore\) playCarBumpSound\(myRs\.lastBumpSpeed\)/);
+    }
+  });
+});
+
+describe('CROSSING THE FINISH LINE — the flag', () => {
+  const madeAfter = (before) => ctx._made.slice(before);
+  const oscsAfter = (before) => madeAfter(before).filter(n => n.kind === 'osc');
+
+  it('PLAYS A FANFARE, not a two-note chime', async () => {
+    // playBJWinSound is two triangle notes. A race is not a hand; the flag has
+    // to be more than the sound that pays one.
+    const before = ctx._made.length;
+    await sound.playFinishLineSound();
+    const oscs = oscsAfter(before);
+    expect(oscs.length, 'fewer notes than the blackjack chime it replaced').toBeGreaterThanOrEqual(4);
+    expect(oscs.every(o => o.start.mock.calls.length === 1)).toBe(true);
+  });
+
+  it('climbs — every note higher than the one before, and ends on top', async () => {
+    const before = ctx._made.length;
+    await sound.playFinishLineSound();
+    const notes = oscsAfter(before).filter(o => o.type === 'triangle').map(o => o.frequency.value);
+    for (let i = 1; i < notes.length; i++) {
+      expect(notes[i], `note ${i} does not rise`).toBeGreaterThan(notes[i - 1]);
+    }
+    expect(notes.at(-1)).toBeGreaterThan(notes[0] * 1.8);
+  });
+
+  it('holds the last note longer than it takes to play the rest', async () => {
+    // The flag is the held note; the run-up is just how it gets there.
+    const before = ctx._made.length;
+    ctx.currentTime = 5;
+    await sound.playFinishLineSound();
+    const stops = oscsAfter(before).map(o => o.stop.mock.calls[0][0] - 5);
+    const total = Math.max(...stops);
+    expect(total, 'over as fast as a beep').toBeGreaterThan(0.8);
+    expect(total).toBeLessThan(2);
+  });
+
+  it('plays nothing with Sound off', async () => {
+    enabled = false;
+    const before = ctx._made.length;
+    await sound.playFinishLineSound();
+    expect(ctx._made.length).toBe(before);
+  });
+
+  it('IS WHAT ALL THREE RACING SCREENS PLAY AT THE FLAG, and the chime is gone', () => {
+    for (const file of ['src/pages/games/dailyRacer/DailyRacerGame.jsx',
+      'src/pages/games/grandPrix/GrandPrixRace.jsx',
+      'src/pages/games/grandPrix/GrandPrixAIGame.jsx']) {
+      const src = fs.readFileSync(file, 'utf8');
+      expect(src, `${file} does not play the flag`).toMatch(/playFinishLineSound\(\)/);
+      expect(src, `${file} still borrows the blackjack chime`).not.toMatch(/playBJWinSound/);
+    }
+  });
+
+  it('is announced once per finish in Grand Prix, not once per frame', () => {
+    // The loop runs sixty times a second in the finished phase too (the car
+    // keeps lapping under AI control). The flag is gated on _announcedFinish
+    // exactly as the chime was; without that gate it would be a siren.
+    for (const file of ['src/pages/games/grandPrix/GrandPrixRace.jsx',
+      'src/pages/games/grandPrix/GrandPrixAIGame.jsx']) {
+      const src = fs.readFileSync(file, 'utf8');
+      expect(src).toMatch(/!myRs\._announcedFinish\) \{\s*myRs\._announcedFinish = true;[\s\S]{0,120}playFinishLineSound\(\)/);
     }
   });
 });

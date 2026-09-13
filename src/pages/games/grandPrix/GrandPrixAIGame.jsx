@@ -11,9 +11,9 @@ import { setActiveGame, clearActiveGame } from '../../../utils/social/friends';
 import { fetchEquipped } from '../../../utils/economy/shop';
 import { recordGrandPrixResult } from '../../../utils/grandPrix';
 import {
-  playRaceBeep, playRaceGo, playBJWinSound, playGolfWallSound, playGoingOutSound,
+  playRaceBeep, playRaceGo, playGolfWallSound, playGoingOutSound,
 } from '../../../utils/sound';
-import { setEngineSpeed, playCarBumpSound } from '../../../utils/engineSound';
+import { setEngineSpeed, playCarBumpSound, playFinishLineSound } from '../../../utils/engineSound';
 import { TRACKS } from '../dailyRacer/utils/tracks';
 import { useRacerJoystick } from '../../../hooks/useRacerJoystick';
 import { useEngineSound } from '../../../hooks/useEngineSound';
@@ -264,7 +264,8 @@ export default function GrandPrixAIGame() {
     if ((myRs.wallHits || 0) > wallsBefore) playGolfWallSound();
     if (myRs.phase === 'finished' && !myRs._announcedFinish) {
       myRs._announcedFinish = true;
-      playBJWinSound();
+      // The checkered flag — not the blackjack chime this used to borrow.
+      playFinishLineSound();
     }
 
     const allCars = Object.values(cars);

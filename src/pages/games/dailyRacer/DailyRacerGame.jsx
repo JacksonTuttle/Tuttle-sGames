@@ -17,7 +17,8 @@ import DailyRacerTutorial from './DailyRacerTutorial';
 import { setActiveGame, clearActiveGame } from '../../../utils/social/friends';
 import { standingLine } from '../../../utils/standings';
 import { fetchEquipped, fetchRetryState, spendRetryToken } from '../../../utils/economy/shop';
-import { playRaceBeep, playRaceGo, playBJWinSound, playGolfWallSound, playRaceCrashSound } from '../../../utils/sound';
+import { playRaceBeep, playRaceGo, playGolfWallSound, playRaceCrashSound } from '../../../utils/sound';
+import { playFinishLineSound } from '../../../utils/engineSound';
 import {
   todayDateStr, getDailyTrack,
   fetchTodayTime, submitDailyRacerTime, submitDailyRacerDNF, resetAllDailyRacerTimes,
@@ -449,7 +450,7 @@ export default function DailyRacerGame() {
     if (ev.type === 'phase' && ev.phase === 'finished') {
       setRunPhase('finished');
       setFinalMs(ev.timeMs);
-      playBJWinSound();
+      playFinishLineSound();
 
       // Sector splits, F1-style: purple beats the whole field's best for that
       // sector, green beats your own earlier best today, otherwise yellow.
