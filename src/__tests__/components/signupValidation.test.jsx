@@ -286,3 +286,42 @@ describe('creating the account', () => {
     expect(authH.navigated).toContain('/verify-email');
   });
 });
+
+/**
+ * ── THE PRISTINE FORM SAYS NOTHING ──────────────────────────────────────────
+ *
+ * `errors` is worked out on every render, which is right for the button and
+ * was ALSO what painted the red text — so a brand-new player opening this
+ * screen was greeted by "Enter a valid email address" and "Password must be
+ * at least 8 characters" under boxes they had not touched. Found by the site
+ * QA pass, in a screenshot of the untouched form. A message now waits for the
+ * field to be left, or for a submit attempt; the button's gating is unchanged.
+ */
+describe('field errors on a form nobody has touched', () => {
+  const renderForm = () => render(<MemoryRouter><CreateAccount /></MemoryRouter>);
+  const EMAIL_MSG = /valid email/i;
+  const PASSWORD_MSG = /at least 8/i;
+
+  it('SHOWS NO RED TEXT ON FIRST PAINT', () => {
+    renderForm();
+    expect(screen.queryByText(EMAIL_MSG), 'the email error is showing before anything was typed').toBeNull();
+    expect(screen.queryByText(PASSWORD_MSG), 'the password error is showing before anything was typed').toBeNull();
+  });
+
+  it('shows a field\'s error once that field has been left', async () => {
+    renderForm();
+    const email = document.querySelector('input[name="email"]');
+    await act(async () => { fireEvent.blur(email); });
+    expect(screen.queryByText(EMAIL_MSG), 'leaving the empty email box said nothing').not.toBeNull();
+    // Leaving email says nothing about the password, which is still untouched.
+    expect(screen.queryByText(PASSWORD_MSG)).toBeNull();
+  });
+
+  it('still keeps the button shut on the pristine form, shown or not', () => {
+    // The gate reads `errors` directly; hiding the text must not open it.
+    renderForm();
+    const button = screen.queryByText('SUBMIT');
+    expect(button, 'no submit button').not.toBeNull();
+    expect(button.closest('button').disabled).toBe(true);
+  });
+});

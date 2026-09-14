@@ -27,6 +27,26 @@ export default function CreateAccount() {
   const errors = signupErrors(form);
   const passwordStrength = strengthOf(form.password);
 
+  /**
+   * WHEN A FIELD'S ERROR IS SHOWN, as opposed to when it exists.
+   *
+   * `errors` is computed from the form on every render (see above), which is
+   * right for gating the button — but it was also what decided whether the red
+   * text was painted, so a brand-new player opening this screen was greeted by
+   * "Enter a valid email address" and "Password must be at least 8 characters"
+   * under two boxes they had not touched yet. Found by the site QA pass, in a
+   * screenshot of the pristine form. The first screen a new player sees was
+   * telling them off for nothing.
+   *
+   * A message now waits until the player has LEFT that field (blur) or tried
+   * to submit. The gating on the button is untouched: a form with errors is
+   * still not submittable for a single render, shown or not.
+   */
+  const [touched, setTouched] = useState({});
+  const [triedSubmit, setTriedSubmit] = useState(false);
+  const show = (field) => touched[field] || triedSubmit;
+  const handleBlur = (e) => setTouched((t) => ({ ...t, [e.target.name]: true }));
+
   const [emailInUse, setEmailInUse] = useState(false);
   const [checkingEmail, setCheckingEmail] = useState(false);
   const [firebaseError, setFirebaseError] = useState("");
@@ -84,6 +104,8 @@ export default function CreateAccount() {
   const handleSubmit = async (e) => {
   e.preventDefault();
   setFirebaseError("");
+  // Every field's message becomes visible from here on, whatever was blurred.
+  setTriedSubmit(true);
 
   // The button below is disabled without this, but a disabled attribute is
   // advice — it does nothing for a stale render or for anybody with the
@@ -181,9 +203,10 @@ export default function CreateAccount() {
             name="email"
             value={form.email}
             onChange={handleChange}
+            onBlur={handleBlur}
             placeholder="email@example.com"
           />
-          {errors.email && <p className={styles.errorText}>{errors.email}</p>}
+          {show('email') && errors.email && <p className={styles.errorText}>{errors.email}</p>}
           {emailInUse && <p className={styles.errorText}>This email is already registered.</p>}
 
           {/* PASSWORD */}
@@ -195,13 +218,14 @@ export default function CreateAccount() {
               name="password"
               value={form.password}
               onChange={handleChange}
+              onBlur={handleBlur}
               placeholder="Password"
             />
             <span className={styles.eyeIcon} onClick={() => setShowPassword(!showPassword)}>
               {showPassword ? "🙈" : "👁️"}
             </span>
           </div>
-          {errors.password && <p className={styles.errorText}>{errors.password}</p>}
+          {show('password') && errors.password && <p className={styles.errorText}>{errors.password}</p>}
 
           {/* STRENGTH BAR */}
           {form.password && (
@@ -229,6 +253,7 @@ export default function CreateAccount() {
               name="confirmPassword"
               value={form.confirmPassword}
               onChange={handleChange}
+              onBlur={handleBlur}
               placeholder="Confirm Password"
             />
             <span
@@ -238,7 +263,7 @@ export default function CreateAccount() {
               {showConfirmPassword ? "🙈" : "👁️"}
             </span>
           </div>
-          {errors.confirmPassword && (
+          {show('confirmPassword') && errors.confirmPassword && (
             <p className={styles.errorText}>{errors.confirmPassword}</p>
           )}
 

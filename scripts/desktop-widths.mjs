@@ -68,7 +68,13 @@ const wanted = argv.filter((a, i) =>
  */
 const SCREENS = [
   { id: 'home', route: '/home', settle: 25000 },
-  { id: 'friends', route: '/home', go: 'Friends', settle: 30000 },
+  // '=Friends', the WHOLE label, not the substring. The games menu has a "Play
+  // with Friends" button that matches the substring first, so this measured and
+  // photographed the Word Hunt room while calling it the Friends tab — and
+  // phone-diff, which runs through here, has been comparing that wrong screen
+  // on every ship. browser-check fixed the same thing the same way; found again
+  // by looking at the picture during the site QA pass.
+  { id: 'friends', route: '/home', go: '=Friends', settle: 30000 },
   { id: 'settings', route: '/home', go: '⚙', settle: 30000 },
   { id: 'shop', route: '/home', go: 'Shop', settle: 30000 },
   { id: 'my-stats', route: '/my-stats', settle: 35000 },

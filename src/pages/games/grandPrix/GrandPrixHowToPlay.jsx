@@ -64,10 +64,15 @@ export default function GrandPrixHowToPlay() {
         <button aria-label="Back" className="golf-back-btn" onClick={() => navigate('/home')}>&#8592;</button>
         <h2>How to Play Racing</h2>
       </div>
-      <h3 style={{ margin: '4px 0 -6px' }}>Daily Time Trial</h3>
+      {/* 18px SIDE MARGIN, THE SAME AS .golf-howto's PADDING. These two
+          headings and the rule between them sit OUTSIDE the padded how-to
+          blocks, so with no side margin they were flush against the screen
+          edge while every line under them started 18px in — visible in a
+          390px screenshot during the site QA pass, and on nothing else. */}
+      <h3 style={{ margin: '4px 18px -6px' }}>Daily Time Trial</h3>
       <DailyRacerRules />
-      <div style={{ height: 1, background: 'rgba(255,255,255,0.1)', margin: '18px 0' }} />
-      <h3 style={{ margin: '4px 0 -6px' }}>Grand Prix</h3>
+      <div style={{ height: 1, background: 'rgba(255,255,255,0.1)', margin: '18px 18px' }} />
+      <h3 style={{ margin: '4px 18px -6px' }}>Grand Prix</h3>
       <GrandPrixRules />
     </div>
   );

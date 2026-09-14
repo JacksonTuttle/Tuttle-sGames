@@ -120,6 +120,26 @@ export default function RulesButton({
   );
   useEffect(() => { if (offering) markSeen(gameKey); }, [offering, gameKey]);
 
+  /**
+   * ROOM UNDER THE OFFER, while it is up.
+   *
+   * The offer is position: fixed at the bottom of the screen and nothing
+   * reserved space for it, so on any screen whose main button is the LAST
+   * thing on the page — Grand Prix's "Start Race" is one — a first-time
+   * visitor at phone height found that button half under "First time here?"
+   * and could not scroll it clear, because the page had no room below it to
+   * scroll into. Found by the site QA pass, in a 390px screenshot.
+   *
+   * A class on <body> while the offer shows, and one rule in index.css that
+   * pads the bottom by the offer's height, gives the page that room. It comes
+   * off with the offer, so nothing else ever pays for it.
+   */
+  useEffect(() => {
+    if (!offering) return undefined;
+    document.body.classList.add('tutorial-offer-open');
+    return () => document.body.classList.remove('tutorial-offer-open');
+  }, [offering]);
+
   if (walking && Tutorial) return <Tutorial onClose={() => setWalking(false)} />;
 
   return (
