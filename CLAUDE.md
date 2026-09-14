@@ -280,6 +280,17 @@ win at all. Mini/Minor/Major are small enough for the ledger and stay
 client-paid. The lesson: when a prize is too large for a bound, the browser
 must not be the one who decides it won.
 
+**A batch is refused as a whole, so every ceiling in it must fit the biggest
+honest write.** The turtle rescue pays with two writes in one batch: the user
+document takes the coins under the grand-road ceiling (2,611,800) and the
+turtle document ends the quest under `isLifetimeStep`. That second ceiling
+was left at the ordinary-rescue figure (1,305,900) when the grand roads were
+added, so a Fortune-10 rescue on the longest road won the locks and got
+"the rescue was already spent" instead of the coins, because the attempt is
+spent before the locks are picked. When a payout grows, search the rules for
+EVERY bound the batch crosses, not just the one on `coins`, and pin each to
+the client constant with a test that reads the number out of the rule.
+
 **A daily bound keys on a SERVER STAMP, never on a date the client writes.**
 The 2026-09-14 sweep found five clauses that checked "same day" against a
 string the writer supplied — the daily bonus, the challenge claim, and the
