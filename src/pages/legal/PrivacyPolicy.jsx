@@ -6,16 +6,33 @@ import './Legal.css';
  * The privacy policy.
  *
  * WRITTEN TO BE TRUE RATHER THAN TO BE SAFE. Every claim here is one somebody
- * could check against the code, and two of them are checked automatically:
+ * could check against the code, and the checkable ones ARE checked:
  * accountDeletion.test.js compares the list of collections named below against
- * the list utils/account/deleteAccount.js actually clears, so the policy cannot
- * quietly stop describing what the app does.
+ * the list utils/account/deleteAccount.js actually clears, and
+ * privacyDrift.test.js reads the facts below out of the code that makes them
+ * true — the backup retention, the App Check key, the Vision import, the room
+ * chat rules — so the policy cannot quietly stop describing what the app does.
+ *
+ * ── WHY THAT SECOND TEST EXISTS ─────────────────────────────────────────────
+ *
+ * Because it did quietly stop. The first version of this page was written on
+ * 27 August 2026 and was true that day. Within three weeks the app had grown
+ * a reCAPTCHA script on every visit (App Check), a machine check on every
+ * profile photo (Cloud Vision) with an admin gallery behind it, a sign-up
+ * email, a stored play-time total, room chat that account deletion does not
+ * touch, a "Remember me" box that keeps the address on the device, a daily
+ * player count committed to the repository, and — the one that matters most —
+ * a DAILY BACKUP, while the page still said "no third-party scripts at all"
+ * and "no backup to restore from". Seven of those were harmless drift. The
+ * backup one turned "deletion is immediate and final" into a claim that was
+ * false for thirty days. Nothing in the suite noticed, because nothing read
+ * the page against the code. Now something does.
  *
  * The date is the last time the text changed and is bumped by hand — a policy
  * that claims to have been reviewed today because it re-rendered today is a lie
  * with a timestamp on it.
  */
-export const LAST_UPDATED = '27 August 2026';
+export const LAST_UPDATED = '14 September 2026';
 
 export default function PrivacyPolicy() {
   // Not navigate(-1) directly: these two are opened in a NEW TAB from the
@@ -42,16 +59,30 @@ export default function PrivacyPolicy() {
         <ul>
           <li>
             <strong>Your display name and profile photo</strong>, as you set
-            them, or as they come from Google if you sign in that way.
+            them, or as they come from Google if you sign in that way. A photo
+            you upload is checked by a machine (Google Cloud Vision) for adult
+            content before it is saved, and the site&rsquo;s admin can see every
+            profile photo in one place, so a picture the machine missed does not
+            stay up.
           </li>
           <li>
             <strong>Your email address</strong>, held by Firebase
             Authentication so you can sign back in. The games themselves never
-            display it.
+            display it. It is used to send you a code when you sign up and a
+            link if you reset your password, and for nothing else: no
+            newsletters, no marketing.
           </li>
           <li>
             <strong>What you have played</strong> — scores, times, coins, your
-            turtle, your base, your friends list, and your messages to friends.
+            turtle, your base, your friends list, your messages to friends,
+            your total play time, and a heartbeat that records when you were
+            last seen so friends can tell whether you are online.
+          </li>
+          <li>
+            <strong>What you say in a game room.</strong> Chat in a golf, Five
+            Crowns or Grand Prix room is stored with the room and visible to
+            everyone in it. It goes away when the room does, not when you
+            delete your account.
           </li>
           <li>
             <strong>Errors the app hits</strong> — the message, where in the app
@@ -60,15 +91,31 @@ export default function PrivacyPolicy() {
             everybody. Room codes are stripped out before an error is recorded.
           </li>
         </ul>
+        <p>
+          &ldquo;Remember me&rdquo; on the sign-in screen keeps your email
+          address on your own device so it is filled in next time. It never
+          leaves the device, and unticking the box removes it.
+        </p>
 
         <h2>What it does not do</h2>
         <ul>
           <li>No advertising, and no advertising identifiers.</li>
-          <li>No analytics or tracking service. No third-party scripts at all.</li>
+          <li>No analytics or tracking service.</li>
+          <li>
+            One script from outside the site, Google&rsquo;s reCAPTCHA
+            Enterprise, runs on every visit. It exists to prove that the real
+            app, and not a script pretending to be it, is the one talking to
+            the database. It is not used to identify or track you.
+          </li>
           <li>Nothing is sold, rented or shared with anyone.</li>
           <li>
             No location, no contacts, no camera, no microphone. The app never
             asks for them because it never uses them.
+          </li>
+          <li>
+            One number a day, the count of people who played, is written into
+            the site&rsquo;s source code repository. It is a count and nothing
+            else.
           </li>
         </ul>
 
@@ -81,8 +128,9 @@ export default function PrivacyPolicy() {
         </p>
         <p>
           The site is built on Google Firebase, which stores the data and
-          handles sign-in. Google's own privacy terms apply to that; nothing
-          else is involved.
+          handles sign-in. Google&rsquo;s own privacy terms apply to that, and
+          to the photo check and the reCAPTCHA script above; nothing else is
+          involved.
         </p>
 
         <h2>Deleting your account</h2>
@@ -96,15 +144,18 @@ export default function PrivacyPolicy() {
           Then it deletes the sign-in itself.
         </p>
         <p>
-          It is immediate and it cannot be undone. There is no grace period and
-          no backup to restore from, because there is no server holding one.
+          It is immediate and it cannot be undone. There is no grace period,
+          and nobody can restore the account for you.
         </p>
         <p>
-          Two things can outlive it, and both are worth stating plainly. A
-          message you sent to a friend also exists in that friend&rsquo;s copy of
-          the conversation until the conversation is deleted from their side.
-          And a leaderboard someone else has open may keep showing a stale row
-          until they reload.
+          Three things can outlive it, and all three are worth stating plainly.
+          A message you sent to a friend also exists in that friend&rsquo;s copy
+          of the conversation until the conversation is deleted from their side.
+          Chat in a game room stays with the room until the room is gone. And
+          the database is backed up once a day, so a copy of your data exists in
+          those backups for up to 30 days after you delete it, after which it is
+          gone from there too. Backups exist to survive a disaster, and are not
+          used for anything else.
         </p>
 
         <h2>Children</h2>
