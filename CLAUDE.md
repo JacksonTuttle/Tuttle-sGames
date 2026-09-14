@@ -248,7 +248,11 @@ face — the most player-harmful hole this app has had, and not a coin exploit.
 host-authoritative, so a player already in a game can cheat *within that game*.
 Coins are not reachable that way — every payout goes through a bounded validator
 on `users/{uid}` — and closing it properly means a server, which this does not
-have.
+have. What is NOT accepted any more, since the 2026-09-14 sweep: becoming the
+host. `hostUid` may change only to yourself and only when the current host's
+presence stamp is over 20 seconds stale (the client's own handoff threshold);
+presence stamps are self-only; a room is created under your own uid and
+deleted only by its host. Word Hunt rooms have no handoff and keep their host.
 
 ## Where the money is
 
@@ -262,6 +266,15 @@ Nothing client-side is trusted, and it does not need to be — every payout is
 - Generated (AI) opponents have a per-raid ceiling and a daily total.
 
 When adding anything that pays, add a bound, not a check.
+
+**A daily bound keys on a SERVER STAMP, never on a date the client writes.**
+The 2026-09-14 sweep found five clauses that checked "same day" against a
+string the writer supplied — the daily bonus, the challenge claim, and the
+golf and Word Hunt ledgers — and every one of them was resettable by changing
+the string. They all now go through `sameCentralDayAsLastClaim` on the
+award's own `request.time` stamp (`dailyTotalOk` for the running totals). The
+client mirrors that day with `sameRulesDay` in `dayKey.js`; do not key a new
+ledger on `todayDateStr()`.
 
 ---
 
