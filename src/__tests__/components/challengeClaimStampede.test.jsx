@@ -122,7 +122,7 @@ vi.mock('../../utils/economy/lootBox', async (io) => {
     }),
   };
 });
-vi.mock('../../utils/daily/challengeAdmin', async (io) => {
+vi.mock('../../utils/daily/challengeDay', async (io) => {
   const real = await io();
   return {
     ...real,

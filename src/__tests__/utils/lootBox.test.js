@@ -597,7 +597,7 @@ describe('opening, as written', () => {
 
   it('says what kind of item it is and what it is worth', () => {
     expect(opener).toContain('TYPE_LABEL_ONE');
-    expect(opener).toContain('worth 🪙');
+    expect(opener).toContain('worth <Coin />');
   });
 
   it('sizes the preview up from the shop thumbnail', () => {

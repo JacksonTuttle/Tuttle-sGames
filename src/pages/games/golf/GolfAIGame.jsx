@@ -23,6 +23,7 @@ import { useWinConfetti } from '../../../hooks/useWinConfetti';
 import { useRoundRevealTransition } from '../../../hooks/useRoundRevealTransition';
 import GolfSetupScreen from './GolfSetupScreen';
 import DrawRevealOverlay from '../../../components/game/DrawRevealOverlay';
+import Coin from '../../../components/Coin';
 import {
   initRound,
   computeAIMove,
@@ -536,7 +537,7 @@ export default function GolfAIGame() {
             </div>
             {humanTotal === bestTotal && (
               <div className="golf-coins-earned">
-                🪙 You won <strong>+{AI_WIN_COINS} coins</strong> for the victory!
+                <Coin /> You won <strong>+{AI_WIN_COINS} coins</strong> for the victory!
               </div>
             )}
             <div style={{ display: 'flex', gap: 10, marginTop: 16 }}>

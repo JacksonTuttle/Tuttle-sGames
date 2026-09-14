@@ -23,6 +23,7 @@ import {
 } from '../../../utils/warfare/base';
 import { num as n } from '../../../utils/format';
 
+import Coin from '../../../components/Coin';
 /**
  * WHAT IS SELECTED, and what it would cost to improve it.
  *
@@ -70,7 +71,7 @@ export function UpgradeAction({ name, cost, blocked, busy, coins, onUpgrade }) {
   return (
     <button className="tt-btn" disabled={busy || coins < cost}
       onClick={onUpgrade} title={`Upgrade ${name}`}>
-      Upgrade · {n(cost)} 🪙
+      Upgrade · {n(cost)} <Coin />
     </button>
   );
 }

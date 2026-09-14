@@ -82,7 +82,7 @@ vi.mock('../../utils/economy/lootBox', async (io) => {
     openLootBox: async (_uid, box) => { h.opened.push(box.id); return { kind: 'coins', coins: 1, item: null }; },
   };
 });
-vi.mock('../../utils/daily/challengeAdmin', async (io) => ({
+vi.mock('../../utils/daily/challengeDay', async (io) => ({
   ...(await io()),
   fetchChallengeEdits: async () => ({}),
   resolveDayChallenges: async () => ({

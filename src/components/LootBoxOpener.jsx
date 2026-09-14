@@ -3,6 +3,7 @@ import { playCardPlaceSound, playBJWinSound } from '../utils/sound';
 import { LootBoxPreview3D } from './ItemPreview';
 import '../pages/ShopPage.css';
 
+import Coin from './Coin';
 /**
  * LootBoxOpener — the five taps between paying and finding out.
  *
@@ -122,7 +123,7 @@ export default function LootBoxOpener({ tier, result, preview = null, previews =
                 </div>
                 <span className="lb-reward-main">{god ? 'GOD' : 'DARK MATTER'}</span>
                 <span className="lb-reward-worth">
-                  The set · worth 🪙 {result.value.toLocaleString()}
+                  The set · worth <Coin /> {result.value.toLocaleString()}
                 </span>
                 <span className="lb-reward-sub">
                   {god
@@ -142,7 +143,7 @@ export default function LootBoxOpener({ tier, result, preview = null, previews =
               <span className="lb-reward-main">{rewardMain(result)}</span>
               {result.item && (
                 <span className="lb-reward-worth">
-                  {TYPE_LABEL_ONE[result.item.type] || 'Item'} · worth 🪙 {result.item.price.toLocaleString()}
+                  {TYPE_LABEL_ONE[result.item.type] || 'Item'} · worth <Coin /> {result.item.price.toLocaleString()}
                 </span>
               )}
               {lucky && (

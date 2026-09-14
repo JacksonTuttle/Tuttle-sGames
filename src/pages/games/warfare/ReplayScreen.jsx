@@ -18,6 +18,7 @@ import BaseGrid from './BaseGrid';
 import { startRaid, step, deployDue, destruction, stars, TICK_MS } from '../../../utils/warfare/raid';
 import { replayFrom } from '../../../utils/warfare/aiBases';
 
+import { coinText } from '../../../utils/coinText';
 const MAX_CATCHUP_MS = 1000;
 
 export default function ReplayScreen({ raid, onDone }) {
@@ -94,9 +95,9 @@ export default function ReplayScreen({ raid, onDone }) {
 
       <div className="wf-row">
         <span style={{ fontSize: '0.72rem', opacity: 0.75 }}>
-          {over
+          {coinText(over
             ? `They finished with ${'⭐'.repeat(stars(sim.s)) || 'no stars'} and took ${(raid?.loot || 0).toLocaleString()} 🪙.`
-            : 'Your defences fought this on their own while you were away.'}
+            : 'Your defences fought this on their own while you were away.')}
         </span>
         <span className="wf-spacer" />
         <button className="tt-btn" onClick={onDone}>Done</button>

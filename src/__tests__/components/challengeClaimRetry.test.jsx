@@ -73,7 +73,7 @@ vi.mock('../../utils/economy/lootBox', async (io) => {
 });
 // The day's three come from challengeAdmin, not challenges — mocking the
 // wrong module leaves `today` null and the card renders no buttons at all.
-vi.mock('../../utils/daily/challengeAdmin', async (io) => {
+vi.mock('../../utils/daily/challengeDay', async (io) => {
   const real = await io();
   return {
     ...real,

@@ -146,7 +146,7 @@ export const SHOP_ITEMS = [
   // Hole explosions (when the ball drops)
   { id: 'explode_fireworks', type: 'holeExplosion', name: 'Fireworks',     desc: 'A skyburst over the cup.',          price: 2000, icon: '🎆' },
   { id: 'explode_confetti',  type: 'holeExplosion', name: 'Confetti Pop',  desc: 'A shower of confetti.',             price: 2000, icon: '🎉' },
-  { id: 'explode_geyser',    type: 'holeExplosion', name: 'Gold Geyser',   desc: 'The cup erupts in gold coins.',     price: 2000, icon: '🪙' },
+  { id: 'explode_geyser',    type: 'holeExplosion', name: 'Gold Geyser',   desc: 'The cup erupts in gold coins.',     price: 2000, icon: '💰' },
   { id: 'explode_volcano',   type: 'holeExplosion', name: 'Volcano',       desc: 'Lava blasts out of the hole.',      price: 3000, icon: '🌋' },
   { id: 'explode_blizzard',  type: 'holeExplosion', name: 'Blizzard',      desc: 'A flurry of ice and snow.',         price: 2500, icon: '❄️' },
   { id: 'explode_emerald',   type: 'holeExplosion', name: 'Emerald Burst', desc: 'A spray of green gemstones.',       price: 2500, icon: '💚' },

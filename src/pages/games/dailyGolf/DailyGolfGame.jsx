@@ -35,6 +35,8 @@ import AlreadyPlayedScreen from './components/AlreadyPlayedScreen';
 import FunRoundNotes from './components/FunRoundNotes';
 import HoleChips from './components/HoleChips';
 
+import Coin from '../../../components/Coin';
+import { coinText } from '../../../utils/coinText';
 // ── MAIN GAME ─────────────────────────────────────────────────────────────────
 
 /**
@@ -659,7 +661,7 @@ export default function DailyGolfGame({ startInFun = false }) {
               style={{ marginBottom: 16, border: '1px solid rgba(250,204,21,0.45)', cursor: 'pointer' }}
               onClick={() => setPlacementEarned(null)}
             >
-              <div className="dg-result-title" style={{ color: '#fde047' }}>🪙 Coins Earned!</div>
+              <div className="dg-result-title" style={{ color: '#fde047' }}><Coin /> Coins Earned!</div>
               <div style={{ fontSize: '0.9rem', marginTop: 6 }}>
                 You earned <strong style={{ color: '#fde047' }}>+{placementEarned.coins} coins</strong> from
                 your Daily Golf placement{placementEarned.wins + placementEarned.seconds + placementEarned.thirds > 1 ? 's' : ''}:
@@ -1023,7 +1025,7 @@ export default function DailyGolfGame({ startInFun = false }) {
               <h3 className="dg-modal-hole-name">{hole.name}</h3>
               <div className={`dg-strokes-big ${cls}`}>{uiStrokes}</div>
               <div className={`dg-score-label ${cls}${holeCoins > 0 ? ' coin-win' : ''}`}>
-                {holeCoins > 0 ? `${label}! You won ${holeCoins} Coins 🪙` : label}
+                {coinText(holeCoins > 0 ? `${label}! You won ${holeCoins} Coins 🪙` : label)}
               </div>
               <button className="dg-btn primary" style={{ marginTop: 20 }} onClick={handleHoleNext}>
                 {uiHoleIdx + 1 >= todayHoles.length ? 'See Results' : `Next: Hole ${uiHoleIdx + 2} →`}

@@ -118,10 +118,15 @@ describe('the rules card against the machine it describes', () => {
     }
     // The old amounts, which the card went on advertising long after the tiers
     // were cut. Any of them still present means a stale number survived.
+    // Read from the PRIZE TABLE's cells, not the whole card: the Coin Bonus
+    // prose legitimately says "that single pick is 5,000 coins", and the coin
+    // mark beside a prize is an SVG now rather than the emoji this used to
+    // key on, so "amount followed by the emoji" no longer exists to match.
+    const cells = [...document.querySelectorAll('td')].map(td => td.textContent.trim());
     for (const stale of ['2,000', '5,000', '20,000', '15,000', '30,000', '50,000']) {
       if (Object.values(JACKPOT_TIER_AMOUNTS).some(a => a.toLocaleString() === stale)) continue;
-      expect(body, `the card still advertises a ${stale} jackpot prize`)
-        .not.toContain(`${stale} 🪙`);
+      expect(cells.some(c => c.startsWith(stale) || c.includes(`/ ${stale}`)),
+        `the prize table still advertises a ${stale} jackpot prize`).toBe(false);
     }
   });
 

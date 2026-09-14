@@ -22,6 +22,7 @@ import {
 } from '../utils/economy/marketplace';
 import './Marketplace.css';
 
+import { coinText } from '../utils/coinText';
 const coins = (n) => `🪙 ${Number(n || 0).toLocaleString()}`;
 
 /** Everything a trade can ask for — the same exclusion as listing: no tags,
@@ -64,12 +65,12 @@ function ListingCard({ listing, children, note }) {
         <div className="mk-ask">
           {want
             ? <>Wants <strong>{want.name}</strong> <span className="mk-dim">({TYPE_LABELS[want.type] || 'item'})</span></>
-            : <strong>{coins(listing.price)}</strong>}
+            : <strong>{coinText(coins(listing.price))}</strong>}
         </div>
         <div className="mk-seller">
           from {listing.sellerName || 'Someone'}
           {item.price > 0 && listing.kind === 'coins' && (
-            <span className="mk-dim"> · shop price {coins(item.price)}</span>
+            <span className="mk-dim"> · shop price {coinText(coins(item.price))}</span>
           )}
         </div>
         {note && <div className="mk-note">{note}</div>}
@@ -215,8 +216,8 @@ export default function Marketplace({ uid, me, onToast }) {
                   onChange={e => setPrice(e.target.value)}
                 />
                 <p className="mk-hint">
-                  It cost {coins(sellItem.price)} in the shop. Ask whatever you like —
-                  up to {coins(MARKET_MAX_PRICE)}.
+                  It cost {coinText(coins(sellItem.price))} in the shop. Ask whatever you like —
+                  up to {coinText(coins(MARKET_MAX_PRICE))}.
                 </p>
               </>
             ) : (
@@ -301,7 +302,7 @@ export default function Marketplace({ uid, me, onToast }) {
                   onOk: () => run(() => buyListing(uid, displayName, l), `${item.name} is yours.`),
                 })}
               >
-                {owned ? 'Owned' : afford ? `Buy ${coins(l.price)}` : 'Too expensive'}
+                {coinText(owned ? 'Owned' : afford ? `Buy ${coins(l.price)}` : 'Too expensive')}
               </button>
             ) : (
               <button

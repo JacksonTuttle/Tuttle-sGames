@@ -95,7 +95,8 @@ const CEILINGS = {
   // walkthrough could drive with the same control instead of a lookalike. Down
   // 60 net — the hook took ~72 lines with it and left behind a long note about
   // why its call sits above startRun rather than where the old effect did.
-  'src/pages/games/dailyRacer/DailyRacerGame.jsx': 1091,
+  // +1: the Coin import, when the coin emoji became an SVG.
+  'src/pages/games/dailyRacer/DailyRacerGame.jsx': 1092,
   'src/pages/games/dailyGolf/WeeklyGolfGame.jsx': 1115,
   // Over the 1050 general limit by 12: the tutorial import, and a second
   // RulesButton on the MENU. The existing one is in the in-round header, so the
@@ -104,7 +105,8 @@ const CEILINGS = {
   'src/pages/games/dailyGolf/DailyGolfGame.jsx': 1062,
   // 1091 -> 1092: one line, the import of BlackjackTutorial. The walkthrough
   // itself lives in its own file; this is the single import that reaches it.
-  'src/pages/games/blackjack/BlackjackTable.jsx': 1070,
+  // +2: the Coin and coinText imports, when the coin emoji became an SVG.
+  'src/pages/games/blackjack/BlackjackTable.jsx': 1072,
   'src/pages/games/dailyGolf/utils/courses/expansionPool.js': 1069,
   // Over the 1050 general limit by 5: the grass and the bump. `offRoad: 0` in
   // the state and one assignment in the step, from the lateral the step

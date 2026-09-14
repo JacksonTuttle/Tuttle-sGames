@@ -29,6 +29,7 @@ import './TurtleTycoon.css';
 import { num as n } from '../../../utils/format';
 
 
+import Coin from '../../../components/Coin';
 export default function EscapeGame({ turtle, onFinish, onGiveUp, equipped }) {
   const tier = tierById(turtle?.quest?.tier);
   const shell = ranks(turtle).shell;
@@ -178,7 +179,7 @@ export default function EscapeGame({ turtle, onFinish, onGiveUp, equipped }) {
         </div>
         {freed ? (
           <>
-            <div className="tt-modal-coins">+{n(escapeReward(tier, turtle, misses))} 🪙</div>
+            <div className="tt-modal-coins">+{n(escapeReward(tier, turtle, misses))} <Coin /></div>
             <div className="tt-modal-sub">
               {misses === 0
                 ? `A clean escape — the full ${ESCAPE_MULT[tier.id]}× on everything he was carrying.`

@@ -23,6 +23,7 @@ import { lootAvailable, tierOf } from '../../../utils/warfare/base';
 import { num as n } from '../../../utils/format';
 
 
+import Coin from '../../../components/Coin';
 /** The most sim time one frame may cover, however long the tab was hidden. */
 const MAX_CATCHUP_MS = 1000;
 
@@ -119,7 +120,7 @@ export default function RaidScreen({ target, army, levels, onDone, onQuit, bankF
             simply not arriving, which from the player's side is exactly what
             it looked like. */}
         <div className={`wf-result-loot${bankFailed ? ' wf-result-loot-failed' : ''}`}>
-          +{n(finished.loot)} 🪙
+          +{n(finished.loot)} <Coin />
         </div>
         <p style={{ fontSize: '0.74rem', opacity: 0.75, margin: '8px 0 12px' }}>
           {bankFailed
@@ -140,7 +141,7 @@ export default function RaidScreen({ target, army, levels, onDone, onQuit, bankF
         <span className="wf-stat">{Math.round(pct * 100)}%<span> destroyed</span></span>
         <span className="wf-spacer" />
         <span className="wf-stat">
-          up to <b>{n(Math.floor(lootAvailable(target) * pct))}</b> 🪙
+          up to <b>{n(Math.floor(lootAvailable(target) * pct))}</b> <Coin />
         </span>
       </div>
 

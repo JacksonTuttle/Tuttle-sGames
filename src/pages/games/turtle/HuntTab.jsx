@@ -39,6 +39,8 @@ import './Hunt.css';
 import { num as n } from '../../../utils/format';
 
 
+import Coin from '../../../components/Coin';
+import { coinText } from '../../../utils/coinText';
 /** How often the pending pile is banked. Small and frequent is what the
  *  server's rate ceiling is shaped for. */
 const BANK_EVERY_MS = 15000;
@@ -250,7 +252,7 @@ export default function HuntTab({ uid, turtle, coins, userDoc, say }) {
           ))}
           {killPops.map(k => (
             <span key={k.id} className={`tg-coinpop ${k.amount > 0 ? '' : 'capped'}`}>
-              {k.amount > 0 ? `+${n(k.amount)} 🪙` : 'no coins — done for today'}
+              {coinText(k.amount > 0 ? `+${n(k.amount)} 🪙` : 'no coins — done for today')}
             </span>
           ))}
         </button>
@@ -260,7 +262,7 @@ export default function HuntTab({ uid, turtle, coins, userDoc, say }) {
         <div className="tg-hp-text">{n(Math.max(0, hp ?? max))} / {n(max)}</div>
         <div className="tg-tapnote">
           Your taps deal {n(tapDamage(turtle, userDoc?.equipped))} damage — they do not pay coins on
-          their own. <b>Every kill pays {n(coinsPerKill(turtle))} 🪙.</b>
+          their own. <b>Every kill pays {n(coinsPerKill(turtle))} <Coin />.</b>
         </div>
       </div>
 
@@ -278,11 +280,11 @@ export default function HuntTab({ uid, turtle, coins, userDoc, say }) {
             style={{ width: `${Math.min(100, (earnedSoFar / budget) * 100)}%` }} />
         </div>
         <div className="tt-note">
-          {capped
+          {coinText(capped
             ? 'Today’s hunting is done. He keeps fighting, but the coins start again tomorrow.'
             : pending > 0
               ? `${n(pending)} 🪙 earned and still in hand — they go to your balance on their own.`
-              : 'Coins land in your balance as you fight. Your turtle earns separately, on his own clock.'}
+              : 'Coins land in your balance as you fight. Your turtle earns separately, on his own clock.')}
         </div>
         {(turtle.huntKills || 0) < 25 && view !== 'guide' && (
           <button className="tt-btn" onClick={() => setView('guide')}>
@@ -327,10 +329,10 @@ export default function HuntTab({ uid, turtle, coins, userDoc, say }) {
             <div className="tt-teach-title">How you actually get paid</div>
             <div className="tt-teach-row"><span>💀</span><p>
               <b>Coins come from kills, not from taps.</b> Every creature you put
-              down pays {n(coinsPerKill(turtle))} 🪙. Tapping does damage, which gets
+              down pays {n(coinsPerKill(turtle))} <Coin />. Tapping does damage, which gets
               you there faster — but a tap on its own pays nothing.
             </p></div>
-            <div className="tt-teach-row"><span>🪙</span><p>
+            <div className="tt-teach-row"><span><Coin /></span><p>
               The gold number over a fallen creature is what it paid. It goes to your
               balance a few seconds later, in one lump, which is why the total can lag
               a moment behind the bodies.
@@ -441,8 +443,8 @@ export default function HuntTab({ uid, turtle, coins, userDoc, say }) {
             <button className="tt-btn" disabled={busy || maxed || coins < cost}
               onClick={() => doUpgrade(track)}>
               {maxed ? 'Fully upgraded'
-                : coins < cost ? `Needs 🪙 ${n(cost)}`
-                : `Upgrade — 🪙 ${n(cost)}`}
+                : coinText(coins < cost ? `Needs 🪙 ${n(cost)}`
+                : `Upgrade — 🪙 ${n(cost)}`)}
             </button>
           </div>
         );
@@ -486,7 +488,7 @@ function HuntPrestige({ turtle, busy, asking, onAsk, onCancel, onConfirm }) {
           <div className="tt-note">
             Next: all three claws back to rank 1, and <b>{next.mult}×</b> from then on —
             a day worth {n(dailyBudget({ ...turtle, huntPower: MAX_RANK, huntSpeed: MAX_RANK,
-              huntFury: MAX_RANK, huntPrestige: next.level }))} 🪙 once he is maxed again.
+              huntFury: MAX_RANK, huntPrestige: next.level }))} <Coin /> once he is maxed again.
           </div>
           {asking ? (
             <>

@@ -29,6 +29,7 @@ import FiveCrownsSetupScreen from './FiveCrownsSetupScreen';
 import HandRow from '../../../components/game/HandRow';
 import DrawRevealOverlay from '../../../components/game/DrawRevealOverlay';
 
+import Coin from '../../../components/Coin';
 const DRAW_REVEAL_MS = 1400;
 
 // ── MAIN GAME ──────────────────────────────────────────────────────────────────
@@ -557,7 +558,7 @@ export default function FiveCrownsAIGame() {
             </div>
             {humanTotal === bestTotal && (
               <div className="golf-coins-earned">
-                🪙 You won <strong>+{AI_WIN_COINS} coins</strong> for the victory!
+                <Coin /> You won <strong>+{AI_WIN_COINS} coins</strong> for the victory!
               </div>
             )}
             <div style={{ display: 'flex', gap: 10, marginTop: 16 }}>

@@ -7,6 +7,7 @@ import {
 import '../golf/css/Golf.css';
 import './css/Slots.css';
 
+import Coin from '../../../components/Coin';
 /**
  * EVERY NUMBER ON THIS CARD IS READ OUT OF THE MACHINE.
  *
@@ -86,7 +87,7 @@ export function SlotsRules() {
         down… one more and it's bonus time.
       </p>
 
-      <h3>🪙 Coin Bonus</h3>
+      <h3><Coin /> Coin Bonus</h3>
       <p>
         Land <strong>3 or more coin symbols anywhere</strong> and the Coin
         Bonus opens: pick <strong>3 of the 9 coins</strong> to reveal hidden
@@ -112,10 +113,10 @@ export function SlotsRules() {
         <tbody>
           <tr>
             <td>💎💎</td><td>Mini or Minor</td>
-            <td>{n(JACKPOT_TIER_AMOUNTS.mini)} / {n(JACKPOT_TIER_AMOUNTS.minor)} 🪙</td>
+            <td>{n(JACKPOT_TIER_AMOUNTS.mini)} / {n(JACKPOT_TIER_AMOUNTS.minor)} <Coin /></td>
           </tr>
-          <tr><td>💎💎💎</td><td>Major</td><td>{n(JACKPOT_TIER_AMOUNTS.major)} 🪙</td></tr>
-          <tr><td>💎💎💎💎</td><td>Major</td><td>{n(JACKPOT_TIER_AMOUNTS.major)} 🪙</td></tr>
+          <tr><td>💎💎💎</td><td>Major</td><td>{n(JACKPOT_TIER_AMOUNTS.major)} <Coin /></td></tr>
+          <tr><td>💎💎💎💎</td><td>Major</td><td>{n(JACKPOT_TIER_AMOUNTS.major)} <Coin /></td></tr>
           <tr><td>💎💎💎💎💎</td><td><strong>JACKPOT</strong></td><td>the live pot — grows every day!</td></tr>
         </tbody>
       </table>
@@ -146,7 +147,7 @@ export function SlotsRules() {
         the next spin is <strong>guaranteed</strong> to trigger Free Spins (line
         wins on that spin still pay too).
         <br />
-        <strong>🪙 Buy Coins ({COIN_BUY_MULT}× bet)</strong> — the next spin is{' '}
+        <strong><Coin /> Buy Coins ({COIN_BUY_MULT}× bet)</strong> — the next spin is{' '}
         <strong>guaranteed</strong> to open the Coin Bonus pick-em.
         <br />
         <strong>⚡ Boost ({BOOST_COST_MULT}× bet per spin)</strong> — while

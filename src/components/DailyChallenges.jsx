@@ -23,7 +23,7 @@ import {
 } from '../utils/daily/challenges';
 import { challengeStateFrom, claimChallengeReward, freeBoxCount } from '../utils/daily/challengeProgress';
 import { loginBoxProgress } from '../utils/economy/loginBoxes';
-import { fetchChallengeEdits, resolveDayChallenges } from '../utils/daily/challengeAdmin';
+import { fetchChallengeEdits, resolveDayChallenges } from '../utils/daily/challengeDay';
 import { logClientError } from '../utils/errorLog';
 import { prefetchModule } from '../utils/prefetchModule';
 import { CURRENT_VERSION } from '../utils/appVersion';

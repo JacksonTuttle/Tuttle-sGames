@@ -18,6 +18,7 @@
  */
 import { num as n } from '../../../utils/format';
 
+import { coinText } from '../../../utils/coinText';
 export default function WarfareLog({ raids, onWatch }) {
   return (
     <>
@@ -34,7 +35,7 @@ export default function WarfareLog({ raids, onWatch }) {
           <span>{r.attackerName || 'Someone'}</span>
           <span style={{ opacity: 0.6 }}>{Math.round((r.destruction || 0) * 100)}%</span>
           <span className="wf-log-loot">
-            {r.loot > 0 ? `−${n(r.loot)} 🪙` : 'held'}
+            {coinText(r.loot > 0 ? `−${n(r.loot)} 🪙` : 'held')}
           </span>
           {/* Only what carries a replay, which is now both kinds: a generated
               raid carries the seed it was derived from, and a person's carries

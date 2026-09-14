@@ -119,7 +119,7 @@ export const TROOPS = {
     desc: 'Goes straight for walls and goes through them. Feeble against anything else.',
   },
   thief: {
-    id: 'thief', name: 'Coin Snatcher', icon: '🪙', housing: 2,
+    id: 'thief', name: 'Coin Snatcher', icon: '💰', housing: 2,
     hp: 130, dps: 30, speed: 3.0, range: 0.8, prefers: 'vault', wallMult: 0.3,
     desc: 'Ignores everything and runs at the Treasury. What you bring when you want the coins and not the stars.',
   },

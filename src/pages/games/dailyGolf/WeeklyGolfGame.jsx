@@ -34,6 +34,8 @@ import { saveProgress, loadProgress, clearProgress, roundSaveKey } from './utils
 import { makeBallPhaseHandler } from './utils/ballPhase';
 import { roundFinishPlan } from './utils/roundFinish';
 import Leaderboard from './components/Leaderboard';
+import Coin from '../../../components/Coin';
+import { coinText } from '../../../utils/coinText';
 import {
   roundByNumber, attemptsFor, holesForRound, playStatus, hasCard, canStartFresh,
 } from '../../../utils/golf/golfTournament';
@@ -740,7 +742,7 @@ export default function WeeklyGolfGame({ tour = null, onLeave = null }) {
               style={{ marginBottom: 12, border: '1px solid rgba(250,204,21,0.45)', cursor: 'pointer' }}
               onClick={() => setPlacementEarned(null)}
             >
-              <div className="dg-result-title" style={{ color: '#fde047' }}>🪙 Coins Earned!</div>
+              <div className="dg-result-title" style={{ color: '#fde047' }}><Coin /> Coins Earned!</div>
               <div style={{ fontSize: '0.9rem', marginTop: 6 }}>
                 You earned <strong style={{ color: '#fde047' }}>+{placementEarned.coins} coins</strong> from
                 your Weekly Golf placement{placementEarned.wins + placementEarned.seconds + placementEarned.thirds > 1 ? 's' : ''}:
@@ -1056,7 +1058,7 @@ export default function WeeklyGolfGame({ tour = null, onLeave = null }) {
               <h3 className="dg-modal-hole-name">{hole.name}</h3>
               <div className={`dg-strokes-big ${cls}`}>{uiStrokes}</div>
               <div className={`dg-score-label ${cls}${holeCoins > 0 ? ' coin-win' : ''}`}>
-                {holeCoins > 0 ? `${label}! You won ${holeCoins} Coins 🪙` : label}
+                {coinText(holeCoins > 0 ? `${label}! You won ${holeCoins} Coins 🪙` : label)}
               </div>
               <button className="dg-btn primary" style={{ marginTop: 20 }} onClick={handleHoleNext}>
                 {uiHoleIdx + 1 >= weekHoles.length ? 'See Results' : `Next: Hole ${uiHoleIdx + 2} →`}

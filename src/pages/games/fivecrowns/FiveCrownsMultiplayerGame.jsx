@@ -37,6 +37,7 @@ import { playGoingOutSound, playWinSound, playRoundStartSound, playRoundEndSound
 import '../golf/css/Golf.css';
 import './css/FiveCrowns.css';
 
+import Coin from '../../../components/Coin';
 const DRAW_REVEAL_MS = 1400;
 const PRESENCE_STALE_MS = 20000;
 const ABANDON_MS = 5 * 60 * 1000; // 5 min of no game actions → disband
@@ -788,7 +789,7 @@ export default function FiveCrownsMultiplayerGame() {
             <h3>Game Over!</h3>
             {iWon && (
               <div className="golf-coins-earned">
-                🪙 You won <strong>+{players.some(p => !p.isAI && p.uid !== myUid) ? HUMAN_WIN_COINS : AI_WIN_COINS} coins</strong> for the victory!
+                <Coin /> You won <strong>+{players.some(p => !p.isAI && p.uid !== myUid) ? HUMAN_WIN_COINS : AI_WIN_COINS} coins</strong> for the victory!
               </div>
             )}
             <div className="golf-section-label">Final Standings</div>

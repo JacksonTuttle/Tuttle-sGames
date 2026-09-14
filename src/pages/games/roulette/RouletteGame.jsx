@@ -25,6 +25,8 @@ import '../golf/css/Golf.css';
 import './css/Roulette.css';
 import PayoutRefused from '../../../components/PayoutRefused';
 
+import Coin from '../../../components/Coin';
+import { coinText } from '../../../utils/coinText';
 // Same casino-chip palette as Craps/Blackjack, kept local.
 
 function Chip({ amount }) {
@@ -217,7 +219,7 @@ export default function RouletteGame() {
           <RulesButton title="How to Play Roulette" tutorial={RouletteTutorial} gameKey="roulette"><RouletteRules /></RulesButton>
         </span>
         <div style={{ textAlign: 'right' }}>
-          <div className="roulette-coins">🪙 {coinsData.coins}</div>
+          <div className="roulette-coins"><Coin /> {coinsData.coins}</div>
         </div>
       </div>
 
@@ -360,7 +362,7 @@ export default function RouletteGame() {
       {flash && (
         <div className={`roulette-flash ${flash.kind}`} key={flash.id}>
           <div className="roulette-flash-title">{flash.title}</div>
-          <div className="roulette-flash-sub">{flash.sub}</div>
+          <div className="roulette-flash-sub">{coinText(flash.sub)}</div>
         </div>
       )}
 

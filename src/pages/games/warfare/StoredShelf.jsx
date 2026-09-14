@@ -25,6 +25,7 @@ import BuildingArt from './BuildingArt';
 import { BUILDINGS, tierOf, investedIn } from '../../../utils/warfare/base';
 import { num as n } from '../../../utils/format';
 
+import Coin from '../../../components/Coin';
 export default function StoredShelf({ stored, placing, busy, onPick }) {
   // ONLY WHEN SOMETHING IS ON IT. An empty rack would take a third of a phone
   // screen to be a permanent reminder of a feature most sessions never touch.
@@ -54,7 +55,7 @@ export default function StoredShelf({ stored, placing, busy, onPick }) {
                 which of six shelved things is the one you spent a fortune
                 levelling. A level alone does not: a level 6 wall and a level 6
                 Bolt Tower are two orders of magnitude apart. */}
-            <span style={{ opacity: 0.6 }}>{n(investedIn(s.type, s.level))} 🪙</span>
+            <span style={{ opacity: 0.6 }}>{n(investedIn(s.type, s.level))} <Coin /></span>
           </button>
         ))}
       </div>

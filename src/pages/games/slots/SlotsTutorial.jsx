@@ -7,6 +7,8 @@ import {
   SYMBOLS, PAYLINES, PAYTABLE, NUM_REELS, spinReels, evaluateSpin,
 } from './utils/gameLogic';
 import './css/Slots.css';
+import Coin from '../../../components/Coin';
+import LifeRing from '../../../components/LifeRing';
 
 /** The bet the practice spin uses — divisible by nine, so the maths is clean. */
 const PRACTICE_BET = 45;
@@ -69,7 +71,7 @@ function Sym({ id, dim }) {
       fontWeight: 900, color: s.color || 'inherit',
       opacity: dim ? 0.25 : 1,
     }}>
-      {s.display}
+      {id === 'coin' ? <Coin title="Coin" /> : id === 'ring' ? <LifeRing /> : s.display}
     </span>
   );
 }

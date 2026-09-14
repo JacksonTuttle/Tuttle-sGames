@@ -55,6 +55,8 @@ import '../turtle/TurtleTycoon.css';
 import './css/Warfare.css';
 
 
+import Coin from '../../../components/Coin';
+import { coinText } from '../../../utils/coinText';
 const human = (ms) => {
   if (ms <= 0) return 'now';
   const h = ms / 3600000;
@@ -77,10 +79,10 @@ function Screen({ children, coins, toast, onBack }) {
         <h2>Turtle Warfare</h2>
         <RulesButton title="Turtle Warfare"><WarfareRules /></RulesButton>
       </div>
-      <div className="tt-coins">🪙 {n(coins)}</div>
+      <div className="tt-coins"><Coin /> {n(coins)}</div>
       <div className="dg-scroll tt-scroll">
         {children}
-        {toast && <div className="tt-toast">{toast}</div>}
+        {toast && <div className="tt-toast">{coinText(toast)}</div>}
       </div>
     </div>
   );
@@ -783,7 +785,7 @@ export default function TurtleWarfareGame() {
                           : shelved ? commitPlaceStored(pending.x, pending.y)
                           : commitPlace())}>
                         {moving >= 0 ? 'Move here' : shelved ? 'Place here'
-                          : `Build · ${n(placeCost(ghost.type))} 🪙`}
+                          : coinText(`Build · ${n(placeCost(ghost.type))} 🪙`)}
                       </button>
                     )}
                   <button className="tt-btn" disabled={busy}
@@ -814,11 +816,11 @@ export default function TurtleWarfareGame() {
                         const r = await upgradeAll(uid, base, coins, sel.type);
                         say(`${r.done} × ${BUILDINGS[sel.type].name} · ${n(r.spent)} 🪙`);
                       })}>
-                      {sweep.indices.length === 0
+                      {coinText(sweep.indices.length === 0
                         ? `All ${sweepAll.able} · ${n(sweepAll.cost)} 🪙`
                         : sweep.indices.length < sweepAll.able
                           ? `Upgrade ${sweep.indices.length} of ${sweepAll.able} · ${n(sweep.cost)} 🪙`
-                          : `Upgrade all ${sweepAll.able} · ${n(sweep.cost)} 🪙`}
+                          : `Upgrade all ${sweepAll.able} · ${n(sweep.cost)} 🪙`)}
                     </button>
                   )}
                   {/* Moving is free and always allowed, the Headquarters
@@ -875,7 +877,7 @@ export default function TurtleWarfareGame() {
                       <BuildingArt type={placing} targets={BUILDINGS[placing].targets} />
                     </span>
                     <b>{BUILDINGS[placing].name}</b>
-                    {' · '}{n(placeCost(placing))} 🪙
+                    {' · '}{n(placeCost(placing))} <Coin />
                   </span>
                   <span className="wf-spacer" />
                   <button className="tt-btn" onClick={() => setPlacing(null)}>Cancel</button>
@@ -1096,7 +1098,7 @@ export default function TurtleWarfareGame() {
                     await buildOrUpgrade(uid, base, coins, HQ_TYPE, hqIndex);
                     say(`Headquarters ${hq + 1}`);
                   })}>
-                  Upgrade Headquarters · {n(hqCost)} 🪙
+                  Upgrade Headquarters · {n(hqCost)} <Coin />
                 </button>
                 {!hqOpen && (
                   <button type="button" className="wf-hq-peek" onClick={() => setHqOpen(true)}>
@@ -1167,7 +1169,7 @@ export default function TurtleWarfareGame() {
           <BaseGrid layout={layoutOf(target)} conceal
             label={`${target.name || 'Enemy base'} — what you are up against`} />
           <div className="wf-row">
-            <span className="wf-stat">💰 up to <b>{n(Math.floor(vaultNow(target) * 0.5))}</b> 🪙</span>
+            <span className="wf-stat">💰 up to <b>{n(Math.floor(vaultNow(target) * 0.5))}</b> <Coin /></span>
             <span className="wf-spacer" />
             {/* STEADY WIDTH, because this one lives in a row with the loot
                 figure beside it. A button that shrinks from "Find another" to

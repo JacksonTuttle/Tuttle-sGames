@@ -14,6 +14,7 @@ import { TUT_TOTAL } from '../../../../utils/turtle/turtleTutorial';
 import { num as n } from '../../../../utils/format';
 import '../../dailyGolf/css/DailyGolf.css';
 
+import Coin from '../../../../components/Coin';
 /** The frame every state shares. */
 export function Screen({ children, onBack, coins }) {
   return (
@@ -23,7 +24,7 @@ export function Screen({ children, onBack, coins }) {
         <h2>Turtle Traveler Tycoon</h2>
         <RulesButton title="Turtle Traveler Tycoon"><TurtleRules /></RulesButton>
       </div>
-      {typeof coins === 'number' && <div className="tt-coins">🪙 {n(coins)}</div>}
+      {typeof coins === 'number' && <div className="tt-coins"><Coin /> {n(coins)}</div>}
       <div className="dg-scroll tt-scroll">{children}</div>
     </div>
   );

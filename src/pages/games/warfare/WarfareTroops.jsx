@@ -31,6 +31,7 @@ import {
 import { upgradeTroop, upgradeCamp } from '../../../utils/warfare/baseStore';
 import { num as n } from '../../../utils/format';
 
+import Coin from '../../../components/Coin';
 export default function WarfareTroops({ base, coins, busy, uid, run, say }) {
   const levels = base?.troops || {};
   const space = armySpace(base);
@@ -62,7 +63,7 @@ export default function WarfareTroops({ base, coins, busy, uid, run, say }) {
               await upgradeCamp(uid, base, coins);
               say(`Camp is now level ${campLevel(base) + 1}`);
             })}>
-            {campSpace({ camp: campLevel(base) + 1 })} space · {n(campCost)} 🪙
+            {campSpace({ camp: campLevel(base) + 1 })} space · {n(campCost)} <Coin />
           </button>
         )}
       </div>
@@ -105,7 +106,7 @@ export default function WarfareTroops({ base, coins, busy, uid, run, say }) {
                     await upgradeTroop(uid, base, coins, id);
                     say(`${TROOPS[id].name} is now level ${lvl + 1}`);
                   })}>
-                  Upgrade · {n(cost)} 🪙
+                  Upgrade · {n(cost)} <Coin />
                 </button>
               )}
             </div>

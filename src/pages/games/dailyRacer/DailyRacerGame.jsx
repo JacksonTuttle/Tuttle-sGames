@@ -39,6 +39,7 @@ import DailyRacerRules from './DailyRacerRules';
 import '../dailyGolf/css/DailyGolf.css';
 import './css/DailyRacer.css';
 
+import Coin from '../../../components/Coin';
 const LIGHT_INTERVAL_MS = 700;
 
 // Practice-attempt count and personal-best sectors are per-calendar-day and
@@ -690,7 +691,7 @@ export default function DailyRacerGame() {
               style={{ marginBottom: 16, border: '1px solid rgba(250,204,21,0.45)', cursor: 'pointer' }}
               onClick={() => setPlacementEarned(null)}
             >
-              <div className="dg-result-title" style={{ color: '#fde047' }}>🪙 Coins Earned!</div>
+              <div className="dg-result-title" style={{ color: '#fde047' }}><Coin /> Coins Earned!</div>
               <div style={{ fontSize: '0.9rem', marginTop: 6 }}>
                 You earned <strong style={{ color: '#fde047' }}>+{placementEarned.coins} coins</strong> from
                 your Daily Racer placement{placementEarned.wins + placementEarned.seconds + placementEarned.thirds > 1 ? 's' : ''}:

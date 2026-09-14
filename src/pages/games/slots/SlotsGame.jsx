@@ -26,10 +26,13 @@ import {
 } from './utils/gameLogic';
 import { isAdmin } from '../../../utils/social/admin';
 import BonusPickOverlay from './components/BonusPickOverlay';
+import SymbolGlyph from './components/SymbolGlyph';
 import PayoutRefused from '../../../components/PayoutRefused';
 import '../golf/css/Golf.css';
 import './css/Slots.css';
 
+import Coin from '../../../components/Coin';
+import { coinText } from '../../../utils/coinText';
 // Reel-stop choreography: all reels blur-spin, then stop left → right
 // with a readable beat between each landing. The moment 2 turtles are
 // showing while reels are still spinning, the remaining stops shift into
@@ -41,13 +44,8 @@ const TEASE_STAGGER_MS = 1500;
 // The blurred strip shown while a reel is spinning — content is cosmetic.
 const BLUR_SYMBOLS = ['turtle', 'Q', 'chest', 'J', 'anchor', '10', 'ring', 'K', 'A'];
 
-function Sym({ id }) {
-  const s = SYMBOLS[id];
-  if (s.kind === 'rank') {
-    return <span className="slots-sym rank" style={{ color: s.color }}>{s.display}</span>;
-  }
-  return <span className="slots-sym">{s.display}</span>;
-}
+// The coin and the life ring are drawn rather than typed - see SymbolGlyph.
+const Sym = SymbolGlyph;
 
 // Rows shown in the payouts drawer — A/K and Q/J/10 share tiers, so they
 // collapse into combined rows exactly like the cabinet art.
@@ -505,7 +503,7 @@ export default function SlotsGame() {
           <RulesButton title="How to Play Tuttle Slot Time" tutorial={SlotsTutorial} gameKey="slots"><SlotsRules /></RulesButton>
         </span>
         <div style={{ textAlign: 'right' }}>
-          <div className="slots-coins">🪙 {coinsData.coins}</div>
+          <div className="slots-coins"><Coin /> {coinsData.coins}</div>
         </div>
       </div>
 
@@ -516,14 +514,14 @@ export default function SlotsGame() {
           <div className="slots-sign-bottom">SLOT TIME</div>
         </div>
         <div className="slots-tagline">
-          3+ 🐢 = <strong>{FREE_SPINS_COUNT} FREE SPINS</strong> (wins {FREE_SPIN_WIN_WORD}!) · 3+ 🪙 = <strong>COIN BONUS</strong>
+          3+ 🐢 = <strong>{FREE_SPINS_COUNT} FREE SPINS</strong> (wins {FREE_SPIN_WIN_WORD}!) · 3+ <Coin /> = <strong>COIN BONUS</strong>
         </div>
         <div className="slots-tagline">
           💎 anywhere on screen = <strong>MINI/MINOR/MAJOR/JACKPOT</strong> prizes
         </div>
 
         <div className="slots-jackpot-pot">
-          💎 JACKPOT <strong>🪙 {jackpotPot.toLocaleString()}</strong>
+          💎 JACKPOT <strong><Coin /> {jackpotPot.toLocaleString()}</strong>
         </div>
 
         {amAdmin && (
@@ -537,7 +535,7 @@ export default function SlotsGame() {
 
         {freeSpins && (
           <div className="slots-freespins-banner">
-            ⭐ FREE SPINS · {Math.max(0, freeSpins.total - freeSpins.played)} left · won <strong>{freeSpins.accrued} 🪙</strong>
+            ⭐ FREE SPINS · {Math.max(0, freeSpins.total - freeSpins.played)} left · won <strong>{freeSpins.accrued} <Coin /></strong>
           </div>
         )}
 
@@ -603,7 +601,7 @@ export default function SlotsGame() {
             onClick={handleBuyCoins}
             title={`Instantly trigger the Coin Bonus for ${buyCoinsCost} coins`}
           >
-            🪙 BUY COINS <span className="slots-buy-cost">{buyCoinsCost}</span>
+            <Coin /> BUY COINS <span className="slots-buy-cost">{buyCoinsCost}</span>
           </button>
           <button
             className={`slots-boost-btn${boostOn ? ' active' : ''}`}
@@ -648,7 +646,7 @@ export default function SlotsGame() {
       {flash && (
         <div className={`slots-flash ${flash.kind}`} key={flash.id}>
           <div className="slots-flash-title">{flash.title}</div>
-          <div className="slots-flash-sub">{flash.sub}</div>
+          <div className="slots-flash-sub">{coinText(flash.sub)}</div>
         </div>
       )}
 
@@ -666,7 +664,7 @@ export default function SlotsGame() {
           <div className="slots-jackpot-modal">
             <div className="slots-jackpot-diamonds">💎💎💎</div>
             <div className="slots-jackpot-title">{JACKPOT_TIER_LABEL[jackpotWin.tier]}</div>
-            <div className="slots-jackpot-amount">+{jackpotWin.amount.toLocaleString()} 🪙</div>
+            <div className="slots-jackpot-amount">+{jackpotWin.amount.toLocaleString()} <Coin /></div>
             <div className="slots-jackpot-actions">
               <button className="slots-jackpot-share-btn" onClick={handleShareJackpot}>📤 Share</button>
               <button className="slots-jackpot-close-btn" onClick={() => setJackpotWin(null)}>Awesome!</button>

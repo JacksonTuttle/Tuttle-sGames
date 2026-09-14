@@ -1037,3 +1037,7 @@ h1, h2, h3, h4 {
 body.tutorial-offer-open {
   padding-bottom: calc(76px + env(safe-area-inset-bottom));
 }
+
+/* The drawn coin (components/Coin.jsx). Inline, on the emoji's baseline so
+   nothing around it shifts, and never squeezed by a flex row. */
+.coin-mark { display: inline-block; vertical-align: -0.15em; flex-shrink: 0; }

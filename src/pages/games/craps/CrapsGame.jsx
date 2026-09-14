@@ -24,6 +24,8 @@ import '../golf/css/Golf.css';
 import './css/Craps.css';
 import PayoutRefused from '../../../components/PayoutRefused';
 
+import Coin from '../../../components/Coin';
+import { coinText } from '../../../utils/coinText';
 // Same casino-chip palette as Blackjack, kept local — small and self-contained
 // enough that a shared module would be more indirection than it's worth.
 
@@ -224,7 +226,7 @@ export default function CrapsGame() {
           <RulesButton title="How to Play Craps" tutorial={CrapsTutorial} gameKey="craps"><CrapsRules /></RulesButton>
         </span>
         <div style={{ textAlign: 'right' }}>
-          <div className="craps-coins">🪙 {coinsData.coins}</div>
+          <div className="craps-coins"><Coin /> {coinsData.coins}</div>
         </div>
       </div>
 
@@ -404,7 +406,7 @@ export default function CrapsGame() {
       {flash && (
         <div className={`craps-flash ${flash.kind}`} key={flash.id}>
           <div className="craps-flash-title">{flash.title}</div>
-          <div className="craps-flash-sub">{flash.sub}</div>
+          <div className="craps-flash-sub">{coinText(flash.sub)}</div>
         </div>
       )}
 

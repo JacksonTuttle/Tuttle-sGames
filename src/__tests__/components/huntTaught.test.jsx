@@ -162,7 +162,7 @@ describe('the coins are visible', () => {
     const pop = fell(hunter());
     expect(pop, 'a kill paid nothing on screen').toBeTruthy();
     expect(pop.textContent).toMatch(/\+[\d,]+/);
-    expect(pop.textContent).toContain('🪙');
+    expect(pop.querySelector('.coin-mark'), 'no coin mark in the pop').toBeTruthy();
   });
 
   it('KEEPS THE PAYOUT DISTINCT FROM A DAMAGE NUMBER', () => {

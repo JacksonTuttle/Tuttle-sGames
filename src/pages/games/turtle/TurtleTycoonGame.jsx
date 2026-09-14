@@ -64,6 +64,8 @@ import { RewardModal, BattleNews } from './tycoon/TycoonModals';
 import { TABS, human } from './tycoon/labels';
 import { logClientError } from '../../../utils/errorLog';
 
+import Coin from '../../../components/Coin';
+import { coinText } from '../../../utils/coinText';
 export default function TurtleTycoonGame() {
   const navigate = useNavigate();
   const user = auth.currentUser;
@@ -433,7 +435,7 @@ export default function TurtleTycoonGame() {
         {admin && <AdminPanel uid={uid} turtle={turtle} say={say} />}
         {reward && <RewardModal reward={reward} turtle={turtle} onClose={() => setReward(null)} />}
         {news && <BattleNews news={news} turtle={turtle} onClose={() => setNews(null)} />}
-        {toast && <div className="tt-toast">{toast}</div>}
+        {toast && <div className="tt-toast">{coinText(toast)}</div>}
       </Screen>
     );
   }
@@ -564,7 +566,7 @@ export default function TurtleTycoonGame() {
                   <div className="tt-quest-desc">{tier.desc}</div>
                   <div className="tt-quest-stats">
                     <span>⏱ {human(questDuration(tier, turtle))}</span>
-                    <span>🪙 {n(questHaul(tier, turtle))}</span>
+                    <span><Coin /> {n(questHaul(tier, turtle))}</span>
                     <span className="tt-risk">⚠ {Math.round(mishapChance(tier, turtle, userDoc?.equipped) * 100)}%</span>
                   </div>
                 </div>
@@ -610,8 +612,8 @@ export default function TurtleTycoonGame() {
                   onClick={() => doUpgrade(track)}>
                   {maxed ? 'Fully upgraded'
                     : locked ? `🔒 ${why}`
-                    : why ? `Needs 🪙 ${n(cost)}`
-                    : `Upgrade — 🪙 ${n(cost)}`}
+                    : coinText(why ? `Needs 🪙 ${n(cost)}`
+                    : `Upgrade — 🪙 ${n(cost)}`)}
                 </button>
                 {locked && (
                   <div className="tt-note">
@@ -678,7 +680,7 @@ export default function TurtleTycoonGame() {
       {admin && <AdminPanel uid={uid} turtle={turtle} say={say} />}
       {reward && <RewardModal reward={reward} turtle={turtle} onClose={() => setReward(null)} />}
       {news && <BattleNews news={news} turtle={turtle} onClose={() => setNews(null)} />}
-      {toast && <div className="tt-toast">{toast}</div>}
+      {toast && <div className="tt-toast">{coinText(toast)}</div>}
     </Screen>
   );
 }

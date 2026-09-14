@@ -10,6 +10,7 @@ import { can, isGuest } from "../utils/social/guest";
 import { prefetchModule } from "../utils/prefetchModule";
 import GuestUpsell from "../components/GuestUpsell";
 import "./css/GamesPage.css";
+import Coin from '../components/Coin';
 import {
   PLACEMENT_LABELS, readRecap, writeRecap, mergeRecap,
   readSeen, addSeen, unannounced, placementSummary, idsOf,
@@ -351,7 +352,7 @@ export default function GamesPage({ onOpenSettings }) {
         return (
         <div className="games-bonus-overlay">
           <div className="games-bonus-modal">
-            <div className="games-bonus-icon">🪙</div>
+            <div className="games-bonus-icon"><Coin /></div>
             <h2 className="games-bonus-title">Daily Bonus</h2>
             <p className="games-bonus-text">
               Your daily <strong>+{upcoming.toLocaleString()} coins</strong> are ready.
@@ -404,7 +405,7 @@ export default function GamesPage({ onOpenSettings }) {
                 Already added to your balance — they're yours for good.
               </p>
               <button className="games-bonus-claim" onClick={handleClaimPlacement}>
-                Nice! 🪙 {total.toLocaleString()}
+                Nice! <Coin /> {total.toLocaleString()}
               </button>
             </div>
           </div>
@@ -428,7 +429,7 @@ export default function GamesPage({ onOpenSettings }) {
       )}
       {justClaimed && (
         <div className="games-coins-chip">
-          <span className="games-coins-just">🪙 +{justClaimedAmount.toLocaleString()} claimed!</span>
+          <span className="games-coins-just"><Coin /> +{justClaimedAmount.toLocaleString()} claimed!</span>
         </div>
       )}
 

@@ -16,6 +16,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { rollBonusPrizes, pickSum, pickedAgain, BONUS_JACKPOT_MULT } from '../utils/gameLogic';
 
+import Coin from '../../../../components/Coin';
 const PICKS_ALLOWED = 3;
 const ROUND_HOLD_MS = 2600; // reveal-all pause before the next round / finish
 
@@ -57,7 +58,7 @@ export default function BonusPickOverlay({ prizes: firstPrizes, bet, onDone }) {
   return (
     <div className="slots-bonus-overlay">
       <div className="slots-bonus-title">
-        🪙 COIN BONUS{round > 1 ? ` · ROUND ${round}` : ''}
+        <Coin /> COIN BONUS{round > 1 ? ` · ROUND ${round}` : ''}
       </div>
       <div className="slots-bonus-sub">
         {done
@@ -83,7 +84,7 @@ export default function BonusPickOverlay({ prizes: firstPrizes, bet, onDone }) {
             <button key={i} className={cls} onClick={() => handlePick(i)} disabled={done || wasPicked}>
               {faceUp
                 ? <span className="slots-bonus-prize">{isAgain ? '🔄 AGAIN!' : `+${prize.amount} 🪙`}</span>
-                : '🪙'}
+                : <Coin />}
             </button>
           );
         })}
@@ -91,8 +92,8 @@ export default function BonusPickOverlay({ prizes: firstPrizes, bet, onDone }) {
       {done && (
         <div className="slots-bonus-total">
           {wonAgain
-            ? <>+{roundCoins} 🪙 banked — <strong>free round next!</strong></>
-            : <>BONUS WIN: <strong>+{bank + roundCoins} 🪙</strong></>}
+            ? <>+{roundCoins} <Coin /> banked — <strong>free round next!</strong></>
+            : <>BONUS WIN: <strong>+{bank + roundCoins} <Coin /></strong></>}
         </div>
       )}
     </div>

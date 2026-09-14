@@ -37,6 +37,7 @@ import { aiAvatarEmoji } from '../../../utils/aiAvatars';
 import { shortName } from '../../../utils/format';
 import { playGoingOutSound, playRoundStartSound, playRoundEndSound, playWinSound, playCardDrawSound, playCardPlaceSound, playOtherTurnSound } from '../../../utils/sound';
 
+import Coin from '../../../components/Coin';
 const DRAW_REVEAL_MS = 1400;
 const SETUP_FLIP_MS = 45000;
 const PRESENCE_STALE_MS = 20000;
@@ -880,7 +881,7 @@ export default function GolfMultiplayerGame() {
             <h3>Game Over!</h3>
             {iWon && (
               <div className="golf-coins-earned">
-                🪙 You won <strong>+{players.some(p => !p.isAI && p.uid !== myUid) ? HUMAN_WIN_COINS : AI_WIN_COINS} coins</strong> for the victory!
+                <Coin /> You won <strong>+{players.some(p => !p.isAI && p.uid !== myUid) ? HUMAN_WIN_COINS : AI_WIN_COINS} coins</strong> for the victory!
               </div>
             )}
             <div className="golf-section-label">Final Standings</div>

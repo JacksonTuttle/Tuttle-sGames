@@ -35,6 +35,8 @@ import './css/GamesPage.css';
 import '../components/Cards.css';
 import './ShopPage.css';
 
+import Coin from '../components/Coin';
+import { coinText } from '../utils/coinText';
 /**
  * The admin-only catalogue view: every cosmetic, grouped by which box it
  * leans towards. Items that predate the loot boxes carry no rarity, so they
@@ -310,7 +312,7 @@ export default function ShopPage() {
     <div className="shop-page">
       <div className="shop-header">
         <h1>Shop</h1>
-        <div className="shop-coins">🪙 <strong>{coins.toLocaleString()}</strong></div>
+        <div className="shop-coins"><Coin /> <strong>{coins.toLocaleString()}</strong></div>
       </div>
 
       {guest && (
@@ -424,7 +426,7 @@ export default function ShopPage() {
                   disabled={guest || busy || coins < tier.price}
                   onClick={() => setLootConfirm(tier)}
                 >
-                  🪙 {tier.price.toLocaleString()}
+                  <Coin /> {tier.price.toLocaleString()}
                 </button>
               )}
             </div>
@@ -480,7 +482,7 @@ export default function ShopPage() {
                   {pendingReq ? (
                     <div className="shop-tag-status pending">
                       <strong>{pendingReq.slug.toUpperCase()}</strong> is waiting for approval.
-                      Your 🪙 {(pendingReq.price || CUSTOM_TAG_PRICE).toLocaleString()} is held
+                      Your <Coin /> {(pendingReq.price || CUSTOM_TAG_PRICE).toLocaleString()} is held
                       until it's reviewed, and refunded in full if it's turned down.
                     </div>
                   ) : (
@@ -504,7 +506,7 @@ export default function ShopPage() {
                         >
                           {heldTags.length > 0
                             ? 'Sell yours first'
-                            : <>🪙 {CUSTOM_TAG_PRICE.toLocaleString()}</>}
+                            : <><Coin /> {CUSTOM_TAG_PRICE.toLocaleString()}</>}
                         </button>
                       </div>
                       <div className="shop-tag-status">
@@ -522,7 +524,7 @@ export default function ShopPage() {
                   {deniedReqs.map(r => (
                     <div key={r.slug} className="shop-tag-status denied">
                       <strong>{r.slug.toUpperCase()}</strong> wasn't approved — you were
-                      refunded 🪙 {(r.price || CUSTOM_TAG_PRICE).toLocaleString()}.
+                      refunded <Coin /> {(r.price || CUSTOM_TAG_PRICE).toLocaleString()}.
                       {r.reason ? ` (${r.reason})` : ''}
                     </div>
                   ))}
@@ -555,7 +557,7 @@ export default function ShopPage() {
                   >
                     {owned ? 'Owned'
                       : tagBlocked ? 'Sell yours first'
-                        : <>🪙 {item.price.toLocaleString()}</>}
+                        : <><Coin /> {item.price.toLocaleString()}</>}
                   </button>
                 </div>
               );
@@ -607,7 +609,7 @@ export default function ShopPage() {
                         <div className="shop-card-desc">{item.desc}</div>
                       </div>
                       <span className="shop-consumable-hint">
-                        {owned ? 'Owned' : `🪙 ${item.price.toLocaleString()}`}
+                        {coinText(owned ? 'Owned' : `🪙 ${item.price.toLocaleString()}`)}
                       </span>
                     </div>
                   );
@@ -677,7 +679,7 @@ export default function ShopPage() {
                           disabled={busy}
                           onClick={() => setResellItem(item)}
                         >
-                          Sell 🪙 {sellPriceOf(item).toLocaleString()}
+                          Sell <Coin /> {sellPriceOf(item).toLocaleString()}
                         </button>
                       </div>
                     ) : (
@@ -691,7 +693,7 @@ export default function ShopPage() {
         })
       )}
 
-      {toast && <div className="shop-toast">{toast}</div>}
+      {toast && <div className="shop-toast">{coinText(toast)}</div>}
 
       {lootConfirm && (
         <ConfirmModal

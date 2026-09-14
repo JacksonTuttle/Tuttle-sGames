@@ -11,6 +11,7 @@ import { tierById, gearTier } from '../../../../utils/turtle/turtle';
 import { useEffect, useRef } from 'react';
 import { tabLabel } from './labels';
 
+import Coin from '../../../../components/Coin';
 /** What he brought home. */
 export function RewardModal({ reward, turtle, onClose }) {
   const battle = reward.battle;
@@ -30,7 +31,7 @@ export function RewardModal({ reward, turtle, onClose }) {
             : lostFight ? 'Robbed on the road!'
             : `${reward.tier.name} complete!`}
         </div>
-        <div className="tt-modal-coins">+{n(total)} 🪙</div>
+        <div className="tt-modal-coins">+{n(total)} <Coin /></div>
         {battle && (
           <div className={`tt-battle ${battle.attackerWon ? 'won' : 'lost'}`}>
             <div className="tt-battle-line">

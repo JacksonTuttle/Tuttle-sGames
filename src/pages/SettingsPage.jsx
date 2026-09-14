@@ -532,7 +532,7 @@ export default function SettingsPage() {
                     color: (u.coins || 0) >= IMPLAUSIBLE_BALANCE ? '#f87171' : 'var(--gold-bright, #f0cf8c)',
                   }}>
                     {(u.coins || 0) >= IMPLAUSIBLE_BALANCE ? '⚠ ' : ''}
-                    🪙 {typeof u.coins === 'number' ? u.coins.toLocaleString() : '—'}
+                    <Coin /> {typeof u.coins === 'number' ? u.coins.toLocaleString() : '—'}
                   </span>
                   <button className="admin-status-btn" disabled={coinBusy === u.uid} onClick={() => handleGrant(u.uid, 100)}>+100</button>
                   <button className="admin-status-btn" disabled={coinBusy === u.uid} onClick={() => handleGrant(u.uid, 1000)}>+1000</button>
@@ -667,7 +667,7 @@ export default function SettingsPage() {
                     {req.slug.toUpperCase()}
                   </div>
                   <div style={{ fontSize: '0.75rem', opacity: 0.7, margin: '2px 0 8px' }}>
-                    {req.ownerName} · 🪙 {(req.price || CUSTOM_TAG_PRICE).toLocaleString()} held
+                    {req.ownerName} · <Coin /> {(req.price || CUSTOM_TAG_PRICE).toLocaleString()} held
                   </div>
                   <div style={{ display: 'flex', gap: 8 }}>
                     <button

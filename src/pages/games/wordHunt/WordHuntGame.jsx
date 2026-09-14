@@ -71,6 +71,7 @@ import './css/WordHunt.css';
 import BestWordBoard from './components/BestWordBoard';
 import { longestWord } from './utils/bestWord';
 
+import Coin from '../../../components/Coin';
 // Seconds remaining at which the once-per-second countdown tick starts.
 const COUNTDOWN_TICK_FROM = 10;
 
@@ -720,7 +721,7 @@ export default function WordHuntGame() {
                 shared. What differs is what else the round did. */}
             {roundCoins > 0 && !guest && (
               <p className="dg-saved" style={{ color: '#fde047', fontWeight: 700 }}>
-                🪙 +{roundCoins.toLocaleString()} coins
+                <Coin /> +{roundCoins.toLocaleString()} coins
               </p>
             )}
             {payStatus === 'refused' && !guest && (
@@ -863,7 +864,7 @@ export default function WordHuntGame() {
             style={{ marginBottom: 16, border: '1px solid rgba(250,204,21,0.45)', cursor: 'pointer' }}
             onClick={() => setPlacementEarned(null)}
           >
-            <div className="dg-result-title" style={{ color: '#fde047' }}>🪙 Coins Earned!</div>
+            <div className="dg-result-title" style={{ color: '#fde047' }}><Coin /> Coins Earned!</div>
             <div style={{ fontSize: '0.9rem', marginTop: 6 }}>
               You earned <strong style={{ color: '#fde047' }}>+{placementEarned.coins} coins</strong> from
               your Word Hunt placement{placementEarned.wins + placementEarned.seconds + placementEarned.thirds > 1 ? 's' : ''}:

@@ -23,46 +23,17 @@
  * Everyone reads these (they define the day), and only an admin writes them.
  * That split lives in firestore.rules; there's nothing secret here.
  */
-import { doc, getDoc, setDoc, collection, getDocs, deleteDoc, serverTimestamp } from 'firebase/firestore';
+import { doc, setDoc, deleteDoc, serverTimestamp } from 'firebase/firestore';
 import { db } from '../../firebase';
-import {
-  BASE_CHALLENGES, CHALLENGE_TIER_IDS, isMetric, challengeById, dailyChallenges,
-} from './challenges';
+import { BASE_CHALLENGES, CHALLENGE_TIER_IDS, isMetric, dailyChallenges } from './challenges';
 import { todayDateStr } from '../golf/dailyGolf';
+// The two functions every client needs live in challengeDay.js so the home
+// page's chunk does not carry this file; re-exported here so the admin panel
+// and the tests keep one import path.
+import { RETIER_DOC, RESET_DOC, dayDoc, fetchChallengeEdits } from './challengeDay';
+export { fetchChallengeEdits, fetchPinnedDay, resolveDayChallenges } from './challengeDay';
 
-const RETIER_DOC = ['challengeConfig', 'retier'];
-const RESET_DOC = ['challengeConfig', 'reset'];
 
-/**
- * Everything needed to build the day: admin-authored extras and difficulty
- * moves. Falls back to "no edits" on any failure — a challenge page that
- * shows the stock rotation is far better than one that shows nothing.
- */
-export async function fetchChallengeEdits() {
-  const empty = { extra: [], retier: {}, reroll: '', rerollDate: '' };
-  try {
-    const [retierSnap, backlogSnap, resetSnap] = await Promise.all([
-      getDoc(doc(db, ...RETIER_DOC)),
-      getDocs(collection(db, 'challengeBacklog')),
-      getDoc(doc(db, ...RESET_DOC)),
-    ]);
-    const retier = {};
-    const raw = retierSnap.exists() ? retierSnap.data() : {};
-    for (const [id, tier] of Object.entries(raw)) {
-      if (CHALLENGE_TIER_IDS.includes(tier)) retier[id] = tier;
-    }
-    // A malformed backlog entry is dropped rather than allowed to poison the
-    // rotation: challengePool would filter it anyway, but a challenge with no
-    // text would render as an empty row, which reads as a bug.
-    const extra = backlogSnap.docs
-      .map(d => ({ id: d.id, ...d.data() }))
-      .filter(c => isMetric(c.metric) && c.target > 0 && c.text && CHALLENGE_TIER_IDS.includes(c.tier));
-    const reset = resetSnap.exists() ? resetSnap.data() : {};
-    return { extra, retier, reroll: reset.nonce || '', rerollDate: reset.date || '' };
-  } catch {
-    return empty;
-  }
-}
 
 /** Admin: move a challenge to a different difficulty (and so a different box). */
 export async function setChallengeTier(challengeId, tier) {
@@ -163,46 +134,8 @@ export async function resetTodaysChallenges() {
  * done. It adds a way to be lazy, not a way to get something you couldn't
  * already take.
  */
-const dayDoc = (date) => doc(db, 'challengeDays', date);
 
-/** The three ids pinned for a date, or null if nobody has opened the app yet. */
-export async function fetchPinnedDay(date) {
-  try {
-    const snap = await getDoc(dayDoc(date));
-    return snap.exists() ? snap.data() : null;
-  } catch {
-    return null;   // unreadable — the caller computes instead
-  }
-}
 
-/**
- * Today's three, pinned. Reads the day if it exists; otherwise computes it
- * from the current catalogue and pins it for everyone else.
- *
- * Falls back to the computed set whenever the pin can't be used — missing,
- * unreadable, or naming a challenge the catalogue no longer has. A day that
- * renders the stock rotation is far better than one that renders nothing.
- */
-export async function resolveDayChallenges(date, edits = {}) {
-  const pinned = await fetchPinnedDay(date);
-  if (pinned) {
-    const picks = Object.fromEntries(
-      CHALLENGE_TIER_IDS.map(tier => [tier, challengeById(pinned[tier], edits)]));
-    // Every one has to resolve. A partial day would show two challenges and a
-    // gap, which reads as a bug rather than as a missing pin.
-    if (CHALLENGE_TIER_IDS.every(tier => picks[tier])) return picks;
-  }
-
-  const computed = dailyChallenges(date, edits);
-  try {
-    await setDoc(dayDoc(date), {
-      ...Object.fromEntries(CHALLENGE_TIER_IDS.map(t => [t, computed[t]?.id || ''])),
-      pinnedAt: serverTimestamp(),
-    });
-  } catch { /* somebody else pinned it first, or we can't write — either way
-                the computed set is what this client shows */ }
-  return computed;
-}
 
 /** Admin: overwrite a day's pin. Used by the reset, which is the one thing
  *  that is SUPPOSED to change the day out from under people. */

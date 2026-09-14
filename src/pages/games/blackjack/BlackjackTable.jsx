@@ -25,6 +25,8 @@ import {
 } from './utils/gameLogic';
 import '../golf/css/Golf.css';
 import './css/Blackjack.css';
+import Coin from '../../../components/Coin';
+import { coinText } from '../../../utils/coinText';
 import {
   CHIP_COLORS, CHIP_TEXT_COLORS, chipColorForAmount, chipTextColorForAmount,
 } from '../../../utils/casino/chipLooks';
@@ -676,7 +678,7 @@ export default function BlackjackTable() {
           <RulesButton title="How to Play Blackjack" tutorial={BlackjackTutorial} gameKey="blackjack"><BlackjackRules /></RulesButton>
         </span>
         <div style={{ textAlign: 'right' }}>
-          <div className="bj-coins">🪙 {coinsData.coins}</div>
+          <div className="bj-coins"><Coin /> {coinsData.coins}</div>
         </div>
       </div>
 
@@ -701,7 +703,7 @@ export default function BlackjackTable() {
               {flash.cards.map((c, i) => <PlayingCard key={i} card={c} />)}
             </div>
           )}
-          {flash.sub && <div className="bj-flash-sub">{flash.sub}</div>}
+          {flash.sub && <div className="bj-flash-sub">{coinText(flash.sub)}</div>}
         </div>
       )}
 
@@ -803,7 +805,7 @@ export default function BlackjackTable() {
             <>
               {mySeat.lastBet?.main > 0 && (
                 <button className="golf-btn primary" style={{ width: '100%' }} onClick={handleRebet}>
-                  Rebet {mySeat.lastBet.main + (mySeat.lastBet.pp || 0) + (mySeat.lastBet.tp || 0)} 🪙 — same as last hand
+                  Rebet {mySeat.lastBet.main + (mySeat.lastBet.pp || 0) + (mySeat.lastBet.tp || 0)} <Coin /> — same as last hand
                 </button>
               )}
               {mySeat.lastBet?.main > 0 && (

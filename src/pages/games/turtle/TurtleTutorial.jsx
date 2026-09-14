@@ -45,6 +45,7 @@ import './Hunt.css';
 import { num as n } from '../../../utils/format';
 
 
+import Coin from '../../../components/Coin';
 /** The pretend turtle. Ranks high enough that the numbers on screen look like
  *  a real turtle's rather than a beginner's rounding errors. */
 const DEMO = {
@@ -193,7 +194,7 @@ function Art({ scene, picked, escaped, fought, spin, spinning, felled,
               <div className="tt-quest-name">{tier.name}</div>
               <div className="tt-quest-stats">
                 <span>⏱ {tier.hours}h</span>
-                <span>🪙 {n(tier.haul * 4)}</span>
+                <span><Coin /> {n(tier.haul * 4)}</span>
                 <span className="tt-risk">⚠ {Math.round(tier.risk * 18)}%</span>
               </div>
             </div>
