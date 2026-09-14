@@ -708,85 +708,40 @@ describe('slots jackpots', () => {
     }, 20000))).toBe('denied');
   });
 
-  // ── THE GRAND TIER IS BOUNDED BY A RATE, NOT BY THE GAMBLING LEDGER ───────
+  // ── THE GRAND TIER IS NOT A CLIENT WRITE ANY MORE ────────────────────────
   //
-  // Putting it on that ledger was the first fix and it FAILS: the cap is
-  // 1,000,000 and the pot climbs to 25,000,000, so every honest grand win
-  // above the base would have been refused — silently, inside a catch. The
-  // bound is one a day off the server's own clock instead, on a stamp of this
-  // tier's own.
+  // It used to be: the client wrote itself the live pot, reset the pot, and the
+  // rule bounded it to one a day. That is the hole a rule cannot close — a
+  // forged "five diamonds" and a real one are the same write — so the tier is
+  // drawn and paid by the rollSlotsJackpot Cloud Function now, and the rules
+  // refuse a client grand win outright. slotsGrandWins/slotsGrandAt have no
+  // self-update clause, so any write of them falls through to denied.
   const grand = (amount, over = {}) => ({
     coins: increment(amount), slotsGrandWins: increment(1),
     slotsJackpotWonAt: serverTimestamp(), slotsGrandAt: serverTimestamp(), ...over,
   });
 
-  it('PAYS THE GRAND TIER EXACTLY THE LIVE POT', async () => {
-    expect(await attempt(as(PLAYER), 'users', PLAYER, grand(POT))).toBe('allowed');
-  });
-
-  it('PAYS A POT FAR ABOVE THE DAILY GAMBLING CAP', async () => {
-    // The case that ruled the ledger out. A pot at its ceiling is twenty-five
-    // times that cap, and it has to be payable.
-    await seed('slotsJackpot', 'state', { amount: 25000000, lastGrowthDate: '2000-01-01' });
-    await seed('users', PLAYER, { coins: 5000, slotsJackpotWonAt: agoSeconds(60) });
-    expect(await attempt(as(PLAYER), 'users', PLAYER, grand(25000000))).toBe('allowed');
-  });
-
-  it('REFUSES A SECOND GRAND WIN THE SAME DAY', async () => {
-    // THE HOLE. The clause matched the payout against the live pot and stopped
-    // there — nothing required the pot to be reset and nothing marked the win
-    // as spent, so the same write on a timer paid the pot again every second.
-    await seed('users', PLAYER, {
-      coins: 5000, slotsJackpotWonAt: agoSeconds(60), slotsGrandAt: agoSeconds(60),
-    });
+  it('REFUSES A CLIENT GRAND WIN, EVEN ONE THAT MATCHES THE LIVE POT', async () => {
+    // The exact write the old rule allowed: coins up by the pot, the grand
+    // counter bumped, the stamps set. It is denied now because no clause writes
+    // slotsGrandWins — the Admin SDK is the only path, and it bypasses rules.
     expect(await attempt(as(PLAYER), 'users', PLAYER, grand(POT))).toBe('denied');
   });
 
-  it('lets yesterday’s grand winner win again today', async () => {
-    // The other side of the bound, so the test above pins ONE A DAY rather
-    // than "grand wins are refused".
-    await seed('users', PLAYER, {
-      coins: 5000, slotsJackpotWonAt: agoSeconds(60),
-      slotsGrandAt: agoSeconds(60 * 60 * 30),
-    });
-    expect(await attempt(as(PLAYER), 'users', PLAYER, grand(POT))).toBe('allowed');
-  });
-
-  it('REFUSES A GRAND WIN THAT DOES NOT STAMP ITS OWN CLOCK', async () => {
-    // Without the stamp there is nothing for tomorrow's check to read, so the
-    // once-a-day bound would be one write away from never applying.
-    expect(await attempt(as(PLAYER), 'users', PLAYER, {
-      coins: increment(POT), slotsGrandWins: increment(1),
-      slotsJackpotWonAt: serverTimestamp(),
-    })).toBe('denied');
-  });
-
-  it('refuses a grand win for more than the pot holds', async () => {
-    expect(await attempt(as(PLAYER), 'users', PLAYER, grand(POT + 1))).toBe('denied');
+  it('REFUSES A CLIENT GRAND WIN DRESSED AS THE GAMBLING LEDGER', async () => {
+    // The other shape somebody would try: carry the daily ledger fields too, so
+    // it looks like an ordinary casino settlement. Still denied — slotsGrandWins
+    // is in the affected keys and no clause admits it.
+    expect(await attempt(as(PLAYER), 'users', PLAYER,
+      grand(POT, { gambDay: gambDay(), gambNet: POT }))).toBe('denied');
   });
 
   it('REFUSES A JACKPOT THAT LEAVES THE LEDGER ALONE', async () => {
-    // The obvious way round it: take the money and do not write the ledger.
+    // The obvious way round the fixed-tier bound: take the money and do not
+    // write the ledger.
     expect(await attempt(as(PLAYER), 'users', PLAYER, {
       slotsJackpotWonAt: serverTimestamp(),
       coins: increment(tierAmounts.major), slotsMajorWins: increment(1),
-    })).toBe('denied');
-  });
-
-  it('REFUSES A GRAND WIN PAST THE DAY’S GAMBLING CEILING', async () => {
-    // THE HOLE. The clause matched the payout against the live pot and stopped
-    // there — nothing required the pot to be reset and nothing marked the win
-    // as spent, so the same write on a one-second timer paid the pot's whole
-    // amount again every second. At the pot's FLOOR that is a million a
-    // second. The daily ledger is the bound a cooldown cannot be.
-    await seed('users', PLAYER, {
-      coins: 5000, slotsJackpotWonAt: agoSeconds(60),
-      gambDay: gambDay(), gambNet: 900000,
-    });
-    expect(await attempt(as(PLAYER), 'users', PLAYER, {
-      slotsJackpotWonAt: serverTimestamp(),
-      coins: increment(POT), slotsGrandWins: increment(1),
-      gambDay: gambDay(), gambNet: 900000 + POT,
     })).toBe('denied');
   });
 
@@ -819,6 +774,64 @@ describe('slots jackpots', () => {
     expect(await attempt(as(PLAYER), 'users', PLAYER, won({
       coins: increment(2000), slotsMiniWins: increment(1),
     }, 2000))).toBe('denied');
+  });
+
+  // ── THE STAKE THAT PAYS FOR A SERVER JACKPOT DRAW ────────────────────────
+  //
+  // The phone debits the spin's cost before the reels turn (isValidSlotsBet),
+  // so the Cloud Function has a paid draw to roll. The debit must be at least
+  // the bet it records, so a player cannot claim high odds on a cheap stake.
+  describe('the slots stake', () => {
+    // A fresh stamp so the 1s cooldown is clear.
+    const staked = (fields) => ({
+      slotsBetAt: serverTimestamp(), gambDay: gambDay(), ...fields,
+    });
+    beforeEach(async () => {
+      await seed('users', PLAYER, {
+        coins: 5000, slotsBetAt: agoSeconds(60), gambDay: gambDay(), gambNet: 0,
+      });
+    });
+
+    it('TAKES AN ORDINARY BET — coins down by exactly the bet', async () => {
+      expect(await attempt(as(PLAYER), 'users', PLAYER, staked({
+        coins: increment(-50), slotsLastBet: 50, gambNet: -50,
+      }))).toBe('allowed');
+    });
+
+    it('takes a boosted stake — more than the bet is fine', async () => {
+      // A boost costs 6x the bet; the debit exceeds the recorded bet, which the
+      // rule allows (dCoins <= -bet).
+      expect(await attempt(as(PLAYER), 'users', PLAYER, staked({
+        coins: increment(-300), slotsLastBet: 50, gambNet: -300,
+      }))).toBe('allowed');
+    });
+
+    it('REFUSES A BET RECORDED HIGHER THAN THE COINS PAID', async () => {
+      // The whole point: claiming a 500 bet (max jackpot odds) while paying 1.
+      expect(await attempt(as(PLAYER), 'users', PLAYER, staked({
+        coins: increment(-1), slotsLastBet: 500, gambNet: -1,
+      }))).toBe('denied');
+    });
+
+    it('refuses a bet outside the machine’s range', async () => {
+      expect(await attempt(as(PLAYER), 'users', PLAYER, staked({
+        coins: increment(-600), slotsLastBet: 600, gambNet: -600,
+      }))).toBe('denied');
+    });
+
+    it('refuses a stake that does not stamp the server clock', async () => {
+      expect(await attempt(as(PLAYER), 'users', PLAYER, {
+        coins: increment(-50), slotsLastBet: 50, gambDay: gambDay(), gambNet: -50,
+      })).toBe('denied');
+    });
+
+    it('refuses a “stake” that actually pays the player', async () => {
+      // A debit is negative; a positive dCoins is a payout wearing the stake's
+      // clothes, and dCoins <= -bet refuses it.
+      expect(await attempt(as(PLAYER), 'users', PLAYER, staked({
+        coins: increment(50), slotsLastBet: 50, gambNet: 50,
+      }))).toBe('denied');
+    });
   });
 
   describe('the pot itself', () => {
@@ -934,21 +947,16 @@ describe('slots jackpots', () => {
       })).toBe('denied');
     });
 
-    it('RESETS TO THE BASE only in the same batch as a win', async () => {
-      // Found by the security sweep: the reset branch stood on its own, so
-      // anyone signed in could flatten a 25,000,000 pot. settleSlotsJackpotWin
-      // writes the winner's stamp and the reset together; a lone reset has no
-      // stamp at request.time to show.
+    it('REFUSES A CLIENT RESET OF A FULL POT — that is the server’s now', async () => {
+      // The reset to base used to be a client write gated on a win beside it.
+      // The grand tier is the Cloud Function's now and it resets the pot with
+      // the Admin SDK (which bypasses these rules), so a client reset of a pot
+      // that is AT OR ABOVE the base is refused outright — the below-base lift
+      // is the only client reset the rules still allow.
+      await potState(POT);
       expect(await attempt(as(PLAYER), 'slotsJackpot', 'state', {
         amount: 1000000, lastGrowthDate: TODAY,
-      }), 'a reset with no win beside it went through').toBe('denied');
-
-      await seed('users', PLAYER, { coins: 5000, slotsJackpotWonAt: agoSeconds(60) });
-      const db = as(PLAYER);
-      const batch = writeBatch(db);
-      batch.update(doc(db, 'users', PLAYER), grand(POT));
-      batch.update(doc(db, 'slotsJackpot', 'state'), { amount: 1000000, lastGrowthDate: TODAY });
-      await expect(batch.commit(), 'the honest win-and-reset batch was refused').resolves.toBeUndefined();
+      }), 'a client flattened a full pot').toBe('denied');
     });
 
     it('ALLOWS LIFTING A BELOW-BASE POT STRAIGHT TO THE BASE', async () => {

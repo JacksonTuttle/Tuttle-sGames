@@ -12,15 +12,15 @@ import RulesButton from '../../../components/RulesButton';
 import SlotsTutorial from './SlotsTutorial';
 import { SlotsRules } from './SlotsHowToPlay';
 import { listenUserCoins, STARTING_COINS } from '../../../utils/economy/coins';
-import { settleSlotsSpin } from '../../../utils/casino/slots';
+import { settleSlotsSpin, placeSlotsBet } from '../../../utils/casino/slots';
 import { logCoins } from '../../../utils/economy/coinLog';
-import { listenSlotsJackpot, growSlotsJackpotIfNeeded, fetchSlotsJackpot, settleSlotsJackpotWin, JACKPOT_BASE } from '../../../utils/casino/slotsJackpot';
+import { listenSlotsJackpot, growSlotsJackpotIfNeeded, rollSlotsJackpot, settleSlotsJackpotWin, JACKPOT_BASE } from '../../../utils/casino/slotsJackpot';
 import { setActiveGame, clearActiveGame } from '../../../utils/social/friends';
 import { playCardDrawSound, playBJWinSound, playBJLoseSound, playWinSound, playTurnChime } from '../../../utils/sound';
 import {
   SYMBOLS, PAYTABLE, PAYLINES, BET_OPTIONS, NUM_REELS, MAX_WIN_MULT,
   BONUS_BUY_MULT, BOOST_COST_MULT, COIN_BUY_MULT, FREE_SPINS_COUNT,
-  spinReels, gridForStops, evaluateSpin, evaluateFreeSpin, rollBonusPrizes, clampBonusWin,
+  spinReelsLive, withGrandDiamonds, gridForStops, evaluateSpin, evaluateFreeSpin, rollBonusPrizes, clampBonusWin,
   spinReelsBoosted, spinReelsForcedBonus, spinReelsForcedCoins, resolveJackpotTier,
   spinReelsForcedJackpot, FREE_SPIN_JACKPOT_MULT, FREE_SPIN_WIN_WORD,
 } from './utils/gameLogic';
@@ -91,6 +91,11 @@ export default function SlotsGame() {
 
   const timersRef = useRef([]);
   useEffect(() => () => timersRef.current.forEach(clearTimeout), []);
+  // The server's jackpot answer can arrive after the player has left the
+  // screen; a state update then is a React warning and a lost celebration
+  // either way, so it is dropped (the coins landed regardless).
+  const mountedRef = useRef(true);
+  useEffect(() => { mountedRef.current = true; return () => { mountedRef.current = false; }; }, []);
 
   useEffect(() => {
     if (!flash) return undefined;
@@ -186,19 +191,44 @@ export default function SlotsGame() {
    * look away: a refused payout showed +400 on the reels and nothing on the
    * balance, with nothing to say why. One helper so a fifth cannot forget.
    */
-  const settleOrWarn = useCallback((net) => {
-    settleSlotsSpin(myUid, net).then(ok => { if (ok === false) setRefusedAt(Date.now()); });
+  const settleOrWarn = useCallback((net, staked = false) => {
+    settleSlotsSpin(myUid, net, { staked }).then(ok => { if (ok === false) setRefusedAt(Date.now()); });
   }, [myUid]);
+
+  /**
+   * THE SERVER SAID THE POT IS WON.
+   *
+   * The grand tier is drawn by the rollSlotsJackpot Cloud Function, not by
+   * these reels — see slotsJackpot.js for the hole that closed. By the time
+   * this runs the coins are already on the player's document, so everything
+   * here is presentation: five diamonds on the reels (painted onto whatever is
+   * showing, mid-spin or stopped — the reels only render the grid once they
+   * land), the celebration overlay, and auto play switched off for the same
+   * reason it is on every other tier.
+   */
+  const showGrand = useCallback((hit) => {
+    if (!mountedRef.current) return;
+    setGrid(g => withGrandDiamonds(g));
+    setLastWin(w => w + hit.amount);
+    playBJWinSound();
+    setJackpotWin({ ...hit, id: Date.now() });
+    setAutoPlay(false);
+  }, []);
 
   /** The turtle bonus: 10 free spins at the triggering bet, all wins
    *  doubled, and 2+ turtles on a free spin retrigger for more spins on a
    *  sliding scale (see RETRIGGER_TABLE). The whole session
    *  accrues into one payout, settled in a single write at the end.
    *  `session` is a plain object owned by this closure chain — timers run
-   *  once, so there's no StrictMode double-invoke concern here. */
-  const startFreeSpins = useCallback((triggerResult, betAtTrigger, cost) => {
+   *  once, so there's no StrictMode double-invoke concern here.
+   *
+   *  `owed` is what the settlement still has to take for the triggering spin:
+   *  its cost if the stake was not placed up front, zero if it was (see
+   *  placeSlotsBet). `stake` is what the spin really cost, for the log line,
+   *  and `staked` says the round was already counted. */
+  const startFreeSpins = useCallback((triggerResult, betAtTrigger, owed, stake = owed, staked = false) => {
     const session = {
-      bet: betAtTrigger, cost,
+      bet: betAtTrigger, owed, stake, staked,
       accrued: triggerResult.totalWin,
       played: 0, total: FREE_SPINS_COUNT,
     };
@@ -207,8 +237,8 @@ export default function SlotsGame() {
     const finish = () => {
       const payout = Math.min(session.accrued, MAX_WIN_MULT * session.bet);
       setLastWin(payout);
-      if (myUid) settleOrWarn(payout - session.cost);
-      if (myUid) logCoins({ uid: myUid, source: 'slots', stake: session.cost, amount: payout - session.cost, detail: `Free spins x${session.total}` });
+      if (myUid) settleOrWarn(payout - session.owed, session.staked);
+      if (myUid) logCoins({ uid: myUid, source: 'slots', stake: session.stake, amount: payout - session.stake, detail: `Free spins x${session.total}` });
       playBJWinSound();
       setFlash({ kind: 'win', title: 'FREE SPINS PAID', sub: `+${payout} 🪙`, id: Date.now() });
       setFreeSpins(null);
@@ -229,10 +259,11 @@ export default function SlotsGame() {
      * The round CARRIES ON afterwards. It was paid for, the spins are owed, and
      * stopping it to celebrate would cost the player the rest of them.
      */
-    const awardBonusJackpot = async (level) => {
-      const resolved = resolveJackpotTier(
-        level, level === 'jackpot' ? await fetchSlotsJackpot() : null,
-      );
+    const awardBonusJackpot = (level) => {
+      // The grand tier cannot land here: spinReelsLive never shows five
+      // diamonds, because the pot is the server's to draw and it draws only
+      // for PAID spins. A free spin has no stake, so it has no draw.
+      const resolved = level === 'jackpot' ? null : resolveJackpotTier(level, null);
       if (!resolved) return;
       if (myUid) settleSlotsJackpotWin(myUid, resolved.tier, resolved.amount);
       // Same rule inside the bonus. The free spins themselves carry on — they
@@ -250,7 +281,7 @@ export default function SlotsGame() {
     function runOne() {
       // Free spins inherit the triggering bet, so they keep its jackpot odds —
       // and diamonds land at twice the rate in here. See FREE_SPIN_JACKPOT_MULT.
-      const { grid: g } = spinReels(session.bet, FREE_SPIN_JACKPOT_MULT);
+      const { grid: g } = spinReelsLive(session.bet, FREE_SPIN_JACKPOT_MULT);
       const fr = evaluateFreeSpin(g, session.bet);
       animateReels(g, () => {
         setWinCells(winCellsFor(fr.lineWins));
@@ -281,29 +312,57 @@ export default function SlotsGame() {
     setSpinning(true);
     setLastWin(0);
 
-    // Whole spin resolved right now — everything after is reveal.
-    const { grid: nextGrid } = typeof kind === 'object' && kind?.forceJackpot
+    // The admin's 5-diamond button: the server is asked to force the pot, and
+    // the diamonds are painted when it answers, like a real hit.
+    const forceGrand = typeof kind === 'object' && kind?.forceJackpot >= 5;
+    // An ordinary paid spin is the only kind with a draw at the pot. Bought
+    // features carry no diamonds by design (see spinReelsForcedBonus), and a
+    // forced 3/4 is an admin preview of a tier this phone pays itself.
+    const rollsGrand = kind === 'normal';
+
+    // Whole spin resolved right now — everything after is reveal. The grand
+    // tier is the one exception: spinReelsLive never shows five diamonds,
+    // because that decision is the server's (see rollSlotsJackpot).
+    const { grid: nextGrid } = forceGrand ? spinReelsLive(bet)
+      : typeof kind === 'object' && kind?.forceJackpot
       ? spinReelsForcedJackpot(kind.forceJackpot)
       : kind === 'buy' ? spinReelsForcedBonus()
       : kind === 'buyCoins' ? spinReelsForcedCoins()
-      : boostOn ? spinReelsBoosted(bet) : spinReels(bet);
+      : boostOn ? spinReelsBoosted(bet) : spinReelsLive(bet);
     const result = evaluateSpin(nextGrid, bet);
     const bonusPrizes = result.pickEmTriggered ? rollBonusPrizes(bet) : null;
-    // The top Jackpot tier pays the LIVE shared pot — fetch it fresh right
-    // at trigger time (this branch is astronomically rare, so the extra
-    // round-trip before the reveal animation starts is unnoticeable).
-    const jackpotResolved = result.jackpotLevel
-      ? resolveJackpotTier(result.jackpotLevel, result.jackpotLevel === 'jackpot' ? await fetchSlotsJackpot() : null)
+    const jackpotResolved = result.jackpotLevel && result.jackpotLevel !== 'jackpot'
+      ? resolveJackpotTier(result.jackpotLevel, null)
       : null;
 
-    animateReels(nextGrid, () => {
+    // ── THE STAKE, THEN THE SERVER'S DRAW, BOTH UNDER THE TURNING REELS ────
+    //
+    // placeSlotsBet takes the cost in a write the rules validate as a stake;
+    // the Cloud Function will not roll without one newer than its last roll,
+    // which is what stops a script rolling at the pot for free. Neither is
+    // awaited here — the reels start at once and the answer lands whenever it
+    // lands (usually well before they stop, a cold function some seconds
+    // after). If the stake is refused the spin still plays: it is settled the
+    // old way, net at the end, and simply has no draw at the pot this time.
+    const staked = rollsGrand && myUid ? placeSlotsBet(myUid, bet, cost) : Promise.resolve(false);
+    const grandRoll = forceGrand && myUid
+      ? rollSlotsJackpot({ force: true })
+      : staked.then(paid => (paid ? rollSlotsJackpot() : null));
+    grandRoll.then(hit => { if (hit) showGrand(hit); });
+
+    animateReels(nextGrid, async () => {
       // Reels are all showing — reveal wins, then feature or settle.
       setWinCells(winCellsFor(result.lineWins));
-      setLastWin(result.totalWin + (jackpotResolved?.amount ?? 0));
+      setLastWin(w => w + result.totalWin + (jackpotResolved?.amount ?? 0));
+
+      // What the settlement still owes for this spin: nothing if the stake
+      // already left, the whole cost if it did not.
+      const paid = await staked;
+      const owed = paid ? 0 : cost;
 
       if (jackpotResolved) {
         if (myUid) {
-          settleOrWarn(result.totalWin - cost);
+          settleOrWarn(result.totalWin - owed, paid);
           settleSlotsJackpotWin(myUid, jackpotResolved.tier, jackpotResolved.amount);
           // Two lines, because the coins take two paths: the spin's own win
           // goes through the daily ledger, and the jackpot is credited by
@@ -335,7 +394,7 @@ export default function SlotsGame() {
         // Hold settlement until the pick-em resolves — one write per spin.
         playWinSound();
         setPendingBonus({
-          bonusId: Math.random(), prizes: bonusPrizes, lineWin: result.totalWin, bet, cost,
+          bonusId: Math.random(), prizes: bonusPrizes, lineWin: result.totalWin, bet, cost, owed, staked: paid,
           thenFreeSpins: result.freeSpinsTriggered,
         });
         return;
@@ -343,13 +402,12 @@ export default function SlotsGame() {
 
       if (result.freeSpinsTriggered) {
         playWinSound();
-        startFreeSpins(result, bet, cost);
+        startFreeSpins(result, bet, owed, cost, paid);
         return;
       }
 
-      const net = result.totalWin - cost;
-      if (myUid) settleOrWarn(net);
-      if (myUid) logCoins({ uid: myUid, source: 'slots', stake: cost, amount: net });
+      if (myUid) settleOrWarn(result.totalWin - owed, paid);
+      if (myUid) logCoins({ uid: myUid, source: 'slots', stake: cost, amount: result.totalWin - cost });
       if (result.totalWin > 0) {
         playBJWinSound();
         setFlash({
@@ -363,7 +421,7 @@ export default function SlotsGame() {
       }
       setSpinning(false);
     });
-  }, [spinning, bet, boostOn, coinsData.coins, myUid, animateReels, startFreeSpins, settleOrWarn]);
+  }, [spinning, bet, boostOn, coinsData.coins, myUid, animateReels, startFreeSpins, settleOrWarn, showGrand]);
 
   const handleSpin = useCallback(() => runSpin('normal'), [runSpin]);
   const handleBuyBonus = useCallback(() => runSpin('buy'), [runSpin]);
@@ -399,7 +457,7 @@ export default function SlotsGame() {
     const bonusWin = clampBonusWin(rawBonusCoins, pb.bet, pb.lineWin);
     const totalWin = pb.lineWin + bonusWin;
     setLastWin(totalWin);
-    if (myUid) settleOrWarn(totalWin - pb.cost);
+    if (myUid) settleOrWarn(totalWin - pb.owed, pb.staked);
     if (myUid) logCoins({ uid: myUid, source: 'slots', stake: pb.cost, amount: totalWin - pb.cost, detail: 'Pick-em bonus' });
     playBJWinSound();
     setFlash({ kind: 'win', title: 'BONUS WIN!', sub: `+${totalWin} 🪙`, id: Date.now() });
@@ -408,9 +466,10 @@ export default function SlotsGame() {
     // Both features on one spin: the free spins run straight after the pick-em.
     // They start from ZERO accrued and ZERO cost, because the line win and the
     // stake have both just been settled above — carrying either across would
-    // pay the line twice or charge the spin twice.
+    // pay the line twice or charge the spin twice. The round is already
+    // counted, hence `staked`.
     if (pb.thenFreeSpins) {
-      startFreeSpins({ totalWin: 0 }, pb.bet, 0);
+      startFreeSpins({ totalWin: 0 }, pb.bet, 0, 0, true);
       return;
     }
     setSpinning(false);

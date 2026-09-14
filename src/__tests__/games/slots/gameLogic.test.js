@@ -992,8 +992,15 @@ describe('the security rules agree on every jackpot number', () => {
 
   it('parsed the jackpot clauses at all', () => {
     // Guards the checks below from passing vacuously against a renamed rule.
+    // The grand tier is the Cloud Function's now, so isValidJackpotGrandWin is
+    // gone from the rules on purpose — assert its ABSENCE, so a re-introduced
+    // client grand-win clause fails this rather than sliding back in.
     expect(rules).toContain('isValidJackpotFixedTierWin');
-    expect(rules).toContain('isValidJackpotGrandWin');
+    // The grand tier is the Cloud Function's now — the client clause is gone.
+    // Its name survives in comments (they explain the hole it was), so assert
+    // the DEFINITION and any CALL are absent, not the string.
+    expect(rules, 'the client grand-win validator came back').not.toContain('function isValidJackpotGrandWin');
+    expect(rules, 'a grand-win clause is being called again').not.toContain('isValidJackpotGrandWin(');
     expect(rules).toContain('slotsJackpot/state');
   });
 
@@ -1003,12 +1010,11 @@ describe('the security rules agree on every jackpot number', () => {
     expect(rules, 'major').toContain(`dCoins == ${JACKPOT_TIER_AMOUNTS.major} && dMajor == 1`);
   });
 
-  it('AGREES ON THE POT’S BASE — the seed, the reset and the fallback', () => {
-    // Three separate places, and all three have to move together: the create
-    // clause seeds it, the update clause allows the post-win reset back to it,
-    // and the grand-win check falls back to it for a pot doc that is missing.
+  it('AGREES ON THE POT’S BASE — the seed and the reset', () => {
+    // The create clause seeds it and the update clause allows the below-base
+    // lift back to it. Both have to be the same base this file exports.
     expect(rules, 'seed').toContain(`request.resource.data.get('amount', 0) == ${JACKPOT_BASE}`);
-    expect(rules, 'grand-win fallback').toContain(`pot.get('amount', ${JACKPOT_BASE})`);
+    expect(rules, 'reset').toContain(`request.resource.data.get('amount', 0) == ${JACKPOT_BASE}`);
   });
 
   it('AGREES ON THE CEILING', () => {
@@ -1073,7 +1079,10 @@ describe('the free-spin runner is actually wired to it', () => {
   const runner = src.slice(src.indexOf('const startFreeSpins'), src.indexOf('const runSpin'));
 
   it('SPINS THE BONUS AT THE BOOSTED RATE', () => {
-    expect(runner).toMatch(/spinReels\(session\.bet,\s*FREE_SPIN_JACKPOT_MULT\)/);
+    // spinReelsLive, not spinReels: the free spins never show five diamonds,
+    // because the grand tier is a PAID draw the server makes and a free spin
+    // has no stake. The FREE_SPIN_JACKPOT_MULT boosts the fixed tiers only.
+    expect(runner).toMatch(/spinReelsLive\(session\.bet,\s*FREE_SPIN_JACKPOT_MULT\)/);
   });
 
   it('READS THE TIER AND PAYS IT — otherwise the diamonds are decoration', () => {
@@ -1099,7 +1108,16 @@ describe('the free-spin runner is actually wired to it', () => {
 
   it('still leaves the BASE game on the ordinary rate', () => {
     const base = src.slice(src.indexOf('const runSpin'));
-    expect(base).toMatch(/spinReels\(bet\)/);
-    expect(base).not.toMatch(/spinReels\(bet,\s*FREE_SPIN_JACKPOT_MULT\)/);
+    expect(base).toMatch(/spinReelsLive\(bet\)/);
+    expect(base).not.toMatch(/spinReelsLive\(bet,\s*FREE_SPIN_JACKPOT_MULT\)/);
+  });
+
+  it('DRAWS THE GRAND TIER FROM THE SERVER, NOT THE REELS', () => {
+    // The whole point of the change: an ordinary paid spin asks the Cloud
+    // Function to roll, and the function is what pays the pot. If this call
+    // vanished, five diamonds would never pay anyone anything.
+    const base = src.slice(src.indexOf('const runSpin'));
+    expect(base).toContain('placeSlotsBet');
+    expect(base).toContain('rollSlotsJackpot');
   });
 });

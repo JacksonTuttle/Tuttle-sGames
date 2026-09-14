@@ -28,6 +28,9 @@ const h = vi.hoisted(() => ({
   // forced from outside the way the admin row forces one in the base game.
   // When this is set, that free spin comes back carrying a tier.
   tierOnFreeSpin: 0, freeSpinsSeen: 0, payEverySpin: false, plainSpins: true,
+  // When set, the NEXT non-forced server draw returns a grand hit. Off by
+  // default so a base-game case is never interrupted by a genuine draw.
+  grandNextRoll: false,
 }));
 
 vi.mock('react-router-dom', () => ({ useNavigate: () => () => {} }));
@@ -47,15 +50,27 @@ vi.mock('../../../utils/economy/coins', () => ({
   listenUserCoins: (uid, cb) => { cb({ coins: h.coins }); return () => {}; },
 }));
 // EVERY settled spin is recorded. That list is the assertion — a spin that
-// happens under the overlay lands here whatever the toggle says.
+// happens under the overlay lands here whatever the toggle says. placeSlotsBet
+// is the pre-spin stake; it counts as a spin write, and its resolution is what
+// the base-game grand draw waits on, so it resolves true (the stake landed).
 vi.mock('../../../utils/casino/slots', () => ({
   settleSlotsSpin: (uid, net) => { h.spins.push(net); return Promise.resolve(); },
+  placeSlotsBet: (uid, bet, cost) => { h.spins.push(-cost); return Promise.resolve(true); },
 }));
 vi.mock('../../../utils/casino/slotsJackpot', async (io) => ({
   ...(await io()),
   listenSlotsJackpot: (cb) => { cb(1000000); return () => {}; },
   growSlotsJackpotIfNeeded: async () => {},
-  fetchSlotsJackpot: async () => 1000000,
+  // The grand tier is the server's now. The admin 5💎 button forces it; the
+  // real one is drawn per paid spin. Here it only fires when a test asks, so
+  // the base-game cases are not randomly interrupted by a genuine 1-in-11M hit.
+  rollSlotsJackpot: ({ force } = {}) => {
+    if (!force && !h.grandNextRoll) return Promise.resolve(null);
+    h.grandNextRoll = false;
+    const hit = { tier: 'jackpot', amount: 1000000 };
+    h.jackpotWins.push(hit);
+    return Promise.resolve(hit);
+  },
   settleSlotsJackpotWin: (uid, tier, amount) => {
     h.jackpotWins.push({ tier, amount });
     return Promise.resolve();
@@ -174,7 +189,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   h.spins = []; h.jackpotWins = []; h.coins = 500000; h.admin = true;
   h.tierOnFreeSpin = 0; h.freeSpinsSeen = 0; h.payEverySpin = false;
-  h.plainSpins = true;
+  h.plainSpins = true; h.grandNextRoll = false;
 });
 afterEach(() => { vi.useRealTimers(); });
 
@@ -247,8 +262,11 @@ describe('auto play and a jackpot', () => {
     await settle(0);
     await act(async () => { autoBtn().click(); });
     await settle(40000);
-    expect(h.spins.length, 'auto play never got going').toBeGreaterThan(2);
-    expect(h.spins.every(net => net > 0), 'no spin paid — this proves nothing').toBe(true);
+    // Each paid spin is now two writes — the stake (negative) then the win
+    // (positive) — so the assertion is that wins actually landed, not that
+    // every write is positive.
+    const wins = h.spins.filter(net => net > 0);
+    expect(wins.length, 'auto play never paid a win — this proves nothing').toBeGreaterThan(2);
     expect(h.jackpotWins).toHaveLength(0);
     expect(isAutoOn(), 'an ordinary win switched auto play off').toBe(true);
   });

@@ -122,51 +122,40 @@ export const REEL_STRIPS = REEL_WEIGHTS.map(buildStrip);
 // anywhere on the screen this spin decides the tier: 3 = Mini or Minor
 // (Minor is the rarer of the two — the split is resolved separately, see
 // resolveJackpotTier), 4 = Major, 5 = the big progressive Jackpot.
+// ── THE ODDS THEMSELVES LIVE IN functions/lib/slotsJackpotOdds.js ───────────
+//
+// The grand tier (five diamonds, the live pot) is drawn by the rollSlotsJackpot
+// Cloud Function rather than by this file — see slotsJackpot.js for why — and
+// the server needs the same per-cell chance for the same bet as the reels use
+// here. Two copies is the shape that drifted in firestore.rules before, so
+// there is one, under functions/ because `firebase deploy` uploads only that
+// directory while Vite can bundle a file from anywhere in the repository.
+// Re-exported here so nothing else in the app has to know where it lives.
+//
 // Per-cell diamond chance at FULL odds. Tuned via Monte Carlo (see
 // gameLogic.test.js) to roughly: Mini ~1-in-1000 spins, Minor ~1-in-4400,
 // Major ~1-in-16000, Jackpot ~1-in-445000.
-export const JACKPOT_CELL_CHANCE = 0.008;
-
-/**
- * Bet at which diamonds land at the full JACKPOT_CELL_CHANCE — the max bet.
- * Below it the chance scales down in direct proportion, so **the more you
- * bet, the better your jackpot odds**, right across the whole stake range.
- *
- * This scaling is required, not just flavour. The jackpot tiers pay FLAT
- * coin amounts (15k/30k/50k and the shared pot) rather than multiples of the
- * bet, so at a fixed chance the expected jackpot value would be ~26 coins per
- * spin at EVERY stake — meaning a 1-coin spin returns ~26x on average and
- * minimum-bet spamming mints unlimited coins, while the bet stepper becomes
- * pointless. Scaling odds with the bet keeps the flat headline prizes (they
- * read far better than "150x your bet") while making jackpot value per coin
- * wagered identical at every level. It's the same idea as a real
- * progressive's "bet max to qualify" rule, just smooth instead of a cliff.
- */
-export const JACKPOT_FULL_ODDS_BET = 500;   // = the top BET_OPTIONS entry
-
-/**
- * The floor under the bet scaling.
- *
- * Strict proportionality meant a one-coin spin had 1/500th of the diamond odds
- * — two diamonds once every 26,000 spins — so a small-stakes player could play
- * for months and never see the feature exist. That is not a jackpot being rare,
- * it is a jackpot being absent.
- *
- * A floor rather than removing the scaling, because the prizes are FLAT COINS:
- * with no scaling at all a one-coin spin would return many times its stake from
- * jackpots alone and minimum-bet spamming would mint coins without limit. That
- * is the reason the scaling exists at all — see above.
- *
- * FIVE PERCENT, AND THE NUMBER IS MEASURED RATHER THAN CHOSEN. A floor of 20%
- * was tried first and it recreated the exploit outright: a one-coin spin came
- * out at 356% return, because a 2,000-coin Mini against a one-coin stake is
- * enormous however rare it is. At 5% the whole machine measures 1.20 at a
- * one-coin bet against 1.28 at the top bet — so a small stake is never the
- * better way to play, the stepper keeps its meaning, and two diamonds land
- * about once in 19,000 spins at the bottom of the ladder instead of once in
- * ten million. Re-measure if any of these numbers move.
- */
-export const JACKPOT_MIN_ODDS_SHARE = 0.05;
+//
+// JACKPOT_FULL_ODDS_BET: bet at which diamonds land at the full chance — the
+// max bet. Below it the chance scales down, so **the more you bet, the better
+// your jackpot odds**. Required, not flavour: the tiers pay FLAT coin amounts,
+// so at a fixed chance a 1-coin spin would return ~26x on average and
+// minimum-bet spamming would mint coins without limit.
+//
+// JACKPOT_MIN_ODDS_SHARE: the floor under that scaling. Strict proportionality
+// gave a one-coin spin two diamonds once every 26,000 spins — a jackpot that
+// does not exist for most of the people playing. FIVE PERCENT WAS MEASURED,
+// NOT CHOSEN: 20% recreated the exploit outright (a one-coin spin at 356%
+// return); at 5% the machine measures 1.20 at a one-coin bet against 1.28 at
+// the top, so a small stake is never the better way to play. Re-measure if any
+// of these numbers move.
+export {
+  JACKPOT_CELL_CHANCE, JACKPOT_FULL_ODDS_BET, JACKPOT_MIN_ODDS_SHARE,
+  jackpotCellChance, grandJackpotChance,
+} from '../../../../../functions/lib/slotsJackpotOdds.js';
+import {
+  JACKPOT_FULL_ODDS_BET, jackpotCellChance, GRAND_DIAMONDS,
+} from '../../../../../functions/lib/slotsJackpotOdds.js';
 
 /**
  * DIAMONDS LAND TWICE AS OFTEN DURING FREE SPINS.
@@ -183,31 +172,13 @@ export const JACKPOT_MIN_ODDS_SHARE = 0.05;
  */
 export const FREE_SPIN_JACKPOT_MULT = 2;
 
-/**
- * Per-cell diamond chance for a given bet.
- *
- * SCALED BY THE SQUARE ROOT OF THE BET, and that is a correction rather than a
- * flourish. The scaling exists so jackpot value per coin wagered is the same at
- * every stake — that is stated directly above JACKPOT_FULL_ODDS_BET, and it was
- * not true. A tier needs TWO diamonds out of fifteen cells, so its chance goes
- * as roughly p squared: scaling p in direct proportion to the bet doubled the
- * stake and QUADRUPLED the payout, and the measurement showed it. Jackpots were
- * worth 1.2% of turnover at a 25-coin bet and 46% at 500, so playing max bet
- * was not a preference, it was arbitrage.
- *
- * With p proportional to the square root, p squared is proportional to the bet
- * and the value per coin is flat — which is what the design always said it was.
- * The floor barely binds any more: root(1/500) is 0.045 against a floor of
- * 0.05, so the smallest stake keeps very nearly the odds it had.
- *
- * `oddsMult` is FREE_SPIN_JACKPOT_MULT during the bonus and 1 everywhere else;
- * the result is still a probability, so it is capped at 1.
- */
-export function jackpotCellChance(bet, oddsMult = 1) {
-  const raw = Math.sqrt(Math.min(1, Math.max(0, bet) / JACKPOT_FULL_ODDS_BET));
-  const scale = Math.max(JACKPOT_MIN_ODDS_SHARE, raw);
-  return Math.min(1, JACKPOT_CELL_CHANCE * scale * Math.max(0, oddsMult));
-}
+// jackpotCellChance (re-exported above) is SCALED BY THE SQUARE ROOT OF THE
+// BET, and that is a correction rather than a flourish: a tier needs TWO
+// diamonds out of fifteen cells, so its chance goes as roughly p squared, and
+// scaling p linearly doubled the stake and QUADRUPLED the payout — jackpots
+// were 1.2% of turnover at a 25-coin bet and 46% at 500, so max bet was not a
+// preference, it was arbitrage. With p proportional to the root, the value per
+// coin wagered is flat, which is what the design always said it was.
 
 function overlayJackpotSymbols(grid, bet, oddsMult = 1) {
   const p = jackpotCellChance(bet, oddsMult);
@@ -231,6 +202,43 @@ function spinReelsNoJackpot() {
 export function spinReels(bet = JACKPOT_FULL_ODDS_BET, oddsMult = 1) {
   const { stops, grid } = spinReelsNoJackpot();
   return { stops, grid: overlayJackpotSymbols(grid, bet, oddsMult) };
+}
+
+export function countDiamonds(grid) {
+  let n = 0;
+  for (const reel of grid) for (const sym of reel) if (sym === 'jackpot') n++;
+  return n;
+}
+
+/**
+ * The spin the LIVE machine makes: spinReels, minus the grand tier.
+ *
+ * spinReels above is the whole model of the machine and the tests measure it
+ * as such — five diamonds included. But the phone is no longer allowed to
+ * decide the pot: the rollSlotsJackpot Cloud Function draws that tier for
+ * every paid spin (at grandJackpotChance, the exact binomial of five-or-more
+ * from this overlay), pays it, and the phone paints the five diamonds
+ * afterwards with withGrandDiamonds. A grid that ALSO rolled five locally
+ * would show a pot win the server never paid, so the live spin re-rolls the
+ * one-in-eleven-million screen away. Conditioned on "fewer than five", every
+ * other outcome keeps exactly its distribution.
+ */
+export function spinReelsLive(bet = JACKPOT_FULL_ODDS_BET, oddsMult = 1) {
+  for (;;) {
+    const spun = spinReels(bet, oddsMult);
+    if (countDiamonds(spun.grid) < GRAND_DIAMONDS) return spun;
+  }
+}
+
+/** The server said the pot is won: put five diamonds on the reels — one per
+ *  reel, so the screen reads the way a natural five-diamond spin would. */
+export function withGrandDiamonds(grid) {
+  return grid.map((reel) => {
+    if (reel.includes('jackpot')) return reel;
+    const next = [...reel];
+    next[Math.floor(Math.random() * NUM_ROWS)] = 'jackpot';
+    return next;
+  });
 }
 
 export function gridForStops(stops) {
@@ -503,7 +511,7 @@ export const BOOST_TURTLE_CHANCE = 0.35;
 /** A Turtle Boost spin: each reel independently swaps one visible cell to
  *  a turtle with BOOST_TURTLE_CHANCE — "highly likely", not guaranteed. */
 export function spinReelsBoosted(bet) {
-  const { stops, grid } = spinReels(bet);
+  const { stops, grid } = spinReelsLive(bet);
   const boosted = grid.map(reel => {
     if (Math.random() >= BOOST_TURTLE_CHANCE) return reel;
     const next = [...reel];

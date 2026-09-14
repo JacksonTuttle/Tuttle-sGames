@@ -81,6 +81,11 @@ service cloud.firestore {
               'tgAt', 'tgUpgradeAt', 'tgDate', 'tgEarnedToday',
               'lootOpens', 'lootLastOpenAt',
               'slotsJackpotWonAt', 'slotsGrandAt', 'slotsMiniWins', 'slotsMinorWins', 'slotsMajorWins', 'slotsGrandWins',
+              // The stake and its draw. slotsBetAt/slotsLastBet move only
+              // through isValidSlotsBet; slotsRollAt is the Cloud Function's own
+              // stamp and no self-update clause writes it, so both stay off a
+              // fresh document.
+              'slotsBetAt', 'slotsLastBet', 'slotsRollAt',
               'inventory', 'equipped', 'lastGolfRetryDate', 'lastRacerRetryDate',
               'pendingCustomTag', 'guest',
               // -- THE PROFILE PHOTO ----
@@ -1839,12 +1844,7 @@ service cloud.firestore {
       );
     }
 
-    // The top Jackpot tier (5 diamonds) pays the LIVE shared pot, not a
-    // fixed amount, so it needs a get() to check the payout matches what
-    // was actually live - same eager-let cost note as isValidBlackjackSettlement
-    // above: its affectedKeys() guard lives in the allow clause, not here,
-    // so this get() only ever runs on an actual jackpot-shaped write.
-    // -- ONE DAY'S GROWTH, AND ONLY ONE ----
+    // -- THE POT'S DAILY GROWTH ----
     //
     // WHY THIS IS A FIXED STEP AND NO LONGER A CATCH-UP. It used to allow any
     // positive multiple of 25,000 up to the ceiling, which meant one write
@@ -1880,38 +1880,47 @@ service cloud.firestore {
             || (grown > 25000000 && request.resource.data.get('amount', 0) == 25000000));
     }
 
-    function isValidJackpotGrandWin(before, after) {
-      let pot = get(/databases/$(database)/documents/slotsJackpot/state).data;
+    // -- THE GRAND TIER IS NO LONGER A CLIENT WRITE AT ALL ----
+    //
+    // It used to be isValidJackpotGrandWin here: the client wrote itself the
+    // live pot's amount, reset the pot, and the rule bounded it to one win a
+    // day. That was the hole the 2026-09-14 sweep could not close from a rule.
+    // The pot climbs to 25,000,000 and the daily gambling ledger caps a day at
+    // 1,000,000, so the grand tier could not sit under the one bound that
+    // cannot be compounded past - and a rate bound cannot tell a forged
+    // "five diamonds" from a real one, because both are just a browser saying
+    // so. Any player who wrote the claim was paid the pot, once a day, for
+    // ever.
+    //
+    // So the browser no longer decides it. The rollSlotsJackpot Cloud Function
+    // draws the tier, pays it with the Admin SDK (which bypasses these rules),
+    // and resets the pot - and `slotsGrandWins`/`slotsGrandAt` stay on
+    // protectedUserFields with no self-update clause, so a client write of them
+    // is refused outright. See functions/lib/slotsJackpotRoll.js.
+    //
+    // -- THE STAKE THE SERVER'S DRAW IS PAID FOR ----
+    //
+    // A free draw would be a free lottery ticket at the pot. So the phone takes
+    // the spin's cost BEFORE spinning, in this clause, and the function refuses
+    // to roll unless the stamp it writes here is newer than its own last roll.
+    // `slotsLastBet` is the base bet the odds scale on, and the debit must be
+    // at LEAST that (`dCoins <= -bet`): a boost or a bought feature costs more
+    // than the bet, an ordinary spin exactly the bet, and none can claim a
+    // higher bet than the coins that actually left. It rides the daily gambling
+    // ledger like every other casino write - a stake is a loss, so it only ever
+    // pulls gambNet down.
+    function isValidSlotsBet(before, after) {
       let dCoins = after.get('coins', 100) - before.get('coins', 100);
-      let prevAt = before.get('slotsJackpotWonAt', timestamp.date(1970, 1, 1));
-      let cooledDown = request.time == after.get('slotsJackpotWonAt', timestamp.date(1970, 1, 1))
+      let bet = after.get('slotsLastBet', 0);
+      let bal = before.get('coins', 100);
+      let prevAt = before.get('slotsBetAt', timestamp.date(1970, 1, 1));
+      let cooledDown = request.time == after.get('slotsBetAt', timestamp.date(1970, 1, 1))
         && request.time > prevAt + duration.value(1, 's');
-      let dGrand = after.get('slotsGrandWins', 0) - before.get('slotsGrandWins', 0);
-      // -- ONE GRAND JACKPOT PER PLAYER PER DAY ----
-      //
-      // THE HOLE. This matched the payout against the live pot and stopped
-      // there. Nothing required the pot to be RESET and nothing marked the win
-      // as spent, so the same write on a one-second timer paid the pot's
-      // amount again every second - at the pot's FLOOR, a million a second.
-      // The clause reasoned carefully about the pot's ceiling and never once
-      // about the win being repeatable.
-      //
-      // NOT THE DAILY GAMBLING LEDGER, and this is the interesting part. That
-      // is what every other casino path uses, and putting this on it was the
-      // first fix I wrote - it fails. The cap is 1,000,000 and the pot climbs
-      // to 25,000,000, so the ledger would have refused every honest grand win
-      // above the base amount. Silently, inside a catch: the biggest prize in
-      // the game would simply stop being payable and nothing would say why.
-      //
-      // So the bound is on the RATE instead, off the server's own clock and a
-      // stamp of this tier's own. Five diamonds is the rarest outcome the
-      // machine has; winning it twice in one day is not a thing that happens,
-      // so this costs an honest player nothing and takes the attacker from a
-      // million a second to one pot a day.
-      let prevGrand = before.get('slotsGrandAt', timestamp.date(1970, 1, 1));
-      return dCoins == pot.get('amount', 1000000) && dGrand == 1 && cooledDown
-        && request.time == after.get('slotsGrandAt', timestamp.date(1970, 1, 1))
-        && !sameDayAsLastClaim(prevGrand);
+      return bet >= 1 && bet <= 500
+        && dCoins <= -bet
+        && dCoins >= -bal - 10
+        && cooledDown
+        && gambleLedgerOk(before, after, dCoins);
     }
 
     // -- MARKETPLACE ----
@@ -2136,6 +2145,11 @@ service cloud.firestore {
         // BALANCE, which is where the trouble came from.
         || (affected.hasOnly(['coins', 'slotsLastSpinAt', 'gambDay', 'gambNet'])
               && isValidGamblingRoll(before, after, 'slotsLastSpinAt', 500, 250000))
+        // The stake for one paid spin, taken before the reels turn so the
+        // grand-jackpot Cloud Function has a paid draw to roll. See
+        // isValidSlotsBet.
+        || (affected.hasOnly(['coins', 'slotsBetAt', 'slotsLastBet', 'gambDay', 'gambNet'])
+              && isValidSlotsBet(before, after))
         || (affected.hasOnly(['coins', 'inventory']) && isValidShopPurchase(before, after))
         || (affected.hasOnly(['coins', 'pendingCustomTag']) && isValidCustomTagRequest(before, after))
         || (affected.hasOnly(['equipped']) && isValidEquip(after))
@@ -2392,13 +2406,15 @@ service cloud.firestore {
              .hasOnly(['coins', 'bjBustRound', 'bjBustPaid', 'gambDay', 'gambNet'])
         && isValidBustSettlement(uid, resource.data, request.resource.data);
 
-      // Slots progressive Jackpot (5 diamonds) - same get()-gating pattern
-      // as blackjack above; Mini/Minor/Major go through isValidUsersSelfUpdate
-      // instead since they're fixed amounts needing no cross-document read.
-      allow update: if request.auth != null && request.auth.uid == uid
-        && request.resource.data.diff(resource.data).affectedKeys()
-             .hasOnly(['coins', 'slotsJackpotWonAt', 'slotsGrandWins', 'slotsGrandAt'])
-        && isValidJackpotGrandWin(resource.data, request.resource.data);
+      // The grand Slots jackpot (5 diamonds) USED TO HAVE AN allow update
+      // clause here - the client wrote itself the pot. It is drawn and paid by
+      // the rollSlotsJackpot Cloud Function now (Admin SDK, bypasses rules),
+      // because a rule cannot tell a forged five-diamond claim from a real one.
+      // slotsGrandWins/slotsGrandAt have no self-update clause, so a client
+      // write of them falls through to denied. See isValidSlotsBet above.
+      // Mini/Minor/Major stay client-paid through isValidUsersSelfUpdate -
+      // they are fixed amounts under the daily gambling ledger.
+
       // -- FRIENDS: ADD OR REMOVE YOURSELF, AND NOBODY ELSE ----
       //
       // This has to be a cross-user write - befriending somebody means writing
@@ -3711,31 +3727,24 @@ service cloud.firestore {
 
       // -- HOW THIS POT USED TO BE WORTH 25,000,000 ON DEMAND ----
       //
-      // The growth clause asked for three things: a bigger amount, no more
-      // than 25,000,000, a step that was a whole multiple of 25,000, and a
-      // `lastGrowthDate` strictly greater than the stored one. NOTHING BOUNDED
-      // THE STEP AND NOTHING TIED THE DATE TO A CLOCK. Both are fields the
-      // writer supplies, so "the date must advance" only meant "pick a bigger
-      // string" - and 1,000,000 -> 25,000,000 is a single legal step.
-      //
-      // From a browser console that was: write the pot to its ceiling, then
-      // write your own doc with +25,000,000 coins and slotsGrandWins + 1,
-      // which isValidJackpotGrandWin allows because the payout genuinely does
-      // match the live pot. The same batch resets the pot to base. The win is
-      // rate-limited to one a second. Twenty-five million a second.
+      // The growth clause asked only for a bigger amount up to 25,000,000, a
+      // step that was a multiple of 25,000, and a `lastGrowthDate` lexically
+      // greater than the stored one - all fields the writer supplies. So one
+      // write took the pot from base to its ceiling, and the client grand-win
+      // clause then paid it out honestly, because the pot really was that big.
+      // Rate-limited to one a second: twenty-five million a second.
       //
       // THE FIX IS TO TAKE THE CLOCK AWAY FROM THE WRITER. `lastGrowthDate`
-      // must now be today's date as the SERVER sees it (see isTodayish), and
-      // it must still strictly advance - so the pot moves at most once per
-      // day no matter how many writes are thrown at it. With that in place
-      // the step no longer needs to be a catch-up at all, so it is now exactly
-      // one day's growth: see isValidJackpotGrowth.
+      // must now be today's date as the SERVER sees it (isTodayish) and still
+      // strictly advance, so the pot moves at most once a day however many
+      // writes arrive - which also stopped a '9999-99-99' stamp freezing its
+      // growth for ever. The step is then simply one day's growth, no catch-up
+      // left to forge: see isValidJackpotGrowth.
       //
-      // A SEPARATE THING THE DATE PIN FIXES. The reset branch never checked
-      // `lastGrowthDate` either, so anyone could reset the pot to base with a
-      // stamp of '9999-99-99' and freeze its growth for ever - no real date
-      // would ever be greater. Vandalism rather than theft, but permanent, and
-      // nothing in the app could have undone it without an admin.
+      // THE POST-WIN RESET IS NO LONGER A CLIENT WRITE EITHER. The grand tier
+      // is the Cloud Function's now, and it resets the pot with the Admin SDK
+      // in the same transaction as the payout, so the only client reset left is
+      // the below-base LIFT that pulls a pot under a raised base up to it.
 
       // Seeds the doc at the base amount the very first time anyone opens
       // Slots after this feature ships.
@@ -3752,16 +3761,14 @@ service cloud.firestore {
         && (
           isValidJackpotGrowth()
           ||
-          // Reset to the base ONLY IN THE SAME BATCH AS A WIN. Anyone signed in
-          // could flatten a 25,000,000 pot on its own before (found by the
-          // sweep). settleSlotsJackpotWin writes the winner's own stamp and
-          // this reset together, so getAfter sees the stamp at request.time;
-          // a lone reset sees nothing. The lift from below the base, used
-          // when the base itself is raised, stays open - it only ever adds.
+          // The below-base LIFT, and nothing else. A pot sitting under a raised
+          // base is pulled straight up to it by the first player to open Slots
+          // (growSlotsJackpotIfNeeded). The post-win reset that used to share
+          // this branch is the Cloud Function's now - it resets with the Admin
+          // SDK, so no client needs to. A lift only ever ADDS, so there is
+          // nothing to exploit in leaving it open.
           (request.resource.data.get('amount', 0) == 1000000
-           && (resource.data.get('amount', 0) < 1000000
-               || getAfter(/databases/$(database)/documents/users/$(request.auth.uid))
-                    .data.get('slotsJackpotWonAt', timestamp.date(1970, 1, 1)) == request.time))
+           && resource.data.get('amount', 0) < 1000000)
         );
 
       allow write: if isAdminEmail();

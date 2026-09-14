@@ -1,5 +1,5 @@
 /**
- * index.js — the only server this app has, and it does exactly two things.
+ * index.js — the only server this app has, and it does very few things.
  *
  * ── WHY THERE IS A SERVER AT ALL, IN A PROJECT WHOSE POINT IS NOT HAVING ONE ─
  *
@@ -20,10 +20,13 @@
  *
  * ── WHAT IT DOES NOT DO ─────────────────────────────────────────────────────
  *
- * Nothing else. No game logic moves here, no coins, no scores. The rest of the
- * app still talks straight to Firestore with the rules as its only backend, and
- * that stays true: this is a mail relay with a memory, not the beginning of a
- * server tier.
+ * Almost nothing else. The rest of the app still talks straight to Firestore
+ * with the rules as its only backend, and that stays true. The two exceptions
+ * are both things a rule provably cannot do: judge a profile photo
+ * (setProfilePhoto), and decide a prize that is too big for the daily gambling
+ * ledger to bound — the grand slots jackpot (rollSlotsJackpot, at the bottom).
+ * Neither is the beginning of a server tier; each is one decision that had to
+ * be taken away from the browser.
  *
  * ── SETUP THIS NEEDS, WHICH IS NOT IN THE REPO ──────────────────────────────
  *
@@ -40,7 +43,8 @@ import { onCall, HttpsError } from 'firebase-functions/v2/https';
 import { defineSecret } from 'firebase-functions/params';
 import { initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
-import { getFirestore } from 'firebase-admin/firestore';
+import { getFirestore, FieldValue } from 'firebase-admin/firestore';
+import { randomInt } from 'node:crypto';
 import nodemailer from 'nodemailer';
 import { ImageAnnotatorClient } from '@google-cloud/vision';
 
@@ -51,6 +55,7 @@ import {
 import {
   parseDataUrl, verdictFor as photoVerdictFor,
 } from './lib/photoCheck.js';
+import { planRoll, isAdminEmail, JACKPOT_BASE } from './lib/slotsJackpotRoll.js';
 
 const SMTP_HOST = defineSecret('SMTP_HOST');
 const SMTP_USER = defineSecret('SMTP_USER');
@@ -280,5 +285,98 @@ export const setProfilePhoto = onCall(
     await getFirestore().collection('users').doc(uid)
       .set({ photoURL: request.data.photoURL }, { merge: true });
     return { ok: true };
+  },
+);
+
+// ── THE GRAND SLOTS JACKPOT ─────────────────────────────────────────────────
+
+/**
+ * Draw the grand jackpot for the signed-in player's most recent PAID spin.
+ *
+ * ── WHY THIS IS A FUNCTION AND NOT A FIRESTORE WRITE ────────────────────────
+ *
+ * Every other casino payout is bounded by the daily gambling ledger in
+ * firestore.rules: a browser may pay itself, but never more than 1,000,000 a
+ * day. The grand tier pays a pot that climbs to 25,000,000, so it could not
+ * sit under that ledger and was bounded by a rate instead — one a day. Which
+ * meant: any player who wrote "five diamonds, pay me the pot" was paid the
+ * pot, once a day, every day, and the rule had no way to tell a fake from a
+ * real one. The security sweep of 2026-09-14 left exactly that finding open.
+ *
+ * So the client no longer decides it. This draws the tier with a cryptographic
+ * uniform against the same binomial the reels would have produced, pays it
+ * with the Admin SDK (which bypasses the rules — the rules refuse the client
+ * that write entirely now), resets the shared pot in the same transaction, and
+ * writes the coin-log line the tracker expects. The phone gets back whether
+ * it hit and animates five diamonds if so.
+ *
+ * ── WHAT STOPS A SCRIPT ROLLING FOR FREE ────────────────────────────────────
+ *
+ * The stake. See planRoll in lib/slotsJackpotRoll.js: the phone writes the
+ * bet BEFORE spinning (`slotsBetAt` at server time, `slotsLastBet`, coins
+ * down by at least the bet — all in one rule-validated write), and this
+ * refuses unless that stamp is newer than its own `slotsRollAt`. One paid
+ * stake, one draw.
+ *
+ * `force: true` is the admin's 5-diamond test button. It pays the real pot to
+ * the admin, who can grant coins anyway, and it is the one way to prove the
+ * whole path — function, transaction, pot reset, celebration — from a phone.
+ */
+export const rollSlotsJackpot = onCall(
+  { region: REGION },
+  async (request) => {
+    const uid = request.auth?.uid;
+    if (!uid) throw new HttpsError('unauthenticated', 'Sign in first.');
+
+    const force = request.data?.force === true;
+    if (force && !isAdminEmail(request.auth.token)) {
+      throw new HttpsError('permission-denied', 'Only an admin can force a jackpot.');
+    }
+
+    const db = getFirestore();
+    const userRef = db.collection('users').doc(uid);
+    const potRef = db.collection('slotsJackpot').doc('state');
+
+    // randomInt rather than Math.random for the same reason the email codes
+    // use it: a predictable generator on a prize this size is an invitation.
+    const rand = () => randomInt(0, 2 ** 48) / 2 ** 48;
+
+    return db.runTransaction(async (tx) => {
+      const [userSnap, potSnap] = await Promise.all([tx.get(userRef), tx.get(potRef)]);
+      const user = userSnap.exists ? userSnap.data() : null;
+      const pot = potSnap.exists ? potSnap.data() : null;
+      const plan = planRoll({ user, pot, nowMs: Date.now(), rand, force });
+      if (!plan.ok) {
+        throw new HttpsError('failed-precondition', plan.message, { reason: plan.reason });
+      }
+
+      // Written on a miss as well as a hit: this is what marks the stake as
+      // rolled, so the same paid spin cannot be drawn for twice.
+      const update = { slotsRollAt: FieldValue.serverTimestamp() };
+      if (plan.grand) {
+        Object.assign(update, {
+          coins: FieldValue.increment(plan.amount),
+          slotsGrandWins: FieldValue.increment(1),
+          slotsGrandAt: FieldValue.serverTimestamp(),
+        });
+        // The pot goes back to its base in the same transaction as the payout,
+        // so two winners in the same second cannot both be paid the full pot.
+        tx.set(potRef, { amount: JACKPOT_BASE, lastGrowthDate: plan.potDate });
+        // The same line logCoins() on the phone would have written, so the
+        // Coin Tracker's audit sees the movement. 'jackpot' is the off-ledger
+        // source: the grand tier never touched gambNet and still does not.
+        tx.set(db.collection('coinLog').doc(), {
+          uid,
+          name: String(user.displayName || 'Someone').slice(0, 40),
+          source: 'jackpot',
+          amount: plan.amount,
+          stake: 0,
+          detail: force ? 'Grand jackpot (admin test)' : 'Grand jackpot',
+          at: FieldValue.serverTimestamp(),
+        });
+      }
+      tx.update(userRef, update);
+      return { grand: plan.grand, amount: plan.amount, bet: plan.bet };
+    });
   },
 );

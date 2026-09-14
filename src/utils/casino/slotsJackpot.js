@@ -5,12 +5,30 @@
  * pattern used for daily placement settlements — no Cloud Function needed.
  *
  * Mini/Minor/Major are flat, fixed amounts (see JACKPOT_TIER_AMOUNTS in
- * gameLogic.js) settled straight onto the winner's coins. The top Jackpot
- * tier pays the LIVE pot amount and resets it back to the base, both in the
- * same batched write — see settleSlotsJackpotWin below.
+ * gameLogic.js) settled straight onto the winner's coins by this phone, under
+ * the daily gambling ledger — see settleSlotsJackpotWin below.
+ *
+ * ── THE GRAND TIER IS THE SERVER'S, NOT THIS PHONE'S ────────────────────────
+ *
+ * It used to be settled here too: the phone saw five diamonds, fetched the
+ * pot, and wrote itself the pot's amount with the pot reset in the same batch.
+ * The rule matched the payout against the live pot and bounded it to one a
+ * day — which is to say that any player who WROTE "five diamonds" was paid
+ * the pot once a day, and the rule could not tell that write from a real one,
+ * because both are a browser saying so. The security sweep of 2026-09-14
+ * left exactly that finding open, and the daily gambling ledger cannot close
+ * it: the pot climbs to 25,000,000 and the ledger caps a day at 1,000,000.
+ *
+ * So the grand tier is drawn by the rollSlotsJackpot Cloud Function, once
+ * per PAID spin (placeSlotsBet takes the stake first; the function refuses a
+ * roll with no fresh stake). It pays with the Admin SDK, resets the pot in the
+ * same transaction, and tells this phone whether it hit. The rules no longer
+ * accept a grand win or a pot reset from a client at all. rollSlotsJackpot()
+ * below is the call; SlotsGame paints the five diamonds on a hit.
  */
 import { doc, getDoc, setDoc, updateDoc, writeBatch, increment, serverTimestamp, onSnapshot } from 'firebase/firestore';
-import { db } from '../../firebase';
+import { getFunctions, httpsCallable } from 'firebase/functions';
+import { app, db } from '../../firebase';
 import { todayDateStr } from '../golf/dailyGolf';
 import { logCoins } from '../economy/coinLog';
 import { gambDayNumber } from '../economy/gamblingLedger';
@@ -39,7 +57,42 @@ export const JACKPOT_RETRY_MS = 1400;
 const JACKPOT_DOC = () => doc(db, 'slotsJackpot', 'state');
 
 // Per-win-tier stat field on users/{uid} — bumped by settleSlotsJackpotWin.
-const TIER_STAT_FIELD = { mini: 'slotsMiniWins', minor: 'slotsMinorWins', major: 'slotsMajorWins', jackpot: 'slotsGrandWins' };
+// The grand tier's counter (slotsGrandWins) is written by the server only.
+const TIER_STAT_FIELD = { mini: 'slotsMiniWins', minor: 'slotsMinorWins', major: 'slotsMajorWins' };
+
+/** The functions live in one region; getFunctions() would otherwise guess. */
+const REGION = 'us-central1';
+
+/**
+ * Ask the server to draw the grand jackpot for the spin whose stake was just
+ * placed. Resolves to `{ tier: 'jackpot', amount }` on a hit and null on a
+ * miss — and null on ANY failure, because this is called from a spin that is
+ * already turning and a rejection here would be an unhandled one.
+ *
+ * A failure is not silent, though. A stake that was paid and never rolled is
+ * a chance at the pot the player bought and did not get, so it is reported
+ * under its own label; errorLog's flood guard (one per fingerprint per ten
+ * minutes) keeps a dead function from filing a fault per spin. The one thing
+ * NOT reported is 'failed-precondition' with reason 'no-stake': that is the
+ * server saying the stake write never landed, which placeSlotsBet has already
+ * reported as a refused stake.
+ *
+ * `force` is the admin's 5-diamond test button; the server checks the email.
+ */
+export async function rollSlotsJackpot({ force = false } = {}) {
+  try {
+    const call = httpsCallable(getFunctions(app, REGION), 'rollSlotsJackpot');
+    const res = await call(force ? { force: true } : {});
+    const data = res?.data;
+    if (data?.grand && data.amount > 0) return { tier: 'jackpot', amount: data.amount };
+    return null;
+  } catch (e) {
+    if (e?.details?.reason !== 'no-stake') {
+      logClientError({ error: e, where: 'slots-roll' });
+    }
+    return null;
+  }
+}
 
 /** Live subscription to the current pot amount (defaults to the base if the
  *  doc hasn't been seeded yet — growSlotsJackpotIfNeeded() creates it). */
@@ -118,13 +171,18 @@ export async function growSlotsJackpotIfNeeded() {
   } catch { /* best-effort — next player to open Slots will catch it up */ }
 }
 
-/** Settles a Mini/Minor/Major/Jackpot win: credits the coins, stamps the
- *  rate-limit timestamp, bumps that tier's win counter — and for a Jackpot
- *  win specifically, resets the shared pot back to the base in the same
- *  batch. `amount` must be the exact value resolveJackpotTier() returned
- *  (the live pot amount for 'jackpot', the flat tier amount otherwise). */
+/** Settles a Mini/Minor/Major win: credits the coins, stamps the rate-limit
+ *  timestamp, bumps that tier's win counter, all under the daily gambling
+ *  ledger. `amount` must be the exact value resolveJackpotTier() returned.
+ *
+ *  THE GRAND TIER IS REFUSED HERE ON PURPOSE. It is paid by the server (see
+ *  the header); a client write of it is exactly the hole that was closed, and
+ *  the rules deny it, so a call for 'jackpot' writes nothing rather than
+ *  filing a refused-payout fault for a payout that was never this phone's to
+ *  make. */
 export async function settleSlotsJackpotWin(uid, tier, amount) {
   if (!uid || !tier || !amount) return;
+  if (!TIER_STAT_FIELD[tier]) return;
 
   // ── BUILT FRESH EACH ATTEMPT, INCLUDING THE LEDGER READ ──────────────────
   //
@@ -153,12 +211,8 @@ export async function settleSlotsJackpotWin(uid, tier, amount) {
     const today = gambDayNumber();
     let sameDay = false;
     try {
-      // The grand tier is off the ledger entirely (see the jackpot branch
-      // below), so it has nothing to read and skips the round-trip.
-      if (tier !== 'jackpot') {
-        const snap = await getDoc(doc(db, 'users', uid));
-        sameDay = snap.exists() && snap.data().gambDay === today;
-      }
+      const snap = await getDoc(doc(db, 'users', uid));
+      sameDay = snap.exists() && snap.data().gambDay === today;
     } catch { /* unread — treat as a fresh day and write the net absolutely */ }
 
     const batch = writeBatch(db);
@@ -166,9 +220,6 @@ export async function settleSlotsJackpotWin(uid, tier, amount) {
       coins: increment(amount),
       slotsJackpotWonAt: serverTimestamp(),
       [TIER_STAT_FIELD[tier]]: increment(1),
-      // Mini/Minor/Major only — see the jackpot branch below for why the grand
-      // tier is bounded by a rate instead.
-      //
       // ── increment(), NOT priorNet + amount ────────────────────────────────
       //
       // THE FAULT THIS COMES FROM. SlotsGame fires settleSlotsSpin() and this
@@ -186,21 +237,9 @@ export async function settleSlotsJackpotWin(uid, tier, amount) {
       // An increment is order-independent: the server adds it to whatever is
       // stored at the moment the write lands, so the two settlements commute
       // and neither has to know about the other.
-      ...(tier === 'jackpot' ? {} : {
-        gambDay: today,
-        gambNet: sameDay ? increment(amount) : amount,
-      }),
+      gambDay: today,
+      gambNet: sameDay ? increment(amount) : amount,
     });
-    if (tier === 'jackpot') {
-      // THE GRAND TIER'S OWN SERVER STAMP, and its own bound: one a day. It is
-      // not on the gambling ledger like the other three, because the pot reaches
-      // 25,000,000 and that ledger caps a day at 1,000,000 — it would have
-      // refused every honest grand win above the base, silently. Five diamonds
-      // twice in a day is not a thing that happens, so the rate bound costs
-      // nothing and is the only one that fits a prize this size.
-      batch.update(doc(db, 'users', uid), { slotsGrandAt: serverTimestamp() });
-      batch.set(JACKPOT_DOC(), { amount: JACKPOT_BASE, lastGrowthDate: todayDateStr() });
-    }
     return batch.commit();
   };
 
@@ -234,14 +273,11 @@ export async function settleSlotsJackpotWin(uid, tier, amount) {
     }
   }
   // Its own source rather than folded into Slots, because the STAKE is
-  // different — a jackpot is won off a spin that was already logged. It DOES
-  // move the daily gambling ledger now, so 'jackpot' is on LEDGER_SOURCES.
-  // The grand tier is off the daily gambling ledger and the other three are on
-  // it, so they cannot share a source: reconcile() compares the ledger against
-  // the lines, and one source covering both halves would flag every grand
-  // winner as a discrepancy. See COIN_SOURCES.
-  logCoins({
-    uid, source: tier === 'jackpot' ? 'jackpot' : 'jackpotTier',
-    amount, detail: `${tier} jackpot`,
-  });
+  // different — a tier is won off a spin that was already logged. It moves the
+  // daily gambling ledger, so 'jackpotTier' is on LEDGER_SOURCES; the grand
+  // tier's line is written by the server under 'jackpot', which is off it —
+  // reconcile() compares the ledger against the lines, and one source covering
+  // both halves would flag every grand winner as a discrepancy. See
+  // COIN_SOURCES.
+  logCoins({ uid, source: 'jackpotTier', amount, detail: `${tier} jackpot` });
 }

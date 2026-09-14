@@ -1,0 +1,109 @@
+/**
+ * slotsJackpotRoll.js — what one grand-jackpot roll decides, with no Firestore
+ * in it so it can be tested to the digit.
+ *
+ * ── WHY THE POT IS DRAWN HERE AND NOT ON THE PHONE ──────────────────────────
+ *
+ * Every spin of Tuttle Slot Time is rolled by the browser, and the rules bound
+ * what a browser may then pay itself: the daily gambling ledger caps a day's
+ * casino gain at 1,000,000, which covers line wins, the pick-em, the free
+ * spins and the Mini/Minor/Major tiers. The GRAND tier could not live under
+ * that ledger, because the pot climbs to 25,000,000 and the ledger would have
+ * refused every honest win above the base — so it was bounded by a RATE, one a
+ * day, and that is the hole the security sweep left open: a player who fakes
+ * the five diamonds is paid the whole pot, once a day, every day, and the
+ * rules cannot tell the fake from the real thing because both are a client
+ * saying "I saw five diamonds".
+ *
+ * The only fix is for the client to stop being the one who says it. The
+ * function draws the grand tier itself, pays it with the Admin SDK, and the
+ * rules no longer let a client write a grand win at all (isValidJackpotGrandWin
+ * and the pot's reset branch are gone). The phone's five-diamond screen is now
+ * the CELEBRATION of a server decision, not the evidence for it.
+ *
+ * ── A ROLL COSTS A BET, AND THIS IS HOW ─────────────────────────────────────
+ *
+ * A free draw would be a free lottery ticket: a script calling this in a loop
+ * gets max-bet odds at the pot without ever spinning. So the phone takes the
+ * stake BEFORE the reels turn, in a write firestore.rules validates
+ * (isValidSlotsBet): `coins` down by at least `slotsLastBet`, `slotsBetAt`
+ * stamped with the server's clock. The roll then requires that stamp to be
+ * newer than the function's own `slotsRollAt`, which it writes on every roll,
+ * hit or miss. One paid stake, one draw, at the odds of the bet that was
+ * actually paid — the bet cannot be claimed higher than it was paid, because
+ * the same rule ties the two together in the same write.
+ *
+ * `force` is the admin's test button. It skips the stake gate and pays the
+ * real pot; the caller's email is checked in index.js against ADMIN_EMAILS.
+ */
+
+import { grandJackpotChance, JACKPOT_FULL_ODDS_BET } from './slotsJackpotOdds.js';
+
+/** Mirrors JACKPOT_BASE in src/utils/casino/slotsJackpot.js — pinned by
+ *  slotsJackpotRoll.test.js so the two cannot drift. */
+export const JACKPOT_BASE = 1000000;
+
+/** Mirrors ADMIN_EMAILS in src/utils/social/admin.js and isAdminEmail() in
+ *  firestore.rules — also pinned by the test. */
+export const ADMIN_EMAILS = ['jacksontuttlemail@gmail.com'];
+
+/** The app's day, the way the phone writes `lastGrowthDate`
+ *  (dayKey.js: 'en-CA' in America/Chicago is already YYYY-MM-DD). */
+export function appDayStr(nowMs) {
+  return new Date(nowMs).toLocaleDateString('en-CA', { timeZone: 'America/Chicago' });
+}
+
+/** A Firestore Timestamp, a Date, a number of millis, or nothing -> millis. */
+export function toMillis(v) {
+  if (!v) return 0;
+  if (typeof v === 'number') return v;
+  if (typeof v.toMillis === 'function') return v.toMillis();
+  if (v instanceof Date) return v.getTime();
+  return 0;
+}
+
+export function isAdminEmail(token) {
+  return !!token && token.email_verified === true && ADMIN_EMAILS.includes(token.email);
+}
+
+/**
+ * Decide one roll.
+ *
+ * @param {object|null} user  users/{uid} as stored
+ * @param {object|null} pot   slotsJackpot/state as stored
+ * @param {number} nowMs
+ * @param {() => number} rand uniform in [0, 1) — a CRYPTOGRAPHIC source in
+ *                             production (index.js), seeded in tests
+ * @param {boolean} force     admin test path: no stake needed
+ * @returns {{ok:false, reason:string, message:string}
+ *        | {ok:true, grand:boolean, amount:number, bet:number, potDate:string}}
+ */
+export function planRoll({ user, pot, nowMs, rand, force = false }) {
+  if (!user) return { ok: false, reason: 'no-user', message: 'No player document.' };
+
+  let bet;
+  if (force) {
+    bet = JACKPOT_FULL_ODDS_BET;
+  } else {
+    // THE GATE. A stake newer than the last roll, or there is nothing to
+    // draw for. Both stamps are server-written, so neither can be pushed
+    // forward or back by the caller.
+    const betAt = toMillis(user.slotsBetAt);
+    const rolledAt = toMillis(user.slotsRollAt);
+    if (!betAt || betAt <= rolledAt) {
+      return { ok: false, reason: 'no-stake', message: 'No unrolled spin — place a bet first.' };
+    }
+    bet = user.slotsLastBet;
+    if (!Number.isInteger(bet) || bet < 1 || bet > JACKPOT_FULL_ODDS_BET) {
+      return { ok: false, reason: 'bad-bet', message: 'The stake is not a bet this machine takes.' };
+    }
+  }
+
+  const chance = force ? 1 : grandJackpotChance(bet);
+  const grand = rand() < chance;
+  // The pot as it stands, never below the base: growSlotsJackpotIfNeeded lifts
+  // a below-base pot the moment somebody opens Slots, and a winner must never
+  // be paid less than the sign promised because that lift had not landed yet.
+  const amount = grand ? Math.max(JACKPOT_BASE, Number(pot?.amount) || 0) : 0;
+  return { ok: true, grand, amount, bet, potDate: appDayStr(nowMs) };
+}

@@ -174,14 +174,14 @@ describe('nothing racing', () => {
 });
 
 describe('the grand tier', () => {
-  it('does not read the ledger it is not on', async () => {
-    // It is bounded by slotsGrandAt (one a day), not by gambNet — the pot
-    // reaches 25,000,000 and the ledger caps a day at 1,000,000. So the
-    // round-trip that exists only to shape the ledger write is pure latency
-    // in front of the biggest prize in the game.
+  it('IS NOT THIS FUNCTION\'S TO SETTLE ANY MORE', async () => {
+    // The grand tier is drawn and paid by the rollSlotsJackpot Cloud Function
+    // now — a client write of it is exactly the hole the sweep closed. So
+    // settleSlotsJackpotWin refuses 'jackpot' outright: nothing read, nothing
+    // written, nothing logged. It handles only the fixed Mini/Minor/Major.
     await settleSlotsJackpotWin('u1', 'jackpot', 2500000);
-    expect(h.reads).toBe(0);
-    expect(h.server.gambNet, 'the grand tier moved the daily gambling ledger').toBe(0);
-    expect(h.coinLines).toHaveLength(1);
+    expect(h.reads, 'it touched Firestore for a tier it no longer pays').toBe(0);
+    expect(h.server.gambNet).toBe(0);
+    expect(h.coinLines, 'it logged a grand win it did not pay').toHaveLength(0);
   });
 });

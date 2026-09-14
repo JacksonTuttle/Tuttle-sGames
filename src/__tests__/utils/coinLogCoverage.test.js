@@ -260,10 +260,33 @@ describe('every logged source is one the tracker knows', () => {
     }
   });
 
+  // Sources written by a Cloud Function with the Admin SDK, not by a logCoins()
+  // call anywhere in src/. The scan below only walks src/, so these would look
+  // "described but never logged" — they are logged, from functions/, which the
+  // browser has no access to. Each names the function that writes it.
+  const SERVER_SOURCES = {
+    // The grand slots jackpot is drawn and paid by rollSlotsJackpot (see
+    // functions/index.js); it writes the coinLog line itself under 'jackpot'.
+    // A client 'jackpot' write is exactly the hole the 2026-09-14 sweep closed.
+    jackpot: 'functions/index.js::rollSlotsJackpot',
+  };
+
+  it('names each server-written source with the function that writes it', () => {
+    // So a source cannot hide here forever: if functions/ stops writing one,
+    // this points at where to look. Read from functions/index.js as text.
+    const fns = fs.readFileSync('functions/index.js', 'utf8');
+    for (const [source, where] of Object.entries(SERVER_SOURCES)) {
+      expect(fns, `${source} is claimed server-written by ${where}, but functions/index.js never writes it`)
+        .toContain(`source: '${source}'`);
+    }
+  });
+
   it('describes nothing it never uses, so the list stays honest', () => {
     // A source described but never logged is a row that can never appear —
-    // which reads on screen as "we track that" when nothing does.
-    const unused = Object.keys(COIN_SOURCES).filter(s => !used.has(s));
+    // which reads on screen as "we track that" when nothing does. Server
+    // sources count as used: they are logged, just not from the browser.
+    const unused = Object.keys(COIN_SOURCES)
+      .filter(s => !used.has(s) && !SERVER_SOURCES[s]);
     expect(unused, `described but never logged: ${unused.join(', ')}`).toEqual([]);
   });
 });

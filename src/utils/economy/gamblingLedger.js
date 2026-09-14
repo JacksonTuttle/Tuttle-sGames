@@ -76,12 +76,13 @@ export function gambDayNumber(now = new Date()) {
  * which from the machine looks exactly like the payout being broken.
  */
 function reportRefusedSettlement(atField, delta, priorNet, error) {
-  // 'slotsLastSpinAt' -> 'slots', 'crapsLastRollAt' -> 'craps'. The field is
-  // the only thing here that knows which game asked.
-  const game = String(atField).replace(/Last.*$/, '');
+  // 'slotsLastSpinAt' -> 'slots', 'crapsLastRollAt' -> 'craps', and the slots
+  // stake's own stamp 'slotsBetAt' -> 'slots'. The field is the only thing
+  // here that knows which game asked.
+  const game = String(atField).replace(/(Last|Bet).*$/, '');
   const capped = priorNet !== null && priorNet + delta > DAILY_GAMBLING_CAP;
   logClientError({
-    error: new Error(`${game} payout refused`
+    error: new Error(`${game} ${delta < 0 ? 'stake' : 'payout'} refused`
       + (capped ? ' (daily gambling ledger at its cap)' : '')
       + `: ${error?.message || error}`),
     where: 'casino-payout',
@@ -103,8 +104,13 @@ function reportRefusedSettlement(atField, delta, priorNet, error) {
  * rather than leaving them to notice. It never throws: these are called from
  * click handlers and animation callbacks that do not await, and an unguarded
  * rejection on a payout path is how the jackpot used to go missing.
+ *
+ * `extra` rides along in the same write. The one user is the slots stake,
+ * which carries `slotsLastBet` beside its debit so the rule can tie the bet
+ * the server will roll at to the coins that actually left — see
+ * placeSlotsBet in casino/slots.js.
  */
-export async function settleGamblingRound(uid, delta, atField) {
+export async function settleGamblingRound(uid, delta, atField, extra = {}) {
   if (!uid || !delta) return true;   // nothing to move is not a failure
   const ref = doc(db, 'users', uid);
   // What the last read saw of today's net, kept for the report. A refusal is
@@ -123,6 +129,7 @@ export async function settleGamblingRound(uid, delta, atField) {
       priorNet = sameDay ? (data.gambNet || 0) : 0;
     } catch { /* unread — treat as a fresh day and write the net absolutely */ }
     await updateDoc(ref, {
+      ...extra,
       coins: increment(delta),
       [atField]: serverTimestamp(),
       gambDay: today,
