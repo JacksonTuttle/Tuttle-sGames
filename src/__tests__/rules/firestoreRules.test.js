@@ -3480,7 +3480,15 @@ describe('the hunt', () => {
       })).toBe('allowed');
     });
 
-    it('counts the day up, and refuses a second claim that would pass the cap', async () => {
+    // Seeds a claim 200 seconds in the past and expects the rule to count it
+    // as TODAY. In the first 200 seconds after midnight UTC that seed lands
+    // on yesterday, sameDayAsLastClaim says no, and the "allowed" half is
+    // refused - which is how the rules deploy went red at 00:03:38 UTC on a
+    // commit the suite had passed an hour earlier. Skipped in that window
+    // rather than seeded closer, because the claim also needs real seconds
+    // behind it for the rate bound.
+    const secondsSinceUtcMidnight = (Date.now() % 86400000) / 1000;
+    it.skipIf(secondsSinceUtcMidnight < 240)('counts the day up, and refuses a second claim that would pass the cap', async () => {
       // Both halves are placed against the rule's own ceiling: just under it,
       // then a step over.
       const almost = TIGER_DAILY - 1000;
