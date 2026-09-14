@@ -12,6 +12,7 @@ import { joinRoomByCode } from '../utils/social/joinRoom';
 import { GAME_INFO } from '../utils/gameInfo';
 import { useGameInvites } from '../hooks/useGameInvites';
 import { dmThreadId, listenDMThreads } from '../utils/social/dms';
+import { useBlockedUids } from '../utils/social/blocks';
 import {
   fetchOrCreateFriendCode, findUidByFriendCode, sendFriendRequest, cancelFriendRequest,
   respondToFriendRequest, removeFriend, listenIncomingRequests, listenOutgoingRequests,
@@ -40,7 +41,13 @@ export default function FriendsPage() {
 
   const [friendUids, setFriendUids] = useState([]);
   const [friends, setFriends] = useState([]);
-  const [incoming, setIncoming] = useState([]);
+  const [rawIncoming, setIncoming] = useState([]);
+  // A request already in the inbox from somebody blocked since is hidden;
+  // the rules stop a new one being created at all. Filtered here, through
+  // the live block set, so blocking from the report sheet empties the row at
+  // once rather than on the next snapshot.
+  const blocked = useBlockedUids();
+  const incoming = useMemo(() => rawIncoming.filter(r => !blocked.has(r.fromUid)), [rawIncoming, blocked]);
   const [outgoing, setOutgoing] = useState([]);
   const invites = useGameInvites(myUid);
 

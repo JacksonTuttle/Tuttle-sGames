@@ -1,12 +1,24 @@
-import { useCallback, useState, useSyncExternalStore } from 'react';
+import { lazy, Suspense, useCallback, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
-import { auth } from '../firebase';
-import { reportPhoto, MAX_REASON } from '../utils/social/photoReports';
-import { reportTarget, closeReport, watchReportPrompt } from '../utils/social/reportPrompt';
+import { reportTarget, watchReportPrompt } from '../utils/social/reportPrompt';
 import './ReportPhotoSheet.css';
 
+// The sheet's JSX, the report kinds and the block store, none of which belong
+// in the first load — see ReportSheetBody.
+const ReportSheetBody = lazy(() => import('./ReportSheetBody'));
+
 /**
- * ReportPhotoSheet — mounted once, beside GlobalDMToast, for the whole app.
+ * ReportPhotoSheet — the host for "report or block this player", mounted once
+ * beside GlobalDMToast for the whole app.
+ *
+ * The file keeps its name because every avatar in the app reaches it through
+ * reportPrompt.js and the mount in App.jsx; what changed is the question. It
+ * asked "report this photo?" because the photo was the one thing a stranger
+ * could put in front of a child. With the site about to be advertised, a name
+ * and a sentence in chat are the other two, and the answer a player most needs
+ * is not a report at all — it is to never hear from that person again, which
+ * is the Block button in ReportSheetBody, and it works without an admin being
+ * awake.
  *
  * ── WHY ONE HOST AND NOT A CONTROL ON EACH AVATAR ───────────────────────────
  *
@@ -16,97 +28,22 @@ import './ReportPhotoSheet.css';
  * twenty ways for the wrong one to open. So the avatar asks (reportPrompt.js)
  * and this answers.
  *
- * ── IT DOES NOT SAY WHETHER YOU ALREADY REPORTED THEM ───────────────────────
- *
- * The rules make reports admin-read-only, so this genuinely cannot tell — and
- * that is the right way round. A reporter being able to check on their report
- * is a step from there to the reported person finding out who complained, and
- * a report button that identifies you is one that stops being used by exactly
- * the people it is for.
+ * The stylesheet is imported HERE, not in the body: it has to be in the CSS
+ * every screen loads (see the note at the top of it), and a lazy chunk's CSS
+ * arrives with the chunk.
  */
 export default function ReportPhotoSheet() {
   const subscribe = useCallback((cb) => watchReportPrompt(cb), []);
   const target = useSyncExternalStore(subscribe, reportTarget, reportTarget);
-
-  const [reason, setReason] = useState('');
-  const [state, setState] = useState('idle');   // idle | sending | sent | error
-
   if (!target) return null;
-
-  const dismiss = () => {
-    closeReport();
-    setReason('');
-    setState('idle');
-  };
-
-  const send = async () => {
-    setState('sending');
-    try {
-      await reportPhoto({
-        reporterUid: auth.currentUser?.uid,
-        targetUid: target.uid,
-        targetName: target.name,
-        reason: reason.trim(),
-      });
-      setState('sent');
-    } catch {
-      setState('error');
-    }
-  };
-
+  // THE PORTAL STAYS HERE, in the entry. When it moved into the lazy body,
+  // nothing in the entry chunk imported react-dom any more, so Rollup gave
+  // its CommonJS wrapper a chunk of its own, shared by the two lazy screens
+  // that use it - named "index-*.js", which is the pattern perf-budget.mjs
+  // uses to find the ONE entry chunk. The budget check failed on "found 2".
   return createPortal((
-    <div className="report-sheet-overlay" onClick={dismiss}>
-      <div className="report-sheet" onClick={e => e.stopPropagation()}>
-        {state === 'sent' ? (
-          <>
-            <h3 className="report-sheet-title">Thanks for telling us</h3>
-            <p className="report-sheet-body">
-              An admin will look at {target.name}&apos;s photo. You do not need to do
-              anything else, and they are not told who reported them.
-            </p>
-            <button className="golf-btn primary" style={{ width: '100%' }} onClick={dismiss}>
-              Done
-            </button>
-          </>
-        ) : (
-          <>
-            <h3 className="report-sheet-title">Report this photo?</h3>
-            <p className="report-sheet-body">
-              Tell an admin that {target.name}&apos;s profile picture shouldn&apos;t be
-              here. Nobody is told who reported it.
-            </p>
-            {/* Optional on purpose. A required box is a reason not to report,
-                and the uid is the fact that matters — an admin is going to look
-                at the picture themselves either way. */}
-            <textarea
-              className="report-sheet-reason"
-              placeholder="What's wrong with it? (optional)"
-              rows={3}
-              maxLength={MAX_REASON}
-              value={reason}
-              onChange={e => setReason(e.target.value)}
-            />
-            {state === 'error' && (
-              <p className="golf-error" style={{ margin: '0 0 8px' }}>
-                That didn&apos;t send. Please try again.
-              </p>
-            )}
-            <div style={{ display: 'flex', gap: 8 }}>
-              <button
-                className="golf-btn danger"
-                style={{ flex: 1 }}
-                disabled={state === 'sending'}
-                onClick={send}
-              >
-                {state === 'sending' ? 'Sending…' : 'Report'}
-              </button>
-              <button className="golf-btn" style={{ flex: 1 }} onClick={dismiss}>
-                Cancel
-              </button>
-            </div>
-          </>
-        )}
-      </div>
-    </div>
+    <Suspense fallback={null}>
+      <ReportSheetBody target={target} />
+    </Suspense>
   ), document.body);
 }

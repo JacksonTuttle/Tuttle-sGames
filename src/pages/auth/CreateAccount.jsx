@@ -184,6 +184,7 @@ export default function CreateAccount() {
             value={form.firstName}
             onChange={handleChange}
             placeholder="First Name"
+            maxLength={19}
           />
 
           {/* LAST NAME */}
@@ -194,6 +195,7 @@ export default function CreateAccount() {
             value={form.lastName}
             onChange={handleChange}
             placeholder="Last Name"
+            maxLength={19}
           />
 
           {/* EMAIL */}

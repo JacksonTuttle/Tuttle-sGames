@@ -118,6 +118,9 @@ export default function App() {
   // Keep every signed-in user's displayName mirrored onto their profile doc
   // — not just when they happen to open the Friends page (see syncDisplayName).
   useEffect(() => onAuthStateChanged(auth, (user) => {
+    // The block list follows the signed-in user, and empties on sign-out —
+    // RoomChat and the Friends page read it synchronously (blocks.js).
+    import("./utils/social/blocks").then(m => m.startBlockWatch(user?.uid || null));
     if (!user) return;
     syncDisplayName(user);
     // Marks guests as such on their own profile, so everyone else's screens

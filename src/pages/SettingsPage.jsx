@@ -6,10 +6,12 @@ import { getSoundEnabled, setSoundEnabled } from "../utils/preferences";
 import { adminListUsers, adminGrantCoins, adminResetBonus, adminResetCoins, adminSetStreak, canClaimDailyBonus, currentDailyStreak, IMPLAUSIBLE_BALANCE, MAX_ADMIN_STREAK } from "../utils/economy/coins";
 import { isAdmin, isRealAdmin, isViewingAsPlayer, setViewingAsPlayer, listenGameStatus, setGameStatus, statusFor, GAME_STATUSES, ADMIN_GAMES, listenBetaEmails, setBetaEmails } from "../utils/social/admin";
 import ConfirmModal from "../components/ConfirmModal";
+import Coin from "../components/Coin";
 import PhotoModeration from "../components/PhotoModeration";
 import PerfPanel from "../components/PerfPanel";
 import GamePlaysPanel from "../components/GamePlaysPanel";
 import { deleteAccount } from "../utils/account/deleteAccount";
+import BlockedPlayers from "../components/BlockedPlayers";
 import { resetDailyGolfScore } from "../utils/golf/dailyGolf";
 import { resetDailyWordHuntScore } from "../utils/daily/dailyWordHunt";
 import { resetDailyRacerTime, clearLocalRacerPractice } from "../utils/daily/dailyRacer";
@@ -405,6 +407,9 @@ export default function SettingsPage() {
               /my-stats route stays (the card and the friends-list ⚖️ button
               both navigate to it). */}
         </div>
+
+        {/* Renders nothing until somebody is blocked — see the component. */}
+        <BlockedPlayers />
 
         <div className="settings-section">
           <h2 className="settings-section-label">Gameplay</h2>

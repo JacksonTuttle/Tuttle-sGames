@@ -653,46 +653,27 @@ service cloud.firestore {
     }
 
     // Shared shape for every "N unsettled days of placements caught up in one
-    // write" function (Daily Golf, Weekly Golf, Daily Racer, Daily Word Hunt)
-    // - same win/2nd/3rd bump + exact-payout-match + watermark-must-advance
-    // invariants, just parameterized by field names/payout/window so the
-    // logic (and its cost) exists once instead of four times over.
-    // `fields` is [winField, secondField, thirdField], `payouts` is the
-    // matching [winCoins, secondCoins, thirdCoins] - grouped into lists
-    // instead of 6 separate params since rules functions cap out at 7 args.
+    // write" function (Daily Golf, Weekly Golf, Daily Racer, Daily Word Hunt):
+    // same win/2nd/3rd bump + exact-payout-match + watermark-must-advance,
+    // parameterized by field names/payout/window so the logic (and its cost)
+    // exists once. `fields` is [win, second, third], `payouts` the matching
+    // coins - lists, since rules functions cap out at 7 args.
     // -- THE WATERMARK, AND WHY "IT MUST ADVANCE" WAS NOT A BOUND ----
-    //
-    // A prize is payable exactly once because the write that pays it moves a
-    // watermark forward on the player's own document, and this rule refuses a
-    // watermark that does not STRICTLY ADVANCE. Every placement in the app
-    // rests on that, and the amounts behind it run to 260,000 a write.
-    //
-    // The check used to be `after > before` on a string, and nothing anywhere
-    // said what kind of string. "2026-08-23a" is greater than "2026-08-23".
-    // So was "2026-08-23aa", and so on for as long as anybody cared to keep
-    // typing: the SAME day's prize, paid again on every write, without limit
-    // and without a single one of them looking odd. Five watermarks - daily
-    // golf, weekly golf, the racer, Word Hunt and the tournament - and one
-    // line of shape checking between all of them and unlimited coins.
-    //
-    // WHAT IT IS NOW. The mark must be a real calendar date and must not be
-    // in the future by the SERVER's clock, so the set of values it can take is
-    // the calendar and nothing else. Every watermark in the app is already a
-    // YYYY-MM-DD: the dailies are the day, the weekly is its Monday, and a
-    // tournament id is the day its cycle began (tournamentIdFor).
-    //
-    // Compared with `<=` today rather than `<` on purpose. The client stamps a
-    // CHICAGO date and this rule has UTC, which is never behind it, so a
-    // legitimate mark can never exceed today-UTC - but the settle lives inside
-    // a `catch` that returns null, so being one day too strict would mean
-    // players quietly not being paid, with nothing on any screen. The extra
-    // day costs nothing: it is still one date.
-    //
-    // WHAT IS LEFT, STATED PLAINLY. This bounds the SHAPE, not the rate. A
-    // determined attacker can still walk a watermark forward one real day at a
-    // time, claiming up to `maxCatchup` placements per step. That is why the
-    // ledger below exists - the shape check makes the walk finite, and the
-    // daily ceiling makes it slow enough to notice and small enough to undo.
+    // A prize is payable once because the paying write moves a watermark
+    // forward on the player's own document and this refuses one that does not
+    // STRICTLY ADVANCE. It used to be `after > before` on a STRING, and
+    // "2026-08-23a" > "2026-08-23" > ... - the same day's prize, paid again on
+    // every write, without limit, across all five watermarks (daily golf,
+    // weekly golf, racer, Word Hunt, tournament) and up to 260,000 a write.
+    // NOW the mark must be a real calendar date not in the future by the
+    // SERVER's clock, so its value set is the calendar. Every watermark is a
+    // YYYY-MM-DD already (dailies the day, weekly its Monday, tournament its
+    // cycle start). Compared with `<=` today on purpose: the client stamps a
+    // CHICAGO date and this has UTC, never behind it, and the settle sits in a
+    // `catch` that returns null - one day too strict is players silently not
+    // paid. This bounds SHAPE, not rate: a walk forward one real day at a time
+    // is still possible, which is why the ledger below exists - the shape
+    // makes the walk finite, the daily ceiling makes it slow and small.
     function placementMarkOk(before, after, throughF) {
       return after.get(throughF, '') > before.get(throughF, '')
         && after.get(throughF, '').matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
@@ -1329,37 +1310,24 @@ service cloud.firestore {
 
     /**
      * THE TIGER'S EARNINGS, and the two ceilings that are the whole of its
-     * security.
+     * security. The combat is not verified and cannot be: "I killed three
+     * hundred creatures" is indistinguishable from typing a number. Two
+     * numbers are bounded, and that is the lot.
      *
-     * The combat is not verified and cannot be. A tap has no server-visible
-     * clock: "I killed three hundred creatures" is indistinguishable from
-     * typing a number, and a fast tapper and a script differ only by a rate no
-     * single write can measure. So nothing here knows anything about combat.
-     * Two numbers are bounded, and that is the lot.
+     * THE RATE, fifty coins per elapsed second off `tgAt`, which this write
+     * stamps itself - the satchel rule in different clothes; it stops a burst.
+     * THE DAY, 75,000, what a fully-upgraded tiger at the top of the prestige
+     * ladder is worth. The rate alone lets a forger claim the maximum
+     * continuously all day (four million); the cap makes that a known, small
+     * number. Same shape as the golf and Word Hunt for-fun caps, date reset
+     * included.
      *
-     * THE RATE, at fifty coins per elapsed second, measured off `tgAt` which
-     * this write stamps itself. It is the satchel rule in different clothes,
-     * and it stops a burst - a second claim a minute after the first is
-     * allowed about a minute's worth, whatever the client claims it earned.
-     *
-     * THE DAY, at 75,000, which is what a fully-upgraded tiger at the top of
-     * the prestige ladder is worth. The rate alone would not be enough: a
-     * forger does not need bursts, they can claim the maximum rate
-     * continuously all day and collect four million. The daily cap turns that
-     * into a known, small number. Same shape as the golf and Word Hunt for-fun
-     * caps, including the date reset - a claim on a new date starts the count
-     * again, and the count must equal the previous total plus exactly what this
-     * write paid.
-     *
-     * THE PRESTIGE LADDER IS WHY THIS NUMBER IS 75,000 AND NOT 30,000, and the
-     * trade is worth stating plainly because it is paid by everybody. Rules
-     * judging a write to the USER document cannot see the tiger - it lives on
-     * the turtle document - so they cannot know a claimant's ranks or prestige
-     * and must allow whatever the best legitimate tiger could earn. That
-     * ceiling is therefore also what a FORGED claim can mint. Ten prestiges at
-     * 2.5x is what keeps the increase bounded, known, and paid once; an
-     * unbounded ladder would mean an unbounded ceiling, which is the same as
-     * having none. The client enforces the real per-tiger budget.
+     * 75,000 AND NOT 30,000 because of the prestige ladder, and everybody
+     * pays for it: rules judging the USER document cannot see the tiger (it
+     * lives on the turtle document), so they must allow whatever the best
+     * legitimate tiger could earn - which is also what a FORGED claim can
+     * mint. Ten prestiges at 2.5x keeps that bounded; an unbounded ladder
+     * would be no ceiling at all. The client enforces the real per-tiger budget.
      */
     function isValidTigerClaim(before, after) {
       let dCoins = after.get('coins', 100) - before.get('coins', 100);
@@ -2256,7 +2224,11 @@ service cloud.firestore {
         // the last and therefore the poorest - was short of when the
         // placement ledger was added. Order carries no correctness meaning:
         // every branch is independently guarded by its own field set.
-        || (!affected.hasAny(protectedUserFields()));
+        // A name has a length. Nothing bounded it: forty is room for any
+        // real name and no room for a paragraph in a leaderboard row.
+        || (!affected.hasAny(protectedUserFields())
+              && after.get('displayName', '') is string
+              && after.get('displayName', '').size() <= 40);
     }
 
     // -- CHALLENGES ----
@@ -2361,7 +2333,9 @@ service cloud.firestore {
              .removeAll(['coins', 'winStreak', 'longestWinStreak', 'guest'])
              .hasAny(protectedUserFields())
         && (!('guest' in request.resource.data)
-            || (isGuest() && request.resource.data.guest == true));
+            || (isGuest() && request.resource.data.guest == true))
+        && request.resource.data.get('displayName', '') is string
+        && request.resource.data.get('displayName', '').size() <= 40;
 
       // -- THE NARROW CLAUSES GO FIRST, AND THE ORDER IS LOAD-BEARING ------
       //
@@ -3479,66 +3453,33 @@ service cloud.firestore {
     }
 
     // -- COIN LOG ----
-    // One immutable line per coin movement anywhere in the app; feeds the
-    // admin Coin Tracker. Payouts here are client-rolled, so the rule holds
-    // the SHAPE of a line - your own uid, server time, sane numbers,
-    // write-once - not its truth. Casino lines sit beside `gambNet` on the
-    // user doc, which IS bounded, so a ledger that moved further than the
-    // lines account for is a discrepancy neither side can forge alone. See
-    // the header of src/utils/coinLog.js before trusting a line.
+    // One immutable line per coin movement; feeds the admin Coin Tracker.
+    // Payouts are client-rolled, so the rule holds the SHAPE of a line (own
+    // uid, server time, sane numbers, write-once), not its truth. Casino
+    // lines sit beside `gambNet` on the user doc, which IS bounded, so a
+    // ledger that moved further than its lines is a discrepancy neither side
+    // can forge alone. See the header of src/utils/coinLog.js.
     /**
      * -- CLIENT ERROR REPORTS ----
-     *
-     * Every bug this app has fixed was reported by a person noticing something
-     * odd. This is the app reporting its own, and an admin panel in Settings
-     * reads them back - see src/utils/errorLog.js.
-     *
-     * ADMIN-ONLY TO READ. A line carries the writer's uid, and who is hitting
-     * what error is not something the other players get to browse.
-     *
-     * THE INTERESTING PART IS THE WRITE. Any signed-in player can create one,
-     * which is a collection strangers can add rows to, so the bound is on
-     * SHAPE and SIZE rather than on truth. Nothing here is trusted: the whole
-     * document is a client's account of its own crash and can say anything.
-     * What it cannot do is be large, be attributed to somebody else, or be
-     * backdated.
-     *
-     * The volume bound is on the client (see the throttle in errorLog.js) and
-     * is deliberately NOT claimed here, because rules cannot count writes. A
-     * determined client can fill this collection; so can it fill any other
-     * collection in the app it is allowed to append to, and the answer is the
-     * same one - an admin prunes it. What the client throttle actually
-     * prevents is the realistic case, which is not malice: a render loop
-     * throwing sixty times a second, writing thousands of identical lines a
-     * minute because of the very bug the log exists to report.
+     * The app reporting its own faults; an admin panel in Settings reads them
+     * (src/utils/errorLog.js). ADMIN-ONLY TO READ: a line carries the writer's
+     * uid. Any signed-in player can create one, so the bound is on SHAPE and
+     * SIZE, not truth - a line cannot be large, attributed to somebody else,
+     * or backdated. The VOLUME bound is the client throttle in errorLog.js
+     * and is deliberately not claimed here: rules cannot count writes, and
+     * the realistic flood is not malice but a render loop throwing sixty
+     * times a second because of the very bug the log exists to report.
      */
     /**
      * -- HOW FAST THE APP ACTUALLY IS, ON REAL PHONES ----
-     *
-     * perf-budget.mjs gates what a launch COSTS in bytes, which is the thing a
-     * change controls. It cannot say whether the app is fast for the people
-     * playing it: a build can be well under budget and still take eight
-     * seconds on an old phone on one bar, and nothing here would ever know.
-     * Same blind spot the error log closed, for a different kind of fault.
-     *
-     * -- THE BOUND IS THE DOCUMENT ID ----
-     *
-     * `{uid}_{YYYY-MM-DD}`, enforced below, so a player has at most one of
-     * these per day however many times they open the app. A collection that
-     * grew once per page view would be a bill and a junk pile the first time
-     * somebody left a tab reloading - and a rate limit would be the wrong
-     * shape, because the honest behaviour here IS to write on every session.
-     * Bounded, not checked, like everything else that writes in this app.
-     *
-     * UPDATE IS ALLOWED, unlike clientErrors, and that is the point rather
-     * than an oversight: each session merges its numbers into the day's
-     * document, keeping the worst reading and a running total. A crash report
-     * that can be edited is a note; a daily measurement that cannot be added
-     * to is one session a day.
-     *
-     * READ IS ADMIN-ONLY. Nothing here is sensitive on its own, but it is a
-     * per-player record of when somebody was using the app, and that is not a
-     * thing other players get to enumerate.
+     * perf-budget.mjs gates what a launch COSTS in bytes; it cannot say how
+     * long it took on an old phone on one bar. THE BOUND IS THE DOCUMENT ID:
+     * `{uid}_{YYYY-MM-DD}`, so a player has at most one per day however many
+     * times they open the app - a rate limit would be the wrong shape, since
+     * the honest behaviour IS to write every session. UPDATE IS ALLOWED,
+     * unlike clientErrors, on purpose: each session merges its numbers into
+     * the day's document. READ IS ADMIN-ONLY: it is a per-player record of
+     * when somebody was using the app.
      */
     match /perfSamples/{sampleId} {
       allow read, delete: if isAdminEmail();
@@ -4004,6 +3945,35 @@ service cloud.firestore {
       allow delete: if request.auth != null && request.auth.uid == resource.data.uid;
     }
 
+    /**
+     * -- BLOCKING A PLAYER ----
+     * Built for strangers: every social path here was written for a family
+     * that trusts each other. A block is one document, `{blocker}_{target}`,
+     * written by the blocker and readable by nobody else, so the blocked
+     * person cannot see it or enumerate who has blocked them.
+     *
+     * IT IS A RULE, NOT A FILTER. The client hides a blocked player's chat
+     * (that only affects what the blocker sees); the things that REACH a
+     * person - a request, an invite, a message - are refused here, in either
+     * direction. Unfriending alone did not do that: a DM thread created while
+     * friends kept accepting messages after the friendship was deleted,
+     * because message creation checked only the thread's uids.
+     */
+    function blockedEither(a, b) {
+      return exists(/databases/$(database)/documents/blocks/$(a + '_' + b))
+        || exists(/databases/$(database)/documents/blocks/$(b + '_' + a));
+    }
+    match /blocks/{blockId} {
+      allow read, delete: if request.auth != null && request.auth.uid == resource.data.blockerUid;
+      allow create: if !isGuest() && request.auth != null
+        && request.resource.data.keys().hasOnly(['blockerUid', 'targetUid', 'at'])
+        && request.resource.data.blockerUid == request.auth.uid
+        && request.resource.data.targetUid is string
+        && request.resource.data.targetUid != request.auth.uid
+        && blockId == request.auth.uid + '_' + request.resource.data.targetUid;
+      allow update: if false;
+    }
+
     match /friendRequests/{requestId} {
       // Neither direction: a guest can't send one (their own token says so),
       // and nobody can send one AT a guest. The second half needs the target's
@@ -4013,7 +3983,8 @@ service cloud.firestore {
       // on an action that happens rarely.
       allow create: if !isGuest() && request.auth != null
         && request.auth.uid == request.resource.data.fromUid
-        && !isGuestUid(request.resource.data.toUid);
+        && !isGuestUid(request.resource.data.toUid)
+        && !blockedEither(request.auth.uid, request.resource.data.toUid);
       allow read, update, delete: if request.auth != null
         && (request.auth.uid == resource.data.fromUid || request.auth.uid == resource.data.toUid);
     }
@@ -4061,7 +4032,11 @@ service cloud.firestore {
         && request.resource.data.get('targetName', '') is string
         && request.resource.data.get('targetName', '').size() <= 60
         && request.resource.data.get('reason', '') is string
-        && request.resource.data.get('reason', '').size() <= 300;
+        && request.resource.data.get('reason', '').size() <= 300
+        // What is being reported - photo, name, chat, other. The sheet grew
+        // from "report this photo" to "report this player" for strangers.
+        && request.resource.data.get('kind', '') is string
+        && request.resource.data.get('kind', '').size() <= 12;
     }
 
     match /friendships/{pairId} {
@@ -4071,7 +4046,14 @@ service cloud.firestore {
     }
 
     match /gameInvites/{inviteId} {
-      allow create: if request.auth != null && request.auth.uid == request.resource.data.fromUid;
+      // TO A FRIEND, and only a friend. This checked the sender alone, so any
+      // signed-in account could drop an invite - a toast with a room code in
+      // it - on any uid it could enumerate. The precondition is the
+      // RECIPIENT's list, which only they can grant, same as dmThreads.
+      allow create: if request.auth != null && request.auth.uid == request.resource.data.fromUid
+        && request.resource.data.toUid is string
+        && request.auth.uid in get(/databases/$(database)/documents/users/$(request.resource.data.toUid)).data.get('friendUids', [])
+        && !blockedEither(request.auth.uid, request.resource.data.toUid);
       allow read, delete: if request.auth != null
         && (request.auth.uid == resource.data.fromUid || request.auth.uid == resource.data.toUid);
       allow update: if false;
@@ -4079,6 +4061,10 @@ service cloud.firestore {
 
     // DMs: only actual friends can start a thread; messages must be sent as
     // yourself and only to a thread you're a party to.
+    function dmPartner(threadId) {
+      let u = get(/databases/$(database)/documents/dmThreads/$(threadId)).data.uids;
+      return u[0] == request.auth.uid ? u[1] : u[0];
+    }
     match /dmThreads/{threadId} {
       allow read, write: if request.auth != null && request.auth.uid in resource.data.uids;
       /**
@@ -4106,9 +4092,13 @@ service cloud.firestore {
       match /messages/{messageId} {
         allow read: if request.auth != null
           && request.auth.uid in get(/databases/$(database)/documents/dmThreads/$(threadId)).data.uids;
+        // ... and not to somebody who has blocked you (or whom you blocked).
+        // The thread outlives the friendship, so this is the only thing that
+        // closes a conversation somebody has walked away from.
         allow create: if request.auth != null
           && request.auth.uid == request.resource.data.uid
-          && request.auth.uid in get(/databases/$(database)/documents/dmThreads/$(threadId)).data.uids;
+          && request.auth.uid in get(/databases/$(database)/documents/dmThreads/$(threadId)).data.uids
+          && !blockedEither(request.auth.uid, dmPartner(threadId));
         // A PARTY TO THE THREAD MAY DELETE FROM IT, which is what account
         // deletion needs: a thread's messages are a subcollection, so deleting
         // the thread document alone would strand every message inside it

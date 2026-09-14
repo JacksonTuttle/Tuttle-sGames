@@ -138,8 +138,8 @@ export default function PrivacyPolicy() {
           <strong>Settings → Delete Account.</strong> It removes your profile,
           your friend code, your friendships, your friend requests and game
           invites, your direct messages and their contents, your turtle, your
-          base, your recorded errors, your coin history, your shop listings, and
-          your rows on every leaderboard — daily and weekly golf, tournaments,
+          base, your recorded errors, your coin history, your shop listings, your
+          block list, and your rows on every leaderboard — daily and weekly golf, tournaments,
           time trials, personal bests, the day&rsquo;s ghost lap, and word hunt.
           Then it deletes the sign-in itself.
         </p>

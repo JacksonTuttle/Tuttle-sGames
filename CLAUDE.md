@@ -238,6 +238,14 @@ what stops the scripted case above. Three steps, in order, and the order matters
    back for the person hitting it. It stays in Monitoring. Functions are not
    enforced either; nothing here calls one in a way that would need it.
 
+**A block is a rule, not a filter.** `blocks/{me}_{them}` is written by the
+blocker and readable by nobody else. `blockedEither` refuses a friend request,
+a game invite or a DM between the pair in either direction, and game invites
+require the recipient's friendship (they used to reach any uid). The client
+only hides what the blocker SEES (room chat, the inbox). Unfriending alone
+never closed a DM thread — message creation checked only the thread's uids —
+which is why the block check is on the message, not the thread.
+
 **Room chat carries a uid and a sentence, and nothing else.** Names and photos
 are looked up from `users/{uid}`, which another player cannot write. The rules
 `hasOnly` that shape, so a future client cannot quietly denormalise a name back

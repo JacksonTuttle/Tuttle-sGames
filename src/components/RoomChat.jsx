@@ -1,9 +1,10 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useMemo } from 'react';
 import { collection, query, orderBy, limit, onSnapshot, addDoc, serverTimestamp } from 'firebase/firestore';
 import { db, auth } from '../firebase';
 import PlayerAvatar from './PlayerAvatar';
 import { useTrustedName } from '../hooks/useTrustedPhoto';
 import { shortName } from '../utils/format';
+import { useBlockedUids } from '../utils/social/blocks';
 import './RoomChat.css';
 
 const MESSAGE_LIMIT = 50;
@@ -92,7 +93,12 @@ function ChatAvatar({ uid }) {
 
 export default function RoomChat({ roomCollection, roomId }) {
   const [open, setOpen] = useState(false);
-  const [messages, setMessages] = useState([]);
+  const [allMessages, setMessages] = useState([]);
+  // Somebody you have blocked is not in your chat. Their lines still exist —
+  // everyone else in the room sees them — but not on your screen, and not in
+  // your unread count. Live, so blocking from the sheet empties them at once.
+  const blocked = useBlockedUids();
+  const messages = useMemo(() => allMessages.filter(m => !blocked.has(m.uid)), [allMessages, blocked]);
   const [text, setText] = useState('');
   const [unread, setUnread] = useState(0);
   const listRef = useRef(null);

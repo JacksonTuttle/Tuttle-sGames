@@ -2,7 +2,7 @@ import { useState } from 'react';
 import PlayerAvatar from './PlayerAvatar';
 import { adminListPhotos, adminClearPhoto } from '../utils/social/photoModeration';
 import { primePhoto } from '../utils/social/photoDirectory';
-import { adminCountPhotoReports, adminClearReportsFor } from '../utils/social/photoReports';
+import { adminSummarisePhotoReports, adminClearReportsFor } from '../utils/social/photoReports';
 
 /**
  * PhotoModeration — every profile photo in the app, on one screen, with a
@@ -34,6 +34,7 @@ export default function PhotoModeration() {
   // identifiable to the person they reported is how a report button stops
   // being used, so the panel never learns it either.
   const [reports, setReports] = useState({});
+  const [kinds, setKinds] = useState({});   // uid -> ['name', 'chat'] — what was reported
   const [busy, setBusy] = useState(null);
   const [error, setError] = useState('');
   // Which uid is one tap from being cleared. Taking a photo down is not
@@ -74,8 +75,10 @@ export default function PhotoModeration() {
        * ordering is an inconvenience, losing the gallery is losing the tool.
        */
       let counts = {};
-      try { counts = await adminCountPhotoReports(); } catch { counts = {}; }
+      let kindsByUid = {};
+      try { ({ counts, kinds: kindsByUid } = await adminSummarisePhotoReports()); } catch { counts = {}; kindsByUid = {}; }
       setReports(counts);
+      setKinds(kindsByUid);
       setPhotos([...list].sort((a, b) => (counts[b.uid] || 0) - (counts[a.uid] || 0)));
     } catch (e) {
       setError(`Could not load photos${e?.code ? ` (${e.code})` : ''}.`);
@@ -171,6 +174,7 @@ export default function PhotoModeration() {
                 }}
               >
                 ⚑ {reports[p.uid]}
+                {kinds[p.uid]?.length > 0 && ` · ${kinds[p.uid].join(', ')}`}
               </span>
             )}
             {confirming === p.uid ? (

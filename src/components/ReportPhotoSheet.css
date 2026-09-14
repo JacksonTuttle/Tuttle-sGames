@@ -55,3 +55,37 @@
   font-size: 0.85rem;
   resize: vertical;
 }
+
+/* What is being reported — one row of chips, wrapping at 390px. Buttons
+   rather than radios so they take the sheet's styling without a reset. */
+.report-sheet-kinds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.report-sheet-kind {
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 700;
+  padding: 6px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(255,255,255,0.22);
+  background: rgba(0,0,0,0.25);
+  color: inherit;
+  cursor: pointer;
+}
+.report-sheet-kind.on {
+  border-color: #f2c14e;
+  background: rgba(242,193,78,0.18);
+}
+.report-sheet-kind:focus-visible { outline: 2px solid #f2c14e; outline-offset: 1px; }
+
+/* Block sits under Report/Cancel, full width and quieter: it is the bigger
+   decision, and it should not be the one a thumb lands on by accident. */
+.report-sheet-block {
+  width: 100%;
+  margin-top: 10px;
+  border-color: rgba(248,113,113,0.55);
+  color: #fca5a5;
+}

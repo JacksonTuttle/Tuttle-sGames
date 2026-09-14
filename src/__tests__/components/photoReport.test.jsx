@@ -15,6 +15,11 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, act, waitFor } from '@testing-library/react';
 
 const mockSetDoc = vi.fn(async () => {});
+const mockBlock = vi.fn(async () => {});
+// The sheet blocks as well as reports now. blocks.js pulls in friends.js and
+// half of firebase/firestore; the sheet's contract with it is one call.
+vi.mock('../../utils/social/blocks', () => ({ blockPlayer: (...a) => mockBlock(...a) }));
+vi.mock('../../utils/social/guest', () => ({ isGuest: () => false }));
 vi.mock('../../firebase', () => ({ db: {}, auth: { currentUser: { uid: 'me' } } }));
 vi.mock('firebase/firestore', () => ({
   collection: vi.fn(() => 'photoReports'),
@@ -41,6 +46,7 @@ const HOLD = 600;
 beforeEach(() => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
   mockSetDoc.mockClear();
+  mockBlock.mockClear();
   _resetPhotoDirectory();
   _resetReportPrompt();
 });
@@ -121,6 +127,7 @@ describe('what the report carries', () => {
     primePhoto('them', PIC);
     render(<><PlayerAvatar uid="them" name="Bad Actor" /><ReportPhotoSheet /></>);
     await hold(screen.getByRole('img'));
+    await screen.findByRole('button', { name: /cancel/i });
     if (reason !== undefined) {
       fireEvent.change(screen.getByPlaceholderText(/what's wrong/i), { target: { value: reason } });
     }
@@ -168,6 +175,8 @@ describe('what the player is told', () => {
     primePhoto('them', PIC);
     render(<><PlayerAvatar uid="them" name="Bad Actor" /><ReportPhotoSheet /></>);
     await hold(screen.getByRole('img'));
+    // The sheet body is lazy-loaded (it is not in the first load); wait for it.
+    await screen.findByRole('button', { name: /cancel/i });
   };
 
   it('CONFIRMS, so nobody taps Report four times wondering if it worked', async () => {
@@ -228,5 +237,46 @@ describe('what the player is told', () => {
     expect(reportTarget()?.uid).toBe('other');
     expect(screen.getByPlaceholderText(/what's wrong/i).value,
       "one player's complaint was carried onto another player's report").toBe('');
+  });
+});
+
+describe('reporting a player, not only a photo', () => {
+  const open = async () => {
+    primePhoto('them', PIC);
+    render(<><PlayerAvatar uid="them" name="Bad Actor" /><ReportPhotoSheet /></>);
+    await hold(screen.getByRole('img'));
+    // The sheet body is lazy-loaded (it is not in the first load); wait for it.
+    await screen.findByRole('button', { name: /cancel/i });
+  };
+
+  it('SENDS THE KIND THE PLAYER PICKED — a name report must not read as a photo flag', async () => {
+    await open();
+    fireEvent.click(screen.getByRole('radio', { name: /their name/i }));
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /^report$/i })); });
+    const [, data] = mockSetDoc.mock.calls[0];
+    expect(data.kind).toBe('name');
+  });
+
+  it('defaults to the photo, which is what the long-press on a picture means', async () => {
+    await open();
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /^report$/i })); });
+    expect(mockSetDoc.mock.calls[0][1].kind).toBe('photo');
+  });
+
+  it('BLOCKS FROM THE SAME SHEET, and says what that did', async () => {
+    await open();
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /block bad actor/i })); });
+    expect(mockBlock).toHaveBeenCalledWith('me', 'them');
+    expect(mockSetDoc, 'blocking is not a report').not.toHaveBeenCalled();
+    await waitFor(() => expect(screen.getByText(/bad actor is blocked/i)).toBeTruthy());
+    expect(screen.getByText(/undo this in settings/i)).toBeTruthy();
+  });
+
+  it('says so when the block fails, rather than pretending', async () => {
+    await open();
+    mockBlock.mockRejectedValueOnce(new Error('offline'));
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /block bad actor/i })); });
+    await waitFor(() => expect(screen.getByText(/didn't send/i)).toBeTruthy());
+    expect(screen.queryByText(/is blocked/i)).toBe(null);
   });
 });

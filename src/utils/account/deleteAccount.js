@@ -57,6 +57,7 @@ export const OWNED_BY_UID = [
   ['clientErrors', 'uid'],
   ['coinLog', 'uid'],
   ['listings', 'sellerUid'],
+  ['blocks', 'blockerUid'],
 ];
 
 /** Documents whose id IS the player's uid. */

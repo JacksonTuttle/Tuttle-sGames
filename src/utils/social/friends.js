@@ -58,8 +58,8 @@ export async function fetchOrCreateFriendCode(uid, { displayName } = {}) {
 
   // Skip the auth-name auto-sync if an admin has overridden this user's name —
   // otherwise opening the friends page would revert the admin's correction.
-  if (displayName && !data.adminRenamed && displayName !== data.displayName) {
-    await setDoc(userRef, { displayName }, { merge: true });
+  if (displayName && !data.adminRenamed && displayName.slice(0, 40) !== data.displayName) {
+    await setDoc(userRef, { displayName: displayName.slice(0, 40) }, { merge: true });
   }
 
   if (data.friendCode) return data.friendCode;
@@ -86,7 +86,10 @@ export async function fetchOrCreateFriendCode(uid, { displayName } = {}) {
  */
 export async function syncDisplayName(user) {
   if (!user?.uid) return;
-  const name = user.displayName || user.email?.split('@')[0];
+  // Cut to the bound the rules put on displayName (40). A Google account can
+  // carry a longer name, and an over-long mirror would be refused — and with
+  // it, since this is the profile's first write, the whole account's start.
+  const name = (user.displayName || user.email?.split('@')[0] || '').slice(0, 40);
   if (!name) return;
   try {
     const ref = doc(db, 'users', user.uid);

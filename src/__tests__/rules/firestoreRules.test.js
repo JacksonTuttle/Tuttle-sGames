@@ -7017,3 +7017,134 @@ describe('room hosts', () => {
     expect(await attemptDelete(as(PLAYER), 'wordHuntRooms', ROOM)).toBe('allowed');
   });
 });
+
+/**
+ * ── BLOCKING, AND THE THREE THINGS IT HAS TO STOP ───────────────────────────
+ *
+ * Built for strangers. A block is a document the blocker writes; what makes it
+ * a control rather than a preference is that a friend request, a game invite
+ * and a DM between the pair are refused HERE, in either direction, whatever
+ * either client says. The cases below are the attacker's checklist: write a
+ * block as somebody else, read who blocked you, invite a stranger, message
+ * somebody who walked away.
+ */
+describe('blocks', () => {
+  const BLOCKER = 'blocker1';
+  const TARGET = 'target1';
+  const idFor = (a, b) => `${a}_${b}`;
+  const block = (over = {}) => ({ blockerUid: BLOCKER, targetUid: TARGET, at: new Date(), ...over });
+  const asGuest = (uid) => env.authenticatedContext(uid, {
+    email: `${uid}@example.com`, firebase: { sign_in_provider: 'anonymous' },
+  }).firestore();
+  const put = async (db, path, id, data) => {
+    try { await setDoc(doc(db, path, id), data); return 'allowed'; } catch { return 'denied'; }
+  };
+
+  it('lets a member block somebody, under the id the rules can find', async () => {
+    expect(await put(as(BLOCKER), 'blocks', idFor(BLOCKER, TARGET), block())).toBe('allowed');
+  });
+
+  it('REFUSES A BLOCK WRITTEN AS SOMEBODY ELSE, UNDER ANOTHER ID, OR ON YOURSELF', async () => {
+    expect(await put(as('mallory'), 'blocks', idFor(BLOCKER, TARGET), block()),
+      'a block can be planted on somebody else\'s behalf').toBe('denied');
+    expect(await put(as(BLOCKER), 'blocks', 'any-id', block()),
+      'the id is what blockedEither looks up; a free id is a block nothing finds').toBe('denied');
+    expect(await put(as(BLOCKER), 'blocks', idFor(BLOCKER, BLOCKER), block({ targetUid: BLOCKER })))
+      .toBe('denied');
+    expect(await put(as(BLOCKER), 'blocks', idFor(BLOCKER, TARGET), block({ note: 'x' })),
+      'an unlisted field').toBe('denied');
+    expect(await put(asGuest('g1'), 'blocks', idFor('g1', TARGET), block({ blockerUid: 'g1' })),
+      'a guest').toBe('denied');
+  });
+
+  it('ONLY THE BLOCKER CAN SEE OR REMOVE IT — the blocked person cannot learn of it', async () => {
+    await seed('blocks', idFor(BLOCKER, TARGET), block());
+    expect(await attemptGetDoc(as(TARGET), 'blocks', idFor(BLOCKER, TARGET))).toBe('denied');
+    expect(await attemptGetDoc(as(BLOCKER), 'blocks', idFor(BLOCKER, TARGET))).toBe('allowed');
+    expect(await attemptDelete(as(TARGET), 'blocks', idFor(BLOCKER, TARGET))).toBe('denied');
+    expect(await attemptDelete(as(BLOCKER), 'blocks', idFor(BLOCKER, TARGET))).toBe('allowed');
+  });
+
+  describe('a friend request', () => {
+    const request = (from, to) => ({ fromUid: from, toUid: to, status: 'pending', createdAt: new Date() });
+    beforeEach(async () => {
+      await seed('users', BLOCKER, { coins: 100 });
+      await seed('users', TARGET, { coins: 100 });
+    });
+    it('goes through with no block (the control)', async () => {
+      expect(await put(as(TARGET), 'friendRequests', idFor(TARGET, BLOCKER), request(TARGET, BLOCKER)))
+        .toBe('allowed');
+    });
+    it('IS REFUSED FROM THE BLOCKED PERSON, AND FROM THE BLOCKER TOO', async () => {
+      await seed('blocks', idFor(BLOCKER, TARGET), block());
+      expect(await put(as(TARGET), 'friendRequests', idFor(TARGET, BLOCKER), request(TARGET, BLOCKER)),
+        'the blocked person can still knock').toBe('denied');
+      expect(await put(as(BLOCKER), 'friendRequests', idFor(BLOCKER, TARGET), request(BLOCKER, TARGET)),
+        'blocking somebody and then adding them is a contradiction').toBe('denied');
+    });
+  });
+
+  describe('a game invite', () => {
+    const invite = (from, to) => ({ fromUid: from, toUid: to, game: 'golf', roomCode: 'ABC123', createdAt: new Date() });
+    it('REACHES ONLY A FRIEND', async () => {
+      await seed('users', TARGET, { coins: 100, friendUids: [] });
+      expect(await put(as(BLOCKER), 'gameInvites', 'i1', invite(BLOCKER, TARGET)),
+        'any account could drop a room code on any uid').toBe('denied');
+      await seed('users', TARGET, { coins: 100, friendUids: [BLOCKER] });
+      expect(await put(as(BLOCKER), 'gameInvites', 'i2', invite(BLOCKER, TARGET))).toBe('allowed');
+    });
+    it('and not a friend who has blocked you', async () => {
+      await seed('users', BLOCKER, { coins: 100, friendUids: [TARGET] });
+      await seed('blocks', idFor(BLOCKER, TARGET), block());
+      expect(await put(as(TARGET), 'gameInvites', 'i3', invite(TARGET, BLOCKER))).toBe('denied');
+    });
+  });
+
+  describe('a direct message', () => {
+    const THREAD = [BLOCKER, TARGET].sort().join('_');
+    const msg = (uid) => ({ uid, text: 'hi', createdAt: new Date() });
+    beforeEach(async () => { await seed('dmThreads', THREAD, { uids: [BLOCKER, TARGET].sort() }); });
+    it('goes through with no block (the control)', async () => {
+      expect(await attemptSetSub(as(TARGET), 'dmThreads', THREAD, 'messages', 'm1', msg(TARGET))).toBe('allowed');
+    });
+    it('IS REFUSED INTO A THREAD THAT OUTLIVED THE FRIENDSHIP, once either side blocks', async () => {
+      // The thread exists, so the friendship check at creation is long past.
+      // Before blocks, this message was accepted for ever.
+      await seed('blocks', idFor(BLOCKER, TARGET), block());
+      expect(await attemptSetSub(as(TARGET), 'dmThreads', THREAD, 'messages', 'm2', msg(TARGET)),
+        'the blocked person can keep messaging').toBe('denied');
+      expect(await attemptSetSub(as(BLOCKER), 'dmThreads', THREAD, 'messages', 'm3', msg(BLOCKER)),
+        'the blocker can keep messaging').toBe('denied');
+    });
+  });
+});
+
+describe('a display name has a length', () => {
+  // Forty is any real name; a paragraph in a leaderboard row is not a name.
+  const long = 'x'.repeat(41);
+  const fine = 'x'.repeat(40);
+  it('bounds it on update', async () => {
+    await seed('users', PLAYER, { coins: 100, displayName: 'Me' });
+    expect(await attempt(as(PLAYER), 'users', PLAYER, { displayName: long })).toBe('denied');
+    expect(await attempt(as(PLAYER), 'users', PLAYER, { displayName: fine })).toBe('allowed');
+  });
+  it('and on create', async () => {
+    const put = async (name) => {
+      try { await setDoc(doc(as(PLAYER), 'users', PLAYER), { coins: 100, displayName: name }); return 'allowed'; }
+      catch { return 'denied'; }
+    };
+    expect(await put(long)).toBe('denied');
+    expect(await put(fine)).toBe('allowed');
+  });
+});
+
+describe('a report says what kind it is, briefly', () => {
+  const put = async (data) => {
+    try { await setDoc(doc(as('r1'), 'photoReports', 'r1_t1'), { reporterUid: 'r1', targetUid: 't1', ...data }); return 'allowed'; }
+    catch { return 'denied'; }
+  };
+  it('accepts a kind and refuses a long one', async () => {
+    expect(await put({ kind: 'name' })).toBe('allowed');
+    expect(await put({ kind: 'x'.repeat(13) })).toBe('denied');
+  });
+});

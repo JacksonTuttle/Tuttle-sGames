@@ -180,6 +180,7 @@ describe('the privacy policy still describes what the code does', () => {
     clientErrors: 'error',
     coinLog: 'coin history',
     listings: 'listing',
+    blocks: 'block list',
     friendships: 'friendship',
     dmThreads: 'message',
     friendRequests: 'friend request',

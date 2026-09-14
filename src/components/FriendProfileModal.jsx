@@ -198,7 +198,7 @@ export default function FriendProfileModal({ friend, me, relatedUids, onClose, o
             className="golf-btn friend-modal-report"
             onClick={() => askToReport(friend.uid, friend.displayName || 'Player')}
           >
-            Report photo
+            Report or block
           </button>
         )}
 

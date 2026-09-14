@@ -42,6 +42,15 @@ export const MAX_REASON = 300;
 
 export const reportIdFor = (reporterUid, targetUid) => `${reporterUid}_${targetUid}`;
 
+/** What a player can say is wrong. Bounded to 12 characters in the rules. */
+export const REPORT_KINDS = [
+  ['photo', 'Their photo'],
+  ['name', 'Their name'],
+  ['chat', 'Something they said'],
+  ['other', 'Something else'],
+];
+const KIND_IDS = REPORT_KINDS.map(([id]) => id);
+
 /**
  * Report somebody's photo.
  *
@@ -49,17 +58,21 @@ export const reportIdFor = (reporterUid, targetUid) => `${reporterUid}_${targetU
  * "thanks", and telling them "you already reported this" would only be useful
  * to somebody checking whether their report landed on the person they meant.
  */
-export async function reportPhoto({ reporterUid, targetUid, targetName, reason = '' }) {
+export async function reportPlayer({ reporterUid, targetUid, targetName, kind = 'photo', reason = '' }) {
   if (!reporterUid || !targetUid) throw new Error('Could not send that report.');
-  if (reporterUid === targetUid) throw new Error('You cannot report your own photo.');
+  if (reporterUid === targetUid) throw new Error('You cannot report yourself.');
   await setDoc(doc(db, 'photoReports', reportIdFor(reporterUid, targetUid)), {
     reporterUid,
     targetUid,
     targetName: String(targetName || '').slice(0, 60),
+    kind: KIND_IDS.includes(kind) ? kind : 'other',
     reason: String(reason || '').slice(0, MAX_REASON),
     at: serverTimestamp(),
   });
 }
+
+/** The original name. The sheet reports players now, not only photos. */
+export const reportPhoto = (args) => reportPlayer({ ...args, kind: 'photo' });
 
 /**
  * Admin: how many DISTINCT PEOPLE have reported each player, keyed by uid.
@@ -70,13 +83,27 @@ export async function reportPhoto({ reporterUid, targetUid, targetName, reason =
  * how a report button stops being used.
  */
 export async function adminCountPhotoReports() {
+  return (await adminSummarisePhotoReports()).counts;
+}
+
+/**
+ * Admin: the count per player AND what was reported — `kinds[uid]` is the
+ * distinct set of kinds ('photo', 'name', 'chat', 'other') people gave, so the
+ * gallery can say "⚑ 2 · name, chat" instead of implying every flag is about
+ * the picture. Reports written before kinds existed read as 'photo'.
+ */
+export async function adminSummarisePhotoReports() {
   const snap = await getDocs(collection(db, 'photoReports'));
   const counts = {};
+  const kinds = {};
   for (const d of snap.docs) {
-    const uid = d.data()?.targetUid;
-    if (uid) counts[uid] = (counts[uid] || 0) + 1;
+    const data = d.data() || {};
+    const uid = data.targetUid;
+    if (!uid) continue;
+    counts[uid] = (counts[uid] || 0) + 1;
+    (kinds[uid] ||= new Set()).add(KIND_IDS.includes(data.kind) ? data.kind : 'photo');
   }
-  return counts;
+  return { counts, kinds: Object.fromEntries(Object.entries(kinds).map(([u, k]) => [u, [...k]])) };
 }
 
 /**
