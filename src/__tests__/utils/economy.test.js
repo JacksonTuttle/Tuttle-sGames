@@ -106,7 +106,8 @@ describe('the rate-limited faucets stay rate-limited', () => {
   };
 
   it('bounds golf hole coins by both an amount and a cooldown', () => {
-    const { cap, cooldown } = faucet('isValidGolfHoleCoinAward', '// Loot boxes');
+    // The rate half of the award: the daily total sits beside it now.
+    const { cap, cooldown } = faucet('isValidGolfHoleRate', '// Loot boxes');
     expect(cap).toBe(MAX_HOLE_COINS);
     expect(cap).toBe(coinsForDiff(-3));
     expect(cooldown).toBeGreaterThanOrEqual(4);
@@ -125,10 +126,9 @@ describe('the rate-limited faucets stay rate-limited', () => {
       return Number(line.match(/isValidWordHuntRoundAward\(before, after, (\d+)\)/)[1]);
     };
 
-    // THE DAILY BOARD has no daily total behind it — the client plays it once
-    // a day, but nothing server-side says so, which leaves the cooldown as
-    // its only bound. It has to stay slow enough to hold the rate down.
-    const dailyGap = gapAt("affected.hasOnly(['coins', 'whFunLastAwardAt'])");
+    // THE DAILY BOARD keeps the slow gap AND, since the sweep, a total of one
+    // round's worth a day (isValidWordHuntDailyAward).
+    const dailyGap = gapAt('function isValidWordHuntDailyAward');
     expect(perHour(ROUND_COIN_CAP, dailyGap)).toBeLessThan(200_000);
 
     // PLAY FOR FUN is bounded by a running daily total instead, so its rate
@@ -137,9 +137,13 @@ describe('the rate-limited faucets stay rate-limited', () => {
     const funGap = gapAt('function isValidWordHuntFunAward');
     expect(funGap).toBeGreaterThan(0);
     expect(funGap).toBeLessThan(dailyGap);
-    const funDailyCap = Number(
-      rules.slice(rules.indexOf('function isValidWordHuntFunAward')).match(/earned <= (\d+)/)[1]);
+    const funDailyCap = Number(rules.slice(rules.indexOf('function isValidWordHuntFunAward'))
+      .match(/dailyTotalOk\(before, after, 'whFunLastAwardAt', 'whFunEarnedToday', (\d+)\)/)[1]);
     expect(funDailyCap).toBe(5000);
+    // And the daily board's own total is exactly one round's worth.
+    const dailyCap = Number(rules.slice(rules.indexOf('function isValidWordHuntDailyAward'))
+      .match(/dailyTotalOk\(before, after, 'whFunLastAwardAt', 'whEarnedToday', (\d+)\)/)[1]);
+    expect(dailyCap).toBe(ROUND_COIN_CAP);
   });
 
   it('stamps every one of them with server time, never a client clock', () => {
@@ -149,7 +153,7 @@ describe('the rate-limited faucets stay rate-limited', () => {
     // split in two when the paid and free boxes were given opposite coin
     // bounds, and the cooldown went with the SHAPE half — which is the half
     // both kinds of open still go through.
-    for (const name of ['isValidGolfHoleCoinAward', 'isValidWordHuntRoundAward',
+    for (const name of ['isValidGolfHoleRate', 'isValidWordHuntRoundAward',
       'isValidStreakUpdate', 'isValidLootBoxShape']) {
       const fn = rules.slice(rules.indexOf(`function ${name}`));
       expect(fn.slice(0, 900), `${name} is not pinned to request.time`)

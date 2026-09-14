@@ -405,19 +405,59 @@ describe('Word Hunt payouts', () => {
     })).toBe('denied');
   });
 
-  it('holds the DAILY BOARD to its slower gap, which is its only bound', async () => {
-    // The daily-board write carries no running total — the client plays that
-    // board once a day, but nothing here knows that — so the cooldown is the
-    // whole of its protection and has to stay long.
+  it('holds the DAILY BOARD to its slower gap', async () => {
     await seed('users', PLAYER, { coins: 500, whFunLastAwardAt: agoSeconds(15) });
     expect(await attempt(as(PLAYER), 'users', PLAYER, {
-      coins: increment(1500), whFunLastAwardAt: serverTimestamp(),
+      coins: increment(1500), whFunLastAwardAt: serverTimestamp(), whEarnedToday: 1500,
     })).toBe('denied');
 
     await seed('users', PLAYER, { coins: 500, whFunLastAwardAt: agoSeconds(45) });
     expect(await attempt(as(PLAYER), 'users', PLAYER, {
-      coins: increment(1500), whFunLastAwardAt: serverTimestamp(),
+      coins: increment(1500), whFunLastAwardAt: serverTimestamp(), whEarnedToday: 1500,
     })).toBe('allowed');
+  });
+
+  /**
+   * ── THE DAILY BOARD IS ONE ROUND A DAY IN THE RULE TOO ───────────────────
+   *
+   * The gap above used to be its only bound - 1,500 per 30 seconds to a
+   * script, against one board a day for a person. Found by the security
+   * sweep. The total is keyed on the day of the last award's SERVER stamp,
+   * so there is no date string to reset it with.
+   */
+  it('[sweep] REFUSES A SECOND DAILY-BOARD PAYOUT ON THE SAME DAY', async () => {
+    await seed('users', PLAYER, { coins: 500, whFunLastAwardAt: agoSeconds(60), whEarnedToday: 1500 });
+    expect(await attempt(as(PLAYER), 'users', PLAYER, {
+      coins: increment(100), whFunLastAwardAt: serverTimestamp(), whEarnedToday: 1600,
+    })).toBe('denied');
+    // And the total cannot be left behind or restarted by hand.
+    expect(await attempt(as(PLAYER), 'users', PLAYER, {
+      coins: increment(100), whFunLastAwardAt: serverTimestamp(), whEarnedToday: 100,
+    })).toBe('denied');
+    expect(await attempt(as(PLAYER), 'users', PLAYER, {
+      coins: increment(100), whFunLastAwardAt: serverTimestamp(),
+    })).toBe('denied');
+  });
+
+  it('[sweep] pays the daily board again on a new day, off the stamp', async () => {
+    await seed('users', PLAYER, { coins: 500, whFunLastAwardAt: agoSeconds(2 * 86400), whEarnedToday: 1500 });
+    expect(await attempt(as(PLAYER), 'users', PLAYER, {
+      coins: increment(1500), whFunLastAwardAt: serverTimestamp(), whEarnedToday: 1500,
+    })).toBe('allowed');
+  });
+
+  it('[sweep] a NEW DATE STRING no longer resets the for-fun allowance', async () => {
+    // whFunDate used to decide the day, and the writer chose it. The rule
+    // itself said so - "someone writing to Firestore by hand can reset their
+    // own allowance by changing it". It now ignores the string.
+    await seed('users', PLAYER, {
+      coins: 500, whFunLastAwardAt: agoSeconds(60),
+      whFunDate: '2026-08-11', whFunEarnedToday: 5000,
+    });
+    expect(await attempt(as(PLAYER), 'users', PLAYER, {
+      coins: increment(100), whFunLastAwardAt: serverTimestamp(),
+      whFunDate: '2026-08-12', whFunEarnedToday: 100,
+    })).toBe('denied');
   });
 
   it('refuses a for-fun payout past the daily allowance', async () => {
@@ -894,10 +934,21 @@ describe('slots jackpots', () => {
       })).toBe('denied');
     });
 
-    it('RESETS TO THE BASE after somebody wins it', async () => {
+    it('RESETS TO THE BASE only in the same batch as a win', async () => {
+      // Found by the security sweep: the reset branch stood on its own, so
+      // anyone signed in could flatten a 25,000,000 pot. settleSlotsJackpotWin
+      // writes the winner's stamp and the reset together; a lone reset has no
+      // stamp at request.time to show.
       expect(await attempt(as(PLAYER), 'slotsJackpot', 'state', {
         amount: 1000000, lastGrowthDate: TODAY,
-      })).toBe('allowed');
+      }), 'a reset with no win beside it went through').toBe('denied');
+
+      await seed('users', PLAYER, { coins: 5000, slotsJackpotWonAt: agoSeconds(60) });
+      const db = as(PLAYER);
+      const batch = writeBatch(db);
+      batch.update(doc(db, 'users', PLAYER), grand(POT));
+      batch.update(doc(db, 'slotsJackpot', 'state'), { amount: 1000000, lastGrowthDate: TODAY });
+      await expect(batch.commit(), 'the honest win-and-reset batch was refused').resolves.toBeUndefined();
     });
 
     it('ALLOWS LIFTING A BELOW-BASE POT STRAIGHT TO THE BASE', async () => {
@@ -1591,7 +1642,7 @@ describe('golf play for fun', () => {
   });
 
   it('adds to a total already running today', async () => {
-    await seed('users', PLAYER, { coins: 5000, dgFunDate: today(), dgFunEarnedToday: 400 });
+    await seed('users', PLAYER, { coins: 5000, dgLastHoleAwardAt: agoSeconds(60), dgFunDate: today(), dgFunEarnedToday: 400 });
     expect(await attempt(as(PLAYER), 'users', PLAYER,
       award({ dgFunEarnedToday: 445 }))).toBe('allowed');
   });
@@ -1600,20 +1651,28 @@ describe('golf play for fun', () => {
     // The whole mechanism: coins and the total move together or not at all.
     // Without this the client could bank the coins and leave the total alone,
     // and the allowance would never run out.
-    await seed('users', PLAYER, { coins: 5000, dgFunDate: today(), dgFunEarnedToday: 400 });
+    await seed('users', PLAYER, { coins: 5000, dgLastHoleAwardAt: agoSeconds(60), dgFunDate: today(), dgFunEarnedToday: 400 });
     expect(await attempt(as(PLAYER), 'users', PLAYER,
       award({ coins: increment(150), dgFunEarnedToday: 445 }))).toBe('denied');
   });
 
   it('REFUSES a total that would clear the day\'s cap', async () => {
-    await seed('users', PLAYER, { coins: 5000, dgFunDate: today(), dgFunEarnedToday: 4990 });
+    await seed('users', PLAYER, { coins: 5000, dgLastHoleAwardAt: agoSeconds(60), dgFunDate: today(), dgFunEarnedToday: 4990 });
     expect(await attempt(as(PLAYER), 'users', PLAYER,
       award({ dgFunEarnedToday: 5035 }))).toBe('denied');
   });
 
-  it('lets the allowance start over on a new day', async () => {
-    await seed('users', PLAYER, { coins: 5000, dgFunDate: '2020-01-01', dgFunEarnedToday: 5000 });
+  it('lets the allowance start over on a new day - the day of the last STAMP', async () => {
+    await seed('users', PLAYER, { coins: 5000, dgLastHoleAwardAt: agoSeconds(2 * 86400), dgFunDate: '2020-01-01', dgFunEarnedToday: 5000 });
     expect(await attempt(as(PLAYER), 'users', PLAYER, award())).toBe('allowed');
+  });
+
+  it('[sweep] a NEW DATE STRING no longer starts the allowance over', async () => {
+    // The day was decided by dgFunDate, which the writer chose; changing it
+    // reset the 5,000 to zero. The stamp is the server's and cannot be.
+    await seed('users', PLAYER, { coins: 5000, dgLastHoleAwardAt: agoSeconds(60), dgFunDate: today(), dgFunEarnedToday: 5000 });
+    expect(await attempt(as(PLAYER), 'users', PLAYER,
+      award({ dgFunDate: '2020-01-01', dgFunEarnedToday: 45 }))).toBe('denied');
   });
 
   it('refuses more than one hole can ever pay', async () => {
@@ -1638,15 +1697,43 @@ describe('golf play for fun', () => {
   it('does not let the total be edited on its own', async () => {
     // Resetting your own allowance without paying yourself anything would be
     // the cheapest possible way round the cap.
-    await seed('users', PLAYER, { coins: 5000, dgFunDate: today(), dgFunEarnedToday: 5000 });
+    await seed('users', PLAYER, { coins: 5000, dgLastHoleAwardAt: agoSeconds(60), dgFunDate: today(), dgFunEarnedToday: 5000 });
     expect(await attempt(as(PLAYER), 'users', PLAYER, { dgFunEarnedToday: 0 })).toBe('denied');
     expect(await attempt(as(PLAYER), 'users', PLAYER, { dgFunDate: '2020-01-01' })).toBe('denied');
   });
 
-  it('leaves the OFFICIAL hole award working exactly as before', async () => {
+  it('leaves the OFFICIAL hole award working, with its own running total', async () => {
     await seed('users', PLAYER, { coins: 5000 });
     expect(await attempt(as(PLAYER), 'users', PLAYER, {
-      coins: increment(150), dgLastHoleAwardAt: serverTimestamp(),
+      coins: increment(150), dgLastHoleAwardAt: serverTimestamp(), dgEarnedToday: 150,
+    })).toBe('allowed');
+  });
+
+  /**
+   * ── THE OFFICIAL AWARD HAS A DAY TOO ─────────────────────────────────────
+   *
+   * It had a rate - 150 per four seconds - and no total: about three million
+   * a day to a script, against a few hundred to a real round. Found by the
+   * security sweep. Same shape as the for-fun total, on its own field.
+   */
+  it('[sweep] REFUSES AN OFFICIAL HOLE PAST THE DAY\'S TOTAL', async () => {
+    await seed('users', PLAYER, { coins: 5000, dgLastHoleAwardAt: agoSeconds(60), dgEarnedToday: 4990 });
+    expect(await attempt(as(PLAYER), 'users', PLAYER, {
+      coins: increment(45), dgLastHoleAwardAt: serverTimestamp(), dgEarnedToday: 5035,
+    })).toBe('denied');
+    // The total cannot be left off or restarted.
+    expect(await attempt(as(PLAYER), 'users', PLAYER, {
+      coins: increment(45), dgLastHoleAwardAt: serverTimestamp(),
+    })).toBe('denied');
+    expect(await attempt(as(PLAYER), 'users', PLAYER, {
+      coins: increment(45), dgLastHoleAwardAt: serverTimestamp(), dgEarnedToday: 45,
+    })).toBe('denied');
+  });
+
+  it('[sweep] pays official holes again on a new day, off the stamp', async () => {
+    await seed('users', PLAYER, { coins: 5000, dgLastHoleAwardAt: agoSeconds(2 * 86400), dgEarnedToday: 5000 });
+    expect(await attempt(as(PLAYER), 'users', PLAYER, {
+      coins: increment(150), dgLastHoleAwardAt: serverTimestamp(), dgEarnedToday: 150,
     })).toBe('allowed');
   });
 });
@@ -3835,7 +3922,7 @@ describe('the audit baseline', () => {
     // write is perfectly valid.
     await seed('users', PLAYER, { coins: 5000 });
     expect(await attempt(as(PLAYER), 'users', PLAYER, {
-      coins: increment(45), dgLastHoleAwardAt: serverTimestamp(), auditBase: 999999,
+      coins: increment(45), dgLastHoleAwardAt: serverTimestamp(), dgEarnedToday: 45, auditBase: 999999,
     })).toBe('denied');
   });
 
@@ -6819,5 +6906,76 @@ describe('word hunt friends rooms', () => {
       'a non-host cannot list the entries, so their reveal is empty').toBe('allowed');
     expect(await attemptList(as(PLAYER), `wordHuntRooms/${ROOM}/entries`),
       'the host cannot list the entries either').toBe('allowed');
+  });
+});
+
+/**
+ * ── A ROOM'S HOST IS NOT A FIELD ANYONE MAY SET ─────────────────────────────
+ *
+ * The four room collections were `allow write: if request.auth != null` -
+ * the whole of it. Found by the security sweep: any signed-in player could
+ * rewrite hostUid to themselves, and the host owns the game state (and, in
+ * Word Hunt, may delete everyone's entries). Handoff is real in the three
+ * games with presence - a stale host is replaced by the next player - so the
+ * rule allows a change to YOURSELF when the host's stamp is stale, and makes
+ * presence stamps self-only so the stamp cannot be zeroed first.
+ */
+describe('room hosts', () => {
+  const ROOM = 'HOST01';
+  const fresh = () => seed('golfRooms', ROOM, { hostUid: PLAYER, presence: { [PLAYER]: Date.now() }, gameState: {} });
+
+  it('[sweep] REFUSES A STRANGER MAKING THEMSELVES HOST while the host is present', async () => {
+    await fresh();
+    expect(await attempt(as(OTHER), 'golfRooms', ROOM, { hostUid: OTHER })).toBe('denied');
+  });
+
+  it('[sweep] refuses handing the room to a THIRD player, ever', async () => {
+    await seed('golfRooms', ROOM, { hostUid: PLAYER, presence: { [PLAYER]: Date.now() - 60000 } });
+    expect(await attempt(as(OTHER), 'golfRooms', ROOM, { hostUid: 'someone-else' })).toBe('denied');
+  });
+
+  it('still lets the next player take over a STALE host - the real handoff', async () => {
+    await seed('golfRooms', ROOM, { hostUid: PLAYER, presence: { [PLAYER]: Date.now() - 60000 } });
+    expect(await attempt(as(OTHER), 'golfRooms', ROOM, { hostUid: OTHER })).toBe('allowed');
+  });
+
+  it('[sweep] does not let anyone touch ANOTHER player\'s presence stamp', async () => {
+    // Zero the host's stamp, then take the room: the two-step version.
+    await fresh();
+    expect(await attempt(as(OTHER), 'golfRooms', ROOM, { [`presence.${PLAYER}`]: 0 })).toBe('denied');
+    expect(await attempt(as(OTHER), 'golfRooms', ROOM, { [`presence.${OTHER}`]: Date.now() })).toBe('allowed');
+  });
+
+  it('treats a host who has never pinged as present, so a lobby cannot be taken', async () => {
+    await seed('golfRooms', ROOM, { hostUid: PLAYER });
+    expect(await attempt(as(OTHER), 'golfRooms', ROOM, { hostUid: OTHER })).toBe('denied');
+  });
+
+  it('lets any player advance the game state, which is the accepted trust model', async () => {
+    await fresh();
+    expect(await attempt(as(OTHER), 'golfRooms', ROOM, { gameState: { turn: 2 } })).toBe('allowed');
+  });
+
+  it('[sweep] creates a room only under your own uid', async () => {
+    const put = async (db, coll, id, data) => {
+      try { await setDoc(doc(db, coll, id), data); return 'allowed'; } catch { return 'denied'; }
+    };
+    expect(await put(as(OTHER), 'fivecrownRooms', 'NEW01', { hostUid: PLAYER })).toBe('denied');
+    expect(await put(as(OTHER), 'fivecrownRooms', 'NEW02', { hostUid: OTHER })).toBe('allowed');
+    expect(await put(as(OTHER), 'grandPrixRooms', 'NEW03', { hostUid: OTHER, presence: { [OTHER]: Date.now() } })).toBe('allowed');
+  });
+
+  it('[sweep] only the host may delete a room', async () => {
+    await fresh();
+    expect(await attemptDelete(as(OTHER), 'golfRooms', ROOM)).toBe('denied');
+    expect(await attemptDelete(as(PLAYER), 'golfRooms', ROOM)).toBe('allowed');
+  });
+
+  it('[sweep] a Word Hunt room keeps its host for good', async () => {
+    await seed('wordHuntRooms', ROOM, { code: ROOM, hostUid: PLAYER, phase: 'lobby' });
+    expect(await attempt(as(OTHER), 'wordHuntRooms', ROOM, { hostUid: OTHER })).toBe('denied');
+    expect(await attempt(as(OTHER), 'wordHuntRooms', ROOM, { [`ready.${OTHER}`]: true })).toBe('allowed');
+    expect(await attemptDelete(as(OTHER), 'wordHuntRooms', ROOM)).toBe('denied');
+    expect(await attemptDelete(as(PLAYER), 'wordHuntRooms', ROOM)).toBe('allowed');
   });
 });

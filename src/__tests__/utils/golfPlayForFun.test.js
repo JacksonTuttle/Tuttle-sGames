@@ -56,7 +56,9 @@ beforeEach(() => {
   h.readFails = false;
   h.writeFails = false;
   h.guest = false;
-  h.user = { coins: 5000, dgFunDate: today(), dgFunEarnedToday: 0 };
+  // A stamp from a minute ago: the total is keyed on the day of the last
+  // award's SERVER stamp now, not on the date string (see sameRulesDay).
+  h.user = { coins: 5000, dgLastHoleAwardAt: { toMillis: () => Date.now() - 60000 }, dgFunDate: today(), dgFunEarnedToday: 0 };
 });
 
 describe('what a for-fun hole is worth', () => {
@@ -109,10 +111,22 @@ describe('paying one out', () => {
   });
 
   it('starts a new day from zero — it is a DAILY allowance, not a lifetime one', async () => {
-    h.user = { coins: 5000, dgFunDate: '2020-01-01', dgFunEarnedToday: GOLF_FUN_DAILY_COIN_CAP };
+    // The day is the last award's stamp, and this one is two days old. A
+    // stale date string alone no longer counts — see the test below.
+    h.user = { coins: 5000, dgLastHoleAwardAt: { toMillis: () => Date.now() - 2 * 86400000 }, dgFunDate: '2020-01-01', dgFunEarnedToday: GOLF_FUN_DAILY_COIN_CAP };
     await golf.awardFunGolfHole('me', -1);
     expect(lastWrite().data.dgFunEarnedToday).toBe(45);
     expect(lastWrite().data.dgFunDate).toBe(today());
+  });
+
+  it('[sweep] does NOT start over on a new date string with today\'s stamp behind it', async () => {
+    // The hole the security sweep named on the daily bonus, in this ledger's
+    // clothes: the date was the writer's to choose. Same-day stamp, stale
+    // string, spent allowance - nothing to pay.
+    h.user = { coins: 5000, dgLastHoleAwardAt: { toMillis: () => Date.now() - 60000 }, dgFunDate: '2020-01-01', dgFunEarnedToday: GOLF_FUN_DAILY_COIN_CAP };
+    const r = await golf.awardFunGolfHole('me', -3);
+    expect(r).toMatchObject({ paid: 0, status: 'capped' });
+    expect(h.writes).toHaveLength(0);
   });
 
   it('writes nothing at all once the day is spent', async () => {
@@ -278,23 +292,30 @@ describe('the client and the rule agree, or every payout is refused', () => {
   const fn = rules.slice(rules.indexOf('function isValidGolfFunHoleAward'),
     rules.indexOf('function isValidGolfFunHoleAward') + 700);
 
+  // The total lives in one shared helper now, dailyTotalOk, which every daily
+  // ledger in the rules goes through.
+  const total = rules.slice(rules.indexOf('function dailyTotalOk'));
+
   it('caps the day at the same number on both sides', () => {
-    expect(fn).toContain(`earned <= ${GOLF_FUN_DAILY_COIN_CAP}`);
+    expect(fn).toContain(`dailyTotalOk(before, after, 'dgLastHoleAwardAt', 'dgFunEarnedToday', ${GOLF_FUN_DAILY_COIN_CAP})`);
+    expect(total.slice(0, 600)).toContain('earned <= cap');
   });
 
   it('requires the running total to be exactly the old one plus this payout', () => {
-    expect(fn).toContain("earned == prevEarned + (after.get('coins', 100) - before.get('coins', 100))");
+    expect(total.slice(0, 600)).toContain("earned == prevEarned + (after.get('coins', 100) - before.get('coins', 100))");
   });
 
-  it('resets the total when the date changes, making it a daily allowance', () => {
-    expect(fn).toContain("before.get('dgFunDate', '') == after.get('dgFunDate', '')");
+  it('resets the total when the day of the last STAMP changes, not the date string', () => {
+    // dgFunDate used to decide it, and dgFunDate was the writer's to choose.
+    expect(total.slice(0, 600)).toContain('sameCentralDayAsLastClaim(before.get(atF');
+    expect(fn.slice(0, 300)).not.toContain('dgFunDate');
   });
 
   it('shares the official award\'s per-hole cap and cooldown', () => {
-    // Reusing isValidGolfHoleCoinAward is what stops a for-fun hole paying
-    // more than a scored one, and sharing dgLastHoleAwardAt is what stops the
-    // two being alternated to halve the cooldown.
-    expect(fn).toContain('isValidGolfHoleCoinAward(before, after)');
+    // Reusing the hole rate is what stops a for-fun hole paying more than a
+    // scored one, and sharing dgLastHoleAwardAt is what stops the two being
+    // alternated to halve the cooldown.
+    expect(fn).toContain('isValidGolfHoleRate(before, after)');
     expect(golf.awardFunGolfHole).toBeTypeOf('function');
     const util = fs.readFileSync('src/utils/golf/dailyGolf.js', 'utf8');
     expect(util).toContain('dgLastHoleAwardAt: serverTimestamp()');

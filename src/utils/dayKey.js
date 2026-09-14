@@ -87,3 +87,35 @@ export function secondsUntilNextDay() {
   const elapsed = (get('hour') % 24) * 3600 + get('minute') * 60 + get('second');
   return 86400 - elapsed;
 }
+
+/**
+ * The day the FIRESTORE RULES think a server stamp fell on.
+ *
+ * Not the app's day. Rules have no timezone table, so centralDayStr there is
+ * a fixed five hours behind UTC - exact in summer, an hour early in winter.
+ * The daily coin ledgers (golf holes, Word Hunt rounds, for-fun allowances)
+ * are keyed on the day of the LAST AWARD'S SERVER STAMP, on that convention,
+ * because a stamp is the one thing in the write the client cannot choose;
+ * the date strings they used to key on were the writer's to pick, and
+ * picking a new one reset the allowance. The client has to ask the same
+ * question the same way, or a legitimate write is refused: in the winter
+ * hour where the two conventions disagree, "my total from today" computed on
+ * Chicago time would be zero while the rule still expects yesterday's late
+ * award to count. So this mirrors the rule exactly, in UTC arithmetic.
+ */
+export function rulesDayKey(ms) {
+  return new Date(ms - 5 * 3600 * 1000).toISOString().slice(0, 10);
+}
+
+/**
+ * Whether a stored server stamp (Firestore Timestamp, Date, ms, or nothing)
+ * falls on the rules' current day. Nothing stored is a new day.
+ */
+export function sameRulesDay(stamp, nowMs = Date.now()) {
+  const ms = stamp == null ? 0
+    : typeof stamp.toMillis === 'function' ? stamp.toMillis()
+      : stamp instanceof Date ? stamp.getTime()
+        : Number(stamp) || 0;
+  if (!ms) return false;
+  return rulesDayKey(ms) === rulesDayKey(nowMs);
+}

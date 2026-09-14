@@ -295,7 +295,7 @@ describe('per-round coins', () => {
 
   it('cannot move anything but coins and its own timestamp', () => {
     expect(rules).toContain(
-      "affected.hasOnly(['coins', 'whFunLastAwardAt']) && isValidWordHuntRoundAward(before, after, 30)");
+      "affected.hasOnly(['coins', 'whFunLastAwardAt', 'whEarnedToday']) && isValidWordHuntDailyAward(before, after)");
     expect(rules).toContain(
       "affected.hasOnly(['coins', 'whFunLastAwardAt', 'whFunDate', 'whFunEarnedToday'])");
   });
@@ -336,18 +336,24 @@ describe('per-round coins', () => {
     // Same drift risk as the per-round cap: if the rule's number is lower,
     // the round is refused outright and the player is paid nothing at all.
     const fn = rules.slice(rules.indexOf('function isValidWordHuntFunAward'));
-    const m = fn.match(/earned <= (\d+)/);
+    const m = fn.match(/dailyTotalOk\(before, after, 'whFunLastAwardAt', 'whFunEarnedToday', (\d+)\)/);
     expect(m, 'the daily cap is missing from isValidWordHuntFunAward').toBeTruthy();
     expect(Number(m[1])).toBe(FUN_DAILY_COIN_CAP);
     // The running total has to be a SUM, not just a bound — a rule that only
     // checked the ceiling would let every round rewrite the total to the
     // round's own value and never accumulate.
-    expect(fn.slice(0, 600)).toContain('earned == prevEarned +');
+    const total = rules.slice(rules.indexOf('function dailyTotalOk'));
+    expect(total.slice(0, 600)).toContain('earned == prevEarned +');
   });
 
-  it('starts the allowance over when the day changes', () => {
+  it('starts the allowance over when the day of the last STAMP changes', () => {
+    // Not when whFunDate changes: the string was the writer's to choose, and
+    // the rule itself once admitted "someone writing to Firestore by hand can
+    // reset their own allowance by changing it". Found by the security sweep.
+    const total = rules.slice(rules.indexOf('function dailyTotalOk'));
+    expect(total.slice(0, 600)).toContain('sameCentralDayAsLastClaim(before.get(atF');
     const fn = rules.slice(rules.indexOf('function isValidWordHuntFunAward'));
-    expect(fn.slice(0, 600)).toContain("sameDay ? before.get('whFunEarnedToday', 0) : 0");
+    expect(fn.slice(0, 300)).not.toContain('whFunDate');
   });
 
   it('protects the daily-total fields from a free-form self-write', () => {

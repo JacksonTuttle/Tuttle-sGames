@@ -1,24 +1,58 @@
 import { collection, doc, setDoc, getDoc, deleteDoc, getDocs, writeBatch, query, where, orderBy, limit, onSnapshot, updateDoc, increment, serverTimestamp, runTransaction } from 'firebase/firestore';
 import { mulberry32, seedFromStr } from '../seededRng';
-import { todayDateStr } from '../dayKey';
+import { todayDateStr, sameRulesDay } from '../dayKey';
 import { db } from '../../firebase';
 import { isGuest } from '../social/guest';
 import { GOLF_FUN_DAILY_COIN_CAP, funCoinsForHole } from '../../pages/games/dailyGolf/utils/scoring';
 import { placementLedgerFields } from '../economy/placementLedger';
 import { logCoins } from '../economy/coinLog';
 
+/**
+ * The most the OFFICIAL daily and weekly holes may pay in one day. Mirrors
+ * the rule (isValidGolfHoleCoinAward): a real day is five daily holes and at
+ * most a weekly round or two, a few hundred coins; the security sweep found
+ * the rate-only bound let a script take about three million. Must match the
+ * rule's cap or a legitimate hole late in a long day is silently refused.
+ */
+export const GOLF_DAILY_COIN_CAP = 5000;
+
+/**
+ * What the official golf award has already paid on the rules' current day.
+ *
+ * Keyed on the LAST AWARD'S SERVER STAMP, the way the rule keys it (see
+ * sameRulesDay), not on a date string the client writes - a string the
+ * writer chooses is a string the writer can change. Unknown reads as the cap
+ * rather than zero, for the same reason fetchGolfFunEarnedToday does.
+ */
+export async function fetchGolfEarnedToday(uid) {
+  if (!uid) return GOLF_DAILY_COIN_CAP;
+  try {
+    const snap = await getDoc(doc(db, 'users', uid));
+    const data = snap.exists() ? snap.data() : {};
+    if (!sameRulesDay(data.dgLastHoleAwardAt)) return 0;
+    return typeof data.dgEarnedToday === 'number' ? data.dgEarnedToday : 0;
+  } catch {
+    return GOLF_DAILY_COIN_CAP;
+  }
+}
+
 /** Awards coins for a Par-or-better hole result on an officially-scored
- *  Daily or Weekly Golf round — same shape as settleCrapsRoll/
- *  settleRouletteRoll (src/utils/craps.js, src/utils/roulette.js): a
- *  plain increment() plus a server-timestamped rate-limit field. */
+ *  Daily or Weekly Golf round — an increment() plus a server-timestamped
+ *  rate-limit field, and since the sweep a running daily total the rule
+ *  holds to GOLF_DAILY_COIN_CAP. Read-then-write like the for-fun award;
+ *  the losing side of a race is a payout that did not happen. */
 export async function settleGolfHoleCoins(uid, amount) {
   if (!uid || !amount) return;
   try {
+    const earnedToday = await fetchGolfEarnedToday(uid);
+    const paid = Math.min(amount, Math.max(0, GOLF_DAILY_COIN_CAP - earnedToday));
+    if (paid <= 0) return;
     await updateDoc(doc(db, 'users', uid), {
-      coins: increment(amount),
+      coins: increment(paid),
       dgLastHoleAwardAt: serverTimestamp(),
+      dgEarnedToday: earnedToday + paid,
     });
-    logCoins({ uid, source: 'golf', amount, detail: 'Hole payout' });
+    logCoins({ uid, source: 'golf', amount: paid, detail: 'Hole payout' });
   } catch { /* best-effort */ }
 }
 
@@ -33,7 +67,9 @@ export async function fetchGolfFunEarnedToday(uid) {
   try {
     const snap = await getDoc(doc(db, 'users', uid));
     const data = snap.exists() ? snap.data() : {};
-    if (data.dgFunDate !== todayDateStr()) return 0;
+    // The day of the last award's server stamp, as the rule counts it - not
+    // the dgFunDate string, which was the writer's to choose. See sameRulesDay.
+    if (!sameRulesDay(data.dgLastHoleAwardAt)) return 0;
     return typeof data.dgFunEarnedToday === 'number' ? data.dgFunEarnedToday : 0;
   } catch {
     // Unknown rather than zero. Paying out on a failed read would hand back

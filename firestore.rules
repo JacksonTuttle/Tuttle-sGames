@@ -70,6 +70,7 @@ service cloud.firestore {
               'bjLastSettledRound', 'bjBustRound', 'bjBustPaid', 'crapsLastRollAt', 'rouletteLastSpinAt',
               'slotsLastSpinAt', 'dgLastHoleAwardAt', 'whFunLastAwardAt',
               'whFunDate', 'whFunEarnedToday', 'dgFunDate', 'dgFunEarnedToday',
+              'dgEarnedToday', 'whEarnedToday',
               // The audit baseline. A player who could move their own would
               // be able to declare any balance correct, which is the one way
               // to defeat the balance check without touching a coin.
@@ -991,7 +992,7 @@ service cloud.firestore {
     // far longer than four seconds to actually play, so this never bites
     // anyone real; what it does is hold the ceiling on someone calling this
     // in a loop to roughly where it was before the rebalance.
-    function isValidGolfHoleCoinAward(before, after) {
+    function isValidGolfHoleRate(before, after) {
       let dCoins = after.get('coins', 100) - before.get('coins', 100);
       let prevAt = before.get('dgLastHoleAwardAt', timestamp.date(1970, 1, 1));
       let cooledDown = request.time == after.get('dgLastHoleAwardAt', timestamp.date(1970, 1, 1))
@@ -999,31 +1000,38 @@ service cloud.firestore {
       return dCoins > 0 && dCoins <= 150
         && cooledDown;
     }
+    // A running daily total for one ledger field, keyed on the day of the last
+    // award's SERVER stamp - the one thing in the write the client cannot
+    // choose. `totalF` must land on exactly the old total (or zero on a new
+    // Central day) plus this payout, and under `cap`.
+    function dailyTotalOk(before, after, atF, totalF, cap) {
+      let prevEarned = sameCentralDayAsLastClaim(before.get(atF, timestamp.date(1970, 1, 1)))
+        ? before.get(totalF, 0) : 0;
+      let earned = after.get(totalF, 0);
+      return earned == prevEarned + (after.get('coins', 100) - before.get('coins', 100))
+        && earned <= cap;
+    }
+    // The OFFICIAL daily/weekly hole award. It had a rate (150 per 4s) and no
+    // total - about 3,000,000 a day to a script, against a few hundred to a
+    // real round. Found by the sweep; the total is the same shape as Play for
+    // Fun's, on its own field.
+    function isValidGolfHoleCoinAward(before, after) {
+      return isValidGolfHoleRate(before, after)
+        && dailyTotalOk(before, after, 'dgLastHoleAwardAt', 'dgEarnedToday', 5000);
+    }
 
-    // PLAY FOR FUN - the same hole award plus a running daily total.
+    // PLAY FOR FUN - the same hole award plus a running daily total, exactly
+    // the shape of isValidWordHuntFunAward: a for-fun round can be replayed
+    // forever, so the cooldown bounds a RATE and the total turns it into
+    // GOLF_FUN_DAILY_COIN_CAP (5,000) a day. The total is carried in the write
+    // - `dgFunEarnedToday` must land on the old total plus this payout - and it
+    // reuses `dgLastHoleAwardAt` so official and for-fun holes cannot be
+    // alternated to halve the cooldown.
     //
-    // Exactly the shape of isValidWordHuntFunAward, for exactly the same
-    // reason: a for-fun round can be replayed forever, so the cooldown above
-    // bounds it at a RATE rather than an amount. The running total is what
-    // turns that rate into GOLF_FUN_DAILY_COIN_CAP (5,000) a day, and it is
-    // carried in the write itself - `dgFunEarnedToday` must land on exactly
-    // the old total plus this payout - so the sum is checked here rather than
-    // the client being trusted to have stopped.
-    //
-    // It reuses `dgLastHoleAwardAt` rather than minting a second timestamp:
-    // an official hole and a for-fun hole cannot happen at once, and sharing
-    // the field means the two cannot be alternated to halve the cooldown.
-    //
-    // Straight about the same gap Word Hunt's clause names: the date is a
-    // client-chosen string, so somebody writing to Firestore by hand can
-    // reset their own allowance. This bounds honest play, which is what a
-    // balance dial is for. What bounds abuse is the cooldown, unchanged, and
-    // the fact that a golf score was always self-reported anyway.
-    // -- TURTLE TRAVELER TYCOON: THE COIN HALF ----
-    //
-    // The turtle doc and the balance are two writes and rules cannot bind
-    // them, so each is bounded alone. These are the bounds that matter,
-    // because these are the ones that move money.
+    // THE DAY COMES OFF THE LAST AWARD'S SERVER STAMP, NOT A DATE STRING. It
+    // used to reset when `dgFunDate` changed, and the date was the writer's to
+    // choose - the same shape as the daily-bonus hole the sweep found, bounded
+    // only by the cooldown. See sameCentralDayAsLastClaim.
 
     // EMPTYING THE SATCHEL, bounded by TIME rather than by a flat ceiling.
     //
@@ -1373,12 +1381,8 @@ service cloud.firestore {
     }
 
     function isValidGolfFunHoleAward(before, after) {
-      let sameDay = before.get('dgFunDate', '') == after.get('dgFunDate', '');
-      let prevEarned = sameDay ? before.get('dgFunEarnedToday', 0) : 0;
-      let earned = after.get('dgFunEarnedToday', 0);
-      return isValidGolfHoleCoinAward(before, after)
-        && earned == prevEarned + (after.get('coins', 100) - before.get('coins', 100))
-        && earned <= 5000;
+      return isValidGolfHoleRate(before, after)
+        && dailyTotalOk(before, after, 'dgLastHoleAwardAt', 'dgFunEarnedToday', 5000);
     }
 
     // -- DAILY CHALLENGES ----
@@ -1519,45 +1523,18 @@ service cloud.firestore {
         && after.get('chProg', {}).keys().size() <= 32;
     }
 
-    // Loot boxes - see src/utils/lootBox.js.
-    //
-    // The outcome is rolled on the client, like every other payout here, so
-    // what the rule enforces is the SHAPE of one open rather than the honesty
-    // of the roll:
-    //   - a PAID open only ever moves coins DOWN, by no more than the dearest
-    //     box costs - see the long note on isValidLootBoxOpen for why that is
-    //     a bound rather than a check, and what it cost to make it true,
-    //   - the open counter advances by exactly one, so a write is one box,
-    //   - at most one open per 3 seconds of unforgeable server time,
-    //   - at most ONE item is added, it must be a real catalogue item, and it
-    //     must not already be owned - a duplicate pays coins instead, never a
-    //     second copy.
-    //
-    // Nothing may leave the inventory: a box that could remove an item would
-    // let a crafted write launder an unwanted one.
-    // NOTE ON WHAT THIS DELIBERATELY NO LONGER CHECKS
-    //
-    // It used to require the granted id to appear in shopItemPrices(). That
-    // map is 199 entries and is rebuilt from scratch every time it is
-    // touched; adding the Mythic and Eternal cosmetics to it pushed this
-    // whole path past Firestore's 1000-expression ceiling and EVERY loot-box
-    // item grant started being refused. The emulator tests caught it before
-    // it shipped.
-    //
-    // Dropping the check costs almost nothing, because it was never worth
-    // much: it proved an id was REAL, not that it was one this roll could
-    // have produced. A forged open could already name the dearest real item
-    // in the game and pass. What actually bounds this write is the coin
-    // range and the one-new-item shape, and both are still here.
-    // Everything about one open EXCEPT the coins: one box per write, one open
-    // per 3 seconds of server time, and at most one new item that is not
-    // already owned and is not half of the God pair.
-    //
-    // It is split from the coin bound because the paid open and the free one
-    // want OPPOSITE coin bounds - the paid one may only ever go down, the free
-    // one may only ever go up - and the old arrangement, where the free clause
-    // layered `coins >= before` on top of the paid clause's range, is what let
-    // a forged open take the widest of both.
+    // Loot boxes - see src/utils/lootBox.js. The roll is client-side, so the
+    // rule enforces the SHAPE of one open: a PAID open only moves coins DOWN
+    // by at most the dearest box (a bound, not a check - see the note on
+    // isValidLootBoxOpen), the open counter advances by one, at most one open
+    // per 3s of server time, at most ONE item added, real, not already owned
+    // (a duplicate pays coins, never a second copy), and nothing ever leaves
+    // the inventory. It no longer checks the id against shopItemPrices(): that
+    // 199-entry map pushed this path past the 1000-expression ceiling and
+    // refused EVERY grant, and it only ever proved an id was real, not that
+    // this roll could have produced it. The paid and free opens keep OPPOSITE
+    // coin bounds in separate clauses; layering them once let a forged open
+    // take the widest of both.
     function isValidLootBoxShape(before, after) {
       let prevAt = before.get('lootLastOpenAt', timestamp.date(1970, 1, 1));
       let cooledDown = request.time == after.get('lootLastOpenAt', timestamp.date(1970, 1, 1))
@@ -1793,47 +1770,15 @@ service cloud.firestore {
         && !oldInv.hasAny(godIds());
     }
 
-    // Word Hunt per-round payout: 1 coin per POINTS_PER_COIN points.
-    //
-    // The points are self-reported, like every score in this app, so what the
-    // rule can actually enforce is the SHAPE of the faucet rather than the
-    // honesty of one round: at most ROUND_COIN_CAP (1500) per award, and at
-    // most one award per 30 seconds of unforgeable server time. A round takes
-    // 93 seconds to play, so the cooldown never bites a real player - it just
-    // stops the payout being spammed in a loop.
-    //
-    // 1500 is far past any real round (37,500 points in 90 seconds), and the
-    // client's own cap must match it or a huge score would be silently
-    // refused - see ROUND_COIN_CAP in wordHunt/utils/gameLogic.js.
-    //
-    // This is the DAILY BOARD's clause. That board is one round a day by
-    // construction, so there's nothing here to farm.
-    // THE TWO BOARDS GET DIFFERENT COOLDOWNS, AND THE REASON IS NOT COMFORT
-    //
-    // Both used to wait 30 seconds. A Word Hunt round runs 90, so back-to-back
-    // FULL rounds were never affected - but quitting keeps the words you found
-    // and still pays, so a player who quit a bad board and started another was
-    // refused on the second one. They saw a score, saw no coins, and were told
-    // 25 points earns 1 coin. That is what "Word Hunt doesn't pay" looked like
-    // from the outside.
-    //
-    // The fix is not simply a smaller number, because the two paths are not
-    // equally protected:
-    //
-    //   PLAY FOR FUN goes through isValidWordHuntFunAward, which holds a
-    //   running daily total and refuses anything past 5,000 coins a day. Its
-    //   hourly rate does not matter - the day is bounded whatever the rate -
-    //   so it can afford a short cooldown, and gets 10 seconds.
-    //
-    //   THE DAILY BOARD has no such total. It is once a day by construction
-    //   in the client, but nothing server-side says so, which leaves the
-    //   cooldown as its ONLY bound: at 1,500 a round, 30 seconds is what
-    //   holds it under 200,000 an hour. It keeps 30. Nothing legitimate is
-    //   affected, because the board can only be played once and takes 90
-    //   seconds to play.
-    //
-    // Passing the gap in rather than hardcoding it is what makes that
-    // difference visible at both call sites instead of buried here.
+    // Word Hunt per-round payout: 1 coin per POINTS_PER_COIN points, points
+    // self-reported like every score here. The rule bounds the SHAPE: at most
+    // ROUND_COIN_CAP (1500) per award (the client's cap must match it or a huge
+    // score is silently refused) and one award per `minSeconds` of unforgeable
+    // server time. The two boards get different gaps: Play for Fun is bounded by
+    // its daily total, so it can afford 10 seconds - a player who quit a bad
+    // board and started another was refused at 30, reported as "Word Hunt
+    // doesn't pay". The daily board keeps 30 and, since the sweep, its own
+    // daily total (isValidWordHuntDailyAward).
     function isValidWordHuntRoundAward(before, after, minSeconds) {
       let dCoins = after.get('coins', 100) - before.get('coins', 100);
       let prevAt = before.get('whFunLastAwardAt', timestamp.date(1970, 1, 1));
@@ -1843,28 +1788,22 @@ service cloud.firestore {
         && cooledDown;
     }
 
-    // Play for Fun's clause, which is the same award plus a running daily
-    // total. Play for Fun can be replayed forever, so the cooldown alone
-    // bounds it at a rate rather than an amount; the total is what turns that
-    // into FUN_DAILY_COIN_CAP (5000) a day.
-    //
-    // `whFunEarnedToday` must land on exactly the old total plus this payout,
-    // and must not clear the cap. When `whFunDate` changes the total starts
-    // from zero, which is what makes it a DAILY allowance rather than a
-    // lifetime one.
-    //
-    // Being straight about what this is: the date is a client-chosen string,
-    // so someone writing to Firestore by hand can reset their own allowance
-    // by changing it. This bounds honest play - which is what a balance dial
-    // is for. What bounds abuse is the cooldown above it, unchanged, and the
-    // fact that every score here was always self-reported anyway.
+    // Play for Fun: the same award plus a running daily total that turns the
+    // rate into FUN_DAILY_COIN_CAP (5000) a day. `whFunEarnedToday` must land
+    // on the old total plus this payout. The day is the last award's server
+    // stamp, not the client's `whFunDate` string, which it used to be - a
+    // string the writer chose and could reset by changing (see the note on
+    // isValidGolfFunHoleAward).
     function isValidWordHuntFunAward(before, after) {
-      let sameDay = before.get('whFunDate', '') == after.get('whFunDate', '');
-      let prevEarned = sameDay ? before.get('whFunEarnedToday', 0) : 0;
-      let earned = after.get('whFunEarnedToday', 0);
       return isValidWordHuntRoundAward(before, after, 10)
-        && earned == prevEarned + (after.get('coins', 100) - before.get('coins', 100))
-        && earned <= 5000;
+        && dailyTotalOk(before, after, 'whFunLastAwardAt', 'whFunEarnedToday', 5000);
+    }
+    // The DAILY board: one round a day by construction in the client, and now
+    // by the rule too - the total is one round's worth. Found by the sweep:
+    // the cooldown had been its only bound, 1,500 per 30 seconds.
+    function isValidWordHuntDailyAward(before, after) {
+      return isValidWordHuntRoundAward(before, after, 30)
+        && dailyTotalOk(before, after, 'whFunLastAwardAt', 'whEarnedToday', 1500);
     }
 
     // Slots progressive jackpot - Mini/Minor/Major are flat fixed amounts
@@ -2202,7 +2141,7 @@ service cloud.firestore {
         || (affected.hasOnly(['equipped']) && isValidEquip(after))
         || (affected.hasOnly(['winStreak', 'longestWinStreak', 'stats', 'coins', 'lastWinAt']) && isValidStreakUpdate(before, after))
         || (affected.hasOnly(['coins', 'lastBonusDate', 'lastDailyBonusAt', 'bonusStreak']) && isValidBonusClaim(before, after))
-        || (affected.hasOnly(['coins', 'dgLastHoleAwardAt']) && isValidGolfHoleCoinAward(before, after))
+        || (affected.hasOnly(['coins', 'dgLastHoleAwardAt', 'dgEarnedToday']) && isValidGolfHoleCoinAward(before, after))
         || (affected.hasOnly(['coins', 'dgLastHoleAwardAt', 'dgFunDate', 'dgFunEarnedToday'])
               && isValidGolfFunHoleAward(before, after))
         || (affected.hasOnly(['coins', 'ttAt']) && isValidTurtleCollect(before, after))
@@ -2232,7 +2171,7 @@ service cloud.firestore {
               && isValidLoginBoxClaim(before, after, 'mythicDaysThrough', 'loot_mythic', 7))
         || (affected.hasOnly(['eternalDaysThrough', 'freeBoxes'])
               && isValidLoginBoxClaim(before, after, 'eternalDaysThrough', 'loot_eternal', 21))
-        || (affected.hasOnly(['coins', 'whFunLastAwardAt']) && isValidWordHuntRoundAward(before, after, 30))
+        || (affected.hasOnly(['coins', 'whFunLastAwardAt', 'whEarnedToday']) && isValidWordHuntDailyAward(before, after))
         || (affected.hasOnly(['coins', 'whFunLastAwardAt', 'whFunDate', 'whFunEarnedToday'])
               && isValidWordHuntFunAward(before, after))
         || (affected.hasOnly(['coins', 'lootOpens', 'lootLastOpenAt', 'inventory'])
@@ -3520,17 +3459,13 @@ service cloud.firestore {
     }
 
     // -- COIN LOG ----
-    // One immutable line per coin movement, anywhere in the app: bonuses,
-    // golf, Word Hunt, placements, the shop, loot boxes, the marketplace and
-    // the casino. Feeds the admin Coin Tracker.
-    //
-    // Read the header of src/utils/coinLog.js before trusting a line. Payouts
-    // in this app are client-rolled, so what these rules can hold to is the
-    // SHAPE of a line and nothing about its truth - your own uid, server time,
-    // sane numbers, and write-once. What makes the collection useful anyway is
-    // that the casino lines sit beside `gambNet` on the user doc, which IS
-    // bounded here; a ledger that moved further than the lines account for is
-    // a discrepancy neither side can forge alone.
+    // One immutable line per coin movement anywhere in the app; feeds the
+    // admin Coin Tracker. Payouts here are client-rolled, so the rule holds
+    // the SHAPE of a line - your own uid, server time, sane numbers,
+    // write-once - not its truth. Casino lines sit beside `gambNet` on the
+    // user doc, which IS bounded, so a ledger that moved further than the
+    // lines account for is a discrepancy neither side can forge alone. See
+    // the header of src/utils/coinLog.js before trusting a line.
     /**
      * -- CLIENT ERROR REPORTS ----
      *
@@ -3817,11 +3752,16 @@ service cloud.firestore {
         && (
           isValidJackpotGrowth()
           ||
-          // Reset straight back to the base right after someone wins the
-          // Jackpot tier (see isValidJackpotGrandWin / settleSlotsJackpotWin
-          // - both docs are written in the same batch), and the lift used when
-          // the base itself is raised above a live pot.
-          request.resource.data.get('amount', 0) == 1000000
+          // Reset to the base ONLY IN THE SAME BATCH AS A WIN. Anyone signed in
+          // could flatten a 25,000,000 pot on its own before (found by the
+          // sweep). settleSlotsJackpotWin writes the winner's own stamp and
+          // this reset together, so getAfter sees the stamp at request.time;
+          // a lone reset sees nothing. The lift from below the base, used
+          // when the base itself is raised, stays open - it only ever adds.
+          (request.resource.data.get('amount', 0) == 1000000
+           && (resource.data.get('amount', 0) < 1000000
+               || getAfter(/databases/$(database)/documents/users/$(request.auth.uid))
+                    .data.get('slotsJackpotWonAt', timestamp.date(1970, 1, 1)) == request.time))
         );
 
       allow write: if isAdminEmail();
@@ -3876,10 +3816,38 @@ service cloud.firestore {
     // `list` is blocked (the app only ever fetches a room by its known code/id)
     // so a 6-char room code actually matters instead of being bypassable by
     // just listing the whole collection.
+    // A ROOM'S HOST IS NOT A FIELD ANYONE MAY SET. These were `allow write` to
+    // any signed-in player, so anyone could make themselves host - and the
+    // host owns the game state. Found by the sweep. Handoff is real, though:
+    // when the host's presence stamp goes stale (20s, the client's own
+    // threshold) the next player takes over, so a change is allowed only to
+    // yourself and only then. Presence stamps are self-only for the same
+    // reason - otherwise you zero the host's stamp and then take the room.
+    function roomHostOk() {
+      let b = resource.data; let a = request.resource.data;
+      let host = b.get('hostUid', '');
+      return a.get('hostUid', '') == host
+        || (a.get('hostUid', '') == request.auth.uid
+            // A host who has never pinged (still in the lobby) is not stale.
+            && request.time.toMillis() - b.get('presence', {}).get(host, request.time.toMillis()) > 20000);
+    }
+    function roomPresenceOk() {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(['presence'])
+        || request.resource.data.get('presence', {}).diff(resource.data.get('presence', {}))
+             .affectedKeys().hasOnly([request.auth.uid]);
+    }
+    function roomWriteOk() {
+      return request.auth != null && roomHostOk() && roomPresenceOk();
+    }
+    function roomCreateOk() {
+      return request.auth != null && request.resource.data.get('hostUid', '') == request.auth.uid;
+    }
     match /golfRooms/{roomId} {
       allow get: if request.auth != null;
       allow list: if false;
-      allow write: if request.auth != null;
+      allow create: if roomCreateOk();
+      allow update: if roomWriteOk();
+      allow delete: if request.auth != null && resource.data.get('hostUid', '') == request.auth.uid;
     }
     match /golfRooms/{roomId}/chat/{messageId} {
       allow read: if request.auth != null;
@@ -3890,7 +3858,9 @@ service cloud.firestore {
     match /fivecrownRooms/{roomId} {
       allow get: if request.auth != null;
       allow list: if false;
-      allow write: if request.auth != null;
+      allow create: if roomCreateOk();
+      allow update: if roomWriteOk();
+      allow delete: if request.auth != null && resource.data.get('hostUid', '') == request.auth.uid;
     }
     match /fivecrownRooms/{roomId}/chat/{messageId} {
       allow read: if request.auth != null;
@@ -3901,7 +3871,9 @@ service cloud.firestore {
     match /grandPrixRooms/{roomId} {
       allow get: if request.auth != null;
       allow list: if false;
-      allow write: if request.auth != null;
+      allow create: if roomCreateOk();
+      allow update: if roomWriteOk();
+      allow delete: if request.auth != null && resource.data.get('hostUid', '') == request.auth.uid;
     }
 
     // -- WORD HUNT FRIENDS ROOMS ----
@@ -3921,10 +3893,16 @@ service cloud.firestore {
     // and no faucet to protect. That is a design choice rather than an
     // oversight, and it is the reason this whole feature needed no change to
     // users/{uid}, which sits at Firestore's 1000-expression rule budget.
+    // No presence map and no handoff here: the host closes the room or it
+    // stays theirs. The host is also who may delete entries (below), which is
+    // why becoming host mattered.
     match /wordHuntRooms/{roomId} {
       allow get: if request.auth != null;
       allow list: if false;
-      allow write: if request.auth != null;
+      allow create: if roomCreateOk();
+      allow update: if request.auth != null
+        && request.resource.data.get('hostUid', '') == resource.data.get('hostUid', '');
+      allow delete: if request.auth != null && resource.data.get('hostUid', '') == request.auth.uid;
     }
 
     // One document per player for the words they found - a single writer each,

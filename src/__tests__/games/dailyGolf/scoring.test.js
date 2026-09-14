@@ -43,8 +43,8 @@ describe('coinsForDiff', () => {
     // Over the bound and the award is refused outright: the player holes an
     // Albatross and is paid nothing, with nothing on screen to explain it.
     const rules = fs.readFileSync('firestore.rules', 'utf8');
-    const m = rules.match(/function isValidGolfHoleCoinAward[\s\S]*?dCoins <= (\d+)/);
-    expect(m, 'isValidGolfHoleCoinAward missing from firestore.rules').toBeTruthy();
+    const m = rules.match(/function isValidGolfHoleRate[\s\S]*?dCoins <= (\d+)/);
+    expect(m, 'isValidGolfHoleRate missing from firestore.rules').toBeTruthy();
     expect(Number(m[1])).toBe(MAX_HOLE_COINS);
     for (const diff of [0, -1, -2, -3, -4, -12]) {
       expect(coinsForDiff(diff), `diff ${diff}`).toBeLessThanOrEqual(MAX_HOLE_COINS);

@@ -13,7 +13,8 @@
 import { collection, doc, setDoc, getDoc, getDocs, deleteDoc, writeBatch, query, where, orderBy, limit, onSnapshot, updateDoc, increment, serverTimestamp } from 'firebase/firestore';
 import { db } from '../../firebase';
 import { todayDateStr, PLACEMENT_COINS, commitPlacements } from '../golf/dailyGolf';
-import { FUN_DAILY_COIN_CAP, funCoinsForRound } from '../../pages/games/wordHunt/utils/gameLogic';
+import { sameRulesDay } from '../dayKey';
+import { FUN_DAILY_COIN_CAP, ROUND_COIN_CAP, funCoinsForRound } from '../../pages/games/wordHunt/utils/gameLogic';
 import { isGuest } from '../social/guest';
 import { logCoins } from '../economy/coinLog';
 
@@ -39,14 +40,25 @@ export { todayDateStr };
 export async function awardRoundCoins(uid, coins) {
   if (!uid || !(coins > 0) || isGuest()) return { paid: 0, status: 'none' };
   try {
+    // ONE ROUND'S WORTH A DAY, and the rule now says so too. The daily board
+    // was once a day by construction in the client only; the sweep found the
+    // cooldown was its whole bound. The total is keyed on the last award's
+    // server stamp, like every other daily ledger - see sameRulesDay.
+    const snap = await getDoc(doc(db, 'users', uid));
+    const data = snap.exists() ? snap.data() : {};
+    const earnedToday = sameRulesDay(data.whFunLastAwardAt)
+      && typeof data.whEarnedToday === 'number' ? data.whEarnedToday : 0;
+    const paid = Math.min(coins, Math.max(0, ROUND_COIN_CAP - earnedToday));
+    if (paid <= 0) return { paid: 0, status: 'capped' };
     await updateDoc(doc(db, 'users', uid), {
-      coins: increment(coins),
+      coins: increment(paid),
       // Field name predates the daily board paying too — it's storage, never
       // shown, and renaming it would mean a rules deploy for nothing.
       whFunLastAwardAt: serverTimestamp(),
+      whEarnedToday: earnedToday + paid,
     });
-    logCoins({ uid, source: 'wordHunt', amount: coins, detail: 'Daily board' });
-    return { paid: coins, status: 'paid' };
+    logCoins({ uid, source: 'wordHunt', amount: paid, detail: 'Daily board' });
+    return { paid, status: 'paid' };
   } catch {
     // Still best-effort — a missed payout must never cost the round — but the
     // caller is told, because showing a coin figure the balance never
@@ -63,7 +75,9 @@ export async function fetchFunEarnedToday(uid) {
   try {
     const snap = await getDoc(doc(db, 'users', uid));
     const data = snap.exists() ? snap.data() : {};
-    if (data.whFunDate !== todayDateStr()) return 0;
+    // The day of the last award's server stamp, as the rule counts it - not
+    // the whFunDate string, which was the writer's to choose. See sameRulesDay.
+    if (!sameRulesDay(data.whFunLastAwardAt)) return 0;
     return typeof data.whFunEarnedToday === 'number' ? data.whFunEarnedToday : 0;
   } catch {
     // Unknown rather than zero: paying out on a failed read would hand back
