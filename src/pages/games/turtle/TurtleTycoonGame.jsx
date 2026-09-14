@@ -62,6 +62,7 @@ import { Artifacts, DailyWheel, Prestige, Milestones } from './tycoon/TycoonPane
 import { AdminPanel } from './tycoon/TycoonAdmin';
 import { RewardModal, BattleNews } from './tycoon/TycoonModals';
 import { TABS, human } from './tycoon/labels';
+import { logClientError } from '../../../utils/errorLog';
 
 export default function TurtleTycoonGame() {
   const navigate = useNavigate();
@@ -278,7 +279,17 @@ export default function TurtleTycoonGame() {
 
   const finishEscape = async (misses) => {
     try { setReward({ ...(await resolveEscape(uid, turtle, misses)), escape: true }); }
-    catch (e) { say(e?.message || 'Could not settle that'); }
+    catch (e) {
+      // SAID OUT LOUD AND WRITTEN DOWN. The attempt was spent before the locks
+      // were picked, so a refused settlement here is a player who won the
+      // rescue and gets "the rescue was already spent" instead of the coins -
+      // and this catch used to show a two-second toast and keep no record.
+      // The grand-road lifetime ceiling did exactly that to a Fortune-10
+      // Leviathan rescue and the error panel had nothing to show for it.
+      // Reported under its own label so the next one names the write.
+      logClientError({ error: e, where: 'turtle-rescue' });
+      say(e?.message || 'Could not settle that');
+    }
     setPlayingEscape(false);
   };
 

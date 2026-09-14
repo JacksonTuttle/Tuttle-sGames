@@ -3148,9 +3148,13 @@ service cloud.firestore {
         // Charms are spent by the quest they were hung on, win or lose. A
         // charm that survived would be a permanent effect bought once.
         && request.resource.data.get('charms', null) == null
-        // The most one homecoming can add: a rescue at the top multiple,
-        // which is larger than any haul plus any stolen satchel.
-        && isLifetimeStep(1305900)
+        // The most one homecoming can add: a GRAND-ROAD rescue at the top
+        // multiple (MAX_GRAND_ESCAPE). This was the ORDINARY ceiling, 1305900,
+        // left behind when the grand roads came: the user-doc half of a grand
+        // rescue allowed 2611800, this half refused it, the batch failed, and
+        // since the attempt is spent before the locks the screen said "already
+        // spent" and paid nothing. turtle.test.js pins this to the constant.
+        && isLifetimeStep(2611800)
         && isChestStep()
         && request.resource.data.get('quest', 'x') == null
         && q != null

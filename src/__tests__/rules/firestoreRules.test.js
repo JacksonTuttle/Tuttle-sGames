@@ -2143,6 +2143,36 @@ describe('the turtle', () => {
       })).toBe('denied');
     });
 
+    it('LETS A GRAND-ROAD RESCUE END THE QUEST WITH ITS WHOLE PAYOUT', async () => {
+      // "Ur turtle game glitched it let me rescue him then said the attempt
+      // was used up." The turtle-document half of a grand rescue was held to
+      // the ORDINARY escape ceiling (1,305,900) while the user-document half
+      // allowed 2,611,800, so a Fortune-10 Leviathan rescue at prestige 4 -
+      // 1,440,000 - failed the whole batch. The attempt had already been
+      // written as spent, so the screen said exactly that, and paid nothing.
+      // This is resolveEscape's write, at that amount. Sabotage: put the old
+      // number back in isTurtleQuestEnd and this is denied.
+      await seed('turtles', PLAYER, hatched({
+        lifetime: 0, quest: { tier: 'leviathan', captured: true, tried: true },
+      }));
+      expect(await upd(as(PLAYER), PLAYER, {
+        quest: null, collectedAt: serverTimestamp(), lifetime: increment(1440000),
+        voyages: increment(1), charms: null,
+      })).toBe('allowed');
+    });
+
+    it('still refuses a homecoming past the grand rescue ceiling', async () => {
+      // The other side, so the case above pins a CEILING rather than "any
+      // number is fine now".
+      await seed('turtles', PLAYER, hatched({
+        lifetime: 0, quest: { tier: 'leviathan', captured: true, tried: true },
+      }));
+      expect(await upd(as(PLAYER), PLAYER, {
+        quest: null, collectedAt: serverTimestamp(), lifetime: increment(2611801),
+        voyages: increment(1), charms: null,
+      })).toBe('denied');
+    });
+
     it('cannot be born with one', async () => {
       // A fresh turtle arriving with five milestones behind him is the
       // cheapest possible version of this exploit.

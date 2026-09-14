@@ -1062,6 +1062,30 @@ describe('finding new roads', () => {
     expect(t.MAX_ESCAPE).toBe(1305900);
     expect(t.MAX_STEAL).toBe(217650);
     expect(t.MAX_COLLECT).toBe(87072);
+    expect(t.MAX_GRAND_ESCAPE).toBe(2611800);
+  });
+
+  it('THE QUEST-END LIFETIME CEILING HOLDS A GRAND RESCUE', () => {
+    // "Ur turtle game glitched it let me rescue him then said the attempt was
+    // used up." The user-document half of a grand rescue was allowed up to
+    // MAX_GRAND_ESCAPE, but isTurtleQuestEnd held the TURTLE-document half of
+    // the same batch to the ORDINARY escape ceiling, 1,305,900 - the grand
+    // roads were added without raising it. A Fortune-10 Leviathan rescue at
+    // prestige 4 (1,440,000) failed the batch, and because the attempt is
+    // spent before the locks are picked, the screen fell back to "already
+    // spent". Coins lost, attempt gone, nothing in the error log.
+    //
+    // Pinned from the rule's own text, so the two files cannot drift apart
+    // again: the number after isLifetimeStep in isTurtleQuestEnd must be the
+    // grand ceiling. Sabotage: put 1305900 back and this fails.
+    const rules = fs.readFileSync('firestore.rules', 'utf8');
+    const from = rules.indexOf('function isTurtleQuestEnd()');
+    expect(from, 'isTurtleQuestEnd is not in firestore.rules').toBeGreaterThan(-1);
+    const body = rules.slice(from, rules.indexOf('\n    }', from));
+    const step = /isLifetimeStep\((\d+)\)/.exec(body);
+    expect(step, 'no isLifetimeStep in isTurtleQuestEnd').toBeTruthy();
+    expect(Number(step[1])).toBe(t.MAX_GRAND_ESCAPE);
+    expect(t.MAX_GRAND_ESCAPE).toBeGreaterThan(t.MAX_ESCAPE);
   });
 
   it('BOUNDS THE GRAND CLAIM BY THE SHORTEST GRAND ROAD', () => {
