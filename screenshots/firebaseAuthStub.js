@@ -20,8 +20,16 @@ const user = {
   metadata: { creationTime: 'Mon, 01 Jan 2024 00:00:00 GMT' },
   reload: () => Promise.resolve(),
 };
-export const getAuth = () => ({ currentUser: user, onAuthStateChanged: (cb) => { cb(user); return () => {}; } });
-export const onAuthStateChanged = (_a, cb) => { cb?.(user); return () => {}; };
+// The sign-in screen is the one page that needs NOBODY signed in: it watches
+// onAuthStateChanged and sends a signed-in visitor straight to /home, so with
+// the fixed user above it could never be photographed — every shot of "/"
+// was the home page. A route carrying `signedout` (e.g. `/?signedout=1`)
+// reports no user instead. Read from the hash because the app is a
+// HashRouter and the harness puts the route there.
+const signedOut = () => /signedout/i.test(globalThis.location?.hash || '');
+const who = () => (signedOut() ? null : user);
+export const getAuth = () => ({ currentUser: who(), onAuthStateChanged: (cb) => { cb(who()); return () => {}; } });
+export const onAuthStateChanged = (_a, cb) => { cb?.(who()); return () => {}; };
 export const signInAnonymously = () => Promise.resolve({ user });
 export const signOut = () => Promise.resolve();
 export const GoogleAuthProvider = class {};
@@ -51,3 +59,9 @@ export const updatePassword = () => Promise.resolve();
 export const deleteUser = () => Promise.resolve();
 export const reauthenticateWithPopup = () => Promise.resolve({ user });
 export const sendEmailVerification = () => Promise.resolve();
+
+// Persistence: the sign-in screen sets it on load and on the Remember Me
+// toggle (utils/auth/rememberMe.js). Inert here, like everything else.
+export const setPersistence = () => Promise.resolve();
+export const browserLocalPersistence = { type: 'LOCAL' };
+export const browserSessionPersistence = { type: 'SESSION' };

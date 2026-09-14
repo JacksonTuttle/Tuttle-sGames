@@ -4,6 +4,7 @@ import { signInWithEmailAndPassword, onAuthStateChanged } from "firebase/auth";
 import { auth } from "../../firebase";
 import { signInAsGuest, isGuestModeDisabled } from "../../utils/social/guest";
 import { completeRedirectSignIn, providerErrorMessage } from "../../utils/social/authProviders";
+import { loadRemember, saveRemember, applyPersistence } from "../../utils/auth/rememberMe";
 import ProviderButtons from "./ProviderButtons";
 import AuthLayout from "./AuthLayout";
 import styles from "./Login.module.css";
@@ -19,7 +20,11 @@ export default function Login() {
     return unsub;
   }, [navigate]);
 
-  const [email, setEmail] = useState("");
+  // "Remember me": ticked by default, and the remembered address goes straight
+  // into the email box. See utils/auth/rememberMe.js for what the tick means.
+  const [remembered] = useState(loadRemember);
+  const [remember, setRemember] = useState(remembered.remember);
+  const [email, setEmail] = useState(remembered.email);
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -36,6 +41,11 @@ export default function Login() {
     });
     return () => { live = false; };
   }, []);
+
+  // The persistence is applied on load and on every toggle rather than inside
+  // handleLogin, because the Google button signs in on its own and would
+  // otherwise ignore the box.
+  useEffect(() => { applyPersistence(remember); }, [remember]);
 
   // Guest mode depends on the Anonymous provider being switched on in the
   // Firebase console. If it isn't, say so plainly rather than showing the
@@ -65,6 +75,7 @@ export default function Login() {
 
     try {
       await signInWithEmailAndPassword(auth, email, password);
+      saveRemember(remember, email);
       navigate("/home"); // or your actual homepage
     } catch {
       // The reason is deliberately not shown. Firebase distinguishes "no such
@@ -105,6 +116,18 @@ export default function Login() {
           </span>
         </div>
 
+        {/* REMEMBER ME — ticked keeps the sign-in across visits (Firebase's
+            default, now said out loud) and fills the address in next time;
+            unticked ends it when the browser closes, for a shared phone. */}
+        <label className={styles.agreeRow}>
+          <input
+            type="checkbox"
+            checked={remember}
+            onChange={(e) => { setRemember(e.target.checked); if (!e.target.checked) saveRemember(false); }}
+          />
+          <span>Remember me on this device</span>
+        </label>
+
         {/* LOGIN BUTTON */}
         <button className={styles.button} onClick={handleLogin}>
           SIGN IN
@@ -114,7 +137,7 @@ export default function Login() {
             than above it, because the people already holding an account here
             hold an email one — putting a new path first would ask every
             returning player to read past it. */}
-        <ProviderButtons onSignedIn={() => navigate("/home")} onError={setError} />
+        <ProviderButtons onSignedIn={() => { saveRemember(remember); navigate("/home"); }} onError={setError} />
 
         <Link to="/forgot-password" className={styles.forgot}>
           Forgot Password?

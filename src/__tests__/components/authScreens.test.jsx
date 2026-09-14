@@ -34,6 +34,9 @@ vi.mock('../../firebase', () => ({
   auth: { currentUser: null },
 }));
 vi.mock('firebase/auth', () => ({
+  setPersistence: vi.fn(async () => {}),
+  browserLocalPersistence: { type: 'LOCAL' },
+  browserSessionPersistence: { type: 'SESSION' },
   signInWithEmailAndPassword: vi.fn(),
   createUserWithEmailAndPassword: vi.fn(),
   updateProfile: vi.fn(),
@@ -269,7 +272,11 @@ describe('signing up means agreeing to the terms', () => {
     // every time would be a checkbox between a player and the game they are
     // already using.
     await draw(<Login />);
-    expect(document.querySelector('input[type="checkbox"]'),
-      'the sign-in screen asks people to re-agree every time').toBeFalsy();
+    // Not "no checkbox at all": the sign-in screen has a "Remember me" box
+    // now, which is a different question. The one that must be absent is the
+    // one whose label points at the Terms.
+    const termsBoxes = [...document.querySelectorAll('input[type="checkbox"]')]
+      .filter(b => /terms|agree/i.test(b.closest('label')?.textContent || ''));
+    expect(termsBoxes, 'the sign-in screen asks people to re-agree every time').toEqual([]);
   });
 });

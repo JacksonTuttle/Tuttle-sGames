@@ -67,6 +67,9 @@ const wanted = argv.filter((a, i) =>
  * should be loud.
  */
 const SCREENS = [
+  // `signedout` makes the auth stub report no user; without it the sign-in
+  // screen redirects to /home before it can be photographed.
+  { id: 'login', route: '/?signedout=1', settle: 20000 },
   { id: 'home', route: '/home', settle: 25000 },
   // '=Friends', the WHOLE label, not the substring. The games menu has a "Play
   // with Friends" button that matches the substring first, so this measured and
