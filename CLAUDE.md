@@ -267,6 +267,19 @@ Nothing client-side is trusted, and it does not need to be — every payout is
 
 When adding anything that pays, add a bound, not a check.
 
+**One payout was too big to bound, so it moved off the client entirely: the
+grand slots jackpot.** The pot climbs to 25,000,000 and the daily gambling
+ledger caps a day at 1,000,000, so the grand tier could not sit under the one
+bound that cannot be compounded past. It was bounded by a rate (one a day),
+and a rate cannot tell a forged "five diamonds" from a real one — both are just
+a browser writing the claim. So the `rollSlotsJackpot` Cloud Function draws it
+now (`functions/lib/slotsJackpotRoll.js`, `slotsJackpotOdds.js`), paid for by a
+stake the phone takes before the reels turn (`isValidSlotsBet`), at the exact
+binomial the reels would have shown. The rules no longer accept a client grand
+win at all. Mini/Minor/Major are small enough for the ledger and stay
+client-paid. The lesson: when a prize is too large for a bound, the browser
+must not be the one who decides it won.
+
 **A daily bound keys on a SERVER STAMP, never on a date the client writes.**
 The 2026-09-14 sweep found five clauses that checked "same day" against a
 string the writer supplied — the daily bonus, the challenge claim, and the
