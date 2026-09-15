@@ -7214,3 +7214,34 @@ describe('an Uncommon loot box open, at its real price', () => {
     })).toBe('denied');
   });
 });
+
+describe('a friendship is an accepted request', () => {
+  // Any account could write friendships/{me_victim} and appear in the
+  // victim's friends list. The rule now reads friendRequests/{other}_{me}:
+  // the other person must have asked, and asked YOU.
+  const ME = 'acceptor'; const THEM = 'requester';
+  const pair = [ME, THEM].sort().join('_');
+  const put = async (db, data) => {
+    try { await setDoc(doc(db, 'friendships', pair), data); return 'allowed'; } catch { return 'denied'; }
+  };
+  const friendship = (over = {}) => ({ uids: [ME, THEM].sort(), createdAt: new Date(), ...over });
+
+  it('goes through when the other person asked and you accept', async () => {
+    await seed('friendRequests', `${THEM}_${ME}`, { fromUid: THEM, toUid: ME, status: 'pending' });
+    expect(await put(as(ME), friendship()), 'accepting a real request is refused').toBe('allowed');
+  });
+
+  it('REFUSES A FORGED PAIR: no request, or only a request you sent yourself', async () => {
+    expect(await put(as(ME), friendship()), 'a friendship with no request behind it').toBe('denied');
+    await seed('friendRequests', `${ME}_${THEM}`, { fromUid: ME, toUid: THEM, status: 'pending' });
+    expect(await put(as(ME), friendship()), 'you can accept your own request on their behalf').toBe('denied');
+  });
+
+  it('refuses a pair of three, a pair of one, or an extra field', async () => {
+    await seed('friendRequests', `${THEM}_${ME}`, { fromUid: THEM, toUid: ME, status: 'pending' });
+    const tri = async () => { try { await setDoc(doc(as(ME), 'friendships', 'tri'), { uids: [ME, THEM, 'victim'], createdAt: new Date() }); return 'allowed'; } catch { return 'denied'; } };
+    expect(await tri()).toBe('denied');
+    expect(await put(as(ME), friendship({ uids: [ME, ME] }))).toBe('denied');
+    expect(await put(as(ME), friendship({ note: 'x' }))).toBe('denied');
+  });
+});

@@ -215,6 +215,10 @@ export async function cancelFriendRequest(requestId) {
 /** Accepting creates the mutual friendship doc; declining just removes the request. */
 export async function respondToFriendRequest(request, accept) {
   if (accept) {
+    // The rules read the request this accepts - friendRequests/{from}_{to},
+    // addressed to the acceptor - so the only way into somebody's friends
+    // list is to be let in by them. Written BEFORE the request is deleted
+    // below, or the rules would find nothing to accept.
     await setDoc(doc(db, 'friendships', pairId(request.fromUid, request.toUid)), {
       uids: [request.fromUid, request.toUid].sort(),
       createdAt: serverTimestamp(),

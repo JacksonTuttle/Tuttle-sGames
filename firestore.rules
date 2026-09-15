@@ -1238,37 +1238,19 @@ service cloud.firestore {
 
     /**
      * -- THE SAME QUESTION, ASKED IN THE DAY THE APP ACTUALLY USES ----
-     *
-     * sameDayAsLastClaim above is right for the tiger and the AI raid: both
-     * sides of those comparisons are UTC and nothing else is involved, so it
-     * cannot drift.
-     *
-     * The challenge rollover is not that. It is about `chDate`, which is the
-     * CENTRAL day - todayDateStr() asks for America/Chicago - so asking "was the
-     * last claim today?" in UTC asks about a different day for five hours out of
-     * every twenty-four, and gets it wrong in both directions:
-     *
-     *   - A claim after 7pm Central carries a stamp that is ALREADY TOMORROW in
-     *     UTC. Next Central morning the two UTC days match, the guard says "you
-     *     already claimed today", and the rollover that clears yesterday's
-     *     counters is refused - so the challenge card is stuck on yesterday and
-     *     the boxes cannot be claimed at all. Reported as exactly that: the
-     *     daily boxes could not be opened in the morning.
-     *
-     *   - The other way, a claim at 6pm Central and a rollover at 8pm Central
-     *     were different UTC days, so the guard waved through a fresh day -
-     *     three more free boxes, roughly five hours early, every night.
-     *
-     * FIVE HOURS AND NOT SIX, DELIBERATELY. Chicago is UTC-5 in summer and UTC-6
-     * in winter, and rules have no timezone conversion, so one number has to
-     * serve. Five is exact in summer and rolls the computed day up to an hour
-     * EARLY in winter; six would be exact in winter and up to an hour LATE in
-     * summer. Late is the one that cannot be allowed - a day that arrives late
-     * refuses a legitimate rollover, which is the bug being fixed here, and it
-     * would reappear every summer night between midnight and 1am. Early only
-     * ever releases the guard sooner, and what it releases is still bounded by
-     * everything else: a new day string, three claims, a claim cooldown, and
-     * MAX_FREE_BOXES on the stockpile.
+     * sameDayAsLastClaim is right for the tiger and the AI raid (both sides
+     * UTC). The challenge rollover is about `chDate`, the CENTRAL day, so a
+     * UTC comparison asks about a different day for five hours in every
+     * twenty-four: a claim after 7pm Central is already tomorrow in UTC, so
+     * next morning's rollover was refused ("the daily boxes could not be
+     * opened in the morning"); and a 6pm claim vs an 8pm rollover were
+     * different UTC days, so three free boxes came five hours early nightly.
+     * FIVE HOURS, NOT SIX, deliberately: Chicago is UTC-5 in summer, UTC-6
+     * in winter, and rules cannot convert. Five is exact in summer and up to
+     * an hour EARLY in winter; six would be up to an hour LATE in summer,
+     * and late refuses a legitimate rollover - the bug being fixed. Early only
+     * releases the guard sooner, and what it releases is still bounded by a
+     * new day string, three claims, a claim cooldown, and MAX_FREE_BOXES.
      */
     function centralDayStr(t) {
       return dayStr(t - duration.value(5, 'h'));
@@ -2664,38 +2646,19 @@ service cloud.firestore {
              .hasOnly(['vault', 'vaultAt', 'shieldUntil', 'lastRaidedAt'])
         && after.get('vault', 0) >= 0
         // -- A TREASURY IS A NUMBER AND A CLOCK, NOT A NUMBER ----
-        //
-        // This used to be `after.vault <= before.vault`, which reads as
-        // obviously right and silently refused most honest raids.
-        //
-        // The stored `vault` is what the base held at `vaultAt`; the mines have
-        // been filling it ever since, and vaultNow() adds that accrual. So the
-        // client loots against the LIVE total and writes back `vaultNow - loot`
-        // - a number that is bigger than the stored one whenever the accrual
-        // since vaultAt exceeds the loot taken, which is most raids on anybody
-        // who has not collected in an hour or two.
-        //
-        // The write was refused, silently, and it is the FIRST of the raid's
-        // two writes - so the second, the raider's own coins, never ran at all.
-        // Reported as "just raided Jake, did not get the 1100 coins I robbed
-        // him of": the battle happened, the victory screen showed the loot, and
-        // nothing moved. The defender kept their treasury too.
-        //
-        // So the ceiling is what the vault COULD hold by now: what was banked,
-        // plus the fastest any base can fill, capped at the largest treasury
-        // the catalogue can build. Multiplied out rather than divided, because
-        // rules arithmetic is integer.
-        //
-        // 1280/hour is four mines at level 6, the most the catalogue allows -
-        // the same figure isValidWarfareCollect already uses, and both mirror
-        // MAX_RATE_PER_HOUR in base.js. 30000 is MAX_VAULT.
-        //
-        // AND THIS MINTS NOTHING, which is the part worth being sure of. A
-        // raider CAN now leave a larger number in a stranger's vault than they
-        // found. That is not coins: collecting a vault goes through
-        // isValidWarfareCollect, which bounds the payout by elapsed time at the
-        // same 1280/hour no matter what the field says. Inflating the number
-        // buys nobody a coin they had not already earned.
+        // This was `after.vault <= before.vault` and silently refused most
+        // honest raids: the stored vault is what the base held at vaultAt and
+        // the mines fill it since, so the client loots against vaultNow() and
+        // writes back a number BIGGER than the stored one whenever accrual
+        // exceeds loot. The refused write was the FIRST of the raid's two, so
+        // the raider's coins never moved either - "just raided Jake, did not
+        // get the 1100 coins I robbed him of". The ceiling is now what the
+        // vault COULD hold: banked plus the fastest fill (1280/hour, four
+        // level-6 mines, mirroring MAX_RATE_PER_HOUR), capped at MAX_VAULT
+        // 30000. Multiplied out, since rules arithmetic is integer. THIS MINTS
+        // NOTHING: a raider can leave a larger number in a vault, but
+        // collecting it goes through isValidWarfareCollect, bounded by elapsed
+        // time at the same rate whatever the field says.
         && after.get('vault', 0) <= 30000
         //
         // NO CLOCK MEANS NO ACCRUAL. The default is request.time rather than
@@ -4054,9 +4017,28 @@ service cloud.firestore {
         && request.resource.data.get('kind', '').size() <= 12;
     }
 
+    /**
+     * -- A FRIENDSHIP IS AN ACCEPTED REQUEST, NOT A DOCUMENT ANYONE MAY WRITE ----
+     * This was "the creator is one of the two uids", so any account could
+     * write friendships/{me_victim} and appear in the victim's friends list.
+     * It opened no DM or invite (those read the victim's OWN friendUids), but
+     * a stranger in your list is a stranger in your list. Now the OTHER uid
+     * must have a pending request TO the creator at the deterministic id
+     * sendFriendRequest writes ({from}_{to}); the client creates the
+     * friendship before deleting that request, so the read here sees it. The
+     * only way into somebody's list is to be let in by them.
+     */
+    function pairOther(uids) {
+      return uids[0] == request.auth.uid ? uids[1] : uids[0];
+    }
     match /friendships/{pairId} {
       allow read, delete: if request.auth != null && request.auth.uid in resource.data.uids;
-      allow create: if !isGuest() && request.auth != null && request.auth.uid in request.resource.data.uids;
+      allow create: if !isGuest() && request.auth != null
+        && request.resource.data.keys().hasOnly(['uids', 'createdAt'])
+        && request.resource.data.uids.size() == 2
+        && request.auth.uid in request.resource.data.uids
+        && pairOther(request.resource.data.uids) != request.auth.uid
+        && get(/databases/$(database)/documents/friendRequests/$(pairOther(request.resource.data.uids) + '_' + request.auth.uid)).data.toUid == request.auth.uid;
       allow update: if false;
     }
 
