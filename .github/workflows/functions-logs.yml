@@ -23,6 +23,10 @@ on:
         description: 'How many log lines to fetch'
         required: false
         default: '100'
+      only:
+        description: 'One function name, to read only its log (e.g. rollSlotsJackpot). Empty for all.'
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -53,8 +57,14 @@ jobs:
           printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$key"
           export GOOGLE_APPLICATION_CREDENTIALS="$key"
 
+          # The unfiltered log is dominated by deploy audit entries, each one a
+          # line of JSON several kilobytes long, so a few hundred "lines" can
+          # end weeks before the entry that was wanted. --only narrows it to
+          # the function under investigation.
+          only="${{ inputs.only }}"
           npx --yes firebase-tools@15 functions:log \
             --project tuttlesgames-3233e \
+            ${only:+--only "$only"} \
             --lines "${{ inputs.lines }}" || true
 
           rm -f "$key"

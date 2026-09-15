@@ -80,18 +80,44 @@ const REGION = 'us-central1';
  * `force` is the admin's 5-diamond test button; the server checks the email.
  */
 export async function rollSlotsJackpot({ force = false } = {}) {
-  try {
-    const call = httpsCallable(getFunctions(app, REGION), 'rollSlotsJackpot');
-    const res = await call(force ? { force: true } : {});
-    const data = res?.data;
-    if (data?.grand && data.amount > 0) return { tier: 'jackpot', amount: data.amount };
-    return null;
-  } catch (e) {
-    if (e?.details?.reason !== 'no-stake') {
-      logClientError({ error: e, where: 'slots-roll' });
+  const call = httpsCallable(getFunctions(app, REGION), 'rollSlotsJackpot');
+  const payload = force ? { force: true } : {};
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const res = await call(payload);
+      const data = res?.data;
+      if (data?.grand && data.amount > 0) return { tier: 'jackpot', amount: data.amount };
+      return null;
+    } catch (e) {
+      if (e?.details?.reason === 'no-stake') return null;
+      // ONE RETRY on a transient answer. The log had three "INTERNAL ·
+      // slots-roll" faults in a day, one per build, each a paid stake with no
+      // draw made for it. A draw that failed wrote nothing, so the stake is
+      // still unrolled and a second draw is the same draw, not an extra one;
+      // and the reels are still turning, so there is time for it. The
+      // function now names the cause in `details` (see asCallableError), and
+      // if the retry fails too that cause is what gets logged.
+      if (attempt === 0 && RETRY_CODES.has(e?.code)) {
+        await new Promise(r => setTimeout(r, RETRY_AFTER_MS));
+        continue;
+      }
+      logClientError({ error: describeRollFailure(e), where: 'slots-roll' });
+      return null;
     }
-    return null;
   }
+}
+
+/** The answers worth one more try: the function was reached and could not
+ *  finish, not a refusal. */
+const RETRY_CODES = new Set(['functions/aborted', 'functions/internal', 'functions/unavailable', 'functions/deadline-exceeded']);
+const RETRY_AFTER_MS = 700;
+
+/** The callable's error as a log line that says WHICH failure: the code, the
+ *  message, and the cause the function attached. "INTERNAL" on its own was
+ *  the whole message before, three times over. */
+export function describeRollFailure(e) {
+  const cause = e?.details?.cause ? ` (${e.details.cause})` : '';
+  return new Error(`${e?.code || 'error'}: ${e?.message || ''}${cause}`.slice(0, 200));
 }
 
 /** Live subscription to the current pot amount (defaults to the base if the

@@ -55,7 +55,7 @@ import {
 import {
   parseDataUrl, verdictFor as photoVerdictFor,
 } from './lib/photoCheck.js';
-import { planRoll, isAdminEmail, JACKPOT_BASE } from './lib/slotsJackpotRoll.js';
+import { planRoll, isAdminEmail, asCallableError, JACKPOT_BASE } from './lib/slotsJackpotRoll.js';
 
 const SMTP_HOST = defineSecret('SMTP_HOST');
 const SMTP_USER = defineSecret('SMTP_USER');
@@ -377,6 +377,8 @@ export const rollSlotsJackpot = onCall(
       }
       tx.update(userRef, update);
       return { grand: plan.grand, amount: plan.amount, bet: plan.bet };
-    });
+    }).catch((err) => { throw asCallableError(err, HttpsError); });
+    // ^ A transaction that fails for any reason but a refusal above answered
+    //   the phone with a bare `internal`. See asCallableError.
   },
 );

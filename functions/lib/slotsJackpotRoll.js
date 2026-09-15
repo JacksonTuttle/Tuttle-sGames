@@ -107,3 +107,37 @@ export function planRoll({ user, pot, nowMs, rand, force = false }) {
   const amount = grand ? Math.max(JACKPOT_BASE, Number(pot?.amount) || 0) : 0;
   return { ok: true, grand, amount, bet, potDate: appDayStr(nowMs) };
 }
+
+/**
+ * The error a failed draw hands the phone.
+ *
+ * ── WHY "INTERNAL" WAS NOT GOOD ENOUGH ──────────────────────────────────────
+ *
+ * A callable that throws anything but an HttpsError answers the browser with
+ * the code `internal` and NOTHING ELSE - by design, since a stack trace is not
+ * for clients. The error log then filled with "INTERNAL · slots-roll", one per
+ * build, and the only place the reason existed was the Cloud Run log, which
+ * this project can reach only through a workflow. Three of them in a day and
+ * still no idea which line.
+ *
+ * So anything the transaction throws that is not already an HttpsError is
+ * re-thrown as one: `aborted`, with the underlying code or message as
+ * `details.cause`. The phone can then RETRY (the draw wrote nothing, so the
+ * stake is still unrolled and a second draw is legitimate), and if the retry
+ * fails too the log line names the cause. A Firestore transaction that loses
+ * its five attempts to contention on users/{uid} - the phone writes presence,
+ * stakes and settlements to that same document while the reels turn - is the
+ * likeliest shape, and it is exactly the shape a retry fixes.
+ *
+ * @param err          whatever the transaction rejected with
+ * @param HttpsError   the class from firebase-functions, passed in so this
+ *                     file stays free of the SDK and unit-testable
+ */
+export function asCallableError(err, HttpsError) {
+  if (err instanceof HttpsError) return err;
+  // The message first: a gRPC failure's `code` is a bare number (10 is
+  // ABORTED) and its message says "too much contention on these documents".
+  const cause = String(err?.message || err?.code || err || 'unknown').slice(0, 120);
+  return new HttpsError('aborted', `The draw could not be made (${cause}).`, { reason: 'transaction', cause });
+}
+

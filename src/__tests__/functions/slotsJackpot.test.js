@@ -11,7 +11,7 @@
 import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import {
-  planRoll, isAdminEmail, appDayStr, toMillis, JACKPOT_BASE, ADMIN_EMAILS,
+  planRoll, isAdminEmail, appDayStr, toMillis, asCallableError, JACKPOT_BASE, ADMIN_EMAILS,
 } from '../../../functions/lib/slotsJackpotRoll.js';
 import {
   grandJackpotChance, jackpotCellChance, binomialTail,
@@ -181,3 +181,32 @@ describe('the shared constants do not drift from the client', () => {
     expect(JACKPOT_MIN_ODDS_SHARE).toBe(0.05);
   });
 });
+
+describe('what a failed draw tells the phone', () => {
+  // The log had "INTERNAL · slots-roll" three times in a day and nothing
+  // else, because a transaction that throws anything but an HttpsError
+  // answers with a bare `internal`. See asCallableError.
+  class FakeHttpsError extends Error {
+    constructor(code, message, details) { super(message); this.code = code; this.details = details; }
+  }
+
+  it('TURNS A TRANSACTION FAILURE INTO `aborted` WITH THE CAUSE ATTACHED', () => {
+    const e = asCallableError({ code: 10, message: '10 ABORTED: too much contention on these documents' }, FakeHttpsError);
+    expect(e).toBeInstanceOf(FakeHttpsError);
+    expect(e.code).toBe('aborted');
+    expect(e.details.reason).toBe('transaction');
+    expect(e.details.cause, 'the cause is what the log needs').toMatch(/contention/);
+  });
+
+  it('passes a refusal through untouched - a precondition is not a failure', () => {
+    const refusal = new FakeHttpsError('failed-precondition', 'No unrolled spin', { reason: 'no-stake' });
+    expect(asCallableError(refusal, FakeHttpsError)).toBe(refusal);
+  });
+
+  it('is wired into the function around the transaction', () => {
+    const src = fs.readFileSync('functions/index.js', 'utf8');
+    const fn = src.slice(src.indexOf('export const rollSlotsJackpot'));
+    expect(fn).toMatch(/\.catch\(\(err\) => \{ throw asCallableError\(err, HttpsError\); \}\)/);
+  });
+});
+

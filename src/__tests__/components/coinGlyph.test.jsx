@@ -73,6 +73,20 @@ describe('nothing in src types the coin emoji into markup', () => {
     expect(bare, `\n${bare.join('\n')}\n`).toEqual([]);
   });
 
+  it('A COIN STRING BUILT ON A JSX LINE IS WRAPPED IN coinText RIGHT THERE', () => {
+    // The scan above lets a quoted string through because most are built
+    // far from where they render and pass through coinText at the sink. A
+    // string built INSIDE the markup - `<span>{`+${n} 🪙`}</span>` - has no
+    // sink but that line, and the pick-em tile did exactly that: the tiles
+    // wore the old emoji while every other coin in the game was drawn.
+    const inline = stringSites.filter(site => {
+      const [f, n] = site.split(':');
+      const line = fs.readFileSync(f, 'utf8').split('\n')[Number(n) - 1];
+      return /<\/|\/>|className=/.test(line) && !line.includes('coinText(');
+    });
+    expect(inline, `\n${inline.join('\n')}\n`).toEqual([]);
+  });
+
   it('every place a coin string is rendered goes through coinText', () => {
     // The sinks: where the strings built elsewhere actually reach the screen.
     // Each must call coinText, or the drawn coin is lost exactly there.

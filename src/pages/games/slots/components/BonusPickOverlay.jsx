@@ -83,7 +83,7 @@ export default function BonusPickOverlay({ prizes: firstPrizes, bet, onDone }) {
           return (
             <button key={i} className={cls} onClick={() => handlePick(i)} disabled={done || wasPicked}>
               {faceUp
-                ? <span className="slots-bonus-prize">{isAgain ? '🔄 AGAIN!' : `+${prize.amount} 🪙`}</span>
+                ? <span className="slots-bonus-prize">{isAgain ? '🔄 AGAIN!' : <>+{prize.amount} <Coin /></>}</span>
                 : <Coin />}
             </button>
           );
