@@ -27,6 +27,7 @@ import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { auth } from '../../../firebase';
 import PlayerAvatar from '../../../components/PlayerAvatar';
+import ReadyRoster from './components/ReadyRoster';
 import { boardStyle } from './utils/boards';
 import { fetchEquipped } from '../../../utils/economy/shop';
 import InviteFriendButton from '../../../components/InviteFriendButton';
@@ -436,23 +437,9 @@ export default function WordHuntFriendsGame() {
   const everyoneReady = allReady(players, ready);
   const toggleReady = () => setReady(code, myUid, !iAmReady);
 
-  const roster = (
-    <div className="wh-friends-roster">
-      {players.map(p => (
-        <div key={p.uid} className="wh-friends-player">
-          <PlayerAvatar uid={p.uid} name={p.name} />
-          <span className="wh-friends-name">{p.name}</span>
-          {p.uid === room?.hostUid && <span className="wh-friends-host">HOST</span>}
-          {/* The tick is on the avatar rather than in a separate list, because
-              the question a player actually has is "who are we waiting for",
-              and that is answered by looking at the faces once. */}
-          <span className={`wh-ready-pip${ready[p.uid] ? ' on' : ''}`}>
-            {ready[p.uid] ? '✓ Ready' : 'Not ready'}
-          </span>
-        </div>
-      ))}
-    </div>
-  );
+  // The faces and their ready state — see ReadyRoster for why the state is
+  // on the face rather than in a caption under it.
+  const roster = <ReadyRoster players={players} ready={ready} hostUid={room?.hostUid} />;
 
   const readyButton = (
     <button

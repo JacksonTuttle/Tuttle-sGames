@@ -179,17 +179,47 @@
   font-weight: 800;
 }
 
-/* Under each face in the roster. Small on purpose: the question is "who are we
-   waiting for", which is answered by scanning for the ones that AREN'T green,
-   so the un-ready state must not shout. */
+/* ── WHO IS READY, READ OFF THE FACES ─────────────────────────────────────
+   This was a 0.56rem caption under each name, green or 38% white, and the
+   owner reported "it is hard to tell who is ready and who is not" — four
+   faces in a row looked the same. The state is on the FACE now: a ready
+   avatar wears a green ring, a waiting one is dimmed and desaturated, and
+   the caption is a pill with a background so it has a shape, not just a
+   colour. See ReadyRoster.jsx. */
+.wh-friends-face {
+  display: inline-flex;
+  border-radius: 50%;
+  transition: box-shadow 160ms ease, opacity 160ms ease, filter 160ms ease;
+}
+.wh-friends-player.ready .wh-friends-face {
+  box-shadow: 0 0 0 3px #4ade80, 0 0 14px rgba(74, 222, 128, 0.55);
+}
+.wh-friends-player.waiting .wh-friends-face {
+  opacity: 0.55;
+  filter: grayscale(0.6);
+}
+.wh-friends-player.waiting .wh-friends-name { opacity: 0.7; }
+
 .wh-ready-pip {
-  font-size: 0.56rem;
+  font-size: 0.6rem;
   font-weight: 800;
   letter-spacing: 0.06em;
   text-transform: uppercase;
-  color: rgba(255, 255, 255, 0.38);
+  padding: 3px 8px;
+  border-radius: 999px;
+  white-space: nowrap;
 }
-.wh-ready-pip.on { color: #4ade80; }
+.wh-ready-pip.on {
+  background: #2f9e5a;
+  color: #f2fff6;
+}
+.wh-ready-pip.off {
+  border: 1px solid rgba(245, 196, 81, 0.75);
+  color: #f5c451;
+}
+@media (prefers-reduced-motion: reduce) {
+  .wh-friends-face { transition: none; }
+}
 
 /* ── THE FINAL TABLE, WHICH OPENS ──────────────────────────────────────────
    Each row is a button. The row markup is shared with the reveal's standings
