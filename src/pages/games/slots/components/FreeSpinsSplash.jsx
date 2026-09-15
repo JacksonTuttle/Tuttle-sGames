@@ -13,7 +13,10 @@ import { JACKPOT_TIER_DIAMONDS } from '../utils/gameLogic';
  * Three cards, all full-screen, all over the reels:
  *
  *   start      three turtles drop in and spin, "FREE SPINS" slams in, the
- *              count rolls up from 0 to 10, "ALL WINS DOUBLED" under it.
+ *              count rolls up from 0 to 10, "LINE WINS PAY DOUBLE" under it
+ *              (not "ALL WINS": the coin bonus and the diamond tiers pay
+ *              their ordinary amount, and "all" was read as a promise about
+ *              the round's total).
  *              The reels wait for it (SlotsGame starts the round after
  *              SPLASH_MS.start) - a bonus that begins while you are still
  *              reading that you won it is a bonus you did not see.
@@ -87,7 +90,7 @@ export default function FreeSpinsSplash({ kind, spins = 0, total = 0, tier = 'mi
         </div>
         <div className="slots-fs-big">{shown}</div>
         <div className="slots-fs-title">FREE SPINS</div>
-        <div className="slots-fs-sub">ALL WINS DOUBLED · COINS STILL PAY</div>
+        <div className="slots-fs-sub">LINE WINS PAY DOUBLE · COIN BONUS STILL PAYS</div>
       </div>
     </div>
   );

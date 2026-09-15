@@ -70,8 +70,10 @@ export function SlotsRules() {
       <p>
         Land <strong>3 or more turtles anywhere</strong> on the screen (they
         don't need to line up) and you win{' '}
-        <strong>{FREE_SPINS_COUNT} FREE SPINS</strong> — every win during them
-        is <strong>{FREE_SPIN_WIN_WORD}</strong>. Land turtles{' '}
+        <strong>{FREE_SPINS_COUNT} FREE SPINS</strong> — every <em>line</em> win
+        during them is <strong>{FREE_SPIN_WIN_WORD}</strong>: the paytable amount
+        times two, shown on the panel as it happens. The coin bonus and the
+        diamond prizes pay their normal amounts. Land turtles{' '}
         <strong>during a free spin</strong> and you retrigger for more —
         and the more you land, the bigger the top-up:{' '}
         {Object.keys(RETRIGGER_TABLE).map(Number).sort((a, b) => a - b).map((t, i, all) => (

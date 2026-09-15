@@ -22,7 +22,7 @@ import {
   BONUS_BUY_MULT, BOOST_COST_MULT, COIN_BUY_MULT, FREE_SPINS_COUNT,
   spinReelsLive, withGrandDiamonds, gridForStops, evaluateSpin, evaluateFreeSpin, rollBonusPrizes, clampBonusWin,
   spinReelsBoosted, spinReelsForcedBonus, spinReelsForcedCoins, resolveJackpotTier,
-  spinReelsForcedJackpot, FREE_SPIN_JACKPOT_MULT, FREE_SPIN_WIN_WORD, JACKPOT_TIER_DIAMONDS,
+  spinReelsForcedJackpot, FREE_SPIN_JACKPOT_MULT, FREE_SPIN_WIN_WORD, FREE_SPIN_WIN_MULT, JACKPOT_TIER_DIAMONDS,
 } from './utils/gameLogic';
 import { isAdmin } from '../../../utils/social/admin';
 import BonusPickOverlay from './components/BonusPickOverlay';
@@ -249,9 +249,12 @@ export default function SlotsGame() {
       // round, and the panel and the closing card say so. "If you hit the
       // mini/minor/major during it, it doesn't add it to the total won."
       jackpotWon: 0,
+      // The last free spin's line win, doubled, with the undoubled figure
+      // beside it - so the panel can SHOW the doubling. See the panel.
+      lastSpin: null,
       played: 0, total: FREE_SPINS_COUNT,
     };
-    setFreeSpins({ played: 0, total: session.total, accrued: session.accrued, jackpotWon: 0 });
+    setFreeSpins({ played: 0, total: session.total, accrued: session.accrued, jackpotWon: 0, lastSpin: null });
     freeSessionRef.current = session;
 
     const finish = () => {
@@ -311,6 +314,7 @@ export default function SlotsGame() {
       animateReels(g, () => {
         setWinCells(winCellsFor(fr.lineWins));
         session.accrued += fr.totalWin;
+        session.lastSpin = { win: fr.totalWin, base: fr.baseWin };
         session.played += 1;
         let hold = 650;
         if (fr.extraSpins > 0) {
@@ -324,7 +328,7 @@ export default function SlotsGame() {
         if (fr.jackpotLevel && awardBonusJackpot(fr.jackpotLevel) > 0) {
           hold = Math.max(hold, SPLASH_MS.jackpot + 200);
         }
-        setFreeSpins({ played: session.played, total: session.total, accrued: session.accrued, jackpotWon: session.jackpotWon });
+        setFreeSpins({ played: session.played, total: session.total, accrued: session.accrued, jackpotWon: session.jackpotWon, lastSpin: session.lastSpin });
         setLastWin(session.accrued);
         const next = () => timersRef.current.push(setTimeout(
           session.played < session.total ? runOne : finish,
@@ -511,7 +515,7 @@ export default function SlotsGame() {
       if (!session) return;
       const bonusWin = clampBonusWin(rawBonusCoins, pb.bet, 0);
       session.accrued += bonusWin;
-      setFreeSpins({ played: session.played, total: session.total, accrued: session.accrued, jackpotWon: session.jackpotWon });
+      setFreeSpins({ played: session.played, total: session.total, accrued: session.accrued, jackpotWon: session.jackpotWon, lastSpin: session.lastSpin });
       setLastWin(session.accrued);
       playBJWinSound();
       setFlash({ kind: 'win', title: 'COIN BONUS!', sub: `+${bonusWin} 🪙`, id: Date.now() });
@@ -580,7 +584,7 @@ export default function SlotsGame() {
           <div className="slots-sign-bottom">SLOT TIME</div>
         </div>
         <div className="slots-tagline">
-          3+ 🐢 = <strong>{FREE_SPINS_COUNT} FREE SPINS</strong> (wins {FREE_SPIN_WIN_WORD}!) · 3+ <Coin /> = <strong>COIN BONUS</strong>
+          3+ 🐢 = <strong>{FREE_SPINS_COUNT} FREE SPINS</strong> (line wins {FREE_SPIN_WIN_WORD}!) · 3+ <Coin /> = <strong>COIN BONUS</strong>
         </div>
         <div className="slots-tagline">
           💎 anywhere on screen = <strong>MINI/MINOR/MAJOR/JACKPOT</strong> prizes
@@ -616,10 +620,25 @@ export default function SlotsGame() {
                 {/* "WON · WINS DOUBLED" read as a claim about the number
                     beside it, and the number is a running total that also
                     holds undoubled coin-bonus prizes - "kinda misleading to
-                    say Wins Doubled when it doesn't pay double". The doubling
-                    is stated once, on the opening card, where it is a rule
-                    and not a figure. */}
+                    say Wins Doubled when it doesn't pay double". */}
                 <div className="slots-fs-cap">WON SO FAR</div>
+              </div>
+              {/* THE DOUBLING, SHOWN. "I am confused with the wording saying
+                  all wins doubled": nothing on screen ever showed a figure
+                  being doubled - the reels paid the doubled amount and the
+                  total absorbed it - so the claim had nothing to point at.
+                  This stat is the last spin's line win with the paytable
+                  figure it was doubled from, "+120 · 60 x 2", and it goes
+                  quiet on a spin that won nothing. A win the clamp cut short
+                  is not a clean double, so the caption then says only LAST
+                  SPIN rather than a sum that does not add up. */}
+              <div className="slots-fs-stat">
+                <div className="slots-fs-num">{freeSpins.lastSpin?.win ? `+${freeSpins.lastSpin.win.toLocaleString()}` : '—'}</div>
+                <div className="slots-fs-cap">
+                  {freeSpins.lastSpin?.win && freeSpins.lastSpin.win === freeSpins.lastSpin.base * FREE_SPIN_WIN_MULT
+                    ? `${freeSpins.lastSpin.base.toLocaleString()} × ${FREE_SPIN_WIN_MULT}`
+                    : 'LAST SPIN'}
+                </div>
               </div>
             </div>
           </div>

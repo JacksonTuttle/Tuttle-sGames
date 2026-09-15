@@ -15,7 +15,7 @@
  *    simultaneous lines would return several times the wager on average.)
  *  - Wins pay left-to-right consecutive from reel 1 only; no wilds.
  *  - Two scatter features, both counted ANYWHERE on the grid (not lines):
- *    3+ turtles start the FREE SPINS bonus (10 spins, all wins doubled,
+ *    3+ turtles start the FREE SPINS bonus (10 spins, line wins doubled,
  *    2+ turtles during a free spin add more), and 3+ coin symbols open
  *    the pick-em COIN BONUS (pick 3 of 9 to reveal prizes). If both land
  *    on one spin (vanishingly rare), free spins take priority and the
@@ -453,6 +453,9 @@ export function evaluateFreeSpin(grid, bet) {
     pickEmTriggered: base.coinCount >= 3,
     lineWins: base.lineWins.map(w => ({ ...w, amount: w.amount * FREE_SPIN_WIN_MULT })),
     totalWin: Math.min(base.totalWin * FREE_SPIN_WIN_MULT, MAX_WIN_MULT * bet),
+    // The paytable figure BEFORE the multiplier, so the screen can show the
+    // doubling as a sum ("60 x 2") instead of asserting it in a caption.
+    baseWin: base.totalWin,
     turtleCount: base.turtleCount,
     extraSpins: retriggerSpins(base.turtleCount),
     // DIAMONDS PAY IN HERE TOO. They landed on these grids before and were

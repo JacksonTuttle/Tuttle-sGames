@@ -19,7 +19,7 @@ import { useEffect } from 'react';
 
 const h = vi.hoisted(() => ({
   spins: [], coins: 500000, freeSpinsSeen: 0, jackpotWins: [],
-  pickEmOnFreeSpin: 0, pickEmCoins: 0, tierOnFreeSpin: 0, seenText: new Set(), spinsAtCard: -1, bonusText: '', panelMax: 0,
+  pickEmOnFreeSpin: 0, pickEmCoins: 0, tierOnFreeSpin: 0, freeSpinBase: 0, seenText: new Set(), spinsAtCard: -1, bonusText: '', panelMax: 0, caps: new Set(), cardSub: '',
 }));
 
 vi.mock('react-router-dom', () => ({ useNavigate: () => () => {} }));
@@ -71,8 +71,11 @@ vi.mock('../../../pages/games/slots/utils/gameLogic', async (io) => {
       h.freeSpinsSeen += 1;
       const coins = h.pickEmOnFreeSpin && h.freeSpinsSeen === h.pickEmOnFreeSpin;
       const tier = h.tierOnFreeSpin && h.freeSpinsSeen === h.tierOnFreeSpin;
+      // A forced line win: the paytable figure and its double, as the engine
+      // would return them for a real winning grid.
+      const forced = h.freeSpinBase ? { baseWin: h.freeSpinBase, totalWin: h.freeSpinBase * real.FREE_SPIN_WIN_MULT } : {};
       return {
-        ...out, extraSpins: 0,
+        ...out, extraSpins: 0, ...forced,
         jackpotLevel: tier ? 'minor' : null, jackpotCount: tier ? 3 : 0,
         pickEmTriggered: coins ? true : out.pickEmTriggered && false,
       };
@@ -93,6 +96,9 @@ const settle = async (ms) => {
     if (/MINOR JACKPOT/.test(t)) h.seenText.add('tiercard');
     const panelNum = document.querySelector('.slots-fs-num.gold')?.textContent.replace(/[^0-9]/g, '');
     if (panelNum) h.panelMax = Math.max(h.panelMax, Number(panelNum));
+    for (const c of document.querySelectorAll('.slots-fs-cap')) h.caps.add(c.textContent);
+    const sub = document.querySelector('.slots-fs-splash.start .slots-fs-sub');
+    if (sub) h.cardSub = sub.textContent;
     const card = document.querySelector('.slots-fs-splash.start');
     if (card) {
       if (!h.seenText.has('start')) h.spinsAtCard = h.freeSpinsSeen;   // reels must be idle under it
@@ -108,7 +114,7 @@ const settle = async (ms) => {
 
 beforeEach(() => {
   vi.useFakeTimers();
-  h.spins = []; h.freeSpinsSeen = 0; h.pickEmOnFreeSpin = 0; h.pickEmCoins = 0; h.tierOnFreeSpin = 0; h.jackpotWins = []; h.seenText = new Set(); h.spinsAtCard = -1; h.bonusText = ''; h.panelMax = 0;
+  h.spins = []; h.freeSpinsSeen = 0; h.pickEmOnFreeSpin = 0; h.pickEmCoins = 0; h.tierOnFreeSpin = 0; h.freeSpinBase = 0; h.jackpotWins = []; h.seenText = new Set(); h.spinsAtCard = -1; h.bonusText = ''; h.panelMax = 0; h.caps = new Set(); h.cardSub = '';
 });
 afterEach(() => { vi.useRealTimers(); });
 
@@ -162,5 +168,22 @@ describe('winning the free spins', () => {
     expect(h.jackpotWins, 'the tier was not paid').toEqual([{ tier: 'minor', amount: 40 }]);
     expect(h.seenText.has('tiercard'), 'no MINOR JACKPOT card during the round').toBe(true);
     expect(h.panelMax, 'the panel never showed the tier in the total').toBeGreaterThanOrEqual(40);
+  });
+
+  it('SHOWS THE DOUBLING AS A SUM, and says which wins it applies to', async () => {
+    // "I am confused with the wording saying all wins doubled." Nothing on
+    // screen ever showed a figure being doubled, and "all" was wrong: the
+    // coin bonus and the tiers pay their normal amount. Now the card names
+    // line wins, and the panel prints the last spin's paytable figure and
+    // its double side by side.
+    h.freeSpinBase = 10;
+    render(<SlotsGame />);
+    await settle(0);
+    await act(async () => { buyBonusBtn().click(); });
+    await settle(30000);
+    expect(h.cardSub, 'the opening card still says ALL wins').not.toMatch(/ALL WINS/);
+    expect(h.cardSub).toMatch(/LINE WINS/);
+    expect([...h.caps].some(c => /10 × 2/.test(c)), `no "10 × 2" caption; saw ${[...h.caps].join(' | ')}`).toBe(true);
+    expect(document.body.textContent).toMatch(/\+20/);
   });
 });
