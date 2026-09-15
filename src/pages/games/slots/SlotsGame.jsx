@@ -599,7 +599,13 @@ export default function SlotsGame() {
               </div>
               <div className="slots-fs-stat">
                 <div className="slots-fs-num gold"><Coin /> {freeSpins.accrued.toLocaleString()}</div>
-                <div className="slots-fs-cap">WON · WINS {FREE_SPIN_WIN_WORD}</div>
+                {/* "WON · WINS DOUBLED" read as a claim about the number
+                    beside it, and the number is a running total that also
+                    holds undoubled coin-bonus prizes - "kinda misleading to
+                    say Wins Doubled when it doesn't pay double". The doubling
+                    is stated once, on the opening card, where it is a rule
+                    and not a figure. */}
+                <div className="slots-fs-cap">WON SO FAR</div>
               </div>
             </div>
           </div>
