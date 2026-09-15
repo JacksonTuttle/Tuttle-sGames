@@ -27,6 +27,26 @@ import PlayerAvatar from '../../../../components/PlayerAvatar';
  * and read the state classes off it; that file is 900 lines and renders
  * nothing without a live room.
  */
+/** The avatar with its ready ring (or its dimming). Shared by the lobby
+ *  roster and the reveal's final table, so both screens answer "who are we
+ *  waiting for" the same way — the second report was the results screen. */
+export function ReadyFace({ uid, name }) {
+  return (
+    <span className="wh-friends-face">
+      <PlayerAvatar uid={uid} name={name} />
+    </span>
+  );
+}
+
+/** The word beside the face: solid green READY, amber-outlined NOT READY. */
+export function ReadyPill({ isReady }) {
+  return (
+    <span className={`wh-ready-pip ${isReady ? 'on' : 'off'}`}>
+      {isReady ? '✓ Ready' : 'Not ready'}
+    </span>
+  );
+}
+
 export default function ReadyRoster({ players, ready = {}, hostUid }) {
   return (
     <div className="wh-friends-roster">
@@ -34,14 +54,10 @@ export default function ReadyRoster({ players, ready = {}, hostUid }) {
         const isReady = ready[p.uid] === true;
         return (
           <div key={p.uid} className={`wh-friends-player ${isReady ? 'ready' : 'waiting'}`}>
-            <span className="wh-friends-face">
-              <PlayerAvatar uid={p.uid} name={p.name} />
-            </span>
+            <ReadyFace uid={p.uid} name={p.name} />
             <span className="wh-friends-name">{p.name}</span>
             {p.uid === hostUid && <span className="wh-friends-host">HOST</span>}
-            <span className={`wh-ready-pip ${isReady ? 'on' : 'off'}`}>
-              {isReady ? '✓ Ready' : 'Not ready'}
-            </span>
+            <ReadyPill isReady={isReady} />
           </div>
         );
       })}

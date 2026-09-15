@@ -40,13 +40,29 @@ describe('the roster', () => {
   });
 
   it('AND THE STYLESHEET DRAWS FROM THOSE CLASSES: a ring for ready, dimming for waiting', () => {
+    // The selector may sit in a comma list with the final-table's twin.
     const rule = (sel) => {
-      const m = new RegExp(sel.replace(/[.\s]/g, c => (c === '.' ? '\\.' : '\\s+')) + '\\s*\\{([^}]*)\\}').exec(css);
+      const esc = sel.replace(/[.\s]/g, c => (c === '.' ? '\\.' : '\\s+'));
+      const m = new RegExp('[^{}]*' + esc + '[^{]*\\{([^}]*)\\}').exec(css);
       return m ? m[1] : '';
     };
     expect(rule('.wh-friends-player.ready .wh-friends-face'), 'no ring on a ready face').toMatch(/box-shadow/);
     expect(rule('.wh-friends-player.waiting .wh-friends-face'), 'a waiting face is not dimmed').toMatch(/opacity/);
     expect(rule('.wh-ready-pip.on'), 'the ready pill has no fill').toMatch(/background/);
     expect(rule('.wh-ready-pip.off'), 'the waiting pill has no outline').toMatch(/border/);
+    expect(rule('.wh-final-row.ready .wh-friends-face'), 'the results table has no ring').toMatch(/box-shadow/);
+    expect(rule('.wh-final-row.waiting .wh-friends-face'), 'the results table does not dim').toMatch(/opacity/);
+  });
+
+  it('AND THE RESULTS TABLE USES THE SAME FACE AND PILL', () => {
+    // The second report was the reveal screen, not the lobby. The final
+    // table lives inside a 900-line component that needs a live room, so
+    // this reads the source: every final row carries the state class and
+    // renders the shared face and pill.
+    const src = fs.readFileSync('src/pages/games/wordHunt/WordHuntFriendsGame.jsx', 'utf8');
+    expect(src).toMatch(/className=\{`wh-final-row \$\{ready\[r\.uid\] \? 'ready' : 'waiting'\}`\}/);
+    const finalRow = src.slice(src.indexOf('wh-final-row'), src.indexOf('wh-final-count'));
+    expect(finalRow).toMatch(/<ReadyFace /);
+    expect(finalRow).toMatch(/<ReadyPill /);
   });
 });

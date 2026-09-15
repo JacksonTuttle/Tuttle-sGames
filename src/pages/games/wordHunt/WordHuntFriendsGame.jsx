@@ -27,7 +27,7 @@ import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { auth } from '../../../firebase';
 import PlayerAvatar from '../../../components/PlayerAvatar';
-import ReadyRoster from './components/ReadyRoster';
+import ReadyRoster, { ReadyFace, ReadyPill } from './components/ReadyRoster';
 import { boardStyle } from './utils/boards';
 import { fetchEquipped } from '../../../utils/economy/shop';
 import InviteFriendButton from '../../../components/InviteFriendButton';
@@ -736,16 +736,24 @@ export default function WordHuntFriendsGame() {
                   * so a word two people found is never listed under either of
                   * them, and the table had nothing but a score.
                   */}
+                {/* Who is ready for another round is on the face here too —
+                    "in this mode it is hard to tell who is ready" was the
+                    results screen, reported the day the lobby was fixed. */}
                 {table.map((r, i) => (
-                  <div key={r.uid} className="wh-final-row">
+                  <div key={r.uid} className={`wh-final-row ${ready[r.uid] ? 'ready' : 'waiting'}`}>
                     <button
                       className="wh-friends-row wh-final-toggle"
                       onClick={() => setOpenUid(openUid === r.uid ? null : r.uid)}
                       aria-expanded={openUid === r.uid}
                     >
                       <span className="wh-friends-rank">{i + 1}</span>
-                      <PlayerAvatar uid={r.uid} name={nameOf(r.uid)} />
-                      <span className="wh-friends-name">{nameOf(r.uid)}</span>
+                      <ReadyFace uid={r.uid} name={nameOf(r.uid)} />
+                      {/* Pill UNDER the name, not beside it: beside, it left
+                          the name two letters and an ellipsis at 390. */}
+                      <span className="wh-final-who">
+                        <span className="wh-friends-name">{nameOf(r.uid)}</span>
+                        <ReadyPill isReady={ready[r.uid] === true} />
+                      </span>
                       <span className="wh-final-count">
                         {r.words} {r.words === 1 ? 'word' : 'words'}
                       </span>
