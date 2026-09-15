@@ -58,6 +58,7 @@ import '../dailyGolf/css/DailyGolf.css';
 import './css/WordHunt.css';
 import './css/WordHuntFriends.css';
 import BestWordBoard from './components/BestWordBoard';
+import WordBanner from './components/WordBanner';
 import { longestWord } from './utils/bestWord';
 
 /** Countdown before a round, in seconds. Long enough to put a thumb down. */
@@ -296,6 +297,19 @@ export default function WordHuntFriendsGame() {
     const t = setTimeout(fire, wait);
     return () => clearTimeout(t);
   }, [isHost, room?.phase, room?.roundEndedAt, secondsLeft, roundEntries, players, code]);
+
+  // The verdict on a word comes down by itself, as it does on the solo board.
+  // The room had no timer, so "XYZ - not a word" sat there until the next
+  // word replaced it, hid the live trace for the whole round, and was still
+  // up when the next round dealt - "the last word you spelt on the previous
+  // game will be there waiting". This timer is the whole fix for that too:
+  // the 3-2-1 before a round is longer than the verdict lives, so a reset on
+  // round start was tried, could not be made to fail a test, and was removed.
+  useEffect(() => {
+    if (!banner) return undefined;
+    const t = setTimeout(() => setBanner(null), 1400);
+    return () => clearTimeout(t);
+  }, [banner]);
 
   // ── PLAYING ───────────────────────────────────────────────────────────────
   const playing = room?.phase === 'playing' && count === null && secondsLeft > 0;
@@ -627,10 +641,7 @@ export default function WordHuntFriendsGame() {
           </div>
         </div>
 
-        <div className="wh-banner-area">
-          {banner && <div className={`wh-banner ${banner.kind}`} key={banner.id}>{banner.text}</div>}
-          {!banner && currentWord && <div className="wh-banner current">{currentWord}</div>}
-        </div>
+        <WordBanner banner={banner} currentWord={currentWord} />
 
         <div className="wh-grid" style={boardStyle(boardSkin)} ref={gridRef} {...handlers}>
           {(board || []).map((letter, i) => (

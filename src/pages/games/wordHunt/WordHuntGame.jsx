@@ -69,6 +69,7 @@ import '../../css/GamesPage.css';
 import '../dailyGolf/css/DailyGolf.css';
 import './css/WordHunt.css';
 import BestWordBoard from './components/BestWordBoard';
+import WordBanner from './components/WordBanner';
 import { longestWord } from './utils/bestWord';
 
 import Coin from '../../../components/Coin';
@@ -648,10 +649,7 @@ export default function WordHuntGame() {
           </div>
         </div>
 
-        <div className="wh-banner-area">
-          {banner && <div className={`wh-banner ${banner.kind}`} key={banner.id}>{banner.text}</div>}
-          {!banner && currentWord && <div className="wh-banner current">{currentWord}</div>}
-        </div>
+        <WordBanner banner={banner} currentWord={currentWord} />
 
         <div
           className="wh-grid"
