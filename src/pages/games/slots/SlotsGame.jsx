@@ -22,12 +22,13 @@ import {
   BONUS_BUY_MULT, BOOST_COST_MULT, COIN_BUY_MULT, FREE_SPINS_COUNT,
   spinReelsLive, withGrandDiamonds, gridForStops, evaluateSpin, evaluateFreeSpin, rollBonusPrizes, clampBonusWin,
   spinReelsBoosted, spinReelsForcedBonus, spinReelsForcedCoins, resolveJackpotTier,
-  spinReelsForcedJackpot, FREE_SPIN_JACKPOT_MULT, FREE_SPIN_WIN_WORD,
+  spinReelsForcedJackpot, FREE_SPIN_JACKPOT_MULT, FREE_SPIN_WIN_WORD, JACKPOT_TIER_DIAMONDS,
 } from './utils/gameLogic';
 import { isAdmin } from '../../../utils/social/admin';
 import BonusPickOverlay from './components/BonusPickOverlay';
 import FreeSpinsSplash from './components/FreeSpinsSplash';
 import { SPLASH_MS } from './utils/freeSpinsTiming';
+import { useCountUp } from '../../../hooks/useCountUp';
 import SymbolGlyph from './components/SymbolGlyph';
 import PayoutRefused from '../../../components/PayoutRefused';
 import '../golf/css/Golf.css';
@@ -63,6 +64,12 @@ const PAYTABLE_ROWS = [
 const INITIAL_STOPS = [0, 8, 16, 24, 32];
 
 const JACKPOT_TIER_LABEL = { mini: 'MINI JACKPOT!', minor: 'MINOR JACKPOT!', major: 'MAJOR JACKPOT!', jackpot: 'JACKPOT!!!' };
+
+/** The modal's figure, rolled up rather than printed. */
+function JackpotAmount({ amount }) {
+  const shown = useCountUp(amount, 1400);
+  return <div className="slots-jackpot-amount">+{shown.toLocaleString()} <Coin /></div>;
+}
 
 export default function SlotsGame() {
   const navigate = useNavigate();
@@ -236,9 +243,15 @@ export default function SlotsGame() {
     const session = {
       bet: betAtTrigger, owed, stake, staked,
       accrued: triggerResult.totalWin,
+      // Diamond tiers won inside the round. Paid on the spot through their own
+      // path (see awardBonusJackpot) and NOT part of `accrued`, which is what
+      // the round settles - but they are part of what the player won in the
+      // round, and the panel and the closing card say so. "If you hit the
+      // mini/minor/major during it, it doesn't add it to the total won."
+      jackpotWon: 0,
       played: 0, total: FREE_SPINS_COUNT,
     };
-    setFreeSpins({ played: 0, total: session.total, accrued: session.accrued });
+    setFreeSpins({ played: 0, total: session.total, accrued: session.accrued, jackpotWon: 0 });
     freeSessionRef.current = session;
 
     const finish = () => {
@@ -249,7 +262,7 @@ export default function SlotsGame() {
       if (myUid) settleOrWarn(payout - session.owed, session.staked);
       if (myUid) logCoins({ uid: myUid, source: 'slots', stake: session.stake, amount: payout - session.stake, detail: `Free spins x${session.total}` });
       playBJWinSound();
-      setFreeSplash({ kind: 'end', total: payout, spins: session.total, id: Date.now() });
+      setFreeSplash({ kind: 'end', total: payout + session.jackpotWon, spins: session.total, id: Date.now() });
       timersRef.current.push(setTimeout(() => {
         setFreeSplash(null);
         setFreeSpins(null);
@@ -277,18 +290,17 @@ export default function SlotsGame() {
       // diamonds, because the pot is the server's to draw and it draws only
       // for PAID spins. A free spin has no stake, so it has no draw.
       const resolved = level === 'jackpot' ? null : resolveJackpotTier(level, null, session.bet);
-      if (!resolved) return;
+      if (!resolved) return 0;
       if (myUid) settleSlotsJackpotWin(myUid, resolved.tier, resolved.amount);
+      session.jackpotWon += resolved.amount;
       // Same rule inside the bonus. The free spins themselves carry on — they
       // were paid for and are owed — but nothing new is queued once they end.
       setAutoPlay(false);
       playBJWinSound();
-      setFlash({
-        kind: 'win',
-        title: `${resolved.tier.toUpperCase()} JACKPOT!`,
-        sub: `+${resolved.amount.toLocaleString()} 🪙`,
-        id: Date.now(),
-      });
+      // The card, not a corner flash: the round pauses for it (see runOne).
+      setFreeSplash({ kind: 'jackpot', tier: resolved.tier, total: resolved.amount, id: Date.now() });
+      timersRef.current.push(setTimeout(() => setFreeSplash(null), SPLASH_MS.jackpot));
+      return resolved.amount;
     };
 
     function runOne() {
@@ -309,8 +321,10 @@ export default function SlotsGame() {
           timersRef.current.push(setTimeout(() => setFreeSplash(null), SPLASH_MS.retrigger));
           hold = SPLASH_MS.retrigger + 200;
         }
-        if (fr.jackpotLevel) awardBonusJackpot(fr.jackpotLevel);
-        setFreeSpins({ played: session.played, total: session.total, accrued: session.accrued });
+        if (fr.jackpotLevel && awardBonusJackpot(fr.jackpotLevel) > 0) {
+          hold = Math.max(hold, SPLASH_MS.jackpot + 200);
+        }
+        setFreeSpins({ played: session.played, total: session.total, accrued: session.accrued, jackpotWon: session.jackpotWon });
         setLastWin(session.accrued);
         const next = () => timersRef.current.push(setTimeout(
           session.played < session.total ? runOne : finish,
@@ -497,7 +511,7 @@ export default function SlotsGame() {
       if (!session) return;
       const bonusWin = clampBonusWin(rawBonusCoins, pb.bet, 0);
       session.accrued += bonusWin;
-      setFreeSpins({ played: session.played, total: session.total, accrued: session.accrued });
+      setFreeSpins({ played: session.played, total: session.total, accrued: session.accrued, jackpotWon: session.jackpotWon });
       setLastWin(session.accrued);
       playBJWinSound();
       setFlash({ kind: 'win', title: 'COIN BONUS!', sub: `+${bonusWin} 🪙`, id: Date.now() });
@@ -598,7 +612,7 @@ export default function SlotsGame() {
                 <div className="slots-fs-cap">LEFT</div>
               </div>
               <div className="slots-fs-stat">
-                <div className="slots-fs-num gold"><Coin /> {freeSpins.accrued.toLocaleString()}</div>
+                <div className="slots-fs-num gold"><Coin /> {(freeSpins.accrued + (freeSpins.jackpotWon || 0)).toLocaleString()}</div>
                 {/* "WON · WINS DOUBLED" read as a claim about the number
                     beside it, and the number is a running total that also
                     holds undoubled coin-bonus prizes - "kinda misleading to
@@ -728,6 +742,7 @@ export default function SlotsGame() {
           kind={freeSplash.kind}
           spins={freeSplash.spins}
           total={freeSplash.total}
+          tier={freeSplash.tier}
         />
       )}
 
@@ -742,10 +757,14 @@ export default function SlotsGame() {
 
       {jackpotWin && (
         <div className={`slots-jackpot-overlay tier-${jackpotWin.tier}`} key={jackpotWin.id}>
+          {/* The same rays and roll-up as the free-spins cards - "more of
+              like grand when you hit them" - and the tier's OWN diamonds,
+              where it always showed three whatever had landed. */}
+          <div className="slots-fs-rays" aria-hidden="true" />
           <div className="slots-jackpot-modal">
-            <div className="slots-jackpot-diamonds">💎💎💎</div>
+            <div className="slots-jackpot-diamonds">{'💎'.repeat(JACKPOT_TIER_DIAMONDS[jackpotWin.tier] || 3)}</div>
             <div className="slots-jackpot-title">{JACKPOT_TIER_LABEL[jackpotWin.tier]}</div>
-            <div className="slots-jackpot-amount">+{jackpotWin.amount.toLocaleString()} <Coin /></div>
+            <JackpotAmount amount={jackpotWin.amount} />
             <div className="slots-jackpot-actions">
               <button className="slots-jackpot-share-btn" onClick={handleShareJackpot}>📤 Share</button>
               <button className="slots-jackpot-close-btn" onClick={() => setJackpotWin(null)}>Awesome!</button>

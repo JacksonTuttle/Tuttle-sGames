@@ -18,8 +18,8 @@ import { render, act } from '@testing-library/react';
 import { useEffect } from 'react';
 
 const h = vi.hoisted(() => ({
-  spins: [], coins: 500000, freeSpinsSeen: 0,
-  pickEmOnFreeSpin: 0, pickEmCoins: 0, seenText: new Set(), spinsAtCard: -1, bonusText: '',
+  spins: [], coins: 500000, freeSpinsSeen: 0, jackpotWins: [],
+  pickEmOnFreeSpin: 0, pickEmCoins: 0, tierOnFreeSpin: 0, seenText: new Set(), spinsAtCard: -1, bonusText: '', panelMax: 0,
 }));
 
 vi.mock('react-router-dom', () => ({ useNavigate: () => () => {} }));
@@ -47,7 +47,7 @@ vi.mock('../../../utils/casino/slotsJackpot', async (io) => ({
   listenSlotsJackpot: (cb) => { cb(1000000); return () => {}; },
   growSlotsJackpotIfNeeded: async () => {},
   rollSlotsJackpot: () => Promise.resolve(null),
-  settleSlotsJackpotWin: () => Promise.resolve(),
+  settleSlotsJackpotWin: (uid, tier, amount) => { h.jackpotWins.push({ tier, amount }); return Promise.resolve(); },
 }));
 function FakePickEm({ onDone }) {
   useEffect(() => {
@@ -70,7 +70,12 @@ vi.mock('../../../pages/games/slots/utils/gameLogic', async (io) => {
       const out = real.evaluateFreeSpin(...args);
       h.freeSpinsSeen += 1;
       const coins = h.pickEmOnFreeSpin && h.freeSpinsSeen === h.pickEmOnFreeSpin;
-      return { ...out, jackpotLevel: null, extraSpins: 0, pickEmTriggered: coins ? true : out.pickEmTriggered && false };
+      const tier = h.tierOnFreeSpin && h.freeSpinsSeen === h.tierOnFreeSpin;
+      return {
+        ...out, extraSpins: 0,
+        jackpotLevel: tier ? 'minor' : null, jackpotCount: tier ? 3 : 0,
+        pickEmTriggered: coins ? true : out.pickEmTriggered && false,
+      };
     },
   };
 });
@@ -85,6 +90,9 @@ const settle = async (ms) => {
     if (/FREE SPINS COMPLETE/.test(t)) h.seenText.add('end');
     // The bang matters: the tagline says "COIN BONUS" on every screen.
     if (/COIN BONUS!/.test(t)) { h.seenText.add('coinbonus'); h.bonusText = t; }
+    if (/MINOR JACKPOT/.test(t)) h.seenText.add('tiercard');
+    const panelNum = document.querySelector('.slots-fs-num.gold')?.textContent.replace(/[^0-9]/g, '');
+    if (panelNum) h.panelMax = Math.max(h.panelMax, Number(panelNum));
     const card = document.querySelector('.slots-fs-splash.start');
     if (card) {
       if (!h.seenText.has('start')) h.spinsAtCard = h.freeSpinsSeen;   // reels must be idle under it
@@ -100,7 +108,7 @@ const settle = async (ms) => {
 
 beforeEach(() => {
   vi.useFakeTimers();
-  h.spins = []; h.freeSpinsSeen = 0; h.pickEmOnFreeSpin = 0; h.pickEmCoins = 0; h.seenText = new Set(); h.spinsAtCard = -1; h.bonusText = '';
+  h.spins = []; h.freeSpinsSeen = 0; h.pickEmOnFreeSpin = 0; h.pickEmCoins = 0; h.tierOnFreeSpin = 0; h.jackpotWins = []; h.seenText = new Set(); h.spinsAtCard = -1; h.bonusText = ''; h.panelMax = 0;
 });
 afterEach(() => { vi.useRealTimers(); });
 
@@ -140,5 +148,19 @@ describe('winning the free spins', () => {
     await act(async () => { buyBonusBtn().click(); });
     await settle(90000);
     expect(h.seenText.has('end'), 'no FREE SPINS COMPLETE card').toBe(true);
+  });
+
+  it('COUNTS A DIAMOND TIER IN THE ROUND\'S TOTAL, and stops the round for a card', async () => {
+    // "If you were to hit the mini/major/minor during it, it doesn't add it
+    // to the total won." The tier is paid through its own path (that part
+    // was right) and now also shows in what the round won.
+    h.tierOnFreeSpin = 2;                     // a Minor on the second free spin: 40 x the 1-coin bet
+    render(<SlotsGame />);
+    await settle(0);
+    await act(async () => { buyBonusBtn().click(); });
+    await settle(90000);
+    expect(h.jackpotWins, 'the tier was not paid').toEqual([{ tier: 'minor', amount: 40 }]);
+    expect(h.seenText.has('tiercard'), 'no MINOR JACKPOT card during the round').toBe(true);
+    expect(h.panelMax, 'the panel never showed the tier in the total').toBeGreaterThanOrEqual(40);
   });
 });

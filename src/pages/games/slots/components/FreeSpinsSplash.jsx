@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
 import Coin from '../../../../components/Coin';
+import { useCountUp } from '../../../../hooks/useCountUp';
+import { JACKPOT_TIER_DIAMONDS } from '../utils/gameLogic';
 
 /**
  * FreeSpinsSplash — the free-spins theatre.
@@ -29,29 +30,29 @@ import Coin from '../../../../components/Coin';
  * that already exists, the same fairness stance as the pick-em reveal.
  */
 
-/** Roll a number up to `to` over `ms`, eased so the last digits settle. */
-function useCountUp(to, ms) {
-  const [n, setN] = useState(0);
-  useEffect(() => {
-    // Nothing to roll to: the state starts at 0 and each card is mounted
-    // fresh under its own key, so there is nothing to reset here.
-    if (!to) return undefined;
-    const t0 = performance.now();
-    let raf = 0;
-    const tick = (now) => {
-      const p = Math.min(1, (now - t0) / ms);
-      const eased = 1 - Math.pow(1 - p, 3);
-      setN(Math.round(to * eased));
-      if (p < 1) raf = requestAnimationFrame(tick);
-    };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, [to, ms]);
-  return n;
-}
+const TIER_TITLE = { mini: 'MINI JACKPOT!', minor: 'MINOR JACKPOT!', major: 'MAJOR JACKPOT!', jackpot: 'JACKPOT!!!' };
 
-export default function FreeSpinsSplash({ kind, spins = 0, total = 0 }) {
-  const shown = useCountUp(kind === 'end' ? total : spins, kind === 'retrigger' ? 500 : 1100);
+export default function FreeSpinsSplash({ kind, spins = 0, total = 0, tier = 'mini' }) {
+  const shown = useCountUp(kind === 'end' || kind === 'jackpot' ? total : spins, kind === 'retrigger' ? 500 : 1100);
+
+  if (kind === 'jackpot') {
+    // A diamond tier INSIDE the round. It used to be a two-second flash in
+    // the corner while the reels kept going - "it should be more of like
+    // grand when you hit them". The round pauses for this card.
+    return (
+      <div className={`slots-fs-splash jackpot tier-${tier}`} role="status" aria-live="polite">
+        <div className="slots-fs-rays" aria-hidden="true" />
+        <div className="slots-fs-card">
+          <div className="slots-fs-diamonds" aria-hidden="true">
+            {Array.from({ length: JACKPOT_TIER_DIAMONDS[tier] || 2 }, (_, i) => <span key={i}>💎</span>)}
+          </div>
+          <div className="slots-fs-title">{TIER_TITLE[tier] || 'JACKPOT!'}</div>
+          <div className="slots-fs-big gold"><Coin /> {shown.toLocaleString()}</div>
+          <div className="slots-fs-sub">ADDED TO YOUR COINS · THE ROUND CONTINUES</div>
+        </div>
+      </div>
+    );
+  }
 
   if (kind === 'retrigger') {
     return (

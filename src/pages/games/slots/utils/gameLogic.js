@@ -383,6 +383,9 @@ function jackpotLevelForCount(count) {
  */
 export const JACKPOT_TIER_MULT = { mini: 4, minor: 40, major: 600 };
 
+/** How many diamonds each tier is, for the cards that celebrate one. */
+export const JACKPOT_TIER_DIAMONDS = { mini: 2, minor: 3, major: 4, jackpot: 5 };
+
 /** What a tier pays at a given bet. */
 export function tierAmount(tier, bet) {
   return JACKPOT_TIER_MULT[tier] * Math.max(0, Math.round(bet || 0));

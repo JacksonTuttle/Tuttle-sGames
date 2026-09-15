@@ -99,8 +99,16 @@ vi.mock('../../../pages/games/slots/components/BonusPickOverlay', () => ({
 // back a tier on a chosen spin of the session. Off unless a test asks for it.
 vi.mock('../../../pages/games/slots/utils/gameLogic', async (io) => {
   const real = await io();
+  // The grids the admin row forced. Only those may carry a tier under
+  // `plainSpins`; see the note on evaluateSpin.
+  const forced = new WeakSet();
   return {
     ...real,
+    spinReelsForcedJackpot: (n) => {
+      const out = real.spinReelsForcedJackpot(n);
+      forced.add(out.grid);
+      return out;
+    },
     /**
      * Two knobs, both there to stop these cases passing or failing on a dice
      * roll rather than on the behaviour they are named after.
@@ -108,8 +116,14 @@ vi.mock('../../../pages/games/slots/utils/gameLogic', async (io) => {
      * `plainSpins` suppresses the pick-em and the free spins. A free-spins
      * round is ten-plus spins of animation — the better part of a minute — so
      * one landing early swallows a whole window and the auto-play loop looks
-     * stalled when it is simply busy. Tier levels are deliberately left
-     * untouched, because forcing a tier is the entire point elsewhere.
+     * stalled when it is simply busy. It also suppresses a tier the REELS
+     * rolled on their own, and only those: the admin row's forced grids keep
+     * theirs, because forcing a tier is the entire point elsewhere. This
+     * used to leave every tier alone, which was safe while the diamond odds
+     * scaled with the bet (a one-coin spin could not land one). Once the
+     * ladder went to flat odds, a Mini came up about one spin in 150, and
+     * the control case below - twenty spins of "nothing special" - saw one
+     * often enough to stop auto play and fail on a dice roll.
      *
      * `payEverySpin` makes ordinary spins pay, so "an ordinary win must not
      * stop auto play" is never met by a window in which nothing won.
@@ -118,6 +132,9 @@ vi.mock('../../../pages/games/slots/utils/gameLogic', async (io) => {
       let out = real.evaluateSpin(grid, bet);
       if (h.plainSpins && (out.pickEmTriggered || out.freeSpinsTriggered)) {
         out = { ...out, pickEmTriggered: false, freeSpinsTriggered: false };
+      }
+      if (h.plainSpins && out.jackpotLevel && !forced.has(grid)) {
+        out = { ...out, jackpotLevel: null, jackpotCount: 0 };
       }
       if (h.payEverySpin && !out.jackpotLevel && !out.pickEmTriggered
         && !out.freeSpinsTriggered) {
