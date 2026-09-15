@@ -1121,3 +1121,21 @@ describe('the free-spin runner is actually wired to it', () => {
     expect(base).toContain('rollSlotsJackpot');
   });
 });
+
+describe('the coin bonus inside the free spins', () => {
+  // "If someone gets the 3 coins during the free spins they don't get the
+  // coin bonus... I feel like they should." Coins did nothing in the round,
+  // and were documented as such. Three coins on a free spin now flags the
+  // pick-em the way three coins on a paid spin does.
+  const gridWithCoins = (n) => {
+    // Five reels of three: low ranks everywhere, then `n` coins in the top row.
+    const g = Array.from({ length: 5 }, () => ['10', 'J', 'Q']);
+    for (let i = 0; i < n; i++) g[i][0] = 'coin';
+    return g;
+  };
+  it('FLAGS THE PICK-EM ON THREE COINS, and not on two', () => {
+    expect(evaluateFreeSpin(gridWithCoins(3), 10).pickEmTriggered).toBe(true);
+    expect(evaluateFreeSpin(gridWithCoins(3), 10).coinCount).toBe(3);
+    expect(evaluateFreeSpin(gridWithCoins(2), 10).pickEmTriggered).toBe(false);
+  });
+});

@@ -412,10 +412,22 @@ export function retriggerSpins(turtleCount) {
 }
 
 /** One free spin at the triggering bet: line wins doubled, plus any
- *  retrigger. Coins do nothing during free spins (documented). */
+ *  retrigger, plus - since 2.110 - the COIN BONUS.
+ *
+ *  Coins used to do nothing here, and it was documented as such. "If someone
+ *  gets the 3 coins during the free spins they don't get the coin bonus... I
+ *  feel like they should." They should: three coins is the game's other
+ *  headline trigger, and a screen that pays it everywhere except inside the
+ *  bonus round teaches players that the bonus is where good spins go to be
+ *  ignored. The pick-em opens mid-round, its coins join the round's total
+ *  (undoubled - the doubling is for line wins), and the round carries on.
+ *  Like the retrigger, a diamond tier does not cancel it: the round is
+ *  already paid for. */
 export function evaluateFreeSpin(grid, bet) {
   const base = evaluateSpin(grid, bet);
   return {
+    coinCount: base.coinCount,
+    pickEmTriggered: base.coinCount >= 3,
     lineWins: base.lineWins.map(w => ({ ...w, amount: w.amount * FREE_SPIN_WIN_MULT })),
     totalWin: Math.min(base.totalWin * FREE_SPIN_WIN_MULT, MAX_WIN_MULT * bet),
     turtleCount: base.turtleCount,

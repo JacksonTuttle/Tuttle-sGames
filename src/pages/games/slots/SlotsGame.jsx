@@ -26,6 +26,8 @@ import {
 } from './utils/gameLogic';
 import { isAdmin } from '../../../utils/social/admin';
 import BonusPickOverlay from './components/BonusPickOverlay';
+import FreeSpinsSplash from './components/FreeSpinsSplash';
+import { SPLASH_MS } from './utils/freeSpinsTiming';
 import SymbolGlyph from './components/SymbolGlyph';
 import PayoutRefused from '../../../components/PayoutRefused';
 import '../golf/css/Golf.css';
@@ -77,6 +79,12 @@ export default function SlotsGame() {
   // The moment a settlement was refused, for PayoutRefused. See settleOrWarn.
   const [refusedAt, setRefusedAt] = useState(null);
   const [freeSpins, setFreeSpins] = useState(null); // { played, total, accrued } while the free-spins bonus runs
+  // The free-spins theatre: the full-screen "FREE SPINS" card at the start,
+  // "+N" on a retrigger, and the total at the end. See FreeSpinsSplash.
+  const [freeSplash, setFreeSplash] = useState(null); // { kind, spins, total, id }
+  // The running free-spins session, reachable from the pick-em's onDone so
+  // a coin bonus that lands mid-round can hand its coins back to the round.
+  const freeSessionRef = useRef(null);
   const [autoPlay, setAutoPlay] = useState(false);
   const [boostOn, setBoostOn] = useState(false);
   const [teasing, setTeasing] = useState(false); // 2 turtles down, slow-motion stops
@@ -231,16 +239,23 @@ export default function SlotsGame() {
       played: 0, total: FREE_SPINS_COUNT,
     };
     setFreeSpins({ played: 0, total: session.total, accrued: session.accrued });
+    freeSessionRef.current = session;
 
     const finish = () => {
       const payout = Math.min(session.accrued, MAX_WIN_MULT * session.bet);
       setLastWin(payout);
+      // Settled FIRST, then celebrated: the coins are the player's whether or
+      // not they watch the card, and a phone that leaves mid-card loses nothing.
       if (myUid) settleOrWarn(payout - session.owed, session.staked);
       if (myUid) logCoins({ uid: myUid, source: 'slots', stake: session.stake, amount: payout - session.stake, detail: `Free spins x${session.total}` });
       playBJWinSound();
-      setFlash({ kind: 'win', title: 'FREE SPINS PAID', sub: `+${payout} 🪙`, id: Date.now() });
-      setFreeSpins(null);
-      setSpinning(false);
+      setFreeSplash({ kind: 'end', total: payout, spins: session.total, id: Date.now() });
+      timersRef.current.push(setTimeout(() => {
+        setFreeSplash(null);
+        setFreeSpins(null);
+        freeSessionRef.current = null;
+        setSpinning(false);
+      }, SPLASH_MS.end));
     };
 
     /**
@@ -285,21 +300,42 @@ export default function SlotsGame() {
         setWinCells(winCellsFor(fr.lineWins));
         session.accrued += fr.totalWin;
         session.played += 1;
+        let hold = 650;
         if (fr.extraSpins > 0) {
           session.total += fr.extraSpins;
           playWinSound(); // retrigger!
+          // The card says how many were added, and the round waits for it.
+          setFreeSplash({ kind: 'retrigger', spins: fr.extraSpins, id: Date.now() });
+          timersRef.current.push(setTimeout(() => setFreeSplash(null), SPLASH_MS.retrigger));
+          hold = SPLASH_MS.retrigger + 200;
         }
         if (fr.jackpotLevel) awardBonusJackpot(fr.jackpotLevel);
         setFreeSpins({ played: session.played, total: session.total, accrued: session.accrued });
         setLastWin(session.accrued);
-        timersRef.current.push(setTimeout(
+        const next = () => timersRef.current.push(setTimeout(
           session.played < session.total ? runOne : finish,
-          session.played < session.total ? 650 : 900,
+          session.played < session.total ? hold : 900,
         ));
+        // THE COIN BONUS, MID-ROUND. The pick-em opens over the reels, the
+        // round waits, and handleBonusDone hands the coins back through
+        // session.resume. See evaluateFreeSpin for why coins count in here.
+        if (fr.pickEmTriggered) {
+          playWinSound();
+          session.resume = next;
+          setPendingBonus({
+            bonusId: Math.random(), prizes: rollBonusPrizes(session.bet),
+            lineWin: 0, bet: session.bet, inFreeSpins: true,
+          });
+          return;
+        }
+        next();
       });
     }
 
-    timersRef.current.push(setTimeout(runOne, 1100));
+    // The card first, the reels after: "make it more like a true slot
+    // machine of how it displays/feels like winning the free spins".
+    setFreeSplash({ kind: 'start', spins: session.total, id: Date.now() });
+    timersRef.current.push(setTimeout(() => { setFreeSplash(null); runOne(); }, SPLASH_MS.start));
   }, [animateReels, myUid, settleOrWarn]);
 
   const runSpin = useCallback(async (kind) => {
@@ -452,6 +488,22 @@ export default function SlotsGame() {
   const handleBonusDone = useCallback((rawBonusCoins) => {
     const pb = pendingBonusRef.current;
     if (!pb) return;
+    // A pick-em that landed INSIDE the free spins: its coins join the
+    // round's total (settled once, at the end, with everything else) and
+    // the round resumes where it paused.
+    if (pb.inFreeSpins) {
+      const session = freeSessionRef.current;
+      setPendingBonus(null);
+      if (!session) return;
+      const bonusWin = clampBonusWin(rawBonusCoins, pb.bet, 0);
+      session.accrued += bonusWin;
+      setFreeSpins({ played: session.played, total: session.total, accrued: session.accrued });
+      setLastWin(session.accrued);
+      playBJWinSound();
+      setFlash({ kind: 'win', title: 'COIN BONUS!', sub: `+${bonusWin} 🪙`, id: Date.now() });
+      session.resume?.();
+      return;
+    }
     const bonusWin = clampBonusWin(rawBonusCoins, pb.bet, pb.lineWin);
     const totalWin = pb.lineWin + bonusWin;
     setLastWin(totalWin);
@@ -495,7 +547,7 @@ export default function SlotsGame() {
   };
 
   return (
-    <div className="golf-container golf-game-screen slots-scope">
+    <div className={`golf-container golf-game-screen slots-scope${freeSpins ? ' free-spins-mode' : ''}`}>
       <div className="golf-header">
         <button aria-label="Back" className="golf-back-btn" onClick={() => navigate('/home')}>&#8592;</button>
         <h2>Tuttle Slot Time</h2>
@@ -533,9 +585,22 @@ export default function SlotsGame() {
           </div>
         )}
 
+        {/* The round's own readout: the cabinet changes its colours (see
+            .free-spins-mode) and this panel replaces the small pill that was
+            here, so being inside the bonus is a place, not a caption. */}
         {freeSpins && (
-          <div className="slots-freespins-banner">
-            ⭐ FREE SPINS · {Math.max(0, freeSpins.total - freeSpins.played)} left · won <strong>{freeSpins.accrued} <Coin /></strong>
+          <div className="slots-freespins-panel" role="status">
+            <div className="slots-fs-label">⭐ FREE SPINS ⭐</div>
+            <div className="slots-fs-row">
+              <div className="slots-fs-stat">
+                <div className="slots-fs-num">{Math.max(0, freeSpins.total - freeSpins.played)}</div>
+                <div className="slots-fs-cap">LEFT</div>
+              </div>
+              <div className="slots-fs-stat">
+                <div className="slots-fs-num gold"><Coin /> {freeSpins.accrued.toLocaleString()}</div>
+                <div className="slots-fs-cap">WON · WINS {FREE_SPIN_WIN_WORD}</div>
+              </div>
+            </div>
           </div>
         )}
 
@@ -648,6 +713,15 @@ export default function SlotsGame() {
           <div className="slots-flash-title">{flash.title}</div>
           <div className="slots-flash-sub">{coinText(flash.sub)}</div>
         </div>
+      )}
+
+      {freeSplash && (
+        <FreeSpinsSplash
+          key={freeSplash.id}
+          kind={freeSplash.kind}
+          spins={freeSplash.spins}
+          total={freeSplash.total}
+        />
       )}
 
       {pendingBonus && (
