@@ -94,8 +94,12 @@ describe('the room chat badge', () => {
     expect(badge(), 'my own message counted as unread').toBeNull();
   });
 
-  it('is one marker per account: another account on the same phone has its own', () => {
+  it('is one marker per account AND per room: reading the table does not clear a golf room', () => {
     expect(roomReadKey('me', 'golfRooms', 'r1')).not.toBe(roomReadKey('you', 'golfRooms', 'r1'));
+    expect(roomReadKey('me', 'golfRooms', 'r1')).not.toBe(roomReadKey('me', 'golfRooms', 'r2'));
+    expect(roomReadKey('me', 'golfRooms', 'r1')).not.toBe(roomReadKey('me', 'blackjackTables', 'r1'));
+    saveRoomRead(roomReadKey('me', 'blackjackTables', 'main'), 5000);
+    expect(loadRoomRead(roomReadKey('me', 'golfRooms', 'r1')), 'the table\'s marker leaked into a golf room').toBeUndefined();
     expect(countUnread([{ uid: 'them', createdAt: { toMillis: () => 5 } }], 'me', null)).toBe(1);
     expect(countUnread([{ uid: 'them', createdAt: null }], 'me', null), 'an unstamped message is a pending write of your own').toBe(0);
   });
@@ -115,6 +119,9 @@ describe('the date on a message', () => {
     const times = [...document.querySelectorAll('.room-chat-time')].map(d => d.textContent);
     expect(times).toHaveLength(3);
     expect(times[2]).toMatch(/3:45/);
+    // Yesterday's message shows a clock time only: the day is on the divider.
+    expect(times[0]).toMatch(/3:45/);
+    expect(times[0], 'the weekday is back in the bubble').not.toMatch(/,/);
   });
 
   it('names an older day, and adds the year once it is not this one', () => {

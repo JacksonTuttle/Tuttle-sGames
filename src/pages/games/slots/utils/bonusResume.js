@@ -14,6 +14,15 @@
  * it closes; cleared when the round settles. On mount, a snapshot for this
  * account is picked up where it was.
  *
+ * A ROUND WHOSE SETTLEMENT WAS REFUSED IS KEPT. The first version cleared the
+ * snapshot the moment the settlement was sent, before knowing whether it
+ * landed - so a payout refused by the daily ledger, or by the one-second
+ * spacing when a tier settled in the same breath, lost the whole round with
+ * nothing but a banner to show for it. Now the snapshot is cleared only once
+ * the write is known to have landed; a refused round is finished again on
+ * the next visit, when the ledger may have room. The same write, under the
+ * same bounds, until it is accepted once.
+ *
  * WHAT A SNAPSHOT IS NOT. It is not a second payout: the round settles once,
  * at its end, from the session it holds, exactly as an uninterrupted round
  * does - and that settlement is bounded by the rules on users/{uid} like any
@@ -24,7 +33,11 @@
  * rule budget for a field like this.
  */
 
+/** One key PER ACCOUNT. A single shared key was reviewed and found to let
+ *  a second account on the same phone overwrite the first's unfinished
+ *  round the moment it opened a bonus of its own. */
 const KEY = 'slotsBonusResume';
+const keyFor = (uid) => `${KEY}:${uid}`;
 /** A snapshot older than this is abandoned, not resumed: the bet and the
  *  bonus economy may both have moved on. */
 const MAX_AGE_MS = 7 * 24 * 3600 * 1000;
@@ -39,9 +52,9 @@ export function sessionSnapshot(session) {
   return out;
 }
 
-function read() {
+function read(uid) {
   try {
-    const raw = localStorage.getItem(KEY);
+    const raw = localStorage.getItem(keyFor(uid));
     return raw ? JSON.parse(raw) : null;
   } catch {
     // private mode or disabled storage: nothing to resume, nothing to save
@@ -58,22 +71,24 @@ function read() {
 export function saveBonus(uid, snap) {
   if (!uid || !snap) return;
   try {
-    localStorage.setItem(KEY, JSON.stringify({ v: 1, uid, savedAt: Date.now(), ...snap }));
+    localStorage.setItem(keyFor(uid), JSON.stringify({ v: 1, uid, savedAt: Date.now(), ...snap }));
   } catch {
     // see read
   }
 }
 
-export function clearBonus() {
-  try { localStorage.removeItem(KEY); } catch { /* see read */ }
+export function clearBonus(uid) {
+  if (!uid) return;
+  try { localStorage.removeItem(keyFor(uid)); } catch { /* see read */ }
 }
 
 /** The snapshot for this account, or null. Another account's, or a stale
  *  one, is dropped rather than resumed. */
 export function loadBonus(uid) {
-  const snap = read();
+  if (!uid) return null;
+  const snap = read(uid);
   if (!snap || snap.v !== 1 || snap.uid !== uid) return null;
-  if (typeof snap.savedAt !== 'number' || Date.now() - snap.savedAt > MAX_AGE_MS) { clearBonus(); return null; }
+  if (typeof snap.savedAt !== 'number' || Date.now() - snap.savedAt > MAX_AGE_MS) { clearBonus(uid); return null; }
   if (snap.kind === 'freeSpins' && snap.session && typeof snap.session.bet === 'number') return snap;
   if (snap.kind === 'pickEm' && snap.pending && Array.isArray(snap.pending.prizes)) return snap;
   return null;

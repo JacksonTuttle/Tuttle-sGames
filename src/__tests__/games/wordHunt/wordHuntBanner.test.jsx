@@ -16,6 +16,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, act } from '@testing-library/react';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
+import fs from 'fs';
 
 const h = vi.hoisted(() => ({ room: null, roomCb: null, entries: [], path: [], onWord: null }));
 
@@ -79,6 +80,14 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 describe('WordBanner', () => {
+  it('IS THE STRIP ON BOTH BOARDS - the solo board carries no copy of its own', () => {
+    for (const f of ['src/pages/games/wordHunt/WordHuntGame.jsx', 'src/pages/games/wordHunt/WordHuntFriendsGame.jsx']) {
+      const src = fs.readFileSync(f, 'utf8');
+      expect(src, `${f} does not render WordBanner`).toMatch(/<WordBanner banner=\{banner\} currentWord=\{currentWord\} \/>/);
+      expect(src, `${f} still has its own strip markup`).not.toMatch(/wh-banner-area/);
+    }
+  });
+
   it('SHOWS THE WORD BEING SPELLED OVER A VERDICT, not under it', () => {
     const { container } = render(<WordBanner banner={{ text: 'XYZ — not a word', kind: 'bad', id: 1 }} currentWord="STA" />);
     expect(bannerText(container)).toBe('STA');

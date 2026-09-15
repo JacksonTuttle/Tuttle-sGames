@@ -11,7 +11,7 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
-const h = vi.hoisted(() => ({ answers: [], calls: 0, logged: [] }));
+const h = vi.hoisted(() => ({ answers: [], calls: 0, logged: [], payloads: [] }));
 
 vi.mock('../../firebase', () => ({ app: {}, db: {}, auth: { currentUser: { uid: 'me' } } }));
 vi.mock('firebase/firestore', () => ({
@@ -20,8 +20,9 @@ vi.mock('firebase/firestore', () => ({
 }));
 vi.mock('firebase/functions', () => ({
   getFunctions: () => ({}),
-  httpsCallable: () => async () => {
+  httpsCallable: () => async (payload) => {
     h.calls += 1;
+    h.payloads.push(payload);
     const a = h.answers.shift();
     if (a instanceof Error) throw a;
     return { data: a };
@@ -33,7 +34,7 @@ const { rollSlotsJackpot } = await import('../../utils/casino/slotsJackpot');
 
 const fail = (code, message, details) => Object.assign(new Error(message), { code, details });
 
-beforeEach(() => { vi.useFakeTimers(); h.answers = []; h.calls = 0; h.logged = []; });
+beforeEach(() => { vi.useFakeTimers(); h.answers = []; h.calls = 0; h.logged = []; h.payloads = []; });
 afterEach(() => vi.useRealTimers());
 
 const roll = async () => {
@@ -48,6 +49,14 @@ describe('the grand draw', () => {
     expect(await roll()).toEqual({ tier: 'jackpot', amount: 1000000 });
     expect(h.calls).toBe(2);
     expect(h.logged, 'a draw that succeeded on the retry was logged as a fault').toEqual([]);
+  });
+
+  it('sends the SAME request the second time - an admin force stays a force', async () => {
+    h.answers = [fail('functions/aborted', 'x', { reason: 'transaction' }), { grand: true, amount: 1000000 }];
+    const p = rollSlotsJackpot({ force: true });
+    await vi.advanceTimersByTimeAsync(2000);
+    await p;
+    expect(h.payloads).toEqual([{ force: true }, { force: true }]);
   });
 
   it('retries a bare internal too - the answer an older function gives', async () => {

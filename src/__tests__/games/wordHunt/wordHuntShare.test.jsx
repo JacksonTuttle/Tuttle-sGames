@@ -34,8 +34,10 @@ vi.mock('../../../utils/sound', async (io) => ({
 
 const { default: WordHuntGame } = await import('../../../pages/games/wordHunt/WordHuntGame');
 
+// Me at the TOP, not the middle: a middle place reads the same whichever
+// way the board is sorted, and Word Hunt ranks high-is-better.
 const ENTRIES = [
-  { uid: 'a', name: 'A', points: 900 },
+  { uid: 'a', name: 'A', points: 300 },
   { uid: 'me', name: 'Me', points: 500 },
   { uid: 'b', name: 'B', points: 100 },
 ];
@@ -53,7 +55,7 @@ describe('sharing a Word Hunt score from the menu', () => {
     await act(async () => { h.lbCb(ENTRIES); });
     fireEvent.click(screen.getByText(/Share Score/));
     expect(h.shared).toHaveLength(1);
-    expect(h.shared[0].text, 'no place in the share text').toMatch(/2nd of 3/);
+    expect(h.shared[0].text, 'no place in the share text').toMatch(/1st of 3/);
     expect(h.shared[0].text).toMatch(/500 points/);
   });
 

@@ -19,7 +19,7 @@ import { useEffect } from 'react';
 
 const h = vi.hoisted(() => ({
   spins: [], coins: 500000, freeSpinsSeen: 0, jackpotWins: [],
-  pickEmOnFreeSpin: 0, pickEmCoins: 0, pickEmDelay: 10, baseCoins: false, tierOnFreeSpin: 0, freeSpinBase: 0, seenText: new Set(), spinsAtCard: -1, bonusText: '', panelMax: 0, caps: new Set(), cardSub: '',
+  pickEmOnFreeSpin: 0, pickEmCoins: 0, pickEmDelay: 10, baseCoins: false, refuseNext: false, lastLineWin: 0, endTotal: 0, tierOnFreeSpin: 0, freeSpinBase: 0, seenText: new Set(), spinsAtCard: -1, bonusText: '', panelMax: 0, caps: new Set(), cardSub: '',
 }));
 
 vi.mock('react-router-dom', () => ({ useNavigate: () => () => {} }));
@@ -39,7 +39,8 @@ vi.mock('../../../utils/economy/coins', () => ({
   listenUserCoins: (uid, cb) => { cb({ coins: h.coins }); return () => {}; },
 }));
 vi.mock('../../../utils/casino/slots', () => ({
-  settleSlotsSpin: (uid, net) => { h.spins.push(net); return Promise.resolve(); },
+  // `refuseNext` answers one settlement with false, the way the daily ledger does.
+  settleSlotsSpin: (uid, net) => { h.spins.push(net); const ok = !h.refuseNext; h.refuseNext = false; return Promise.resolve(ok); },
   placeSlotsBet: (uid, bet, cost) => { h.spins.push(-cost); return Promise.resolve(true); },
 }));
 vi.mock('../../../utils/casino/slotsJackpot', async (io) => ({
@@ -65,6 +66,7 @@ vi.mock('../../../pages/games/slots/utils/gameLogic', async (io) => {
     // `baseCoins` lets a bought spin carry the coin bonus as well.
     evaluateSpin: (grid, bet) => {
       const out = real.evaluateSpin(grid, bet);
+      h.lastLineWin = out.totalWin;            // so a settlement can be checked to the coin
       return { ...out, pickEmTriggered: !!h.baseCoins, jackpotLevel: null, jackpotCount: 0 };
     },
     evaluateFreeSpin: (...args) => {
@@ -74,7 +76,11 @@ vi.mock('../../../pages/games/slots/utils/gameLogic', async (io) => {
       const tier = h.tierOnFreeSpin && h.freeSpinsSeen === h.tierOnFreeSpin;
       // A forced line win: the paytable figure and its double, as the engine
       // would return them for a real winning grid.
-      const forced = h.freeSpinBase ? { baseWin: h.freeSpinBase, totalWin: h.freeSpinBase * real.FREE_SPIN_WIN_MULT } : {};
+      // Clamped the way the engine clamps, so a forced 300 at a 1-coin bet is
+      // the 500 the real evaluateFreeSpin would hand back, not 600.
+      const forced = h.freeSpinBase
+        ? { baseWin: h.freeSpinBase, totalWin: Math.min(h.freeSpinBase * real.FREE_SPIN_WIN_MULT, real.MAX_WIN_MULT * args[1]) }
+        : {};
       return {
         ...out, extraSpins: 0, ...forced,
         jackpotLevel: tier ? 'minor' : null, jackpotCount: tier ? 3 : 0,
@@ -95,6 +101,8 @@ const settle = async (ms) => {
     // The bang matters: the tagline says "COIN BONUS" on every screen.
     if (/COIN BONUS!/.test(t)) { h.seenText.add('coinbonus'); h.bonusText = t; }
     if (/MINOR JACKPOT/.test(t)) h.seenText.add('tiercard');
+    const endNum = document.querySelector('.slots-fs-splash.end .slots-fs-big')?.textContent.replace(/[^0-9]/g, '');
+    if (endNum) h.endTotal = Math.max(h.endTotal, Number(endNum));
     const panelNum = document.querySelector('.slots-fs-num.gold')?.textContent.replace(/[^0-9]/g, '');
     if (panelNum) h.panelMax = Math.max(h.panelMax, Number(panelNum));
     for (const c of document.querySelectorAll('.slots-fs-cap')) h.caps.add(c.textContent);
@@ -115,7 +123,7 @@ const settle = async (ms) => {
 
 beforeEach(() => {
   vi.useFakeTimers();
-  h.spins = []; h.freeSpinsSeen = 0; h.pickEmOnFreeSpin = 0; h.pickEmCoins = 0; h.tierOnFreeSpin = 0; h.freeSpinBase = 0; h.pickEmDelay = 10; h.baseCoins = false; localStorage.clear(); h.jackpotWins = []; h.seenText = new Set(); h.spinsAtCard = -1; h.bonusText = ''; h.panelMax = 0; h.caps = new Set(); h.cardSub = '';
+  h.spins = []; h.freeSpinsSeen = 0; h.pickEmOnFreeSpin = 0; h.pickEmCoins = 0; h.tierOnFreeSpin = 0; h.freeSpinBase = 0; h.pickEmDelay = 10; h.baseCoins = false; h.refuseNext = false; h.lastLineWin = 0; h.endTotal = 0; localStorage.clear(); h.jackpotWins = []; h.seenText = new Set(); h.spinsAtCard = -1; h.bonusText = ''; h.panelMax = 0; h.caps = new Set(); h.cardSub = '';
 });
 afterEach(() => { vi.useRealTimers(); });
 
@@ -202,6 +210,17 @@ describe('winning the free spins', () => {
     await settle(90000);
     expect(h.seenText.has('panel')).toBe(true);
     expect(h.panelMax, 'WON SO FAR opened without the coin bonus just won').toBeGreaterThanOrEqual(500);
+    expect(h.endTotal, 'the closing card left the coin bonus out').toBeGreaterThanOrEqual(500);
+  });
+
+  it('says only LAST SPIN for a win the clamp cut short - not a sum that does not add up', async () => {
+    h.freeSpinBase = 300;                     // 600 would be over the 500 x bet cap
+    render(<SlotsGame />);
+    await settle(0);
+    await act(async () => { buyBonusBtn().click(); });
+    await settle(30000);
+    expect([...h.caps].some(c => /300 × 2/.test(c)), 'a clamped 500 was captioned as 300 x 2').toBe(false);
+    expect(document.body.textContent).toMatch(/\+500/);
   });
 });
 
@@ -216,7 +235,12 @@ const leave = () => cleanup();
 const settleCount = () => h.spins.length;
 
 describe('leaving in the middle of a bonus', () => {
-  it('RESUMES THE FREE SPINS WHERE THEY STOPPED, and settles the round once', async () => {
+  it('RESUMES THE FREE SPINS WHERE THEY STOPPED, and settles the round once, for what it earned', async () => {
+    // Every free spin pays a known 20 (10 doubled), so the round is worth
+    // exactly 200 and the settlement, net of the 18-coin buy, is 182. That
+    // figure is what proves the resumed round kept what it had won before
+    // the player left, did not replay a spin, and still paid its stake.
+    h.freeSpinBase = 10;
     render(<SlotsGame />);
     await settle(0);
     await act(async () => { buyBonusBtn().click(); });
@@ -236,7 +260,9 @@ describe('leaving in the middle of a bonus', () => {
     expect(h.freeSpinsSeen, 'the round started over instead of resuming').toBeLessThanOrEqual(11);
     expect(h.freeSpinsSeen).toBeGreaterThanOrEqual(10);
     expect(settleCount(), 'the round did not settle exactly once').toBe(1);
-    expect(localStorage.getItem('slotsBonusResume'), 'a settled round was left on the device').toBeNull();
+    expect(h.spins[0], 'the resumed round did not pay what it earned, net of its stake').toBe(10 * 20 - 18);
+    expect(h.endTotal, 'the closing card does not say the round\'s total').toBe(200);
+    expect(localStorage.getItem('slotsBonusResume:me'), 'a settled round was left on the device').toBeNull();
   });
 
   it('REOPENS A PICK-EM THAT WAS ON SCREEN, with its coins still in the round', async () => {
@@ -277,7 +303,31 @@ describe('leaving in the middle of a bonus', () => {
     expect(document.querySelector('[data-testid="pickem"]'), 'the pick-em was not reopened').toBeTruthy();
     await settle(5000);
     expect(settleCount(), 'the spin did not settle exactly once').toBe(1);
-    expect(localStorage.getItem('slotsBonusResume')).toBeNull();
+    // The line win plus the 100-coin bonus, LESS the 21-coin buy: a resumed
+    // pick-em that forgot its stake would be a faucet.
+    expect(h.spins[0], 'the resumed pick-em did not charge the spin it came from').toBe(h.lastLineWin + 100 - 21);
+    expect(localStorage.getItem('slotsBonusResume:me')).toBeNull();
+  });
+
+  it('KEEPS A ROUND WHOSE SETTLEMENT WAS REFUSED, and settles it on the next visit', async () => {
+    // Cleared the moment the settlement was sent, a refused payout (the
+    // daily ledger, or the one-second spacing) lost the whole round.
+    h.refuseNext = true;
+    render(<SlotsGame />);
+    await settle(0);
+    await act(async () => { buyBonusBtn().click(); });
+    await settle(90000);
+    expect(h.seenText.has('end')).toBe(true);
+    expect(settleCount()).toBe(1);
+    expect(localStorage.getItem('slotsBonusResume:me'), 'a refused round was thrown away').not.toBeNull();
+    leave();
+    h.seenText = new Set();
+    render(<SlotsGame />);
+    await settle(10000);
+    expect(settleCount(), 'the refused round was not settled again').toBe(2);
+    expect(h.spins[1], 'the second settlement is not the same round').toBe(h.spins[0]);
+    expect(h.freeSpinsSeen, 'a played-out round spun again').toBeLessThanOrEqual(10);
+    expect(localStorage.getItem('slotsBonusResume:me')).toBeNull();
   });
 
   it('leaves nothing waiting after a round that finished', async () => {

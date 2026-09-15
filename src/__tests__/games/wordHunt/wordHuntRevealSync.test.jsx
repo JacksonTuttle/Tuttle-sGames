@@ -141,7 +141,12 @@ describe('the reveal step comes from the room', () => {
     h.room = { ...REVEAL, revealStep: 0, endedAt: Date.now() };
     const { container } = await mount();
     expect(container.textContent).toMatch(/Tallying/);
-    await act(async () => { await vi.advanceTimersByTimeAsync(TALLY_GRACE_MS + 200); });
+    // Pinned to a figure, not to the constant: a grace of zero or a minute
+    // would both pass a test that only advances by TALLY_GRACE_MS.
+    expect(TALLY_GRACE_MS).toBe(8000);
+    await act(async () => { await vi.advanceTimersByTimeAsync(7000); });
+    expect(container.textContent, 'gave up tallying before the grace was over').toMatch(/Tallying/);
+    await act(async () => { await vi.advanceTimersByTimeAsync(1200); });
     expect(container.textContent, 'still tallying after the grace').not.toMatch(/Tallying/);
     expect(container.textContent).toMatch(/Only Host found/);
   });

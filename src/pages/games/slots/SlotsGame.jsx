@@ -216,8 +216,13 @@ export default function SlotsGame() {
    * look away: a refused payout showed +400 on the reels and nothing on the
    * balance, with nothing to say why. One helper so a fifth cannot forget.
    */
+  /** Resolves to false when the database refused the settlement, which
+   *  the free-spins runner uses to decide whether its round is over. The
+   *  `.then` is kept in the exact shape payoutRefused.test.jsx scans for. */
   const settleOrWarn = useCallback((net, staked = false) => {
-    settleSlotsSpin(myUid, net, { staked }).then(ok => { if (ok === false) setRefusedAt(Date.now()); });
+    const answer = settleSlotsSpin(myUid, net, { staked });
+    answer.then(ok => { if (ok === false) setRefusedAt(Date.now()); });
+    return answer;
   }, [myUid]);
 
   /**
@@ -266,10 +271,13 @@ export default function SlotsGame() {
       setLastWin(payout);
       // Settled FIRST, then celebrated: the coins are the player's whether or
       // not they watch the card, and a phone that leaves mid-card loses nothing.
-      if (myUid) settleOrWarn(payout - session.owed, session.staked);
-      if (myUid) logCoins({ uid: myUid, source: 'slots', stake: session.stake, amount: payout - session.stake, detail: `Free spins x${session.total}` });
-      // Settled, so there is nothing left to come back to.
-      clearBonus();
+      // The snapshot is cleared only once the write is known to have landed:
+      // a refused settlement keeps the round on the device to be finished
+      // again on the next visit (see bonusResume.js).
+      if (myUid) {
+        settleOrWarn(payout - session.owed, session.staked).then(ok => { if (ok !== false) clearBonus(myUid); });
+        logCoins({ uid: myUid, source: 'slots', stake: session.stake, amount: payout - session.stake, detail: `Free spins x${session.total}` });
+      }
       playBJWinSound();
       setFreeSplash({ kind: 'end', total: payout + session.jackpotWon + (session.carried || 0), spins: session.total, id: Date.now() });
       timersRef.current.push(setTimeout(() => {
@@ -364,6 +372,9 @@ export default function SlotsGame() {
     }
 
     persist(pendingPickEm ? { prizes: pendingPickEm.prizes } : null);
+    // A round that had already played out - its settlement was refused last
+    // time - has nothing to show but its end.
+    if (!pendingPickEm && session.played >= session.total) { finish(); return; }
     // The card first, the reels after: "make it more like a true slot
     // machine of how it displays/feels like winning the free spins".
     setFreeSplash({
@@ -612,7 +623,7 @@ export default function SlotsGame() {
     playBJWinSound();
     setFlash({ kind: 'win', title: 'BONUS WIN!', sub: `+${totalWin} 🪙`, id: Date.now() });
     setPendingBonus(null);
-    clearBonus();
+    clearBonus(myUid);
 
     // Both features on one spin: the free spins run straight after the pick-em.
     // They start from ZERO accrued and ZERO cost, because the line win and the

@@ -62,6 +62,13 @@ describe('the NEW MESSAGES line', () => {
     expect(document.querySelector('.dm-chat-new'), 'a line above the whole history says every old message is new').toBeNull();
   });
 
+  it('treats a message stamped exactly at the marker as read, not new', async () => {
+    h.previous = [stamp(now - 5000)];
+    render(<DMChatView friend={friend} onClose={() => {}} />);
+    await act(async () => { h.deliver([m('a', 'them', now - 9000), m('b', 'them', now - 5000), m('c', 'them', now - 1000)]); });
+    expect(lineBefore(), 'the line sat above the message the marker was taken from').toBe('c');
+  });
+
   it('ignores your own messages when looking for the first new one', async () => {
     h.previous = [stamp(now - 5000)];
     render(<DMChatView friend={friend} onClose={() => {}} />);
