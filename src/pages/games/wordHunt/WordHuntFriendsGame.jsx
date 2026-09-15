@@ -47,7 +47,7 @@ import { loadDictionary } from '../../../utils/daily/dailyWordHunt';
 import {
   MAX_ROOM_PLAYERS, buildReveal, standings, readyToReveal, allReady, SUBMIT_GRACE_MS,
   entriesForRound,
-  stepWait, revealEntries, revealReady, revealIndex,
+  stepWait, revealEntries, revealReady, revealIndex, TALLY_GRACE_MS,
 } from './utils/wordHuntRoom';
 import {
   createRoom, listenRoom, listenEntries, markLoaded, fireGo, beginRound,
@@ -328,8 +328,21 @@ export default function WordHuntFriendsGame() {
   // ── THE REVEAL ────────────────────────────────────────────────────────────
   // The list every phone builds is the SAME list: only the entries the host
   // named, and only once all of them are here — see revealEntries.
-  const tallying = room?.phase === 'reveal'
-    && !revealReady({ revealUids: room?.revealUids, entries: roundEntries });
+  const tallyingRaw = room?.phase === 'reveal'
+    && !revealReady({ revealUids: room?.revealUids, entries: roundEntries, players });
+  // "Tallying" gives up after TALLY_GRACE_MS (see revealReady for the
+  // report). The expiry is remembered against the reveal it belongs to -
+  // endedAt is written when the reveal opens and changes every round - so it
+  // needs no reset, and a new round starts patient again.
+  const [tallyExpiredFor, setTallyExpiredFor] = useState(null);
+  const tallyExpired = tallyingRaw && room?.endedAt != null && tallyExpiredFor === room.endedAt;
+  const tallying = tallyingRaw && !tallyExpired;
+  useEffect(() => {
+    if (!tallyingRaw || tallyExpired || room?.endedAt == null) return undefined;
+    const endedAt = room.endedAt;
+    const t = setTimeout(() => setTallyExpiredFor(endedAt), Math.max(0, endedAt + TALLY_GRACE_MS - Date.now()));
+    return () => clearTimeout(t);
+  }, [tallyingRaw, tallyExpired, room?.endedAt]);
   const steps = useMemo(
     () => (room?.phase === 'reveal' && !tallying
       ? buildReveal(revealEntries(roundEntries, room?.revealUids)) : []),
@@ -672,7 +685,10 @@ export default function WordHuntFriendsGame() {
 
   if (room?.phase === 'reveal') {
     const step = steps[stepIdx];
-    const atEnd = stepIdx >= steps.length - 1;
+    // NOT while the list is empty. With no steps the clamped index is 0 and
+    // "0 >= -1" is true, so a phone still tallying showed the longest word
+    // and the Final table under the tallying label - the "random state".
+    const atEnd = steps.length > 0 && stepIdx >= steps.length - 1;
     return (
       <div className="dg-screen wh-scope wh-friends">
         <RoomChat roomCollection="wordHuntRooms" roomId={code} />

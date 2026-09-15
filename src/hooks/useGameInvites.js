@@ -19,7 +19,18 @@ const RECHECK_INTERVAL_MS = 5_000;
  *  render would restart that comparison. */
 const NONE = Object.freeze([]);
 
-export function useGameInvites(uid) {
+/**
+ * @param uid      whose invites
+ * @param onFresh  optional; called with the valid list each time the LISTENER
+ *                 delivers (not on the periodic re-check), from outside
+ *                 render. GlobalGameToast diffs it against what it has seen
+ *                 to pop a toast for a new invite - a subscription callback,
+ *                 where an effect on the returned list would be a setState
+ *                 inside an effect body.
+ */
+export function useGameInvites(uid, onFresh) {
+  const onFreshRef = useRef(onFresh);
+  useEffect(() => { onFreshRef.current = onFresh; }, [onFresh]);
   // Stamped with the uid the invites were streamed for. The reset used to be a
   // setState inside the effect, a frame after the render that already returned
   // the PREVIOUS account's invites — and HomePage toasts anything new in this
@@ -29,7 +40,7 @@ export function useGameInvites(uid) {
   const rawRef = useRef([]);
   const ownerRef = useRef(null);
 
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async (fromListener = false) => {
     const now = Date.now();
     const valid = [];
     for (const inv of rawRef.current) {
@@ -55,6 +66,7 @@ export function useGameInvites(uid) {
       valid.push(inv);
     }
     setInvites({ for: ownerRef.current, list: valid });
+    if (fromListener) onFreshRef.current?.(valid);
   }, []);
 
   useEffect(() => {
@@ -62,7 +74,7 @@ export function useGameInvites(uid) {
     ownerRef.current = uid;
     const unsub = listenGameInvites(uid, (raw) => {
       rawRef.current = raw;
-      refresh();
+      refresh(true);
     });
     // rawRef is cleared on the way OUT rather than on the way in, so a late
     // refresh() from the outgoing listener cannot republish the old account's
@@ -72,7 +84,7 @@ export function useGameInvites(uid) {
 
   useEffect(() => {
     if (!uid) return;
-    const id = setInterval(refresh, RECHECK_INTERVAL_MS);
+    const id = setInterval(() => refresh(false), RECHECK_INTERVAL_MS);
     return () => clearInterval(id);
   }, [uid, refresh]);
 

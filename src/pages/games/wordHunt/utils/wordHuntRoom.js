@@ -308,13 +308,36 @@ export function revealEntries(entries, revealUids) {
   return (entries || []).filter(e => named.has(e?.uid));
 }
 
-/** Has this phone received every entry the reveal is built from? Until it
- *  has, the list it would build is a different list from everybody else's. */
-export function revealReady({ revealUids, entries }) {
+/**
+ * Has this phone received every entry the reveal is built from? Until it
+ * has, the list it would build is a different list from everybody else's.
+ *
+ * ── A NAMED PLAYER WHO HAS LEFT IS NOT WAITED FOR ────────────────────────────
+ *
+ * Reported as "at times it doesn't cycle through the words that everyone
+ * got" and "it stays in this random state" - a screen saying TALLYING UP THE
+ * WORDS over a Final table with one name in it. The host names the entries
+ * when the reveal starts; a player who then taps Leave has their entry
+ * DELETED (leaveRoom), so every remaining phone was missing a named entry
+ * that would never come back, said "tallying" for ever, never built a step
+ * list, and - the host included - never advanced. `players` is the room's
+ * current list; a named uid that is no longer in it is dropped from the wait.
+ * Rooms that pass no player list wait on every name, as before.
+ */
+export function revealReady({ revealUids, entries, players }) {
   if (!Array.isArray(revealUids) || revealUids.length === 0) return true;
   const have = new Set((entries || []).map(e => e?.uid));
-  return revealUids.every(uid => have.has(uid));
+  const still = Array.isArray(players) ? new Set(players.map(p => p?.uid)) : null;
+  return revealUids.every(uid => have.has(uid) || (still && !still.has(uid)));
 }
+
+/**
+ * How long a phone will say "tallying" before it builds the reveal from the
+ * entries it has. The wait exists for a named entry that is still on the
+ * wire; an entry that has not arrived in this long is not coming, and a
+ * reveal built from five of six players beats a screen that never moves.
+ */
+export const TALLY_GRACE_MS = 8000;
 
 /** The step to show: the room's, clamped to the list this phone has. */
 export function revealIndex({ revealStep, stepsLength }) {

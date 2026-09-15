@@ -69,7 +69,7 @@ import { execSync } from 'child_process';
 // which is the react-refresh/only-export-components problem this baseline is
 // mostly made of. The gate is one-directional, so the room it cleared is
 // closed behind it.
-export const BASELINE = 78;
+export const BASELINE = 77;
 
 /** eslint's own totals line, parsed. Returns null if it did not print one. */
 export function lintCount() {

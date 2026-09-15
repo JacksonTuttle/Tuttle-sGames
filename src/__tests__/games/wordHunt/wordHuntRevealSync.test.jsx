@@ -44,6 +44,7 @@ vi.mock('../../../pages/games/wordHunt/utils/wordHuntRoomStore', async (io) => (
 vi.mock('react-router-dom', async (io) => ({ ...(await io()), useNavigate: () => () => {} }));
 
 const { default: Friends } = await import('../../../pages/games/wordHunt/WordHuntFriendsGame');
+const { TALLY_GRACE_MS } = await import('../../../pages/games/wordHunt/utils/wordHuntRoom');
 
 // Two players; "STAR" found by both (a shared step), "RATES" by the host only
 // and "TEARS" by the pal only (a player step each), then the winner.
@@ -106,5 +107,42 @@ describe('the reveal step comes from the room', () => {
     const { container } = await mount();
     expect(container.textContent).toMatch(/Tallying/);
     expect(container.textContent).not.toMatch(/Everyone found/);
+  });
+
+  it('SHOWS NONE OF THE END while tallying: no longest word, no Final table', async () => {
+    // "It stays in this random state": TALLYING UP THE WORDS over a Final
+    // table with one name in it. With no steps the clamped index was 0 and
+    // "0 >= steps.length - 1" was true of an empty list.
+    h.me = 'pal';
+    h.entries = [ENTRIES[0]];
+    h.room = { ...REVEAL, revealStep: 0, endedAt: Date.now() };
+    const { container } = await mount();
+    expect(container.textContent).toMatch(/Tallying/);
+    expect(container.textContent, 'the Final table showed under the tallying label').not.toMatch(/Final/);
+  });
+
+  it('DOES NOT WAIT FOR A NAMED PLAYER WHO HAS LEFT the room', async () => {
+    // The pal left after the round: leaveRoom deleted their entry and took
+    // them off `players`, but the host had already named them. Every phone
+    // then said "tallying" for ever and the host never advanced a step.
+    h.me = 'host';
+    h.entries = [ENTRIES[0]];
+    h.room = { ...REVEAL, players: [{ uid: 'host', name: 'Host' }], revealStep: 0, endedAt: Date.now() };
+    const { container } = await mount();
+    expect(container.textContent, 'still tallying for a player who is gone').not.toMatch(/Tallying/);
+    expect(container.textContent).toMatch(/Only Host found/);
+    await act(async () => { await vi.advanceTimersByTimeAsync(6000); });
+    expect(h.stepWrites, 'the host never advanced the reveal').toContain(1);
+  });
+
+  it('GIVES UP TALLYING after the grace and builds the reveal from what it has', async () => {
+    h.me = 'pal';
+    h.entries = [ENTRIES[0]];
+    h.room = { ...REVEAL, revealStep: 0, endedAt: Date.now() };
+    const { container } = await mount();
+    expect(container.textContent).toMatch(/Tallying/);
+    await act(async () => { await vi.advanceTimersByTimeAsync(TALLY_GRACE_MS + 200); });
+    expect(container.textContent, 'still tallying after the grace').not.toMatch(/Tallying/);
+    expect(container.textContent).toMatch(/Only Host found/);
   });
 });

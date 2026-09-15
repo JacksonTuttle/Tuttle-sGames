@@ -14,6 +14,7 @@ import { usePlaytimeTracker } from "./hooks/usePlaytimeTracker";
 import Login from "./pages/auth/Login";
 import HomePage from "./pages/HomePage";
 import GlobalDMToast from "./components/GlobalDMToast";
+import GlobalGameToast from "./components/GlobalGameToast";
 import ReportPhotoSheet from "./components/ReportPhotoSheet";
 import UpdateBanner from "./components/UpdateBanner";
 import LoadingDots from "./components/LoadingDots";
@@ -168,6 +169,8 @@ export default function App() {
           fault is unmounting. */}
       <ErrorBoundary>
       <GlobalDMToast />
+      {/* Friend requests and game invites, on every screen but home - see the file. */}
+      <GlobalGameToast />
       {/* One host for the whole app. The gesture that raises it lives on
           PlayerAvatar, which every photo in the app goes through; the sheet
           cannot live there because a leaderboard is twenty avatars and would

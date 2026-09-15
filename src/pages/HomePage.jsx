@@ -3,11 +3,10 @@ import { lazyRoute } from "../utils/lazyRoute";
 import { useNavigate } from "react-router-dom";
 import { doc, getDoc } from "firebase/firestore";
 import { db, auth } from "../firebase";
-import { listenIncomingRequests, respondToFriendRequest, dismissGameInvite, clearActiveGame, fetchUserProfiles, listenFriendUids, listenUserProfiles } from "../utils/social/friends";
+import { listenIncomingRequests, clearActiveGame, fetchUserProfiles, listenFriendUids, listenUserProfiles } from "../utils/social/friends";
 import { listenDMThreads } from "../utils/social/dms";
 import { useGameInvites } from "../hooks/useGameInvites";
-import { joinRoomByCode } from "../utils/social/joinRoom";
-import { GAME_INFO, gameLabel } from "../utils/gameInfo";
+import { GAME_INFO } from "../utils/gameInfo";
 import { shortName, isOnline } from "../utils/format";
 import { playLobbyPing, playDMSound } from "../utils/sound";
 import { isGuest } from "../utils/social/guest";
@@ -45,7 +44,6 @@ export default function HomePage() {
 
   const user = auth.currentUser;
   const uid = user?.uid;
-  const displayName = user?.displayName || user?.email?.split('@')[0] || 'Player';
   // THE PRESENCE HEARTBEAT IS NOT HERE ANY MORE — see ProtectedRoute. This is
   // a route, so it unmounted the moment anybody opened a game, and the player
   // went offline to their friends two minutes into playing one.
@@ -99,51 +97,21 @@ export default function HomePage() {
 
   useEffect(() => {
     if (!toast) return;
-    // Give actionable toasts (friend requests / game invites) more time to respond to.
+    // An actionable toast (a DM with a View button) gets longer to respond to.
     const duration = toast.type ? 8000 : 3500;
     const t = setTimeout(() => setToast(null), duration);
     return () => clearTimeout(t);
   }, [toast?.id]);
 
-  // Pop a toast for any newly-arrived friend request or game invite, no
-  // matter which tab the user is currently on (mirrors the "player left"
-  // toast shown mid-game).
-  const seenRequestIds = useRef(null);
-  const seenInviteIds = useRef(null);
-
+  // The request count feeds the mail badge. The TOAST for a new request or
+  // invite used to be raised here too, which meant it was raised only here:
+  // on any other screen the invite went unread until it expired. It lives in
+  // GlobalGameToast now, mounted once in the app shell for every route, this
+  // one included.
   useEffect(() => {
     if (!uid) return;
-    const unsubRequests = listenIncomingRequests(uid, (requests) => {
-      setIncomingRequestCount(requests.length);
-      const ids = new Set(requests.map(r => r.id));
-      if (seenRequestIds.current) {
-        for (const r of requests) {
-          if (!seenRequestIds.current.has(r.id)) {
-            setToast({ msg: `${shortName(r.fromName)} sent you a friend request`, id: Date.now(), type: 'request', data: r });
-            playLobbyPing();
-          }
-        }
-      }
-      seenRequestIds.current = ids;
-    });
-
-    return () => { unsubRequests(); };
+    return listenIncomingRequests(uid, (requests) => setIncomingRequestCount(requests.length));
   }, [uid]);
-
-  // Pop a toast for any newly-arrived (and still valid) game invite.
-  useEffect(() => {
-    const ids = new Set(invites.map(i => i.id));
-    if (seenInviteIds.current) {
-      for (const inv of invites) {
-        if (!seenInviteIds.current.has(inv.id)) {
-          const label = gameLabel(inv.game);
-          setToast({ msg: `${shortName(inv.fromName)} invited you to ${label}`, id: Date.now(), type: 'invite', data: inv });
-          playLobbyPing();
-        }
-      }
-    }
-    seenInviteIds.current = ids;
-  }, [invites]);
 
   // Track DM unread totals for the Friends-tab badge, and pop a toast for any
   // newly-arrived DM (per-thread unread count going up for an incoming message).
@@ -237,37 +205,6 @@ export default function HomePage() {
     });
   }, [uid, friendUids]);
 
-  const handleAcceptRequest = (request) => {
-    respondToFriendRequest(request, true).catch(() => {});
-    setToast(null);
-  };
-
-  const handleDeclineRequest = (request) => {
-    respondToFriendRequest(request, false).catch(() => {});
-    setToast(null);
-  };
-
-  const handleAcceptInvite = async (invite) => {
-    const info = GAME_INFO[invite.game];
-    if (!info) { setToast(null); return; }
-    try {
-      const route = await joinRoomByCode({
-        roomCollection: info.collection, gameRoute: info.route,
-        code: invite.roomCode, user, displayName,
-      });
-      dismissGameInvite(invite.id).catch(() => {});
-      setToast(null);
-      navigate(route);
-    } catch {
-      setToast(null);
-    }
-  };
-
-  const handleDismissInvite = (invite) => {
-    dismissGameInvite(invite.id).catch(() => {});
-    setToast(null);
-  };
-
   const handleViewDM = (data) => {
     sessionStorage.setItem('openDMUid', data.uid);
     setTab('friends');
@@ -284,18 +221,6 @@ export default function HomePage() {
       {toast && (
         <div className="home-toast">
           <span className="home-toast-msg">{toast.msg}</span>
-          {toast.type === 'request' && (
-            <div className="home-toast-actions">
-              <button className="home-toast-btn primary" onClick={() => handleAcceptRequest(toast.data)}>Accept</button>
-              <button className="home-toast-btn" onClick={() => handleDeclineRequest(toast.data)}>Decline</button>
-            </div>
-          )}
-          {toast.type === 'invite' && (
-            <div className="home-toast-actions">
-              <button className="home-toast-btn primary" onClick={() => handleAcceptInvite(toast.data)}>Join</button>
-              <button className="home-toast-btn" onClick={() => handleDismissInvite(toast.data)}>Dismiss</button>
-            </div>
-          )}
           {toast.type === 'dm' && (
             <div className="home-toast-actions">
               <button className="home-toast-btn primary" onClick={() => handleViewDM(toast.data)}>View</button>
