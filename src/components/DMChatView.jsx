@@ -2,8 +2,9 @@ import { useState, useEffect, useRef, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { auth } from '../firebase';
 import PlayerAvatar from './PlayerAvatar';
-import { isOnline, formatMessageTime, formatUserStatus } from '../utils/format';
+import { isOnline, formatClockTime, formatDayLabel, sameLocalDay, formatUserStatus } from '../utils/format';
 import { dmThreadId, sendDM, listenDMMessages, markDMRead } from '../utils/social/dms';
+import { stampMs } from '../utils/social/chatRead';
 import { logClientError } from '../utils/errorLog';
 import './DMChatView.css';
 
@@ -25,6 +26,16 @@ export default function DMChatView({ friend, onClose }) {
   // back into the box and nothing else happened, so "DMs aren't working" was
   // reported with no way to tell WHY from either the screen or the error log.
   const [sendError, setSendError] = useState('');
+  /**
+   * Where you had read up to WHEN YOU OPENED THIS VIEW, in ms, frozen for
+   * its whole life. `undefined` until the first markDMRead answers; null when
+   * the thread had no stamp for you (before this shipped, or a thread you
+   * have never opened). The "new messages" line sits above the first message
+   * from your friend that is newer than it, and it must not move while you
+   * read - marking read again as messages arrive returns a stamp too, and
+   * that one is ignored.
+   */
+  const [openedAtRead, setOpenedAtRead] = useState(undefined);
   const listRef = useRef(null);
 
   const threadId = useMemo(() => dmThreadId(myUid, friend.uid), [myUid, friend.uid]);
@@ -53,9 +64,23 @@ export default function DMChatView({ friend, onClose }) {
   const allMessages = useMemo(() => [...messages, ...pending], [messages, pending]);
 
   // Mark as read on open, and again whenever new messages arrive while open.
+  // Only the first answer is where you left off.
   useEffect(() => {
-    markDMRead(threadId, myUid);
+    let live = true;
+    markDMRead(threadId, myUid).then(previous => {
+      if (live) setOpenedAtRead(prev => (prev === undefined ? stampMs(previous) : prev));
+    });
+    return () => { live = false; };
   }, [threadId, myUid, messages.length]);
+
+  // The first message from the friend that you had not read when you opened
+  // the thread. None when the thread carried no stamp: a line above the whole
+  // history would say every old message is new, which is the opposite of
+  // useful.
+  const firstNewId = useMemo(() => {
+    if (typeof openedAtRead !== 'number') return null;
+    return messages.find(m => m.uid !== myUid && (stampMs(m.createdAt) ?? 0) > openedAtRead)?.id ?? null;
+  }, [messages, myUid, openedAtRead]);
 
   // KEYED ON THE MESSAGES THEMSELVES, NOT ON HOW MANY THERE ARE.
   //
@@ -115,14 +140,22 @@ export default function DMChatView({ friend, onClose }) {
 
         <div className="dm-chat-messages" ref={listRef}>
           {allMessages.length === 0 && <div className="dm-chat-empty">No messages yet. Say hi!</div>}
-          {allMessages.map(m => (
-            <div key={m.id} className={`dm-chat-msg${m.uid === myUid ? ' mine' : ''}`}>
-              <div className="dm-chat-bubble">
-                <div className="dm-chat-text">{m.text}</div>
-                {m.createdAt && <div className="dm-chat-time">{formatMessageTime(m.createdAt)}</div>}
-              </div>
-            </div>
-          ))}
+          {allMessages.map((m, i) => {
+            // A day above the first message of each day; an optimistic copy
+            // has no stamp yet and sits under the previous day.
+            const prev = i > 0 ? allMessages[i - 1].createdAt : null;
+            const newDay = m.createdAt && (i === 0 || !sameLocalDay(prev, m.createdAt));
+            return [
+              newDay && <div key={`${m.id}-day`} className="dm-chat-day">{formatDayLabel(m.createdAt)}</div>,
+              m.id === firstNewId && <div key={`${m.id}-new`} className="dm-chat-new">NEW MESSAGES</div>,
+              <div key={m.id} className={`dm-chat-msg${m.uid === myUid ? ' mine' : ''}`}>
+                <div className="dm-chat-bubble">
+                  <div className="dm-chat-text">{m.text}</div>
+                  {m.createdAt && <div className="dm-chat-time">{formatClockTime(m.createdAt)}</div>}
+                </div>
+              </div>,
+            ];
+          })}
         </div>
 
         {sendError && <div className="golf-error" role="alert">{sendError}</div>}

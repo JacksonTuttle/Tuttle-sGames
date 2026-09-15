@@ -138,6 +138,41 @@ export function formatMessageTime(timestamp) {
   return `${date.toLocaleDateString([], { weekday: 'short' })}, ${time}`;
 }
 
+/** Just the clock time of a message - "3:45 PM". The day is on the divider. */
+export function formatClockTime(timestamp) {
+  const date = toDate(timestamp);
+  if (!date) return '';
+  return date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+}
+
+/** True when two stamps fall on the same local calendar day. */
+export function sameLocalDay(a, b) {
+  const da = toDate(a), dbb = toDate(b);
+  return !!da && !!dbb && da.toDateString() === dbb.toDateString();
+}
+
+/**
+ * The day a chat message was sent, for the divider above the first message
+ * of each day: "Today", "Yesterday", then "Mon, Sep 14", and with the year
+ * once it is not this one.
+ *
+ * "I also think we need to time stamp the messages with the date." A time
+ * under every bubble said WHEN but not WHICH DAY, and the blackjack table is
+ * one thread that never ends, so "3:45 PM" three screens up could be last
+ * Tuesday's.
+ */
+export function formatDayLabel(timestamp, now = new Date()) {
+  const date = toDate(timestamp);
+  if (!date) return '';
+  if (date.toDateString() === now.toDateString()) return 'Today';
+  const yesterday = new Date(now);
+  yesterday.setDate(now.getDate() - 1);
+  if (date.toDateString() === yesterday.toDateString()) return 'Yesterday';
+  const opts = { weekday: 'short', month: 'short', day: 'numeric' };
+  if (date.getFullYear() !== now.getFullYear()) opts.year = 'numeric';
+  return date.toLocaleDateString([], opts);
+}
+
 /**
  * Formats accumulated playtime seconds as a compact "Xd Yh", "Xh Ym", or
  * "Xm" string — whichever two largest units apply — for profile/stats display.

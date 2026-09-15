@@ -316,7 +316,7 @@ ledger on `todayDateStr()`.
 |---|---|
 | Unit tests | ~6,400, all passing — `npm test` |
 | Rules tests | ~455 — `npm run test:rules` |
-| Lint | **80 problems** — the baseline, not a target |
+| Lint | **78 problems** — the baseline, not a target |
 | First load | **238.5kB gzipped** — `node scripts/perf-budget.mjs`, budget 242kB |
 
 **CI runs all of this on every push** — `.github/workflows/ci.yml`. It did not

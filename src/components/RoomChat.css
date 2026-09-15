@@ -199,3 +199,26 @@
   opacity: 0.5;
   cursor: default;
 }
+
+/* The day above the first message of each day, and the time inside a bubble.
+   "Time stamp the messages with the date" - the blackjack thread never ends,
+   so a time on its own could be any day's. */
+.room-chat-day {
+  align-self: center;
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: rgba(255,255,255,0.05);
+  margin: 2px 0;
+}
+
+.room-chat-time {
+  font-size: 0.62rem;
+  color: var(--ink-faint);
+  margin-top: 2px;
+  text-align: right;
+}

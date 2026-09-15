@@ -6,12 +6,14 @@ vi.mock('../../firebase', () => ({ db: {} }));
 const mockSetDoc = vi.fn();
 const mockAddDoc = vi.fn();
 const mockOnSnapshot = vi.fn();
+const mockGetDoc = vi.fn(async () => ({ exists: () => false, data: () => undefined }));
 
 vi.mock('firebase/firestore', () => ({
   doc: vi.fn((_db, col, id) => ({ _col: col, _id: id })),
   collection: vi.fn((_db, ...path) => ({ _path: path })),
   setDoc: (...args) => mockSetDoc(...args),
   addDoc: (...args) => mockAddDoc(...args),
+  getDoc: (...args) => mockGetDoc(...args),
   onSnapshot: (...args) => mockOnSnapshot(...args),
   query: vi.fn(q => q),
   where: vi.fn(),
@@ -51,6 +53,8 @@ describe('sendDM', () => {
     expect(threadData.lastMessage).toBe('hello');
     expect(threadData.unread.b).toEqual({ __increment: 1 });
     expect(threadData.unread.a).toBe(0);
+    // Sending is reading: the sender's marker moves, the recipient's does not.
+    expect(threadData.lastRead).toEqual({ a: 'SERVER_TS' });
     expect(opts).toEqual({ merge: true });
   });
 
@@ -76,13 +80,28 @@ describe('sendDM', () => {
 });
 
 describe('markDMRead', () => {
-  it('merges a zeroed unread count for the given uid', async () => {
+  it('merges a zeroed unread count AND a fresh lastRead stamp for the given uid', async () => {
     mockSetDoc.mockResolvedValue();
     await dmsModule.markDMRead('a_b', 'a');
     const [ref, data, opts] = mockSetDoc.mock.calls[0];
     expect(ref._id).toBe('a_b');
     expect(data.unread.a).toBe(0);
+    expect(data.lastRead).toEqual({ a: 'SERVER_TS' });
     expect(opts).toEqual({ merge: true });
+  });
+
+  it('RESOLVES TO THE STAMP THAT WAS THERE BEFORE THE WRITE - where the reader left off', async () => {
+    mockSetDoc.mockResolvedValue();
+    mockGetDoc.mockResolvedValueOnce({ exists: () => true, data: () => ({ lastRead: { a: 'OLD_A', b: 'OLD_B' } }) });
+    await expect(dmsModule.markDMRead('a_b', 'a')).resolves.toBe('OLD_A');
+    // Read before written: the order is the whole point.
+    expect(mockGetDoc.mock.invocationCallOrder[0]).toBeLessThan(mockSetDoc.mock.invocationCallOrder[0]);
+  });
+
+  it('resolves to null for a thread with no stamp, and still moves the marker', async () => {
+    mockSetDoc.mockResolvedValue();
+    await expect(dmsModule.markDMRead('a_b', 'a')).resolves.toBeNull();
+    expect(mockSetDoc).toHaveBeenCalledTimes(1);
   });
 
   it('is a no-op when threadId or uid is missing', async () => {
@@ -91,9 +110,13 @@ describe('markDMRead', () => {
     expect(mockSetDoc).not.toHaveBeenCalled();
   });
 
-  it('swallows errors', async () => {
+  it('swallows errors from either the read or the write', async () => {
     mockSetDoc.mockRejectedValue(new Error('offline'));
-    await expect(dmsModule.markDMRead('a_b', 'a')).resolves.toBeUndefined();
+    await expect(dmsModule.markDMRead('a_b', 'a')).resolves.toBeNull();
+    mockGetDoc.mockRejectedValueOnce(new Error('offline'));
+    mockSetDoc.mockResolvedValue();
+    await expect(dmsModule.markDMRead('a_b', 'a')).resolves.toBeNull();
+    expect(mockSetDoc).toHaveBeenCalledTimes(2);
   });
 });
 

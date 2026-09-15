@@ -3,8 +3,9 @@ import { collection, query, orderBy, limit, onSnapshot, addDoc, serverTimestamp 
 import { db, auth } from '../firebase';
 import PlayerAvatar from './PlayerAvatar';
 import { useTrustedName } from '../hooks/useTrustedPhoto';
-import { shortName } from '../utils/format';
+import { shortName, formatClockTime, formatDayLabel, sameLocalDay } from '../utils/format';
 import { useBlockedUids } from '../utils/social/blocks';
+import { newestStampMs, countUnread, loadRoomRead, saveRoomRead, roomReadKey } from '../utils/social/chatRead';
 import './RoomChat.css';
 
 const MESSAGE_LIMIT = 50;
@@ -100,10 +101,19 @@ export default function RoomChat({ roomCollection, roomId }) {
   const blocked = useBlockedUids();
   const messages = useMemo(() => allMessages.filter(m => !blocked.has(m.uid)), [allMessages, blocked]);
   const [text, setText] = useState('');
-  const [unread, setUnread] = useState(0);
   const listRef = useRef(null);
-  const lastSeenCountRef = useRef(0);
-  const initializedRef = useRef(false);
+  const openRef = useRef(false);
+  /**
+   * WHERE YOU HAVE READ UP TO: the stamp of the newest message that has been
+   * on your screen, per account and room, kept on this device (chatRead.js
+   * says why a stamp and not a count, and why the device). `undefined` means
+   * this device has never had the room open, and the first snapshot seeds it
+   * so history you never saw is not shouted about. The ref is the working
+   * copy the listener and the handlers move; the state is its render mirror,
+   * because the badge must repaint when it moves.
+   */
+  const readRef = useRef({ key: null, ms: undefined });
+  const [readMs, setReadMs] = useState(undefined);
 
   // Draggable FAB position — lets the player move the chat button out of the
   // way of their cards. Persisted across games via localStorage.
@@ -169,48 +179,67 @@ export default function RoomChat({ roomCollection, roomId }) {
     dragRef.current = { startX: e.clientX, startY: e.clientY, baseX: rect.left, baseY: rect.top, moved: false };
   };
 
-  const handleFabClick = () => {
-    if (suppressClickRef.current) return;
-    setOpen(o => !o);
-  };
-
   const user = auth.currentUser;
   const myUid = user?.uid;
   // Same story as friend requests: the Auth field is always empty here.
 
+  /** Move the marker to the newest message on screen, and remember it. */
+  const markRead = (msgs) => {
+    const r = readRef.current;
+    const newest = newestStampMs(msgs);
+    if (newest === null || newest === r.ms) return;
+    r.ms = newest;
+    saveRoomRead(r.key, newest);
+    setReadMs(newest);
+  };
+
+  const setOpenState = (next) => {
+    openRef.current = next;
+    setOpen(next);
+    // Opening is reading. Done here, in the handler, rather than in an effect
+    // on `open`: the marker is a stamp the listener also moves, and two
+    // writers through two mechanisms is how the count version lost track.
+    if (next) markRead(allMessages);
+  };
+
+  const handleFabClick = () => {
+    if (suppressClickRef.current) return;
+    setOpenState(!openRef.current);
+  };
+
   useEffect(() => {
     if (!roomId) return;
+    const key = roomReadKey(myUid, roomCollection, roomId);
+    readRef.current = { key, ms: loadRoomRead(key) };
     const q = query(
       collection(db, roomCollection, roomId, 'chat'),
       orderBy('createdAt', 'asc'),
       limit(MESSAGE_LIMIT)
     );
     const unsub = onSnapshot(q, snap => {
-      setMessages(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+      const msgs = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      setMessages(msgs);
+      const r = readRef.current;
+      // A device that has never had this room: the history that is already
+      // here is not unread (you were not here to miss it). What arrives
+      // AFTER this is. And while the panel is open you are reading as it
+      // arrives, so the marker keeps up.
+      if (r.ms === undefined || openRef.current) markRead(msgs);
+      // The render mirror follows the working copy, including the value
+      // loaded for this room a moment ago, which no handler has moved yet.
+      setReadMs(r.ms);
     });
     return unsub;
-  }, [roomCollection, roomId]);
+    // markRead reads only refs; listing it would restart the listener on
+    // every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [roomCollection, roomId, myUid]);
 
-  // Track unread count while the panel is closed
-  useEffect(() => {
-    if (!initializedRef.current) {
-      initializedRef.current = true;
-      lastSeenCountRef.current = messages.length;
-      return;
-    }
-    if (!open) {
-      const newMessages = messages.slice(lastSeenCountRef.current);
-      setUnread(newMessages.filter(m => m.uid !== myUid).length);
-    }
-  }, [messages, open, myUid]);
-
-  // Reset unread count and scroll to bottom when the panel opens
-  useEffect(() => {
-    if (open) {
-      lastSeenCountRef.current = messages.length;
-      setUnread(0);
-    }
-  }, [open]);
+  // Somebody else's message, newer than the marker, while the panel is shut.
+  const unread = useMemo(
+    () => (open ? 0 : countUnread(messages, myUid, readMs === undefined ? null : readMs)),
+    [messages, myUid, readMs, open],
+  );
 
   useEffect(() => {
     if (open && listRef.current) {
@@ -264,22 +293,31 @@ export default function RoomChat({ roomCollection, roomId }) {
         <div className="room-chat-panel">
           <div className="room-chat-header">
             <span>Chat</span>
-            <button className="room-chat-close" onClick={() => setOpen(false)} aria-label="Close chat">&times;</button>
+            <button className="room-chat-close" onClick={() => setOpenState(false)} aria-label="Close chat">&times;</button>
           </div>
 
           <div className="room-chat-messages" ref={listRef}>
             {messages.length === 0 && <div className="room-chat-empty">No messages yet. Say hi!</div>}
-            {messages.map(m => (
-              <div key={m.id} className={`room-chat-msg${m.uid === myUid ? ' mine' : ''}`}>
-                {m.uid !== myUid && (
-                  <ChatAvatar uid={m.uid} />
-                )}
-                <div className="room-chat-bubble">
-                  {m.uid !== myUid && <ChatName uid={m.uid} />}
-                  <div className="room-chat-text">{m.text}</div>
-                </div>
-              </div>
-            ))}
+            {messages.map((m, i) => {
+              // A day divider above the first message of each day. A message
+              // still waiting for its server stamp has no day yet and sits
+              // under the previous one.
+              const prev = i > 0 ? messages[i - 1].createdAt : null;
+              const newDay = m.createdAt && (i === 0 || !sameLocalDay(prev, m.createdAt));
+              return [
+                newDay && <div key={`${m.id}-day`} className="room-chat-day">{formatDayLabel(m.createdAt)}</div>,
+                <div key={m.id} className={`room-chat-msg${m.uid === myUid ? ' mine' : ''}`}>
+                  {m.uid !== myUid && (
+                    <ChatAvatar uid={m.uid} />
+                  )}
+                  <div className="room-chat-bubble">
+                    {m.uid !== myUid && <ChatName uid={m.uid} />}
+                    <div className="room-chat-text">{m.text}</div>
+                    {m.createdAt && <div className="room-chat-time">{formatClockTime(m.createdAt)}</div>}
+                  </div>
+                </div>,
+              ];
+            })}
           </div>
 
           <form className="room-chat-input-row" onSubmit={handleSend}>

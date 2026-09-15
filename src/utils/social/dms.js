@@ -8,11 +8,19 @@
  *
  *   dmThreads/{pairId}                — { uids: [uidA, uidB], lastMessage,
  *                                          lastMessageAt, lastSenderUid,
- *                                          unread: { [uid]: count } }
+ *                                          unread: { [uid]: count },
+ *                                          lastRead: { [uid]: timestamp } }
  *   dmThreads/{pairId}/messages/{id}  — { uid, text, createdAt }
+ *
+ * `unread` is the badge: a counter the sender bumps and the reader zeroes.
+ * `lastRead` is WHERE you had read up to - a server stamp written when you
+ * open the thread or send into it. The thread view draws its "new messages"
+ * line above the first message from your friend that is newer than it. It
+ * lives on the thread, not on the phone, because a DM follows you between
+ * devices; the room chats keep theirs per device (chatRead.js).
  */
 import {
-  collection, doc, addDoc, setDoc,
+  collection, doc, addDoc, setDoc, getDoc,
   query, where, orderBy, limit, onSnapshot, serverTimestamp, increment,
 } from 'firebase/firestore';
 import { db } from '../../firebase';
@@ -41,6 +49,8 @@ export async function sendDM({ fromUid, toUid, text }) {
     lastMessageAt: serverTimestamp(),
     lastSenderUid: fromUid,
     unread: { [toUid]: increment(1), [fromUid]: 0 },
+    // Sending is reading: you have the thread in front of you.
+    lastRead: { [fromUid]: serverTimestamp() },
   }, { merge: true });
 
   await addDoc(collection(db, 'dmThreads', threadId, 'messages'), {
@@ -64,14 +74,31 @@ export function listenDMMessages(threadId, callback) {
   return onSnapshot(q, snap => callback(snap.docs.map(d => ({ id: d.id, ...d.data() }))), () => callback([]));
 }
 
-/** Self-write: clears the caller's unread count for a thread. */
+/**
+ * Self-write: clears the caller's unread count for a thread and stamps where
+ * they have read up to. Resolves to the PREVIOUS stamp (a Firestore
+ * Timestamp, or null when there was none), read before the write, so the
+ * thread view can draw its "new messages" line at the place the reader
+ * actually left off. Reading it from the thread listener instead would race
+ * this very write: the listener's first delivery can already carry the new
+ * stamp, and the line would then sit under nothing.
+ */
 export async function markDMRead(threadId, uid) {
-  if (!threadId || !uid) return;
+  if (!threadId || !uid) return null;
+  const ref = doc(db, 'dmThreads', threadId);
+  let previous = null;
   try {
-    await setDoc(doc(db, 'dmThreads', threadId), { unread: { [uid]: 0 } }, { merge: true });
+    const snap = await getDoc(ref);
+    previous = snap.exists() ? snap.data()?.lastRead?.[uid] ?? null : null;
+  } catch {
+    // offline or refused: no line, and the marker still moves below
+  }
+  try {
+    await setDoc(ref, { unread: { [uid]: 0 }, lastRead: { [uid]: serverTimestamp() } }, { merge: true });
   } catch {
     // the unread badge clears on the next read either way
   }
+  return previous;
 }
 
 /** Streams the total unread DM count across all of a user's threads. */
