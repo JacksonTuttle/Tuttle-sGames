@@ -3925,6 +3925,14 @@ service cloud.firestore {
       allow create, update: if request.auth != null;
       allow delete: if isAdminEmail();
     }
+    // Table chat (2.109): one shared table, so the first chat with no room
+    // code in front of it. Same validator as the rooms; blocks apply.
+    match /blackjackTables/{tableId}/chat/{messageId} {
+      allow read: if request.auth != null;
+      allow create: if isValidChatMessage();
+      allow update: if false;
+      allow delete: if mayDeleteChatMessage();
+    }
 
     // -- FRIENDS / SOCIAL ----
     // -- THE PENDING EMAIL CODES ----

@@ -106,7 +106,7 @@ const CEILINGS = {
   // 1091 -> 1092: one line, the import of BlackjackTutorial. The walkthrough
   // itself lives in its own file; this is the single import that reaches it.
   // +2: the Coin and coinText imports, when the coin emoji became an SVG.
-  'src/pages/games/blackjack/BlackjackTable.jsx': 1072,
+  'src/pages/games/blackjack/BlackjackTable.jsx': 1076,   // +4: the table chat mount and its note
   'src/pages/games/dailyGolf/utils/courses/expansionPool.js': 1069,
   // Over the 1050 general limit by 5: the grass and the bump. `offRoad: 0` in
   // the state and one assignment in the step, from the lateral the step

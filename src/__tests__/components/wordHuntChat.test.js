@@ -36,3 +36,20 @@ describe('Word Hunt room chat', () => {
     expect(policy).toMatch(/Five Crowns, Grand Prix or Word Hunt room/);
   });
 });
+
+describe('blackjack table chat', () => {
+  // "Can we also add a chat room for blackjack too?" One shared table, so
+  // one shared thread, under the same three-file agreement.
+  const bj = fs.readFileSync('src/pages/games/blackjack/BlackjackTable.jsx', 'utf8');
+  it('is mounted on the table against the one table document', () => {
+    expect(bj).toContain('<RoomChat roomCollection="blackjackTables" roomId="main" />');
+  });
+  it('has a rule, the same validator as the rooms', () => {
+    const m = /match \/blackjackTables\/\{tableId\}\/chat\/\{messageId\} \{([^}]*)\}/.exec(rules);
+    expect(m, 'no chat match for blackjackTables').toBeTruthy();
+    expect(m[1]).toContain('isValidChatMessage()');
+  });
+  it('is named on the privacy page', () => {
+    expect(policy).toMatch(/or at the blackjack table/);
+  });
+});

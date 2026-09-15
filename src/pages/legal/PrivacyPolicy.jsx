@@ -80,8 +80,8 @@ export default function PrivacyPolicy() {
           </li>
           <li>
             <strong>What you say in a game room.</strong> Chat in a golf, Five
-            Crowns, Grand Prix or Word Hunt room is stored with the room and visible to
-            everyone in it. It goes away when the room does, not when you
+            Crowns, Grand Prix or Word Hunt room, or at the blackjack table, is
+            stored with the room or table and visible to everyone in it. It goes away when the room does, not when you
             delete your account.
           </li>
           <li>

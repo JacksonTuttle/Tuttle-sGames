@@ -7173,3 +7173,17 @@ describe('Word Hunt room chat', () => {
     expect(await attemptGetDoc(env.unauthenticatedContext().firestore(), 'wordHuntRooms', ROOM, 'chat', 'm0')).toBe('denied');
   });
 });
+
+describe('blackjack table chat', () => {
+  const send = async (db, data, id = 'm1') => {
+    try {
+      await setDoc(doc(db, 'blackjackTables', 'main', 'chat', id), { ...data, createdAt: serverTimestamp() });
+      return 'allowed';
+    } catch { return 'denied'; }
+  };
+  it('lets a player say something as themselves, and nothing as anybody else', async () => {
+    expect(await send(as(PLAYER), { uid: PLAYER, text: 'hit me' }), 'the table has no chat rule').toBe('allowed');
+    expect(await send(as(PLAYER), { uid: OTHER, text: 'hit me' })).toBe('denied');
+    expect(await send(as(PLAYER), { uid: PLAYER, text: 'x'.repeat(301) })).toBe('denied');
+  });
+});

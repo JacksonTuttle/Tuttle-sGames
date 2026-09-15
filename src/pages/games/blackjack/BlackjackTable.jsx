@@ -6,6 +6,7 @@ import PlayingCard from '../../../components/PlayingCard';
 import PlayerAvatar from '../../../components/PlayerAvatar';
 import LoadingDots from '../../../components/LoadingDots';
 import ConfirmModal from '../../../components/ConfirmModal';
+import RoomChat from '../../../components/RoomChat';
 import RulesButton from '../../../components/RulesButton';
 import BlackjackTutorial from './BlackjackTutorial';
 import { BlackjackRules } from './BlackjackHowToPlay';
@@ -681,6 +682,9 @@ export default function BlackjackTable() {
           <div className="bj-coins"><Coin /> {coinsData.coins}</div>
         </div>
       </div>
+      {/* The rooms' chat, on the one shared table: the first chat with no
+          room code in front of it. Blocks and the report sheet apply. */}
+      <RoomChat roomCollection="blackjackTables" roomId="main" />
 
       {showLeaveConfirm && (
         <ConfirmModal
