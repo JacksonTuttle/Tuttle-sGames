@@ -276,7 +276,7 @@ export default function SlotsGame() {
       // The grand tier cannot land here: spinReelsLive never shows five
       // diamonds, because the pot is the server's to draw and it draws only
       // for PAID spins. A free spin has no stake, so it has no draw.
-      const resolved = level === 'jackpot' ? null : resolveJackpotTier(level, null);
+      const resolved = level === 'jackpot' ? null : resolveJackpotTier(level, null, session.bet);
       if (!resolved) return;
       if (myUid) settleSlotsJackpotWin(myUid, resolved.tier, resolved.amount);
       // Same rule inside the bonus. The free spins themselves carry on — they
@@ -366,7 +366,7 @@ export default function SlotsGame() {
     const result = evaluateSpin(nextGrid, bet);
     const bonusPrizes = result.pickEmTriggered ? rollBonusPrizes(bet) : null;
     const jackpotResolved = result.jackpotLevel && result.jackpotLevel !== 'jackpot'
-      ? resolveJackpotTier(result.jackpotLevel, null)
+      ? resolveJackpotTier(result.jackpotLevel, null, bet)
       : null;
 
     // ── THE STAKE, THEN THE SERVER'S DRAW, BOTH UNDER THE TURNING REELS ────
@@ -579,7 +579,8 @@ export default function SlotsGame() {
         {amAdmin && (
           <div className="slots-admin-row">
             <span className="slots-admin-label">ADMIN — force a jackpot:</span>
-            <button disabled={spinning} onClick={() => handleTestJackpot(3)}>3💎 Mini/Minor</button>
+            <button disabled={spinning} onClick={() => handleTestJackpot(2)}>2💎 Mini</button>
+            <button disabled={spinning} onClick={() => handleTestJackpot(3)}>3💎 Minor</button>
             <button disabled={spinning} onClick={() => handleTestJackpot(4)}>4💎 Major</button>
             <button disabled={spinning} onClick={() => handleTestJackpot(5)}>5💎 JACKPOT</button>
           </div>

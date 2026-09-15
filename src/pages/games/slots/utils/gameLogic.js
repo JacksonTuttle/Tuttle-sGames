@@ -154,7 +154,7 @@ export {
   jackpotCellChance, grandJackpotChance,
 } from '../../../../../functions/lib/slotsJackpotOdds.js';
 import {
-  JACKPOT_FULL_ODDS_BET, jackpotCellChance, GRAND_DIAMONDS,
+  JACKPOT_FULL_ODDS_BET, JACKPOT_CELL_CHANCE, GRAND_DIAMONDS,
 } from '../../../../../functions/lib/slotsJackpotOdds.js';
 
 /**
@@ -180,8 +180,24 @@ export const FREE_SPIN_JACKPOT_MULT = 2;
 // preference, it was arbitrage. With p proportional to the root, the value per
 // coin wagered is flat, which is what the design always said it was.
 
+/**
+ * THE REELS' DIAMOND ODDS ARE FLAT NOW - the same at a 1-coin bet as at 500.
+ *
+ * They were scaled by the root of the bet because the tier PRIZES were flat
+ * coin amounts, and a flat prize at flat odds is farmable at one coin a spin.
+ * The prizes are multiples of the bet now (JACKPOT_TIER_MULT), so the value
+ * per coin wagered is flat by construction and the odds no longer have to
+ * carry that job. The GRAND is the exception and keeps jackpotCellChance's
+ * scaling: it is a flat pot, drawn by the server per paid spin, and its odds
+ * must still follow the stake for the same old reason.
+ */
+export function reelDiamondChance(oddsMult = 1) {
+  return Math.min(1, JACKPOT_CELL_CHANCE * Math.max(0, oddsMult));
+}
+
 function overlayJackpotSymbols(grid, bet, oddsMult = 1) {
-  const p = jackpotCellChance(bet, oddsMult);
+  void bet;   // kept in the signature; the reels no longer read it - see above
+  const p = reelDiamondChance(oddsMult);
   return grid.map(reel => reel.map(sym => (Math.random() < p ? 'jackpot' : sym)));
 }
 
@@ -331,53 +347,57 @@ export function evaluateSpin(grid, bet) {
 // — kept OUT of evaluateSpin so it stays pure/deterministic for tests, the
 // same reason rollBonusPrizes' randomness lives outside evaluateSpin too.
 function jackpotLevelForCount(count) {
-  // TWO DIAMONDS NOW PAYS. Mini and Minor sat at three, which is 1 in 780 spins
-  // at max bet and 1 in 390,000 at a one-coin bet — so in practice nobody ever
-  // saw one. At two they are 1 in 52 at max bet, which is a tier people will
-  // actually hit.
+  // ONE TIER PER DIAMOND COUNT, each about ten times the last.
   //
-  // The top tier deliberately does NOT move with them. It pays a pot that runs
-  // to 25,000,000; at four diamonds it would land every ~16,000 max-bet spins,
-  // and a pot that size arriving that often is not a jackpot, it is an income.
+  // It was 2 -> Mini or Minor (a coin flip), 3 or 4 -> Major, 5 -> the pot,
+  // with flat prizes of 1,500 / 3,800 / 14,000 beside a pot that runs to
+  // 25,000,000 - "the values of the mini/minor/major jackpots need to be
+  // relooked at, they seem way too low, like when comparing to the grand
+  // jackpot". They were, and the ladder had no rungs: four diamonds paid the
+  // same as three. Now 2 -> Mini, 3 -> Minor, 4 -> Major, 5 -> the pot, at
+  // 1 in 165, 1 in 4,700, 1 in 195,000 and 1 in 11,000,000 spins (flat reel
+  // odds; the grand's odds still scale with the bet), paying 4x, 40x, 600x
+  // the bet, then the pot. The top tier deliberately stays at five.
   if (count >= 5) return 'jackpot';
-  if (count >= 3) return 'major';
-  if (count === 2) return 'triple';
+  if (count === 4) return 'major';
+  if (count === 3) return 'minor';
+  if (count === 2) return 'mini';
   return null;
 }
 
 /**
- * Flat coin amounts for the three fixed tiers — the fourth, 'jackpot', pays
+ * The three fixed tiers, as MULTIPLES OF THE BET. The fourth, 'jackpot', pays
  * the live progressive pot instead (see resolveJackpotTier).
  *
- * THESE CAME DOWN WHEN THE ODDS CAME UP, and they had to. Mini/Minor moved from
- * three diamonds to two, which is roughly fifteen times more often, and Major
- * from four to three, roughly twenty-three times more often. Left at
- * 15k/30k/50k that is +84% RTP on its own — on a base game already measured at
- * about 102% — which is not a generous slot machine, it is a coin printer with
- * a lever.
+ * WHY MULTIPLES, AND WHY THESE. Flat amounts made the tiers meaningless next
+ * to the pot at any bet and forced the reel odds to scale with the stake so a
+ * one-coin spin could not farm them. Multiples read the way a real cabinet's
+ * ladder does - Mini, Minor, Major, Grand, each a step up - at every stake,
+ * and let the reel odds be the same for everyone. At the top bet of 500 that
+ * is 2,000 / 20,000 / 300,000 under a pot of 1,000,000 to 25,000,000.
  *
- * At 2k/5k/20k the jackpot tiers contribute about +17% instead of the +5% they
- * did before: still a real increase, chosen deliberately so the tiers are worth
- * hitting, and small enough that the Coin Tracker will not show slots minting
- * the economy. The frequencies are what was asked for; these are what keeps
- * that affordable.
+ * The numbers are set by the RTP case in gameLogic.test.js, not by taste: with
+ * diamonds landing at twice the rate inside the free spins, every tier is
+ * worth more there than in the base game, and these are the largest multiples
+ * at which the machine still returns less than it takes at every stake.
  */
-export const JACKPOT_TIER_AMOUNTS = { mini: 1500, minor: 3800, major: 14000 };
+export const JACKPOT_TIER_MULT = { mini: 4, minor: 40, major: 600 };
 
-// Of the two tiers a 3-diamond spin can award, Minor is the rarer one.
-export const MINOR_SHARE_OF_TRIPLE = 0.18;
+/** What a tier pays at a given bet. */
+export function tierAmount(tier, bet) {
+  return JACKPOT_TIER_MULT[tier] * Math.max(0, Math.round(bet || 0));
+}
 
 /** Resolves an evaluateSpin() jackpotLevel into the actual tier + coin
- *  amount actually won — call once at spin-resolution time (not inside
- *  evaluateSpin, see above). `currentJackpotAmount` is the live shared pot;
- *  only needed for the 'jackpot' level, ignored otherwise. Returns
- *  { tier, amount } or null if no jackpot level was reached. */
-export function resolveJackpotTier(level, currentJackpotAmount) {
+ *  amount won - call once at spin-resolution time (not inside evaluateSpin,
+ *  see above). `currentJackpotAmount` is the live shared pot, only read for
+ *  the 'jackpot' level; `bet` is the spin's bet (the TRIGGERING bet inside
+ *  the free spins, which is also what the rules read as slotsLastBet).
+ *  Returns { tier, amount } or null if no jackpot level was reached. */
+export function resolveJackpotTier(level, currentJackpotAmount, bet) {
   if (!level) return null;
   if (level === 'jackpot') return { tier: 'jackpot', amount: currentJackpotAmount };
-  if (level === 'major') return { tier: 'major', amount: JACKPOT_TIER_AMOUNTS.major };
-  const tier = Math.random() < MINOR_SHARE_OF_TRIPLE ? 'minor' : 'mini';
-  return { tier, amount: JACKPOT_TIER_AMOUNTS[tier] };
+  return { tier: level, amount: tierAmount(level, bet) };
 }
 
 // ── FREE SPINS (the turtle bonus) ────────────────────────────────────────────

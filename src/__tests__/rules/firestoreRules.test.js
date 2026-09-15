@@ -661,17 +661,22 @@ describe('slots jackpots', () => {
 
   beforeEach(async () => {
     await potState();
-    await seed('users', PLAYER, { coins: 5000, slotsJackpotWonAt: agoSeconds(60) });
+    // slotsLastBet is what the stake writes before every paid spin, and what
+    // the tier clauses multiply - a top-bet player here, so the amounts read
+    // out of the rule are the top-bet ones.
+    await seed('users', PLAYER, { coins: 5000, slotsJackpotWonAt: agoSeconds(60), slotsLastBet: 500 });
   });
 
   // The tier amounts, read out of the rule itself. Typed here as literals they
   // went stale every time the machine was re-tuned, and a stale ALLOWED case is
   // the worst kind: it asserts the rule takes an amount the game no longer
   // pays, and says nothing about the one it does.
+  const STAKE = 500;
   const tierAmounts = (() => {
     const body = ruleBody('isValidJackpotFixedTierWin');
-    const grab = (flag) => Number(
-      new RegExp(`dCoins == (\\d+) && d${flag} == 1`).exec(body)[1],
+    // Multiples of slotsLastBet now: `dCoins == N * before.get('slotsLastBet', 0)`.
+    const grab = (flag) => STAKE * Number(
+      new RegExp(`dCoins == (\\d+) \\* before\\.get\\('slotsLastBet', 0\\) && d${flag} == 1`).exec(body)[1],
     );
     return { mini: grab('Mini'), minor: grab('Minor'), major: grab('Major') };
   })();
@@ -695,10 +700,29 @@ describe('slots jackpots', () => {
     expect(await attempt(as(PLAYER), 'users', PLAYER, won({
       coins: increment(tierAmounts.minor), slotsMinorWins: increment(1),
     }, tierAmounts.minor))).toBe('allowed');
-    await seed('users', OTHER, { coins: 5000, slotsJackpotWonAt: agoSeconds(60) });
+    await seed('users', OTHER, { coins: 5000, slotsJackpotWonAt: agoSeconds(60), slotsLastBet: 500 });
     expect(await attempt(as(OTHER), 'users', OTHER, won({
       coins: increment(tierAmounts.major), slotsMajorWins: increment(1),
     }, tierAmounts.major))).toBe('allowed');
+  });
+
+  it('PAYS THE MULTIPLE OF THE BET YOU ACTUALLY STAKED, not the top one', async () => {
+    // A 25-coin player's Mini is 100, and claiming the 500-coin player's
+    // 2,000 on the same counter is refused - the rule reads slotsLastBet,
+    // which only the stake writes.
+    await seed('users', OTHER, { coins: 5000, slotsJackpotWonAt: agoSeconds(60), slotsLastBet: 25 });
+    expect(await attempt(as(OTHER), 'users', OTHER, won({
+      coins: increment(100), slotsMiniWins: increment(1),
+    }, 100))).toBe('allowed');
+    await seed('users', OTHER, { coins: 5000, slotsJackpotWonAt: agoSeconds(60), slotsLastBet: 25 });
+    expect(await attempt(as(OTHER), 'users', OTHER, won({
+      coins: increment(2000), slotsMiniWins: increment(1),
+    }, 2000)), 'a small-stake player claimed the top-stake Mini').toBe('denied');
+    // And no stake on record means no tier to claim.
+    await seed('users', OTHER, { coins: 5000, slotsJackpotWonAt: agoSeconds(60) });
+    expect(await attempt(as(OTHER), 'users', OTHER, won({
+      coins: increment(2000), slotsMiniWins: increment(1),
+    }, 2000))).toBe('denied');
   });
 
   it('REFUSES A BIGGER TIER’S MONEY FOR A SMALLER TIER’S COUNTER', async () => {
@@ -747,7 +771,7 @@ describe('slots jackpots', () => {
 
   it('REFUSES A FIXED TIER PAST THE DAY’S GAMBLING CEILING', async () => {
     await seed('users', PLAYER, {
-      coins: 5000, slotsJackpotWonAt: agoSeconds(60),
+      slotsLastBet: 500, coins: 5000, slotsJackpotWonAt: agoSeconds(60),
       gambDay: gambDay(), gambNet: 1000000,
     });
     expect(await attempt(as(PLAYER), 'users', PLAYER, {
@@ -759,7 +783,7 @@ describe('slots jackpots', () => {
 
   it('REFUSES A LEDGER STAMPED WITH A DAY THAT IS NOT TODAY', async () => {
     await seed('users', PLAYER, {
-      coins: 5000, slotsJackpotWonAt: agoSeconds(60),
+      slotsLastBet: 500, coins: 5000, slotsJackpotWonAt: agoSeconds(60),
       gambDay: gambDay(), gambNet: 1000000,
     });
     expect(await attempt(as(PLAYER), 'users', PLAYER, {
@@ -788,7 +812,7 @@ describe('slots jackpots', () => {
     });
     beforeEach(async () => {
       await seed('users', PLAYER, {
-        coins: 5000, slotsBetAt: agoSeconds(60), gambDay: gambDay(), gambNet: 0,
+        slotsLastBet: 500, coins: 5000, slotsBetAt: agoSeconds(60), gambDay: gambDay(), gambNet: 0,
       });
     });
 

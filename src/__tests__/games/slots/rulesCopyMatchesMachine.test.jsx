@@ -21,7 +21,7 @@ import { render, screen } from '@testing-library/react';
 import { SlotsRules } from '../../../pages/games/slots/SlotsHowToPlay';
 import {
   FREE_SPINS_COUNT, FREE_SPIN_WIN_MULT, FREE_SPIN_WIN_WORD,
-  RETRIGGER_TABLE, RETRIGGER_TURTLES, PAYTABLE, JACKPOT_TIER_AMOUNTS,
+  RETRIGGER_TABLE, RETRIGGER_TURTLES, PAYTABLE, JACKPOT_TIER_MULT, tierAmount, BET_OPTIONS,
   BONUS_BUY_MULT, COIN_BUY_MULT, BOOST_COST_MULT, JACKPOT_FULL_ODDS_BET,
   JACKPOT_MIN_ODDS_SHARE,
 } from '../../../pages/games/slots/utils/gameLogic';
@@ -112,9 +112,13 @@ describe('the rules card against the machine it describes', () => {
   it('PRINTS THE JACKPOT PRIZES THE MACHINE ACTUALLY PAYS', () => {
     render(<SlotsRules />);
     const body = text();
-    for (const [tier, amount] of Object.entries(JACKPOT_TIER_AMOUNTS)) {
-      expect(body, `the ${tier} prize is not on the card`)
-        .toContain(amount.toLocaleString());
+    // Multiples of the bet now, with the top-bet figure beside each so the
+    // card still answers "how much is that, actually".
+    const maxBet = Math.max(...BET_OPTIONS);
+    for (const [tier, mult] of Object.entries(JACKPOT_TIER_MULT)) {
+      expect(body, `the ${tier} multiple is not on the card`).toContain(`${mult}× your bet`);
+      expect(body, `the ${tier} top-bet prize is not on the card`)
+        .toContain(tierAmount(tier, maxBet).toLocaleString());
     }
     // The old amounts, which the card went on advertising long after the tiers
     // were cut. Any of them still present means a stale number survived.
@@ -124,7 +128,7 @@ describe('the rules card against the machine it describes', () => {
     // key on, so "amount followed by the emoji" no longer exists to match.
     const cells = [...document.querySelectorAll('td')].map(td => td.textContent.trim());
     for (const stale of ['2,000', '5,000', '20,000', '15,000', '30,000', '50,000']) {
-      if (Object.values(JACKPOT_TIER_AMOUNTS).some(a => a.toLocaleString() === stale)) continue;
+      if (Object.keys(JACKPOT_TIER_MULT).some(t => tierAmount(t, maxBet).toLocaleString() === stale)) continue;
       expect(cells.some(c => c.startsWith(stale) || c.includes(`/ ${stale}`)),
         `the prize table still advertises a ${stale} jackpot prize`).toBe(false);
     }

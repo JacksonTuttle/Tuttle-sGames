@@ -1,7 +1,7 @@
 import { useNavigate } from 'react-router-dom';
 import {
   PAYTABLE, FREE_SPINS_COUNT, FREE_SPIN_WIN_WORD, RETRIGGER_TABLE, RETRIGGER_TURTLES,
-  JACKPOT_TIER_AMOUNTS, BONUS_BUY_MULT, COIN_BUY_MULT, BOOST_COST_MULT,
+  JACKPOT_TIER_MULT, tierAmount, BET_OPTIONS, BONUS_BUY_MULT, COIN_BUY_MULT, BOOST_COST_MULT,
   JACKPOT_FULL_ODDS_BET,
 } from './utils/gameLogic';
 import '../golf/css/Golf.css';
@@ -32,6 +32,8 @@ const PAY_ROWS = [
 ];
 
 const n = (v) => v.toLocaleString();
+// The top bet, for the "at max" figure beside each jackpot multiple.
+const maxBet = Math.max(...BET_OPTIONS);
 
 // Reusable rules body — rendered by this page AND the in-game "?" modal.
 export function SlotsRules() {
@@ -111,26 +113,24 @@ export function SlotsRules() {
       <table className="golf-card-table">
         <thead><tr><th>Diamonds</th><th>Prize</th><th>Pays</th></tr></thead>
         <tbody>
-          <tr>
-            <td>💎💎</td><td>Mini or Minor</td>
-            <td>{n(JACKPOT_TIER_AMOUNTS.mini)} / {n(JACKPOT_TIER_AMOUNTS.minor)} <Coin /></td>
-          </tr>
-          <tr><td>💎💎💎</td><td>Major</td><td>{n(JACKPOT_TIER_AMOUNTS.major)} <Coin /></td></tr>
-          <tr><td>💎💎💎💎</td><td>Major</td><td>{n(JACKPOT_TIER_AMOUNTS.major)} <Coin /></td></tr>
+          <tr><td>💎💎</td><td>Mini</td><td>{JACKPOT_TIER_MULT.mini}× your bet ({n(tierAmount('mini', maxBet))} <Coin /> at max)</td></tr>
+          <tr><td>💎💎💎</td><td>Minor</td><td>{JACKPOT_TIER_MULT.minor}× your bet ({n(tierAmount('minor', maxBet))} <Coin /> at max)</td></tr>
+          <tr><td>💎💎💎💎</td><td>Major</td><td>{JACKPOT_TIER_MULT.major}× your bet ({n(tierAmount('major', maxBet))} <Coin /> at max)</td></tr>
           <tr><td>💎💎💎💎💎</td><td><strong>JACKPOT</strong></td><td>the live pot — grows every day!</td></tr>
         </tbody>
       </table>
       <p>
-        <strong>The more you bet, the better your diamond odds.</strong>{' '}
-        Jackpot prizes are flat coin amounts rather than multiples of your
-        bet, so diamonds land in proportion to your stake — full odds at the
-        top bet ({JACKPOT_FULL_ODDS_BET}), scaling down from there — but never below a twentieth of
-        full odds, however little you stake. So a 1-coin spin really can hit
-        one; it's just a great deal rarer.
+        <strong>Mini, Minor and Major pay multiples of your bet</strong>, and
+        diamonds land at the same rate whatever you stake — so every bet has
+        the same odds of each tier, and a bigger bet simply wins a bigger
+        prize. Each tier is about ten times rarer than the one before.{' '}
+        <strong>The Jackpot is different:</strong> it is a flat pot, so its
+        odds scale with your bet — full odds at the top bet ({JACKPOT_FULL_ODDS_BET}), scaling
+        down from there, but never below a twentieth of full odds. A 1-coin
+        spin really can hit it; it's just a great deal rarer.
       </p>
       <p>
-        Two diamonds always wins Mini <em>or</em> Minor — Minor is the rarer of
-        the two. All four tiers get rarer as the prize gets bigger. The Jackpot
+        The Jackpot
         is a pot <strong>shared by every player</strong>: it starts at
         1,000,000 coins and grows by 150,000 more each day (capped at
         25,000,000) until someone lands all five diamonds and takes the whole

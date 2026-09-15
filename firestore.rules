@@ -1774,10 +1774,7 @@ service cloud.firestore {
       let dMini  = after.get('slotsMiniWins', 0)  - before.get('slotsMiniWins', 0);
       let dMinor = after.get('slotsMinorWins', 0) - before.get('slotsMinorWins', 0);
       let dMajor = after.get('slotsMajorWins', 0) - before.get('slotsMajorWins', 0);
-      // Mirrors JACKPOT_TIER_AMOUNTS. These came DOWN when the diamond
-      // thresholds came down - Mini/Minor moved from three diamonds to two and
-      // Major from four to three, so they land many times more often; the old
-      // amounts at the new odds were +84% RTP on their own.
+      // Mirrors JACKPOT_TIER_MULT (gameLogic.js) - see the clauses below.
       // -- AND THE DAILY CEILING, WHICH THIS TIER HAD NO PART OF ----
       //
       // Every casino path in the app is on gambleLedgerOk. These two jackpot
@@ -1788,9 +1785,14 @@ service cloud.firestore {
       return cooledDown
         && gambleLedgerOk(before, after, dCoins)
         && (
-        (dCoins == 1500 && dMini == 1 && dMinor == 0 && dMajor == 0) ||
-        (dCoins == 3800 && dMinor == 1 && dMini == 0 && dMajor == 0) ||
-        (dCoins == 14000 && dMajor == 1 && dMini == 0 && dMinor == 0)
+        // MULTIPLES OF THE STAKED BET (JACKPOT_TIER_MULT), read from the
+        // slotsLastBet the stake wrote - the reels' diamond odds are flat now
+        // and the prizes scale instead. 4x / 40x / 600x: 2,000 / 20,000 /
+        // 300,000 at the top bet of 500. A player who never staked has no
+        // slotsLastBet and no tier to claim.
+        (dCoins == 4 * before.get('slotsLastBet', 0) && dMini == 1 && dMinor == 0 && dMajor == 0) ||
+        (dCoins == 40 * before.get('slotsLastBet', 0) && dMinor == 1 && dMini == 0 && dMajor == 0) ||
+        (dCoins == 600 * before.get('slotsLastBet', 0) && dMajor == 1 && dMini == 0 && dMinor == 0)
       );
     }
 
